@@ -14,9 +14,15 @@ void advance(uint32_t ms);
 // coordinates. False when no finger is on the glass.
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY);
 bool homeAt(uint32_t t);
+// Bit mask of the side buttons held at time t (bit = InputManager BTN_*).
+uint8_t buttonsAt(uint32_t t);
 
 // Called by the display stand-in.
 uint8_t* frameBuffer();
 void onRefresh(int mode);
+// A 4-level pass: the planes FreeInk's absolute mode takes, then the gray
+// waveform. The glass shows the planes until the next 1-bit refresh.
+void onGrayPlanes(const uint8_t* lsb, const uint8_t* msb);
+void onGrayRefresh();
 
 }  // namespace sim

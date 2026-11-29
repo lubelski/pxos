@@ -1,13 +1,19 @@
 #!/bin/sh
-# Build and run the probe's host tests with the system C++ compiler. With an
-# argument, also writes the probe screens as portrait PNGs into that folder.
-# Never talks to a device.
+# Build and run the host tests with the system C++ compiler: the touch probe's
+# (test_probe) and the organizer shell's (test_ui). With an argument, also
+# writes their screens as portrait PNGs into that folder. Never talks to a
+# device.
 set -eu
 cd "$(dirname "$0")/.."
 
 OUT=.pio/host
 mkdir -p "$OUT"
-c++ -std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined \
-  -o "$OUT/test_probe" test/host/test_probe.cpp src/probe/render.cpp
+FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined"
+c++ $FLAGS -o "$OUT/test_probe" test/host/test_probe.cpp src/probe/render.cpp
+c++ $FLAGS -o "$OUT/test_ui" test/host/test_ui.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
+  src/ui/fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp
 if [ $# -gt 0 ]; then mkdir -p "$1"; fi
+echo "test_probe:"
 "$OUT/test_probe" "$@"
+echo "test_ui:"
+"$OUT/test_ui" "$@"

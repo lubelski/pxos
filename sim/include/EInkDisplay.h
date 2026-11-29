@@ -3,9 +3,14 @@
 // driver's layout: native panel frame, 1 bit per pixel, MSB first, 1 = white.
 // displayBuffer() copies it to the simulated glass, which is what SHOT saves,
 // and blocks the virtual clock for as long as the call took on hardware.
+//
+// The 4-level calls (absolute mode only) keep the planes as the glass. They
+// model the call order the firmware uses, not the controller: a real panel's
+// gray levels, timing and ghosting are unknown.
 #pragma once
 
 #include <BoardConfig.h>
+#include <GrayscaleCapabilities.h>
 
 #include <cstdint>
 
@@ -20,4 +25,12 @@ class EInkDisplay {
   uint16_t getDisplayWidthBytes() const { return static_cast<uint16_t>((getDisplayWidth() + 7) / 8); }
   uint8_t* getFrameBuffer() const;
   void displayBuffer(RefreshMode mode = FAST_REFRESH, bool turnOffScreen = false);
+
+  // Absolute mode is the only one modeled; others return false, as FreeInk
+  // does for a mode the panel lacks.
+  bool displayGrayscaleBase(freeink::GrayscaleMode mode, RefreshMode fallback = HALF_REFRESH,
+                            bool turnOffScreen = false);
+  void copyGrayscaleBuffers(const uint8_t* lsbBuffer, const uint8_t* msbBuffer);
+  void displayGrayBuffer(bool turnOffScreen = false, const unsigned char* lut = nullptr, bool factoryMode = false);
+  void cleanupGrayscaleBuffers(const uint8_t* bwBuffer);
 };

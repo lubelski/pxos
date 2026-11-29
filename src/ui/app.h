@@ -1,0 +1,127 @@
+// The organizer shell: the launcher, the screens it opens, and what taps and
+// the device's controls do. Pure C++: the firmware's main.cpp feeds it taps,
+// keys and the time, draws it into a Surface, and refreshes the panel the way
+// it asks. The host tests and the simulator drive the same class.
+//
+// Refresh policy (see docs/launcher.md):
+//   - A tap or key that changes the screen asks for one fast refresh.
+//   - Closing anything drawn over a screen (a menu, a popup, a dialog) asks
+//     for a full refresh, which clears the ghost it leaves on the panel.
+//   - A launcher icon first draws inverted (one fast refresh); afterRefresh()
+//     then opens the app (a second fast refresh).
+#pragma once
+
+#include <cstdint>
+
+#include "chrome.h"
+#include "clock.h"
+#include "gfx.h"
+#include "icons.h"
+#include "settings.h"
+
+namespace ui {
+
+enum class Key : uint8_t { HomePad, LeftButton, RightButton };
+enum class Refresh : uint8_t { None, Fast, Full };
+const char* refreshName(Refresh r);
+
+// Receives one log line at a time, without a newline.
+using LogFn = void (*)(const char* line);
+
+class App {
+ public:
+  App(const Settings& settings, uint32_t nowMs, LogFn log);
+
+  Refresh tap(int x, int y, uint32_t nowMs);
+  Refresh key(Key k, uint32_t nowMs);
+  // Called after each refresh finishes. Returns a second step's refresh, or
+  // None. Used to open an app after its icon has shown inverted.
+  Refresh afterRefresh(uint32_t nowMs);
+
+  void draw(Surface& s, uint32_t nowMs) const;
+
+  const Settings& settings() const { return settings_; }
+  // True once after a change that should be saved.
+  bool takeSettingsChanged();
+  DateTime now(uint32_t nowMs) const;
+  // "launcher", "memos", "prefs", "app:Calc"; and the overlay, or "none".
+  void describe(char* out, size_t len) const;
+
+ private:
+  enum class Screen : uint8_t { Launcher, Memos, Prefs, Placeholder };
+  enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert };
+  enum class PopupKind : uint8_t { Category, PrefsPanel, AutoOff, Button };
+  enum class PrefsPanel : uint8_t { General, Buttons };
+
+  // Screen-level actions shared by the bar, the menus, and the controls.
+  Refresh goHome();
+  Refresh page(int delta);
+  Refresh toggleMenu();
+  Refresh runAction(ButtonAction a);
+  Refresh openApp(AppId id);
+  Refresh openAlert(const char* title, const char* headline, const char* body);
+  Refresh closeOverlay(const char* why);
+  Refresh menuItem(int menu, int item);
+  Refresh openPopup(PopupKind kind, int control, const Rect& anchor);
+  Refresh popupChosen(int index);
+
+  Refresh tapScreen(int x, int y);
+  Refresh tapLauncher(int x, int y);
+  Refresh tapMemos(int x, int y);
+  Refresh tapPrefs(int x, int y);
+  Refresh tapOverlay(int x, int y);
+  Refresh tapSetTime(int x, int y);
+  Refresh tapSetDate(int x, int y);
+
+  int pageCount() const;
+  int currentPage() const;
+  const char* screenTitle() const;
+  const chrome::Menu* menus(int& count) const;
+  int popupItems(const char* const** items) const;
+  int popupSelected() const;
+
+  void drawScreen(Surface& s, const DateTime& now) const;
+  void drawLauncher(Surface& s, const DateTime& now) const;
+  void drawMemos(Surface& s) const;
+  void drawPrefs(Surface& s, const DateTime& now) const;
+  void drawPlaceholder(Surface& s) const;
+  void drawOverlay(Surface& s) const;
+  void drawSetTime(Surface& s) const;
+  void drawSetDate(Surface& s) const;
+  void drawAlert(Surface& s) const;
+
+  void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
+  void setClock(int64_t seconds);
+
+  Settings settings_;
+  bool settingsChanged_ = false;
+  LogFn log_;
+  uint32_t nowMs_ = 0;
+  int64_t clockBase_;     // clock seconds at clockBaseMs_
+  uint32_t clockBaseMs_;
+
+  Screen screen_ = Screen::Launcher;
+  AppId placeholder_ = AppId::Calc;
+  int launcherPage_ = 0;
+  int memosPage_ = 0;
+  PrefsPanel prefsPanel_ = PrefsPanel::General;
+
+  Overlay overlay_ = Overlay::None;
+  int openMenu_ = 0;
+  PopupKind popupKind_ = PopupKind::Category;
+  int popupControl_ = 0;
+  Rect popupBox_ = {0, 0, 0, 0};
+
+  // Set Time and Set Date, while open.
+  int editHour_ = 0, editMinute_ = 0;  // 0..23, 0..59
+  int editDay_ = 1, editMonth_ = 1, editYear_ = 2026;
+  int editField_ = 0;
+
+  char alertTitle_[32] = "";
+  const char* alertHeadline_ = "";
+  const char* alertBody_ = "";
+
+  int pressedCell_ = -1;  // launcher cell shown inverted, opening next
+};
+
+}  // namespace ui

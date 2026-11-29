@@ -1,0 +1,39 @@
+# The launcher: boot, page with the bar and the side keys, open Memos by its
+# icon, and go home with the Home pad. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: boot .*settings=defaults
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=1 
+0:SHOT:launcher-page1.png
+# Down in the bottom bar: one fast refresh to page 2. Down again does nothing.
+200:TAP:445,760
+0:WAIT:^ui: shown screen=launcher page=2/2 overlay=none refresh=fast n=2 
+0:SHOT:launcher-page2.png
+200:TAP:445,760
+0:WAIT:^ui: page unchanged at=2/2
+# The scroll bar's up arrow pages too.
+200:TAP:466,70
+0:WAIT:^ui: shown screen=launcher page=1/2 .*refresh=fast n=3 
+# Memos: the cell shows inverted (one fast refresh), then the app opens (a
+# second fast refresh), within the same tap.
+200:TAP:285,378
+0:WAIT:^ui: press app=Memos
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=4 
+0:WAIT:^ui: open app=Memos
+0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=fast n=5 
+0:SHOT:memos.png
+# The Right key pages the list down, the Left key back up.
+200:KEY:RIGHT
+0:WAIT:^ui: key right action="Page down"
+0:WAIT:^ui: shown screen=memos page=2/2 .*refresh=fast n=6 
+0:SHOT:memos-page2.png
+200:KEY:LEFT
+0:WAIT:^ui: shown screen=memos page=1/2 .*refresh=fast n=7 
+# The Home pad goes back to the launcher, still on its page.
+200:HOME
+0:WAIT:^ui: key home_pad action="Applications"
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=8 
+# Home on the launcher asks for no refresh.
+200:HOME
+0:WAIT:^ui: home already_launcher
+200:TAP:40,760
+0:WAIT:^ui: home already_launcher
+0:QUIT

@@ -1,0 +1,323 @@
+#include "gfx.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace ui {
+
+const char* renderModeName(RenderMode m) { return m == RenderMode::Gray4 ? "gray4" : "mono"; }
+
+const Glyph* findGlyph(const Font& f, uint32_t cp) {
+  int lo = 0, hi = f.count - 1;
+  while (lo <= hi) {
+    const int mid = (lo + hi) / 2;
+    const uint32_t c = f.glyphs[mid].codepoint;
+    if (c == cp) return &f.glyphs[mid];
+    if (c < cp) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return nullptr;
+}
+
+namespace {
+
+float clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+
+// Signed distance from p to a rounded box (negative inside).
+float roundRectDist(float px, float py, float x, float y, float w, float h, Corners c) {
+  const float cx = x + w / 2, cy = y + h / 2;
+  const float dx = px - cx, dy = py - cy;
+  float r = dx < 0 ? (dy < 0 ? c.tl : c.bl) : (dy < 0 ? c.tr : c.br);
+  r = std::min(r, std::min(w, h) / 2);
+  const float qx = std::fabs(dx) - w / 2 + r, qy = std::fabs(dy) - h / 2 + r;
+  const float ox = std::max(qx, 0.0f), oy = std::max(qy, 0.0f);
+  return std::sqrt(ox * ox + oy * oy) + std::min(std::max(qx, qy), 0.0f) - r;
+}
+
+// Approximate signed distance to an axis-aligned ellipse.
+float ellipseDist(float px, float py, float x, float y, float w, float h) {
+  const float a = w / 2, b = h / 2;
+  if (a <= 0 || b <= 0) return 1e9f;
+  const float dx = px - (x + a), dy = py - (y + b);
+  if (std::fabs(a - b) < 1e-3f) return std::sqrt(dx * dx + dy * dy) - a;
+  const float k0 = std::sqrt((dx / a) * (dx / a) + (dy / b) * (dy / b));
+  const float k1 = std::sqrt((dx / (a * a)) * (dx / (a * a)) + (dy / (b * b)) * (dy / (b * b)));
+  if (k1 < 1e-6f) return -std::min(a, b);
+  return k0 * (k0 - 1) / k1;
+}
+
+float segmentDist(float px, float py, float x0, float y0, float x1, float y1) {
+  const float vx = x1 - x0, vy = y1 - y0, wx = px - x0, wy = py - y0;
+  const float len2 = vx * vx + vy * vy;
+  const float t = len2 > 0 ? clamp01((wx * vx + wy * vy) / len2) : 0;
+  const float ex = wx - vx * t, ey = wy - vy * t;
+  return std::sqrt(ex * ex + ey * ey);
+}
+
+// Decodes one UTF-8 sequence; advances s. Malformed bytes decode as '?'.
+uint32_t nextCodepoint(const char*& s) {
+  const auto b = static_cast<unsigned char>(*s++);
+  if (b < 0x80) return b;
+  int extra = (b & 0xE0) == 0xC0 ? 1 : (b & 0xF0) == 0xE0 ? 2 : (b & 0xF8) == 0xF0 ? 3 : -1;
+  if (extra < 0) return '?';
+  uint32_t cp = b & (0x3F >> extra);
+  for (; extra > 0; --extra) {
+    const auto c = static_cast<unsigned char>(*s);
+    if ((c & 0xC0) != 0x80) return '?';
+    cp = (cp << 6) | (c & 0x3F);
+    ++s;
+  }
+  return cp;
+}
+
+}  // namespace
+
+uint8_t Surface::at(int x, int y) const {
+  if (x < 0 || y < 0 || x >= kScreenW || y >= kScreenH) return kWhite;
+  return px_[y * kScreenW + x];
+}
+
+void Surface::clear(uint8_t tone) { std::memset(px_, tone, static_cast<size_t>(kScreenW) * kScreenH); }
+
+void Surface::fill(const Rect& r, uint8_t tone) {
+  const int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0);
+  const int x1 = std::min(r.right(), kScreenW), y1 = std::min(r.bottom(), kScreenH);
+  for (int y = y0; y < y1; ++y)
+    for (int x = x0; x < x1; ++x) px_[y * kScreenW + x] = tone;
+}
+
+void Surface::invert(const Rect& r) {
+  const int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0);
+  const int x1 = std::min(r.right(), kScreenW), y1 = std::min(r.bottom(), kScreenH);
+  for (int y = y0; y < y1; ++y)
+    for (int x = x0; x < x1; ++x) px_[y * kScreenW + x] = static_cast<uint8_t>(255 - px_[y * kScreenW + x]);
+}
+
+void Surface::checker(const Rect& r, uint8_t a, uint8_t b) {
+  const int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0);
+  const int x1 = std::min(r.right(), kScreenW), y1 = std::min(r.bottom(), kScreenH);
+  for (int y = y0; y < y1; ++y)
+    for (int x = x0; x < x1; ++x) px_[y * kScreenW + x] = ((x + y) & 1) ? b : a;
+}
+
+void Surface::checkerRoundRect(float x, float y, float w, float h, float r, uint8_t a, uint8_t b) {
+  const Corners c = Corners::all(r);
+  const int x0 = std::max(static_cast<int>(std::floor(x)), 0), y0 = std::max(static_cast<int>(std::floor(y)), 0);
+  const int x1 = std::min(static_cast<int>(std::ceil(x + w)), kScreenW);
+  const int y1 = std::min(static_cast<int>(std::ceil(y + h)), kScreenH);
+  for (int py = y0; py < y1; ++py)
+    for (int px = x0; px < x1; ++px)
+      if (roundRectDist(px + 0.5f, py + 0.5f, x, y, w, h, c) <= 0) px_[py * kScreenW + px] = ((px + py) & 1) ? b : a;
+}
+
+void Surface::blend(int x, int y, uint8_t tone, float cov) {
+  if (cov <= 0 || x < 0 || y < 0 || x >= kScreenW || y >= kScreenH) return;
+  uint8_t& p = px_[y * kScreenW + x];
+  if (cov >= 1) {
+    p = tone;
+    return;
+  }
+  p = static_cast<uint8_t>(std::lround(p + (static_cast<int>(tone) - p) * cov));
+}
+
+template <typename Coverage>
+void Surface::paint(float fx0, float fy0, float fx1, float fy1, uint8_t tone, Coverage cov) {
+  const int x0 = std::max(static_cast<int>(std::floor(fx0)) - 1, 0);
+  const int y0 = std::max(static_cast<int>(std::floor(fy0)) - 1, 0);
+  const int x1 = std::min(static_cast<int>(std::ceil(fx1)) + 1, kScreenW);
+  const int y1 = std::min(static_cast<int>(std::ceil(fy1)) + 1, kScreenH);
+  for (int y = y0; y < y1; ++y)
+    for (int x = x0; x < x1; ++x) blend(x, y, tone, cov(x + 0.5f, y + 0.5f));
+}
+
+void Surface::fillRoundRect(float x, float y, float w, float h, Corners r, uint8_t tone) {
+  paint(x, y, x + w, y + h, tone,
+        [&](float px, float py) { return clamp01(0.5f - roundRectDist(px, py, x, y, w, h, r)); });
+}
+
+void Surface::strokeRoundRect(float x, float y, float w, float h, Corners r, float t, uint8_t tone) {
+  const Corners in = {std::max(r.tl - t, 0.0f), std::max(r.tr - t, 0.0f), std::max(r.br - t, 0.0f),
+                      std::max(r.bl - t, 0.0f)};
+  paint(x, y, x + w, y + h, tone, [&](float px, float py) {
+    const float outer = clamp01(0.5f - roundRectDist(px, py, x, y, w, h, r));
+    const float inner = clamp01(0.5f - roundRectDist(px, py, x + t, y + t, w - 2 * t, h - 2 * t, in));
+    return outer * (1 - inner);
+  });
+}
+
+void Surface::fillEllipse(float x, float y, float w, float h, uint8_t tone) {
+  paint(x, y, x + w, y + h, tone, [&](float px, float py) { return clamp01(0.5f - ellipseDist(px, py, x, y, w, h)); });
+}
+
+void Surface::strokeEllipse(float x, float y, float w, float h, float t, uint8_t tone) {
+  paint(x, y, x + w, y + h, tone, [&](float px, float py) {
+    const float outer = clamp01(0.5f - ellipseDist(px, py, x, y, w, h));
+    const float inner = clamp01(0.5f - ellipseDist(px, py, x + t, y + t, w - 2 * t, h - 2 * t));
+    return outer * (1 - inner);
+  });
+}
+
+void Surface::line(float x0, float y0, float x1, float y1, float t, uint8_t tone) {
+  const float xy[4] = {x0, y0, x1, y1};
+  polyline(xy, 2, t, tone);
+}
+
+void Surface::polyline(const float* xy, int n, float t, uint8_t tone) {
+  if (n < 1) return;
+  float bx0 = xy[0], by0 = xy[1], bx1 = xy[0], by1 = xy[1];
+  for (int i = 1; i < n; ++i) {
+    bx0 = std::min(bx0, xy[2 * i]);
+    bx1 = std::max(bx1, xy[2 * i]);
+    by0 = std::min(by0, xy[2 * i + 1]);
+    by1 = std::max(by1, xy[2 * i + 1]);
+  }
+  const float half = t / 2;
+  paint(bx0 - half, by0 - half, bx1 + half, by1 + half, tone, [&](float px, float py) {
+    float d = segmentDist(px, py, xy[0], xy[1], xy[0], xy[1]);
+    for (int i = 0; i + 1 < n; ++i)
+      d = std::min(d, segmentDist(px, py, xy[2 * i], xy[2 * i + 1], xy[2 * i + 2], xy[2 * i + 3]));
+    return clamp01(0.5f - (d - half));
+  });
+}
+
+void Surface::fillTriangle(float x0, float y0, float x1, float y1, float x2, float y2, uint8_t tone) {
+  // Orient counter-clockwise in screen space so each edge's inside is known.
+  const float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+  if (area == 0) return;
+  if (area < 0) {
+    std::swap(x1, x2);
+    std::swap(y1, y2);
+  }
+  const float xs[3] = {x0, x1, x2}, ys[3] = {y0, y1, y2};
+  paint(std::min({x0, x1, x2}), std::min({y0, y1, y2}), std::max({x0, x1, x2}), std::max({y0, y1, y2}), tone,
+        [&](float px, float py) {
+          float d = -1e9f;
+          for (int i = 0; i < 3; ++i) {
+            const int j = (i + 1) % 3;
+            const float ex = xs[j] - xs[i], ey = ys[j] - ys[i];
+            const float len = std::sqrt(ex * ex + ey * ey);
+            // Positive outside the edge.
+            const float s = -((px - xs[i]) * ey - (py - ys[i]) * ex) / len;
+            d = std::max(d, -s);
+          }
+          return clamp01(0.5f - d);
+        });
+}
+
+void Surface::invertRoundRect(float x, float y, float w, float h, float r) {
+  const Corners c = Corners::all(r);
+  const int x0 = std::max(static_cast<int>(std::floor(x)), 0), y0 = std::max(static_cast<int>(std::floor(y)), 0);
+  const int x1 = std::min(static_cast<int>(std::ceil(x + w)), kScreenW);
+  const int y1 = std::min(static_cast<int>(std::ceil(y + h)), kScreenH);
+  for (int py = y0; py < y1; ++py)
+    for (int px = x0; px < x1; ++px) {
+      const float cov = clamp01(0.5f - roundRectDist(px + 0.5f, py + 0.5f, x, y, w, h, c));
+      uint8_t& p = px_[py * kScreenW + px];
+      p = static_cast<uint8_t>(std::lround(p + (255 - 2 * p) * cov));
+    }
+}
+
+void Surface::dashedRect(const Rect& r, int t, int dash, int gap, uint8_t tone) {
+  const int period = dash + gap;
+  for (int x = r.x; x < r.right(); x += period) {
+    const int w = std::min(dash, r.right() - x);
+    fill({x, r.y, w, t}, tone);
+    fill({x, r.bottom() - t, w, t}, tone);
+  }
+  for (int y = r.y; y < r.bottom(); y += period) {
+    const int h = std::min(dash, r.bottom() - y);
+    fill({r.x, y, t, h}, tone);
+    fill({r.right() - t, y, t, h}, tone);
+  }
+}
+
+void Surface::softShadow(float x, float y, float w, float h, float r, float dx, float dy, float blur, float alpha) {
+  const float sx = x + dx, sy = y + dy;
+  const Corners c = Corners::all(r);
+  paint(sx - blur, sy - blur, sx + w + blur, sy + h + blur, kBlack, [&](float px, float py) {
+    // Smoothstep across [-blur/2, +blur/2] around the edge: close to a
+    // Gaussian blur of a box for the sizes the design uses.
+    const float d = roundRectDist(px, py, sx, sy, w, h, c);
+    const float t = clamp01((d + blur / 2) / std::max(blur, 1.0f));
+    return alpha * (1 - t * t * (3 - 2 * t));
+  });
+}
+
+int Surface::textWidth(const Font& f, const char* s) {
+  int pen = 0;  // 1/64 px
+  while (*s) {
+    const Glyph* g = findGlyph(f, nextCodepoint(s));
+    if (g) pen += g->advance;
+  }
+  return (pen + 32) / 64;
+}
+
+int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone) {
+  const int baseline = top + f.ascent;
+  int pen = x * 64;
+  while (*s) {
+    const Glyph* g = findGlyph(f, nextCodepoint(s));
+    if (!g) continue;
+    const int gx = (pen + 32) / 64 + g->left, gy = baseline + g->top;
+    const int rowBytes = (g->w + 1) / 2;
+    const uint8_t* bits = f.bits + g->offset;
+    for (int row = 0; row < g->h; ++row)
+      for (int col = 0; col < g->w; ++col) {
+        const uint8_t b = bits[row * rowBytes + col / 2];
+        const int q = (col & 1) ? (b & 0x0F) : (b >> 4);
+        if (q) blend(gx + col, gy + row, tone, q / 15.0f);
+      }
+    pen += g->advance;
+  }
+  return (pen + 32) / 64;
+}
+
+void Surface::textCentered(const Font& f, int boxX, int boxW, int top, const char* s, uint8_t tone) {
+  text(f, boxX + (boxW - textWidth(f, s)) / 2, top, s, tone);
+}
+
+void Surface::textRight(const Font& f, int right, int top, const char* s, uint8_t tone) {
+  text(f, right - textWidth(f, s), top, s, tone);
+}
+
+uint8_t quantize4(uint8_t t) {
+  if (t < 0x2B) return kBlack;
+  if (t < 0x80) return kDark;
+  if (t < 0xD5) return kLight;
+  return kWhite;
+}
+
+void presentMono(const Surface& s, uint8_t* frame, int widthBytes) {
+  std::memset(frame, 0xFF, static_cast<size_t>(widthBytes) * kScreenW);
+  const uint8_t* p = s.pixels();
+  for (int y = 0; y < kScreenH; ++y)
+    for (int x = 0; x < kScreenW; ++x) {
+      if (p[y * kScreenW + x] >= 0x80) continue;
+      const int nx = y, ny = kScreenW - 1 - x;
+      frame[ny * widthBytes + nx / 8] &= static_cast<uint8_t>(~(0x80u >> (nx & 7)));
+    }
+}
+
+void presentGray(const Surface& s, uint8_t* base, uint8_t* lsb, uint8_t* msb, int widthBytes) {
+  const size_t n = static_cast<size_t>(widthBytes) * kScreenW;
+  std::memset(base, 0xFF, n);
+  std::memset(lsb, 0, n);
+  std::memset(msb, 0, n);
+  const uint8_t* p = s.pixels();
+  for (int y = 0; y < kScreenH; ++y)
+    for (int x = 0; x < kScreenW; ++x) {
+      const uint8_t q = quantize4(p[y * kScreenW + x]);
+      const int nx = y, ny = kScreenW - 1 - x;
+      const size_t i = static_cast<size_t>(ny) * widthBytes + nx / 8;
+      const uint8_t bit = static_cast<uint8_t>(0x80u >> (nx & 7));
+      if (q < 0x80) base[i] &= static_cast<uint8_t>(~bit);
+      if (q == kDark || q == kWhite) lsb[i] |= bit;
+      if (q == kLight || q == kWhite) msb[i] |= bit;
+    }
+}
+
+}  // namespace ui

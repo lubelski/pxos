@@ -20,8 +20,8 @@ Core that platform accepts.
 ./scripts/build.sh
 ```
 
-`build.sh` creates `.venv/` on first run, compiles the `x4pro` env, and runs
-`scripts/package.sh`. The first run downloads the toolchain into `.pio-core/`
+`build.sh` creates `.venv/` on first run, compiles the `x4pro` env (the
+organizer, `src/main.cpp` and `src/ui/`), and runs `scripts/package.sh`. The first run downloads the toolchain into `.pio-core/`
 (about 5.4 GB once unpacked).
 
 `package.sh` copies the images to `dist/` and writes `dist/MANIFEST.txt`
@@ -32,16 +32,52 @@ Core that platform accepts.
 `dist/otadata-ota1-sector1.bin`, the otadata sector that makes the stock
 bootloader boot `app1`. See "The otadata sector" in `docs/x4-pro-bringup.md`.
 
-`package.sh` also runs the probe's host tests (`scripts/host_test.sh`), which
-need the system C++ compiler (Apple clang here). They write
-`dist/host-tests.txt` and the rendered probe screens in `dist/screens/`. To run
-them alone: `./scripts/host_test.sh [png-dir]`.
+`package.sh` also runs the host tests (`scripts/host_test.sh`): the touch
+probe's and the organizer shell's. They need the system C++ compiler (Apple
+clang here), and write `dist/host-tests.txt` and the rendered screens in
+`dist/screens/`: the probe's, and each organizer screen in both render modes
+(`ui-mono-*.png`, `ui-gray4-*.png`). To run them alone:
+`./scripts/host_test.sh [png-dir]`.
 
 `package.sh` also checks that `firmware.factory.bin` contains the current
 bootloader, partition table, otadata, and app, and fails if not. An
 incremental build that changes only `partitions.csv` leaves the merged image
 stale. Build images for a device from a clean tree:
 `rm -rf .pio/build && ./scripts/build.sh`.
+
+## Other builds
+
+The organizer draws in 1-bit (Mono) by default. To build it in the panel's 4
+gray levels, which have not been tried on the device:
+
+```sh
+PLATFORMIO_BUILD_FLAGS=-DX4_UI_RENDER_GRAY=1 PLATFORMIO_BUILD_DIR=.pio/build-gray \
+  .venv/bin/pio run -e x4pro
+```
+
+The portrait touch probe, for bring-up on another unit, is its own env:
+
+```sh
+PLATFORMIO_BUILD_DIR=.pio/build-probe .venv/bin/pio run -e x4pro-probe
+```
+
+In a worktree, set `PLATFORMIO_CORE_DIR` to the main checkout's `.pio-core`
+first, as `build.sh` does. Neither command packages images into `dist/`.
+
+## Fonts
+
+The UI's text is Inter 4.1 (SIL Open Font License 1.1), rasterized ahead of
+time into `src/ui/fonts.h` and `src/ui/fonts.cpp`, which are committed. To
+change a face or size, edit the list in `tools/fontgen.cpp` and run:
+
+```sh
+./scripts/generate_fonts.sh
+```
+
+It downloads the pinned Inter release once into `.pio/fonts/`, checks its
+SHA-256, builds `tools/fontgen.cpp` (which uses the vendored
+`third_party/stb/stb_truetype.h`), and rewrites the two files. Building the
+firmware or the simulator does not need it.
 
 ## Worktrees share one toolchain
 

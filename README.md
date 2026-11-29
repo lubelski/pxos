@@ -4,15 +4,17 @@ Firmware for the Xteink X4 Pro e-ink device, heading toward a Palm-inspired
 organizer: Calendar, Contacts, Tasks, and Memos. It takes ideas from Palm, but
 it does not aim to run Palm binaries.
 
-The current stage is bring-up. The firmware is a portrait touch probe: five
-numbered tap targets that check how touch coordinates line up with the screen
-([docs/touch-probe.md](docs/touch-probe.md)). It uses the board profile, panel
-driver, and touch driver from the
+The current stage is v0.1, the shell: a Palm-style launcher, the bottom bar
+and menus every screen shares, and a Preferences app, built from the
+project's Figma design ([docs/launcher.md](docs/launcher.md)). The other apps
+are placeholders for now. The portrait touch probe from bring-up
+([docs/touch-probe.md](docs/touch-probe.md)) still builds as its own
+firmware. Both use the board profile, panel driver, and touch driver from the
 [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), vendored at a pinned
 commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 
 - Build: `./scripts/build.sh`. Details in [docs/build.md](docs/build.md).
-- Host tests for the probe: `./scripts/host_test.sh`.
+- Host tests for the shell and the probe: `./scripts/host_test.sh`.
 - Headless simulator, scripted taps and screenshots with no device:
   `./scripts/sim_test.sh`. See [docs/simulator.md](docs/simulator.md).
 - Decisions and offline findings: [docs/dev-journal.md](docs/dev-journal.md).
@@ -35,6 +37,9 @@ passes scored 5/5; the owner confirmed the layout and crosshair alignment.
 The headless simulator runs the same application and rendering code, with
 scripted tests and PNG screenshots. See the journals above for evidence and
 limitations.
+
+The v0.1 shell runs in the simulator, in 1-bit and in 4-level gray, and
+builds as firmware. It has not run on the device yet.
 
 This is experimental bring-up firmware, not a finished organizer. Do not
 assume another unit has the same partition layout or panel controller. Take

@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 
@@ -18,6 +19,8 @@ inline void delayMicroseconds(unsigned int) {}
 inline void pinMode(int, int) {}
 inline void digitalWrite(int, int) {}
 inline int digitalRead(int) { return HIGH; }
+// PSRAM allocation; plain heap on the host.
+inline void* ps_malloc(size_t n) { return std::malloc(n); }
 
 // USB CDC console. Each complete line goes to stdout unchanged and into the
 // log the script's WAIT steps search.

@@ -1,7 +1,6 @@
-// Writes a probe framebuffer as a portrait 1-bit grayscale PNG, reading pixels
-// through probe::Canvas so the image is what the device shows upright. Used by
-// the host tests and the simulator, so both produce byte-identical files for
-// the same framebuffer.
+// Writes panel framebuffers as upright portrait PNGs: the 1-bit frame read
+// through probe::Canvas, or the gray planes. Used by the host tests and the
+// simulator, so both produce byte-identical files for the same frame.
 #pragma once
 
 #include <algorithm>
@@ -42,21 +41,9 @@ inline void chunk(std::vector<uint8_t>& out, const char* type, const std::vector
   put32(out, crc(td.data(), td.size()));
 }
 
-// Stored (uncompressed) deflate blocks: no zlib dependency.
-inline bool writePortraitPng(const std::string& path, const probe::Canvas& c) {
-  using probe::kPortraitH;
-  using probe::kPortraitW;
-  std::vector<uint8_t> raw;
-  const int rowBytes = kPortraitW / 8;
-  for (int y = 0; y < kPortraitH; ++y) {
-    raw.push_back(0);  // filter: none
-    for (int xb = 0; xb < rowBytes; ++xb) {
-      uint8_t b = 0;
-      for (int k = 0; k < 8; ++k)
-        if (!c.isBlack(xb * 8 + k, y)) b |= static_cast<uint8_t>(0x80 >> k);
-      raw.push_back(b);
-    }
-  }
+// A PNG from raw scanlines (each starting with its filter byte), stored in
+// uncompressed deflate blocks: no zlib dependency. `bitDepth` 1 or 8, gray.
+inline bool writeGrayPng(const std::string& path, const std::vector<uint8_t>& raw, int w, int h, uint8_t bitDepth) {
   std::vector<uint8_t> z = {0x78, 0x01};
   uint32_t a = 1, b = 0;
   for (uint8_t v : raw) {
@@ -76,9 +63,9 @@ inline bool writePortraitPng(const std::string& path, const probe::Canvas& c) {
 
   std::vector<uint8_t> png = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
   std::vector<uint8_t> ihdr;
-  put32(ihdr, kPortraitW);
-  put32(ihdr, kPortraitH);
-  ihdr.insert(ihdr.end(), {1, 0, 0, 0, 0});  // 1-bit grayscale
+  put32(ihdr, static_cast<uint32_t>(w));
+  put32(ihdr, static_cast<uint32_t>(h));
+  ihdr.insert(ihdr.end(), {bitDepth, 0, 0, 0, 0});  // grayscale
   chunk(png, "IHDR", ihdr);
   chunk(png, "IDAT", z);
   chunk(png, "IEND", {});
@@ -86,6 +73,46 @@ inline bool writePortraitPng(const std::string& path, const probe::Canvas& c) {
   if (!f) return false;
   const bool ok = std::fwrite(png.data(), 1, png.size(), f) == png.size();
   return std::fclose(f) == 0 && ok;
+}
+
+// A 1-bit panel framebuffer, read upright through probe::Canvas.
+inline bool writePortraitPng(const std::string& path, const probe::Canvas& c) {
+  using probe::kPortraitH;
+  using probe::kPortraitW;
+  std::vector<uint8_t> raw;
+  const int rowBytes = kPortraitW / 8;
+  for (int y = 0; y < kPortraitH; ++y) {
+    raw.push_back(0);  // filter: none
+    for (int xb = 0; xb < rowBytes; ++xb) {
+      uint8_t b = 0;
+      for (int k = 0; k < 8; ++k)
+        if (!c.isBlack(xb * 8 + k, y)) b |= static_cast<uint8_t>(0x80 >> k);
+      raw.push_back(b);
+    }
+  }
+  return writeGrayPng(path, raw, kPortraitW, kPortraitH, 1);
+}
+
+// FreeInk absolute grayscale planes (native 800x480, (LSB, MSB): black (0,0),
+// dark (1,0), light (0,1), white (1,1)), upright as an 8-bit gray PNG with
+// the levels at 0, 85, 170 and 255. How the panel's levels actually look is
+// not known.
+inline bool writeGrayPlanesPng(const std::string& path, const uint8_t* lsb, const uint8_t* msb, int widthBytes) {
+  using probe::kPortraitH;
+  using probe::kPortraitW;
+  static constexpr uint8_t kTone[4] = {0x00, 0x55, 0xAA, 0xFF};
+  std::vector<uint8_t> raw;
+  for (int y = 0; y < kPortraitH; ++y) {
+    raw.push_back(0);
+    for (int x = 0; x < kPortraitW; ++x) {
+      const probe::Point n = probe::portraitToPanel({x, y});
+      const size_t i = static_cast<size_t>(n.y) * widthBytes + n.x / 8;
+      const uint8_t bit = static_cast<uint8_t>(0x80u >> (n.x & 7));
+      const int l = (lsb[i] & bit) ? 1 : 0, m = (msb[i] & bit) ? 1 : 0;
+      raw.push_back(kTone[m * 2 + l]);  // 0 black, 1 dark, 2 light, 3 white
+    }
+  }
+  return writeGrayPng(path, raw, kPortraitW, kPortraitH, 8);
 }
 
 }  // namespace probe_png
