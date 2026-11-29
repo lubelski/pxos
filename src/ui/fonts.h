@@ -15,11 +15,41 @@ extern const Font kSemiBold24;  // Inter-SemiBold.ttf 24 px
 extern const Font kSemiBold22;  // Inter-SemiBold.ttf 22 px
 extern const Font kMedium28;  // Inter-Medium.ttf 28 px
 extern const Font kMedium26;  // Inter-Medium.ttf 26 px
-extern const Font kMedium20;  // Inter-Medium.ttf 20 px
 extern const Font kRegular20;  // Inter-Regular.ttf 20 px
 extern const Font kBold23Digits;  // Inter-Bold.ttf 23 px
 extern const Font kBold29Dollar;  // Inter-Bold.ttf 29 px
 extern const Font kBold120Digits;  // Inter-Bold.ttf 120 px
 extern const Font kBold48;  // Inter-Bold.ttf 48 px
+extern const Font kLabel16MediumStandard;  // Inter-Medium.ttf 16 px
+extern const Font kLabel16MediumHinted;  // Inter-Medium.ttf 16 px, hinted 1-bit
+extern const Font kLabel16MediumDark;  // Inter-Medium.ttf 16 px, dark cut
+extern const Font kLabel16SemiBoldStandard;  // Inter-SemiBold.ttf 16 px
+extern const Font kLabel16SemiBoldHinted;  // Inter-SemiBold.ttf 16 px, hinted 1-bit
+extern const Font kLabel16SemiBoldDark;  // Inter-SemiBold.ttf 16 px, dark cut
+extern const Font kLabel16BoldStandard;  // Inter-Bold.ttf 16 px
+extern const Font kLabel16BoldHinted;  // Inter-Bold.ttf 16 px, hinted 1-bit
+extern const Font kLabel16BoldDark;  // Inter-Bold.ttf 16 px, dark cut
+extern const Font kLabel18MediumStandard;  // Inter-Medium.ttf 18 px
+extern const Font kLabel18MediumHinted;  // Inter-Medium.ttf 18 px, hinted 1-bit
+extern const Font kLabel18MediumDark;  // Inter-Medium.ttf 18 px, dark cut
+extern const Font kLabel18SemiBoldStandard;  // Inter-SemiBold.ttf 18 px
+extern const Font kLabel18SemiBoldHinted;  // Inter-SemiBold.ttf 18 px, hinted 1-bit
+extern const Font kLabel18SemiBoldDark;  // Inter-SemiBold.ttf 18 px, dark cut
+extern const Font kLabel18BoldStandard;  // Inter-Bold.ttf 18 px
+extern const Font kLabel18BoldHinted;  // Inter-Bold.ttf 18 px, hinted 1-bit
+extern const Font kLabel18BoldDark;  // Inter-Bold.ttf 18 px, dark cut
+extern const Font kLabel20MediumStandard;  // Inter-Medium.ttf 20 px
+extern const Font kLabel20MediumHinted;  // Inter-Medium.ttf 20 px, hinted 1-bit
+extern const Font kLabel20MediumDark;  // Inter-Medium.ttf 20 px, dark cut
+extern const Font kLabel20SemiBoldStandard;  // Inter-SemiBold.ttf 20 px
+extern const Font kLabel20SemiBoldHinted;  // Inter-SemiBold.ttf 20 px, hinted 1-bit
+extern const Font kLabel20SemiBoldDark;  // Inter-SemiBold.ttf 20 px, dark cut
+extern const Font kLabel20BoldStandard;  // Inter-Bold.ttf 20 px
+extern const Font kLabel20BoldHinted;  // Inter-Bold.ttf 20 px, hinted 1-bit
+extern const Font kLabel20BoldDark;  // Inter-Bold.ttf 20 px, dark cut
+
+// The launcher label fonts, [size][weight][rendering] in the order of
+// LabelSize, LabelWeight and LabelRendering (settings.h).
+extern const Font* const kLabelFonts[3][3][3];
 
 }  // namespace ui::fonts

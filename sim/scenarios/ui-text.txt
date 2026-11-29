@@ -1,0 +1,67 @@
+# Preferences > Text: set each launcher label option, see the launcher draw
+# its labels that way, then Default brings back v0.1's labels. Each change is
+# saved to (simulated) NVS. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=3 
+# The title picker lists three panels. Text is the third.
+200:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+200:TAP:400,160
+0:WAIT:^ui: popup choose="Text"
+0:WAIT:^ui: shown screen=prefs:text page=1/1 overlay=none refresh=full n=5 
+0:SHOT:prefs-text.png
+# Size: the list opens with 20 px over the row, stopped at the screen's top.
+200:TAP:320,108
+0:WAIT:^ui: popup open kind=text control=0
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=6 
+0:SHOT:text-size-popup.png
+200:TAP:320,40
+0:WAIT:^ui: popup choose="16 px"
+0:WAIT:^ui: settings saved bytes=26 ok=1
+# Weight: Medium -> SemiBold.
+200:TAP:320,190
+0:WAIT:^ui: popup open kind=text control=1
+200:TAP:320,250
+0:WAIT:^ui: popup choose="SemiBold"
+0:WAIT:^ui: settings saved bytes=26 ok=1
+# Spacing: Normal -> Wide.
+200:TAP:320,272
+0:WAIT:^ui: popup open kind=text control=2
+200:TAP:320,332
+0:WAIT:^ui: popup choose="Wide"
+0:WAIT:^ui: settings saved bytes=26 ok=1
+# Rendering: Standard -> Hinted.
+200:TAP:320,354
+0:WAIT:^ui: popup open kind=text control=3
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=12 
+0:SHOT:text-rendering-popup.png
+200:TAP:320,414
+0:WAIT:^ui: popup choose="Hinted"
+0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=full n=13 
+0:WAIT:^ui: settings saved bytes=26 ok=1
+0:SHOT:prefs-text-edited.png
+# The launcher draws its labels in the chosen style.
+200:TAP:40,760
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=14 
+0:SHOT:launcher-labels-16-semibold-wide-hinted.png
+# Back to the Text panel: Rendering -> Dark, then Default.
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=16 
+200:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+200:TAP:400,160
+0:WAIT:^ui: shown screen=prefs:text .*n=18 
+200:TAP:320,354
+0:WAIT:^ui: popup open kind=text control=3
+200:TAP:320,414
+0:WAIT:^ui: popup choose="Dark"
+0:WAIT:^ui: settings saved bytes=26 ok=1
+200:TAP:90,676
+0:WAIT:^ui: text default changed=1
+0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=21 
+0:WAIT:^ui: settings saved bytes=26 ok=1
+200:TAP:40,760
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=22 
+0:SHOT:text-default-launcher.png
+0:QUIT

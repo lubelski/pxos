@@ -83,11 +83,12 @@ class Surface {
   void softShadow(float x, float y, float w, float h, float r, float dx, float dy, float blur, float alpha);
 
   // Text. `top` is the top of Figma's text box; the baseline is font.ascent
-  // below it. Returns the x after the last glyph.
-  int text(const Font& f, int x, int top, const char* utf8, uint8_t tone);
-  void textCentered(const Font& f, int boxX, int boxW, int top, const char* utf8, uint8_t tone);
-  void textRight(const Font& f, int right, int top, const char* utf8, uint8_t tone);
-  static int textWidth(const Font& f, const char* utf8);
+  // below it. `tracking` adds whole pixels between letters. Returns the x
+  // after the last glyph.
+  int text(const Font& f, int x, int top, const char* utf8, uint8_t tone, int tracking = 0);
+  void textCentered(const Font& f, int boxX, int boxW, int top, const char* utf8, uint8_t tone, int tracking = 0);
+  void textRight(const Font& f, int right, int top, const char* utf8, uint8_t tone, int tracking = 0);
+  static int textWidth(const Font& f, const char* utf8, int tracking = 0);
 
  private:
   void blend(int x, int y, uint8_t tone, float coverage);

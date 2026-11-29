@@ -22,7 +22,7 @@
 200:TAP:110,660
 0:WAIT:^ui: set_time 10:41 pm
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=full n=8 
-0:WAIT:^ui: settings saved bytes=22 ok=1
+0:WAIT:^ui: settings saved bytes=26 ok=1
 # Auto-off: the popup opens with 2 minutes over the row, pick 5 minutes.
 200:TAP:320,272
 0:WAIT:^ui: popup open kind=auto_off
@@ -31,7 +31,7 @@
 200:TAP:320,407
 0:WAIT:^ui: popup choose="5 minutes"
 0:WAIT:^ui: shown .*overlay=none refresh=full n=10 
-0:WAIT:^ui: settings saved bytes=22 ok=1
+0:WAIT:^ui: settings saved bytes=26 ok=1
 0:SHOT:prefs-general-edited.png
 # The title picker switches to the Buttons panel.
 200:TAP:420,26
@@ -47,7 +47,7 @@
 0:SHOT:button-popup.png
 200:TAP:320,40
 0:WAIT:^ui: popup choose="Applications"
-0:WAIT:^ui: settings saved bytes=22 ok=1
+0:WAIT:^ui: settings saved bytes=26 ok=1
 # The Left key now goes to the launcher.
 200:KEY:LEFT
 0:WAIT:^ui: key left action="Applications"
