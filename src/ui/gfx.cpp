@@ -125,28 +125,66 @@ void Surface::blend(int x, int y, uint8_t tone, float cov) {
 }
 
 template <typename Coverage>
-void Surface::paint(float fx0, float fy0, float fx1, float fy1, uint8_t tone, Coverage cov) {
+void Surface::paint(float fx0, float fy0, float fx1, float fy1, uint8_t tone, Coverage cov, Core core) {
   const int x0 = std::max(static_cast<int>(std::floor(fx0)) - 1, 0);
   const int y0 = std::max(static_cast<int>(std::floor(fy0)) - 1, 0);
   const int x1 = std::min(static_cast<int>(std::ceil(fx1)) + 1, kScreenW);
   const int y1 = std::min(static_cast<int>(std::ceil(fy1)) + 1, kScreenH);
-  for (int y = y0; y < y1; ++y)
-    for (int x = x0; x < x1; ++x) blend(x, y, tone, cov(x + 0.5f, y + 0.5f));
+  // The core's pixels are not evaluated: a solid core is set to the tone, a
+  // hollow one left alone. Callers pass a core only where the coverage
+  // there is 1 (solid) or 0 (hollow), so the result is the same, faster.
+  const int cx0 = std::max(core.x0, x0), cx1 = std::min(core.x1, x1);
+  const int cy0 = std::max(core.y0, y0), cy1 = std::min(core.y1, y1);
+  const bool hasCore = core.kind != CoreKind::None && cx0 < cx1 && cy0 < cy1;
+  for (int y = y0; y < y1; ++y) {
+    if (!hasCore || y < cy0 || y >= cy1) {
+      for (int x = x0; x < x1; ++x) blend(x, y, tone, cov(x + 0.5f, y + 0.5f));
+      continue;
+    }
+    for (int x = x0; x < cx0; ++x) blend(x, y, tone, cov(x + 0.5f, y + 0.5f));
+    if (core.kind == CoreKind::Solid) std::memset(px_ + y * kScreenW + cx0, tone, static_cast<size_t>(cx1 - cx0));
+    for (int x = cx1; x < x1; ++x) blend(x, y, tone, cov(x + 0.5f, y + 0.5f));
+  }
 }
 
+namespace {
+
+// The whole pixels whose centers lie at least `inset` inside the box.
+Surface::Core coreOf(float x, float y, float w, float h, float inset, Surface::CoreKind kind) {
+  // A pixel px is inside when px + 0.5 >= x + inset and px + 0.5 <= x + w - inset.
+  const int cx0 = static_cast<int>(std::ceil(x + inset - 0.5f));
+  const int cx1 = static_cast<int>(std::floor(x + w - inset - 0.5f)) + 1;
+  const int cy0 = static_cast<int>(std::ceil(y + inset - 0.5f));
+  const int cy1 = static_cast<int>(std::floor(y + h - inset - 0.5f)) + 1;
+  return {cx0, cy0, cx1, cy1, kind};
+}
+
+float maxRadius(Corners c, float w, float h) {
+  return std::min(std::max(std::max(c.tl, c.tr), std::max(c.br, c.bl)), std::min(w, h) / 2);
+}
+
+}  // namespace
+
 void Surface::fillRoundRect(float x, float y, float w, float h, Corners r, uint8_t tone) {
+  // A pixel center at least (largest radius + 1) inside every edge is at
+  // least 1 px inside the shape: coverage 1.
   paint(x, y, x + w, y + h, tone,
-        [&](float px, float py) { return clamp01(0.5f - roundRectDist(px, py, x, y, w, h, r)); });
+        [&](float px, float py) { return clamp01(0.5f - roundRectDist(px, py, x, y, w, h, r)); },
+        coreOf(x, y, w, h, maxRadius(r, w, h) + 1, CoreKind::Solid));
 }
 
 void Surface::strokeRoundRect(float x, float y, float w, float h, Corners r, float t, uint8_t tone) {
   const Corners in = {std::max(r.tl - t, 0.0f), std::max(r.tr - t, 0.0f), std::max(r.br - t, 0.0f),
                       std::max(r.bl - t, 0.0f)};
-  paint(x, y, x + w, y + h, tone, [&](float px, float py) {
-    const float outer = clamp01(0.5f - roundRectDist(px, py, x, y, w, h, r));
-    const float inner = clamp01(0.5f - roundRectDist(px, py, x + t, y + t, w - 2 * t, h - 2 * t, in));
-    return outer * (1 - inner);
-  });
+  // Pixels well inside the inner edge have inner coverage 1, so nothing.
+  paint(
+      x, y, x + w, y + h, tone,
+      [&](float px, float py) {
+        const float outer = clamp01(0.5f - roundRectDist(px, py, x, y, w, h, r));
+        const float inner = clamp01(0.5f - roundRectDist(px, py, x + t, y + t, w - 2 * t, h - 2 * t, in));
+        return outer * (1 - inner);
+      },
+      coreOf(x + t, y + t, w - 2 * t, h - 2 * t, maxRadius(in, w - 2 * t, h - 2 * t) + 1, CoreKind::Hollow));
 }
 
 void Surface::fillEllipse(float x, float y, float w, float h, uint8_t tone) {
