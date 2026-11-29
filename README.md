@@ -42,6 +42,7 @@ and verify a full stock backup before following the flashing procedure.
 
 ## License
 
-A license for this project's original code has not been selected yet. Public
-source availability does not itself grant an open-source license. Third-party
-components retain their respective licenses; see [THIRD_PARTY.md](THIRD_PARTY.md).
+This project's original code is under the MIT License, in [LICENSE](LICENSE).
+Third-party components keep their own licenses. See
+[THIRD_PARTY.md](THIRD_PARTY.md), which also says which notices a binary
+distribution must carry.
