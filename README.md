@@ -4,9 +4,10 @@ Firmware for the Xteink X4 Pro e-ink device, heading toward a Palm-inspired
 organizer: Calendar, Contacts, Tasks, and Memos. It takes ideas from Palm, but
 it does not aim to run Palm binaries.
 
-The current stage is v0.1, the shell: a Palm-style launcher, the bottom bar
-and menus every screen shares, and a Preferences app, built from the
-project's Figma design ([docs/launcher.md](docs/launcher.md)). The other apps
+The current stage is v0.2, the shell: a Palm-style launcher, the
+configurable device bar and the menus every screen shares, and a
+Preferences app, built from the project's Figma design
+([docs/launcher.md](docs/launcher.md)). The other apps
 are placeholders for now. The portrait touch probe from bring-up
 ([docs/touch-probe.md](docs/touch-probe.md)) still builds as its own
 firmware. Both use the board profile, panel driver, and touch driver from the
@@ -38,8 +39,10 @@ The headless simulator runs the same application and rendering code, with
 scripted tests and PNG screenshots. See the journals above for evidence and
 limitations.
 
-The v0.1 shell runs in the simulator, in 1-bit and in 4-level gray, and
-builds as firmware. It has not run on the device yet.
+The v0.1 shell has run on the device. The v0.2 shell runs in the
+simulator, in 1-bit and in 4-level gray, and builds as firmware; it has not
+run on the device yet. The launcher shows which build is running, beside the
+battery.
 
 This is experimental bring-up firmware, not a finished organizer. Do not
 assume another unit has the same partition layout or panel controller. Take
