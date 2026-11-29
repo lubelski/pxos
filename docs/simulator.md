@@ -24,8 +24,8 @@ to `dist/sim/` (or the folder given as its argument), and exits non-zero on
 any failure. The whole suite takes about 4 seconds, most of it compiling.
 `./scripts/build.sh` replaces `dist/`, so run `sim_test.sh` after it.
 
-Needs only Apple clang and the FreeInk submodule. No SDL, no PlatformIO, no
-network after the submodule is checked out.
+Needs only Apple clang and the vendored FreeInk headers in
+`third_party/freeink-sdk/`. No SDL, no PlatformIO, no network.
 
 To run a script by hand:
 

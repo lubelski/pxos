@@ -122,3 +122,43 @@ license remains unselected; public visibility is not an implicit license grant.
 Source code, tests and pinned SDK are unchanged from the verified simulator
 branch. Publication goes through a task branch and pull request; no direct
 push to the default branch.
+
+## 2026-11-29: Vendored FreeInk SDK and one shared toolchain
+
+Two problems with working in git worktrees. A worktree with the FreeInk
+submodule checked out could not be removed with `git worktree remove`, even
+after `git submodule deinit`, so finished worktrees piled up. And each
+worktree that ran `build.sh` downloaded its own 5.4 GB PlatformIO toolchain.
+
+The owner chose to vendor the SDK code, documented. `third_party/freeink-sdk/`
+now holds the four libraries the firmware links (`BoardConfig`,
+`XteinkDetect`, `InputManager`, `FreeInkDisplay`, without their `test/`
+folders) and the SDK's `LICENSE` and `NOTICE`, unchanged, at the same commit
+the submodule pinned (`de19f15`). About 1.3 MB instead of the 42 MB SDK.
+`VENDORED.md` there records the upstream, commit, paths, and local patches
+(none). `scripts/update-vendored-freeink-sdk.sh COMMIT` produced the tree and
+is how it changes from now on. `package.sh` reads the SDK commit for
+`MANIFEST.txt` from `VENDORED.md`.
+
+`InputManager.cpp` includes `<Logging.h>`, which the SDK has only under test
+stubs. It does so only under `FREEINK_TOUCH_TMA525C`, `FREEINK_DEVICE_EEGO_A4`,
+and GT911 with `FREEINK_GT911_INT_WAKE`. None is on for the X4 Pro, and the
+build succeeds without one.
+
+In a worktree, `build.sh` now links the main checkout's `.pio-core/` (found
+through `git rev-parse --git-common-dir`) and points `PLATFORMIO_CORE_DIR` at
+it. See "Worktrees share one toolchain" in `build.md`.
+
+Verified offline:
+
+- `sim_test.sh` and `host_test.sh` pass.
+- `build.sh` succeeds from a worktree, installing the toolchain only into the
+  main checkout's `.pio-core/` (5.4 GB).
+- Against a build of the parent commit with the submodule, using the same
+  toolchain: `bootloader.bin` and `partitions.bin` are identical,
+  `firmware.bin` differs in 67 bytes (the build time string, the ELF SHA-256
+  in the app descriptor, and the trailing checksum and hash, as described in
+  "Reproducibility"), and the disassembly of `firmware.elf` is identical.
+- A fresh worktree of the branch ran the simulator and the build with the
+  shared toolchain, and `git worktree remove` then removed it without force.
+- No device access was performed.

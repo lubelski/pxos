@@ -40,7 +40,7 @@ PY=.pio-core/penv/bin/python
 {
   echo "x4-pro-organizer portrait touch probe, env x4pro"
   echo "source commit: $(git rev-parse HEAD)$(git diff --quiet HEAD -- . ':!dist' || echo ' (dirty)')"
-  echo "freeink-sdk:   $(git -C third_party/freeink-sdk rev-parse HEAD)"
+  echo "freeink-sdk:   $(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' third_party/freeink-sdk/VENDORED.md) (vendored)"
   echo "chip: esp32s3, flash 16MB, mode dio"
   echo "host tests: $(tail -n 1 "$OUT/host-tests.txt")"
   echo

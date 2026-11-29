@@ -8,7 +8,7 @@ home directory.
 | Python 3.11 venv | `.venv/` | `PYTHON` (defaults to `python3.11` on PATH) |
 | PlatformIO Core 6.1.19 | `.venv/` | `requirements.txt` |
 | pioarduino platform 55.03.311 | `.pio-core/` | `platformio.ini` URL |
-| FreeInk SDK | `third_party/freeink-sdk/` | submodule commit |
+| FreeInk SDK, four libraries | `third_party/freeink-sdk/` (vendored) | commit in `third_party/freeink-sdk/VENDORED.md` |
 
 The platform release pulls Arduino-ESP32 3.3.11, ESP-IDF libs 5.5.5,
 xtensa-esp-elf GCC 14.2.0, and esptool 5.3.0. PlatformIO 6.1.19 is the oldest
@@ -17,12 +17,12 @@ Core that platform accepts.
 ## Build
 
 ```sh
-git submodule update --init third_party/freeink-sdk
 ./scripts/build.sh
 ```
 
 `build.sh` creates `.venv/` on first run, compiles the `x4pro` env, and runs
-`scripts/package.sh`. The first run downloads about 1 GB into `.pio-core/`.
+`scripts/package.sh`. The first run downloads the toolchain into `.pio-core/`
+(about 5.4 GB once unpacked).
 
 `package.sh` copies the images to `dist/` and writes `dist/MANIFEST.txt`
 (flash offsets, source and SDK commits, decoded partition table) and
@@ -43,8 +43,48 @@ incremental build that changes only `partitions.csv` leaves the merged image
 stale. Build images for a device from a clean tree:
 `rm -rf .pio/build && ./scripts/build.sh`.
 
-Only the SDK submodule itself is needed. Its nested `lucide` icon submodule is
-not used and does not need to be initialized.
+## Worktrees share one toolchain
+
+In a git worktree, `build.sh` uses the main checkout's `.pio-core/` instead of
+downloading a second copy. It finds the main checkout through
+`git rev-parse --git-common-dir`, so nothing is written outside the
+repository. It creates the main checkout's `.pio-core/` if needed, links it
+into the worktree as `.pio-core` (ignored by git), and sets
+`PLATFORMIO_CORE_DIR` to the real path for PlatformIO. Every `.pio-core/` path
+in the scripts and these docs works the same in a worktree.
+
+Run from the main checkout, `build.sh` uses `.pio-core/` there, as set by
+`core_dir` in `platformio.ini`. A worktree that already has its own
+`.pio-core/` folder, from before this change, keeps using it; delete that
+folder to switch to the shared one. Each worktree still has its own small
+`.venv/` and its own `.pio/` build output.
+
+## The vendored FreeInk SDK
+
+The FreeInk SDK is vendored, not a submodule. `third_party/freeink-sdk/` holds
+the four libraries the firmware links (`BoardConfig`, `XteinkDetect`,
+`InputManager`, `FreeInkDisplay`) plus the SDK's `LICENSE` and `NOTICE`, copied
+unchanged at one upstream commit. `VENDORED.md` there records the upstream
+URL, the commit, the exact paths copied, and any local patches. The
+simulator uses only `BoardConfig`'s headers. The SDK's own `test/` folders and
+its other libraries are not copied.
+
+`InputManager.cpp` includes `<Logging.h>` only for touch controllers this
+firmware does not build (the TMA525C, the Eego A4's GSLX680, and GT911 with
+`FREEINK_GT911_INT_WAKE`). For the X4 Pro none of those are on, so no
+`Logging.h` is needed.
+
+To move to another upstream commit:
+
+```sh
+./scripts/update-vendored-freeink-sdk.sh COMMIT
+git diff --stat third_party/freeink-sdk
+```
+
+The script fetches upstream at `COMMIT` into a temporary folder, replaces the
+vendored paths, and rewrites `VENDORED.md`. It refuses to run while
+`VENDORED.md` lists local patches, so an update never drops one silently. Run
+the build and the simulator after an update, and commit the result.
 
 ## Simulator
 
