@@ -1,8 +1,8 @@
 // Headless host simulator for the X4 Pro firmware. Runs the firmware's own
 // setup() and loop() (src/main.cpp, or src/probe/probe_main.cpp for the probe
 // build, unchanged) against the stand-ins in sim/include/, drives touch, the
-// Home pad and the side keys from a script, and saves what the simulated
-// glass shows as PNG. No window, no SDL, no device.
+// bottom button (FreeInk's Home key) and the side keys from a script, and
+// saves what the simulated glass shows as PNG. No window, no SDL, no device.
 //
 // Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
 //              [--wait-timeout-ms N] [--max-ms N]
@@ -11,7 +11,7 @@
 // grammar, `<ms>:<action>` separated by `;` or newlines (`#` starts a
 // comment line):
 //   TAP:x,y[,hold]   finger down at portrait pixel (x, y) for hold ms (80)
-//   HOME[:hold]      Home pad down for hold ms (80)
+//   HOME[:hold]      the bottom button (FreeInk's Home key) down for hold ms (80)
 //   KEY:name[,hold]  side key LEFT or RIGHT down for hold ms (80)
 //   WAIT:regex       wait until a firmware log line matches (ECMAScript)
 //   SHOT:path        save the glass as a portrait PNG

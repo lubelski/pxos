@@ -1,0 +1,55 @@
+# Preferences > Buttons: choosing an action another slot already has swaps
+# the two, Nothing may sit in more than one slot, and a blank slot ignores
+# taps. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=3 
+200:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+200:TAP:400,95
+0:WAIT:^ui: popup choose="Buttons"
+0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
+# Bar slot 1's list: the seven actions, with Menu, its own, over the row.
+200:TAP:320,228
+0:WAIT:^ui: popup open kind=button control=2
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=6 
+0:SHOT:button-popup.png
+# Slot 1 to Keyboard, the third row (135 + 6 + 120): slot 2 takes Menu.
+200:TAP:320,291
+0:WAIT:^ui: popup choose="Keyboard"
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=7 
+0:WAIT:^ui: settings saved bytes=30 ok=1
+0:SHOT:prefs-buttons-swapped.png
+# The bar shows it at once: slot 2 now opens the menu.
+200:TAP:144,760
+0:WAIT:^ui: bar slot=2 action="Menu"
+0:WAIT:^ui: menu open title=Panel
+200:TAP:144,760
+0:WAIT:^ui: close overlay=menu why=menu_button
+# Slot 1 and slot 3 to Nothing. Slot 1's list opens with Keyboard (index 2)
+# over the row at 216, from 216 - 21 - 120 = 75: Nothing, index 6, is at 81 + 360.
+200:TAP:320,228
+0:WAIT:^ui: popup open kind=button control=2
+200:TAP:320,471
+0:WAIT:^ui: popup choose="Nothing"
+0:WAIT:^ui: settings saved bytes=30 ok=1
+# Slot 3's list opens with Time (index 3) over its row at 352, from 151:
+# Nothing is at 157 + 360.
+200:TAP:320,364
+0:WAIT:^ui: popup open kind=button control=4
+200:TAP:320,547
+0:WAIT:^ui: popup choose="Nothing"
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=13 
+0:WAIT:^ui: settings saved bytes=30 ok=1
+0:SHOT:prefs-buttons-nothing.png
+# A blank slot ignores taps: no refresh.
+200:TAP:48,760
+0:WAIT:^ui: bar slot=1 action="Nothing"
+200:TAP:240,760
+0:WAIT:^ui: bar slot=3 action="Nothing"
+# Default brings back the shipped arrangement.
+200:TAP:90,676
+0:WAIT:^ui: buttons default changed=1
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=14 
+0:WAIT:^ui: settings saved bytes=30 ok=1
+0:QUIT

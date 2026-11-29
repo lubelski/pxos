@@ -3,7 +3,7 @@
 A host build of the firmware that runs on the Mac with no device and no
 window. It compiles the firmware's own sources, unchanged, against small
 stand-ins for the Arduino core, NVS and the FreeInk drivers. A script taps
-the screen and presses the Home pad and the side keys, waits for the
+the screen and presses the bottom button and the side keys, waits for the
 firmware's own log lines, and saves what the simulated panel shows as PNG.
 
 There are three runners, from the same runner code:
@@ -58,7 +58,7 @@ starting with `#` is a comment.
 | Action | Meaning |
 |---|---|
 | `TAP:x,y[,hold]` | A finger on portrait pixel (x, y) for `hold` ms, default 80 |
-| `HOME[:hold]` | The Home pad held for `hold` ms, default 80 |
+| `HOME[:hold]` | The bottom button (the pad below the screen, FreeInk's Home key) held for `hold` ms, default 80 |
 | `KEY:name[,hold]` | A side key, `LEFT` or `RIGHT`, held for `hold` ms, default 80. This project's addition to the grammar. |
 | `WAIT:regex` | Wait until a firmware log line matches (ECMAScript) |
 | `SHOT:path` | Save the panel as a 480x800 portrait PNG |
@@ -133,16 +133,21 @@ therefore shows up as a failed case and is not masked by sharing code.
 `sim_test.sh` runs these and also checks refresh counts and the boot lines.
 
 The organizer's cases, each run by `x4sim` and `x4sim-gray` (except the
-last). Sixteen screens in each mode equal the host test's renders byte for
-byte.
+last). Twenty screens in each mode equal the host test's renders byte for
+byte. The device bar's default slots are Menu (x 48), Keyboard (144), the
+time (240), Up (336) and Down (432); `HOME` is the bottom button, Home by
+default.
 
 | Case | Checks |
 |---|---|
-| `ui-launcher` | Boot with a full refresh, paging by the bar, the scroll arrow and the side keys, Memos opened by its icon (two fast refreshes), the Home pad back to the launcher, and Home on the launcher asking for no refresh. 1 full, 7 fast. |
-| `ui-menu` | The Menu button opens Memos' Record menu, another title switches menus, a tap outside, an item, and the Menu button each close it with a full refresh, the title tab opens the launcher's menu, and Options > Preferences opens Preferences. |
-| `ui-keyboard` | The Keyboard button opens the "Not implemented" box, which is modal, and Done closes it with a full refresh. |
-| `ui-prefs` | Set Time (hour, pm, OK), auto-off, the panel picker, and the Buttons panel, after which the Left key goes to the launcher. Three settings saves. |
+| `ui-launcher` | Boot with a full refresh, paging by the device bar, the scroll arrow and the side buttons, Memos opened by its icon (two fast refreshes), the bottom button back to the launcher (a full refresh, leaving the app), Home on the launcher asking for no refresh, and the time slot doing nothing. 2 full, 6 fast. |
+| `ui-menu` | The Menu slot opens Memos' Record menu, another title switches menus, a tap outside, an item, and the Menu slot each close it with a fast refresh, the title tab opens the launcher's menu, and Options > Preferences opens Preferences. |
+| `ui-keyboard` | The Keyboard slot opens the "Not implemented" box, which is modal, and Done closes it with a fast refresh. |
+| `ui-prefs` | Set Time (hour, pm, OK), auto-off, the panel picker, and the Buttons panel, after which the Left button goes to the launcher. Three settings saves. |
 | `ui-text` | Preferences > Text: each of the four label options set from its popup, the launcher drawn in that style, Rendering set to Dark, then Default, after which the launcher equals v0.1's byte for byte. Six settings saves. |
+| `ui-refresh` | The menu opened and closed five times: closes 1 to 4 fast, the 5th full, the next fast again. Options > Preferences from Memos and Home from Preferences each leave an app: full. 4 full, 15 fast. |
+| `ui-swap` | Preferences > Buttons: slot 1 set to Keyboard swaps with slot 2, which then opens the menu. Slots 1 and 3 set to Nothing, drawn blank and ignoring taps. Default. Four settings saves. |
+| `ui-up-centered` | Slot 3 set to Up and the bottom button to Down, the two swaps of the Up-centered arrangement. Slot 5, now Home, goes home. In Memos the bottom button pages down and slot 3 pages up. |
 | `ui-tap-during-refresh` | Mono only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
 
 The touch probe's cases, run by `x4sim-probe`:
@@ -182,8 +187,9 @@ The organizer keeps the probe's rule (a press counts only if the finger has
 been up since the last refresh ended), and `ui-tap-during-refresh` shows the
 same two forms there. It adds one finding: opening an app from its icon
 blocks for two fast refreshes, about 1.2 s, so a tap in that window is lost
-the same way. A Home tap 500 ms after the icon leaves Memos open, and only
-the release line's last point (`last=40,760`) shows it happened. A second tap
+the same way. A tap on the Menu slot 500 ms after the icon leaves Memos open
+with no menu, and only the release line's last point (`last=48,760`) shows
+it happened. A second tap
 that both lands and lifts inside a refresh leaves no log line at all.
 
 ## Why not crosspoint-simulator

@@ -25,8 +25,21 @@ organizer, `src/main.cpp` and `src/ui/`), and runs `scripts/package.sh`. The fir
 (about 5.4 GB once unpacked).
 
 `package.sh` copies the images to `dist/` and writes `dist/MANIFEST.txt`
-(flash offsets, source and SDK commits, decoded partition table) and
-`dist/SHA256SUMS`.
+(the build id, flash offsets, source and SDK commits, decoded partition
+table) and `dist/SHA256SUMS`.
+
+## The build id
+
+Each firmware build carries an id from git, `b<commit count> <short hash>`,
+with `+` after the hash when tracked files differed from `HEAD`, for example
+`b58 0dde9f2`. `scripts/build_id.sh` prints it. PlatformIO runs
+`scripts/pio_build_id.py` before every build (`extra_scripts` in
+`platformio.ini`), which writes it to `.pio/build/<env>/generated/x4_build_id.h`
+for `src/main.cpp`. The header is rewritten only when the id changes. The
+launcher draws the id beside the battery, the boot line logs it
+(`build="..."`), and `MANIFEST.txt` records it. The simulator includes
+`sim/include/x4_build_id.h` instead, a fixed `sim`, so its screens do not
+change from commit to commit.
 
 `package.sh` also runs `scripts/test_make_otadata.py` and writes
 `dist/otadata-ota1-sector1.bin`, the otadata sector that makes the stock

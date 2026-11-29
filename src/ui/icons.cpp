@@ -167,30 +167,35 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now
 }
 
 // Bottom bar icons, at their places in the bar (y 720..800), from the design.
-void drawHomeIcon(Surface& s) {
-  const float roof[] = {23.75f, 758.75f, 40, 745, 56.25f, 758.75f};
+// The device bar's icons were drawn for v0.1's bar; each is moved by the
+// distance from its v0.1 center to `cx`.
+void drawHomeIcon(Surface& s, float cx) {
+  const float d = cx - 40;
+  const float roof[] = {23.75f + d, 758.75f, 40 + d, 745, 56.25f + d, 758.75f};
   s.polyline(roof, 3, 3, kWhite);
-  s.strokeRoundRect(28.75f, 757.5f, 22.5f, 17.5f, Corners::all(1.25f), 3, kWhite);
-  s.fillRoundRect(37.5f, 765, 5, 10, Corners::all(0), kWhite);
+  s.strokeRoundRect(28.75f + d, 757.5f, 22.5f, 17.5f, Corners::all(1.25f), 3, kWhite);
+  s.fillRoundRect(37.5f + d, 765, 5, 10, Corners::all(0), kWhite);
 }
 
-void drawMenuIcon(Surface& s) {
-  s.strokeRoundRect(103.75f, 746.25f, 32.5f, 27.5f, Corners::all(3.13f), 3, kWhite);
-  s.fillRoundRect(103.75f, 746.25f, 32.5f, 7.5f, {3.13f, 3.13f, 0, 0}, kWhite);
-  s.line(111.25f, 761.25f, 128.75f, 761.25f, 3, kWhite);
-  s.line(111.25f, 767.5f, 123.75f, 767.5f, 3, kWhite);
+void drawMenuIcon(Surface& s, float cx) {
+  const float d = cx - 120;
+  s.strokeRoundRect(103.75f + d, 746.25f, 32.5f, 27.5f, Corners::all(3.13f), 3, kWhite);
+  s.fillRoundRect(103.75f + d, 746.25f, 32.5f, 7.5f, {3.13f, 3.13f, 0, 0}, kWhite);
+  s.line(111.25f + d, 761.25f, 128.75f + d, 761.25f, 3, kWhite);
+  s.line(111.25f + d, 767.5f, 123.75f + d, 767.5f, 3, kWhite);
 }
 
-void drawKeyboardIcon(Surface& s) {
-  s.strokeRoundRect(281.25f, 750, 37.5f, 21.25f, Corners::all(3.13f), 3, kWhite);
+void drawKeyboardIcon(Surface& s, float cx) {
+  const float d = cx - 300;
+  s.strokeRoundRect(281.25f + d, 750, 37.5f, 21.25f, Corners::all(3.13f), 3, kWhite);
   for (float y : {753.75f, 759.38f})
     for (float x : {285.63f, 291.88f, 298.13f, 304.38f, 310.63f})
-      s.fillRoundRect(x, y, 3.75f, 3.75f, Corners::all(0.63f), kWhite);
-  s.fillRoundRect(291.25f, 765.63f, 17.5f, 2.5f, Corners::all(0), kWhite);
+      s.fillRoundRect(x + d, y, 3.75f, 3.75f, Corners::all(0.63f), kWhite);
+  s.fillRoundRect(291.25f + d, 765.63f, 17.5f, 2.5f, Corners::all(0), kWhite);
 }
 
-void drawUpIcon(Surface& s) { s.fillTriangle(375, 750, 393, 772, 357, 772, kWhite); }
-void drawDownIcon(Surface& s) { s.fillTriangle(427, 750, 463, 750, 445, 772, kWhite); }
+void drawUpIcon(Surface& s, float cx) { s.fillTriangle(cx, 750, cx + 18, 772, cx - 18, 772, kWhite); }
+void drawDownIcon(Surface& s, float cx) { s.fillTriangle(cx - 18, 750, cx + 18, 750, cx, 772, kWhite); }
 
 void drawBattery(Surface& s, int x) {
   s.strokeRoundRect(x, 16, 44, 24, Corners::all(4), 3, kBlack);

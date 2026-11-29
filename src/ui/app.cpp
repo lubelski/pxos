@@ -9,8 +9,6 @@
 
 namespace ui {
 
-using chrome::BarButton;
-
 namespace {
 
 // Launcher grid: 4 x 5 cells of 114 x 131 px under the title row.
@@ -34,7 +32,8 @@ constexpr int kLabelRight = 228;
 constexpr Rect kTimeField = {240, 84, 190, 56};
 constexpr Rect kDateField = {240, 166, 190, 56};
 constexpr int kAutoOffTop = 260;
-constexpr int kButtonRowTop[kControlCount] = {96, 178, 260, 342};
+// The Buttons panel's eight rows, 68 px apart (v0.2 design).
+constexpr int kButtonRowTop[kControlCount] = {80, 148, 216, 284, 352, 420, 488, 556};
 constexpr int kTextRowTop[kTextOptionCount] = {96, 178, 260, 342};
 constexpr Rect kDefaultButton = {16, 648, 150, 56};
 // The Text panel's preview: four launcher cells, as the launcher draws them,
@@ -82,7 +81,11 @@ constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 2}};
 constexpr const char* kCategories[] = {"All"};
 constexpr const char* kAutoOffNames[kAutoOffChoiceCount] = {"1 minute", "2 minutes", "3 minutes", "5 minutes",
                                                             "Never"};
-constexpr const char* kActionNames[kButtonActionCount] = {"Applications", "Menu bar", "Page up", "Page down"};
+// The Buttons panel's choices: the same seven actions on every row, with the
+// side buttons' names for Up and Down (see controlActionName).
+constexpr const char* kActionNames[kButtonActionCount] = {"Home", "Menu", "Keyboard", "Time", "Up", "Down", "Nothing"};
+constexpr const char* kSideActionNames[kButtonActionCount] = {"Home",    "Menu",      "Keyboard", "Time",
+                                                              "Page up", "Page down", "Nothing"};
 
 constexpr const char* kNotImplemented = "Not implemented";
 
@@ -148,8 +151,13 @@ const char* refreshName(Refresh r) {
   return "?";
 }
 
-App::App(const Settings& settings, uint32_t nowMs, LogFn log)
-    : settings_(settings), log_(log), nowMs_(nowMs), clockBase_(settings.clockSeconds), clockBaseMs_(nowMs) {}
+App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId)
+    : settings_(settings),
+      log_(log),
+      buildId_(buildId),
+      nowMs_(nowMs),
+      clockBase_(settings.clockSeconds),
+      clockBaseMs_(nowMs) {}
 
 void App::log(const char* fmt, ...) const {
   if (!log_) return;
@@ -261,7 +269,8 @@ const chrome::Menu* App::menus(int& count) const {
 
 Refresh App::goHome() {
   const bool hadOverlay = overlay_ != Overlay::None;
-  if (!hadOverlay && screen_ == Screen::Launcher) {
+  const bool leavingApp = screen_ != Screen::Launcher;
+  if (!hadOverlay && !leavingApp) {
     log("ui: home already_launcher");
     return Refresh::None;
   }
@@ -269,7 +278,8 @@ Refresh App::goHome() {
   screen_ = Screen::Launcher;
   pressedCell_ = -1;
   log("ui: home");
-  return hadOverlay ? Refresh::Full : Refresh::Fast;
+  // Leaving an app clears the panel; closing an overlay on the launcher is a close.
+  return leavingApp ? fullRefresh() : closeRefresh();
 }
 
 Refresh App::page(int delta) {
@@ -295,18 +305,29 @@ Refresh App::toggleMenu() {
   return Refresh::Fast;
 }
 
-Refresh App::runAction(ButtonAction a) {
+Refresh App::runAction(ButtonAction a, bool fromBar) {
   switch (a) {
-    case ButtonAction::Applications:
+    case ButtonAction::Nothing:
+      return Refresh::None;  // a blank slot ignores taps
+    case ButtonAction::Home:
       return goHome();
-    case ButtonAction::MenuBar:
+    case ButtonAction::Menu:
       return toggleMenu();
-    case ButtonAction::PageUp:
-      return page(-1);
-    case ButtonAction::PageDown:
-      return page(+1);
+    default:
+      break;
   }
-  return Refresh::None;
+  if (fromBar && (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup)) return closeOverlay("tap_outside");
+  if (overlay_ != Overlay::None) return Refresh::None;  // dialogs are modal
+  switch (a) {
+    case ButtonAction::Keyboard:
+      return openAlert("Keyboard", kNotImplemented, "The keyboard comes in a later version.");
+    case ButtonAction::Up:
+      return page(-1);
+    case ButtonAction::Down:
+      return page(+1);
+    default:
+      return Refresh::None;  // Time shows the clock and does nothing
+  }
 }
 
 Refresh App::openApp(AppId id) {
@@ -346,6 +367,16 @@ Refresh App::closeOverlay(const char* why) {
   static const char* const kOverlays[] = {"none", "menu", "popup", "set_time", "set_date", "alert"};
   log("ui: close overlay=%s why=%s", kOverlays[static_cast<int>(overlay_)], why);
   overlay_ = Overlay::None;
+  return closeRefresh();
+}
+
+Refresh App::closeRefresh() {
+  if (++closesSinceFull_ >= kFullRefreshEveryNthClose) return fullRefresh();
+  return Refresh::Fast;
+}
+
+Refresh App::fullRefresh() {
+  closesSinceFull_ = 0;
   return Refresh::Full;
 }
 
@@ -356,16 +387,19 @@ Refresh App::menuItem(int menu, int item) {
   log("ui: menu item=\"%s\"", name);
   overlay_ = Overlay::None;
   if (std::strcmp(name, "Preferences") == 0) {
+    // Preferences from another app leaves that app: a full refresh.
+    const bool leavingApp = screen_ != Screen::Launcher && screen_ != Screen::Prefs;
     openApp(AppId::Prefs);
+    if (leavingApp) return fullRefresh();
   } else if (screen_ == Screen::Prefs && menu == 0) {
     prefsPanel_ = static_cast<PrefsPanel>(item);  // the Panel menu lists the panels in order
   } else if (std::strcmp(name, "About") == 0) {
-    openAlert("About", "x4-pro-organizer", "Version 0.1. MIT License.");
+    openAlert("About", "x4-pro-organizer", "Version 0.2. MIT License.");
   } else {
     openAlert(name, kNotImplemented, "This comes in a later version.");
   }
-  // Closing the menu clears its ghost with a full refresh, whatever opens.
-  return Refresh::Full;
+  // The menu closed, whatever opens.
+  return closeRefresh();
 }
 
 int App::popupItems(const char* const** items) const {
@@ -380,7 +414,7 @@ int App::popupItems(const char* const** items) const {
       *items = kAutoOffNames;
       return kAutoOffChoiceCount;
     case PopupKind::Button:
-      *items = kActionNames;
+      *items = sharesActions(static_cast<Control>(popupControl_)) ? kActionNames : kSideActionNames;
       return kButtonActionCount;
     case PopupKind::TextOption: {
       const auto o = static_cast<TextOption>(popupControl_);
@@ -441,10 +475,9 @@ Refresh App::popupChosen(int index) {
       }
       break;
     case PopupKind::Button:
-      if (settings_.buttons[popupControl_] != static_cast<ButtonAction>(index)) {
-        settings_.buttons[popupControl_] = static_cast<ButtonAction>(index);
+      // An action already on another slot or the bottom button swaps with it.
+      if (setControlAction(settings_.buttons, static_cast<Control>(popupControl_), static_cast<ButtonAction>(index)))
         settingsChanged_ = true;
-      }
       break;
     case PopupKind::TextOption: {
       const auto o = static_cast<TextOption>(popupControl_);
@@ -462,33 +495,22 @@ Refresh App::popupChosen(int index) {
 
 Refresh App::key(Key k, uint32_t nowMs) {
   nowMs_ = nowMs;
-  static const char* const kKeys[] = {"home_pad", "left", "right"};
-  const Control c = k == Key::HomePad ? Control::HomePad : k == Key::LeftButton ? Control::LeftButton
-                                                                                 : Control::RightButton;
+  static const char* const kKeys[] = {"bottom", "left", "right"};
+  const Control c = k == Key::BottomButton ? Control::BottomButton
+                    : k == Key::LeftButton ? Control::LeftButton
+                                           : Control::RightButton;
   const ButtonAction a = settings_.buttons[static_cast<int>(c)];
-  log("ui: key %s action=\"%s\"", kKeys[static_cast<int>(k)], buttonActionName(a));
-  return runAction(a);
+  log("ui: key %s action=\"%s\"", kKeys[static_cast<int>(k)], controlActionName(c, a));
+  return runAction(a, false);
 }
 
 Refresh App::tap(int x, int y, uint32_t nowMs) {
   nowMs_ = nowMs;
-  const BarButton b = chrome::barButtonAt(x, y);
-  if (b != BarButton::None) {
-    log("ui: bar %s", chrome::barButtonName(b));
-    if (b == BarButton::Home) return goHome();
-    if (b == BarButton::Menu) return runAction(settings_.buttons[static_cast<int>(Control::MenuButton)]);
-    if (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup) return closeOverlay("tap_outside");
-    if (overlay_ != Overlay::None) return Refresh::None;  // dialogs are modal
-    switch (b) {
-      case BarButton::Keyboard:
-        return openAlert("Keyboard", kNotImplemented, "The keyboard comes in a later version.");
-      case BarButton::Up:
-        return page(-1);
-      case BarButton::Down:
-        return page(+1);
-      default:
-        return Refresh::None;
-    }
+  const int slot = chrome::deviceBarSlotAt(x, y);
+  if (slot >= 0) {
+    const ButtonAction a = settings_.buttons[static_cast<int>(barSlot(slot))];
+    log("ui: bar slot=%d action=\"%s\"", slot + 1, buttonActionName(a));
+    return runAction(a, true);
   }
   if (overlay_ != Overlay::None) return tapOverlay(x, y);
   return tapScreen(x, y);
@@ -596,7 +618,7 @@ Refresh App::tapPrefs(int x, int y) {
     return Refresh::None;
   }
   for (int c = 0; c < kControlCount; ++c) {
-    const char* value = buttonActionName(settings_.buttons[c]);
+    const char* value = controlActionName(static_cast<Control>(c), settings_.buttons[c]);
     if (chrome::pickerRowRect(kLabelRight, kButtonRowTop[c], value).contains(x, y))
       return openPopup(PopupKind::Button, c, {kLabelRight + 48, kButtonRowTop[c], 0, 0});
   }
@@ -755,13 +777,18 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   formatShortTime(now, time, sizeof(time));
   const char* title = screenTitle();
   const Rect tab = chrome::titleTab(s, title ? title : time);
-  if (screen_ == Screen::Launcher) drawBattery(s, tab.right() + 18);
+  if (screen_ == Screen::Launcher) {
+    drawBattery(s, tab.right() + 18);
+    // The build id, small, after the battery (49 px wide), centered on its
+    // middle at y 28.
+    s.text(fonts::kRegular20, tab.right() + 18 + 49 + 14, 28 - fonts::kRegular20.lineHeight / 2, buildId_, kBlack);
+  }
   if (screen_ == Screen::Prefs) {
     chrome::titlePicker(s, kPrefsPanel[static_cast<int>(prefsPanel_)]);
   } else if (screen_ != Screen::Placeholder) {
     chrome::titlePicker(s, kCategories[0]);
   }
-  chrome::bottomBar(s, time);
+  chrome::deviceBar(s, &settings_.buttons[static_cast<int>(Control::BarSlot1)], time);
 }
 
 void App::drawLauncher(Surface& s, const DateTime& now) const {
@@ -812,7 +839,7 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   }
   for (int c = 0; c < kControlCount; ++c)
     chrome::pickerRow(s, kLabelRight, kButtonRowTop[c], controlLabel(static_cast<Control>(c)),
-                      buttonActionName(settings_.buttons[c]));
+                      controlActionName(static_cast<Control>(c), settings_.buttons[c]));
   chrome::commandButton(s, kDefaultButton, "Default", false);
 }
 

@@ -1,8 +1,9 @@
-// X4 Pro organizer, v0.1: the launcher and Preferences. This file is the glue
+// X4 Pro organizer, v0.2: the launcher and Preferences. This file is the glue
 // between the device and the organizer shell in src/ui/ (pure C++): it reads
-// touch, the Home pad and the two side buttons, feeds them to ui::App, draws
-// the App into a portrait tone buffer, presents that to the panel in the
-// render mode chosen in ui/config.h, and keeps Preferences in NVS.
+// touch, the bottom button (the capacitive pad below the screen) and the two
+// side buttons, feeds them to ui::App, draws the App into a portrait tone
+// buffer, presents that to the panel in the render mode chosen in
+// ui/config.h, and keeps Preferences in NVS.
 //
 // Touch goes through FreeInk's InputManager with the SDK's own X4 Pro profile
 // (S-Y), which gives panel coordinates; probe::panelToPortrait turns them
@@ -16,6 +17,8 @@
 #include <InputManager.h>
 #include <Preferences.h>
 #include <XteinkDetect.h>
+
+#include <x4_build_id.h>  // X4_BUILD_ID: generated at build time, "sim" in the simulator
 
 #include "probe/geometry.h"
 #include "ui/app.h"
@@ -53,8 +56,8 @@ void logLine(const char* line) { Serial.printf("%s\n", line); }
 ui::Settings loadSettings(bool& loaded) {
   ui::Settings s = ui::Settings::defaults();
   loaded = false;
-  // The record is the current format's size, or v0.1's shorter one, which
-  // decodes with the default label style.
+  // The record is the current format's size, or an older, shorter one,
+  // which decodes into the current settings (see ui/settings.h).
   uint8_t buf[ui::kSettingsBytes];
   const size_t len = nvs.getBytesLength(kNvsSettingsKey);
   if (len > 0 && len <= sizeof(buf) && nvs.getBytes(kNvsSettingsKey, buf, len) == len) {
@@ -146,13 +149,13 @@ void setup() {
 
   bool loaded;
   const ui::Settings settings = loadSettings(loaded);
-  static ui::App theApp(settings, millis(), logLine);
+  static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID);
   app = &theApp;
 
-  Serial.printf("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s\n",
+  Serial.printf("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
                 BoardConfig::ACTIVE.name, static_cast<unsigned>(BoardConfig::ACTIVE.displayController),
                 promoted ? 1 : 0, display.getDisplayWidth(), display.getDisplayHeight(),
-                ui::renderModeName(ui::kRenderMode), loaded ? "loaded" : "defaults");
+                ui::renderModeName(ui::kRenderMode), loaded ? "loaded" : "defaults", X4_BUILD_ID);
   show(ui::Refresh::Full);
 }
 
@@ -160,9 +163,10 @@ void loop() {
   input.update();
   const uint32_t now = millis();
 
+  // FreeInk calls the bottom button the Home key.
   if (input.wasHomeKeyTapped()) {
-    Serial.printf("ui: input home_pad t=%lu\n", static_cast<unsigned long>(now));
-    handle(app->key(ui::Key::HomePad, now));
+    Serial.printf("ui: input bottom t=%lu\n", static_cast<unsigned long>(now));
+    handle(app->key(ui::Key::BottomButton, now));
   }
   // The X4 Pro's two side keys: FreeInk maps Left to BTN_UP, Right to BTN_DOWN.
   if (input.wasPressed(InputManager::BTN_UP)) {

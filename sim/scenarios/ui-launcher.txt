@@ -1,13 +1,15 @@
-# The launcher: boot, page with the bar and the side keys, open Memos by its
-# icon, and go home with the Home pad. Run by x4sim and x4sim-gray.
+# The launcher: boot, page with the device bar and the side keys, open Memos
+# by its icon, and go home with the bottom button. Run by x4sim and
+# x4sim-gray.
 0:WAIT:^ui: boot .*settings=defaults
 0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=1 
 0:SHOT:launcher-page1.png
-# Down in the bottom bar: one fast refresh to page 2. Down again does nothing.
-200:TAP:445,760
+# Down, the device bar's slot 5: one fast refresh to page 2. Down again does
+# nothing.
+200:TAP:432,760
 0:WAIT:^ui: shown screen=launcher page=2/2 overlay=none refresh=fast n=2 
 0:SHOT:launcher-page2.png
-200:TAP:445,760
+200:TAP:432,760
 0:WAIT:^ui: page unchanged at=2/2
 # The scroll bar's up arrow pages too.
 200:TAP:466,70
@@ -27,13 +29,15 @@
 0:SHOT:memos-page2.png
 200:KEY:LEFT
 0:WAIT:^ui: shown screen=memos page=1/2 .*refresh=fast n=7 
-# The Home pad goes back to the launcher, still on its page.
+# The bottom button, Home by default, goes back to the launcher, still on
+# its page. Leaving an app is a full refresh.
 200:HOME
-0:WAIT:^ui: key home_pad action="Applications"
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=8 
+0:WAIT:^ui: key bottom action="Home"
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=8 
 # Home on the launcher asks for no refresh.
 200:HOME
 0:WAIT:^ui: home already_launcher
-200:TAP:40,760
-0:WAIT:^ui: home already_launcher
+# The time, slot 3, does nothing when tapped.
+200:TAP:240,760
+0:WAIT:^ui: bar slot=3 action="Time"
 0:QUIT

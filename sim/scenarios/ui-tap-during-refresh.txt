@@ -2,8 +2,8 @@
 #
 # 1. A finger down through the boot full refresh is a press at the first
 #    poll, but it began during the refresh, so it is ignored.
-0:TAP:445,760,2000
-0:WAIT:^ui: ignored seq=1 reason=not_released_since_refresh x=445 y=760
+0:TAP:432,760,2000
+0:WAIT:^ui: ignored seq=1 reason=not_released_since_refresh x=432 y=760
 0:WAIT:^ui: up seq=1
 #
 # 2. Down, then Up 100 ms later, inside Down's 596 ms fast refresh and still
@@ -11,20 +11,20 @@
 #    lost: one page change, and only the release line's last point shows the
 #    second finger. (A second tap that also lifts inside the refresh leaves
 #    no trace at all.) Times count from the last WAIT.
-200:TAP:445,760
-300:TAP:375,760,800
+200:TAP:432,760
+300:TAP:336,760,800
 # (The second TAP step runs after the refresh, so WAIT only sees later lines.
 # sim_test.sh checks the whole log: one page change, no second tap.)
-0:WAIT:^ui: up seq=2 held_ms=\d+ last=375,760
-200:TAP:375,760
+0:WAIT:^ui: up seq=2 held_ms=\d+ last=336,760
+200:TAP:336,760
 0:WAIT:^ui: tap seq=3 
 0:WAIT:^ui: shown screen=launcher page=1/2 .*n=3 
 #
 # 3. Opening an app blocks for two fast refreshes (about 1.2 s). A tap on
-#    Home 500 ms after the icon, held past the second refresh, is merged the
-#    same way, so Memos stays open.
+#    the Menu slot 500 ms after the icon, held past the second refresh, is
+#    merged the same way, so Memos opens with no menu.
 200:TAP:285,378
-700:TAP:40,760,1000
-0:WAIT:^ui: up seq=4 held_ms=\d+ last=40,760
+700:TAP:48,760,1000
+0:WAIT:^ui: up seq=4 held_ms=\d+ last=48,760
 0:SHOT:tap-during-open.png
 0:QUIT

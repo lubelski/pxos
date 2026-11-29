@@ -1,4 +1,4 @@
-// The launcher's applications and their icons, and the bottom bar's icons.
+// The launcher's applications and their icons, and the device bar's icons.
 // Original drawings from the Figma design, made of the drawing layer's
 // shapes. Pure C++.
 #pragma once
@@ -19,12 +19,12 @@ const char* appName(AppId id);  // the launcher label, "World Clock"
 // (cellX, cellY). `now` gives the Calendar icon its day.
 void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now);
 
-// The bottom bar's icons, white on the bar.
-void drawHomeIcon(Surface& s);
-void drawMenuIcon(Surface& s);
-void drawKeyboardIcon(Surface& s);
-void drawUpIcon(Surface& s);
-void drawDownIcon(Surface& s);
+// The device bar's icons, white on the bar, centered on x = cx.
+void drawHomeIcon(Surface& s, float cx);
+void drawMenuIcon(Surface& s, float cx);
+void drawKeyboardIcon(Surface& s, float cx);
+void drawUpIcon(Surface& s, float cx);
+void drawDownIcon(Surface& s, float cx);
 
 // The battery in the launcher's title row, its left edge at x.
 void drawBattery(Surface& s, int x);

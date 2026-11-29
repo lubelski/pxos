@@ -325,3 +325,96 @@ Verified offline on this branch:
   now lists Text) are byte for byte those from `main`.
 - No device access was performed. Nothing in this entry has been seen on
   the X4 Pro.
+
+## 2026-11-29: v0.2, menus and the device bar (branch `opus/v0.2-menus-and-device-bar`)
+
+Goal: answer the owner's first look at v0.1 on the device. Closing a menu
+with a full refresh was too strong, a dropdown's top border doubled the
+menu bar's rule, dropdowns had no visible shadow, and the bar along the
+bottom should be configurable. The design is page "v0.2" of the Figma file,
+which the owner approved; every "Needs decision" card was built as
+proposed. What it does is in [launcher.md](launcher.md).
+
+**Decision: a fast refresh on close, full on every 5th.** One constant,
+`kFullRefreshEveryNthClose` in `src/ui/app.h`. The count is of closes since
+the last full refresh, and every full refresh (boot, leaving an app, the
+5th close) starts it again, since the full one is what clears the ghosts.
+"Leaving an app" is the screen changing away from an app: Home from an app,
+or Options > Preferences from another app. The launcher is not an app, so
+opening Preferences from the launcher's menu is a close.
+
+**Decision: one action list, side buttons outside the swap.** The design's
+caption says every picker offers the same actions, and its side button
+rows read "Page up" and "Page down" while slot 4 reads "Up". With one list
+and every control in the swap, the default arrangement would put Up in two
+places. So the swap rule covers the five slots and the bottom button, the
+side buttons may repeat any action, and their rows name Up and Down as
+v0.1 did.
+
+**Decision: v0.1's buttons map onto the new controls.** Format 3 stores
+eight controls (30 bytes). A format 1 or 2 record's Applications, Menu bar,
+Page up and Page down become Home, Menu, Up and Down. The side buttons keep
+theirs, the bottom button takes the Home pad's through the swap rule on the
+default bar, and the Menu button's is dropped. v0.1's shipped buttons load
+as v0.2's defaults exactly (a host test checks this). The alternative,
+falling back to the default buttons, would lose a remapped side button for
+no gain.
+
+**Finding: choosing Nothing can drop Home.** The design's card says Home
+"cannot be lost" because choosing an action swaps it. Nothing has nothing
+to swap with, so choosing Nothing on the control that holds Home drops it.
+Built as designed, not guarded: the title tab, Options > Preferences and
+the Buttons panel's Default still reach it. Raised with the coordinator.
+
+**Decision: the dropdown's box starts under the rule, its rows stay put.**
+The box is drawn from y 56 with left, right and bottom borders only. Its
+items keep v0.1's places, so the design's 2x detail and the hit areas are
+unchanged. In Mono the shadow was already the buttons' hard 1 px one; with
+the top border gone, it now reads as the design's corner detail. In Gray4
+dropdowns and popups take the buttons' tight shadow (0 2 4, 30%) instead of
+v0.1's 0 8 24 at 35%.
+
+**Drawing time.** On the device, v0.1 drew a screen in 130 to 200 ms and
+the alert box in 630 ms. Most of a dialog's cost is computing coverage for
+every pixel of its large rounded rectangles. `fillRoundRect` now sets the
+pixels well inside the shape directly, and `strokeRoundRect` skips those
+well inside its inner edge; both are where the coverage is exactly 1 or 0,
+so every host render is byte for byte the same. Measured on the Mac, not in
+the simulator (whose clock does not count drawing), with `App::draw` built
+`-O2` and averaged over 200 draws:
+
+| Screen | Before | After |
+|---|---|---|
+| Launcher, Mono | 0.334 ms | 0.253 ms |
+| Memos, Mono | 0.162 ms | 0.119 ms |
+| Memos with the alert box, Mono | 1.151 ms | 0.285 ms |
+| Memos with the menu, Mono | 0.378 ms | 0.183 ms |
+| Preferences with Set Time, Mono | 1.488 ms | 0.375 ms |
+| Memos with the menu, Gray4 | 0.612 ms | 0.424 ms |
+
+How that carries to the ESP32-S3 is unknown: the device's ratio between an
+alert and a plain screen (about 3 to 4) is smaller than the Mac's (about
+7), so something else, perhaps writing the 384 KB tone buffer in PSRAM,
+costs more there. The boot line's `draw_ms` on the device will tell.
+
+**Addition: the build id.** At the owner's request, the launcher shows
+which build is running beside the battery, `b<commit count> <short hash>`
+with `+` for uncommitted changes. The firmware's comes from git at each
+build through a generated header that only `main.cpp` includes, so a new
+commit recompiles one file. The simulator's is a fixed `sim`, which keeps
+its screenshots stable. The boot line and `dist/MANIFEST.txt` carry it too.
+The manifest's first line, which still named the touch probe, now names
+the organizer.
+
+**Cost in flash.** The app grows from 710,800 bytes (as the Text panel's entry records it, not rebuilt here) to 713,004 bytes of flash;
+static RAM is unchanged at 26,552 bytes. No new fonts: the build id uses
+Inter Regular 20 px, which the alert body already uses.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`, `./scripts/sim_test.sh` and `./scripts/build.sh`
+  pass.
+- New simulator cases `ui-refresh`, `ui-swap` and `ui-up-centered`, in Mono
+  and Gray4.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.

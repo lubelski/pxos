@@ -90,10 +90,19 @@ class Surface {
   void textRight(const Font& f, int right, int top, const char* utf8, uint8_t tone, int tracking = 0);
   static int textWidth(const Font& f, const char* utf8, int tracking = 0);
 
+ public:
+  // A box of whole pixels inside a shape that paint() need not evaluate:
+  // Solid is fully covered, Hollow not covered at all.
+  enum class CoreKind : uint8_t { None, Solid, Hollow };
+  struct Core {
+    int x0, y0, x1, y1;  // x1, y1 exclusive
+    CoreKind kind;
+  };
+
  private:
   void blend(int x, int y, uint8_t tone, float coverage);
   template <typename Coverage>
-  void paint(float x0, float y0, float x1, float y1, uint8_t tone, Coverage cov);
+  void paint(float x0, float y0, float x1, float y1, uint8_t tone, Coverage cov, Core core = {0, 0, 0, 0, CoreKind::None});
 
   uint8_t* px_;
   RenderMode mode_;
