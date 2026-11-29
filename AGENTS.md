@@ -22,6 +22,27 @@ subagents and supersedes the general coordinator-only merge default here.
   to merge changes with unresolved risks or failed relevant checks.
 - Keep generated screenshot evidence in the pull request body for visual work.
 
+## License
+
+This project's original code is MIT (see LICENSE). Third-party code keeps its
+own license, listed in THIRD_PARTY.md. Do not copy in GPL code, such as
+TernOS (GPL-2.0), even as a starting point.
+
+## Worktrees and branches
+
+- Work in a worktree under `.wt/`, numbered in order: `.wt/wt-01`, `.wt/wt-02`,
+  and so on. Name the branch for the work, prefixed with the authoring model:
+  `git worktree add .wt/wt-NN -b opus/<topic> origin/main`.
+- `./scripts/sim_test.sh` and `./scripts/host_test.sh` are cheap and need no
+  toolchain. `./scripts/build.sh` in a worktree uses the main checkout's
+  `.pio-core/` toolchain (about 5.5 GB, downloaded once), so a worktree
+  downloads nothing large. Do not delete that folder while worktrees build.
+- Remove a finished worktree with `git worktree remove`. No `--force` is
+  needed, because the FreeInk SDK is vendored rather than a submodule.
+- The FreeInk SDK in `third_party/freeink-sdk/` changes only through
+  `scripts/update-vendored-freeink-sdk.sh <commit>`, or with the edit listed
+  as a local patch in its `VENDORED.md`.
+
 ## Hardware
 
 Simulator success is not hardware validation. Coordinate exclusive access to
