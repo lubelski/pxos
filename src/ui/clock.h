@@ -1,0 +1,85 @@
+// Civil date and time for the organizer's clock. Pure C++.
+//
+// Time is seconds since 2000-01-01 00:00 local time. There is no time zone and
+// no daylight saving: the clock shows what the user set.
+#pragma once
+
+#include <cstdint>
+#include <cstdio>
+
+namespace ui {
+
+struct DateTime {
+  int year;    // 2000..2099
+  int month;   // 1..12
+  int day;     // 1..31
+  int hour;    // 0..23
+  int minute;  // 0..59
+  int second;  // 0..59
+};
+
+constexpr int kMinYear = 2000;
+constexpr int kMaxYear = 2099;
+
+constexpr bool isLeap(int y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; }
+
+constexpr int daysInMonth(int y, int m) {
+  constexpr int kDays[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  return m == 2 && isLeap(y) ? 29 : kDays[m - 1];
+}
+
+// Days from 2000-01-01 to y-m-d (Howard Hinnant's days_from_civil, shifted).
+constexpr int64_t daysFromCivil(int y, int m, int d) {
+  y -= m <= 2;
+  const int64_t era = (y >= 0 ? y : y - 399) / 400;
+  const int64_t yoe = y - era * 400;
+  const int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return era * 146097 + doe - 730425;  // 730425 = days from 0000-03-01 to 2000-01-01
+}
+
+constexpr DateTime fromSeconds(int64_t s) {
+  int64_t days = s / 86400, rem = s % 86400;
+  if (rem < 0) {
+    rem += 86400;
+    --days;
+  }
+  int64_t z = days + 730425;
+  const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  const int64_t doe = z - era * 146097;
+  const int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const int64_t mp = (5 * doy + 2) / 153;
+  const int d = static_cast<int>(doy - (153 * mp + 2) / 5 + 1);
+  const int m = static_cast<int>(mp < 10 ? mp + 3 : mp - 9);
+  const int y = static_cast<int>(yoe + era * 400 + (m <= 2));
+  return {y, m, d, static_cast<int>(rem / 3600), static_cast<int>(rem % 3600 / 60), static_cast<int>(rem % 60)};
+}
+
+constexpr int64_t toSeconds(const DateTime& t) {
+  return daysFromCivil(t.year, t.month, t.day) * 86400 + t.hour * 3600 + t.minute * 60 + t.second;
+}
+
+inline const char* monthAbbrev(int m) {
+  static const char* const kNames[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  return kNames[(m - 1) % 12];
+}
+
+// 12-hour clock: 0 -> 12 am, 13 -> 1 pm.
+constexpr int hour12(int h) { return h % 12 == 0 ? 12 : h % 12; }
+
+// "9:41"
+inline void formatShortTime(const DateTime& t, char* out, size_t len) {
+  std::snprintf(out, len, "%d:%02d", hour12(t.hour), t.minute);
+}
+// "9:41 am"
+inline void formatTime(const DateTime& t, char* out, size_t len) {
+  std::snprintf(out, len, "%d:%02d %s", hour12(t.hour), t.minute, t.hour < 12 ? "am" : "pm");
+}
+// "29 Nov 26"
+inline void formatDate(const DateTime& t, char* out, size_t len) {
+  std::snprintf(out, len, "%d %s %02d", t.day, monthAbbrev(t.month), t.year % 100);
+}
+
+}  // namespace ui

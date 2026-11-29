@@ -1,9 +1,12 @@
 #!/bin/sh
 # Run the simulator's scripted cases and check them. Each case is a script in
 # sim/scenarios/ whose WAIT steps are the assertions: a WAIT that never
-# matches fails the run. Screenshots, logs, and the host test's reference
-# renders go to dist/sim/ (or the folder given as the argument). Screens that
-# have a host-test counterpart must match it byte for byte.
+# matches fails the run. Output goes to dist/sim/ (or the folder given as the
+# argument):
+#   *.png, *.log      the touch probe's cases (x4sim-probe)
+#   mono/, gray4/     the organizer's cases in each render mode (x4sim, x4sim-gray)
+#   host/             the host tests' reference renders
+# Screens that have a host-test counterpart must match it byte for byte.
 # Headless: no window, no SDL. Never talks to a device.
 set -eu
 cd "$(dirname "$0")/.."
@@ -16,18 +19,21 @@ OUT=$(cd "$OUT" && pwd)
 ./scripts/host_test.sh "$OUT/host" >"$OUT/host-tests.txt"
 
 failures=0
-run() {  # run NAME [x4sim options]
-  name=$1
-  shift
-  if (cd "$OUT" && "$ROOT/.pio/sim/x4sim" --script-file "$ROOT/sim/scenarios/$name.txt" "$@" \
+# runin DIR BINARY NAME [x4sim options]: run a scenario in OUT/DIR.
+runin() {
+  dir=$1 bin=$2 name=$3
+  shift 3
+  mkdir -p "$OUT/$dir"
+  if (cd "$OUT/$dir" && "$ROOT/.pio/sim/$bin" --script-file "$ROOT/sim/scenarios/$name.txt" "$@" \
         >"$name.log" 2>"$name.err"); then
-    echo "pass  $name"
+    echo "pass  $dir/$name"
   else
-    echo "FAIL  $name (exit $?)"
-    sed 's/^/      /' "$OUT/$name.err"
+    echo "FAIL  $dir/$name (exit $?)"
+    sed 's/^/      /' "$OUT/$dir/$name.err"
     failures=$((failures + 1))
   fi
 }
+run() { runin . x4sim-probe "$@"; }  # the probe's cases, at the top of OUT
 same() {  # same SIM_PNG HOST_PNG
   if cmp -s "$OUT/$1" "$OUT/host/$2"; then
     echo "pass  $1 = host $2"
@@ -53,7 +59,7 @@ expect() {
   name=$1 code=$2 msg=$3 steps=$4
   shift 4
   set +e
-  (cd "$OUT" && "$ROOT/.pio/sim/x4sim" --script "$steps" "$@" >"cli-$name.log" 2>"cli-$name.err")
+  (cd "$OUT" && "$ROOT/.pio/sim/x4sim-probe" --script "$steps" "$@" >"cli-$name.log" 2>"cli-$name.err")
   got=$?
   set -e
   if [ "$got" -eq "$code" ] && grep -q -E "$msg" "$OUT/cli-$name.err"; then
@@ -104,6 +110,46 @@ expect release-overflow 2 'step 2 release time passes' "$BOOT;0:TAP:10,10,429496
 expect invalid-regex 2 'bad WAIT pattern' '0:WAIT:('
 expect wait-timeout 1 'WAIT timed out' "$BOOT;0:WAIT:^never$" --wait-timeout-ms 1000
 expect no-quit 3 'no QUIT before --max-ms' "$BOOT" --max-ms 5000
+expect key-unknown 2 'bad KEY' '0:KEY:UP'
+expect key-hold-not-a-number 2 'bad KEY' '0:KEY:LEFT,x'
+
+# --- The organizer, in both render modes -------------------------------------
+
+for mode in mono gray4; do
+  bin=x4sim
+  [ "$mode" = gray4 ] && bin=x4sim-gray
+  runin $mode $bin ui-launcher
+  runin $mode $bin ui-menu
+  runin $mode $bin ui-keyboard
+  runin $mode $bin ui-prefs
+  # Screens whose state matches a host-test render exactly.
+  for shot in launcher-page1 launcher-page2 memos memos-page2 memos-menu-record alert-delete-memo \
+              launcher-menu-app keyboard-box prefs-general set-time; do
+    same "$mode/$shot.png" "ui-$mode-$shot.png"
+  done
+done
+runin mono x4sim ui-tap-during-refresh
+
+# One full refresh at boot and for each closed menu, popup or dialog; one
+# fast refresh per other change; two for an app opened from its icon.
+count mono/ui-launcher.err 'quit full_refreshes=1 fast_refreshes=7$' 1
+count mono/ui-menu.err 'quit full_refreshes=6 fast_refreshes=9$' 1
+count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=3$' 1
+count mono/ui-prefs.err 'quit full_refreshes=5 fast_refreshes=10$' 1
+# Gray4 shows each frame as a 1-bit base plus one 4-level pass.
+count gray4/ui-launcher.err 'quit full_refreshes=1 fast_refreshes=7 gray_passes=8$' 1
+count gray4/ui-prefs.err 'quit full_refreshes=5 fast_refreshes=10 gray_passes=15$' 1
+count mono/ui-launcher.log '^ui: boot board=xteink_x4_pro controller=6 promoted=1 panel=800x480 render=mono settings=defaults$' 1
+count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults$' 1
+# Three settings changes saved in ui-prefs, nothing saved elsewhere.
+count mono/ui-prefs.log '^ui: settings saved bytes=22 ok=1$' 3
+count mono/ui-menu.log '^ui: settings saved' 0
+# A tap during a refresh is lost: 4 presses, 4 taps or ignores, 5 refreshes,
+# and no Home.
+count mono/ui-tap-during-refresh.log '^ui: (tap|ignored) ' 4
+count mono/ui-tap-during-refresh.log '^ui: shown ' 5
+count mono/ui-tap-during-refresh.log '^ui: (bar home|home)' 0
+count mono/ui-tap-during-refresh.err 'quit full_refreshes=1 fast_refreshes=4$' 1
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s). Output in $OUT"

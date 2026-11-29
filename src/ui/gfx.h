@@ -1,0 +1,112 @@
+// The drawing layer every screen draws through. Pure C++ with no Arduino or
+// SDK headers, so the host tests and the simulator draw with the same code.
+//
+// A Surface is the 480x800 portrait screen, one byte of tone per pixel
+// (0 black .. 255 white). Shapes are anti-aliased into it from their exact
+// (fractional) Figma geometry. Presenting turns the tones into what the panel
+// takes, in one of two render modes chosen in one place (config.h):
+//
+//   Mono   1 bit per pixel: tone >= 128 is white. Screens draw no gray fills
+//          and give buttons and menus a hard 1-pixel shadow (design option C).
+//   Gray4  the panel's 4 levels: black, dark, light, white, each pixel taking
+//          the nearest. Gray fills and soft shadows as drawn in the design.
+#pragma once
+
+#include <cstdint>
+
+#include "font.h"
+
+namespace ui {
+
+constexpr int kScreenW = 480;
+constexpr int kScreenH = 800;
+
+enum class RenderMode : uint8_t { Mono, Gray4 };
+const char* renderModeName(RenderMode m);
+
+// The four tones the panel can show in Gray4. The design's grays map onto
+// them: #bfbfbf (primary button, scroll track) -> kLight, #666 (field frame)
+// -> kDark, and #e6e6e6 ("slight gray") has no level of its own, so it is a
+// checkerboard of kLight and kWhite.
+constexpr uint8_t kBlack = 0x00;
+constexpr uint8_t kDark = 0x55;
+constexpr uint8_t kLight = 0xAA;
+constexpr uint8_t kWhite = 0xFF;
+
+struct Rect {
+  int x, y, w, h;
+  bool contains(int px, int py) const { return px >= x && py >= y && px < x + w && py < y + h; }
+  int right() const { return x + w; }
+  int bottom() const { return y + h; }
+};
+
+// Corner radii, clockwise from top-left.
+struct Corners {
+  float tl, tr, br, bl;
+  static constexpr Corners all(float r) { return {r, r, r, r}; }
+};
+
+class Surface {
+ public:
+  // `pixels` holds kScreenW * kScreenH bytes, row by row, portrait.
+  Surface(uint8_t* pixels, RenderMode mode) : px_(pixels), mode_(mode) {}
+
+  RenderMode mode() const { return mode_; }
+  bool gray() const { return mode_ == RenderMode::Gray4; }
+  const uint8_t* pixels() const { return px_; }
+  uint8_t at(int x, int y) const;
+
+  void clear(uint8_t tone = kWhite);
+  // Whole pixels, no anti-aliasing.
+  void fill(const Rect& r, uint8_t tone);
+  void invert(const Rect& r);
+  void checker(const Rect& r, uint8_t a, uint8_t b);
+  // A checkerboard of tones a and b inside a rounded rectangle (whole pixels).
+  void checkerRoundRect(float x, float y, float w, float h, float r, uint8_t a, uint8_t b);
+
+  // Anti-aliased shapes in fractional pixels. Strokes lie inside the shape's
+  // box, as Figma draws a frame's border.
+  void fillRoundRect(float x, float y, float w, float h, Corners r, uint8_t tone);
+  void strokeRoundRect(float x, float y, float w, float h, Corners r, float t, uint8_t tone);
+  void fillEllipse(float x, float y, float w, float h, uint8_t tone);
+  void strokeEllipse(float x, float y, float w, float h, float t, uint8_t tone);
+  // A line `t` wide with round caps.
+  void line(float x0, float y0, float x1, float y1, float t, uint8_t tone);
+  // Joined round-capped segments through n points (xy pairs).
+  void polyline(const float* xy, int n, float t, uint8_t tone);
+  void fillTriangle(float x0, float y0, float x1, float y1, float x2, float y2, uint8_t tone);
+  // Inverts every pixel inside a rounded rectangle (the pressed look).
+  void invertRoundRect(float x, float y, float w, float h, float r);
+  void dashedRect(const Rect& r, int t, int dash, int gap, uint8_t tone);
+  // A blurred dark shape under a box: offset by (dx, dy), `blur` px soft,
+  // at most `alpha` (0..1) dark. Gray4 only; callers draw a hard shadow in Mono.
+  void softShadow(float x, float y, float w, float h, float r, float dx, float dy, float blur, float alpha);
+
+  // Text. `top` is the top of Figma's text box; the baseline is font.ascent
+  // below it. Returns the x after the last glyph.
+  int text(const Font& f, int x, int top, const char* utf8, uint8_t tone);
+  void textCentered(const Font& f, int boxX, int boxW, int top, const char* utf8, uint8_t tone);
+  void textRight(const Font& f, int right, int top, const char* utf8, uint8_t tone);
+  static int textWidth(const Font& f, const char* utf8);
+
+ private:
+  void blend(int x, int y, uint8_t tone, float coverage);
+  template <typename Coverage>
+  void paint(float x0, float y0, float x1, float y1, uint8_t tone, Coverage cov);
+
+  uint8_t* px_;
+  RenderMode mode_;
+};
+
+// The nearest of the four Gray4 tones.
+uint8_t quantize4(uint8_t tone);
+
+// The panel's native frame is 800x480, 1 bit per pixel, MSB first, 1 = white
+// (FreeInk's layout). Portrait (x, y) is panel (y, 479 - x).
+void presentMono(const Surface& s, uint8_t* frame, int widthBytes);
+// FreeInk's absolute grayscale planes, (LSB, MSB): black (0,0), dark (1,0),
+// light (0,1), white (1,1). `base` gets the 1-bit image the driver shows
+// before the gray pass.
+void presentGray(const Surface& s, uint8_t* base, uint8_t* lsb, uint8_t* msb, int widthBytes);
+
+}  // namespace ui

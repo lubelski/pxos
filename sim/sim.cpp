@@ -1,7 +1,8 @@
 // Headless host simulator for the X4 Pro firmware. Runs the firmware's own
-// setup() and loop() (src/main.cpp, unchanged) against the stand-ins in
-// sim/include/, drives touch and the Home pad from a script, and saves what
-// the simulated glass shows as PNG. No window, no SDL, no device.
+// setup() and loop() (src/main.cpp, or src/probe/probe_main.cpp for the probe
+// build, unchanged) against the stand-ins in sim/include/, drives touch, the
+// Home pad and the side keys from a script, and saves what the simulated
+// glass shows as PNG. No window, no SDL, no device.
 //
 // Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
 //              [--wait-timeout-ms N] [--max-ms N]
@@ -11,6 +12,7 @@
 // comment line):
 //   TAP:x,y[,hold]   finger down at portrait pixel (x, y) for hold ms (80)
 //   HOME[:hold]      Home pad down for hold ms (80)
+//   KEY:name[,hold]  side key LEFT or RIGHT down for hold ms (80)
 //   WAIT:regex       wait until a firmware log line matches (ECMAScript)
 //   SHOT:path        save the glass as a portrait PNG
 //   QUIT             exit 0
@@ -60,16 +62,21 @@ uint32_t clockMs = 0;
 // simulate a unit whose touch is mounted differently.
 bool truthSwap = true, truthFlipX = false, truthFlipY = true;
 
+enum class ContactKind : uint8_t { Touch, Home, Button };
 struct Contact {
   uint32_t start, end;
-  bool home;
+  ContactKind kind;
   uint16_t rawX, rawY;
+  uint8_t button;  // InputManager::BTN_* for ContactKind::Button
 };
 std::vector<Contact> contacts;
 
 std::vector<uint8_t> framebuffer;
-std::vector<uint8_t> glass;  // what the panel shows after the last refresh
-uint32_t fullRefreshes = 0, fastRefreshes = 0;
+std::vector<uint8_t> glass;  // what the panel shows after the last 1-bit refresh
+// After a 4-level pass the glass is these planes instead (glassGray).
+bool glassGray = false;
+std::vector<uint8_t> glassLsb, glassMsb, pendingLsb, pendingMsb;
+uint32_t fullRefreshes = 0, fastRefreshes = 0, grayPasses = 0;
 
 struct LogLine {
   uint32_t t;
@@ -99,7 +106,7 @@ void advance(uint32_t ms) { clockMs += ms; }
 
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
   for (auto it = contacts.rbegin(); it != contacts.rend(); ++it) {
-    if (!it->home && t >= it->start && t < it->end) {
+    if (it->kind == ContactKind::Touch && t >= it->start && t < it->end) {
       rawX = it->rawX;
       rawY = it->rawY;
       return true;
@@ -110,8 +117,15 @@ bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
 
 bool homeAt(uint32_t t) {
   for (const Contact& c : contacts)
-    if (c.home && t >= c.start && t < c.end) return true;
+    if (c.kind == ContactKind::Home && t >= c.start && t < c.end) return true;
   return false;
+}
+
+uint8_t buttonsAt(uint32_t t) {
+  uint8_t mask = 0;
+  for (const Contact& c : contacts)
+    if (c.kind == ContactKind::Button && t >= c.start && t < c.end) mask |= static_cast<uint8_t>(1u << c.button);
+  return mask;
 }
 
 uint8_t* frameBuffer() { return framebuffer.data(); }
@@ -121,6 +135,7 @@ uint8_t* frameBuffer() { return framebuffer.data(); }
 // for each fast refresh. Half refresh was not measured; it is not used.
 void onRefresh(int mode) {
   glass = framebuffer;
+  glassGray = false;
   if (mode == EInkDisplay::FULL_REFRESH) {
     ++fullRefreshes;
     advance(1612);
@@ -128,6 +143,22 @@ void onRefresh(int mode) {
     ++fastRefreshes;
     advance(596);
   }
+}
+
+void onGrayPlanes(const uint8_t* lsb, const uint8_t* msb) {
+  const size_t n = framebuffer.size();
+  pendingLsb.assign(lsb, lsb + n);
+  pendingMsb.assign(msb, msb + n);
+}
+
+// The gray waveform's duration on this panel has not been measured. It is
+// modeled as long as the measured full refresh, on top of the base refresh.
+void onGrayRefresh() {
+  glassLsb = pendingLsb;
+  glassMsb = pendingMsb;
+  glassGray = true;
+  ++grayPasses;
+  advance(1612);
 }
 
 }  // namespace sim
@@ -156,6 +187,14 @@ void EInkDisplay::begin() {
 }
 uint8_t* EInkDisplay::getFrameBuffer() const { return sim::frameBuffer(); }
 void EInkDisplay::displayBuffer(RefreshMode mode, bool) { sim::onRefresh(mode); }
+bool EInkDisplay::displayGrayscaleBase(freeink::GrayscaleMode mode, RefreshMode fallback, bool) {
+  if (mode != freeink::GrayscaleMode::Absolute) return false;
+  sim::onRefresh(fallback);  // the 1-bit base
+  return true;
+}
+void EInkDisplay::copyGrayscaleBuffers(const uint8_t* lsb, const uint8_t* msb) { sim::onGrayPlanes(lsb, msb); }
+void EInkDisplay::displayGrayBuffer(bool, const unsigned char*, bool) { sim::onGrayRefresh(); }
+void EInkDisplay::cleanupGrayscaleBuffers(const uint8_t*) {}
 
 namespace {
 uint16_t mapTouchAxis(uint16_t raw, uint16_t rawMin, uint16_t rawMax, uint16_t outMax) {
@@ -178,6 +217,10 @@ void InputManager::update() {
   }
   if (home && !homeLongFired_ && now - homeDownAt_ >= HOME_KEY_LONG_PRESS_MS) homeLongFired_ = true;
   homeDown_ = home;
+
+  const uint8_t buttons = sim::buttonsAt(now);
+  buttonPressEvents_ = static_cast<uint8_t>(buttons & ~buttonsDown_);
+  buttonsDown_ = buttons;
 
   uint16_t rawX, rawY;
   if (sim::touchAt(now, rawX, rawY)) {
@@ -213,13 +256,14 @@ void InputManager::update() {
 
 namespace {
 
-enum class Action { Tap, Home, Wait, Shot, Quit };
+enum class Action { Tap, Home, Key, Wait, Shot, Quit };
 
 struct Step {
   uint32_t atMs;
   Action action;
   int x = 0, y = 0;
   uint32_t holdMs = 80;
+  uint8_t button = 0;
   std::string text;
   std::regex pattern;
 };
@@ -289,6 +333,18 @@ std::vector<Step> parseScript(const std::string& text) {
     } else if (key == "HOME") {
       st.action = Action::Home;
       if (!arg.empty() && !parseUint(arg, st.holdMs)) fail(2, "bad HOME: " + item);
+    } else if (key == "KEY") {
+      st.action = Action::Key;
+      const size_t comma = arg.find(',');
+      const std::string name = arg.substr(0, comma);
+      if (name == "LEFT") {
+        st.button = InputManager::BTN_UP;  // FreeInk maps the X4 Pro's Left key to BTN_UP
+      } else if (name == "RIGHT") {
+        st.button = InputManager::BTN_DOWN;
+      } else {
+        fail(2, "bad KEY: " + item);
+      }
+      if (comma != std::string::npos && !parseUint(arg.substr(comma + 1), st.holdMs)) fail(2, "bad KEY: " + item);
     } else if (key == "WAIT") {
       st.action = Action::Wait;
       st.text = arg;
@@ -322,9 +378,16 @@ bool parseTruth(const std::string& code) {
 }
 
 void saveShot(const std::string& path) {
-  std::vector<uint8_t> copy = sim::glass;
-  probe::Canvas canvas(copy.data(), (BoardConfig::ACTIVE.displayWidth + 7) / 8);
-  if (!probe_png::writePortraitPng(path, canvas)) fail(2, "cannot write " + path);
+  const int widthBytes = (BoardConfig::ACTIVE.displayWidth + 7) / 8;
+  bool ok;
+  if (sim::glassGray) {
+    ok = probe_png::writeGrayPlanesPng(path, sim::glassLsb.data(), sim::glassMsb.data(), widthBytes);
+  } else {
+    std::vector<uint8_t> copy = sim::glass;
+    probe::Canvas canvas(copy.data(), widthBytes);
+    ok = probe_png::writePortraitPng(path, canvas);
+  }
+  if (!ok) fail(2, "cannot write " + path);
   std::fflush(stdout);
   std::fprintf(stderr, "sim: t=%u shot %s\n", sim::clockMs, path.c_str());
 }
@@ -401,12 +464,16 @@ int main(int argc, char** argv) {
       if (sim::clockMs < due) break;
       switch (st.action) {
         case Action::Tap:
-        case Action::Home: {
+        case Action::Home:
+        case Action::Key: {
           // The contact starts when it was due, even if the firmware was
           // blocked in a refresh then: the finger does not wait for it.
           const uint32_t end = addMs(due, st.holdMs, stepIndex, "release time");
-          sim::Contact c{due, end, st.action == Action::Home, 0, 0};
-          if (!c.home) sim::portraitToRaw(st.x, st.y, c.rawX, c.rawY);
+          const sim::ContactKind kind = st.action == Action::Tap    ? sim::ContactKind::Touch
+                                        : st.action == Action::Home ? sim::ContactKind::Home
+                                                                    : sim::ContactKind::Button;
+          sim::Contact c{due, end, kind, 0, 0, st.button};
+          if (kind == sim::ContactKind::Touch) sim::portraitToRaw(st.x, st.y, c.rawX, c.rawY);
           sim::contacts.push_back(c);
           logCursor = sim::logLines.size();
           break;
@@ -416,8 +483,13 @@ int main(int argc, char** argv) {
           break;
         case Action::Quit:
           std::fflush(stdout);
-          std::fprintf(stderr, "sim: t=%u quit full_refreshes=%u fast_refreshes=%u\n", sim::clockMs,
-                       sim::fullRefreshes, sim::fastRefreshes);
+          if (sim::grayPasses) {
+            std::fprintf(stderr, "sim: t=%u quit full_refreshes=%u fast_refreshes=%u gray_passes=%u\n", sim::clockMs,
+                         sim::fullRefreshes, sim::fastRefreshes, sim::grayPasses);
+          } else {
+            std::fprintf(stderr, "sim: t=%u quit full_refreshes=%u fast_refreshes=%u\n", sim::clockMs,
+                         sim::fullRefreshes, sim::fastRefreshes);
+          }
           return 0;
         case Action::Wait:
           break;
