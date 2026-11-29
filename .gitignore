@@ -3,7 +3,7 @@
 
 # Project-local tool environments (see docs/build.md)
 /.venv/
-/.pio-core/
+/.pio-core
 /.pio/
 
 # Never commit device state

@@ -8,7 +8,8 @@ The current stage is bring-up. The firmware is a portrait touch probe: five
 numbered tap targets that check how touch coordinates line up with the screen
 ([docs/touch-probe.md](docs/touch-probe.md)). It uses the board profile, panel
 driver, and touch driver from the
-[FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), pinned as a submodule.
+[FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), vendored at a pinned
+commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 
 - Build: `./scripts/build.sh`. Details in [docs/build.md](docs/build.md).
 - Host tests for the probe: `./scripts/host_test.sh`.

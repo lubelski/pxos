@@ -2,7 +2,7 @@
 
 | Component | Where | License |
 |---|---|---|
-| FreeInk SDK | `third_party/freeink-sdk/` (git submodule) | MIT. See its `LICENSE` and `NOTICE`, which also carry the upstream MIT notice it derives from. |
+| FreeInk SDK, four libraries at `de19f15` | `third_party/freeink-sdk/` (vendored, unmodified; `VENDORED.md` lists the paths and any local patches) | MIT. See its `LICENSE` and `NOTICE`, which also carry the upstream MIT notice it derives from. |
 | Arduino-ESP32 core 3.3.11 | downloaded into `.pio-core/` | LGPL-2.1-or-later (package metadata) |
 | ESP-IDF 5.5.5 prebuilt libs | downloaded into `.pio-core/` | The package metadata says LGPL-2.1-or-later. Upstream ESP-IDF is Apache-2.0. Not checked file by file. |
 
@@ -13,7 +13,7 @@ The 5x7 glyphs in `src/probe/render.cpp` are original to this project.
 
 `src/probe/geometry.h` restates two small coordinate formulas so the host
 tests can check them: the touch mounting transform from FreeInk's
-`InputManager` (MIT, in the submodule above), and the Portrait rotation from
+`InputManager` (MIT, vendored above), and the Portrait rotation from
 CrossPoint Reader's `GfxRenderer` (MIT, Copyright (c) 2025 CrossPoint Reader
 organization). No other CrossPoint code is used.
 

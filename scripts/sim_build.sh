@@ -6,7 +6,6 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-git submodule update --init third_party/freeink-sdk
 OUT=.pio/sim
 mkdir -p "$OUT"
 c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
