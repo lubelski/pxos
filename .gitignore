@@ -1,0 +1,14 @@
+# Worktrees
+/.wt/
+
+# Project-local tool environments (see docs/build.md)
+/.venv/
+/.pio-core/
+/.pio/
+
+# Never commit device state
+*.dump
+backups/
+/platformio.local.ini
+/dist/
+__pycache__/

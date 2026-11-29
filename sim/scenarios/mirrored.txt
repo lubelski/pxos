@@ -1,0 +1,16 @@
+# Run with --touch-truth S--: a unit whose touch is mirrored left-right
+# relative to the FreeInk profile. Taps at the five target centers.
+0:WAIT:^probe: session n=1 why=boot
+200:TAP:96,96
+0:WAIT:^probe: tap n=1 .*expect=1 .*result=miss
+200:TAP:384,96
+0:WAIT:^probe: tap n=1 .*expect=2 .*result=miss
+200:TAP:384,704
+0:WAIT:^probe: tap n=1 .*expect=3 .*result=miss
+200:TAP:96,704
+0:WAIT:^probe: tap n=1 .*expect=4 .*result=miss
+200:TAP:240,400
+0:WAIT:^probe: tap n=1 .*expect=5 .*result=hit
+0:WAIT:^probe: summary n=1 hits=1/5 sdk_fits=0 fits=S-- 
+0:SHOT:mirrored-5-done.png
+0:QUIT

@@ -1,0 +1,19 @@
+# A full pass, then any tap on the done screen starts pass 2. That tap is
+# not scored.
+0:WAIT:^probe: session n=1 why=boot
+200:TAP:96,96
+0:WAIT:^probe: tap n=1 .*expect=1
+200:TAP:384,96
+0:WAIT:^probe: tap n=1 .*expect=2
+200:TAP:384,704
+0:WAIT:^probe: tap n=1 .*expect=3
+200:TAP:96,704
+0:WAIT:^probe: tap n=1 .*expect=4
+200:TAP:240,400
+0:WAIT:^probe: summary n=1 hits=5/5
+200:TAP:240,100
+0:WAIT:^probe: session n=2 why=tap_after_done .*refresh=full
+0:SHOT:done-reset-pass-2.png
+200:TAP:96,96
+0:WAIT:^probe: tap n=2 seq=7 expect=1 .*result=hit
+0:QUIT

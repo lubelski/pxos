@@ -1,0 +1,430 @@
+// Headless host simulator for the X4 Pro firmware. Runs the firmware's own
+// setup() and loop() (src/main.cpp, unchanged) against the stand-ins in
+// sim/include/, drives touch and the Home pad from a script, and saves what
+// the simulated glass shows as PNG. No window, no SDL, no device.
+//
+// Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
+//              [--wait-timeout-ms N] [--max-ms N]
+//
+// Script steps follow crosspoint-simulator's CROSSPOINT_SIM_INPUT_SCRIPT
+// grammar, `<ms>:<action>` separated by `;` or newlines (`#` starts a
+// comment line):
+//   TAP:x,y[,hold]   finger down at portrait pixel (x, y) for hold ms (80)
+//   HOME[:hold]      Home pad down for hold ms (80)
+//   WAIT:regex       wait until a firmware log line matches (ECMAScript)
+//   SHOT:path        save the glass as a portrait PNG
+//   QUIT             exit 0
+// <ms> counts from the start of the run or from the last matched WAIT. Time
+// is virtual, so a run is deterministic and takes no wall-clock time beyond
+// the computation.
+//
+// Numbers are decimal digits only and must fit in 32 bits. --max-ms is at
+// most 2147483647 so the virtual clock cannot wrap, and a step whose due or
+// release time would pass 2^32 - 1 ms is rejected when it is reached.
+//
+// Exit status: 0 after QUIT, 1 when a WAIT times out (default 30000 virtual
+// ms), 2 for a bad script or option, 3 when --max-ms passes without QUIT.
+
+#include <Arduino.h>
+#include <BoardConfig.h>
+
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <regex>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "../src/probe/render.h"
+#include "../test/host/portrait_png.h"
+#include "EInkDisplay.h"
+#include "InputManager.h"
+
+void setup();
+void loop();
+
+HostSerial Serial;
+
+namespace sim {
+namespace {
+
+uint32_t clockMs = 0;
+
+// The simulated unit's touch mounting: which swap/flip, over the FreeInk
+// profile's panel ranges, turns its raw GT911 values into the panel frame.
+// Hardware shows raw equal to the upright portrait pixel (two 5/5 passes on
+// 2026-11-29, sdk_fits=1, only S-Y fitting), which is S-Y. Other codes
+// simulate a unit whose touch is mounted differently.
+bool truthSwap = true, truthFlipX = false, truthFlipY = true;
+
+struct Contact {
+  uint32_t start, end;
+  bool home;
+  uint16_t rawX, rawY;
+};
+std::vector<Contact> contacts;
+
+std::vector<uint8_t> framebuffer;
+std::vector<uint8_t> glass;  // what the panel shows after the last refresh
+uint32_t fullRefreshes = 0, fastRefreshes = 0;
+
+struct LogLine {
+  uint32_t t;
+  std::string text;
+};
+std::vector<LogLine> logLines;
+std::string partialLine;
+
+// Raw GT911 coordinates for a finger at portrait pixel (px, py) on the
+// simulated unit. Inverts portrait = rotate(flip(swap(raw))), with the
+// rotation of the device held upright: portrait (px, py) is panel
+// (py, 479 - px). Written out here, not taken from src/probe, so the
+// firmware's own transforms are checked against an independent model.
+void portraitToRaw(int px, int py, uint16_t& rawX, uint16_t& rawY) {
+  const int panelW = BoardConfig::ACTIVE.displayWidth, panelH = BoardConfig::ACTIVE.displayHeight;
+  int x = py, y = panelH - 1 - px;
+  if (truthFlipX) x = panelW - 1 - x;
+  if (truthFlipY) y = panelH - 1 - y;
+  rawX = static_cast<uint16_t>(truthSwap ? y : x);
+  rawY = static_cast<uint16_t>(truthSwap ? x : y);
+}
+
+}  // namespace
+
+uint32_t now() { return clockMs; }
+void advance(uint32_t ms) { clockMs += ms; }
+
+bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
+  for (auto it = contacts.rbegin(); it != contacts.rend(); ++it) {
+    if (!it->home && t >= it->start && t < it->end) {
+      rawX = it->rawX;
+      rawY = it->rawY;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool homeAt(uint32_t t) {
+  for (const Contact& c : contacts)
+    if (c.home && t >= c.start && t < c.end) return true;
+  return false;
+}
+
+uint8_t* frameBuffer() { return framebuffer.data(); }
+
+// How long displayBuffer() blocked on the one hardware unit (UC8279), from
+// the 2026-11-29 touch probe log: 1612 ms for the boot full refresh, 596 ms
+// for each fast refresh. Half refresh was not measured; it is not used.
+void onRefresh(int mode) {
+  glass = framebuffer;
+  if (mode == EInkDisplay::FULL_REFRESH) {
+    ++fullRefreshes;
+    advance(1612);
+  } else {
+    ++fastRefreshes;
+    advance(596);
+  }
+}
+
+}  // namespace sim
+
+int HostSerial::printf(const char* fmt, ...) {
+  char buf[512];
+  va_list ap;
+  va_start(ap, fmt);
+  const int n = std::vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  std::fputs(buf, stdout);
+  sim::partialLine += buf;
+  size_t nl;
+  while ((nl = sim::partialLine.find('\n')) != std::string::npos) {
+    sim::logLines.push_back({sim::clockMs, sim::partialLine.substr(0, nl)});
+    sim::partialLine.erase(0, nl + 1);
+  }
+  return n;
+}
+
+// --- Stand-in members that need the simulator's state ---------------------
+
+void EInkDisplay::begin() {
+  sim::framebuffer.assign(static_cast<size_t>(getDisplayWidthBytes()) * getDisplayHeight(), 0xFF);
+  sim::glass = sim::framebuffer;
+}
+uint8_t* EInkDisplay::getFrameBuffer() const { return sim::frameBuffer(); }
+void EInkDisplay::displayBuffer(RefreshMode mode, bool) { sim::onRefresh(mode); }
+
+namespace {
+uint16_t mapTouchAxis(uint16_t raw, uint16_t rawMin, uint16_t rawMax, uint16_t outMax) {
+  if (raw <= rawMin) return 0;
+  if (raw >= rawMax) return outMax;
+  return static_cast<uint32_t>(raw - rawMin) * outMax / (rawMax - rawMin);
+}
+}  // namespace
+
+void InputManager::update() {
+  const unsigned long now = millis();
+  pressedEvent_ = releasedEvent_ = homeTapEvent_ = false;
+
+  const bool home = sim::homeAt(now);
+  if (home && !homeDown_) {
+    homeDownAt_ = now;
+    homeLongFired_ = false;
+  } else if (!home && homeDown_ && !homeLongFired_) {
+    homeTapEvent_ = true;
+  }
+  if (home && !homeLongFired_ && now - homeDownAt_ >= HOME_KEY_LONG_PRESS_MS) homeLongFired_ = true;
+  homeDown_ = home;
+
+  uint16_t rawX, rawY;
+  if (sim::touchAt(now, rawX, rawY)) {
+    const auto& t = BoardConfig::ACTIVE.touch;
+    const uint16_t sx = t.swapXY ? rawY : rawX;
+    const uint16_t sy = t.swapXY ? rawX : rawY;
+    TouchPoint p;
+    p.valid = true;
+    p.x = mapTouchAxis(sx, t.rawMinX, t.rawMaxX, t.rawMaxX - t.rawMinX);
+    p.y = mapTouchAxis(sy, t.rawMinY, t.rawMaxY, t.rawMaxY - t.rawMinY);
+    if (t.flipX) p.x = static_cast<uint16_t>((t.rawMaxX - t.rawMinX) - p.x);
+    if (t.flipY) p.y = static_cast<uint16_t>((t.rawMaxY - t.rawMinY) - p.y);
+    p.timestamp = now;
+    snapshot_ = {1, 1, true, {{0, p}}};
+    point_ = p;
+    if (!pressed_) {
+      pressedEvent_ = true;
+      downAt_ = now;
+    }
+    pressed_ = true;
+  } else {
+    snapshot_.count = snapshot_.reportedCount = 0;
+    if (pressed_) {
+      releasedEvent_ = true;
+      heldMs_ = now - downAt_;
+    }
+    pressed_ = false;
+    point_.valid = false;
+  }
+}
+
+// --- Script ----------------------------------------------------------------
+
+namespace {
+
+enum class Action { Tap, Home, Wait, Shot, Quit };
+
+struct Step {
+  uint32_t atMs;
+  Action action;
+  int x = 0, y = 0;
+  uint32_t holdMs = 80;
+  std::string text;
+  std::regex pattern;
+};
+
+[[noreturn]] void fail(int code, const std::string& msg) {
+  std::fflush(stdout);
+  std::fprintf(stderr, "sim: %s\n", msg.c_str());
+  std::exit(code);
+}
+
+// Decimal digits only, at most 2^32 - 1. Anything else, including a value
+// that would overflow, returns false so the caller exits 2.
+bool parseUint(const std::string& s, uint32_t& out) {
+  if (s.empty()) return false;
+  uint64_t v = 0;
+  for (char c : s) {
+    if (c < '0' || c > '9') return false;
+    v = v * 10 + static_cast<uint64_t>(c - '0');
+    if (v > UINT32_MAX) return false;
+  }
+  out = static_cast<uint32_t>(v);
+  return true;
+}
+
+// The virtual clock is 32-bit. A sum past 2^32 - 1 ms is a script error.
+uint32_t addMs(uint32_t a, uint32_t b, size_t stepIndex, const char* what) {
+  const uint64_t sum = static_cast<uint64_t>(a) + b;
+  if (sum > UINT32_MAX)
+    fail(2, "step " + std::to_string(stepIndex + 1) + " " + what + " passes the 32-bit virtual clock");
+  return static_cast<uint32_t>(sum);
+}
+
+std::vector<Step> parseScript(const std::string& text) {
+  std::vector<Step> steps;
+  std::string normalized = text;
+  for (char& c : normalized)
+    if (c == '\n') c = ';';
+  std::stringstream ss(normalized);
+  std::string item;
+  while (std::getline(ss, item, ';')) {
+    const size_t first = item.find_first_not_of(" \t\r");
+    if (first == std::string::npos || item[first] == '#') continue;
+    item = item.substr(first, item.find_last_not_of(" \t\r") - first + 1);
+    const size_t c1 = item.find(':');
+    Step st;
+    if (c1 == std::string::npos || !parseUint(item.substr(0, c1), st.atMs)) fail(2, "bad step: " + item);
+    std::string rest = item.substr(c1 + 1);
+    const size_t c2 = rest.find(':');
+    const std::string key = rest.substr(0, c2);
+    const std::string arg = c2 == std::string::npos ? "" : rest.substr(c2 + 1);
+    if (key == "TAP") {
+      st.action = Action::Tap;
+      std::vector<uint32_t> v;
+      std::stringstream as(arg);
+      std::string n;
+      while (std::getline(as, n, ',')) {
+        uint32_t u;
+        if (!parseUint(n, u)) fail(2, "bad TAP: " + item);
+        v.push_back(u);
+      }
+      if (v.size() < 2 || v.size() > 3) fail(2, "bad TAP: " + item);
+      if (v[0] >= static_cast<uint32_t>(probe::kPortraitW) || v[1] >= static_cast<uint32_t>(probe::kPortraitH))
+        fail(2, "TAP off the screen: " + item);
+      st.x = static_cast<int>(v[0]);
+      st.y = static_cast<int>(v[1]);
+      if (v.size() == 3) st.holdMs = v[2];
+    } else if (key == "HOME") {
+      st.action = Action::Home;
+      if (!arg.empty() && !parseUint(arg, st.holdMs)) fail(2, "bad HOME: " + item);
+    } else if (key == "WAIT") {
+      st.action = Action::Wait;
+      st.text = arg;
+      try {
+        st.pattern = std::regex(arg, std::regex::ECMAScript);
+      } catch (const std::regex_error& e) {
+        fail(2, "bad WAIT pattern \"" + arg + "\": " + e.what());
+      }
+    } else if (key == "SHOT") {
+      st.action = Action::Shot;
+      st.text = arg;
+      if (arg.empty()) fail(2, "SHOT needs a path: " + item);
+    } else if (key == "QUIT") {
+      st.action = Action::Quit;
+    } else {
+      fail(2, "unknown action: " + item);
+    }
+    steps.push_back(std::move(st));
+  }
+  return steps;
+}
+
+bool parseTruth(const std::string& code) {
+  if (code.size() != 3) return false;
+  const char s = code[0], x = code[1], y = code[2];
+  if ((s != 'S' && s != '-') || (x != 'X' && x != '-') || (y != 'Y' && y != '-')) return false;
+  sim::truthSwap = s == 'S';
+  sim::truthFlipX = x == 'X';
+  sim::truthFlipY = y == 'Y';
+  return true;
+}
+
+void saveShot(const std::string& path) {
+  std::vector<uint8_t> copy = sim::glass;
+  probe::Canvas canvas(copy.data(), (BoardConfig::ACTIVE.displayWidth + 7) / 8);
+  if (!probe_png::writePortraitPng(path, canvas)) fail(2, "cannot write " + path);
+  std::fflush(stdout);
+  std::fprintf(stderr, "sim: t=%u shot %s\n", sim::clockMs, path.c_str());
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string script;
+  uint32_t waitTimeoutMs = 30000, maxMs = 600000;
+  for (int i = 1; i < argc; ++i) {
+    const std::string a = argv[i];
+    auto next = [&]() -> std::string {
+      if (i + 1 >= argc) fail(2, "missing value for " + a);
+      return argv[++i];
+    };
+    if (a == "--script") {
+      script = next();
+    } else if (a == "--script-file") {
+      const std::string path = next();
+      std::ifstream f(path);
+      if (!f) fail(2, "cannot read " + path);
+      std::stringstream b;
+      b << f.rdbuf();
+      script = b.str();
+    } else if (a == "--touch-truth") {
+      const std::string code = next();
+      if (!parseTruth(code)) fail(2, "touch truth must be like S-Y: " + code);
+    } else if (a == "--wait-timeout-ms") {
+      if (!parseUint(next(), waitTimeoutMs)) fail(2, "bad --wait-timeout-ms");
+    } else if (a == "--max-ms") {
+      if (!parseUint(next(), maxMs) || maxMs > INT32_MAX) fail(2, "bad --max-ms");
+    } else {
+      fail(2, "unknown option " + a);
+    }
+  }
+  const std::vector<Step> steps = parseScript(script);
+  std::setvbuf(stdout, nullptr, _IOLBF, 0);
+
+  setup();
+
+  size_t stepIndex = 0;
+  uint32_t segmentStart = 0;
+  size_t logCursor = 0;    // WAIT searches lines from here
+  uint32_t waitSince = 0;  // when the current WAIT started waiting
+  bool waiting = false;
+
+  for (;;) {
+    while (stepIndex < steps.size()) {
+      const Step& st = steps[stepIndex];
+      const uint32_t due = addMs(segmentStart, st.atMs, stepIndex, "due time");
+      if (st.action == Action::Wait) {
+        if (sim::clockMs < due) break;
+        if (!waiting) {
+          waiting = true;
+          waitSince = sim::clockMs;
+        }
+        size_t hit = sim::logLines.size();
+        for (size_t i = logCursor; i < sim::logLines.size(); ++i)
+          if (std::regex_search(sim::logLines[i].text, st.pattern)) {
+            hit = i;
+            break;
+          }
+        if (hit == sim::logLines.size()) {
+          if (sim::clockMs - waitSince > waitTimeoutMs)
+            fail(1, "t=" + std::to_string(sim::clockMs) + " WAIT timed out: " + st.text);
+          break;
+        }
+        waiting = false;
+        logCursor = hit + 1;
+        segmentStart = sim::clockMs;
+        ++stepIndex;
+        continue;
+      }
+      if (sim::clockMs < due) break;
+      switch (st.action) {
+        case Action::Tap:
+        case Action::Home: {
+          // The contact starts when it was due, even if the firmware was
+          // blocked in a refresh then: the finger does not wait for it.
+          const uint32_t end = addMs(due, st.holdMs, stepIndex, "release time");
+          sim::Contact c{due, end, st.action == Action::Home, 0, 0};
+          if (!c.home) sim::portraitToRaw(st.x, st.y, c.rawX, c.rawY);
+          sim::contacts.push_back(c);
+          logCursor = sim::logLines.size();
+          break;
+        }
+        case Action::Shot:
+          saveShot(st.text);
+          break;
+        case Action::Quit:
+          std::fflush(stdout);
+          std::fprintf(stderr, "sim: t=%u quit full_refreshes=%u fast_refreshes=%u\n", sim::clockMs,
+                       sim::fullRefreshes, sim::fastRefreshes);
+          return 0;
+        case Action::Wait:
+          break;
+      }
+      ++stepIndex;
+    }
+    if (sim::clockMs > maxMs) fail(3, "t=" + std::to_string(sim::clockMs) + " no QUIT before --max-ms");
+    loop();
+  }
+}

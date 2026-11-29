@@ -1,0 +1,22 @@
+# Contacts that start while the panel is refreshing are not accepted. Two
+# ways this shows up, because the driver is only polled between refreshes:
+#
+# 1. A finger lands during the boot full refresh and is still down when it
+#    ends. The first poll sees a new press while the probe is not armed, so
+#    it logs `ignored`.
+0:TAP:384,96,2000
+0:WAIT:^probe: ignored seq=1 reason=not_released_since_refresh raw=384,96
+0:WAIT:^probe: up seq=1
+#
+# 2. Tap 1 lifts during its fast refresh and a second finger lands before
+#    the refresh ends. The first poll after it still sees a contact, so the
+#    driver reports no release and no new press: one contact, no second
+#    tap, and target 2 is still next. Only the release line shows the
+#    second finger's position.
+200:TAP:96,96
+300:TAP:384,96,800
+0:WAIT:^probe: up seq=2 .*held_ms=901 last_raw=384,96
+200:TAP:384,96
+0:WAIT:^probe: tap n=1 seq=3 expect=2 .*result=hit
+0:SHOT:tap-during-refresh.png
+0:QUIT
