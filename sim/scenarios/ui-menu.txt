@@ -1,10 +1,12 @@
-# Menus: the Menu button opens the bar with the first menu, another title
-# switches menus, a tap outside, the Menu button again, or an item closes it
-# with a full refresh. Run by x4sim and x4sim-gray.
+# Menus: the Menu slot opens the bar with the first menu, another title
+# switches menus, a tap outside, the Menu slot again, or an item closes it
+# with a fast refresh. Run by x4sim and x4sim-gray. ui-refresh counts the
+# closes that end in a full refresh.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:285,378
 0:WAIT:^ui: shown screen=memos .*n=3 
-200:TAP:120,760
+200:TAP:48,760
+0:WAIT:^ui: bar slot=1 action="Menu"
 0:WAIT:^ui: menu open title=Record
 0:WAIT:^ui: shown screen=memos page=1/2 overlay=menu refresh=fast n=4 
 0:SHOT:memos-menu-record.png
@@ -13,26 +15,27 @@
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=5 
 200:TAP:240,650
 0:WAIT:^ui: close overlay=menu why=tap_outside
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=full n=6 
-# An item not built yet: the menu closes (full refresh) onto its alert.
-200:TAP:120,760
+0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=fast n=6 
+# An item not built yet: the menu closes onto its alert.
+200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=7 
 200:TAP:100,150
 0:WAIT:^ui: menu item="Delete Memo…"
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=alert refresh=full n=8 
+0:WAIT:^ui: shown screen=memos page=1/2 overlay=alert refresh=fast n=8 
 0:SHOT:alert-delete-memo.png
 200:TAP:110,660
 0:WAIT:^ui: close overlay=alert why=done
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=full n=9 
-# The Menu button again closes the bar.
-200:TAP:120,760
+0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=fast n=9 
+# The Menu slot again closes the bar.
+200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=10 
-200:TAP:120,760
+200:TAP:48,760
 0:WAIT:^ui: close overlay=menu why=menu_button
-0:WAIT:^ui: shown .*overlay=none refresh=full n=11 
-# On the launcher, the title tab opens the bar, Options > Preferences.
+0:WAIT:^ui: shown .*overlay=none refresh=fast n=11 
+# Home leaves the app: a full refresh. On the launcher, the title tab opens
+# the bar, Options > Preferences.
 200:HOME
-0:WAIT:^ui: shown screen=launcher .*n=12 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=12 
 200:TAP:30,20
 0:WAIT:^ui: menu open title=App
 0:WAIT:^ui: shown screen=launcher page=1/2 overlay=menu refresh=fast n=13 
@@ -41,5 +44,5 @@
 0:WAIT:^ui: menu open title=Options
 200:TAP:180,90
 0:WAIT:^ui: menu item="Preferences"
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=full n=15 
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=15 
 0:QUIT

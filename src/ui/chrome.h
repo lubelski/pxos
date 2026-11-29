@@ -1,15 +1,17 @@
-// The parts every screen shares: the title tab, the bottom bar, the scroll
+// The parts every screen shares: the title tab, the device bar, the scroll
 // bar, command buttons, pickers, menus, popup lists and dialogs. Each has a
 // draw function and, where it takes taps, the rectangles to hit-test. Layout
-// numbers are from the Figma design ("Remaster v2"). Pure C++.
+// numbers are from the Figma design (pages "Remaster v2" and "v0.2"). Pure
+// C++.
 #pragma once
 
 #include "gfx.h"
+#include "settings.h"
 
 namespace ui::chrome {
 
 constexpr int kTitleH = 56;  // title tab height; a 4 px rule sits at y 52
-constexpr int kBarY = 720;   // bottom bar, 80 px tall
+constexpr int kBarY = 720;   // the device bar, 80 px tall
 constexpr Rect kContent = {0, kTitleH, kScreenW, kBarY - kTitleH};
 
 // --- Title row ------------------------------------------------------------
@@ -21,13 +23,14 @@ int titleTabWidth(const char* title);
 Rect titlePicker(Surface& s, const char* value);
 Rect titlePickerRect(const char* value);
 
-// --- Bottom bar -------------------------------------------------------------
+// --- Device bar -------------------------------------------------------------
 
-enum class BarButton : uint8_t { None, Home, Menu, Time, Keyboard, Up, Down };
-// Draws the bar. Its buttons never draw a pressed state.
-void bottomBar(Surface& s, const char* time);
-BarButton barButtonAt(int x, int y);
-const char* barButtonName(BarButton b);
+// Five equal slots along the bottom of the screen, each drawing its action:
+// an icon, the time, or nothing. Slots never draw a pressed state.
+constexpr int kDeviceBarSlotW = kScreenW / kDeviceBarSlots;  // 96
+void deviceBar(Surface& s, const ButtonAction slots[kDeviceBarSlots], const char* time);
+// The slot under (x, y), 0 to 4 from the left, or -1 off the bar.
+int deviceBarSlotAt(int x, int y);
 
 // --- Content ----------------------------------------------------------------
 
@@ -64,8 +67,11 @@ struct Menu {
 };
 
 // The full-width menu bar with menu `open` shown and its dropdown under it.
+// The dropdown hangs from the bar's 4 px rule with no top border of its
+// own, so the two meet in one line.
 void menuBar(Surface& s, const Menu* menus, int count, int open);
 Rect menuTitleRect(const Menu* menus, int count, int i);
+// The dropdown's box, from the rule's lower edge (y 56) down.
 Rect dropdownRect(const Menu* menus, int count, int open);
 // Index of the dropdown item under (x, y), or -1.
 int dropdownItemAt(const Menu* menus, int count, int open, int x, int y);

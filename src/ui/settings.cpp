@@ -8,7 +8,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 2;
+constexpr uint8_t kFormatVersion = 3;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -121,16 +121,30 @@ bool LabelStyle::operator==(const LabelStyle& o) const {
 
 const char* buttonActionName(ButtonAction a) {
   switch (a) {
-    case ButtonAction::Applications:
-      return "Applications";
-    case ButtonAction::MenuBar:
-      return "Menu bar";
-    case ButtonAction::PageUp:
-      return "Page up";
-    case ButtonAction::PageDown:
-      return "Page down";
+    case ButtonAction::Home:
+      return "Home";
+    case ButtonAction::Menu:
+      return "Menu";
+    case ButtonAction::Keyboard:
+      return "Keyboard";
+    case ButtonAction::Time:
+      return "Time";
+    case ButtonAction::Up:
+      return "Up";
+    case ButtonAction::Down:
+      return "Down";
+    case ButtonAction::Nothing:
+      return "Nothing";
   }
   return "?";
+}
+
+const char* controlActionName(Control c, ButtonAction a) {
+  if (!sharesActions(c)) {
+    if (a == ButtonAction::Up) return "Page up";
+    if (a == ButtonAction::Down) return "Page down";
+  }
+  return buttonActionName(a);
 }
 
 const char* controlLabel(Control c) {
@@ -139,12 +153,32 @@ const char* controlLabel(Control c) {
       return "Left button:";
     case Control::RightButton:
       return "Right button:";
-    case Control::HomePad:
-      return "Home pad:";
-    case Control::MenuButton:
-      return "Menu button:";
+    case Control::BarSlot1:
+      return "Bar slot 1:";
+    case Control::BarSlot2:
+      return "Bar slot 2:";
+    case Control::BarSlot3:
+      return "Bar slot 3:";
+    case Control::BarSlot4:
+      return "Bar slot 4:";
+    case Control::BarSlot5:
+      return "Bar slot 5:";
+    case Control::BottomButton:
+      return "Bottom button:";
   }
   return "?";
+}
+
+bool setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a) {
+  const int ci = static_cast<int>(c);
+  const ButtonAction old = buttons[ci];
+  if (old == a) return false;
+  if (sharesActions(c) && a != ButtonAction::Nothing) {
+    for (int k = 0; k < kControlCount; ++k)
+      if (k != ci && sharesActions(static_cast<Control>(k)) && buttons[k] == a) buttons[k] = old;
+  }
+  buttons[ci] = a;
+  return true;
 }
 
 void formatAutoOff(int minutes, char* out, size_t len) {
@@ -156,10 +190,11 @@ void formatAutoOff(int minutes, char* out, size_t len) {
 }
 
 void Settings::defaultButtons(ButtonAction out[kControlCount]) {
-  out[0] = ButtonAction::PageUp;
-  out[1] = ButtonAction::PageDown;
-  out[2] = ButtonAction::Applications;
-  out[3] = ButtonAction::MenuBar;
+  constexpr ButtonAction kDefaults[kControlCount] = {
+      ButtonAction::Up,   ButtonAction::Down, ButtonAction::Menu, ButtonAction::Keyboard,
+      ButtonAction::Time, ButtonAction::Up,   ButtonAction::Down, ButtonAction::Home,
+  };
+  for (int c = 0; c < kControlCount; ++c) out[c] = kDefaults[c];
 }
 
 Settings Settings::defaults() {
@@ -192,11 +227,22 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
 
+namespace {
+
+// v0.1's actions (format 1 and 2): Applications, Menu bar, Page up, Page down.
+constexpr int kOldActionCount = 4;
+constexpr ButtonAction kFromOldAction[kOldActionCount] = {ButtonAction::Home, ButtonAction::Menu, ButtonAction::Up,
+                                                          ButtonAction::Down};
+
+}  // namespace
+
 bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   if (len < 5 || std::memcmp(in, kMagic, 4) != 0) return false;
   const uint8_t version = in[4];
   const bool v1 = version == 1 && len == kSettingsBytesV1;
-  if (!v1 && !(version == kFormatVersion && len == kSettingsBytes)) return false;
+  const bool v2 = version == 2 && len == kSettingsBytesV2;
+  const bool v3 = version == kFormatVersion && len == kSettingsBytes;
+  if (!v1 && !v2 && !v3) return false;
   const size_t body = len - 4;
   uint32_t stored = 0;
   for (int b = 0; b < 4; ++b) stored |= static_cast<uint32_t>(in[body + b]) << (8 * b);
@@ -208,9 +254,27 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   s.clockSeconds = static_cast<int64_t>(clock);
   s.autoOffMinutes = in[i++];
   if (!validAutoOff(s.autoOffMinutes)) return false;
-  for (int c = 0; c < kControlCount; ++c) {
-    if (in[i] >= kButtonActionCount) return false;
-    s.buttons[c] = static_cast<ButtonAction>(in[i++]);
+  if (v3) {
+    bool used[kButtonActionCount] = {};
+    for (int c = 0; c < kControlCount; ++c) {
+      if (in[i] >= kButtonActionCount) return false;
+      const auto a = static_cast<ButtonAction>(in[i++]);
+      if (sharesActions(static_cast<Control>(c)) && a != ButtonAction::Nothing) {
+        if (used[static_cast<int>(a)]) return false;
+        used[static_cast<int>(a)] = true;
+      }
+      s.buttons[c] = a;
+    }
+  } else {
+    // Left button, Right button, Home pad, Menu button, in v0.1's actions.
+    ButtonAction old[4];
+    for (int c = 0; c < 4; ++c) {
+      if (in[i] >= kOldActionCount) return false;
+      old[c] = kFromOldAction[in[i++]];
+    }
+    s.buttons[static_cast<int>(Control::LeftButton)] = old[0];
+    s.buttons[static_cast<int>(Control::RightButton)] = old[1];
+    setControlAction(s.buttons, Control::BottomButton, old[2]);
   }
   if (!v1) {
     for (int o = 0; o < kTextOptionCount; ++o) {

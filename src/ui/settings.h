@@ -8,16 +8,31 @@
 
 namespace ui {
 
-// What a device control does. One list serves every control, so each row of
-// the Buttons panel offers the same choices.
-enum class ButtonAction : uint8_t { Applications, MenuBar, PageUp, PageDown };
-constexpr int kButtonActionCount = 4;
-const char* buttonActionName(ButtonAction a);
+// What a device control does. Every row of the Buttons panel offers the same
+// seven actions. Up and Down turn a page; Time shows the clock in a device
+// bar slot and does nothing when pressed; Nothing is a blank slot that
+// ignores taps.
+enum class ButtonAction : uint8_t { Home, Menu, Keyboard, Time, Up, Down, Nothing };
+constexpr int kButtonActionCount = 7;
+const char* buttonActionName(ButtonAction a);  // "Home", "Up"
 
-// The controls the Buttons panel sets, in its row order.
-enum class Control : uint8_t { LeftButton, RightButton, HomePad, MenuButton };
-constexpr int kControlCount = 4;
-const char* controlLabel(Control c);  // "Left button:"
+// The controls the Buttons panel sets, in its row order: the two side
+// buttons, the device bar's five slots (1 to 5 from the left), and the
+// bottom button, the capacitive pad below the screen.
+enum class Control : uint8_t {
+  LeftButton, RightButton, BarSlot1, BarSlot2, BarSlot3, BarSlot4, BarSlot5, BottomButton,
+};
+constexpr int kControlCount = 8;
+constexpr int kDeviceBarSlots = 5;
+const char* controlLabel(Control c);  // "Left button:", "Bar slot 1:"
+constexpr Control barSlot(int i) { return static_cast<Control>(static_cast<int>(Control::BarSlot1) + i); }
+// The device bar's slots and the bottom button share their actions: each
+// action other than Nothing sits in at most one of them. The side buttons
+// stand apart and may repeat one.
+constexpr bool sharesActions(Control c) { return c != Control::LeftButton && c != Control::RightButton; }
+// The action's name on a control's row. The side buttons call Up and Down
+// "Page up" and "Page down", as in v0.1; every other name is the same.
+const char* controlActionName(Control c, ButtonAction a);
 
 // Auto-off choices, in minutes; 0 means never.
 constexpr int kAutoOffChoices[] = {1, 2, 3, 5, 0};
@@ -64,21 +79,36 @@ struct Settings {
   LabelStyle labels;
 
   static Settings defaults();
+  // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
+  // Down; bottom button Home.
   static void defaultButtons(ButtonAction out[kControlCount]);
   bool operator==(const Settings& o) const;
 };
+
+// Gives control `c` action `a`. On a control that shares actions, an action
+// already on another such control swaps with it, so each action other than
+// Nothing stays in one place. Returns false when `c` already had `a`.
+bool setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a);
 
 // The default clock: 2026-11-29 9:41 am, the time in the design.
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
-// Version 2 adds the four label choices after the buttons. A version 1
-// record (v0.1, 22 bytes) still decodes, with the default labels.
-constexpr size_t kSettingsBytesV1 = 4 + 1 + 8 + 1 + kControlCount + 4;
-constexpr size_t kSettingsBytes = kSettingsBytesV1 + kTextOptionCount;
+// Version 3 (v0.2) stores the eight controls of the Buttons panel. Older
+// records still decode:
+//   - version 2 (the Text panel, 26 bytes) and version 1 (v0.1, 22 bytes,
+//     default labels) stored four controls in v0.1's actions: Applications,
+//     Menu bar, Page up, Page down. They become Home, Menu, Up and Down. The
+//     side buttons keep theirs. The bottom button takes the old Home pad's,
+//     swapped into the default device bar. The old Menu button's is dropped:
+//     Menu sits in bar slot 1 unless the swap moved it.
+constexpr size_t kSettingsBytesV1 = 4 + 1 + 8 + 1 + 4 + 4;
+constexpr size_t kSettingsBytesV2 = kSettingsBytesV1 + kTextOptionCount;
+constexpr size_t kSettingsBytes = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 4;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
-// unknown format version, or hold a value out of range.
+// unknown format version, hold a value out of range, or (version 3) repeat
+// an action across the controls that share actions.
 bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 
 }  // namespace ui

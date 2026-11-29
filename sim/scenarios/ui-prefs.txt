@@ -21,8 +21,8 @@
 0:SHOT:set-time-edited.png
 200:TAP:110,660
 0:WAIT:^ui: set_time 10:41 pm
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=full n=8 
-0:WAIT:^ui: settings saved bytes=26 ok=1
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=8 
+0:WAIT:^ui: settings saved bytes=30 ok=1
 # Auto-off: the popup opens with 2 minutes over the row, pick 5 minutes.
 200:TAP:320,272
 0:WAIT:^ui: popup open kind=auto_off
@@ -30,26 +30,26 @@
 0:SHOT:auto-off-popup.png
 200:TAP:320,407
 0:WAIT:^ui: popup choose="5 minutes"
-0:WAIT:^ui: shown .*overlay=none refresh=full n=10 
-0:WAIT:^ui: settings saved bytes=26 ok=1
+0:WAIT:^ui: shown .*overlay=none refresh=fast n=10 
+0:WAIT:^ui: settings saved bytes=30 ok=1
 0:SHOT:prefs-general-edited.png
 # The title picker switches to the Buttons panel.
 200:TAP:420,26
 0:WAIT:^ui: popup open kind=prefs_panel
 200:TAP:400,95
 0:WAIT:^ui: popup choose="Buttons"
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=full n=12 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=12 
 0:SHOT:prefs-buttons.png
-# Left button: Page up -> Applications. The list stops at the screen's top.
-200:TAP:320,108
+# Left button: Page up -> Home. The list stops at the screen's top.
+200:TAP:320,92
 0:WAIT:^ui: popup open kind=button control=0
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=13 
-0:SHOT:button-popup.png
+0:SHOT:button-popup-side.png
 200:TAP:320,40
-0:WAIT:^ui: popup choose="Applications"
-0:WAIT:^ui: settings saved bytes=26 ok=1
-# The Left key now goes to the launcher.
+0:WAIT:^ui: popup choose="Home"
+0:WAIT:^ui: settings saved bytes=30 ok=1
+# The Left key now goes to the launcher, leaving Preferences: a full refresh.
 200:KEY:LEFT
-0:WAIT:^ui: key left action="Applications"
-0:WAIT:^ui: shown screen=launcher .*refresh=fast n=15 
+0:WAIT:^ui: key left action="Home"
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=15 
 0:QUIT

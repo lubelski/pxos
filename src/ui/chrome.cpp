@@ -12,11 +12,12 @@ namespace {
 constexpr int kPickerRight = 465;  // right edge of the title row's picker text
 constexpr int kItemH = 60;         // menu and popup rows
 
-// Shadow under a menu or popup box: Gray4 is the design's soft shadow
-// (0 8 24, 35%); Mono is a hard 1-pixel shadow.
+// Shadow under a dropdown or popup, the command buttons' own (v0.2 design):
+// Gray4 is the tight soft shadow (0 2 4, 30%); Mono is a hard 1-pixel
+// shadow right and down.
 void boxShadow(Surface& s, const Rect& r) {
   if (s.gray()) {
-    s.softShadow(r.x, r.y, r.w, r.h, 0, 0, 8, 24, 0.35f);
+    s.softShadow(r.x, r.y, r.w, r.h, 0, 0, 2, 4, 0.3f);
   } else {
     s.fill({r.x + 1, r.y + 1, r.w, r.h}, kBlack);
   }
@@ -28,13 +29,19 @@ int widestItem(const Font& f, const char* const* items, int count) {
   return w;
 }
 
-void listItems(Surface& s, const Rect& box, const char* const* items, int count, int selected) {
+// Items in rows of kItemH from 6 px below `top`.
+void listItems(Surface& s, const Rect& box, int top, const char* const* items, int count, int selected) {
   for (int i = 0; i < count; ++i) {
     const bool sel = i == selected;
-    if (sel) s.fill({box.x + 6, box.y + 6 + kItemH * i, box.w - 12, kItemH}, kBlack);
-    s.text(fonts::kMedium28, box.x + 24, box.y + 21 + kItemH * i, items[i], sel ? kWhite : kBlack);
+    if (sel) s.fill({box.x + 6, top + 6 + kItemH * i, box.w - 12, kItemH}, kBlack);
+    s.text(fonts::kMedium28, box.x + 24, top + 21 + kItemH * i, items[i], sel ? kWhite : kBlack);
   }
 }
+
+// A dropdown's items sit where v0.1 put them, in a box from y 54: the box
+// now starts 2 px lower, under the rule, and its rows keep their places.
+constexpr int kDropdownTop = kTitleH;
+constexpr int kDropdownItemsTop = kTitleH - 2;
 
 }  // namespace
 
@@ -63,44 +70,39 @@ Rect titlePicker(Surface& s, const char* value) {
   return titlePickerRect(value);
 }
 
-void bottomBar(Surface& s, const char* time) {
+void deviceBar(Surface& s, const ButtonAction slots[kDeviceBarSlots], const char* time) {
   s.fill({0, kBarY, kScreenW, kScreenH - kBarY}, kBlack);
-  drawHomeIcon(s);
-  drawMenuIcon(s);
-  s.textCentered(fonts::kSemiBold22, 160, 100, 748, time, kWhite);
-  drawKeyboardIcon(s);
-  drawUpIcon(s);
-  drawDownIcon(s);
-}
-
-BarButton barButtonAt(int x, int y) {
-  if (y < kBarY || y >= kScreenH || x < 0 || x >= kScreenW) return BarButton::None;
-  if (x < 80) return BarButton::Home;
-  if (x < 160) return BarButton::Menu;
-  if (x < 260) return BarButton::Time;
-  if (x < 340) return BarButton::Keyboard;
-  if (x < 410) return BarButton::Up;
-  return BarButton::Down;
-}
-
-const char* barButtonName(BarButton b) {
-  switch (b) {
-    case BarButton::None:
-      return "none";
-    case BarButton::Home:
-      return "home";
-    case BarButton::Menu:
-      return "menu";
-    case BarButton::Time:
-      return "time";
-    case BarButton::Keyboard:
-      return "keyboard";
-    case BarButton::Up:
-      return "up";
-    case BarButton::Down:
-      return "down";
+  for (int i = 0; i < kDeviceBarSlots; ++i) {
+    const int left = i * kDeviceBarSlotW;
+    const float cx = left + kDeviceBarSlotW / 2.0f;
+    switch (slots[i]) {
+      case ButtonAction::Home:
+        drawHomeIcon(s, cx);
+        break;
+      case ButtonAction::Menu:
+        drawMenuIcon(s, cx);
+        break;
+      case ButtonAction::Keyboard:
+        drawKeyboardIcon(s, cx);
+        break;
+      case ButtonAction::Time:
+        s.textCentered(fonts::kSemiBold22, left, kDeviceBarSlotW, 748, time, kWhite);
+        break;
+      case ButtonAction::Up:
+        drawUpIcon(s, cx);
+        break;
+      case ButtonAction::Down:
+        drawDownIcon(s, cx);
+        break;
+      case ButtonAction::Nothing:
+        break;
+    }
   }
-  return "?";
+}
+
+int deviceBarSlotAt(int x, int y) {
+  if (y < kBarY || y >= kScreenH || x < 0 || x >= kScreenW) return -1;
+  return std::min(x / kDeviceBarSlotW, kDeviceBarSlots - 1);
 }
 
 void scrollBar(Surface& s, int page, int pages) {
@@ -174,7 +176,7 @@ Rect dropdownRect(const Menu* menus, int count, int open) {
   const Menu& m = menus[open];
   const int w = std::max(270, widestItem(fonts::kMedium28, m.items, m.count) + 68);
   const int x = std::min(t.x, kScreenW - 8 - w);
-  return {x, 54, w, 12 + kItemH * m.count};
+  return {x, kDropdownTop, w, kDropdownItemsTop + 12 + kItemH * m.count - kDropdownTop};
 }
 
 void menuBar(Surface& s, const Menu* menus, int count, int open) {
@@ -189,14 +191,18 @@ void menuBar(Surface& s, const Menu* menus, int count, int open) {
   const Rect d = dropdownRect(menus, count, open);
   boxShadow(s, d);
   s.fill(d, kWhite);
-  s.strokeRoundRect(d.x, d.y, d.w, d.h, Corners::all(0), 3, kBlack);
-  listItems(s, d, menus[open].items, menus[open].count, -1);
+  // Left, right and bottom borders; the bar's rule is the top.
+  s.fill({d.x, d.y, 3, d.h}, kBlack);
+  s.fill({d.right() - 3, d.y, 3, d.h}, kBlack);
+  s.fill({d.x, d.bottom() - 3, d.w, 3}, kBlack);
+  listItems(s, d, kDropdownItemsTop, menus[open].items, menus[open].count, -1);
 }
 
 int dropdownItemAt(const Menu* menus, int count, int open, int x, int y) {
   if (open < 0 || open >= count) return -1;
   const Rect d = dropdownRect(menus, count, open);
-  return popupItemAt(d, menus[open].count, x, y);
+  if (!d.contains(x, y)) return -1;
+  return popupItemAt({d.x, kDropdownItemsTop, d.w, d.bottom() - kDropdownItemsTop}, menus[open].count, x, y);
 }
 
 Rect popupRect(int left, int top, const char* const* items, int count) {
@@ -211,7 +217,7 @@ void popupList(Surface& s, const Rect& box, const char* const* items, int count,
   boxShadow(s, box);
   s.fill(box, kWhite);
   s.strokeRoundRect(box.x, box.y, box.w, box.h, Corners::all(0), 3, kBlack);
-  listItems(s, box, items, count, selected);
+  listItems(s, box, box.y, items, count, selected);
 }
 
 int popupItemAt(const Rect& box, int count, int x, int y) {

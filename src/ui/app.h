@@ -6,7 +6,10 @@
 // Refresh policy (see docs/launcher.md):
 //   - A tap or key that changes the screen asks for one fast refresh.
 //   - Closing anything drawn over a screen (a menu, a popup, a dialog) asks
-//     for a full refresh, which clears the ghost it leaves on the panel.
+//     for a fast refresh, and every kFullRefreshEveryNthClose-th close for a
+//     full one, which clears the ghosts overlays leave on the panel.
+//   - Leaving an app (for the launcher or another app) asks for a full
+//     refresh. Every full refresh starts the count of closes again.
 //   - A launcher icon first draws inverted (one fast refresh); afterRefresh()
 //     then opens the app (a second fast refresh).
 #pragma once
@@ -21,8 +24,13 @@
 
 namespace ui {
 
-enum class Key : uint8_t { HomePad, LeftButton, RightButton };
+// The device's buttons: the capacitive pad below the screen (the bottom
+// button) and the two side buttons.
+enum class Key : uint8_t { BottomButton, LeftButton, RightButton };
 enum class Refresh : uint8_t { None, Fast, Full };
+// Closing a menu, popup or dialog refreshes fast; every this-many-th close
+// since the last full refresh is full instead. To be tuned on the device.
+constexpr int kFullRefreshEveryNthClose = 5;
 const char* refreshName(Refresh r);
 
 // Receives one log line at a time, without a newline.
@@ -38,7 +46,10 @@ void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const DateTime
 
 class App {
  public:
-  App(const Settings& settings, uint32_t nowMs, LogFn log);
+  // `buildId` is drawn small beside the launcher's battery ("b58 0dde9f2").
+  // The simulator and the host tests use "sim", so their renders do not
+  // change from commit to commit.
+  App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim");
 
   Refresh tap(int x, int y, uint32_t nowMs);
   Refresh key(Key k, uint32_t nowMs);
@@ -65,10 +76,17 @@ class App {
   Refresh goHome();
   Refresh page(int delta);
   Refresh toggleMenu();
-  Refresh runAction(ButtonAction a);
+  // `fromBar`: a tap on a device bar slot, which closes an open menu or popup
+  // as any tap outside it does.
+  Refresh runAction(ButtonAction a, bool fromBar);
   Refresh openApp(AppId id);
   Refresh openAlert(const char* title, const char* headline, const char* body);
   Refresh closeOverlay(const char* why);
+  // The refresh for an overlay closing: fast, or full on every
+  // kFullRefreshEveryNthClose-th close.
+  Refresh closeRefresh();
+  // A full refresh, which starts the count of closes again.
+  Refresh fullRefresh();
   Refresh menuItem(int menu, int item);
   Refresh openPopup(PopupKind kind, int control, const Rect& anchor);
   Refresh popupChosen(int index);
@@ -104,6 +122,7 @@ class App {
   Settings settings_;
   bool settingsChanged_ = false;
   LogFn log_;
+  const char* buildId_;
   uint32_t nowMs_ = 0;
   int64_t clockBase_;     // clock seconds at clockBaseMs_
   uint32_t clockBaseMs_;
@@ -130,6 +149,7 @@ class App {
   const char* alertBody_ = "";
 
   int pressedCell_ = -1;  // launcher cell shown inverted, opening next
+  int closesSinceFull_ = 0;  // overlays closed since the last full refresh (boot is one)
 };
 
 }  // namespace ui

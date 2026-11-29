@@ -1,0 +1,46 @@
+# The Up-centered arrangement, made of two ordinary choices in Preferences >
+# Buttons: bar slot 3 to Up (slot 4, which had Up, takes Time), then the
+# bottom button to Down (slot 5, which had Down, takes Home). Up then sits
+# over the bottom button, which pages down. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=3 
+200:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+200:TAP:400,95
+0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
+# Slot 3: Time over the row at 352, the list from 151. Up is at 157 + 240.
+200:TAP:320,364
+0:WAIT:^ui: popup open kind=button control=4
+200:TAP:320,427
+0:WAIT:^ui: popup choose="Up"
+0:WAIT:^ui: settings saved bytes=30 ok=1
+# Bottom button: the list stops 8 px above the bar, from 280. Down is at
+# 286 + 300.
+200:TAP:320,568
+0:WAIT:^ui: popup open kind=button control=7
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=8 
+0:SHOT:button-popup-bottom.png
+200:TAP:320,616
+0:WAIT:^ui: popup choose="Down"
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=9 
+0:WAIT:^ui: settings saved bytes=30 ok=1
+0:SHOT:prefs-buttons-up-centered.png
+# Slot 5 is Home now. Leaving Preferences is a full refresh.
+200:TAP:432,760
+0:WAIT:^ui: bar slot=5 action="Home"
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=10 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos page=1/2 .*n=12 
+0:SHOT:memos-up-centered.png
+# The bottom button pages down, slot 3 (centered over it) pages up.
+200:HOME
+0:WAIT:^ui: key bottom action="Down"
+0:WAIT:^ui: shown screen=memos page=2/2 .*refresh=fast n=13 
+200:TAP:240,760
+0:WAIT:^ui: bar slot=3 action="Up"
+0:WAIT:^ui: shown screen=memos page=1/2 .*refresh=fast n=14 
+# Slot 4 shows the time and does nothing when tapped.
+200:TAP:336,760
+0:WAIT:^ui: bar slot=4 action="Time"
+0:QUIT
