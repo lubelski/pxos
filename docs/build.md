@@ -77,6 +77,11 @@ PLATFORMIO_BUILD_DIR=.pio/build-probe .venv/bin/pio run -e x4pro-probe
 In a worktree, set `PLATFORMIO_CORE_DIR` to the main checkout's `.pio-core`
 first, as `build.sh` does. Neither command packages images into `dist/`.
 
+The refresh and tap probe, which times windowed refreshes and counts lost
+taps, is env `x4pro-refresh-probe`. After `build.sh`,
+`./scripts/build_refresh_probe.sh` builds it and writes its `firmware.bin`
+for `app1` to `dist/refresh-probe/`. See [refresh-probe.md](refresh-probe.md).
+
 ## Fonts
 
 The UI's text is Inter 4.1 (SIL Open Font License 1.1), rasterized ahead of

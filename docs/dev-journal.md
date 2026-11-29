@@ -418,3 +418,66 @@ Verified offline on this branch:
   and Gray4.
 - No device access was performed. Nothing in this entry has been seen on
   the X4 Pro.
+
+## 2026-11-29: Refresh and tap probe (branch `opus/refresh-and-tap-probe`)
+
+Goal: measure on the device the two facts that decide how the Memos
+keyboard redraws, which nothing has measured yet: how fast a windowed
+refresh of the cursor line is, and whether taps are lost during a refresh.
+How to run it and read the log is in [refresh-probe.md](refresh-probe.md).
+
+**Decision: its own env, not a mode of the organizer.** `x4pro-refresh-probe`
+builds `src/refresh_probe/` and the probe font only. The organizer's source
+filter now excludes `src/refresh_probe/`, and its build is unchanged
+(713,004 bytes of flash). The screens, tests and log lines are pure C++
+behind a small `Device` interface, so the host tests run the same code
+against a fake panel.
+
+**Finding, from reading the driver: a window saves only waveform time, and
+maybe little of it for a portrait line.** `Uc8279X4Driver::displayWindow`
+uploads the whole framebuffer before the waveform and again after it,
+about 48 ms each at the X4 Pro's 10 MHz SPI clock, whatever the window. The
+window narrows only the waveform's scan (PTL). The panel's gates run along
+portrait x, so a full-width portrait line spans every gate. If the waveform
+time follows the gates, the cursor line saves little against a fast
+refresh, and a narrow column saves a lot. The timing test includes a half
+line, a one-character cell and a 24 px column to tell. Believed from the
+code, not measured.
+
+**Finding, from reading the driver: nothing outside the window may change
+before a window refresh.** The driver drives only the window, then records
+the whole framebuffer as the panel's old plane. A pixel changed outside the
+window is never drawn and is not seen as a change later either, until a
+full refresh. The probe draws only inside the window between window
+refreshes, and a host test checks it before every one. The keyboard has to
+keep the same rule.
+
+**Finding, from reading the SDK: there is no async window refresh.**
+`displayWindow` always blocks. `displayBufferAsync` refreshes the whole
+screen. So the probe tests touch during a window refresh another way: in
+the polled mode, FreeInk's busy-wait slice hook (called on every 1 ms step
+of a BUSY wait past 20 ms) reads the GT911 every 5 ms. Touches read there
+are queued and drawn after the call returns, because the driver uploads
+the framebuffer again after the wait.
+
+**Decision: a second count from the GT911's INT line.** An interrupt
+handler on GPIO 10 counts edges and groups them into bursts, so taps made
+while the firmware is stuck in a refresh leave a count that does not depend
+on polling. FreeInk leaves the pin a plain input in this build. Whether one
+burst is one tap is unknown; the owner's own count is the reference.
+
+**Change to the probe font.** `src/probe/render.cpp` gains `. , : = ( )`.
+The touch probe draws none of them; its four reference screens are byte for
+byte the same as those in `docs/screens/`.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: `test_refresh_probe` 772 checks, 0 failures,
+  with ASan and UBSan. Two deliberate breakages (a pixel drawn outside the
+  window, the framebuffer changed during a blocking refresh) each failed it.
+- `./scripts/sim_test.sh` and `./scripts/build.sh` pass. The
+  `x4pro-refresh-probe` env builds with no warnings, 423,144 bytes of flash
+  and 27,744 bytes of static RAM, and `esptool image-info` reports a valid
+  image. The `x4pro-probe` env still builds.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
