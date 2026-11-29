@@ -3,6 +3,8 @@
 | Component | Where | License |
 |---|---|---|
 | FreeInk SDK, four libraries at `de19f15` | `third_party/freeink-sdk/` (vendored, unmodified; `VENDORED.md` lists the paths and any local patches) | MIT. See its `LICENSE` and `NOTICE`, which also carry the upstream MIT notice it derives from. |
+| Inter 4.1, Regular, Medium, SemiBold and Bold | rasterized into `src/ui/fonts.cpp` by `tools/fontgen.cpp`; the font files are downloaded by `scripts/generate_fonts.sh`, not committed | SIL Open Font License 1.1. Copyright (c) 2016 The Inter Project Authors. License text in `third_party/inter/LICENSE.txt`. |
+| stb_truetype 1.26 | `third_party/stb/stb_truetype.h` (vendored, unmodified, from nothings/stb at `f58f558`); used only by the host tool `tools/fontgen.cpp`, not linked into the firmware | MIT or public domain (Unlicense), at the user's choice. Notice at the end of the file. |
 | Arduino-ESP32 core 3.3.11 | downloaded into `.pio-core/` | LGPL-2.1-or-later (package metadata) |
 | ESP-IDF 5.5.5 prebuilt libs | downloaded into `.pio-core/` | The package metadata says LGPL-2.1-or-later. Upstream ESP-IDF is Apache-2.0. Not checked file by file. |
 
@@ -11,6 +13,12 @@ distributing a binary needs to ship their notices with it.
 
 The 5x7 glyphs in `src/probe/render.cpp` are original to this project.
 
+The firmware binary carries Inter's glyphs as bitmaps, so a binary
+distribution should carry Inter's copyright notice and the OFL text
+(`third_party/inter/LICENSE.txt`). The organizer's icons in `src/ui/icons.cpp`
+are original drawings from the project's Figma design. No Palm OS bitmaps,
+fonts, logos or names are used.
+
 `src/probe/geometry.h` restates two small coordinate formulas so the host
 tests can check them: the touch mounting transform from FreeInk's
 `InputManager` (MIT, vendored above), and the Portrait rotation from
@@ -18,8 +26,9 @@ CrossPoint Reader's `GfxRenderer` (MIT, Copyright (c) 2025 CrossPoint Reader
 organization). No other CrossPoint code is used.
 
 The simulator's stand-ins in `sim/include/` restate the declarations of the
-FreeInk calls the firmware makes (the `TouchPoint` and `TouchSnapshot` types
-and method signatures), and `sim/sim.cpp` restates `pollGt911`'s touch
+FreeInk calls the firmware makes (the `TouchPoint` and `TouchSnapshot` types,
+the `BTN_*` constants, and method signatures, including the grayscale calls)
+and of Arduino-ESP32's `Preferences` (LGPL-2.1-or-later, signatures only), and `sim/sim.cpp` restates `pollGt911`'s touch
 transform and `mapTouchAxis`, all from FreeInk at `de19f15` (MIT). The
 simulator's script grammar follows crosspoint-simulator (MIT). No code was
 copied from it.

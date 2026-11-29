@@ -162,3 +162,89 @@ Verified offline:
 - A fresh worktree of the branch ran the simulator and the build with the
   shared toolchain, and `git worktree remove` then removed it without force.
 - No device access was performed.
+
+## 2026-11-29: Launcher and Preferences, v0.1 (branch `opus/launcher-and-preferences`)
+
+Goal: the organizer's shell, built from the Figma design "Remaster v2": a
+launcher, the bottom bar and menus every screen shares, and Preferences with
+the General and Buttons panels, running in the simulator with scripted tests
+and screenshots, and building as firmware. What it does, the refresh policy,
+the gray values and the departures from the design are in
+[launcher.md](launcher.md).
+
+**Decision: one tone byte per pixel, presented in one of two modes.** Screens
+draw anti-aliased shapes and text into a 480x800 portrait buffer of tones
+(384 KB, in PSRAM on the device). Presenting thresholds it to the 1-bit panel
+frame (Mono) or quantizes it to FreeInk's 4-level absolute planes (Gray4).
+The mode is chosen in `src/ui/config.h`. The few places where the design
+depends on gray (button fills, soft shadows, the scroll track) ask the
+surface which mode it is in and draw the 1-bit form instead: no fill and a
+hard 1-pixel shadow, as design option C. The alternative, drawing straight
+into the 1-bit frame, would have needed a second set of drawing code for gray.
+
+**Decision: Inter rasterized ahead of time, not at run time.** A host tool
+(`tools/fontgen.cpp`, with the vendored `stb_truetype.h`) writes 15 face and
+size pairs as 4-bit coverage bitmaps into `src/ui/fonts.cpp` (1.1 MB of
+source, 206 KB of flash in the firmware). The TTFs are downloaded at a pinned SHA-256
+by `scripts/generate_fonts.sh` and not committed. Text boxes are laid out as
+Figma does: the box top plus the font's ascent is the baseline, and the line
+heights match Figma's "normal" (36 px at 30 px, for example).
+
+**Decision: icons drawn from the design's geometry.** Each of the 23 icons is
+the Figma shapes' coordinates, relative to its cell, as rounded rectangles,
+ellipses, round-capped lines and triangles. The Calendar icon shows today's
+day.
+
+**Decision: the probe stays, as its own env.** The probe's `main.cpp` moved
+to `src/probe/probe_main.cpp` and builds as `x4pro-probe`. The simulator
+builds it as `x4sim-probe`, and its six cases and byte-for-byte checks still
+pass unchanged. `src/main.cpp` is now the organizer.
+
+**Decision: the organizer uses the SDK's touch profile.** The probe read raw
+coordinates and applied the profile itself. The organizer lets
+`InputManager` apply the S-Y profile and turns the panel point upright with
+`probe::panelToPortrait`, the pairing the probe confirmed on hardware.
+
+**Decision: settings in NVS, one versioned record.** 22 bytes: a magic, a
+format version, the clock, auto-off and the four button choices, then a
+CRC-32. A record that is short, damaged, of another version, or out of
+range is ignored and the defaults are used. It goes in the device's existing
+`nvs` partition, which the stock firmware also uses (see Limits in
+launcher.md).
+
+**Finding: a tap while an app opens is lost.** Opening from an icon blocks
+for two fast refreshes, about 1.2 s. In the simulator, a Home tap 500 ms
+after the icon merges with the first contact and Memos stays open
+(`ui-tap-during-refresh`). Same mechanism as the probe's finding, over a
+longer window. Inferred from the driver and reproduced in simulation. Not
+observed on the device.
+
+**Finding: at 120 px, "10" and "00" do not fit Set Time's drawn boxes.**
+Inter Bold's advance widths are 133 px for "10" and 162 px for "00", against
+120 and 160 px boxes drawn around "9" and "41". The boxes are widened in
+code (launcher.md, departures).
+
+**Change to the simulator.** Three runners from one `sim/sim.cpp`. A new
+`KEY:LEFT|RIGHT[,hold]` step drives the side keys. The display stand-in
+models FreeInk's absolute grayscale calls, and SHOT writes 8-bit gray PNGs
+after a gray pass. A `Preferences` stand-in keeps NVS in memory. The gray
+pass's time is not known and is modeled as 1612 ms, the measured full
+refresh. The quit line gains `gray_passes=` only when there were any, so the
+probe's checks are unchanged.
+
+**Change to the host tests.** `test/host/portrait_png.h` gained an 8-bit
+gray writer for the planes. The probe's four reference screens are byte for
+byte the same as the committed ones in `docs/screens/`.
+
+Verified offline on this branch:
+
+- `scripts/host_test.sh`: test_probe 432,204 checks and test_ui 73,719
+  checks, 0 failures, both with ASan and UBSan.
+- `scripts/sim_test.sh`: the probe's 6 cases, 12 checks and 18 CLI cases,
+  and the organizer's 4 cases in each mode plus `ui-tap-during-refresh`,
+  with 20 screens equal to the host renders byte for byte and 14 count
+  checks. All pass.
+- `scripts/build.sh`: the organizer builds with no warnings, 642,428 bytes
+  flash and 26,544 bytes static RAM. The Gray4 build and the `x4pro-probe`
+  env also build with no warnings.
+- No device access was performed. Nothing has run on the X4 Pro.

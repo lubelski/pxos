@@ -7,8 +7,12 @@ security state, flash, and otadata, and booted the hello-world build from
 
 ## What the image does
 
-The current image is the portrait touch probe. [touch-probe.md](touch-probe.md)
-describes its screens, its log lines, and the manual test.
+`dist/firmware.bin` from `build.sh` is now the organizer, v0.1
+([launcher.md](launcher.md)). The portrait touch probe builds as the
+`x4pro-probe` env ([build.md](build.md#other-builds)), and the steps below
+were written for it. [touch-probe.md](touch-probe.md) describes its screens,
+its log lines, and the manual test. The probe, step by step (the organizer
+shares steps 1 and 2, and uses the SDK's touch mapping as is):
 
 1. Drives the power latch high (GPIO1) through `BoardConfig::holdPowerRails()`.
 2. Probes the panel controller. X4 Pro batches carry an SSD1677, UC8179, or
@@ -210,9 +214,12 @@ two matching backups, and the partition table all checked out.
    ```
    Do not run `erase-flash`, and do not write anything at 0x0, 0x8000, 0xE000,
    or 0x10000.
-6. **Check the result.** The panel should show the probe's five targets
-   (see `docs/touch-probe.md`). The serial console should show
-   `probe: boot board=xteink_x4_pro ...`. Then read
+6. **Check the result.** The probe shows its five targets (see
+   `docs/touch-probe.md`) and logs `probe: boot board=xteink_x4_pro ...`.
+   The organizer shows the launcher and logs `ui: boot board=xteink_x4_pro ...`.
+   The organizer writes its settings to the NVS partition the first time
+   one changes in Preferences, so after that its NVS no longer matches the
+   backup. Then read
    back the regions the app could have changed and compare them with the
    backup:
    ```sh

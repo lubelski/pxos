@@ -1,11 +1,18 @@
 # Headless simulator
 
 A host build of the firmware that runs on the Mac with no device and no
-window. It compiles the firmware's own `src/main.cpp` and
-`src/probe/render.cpp`, unchanged, against small stand-ins for the Arduino
-core and the FreeInk drivers. A script taps the screen and presses the Home
-pad, waits for the firmware's own log lines, and saves what the simulated
-panel shows as PNG.
+window. It compiles the firmware's own sources, unchanged, against small
+stand-ins for the Arduino core, NVS and the FreeInk drivers. A script taps
+the screen and presses the Home pad and the side keys, waits for the
+firmware's own log lines, and saves what the simulated panel shows as PNG.
+
+There are three runners, from the same runner code:
+
+| Runner | Firmware | Render mode |
+|---|---|---|
+| `x4sim` | the organizer: `src/main.cpp` and `src/ui/` | Mono, the firmware's default |
+| `x4sim-gray` | the same, built with `-DX4_UI_RENDER_GRAY=1` | Gray4 |
+| `x4sim-probe` | the touch probe: `src/probe/probe_main.cpp` | 1-bit |
 
 It is a software simulator. It does not emulate the ESP32-S3, the GT911, or
 the e-ink panel. Hardware is the authority on everything the
@@ -15,13 +22,15 @@ not hardware validation.
 ## Commands
 
 ```sh
-./scripts/sim_build.sh   # builds .pio/sim/x4sim with the system C++ compiler
+./scripts/sim_build.sh   # builds the three runners in .pio/sim/ with the system C++ compiler
 ./scripts/sim_test.sh    # builds, runs every case in sim/scenarios/, checks them
 ```
 
-`sim_test.sh` writes logs, screenshots, and the host test's reference renders
-to `dist/sim/` (or the folder given as its argument), and exits non-zero on
-any failure. The whole suite takes about 4 seconds, most of it compiling.
+`sim_test.sh` writes logs, screenshots, and the host tests' reference
+renders to `dist/sim/` (or the folder given as its argument), and exits
+non-zero on any failure: the probe's cases at the top, the organizer's in
+`mono/` and `gray4/`, the host renders in `host/`. The whole suite takes
+about 6 seconds, most of it compiling.
 `./scripts/build.sh` replaces `dist/`, so run `sim_test.sh` after it.
 
 Needs only Apple clang and the vendored FreeInk headers in
@@ -30,9 +39,10 @@ Needs only Apple clang and the vendored FreeInk headers in
 To run a script by hand:
 
 ```sh
-.pio/sim/x4sim --script '0:WAIT:session n=1;200:TAP:96,96;0:WAIT:tap n=1;0:SHOT:out.png;0:QUIT'
-.pio/sim/x4sim --script-file sim/scenarios/miss.txt
-.pio/sim/x4sim --script-file sim/scenarios/mirrored.txt --touch-truth S--
+.pio/sim/x4sim --script '0:WAIT:^ui: shown;200:TAP:285,378;0:WAIT:screen=memos;0:SHOT:out.png;0:QUIT'
+.pio/sim/x4sim-gray --script-file sim/scenarios/ui-prefs.txt
+.pio/sim/x4sim-probe --script-file sim/scenarios/miss.txt
+.pio/sim/x4sim-probe --script-file sim/scenarios/mirrored.txt --touch-truth S--
 ```
 
 Firmware log lines go to stdout exactly as the device prints them. The
@@ -49,13 +59,17 @@ starting with `#` is a comment.
 |---|---|
 | `TAP:x,y[,hold]` | A finger on portrait pixel (x, y) for `hold` ms, default 80 |
 | `HOME[:hold]` | The Home pad held for `hold` ms, default 80 |
+| `KEY:name[,hold]` | A side key, `LEFT` or `RIGHT`, held for `hold` ms, default 80. This project's addition to the grammar. |
 | `WAIT:regex` | Wait until a firmware log line matches (ECMAScript) |
 | `SHOT:path` | Save the panel as a 480x800 portrait PNG |
 | `QUIT` | Exit 0 |
 
 - `<ms>` counts from the start of the run or from the last matched WAIT.
-- A WAIT sees lines logged since the last TAP or HOME, and after a match
-  the next WAIT searches only later lines.
+- A WAIT sees lines logged since the last TAP, HOME or KEY, and after a
+  match the next WAIT searches only later lines. A step due while the
+  firmware is blocked in a refresh runs after it, so a WAIT after such a
+  step does not see what that refresh logged.
+- `;` separates steps even inside a `#` comment, so comments avoid it.
 - A WAIT that matches nothing within 30,000 ms exits 1
   (`--wait-timeout-ms`). A bad script exits 2. A run that passes
   `--max-ms` (600,000) without QUIT exits 3.
@@ -76,9 +90,9 @@ millisecond, on every run.
 
 | Piece | Where | What it is |
 |---|---|---|
-| Firmware | `src/main.cpp`, `src/probe/` | Unchanged production code. `setup()` and `loop()` run as on the device. |
-| Board profile | `third_party/freeink-sdk/.../BoardConfig.h` | FreeInk's real header, so the touch profile the firmware reads is the SDK's `XTEINK_X4_PRO`. |
-| Stand-ins | `sim/include/` | `Arduino.h`, `Wire.h`, `EInkDisplay.h`, `InputManager.h`, `XteinkDetect.h`, plus 2 headers only `BoardConfig.h` needs. Each declares only what the firmware calls, with the SDK's signatures. |
+| Firmware | `src/main.cpp`, `src/ui/`, `src/probe/` | Unchanged production code. `setup()` and `loop()` run as on the device. |
+| Board profile | `third_party/freeink-sdk/.../BoardConfig.h` | FreeInk's real header, so the touch profile the firmware reads is the SDK's `XTEINK_X4_PRO`. FreeInk's `GrayscaleCapabilities.h` is used as is too. |
+| Stand-ins | `sim/include/` | `Arduino.h`, `Wire.h`, `EInkDisplay.h`, `InputManager.h`, `Preferences.h`, `XteinkDetect.h`, plus 2 headers only `BoardConfig.h` needs. Each declares only what the firmware calls, with the SDK's signatures. |
 | Runner | `sim/sim.cpp` | `main()`, the script, the virtual clock, the simulated touch panel, and screenshots. |
 | PNG writer | `test/host/portrait_png.h` | Shared with the host tests, so both write identical files for the same framebuffer. |
 
@@ -93,6 +107,9 @@ millisecond, on every run.
 | Touch mounting | A finger at portrait (x, y) reports raw (x, y), which is the `S-Y` profile. `--touch-truth` picks one of the 8 swap/flip codes instead, to simulate a unit mounted differently. | Two 5/5 passes on hardware, only `S-Y` fitting |
 | Touch driver | Edge flags, the profile transform, release keeping the last x/y, held time, a Home tap on release under 700 ms | `InputManager::pollGt911` at `de19f15`, by reading |
 | Polling | The driver is sampled only when the firmware calls `update()`, so contacts during a blocking refresh are seen only after it | Same |
+| Side keys | `KEY:LEFT` and `KEY:RIGHT` set `BTN_UP` and `BTN_DOWN` while held; `wasPressed()` reports the press edge | FreeInk's X4 Pro profile: Left on GPIO0 maps to `BTN_UP`, Right on GPIO7 to `BTN_DOWN` |
+| 4-level gray | `displayGrayscaleBase(Absolute, mode)` shows the 1-bit base with `mode`'s time; `copyGrayscaleBuffers` and `displayGrayBuffer` make the planes the glass, adding 1612 ms. SHOT saves them as 8-bit gray at 0, 85, 170, 255. | The call order in FreeInk's grayscale doc. The gray pass's time and the levels' look are not measured: 1612 ms is an assumption. |
+| NVS | `Preferences` keeps bytes in memory for one run | Arduino-ESP32's `Preferences` signatures |
 
 The touch-mounting inverse in `sim/sim.cpp` is written out on its own and
 does not call `src/probe/geometry.h`. A bug in the firmware's transforms
@@ -114,6 +131,19 @@ therefore shows up as a failed case and is not masked by sharing code.
 ## Test cases
 
 `sim_test.sh` runs these and also checks refresh counts and the boot lines.
+
+The organizer's cases, each run by `x4sim` and `x4sim-gray` (except the
+last). Ten screens in each mode equal the host test's renders byte for byte.
+
+| Case | Checks |
+|---|---|
+| `ui-launcher` | Boot with a full refresh, paging by the bar, the scroll arrow and the side keys, Memos opened by its icon (two fast refreshes), the Home pad back to the launcher, and Home on the launcher asking for no refresh. 1 full, 7 fast. |
+| `ui-menu` | The Menu button opens Memos' Record menu, another title switches menus, a tap outside, an item, and the Menu button each close it with a full refresh, the title tab opens the launcher's menu, and Options > Preferences opens Preferences. |
+| `ui-keyboard` | The Keyboard button opens the "Not implemented" box, which is modal, and Done closes it with a full refresh. |
+| `ui-prefs` | Set Time (hour, pm, OK), auto-off, the panel picker, and the Buttons panel, after which the Left key goes to the launcher. Three settings saves. |
+| `ui-tap-during-refresh` | Mono only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
+
+The touch probe's cases, run by `x4sim-probe`:
 
 | Case | Checks |
 |---|---|
@@ -146,6 +176,14 @@ The second form follows from reading `pollGt911` and is reproduced here. It
 has not been seen on the device. It matters for a fast tapper: a tap that
 lands inside the 596 ms window after the previous one is dropped silently.
 
+The organizer keeps the probe's rule (a press counts only if the finger has
+been up since the last refresh ended), and `ui-tap-during-refresh` shows the
+same two forms there. It adds one finding: opening an app from its icon
+blocks for two fast refreshes, about 1.2 s, so a tap in that window is lost
+the same way. A Home tap 500 ms after the icon leaves Memos open, and only
+the release line's last point (`last=40,760`) shows it happened. A second tap
+that both lands and lifts inside a refresh leaves no log line at all.
+
 ## Why not crosspoint-simulator
 
 [crosspoint-simulator](https://github.com/crosspoint-reader/crosspoint-simulator)
@@ -176,8 +214,8 @@ the coordinate convention (portrait logical pixels). Screenshots are PNG,
 not BMP, and come straight from the framebuffer, not an SDL renderer.
 
 Linking it would make sense again if this firmware adopts CrossPoint's
-`GfxRenderer` and HAL. For a FreeInk-direct firmware, the stand-in headers are 176 lines and the
-runner about 400, and together they cover every call `main.cpp` makes.
+`GfxRenderer` and HAL. For a FreeInk-direct firmware, the stand-in headers are about 260 lines and
+the runner about 500, and together they cover every call the firmware makes.
 
 ## Adding to the firmware
 
