@@ -1,0 +1,17 @@
+# Target 2's tap lands in the blank band between targets 1 and 2. It still
+# counts for target 2, as a miss, and the pass moves on to target 3.
+0:WAIT:^probe: session n=1 why=boot
+200:TAP:96,96
+0:WAIT:^probe: tap n=1 .*expect=1 .*result=hit
+200:TAP:240,96
+0:WAIT:^probe: tap n=1 .*expect=2 raw=240,96 .*portrait=240,96 hit=0 result=miss .*fits=none
+0:SHOT:miss-1-after-miss.png
+200:TAP:384,704
+0:WAIT:^probe: tap n=1 .*expect=3 .*result=hit
+200:TAP:96,704
+0:WAIT:^probe: tap n=1 .*expect=4 .*result=hit
+200:TAP:240,400
+0:WAIT:^probe: tap n=1 .*expect=5 .*result=hit
+0:WAIT:^probe: summary n=1 hits=4/5 sdk_fits=0 fits=none 
+0:SHOT:miss-2-done.png
+0:QUIT

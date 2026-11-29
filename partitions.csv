@@ -1,0 +1,11 @@
+# The X4 Pro OEM layout, as read from a device backup by the coordinator
+# (2026-11-29). Offsets and sizes also match
+# third_party/freeink-sdk/docs/xteink-x4pro-support.md ("Partitions"), but the
+# device's last filesystem partition is littlefs, not the spiffs the SDK doc lists.
+# Name,   Type, SubType,  Offset,   Size,     Flags
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x7E0000,
+app1,     app,  ota_1,    0x7F0000, 0x7E0000,
+littlefs, data, littlefs, 0xFD0000, 0x14000,
+coredump, data, coredump, 0xFE4000, 0x1C000,

@@ -1,0 +1,18 @@
+# Five taps inside the five targets, at the same points the host test uses
+# for its reference screens, so the screenshots can be compared byte for byte.
+0:WAIT:^probe: session n=1 why=boot
+0:SHOT:five-hits-0-start.png
+200:TAP:66,76
+0:WAIT:^probe: tap n=1 .*expect=1 .*hit=1 result=hit
+200:TAP:414,56
+0:WAIT:^probe: tap n=1 .*expect=2 .*hit=2 result=hit
+0:SHOT:five-hits-2-two-hits.png
+200:TAP:384,704
+0:WAIT:^probe: tap n=1 .*expect=3 .*hit=3 result=hit
+200:TAP:46,754
+0:WAIT:^probe: tap n=1 .*expect=4 .*hit=4 result=hit
+200:TAP:250,390
+0:WAIT:^probe: tap n=1 .*expect=5 .*hit=5 result=hit .*fits=S-Y 
+0:WAIT:^probe: summary n=1 hits=5/5 sdk_fits=1 fits=S-Y 
+0:SHOT:five-hits-5-done.png
+0:QUIT
