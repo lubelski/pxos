@@ -248,3 +248,80 @@ Verified offline on this branch:
   flash and 26,544 bytes static RAM. The Gray4 build and the `x4pro-probe`
   env also build with no warnings.
 - No device access was performed. Nothing has run on the X4 Pro.
+
+## 2026-11-29: Launcher label options in Preferences (branch `opus/text-options-in-prefs`)
+
+Goal: smaller text under the launcher's icons without losing legibility.
+The owner tries choices on the device and judges by eye, so Preferences
+gains a few of them rather than every setting. What the panel offers and
+why is in [launcher.md](launcher.md#launcher-label-text).
+
+**Decision: a Text panel with four rows.** Size (16, 18, 20 px), weight
+(Medium, SemiBold, Bold), spacing (Normal, Wide: 1 px more between
+letters), rendering (Standard, Hinted, Dark). It is drawn like the Buttons
+panel, with a Default button, and a preview of four launcher cells.
+
+**Decision: the defaults are v0.1's labels.** Nothing has been seen on the
+glass yet, so flashing this build changes nothing until a choice is made.
+The launcher at the defaults equals v0.1's byte for byte, in the host
+renders and in the simulator (`ui-text`'s last screen against
+`ui-*-launcher-page1.png`). Once the owner picks a style, that becomes the
+default.
+
+**Decision: launcher labels only.** The rest of the UI's text is 22 to 30
+px, where stem widths matter less, and changing it would need a set of
+sizes per role. The preview in the panel uses the same drawing code as the
+launcher.
+
+**Finding: Inter's own hinting does not even out stems in 1-bit mode;
+FreeType's auto-hinter does.** Inter 4.1's TTFs carry TrueType
+instructions (`fpgm`, `prep`, `cvt`). With FreeType's interpreter in mono
+mode, "Security" at 16 px Medium still had a 2 px and a 1 px stem in "u",
+as the unhinted Standard cut has. With `FT_LOAD_FORCE_AUTOHINT` both are
+2 px, and so are the stems of "r", "i" and "t". Seen in ASCII dumps of
+the Mono output, not on the device. Hinted therefore uses the auto-hinter.
+
+**Decision: Dark doubles the coverage.** Mono cuts at half coverage, so
+Dark's cut falls at a quarter. Same outlines and advances as Standard, so
+the two compare directly. It is heavier, and at 16 px it can make a 3 px
+stem beside a 2 px one.
+
+**Decision: FreeType only at build time, under the FTL.**
+`scripts/generate_fonts.sh` downloads FreeType 2.13.3, checks its SHA-256,
+and compiles only TrueType, sfnt, the auto-hinter, psnames, the two
+rasterizers, and the two base files they call (`ftmm.c`, `ftgzip.c`), with
+the module list in `tools/fontgen-ftmodule.h`. No FreeType code is in the
+firmware or the simulator. The tarball's hash matched between GNU Savannah
+and SourceForge. Its GPG signature was not checked (no `gpg` here).
+
+**Decision: settings format 2, and format 1 still loads.** The record grows
+by the four label choices to 26 bytes. A 22-byte format 1 record, as v0.1
+saves it, decodes with the default labels, so flashing this build keeps a
+device's clock and buttons. `main.cpp` now reads the record at its stored
+length.
+
+**Cost in flash.** 27 label fonts (3 sizes, 3 weights, 3 renderings) of 35
+characters: 75.3 KB. The full-ASCII Medium 20 font is gone, since the
+launcher was its only user: 8.8 KB. Fonts grow from 205 KB to 272 KB. The
+app grows from 642,428 to 710,800 bytes of flash (both built here from
+their commits), with 26,552 bytes of static RAM (8 more).
+
+Verified offline on this branch:
+
+- `scripts/generate_fonts.sh` runs from a clean `.pio/fonts/` download and
+  gives the same `fonts.h` and `fonts.cpp` twice in a row.
+- `scripts/host_test.sh`: test_probe 432,204 checks and test_ui 79,608
+  checks, 0 failures, with ASan and UBSan. The new checks: the format 2
+  round trip, each label choice out of range rejected, a format 1 record
+  loading with default labels, every app name's letters present in all 27
+  label fonts, Hinted glyphs fully 1-bit, Dark covering at least what
+  Standard does, tracking widths, and the Text panel's taps, saves and
+  Default.
+- `scripts/sim_test.sh`: all cases pass, now with `ui-text` in both modes.
+  Sixteen screens in each mode equal the host renders byte for byte.
+- `scripts/build.sh`: the organizer builds with no warnings. The Gray4
+  build also builds.
+- The host renders of every v0.1 screen but the panel picker's popup (which
+  now lists Text) are byte for byte those from `main`.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
