@@ -406,7 +406,7 @@ its screenshots stable. The boot line and `dist/MANIFEST.txt` carry it too.
 The manifest's first line, which still named the touch probe, now names
 the organizer.
 
-**Cost in flash.** The app grows from 710,800 to 713,004 bytes of flash;
+**Cost in flash.** The app grows from 710,800 bytes (as the Text panel's entry records it, not rebuilt here) to 713,004 bytes of flash;
 static RAM is unchanged at 26,552 bytes. No new fonts: the build id uses
 Inter Regular 20 px, which the alert body already uses.
 
