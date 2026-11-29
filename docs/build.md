@@ -68,16 +68,25 @@ first, as `build.sh` does. Neither command packages images into `dist/`.
 
 The UI's text is Inter 4.1 (SIL Open Font License 1.1), rasterized ahead of
 time into `src/ui/fonts.h` and `src/ui/fonts.cpp`, which are committed. To
-change a face or size, edit the list in `tools/fontgen.cpp` and run:
+change a face or size, edit the lists in `tools/fontgen.cpp` and run:
 
 ```sh
 ./scripts/generate_fonts.sh
 ```
 
-It downloads the pinned Inter release once into `.pio/fonts/`, checks its
-SHA-256, builds `tools/fontgen.cpp` (which uses the vendored
-`third_party/stb/stb_truetype.h`), and rewrites the two files. Building the
-firmware or the simulator does not need it.
+It downloads the pinned Inter and FreeType 2.13.3 releases once into
+`.pio/fonts/`, checks their SHA-256, builds the parts of FreeType that
+`tools/fontgen-ftmodule.h` lists with the system C compiler, builds
+`tools/fontgen.cpp` (which also uses the vendored
+`third_party/stb/stb_truetype.h`), and rewrites the two files. The same
+inputs give the same files, byte for byte. Building the firmware or the
+simulator does not need it.
+
+FreeType makes only the launcher label fonts whose rendering is Hinted (see
+"Launcher label text" in [launcher.md](launcher.md)). It runs on the host,
+under the FreeType License, and none of its code goes into the firmware.
+The FreeType tarball's SHA-256 was taken from the GNU Savannah download and
+matched the SourceForge mirror's copy; its GPG signature was not checked.
 
 ## Worktrees share one toolchain
 

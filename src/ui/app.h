@@ -28,6 +28,14 @@ const char* refreshName(Refresh r);
 // Receives one log line at a time, without a newline.
 using LogFn = void (*)(const char* line);
 
+// The font and letter spacing (whole pixels) a label style draws with.
+const Font& labelFont(const LabelStyle& style);
+int labelTracking(const LabelStyle& style);
+// A launcher cell: the app's icon and its label in `style`, wrapped at a
+// space when wider than the cell ("World Clock"). The cell's top-left
+// corner is (cellX, cellY).
+void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const DateTime& now, const LabelStyle& style);
+
 class App {
  public:
   App(const Settings& settings, uint32_t nowMs, LogFn log);
@@ -50,8 +58,8 @@ class App {
  private:
   enum class Screen : uint8_t { Launcher, Memos, Prefs, Placeholder };
   enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert };
-  enum class PopupKind : uint8_t { Category, PrefsPanel, AutoOff, Button };
-  enum class PrefsPanel : uint8_t { General, Buttons };
+  enum class PopupKind : uint8_t { Category, PrefsPanel, AutoOff, Button, TextOption };
+  enum class PrefsPanel : uint8_t { General, Buttons, Text };
 
   // Screen-level actions shared by the bar, the menus, and the controls.
   Refresh goHome();
@@ -109,7 +117,7 @@ class App {
   Overlay overlay_ = Overlay::None;
   int openMenu_ = 0;
   PopupKind popupKind_ = PopupKind::Category;
-  int popupControl_ = 0;
+  int popupControl_ = 0;  // the Buttons panel's control, or the Text panel's option
   Rect popupBox_ = {0, 0, 0, 0};
 
   // Set Time and Set Date, while open.

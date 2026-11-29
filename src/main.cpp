@@ -53,10 +53,12 @@ void logLine(const char* line) { Serial.printf("%s\n", line); }
 ui::Settings loadSettings(bool& loaded) {
   ui::Settings s = ui::Settings::defaults();
   loaded = false;
+  // The record is the current format's size, or v0.1's shorter one, which
+  // decodes with the default label style.
   uint8_t buf[ui::kSettingsBytes];
-  if (nvs.getBytesLength(kNvsSettingsKey) == sizeof(buf) &&
-      nvs.getBytes(kNvsSettingsKey, buf, sizeof(buf)) == sizeof(buf)) {
-    loaded = ui::decodeSettings(buf, sizeof(buf), s);
+  const size_t len = nvs.getBytesLength(kNvsSettingsKey);
+  if (len > 0 && len <= sizeof(buf) && nvs.getBytes(kNvsSettingsKey, buf, len) == len) {
+    loaded = ui::decodeSettings(buf, len, s);
   }
   return s;
 }

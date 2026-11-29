@@ -133,7 +133,8 @@ therefore shows up as a failed case and is not masked by sharing code.
 `sim_test.sh` runs these and also checks refresh counts and the boot lines.
 
 The organizer's cases, each run by `x4sim` and `x4sim-gray` (except the
-last). Ten screens in each mode equal the host test's renders byte for byte.
+last). Sixteen screens in each mode equal the host test's renders byte for
+byte.
 
 | Case | Checks |
 |---|---|
@@ -141,6 +142,7 @@ last). Ten screens in each mode equal the host test's renders byte for byte.
 | `ui-menu` | The Menu button opens Memos' Record menu, another title switches menus, a tap outside, an item, and the Menu button each close it with a full refresh, the title tab opens the launcher's menu, and Options > Preferences opens Preferences. |
 | `ui-keyboard` | The Keyboard button opens the "Not implemented" box, which is modal, and Done closes it with a full refresh. |
 | `ui-prefs` | Set Time (hour, pm, OK), auto-off, the panel picker, and the Buttons panel, after which the Left key goes to the launcher. Three settings saves. |
+| `ui-text` | Preferences > Text: each of the four label options set from its popup, the launcher drawn in that style, Rendering set to Dark, then Default, after which the launcher equals v0.1's byte for byte. Six settings saves. |
 | `ui-tap-during-refresh` | Mono only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
 
 The touch probe's cases, run by `x4sim-probe`:

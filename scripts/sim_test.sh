@@ -122,11 +122,15 @@ for mode in mono gray4; do
   runin $mode $bin ui-menu
   runin $mode $bin ui-keyboard
   runin $mode $bin ui-prefs
+  runin $mode $bin ui-text
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memos-page2 memos-menu-record alert-delete-memo \
-              launcher-menu-app keyboard-box prefs-general set-time; do
+              launcher-menu-app keyboard-box prefs-general set-time prefs-text text-size-popup \
+              text-rendering-popup prefs-text-edited launcher-labels-16-semibold-wide-hinted; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
   done
+  # After Default, the launcher is v0.1's, byte for byte.
+  same "$mode/text-default-launcher.png" "ui-$mode-launcher-page1.png"
 done
 runin mono x4sim ui-tap-during-refresh
 
@@ -136,13 +140,16 @@ count mono/ui-launcher.err 'quit full_refreshes=1 fast_refreshes=7$' 1
 count mono/ui-menu.err 'quit full_refreshes=6 fast_refreshes=9$' 1
 count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=3$' 1
 count mono/ui-prefs.err 'quit full_refreshes=5 fast_refreshes=10$' 1
+count mono/ui-text.err 'quit full_refreshes=8 fast_refreshes=14$' 1
 # Gray4 shows each frame as a 1-bit base plus one 4-level pass.
 count gray4/ui-launcher.err 'quit full_refreshes=1 fast_refreshes=7 gray_passes=8$' 1
 count gray4/ui-prefs.err 'quit full_refreshes=5 fast_refreshes=10 gray_passes=15$' 1
 count mono/ui-launcher.log '^ui: boot board=xteink_x4_pro controller=6 promoted=1 panel=800x480 render=mono settings=defaults$' 1
 count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults$' 1
-# Three settings changes saved in ui-prefs, nothing saved elsewhere.
-count mono/ui-prefs.log '^ui: settings saved bytes=22 ok=1$' 3
+# Three settings changes saved in ui-prefs, six in ui-text (four options,
+# Dark, Default), nothing saved elsewhere.
+count mono/ui-prefs.log '^ui: settings saved bytes=26 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=26 ok=1$' 6
 count mono/ui-menu.log '^ui: settings saved' 0
 # A tap during a refresh is lost: 4 presses, 4 taps or ignores, 5 refreshes,
 # and no Home.

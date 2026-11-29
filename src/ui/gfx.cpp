@@ -247,21 +247,28 @@ void Surface::softShadow(float x, float y, float w, float h, float r, float dx, 
   });
 }
 
-int Surface::textWidth(const Font& f, const char* s) {
+int Surface::textWidth(const Font& f, const char* s, int tracking) {
   int pen = 0;  // 1/64 px
+  bool first = true;
   while (*s) {
     const Glyph* g = findGlyph(f, nextCodepoint(s));
-    if (g) pen += g->advance;
+    if (!g) continue;
+    if (!first) pen += tracking * 64;
+    pen += g->advance;
+    first = false;
   }
   return (pen + 32) / 64;
 }
 
-int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone) {
+int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone, int tracking) {
   const int baseline = top + f.ascent;
   int pen = x * 64;
+  bool first = true;
   while (*s) {
     const Glyph* g = findGlyph(f, nextCodepoint(s));
     if (!g) continue;
+    if (!first) pen += tracking * 64;
+    first = false;
     const int gx = (pen + 32) / 64 + g->left, gy = baseline + g->top;
     const int rowBytes = (g->w + 1) / 2;
     const uint8_t* bits = f.bits + g->offset;
@@ -276,12 +283,12 @@ int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone) {
   return (pen + 32) / 64;
 }
 
-void Surface::textCentered(const Font& f, int boxX, int boxW, int top, const char* s, uint8_t tone) {
-  text(f, boxX + (boxW - textWidth(f, s)) / 2, top, s, tone);
+void Surface::textCentered(const Font& f, int boxX, int boxW, int top, const char* s, uint8_t tone, int tracking) {
+  text(f, boxX + (boxW - textWidth(f, s, tracking)) / 2, top, s, tone, tracking);
 }
 
-void Surface::textRight(const Font& f, int right, int top, const char* s, uint8_t tone) {
-  text(f, right - textWidth(f, s), top, s, tone);
+void Surface::textRight(const Font& f, int right, int top, const char* s, uint8_t tone, int tracking) {
+  text(f, right - textWidth(f, s, tracking), top, s, tone, tracking);
 }
 
 uint8_t quantize4(uint8_t t) {

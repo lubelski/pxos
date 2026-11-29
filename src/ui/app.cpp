@@ -35,7 +35,14 @@ constexpr Rect kTimeField = {240, 84, 190, 56};
 constexpr Rect kDateField = {240, 166, 190, 56};
 constexpr int kAutoOffTop = 260;
 constexpr int kButtonRowTop[kControlCount] = {96, 178, 260, 342};
+constexpr int kTextRowTop[kTextOptionCount] = {96, 178, 260, 342};
 constexpr Rect kDefaultButton = {16, 648, 150, 56};
+// The Text panel's preview: four launcher cells, as the launcher draws them,
+// centered under a rule.
+constexpr int kPreviewRuleY = 414;
+constexpr int kPreviewTop = 424;
+constexpr int kPreviewLeft = (kScreenW - 4 * kCellW) / 2;
+constexpr AppId kPreviewApps[4] = {AppId::Calendar, AppId::Security, AppId::Weather, AppId::WorldClock};
 
 // Set Time and Set Date dialogs share a frame, spinners and buttons.
 constexpr Rect kDialog = {8, 300, 464, 412};
@@ -65,8 +72,9 @@ constexpr const char* kMemosEdit[] = {"Undo", "Cut", "Copy", "Paste"};
 constexpr const char* kMemosOptions[] = {"Preferences", "About"};
 constexpr chrome::Menu kMemosMenus[] = {
     {"Record", kMemosRecord, 3}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
-constexpr const char* kPrefsPanel[] = {"General", "Buttons"};
-constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanel, 2}};
+constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text"};
+constexpr int kPrefsPanelCount = 3;
+constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanel, kPrefsPanelCount}};
 constexpr const char* kAppOptions[] = {"Preferences", "About"};
 constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 2}};
 
@@ -104,6 +112,29 @@ void valueBox(Surface& s, const Rect& r, const Font& f, int textTop, const char*
 }
 
 }  // namespace
+
+const Font& labelFont(const LabelStyle& style) {
+  return *fonts::kLabelFonts[static_cast<int>(style.size)][static_cast<int>(style.weight)]
+                            [static_cast<int>(style.rendering)];
+}
+
+int labelTracking(const LabelStyle& style) { return style.spacing == LabelSpacing::Wide ? 1 : 0; }
+
+void drawLauncherCell(Surface& s, AppId id, int cx, int cy, const DateTime& now, const LabelStyle& style) {
+  drawAppIcon(s, id, cx, cy, now);
+  const Font& f = labelFont(style);
+  const int tr = labelTracking(style);
+  const char* name = appName(id);
+  if (Surface::textWidth(f, name, tr) <= kCellW - 6 || !std::strchr(name, ' ')) {
+    s.textCentered(f, cx, kCellW, cy + 90, name, kBlack, tr);
+    return;
+  }
+  char first[24];
+  const char* sp = std::strrchr(name, ' ');
+  std::snprintf(first, sizeof(first), "%.*s", static_cast<int>(sp - name), name);
+  s.textCentered(f, cx, kCellW, cy + 90, first, kBlack, tr);
+  s.textCentered(f, cx, kCellW, cy + 90 + f.lineHeight, sp + 1, kBlack, tr);
+}
 
 const char* refreshName(Refresh r) {
   switch (r) {
@@ -159,7 +190,9 @@ void App::describe(char* out, size_t len) const {
       break;
     case Screen::Prefs:
       std::snprintf(screen, sizeof(screen), "prefs:%s",
-                    prefsPanel_ == PrefsPanel::General ? "general" : "buttons");
+                    prefsPanel_ == PrefsPanel::General   ? "general"
+                    : prefsPanel_ == PrefsPanel::Buttons ? "buttons"
+                                                         : "text");
       break;
     case Screen::Placeholder:
       std::snprintf(screen, sizeof(screen), "app:%s", appName(placeholder_));
@@ -324,8 +357,8 @@ Refresh App::menuItem(int menu, int item) {
   overlay_ = Overlay::None;
   if (std::strcmp(name, "Preferences") == 0) {
     openApp(AppId::Prefs);
-  } else if (std::strcmp(name, "General") == 0 || std::strcmp(name, "Buttons") == 0) {
-    prefsPanel_ = name[0] == 'G' ? PrefsPanel::General : PrefsPanel::Buttons;
+  } else if (screen_ == Screen::Prefs && menu == 0) {
+    prefsPanel_ = static_cast<PrefsPanel>(item);  // the Panel menu lists the panels in order
   } else if (std::strcmp(name, "About") == 0) {
     openAlert("About", "x4-pro-organizer", "Version 0.1. MIT License.");
   } else {
@@ -342,13 +375,18 @@ int App::popupItems(const char* const** items) const {
       return 1;
     case PopupKind::PrefsPanel:
       *items = kPrefsPanel;
-      return 2;
+      return kPrefsPanelCount;
     case PopupKind::AutoOff:
       *items = kAutoOffNames;
       return kAutoOffChoiceCount;
     case PopupKind::Button:
       *items = kActionNames;
       return kButtonActionCount;
+    case PopupKind::TextOption: {
+      const auto o = static_cast<TextOption>(popupControl_);
+      *items = textOptionChoiceNames(o);
+      return textOptionChoiceCount(o);
+    }
   }
   return 0;
 }
@@ -358,13 +396,15 @@ int App::popupSelected() const {
     case PopupKind::Category:
       return 0;
     case PopupKind::PrefsPanel:
-      return prefsPanel_ == PrefsPanel::General ? 0 : 1;
+      return static_cast<int>(prefsPanel_);
     case PopupKind::AutoOff:
       for (int i = 0; i < kAutoOffChoiceCount; ++i)
         if (kAutoOffChoices[i] == settings_.autoOffMinutes) return i;
       return 0;
     case PopupKind::Button:
       return static_cast<int>(settings_.buttons[popupControl_]);
+    case PopupKind::TextOption:
+      return settings_.labels.get(static_cast<TextOption>(popupControl_));
   }
   return 0;
 }
@@ -379,7 +419,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   const int sel = popupSelected();
   popupBox_ = chrome::popupRect(anchor.x - 24, anchor.y - 21 - 60 * sel, items, n);
   overlay_ = Overlay::Popup;
-  static const char* const kKinds[] = {"category", "prefs_panel", "auto_off", "button"};
+  static const char* const kKinds[] = {"category", "prefs_panel", "auto_off", "button", "text"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -392,7 +432,7 @@ Refresh App::popupChosen(int index) {
     case PopupKind::Category:
       break;
     case PopupKind::PrefsPanel:
-      prefsPanel_ = index == 0 ? PrefsPanel::General : PrefsPanel::Buttons;
+      prefsPanel_ = static_cast<PrefsPanel>(index);
       break;
     case PopupKind::AutoOff:
       if (settings_.autoOffMinutes != kAutoOffChoices[index]) {
@@ -406,6 +446,14 @@ Refresh App::popupChosen(int index) {
         settingsChanged_ = true;
       }
       break;
+    case PopupKind::TextOption: {
+      const auto o = static_cast<TextOption>(popupControl_);
+      if (settings_.labels.get(o) != index) {
+        settings_.labels.set(o, index);
+        settingsChanged_ = true;
+      }
+      break;
+    }
   }
   return closeOverlay("chosen");
 }
@@ -454,8 +502,7 @@ Refresh App::tapScreen(int x, int y) {
   if (tab.contains(x, y)) return toggleMenu();
 
   if (screen_ == Screen::Launcher || screen_ == Screen::Memos || screen_ == Screen::Prefs) {
-    const char* value =
-        screen_ == Screen::Prefs ? kPrefsPanel[prefsPanel_ == PrefsPanel::General ? 0 : 1] : kCategories[0];
+    const char* value = screen_ == Screen::Prefs ? kPrefsPanel[static_cast<int>(prefsPanel_)] : kCategories[0];
     const Rect picker = chrome::titlePickerRect(value);
     if (picker.contains(x, y)) {
       const int textX = 465 - Surface::textWidth(fonts::kSemiBold28, value);
@@ -530,6 +577,22 @@ Refresh App::tapPrefs(int x, int y) {
     formatAutoOff(settings_.autoOffMinutes, value, sizeof(value));
     if (chrome::pickerRowRect(kLabelRight, kAutoOffTop, value).contains(x, y))
       return openPopup(PopupKind::AutoOff, 0, {kLabelRight + 48, kAutoOffTop, 0, 0});
+    return Refresh::None;
+  }
+  if (prefsPanel_ == PrefsPanel::Text) {
+    for (int o = 0; o < kTextOptionCount; ++o) {
+      const auto opt = static_cast<TextOption>(o);
+      const char* value = textOptionChoiceName(opt, settings_.labels.get(opt));
+      if (chrome::pickerRowRect(kLabelRight, kTextRowTop[o], value).contains(x, y))
+        return openPopup(PopupKind::TextOption, o, {kLabelRight + 48, kTextRowTop[o], 0, 0});
+    }
+    if (kDefaultButton.contains(x, y)) {
+      const bool changed = settings_.labels != LabelStyle::defaults();
+      settings_.labels = LabelStyle::defaults();
+      settingsChanged_ |= changed;
+      log("ui: text default changed=%d", changed ? 1 : 0);
+      return changed ? Refresh::Fast : Refresh::None;
+    }
     return Refresh::None;
   }
   for (int c = 0; c < kControlCount; ++c) {
@@ -694,7 +757,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   const Rect tab = chrome::titleTab(s, title ? title : time);
   if (screen_ == Screen::Launcher) drawBattery(s, tab.right() + 18);
   if (screen_ == Screen::Prefs) {
-    chrome::titlePicker(s, kPrefsPanel[prefsPanel_ == PrefsPanel::General ? 0 : 1]);
+    chrome::titlePicker(s, kPrefsPanel[static_cast<int>(prefsPanel_)]);
   } else if (screen_ != Screen::Placeholder) {
     chrome::titlePicker(s, kCategories[0]);
   }
@@ -706,19 +769,7 @@ void App::drawLauncher(Surface& s, const DateTime& now) const {
     const int app = launcherPage_ * kPerPage + i;
     if (app >= kAppCount) break;
     const int cx = (i % kCols) * kCellW, cy = kGridTop + (i / kCols) * kCellH;
-    const AppId id = static_cast<AppId>(app);
-    drawAppIcon(s, id, cx, cy, now);
-    // Labels wrap at a space when wider than the cell ("World Clock").
-    const char* name = appName(id);
-    if (Surface::textWidth(fonts::kMedium20, name) <= kCellW - 6 || !std::strchr(name, ' ')) {
-      s.textCentered(fonts::kMedium20, cx, kCellW, cy + 90, name, kBlack);
-    } else {
-      char first[24];
-      const char* sp = std::strrchr(name, ' ');
-      std::snprintf(first, sizeof(first), "%.*s", static_cast<int>(sp - name), name);
-      s.textCentered(fonts::kMedium20, cx, kCellW, cy + 90, first, kBlack);
-      s.textCentered(fonts::kMedium20, cx, kCellW, cy + 114, sp + 1, kBlack);
-    }
+    drawLauncherCell(s, static_cast<AppId>(app), cx, cy, now, settings_.labels);
     if (app == pressedCell_) s.invertRoundRect(cx + 4, cy + 8, 106, 127, 8);
   }
 }
@@ -745,6 +796,18 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     chrome::fieldRow(s, kLabelRight, 178, "Set Date:", kDateField, buf);
     formatAutoOff(settings_.autoOffMinutes, buf, sizeof(buf));
     chrome::pickerRow(s, kLabelRight, kAutoOffTop, "Auto-off after:", buf);
+    return;
+  }
+  if (prefsPanel_ == PrefsPanel::Text) {
+    for (int o = 0; o < kTextOptionCount; ++o) {
+      const auto opt = static_cast<TextOption>(o);
+      chrome::pickerRow(s, kLabelRight, kTextRowTop[o], textOptionLabel(opt),
+                        textOptionChoiceName(opt, settings_.labels.get(opt)));
+    }
+    s.fill({16, kPreviewRuleY, kScreenW - 32, 2}, kBlack);
+    for (int i = 0; i < 4; ++i)
+      drawLauncherCell(s, kPreviewApps[i], kPreviewLeft + i * kCellW, kPreviewTop, now, settings_.labels);
+    chrome::commandButton(s, kDefaultButton, "Default", false);
     return;
   }
   for (int c = 0; c < kControlCount; ++c)
