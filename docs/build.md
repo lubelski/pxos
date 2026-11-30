@@ -91,6 +91,12 @@ taps, is env `x4pro-refresh-probe`. After `build.sh`,
 `./scripts/build_refresh_probe.sh` builds it and writes its `firmware.bin`
 for `app1` to `dist/refresh-probe/`. See [refresh-probe.md](refresh-probe.md).
 
+The storage and clock probe, which times record files on littlefs and the
+card, tests saves under resets and checks the clock chip, is env
+`x4pro-storage-probe`. After `build.sh`, `./scripts/build_storage_probe.sh`
+builds it and writes its `firmware.bin` for `app1` to
+`dist/storage-probe/`. See [storage-probe.md](storage-probe.md).
+
 ## Fonts
 
 The UI's text is Inter 4.1 (SIL Open Font License 1.1), rasterized ahead of

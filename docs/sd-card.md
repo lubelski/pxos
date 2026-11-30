@@ -92,7 +92,8 @@ sequence; and leave GPIO5 low, because "holding it HIGH breaks every block
 read (0x107)". `sdmmc_card.cpp` does the same, four attempts, and drives
 GPIO5 high again only when it lets the card go (no card, a failed check).
 
-These are the SDK's claims. This project has not yet mounted the card.
+These are the SDK's claims. The coordinator has since mounted a card with
+this sequence on the first attempt (see "On the device" below).
 
 ## Card detect, hot-plugging, shared buses and rails
 
@@ -180,6 +181,21 @@ Sizes on screen are in binary units (1 GB = 2^30 bytes), so a card sold as
 These are the host tests' renders over the model card (`ui-mono-storage-*.png`
 from `scripts/host_test.sh`), so the speeds are made up.
 
+## On the device
+
+The coordinator ran the organizer's card check and Test card on one X4
+Pro on 2026-11-29 and recorded:
+
+- A 2 GB card formatted FAT16 mounted in 588 ms on the first try
+  (`attempts=1`).
+- Test card on it wrote 64 KB at 780 KB/s and read it at 1488 KB/s.
+- The "16 GB" card bundled with the device first timed out, then returned
+  an unknown CSD version, and was replaced with the 2 GB card.
+
+These are the coordinator's notes, not a log this project holds. The
+storage probe ([storage-probe.md](storage-probe.md)) goes further: file
+timing on the card, and what a reset during a write leaves on it.
+
 ## What to try on the device
 
 1. Boot with the card in. Read the `ui: sd` line. Expected if the SDK's
@@ -199,8 +215,9 @@ from `scripts/host_test.sh`), so the speeds are made up.
 
 ## Limits
 
-- Not run on the device. Everything above is from the SDK's notes, the
-  framework's source and the simulator.
+- Run on one device with two cards (above): only a 2 GB FAT16 card has
+  mounted. Everything else here is from the SDK's notes, the framework's
+  source and the simulator.
 - No exFAT, no GPT, no card detect.
 - The check runs in `setup()` and blocks: with no card, four power cycles
   and four init attempts, at least 800 ms before the first screen. A card
