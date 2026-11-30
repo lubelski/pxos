@@ -834,7 +834,7 @@ written at each close). littlefs's inline limit is believed to be the
 smaller of the cache and an eighth of the block, so files up to 512 bytes
 live in their folder's metadata and larger ones take a 4 KB block each.
 
-**Cost.** The probe: static RAM 45,440 bytes, flash 549,804 bytes. The
+**Cost.** The probe: static RAM 45,440 bytes, flash 549,792 bytes. The
 organizer: 43,472 and 874,048, as before.
 
 Verified offline on this branch:
