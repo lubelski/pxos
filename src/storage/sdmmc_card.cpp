@@ -1,0 +1,330 @@
+// Device only: the X4 Pro's microSD slot, through ESP-IDF's SDMMC host and
+// FatFs as Arduino-ESP32 ships them. That is the stack Arduino's SD_MMC
+// library wraps; this file uses it one layer down so that it can:
+//   - power the slot the way the stock firmware does, and retry the whole
+//     sequence, which SD_MMC.begin() cannot;
+//   - tell a card that does not answer, a failed block read, an exFAT or
+//     NTFS card and a card with no FAT apart, where SD_MMC.begin() returns
+//     false for all of them;
+//   - never format: there is no format_if_mount_failed to get wrong, and no
+//     f_mkfs anywhere in this project.
+//
+// Pins and power come from FreeInk's X4 Pro profile (BoardConfig.h,
+// XTEINK_X4_PRO): 1-bit SDMMC on slot 1, CLK 41, CMD 42, DAT0 40, internal
+// pull-ups, 40 MHz, and the card's enable on GPIO5, active-low. The mount
+// sequence follows FreeInk's SdmmcBlockDevice::begin (libs/hardware/
+// SDCardManager upstream, not vendored here), which the SDK reports
+// working on hardware: before each attempt drive the enable off for 80 ms
+// and on for 120 ms, then initialize the card and read sector 0, and run
+// with the enable left on.
+//
+// Every path this driver writes goes through cardPath(), which refuses any
+// path outside storage::kCardFolder.
+//
+// lastError(): an esp_err_t from the SDMMC host, or 0xF000 + FRESULT from
+// FatFs.
+
+#include "sdmmc_card.h"
+
+#include <Arduino.h>
+#include <BoardConfig.h>
+
+#include <cstdio>
+#include <cstring>
+
+#include "driver/gpio.h"
+#include "driver/sdmmc_host.h"
+#include "esp_heap_caps.h"
+#include "ff.h"
+#include "diskio_impl.h"
+#include "diskio_sdmmc.h"
+#include "sdmmc_cmd.h"
+
+namespace storage {
+
+namespace {
+
+constexpr size_t kChunk = 4096;  // one transfer: 8 sectors through the DMA buffer
+constexpr int kFatFsError = 0xF000;
+
+class SdmmcCard : public CardDriver {
+ public:
+  bool begin() override {
+    const BoardConfig::SdmmcPins& pins = BoardConfig::ACTIVE.sdmmc;
+    if (pins.busWidth == 0) return false;
+    power_ = BoardConfig::ACTIVE.sd.powerEnable;
+    for (const int8_t pin : {pins.clk, pins.cmd, pins.d0, pins.d1, pins.d2, pins.d3})
+      if (pin >= 0) gpio_hold_dis(static_cast<gpio_num_t>(pin));
+    if (power_ >= 0) {
+      gpio_hold_dis(static_cast<gpio_num_t>(power_));
+      pinMode(power_, OUTPUT);
+      powerPinSet_ = true;
+    }
+
+    // The host's full default capabilities, the width set by the slot only,
+    // and 40 MHz, as the stock firmware's mountSD (FreeInk's notes).
+    host_ = SDMMC_HOST_DEFAULT();
+    host_.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.width = pins.busWidth;
+    slot.clk = static_cast<gpio_num_t>(pins.clk);
+    slot.cmd = static_cast<gpio_num_t>(pins.cmd);
+    slot.d0 = static_cast<gpio_num_t>(pins.d0);
+    slot.d1 = static_cast<gpio_num_t>(pins.d1);
+    slot.d2 = static_cast<gpio_num_t>(pins.d2);
+    slot.d3 = static_cast<gpio_num_t>(pins.d3);
+    // The default slot names other pins for D4 to D7 (GPIO5, the card's
+    // enable, among them). A 1-bit slot does not touch them; clear them anyway.
+    slot.d4 = slot.d5 = slot.d6 = slot.d7 = GPIO_NUM_NC;
+    slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+
+    err_ = sdmmc_host_init();
+    if (err_ != ESP_OK) return false;
+    err_ = sdmmc_host_init_slot(host_.slot, &slot);
+    if (err_ != ESP_OK) {
+      sdmmc_host_deinit();
+      return false;
+    }
+    hostUp_ = true;
+    dma_ = static_cast<uint8_t*>(heap_caps_malloc(kChunk, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    if (!dma_) {
+      err_ = ESP_ERR_NO_MEM;
+      end();
+      return false;
+    }
+    return true;
+  }
+
+  void powerCycle() override {
+    if (power_ < 0) return;
+    const bool activeHigh = BoardConfig::ACTIVE.sd.powerActiveHigh;
+    if (BoardConfig::ACTIVE.sd.powerCycleOnMount) {
+      digitalWrite(power_, activeHigh ? LOW : HIGH);  // off
+      delay(80);
+    }
+    digitalWrite(power_, activeHigh ? HIGH : LOW);  // on, and left on
+    delay(120);
+  }
+
+  bool initCard() override {
+    std::memset(&card_, 0, sizeof(card_));
+    err_ = sdmmc_card_init(&host_, &card_);
+    // As FreeInk does: a card whose CSD was read answered, even if a later
+    // step of the init failed; the sector-0 read decides.
+    return err_ == ESP_OK || card_.csd.capacity != 0;
+  }
+
+  bool readSector(uint32_t lba, uint8_t out[kSectorBytes]) override {
+    if (!hostUp_ || !dma_) return false;
+    err_ = sdmmc_read_sectors(&card_, dma_, lba, 1);
+    if (err_ != ESP_OK) return false;
+    std::memcpy(out, dma_, kSectorBytes);
+    return true;
+  }
+
+  uint64_t cardBytes() const override {
+    return static_cast<uint64_t>(card_.csd.capacity) * static_cast<uint64_t>(card_.csd.sector_size);
+  }
+
+  FsType mount() override {
+    if (!hostUp_) return FsType::Unknown;
+    BYTE pdrv = 0xFF;
+    if (ff_diskio_get_drive(&pdrv) != ESP_OK || pdrv == 0xFF) {
+      err_ = ESP_ERR_NO_MEM;
+      return FsType::Unknown;
+    }
+    pdrv_ = pdrv;
+    ff_diskio_register_sdmmc(pdrv_, &card_);
+    std::snprintf(drive_, sizeof(drive_), "%u:", static_cast<unsigned>(pdrv_));
+    const FRESULT r = f_mount(&fs_, drive_, 1);  // 1: mount now, which reads the boot sector
+    if (r != FR_OK) {
+      err_ = kFatFsError + r;
+      f_mount(nullptr, drive_, 0);  // f_mount keeps the work area registered even when it fails
+      unregister();
+      return FsType::Unknown;
+    }
+    mounted_ = true;
+    switch (fs_.fs_type) {
+      case FS_FAT12:
+        return FsType::Fat12;
+      case FS_FAT16:
+        return FsType::Fat16;
+      case FS_FAT32:
+        return FsType::Fat32;
+      default:
+        return FsType::Unknown;
+    }
+  }
+
+  bool space(uint64_t& totalBytes, uint64_t& freeBytes) override {
+    if (!mounted_) return false;
+    DWORD freeClusters = 0;
+    FATFS* fs = nullptr;
+    // On FAT32 this trusts the free count in the volume's FSINFO sector
+    // when it is valid, and otherwise reads the whole FAT once.
+    const FRESULT r = f_getfree(drive_, &freeClusters, &fs);
+    if (r != FR_OK) {
+      err_ = kFatFsError + r;
+      return false;
+    }
+#if FF_MAX_SS != FF_MIN_SS
+    const uint64_t sector = fs->ssize;
+#else
+    const uint64_t sector = FF_MAX_SS;
+#endif
+    const uint64_t cluster = static_cast<uint64_t>(fs->csize) * sector;
+    totalBytes = static_cast<uint64_t>(fs->n_fatent - 2) * cluster;
+    freeBytes = static_cast<uint64_t>(freeClusters) * cluster;
+    return true;
+  }
+
+  int rootEntries() override {
+    if (!mounted_) return -1;
+    char root[8];
+    std::snprintf(root, sizeof(root), "%s/", drive_);
+    FF_DIR dir;
+    FRESULT r = f_opendir(&dir, root);
+    if (r != FR_OK) {
+      err_ = kFatFsError + r;
+      return -1;
+    }
+    int n = 0;
+    FILINFO info;
+    while ((r = f_readdir(&dir, &info)) == FR_OK && info.fname[0] != '\0') ++n;
+    f_closedir(&dir);
+    if (r != FR_OK) {
+      err_ = kFatFsError + r;
+      return -1;
+    }
+    return n;
+  }
+
+  bool makeFolder(const char* path) override {
+    char full[96];
+    if (!cardPath(path, full, sizeof(full))) return false;
+    FILINFO info;
+    FRESULT r = f_stat(full, &info);
+    if (r == FR_OK) return (info.fattrib & AM_DIR) != 0;
+    if (r != FR_NO_FILE) {
+      err_ = kFatFsError + r;
+      return false;
+    }
+    r = f_mkdir(full);
+    if (r != FR_OK) err_ = kFatFsError + r;
+    return r == FR_OK;
+  }
+
+  bool writeFile(const char* path, const uint8_t* data, size_t len) override {
+    char full[96];
+    if (!cardPath(path, full, sizeof(full)) || !dma_) return false;
+    FRESULT r = f_open(&file_, full, FA_WRITE | FA_CREATE_ALWAYS);
+    if (r != FR_OK) {
+      err_ = kFatFsError + r;
+      return false;
+    }
+    // Whole sectors from the DMA buffer, so FatFs hands them straight to
+    // the card in 4 KB transfers.
+    for (size_t off = 0; off < len && r == FR_OK;) {
+      const size_t n = len - off < kChunk ? len - off : kChunk;
+      std::memcpy(dma_, data + off, n);
+      UINT written = 0;
+      r = f_write(&file_, dma_, static_cast<UINT>(n), &written);
+      if (r == FR_OK && written != n) r = FR_DENIED;  // the volume is full
+      off += n;
+    }
+    if (r == FR_OK) r = f_sync(&file_);
+    const FRESULT c = f_close(&file_);
+    if (r == FR_OK) r = c;
+    if (r != FR_OK) err_ = kFatFsError + r;
+    return r == FR_OK;
+  }
+
+  bool readFile(const char* path, uint8_t* data, size_t len) override {
+    char full[96];
+    if (!cardPath(path, full, sizeof(full)) || !dma_) return false;
+    FRESULT r = f_open(&file_, full, FA_READ);
+    if (r != FR_OK) {
+      err_ = kFatFsError + r;
+      return false;
+    }
+    bool ok = f_size(&file_) == len;
+    for (size_t off = 0; ok && off < len;) {
+      const size_t n = len - off < kChunk ? len - off : kChunk;
+      UINT got = 0;
+      r = f_read(&file_, dma_, static_cast<UINT>(n), &got);
+      ok = r == FR_OK && got == n;
+      if (ok) std::memcpy(data + off, dma_, n);
+      off += n;
+    }
+    f_close(&file_);
+    if (r != FR_OK) err_ = kFatFsError + r;
+    return ok;
+  }
+
+  bool removeFile(const char* path) override {
+    char full[96];
+    if (!cardPath(path, full, sizeof(full))) return false;
+    const FRESULT r = f_unlink(full);
+    if (r != FR_OK && r != FR_NO_FILE) err_ = kFatFsError + r;
+    return r == FR_OK;
+  }
+
+  void end() override {
+    if (mounted_) {
+      f_mount(nullptr, drive_, 0);
+      mounted_ = false;
+    }
+    unregister();
+    if (hostUp_) {
+      sdmmc_host_deinit();
+      hostUp_ = false;
+    }
+    if (dma_) {
+      heap_caps_free(dma_);
+      dma_ = nullptr;
+    }
+    // Power the slot off. Only once begin() has made the pin an output.
+    if (powerPinSet_) digitalWrite(power_, BoardConfig::ACTIVE.sd.powerActiveHigh ? LOW : HIGH);
+  }
+
+  int lastError() const override { return err_; }
+  uint32_t nowMs() const override { return millis(); }
+
+ private:
+  // "<drive>:" + path, for a mounted volume and a path inside the
+  // project's folder only.
+  bool cardPath(const char* path, char* out, size_t len) const {
+    if (!mounted_ || !insideCardFolder(path)) return false;
+    const int n = std::snprintf(out, len, "%s%s", drive_, path);
+    return n > 0 && static_cast<size_t>(n) < len;
+  }
+
+  void unregister() {
+    if (pdrv_ != 0xFF) {
+      ff_diskio_unregister(pdrv_);
+      pdrv_ = 0xFF;
+    }
+  }
+
+  sdmmc_host_t host_ = SDMMC_HOST_DEFAULT();
+  sdmmc_card_t card_ = {};
+  int8_t power_ = -1;
+  bool powerPinSet_ = false;
+  bool hostUp_ = false;
+  bool mounted_ = false;
+  BYTE pdrv_ = 0xFF;
+  char drive_[4] = "";
+  uint8_t* dma_ = nullptr;
+  int err_ = 0;
+  // Static storage: each holds a 4 KB sector buffer, too much for the stack.
+  FATFS fs_ = {};
+  FIL file_ = {};
+};
+
+SdmmcCard theCard;
+
+}  // namespace
+
+CardDriver& sdmmcCard() { return theCard; }
+
+}  // namespace storage

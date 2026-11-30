@@ -3,8 +3,9 @@
 // reads touch, the bottom button (the capacitive pad below the screen) and
 // the two side buttons, queues them, feeds them to ui::App, draws the App
 // into a portrait tone buffer, presents that to the panel in the render mode
-// chosen in ui/config.h, keeps Preferences in NVS, and keeps memos as files
-// in the flash's littlefs partition.
+// chosen in ui/config.h, keeps Preferences in NVS, keeps memos as files in
+// the flash's littlefs partition, and checks the microSD card at boot
+// (storage/card.h; memos stay in flash).
 //
 // Touch goes through FreeInk's InputManager with the SDK's own X4 Pro profile
 // (S-Y), which gives panel coordinates; probe::panelToPortrait turns them
@@ -23,9 +24,12 @@
 #include <x4_build_id.h>  // X4_BUILD_ID: generated at build time, "sim" in the simulator
 
 #include "probe/geometry.h"
+#include "storage/card.h"
+#include "storage/sdmmc_card.h"
 #include "ui/app.h"
 #include "ui/config.h"
 #include "ui/records.h"
+#include "ui/storage.h"
 
 // Refresh in the background: start the panel's waveform and keep reading
 // touch while it runs, so taps made during a refresh are queued, not lost,
@@ -187,6 +191,26 @@ void mountStorage() {
                 formatted ? 1 : 0, dir ? 1 : 0, ok ? static_cast<unsigned>(LittleFS.totalBytes()) : 0u,
                 ok ? static_cast<unsigned>(LittleFS.usedBytes()) : 0u);
 }
+
+// The microSD card, checked once at boot and again by Test card in
+// Preferences > Storage. Never formatted; written only inside its own
+// folder (storage/card.h).
+storage::Card card(storage::sdmmcCard(), logLine);
+
+// What Preferences > Storage shows: the card and the memo partition.
+class DeviceStorage : public ui::Storage {
+ public:
+  const storage::CardStatus& card() const override { return ::card.status(); }
+  const storage::CardTest& lastCardTest() const override { return ::card.lastTest(); }
+  bool memoSpace(size_t& used, size_t& total) const override {
+    if (!memoStore.mounted) return false;
+    used = LittleFS.usedBytes();
+    total = LittleFS.totalBytes();
+    return true;
+  }
+  void testCard() override { ::card.test(); }
+};
+DeviceStorage deviceStorage;
 
 ui::Settings loadSettings(bool& loaded) {
   ui::Settings s = ui::Settings::defaults();
@@ -373,6 +397,9 @@ void setup() {
   input.begin();
   nvs.begin(kNvsNamespace, false);
   mountStorage();
+  // Before the App exists, so its clock does not count the check. Logs
+  // the "ui: sd" line.
+  card.check();
 
   tones = allocate(static_cast<size_t>(ui::kScreenW) * ui::kScreenH);
   if (ui::kRenderMode == ui::RenderMode::Gray4) {
@@ -384,7 +411,7 @@ void setup() {
 
   bool loaded;
   const ui::Settings settings = loadSettings(loaded);
-  static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memoStore);
+  static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memoStore, &deviceStorage);
   app = &theApp;
 
   Serial.printf("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",

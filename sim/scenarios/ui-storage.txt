@@ -1,0 +1,23 @@
+# Preferences > Storage: the card as the boot check found it, the memo
+# partition's use, and Test card. sim_test.sh runs it once per model card
+# (x4sim --sd-card), each in its own folder, and checks the "ui: sd" lines.
+# Run by x4sim and x4sim-gray.
+0:WAIT:^ui: sd present=
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: open app=Prefs
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=3 
+# The title picker lists the panels, and Storage is the fourth.
+700:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+700:TAP:400,220
+0:WAIT:^ui: popup choose="Storage"
+0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none refresh=fast n=5 
+0:SHOT:storage.png
+# Test card: one fast refresh with the result.
+200:TAP:100,676
+0:WAIT:^ui: storage test_card
+0:WAIT:^ui: sd test pass=
+0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none refresh=fast n=6 
+0:SHOT:storage-tested.png
+0:QUIT

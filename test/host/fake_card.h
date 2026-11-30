@@ -1,0 +1,203 @@
+// A model of a microSD card for the host tests and the simulator: a
+// storage::CardDriver over sectors and files kept in memory, with its own
+// clock, so its results are the same in both. Not a FAT implementation: it
+// answers the calls storage::Card makes the way a card in each mode would.
+//
+// It also keeps count of what must never happen on the owner's card: any
+// folder, write or delete asked for outside storage::kCardFolder. The tests
+// check that the count stays 0. (Formatting cannot be asked for at all:
+// CardDriver has no such call.)
+//
+// The modes:
+//   Fat32      a 32 GB card (29.7 GB in binary units) with an MBR and one
+//              FAT32 partition, three entries in its root folder
+//   ExFat      the same card formatted exFAT, which the firmware cannot read
+//   None       no card: nothing answers
+//   ReadFail   a card that answers but whose sector reads fail
+//   WriteFail  Fat32, but every file write fails
+//   Blank      a card that answers with all-zero sectors: no file system
+//
+// Times are made up, not measured: 200 ms per power cycle (the firmware's
+// real delays), 20 ms to initialize, and writes at 400 KB/s and reads at
+// 1200 KB/s.
+#pragma once
+
+#include <cstring>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "../../src/storage/card.h"
+
+namespace fake_card {
+
+enum class Mode { Fat32, ExFat, None, ReadFail, WriteFail, Blank };
+
+inline bool parseMode(const std::string& s, Mode& out) {
+  static const std::pair<const char*, Mode> kNames[] = {{"fat32", Mode::Fat32},         {"exfat", Mode::ExFat},
+                                                        {"none", Mode::None},           {"read-fail", Mode::ReadFail},
+                                                        {"write-fail", Mode::WriteFail}, {"blank", Mode::Blank}};
+  for (const auto& [name, mode] : kNames)
+    if (s == name) {
+      out = mode;
+      return true;
+    }
+  return false;
+}
+
+class FakeCard : public storage::CardDriver {
+ public:
+  static constexpr uint32_t kCardSectors = 62333952;  // 29.7 GiB, sold as "32 GB"
+  static constexpr uint32_t kPartStart = 8192;
+  static constexpr uint32_t kPartSectors = kCardSectors - kPartStart;
+  static constexpr uint32_t kReserved = 32, kFatSectors = 7608, kSectorsPerCluster = 64;
+  static constexpr uint64_t kClusterBytes = uint64_t(kSectorsPerCluster) * storage::kSectorBytes;
+  static constexpr uint64_t kOwnerBytes = 1288490189;  // 1.2 GiB of the owner's files
+
+  explicit FakeCard(Mode m = Mode::Fat32) : mode(m) {}
+
+  bool begin() override {
+    ++begins;
+    started = true;
+    clock += 1;
+    return true;
+  }
+  void powerCycle() override {
+    ++powerCycles;
+    clock += 200;
+  }
+  bool initCard() override {
+    clock += 20;
+    return started && mode != Mode::None;
+  }
+  bool readSector(uint32_t lba, uint8_t out[storage::kSectorBytes]) override {
+    clock += 1;
+    if (!started || mode == Mode::None || mode == Mode::ReadFail) return false;
+    sector(lba, out);
+    return true;
+  }
+  uint64_t cardBytes() const override {
+    return mode == Mode::None ? 0 : uint64_t(kCardSectors) * storage::kSectorBytes;
+  }
+  storage::FsType mount() override {
+    clock += 15;
+    if (!started || (mode != Mode::Fat32 && mode != Mode::WriteFail)) return storage::FsType::Unknown;
+    mounted = true;
+    return storage::FsType::Fat32;
+  }
+  bool space(uint64_t& total, uint64_t& free) override {
+    clock += 30;
+    if (!mounted || mode == Mode::None) return false;
+    const uint64_t clusters = (kPartSectors - kReserved - 2 * kFatSectors) / kSectorsPerCluster;
+    total = clusters * kClusterBytes;
+    uint64_t used = roundUp(kOwnerBytes) + kClusterBytes * folders.size();
+    for (const auto& f : files) used += roundUp(f.second.size());
+    free = total - used;
+    return true;
+  }
+  int rootEntries() override {
+    clock += 5;
+    if (!mounted || mode == Mode::None) return -1;
+    int n = 3;  // the owner's
+    for (const std::string& f : folders)
+      if (f.find('/', 1) == std::string::npos) ++n;
+    return n;
+  }
+  bool makeFolder(const char* path) override {
+    clock += 10;
+    if (!allowed(path)) return false;
+    folders.insert(path);
+    return true;
+  }
+  bool writeFile(const char* path, const uint8_t* data, size_t len) override {
+    if (!allowed(path)) return false;
+    clock += static_cast<uint32_t>(len * 1000 / (400 * 1024)) + 5;
+    if (mode == Mode::WriteFail) return false;
+    files[path].assign(data, data + len);
+    ++fileWrites;
+    return true;
+  }
+  bool readFile(const char* path, uint8_t* data, size_t len) override {
+    if (!mounted || mode == Mode::None) return false;
+    const auto it = files.find(path);
+    if (it == files.end() || it->second.size() != len) return false;
+    clock += static_cast<uint32_t>(len * 1000 / (1200 * 1024)) + 2;
+    if (len) std::memcpy(data, it->second.data(), len);
+    if (corruptReads && len) data[len / 2] ^= 0xFF;
+    return true;
+  }
+  bool removeFile(const char* path) override {
+    clock += 10;
+    if (!allowed(path)) return false;
+    return files.erase(path) == 1;
+  }
+  void end() override {
+    started = mounted = false;
+  }
+  int lastError() const override { return mode == Mode::ReadFail ? 0x107 : 0; }  // ESP_ERR_TIMEOUT
+  uint32_t nowMs() const override { return clock; }
+
+  Mode mode;
+  uint32_t clock = 0;
+  bool started = false, mounted = false;
+  bool corruptReads = false;  // flip one byte of every read
+  int begins = 0, powerCycles = 0, fileWrites = 0;
+  int outsideCalls = 0;  // folders, writes or deletes asked for outside kCardFolder
+  std::set<std::string> folders;
+  std::map<std::string, std::vector<uint8_t>> files;
+
+ private:
+  static uint64_t roundUp(uint64_t n) { return (n + kClusterBytes - 1) / kClusterBytes * kClusterBytes; }
+
+  bool allowed(const char* path) {
+    if (!storage::insideCardFolder(path)) {
+      ++outsideCalls;
+      return false;
+    }
+    return mounted && mode != Mode::None;
+  }
+
+  static void put16(uint8_t* p, uint32_t v) {
+    p[0] = static_cast<uint8_t>(v);
+    p[1] = static_cast<uint8_t>(v >> 8);
+  }
+  static void put32(uint8_t* p, uint32_t v) {
+    put16(p, v & 0xFFFF);
+    put16(p + 2, v >> 16);
+  }
+
+  void sector(uint32_t lba, uint8_t* s) const {
+    std::memset(s, 0, storage::kSectorBytes);
+    if (mode == Mode::Blank) return;
+    const bool exfat = mode == Mode::ExFat;
+    if (lba == 0) {  // MBR: one partition
+      uint8_t* e = s + 446;
+      e[4] = exfat ? 0x07 : 0x0C;  // exFAT/NTFS, or FAT32 LBA
+      put32(e + 8, kPartStart);
+      put32(e + 12, kPartSectors);
+    } else if (lba == kPartStart) {
+      s[0] = 0xEB;
+      s[1] = exfat ? 0x76 : 0x58;
+      s[2] = 0x90;
+      if (exfat) {
+        std::memcpy(s + 3, "EXFAT   ", 8);
+      } else {
+        std::memcpy(s + 3, "MSDOS5.0", 8);
+        put16(s + 11, 512);
+        s[13] = kSectorsPerCluster;
+        put16(s + 14, kReserved);
+        s[16] = 2;
+        put32(s + 32, kPartSectors);
+        put32(s + 36, kFatSectors);
+        std::memcpy(s + 82, "FAT32   ", 8);
+      }
+    } else {
+      return;  // other sectors read as zeros
+    }
+    s[510] = 0x55;
+    s[511] = 0xAA;
+  }
+};
+
+}  // namespace fake_card

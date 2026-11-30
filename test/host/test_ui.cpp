@@ -13,8 +13,10 @@
 #include <vector>
 
 #include "../../src/probe/geometry.h"
+#include "../../src/storage/card.h"
 #include "../../src/ui/app.h"
 #include "../../src/ui/fonts.h"
+#include "fake_card.h"
 #include "portrait_png.h"
 
 using namespace ui;
@@ -446,6 +448,9 @@ struct Rig {
   Rig() : app(Settings::defaults(), 1000, collect) { logLines.clear(); }
   explicit Rig(const Settings& s) : app(s, 1000, collect) { logLines.clear(); }
   explicit Rig(RecordStore* store) : app(Settings::defaults(), 1000, collect, "sim", store) { logLines.clear(); }
+  Rig(RecordStore* store, Storage* storage) : app(Settings::defaults(), 1000, collect, "sim", store, storage) {
+    logLines.clear();
+  }
   Refresh tap(int x, int y) { return app.tap(x, y, t += 1000); }
   Refresh key(Key k) { return app.key(k, t += 1000); }
   Refresh after() { return app.afterRefresh(t); }
@@ -846,6 +851,73 @@ void test_refresh_policy() {
   r.after();
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
   CHECK(r.tap(110, 660) == Refresh::Fast);  // close 1: opening an app from the launcher leaves no app
+}
+
+// Preferences > Storage over the model card the simulator's --sd-card
+// modes use, checked once as at boot. Memo space counts as the
+// simulator's littlefs does: the files' sizes plus 8 KB, of 80 KB.
+struct TestStorage : Storage {
+  fake_card::FakeCard fake;
+  storage::Card sd;
+  const MemoryRecordStore& memos;
+  TestStorage(fake_card::Mode m, const MemoryRecordStore& store) : fake(m), sd(fake, collect), memos(store) {
+    sd.check();
+  }
+  const storage::CardStatus& card() const override { return sd.status(); }
+  const storage::CardTest& lastCardTest() const override { return sd.lastTest(); }
+  bool memoSpace(size_t& used, size_t& total) const override {
+    used = 8192;
+    for (const auto& r : memos.records) used += r.second.size();
+    total = 0x14000;
+    return true;
+  }
+  void testCard() override { sd.test(); }
+};
+
+void test_prefs_storage() {
+  using fake_card::Mode;
+  const struct {
+    Mode mode;
+    const char* name;
+    const char* testLine;
+  } kCases[] = {
+      {Mode::Fat32, "fat32", "ui: sd test pass=1 reason=none "},
+      {Mode::None, "none", "ui: sd test pass=0 reason=no_card "},
+      {Mode::ExFat, "exfat", "ui: sd test pass=0 reason=not_mounted "},
+      {Mode::ReadFail, "read-fail", "ui: sd test pass=0 reason=not_mounted "},
+      {Mode::WriteFail, "write-fail", "ui: sd test pass=0 reason=write "},
+  };
+  for (const auto& c : kCases) {
+    MemoryRecordStore store;
+    TestStorage st(c.mode, store);
+    Rig r(&store, &st);
+    r.tap(kCell(0), kRow(3));  // Prefs
+    r.after();
+    CHECK(r.tap(420, 26) == Refresh::Fast);  // the title picker
+    CHECK(r.at("screen=prefs:general page=1/1 overlay=popup"));
+    if (c.mode == Mode::Fat32) renderBoth(r.app, r.t, "prefs-panel-popup");
+    CHECK(r.tap(400, 220) == Refresh::Fast);  // Storage, the fourth panel
+    CHECK(logged("ui: popup choose=\"Storage\""));
+    CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
+    const std::string name = std::string("storage-") + c.name;
+    renderBoth(r.app, r.t, name.c_str());
+    // Only the button takes a tap.
+    CHECK(r.tap(300, 100) == Refresh::None);
+    CHECK(r.tap(100, 676) == Refresh::Fast);  // Test card
+    CHECK(logged("ui: storage test_card"));
+    CHECK(logged(c.testLine));
+    renderBoth(r.app, r.t, (name + "-tested").c_str());
+    CHECK(st.fake.outsideCalls == 0);
+    CHECK(st.fake.files.empty());
+  }
+  // Without a Storage the panel shows no card and the button does nothing.
+  Rig r;
+  r.tap(kCell(0), kRow(3));
+  r.after();
+  r.tap(420, 26);
+  r.tap(400, 220);
+  CHECK(r.at("screen=prefs:storage"));
+  CHECK(r.tap(100, 676) == Refresh::None);
 }
 
 void test_prefs_text() {
@@ -1615,6 +1687,7 @@ int main(int argc, char** argv) {
   test_device_bar_nothing();
   test_refresh_policy();
   test_prefs_text();
+  test_prefs_storage();
   render_label_specimens();
   test_keys_and_remapped_controls();
   test_text_wrap();

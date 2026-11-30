@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "fonts.h"
+#include "../storage/card.h"
 
 namespace ui {
 
@@ -57,6 +58,14 @@ constexpr int kPreviewRuleY = 414;
 constexpr int kPreviewTop = 424;
 constexpr int kPreviewLeft = (kScreenW - 4 * kCellW) / 2;
 constexpr AppId kPreviewApps[4] = {AppId::Calendar, AppId::Security, AppId::Weather, AppId::WorldClock};
+// The Storage panel: rows of a label and a value, 60 px apart. The card's
+// four (Card, Format, Size, Free), a rule, the memo partition's, then the
+// last Test card's three (Last test, Write, Read), and the button.
+constexpr int kStorageRowTop[4] = {84, 144, 204, 264};
+constexpr int kStorageRuleY = 326;
+constexpr int kMemoSpaceTop = 348;
+constexpr int kTestRowTop[3] = {428, 488, 548};
+constexpr Rect kTestCardButton = {16, 648, 170, 56};
 
 // Set Time and Set Date dialogs share a frame, spinners and buttons.
 constexpr Rect kDialog = {8, 300, 464, 412};
@@ -89,8 +98,8 @@ constexpr chrome::Menu kMemosMenus[] = {
     {"Record", kMemosRecord, 1}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
 constexpr chrome::Menu kMemoViewMenus[] = {
     {"Record", kMemosRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
-constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text"};
-constexpr int kPrefsPanelCount = 3;
+constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text", "Storage"};
+constexpr int kPrefsPanelCount = 4;
 constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanel, kPrefsPanelCount}};
 constexpr const char* kAppOptions[] = {"Preferences", "About"};
 constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 2}};
@@ -196,13 +205,15 @@ const char* refreshName(Refresh r) {
   return "?";
 }
 
-App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId, RecordStore* store)
+App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId, RecordStore* store,
+         Storage* storage)
     : settings_(settings),
       log_(log),
       buildId_(buildId),
       nowMs_(nowMs),
       clockBase_(settings.clockSeconds),
       clockBaseMs_(nowMs),
+      storage_(storage),
       book_(store) {
   const MemoBook::LoadReport r = book_.load();
   storeOk_ = r.storeOk || !store;
@@ -255,7 +266,8 @@ void App::describe(char* out, size_t len) const {
       std::snprintf(screen, sizeof(screen), "prefs:%s",
                     prefsPanel_ == PrefsPanel::General   ? "general"
                     : prefsPanel_ == PrefsPanel::Buttons ? "buttons"
-                                                         : "text");
+                    : prefsPanel_ == PrefsPanel::Text    ? "text"
+                                                         : "storage");
       break;
     case Screen::Placeholder:
       std::snprintf(screen, sizeof(screen), "app:%s", appName(placeholder_));
@@ -719,6 +731,12 @@ Refresh App::tapPrefs(int x, int y) {
       return openPopup(PopupKind::AutoOff, 0, {kLabelRight + 48, kAutoOffTop, 0, 0});
     return Refresh::None;
   }
+  if (prefsPanel_ == PrefsPanel::Storage) {
+    if (!kTestCardButton.contains(x, y) || !storage_) return Refresh::None;
+    log("ui: storage test_card");
+    storage_->testCard();
+    return Refresh::Fast;
+  }
   if (prefsPanel_ == PrefsPanel::Text) {
     for (int o = 0; o < kTextOptionCount; ++o) {
       const auto opt = static_cast<TextOption>(o);
@@ -977,10 +995,91 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     chrome::commandButton(s, kDefaultButton, "Default", false);
     return;
   }
+  if (prefsPanel_ == PrefsPanel::Storage) {
+    drawStorage(s);
+    return;
+  }
   for (int c = 0; c < kControlCount; ++c)
     chrome::pickerRow(s, kLabelRight, kButtonRowTop[c], controlLabel(static_cast<Control>(c)),
                       controlActionName(static_cast<Control>(c), settings_.buttons[c]));
   chrome::commandButton(s, kDefaultButton, "Default", false);
+}
+
+// Preferences > Storage. Rows that do not apply are left out: with no card
+// there is no format or size to show.
+void App::drawStorage(Surface& s) const {
+  static const storage::CardStatus kNoStatus;
+  static const storage::CardTest kNoTest;
+  const storage::CardStatus& c = storage_ ? storage_->card() : kNoStatus;
+  const storage::CardTest& t = storage_ ? storage_->lastCardTest() : kNoTest;
+  char buf[32];
+
+  const char* state = !c.checked                                  ? "Not checked"
+                      : c.mounted                                 ? "Ready"
+                      : std::strcmp(c.reason, "host_failed") == 0 ? "Slot failed"
+                      : !c.present                                ? "No card"
+                                                                  : "Not usable";
+  // The card's rows, one under another; rows that do not apply are left out.
+  int row = 0;
+  chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Card:", state);
+  if (c.present && c.fs != storage::FsType::None && c.fs != storage::FsType::Unknown)
+    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Format:", storage::fsTypeName(c.fs));
+  if (c.mounted) {
+    storage::formatBytes(c.sizeBytes, buf, sizeof(buf));
+    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Size:", buf);
+    storage::formatBytes(c.freeBytes, buf, sizeof(buf));
+    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Free:", buf);
+  } else if (c.present) {
+    if (c.cardBytes) {
+      storage::formatBytes(c.cardBytes, buf, sizeof(buf));
+      chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Size:", buf);
+    }
+    // Why the card cannot be used, in a line across the panel.
+    static const struct {
+      const char* reason;
+      const char* words;
+    } kWhy[] = {
+        {"read_failed", "The card did not read."},
+        {"no_filesystem", "The card has no file system."},
+        {"exfat_unsupported", "exFAT cards cannot be read yet."},
+        {"ntfs_unsupported", "NTFS cards cannot be read."},
+        {"gpt_unsupported", "GPT cards cannot be read yet."},
+        {"unknown_filesystem", "The file system is unknown."},
+        {"mount_failed", "The FAT volume did not mount."},
+    };
+    for (const auto& w : kWhy)
+      if (std::strcmp(c.reason, w.reason) == 0) s.text(fonts::kRegular26, 24, kStorageRowTop[row], w.words, kBlack);
+  }
+  s.fill({16, kStorageRuleY, kScreenW - 32, 2}, kBlack);
+
+  size_t used = 0, total = 0;
+  if (storage_ && storage_->memoSpace(used, total)) {
+    char u[16], of[16];
+    storage::formatBytes(used, u, sizeof(u));
+    storage::formatBytes(total, of, sizeof(of));
+    std::snprintf(buf, sizeof(buf), "%s of %s", u, of);
+  } else {
+    std::snprintf(buf, sizeof(buf), "Not available");
+  }
+  chrome::valueRow(s, kLabelRight, kMemoSpaceTop, "Memo space:", buf);
+
+  if (!t.ran) {
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Not run");
+  } else if (t.pass) {
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Passed");
+    storage::formatSpeed(t.writeKBps(), buf, sizeof(buf));
+    chrome::valueRow(s, kLabelRight, kTestRowTop[1], "Write:", buf);
+    storage::formatSpeed(t.readKBps(), buf, sizeof(buf));
+    chrome::valueRow(s, kLabelRight, kTestRowTop[2], "Read:", buf);
+  } else if (std::strcmp(t.reason, "no_card") == 0) {
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "No card");
+  } else if (std::strcmp(t.reason, "not_mounted") == 0) {
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Not usable");
+  } else {
+    std::snprintf(buf, sizeof(buf), "Failed: %s", t.reason);
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", buf);
+  }
+  chrome::commandButton(s, kTestCardButton, "Test card", false);
 }
 
 void App::drawPlaceholder(Surface& s) const {

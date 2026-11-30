@@ -163,6 +163,11 @@ Rect pickerRow(Surface& s, int labelRight, int top, const char* label, const cha
   return pickerRowRect(labelRight, top, value);
 }
 
+void valueRow(Surface& s, int labelRight, int top, const char* label, const char* value) {
+  s.textRight(fonts::kSemiBold26, labelRight, top, label, kBlack);
+  s.text(fonts::kMedium26, labelRight + 16, top, value, kBlack);
+}
+
 void fieldRow(Surface& s, int labelRight, int top, const char* label, const Rect& field, const char* value) {
   s.textRight(fonts::kSemiBold26, labelRight, top, label, kBlack);
   s.strokeRoundRect(field.x, field.y, field.w, field.h, Corners::all(6), 3, s.gray() ? kDark : kBlack);

@@ -29,6 +29,7 @@
 #include "keyboard.h"
 #include "memos.h"
 #include "settings.h"
+#include "storage.h"
 #include "text.h"
 
 namespace ui {
@@ -62,8 +63,10 @@ class App {
   // `buildId` is drawn small beside the launcher's battery ("b58 0dde9f2").
   // The simulator and the host tests use "sim", so their renders do not
   // change from commit to commit. Memos are kept in `store`; without one
-  // they live in memory, starting from the placeholders.
-  App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim", RecordStore* store = nullptr);
+  // they live in memory, starting from the placeholders. Preferences >
+  // Storage shows `storage`; without one it shows no card.
+  App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim", RecordStore* store = nullptr,
+      Storage* storage = nullptr);
 
   Refresh tap(int x, int y, uint32_t nowMs);
   Refresh key(Key k, uint32_t nowMs);
@@ -97,7 +100,7 @@ class App {
   enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder };
   enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete };
   enum class PopupKind : uint8_t { Category, PrefsPanel, AutoOff, Button, TextOption };
-  enum class PrefsPanel : uint8_t { General, Buttons, Text };
+  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage };
 
   // Screen-level actions shared by the bar, the menus, and the controls.
   Refresh goHome();
@@ -146,6 +149,7 @@ class App {
   void drawMemoView(Surface& s) const;
   void drawConfirmDelete(Surface& s) const;
   void drawPrefs(Surface& s, const DateTime& now) const;
+  void drawStorage(Surface& s) const;
   void drawPlaceholder(Surface& s) const;
   void drawOverlay(Surface& s) const;
   void drawSetTime(Surface& s) const;
@@ -216,6 +220,8 @@ class App {
 
   int pressedCell_ = -1;  // launcher cell shown inverted, opening next
   int closesSinceFull_ = 0;  // overlays closed since the last full refresh (boot is one)
+
+  Storage* storage_;
 
   MemoBook book_;
   bool storeOk_ = false;
