@@ -2643,3 +2643,63 @@ Verified offline on this branch:
 Believed, needs the device: that Medium 24 is bold enough on the glass,
 that 48 px lines and the wider cells are big enough to hit, and that
 Home's 2 px roof reads after fast refreshes.
+
+## 2026-11-30: Every app reopens where it was left (branch `opus/reopen-where-left`)
+
+Before, opening an app from the launcher started it fresh: Memos on its
+list's first page, Preferences on its index. Only a sleep and its wake
+came back to where the person was. Now Memos and Preferences keep where
+they were left in the per-app `Unsaved` records that `src/ui/app_prefs.h`
+already supported, and open there again.
+[launcher.md](launcher.md#where-each-app-was-left) has the details.
+
+**Decision: places as byte offsets, not line numbers.** A memo's place is
+the cursor's offset while it was typed in, else the first shown line's
+offset. Lines wrap again with Memos' Font and when the device is turned,
+so a line number would point elsewhere after either; an offset does not.
+It is how turning already keeps a memo's first line
+(`firstShownOffset()`).
+
+**Decision: write on leaving, and only a change.** The App records the
+place of the app on screen as the person leaves it (Home, another app,
+sleep, Restart), sets the app's bit in `takeAppPrefsChanged()` only when a
+value differs, and the firmware writes the changed records with the other
+app preferences. Nothing is written while typing or paging, so NVS sees at
+most one write per app per change of app. The host tests count the
+writes.
+
+**Decision: the sleep record decides the screen at wake.** After a wake
+from deep sleep, the screen is the sleep record's, as before; an app's
+record decides only where the app opens when it is opened. Sleep writes
+both from the same moment, so they agree; the coordinator agreed this
+rule.
+
+**Decision: the launcher keeps its page as before.** It is not an app
+(it is never left for itself), and its page is already kept in memory and
+in the sleep record; giving it an NVS record would add a write on every
+app opened.
+
+**Change to `AppPrefs::find()`:** it takes the kind, so an app may have a
+`Saved` and an `Unsaved` spec under one name (`ap-memos`, `as-memos`).
+
+**Tests changed by the behavior:** two older host tests and two simulator
+scenarios went back to Memos or Preferences expecting a fresh start; they
+now expect the place they left (`test_memo_new_and_delete`,
+`test_keyboard_anywhere`, `ui-text`, `ui-bar-slots`).
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_apps_reopen` checks each app's place saved and restored on
+  leaving, typing (cursor's place, keyboard open or closed), the list's
+  page above the keyboard, Preferences' panel and index, sleep, a
+  placeholder keeping nothing, the records through their stored form into
+  a new App (a restart), a memo deleted since, and the NVS writes counted.
+  `test_apps_reopen_after_import_and_restore` runs a real Import that cuts
+  the memo short and a Restore that removes the memo left open.
+- `./scripts/sim_test.sh`: every case passes, `ui-reopen` included.
+- `./scripts/build.sh` builds.
+- No device access was performed.
+
+Believed, needs the device: that reopening where left feels right rather
+than surprising, and that the NVS writes on leaving add no visible delay.

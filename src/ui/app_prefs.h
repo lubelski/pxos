@@ -95,8 +95,8 @@ class AppPrefs {
 
   int apps() const { return static_cast<int>(specs_.size()); }
   const AppPrefsSpec& spec(int app) const { return *specs_[static_cast<size_t>(app)]; }
-  // The app named `name`, or -1.
-  int find(const char* name) const;
+  // The app named `name` with preferences of kind `kind`, or -1.
+  int find(const char* name, AppPrefsKind kind = AppPrefsKind::Saved) const;
 
   uint32_t get(int app, int pref) const { return values_[static_cast<size_t>(app)][static_cast<size_t>(pref)]; }
   // False, changing nothing, when `value` is already set, or is out of

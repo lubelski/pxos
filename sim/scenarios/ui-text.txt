@@ -43,12 +43,11 @@
 1700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=13 
 0:SHOT:launcher-labels-16-semibold-wide-hinted.png
-# Back to the Text panel: Rendering -> Dark, then Default.
+# Back to Preferences, which reopens on the Text panel, where it was
+# left: Rendering -> Dark, then Default.
 200:TAP:57,509
-0:WAIT:^ui: shown screen=prefs:index .*n=15 
-200:TAP:80,291
-0:WAIT:^ui: prefs panel=text from=index
-0:WAIT:^ui: shown screen=prefs:text .*n=16 
+0:WAIT:^ui: app state load app=prefs panel=text index=0
+0:WAIT:^ui: shown screen=prefs:text .*n=15 
 200:TAP:320,354
 0:WAIT:^ui: popup open kind=text control=3
 700:TAP:320,414
@@ -56,9 +55,9 @@
 0:WAIT:^ui: settings saved bytes=39 ok=1
 700:TAP:237,676
 0:WAIT:^ui: text default changed=1
-0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=19 
+0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=18 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=20 
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=19 
 0:SHOT:text-default-launcher.png
 0:QUIT

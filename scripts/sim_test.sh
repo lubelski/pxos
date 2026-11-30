@@ -194,6 +194,11 @@ rm -rf "$OUT/mono/flash"
 runin mono x4sim ui-memo-persist-1 --flash-dir "$OUT/mono/flash"
 runin persist x4sim ui-restart --flash-dir "$OUT/mono/flash"
 runin mono x4sim ui-memo-persist-2 --flash-dir "$OUT/mono/flash"
+# Each app reopens where it was left: two NVS writes, one per app whose
+# place changed, none when it was left as it was.
+runin mono x4sim ui-reopen
+count mono/ui-reopen.log '^ui: app state written ' 2
+count mono/ui-reopen.log '^ui: app state save .* changed=0 ' 1
 # Typing fast while the panel refreshes, in the background and blocking.
 runin mono x4sim ui-fast-typing
 runin blocking x4sim-blocking ui-fast-typing
@@ -211,7 +216,7 @@ count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 async_refresh
 count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
 count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=15 async_refreshes=17$' 1
 count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
-count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
+count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=16 async_refreshes=19$' 1
 count mono/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
 count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1
 count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1

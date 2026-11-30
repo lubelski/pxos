@@ -44,9 +44,9 @@ AppPrefs::AppPrefs(const AppPrefsSpec* const* specs, int count) {
   }
 }
 
-int AppPrefs::find(const char* name) const {
+int AppPrefs::find(const char* name, AppPrefsKind kind) const {
   for (size_t i = 0; i < specs_.size(); ++i)
-    if (specs_[i]->kind == AppPrefsKind::Saved && std::strcmp(specs_[i]->app, name) == 0) return static_cast<int>(i);
+    if (specs_[i]->kind == kind && std::strcmp(specs_[i]->app, name) == 0) return static_cast<int>(i);
   return -1;
 }
 
