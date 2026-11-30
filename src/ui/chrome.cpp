@@ -117,7 +117,7 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
         drawFullRefreshIcon(s, cx, cy);
         break;
       case ButtonAction::Rotation:
-        drawRotationIcon(s, cx, cy, o, deviceTurn(o, state.rotatesTo));
+        drawRotationIcon(s, cx, cy, o, state.rotatesTo);
         break;
       case ButtonAction::Light:
         drawLightIcon(s, cx, cy);

@@ -1,5 +1,6 @@
 #include "icons.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
@@ -180,14 +181,6 @@ void drawHomeIcon(Surface& s, float cx, float cy) {
   s.fillRoundRect(37.5f + d, 765 + e, 5, 10, Corners::all(0), kWhite);
 }
 
-void drawMenuIcon(Surface& s, float cx, float cy) {
-  const float d = cx - 120, e = cy - kBarIconY;
-  s.strokeRoundRect(103.75f + d, 746.25f + e, 32.5f, 27.5f, Corners::all(3.13f), 3, kWhite);
-  s.fillRoundRect(103.75f + d, 746.25f + e, 32.5f, 7.5f, {3.13f, 3.13f, 0, 0}, kWhite);
-  s.line(111.25f + d, 761.25f + e, 128.75f + d, 761.25f + e, 3, kWhite);
-  s.line(111.25f + d, 767.5f + e, 123.75f + d, 767.5f + e, 3, kWhite);
-}
-
 void drawChevron(Surface& s, float cx, float cy, Arrow a, uint8_t tone) {
   // The point and the two ends, drawn for Up and turned to `a`.
   const float along = a == Arrow::Up || a == Arrow::Left ? -1.0f : 1.0f;  // toward the point
@@ -201,36 +194,61 @@ void drawChevron(Surface& s, float cx, float cy, Arrow a, uint8_t tone) {
   s.polyline(pts, 3, 3, tone);
 }
 
-void drawKeyboardIcon(Surface& s, float cx, float cy, Arrow toward) {
-  // The keyboard, 37.5 x 21.25 as the design drew it, moved away from the
-  // chevron so the two are centered together: the chevron 4 px past the
-  // keyboard's edge on the side it moves toward.
-  constexpr float kGap = 4, kHalfDepth = 3.5f;
-  float d = cx - 300, e = cy - kBarIconY, chevX = cx, chevY = cy;
-  switch (toward) {
+namespace {
+
+// Where the Keyboard icon's chevron is centered: 4 px past the keyboard's
+// edge on the side it points to. The keyboard itself never moves.
+constexpr float kKeyboardChevronGap = 4, kChevronHalfDepth = 3.5f;
+void keyboardChevronCenter(float cx, float cy, Arrow a, float& x, float& y) {
+  // The keyboard's edges, from (cx, cy): its outline is 37.5 x 21.25,
+  // 18.75 either side and from 10 above to 11.25 below.
+  constexpr float kOut = kKeyboardChevronGap + kChevronHalfDepth;
+  x = cx;
+  y = cy;
+  switch (a) {
     case Arrow::Up:
-      e += 5;
-      chevY = 750 + e - kGap - kHalfDepth;
+      y = cy - 10 - kOut;
       break;
     case Arrow::Down:
-      e -= 6;
-      chevY = 771.25f + e + kGap + kHalfDepth;
+      y = cy + 11.25f + kOut;
       break;
     case Arrow::Left:
-      d += 5;
-      chevX = 281.25f + d - kGap - kHalfDepth;
+      x = cx - 18.75f - kOut;
       break;
     case Arrow::Right:
-      d -= 5;
-      chevX = 318.75f + d + kGap + kHalfDepth;
+      x = cx + 18.75f + kOut;
       break;
   }
+}
+
+}  // namespace
+
+Rect keyboardChevronBox(float cx, float cy, Arrow a) {
+  // The chevron reaches 8.5 px across and 5 px along from its center, with
+  // its strokes' round ends; a pixel more each way for their soft edge.
+  float x, y;
+  keyboardChevronCenter(cx, cy, a, x, y);
+  const bool across = a == Arrow::Left || a == Arrow::Right;
+  const float hw = across ? 6 : 9.5f, hh = across ? 9.5f : 6;
+  const int x0 = static_cast<int>(std::floor(x - hw)), y0 = static_cast<int>(std::floor(y - hh));
+  const int x1 = static_cast<int>(std::ceil(x + hw)), y1 = static_cast<int>(std::ceil(y + hh));
+  return {x0, y0, x1 - x0, y1 - y0};
+}
+
+void drawKeyboardIcon(Surface& s, float cx, float cy, Arrow toward) {
+  // The keyboard, 37.5 x 21.25 as the design drew it, always at the same
+  // place around (cx, cy), open or closed, held any way: only the chevron
+  // changes, in the space kept for it on each side it can point to
+  // (owner's direction, 2026-11-30: "minimize jumpiness").
+  const float d = cx - 300, e = cy - kBarIconY;
   s.strokeRoundRect(281.25f + d, 750 + e, 37.5f, 21.25f, Corners::all(3.13f), 3, kWhite);
   for (float y : {753.75f, 759.38f})
     for (float x : {285.63f, 291.88f, 298.13f, 304.38f, 310.63f})
       s.fillRoundRect(x + d, y + e, 3.75f, 3.75f, Corners::all(0.63f), kWhite);
   s.fillRoundRect(291.25f + d, 765.63f + e, 17.5f, 2.5f, Corners::all(0), kWhite);
-  drawChevron(s, chevX, chevY, toward);
+  float x, y;
+  keyboardChevronCenter(cx, cy, toward, x, y);
+  drawChevron(s, x, y, toward);
 }
 
 void drawUpIcon(Surface& s, float cx, float cy) {
@@ -249,77 +267,119 @@ void drawScrollIcon(Surface& s, float cx, float cy) {
 
 namespace {
 
-// An arc of radius r around (cx, cy), 3 px, from angle `from` to `to`
-// (radians, clockwise on screen, y growing downward), with an arrowhead on
-// its `to` end pointing on round the circle: its base 16 px across the
-// arc's end, its tip 9 px on.
-void arcArrow(Surface& s, float cx, float cy, float r, float from, float to) {
-  constexpr int kSteps = 28;
-  float arc[2 * (kSteps + 1)];
-  for (int i = 0; i <= kSteps; ++i) {
-    const float a = from + (to - from) * i / kSteps;
-    arc[2 * i] = cx + r * std::cos(a);
-    arc[2 * i + 1] = cy + r * std::sin(a);
-  }
-  s.polyline(arc, kSteps + 1, 3, kWhite);
-  const float ex = cx + r * std::cos(to), ey = cy + r * std::sin(to);
-  const float dir = to > from ? 1.0f : -1.0f;
-  const float tx = -std::sin(to) * dir, ty = std::cos(to) * dir;  // along the circle
-  const float nx = std::cos(to), ny = std::sin(to);                // out from the center
-  s.fillTriangle(ex + 9 * tx, ey + 9 * ty, ex + 8 * nx, ey + 8 * ny, ex - 8 * nx, ey - 8 * ny, kWhite);
-}
-
 constexpr float kPi = 3.14159265f;
 
-// The Rotation icon's outline, from (cx, cy): away from its arrow across,
-// and down, so the outline and arrow together are centered.
-constexpr float kRotationTallDx = 8, kRotationTallDy = 4.5f;
-constexpr float kRotationWideDx = 7.5f, kRotationWideDy = 5;
+// The redrawn bar icons (Figma page "Prefs index", rows 4a, 4c and 4d) are
+// given in the design's 80 x 80 slot at 1:1, (40, 40) its middle, where
+// their 3 px strokes are centered on whole coordinates. Each is drawn half
+// a pixel right of and below that, so a stroke's edges fall on whole
+// pixels and stay crisp in Mono. `mirror` draws it left for right, about
+// the slot's middle.
+struct SlotPen {
+  Surface& s;
+  float ox, oy;
+  bool mirror;
+  SlotPen(Surface& surface, float cx, float cy, bool m = false)
+      : s(surface), ox(cx - 40 + 0.5f), oy(cy - 40 + 0.5f), mirror(m) {}
+  float x(float fx) const { return ox + (mirror ? 80 - fx : fx); }
+  float y(float fy) const { return oy + fy; }
+  // The box from (x0, y0) to (x1, y1), left and right as drawn.
+  void box(float x0, float x1, float& left, float& w) const {
+    left = std::min(x(x0), x(x1));
+    w = std::fabs(x(x1) - x(x0));
+  }
+  Corners corners(Corners c) const { return mirror ? Corners{c.tr, c.tl, c.bl, c.br} : c; }
+  // A 3 px outline centered on the box from (x0, y0) to (x1, y1), its
+  // corners of radius r there.
+  void stroke(float x0, float y0, float x1, float y1, float r, uint8_t tone) const {
+    float left, w;
+    box(x0, x1, left, w);
+    s.strokeRoundRect(left - 1.5f, y(y0) - 1.5f, w + 3, y1 - y0 + 3, Corners::all(r + 1.5f), 3, tone);
+  }
+  // The box from (x0, y0) to (x1, y1) filled, these being its outer edges.
+  void fill(float x0, float y0, float x1, float y1, Corners r, uint8_t tone) const {
+    float left, w;
+    box(x0, x1, left, w);
+    s.fillRoundRect(left, y(y0), w, y1 - y0, corners(r), tone);
+  }
+  // The same outline as dots, for Mono, which has no gray: a 3 px square
+  // at each corner and about every 6 px between, as the design's Mono
+  // drawing dots it.
+  void dots(float x0, float y0, float x1, float y1, uint8_t tone) const {
+    auto dot = [&](float fx, float fy) {
+      const int px = static_cast<int>(std::floor(x(std::round(fx)) - 1.5f + 0.5f));
+      const int py = static_cast<int>(std::floor(y(std::round(fy)) - 1.5f + 0.5f));
+      s.fill({px, py, 3, 3}, tone);
+    };
+    auto side = [&](float ax, float ay, float bx, float by) {
+      const float len = std::fabs(bx - ax) + std::fabs(by - ay);
+      const int n = std::max(1, static_cast<int>(std::lround(len / 6)));
+      for (int i = 0; i < n; ++i) dot(ax + (bx - ax) * i / n, ay + (by - ay) * i / n);
+    };
+    side(x0, y0, x1, y0);
+    side(x1, y0, x1, y1);
+    side(x1, y1, x0, y1);
+    side(x0, y1, x0, y0);
+  }
+  void line(float x0, float y0, float x1, float y1, uint8_t tone = kWhite) const {
+    s.line(x(x0), y(y0), x(x1), y(y1), 3, tone);
+  }
+};
 
 }  // namespace
 
 void drawFullRefreshIcon(Surface& s, float cx, float cy) {
-  // A circle of radius 13, from the right clockwise round to one o'clock,
-  // leaving a gap at the upper right. Original drawing, sized like the
-  // other bar icons (about 32 px).
-  arcArrow(s, cx, cy, 13, 20 * kPi / 180, 295 * kPi / 180);
+  // The screen caught mid-flash (design row 4c, "the flash"): a page 32 x
+  // 40, its top-left half solid and the rest still showing three lines.
+  const SlotPen p(s, cx, cy);
+  p.s.fillTriangle(p.x(24), p.y(20), p.x(56), p.y(20), p.x(24), p.y(60), kWhite);
+  p.stroke(24, 20, 56, 60, 3, kWhite);
+  p.line(43, 42, 51, 42);
+  p.line(38, 48, 51, 48);
+  p.line(33, 54, 51, 54);
 }
 
-void drawRotationIcon(Surface& s, float cx, float cy, Orientation held, Turn turn) {
-  // The device as it is held now, a small outline 17 x 26 (upright) or
-  // 26 x 17 (turned) whose bar edge is an 8 px band, and a quarter-circle
-  // arrow of radius 21 around its middle, over its top corner on the side
-  // it turns toward. Original drawing, about 40 px across, unlike Full
-  // refresh's whole circle.
-  const bool tall = !turned(held);
-  const bool clockwise = turn != Turn::Anticlockwise;
-  const float w = tall ? 17 : 26, h = tall ? 26 : 17;
-  // The outline sits away from the arrow, so the two are centered together.
-  const float side = clockwise ? 1.0f : -1.0f;
-  const float ox = cx - side * (tall ? kRotationTallDx : kRotationWideDx);
-  const float oy = cy + (tall ? kRotationTallDy : kRotationWideDy);
-  const float x = ox - w / 2, y = oy - h / 2;
-  s.strokeRoundRect(x, y, w, h, Corners::all(3), 3, kWhite);
-  constexpr float kBand = 8;
-  switch (held) {
-    case Orientation::Upright:  // the bar along the bottom
-      s.fillRoundRect(x, y + h - kBand, w, kBand, {0, 0, 3, 3}, kWhite);
-      break;
-    case Orientation::RightEdgeUp:  // the bar at the reader's right
-      s.fillRoundRect(x + w - kBand, y, kBand, h, {0, 3, 3, 0}, kWhite);
-      break;
-    case Orientation::RightEdgeDown:  // the bar at the reader's left
-      s.fillRoundRect(x, y, kBand, h, {3, 0, 0, 3}, kWhite);
-      break;
-  }
-  // Clockwise over the top-right corner; anticlockwise its mirror image,
-  // over the top-left. A wide outline's corner is lower, so its arc is too.
-  const float from = tall ? 250 : 274, to = tall ? 345 : 369;
-  if (clockwise) {
-    arcArrow(s, ox, oy, 21, from * kPi / 180, to * kPi / 180);
+void drawRotationIcon(Surface& s, float cx, float cy, Orientation held, Orientation to) {
+  // The screen it will become (design row 4a): the next orientation solid,
+  // its bar edge an 11 px band, over the outline of the one held now,
+  // faint, the two sharing their lower-left corner. Upright and right edge
+  // up as drawn; right edge down the mirror image, its band on the left.
+  const SlotPen p(s, cx, cy, held == Orientation::RightEdgeDown || to == Orientation::RightEdgeDown);
+  // Outlines' centers: tall 20 x 36, wide 36 x 20.
+  struct Box {
+    float x0, y0, x1, y1;
+  };
+  constexpr Box kTall = {22, 22, 42, 58}, kWide = {22, 38, 58, 58};
+  const bool nextTall = !turned(to);
+  const Box now = nextTall ? kWide : kTall, next = nextTall ? kTall : kWide;
+  // Gray4 draws the faint outline light gray, the design's #8c8c8c at the
+  // panel's nearest level; Mono dots it.
+  if (s.gray()) {
+    p.stroke(now.x0, now.y0, now.x1, now.y1, 2, kLight);
   } else {
-    arcArrow(s, ox, oy, 21, (180 - from) * kPi / 180, (180 - to) * kPi / 180);
+    p.dots(now.x0, now.y0, now.x1, now.y1, kWhite);
   }
+  p.fill(next.x0 - 1.5f, next.y0 - 1.5f, next.x1 + 1.5f, next.y1 + 1.5f, Corners::all(3.5f), kBlack);
+  p.stroke(next.x0, next.y0, next.x1, next.y1, 2, kWhite);
+  constexpr float kBand = 13;  // from the outline's outer edge
+  if (nextTall) {  // upright: the bar along the bottom
+    p.fill(next.x0 - 1.5f, next.y1 + 1.5f - kBand, next.x1 + 1.5f, next.y1 + 1.5f, {0, 0, 3.5f, 3.5f}, kWhite);
+  } else {  // turned: the bar at the side, right as drawn
+    p.fill(next.x1 + 1.5f - kBand, next.y0 - 1.5f, next.x1 + 1.5f, next.y1 + 1.5f, {0, 3.5f, 3.5f, 0}, kWhite);
+  }
+}
+
+void drawMenuIcon(Surface& s, float cx, float cy) {
+  // The menu bar and its list (design row 4d): a solid bar across the top,
+  // and a list hanging from it with three lines, meeting the bar in one
+  // line as the menus' dropdowns do.
+  const SlotPen p(s, cx, cy);
+  p.fill(14.5f, 20.5f, 65.5f, 31.5f, Corners::all(2.5f), kWhite);
+  const float list[] = {p.x(22), p.y(30), p.x(22), p.y(57), p.x(47), p.y(57), p.x(47), p.y(30)};
+  s.polyline(list, 4, 3, kWhite);
+  p.line(27, 38, 42, 38);
+  p.line(27, 44, 42, 44);
+  p.line(27, 50, 37, 50);
 }
 
 void drawLightIcon(Surface& s, float cx, float cy) {

@@ -55,12 +55,20 @@ constexpr Arrow keyboardArrow(Orientation held, bool open) {
 
 // The device bar's icons, white on the bar, centered on (cx, cy). Each is
 // drawn in the reader's frame, so it reads upright however the device is
-// held.
+// held. Menu, Full refresh and Rotation are the drawings the owner chose on
+// the Figma page "Prefs index" (2026-11-30); they show what the action
+// does, not a sign for it.
 void drawHomeIcon(Surface& s, float cx, float cy);
+// Menu: the menu bar, solid, and its list hanging from it.
 void drawMenuIcon(Surface& s, float cx, float cy);
 // Keyboard: the keyboard, and a chevron on the side it moves toward the
-// next time the control is used (keyboardArrow()).
+// next time the control is used (keyboardArrow()). The keyboard is drawn
+// at the same pixels whatever the chevron shows; the chevron sits in the
+// space kept for it on that side, keyboardChevronBox().
 void drawKeyboardIcon(Surface& s, float cx, float cy, Arrow toward = Arrow::Up);
+// The pixels the Keyboard icon's chevron may cover when it points to `a`,
+// with the keyboard centered on (cx, cy). The keyboard draws nothing there.
+Rect keyboardChevronBox(float cx, float cy, Arrow a);
 // A chevron, 14 px across and 7 px deep in 3 px strokes, its point toward
 // `a`, centered on (cx, cy): the bar icons' arrows.
 void drawChevron(Surface& s, float cx, float cy, Arrow a, uint8_t tone = kWhite);
@@ -68,15 +76,15 @@ void drawUpIcon(Surface& s, float cx, float cy);
 void drawDownIcon(Surface& s, float cx, float cy);
 // Scroll: a smaller Up over a smaller Down.
 void drawScrollIcon(Surface& s, float cx, float cy);
-// Full refresh: a circular arrow turning clockwise, the common sign for
-// reloading what is shown.
+// Full refresh: the screen caught mid-flash, a page with its top-left half
+// solid and the rest still showing three lines of text.
 void drawFullRefreshIcon(Surface& s, float cx, float cy);
-// Rotation: the device's outline as it is held now, its bar edge thick,
-// and a quarter-turn arrow over it showing the turn the person makes next
-// (deviceTurn()): clockwise over its top-right corner, anticlockwise over
-// its top-left.
+// Rotation: the screen it will become. The outline of the screen held as
+// `to`, solid, its bar edge a thick band, over the outline of the screen
+// held now (`held`), faint: light gray in Gray4, dots in Mono. The two share
+// their lower-left corner, the lower-right toward right edge down. No arrow.
 void drawRotationIcon(Surface& s, float cx, float cy, Orientation held = Orientation::Upright,
-                      Turn turn = Turn::Clockwise);
+                      Orientation to = Orientation::RightEdgeUp);
 // Light: a sun, a ring with eight short rays, the common sign for a
 // screen's light.
 void drawLightIcon(Surface& s, float cx, float cy);
