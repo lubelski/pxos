@@ -103,7 +103,11 @@ simulator unchanged.
   memo? It cannot be undone.", Delete as the main button and Cancel beside
   it. Delete removes the memo's record and goes back to the list.
 - **Leaving a memo** another way (Home, New Memo) saves it first, and
-  throws it away if empty. Options > Preferences… does not leave it: its
+  throws it away if empty.
+- **Memos reopens where it was left:** in the memo, on its page or at the
+  cursor's place, or on the list's page
+  ([launcher.md](launcher.md#where-each-app-was-left)). A memo gone since
+  opens the list. Options > Preferences… does not leave it: its
   dialog opens over the memo.
 - **Options** holds Preferences… and About. Preferences… opens Memos' own
   dialog (below); the device's Preferences open from the launcher's

@@ -174,10 +174,10 @@ the right of the title row.
 - **Adding a panel or a section** is a row in `kPrefsEntries` or
   `kPrefsSections` in `src/ui/app.cpp`, with the panel's number. The
   index, the Panel menu and the panel's title come from that table.
-- **Opening Preferences** shows the index for now. The coordinator's plan,
-  which the owner's approval of round 2 kept, is that it reopens on the
-  last panel used, and Done goes to the index; that comes in a later
-  change.
+- **Opening Preferences** reopens it where it was left: on the panel last
+  open, or on the index if it was left there; Done goes to the index. The
+  first time, with nothing stored, it is the index. See
+  [Where each app was left](#where-each-app-was-left).
 - **The sleep record** keeps the index (a bit in the panel's byte,
   [power.md](power.md#sleep-step-by-step)), so a wake from deep sleep goes
   back to it.
@@ -450,7 +450,47 @@ The apps with preferences are listed once, in `src/ui/app.cpp`
 (`kAppPrefsSpecs`): Memos today. A second kind of spec, `Unsaved`, is for
 an app's state, such as where the person was, as Palm's unsaved
 preferences were: kept under `as-<app>`, never in a snapshot or a dialog,
-and harmless to lose. No app uses it yet.
+and harmless to lose. Memos and Preferences use it, below.
+
+## Where each app was left
+
+Every app reopens where it was left, from the launcher or from another
+app, not only after a sleep. Each keeps an `Unsaved` record
+([App preferences](#app-preferences)), declared in `src/ui/app.cpp`
+(`kMemosState`, `kPrefsState`):
+
+| App | Keeps | NVS key |
+|---|---|---|
+| Memos | The memo open, by its id, or 0 for the list; in a memo, the cursor's place if it was being typed in, else the first line shown, each as a byte offset into the text, so it survives a new wrap (another font, held another way); whether it was typed in; the list's page | `as-memos`, 26 bytes |
+| Preferences | The panel last open, and whether its index was showing | `as-prefs`, 18 bytes |
+| The launcher | Its page, in memory and in the sleep record, as before: it is not an app | none |
+| The placeholder apps | Nothing | none |
+
+- **Written when the person leaves the app:** Home, another app (the
+  launcher's Options > Preferences from Memos), sleep, and Restart in
+  Preferences > Storage. Never while typing or paging, and only when
+  something changed, so NVS sees at most one write per app per change of
+  app. A memo is saved first, as leaving it always did.
+- **Read when it opens.** Memos opens the memo it was left in: with the
+  keyboard open, to be typed in at the cursor's place if it was being
+  typed in (else at its end, as any memo opened with the keyboard up);
+  with it closed, reading, on the page with the cursor's line, or on the
+  page that starts at the line first shown. Without a memo, the list's
+  page. A memo deleted since, or gone after Import or Restore, opens the
+  list; a place past the end of a text that Import or Restore shortened is
+  its end. Preferences opens on its panel, or its index.
+- **At a wake, one rule:** the sleep record decides the screen shown after
+  a wake from deep sleep ([power.md](power.md)); an app's state decides
+  only where that app opens when it is opened. Sleep writes both from the
+  same moment, so they agree.
+- **Logs.** The App: `ui: app state load app=memos memo=00000003
+  offset=144 typing=0 list_page=1 result=memo` (or `result=list`,
+  `result=missing`) as Memos opens, `ui: app state load app=prefs
+  panel=light index=0`, and `ui: app state save app=... changed=1 why=home`
+  (`why=app`, `sleep`, `restart`) as it is left. The firmware: `ui: app
+  state read app=memos key=as-memos bytes=26 result=loaded` at boot and
+  `ui: app state written app=memos key=as-memos bytes=26 ok=1` for each
+  write.
 
 ## Launcher label text
 

@@ -296,6 +296,14 @@ class App {
   // as any tap outside it does.
   Refresh runAction(ButtonAction a, bool fromBar);
   Refresh openApp(AppId id);
+  // Where each app was left (app_prefs.h, kind Unsaved): the app on screen
+  // records its place as the person leaves it (Home, another app, sleep,
+  // Restart), marking its record to save only when it changed; and opens
+  // there again. Logs "ui: app state save" and "ui: app state load".
+  void saveAppState(const char* why);
+  Refresh openMemosWhereLeft();
+  // Sets an app's state values; true, marking it to save, when one changed.
+  bool setAppState(int app, const uint32_t* values);
   Refresh openAlert(const char* title, const char* headline, const char* body);
   Refresh closeOverlay(const char* why);
   // Logs the light's settings after a change ("ui: light set").
@@ -601,6 +609,8 @@ class App {
   AppPrefs appPrefs_;
   uint32_t appPrefsChanged_ = 0;
   int memosPrefs_ = -1;  // Memos' place in appPrefs_
+  int memosState_ = -1;  // where Memos was left, in appPrefs_
+  int prefsState_ = -1;  // where Preferences was left
   int prefsApp_ = -1;    // the dialog's app, while open
   std::vector<uint32_t> prefsDraft_;  // its values, until OK
 

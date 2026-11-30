@@ -376,7 +376,8 @@ memos-sort-by: Created
 After the device's settings come each app's own preferences
 (`src/ui/app_prefs.h`), one `<app>-<key>: <choice>` line each, in the
 words its Preferences dialog shows: Memos' Font and Sort by. An app's
-state (an `Unsaved` spec) is never written here. Since the file is part of
+state (an `Unsaved` spec, such as where Memos was left) is never
+written here. Since the file is part of
 the snapshot's state hash, a change of an app's preferences alone is
 enough for a new snapshot.
 

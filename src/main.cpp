@@ -457,8 +457,11 @@ void saveSettings(const ui::Settings& s) {
 }
 
 // Each app's own preferences (ui/app_prefs.h): one NVS record per app,
-// "ap-<app>", beside the settings. A missing, damaged or unknown-version
-// record leaves that app at its defaults.
+// "ap-<app>", beside the settings, and each app's state, where it was left,
+// under "as-<app>". A missing, damaged or unknown-version record leaves
+// that app at its defaults. State is logged as "ui: app state read" and
+// "ui: app state written", the App's own "save" and "load" lines being
+// what it decided.
 ui::AppPrefs loadAppPrefs() {
   ui::AppPrefs p = ui::organizerAppPrefs();
   for (int a = 0; a < p.apps(); ++a) {
@@ -469,8 +472,9 @@ ui::AppPrefs loadAppPrefs() {
     if (len > 0 && len <= sizeof(buf)) got = nvs.getBytes(key.c_str(), buf, len);
     // A record too long for this build is read as damaged.
     const ui::AppPrefsLoad l = len > sizeof(buf) ? p.decode(a, buf, 1) : p.decode(a, buf, got);
-    Serial.printf("ui: app prefs load app=%s key=%s bytes=%u result=%s\n", p.spec(a).app, key.c_str(),
-                  static_cast<unsigned>(len), ui::appPrefsLoadName(l));
+    const bool state = p.spec(a).kind == ui::AppPrefsKind::Unsaved;
+    Serial.printf("ui: %s app=%s key=%s bytes=%u result=%s\n", state ? "app state read" : "app prefs load", p.spec(a).app,
+                  key.c_str(), static_cast<unsigned>(len), ui::appPrefsLoadName(l));
   }
   return p;
 }
@@ -483,8 +487,9 @@ void saveAppPrefs(const ui::AppPrefs& p, uint32_t changed) {
     p.encode(a, buf);
     const std::string key = ui::appPrefsKey(p.spec(a));
     const size_t n = nvs.putBytes(key.c_str(), buf.data(), buf.size());
-    Serial.printf("ui: app prefs saved app=%s key=%s bytes=%u ok=%d\n", p.spec(a).app, key.c_str(),
-                  static_cast<unsigned>(n), n == buf.size() ? 1 : 0);
+    const bool state = p.spec(a).kind == ui::AppPrefsKind::Unsaved;
+    Serial.printf("ui: %s app=%s key=%s bytes=%u ok=%d\n", state ? "app state written" : "app prefs saved", p.spec(a).app,
+                  key.c_str(), static_cast<unsigned>(n), n == buf.size() ? 1 : 0);
   }
 }
 

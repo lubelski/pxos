@@ -70,8 +70,28 @@ const MemoType kMemoTypes[kMemoFontCount] = {
     {&fonts::kRegular32, 64, 44, 37, 56, &fonts::kMedium32, &fonts::kBold32Digits, 72, 70, 84},
 };
 
-// The apps with preferences of their own (app_prefs.h).
-const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs};
+// Where each app was left (app_prefs.h, kind Unsaved): kept on the device
+// under "as-<app>", never in a snapshot, written when the person leaves
+// the app and read when it opens again.
+//   Memos: the memo open (its id, 0 for the list); in it, the cursor's
+//   place while typing, else the first line shown, each as a byte offset
+//   so it survives a new wrap; whether it was being typed in; and the
+//   list's page.
+//   Preferences: the panel last open, and whether its index was showing.
+// The launcher keeps its page in memory, as before; the placeholder apps
+// keep nothing.
+enum MemosState : int { kMemosStateMemo, kMemosStateOffset, kMemosStateTyping, kMemosStateListPage };
+constexpr AppPref kMemosStateList[] = {
+    {"memo", nullptr, nullptr, 0, 0}, {"offset", nullptr, nullptr, 0, 0},
+    {"typing", nullptr, nullptr, 0, 0}, {"list-page", nullptr, nullptr, 0, 0}};
+const AppPrefsSpec kMemosState = {"memos", nullptr, 1, kMemosStateList, 4, AppPrefsKind::Unsaved};
+enum PrefsState : int { kPrefsStatePanel, kPrefsStateIndex };
+constexpr AppPref kPrefsStateList[] = {{"panel", nullptr, nullptr, 0, 0}, {"index", nullptr, nullptr, 0, 1}};
+const AppPrefsSpec kPrefsState = {"prefs", nullptr, 1, kPrefsStateList, 2, AppPrefsKind::Unsaved};
+
+// The apps with preferences of their own (app_prefs.h), then the apps'
+// state.
+const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -428,6 +448,8 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
       storage_(storage),
       book_(store, legacyMemos, log) {
   memosPrefs_ = appPrefs_.find(kMemosPrefs.app);
+  memosState_ = appPrefs_.find(kMemosState.app, AppPrefsKind::Unsaved);
+  prefsState_ = appPrefs_.find(kPrefsState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   book_.setOrder(memoSort());
   const MemoBook::LoadReport r = book_.load();
@@ -997,6 +1019,7 @@ Refresh App::goHome() {
     return Refresh::None;
   }
   leaveMemo();
+  if (leavingApp) saveAppState("home");
   leaveSnapshots();
   dropImportQuestion();
   overlay_ = Overlay::None;
@@ -1089,25 +1112,101 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
 Refresh App::openApp(AppId id) {
   pressedCell_ = -1;
   overlay_ = Overlay::None;
+  log("ui: open app=%s", appName(id));
   switch (id) {
     case AppId::Memos:
-      screen_ = Screen::Memos;
-      memosPage_ = 0;
-      break;
+      return openMemosWhereLeft();
     case AppId::Prefs:
-      // The index; the panel last open is kept for the Panel menu's tick
-      // and the sleep record.
+      // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
-      prefsIndex_ = true;
+      prefsIndex_ = appPrefs_.get(prefsState_, kPrefsStateIndex) != 0;
+      prefsPanel_ = static_cast<PrefsPanel>(
+          std::min<uint32_t>(appPrefs_.get(prefsState_, kPrefsStatePanel), kPrefsPanelCount - 1));
       prefsPage_ = 0;
+      log("ui: app state load app=prefs panel=%s index=%d", kPrefsPanelLogNames[static_cast<int>(prefsPanel_)],
+          prefsIndex_ ? 1 : 0);
       break;
     default:
       screen_ = Screen::Placeholder;
       placeholder_ = id;
       break;
   }
-  log("ui: open app=%s", appName(id));
   return Refresh::Fast;
+}
+
+Refresh App::openMemosWhereLeft() {
+  const uint32_t id = appPrefs_.get(memosState_, kMemosStateMemo);
+  const uint32_t offset = appPrefs_.get(memosState_, kMemosStateOffset);
+  const bool typing = appPrefs_.get(memosState_, kMemosStateTyping) != 0;
+  screen_ = Screen::Memos;
+  const int listPages = std::max(1, (book_.count() + listRowsPerPage() - 1) / listRowsPerPage());
+  memosPage_ = static_cast<int>(std::min<uint32_t>(appPrefs_.get(memosState_, kMemosStateListPage),
+                                                   static_cast<uint32_t>(listPages - 1)));
+  // A memo deleted since, or gone after Import or Restore: the list.
+  const int i = id ? book_.indexOf(id) : -1;
+  const char* result = !id ? "list" : i < 0 ? "missing" : "memo";
+  log("ui: app state load app=memos memo=%08lx offset=%lu typing=%d list_page=%d result=%s",
+      static_cast<unsigned long>(id), static_cast<unsigned long>(offset), typing ? 1 : 0, memosPage_ + 1, result);
+  if (i < 0) return Refresh::Fast;
+  openMemo(i);
+  // The text may have changed since (Import, Restore): an offset past its
+  // end is its end.
+  const int at = static_cast<int>(std::min<uint32_t>(offset, static_cast<uint32_t>(draft_.size())));
+  if (kbOpen_) {
+    // Typed in again where the cursor was, or at the end as any memo
+    // opened with the keyboard up.
+    startEditing(typing ? at : static_cast<int>(draft_.size()));
+  } else if (typing) {
+    // Reading, on the page with the cursor's line, as closing the
+    // keyboard leaves it.
+    wrapDraft();
+    const int line = lineOfOffset(lines_, at);
+    viewPage_ = line < readRows() ? 0 : (line - readRows() + readStep()) / readStep();
+    viewPage_ = std::min(viewPage_, memoPages() - 1);
+  } else {
+    showFromOffset(at);
+  }
+  return Refresh::Fast;
+}
+
+bool App::setAppState(int app, const uint32_t* values) {
+  if (app < 0) return false;
+  bool changed = false;
+  for (int k = 0; k < appPrefs_.spec(app).count; ++k) changed |= appPrefs_.set(app, k, values[k]);
+  if (changed) appPrefsChanged_ |= 1u << app;
+  return changed;
+}
+
+void App::saveAppState(const char* why) {
+  switch (screen_) {
+    case Screen::Memos:
+    case Screen::MemoView: {
+      // In a memo: where it was, unless it was a new one left empty.
+      const bool inMemo = screen_ == Screen::MemoView && draftId_ != 0;
+      const bool typing = inMemo && editing();
+      const uint32_t v[4] = {inMemo ? draftId_ : 0,
+                             static_cast<uint32_t>(!inMemo ? 0 : typing ? cursor_ : firstShownOffset()),
+                             typing ? 1u : 0u, static_cast<uint32_t>(memosPage_)};
+      const bool changed = setAppState(memosState_, v);
+      log("ui: app state save app=memos memo=%08lx offset=%lu typing=%d list_page=%d changed=%d why=%s",
+          static_cast<unsigned long>(v[0]), static_cast<unsigned long>(v[1]), typing ? 1 : 0, memosPage_ + 1,
+          changed ? 1 : 0, why);
+      return;
+    }
+    case Screen::Prefs:
+    case Screen::Snapshots: {
+      // Restore's list belongs to the Storage panel.
+      const bool index = screen_ == Screen::Prefs && prefsIndex_;
+      const PrefsPanel panel = screen_ == Screen::Snapshots ? PrefsPanel::Storage : prefsPanel_;
+      const uint32_t v[2] = {static_cast<uint32_t>(panel), index ? 1u : 0u};
+      const bool changed = setAppState(prefsState_, v);
+      log("ui: app state save app=prefs panel=%s index=%d changed=%d why=%s",
+          kPrefsPanelLogNames[static_cast<int>(panel)], index ? 1 : 0, changed ? 1 : 0, why);
+      return;
+    }
+    default:
+      return;  // the launcher keeps its page in memory; the placeholders keep nothing
+  }
 }
 
 Refresh App::openAlert(const char* title, const char* headline, const char* body) {
@@ -1152,6 +1251,7 @@ Refresh App::menuItem(int menu, int item) {
     // Preferences from another app leaves that app: a full refresh.
     const bool leavingApp = screen_ != Screen::Launcher && screen_ != Screen::Prefs && screen_ != Screen::Snapshots;
     leaveMemo();
+    if (leavingApp) saveAppState("app");
     leaveSnapshots();
     openApp(AppId::Prefs);
     if (leavingApp) return fullRefresh();
@@ -2855,6 +2955,7 @@ Refresh App::tapConfirmRestart(int x, int y) {
   if (kConfirmCancel.contains(x, y)) return closeOverlay("cancel");
   if (!kConfirmAction.contains(x, y)) return Refresh::None;
   log("ui: restart requested");
+  saveAppState("restart");
   restartRequested_ = true;
   return closeOverlay("restart");
 }
@@ -2955,6 +3056,8 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   // Anywhere else, the keyboard closes and the screen takes its full
   // height again.
   if (kbOpen_) closeKeyboard("sleep");
+  // Where the app on screen was, as a wake from deep sleep restores it.
+  saveAppState("sleep");
   flickActive_ = false;
   sleepClock_ = clockMs(nowMs) / 1000;
   sleepClockKnown_ = clockKnown_;

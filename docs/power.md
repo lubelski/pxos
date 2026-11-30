@@ -40,7 +40,10 @@ in the SDK and the framework, and the text says which.
   the firmware boots, reads where it was from RTC memory, and goes straight
   back: the launcher's page, the memo list's page, a memo on the page it
   was read on with the keyboard closed, Preferences' index or one of its
-  panels, or a placeholder app. A memo deleted since opens the list. The boot skips the
+  panels, or a placeholder app. The sleep record decides that screen; each
+  app's own record of where it was left, written as it goes to sleep,
+  decides where an app opens later
+  ([launcher.md](launcher.md#where-each-app-was-left)). A memo deleted since opens the list. The boot skips the
   card check.
 - **Auto-sleep.** Preferences > General has an "Auto-sleep" row: 1, 2, 5
   and 10 minutes, and Never. The default is 2 minutes. Any touch or button

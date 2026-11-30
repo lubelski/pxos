@@ -2504,6 +2504,9 @@ void test_memo_new_and_delete() {
   // A full or missing store: the memo stays in memory and an alert says so.
   store.files.failAll = true;
   r.openMemos();
+  // Memos reopens in the memo it was left in, typing: Done goes to the list.
+  CHECK(r.at("screen=memo:9/9 page=1/1 overlay=none kb=letters"));
+  r.tap(80, 426);
   r.tap(200, 64 + 30);
   r.tap(300, kMemoRowY(7));
   r.type("x");
@@ -2795,8 +2798,6 @@ KeyAt keyIn(keyboard::Layout l, keyboard::KeyKind kind, char c = 0) {
   }
   return {0, 0};
 }
-// The New button above the keyboard, where a memo's Done is.
-constexpr int kNewAboveKeyboardX = 81, kNewAboveKeyboardY = 426;
 
 // The Keyboard control opens the keyboard on any screen, the screen above
 // it laid out in the 400 px left, and closes it again. The launcher jumps
@@ -2878,7 +2879,11 @@ void test_keyboard_anywhere() {
   CHECK(r.where() == "screen=launcher page=1/2 overlay=none kb=letters");
   r.tap(kCell(2), kRow(2));
   r.after();
-  CHECK(r.tap(kNewAboveKeyboardX, kNewAboveKeyboardY) == Refresh::Fast);
+  // Memos reopens in the memo it was left in, to be typed in; Record > New
+  // Memo starts another.
+  CHECK(r.where() == "screen=memo:6/10 page=1/1 overlay=none kb=letters");
+  r.tap(kBarMenu, kBarY);
+  CHECK(r.tap(100, 54 + 6 + 30) == Refresh::Fast);
   CHECK(r.where() == "screen=memo:11/11 page=1/1 overlay=none kb=letters");
   r.key(Key::BottomButton);  // an empty memo is thrown away
 
@@ -5073,10 +5078,14 @@ void test_app_prefs() {
   CHECK(applyAppPrefsText(none.data(), none.size(), kept) && kept == back);
   CHECK(!applyAppPrefsText("memos\n", 6, kept));
 
-  // The organizer's own list: Memos. No app's lines can be taken for a
-  // device setting's, or the other way round.
+  // The organizer's own list: Memos' preferences, then Memos' and
+  // Preferences' state. No app's lines can be taken for a device
+  // setting's, or the other way round.
   const AppPrefs org = organizerAppPrefs();
-  CHECK(org.apps() == 1 && org.find("memos") == 0);
+  CHECK(org.apps() == 3 && org.find("memos") == 0);
+  CHECK(org.find("memos", AppPrefsKind::Unsaved) == 1 && org.find("prefs", AppPrefsKind::Unsaved) == 2);
+  CHECK(org.find("prefs") == -1);
+  CHECK(appPrefsKey(org.spec(1)) == "as-memos" && appPrefsKey(org.spec(2)) == "as-prefs");
   const std::string device = settingsText(Settings::defaults());
   for (int a = 0; a < org.apps(); ++a) {
     CHECK(appPrefsKey(org.spec(a)).size() <= 15);  // NVS keys
@@ -5901,6 +5910,234 @@ void test_prefs_index() {
   CHECK(homeW[0] == homeW[1] && homeH[0] == homeH[1] && homeW[0] == 42 && homeH[0] == 38);
 }
 
+// Every app reopens where it was left (app_prefs.h, kind Unsaved): written
+// as the person leaves it, and only when it changed.
+int stateWrites = 0;  // NVS writes the firmware would make: one per app whose state changed
+uint32_t takeStateWrites(Rig& r) {
+  const uint32_t c = r.app.takeAppPrefsChanged();
+  for (int a = 0; a < 32; ++a) stateWrites += (c >> a) & 1;
+  return c;
+}
+
+// Preferences > Storage: Preferences opens where it was left, the index at
+// first.
+void openStorageWhereLeft(Rig& r) {
+  r.tap(kCell(0), kRow(3));
+  r.after();
+  if (r.at("screen=prefs:index")) r.panel("Storage");
+}
+
+void test_apps_reopen() {
+  TestStore store;
+  MemoRig r(&store);
+  const int memosState = r.app.appPrefs().find("memos", AppPrefsKind::Unsaved);
+  const int prefsState = r.app.appPrefs().find("prefs", AppPrefsKind::Unsaved);
+  CHECK(memosState == 1 && prefsState == 2);
+  const uint32_t memosBit = 1u << memosState, prefsBit = 1u << prefsState;
+  stateWrites = 0;
+
+  // Nothing stored: Memos opens on its list's first page.
+  r.openMemos();
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
+  CHECK(logged("ui: app state load app=memos memo=00000000 offset=0 typing=0 list_page=1 result=list"));
+  // The long memo (3, three pages), on page 2, then Home: one write.
+  CHECK(r.tap(200, 64 + 62 * 2 + 30) == Refresh::Fast);
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
+  CHECK(takeStateWrites(r) == 0);  // nothing while in the app
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(logged("ui: app state save app=memos memo=00000003 "));
+  CHECK(logged(" changed=1 why=home"));
+  CHECK(takeStateWrites(r) == memosBit && stateWrites == 1);
+  CHECK(r.app.appPrefs().get(memosState, 0) == 3 && r.app.appPrefs().get(memosState, 2) == 0);
+  // Back on that page; left as it was, nothing to write.
+  r.openMemos();
+  CHECK(r.at("screen=memo:3/9 page=2/3 overlay=none"));
+  CHECK(logged(" result=memo"));
+  r.key(Key::BottomButton);
+  CHECK(takeStateWrites(r) == 0 && stateWrites == 1);
+
+  // Typing: the cursor's place, written on leaving and not before.
+  r.openMemos();
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);  // at the end
+  r.type(" ok");
+  CHECK(takeStateWrites(r) == 0);
+  r.key(Key::BottomButton);
+  CHECK(takeStateWrites(r) == memosBit && stateWrites == 2);
+  CHECK(r.app.appPrefs().get(memosState, 2) == 1);
+  std::string body;
+  store.stored(3, &body);
+  CHECK(r.app.appPrefs().get(memosState, 1) == body.size());
+  // With the keyboard still open it opens to be typed in, where it was.
+  r.openMemos();
+  CHECK(r.where() == "screen=memo:3/9 page=1/1 overlay=none kb=letters");
+  CHECK(logged("typing=1 list_page=1 result=memo"));
+  r.key(Key::BottomButton);
+  CHECK(takeStateWrites(r) == 0);
+  // With it closed, reading, on the page with the cursor's line: the last.
+  r.tap(kBarKeyboard, kBarY);
+  r.openMemos();
+  CHECK(r.at("screen=memo:3/9 page=3/3 overlay=none kb=off"));
+  // Done goes to the list; another app from its menu leaves Memos too.
+  r.tap(80, 676);
+  CHECK(r.at("screen=memos page=1/1"));
+  r.tap(kBarMenu, kBarY);
+  r.tap(338, 26);  // Options
+  r.key(Key::BottomButton);  // closes the menu and leaves
+  CHECK(takeStateWrites(r) == memosBit && r.app.appPrefs().get(memosState, 0) == 0);
+  CHECK(logged("ui: app state save app=memos memo=00000000 offset=0 typing=0 list_page=1 changed=1 why=home"));
+
+  // The list's page, above the keyboard: five rows, two pages.
+  r.tap(kBarKeyboard, kBarY);
+  r.openMemos();
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=2/2"));
+  r.key(Key::BottomButton);
+  CHECK(takeStateWrites(r) == memosBit && r.app.appPrefs().get(memosState, 3) == 1);
+  r.openMemos();
+  CHECK(r.at("screen=memos page=2/2 overlay=none kb=letters"));
+  r.tap(kBarKeyboard, kBarY);
+  CHECK(r.at("screen=memos page=1/1"));  // the first memo shown, 6, is on page 1 at full height
+  r.key(Key::BottomButton);
+  takeStateWrites(r);
+
+  // Preferences: the index at first, then the panel last open; Done's index.
+  r.tap(kCell(0), kRow(3));
+  r.after();
+  CHECK(r.at("screen=prefs:index"));
+  CHECK(logged("ui: app state load app=prefs panel=general index=1"));
+  r.panel("Light");
+  r.key(Key::BottomButton);
+  CHECK(takeStateWrites(r) == prefsBit);
+  CHECK(logged("ui: app state save app=prefs panel=light index=0 changed=1 why=home"));
+  r.tap(kCell(0), kRow(3));
+  r.after();
+  CHECK(r.at("screen=prefs:light page=1/1 overlay=none"));
+  CHECK(r.tap(81, 676) == Refresh::Fast);  // Done
+  CHECK(r.at("screen=prefs:index"));
+  r.key(Key::BottomButton);
+  CHECK(takeStateWrites(r) == prefsBit);
+  r.tap(kCell(0), kRow(3));
+  r.after();
+  CHECK(r.at("screen=prefs:index"));
+  CHECK(r.app.appPrefs().get(prefsState, 0) == 5);  // Light, still the last panel
+  // Sleep on a panel writes it too, and the sleep record agrees.
+  r.panel("Keyboard");
+  r.app.sleep(r.t, 80);
+  CHECK(takeStateWrites(r) == prefsBit);
+  CHECK(logged("ui: app state save app=prefs panel=keyboard index=0 changed=1 why=sleep"));
+  const ResumeState rs = r.app.resumeState(r.t);
+  CHECK(rs.screen == 3 && rs.prefsPanel == 4 && !rs.prefsIndex);
+  r.app.wake(r.t + 1000, r.app.clockMs(r.t));
+  // A placeholder app keeps nothing.
+  r.key(Key::BottomButton);
+  takeStateWrites(r);
+  r.tap(kCell(0), kRow(0));  // Calc
+  r.after();
+  r.key(Key::BottomButton);
+  CHECK(takeStateWrites(r) == 0);
+
+  // Across a restart: the records as NVS holds them load into a new App.
+  {
+    r.openMemos();
+    r.tap(200, 64 + 62 * 2 + 30);
+    r.tap(kBarDown, kBarY);
+    r.key(Key::BottomButton);
+    takeStateWrites(r);
+    AppPrefs nvs = organizerAppPrefs();
+    std::vector<uint8_t> bytes;
+    for (int a = 0; a < nvs.apps(); ++a) {
+      r.app.appPrefs().encode(a, bytes);
+      CHECK(nvs.decode(a, bytes.data(), bytes.size()) == AppPrefsLoad::Loaded);
+    }
+    CHECK(nvs == r.app.appPrefs());
+    MemoRig q(&store);
+    q.app.setAppPrefs(nvs);
+    CHECK(q.app.takeAppPrefsChanged() == 0);  // as loaded: nothing to save
+    q.openMemos();
+    CHECK(q.at("screen=memo:3/9 page=2/3"));
+    q.key(Key::BottomButton);
+    q.tap(kCell(0), kRow(3));
+    q.after();
+    CHECK(q.at("screen=prefs:keyboard"));
+    // A memo deleted since: the list, on the page it was on.
+    AppPrefs gone = nvs;
+    gone.set(memosState, 0, 77);
+    MemoRig g(&store);
+    g.app.setAppPrefs(gone);
+    g.openMemos();
+    CHECK(g.at("screen=memos page=1/1 overlay=none"));
+    CHECK(logged("ui: app state load app=memos memo=0000004d offset="));
+    CHECK(logged(" result=missing"));
+  }
+}
+
+// Import and Restore change the memos under a state that names one: the
+// memo opens with its new text, or the list when it is gone.
+void test_apps_reopen_after_import_and_restore() {
+  TestStore store;
+  TestStorage st(fake_card::Mode::Fat32, &store);
+  MemoRig r(&store, &st);
+  settingsApp = &r.app;
+  st.boot();  // snapshot 1: the nine memos
+  // The first memo, typed in at its end, then left.
+  r.openMemos();
+  r.tap(200, 64 + 30);
+  CHECK(r.at("screen=memo:1/9"));
+  r.tap(kBarKeyboard, kBarY);
+  r.key(Key::BottomButton);
+  r.tap(kBarKeyboard, kBarY);
+  const uint32_t offset = r.app.appPrefs().get(1, 1);
+  CHECK(r.app.appPrefs().get(1, 0) == 1 && offset > 10);
+  // On a computer, its file cut to one short line; Import.
+  const std::string first = "/x4-pro-organizer/memos/00000001.txt";
+  std::string file(st.fake.files[first].begin(), st.fake.files[first].end());
+  file = file.substr(0, file.find("\n\n") + 2) + "Milk";
+  st.fake.files[first].assign(file.begin(), file.end());
+  openStorageWhereLeft(r);
+  r.tap(kScrollDownX, kScrollDownY);
+  r.tap(kStoreImport.x, kStoreImport.y);
+  r.pump(st);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_import"));
+  r.tap(107, 572);
+  r.pump(st);
+  CHECK(store.memos.at(0).body == "Milk");
+  r.tap(110, 660);
+  r.key(Key::BottomButton);
+  // The memo opens with its new text, on the page with the place it was
+  // left at, which is past its end now: its end.
+  r.openMemos();
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=off"));
+  CHECK(logged(" result=memo"));
+  // A new memo, left; then Restore of the boot's snapshot removes it.
+  r.tap(kBarMenu, kBarY);
+  r.tap(100, 54 + 6 + 30);  // Record > New Memo
+  r.type("Temp");
+  r.key(Key::BottomButton);
+  const uint32_t temp = r.app.appPrefs().get(1, 0);
+  CHECK(temp != 0 && store.memos.indexOf(temp) >= 0);
+  r.tap(kBarKeyboard, kBarY);
+  openStorageWhereLeft(r);
+  CHECK(r.at("screen=prefs:storage page=1/2"));  // the panel it was left on
+  r.tap(kScrollDownX, kScrollDownY);
+  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.pump(st);
+  CHECK(r.at("screen=restore"));
+  // The boot's, the only one: Import found the store as the boot left it
+  // and took none.
+  CHECK(r.tap(200, 64 + 31) == Refresh::Fast);
+  CHECK(logged("ui: alert open title=\"Restore\" number=1"));
+  r.tap(107, 572);
+  r.pump(st);
+  CHECK(store.memos.indexOf(temp) < 0);
+  r.tap(110, 660);
+  r.key(Key::BottomButton);
+  r.openMemos();
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
+  CHECK(logged(" result=missing"));
+  settingsApp = nullptr;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -5969,6 +6206,8 @@ int main(int argc, char** argv) {
   test_memo_list_orders();
   test_app_prefs_restore();
   test_memos_preferences_turned();
+  test_apps_reopen();
+  test_apps_reopen_after_import_and_restore();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
