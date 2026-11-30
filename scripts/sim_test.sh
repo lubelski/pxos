@@ -136,6 +136,7 @@ for mode in mono gray4; do
   runin $mode $bin ui-keyboard-options
   runin $mode $bin ui-bar-slots
   runin $mode $bin ui-full-refresh
+  runin $mode $bin ui-turned
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-general set-time prefs-text text-size-popup \
@@ -152,6 +153,11 @@ for mode in mono gray4; do
   same "$mode/text-default-launcher.png" "ui-$mode-launcher-page1.png"
   # Full refresh redraws the screen as it was.
   same "$mode/memo-bar-full-refresh-after.png" "ui-$mode-memo-bar-full-refresh.png"
+  # Turned, the simulator saves the screen as the reader holds it, 800 x 480,
+  # and it equals the host test's turned render.
+  for shot in turned-prefs-general turned-launcher-page1 turned-launcher-page2 turned-memos; do
+    same "$mode/$shot.png" "ui-$mode-$shot.png"
+  done
 done
 # Preferences > Storage, once per model microSD card (x4sim --sd-card).
 for card in fat32 none exfat read-fail write-fail; do
@@ -205,6 +211,8 @@ count mono/ui-memo-new-delete.err 'quit full_refreshes=2 fast_refreshes=29 async
 # Full refresh: at boot, on leaving Preferences, then once from bar slot 3
 # and once from the left button, on the same screen.
 count mono/ui-full-refresh.err 'quit full_refreshes=4 fast_refreshes=11 async_refreshes=15$' 1
+# Turned: at boot, on choosing Right edge up, and on going home.
+count mono/ui-turned.err 'quit full_refreshes=3 fast_refreshes=7 async_refreshes=10$' 1
 # Gray4 shows each frame as a 1-bit base plus one 4-level pass.
 count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 gray_passes=9$' 1
 count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13 gray_passes=15$' 1

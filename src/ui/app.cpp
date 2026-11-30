@@ -1849,7 +1849,8 @@ App::EditorView App::editorView() const {
   v.total = static_cast<int>(lines_.size());
   v.cursorRow = lineOfOffset(lines_, cursor_) - editTop_;
   v.cursor = cursor_;
-  for (int r = 0; r < editRows(); ++r) {
+  const int rows = editRows();
+  for (int r = 0; r < rows; ++r) {
     const int l = editTop_ + r;
     if (l < v.total) {
       const TextLine& t = lines_[static_cast<size_t>(l)];
@@ -1862,12 +1863,13 @@ App::EditorView App::editorView() const {
 Refresh App::editorRefresh(const EditorView& before) {
   const EditorView after = editorView();
   bool same = after.top == before.top && after.total == before.total && after.cursor == before.cursor;
-  for (int r = 0; r < editRows(); ++r) same = same && after.rows[r] == before.rows[r];
+  const int rows = editRows();
+  for (int r = 0; r < rows; ++r) same = same && after.rows[r] == before.rows[r];
   if (same) return Refresh::None;
   // Only the cursor's row may differ, and the cursor must stay on it.
   bool oneRow = after.top == before.top && after.total == before.total && after.cursorRow == before.cursorRow &&
-                after.cursorRow >= 0 && after.cursorRow < editRows();
-  for (int r = 0; r < editRows(); ++r)
+                after.cursorRow >= 0 && after.cursorRow < rows;
+  for (int r = 0; r < rows; ++r)
     if (r != after.cursorRow) oneRow = oneRow && after.rows[r] == before.rows[r];
   char time[8];
   formatShortTime(now(nowMs_), time, sizeof(time));

@@ -1885,9 +1885,9 @@ struct MemoRig : Rig {
   void show() {
     Surface k = kept.surface(mode);
     const Rect drawn = app.draw(k, t, true);
-    if (drawn.h < kScreenH) {
+    if (drawn.h < k.height()) {
       ++lineDraws;
-      CHECK(drawn.x == 0 && drawn.w == kScreenW && drawn.h == 56 && drawn.y % 8 == 0);
+      CHECK(drawn.x == 0 && drawn.w == screenWidth(app.orientation()) && drawn.h == 56 && drawn.y % 8 == 0);
     }
     Surface w = whole.surface(mode);
     app.draw(w, t);
@@ -2926,6 +2926,373 @@ void test_full_refresh() {
   renderBoth(r.app, r.t, "memo-typing-bar-full-refresh");
 }
 
+// --- Turned (docs/orientation.md) -------------------------------------------
+
+// The transform: every corner of the screen, held each way, to the portrait
+// frame the touch controller reports in and the panel the display draws,
+// and back.
+void test_orientation_transform() {
+  using O = Orientation;
+  CHECK(screenWidth(O::Upright) == 480 && screenHeight(O::Upright) == 800);
+  CHECK(screenWidth(O::RightEdgeUp) == 800 && screenHeight(O::RightEdgeUp) == 480);
+  CHECK(screenWidth(O::RightEdgeDown) == 800 && screenHeight(O::RightEdgeDown) == 480);
+  // Right edge up: the reader's top-left is the device's top-right corner
+  // (portrait 479, 0), their top-right its bottom-right (479, 799), with
+  // the bar; the screen is the panel's own frame.
+  struct Corner {
+    O o;
+    Point screen, portrait, panel;
+  };
+  const Corner corners[] = {
+      {O::Upright, {0, 0}, {0, 0}, {0, 479}},
+      {O::Upright, {479, 0}, {479, 0}, {0, 0}},
+      {O::Upright, {0, 799}, {0, 799}, {799, 479}},
+      {O::Upright, {479, 799}, {479, 799}, {799, 0}},
+      {O::RightEdgeUp, {0, 0}, {479, 0}, {0, 0}},
+      {O::RightEdgeUp, {799, 0}, {479, 799}, {799, 0}},
+      {O::RightEdgeUp, {0, 479}, {0, 0}, {0, 479}},
+      {O::RightEdgeUp, {799, 479}, {0, 799}, {799, 479}},
+      // Right edge down: the reader's top-left is the device's bottom-left
+      // (0, 799), by the bar; their bottom-right its top-right (479, 0).
+      {O::RightEdgeDown, {0, 0}, {0, 799}, {799, 479}},
+      {O::RightEdgeDown, {799, 0}, {0, 0}, {0, 479}},
+      {O::RightEdgeDown, {0, 479}, {479, 799}, {799, 0}},
+      {O::RightEdgeDown, {799, 479}, {479, 0}, {0, 0}},
+  };
+  for (const Corner& c : corners) {
+    CHECK(screenToPortrait(c.o, c.screen.x, c.screen.y) == c.portrait);
+    CHECK(portraitToScreen(c.o, c.portrait.x, c.portrait.y) == c.screen);
+    CHECK(screenToPanel(c.o, c.screen.x, c.screen.y) == c.panel);
+  }
+  // Every pixel goes there and back, and no two land on one.
+  for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown}) {
+    std::vector<uint8_t> hit(static_cast<size_t>(kPanelW) * kPanelH, 0);
+    int bad = 0;
+    for (int y = 0; y < screenHeight(o); ++y)
+      for (int x = 0; x < screenWidth(o); ++x) {
+        const Point p = screenToPortrait(o, x, y);
+        const Point b = portraitToScreen(o, p.x, p.y);
+        const Point n = screenToPanel(o, x, y);
+        bad += !(b.x == x && b.y == y) || p.x < 0 || p.x >= 480 || p.y < 0 || p.y >= 800;
+        bad += hit[static_cast<size_t>(n.y) * kPanelW + n.x]++ != 0;
+      }
+    CHECK(bad == 0);
+  }
+  // A pixel drawn at each corner reaches the panel there: presentMono and
+  // the PNG writers go through the same transform.
+  for (const Corner& c : corners) {
+    Screen sc;
+    Surface f = sc.surface(RenderMode::Mono);
+    f.setOrientation(c.o);
+    f.clear(kWhite);
+    f.fill({c.screen.x, c.screen.y, 1, 1}, kBlack);
+    std::vector<uint8_t> frame(kFrameBytes, 0xFF);
+    presentMono(f, frame.data(), kWidthBytes);
+    int black = 0;
+    for (uint8_t b : frame) black += 8 - __builtin_popcount(b);
+    CHECK(black == 1);
+    CHECK(!(frame[static_cast<size_t>(c.panel.y) * kWidthBytes + c.panel.x / 8] & (0x80 >> (c.panel.x & 7))));
+    // The gray planes too: black is (0, 0).
+    std::vector<uint8_t> base(kFrameBytes), lsb(kFrameBytes), msb(kFrameBytes);
+    presentGray(f, base.data(), lsb.data(), msb.data(), kWidthBytes);
+    CHECK(base == frame);
+  }
+  // A band presented alone writes what a whole present writes there.
+  for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown}) {
+    Screen sc;
+    Surface f = sc.surface(RenderMode::Mono);
+    f.setOrientation(o);
+    for (int y = 0; y < f.height(); ++y)
+      for (int x = 0; x < f.width(); ++x) f.fill({x, y, 1, 1}, ((x * 7 + y * 13) % 5) ? kWhite : kBlack);
+    std::vector<uint8_t> whole(kFrameBytes), part(kFrameBytes, 0xAA);
+    presentMono(f, whole.data(), kWidthBytes);
+    const Rect band = {0, 120, f.width(), 56};
+    presentMono(f, part.data(), kWidthBytes, band);
+    const Rect n = panelRect(o, band);
+    int bad = 0;
+    for (int y = n.y; y < n.bottom(); ++y)
+      for (int b = n.x / 8; b < (n.right() + 7) / 8; ++b)
+        bad += part[static_cast<size_t>(y) * kWidthBytes + b] != whole[static_cast<size_t>(y) * kWidthBytes + b];
+    CHECK(bad == 0);
+    // Turned, the band runs along the panel's x axis, its ends on bytes.
+    if (turned(o)) CHECK(n.x == 0 && n.w == 800 && n.h == 56);
+  }
+  CHECK(panelRect(O::Upright, {0, 80, 480, 56}).x == 80 && panelRect(O::Upright, {0, 80, 480, 56}).w == 56);
+  CHECK(panelRect(O::RightEdgeDown, {0, 80, 800, 56}).y == 480 - 136);
+}
+
+// A tap at screen point (x, y) as the reader sees it: the touch controller
+// reports it in portrait coordinates.
+Refresh tapSeen(Rig& r, int x, int y) {
+  const Point p = screenToPortrait(r.app.orientation(), x, y);
+  return r.tap(p.x, p.y);
+}
+
+Settings heldAs(Orientation o) {
+  Settings s = Settings::defaults();
+  s.orientation = o;
+  if (turned(o)) s.lastTurned = o;
+  return s;
+}
+
+// The turned bar: slot 1 at the top, 96 px a slot by default, icons upright;
+// right edge down puts it at the reader's left.
+void test_turned_bar_and_launcher() {
+  using A = ButtonAction;
+  using O = Orientation;
+  Rig r(heldAs(O::RightEdgeUp));
+  CHECK(r.at("screen=launcher page=1/2 overlay=none held=right_edge_up"));
+  renderBoth(r.app, r.t, "turned-launcher-page1");
+  // Slots run top to bottom: Menu, Keyboard, Time, Up, Down.
+  CHECK(tapSeen(r, 760, 48) == Refresh::Fast);
+  CHECK(logged("ui: bar slot=1 action=\"Menu\""));
+  CHECK(r.at("screen=launcher page=1/2 overlay=menu"));
+  renderBoth(r.app, r.t, "turned-launcher-menu");
+  CHECK(tapSeen(r, 760, 48) != Refresh::None);
+  CHECK(tapSeen(r, 760, 432) == Refresh::Fast);  // slot 5: Down
+  CHECK(logged("ui: bar slot=5 action=\"Down\""));
+  CHECK(r.at("screen=launcher page=2/2"));
+  renderBoth(r.app, r.t, "turned-launcher-page2");
+  CHECK(tapSeen(r, 760, 336) == Refresh::Fast);  // slot 4: Up
+  CHECK(r.at("screen=launcher page=1/2"));
+  // 6 across in cells of 115, 3 rows of 131 from y 56: Memos is the 11th.
+  CHECK(tapSeen(r, 4 * 115 + 57, 56 + 131 + 60) == Refresh::Fast);
+  CHECK(logged("ui: press app=Memos"));
+  r.after();
+  CHECK(r.at("screen=memos page=1/2 overlay=none held=right_edge_up"));
+  renderBoth(r.app, r.t, "turned-memos");
+  // The list's scroll arrows sit at the area's right, by the bar.
+  CHECK(tapSeen(r, 706, 470) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=2/2"));
+
+  // Four and six slots: 120 and 80 px tall.
+  Settings six = heldAs(O::RightEdgeUp);
+  six.barSlots = 6;
+  six.buttons[static_cast<int>(Control::BarSlot6)] = A::Rotation;
+  Rig r6(six);
+  renderBoth(r6.app, r6.t, "turned-launcher-6-slots");
+  CHECK(chrome::deviceBarSlot(5, 6, O::RightEdgeUp).y == 400 && chrome::deviceBarSlot(5, 6, O::RightEdgeUp).h == 80);
+  CHECK(tapSeen(r6, 760, 479) == Refresh::Full);  // slot 6, the bottom: Rotation
+  CHECK(logged("ui: bar slot=6 action=\"Rotation\""));
+  CHECK(r6.at("screen=launcher page=1/2 overlay=none"));
+  CHECK(r6.app.orientation() == O::Upright);
+
+  // Every action's icon, turned, stays clear of an 80 x 80 slot's edges.
+  for (int a = 0; a < kButtonActionCount; ++a) {
+    Settings s = heldAs(O::RightEdgeUp);
+    s.barSlots = 6;
+    for (int k = 0; k < 6; ++k) s.buttons[static_cast<int>(barSlot(k))] = static_cast<A>(a);
+    s.buttons[static_cast<int>(Control::BottomButton)] = A::Home;
+    const App app(s, 1000, collect);
+    Screen sc;
+    Surface f = sc.surface(RenderMode::Mono);
+    app.draw(f, 1000);
+    int edge = 0, inside = 0;
+    for (int y = 0; y < 480; ++y)
+      for (int x = 720; x < 800; ++x) {
+        const bool white = f.at(x, y) >= 0x80;
+        const int fromEdge = y % 80;
+        if (fromEdge < 4 || fromEdge >= 76 || x < 724 || x >= 796) edge += white;
+        inside += white;
+      }
+    CHECK(edge == 0);
+    CHECK((inside == 0) == (static_cast<A>(a) == A::Nothing));
+  }
+  Settings icons = heldAs(O::RightEdgeUp);
+  icons.barSlots = 6;
+  const A all[6] = {A::Home, A::Scroll, A::FullRefresh, A::Rotation, A::Up, A::Down};
+  for (int k = 0; k < 6; ++k) icons.buttons[static_cast<int>(barSlot(k))] = all[k];
+  renderBoth(App(icons, 1000, collect), 1000, "turned-bar-icons");
+  Settings upIcons = icons;
+  upIcons.orientation = O::Upright;
+  renderBoth(App(upIcons, 1000, collect), 1000, "bar-6-slots-new-icons");
+
+  // Right edge down: the bar at the reader's left, slot 1 at the top, the
+  // area beside it; the same launcher, moved 80 px.
+  Rig d(heldAs(O::RightEdgeDown));
+  renderBoth(d.app, d.t, "turned-down-launcher-page1");
+  CHECK(tapSeen(d, 40, 432) == Refresh::Fast);  // slot 5: Down
+  CHECK(d.at("screen=launcher page=2/2 overlay=none held=right_edge_down"));
+  CHECK(tapSeen(d, 40, 336) == Refresh::Fast);
+  CHECK(tapSeen(d, 80 + 4 * 115 + 57, 56 + 131 + 60) == Refresh::Fast);
+  CHECK(logged("ui: press app=Memos"));
+  {
+    // The area drawn right edge down is the area drawn right edge up, 80
+    // px across.
+    Rig u(heldAs(O::RightEdgeUp));
+    Screen su, sd;
+    Surface fu = su.surface(RenderMode::Mono), fd = sd.surface(RenderMode::Mono);
+    u.app.draw(fu, u.t);
+    Rig d2(heldAs(O::RightEdgeDown));
+    d2.app.draw(fd, u.t);
+    int bad = 0;
+    for (int y = 0; y < 480; ++y)
+      for (int x = 0; x < 720; ++x) bad += fu.at(x, y) != fd.at(x + 80, y);
+    for (int y = 0; y < 480; ++y)
+      for (int x = 0; x < 80; ++x) bad += fu.at(x + 720, y) != fd.at(x, y);
+    CHECK(bad == 0);
+  }
+}
+
+// Rotation and Preferences > General > Orientation: one full refresh each
+// time, the same screen after it.
+void test_rotation() {
+  using A = ButtonAction;
+  using O = Orientation;
+  const Settings d = Settings::defaults();
+  CHECK(d.orientation == O::Upright && d.lastTurned == O::RightEdgeUp);
+  for (int c = 0; c < kControlCount; ++c) CHECK(d.buttons[c] != A::Rotation);
+  CHECK(std::strcmp(buttonActionName(A::Rotation), "Rotation") == 0);
+  CHECK(rotated(d) == O::RightEdgeUp);
+  Settings s = d;
+  CHECK(setOrientation(s, O::RightEdgeDown) == SetResult::Changed);
+  CHECK(s.lastTurned == O::RightEdgeDown && rotated(s) == O::Upright);
+  CHECK(setOrientation(s, O::Upright) == SetResult::Changed);
+  CHECK(s.lastTurned == O::RightEdgeDown && rotated(s) == O::RightEdgeDown);
+  CHECK(setOrientation(s, O::Upright) == SetResult::Unchanged);
+
+  // The side buttons: right edge up they trade, right edge down they do not.
+  CHECK(controlForKey(Key::LeftButton, O::Upright) == Control::LeftButton);
+  CHECK(controlForKey(Key::RightButton, O::RightEdgeUp) == Control::LeftButton);
+  CHECK(controlForKey(Key::LeftButton, O::RightEdgeUp) == Control::RightButton);
+  CHECK(controlForKey(Key::LeftButton, O::RightEdgeDown) == Control::LeftButton);
+  CHECK(controlForKey(Key::BottomButton, O::RightEdgeUp) == Control::BottomButton);
+  CHECK(std::strcmp(controlLabel(Control::LeftButton, O::RightEdgeUp), "Upper button:") == 0);
+  CHECK(std::strcmp(controlLabel(Control::RightButton, O::RightEdgeDown), "Lower button:") == 0);
+  CHECK(std::strcmp(controlLabel(Control::RightButton, O::Upright), "Right button:") == 0);
+
+  // A memo three pages long, read on its second page, then the bottom
+  // button set to Rotation.
+  Settings rs = d;
+  rs.buttons[static_cast<int>(Control::BottomButton)] = A::Rotation;
+  rs.buttons[static_cast<int>(Control::BarSlot5)] = A::Home;
+  MemoRig r(rs);
+  r.openMemos();
+  CHECK(r.tap(200, 64 + 62 * 2 + 30) == Refresh::Fast);
+  CHECK(r.key(Key::RightButton) == Refresh::Fast);  // Page down
+  CHECK(r.at("screen=memo:3/9 page=2/3 overlay=none kb=off"));
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(logged("ui: key bottom action=\"Rotation\""));
+  CHECK(logged("ui: orientation=right_edge_up why=rotation"));
+  CHECK(r.app.takeSettingsChanged());
+  CHECK(r.app.orientation() == O::RightEdgeUp);
+  // Upright, page 2 started at line 10; turned, 5 lines a page step, so
+  // that line starts page 3 of 5... or is on it.
+  CHECK(r.at("screen=memo:3/9 page=3/"));
+  renderBoth(r.app, r.t, "turned-memo-read");
+  // The side buttons trade: the Right button, now on top, pages back.
+  CHECK(r.key(Key::RightButton) == Refresh::Fast);
+  CHECK(logged("ui: key right action=\"Page up\""));
+  CHECK(r.at("screen=memo:3/9 page=2/"));
+  CHECK(r.key(Key::LeftButton) == Refresh::Fast);
+  CHECK(logged("ui: key left action=\"Page down\""));
+  // The text wraps to the wider area: fewer lines.
+  // Back upright, on the page holding the first line shown.
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(r.app.orientation() == O::Upright);
+  CHECK(r.at("screen=memo:3/9 page=2/3 overlay=none kb=off"));
+
+  // A menu closes; a dialog stays and is centered in the turned area.
+  r.tap(40, kBarY);
+  CHECK(r.at("screen=memo:3/9 page=2/3 overlay=menu"));
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(r.at("screen=memo:3/9 page=") && r.where().find("overlay=none") != std::string::npos);
+  CHECK(logged("ui: close overlay=menu why=rotation"));
+  // Delete Memo… from the Record menu: its alert, turned.
+  CHECK(tapSeen(r, 40, 20) == Refresh::Fast);
+  CHECK(tapSeen(r, 100, 56 + 6 + 60 + 30) == Refresh::Fast);
+  CHECK(r.where().find("overlay=confirm_delete") != std::string::npos);
+  renderBoth(r.app, r.t, "turned-delete-alert");
+  // Cancel, centered: upright at (198, 474), here 120 across and up by
+  // (480 - 330) / 2 - 230.
+  CHECK(tapSeen(r, 198 + 120 + 60, 474 + 75 - 230 + 20) == Refresh::Fast);
+  CHECK(r.where().find("overlay=none") != std::string::npos);
+  // The keyboard stays open through a turn, with the cursor's line in view.
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
+  r.type(" ok");
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters held=right_edge_up"));
+  renderBoth(r.app, r.t, "turned-memo-keyboard");
+  r.show();
+  // Typing turned: a key on the keyboard at the area's bottom, then the
+  // cursor's line alone.
+  const keyboard::Key& e = keyAt(keyboard::Layout::Letters, 2);  // e
+  CHECK(tapSeen(r, e.box.x + 10, e.box.y - 240 + 10) == Refresh::CursorLine);
+  CHECK(logged("ui: kb key=e"));
+  r.show();
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
+}
+
+// Preferences > General > Orientation, and the panels turned.
+void test_turned_prefs() {
+  Rig r;
+  r.tap(kCell(0), kRow(3));
+  r.after();
+  CHECK(r.at("screen=prefs:general"));
+  renderBoth(r.app, r.t, "prefs-general-orientation");
+  // The Orientation row at y 330: its list opens with Upright over it.
+  CHECK(r.tap(320, 342) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=orientation control=0"));
+  renderBoth(r.app, r.t, "orientation-popup");
+  // Right edge up, the second item: the screen turns, still on Preferences.
+  CHECK(r.tap(320, 330 - 21 + 6 + 60 + 30) == Refresh::Full);
+  CHECK(logged("ui: popup choose=\"Right edge up\""));
+  CHECK(logged("ui: orientation=right_edge_up why=preferences"));
+  CHECK(r.at("screen=prefs:general page=1/1 overlay=none held=right_edge_up"));
+  CHECK(r.app.takeSettingsChanged());
+  renderBoth(r.app, r.t, "turned-prefs-general");
+  // Its list, turned: the panel is 120 px across.
+  CHECK(tapSeen(r, 440, 342) == Refresh::Fast);
+  renderBoth(r.app, r.t, "turned-orientation-popup");
+  // The one held already closes the list as any choice does.
+  CHECK(tapSeen(r, 440, 342) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:general page=1/1 overlay=none"));
+  // Set Time, centered.
+  CHECK(tapSeen(r, 400, 110) == Refresh::Fast);
+  CHECK(r.where().find("overlay=set_time") != std::string::npos);
+  renderBoth(r.app, r.t, "turned-set-time");
+  // Cancel: upright (196, 632, 160 x 56), here 120 across and
+  // (480 - 412) / 2 - 300 = -266 down.
+  CHECK(tapSeen(r, 196 + 120 + 40, 632 - 266 + 20) != Refresh::None);
+  CHECK(r.at("screen=prefs:general page=1/1 overlay=none"));
+  // Buttons: two pages, the side buttons named by where they are.
+  CHECK(tapSeen(r, 620, 26) == Refresh::Fast);
+  CHECK(tapSeen(r, 600, 4 + 6 + 60 + 30) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:buttons page=1/2 overlay=none"));
+  renderBoth(r.app, r.t, "turned-prefs-buttons");
+  // Bar slot 1's list of ten, in two columns.
+  CHECK(tapSeen(r, 120 + 320, 248 + 12) == Refresh::Fast);
+  renderBoth(r.app, r.t, "turned-button-popup");
+  CHECK(r.where().find("overlay=popup") != std::string::npos);
+  r.tap(0, 0);  // closes it (a tap outside)
+  CHECK(tapSeen(r, 760, 432) == Refresh::Fast);  // Down: page 2
+  CHECK(r.at("screen=prefs:buttons page=2/2"));
+  renderBoth(r.app, r.t, "turned-prefs-buttons-page2");
+
+  // Asleep turned: the sleep screen's lines centered on the 800 x 480
+  // screen, drawn whole.
+  Rig z(heldAs(Orientation::RightEdgeDown));
+  z.app.sleep(z.t, 87);
+  Screen sc;
+  Surface f = sc.surface(RenderMode::Mono);
+  const Rect drawn = z.app.draw(f, z.t, true);
+  CHECK(drawn.w == 800 && drawn.h == 480);
+  renderBoth(z.app, z.t, "turned-sleep");
+  int top = 480, bottom = 0;
+  for (int y = 0; y < 480; ++y)
+    for (int x = 0; x < 800; ++x)
+      if (f.at(x, y) < 0x80) {
+        top = std::min(top, y);
+        bottom = std::max(bottom, y);
+      }
+  CHECK(top > 0 && bottom < 479 && std::abs((top + bottom) / 2 - 240) < 20);
+  CHECK(z.app.wake(z.t + 1000, z.app.clockMs(z.t)) == Refresh::Full);
+  CHECK(z.at("screen=launcher page=1/2 overlay=none held=right_edge_down"));
+}
+
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
   test_clock();
@@ -2965,6 +3332,10 @@ int main(int argc, char** argv) {
   test_bar_slots_panel();
   test_flick();
   test_full_refresh();
+  test_orientation_transform();
+  test_turned_bar_and_launcher();
+  test_rotation();
+  test_turned_prefs();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

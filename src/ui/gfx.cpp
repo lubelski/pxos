@@ -456,11 +456,10 @@ void presentMono(const Surface& s, uint8_t* frame, int widthBytes, const Rect& a
       // written once.
       for (int b = b0; b < b1; ++b) {
         const uint8_t* rows = p + static_cast<size_t>(b) * 8 * w;
-        for (int ny = n.y; ny < n.bottom(); ++ny) {
-          const int x = kPortraitW - 1 - ny;
+        for (int x = kPortraitW - n.bottom(); x < kPortraitW - n.y; ++x) {
           uint8_t byte = 0;
           for (int k = 0; k < 8; ++k) byte = static_cast<uint8_t>(byte << 1 | (rows[k * w + x] >> 7));
-          frame[ny * widthBytes + b] = byte;
+          frame[(kPortraitW - 1 - x) * widthBytes + b] = byte;
         }
       }
       return;
