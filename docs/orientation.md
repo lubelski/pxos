@@ -104,37 +104,47 @@ Turned, the keyboard opens as a strip of keys beside the bar (design row
 
 The owner asked that "icons like the rotation button, keyboard, and maybe
 even menu should have their arrows indicate what they would do and be
-orientation appropriate" (2026-11-30). Each is drawn in the reader's
-frame in 3 px white strokes like the others. Rotation is about 42 px
-across, as before; the Keyboard with its chevron about 38 x 33 px upright
-and 50 x 21 px turned, inside the 80 px bar with 4 px to spare.
+orientation appropriate" (2026-11-30). A later round on the Figma page
+"Prefs index" (rows 4a to 4d) redrew Rotation, Full refresh and Menu to
+show what they do rather than an arrow to read, and the owner chose them
+the same day. Each is drawn in the reader's frame in 3 px white strokes
+like the others, inside an 80 px slot with at least 6 px clear on every
+side, upright and turned.
 
-- **Rotation** draws the device as it is held now, a small outline whose
-  bar edge is a thick band, and a quarter-turn arrow for the turn the
-  person makes next. Right edge up is a quarter turn anticlockwise from
-  Upright, as `orientation.h` puts it, and Right edge down a quarter turn
-  clockwise. So upright the outline is tall, with its band at the bottom,
-  and the arrow turns anticlockwise over its top-left corner when Rotation
-  goes to Right edge up (the default) or clockwise over its top-right
-  corner when it goes to Right edge down. Held right edge up the outline
-  is wide with its band at the right, by the bar, and the arrow turns
-  clockwise, back to Upright; held right edge down the band is at the left
-  and the arrow turns anticlockwise. `deviceTurn()` in `src/ui/icons.h`
-  is the one rule.
-- **Keyboard** adds a chevron on the side the keyboard moves toward the
+- **Rotation** draws the screen it will become, with no arrow: the
+  outline of the next orientation, solid, whose bar edge is a thick band,
+  over the outline of the screen as it is held now, faint, the two sharing
+  a corner. Upright, when Rotation goes to Right edge up (the default),
+  the solid outline is wide with its band at the right, where the bar
+  will be; toward Right edge down it is the mirror image, its band at the
+  left. Held turned, the solid outline is tall with its band at the
+  bottom, over a faint wide one. The faint outline is light gray in
+  Gray4, the design's #8c8c8c at the panel's nearest level, and a row of
+  3 px dots about 6 px apart in Mono, as the design's Mono drawing has it.
+  The two outlines are 39 x 23 px, 39 px square together.
+- **Keyboard** keeps its chevron on the side the keyboard moves toward the
   next time the slot is tapped (`keyboardArrow()`). Upright, closed, it
   points up, above the keyboard, since the keyboard opens up from the
   bottom; open, it points down, below it. Turned the keyboard opens out of
   the bar as the strip beside it: right edge up the chevron points left,
   toward the text, while it is closed and right, back into the bar, while
-  it is open. Right edge down, the other way.
-- **Menu** keeps its icon. A chevron above it, pointing up to where the
-  menu opens, was drawn for review (the host tests' icon sheet). The menu
-  opens at the top of the screen held any way, so the arrow would be the
-  same in every state and tells the reader nothing the icon does not.
-- **The others** (Home, Up, Down, Scroll, Full refresh, Light, the time)
-  are unchanged: none moves anything, or its arrow already means up and
-  down as the reader sees them.
+  it is open. Right edge down, the other way. The keyboard itself never
+  moves: it is centered in the slot and drawn at the same pixels open and
+  closed, and each side the chevron can point to has space kept for it,
+  4 px past the keyboard's edge (`keyboardChevronBox()`). The owner's
+  words: "make it so the keyboard itself doesn't move when it changes ...
+  this is the principle of 'minimize jumpiness'" (2026-11-30). Before,
+  the keyboard and chevron were centered together, so the keyboard
+  shifted 10 or 11 px when the chevron changed sides.
+- **Menu** draws the menu bar with its list hanging from it, meeting the
+  bar in one line as the menus' dropdowns do. It is the same held any way,
+  since the menu bar opens at the top of the area held any way.
+- **Full refresh** draws the screen caught mid-flash: a page with its
+  top-left half solid and the rest still showing three lines. It pictures
+  the screen, so it is the same held any way.
+- **The others** (Home, Up, Down, Scroll, Light, the time) are unchanged:
+  none moves anything, or its arrow already means up and down as the
+  reader sees them.
 
 The bar redraws only with the whole screen: opening or closing the
 keyboard and every turn redraw it, and a keypress that redraws only the
@@ -224,8 +234,11 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
 - **Two-column popups** are this build's answer to the Buttons panel's ten
   actions, which do not fit 480 px in one column. The design does not draw
   them.
-- **The Rotation icon** is this build's drawing: the design has none.
-  Nor does it draw the Keyboard icon's chevron.
+- **The bar icons** follow the page "Prefs index" (rows 4a to 4d), with
+  the departures listed in the development journal for 2026-11-30 ("Bar
+  icons that show what they do"). The Keyboard icon is today's drawing
+  laid out so the keyboard holds still, as the owner asked there; the
+  page draws no such version.
 - **The bar's order turned** replaces the design's "slot 1 at the top"
   (page "Rotation"), which the owner accepted and then changed on
   2026-11-30 after trying it: each slot stays where it is on the device.
@@ -242,9 +255,11 @@ None of this has been seen on the X4 Pro.
   edge up, and check that the screen reads upright and taps land where the
   finger is, in every corner and on each bar slot. Each slot should be
   under the same part of the panel as upright, slot 1 at the bottom.
-- That Rotation's arrow turns the way the hand turns the device, upright
-  and turned, and the Keyboard's chevron reads as where the keyboard
-  comes from and goes.
+- That Rotation's solid outline reads as the screen it will become,
+  upright and turned, its faint outline visible but quiet in Mono's dots
+  and in Gray4's light gray, and the Keyboard's chevron reads as where the
+  keyboard comes from and goes, with the keyboard holding still when it is
+  opened and closed.
 - The same for Right edge down.
 - Which side button is on top when turned, and whether the trade gives the
   upper one Page up as intended.
