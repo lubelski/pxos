@@ -136,6 +136,7 @@ for mode in mono gray4; do
   runin $mode $bin ui-keyboard-options
   runin $mode $bin ui-bar-slots
   runin $mode $bin ui-full-refresh
+  runin $mode $bin ui-turned
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-general set-time prefs-text text-size-popup \
@@ -152,6 +153,11 @@ for mode in mono gray4; do
   same "$mode/text-default-launcher.png" "ui-$mode-launcher-page1.png"
   # Full refresh redraws the screen as it was.
   same "$mode/memo-bar-full-refresh-after.png" "ui-$mode-memo-bar-full-refresh.png"
+  # Turned, the simulator saves the screen as the reader holds it, 800 x 480,
+  # and it equals the host test's turned render.
+  for shot in turned-prefs-general turned-launcher-page1 turned-launcher-page2 turned-memos; do
+    same "$mode/$shot.png" "ui-$mode-$shot.png"
+  done
 done
 # Preferences > Storage, once per model microSD card (x4sim --sd-card).
 for card in fat32 none exfat read-fail write-fail; do
@@ -188,6 +194,9 @@ runin mono x4sim ui-fast-typing
 runin blocking x4sim-blocking ui-fast-typing
 runin blocking x4sim-blocking ui-memo-edit
 runin window x4sim-window ui-memo-edit
+# Turned, a line refresh is a band along the panel's own x axis.
+runin mono x4sim ui-turned-typing
+runin window x4sim-window ui-turned-typing
 
 # A full refresh at boot, on leaving an app, and on every 5th closed menu,
 # popup or dialog since the last full one; one fast refresh per other
@@ -205,6 +214,8 @@ count mono/ui-memo-new-delete.err 'quit full_refreshes=2 fast_refreshes=29 async
 # Full refresh: at boot, on leaving Preferences, then once from bar slot 3
 # and once from the left button, on the same screen.
 count mono/ui-full-refresh.err 'quit full_refreshes=4 fast_refreshes=11 async_refreshes=15$' 1
+# Turned: at boot, on choosing Right edge up, and on going home.
+count mono/ui-turned.err 'quit full_refreshes=3 fast_refreshes=7 async_refreshes=10$' 1
 # Gray4 shows each frame as a 1-bit base plus one 4-level pass.
 count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 gray_passes=9$' 1
 count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13 gray_passes=15$' 1
@@ -215,19 +226,19 @@ count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="
 # Three settings changes saved in ui-prefs, six in ui-text (four options,
 # Dark, Default), five in ui-buttons, four in ui-up-centered, nothing
 # elsewhere. The refused change to the last Home saves nothing.
-count mono/ui-prefs.log '^ui: settings saved bytes=34 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=34 ok=1$' 6
-count mono/ui-buttons.log '^ui: settings saved bytes=34 ok=1$' 5
-count mono/ui-up-centered.log '^ui: settings saved bytes=34 ok=1$' 4
-count mono/ui-keyboard-options.log '^ui: settings saved bytes=34 ok=1$' 1
+count mono/ui-prefs.log '^ui: settings saved bytes=36 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=36 ok=1$' 6
+count mono/ui-buttons.log '^ui: settings saved bytes=36 ok=1$' 5
+count mono/ui-up-centered.log '^ui: settings saved bytes=36 ok=1$' 4
+count mono/ui-keyboard-options.log '^ui: settings saved bytes=36 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
 count mono/ui-buttons.log '^ui: buttons keep_home control=8$' 1
 # Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
-count mono/ui-bar-slots.log '^ui: settings saved bytes=34 ok=1$' 3
+count mono/ui-bar-slots.log '^ui: settings saved bytes=36 ok=1$' 3
 # Full refresh on slot 3 and the left button: two changes saved, and one
 # line for each time it was asked for.
-count mono/ui-full-refresh.log '^ui: settings saved bytes=34 ok=1$' 2
+count mono/ui-full-refresh.log '^ui: settings saved bytes=36 ok=1$' 2
 count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # Scroll on slot 6: every contact that starts on it is logged, flick or
 # not; a flick down and a flick up page, a tap and a slow drag do not. The
@@ -252,6 +263,8 @@ count mono/ui-memo-edit.log 'refresh=line .* drawn=line ' 7
 count mono/ui-memo-edit.log 'drawn=line ' 7
 # The windowed runner shows those seven as windowed refreshes, the rest fast.
 count window/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=16 window_refreshes=7 async_refreshes=17$' 1
+count mono/ui-turned-typing.log 'refresh=line .*drawn=line ' 2
+count window/ui-turned-typing.err ' window_refreshes=2 ' 1
 # Fast typing: in the background every tap is kept, drawn while the panel
 # is still busy; blocking, taps that start during a refresh are lost (8 of
 # 11 here).
@@ -361,7 +374,7 @@ count mono/ui-auto-sleep.log '^ui: sleep ' 1
 # The picker's 1 minute is acted on, and Never holds through 11 minutes.
 count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
 count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
-count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=34 ok=1$' 2
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=36 ok=1$' 2
 # Charging holds auto-sleep off.
 runin charging x4sim ui-auto-sleep-charging --charging
 count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1

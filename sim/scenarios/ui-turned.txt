@@ -1,0 +1,41 @@
+# Turned right edge up from Preferences > General > Orientation, then the
+# launcher and the bar turned. TAP takes portrait pixels, as the touch
+# controller reports them: a point (x, y) on the turned screen is portrait
+# (479 - y, x). SHOT saves the screen as the reader holds it, 800 x 480.
+# Run by x4sim and x4sim-gray.
+0:WAIT:^ui: orientation=upright why=boot
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=3 
+# Orientation, the fourth row (top 330): its list opens with Upright over
+# it, from 309. Right edge up is at 375 to 435.
+200:TAP:320,342
+0:WAIT:^ui: popup open kind=orientation control=0
+700:TAP:320,405
+0:WAIT:^ui: popup choose="Right edge up"
+0:WAIT:^ui: orientation=right_edge_up why=preferences
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none held=right_edge_up refresh=full n=5 
+0:WAIT:^ui: settings saved bytes=36 ok=1
+0:SHOT:turned-prefs-general.png
+# The bottom button goes home: the launcher, 6 x 3.
+1700:HOME
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none held=right_edge_up refresh=full n=6 
+0:SHOT:turned-launcher-page1.png
+# Slot 5, Down, the bottom of the bar: screen (760, 432).
+1700:TAP:47,760
+0:WAIT:^ui: bar slot=5 action="Down"
+0:WAIT:^ui: shown screen=launcher page=2/2 .*refresh=fast n=7 
+0:SHOT:turned-launcher-page2.png
+# The side buttons trade: the Left button, now below, pages down (nothing
+# after the last page). The Right button, above, pages up.
+700:KEY:LEFT
+0:WAIT:^ui: key left action="Page down"
+700:KEY:RIGHT
+0:WAIT:^ui: key right action="Page up"
+0:WAIT:^ui: shown screen=launcher page=1/2 .*refresh=fast n=8 
+# Memos, the fifth cell of the second row: screen (517, 247).
+700:TAP:232,517
+0:WAIT:^ui: press app=Memos
+0:WAIT:^ui: shown screen=memos page=1/2 overlay=none held=right_edge_up refresh=fast n=10 
+0:SHOT:turned-memos.png
+0:QUIT

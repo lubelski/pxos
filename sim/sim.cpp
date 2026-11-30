@@ -47,7 +47,7 @@
 //   CARD:out|in      the model card taken out of the slot, or put back
 //   SERIAL:text      text typed at the serial console, then a newline
 //   WAIT:regex       wait until a firmware log line matches (ECMAScript)
-//   SHOT:path        save the glass as a portrait PNG
+//   SHOT:path        save the glass as a PNG, as the reader holds it
 //   QUIT             exit 0
 // <ms> counts from the start of the run or from the last matched WAIT. Time
 // is virtual, so a run is deterministic and takes no wall-clock time beyond
@@ -75,6 +75,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <regex>
 #include <sstream>
@@ -142,6 +143,9 @@ struct LogLine {
   std::string text;
 };
 std::vector<LogLine> logLines;
+// How the reader holds the device, from the firmware's last
+// "ui: orientation=..." line: SHOT saves the screen as they see it.
+ui::Orientation held = ui::Orientation::Upright;
 std::string partialLine;
 
 // Raw GT911 coordinates for a finger at portrait pixel (px, py) on the
@@ -275,6 +279,14 @@ int HostSerial::printf(const char* fmt, ...) {
   size_t nl;
   while ((nl = sim::partialLine.find('\n')) != std::string::npos) {
     sim::logLines.push_back({sim::clockMs, sim::partialLine.substr(0, nl)});
+    const std::string& line = sim::logLines.back().text;
+    if (line.rfind("ui: orientation=", 0) == 0) {
+      for (int o = 0; o < ui::kOrientationCount; ++o) {
+        const char* name = ui::orientationLogName(static_cast<ui::Orientation>(o));
+        if (line.compare(16, std::strlen(name), name) == 0 && (line.size() == 16 + std::strlen(name) || line[16 + std::strlen(name)] == ' '))
+          sim::held = static_cast<ui::Orientation>(o);
+      }
+    }
     sim::partialLine.erase(0, nl + 1);
   }
   return n;
@@ -537,11 +549,9 @@ void saveShot(const std::string& path) {
   const int widthBytes = (BoardConfig::ACTIVE.displayWidth + 7) / 8;
   bool ok;
   if (sim::glassGray) {
-    ok = probe_png::writeGrayPlanesPng(path, sim::glassLsb.data(), sim::glassMsb.data(), widthBytes);
+    ok = probe_png::writeHeldGrayPng(path, sim::glassLsb.data(), sim::glassMsb.data(), widthBytes, sim::held);
   } else {
-    std::vector<uint8_t> copy = sim::glass;
-    probe::Canvas canvas(copy.data(), widthBytes);
-    ok = probe_png::writePortraitPng(path, canvas);
+    ok = probe_png::writeHeldPng(path, sim::glass.data(), widthBytes, sim::held);
   }
   if (!ok) fail(2, "cannot write " + path);
   std::fflush(stdout);

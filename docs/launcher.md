@@ -66,10 +66,12 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 - **Preferences > General.** Set Time and Set Date open dialogs with a
   selected field, up and down spinners, and (for time) am and pm.
   Auto-sleep is a popup list: 1, 2, 5 and 10 minutes, and Never
-  ([power.md](power.md)).
+  ([power.md](power.md)). Orientation is another: Upright (the default),
+  Right edge up and Right edge down; choosing one turns the screen at once
+  ([orientation.md](orientation.md)).
 - **Preferences > Buttons.** Bar slots (4, 5 or 6), then one row per
   control: Left button, Right button, a row for each bar slot shown, Bottom
-  button. Each control's row is a picker of the same nine actions. The
+  button. Each control's row is a picker of the same ten actions. The
   rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
   choices and five slots. See [The device bar](#the-device-bar).
 - **Preferences > Text.** How the launcher draws the labels under its
@@ -90,7 +92,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   panel keeps its own number in the sleep record (Storage 3, Keyboard 4),
   so only the list's order changed.
 - **Settings persist** in NVS on the device (namespace `organizer`, one
-  34-byte record with a CRC, format 5). Older records still load (see
+  36-byte record with a CRC, format 6). Older records still load (see
   [Saved settings from v0.1](#saved-settings-from-v01)). In the simulator
   they last one run.
 
@@ -159,6 +161,7 @@ Home key; the code and the logs call it the bottom button
 | Nothing | a blank slot | Nothing; the slot ignores taps |
 | Scroll | both triangles, one above the other | A flick up that starts on the slot pages up, a flick down pages down; a tap, or a press of a button set to it, does nothing. An experiment: see [Scroll](#scroll-an-experiment) |
 | Full refresh | a circular arrow turning clockwise | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
+| Rotation | the device's outline with a quarter-turn arrow over it | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
 
 | Control | Default |
 |---|---|
@@ -193,7 +196,9 @@ v0.1. With a menu or popup open, a tap on any other slot closes it, as any
 tap outside does; with a dialog open, the other slots do nothing. A blank
 slot ignores the tap whatever is open. The side buttons and the bottom
 button act only as Home or Menu while anything is open. Full refresh works
-whatever is open, from a slot or a button, and leaves it open.
+whatever is open, from a slot or a button, and leaves it open. Rotation
+works whatever is open too: a menu or popup closes, and a dialog turns
+with the screen.
 
 **Nothing** may sit on any number of controls, except that the last Home
 cannot become Nothing.
@@ -279,6 +284,13 @@ into the new controls:
   slot 1).
 - The clock, auto-sleep (then called auto-off) and label style load as
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
+
+Format 6 (36 bytes) is format 5 with two bytes at the end: the
+orientation and the last turned one (0 Upright, 1 Right edge up, 2 Right
+edge down; the last turned is never Upright). It allows Rotation, the tenth
+action (stored as 9). A format 5 record loads upright, turning to Right
+edge up; firmware from before format 6 refuses a format 6 record and starts
+from the defaults.
 
 Format 5 (34 bytes) stores nine controls, the sixth bar slot added before
 the bottom button, allows Scroll, and ends with the bar's slot count and
@@ -369,6 +381,7 @@ versions) shows every combination at the panel's pixels. On the glass:
 | Closing a menu, popup or dialog, however it closes | Fast, and full on every 5th close since the last full refresh |
 | Leaving an app, for the launcher or another app | Full |
 | A control set to Full refresh | Full, of the screen as it is |
+| Turning the screen (Rotation, or Preferences > General > Orientation) | Full |
 | A tap or key that changes nothing | None |
 
 On the device in v0.1, a full refresh on every close took about 1.6 s with
@@ -428,7 +441,7 @@ simulator only.
   other buttons and are marked only by coming first, as in design option D.
 - **Side button names.** The design's popup lists Up and Down, and its
   side button rows read "Page up" and "Page down". The build offers the
-  same nine actions on every row and names Up and Down "Page up" and
+  same ten actions on every row and names Up and Down "Page up" and
   "Page down" on the side buttons' rows and in their lists.
 - **The Buttons panel's popup** opens with the current choice over the row,
   in 60 px rows, as every other popup does. The design draws it hanging

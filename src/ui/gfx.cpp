@@ -76,15 +76,23 @@ uint32_t nextCodepoint(const char*& s) {
 
 }  // namespace
 
+void Surface::setOrientation(Orientation o) {
+  orientation_ = o;
+  w_ = screenWidth(o);
+  h_ = screenHeight(o);
+  shiftX_ = shiftY_ = 0;
+  clip_ = {0, 0, w_, h_};
+}
+
 uint8_t Surface::at(int x, int y) const {
-  if (x < 0 || y < 0 || x >= kScreenW || y >= kScreenH) return kWhite;
-  return px_[y * kScreenW + x];
+  if (x < 0 || y < 0 || x >= w_ || y >= h_) return kWhite;
+  return px_[y * w_ + x];
 }
 
 void Surface::setClip(const Rect& r) {
   const int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0);
-  const int x1 = std::min(r.right(), kScreenW), y1 = std::min(r.bottom(), kScreenH);
-  clip_ = {x0, y0 - shiftY_, std::max(x1 - x0, 0), std::max(y1 - y0, 0)};
+  const int x1 = std::min(r.right(), w_), y1 = std::min(r.bottom(), h_);
+  clip_ = {x0 - shiftX_, y0 - shiftY_, std::max(x1 - x0, 0), std::max(y1 - y0, 0)};
 }
 
 void Surface::setShiftY(int dy) {
@@ -92,9 +100,14 @@ void Surface::setShiftY(int dy) {
   shiftY_ = dy;
 }
 
+void Surface::setShiftX(int dx) {
+  clip_.x += shiftX_ - dx;
+  shiftX_ = dx;
+}
+
 void Surface::clear(uint8_t tone) {
-  if (shiftY_ == 0 && clip_.x == 0 && clip_.y == 0 && clip_.w == kScreenW && clip_.h == kScreenH) {
-    std::memset(px_, tone, static_cast<size_t>(kScreenW) * kScreenH);
+  if (shiftX_ == 0 && shiftY_ == 0 && clip_.x == 0 && clip_.y == 0 && clip_.w == w_ && clip_.h == h_) {
+    std::memset(px_, tone, static_cast<size_t>(w_) * h_);
     return;
   }
   fill(clip_, tone);
@@ -118,7 +131,7 @@ void Surface::checker(const Rect& r, uint8_t a, uint8_t b) {
   const int x0 = std::max(r.x, clip_.x), y0 = std::max(r.y, clip_.y);
   const int x1 = std::min(r.right(), clip_.right()), y1 = std::min(r.bottom(), clip_.bottom());
   for (int y = y0; y < y1; ++y)
-    for (int x = x0; x < x1; ++x) row(y)[x] = ((x + y + shiftY_) & 1) ? b : a;
+    for (int x = x0; x < x1; ++x) row(y)[x] = ((x + y + shiftX_ + shiftY_) & 1) ? b : a;
 }
 
 void Surface::checkerRoundRect(float x, float y, float w, float h, float r, uint8_t a, uint8_t b) {
@@ -129,7 +142,8 @@ void Surface::checkerRoundRect(float x, float y, float w, float h, float r, uint
   const int y1 = std::min(static_cast<int>(std::ceil(y + h)), clip_.bottom());
   for (int py = y0; py < y1; ++py)
     for (int px = x0; px < x1; ++px)
-      if (roundRectDist(px + 0.5f, py + 0.5f, x, y, w, h, c) <= 0) row(py)[px] = ((px + py + shiftY_) & 1) ? b : a;
+      if (roundRectDist(px + 0.5f, py + 0.5f, x, y, w, h, c) <= 0)
+        row(py)[px] = ((px + py + shiftX_ + shiftY_) & 1) ? b : a;
 }
 
 namespace {
@@ -413,38 +427,80 @@ uint8_t quantize4(uint8_t t) {
 }
 
 void presentMono(const Surface& s, uint8_t* frame, int widthBytes) {
-  presentMono(s, frame, widthBytes, {0, 0, kScreenW, kScreenH});
+  presentMono(s, frame, widthBytes, {0, 0, s.width(), s.height()});
+}
+
+Rect panelRect(Orientation o, const Rect& r) {
+  const int w = screenWidth(o), h = screenHeight(o);
+  const int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0);
+  const int x1 = std::min(r.right(), w), y1 = std::min(r.bottom(), h);
+  if (x0 >= x1 || y0 >= y1) return {0, 0, 0, 0};
+  // Two opposite corners' pixels, then the box between them.
+  const Point a = screenToPanel(o, x0, y0), b = screenToPanel(o, x1 - 1, y1 - 1);
+  const int px0 = std::min(a.x, b.x), py0 = std::min(a.y, b.y);
+  return {px0, py0, std::max(a.x, b.x) - px0 + 1, std::max(a.y, b.y) - py0 + 1};
 }
 
 void presentMono(const Surface& s, uint8_t* frame, int widthBytes, const Rect& area) {
-  // Panel byte (ny, nx / 8) holds portrait column x = 479 - ny, rows nx to
-  // nx + 7, MSB first. Each byte is built whole from eight rows read side by
-  // side, so the tones are read in order and every byte written once.
-  const int x0 = std::max(area.x, 0), x1 = std::min(area.right(), kScreenW);
-  const int b0 = std::max(area.y, 0) / 8, b1 = (std::min(area.bottom(), kScreenH) + 7) / 8;
   const uint8_t* p = s.pixels();
-  for (int b = b0; b < b1; ++b) {
-    const uint8_t* rows = p + static_cast<size_t>(b) * 8 * kScreenW;
-    for (int x = x0; x < x1; ++x) {
-      uint8_t byte = 0;
-      for (int k = 0; k < 8; ++k) byte = static_cast<uint8_t>(byte << 1 | (rows[k * kScreenW + x] >> 7));
-      frame[(kScreenW - 1 - x) * widthBytes + b] = byte;
-    }
+  const int w = s.width();
+  // The frame's bytes the area touches: whole bytes of the panel's rows.
+  const Rect n = panelRect(s.orientation(), area);
+  if (n.w == 0) return;
+  const int b0 = n.x / 8, b1 = (n.right() + 7) / 8;
+  switch (s.orientation()) {
+    case Orientation::Upright:
+      // Panel byte (ny, b) holds portrait column x = 479 - ny, rows 8b to
+      // 8b + 7, MSB first. Each byte is built whole from eight rows read
+      // side by side, so the tones are read in order and every byte
+      // written once.
+      for (int b = b0; b < b1; ++b) {
+        const uint8_t* rows = p + static_cast<size_t>(b) * 8 * w;
+        for (int x = kPortraitW - n.bottom(); x < kPortraitW - n.y; ++x) {
+          uint8_t byte = 0;
+          for (int k = 0; k < 8; ++k) byte = static_cast<uint8_t>(byte << 1 | (rows[k * w + x] >> 7));
+          frame[(kPortraitW - 1 - x) * widthBytes + b] = byte;
+        }
+      }
+      return;
+    case Orientation::RightEdgeUp:
+      // The screen is the panel's frame: byte (y, b) is row y, x 8b to 8b + 7.
+      for (int y = n.y; y < n.bottom(); ++y) {
+        const uint8_t* row = p + static_cast<size_t>(y) * w;
+        for (int b = b0; b < b1; ++b) {
+          uint8_t byte = 0;
+          for (int k = 0; k < 8; ++k) byte = static_cast<uint8_t>(byte << 1 | (row[8 * b + k] >> 7));
+          frame[y * widthBytes + b] = byte;
+        }
+      }
+      return;
+    case Orientation::RightEdgeDown:
+      // Turned the other way: panel (nx, ny) is screen (799 - nx, 479 - ny).
+      for (int ny = n.y; ny < n.bottom(); ++ny) {
+        const uint8_t* row = p + static_cast<size_t>(kPanelH - 1 - ny) * w;
+        for (int b = b0; b < b1; ++b) {
+          uint8_t byte = 0;
+          for (int k = 0; k < 8; ++k) byte = static_cast<uint8_t>(byte << 1 | (row[kPanelW - 1 - (8 * b + k)] >> 7));
+          frame[ny * widthBytes + b] = byte;
+        }
+      }
+      return;
   }
 }
 
 void presentGray(const Surface& s, uint8_t* base, uint8_t* lsb, uint8_t* msb, int widthBytes) {
-  const size_t n = static_cast<size_t>(widthBytes) * kScreenW;
+  const size_t n = static_cast<size_t>(widthBytes) * kPanelH;
   std::memset(base, 0xFF, n);
   std::memset(lsb, 0, n);
   std::memset(msb, 0, n);
   const uint8_t* p = s.pixels();
-  for (int y = 0; y < kScreenH; ++y)
-    for (int x = 0; x < kScreenW; ++x) {
-      const uint8_t q = quantize4(p[y * kScreenW + x]);
-      const int nx = y, ny = kScreenW - 1 - x;
-      const size_t i = static_cast<size_t>(ny) * widthBytes + nx / 8;
-      const uint8_t bit = static_cast<uint8_t>(0x80u >> (nx & 7));
+  const int w = s.width(), h = s.height();
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x) {
+      const uint8_t q = quantize4(p[y * w + x]);
+      const Point np = screenToPanel(s.orientation(), x, y);
+      const size_t i = static_cast<size_t>(np.y) * widthBytes + np.x / 8;
+      const uint8_t bit = static_cast<uint8_t>(0x80u >> (np.x & 7));
       if (q < 0x80) base[i] &= static_cast<uint8_t>(~bit);
       if (q == kDark || q == kWhite) lsb[i] |= bit;
       if (q == kLight || q == kWhite) msb[i] |= bit;

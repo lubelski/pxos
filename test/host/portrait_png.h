@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../../src/probe/render.h"
+#include "../../src/ui/orientation.h"
 
 namespace probe_png {
 
@@ -113,6 +114,46 @@ inline bool writeGrayPlanesPng(const std::string& path, const uint8_t* lsb, cons
     }
   }
   return writeGrayPng(path, raw, kPortraitW, kPortraitH, 8);
+}
+
+// A 1-bit panel framebuffer (native 800x480) as the reader sees the screen
+// held as `o`: 480 x 800 upright, byte for byte what writePortraitPng()
+// writes, or 800 x 480 turned. The same transform the firmware draws with
+// (ui::screenToPanel).
+inline bool writeHeldPng(const std::string& path, const uint8_t* frame, int widthBytes, ui::Orientation o) {
+  const int w = ui::screenWidth(o), h = ui::screenHeight(o);
+  std::vector<uint8_t> raw;
+  for (int y = 0; y < h; ++y) {
+    raw.push_back(0);  // filter: none
+    for (int xb = 0; xb < w / 8; ++xb) {
+      uint8_t b = 0;
+      for (int k = 0; k < 8; ++k) {
+        const ui::Point n = ui::screenToPanel(o, xb * 8 + k, y);
+        if (frame[static_cast<size_t>(n.y) * widthBytes + n.x / 8] & (0x80u >> (n.x & 7))) b |= static_cast<uint8_t>(0x80 >> k);
+      }
+      raw.push_back(b);
+    }
+  }
+  return writeGrayPng(path, raw, w, h, 1);
+}
+
+// The gray planes the same way: writeGrayPlanesPng() upright, turned as held.
+inline bool writeHeldGrayPng(const std::string& path, const uint8_t* lsb, const uint8_t* msb, int widthBytes,
+                             ui::Orientation o) {
+  static constexpr uint8_t kTone[4] = {0x00, 0x55, 0xAA, 0xFF};
+  const int w = ui::screenWidth(o), h = ui::screenHeight(o);
+  std::vector<uint8_t> raw;
+  for (int y = 0; y < h; ++y) {
+    raw.push_back(0);
+    for (int x = 0; x < w; ++x) {
+      const ui::Point n = ui::screenToPanel(o, x, y);
+      const size_t i = static_cast<size_t>(n.y) * widthBytes + n.x / 8;
+      const uint8_t bit = static_cast<uint8_t>(0x80u >> (n.x & 7));
+      const int l = (lsb[i] & bit) ? 1 : 0, m = (msb[i] & bit) ? 1 : 0;
+      raw.push_back(kTone[m * 2 + l]);
+    }
+  }
+  return writeGrayPng(path, raw, w, h, 8);
 }
 
 }  // namespace probe_png

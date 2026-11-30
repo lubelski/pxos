@@ -1,8 +1,9 @@
 // The drawing layer every screen draws through. Pure C++ with no Arduino or
 // SDK headers, so the host tests and the simulator draw with the same code.
 //
-// A Surface is the 480x800 portrait screen, one byte of tone per pixel
-// (0 black .. 255 white). Shapes are anti-aliased into it from their exact
+// A Surface is the screen as the reader sees it (orientation.h): 480 x 800
+// upright, 800 x 480 turned, one byte of tone per pixel (0 black .. 255
+// white), in the same 384,000 bytes either way. Shapes are anti-aliased into it from their exact
 // (fractional) Figma geometry. Presenting turns the tones into what the panel
 // takes, in one of two render modes chosen in one place (config.h):
 //
@@ -15,9 +16,12 @@
 #include <cstdint>
 
 #include "font.h"
+#include "orientation.h"
 
 namespace ui {
 
+// The upright screen. Turned, the screen is kScreenH x kScreenW
+// (Surface::width(), height()).
 constexpr int kScreenW = 480;
 constexpr int kScreenH = 800;
 
@@ -32,6 +36,11 @@ constexpr uint8_t kBlack = 0x00;
 constexpr uint8_t kDark = 0x55;
 constexpr uint8_t kLight = 0xAA;
 constexpr uint8_t kWhite = 0xFF;
+
+struct Size {
+  int w, h;
+  bool operator==(const Size& o) const { return w == o.w && h == o.h; }
+};
 
 struct Rect {
   int x, y, w, h;
@@ -48,10 +57,19 @@ struct Corners {
 
 class Surface {
  public:
-  // `pixels` holds kScreenW * kScreenH bytes, row by row, portrait.
-  Surface(uint8_t* pixels, RenderMode mode) : px_(pixels), mode_(mode) {}
+  // `pixels` holds kScreenW * kScreenH bytes, row by row, as the screen is
+  // held: 480 a row upright, 800 turned.
+  Surface(uint8_t* pixels, RenderMode mode, Orientation o = Orientation::Upright) : px_(pixels), mode_(mode) {
+    setOrientation(o);
+  }
 
   RenderMode mode() const { return mode_; }
+  // Holds the screen another way: the size changes, the clip becomes the
+  // whole screen and the shifts 0. The pixels are not moved; draw again.
+  void setOrientation(Orientation o);
+  Orientation orientation() const { return orientation_; }
+  int width() const { return w_; }
+  int height() const { return h_; }
   bool gray() const { return mode_ == RenderMode::Gray4; }
   const uint8_t* pixels() const { return px_; }
   uint8_t at(int x, int y) const;
@@ -62,7 +80,7 @@ class Surface {
   // rectangle updates just that rectangle of a surface holding the screen's
   // last draw.
   void setClip(const Rect& r);
-  void clearClip() { setClip({0, 0, kScreenW, kScreenH}); }
+  void clearClip() { setClip({0, 0, w_, h_}); }
   // The clip rectangle, in the coordinates shapes are drawn in.
   const Rect& clip() const { return clip_; }
 
@@ -73,6 +91,10 @@ class Surface {
   // same pixels as drawing unshifted and moving them.
   void setShiftY(int dy);
   int shiftY() const { return shiftY_; }
+  // The same across: everything `dx` px to the right. Screens draw in their
+  // area's coordinates with the area's corner as the shift (App::area()).
+  void setShiftX(int dx);
+  int shiftX() const { return shiftX_; }
 
   // Fills the clip rectangle.
   void clear(uint8_t tone = kWhite);
@@ -125,28 +147,34 @@ class Surface {
 
  private:
   void blend(int x, int y, uint8_t tone, float coverage);
-  // The first byte of row `y` (drawing coordinates) in the screen.
-  uint8_t* row(int y) const { return px_ + (y + shiftY_) * kScreenW; }
+  // Where drawing x 0 of row `y` (drawing coordinates) is in the screen.
+  uint8_t* row(int y) const { return px_ + (y + shiftY_) * w_ + shiftX_; }
   template <typename Coverage>
   void paint(float x0, float y0, float x1, float y1, uint8_t tone, Coverage cov,
              Core core = {{0, 0, 0, 0}, {0, 0, 0, 0}, CoreKind::None});
 
   uint8_t* px_;
   RenderMode mode_;
+  Orientation orientation_ = Orientation::Upright;
+  int w_ = kScreenW, h_ = kScreenH;
   Rect clip_ = {0, 0, kScreenW, kScreenH};  // in drawing coordinates
-  int shiftY_ = 0;
+  int shiftX_ = 0, shiftY_ = 0;
 };
 
 // The nearest of the four Gray4 tones.
 uint8_t quantize4(uint8_t tone);
 
 // The panel's native frame is 800x480, 1 bit per pixel, MSB first, 1 = white
-// (FreeInk's layout). Portrait (x, y) is panel (y, 479 - x).
+// (FreeInk's layout). A screen pixel goes where screenToPanel() puts it for
+// the surface's orientation: upright, portrait (x, y) is panel (y, 479 - x);
+// right edge up, the screen is the panel's own frame.
 void presentMono(const Surface& s, uint8_t* frame, int widthBytes);
 // The same for the pixels of `area` only, widened to whole bytes of the
-// frame (portrait y to multiples of 8). The rest of `frame` is left as it
-// was, so it must hold the presentation of the surface's earlier draw.
+// frame (panelRect()). The rest of `frame` is left as it was, so it must
+// hold the presentation of the surface's earlier draw.
 void presentMono(const Surface& s, uint8_t* frame, int widthBytes, const Rect& area);
+// The panel rectangle a screen rectangle covers, held as `o`.
+Rect panelRect(Orientation o, const Rect& screen);
 // FreeInk's absolute grayscale planes, (LSB, MSB): black (0,0), dark (1,0),
 // light (0,1), white (1,1). `base` gets the 1-bit image the driver shows
 // before the gray pass.

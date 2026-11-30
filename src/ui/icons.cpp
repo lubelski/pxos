@@ -167,61 +167,89 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now
   }
 }
 
-// Bottom bar icons, at their places in the bar (y 720..800), from the design.
-// The device bar's icons were drawn for v0.1's bar; each is moved by the
-// distance from its v0.1 center to `cx`.
-void drawHomeIcon(Surface& s, float cx) {
-  const float d = cx - 40;
-  const float roof[] = {23.75f + d, 758.75f, 40 + d, 745, 56.25f + d, 758.75f};
+// The device bar's icons, from the design. They were drawn for v0.1's bar,
+// centered on y 760; each is moved by the distance from its v0.1 center to
+// (cx, cy), so the bar can put them anywhere, upright.
+constexpr float kBarIconY = 760;
+
+void drawHomeIcon(Surface& s, float cx, float cy) {
+  const float d = cx - 40, e = cy - kBarIconY;
+  const float roof[] = {23.75f + d, 758.75f + e, 40 + d, 745 + e, 56.25f + d, 758.75f + e};
   s.polyline(roof, 3, 3, kWhite);
-  s.strokeRoundRect(28.75f + d, 757.5f, 22.5f, 17.5f, Corners::all(1.25f), 3, kWhite);
-  s.fillRoundRect(37.5f + d, 765, 5, 10, Corners::all(0), kWhite);
+  s.strokeRoundRect(28.75f + d, 757.5f + e, 22.5f, 17.5f, Corners::all(1.25f), 3, kWhite);
+  s.fillRoundRect(37.5f + d, 765 + e, 5, 10, Corners::all(0), kWhite);
 }
 
-void drawMenuIcon(Surface& s, float cx) {
-  const float d = cx - 120;
-  s.strokeRoundRect(103.75f + d, 746.25f, 32.5f, 27.5f, Corners::all(3.13f), 3, kWhite);
-  s.fillRoundRect(103.75f + d, 746.25f, 32.5f, 7.5f, {3.13f, 3.13f, 0, 0}, kWhite);
-  s.line(111.25f + d, 761.25f, 128.75f + d, 761.25f, 3, kWhite);
-  s.line(111.25f + d, 767.5f, 123.75f + d, 767.5f, 3, kWhite);
+void drawMenuIcon(Surface& s, float cx, float cy) {
+  const float d = cx - 120, e = cy - kBarIconY;
+  s.strokeRoundRect(103.75f + d, 746.25f + e, 32.5f, 27.5f, Corners::all(3.13f), 3, kWhite);
+  s.fillRoundRect(103.75f + d, 746.25f + e, 32.5f, 7.5f, {3.13f, 3.13f, 0, 0}, kWhite);
+  s.line(111.25f + d, 761.25f + e, 128.75f + d, 761.25f + e, 3, kWhite);
+  s.line(111.25f + d, 767.5f + e, 123.75f + d, 767.5f + e, 3, kWhite);
 }
 
-void drawKeyboardIcon(Surface& s, float cx) {
-  const float d = cx - 300;
-  s.strokeRoundRect(281.25f + d, 750, 37.5f, 21.25f, Corners::all(3.13f), 3, kWhite);
+void drawKeyboardIcon(Surface& s, float cx, float cy) {
+  const float d = cx - 300, e = cy - kBarIconY;
+  s.strokeRoundRect(281.25f + d, 750 + e, 37.5f, 21.25f, Corners::all(3.13f), 3, kWhite);
   for (float y : {753.75f, 759.38f})
     for (float x : {285.63f, 291.88f, 298.13f, 304.38f, 310.63f})
-      s.fillRoundRect(x + d, y, 3.75f, 3.75f, Corners::all(0.63f), kWhite);
-  s.fillRoundRect(291.25f + d, 765.63f, 17.5f, 2.5f, Corners::all(0), kWhite);
+      s.fillRoundRect(x + d, y + e, 3.75f, 3.75f, Corners::all(0.63f), kWhite);
+  s.fillRoundRect(291.25f + d, 765.63f + e, 17.5f, 2.5f, Corners::all(0), kWhite);
 }
 
-void drawUpIcon(Surface& s, float cx) { s.fillTriangle(cx, 750, cx + 18, 772, cx - 18, 772, kWhite); }
-void drawDownIcon(Surface& s, float cx) { s.fillTriangle(cx - 18, 750, cx + 18, 750, cx, 772, kWhite); }
-void drawScrollIcon(Surface& s, float cx) {
-  s.fillTriangle(cx, 740, cx + 13, 756, cx - 13, 756, kWhite);
-  s.fillTriangle(cx - 13, 764, cx + 13, 764, cx, 780, kWhite);
+void drawUpIcon(Surface& s, float cx, float cy) {
+  const float e = cy - kBarIconY;
+  s.fillTriangle(cx, 750 + e, cx + 18, 772 + e, cx - 18, 772 + e, kWhite);
 }
-void drawFullRefreshIcon(Surface& s, float cx) {
-  // A 3 px arc of radius 13 around (cx, 760), from the right clockwise (y
-  // grows downward) round to one o'clock, leaving a gap at the upper right;
-  // an arrowhead on its upper end points on round the circle. Original
-  // drawing, sized like the other bar icons (about 32 px).
-  constexpr float kCy = 760, kR = 13, kPi = 3.14159265f;
-  constexpr float kFrom = 20 * kPi / 180, kTo = 295 * kPi / 180;
+void drawDownIcon(Surface& s, float cx, float cy) {
+  const float e = cy - kBarIconY;
+  s.fillTriangle(cx - 18, 750 + e, cx + 18, 750 + e, cx, 772 + e, kWhite);
+}
+void drawScrollIcon(Surface& s, float cx, float cy) {
+  const float e = cy - kBarIconY;
+  s.fillTriangle(cx, 740 + e, cx + 13, 756 + e, cx - 13, 756 + e, kWhite);
+  s.fillTriangle(cx - 13, 764 + e, cx + 13, 764 + e, cx, 780 + e, kWhite);
+}
+
+namespace {
+
+// An arc of radius r around (cx, cy), 3 px, from angle `from` to `to`
+// (radians, clockwise on screen, y growing downward), with an arrowhead on
+// its `to` end pointing on round the circle: its base 16 px across the
+// arc's end, its tip 9 px on.
+void arcArrow(Surface& s, float cx, float cy, float r, float from, float to) {
   constexpr int kSteps = 28;
   float arc[2 * (kSteps + 1)];
   for (int i = 0; i <= kSteps; ++i) {
-    const float a = kFrom + (kTo - kFrom) * i / kSteps;
-    arc[2 * i] = cx + kR * std::cos(a);
-    arc[2 * i + 1] = kCy + kR * std::sin(a);
+    const float a = from + (to - from) * i / kSteps;
+    arc[2 * i] = cx + r * std::cos(a);
+    arc[2 * i + 1] = cy + r * std::sin(a);
   }
   s.polyline(arc, kSteps + 1, 3, kWhite);
-  // The head: its base 16 px across the arc's end, its tip 9 px on along
-  // the circle's direction there.
-  const float ex = cx + kR * std::cos(kTo), ey = kCy + kR * std::sin(kTo);
-  const float tx = -std::sin(kTo), ty = std::cos(kTo);  // along the circle
-  const float nx = std::cos(kTo), ny = std::sin(kTo);   // out from the center
+  const float ex = cx + r * std::cos(to), ey = cy + r * std::sin(to);
+  const float dir = to > from ? 1.0f : -1.0f;
+  const float tx = -std::sin(to) * dir, ty = std::cos(to) * dir;  // along the circle
+  const float nx = std::cos(to), ny = std::sin(to);                // out from the center
   s.fillTriangle(ex + 9 * tx, ey + 9 * ty, ex + 8 * nx, ey + 8 * ny, ex - 8 * nx, ey - 8 * ny, kWhite);
+}
+
+constexpr float kPi = 3.14159265f;
+
+}  // namespace
+
+void drawFullRefreshIcon(Surface& s, float cx, float cy) {
+  // A circle of radius 13, from the right clockwise round to one o'clock,
+  // leaving a gap at the upper right. Original drawing, sized like the
+  // other bar icons (about 32 px).
+  arcArrow(s, cx, cy, 13, 20 * kPi / 180, 295 * kPi / 180);
+}
+
+void drawRotationIcon(Surface& s, float cx, float cy) {
+  // The device upright, a small portrait outline, and a quarter-circle
+  // arrow over its top-right corner turning it to the right. Original
+  // drawing, about 34 px, unlike Full refresh's whole circle.
+  s.strokeRoundRect(cx - 15, cy - 9, 17, 26, Corners::all(3), 3, kWhite);
+  arcArrow(s, cx - 6.5f, cy + 4, 21, 250 * kPi / 180, 345 * kPi / 180);
 }
 
 // The keyboard's icons. Original drawings, not taken from a font. Each is

@@ -10,5 +10,6 @@ OUT=.pio/host
 mkdir -p "$OUT"
 c++ -std=c++20 -Os -Wall -Wextra -Werror -o "$OUT/bench_draw" test/host/bench_draw.cpp src/ui/app.cpp \
   src/ui/chrome.cpp src/ui/fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/records.cpp \
-  src/ui/memos.cpp src/ui/text.cpp src/ui/keyboard.cpp
+  src/ui/memos.cpp src/ui/text.cpp src/ui/keyboard.cpp src/storage/card.cpp src/store/record.cpp \
+  src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp
 "$OUT/bench_draw"

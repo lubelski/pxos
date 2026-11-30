@@ -5,19 +5,22 @@
 #include <cstdint>
 
 #include "clock.h"
+#include "orientation.h"
 
 namespace ui {
 
 // What a device control does. Every row of the Buttons panel offers the same
-// nine actions. Up and Down turn a page; Time shows the clock in a device
+// ten actions. Up and Down turn a page; Time shows the clock in a device
 // bar slot and does nothing when pressed; Nothing is a blank slot that
 // ignores taps. Scroll (an experiment, docs/launcher.md) is drawn as both
 // triangles: a flick up that starts on its bar slot pages up, a flick down
 // pages down, and a tap, or a press of a button set to it, does nothing.
 // FullRefresh redraws the screen as it is with a full refresh, to clear
-// ghosting. The values are stored, so a new action goes at the end.
-enum class ButtonAction : uint8_t { Home, Menu, Keyboard, Time, Up, Down, Nothing, Scroll, FullRefresh };
-constexpr int kButtonActionCount = 9;
+// ghosting. Rotation turns the screen between Upright and the turned
+// orientation last chosen (docs/orientation.md). The values are stored, so
+// a new action goes at the end.
+enum class ButtonAction : uint8_t { Home, Menu, Keyboard, Time, Up, Down, Nothing, Scroll, FullRefresh, Rotation };
+constexpr int kButtonActionCount = 10;
 const char* buttonActionName(ButtonAction a);  // "Home", "Up", "Full refresh"
 
 // The controls the Buttons panel sets, in its row order: the two side
@@ -33,6 +36,9 @@ constexpr int kMinBarSlots = 4;
 constexpr int kMaxBarSlots = 6;
 constexpr int kDefaultBarSlots = 5;
 const char* controlLabel(Control c);  // "Left button:", "Bar slot 1:"
+// The same, held as `o`: turned, the side buttons are named by where they
+// are, "Upper button:" and "Lower button:" (sideButtonControl()).
+const char* controlLabel(Control c, Orientation o);
 constexpr Control barSlot(int i) { return static_cast<Control>(static_cast<int>(Control::BarSlot1) + i); }
 // True when the Buttons panel shows control `c` with `barSlots` slots in
 // the bar: every control but the slots past the count.
@@ -101,6 +107,11 @@ struct Settings {
   bool showLowercase;  // Preferences > Keyboard: letter keys in lower case while shift is off
   uint8_t barSlots;    // Preferences > Buttons: the device bar's slots, 4 to 6
   KeyboardLayout keyboardLayout;
+  // Preferences > General > Orientation, and the turned orientation the
+  // Rotation action turns to from Upright: the last one chosen, Right edge
+  // up until one has been (never Upright).
+  Orientation orientation;
+  Orientation lastTurned;
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
@@ -121,6 +132,11 @@ SetResult setControlAction(ButtonAction buttons[kControlCount], int barSlots, Co
 // slots it hides keep their actions. Returns KeepsHome, changing nothing,
 // when the slots it would hide hold the only Home.
 SetResult setBarSlots(Settings& s, int count);
+// Holds the screen as `o`; a turned one becomes the one Rotation turns to.
+// Returns Unchanged when it already was.
+SetResult setOrientation(Settings& s, Orientation o);
+// What the Rotation action turns to: Upright when turned, else lastTurned.
+Orientation rotated(const Settings& s);
 // True when at least one control shown with `barSlots` slots has Home.
 bool hasHome(const ButtonAction buttons[kControlCount], int barSlots);
 
@@ -128,6 +144,9 @@ bool hasHome(const ButtonAction buttons[kControlCount], int barSlots);
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 6 adds two bytes at the end: the orientation and the last turned
+// one (0 Upright, 1 Right edge up, 2 Right edge down), and allows Rotation.
+// Older records load Upright, turning to Right edge up.
 // Version 5 stores nine controls (the sixth bar slot added before the
 // bottom button), allows Scroll, and adds two bytes at the end: the bar's
 // slot count (4 to 6) and the keyboard layout (0 QWERTY, 1 Alphabetical).
@@ -152,7 +171,8 @@ constexpr size_t kSettingsBytesV1 = 4 + 1 + 8 + 1 + 4 + 4;
 constexpr size_t kSettingsBytesV2 = kSettingsBytesV1 + kTextOptionCount;
 constexpr size_t kSettingsBytesV3 = 4 + 1 + 8 + 1 + 8 + kTextOptionCount + 4;
 constexpr size_t kSettingsBytesV4 = kSettingsBytesV3 + 1;
-constexpr size_t kSettingsBytes = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 1 + 1 + 1 + 4;
+constexpr size_t kSettingsBytesV5 = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 1 + 1 + 1 + 4;
+constexpr size_t kSettingsBytes = kSettingsBytesV5 + 2;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.

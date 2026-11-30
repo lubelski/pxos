@@ -19,15 +19,15 @@
 700:TAP:300,160
 0:WAIT:^ui: popup choose="6"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=7 
-0:WAIT:^ui: settings saved bytes=34 ok=1
-# Slot 6, the ninth row (top 528): Nothing over it, the list from 147,
-# Scroll, the eighth action, is at 153 + 420.
+0:WAIT:^ui: settings saved bytes=36 ok=1
+# Slot 6, the ninth row (top 528): the list from 100. Scroll, the eighth
+# action, is at 106 + 420.
 200:TAP:320,540
 0:WAIT:^ui: popup open kind=button control=7
-700:TAP:320,603
+700:TAP:320,556
 0:WAIT:^ui: popup choose="Scroll"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=9 
-0:WAIT:^ui: settings saved bytes=34 ok=1
+0:WAIT:^ui: settings saved bytes=36 ok=1
 0:SHOT:bar-6-slots-scroll.png
 # The long memo, three pages.
 700:HOME
@@ -67,6 +67,6 @@
 700:TAP:300,40
 0:WAIT:^ui: popup choose="4"
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none 
-0:WAIT:^ui: settings saved bytes=34 ok=1
+0:WAIT:^ui: settings saved bytes=36 ok=1
 0:SHOT:bar-4-slots.png
 0:QUIT
