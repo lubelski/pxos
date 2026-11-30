@@ -21,10 +21,49 @@ const char* appName(AppId id);  // the launcher label, "World Clock"
 // (cellX, cellY). `now` gives the Calendar icon its day.
 void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now);
 
-// The device bar's icons, white on the bar, centered on (cx, cy).
+// A direction on the screen as the reader sees it.
+enum class Arrow : uint8_t { Up, Down, Left, Right };
+// Which way a person turns the device, looking at its face, to hold it
+// `to` after `from`. Right edge up is a quarter turn anticlockwise from
+// Upright (orientation.h) and Right edge down a quarter turn clockwise, so
+// back to Upright is the other way. Between the two turned ones it is a
+// half turn, which the Rotation action never makes.
+enum class Turn : uint8_t { None, Clockwise, Anticlockwise, Half };
+constexpr int quarterTurnsAnticlockwise(Orientation o) {
+  return o == Orientation::RightEdgeUp ? 1 : o == Orientation::RightEdgeDown ? 3 : 0;
+}
+constexpr Turn deviceTurn(Orientation from, Orientation to) {
+  const int q = (quarterTurnsAnticlockwise(to) - quarterTurnsAnticlockwise(from) + 4) % 4;
+  return q == 0 ? Turn::None : q == 1 ? Turn::Anticlockwise : q == 3 ? Turn::Clockwise : Turn::Half;
+}
+// Where the keyboard goes the next time the Keyboard control is used, as
+// the reader sees it. Upright it opens up from the bottom and closes back
+// down. Turned it opens out of the bar as the strip beside it, toward the
+// text, and closes back into the bar: right edge up the bar is at the
+// reader's right, so it opens to the left; right edge down, to the right.
+constexpr Arrow keyboardArrow(Orientation held, bool open) {
+  switch (held) {
+    case Orientation::Upright:
+      return open ? Arrow::Down : Arrow::Up;
+    case Orientation::RightEdgeUp:
+      return open ? Arrow::Right : Arrow::Left;
+    case Orientation::RightEdgeDown:
+      return open ? Arrow::Left : Arrow::Right;
+  }
+  return Arrow::Up;
+}
+
+// The device bar's icons, white on the bar, centered on (cx, cy). Each is
+// drawn in the reader's frame, so it reads upright however the device is
+// held.
 void drawHomeIcon(Surface& s, float cx, float cy);
 void drawMenuIcon(Surface& s, float cx, float cy);
-void drawKeyboardIcon(Surface& s, float cx, float cy);
+// Keyboard: the keyboard, and a chevron on the side it moves toward the
+// next time the control is used (keyboardArrow()).
+void drawKeyboardIcon(Surface& s, float cx, float cy, Arrow toward = Arrow::Up);
+// A chevron, 14 px across and 7 px deep in 3 px strokes, its point toward
+// `a`, centered on (cx, cy): the bar icons' arrows.
+void drawChevron(Surface& s, float cx, float cy, Arrow a, uint8_t tone = kWhite);
 void drawUpIcon(Surface& s, float cx, float cy);
 void drawDownIcon(Surface& s, float cx, float cy);
 // Scroll: a smaller Up over a smaller Down.
@@ -32,8 +71,12 @@ void drawScrollIcon(Surface& s, float cx, float cy);
 // Full refresh: a circular arrow turning clockwise, the common sign for
 // reloading what is shown.
 void drawFullRefreshIcon(Surface& s, float cx, float cy);
-// Rotation: the device's outline with a quarter-turn arrow over it.
-void drawRotationIcon(Surface& s, float cx, float cy);
+// Rotation: the device's outline as it is held now, its bar edge thick,
+// and a quarter-turn arrow over it showing the turn the person makes next
+// (deviceTurn()): clockwise over its top-right corner, anticlockwise over
+// its top-left.
+void drawRotationIcon(Surface& s, float cx, float cy, Orientation held = Orientation::Upright,
+                      Turn turn = Turn::Clockwise);
 // Light: a sun, a ring with eight short rays, the common sign for a
 // screen's light.
 void drawLightIcon(Surface& s, float cx, float cy);

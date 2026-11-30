@@ -132,6 +132,23 @@ struct Sheet {
       for (int x = 0; x < bw; ++x)
         if (dx + x < w && dy + y < h) px[static_cast<size_t>(dy + y) * w + dx + x] = s.at(sx + x, sy + y);
   }
+  // The same, each pixel a k x k block.
+  void blitZoom(const Surface& s, int sx, int sy, int bw, int bh, int dx, int dy, int k) {
+    for (int y = 0; y < bh * k; ++y)
+      for (int x = 0; x < bw * k; ++x)
+        if (dx + x < w && dy + y < h) px[static_cast<size_t>(dy + y) * w + dx + x] = s.at(sx + x / k, sy + y / k);
+  }
+  void fill(int x0, int y0, int bw, int bh, uint8_t tone) {
+    for (int y = y0; y < y0 + bh && y < h; ++y)
+      for (int x = x0; x < x0 + bw && x < w; ++x) px[static_cast<size_t>(y) * w + x] = tone;
+  }
+  bool writeTo(const std::string& name, RenderMode mode) const {
+    if (outDir.empty()) return true;
+    const std::string path = outDir + "/ui-" + renderModeName(mode) + "-" + name + ".png";
+    const bool ok = write(path, mode);
+    if (ok) std::printf("  wrote %s\n", path.c_str());
+    return ok;
+  }
   // As the panel would show it: Mono cuts at half, Gray4 takes the nearest level.
   bool write(const std::string& path, RenderMode mode) const {
     std::vector<uint8_t> raw;
@@ -3354,8 +3371,8 @@ void test_turned_storage() {
   r.app.restore(at, r.t, at.clockMs);
   CHECK(r.at("screen=prefs:storage page=1/3 overlay=none held=right_edge_up"));
   renderBoth(r.app, r.t, "turned-storage-page1");
-  CHECK(tapSeen(r, 760, 432) == Refresh::Fast);  // slot 5: Down
-  CHECK(tapSeen(r, 760, 432) == Refresh::Fast);
+  CHECK(tapSeen(r, 760, 48) == Refresh::Fast);  // slot 5, at the top: Down
+  CHECK(tapSeen(r, 760, 48) == Refresh::Fast);
   CHECK(r.at("screen=prefs:storage page=3/3 overlay=none"));
   renderBoth(r.app, r.t, "turned-storage-page3");
   // Import…: the panel is 120 px across, and 428 px up on its last page.
@@ -3376,25 +3393,27 @@ void test_turned_storage() {
   CHECK(st.fake.outsideCalls == 0);
 }
 
-// The turned bar: slot 1 at the top, 96 px a slot by default, icons upright;
-// right edge down puts it at the reader's left.
+// The turned bar: each slot where it is on the device, 96 px a slot by
+// default, icons upright. Right edge up the bar is at the reader's right,
+// slot 1 at the bottom; right edge down at the reader's left, slot 1 at the
+// top.
 void test_turned_bar_and_launcher() {
   using A = ButtonAction;
   using O = Orientation;
   Rig r(heldAs(O::RightEdgeUp));
   CHECK(r.at("screen=launcher page=1/2 overlay=none held=right_edge_up"));
   renderBoth(r.app, r.t, "turned-launcher-page1");
-  // Slots run top to bottom: Menu, Keyboard, Time, Up, Down.
-  CHECK(tapSeen(r, 760, 48) == Refresh::Fast);
+  // Slots run bottom to top: Menu, Keyboard, Time, Up, Down.
+  CHECK(tapSeen(r, 760, 432) == Refresh::Fast);
   CHECK(logged("ui: bar slot=1 action=\"Menu\""));
   CHECK(r.at("screen=launcher page=1/2 overlay=menu"));
   renderBoth(r.app, r.t, "turned-launcher-menu");
-  CHECK(tapSeen(r, 760, 48) != Refresh::None);
-  CHECK(tapSeen(r, 760, 432) == Refresh::Fast);  // slot 5: Down
+  CHECK(tapSeen(r, 760, 432) != Refresh::None);
+  CHECK(tapSeen(r, 760, 48) == Refresh::Fast);  // slot 5: Down
   CHECK(logged("ui: bar slot=5 action=\"Down\""));
   CHECK(r.at("screen=launcher page=2/2"));
   renderBoth(r.app, r.t, "turned-launcher-page2");
-  CHECK(tapSeen(r, 760, 336) == Refresh::Fast);  // slot 4: Up
+  CHECK(tapSeen(r, 760, 144) == Refresh::Fast);  // slot 4: Up
   CHECK(r.at("screen=launcher page=1/2"));
   // 6 across in cells of 115, 3 rows of 131 from y 56: Memos is the 11th.
   CHECK(tapSeen(r, 4 * 115 + 57, 56 + 131 + 60) == Refresh::Fast);
@@ -3412,8 +3431,9 @@ void test_turned_bar_and_launcher() {
   six.buttons[static_cast<int>(Control::BarSlot6)] = A::Rotation;
   Rig r6(six);
   renderBoth(r6.app, r6.t, "turned-launcher-6-slots");
-  CHECK(chrome::deviceBarSlot(5, 6, O::RightEdgeUp).y == 400 && chrome::deviceBarSlot(5, 6, O::RightEdgeUp).h == 80);
-  CHECK(tapSeen(r6, 760, 479) == Refresh::Full);  // slot 6, the bottom: Rotation
+  CHECK(chrome::deviceBarSlot(5, 6, O::RightEdgeUp).y == 0 && chrome::deviceBarSlot(5, 6, O::RightEdgeUp).h == 80);
+  CHECK(chrome::deviceBarSlot(0, 6, O::RightEdgeUp).y == 400);
+  CHECK(tapSeen(r6, 760, 0) == Refresh::Full);  // slot 6, the top: Rotation
   CHECK(logged("ui: bar slot=6 action=\"Rotation\""));
   CHECK(r6.at("screen=launcher page=1/2 overlay=none"));
   CHECK(r6.app.orientation() == O::Upright);
@@ -3459,7 +3479,10 @@ void test_turned_bar_and_launcher() {
   CHECK(logged("ui: press app=Memos"));
   {
     // The area drawn right edge down is the area drawn right edge up, 80
-    // px across.
+    // px across. Each slot keeps its place on the device, so the strip
+    // runs the other way: a slot's icon is the same, upright, wherever it
+    // is (Menu, Time, Up and Down; the Keyboard's arrow points the
+    // other way).
     Rig u(heldAs(O::RightEdgeUp));
     Screen su, sd;
     Surface fu = su.surface(RenderMode::Mono), fd = sd.surface(RenderMode::Mono);
@@ -3469,8 +3492,12 @@ void test_turned_bar_and_launcher() {
     int bad = 0;
     for (int y = 0; y < 480; ++y)
       for (int x = 0; x < 720; ++x) bad += fu.at(x, y) != fd.at(x + 80, y);
-    for (int y = 0; y < 480; ++y)
-      for (int x = 0; x < 80; ++x) bad += fu.at(x + 720, y) != fd.at(x, y);
+    for (int slot : {0, 2, 3, 4}) {
+      const Rect a = chrome::deviceBarSlot(slot, 5, O::RightEdgeUp), b = chrome::deviceBarSlot(slot, 5, O::RightEdgeDown);
+      CHECK(a.x == 720 && b.x == 0 && a.y == 480 - b.bottom());
+      for (int y = 0; y < a.h; ++y)
+        for (int x = 0; x < a.w; ++x) bad += fu.at(a.x + x, a.y + y) != fd.at(b.x + x, b.y + y);
+    }
     CHECK(bad == 0);
   }
 }
@@ -3568,6 +3595,393 @@ void test_rotation() {
   CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
 }
 
+// Each bar slot keeps its place on the device however it is held: the
+// slot drawn, the slot hit, and the slot upright are the same place on the
+// panel, at every slot, held each way, with 4, 5 and 6 slots.
+void test_bar_slots_stay_put() {
+  using A = ButtonAction;
+  using O = Orientation;
+  for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown}) {
+    for (int count = kMinBarSlots; count <= kMaxBarSlots; ++count) {
+      const int len = chrome::deviceBarSlotW(count);
+      const Rect bar = chrome::deviceBarRect(o);
+      int covered = 0;
+      for (int i = 0; i < count; ++i) {
+        const Rect r = chrome::deviceBarSlot(i, count, o);
+        CHECK(r.x >= bar.x && r.y >= bar.y && r.right() <= bar.right() && r.bottom() <= bar.bottom());
+        CHECK(r.w * r.h == len * chrome::kBarW);
+        covered += r.w * r.h;
+        // Every pixel of the slot hits it, and is on the upright slot's
+        // place on the panel.
+        int bad = 0;
+        for (int y = r.y; y < r.bottom(); ++y)
+          for (int x = r.x; x < r.right(); ++x) {
+            bad += chrome::deviceBarSlotAt(x, y, count, o) != i;
+            const Point p = screenToPortrait(o, x, y);
+            bad += p.x / len != i || p.y < kBarY - 40;
+          }
+        CHECK(bad == 0);
+      }
+      CHECK(covered == bar.w * bar.h);
+      CHECK(chrome::deviceBarSlotAt(bar.x - 1, bar.y, count, o) == -1 || bar.x == 0);
+      // Slot 1: upright at the left; right edge up at the bottom of the
+      // strip; right edge down at the top.
+      const Rect first = chrome::deviceBarSlot(0, count, o);
+      if (o == O::Upright) CHECK(first.x == 0 && first.y == kBarY - 40);
+      if (o == O::RightEdgeUp) CHECK(first.x == 720 && first.bottom() == 480);
+      if (o == O::RightEdgeDown) CHECK(first.x == 0 && first.y == 0);
+      // The App: a finger at one place on the panel is on the same slot
+      // held any way, and runs that slot's action. Home on slot i only.
+      for (int i = 0; i < count; ++i) {
+        Settings s = heldAs(o);
+        s.barSlots = static_cast<uint8_t>(count);
+        for (int k = 0; k < kMaxBarSlots; ++k) s.buttons[static_cast<int>(barSlot(k))] = A::Nothing;
+        s.buttons[static_cast<int>(barSlot(i))] = A::Home;
+        s.buttons[static_cast<int>(Control::BottomButton)] = A::Menu;
+        Rig r(s);
+        char want[48];
+        std::snprintf(want, sizeof(want), "ui: bar slot=%d action=\"Home\"", i + 1);
+        r.tap(i * len + len / 2, 760);  // portrait, as the touch controller reports
+        CHECK(logged(want));
+        // The icon is drawn in that slot and nowhere else on the bar.
+        Screen sc;
+        Surface f = sc.surface(RenderMode::Mono);
+        r.app.draw(f, r.t);
+        const Rect slot = chrome::deviceBarSlot(i, count, o);
+        int inside = 0, outside = 0;
+        for (int y = bar.y; y < bar.bottom(); ++y)
+          for (int x = bar.x; x < bar.right(); ++x)
+            if (f.at(x, y) >= 0x80) (slot.contains(x, y) ? inside : outside)++;
+        CHECK(inside > 0 && outside == 0);
+      }
+    }
+  }
+  // A flick on a Scroll slot is up or down as the reader sees it: right
+  // edge up, on slot 1 at the bottom of the strip.
+  Settings s = heldAs(O::RightEdgeUp);
+  s.buttons[static_cast<int>(Control::BarSlot1)] = A::Scroll;
+  Rig r(s);
+  CHECK(r.at("screen=launcher page=1/2"));
+  auto release = [&](int x, int y) {
+    const Point p = screenToPortrait(O::RightEdgeUp, x, y);
+    return r.app.release(p.x, p.y, 100, r.t += 100);
+  };
+  CHECK(tapSeen(r, 760, 470) == Refresh::None);
+  CHECK(logged("ui: bar slot=1 action=\"Scroll\""));
+  CHECK(release(760, 400) == Refresh::None);  // up, on the first page
+  CHECK(logged("result=up reason=flick"));
+  CHECK(tapSeen(r, 760, 400) == Refresh::None);
+  CHECK(release(760, 470) == Refresh::Fast);  // down
+  CHECK(logged("result=down reason=flick"));
+  CHECK(r.at("screen=launcher page=2/2"));
+}
+
+// What the Rotation and Keyboard icons show, from how the screen is held,
+// the turned orientation last chosen and whether the keyboard is open.
+void test_bar_icon_states() {
+  using A = ButtonAction;
+  using O = Orientation;
+  // The device turns anticlockwise to right edge up and clockwise to right
+  // edge down (orientation.h), and back the other way.
+  CHECK(deviceTurn(O::Upright, O::RightEdgeUp) == Turn::Anticlockwise);
+  CHECK(deviceTurn(O::Upright, O::RightEdgeDown) == Turn::Clockwise);
+  CHECK(deviceTurn(O::RightEdgeUp, O::Upright) == Turn::Clockwise);
+  CHECK(deviceTurn(O::RightEdgeDown, O::Upright) == Turn::Anticlockwise);
+  CHECK(deviceTurn(O::RightEdgeUp, O::RightEdgeDown) == Turn::Half);
+  CHECK(deviceTurn(O::Upright, O::Upright) == Turn::None);
+  // Rotation: upright, the turn to the last turned one, right edge up
+  // until one has been chosen; turned, the turn back.
+  struct Case {
+    O held, last;
+    O to;
+    Turn turn;
+  };
+  const Case cases[] = {
+      {O::Upright, O::RightEdgeUp, O::RightEdgeUp, Turn::Anticlockwise},
+      {O::Upright, O::RightEdgeDown, O::RightEdgeDown, Turn::Clockwise},
+      {O::RightEdgeUp, O::RightEdgeUp, O::Upright, Turn::Clockwise},
+      {O::RightEdgeDown, O::RightEdgeDown, O::Upright, Turn::Anticlockwise},
+  };
+  for (const Case& c : cases) {
+    Settings s = Settings::defaults();
+    s.orientation = c.held;
+    s.lastTurned = c.last;
+    const App app(s, 1000, collect);
+    const chrome::BarState b = app.barState();
+    CHECK(b.held == c.held && b.rotatesTo == c.to && !b.keyboardOpen);
+    CHECK(deviceTurn(b.held, b.rotatesTo) == c.turn);
+  }
+  CHECK(Rig().app.barState().rotatesTo == O::RightEdgeUp);  // the default
+  // The Rotation action turns the way its icon showed: upright with right
+  // edge down last, a clockwise turn to it; then back, anticlockwise.
+  {
+    Settings s = Settings::defaults();
+    s.lastTurned = O::RightEdgeDown;
+    s.buttons[static_cast<int>(Control::BarSlot3)] = A::Rotation;
+    Rig r(s);
+    const Turn shown = deviceTurn(r.app.barState().held, r.app.barState().rotatesTo);
+    CHECK(shown == Turn::Clockwise);
+    CHECK(r.tap(240, 760) == Refresh::Full);
+    CHECK(deviceTurn(O::Upright, r.app.orientation()) == shown);
+    CHECK(deviceTurn(r.app.barState().held, r.app.barState().rotatesTo) == Turn::Anticlockwise);
+  }
+  // The four Rotation icons differ from one another.
+  auto icon = [](O held, Turn turn) {
+    std::vector<uint8_t> px(static_cast<size_t>(kScreenW) * kScreenH);
+    Surface f(px.data(), RenderMode::Mono);
+    f.clear(kBlack);
+    drawRotationIcon(f, 240, 400, held, turn);
+    return px;
+  };
+  const auto up = icon(O::Upright, Turn::Anticlockwise), down = icon(O::Upright, Turn::Clockwise);
+  const auto fromUp = icon(O::RightEdgeUp, Turn::Clockwise), fromDown = icon(O::RightEdgeDown, Turn::Anticlockwise);
+  CHECK(up != down && up != fromUp && fromUp != fromDown && down != fromDown);
+
+  // Keyboard: where it goes the next time the control is used.
+  CHECK(keyboardArrow(O::Upright, false) == Arrow::Up && keyboardArrow(O::Upright, true) == Arrow::Down);
+  CHECK(keyboardArrow(O::RightEdgeUp, false) == Arrow::Left && keyboardArrow(O::RightEdgeUp, true) == Arrow::Right);
+  CHECK(keyboardArrow(O::RightEdgeDown, false) == Arrow::Right && keyboardArrow(O::RightEdgeDown, true) == Arrow::Left);
+  // Opening and closing it redraws the bar with the other arrow; typing
+  // leaves the bar alone.
+  for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown}) {
+    MemoRig r(heldAs(o));
+    const Rect kb = chrome::deviceBarSlot(1, 5, o);  // slot 2, Keyboard
+    const Point at = screenToPortrait(o, kb.x + kb.w / 2, kb.y + kb.h / 2);
+    Screen closed, open;
+    Surface c = closed.surface(RenderMode::Mono);
+    r.app.draw(c, r.t);
+    CHECK(r.tap(at.x, at.y) == Refresh::Fast);
+    CHECK(r.app.barState().keyboardOpen);
+    Surface k = open.surface(RenderMode::Mono);
+    CHECK(r.app.draw(k, r.t).h == screenHeight(o));
+    int changed = 0;
+    for (int y = kb.y; y < kb.bottom(); ++y)
+      for (int x = kb.x; x < kb.right(); ++x) changed += c.at(x, y) != k.at(x, y);
+    CHECK(changed > 0);
+    CHECK(r.tap(at.x, at.y) == Refresh::Fast);
+    CHECK(!r.app.barState().keyboardOpen);
+    Screen fresh;
+    Surface f = fresh.surface(RenderMode::Mono);
+    r.app.draw(f, r.t);
+    int same = 0;
+    for (int y = kb.y; y < kb.bottom(); ++y)
+      for (int x = kb.x; x < kb.right(); ++x) same += f.at(x, y) != c.at(x, y);
+    CHECK(same == 0);
+  }
+}
+
+// The bar held each way, and every icon state up close, for review.
+void render_bar_states() {
+  if (outDir.empty()) return;
+  using A = ButtonAction;
+  using O = Orientation;
+  struct Bar {
+    int count;
+    bool kbOpen;
+    O last;
+    const char* label;
+  };
+  const Bar bars[] = {
+      {4, false, O::RightEdgeUp, "4 slots, keyboard closed, Rotation to right edge up"},
+      {4, true, O::RightEdgeDown, "4 slots, keyboard open, Rotation to right edge down"},
+      {6, false, O::RightEdgeDown, "6 slots, keyboard closed, Rotation to right edge down"},
+      {6, true, O::RightEdgeUp, "6 slots, keyboard open, Rotation to right edge up"},
+  };
+  const A four[4] = {A::Menu, A::Keyboard, A::Rotation, A::Home};
+  const A six[6] = {A::Menu, A::Keyboard, A::Time, A::Rotation, A::Up, A::Down};
+  auto settingsFor = [&](const Bar& b, O held) {
+    Settings s = Settings::defaults();
+    s.orientation = held;
+    s.lastTurned = turned(held) ? held : b.last;
+    s.barSlots = static_cast<uint8_t>(b.count);
+    for (int k = 0; k < b.count; ++k) s.buttons[static_cast<int>(barSlot(k))] = b.count == 4 ? four[k] : six[k];
+    s.buttons[static_cast<int>(Control::BottomButton)] = A::Home;
+    return s;
+  };
+  // Whole screens: the launcher held each way, 6 slots, keyboard open and
+  // closed.
+  for (O held : {O::Upright, O::RightEdgeUp, O::RightEdgeDown}) {
+    for (const Bar& b : {bars[2], bars[3]}) {
+      Settings s = settingsFor(b, held);
+      Rig r(s);
+      if (b.kbOpen) {
+        const Rect kb = chrome::deviceBarSlot(1, b.count, held);
+        const Point p = screenToPortrait(held, kb.x + kb.w / 2, kb.y + kb.h / 2);
+        r.tap(p.x, p.y);
+        CHECK(r.app.barState().keyboardOpen);
+      }
+      const char* heldName = held == O::Upright ? "upright" : held == O::RightEdgeUp ? "right-edge-up" : "right-edge-down";
+      const std::string name = std::string("bar-stays-") + heldName + (b.kbOpen ? "-keyboard-open" : "");
+      renderBoth(r.app, r.t, name.c_str());
+    }
+  }
+
+  // One sheet per render mode: the upright bars, then the strips held
+  // each way, each slot numbered beside it.
+  constexpr int kLabelH = 40, kGap = 24, kNum = 28, kStripColW = 80 + kNum + 150;
+  for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
+    const int uprightH = kLabelH + 4 * (kLabelH + kNum + 80 + kGap);
+    const int stripH = kLabelH * 3 + 480 + kGap;
+    Sheet sheet(kGap + 4 * kStripColW + kGap, kGap + uprightH + 2 * stripH);
+    const int textW = sheet.w - kGap;
+    std::vector<uint8_t> scratch(static_cast<size_t>(kScreenW) * kScreenH);
+    Surface label(scratch.data(), RenderMode::Gray4, O::RightEdgeUp);  // 800 px wide, for the headings
+    auto text = [&](int x, int y, int w, const char* str) {
+      label.clear(kWhite);
+      label.text(fonts::kSemiBold22, 0, 4, str, kBlack);
+      sheet.blit(label, 0, 0, std::min(w, label.width()), kLabelH, x, y);
+    };
+    auto number = [&](int cx, int cy, int n) {
+      label.clear(kWhite);
+      char d[4];
+      std::snprintf(d, sizeof(d), "%d", n);
+      label.textCentered(fonts::kSemiBold22, 0, kNum, 0, d, kBlack);
+      sheet.blit(label, 0, 0, kNum, kNum, cx - kNum / 2, cy - kNum / 2 + 2);
+    };
+    int y = kGap;
+    text(kGap, y, textW, "Upright: slot 1 at the left");
+    y += kLabelH;
+    for (const Bar& b : bars) {
+      text(kGap, y, textW, b.label);
+      y += kLabelH;
+      Settings s = settingsFor(b, O::Upright);
+      Rig r(s);
+      if (b.kbOpen) r.tap(chrome::deviceBarSlotW(b.count) * 3 / 2, 760);
+      Screen sc;
+      Surface f = sc.surface(m);
+      r.app.draw(f, r.t);
+      for (int i = 0; i < b.count; ++i) {
+        const Rect slot = chrome::deviceBarSlot(i, b.count, O::Upright);
+        number(kGap + slot.x + slot.w / 2, y + kNum / 2, i + 1);
+      }
+      y += kNum;
+      sheet.blit(f, 0, kBarY - 40, 480, 80, kGap, y);
+      y += 80 + kGap;
+    }
+    for (O held : {O::RightEdgeUp, O::RightEdgeDown}) {
+      text(kGap, y, textW,
+           held == O::RightEdgeUp ? "Right edge up: the bar at the reader's right, slot 1 at the bottom"
+                                  : "Right edge down: the bar at the reader's left, slot 1 at the top");
+      y += kLabelH;
+      int x = kGap;
+      for (const Bar& b : bars) {
+        Settings s = settingsFor(b, held);
+        Rig r(s);
+        const Rect kb = chrome::deviceBarSlot(1, b.count, held);
+        if (b.kbOpen) {
+          const Point p = screenToPortrait(held, kb.x + kb.w / 2, kb.y + kb.h / 2);
+          r.tap(p.x, p.y);
+        }
+        Screen sc;
+        Surface f = sc.surface(m);
+        f.setOrientation(held);
+        r.app.draw(f, r.t);
+        char l1[24];
+        std::snprintf(l1, sizeof(l1), "%d slots", b.count);
+        text(x, y, kStripColW, l1);
+        text(x, y + kLabelH, kStripColW, b.kbOpen ? "keyboard open" : "keyboard closed");
+        const Rect bar = chrome::deviceBarRect(held);
+        const int stripX = held == O::RightEdgeUp ? x : x + kNum;
+        sheet.blit(f, bar.x, bar.y, 80, 480, stripX, y + 2 * kLabelH);
+        for (int i = 0; i < b.count; ++i) {
+          const Rect slot = chrome::deviceBarSlot(i, b.count, held);
+          const int nx = held == O::RightEdgeUp ? stripX + 80 + kNum / 2 : x + kNum / 2;
+          number(nx, y + 2 * kLabelH + slot.y + slot.h / 2, i + 1);
+        }
+        x += kStripColW;
+      }
+      y += stripH - kLabelH;
+    }
+    CHECK(y == sheet.h);
+    CHECK(sheet.writeTo("bar-stays-sheet", m));
+  }
+
+  // Every icon state, three times the panel's pixels, on an 80 x 80 slot.
+  struct Tile {
+    const char* line1;
+    const char* line2;
+    int kind;  // 0 Rotation, 1 Keyboard, 2 Menu today, 3 Menu proposed, 4 other
+    O held;
+    Turn turn;
+    Arrow arrow;
+    A action;
+  };
+  const std::vector<std::vector<Tile>> rows = {
+      {{"Upright,", "to right edge up", 0, O::Upright, Turn::Anticlockwise, Arrow::Up, A::Rotation},
+       {"Upright,", "to right edge down", 0, O::Upright, Turn::Clockwise, Arrow::Up, A::Rotation},
+       {"Right edge up,", "to upright", 0, O::RightEdgeUp, Turn::Clockwise, Arrow::Up, A::Rotation},
+       {"Right edge down,", "to upright", 0, O::RightEdgeDown, Turn::Anticlockwise, Arrow::Up, A::Rotation}},
+      {{"Upright,", "closed", 1, O::Upright, Turn::None, Arrow::Up, A::Keyboard},
+       {"Upright,", "open", 1, O::Upright, Turn::None, Arrow::Down, A::Keyboard},
+       {"Right edge up,", "closed", 1, O::RightEdgeUp, Turn::None, Arrow::Left, A::Keyboard},
+       {"Right edge up,", "open", 1, O::RightEdgeUp, Turn::None, Arrow::Right, A::Keyboard},
+       {"Right edge down,", "closed", 1, O::RightEdgeDown, Turn::None, Arrow::Right, A::Keyboard},
+       {"Right edge down,", "open", 1, O::RightEdgeDown, Turn::None, Arrow::Left, A::Keyboard}},
+      {{"Menu, today", "(kept)", 2, O::Upright, Turn::None, Arrow::Up, A::Menu},
+       {"Menu, proposed:", "opens at the top", 3, O::Upright, Turn::None, Arrow::Up, A::Menu}},
+      {{"Home", "", 4, O::Upright, Turn::None, Arrow::Up, A::Home},
+       {"Up", "", 4, O::Upright, Turn::None, Arrow::Up, A::Up},
+       {"Down", "", 4, O::Upright, Turn::None, Arrow::Up, A::Down},
+       {"Scroll", "", 4, O::Upright, Turn::None, Arrow::Up, A::Scroll},
+       {"Full refresh", "", 4, O::Upright, Turn::None, Arrow::Up, A::FullRefresh},
+       {"Light", "", 4, O::Upright, Turn::None, Arrow::Up, A::Light}},
+  };
+  const char* const rowNames[] = {"Rotation", "Keyboard", "Menu", "Unchanged"};
+  constexpr int kZoom = 3, kTile = 80, kHead = 170, kColW = kTile * kZoom + 40, kRowH = kTile * kZoom + 2 * kLabelH + 30;
+  for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
+    Sheet sheet(kHead + 6 * kColW, kGap + 4 * kRowH);
+    std::vector<uint8_t> scratch(static_cast<size_t>(kScreenW) * kScreenH);
+    Surface label(scratch.data(), RenderMode::Gray4);
+    std::vector<uint8_t> tilePx(static_cast<size_t>(kScreenW) * kScreenH);
+    Surface tile(tilePx.data(), m);
+    auto text = [&](int x, int y, int w, const char* str) {
+      label.clear(kWhite);
+      label.text(fonts::kSemiBold22, 0, 4, str, kBlack);
+      sheet.blit(label, 0, 0, w, kLabelH, x, y);
+    };
+    for (size_t r = 0; r < rows.size(); ++r) {
+      const int top = kGap + static_cast<int>(r) * kRowH;
+      text(kGap, top + kTile * kZoom / 2 - kLabelH / 2, kHead - kGap, rowNames[r]);
+      for (size_t c = 0; c < rows[r].size(); ++c) {
+        const Tile& t = rows[r][c];
+        tile.clear(kWhite);
+        tile.fill({0, 0, kTile, kTile}, kBlack);
+        const float cx = kTile / 2.0f, cy = kTile / 2.0f;
+        switch (t.kind) {
+          case 0:
+            drawRotationIcon(tile, cx, cy, t.held, t.turn);
+            break;
+          case 1:
+            drawKeyboardIcon(tile, cx, cy, t.arrow);
+            break;
+          case 2:
+            drawMenuIcon(tile, cx, cy);
+            break;
+          case 3:
+            // The proposal: the menu icon with a chevron above it, toward
+            // the top of the screen, where the menu bar opens held any way.
+            drawMenuIcon(tile, cx, cy + 5);
+            drawChevron(tile, cx, cy + 5 - 13.75f - 4 - 3.5f, Arrow::Up);
+            break;
+          default:
+            if (t.action == A::Home) drawHomeIcon(tile, cx, cy);
+            if (t.action == A::Up) drawUpIcon(tile, cx, cy);
+            if (t.action == A::Down) drawDownIcon(tile, cx, cy);
+            if (t.action == A::Scroll) drawScrollIcon(tile, cx, cy);
+            if (t.action == A::FullRefresh) drawFullRefreshIcon(tile, cx, cy);
+            if (t.action == A::Light) drawLightIcon(tile, cx, cy);
+            break;
+        }
+        const int left = kHead + static_cast<int>(c) * kColW;
+        sheet.blitZoom(tile, 0, 0, kTile, kTile, left, top, kZoom);
+        text(left, top + kTile * kZoom + 6, kColW, t.line1);
+        text(left, top + kTile * kZoom + 6 + kLabelH - 10, kColW, t.line2);
+      }
+    }
+    CHECK(sheet.writeTo("bar-icon-states", m));
+  }
+}
+
 // Preferences > General > Orientation, and the panels turned.
 // The turned keyboard: the 4e strip, 4 across and 10 rows of 62 x 48 px.
 void test_keyboard_strip() {
@@ -3640,7 +4054,7 @@ void test_keyboard_strip() {
   tapSeen(r, 4 * 115 + 57, 56 + 131 + 60);  // Memos
   r.after();
   CHECK(tapSeen(r, 200, 94) == Refresh::Fast);  // the first memo
-  CHECK(tapSeen(r, 760, 144) == Refresh::Fast);  // the Keyboard slot
+  CHECK(tapSeen(r, 760, 336) == Refresh::Fast);  // slot 2, the Keyboard
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=abc held=right_edge_up"));
   r.show();
   renderBoth(r.app, r.t, "strip-letters");
@@ -3694,7 +4108,7 @@ void test_keyboard_strip() {
   tapSeen(lr, 4 * 115 + 57, 56 + 131 + 60);
   lr.after();
   tapSeen(lr, 200, 94);
-  tapSeen(lr, 760, 144);
+  tapSeen(lr, 760, 336);
   renderBoth(lr.app, lr.t, "strip-lowercase");
 
   // Right edge down: the strip beside the bar at the reader's left, its
@@ -3724,7 +4138,7 @@ void test_keyboard_strip() {
   // The strip on the other screens: the launcher, 4 across beside it; the
   // Memos list, typing a new memo; Preferences.
   Rig l(heldAs(Orientation::RightEdgeUp));
-  CHECK(tapSeen(l, 760, 144) == Refresh::Fast);
+  CHECK(tapSeen(l, 760, 336) == Refresh::Fast);
   CHECK(l.at("screen=launcher page=1/2 overlay=none kb=abc held=right_edge_up"));
   renderBoth(l.app, l.t, "strip-launcher");
   CHECK(tapSeen(l, 472 + 31 + 62 * 2, 6 * 48 + 24) == Refresh::Fast);  // w
@@ -3736,14 +4150,14 @@ void test_keyboard_strip() {
   Rig m(heldAs(Orientation::RightEdgeUp));
   tapSeen(m, 4 * 115 + 57, 56 + 131 + 60);
   m.after();
-  CHECK(tapSeen(m, 760, 144) == Refresh::Fast);
+  CHECK(tapSeen(m, 760, 336) == Refresh::Fast);
   renderBoth(m.app, m.t, "strip-memos");
   CHECK(tapSeen(m, 472 + 31, 48 * 3 + 24) == Refresh::Fast);  // i: a new memo
   CHECK(logged("ui: memos typed new memo"));
   Rig p(heldAs(Orientation::RightEdgeUp));
   tapSeen(p, 115 * 0 + 57, 56 + 2 * 131 + 60);  // Prefs
   p.after();
-  CHECK(tapSeen(p, 760, 144) == Refresh::Fast);
+  CHECK(tapSeen(p, 760, 336) == Refresh::Fast);
   renderBoth(p.app, p.t, "strip-prefs");
   CHECK(p.at("screen=prefs:general page=1/1 overlay=none kb=abc"));
 }
@@ -3789,7 +4203,7 @@ void test_turned_prefs() {
   renderBoth(r.app, r.t, "turned-button-popup");
   CHECK(r.where().find("overlay=popup") != std::string::npos);
   r.tap(0, 0);  // closes it (a tap outside)
-  CHECK(tapSeen(r, 760, 432) == Refresh::Fast);  // Down: page 2
+  CHECK(tapSeen(r, 760, 48) == Refresh::Fast);  // slot 5, Down: page 2
   CHECK(r.at("screen=prefs:buttons page=2/2"));
   renderBoth(r.app, r.t, "turned-prefs-buttons-page2");
 
@@ -4356,6 +4770,9 @@ int main(int argc, char** argv) {
   test_orientation_transform();
   test_turned_bar_and_launcher();
   test_rotation();
+  test_bar_slots_stay_put();
+  test_bar_icon_states();
+  render_bar_states();
   test_turned_prefs();
   test_keyboard_strip();
   test_clock_from_chip();

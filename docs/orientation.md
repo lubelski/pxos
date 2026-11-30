@@ -33,11 +33,19 @@ reader's right. Everything else lays out upright in a 720 x 480 area beside
 it. Held **right edge down**, the bar is at the reader's left and the area
 starts after it; the area is drawn as right edge up, 80 px across.
 
-- **The bar** reads top to bottom in the order it reads left to right
-  upright, slot 1 at the top: 120, 96 or 80 px a slot for 4, 5 or 6 slots.
-  Its icons are drawn upright, so Up and Down point up and down and still
-  page back and on. A flick on a Scroll slot is up or down as the reader
-  sees it.
+- **The bar** keeps each slot where it is on the device, and only the
+  icons turn, in place, to read upright (owner's direction, 2026-11-30:
+  "the device bar button slot items should stay put, they should just
+  rotate in place"). Held right edge up, the bar's left end is at the
+  bottom of the strip, so slot 1 is at the bottom and the last slot at the
+  top; held right edge down, slot 1 is at the top. Slots are 120, 96 or
+  80 px for 4, 5 or 6 slots. Up and Down point up and down and still page
+  back and on, and a flick on a Scroll slot is up or down as the reader
+  sees it. Preferences > Buttons lists the slots by number, 1 first, held
+  any way: the number names a place on the device, and a list that ran 5
+  to 1 would need explaining.
+- **The Keyboard and Rotation icons** show what the slot will do, as the
+  device is held: see [The bar's arrows](#the-bars-arrows).
 - **Launcher:** 6 icons across in cells of 115 x 131 px, 3 rows, 18 a page
   (upright: 4 x 5 of 114 x 131). Icons and labels keep their size.
 - **Title row, scroll bar, menus and popups** run across the area; the
@@ -91,6 +99,46 @@ Turned, the keyboard opens as a strip of keys beside the bar (design row
   outside it.
 - **Turning with the keyboard open** keeps it open: upright it is the
   keyboard below in the chosen Layout, turned the strip.
+
+### The bar's arrows
+
+The owner asked that "icons like the rotation button, keyboard, and maybe
+even menu should have their arrows indicate what they would do and be
+orientation appropriate" (2026-11-30). Each is drawn in the reader's
+frame in 3 px white strokes like the others. Rotation is about 42 px
+across, as before; the Keyboard with its chevron about 38 x 33 px upright
+and 50 x 21 px turned, inside the 80 px bar with 4 px to spare.
+
+- **Rotation** draws the device as it is held now, a small outline whose
+  bar edge is a thick band, and a quarter-turn arrow for the turn the
+  person makes next. Right edge up is a quarter turn anticlockwise from
+  Upright, as `orientation.h` puts it, and Right edge down a quarter turn
+  clockwise. So upright the outline is tall, with its band at the bottom,
+  and the arrow turns anticlockwise over its top-left corner when Rotation
+  goes to Right edge up (the default) or clockwise over its top-right
+  corner when it goes to Right edge down. Held right edge up the outline
+  is wide with its band at the right, by the bar, and the arrow turns
+  clockwise, back to Upright; held right edge down the band is at the left
+  and the arrow turns anticlockwise. `deviceTurn()` in `src/ui/icons.h`
+  is the one rule.
+- **Keyboard** adds a chevron on the side the keyboard moves toward the
+  next time the slot is tapped (`keyboardArrow()`). Upright, closed, it
+  points up, above the keyboard, since the keyboard opens up from the
+  bottom; open, it points down, below it. Turned the keyboard opens out of
+  the bar as the strip beside it: right edge up the chevron points left,
+  toward the text, while it is closed and right, back into the bar, while
+  it is open. Right edge down, the other way.
+- **Menu** keeps its icon. A chevron above it, pointing up to where the
+  menu opens, was drawn for review (the host tests' icon sheet). The menu
+  opens at the top of the screen held any way, so the arrow would be the
+  same in every state and tells the reader nothing the icon does not.
+- **The others** (Home, Up, Down, Scroll, Full refresh, Light, the time)
+  are unchanged: none moves anything, or its arrow already means up and
+  down as the reader sees them.
+
+The bar redraws only with the whole screen: opening or closing the
+keyboard and every turn redraw it, and a keypress that redraws only the
+cursor's line leaves it as it is.
 
 ### The side buttons
 
@@ -177,6 +225,10 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
   actions, which do not fit 480 px in one column. The design does not draw
   them.
 - **The Rotation icon** is this build's drawing: the design has none.
+  Nor does it draw the Keyboard icon's chevron.
+- **The bar's order turned** replaces the design's "slot 1 at the top"
+  (page "Rotation"), which the owner accepted and then changed on
+  2026-11-30 after trying it: each slot stays where it is on the device.
 - **The strip's numbers and symbols** are not drawn in the design; they
   follow the coordinator's reading of it, above.
 - **A memo's lines beside the strip** are 424 px long (44 px less than the
@@ -188,7 +240,11 @@ None of this has been seen on the X4 Pro.
 
 - Turn to Right edge up from Preferences, hold the device with its right
   edge up, and check that the screen reads upright and taps land where the
-  finger is, in every corner and on each bar slot.
+  finger is, in every corner and on each bar slot. Each slot should be
+  under the same part of the panel as upright, slot 1 at the bottom.
+- That Rotation's arrow turns the way the hand turns the device, upright
+  and turned, and the Keyboard's chevron reads as where the keyboard
+  comes from and goes.
 - The same for Right edge down.
 - Which side button is on top when turned, and whether the trade gives the
   upper one Page up as intended.

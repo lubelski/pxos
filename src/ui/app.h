@@ -119,6 +119,9 @@ class App {
   Rect cursorLineBand() const;
   // How the screen is held (Preferences > General > Orientation).
   Orientation orientation() const { return settings_.orientation; }
+  // What the device bar's icons show: how the screen is held, where
+  // Rotation turns it, and whether the keyboard is open.
+  chrome::BarState barState() const { return {orientation(), rotated(settings_), kbOpen_}; }
   // True while a launcher icon shows inverted and its app opens after the
   // next refresh: input waits until afterRefresh() has run.
   bool hasPendingStep() const { return pressedCell_ >= 0; }
