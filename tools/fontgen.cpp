@@ -76,8 +76,7 @@ const Spec kUiSpecs[] = {
     {"kBold20Digits", "Inter-Bold.ttf", 20, ".0123456789"},  // memo list numbers, Small (in code order)
     {"kBold32Digits", "Inter-Bold.ttf", 32, ".0123456789"},  // memo list numbers, Large (in code order)
     // Preferences' index (design page "Prefs index", rows R2-1 and R2-2).
-    {"kBold20", "Inter-Bold.ttf", 20, nullptr},        // section headings
-    {"kRegular24", "Inter-Regular.ttf", 24, nullptr},  // panel names
+    {"kBold20", "Inter-Bold.ttf", 20, nullptr},        // section headings (the names are kMedium24)
 };
 
 // The launcher label options: every size, weight and rasterization the Text

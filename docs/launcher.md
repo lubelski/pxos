@@ -137,18 +137,30 @@ the right of the title row.
   Personal (Buttons, Keyboard, Text); a section with no panels is not
   shown.
 - **Layout** (`src/ui/prefs_index.h`). Headings in Inter Bold 20, names in
-  Inter Regular 24. A heading's line is 32 px and a line of names 40 px,
+  Inter Medium 24. A heading's line is 32 px and a line of names 48 px,
   the first from y 59: upright the Device heading's text is at y 64 and
-  its rule at 75, names at x 24 and 256 from y 97, as the design draws
-  them. Each name is a column wide and 40 px tall to tap (232 x 40 px).
-  Turned the columns are at x 24, 256 and 488; beside the keyboard strip
-  they close up to 152 px from x 12, so no name changes line.
+  its rule at 75, names at x 24 and 256 from y 101. Each name's tap
+  target is its whole cell, the column's width and the line's 48 px, the
+  first column from the area's left edge and the last to its right edge
+  (or to the scroll bar): upright 248 x 48 and 232 x 48. Turned the
+  columns are at x 24, 256 and 488; beside the keyboard strip they close
+  up to 152 px from x 12, so no name changes line.
+- **Bigger and bolder after the device.** The design drew Regular 24 on
+  40 px lines. The owner tried that on the device: "prefs index is
+  lovely. just make the touch targets a little bigger and the font a
+  little bolder" (2026-11-30). The names went one step to Medium, which
+  in Mono gives most stems 2 px where Regular's are 1 to 2; SemiBold was
+  barely heavier again and came close to the headings' Bold. The lines
+  went to 48 px, the most that keeps 18 names on one page upright.
 - **A longer list.** The design was drawn to hold 15 to 20 names. When the
-  lines do not fit their window (upright with the keyboard open, at 18
-  names), the list stops at its last whole line, the rules end clear of
-  the scroll bar, and Down or the scroll bar shows the rest, a page
-  starting with the first line the last did not show. The host tests lay
-  out and render an 18-name list to check this; only six panels exist.
+  lines do not fit their window, the list stops at its last whole line,
+  the rules and the last column's targets end clear of the scroll bar,
+  and Down or the scroll bar shows the rest, a page starting with the
+  first line the last did not show whole, or with a heading that would
+  have ended the last page. Six names fit every way. Eighteen fit one page
+  upright; above the keyboard upright, turned, and beside the strip they
+  take two pages. The host tests lay out and render an 18-name list to
+  check this; only six panels exist.
 - **A panel opened from it** keeps its layout. The title tab still reads
   Preferences, and the panel's name sits at the right of the title row,
   where the Panel pop-up's value was, in the same type; it takes no tap.
@@ -234,7 +246,7 @@ Home key; the code and the logs call it the bottom button
 
 | Action | In a slot | Pressed or tapped |
 |---|---|---|
-| Home | the launcher's grid under a small roof: 4 across and 5 down upright, a tall house; 6 across and 3 down turned, a wide one ([orientation.md](orientation.md#the-bars-arrows)) | Goes to the launcher |
+| Home | the launcher's grid, three tiles by two, under a small 2 px roof, the same held any way ([orientation.md](orientation.md#the-bars-arrows)) | Goes to the launcher |
 | Menu | the menu bar, solid, with its list hanging from it | Opens or closes the menu bar |
 | Keyboard | the keyboard icon, with a chevron toward where the keyboard goes next: up while it is closed, down while it is open; turned, toward the text and back into the bar. The keyboard stays put and only the chevron changes ([orientation.md](orientation.md#the-bars-arrows)) | Opens or closes the keyboard, on any screen |
 | Time | the time, as v0.1 drew it | Nothing |

@@ -19,7 +19,10 @@ bool nameBefore(const char* a, const char* b) {
 }
 
 // From the line's top: the heading's text, its rule, and a name's text.
-constexpr int kHeadingTextTop = 5, kRuleTop = 16, kRuleH = 2, kNameTextTop = 6;
+constexpr int kHeadingTextTop = 5, kRuleTop = 16, kRuleH = 2, kNameTextTop = 10;
+// The names' type: one step bolder than the design's Regular, after the
+// owner tried it on the device ("the font a little bolder", 2026-11-30).
+const Font& nameFont() { return fonts::kMedium24; }
 constexpr int kRuleGap = 12;  // from the heading's text to its rule
 constexpr int kNameTargetInset = 8;  // a name's target starts this far left of its text
 constexpr int kNameGap = 12;         // at least this between a name and the next column's
@@ -64,7 +67,12 @@ int PrefsIndexLayout::lineTop(int line) const {
 }
 
 Rect PrefsIndexLayout::nameRect(int line, int slot) const {
-  return {nameLeft - kNameTargetInset + slot * pitch, lineTop(line), pitch, kIndexNamesH};
+  // The whole cell: the column's width and the line's height, the first
+  // column from the area's left edge and the last to its right edge, or
+  // to the scroll bar.
+  const int x0 = slot == 0 ? 0 : nameLeft - kNameTargetInset + slot * pitch;
+  const int x1 = slot == cols - 1 ? cellsRight : nameLeft - kNameTargetInset + (slot + 1) * pitch;
+  return {x0, lineTop(line), x1 - x0, kIndexNamesH};
 }
 
 int PrefsIndexLayout::entryAt(int page, int x, int y) const {
@@ -100,17 +108,22 @@ PrefsIndexLayout layoutPrefsIndex(const PrefsCatalog& c, int areaW, int cols, in
     i = end;
   }
   // Pages: as many whole lines as fit from the window's top, at least one.
+  // A heading that would end a page starts the next one with its names.
   l.pageStarts.push_back(0);
   int y = windowTop + kIndexFirstGap;
   for (size_t i = 0; i < l.lines.size(); ++i) {
     const int h = l.lines[i].height();
     if (y + h > windowBottom && static_cast<int>(i) > l.pageStarts.back()) {
-      l.pageStarts.push_back(static_cast<int>(i));
+      int start = static_cast<int>(i);
+      if (l.lines[i - 1].heading && start - 1 > l.pageStarts.back()) --start;
+      l.pageStarts.push_back(start);
       y = windowTop + kIndexFirstGap;
+      for (int k = start; k < static_cast<int>(i); ++k) y += l.lines[static_cast<size_t>(k)].height();
     }
     y += h;
   }
   l.ruleRight = areaW - (l.pages() > 1 ? 32 : 16);
+  l.cellsRight = areaW - (l.pages() > 1 ? 28 : 0);
   return l;
 }
 
@@ -128,8 +141,8 @@ void drawPrefsIndex(Surface& s, const PrefsCatalog& c, const PrefsIndexLayout& l
     }
     for (int k = 0; k < line.count; ++k) {
       const PrefsEntry& e = c.entries[l.order[static_cast<size_t>(line.first + k)]];
-      const std::string name = fitted(fonts::kRegular24, e.name, l.pitch - kNameGap);
-      s.text(fonts::kRegular24, l.nameLeft + k * l.pitch, top + kNameTextTop, name.c_str(), kBlack);
+      const std::string name = fitted(nameFont(), e.name, l.pitch - kNameGap);
+      s.text(nameFont(), l.nameLeft + k * l.pitch, top + kNameTextTop, name.c_str(), kBlack);
     }
   }
 }

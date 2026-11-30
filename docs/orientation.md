@@ -151,13 +151,15 @@ side, upright and turned.
   top-left half solid and the rest still showing three lines. It pictures
   the screen, so it is the same held any way.
 - **Home** is the launcher's grid under a small roof (page "Prefs index",
-  row R2-3, "Proposed B": the roof in the tiles' 3 px), shaped as the
-  launcher is held: upright 4 tiles across and 5 down, a tall house;
-  turned 6 across and 3 down, a wide one. The owner on the drawing: "this
-  is cute. becomes a tall house in portrait" (2026-11-30). Each tile is a
-  7 x 7 ring of 3 px, 10 px apart; the roof's eaves overhang the grid by
-  3.5 px and its rise is 10 px upright, 12 px over the wider grid turned.
-  It replaced a house outline.
+  row R2-3, "Proposed A: a light roof, 2 px"), at the drawing's own size:
+  three tiles across and two down, each a 10 x 10 ring of 3 px with 2 px
+  corners, 13 px apart, under a 2 px roof from x 20 to 60 rising 10 px;
+  42 x 38 px in all. It pictures the launcher, so it is the same held any
+  way, drawn upright to the reader. Its Mono pixels equal the drawing's
+  Mono version pixel for pixel. It replaced a house outline. A first
+  version shaped the grid as the launcher is held (4 x 5 upright, 6 x 3
+  turned), which the owner found too big: "it's the same 'arrow' whether
+  it's rotated or not. just use your propsal A icon" (2026-11-30).
 - **The others** (Up, Down, Scroll, Light, the time) are unchanged: none
   moves anything, or its arrow already means up and down as the reader
   sees them.
@@ -244,12 +246,6 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
 
 - **The scroll bar's middle** is 12 px in from the area's right edge, as
   upright (x 708). The design draws it at x 704.
-- **Home's grid** has the launcher's shape held each way (4 x 5 upright,
-  6 x 3 turned), the coordinator's reading of the owner's "becomes a tall
-  house in portrait"; the page draws one 3 x 2 grid with tiles 13 px apart.
-  Twenty tiles that far apart would not fit the slot, so they are 10 px
-  apart, 3 px gaps the strokes' width. Another reading, a 2 x 3 grid
-  upright and 3 x 2 turned, would keep the drawing's spacing.
 - **Preferences turned** is drawn as the upright form, centered, as the
   design's General panel is; the design does not draw the other panels
   turned. A panel taller than 480 px pages in two.
@@ -273,12 +269,12 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
 
 None of this has been seen on the X4 Pro.
 
-- Home in a bar slot, upright and turned: that the grid under its roof
-  reads as Home at arm's length, tall upright and wide turned, and that
-  the 1 px holes in its tiles do not fill in or flicker after fast
-  refreshes.
+- Home in a bar slot, upright and turned: that the grid under its light
+  roof reads as Home at arm's length, and that the roof's 2 px stroke
+  holds up after fast refreshes.
 - Preferences' index turned and beside the strip: three names to a line,
-  each name easy to hit at 232 x 40 px (152 x 40 beside the strip).
+  each name easy to hit in its 232 x 48 px cell (152 x 48 beside the
+  strip).
 
 - Turn to Right edge up from Preferences, hold the device with its right
   edge up, and check that the screen reads upright and taps land where the

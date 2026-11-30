@@ -2568,3 +2568,78 @@ Believed, needs the device: that the index's names are easy to hit and
 read at Regular 24, that Home's grid reads as Home and its tiles' 1 px
 holes survive fast refreshes, and that Done in the lower left is where a
 thumb looks for it.
+
+## 2026-11-30: Preferences' index, bigger targets and bolder names, and Home as drawn (branch `opus/prefs-index-bigger-targets`)
+
+The owner tried the index on the device: "prefs index is lovely. just make
+the touch targets a little bigger and the font a little bolder."
+
+**Decision: Medium 24 for the names, not SemiBold.** Rendered in Mono at
+the panel's pixels, Regular 24's stems are 1 or 2 px wide and Medium's
+mostly 2, a step the eye sees; SemiBold 24 is barely heavier than Medium
+and comes close to the headings' Bold 20, which would flatten the
+difference between a heading and a name. The headings stay as they are:
+they still read heavier than the names. The firmware already had
+`kMedium24` in full ASCII (the keyboard's keys), so `kRegular24` is no
+longer generated and its glyphs leave the firmware.
+
+**Decision: 48 px lines, and each name's target its whole cell.** A line
+of names grows from the design's 40 px to 48, the most that keeps 18
+names on one page upright (4 headings of 32 px and 11 lines of 48 px,
+656 of the 661 px from y 59 to the bar). The name sits 10 px down its
+line. A name's target was its column, 232 x 40, starting 8 px left of the
+text; now it is the whole cell, the first column reaching the area's left
+edge and the last its right edge (or the scroll bar's edge when the list
+pages), and the full 48 px line: upright 248 x 48 and 232 x 48.
+
+**Decision: a heading does not end a page.** With taller lines, 18 names
+above the keyboard would have ended page 1 with the Connection heading
+alone; a heading that would end a page now starts the next with its
+names.
+
+What still fits, from the host tests:
+
+| | 6 names | 18 names |
+|---|---|---|
+| Upright | one page | one page |
+| Upright, keyboard open | one page, nothing moves when it opens | two pages (Connection and Apps on page 2) |
+| Turned | one page | two pages (Memos and Reader on page 2) |
+| Turned, keyboard strip open | one page | two pages, the same lines |
+
+Before, 18 names fitted one page turned and beside the strip; only six
+panels exist.
+
+**Decision: Home is the drawing's "Proposed A", one shape held any way.**
+The owner on the Home icon of the last change, the launcher's grid shaped
+as held (4 x 5 upright, 6 x 3 turned): "oh no. the house icon is tooo
+big. in vetical mode is hould just be two wide and 3 tall... wait. it's
+the same 'arrow' whether it's rotated or not. just use your propsal A
+icon." So Home is row R2-3's "Proposed A: a light roof, 2 px" at its own
+size: three 10 x 10 tiles of 3 px with 2 px corners, 13 px apart, under a
+2 px roof from (20, 32) up to (40, 22) and down to (60, 32), in the 80 px
+slot's own coordinates. Its strokes' edges fall on whole pixels as drawn,
+so it takes no half-pixel shift, and its Mono pixels equal the drawing's
+Mono version exactly; the host test holds that bitmap. Like Menu and Full
+refresh it pictures a thing, so it is the same held any way, drawn upright
+to the reader. The coordinator's reading of "becomes a tall house in
+portrait" as the launcher's shape held each way was wrong; it is gone,
+with its test.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_prefs_index` checks the new line tops, the cells reaching the
+  area's edges (a tap at x 0 and at x 479), the pages above with 6 and 18
+  names held each way, the heading carried to page 2, the longest name in
+  the narrowest column in Medium 24, and that the six names' pixels do not
+  move when the keyboard opens. It also checks Home against the
+  drawing's Mono pixels, and that the bar's Home is the same size upright
+  and turned.
+- `./scripts/sim_test.sh`: every case passes; `ui-text` taps Text at its
+  new line.
+- `./scripts/build.sh` builds.
+- No device access was performed.
+
+Believed, needs the device: that Medium 24 is bold enough on the glass,
+that 48 px lines and the wider cells are big enough to hit, and that
+Home's 2 px roof reads after fast refreshes.

@@ -361,34 +361,20 @@ void drawRotationIcon(Surface& s, float cx, float cy, Orientation held, Orientat
   }
 }
 
-void drawHomeIcon(Surface& s, float cx, float cy, Orientation held) {
-  // The launcher's grid under a small roof (design row R2-3, "Proposed B":
-  // the roof in the tiles' 3 px). The grid has the launcher's shape as the
-  // device is held: 4 across and 5 down upright, a tall house; 6 across and
-  // 3 down turned, a wide one (owner, 2026-11-30: "becomes a tall house in
-  // portrait"). Each tile is a 7 x 7 ring of 3 px, 10 px apart, so the 3 px
-  // gaps match the strokes; the design's 3 x 2 grid has them 13 px apart,
-  // which 20 tiles would not fit in the slot. In the slot's coordinates,
-  // strokes centered on whole numbers (SlotPen).
-  const SlotPen p(s, cx, cy);
-  const bool tall = !turned(held);
-  const int cols = tall ? 4 : 6, rows = tall ? 5 : 3;
-  constexpr float kPitch = 10, kTile = 4;  // a ring's centerline box: 7 px outside
-  constexpr float kOverhang = 3.5f;        // the roof past the grid, outside edge to outside edge
-  constexpr float kEaveGap = 7;            // the eaves' centerline above the tiles'
-  const float rise = tall ? 10 : 12;       // the wide roof a little steeper, so it still reads as one
-  // Centered on the slot's middle, (40, 40): the grid across, and the
-  // roof's apex to the grid's bottom down.
-  const float x0 = 40 - (cols - 1) * kPitch / 2 - kTile / 2;
-  const float y0 = std::round(40 - ((rows - 1) * kPitch + kTile + 1.5f - kEaveGap - rise - 2) / 2);
-  for (int r = 0; r < rows; ++r)
-    for (int c = 0; c < cols; ++c) {
-      const float x = x0 + c * kPitch, y = y0 + r * kPitch;
-      p.stroke(x, y, x + kTile, y + kTile, 0, kWhite);
-    }
-  const float left = x0 - kOverhang, right = x0 + (cols - 1) * kPitch + kTile + kOverhang, eave = y0 - kEaveGap;
-  const float roof[] = {p.x(left), p.y(eave), p.x(40), p.y(eave - rise), p.x(right), p.y(eave)};
-  s.polyline(roof, 3, 3, kWhite);
+void drawHomeIcon(Surface& s, float cx, float cy) {
+  // The launcher's grid under a small roof (design row R2-3, "Proposed A:
+  // a light roof, 2 px"), the drawing's own size, in the design's 80 x 80
+  // slot with (40, 40) its middle: a 2 px roof over three tiles across and
+  // two down, each a 10 x 10 ring of 3 px with 2 px corners, 13 px apart.
+  // The same held any way, as the other icons that picture a thing
+  // (owner, 2026-11-30: "it's the same 'arrow' whether it's rotated or
+  // not. just use your propsal A icon"). The strokes' edges fall on whole
+  // pixels as drawn, so no half-pixel shift.
+  const float ox = cx - 40, oy = cy - 40;
+  const float roof[] = {ox + 20, oy + 32, ox + 40, oy + 22, ox + 60, oy + 32};
+  s.polyline(roof, 3, 2, kWhite);
+  for (int r = 0; r < 2; ++r)
+    for (int c = 0; c < 3; ++c) s.strokeRoundRect(ox + 22 + 13 * c, oy + 36 + 13 * r, 10, 10, Corners::all(2), 3, kWhite);
 }
 
 void drawMenuIcon(Surface& s, float cx, float cy) {

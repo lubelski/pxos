@@ -3990,8 +3990,7 @@ void test_bar_icon_states() {
       CHECK(clear([&](Surface& g, float x, float y) { drawKeyboardIcon(g, x, y, a); }));
     CHECK(clear([](Surface& g, float x, float y) { drawMenuIcon(g, x, y); }));
     CHECK(clear([](Surface& g, float x, float y) { drawFullRefreshIcon(g, x, y); }));
-    for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown})
-      CHECK(clear([&](Surface& g, float x, float y) { drawHomeIcon(g, x, y, o); }));
+    CHECK(clear([](Surface& g, float x, float y) { drawHomeIcon(g, x, y); }));
     CHECK(clear([](Surface& g, float x, float y) { drawLightIcon(g, x, y); }));
   }
   // Opening and closing it redraws the bar with the other arrow; typing
@@ -4172,8 +4171,7 @@ void render_bar_states() {
        {"Right edge down,", "open", 1, O::RightEdgeDown, O::Upright, Arrow::Left, A::Keyboard}},
       {{"Menu", "", 2, O::Upright, O::Upright, Arrow::Up, A::Menu},
        {"Full refresh", "", 2, O::Upright, O::Upright, Arrow::Up, A::FullRefresh},
-       {"Home,", "upright", 2, O::Upright, O::Upright, Arrow::Up, A::Home},
-       {"Home,", "turned", 2, O::RightEdgeUp, O::Upright, Arrow::Up, A::Home}},
+       {"Home", "", 2, O::Upright, O::Upright, Arrow::Up, A::Home}},
       {{"Up", "", 2, O::Upright, O::Upright, Arrow::Up, A::Up},
        {"Down", "", 2, O::Upright, O::Upright, Arrow::Up, A::Down},
        {"Scroll", "", 2, O::Upright, O::Upright, Arrow::Up, A::Scroll},
@@ -4210,7 +4208,7 @@ void render_bar_states() {
           default:
             if (t.action == A::Menu) drawMenuIcon(tile, cx, cy);
             if (t.action == A::FullRefresh) drawFullRefreshIcon(tile, cx, cy);
-            if (t.action == A::Home) drawHomeIcon(tile, cx, cy, t.held);
+            if (t.action == A::Home) drawHomeIcon(tile, cx, cy);
             if (t.action == A::Up) drawUpIcon(tile, cx, cy);
             if (t.action == A::Down) drawDownIcon(tile, cx, cy);
             if (t.action == A::Scroll) drawScrollIcon(tile, cx, cy);
@@ -5586,15 +5584,20 @@ void test_prefs_index() {
   const PrefsCatalog& c = organizerPrefsCatalog();
   // Upright: two sections, names alphabetical in each, two to a line,
   // where the design puts them: a heading's text at y 64 and its rule at
-  // 75, names at x 24 and 256 from y 97, 40 px a line, 32 px a heading.
+  // 75, names at x 24 and 256; 48 px a line of names (the design's 40,
+  // made bigger to tap), 32 px a heading.
   {
     const PrefsIndexLayout l = layoutPrefsIndex(c, 480, 2, 56, 720);
     CHECK(indexLines(c, l) == "#Device|General Light|Storage|#Personal|Buttons Keyboard|Text");
     CHECK(l.pages() == 1 && l.pitch == 232 && l.nameLeft == 24 && l.headingLeft == 16 && l.ruleRight == 464);
-    CHECK(l.lineTop(0) == 59 && l.lineTop(1) == 91 && l.lineTop(2) == 131 && l.lineTop(3) == 171 &&
-          l.lineTop(4) == 203 && l.lineTop(5) == 243);
-    const Rect light = l.nameRect(1, 1);
-    CHECK(light.x == 248 && light.y == 91 && light.w == 232 && light.h == 40);
+    CHECK(l.lineTop(0) == 59 && l.lineTop(1) == 91 && l.lineTop(2) == 139 && l.lineTop(3) == 187 &&
+          l.lineTop(4) == 219 && l.lineTop(5) == 267);
+    // Each name's target is its whole cell, the outer columns reaching the
+    // area's edges.
+    const Rect light = l.nameRect(1, 1), general = l.nameRect(1, 0);
+    CHECK(light.x == 248 && light.y == 91 && light.w == 232 && light.h == 48);
+    CHECK(general.x == 0 && general.w == 248 && general.h == 48);
+    CHECK(l.entryAt(0, 0, 91) == 0 && l.entryAt(0, 479, 138) == 5 && l.entryAt(0, 479, 139) == -1);
     CHECK(l.entryAt(0, 100, 100) == 0 && l.entryAt(0, 300, 100) == 5 && l.entryAt(0, 300, 150) == -1);
     CHECK(l.entryAt(0, 100, 70) == -1);  // a heading takes no tap
   }
@@ -5603,7 +5606,7 @@ void test_prefs_index() {
   {
     const PrefsIndexLayout l = layoutPrefsIndex(c, 720, 3, 56, 480);
     CHECK(indexLines(c, l) == "#Device|General Light Storage|#Personal|Buttons Keyboard Text");
-    CHECK(l.pitch == 232 && l.ruleRight == 704 && l.lineTop(3) == 163);
+    CHECK(l.pitch == 232 && l.ruleRight == 704 && l.lineTop(3) == 171);
     const PrefsIndexLayout k = layoutPrefsIndex(c, 468, 3, 56, 480);
     CHECK(indexLines(c, k) == indexLines(c, l));
     CHECK(k.pitch == 152 && k.nameLeft == 12 && k.headingLeft == 12 && k.ruleRight == 452);
@@ -5615,9 +5618,10 @@ void test_prefs_index() {
     CHECK(order.size() == 6);
     for (size_t i = 0; i < order.size() && i < 6; ++i) CHECK(std::strcmp(c.entries[order[i]].name, want[i]) == 0);
   }
-  // 18 names: 568 px upright, one page; above the keyboard (396 px) the
-  // list stops at its last whole line, Bluetooth and Sync, and pages, its
-  // rules ending clear of the scroll bar.
+  // 18 names: 656 px upright, one page; above the keyboard (396 px) the
+  // list stops at its last whole line, Text, carrying the Connection
+  // heading to page 2 with its names, and pages, its rules and its last
+  // column's targets ending clear of the scroll bar.
   {
     const std::string all =
         "#Device|Date & Time General|Light Power|Storage|#Personal|Buttons Formats|Keyboard Owner|Text|"
@@ -5626,21 +5630,22 @@ void test_prefs_index() {
     CHECK(indexLines(kLongCatalog, l) == all);
     CHECK(l.pages() == 1 && l.ruleRight == 464);
     const int last = static_cast<int>(l.lines.size()) - 1;
-    CHECK(l.lineTop(last) + kIndexNamesH - 59 == 568);
+    CHECK(l.lineTop(last) + kIndexNamesH - 59 == 656);
     const PrefsIndexLayout k = layoutPrefsIndex(kLongCatalog, 480, 2, 56, 452);
-    CHECK(k.pages() == 2 && k.ruleRight == 448);
-    CHECK(k.pageStarts[1] == 10);  // Wi-Fi's line, after Bluetooth and Sync
-    CHECK(k.lineTop(9) + kIndexNamesH <= 452 && k.lineTop(10) == 59);
-    CHECK(k.pageOfLine(9) == 0 && k.pageOfLine(14) == 1);
-    // Turned, seven lines of names fill the 424 px; beside the strip too.
+    CHECK(k.pages() == 2 && k.ruleRight == 448 && k.cellsRight == 452);
+    CHECK(k.pageStarts[1] == 8);  // the Connection heading, after Text
+    CHECK(k.lineTop(7) + kIndexNamesH <= 452 && k.lineTop(8) == 59);
+    CHECK(k.pageOfLine(7) == 0 && k.pageOfLine(14) == 1);
+    // Turned, the 424 px hold all but the last line, Memos and Reader,
+    // which make page 2; beside the strip the same.
     const PrefsIndexLayout t = layoutPrefsIndex(kLongCatalog, 720, 3, 56, 480);
-    CHECK(t.pages() == 1 && t.lines.size() == 11);
-    CHECK(t.lineTop(10) + kIndexNamesH <= 480);
+    CHECK(t.pages() == 2 && t.lines.size() == 11 && t.pageStarts[1] == 10);
+    CHECK(t.lineTop(9) + kIndexNamesH <= 480);
     const PrefsIndexLayout s = layoutPrefsIndex(kLongCatalog, 468, 3, 56, 480);
-    CHECK(s.pages() == 1 && indexLines(kLongCatalog, s) == indexLines(kLongCatalog, t));
+    CHECK(s.pages() == 2 && indexLines(kLongCatalog, s) == indexLines(kLongCatalog, t));
     // The longest name fits its narrowest column, 12 px clear of the next,
     // with no ellipsis: Date & Time.
-    for (const PrefsEntry& e : kLongEntries) CHECK(Surface::textWidth(fonts::kRegular24, e.name) <= s.pitch - 12);
+    for (const PrefsEntry& e : kLongEntries) CHECK(Surface::textWidth(fonts::kMedium24, e.name) <= s.pitch - 12);
   }
 
   // The App: Preferences opens on its index, with no picker and no Done.
@@ -5761,7 +5766,7 @@ void test_prefs_index() {
     CHECK(l.tap(kBarDown, kBarY) == Refresh::Fast);
     CHECK(l.at("screen=prefs:index page=2/2"));
     renderBoth(l.app, l.t, "prefs-index-18-keyboard-page2");
-    // Wi-Fi heads page 2.
+    // Wi-Fi is on page 2.
     const PrefsIndexLayout k = layoutPrefsIndex(kLongCatalog, 480, 2, 56, 452);
     const Rect wifi = k.nameRect(10, 0);
     CHECK(l.tap(wifi.x + 40, wifi.y + 20) == Refresh::Fast);
@@ -5782,7 +5787,8 @@ void test_prefs_index() {
     t.app.setPrefsCatalog(*cat);
     tapSeen(t, 57, kRow(2));  // Prefs: the 13th app, 6 across
     t.after();
-    CHECK(t.at("screen=prefs:index page=1/1 overlay=none held=right_edge_up"));
+    CHECK(t.at(six ? "screen=prefs:index page=1/1 overlay=none held=right_edge_up"
+                   : "screen=prefs:index page=1/2 overlay=none held=right_edge_up"));
     renderBoth(t.app, t.t, six ? "turned-prefs-index" : "turned-prefs-index-18");
     const Point general = indexName("General", 720, 3, 480, *cat);
     CHECK(tapSeen(t, general.x, general.y) == Refresh::Fast);
@@ -5792,7 +5798,7 @@ void test_prefs_index() {
     CHECK(tapSeen(t, 120 + 81, 480 - 72 + 28) == Refresh::Fast);
     CHECK(t.at("screen=prefs:index"));
     CHECK(tapSeen(t, 760, 336) == Refresh::Fast);  // the Keyboard: the strip
-    CHECK(t.at("screen=prefs:index page=1/1 overlay=none kb=abc"));
+    CHECK(t.at(six ? "screen=prefs:index page=1/1 overlay=none kb=abc" : "screen=prefs:index page=1/2 overlay=none kb=abc"));
     renderBoth(t.app, t.t, six ? "strip-prefs-index" : "strip-prefs-index-18");
     const Point light = indexName("Light", 468, 3, 480, *cat);
     CHECK(tapSeen(t, light.x, light.y) == Refresh::Fast);
@@ -5811,8 +5817,68 @@ void test_prefs_index() {
     CHECK(u.at("screen=prefs:index page=1/2"));
   }
 
-  // Home in the bar's first slot: the launcher's grid under its roof, tall
-  // upright and wide turned, the launcher's own shape each way.
+  // Home: the design's "Proposed A" (row R2-3), its Mono drawing pixel for
+  // pixel in the 80 x 80 slot (x 18 to 61, y 20 to 61 shown): a 2 px roof
+  // over three 10 x 10 tiles by two.
+  {
+    static const char* const kHomeMono[] = {
+      "............................................",
+      ".....................##.....................",
+      "...................######...................",
+      ".................####..####.................",
+      "...............####......####...............",
+      ".............####..........####.............",
+      "...........####..............####...........",
+      ".........####..................####.........",
+      ".......####......................####.......",
+      ".....####..........................####.....",
+      "...####..............................####...",
+      ".####..................................####.",
+      ".##......................................##.",
+      "............................................",
+      "............................................",
+      "............................................",
+      ".....########.....########.....########.....",
+      "....##########...##########...##########....",
+      "....##########...##########...##########....",
+      "....###....###...###....###...###....###....",
+      "....###....###...###....###...###....###....",
+      "....###....###...###....###...###....###....",
+      "....###....###...###....###...###....###....",
+      "....##########...##########...##########....",
+      "....##########...##########...##########....",
+      ".....########.....########.....########.....",
+      "............................................",
+      "............................................",
+      "............................................",
+      ".....########.....########.....########.....",
+      "....##########...##########...##########....",
+      "....##########...##########...##########....",
+      "....###....###...###....###...###....###....",
+      "....###....###...###....###...###....###....",
+      "....###....###...###....###...###....###....",
+      "....###....###...###....###...###....###....",
+      "....##########...##########...##########....",
+      "....##########...##########...##########....",
+      ".....########.....########.....########.....",
+      "............................................",
+      "............................................",
+      "............................................"};
+    std::vector<uint8_t> px(static_cast<size_t>(kScreenW) * kScreenH);
+    Surface f(px.data(), RenderMode::Mono);
+    f.clear(kBlack);
+    drawHomeIcon(f, 40, 40);
+    bool same = true;
+    for (int y = 0; y < 80; ++y)
+      for (int x = 0; x < 80; ++x) {
+        const bool inShown = x >= 18 && x < 62 && y >= 20 && y < 62;
+        const bool want = inShown && kHomeMono[y - 20][x - 18] == '#';
+        same = same && (f.at(x, y) >= 0x80) == want;
+      }
+    CHECK(same);
+  }
+  // In the bar's first slot, the same shape held any way.
+  int homeW[2], homeH[2];
   for (O o : {O::Upright, O::RightEdgeUp}) {
     Settings s = heldAs(o);
     CHECK(setControlAction(s.buttons, s.barSlots, Control::BarSlot1, ButtonAction::Home) == SetResult::Changed);
@@ -5829,9 +5895,10 @@ void test_prefs_index() {
           x0 = std::min(x0, x), x1 = std::max(x1, x);
           y0 = std::min(y0, y), y1 = std::max(y1, y);
         }
-    const int w = x1 - x0 + 1, ht = y1 - y0 + 1;
-    CHECK(o == O::Upright ? ht > w : w > ht);
+    homeW[o == O::Upright ? 0 : 1] = x1 - x0 + 1;
+    homeH[o == O::Upright ? 0 : 1] = y1 - y0 + 1;
   }
+  CHECK(homeW[0] == homeW[1] && homeH[0] == homeH[1] && homeW[0] == 42 && homeH[0] == 38);
 }
 
 }  // namespace
