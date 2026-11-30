@@ -218,6 +218,9 @@ class App {
   // Which editor row has changed since the last draw: -2 none, -1 more than
   // one row (or anything else), else the row.
   mutable int changedRow_ = -2;
+  // The device bar's time as last drawn. A windowed refresh must not leave
+  // a change outside its band, so a new minute makes a keypress fast.
+  mutable char drawnTime_[8] = "";
 };
 
 }  // namespace ui

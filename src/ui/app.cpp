@@ -861,6 +861,7 @@ void App::draw(Surface& s, uint32_t nowMs) const {
   changedRow_ = -2;  // whatever changed is on the panel after this draw
   s.clear(kWhite);
   const DateTime t = now(nowMs);
+  formatShortTime(t, drawnTime_, sizeof(drawnTime_));
   drawScreen(s, t);
   drawOverlay(s);
 }
@@ -1201,6 +1202,9 @@ Refresh App::editorRefresh(const EditorView& before) {
                 after.cursorRow >= 0 && after.cursorRow < kEditRows;
   for (int r = 0; r < kEditRows; ++r)
     if (r != after.cursorRow) oneRow = oneRow && after.rows[r] == before.rows[r];
+  char time[8];
+  formatShortTime(now(nowMs_), time, sizeof(time));
+  oneRow = oneRow && std::strcmp(time, drawnTime_) == 0;
   if (oneRow && (changedRow_ == -2 || changedRow_ == after.cursorRow)) {
     changedRow_ = after.cursorRow;
     return Refresh::CursorLine;

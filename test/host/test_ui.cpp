@@ -1366,6 +1366,11 @@ void test_memo_typing() {
   // line refresh. To another row: two rows change, fast.
   CHECK(again.tap(17, kMemoRowY(1)) == Refresh::Fast);  // opens the keyboard at "Milk"
   CHECK(logged("ui: keyboard open cursor=13"));
+  {
+    Screen sc;
+    Surface m = sc.surface(RenderMode::Mono);
+    again.app.draw(m, again.t);  // shown
+  }
   CHECK(again.tap(120, kMemoRowY(1)) == Refresh::CursorLine);
   CHECK(again.tap(120, kMemoRowY(2)) == Refresh::Fast);
   // The Keyboard control closes the keyboard too, saving nothing unchanged.
@@ -1473,6 +1478,13 @@ void test_queued_keypresses() {
   r.app.draw(m, r.t);
   CHECK(r.press(keyOf('f')) == Refresh::CursorLine);
   CHECK(r.tap(30, kMemoRowY(4)) == Refresh::Fast);
+  // A new minute in the device bar since the last draw: the bar changes
+  // outside the line's band, so the keypress is fast.
+  r.app.draw(m, r.t);
+  CHECK(r.press(keyOf('g')) == Refresh::CursorLine);
+  r.app.draw(m, r.t);
+  r.t += 60000;
+  CHECK(r.press(keyOf('h')) == Refresh::Fast);
   CHECK(moreRefresh(Refresh::CursorLine, Refresh::Fast) == Refresh::Fast);
   CHECK(moreRefresh(Refresh::None, Refresh::CursorLine) == Refresh::CursorLine);
   CHECK(moreRefresh(Refresh::Full, Refresh::CursorLine) == Refresh::Full);

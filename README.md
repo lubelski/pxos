@@ -7,8 +7,9 @@ it does not aim to run Palm binaries.
 The current stage is v0.2, the shell: a Palm-style launcher, the
 configurable device bar and the menus every screen shares, and a
 Preferences app, built from the project's Figma design
-([docs/launcher.md](docs/launcher.md)). The other apps
-are placeholders for now. The portrait touch probe from bring-up
+([docs/launcher.md](docs/launcher.md)). Memos is the first real app: memos
+typed on a docked on-screen keyboard and kept in flash
+([docs/memos.md](docs/memos.md)). The other apps are placeholders for now. The portrait touch probe from bring-up
 ([docs/touch-probe.md](docs/touch-probe.md)) still builds as its own
 firmware. Both use the board profile, panel driver, and touch driver from the
 [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), vendored at a pinned
@@ -42,7 +43,8 @@ limitations.
 The v0.1 shell has run on the device. The v0.2 shell runs in the
 simulator, in 1-bit and in 4-level gray, and builds as firmware; it has not
 run on the device yet. The launcher shows which build is running, beside the
-battery.
+battery. Memos and its keyboard run in the simulator and build as firmware; they
+have not run on the device yet.
 
 This is experimental bring-up firmware, not a finished organizer. Do not
 assume another unit has the same partition layout or panel controller. Take
