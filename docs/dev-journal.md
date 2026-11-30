@@ -1384,10 +1384,13 @@ layout. Formats 1 to 4 load with 5 slots, slot 6 Nothing and QWERTY.
 "Alphabetical" does not fit after the long "Show lowercase letters:"
 label, so the two rows of the Keyboard panel have different label edges.
 
-**Decision: the Keyboard panel stays last.** The brief asked to move it
-after Text if the record store's change had merged; it has not, and that
-branch changes the panel list's neighbourhood (Storage). It is a one-line
-move later.
+**Decision: the Keyboard panel moves after Text, by its place in the list
+only.** Once the record store's change had merged, the panel picker and
+the Panel menu list General, Buttons, Text, Keyboard, Storage. Each panel
+keeps its number (`App::PrefsPanel`), which the sleep record stores, so a
+record written before the move still restores the panel it named; only
+the list maps places to panels. Taps on Storage in the tests and
+scenarios moved from the fourth item to the fifth.
 
 **Decision: Scroll is decided on release, from the press point and the
 last reported point.** The firmware already logged each release
@@ -1439,6 +1442,11 @@ Verified offline on this branch:
   the host renders byte for byte. The flick lines are the same in the
   background-refresh Mono build and the blocking Gray4 build.
 - `./scripts/build.sh` builds.
+- Rebased on the record store (#18) and the sleep log change (#17): a memo
+  started by typing in the list is saved through the record store's
+  collection like any other (the host test reads it back from the store's
+  files), and the release queued in `main.cpp` sits beside the card worker
+  and the sleep log lines unchanged.
 - No device access was performed. Nothing in this entry has been seen on
   the X4 Pro.
 

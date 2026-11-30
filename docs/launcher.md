@@ -85,9 +85,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   ([memos.md](memos.md)): Layout, QWERTY (the default) or Alphabetical, and
   Show lowercase letters, Off or On (Off by default: the keys show
   capitals). Layout's label ends where the other panels' labels do, since
-  "Alphabetical" does not fit after the long label below it. It is still the
-  last panel, after Storage: moving it after Text waits for the record
-  store's change to Preferences to merge.
+  "Alphabetical" does not fit after the long label below it. It is listed
+  after Text, before Storage, in the panel picker and the Panel menu. Each
+  panel keeps its own number in the sleep record (Storage 3, Keyboard 4),
+  so only the list's order changed.
 - **Settings persist** in NVS on the device (namespace `organizer`, one
   34-byte record with a CRC, format 5). Older records still load (see
   [Saved settings from v0.1](#saved-settings-from-v01)). In the simulator

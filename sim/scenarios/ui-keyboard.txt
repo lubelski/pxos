@@ -31,7 +31,7 @@
 0:WAIT:^ui: shown screen=memo:10/10 .*n=8 
 # Done saves it and closes the keyboard: the list takes the full height.
 200:TAP:80,426
-0:WAIT:^ui: memo saved id=10 index=10 bytes=2 ok=1 text="hi"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=2 ok=1 text="hi"
 0:WAIT:^ui: shown screen=memos page=2/2 overlay=none refresh=fast n=9 
 # Open it again on the list, then Home: it stays open on the launcher.
 200:TAP:144,760

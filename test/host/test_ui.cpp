@@ -1086,7 +1086,7 @@ void openStoragePanel(Rig& r) {
   r.tap(kCell(0), kRow(3));  // Prefs
   r.after();
   r.tap(420, 26);   // the title picker
-  r.tap(400, 220);  // Storage
+  r.tap(400, 280);  // Storage, the fifth panel
 }
 
 void test_prefs_storage() {
@@ -1112,7 +1112,7 @@ void test_prefs_storage() {
     CHECK(r.tap(420, 26) == Refresh::Fast);  // the title picker
     CHECK(r.at("screen=prefs:general page=1/1 overlay=popup"));
     if (c.mode == Mode::Fat32) renderBoth(r.app, r.t, "prefs-panel-popup");
-    CHECK(r.tap(400, 220) == Refresh::Fast);  // Storage, the fourth panel
+    CHECK(r.tap(400, 280) == Refresh::Fast);  // Storage, the fifth panel
     CHECK(logged("ui: popup choose=\"Storage\""));
     CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
     const std::string name = std::string("storage-") + c.name;
@@ -1134,7 +1134,7 @@ void test_prefs_storage() {
   r.tap(kCell(0), kRow(3));
   r.after();
   r.tap(420, 26);
-  r.tap(400, 220);
+  r.tap(400, 280);  // Storage
   CHECK(r.at("screen=prefs:storage"));
   CHECK(r.tap(100, 676) == Refresh::None);
 
@@ -1204,7 +1204,7 @@ void test_storage_unreadable() {
   app.tap(kCell(0), kRow(3), 3000);
   app.afterRefresh(3000);
   app.tap(420, 26, 4000);
-  app.tap(400, 220, 5000);
+  app.tap(400, 280, 5000);  // Storage
   app.describe(b, sizeof(b));
   CHECK(std::string(b).rfind("screen=prefs:storage", 0) == 0);
   renderBoth(app, 5000, "storage-unreadable");
@@ -2013,7 +2013,7 @@ void test_prefs_keyboard() {
   r.after();
   CHECK(r.tap(420, 26) == Refresh::Fast);  // the title picker
   renderBoth(r.app, r.t, "prefs-panel-popup-five");
-  CHECK(r.tap(400, 10 + 240 + 30) == Refresh::Fast);  // Keyboard, the fifth panel
+  CHECK(r.tap(400, 10 + 180 + 30) == Refresh::Fast);  // Keyboard, the fourth panel, after Text
   CHECK(logged("ui: popup choose=\"Keyboard\""));
   CHECK(r.at("screen=prefs:keyboard page=1/1 overlay=none"));
   CHECK(!r.app.settings().showLowercase);
@@ -2411,7 +2411,7 @@ constexpr int kNewAboveKeyboardX = 81, kNewAboveKeyboardY = 426;
 // to an app by its first letter; typing in the Memos list starts a memo;
 // elsewhere keys do nothing.
 void test_keyboard_anywhere() {
-  MemoryRecordStore store;
+  TestStore store;
   MemoRig r(&store);
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
   CHECK(r.where() == "screen=launcher page=1/2 overlay=none kb=letters");
@@ -2467,7 +2467,13 @@ void test_keyboard_anywhere() {
   renderBoth(r.app, r.t, "memos-typed-new-memo");
   // Done saves it and closes the keyboard: the list takes the full height.
   CHECK(r.tap(81, 426) == Refresh::Fast);
-  CHECK(logged("ui: memo saved id=10 index=10 bytes=2 ok=1 text=\"Hi\""));
+  CHECK(logged("ui: memo saved id=0000000a index=10 bytes=2 ok=1 text=\"Hi\""));
+  // Saved through the record store, as any memo is: a restart reads it.
+  {
+    std::string body;
+    CHECK(store.stored(10, &body) == 1 && body == "Hi");
+    CHECK(store.count() == 10);
+  }
   CHECK(r.where() == "screen=memos page=2/2 overlay=none");
   // New above the keyboard is where Done is.
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
@@ -2571,12 +2577,12 @@ void test_keyboard_alphabetical() {
   // Choosing it in Preferences > Keyboard. "Alphabetical" fits after the
   // label.
   CHECK(228 + 48 + Surface::textWidth(fonts::kMedium26, "Alphabetical") + 16 < kScreenW);
-  MemoryRecordStore store;
+  TestStore store;
   MemoRig r(&store);
   r.tap(kCell(0), kRow(3));  // Prefs
   r.after();
   r.tap(420, 26);
-  CHECK(r.tap(400, 10 + 240 + 30) == Refresh::Fast);  // Keyboard
+  CHECK(r.tap(400, 10 + 180 + 30) == Refresh::Fast);  // Keyboard
   CHECK(r.tap(300, 108) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=keyboard_layout control=0"));
   renderBoth(r.app, r.t, "keyboard-layout-popup");
@@ -2617,6 +2623,22 @@ void test_keyboard_alphabetical() {
   renderBoth(l.app, l.t, "launcher-keyboard-abc-lowercase");
   CHECK(l.press(keyIn(Layout::LettersAbc, keyboard::KeyKind::Char, 't')) == Refresh::Fast);
   CHECK(logged("ui: launcher jump key=t app=Tasks page=2/2"));
+
+  // The Panel menu lists Keyboard after Text, as the picker does. The
+  // sleep record keeps each panel's own number: Storage is still 3.
+  Rig m;
+  m.tap(kCell(0), kRow(3));
+  m.after();
+  m.tap(kBarMenu, kBarY);
+  CHECK(m.tap(180, 54 + 6 + 60 * 3 + 30) != Refresh::None);
+  CHECK(logged("ui: menu item=\"Keyboard\""));
+  CHECK(m.at("screen=prefs:keyboard"));
+  ResumeState rs = m.app.resumeState(m.t);
+  CHECK(rs.prefsPanel == 4);
+  rs.prefsPanel = 3;
+  Rig n;
+  n.app.restore(rs, n.t, rs.clockMs);
+  CHECK(n.at("screen=prefs:storage"));
 }
 
 // Preferences > Buttons > Bar slots: 4, 5 or 6 equal slots.

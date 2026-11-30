@@ -123,9 +123,19 @@ constexpr chrome::Menu kMemosMenus[] = {
     {"Record", kMemosRecord, 1}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
 constexpr chrome::Menu kMemoViewMenus[] = {
     {"Record", kMemosRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
+// Preferences' panels by their number (App::PrefsPanel, which the sleep
+// record stores), and in the order the Panel menu and picker list them:
+// Keyboard after Text.
 constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text", "Storage", "Keyboard"};
 constexpr int kPrefsPanelCount = 5;
-constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanel, kPrefsPanelCount}};
+constexpr const char* kPrefsPanelList[kPrefsPanelCount] = {"General", "Buttons", "Text", "Keyboard", "Storage"};
+constexpr int kPrefsPanelOrder[kPrefsPanelCount] = {0, 1, 2, 4, 3};  // the panel number at each place in the list
+constexpr int prefsPanelPlace(int panel) {
+  for (int i = 0; i < kPrefsPanelCount; ++i)
+    if (kPrefsPanelOrder[i] == panel) return i;
+  return 0;
+}
+constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanelList, kPrefsPanelCount}};
 constexpr const char* kAppOptions[] = {"Preferences", "About"};
 constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 2}};
 
@@ -593,7 +603,7 @@ Refresh App::menuItem(int menu, int item) {
     overlay_ = Overlay::ConfirmDelete;
     log("ui: alert open title=\"Delete Memo\"");
   } else if (screen_ == Screen::Prefs && menu == 0) {
-    prefsPanel_ = static_cast<PrefsPanel>(item);  // the Panel menu lists the panels in order
+    prefsPanel_ = static_cast<PrefsPanel>(kPrefsPanelOrder[item]);
     prefsPage_ = 0;
   } else if (std::strcmp(name, "About") == 0) {
     openAlert("About", "x4-pro-organizer", "Version 0.2. MIT License.");
@@ -610,7 +620,7 @@ int App::popupItems(const char* const** items) const {
       *items = kCategories;
       return 1;
     case PopupKind::PrefsPanel:
-      *items = kPrefsPanel;
+      *items = kPrefsPanelList;
       return kPrefsPanelCount;
     case PopupKind::AutoSleep:
       *items = kAutoSleepNames;
@@ -641,7 +651,7 @@ int App::popupSelected() const {
     case PopupKind::Category:
       return 0;
     case PopupKind::PrefsPanel:
-      return static_cast<int>(prefsPanel_);
+      return prefsPanelPlace(static_cast<int>(prefsPanel_));
     case PopupKind::AutoSleep:
       for (int i = 0; i < kAutoSleepChoiceCount; ++i)
         if (kAutoSleepChoices[i] == settings_.autoSleepMinutes) return i;
@@ -687,7 +697,7 @@ Refresh App::popupChosen(int index) {
     case PopupKind::Category:
       break;
     case PopupKind::PrefsPanel:
-      prefsPanel_ = static_cast<PrefsPanel>(index);
+      prefsPanel_ = static_cast<PrefsPanel>(kPrefsPanelOrder[index]);
       prefsPage_ = 0;
       break;
     case PopupKind::AutoSleep:
