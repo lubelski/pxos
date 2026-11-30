@@ -12,7 +12,7 @@ row 1b for the docked keyboard, rows 3 and 4 for Memos. Stroke input (row
 | Piece | Where | What it is |
 |---|---|---|
 | The screens | `src/ui/app.cpp` | The list, a memo to read, the editor, the Delete alert, and what each tap does. |
-| Keyboard | `src/ui/keyboard.h` | The three layouts, where each key is, which key a tap hits, shift, and drawing. |
+| Keyboard | `src/ui/keyboard.h` | The layouts (letters in QWERTY or A to Z, numbers, symbols), where each key is, which key a tap hits, shift, and drawing. |
 | Text | `src/ui/text.h` | Wrapping a memo into lines, and between a tap's position and a byte offset. |
 | Memos | `src/ui/memos.h` | `MemoBook`: memos as records in the record store's `memos` collection, the placeholder memos, and moving the old memo files in. |
 | The record store | `src/store/` | One file per app in flash, and a plain-text copy of every record on the card ([storage.md](storage.md)). |
@@ -26,7 +26,11 @@ simulator unchanged.
 
 - **The list.** Each memo's first line is its title, cut with an ellipsis
   to fit, numbered, 9 to a page. New is under the rows. The title picker
-  shows only "All": there are no categories yet.
+  shows only "All": there are no categories yet. With the keyboard open
+  (the Keyboard control opens it on any screen, see
+  [launcher.md](launcher.md#the-keyboard-on-every-screen)), the list shows
+  5 rows a page with New where a memo's Done is, and **typing starts a new
+  memo** with what was typed, as Palm's Memo Pad did.
 - **Reading.** A memo fills the screen on dotted rules, 11 lines, with Done
   and Details… at the bottom. Up and Down (the device bar's, the side
   buttons', or the scroll bar's arrows) turn a page of 10 lines, so the last
@@ -39,13 +43,22 @@ simulator unchanged.
   and Details… at its bottom, and the keys dock below it, above the device
   bar. The view follows the cursor. Tapping the text again moves the
   cursor. Up and Down scroll 5 lines.
-- **The keyboard.** Keys are 45 x 56 px, ten across, QWERTY. Letters,
-  numbers (123) and symbols (#+= from numbers); ABC goes back. Shift gives
+- **The keyboard.** Keys are 45 x 56 px, ten across, QWERTY by default.
+  Letters, numbers (123) and symbols (#+= from numbers); ABC goes back. Shift gives
   one capital: the next letter is a capital and shift turns off. Tapped
   again before that letter, it turns off. There is no caps lock (owner's
   direction, 2026-11-29). Delete removes the character before the cursor;
   return starts a new line. It types printable ASCII. Keys draw no press
   feedback.
+- **Alphabetical.** Preferences > Keyboard, Layout, Alphabetical, puts the
+  letters in A to Z order as Palm OS's keyboard did (owner's direction,
+  2026-11-29: "in palmOS the keyboard took on a abc sequence keyboard could
+  we build that?"), on the same grid with the same key sizes: A to J on the
+  first row, K to S on the second (inset half a key at each end, as A to L
+  is), and Shift, T to Z and Delete on the third. The bottom row, numbers
+  and symbols are the same in both. Show lowercase letters applies to both.
+  It is saved with the other settings; ABC from numbers comes back to the
+  letters in the chosen order.
 - **Capitals or lower case on the keys.** By default the letter keys show
   capitals whether shift is on or not; shift decides only what is typed,
   and its own key shows whether it is on. Preferences > Keyboard, "Show
@@ -71,6 +84,10 @@ simulator unchanged.
 - **Closing the keyboard without leaving the memo** is the Keyboard
   control in the device bar. It saves the memo and gives it the full height
   again, with the cursor's line in view.
+- **The keyboard outside a memo.** Leaving a memo by Home, a menu item or
+  New Memo leaves the keyboard open on the next screen; Done and Delete
+  Memo close it. A memo opened from the list while it is open opens to be
+  typed in, the cursor at the end.
 - **New** opens an empty memo with the keyboard up, numbered after the last
   ("Memo 10 of 10"). It is stored on Done once it has text.
 - **An empty memo is thrown away on Done,** whether new or emptied with del.
@@ -285,8 +302,10 @@ format any more.
 - **The title picker** shows "All" where the design shows "Personal" or
   "Unfiled".
 - **Up and Down while typing** scroll 5 lines. The design does not say.
-- **Keyboard on the list or in other apps** opens a box saying there is
-  nothing to type in, not the keyboard.
+- **The keyboard on the list or in other apps** opens the keyboard and
+  lays the screen out above it (owner's direction, 2026-11-29). Before, it
+  opened a box saying there was nothing to type in.
+- **Alphabetical** is not in the design. It keeps the QWERTY grid's shape.
 - **The dotted rules** are 2 px dashes every 6 px, as drawn. In Mono they
   are black and 1 px tall, since the design's `#999` would vanish.
 
@@ -323,6 +342,12 @@ format any more.
 - Preferences > Keyboard, Show lowercase letters: Off shows capitals on the
   keys, On shows lower case and capitals with shift. It stays after a
   restart.
+- Preferences > Keyboard, Layout, Alphabetical: A to J, K to S, T to Z on
+  the same grid; whether it is quicker to find letters on than QWERTY.
+- The Keyboard slot on the launcher, the list and Preferences: the screen
+  shrinks above the keys. On the launcher a letter jumps to the page of the
+  first app with that letter; on the list, a letter starts a memo; in
+  Preferences, keys do nothing and Down scrolls the Buttons panel.
 - Done with the keyboard up: the list, on the memo's page. The Keyboard
   slot instead closes the keyboard and stays in the memo.
 - Done, then reset the device: the edit is still there.

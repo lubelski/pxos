@@ -37,10 +37,11 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   the time, then the battery, then the build id, then the category picker
   ("All"). Up and Down in the device bar, the scroll bar's arrows, and the
   side buttons (by default) turn a whole page. Tapping an icon shows its
-  cell inverted, then opens the app.
-- **Device bar,** on every screen: five equal slots, each set in the Buttons
-  panel. By default Menu, Keyboard, the time, Up, Down. Slots do not draw a
-  pressed state. See [The device bar](#the-device-bar).
+  cell inverted, then opens the app. With the keyboard open, see
+  [The keyboard on every screen](#the-keyboard-on-every-screen).
+- **Device bar,** on every screen: 4, 5 or 6 equal slots, each set in the
+  Buttons panel. By default five: Menu, Keyboard, the time, Up, Down. Slots
+  do not draw a pressed state. See [The device bar](#the-device-bar).
 - **Home** is an action like the others, on the bottom button by default.
   It goes to the launcher from any screen, closing whatever is open.
 - **Menus.** The Menu action, or a tap on the title tab, opens the
@@ -52,8 +53,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 - **Memos** is a real app: memos to read, type, add and delete, kept in
   flash. See [memos.md](memos.md).
 - **Other apps** are placeholder screens that open and go back.
-- **Keyboard** opens and closes the docked keyboard in a memo. On screens
-  with nothing to type in, it opens a box that says so.
+- **Keyboard** opens and closes the docked keyboard, on every screen. See
+  [The keyboard on every screen](#the-keyboard-on-every-screen).
 - **Build id.** The launcher's title row shows which build is running, in
   Inter Regular 20 px after the battery: `b<commit count> <short hash>`, with
   `+` after the hash when the build had uncommitted changes, for example
@@ -66,10 +67,11 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   selected field, up and down spinners, and (for time) am and pm.
   Auto-sleep is a popup list: 1, 2, 5 and 10 minutes, and Never
   ([power.md](power.md)).
-- **Preferences > Buttons.** Eight rows, one per control: Left button,
-  Right button, Bar slot 1 to 5, Bottom button. Each is a picker of the same
-  seven actions. Default restores the shipped choices. See
-  [The device bar](#the-device-bar).
+- **Preferences > Buttons.** Bar slots (4, 5 or 6), then one row per
+  control: Left button, Right button, a row for each bar slot shown, Bottom
+  button. Each control's row is a picker of the same eight actions. The
+  rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
+  choices and five slots. See [The device bar](#the-device-bar).
 - **Preferences > Text.** How the launcher draws the labels under its
   icons: size, weight, spacing and rendering, with four launcher cells
   under the rows as a preview. Default restores v0.1's labels. See
@@ -79,43 +81,96 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   deletes one file in the card's `/x4-pro-organizer/` folder, and
   Restart…, which restarts the device after an alert. See
   [sd-card.md](sd-card.md).
-- **Preferences > Keyboard.** One row, Show lowercase letters, Off or On,
-  for the letter keys of the memo keyboard ([memos.md](memos.md)). Off by
-  default: the keys show capitals. It is the last panel, after Storage.
+- **Preferences > Keyboard.** Two rows for the keyboard
+  ([memos.md](memos.md)): Layout, QWERTY (the default) or Alphabetical, and
+  Show lowercase letters, Off or On (Off by default: the keys show
+  capitals). Layout's label ends where the other panels' labels do, since
+  "Alphabetical" does not fit after the long label below it. It is still the
+  last panel, after Storage: moving it after Text waits for the record
+  store's change to Preferences to merge.
 - **Settings persist** in NVS on the device (namespace `organizer`, one
-  31-byte record with a CRC, format 4). Older records still load (see
+  34-byte record with a CRC, format 5). Older records still load (see
   [Saved settings from v0.1](#saved-settings-from-v01)). In the simulator
   they last one run.
 
+## The keyboard on every screen
+
+The Keyboard control opens the docked keyboard (the memo keyboard,
+[memos.md](memos.md)) on any screen, and closes it again. Before, it worked
+only in a memo, and elsewhere opened a box saying there was nothing to type
+in (owner's direction, 2026-11-29: "the keyboard should always be
+open-able. opening it should shift the viewport size").
+
+- **The screen above it** is laid out again in the 400 px between the title
+  row and the keyboard's rule (y 56 to 456), the height a memo uses, and Up
+  and Down page through it as usual. The scroll bar ends at the rule.
+  - The launcher shows 3 rows of 4, 12 apps a page, over two pages.
+  - The Memos list shows 5 rows a page, with New where a memo's Done is.
+  - Preferences draws each panel as it is and shows it through the space,
+    scrolled to its top or, after Down, to its bottom: the General and
+    Keyboard panels fit, the others take two pages. Popups open over their
+    row wherever it is drawn.
+  - A placeholder app's two lines fit as they are.
+  - Each list keeps its first item on screen when the keyboard opens or
+    closes: page 2 of the launcher above the keyboard (apps 13 to 23) is
+    page 1 at full height, since app 13 is on it.
+- **What typing does:**
+  - On the launcher, a letter jumps to the page of the first app whose name
+    starts with it, as Palm's launcher did with Graffiti (owner's
+    direction). Other keys do nothing.
+  - On the Memos list, a letter, a digit, a mark, space or return starts a
+    new memo with it, as Palm's Memo Pad did, in the shift and layout it
+    was typed in. Shift and the layout keys work there; Delete does nothing.
+  - In a memo, as before.
+  - Anywhere else (Preferences, a placeholder app) keys do nothing and the
+    keyboard still shows. A menu, popup or dialog draws over it as over any
+    screen, and takes taps first.
+- **It stays open** across a screen change, from Home, an app's icon, a
+  menu item or a memo in the list, until it is closed. A memo opened from
+  the list with the keyboard up opens to be typed in, the cursor at its end.
+- **Closing it** by the Keyboard control gives the screen its full height
+  back. In a memo, Done closes it too and goes back to the list at full
+  height, as before; so does Delete Memo. Sleep closes it.
+
+Leaving Preferences scrolled to its bottom with the keyboard closed is not
+possible: closing it goes back to the panel's top. The Buttons panel's
+rows above the space are cut by the title row when it is scrolled, as a
+scrolled list's would be.
+
 ## The device bar
 
-The bar along the bottom of every screen has five equal slots, 96 px each,
-numbered 1 to 5 from the left. The bottom button, the capacitive pad below
-the screen, is a sixth control. FreeInk calls it the Home key; the code and
-the logs call it the bottom button (`ui: key bottom`). The two side buttons
-are the seventh and eighth.
+The bar along the bottom of every screen has 4, 5 or 6 equal slots
+(Preferences > Buttons > Bar slots; 5 by default), 120, 96 or 80 px each,
+numbered from 1 on the left (owner's direction, 2026-11-29: "add options
+for device bar for it to have 4, 5, or 6 slots"). The bottom button, the
+capacitive pad below the screen, is another control. FreeInk calls it the
+Home key; the code and the logs call it the bottom button
+(`ui: key bottom`). The two side buttons are two more.
 
 | Action | In a slot | Pressed or tapped |
 |---|---|---|
 | Home | the house icon | Goes to the launcher |
 | Menu | the menu icon | Opens or closes the menu bar |
-| Keyboard | the keyboard icon | In a memo, opens or closes the keyboard; elsewhere, a box saying there is nothing to type in |
+| Keyboard | the keyboard icon | Opens or closes the keyboard, on any screen |
 | Time | the time, as v0.1 drew it | Nothing |
 | Up | an up arrow | Turns a page back |
 | Down | a down arrow | Turns a page on |
 | Nothing | a blank slot | Nothing; the slot ignores taps |
+| Scroll | both triangles, one above the other | A flick up that starts on the slot pages up, a flick down pages down; a tap, or a press of a button set to it, does nothing. An experiment: see [Scroll](#scroll-an-experiment) |
 
 | Control | Default |
 |---|---|
 | Left button, Right button | Page up, Page down |
 | Bar slots 1 to 5 | Menu, Keyboard, Time, Up, Down |
+| Bar slot 6 | Nothing (shown only with 6 slots) |
 | Bottom button | Home, where Palm's own Home key sat |
 
 **Any action, anywhere; Home stays.** Any control may take any action, and
 two controls may share one (owner's direction, 2026-11-29: "don't block two
 slots having the same action"). Choosing an action changes only that
-control. The one rule: Home stays on at least one of the eight controls
-("require a home control, yes"). Choosing another action for the last
+control. The one rule: Home stays on at least one control the device shows
+("require a home control, yes"). A bar slot past the bar's count is not
+shown and does not count. Choosing another action for the last
 control with Home is refused: the popup closes onto a one-line alert,
 "Home is needed. Give Home to another control first.", and nothing
 changes. An alert was chosen over leaving Home out of that control's list,
@@ -140,6 +195,48 @@ button act only as Home or Menu while anything is open.
 **Nothing** may sit on any number of controls, except that the last Home
 cannot become Nothing.
 
+**Fewer slots, more slots.** Going down from 6 to 4 hides the last slots
+and their rows; their actions stay saved, so going back up brings them
+back as they were. A count that would hide the only Home is refused with
+the same alert as taking Home off the last control. Every action's icon
+fits a slot of 80 px: the host tests check that nothing of it touches the
+slot's edges. Settings saved by older firmware load with 5 slots.
+
+### Scroll, an experiment
+
+The owner asked to "investigate a up-and-down (both triangles) where you
+flick up over it to scroll up and flick down over it to scroll down"
+(2026-11-29). Scroll is an ordinary action in every picker; it is called
+an experiment here, not on screen.
+
+- A contact that starts on a Scroll slot does nothing when the finger
+  lands. When it lifts, the firmware compares where it started with the
+  last point the touch controller reported, and how long it was down
+  (`src/ui/flick.h`):
+  - at least 24 px up or down (`kFlickMinPx`),
+  - more up or down than across,
+  - down for at most 600 ms (`kFlickMaxMs`).
+  Up is a flick up (Up's page back), down a flick down. Anything else does
+  nothing. Up and Down act as from a bar slot: they close an open menu or
+  popup.
+- Every contact that starts on the slot is logged when it lifts, a flick
+  or not:
+  `ui: flick slot=6 start=440,735 end=440,793 dy=58 ms=120 result=down reason=flick`,
+  or `result=none` with `reason=short`, `slow` or `sideways`. The
+  firmware's `ui: up seq=... held_ms=... last=x,y` line, which every
+  contact already logs, is the same release seen from the input side.
+- Where the finger goes: the touch panel covers the whole glass, bar
+  included, and a contact is followed until it lifts wherever it is, so a
+  flick that starts on the slot and runs up off the bar still counts. A
+  flick down has at most the distance from where it starts to the
+  screen's bottom edge, 80 px from the bar's top, before the finger leaves
+  the glass and the controller reports the contact lifted; that is why the
+  distance is small. What the GT911 reports at the very bottom edge, and
+  whether a flick down past it can touch the bottom button below, is not
+  measured. On a device, read the flick lines to tune the two thresholds.
+- The simulator's `FLICK:x,y,x2,y2[,ms]` step moves a finger at an even
+  speed ([simulator.md](simulator.md)).
+
 ## Saved settings from v0.1
 
 A format 1 (v0.1) or format 2 (v0.1 with the Text panel) record stored four
@@ -159,11 +256,16 @@ into the new controls:
 - The clock, auto-sleep (then called auto-off) and label style load as
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
 
-A format 3 record (v0.2, 30 bytes) is format 4 without its last field,
-Show lowercase letters, and loads with that Off. A format 3 or 4 record
-loads as stored, repeated actions included. v0.2 let
-Nothing take Home off every control; such a record loads with Home on the
-bottom button.
+Format 5 (34 bytes) stores nine controls, the sixth bar slot added before
+the bottom button, allows Scroll, and ends with the bar's slot count and
+the keyboard layout. A format 4 record (31 bytes) stored eight controls in
+seven actions and ended with Show lowercase letters; it loads with 5 slots,
+slot 6 Nothing, and QWERTY. A format 3 record (v0.2, 30 bytes) is format 4
+without its last field, and loads with Show lowercase letters Off. A format
+3, 4 or 5 record loads as stored, repeated actions included. v0.2 let
+Nothing take Home off every control; such a record, or one whose only
+Home is on a slot the bar does not show, loads with Home on the bottom
+button.
 
 ## Launcher label text
 

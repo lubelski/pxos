@@ -91,6 +91,7 @@ starting with `#` is a comment.
 | Action | Meaning |
 |---|---|
 | `TAP:x,y[,hold]` | A finger on portrait pixel (x, y) for `hold` ms, default 80 |
+| `FLICK:x,y,x2,y2[,ms]` | A finger down on (x, y) that moves at an even speed to (x2, y2) and lifts after `ms`, default 120. Each poll reads where it is then, so the last point read is a little short of (x2, y2). For Scroll on the device bar ([launcher.md](launcher.md#scroll-an-experiment)) |
 | `HOME[:hold]` | The bottom button (the pad below the screen, FreeInk's Home key) held for `hold` ms, default 80 |
 | `KEY:name[,hold]` | A side key, `LEFT` or `RIGHT`, held for `hold` ms, default 80. This project's addition to the grammar. |
 | `POWER[:hold]` | The power button held for `hold` ms, default 80. This project's addition too. |
@@ -200,7 +201,7 @@ The organizer's cases, each run by `x4sim` and `x4sim-gray` unless the
 table says otherwise. In the scripts, a tap that follows a log line other
 than `ui: shown` waits 700 ms (1700 after a full refresh), longer than the
 refresh the line's input started, so that with refreshes in the background
-each input still gets a refresh of its own. Thirty-two screens in each mode, and five more in
+each input still gets a refresh of its own. Forty screens in each mode, and five more in
 Mono, equal the host test's renders byte for byte. The device bar's default slots are Menu (x 48), Keyboard (144), the
 time (240), Up (336) and Down (432); `HOME` is the bottom button, Home by
 default.
@@ -209,11 +210,12 @@ default.
 |---|---|
 | `ui-launcher` | Boot with a full refresh, paging by the device bar, the scroll arrow and the side buttons, Memos opened by its icon (two fast refreshes), a three-page memo paged by the side buttons, the bottom button back to the launcher (a full refresh, leaving the app), Home on the launcher asking for no refresh, and the time slot doing nothing. 2 full, 7 fast. |
 | `ui-menu` | The Menu slot opens Memos' Record menu, another title switches menus, a tap outside, an item, and the Menu slot each close it with a fast refresh, the title tab opens the launcher's menu, and Options > Preferences opens Preferences. |
-| `ui-keyboard` | On the Memos list the Keyboard slot opens a box saying there is nothing to type in, which is modal, and Done closes it with a fast refresh. |
+| `ui-keyboard` | The Keyboard slot opens the keyboard on the launcher (three rows a page), where W jumps to Weather on page 2 and M back; Memos opens from its icon with the keyboard up (five rows a page); H in the list starts a memo, Done saves "hi" and closes the keyboard; it stays open from the list to the launcher; in Preferences a key does nothing and the Buttons panel takes two pages; the slot closes it. 2 full, 16 fast. Six screens equal the host test's renders. |
+| `ui-bar-slots` | Preferences > Buttons > Bar slots set to 6, slot 6 to Scroll; in a three-page memo a `FLICK` down from slot 6 pages down, one up that runs off the bar pages up, a tap and a slow drag do nothing, each logged as a `ui: flick` line; then 4 slots. Three settings saves. Three screens equal the host test's renders. |
 | `ui-prefs` | Set Time (hour, pm, OK), Auto-sleep, the panel picker, and the Buttons panel, after which the Left button goes to the launcher. Three settings saves. |
 | `ui-text` | Preferences > Text: each of the four label options set from its popup, the launcher drawn in that style, Rendering set to Dark, then Default, after which the launcher equals v0.1's byte for byte. Six settings saves. |
 | `ui-refresh` | The menu opened and closed five times: closes 1 to 4 fast, the 5th full, the next fast again. Options > Preferences from Memos and Home from Preferences each leave an app: full. 4 full, 15 fast. |
-| `ui-buttons` | Preferences > Buttons: slot 1 set to Keyboard while slot 2 keeps it, the bottom button refused Menu while it has the only Home (the alert), Home on slot 5 and then Menu on the bottom button, slot 3 set to Nothing and ignoring a tap, Default. Five settings saves. |
+| `ui-buttons` | Preferences > Buttons: slot 1 set to Keyboard while slot 2 keeps it, slot 1 then opening and closing the keyboard over the panel, the bottom button refused Menu while it has the only Home (the alert), Home on slot 5 and then Menu on the bottom button, slot 3 set to Nothing and ignoring a tap, Default. Five settings saves. |
 | `ui-up-centered` | The Up-centered arrangement: the bottom button refused Down, slot 5 to Home, then the bottom button to Down, slot 3 to Up, slot 4 to Time. Slot 5 goes home. In a three-page memo the bottom button pages down and slot 3 pages up. |
 | `ui-memo-edit` | A memo read, the keyboard opened by a tap on the text, letters as line refreshes that draw only their line, shift, numbers, return, Done saving 107 bytes and going back to the list, and the Keyboard slot opening the keyboard and, after one more letter, closing it, saving and staying in the memo. Also run by `x4sim-blocking`, and by `x4sim-window`, where its seven line refreshes are windowed. |
 | `ui-keyboard-options` | Preferences > Keyboard from the panel picker, Show lowercase letters set On from its popup (one settings save), then a memo's keyboard in lower case, shift on (capitals on the keys) and tapped again to cancel, taps in the blank half key at each end of the second row typing a and l, and shift for one capital. Five screens equal the host test's renders. |
