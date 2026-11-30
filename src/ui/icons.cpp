@@ -1,5 +1,6 @@
 #include "icons.h"
 
+#include <cmath>
 #include <cstdio>
 #include <initializer_list>
 
@@ -199,6 +200,28 @@ void drawDownIcon(Surface& s, float cx) { s.fillTriangle(cx - 18, 750, cx + 18, 
 void drawScrollIcon(Surface& s, float cx) {
   s.fillTriangle(cx, 740, cx + 13, 756, cx - 13, 756, kWhite);
   s.fillTriangle(cx - 13, 764, cx + 13, 764, cx, 780, kWhite);
+}
+void drawFullRefreshIcon(Surface& s, float cx) {
+  // A 3 px arc of radius 13 around (cx, 760), from the right clockwise (y
+  // grows downward) round to one o'clock, leaving a gap at the upper right;
+  // an arrowhead on its upper end points on round the circle. Original
+  // drawing, sized like the other bar icons (about 32 px).
+  constexpr float kCy = 760, kR = 13, kPi = 3.14159265f;
+  constexpr float kFrom = 20 * kPi / 180, kTo = 295 * kPi / 180;
+  constexpr int kSteps = 28;
+  float arc[2 * (kSteps + 1)];
+  for (int i = 0; i <= kSteps; ++i) {
+    const float a = kFrom + (kTo - kFrom) * i / kSteps;
+    arc[2 * i] = cx + kR * std::cos(a);
+    arc[2 * i + 1] = kCy + kR * std::sin(a);
+  }
+  s.polyline(arc, kSteps + 1, 3, kWhite);
+  // The head: its base 16 px across the arc's end, its tip 9 px on along
+  // the circle's direction there.
+  const float ex = cx + kR * std::cos(kTo), ey = kCy + kR * std::sin(kTo);
+  const float tx = -std::sin(kTo), ty = std::cos(kTo);  // along the circle
+  const float nx = std::cos(kTo), ny = std::sin(kTo);   // out from the center
+  s.fillTriangle(ex + 9 * tx, ey + 9 * ty, ex + 8 * nx, ey + 8 * ny, ex - 8 * nx, ey - 8 * ny, kWhite);
 }
 
 // The keyboard's icons. Original drawings, not taken from a font. Each is

@@ -135,6 +135,7 @@ for mode in mono gray4; do
   runin $mode $bin ui-memo-new-delete
   runin $mode $bin ui-keyboard-options
   runin $mode $bin ui-bar-slots
+  runin $mode $bin ui-full-refresh
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-general set-time prefs-text text-size-popup \
@@ -144,11 +145,13 @@ for mode in mono gray4; do
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
               memo-keyboard-lowercase-shift launcher-keyboard launcher-keyboard-jump-w memos-keyboard \
               prefs-keyboard-open prefs-buttons-keyboard prefs-buttons-keyboard-page2 bar-slots-popup \
-              bar-6-slots-scroll bar-4-slots; do
+              bar-6-slots-scroll bar-4-slots memo-bar-full-refresh; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
   done
   # After Default, the launcher is v0.1's, byte for byte.
   same "$mode/text-default-launcher.png" "ui-$mode-launcher-page1.png"
+  # Full refresh redraws the screen as it was.
+  same "$mode/memo-bar-full-refresh-after.png" "ui-$mode-memo-bar-full-refresh.png"
 done
 # Preferences > Storage, once per model microSD card (x4sim --sd-card).
 for card in fat32 none exfat read-fail write-fail; do
@@ -199,6 +202,9 @@ count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=19 async_refresh
 count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=19 async_refreshes=22$' 1
 count mono/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=23 async_refreshes=24$' 1
 count mono/ui-memo-new-delete.err 'quit full_refreshes=2 fast_refreshes=29 async_refreshes=31$' 1
+# Full refresh: at boot, on leaving Preferences, then once from bar slot 3
+# and once from the left button, on the same screen.
+count mono/ui-full-refresh.err 'quit full_refreshes=4 fast_refreshes=11 async_refreshes=15$' 1
 # Gray4 shows each frame as a 1-bit base plus one 4-level pass.
 count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 gray_passes=9$' 1
 count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13 gray_passes=15$' 1
@@ -219,6 +225,10 @@ count mono/ui-refresh.log '^ui: settings saved' 0
 count mono/ui-buttons.log '^ui: buttons keep_home control=8$' 1
 # Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
 count mono/ui-bar-slots.log '^ui: settings saved bytes=34 ok=1$' 3
+# Full refresh on slot 3 and the left button: two changes saved, and one
+# line for each time it was asked for.
+count mono/ui-full-refresh.log '^ui: settings saved bytes=34 ok=1$' 2
+count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # Scroll on slot 6: every contact that starts on it is logged, flick or
 # not; a flick down and a flick up page, a tap and a slow drag do not. The
 # same in the blocking Gray4 build.

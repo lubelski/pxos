@@ -98,6 +98,9 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
       case ButtonAction::Scroll:
         drawScrollIcon(s, cx);
         break;
+      case ButtonAction::FullRefresh:
+        drawFullRefreshIcon(s, cx);
+        break;
       case ButtonAction::Nothing:
         break;
     }

@@ -27,6 +27,9 @@ void drawUpIcon(Surface& s, float cx);
 void drawDownIcon(Surface& s, float cx);
 // Scroll: a smaller Up over a smaller Down.
 void drawScrollIcon(Surface& s, float cx);
+// Full refresh: a circular arrow turning clockwise, the common sign for
+// reloading what is shown.
+void drawFullRefreshIcon(Surface& s, float cx);
 
 // The keyboard's icons for its Shift, Delete, Return and Space keys, about
 // 34 x 26 px, centered on (cx, cy), drawn in `tone` (white on the inverted

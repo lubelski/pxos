@@ -1,0 +1,48 @@
+# Full refresh: bar slot 3 and the left button set to it in Preferences >
+# Buttons. In the long memo each redraws the screen as it is with a full
+# refresh. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=3 
+200:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+700:TAP:400,95
+0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
+# Slot 3: Time over the row at 360, the list from 159. Full refresh, the
+# ninth action, is at 165 + 480.
+200:TAP:320,372
+0:WAIT:^ui: popup open kind=button control=4
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=popup refresh=fast n=6 
+0:SHOT:button-popup-full-refresh.png
+700:TAP:320,675
+0:WAIT:^ui: popup choose="Full refresh"
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=7 
+0:WAIT:^ui: settings saved bytes=34 ok=1
+# The left button, the second row (top 136): Page up over it would put the
+# list above the screen, so it starts at 4. Full refresh is at 10 + 480.
+700:TAP:320,148
+0:WAIT:^ui: popup open kind=button control=0
+700:TAP:320,520
+0:WAIT:^ui: popup choose="Full refresh"
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=9 
+0:WAIT:^ui: settings saved bytes=34 ok=1
+0:SHOT:prefs-buttons-full-refresh.png
+# The long memo, three pages.
+700:HOME
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=10 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos .*n=12 
+200:TAP:200,218
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=13 
+0:SHOT:memo-bar-full-refresh.png
+# Slot 3: the same screen, with a full refresh.
+200:TAP:240,760
+0:WAIT:^ui: bar slot=3 action="Full refresh"
+0:WAIT:^ui: full refresh asked
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 overlay=none .*refresh=full n=14 
+0:SHOT:memo-bar-full-refresh-after.png
+# The left button: the same again.
+200:KEY:LEFT
+0:WAIT:^ui: key left action="Full refresh"
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 overlay=none .*refresh=full n=15 
+0:QUIT

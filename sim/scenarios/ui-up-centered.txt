@@ -11,11 +11,11 @@
 700:TAP:400,95
 0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
 # Bottom button, the last row (top 528): the list stops 8 px above the bar,
-# from 220. Down is at 226 + 300. Refused: the bottom button has the only
+# from 160. Down is at 166 + 300. Refused: the bottom button has the only
 # Home.
 200:TAP:320,540
 0:WAIT:^ui: popup open kind=button control=8
-700:TAP:320,556
+700:TAP:320,496
 0:WAIT:^ui: buttons keep_home control=8
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=alert refresh=fast n=7 
 0:SHOT:buttons-keep-home.png
@@ -32,7 +32,7 @@
 0:WAIT:^ui: popup open kind=button control=8
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=11 
 0:SHOT:button-popup-bottom.png
-200:TAP:320,556
+200:TAP:320,496
 0:WAIT:^ui: popup choose="Down"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=12 
 0:WAIT:^ui: settings saved bytes=34 ok=1

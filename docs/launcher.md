@@ -69,7 +69,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   ([power.md](power.md)).
 - **Preferences > Buttons.** Bar slots (4, 5 or 6), then one row per
   control: Left button, Right button, a row for each bar slot shown, Bottom
-  button. Each control's row is a picker of the same eight actions. The
+  button. Each control's row is a picker of the same nine actions. The
   rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
   choices and five slots. See [The device bar](#the-device-bar).
 - **Preferences > Text.** How the launcher draws the labels under its
@@ -158,6 +158,7 @@ Home key; the code and the logs call it the bottom button
 | Down | a down arrow | Turns a page on |
 | Nothing | a blank slot | Nothing; the slot ignores taps |
 | Scroll | both triangles, one above the other | A flick up that starts on the slot pages up, a flick down pages down; a tap, or a press of a button set to it, does nothing. An experiment: see [Scroll](#scroll-an-experiment) |
+| Full refresh | a circular arrow turning clockwise | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
 
 | Control | Default |
 |---|---|
@@ -191,7 +192,8 @@ Menu closes an open menu and does nothing over a popup or dialog, as in
 v0.1. With a menu or popup open, a tap on any other slot closes it, as any
 tap outside does; with a dialog open, the other slots do nothing. A blank
 slot ignores the tap whatever is open. The side buttons and the bottom
-button act only as Home or Menu while anything is open.
+button act only as Home or Menu while anything is open. Full refresh works
+whatever is open, from a slot or a button, and leaves it open.
 
 **Nothing** may sit on any number of controls, except that the last Home
 cannot become Nothing.
@@ -202,6 +204,27 @@ back as they were. A count that would hide the only Home is refused with
 the same alert as taking Home off the last control. Every action's icon
 fits a slot of 80 px: the host tests check that nothing of it touches the
 slot's edges. Settings saved by older firmware load with 5 slots.
+
+### Full refresh
+
+The owner asked whether the bar's slots could take a full refresh ("did we
+ever add 'full refresh' as an option for those slots as well?",
+2026-11-30). Full refresh is an ordinary action in every picker, and no
+control has it by default.
+
+- It redraws the screen as it is and asks for one full refresh, which
+  clears the ghosts that fast refreshes leave. It changes nothing on the
+  screen: the same page, the same memo with its cursor, and whatever is
+  open over it.
+- Like every full refresh, it starts the count of closes again (see
+  [Refresh policy](#refresh-policy)), so the next automatic full
+  refresh comes after five more closes.
+- While typing, it refreshes the whole screen, not only the cursor's line.
+- Its icon is a circular arrow turning clockwise, the common sign for
+  reloading what is shown. It is this build's drawing; the design has no
+  icon for it.
+- Each press logs `ui: full refresh asked` after the control's line
+  (`ui: bar slot=3 action="Full refresh"`, `ui: key left action="Full refresh"`).
 
 ### Scroll, an experiment
 
@@ -259,7 +282,10 @@ into the new controls:
 
 Format 5 (34 bytes) stores nine controls, the sixth bar slot added before
 the bottom button, allows Scroll, and ends with the bar's slot count and
-the keyboard layout. A format 4 record (31 bytes) stored eight controls in
+the keyboard layout. Full refresh, the ninth action (stored as 8), came
+later without changing format 5's bytes, so every older record loads as
+it did. Firmware from before it refuses a record that uses it and starts
+from the defaults, as it does with any record it cannot read. A format 4 record (31 bytes) stored eight controls in
 seven actions and ended with Show lowercase letters; it loads with 5 slots,
 slot 6 Nothing, and QWERTY. A format 3 record (v0.2, 30 bytes) is format 4
 without its last field, and loads with Show lowercase letters Off. A format
@@ -342,6 +368,7 @@ versions) shows every combination at the panel's pixels. On the glass:
 | A launcher icon | Fast with the cell inverted, then fast with the app |
 | Closing a menu, popup or dialog, however it closes | Fast, and full on every 5th close since the last full refresh |
 | Leaving an app, for the launcher or another app | Full |
+| A control set to Full refresh | Full, of the screen as it is |
 | A tap or key that changes nothing | None |
 
 On the device in v0.1, a full refresh on every close took about 1.6 s with
@@ -401,7 +428,7 @@ simulator only.
   other buttons and are marked only by coming first, as in design option D.
 - **Side button names.** The design's popup lists Up and Down, and its
   side button rows read "Page up" and "Page down". The build offers the
-  same eight actions on every row and names Up and Down "Page up" and
+  same nine actions on every row and names Up and Down "Page up" and
   "Page down" on the side buttons' rows and in their lists.
 - **The Buttons panel's popup** opens with the current choice over the row,
   in 60 px rows, as every other popup does. The design draws it hanging
@@ -409,6 +436,7 @@ simulator only.
 - **Popups** take the dropdowns' new tight shadow in Gray4, so the two kinds
   of list look alike. The design draws only the dropdown.
 - **The build id** is not in the design.
+- **Full refresh** and its icon, a circular arrow, are not in the design.
 - **Menus** for screens the design does not draw are this build's choice:
   launcher App and Options, Memos Record, Edit and Options, Preferences Panel,
   and Options on placeholder apps.
