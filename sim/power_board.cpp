@@ -4,8 +4,9 @@
 //   - The power button is the script's POWER steps.
 //   - Light sleep runs the virtual clock in 10 ms steps, and the script
 //     with it, until the power button is down or the time is up.
-//   - Deep sleep writes the RTC memory (the sleep record, and where the
-//     model's own time stood) next to --flash-dir, as FLASH_DIR.rtc-memory,
+//   - Deep sleep writes the RTC memory (the sleep record, the last sleep
+//     and wake lines, and where the model's own time stood) next to
+//     --flash-dir, as FLASH_DIR.rtc-memory,
 //     and ends the run. The next run with that --flash-dir boots as a wake
 //     from deep sleep, --slept-ms later. Without --flash-dir nothing is
 //     kept, as a power cut would leave it.
@@ -19,6 +20,7 @@
 // times to sleep and wake are made up.
 
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -41,13 +43,14 @@ struct Retained {
   bool loaded = false;
   bool woke = false;            // this run is a wake from deep sleep
   uint64_t worldAtStartMs = 0;  // world time when this run's clock was 0
+  LastLines lines = {};
   std::vector<uint8_t> record;
 };
 
 std::string rtcFile() { return sim::flashDir().empty() ? "" : sim::flashDir() + ".rtc-memory"; }
 
-// The file holds the world time at the deep sleep (8 bytes), then the
-// record.
+// The file holds the world time at the deep sleep (8 bytes), the last
+// lines (LastLines, as its bytes), then the record.
 Retained& retained() {
   static Retained r;
   if (r.loaded) return r;
@@ -56,12 +59,16 @@ Retained& retained() {
   if (path.empty() || !std::filesystem::exists(path)) return r;
   std::ifstream in(path, std::ios::binary);
   std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
-  if (bytes.size() < 8) return r;
+  constexpr size_t kHead = 8 + sizeof(LastLines);
+  if (bytes.size() < kHead) return r;
   uint64_t world = 0;
   for (int b = 0; b < 8; ++b) world |= static_cast<uint64_t>(bytes[b]) << (8 * b);
   r.woke = true;
   r.worldAtStartMs = world + sim::sleptMs();
-  r.record.assign(bytes.begin() + 8, bytes.end());
+  std::memcpy(&r.lines, bytes.data() + 8, sizeof(LastLines));
+  r.lines.sleep[kLastLineBytes - 1] = '\0';
+  r.lines.wake[kLastLineBytes - 1] = '\0';
+  r.record.assign(bytes.begin() + kHead, bytes.end());
   return r;
 }
 
@@ -100,6 +107,10 @@ void clearRecord() {
   if (!path.empty()) std::filesystem::remove(path);
 }
 
+LastLines& lastLines() { return retained().lines; }
+
+void flushLog() {}
+
 void railsOff() {}
 
 const char* wakeName(Wake w) {
@@ -130,6 +141,7 @@ void deepSleep() {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     const uint64_t world = worldMs();
     for (int b = 0; b < 8; ++b) out.put(static_cast<char>(world >> (8 * b)));
+    out.write(reinterpret_cast<const char*>(&retained().lines), sizeof(LastLines));
     const std::vector<uint8_t>& rec = retained().record;
     out.write(reinterpret_cast<const char*>(rec.data()), static_cast<std::streamsize>(rec.size()));
   }

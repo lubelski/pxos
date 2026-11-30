@@ -1,6 +1,6 @@
 // Host tests for src/power/power.h: the power button, the auto-sleep timer,
-// the clock chip's registers, the time asleep, and the sleep record's round
-// trip. The App's side of sleep (the sleep screen, wake and restore) is in
+// the clock chip's registers, the time asleep, the sleep record's round
+// trip, and the last sleep and wake lines. The App's side of sleep (the sleep screen, wake and restore) is in
 // test_ui.cpp.
 //
 // Build and run: scripts/host_test.sh
@@ -269,6 +269,57 @@ void test_sleep_record() {
   CHECK(out == n);
 }
 
+void test_last_lines() {
+  // RTC memory as a power-on leaves it: zeros, two empty lines.
+  LastLines l;
+  std::memset(&l, 0, sizeof(l));
+  CHECK(l.sleep[0] == '\0' && l.wake[0] == '\0');
+
+  l.slept("cause=button press=short t=2430");
+  CHECK(std::strcmp(l.sleep, "cause=button press=short t=2430") == 0);
+  CHECK(l.wake[0] == '\0');
+  l.woke("stage=light cause=button ms_to_screen=1615 t=10657");
+  CHECK(std::strcmp(l.wake, "stage=light cause=button ms_to_screen=1615 t=10657") == 0);
+  CHECK(std::strcmp(l.sleep, "cause=button press=short t=2430") == 0);
+
+  // The next sleep replaces the sleep line and drops the last wake's, so a
+  // wake line never sits beside a later sleep's.
+  l.slept("cause=auto press=none t=99000");
+  CHECK(std::strcmp(l.sleep, "cause=auto press=none t=99000") == 0);
+  CHECK(l.wake[0] == '\0');
+
+  // Too long: cut to fit, ended.
+  char longer[kLastLineBytes + 40];
+  std::memset(longer, 'x', sizeof(longer) - 1);
+  longer[sizeof(longer) - 1] = '\0';
+  l.woke(longer);
+  CHECK(std::strlen(l.wake) == kLastLineBytes - 1);
+  l.woke(nullptr);
+  CHECK(l.wake[0] == '\0');
+
+  // The longest lines the firmware writes fit: every number at its widest,
+  // and `from` at the most App::describe() is given (95 characters).
+  char from[96];
+  std::memset(from, 's', sizeof(from) - 1);
+  from[sizeof(from) - 1] = '\0';
+  char sleepLine[512];
+  const int sleepLen = std::snprintf(
+      sleepLine, sizeof(sleepLine),
+      "cause=%s press=%s held_ms=%lu stage=%s idle_ms=%lu from=\"%s\" battery=%d charging=%d clock_chip=%s "
+      "clock=%s t=%lu",
+      "button", "short", 4294967295ul, "light", 4294967295ul, from, -1, 1, "2026-11-29T15:04:07",
+      "2026-11-29T09:41:02", 4294967295ul);
+  CHECK(sleepLen < static_cast<int>(kLastLineBytes));
+  char wakeLine[512];
+  const int wakeLen = std::snprintf(
+      wakeLine, sizeof(wakeLine),
+      "stage=light cause=button reset=deepsleep slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu "
+      "battery=%d clock_chip=%s clock=%s ms_to_screen=%lu t=%lu",
+      -9223372036854775807ll, "timer", 4294967295ul, 4294967295ul, -1, "2026-11-29T15:04:07",
+      "2026-11-29T09:41:02", 4294967295ul, 4294967295ul);
+  CHECK(wakeLen < static_cast<int>(kLastLineBytes));
+}
+
 }  // namespace
 
 int main() {
@@ -277,6 +328,7 @@ int main() {
   test_clock_chip();
   test_slept_for();
   test_sleep_record();
+  test_last_lines();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

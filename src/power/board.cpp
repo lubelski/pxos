@@ -21,6 +21,10 @@
 #include "esp_rtc_time.h"
 #include "esp_sleep.h"
 #include "esp_system.h"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wvolatile"
+#include "hal/usb_serial_jtag_ll.h"
+#pragma GCC diagnostic pop
 
 #include "power.h"
 
@@ -32,6 +36,9 @@ namespace {
 // image on every other boot, so a record found here is from the last sleep.
 RTC_DATA_ATTR uint8_t retained[kSleepRecordBytes];
 RTC_DATA_ATTR uint8_t retainedLen;
+// The last sleep and wake lines: zeros, two empty lines, on any boot but a
+// deep-sleep wake.
+RTC_DATA_ATTR LastLines retainedLines;
 
 void startWire() {
   // InputManager starts Wire on these pins for the touch controller; a
@@ -150,6 +157,27 @@ bool loadRecord(uint8_t* bytes, size_t len) {
 void clearRecord() {
   memset(retained, 0, sizeof(retained));
   retainedLen = 0;
+}
+
+LastLines& lastLines() { return retainedLines; }
+
+void flushLog() {
+  // Serial is the USB Serial/JTAG port (ARDUINO_USB_MODE=1). Its flush()
+  // waits until its ring buffer is empty, which leaves the last packet in
+  // the USB FIFO, and on a port that does not count as connected it throws
+  // the ring buffer away instead. The port can stop counting as connected
+  // for a moment while plugged in (the core's comments say its SOF check
+  // flaps), and asking kicks it back, so wait a little for that.
+  if (!HWCDC::isPlugged()) return;
+  const uint32_t start = millis();
+  while (!Serial) {
+    if (millis() - start >= kLogDrainMs) return;
+    delay(1);
+  }
+  Serial.flush();
+  // The FIFO's "free" bit is 0 from the packet's WR_DONE until the host has
+  // read it (the ESP32-S3's register description).
+  while (!usb_serial_jtag_ll_txfifo_writable() && millis() - start < kLogDrainMs) delay(1);
 }
 
 void railsOff() {

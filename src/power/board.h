@@ -12,6 +12,10 @@
 #include <cstddef>
 #include <cstdint>
 
+namespace power {
+struct LastLines;
+}
+
 namespace power::board {
 
 // Why the chip last reset: "poweron", "deepsleep", "sw", "usb", "panic",
@@ -44,6 +48,23 @@ uint64_t timerUs();
 void saveRecord(const uint8_t* bytes, size_t len);
 bool loadRecord(uint8_t* bytes, size_t len);
 void clearRecord();
+
+// The last sleep and wake lines (power.h), in RTC memory beside the
+// record: kept through light and deep sleep, empty after a power-on or a
+// reset other than a deep-sleep wake (believed, as for the record).
+// Unlike the record, a wake does not clear them.
+LastLines& lastLines();
+
+// Sends what is logged so far to the host before the USB goes down, as
+// far as it can, in about kLogDrainMs (Serial.flush() adds up to 100 ms
+// of its own when the host stops reading): waits for the port to count as
+// connected (Serial.flush() on a port that does not throws the pending
+// text away, so it is not called then), flushes, and waits for the host
+// to read the last packet out of the USB FIFO, which Serial.flush() does
+// not wait for. Sleep turns the USB off at once. Returns at once with no
+// USB host.
+constexpr uint32_t kLogDrainMs = 100;
+void flushLog();
 
 // Turns the touch controller's rail and the card's rail off and holds
 // them off. The touch controller comes back with InputManager::begin(),

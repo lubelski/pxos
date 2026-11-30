@@ -1154,3 +1154,62 @@ Verified offline on this branch:
 Believed, needs the device: that the icons read at arm's length on the
 glass in Mono, that the end dividers make A and L look like the other keys,
 and that a tap just past A or L lands on them as intended.
+
+## 2026-11-29: The sleep and wake lines reach the host (branch `opus/sleep-log-reaches-host`)
+
+Reported from the device: with a host logging throughout, none of
+`ui: input power`, `ui: sleep` or `ui: wake` arrived. The log had `alive`
+lines, then the port went away, then came back after the wake, by which
+time the wake's line had been printed with no one reading.
+
+**Decision: keep the two lines and print them again, with the alive
+line.** The fields of the last `ui: sleep` and `ui: wake` lines are kept in
+RTC memory (`power::LastLines`, 640 bytes of `RTC_DATA_ATTR`) and printed
+as `ui: last_sleep` and `ui: last_wake` after each `ui: alive` line for
+five minutes after a boot or a wake. Storing the text, not rebuilding it
+from the sleep record, keeps the fields exactly the originals', including
+those the record does not hold (`press`, `held_ms`, `idle_ms`, `from`,
+`charging`, `t`). The other choice in the brief, printing once when a host
+opens the port, was not taken: the core's `HWCDC` has no event for it
+(its events are bus reset, received and sent), and `if (Serial)` turns
+true only once the driver sees the host read a packet, which needs a line
+printed first. A line every 10 s for five minutes costs about 30 pairs of
+lines per wake.
+
+**Found by reading, and fixed: the last packet before sleep.**
+`HWCDC::flush()` (Arduino core 3.3.x, `cores/esp32/HWCDC.cpp`) returns when
+its ring buffer is empty. The ISR moves the ring into the 64-byte USB FIFO
+one packet at a time, so the last packet is then still in the FIFO, not
+yet read by the host. The ESP32-S3's register description says
+`serial_in_ep_data_free` is 0 from `WR_DONE` until the host has read the
+FIFO, so `power::board::flushLog()` waits for it, up to 100 ms. The light
+sleep in the framework's `libesp_hw_support.a` references
+`sleep_console_usj_pad_backup_and_disable` (the sdkconfig has
+`CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y`), which is believed to
+turn the USB pad off for the sleep, so that packet was lost.
+
+**Found by reading, and avoided: `flush()` on a port not counted as
+connected discards.** `HWCDC::flush()` calls `flushTXBuffer(NULL, 0)`,
+which empties the ring buffer, whenever `isCDC_Connected()` is false. The
+core's own comments say its plug check (`usb_serial_jtag_is_connected()`,
+a tick hook watching start-of-frame packets) can flap false on a healthy
+link. `flushLog()` gives that up to 100 ms to come back and otherwise
+leaves the ring buffer alone. Text left there is kept through light sleep
+in RAM.
+
+**Not found: why `ui: input power` and `ui: sleep` were lost.** They are
+printed before the sleep screen's full, blocking refresh, so the port is
+up for a second or more after them, and the FIFO fix above does not
+explain them. Beliefs, none checked: the host's logger lost text it had
+received but not yet written when the port vanished (a buffered write, or
+a read loop that polls), or the driver's ring buffer (256 bytes) dropped
+them in a moment counted as not connected, when its write path discards
+the oldest bytes to make room. `ui: last_sleep` covers the sleep line
+either way. The next device run should note which of `ui: sleep`,
+`ui: shown screen=sleep` and `ui: sd off` arrive.
+
+Checked: `scripts/host_test.sh` (`test_last_lines`), `scripts/sim_test.sh`
+(the launcher and deep-sleep scenarios wait for both lines, and the test
+compares each with the line it repeats, including the sleep line across a
+deep sleep), and `scripts/build.sh` without warnings. Not run on the
+device.

@@ -9,4 +9,9 @@
 # The memo is the one typed before the sleep.
 1000:TAP:200,100
 0:WAIT:^ui: keyboard open cursor=4$
+# The sleep's line from part 1, kept through deep sleep, and the wake's,
+# again with the alive line.
+0:WAIT:^ui: alive 
+0:WAIT:^ui: last_sleep cause=button press=short .*stage=light 
+0:WAIT:^ui: last_wake stage=deep cause=button reset=deepsleep 
 0:QUIT
