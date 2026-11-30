@@ -16,7 +16,7 @@ row 1b for the docked keyboard, rows 3 and 4 for Memos. Stroke input (row
 | Text | `src/ui/text.h` | Wrapping a memo into lines, and between a tap's position and a byte offset. |
 | Memos | `src/ui/memos.h` | The record format, the placeholder memos, and `MemoBook`, which keeps them in memory and writes them through. |
 | Records | `src/ui/records.h` | `RecordStore`: named records, as files on the device and in memory for the tests. |
-| Flash | `src/main.cpp` | Mounting the littlefs partition, the store's files, the input queue, and how a line refresh reaches the panel. |
+| Flash | `src/main.cpp`, `src/storage/data_mount.h` | Mounting the data partition under the never-format rule, the store's files, the input queue, and how a line refresh reaches the panel. |
 
 Everything under `src/ui/` is plain C++ and runs in the host tests and the
 simulator unchanged.
@@ -156,27 +156,51 @@ Before this split, `draw_ms` held the whole draw plus `sync_ms`, and
 
 ## Storage
 
-**Where.** The littlefs partition from the OEM table (`partitions.csv`):
-0xFD0000, 0x14000 bytes (80 KB), mounted at `/littlefs` by its label
-`littlefs`. Memos live in the folder `/memos`. Nothing else in flash is
-written by Memos.
+**Where.** The `data` partition of the organizer's layout
+(`partitions.csv`): littlefs, 0x410000, 0xBD4000 bytes (11.83 MiB),
+mounted at `/data` by its label. Memos live in the folder `/memos`.
+Nothing else in flash is written by Memos. Until 2026-11-29 they were in
+the OEM layout's 80 KB `littlefs` partition at 0xFD0000; the move to the
+new layout erases that, and memos start again from the placeholders.
 
-**The first mount.** `LittleFS.begin()` is called without formatting. If
-the partition holds a littlefs filesystem the firmware can mount (the
-stock firmware's, if it uses compatible settings), it is used as is: the
-stock files stay, and `/memos` is added next to them. If it does not mount,
-the firmware formats the partition, which erases all 80 KB of it, the stock
-firmware's files included, and nothing outside it, then mounts again. The
-boot log says which happened:
+**Mounting, and the one rule.** The firmware never formats a partition
+that has held data (`src/storage/data_mount.h`). At boot:
+
+1. It mounts the partition as it is. A filesystem that mounts is used.
+2. If that fails, it reads the whole partition. Only if every byte is
+   0xFF, erased flash as the flashing procedure leaves it, does it format
+   it, mount it, and log that it did.
+3. Otherwise it writes nothing to it, logs why, and shows an alert,
+   "Storage can't be read. Nothing was erased." Memos then live in memory
+   only: the placeholders, and anything typed, which an alert says is "Not
+   saved" and which is gone at the next restart. Preferences > Storage
+   shows "Memo space: Can't be read". Whatever is in the partition stays
+   for a person to look at with the flash tools.
+
+   ![](screens/storage-unreadable-alert.png)
+
+A partition that has held a filesystem is never all 0xFF again (its
+superblock is at the start), so a damaged one is never formatted by the
+firmware. The boot log says which case it was. A first boot after the
+move:
 
 ```
-ui: storage mount=ok formatted=1 memo_dir=1 total=81920 used=8192
+ui: storage blank_check blank=1 read_ok=1 scanned=12402688 size=12402688 first_data=0x0 ms=...
+ui: storage formatted reason=blank
+ui: storage mount=ok formatted=1 memo_dir=1 total=12402688 used=8192 reason=formatted_blank partition=data offset=0x410000 size=0xbd4000
 ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
 ```
 
-Nobody has looked at what the stock firmware keeps there; the owner said
-the stock backup is not needed. A formatted partition cannot go back to
-the stock firmware's contents without the full backup.
+Every later boot is `formatted=0 ... reason=none`, with no `blank_check`
+line. A partition left alone logs `ui: storage not_formatted reason=...`:
+`not_blank` (with `first_data=`, the offset of the first byte that is not
+0xFF), `read_failed`, `no_partition` (the table has no `data` partition,
+as on a device still on the OEM layout) or `format_failed`.
+
+The scan reads 4 KB at a time and stops at the first byte that is not
+0xFF, so only a blank partition is read through: 11.83 MiB, once, at the
+first boot. Its time is the `ms=` field; it has not been measured on the
+device.
 
 **One record per memo**, the pattern later apps can follow. Each memo is
 the file `/memos/memo-<id as 8 hex digits>`:
@@ -212,10 +236,10 @@ come back (design axiom 1).
 
 **Capacity.** littlefs keeps small files inside its directory blocks
 (inline, up to about 512 bytes here) and gives a larger file whole 4 KB
-blocks. The 80 KB partition has 20 blocks. Expect dozens of short memos but
-only about a dozen memos over 512 bytes. A memo is limited to 4,000 bytes.
-This is from littlefs's design and the build's settings
-(`CONFIG_LITTLEFS_CACHE_SIZE=512`), not measured.
+blocks. The data partition has 3,028 blocks, so thousands of memos fit; a
+memo is limited to 4,000 bytes. This is from littlefs's design and the
+build's settings (`CONFIG_LITTLEFS_CACHE_SIZE=512`), not measured. The
+boot reads every memo's file, so boot time grows with the number of memos.
 
 ## Where it departs from the design
 
@@ -260,7 +284,7 @@ This is from littlefs's design and the build's settings
 ## What to try on the device
 
 - Boot: the `ui: storage` and `ui: memos` lines. Say whether the partition
-  was formatted.
+  was formatted, and the `blank_check` line's `ms=` at the first boot.
 - Open a memo, tap the text, type a word: each letter is a full-screen fast
   refresh, but only its line is drawn. The `ui: shown` lines' `draw_ms`
   for `drawn=line` refreshes, and `ahead_ms` while typing fast, are the

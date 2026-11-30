@@ -48,11 +48,22 @@ To run a script by hand:
 .pio/sim/x4sim-probe --script-file sim/scenarios/mirrored.txt --touch-truth S--
 .pio/sim/x4sim --script-file sim/scenarios/ui-memo-persist-1.txt --flash-dir /tmp/x4flash
 .pio/sim/x4sim --script-file sim/scenarios/ui-storage.txt --sd-card exfat
+.pio/sim/x4sim --script-file sim/scenarios/ui-storage-unreadable.txt --flash-unreadable
 ```
 
 `--sd-card` picks the model microSD card: `fat32` (the default), `exfat`,
-`none`, `read-fail`, `write-fail` or `blank`. See "microSD card" under
-"What is modeled".
+`none`, `read-fail`, `write-fail`, `blank`, `stall` or `slow-fat`. See
+"microSD card" under "What is modeled".
+
+`--flash-unreadable` makes the data partition hold bytes that are not a
+filesystem, as after the partition table changes without the erase. The
+firmware must leave it alone: a format then ends the run with exit 5.
+
+Exit status: 0 after `QUIT` or a restart the firmware asks for, 1 when a
+WAIT times out, 2 for a bad script or option, 3 when `--max-ms` passes
+without `QUIT`, 4 when the firmware asked the model card for a change
+outside its folder, 5 when it formatted a data partition that was not
+blank.
 
 Firmware log lines go to stdout exactly as the device prints them. The
 simulator's own lines (`sim: ...`) go to stderr.
@@ -72,6 +83,11 @@ starting with `#` is a comment.
 | `WAIT:regex` | Wait until a firmware log line matches (ECMAScript) |
 | `SHOT:path` | Save the panel as a 480x800 portrait PNG |
 | `QUIT` | Exit 0 |
+
+A restart the firmware asks for (`esp_restart()`, from Restart in
+Preferences > Storage) ends the run too, with exit 0 and a
+`sim: t=... restart ...` line on stderr: the simulator cannot boot the same
+process again. A next run with the same `--flash-dir` is the boot after it.
 
 - `<ms>` counts from the start of the run or from the last matched WAIT.
 - A WAIT sees lines logged since the last TAP, HOME or KEY, and after a
@@ -124,8 +140,8 @@ millisecond, on every run.
 | NVS | `Preferences` keeps bytes in memory for one run | Arduino-ESP32's `Preferences` signatures |
 | Async refresh | `displayBufferAsync()` changes the glass at once and leaves the panel busy for the refresh's time while the clock runs on, so the firmware keeps polling touch. `refreshBusy()` reports it; a blocking call waits it out first. | FreeInk's `FreeInkDisplay.h` comments. The device's first typing session ran this path; its timing is not modeled from it. |
 | Window refresh | `displayWindow(x, y, w, h)` copies that rectangle of the framebuffer to the glass and blocks 596 ms | The SDK's signature. The time is an assumption until the refresh probe measures it. |
-| microSD card | A model card (`test/host/fake_card.h`) answers the driver calls: sectors for the MBR and boot sector, mount, free space, a root folder with 3 entries, and files kept in memory. `--sd-card` picks a FAT32 card of 29.7 GB, an exFAT card, no card, a card whose reads fail, one whose writes fail, or a blank one. It keeps its own clock (200 ms per power cycle, writes at 400 KB/s, reads at 1200 KB/s), so the simulator's clock does not move and the `ui: sd` lines are the same on every run. It counts any change asked for outside `/x4-pro-organizer`. | Nothing measured: the times are made up, except the power cycle's 200 ms, which is the firmware's own delay. FAT itself is not modeled. |
-| Flash | `LittleFS` keeps files in memory, or in the folder given by `--flash-dir`, so a second run sees what the first wrote. A fresh partition does not mount until `format()`. Writes past 80 KB fail; a written file appears whole on close; rename replaces. | Arduino-ESP32's `LittleFS` signatures and littlefs's documented commit-on-close. Block use and timing are not modeled. |
+| microSD card | A model card (`test/host/fake_card.h`) answers the driver calls: sectors for the MBR and boot sector, mount, free space, a root folder with 3 entries, and files kept in memory. `--sd-card` picks a FAT32 card of 29.7 GB, an exFAT card, no card, a card whose reads fail, one whose writes fail, a blank one, one that never finishes initializing (`stall`, 1.5 s per attempt), or a FAT32 card whose free-space count takes 5 s (`slow-fat`). A deadline set by the check cuts any call at the deadline, as the device driver does. It keeps its own clock (200 ms per power cycle, writes at 400 KB/s, reads at 1200 KB/s), so the simulator's clock does not move and the `ui: sd` lines are the same on every run. It counts any change asked for outside `/x4-pro-organizer`. | Nothing measured: the times are made up, except the power cycle's 200 ms, which is the firmware's own delay. FAT itself is not modeled. |
+| Flash | `LittleFS` keeps files in memory, or in the folder given by `--flash-dir`, so a second run sees what the first wrote. The partition is `partitions.csv`'s `data` (0xBD4000 bytes at 0x410000). A fresh partition is erased flash: it does not mount, `esp_partition_read()` reads all 0xFF, and `format()` makes a filesystem. With `--flash-unreadable` it does not mount and reads bytes that are not 0xFF from 0x180000 on. Writes past the partition's size fail; a written file appears whole on close; rename replaces. The firmware always runs from `app0`. | Arduino-ESP32's `LittleFS` signatures and littlefs's documented commit-on-close. Block use and timing are not modeled. |
 
 The touch-mounting inverse in `sim/sim.cpp` is written out on its own and
 does not call `src/probe/geometry.h`. A bug in the firmware's transforms
@@ -173,9 +189,11 @@ default.
 | `ui-up-centered` | The Up-centered arrangement: the bottom button refused Down, slot 5 to Home, then the bottom button to Down, slot 3 to Up, slot 4 to Time. Slot 5 goes home. In a three-page memo the bottom button pages down and slot 3 pages up. |
 | `ui-memo-edit` | A memo read, the keyboard opened by a tap on the text, letters as line refreshes that draw only their line, shift, caps, numbers, return, Done saving 107 bytes and going back to the list, and the Keyboard slot opening the keyboard and, after one more letter, closing it, saving and staying in the memo. Also run by `x4sim-blocking`, and by `x4sim-window`, where its seven line refreshes are windowed. |
 | `ui-memo-new-delete` | New, Done on an empty memo (thrown away), a new memo typed, stored by Done, which shows the list's second page, Record > Delete Memo…, the alert's Cancel and Delete. |
-| `ui-memo-persist-1`, `-2` | Mono only, two runs on one `--flash-dir`: the first formats the fresh partition, seeds nine memos and stores a tenth; the second mounts without formatting and loads ten. |
+| `ui-memo-persist-1`, `-2` | Mono only, two runs on one `--flash-dir`, with `ui-restart` between them: the first reads the fresh partition through (all 0xFF), formats it, seeds nine memos and stores a tenth; the second mounts without formatting or reading it through, and loads ten. |
+| `ui-restart` | Preferences > Storage > Restart…: the alert (equal to the host render), Cancel, then Restart, which ends the run the way the device restarts. |
+| `ui-storage-unreadable` | `--flash-unreadable`: the boot reads the partition up to its first byte that is not 0xFF, formats nothing, keeps the memos in memory and shows "Storage can't be read. Nothing was erased." (equal to the host render). |
 | `ui-fast-typing` | "hello world" at one tap every 150 ms, held 60 ms, while refreshes take 596 ms. `x4sim`, the firmware's default, keeps all 11 characters, each drawn ahead while the panel is busy, in 4 line refreshes; `x4sim-blocking` keeps 3. |
-| `ui-storage` | Preferences > Storage chosen from the panel picker, then Test card. Run once per model card, Mono, in `storage-fat32/`, `-none/`, `-exfat/`, `-read-fail/` and `-write-fail/`, and with the FAT32 card in Gray4 in `storage-gray4/`. Both screens of each equal the host test's renders. The `ui: sd` lines are checked exactly for the FAT32 card. |
+| `ui-storage` | Preferences > Storage chosen from the panel picker, then Test card. Run once per model card, Mono, in `storage-fat32/`, `-none/`, `-exfat/`, `-read-fail/` and `-write-fail/`, and with the FAT32 card in Gray4 in `storage-gray4/`. Both screens of each equal the host test's renders. The `ui: sd` lines are checked exactly for the FAT32 card. Also run with the `stall` and `slow-fat` cards, whose checks give up at the 2 s limit (`gave_up=time`). |
 | `ui-tap-during-refresh` | `x4sim-blocking` only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
 
 The touch probe's cases, run by `x4sim-probe`:

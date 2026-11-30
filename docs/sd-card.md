@@ -125,7 +125,7 @@ FAT32 FSINFO sector when it is valid, or else by reading the whole FAT),
 and counts the root folder's entries. It logs one line:
 
 ```
-ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=30425 free_mb=29196 root_entries=3 mount_ms=273 card_mb=30436 attempts=1 err=0x0
+ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=30425 free_mb=29196 root_entries=3 mount_ms=273 card_mb=30436 attempts=1 err=0x0 gave_up=none
 ```
 
 | Field | Meaning |
@@ -134,14 +134,36 @@ ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=30425 free_mb=29196 root_
 | `mount` | `ok` when its FAT volume mounted. |
 | `reason` | `none`, or why not: `no_card`, `read_failed` (answered, but sector reads failed after 4 attempts), `host_failed` (the SDMMC host did not start), `no_filesystem`, `exfat_unsupported`, `ntfs_unsupported`, `gpt_unsupported`, `unknown_filesystem`, `mount_failed` (looks like FAT, FatFs disagreed). |
 | `fs` | What the boot sector says: `FAT12`, `FAT16`, `FAT32`, `exFAT`, `NTFS`, `GPT`, `unknown`, `none`. |
-| `size_mb`, `free_mb` | The mounted volume's size and free space, in MiB. 0 when not mounted. |
+| `size_mb`, `free_mb` | The mounted volume's size and free space, in MiB. 0 when not mounted, or when the time limit came before they were counted. |
 | `root_entries` | How many entries the root folder has, -1 when not read. Names are never logged, since the log may be shared. |
 | `mount_ms` | The whole check, power cycles included. |
 | `card_mb` | The card's capacity from its CSD, in MiB. |
 | `attempts` | Power cycles used, 1 to 4. |
 | `err` | The last error: an `esp_err_t` from the SDMMC host (0x107 is a timeout), or 0xF000 plus a FatFs `FRESULT`. |
+| `gave_up` | `none`; `attempts` when 4 power cycles did not get sector 0 read (no card, or reads that fail); `time` when the check reached its time limit and gave up the rest. |
 
 The example is the simulator's FAT32 model card. Its times are made up.
+
+**The time limit.** The check returns within about 2 s
+(`storage::kCheckLimitMs`), whatever the card does, so a bad card cannot
+hold up boot for more. Two things bound it:
+
+- No new attempt starts with less than 300 ms of the limit left (the power
+  cycle alone is 200 ms).
+- The driver gives every SD command the time left and no more, and fails
+  any command at once after the limit (`limitedTransaction` in
+  `sdmmc_card.cpp`). Every command goes through that one function: those of
+  the card's initialization, sector reads, and FatFs's mount, free-space
+  count and folder listing. Without it, one command may wait 1 s, the
+  card's power-up poll up to 3 s, and a wait for the card to be ready up
+  to 5 s (ESP-IDF v5.5.5's `sdmmc_cmd.c`, `sdmmc_sd.c`), each per attempt.
+
+What is given up stays undone: a card whose free-space count ran past the
+limit is mounted, with `size_mb=0 free_mb=0`, and the Storage panel shows
+Size and Free as "Not read" until Test card counts them. Test card's own
+reads and writes run without the limit, as before; when it checks a card
+again (none mounted, or after a failed write or read), that check has the
+same limit.
 
 ## Preferences > Storage
 
@@ -152,8 +174,9 @@ value, like the other panels; rows that do not apply are left out.
   **Size** and **Free** for a mounted card. For a card that is not usable,
   its format and capacity when known, and one line saying why ("exFAT
   cards cannot be read yet.").
-- **Memo space:** the littlefs partition's used and total bytes, for
-  example "8 KB of 80 KB".
+- **Memo space:** the data partition's used and total bytes, for
+  example "8 KB of 11 MB"; "Can't be read" when it did not mount and was
+  left as it was ([memos.md](memos.md#storage)).
 - **Test card:** creates `/x4-pro-organizer/` if needed, writes 64 KB to
   `/x4-pro-organizer/card-test.bin` (create, write in 4 KB pieces, flush,
   close), reads it back, compares, and deletes it. The folder stays, for
@@ -170,13 +193,24 @@ value, like the other panels; rows that do not apply are left out.
   `delete`. The write time covers create, write, flush and close; the read
   time open, read and close. Each test file's bytes differ, so a stale copy
   cannot pass. Test card blocks the screen until it is done.
+- **Restart…:** restarts the device, after an alert: "Restart the device?
+  The clock goes back to the time last set." Restart or Cancel. Nothing
+  else is lost: settings are saved when they change, and memos when they
+  are left. The firmware lets the panel finish showing the alert closed,
+  unmounts the data partition, closes NVS and calls `esp_restart()`,
+  logging `ui: restart requested` and `ui: restart`. It is on this panel,
+  beside the storage it is most often wanted for: after "Storage can't be
+  read" or a card put in, a restart is the first thing to try. It is not
+  in the panel picker, which lists only panels. The clock goes back
+  because the organizer does not read the clock chip yet: it keeps the
+  time last set in Preferences.
 
 Sizes on screen are in binary units (1 GB = 2^30 bytes), so a card sold as
 32 GB shows about 29.7 GB.
 
-| FAT32 card, after Test card | exFAT card | No card |
-|---|---|---|
-| ![](screens/storage-fat32-tested.png) | ![](screens/storage-exfat.png) | ![](screens/storage-none.png) |
+| FAT32 card, after Test card | exFAT card | No card | Restart… |
+|---|---|---|---|
+| ![](screens/storage-fat32-tested.png) | ![](screens/storage-exfat.png) | ![](screens/storage-none.png) | ![](screens/storage-restart-alert.png) |
 
 These are the host tests' renders over the model card (`ui-mono-storage-*.png`
 from `scripts/host_test.sh`), so the speeds are made up.
@@ -208,10 +242,14 @@ timing on the card, and what a reset during a write leaves on it.
    `x4-pro-organizer`, and nothing else changed.
 4. If the card is exFAT: the line reads `reason=exfat_unsupported`, and
    nothing was written. Decide between SdFat and reformatting.
-5. Boot without a card: `present=0 reason=no_card attempts=4`. Note
-   `mount_ms`, the delay a missing card adds to boot.
+5. Boot without a card: `present=0 reason=no_card attempts=4
+   gave_up=attempts`. Note `mount_ms`, the delay a missing card adds to
+   boot. It should be under 2000; `gave_up=time` would mean the limit cut
+   it.
 6. Put the card in after boot and tap Test card: it should be found and
    pass. Take it out and tap Test card: Failed, then No card.
+7. If a card ever logs `gave_up=time`: note `mount_ms`, `attempts` and
+   `err`, and whether the card works on a computer.
 
 ## Limits
 
@@ -220,8 +258,11 @@ timing on the card, and what a reset during a write leaves on it.
   source and the simulator.
 - No exFAT, no GPT, no card detect.
 - The check runs in `setup()` and blocks: with no card, four power cycles
-  and four init attempts, at least 800 ms before the first screen. A card
-  whose FSINFO free count is not valid makes the check read the whole FAT,
-  which on a large FAT32 card is megabytes.
+  and four init attempts, at least 800 ms before the first screen, and
+  never more than about 2 s. A card whose FSINFO free count is not valid
+  makes the check read the whole FAT, which on a large FAT32 card is
+  megabytes; past the limit its size shows as "Not read". The limit is
+  checked in the host tests and the simulator with model cards that stall;
+  no such card has been tried on the device.
 - The card stays mounted and powered while the device runs. Sleep and
   auto-off do not exist yet, so nothing powers it down.
