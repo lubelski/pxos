@@ -122,4 +122,27 @@ void encodeSleepRecord(const SleepRecord& r, uint8_t out[kSleepRecordBytes]);
 // hold a value out of range.
 bool decodeSleepRecord(const uint8_t* in, size_t len, SleepRecord& out);
 
+// The fields of the last `ui: sleep` and `ui: wake` lines, everything after
+// "ui: sleep " and "ui: wake ". Sleep turns the chip's USB off, so the
+// sleep line can be lost on its way out and the wake line printed before a
+// host has the port open again. The firmware keeps them in RTC memory
+// (board::lastLines()) and prints them again as `ui: last_sleep` and
+// `ui: last_wake`, with each `ui: alive` line for kRepeatLastLinesMs after
+// a boot or a wake (docs/power.md).
+//
+// Plain data with no constructor: RTC memory is not set up by the program
+// on a deep-sleep wake, and zeros, as a power-on leaves it, are two empty
+// lines.
+constexpr size_t kLastLineBytes = 320;
+constexpr uint32_t kRepeatLastLinesMs = 5u * 60u * 1000u;
+struct LastLines {
+  char sleep[kLastLineBytes];  // "" when there is none
+  char wake[kLastLineBytes];   // "" when there is none, or not yet after the last sleep
+
+  // A sleep starts: its line, and no wake yet.
+  void slept(const char* fields);
+  // The wake's line, once its screen is shown.
+  void woke(const char* fields);
+};
+
 }  // namespace power

@@ -174,4 +174,17 @@ bool decodeSleepRecord(const uint8_t* in, size_t len, SleepRecord& out) {
   return true;
 }
 
+namespace {
+void keep(char (&slot)[kLastLineBytes], const char* fields) {
+  std::snprintf(slot, sizeof(slot), "%s", fields ? fields : "");
+}
+}  // namespace
+
+void LastLines::slept(const char* fields) {
+  keep(sleep, fields);
+  wake[0] = '\0';
+}
+
+void LastLines::woke(const char* fields) { keep(wake, fields); }
+
 }  // namespace power

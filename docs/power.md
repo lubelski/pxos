@@ -55,8 +55,8 @@ format is the same.
 
 | What | Where |
 |---|---|
-| The power button, the auto-sleep timer, the clock chip's registers, the time asleep, the sleep record | `src/power/power.h`, `power.cpp`. Pure C++, tested in `test/host/test_power.cpp`. |
-| The board's calls: the button's level, the charger, the gauge, the clock chip, RTC memory, the rails, light and deep sleep | `src/power/board.h`. On the device `src/power/board.cpp`; in the simulator `sim/power_board.cpp`. |
+| The power button, the auto-sleep timer, the clock chip's registers, the time asleep, the sleep record, the last sleep and wake lines | `src/power/power.h`, `power.cpp`. Pure C++, tested in `test/host/test_power.cpp`. |
+| The board's calls: the button's level, the charger, the gauge, the clock chip, RTC memory, the log sent out before sleep, the rails, light and deep sleep | `src/power/board.h`. On the device `src/power/board.cpp`; in the simulator `sim/power_board.cpp`. |
 | Sleep and wake | `src/main.cpp`: `sleepNow()`, `wakeFromLight()`, `deepSleepNow()`, and the deep-sleep wake in `setup()`. |
 | The sleep screen, what is saved, and the screen to return to | `src/ui/app.h`: `App::sleep()`, `wake()`, `resumeState()`, `restore()`. `src/ui/resume.h`. Tested in `test_ui.cpp` (`test_sleep`). |
 | The card powered down | `storage::Card::powerDown()`, tested in `test_storage.cpp`. |
@@ -117,12 +117,16 @@ to draw or refresh:
 3. Writes the sleep record to RTC memory: where it is (`ui::ResumeState`),
    the clock to the millisecond, the cause, the chip's time, the timer and
    the battery, with a CRC (`power::encodeSleepRecord`, 47 bytes).
-4. Logs `ui: sleep`.
+4. Logs `ui: sleep`, and keeps its fields in RTC memory, to print again
+   after the wake as `ui: last_sleep` (see "Reading a sleep from the
+   host" below).
 5. Draws the sleep screen and refreshes it full and blocking, with
    FreeInk's `turnOffScreen` so the panel's analog circuits are off after.
 6. `Card::powerDown()`: unmounts the card and powers its slot off.
 7. `railsOff()`: stops driving the touch controller's reset and INT lines,
    turns GPIO2 and GPIO5 to their off level (HIGH) and holds them.
+   `flushLog()` then sends the log so far to the host, waiting up to
+   100 ms for the host to read the last packet (below).
 8. Light sleep for up to an hour: a low level on GPIO3, or the timer. On
    the timer it logs `ui: sleep stage=deep` and goes on to 9.
 9. Deep sleep: unmounts the data partition, closes NVS, puts the panel's
@@ -178,13 +182,77 @@ One line per event, in the `ui:` style. Times are ms.
 | `ui: restore` | a deep-sleep wake, the screen restored | the screen, as in `shown` lines. `ui: restore memo_missing id=` when the memo is gone. |
 | `ui: wake stage=` | the wake's screen is on the panel | `stage` (`light` or `deep`), `cause`, `reset` (`none` for light), `slept_ms`, `slept_from` (`chip` or `timer`), light only: `light_ms` (the time in light sleep by `millis()`) and `touch_ms` (the touch controller's restart); `battery`, `clock_chip`, `clock`, `ms_to_screen`, `t` |
 
+| `ui: last_sleep` | after each `ui: alive` line (every 10 s) for 5 minutes after a boot or a wake, when there is one | the fields of the last `ui: sleep cause=` line, exactly as they were |
+| `ui: last_wake` | the same, once the wake's own line is out | the fields of the last `ui: wake stage=` line, exactly as they were |
+
 `battery` and `clock_chip` at sleep and at wake let a long sleep be
 checked against the clock chip, and the battery's drain read off.
+
+## Reading a sleep from the host
+
+Sleep turns the chip's USB off, so the serial port goes away while the
+device sleeps, and comes back after the wake only once the host has found
+the device again and reopened it. Lines printed around that gap can be
+lost: the sleep's line on its way out, and the wake's line, printed before
+the host is reading again. So the firmware keeps the last sleep's and the
+last wake's lines in RTC memory (`power::LastLines`, through light and deep
+sleep) and prints them again.
+
+After a sleep, read these, from any time in the first five minutes after
+the wake:
+
+```
+ui: alive t=... presses=... refreshes=...
+ui: last_sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="..." battery=87 charging=0 clock_chip=... clock=... t=...
+ui: last_wake stage=light cause=button reset=none slept_ms=... slept_from=chip light_ms=... touch_ms=... battery=87 clock_chip=... clock=... ms_to_screen=... t=...
+```
+
+- `ui: last_sleep` has the fields of the `ui: sleep cause=` line and
+  `ui: last_wake` those of the `ui: wake stage=` line, in the table above.
+  `press` and `held_ms` in the sleep line are the `ui: input power`
+  line's.
+- They follow each `ui: alive` line, every 10 s, for 5 minutes
+  (`power::kRepeatLastLinesMs`) after the wake, or after the boot of a
+  deep-sleep wake. So a host that has the port open again within about
+  five minutes gets them at least once. The `t` fields say which sleep they
+  are: compare them with the `ui: alive` line's `t` (after a deep sleep,
+  `t` starts again from 0 at the boot).
+- Just after a wake, before the wake's screen is on the panel, only
+  `ui: last_sleep` is printed. A new sleep clears the last wake's line, so
+  `ui: last_wake` is never from before the `ui: last_sleep` beside it.
+- Both are kept in RTC memory as `RTC_DATA_ATTR`. A power-on or a reset
+  other than a deep-sleep wake (the `reset` field of `ui: power`) starts
+  them empty, and then nothing is printed.
+- `ui: sleep stage=deep`, the move to deep sleep after an hour, is not
+  kept. The deep wake's `slept_ms` covers that time.
+
+The firmware does not try to tell when a host opens the port. The
+Arduino core's USB Serial/JTAG driver (`HWCDC`) has no event for it: its
+events are a bus reset, data received and data sent, and `if (Serial)`
+turns true only once the driver has seen the host read a packet or send
+data, so it says nothing until something is printed. Printing with the alive line works whatever the host does.
+
+**Why lines went missing before a sleep.** One cause is found by reading
+the driver and the chip's register description, and fixed: `Serial.flush()`
+waits until the driver's ring buffer is empty, but the last packet (up to
+64 bytes) is then still in the USB FIFO, waiting for the host to read it,
+and light sleep turns the USB pad off at once. `power::board::flushLog()`
+now waits, up to 100 ms, for the FIFO's "free" bit, which the chip clears
+from the packet's send until the host has read it. It also no longer calls
+`Serial.flush()` on a port that does not count as connected: there the
+driver throws its whole ring buffer away. That accounts for the last 64
+bytes or less before the sleep (`ui: sd off`, and perhaps the end of the
+`ui: shown screen=sleep` line), not for `ui: input power` or
+`ui: sleep`, which are printed a full refresh earlier, while the port is
+up. Why those were lost is not known; see the development journal.
 
 ## Flashing a sleeping device
 
 Deep sleep turns the ESP32-S3's USB off, so the serial port disappears
-while the device sleeps. In light sleep the port is believed to drop too.
+while the device sleeps. Light sleep does too: the framework's light sleep
+calls `sleep_console_usj_pad_backup_and_disable()` (read in its library's
+symbols, not its source), which is believed to turn the USB pad off until
+the wake.
 
 1. Press the power button. The device wakes, and the port comes back
    (after a deep sleep the device boots, and USB enumerates again).
@@ -237,7 +305,8 @@ touch controller's restart takes no time there.
   and sets again on any other boot).
 - How the panel looks after an hour idle with its analog circuits off,
   and after its controller's own deep sleep.
-- The USB port's behavior in light sleep.
+- The USB port's behavior in light sleep, and whether `flushLog()` now
+  gets the last lines before a sleep out.
 
 ## What to try on the device
 
@@ -246,7 +315,10 @@ touch controller's restart takes no time there.
    `ui: sleep` line (battery, `clock_chip`), and the sleep screen.
 3. Press it again after a few seconds. The port may need reopening. Check
    `ui: wake stage=light`, `touch_ms`, `ms_to_screen`, the screen it went
-   to sleep on, and that taps work at once.
+   to sleep on, and that taps work at once. If the sleep or wake line did
+   not arrive, the next `ui: alive` line is followed by `ui: last_sleep`
+   and `ui: last_wake` with the same fields. Note whether `ui: sleep`,
+   `ui: shown screen=sleep` and `ui: sd off` arrived before the port went.
 4. Type in a memo, press power, wake: the memo is saved and open, the
    keyboard closed. Tap the text: the keyboard opens at the end.
 5. Hold the power button 4 s: `press=long`, and the same sleep.
@@ -256,7 +328,9 @@ touch controller's restart takes no time there.
    `ui: sleep stage=deep` is the last line. Press power: it boots
    (`ui: power reset=deepsleep resumed=1`, `ui: restore ...`,
    `ui: wake stage=deep`) to the same screen. Compare `clock_chip` at
-   sleep and at wake with a watch.
+   sleep and at wake with a watch. After the next `ui: alive`,
+   `ui: last_sleep` has the sleep's line from over an hour before, and
+   `ui: last_wake` the deep wake's.
 8. Flash it while it is asleep, by the steps above.
 9. Preferences > Storage after a wake says "Not checked"; Test card checks
    the card and passes.

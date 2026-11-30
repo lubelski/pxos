@@ -302,6 +302,19 @@ count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=long held_ms=350
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T15:04:07 clock=2026-11-29T09:41:02 t=2430$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none slept_ms=7000 slept_from=chip light_ms=5000 touch_ms=0 battery=87 clock_chip=2026-11-29T15:04:14 clock=2026-11-29T09:41:09 ms_to_screen=1615 t=10657$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none .* ms_to_screen=1615 ' 2
+# The last sleep and wake lines, printed again after the alive line: the
+# same fields as the lines they repeat.
+same_fields() {  # same_fields LOG ORIGINAL REPEATED: the last ORIGINAL line, as REPEATED, is in LOG
+  want=$(grep "^ui: $2 " "$OUT/$1" | tail -n 1 | sed "s/^ui: $2 /ui: $3 /")
+  if [ -n "$want" ] && grep -qxF "$want" "$OUT/$1"; then
+    echo "pass  $1 repeats its last ui: $2 line as ui: $3"
+  else
+    echo "FAIL  $1 does not repeat its last ui: $2 line as ui: $3"
+    failures=$((failures + 1))
+  fi
+}
+same_fields mono/ui-sleep-launcher.log sleep last_sleep
+same_fields mono/ui-sleep-launcher.log wake last_wake
 # The wake press does not count as a press: two presses, two sleeps.
 count mono/ui-sleep-launcher.log '^ui: input power ' 2
 count mono/ui-sleep-launcher.log '^ui: sleep cause=' 2
@@ -337,6 +350,17 @@ count deep/ui-sleep-deep-2.log '^ui: power reset=deepsleep resumed=1 ' 1
 count deep/ui-sleep-deep-2.log '^ui: sd ' 0
 count deep/ui-sleep-deep-2.log '^ui: restore screen=memo:10/10 page=1/1 overlay=none kb=off$' 1
 count deep/ui-sleep-deep-2.log '^ui: wake stage=deep cause=button reset=deepsleep slept_ms=10802000 slept_from=chip battery=87 clock_chip=2026-11-29T18:04:12 clock=2026-11-29T12:41:07 ms_to_screen=1615 t=1615$' 1
+# The sleep's line from part 1 is kept through deep sleep and printed again
+# after the wake. A power-on boot has none to print.
+count deep/ui-sleep-deep-1.log '^ui: last_' 0
+want=$(grep '^ui: sleep cause=' "$OUT/deep/ui-sleep-deep-1.log" | sed 's/^ui: sleep /ui: last_sleep /')
+if [ -n "$want" ] && grep -qxF "$want" "$OUT/deep/ui-sleep-deep-2.log"; then
+  echo "pass  deep/ui-sleep-deep-2.log repeats part 1's sleep line as ui: last_sleep"
+else
+  echo "FAIL  deep/ui-sleep-deep-2.log does not repeat part 1's sleep line as ui: last_sleep"
+  failures=$((failures + 1))
+fi
+same_fields deep/ui-sleep-deep-2.log wake last_wake
 # The RTC memory is cleared once read: the next boot is an ordinary one.
 if [ -e "$OUT/deep/flash.rtc-memory" ]; then
   echo "FAIL  deep/flash.rtc-memory is still there after the wake"

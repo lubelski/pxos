@@ -28,4 +28,9 @@
 1000:POWER
 0:WAIT:^ui: shown screen=launcher page=2/2 overlay=none refresh=full 
 0:WAIT:^ui: wake stage=light 
+# For a while after a wake, each alive line brings the last sleep's and
+# the last wake's lines again, for a host that reopened the port late.
+0:WAIT:^ui: alive 
+0:WAIT:^ui: last_sleep cause=button press=long held_ms=3500 stage=light 
+0:WAIT:^ui: last_wake stage=light cause=button reset=none 
 0:QUIT

@@ -466,15 +466,32 @@ uint32_t sleepHeldMs = 0;
 // refresh is done, with the time from the wake to then.
 bool wakePending = false;
 uint32_t wakeStartMs = 0;
-char wakeLine[200];
+char wakeLine[power::kLastLineBytes];  // the wake line's fields, but ms_to_screen and t
+// The last sleep and wake lines are printed again with each alive line for
+// a while after a boot or a wake (power::LastLines), for a host that opened
+// the port after they went out.
+bool repeatingLastLines = true;
+uint32_t lastLinesSince = 0;
 
 void formatClock(int64_t seconds, char* out, size_t len) { power::formatClockChip(true, seconds, out, len); }
 
-// The wake's line, once its screen is on the panel.
+// The wake's line, once its screen is on the panel. Kept, to be printed
+// again as `ui: last_wake`.
 void logWake(uint32_t now) {
   wakePending = false;
-  Serial.printf("%s ms_to_screen=%lu t=%lu\n", wakeLine, static_cast<unsigned long>(now - wakeStartMs),
-                static_cast<unsigned long>(now));
+  char fields[power::kLastLineBytes];
+  std::snprintf(fields, sizeof(fields), "%s ms_to_screen=%lu t=%lu", wakeLine,
+                static_cast<unsigned long>(now - wakeStartMs), static_cast<unsigned long>(now));
+  power::board::lastLines().woke(fields);
+  Serial.printf("ui: wake %s\n", fields);
+}
+
+// `ui: last_sleep` and `ui: last_wake`: the fields of the last `ui: sleep`
+// and `ui: wake` lines, as they were, when there are any.
+void logLastLines() {
+  const power::LastLines& last = power::board::lastLines();
+  if (last.sleep[0] != '\0') Serial.printf("ui: last_sleep %s\n", last.sleep);
+  if (last.wake[0] != '\0') Serial.printf("ui: last_wake %s\n", last.wake);
 }
 
 // Deep sleep: the record is in RTC memory already. Unmounts the data
@@ -484,7 +501,7 @@ void logWake(uint32_t now) {
   LittleFS.end();
   nvs.end();
   display.deepSleep();
-  Serial.flush();
+  power::board::flushLog();
   power::board::deepSleep();
 }
 
@@ -507,12 +524,14 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
   power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
   formatClock(clock / 1000, clockText, sizeof(clockText));
   std::snprintf(wakeLine, sizeof(wakeLine),
-                "ui: wake stage=light cause=button reset=none slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu "
+                "stage=light cause=button reset=none slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu "
                 "battery=%d clock_chip=%s clock=%s",
                 static_cast<long long>(slept.ms), slept.source, static_cast<unsigned long>(w0 - asleepAt),
                 static_cast<unsigned long>(touchMs), battery, chipText, clockText);
   wakePending = true;
   wakeStartMs = w0;
+  repeatingLastLines = true;
+  lastLinesSince = w0;
   powerButton.ignoreUntilUp();
   queueHead = queueCount = 0;
   armed = false;
@@ -551,12 +570,18 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   char chipText[24], clockText[24];
   power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
   formatClock(rec.app.clockMs / 1000, clockText, sizeof(clockText));
-  Serial.printf("ui: sleep cause=%s press=%s held_ms=%lu stage=%s idle_ms=%lu from=\"%s\" battery=%d charging=%d "
-                "clock_chip=%s clock=%s t=%lu\n",
+  char fields[power::kLastLineBytes];
+  std::snprintf(fields, sizeof(fields),
+                "cause=%s press=%s held_ms=%lu stage=%s idle_ms=%lu from=\"%s\" battery=%d charging=%d "
+                "clock_chip=%s clock=%s t=%lu",
                 power::causeName(cause), power::pressName(press), static_cast<unsigned long>(heldMs),
                 power::stageName(kLightSleep ? power::Stage::Light : power::Stage::Deep),
                 static_cast<unsigned long>(autoSleep.idleMs(t0)), where, battery, charging ? 1 : 0, chipText,
                 clockText, static_cast<unsigned long>(t0));
+  // Kept in RTC memory, to be printed again as `ui: last_sleep` after the
+  // wake: the USB goes down with the sleep, and this line can be lost.
+  power::board::lastLines().slept(fields);
+  Serial.printf("ui: sleep %s\n", fields);
 
   // The sleep screen, full and blocking; the panel idles after it.
   drawFrame(ui::Refresh::Full, false);
@@ -564,7 +589,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   drawn = Drawn{};
   card.powerDown();
   power::board::railsOff();
-  Serial.flush();
+  power::board::flushLog();
 
   if (kLightSleep) {
     const uint32_t asleepAt = millis();
@@ -648,7 +673,7 @@ void setup() {
     power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
     formatClock(clock / 1000, clockText, sizeof(clockText));
     std::snprintf(wakeLine, sizeof(wakeLine),
-                  "ui: wake stage=deep cause=button reset=%s slept_ms=%lld slept_from=%s battery=%d clock_chip=%s "
+                  "stage=deep cause=button reset=%s slept_ms=%lld slept_from=%s battery=%d clock_chip=%s "
                   "clock=%s",
                   power::board::resetReason(), static_cast<long long>(slept.ms), slept.source, battery, chipText,
                   clockText);
@@ -778,6 +803,8 @@ void loop() {
     lastHeartbeatMs = now;
     Serial.printf("ui: alive t=%lu presses=%lu refreshes=%lu\n", static_cast<unsigned long>(now),
                   static_cast<unsigned long>(pressSeq), static_cast<unsigned long>(refreshCount));
+    if (repeatingLastLines && now - lastLinesSince >= power::kRepeatLastLinesMs) repeatingLastLines = false;
+    if (repeatingLastLines) logLastLines();
   }
   delay(kPollMs);
 }
