@@ -8,7 +8,7 @@
 # A short press: the sleep starts once the button is up.
 700:POWER
 0:WAIT:^ui: input power press=short held_ms=80 
-0:WAIT:^ui: sleep cause=button press=short held_ms=80 stage=light .*from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T15:04:[0-9]{2} clock=2026-11-29T09:41:[0-9]{2} 
+0:WAIT:^ui: sleep cause=button press=short held_ms=80 stage=light .*from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T09:41:[0-9]{2} clock=2026-11-29T09:41:[0-9]{2} 
 0:WAIT:^ui: shown screen=sleep page=1/1 overlay=none refresh=full 
 0:WAIT:^ui: sd off was_mounted=1$
 0:SHOT:sleep-screen.png

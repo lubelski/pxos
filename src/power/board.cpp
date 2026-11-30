@@ -63,6 +63,15 @@ bool readRegisters(uint8_t addr, uint8_t reg, uint8_t* out, size_t n) {
   return true;
 }
 
+bool writeRegisters(uint8_t addr, uint8_t reg, const uint8_t* bytes, size_t n) {
+  if (addr == 0) return false;
+  startWire();
+  Wire.beginTransmission(addr);
+  Wire.write(reg);
+  for (size_t i = 0; i < n; ++i) Wire.write(bytes[i]);
+  return Wire.endTransmission(true) == 0;
+}
+
 // Drives a rail's enable to its off level and holds it there through
 // sleep. Both rails here are active-low, so off is HIGH.
 void holdOff(int8_t pin, bool activeHigh) {
@@ -126,18 +135,56 @@ bool charging() {
   return digitalRead(pin) == (BoardConfig::ACTIVE.batteryChargeStatusActiveHigh ? HIGH : LOW);
 }
 
-int batteryPercent() {
-  // The CW2017's state of charge, in whole percent, is register 0x04 (the
-  // profile's comment on batteryGauge).
-  uint8_t soc = 0;
-  if (!readRegisters(BoardConfig::ACTIVE.batteryGauge.gaugeAddr, 0x04, &soc, 1)) return -1;
-  return soc <= 100 ? soc : -1;
+bool readGauge(GaugeRegisters& out) {
+  // One register at a time, as FreeInk's BatteryMonitor reads the CW2017:
+  // whether it moves on to the next register within one read is not known.
+  const uint8_t addr = BoardConfig::ACTIVE.batteryGauge.gaugeAddr;
+  GaugeRegisters g;
+  if (!readRegisters(addr, 0x00, &g.version, 1) || !readRegisters(addr, 0x02, &g.vcellHigh, 1) ||
+      !readRegisters(addr, 0x03, &g.vcellLow, 1) || !readRegisters(addr, 0x04, &g.soc, 1) ||
+      !readRegisters(addr, 0x08, &g.mode, 1) || !readRegisters(addr, 0x0B, &g.config, 1))
+    return false;
+  out = g;
+  return true;
 }
 
-bool readClockChip(int64_t& seconds) {
+bool readGaugeProfileSummary(uint32_t& crc, int& nonZero) {
+  const uint8_t addr = BoardConfig::ACTIVE.batteryGauge.gaugeAddr;
+  uint32_t c = 0xFFFFFFFFu;
+  int n = 0;
+  for (uint8_t reg = 0x10; reg < 0x60; ++reg) {
+    uint8_t b = 0;
+    if (!readRegisters(addr, reg, &b, 1)) return false;
+    if (b != 0) ++n;
+    c ^= b;
+    for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+  }
+  crc = c ^ 0xFFFFFFFFu;
+  nonZero = n;
+  return true;
+}
+
+bool readClockChip(int64_t& seconds) { return clockChipTime(seconds) == ui::ChipTime::Good; }
+
+ui::ChipTime clockChipTime(int64_t& seconds) {
   uint8_t regs[kClockChipRegisters];
-  if (!readRegisters(BoardConfig::ACTIVE.sensors.rtcAddr, 0x00, regs, sizeof(regs))) return false;
-  return decodeClockChip(regs, seconds);
+  if (!readRegisters(BoardConfig::ACTIVE.sensors.rtcAddr, 0x00, regs, sizeof(regs))) return ui::ChipTime::NoAnswer;
+  return decodeClockChipTime(regs, seconds);
+}
+
+bool setClockChip(int64_t seconds) {
+  const uint8_t addr = BoardConfig::ACTIVE.sensors.rtcAddr;
+  // STOP (bit 5 of control/status 1) holds the clock still: cleared, and
+  // only it, when set. The other bits are written back as they were.
+  uint8_t control = 0;
+  if (!readRegisters(addr, 0x00, &control, 1)) return false;
+  if (control & 0x20) {
+    const uint8_t cleared = static_cast<uint8_t>(control & ~0x20);
+    if (!writeRegisters(addr, 0x00, &cleared, 1)) return false;
+  }
+  uint8_t regs[kClockChipTimeRegisters];
+  encodeClockChip(seconds, regs);
+  return writeRegisters(addr, 0x02, regs, sizeof(regs));
 }
 
 uint64_t timerUs() { return esp_rtc_get_time_us(); }

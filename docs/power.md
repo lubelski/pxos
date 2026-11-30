@@ -1,10 +1,11 @@
-# The power button, sleep and wake
+# The power button, sleep and wake, the clock and the battery
 
 The device sleeps like a handheld organizer: press the power button and it
 sleeps, press it again and it is back where it was, and it falls asleep by
-itself when left alone. Nothing here has run on the device yet. Everything
-below was checked in the host tests and the simulator, or read in the SDK
-and the framework, and the text says which.
+itself when left alone. Its clock is the clock chip's, and the launcher
+shows the battery's level. Nothing here has run on the device yet.
+Everything below was checked in the host tests and the simulator, or read
+in the SDK and the framework, and the text says which.
 
 ## What it does
 
@@ -20,7 +21,8 @@ and the framework, and the text says which.
 - **The sleep screen** is drawn with a full refresh: "Asleep since", the
   time and date it went to sleep, the battery level when the gauge answers,
   and "Press the power button to wake." No title tab and no device bar,
-  since nothing on it answers a tap.
+  since nothing on it answers a tap. While the clock is not set it shows
+  "Asleep" and no time.
 - **Two stages.** First light sleep: the chip pauses with everything in
   memory, the panel keeps its image with its analog circuits off, and the
   touch controller's and the card's rails are off. After an hour asleep
@@ -49,6 +51,11 @@ and the framework, and the text says which.
   the copies waiting ([storage.md](storage.md)). Until that check is done
   Preferences > Storage says "Not checked".
 
+- **The clock** is the clock chip's (below, "The clock").
+- **The battery** is read at boot, at every wake and once a minute: the
+  launcher's icon, Preferences > General's Battery row, an alert at 10%
+  and a sleep at 3% (below, "The battery").
+
 The row was "Auto-off after:" and offered 1, 2, 3 and 5 minutes and Never.
 A setting saved as 3 minutes loads as 5 (`ui::decodeSettings`); the stored
 format is the same.
@@ -57,10 +64,11 @@ format is the same.
 
 | What | Where |
 |---|---|
-| The power button, the auto-sleep timer, the clock chip's registers, the time asleep, the sleep record, the last sleep and wake lines | `src/power/power.h`, `power.cpp`. Pure C++, tested in `test/host/test_power.cpp`. |
+| The power button, the auto-sleep timer, the clock chip's registers (read and written), the time asleep, the gauge's registers and what a reading is worth, the low-battery rules, the sleep record, the last sleep and wake lines | `src/power/power.h`, `power.cpp`. Pure C++, tested in `test/host/test_power.cpp`. |
 | The board's calls: the button's level, the charger, the gauge, the clock chip, RTC memory, the log sent out before sleep, the rails, light and deep sleep | `src/power/board.h`. On the device `src/power/board.cpp`; in the simulator `sim/power_board.cpp`. |
-| Sleep and wake | `src/main.cpp`: `sleepNow()`, `wakeFromLight()`, `deepSleepNow()`, and the deep-sleep wake in `setup()`. |
+| Sleep and wake, and the clock's and the battery's reads | `src/main.cpp`: `sleepNow()`, `wakeFromLight()`, `deepSleepNow()`, `readBattery()`, `takeBattery()`, and the deep-sleep wake in `setup()`. |
 | The sleep screen, what is saved, and the screen to return to | `src/ui/app.h`: `App::sleep()`, `wake()`, `resumeState()`, `restore()`. `src/ui/resume.h`. Tested in `test_ui.cpp` (`test_sleep`). |
+| The clock from the chip, the first-start question, the battery's icon, row and alert | `src/ui/clock_chip.h`; `App::useClockChip()`, `syncClock()`, `setBattery()`, `lowBattery()`; `drawBattery()` in `src/ui/icons.cpp`. Tested in `test_ui.cpp` (`test_clock_from_chip`, `test_clock_not_set`, `test_battery_icon`, `test_low_battery`). |
 | The card powered down | `storage::Card::powerDown()`, tested in `test_storage.cpp`. |
 
 `-DX4_POWER_LIGHT_SLEEP=0` builds the firmware with deep sleep only: the
@@ -84,7 +92,7 @@ the device.
 | Touch rail | 1977-1981, and `InputManager.cpp` 2548-2563 | The GT911 is "on an active-LOW power rail: GPIO2", and GPIO1 "must also be HIGH". `beginGt911()` releases a hold on GPIO2 ("the sleep path holds this pin ... the hold survives the deep-sleep wake reset"), drives it on and waits 50 ms, then resets the controller. |
 | Card rail | 1952-1960 | GPIO5, active-low: "the sleep path drives GPIO5 HIGH to power the card down". |
 | Charger | 1969-1974, 2055 | STAT on GPIO21, "driven HIGH while charging", read with no pull. |
-| Battery gauge | 2027-2032 | CW2017 at I2C 0x63 on the touch bus (SDA 39, SCL 38). "BatteryMonitor uploads the 80-byte BATINFO battery profile ... if the gauge hasn't got one, then reads SoC from reg 0x04." The firmware here reads 0x04 only and uploads nothing. |
+| Battery gauge | 2027-2032 | CW2017 at I2C 0x63 on the touch bus (SDA 39, SCL 38). "BatteryMonitor uploads the 80-byte BATINFO battery profile (recovered from app1's XTEink Cw2017PowerHal via Ghidra) if the gauge hasn't got one, then reads SoC from reg 0x04." The firmware here only reads the gauge and uploads nothing (below, "The battery"). |
 | Clock chip | 2034-2038 | BM8563, PCF8563 registers, at 0x51 on the same bus. |
 | Sleep in `InputManager` | `InputManager.cpp` 281-331 | `prepareForDeepSleep()` does something only for the EEGO A4's and the Picco's controllers. For the X4 Pro's GT911 it returns true and does nothing. The firmware does not call it. |
 | Touch as a wake source | `InputManager.h` 230-246 | `touchWakeIrqPin()` offers the GT911's INT for light-sleep wake. Not used: touch must not wake it. |
@@ -117,8 +125,11 @@ to draw or refresh:
    shares their bus, is still powered. Reads the RTC timer.
 2. `App::sleep()`: the memo saved, the keyboard and any overlay closed.
 3. Writes the sleep record to RTC memory: where it is (`ui::ResumeState`),
-   the clock to the millisecond, the cause, the chip's time, the timer and
-   the battery, with a CRC (`power::encodeSleepRecord`, 47 bytes).
+   the clock to the millisecond, the cause, the chip's time, the timer,
+   the battery and whether the low-battery alert has been shown, with a
+   CRC (`power::encodeSleepRecord`, 48 bytes, version 2). Every
+   Preferences panel comes back, the Keyboard panel too, which version 1
+   refused.
 4. Logs `ui: sleep`, and keeps its fields in RTC memory, to print again
    after the wake as `ui: last_sleep` (see "Reading a sleep from the
    host" below).
@@ -130,7 +141,8 @@ to draw or refresh:
    `flushLog()` then sends the log so far to the host, waiting up to
    100 ms for the host to read the last packet (below).
 8. Light sleep for up to an hour: a low level on GPIO3, or the timer. On
-   the timer it logs `ui: sleep stage=deep` and goes on to 9.
+   the timer it logs `ui: sleep stage=deep` and goes on to 9. The
+   battery's sleep (`cause=battery`) skips this and goes on to 9 at once.
 9. Deep sleep: unmounts the data partition, closes NVS, puts the panel's
    controller in its own deep sleep (`display.deepSleep()`), holds GPIO1
    high, sets GPIO3's pull-up in the RTC domain, arms ext1 on GPIO3 low,
@@ -141,13 +153,16 @@ to draw or refresh:
 **From light sleep** (`wakeFromLight()`): `InputManager::begin()` powers
 the touch controller again and runs its reset (the SDK's sequence, about
 170 ms by its delays), the clock chip and the gauge are read, the clock
-moves on by the time asleep, and the screen is drawn with a full refresh.
-The press that woke it is ignored until the button is up.
+is taken from the chip, and the screen is drawn with a full refresh, a
+low-battery alert in it if one is due. The press that woke it is ignored
+until the button is up.
 
 **From deep sleep**: a boot whose reset reason is `deepsleep`. `setup()`
-reads the record from RTC memory and checks its CRC, mounts the data
-partition (memos), skips the card check, builds the App, restores the
-screen, and draws it. The record is cleared once read, so the next boot is
+reads the record from RTC memory and checks its CRC. After the battery's
+sleep it reads the battery first, and goes back to sleep if it is still
+low (above). Then it mounts the data partition (memos), skips the card
+check, builds the App, reads the clock chip, restores the screen, and
+draws it. The record is cleared once read, so the next boot is
 an ordinary one. A record that does not decode boots to the launcher, as a
 power-on does.
 
@@ -156,17 +171,119 @@ moment light sleep returned, or from the app's start after a deep sleep, to
 the end of the refresh that shows the screen. After a deep sleep it does
 not count the ROM's and the bootloader's time before the app starts.
 
+## The clock
+
+The clock chip, a BM8563 at I2C 0x51 (PCF8563 registers), is the one
+source of the time. It runs from the battery through sleep, deep sleep
+and restarts, on a crystal.
+
+- **Read** at boot, at every wake from light or deep sleep, and once a
+  minute while awake (`kClockSyncMs`). Between reads the organizer counts
+  on from the last one with the chip's `millis()`. A re-read moves the
+  clock to the chip when they differ by a second or more, and logs it when
+  by more than one. The chip counts whole seconds, so the clock shown can
+  be up to a second behind it.
+- **Written** by Set Time and Set Date, and by nothing else: the seven
+  time registers from 0x02, with VL clear, and STOP cleared first if it
+  was set (`power::encodeClockChip`, `board::setClockChip`). Set Time sets
+  the seconds to 0; Set Date keeps the time of day. The time is also kept
+  in the settings, as before.
+- **When the chip does not answer**, the clock is the time last set
+  (`Settings::clockSeconds`) and runs from there, as the organizer did
+  before it read the chip. Across a sleep it then moves on by the time
+  asleep, from the RTC timer.
+- **When the chip answers without a good time** (VL set: its supply
+  dropped; STOP set; or registers that are not a date), the clock is not
+  set. The time shows as "--:--" and Preferences > General says "Not set".
+  The boot asks for it the way Palm did on its first start: Set Time,
+  then Set Date, and only once both are confirmed is the chip written.
+  Cancel leaves the clock not set; a tap on either field in Preferences,
+  or the next wake, asks again. The question waits for an alert already
+  open (the storage alert at boot) to close.
+
+Records' times come from the chip as before (the store reads it itself).
+
+The device's own reading, before this: one log line from the owner's unit,
+`clock_chip=2026-11-29T23:46:16 clock=2026-11-29T23:17:57`, had the screen
+28 minutes behind the chip, because the organizer kept its own clock from
+the last Set Time and the chip had been set by the storage probe. Now the
+two agree; the log keeps both fields so that stays checked.
+
+## The battery
+
+The gauge is a CW2017 at I2C 0x63. The charger's STAT line, GPIO21, high
+while charging, says whether it charges; the gauge cannot tell.
+
+**What the gauge's percentage is worth.** The CW2017's state of charge
+(register 0x04) follows the cell only once a battery profile, 80 bytes
+called BATINFO at 0x10 to 0x5F, is loaded into it; FreeInk's notes say it
+reads 0 without one. The profile lives in the gauge's own memory, which
+stays powered from the cell, so a profile the stock firmware loaded is
+believed to still be there unless the battery was disconnected. FreeInk's
+`BatteryMonitor` (upstream, not vendored here) uploads one when it is
+missing. Its table is "the exact BATINFO profile the OEM uploads (app1
+table @ DROM 0x3c5d8d00)", recovered from the stock firmware with Ghidra.
+That is data taken from the stock firmware image, whatever FreeInk's own
+licence, so this project does not use it, and has no other profile for
+this cell. FreeInk's register map, the VCELL scale and the profile check
+are facts restated in `power.h`; no FreeInk code is copied.
+
+So the firmware never writes the gauge. Each reading
+(`power::judgeBattery`):
+
+- takes the gauge's SOC when the gauge says it holds a profile and is
+  running: CONFIG (0x0B) bit 7 set, MODE (0x08) 0x00, VERSION (0x00) 0x0D
+  or 0x0F, SOC 100 or less (`source=gauge`);
+- otherwise maps the cell's voltage (VCELL, 0x02 and 0x03, 312.5 uV a
+  count) to a level on a simple resting Li-ion curve, 3.30 V empty to
+  4.18 V full, interpolated between points every 10% (`source=voltage`).
+  That is good to about 10 points at rest. Under load the voltage sags
+  and the level reads low; while charging it reads high;
+- otherwise, with no answer or no cell, the level is not known (-1).
+
+Every reading logs both the gauge's SOC and the curve's level
+(`volt_percent`), and the boot logs what the gauge holds (`ui: gauge`), so
+the device says which applies and how far apart they are.
+
+**When it is read.** At boot, at every wake, and once a minute while
+awake (`power::kBatteryReadMs`), on the main loop, which owns the I2C bus.
+A change of the STAT line shows the charging mark at once, with the last
+level read.
+
+**What it shows.**
+
+- The launcher's battery icon fills in quarters, to the nearest one: empty
+  at 12% or less, then one, two, three quarters, full from 88%. A
+  lightning bolt after the tip while charging. A question mark in an empty
+  outline when the level is not known, never a level.
+- Preferences > General has a read-only Battery row: "87%", "87%,
+  charging", "Charging" or "Unknown".
+- The launcher or that row asks for a refresh only when what it shows
+  changes, and only with nothing drawn over the screen.
+
+**Low battery** (`power::BatteryWatch`):
+
+- At 10% or less, not charging: one alert, "Battery low. Plug in soon."
+  Once per discharge: charging, or a reading of 15% or more, starts a new
+  one. The flag is kept in the sleep record, so a deep sleep does not
+  bring the alert back. It waits for any menu, popup or dialog to close.
+- At 3% or less, not charging, confirmed by a second reading 5 s later
+  (`kBatteryConfirmMs`): the device saves and sleeps, straight into deep
+  sleep, with a sleep screen that says "The battery is low (3%). Memos are
+  saved." and "Plug in the charger, then press the power button." The
+  memo being typed is saved, and the store flushed, as in any sleep.
+- A press of the power button then boots, reads the battery and, still at
+  3% or less and not charging, goes back to deep sleep at once, without
+  drawing or mounting anything (`ui: wake refused`). Charging, it wakes as
+  usual.
+
 ## The clock across a sleep
 
-The organizer's clock runs from the time last set, on the chip's
-`millis()`. Across a sleep it moves on by the time asleep, taken from the
-clock chip when it reads well before and after (a crystal), and otherwise
-from the chip's RTC timer, which drifts with its internal oscillator. The
-chip counts whole seconds, so each sleep's time is off by under a second
-either way, and those errors do not add up. The clock keeps its
-milliseconds across a sleep for the same reason. The clock after a wake is
-not saved: as before, a restart or a power-on goes back to the time last
-set. The clock chip is only read, never set.
+Across a sleep the clock is read from the chip again at the wake. When the
+chip does not read well, it moves on by the time asleep instead, taken
+from the clock chip's readings before and after when both read well, and
+otherwise from the chip's RTC timer, which drifts with its internal
+oscillator. The clock keeps its milliseconds across such a sleep.
 
 ## The log
 
@@ -177,10 +294,17 @@ One line per event, in the `ui:` style. Times are ms.
 | `ui: power` | boot | `reset` (the chip's reset reason: `poweron`, `deepsleep`, `sw`, `usb`, ...), `resumed` (1 when a deep-sleep record was read), `auto_sleep_min`, `light_sleep_min` (0 when built with deep sleep only) |
 | `ui: input power` | a press, when the button comes up | `press` (`short` or `long`), `held_ms`, `t` |
 | `ui: charging` | the STAT line changes, and at boot when it reads charging | 0 or 1, `t` |
-| `ui: sleep cause=` | sleep starts | `cause` (`button` or `auto`), `press`, `held_ms`, `stage` (the first: `light`, or `deep` when built without light sleep), `idle_ms`, `from` (the screen), `battery` (-1: no answer), `charging`, `clock_chip` (`none` when it does not read well), `clock` (the organizer's), `t` |
+| `ui: sleep cause=` | sleep starts | `cause` (`button`, `auto` or `battery`), `press`, `held_ms`, `stage` (the first: `light`, or `deep` when built without light sleep), `idle_ms`, `from` (the screen), `battery` (-1: no answer), `charging`, `clock_chip` (`none` when it does not read well), `clock` (the organizer's), `t` |
 | `ui: shown screen=sleep` | the sleep screen's refresh | as every `shown` line |
 | `ui: sd off` | the card powered down | `was_mounted` |
 | `ui: sleep stage=deep` | an hour of light sleep ends | `after_ms`, `wake` (`timer`), `t` |
+| `ui: clock boot` | boot | `read` (`good`, `not_set`, `no_answer`), `chip` (its time, or `none`), `clock` (the organizer's, or `none` while not set), `source` (`chip`, `settings` or `none`) |
+| `ui: clock sync` | a minute's read finds the chip more than a second away, or stops or starts answering | `chip`, `clock`, `diff_s`; or `read=` when it does not read well |
+| `ui: clock chip_write` | Set Time or Set Date | `ok`, `clock` (the time written) |
+| `ui: gauge` | boot | `answered`; then `version`, `mode`, `config`, `update_flag` (CONFIG bit 7), `soc`, `vcell_mv`, `has_profile` (taken as holding one), `profile_nonzero` (of the 80 profile bytes) and `profile_crc` (a CRC-32 of them; the bytes are never printed) |
+| `ui: battery percent=` | every reading | `percent` (-1 not known), `source` (`gauge`, `voltage`, `none`), `soc` (-1 no answer), `mv`, `volt_percent` (the curve's level), `charging`, `why` (`boot`, `wake`, `timer`, `sleep`), `t` |
+| `ui: battery low` / `ui: battery critical` | the 10% alert is due / the 3% sleep is confirmed | `percent`, `source`, `t` |
+| `ui: wake refused` | a wake from the battery's sleep, still at 3% or less and not charging | `reason=battery`, `battery`, `charging` |
 | `ui: restore` | a deep-sleep wake, the screen restored | the screen, as in `shown` lines. `ui: restore memo_missing id=` when the memo is gone. |
 | `ui: wake stage=` | the wake's screen is on the panel | `stage` (`light` or `deep`), `cause`, `reset` (`none` for light), `slept_ms`, `slept_from` (`chip` or `timer`), light only: `light_ms` (the time in light sleep by `millis()`) and `touch_ms` (the touch controller's restart); `battery`, `clock_chip`, `clock`, `ms_to_screen`, `t` |
 
@@ -275,8 +399,12 @@ any of this code runs.
 
 `sim/power_board.cpp` models the board, chosen with `x4sim` options (see
 [simulator.md](simulator.md)): the `POWER[:hold]` script step is the
-button, `--battery` sets the gauge, `--charging` holds the STAT line high,
-`--clock-chip none` takes the chip away. Light sleep runs the virtual clock
+button, `--battery` sets the gauge and `BATTERY:n` changes it mid-run,
+`--gauge-profile none` makes a gauge without a profile, `--charging` and
+`CHARGING:on|off` set the STAT line, `--clock-chip none` takes the chip
+away and `--clock-chip unset` makes it answer without a good time until
+it is set. The chip starts at 2026-11-29 09:41:00, the design's time, and
+a time it is set to is kept next to `--flash-dir`. Light sleep runs the virtual clock
 in 10 ms steps, and the script with it, until the button is down or the
 time is up. Deep sleep writes the RTC memory next to `--flash-dir` and ends
 the run, and the next run with that folder boots as a wake from deep
@@ -294,12 +422,14 @@ touch controller's restart takes no time there.
 - Whether the I2C bus still works with the GT911 unpowered on it (the
   firmware reads the clock chip and the gauge only while it is powered,
   but RTC memory and the pull-ups are not checked).
-- What the CW2017 reads at 0x04 without the firmware uploading its
-  profile. If the stock firmware left the profile in the gauge, the level
-  should be right.
-- Whether the BM8563 answers and keeps time: no reading of it on this
-  unit is in the hardware journal. The clock falls back to the RTC timer
-  when it does not read well.
+- What the CW2017 holds: `ui: gauge` at boot. `has_profile=1` with
+  `profile_nonzero` near 80 says the stock firmware's profile is still in
+  it, and the level is the gauge's. `has_profile=0` says the level comes
+  from the voltage curve.
+- How far the gauge's level and the voltage curve's are apart, at rest and
+  under use (`soc` and `volt_percent` in each `ui: battery` line).
+- That the BM8563 answers and keeps time, and that Set Time writes it: the
+  next boot's `ui: clock boot` should say `read=good` with the time set.
 - Current in each stage, and so whether GPIO1 should stay high in deep
   sleep. The SDK does not say what else that rail feeds.
 - Whether RTC memory keeps the record through a deep sleep on this board
@@ -337,3 +467,19 @@ touch controller's restart takes no time there.
 9. Preferences > Storage after a wake says "Ready" shortly after the
    screen is up (the background check; "Not checked" before it); Test card
    checks the card and passes.
+10. The clock: at boot, `ui: clock boot read=good chip=... clock=...
+    source=chip`, the two times equal, and the bar's time is a watch's.
+    Set Time to a minute ahead: `ui: clock chip_write ok=1`. Restart from
+    Preferences > Storage: the time is kept. Over the next minutes no
+    `ui: clock sync chip=` line should appear (a difference of more than a
+    second).
+11. The battery: `ui: gauge ...` and `ui: battery percent=...` at boot.
+    Note `has_profile`, `source`, `soc` and `volt_percent`. The icon's
+    fill should match the level. Plug the charger in: `ui: charging=1`
+    and the bolt beside the icon at once; Preferences > General says
+    "NN%, charging".
+12. Low battery, if a run down is practical: at 10%, one "Battery low"
+    alert (`ui: battery low`); at 3%, `ui: battery critical`, then
+    `ui: sleep cause=battery ... stage=deep` and the low-battery screen.
+    A press of the power button without the charger: `ui: wake refused`.
+    With it: the wake.

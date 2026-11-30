@@ -1,0 +1,6 @@
+# The battery running down, part 2 of 3: the same --flash-dir, still at
+# 2% and not charging. The power button's wake is refused: straight back
+# to deep sleep, nothing drawn, which ends the run before any screen.
+# sim_test.sh counts its lines. Run by x4sim.
+0:WAIT:^ui: wake refused reason=battery battery=2 charging=0$
+0:QUIT

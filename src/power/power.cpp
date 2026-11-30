@@ -10,10 +10,11 @@ namespace power {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'S', 'L'};
-constexpr uint8_t kVersion = 1;
-// App screens and Preferences panels (ui::App's enums), and ui::kAppCount.
+constexpr uint8_t kVersion = 2;
+// App screens and Preferences panels (ui::App's enums: General, Buttons,
+// Text, Storage, Keyboard), and ui::kAppCount.
 constexpr uint8_t kScreenCount = 5;
-constexpr uint8_t kPanelCount = 4;
+constexpr uint8_t kPanelCount = 5;
 constexpr uint8_t kAppCount = 23;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
@@ -40,10 +41,21 @@ bool bcd(uint8_t v, int& out) {
   out = hi * 10 + lo;
   return true;
 }
+uint8_t toBcd(int v) { return static_cast<uint8_t>((v / 10) << 4 | (v % 10)); }
 
 }  // namespace
 
-const char* causeName(Cause c) { return c == Cause::Auto ? "auto" : "button"; }
+const char* causeName(Cause c) {
+  switch (c) {
+    case Cause::Button:
+      return "button";
+    case Cause::Auto:
+      return "auto";
+    case Cause::Battery:
+      return "battery";
+  }
+  return "?";
+}
 const char* stageName(Stage s) { return s == Stage::Deep ? "deep" : "light"; }
 const char* pressName(Press p) {
   switch (p) {
@@ -87,20 +99,120 @@ bool AutoSleep::due(uint32_t nowMs, int minutes, bool held) const {
 }
 
 bool decodeClockChip(const uint8_t regs[kClockChipRegisters], int64_t& seconds) {
-  if (regs[0x00] & 0x20) return false;  // STOP: the clock is stopped
-  if (regs[0x02] & 0x80) return false;  // VL: the supply dropped, the time may be wrong
+  return decodeClockChipTime(regs, seconds) == ui::ChipTime::Good;
+}
+
+ui::ChipTime decodeClockChipTime(const uint8_t regs[kClockChipRegisters], int64_t& seconds) {
+  if (regs[0x00] & 0x20) return ui::ChipTime::NotSet;  // STOP: the clock is stopped
+  if (regs[0x02] & 0x80) return ui::ChipTime::NotSet;  // VL: the supply dropped, the time may be wrong
   ui::DateTime t{};
   int yy = 0;
   const bool ok = bcd(regs[0x02] & 0x7F, t.second) && bcd(regs[0x03] & 0x7F, t.minute) &&
                   bcd(regs[0x04] & 0x3F, t.hour) && bcd(regs[0x05] & 0x3F, t.day) &&
                   bcd(regs[0x07] & 0x1F, t.month) && bcd(regs[0x08], yy);
-  if (!ok) return false;
+  if (!ok) return ui::ChipTime::NotSet;
   t.year = 2000 + yy;
   if (t.month < 1 || t.month > 12 || t.day < 1 || t.day > ui::daysInMonth(t.year, t.month) || t.hour > 23 ||
       t.minute > 59 || t.second > 59)
-    return false;
+    return ui::ChipTime::NotSet;
   seconds = ui::toSeconds(t);
-  return true;
+  return ui::ChipTime::Good;
+}
+
+void encodeClockChip(int64_t seconds, uint8_t out[kClockChipTimeRegisters]) {
+  const ui::DateTime t = ui::fromSeconds(seconds);
+  out[0] = toBcd(t.second);  // VL clear
+  out[1] = toBcd(t.minute);
+  out[2] = toBcd(t.hour);
+  out[3] = toBcd(t.day);
+  // 2000-01-01 was a Saturday (6).
+  out[4] = static_cast<uint8_t>((ui::daysFromCivil(t.year, t.month, t.day) % 7 + 13) % 7);
+  out[5] = toBcd(t.month);  // century bit clear: 20xx
+  out[6] = toBcd(t.year % 100);
+}
+
+int gaugeMillivolts(const GaugeRegisters& g) {
+  const int raw = ((g.vcellHigh & 0x3F) << 8) | g.vcellLow;
+  return (raw * 5 + 8) >> 4;
+}
+
+bool gaugeHasProfile(const GaugeRegisters& g) {
+  return (g.config & 0x80) != 0 && g.mode == 0x00 && (g.version & 0xFD) == 0x0D && g.soc <= 100;
+}
+
+int percentFromMillivolts(int mv) {
+  if (mv < 2500 || mv > 4500) return -1;
+  // A resting Li-ion (LiCoO2) cell's voltage at each 10% of charge: the
+  // usual published curve, not measured on this cell.
+  static const int kCurve[11][2] = {{3300, 0},  {3600, 10}, {3690, 20}, {3730, 30}, {3770, 40}, {3800, 50},
+                                    {3850, 60}, {3900, 70}, {3980, 80}, {4080, 90}, {4180, 100}};
+  if (mv <= kCurve[0][0]) return 0;
+  for (int i = 1; i < 11; ++i) {
+    if (mv > kCurve[i][0]) continue;
+    const int v0 = kCurve[i - 1][0], p0 = kCurve[i - 1][1], v1 = kCurve[i][0], p1 = kCurve[i][1];
+    return p0 + ((mv - v0) * (p1 - p0) + (v1 - v0) / 2) / (v1 - v0);
+  }
+  return 100;
+}
+
+const char* batterySourceName(BatterySource s) {
+  switch (s) {
+    case BatterySource::None:
+      return "none";
+    case BatterySource::Gauge:
+      return "gauge";
+    case BatterySource::Voltage:
+      return "voltage";
+  }
+  return "?";
+}
+
+Battery judgeBattery(bool answered, const GaugeRegisters& g) {
+  Battery b;
+  if (!answered) return b;
+  b.millivolts = gaugeMillivolts(g);
+  b.voltagePercent = percentFromMillivolts(b.millivolts);
+  if (gaugeHasProfile(g)) {
+    b.percent = g.soc;
+    b.source = BatterySource::Gauge;
+  } else if (b.voltagePercent >= 0) {
+    b.percent = b.voltagePercent;
+    b.source = BatterySource::Voltage;
+  }
+  return b;
+}
+
+BatteryWatch::Event BatteryWatch::update(int percent, bool charging) {
+  if (charging || percent >= kLowBatteryRearmPercent) lowShown_ = false;
+  if (percent < 0 || charging) {
+    criticalReads_ = 0;
+    return Event::None;
+  }
+  if (percent <= kCriticalBatteryPercent) {
+    if (++criticalReads_ >= 2) {
+      criticalReads_ = 2;
+      return Event::Critical;
+    }
+  } else {
+    criticalReads_ = 0;
+  }
+  if (percent <= kLowBatteryPercent && !lowShown_) {
+    lowShown_ = true;
+    return Event::Low;
+  }
+  return Event::None;
+}
+
+const char* batteryEventName(BatteryWatch::Event e) {
+  switch (e) {
+    case BatteryWatch::Event::None:
+      return "none";
+    case BatteryWatch::Event::Low:
+      return "low";
+    case BatteryWatch::Event::Critical:
+      return "critical";
+  }
+  return "?";
 }
 
 void formatClockChip(bool valid, int64_t seconds, char* out, size_t len) {
@@ -140,6 +252,7 @@ void encodeSleepRecord(const SleepRecord& r, uint8_t out[kSleepRecordBytes]) {
   put(out, i, static_cast<uint64_t>(r.chipSeconds), 8);
   put(out, i, r.timerUs, 8);
   out[i++] = static_cast<uint8_t>(r.battery);
+  out[i++] = r.lowBatteryShown ? 1 : 0;
   put(out, i, crc32(out, i), 4);
 }
 
@@ -162,9 +275,11 @@ bool decodeSleepRecord(const uint8_t* in, size_t len, SleepRecord& out) {
   r.chipSeconds = static_cast<int64_t>(get(in, i, 8));
   r.timerUs = get(in, i, 8);
   r.battery = static_cast<int8_t>(in[i++]);
+  const uint8_t low = in[i++];
   if (r.app.screen >= kScreenCount || r.app.prefsPanel >= kPanelCount || r.app.placeholder >= kAppCount ||
-      cause > static_cast<uint8_t>(Cause::Auto) || chipOk > 1 || r.battery < -1 || r.battery > 100)
+      cause > static_cast<uint8_t>(Cause::Battery) || chipOk > 1 || r.battery < -1 || r.battery > 100 || low > 1)
     return false;
+  r.lowBatteryShown = low == 1;
   if (r.app.clockMs < 0) return false;
   const ui::DateTime t = ui::fromSeconds(r.app.clockMs / 1000);
   if (t.year < ui::kMinYear || t.year > ui::kMaxYear) return false;

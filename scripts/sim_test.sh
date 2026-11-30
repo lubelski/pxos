@@ -351,8 +351,8 @@ for mode in mono gray4; do
 done
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light ' 1
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=long held_ms=3500 stage=light ' 1
-count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T15:04:07 clock=2026-11-29T09:41:02 t=2430$' 1
-count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none slept_ms=7000 slept_from=chip light_ms=5000 touch_ms=0 battery=87 clock_chip=2026-11-29T15:04:14 clock=2026-11-29T09:41:09 ms_to_screen=1615 t=10657$' 1
+count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T09:41:02 clock=2026-11-29T09:41:02 t=2430$' 1
+count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none slept_ms=7000 slept_from=chip light_ms=5000 touch_ms=0 battery=87 clock_chip=2026-11-29T09:41:09 clock=2026-11-29T09:41:09 ms_to_screen=1615 t=10657$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none .* ms_to_screen=1615 ' 2
 # The last sleep and wake lines, printed again after the alive line: the
 # same fields as the lines they repeat.
@@ -403,7 +403,7 @@ count deep/ui-sleep-deep-2.log '^ui: power reset=deepsleep resumed=1 ' 1
 count deep/ui-sleep-deep-2.log '^ui: sd ' 1
 count deep/ui-sleep-deep-2.log '^ui: card catchup app=memos records=10 ok=0 written=10 ' 1
 count deep/ui-sleep-deep-2.log '^ui: restore screen=memo:10/10 page=1/1 overlay=none kb=off$' 1
-count deep/ui-sleep-deep-2.log '^ui: wake stage=deep cause=button reset=deepsleep slept_ms=10802000 slept_from=chip battery=87 clock_chip=2026-11-29T18:04:12 clock=2026-11-29T12:41:07 ms_to_screen=1615 t=1615$' 1
+count deep/ui-sleep-deep-2.log '^ui: wake stage=deep cause=button reset=deepsleep slept_ms=10802000 slept_from=chip battery=87 clock_chip=2026-11-29T12:41:07 clock=2026-11-29T12:41:07 ms_to_screen=1615 t=1615$' 1
 # The sleep's line from part 1 is kept through deep sleep and printed again
 # after the wake. A power-on boot has none to print.
 count deep/ui-sleep-deep-1.log '^ui: last_' 0
@@ -425,6 +425,57 @@ fi
 expect power-not-a-number 2 'bad POWER' '0:POWER:x'
 expect card-not-in-or-out 2 'bad CARD' '0:CARD:sideways'
 expect battery-out-of-range 2 'bad --battery' '0:QUIT' --battery 101
+expect battery-step-out-of-range 2 'bad BATTERY' '0:BATTERY:101'
+expect charging-step-not-on-or-off 2 'bad CHARGING' '0:CHARGING:yes'
+expect clock-chip-unknown 2 'takes none or unset' '0:QUIT' --clock-chip broken
+
+# --- The clock chip and the battery (docs/power.md) --------------------------
+
+# The boot reads the clock chip: the simulator's starts at 9:41:00, the
+# design's time, so every screen above matches its host render. Without a
+# chip, the time last set.
+count mono/ui-launcher.log '^ui: clock boot read=good chip=2026-11-29T09:41:00 clock=2026-11-29T09:41:00 source=chip$' 1
+count nogauge/ui-sleep-no-gauge.log '^ui: clock boot read=no_answer chip=none clock=2026-11-29T09:41:00 source=settings$' 1
+count nogauge/ui-sleep-no-gauge.log '^ui: gauge answered=0$' 1
+count mono/ui-launcher.log '^ui: gauge answered=1 version=0x0d mode=0x00 config=0x80 update_flag=1 soc=87 vcell_mv=[0-9]+ has_profile=1 profile_nonzero=80 ' 1
+count mono/ui-launcher.log '^ui: battery percent=87 source=gauge soc=87 mv=[0-9]+ volt_percent=87 charging=0 why=boot ' 1
+# Set Time writes the chip, and the minute's re-read then finds no
+# difference worth a line.
+runin mono x4sim ui-clock-set
+count mono/ui-clock-set.log '^ui: clock chip_write ok=1 ' 1
+count mono/ui-clock-set.log '^ui: clock sync' 0
+# A chip without a good time: the first start asks for the time and the
+# date, then writes it; the next boot takes it from the chip.
+rm -rf "$OUT/clock/flash" "$OUT/clock/flash.clock-chip"
+runin clock x4sim ui-clock-unset-1 --clock-chip unset --flash-dir "$OUT/clock/flash"
+runin clock x4sim ui-clock-unset-2 --clock-chip unset --flash-dir "$OUT/clock/flash"
+same clock/first-set-time.png ui-mono-first-set-time.png
+runin gray4 x4sim-gray ui-clock-unset-1 --clock-chip unset
+same gray4/first-set-time.png ui-gray4-first-set-time.png
+count clock/ui-clock-unset-1.log '^ui: clock chip_write ' 1
+count clock/ui-clock-unset-2.log '^ui: dialog open' 0
+# A gauge without a profile: the voltage's level. The charging mark comes
+# and goes with the STAT line, drawn as the host test draws it.
+runin battery x4sim ui-battery-voltage --gauge-profile none --battery 55
+same battery/launcher-charging.png ui-mono-launcher-battery-charging.png
+# The battery running down: one alert at 10%, none at 9%; at 3%, confirmed
+# 5 s later, a deep sleep at once; a wake refused while still low; the
+# wake once charging.
+rm -rf "$OUT/battery/flash" "$OUT/battery/flash.rtc-memory"
+runin battery x4sim ui-battery-low-1 --battery 12 --flash-dir "$OUT/battery/flash" --wait-timeout-ms 70000
+same battery/low-battery-alert.png ui-mono-low-battery-alert.png
+count battery/ui-battery-low-1.log '^ui: alert open title="Battery"$' 1
+count battery/ui-battery-low-1.log '^ui: battery low ' 1
+count battery/ui-battery-low-1.log '^ui: battery critical percent=3 ' 1
+count battery/ui-battery-low-1.log '^ui: sleep cause=battery press=none held_ms=0 stage=deep .* battery=3 charging=0 ' 1
+count battery/ui-battery-low-1.log '^ui: shown screen=sleep page=1/1 overlay=none refresh=full ' 1
+count battery/ui-battery-low-1.err ' deep_sleep ' 1
+runin battery x4sim ui-battery-low-2 --battery 2 --flash-dir "$OUT/battery/flash"
+count battery/ui-battery-low-2.log '^ui: wake refused reason=battery battery=2 charging=0$' 1
+count battery/ui-battery-low-2.log '^ui: shown ' 0
+count battery/ui-battery-low-2.err ' deep_sleep full_refreshes=0 fast_refreshes=0' 1
+runin battery x4sim ui-battery-low-3 --battery 2 --charging --flash-dir "$OUT/battery/flash"
+count battery/ui-battery-low-3.log '^ui: alert open' 0
 
 # --- The record store and its card copy (docs/storage.md) --------------------
 
@@ -492,7 +543,7 @@ no_file card/sd/x4-pro-organizer/card-test.bin
 has_file card/sd/x4-pro-organizer/memos/0000000a.txt 'rev: 2'
 has_file card/sd/x4-pro-organizer/memos/0000000a.txt 'milk '
 has_file card/sd/x4-pro-organizer/memos/00000001.txt 'Grocery list'
-has_file card/sd/x4-pro-organizer/memos/00000001.txt 'created: 2026-11-29T15:04:05'
+has_file card/sd/x4-pro-organizer/memos/00000001.txt 'created: 2026-11-29T09:41:00'
 count card/ui-card-copy-1.log '^ui: card copy ' 2
 count card/ui-card-copy-2.log '^ui: store save ' 0
 

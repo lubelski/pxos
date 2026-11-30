@@ -1,0 +1,29 @@
+# The battery running down, part 1 of 3. sim_test.sh runs the three with
+# one --flash-dir. The gauge starts at 12% (--battery 12): no alert. At
+# 10% the next minute's reading opens "Battery low" once, and 9% brings
+# no second one. At 3% a reading 5 s later confirms it, and the device sleeps
+# deep at once with the low-battery screen, which ends the run
+# ("sim: ... deep_sleep"). Run by x4sim with --wait-timeout-ms past a
+# minute.
+0:WAIT:^ui: battery percent=12 source=gauge .* why=boot 
+0:WAIT:^ui: shown screen=launcher .*overlay=none .*n=1 
+0:BATTERY:10
+0:WAIT:^ui: battery percent=10 source=gauge .* why=timer 
+0:WAIT:^ui: battery low percent=10 source=gauge 
+0:WAIT:^ui: alert open title="Battery"
+0:WAIT:^ui: shown screen=launcher .*overlay=alert 
+0:SHOT:low-battery-alert.png
+200:TAP:110,660
+0:WAIT:^ui: close overlay=alert why=done
+0:BATTERY:9
+0:WAIT:^ui: battery percent=9 source=gauge .* why=timer 
+# A press of the left button, which does nothing on the launcher's first
+# page, holds Auto-sleep off for the rest.
+0:KEY:LEFT
+0:BATTERY:3
+0:WAIT:^ui: battery percent=3 source=gauge .* why=timer 
+0:WAIT:^ui: battery percent=3 source=gauge .* why=timer 
+# The confirming reading, then the sleep. The run ends in deep sleep, so
+# what follows is counted by sim_test.sh, not waited for here.
+0:WAIT:^ui: battery critical percent=3 
+0:QUIT

@@ -35,6 +35,7 @@
 
 #include "chrome.h"
 #include "clock.h"
+#include "clock_chip.h"
 #include "flick.h"
 #include "gfx.h"
 #include "icons.h"
@@ -142,6 +143,43 @@ class App {
   // with nothing over it, else None.
   Refresh storageChanged();
 
+  // --- The clock (docs/power.md) ---
+  // Takes the organizer's clock from the clock chip from now on, and
+  // reads it now (the boot):
+  //   - a good time is the clock;
+  //   - a chip that answers without one has lost its time: the clock is
+  //     not set (clockKnown() false, the time shown as "--:--"), and the
+  //     person is asked for it, Set Time and then Set Date, as Palm asked
+  //     on its first start; the chip is written once both are confirmed;
+  //   - a chip that does not answer leaves the clock at the time last set
+  //     (Settings::clockSeconds), as before the chip was read.
+  // Without a chip (the host tests) the clock runs from the time last set.
+  // Logs "ui: clock boot".
+  void useClockChip(ClockChip* chip, uint32_t nowMs);
+  // Reads the chip again and moves the clock to it when they differ by a
+  // second or more, logging "ui: clock sync" when by more than one. The
+  // firmware calls it once a minute. Asks for no refresh: the time shown
+  // moves on at the next one.
+  void syncClock(uint32_t nowMs);
+  // False while the clock has not been set since the chip lost its time.
+  bool clockKnown() const { return clockKnown_; }
+
+  // --- The battery (docs/power.md) ---
+  // The battery's level, 0 to 100 or -1 when not known, and whether the
+  // charger says it is charging. The launcher's icon and Preferences >
+  // General's Battery row show it. Returns Fast when what is on screen
+  // shows a change (the icon's fill, its charging mark, the row's text),
+  // with nothing drawn over it; else None. A low-battery alert waiting
+  // for the screen to be free opens here.
+  Refresh setBattery(int percent, bool charging);
+  int batteryPercent() const { return batteryPercent_; }
+  bool batteryCharging() const { return batteryCharging_; }
+  // The battery is low (power::BatteryWatch, once per discharge): the
+  // alert "Battery low. Plug in soon." Opens now when nothing is drawn
+  // over the screen (Fast), else waits for the next setBattery() or the
+  // overlay's close (None).
+  Refresh lowBattery();
+
   // --- Sleep (docs/power.md) ---
   // The organizer's clock, in ms since 2000-01-01.
   int64_t clockMs(uint32_t nowMs) const;
@@ -150,16 +188,20 @@ class App {
   // away, back to the list, as Done does); any menu, popup or dialog
   // closes. Until wake(), draw() shows the sleep screen: the time it went
   // to sleep, `batteryPercent` (-1 when not read), and how to wake it.
-  void sleep(uint32_t nowMs, int batteryPercent);
+  // `lowBattery`: the battery ran down, and the screen says so and asks
+  // for the charger.
+  void sleep(uint32_t nowMs, int batteryPercent, bool lowBattery = false);
   bool asleep() const { return asleep_; }
-  // Back from light sleep, with the clock at `clockMs`: the screen it went
-  // to sleep on. Asks for a full refresh. The clock is not saved.
+  // Back from light sleep: the screen it went to sleep on. The clock is
+  // read from the clock chip; `clockMs` (the time at sleep plus the time
+  // asleep) is used when the chip does not read well. Asks for a full
+  // refresh. The clock is not saved.
   Refresh wake(uint32_t nowMs, int64_t clockMs);
   // Where it is, for the sleep record (resume.h).
   ResumeState resumeState(uint32_t nowMs) const;
   // After a deep sleep, on the App made at boot: back to the screen in `r`,
-  // as far as it still exists (a memo deleted since opens the list), with
-  // the clock at `clockMs`. The keyboard is closed. Draw it with a full
+  // as far as it still exists (a memo deleted since opens the list). The
+  // clock as for wake(). The keyboard is closed. Draw it with a full
   // refresh.
   void restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs);
 
@@ -315,6 +357,7 @@ class App {
   void drawSetDate(Surface& s) const;
   void drawAlert(Surface& s) const;
   void drawSleep(Surface& s) const;
+  void drawSleepTime(Surface& s, const DateTime& t) const;
   // Sets the clock, in ms since 2000, without saving it (a wake; Set Time
   // and Set Date save).
   void setClockAt(int64_t clockMs, uint32_t nowMs);
@@ -369,7 +412,23 @@ class App {
   Refresh editorRefresh(const EditorView& before);
 
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
+  // Set Time, Set Date, or both after the first start: the clock, saved
+  // in the settings as the fallback, and written to the chip.
   void setClock(int64_t seconds);
+  // Reads the chip into the clock. True when it read a good time; a chip
+  // that answers without one makes the clock not known. `got` and
+  // `chipSeconds` get what it read.
+  bool clockFromChip(uint32_t nowMs, ChipTime& got, int64_t& chipSeconds);
+  // The clock is not set: Set Time, then Set Date, then the chip is
+  // written. Opens at once when nothing is drawn over the screen, else
+  // after that closes.
+  Refresh askForClock(const char* why);
+  // Opens what waited for the screen to be free: the clock's question,
+  // then the low-battery alert. None when nothing waited.
+  Refresh openWaiting();
+  // The time on the bar and in the title tab: "9:41", or "--:--" while
+  // the clock is not known.
+  void shownTime(const DateTime& t, char* out, size_t len) const;
 
   Settings settings_;
   bool settingsChanged_ = false;
@@ -378,6 +437,17 @@ class App {
   uint32_t nowMs_ = 0;
   int64_t clockBase_;     // clock seconds at clockBaseMs_
   uint32_t clockBaseMs_;
+  ClockChip* chip_ = nullptr;
+  bool clockKnown_ = true;
+  // Set Time then Set Date, while the clock is not known: the chip is
+  // written after both.
+  bool settingClock_ = false;
+  bool clockAskWaiting_ = false;  // asked for while something was drawn over the screen
+  ChipTime lastChipRead_ = ChipTime::Good;  // syncClock() logs a change of it
+
+  int batteryPercent_ = -1;
+  bool batteryCharging_ = false;
+  bool lowBatteryWaiting_ = false;
 
   Screen screen_ = Screen::Launcher;
   AppId placeholder_ = AppId::Calc;
@@ -413,7 +483,9 @@ class App {
 
   bool asleep_ = false;
   int64_t sleepClock_ = 0;  // the clock when it went to sleep, in seconds
+  bool sleepClockKnown_ = true;
   int sleepBattery_ = -1;
+  bool sleepLowBattery_ = false;
 
   int pressedCell_ = -1;  // launcher cell shown inverted, opening next
   int closesSinceFull_ = 0;  // overlays closed since the last full refresh (boot is one)

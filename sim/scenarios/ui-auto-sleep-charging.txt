@@ -1,6 +1,6 @@
 # Auto-sleep does not fire while the charger says it is charging
 # (--charging): three idle minutes pass with no sleep. sim_test.sh counts
 # the sleep lines. Run by x4sim with --charging.
-0:WAIT:^ui: shown screen=launcher .*n=1 
 0:WAIT:^ui: charging=1 
+0:WAIT:^ui: shown screen=launcher .*n=1 
 180000:QUIT

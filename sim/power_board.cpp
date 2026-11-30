@@ -1,5 +1,6 @@
 // The simulator's board for sleep (src/power/board.h): a model, chosen with
-// x4sim's --battery, --charging, --clock-chip and --slept-ms options.
+// x4sim's --battery, --charging, --gauge-profile, --clock-chip and
+// --slept-ms options and its BATTERY and CHARGING steps.
 //
 //   - The power button is the script's POWER steps.
 //   - Light sleep runs the virtual clock in 10 ms steps, and the script
@@ -13,8 +14,15 @@
 //   - The clock chip and the RTC timer count "world" time, which runs on
 //     through every sleep: the virtual clock, plus where the last deep
 //     sleep left the world, plus --slept-ms. The clock chip starts at
-//     2026-11-29 15:04:05, not the organizer's 9:41, so the two are told
-//     apart in the log.
+//     2026-11-29 09:41:00, the design's time, so the organizer's screens
+//     match the host tests'. Setting it moves it by an offset, kept next
+//     to --flash-dir as FLASH_DIR.clock-chip for the next run, as the chip
+//     keeps its time through a restart. --clock-chip unset makes it answer
+//     without a good time until it is set.
+//   - The gauge answers with registers made from --battery: with a
+//     profile (the default), SOC is the level and the profile flag is set;
+//     with --gauge-profile none, SOC reads 0 and the flag is clear. VCELL
+//     is the voltage the firmware's curve maps to the level either way.
 //
 // Nothing here is measured: the gauge's level, the chip's time and the
 // times to sleep and wake are made up.
@@ -36,7 +44,7 @@ namespace power::board {
 
 namespace {
 
-constexpr int64_t kChipStart = ui::toSeconds({2026, 11, 29, 15, 4, 5});
+constexpr int64_t kChipStart = ui::toSeconds({2026, 11, 29, 9, 41, 0});
 constexpr uint32_t kLightSleepStepMs = 10;
 
 struct Retained {
@@ -74,6 +82,40 @@ Retained& retained() {
 
 uint64_t worldMs() { return retained().worldAtStartMs + sim::now(); }
 
+// The clock chip: an offset from its own start, and whether its time is
+// good. The file holds "<offset> <set>".
+struct Chip {
+  bool loaded = false;
+  int64_t offset = 0;
+  bool set = true;
+};
+std::string chipFile() { return sim::flashDir().empty() ? "" : sim::flashDir() + ".clock-chip"; }
+Chip& chip() {
+  static Chip c;
+  if (c.loaded) return c;
+  c.loaded = true;
+  c.set = sim::clockChip() != sim::ClockChipModel::Unset;
+  const std::string path = chipFile();
+  if (path.empty() || !std::filesystem::exists(path)) return c;
+  std::ifstream in(path);
+  long long offset = 0;
+  int set = 0;
+  if (in >> offset >> set) {
+    c.offset = offset;
+    c.set = set != 0;
+  }
+  return c;
+}
+int64_t chipSeconds() { return kChipStart + chip().offset + static_cast<int64_t>(worldMs() / 1000); }
+
+// The gauge's VCELL for a level: the lowest voltage the firmware's curve
+// maps to it.
+int millivoltsFor(int percent) {
+  for (int mv = 3300; mv <= 4200; ++mv)
+    if (percentFromMillivolts(mv) >= percent) return mv;
+  return 4200;
+}
+
 }  // namespace
 
 const char* resetReason() { return retained().woke ? "deepsleep" : "poweron"; }
@@ -82,11 +124,56 @@ void releaseSleepPins() {}
 
 bool powerButtonDown() { return (sim::buttonsAt(sim::now()) & (1u << InputManager::BTN_POWER)) != 0; }
 bool charging() { return sim::charging(); }
-int batteryPercent() { return sim::battery(); }
+bool readGauge(GaugeRegisters& out) {
+  const int level = sim::battery();
+  if (level < 0) return false;
+  GaugeRegisters g;
+  g.version = 0x0D;
+  g.mode = 0x00;
+  g.config = sim::gaugeProfile() ? 0x80 : 0x00;
+  g.soc = static_cast<uint8_t>(sim::gaugeProfile() ? level : 0);
+  const int raw = millivoltsFor(level) * 16 / 5;
+  g.vcellHigh = static_cast<uint8_t>(raw >> 8);
+  g.vcellLow = static_cast<uint8_t>(raw & 0xFF);
+  out = g;
+  return true;
+}
 
-bool readClockChip(int64_t& seconds) {
-  if (!sim::clockChip()) return false;
-  seconds = kChipStart + static_cast<int64_t>(worldMs() / 1000);
+bool readGaugeProfileSummary(uint32_t& crc, int& nonZero) {
+  if (sim::battery() < 0) return false;
+  // Made-up bytes for a profile, zeros for none.
+  uint32_t c = 0xFFFFFFFFu;
+  int n = 0;
+  for (int i = 0; i < 80; ++i) {
+    const uint8_t b = sim::gaugeProfile() ? static_cast<uint8_t>(i + 1) : 0;
+    if (b) ++n;
+    c ^= b;
+    for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+  }
+  crc = c ^ 0xFFFFFFFFu;
+  nonZero = n;
+  return true;
+}
+
+bool readClockChip(int64_t& seconds) { return clockChipTime(seconds) == ui::ChipTime::Good; }
+
+ui::ChipTime clockChipTime(int64_t& seconds) {
+  if (sim::clockChip() == sim::ClockChipModel::None) return ui::ChipTime::NoAnswer;
+  if (!chip().set) return ui::ChipTime::NotSet;
+  seconds = chipSeconds();
+  return ui::ChipTime::Good;
+}
+
+bool setClockChip(int64_t seconds) {
+  if (sim::clockChip() == sim::ClockChipModel::None) return false;
+  Chip& c = chip();
+  c.offset = seconds - kChipStart - static_cast<int64_t>(worldMs() / 1000);
+  c.set = true;
+  const std::string path = chipFile();
+  if (!path.empty()) {
+    std::ofstream out(path, std::ios::trunc);
+    out << static_cast<long long>(c.offset) << " " << (c.set ? 1 : 0) << "\n";
+  }
   return true;
 }
 

@@ -12,8 +12,11 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../ui/clock_chip.h"
+
 namespace power {
 struct LastLines;
+struct GaugeRegisters;
 }
 
 namespace power::board {
@@ -32,12 +35,24 @@ void releaseSleepPins();
 bool powerButtonDown();
 // The charger's STAT line says it is charging.
 bool charging();
-// The battery gauge's state of charge, 0 to 100, or -1 when it does not
-// answer or reads out of range.
-int batteryPercent();
+// The battery gauge's registers (power.h, GaugeRegisters), read only.
+// False when it does not answer. power::judgeBattery() says what they are
+// worth.
+bool readGauge(GaugeRegisters& out);
+// The battery profile the gauge holds (80 bytes at 0x10), summed up for
+// the log, never printed or kept: its CRC-32 and how many of its bytes are
+// not zero. False when it does not answer.
+bool readGaugeProfileSummary(uint32_t& crc, int& nonZero);
 // The clock chip's time, in seconds since 2000-01-01. False when it does
 // not answer or says its time is not good (power.h, decodeClockChip).
 bool readClockChip(int64_t& seconds);
+// The same, telling a chip that does not answer from one whose time is
+// not good.
+ui::ChipTime clockChipTime(int64_t& seconds);
+// Sets the clock chip (power.h, encodeClockChip), clearing STOP first if
+// it is set. Only Set Time, Set Date and the first-start prompt call it,
+// through the App. False when a write did not go through.
+bool setClockChip(int64_t seconds);
 // The chip's RTC timer, in microseconds. It runs through light and deep
 // sleep, and starts again only on a power-on.
 uint64_t timerUs();

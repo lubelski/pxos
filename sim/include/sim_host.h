@@ -25,11 +25,17 @@ const std::string& flashDir();
 bool flashUnreadable();
 
 // The power side's options, for sim/power_board.cpp: the gauge's level
-// (-1: no answer), the charger's STAT line, whether the clock chip
-// answers, and how long the last deep sleep lasted (--slept-ms).
+// (-1: no answer) and whether it holds a battery profile, the charger's
+// STAT line, the clock chip, and how long the last deep sleep lasted
+// (--slept-ms). The level and the STAT line can change mid-run (BATTERY,
+// CHARGING).
 int battery();
+bool gaugeProfile();
 bool charging();
-bool clockChip();
+// The clock chip at the start of the run: answering with a good time, not
+// answering, or answering without a good time until it is set.
+enum class ClockChipModel : uint8_t { Set, None, Unset };
+ClockChipModel clockChip();
 uint32_t sleptMs();
 // Runs the script's steps that are due, as between two loop() calls. The
 // light-sleep model calls it while the firmware sleeps.

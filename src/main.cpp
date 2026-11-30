@@ -18,7 +18,11 @@
 // sleeps: on a
 // press of the power button or after the Auto-sleep time, light sleep
 // first and deep sleep after an hour, waking on the power button only
-// (power/power.h, docs/power.md).
+// (power/power.h, docs/power.md). The clock comes from the clock chip, read
+// at boot, at every wake and once a minute, and written by Set Time and Set
+// Date. The battery gauge is read at boot, at every wake and once a minute,
+// for the launcher's battery icon, a low-battery alert at 10% and a sleep
+// at 3%.
 //
 // Touch goes through FreeInk's InputManager with the SDK's own X4 Pro profile
 // (S-Y), which gives panel coordinates; probe::panelToPortrait turns them
@@ -114,6 +118,8 @@ constexpr const char* kStoreDir = "/store";
 constexpr const char* kLegacyMemoDir = "/memos";
 constexpr uint32_t kPollMs = 5;
 constexpr uint32_t kHeartbeatMs = 10000;
+// How often the clock is read from the clock chip while awake.
+constexpr uint32_t kClockSyncMs = 60000;
 
 uint8_t* tones = nullptr;  // 480 x 800 portrait, one byte per pixel (PSRAM)
 uint8_t* grayBase = nullptr;
@@ -290,6 +296,15 @@ store::Env storeIdEnv() {
   e.random = storeIdRandom;
   return e;
 }
+// The clock chip, for the App (ui/clock_chip.h): read on the main loop,
+// which owns the I2C bus, as the store's clock is.
+class DeviceClockChip : public ui::ClockChip {
+ public:
+  ui::ChipTime read(int64_t& seconds) override { return power::board::clockChipTime(seconds); }
+  bool write(int64_t seconds) override { return power::board::setClockChip(seconds); }
+};
+DeviceClockChip clockChip;
+
 // Compaction at a moment nobody is waiting on: before sleep, or after a
 // minute without a touch (store/compaction.h).
 store::QuietCompaction quietCompaction;
@@ -699,6 +714,12 @@ uint8_t* allocate(size_t n) {
 power::PowerButton powerButton;
 power::AutoSleep autoSleep;
 bool charging = false;
+// The battery: the last reading, when it was taken, and the low-battery
+// rules (power::BatteryWatch). The clock's last read from the chip.
+power::Battery battery;
+power::BatteryWatch batteryWatch;
+uint32_t lastBatteryReadMs = 0;
+uint32_t lastClockSyncMs = 0;
 // A sleep asked for and not started yet: it starts once nothing is left
 // to draw or refresh.
 bool sleepPending = false;
@@ -716,7 +737,61 @@ char wakeLine[power::kLastLineBytes];  // the wake line's fields, but ms_to_scre
 bool repeatingLastLines = true;
 uint32_t lastLinesSince = 0;
 
-void formatClock(int64_t seconds, char* out, size_t len) { power::formatClockChip(true, seconds, out, len); }
+// The organizer's clock, for the log: "none" while it is not set.
+void formatAppClock(uint32_t now, char* out, size_t len) {
+  const int64_t ms = app->clockMs(now);
+  power::formatClockChip(app->clockKnown(), (ms - ((ms % 1000) + 1000) % 1000) / 1000, out, len);
+}
+
+// What the gauge holds, once at boot, for checking on the device whether
+// it still has a battery profile (power.h, GaugeRegisters). The profile
+// itself is summed up, never printed.
+void logGauge() {
+  power::GaugeRegisters g;
+  if (!power::board::readGauge(g)) {
+    Serial.printf("ui: gauge answered=0\n");
+    return;
+  }
+  uint32_t crc = 0;
+  int nonZero = -1;
+  if (!power::board::readGaugeProfileSummary(crc, nonZero)) nonZero = -1;
+  Serial.printf("ui: gauge answered=1 version=0x%02x mode=0x%02x config=0x%02x update_flag=%d soc=%u vcell_mv=%d "
+                "has_profile=%d profile_nonzero=%d profile_crc=0x%08lx\n",
+                g.version, g.mode, g.config, (g.config & 0x80) ? 1 : 0, g.soc, power::gaugeMillivolts(g),
+                power::gaugeHasProfile(g) ? 1 : 0, nonZero, static_cast<unsigned long>(crc));
+}
+
+// Reads the battery (power.h, judgeBattery) and logs it.
+power::Battery readBattery(const char* why, uint32_t now) {
+  power::GaugeRegisters g;
+  const bool answered = power::board::readGauge(g);
+  const power::Battery b = power::judgeBattery(answered, g);
+  Serial.printf("ui: battery percent=%d source=%s soc=%d mv=%d volt_percent=%d charging=%d why=%s t=%lu\n", b.percent,
+                power::batterySourceName(b.source), answered ? g.soc : -1, b.millivolts, b.voltagePercent,
+                charging ? 1 : 0, why, static_cast<unsigned long>(now));
+  lastBatteryReadMs = now;
+  return b;
+}
+
+// A new reading, to the App and the low-battery rules: the alert at 10%,
+// a sleep at 3% (power::BatteryWatch). `draw`: draw what the App asks for
+// now (not before the first screen at boot, which draws it all).
+void takeBattery(const power::Battery& b, uint32_t now, bool draw) {
+  battery = b;
+  ui::Refresh r = app->setBattery(b.percent, charging);
+  const power::BatteryWatch::Event ev = batteryWatch.update(b.percent, charging);
+  if (ev != power::BatteryWatch::Event::None)
+    Serial.printf("ui: battery %s percent=%d source=%s t=%lu\n", power::batteryEventName(ev), b.percent,
+                  power::batterySourceName(b.source), static_cast<unsigned long>(now));
+  if (ev == power::BatteryWatch::Event::Low) r = ui::moreRefresh(r, app->lowBattery());
+  if (ev == power::BatteryWatch::Event::Critical) {
+    sleepPending = true;
+    sleepCause = power::Cause::Battery;
+    sleepPress = power::Press::None;
+    sleepHeldMs = 0;
+  }
+  if (draw && r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+}
 
 // The wake's line, once its screen is on the panel. Kept, to be printed
 // again as `ui: last_wake`.
@@ -758,19 +833,14 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
   const uint32_t touchMs = millis() - w0;
   int64_t chip = 0;
   const bool chipOk = power::board::readClockChip(chip);
-  const int battery = power::board::batteryPercent();
+  charging = power::board::charging();
+  const power::Battery woke = readBattery("wake", w0);
   const power::Slept slept =
       power::sleptFor(rec.chipOk, rec.chipSeconds, chipOk, chip, rec.timerUs, power::board::timerUs());
   power::board::clearRecord();
+  // The clock is read from the chip again by App::wake(); this is what it
+  // falls back on when the chip does not read well.
   const int64_t clock = rec.app.clockMs + slept.ms;
-  char chipText[24], clockText[24];
-  power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
-  formatClock(clock / 1000, clockText, sizeof(clockText));
-  std::snprintf(wakeLine, sizeof(wakeLine),
-                "stage=light cause=button reset=none slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu "
-                "battery=%d clock_chip=%s clock=%s",
-                static_cast<long long>(slept.ms), slept.source, static_cast<unsigned long>(w0 - asleepAt),
-                static_cast<unsigned long>(touchMs), battery, chipText, clockText);
   wakePending = true;
   wakeStartMs = w0;
   repeatingLastLines = true;
@@ -778,7 +848,20 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
   powerButton.ignoreUntilUp();
   queueHead = queueCount = 0;
   armed = false;
-  show(app->wake(millis(), clock));
+  app->setBattery(woke.percent, charging);
+  drawFrame(app->wake(millis(), clock), false);
+  // A low-battery alert, if it is due, is drawn into the same refresh.
+  takeBattery(woke, millis(), true);
+  refreshPanel();
+  lastClockSyncMs = millis();
+  char chipText[24], clockText[24];
+  power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
+  formatAppClock(millis(), clockText, sizeof(clockText));
+  std::snprintf(wakeLine, sizeof(wakeLine),
+                "stage=light cause=button reset=none slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu "
+                "battery=%d clock_chip=%s clock=%s",
+                static_cast<long long>(slept.ms), slept.source, static_cast<unsigned long>(w0 - asleepAt),
+                static_cast<unsigned long>(touchMs), woke.percent, chipText, clockText);
   autoSleep.activity(millis());
   quietCompaction.activity(millis());
   if (!refreshing()) logWake(millis());
@@ -795,12 +878,16 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   char where[96];
   app->describe(where, sizeof(where));
   // Read before the touch controller's rail goes off: it shares their bus.
-  const int battery = power::board::batteryPercent();
+  battery = readBattery("sleep", t0);
   int64_t chip = 0;
   const bool chipOk = power::board::readClockChip(chip);
   const uint64_t timer = power::board::timerUs();
+  // The battery's sleep goes straight to deep sleep: nothing then wakes
+  // it but the power button, which it answers only once charging.
+  const bool lowBattery = cause == power::Cause::Battery;
+  const bool light = kLightSleep && !lowBattery;
 
-  app->sleep(t0, battery);
+  app->sleep(t0, battery.percent, lowBattery);
   if (app->takeSettingsChanged()) saveSettings(app->settings());
   power::SleepRecord rec;
   rec.app = app->resumeState(t0);
@@ -808,21 +895,22 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   rec.chipOk = chipOk;
   rec.chipSeconds = chip;
   rec.timerUs = timer;
-  rec.battery = static_cast<int8_t>(battery);
+  rec.battery = static_cast<int8_t>(battery.percent);
+  rec.lowBatteryShown = batteryWatch.lowShown();
   uint8_t bytes[power::kSleepRecordBytes];
   power::encodeSleepRecord(rec, bytes);
   power::board::saveRecord(bytes, sizeof(bytes));
 
   char chipText[24], clockText[24];
   power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
-  formatClock(rec.app.clockMs / 1000, clockText, sizeof(clockText));
+  formatAppClock(t0, clockText, sizeof(clockText));
   char fields[power::kLastLineBytes];
   std::snprintf(fields, sizeof(fields),
                 "cause=%s press=%s held_ms=%lu stage=%s idle_ms=%lu from=\"%s\" battery=%d charging=%d "
                 "clock_chip=%s clock=%s t=%lu",
                 power::causeName(cause), power::pressName(press), static_cast<unsigned long>(heldMs),
-                power::stageName(kLightSleep ? power::Stage::Light : power::Stage::Deep),
-                static_cast<unsigned long>(autoSleep.idleMs(t0)), where, battery, charging ? 1 : 0, chipText,
+                power::stageName(light ? power::Stage::Light : power::Stage::Deep),
+                static_cast<unsigned long>(autoSleep.idleMs(t0)), where, battery.percent, charging ? 1 : 0, chipText,
                 clockText, static_cast<unsigned long>(t0));
   // Kept in RTC memory, to be printed again as `ui: last_sleep` after the
   // wake: the USB goes down with the sleep, and this line can be lost.
@@ -843,7 +931,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   power::board::railsOff();
   power::board::flushLog();
 
-  if (kLightSleep) {
+  if (light) {
     const uint32_t asleepAt = millis();
     const power::board::Wake w = power::board::lightSleep(power::kLightSleepMs);
     if (w == power::board::Wake::Button) {
@@ -884,6 +972,26 @@ void setup() {
   const bool promoted = freeink::applyXteinkDisplayController();
   display.begin();
   input.begin();
+  charging = power::board::charging();
+  if (charging) Serial.printf("ui: charging=1 t=%lu\n", static_cast<unsigned long>(millis()));
+
+  // Asleep because the battery ran down, and still down and not charging:
+  // back to sleep at once, as it was, the low-battery screen still on the
+  // panel. Nothing is mounted yet.
+  if (resumed && rec.cause == power::Cause::Battery) {
+    const power::Battery b = readBattery("wake", millis());
+    if (!charging && b.percent >= 0 && b.percent <= power::kCriticalBatteryPercent) {
+      Serial.printf("ui: wake refused reason=battery battery=%d charging=0\n", b.percent);
+      uint8_t bytes[power::kSleepRecordBytes];
+      power::encodeSleepRecord(rec, bytes);
+      power::board::saveRecord(bytes, sizeof(bytes));
+      power::board::railsOff();
+      display.deepSleep();
+      power::board::flushLog();
+      power::board::deepSleep();
+    }
+  }
+
   nvs.begin(kNvsNamespace, false);
   mountStorage();
   // Before the App exists, so its clock does not count the check. Logs
@@ -902,6 +1010,12 @@ void setup() {
   const ui::Settings settings = loadSettings(loaded);
   static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos);
   app = &theApp;
+  // The clock from the clock chip (logs "ui: clock boot"), and the
+  // battery, before the first screen is drawn.
+  app->useClockChip(&clockChip, millis());
+  lastClockSyncMs = millis();
+  if (resumed) batteryWatch.setLowShown(rec.lowBatteryShown);
+  logGauge();
   // After the App has loaded the memos (and moved old ones in), so the
   // load itself does not count as a change to copy. The store's id names
   // the card's folder as this device's (store/card_copy.h).
@@ -932,27 +1046,31 @@ void setup() {
                 power::board::resetReason(), resumed ? 1 : 0, app->settings().autoSleepMinutes,
                 static_cast<unsigned long>(kLightSleep ? power::kLightSleepMs / 60000 : 0));
 
+  const power::Battery booted = readBattery(resumed ? "wake" : "boot", millis());
   if (resumed) {
     int64_t chip = 0;
     const bool chipOk = power::board::readClockChip(chip);
-    const int battery = power::board::batteryPercent();
     const power::Slept slept =
         power::sleptFor(rec.chipOk, rec.chipSeconds, chipOk, chip, rec.timerUs, power::board::timerUs());
+    // What the clock falls back on when the chip does not read well.
     const int64_t clock = rec.app.clockMs + slept.ms;
     app->restore(rec.app, millis(), clock);
     char chipText[24], clockText[24];
     power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
-    formatClock(clock / 1000, clockText, sizeof(clockText));
+    formatAppClock(millis(), clockText, sizeof(clockText));
     std::snprintf(wakeLine, sizeof(wakeLine),
                   "stage=deep cause=button reset=%s slept_ms=%lld slept_from=%s battery=%d clock_chip=%s "
                   "clock=%s",
-                  power::board::resetReason(), static_cast<long long>(slept.ms), slept.source, battery, chipText,
-                  clockText);
+                  power::board::resetReason(), static_cast<long long>(slept.ms), slept.source, booted.percent,
+                  chipText, clockText);
     // From the start of the app: the ROM's and the bootloader's time before
     // it is not counted.
     wakePending = true;
     wakeStartMs = 0;
   }
+  // After restore(), which closes anything drawn over the screen: a
+  // low-battery alert that is due opens on the first screen.
+  takeBattery(booted, millis(), false);
   // The press that turned the device on or woke it is not a press.
   powerButton.ignoreUntilUp();
   show(ui::Refresh::Full);
@@ -988,8 +1106,19 @@ void loop() {
   if (nowCharging != charging) {
     charging = nowCharging;
     Serial.printf("ui: charging=%d t=%lu\n", charging ? 1 : 0, static_cast<unsigned long>(now));
+    // The charging mark at once, with the last level read.
+    const ui::Refresh r = app->setBattery(battery.percent, charging);
+    if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
   }
   if (charging) autoSleep.activity(now);
+
+  // The battery, once a minute (sooner to confirm a reading at 3%), and the
+  // clock from the clock chip, once a minute.
+  if (now - lastBatteryReadMs >= batteryWatch.nextReadMs()) takeBattery(readBattery("timer", now), now, true);
+  if (now - lastClockSyncMs >= kClockSyncMs) {
+    lastClockSyncMs = now;
+    app->syncClock(now);
+  }
 
   // FreeInk calls the bottom button the Home key.
   if (input.wasHomeKeyTapped()) {

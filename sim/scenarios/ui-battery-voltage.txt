@@ -1,0 +1,16 @@
+# A gauge that holds no battery profile (--gauge-profile none --battery
+# 55): its SOC reads 0, so the level comes from the cell's voltage, and the
+# boot's gauge line says so. Then the charger is plugged in and taken out:
+# the charging mark comes and goes at once, with the last level. Run by
+# x4sim.
+0:WAIT:^ui: gauge answered=1 version=0x0d mode=0x00 config=0x00 update_flag=0 soc=0 vcell_mv=[0-9]+ has_profile=0 profile_nonzero=0 
+0:WAIT:^ui: battery percent=55 source=voltage soc=0 mv=[0-9]+ volt_percent=55 charging=0 why=boot 
+0:WAIT:^ui: shown screen=launcher .*n=1 
+500:CHARGING:on
+0:WAIT:^ui: charging=1 
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=2 
+0:SHOT:launcher-charging.png
+500:CHARGING:off
+0:WAIT:^ui: charging=0 
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=3 
+0:QUIT
