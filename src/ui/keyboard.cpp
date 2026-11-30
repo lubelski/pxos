@@ -33,12 +33,13 @@ struct Table {
   }
 };
 
-Table makeLetters() {
+// Both letter orders: ten, nine and seven letters in the same places.
+Table makeLetters(const char* rows[3]) {
   Table t;
-  t.chars(6, 0, "qwertyuiop");
-  t.chars(30, 1, "asdfghjkl");
+  t.chars(6, 0, rows[0]);
+  t.chars(30, 1, rows[1]);
   t.add(7, 2, 68, KeyKind::Shift);
-  t.chars(77, 2, "zxcvbnm");
+  t.chars(77, 2, rows[2]);
   t.add(406, 2, 68, KeyKind::Delete);
   t.bottomRow(KeyKind::ToNumbers, "123");
   return t;
@@ -58,7 +59,10 @@ Table makeNumbers(bool symbols) {
 }
 
 const Table& table(Layout l) {
-  static const Table kLetters = makeLetters();
+  static const char* kQwerty[3] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+  static const char* kAbc[3] = {"abcdefghij", "klmnopqrs", "tuvwxyz"};
+  static const Table kLetters = makeLetters(kQwerty);
+  static const Table kLettersAbc = makeLetters(kAbc);
   static const Table kNumbers = makeNumbers(false);
   static const Table kSymbols = makeNumbers(true);
   switch (l) {
@@ -68,6 +72,8 @@ const Table& table(Layout l) {
       return kNumbers;
     case Layout::Symbols:
       return kSymbols;
+    case Layout::LettersAbc:
+      return kLettersAbc;
   }
   return kLetters;
 }
@@ -194,6 +200,8 @@ const char* layoutName(Layout l, Shift shift) {
       return "numbers";
     case Layout::Symbols:
       return "symbols";
+    case Layout::LettersAbc:
+      return shift == Shift::Off ? "abc" : "abc-shift";
   }
   return "?";
 }

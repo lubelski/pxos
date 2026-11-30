@@ -196,6 +196,10 @@ void drawKeyboardIcon(Surface& s, float cx) {
 
 void drawUpIcon(Surface& s, float cx) { s.fillTriangle(cx, 750, cx + 18, 772, cx - 18, 772, kWhite); }
 void drawDownIcon(Surface& s, float cx) { s.fillTriangle(cx - 18, 750, cx + 18, 750, cx, 772, kWhite); }
+void drawScrollIcon(Surface& s, float cx) {
+  s.fillTriangle(cx, 740, cx + 13, 756, cx - 13, 756, kWhite);
+  s.fillTriangle(cx - 13, 764, cx + 13, 764, cx, 780, kWhite);
+}
 
 // The keyboard's icons. Original drawings, not taken from a font. Each is
 // a few 3 px strokes around (cx, cy); callers put (cx, cy) on a pixel's
