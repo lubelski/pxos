@@ -13,7 +13,8 @@
 #   x4sim-window    built with -DX4_UI_LINE_REFRESH_WINDOW=1: a keypress that
 #                   changes one line refreshes only that line's band
 #   x4sim-probe   the portrait touch probe (src/probe/probe_main.cpp)
-# Never talks to a device.
+# The microSD slot is a model card (sim/sdmmc_card.cpp, test/host/fake_card.h)
+# in place of src/storage/sdmmc_card.cpp. Never talks to a device.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -27,15 +28,16 @@ CXX="c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 
 # Objects shared by the runners. fonts.cpp is large; rebuild it only when it
 # changes.
-for f in sim/sim.cpp sim/littlefs.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/fonts.cpp \
+for f in sim/sim.cpp sim/littlefs.cpp sim/sdmmc_card.cpp src/storage/card.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/fonts.cpp \
          src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/records.cpp src/ui/memos.cpp src/ui/text.cpp \
          src/ui/keyboard.cpp; do
   o=$OBJ/$(echo "$f" | tr / _).o
-  if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ "$0" -nt "$o" ] || [ -n "$(find sim/include src -name '*.h' -newer "$o")" ]; then
+  if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ "$0" -nt "$o" ] || [ -n "$(find sim/include src test/host -name '*.h' -newer "$o")" ]; then
     $CXX -c -o "$o" "$f"
   fi
 done
-SHARED="$OBJ/sim_sim.cpp.o $OBJ/src_probe_render.cpp.o"
+# The model microSD card is shared: sim.cpp sets its mode from --sd-card.
+SHARED="$OBJ/sim_sim.cpp.o $OBJ/src_probe_render.cpp.o $OBJ/sim_sdmmc_card.cpp.o $OBJ/src_storage_card.cpp.o"
 UI="$OBJ/src_ui_app.cpp.o $OBJ/src_ui_chrome.cpp.o $OBJ/src_ui_fonts.cpp.o $OBJ/src_ui_gfx.cpp.o \
   $OBJ/src_ui_icons.cpp.o $OBJ/src_ui_settings.cpp.o $OBJ/src_ui_records.cpp.o $OBJ/src_ui_memos.cpp.o \
   $OBJ/src_ui_text.cpp.o $OBJ/src_ui_keyboard.cpp.o $OBJ/sim_littlefs.cpp.o"

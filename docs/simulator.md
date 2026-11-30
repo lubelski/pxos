@@ -31,7 +31,8 @@ not hardware validation.
 `sim_test.sh` writes logs, screenshots, and the host tests' reference
 renders to `dist/sim/` (or the folder given as its argument), and exits
 non-zero on any failure: the probe's cases at the top, the organizer's in
-`mono/`, `gray4/`, `blocking/` and `window/`, the host renders in `host/`. The whole suite takes
+`mono/`, `gray4/`, `blocking/` and `window/`, Preferences > Storage once
+per model card in `storage-<mode>/`, the host renders in `host/`. The whole suite takes
 about 6 seconds, most of it compiling.
 `./scripts/build.sh` replaces `dist/`, so run `sim_test.sh` after it.
 
@@ -46,7 +47,12 @@ To run a script by hand:
 .pio/sim/x4sim-probe --script-file sim/scenarios/miss.txt
 .pio/sim/x4sim-probe --script-file sim/scenarios/mirrored.txt --touch-truth S--
 .pio/sim/x4sim --script-file sim/scenarios/ui-memo-persist-1.txt --flash-dir /tmp/x4flash
+.pio/sim/x4sim --script-file sim/scenarios/ui-storage.txt --sd-card exfat
 ```
+
+`--sd-card` picks the model microSD card: `fat32` (the default), `exfat`,
+`none`, `read-fail`, `write-fail` or `blank`. See "microSD card" under
+"What is modeled".
 
 Firmware log lines go to stdout exactly as the device prints them. The
 simulator's own lines (`sim: ...`) go to stderr.
@@ -75,7 +81,9 @@ starting with `#` is a comment.
 - `;` separates steps even inside a `#` comment, so comments avoid it.
 - A WAIT that matches nothing within 30,000 ms exits 1
   (`--wait-timeout-ms`). A bad script exits 2. A run that passes
-  `--max-ms` (600,000) without QUIT exits 3.
+  `--max-ms` (600,000) without QUIT exits 3. At QUIT, a run in which the
+  firmware asked the model card for a folder, a write or a delete outside
+  `/x4-pro-organizer` exits 4.
 - Numbers are plain decimal digits that fit in 32 bits. A sign, a
   non-digit, or a value above 4,294,967,295 exits 2, as does a TAP outside
   0..479 by 0..799 and a `--max-ms` above 2,147,483,647 (which keeps the
@@ -97,6 +105,7 @@ millisecond, on every run.
 | Board profile | `third_party/freeink-sdk/.../BoardConfig.h` | FreeInk's real header, so the touch profile the firmware reads is the SDK's `XTEINK_X4_PRO`. FreeInk's `GrayscaleCapabilities.h` is used as is too. |
 | Stand-ins | `sim/include/` | `Arduino.h`, `Wire.h`, `EInkDisplay.h`, `InputManager.h`, `Preferences.h`, `LittleFS.h`, `XteinkDetect.h`, plus 2 headers only `BoardConfig.h` needs. Each declares only what the firmware calls, with the SDK's signatures. |
 | Runner | `sim/sim.cpp` | `main()`, the script, the virtual clock, the simulated touch panel, and screenshots. |
+| microSD slot | `sim/sdmmc_card.cpp`, `test/host/fake_card.h` | Links in place of `src/storage/sdmmc_card.cpp`, the device's driver. `src/storage/card.cpp`, which decides what to check and write, is the firmware's own. |
 | PNG writer | `test/host/portrait_png.h` | Shared with the host tests, so both write identical files for the same framebuffer. |
 
 ## What is modeled
@@ -115,6 +124,7 @@ millisecond, on every run.
 | NVS | `Preferences` keeps bytes in memory for one run | Arduino-ESP32's `Preferences` signatures |
 | Async refresh | `displayBufferAsync()` changes the glass at once and leaves the panel busy for the refresh's time while the clock runs on, so the firmware keeps polling touch. `refreshBusy()` reports it; a blocking call waits it out first. | FreeInk's `FreeInkDisplay.h` comments. The device's first typing session ran this path; its timing is not modeled from it. |
 | Window refresh | `displayWindow(x, y, w, h)` copies that rectangle of the framebuffer to the glass and blocks 596 ms | The SDK's signature. The time is an assumption until the refresh probe measures it. |
+| microSD card | A model card (`test/host/fake_card.h`) answers the driver calls: sectors for the MBR and boot sector, mount, free space, a root folder with 3 entries, and files kept in memory. `--sd-card` picks a FAT32 card of 29.7 GB, an exFAT card, no card, a card whose reads fail, one whose writes fail, or a blank one. It keeps its own clock (200 ms per power cycle, writes at 400 KB/s, reads at 1200 KB/s), so the simulator's clock does not move and the `ui: sd` lines are the same on every run. It counts any change asked for outside `/x4-pro-organizer`. | Nothing measured: the times are made up, except the power cycle's 200 ms, which is the firmware's own delay. FAT itself is not modeled. |
 | Flash | `LittleFS` keeps files in memory, or in the folder given by `--flash-dir`, so a second run sees what the first wrote. A fresh partition does not mount until `format()`. Writes past 80 KB fail; a written file appears whole on close; rename replaces. | Arduino-ESP32's `LittleFS` signatures and littlefs's documented commit-on-close. Block use and timing are not modeled. |
 
 The touch-mounting inverse in `sim/sim.cpp` is written out on its own and
@@ -130,6 +140,8 @@ therefore shows up as a failed case and is not masked by sharing code.
 - Real touch noise, jitter, multi-touch, edge range, and GT911 report timing.
   Simulated taps are exact pixels, one contact at a time.
 - I2C, SPI, power rails, sleep, RTC, frontlight, battery, USB CDC stalls.
+- The microSD card: whether it powers up, answers and reads, its file
+  system, its speed, and what FAT does on it. See [sd-card.md](sd-card.md).
 - Rendering time. Drawing costs no virtual time, so `draw_ms` and
   `ahead_ms` are always 0 here. `./scripts/draw_bench.sh` times the drawing
   on the Mac instead, which compares one version of the code with another
@@ -163,6 +175,7 @@ default.
 | `ui-memo-new-delete` | New, Done on an empty memo (thrown away), a new memo typed, stored by Done, which shows the list's second page, Record > Delete Memo…, the alert's Cancel and Delete. |
 | `ui-memo-persist-1`, `-2` | Mono only, two runs on one `--flash-dir`: the first formats the fresh partition, seeds nine memos and stores a tenth; the second mounts without formatting and loads ten. |
 | `ui-fast-typing` | "hello world" at one tap every 150 ms, held 60 ms, while refreshes take 596 ms. `x4sim`, the firmware's default, keeps all 11 characters, each drawn ahead while the panel is busy, in 4 line refreshes; `x4sim-blocking` keeps 3. |
+| `ui-storage` | Preferences > Storage chosen from the panel picker, then Test card. Run once per model card, Mono, in `storage-fat32/`, `-none/`, `-exfat/`, `-read-fail/` and `-write-fail/`, and with the FAT32 card in Gray4 in `storage-gray4/`. Both screens of each equal the host test's renders. The `ui: sd` lines are checked exactly for the FAT32 card. |
 | `ui-tap-during-refresh` | `x4sim-blocking` only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
 
 The touch probe's cases, run by `x4sim-probe`:

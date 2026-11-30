@@ -57,6 +57,9 @@ void commandButton(Surface& s, const Rect& r, const char* label, bool primary);
 // Returns the picker's hit area.
 Rect pickerRow(Surface& s, int labelRight, int top, const char* label, const char* value);
 Rect pickerRowRect(int labelRight, int top, const char* value);
+// A form row that only shows a value: label right-aligned at labelRight,
+// then the value (Storage's rows).
+void valueRow(Surface& s, int labelRight, int top, const char* label, const char* value);
 // A form row whose value is a framed field (Set Time:, Set Date:).
 void fieldRow(Surface& s, int labelRight, int top, const char* label, const Rect& field, const char* value);
 

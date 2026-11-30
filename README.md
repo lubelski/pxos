@@ -9,7 +9,11 @@ configurable device bar and the menus every screen shares, and a
 Preferences app, built from the project's Figma design
 ([docs/launcher.md](docs/launcher.md)). Memos is the first real app: memos
 typed on a docked on-screen keyboard and kept in flash
-([docs/memos.md](docs/memos.md)). The other apps are placeholders for now. The portrait touch probe from bring-up
+([docs/memos.md](docs/memos.md)). Preferences > Storage takes a first,
+careful look at the microSD card: the boot check only reads, Test card
+writes one file in the project's own folder and deletes it, and nothing
+formats the card
+([docs/sd-card.md](docs/sd-card.md)). The other apps are placeholders for now. The portrait touch probe from bring-up
 ([docs/touch-probe.md](docs/touch-probe.md)) still builds as its own
 firmware. Both use the board profile, panel driver, and touch driver from the
 [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), vendored at a pinned
@@ -45,6 +49,8 @@ simulator, in 1-bit and in 4-level gray, and builds as firmware; it has not
 run on the device yet. The launcher shows which build is running, beside the
 battery. Memos and its keyboard ran on the device in a first typing session
 (2026-11-29), with refreshes in the background, which is now the default.
+The microSD card check and Preferences > Storage run in the simulator and
+build as firmware; they have not run on the device.
 
 This is experimental bring-up firmware, not a finished organizer. Do not
 assume another unit has the same partition layout or panel controller. Take

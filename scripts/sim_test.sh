@@ -141,6 +141,15 @@ for mode in mono gray4; do
   # After Default, the launcher is v0.1's, byte for byte.
   same "$mode/text-default-launcher.png" "ui-$mode-launcher-page1.png"
 done
+# Preferences > Storage, once per model microSD card (x4sim --sd-card).
+for card in fat32 none exfat read-fail write-fail; do
+  runin storage-$card x4sim ui-storage --sd-card $card
+  same storage-$card/storage.png ui-mono-storage-$card.png
+  same storage-$card/storage-tested.png ui-mono-storage-$card-tested.png
+done
+runin storage-gray4 x4sim-gray ui-storage
+same storage-gray4/storage.png ui-gray4-storage-fat32.png
+same storage-gray4/storage-tested.png ui-gray4-storage-fat32-tested.png
 runin blocking x4sim-blocking ui-tap-during-refresh
 # Late in ui-memo-new-delete, Gray4's longer refreshes have moved the clock
 # in the device bar on to 9:42, so these two are compared in Mono only.
@@ -216,6 +225,22 @@ count blocking/ui-tap-during-refresh.log '^ui: (tap|ignored) ' 4
 count blocking/ui-tap-during-refresh.log '^ui: shown ' 5
 count blocking/ui-tap-during-refresh.log '^ui: (bar slot=1|menu )' 0
 count blocking/ui-tap-during-refresh.err 'quit full_refreshes=1 fast_refreshes=4$' 1
+
+# The card at boot, and Test card. A check that finds no usable card is
+# made again by Test card, so those runs log two "ui: sd present" lines.
+count mono/ui-launcher.log '^ui: sd present=1 mount=ok reason=none fs=FAT32 ' 1
+count storage-fat32/ui-storage.log '^ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=30425 free_mb=29196 root_entries=3 mount_ms=273 card_mb=30436 attempts=1 err=0x0$' 1
+count storage-fat32/ui-storage.log '^ui: sd test pass=1 reason=none bytes=65536 write_ms=165 read_ms=55 write_kbps=387 read_kbps=1163$' 1
+count storage-none/ui-storage.log '^ui: sd present=0 mount=fail reason=no_card fs=none .* attempts=4 ' 2
+count storage-none/ui-storage.log '^ui: sd test pass=0 reason=no_card ' 1
+count storage-exfat/ui-storage.log '^ui: sd present=1 mount=fail reason=exfat_unsupported fs=exFAT ' 2
+count storage-exfat/ui-storage.log '^ui: sd test pass=0 reason=not_mounted ' 1
+count storage-read-fail/ui-storage.log '^ui: sd present=1 mount=fail reason=read_failed .* attempts=4 err=0x107$' 2
+count storage-read-fail/ui-storage.log '^ui: sd test pass=0 reason=not_mounted ' 1
+count storage-write-fail/ui-storage.log '^ui: sd present=1 mount=ok ' 2
+count storage-write-fail/ui-storage.log '^ui: sd test pass=0 reason=write ' 1
+# A run without Test card checks the card once, at boot.
+count mono/ui-launcher.log '^ui: sd ' 1
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s). Output in $OUT"

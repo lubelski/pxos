@@ -6,10 +6,14 @@
 //
 // Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
 //              [--wait-timeout-ms N] [--max-ms N] [--flash-dir DIR]
+//              [--sd-card MODE]
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
 // default keeps it in memory: every run is a first run.
+//
+// --sd-card picks the model microSD card (test/host/fake_card.h): fat32
+// (the default), exfat, none, read-fail, write-fail or blank.
 //
 // Script steps follow crosspoint-simulator's CROSSPOINT_SIM_INPUT_SCRIPT
 // grammar, `<ms>:<action>` separated by `;` or newlines (`#` starts a
@@ -29,7 +33,9 @@
 // release time would pass 2^32 - 1 ms is rejected when it is reached.
 //
 // Exit status: 0 after QUIT, 1 when a WAIT times out (default 30000 virtual
-// ms), 2 for a bad script or option, 3 when --max-ms passes without QUIT.
+// ms), 2 for a bad script or option, 3 when --max-ms passes without QUIT,
+// 4 at QUIT when the firmware asked the model card for a folder, a write or
+// a delete outside the project's folder on the card.
 
 #include <Arduino.h>
 #include <BoardConfig.h>
@@ -45,6 +51,7 @@
 #include <vector>
 
 #include "../src/probe/render.h"
+#include "../test/host/fake_card.h"
 #include "../test/host/portrait_png.h"
 #include "EInkDisplay.h"
 #include "InputManager.h"
@@ -55,6 +62,8 @@ void loop();
 HostSerial Serial;
 
 namespace sim {
+fake_card::FakeCard& sdCard();  // sim/sdmmc_card.cpp
+
 namespace {
 
 uint32_t clockMs = 0;
@@ -462,6 +471,9 @@ int main(int argc, char** argv) {
       script = b.str();
     } else if (a == "--flash-dir") {
       sim::flashFolder = next();
+    } else if (a == "--sd-card") {
+      const std::string mode = next();
+      if (!fake_card::parseMode(mode, sim::sdCard().mode)) fail(2, "unknown --sd-card mode " + mode);
     } else if (a == "--touch-truth") {
       const std::string code = next();
       if (!parseTruth(code)) fail(2, "touch truth must be like S-Y: " + code);
@@ -533,6 +545,9 @@ int main(int argc, char** argv) {
           break;
         case Action::Quit:
           std::fflush(stdout);
+          if (sim::sdCard().outsideCalls)
+            fail(4, "the firmware asked the card for " + std::to_string(sim::sdCard().outsideCalls) +
+                        " change(s) outside its folder");
           {
             std::string extra;
             if (sim::grayPasses) extra += " gray_passes=" + std::to_string(sim::grayPasses);
