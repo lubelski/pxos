@@ -15,7 +15,9 @@ that any computer can read ([docs/storage.md](docs/storage.md)). Preferences > S
 careful look at the microSD card: the boot check only reads, Test card
 writes one file in the project's own folder and deletes it, and nothing
 formats the card
-([docs/sd-card.md](docs/sd-card.md)), and has Restart. The other apps are placeholders for now. The portrait touch probe from bring-up
+([docs/sd-card.md](docs/sd-card.md)), and has Restart. The screen can be held
+upright or turned a quarter either way, with the device bar down the side
+([docs/orientation.md](docs/orientation.md)). The other apps are placeholders for now. The portrait touch probe from bring-up
 ([docs/touch-probe.md](docs/touch-probe.md)) still builds as its own
 firmware. Both use the board profile, panel driver, and touch driver from the
 [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), vendored at a pinned

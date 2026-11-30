@@ -1,0 +1,33 @@
+# Typing turned right edge up, with the keyboard as it is drawn upright, at
+# the area's bottom (the turned keyboard strip comes later). A keypress on
+# the cursor's line is a line refresh of a band along the panel's own x
+# axis, 800 px. TAP takes portrait pixels: a point (x, y) on the turned
+# screen is portrait (479 - y, x). Run by x4sim and x4sim-window.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=3 
+200:TAP:320,342
+0:WAIT:^ui: popup open kind=orientation control=0
+700:TAP:320,405
+0:WAIT:^ui: orientation=right_edge_up why=preferences
+# Home, then Memos: screen (517, 247).
+1700:HOME
+0:WAIT:^ui: shown screen=launcher .*held=right_edge_up refresh=full n=6 
+1700:TAP:232,517
+0:WAIT:^ui: shown screen=memos .*n=8 
+# The first memo: screen (200, 94). Its first line: screen (300, 90).
+700:TAP:385,200
+0:WAIT:^ui: shown screen=memo:1/9 page=1/2 overlay=none kb=off held=right_edge_up refresh=fast n=9 
+700:TAP:389,300
+0:WAIT:^ui: keyboard open cursor=
+0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=letters held=right_edge_up refresh=fast n=10 
+# e, then a: the keyboard's top row is at screen y 226, its second at 288.
+# e is at screen (122, 250), a at (52, 316).
+700:TAP:229,122
+0:WAIT:^ui: kb key=e
+0:WAIT:^ui: shown .*kb=letters held=right_edge_up refresh=line n=11 
+700:TAP:163,52
+0:WAIT:^ui: kb key=a
+0:WAIT:^ui: shown .*kb=letters held=right_edge_up refresh=line n=12 
+0:SHOT:turned-typing.png
+0:QUIT

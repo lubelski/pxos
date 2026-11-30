@@ -1589,3 +1589,117 @@ Believed, needs the device: that one full refresh of the same screen
 clears the ghosts fast refreshes leave, as the boot and app-leaving full
 refreshes appear to; and that the icon reads as a refresh at the bar's
 size on the glass.
+
+## 2026-11-30: Turned orientation: the transform, the setting, Rotation, every screen but the keyboard (branch `opus/rotation-transform-and-launcher`)
+
+The owner reviewed the design for holding the organizer turned (Figma page
+"Rotation") and accepted its proposals, with the keyboard as row 4e, and
+asked for Rotation as an action for the bar's slots. This is the first of
+two parts: everything but the turned keyboard strip. How it behaves is in
+[orientation.md](orientation.md).
+
+**Decision: the surface is the screen as held.** A `Surface` takes an
+orientation and is 800 x 480 turned, in the same tone bytes. Screens draw
+in the reader's coordinates and the present step places each pixel on the
+panel with `screenToPanel()`. Touch comes in portrait coordinates and goes
+through the inverse, `portraitToScreen()`, inside `App::tap()`, so
+`main.cpp` and the simulator feed touch as before. The alternative, keeping
+a portrait surface and rotating every primitive (including glyph blits),
+would have touched all of the drawing layer for no gain. Right edge up is
+the panel's own frame, so its present is a straight row copy.
+
+**Decision: screens draw in an app area, moved by the surface's shift.**
+`Surface` gained `setShiftX()` beside `setShiftY()`. Right edge down puts
+the bar at the reader's left, and the area is drawn 80 px across: the
+screens have one turned layout, not two, and the host tests check that the
+right edge down screen is the right edge up one, moved.
+
+**Decision: size-aware where the design is the upright layout in a
+different area, translated where it keeps the upright layout.** The
+launcher's grid, the Memos list's rows, a memo's lines and buttons, the
+title row, scroll bar, menus and popups follow the area's size. Dialogs,
+alerts and the sleep screen keep their upright drawing and are centered
+(the design's alert is exactly that). Preferences keeps each panel's
+upright 480 px layout, centered, and pages in two when taller than the
+area, reusing the window it already had above the keyboard; this keeps
+the Storage panel's code unchanged for the work going on there. Upright,
+every screen draws byte for byte as on `main`, except where the Orientation
+row and the tenth action appear: the host renders were compared one by one.
+
+**Decision: parts 1 and 2 of the brief in one pull request.** Part 1 alone
+would have shipped an Orientation row that turned Memos, Preferences and
+the dialogs into screens laid out for 480 x 800 and cut off at 480 px.
+Since those screens turned out to need only their sizes taken from the area,
+they are here, and the next part is the keyboard strip.
+
+**Decision: the keyboard, turned, is the upright one at the area's bottom
+until the strip is built.** It works, with one memo line above it. It is
+drawn with the same shift mechanism, so the strip replaces it in one place.
+
+**Decision: the side buttons' trade is one function,
+`ui::controlForKey()`.** The design assumed a side button on each long
+edge; where they sit is not recorded.
+
+**Decision: settings format 6** (36 bytes): the orientation and the last
+turned one at the end, and Rotation (9) allowed. Format 5 loads upright,
+turning to Right edge up.
+
+**Decision: popups too tall for the area are two columns.** The Buttons
+panel's list of ten actions is 612 px; turned there are 480. The design does
+not draw it. Upright, the list stays one column and now starts at y 100.
+
+**Finding: the windowed line refresh needs nothing new turned.** Its x and
+width must be whole bytes of the panel's native x axis. Turned, that axis
+runs across the screen and the band is the screen's full width, 0 to 800.
+`ui::panelRect()` turns the band into the panel's frame for
+`displayWindow()`; `ui-turned-typing` runs it in the windowed simulator.
+
+**Finding: the order the upright present reads pixels in matters on the
+host.** Reading each byte column's rows in descending x cost about 15% on a
+keypress's draw and present (18.8 to 21.6 us); the original ascending order
+is kept.
+
+**Change: `scripts/draw_bench.sh` builds again.** It had lost the store and
+card sources when the record store came in. It now times turned screens
+too.
+
+Draw times on the host (`scripts/draw_bench.sh`, mono; not device times):
+
+| | `main` | this branch, upright | right edge up |
+|---|---|---|---|
+| Launcher, full draw | 327 us | 327 us | 283 us |
+| Memo read, full draw | 114 us | 118 us | 118 us |
+| Present, whole screen | 106 to 118 us | 98 to 102 us | 99 us |
+| Keypress: tap, draw and present | 18.8 us | 18.7 us | 21.6 us |
+
+**Cost.** Static RAM 46,328 bytes and flash 968,040 bytes for the
+organizer (46,320 and 963,780 on `main`).
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New:
+  the transform at every corner held each way, every pixel there and back
+  and onto its own panel pixel, a corner pixel reaching the panel and the
+  gray planes, a band presented alone matching a whole present; the turned
+  bar (slot order, 6 slots of 80 px, every icon clear of an 80 x 80 slot),
+  the launcher 6 x 3, right edge down equal to right edge up moved 80 px;
+  Rotation (from the bottom button and a bar slot), the side buttons'
+  trade, Upper and Lower button, a memo's first line kept through turns
+  both ways, a menu closed and a dialog centered, the keyboard kept open
+  and typing turned with line draws equal to whole draws; Preferences >
+  General > Orientation, its list, Set Time centered, the Buttons panel's
+  two pages and two-column list; the sleep screen turned; settings format
+  6 and format 5 loading upright.
+- `./scripts/sim_test.sh`: every case passes. `ui-turned` and
+  `ui-turned-typing` are new; four turned screens equal the host renders
+  byte for byte in Mono and Gray4. The tap positions in four scenarios
+  moved with the ten-item list, and every settings record is 36 bytes.
+- `./scripts/build.sh` builds.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that the panel shows the turned screens the
+right way up held each way, and taps land where the finger is (the
+transform follows the profile's touch mapping, which the touch probe
+confirmed upright only); which side button is on top; and that one full
+refresh clears the old layout's ghost.

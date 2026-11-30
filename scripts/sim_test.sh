@@ -194,6 +194,9 @@ runin mono x4sim ui-fast-typing
 runin blocking x4sim-blocking ui-fast-typing
 runin blocking x4sim-blocking ui-memo-edit
 runin window x4sim-window ui-memo-edit
+# Turned, a line refresh is a band along the panel's own x axis.
+runin mono x4sim ui-turned-typing
+runin window x4sim-window ui-turned-typing
 
 # A full refresh at boot, on leaving an app, and on every 5th closed menu,
 # popup or dialog since the last full one; one fast refresh per other
@@ -260,6 +263,8 @@ count mono/ui-memo-edit.log 'refresh=line .* drawn=line ' 7
 count mono/ui-memo-edit.log 'drawn=line ' 7
 # The windowed runner shows those seven as windowed refreshes, the rest fast.
 count window/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=16 window_refreshes=7 async_refreshes=17$' 1
+count mono/ui-turned-typing.log 'refresh=line .*drawn=line ' 2
+count window/ui-turned-typing.err ' window_refreshes=2 ' 1
 # Fast typing: in the background every tap is kept, drawn while the panel
 # is still busy; blocking, taps that start during a refresh are lost (8 of
 # 11 here).
