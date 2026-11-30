@@ -24,7 +24,7 @@ bool ourFile(const std::vector<uint8_t>& bytes, uint32_t id, bool temp) {
   return h.id == id && (h.ours || (temp && h.idLine));
 }
 
-bool sameBytes(const std::vector<uint8_t>& a, const std::string& b) {
+bool sameBytes(const std::vector<uint8_t>& a, std::string_view b) {
   return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size()) == 0);
 }
 
@@ -138,7 +138,7 @@ bool CardCopy::sendBatch() {
       continue;
     }
     for (const Record& t : c.tombstones())
-      if (t.id == id && t.cardPending) job.items.push_back({t.id, t.rev, 0, true, std::string()});
+      if (t.id == id && t.cardPending) job.items.push_back({t.id, t.rev, 0, true, Text()});
   }
   job.last = r.next >= r.ids.size();
   if (job.last && r.full) job.known = r.ids;
@@ -226,7 +226,7 @@ void CardCopy::service() {
   sendBatch();
 }
 
-void CardCopy::benchCard(std::vector<CopyItem> items) {
+void CardCopy::benchCard(List<CopyItem> items) {
   CardJob j;
   j.kind = CardJob::Kind::Bench;
   j.collection = kBenchCollection;
@@ -568,6 +568,7 @@ bool CardCopy::runBench(CardJob& job) {
     if (putBackIfPaused(job)) return false;
     if (!mountedOrCheck()) {
       log("ui: bench card skipped reason=no_card");
+      if (heap_) heap_("bench_end");
       return true;
     }
     d.makeFolder(storage::kCardFolder);
@@ -596,6 +597,8 @@ bool CardCopy::runBench(CardJob& job) {
       failed, static_cast<unsigned>(writeMs), static_cast<unsigned>(n ? writeMs / static_cast<uint32_t>(n) : 0),
       static_cast<unsigned>(maxWrite));
   if (tried < job.items.size()) log("ui: bench card stopped reason=sleep tried=%u", static_cast<unsigned>(tried));
+  // Every record's file is still held here: the card part's peak.
+  if (heap_) heap_("bench_card");
   Tally t;
   for (size_t k = 0; k < tried; ++k) {
     while (paused()) {
@@ -614,6 +617,9 @@ bool CardCopy::runBench(CardJob& job) {
   }
   log("ui: bench card cleanup removed=%d left=%d folder_removed=%d ms=%u", removed, t.foreign, folderRemoved ? 1 : 0,
       static_cast<unsigned>(removeMs));
+  job.items.clear();
+  job.items.shrink_to_fit();
+  if (heap_) heap_("bench_end");
   return true;
 }
 

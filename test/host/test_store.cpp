@@ -17,6 +17,7 @@
 #include "../../src/store/bench.h"
 #include "../../src/store/card_copy.h"
 #include "../../src/store/collection.h"
+#include "../../src/store/compaction.h"
 #include "../../src/store/files.h"
 #include "../../src/store/record.h"
 #include "fake_card.h"
@@ -86,7 +87,7 @@ Snapshot snap(const Collection& c) {
   Snapshot s;
   for (int i = 0; i < c.count(); ++i) {
     const Record& r = c.at(i);
-    s.rows.push_back(std::to_string(r.id) + " " + std::to_string(r.rev) + " " + r.body);
+    s.rows.push_back(std::to_string(r.id) + " " + std::to_string(r.rev) + " " + std::string(r.body));
   }
   return s;
 }
@@ -126,7 +127,7 @@ void test_formats() {
   r.fields = {{"due", "2026-12-01"}, {"done", "no"}};
   r.body = "Buy milk\nand eggs";
   r.hash = contentHash(r.fields, r.body);
-  const std::string card = cardText(r);
+  const std::string card(cardText(r));
   char want[400];
   std::snprintf(want, sizeof(want),
                 "id: 3f9a0c12\nv: 2\nrev: 4\nhash: %016llx\ncreated: 2026-11-29T22:32:05\n"
@@ -194,7 +195,7 @@ void test_save_and_load() {
   CHECK(logged("ui: store load app=memos records=3 deleted=0 damaged=0 torn=0 pending=3 "));
 
   // Unknown fields survive a round trip, in their order, as they are.
-  const std::vector<Field> fields = {{"due", "2026-12-01"}, {"x-future", "kept: as it is"}, {"done", ""}};
+  const Fields fields = {{"due", "2026-12-01"}, {"x-future", "kept: as it is"}, {"done", ""}};
   CHECK(again.put(1, 3, "T", fields, "body", stored) == 0 && stored);
   Collection third("memos", &f, env());
   third.load();
@@ -367,15 +368,42 @@ void test_compaction_and_deletes() {
   c.put(0, 1, "keep", {}, "keep", stored);
   c.put(0, 1, "edit", {}, big, stored);
   // Editing one record many times: its old entries pile up until they
-  // outweigh the current ones, then a save rewrites the file.
+  // outweigh the current ones. Compaction is then due, but no save does
+  // it: every save stays an append, and the rewrite waits for a quiet
+  // moment (compactIfDue: before sleep, or idle).
+  CHECK(!c.compactDue() && !c.compactIfDue("idle"));
   int rewrites = 0;
   for (int i = 0; i < 40; ++i) {
     c.put(2, 1, "edit", {}, big + std::to_string(i), stored);
     CHECK(stored);
     rewrites += std::string(c.lastWriteMode()) == "rewrite" ? 1 : 0;
   }
-  CHECK(rewrites >= 1);
-  CHECK(c.fileBytes() < 2 * kCompactMinDeadBytes + 4 * big.size());
+  CHECK(rewrites == 0 && c.compactDue());
+  CHECK(c.deadBytes() > kCompactMinDeadBytes && c.deadBytes() > c.liveBytes());
+  // A restart sees it due too.
+  {
+    Collection restarted("memos", &f, env());
+    restarted.load();
+    CHECK(restarted.compactDue() && restarted.deadBytes() == c.deadBytes());
+  }
+  lines.clear();
+  CHECK(c.compactIfDue("idle"));
+  CHECK(logged("ui: store save app=memos mode=rewrite why=idle records=2 "));
+  CHECK(!c.compactDue() && !c.compactIfDue("idle") && c.deadBytes() == 0);
+  CHECK(c.fileBytes() == kFileHeaderBytes + c.liveBytes());
+  CHECK(reload(f) == snap(c));
+  // A device that is never quiet: the dead entries grow until they pass
+  // the ceiling, far above due, and that save rewrites the file itself.
+  lines.clear();
+  rewrites = 0;
+  int saves = 0;
+  while (rewrites == 0 && saves < 1000) {
+    c.put(2, 1, "edit", {}, big + "/" + std::to_string(saves++), stored);
+    CHECK(stored);
+    rewrites += std::string(c.lastWriteMode()) == "rewrite" ? 1 : 0;
+  }
+  CHECK(rewrites == 1 && logged("mode=rewrite why=ceiling "));
+  CHECK(saves > 100 && c.deadBytes() == 0);
   CHECK(reload(f) == snap(c));
   // A deletion is a tombstone until its card copy is removed; a rewrite
   // then forgets it.
@@ -408,6 +436,48 @@ void test_compaction_and_deletes() {
   f.failAll = false;
   fourth.put(0, 1, "later", {}, "later", stored);
   CHECK(stored && reload(f).rows.size() == 3);
+}
+
+// When compaction runs: before sleep, or after a minute untouched, once per
+// quiet spell; never inside a save.
+void test_quiet_compaction() {
+  idCount = 0;
+  MemoryFiles f;
+  Collection c("memos", &f, env());
+  c.load();
+  bool stored;
+  const std::string big(1000, 'x');
+  c.put(0, 1, "keep", {}, "keep", stored);
+  c.put(0, 1, "edit", {}, big, stored);
+  const uint32_t edit = c.at(1).id;
+  auto edits = [&](int n) {
+    for (int i = 0; i < n; ++i) c.put(edit, 1, "edit", {}, big + std::to_string(i), stored);
+  };
+  edits(40);
+  CHECK(c.compactDue());
+  QuietCompaction q;
+  q.add(&c);
+  q.activity(1000);
+  // Not yet a minute; busy; then a minute untouched.
+  CHECK(q.idle(1000 + QuietCompaction::kIdleMs - 1, false) == 0 && c.compactDue());
+  CHECK(q.idle(1000 + QuietCompaction::kIdleMs, true) == 0 && c.compactDue());
+  lines.clear();
+  CHECK(q.idle(1000 + QuietCompaction::kIdleMs, false) == 1 && !c.compactDue());
+  CHECK(logged("mode=rewrite why=idle "));
+  CHECK(reload(f) == snap(c));
+  // Due again in the same quiet spell (no touch since): not tried twice.
+  edits(40);
+  CHECK(c.compactDue() && q.idle(1000 + 2 * QuietCompaction::kIdleMs, false) == 0);
+  // A touch starts a new spell.
+  q.activity(200000);
+  CHECK(q.idle(199999, false) == 0);  // read before the touch: not idle
+  CHECK(q.idle(200000 + QuietCompaction::kIdleMs, false) == 1 && !c.compactDue());
+  // Sleep compacts whatever is due, at once.
+  edits(40);
+  lines.clear();
+  CHECK(q.now("sleep") == 1 && logged("mode=rewrite why=sleep ") && !c.compactDue());
+  CHECK(q.now("sleep") == 0);
+  CHECK(reload(f) == snap(c));
 }
 
 // --- The card copy -------------------------------------------------------------
@@ -455,7 +525,7 @@ struct CopyRig {
   // record's file is.
   bool matches() const {
     for (int i = 0; i < memos.count(); ++i)
-      if (cardFile(memos.at(i).id) != cardText(memos.at(i))) return false;
+      if (cardFile(memos.at(i).id) != std::string(cardText(memos.at(i)))) return false;
     for (const Record& t : memos.tombstones())
       if (onCard(t.id)) return false;
     return true;
@@ -577,7 +647,7 @@ void test_catch_up() {
   Record older = r.memos.at(2);
   bool stored;
   r.memos.put(3, 1, "three", {}, "three, newer", stored);
-  const std::string olderText = cardText(older);
+  const std::string olderText(cardText(older));
   r.fake.files[r.path(3)].assign(olderText.begin(), olderText.end());
   // 4: this revision, edited on a computer: left alone, counted.
   std::string edited = r.cardFile(4);
@@ -604,8 +674,8 @@ void test_catch_up() {
   r.settle();
   CHECK(logged("ui: card catchup app=memos records=7 ok=1 written=1 replaced=1 finished=1 verified=3 removed=2 "
                "edited=1 left=2 foreign=1 failed=1 pending=1 mounted=1 "));
-  CHECK(!r.fake.files.count(r.path(1, true)) && r.cardFile(1) == cardText(r.memos.at(0)));
-  CHECK(r.cardFile(2) == cardText(r.memos.at(1)));
+  CHECK(!r.fake.files.count(r.path(1, true)) && r.cardFile(1) == std::string(cardText(r.memos.at(0))));
+  CHECK(r.cardFile(2) == std::string(cardText(r.memos.at(1))));
   CHECK(r.cardFile(3).find("three, newer") != std::string::npos);
   CHECK(r.cardFile(4) == edited);
   CHECK(!r.fake.files.count(r.path(5, true)) && r.onCard(5) && !r.onCard(6));
@@ -701,6 +771,9 @@ void test_pause_and_wake() {
 
 // --- The bench -----------------------------------------------------------------
 
+std::vector<std::string> heapSteps;
+void heapStep(const char* when) { heapSteps.push_back(when); }
+
 void test_bench() {
   CopyRig r;
   r.boot();
@@ -708,9 +781,16 @@ void test_bench() {
   const std::vector<uint8_t> memosBefore = r.files.files["memos.db"];
   const auto cardBefore = r.fake.files;
   lines.clear();
+  heapSteps.clear();
+  r.copy.setHeapProbe(heapStep);
   Env e = env();
-  const BenchReport b = runBench(r.files, 100, e, &r.copy);
+  const BenchReport b = runBench(r.files, 100, e, &r.copy, heapStep);
+  // The store part's heap lines come from the main loop; the card part's
+  // from the worker, after it.
+  CHECK((heapSteps == std::vector<std::string>{"bench_start", "bench_saves", "bench_done"}));
   r.settle();
+  CHECK((heapSteps ==
+         std::vector<std::string>{"bench_start", "bench_saves", "bench_done", "bench_card", "bench_end"}));
   CHECK(b.ran && b.n == 100 && b.loaded == 100 && b.removed);
   CHECK(logged("ui: bench start n=100 app=bench"));
   CHECK(logged("ui: bench save n=100 failed=0 rewrites=1 "));
@@ -722,6 +802,19 @@ void test_bench() {
   // The memos are as they were, in flash and on the card.
   CHECK(r.files.files["memos.db"] == memosBefore && r.files.files.size() == 1);
   CHECK(r.fake.files == cardBefore && r.fake.folders.count("/x4-pro-organizer/bench") == 0);
+  // With no card part, the bench ends with the store part; with no card
+  // in, when the card part finds none.
+  heapSteps.clear();
+  CHECK(runBench(r.files, 5, e, nullptr, heapStep).ran);
+  CHECK((heapSteps == std::vector<std::string>{"bench_start", "bench_saves", "bench_done", "bench_end"}));
+  CopyRig none(Mode::None);
+  none.boot();
+  none.copy.setHeapProbe(heapStep);
+  heapSteps.clear();
+  runBench(none.files, 5, e, &none.copy, heapStep);
+  none.settle();
+  CHECK(logged("ui: bench card skipped reason=no_card"));
+  CHECK((heapSteps == std::vector<std::string>{"bench_start", "bench_saves", "bench_done", "bench_end"}));
   CHECK(runBench(r.files, 0, e, nullptr).ran == false);
   CHECK(runBench(r.files, kBenchMax + 1, e, nullptr).ran == false);
   CHECK(r.fake.outsideCalls == 0);
@@ -736,6 +829,7 @@ int main() {
   test_damage();
   test_failed_writes();
   test_compaction_and_deletes();
+  test_quiet_compaction();
   test_copy_after_save();
   test_card_out_and_back();
   test_write_fails();

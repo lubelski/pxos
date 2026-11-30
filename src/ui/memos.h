@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "../store/collection.h"
@@ -101,6 +102,6 @@ class MemoBook {
 };
 
 // A memo's title: its first line.
-std::string memoTitle(const std::string& text);
+std::string memoTitle(std::string_view text);
 
 }  // namespace ui

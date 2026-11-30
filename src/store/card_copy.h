@@ -55,15 +55,18 @@
 
 #include "../storage/card.h"
 #include "collection.h"
+#include "memory.h"
 
 namespace store {
 
-// One record's file to write, or a deleted record's file to remove.
+// One record's file to write, or a deleted record's file to remove. Its
+// bytes, and the jobs' lists, are in bulk memory (memory.h): PSRAM on the
+// device, since a bench job holds every record's file at once.
 struct CopyItem {
   uint32_t id = 0, rev = 0;
   uint64_t hash = 0;
   bool deleted = false;
-  std::string text;  // the file's bytes
+  Text text;  // the file's bytes
 };
 
 // A Copy job is one batch of a round: a catch-up, or the copies waiting,
@@ -76,8 +79,8 @@ struct CardJob {
   bool full = false;   // a catch-up
   bool first = false;  // the round's first batch: list the folder
   bool last = false;   // its last: count what is left, log the round
-  std::vector<CopyItem> items;
-  std::vector<uint32_t> known;  // last batch of a catch-up: every id in the round
+  List<CopyItem> items;
+  List<uint32_t> known;  // last batch of a catch-up: every id in the round
 };
 
 struct CardResult {
@@ -125,8 +128,11 @@ class CardCopy {
   // The card as last seen, for Preferences > Storage; updated by service().
   const storage::CardStatus& cardStatus() const { return shown_; }
   // Writes N scratch records to /x4-pro-organizer/bench/, reads each back,
-  // then removes them and the folder, and logs the times (bench.h).
-  void benchCard(std::vector<CopyItem> items);
+  // then removes them and the folder, and logs the times (bench.h). Calls
+  // the heap probe (setHeapProbe) with "bench_card" after the writes and
+  // "bench_end" when the bench is over, from the worker.
+  void benchCard(List<CopyItem> items);
+  void setHeapProbe(HeapFn heap) { heap_ = heap; }
   // Held around every use of the card.
   std::mutex& lock() { return cardLock_; }
   // True while a job is queued or running.
@@ -151,7 +157,7 @@ class CardCopy {
   struct Round {
     Collection* c = nullptr;
     bool full = false;
-    std::vector<uint32_t> ids;
+    List<uint32_t> ids;
     size_t next = 0;
   };
 
@@ -179,6 +185,7 @@ class CardCopy {
 
   storage::Card& card_;
   LogFn log_;
+  HeapFn heap_ = nullptr;
   std::vector<Coll> colls_;
 
   // Shared between the main loop and the worker, under m_.

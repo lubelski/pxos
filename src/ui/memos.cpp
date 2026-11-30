@@ -85,7 +85,7 @@ bool decodeMemo(const uint8_t* in, size_t len, Memo& out) {
 int seedMemoCount() { return kSeedCount; }
 const char* seedMemoText(int i) { return kSeeds[i]; }
 
-std::string memoTitle(const std::string& text) { return text.substr(0, text.find('\n')); }
+std::string memoTitle(std::string_view text) { return std::string(text.substr(0, text.find('\n'))); }
 
 MemoBook::MemoBook(store::Collection* memos, RecordStore* legacy, store::LogFn log)
     : own_("memos", nullptr), memos_(memos ? memos : &own_), legacy_(legacy), log_(log) {}
@@ -174,7 +174,7 @@ void MemoBook::migrate(LoadReport& r) {
     readBack = cr.usable && cr.existed;
     for (size_t i = 0; readBack && i < old.size(); ++i) {
       const int at = check.indexOf(old[i].id);
-      if (at < 0 || check.at(at).body != old[i].text) continue;
+      if (at < 0 || std::string_view(check.at(at).body) != old[i].text) continue;
       ++r.legacyVerified;
       if (legacy_->remove(oldNames[i])) ++r.legacyRemoved;
     }

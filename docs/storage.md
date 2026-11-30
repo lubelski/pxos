@@ -15,13 +15,15 @@ store leaves room for them (see "What comes next").
 |---|---|---|
 | Records | `src/store/record.h` | A record's parts, ids, the content hash, and the card file's format: writing it, and reading its header back. |
 | Collections | `src/store/collection.h` | One app's records in one file in flash: loading, saving, deleting, compaction. |
+| Memory | `src/store/memory.h` | Where records' text and the store's tables live: PSRAM on the device (see "Memory"). |
+| When compaction runs | `src/store/compaction.h` | Before sleep, or after a minute untouched; never inside a save. |
 | Files in flash | `src/store/files.h`, `src/main.cpp` (`LittleFsStoreFiles`) | The folder `/store` in the data partition's littlefs. `MemoryFiles` stands in for it in the tests. |
 | The card copy | `src/store/card_copy.h` | What to copy and when (the main loop), and the card I/O (the worker). |
 | The worker | `src/store/card_worker.h`, `card_worker_esp32.cpp`, `sim/card_worker.cpp` | A FreeRTOS task on the device; the main loop in the simulator. |
 | The bench | `src/store/bench.h` | The measurement, run over serial. |
 | Memos on it | `src/ui/memos.h` | `MemoBook`, and moving the old memo files in. |
 | Preferences > Storage | `src/ui/app.cpp` (`drawStorage`), `src/ui/storage.h` | Each app's records and the card copy's state. |
-| Tests | `test/host/test_store.cpp`, `test_ui.cpp`, `sim/scenarios/ui-card-copy-*.txt`, `ui-migrate.txt`, `ui-bench.txt` | |
+| Tests | `test/host/test_store.cpp`, `test_store_memory.cpp`, `test_ui.cpp`, `sim/scenarios/ui-card-copy-*.txt`, `ui-migrate.txt`, `ui-bench.txt` | |
 
 Everything in `src/store/` but the worker's task is plain C++, and runs in
 the host tests and the simulator unchanged.
@@ -86,18 +88,49 @@ Integers are little-endian. Loading reads the whole file once, in order; the
 entry with the highest sequence number for an id is its state.
 
 **How a save is written: appended.** A save adds one entry, about the
-record's size, to the end of the file. When the entries that are no longer
-current (older revisions, deletions already copied, card marks) are more
-than the current ones and at least 16 KB, the next save writes the file
-whole instead: to `memos.db.tmp`, then renamed over `memos.db`
-(compaction). Why append: a save then costs about one record, whatever the
-size of the store, where rewriting the whole file costs the whole store
-every time, and the probe measured littlefs writing at roughly 100 ms per
-small file created. Appending is safe on littlefs, which commits a file
-when it is closed: the probe's 40 resets in the middle of saves left every
-file whole, old or new. The bench times both ways on the device, so the
-choice can be checked (below). Saves happen on Done, when a memo is left,
-on a delete and before sleep, never on a keypress.
+record's size, to the end of the file. Why append: a save then costs about
+one record, whatever the size of the store, where rewriting the whole file
+costs the whole store every time, and the probe measured littlefs writing
+at roughly 100 ms per small file created. Appending is safe on littlefs,
+which commits a file when it is closed: the probe's 40 resets in the
+middle of saves left every file whole, old or new. Saves happen on Done,
+when a memo is left, on a delete and before sleep, never on a keypress.
+
+**Compaction: before sleep, or after a minute untouched.** The entries
+that are no longer current (older revisions, deletions already copied,
+card marks) pile up. Once they are more than the current ones and at least
+16 KB, compaction is due: the file is written whole, to `memos.db.tmp`,
+then renamed over `memos.db`. That costs the whole store: the bench
+measured 274 ms for 100 records and 1,386 ms for 500 on the device (main
+at `d372e53`), against a median save of 33 ms. Until this build, the save
+that crossed the line did it, so one Done in many stalled for over a
+second. Now no save does. Compaction runs:
+
+- **before sleep**, after the sleep screen is drawn, for the power button
+  and Auto-sleep alike. The person has just put the device down; the
+  sleep only starts that much later, and nothing on screen waits on it.
+- **after a minute with no touch or button**, when nothing is drawing or
+  refreshing. This is for a device that does not sleep on its own:
+  Auto-sleep set to Never, or charging, which holds sleep off. It is tried
+  once per quiet spell, so a rewrite that fails is not retried until the
+  device has been used.
+
+Why these moments and not the others: a rewrite in the background would
+mean a second task writing to littlefs while the main loop saves, with
+locks around the collections that today only the main loop touches, and a
+new way for a save to race a rename. Idle alone would miss a device that
+is put down and sleeps after 1 minute; sleep alone would miss one that
+never sleeps. Both are on the main loop, between saves, so crash safety is
+the rewrite's own: the old file stays whole until the new one is renamed
+over it (below). The cost: at 500 records a touch that lands in the
+1.4 s of an idle compaction waits for it, or is missed, as a touch during
+a blocking refresh is.
+
+Three cases still rewrite inside a save, as before: the file's first
+write, a file whose last append was torn, and a ceiling far above "due"
+(dead entries more than 4 times the current ones and at least 256 KB), so
+a device that is never quiet and never sleeps still has a file of bounded
+size. The log line names each (`why=`, under "Log lines").
 
 **When something goes wrong:**
 
@@ -301,13 +334,15 @@ made up.
 |---|---|
 | `ui: store load app=memos records=9 deleted=0 damaged=0 torn=0 pending=0 bytes=1536 ms=12 reason=none` | Each app's file read at boot. `pending`: copies waiting. `reason`: `none`, `new`, `adopted_tmp`, `unavailable`, `read_failed`, `bad_header`, `newer_version`, `tmp_damaged`. |
 | `ui: store save app=memos mode=append entries=1 bytes=180 file_bytes=4021 ms=85 ok=1` | Each save appended. `entries` counts the record and any card marks written with it. |
-| `ui: store save app=memos mode=rewrite why=compact records=9 bytes=1536 ms=310 ok=1` | Each save that rewrote the file. `why`: `new` (the first), `compact`, `torn`, `create`, `asked`. |
+| `ui: store save app=memos mode=rewrite why=sleep records=9 bytes=1536 ms=310 ok=1` | Each rewrite of the file. `why`: `sleep` and `idle` (compaction at those moments), `new` (the first write), `torn`, `ceiling` (a save past the ceiling), `create`, `asked` (the bench). |
 | `ui: memos migrate found=... moved=... verified=... removed=...` | The first boot on old memo files. |
 | `ui: card copy app=memos id=0000000a rev=2 written=1 verified=1 pending=0 ms=96` | Each file written after a save. |
 | `ui: card copy app=memos skipped=2 reason=no_card` | A job that found no card (or `refused`: two failed writes). |
 | `ui: card catchup app=memos records=10 ok=8 written=0 replaced=1 finished=0 verified=1 removed=1 edited=0 left=0 foreign=0 failed=0 pending=0 mounted=1 ms=410` | Each full catch-up, counted as in the table above. |
 | `ui: card worker started=1 core=0 stack=12288` | Boot. |
-| `ui: heap when=boot free=... min_free=... psram_free=...` | Boot and around the bench. Device only. |
+| `ui: heap when=boot free=... min_free=... psram_free=...` | Boot, and the bench's steps (below). Device only. |
+| `ui: bench heap start_free=... low_free=... most_used=...` | The end of a bench: free internal RAM at its start, the lowest during it, and the difference. Device only. |
+| `ui: bench refused reason=busy` | A bench typed while one runs (its card part included). |
 
 ## The bench
 
@@ -329,14 +364,28 @@ ui: command bench n=100
 ui: heap when=bench_start free=... min_free=... psram_free=...
 ui: bench start n=100 app=bench
 ui: bench save n=100 failed=0 rewrites=1 total_ms=... min_ms=... median_ms=... max_ms=... last_ms=... file_bytes=...
+ui: heap when=bench_saves ...
 ui: bench rewrite n=100 ok=1 bytes=... ms=...
 ui: bench load n=100 records=100 damaged=0 bytes=... ms=...
 ui: bench card queued
 ui: bench done n=100 store_removed=1
 ui: heap when=bench_done ...
 ui: bench card n=100 written=100 verified=100 failed=0 ms=... per_file_ms=... max_ms=...
+ui: heap when=bench_card ...
 ui: bench card cleanup removed=100 left=0 folder_removed=1 ms=...
+ui: heap when=bench_end ...
+ui: bench heap start_free=... low_free=... most_used=...
 ```
+
+The heap lines come at the bench's start, after the saves (every record
+saved and held), when the store part is done, after the card copy (every
+record's file written, all still held) and at the end. From the start the
+heap tracks its lowest free internal RAM for the bench alone
+(`heap_caps_monitor_local_minimum_free_size_start`), so each line's
+`min_free` is the bench's own low so far, not the lowest since boot, and
+`ui: bench heap` gives that low at the end. The card part's two lines come
+from the worker; other lines may fall between them. A second `bench` while
+one runs is refused.
 
 `rewrites=1` is the file's first write. The save times are the append
 path; `bench rewrite` is what one compaction of N records costs. The screen
@@ -344,6 +393,58 @@ does not respond while the saves run (seconds at 500). It never opens
 another app's file, and on the card it touches only its own folder; the
 host test and the simulator check that the memos' files in flash and on
 the card are unchanged after it.
+
+## Memory
+
+**What held internal RAM.** On the device, malloc puts every block of
+4 KB or less in internal RAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` is
+4096 in the Arduino core's build) and only larger ones in PSRAM; when
+internal RAM runs out, small blocks fall back to PSRAM. A record's body,
+its title when longer than a short string holds, each node of the
+collection's table of entry sizes, each node of the table a load builds,
+and each card file's bytes in a copy job were all small blocks. So
+everything that grows with the records sat in internal RAM, with 8 MB of
+PSRAM beside it. Task stacks do not grow with the records, and the bench
+allocates nothing else of size.
+
+The bench made it worst, because at the end of its store part three
+copies of the N records are held at once: the collection it saved into,
+the one it loaded back, and the N card files queued for the worker.
+Measured on the device (main at `d372e53`): at 100 records, free internal
+RAM fell to 168,780 bytes; at 500, to 2,432, with 6,999,372 bytes of
+PSRAM free.
+
+`test/host/test_store_memory.cpp` counts every allocation on the host by
+the device's rule and attributes the peak (a 64-bit build, so its sizes are
+somewhat larger than the device's):
+
+| Bench | Internal RAM held at its peak, before | After |
+|---|---|---|
+| 100 records | 119 KB | 4 KB |
+| 500 records | 578 KB | 4 KB |
+
+Before, at 500: 176 KB after the saves (the collection saved into), 578 KB
+when the store part is done (that, the loaded copy, and the queued card
+files). Outside the bench, a boot's load of 500 memos of 300 bytes held
+172 KB of internal RAM for as long as the device ran, and needed 262 KB at
+the load's peak; after, none. (All host numbers.) The new heap lines will
+give the device's own. The 4 KB that remains is one block the card copy's job queue
+keeps (a `std::deque` chunk; 4 KB is the host library's size for it).
+
+**The seam.** The store's strings and containers (`store::Text`, `List`,
+`Map`) take their blocks through `BulkAllocator` (`src/store/memory.h`),
+which calls a function set once at boot. The device sets one that asks
+for PSRAM and falls back to internal RAM only if PSRAM is full or missing
+(`src/main.cpp`, `storeAlloc`); the host tests and the simulator keep
+`std::malloc`. The store stays plain C++: the types are the same in every
+build. A record's title and body are `store::Text`, which converts to
+`std::string_view`, so code outside the store reads them much as before:
+`s = record.body` and `std::string(record.body)` work, and a comparison
+with a `std::string` goes through `std::string_view`.
+
+What the store still puts in internal RAM: the short-lived buffers of one
+save and of one card file read back, and the job queue's block. Every
+block larger than 4 KB went to PSRAM before and still does.
 
 ## What comes next
 
@@ -364,9 +465,12 @@ seams for them:
 - None of this has run on the device. The host tests and the simulator run
   the same code over model flash and a model card; timings there are made
   up.
-- Every app's records are held in memory, as Memos was before: about 150 KB
-  of internal RAM for 500 memos of 300 bytes, since small allocations go to
-  internal RAM, not PSRAM. The bench's heap lines show how much is left.
+- Every app's records are held in memory, in PSRAM on the device (see
+  "Memory"). 500 memos of 300 bytes take a few hundred KB of its 8 MB.
+  The bench's heap lines show internal RAM, which they no longer use.
+- A touch that lands while an idle compaction runs (1.4 s at 500 records,
+  after a minute untouched) waits for it, or is missed, as during a
+  blocking refresh.
 - "Hundreds" of records per app is the case designed for. At thousands, a
   boot reads a larger file and a catch-up reads every card file; both grow
   with the count.
@@ -394,19 +498,32 @@ In this order:
 3. **A save.** Edit a memo and press Done. Note the `ui: store save
    mode=append ... ms=` and `ui: card copy ... ms=` lines, and whether
    typing or the refresh stuttered while the card file was written.
-4. **The bench.** `bench 100`, then `bench 500`. Report the save median and
-   maximum, the rewrite and load times, the card's `per_file_ms`, and the
-   heap lines. These decide whether appending was the right call and where
-   compaction's threshold should sit.
-5. **Card out and back.** Take the card out, edit a memo, delete one:
+4. **The bench.** `bench 100`, then `bench 500`, waiting for each one's
+   `ui: bench heap` line. Report the save median and maximum, the rewrite
+   and load times, the card's `per_file_ms`, the five `ui: heap` lines and
+   `ui: bench heap`. At 500, `low_free` should stay well above 100 KB
+   (it was 2,432 bytes before the store moved to PSRAM), and
+   `psram_free` should fall by roughly the store's size instead. Compare
+   the save and load times with the earlier run (save median 33 ms, load
+   163 ms at 500): PSRAM is slower than internal RAM, which should not show
+   at this size.
+5. **Compaction off Done.** Edit one long memo and press Done many times
+   (about 40 for a memo of a few hundred bytes, until the dead entries
+   pass 16 KB): every `ui: store save` line says `mode=append`, none
+   `why=compact`. Then leave it a minute untouched: one
+   `ui: store save ... mode=rewrite why=idle` line, and a tap right after
+   it is answered. Or press the power button instead: the line says
+   `why=sleep`, after the `ui: sleep` line. After the next boot the memos
+   are all there.
+6. **Card out and back.** Take the card out, edit a memo, delete one:
    Preferences > Storage shows "2 waiting" and "No card". Put it back and
    tap Test card: the panel goes to "Up to date"; the deleted memo's file is
    gone from the card.
-6. **Sleep and wake.** Press the power button, wake it: the panel says the
+7. **Sleep and wake.** Press the power button, wake it: the panel says the
    card is Ready again shortly after the screen is up, with no wait before
    the screen. A memo edited just before sleep has its file on the card
    after the wake.
-7. **A reset in the middle of a save** (USB reset while pressing Done
+8. **A reset in the middle of a save** (USB reset while pressing Done
    repeatedly): every boot's store load should say `damaged=0`; `torn=1`
    would mean an append was cut, and the next save's line should then say
    `mode=rewrite why=torn`.

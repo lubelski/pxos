@@ -68,24 +68,24 @@ CardHeader notOurs(const CardHeader& h) {
 
 }  // namespace
 
-bool reservedKey(const std::string& key) {
+bool reservedKey(std::string_view key) {
   for (const char* r : kReserved)
     if (key == r) return true;
   return false;
 }
 
-bool validFieldKey(const std::string& key) {
+bool validFieldKey(std::string_view key) {
   if (key.empty() || key.size() > 32 || reservedKey(key)) return false;
   for (char c : key)
     if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return false;
   return true;
 }
 
-bool validFieldValue(const std::string& value) {
-  return value.size() <= 1000 && value.find_first_of("\r\n") == std::string::npos;
+bool validFieldValue(std::string_view value) {
+  return value.size() <= 1000 && value.find_first_of("\r\n") == std::string_view::npos;
 }
 
-uint64_t contentHash(const std::vector<Field>& fields, const std::string& body) {
+uint64_t contentHash(const Fields& fields, std::string_view body) {
   uint64_t h = kFnvOffset;
   for (const Field& f : fields) {
     h = fnv(h, f.key.data(), f.key.size());
@@ -117,10 +117,10 @@ void formatTime(int64_t seconds, char* out, size_t len) {
   std::snprintf(out, len, "%04d-%02d-%02dT%02d:%02d:%02d", t.year, t.month, t.day, t.hour, t.minute, t.second);
 }
 
-std::string cardText(const Record& r) {
+Text cardText(const Record& r) {
   char line[64], id[9];
   formatId(r.id, id);
-  std::string out;
+  Text out;
   out.reserve(160 + r.body.size());
   std::snprintf(line, sizeof(line), "id: %s\n", id);
   out += line;
@@ -183,7 +183,7 @@ CardHeader parseCardFile(const uint8_t* p, size_t n) {
     if (!colon) return notOurs(h);
     const size_t klen = static_cast<size_t>(static_cast<const char*>(colon) - line);
     if (klen + 1 >= len || line[klen + 1] != ' ') return notOurs(h);
-    const std::string key(line, klen);
+    const std::string_view key(line, klen);
     const char* value = line + klen + 2;
     const size_t vlen = len - klen - 2;
     if (first) {

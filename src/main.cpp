@@ -9,7 +9,9 @@
 // never formatted unless blank), checks the microSD card at boot within a
 // time limit (storage/card.h), copies every record to the card as a
 // plain-text file from a task of its own (store/card_copy.h,
-// store/card_worker.h), runs the store's bench when asked over serial
+// store/card_worker.h), keeps the store's records in PSRAM
+// (store/memory.h) and compacts its files before sleep or when idle
+// (store/compaction.h), runs the store's bench when asked over serial
 // ("bench 100"), restarts the device when Preferences > Storage asks, and
 // sleeps: on a
 // press of the power button or after the Auto-sleep time, light sleep
@@ -32,6 +34,13 @@
 
 #include <x4_build_id.h>  // X4_BUILD_ID: generated at build time, "sim" in the simulator
 
+#include <atomic>
+#include <cstring>
+
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
+
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_system.h"
@@ -46,7 +55,9 @@
 #include "store/card_copy.h"
 #include "store/card_worker.h"
 #include "store/collection.h"
+#include "store/compaction.h"
 #include "store/files.h"
+#include "store/memory.h"
 #include "ui/app.h"
 #include "ui/config.h"
 #include "ui/records.h"
@@ -262,6 +273,20 @@ store::Env storeEnv() {
   return e;
 }
 store::Collection memos("memos", &storeFiles, storeEnv());
+// Compaction at a moment nobody is waiting on: before sleep, or after a
+// minute without a touch (store/compaction.h).
+store::QuietCompaction quietCompaction;
+
+// Where the store keeps its records' text and tables (store/memory.h):
+// PSRAM, so that what grows with the records leaves internal RAM alone.
+// Internal RAM only if PSRAM is full or missing. free() takes a block from
+// either.
+#ifdef ESP_PLATFORM
+void* storeAlloc(size_t bytes) {
+  void* p = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : malloc(bytes);
+}
+#endif
 
 // The data partition as the mount policy sees it: found through the
 // partition table by its label, its raw bytes read with esp_partition, and
@@ -542,9 +567,10 @@ void applyQueued(uint32_t now, bool ahead) {
 // What Preferences > Storage last showed of the card copy (loop()).
 int shownStorageState = -1;
 
-// Free memory, for the bench and the boot: internal RAM (where small
-// allocations such as each record's text go), its low-water mark, and
-// PSRAM. Device only: the simulator has no such numbers.
+// Free memory, for the bench and the boot: internal RAM (where malloc puts
+// every block of 4 KB or less), its low-water mark, and PSRAM. During a
+// bench, min_free is the lowest since the bench started; otherwise since
+// boot. Device only: the simulator has no such numbers.
 void logHeap(const char* when) {
 #ifdef ESP_PLATFORM
   Serial.printf("ui: heap when=%s free=%lu min_free=%lu psram_free=%lu\n", when,
@@ -553,6 +579,40 @@ void logHeap(const char* when) {
 #else
   (void)when;
 #endif
+}
+
+// A bench from its start to the end of its card part, which runs in the
+// worker after the command returns. A second "bench" waits for it.
+std::atomic<bool> benchRunning{false};
+#ifdef ESP_PLATFORM
+uint32_t benchStartFree = 0;
+#endif
+
+// The bench's heap lines (store/bench.h): at its start, after the saves,
+// when the store part is done, after the card copy, and at the end. From
+// the start, the heap tracks its lowest free internal RAM for the bench
+// alone, so every line's min_free is the bench's own low so far; the end
+// logs that low as `ui: bench heap`. Called from the main loop and, for the
+// card part, from the card copy's worker.
+void benchHeap(const char* when) {
+  const bool start = std::strcmp(when, "bench_start") == 0, end = std::strcmp(when, "bench_end") == 0;
+#ifdef ESP_PLATFORM
+  if (start) {
+    benchStartFree = ESP.getFreeHeap();
+    heap_caps_monitor_local_minimum_free_size_start();
+  }
+  logHeap(when);
+  if (end) {
+    const uint32_t low = ESP.getMinFreeHeap();
+    heap_caps_monitor_local_minimum_free_size_stop();
+    Serial.printf("ui: bench heap start_free=%lu low_free=%lu most_used=%lu\n",
+                  static_cast<unsigned long>(benchStartFree), static_cast<unsigned long>(low),
+                  static_cast<unsigned long>(benchStartFree > low ? benchStartFree - low : 0));
+  }
+#else
+  (void)start;
+#endif
+  if (end) benchRunning = false;
 }
 
 char commandLine[48];
@@ -567,9 +627,13 @@ void runCommand(const char* line) {
       Serial.printf("ui: bench refused reason=no_storage\n");
       return;
     }
-    logHeap("bench_start");
-    store::runBench(storeFiles, n, storeEnv(), &cardCopy);
-    logHeap("bench_done");
+    if (benchRunning) {
+      Serial.printf("ui: bench refused reason=busy\n");
+      return;
+    }
+    benchRunning = true;
+    const store::BenchReport rep = store::runBench(storeFiles, n, storeEnv(), &cardCopy, benchHeap);
+    if (!rep.ran) benchRunning = false;
     return;
   }
   Serial.printf("ui: command unknown line=\"%s\"\n", line);
@@ -681,6 +745,7 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
   armed = false;
   show(app->wake(millis(), clock));
   autoSleep.activity(millis());
+  quietCompaction.activity(millis());
   if (!refreshing()) logWake(millis());
   cardCopy.resume();
   cardCopy.woke();
@@ -733,8 +798,11 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   drawFrame(ui::Refresh::Full, false);
   refreshPanel(true);
   drawn = Drawn{};
-  // Card copies made since the last save are marked in flash, and the
-  // copy stops after the file in hand; what is left waits for the wake.
+  // A compaction that is due runs now, with the sleep screen up and
+  // nobody waiting (store/compaction.h). Card copies made since the last
+  // save are marked in flash, and the copy stops after the file in hand;
+  // what is left waits for the wake.
+  quietCompaction.now("sleep");
   memos.flush();
   cardCopy.pause();
   power::board::railsOff();
@@ -758,6 +826,10 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
 void setup() {
   BoardConfig::holdPowerRails();
   Serial.begin(115200);
+#ifdef ESP_PLATFORM
+  // Before any record is loaded (store/memory.h).
+  store::setBulkMemory(storeAlloc, free);
+#endif
 
   // A wake from deep sleep goes back to where the organizer was, from the
   // record kept in RTC memory, and skips the boot's card check: the card
@@ -799,6 +871,9 @@ void setup() {
   // load itself does not count as a change to copy.
   cardCopy.add(&memos, "Memos");
   cardCopy.booted();
+  cardCopy.setHeapProbe(benchHeap);
+  quietCompaction.add(&memos);
+  quietCompaction.activity(millis());
   logHeap("boot");
   if (resumed) cardCopy.woke();
   startCardWorker(cardCopy);
@@ -861,10 +936,13 @@ void loop() {
     sleepHeldMs = heldMs;
   }
 
-  // Any touch or button starts auto-sleep's wait again.
+  // Any touch or button starts auto-sleep's wait again, and idle
+  // compaction's.
   if (input.wasHomeKeyTapped() || input.wasPressed(InputManager::BTN_UP) || input.wasPressed(InputManager::BTN_DOWN) ||
-      input.wasTouchPressed() || input.isTouchPressed() || powerButton.down())
+      input.wasTouchPressed() || input.isTouchPressed() || powerButton.down()) {
     autoSleep.activity(now);
+    quietCompaction.activity(now);
+  }
   // So does charging: unplugged, the device waits the whole time again.
   const bool nowCharging = power::board::charging();
   if (nowCharging != charging) {
@@ -975,6 +1053,9 @@ void loop() {
   if (sleepPending && !busy && !powerButton.down()) {
     sleepPending = false;
     sleepNow(sleepCause, sleepPress, sleepHeldMs);
+  } else if (!sleepPending) {
+    // A minute untouched, and not about to sleep (which compacts anyway).
+    quietCompaction.idle(now, busy || powerButton.down());
   }
 
   if (now - lastHeartbeatMs >= kHeartbeatMs) {

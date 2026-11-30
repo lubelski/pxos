@@ -3,7 +3,8 @@
 # (test_probe), the refresh probe's (test_refresh_probe), the organizer
 # shell's (test_ui), the microSD card checks' and the data partition's mount
 # policy (test_storage), the record store's and its card copy's
-# (test_store), the power button's and sleep's (test_power) and the storage
+# (test_store), where the store's memory goes (test_store_memory, built
+# without the sanitizers since it counts operator new), the power button's and sleep's (test_power) and the storage
 # and clock probe's (test_storage_probe). With an argument, also
 # writes their screens as portrait PNGs into that folder. Never talks to a
 # device.
@@ -22,6 +23,8 @@ c++ $FLAGS -o "$OUT/test_ui" test/host/test_ui.cpp src/probe/render.cpp src/ui/a
   src/ui/text.cpp src/ui/keyboard.cpp src/storage/card.cpp $STORE
 c++ $FLAGS -o "$OUT/test_storage" test/host/test_storage.cpp src/storage/card.cpp src/storage/data_mount.cpp
 c++ $FLAGS -o "$OUT/test_store" test/host/test_store.cpp src/storage/card.cpp src/ui/records.cpp $STORE
+c++ -std=c++20 -O1 -Wall -Wextra -Werror -o "$OUT/test_store_memory" test/host/test_store_memory.cpp \
+  src/storage/card.cpp src/ui/records.cpp $STORE
 c++ $FLAGS -o "$OUT/test_power" test/host/test_power.cpp src/power/power.cpp
 c++ $FLAGS -o "$OUT/test_storage_probe" test/host/test_storage_probe.cpp src/storage_probe/records.cpp \
   src/storage_probe/store_tests.cpp src/storage_probe/fat_check.cpp src/storage_probe/rtc.cpp \
@@ -37,6 +40,8 @@ echo "test_storage:"
 "$OUT/test_storage"
 echo "test_store:"
 "$OUT/test_store"
+echo "test_store_memory:"
+"$OUT/test_store_memory"
 echo "test_power:"
 "$OUT/test_power"
 echo "test_storage_probe:"

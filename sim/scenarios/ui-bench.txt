@@ -1,6 +1,7 @@
 # The store's bench over serial: "bench 100" fills a scratch collection,
 # times its saves, a rewrite and a cold load, copies its files to the card
-# in the background, and deletes it all. The memos are not touched. Run by
+# in the background, and deletes it all. The memos are not touched. A
+# second bench typed while one runs is refused. Run by
 # x4sim with --flash-dir and --card-dir.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 0:WAIT:^ui: card catchup app=memos records=9 
@@ -14,6 +15,11 @@
 0:WAIT:^ui: bench card cleanup removed=100 left=0 folder_removed=1 
 200:SERIAL:bench 0
 0:WAIT:^ui: bench refused n=0 
+# A second bench while one runs is refused, and the first finishes.
+200:SERIAL:bench 5
+0:SERIAL:bench 5
+0:WAIT:^ui: bench refused reason=busy
+0:WAIT:^ui: bench card cleanup removed=5 left=0 folder_removed=1 
 200:SERIAL:hello
 0:WAIT:^ui: command unknown line="hello"
 0:QUIT
