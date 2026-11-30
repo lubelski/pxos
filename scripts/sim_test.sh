@@ -150,14 +150,26 @@ done
 runin storage-gray4 x4sim-gray ui-storage
 same storage-gray4/storage.png ui-gray4-storage-fat32.png
 same storage-gray4/storage-tested.png ui-gray4-storage-fat32-tested.png
+# Cards that would hold boot up: the check gives up at its 2 s limit.
+runin storage-stall x4sim ui-storage --sd-card stall
+runin storage-slow-fat x4sim ui-storage --sd-card slow-fat
+same storage-slow-fat/storage.png ui-mono-storage-slow-fat.png
+# Restart in Preferences > Storage ends the run the way the device restarts.
+runin mono x4sim ui-restart
+same mono/restart-alert.png ui-mono-storage-restart-alert.png
+# A data partition that is not blank and does not mount is left alone.
+runin unreadable x4sim ui-storage-unreadable --flash-unreadable
+same unreadable/unreadable-alert.png ui-mono-storage-unreadable-alert.png
 runin blocking x4sim-blocking ui-tap-during-refresh
 # Late in ui-memo-new-delete, Gray4's longer refreshes have moved the clock
 # in the device bar on to 9:42, so these two are compared in Mono only.
 same mono/memo-menu-record.png ui-mono-memo-menu-record.png
 same mono/memo-delete-alert.png ui-mono-memo-delete-alert.png
-# Memos survive a restart: two runs on one simulated flash partition.
+# Memos survive a restart: two runs on one simulated flash partition, with
+# Restart from Preferences between them.
 rm -rf "$OUT/mono/flash"
 runin mono x4sim ui-memo-persist-1 --flash-dir "$OUT/mono/flash"
+runin persist x4sim ui-restart --flash-dir "$OUT/mono/flash"
 runin mono x4sim ui-memo-persist-2 --flash-dir "$OUT/mono/flash"
 # Typing fast while the panel refreshes, in the background and blocking.
 runin mono x4sim ui-fast-typing
@@ -229,18 +241,43 @@ count blocking/ui-tap-during-refresh.err 'quit full_refreshes=1 fast_refreshes=4
 # The card at boot, and Test card. A check that finds no usable card is
 # made again by Test card, so those runs log two "ui: sd present" lines.
 count mono/ui-launcher.log '^ui: sd present=1 mount=ok reason=none fs=FAT32 ' 1
-count storage-fat32/ui-storage.log '^ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=30425 free_mb=29196 root_entries=3 mount_ms=273 card_mb=30436 attempts=1 err=0x0$' 1
+count storage-fat32/ui-storage.log '^ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=30425 free_mb=29196 root_entries=3 mount_ms=273 card_mb=30436 attempts=1 err=0x0 gave_up=none$' 1
 count storage-fat32/ui-storage.log '^ui: sd test pass=1 reason=none bytes=65536 write_ms=165 read_ms=55 write_kbps=387 read_kbps=1163$' 1
-count storage-none/ui-storage.log '^ui: sd present=0 mount=fail reason=no_card fs=none .* attempts=4 ' 2
+count storage-none/ui-storage.log '^ui: sd present=0 mount=fail reason=no_card fs=none .* attempts=4 err=0x0 gave_up=attempts$' 2
 count storage-none/ui-storage.log '^ui: sd test pass=0 reason=no_card ' 1
 count storage-exfat/ui-storage.log '^ui: sd present=1 mount=fail reason=exfat_unsupported fs=exFAT ' 2
 count storage-exfat/ui-storage.log '^ui: sd test pass=0 reason=not_mounted ' 1
-count storage-read-fail/ui-storage.log '^ui: sd present=1 mount=fail reason=read_failed .* attempts=4 err=0x107$' 2
+count storage-read-fail/ui-storage.log '^ui: sd present=1 mount=fail reason=read_failed .* attempts=4 err=0x107 gave_up=attempts$' 2
 count storage-read-fail/ui-storage.log '^ui: sd test pass=0 reason=not_mounted ' 1
 count storage-write-fail/ui-storage.log '^ui: sd present=1 mount=ok ' 2
 count storage-write-fail/ui-storage.log '^ui: sd test pass=0 reason=write ' 1
 # A run without Test card checks the card once, at boot.
 count mono/ui-launcher.log '^ui: sd ' 1
+# A card that never finishes initializing: one attempt, then the limit.
+# Test card checks it again, under the same limit.
+count storage-stall/ui-storage.log '^ui: sd present=0 mount=fail reason=no_card fs=none .* mount_ms=1701 .* attempts=1 err=0x107 gave_up=time$' 2
+count storage-stall/ui-storage.log '^ui: sd test pass=0 reason=no_card ' 1
+# A free-space count cut at the limit: mounted, size not read; Test card
+# runs without the limit and passes.
+count storage-slow-fat/ui-storage.log '^ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=0 free_mb=0 root_entries=-1 mount_ms=2000 .* gave_up=time$' 1
+count storage-slow-fat/ui-storage.log '^ui: sd test pass=1 ' 1
+
+# The data partition (partitions.csv). A fresh one is erased flash: read
+# through, formatted, mounted. One that mounts is used as it is.
+count mono/ui-launcher.log '^ui: storage blank_check blank=1 read_ok=1 scanned=12402688 size=12402688 first_data=0x0 ' 1
+count mono/ui-launcher.log '^ui: storage formatted reason=blank$' 1
+count mono/ui-launcher.log '^ui: storage mount=ok formatted=1 memo_dir=1 total=12402688 used=[0-9]+ reason=formatted_blank partition=data offset=0x410000 size=0xbd4000$' 1
+count mono/ui-launcher.log '^ui: flash app=app0 app_offset=0x10000$' 1
+count mono/ui-memo-persist-2.log '^ui: storage blank_check' 0
+count mono/ui-memo-persist-2.log '^ui: storage mount=ok formatted=0 memo_dir=1 .* reason=none ' 1
+# Not blank, does not mount: nothing formatted (x4sim would exit 5), the
+# alert, memos in memory only.
+count unreadable/ui-storage-unreadable.log '^ui: storage formatted' 0
+count unreadable/ui-storage-unreadable.log '^ui: memo saved' 0
+# Restart: the dialog's close is shown, then the device restarts.
+count mono/ui-restart.log '^ui: restart$' 1
+count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=8 async_refreshes=9$' 1
+count persist/ui-restart.err ' restart ' 1
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s). Output in $OUT"

@@ -123,6 +123,10 @@ const CardStatus& Card::check() {
   CardStatus s;
   s.checked = true;
   const uint32_t t0 = d_.nowMs();
+  // Every driver call from here on gives up at the limit.
+  d_.setDeadline(t0 + kCheckLimitMs);
+  const auto elapsed = [&] { return d_.nowMs() - t0; };
+  bool outOfTime = false;
   uint8_t sector[kSectorBytes];
   if (!d_.begin()) {
     s.reason = "host_failed";
@@ -131,12 +135,17 @@ const CardStatus& Card::check() {
     // a card that answered can still fail its first block read.
     bool answered = false, read = false;
     for (int a = 0; a < kMountAttempts && !read; ++a) {
+      if (a > 0 && elapsed() + kAttemptMinMs > kCheckLimitMs) {
+        outOfTime = true;
+        break;
+      }
       ++s.attempts;
       d_.powerCycle();
       if (!d_.initCard()) continue;
       answered = true;
       read = d_.readSector(0, sector);
     }
+    if (!read && !outOfTime) s.gaveUp = "attempts";
     s.present = answered;
     if (answered) s.cardBytes = d_.cardBytes();  // from the CSD, read by initCard
     if (!answered) {
@@ -172,9 +181,13 @@ const CardStatus& Card::check() {
       }
     }
   }
+  // Whatever stopped first, a check that reached the limit gave up there:
+  // the driver failed every call from then on.
+  if (outOfTime || elapsed() >= kCheckLimitMs) s.gaveUp = "time";
+  d_.clearDeadline();
   s.error = d_.lastError();
   if (!s.mounted) d_.end();
-  s.checkMs = d_.nowMs() - t0;
+  s.checkMs = elapsed();
   status_ = s;
   char line[200];
   formatStatusLine(status_, line, sizeof(line));
@@ -243,10 +256,10 @@ const CardTest& Card::test() {
 void formatStatusLine(const CardStatus& s, char* out, size_t len) {
   std::snprintf(out, len,
                 "ui: sd present=%d mount=%s reason=%s fs=%s size_mb=%" PRIu64 " free_mb=%" PRIu64
-                " root_entries=%d mount_ms=%" PRIu32 " card_mb=%" PRIu64 " attempts=%d err=0x%x",
+                " root_entries=%d mount_ms=%" PRIu32 " card_mb=%" PRIu64 " attempts=%d err=0x%x gave_up=%s",
                 s.present ? 1 : 0, s.mounted ? "ok" : "fail", s.reason, fsTypeName(s.fs), s.sizeBytes >> 20,
                 s.freeBytes >> 20, s.rootEntries, s.checkMs, s.cardBytes >> 20, s.attempts,
-                static_cast<unsigned>(s.error));
+                static_cast<unsigned>(s.error), s.gaveUp);
 }
 
 void formatTestLine(const CardTest& t, char* out, size_t len) {

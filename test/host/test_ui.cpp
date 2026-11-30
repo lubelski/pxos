@@ -855,24 +855,38 @@ void test_refresh_policy() {
 
 // Preferences > Storage over the model card the simulator's --sd-card
 // modes use, checked once as at boot. Memo space counts as the
-// simulator's littlefs does: the files' sizes plus 8 KB, of 80 KB.
+// simulator's littlefs does: the files' sizes plus 8 KB, of the data
+// partition's 0xBD4000 bytes. `unreadable`: the data partition did not
+// mount and was left alone.
 struct TestStorage : Storage {
   fake_card::FakeCard fake;
   storage::Card sd;
   const MemoryRecordStore& memos;
-  TestStorage(fake_card::Mode m, const MemoryRecordStore& store) : fake(m), sd(fake, collect), memos(store) {
+  bool unreadable = false;
+  TestStorage(fake_card::Mode m, const MemoryRecordStore& store, bool unreadableFlash = false)
+      : fake(m), sd(fake, collect), memos(store), unreadable(unreadableFlash) {
     sd.check();
   }
   const storage::CardStatus& card() const override { return sd.status(); }
   const storage::CardTest& lastCardTest() const override { return sd.lastTest(); }
   bool memoSpace(size_t& used, size_t& total) const override {
+    if (unreadable) return false;
     used = 8192;
     for (const auto& r : memos.records) used += r.second.size();
-    total = 0x14000;
+    total = 0xBD4000;
     return true;
   }
   void testCard() override { sd.test(); }
+  bool internalUnreadable() const override { return unreadable; }
 };
+
+// Opens Preferences > Storage from the launcher.
+void openStoragePanel(Rig& r) {
+  r.tap(kCell(0), kRow(3));  // Prefs
+  r.after();
+  r.tap(420, 26);   // the title picker
+  r.tap(400, 220);  // Storage
+}
 
 void test_prefs_storage() {
   using fake_card::Mode;
@@ -918,6 +932,82 @@ void test_prefs_storage() {
   r.tap(400, 220);
   CHECK(r.at("screen=prefs:storage"));
   CHECK(r.tap(100, 676) == Refresh::None);
+
+  // A card whose free-space count ran past the check's time limit: mounted,
+  // its size not read yet.
+  {
+    MemoryRecordStore store;
+    TestStorage st(Mode::SlowFat, store);
+    CHECK(std::strcmp(st.card().gaveUp, "time") == 0);
+    Rig s(&store, &st);
+    openStoragePanel(s);
+    CHECK(s.at("screen=prefs:storage page=1/1 overlay=none"));
+    renderBoth(s.app, s.t, "storage-slow-fat");
+  }
+}
+
+// Restart in Preferences > Storage asks first, and only Restart in that
+// alert requests the restart.
+void test_prefs_restart() {
+  MemoryRecordStore store;
+  TestStorage st(fake_card::Mode::Fat32, store);
+  Rig r(&store, &st);
+  openStoragePanel(r);
+  CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
+  CHECK(!r.app.restartRequested());
+  CHECK(r.tap(277, 676) == Refresh::Fast);  // Restart…
+  CHECK(logged("ui: alert open title=\"Restart\""));
+  CHECK(r.at("screen=prefs:storage page=1/1 overlay=confirm_restart"));
+  renderBoth(r.app, r.t, "storage-restart-alert");
+  // Taps outside the two buttons do nothing.
+  CHECK(r.tap(240, 300) == Refresh::None);
+  CHECK(r.tap(240, 700) == Refresh::None);
+  CHECK(r.tap(273, 502) != Refresh::None);  // Cancel
+  CHECK(logged("ui: close overlay=confirm_restart why=cancel"));
+  CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
+  CHECK(!r.app.restartRequested());
+  // Without a Storage, Restart still works.
+  Rig bare;
+  openStoragePanel(bare);
+  CHECK(bare.tap(277, 676) == Refresh::Fast);
+  CHECK(bare.tap(107, 502) != Refresh::None);  // Restart
+  CHECK(logged("ui: restart requested"));
+  CHECK(logged("ui: close overlay=confirm_restart why=restart"));
+  CHECK(bare.app.restartRequested());
+  CHECK(bare.at("screen=prefs:storage page=1/1 overlay=none"));
+  // Nothing else asked for it.
+  CHECK(!r.app.restartRequested());
+}
+
+// A data partition the firmware left alone: an alert at boot, memos in
+// memory, and the Storage panel says it cannot be read.
+void test_storage_unreadable() {
+  MemoryRecordStore store;
+  store.failWrites = true;
+  TestStorage st(fake_card::Mode::Fat32, store, true);
+  logLines.clear();
+  App app(Settings::defaults(), 1000, collect, "sim", nullptr, &st);
+  CHECK(logged("ui: alert open title=\"Storage\""));
+  char b[96];
+  app.describe(b, sizeof(b));
+  CHECK(std::string(b).rfind("screen=launcher page=1/2 overlay=alert", 0) == 0);
+  renderBoth(app, 1000, "storage-unreadable-alert");
+  CHECK(app.tap(110, 660, 2000) != Refresh::None);  // Done
+  app.describe(b, sizeof(b));
+  CHECK(std::string(b).rfind("screen=launcher page=1/2 overlay=none", 0) == 0);
+  // The panel.
+  app.tap(kCell(0), kRow(3), 3000);
+  app.afterRefresh(3000);
+  app.tap(420, 26, 4000);
+  app.tap(400, 220, 5000);
+  app.describe(b, sizeof(b));
+  CHECK(std::string(b).rfind("screen=prefs:storage", 0) == 0);
+  renderBoth(app, 5000, "storage-unreadable");
+  // A readable partition opens no alert.
+  TestStorage ok(fake_card::Mode::Fat32, store);
+  logLines.clear();
+  App fine(Settings::defaults(), 1000, collect, "sim", nullptr, &ok);
+  CHECK(!logged("ui: alert open"));
 }
 
 void test_prefs_text() {
@@ -1688,6 +1778,8 @@ int main(int argc, char** argv) {
   test_refresh_policy();
   test_prefs_text();
   test_prefs_storage();
+  test_prefs_restart();
+  test_storage_unreadable();
   render_label_specimens();
   test_keys_and_remapped_controls();
   test_text_wrap();

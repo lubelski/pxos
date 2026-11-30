@@ -95,10 +95,15 @@ class App {
   // "launcher", "memos", "memo:3/9", "prefs", "app:Calc"; the page; the
   // overlay, or "none"; and in a memo, the keyboard ("kb=off", "kb=letters").
   void describe(char* out, size_t len) const;
+  // True once Restart in Preferences > Storage has been confirmed. The
+  // firmware then restarts the device, once the screen showing the dialog
+  // closed has been refreshed. Everything is saved by then: settings when
+  // they change, memos when they are left.
+  bool restartRequested() const { return restartRequested_; }
 
  private:
   enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder };
-  enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete };
+  enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart };
   enum class PopupKind : uint8_t { Category, PrefsPanel, AutoOff, Button, TextOption };
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage };
 
@@ -131,6 +136,7 @@ class App {
   Refresh tapMemos(int x, int y);
   Refresh tapMemoView(int x, int y);
   Refresh tapConfirmDelete(int x, int y);
+  Refresh tapConfirmRestart(int x, int y);
   Refresh tapPrefs(int x, int y);
   Refresh tapOverlay(int x, int y);
   Refresh tapSetTime(int x, int y);
@@ -147,7 +153,9 @@ class App {
   void drawLauncher(Surface& s, const DateTime& now) const;
   void drawMemos(Surface& s) const;
   void drawMemoView(Surface& s) const;
-  void drawConfirmDelete(Surface& s) const;
+  // The Delete and Restart alerts: a question mark, a question, the
+  // action as the main button and Cancel beside it.
+  void drawConfirm(Surface& s, const char* title, const char* question, const char* action) const;
   void drawPrefs(Surface& s, const DateTime& now) const;
   void drawStorage(Surface& s) const;
   void drawPlaceholder(Surface& s) const;
@@ -217,6 +225,8 @@ class App {
   char alertTitle_[32] = "";
   const char* alertHeadline_ = "";
   const char* alertBody_ = "";
+
+  bool restartRequested_ = false;
 
   int pressedCell_ = -1;  // launcher cell shown inverted, opening next
   int closesSinceFull_ = 0;  // overlays closed since the last full refresh (boot is one)

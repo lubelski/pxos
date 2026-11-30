@@ -1,7 +1,14 @@
-// The LittleFS stand-in's state (see sim/include/LittleFS.h).
+// The LittleFS stand-in's state (see sim/include/LittleFS.h), and the data
+// partition's raw bytes as esp_partition_read() sees them
+// (sim/include/esp_partition.h).
 
 #include <LittleFS.h>
+#include <esp_partition.h>
 
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -16,14 +23,20 @@ namespace {
 
 namespace stdfs = std::filesystem;
 
-constexpr size_t kPartitionBytes = 0x14000;
+// partitions.csv: data, at 0x410000.
+constexpr uint32_t kPartitionOffset = 0x410000;
+constexpr size_t kPartitionBytes = 0xBD4000;
 constexpr size_t kOverheadBytes = 8192;
 constexpr const char* kMarker = ".littlefs-formatted";
+// With --flash-unreadable, the first byte that is not 0xFF: past the first
+// scan chunk, so the blank check has to read on to find it.
+constexpr uint32_t kUnreadableDataAt = 0x180000;
 
 struct Flash {
   bool loaded = false;
   bool formatted = false;
   bool mounted = false;
+  bool unreadable = false;  // --flash-unreadable: does not mount, and is not blank
   std::map<std::string, std::vector<uint8_t>> files;  // "/memos/memo-00000001"
   std::set<std::string> dirs;                         // "/memos"
 };
@@ -40,6 +53,7 @@ void loadOnce() {
   Flash& f = flash();
   if (f.loaded) return;
   f.loaded = true;
+  f.unreadable = sim::flashUnreadable();
   const stdfs::path dir = hostDir();
   if (dir.empty() || !stdfs::exists(dir / kMarker)) return;
   f.formatted = true;
@@ -136,13 +150,19 @@ void File::close() {
 bool LittleFSFS::begin(bool formatOnFail, const char*, uint8_t, const char*) {
   loadOnce();
   if (!flash().formatted && formatOnFail) format();
-  flash().mounted = flash().formatted;
+  flash().mounted = flash().formatted && !flash().unreadable;
   return flash().mounted;
 }
 
 bool LittleFSFS::format() {
   loadOnce();
   Flash& f = flash();
+  if (f.unreadable) {
+    // The firmware must never do this (src/storage/data_mount.h).
+    std::fflush(stdout);
+    std::fprintf(stderr, "sim: formatted a data partition that was not blank\n");
+    std::exit(5);
+  }
   f.files.clear();
   f.dirs.clear();
   f.formatted = true;
@@ -213,3 +233,44 @@ bool LittleFSFS::rename(const char* from, const char* to) {
 }
 
 }  // namespace fs
+
+// --- The data partition's raw bytes ------------------------------------------
+
+namespace {
+
+esp_partition_t dataPartition() {
+  esp_partition_t p = {ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_LITTLEFS, kPartitionOffset,
+                       static_cast<uint32_t>(kPartitionBytes), "data"};
+  return p;
+}
+
+esp_partition_t app0Partition() {
+  esp_partition_t p = {ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, 0x10000, 0x200000, "app0"};
+  return p;
+}
+
+}  // namespace
+
+const esp_partition_t* esp_partition_find_first(esp_partition_type_t type, esp_partition_subtype_t subtype,
+                                                const char* label) {
+  static const esp_partition_t data = dataPartition(), app0 = app0Partition();
+  if (type == data.type && subtype == data.subtype && (!label || std::strcmp(label, data.label) == 0)) return &data;
+  if (type == app0.type && subtype == app0.subtype && (!label || std::strcmp(label, app0.label) == 0)) return &app0;
+  return nullptr;
+}
+
+const esp_partition_t* esp_ota_get_running_partition() { return esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr); }
+
+// Erased flash (0xFF) until formatted. A formatted partition starts with
+// littlefs's superblock; an unreadable one has bytes from kUnreadableDataAt.
+esp_err_t esp_partition_read(const esp_partition_t* partition, size_t srcOffset, void* dst, size_t size) {
+  if (!partition || partition->type != ESP_PARTITION_TYPE_DATA || srcOffset + size > partition->size) return ESP_FAIL;
+  loadOnce();
+  auto* out = static_cast<uint8_t*>(dst);
+  std::fill(out, out + size, 0xFF);
+  const Flash& f = flash();
+  const size_t dataAt = f.unreadable ? kUnreadableDataAt : f.formatted ? 0 : partition->size;
+  for (size_t i = 0; i < size; ++i)
+    if (srcOffset + i >= dataAt) out[i] = static_cast<uint8_t>(0x5A ^ (srcOffset + i));
+  return ESP_OK;
+}

@@ -16,10 +16,15 @@
 //   ReadFail   a card that answers but whose sector reads fail
 //   WriteFail  Fat32, but every file write fails
 //   Blank      a card that answers with all-zero sectors: no file system
+//   Stall      a card that never finishes initializing: each init waits
+//              1.5 s for it, as IDF's power-up poll can, and fails
+//   SlowFat    Fat32, but counting the free space takes 5 s, as reading
+//              the whole FAT of a large card whose FSINFO is not valid can
 //
 // Times are made up, not measured: 200 ms per power cycle (the firmware's
 // real delays), 20 ms to initialize, and writes at 400 KB/s and reads at
-// 1200 KB/s.
+// 1200 KB/s. A deadline (setDeadline) cuts any call that would run past it
+// at the deadline, and the call fails, as the device driver's does.
 #pragma once
 
 #include <cstring>
@@ -32,12 +37,13 @@
 
 namespace fake_card {
 
-enum class Mode { Fat32, ExFat, None, ReadFail, WriteFail, Blank };
+enum class Mode { Fat32, ExFat, None, ReadFail, WriteFail, Blank, Stall, SlowFat };
 
 inline bool parseMode(const std::string& s, Mode& out) {
   static const std::pair<const char*, Mode> kNames[] = {{"fat32", Mode::Fat32},         {"exfat", Mode::ExFat},
                                                         {"none", Mode::None},           {"read-fail", Mode::ReadFail},
-                                                        {"write-fail", Mode::WriteFail}, {"blank", Mode::Blank}};
+                                                        {"write-fail", Mode::WriteFail}, {"blank", Mode::Blank},
+                                                        {"stall", Mode::Stall},         {"slow-fat", Mode::SlowFat}};
   for (const auto& [name, mode] : kNames)
     if (s == name) {
       out = mode;
@@ -68,11 +74,14 @@ class FakeCard : public storage::CardDriver {
     clock += 200;
   }
   bool initCard() override {
-    clock += 20;
-    return started && mode != Mode::None;
+    if (mode == Mode::Stall) {
+      spend(1500);
+      return false;
+    }
+    return spend(20) && started && mode != Mode::None;
   }
   bool readSector(uint32_t lba, uint8_t out[storage::kSectorBytes]) override {
-    clock += 1;
+    if (!spend(1)) return false;
     if (!started || mode == Mode::None || mode == Mode::ReadFail) return false;
     sector(lba, out);
     return true;
@@ -81,13 +90,14 @@ class FakeCard : public storage::CardDriver {
     return mode == Mode::None ? 0 : uint64_t(kCardSectors) * storage::kSectorBytes;
   }
   storage::FsType mount() override {
-    clock += 15;
-    if (!started || (mode != Mode::Fat32 && mode != Mode::WriteFail)) return storage::FsType::Unknown;
+    if (!spend(15)) return storage::FsType::Unknown;
+    if (!started || (mode != Mode::Fat32 && mode != Mode::WriteFail && mode != Mode::SlowFat))
+      return storage::FsType::Unknown;
     mounted = true;
     return storage::FsType::Fat32;
   }
   bool space(uint64_t& total, uint64_t& free) override {
-    clock += 30;
+    if (!spend(mode == Mode::SlowFat ? 5000 : 30)) return false;
     if (!mounted || mode == Mode::None) return false;
     const uint64_t clusters = (kPartSectors - kReserved - 2 * kFatSectors) / kSectorsPerCluster;
     total = clusters * kClusterBytes;
@@ -97,7 +107,7 @@ class FakeCard : public storage::CardDriver {
     return true;
   }
   int rootEntries() override {
-    clock += 5;
+    if (!spend(5)) return -1;
     if (!mounted || mode == Mode::None) return -1;
     int n = 3;  // the owner's
     for (const std::string& f : folders)
@@ -135,19 +145,41 @@ class FakeCard : public storage::CardDriver {
   void end() override {
     started = mounted = false;
   }
-  int lastError() const override { return mode == Mode::ReadFail ? 0x107 : 0; }  // ESP_ERR_TIMEOUT
+  int lastError() const override {
+    return mode == Mode::ReadFail || mode == Mode::Stall || cut ? 0x107 : 0;  // ESP_ERR_TIMEOUT
+  }
   uint32_t nowMs() const override { return clock; }
+  void setDeadline(uint32_t atMs) override {
+    deadline = atMs;
+    deadlineSet = true;
+    cut = false;
+  }
+  void clearDeadline() override { deadlineSet = false; }
 
   Mode mode;
   uint32_t clock = 0;
   bool started = false, mounted = false;
   bool corruptReads = false;  // flip one byte of every read
+  bool deadlineSet = false, cut = false;  // cut: a call was given up at the deadline
+  uint32_t deadline = 0;
   int begins = 0, powerCycles = 0, fileWrites = 0;
   int outsideCalls = 0;  // folders, writes or deletes asked for outside kCardFolder
   std::set<std::string> folders;
   std::map<std::string, std::vector<uint8_t>> files;
 
  private:
+  // Spends `ms` on the clock, or up to the deadline and false when that
+  // comes first.
+  bool spend(uint32_t ms) {
+    if (deadlineSet && clock + ms > deadline) {
+      if (clock < deadline) clock = deadline;
+      cut = true;
+      return false;
+    }
+    clock += ms;
+    return true;
+  }
+
   static uint64_t roundUp(uint64_t n) { return (n + kClusterBytes - 1) / kClusterBytes * kClusterBytes; }
 
   bool allowed(const char* path) {

@@ -21,6 +21,8 @@ uint8_t buttonsAt(uint32_t t);
 // The folder behind the simulated littlefs partition (--flash-dir), or
 // empty to keep it in memory for one run.
 const std::string& flashDir();
+// --flash-unreadable: the data partition does not mount and is not blank.
+bool flashUnreadable();
 
 // Called by the display stand-in.
 uint8_t* frameBuffer();

@@ -6,11 +6,15 @@
 //
 // Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
 //              [--wait-timeout-ms N] [--max-ms N] [--flash-dir DIR]
-//              [--sd-card MODE]
+//              [--flash-unreadable] [--sd-card MODE]
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
-// default keeps it in memory: every run is a first run.
+// default keeps it in memory: every run is a first run, on erased flash.
+//
+// --flash-unreadable makes the data partition hold bytes that are not a
+// filesystem, as after the partition table changes without the erase: it
+// does not mount and is not blank, so the firmware must leave it alone.
 //
 // --sd-card picks the model microSD card (test/host/fake_card.h): fat32
 // (the default), exfat, none, read-fail, write-fail or blank.
@@ -35,7 +39,10 @@
 // Exit status: 0 after QUIT, 1 when a WAIT times out (default 30000 virtual
 // ms), 2 for a bad script or option, 3 when --max-ms passes without QUIT,
 // 4 at QUIT when the firmware asked the model card for a folder, a write or
-// a delete outside the project's folder on the card.
+// a delete outside the project's folder on the card, 5 when it formatted a
+// data partition that was not blank (--flash-unreadable). A restart the
+// firmware asks for (esp_restart) ends the run like QUIT, with exit 0 (or
+// 4), after a "sim: ... restart" line on stderr.
 
 #include <Arduino.h>
 #include <BoardConfig.h>
@@ -55,6 +62,7 @@
 #include "../test/host/portrait_png.h"
 #include "EInkDisplay.h"
 #include "InputManager.h"
+#include "esp_system.h"
 
 void setup();
 void loop();
@@ -92,6 +100,7 @@ std::vector<uint8_t> glassLsb, glassMsb, pendingLsb, pendingMsb;
 uint32_t fullRefreshes = 0, fastRefreshes = 0, grayPasses = 0, windowRefreshes = 0, asyncRefreshes = 0;
 uint32_t busyUntil = 0;  // an async refresh runs until this time
 std::string flashFolder;
+bool flashIsUnreadable = false;
 
 struct LogLine {
   uint32_t t;
@@ -118,6 +127,7 @@ void portraitToRaw(int px, int py, uint16_t& rawX, uint16_t& rawY) {
 
 uint32_t now() { return clockMs; }
 const std::string& flashDir() { return flashFolder; }
+bool flashUnreadable() { return flashIsUnreadable; }
 void advance(uint32_t ms) { clockMs += ms; }
 
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
@@ -331,6 +341,22 @@ struct Step {
   std::exit(code);
 }
 
+// QUIT, or a restart the firmware asked for: checks the card was never asked
+// for a change outside its folder, prints the refresh counts, and exits 0.
+[[noreturn]] void finishRun(const char* why) {
+  std::fflush(stdout);
+  if (sim::sdCard().outsideCalls)
+    fail(4, "the firmware asked the card for " + std::to_string(sim::sdCard().outsideCalls) +
+                " change(s) outside its folder");
+  std::string extra;
+  if (sim::grayPasses) extra += " gray_passes=" + std::to_string(sim::grayPasses);
+  if (sim::windowRefreshes) extra += " window_refreshes=" + std::to_string(sim::windowRefreshes);
+  if (sim::asyncRefreshes) extra += " async_refreshes=" + std::to_string(sim::asyncRefreshes);
+  std::fprintf(stderr, "sim: t=%u %s full_refreshes=%u fast_refreshes=%u%s\n", sim::clockMs, why,
+               sim::fullRefreshes, sim::fastRefreshes, extra.c_str());
+  std::exit(0);
+}
+
 // Decimal digits only, at most 2^32 - 1. Anything else, including a value
 // that would overflow, returns false so the caller exits 2.
 bool parseUint(const std::string& s, uint32_t& out) {
@@ -471,6 +497,8 @@ int main(int argc, char** argv) {
       script = b.str();
     } else if (a == "--flash-dir") {
       sim::flashFolder = next();
+    } else if (a == "--flash-unreadable") {
+      sim::flashIsUnreadable = true;
     } else if (a == "--sd-card") {
       const std::string mode = next();
       if (!fake_card::parseMode(mode, sim::sdCard().mode)) fail(2, "unknown --sd-card mode " + mode);
@@ -544,19 +572,7 @@ int main(int argc, char** argv) {
           saveShot(st.text);
           break;
         case Action::Quit:
-          std::fflush(stdout);
-          if (sim::sdCard().outsideCalls)
-            fail(4, "the firmware asked the card for " + std::to_string(sim::sdCard().outsideCalls) +
-                        " change(s) outside its folder");
-          {
-            std::string extra;
-            if (sim::grayPasses) extra += " gray_passes=" + std::to_string(sim::grayPasses);
-            if (sim::windowRefreshes) extra += " window_refreshes=" + std::to_string(sim::windowRefreshes);
-            if (sim::asyncRefreshes) extra += " async_refreshes=" + std::to_string(sim::asyncRefreshes);
-            std::fprintf(stderr, "sim: t=%u quit full_refreshes=%u fast_refreshes=%u%s\n", sim::clockMs,
-                         sim::fullRefreshes, sim::fastRefreshes, extra.c_str());
-          }
-          return 0;
+          finishRun("quit");
         case Action::Wait:
           break;
       }
@@ -566,3 +582,5 @@ int main(int argc, char** argv) {
     loop();
   }
 }
+
+void esp_restart() { finishRun("restart"); }

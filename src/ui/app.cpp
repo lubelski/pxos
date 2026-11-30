@@ -38,9 +38,9 @@ constexpr Rect kEditDetails = {162, 400, 150, 52};
 constexpr int kReadScrollBottom = 648;  // the down arrow at y 630
 constexpr int kEditScrollBottom = 402;  // the down arrow at y 384
 
-// The Delete alert.
+// The Delete and Restart alerts. kConfirmAction is Delete or Restart.
 constexpr Rect kConfirm = {8, 230, 464, 330};
-constexpr Rect kConfirmDelete = {32, 474, 150, 56};
+constexpr Rect kConfirmAction = {32, 474, 150, 56};
 constexpr Rect kConfirmCancel = {198, 474, 150, 56};
 
 // Preferences.
@@ -66,6 +66,7 @@ constexpr int kStorageRuleY = 326;
 constexpr int kMemoSpaceTop = 348;
 constexpr int kTestRowTop[3] = {428, 488, 548};
 constexpr Rect kTestCardButton = {16, 648, 170, 56};
+constexpr Rect kRestartButton = {202, 648, 150, 56};
 
 // Set Time and Set Date dialogs share a frame, spinners and buttons.
 constexpr Rect kDialog = {8, 300, 464, 412};
@@ -115,7 +116,8 @@ constexpr const char* kSideActionNames[kButtonActionCount] = {"Home",    "Menu",
                                                               "Page up", "Page down", "Nothing"};
 
 constexpr const char* kNotImplemented = "Not implemented";
-constexpr const char* kOverlayNames[] = {"none", "menu", "popup", "set_time", "set_date", "alert", "confirm_delete"};
+constexpr const char* kOverlayNames[] = {"none",     "menu",  "popup",          "set_time",
+                                         "set_date", "alert", "confirm_delete", "confirm_restart"};
 
 // The memo's first line, cut with an ellipsis to fit `width`.
 std::string titleLine(const Font& f, const std::string& text, int width) {
@@ -219,6 +221,9 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   storeOk_ = r.storeOk || !store;
   this->log("ui: memos loaded=%d damaged=%d seeded=%d store=%s count=%d", r.loaded, r.damaged, r.seeded ? 1 : 0,
       store ? (r.storeOk ? "ok" : "unavailable") : "memory", book_.count());
+  // The data partition did not mount and the firmware left it as it was
+  // (src/storage/data_mount.h). Memos then live in memory until a restart.
+  if (storage_ && storage_->internalUnreadable()) openAlert("Storage", "Storage can't be read.", "Nothing was erased.");
 }
 
 void App::log(const char* fmt, ...) const {
@@ -732,6 +737,11 @@ Refresh App::tapPrefs(int x, int y) {
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Storage) {
+    if (kRestartButton.contains(x, y)) {
+      overlay_ = Overlay::ConfirmRestart;
+      log("ui: alert open title=\"Restart\"");
+      return Refresh::Fast;
+    }
     if (!kTestCardButton.contains(x, y) || !storage_) return Refresh::None;
     log("ui: storage test_card");
     storage_->testCard();
@@ -805,6 +815,8 @@ Refresh App::tapOverlay(int x, int y) {
       return Refresh::None;
     case Overlay::ConfirmDelete:
       return tapConfirmDelete(x, y);
+    case Overlay::ConfirmRestart:
+      return tapConfirmRestart(x, y);
     case Overlay::None:
       break;
   }
@@ -1025,10 +1037,13 @@ void App::drawStorage(Surface& s) const {
   if (c.present && c.fs != storage::FsType::None && c.fs != storage::FsType::Unknown)
     chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Format:", storage::fsTypeName(c.fs));
   if (c.mounted) {
-    storage::formatBytes(c.sizeBytes, buf, sizeof(buf));
-    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Size:", buf);
-    storage::formatBytes(c.freeBytes, buf, sizeof(buf));
-    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Free:", buf);
+    // A check that ran out of time before the free-space count leaves both
+    // at 0 (storage::kCheckLimitMs); Test card counts them again.
+    const bool known = c.sizeBytes > 0;
+    if (known) storage::formatBytes(c.sizeBytes, buf, sizeof(buf));
+    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Size:", known ? buf : "Not read");
+    if (known) storage::formatBytes(c.freeBytes, buf, sizeof(buf));
+    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Free:", known ? buf : "Not read");
   } else if (c.present) {
     if (c.cardBytes) {
       storage::formatBytes(c.cardBytes, buf, sizeof(buf));
@@ -1059,7 +1074,7 @@ void App::drawStorage(Surface& s) const {
     storage::formatBytes(total, of, sizeof(of));
     std::snprintf(buf, sizeof(buf), "%s of %s", u, of);
   } else {
-    std::snprintf(buf, sizeof(buf), "Not available");
+    std::snprintf(buf, sizeof(buf), "%s", storage_ && storage_->internalUnreadable() ? "Can't be read" : "Not available");
   }
   chrome::valueRow(s, kLabelRight, kMemoSpaceTop, "Memo space:", buf);
 
@@ -1080,6 +1095,7 @@ void App::drawStorage(Surface& s) const {
     chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", buf);
   }
   chrome::commandButton(s, kTestCardButton, "Test card", false);
+  chrome::commandButton(s, kRestartButton, "Restart…", false);
 }
 
 void App::drawPlaceholder(Surface& s) const {
@@ -1115,7 +1131,10 @@ void App::drawOverlay(Surface& s) const {
       drawAlert(s);
       return;
     case Overlay::ConfirmDelete:
-      drawConfirmDelete(s);
+      drawConfirm(s, "Delete Memo", "Delete this memo? It cannot be undone.", "Delete");
+      return;
+    case Overlay::ConfirmRestart:
+      drawConfirm(s, "Restart", "Restart the device? The clock goes back to the time last set.", "Restart");
       return;
   }
 }
@@ -1452,8 +1471,16 @@ Refresh App::tapMemoView(int x, int y) {
 
 Refresh App::tapConfirmDelete(int x, int y) {
   if (kConfirmCancel.contains(x, y)) return closeOverlay("cancel");
-  if (!kConfirmDelete.contains(x, y)) return Refresh::None;
+  if (!kConfirmAction.contains(x, y)) return Refresh::None;
   return confirmDelete();
+}
+
+Refresh App::tapConfirmRestart(int x, int y) {
+  if (kConfirmCancel.contains(x, y)) return closeOverlay("cancel");
+  if (!kConfirmAction.contains(x, y)) return Refresh::None;
+  log("ui: restart requested");
+  restartRequested_ = true;
+  return closeOverlay("restart");
 }
 
 Refresh App::confirmDelete() {
@@ -1514,11 +1541,11 @@ void App::drawMemoView(Surface& s) const {
   chrome::commandButton(s, kReadDetails, "Details…", false);
 }
 
-void App::drawConfirmDelete(Surface& s) const {
-  chrome::dialogFrame(s, kConfirm, "Delete Memo");
+void App::drawConfirm(Surface& s, const char* title, const char* question, const char* action) const {
+  chrome::dialogFrame(s, kConfirm, title);
   s.strokeEllipse(32, 318, 64, 64, 4, kBlack);
   s.textCentered(fonts::kBold38Question, 32, 64, 328, "?", kBlack);
-  const std::string msg = "Delete this memo? It cannot be undone.";
+  const std::string msg = question;
   std::vector<TextLine> lines;
   wrapText(fonts::kMedium26, msg, 330, lines);
   for (size_t i = 0; i < lines.size(); ++i) {
@@ -1526,7 +1553,7 @@ void App::drawConfirmDelete(Surface& s) const {
                                      static_cast<size_t>(lines[i].end - lines[i].start));
     s.text(fonts::kMedium26, 116, 322 + static_cast<int>(i) * fonts::kMedium26.lineHeight, l.c_str(), kBlack);
   }
-  chrome::commandButton(s, kConfirmDelete, "Delete", true);
+  chrome::commandButton(s, kConfirmAction, action, true);
   chrome::commandButton(s, kConfirmCancel, "Cancel", false);
 }
 

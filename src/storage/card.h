@@ -29,6 +29,14 @@ constexpr uint32_t kTestBytes = 64 * 1024;
 // Whole mount attempts, each after a power cycle, as the stock firmware's
 // mountSD does (see sdmmc_card.cpp).
 constexpr int kMountAttempts = 4;
+// The check's time limit. However the card behaves (no card, one that never
+// finishes initializing, a slow free-space count), check() returns within
+// about this long, so it never holds up boot for more. The driver makes
+// each of its calls give up at the limit (CardDriver::setDeadline), and no
+// new attempt starts with less than kAttemptMinMs of it left: the power
+// cycle alone takes 200 ms.
+constexpr uint32_t kCheckLimitMs = 2000;
+constexpr uint32_t kAttemptMinMs = 300;
 
 // True for kCardFolder itself and for paths inside it with no "..".
 bool insideCardFolder(const char* path);
@@ -78,6 +86,11 @@ class CardDriver {
   // The last error code from the SD stack (esp_err_t on the device), 0 for none.
   virtual int lastError() const = 0;
   virtual uint32_t nowMs() const = 0;
+  // Until clearDeadline(), every call gives up and fails once nowMs()
+  // reaches `atMs`, and none waits past it by more than a few ms. The
+  // check sets one; Test card's own reads and writes run without.
+  virtual void setDeadline(uint32_t atMs) = 0;
+  virtual void clearDeadline() = 0;
 };
 
 // What the last check of the card found.
@@ -97,6 +110,10 @@ struct CardStatus {
   int attempts = 0;  // power cycles used
   int error = 0;     // CardDriver::lastError() when the check ended
   uint32_t checkMs = 0;
+  // Why the check stopped short, or "none": "attempts" when kMountAttempts
+  // power cycles did not get sector 0 read, "time" when kCheckLimitMs ran
+  // out (whatever was not done by then was given up).
+  const char* gaveUp = "none";
 };
 
 // What the last Test card found.
@@ -121,7 +138,8 @@ class Card {
   Card(CardDriver& driver, LogFn log) : d_(driver), log_(log) {}
 
   // Powers the slot, mounts the card if it can, and logs one "ui: sd" line.
-  // Reads only. Any earlier mount is ended first.
+  // Reads only. Any earlier mount is ended first. Returns within about
+  // kCheckLimitMs.
   const CardStatus& check();
   // Writes kTestBytes to kTestFile, flushes and closes it, reads it back,
   // compares, and deletes it. Checks the card first when it is not
@@ -146,7 +164,7 @@ class Card {
 
 // The boot line, without a newline:
 // "ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=30436 free_mb=30410
-//  root_entries=3 mount_ms=262 card_mb=30440 attempts=1 err=0x0"
+//  root_entries=3 mount_ms=262 card_mb=30440 attempts=1 err=0x0 gave_up=none"
 // size_mb and free_mb are the mounted volume's (0 when not mounted); MB here
 // is 2^20 bytes.
 void formatStatusLine(const CardStatus& s, char* out, size_t len);

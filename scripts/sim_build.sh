@@ -28,7 +28,7 @@ CXX="c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 
 # Objects shared by the runners. fonts.cpp is large; rebuild it only when it
 # changes.
-for f in sim/sim.cpp sim/littlefs.cpp sim/sdmmc_card.cpp src/storage/card.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/fonts.cpp \
+for f in sim/sim.cpp sim/littlefs.cpp sim/sdmmc_card.cpp src/storage/card.cpp src/storage/data_mount.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/fonts.cpp \
          src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/records.cpp src/ui/memos.cpp src/ui/text.cpp \
          src/ui/keyboard.cpp; do
   o=$OBJ/$(echo "$f" | tr / _).o
@@ -40,7 +40,7 @@ done
 SHARED="$OBJ/sim_sim.cpp.o $OBJ/src_probe_render.cpp.o $OBJ/sim_sdmmc_card.cpp.o $OBJ/src_storage_card.cpp.o"
 UI="$OBJ/src_ui_app.cpp.o $OBJ/src_ui_chrome.cpp.o $OBJ/src_ui_fonts.cpp.o $OBJ/src_ui_gfx.cpp.o \
   $OBJ/src_ui_icons.cpp.o $OBJ/src_ui_settings.cpp.o $OBJ/src_ui_records.cpp.o $OBJ/src_ui_memos.cpp.o \
-  $OBJ/src_ui_text.cpp.o $OBJ/src_ui_keyboard.cpp.o $OBJ/sim_littlefs.cpp.o"
+  $OBJ/src_ui_text.cpp.o $OBJ/src_ui_keyboard.cpp.o $OBJ/sim_littlefs.cpp.o $OBJ/src_storage_data_mount.cpp.o"
 
 $CXX -o "$OUT/x4sim" src/main.cpp $SHARED $UI
 $CXX -DX4_UI_RENDER_GRAY=1 -o "$OUT/x4sim-gray" src/main.cpp $SHARED $UI
