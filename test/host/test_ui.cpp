@@ -907,15 +907,16 @@ void test_memos_list_and_menu() {
   CHECK(logged("ui: menu open title=Options"));
   CHECK(r.tap(180, 54 + 6 + 30) == Refresh::Fast);
   CHECK(r.at("screen=prefs:general"));
-  // From another app, Options > Preferences leaves it: a full refresh.
+  // From Memos, Options > Preferences… opens Memos' own dialog over the
+  // list, not the Preferences app (test_memos_preferences).
   Rig m;
   m.tap(kCell(2), kRow(2));
   m.after();
   m.tap(kBarMenu, kBarY);
   m.tap(338, 26);  // Options
   CHECK(logged("ui: menu open title=Options"));
-  CHECK(m.tap(338, 54 + 6 + 30) == Refresh::Full);
-  CHECK(m.at("screen=prefs:general"));
+  CHECK(m.tap(338, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(m.at("screen=memos page=1/1 overlay=app_prefs"));
 }
 
 void test_prefs_general() {
@@ -1196,7 +1197,9 @@ store::Env backupsEnv() {
 }
 // The settings a snapshot holds: the App's, as the firmware's are.
 const App* settingsApp = nullptr;
-std::string appSettingsText() { return settingsText(settingsApp ? settingsApp->settings() : Settings::defaults()); }
+std::string appSettingsText() {
+  return settingsApp ? settingsApp->settingsFileText() : settingsText(Settings::defaults());
+}
 
 struct TestStorage : Storage {
   fake_card::FakeCard fake;
@@ -2204,7 +2207,7 @@ struct MemoRig : Rig {
       ++lineDraws;
       // On whole bytes of the panel's native x axis, held either way.
       const Rect n = panelRect(app.orientation(), drawn);
-      CHECK(drawn.h == 56 && n.x % 8 == 0 && n.w % 8 == 0);
+      CHECK(drawn.h == app.cursorLineBand().h && n.x % 8 == 0 && n.w % 8 == 0);
       CHECK(turned(app.orientation()) ? n.x == 0 && n.w == 472 : drawn.x == 0 && drawn.w == kScreenW && drawn.y % 8 == 0);
     }
     Surface w = whole.surface(mode);
@@ -4724,6 +4727,571 @@ void test_light() {
   }
 }
 
+namespace {
+
+// --- Each app's own preferences (app_prefs.h), and Memos' --------------------
+
+// A second app beside Memos, as To Do might declare its preferences, and
+// its state, which is never in a snapshot.
+constexpr const char* kTodoShowNames[] = {"Off", "On"};
+constexpr const char* kTodoDueNames[] = {"Never", "Today", "This week"};
+constexpr AppPref kTodoPrefList[] = {
+    {"show-done", "Show done:", kTodoShowNames, 2, 1},
+    {"due", "Due:", kTodoDueNames, 3, 0},
+};
+constexpr AppPref kTodoStateList[] = {
+    {"record", nullptr, nullptr, 0, 0},
+    {"page", nullptr, nullptr, 0, 0},
+};
+const AppPrefsSpec kTodoPrefs = {"todo", "To Do Preferences", 1, kTodoPrefList, 2};
+const AppPrefsSpec kTodoState = {"todo", nullptr, 1, kTodoStateList, 2, AppPrefsKind::Unsaved};
+const AppPrefsSpec* const kTwoApps[] = {&kMemosPrefs, &kTodoPrefs, &kTodoState};
+
+void test_app_prefs() {
+  AppPrefs p(kTwoApps, 3);
+  CHECK(p.apps() == 3 && p.find("memos") == 0 && p.find("todo") == 1 && p.find("nothing") == -1);
+  // The defaults.
+  CHECK(p.get(0, kMemosPrefFont) == static_cast<uint32_t>(MemoFont::Medium));
+  CHECK(p.get(0, kMemosPrefSortBy) == static_cast<uint32_t>(MemoSort::Created));
+  CHECK(p.get(1, 0) == 1 && p.get(1, 1) == 0 && p.get(2, 0) == 0);
+  CHECK(appPrefsKey(kMemosPrefs) == "ap-memos" && appPrefsKey(kTodoPrefs) == "ap-todo" &&
+        appPrefsKey(kTodoState) == "as-todo");
+  // A choice out of range, or the one already set, changes nothing.
+  CHECK(!p.set(0, kMemosPrefFont, 3) && !p.set(0, kMemosPrefFont, 1));
+  CHECK(p.set(0, kMemosPrefFont, 2) && p.set(0, kMemosPrefSortBy, 1));
+  CHECK(p.set(1, 0, 0) && p.set(1, 1, 2));
+  CHECK(p.set(2, 0, 0x3f9a0c12u) && p.set(2, 1, 4));
+
+  // Save and load, each app on its own: two apps side by side.
+  std::vector<uint8_t> memos, todo, state;
+  p.encode(0, memos);
+  p.encode(1, todo);
+  p.encode(2, state);
+  CHECK(memos.size() == 4 + 1 + 1 + 2 + 4 && todo.size() == 12 && state.size() == 4 + 1 + 1 + 8 + 4);
+  CHECK(memos[0] == 'X' && memos[3] == 'P' && memos[4] == 1 && memos[5] == 2 && memos[6] == 2 && memos[7] == 1);
+  AppPrefs q(kTwoApps, 3);
+  CHECK(q.decode(1, todo.data(), todo.size()) == AppPrefsLoad::Loaded);
+  CHECK(q.get(1, 0) == 0 && q.get(1, 1) == 2);
+  CHECK(q.get(0, kMemosPrefFont) == 1);  // Memos untouched by To Do's record
+  CHECK(q.decode(0, memos.data(), memos.size()) == AppPrefsLoad::Loaded);
+  CHECK(q.decode(2, state.data(), state.size()) == AppPrefsLoad::Loaded);
+  CHECK(q == p && q.get(2, 0) == 0x3f9a0c12u);
+
+  // Nothing saved: the defaults.
+  CHECK(q.decode(0, nullptr, 0) == AppPrefsLoad::None && q.get(0, kMemosPrefFont) == 1);
+  // A version this build does not know: the defaults.
+  std::vector<uint8_t> v2 = memos;
+  v2[4] = 2;
+  v2.resize(v2.size() - 4);
+  ui::putU32(v2, ui::crc32(v2.data(), v2.size()));
+  q.set(0, kMemosPrefFont, 0);
+  CHECK(q.decode(0, v2.data(), v2.size()) == AppPrefsLoad::OldVersion);
+  CHECK(q.get(0, kMemosPrefFont) == 1 && q.get(0, kMemosPrefSortBy) == 0);
+  // Damaged: a byte changed, too short, not ours.
+  std::vector<uint8_t> bad = memos;
+  bad[6] ^= 1;
+  CHECK(q.decode(0, bad.data(), bad.size()) == AppPrefsLoad::Damaged && q.get(0, kMemosPrefFont) == 1);
+  CHECK(q.decode(0, memos.data(), 5) == AppPrefsLoad::Damaged);
+  bad = memos;
+  bad[0] = 'Y';
+  CHECK(q.decode(0, bad.data(), bad.size()) == AppPrefsLoad::Damaged);
+  // A record from before a preference was added at the end: it loads, the
+  // new one at its default. One from a later build with one more: the
+  // extra value is left. A choice out of range keeps its default.
+  auto record = [](std::vector<uint8_t> values) {
+    std::vector<uint8_t> r = {'X', '4', 'A', 'P', 1, static_cast<uint8_t>(values.size())};
+    r.insert(r.end(), values.begin(), values.end());
+    ui::putU32(r, ui::crc32(r.data(), r.size()));
+    return r;
+  };
+  const std::vector<uint8_t> shorter = record({2}), longer = record({0, 2, 7}), outOfRange = record({9, 1});
+  CHECK(q.decode(0, shorter.data(), shorter.size()) == AppPrefsLoad::Loaded);
+  CHECK(q.get(0, kMemosPrefFont) == 2 && q.get(0, kMemosPrefSortBy) == 0);
+  CHECK(q.decode(0, longer.data(), longer.size()) == AppPrefsLoad::Loaded);
+  CHECK(q.get(0, kMemosPrefFont) == 0 && q.get(0, kMemosPrefSortBy) == 2);
+  CHECK(q.decode(0, outOfRange.data(), outOfRange.size()) == AppPrefsLoad::Loaded);
+  CHECK(q.get(0, kMemosPrefFont) == 1 && q.get(0, kMemosPrefSortBy) == 1);
+
+  // As settings.txt lines: the saved preferences, not the state.
+  const std::string text = appPrefsText(p);
+  CHECK(text == "memos-font: Large\nmemos-sort-by: Title\ntodo-show-done: Off\ntodo-due: This week\n");
+  AppPrefs back(kTwoApps, 3);
+  const std::string file = std::string(kSettingsFirstLine) + "\nauto-sleep: 2 minutes\n" + text +
+                           "todo-record: 5\nmemos-font: Huge\nmemos-other: Small\n";
+  CHECK(applyAppPrefsText(file.data(), file.size(), back));
+  CHECK(back.get(0, kMemosPrefFont) == 2 && back.get(0, kMemosPrefSortBy) == 1);
+  CHECK(back.get(1, 0) == 0 && back.get(1, 1) == 2);
+  CHECK(back.get(2, 0) == 0 && back.get(2, 1) == 0);  // state is not restored
+  // A file that names no preference of an app leaves it as it is.
+  AppPrefs kept = back;
+  const std::string none = std::string(kSettingsFirstLine) + "\nauto-sleep: 2 minutes\n";
+  CHECK(applyAppPrefsText(none.data(), none.size(), kept) && kept == back);
+  CHECK(!applyAppPrefsText("memos\n", 6, kept));
+
+  // The organizer's own list: Memos. No app's lines can be taken for a
+  // device setting's, or the other way round.
+  const AppPrefs org = organizerAppPrefs();
+  CHECK(org.apps() == 1 && org.find("memos") == 0);
+  const std::string device = settingsText(Settings::defaults());
+  for (int a = 0; a < org.apps(); ++a) {
+    CHECK(appPrefsKey(org.spec(a)).size() <= 15);  // NVS keys
+    CHECK(device.find(std::string("\n") + org.spec(a).app + "-") == std::string::npos);
+  }
+  Settings applied = Settings::defaults();
+  const std::string both = device + appPrefsText(p);
+  CHECK(applySettingsText(both.data(), both.size(), applied) && applied == Settings::defaults());
+}
+
+// The memos' first lines in list order.
+std::string listOrder(const MemoBook& b) {
+  std::string out;
+  for (int i = 0; i < b.count(); ++i) out += memoTitle(b.at(i).text) + "|";
+  return out;
+}
+
+void test_memo_sort() {
+  TestStore store;
+  MemoBook b(&store.memos);
+  b.load();
+  const std::string made = listOrder(b);
+  CHECK(made.rfind("Grocery list|Book ideas|Packing for the trip|Sample memo|Gift ideas|", 0) == 0);
+  b.setOrder(MemoSort::Title);
+  CHECK(listOrder(b) ==
+        "Book ideas|Car service dates|Garden plan|Gift ideas|Grocery list|Meeting notes|Packing for the trip|"
+        "Recipes to try|Sample memo|");
+  // A memo edited after it was made: Created keeps its place, Title follows
+  // its new first line, Last edited puts it first.
+  bool stored;
+  const uint32_t gift = b.at(3).id;
+  CHECK(b.save(gift, "apples to buy\nfrom the market", stored) == 0 && stored);  // lower case sorts as A
+  CHECK(listOrder(b).rfind("apples to buy|Book ideas|", 0) == 0);
+  b.setOrder(MemoSort::Created);
+  CHECK(b.indexOf(gift) == 4 && memoTitle(b.at(4).text) == "apples to buy");
+  b.setOrder(MemoSort::LastEdited);
+  CHECK(b.indexOf(gift) == 0);
+  // Then one made after it, and an older one edited: newest change first.
+  const int fresh = b.save(0, "Zebra crossing", stored);
+  CHECK(fresh == 0);
+  const uint32_t grocery = store.memos.at(0).id;
+  CHECK(b.save(grocery, "Grocery list\nMilk", stored) == 0);
+  CHECK(listOrder(b).rfind("Grocery list|Zebra crossing|apples to buy|", 0) == 0);
+  // The order outlives a restart: it is the store's sequence of changes.
+  store::Collection again("memos", &store.files);
+  MemoBook b2(&again);
+  b2.load();
+  b2.setOrder(MemoSort::LastEdited);
+  CHECK(listOrder(b2) == listOrder(b));
+  // A change made in the collection itself (Import, Restore) reorders too.
+  CHECK(store.memos.remove(grocery));
+  CHECK(listOrder(b).rfind("Zebra crossing|apples to buy|", 0) == 0);
+  b.setOrder(MemoSort::Title);
+  CHECK(listOrder(b).rfind("apples to buy|Book ideas|", 0) == 0 && b.count() == 9);
+}
+
+// The Memos Preferences dialog, held upright with the keyboard closed:
+// bottom-anchored as Set Time is, 328 px tall, its rows at y 480 and 552.
+constexpr int kPrefsRowFont = 480, kPrefsRowSort = 552;
+constexpr Point kPrefsOk = {110, 660}, kPrefsCancel = {276, 660};
+// A picker's popup item, the list kept above `bottom` (the area's, or the
+// keyboard's rule).
+constexpr int kDialogItem(int rowTop, int sel, int item, int n, int bottom = 720) {
+  const int top = std::max(4, std::min(rowTop - 21 - 60 * sel, bottom - 8 - (12 + 60 * n)));
+  return top + 6 + 60 * item + 30;
+}
+
+// Opens Options in Memos (the list or a memo) and its Preferences….
+void openMemosPrefs(Rig& r) {
+  r.tap(kBarMenu, kBarY);
+  r.tap(338, 26);  // Options
+  r.tap(338, 54 + 6 + 30);
+}
+
+void test_memos_preferences() {
+  TestStore store;
+  MemoRig r(&store);
+  r.openMemos();
+  // Options: Preferences… (Memos' own) and About.
+  r.tap(kBarMenu, kBarY);
+  CHECK(r.tap(338, 26) == Refresh::Fast);
+  CHECK(logged("ui: menu open title=Options"));
+  renderBoth(r.app, r.t, "memos-menu-options");
+  CHECK(r.tap(338, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(logged("ui: menu item=\"Preferences…\""));
+  CHECK(logged("ui: dialog open name=app_prefs app=memos"));
+  CHECK(r.at("screen=memos page=1/1 overlay=app_prefs"));
+  renderBoth(r.app, r.t, "memos-prefs");
+  // Modal: the list under it, the keyboard and the pages do nothing.
+  CHECK(r.tap(200, 94) == Refresh::None);
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::None);
+  CHECK(r.tap(kBarMenu, kBarY) == Refresh::None);
+  // Font: its list opens with Medium over the row.
+  CHECK(r.tap(260, kPrefsRowFont + 14) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=1/1 overlay=popup") && logged("ui: popup open kind=app_pref control=0"));
+  renderBoth(r.app, r.t, "memos-prefs-font-popup");
+  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 1, 2, 3)) == Refresh::Fast);  // Large
+  CHECK(r.at("screen=memos page=1/1 overlay=app_prefs") && logged("ui: popup choose=\"Large\""));
+  // Nothing shows until OK: Cancel drops the change.
+  CHECK(r.tap(kPrefsCancel.x, kPrefsCancel.y) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=1/1 overlay=none") && logged("ui: dialog cancel name=app_prefs app=memos"));
+  CHECK(r.app.appPrefs() == organizerAppPrefs() && r.app.takeAppPrefsChanged() == 0);
+  // Opened again, it shows what is set, not the choice dropped.
+  openMemosPrefs(r);
+  CHECK(r.at("screen=memos page=1/1 overlay=app_prefs"));
+  // A tap outside a picker's list goes back to the dialog.
+  r.tap(260, kPrefsRowSort + 14);
+  CHECK(r.at("screen=memos page=1/1 overlay=popup"));
+  renderBoth(r.app, r.t, "memos-prefs-sort-popup");
+  CHECK(r.tap(40, 200) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=1/1 overlay=app_prefs"));
+  // Sort by Title, Font Large, OK.
+  r.tap(260, kPrefsRowSort + 14);
+  CHECK(r.tap(300, kDialogItem(kPrefsRowSort, 0, 1, 3)) == Refresh::Fast);
+  r.tap(260, kPrefsRowFont + 14);
+  r.tap(300, kDialogItem(kPrefsRowFont, 1, 2, 3));
+  renderBoth(r.app, r.t, "memos-prefs-edited");
+  logLines.clear();
+  CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
+  CHECK(logged("ui: app prefs app=memos font=Large sort-by=Title why=ok"));
+  CHECK(logged("ui: dialog ok name=app_prefs app=memos changed=1"));
+  CHECK(r.at("screen=memos page=1/2 overlay=none"));
+  CHECK(r.app.takeAppPrefsChanged() == 1u && r.app.takeAppPrefsChanged() == 0);
+  const int memos = r.app.appPrefs().find("memos");
+  CHECK(r.app.appPrefs().get(memos, kMemosPrefFont) == 2 && r.app.appPrefs().get(memos, kMemosPrefSortBy) == 1);
+  // The list in Large rows of 72 px, 8 a page: two pages of nine; by
+  // title, Book ideas first.
+  CHECK(r.at("screen=memos page=1/2"));
+  CHECK(r.tap(200, 64 + 36) == Refresh::Fast);
+  CHECK(logged("ui: memo open id=00000002 index=1"));
+  CHECK(r.at("screen=memo:1/9"));
+  // OK with nothing changed saves nothing.
+  openMemosPrefs(r);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=app_prefs"));
+  CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
+  CHECK(logged("ui: dialog ok name=app_prefs app=memos changed=0") && r.app.takeAppPrefsChanged() == 0);
+  // The settings file a snapshot takes holds them, after the settings.
+  const std::string file = r.app.settingsFileText();
+  CHECK(file.find("\nmemos-font: Large\nmemos-sort-by: Title\n") != std::string::npos);
+  CHECK(file.rfind(settingsText(r.app.settings()), 0) == 0);
+  // Home closes the dialog and drops what it held.
+  openMemosPrefs(r);
+  r.tap(260, kPrefsRowFont + 14);
+  r.tap(300, kDialogItem(kPrefsRowFont, 2, 0, 3));
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(r.at("screen=launcher") && r.app.appPrefs().get(memos, kMemosPrefFont) == 2);
+
+  // As the firmware sets them at boot: nothing to save.
+  Rig b;
+  AppPrefs loaded = organizerAppPrefs();
+  loaded.set(0, kMemosPrefFont, 0);
+  b.app.setAppPrefs(loaded);
+  CHECK(b.app.appPrefs() == loaded && b.app.takeAppPrefsChanged() == 0);
+}
+
+// The Options menus of the launcher, Memos and an app with no preferences
+// of its own.
+void test_options_menus() {
+  // The launcher's Options > Preferences opens the Preferences app.
+  Rig l;
+  l.tap(kBarMenu, kBarY);
+  l.tap(150, 26);
+  CHECK(l.tap(180, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(l.at("screen=prefs:general"));
+  // A memo's Options has Preferences… too, over the memo.
+  Rig m;
+  m.tap(kCell(2), kRow(2));
+  m.after();
+  m.tap(200, 94);
+  openMemosPrefs(m);
+  CHECK(m.at("screen=memo:1/9 page=1/1 overlay=app_prefs kb=off"));
+  renderBoth(m.app, m.t, "memo-prefs");
+  CHECK(m.tap(kPrefsCancel.x, kPrefsCancel.y) == Refresh::Fast);
+  // A placeholder app has no preferences of its own: its Options holds
+  // About only.
+  Rig p;
+  p.tap(kCell(0), kRow(0));  // Calc
+  p.after();
+  CHECK(p.at("screen=app:Calc"));
+  p.tap(kBarMenu, kBarY);
+  CHECK(logged("ui: menu open title=Options"));
+  renderBoth(p.app, p.t, "app-menu-options");
+  CHECK(p.tap(100, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(logged("ui: menu item=\"About\"") && !logged("ui: menu item=\"Preferences"));
+  CHECK(p.at("screen=app:Calc page=1/1 overlay=alert"));
+  // The second row, where Preferences was, is past the dropdown: a tap
+  // there closes the menu.
+  p.tap(110, 660);
+  p.tap(kBarMenu, kBarY);
+  CHECK(p.tap(100, 54 + 6 + 60 + 30) == Refresh::Fast);
+  CHECK(p.at("screen=app:Calc page=1/1 overlay=none"));
+}
+
+// The lines a memo wraps to at a width, in its font.
+int wrappedLines(const Font& f, const std::string& text, int width) {
+  std::vector<TextLine> lines;
+  wrapText(f, text, width, lines);
+  return static_cast<int>(lines.size());
+}
+
+// Sets Memos' Font as the dialog's OK does.
+void setMemoFont(Rig& r, MemoFont f) {
+  AppPrefs p = r.app.appPrefs();
+  p.set(p.find("memos"), kMemosPrefFont, static_cast<uint32_t>(f));
+  r.app.setAppPrefs(p);
+}
+
+void test_memo_fonts() {
+  struct Size3 {
+    MemoFont font;
+    const char* name;
+    const Font* text;
+    int pitch, rows, turnedRows, editRows, listRows, bandH;
+  };
+  const Size3 kSizes[] = {
+      {MemoFont::Small, "small", &fonts::kRegular20, 40, 14, 8, 8, 12, 40},
+      {MemoFont::Medium, "medium", &fonts::kRegular26, 52, 11, 6, 6, 9, 56},
+      {MemoFont::Large, "large", &fonts::kRegular32, 64, 9, 5, 5, 8, 56},
+  };
+  // The new fonts: glyphs in code order (findGlyph searches), the list's
+  // numbers whole, and every printable ASCII character in the text fonts.
+  for (const Font* f : {&fonts::kRegular32, &fonts::kMedium20, &fonts::kMedium32, &fonts::kBold20Digits,
+                        &fonts::kBold32Digits}) {
+    for (int i = 1; i < f->count; ++i) CHECK(f->glyphs[i - 1].codepoint < f->glyphs[i].codepoint);
+  }
+  for (const char c : std::string(".0123456789"))
+    CHECK(findGlyph(fonts::kBold20Digits, static_cast<unsigned char>(c)) &&
+          findGlyph(fonts::kBold32Digits, static_cast<unsigned char>(c)));
+  for (int c = 32; c < 127; ++c)
+    CHECK(findGlyph(fonts::kRegular20, c) && findGlyph(fonts::kRegular32, c) && findGlyph(fonts::kMedium20, c) &&
+          findGlyph(fonts::kMedium32, c));
+  const std::string packing = seedMemoText(2);
+  for (const Size3& z : kSizes) {
+    const std::string tag = z.name;
+    // Upright: the list, and the long memo paged by its lines.
+    {
+      TestStore store;
+      MemoRig r(&store);
+      setMemoFont(r, z.font);
+      r.openMemos();
+      CHECK(r.at(z.listRows >= 9 ? "screen=memos page=1/1" : "screen=memos page=1/2"));
+      renderBoth(r.app, r.t, ("memos-font-" + tag).c_str());
+      CHECK(r.tap(200, 64 + 2 * (z.pitch == 40 ? 48 : z.pitch == 52 ? 62 : 72) + 20) == Refresh::Fast);
+      CHECK(r.at("screen=memo:3/9"));
+      const int lines = wrappedLines(*z.text, packing, 480 - 44);
+      const int pages = lines <= z.rows ? 1 : 1 + (lines - z.rows + z.rows - 2) / (z.rows - 1);
+      char want[48];
+      std::snprintf(want, sizeof(want), "screen=memo:3/9 page=1/%d", pages);
+      CHECK(r.at(want));
+      renderBoth(r.app, r.t, ("memo-font-" + tag).c_str());
+      // The keyboard at the end: the cursor's line in view, the band on
+      // multiples of 8 holding it, and every keypress's line draw equal to
+      // a whole draw (MemoRig::show), through a wrap.
+      CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+      const Rect band = r.app.cursorLineBand();
+      CHECK(band.h == z.bandH && band.y % 8 == 0);
+      CHECK(band.y >= 80 - 8 && band.y + band.h <= 80 + z.editRows * z.pitch);
+      // "Sun cream" grows into a word too wide for its line: it wraps.
+      Refresh seen = Refresh::None;
+      for (int i = 0; i < 30; ++i) seen = moreRefresh(seen, r.press(keyOf('m')));
+      CHECK(seen == Refresh::Fast);  // a wrap redraws the screen
+      CHECK(r.press(keyOf('z')) == Refresh::CursorLine);
+      r.show();
+      renderBoth(r.app, r.t, ("memo-font-" + tag + "-keyboard").c_str());
+      // A tap on the text puts the cursor on that row.
+      logLines.clear();
+      CHECK(r.tap(17, 64 + z.pitch / 2) != Refresh::None);
+      CHECK(r.app.cursorLineBand().y == (80 - 4) / 8 * 8);
+    }
+    // Turned right edge up: the memo, then the strip beside it.
+    {
+      TestStore store;
+      MemoRig r(heldAs(Orientation::RightEdgeUp), &store, nullptr);
+      setMemoFont(r, z.font);
+      tapSeen(r, 4 * 115 + 57, 56 + 131 + 60);
+      r.after();
+      renderBoth(r.app, r.t, ("turned-memos-font-" + tag).c_str());
+      CHECK(tapSeen(r, 200, 64 + 2 * (z.pitch == 40 ? 48 : z.pitch == 52 ? 62 : 72) + 20) == Refresh::Fast);
+      CHECK(r.at("screen=memo:3/9"));
+      const int lines = wrappedLines(*z.text, packing, 720 - 44);
+      const int pages = lines <= z.turnedRows ? 1 : 1 + (lines - z.turnedRows + z.turnedRows - 2) / (z.turnedRows - 1);
+      char want[48];
+      std::snprintf(want, sizeof(want), "screen=memo:3/9 page=1/%d", pages);
+      CHECK(r.at(want));
+      renderBoth(r.app, r.t, ("turned-memo-font-" + tag).c_str());
+      CHECK(tapSeen(r, 760, 336) == Refresh::Fast);  // the Keyboard
+      r.show();
+      Refresh seen = Refresh::None;
+      for (int i = 0; i < 30; ++i) {
+        seen = moreRefresh(seen, tapSeen(r, 472 + 31, 4 * 48 + 24));  // m
+        r.show();
+      }
+      CHECK(seen == Refresh::Fast);
+      CHECK(tapSeen(r, 472 + 31, 72) == Refresh::CursorLine);  // a
+      r.show();
+      const Rect band = r.app.cursorLineBand();
+      CHECK(band.h == z.bandH && band.y + band.h <= 80 + z.turnedRows * z.pitch);
+      renderBoth(r.app, r.t, ("turned-memo-font-" + tag + "-strip").c_str());
+    }
+  }
+
+  // A change of font with a memo open re-lays it out and keeps the
+  // cursor's line in view: the end of the long memo, typed at.
+  TestStore store;
+  MemoRig r(&store);
+  r.openMemos();
+  r.tap(200, 64 + 62 * 2 + 30);  // the long memo
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);  // the cursor at its end
+  for (MemoFont f : {MemoFont::Large, MemoFont::Small, MemoFont::Medium}) {
+    openMemosPrefs(r);
+    CHECK(r.at("screen=memo:3/9 page=1/1 overlay=app_prefs kb=letters"));
+    r.tap(260, 216 + 14);  // Font, in the dialog above the keyboard
+    const int sel = static_cast<int>(r.app.appPrefs().get(0, kMemosPrefFont));
+    CHECK(r.tap(300, kDialogItem(216, sel, static_cast<int>(f), 3, 456)) == Refresh::Fast);
+    if (f == MemoFont::Large) renderBoth(r.app, r.t, "memo-prefs-keyboard");
+    CHECK(r.tap(110, 396) != Refresh::None);  // OK
+    CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
+    // Typing at the cursor redraws only its line: it is on screen.
+    r.show();
+    CHECK(r.press(keyOf('x')) == Refresh::CursorLine);
+    r.show();
+    CHECK(r.press(kDel) == Refresh::CursorLine);
+  }
+}
+
+// The list in each order, and a memo edited after it was made.
+void test_memo_list_orders() {
+  TestStore store;
+  MemoRig r(&store);
+  r.openMemos();
+  // Edit Gift ideas (the fifth) after the others were made.
+  r.tap(200, 64 + 62 * 4 + 30);
+  r.tap(kBarKeyboard, kBarY);
+  r.type("s");
+  r.tap(80, 400 + 26);  // Done
+  CHECK(logged("ui: memo saved id=00000005"));
+  const char* kNames[] = {"created", "title", "last-edited"};
+  const char* kFirst[] = {"00000001", "00000002", "00000005"};
+  for (int sort = 0; sort < kMemoSortCount; ++sort) {
+    AppPrefs p = r.app.appPrefs();
+    p.set(0, kMemosPrefSortBy, static_cast<uint32_t>(sort));
+    r.app.setAppPrefs(p);
+    CHECK(r.at("screen=memos page=1/1"));
+    renderBoth(r.app, r.t, (std::string("memos-sort-") + kNames[sort]).c_str());
+    logLines.clear();
+    r.tap(200, 64 + 30);
+    CHECK(logged((std::string("ui: memo open id=") + kFirst[sort] + " index=1").c_str()));
+    r.tap(80, 676);  // Done
+  }
+  // Last edited: a new memo is the first, and Done comes back to it there.
+  r.tap(81, 676);  // New
+  CHECK(r.at("screen=memo:1/10"));
+  r.type("new");
+  r.tap(80, 400 + 26);
+  CHECK(r.at("screen=memos page=1/2"));
+  logLines.clear();
+  r.tap(200, 64 + 30);
+  CHECK(logged("ui: memo open id=0000000a index=1"));
+}
+
+// Memos' preferences in a snapshot, and back with Restore's settings.
+void test_app_prefs_restore() {
+  TestStore store;
+  TestStorage st(fake_card::Mode::Fat32, &store);
+  Rig r(&store, &st);
+  settingsApp = &r.app;
+  AppPrefs chosen = organizerAppPrefs();
+  chosen.set(0, kMemosPrefFont, static_cast<uint32_t>(MemoFont::Large));
+  chosen.set(0, kMemosPrefSortBy, static_cast<uint32_t>(MemoSort::LastEdited));
+  r.app.setAppPrefs(chosen);
+  st.boot();  // snapshot 1
+  bool found = false;
+  for (const auto& f : st.fake.files) {
+    if (f.first.size() < 12 || f.first.compare(f.first.size() - 12, 12, "settings.txt") != 0) continue;
+    const std::string text(f.second.begin(), f.second.end());
+    found = text.find("\nmemos-font: Large\nmemos-sort-by: Last edited\n") != std::string::npos;
+  }
+  CHECK(found);
+  // Back to the defaults; the snapshot taken first at Restore holds them.
+  r.app.setAppPrefs(organizerAppPrefs());
+  openStoragePanel(r);
+  r.tap(kScrollDownX, kScrollDownY);
+  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.pump(st);
+  CHECK(r.at("screen=restore"));
+  // Snapshot 1, with its settings: the only one so far.
+  CHECK(r.tap(200, 64 + 31) == Refresh::Fast);
+  CHECK(logged("ui: alert open title=\"Restore\" number=1"));
+  r.tap(240, 490);
+  logLines.clear();
+  r.tap(107, 572);
+  CHECK(r.pump(st) == Refresh::Fast);
+  CHECK(logged("ui: restore settings changed=0 app_prefs_changed=1"));
+  CHECK(logged("ui: app prefs app=memos font=Large sort-by=\"Last edited\" why=restore"));
+  CHECK(r.app.appPrefs() == chosen && r.app.takeAppPrefsChanged() == 1u);
+  // Without the checkbox, they stay.
+  r.app.setAppPrefs(organizerAppPrefs());
+  r.tap(110, 660);
+  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.pump(st);
+  logLines.clear();
+  r.tap(200, 64 + 62 + 31);  // snapshot 1
+  CHECK(logged("ui: alert open title=\"Restore\" number=1"));
+  r.tap(107, 572);
+  r.pump(st);
+  CHECK(r.app.appPrefs() == organizerAppPrefs());
+  settingsApp = nullptr;
+}
+
+// The dialog turned, and with the keyboard strip beside it.
+void test_memos_preferences_turned() {
+  // Turning with a picker's list open closes the list and keeps the
+  // dialog, centered again, with its choice.
+  Settings rot = Settings::defaults();
+  rot.buttons[static_cast<int>(Control::BarSlot3)] = ButtonAction::Rotation;
+  Rig t(rot);
+  t.tap(kCell(2), kRow(2));
+  t.after();
+  openMemosPrefs(t);
+  t.tap(260, kPrefsRowFont + 14);
+  t.tap(300, kDialogItem(kPrefsRowFont, 1, 0, 3));  // Small, in the dialog's copy
+  t.tap(260, kPrefsRowSort + 14);
+  CHECK(t.at("screen=memos page=1/1 overlay=popup"));
+  CHECK(t.tap(kBarTime, kBarY) == Refresh::Full);  // slot 3: Rotation
+  CHECK(t.at("screen=memos page=1/2 overlay=app_prefs held=right_edge_up"));
+  CHECK(tapSeen(t, 128 + 110 - 8, 76 + 328 - 52) != Refresh::None);  // OK, centered turned
+  CHECK(t.app.appPrefs().get(0, kMemosPrefFont) == static_cast<uint32_t>(MemoFont::Small));
+
+  Rig r(heldAs(Orientation::RightEdgeUp));
+  tapSeen(r, 4 * 115 + 57, 56 + 131 + 60);  // Memos
+  r.after();
+  tapSeen(r, 760, 432);  // slot 1, Menu, at the bottom turned
+  CHECK(r.at("screen=memos page=1/2 overlay=menu"));
+  tapSeen(r, 338, 26);
+  CHECK(tapSeen(r, 338, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=1/2 overlay=app_prefs held=right_edge_up"));
+  renderBoth(r.app, r.t, "turned-memos-prefs");
+  // Centered in 720 x 480: x 128, y 76; rows at 172 and 244.
+  CHECK(tapSeen(r, 128 + 260, 172 + 14) == Refresh::Fast);
+  renderBoth(r.app, r.t, "turned-memos-prefs-font-popup");
+  CHECK(tapSeen(r, 128 + 300, kDialogItem(172, 1, 0, 3, 480)) == Refresh::Fast);  // Small
+  // Modal: Down in the bar does nothing; Home closes it.
+  CHECK(tapSeen(r, 760, 48) == Refresh::None);
+  r.app.key(Key::BottomButton, r.t += 1000);
+  CHECK(r.at("screen=launcher"));
+  tapSeen(r, 4 * 115 + 57, 56 + 131 + 60);
+  r.after();
+  tapSeen(r, 760, 336);  // the Keyboard: the strip
+  tapSeen(r, 760, 432);
+  tapSeen(r, 338, 26);
+  CHECK(tapSeen(r, 338, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=1/2 overlay=app_prefs kb=abc held=right_edge_up"));
+  renderBoth(r.app, r.t, "strip-memos-prefs");
+  // Beside the strip, the dialog is centered in the 468 px left: x 2.
+  CHECK(tapSeen(r, 2 + 110 - 8, 76 + 328 - 52) != Refresh::None);  // OK
+  CHECK(r.at("screen=memos page=1/2 overlay=none kb=abc"));
+}
+
+}  // namespace
+
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
   test_clock();
@@ -4780,6 +5348,14 @@ int main(int argc, char** argv) {
   test_battery_icon();
   test_low_battery();
   test_light();
+  test_app_prefs();
+  test_memo_sort();
+  test_memos_preferences();
+  test_options_menus();
+  test_memo_fonts();
+  test_memo_list_orders();
+  test_app_prefs_restore();
+  test_memos_preferences_turned();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

@@ -22,6 +22,7 @@
 
 #include "../store/collection.h"
 #include "../store/import.h"
+#include "app_prefs.h"
 #include "records.h"
 
 namespace ui {
@@ -44,7 +45,21 @@ bool decodeMemo(const uint8_t* in, size_t len, Memo& out);
 int seedMemoCount();
 const char* seedMemoText(int i);
 
-// All memos, in the order they were made: the "memos" collection of the
+// Memos' own preferences (app_prefs.h), Memos > Options > Preferences…:
+//   Font: the memo text's size, and the list's with it (docs/memos.md).
+//   Sort by: the list's order. Created is the order the memos were made
+//     (the store's, and the only order before this preference); Title is
+//     by the first line, A to Z, ignoring case; Last edited puts the memo
+//     saved last first, by the store's sequence of changes, never by the
+//     clock, so a wrong clock reorders nothing.
+enum class MemoFont : uint8_t { Small, Medium, Large };
+enum class MemoSort : uint8_t { Created, Title, LastEdited };
+constexpr int kMemoFontCount = 3;
+constexpr int kMemoSortCount = 3;
+enum MemosPref : int { kMemosPrefFont = 0, kMemosPrefSortBy = 1 };
+extern const AppPrefsSpec kMemosPrefs;
+
+// All memos, in the order Sort by asks for (Created until told): the "memos" collection of the
 // record store (src/store/collection.h), each memo one record whose body is
 // its text and whose title is its first line. Memos declares no fields of
 // its own yet; its record version is kMemoRecordVersion.
@@ -79,12 +94,16 @@ class MemoBook {
   };
   LoadReport load();
 
+  // The list's order. Indexes below are places in it.
+  void setOrder(MemoSort s);
+  MemoSort order() const { return sort_; }
+
   int count() const { return memos_->count(); }
   Memo at(int i) const;
-  int indexOf(uint32_t id) const { return memos_->indexOf(id); }
+  int indexOf(uint32_t id) const;
 
-  // Stores `text` as memo `id`, or as a new memo at the end when id is 0,
-  // and returns its index. `stored` is false when the store refused the
+  // Stores `text` as memo `id`, or as a new memo when id is 0, and returns
+  // its place in the list. `stored` is false when the store refused the
   // write: the memo is then kept in memory only, so nothing typed is lost
   // before a restart.
   int save(uint32_t id, const std::string& text, bool& stored);
@@ -96,8 +115,18 @@ class MemoBook {
  private:
   void migrate(LoadReport& r);
 
+  // The collection's indexes in the list's order, made again when the
+  // collection or the order has changed since (any put, insert or remove
+  // bumps its changes(), Import and Restore included).
+  const std::vector<int>& places() const;
+
   store::Collection own_;  // used when no collection is given: memory only
   store::Collection* memos_;
+  MemoSort sort_ = MemoSort::Created;
+  mutable std::vector<int> places_;
+  mutable bool placesValid_ = false;
+  mutable uint32_t placesChanges_ = 0;
+  mutable int placesCount_ = -1;
   RecordStore* legacy_;
   store::LogFn log_;
 };

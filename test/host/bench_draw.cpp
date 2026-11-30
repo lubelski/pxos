@@ -103,6 +103,49 @@ int main() {
            const Rect drawn = u.app.draw(s, u.t, true);
            presentMono(s, frame.data(), kWidthBytes, drawn);
          }));
+  // Memos' three Font sizes (Memos > Options > Preferences…): the list,
+  // a memo read and typed in, upright and turned with the strip.
+  const struct {
+    MemoFont font;
+    const char* name;
+    int pitch, rowH;
+  } kFonts[] = {{MemoFont::Small, "small", 40, 48}, {MemoFont::Medium, "medium", 52, 62}, {MemoFont::Large, "large", 64, 72}};
+  for (const auto& f : kFonts) {
+    char what[64];
+    for (bool turnedRig : {false, true}) {
+      std::printf("font %s, %s:\n", f.name, turnedRig ? "turned right edge up" : "upright");
+      Rig m(turnedRig ? up : Settings::defaults());
+      AppPrefs p = m.app.appPrefs();
+      p.set(p.find("memos"), kMemosPrefFont, static_cast<uint32_t>(f.font));
+      m.app.setAppPrefs(p);
+      m.tap(turnedRig ? 4 * 115 + 57 : 2 * 114 + 57, turnedRig ? 56 + 131 + 60 : 56 + 2 * 131 + 60);  // Memos
+      m.app.afterRefresh(m.t);
+      report("memos list, full draw", usPer([&] { m.app.draw(s, m.t); }));
+      m.tap(200, 64 + f.rowH / 2);  // the first memo
+      report("memo read, full draw", usPer([&] { m.app.draw(s, m.t); }));
+      if (turnedRig) {
+        m.tap(760, 336);  // the Keyboard slot: the strip, the cursor at the end
+        report("memo with the keyboard strip, full draw", usPer([&] { m.app.draw(s, m.t); }));
+      } else {
+        m.tap(300, 64 + f.pitch * 7 + f.pitch / 2);  // past the last line: the keyboard
+        report("memo with keyboard, full draw", usPer([&] { m.app.draw(s, m.t); }));
+      }
+      m.app.draw(s, m.t);
+      bool l = true;
+      std::snprintf(what, sizeof(what), "keypress: tap, draw and present");
+      report(what, usPer([&] {
+               if (turnedRig) {
+                 m.tap(l ? 503 : 658, l ? 72 : 24);
+               } else {
+                 m.tap(l ? 52 : 440, l ? 556 : 618);
+               }
+               l = !l;
+               const Rect drawn = m.app.draw(s, m.t, true);
+               presentMono(s, frame.data(), kWidthBytes, drawn);
+             }));
+    }
+  }
+
   std::printf("turned right edge down:\n");
   Settings down = up;
   down.orientation = Orientation::RightEdgeDown;

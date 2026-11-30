@@ -382,7 +382,8 @@ store::CardCopy cardCopy(card, logLine);
 // card copy's worker.
 store::Backups backups(cardCopy, storeEnv());
 // The settings file in a snapshot: Preferences as they are now.
-std::string settingsTextNow() { return app ? ui::settingsText(app->settings()) : std::string(); }
+// Preferences as they are now, and each app's own preferences after them.
+std::string settingsTextNow() { return app ? app->settingsFileText() : std::string(); }
 
 // Restart from Preferences > Storage: lets the last refresh finish, writes
 // what the store holds only in memory, waits for the card file in hand,
@@ -453,6 +454,43 @@ void saveSettings(const ui::Settings& s) {
   ui::encodeSettings(s, buf);
   const size_t n = nvs.putBytes(kNvsSettingsKey, buf, sizeof(buf));
   Serial.printf("ui: settings saved bytes=%u ok=%d\n", static_cast<unsigned>(n), n == sizeof(buf) ? 1 : 0);
+}
+
+// Each app's own preferences (ui/app_prefs.h): one NVS record per app,
+// "ap-<app>", beside the settings. A missing, damaged or unknown-version
+// record leaves that app at its defaults.
+ui::AppPrefs loadAppPrefs() {
+  ui::AppPrefs p = ui::organizerAppPrefs();
+  for (int a = 0; a < p.apps(); ++a) {
+    const std::string key = ui::appPrefsKey(p.spec(a));
+    uint8_t buf[ui::kMaxAppPrefsBytes];
+    const size_t len = nvs.getBytesLength(key.c_str());
+    size_t got = 0;
+    if (len > 0 && len <= sizeof(buf)) got = nvs.getBytes(key.c_str(), buf, len);
+    // A record too long for this build is read as damaged.
+    const ui::AppPrefsLoad l = len > sizeof(buf) ? p.decode(a, buf, 1) : p.decode(a, buf, got);
+    Serial.printf("ui: app prefs load app=%s key=%s bytes=%u result=%s\n", p.spec(a).app, key.c_str(),
+                  static_cast<unsigned>(len), ui::appPrefsLoadName(l));
+  }
+  return p;
+}
+
+// Saves the apps whose bits are set in `changed` (App::takeAppPrefsChanged).
+void saveAppPrefs(const ui::AppPrefs& p, uint32_t changed) {
+  std::vector<uint8_t> buf;
+  for (int a = 0; a < p.apps(); ++a) {
+    if (!(changed & (1u << a))) continue;
+    p.encode(a, buf);
+    const std::string key = ui::appPrefsKey(p.spec(a));
+    const size_t n = nvs.putBytes(key.c_str(), buf.data(), buf.size());
+    Serial.printf("ui: app prefs saved app=%s key=%s bytes=%u ok=%d\n", p.spec(a).app, key.c_str(),
+                  static_cast<unsigned>(n), n == buf.size() ? 1 : 0);
+  }
+}
+
+void saveChanged() {
+  if (app->takeSettingsChanged()) saveSettings(app->settings());
+  if (const uint32_t c = app->takeAppPrefsChanged()) saveAppPrefs(app->appPrefs(), c);
 }
 
 // The one place a CursorLine refresh goes to the panel when
@@ -567,7 +605,7 @@ void show(ui::Refresh r) {
 // second step (an app opening after its icon showed inverted). In the async
 // mode the second step waits in loop() for the refresh to end.
 void afterShown(bool refreshed) {
-  if (app->takeSettingsChanged()) saveSettings(app->settings());
+  saveChanged();
   if (!refreshed) return;
   if (kAsyncRefresh) {
     stepPending = app->hasPendingStep();
@@ -924,7 +962,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   const bool light = kLightSleep && !lowBattery;
 
   app->sleep(t0, battery.percent, lowBattery);
-  if (app->takeSettingsChanged()) saveSettings(app->settings());
+  saveChanged();
   power::SleepRecord rec;
   rec.app = app->resumeState(t0);
   rec.cause = cause;
@@ -1051,6 +1089,7 @@ void setup() {
   const ui::Settings settings = loadSettings(loaded);
   static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos);
   app = &theApp;
+  app->setAppPrefs(loadAppPrefs());
   // The clock from the clock chip (logs "ui: clock boot"), and the
   // battery, before the first screen is drawn.
   app->useClockChip(&clockChip, millis());

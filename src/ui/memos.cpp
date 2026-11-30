@@ -1,6 +1,7 @@
 #include "memos.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 
@@ -101,8 +102,67 @@ store::AppRules memoRules() {
 MemoBook::MemoBook(store::Collection* memos, RecordStore* legacy, store::LogFn log)
     : own_("memos", nullptr), memos_(memos ? memos : &own_), legacy_(legacy), log_(log) {}
 
+namespace {
+
+constexpr const char* kMemoFontNames[kMemoFontCount] = {"Small", "Medium", "Large"};
+constexpr const char* kMemoSortNames[kMemoSortCount] = {"Created", "Title", "Last edited"};
+constexpr AppPref kMemosPrefList[] = {
+    {"font", "Font:", kMemoFontNames, kMemoFontCount, static_cast<uint8_t>(MemoFont::Medium)},
+    {"sort-by", "Sort by:", kMemoSortNames, kMemoSortCount, static_cast<uint8_t>(MemoSort::Created)},
+};
+
+// A before b by title, A to Z, ignoring case (ASCII); equal titles keep
+// the order they were made in (the sort is stable).
+bool titleBefore(std::string_view a, std::string_view b) {
+  const size_t n = std::min(a.size(), b.size());
+  for (size_t i = 0; i < n; ++i) {
+    const int ca = std::tolower(static_cast<unsigned char>(a[i]));
+    const int cb = std::tolower(static_cast<unsigned char>(b[i]));
+    if (ca != cb) return ca < cb;
+  }
+  return a.size() < b.size();
+}
+
+}  // namespace
+
+const AppPrefsSpec kMemosPrefs = {"memos", "Memos Preferences", 1, kMemosPrefList, 2};
+
+void MemoBook::setOrder(MemoSort s) {
+  if (s == sort_) return;
+  sort_ = s;
+  placesValid_ = false;
+}
+
+const std::vector<int>& MemoBook::places() const {
+  if (placesValid_ && placesChanges_ == memos_->changes() && placesCount_ == memos_->count()) return places_;
+  const int n = memos_->count();
+  places_.resize(static_cast<size_t>(n));
+  for (int i = 0; i < n; ++i) places_[static_cast<size_t>(i)] = i;
+  const store::Collection& c = *memos_;
+  if (sort_ == MemoSort::Title) {
+    std::stable_sort(places_.begin(), places_.end(),
+                     [&c](int a, int b) { return titleBefore(std::string_view(c.at(a).title), std::string_view(c.at(b).title)); });
+  } else if (sort_ == MemoSort::LastEdited) {
+    std::stable_sort(places_.begin(), places_.end(), [&c](int a, int b) { return c.at(a).seq > c.at(b).seq; });
+  }
+  placesValid_ = true;
+  placesChanges_ = memos_->changes();
+  placesCount_ = n;
+  return places_;
+}
+
+int MemoBook::indexOf(uint32_t id) const {
+  const int ci = memos_->indexOf(id);
+  if (ci < 0) return -1;
+  if (sort_ == MemoSort::Created) return ci;
+  const std::vector<int>& p = places();
+  for (size_t i = 0; i < p.size(); ++i)
+    if (p[i] == ci) return static_cast<int>(i);
+  return -1;
+}
+
 Memo MemoBook::at(int i) const {
-  const store::Record& r = memos_->at(i);
+  const store::Record& r = memos_->at(places()[static_cast<size_t>(i)]);
   Memo m;
   m.id = r.id;
   m.text = r.body;
@@ -203,7 +263,8 @@ void MemoBook::migrate(LoadReport& r) {
 }
 
 int MemoBook::save(uint32_t id, const std::string& text, bool& stored) {
-  return memos_->put(id, kMemoRecordVersion, memoTitle(text), {}, text, stored);
+  const int ci = memos_->put(id, kMemoRecordVersion, memoTitle(text), {}, text, stored);
+  return ci < 0 ? -1 : indexOf(memos_->at(ci).id);
 }
 
 bool MemoBook::remove(uint32_t id) { return memos_->remove(id); }

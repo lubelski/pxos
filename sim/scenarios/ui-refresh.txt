@@ -34,16 +34,20 @@
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=14 
 200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=none refresh=fast n=15 
-# Options > Preferences leaves Memos: a full refresh.
+# Options > Preferences… opens Memos' own dialog over the list: the
+# menu's close, fast. Cancel closes the dialog: fast too.
 200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=16 
 200:TAP:300,26
 0:WAIT:^ui: menu open title=Options
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=17 
 200:TAP:300,90
-0:WAIT:^ui: menu item="Preferences"
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=full n=18 
-# Home from Preferences leaves it: full again.
+0:WAIT:^ui: menu item="Preferences…"
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=app_prefs refresh=fast n=18 
+200:TAP:276,660
+0:WAIT:^ui: dialog cancel name=app_prefs app=memos
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=19 
+# Home leaves Memos: full.
 200:HOME
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=19 
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=20 
 0:QUIT

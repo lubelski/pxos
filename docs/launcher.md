@@ -51,8 +51,13 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   full-width menu bar with the first menu's dropdown. The dropdown hangs
   from the bar's rule with no top border, so the two meet in one line.
   Another title switches menus. An item, a tap outside, or Menu again closes
-  it. Items not built yet open the "Not implemented" box. Options >
-  Preferences opens Preferences from any screen.
+  it. Items not built yet open the "Not implemented" box. The launcher's
+  Options > Preferences opens Preferences, as Palm's launcher did. An
+  app's Options menu has Preferences… only when the app has preferences of
+  its own, and it opens that app's dialog (Memos: Font and Sort by, see
+  [memos.md](memos.md#preferences)); the placeholder apps and Restore's
+  list have none, so their Options menu holds About only. Until
+  2026-11-30 every app's Options > Preferences opened the Preferences app.
 - **Memos** is a real app: memos to read, type, add and delete, kept in
   flash. See [memos.md](memos.md).
 - **Other apps** are placeholder screens that open and go back.
@@ -105,6 +110,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   39-byte record with a CRC, format 7). Older records still load (see
   [Saved settings from v0.1](#saved-settings-from-v01)). In the simulator
   they last one run.
+- **Each app's own preferences** (`src/ui/app_prefs.h`) are kept beside
+  them, one NVS record per app under its own key (`ap-memos`), so an app's
+  preferences never change the settings' format; see
+  [App preferences](#app-preferences).
 
 ## The keyboard on every screen
 
@@ -323,6 +332,35 @@ without its last field, and loads with Show lowercase letters Off. A format
 Nothing take Home off every control; such a record, or one whose only
 Home is on a slot the bar does not show, loads with Home on the bottom
 button.
+
+## App preferences
+
+Palm OS kept each app's preferences apart from the system's
+(`PrefGetAppPreferences`, `PrefSetAppPreferences`): keyed by the app,
+versioned, at their defaults when none were saved. `src/ui/app_prefs.h`
+does the same. An app declares an `AppPrefsSpec`: its name, a version, and
+a few preferences, each a choice among named values (or a number). That
+declaration gives it, with no change to the mechanism:
+
+- its record in NVS, `ap-<app>`: `X4AP`, the version, the number of
+  values, a byte per choice (4 per number), a CRC-32. Nothing saved, a
+  damaged record, or a version this build does not know load the
+  defaults; a record from before a preference was added at the end loads
+  with that one at its default, so adding one needs no new version.
+  The firmware logs `ui: app prefs load app=... key=... bytes=...
+  result=loaded|none|damaged|version` at boot and `ui: app prefs saved
+  app=... key=... bytes=... ok=1` after a change;
+- its lines in every snapshot's settings.txt, `<app>-<key>: <choice>`,
+  which Restore's "Restore settings too" applies
+  ([storage.md](storage.md#snapshots));
+- its Preferences dialog, a picker row per choice with OK and Cancel, from
+  Preferences… in its Options menu.
+
+The apps with preferences are listed once, in `src/ui/app.cpp`
+(`kAppPrefsSpecs`): Memos today. A second kind of spec, `Unsaved`, is for
+an app's state, such as where the person was, as Palm's unsaved
+preferences were: kept under `as-<app>`, never in a snapshot or a dialog,
+and harmless to lose. No app uses it yet.
 
 ## Launcher label text
 

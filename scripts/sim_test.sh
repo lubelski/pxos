@@ -137,6 +137,7 @@ for mode in mono gray4; do
   runin $mode $bin ui-bar-slots
   runin $mode $bin ui-full-refresh
   runin $mode $bin ui-turned
+  runin $mode $bin ui-memo-prefs
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-general set-time prefs-text text-size-popup \
@@ -146,7 +147,8 @@ for mode in mono gray4; do
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
               memo-keyboard-lowercase-shift launcher-keyboard launcher-keyboard-jump-w memos-keyboard \
               prefs-keyboard-open prefs-buttons-keyboard prefs-buttons-keyboard-page2 bar-slots-popup \
-              bar-6-slots-scroll bar-4-slots memo-bar-full-refresh; do
+              bar-6-slots-scroll memo-bar-full-refresh memos-menu-options memos-prefs \
+              memos-prefs-font-popup memos-prefs-edited; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
   done
   # After Default, the launcher is v0.1's, byte for byte.
@@ -182,6 +184,9 @@ runin blocking x4sim-blocking ui-tap-during-refresh
 # Late in ui-memo-new-delete, Gray4's longer refreshes have moved the clock
 # in the device bar on to 9:42, so these two are compared in Mono only.
 same mono/memo-menu-record.png ui-mono-memo-menu-record.png
+# ui-bar-slots reaches Preferences from the launcher, by Home: in Gray4 its
+# full refreshes move the clock on to 9:42 by then, so Mono only.
+same mono/bar-4-slots.png ui-mono-bar-4-slots.png
 same mono/memo-delete-alert.png ui-mono-memo-delete-alert.png
 # Memos survive a restart: two runs on one simulated flash partition, with
 # Restart from Preferences between them.
@@ -194,6 +199,7 @@ runin mono x4sim ui-fast-typing
 runin blocking x4sim-blocking ui-fast-typing
 runin blocking x4sim-blocking ui-memo-edit
 runin window x4sim-window ui-memo-edit
+runin window x4sim-window ui-memo-prefs
 # Turned, a line refresh is a band along the panel's own x axis.
 runin mono x4sim ui-turned-typing
 runin window x4sim-window ui-turned-typing
@@ -206,7 +212,7 @@ count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=
 count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=16 async_refreshes=18$' 1
 count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13 async_refreshes=15$' 1
 count mono/ui-text.err 'quit full_refreshes=4 fast_refreshes=18 async_refreshes=22$' 1
-count mono/ui-refresh.err 'quit full_refreshes=4 fast_refreshes=15 async_refreshes=19$' 1
+count mono/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
 count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=19 async_refreshes=22$' 1
 count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=19 async_refreshes=22$' 1
 count mono/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=23 async_refreshes=24$' 1
@@ -219,7 +225,7 @@ count mono/ui-turned.err 'quit full_refreshes=3 fast_refreshes=7 async_refreshes
 # Gray4 shows each frame as a 1-bit base plus one 4-level pass.
 count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 gray_passes=9$' 1
 count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13 gray_passes=15$' 1
-count gray4/ui-refresh.err 'quit full_refreshes=4 fast_refreshes=15 gray_passes=19$' 1
+count gray4/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 gray_passes=20$' 1
 # The simulator's build id is a fixed "sim".
 count mono/ui-launcher.log '^ui: boot board=xteink_x4_pro controller=6 promoted=1 panel=800x480 render=mono settings=defaults build="sim"$' 1
 count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="sim"$' 1
