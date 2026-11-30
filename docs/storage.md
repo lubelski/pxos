@@ -365,9 +365,11 @@ label-spacing: Normal
 label-rendering: Standard
 keyboard-layout: QWERTY
 lowercase-letters: Off
+orientation: Upright
 ```
 
-The clock is not in it: restoring settings never sets the clock back.
+The clock is not in it: restoring settings never sets the clock back. A
+restored orientation turns the screen as choosing it in Preferences does.
 
 **snapshot.txt** says what the snapshot holds, and is written only after
 every other file has been written and read back right:
@@ -572,10 +574,13 @@ needs no lock.
 
 ## Preferences > Storage
 
-The panel has two pages, one for the card and one for the store; Up and
-Down, or the scroll bar, move between them. With the keyboard open it
-scrolls through the space above the keyboard instead, as the other panels
-do. The card's page: Card, Format, Size and Free, the last Test card's
+Upright, the panel has two pages, one for the card and one for the
+store; Up and Down, or the scroll bar, move between them. With the
+keyboard open, or held turned ([orientation.md](orientation.md)), its
+window holds neither part whole, so it scrolls instead, as the other
+panels do: each page moves it up by the window less a row, three pages
+in all, and the last shows its bottom. A row or button can then be cut at
+a page's foot; it shows whole on the next. The card's page: Card, Format, Size and Free, the last Test card's
 rows, then Test card and Eject (or Use card). The store's page:
 
 - **Memos:** how many records Memos holds ("9 records"). One row per app

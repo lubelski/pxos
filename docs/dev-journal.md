@@ -1839,8 +1839,18 @@ with them. Restore's list is a screen of its own, like the memo list; its
 question is an alert with a checkbox. While Import or Restore works an
 alert with no button is up, and Home waits for it.
 
-**Cost.** Static RAM 46,696 bytes (was 46,320) and flash 1,031,380 bytes
-(was 963,780). Snapshot texts, Import's files and Restore's records are in
+**On top of the turned orientation (#22, #23), which landed while this
+was built.** The rebase kept rotation's area-based layout. Upright, with the
+keyboard closed, the Storage panel pages by its two parts as above. Held
+turned, or above the keyboard, its window holds neither part whole, so it
+scrolls in three pages, the window less a row at a time; the two-page
+rule the other panels had (top and bottom) is what this gives them still.
+The new alerts are centered in a turned area as the others are, Restore's
+list lays out in the area's width, and the settings file carries the
+orientation, which a restore turns to as Preferences would.
+
+**Cost.** Static RAM 46,704 bytes (46,328 on `main`) and flash 1,040,664
+bytes (972,724 on `main`, with the turned keyboard). Snapshot texts, Import's files and Restore's records are in
 bulk memory, PSRAM on the device.
 
 Verified offline on this branch:
@@ -1868,7 +1878,9 @@ Verified offline on this branch:
   card right; and the copy keeping an edit of an older revision until
   Import. `test_ui` adds the two pages, Eject and Use card, Import's busy
   alert, question, result, nothing to import and cancel, Restore's list,
-  question with its checkbox, result, and Home from the list.
+  question with its checkbox, result, and Home from the list; and, held
+  right edge up, the panel's three pages, Import's question centered and
+  Restore's list.
 - `./scripts/sim_test.sh`: every case passes. `ui-backups-1` and
   `ui-backups-2` are new: the card taken on and its first snapshot, Eject
   and Use card, then, with the card's folder changed between the runs as a

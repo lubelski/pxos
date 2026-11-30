@@ -684,6 +684,10 @@ struct Rig {
       : app(Settings::defaults(), 1000, collect, "sim", store ? &store->memos : nullptr, storage) {
     logLines.clear();
   }
+  Rig(const Settings& s, TestStore* store, Storage* storage)
+      : app(s, 1000, collect, "sim", store ? &store->memos : nullptr, storage) {
+    logLines.clear();
+  }
   Refresh tap(int x, int y) { return app.tap(x, y, t += 1000); }
   // The card's worker and the backups run on, and the App follows them.
   Refresh pump(TestStorage& st);
@@ -3272,6 +3276,46 @@ Settings heldAs(Orientation o) {
   return s;
 }
 
+// Preferences > Storage held turned: too tall for the area, it scrolls in
+// three pages, and Import's question and Restore's list fit it.
+void test_turned_storage() {
+  using O = Orientation;
+  TestStore store;
+  TestStorage st(fake_card::Mode::Fat32, &store);
+  Rig r(heldAs(O::RightEdgeUp), &store, &st);
+  settingsApp = &r.app;
+  st.boot();
+  const std::string mine = "Weekend\nA walk";
+  st.fake.files["/x4-pro-organizer/memos/weekend.txt"].assign(mine.begin(), mine.end());
+  ResumeState at;
+  at.screen = 3;      // Preferences
+  at.prefsPanel = 3;  // Storage
+  at.clockMs = kDefaultClockSeconds * 1000;
+  r.app.restore(at, r.t, at.clockMs);
+  CHECK(r.at("screen=prefs:storage page=1/3 overlay=none held=right_edge_up"));
+  renderBoth(r.app, r.t, "turned-storage-page1");
+  CHECK(tapSeen(r, 760, 432) == Refresh::Fast);  // slot 5: Down
+  CHECK(tapSeen(r, 760, 432) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=3/3 overlay=none"));
+  renderBoth(r.app, r.t, "turned-storage-page3");
+  // Import…: the panel is 120 px across, and 428 px up on its last page.
+  CHECK(tapSeen(r, 120 + 91, 772 - 428 + 28) == Refresh::Fast);
+  CHECK(logged("ui: storage import"));
+  CHECK(r.pump(st) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=3/3 overlay=confirm_import"));
+  renderBoth(r.app, r.t, "turned-import-question");
+  // Cancel, where the centered question puts it.
+  CHECK(tapSeen(r, 120 + 273, 572 - 170) != Refresh::None);
+  CHECK(r.at("screen=prefs:storage page=3/3 overlay=none"));
+  // Restore…: the list.
+  CHECK(tapSeen(r, 120 + 262, 772 - 428 + 28) == Refresh::Fast);
+  CHECK(r.pump(st) == Refresh::Fast);
+  CHECK(r.at("screen=restore page=1/1 overlay=none held=right_edge_up"));
+  renderBoth(r.app, r.t, "turned-restore-list");
+  settingsApp = nullptr;
+  CHECK(st.fake.outsideCalls == 0);
+}
+
 // The turned bar: slot 1 at the top, 96 px a slot by default, icons upright;
 // right edge down puts it at the reader's left.
 void test_turned_bar_and_launcher() {
@@ -3732,6 +3776,7 @@ int main(int argc, char** argv) {
   test_storage_eject_and_pages();
   test_storage_import();
   test_storage_restore();
+  test_turned_storage();
   render_label_specimens();
   test_keys_and_remapped_controls();
   test_text_wrap();
