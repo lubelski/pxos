@@ -19,6 +19,9 @@
 //     to --flash-dir as FLASH_DIR.clock-chip for the next run, as the chip
 //     keeps its time through a restart. --clock-chip unset makes it answer
 //     without a good time until it is set.
+//   - The frontlight is two numbers, the channels' duties out of 1023, as
+//     the profile's 10 bits give. Each change prints a line on stderr,
+//     "sim: t=... light cool=N warm=N held=0|1", for sim_test.sh to count.
 //   - The gauge answers with registers made from --battery: with a
 //     profile (the default), SOC is the level and the profile flag is set;
 //     with --gauge-profile none, SOC reads 0 and the flag is clear. VCELL
@@ -197,6 +200,32 @@ void clearRecord() {
 LastLines& lastLines() { return retained().lines; }
 
 void flushLog() {}
+
+int frontlightBits() { return 10; }
+
+namespace {
+uint32_t lightCool = 0, lightWarm = 0;
+bool lightHeld = false;
+void lightLine() {
+  std::fflush(stdout);
+  std::fprintf(stderr, "sim: t=%u light cool=%u warm=%u held=%d\n", sim::now(), static_cast<unsigned>(lightCool),
+               static_cast<unsigned>(lightWarm), lightHeld ? 1 : 0);
+}
+}  // namespace
+
+bool setFrontlight(uint32_t coolDuty, uint32_t warmDuty) {
+  lightCool = coolDuty;
+  lightWarm = warmDuty;
+  lightHeld = false;
+  lightLine();
+  return true;
+}
+
+void frontlightOff(bool holdForSleep) {
+  lightCool = lightWarm = 0;
+  lightHeld = holdForSleep;
+  lightLine();
+}
 
 void railsOff() {}
 

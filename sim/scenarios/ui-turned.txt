@@ -15,7 +15,7 @@
 0:WAIT:^ui: popup choose="Right edge up"
 0:WAIT:^ui: orientation=right_edge_up why=preferences
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none held=right_edge_up refresh=full n=5 
-0:WAIT:^ui: settings saved bytes=36 ok=1
+0:WAIT:^ui: settings saved bytes=39 ok=1
 0:SHOT:turned-prefs-general.png
 # The bottom button goes home: the launcher, 6 x 3.
 1700:HOME

@@ -194,7 +194,8 @@ void test_settings_format() {
   s.autoSleepMinutes = 0;
   setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Down);
   s.buttons[0] = ButtonAction::Nothing;
-  CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytes == 36);
+  CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
+  CHECK(kSettingsBytes == 39);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -222,7 +223,7 @@ void test_settings_format() {
   CHECK(d.labels.spacing == LabelSpacing::Normal && d.labels.rendering == LabelRendering::Standard);
   s.labels = {LabelSize::Px16, LabelWeight::Bold, LabelSpacing::Wide, LabelRendering::Hinted};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 6);
+  CHECK(bytes[4] == 7);
   back = d;
   CHECK(decodeSettings(bytes, sizeof(bytes), back));
   CHECK(back == s);
@@ -261,9 +262,10 @@ void test_settings_format() {
     CHECK(!decodeSettings(bad, sizeof(bad), out));
     CHECK(out == d);
   }
-  // Format 6 takes Full refresh (8) and Rotation (9) on any control; an
-  // eleventh value is out of range. It ends with the orientation and the
-  // last turned one; Upright is never the last turned.
+  // Format 7 takes Full refresh (8), Rotation (9) and Light (10) on any
+  // control; a twelfth value is out of range. Its orientation and last
+  // turned one come before the light's three bytes; Upright is never the
+  // last turned.
   {
     Settings f = s;
     f.buttons[static_cast<int>(Control::RightButton)] = A::FullRefresh;
@@ -272,15 +274,15 @@ void test_settings_format() {
     f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 6 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 7 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 9);
-    CHECK(fb[kSettingsBytes - 6] == 2 && fb[kSettingsBytes - 5] == 2);
+    CHECK(fb[kSettingsBytes - 9] == 2 && fb[kSettingsBytes - 8] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
     for (const auto& [at, value] :
          {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
-          {kSettingsBytes - 6, 3}, {kSettingsBytes - 5, 3}, {kSettingsBytes - 5, 0}}) {
+          {kSettingsBytes - 9, 3}, {kSettingsBytes - 8, 3}, {kSettingsBytes - 8, 0}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -290,6 +292,55 @@ void test_settings_format() {
       CHECK(!decodeSettings(bad, sizeof(bad), out));
       CHECK(out == d);
     }
+  }
+  // The light: on, brightness and warmth, the last three bytes. Each out
+  // of range is rejected.
+  {
+    Settings f = s;
+    f.lightOn = true;
+    f.lightBrightness = 4;
+    f.lightWarmth = 0;
+    f.buttons[static_cast<int>(Control::BarSlot6)] = A::Light;
+    uint8_t fb[kSettingsBytes];
+    encodeSettings(f, fb);
+    CHECK(fb[kSettingsBytes - 7] == 1 && fb[kSettingsBytes - 6] == 4 && fb[kSettingsBytes - 5] == 0);
+    CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 10);
+    back = d;
+    CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
+    for (const auto& [at, value] :
+         {std::pair<size_t, uint8_t>{kSettingsBytes - 7, 2}, {kSettingsBytes - 6, 5}, {kSettingsBytes - 5, 5}}) {
+      uint8_t bad[kSettingsBytes];
+      std::memcpy(bad, fb, sizeof(bad));
+      bad[at] = value;
+      const uint32_t c = crc32(bad, kSettingsBytes - 4);
+      for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+      out = d;
+      CHECK(!decodeSettings(bad, sizeof(bad), out));
+      CHECK(out == d);
+    }
+    // Format 6 (36 bytes) is format 7 without the light: it loads with the
+    // light off at the middle steps, and never held Light.
+    f.buttons[static_cast<int>(Control::BarSlot6)] = A::Rotation;
+    encodeSettings(f, fb);
+    uint8_t v6[kSettingsBytesV6];
+    std::memcpy(v6, fb, kSettingsBytesV6 - 4);
+    v6[4] = 6;
+    const uint32_t c = crc32(v6, kSettingsBytesV6 - 4);
+    for (int b = 0; b < 4; ++b) v6[kSettingsBytesV6 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    back = d;
+    CHECK(decodeSettings(v6, sizeof(v6), back));
+    CHECK(!back.lightOn && back.lightBrightness == kDefaultLightStep && back.lightWarmth == kDefaultLightStep);
+    CHECK(back.buttons[static_cast<int>(Control::BarSlot6)] == A::Rotation);
+    v6[14] = static_cast<uint8_t>(A::Light);
+    const uint32_t c2 = crc32(v6, kSettingsBytesV6 - 4);
+    for (int b = 0; b < 4; ++b) v6[kSettingsBytesV6 - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
+    CHECK(!decodeSettings(v6, sizeof(v6), back));
+    // The settings file carries the light, and a restore takes it.
+    const std::string text = settingsText(f);
+    CHECK(text.find("light: On\nlight-brightness: 5\nlight-warmth: Coolest\n") != std::string::npos);
+    Settings applied = d;
+    CHECK(applySettingsText(text.data(), text.size(), applied));
+    CHECK(applied.lightOn && applied.lightBrightness == 4 && applied.lightWarmth == 0);
   }
   // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
   // upright, turning to Right edge up. It knew Full refresh, not Rotation.
@@ -1014,13 +1065,13 @@ void test_device_bar_up_centered() {
   CHECK(r.tap(320, kButtonRow(kSlotRow(5)) + 12) == Refresh::Fast);
   CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(5)), 5, 0, kActions)) == Refresh::Fast);
   CHECK(r.app.settings().buttons[6] == A::Home);
-  // Bottom button: the list (612 px) would run into the bar, so it stops
-  // with its bottom 8 px above it, at y 100.
+  // Bottom button: the list (672 px) would run into the bar, so it stops
+  // with its bottom 8 px above it, at y 40.
   CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-bottom");
   // The fifth close since Preferences opened (the panel popup, the alert
   // opening and closing, slot 5): a full refresh.
-  CHECK(kPopupItem(bottom, 0, 5, kActions) == 100 + 6 + 300 + 30);
+  CHECK(kPopupItem(bottom, 0, 5, kActions) == 40 + 6 + 300 + 30);
   CHECK(r.tap(320, kPopupItem(bottom, 0, 5, kActions)) == Refresh::Full);
   // Slot 3: Time (index 3) over its row; Up is index 4. Slot 4 keeps its
   // Up until it is set to Time.

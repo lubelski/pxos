@@ -1,9 +1,11 @@
 #include "power.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
 #include "../ui/clock.h"
+#include "../ui/settings.h"
 
 namespace power {
 
@@ -12,9 +14,9 @@ namespace {
 constexpr uint8_t kMagic[4] = {'X', '4', 'S', 'L'};
 constexpr uint8_t kVersion = 2;
 // App screens and Preferences panels (ui::App's enums: General, Buttons,
-// Text, Storage, Keyboard), and ui::kAppCount.
+// Text, Storage, Keyboard, Light), and ui::kAppCount.
 constexpr uint8_t kScreenCount = 5;
-constexpr uint8_t kPanelCount = 5;
+constexpr uint8_t kPanelCount = 6;
 constexpr uint8_t kAppCount = 23;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
@@ -82,15 +84,44 @@ Press PowerButton::update(bool raw, uint32_t nowMs, uint32_t& heldMs) {
     down_ = down;
     return Press::None;
   }
-  if (down == down_) return Press::None;
+  if (down == down_) {
+    // Held long enough: a long press, now, once.
+    if (down && !longDone_ && nowMs - since_ >= kLongPressMs) {
+      longDone_ = true;
+      heldMs = nowMs - since_;
+      return Press::Long;
+    }
+    return Press::None;
+  }
   down_ = down;
   if (down) {
     // When it went down, not when the debounce ended.
     since_ = rawSince_;
+    longDone_ = false;
     return Press::None;
   }
+  // Released: a short press, unless it was taken as long already.
+  if (longDone_) return Press::None;
   heldMs = rawSince_ - since_;
-  return heldMs >= kLongPressMs ? Press::Long : Press::Short;
+  return Press::Short;
+}
+
+LightDuty lightDuty(bool on, int brightness, int warmth, int resolutionBits) {
+  LightDuty d;
+  d.full = (1u << resolutionBits) - 1u;
+  if (!on || brightness < 0 || brightness >= ui::kLightSteps || warmth < 0 || warmth >= ui::kLightSteps) return d;
+  const uint32_t step = static_cast<uint32_t>(brightness + 1);
+  const uint32_t steps = ui::kLightSteps;
+  // Rounded, and never 0 when on.
+  const uint32_t total = std::max<uint32_t>(1, (d.full * step * step + steps * steps / 2) / (steps * steps));
+  const uint32_t share = static_cast<uint32_t>(warmth), shares = steps - 1;
+  d.warm = (total * share + shares / 2) / shares;
+  d.cool = total - d.warm;
+  return d;
+}
+
+uint32_t lightPermille(const LightDuty& d) {
+  return d.full ? ((d.cool + d.warm) * 1000u + d.full / 2) / d.full : 0;
 }
 
 bool AutoSleep::due(uint32_t nowMs, int minutes, bool held) const {

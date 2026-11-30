@@ -180,6 +180,14 @@ class App {
   // overlay's close (None).
   Refresh lowBattery();
 
+  // --- The frontlight (docs/light.md) ---
+  // Turns the light on or off at the brightness and warmth Preferences >
+  // Light holds, as the Light action and a 2 s hold of the power button
+  // do. The firmware sets the board's light from settings() after each
+  // change. Fast when Preferences > Light is on screen with nothing over
+  // it, else None.
+  Refresh toggleLight(const char* why, uint32_t nowMs);
+
   // --- Sleep (docs/power.md) ---
   // The organizer's clock, in ms since 2000-01-01.
   int64_t clockMs(uint32_t nowMs) const;
@@ -214,8 +222,10 @@ class App {
   };
   enum class PopupKind : uint8_t {
     Category, PrefsPanel, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
+    LightOn, LightBrightness, LightWarmth,
   };
-  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard };
+  // The sleep record stores the panel's number: a new one goes at the end.
+  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light };
 
   // Screen-level actions shared by the bar, the menus, and the controls.
   Refresh goHome();
@@ -227,6 +237,8 @@ class App {
   Refresh openApp(AppId id);
   Refresh openAlert(const char* title, const char* headline, const char* body);
   Refresh closeOverlay(const char* why);
+  // Logs the light's settings after a change ("ui: light set").
+  void logLight(const char* why) const;
   // The refresh for an overlay closing: fast, or full on every
   // kFullRefreshEveryNthClose-th close.
   Refresh closeRefresh();

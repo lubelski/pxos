@@ -1,6 +1,7 @@
 # The power button on the launcher: a short press sleeps, a press wakes it
-# back to the same page, then a long press (3.5 s), which sleeps the same
-# way. Run by x4sim and x4sim-gray.
+# back to the same page, then a long press (held 3.5 s) turns the light
+# on at 2 s and does not sleep, and a short press sleeps with the light
+# off, which comes back on at the wake. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: power reset=poweron resumed=0 auto_sleep_min=2 light_sleep_min=60$
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:432,760
@@ -20,17 +21,25 @@
 # The press that woke it does not put it back to sleep.
 2000:TAP:432,760
 0:WAIT:^ui: page unchanged
-# A long press sleeps too.
+# A long press turns the light on, the moment it reaches 2 s, and its
+# release does nothing.
 700:POWER:3500
-0:WAIT:^ui: input power press=long held_ms=3500 
-0:WAIT:^ui: sleep cause=button press=long held_ms=3500 stage=light 
+0:WAIT:^ui: input power press=long held_ms=2000 
+0:WAIT:^ui: light set on=1 brightness=3 warmth=Neutral why=power_button$
+0:WAIT:^ui: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184 full=1023 permille=360 ok=1 why=change$
+# A short press sleeps, the light off through it.
+3000:POWER
+0:WAIT:^ui: input power press=short 
+0:WAIT:^ui: sleep cause=button press=short held_ms=80 stage=light 
 0:WAIT:^ui: shown screen=sleep 
+0:WAIT:^ui: light off why=sleep$
 1000:POWER
+0:WAIT:^ui: light on=1 brightness=3 warmth=3 .* why=wake$
 0:WAIT:^ui: shown screen=launcher page=2/2 overlay=none refresh=full 
 0:WAIT:^ui: wake stage=light 
 # For a while after a wake, each alive line brings the last sleep's and
 # the last wake's lines again, for a host that reopened the port late.
 0:WAIT:^ui: alive 
-0:WAIT:^ui: last_sleep cause=button press=long held_ms=3500 stage=light 
+0:WAIT:^ui: last_sleep cause=button press=short held_ms=80 stage=light 
 0:WAIT:^ui: last_wake stage=light cause=button reset=none 
 0:QUIT

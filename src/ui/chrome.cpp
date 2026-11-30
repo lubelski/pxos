@@ -115,6 +115,9 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
       case ButtonAction::Rotation:
         drawRotationIcon(s, cx, cy);
         break;
+      case ButtonAction::Light:
+        drawLightIcon(s, cx, cy);
+        break;
       case ButtonAction::Nothing:
         break;
     }

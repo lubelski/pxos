@@ -8,16 +8,16 @@
 0:WAIT:^ui: popup open kind=prefs_panel
 700:TAP:400,95
 0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
-# Slot 3: the list from 100, 8 px above the bar. Full refresh, the ninth
-# action, is at 106 + 480.
+# Slot 3: the list from 40, 8 px above the bar. Full refresh, the ninth
+# action, is at 46 + 480.
 200:TAP:320,372
 0:WAIT:^ui: popup open kind=button control=4
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=popup refresh=fast n=6 
 0:SHOT:button-popup-full-refresh.png
-700:TAP:320,616
+700:TAP:320,556
 0:WAIT:^ui: popup choose="Full refresh"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=7 
-0:WAIT:^ui: settings saved bytes=36 ok=1
+0:WAIT:^ui: settings saved bytes=39 ok=1
 # The left button, the second row (top 136): Page up over it would put the
 # list above the screen, so it starts at 4. Full refresh is at 10 + 480.
 700:TAP:320,148
@@ -25,7 +25,7 @@
 700:TAP:320,520
 0:WAIT:^ui: popup choose="Full refresh"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=9 
-0:WAIT:^ui: settings saved bytes=36 ok=1
+0:WAIT:^ui: settings saved bytes=39 ok=1
 0:SHOT:prefs-buttons-full-refresh.png
 # The long memo, three pages.
 700:HOME

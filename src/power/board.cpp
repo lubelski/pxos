@@ -7,7 +7,10 @@
 //   - the charger's STAT line: batteryChargeStatus, GPIO21, HIGH while
 //     charging (batteryChargeStatusActiveHigh);
 //   - the clock chip (sensors.rtcAddr, 0x51) and the gauge
-//     (batteryGauge.gaugeAddr, 0x63) on the touch controller's I2C bus.
+//     (batteryGauge.gaugeAddr, 0x63) on the touch controller's I2C bus;
+//   - the frontlight: frontlight.gpio, GPIO8, the cool string, and
+//     frontlight.gpioWarm, GPIO9, the warm one, LED PWM at 25 kHz and 10
+//     bits, active-high.
 // docs/power.md gives the lines of BoardConfig.h these come from.
 
 #include "board.h"
@@ -71,6 +74,9 @@ bool writeRegisters(uint8_t addr, uint8_t reg, const uint8_t* bytes, size_t n) {
   for (size_t i = 0; i < n; ++i) Wire.write(bytes[i]);
   return Wire.endTransmission(true) == 0;
 }
+
+// The frontlight's channels are attached to the LED PWM (ledcAttach).
+bool lightAttached = false;
 
 // Drives a rail's enable to its off level and holds it there through
 // sleep. Both rails here are active-low, so off is HIGH.
@@ -235,6 +241,49 @@ void railsOff() {
   if (t.irq >= 0) pinMode(t.irq, INPUT);
   holdOff(t.powerEnable, t.powerEnableActiveHigh);
   holdOff(BoardConfig::ACTIVE.sd.powerEnable, BoardConfig::ACTIVE.sd.powerActiveHigh);
+}
+
+int frontlightBits() {
+  const BoardConfig::FrontlightConfig& fl = BoardConfig::ACTIVE.frontlight;
+  return fl.gpio < 0 ? 0 : fl.pwmResolutionBits;
+}
+
+bool setFrontlight(uint32_t coolDuty, uint32_t warmDuty) {
+  const BoardConfig::FrontlightConfig& fl = BoardConfig::ACTIVE.frontlight;
+  if (fl.gpio < 0) return false;
+  const uint32_t full = (1u << fl.pwmResolutionBits) - 1u;
+  const int8_t pins[2] = {fl.gpio, fl.gpioWarm};
+  const uint32_t duty[2] = {coolDuty, warmDuty};
+  if (!lightAttached) {
+    for (const int8_t pin : pins) {
+      if (pin < 0) continue;
+      // A hold left by the last sleep keeps the pad from following the PWM.
+      gpio_hold_dis(static_cast<gpio_num_t>(pin));
+      if (!ledcAttach(pin, fl.pwmFrequency, fl.pwmResolutionBits)) return false;
+    }
+    lightAttached = true;
+  }
+  for (int i = 0; i < 2; ++i) {
+    if (pins[i] < 0) continue;
+    const uint32_t d = duty[i] > full ? full : duty[i];
+    ledcWrite(pins[i], fl.activeHigh ? d : full - d);
+  }
+  return true;
+}
+
+void frontlightOff(bool holdForSleep) {
+  const BoardConfig::FrontlightConfig& fl = BoardConfig::ACTIVE.frontlight;
+  for (const int8_t pin : {fl.gpio, fl.gpioWarm}) {
+    if (pin < 0) continue;
+    const auto g = static_cast<gpio_num_t>(pin);
+    // The PWM let go first, or its output keeps the pad.
+    if (lightAttached) ledcDetach(pin);
+    gpio_hold_dis(g);
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, fl.activeHigh ? LOW : HIGH);
+    if (holdForSleep) gpio_hold_en(g);
+  }
+  lightAttached = false;
 }
 
 const char* wakeName(Wake w) {

@@ -59,6 +59,9 @@ constexpr int kBatteryTop = 400;
 constexpr int kButtonRowsTop = 80, kButtonRowPitch = 56;
 constexpr int buttonRowTop(int row) { return kButtonRowsTop + kButtonRowPitch * row; }
 constexpr int kTextRowTop[kTextOptionCount] = {96, 178, 260, 342};
+// The Light panel's rows: Light, Brightness, Warmth, as the Text panel's.
+constexpr int kLightRowTop[3] = {96, 178, 260};
+constexpr const char* kLightRowLabels[3] = {"Light:", "Brightness:", "Warmth:"};
 // The Keyboard panel's rows. Layout's label ends where the other panels'
 // do, leaving room for "Alphabetical"; Show lowercase letters' is long, so
 // its right edge is set by its width, 16 px from the screen's left edge.
@@ -148,11 +151,11 @@ constexpr chrome::Menu kMemoViewMenus[] = {
     {"Record", kMemosRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
 // Preferences' panels by their number (App::PrefsPanel, which the sleep
 // record stores), and in the order the Panel menu and picker list them:
-// Keyboard after Text.
-constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text", "Storage", "Keyboard"};
-constexpr int kPrefsPanelCount = 5;
-constexpr const char* kPrefsPanelList[kPrefsPanelCount] = {"General", "Buttons", "Text", "Keyboard", "Storage"};
-constexpr int kPrefsPanelOrder[kPrefsPanelCount] = {0, 1, 2, 4, 3};  // the panel number at each place in the list
+// Keyboard after Text, Light last.
+constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text", "Storage", "Keyboard", "Light"};
+constexpr int kPrefsPanelCount = 6;
+constexpr const char* kPrefsPanelList[kPrefsPanelCount] = {"General", "Buttons", "Text", "Keyboard", "Storage", "Light"};
+constexpr int kPrefsPanelOrder[kPrefsPanelCount] = {0, 1, 2, 4, 3, 5};  // the panel number at each place in the list
 constexpr int prefsPanelPlace(int panel) {
   for (int i = 0; i < kPrefsPanelCount; ++i)
     if (kPrefsPanelOrder[i] == panel) return i;
@@ -167,13 +170,17 @@ constexpr const char* kCategories[] = {"All"};
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
-// The Buttons panel's choices: the same ten actions on every row, with the
-// side buttons' names for Up and Down (see controlActionName).
-constexpr const char* kActionNames[kButtonActionCount] = {"Home",    "Menu",   "Keyboard",     "Time",    "Up",
-                                                          "Down",    "Nothing", "Scroll",      "Full refresh", "Rotation"};
+// The Buttons panel's choices: the same eleven actions on every row, with
+// the side buttons' names for Up and Down (see controlActionName).
+constexpr const char* kActionNames[kButtonActionCount] = {"Home",    "Menu",         "Keyboard", "Time",
+                                                          "Up",      "Down",         "Nothing",  "Scroll",
+                                                          "Full refresh", "Rotation", "Light"};
 constexpr const char* kSideActionNames[kButtonActionCount] = {"Home",      "Menu",    "Keyboard", "Time",
                                                               "Page up",   "Page down", "Nothing", "Scroll",
-                                                              "Full refresh", "Rotation"};
+                                                              "Full refresh", "Rotation", "Light"};
+// The Light panel's choices.
+constexpr const char* kLightBrightnessNames[kLightSteps] = {"1", "2", "3", "4", "5"};
+constexpr const char* kLightWarmthNames[kLightSteps] = {"Coolest", "Cool", "Neutral", "Warm", "Warmest"};
 constexpr const char* kBarSlotNames[] = {"4", "5", "6"};
 constexpr const char* kOrientationNames[kOrientationCount] = {orientationName(Orientation::Upright),
                                                               orientationName(Orientation::RightEdgeUp),
@@ -500,6 +507,21 @@ void App::shownTime(const DateTime& t, char* out, size_t len) const {
   }
 }
 
+void App::logLight(const char* why) const {
+  log("ui: light set on=%d brightness=%s warmth=%s why=%s", settings_.lightOn ? 1 : 0,
+      kLightBrightnessNames[settings_.lightBrightness], kLightWarmthNames[settings_.lightWarmth], why);
+}
+
+Refresh App::toggleLight(const char* why, uint32_t nowMs) {
+  nowMs_ = nowMs;
+  settings_.lightOn = !settings_.lightOn;
+  settingsChanged_ = true;
+  logLight(why);
+  if (asleep_ || screen_ != Screen::Prefs || prefsPanel_ != PrefsPanel::Light || overlay_ != Overlay::None)
+    return Refresh::None;
+  return noteRefresh(Refresh::Fast);
+}
+
 Refresh App::setBattery(int percent, bool charging) {
   if (percent < -1 || percent > 100) percent = -1;
   const bool iconChanged = batteryBars(percent) != batteryBars(batteryPercent_) || charging != batteryCharging_;
@@ -557,6 +579,7 @@ void App::describe(char* out, size_t len) const {
                     : prefsPanel_ == PrefsPanel::Buttons ? "buttons"
                     : prefsPanel_ == PrefsPanel::Text     ? "text"
                     : prefsPanel_ == PrefsPanel::Storage  ? "storage"
+                    : prefsPanel_ == PrefsPanel::Light    ? "light"
                                                           : "keyboard");
       break;
     case Screen::Placeholder:
@@ -679,6 +702,8 @@ int App::prefsPanelBottom() const {
       return kBatteryTop + 56;
     case PrefsPanel::Keyboard:
       return kLowercaseTop + 56;
+    case PrefsPanel::Light:
+      return kLightRowTop[2] + 56;
     case PrefsPanel::Storage: {
       Storage::AppRecords apps[kStoreAppRows];
       const int napps = storage_ ? std::max(1, storage_->appRecords(apps, kStoreAppRows)) : 1;
@@ -870,6 +895,9 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
       // Whatever is open: a menu or popup closes, a dialog turns with the
       // screen.
       return turnTo(rotated(settings_), "rotation");
+    case ButtonAction::Light:
+      // Whatever is open: only the light changes.
+      return toggleLight(fromBar ? "bar" : "button", nowMs_);
     default:
       break;
   }
@@ -1006,6 +1034,15 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::Orientation:
       *items = kOrientationNames;
       return kOrientationCount;
+    case PopupKind::LightOn:
+      *items = kOffOn;
+      return 2;
+    case PopupKind::LightBrightness:
+      *items = kLightBrightnessNames;
+      return kLightSteps;
+    case PopupKind::LightWarmth:
+      *items = kLightWarmthNames;
+      return kLightSteps;
   }
   return 0;
 }
@@ -1032,6 +1069,12 @@ int App::popupSelected() const {
       return static_cast<int>(settings_.keyboardLayout);
     case PopupKind::Orientation:
       return static_cast<int>(orientation());
+    case PopupKind::LightOn:
+      return settings_.lightOn ? 1 : 0;
+    case PopupKind::LightBrightness:
+      return settings_.lightBrightness;
+    case PopupKind::LightWarmth:
+      return settings_.lightWarmth;
   }
   return 0;
 }
@@ -1053,8 +1096,9 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   popupBox_ = chrome::popupRect(anchor.x - 24 - colW * (sel / rows), anchor.y - 21 - 60 * (sel % rows), items, n,
                                 area());
   overlay_ = Overlay::Popup;
-  static const char* const kKinds[] = {"category", "prefs_panel", "auto_sleep",      "button",     "text",
-                                       "lowercase", "bar_slots",  "keyboard_layout", "orientation"};
+  static const char* const kKinds[] = {"category",    "prefs_panel",     "auto_sleep",      "button",
+                                       "text",        "lowercase",       "bar_slots",       "keyboard_layout",
+                                       "orientation", "light_on",        "light_brightness", "light_warmth"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -1127,6 +1171,25 @@ Refresh App::popupChosen(int index) {
         settings_.keyboardLayout = l;
         settingsChanged_ = true;
         if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
+      }
+      break;
+    }
+    case PopupKind::LightOn:
+    case PopupKind::LightBrightness:
+    case PopupKind::LightWarmth: {
+      // A brightness or a warmth turns the light on too, so the choice is
+      // seen at once.
+      Settings was = settings_;
+      if (popupKind_ == PopupKind::LightOn) {
+        settings_.lightOn = index == 1;
+      } else {
+        (popupKind_ == PopupKind::LightBrightness ? settings_.lightBrightness : settings_.lightWarmth) =
+            static_cast<uint8_t>(index);
+        settings_.lightOn = true;
+      }
+      if (!(settings_ == was)) {
+        settingsChanged_ = true;
+        logLight("preferences");
       }
       break;
     }
@@ -1337,6 +1400,15 @@ Refresh App::tapPrefs(int x, int y) {
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Storage) return tapStorage(x, y);
+  if (prefsPanel_ == PrefsPanel::Light) {
+    const char* values[3] = {kOffOn[settings_.lightOn ? 1 : 0], kLightBrightnessNames[settings_.lightBrightness],
+                             kLightWarmthNames[settings_.lightWarmth]};
+    const PopupKind kinds[3] = {PopupKind::LightOn, PopupKind::LightBrightness, PopupKind::LightWarmth};
+    for (int row = 0; row < 3; ++row)
+      if (chrome::pickerRowRect(kLabelRight, kLightRowTop[row], values[row]).contains(x, y))
+        return openPopup(kinds[row], 0, formAnchor(kLabelRight + 48, kLightRowTop[row]));
+    return Refresh::None;
+  }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
     const int right = lowercaseLabelRight();
     if (chrome::pickerRowRect(kLabelRight, kKeyboardLayoutTop, keyboardLayoutName(settings_.keyboardLayout))
@@ -1745,6 +1817,12 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   }
   if (prefsPanel_ == PrefsPanel::Storage) {
     drawStorage(s);
+    return;
+  }
+  if (prefsPanel_ == PrefsPanel::Light) {
+    const char* values[3] = {kOffOn[settings_.lightOn ? 1 : 0], kLightBrightnessNames[settings_.lightBrightness],
+                             kLightWarmthNames[settings_.lightWarmth]};
+    for (int row = 0; row < 3; ++row) chrome::pickerRow(s, kLabelRight, kLightRowTop[row], kLightRowLabels[row], values[row]);
     return;
   }
   int controls[kControlCount + 1];

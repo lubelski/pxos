@@ -60,15 +60,25 @@ void test_power_button() {
     CHECK(hold(b, false, 400, 800, held) == Press::None);
   }
   {
-    // 3 s or more is a long press.
+    // Under 2 s is a short press, on release. Held 2 s it is a long press
+    // at once, while still down, and its release is nothing.
+    CHECK(kLongPressMs == 2000);
     PowerButton b;
     hold(b, false, 0, 100, held);
-    hold(b, true, 100, 100 + kLongPressMs - 5, held);
+    CHECK(hold(b, true, 100, 100 + kLongPressMs - 5, held) == Press::None);
     CHECK(hold(b, false, 100 + kLongPressMs - 5, 4000, held) == Press::Short);
     CHECK(held == kLongPressMs - 5);
-    hold(b, true, 4000, 4000 + kLongPressMs, held);
-    CHECK(hold(b, false, 4000 + kLongPressMs, 8000, held) == Press::Long);
+    CHECK(hold(b, true, 4000, 4000 + kLongPressMs, held) == Press::None);
+    CHECK(hold(b, true, 4000 + kLongPressMs, 4000 + kLongPressMs + 5, held) == Press::Long);
     CHECK(held == kLongPressMs);
+    CHECK(b.down());
+    // Held on for seconds more: still the one long press.
+    CHECK(hold(b, true, 4000 + kLongPressMs + 5, 9000, held) == Press::None);
+    CHECK(hold(b, false, 9000, 9500, held) == Press::None);
+    CHECK(!b.down());
+    // The next press is new.
+    hold(b, true, 9500, 9600, held);
+    CHECK(hold(b, false, 9600, 9700, held) == Press::Short);
   }
   {
     // A blip shorter than the debounce is not a press.
@@ -309,6 +319,33 @@ void test_battery() {
   CHECK(std::strcmp(causeName(Cause::Battery), "battery") == 0);
 }
 
+void test_light_duty() {
+  // Off, or a step out of range: both channels off.
+  LightDuty d = lightDuty(false, 4, 2, 10);
+  CHECK(d.cool == 0 && d.warm == 0 && d.full == 1023);
+  CHECK(lightDuty(true, 5, 2, 10).cool == 0 && lightDuty(true, 2, -1, 10).warm == 0);
+  // Brightness: the total grows as the square of the step, 4% to 100%.
+  const uint32_t want[5] = {41, 164, 368, 655, 1023};
+  for (int b = 0; b < 5; ++b) {
+    d = lightDuty(true, b, 0, 10);
+    CHECK(d.cool + d.warm == want[b] && d.warm == 0);
+    d = lightDuty(true, b, 4, 10);
+    CHECK(d.cool + d.warm == want[b] && d.cool == 0);
+    // Every warmth keeps the same total.
+    for (int w = 0; w < 5; ++w) CHECK(lightDuty(true, b, w, 10).cool + lightDuty(true, b, w, 10).warm == want[b]);
+  }
+  // Warmth: the warm string's share in quarters.
+  d = lightDuty(true, 4, 2, 10);
+  CHECK(d.warm == 512 && d.cool == 511);
+  d = lightDuty(true, 4, 1, 10);
+  CHECK(d.warm == 256 && d.cool == 767);
+  CHECK(lightPermille(lightDuty(true, 4, 3, 10)) == 1000 && lightPermille(lightDuty(true, 0, 2, 10)) == 40);
+  CHECK(lightPermille(lightDuty(false, 0, 0, 10)) == 0);
+  // The dimmest step at a coarse resolution is still on.
+  d = lightDuty(true, 0, 2, 4);
+  CHECK(d.full == 15 && d.cool + d.warm == 1);
+}
+
 void test_slept_for() {
   // Both chip readings good: the chip's difference, in ms.
   Slept s = sleptFor(true, 1000, true, 1000 + 3600, 0, 3600ull * 1000000);
@@ -391,11 +428,14 @@ void test_sleep_record() {
   uint8_t zeros[kSleepRecordBytes] = {};
   CHECK(!decodeSleepRecord(zeros, sizeof(zeros), out));
 
-  // Every Preferences panel comes back, the Keyboard panel (4) too, and
+  // Every Preferences panel comes back, the Keyboard (4) and Light (5) too, and
   // the battery's own cause.
   SleepRecord kb = r;
   kb.app.prefsPanel = 4;
   kb.cause = Cause::Battery;
+  encodeSleepRecord(kb, bytes);
+  CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && back == kb);
+  kb.app.prefsPanel = 5;
   encodeSleepRecord(kb, bytes);
   CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && back == kb);
   encodeSleepRecord(r, bytes);
@@ -406,7 +446,7 @@ void test_sleep_record() {
   const struct {
     size_t at;
     uint8_t value;
-  } kBad[] = {{4, 1}, {5, 5}, {8, 5}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
+  } kBad[] = {{4, 1}, {5, 5}, {8, 6}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
   for (const auto& k : kBad) {
     uint8_t bad[kSleepRecordBytes];
     std::memcpy(bad, bytes, sizeof(bad));
@@ -480,6 +520,7 @@ int main() {
   test_clock_chip();
   test_clock_chip_write();
   test_battery();
+  test_light_duty();
   test_slept_for();
   test_sleep_record();
   test_last_lines();
