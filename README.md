@@ -71,8 +71,11 @@ The organizer's clock is the BM8563 clock chip's, read at boot, at every
 wake and once a minute and written by Set Time and Set Date, and the
 launcher's battery icon fills to the level the CW2017 gauge reads (only
 read, never written), with a low-battery alert at 10% and a sleep at 3%
-([docs/power.md](docs/power.md)). They run in the simulator and the host
-tests and build as firmware; they have not run on the device.
+([docs/power.md](docs/power.md)). The frontlight has a Preferences >
+Light panel, a Light action for any control, and a 2 s hold of the power
+button that turns it on or off ([docs/light.md](docs/light.md)). They
+run in the simulator and the host tests and build as firmware; they have
+not run on the device.
 
 The firmware now has its own partition layout (`partitions.csv`): two
 2 MB app slots and an 11.83 MiB data partition for the organizer's

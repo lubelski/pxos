@@ -22,7 +22,9 @@
 // at boot, at every wake and once a minute, and written by Set Time and Set
 // Date. The battery gauge is read at boot, at every wake and once a minute,
 // for the launcher's battery icon, a low-battery alert at 10% and a sleep
-// at 3%.
+// at 3%. The frontlight follows Preferences > Light, the Light action and a
+// 2 s hold of the power button, and is off while the device sleeps
+// (docs/light.md).
 //
 // Touch goes through FreeInk's InputManager with the SDK's own X4 Pro profile
 // (S-Y), which gives panel coordinates; probe::panelToPortrait turns them
@@ -737,6 +739,38 @@ char wakeLine[power::kLastLineBytes];  // the wake line's fields, but ms_to_scre
 bool repeatingLastLines = true;
 uint32_t lastLinesSince = 0;
 
+// The frontlight as it was last set on the board, to set it again only when
+// Preferences change it (docs/light.md).
+struct ShownLight {
+  bool valid = false;
+  bool on = false;
+  uint8_t brightness = 0, warmth = 0;
+};
+ShownLight shownLight;
+
+// Sets the frontlight to what Preferences > Light holds, when that is not
+// what it shows already (or always, with `force`), and logs the duties.
+void applyLight(const char* why, bool force = false) {
+  const ui::Settings& s = app->settings();
+  if (!force && shownLight.valid && shownLight.on == s.lightOn && shownLight.brightness == s.lightBrightness &&
+      shownLight.warmth == s.lightWarmth)
+    return;
+  shownLight = {true, s.lightOn, s.lightBrightness, s.lightWarmth};
+  const int bits = power::board::frontlightBits();
+  const power::LightDuty d = power::lightDuty(s.lightOn, s.lightBrightness, s.lightWarmth, bits > 0 ? bits : 10);
+  bool ok = bits > 0;
+  if (d.cool == 0 && d.warm == 0) {
+    power::board::frontlightOff(false);
+  } else if (ok) {
+    ok = power::board::setFrontlight(d.cool, d.warm);
+  }
+  Serial.printf("ui: light on=%d brightness=%d warmth=%d cool_duty=%lu warm_duty=%lu full=%lu permille=%lu ok=%d "
+                "why=%s\n",
+                s.lightOn ? 1 : 0, s.lightBrightness + 1, s.lightWarmth + 1, static_cast<unsigned long>(d.cool),
+                static_cast<unsigned long>(d.warm), static_cast<unsigned long>(d.full),
+                static_cast<unsigned long>(power::lightPermille(d)), ok ? 1 : 0, why);
+}
+
 // The organizer's clock, for the log: "none" while it is not set.
 void formatAppClock(uint32_t now, char* out, size_t len) {
   const int64_t ms = app->clockMs(now);
@@ -849,6 +883,8 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
   queueHead = queueCount = 0;
   armed = false;
   app->setBattery(woke.percent, charging);
+  // The light back as it was, before the screen's refresh.
+  applyLight("wake", true);
   drawFrame(app->wake(millis(), clock), false);
   // A low-battery alert, if it is due, is drawn into the same refresh.
   takeBattery(woke, millis(), true);
@@ -928,6 +964,11 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   quietCompaction.now("sleep");
   memos.flush();
   cardCopy.pause();
+  // The light off through the sleep, its pins held low. The wake sets it
+  // again from Preferences.
+  power::board::frontlightOff(true);
+  if (shownLight.valid && shownLight.on) Serial.printf("ui: light off why=sleep\n");
+  shownLight.valid = false;
   power::board::railsOff();
   power::board::flushLog();
 
@@ -1071,6 +1112,9 @@ void setup() {
   // After restore(), which closes anything drawn over the screen: a
   // low-battery alert that is due opens on the first screen.
   takeBattery(booted, millis(), false);
+  // The light as Preferences left it: on after a wake from deep sleep, or a
+  // restart, when it was on before.
+  applyLight(resumed ? "wake" : "boot", true);
   // The press that turned the device on or woke it is not a press.
   powerButton.ignoreUntilUp();
   show(ui::Refresh::Full);
@@ -1088,10 +1132,16 @@ void loop() {
   if (press != power::Press::None) {
     Serial.printf("ui: input power press=%s held_ms=%lu t=%lu\n", power::pressName(press),
                   static_cast<unsigned long>(heldMs), static_cast<unsigned long>(now));
-    sleepPending = true;
-    sleepCause = power::Cause::Button;
-    sleepPress = press;
-    sleepHeldMs = heldMs;
+    if (press == power::Press::Long) {
+      // Held 2 s: the light on or off, as Palm's backlight was. No sleep.
+      const ui::Refresh r = app->toggleLight("power_button", now);
+      if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+    } else {
+      sleepPending = true;
+      sleepCause = power::Cause::Button;
+      sleepPress = press;
+      sleepHeldMs = heldMs;
+    }
   }
 
   // Any touch or button starts auto-sleep's wait again, and idle
@@ -1208,6 +1258,10 @@ void loop() {
   backups.service();
   pollCardWorker(cardCopy);
   readCommands();
+
+  // The light follows Preferences at once: a choice in Light, the Light
+  // action, the power button's hold.
+  applyLight("change");
 
   // Restart once nothing is left to draw: the confirmed dialog's close has
   // gone to the panel (restartDevice waits for that refresh to finish).

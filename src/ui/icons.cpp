@@ -252,6 +252,17 @@ void drawRotationIcon(Surface& s, float cx, float cy) {
   arcArrow(s, cx - 6.5f, cy + 4, 21, 250 * kPi / 180, 345 * kPi / 180);
 }
 
+void drawLightIcon(Surface& s, float cx, float cy) {
+  // A ring of radius 7 and eight rays from 11 to 16 px out, 3 px strokes,
+  // white on the bar. Original drawing, about 32 px like the others.
+  s.strokeEllipse(cx - 8.5f, cy - 8.5f, 17, 17, 3, kWhite);
+  for (int i = 0; i < 8; ++i) {
+    const float a = i * kPi / 4;
+    const float c = std::cos(a), sn = std::sin(a);
+    s.line(cx + 12 * c, cy + 12 * sn, cx + 16 * c, cy + 16 * sn, 3, kWhite);
+  }
+}
+
 // The keyboard's icons. Original drawings, not taken from a font. Each is
 // a few 3 px strokes around (cx, cy); callers put (cx, cy) on a pixel's
 // center, so the straight strokes cover whole pixels and stay crisp in Mono.

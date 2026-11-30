@@ -226,19 +226,19 @@ count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="
 # Three settings changes saved in ui-prefs, six in ui-text (four options,
 # Dark, Default), five in ui-buttons, four in ui-up-centered, nothing
 # elsewhere. The refused change to the last Home saves nothing.
-count mono/ui-prefs.log '^ui: settings saved bytes=36 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=36 ok=1$' 6
-count mono/ui-buttons.log '^ui: settings saved bytes=36 ok=1$' 5
-count mono/ui-up-centered.log '^ui: settings saved bytes=36 ok=1$' 4
-count mono/ui-keyboard-options.log '^ui: settings saved bytes=36 ok=1$' 1
+count mono/ui-prefs.log '^ui: settings saved bytes=39 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=39 ok=1$' 6
+count mono/ui-buttons.log '^ui: settings saved bytes=39 ok=1$' 5
+count mono/ui-up-centered.log '^ui: settings saved bytes=39 ok=1$' 4
+count mono/ui-keyboard-options.log '^ui: settings saved bytes=39 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
 count mono/ui-buttons.log '^ui: buttons keep_home control=8$' 1
 # Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
-count mono/ui-bar-slots.log '^ui: settings saved bytes=36 ok=1$' 3
+count mono/ui-bar-slots.log '^ui: settings saved bytes=39 ok=1$' 3
 # Full refresh on slot 3 and the left button: two changes saved, and one
 # line for each time it was asked for.
-count mono/ui-full-refresh.log '^ui: settings saved bytes=36 ok=1$' 2
+count mono/ui-full-refresh.log '^ui: settings saved bytes=39 ok=1$' 2
 count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # Scroll on slot 6: every contact that starts on it is logged, flick or
 # not; a flick down and a flick up page, a tap and a slow drag do not. The
@@ -349,8 +349,8 @@ for mode in mono gray4; do
   runin $mode $bin ui-auto-sleep-picker --wait-timeout-ms 200000 --max-ms 1200000
   same "$mode/auto-sleep-picker.png" "ui-$mode-auto-sleep-picker.png"
 done
-count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light ' 1
-count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=long held_ms=3500 stage=light ' 1
+count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=long ' 0
+count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light ' 2
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T09:41:02 clock=2026-11-29T09:41:02 t=2430$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none slept_ms=7000 slept_from=chip light_ms=5000 touch_ms=0 battery=87 clock_chip=2026-11-29T09:41:09 clock=2026-11-29T09:41:09 ms_to_screen=1615 t=10657$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none .* ms_to_screen=1615 ' 2
@@ -367,8 +367,12 @@ same_fields() {  # same_fields LOG ORIGINAL REPEATED: the last ORIGINAL line, as
 }
 same_fields mono/ui-sleep-launcher.log sleep last_sleep
 same_fields mono/ui-sleep-launcher.log wake last_wake
-# The wake press does not count as a press: two presses, two sleeps.
-count mono/ui-sleep-launcher.log '^ui: input power ' 2
+# The wake press does not count as a press: three presses (the long one
+# turned the light on), two sleeps. The light: on, held off through the
+# sleep, on again at the wake.
+count mono/ui-sleep-launcher.log '^ui: input power ' 3
+count mono/ui-sleep-launcher.err ' light cool=184 warm=184 held=0$' 2
+count mono/ui-sleep-launcher.err ' light cool=0 warm=0 held=1$' 2
 count mono/ui-sleep-launcher.log '^ui: sleep cause=' 2
 # Typing, then the power button: saved, the keyboard closed, the memo back.
 runin mono x4sim ui-sleep-memo
@@ -382,7 +386,7 @@ count mono/ui-auto-sleep.log '^ui: sleep ' 1
 # The picker's 1 minute is acted on, and Never holds through 11 minutes.
 count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
 count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
-count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=36 ok=1$' 2
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=39 ok=1$' 2
 # Charging holds auto-sleep off.
 runin charging x4sim ui-auto-sleep-charging --charging
 count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1
@@ -476,6 +480,26 @@ count battery/ui-battery-low-2.log '^ui: shown ' 0
 count battery/ui-battery-low-2.err ' deep_sleep full_refreshes=0 fast_refreshes=0' 1
 runin battery x4sim ui-battery-low-3 --battery 2 --charging --flash-dir "$OUT/battery/flash"
 count battery/ui-battery-low-3.log '^ui: alert open' 0
+
+# --- The frontlight (docs/light.md) ------------------------------------------
+
+# Preferences > Light: each choice lights the model at once, as the host
+# renders show the panel. (The simulator's NVS lasts one run, so the light
+# kept through a restart is the host tests' settings round trip.)
+runin light x4sim ui-light
+same light/prefs-light.png ui-mono-prefs-light.png
+same light/prefs-light-on.png ui-mono-prefs-light-on.png
+count light/ui-light.err ' light cool=184 warm=184 held=0$' 1
+count light/ui-light.err ' light cool=511 warm=512 held=0$' 1
+count light/ui-light.err ' light cool=0 warm=1023 held=0$' 1
+runin gray4 x4sim-gray ui-light
+same gray4/prefs-light.png ui-gray4-prefs-light.png
+same gray4/prefs-light-on.png ui-gray4-prefs-light-on.png
+# The Light action on a bar slot: on, off, with no refresh for either.
+runin light x4sim ui-light-action
+same light/bar-light.png ui-mono-bar-light.png
+count light/ui-light-action.log '^ui: shown ' 8
+count light/ui-light-action.err ' light cool=184 warm=184 held=0$' 1
 
 # --- The record store and its card copy (docs/storage.md) --------------------
 

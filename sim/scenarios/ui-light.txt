@@ -1,0 +1,39 @@
+# Preferences > Light, the Panel picker's sixth panel. Light On lights both
+# strings at the middle steps, Brightness 5 the brightest, Warmth Warmest
+# the warm string alone, each at once. sim_test.sh counts the model's
+# light lines. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: light on=0 brightness=3 warmth=3 cool_duty=0 warm_duty=0 full=1023 permille=0 ok=1 why=boot$
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=3 
+200:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+700:TAP:400,335
+0:WAIT:^ui: popup choose="Light"
+0:WAIT:^ui: shown screen=prefs:light page=1/1 overlay=none 
+0:SHOT:prefs-light.png
+# Light: its list opens with Off over the row (top 75), On below it.
+700:TAP:260,108
+0:WAIT:^ui: popup open kind=light_on control=0
+0:WAIT:^ui: shown .*overlay=popup 
+700:TAP:260,171
+0:WAIT:^ui: light set on=1 brightness=3 warmth=Neutral why=preferences$
+0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
+0:WAIT:^ui: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184 full=1023 permille=360 ok=1 why=change$
+# Brightness: "3" over the row (top 37), "5" two rows below it.
+700:TAP:260,190
+0:WAIT:^ui: popup open kind=light_brightness control=0
+0:WAIT:^ui: shown .*overlay=popup 
+700:TAP:260,313
+0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
+0:WAIT:^ui: light on=1 brightness=5 warmth=3 cool_duty=511 warm_duty=512 full=1023 permille=1000 ok=1 why=change$
+# Warmth: Neutral over the row (top 119), Warmest two rows below it.
+700:TAP:260,272
+0:WAIT:^ui: popup open kind=light_warmth control=0
+0:WAIT:^ui: shown .*overlay=popup 
+700:TAP:260,395
+0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
+0:WAIT:^ui: settings saved bytes=39 ok=1
+0:WAIT:^ui: light on=1 brightness=5 warmth=5 cool_duty=0 warm_duty=1023 full=1023 permille=1000 ok=1 why=change$
+0:SHOT:prefs-light-on.png
+0:QUIT

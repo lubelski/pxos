@@ -9,7 +9,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 6;
+constexpr uint8_t kFormatVersion = 7;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -34,6 +34,8 @@ constexpr const char* kSizeNames[] = {"16 px", "18 px", "20 px"};
 constexpr const char* kWeightNames[] = {"Medium", "SemiBold", "Bold"};
 constexpr const char* kSpacingNames[] = {"Normal", "Wide"};
 constexpr const char* kRenderingNames[] = {"Standard", "Hinted", "Dark"};
+constexpr const char* kBrightnessNames[kLightSteps] = {"1", "2", "3", "4", "5"};
+constexpr const char* kWarmthNames[kLightSteps] = {"Coolest", "Cool", "Neutral", "Warm", "Warmest"};
 
 }  // namespace
 
@@ -146,9 +148,14 @@ const char* buttonActionName(ButtonAction a) {
       return "Full refresh";
     case ButtonAction::Rotation:
       return "Rotation";
+    case ButtonAction::Light:
+      return "Light";
   }
   return "?";
 }
+
+const char* lightBrightnessName(int step) { return step >= 0 && step < kLightSteps ? kBrightnessNames[step] : "?"; }
+const char* lightWarmthName(int step) { return step >= 0 && step < kLightSteps ? kWarmthNames[step] : "?"; }
 
 const char* keyboardLayoutName(KeyboardLayout l) {
   return l == KeyboardLayout::Alphabetical ? "Alphabetical" : "QWERTY";
@@ -253,6 +260,9 @@ Settings Settings::defaults() {
   s.keyboardLayout = KeyboardLayout::Qwerty;
   s.orientation = Orientation::Upright;
   s.lastTurned = Orientation::RightEdgeUp;
+  s.lightOn = false;
+  s.lightBrightness = kDefaultLightStep;
+  s.lightWarmth = kDefaultLightStep;
   return s;
 }
 
@@ -261,7 +271,8 @@ bool Settings::operator==(const Settings& o) const {
   for (int i = 0; i < kControlCount; ++i)
     if (buttons[i] != o.buttons[i]) return false;
   return labels == o.labels && showLowercase == o.showLowercase && barSlots == o.barSlots &&
-         keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned;
+         keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned &&
+         lightOn == o.lightOn && lightBrightness == o.lightBrightness && lightWarmth == o.lightWarmth;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -279,6 +290,9 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = static_cast<uint8_t>(s.keyboardLayout);
   out[i++] = static_cast<uint8_t>(s.orientation);
   out[i++] = static_cast<uint8_t>(s.lastTurned);
+  out[i++] = s.lightOn ? 1 : 0;
+  out[i++] = s.lightBrightness;
+  out[i++] = s.lightWarmth;
   const uint32_t crc = crc32(out, i);
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
@@ -311,7 +325,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const bool v2 = version == 2 && len == kSettingsBytesV2;
   const bool v3 = version == 3 && len == kSettingsBytesV3;
   const bool v4 = version == 4 && len == kSettingsBytesV4;
-  const bool v6 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v7 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v6 = (version == 6 && len == kSettingsBytesV6) || v7;  // v7 is v6 and three bytes
   const bool v5 = (version == 5 && len == kSettingsBytesV5) || v6;  // v6 is v5 and two bytes
   if (!v1 && !v2 && !v3 && !v4 && !v5) return false;
   const size_t body = len - 4;
@@ -327,8 +342,10 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   if (s.autoSleepMinutes == kOldAutoOffThree) s.autoSleepMinutes = kOldAutoOffThreeBecomes;
   if (!validAutoSleep(s.autoSleepMinutes)) return false;
   if (v5) {
-    // Format 5 knew nine actions: Rotation came with format 6.
-    const int actions = v6 ? kButtonActionCount : static_cast<int>(ButtonAction::Rotation);
+    // Format 5 knew nine actions: Rotation came with format 6, Light with 7.
+    const int actions = v7   ? kButtonActionCount
+                        : v6 ? static_cast<int>(ButtonAction::Light)
+                             : static_cast<int>(ButtonAction::Rotation);
     for (int c = 0; c < kControlCount; ++c) {
       if (in[i] >= actions) return false;
       s.buttons[c] = static_cast<ButtonAction>(in[i++]);
@@ -376,6 +393,12 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     if (in[i] >= kOrientationCount || in[i] == static_cast<uint8_t>(Orientation::Upright)) return false;
     s.lastTurned = static_cast<Orientation>(in[i++]);
   }
+  if (v7) {
+    if (in[i] > 1 || in[i + 1] >= kLightSteps || in[i + 2] >= kLightSteps) return false;
+    s.lightOn = in[i++] == 1;
+    s.lightBrightness = in[i++];
+    s.lightWarmth = in[i++];
+  }
   // v0.2 let Home be dropped. Home now stays on at least one control the
   // device shows.
   if (!hasHome(s.buttons, s.barSlots)) s.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Home;
@@ -417,6 +440,9 @@ std::string settingsText(const Settings& s) {
   line("keyboard-layout", keyboardLayoutName(s.keyboardLayout));
   line("lowercase-letters", s.showLowercase ? "On" : "Off");
   line("orientation", orientationName(s.orientation));
+  line("light", s.lightOn ? "On" : "Off");
+  line("light-brightness", lightBrightnessName(s.lightBrightness));
+  line("light-warmth", lightWarmthName(s.lightWarmth));
   return out;
 }
 
@@ -452,6 +478,13 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
         if (value == keyboardLayoutName(static_cast<KeyboardLayout>(k))) out.keyboardLayout = static_cast<KeyboardLayout>(k);
     } else if (key == "lowercase-letters") {
       if (value == "On" || value == "Off") out.showLowercase = value == "On";
+    } else if (key == "light") {
+      if (value == "On" || value == "Off") out.lightOn = value == "On";
+    } else if (key == "light-brightness" || key == "light-warmth") {
+      for (int k = 0; k < kLightSteps; ++k) {
+        if (key == "light-brightness" && value == lightBrightnessName(k)) out.lightBrightness = static_cast<uint8_t>(k);
+        if (key == "light-warmth" && value == lightWarmthName(k)) out.lightWarmth = static_cast<uint8_t>(k);
+      }
     } else if (key == "orientation") {
       for (int k = 0; k < kOrientationCount; ++k)
         if (value == orientationName(static_cast<Orientation>(k))) setOrientation(out, static_cast<Orientation>(k));

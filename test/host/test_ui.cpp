@@ -194,7 +194,8 @@ void test_settings_format() {
   s.autoSleepMinutes = 0;
   setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Down);
   s.buttons[0] = ButtonAction::Nothing;
-  CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytes == 36);
+  CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
+  CHECK(kSettingsBytes == 39);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -222,7 +223,7 @@ void test_settings_format() {
   CHECK(d.labels.spacing == LabelSpacing::Normal && d.labels.rendering == LabelRendering::Standard);
   s.labels = {LabelSize::Px16, LabelWeight::Bold, LabelSpacing::Wide, LabelRendering::Hinted};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 6);
+  CHECK(bytes[4] == 7);
   back = d;
   CHECK(decodeSettings(bytes, sizeof(bytes), back));
   CHECK(back == s);
@@ -261,9 +262,10 @@ void test_settings_format() {
     CHECK(!decodeSettings(bad, sizeof(bad), out));
     CHECK(out == d);
   }
-  // Format 6 takes Full refresh (8) and Rotation (9) on any control; an
-  // eleventh value is out of range. It ends with the orientation and the
-  // last turned one; Upright is never the last turned.
+  // Format 7 takes Full refresh (8), Rotation (9) and Light (10) on any
+  // control; a twelfth value is out of range. Its orientation and last
+  // turned one come before the light's three bytes; Upright is never the
+  // last turned.
   {
     Settings f = s;
     f.buttons[static_cast<int>(Control::RightButton)] = A::FullRefresh;
@@ -272,15 +274,15 @@ void test_settings_format() {
     f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 6 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 7 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 9);
-    CHECK(fb[kSettingsBytes - 6] == 2 && fb[kSettingsBytes - 5] == 2);
+    CHECK(fb[kSettingsBytes - 9] == 2 && fb[kSettingsBytes - 8] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
     for (const auto& [at, value] :
          {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
-          {kSettingsBytes - 6, 3}, {kSettingsBytes - 5, 3}, {kSettingsBytes - 5, 0}}) {
+          {kSettingsBytes - 9, 3}, {kSettingsBytes - 8, 3}, {kSettingsBytes - 8, 0}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -290,6 +292,55 @@ void test_settings_format() {
       CHECK(!decodeSettings(bad, sizeof(bad), out));
       CHECK(out == d);
     }
+  }
+  // The light: on, brightness and warmth, the last three bytes. Each out
+  // of range is rejected.
+  {
+    Settings f = s;
+    f.lightOn = true;
+    f.lightBrightness = 4;
+    f.lightWarmth = 0;
+    f.buttons[static_cast<int>(Control::BarSlot6)] = A::Light;
+    uint8_t fb[kSettingsBytes];
+    encodeSettings(f, fb);
+    CHECK(fb[kSettingsBytes - 7] == 1 && fb[kSettingsBytes - 6] == 4 && fb[kSettingsBytes - 5] == 0);
+    CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 10);
+    back = d;
+    CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
+    for (const auto& [at, value] :
+         {std::pair<size_t, uint8_t>{kSettingsBytes - 7, 2}, {kSettingsBytes - 6, 5}, {kSettingsBytes - 5, 5}}) {
+      uint8_t bad[kSettingsBytes];
+      std::memcpy(bad, fb, sizeof(bad));
+      bad[at] = value;
+      const uint32_t c = crc32(bad, kSettingsBytes - 4);
+      for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+      out = d;
+      CHECK(!decodeSettings(bad, sizeof(bad), out));
+      CHECK(out == d);
+    }
+    // Format 6 (36 bytes) is format 7 without the light: it loads with the
+    // light off at the middle steps, and never held Light.
+    f.buttons[static_cast<int>(Control::BarSlot6)] = A::Rotation;
+    encodeSettings(f, fb);
+    uint8_t v6[kSettingsBytesV6];
+    std::memcpy(v6, fb, kSettingsBytesV6 - 4);
+    v6[4] = 6;
+    const uint32_t c = crc32(v6, kSettingsBytesV6 - 4);
+    for (int b = 0; b < 4; ++b) v6[kSettingsBytesV6 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    back = d;
+    CHECK(decodeSettings(v6, sizeof(v6), back));
+    CHECK(!back.lightOn && back.lightBrightness == kDefaultLightStep && back.lightWarmth == kDefaultLightStep);
+    CHECK(back.buttons[static_cast<int>(Control::BarSlot6)] == A::Rotation);
+    v6[14] = static_cast<uint8_t>(A::Light);
+    const uint32_t c2 = crc32(v6, kSettingsBytesV6 - 4);
+    for (int b = 0; b < 4; ++b) v6[kSettingsBytesV6 - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
+    CHECK(!decodeSettings(v6, sizeof(v6), back));
+    // The settings file carries the light, and a restore takes it.
+    const std::string text = settingsText(f);
+    CHECK(text.find("light: On\nlight-brightness: 5\nlight-warmth: Coolest\n") != std::string::npos);
+    Settings applied = d;
+    CHECK(applySettingsText(text.data(), text.size(), applied));
+    CHECK(applied.lightOn && applied.lightBrightness == 4 && applied.lightWarmth == 0);
   }
   // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
   // upright, turning to Right edge up. It knew Full refresh, not Rotation.
@@ -1014,13 +1065,13 @@ void test_device_bar_up_centered() {
   CHECK(r.tap(320, kButtonRow(kSlotRow(5)) + 12) == Refresh::Fast);
   CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(5)), 5, 0, kActions)) == Refresh::Fast);
   CHECK(r.app.settings().buttons[6] == A::Home);
-  // Bottom button: the list (612 px) would run into the bar, so it stops
-  // with its bottom 8 px above it, at y 100.
+  // Bottom button: the list (672 px) would run into the bar, so it stops
+  // with its bottom 8 px above it, at y 40.
   CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-bottom");
   // The fifth close since Preferences opened (the panel popup, the alert
   // opening and closing, slot 5): a full refresh.
-  CHECK(kPopupItem(bottom, 0, 5, kActions) == 100 + 6 + 300 + 30);
+  CHECK(kPopupItem(bottom, 0, 5, kActions) == 40 + 6 + 300 + 30);
   CHECK(r.tap(320, kPopupItem(bottom, 0, 5, kActions)) == Refresh::Full);
   // Slot 3: Time (index 3) over its row; Up is index 4. Slot 4 keeps its
   // Up until it is set to Time.
@@ -4143,6 +4194,122 @@ void test_low_battery() {
   }
 }
 
+// --- The frontlight (docs/light.md) --------------------------------------------
+
+namespace {
+// Preferences > Light's rows, and where a popup's item is when it opened
+// over a row at `rowTop` with `sel` chosen (kept 4 px from the top).
+constexpr int kLightRow[3] = {96, 178, 260};
+constexpr int lightItem(int rowTop, int sel, int item) {
+  return std::max(4, rowTop - 21 - 60 * sel) + 6 + 60 * item + 30;
+}
+}  // namespace
+
+void test_light() {
+  {
+    // The Light panel, from the Panel picker: the sixth and last.
+    Rig r;
+    r.tap(kCell(0), kRow(3));
+    r.after();
+    CHECK(r.tap(420, 26) == Refresh::Fast);
+    CHECK(r.tap(400, 35 + 60 * 5) == Refresh::Fast);
+    CHECK(r.at("screen=prefs:light page=1/1 overlay=none"));
+    CHECK(!r.app.settings().lightOn);
+    renderBoth(r.app, r.t, "prefs-light");
+    // Light: On.
+    CHECK(r.tap(260, kLightRow[0] + 12) == Refresh::Fast);
+    CHECK(logged("ui: popup open kind=light_on control=0"));
+    renderBoth(r.app, r.t, "light-on-popup");
+    r.tap(260, lightItem(kLightRow[0], 0, 1));
+    CHECK(r.app.settings().lightOn);
+    CHECK(logged("ui: light set on=1 brightness=3 warmth=Neutral why=preferences"));
+    CHECK(r.app.takeSettingsChanged());
+    // Brightness: 5, the brightest.
+    CHECK(r.tap(260, kLightRow[1] + 12) == Refresh::Fast);
+    renderBoth(r.app, r.t, "light-brightness-popup");
+    r.tap(260, lightItem(kLightRow[1], 2, 4));
+    CHECK(r.app.settings().lightBrightness == 4);
+    // Warmth: Warmest.
+    CHECK(r.tap(260, kLightRow[2] + 12) == Refresh::Fast);
+    renderBoth(r.app, r.t, "light-warmth-popup");
+    r.tap(260, lightItem(kLightRow[2], 2, 4));
+    CHECK(r.app.settings().lightWarmth == 4);
+    CHECK(logged("ui: light set on=1 brightness=5 warmth=Warmest why=preferences"));
+    renderBoth(r.app, r.t, "prefs-light-on");
+    // The Light action on this panel shows the change: off.
+    CHECK(r.app.toggleLight("power_button", r.t) == Refresh::Fast);
+    CHECK(!r.app.settings().lightOn);
+    CHECK(logged("ui: light set on=0 brightness=5 warmth=Warmest why=power_button"));
+    // With the light off, a warmth turns it on, so the choice is seen.
+    r.tap(260, kLightRow[2] + 12);
+    r.tap(260, lightItem(kLightRow[2], 4, 0));  // Coolest
+    CHECK(r.app.settings().lightOn && r.app.settings().lightWarmth == 0);
+    // The one already chosen changes nothing.
+    r.app.takeSettingsChanged();
+    r.tap(260, kLightRow[2] + 12);
+    r.tap(260, lightItem(kLightRow[2], 0, 0));
+    CHECK(!r.app.takeSettingsChanged());
+    // After a deep sleep on this panel, back to it.
+    ResumeState st = r.app.resumeState(r.t);
+    CHECK(st.prefsPanel == 5);
+    Rig boot;
+    boot.app.restore(st, boot.t, st.clockMs);
+    CHECK(boot.at("screen=prefs:light"));
+  }
+  {
+    // Turned: the panel centered in the area.
+    Rig r(heldAs(Orientation::RightEdgeUp));
+    ResumeState st;
+    st.screen = 3;
+    st.prefsPanel = 5;
+    st.clockMs = kDefaultClockSeconds * 1000;
+    r.app.restore(st, r.t, st.clockMs);
+    r.app.toggleLight("button", r.t);
+    CHECK(r.at("screen=prefs:light"));
+    renderBoth(r.app, r.t, "turned-prefs-light");
+  }
+  {
+    // The Light action on bar slot 3 and the left button: on, off, each
+    // logged, nothing else changes on the launcher.
+    Settings s = Settings::defaults();
+    s.buttons[static_cast<int>(Control::BarSlot3)] = ButtonAction::Light;
+    s.buttons[static_cast<int>(Control::LeftButton)] = ButtonAction::Light;
+    Rig r(s);
+    renderBoth(r.app, r.t, "bar-light");
+    CHECK(r.tap(kBarTime, kBarY) == Refresh::None);
+    CHECK(r.app.settings().lightOn);
+    CHECK(logged("ui: light set on=1 brightness=3 warmth=Neutral why=bar"));
+    CHECK(r.app.takeSettingsChanged());
+    CHECK(r.key(Key::LeftButton) == Refresh::None);
+    CHECK(!r.app.settings().lightOn);
+    CHECK(logged("ui: light set on=0 brightness=3 warmth=Neutral why=button"));
+    CHECK(r.at("screen=launcher page=1/2 overlay=none"));
+    // Over an open menu too: the menu stays.
+    r.tap(kBarMenu, kBarY);
+    CHECK(r.tap(kBarTime, kBarY) == Refresh::None);
+    CHECK(r.app.settings().lightOn && r.at("screen=launcher page=1/2 overlay=menu"));
+    Rig t(heldAs(Orientation::RightEdgeUp));
+    Settings ts = heldAs(Orientation::RightEdgeUp);
+    ts.buttons[static_cast<int>(Control::BarSlot3)] = ButtonAction::Light;
+    Rig turnedBar(ts);
+    renderBoth(turnedBar.app, turnedBar.t, "turned-bar-light");
+  }
+  {
+    // The Buttons panel lists Light last, for every control.
+    Rig r;
+    r.tap(kCell(0), kRow(3));
+    r.after();
+    r.tap(420, 26);
+    r.tap(400, 95);
+    CHECK(r.at("screen=prefs:buttons"));
+    CHECK(r.tap(320, kButtonRow(kSlotRow(3)) + 12) == Refresh::Fast);
+    renderBoth(r.app, r.t, "button-popup-light");
+    CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(3)), 3, 10, kActions)) != Refresh::None);
+    CHECK(logged("ui: popup choose=\"Light\""));
+    CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot3)] == ButtonAction::Light);
+  }
+}
+
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
   test_clock();
@@ -4195,6 +4362,7 @@ int main(int argc, char** argv) {
   test_clock_not_set();
   test_battery_icon();
   test_low_battery();
+  test_light();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

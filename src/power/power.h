@@ -18,10 +18,11 @@
 
 namespace power {
 
-// A press held this long or longer is a long press. The X4 Pro has no
-// power-off that the firmware can reach (docs/power.md), so a long press
-// sleeps as a short one does; only the log tells them apart.
-constexpr uint32_t kLongPressMs = 3000;
+// A press held this long is a long press: it turns the frontlight on or
+// off, as Palm handhelds' backlight did, the moment the hold reaches it,
+// and the release that follows does nothing. A shorter press sleeps. The
+// X4 Pro has no power-off that the firmware can reach (docs/power.md).
+constexpr uint32_t kLongPressMs = 2000;
 // How long the first stage lasts before the device moves to deep sleep.
 constexpr uint32_t kLightSleepMs = 60u * 60u * 1000u;
 
@@ -39,17 +40,20 @@ const char* pressName(Press p);  // "none", "short", "long"
 // A level must hold this long before the button counts as down or up.
 constexpr uint32_t kPowerDebounceMs = 30;
 
-// The power button, from its raw level at each poll. A press counts when
-// the button comes up: a sleep must not be armed while the button is
-// still down, or its level would wake the chip at once.
+// The power button, from its raw level at each poll. A short press counts
+// when the button comes up: a sleep must not be armed while the button is
+// still down, or its level would wake the chip at once. A long press counts
+// while it is still held, once kLongPressMs have passed, and its release
+// is not a press.
 class PowerButton {
  public:
   // The press that turned the device on or woke it is not a press: the
   // button is ignored until it is seen up, which may be at once.
   void ignoreUntilUp() { ignoring_ = true; }
   bool ignoring() const { return ignoring_; }
-  // `raw` is the button's level now. Returns Short or Long on the poll
-  // that sees it come up, and how long it was held.
+  // `raw` is the button's level now. Returns Short on the poll that sees
+  // it come up before kLongPressMs, Long on the poll that sees it held
+  // that long, and with either how long it was held.
   Press update(bool raw, uint32_t nowMs, uint32_t& heldMs);
   // Down, after the debounce.
   bool down() const { return down_; }
@@ -59,6 +63,7 @@ class PowerButton {
   uint32_t rawSince_ = 0;
   bool down_ = false;
   bool ignoring_ = false;
+  bool longDone_ = false;  // this press was taken as long
   uint32_t since_ = 0;
 };
 
@@ -189,6 +194,24 @@ class BatteryWatch {
 };
 const char* batteryEventName(BatteryWatch::Event e);  // "none", "low", "critical"
 
+// --- The frontlight (docs/light.md) ---------------------------------------
+//
+// Two LED strings behind the panel, cool and warm, each on its own PWM
+// channel (FreeInk's X4 Pro profile: GPIO8 cool, GPIO9 warm, 25 kHz,
+// 10 bits, active-high). Brightness is the two channels' total; warmth is
+// how that total is shared, so the light stays about as bright as it
+// warms. The five brightness steps are spaced evenly in perceived light:
+// duty grows as the square of the step, 4%, 16%, 36%, 64% and 100% of
+// full. Warmth gives the warm string 0%, 25%, 50%, 75% or 100% of it.
+struct LightDuty {
+  uint32_t cool = 0, warm = 0;
+  uint32_t full = 0;  // the duty of a channel fully on: 2^bits - 1
+};
+// Off, or a step out of range, is both channels at 0.
+LightDuty lightDuty(bool on, int brightness, int warmth, int resolutionBits);
+// The total duty in permille of one channel fully on, for the log.
+uint32_t lightPermille(const LightDuty& d);
+
 // What the firmware keeps in RTC memory while it sleeps: where the
 // organizer was, and the readings it took when it went to sleep.
 struct SleepRecord {
@@ -207,6 +230,7 @@ struct SleepRecord {
 };
 
 // Stored form: "X4SL", version 2, the fields, then a CRC-32 of the rest.
+// The Preferences panel may be any of the six, Light the sixth.
 // Version 2 adds the low-battery byte before the CRC. A version 1 record
 // is not read: RTC memory holds one only across a deep sleep, and a new
 // firmware is flashed with a reset.

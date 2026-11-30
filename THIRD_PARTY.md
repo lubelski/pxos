@@ -48,4 +48,11 @@ profile for this cell is not used: FreeInk says it was recovered from the
 stock firmware, and nothing taken from the stock firmware image is in
 this project (docs/power.md, "The battery").
 
+`src/power/board.cpp` drives the frontlight from FreeInk's X4 Pro profile
+(vendored, MIT), and follows the approach FreeInk's `FrontlightManager`
+(upstream `libs/hardware/FrontlightManager`, MIT, at `57cd928`, not
+vendored) describes: a warm and cool pair sharing one total duty, and the
+pins detached from the PWM, driven to the LEDs' off level and held through
+sleep. No code was copied from it.
+
 TernOS (GPL-2.0) was read for reference and no code was taken from it.

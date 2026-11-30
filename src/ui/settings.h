@@ -18,10 +18,14 @@ namespace ui {
 // pages down, and a tap, or a press of a button set to it, does nothing.
 // FullRefresh redraws the screen as it is with a full refresh, to clear
 // ghosting. Rotation turns the screen between Upright and the turned
-// orientation last chosen (docs/orientation.md). The values are stored, so
-// a new action goes at the end.
-enum class ButtonAction : uint8_t { Home, Menu, Keyboard, Time, Up, Down, Nothing, Scroll, FullRefresh, Rotation };
-constexpr int kButtonActionCount = 10;
+// orientation last chosen (docs/orientation.md). Light turns the
+// frontlight on or off at the brightness and warmth Preferences > Light
+// holds (docs/light.md). The values are stored, so a new action goes at the
+// end.
+enum class ButtonAction : uint8_t {
+  Home, Menu, Keyboard, Time, Up, Down, Nothing, Scroll, FullRefresh, Rotation, Light,
+};
+constexpr int kButtonActionCount = 11;
 const char* buttonActionName(ButtonAction a);  // "Home", "Up", "Full refresh"
 
 // The controls the Buttons panel sets, in its row order: the two side
@@ -100,6 +104,13 @@ enum class KeyboardLayout : uint8_t { Qwerty, Alphabetical };
 constexpr int kKeyboardLayoutCount = 2;
 const char* keyboardLayoutName(KeyboardLayout l);  // "QWERTY", "Alphabetical"
 
+// Preferences > Light: five steps of brightness, dimmest first, and five
+// of warmth, coolest first (docs/light.md).
+constexpr int kLightSteps = 5;
+constexpr uint8_t kDefaultLightStep = 2;  // the middle of each
+const char* lightBrightnessName(int step);  // "1" to "5"
+const char* lightWarmthName(int step);      // "Coolest", "Cool", "Neutral", "Warm", "Warmest"
+
 struct Settings {
   int64_t clockSeconds;     // the clock when it was last set (see clock.h)
   uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
@@ -113,6 +124,11 @@ struct Settings {
   // up until one has been (never Upright).
   Orientation orientation;
   Orientation lastTurned;
+  // Preferences > Light: the frontlight on or off, its brightness and its
+  // warmth, 0 to kLightSteps - 1. Off by default, at the middle steps.
+  bool lightOn;
+  uint8_t lightBrightness;
+  uint8_t lightWarmth;
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
@@ -145,6 +161,9 @@ bool hasHome(const ButtonAction buttons[kControlCount], int barSlots);
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 7 adds three bytes at the end: the light on (1) or off (0), its
+// brightness and its warmth (0 to 4), and allows Light. Older records load
+// with the light off, at the middle steps.
 // Version 6 adds two bytes at the end: the orientation and the last turned
 // one (0 Upright, 1 Right edge up, 2 Right edge down), and allows Rotation.
 // Older records load Upright, turning to Right edge up.
@@ -173,7 +192,8 @@ constexpr size_t kSettingsBytesV2 = kSettingsBytesV1 + kTextOptionCount;
 constexpr size_t kSettingsBytesV3 = 4 + 1 + 8 + 1 + 8 + kTextOptionCount + 4;
 constexpr size_t kSettingsBytesV4 = kSettingsBytesV3 + 1;
 constexpr size_t kSettingsBytesV5 = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 1 + 1 + 1 + 4;
-constexpr size_t kSettingsBytes = kSettingsBytesV5 + 2;
+constexpr size_t kSettingsBytesV6 = kSettingsBytesV5 + 2;
+constexpr size_t kSettingsBytes = kSettingsBytesV6 + 3;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
@@ -190,6 +210,9 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //   keyboard-layout: QWERTY
 //   lowercase-letters: Off
 //   orientation: Upright
+//   light: Off
+//   light-brightness: 3
+//   light-warmth: Neutral
 // The clock is left out: a restore does not set it back.
 std::string settingsText(const Settings& s);
 // Applies such a text to `s`: each line with a key and a value it knows;

@@ -81,6 +81,19 @@ LastLines& lastLines();
 constexpr uint32_t kLogDrainMs = 100;
 void flushLog();
 
+// The frontlight (docs/light.md), from FreeInk's X4 Pro profile
+// (BoardConfig::ACTIVE.frontlight): the PWM's resolution in bits (10), or
+// 0 on a board without one.
+int frontlightBits();
+// Drives the two channels at these duties (power::lightDuty), attaching
+// them to the chip's LED PWM first if they are not. False when there is
+// no frontlight or a channel would not attach.
+bool setFrontlight(uint32_t coolDuty, uint32_t warmDuty);
+// Both channels off: the pins taken back from the PWM and driven to the
+// LEDs' off level. `holdForSleep`: and held there through light and deep
+// sleep, so they cannot float on. setFrontlight() releases the hold.
+void frontlightOff(bool holdForSleep);
+
 // Turns the touch controller's rail and the card's rail off and holds
 // them off. The touch controller comes back with InputManager::begin(),
 // the card with its next check.
