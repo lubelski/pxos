@@ -1897,3 +1897,114 @@ on the card worker as the copy does; that Eject's power-off reads as off
 (GPIO5 high, as sleep already does); that Import of a few hundred files
 takes seconds, not minutes; and that a Mac's and Windows' editors produce
 files Import reads as the person meant.
+
+## 2026-11-30: The clock from the clock chip, and a real battery indicator (branch `opus/clock-chip-and-battery`)
+
+The owner asked for sensible fixes and controls for the clock, the battery
+indicator and the frontlight. This entry is the first two; the frontlight
+follows on its own branch. [power.md](power.md) describes both for people:
+"The clock" and "The battery".
+
+**Finding: the screen's clock was not the chip's.** The organizer kept its
+own clock from the last Set Time, in the settings, and read the BM8563
+only to time a sleep. A log line from the owner's unit had the screen 28
+minutes behind the chip after a restart. The chip is now the one source:
+read at boot, at every wake and once a minute; Set Time and Set Date write
+it; the settings keep the time only for a chip that does not answer.
+
+**Decision: a chip without a good time asks, and shows no time until
+answered.** VL set (its supply dropped), STOP set, or registers that are
+not a date make the clock "not set": "--:--" on the bar and the title tab,
+"Not set" in Preferences, no time on the sleep screen. The boot asks Set
+Time, then Set Date, as Palm did on its first start, and writes the chip
+only once both are confirmed. The alternative, showing the time last set
+as before, shows a made-up time as if it were real.
+
+**Decision: a re-read moves the clock at a difference of a second or
+more, and logs it above one.** The chip counts whole seconds, so the
+organizer's count from one read can sit up to a second behind it; moving at
+every difference of one would make the logged differences noise.
+
+**Finding: the only battery profile known for this cell comes from the
+stock firmware.** FreeInk's `BatteryMonitor` (upstream, MIT, not
+vendored) uploads an 80-byte BATINFO profile to the CW2017 when the gauge
+lacks one. Its comment calls it "the exact BATINFO profile the OEM
+uploads (app1 table @ DROM 0x3c5d8d00)", and the board profile says it was
+"recovered from app1's XTEink Cw2017PowerHal via Ghidra". However FreeInk
+licenses its own code, those bytes are taken from the stock firmware
+image, which this project does not use. No other profile for this cell
+was found.
+
+**Decision: never write the gauge; take its SOC only when it says it holds
+a profile, else the voltage.** The profile lives in the gauge's memory,
+powered from the cell, so the stock firmware's is believed to still be in
+it; the owner's log showed `battery=100 charging=1` on USB, where a gauge
+without one reads 0. Each reading checks the profile flag (CONFIG bit 7),
+MODE and VERSION, and falls back to a simple resting Li-ion curve on VCELL
+otherwise: good to about 10 points at rest, low under load, high while
+charging. The boot logs what the gauge holds (`ui: gauge`, with a CRC of
+the profile bytes, never the bytes), and every reading logs both levels,
+so the device settles which applies.
+
+**Decision: the icon fills to the nearest quarter, and 87% looks as the
+design drew it.** Five states, empty to full, with empty at 12% or less.
+The design's fixed drawing is three quarters, which 63% to 87% now gives,
+so every launcher render made at the simulator's default 87% is unchanged.
+The charging bolt sits after the tip rather than over the fill, where at
+this size it was lost against the fill; the build id moves right to make
+room while charging. A level not known is an empty outline with a question
+mark, never a level.
+
+**Decision: 10% alerts once per discharge, 3% sleeps after a second
+reading.** Charging or a reading of 15% or more starts a new discharge.
+The flag is kept in the sleep record so an hour's deep sleep does not
+bring the alert back. A single low reading under load could be a sag, so
+3% is read again 5 s later before the device saves and sleeps; that sleep
+goes straight to deep sleep, and a press of the power button while still
+low goes back to sleep without drawing or mounting anything.
+
+**Fix: the sleep record refused the Keyboard panel.** It counted four
+Preferences panels; a deep sleep on the fifth, Keyboard, woke to the
+launcher. The record is now version 2, with the low-battery flag, and
+takes all five.
+
+**Change: the Restart question no longer says the clock goes back.** It
+said "The clock goes back to the time last set", true before the chip was
+read. It now says "Memos and settings are kept."
+
+**Change: the simulator's clock chip starts at 9:41:00.** It started at
+15:04:05 so the two clocks could be told apart in the log. With the chip
+the clock's source, that would have put 3:04 on every screen and broken
+every comparison with the host renders; the design's 9:41 keeps them.
+
+**Cost.** Static RAM 46,752 bytes and flash 1,045,772 bytes (46,704 and
+1,040,664 in the last entry's build).
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_power` adds the clock chip's registers written and read back
+  (every minute of a leap year, the range's ends, the weekday), what a
+  read says for VL, STOP and a non-date, VCELL, the voltage curve, what a
+  reading is worth for each gauge state, and the low-battery rules.
+  `test_ui` adds the clock from a model chip at boot, at a wake and after a
+  deep sleep, Set Time and Set Date writing it, the minute's re-read, a
+  chip that does not answer, the first-start question (both dialogs,
+  Cancel, the question waiting for the storage alert, the wake asking
+  again), the battery icon's refreshes and states, the Battery row, the
+  low-battery alert (waiting behind a menu and a dialog) and the
+  low-battery sleep screen, upright and turned, Mono and Gray4.
+- `./scripts/sim_test.sh`: every case passes, including the new
+  `ui-clock-set`, `ui-clock-unset-1` and `-2`, `ui-battery-voltage` and
+  `ui-battery-low-1` to `-3`. The first-start question, the charging
+  launcher and the low-battery alert equal the host renders.
+- `./scripts/build.sh` builds with no warnings from this project's code.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that the gauge still holds the stock
+firmware's profile (`ui: gauge ... has_profile=1`); how far its SOC and the
+voltage curve are apart; that the BM8563 takes the time written and keeps
+it through a restart; that reading the gauge one register at a time, once
+a minute, costs nothing noticeable; and that a battery at 3% still has
+enough in it for the save and the low-battery screen's full refresh.

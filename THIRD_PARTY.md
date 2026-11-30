@@ -39,4 +39,13 @@ transform and `mapTouchAxis`, all from FreeInk at `de19f15` (MIT). The
 simulator's script grammar follows crosspoint-simulator (MIT). No code was
 copied from it.
 
+`src/power/power.h` restates, as facts, the CW2017 battery gauge's
+register addresses, the meaning of its profile flag and the VCELL scale
+(`(raw x 5 + 8) >> 4` mV) as FreeInk's `BatteryMonitor` reads them
+(upstream `libs/hardware/BatteryMonitor`, MIT, at `57cd928`, not
+vendored). No code was copied from it. FreeInk's 80-byte BATINFO battery
+profile for this cell is not used: FreeInk says it was recovered from the
+stock firmware, and nothing taken from the stock firmware image is in
+this project (docs/power.md, "The battery").
+
 TernOS (GPL-2.0) was read for reference and no code was taken from it.

@@ -67,6 +67,13 @@ The record store, its card copy, and moving the old memo files into it
 run in the simulator and the host tests and build as firmware; they have
 not run on the device.
 
+The organizer's clock is the BM8563 clock chip's, read at boot, at every
+wake and once a minute and written by Set Time and Set Date, and the
+launcher's battery icon fills to the level the CW2017 gauge reads (only
+read, never written), with a low-battery alert at 10% and a sleep at 3%
+([docs/power.md](docs/power.md)). They run in the simulator and the host
+tests and build as firmware; they have not run on the device.
+
 The firmware now has its own partition layout (`partitions.csv`): two
 2 MB app slots and an 11.83 MiB data partition for the organizer's
 records, which it never formats unless every byte of it is erased. Moving

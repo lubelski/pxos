@@ -35,7 +35,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 
 - **Launcher.** A 4 x 5 grid of 23 apps over two pages. The title tab shows
   the time, then the battery, then the build id, then the category picker
-  ("All"). Up and Down in the device bar, the scroll bar's arrows, and the
+  ("All"). The battery icon fills in quarters to the level the gauge
+  reads, with a lightning bolt after it while charging and a question
+  mark in an empty outline when the level is not known
+  ([power.md](power.md#the-battery)). Up and Down in the device bar, the scroll bar's arrows, and the
   side buttons (by default) turn a whole page. Tapping an icon shows its
   cell inverted, then opens the app. With the keyboard open, see
   [The keyboard on every screen](#the-keyboard-on-every-screen).
@@ -455,8 +458,10 @@ simulator only.
 - **Menus** for screens the design does not draw are this build's choice:
   launcher App and Options, Memos Record, Edit and Options, Preferences Panel,
   and Options on placeholder apps.
-- **The battery** is drawn at the design's fixed level. The X4 Pro's battery
-  pin is not identified in the FreeInk profile, so nothing is read.
+- **The battery** fills to the level read, in quarters; the design's
+  drawing is its three quarters. The charging bolt, the question mark for
+  a level not known, and Preferences > General's read-only Battery row
+  are not in the design.
 - **The Text panel** is not in the design. It follows the Buttons panel:
   labels on the left, pickers on the right, Default at the bottom. The
   preview is four launcher cells drawn as the launcher draws them.
@@ -466,9 +471,11 @@ simulator only.
 
 - **Auto-sleep** is acted on, with the power button: see
   [power.md](power.md). There is no power-off.
-- **The clock** runs from the time last set and restarts from it after a
-  reset or power loss. Across a sleep it moves on by the time asleep, from
-  the clock chip when it reads well ([power.md](power.md)).
+- **The clock** is the clock chip's, read at boot, at each wake and once a
+  minute, and written by Set Time and Set Date
+  ([power.md](power.md#the-clock)). A chip that has lost its time makes
+  the boot ask for the time and date. There is no time zone and no
+  daylight saving.
 - **The time on screen updates only when the screen redraws** for another
   reason. There is no refresh each minute.
 - **Settings in NVS share the stock firmware's NVS partition.** The first
