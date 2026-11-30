@@ -9,12 +9,9 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMemoMagic[4] = {'X', '4', 'M', 'O'};
-constexpr uint8_t kBookMagic[4] = {'X', '4', 'M', 'B'};
-constexpr uint8_t kBookFormatVersion = 1;
 constexpr const char* kBookRecord = "memos";
 constexpr const char* kMemoPrefix = "memo-";
 constexpr size_t kMemoHeader = 4 + 1 + 4 + 4;
-constexpr size_t kBookBytes = 4 + 1 + 4 + 4;
 
 // Placeholder content only, from the design's page "Keyboard and Memos".
 constexpr const char* kSeeds[] = {
@@ -88,97 +85,116 @@ bool decodeMemo(const uint8_t* in, size_t len, Memo& out) {
 int seedMemoCount() { return kSeedCount; }
 const char* seedMemoText(int i) { return kSeeds[i]; }
 
+std::string memoTitle(const std::string& text) { return text.substr(0, text.find('\n')); }
+
+MemoBook::MemoBook(store::Collection* memos, RecordStore* legacy, store::LogFn log)
+    : own_("memos", nullptr), memos_(memos ? memos : &own_), legacy_(legacy), log_(log) {}
+
+Memo MemoBook::at(int i) const {
+  const store::Record& r = memos_->at(i);
+  Memo m;
+  m.id = r.id;
+  m.text = r.body;
+  return m;
+}
+
 MemoBook::LoadReport MemoBook::load() {
   LoadReport r;
-  memos_.clear();
-  nextId_ = 1;
-  std::vector<std::string> names;
-  r.storeOk = store_ && store_->list(names);
-  bool haveBook = false;
-  if (r.storeOk) {
-    std::vector<uint8_t> bytes;
-    for (const std::string& name : names) {
-      if (name == kBookRecord) {
-        haveBook = true;
-        if (store_->read(name, bytes) && bytes.size() == kBookBytes && std::memcmp(bytes.data(), kBookMagic, 4) == 0 &&
-            bytes[4] == kBookFormatVersion && getU32(bytes.data() + 9) == crc32(bytes.data(), 9)) {
-          nextId_ = std::max(nextId_, getU32(bytes.data() + 5));
-        }
-        continue;
-      }
-      uint32_t id;
-      if (!parseRecordId(name, id)) continue;  // another app's record, or a leftover
-      Memo m;
-      if (!store_->read(name, bytes) || !decodeMemo(bytes.data(), bytes.size(), m) || m.id != id) {
-        ++r.damaged;
-        continue;
-      }
-      memos_.push_back(std::move(m));
-    }
-  }
-  std::sort(memos_.begin(), memos_.end(), [](const Memo& a, const Memo& b) { return a.id < b.id; });
-  for (const Memo& m : memos_) nextId_ = std::max(nextId_, m.id + 1);
-  r.loaded = count();
-
-  // A first run, or no store at all: the placeholders, as ordinary memos.
-  if (!haveBook && memos_.empty() && r.damaged == 0) {
+  const store::LoadReport lr = memos_->load();
+  r.storeOk = lr.usable;
+  r.damaged = lr.damaged;
+  r.loaded = memos_->count();
+  migrate(r);
+  // A first run, or no storage at all: the placeholders, as ordinary memos.
+  if (!memos_->existed() && memos_->count() == 0 && r.legacyFound == 0 && r.legacyDamaged == 0 && r.damaged == 0) {
+    std::vector<store::Record> seeds;
     for (int i = 0; i < kSeedCount; ++i) {
-      Memo m;
-      m.id = nextId_++;
-      m.text = kSeeds[i];
-      if (r.storeOk) writeMemo(m);
-      memos_.push_back(std::move(m));
+      store::Record m;
+      m.v = kMemoRecordVersion;
+      m.body = kSeeds[i];
+      m.title = memoTitle(m.body);
+      seeds.push_back(std::move(m));
     }
+    memos_->insert(std::move(seeds), true);
     r.seeded = true;
   }
-  if (r.storeOk && !haveBook) writeBook();
   return r;
 }
 
-int MemoBook::indexOf(uint32_t id) const {
-  for (int i = 0; i < count(); ++i)
-    if (memos_[static_cast<size_t>(i)].id == id) return i;
-  return -1;
+void MemoBook::migrate(LoadReport& r) {
+  std::vector<std::string> names;
+  if (!legacy_ || !legacy_->list(names) || names.empty()) return;
+  std::vector<Memo> old;
+  std::vector<std::string> oldNames;
+  bool haveBook = false;
+  std::vector<uint8_t> bytes;
+  for (const std::string& name : names) {
+    if (name == kBookRecord) {
+      haveBook = true;
+      continue;
+    }
+    uint32_t id;
+    if (!parseRecordId(name, id)) continue;  // not a memo's file: left alone
+    Memo m;
+    if (!legacy_->read(name, bytes) || !decodeMemo(bytes.data(), bytes.size(), m) || m.id != id) {
+      ++r.legacyDamaged;
+      continue;
+    }
+    old.push_back(std::move(m));
+    oldNames.push_back(name);
+  }
+  if (old.empty() && !haveBook) return;
+  r.legacyFound = static_cast<int>(old.size());
+  // In the order they were made, keeping their ids.
+  std::vector<size_t> order(old.size());
+  for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+  std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return old[a].id < old[b].id; });
+  std::vector<store::Record> add;
+  for (size_t k : order) {
+    if (memos_->knows(old[k].id)) continue;  // moved by an earlier run cut off before the removals
+    store::Record rec;
+    rec.id = old[k].id;
+    rec.v = kMemoRecordVersion;
+    rec.body = old[k].text;
+    rec.title = memoTitle(rec.body);
+    add.push_back(std::move(rec));
+  }
+  r.legacyMoved = static_cast<int>(add.size());
+  bool wrote = true;
+  if (!add.empty()) {
+    wrote = memos_->insert(std::move(add));
+  } else {
+    wrote = memos_->create();
+  }
+  // Read back from flash; remove only what reads back the same.
+  bool readBack = false;
+  if (wrote) {
+    store::Collection check(memos_->name().c_str(), memos_->files(), store::Env());
+    const store::LoadReport cr = check.load();
+    readBack = cr.usable && cr.existed;
+    for (size_t i = 0; readBack && i < old.size(); ++i) {
+      const int at = check.indexOf(old[i].id);
+      if (at < 0 || check.at(at).body != old[i].text) continue;
+      ++r.legacyVerified;
+      if (legacy_->remove(oldNames[i])) ++r.legacyRemoved;
+    }
+    if (readBack && r.legacyVerified == r.legacyFound && haveBook && legacy_->remove(kBookRecord)) ++r.legacyRemoved;
+  }
+  r.loaded = memos_->count();
+  if (log_) {
+    char line[200];
+    std::snprintf(line, sizeof(line),
+                  "ui: memos migrate found=%d damaged=%d moved=%d verified=%d removed=%d wrote=%d read_back=%d",
+                  r.legacyFound, r.legacyDamaged, r.legacyMoved, r.legacyVerified, r.legacyRemoved, wrote ? 1 : 0,
+                  readBack ? 1 : 0);
+    log_(line);
+  }
 }
 
 int MemoBook::save(uint32_t id, const std::string& text, bool& stored) {
-  int i = id ? indexOf(id) : -1;
-  if (i < 0) {
-    Memo m;
-    m.id = nextId_++;
-    memos_.push_back(std::move(m));
-    i = count() - 1;
-    // The next id is written before the memo, so a restart never gives the
-    // same id to two memos.
-    writeBook();
-  }
-  Memo& m = memos_[static_cast<size_t>(i)];
-  m.text = text;
-  stored = writeMemo(m);
-  return i;
+  return memos_->put(id, kMemoRecordVersion, memoTitle(text), {}, text, stored);
 }
 
-bool MemoBook::remove(uint32_t id) {
-  const int i = indexOf(id);
-  if (i < 0) return true;
-  memos_.erase(memos_.begin() + i);
-  return !store_ || store_->remove(memoRecordName(id));
-}
-
-bool MemoBook::writeBook() {
-  if (!store_) return true;
-  std::vector<uint8_t> out(kBookMagic, kBookMagic + 4);
-  out.push_back(kBookFormatVersion);
-  putU32(out, nextId_);
-  putU32(out, crc32(out.data(), out.size()));
-  return store_->write(kBookRecord, out.data(), out.size());
-}
-
-bool MemoBook::writeMemo(const Memo& m) {
-  if (!store_) return true;
-  std::vector<uint8_t> out;
-  encodeMemo(m, out);
-  return store_->write(memoRecordName(m.id), out.data(), out.size());
-}
+bool MemoBook::remove(uint32_t id) { return memos_->remove(id); }
 
 }  // namespace ui

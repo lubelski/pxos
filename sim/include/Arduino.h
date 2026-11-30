@@ -23,12 +23,16 @@ inline int digitalRead(int) { return HIGH; }
 inline void* ps_malloc(size_t n) { return std::malloc(n); }
 
 // USB CDC console. Each complete line goes to stdout unchanged and into the
-// log the script's WAIT steps search.
+// log the script's WAIT steps search. What it reads is the script's SERIAL
+// steps' text.
 class HostSerial {
  public:
   void begin(unsigned long) {}
   explicit operator bool() const { return true; }
   int printf(const char* fmt, ...) __attribute__((format(printf, 2, 3)));
   void flush() {}
+  // Input typed at the console: the script's SERIAL steps.
+  int available();
+  int read();
 };
 extern HostSerial Serial;

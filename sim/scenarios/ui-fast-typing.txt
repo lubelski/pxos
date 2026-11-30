@@ -25,6 +25,6 @@
 # What was typed, then Done, well after the last tap: saved, and the list.
 4800:SHOT:fast-typing.png
 4950:TAP:80,426,60
-0:WAIT:^ui: memo saved id=10 
+0:WAIT:^ui: memo saved id=0000000a 
 0:WAIT:^ui: shown screen=memos page=2/2 
 0:QUIT

@@ -6,8 +6,9 @@
 //
 // Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
 //              [--wait-timeout-ms N] [--max-ms N] [--flash-dir DIR]
-//              [--flash-unreadable] [--sd-card MODE] [--battery N|none]
-//              [--charging] [--clock-chip none] [--slept-ms N]
+//              [--flash-unreadable] [--sd-card MODE] [--card-dir DIR]
+//              [--battery N|none] [--charging] [--clock-chip none]
+//              [--slept-ms N]
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
@@ -27,7 +28,9 @@
 // does not mount and is not blank, so the firmware must leave it alone.
 //
 // --sd-card picks the model microSD card (test/host/fake_card.h): fat32
-// (the default), exfat, none, read-fail, write-fail or blank.
+// (the default), exfat, none, read-fail, write-fail or blank. --card-dir
+// keeps the model card's files in DIR as well (DIR/x4-pro-organizer/...),
+// so a later run, or the test script, sees what the firmware wrote.
 //
 // Script steps follow crosspoint-simulator's CROSSPOINT_SIM_INPUT_SCRIPT
 // grammar, `<ms>:<action>` separated by `;` or newlines (`#` starts a
@@ -36,6 +39,8 @@
 //   HOME[:hold]      the bottom button (FreeInk's Home key) down for hold ms (80)
 //   KEY:name[,hold]  side key LEFT or RIGHT down for hold ms (80)
 //   POWER[:hold]     the power button down for hold ms (80)
+//   CARD:out|in      the model card taken out of the slot, or put back
+//   SERIAL:text      text typed at the serial console, then a newline
 //   WAIT:regex       wait until a firmware log line matches (ECMAScript)
 //   SHOT:path        save the glass as a portrait PNG
 //   QUIT             exit 0
@@ -120,6 +125,10 @@ int batteryLevel = 87;
 bool chargingAllRun = false;
 bool clockChipPresent = true;
 uint32_t sleptMsOption = 0;
+// What the script has typed at the serial console, not yet read.
+std::string serialIn;
+// esp_random()'s count.
+uint32_t randomCount = 0;
 
 struct LogLine {
   uint32_t t;
@@ -346,7 +355,7 @@ void InputManager::update() {
 
 namespace {
 
-enum class Action { Tap, Home, Key, Power, Wait, Shot, Quit };
+enum class Action { Tap, Home, Key, Power, Wait, Shot, Quit, Card, Serial };
 
 struct Step {
   uint32_t atMs;
@@ -469,6 +478,13 @@ std::vector<Step> parseScript(const std::string& text) {
       if (arg.empty()) fail(2, "SHOT needs a path: " + item);
     } else if (key == "QUIT") {
       st.action = Action::Quit;
+    } else if (key == "CARD") {
+      st.action = Action::Card;
+      if (arg != "out" && arg != "in") fail(2, "bad CARD: " + item);
+      st.text = arg;
+    } else if (key == "SERIAL") {
+      st.action = Action::Serial;
+      st.text = arg;
     } else {
       fail(2, "unknown action: " + item);
     }
@@ -562,6 +578,18 @@ void runDueSteps() {
       case Action::Shot:
         saveShot(st.text);
         break;
+      case Action::Card:
+        if (st.text == "out") {
+          sim::sdCard().pullOut();
+        } else {
+          sim::sdCard().putBack();
+        }
+        std::fflush(stdout);
+        std::fprintf(stderr, "sim: t=%u card %s\n", sim::clockMs, st.text.c_str());
+        break;
+      case Action::Serial:
+        sim::serialIn += st.text + "\n";
+        break;
       case Action::Quit:
         finishRun("quit");
       case Action::Wait:
@@ -603,6 +631,9 @@ int main(int argc, char** argv) {
     } else if (a == "--sd-card") {
       const std::string mode = next();
       if (!fake_card::parseMode(mode, sim::sdCard().mode)) fail(2, "unknown --sd-card mode " + mode);
+    } else if (a == "--card-dir") {
+      sim::sdCard().hostDir = next();
+      sim::sdCard().loadHost();
     } else if (a == "--battery") {
       const std::string v = next();
       uint32_t level;
@@ -644,3 +675,14 @@ int main(int argc, char** argv) {
 }
 
 void esp_restart() { finishRun("restart"); }
+
+uint32_t esp_random() { return ++sim::randomCount; }
+
+int HostSerial::available() { return static_cast<int>(sim::serialIn.size()); }
+
+int HostSerial::read() {
+  if (sim::serialIn.empty()) return -1;
+  const int c = static_cast<unsigned char>(sim::serialIn[0]);
+  sim::serialIn.erase(0, 1);
+  return c;
+}

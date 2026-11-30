@@ -3,7 +3,7 @@
 # mount fails, every byte reads 0xFF, so it is formatted, and the
 # placeholders are written. A new memo
 # is typed and stored. Run by x4sim.
-0:WAIT:^ui: storage mount=ok formatted=1 memo_dir=1 total=12402688 
+0:WAIT:^ui: storage mount=ok formatted=1 store_dir=1 total=12402688 
 0:WAIT:^ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:285,378
@@ -20,6 +20,6 @@
 0:WAIT:^ui: kb key=k
 # Home saves it on the way out.
 700:HOME
-0:WAIT:^ui: memo saved id=10 index=10 bytes=4 ok=1 text="milk"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=4 ok=1 text="milk"
 0:WAIT:^ui: shown screen=launcher .*refresh=full
 0:QUIT

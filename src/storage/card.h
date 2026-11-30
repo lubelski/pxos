@@ -9,13 +9,16 @@
 //   - Checking the card at boot only reads: sector 0, the first
 //     partition's boot sector, the free space, and how many entries the
 //     root folder has (a count; no names are logged).
-//   - Writing happens only on Test card, and only inside kCardFolder. Card
-//     builds every path it writes from that constant, and the device driver
-//     refuses any other path (insideCardFolder).
+//   - Writing happens only inside kCardFolder: Test card's one file, and
+//     the record store's card copy (src/store/card_copy.h). Every path is
+//     built from that constant, and the device driver refuses any other
+//     path (insideCardFolder).
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace storage {
 
@@ -80,6 +83,18 @@ class CardDriver {
   // Reads the whole file. False unless it is exactly `len` bytes.
   virtual bool readFile(const char* path, uint8_t* data, size_t len) = 0;
   virtual bool removeFile(const char* path) = 0;
+  // The names (no path) of the files and folders in a folder inside
+  // kCardFolder. False when it cannot be read; a folder that is not there
+  // reads as empty and false.
+  virtual bool listFolder(const char* path, std::vector<std::string>& names) = 0;
+  // Reads a whole file of at most `max` bytes. False when it is missing,
+  // larger, or does not read.
+  virtual bool readWhole(const char* path, std::vector<uint8_t>& out, size_t max) = 0;
+  // Renames a file to a name that is not taken. Both paths inside
+  // kCardFolder.
+  virtual bool renameFile(const char* from, const char* to) = 0;
+  // Removes an empty folder inside kCardFolder, never kCardFolder itself.
+  virtual bool removeFolder(const char* path) = 0;
   // Unmounts, releases the host and powers the slot off. Safe to call when
   // nothing is started.
   virtual void end() = 0;
@@ -154,6 +169,9 @@ class Card {
 
   const CardStatus& status() const { return status_; }
   const CardTest& lastTest() const { return test_; }
+  // For the record store's card copy, which reads and writes files
+  // through it. Callers share the card through one lock (card_copy.h).
+  CardDriver& driver() { return d_; }
 
  private:
   void log(const char* line) const {

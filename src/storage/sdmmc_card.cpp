@@ -33,6 +33,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include "driver/gpio.h"
 #include "driver/sdmmc_host.h"
@@ -292,6 +294,73 @@ class SdmmcCard : public CardDriver {
     if (!cardPath(path, full, sizeof(full))) return false;
     const FRESULT r = f_unlink(full);
     if (r != FR_OK && r != FR_NO_FILE) err_ = kFatFsError + r;
+    return r == FR_OK;
+  }
+
+  bool listFolder(const char* path, std::vector<std::string>& names) override {
+    names.clear();
+    char full[96];
+    if (!cardPath(path, full, sizeof(full))) return false;
+    FF_DIR dir;
+    FRESULT r = f_opendir(&dir, full);
+    if (r != FR_OK) {
+      if (r != FR_NO_PATH && r != FR_NO_FILE) err_ = kFatFsError + r;
+      return false;
+    }
+    FILINFO info;
+    while ((r = f_readdir(&dir, &info)) == FR_OK && info.fname[0] != '\0') names.push_back(info.fname);
+    f_closedir(&dir);
+    if (r != FR_OK) {
+      err_ = kFatFsError + r;
+      return false;
+    }
+    return true;
+  }
+
+  bool readWhole(const char* path, std::vector<uint8_t>& out, size_t max) override {
+    out.clear();
+    char full[96];
+    if (!cardPath(path, full, sizeof(full)) || !dma_) return false;
+    FRESULT r = f_open(&file_, full, FA_READ);
+    if (r != FR_OK) {
+      if (r != FR_NO_FILE && r != FR_NO_PATH) err_ = kFatFsError + r;
+      return false;
+    }
+    const size_t len = f_size(&file_);
+    bool ok = len <= max;
+    if (ok) out.resize(len);
+    for (size_t off = 0; ok && off < len;) {
+      const size_t n = len - off < kChunk ? len - off : kChunk;
+      UINT got = 0;
+      r = f_read(&file_, dma_, static_cast<UINT>(n), &got);
+      ok = r == FR_OK && got == n;
+      if (ok) std::memcpy(out.data() + off, dma_, n);
+      off += n;
+    }
+    f_close(&file_);
+    if (r != FR_OK) err_ = kFatFsError + r;
+    if (!ok) out.clear();
+    return ok;
+  }
+
+  bool renameFile(const char* from, const char* to) override {
+    char a[96], b[96];
+    if (!cardPath(from, a, sizeof(a)) || !cardPath(to, b, sizeof(b))) return false;
+    // FatFs ignores the drive in the new name and uses the old one's. It
+    // fails with FR_EXIST when the new name is taken.
+    const FRESULT r = f_rename(a, b);
+    if (r != FR_OK) err_ = kFatFsError + r;
+    return r == FR_OK;
+  }
+
+  bool removeFolder(const char* path) override {
+    // Never the project's folder itself.
+    if (!insideCardFolder(path) || std::strcmp(path, kCardFolder) == 0) return false;
+    char full[96];
+    if (!cardPath(path, full, sizeof(full))) return false;
+    // f_unlink removes a folder only when it is empty.
+    const FRESULT r = f_unlink(full);
+    if (r != FR_OK && r != FR_NO_FILE && r != FR_NO_PATH) err_ = kFatFsError + r;
     return r == FR_OK;
   }
 

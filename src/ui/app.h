@@ -63,11 +63,13 @@ class App {
  public:
   // `buildId` is drawn small beside the launcher's battery ("b58 0dde9f2").
   // The simulator and the host tests use "sim", so their renders do not
-  // change from commit to commit. Memos are kept in `store`; without one
-  // they live in memory, starting from the placeholders. Preferences >
-  // Storage shows `storage`; without one it shows no card.
-  App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim", RecordStore* store = nullptr,
-      Storage* storage = nullptr);
+  // change from commit to commit. Memos are kept in the record store's
+  // collection `memos`; without one they live in memory, starting from the
+  // placeholders. Old memo files in `legacyMemos` are moved into it at
+  // load (memos.h). Preferences > Storage shows `storage`; without one it
+  // shows no card.
+  App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim",
+      store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr);
 
   Refresh tap(int x, int y, uint32_t nowMs);
   Refresh key(Key k, uint32_t nowMs);
