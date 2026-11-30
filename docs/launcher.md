@@ -155,7 +155,8 @@ scrolled list's would be.
 The bar along the bottom of every screen has 4, 5 or 6 equal slots
 (Preferences > Buttons > Bar slots; 5 by default), 120, 96 or 80 px each,
 numbered from 1 on the left (owner's direction, 2026-11-29: "add options
-for device bar for it to have 4, 5, or 6 slots"). The bottom button, the
+for device bar for it to have 4, 5, or 6 slots"). Turned, each slot stays
+where it is on the device ([orientation.md](orientation.md)). The bottom button, the
 capacitive pad below the screen, is another control. FreeInk calls it the
 Home key; the code and the logs call it the bottom button
 (`ui: key bottom`). The two side buttons are two more.
@@ -164,14 +165,14 @@ Home key; the code and the logs call it the bottom button
 |---|---|---|
 | Home | the house icon | Goes to the launcher |
 | Menu | the menu icon | Opens or closes the menu bar |
-| Keyboard | the keyboard icon | Opens or closes the keyboard, on any screen |
+| Keyboard | the keyboard icon, with a chevron toward where the keyboard goes next: up while it is closed, down while it is open; turned, toward the text and back into the bar ([orientation.md](orientation.md#the-bars-arrows)) | Opens or closes the keyboard, on any screen |
 | Time | the time, as v0.1 drew it | Nothing |
 | Up | an up arrow | Turns a page back |
 | Down | a down arrow | Turns a page on |
 | Nothing | a blank slot | Nothing; the slot ignores taps |
 | Scroll | both triangles, one above the other | A flick up that starts on the slot pages up, a flick down pages down; a tap, or a press of a button set to it, does nothing. An experiment: see [Scroll](#scroll-an-experiment) |
 | Full refresh | a circular arrow turning clockwise | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
-| Rotation | the device's outline with a quarter-turn arrow over it | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
+| Rotation | the device's outline as it is held now, with a quarter-turn arrow the way the device turns next ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
 | Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. Nothing on the screen changes, and an open menu stays. No control has it by default. See [light.md](light.md) |
 
 | Control | Default |

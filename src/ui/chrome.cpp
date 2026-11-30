@@ -1,6 +1,7 @@
 #include "chrome.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "fonts.h"
 #include "icons.h"
@@ -76,12 +77,15 @@ Rect titlePicker(Surface& s, const char* value, Size area) {
 }
 
 Rect deviceBarSlot(int i, int count, Orientation o) {
-  const Rect bar = deviceBarRect(o);
+  // The slot upright, and its opposite corners on the screen held as `o`.
   const int len = deviceBarSlotW(count);
-  return turned(o) ? Rect{bar.x, i * len, bar.w, len} : Rect{i * len, bar.y, len, bar.h};
+  const Point a = portraitToScreen(o, i * len, kBarY);
+  const Point b = portraitToScreen(o, (i + 1) * len - 1, kScreenH - 1);
+  return {std::min(a.x, b.x), std::min(a.y, b.y), std::abs(a.x - b.x) + 1, std::abs(a.y - b.y) + 1};
 }
 
-void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time, Orientation o) {
+void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time, const BarState& state) {
+  const Orientation o = state.held;
   s.fill(deviceBarRect(o), kBlack);
   for (int i = 0; i < count; ++i) {
     const Rect r = deviceBarSlot(i, count, o);
@@ -95,7 +99,7 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
         drawMenuIcon(s, cx, cy);
         break;
       case ButtonAction::Keyboard:
-        drawKeyboardIcon(s, cx, cy);
+        drawKeyboardIcon(s, cx, cy, keyboardArrow(o, state.keyboardOpen));
         break;
       case ButtonAction::Time:
         s.textCentered(fonts::kSemiBold22, r.x, r.w, static_cast<int>(cy) - 12, time, kWhite);
@@ -113,7 +117,7 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
         drawFullRefreshIcon(s, cx, cy);
         break;
       case ButtonAction::Rotation:
-        drawRotationIcon(s, cx, cy);
+        drawRotationIcon(s, cx, cy, o, deviceTurn(o, state.rotatesTo));
         break;
       case ButtonAction::Light:
         drawLightIcon(s, cx, cy);
@@ -125,10 +129,10 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
 }
 
 int deviceBarSlotAt(int x, int y, int count, Orientation o) {
-  const Rect bar = deviceBarRect(o);
-  if (!bar.contains(x, y)) return -1;
-  const int along = turned(o) ? y - bar.y : x - bar.x;
-  return std::min(along / deviceBarSlotW(count), count - 1);
+  if (!deviceBarRect(o).contains(x, y)) return -1;
+  // The point's place along the upright bar.
+  const Point p = screenToPortrait(o, x, y);
+  return std::min(p.x / deviceBarSlotW(count), count - 1);
 }
 
 void scrollBar(Surface& s, int page, int pages, int bottom, int areaW) {

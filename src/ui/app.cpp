@@ -1749,7 +1749,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   s.setShiftX(0);
   s.setShiftY(0);
   chrome::deviceBar(s, &settings_.buttons[static_cast<int>(Control::BarSlot1)], settings_.barSlots, time,
-                    orientation());
+                    barState());
 }
 
 void App::drawLauncher(Surface& s, const DateTime& now) const {

@@ -41,9 +41,11 @@ Rect titlePickerRect(const char* value, Size area = kUprightArea);
 
 // `count` equal slots (4 to 6, Preferences > Buttons) along the panel's
 // bottom edge, each drawing its action: an icon, the time, or nothing.
-// Upright the bar runs along the bottom of the screen, slot 1 at the left;
-// turned it is a strip at the reader's right (right edge up) or left
-// (right edge down), slot 1 at the top. Icons are drawn upright either way.
+// Each slot keeps its place on the device however it is held, slot 1 at
+// the bar's left end upright, and only its icon turns, to read upright.
+// Upright the bar runs along the bottom of the screen, slot 1 at the left.
+// Turned it is a strip at the reader's right, slot 1 at the bottom (right
+// edge up), or at the reader's left, slot 1 at the top (right edge down).
 // Slots never draw a pressed state.
 constexpr int deviceBarSlotW(int count) { return kScreenW / count; }  // 120, 96, 80: the slot's length
 // The bar's place on the screen, held as `o`.
@@ -52,10 +54,18 @@ constexpr Rect deviceBarRect(Orientation o) {
          : o == Orientation::RightEdgeUp   ? Rect{kTurnedArea.w, 0, kBarW, kScreenW}
                                            : Rect{0, 0, kBarW, kScreenW};
 }
-// Slot i's place on the screen (0 is slot 1).
+// Slot i's place on the screen (0 is slot 1): its place on the upright
+// bar, through the transform (orientation.h).
 Rect deviceBarSlot(int i, int count, Orientation o);
-void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time,
-               Orientation o = Orientation::Upright);
+// What the bar's icons show besides their action: how the device is held,
+// where the Rotation action turns it, and whether the keyboard is open.
+// The bar is redrawn whole whenever one of these changes.
+struct BarState {
+  Orientation held = Orientation::Upright;
+  Orientation rotatesTo = Orientation::RightEdgeUp;
+  bool keyboardOpen = false;
+};
+void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time, const BarState& state = {});
 // The slot under screen point (x, y), 0 to count - 1, or -1 off the bar.
 int deviceBarSlotAt(int x, int y, int count, Orientation o = Orientation::Upright);
 

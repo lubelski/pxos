@@ -188,13 +188,49 @@ void drawMenuIcon(Surface& s, float cx, float cy) {
   s.line(111.25f + d, 767.5f + e, 123.75f + d, 767.5f + e, 3, kWhite);
 }
 
-void drawKeyboardIcon(Surface& s, float cx, float cy) {
-  const float d = cx - 300, e = cy - kBarIconY;
+void drawChevron(Surface& s, float cx, float cy, Arrow a, uint8_t tone) {
+  // The point and the two ends, drawn for Up and turned to `a`.
+  const float along = a == Arrow::Up || a == Arrow::Left ? -1.0f : 1.0f;  // toward the point
+  const bool across = a == Arrow::Left || a == Arrow::Right;
+  float pts[6] = {-7, -3.5f * along, 0, 3.5f * along, 7, -3.5f * along};
+  for (int i = 0; i < 3; ++i) {
+    const float u = pts[2 * i], v = pts[2 * i + 1];
+    pts[2 * i] = cx + (across ? v : u);
+    pts[2 * i + 1] = cy + (across ? u : v);
+  }
+  s.polyline(pts, 3, 3, tone);
+}
+
+void drawKeyboardIcon(Surface& s, float cx, float cy, Arrow toward) {
+  // The keyboard, 37.5 x 21.25 as the design drew it, moved away from the
+  // chevron so the two are centered together: the chevron 4 px past the
+  // keyboard's edge on the side it moves toward.
+  constexpr float kGap = 4, kHalfDepth = 3.5f;
+  float d = cx - 300, e = cy - kBarIconY, chevX = cx, chevY = cy;
+  switch (toward) {
+    case Arrow::Up:
+      e += 5;
+      chevY = 750 + e - kGap - kHalfDepth;
+      break;
+    case Arrow::Down:
+      e -= 6;
+      chevY = 771.25f + e + kGap + kHalfDepth;
+      break;
+    case Arrow::Left:
+      d += 5;
+      chevX = 281.25f + d - kGap - kHalfDepth;
+      break;
+    case Arrow::Right:
+      d -= 5;
+      chevX = 318.75f + d + kGap + kHalfDepth;
+      break;
+  }
   s.strokeRoundRect(281.25f + d, 750 + e, 37.5f, 21.25f, Corners::all(3.13f), 3, kWhite);
   for (float y : {753.75f, 759.38f})
     for (float x : {285.63f, 291.88f, 298.13f, 304.38f, 310.63f})
       s.fillRoundRect(x + d, y + e, 3.75f, 3.75f, Corners::all(0.63f), kWhite);
   s.fillRoundRect(291.25f + d, 765.63f + e, 17.5f, 2.5f, Corners::all(0), kWhite);
+  drawChevron(s, chevX, chevY, toward);
 }
 
 void drawUpIcon(Surface& s, float cx, float cy) {
@@ -235,6 +271,11 @@ void arcArrow(Surface& s, float cx, float cy, float r, float from, float to) {
 
 constexpr float kPi = 3.14159265f;
 
+// The Rotation icon's outline, from (cx, cy): away from its arrow across,
+// and down, so the outline and arrow together are centered.
+constexpr float kRotationTallDx = 8, kRotationTallDy = 4.5f;
+constexpr float kRotationWideDx = 7.5f, kRotationWideDy = 5;
+
 }  // namespace
 
 void drawFullRefreshIcon(Surface& s, float cx, float cy) {
@@ -244,12 +285,41 @@ void drawFullRefreshIcon(Surface& s, float cx, float cy) {
   arcArrow(s, cx, cy, 13, 20 * kPi / 180, 295 * kPi / 180);
 }
 
-void drawRotationIcon(Surface& s, float cx, float cy) {
-  // The device upright, a small portrait outline, and a quarter-circle
-  // arrow over its top-right corner turning it to the right. Original
-  // drawing, about 34 px, unlike Full refresh's whole circle.
-  s.strokeRoundRect(cx - 15, cy - 9, 17, 26, Corners::all(3), 3, kWhite);
-  arcArrow(s, cx - 6.5f, cy + 4, 21, 250 * kPi / 180, 345 * kPi / 180);
+void drawRotationIcon(Surface& s, float cx, float cy, Orientation held, Turn turn) {
+  // The device as it is held now, a small outline 17 x 26 (upright) or
+  // 26 x 17 (turned) whose bar edge is an 8 px band, and a quarter-circle
+  // arrow of radius 21 around its middle, over its top corner on the side
+  // it turns toward. Original drawing, about 40 px across, unlike Full
+  // refresh's whole circle.
+  const bool tall = !turned(held);
+  const bool clockwise = turn != Turn::Anticlockwise;
+  const float w = tall ? 17 : 26, h = tall ? 26 : 17;
+  // The outline sits away from the arrow, so the two are centered together.
+  const float side = clockwise ? 1.0f : -1.0f;
+  const float ox = cx - side * (tall ? kRotationTallDx : kRotationWideDx);
+  const float oy = cy + (tall ? kRotationTallDy : kRotationWideDy);
+  const float x = ox - w / 2, y = oy - h / 2;
+  s.strokeRoundRect(x, y, w, h, Corners::all(3), 3, kWhite);
+  constexpr float kBand = 8;
+  switch (held) {
+    case Orientation::Upright:  // the bar along the bottom
+      s.fillRoundRect(x, y + h - kBand, w, kBand, {0, 0, 3, 3}, kWhite);
+      break;
+    case Orientation::RightEdgeUp:  // the bar at the reader's right
+      s.fillRoundRect(x + w - kBand, y, kBand, h, {0, 3, 3, 0}, kWhite);
+      break;
+    case Orientation::RightEdgeDown:  // the bar at the reader's left
+      s.fillRoundRect(x, y, kBand, h, {3, 0, 0, 3}, kWhite);
+      break;
+  }
+  // Clockwise over the top-right corner; anticlockwise its mirror image,
+  // over the top-left. A wide outline's corner is lower, so its arc is too.
+  const float from = tall ? 250 : 274, to = tall ? 345 : 369;
+  if (clockwise) {
+    arcArrow(s, ox, oy, 21, from * kPi / 180, to * kPi / 180);
+  } else {
+    arcArrow(s, ox, oy, 21, (180 - from) * kPi / 180, (180 - to) * kPi / 180);
+  }
 }
 
 void drawLightIcon(Surface& s, float cx, float cy) {

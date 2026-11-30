@@ -2093,3 +2093,77 @@ Believed, needs the device: that GPIO8 is cool and GPIO9 warm, as the
 profile says; that the steps look even; that 25 kHz neither flickers nor
 whines; that the held pins keep the light dark through both stages of
 sleep; and what the light costs.
+
+## 2026-11-30: Bar slots stay put when turned, and arrows on Rotation and Keyboard (branch `opus/bar-slots-stay-put`)
+
+The owner tried the turned bar, which read top to bottom in the upright
+order ("slot 1 at the top"), and changed it: "when the device rotates. the
+device bar button slot items should stay put, they should just rotate in
+place. also icons like the rotation button, keyboard, and maybe even menu
+should have their arrows indicate what they would do and be orientation
+appropriate." This replaces the accepted "slot 1 at the top" of the Figma
+file's page "Rotation" (`52wsaxxVcZibSB6XjRVV3g`).
+
+**Change: a slot's place comes from the transform.**
+`chrome::deviceBarSlot()` takes the slot's rectangle on the upright bar
+and maps its corners through `portraitToScreen()`; `deviceBarSlotAt()`
+maps the point back with `screenToPortrait()` and divides along the
+upright bar. Neither has a case per orientation any more. From the
+transform: right edge up, screen y is 479 less portrait x, so the bar's
+left end, slot 1, is at the bottom of the strip; right edge down, screen
+y is portrait x, so slot 1 stays at the top. Only right edge up changes
+order. A tap at one place on the panel is the same slot held any way.
+
+**Decision: Preferences > Buttons keeps its rows 1 first.** The number is
+the slot's name, a place on the device. Listing 5 to 1 when held right
+edge up would match the strip but raise the question of why the list runs
+backwards (design axiom 1). The side buttons' rows are renamed when turned
+because Left and Right become wrong; "Bar slot 1" does not.
+
+**Decision: Rotation's arrow is the turn the hand makes.** Right edge up
+is a quarter turn anticlockwise from upright (`orientation.h`), right edge
+down a quarter turn clockwise. Upright the icon shows the turn to the
+orientation Rotation goes to; turned, the turn back. The outline is drawn
+as the device is held now, tall or wide, with an 8 px band on its bar
+edge so the two turned outlines differ. The old icon's clockwise arrow
+was right only for upright to right edge down.
+
+**Decision: the Keyboard's chevron points where the keyboard goes next.**
+Up while closed and down while open, upright; turned, toward the text
+while closed and back into the bar while open. The chevron sits on that
+side of the keyboard.
+
+**Proposal, not built: a Menu arrow.** Drawn on the icon sheet for review:
+an up chevron above today's icon. The menu opens at the top of the
+screen held any way, so its arrow would never change; this build keeps
+today's icon and leaves the choice to the coordinator.
+
+**The bar redraws only with the whole screen**, as before: opening or
+closing the keyboard and every turn already redraw it, and the cursor's
+line band does not reach it. The state the icons show is
+`App::barState()`, passed to `chrome::deviceBar()`.
+
+**Cost.** Flash 1,059,091 bytes (1,058,239 before); static RAM unchanged.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_ui` adds the slots held each way with 4, 5 and 6 slots (every
+  pixel of each slot hits it and lies on the upright slot's place on the
+  panel; a portrait tap runs the same slot held any way; its icon is drawn
+  only inside it), a flick on slot 1 turned, the Rotation icon's turn
+  from orientation and last turned, the Keyboard icon's arrow from open
+  and closed, and the bar redrawn with the other arrow. Turned taps on the
+  bar in the existing tests moved to the slots' new places.
+- `./scripts/sim_test.sh`: every case passes. `ui-turned` taps slot 5 at
+  the top of the strip; its four turned screens equal the host renders.
+- `./scripts/build.sh` builds.
+- New renders: `ui-*-bar-stays-sheet.png` (the bar held each way, 4 and
+  6 slots, keyboard closed and open, Rotation to either turned one),
+  `ui-*-bar-icon-states.png` (every icon state three times up, with the
+  Menu proposal), and `ui-*-bar-stays-*.png` (whole screens).
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that the arrows read as meant at the bar's
+size, and that the turn the Rotation arrow shows matches the hand.
