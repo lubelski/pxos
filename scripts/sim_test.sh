@@ -113,6 +113,9 @@ expect invalid-regex 2 'bad WAIT pattern' '0:WAIT:('
 expect wait-timeout 1 'WAIT timed out' "$BOOT;0:WAIT:^never$" --wait-timeout-ms 1000
 expect no-quit 3 'no QUIT before --max-ms' "$BOOT" --max-ms 5000
 expect key-unknown 2 'bad KEY' '0:KEY:UP'
+expect flick-three-numbers 2 'bad FLICK' '0:FLICK:1,2,3'
+expect flick-y-off 2 'FLICK off the screen' '0:FLICK:1,2,3,800'
+expect flick-zero-ms 2 'bad FLICK' '0:FLICK:1,2,3,4,0'
 expect key-hold-not-a-number 2 'bad KEY' '0:KEY:LEFT,x'
 
 # --- The organizer, in both render modes -------------------------------------
@@ -131,14 +134,17 @@ for mode in mono gray4; do
   runin $mode $bin ui-memo-edit
   runin $mode $bin ui-memo-new-delete
   runin $mode $bin ui-keyboard-options
+  runin $mode $bin ui-bar-slots
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
-              launcher-menu-app keyboard-box prefs-general set-time prefs-text text-size-popup \
+              launcher-menu-app prefs-general set-time prefs-text text-size-popup \
               text-rendering-popup prefs-text-edited launcher-labels-16-semibold-wide-hinted \
               button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \
               memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new \
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
-              memo-keyboard-lowercase-shift; do
+              memo-keyboard-lowercase-shift launcher-keyboard launcher-keyboard-jump-w memos-keyboard \
+              prefs-keyboard-open prefs-buttons-keyboard prefs-buttons-keyboard-page2 bar-slots-popup \
+              bar-6-slots-scroll bar-4-slots; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
   done
   # After Default, the launcher is v0.1's, byte for byte.
@@ -185,7 +191,7 @@ runin window x4sim-window ui-memo-edit
 # change; two for an app opened from its icon. Every one in the background.
 count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 async_refreshes=9$' 1
 count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
-count mono/ui-keyboard.err 'quit full_refreshes=1 fast_refreshes=4 async_refreshes=5$' 1
+count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=16 async_refreshes=18$' 1
 count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13 async_refreshes=15$' 1
 count mono/ui-text.err 'quit full_refreshes=4 fast_refreshes=18 async_refreshes=22$' 1
 count mono/ui-refresh.err 'quit full_refreshes=4 fast_refreshes=15 async_refreshes=19$' 1
@@ -203,14 +209,25 @@ count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="
 # Three settings changes saved in ui-prefs, six in ui-text (four options,
 # Dark, Default), five in ui-buttons, four in ui-up-centered, nothing
 # elsewhere. The refused change to the last Home saves nothing.
-count mono/ui-prefs.log '^ui: settings saved bytes=31 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=31 ok=1$' 6
-count mono/ui-buttons.log '^ui: settings saved bytes=31 ok=1$' 5
-count mono/ui-up-centered.log '^ui: settings saved bytes=31 ok=1$' 4
-count mono/ui-keyboard-options.log '^ui: settings saved bytes=31 ok=1$' 1
+count mono/ui-prefs.log '^ui: settings saved bytes=34 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=34 ok=1$' 6
+count mono/ui-buttons.log '^ui: settings saved bytes=34 ok=1$' 5
+count mono/ui-up-centered.log '^ui: settings saved bytes=34 ok=1$' 4
+count mono/ui-keyboard-options.log '^ui: settings saved bytes=34 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
-count mono/ui-buttons.log '^ui: buttons keep_home control=7$' 1
+count mono/ui-buttons.log '^ui: buttons keep_home control=8$' 1
+# Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
+count mono/ui-bar-slots.log '^ui: settings saved bytes=34 ok=1$' 3
+# Scroll on slot 6: every contact that starts on it is logged, flick or
+# not; a flick down and a flick up page, a tap and a slow drag do not. The
+# same in the blocking Gray4 build.
+for mode in mono gray4; do
+  count $mode/ui-bar-slots.log '^ui: flick slot=6 ' 4
+  count $mode/ui-bar-slots.log '^ui: flick slot=6 start=440,735 end=440,79[0-9] dy=5[0-9] ms=120 result=down reason=flick$' 1
+  count $mode/ui-bar-slots.log '^ui: flick slot=6 start=440,775 .* result=up reason=flick$' 1
+  count $mode/ui-bar-slots.log '^ui: flick .* result=none reason=(short|slow)$' 2
+done
 # A blank slot ignores taps: a bar tap on Nothing, no refresh after it.
 count mono/ui-buttons.log '^ui: bar slot=3 action="Nothing"$' 1
 # Reading saves nothing; each edit is one memo record written: Done after
@@ -334,7 +351,7 @@ count mono/ui-auto-sleep.log '^ui: sleep ' 1
 # The picker's 1 minute is acted on, and Never holds through 11 minutes.
 count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
 count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
-count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=31 ok=1$' 2
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=34 ok=1$' 2
 # Charging holds auto-sleep off.
 runin charging x4sim ui-auto-sleep-charging --charging
 count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1

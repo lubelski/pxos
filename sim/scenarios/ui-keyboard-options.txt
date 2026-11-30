@@ -14,15 +14,16 @@
 0:WAIT:^ui: popup choose="Keyboard"
 0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=5 
 0:SHOT:prefs-keyboard.png
-# The row's popup opens with Off over the row, and On below it.
-200:TAP:360,108
+# Show lowercase letters, the second row (Layout is first): its popup
+# opens with Off over the row, and On below it.
+200:TAP:360,190
 0:WAIT:^ui: popup open kind=lowercase control=0
 0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=popup refresh=fast n=6 
 0:SHOT:lowercase-popup.png
-700:TAP:360,168
+700:TAP:360,250
 0:WAIT:^ui: popup choose="On"
 0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=7 
-0:WAIT:^ui: settings saved bytes=31 ok=1
+0:WAIT:^ui: settings saved bytes=34 ok=1
 0:SHOT:prefs-keyboard-on.png
 # Home, Memos, the first memo, and the keyboard at the end of its text.
 700:HOME
