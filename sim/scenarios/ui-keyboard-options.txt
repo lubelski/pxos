@@ -1,0 +1,63 @@
+# Preferences > Keyboard: "Show lowercase letters", Off by default, turned
+# On and saved. Then a memo's keyboard in lower case, Shift for one capital,
+# Shift tapped again to cancel it, and taps in the blank half key at each end
+# of the second row, which type the end keys (a and l). Run by x4sim and
+# x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: open app=Prefs
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=3 
+# The title picker's fifth panel, Keyboard.
+700:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+700:TAP:400,280
+0:WAIT:^ui: popup choose="Keyboard"
+0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=5 
+0:SHOT:prefs-keyboard.png
+# The row's popup opens with Off over the row, and On below it.
+200:TAP:360,108
+0:WAIT:^ui: popup open kind=lowercase control=0
+0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=popup refresh=fast n=6 
+0:SHOT:lowercase-popup.png
+700:TAP:360,168
+0:WAIT:^ui: popup choose="On"
+0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=7 
+0:WAIT:^ui: settings saved bytes=31 ok=1
+0:SHOT:prefs-keyboard-on.png
+# Home, Memos, the first memo, and the keyboard at the end of its text.
+700:HOME
+0:WAIT:^ui: shown screen=launcher 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos 
+200:TAP:200,94
+0:WAIT:^ui: memo open id=1 index=1 bytes=98
+0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=off 
+200:TAP:300,454
+0:WAIT:^ui: keyboard open cursor=98
+0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=letters refresh=fast 
+0:SHOT:memo-keyboard-lowercase.png
+# Shift: capitals on the keys. Tapped again before a letter: off.
+200:TAP:41,618
+0:WAIT:^ui: kb shift=letters-shift$
+0:WAIT:^ui: shown .*kb=letters-shift refresh=fast 
+0:SHOT:memo-keyboard-lowercase-shift.png
+200:TAP:41,618
+0:WAIT:^ui: kb shift=letters$
+0:WAIT:^ui: shown .*kb=letters refresh=fast 
+# The blank half key left of A types a, the one right of L types l.
+200:TAP:4,556
+0:WAIT:^ui: kb key=a$
+200:TAP:476,556
+0:WAIT:^ui: kb key=l$
+# Shift, s, s: one capital, then shift is off again.
+200:TAP:41,618
+0:WAIT:^ui: shown .*kb=letters-shift refresh=fast 
+200:TAP:99,556
+0:WAIT:^ui: kb key=S$
+0:WAIT:^ui: shown .*kb=letters refresh=fast 
+200:TAP:99,556
+0:WAIT:^ui: kb key=s$
+# Done saves "alSs" after the memo's 98 bytes.
+200:TAP:80,426
+0:WAIT:^ui: memo saved id=1 index=1 bytes=102 ok=1 
+0:QUIT

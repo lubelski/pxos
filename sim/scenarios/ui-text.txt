@@ -18,19 +18,19 @@
 0:SHOT:text-size-popup.png
 200:TAP:320,40
 0:WAIT:^ui: popup choose="16 px"
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 # Weight: Medium -> SemiBold.
 700:TAP:320,190
 0:WAIT:^ui: popup open kind=text control=1
 700:TAP:320,250
 0:WAIT:^ui: popup choose="SemiBold"
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 # Spacing: Normal -> Wide.
 700:TAP:320,272
 0:WAIT:^ui: popup open kind=text control=2
 700:TAP:320,332
 0:WAIT:^ui: popup choose="Wide"
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 # Rendering: Standard -> Hinted.
 700:TAP:320,354
 0:WAIT:^ui: popup open kind=text control=3
@@ -39,7 +39,7 @@
 200:TAP:320,414
 0:WAIT:^ui: popup choose="Hinted"
 0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=full n=13 
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 0:SHOT:prefs-text-edited.png
 # The launcher draws its labels in the chosen style.
 1700:HOME
@@ -56,11 +56,11 @@
 0:WAIT:^ui: popup open kind=text control=3
 700:TAP:320,414
 0:WAIT:^ui: popup choose="Dark"
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 700:TAP:90,676
 0:WAIT:^ui: text default changed=1
 0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=21 
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=22 
 0:SHOT:text-default-launcher.png

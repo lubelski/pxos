@@ -159,7 +159,8 @@ void test_settings_format() {
   s.autoSleepMinutes = 0;
   setControlAction(s.buttons, Control::BottomButton, ButtonAction::Down);
   s.buttons[0] = ButtonAction::Nothing;
-  CHECK(kSettingsBytes == 30);
+  CHECK(kSettingsBytesV3 == 30 && kSettingsBytes == 31);
+  CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
   Settings back = d;
@@ -186,14 +187,14 @@ void test_settings_format() {
   CHECK(d.labels.spacing == LabelSpacing::Normal && d.labels.rendering == LabelRendering::Standard);
   s.labels = {LabelSize::Px16, LabelWeight::Bold, LabelSpacing::Wide, LabelRendering::Hinted};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 3);
+  CHECK(bytes[4] == 4);
   back = d;
   CHECK(decodeSettings(bytes, sizeof(bytes), back));
   CHECK(back == s);
   for (int o = 0; o < kTextOptionCount; ++o) {
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, bytes, sizeof(bad));
-    bad[kSettingsBytes - 4 - kTextOptionCount + o] =
+    bad[kSettingsBytesV3 - 4 - kTextOptionCount + o] =
         static_cast<uint8_t>(textOptionChoiceCount(static_cast<TextOption>(o)));
     const uint32_t c = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
@@ -201,6 +202,46 @@ void test_settings_format() {
     CHECK(!decodeSettings(bad, sizeof(bad), out));
     CHECK(out == d);
   }
+
+  // Show lowercase letters round-trips as the byte after the labels; any
+  // other value than 0 or 1 is rejected.
+  s.showLowercase = true;
+  encodeSettings(s, bytes);
+  CHECK(bytes[kSettingsBytes - 5] == 1);
+  back = d;
+  CHECK(decodeSettings(bytes, sizeof(bytes), back));
+  CHECK(back == s && back.showLowercase);
+  {
+    uint8_t bad[kSettingsBytes];
+    std::memcpy(bad, bytes, sizeof(bad));
+    bad[kSettingsBytes - 5] = 2;
+    const uint32_t c = crc32(bad, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    out = d;
+    CHECK(!decodeSettings(bad, sizeof(bad), out));
+    CHECK(out == d);
+  }
+  // A format 3 record (v0.2, 30 bytes) is format 4 without that byte. It
+  // loads as stored, with lowercase letters off.
+  {
+    uint8_t v3[kSettingsBytesV3];
+    std::memcpy(v3, bytes, kSettingsBytesV3 - 4);
+    v3[4] = 3;
+    const uint32_t c = crc32(v3, kSettingsBytesV3 - 4);
+    for (int b = 0; b < 4; ++b) v3[kSettingsBytesV3 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    out = d;
+    CHECK(decodeSettings(v3, sizeof(v3), out));
+    Settings want = s;
+    want.showLowercase = false;
+    CHECK(out == want);
+    // A format 3 record of format 4's length is not taken, nor the reverse.
+    v3[4] = 4;
+    const uint32_t c4 = crc32(v3, kSettingsBytesV3 - 4);
+    for (int b = 0; b < 4; ++b) v3[kSettingsBytesV3 - 4 + b] = static_cast<uint8_t>(c4 >> (8 * b));
+    CHECK(!decodeSettings(v3, sizeof(v3), out));
+  }
+  s.showLowercase = false;
+  encodeSettings(s, bytes);
 
   // Controls may share an action: a record that repeats one loads as is.
   {
@@ -280,7 +321,7 @@ void test_settings_format() {
   // A format's version with another format's length is not taken.
   uint8_t mixed[kSettingsBytes];
   std::memcpy(mixed, bytes, sizeof(mixed));
-  for (uint8_t version : {1, 2}) {
+  for (uint8_t version : {1, 2, 3}) {
     mixed[4] = version;
     const uint32_t cm = crc32(mixed, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) mixed[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cm >> (8 * b));
@@ -1374,7 +1415,7 @@ KeyAt keyOf(char c) {
   return {0, 0};
 }
 constexpr KeyAt kShift = {41, 618}, kDel = {440, 618}, kSpace = {217, 680}, kReturn = {430, 680};
-constexpr KeyAt kLayoutKey = {51, 680};   // 123 / abc
+constexpr KeyAt kLayoutKey = {51, 680};   // 123 / ABC
 constexpr KeyAt kSymbolsKey = {40, 618};  // #+= / 123 on the numbers and symbols layouts
 
 void test_keyboard_layout() {
@@ -1409,9 +1450,137 @@ void test_keyboard_layout() {
   // The fonts' glyphs are in code order, as findGlyph's search needs.
   for (const Font* f : {&fonts::kRegular26, &fonts::kMedium24, &fonts::kSemiBold18, &fonts::kBold38Question})
     for (int i = 1; i < f->count; ++i) CHECK(f->glyphs[i - 1].codepoint < f->glyphs[i].codepoint);
-  // The word keys' labels are in their font.
-  for (const char* label : {"shift", "del", "123", "abc", "#+=", "space", "return"})
+  // The layout keys' labels are in their font. Shift, delete, space and
+  // return have no label: they draw icons.
+  for (const char* label : {"123", "ABC", "#+="})
     for (const char* c = label; *c; ++c) CHECK(findGlyph(fonts::kSemiBold18, static_cast<unsigned char>(*c)) != nullptr);
+  for (Layout l : {Layout::Letters, Layout::Numbers, Layout::Symbols})
+    for (int i = 0; i < keyboard::keyCount(l); ++i) {
+      const keyboard::Key& k = keyboard::keyAt(l, i);
+      const bool icon = k.kind == keyboard::KeyKind::Shift || k.kind == keyboard::KeyKind::Delete ||
+                        k.kind == keyboard::KeyKind::Space || k.kind == keyboard::KeyKind::Return;
+      const bool layoutKey = k.kind == keyboard::KeyKind::ToLetters || k.kind == keyboard::KeyKind::ToNumbers ||
+                             k.kind == keyboard::KeyKind::ToSymbols;
+      if (icon) CHECK(k.label == nullptr);
+      if (layoutKey) CHECK(k.label != nullptr);
+    }
+
+  // The second row (A to L, and the numbers' and symbols' second rows) is
+  // nine standard keys, inset half a key at each end: A and L are 45 px
+  // wide like the rest. A tap in the blank half key at either end goes to
+  // the end key.
+  for (Layout l : {Layout::Letters, Layout::Numbers, Layout::Symbols}) {
+    const keyboard::Key& first = keyboard::keyAt(l, 10);
+    const keyboard::Key& last = keyboard::keyAt(l, 18);
+    CHECK(first.box.x == 30 && first.box.w == 45 && first.box.y == 528);
+    CHECK(last.box.right() == 451 && last.box.w == 45 && last.box.y == 528);
+    for (int x : {0, 14, 27, 29}) CHECK(keyboard::keyHit(l, x, 556) == &first);
+    for (int x : {452, 465, 479}) CHECK(keyboard::keyHit(l, x, 556) == &last);
+  }
+  CHECK(keyboard::keyAt(Layout::Letters, 10).ch == 'a' && keyboard::keyAt(Layout::Letters, 18).ch == 'l');
+}
+
+// How many pixels of `r` are ink: darker than a quarter, so neither white
+// nor Gray4's light gray (nor the checker of the two) counts.
+int inkIn(const Surface& s, const Rect& r) {
+  int n = 0;
+  for (int y = r.y; y < r.bottom(); ++y)
+    for (int x = r.x; x < r.right(); ++x) n += s.at(x, y) < 0x40;
+  return n;
+}
+
+// The dividers at the second row's ends, the icons on Shift, Delete, Space
+// and Return in both render modes, and what the letter keys show under
+// Preferences > Keyboard's "Show lowercase letters".
+void test_keyboard_drawing() {
+  using keyboard::Layout;
+  using keyboard::Shift;
+  for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
+    for (Layout l : {Layout::Letters, Layout::Numbers, Layout::Symbols}) {
+      Screen sc;
+      Surface s = sc.surface(mode);
+      s.clear();
+      keyboard::draw(s, l, Shift::Off, false);
+      // A divider left of A (x 28) and right of L (x 451), as between keys,
+      // and the half key beyond each is blank.
+      const Rect rowBand = {0, 527, kScreenW, 58};
+      for (int x : {28, 451}) {
+        int marked = 0;
+        for (int y = rowBand.y; y < rowBand.bottom(); ++y) marked += s.at(x, y) != kWhite;
+        CHECK(marked >= 25);
+      }
+      CHECK(inkIn(s, {0, 528, 28, 56}) == 0 && inkIn(s, {452, 528, 28, 56}) == 0);
+      for (int y = 528; y < 584; ++y)
+        for (int x = 0; x < 28; ++x) CHECK(s.at(x, y) == kWhite && s.at(479 - x, y) == kWhite);
+    }
+    // Each icon key draws a mark of some weight, inside its key with a
+    // margin, in both modes. Shift on is the key inverted: black, with a
+    // white arrow in it.
+    for (Shift shift : {Shift::Off, Shift::Once}) {
+      Screen sc;
+      Surface s = sc.surface(mode);
+      s.clear();
+      keyboard::draw(s, Layout::Letters, shift, false);
+      for (int i = 0; i < keyboard::keyCount(Layout::Letters); ++i) {
+        const keyboard::Key& k = keyboard::keyAt(Layout::Letters, i);
+        if (k.label || k.kind == keyboard::KeyKind::Char) continue;
+        const Rect& r = k.box;
+        const Rect inner = {r.x + 4, r.y + 4, r.w - 8, r.h - 8};
+        const bool inverted = k.kind == keyboard::KeyKind::Shift && shift == Shift::Once;
+        if (inverted) {
+          int white = 0;
+          for (int y = inner.y; y < inner.bottom(); ++y)
+            for (int x = inner.x; x < inner.right(); ++x) white += s.at(x, y) >= 0xC0;
+          CHECK(white > 120 && white < 400);
+          CHECK(inkIn(s, inner) > inner.w * inner.h - 400);
+        } else {
+          CHECK(inkIn(s, inner) > 80);
+          // Nothing of the icon reaches the key's 4 px margin.
+          CHECK(inkIn(s, r) == inkIn(s, inner));
+        }
+      }
+    }
+  }
+
+  // Show lowercase letters. Off (the default): the letter keys show
+  // capitals whether shift is on or not, so the two draws differ only in
+  // the shift key. On: lower case with shift off, and with shift on exactly
+  // the same capitals as when it is off.
+  auto drawn = [](Shift shift, bool lowercase) {
+    Screen sc;
+    Surface s = sc.surface(RenderMode::Mono);
+    s.clear();
+    keyboard::draw(s, Layout::Letters, shift, lowercase);
+    return sc.px;
+  };
+  auto sameOutside = [](const std::vector<uint8_t>& a, const std::vector<uint8_t>& b, const Rect& except) {
+    for (int y = 0; y < kScreenH; ++y)
+      for (int x = 0; x < kScreenW; ++x)
+        if (!except.contains(x, y) && a[static_cast<size_t>(y) * kScreenW + x] != b[static_cast<size_t>(y) * kScreenW + x])
+          return false;
+    return true;
+  };
+  const Rect shiftKey = keyboard::keyAt(Layout::Letters, 19).box;
+  CHECK(keyboard::keyAt(Layout::Letters, 19).kind == keyboard::KeyKind::Shift);
+  const std::vector<uint8_t> capsOff = drawn(Shift::Off, false), capsOn = drawn(Shift::Once, false);
+  const std::vector<uint8_t> lowerOff = drawn(Shift::Off, true), lowerOn = drawn(Shift::Once, true);
+  CHECK(capsOff != capsOn && sameOutside(capsOff, capsOn, shiftKey));
+  CHECK(lowerOn == capsOn);
+  CHECK(lowerOff != capsOff && !sameOutside(lowerOff, capsOff, shiftKey));
+  CHECK(sameOutside(lowerOff, lowerOn, {0, 466, kScreenW, 56 * 3 + 12}));  // the bottom row is the same
+  // The numbers and symbols have no letters: the setting changes nothing.
+  for (Layout l : {Layout::Numbers, Layout::Symbols}) {
+    Screen a, b;
+    Surface sa = a.surface(RenderMode::Mono), sb = b.surface(RenderMode::Mono);
+    sa.clear();
+    sb.clear();
+    keyboard::draw(sa, l, Shift::Off, false);
+    keyboard::draw(sb, l, Shift::Off, true);
+    CHECK(a.px == b.px);
+  }
+  // What a key types depends on shift alone.
+  const keyboard::Key& q = keyboard::keyAt(Layout::Letters, 0);
+  CHECK(keyboard::keyChar(q, Shift::Off) == 'q' && keyboard::keyChar(q, Shift::Once) == 'Q');
 }
 
 int lineDraws = 0;  // draws that redrew only the cursor's line, in every rig
@@ -1528,14 +1697,20 @@ void test_memo_typing() {
   renderBoth(r.app, r.t, "memo-keyboard-shift");
   CHECK(r.press(keyOf('k')) == Refresh::Fast);  // K, and shift goes off
   CHECK(r.where() == "screen=memo:1/9 page=1/1 overlay=none kb=letters");
-  // Shift twice locks caps; a third time turns it off.
-  r.press(kShift);
+  // There is no caps lock: shift tapped again before a letter turns it off,
+  // and the next letter is lower case.
   CHECK(r.press(kShift) == Refresh::Fast);
-  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=letters-caps"));
-  renderBoth(r.app, r.t, "memo-keyboard-caps");
-  CHECK(r.type("iw") == Refresh::CursorLine);
-  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=letters-caps"));
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=letters-shift"));
+  logLines.clear();
+  CHECK(r.press(kShift) == Refresh::Fast);
+  CHECK(r.where() == "screen=memo:1/9 page=1/1 overlay=none kb=letters");
+  CHECK(logged("ui: kb shift=letters"));
+  // Shift, i, w: one capital, then shift is off again: "Iw".
   r.press(kShift);
+  CHECK(r.type("i") == Refresh::Fast);
+  CHECK(r.where() == "screen=memo:1/9 page=1/1 overlay=none kb=letters");
+  CHECK(r.type("w") == Refresh::CursorLine);
+  CHECK(logged("ui: kb key=I") && logged("ui: kb key=w"));
   // del removes the character before the cursor.
   CHECK(r.press(kDel) == Refresh::CursorLine);
   // Numbers and symbols.
@@ -1547,7 +1722,7 @@ void test_memo_typing() {
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=symbols"));
   renderBoth(r.app, r.t, "memo-keyboard-symbols");
   CHECK(r.press(keyOf('+')) == Refresh::CursorLine);
-  CHECK(r.press(kLayoutKey) == Refresh::Fast);  // abc
+  CHECK(r.press(kLayoutKey) == Refresh::Fast);  // ABC
   CHECK(r.where() == "screen=memo:1/9 page=1/1 overlay=none kb=letters");
   // Two keypresses on the same line before one refresh: still one line.
   // A return starts a new line: two rows change, a fast refresh.
@@ -1597,6 +1772,53 @@ void test_memo_typing() {
   // And opens it again, the cursor at the end.
   CHECK(again.tap(kBarKeyboard, kBarY) == Refresh::Fast);
   CHECK(logged("ui: keyboard open cursor=111"));
+}
+
+// Preferences > Keyboard: one row, "Show lowercase letters", Off by
+// default, and the keyboard in a memo following it.
+void test_prefs_keyboard() {
+  MemoryRecordStore store;
+  MemoRig r(&store);
+  r.tap(kCell(0), kRow(3));  // Prefs
+  r.after();
+  CHECK(r.tap(420, 26) == Refresh::Fast);  // the title picker
+  renderBoth(r.app, r.t, "prefs-panel-popup-five");
+  CHECK(r.tap(400, 10 + 240 + 30) == Refresh::Fast);  // Keyboard, the fifth panel
+  CHECK(logged("ui: popup choose=\"Keyboard\""));
+  CHECK(r.at("screen=prefs:keyboard page=1/1 overlay=none"));
+  CHECK(!r.app.settings().showLowercase);
+  renderBoth(r.app, r.t, "prefs-keyboard");
+  // The row's popup opens with Off over the row (top 96); On is next.
+  const int x = 16 + Surface::textWidth(fonts::kSemiBold26, "Show lowercase letters:") + 60;
+  CHECK(x + 40 < kScreenW);
+  CHECK(r.tap(200, 300) == Refresh::None);  // below the row: nothing
+  CHECK(r.tap(x, 108) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=lowercase control=0"));
+  renderBoth(r.app, r.t, "lowercase-popup");
+  CHECK(r.tap(x, 108 + 60) == Refresh::Fast);
+  CHECK(logged("ui: popup choose=\"On\""));
+  CHECK(r.app.settings().showLowercase);
+  CHECK(r.app.takeSettingsChanged());
+  renderBoth(r.app, r.t, "prefs-keyboard-on");
+  // On again, now over the row: nothing to save.
+  CHECK(r.tap(x, 108) == Refresh::Fast);
+  CHECK(r.tap(x, 108) == Refresh::Fast);
+  CHECK(r.app.settings().showLowercase);
+  CHECK(!r.app.takeSettingsChanged());
+
+  // A memo's keyboard now shows lower case, and capitals while shift is on.
+  // What is typed is the same as with the setting off.
+  r.key(Key::BottomButton);  // Home
+  r.openMemos();
+  r.tap(200, 64 + 30);
+  CHECK(r.tap(300, kMemoRowY(7)) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=letters"));
+  renderBoth(r.app, r.t, "memo-keyboard-lowercase");
+  CHECK(r.press(kShift) == Refresh::Fast);
+  renderBoth(r.app, r.t, "memo-keyboard-lowercase-shift");
+  CHECK(r.type("a") == Refresh::Fast);
+  CHECK(r.type("b") == Refresh::CursorLine);
+  CHECK(logged("ui: kb key=A") && logged("ui: kb key=b"));
 }
 
 void test_memo_new_and_delete() {
@@ -1963,8 +2185,10 @@ int main(int argc, char** argv) {
   test_text_wrap();
   test_memo_records();
   test_keyboard_layout();
+  test_keyboard_drawing();
   test_memo_reading_and_paging();
   test_memo_typing();
+  test_prefs_keyboard();
   test_memo_new_and_delete();
   test_sleep();
   test_queued_keypresses();

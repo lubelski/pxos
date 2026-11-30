@@ -192,7 +192,7 @@ The organizer's cases, each run by `x4sim` and `x4sim-gray` unless the
 table says otherwise. In the scripts, a tap that follows a log line other
 than `ui: shown` waits 700 ms (1700 after a full refresh), longer than the
 refresh the line's input started, so that with refreshes in the background
-each input still gets a refresh of its own. Twenty-seven screens in each mode, and five more in
+each input still gets a refresh of its own. Thirty-two screens in each mode, and five more in
 Mono, equal the host test's renders byte for byte. The device bar's default slots are Menu (x 48), Keyboard (144), the
 time (240), Up (336) and Down (432); `HOME` is the bottom button, Home by
 default.
@@ -207,7 +207,8 @@ default.
 | `ui-refresh` | The menu opened and closed five times: closes 1 to 4 fast, the 5th full, the next fast again. Options > Preferences from Memos and Home from Preferences each leave an app: full. 4 full, 15 fast. |
 | `ui-buttons` | Preferences > Buttons: slot 1 set to Keyboard while slot 2 keeps it, the bottom button refused Menu while it has the only Home (the alert), Home on slot 5 and then Menu on the bottom button, slot 3 set to Nothing and ignoring a tap, Default. Five settings saves. |
 | `ui-up-centered` | The Up-centered arrangement: the bottom button refused Down, slot 5 to Home, then the bottom button to Down, slot 3 to Up, slot 4 to Time. Slot 5 goes home. In a three-page memo the bottom button pages down and slot 3 pages up. |
-| `ui-memo-edit` | A memo read, the keyboard opened by a tap on the text, letters as line refreshes that draw only their line, shift, caps, numbers, return, Done saving 107 bytes and going back to the list, and the Keyboard slot opening the keyboard and, after one more letter, closing it, saving and staying in the memo. Also run by `x4sim-blocking`, and by `x4sim-window`, where its seven line refreshes are windowed. |
+| `ui-memo-edit` | A memo read, the keyboard opened by a tap on the text, letters as line refreshes that draw only their line, shift, numbers, return, Done saving 107 bytes and going back to the list, and the Keyboard slot opening the keyboard and, after one more letter, closing it, saving and staying in the memo. Also run by `x4sim-blocking`, and by `x4sim-window`, where its seven line refreshes are windowed. |
+| `ui-keyboard-options` | Preferences > Keyboard from the panel picker, Show lowercase letters set On from its popup (one settings save), then a memo's keyboard in lower case, shift on (capitals on the keys) and tapped again to cancel, taps in the blank half key at each end of the second row typing a and l, and shift for one capital. Five screens equal the host test's renders. |
 | `ui-memo-new-delete` | New, Done on an empty memo (thrown away), a new memo typed, stored by Done, which shows the list's second page, Record > Delete Memo…, the alert's Cancel and Delete. |
 | `ui-memo-persist-1`, `-2` | Mono only, two runs on one `--flash-dir`, with `ui-restart` between them: the first reads the fresh partition through (all 0xFF), formats it, seeds nine memos and stores a tenth; the second mounts without formatting or reading it through, and loads ten. |
 | `ui-restart` | Preferences > Storage > Restart…: the alert (equal to the host render), Cancel, then Restart, which ends the run the way the device restarts. |

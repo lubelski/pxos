@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include "fonts.h"
+#include "icons.h"
 
 namespace ui::keyboard {
 
@@ -26,9 +27,9 @@ struct Table {
   // stop and return.
   void bottomRow(KeyKind toLayout, const char* label) {
     add(6, 3, 90, toLayout, 0, label);
-    add(98, 3, 239, KeyKind::Space, ' ', "space");
+    add(98, 3, 239, KeyKind::Space, ' ');
     add(339, 3, kKeyW, KeyKind::Char, '.');
-    add(386, 3, 88, KeyKind::Return, '\n', "return");
+    add(386, 3, 88, KeyKind::Return, '\n');
   }
 };
 
@@ -36,9 +37,9 @@ Table makeLetters() {
   Table t;
   t.chars(6, 0, "qwertyuiop");
   t.chars(30, 1, "asdfghjkl");
-  t.add(7, 2, 68, KeyKind::Shift, 0, "shift");
+  t.add(7, 2, 68, KeyKind::Shift);
   t.chars(77, 2, "zxcvbnm");
-  t.add(406, 2, 68, KeyKind::Delete, 0, "del");
+  t.add(406, 2, 68, KeyKind::Delete);
   t.bottomRow(KeyKind::ToNumbers, "123");
   return t;
 }
@@ -51,8 +52,8 @@ Table makeNumbers(bool symbols) {
   t.chars(30, 1, symbols ? "_\\|~<>\"`@" : "-/:;()$&@");
   t.add(6, 2, 68, symbols ? KeyKind::ToNumbers : KeyKind::ToSymbols, 0, symbols ? "123" : "#+=");
   t.chars(76, 2, ".,?!'", 64, 66);
-  t.add(406, 2, 68, KeyKind::Delete, 0, "del");
-  t.bottomRow(KeyKind::ToLetters, "abc");
+  t.add(406, 2, 68, KeyKind::Delete);
+  t.bottomRow(KeyKind::ToLetters, "ABC");
   return t;
 }
 
@@ -73,6 +74,13 @@ const Table& table(Layout l) {
 
 bool wordKey(const Key& k) {
   return k.kind != KeyKind::Char && k.kind != KeyKind::Space;
+}
+
+// What a Char key shows: capitals, unless lower case is asked for and
+// shift is off. Only letters change.
+char shownChar(const Key& k, Shift shift, bool lowercase) {
+  if (k.ch < 'a' || k.ch > 'z') return k.ch;
+  return lowercase && shift == Shift::Off ? k.ch : static_cast<char>(k.ch - 'a' + 'A');
 }
 
 }  // namespace
@@ -116,7 +124,7 @@ void divider(Surface& s, const Rect& r) {
   }
 }
 
-void draw(Surface& s, Layout l, Shift shift) {
+void draw(Surface& s, Layout l, Shift shift, bool lowercase) {
   // The rule between the text and the keys stays black: it is the dock's
   // edge, and the Done and Details buttons sit just above it.
   s.fill({0, kRuleY, kScreenW, 4}, kBlack);
@@ -124,43 +132,56 @@ void draw(Surface& s, Layout l, Shift shift) {
   // One grid: a divider between rows, across the screen, in the middle of
   // the 6 px between them, and one between neighbours in a row, on the
   // left key's right edge, from the line above to the line below. Keys have
-  // no frames of their own.
+  // no frames of their own. A row inset from the screen's edges (the
+  // second: A to L) gets one at each end too, where a neighbour's would be,
+  // so its end keys are as wide as the rest. The half key beyond is blank;
+  // a tap there goes to the end key (keyHit).
   for (int row = 1; row < 4; ++row) divider(s, {0, kRowY[row] - 3, kScreenW, 1});
-  for (int i = 0; i + 1 < t.count; ++i) {
+  for (int i = 0; i < t.count; ++i) {
     const Key& k = t.keys[i];
-    if (t.keys[i + 1].box.y != k.box.y) continue;  // the last key of its row
     const int row = (k.box.y - kRowY[0]) / (kRowY[1] - kRowY[0]);
     const int top = row == 0 ? kRuleY + 4 : kRowY[row] - 2;
     const int bottom = row == 3 ? kBottom : kRowY[row + 1] - 3;
-    divider(s, {k.box.right(), top, 1, bottom - top});
+    const bool first = i == 0 || t.keys[i - 1].box.y != k.box.y;
+    const bool last = i + 1 == t.count || t.keys[i + 1].box.y != k.box.y;
+    if (first && k.box.x >= kPitch / 2) divider(s, {k.box.x - (kPitch - kKeyW), top, 1, bottom - top});
+    if (!last || k.box.right() <= kScreenW - kPitch / 2) divider(s, {k.box.right(), top, 1, bottom - top});
   }
   constexpr float kR = 6;
   for (int i = 0; i < t.count; ++i) {
     const Key& k = t.keys[i];
     const Rect& r = k.box;
-    const bool isShift = k.kind == KeyKind::Shift;
-    const bool locked = isShift && shift == Shift::Lock;
-    const bool once = isShift && shift == Shift::Once;
     uint8_t ink = kBlack;
-    if (locked) {
-      // Caps lock: the key turns black.
+    if (k.kind == KeyKind::Shift && shift == Shift::Once) {
+      // Shift on: the key turns black, its arrow white.
       s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kBlack);
       ink = kWhite;
-    } else if (once) {
-      // One capital: gray in Gray4; Mono has no gray, so a 3 px frame.
-      if (s.gray()) {
-        s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kLight);
-      } else {
-        s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), 3, kBlack);
-      }
     } else if (wordKey(k) && s.gray()) {
       s.checker(r, kLight, kWhite);  // the design's #e6e6e6
     }
-    if (k.label) {
-      s.textCentered(fonts::kSemiBold18, r.x, r.w, r.y + 17, k.label, ink);
-    } else {
-      const char text[2] = {keyChar(k, shift), 0};
-      s.textCentered(fonts::kMedium24, r.x, r.w, r.y + 13, text, ink);
+    // An icon's center: the key's middle, on a pixel's center.
+    const float cx = r.x + r.w / 2 + 0.5f, cy = r.y + r.h / 2 + 0.5f;
+    switch (k.kind) {
+      case KeyKind::Shift:
+        drawShiftKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Delete:
+        drawDeleteKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Space:
+        drawSpaceKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Return:
+        drawReturnKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Char: {
+        const char text[2] = {shownChar(k, shift, lowercase), 0};
+        s.textCentered(fonts::kMedium24, r.x, r.w, r.y + 13, text, ink);
+        break;
+      }
+      default:
+        s.textCentered(fonts::kSemiBold18, r.x, r.w, r.y + 17, k.label, ink);
+        break;
     }
   }
 }
@@ -168,7 +189,7 @@ void draw(Surface& s, Layout l, Shift shift) {
 const char* layoutName(Layout l, Shift shift) {
   switch (l) {
     case Layout::Letters:
-      return shift == Shift::Off ? "letters" : shift == Shift::Once ? "letters-shift" : "letters-caps";
+      return shift == Shift::Off ? "letters" : "letters-shift";
     case Layout::Numbers:
       return "numbers";
     case Layout::Symbols:

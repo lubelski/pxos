@@ -39,18 +39,34 @@ simulator unchanged.
   bar. The view follows the cursor. Tapping the text again moves the
   cursor. Up and Down scroll 5 lines.
 - **The keyboard.** Keys are 45 x 56 px, ten across, QWERTY. Letters,
-  numbers (123) and symbols (#+= from numbers); abc goes back. Shift gives
-  one capital; tapped again before that capital it locks caps, and once
-  more it is off. del removes the character before the cursor; return
-  starts a new line. It types printable ASCII. Keys draw no press
+  numbers (123) and symbols (#+= from numbers); ABC goes back. Shift gives
+  one capital: the next letter is a capital and shift turns off. Tapped
+  again before that letter, it turns off. There is no caps lock (owner's
+  direction, 2026-11-29). Delete removes the character before the cursor;
+  return starts a new line. It types printable ASCII. Keys draw no press
   feedback.
+- **Capitals or lower case on the keys.** By default the letter keys show
+  capitals whether shift is on or not; shift decides only what is typed,
+  and its own key shows whether it is on. Preferences > Keyboard, "Show
+  lowercase letters", On, shows lower case while shift is off and capitals
+  while it is on, as phones do. It is saved with the other settings.
 - **How the keys look.** One grid under the dock's 4 px black rule: a 1 px
   divider between rows, across the screen, and one between neighbours in a
-  row, and no frame around each key. The wide keys (shift, del, 123, space,
-  return) are wider cells of the same grid. The dividers are gray: light
-  gray in Gray4, and in Mono, which has no gray, every other pixel black.
-  Caps lock turns the shift key black with a white label. One capital is
-  gray in Gray4 and a 3 px black frame around the shift key in Mono.
+  row, and no frame around each key. The wide keys (shift, delete, 123,
+  space, return) are wider cells of the same grid. The second row, A to L,
+  is inset half a key at each end with a divider there too, so A and L are
+  as wide as the other letters (owner's direction, 2026-11-29). The half
+  key beyond each end is blank; a tap there types A or L, as on phones.
+  The numbers' and symbols' second rows are the same shape. The dividers
+  are gray: light gray in Gray4, and in Mono, which has no gray, every
+  other pixel black.
+- **Icons on the keys.** Shift, delete, space and return draw icons, not
+  words (owner's direction, 2026-11-29): an outline arrow up, a key shape
+  pointing left with an x in it, an open box, and an arrow down then left.
+  They are this project's own drawings (`src/ui/icons.cpp`), 3 px strokes
+  placed on whole pixels so they stay crisp in Mono. The layout keys keep
+  their text: 123, #+= and ABC. Shift on turns its key black with a white
+  arrow, in both modes.
 - **Closing the keyboard without leaving the memo** is the Keyboard
   control in the device bar. It saves the memo and gives it the full height
   again, with the cursor's line in view.
@@ -249,12 +265,13 @@ boot reads every memo's file, so boot time grows with the number of memos.
 - **The keys' look.** The design draws each key as its own framed,
   rounded key. The owner found that busy, so the keys are one grid with
   single gray dividers, dotted in Mono (2026-11-29).
-- **Shift in Mono.** The design turns the key gray for one capital and
-  black for caps lock. Mono has no gray, so one capital draws a 3 px frame
-  around the shift key. Gray4 draws the design's gray.
-- **Two taps for caps lock** are any two taps on shift before a capital,
-  not two quick ones. With a refresh of about 0.6 s between taps, "quick"
-  would depend on the panel.
+- **Shift.** The design turns the key gray for one capital and black for
+  caps lock. There is no caps lock now, so one capital turns the key black
+  in both modes, which Mono can draw without a gray.
+- **Icons for shift, delete, space and return,** where the design writes
+  words (owner's direction, 2026-11-29).
+- **Capitals on the keys** by default, whatever shift is doing. The design
+  draws lower case. Preferences > Keyboard brings lower case back.
 - **Symbols** are not drawn in the design ("symbols the same way"). The
   layout puts `[ ] { } # % ^ * + =` in the top row and `_ \ | ~ < > "`, a
   backtick and `@` in the second, and shares the numbers layout's third
@@ -288,11 +305,17 @@ boot reads every memo's file, so boot time grows with the number of memos.
 - Open a memo, tap the text, type a word: each letter is a full-screen fast
   refresh, but only its line is drawn. The `ui: shown` lines' `draw_ms`
   for `drawn=line` refreshes, and `ahead_ms` while typing fast, are the
-  numbers to compare with the first session's 300 ms. Shift, caps lock,
-  numbers, symbols, del, return.
+  numbers to compare with the first session's 300 ms. Shift, numbers,
+  symbols, delete, return.
 - The grid keyboard: whether the dotted dividers read as gray lines in Mono,
-  and whether one capital (the framed shift key) and caps lock (black)
-  read.
+  whether A and L look like the other keys with their end dividers, and
+  whether a tap just past A or L types it.
+- The icons on shift, delete, space and return: whether each reads at a
+  glance, and whether the white arrow on the black shift key reads.
+- Shift: one capital, then off; tapped twice, off with no capital.
+- Preferences > Keyboard, Show lowercase letters: Off shows capitals on the
+  keys, On shows lower case and capitals with shift. It stays after a
+  restart.
 - Done with the keyboard up: the list, on the memo's page. The Keyboard
   slot instead closes the keyboard and stays in the memo.
 - Done, then reset the device: the edit is still there.

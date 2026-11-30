@@ -65,7 +65,7 @@ const Spec kUiSpecs[] = {
     // Page "Keyboard and Memos".
     {"kRegular26", "Inter-Regular.ttf", 26, nullptr},  // memo text
     {"kMedium24", "Inter-Medium.ttf", 24, nullptr},    // keyboard keys
-    {"kSemiBold18", "Inter-SemiBold.ttf", 18, " #+0123=abcdefhilnprstu"},  // shift, del, 123, space, return, abc, #+= (in code order)
+    {"kSemiBold18", "Inter-SemiBold.ttf", 18, " #+0123=ABC"},  // the layout keys: 123, ABC, #+= (in code order)
     {"kBold38Question", "Inter-Bold.ttf", 38, "?"},    // the Delete alert's question icon
 };
 

@@ -8,7 +8,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 3;
+constexpr uint8_t kFormatVersion = 4;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -213,6 +213,7 @@ Settings Settings::defaults() {
   s.autoSleepMinutes = 2;
   defaultButtons(s.buttons);
   s.labels = LabelStyle::defaults();
+  s.showLowercase = false;
   return s;
 }
 
@@ -220,7 +221,7 @@ bool Settings::operator==(const Settings& o) const {
   if (clockSeconds != o.clockSeconds || autoSleepMinutes != o.autoSleepMinutes) return false;
   for (int i = 0; i < kControlCount; ++i)
     if (buttons[i] != o.buttons[i]) return false;
-  return labels == o.labels;
+  return labels == o.labels && showLowercase == o.showLowercase;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -233,6 +234,7 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = s.autoSleepMinutes;
   for (int c = 0; c < kControlCount; ++c) out[i++] = static_cast<uint8_t>(s.buttons[c]);
   for (int o = 0; o < kTextOptionCount; ++o) out[i++] = static_cast<uint8_t>(s.labels.get(static_cast<TextOption>(o)));
+  out[i++] = s.showLowercase ? 1 : 0;
   const uint32_t crc = crc32(out, i);
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
@@ -263,8 +265,9 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const uint8_t version = in[4];
   const bool v1 = version == 1 && len == kSettingsBytesV1;
   const bool v2 = version == 2 && len == kSettingsBytesV2;
-  const bool v3 = version == kFormatVersion && len == kSettingsBytes;
-  if (!v1 && !v2 && !v3) return false;
+  const bool v3 = version == 3 && len == kSettingsBytesV3;
+  const bool v4 = version == kFormatVersion && len == kSettingsBytes;
+  if (!v1 && !v2 && !v3 && !v4) return false;
   const size_t body = len - 4;
   uint32_t stored = 0;
   for (int b = 0; b < 4; ++b) stored |= static_cast<uint32_t>(in[body + b]) << (8 * b);
@@ -277,7 +280,7 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   s.autoSleepMinutes = in[i++];
   if (s.autoSleepMinutes == kOldAutoOffThree) s.autoSleepMinutes = kOldAutoOffThreeBecomes;
   if (!validAutoSleep(s.autoSleepMinutes)) return false;
-  if (v3) {
+  if (v3 || v4) {
     for (int c = 0; c < kControlCount; ++c) {
       if (in[i] >= kButtonActionCount) return false;
       s.buttons[c] = static_cast<ButtonAction>(in[i++]);
@@ -301,6 +304,10 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
       if (in[i] >= textOptionChoiceCount(opt)) return false;
       s.labels.set(opt, in[i++]);
     }
+  }
+  if (v4) {
+    if (in[i] > 1) return false;
+    s.showLowercase = in[i++] == 1;
   }
   const DateTime t = fromSeconds(s.clockSeconds);
   if (t.year < kMinYear || t.year > kMaxYear) return false;

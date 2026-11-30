@@ -126,8 +126,8 @@ class App {
  private:
   enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder };
   enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart };
-  enum class PopupKind : uint8_t { Category, PrefsPanel, AutoSleep, Button, TextOption };
-  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage };
+  enum class PopupKind : uint8_t { Category, PrefsPanel, AutoSleep, Button, TextOption, Lowercase };
+  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard };
 
   // Screen-level actions shared by the bar, the menus, and the controls.
   Refresh goHome();

@@ -51,6 +51,11 @@ constexpr int kAutoSleepTop = 260;
 // The Buttons panel's eight rows, 68 px apart (v0.2 design).
 constexpr int kButtonRowTop[kControlCount] = {80, 148, 216, 284, 352, 420, 488, 556};
 constexpr int kTextRowTop[kTextOptionCount] = {96, 178, 260, 342};
+// The Keyboard panel's one row: its label is long, so the label's right
+// edge is set by its width, 16 px from the screen's left edge.
+constexpr int kLowercaseTop = 96;
+constexpr const char* kLowercaseLabel = "Show lowercase letters:";
+int lowercaseLabelRight() { return 16 + Surface::textWidth(fonts::kSemiBold26, kLowercaseLabel); }
 constexpr Rect kDefaultButton = {16, 648, 150, 56};
 // The Text panel's preview: four launcher cells, as the launcher draws them,
 // centered under a rule.
@@ -99,14 +104,15 @@ constexpr chrome::Menu kMemosMenus[] = {
     {"Record", kMemosRecord, 1}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
 constexpr chrome::Menu kMemoViewMenus[] = {
     {"Record", kMemosRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
-constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text", "Storage"};
-constexpr int kPrefsPanelCount = 4;
+constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text", "Storage", "Keyboard"};
+constexpr int kPrefsPanelCount = 5;
 constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanel, kPrefsPanelCount}};
 constexpr const char* kAppOptions[] = {"Preferences", "About"};
 constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 2}};
 
 // Popup choices.
 constexpr const char* kCategories[] = {"All"};
+constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
 // The Buttons panel's choices: the same seven actions on every row, with the
@@ -293,8 +299,9 @@ void App::describe(char* out, size_t len) const {
       std::snprintf(screen, sizeof(screen), "prefs:%s",
                     prefsPanel_ == PrefsPanel::General   ? "general"
                     : prefsPanel_ == PrefsPanel::Buttons ? "buttons"
-                    : prefsPanel_ == PrefsPanel::Text    ? "text"
-                                                         : "storage");
+                    : prefsPanel_ == PrefsPanel::Text     ? "text"
+                    : prefsPanel_ == PrefsPanel::Storage  ? "storage"
+                                                          : "keyboard");
       break;
     case Screen::Placeholder:
       std::snprintf(screen, sizeof(screen), "app:%s", appName(placeholder_));
@@ -555,6 +562,9 @@ int App::popupItems(const char* const** items) const {
       *items = textOptionChoiceNames(o);
       return textOptionChoiceCount(o);
     }
+    case PopupKind::Lowercase:
+      *items = kOffOn;
+      return 2;
   }
   return 0;
 }
@@ -573,6 +583,8 @@ int App::popupSelected() const {
       return static_cast<int>(settings_.buttons[popupControl_]);
     case PopupKind::TextOption:
       return settings_.labels.get(static_cast<TextOption>(popupControl_));
+    case PopupKind::Lowercase:
+      return settings_.showLowercase ? 1 : 0;
   }
   return 0;
 }
@@ -587,7 +599,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   const int sel = popupSelected();
   popupBox_ = chrome::popupRect(anchor.x - 24, anchor.y - 21 - 60 * sel, items, n);
   overlay_ = Overlay::Popup;
-  static const char* const kKinds[] = {"category", "prefs_panel", "auto_sleep", "button", "text"};
+  static const char* const kKinds[] = {"category", "prefs_panel", "auto_sleep", "button", "text", "lowercase"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -628,6 +640,12 @@ Refresh App::popupChosen(int index) {
       }
       break;
     }
+    case PopupKind::Lowercase:
+      if (settings_.showLowercase != (index == 1)) {
+        settings_.showLowercase = index == 1;
+        settingsChanged_ = true;
+      }
+      break;
   }
   return closeOverlay("chosen");
 }
@@ -768,6 +786,12 @@ Refresh App::tapPrefs(int x, int y) {
     log("ui: storage test_card");
     storage_->testCard();
     return Refresh::Fast;
+  }
+  if (prefsPanel_ == PrefsPanel::Keyboard) {
+    const int right = lowercaseLabelRight();
+    if (chrome::pickerRowRect(right, kLowercaseTop, kOffOn[settings_.showLowercase ? 1 : 0]).contains(x, y))
+      return openPopup(PopupKind::Lowercase, 0, {right + 48, kLowercaseTop, 0, 0});
+    return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Text) {
     for (int o = 0; o < kTextOptionCount; ++o) {
@@ -1035,6 +1059,10 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     for (int i = 0; i < 4; ++i)
       drawLauncherCell(s, kPreviewApps[i], kPreviewLeft + i * kCellW, kPreviewTop, now, settings_.labels);
     chrome::commandButton(s, kDefaultButton, "Default", false);
+    return;
+  }
+  if (prefsPanel_ == PrefsPanel::Keyboard) {
+    chrome::pickerRow(s, lowercaseLabelRight(), kLowercaseTop, kLowercaseLabel, kOffOn[settings_.showLowercase ? 1 : 0]);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Storage) {
@@ -1414,7 +1442,8 @@ Refresh App::pressKey(const keyboard::Key& k) {
   const EditorView before = editorView();
   switch (k.kind) {
     case KeyKind::Shift:
-      kbShift_ = kbShift_ == Shift::Off ? Shift::Once : kbShift_ == Shift::Once ? Shift::Lock : Shift::Off;
+      // One capital, or off again: there is no caps lock.
+      kbShift_ = kbShift_ == Shift::Off ? Shift::Once : Shift::Off;
       log("ui: kb shift=%s", keyboard::layoutName(kbLayout_, kbShift_));
       changedRow_ = -1;
       return Refresh::Fast;
@@ -1561,7 +1590,7 @@ void App::drawMemoView(Surface& s) const {
                             kEditScrollBottom);
     chrome::commandButton(s, kEditDone, "Done", true);
     chrome::commandButton(s, kEditDetails, "Details…", false);
-    keyboard::draw(s, kbLayout_, kbShift_);
+    keyboard::draw(s, kbLayout_, kbShift_, settings_.showLowercase);
     return;
   }
   const int pages = memoPages();

@@ -77,6 +77,7 @@ struct Settings {
   uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
   ButtonAction buttons[kControlCount];
   LabelStyle labels;
+  bool showLowercase;  // Preferences > Keyboard: letter keys in lower case while shift is off
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
@@ -101,9 +102,11 @@ constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
 // The auto-sleep byte may hold 3, an "Auto-off" choice before auto-sleep;
 // it loads as 5 minutes.
-// Version 3 (v0.2) stores the eight controls of the Buttons panel. A record
-// with no Home on any control loads with Home on the bottom button. Older
-// records still decode:
+// Version 4 adds one byte after the labels for the Keyboard panel: 1 to show
+// lowercase letters, 0 not. Version 3 (v0.2, 30 bytes) is version 4 without
+// it, and loads with it off. Version 3 stores the eight controls of the
+// Buttons panel. A record with no Home on any control loads with Home on
+// the bottom button. Older records still decode:
 //   - version 2 (the Text panel, 26 bytes) and version 1 (v0.1, 22 bytes,
 //     default labels) stored four controls in v0.1's actions: Applications,
 //     Menu bar, Page up, Page down. They become Home, Menu, Up and Down. The
@@ -112,7 +115,8 @@ constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 //     Menu sits in bar slot 1 unless the swap moved it.
 constexpr size_t kSettingsBytesV1 = 4 + 1 + 8 + 1 + 4 + 4;
 constexpr size_t kSettingsBytesV2 = kSettingsBytesV1 + kTextOptionCount;
-constexpr size_t kSettingsBytes = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 4;
+constexpr size_t kSettingsBytesV3 = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 4;
+constexpr size_t kSettingsBytes = kSettingsBytesV3 + 1;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
