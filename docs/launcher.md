@@ -73,6 +73,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   icons: size, weight, spacing and rendering, with four launcher cells
   under the rows as a preview. Default restores v0.1's labels. See
   [Launcher label text](#launcher-label-text).
+- **Preferences > Storage.** The microSD card as the boot check found it,
+  the memo partition's use, and Test card, which writes, reads back and
+  deletes one file in the card's `/x4-pro-organizer/` folder. See
+  [sd-card.md](sd-card.md).
 - **Settings persist** in NVS on the device (namespace `organizer`, one
   30-byte record with a CRC, format 3). Older records still load (see
   [Saved settings from v0.1](#saved-settings-from-v01)). In the simulator

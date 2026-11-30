@@ -681,3 +681,71 @@ Verified offline on this branch:
 - `./scripts/build.sh` builds with no warnings.
 - No device access was performed. Nothing in this entry has been seen on
   the X4 Pro.
+
+## 2026-11-29: A first look at the microSD card, and Preferences > Storage (branch `opus/sd-card-probe`)
+
+Goal: find out whether the X4 Pro's microSD card works (mount, read,
+write) before designing storage around it, without risking the owner's
+files on it. The full description is in [sd-card.md](sd-card.md).
+
+**Decision: ESP-IDF's sdmmc host and FatFs, as Arduino-ESP32 ships them,
+one layer below `SD_MMC`; not the SDK's `SDCardManager`.** `SD_MMC.begin()`
+powers the slot once with no retry, cannot tell no card from a failed read
+from an exFAT card, and takes a `format_if_mount_failed` flag. Vendoring
+`SDCardManager` would add SdFat from the PlatformIO registry and the SDK's
+742-line manager for a probe that needs one mount and one file. What this
+gives up is exFAT: Arduino-ESP32's FatFs is built with `FF_FS_EXFAT 0`
+(read in the framework's `ffconf.h`), so an exFAT card is reported, not
+mounted. If the owner's card is exFAT, SdFat is the next step.
+
+**Decision: the safety rules are in the shape of the code.** The pure
+module (`src/storage/card.cpp`) decides what to read and write and talks to
+the card through `storage::CardDriver`, which has no format call. Every
+path written comes from `kCardFolder`, the device driver refuses others,
+and the model card used by the host tests and the simulator counts any
+request outside the folder. The simulator exits 4 if there is one.
+
+**Decision: the mount sequence is FreeInk's.** `SdmmcBlockDevice::begin`
+upstream (not vendored) power-cycles GPIO5 (active-low: high 80 ms, low
+120 ms), initializes, and reads sector 0, retrying the whole sequence up
+to four times, and its notes say holding GPIO5 high breaks every read.
+`sdmmc_card.cpp` does the same with the profile's pins (1-bit, CLK 41,
+CMD 42, DAT0 40, pull-ups, 40 MHz).
+
+**Decision: check before the App starts.** The boot check runs in
+`setup()` after the memo partition mounts and before the App takes its
+clock base, so the device bar's time and every scenario's timing are as
+before. It costs boot time instead: about 200 ms per attempt, so at least
+800 ms with no card. Measured on the device it is `mount_ms`.
+
+**Decision: the model card keeps its own clock.** Its times (made up:
+writes at 400 KB/s, reads at 1200 KB/s; the 200 ms power cycle is the
+firmware's own delay) do not move the simulator's clock, so the existing
+scenarios and their screens are unchanged and the `ui: sd` lines are exact.
+
+**Finding: FatFs's directory type is `FF_DIR` in ESP-IDF**, renamed from
+`DIR` to avoid the clash with POSIX `dirent.h`. Found by the first
+firmware build.
+
+**Cost.** Static RAM 43,472 bytes, flash 874,048 bytes, from `build.sh`.
+Against the 34,336 and 802,588 the previous entry reports, about 9 KB of
+RAM, mostly FatFs's volume and file objects (a 4 KB sector buffer each),
+and about 70 KB of flash for FatFs and the sdmmc driver. Not measured
+against a fresh build of `main`.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan,
+  including the new `test_storage` (boot-sector types at the FAT12/16/32
+  cluster-count edges, a check of each model card, Test card passing and
+  failing at each step, a card put in or taken out after boot, and no
+  request outside the folder in any of them).
+- `./scripts/sim_test.sh`: every case passes, including `ui-storage` with
+  each model card in Mono and the FAT32 card in Gray4. Its screens equal
+  the host renders byte for byte.
+- The host renders, against `main`'s (from `git archive origin/main`):
+  118 compared, and only the panel picker's popup differs, in both modes,
+  because it now lists Storage.
+- `./scripts/build.sh` builds with no warnings from this project's code.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
