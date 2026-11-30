@@ -1,0 +1,30 @@
+# Sleep while typing a memo: the power button saves it as Done saves it,
+# the keyboard closes, and a press wakes it back to the same memo, reading.
+# Run by x4sim.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos .*n=3 
+200:TAP:80,676
+0:WAIT:^ui: shown screen=memo:10/10 .*kb=letters
+200:TAP:381,618
+0:WAIT:^ui: kb key=m
+700:TAP:357,494
+0:WAIT:^ui: kb key=i
+700:TAP:428,556
+0:WAIT:^ui: kb key=l
+700:TAP:381,556
+0:WAIT:^ui: kb key=k
+700:POWER
+0:WAIT:^ui: keyboard close why=sleep$
+0:WAIT:^ui: memo saved id=10 index=10 bytes=4 ok=1 text="milk"$
+0:WAIT:^ui: sleep cause=button press=short .*from="screen=memo:10/10 page=1/1 overlay=none kb=letters" 
+0:WAIT:^ui: shown screen=sleep 
+0:SHOT:memo-sleep-screen.png
+30000:POWER
+0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none kb=off refresh=full 
+0:WAIT:^ui: wake stage=light cause=button 
+0:SHOT:memo-after-wake.png
+# Tapping the text opens the keyboard again: the memo is there to edit.
+1000:TAP:200,100
+0:WAIT:^ui: keyboard open 
+0:QUIT

@@ -6,11 +6,21 @@
 //
 // Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
 //              [--wait-timeout-ms N] [--max-ms N] [--flash-dir DIR]
-//              [--flash-unreadable] [--sd-card MODE]
+//              [--flash-unreadable] [--sd-card MODE] [--battery N|none]
+//              [--charging] [--clock-chip none] [--slept-ms N]
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
 // default keeps it in memory: every run is a first run, on erased flash.
+// It also keeps the chip's RTC memory across a deep sleep: a run that
+// ends in deep sleep writes DIR/rtc-memory.bin, and the next run with the
+// same DIR boots as a wake from deep sleep, --slept-ms (default 0) later.
+//
+// The power side (sim/power_board.cpp): --battery sets what the gauge
+// reads (87 by default, "none" for no answer), --charging holds the
+// charger's STAT line high all run, --clock-chip none takes the clock chip
+// off the bus. The clock chip keeps its own time, from 2026-11-29 15:04:05
+// at the first run's start, and runs through every sleep.
 //
 // --flash-unreadable makes the data partition hold bytes that are not a
 // filesystem, as after the partition table changes without the erase: it
@@ -25,6 +35,7 @@
 //   TAP:x,y[,hold]   finger down at portrait pixel (x, y) for hold ms (80)
 //   HOME[:hold]      the bottom button (FreeInk's Home key) down for hold ms (80)
 //   KEY:name[,hold]  side key LEFT or RIGHT down for hold ms (80)
+//   POWER[:hold]     the power button down for hold ms (80)
 //   WAIT:regex       wait until a firmware log line matches (ECMAScript)
 //   SHOT:path        save the glass as a portrait PNG
 //   QUIT             exit 0
@@ -42,7 +53,10 @@
 // a delete outside the project's folder on the card, 5 when it formatted a
 // data partition that was not blank (--flash-unreadable). A restart the
 // firmware asks for (esp_restart) ends the run like QUIT, with exit 0 (or
-// 4), after a "sim: ... restart" line on stderr.
+// 4), after a "sim: ... restart" line on stderr; so does deep sleep, with
+// "sim: ... deep_sleep". While the firmware is in light sleep the script
+// runs on: the model sleeps in 10 ms steps until the script holds the
+// power button down or the sleep's time is up.
 
 #include <Arduino.h>
 #include <BoardConfig.h>
@@ -101,6 +115,11 @@ uint32_t fullRefreshes = 0, fastRefreshes = 0, grayPasses = 0, windowRefreshes =
 uint32_t busyUntil = 0;  // an async refresh runs until this time
 std::string flashFolder;
 bool flashIsUnreadable = false;
+// The power side's options (sim/power_board.cpp).
+int batteryLevel = 87;
+bool chargingAllRun = false;
+bool clockChipPresent = true;
+uint32_t sleptMsOption = 0;
 
 struct LogLine {
   uint32_t t;
@@ -128,6 +147,10 @@ void portraitToRaw(int px, int py, uint16_t& rawX, uint16_t& rawY) {
 uint32_t now() { return clockMs; }
 const std::string& flashDir() { return flashFolder; }
 bool flashUnreadable() { return flashIsUnreadable; }
+int battery() { return batteryLevel; }
+bool charging() { return chargingAllRun; }
+bool clockChip() { return clockChipPresent; }
+uint32_t sleptMs() { return sleptMsOption; }
 void advance(uint32_t ms) { clockMs += ms; }
 
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
@@ -323,7 +346,7 @@ void InputManager::update() {
 
 namespace {
 
-enum class Action { Tap, Home, Key, Wait, Shot, Quit };
+enum class Action { Tap, Home, Key, Power, Wait, Shot, Quit };
 
 struct Step {
   uint32_t atMs;
@@ -416,6 +439,10 @@ std::vector<Step> parseScript(const std::string& text) {
     } else if (key == "HOME") {
       st.action = Action::Home;
       if (!arg.empty() && !parseUint(arg, st.holdMs)) fail(2, "bad HOME: " + item);
+    } else if (key == "POWER") {
+      st.action = Action::Power;
+      st.button = InputManager::BTN_POWER;
+      if (!arg.empty() && !parseUint(arg, st.holdMs)) fail(2, "bad POWER: " + item);
     } else if (key == "KEY") {
       st.action = Action::Key;
       const size_t comma = arg.find(',');
@@ -475,11 +502,85 @@ void saveShot(const std::string& path) {
   std::fprintf(stderr, "sim: t=%u shot %s\n", sim::clockMs, path.c_str());
 }
 
+// The script's state, run by pumpScript() before each loop() and while
+// the firmware is in light sleep.
+std::vector<Step> steps;
+uint32_t waitTimeoutMs = 30000;
+size_t stepIndex = 0;
+uint32_t segmentStart = 0;
+size_t logCursor = 0;    // WAIT searches lines from here
+uint32_t waitSince = 0;  // when the current WAIT started waiting
+bool waiting = false;
+
+// Runs every step that is due now, in order, up to a WAIT that has not
+// matched yet or a step that is not due.
+void runDueSteps() {
+  while (stepIndex < steps.size()) {
+    const Step& st = steps[stepIndex];
+    const uint32_t due = addMs(segmentStart, st.atMs, stepIndex, "due time");
+    if (st.action == Action::Wait) {
+      if (sim::clockMs < due) break;
+      if (!waiting) {
+        waiting = true;
+        waitSince = sim::clockMs;
+      }
+      size_t hit = sim::logLines.size();
+      for (size_t i = logCursor; i < sim::logLines.size(); ++i)
+        if (std::regex_search(sim::logLines[i].text, st.pattern)) {
+          hit = i;
+          break;
+        }
+      if (hit == sim::logLines.size()) {
+        if (sim::clockMs - waitSince > waitTimeoutMs)
+          fail(1, "t=" + std::to_string(sim::clockMs) + " WAIT timed out: " + st.text);
+        break;
+      }
+      waiting = false;
+      logCursor = hit + 1;
+      segmentStart = sim::clockMs;
+      ++stepIndex;
+      continue;
+    }
+    if (sim::clockMs < due) break;
+    switch (st.action) {
+      case Action::Tap:
+      case Action::Home:
+      case Action::Key:
+      case Action::Power: {
+        // The contact starts when it was due, even if the firmware was
+        // blocked in a refresh then: the finger does not wait for it.
+        const uint32_t end = addMs(due, st.holdMs, stepIndex, "release time");
+        const sim::ContactKind kind = st.action == Action::Tap    ? sim::ContactKind::Touch
+                                      : st.action == Action::Home ? sim::ContactKind::Home
+                                                                  : sim::ContactKind::Button;
+        sim::Contact c{due, end, kind, 0, 0, st.button};
+        if (kind == sim::ContactKind::Touch) sim::portraitToRaw(st.x, st.y, c.rawX, c.rawY);
+        sim::contacts.push_back(c);
+        logCursor = sim::logLines.size();
+        break;
+      }
+      case Action::Shot:
+        saveShot(st.text);
+        break;
+      case Action::Quit:
+        finishRun("quit");
+      case Action::Wait:
+        break;
+    }
+    ++stepIndex;
+  }
+}
+
 }  // namespace
+
+namespace sim {
+void pumpScript() { runDueSteps(); }
+[[noreturn]] void endRun(const char* why) { finishRun(why); }
+}  // namespace sim
 
 int main(int argc, char** argv) {
   std::string script;
-  uint32_t waitTimeoutMs = 30000, maxMs = 600000;
+  uint32_t maxMs = 600000;
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     auto next = [&]() -> std::string {
@@ -502,6 +603,23 @@ int main(int argc, char** argv) {
     } else if (a == "--sd-card") {
       const std::string mode = next();
       if (!fake_card::parseMode(mode, sim::sdCard().mode)) fail(2, "unknown --sd-card mode " + mode);
+    } else if (a == "--battery") {
+      const std::string v = next();
+      uint32_t level;
+      if (v == "none") {
+        sim::batteryLevel = -1;
+      } else if (parseUint(v, level) && level <= 100) {
+        sim::batteryLevel = static_cast<int>(level);
+      } else {
+        fail(2, "bad --battery " + v);
+      }
+    } else if (a == "--charging") {
+      sim::chargingAllRun = true;
+    } else if (a == "--clock-chip") {
+      if (next() != "none") fail(2, "--clock-chip takes only none");
+      sim::clockChipPresent = false;
+    } else if (a == "--slept-ms") {
+      if (!parseUint(next(), sim::sleptMsOption)) fail(2, "bad --slept-ms");
     } else if (a == "--touch-truth") {
       const std::string code = next();
       if (!parseTruth(code)) fail(2, "touch truth must be like S-Y: " + code);
@@ -513,71 +631,13 @@ int main(int argc, char** argv) {
       fail(2, "unknown option " + a);
     }
   }
-  const std::vector<Step> steps = parseScript(script);
+  steps = parseScript(script);
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 
   setup();
 
-  size_t stepIndex = 0;
-  uint32_t segmentStart = 0;
-  size_t logCursor = 0;    // WAIT searches lines from here
-  uint32_t waitSince = 0;  // when the current WAIT started waiting
-  bool waiting = false;
-
   for (;;) {
-    while (stepIndex < steps.size()) {
-      const Step& st = steps[stepIndex];
-      const uint32_t due = addMs(segmentStart, st.atMs, stepIndex, "due time");
-      if (st.action == Action::Wait) {
-        if (sim::clockMs < due) break;
-        if (!waiting) {
-          waiting = true;
-          waitSince = sim::clockMs;
-        }
-        size_t hit = sim::logLines.size();
-        for (size_t i = logCursor; i < sim::logLines.size(); ++i)
-          if (std::regex_search(sim::logLines[i].text, st.pattern)) {
-            hit = i;
-            break;
-          }
-        if (hit == sim::logLines.size()) {
-          if (sim::clockMs - waitSince > waitTimeoutMs)
-            fail(1, "t=" + std::to_string(sim::clockMs) + " WAIT timed out: " + st.text);
-          break;
-        }
-        waiting = false;
-        logCursor = hit + 1;
-        segmentStart = sim::clockMs;
-        ++stepIndex;
-        continue;
-      }
-      if (sim::clockMs < due) break;
-      switch (st.action) {
-        case Action::Tap:
-        case Action::Home:
-        case Action::Key: {
-          // The contact starts when it was due, even if the firmware was
-          // blocked in a refresh then: the finger does not wait for it.
-          const uint32_t end = addMs(due, st.holdMs, stepIndex, "release time");
-          const sim::ContactKind kind = st.action == Action::Tap    ? sim::ContactKind::Touch
-                                        : st.action == Action::Home ? sim::ContactKind::Home
-                                                                    : sim::ContactKind::Button;
-          sim::Contact c{due, end, kind, 0, 0, st.button};
-          if (kind == sim::ContactKind::Touch) sim::portraitToRaw(st.x, st.y, c.rawX, c.rawY);
-          sim::contacts.push_back(c);
-          logCursor = sim::logLines.size();
-          break;
-        }
-        case Action::Shot:
-          saveShot(st.text);
-          break;
-        case Action::Quit:
-          finishRun("quit");
-        case Action::Wait:
-          break;
-      }
-      ++stepIndex;
-    }
+    runDueSteps();
     if (sim::clockMs > maxMs) fail(3, "t=" + std::to_string(sim::clockMs) + " no QUIT before --max-ms");
     loop();
   }

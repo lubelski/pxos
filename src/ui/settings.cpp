@@ -19,11 +19,15 @@ uint32_t crc32(const uint8_t* p, size_t n) {
   return c ^ 0xFFFFFFFFu;
 }
 
-bool validAutoOff(int m) {
-  for (int c : kAutoOffChoices)
+bool validAutoSleep(int m) {
+  for (int c : kAutoSleepChoices)
     if (c == m) return true;
   return false;
 }
+// Before auto-sleep, the setting offered 3 minutes. It loads as the next
+// choice up, so the device never sleeps sooner than the person chose.
+constexpr int kOldAutoOffThree = 3;
+constexpr int kOldAutoOffThreeBecomes = 5;
 
 constexpr const char* kSizeNames[] = {"16 px", "18 px", "20 px"};
 constexpr const char* kWeightNames[] = {"Medium", "SemiBold", "Bold"};
@@ -187,7 +191,7 @@ SetResult setControlAction(ButtonAction buttons[kControlCount], Control c, Butto
   return SetResult::Changed;
 }
 
-void formatAutoOff(int minutes, char* out, size_t len) {
+void formatAutoSleep(int minutes, char* out, size_t len) {
   if (minutes == 0) {
     std::snprintf(out, len, "Never");
   } else {
@@ -206,14 +210,14 @@ void Settings::defaultButtons(ButtonAction out[kControlCount]) {
 Settings Settings::defaults() {
   Settings s{};
   s.clockSeconds = kDefaultClockSeconds;
-  s.autoOffMinutes = 2;
+  s.autoSleepMinutes = 2;
   defaultButtons(s.buttons);
   s.labels = LabelStyle::defaults();
   return s;
 }
 
 bool Settings::operator==(const Settings& o) const {
-  if (clockSeconds != o.clockSeconds || autoOffMinutes != o.autoOffMinutes) return false;
+  if (clockSeconds != o.clockSeconds || autoSleepMinutes != o.autoSleepMinutes) return false;
   for (int i = 0; i < kControlCount; ++i)
     if (buttons[i] != o.buttons[i]) return false;
   return labels == o.labels;
@@ -226,7 +230,7 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = kFormatVersion;
   const uint64_t clock = static_cast<uint64_t>(s.clockSeconds);
   for (int b = 0; b < 8; ++b) out[i++] = static_cast<uint8_t>(clock >> (8 * b));
-  out[i++] = s.autoOffMinutes;
+  out[i++] = s.autoSleepMinutes;
   for (int c = 0; c < kControlCount; ++c) out[i++] = static_cast<uint8_t>(s.buttons[c]);
   for (int o = 0; o < kTextOptionCount; ++o) out[i++] = static_cast<uint8_t>(s.labels.get(static_cast<TextOption>(o)));
   const uint32_t crc = crc32(out, i);
@@ -270,8 +274,9 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   uint64_t clock = 0;
   for (int b = 0; b < 8; ++b) clock |= static_cast<uint64_t>(in[i++]) << (8 * b);
   s.clockSeconds = static_cast<int64_t>(clock);
-  s.autoOffMinutes = in[i++];
-  if (!validAutoOff(s.autoOffMinutes)) return false;
+  s.autoSleepMinutes = in[i++];
+  if (s.autoSleepMinutes == kOldAutoOffThree) s.autoSleepMinutes = kOldAutoOffThreeBecomes;
+  if (!validAutoSleep(s.autoSleepMinutes)) return false;
   if (v3) {
     for (int c = 0; c < kControlCount; ++c) {
       if (in[i] >= kButtonActionCount) return false;

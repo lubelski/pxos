@@ -24,6 +24,19 @@ const std::string& flashDir();
 // --flash-unreadable: the data partition does not mount and is not blank.
 bool flashUnreadable();
 
+// The power side's options, for sim/power_board.cpp: the gauge's level
+// (-1: no answer), the charger's STAT line, whether the clock chip
+// answers, and how long the last deep sleep lasted (--slept-ms).
+int battery();
+bool charging();
+bool clockChip();
+uint32_t sleptMs();
+// Runs the script's steps that are due, as between two loop() calls. The
+// light-sleep model calls it while the firmware sleeps.
+void pumpScript();
+// Ends the run as QUIT does, with `why` on the stderr line.
+[[noreturn]] void endRun(const char* why);
+
 // Called by the display stand-in.
 uint8_t* frameBuffer();
 void onRefresh(int mode);

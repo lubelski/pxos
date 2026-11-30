@@ -195,6 +195,14 @@ const CardStatus& Card::check() {
   return status_;
 }
 
+void Card::powerDown() {
+  d_.end();
+  char line[48];
+  std::snprintf(line, sizeof(line), "ui: sd off was_mounted=%d", status_.mounted ? 1 : 0);
+  status_ = CardStatus{};
+  log(line);
+}
+
 const CardTest& Card::test() {
   CardTest t;
   t.ran = true;

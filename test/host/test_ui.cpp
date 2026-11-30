@@ -142,7 +142,7 @@ void test_clock() {
 
 void test_settings_format() {
   const Settings d = Settings::defaults();
-  CHECK(d.autoOffMinutes == 2);
+  CHECK(d.autoSleepMinutes == 2);
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
   // Down; bottom button Home.
   using A = ButtonAction;
@@ -156,7 +156,7 @@ void test_settings_format() {
 
   Settings s = d;
   s.clockSeconds = toSeconds({2031, 2, 3, 23, 59, 0});
-  s.autoOffMinutes = 0;
+  s.autoSleepMinutes = 0;
   setControlAction(s.buttons, Control::BottomButton, ButtonAction::Down);
   s.buttons[0] = ButtonAction::Nothing;
   CHECK(kSettingsBytes == 30);
@@ -236,7 +236,7 @@ void test_settings_format() {
   for (int b = 0; b < 4; ++b) v1[kSettingsBytesV1 - 4 + b] = static_cast<uint8_t>(c1 >> (8 * b));
   out = s;
   CHECK(decodeSettings(v1, sizeof(v1), out));
-  CHECK(out.clockSeconds == static_cast<int64_t>(clock) && out.autoOffMinutes == 5);
+  CHECK(out.clockSeconds == static_cast<int64_t>(clock) && out.autoSleepMinutes == 5);
   // The side buttons keep theirs as Home and Menu. The Home pad's Page down
   // goes to the bottom button, swapped with bar slot 5, which takes Home.
   // The Menu button's is dropped.
@@ -290,6 +290,31 @@ void test_settings_format() {
   CHECK(!decodeSettings(v1, sizeof(v1), out));
   v2[4] = 3;
   CHECK(!decodeSettings(v2, sizeof(v2), out));
+
+  // Auto-sleep: 10 minutes is a choice. 3 minutes was an Auto-off choice
+  // before auto-sleep and loads as 5; 4 never was one.
+  {
+    char name[16];
+    formatAutoSleep(10, name, sizeof(name));
+    CHECK(std::strcmp(name, "10 minutes") == 0);
+    formatAutoSleep(1, name, sizeof(name));
+    CHECK(std::strcmp(name, "1 minute") == 0);
+    formatAutoSleep(0, name, sizeof(name));
+    CHECK(std::strcmp(name, "Never") == 0);
+    for (const int stored : {10, 3, 4}) {
+      Settings sl = d;
+      uint8_t rec[kSettingsBytes];
+      encodeSettings(sl, rec);
+      rec[13] = static_cast<uint8_t>(stored);
+      const uint32_t cs = crc32(rec, kSettingsBytes - 4);
+      for (int b = 0; b < 4; ++b) rec[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cs >> (8 * b));
+      out = d;
+      const bool ok = decodeSettings(rec, sizeof(rec), out);
+      CHECK(ok == (stored != 4));
+      if (stored == 10) CHECK(out.autoSleepMinutes == 10);
+      if (stored == 3) CHECK(out.autoSleepMinutes == 5);
+    }
+  }
 }
 
 // Any control takes any action, duplicates included; Home stays on at
@@ -667,20 +692,20 @@ void test_prefs_general() {
   const DateTime stored = fromSeconds(r.app.settings().clockSeconds);
   CHECK(stored.year == 2027 && stored.month == 10 && stored.day == 1 && stored.hour == 12 && stored.minute == 42);
 
-  // Auto-off popup, opening over its value; pick Never.
+  // Auto-sleep popup, opening over its value; pick Never.
   r.app.takeSettingsChanged();
   CHECK(r.tap(320, 272) == Refresh::Fast);
   CHECK(r.at("screen=prefs:general page=1/1 overlay=popup"));
-  renderBoth(r.app, r.t, "auto-off-popup");
+  renderBoth(r.app, r.t, "auto-sleep-popup");
   // The current choice (2 minutes, index 1) sits over the row: Never is 3
   // rows below. Close 5: a full refresh.
   CHECK(r.tap(320, 272 + 15 + 60 * 3) == Refresh::Full);
-  CHECK(r.app.settings().autoOffMinutes == 0);
+  CHECK(r.app.settings().autoSleepMinutes == 0);
   CHECK(r.app.takeSettingsChanged());
   // A tap outside a popup closes it and changes nothing.
   CHECK(r.tap(320, 272) == Refresh::Fast);
   CHECK(r.tap(40, 600) == Refresh::Fast);  // close 1 after the full one
-  CHECK(r.app.settings().autoOffMinutes == 0);
+  CHECK(r.app.settings().autoSleepMinutes == 0);
 }
 
 // Row tops in the Buttons panel; a picker's hit area runs from 12 px above.
@@ -1644,6 +1669,159 @@ void test_memo_new_and_delete() {
   renderBoth(r.app, r.t, "memo-not-saved");
 }
 
+// Sleep (docs/power.md): the sleep screen, what is saved before it, the
+// wake back to the same screen, and the restore after a deep sleep, on a
+// new App as the boot makes it.
+void test_sleep() {
+  {
+    // The launcher's second page: asleep, the sleep screen, then back.
+    Rig r;
+    r.tap(kBarDown, kBarY);
+    CHECK(r.at("screen=launcher page=2/2"));
+    const int64_t before = r.app.clockMs(r.t);
+    r.app.sleep(r.t, 87);
+    CHECK(r.app.asleep());
+    CHECK(r.at("screen=sleep page=1/1 overlay=none"));
+    renderBoth(r.app, r.t, "sleep");
+    // The sleep screen is drawn whole, whatever the panel held.
+    Screen sc;
+    Surface surf = sc.surface(RenderMode::Mono);
+    CHECK(r.app.draw(surf, r.t, true).h == kScreenH);
+    const ResumeState st = r.app.resumeState(r.t);
+    CHECK(st.screen == 0 && st.launcherPage == 1 && st.memoId == 0);
+    CHECK(st.clockMs == before);
+    // Three hours later by the clock chip.
+    const int64_t later = before + 3 * 3600 * 1000 + 250;
+    CHECK(r.app.wake(r.t + 5000, later) == Refresh::Full);
+    CHECK(!r.app.asleep());
+    CHECK(r.at("screen=launcher page=2/2 overlay=none"));
+    CHECK(r.app.clockMs(r.t + 5000) == later);
+    CHECK(r.app.clockMs(r.t + 6000) == later + 1000);
+    const DateTime t = r.app.now(r.t + 5000);
+    CHECK(t.hour == 12 && t.minute == 41);
+    // A wake does not save the clock: Set Time does.
+    CHECK(!r.app.takeSettingsChanged());
+  }
+  {
+    // No battery reading: the line is left out.
+    Rig r;
+    r.app.sleep(r.t, -1);
+    renderBoth(r.app, r.t, "sleep-no-battery");
+    // pm, and a long date.
+    Settings s = Settings::defaults();
+    s.clockSeconds = toSeconds({2027, 9, 22, 23, 58, 0});
+    Rig late(s);
+    late.app.sleep(late.t, 5);
+    renderBoth(late.app, late.t, "sleep-pm");
+  }
+  {
+    // A menu or a dialog closes.
+    Rig r;
+    r.tap(kBarMenu, kBarY);
+    CHECK(r.at("screen=launcher page=1/2 overlay=menu"));
+    r.app.sleep(r.t, 50);
+    CHECK(logged("ui: close overlay=menu why=sleep"));
+    r.app.wake(r.t, r.app.clockMs(r.t));
+    CHECK(r.at("screen=launcher page=1/2 overlay=none"));
+  }
+  {
+    // Typing: saved as Done saves it, the keyboard closed, the memo open.
+    MemoryRecordStore store;
+    MemoRig r(&store);
+    r.openMemos();
+    r.tap(80, 676);  // New
+    r.type("milk");
+    CHECK(r.at("screen=memo:10/10 page=1/1 overlay=none kb=letters"));
+    r.app.sleep(r.t, 87);
+    CHECK(logged("ui: keyboard close why=sleep"));
+    CHECK(logged("ui: memo saved id=10 index=10 bytes=4 ok=1 text=\"milk\""));
+    CHECK(store.records.count("memo-0000000a") == 1);
+    const ResumeState st = r.app.resumeState(r.t);
+    CHECK(st.screen == 2 && st.memoId == 10 && st.memoPage == 0);
+    CHECK(r.app.wake(r.t, r.app.clockMs(r.t)) == Refresh::Full);
+    CHECK(r.at("screen=memo:10/10 page=1/1 overlay=none kb=off"));
+    renderBoth(r.app, r.t, "memo-after-wake");
+
+    // After a deep sleep: a new App on the same store, as the boot makes it.
+    MemoRig boot(&store);
+    const int64_t clock = toSeconds({2026, 11, 29, 12, 41, 7}) * 1000;
+    boot.app.restore(st, boot.t, clock);
+    CHECK(boot.at("screen=memo:10/10 page=1/1 overlay=none kb=off"));
+    CHECK(logged("ui: restore screen=memo:10/10 page=1/1 overlay=none kb=off"));
+    CHECK(boot.app.clockMs(boot.t) == clock);
+    CHECK(boot.tap(200, 100) == Refresh::Fast);  // the text: the keyboard, at its end
+    CHECK(boot.at("screen=memo:10/10 page=1/1 overlay=none kb=letters"));
+    CHECK(logged("ui: keyboard open cursor=4"));
+
+    // A memo deleted since: the list.
+    ResumeState gone = st;
+    gone.memoId = 77;
+    MemoRig boot2(&store);
+    boot2.app.restore(gone, boot2.t, clock);
+    CHECK(boot2.at("screen=memos page=1/2 overlay=none"));
+    CHECK(logged("ui: restore memo_missing id=77"));
+  }
+  {
+    // An empty new memo is thrown away, as Done does: the list.
+    MemoryRecordStore store;
+    MemoRig r(&store);
+    r.openMemos();
+    r.tap(80, 676);
+    r.app.sleep(r.t, 87);
+    CHECK(logged("ui: memo discarded id=new reason=empty"));
+    r.app.wake(r.t, r.app.clockMs(r.t));
+    CHECK(r.at("screen=memos page=1/1 overlay=none"));
+  }
+  {
+    // A long memo read on its second page comes back on it.
+    MemoryRecordStore store;
+    MemoRig r(&store);
+    r.openMemos();
+    r.tap(200, 64 + 62 * 2 + 30);  // the long memo
+    CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+    CHECK(r.at("screen=memo:3/9 page=2/3"));
+    r.app.sleep(r.t, 87);
+    const ResumeState st = r.app.resumeState(r.t);
+    CHECK(st.memoPage == 1);
+    MemoRig boot(&store);
+    boot.app.restore(st, boot.t, st.clockMs);
+    CHECK(boot.at("screen=memo:3/9 page=2/3 overlay=none kb=off"));
+  }
+  {
+    // Preferences > Storage, a placeholder app, and a launcher page past
+    // the last.
+    Rig r;
+    ResumeState st;
+    st.screen = 3;
+    st.prefsPanel = 3;
+    st.clockMs = kDefaultClockSeconds * 1000;
+    r.app.restore(st, r.t, st.clockMs);
+    CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
+    st.screen = 4;
+    st.placeholder = static_cast<uint8_t>(AppId::Weather);
+    r.app.restore(st, r.t, st.clockMs);
+    CHECK(r.at("screen=app:Weather"));
+    st.screen = 0;
+    st.launcherPage = 9;
+    r.app.restore(st, r.t, st.clockMs);
+    CHECK(r.at("screen=launcher page=2/2 overlay=none"));
+  }
+  {
+    // The Auto-sleep picker on a fresh Preferences, as the simulator
+    // shows it before a choice.
+    Rig r;
+    r.tap(kCell(0), kRow(3));
+    r.after();
+    CHECK(r.tap(320, 272) == Refresh::Fast);
+    CHECK(logged("ui: popup open kind=auto_sleep control=0"));
+    renderBoth(r.app, r.t, "auto-sleep-picker");
+    // 10 minutes: two rows below 2 minutes.
+    r.tap(320, 272 + 15 + 60 * 2);
+    CHECK(r.app.settings().autoSleepMinutes == 10);
+    renderBoth(r.app, r.t, "prefs-general-10-minutes");
+  }
+}
+
 // A keypress on the cursor's line redraws only that line's band, in both
 // render modes, and leaves the screen equal to a whole draw byte for byte
 // (MemoRig::show checks every draw). Tall and deep glyphs, a wrap, shift,
@@ -1788,6 +1966,7 @@ int main(int argc, char** argv) {
   test_memo_reading_and_paging();
   test_memo_typing();
   test_memo_new_and_delete();
+  test_sleep();
   test_queued_keypresses();
   test_line_redraw();
   test_render_modes();

@@ -43,4 +43,6 @@ class EInkDisplay {
   void copyGrayscaleBuffers(const uint8_t* lsbBuffer, const uint8_t* msbBuffer);
   void displayGrayBuffer(bool turnOffScreen = false, const unsigned char* lut = nullptr, bool factoryMode = false);
   void cleanupGrayscaleBuffers(const uint8_t* bwBuffer);
+  // The controller's own deep sleep, before the chip's: nothing to model.
+  void deepSleep() {}
 };

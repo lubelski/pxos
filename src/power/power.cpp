@@ -1,0 +1,177 @@
+#include "power.h"
+
+#include <cstdio>
+#include <cstring>
+
+#include "../ui/clock.h"
+
+namespace power {
+
+namespace {
+
+constexpr uint8_t kMagic[4] = {'X', '4', 'S', 'L'};
+constexpr uint8_t kVersion = 1;
+// App screens and Preferences panels (ui::App's enums), and ui::kAppCount.
+constexpr uint8_t kScreenCount = 5;
+constexpr uint8_t kPanelCount = 4;
+constexpr uint8_t kAppCount = 23;
+
+uint32_t crc32(const uint8_t* p, size_t n) {
+  uint32_t c = 0xFFFFFFFFu;
+  for (size_t i = 0; i < n; ++i) {
+    c ^= p[i];
+    for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+  }
+  return c ^ 0xFFFFFFFFu;
+}
+
+void put(uint8_t* out, size_t& i, uint64_t v, int bytes) {
+  for (int b = 0; b < bytes; ++b) out[i++] = static_cast<uint8_t>(v >> (8 * b));
+}
+uint64_t get(const uint8_t* in, size_t& i, int bytes) {
+  uint64_t v = 0;
+  for (int b = 0; b < bytes; ++b) v |= static_cast<uint64_t>(in[i++]) << (8 * b);
+  return v;
+}
+
+bool bcd(uint8_t v, int& out) {
+  const int hi = v >> 4, lo = v & 0x0F;
+  if (hi > 9 || lo > 9) return false;
+  out = hi * 10 + lo;
+  return true;
+}
+
+}  // namespace
+
+const char* causeName(Cause c) { return c == Cause::Auto ? "auto" : "button"; }
+const char* stageName(Stage s) { return s == Stage::Deep ? "deep" : "light"; }
+const char* pressName(Press p) {
+  switch (p) {
+    case Press::None:
+      return "none";
+    case Press::Short:
+      return "short";
+    case Press::Long:
+      return "long";
+  }
+  return "?";
+}
+
+Press PowerButton::update(bool raw, uint32_t nowMs, uint32_t& heldMs) {
+  heldMs = 0;
+  if (raw != raw_) {
+    raw_ = raw;
+    rawSince_ = nowMs;
+  }
+  if (nowMs - rawSince_ < kPowerDebounceMs) return Press::None;
+  const bool down = raw_;
+  if (ignoring_) {
+    if (!down) ignoring_ = false;
+    down_ = down;
+    return Press::None;
+  }
+  if (down == down_) return Press::None;
+  down_ = down;
+  if (down) {
+    // When it went down, not when the debounce ended.
+    since_ = rawSince_;
+    return Press::None;
+  }
+  heldMs = rawSince_ - since_;
+  return heldMs >= kLongPressMs ? Press::Long : Press::Short;
+}
+
+bool AutoSleep::due(uint32_t nowMs, int minutes, bool held) const {
+  if (minutes <= 0 || held) return false;
+  return idleMs(nowMs) >= static_cast<uint32_t>(minutes) * 60000u;
+}
+
+bool decodeClockChip(const uint8_t regs[kClockChipRegisters], int64_t& seconds) {
+  if (regs[0x00] & 0x20) return false;  // STOP: the clock is stopped
+  if (regs[0x02] & 0x80) return false;  // VL: the supply dropped, the time may be wrong
+  ui::DateTime t{};
+  int yy = 0;
+  const bool ok = bcd(regs[0x02] & 0x7F, t.second) && bcd(regs[0x03] & 0x7F, t.minute) &&
+                  bcd(regs[0x04] & 0x3F, t.hour) && bcd(regs[0x05] & 0x3F, t.day) &&
+                  bcd(regs[0x07] & 0x1F, t.month) && bcd(regs[0x08], yy);
+  if (!ok) return false;
+  t.year = 2000 + yy;
+  if (t.month < 1 || t.month > 12 || t.day < 1 || t.day > ui::daysInMonth(t.year, t.month) || t.hour > 23 ||
+      t.minute > 59 || t.second > 59)
+    return false;
+  seconds = ui::toSeconds(t);
+  return true;
+}
+
+void formatClockChip(bool valid, int64_t seconds, char* out, size_t len) {
+  if (!valid) {
+    std::snprintf(out, len, "none");
+    return;
+  }
+  const ui::DateTime t = ui::fromSeconds(seconds);
+  std::snprintf(out, len, "%04d-%02d-%02dT%02d:%02d:%02d", t.year, t.month, t.day, t.hour, t.minute, t.second);
+}
+
+Slept sleptFor(bool chipAtSleepOk, int64_t chipAtSleep, bool chipNowOk, int64_t chipNow, uint64_t timerAtSleepUs,
+               uint64_t timerNowUs) {
+  const int64_t timer = timerNowUs >= timerAtSleepUs ? static_cast<int64_t>((timerNowUs - timerAtSleepUs) / 1000u) : 0;
+  if (chipAtSleepOk && chipNowOk) {
+    const int64_t chip = (chipNow - chipAtSleep) * 1000;
+    if (chip >= 0 && chip <= 2 * timer + 120000) return {chip, "chip"};
+  }
+  return {timer, "timer"};
+}
+
+void encodeSleepRecord(const SleepRecord& r, uint8_t out[kSleepRecordBytes]) {
+  size_t i = 0;
+  std::memcpy(out, kMagic, 4);
+  i += 4;
+  out[i++] = kVersion;
+  out[i++] = r.app.screen;
+  out[i++] = r.app.launcherPage;
+  out[i++] = r.app.memosPage;
+  out[i++] = r.app.prefsPanel;
+  out[i++] = r.app.placeholder;
+  put(out, i, r.app.memoId, 4);
+  put(out, i, r.app.memoPage, 2);
+  put(out, i, static_cast<uint64_t>(r.app.clockMs), 8);
+  out[i++] = static_cast<uint8_t>(r.cause);
+  out[i++] = r.chipOk ? 1 : 0;
+  put(out, i, static_cast<uint64_t>(r.chipSeconds), 8);
+  put(out, i, r.timerUs, 8);
+  out[i++] = static_cast<uint8_t>(r.battery);
+  put(out, i, crc32(out, i), 4);
+}
+
+bool decodeSleepRecord(const uint8_t* in, size_t len, SleepRecord& out) {
+  if (!in || len != kSleepRecordBytes || std::memcmp(in, kMagic, 4) != 0 || in[4] != kVersion) return false;
+  size_t c = kSleepRecordBytes - 4;
+  if (get(in, c, 4) != crc32(in, kSleepRecordBytes - 4)) return false;
+  SleepRecord r;
+  size_t i = 5;
+  r.app.screen = in[i++];
+  r.app.launcherPage = in[i++];
+  r.app.memosPage = in[i++];
+  r.app.prefsPanel = in[i++];
+  r.app.placeholder = in[i++];
+  r.app.memoId = static_cast<uint32_t>(get(in, i, 4));
+  r.app.memoPage = static_cast<uint16_t>(get(in, i, 2));
+  r.app.clockMs = static_cast<int64_t>(get(in, i, 8));
+  const uint8_t cause = in[i++];
+  const uint8_t chipOk = in[i++];
+  r.chipSeconds = static_cast<int64_t>(get(in, i, 8));
+  r.timerUs = get(in, i, 8);
+  r.battery = static_cast<int8_t>(in[i++]);
+  if (r.app.screen >= kScreenCount || r.app.prefsPanel >= kPanelCount || r.app.placeholder >= kAppCount ||
+      cause > static_cast<uint8_t>(Cause::Auto) || chipOk > 1 || r.battery < -1 || r.battery > 100)
+    return false;
+  if (r.app.clockMs < 0) return false;
+  const ui::DateTime t = ui::fromSeconds(r.app.clockMs / 1000);
+  if (t.year < ui::kMinYear || t.year > ui::kMaxYear) return false;
+  r.cause = static_cast<Cause>(cause);
+  r.chipOk = chipOk == 1;
+  out = r;
+  return true;
+}
+
+}  // namespace power

@@ -1,0 +1,229 @@
+// The board's side of sleep on the X4 Pro (board.h). Every pin comes from
+// FreeInk's XTEINK_X4_PRO profile through BoardConfig::ACTIVE:
+//   - the power button: input.power, GPIO3, active-low (pressed reads LOW);
+//   - the touch controller's rail: touch.powerEnable, GPIO2, active-low;
+//   - the card's rail: sd.powerEnable, GPIO5, active-low;
+//   - the master peripheral rail: power.latch0, GPIO1, held HIGH;
+//   - the charger's STAT line: batteryChargeStatus, GPIO21, HIGH while
+//     charging (batteryChargeStatusActiveHigh);
+//   - the clock chip (sensors.rtcAddr, 0x51) and the gauge
+//     (batteryGauge.gaugeAddr, 0x63) on the touch controller's I2C bus.
+// docs/power.md gives the lines of BoardConfig.h these come from.
+
+#include "board.h"
+
+#include <Arduino.h>
+#include <BoardConfig.h>
+#include <Wire.h>
+
+#include "driver/gpio.h"
+#include "driver/rtc_io.h"
+#include "esp_rtc_time.h"
+#include "esp_sleep.h"
+#include "esp_system.h"
+
+#include "power.h"
+
+namespace power::board {
+
+namespace {
+
+// RTC_DATA_ATTR memory is kept through deep sleep and set again from the
+// image on every other boot, so a record found here is from the last sleep.
+RTC_DATA_ATTR uint8_t retained[kSleepRecordBytes];
+RTC_DATA_ATTR uint8_t retainedLen;
+
+void startWire() {
+  // InputManager starts Wire on these pins for the touch controller; a
+  // second begin() on a started bus does nothing.
+  const BoardConfig::SensorsConfig& s = BoardConfig::ACTIVE.sensors;
+  Wire.begin(s.i2cSda, s.i2cScl, s.i2cHz);
+  Wire.setTimeOut(10);
+}
+
+bool readRegisters(uint8_t addr, uint8_t reg, uint8_t* out, size_t n) {
+  if (addr == 0) return false;
+  startWire();
+  Wire.beginTransmission(addr);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false;
+  const size_t got = Wire.requestFrom(addr, static_cast<uint8_t>(n), static_cast<uint8_t>(true));
+  if (got != n) {
+    while (Wire.available()) Wire.read();
+    return false;
+  }
+  for (size_t i = 0; i < n; ++i) out[i] = static_cast<uint8_t>(Wire.read());
+  return true;
+}
+
+// Drives a rail's enable to its off level and holds it there through
+// sleep. Both rails here are active-low, so off is HIGH.
+void holdOff(int8_t pin, bool activeHigh) {
+  if (pin < 0) return;
+  const auto g = static_cast<gpio_num_t>(pin);
+  gpio_hold_dis(g);
+  pinMode(pin, OUTPUT);
+  digitalWrite(pin, activeHigh ? LOW : HIGH);
+  gpio_hold_en(g);
+}
+
+}  // namespace
+
+const char* resetReason() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:
+      return "poweron";
+    case ESP_RST_DEEPSLEEP:
+      return "deepsleep";
+    case ESP_RST_SW:
+      return "sw";
+    case ESP_RST_USB:
+      return "usb";
+    case ESP_RST_PANIC:
+      return "panic";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+      return "wdt";
+    case ESP_RST_BROWNOUT:
+      return "brownout";
+    default:
+      return "other";
+  }
+}
+
+bool wokeFromDeepSleep() { return esp_reset_reason() == ESP_RST_DEEPSLEEP; }
+
+void releaseSleepPins() {
+  const int8_t pin = BoardConfig::ACTIVE.input.power;
+  if (pin < 0) return;
+  rtc_gpio_hold_dis(static_cast<gpio_num_t>(pin));
+  rtc_gpio_deinit(static_cast<gpio_num_t>(pin));
+}
+
+bool powerButtonDown() {
+  const BoardConfig::InputPins& in = BoardConfig::ACTIVE.input;
+  if (in.power < 0) return false;
+  return digitalRead(in.power) == (in.powerActiveHigh ? HIGH : LOW);
+}
+
+bool charging() {
+  const int8_t pin = BoardConfig::ACTIVE.batteryChargeStatus;
+  if (pin < 0) return false;
+  static bool configured = false;
+  if (!configured) {
+    // The stock firmware reads it with no pull (the profile's comment).
+    pinMode(pin, BoardConfig::ACTIVE.batteryChargeStatusActiveHigh ? INPUT : INPUT_PULLUP);
+    configured = true;
+  }
+  return digitalRead(pin) == (BoardConfig::ACTIVE.batteryChargeStatusActiveHigh ? HIGH : LOW);
+}
+
+int batteryPercent() {
+  // The CW2017's state of charge, in whole percent, is register 0x04 (the
+  // profile's comment on batteryGauge).
+  uint8_t soc = 0;
+  if (!readRegisters(BoardConfig::ACTIVE.batteryGauge.gaugeAddr, 0x04, &soc, 1)) return -1;
+  return soc <= 100 ? soc : -1;
+}
+
+bool readClockChip(int64_t& seconds) {
+  uint8_t regs[kClockChipRegisters];
+  if (!readRegisters(BoardConfig::ACTIVE.sensors.rtcAddr, 0x00, regs, sizeof(regs))) return false;
+  return decodeClockChip(regs, seconds);
+}
+
+uint64_t timerUs() { return esp_rtc_get_time_us(); }
+
+void saveRecord(const uint8_t* bytes, size_t len) {
+  if (len > sizeof(retained)) len = 0;
+  memcpy(retained, bytes, len);
+  retainedLen = static_cast<uint8_t>(len);
+}
+
+bool loadRecord(uint8_t* bytes, size_t len) {
+  if (retainedLen != len || len > sizeof(retained)) return false;
+  memcpy(bytes, retained, len);
+  return true;
+}
+
+void clearRecord() {
+  memset(retained, 0, sizeof(retained));
+  retainedLen = 0;
+}
+
+void railsOff() {
+  const BoardConfig::TouchConfig& t = BoardConfig::ACTIVE.touch;
+  // The touch controller's reset and interrupt lines stop being driven
+  // before its rail goes off, so they do not feed it through its pins.
+  if (t.reset >= 0) pinMode(t.reset, INPUT);
+  if (t.irq >= 0) pinMode(t.irq, INPUT);
+  holdOff(t.powerEnable, t.powerEnableActiveHigh);
+  holdOff(BoardConfig::ACTIVE.sd.powerEnable, BoardConfig::ACTIVE.sd.powerActiveHigh);
+}
+
+const char* wakeName(Wake w) {
+  switch (w) {
+    case Wake::Button:
+      return "button";
+    case Wake::Timer:
+      return "timer";
+    case Wake::Other:
+      return "other";
+  }
+  return "?";
+}
+
+Wake lightSleep(uint32_t ms) {
+  const auto button = static_cast<gpio_num_t>(BoardConfig::ACTIVE.input.power);
+  const bool activeHigh = BoardConfig::ACTIVE.input.powerActiveHigh;
+  // The master rail stays on through sleep. holdPowerRails() releases the
+  // hold at the next boot.
+  if (BoardConfig::ACTIVE.power.latch0 >= 0) gpio_hold_en(static_cast<gpio_num_t>(BoardConfig::ACTIVE.power.latch0));
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  // A level, not an edge: the edge detector is not clocked in light sleep.
+  gpio_wakeup_enable(button, activeHigh ? GPIO_INTR_HIGH_LEVEL : GPIO_INTR_LOW_LEVEL);
+  esp_sleep_enable_gpio_wakeup();
+  const uint64_t start = esp_rtc_get_time_us();
+  const uint64_t span = static_cast<uint64_t>(ms) * 1000u;
+  Wake wake = Wake::Timer;
+  for (;;) {
+    const uint64_t gone = esp_rtc_get_time_us() - start;
+    if (gone >= span) break;
+    esp_sleep_enable_timer_wakeup(span - gone);
+    esp_light_sleep_start();
+    const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+    if (cause == ESP_SLEEP_WAKEUP_GPIO) {
+      wake = Wake::Button;
+      break;
+    }
+    if (cause == ESP_SLEEP_WAKEUP_TIMER) break;
+    // Anything else: back to sleep for the time that is left.
+  }
+  gpio_wakeup_disable(button);
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  if (BoardConfig::ACTIVE.power.latch0 >= 0) gpio_hold_dis(static_cast<gpio_num_t>(BoardConfig::ACTIVE.power.latch0));
+  return wake;
+}
+
+void deepSleep() {
+  const auto button = static_cast<gpio_num_t>(BoardConfig::ACTIVE.input.power);
+  const bool activeHigh = BoardConfig::ACTIVE.input.powerActiveHigh;
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  // The button's pull, kept by the RTC domain while the chip sleeps.
+  rtc_gpio_init(button);
+  rtc_gpio_set_direction(button, RTC_GPIO_MODE_INPUT_ONLY);
+  if (activeHigh) {
+    rtc_gpio_pullup_dis(button);
+    rtc_gpio_pulldown_en(button);
+  } else {
+    rtc_gpio_pulldown_dis(button);
+    rtc_gpio_pullup_en(button);
+  }
+  esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+  esp_sleep_enable_ext1_wakeup_io(1ULL << button, activeHigh ? ESP_EXT1_WAKEUP_ANY_HIGH : ESP_EXT1_WAKEUP_ANY_LOW);
+  if (BoardConfig::ACTIVE.power.latch0 >= 0) gpio_hold_en(static_cast<gpio_num_t>(BoardConfig::ACTIVE.power.latch0));
+  esp_deep_sleep_start();
+}
+
+}  // namespace power::board

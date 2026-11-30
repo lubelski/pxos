@@ -28,6 +28,7 @@
 #include "icons.h"
 #include "keyboard.h"
 #include "memos.h"
+#include "resume.h"
 #include "settings.h"
 #include "storage.h"
 #include "text.h"
@@ -101,10 +102,31 @@ class App {
   // they change, memos when they are left.
   bool restartRequested() const { return restartRequested_; }
 
+  // --- Sleep (docs/power.md) ---
+  // The organizer's clock, in ms since 2000-01-01.
+  int64_t clockMs(uint32_t nowMs) const;
+  // Before the device sleeps: a memo being typed is saved as Done saves
+  // it, and stays open with the keyboard closed (an empty one is thrown
+  // away, back to the list, as Done does); any menu, popup or dialog
+  // closes. Until wake(), draw() shows the sleep screen: the time it went
+  // to sleep, `batteryPercent` (-1 when not read), and how to wake it.
+  void sleep(uint32_t nowMs, int batteryPercent);
+  bool asleep() const { return asleep_; }
+  // Back from light sleep, with the clock at `clockMs`: the screen it went
+  // to sleep on. Asks for a full refresh. The clock is not saved.
+  Refresh wake(uint32_t nowMs, int64_t clockMs);
+  // Where it is, for the sleep record (resume.h).
+  ResumeState resumeState(uint32_t nowMs) const;
+  // After a deep sleep, on the App made at boot: back to the screen in `r`,
+  // as far as it still exists (a memo deleted since opens the list), with
+  // the clock at `clockMs`. The keyboard is closed. Draw it with a full
+  // refresh.
+  void restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs);
+
  private:
   enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder };
   enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart };
-  enum class PopupKind : uint8_t { Category, PrefsPanel, AutoOff, Button, TextOption };
+  enum class PopupKind : uint8_t { Category, PrefsPanel, AutoSleep, Button, TextOption };
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage };
 
   // Screen-level actions shared by the bar, the menus, and the controls.
@@ -163,6 +185,10 @@ class App {
   void drawSetTime(Surface& s) const;
   void drawSetDate(Surface& s) const;
   void drawAlert(Surface& s) const;
+  void drawSleep(Surface& s) const;
+  // Sets the clock, in ms since 2000, without saving it (a wake; Set Time
+  // and Set Date save).
+  void setClockAt(int64_t clockMs, uint32_t nowMs);
 
   // Memos. The memo on screen is a draft (draft_) until it is committed:
   // on closing the keyboard and on leaving the memo.
@@ -227,6 +253,10 @@ class App {
   const char* alertBody_ = "";
 
   bool restartRequested_ = false;
+
+  bool asleep_ = false;
+  int64_t sleepClock_ = 0;  // the clock when it went to sleep, in seconds
+  int sleepBattery_ = -1;
 
   int pressedCell_ = -1;  // launcher cell shown inverted, opening next
   int closesSinceFull_ = 0;  // overlays closed since the last full refresh (boot is one)
