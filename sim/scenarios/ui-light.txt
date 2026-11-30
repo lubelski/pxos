@@ -1,15 +1,13 @@
-# Preferences > Light, the Panel picker's sixth panel. Light On lights both
+# Preferences > Light, from the index's Device section. Light On lights both
 # strings at the middle steps, Brightness 5 the brightest, Warmth Warmest
 # the warm string alone, each at once. sim_test.sh counts the model's
 # light lines. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: light on=0 brightness=3 warmth=3 cool_duty=0 warm_duty=0 full=1023 permille=0 ok=1 why=boot$
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,509
-0:WAIT:^ui: shown screen=prefs:general .*n=3 
-200:TAP:420,26
-0:WAIT:^ui: popup open kind=prefs_panel
-700:TAP:400,335
-0:WAIT:^ui: popup choose="Light"
+0:WAIT:^ui: shown screen=prefs:index .*n=3 
+200:TAP:300,111
+0:WAIT:^ui: prefs panel=light from=index
 0:WAIT:^ui: shown screen=prefs:light page=1/1 overlay=none 
 0:SHOT:prefs-light.png
 # Light: its list opens with Off over the row (top 75), On below it.

@@ -424,7 +424,8 @@ format any more.
 - The Keyboard slot on the launcher, the list and Preferences: the screen
   shrinks above the keys. On the launcher a letter jumps to the page of the
   first app with that letter; on the list, a letter starts a memo; in
-  Preferences, keys do nothing and Down scrolls the Buttons panel.
+  Preferences, keys do nothing, the index's six names stay where they
+  were, and Down scrolls the Buttons panel.
 - Done with the keyboard up: the list, on the memo's page. The Keyboard
   slot instead closes the keyboard and stays in the memo.
 - Done, then reset the device: the edit is still there.

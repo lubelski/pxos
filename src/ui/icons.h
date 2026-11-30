@@ -58,7 +58,9 @@ constexpr Arrow keyboardArrow(Orientation held, bool open) {
 // held. Menu, Full refresh and Rotation are the drawings the owner chose on
 // the Figma page "Prefs index" (2026-11-30); they show what the action
 // does, not a sign for it.
-void drawHomeIcon(Surface& s, float cx, float cy);
+// Home: the launcher's grid under a small roof, the grid shaped as the
+// launcher is when held as `held`: tall upright (4 x 5), wide turned (6 x 3).
+void drawHomeIcon(Surface& s, float cx, float cy, Orientation held = Orientation::Upright);
 // Menu: the menu bar, solid, and its list hanging from it.
 void drawMenuIcon(Surface& s, float cx, float cy);
 // Keyboard: the keyboard, and a chevron on the side it moves toward the

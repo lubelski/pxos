@@ -36,6 +36,9 @@ int titleTabWidth(const char* title);
 // The picker at the right of the title row ("▾ All"). Returns its hit area.
 Rect titlePicker(Surface& s, const char* value, Size area = kUprightArea);
 Rect titlePickerRect(const char* value, Size area = kUprightArea);
+// A value alone at the right of the title row, where a picker's value sits,
+// with no chevron and no tap: Preferences' panel name.
+void titleValue(Surface& s, const char* value, Size area = kUprightArea);
 
 // --- Device bar -------------------------------------------------------------
 

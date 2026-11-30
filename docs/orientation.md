@@ -54,12 +54,18 @@ starts after it; the area is drawn as right edge up, 80 px across.
   above New, 6 lines of a memo above Done and Details. Lines are 676 px
   long, so fewer wrap. New, Done and Details keep their place at the lower
   left.
-- **Preferences** keeps each panel's upright layout, 480 px wide, centered
-  in the area (120 px across). A panel taller than the area (Buttons, Text)
-  has two pages, its top and its bottom, which Up and Down turn between, as
-  it does above the keyboard. Storage, taller still, has three: each page
-  moves it up by the window less a row, and the last shows its bottom
-  ([storage.md](storage.md#preferences--storage)).
+- **Preferences' index** lists the panels three to a line, in columns
+  232 px apart from x 24, under the same section headings as upright,
+  ruled to 16 px from the bar ([launcher.md](launcher.md#preferences-index)).
+- **Preferences' panels** keep their upright layout, 480 px wide, centered
+  in the area (120 px across), with Done at the form's lower left, 72 px
+  above the area's bottom. A panel shows through a window from the title
+  row to 8 px above Done (y 400); one taller than that (General, Buttons,
+  Text) has two pages, which Up and Down turn between, as it does above
+  the keyboard. Storage, taller still, has three: each page moves it up by
+  the window less a row, and the last shows its bottom
+  ([storage.md](storage.md#preferences--storage)). Before Done, General
+  fitted the area whole.
 - **Popups** too tall for the area are laid out in two columns, filled
   down the first: the Buttons panel's ten actions.
 - **Dialogs and alerts** keep their upright size and are centered in the
@@ -92,7 +98,9 @@ Turned, the keyboard opens as a strip of keys beside the bar (design row
 - **The screen beside it** lays out in the 468 px left, keeping the full
   height: a memo shows 6 lines above Done and Details, 424 px long; the
   title row and its picker end at the strip; the launcher shows 4 across
-  and 3 rows; Preferences' 480 px form is drawn 6 px to the left.
+  and 3 rows; Preferences' 480 px form is drawn 6 px to the left; its
+  index keeps three names to a line in columns 152 px apart from x 12, so
+  no name changes line.
 - **Taps** on the strip type, on any screen, as the keyboard below does
   upright: the launcher jumps to an app's letter, the Memos list starts a
   memo. With a menu, popup or dialog open, a tap on the strip is a tap
@@ -142,9 +150,17 @@ side, upright and turned.
 - **Full refresh** draws the screen caught mid-flash: a page with its
   top-left half solid and the rest still showing three lines. It pictures
   the screen, so it is the same held any way.
-- **The others** (Home, Up, Down, Scroll, Light, the time) are unchanged:
-  none moves anything, or its arrow already means up and down as the
-  reader sees them.
+- **Home** is the launcher's grid under a small roof (page "Prefs index",
+  row R2-3, "Proposed B": the roof in the tiles' 3 px), shaped as the
+  launcher is held: upright 4 tiles across and 5 down, a tall house;
+  turned 6 across and 3 down, a wide one. The owner on the drawing: "this
+  is cute. becomes a tall house in portrait" (2026-11-30). Each tile is a
+  7 x 7 ring of 3 px, 10 px apart; the roof's eaves overhang the grid by
+  3.5 px and its rise is 10 px upright, 12 px over the wider grid turned.
+  It replaced a house outline.
+- **The others** (Up, Down, Scroll, Light, the time) are unchanged: none
+  moves anything, or its arrow already means up and down as the reader
+  sees them.
 
 The bar redraws only with the whole screen: opening or closing the
 keyboard and every turn redraw it, and a keypress that redraws only the
@@ -228,6 +244,12 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
 
 - **The scroll bar's middle** is 12 px in from the area's right edge, as
   upright (x 708). The design draws it at x 704.
+- **Home's grid** has the launcher's shape held each way (4 x 5 upright,
+  6 x 3 turned), the coordinator's reading of the owner's "becomes a tall
+  house in portrait"; the page draws one 3 x 2 grid with tiles 13 px apart.
+  Twenty tiles that far apart would not fit the slot, so they are 10 px
+  apart, 3 px gaps the strokes' width. Another reading, a 2 x 3 grid
+  upright and 3 x 2 turned, would keep the drawing's spacing.
 - **Preferences turned** is drawn as the upright form, centered, as the
   design's General panel is; the design does not draw the other panels
   turned. A panel taller than 480 px pages in two.
@@ -250,6 +272,13 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
 ## To try on the device
 
 None of this has been seen on the X4 Pro.
+
+- Home in a bar slot, upright and turned: that the grid under its roof
+  reads as Home at arm's length, tall upright and wide turned, and that
+  the 1 px holes in its tiles do not fill in or flicker after fast
+  refreshes.
+- Preferences' index turned and beside the strip: three names to a line,
+  each name easy to hit at 232 x 40 px (152 x 40 beside the strip).
 
 - Turn to Right edge up from Preferences, hold the device with its right
   edge up, and check that the screen reads upright and taps land where the

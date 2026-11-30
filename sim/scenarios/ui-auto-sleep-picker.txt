@@ -5,6 +5,10 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,509
 0:WAIT:^ui: open app=Prefs
+0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none 
+# The index: General.
+200:TAP:80,111
+0:WAIT:^ui: prefs panel=general from=index
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none 
 0:SHOT:prefs-general-auto-sleep.png
 # The popup opens with 2 minutes over the row: 1 minute is one row up.

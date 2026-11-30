@@ -4,23 +4,21 @@
 # x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,509
-0:WAIT:^ui: shown screen=prefs:general .*n=3 
-200:TAP:420,26
-0:WAIT:^ui: popup open kind=prefs_panel
-700:TAP:400,95
-0:WAIT:^ui: popup choose="Buttons"
-0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
+0:WAIT:^ui: shown screen=prefs:index .*n=3 
+200:TAP:80,223
+0:WAIT:^ui: prefs panel=buttons from=index
+0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
 # Bar slot 1's list: the ten actions, 612 px, stopping 8 px above the bar,
 # from 100.
 200:TAP:320,260
 0:WAIT:^ui: popup open kind=button control=2
-0:WAIT:^ui: shown .*overlay=popup refresh=fast n=6 
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=5 
 0:SHOT:button-popup.png
 # Slot 1 to Keyboard, the third row (40 + 6 + 120): slot 2 keeps its
 # Keyboard too. Nothing swaps.
 200:TAP:320,196
 0:WAIT:^ui: popup choose="Keyboard"
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=7 
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=6 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 0:SHOT:prefs-buttons-duplicate.png
 # The bar shows it at once: slot 1 is a second Keyboard, which opens the
@@ -28,10 +26,10 @@
 700:TAP:48,760
 0:WAIT:^ui: bar slot=1 action="Keyboard"
 0:WAIT:^ui: keyboard open screen=prefs:buttons
-0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none kb=letters refresh=fast n=8 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none kb=letters refresh=fast n=7 
 200:TAP:48,760
 0:WAIT:^ui: keyboard close why=keyboard_button
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=9 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=8 
 # The bottom button has the only Home. Its list stops 8 px above the bar,
 # from 40: Menu is at 106 to 166. Choosing it is refused with an alert.
 200:TAP:320,540
@@ -40,49 +38,52 @@
 0:WAIT:^ui: popup choose="Menu"
 0:WAIT:^ui: buttons keep_home control=8
 0:WAIT:^ui: alert open title="Buttons"
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=alert refresh=fast n=11 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=alert refresh=fast n=10 
 0:SHOT:buttons-keep-home.png
-# The fourth close since Preferences opened: a fast refresh.
+# The third close since Preferences opened: a fast refresh.
 200:TAP:110,660
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=12 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=11 
 # Home on slot 5 first (the list from 40: Home is at 46), then the bottom
 # button may take Menu.
 200:TAP:320,484
 0:WAIT:^ui: popup open kind=button control=6
 1700:TAP:320,76
 0:WAIT:^ui: popup choose="Home"
-# The fifth close: a full refresh.
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=14 
+# The fourth close: fast.
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=13 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 1700:TAP:320,540
 0:WAIT:^ui: popup open kind=button control=8
 700:TAP:320,136
 0:WAIT:^ui: popup choose="Menu"
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=16 
+# The fifth close: a full refresh.
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=15 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 0:SHOT:prefs-buttons-home-on-slot-5.png
-# Slot 3 to Nothing (the list from 40: Nothing is at 46 + 360). A blank slot ignores taps: no refresh.
-700:TAP:320,372
+# Slot 3 to Nothing (the list from 40: Nothing is at 46 + 360), after
+# the full refresh. A blank slot ignores taps: no refresh.
+1700:TAP:320,372
 0:WAIT:^ui: popup open kind=button control=4
 700:TAP:320,436
 0:WAIT:^ui: popup choose="Nothing"
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=18 
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=17 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 700:TAP:240,760
 0:WAIT:^ui: bar slot=3 action="Nothing"
 # The bottom button now opens and closes the menu.
 700:HOME
 0:WAIT:^ui: key bottom action="Menu"
-0:WAIT:^ui: shown .*overlay=menu refresh=fast n=19 
+0:WAIT:^ui: shown .*overlay=menu refresh=fast n=18 
 200:HOME
 0:WAIT:^ui: close overlay=menu why=menu_button
-0:WAIT:^ui: shown .*overlay=none refresh=fast n=20 
-# Default brings back the shipped arrangement: Home on the bottom button.
-200:TAP:90,676
+0:WAIT:^ui: shown .*overlay=none refresh=fast n=19 
+# Default, beside Done, brings back the shipped arrangement: Home on the
+# bottom button.
+200:TAP:237,676
 0:WAIT:^ui: buttons default changed=1
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=21 
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=20 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 700:HOME
 0:WAIT:^ui: key bottom action="Home"
-0:WAIT:^ui: shown screen=launcher .*refresh=full n=22 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=21 
 0:QUIT

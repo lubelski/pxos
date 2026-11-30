@@ -218,7 +218,7 @@ Restart… ([storage.md](storage.md#preferences--storage)).
   logging `ui: restart requested` and `ui: restart`. It is on this panel,
   beside the storage it is most often wanted for: after "Storage can't be
   read" or a card put in, a restart is the first thing to try. It is not
-  in the panel picker, which lists only panels. The clock goes back
+  on Preferences' index, which lists only panels. The clock goes back
   because the organizer does not read the clock chip yet: it keeps the
   time last set in Preferences.
 

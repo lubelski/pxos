@@ -8,20 +8,19 @@
 # are added here: the host tests cover the rest.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,509
-0:WAIT:^ui: shown screen=prefs:general .*n=3 
-200:TAP:420,26
-0:WAIT:^ui: popup open kind=prefs_panel
-700:TAP:400,95
-0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
+0:WAIT:^ui: shown screen=prefs:index .*n=3 
+200:TAP:80,223
+0:WAIT:^ui: prefs panel=buttons from=index
+0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
 # Bar slots, the first row: 5 over it would put the list above the screen,
 # so it starts at 4. "6" is the third item, 130 to 190.
 200:TAP:260,92
 0:WAIT:^ui: popup open kind=bar_slots control=0
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=popup refresh=fast n=6 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=popup refresh=fast n=5 
 0:SHOT:bar-slots-popup.png
 700:TAP:300,160
 0:WAIT:^ui: popup choose="6"
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=7 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=6 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 # Slot 6, the ninth row (top 528): the list from 40. Scroll, the eighth
 # action, is at 46 + 420.
@@ -29,27 +28,27 @@
 0:WAIT:^ui: popup open kind=button control=7
 700:TAP:320,496
 0:WAIT:^ui: popup choose="Scroll"
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=9 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=8 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 0:SHOT:bar-6-slots-scroll.png
 # The long memo, three pages.
 700:HOME
-0:WAIT:^ui: shown screen=launcher .*refresh=full n=10 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=9 
 200:TAP:285,378
-0:WAIT:^ui: shown screen=memos .*n=12 
+0:WAIT:^ui: shown screen=memos .*n=11 
 200:TAP:200,218
-0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=13 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=12 
 0:SHOT:memo-bar-scroll-6.png
 # A short flick down from slot 6, 760 to 772, as on the device, where the
 # screen's edge leaves a flick down little room: Down.
 200:FLICK:440,760,440,772,90
 0:WAIT:^ui: bar slot=6 action="Scroll"
 0:WAIT:^ui: flick slot=6 start=440,760 end=440,7[67][0-9] dy=[0-9]+ ms=[0-9]+ result=down reason=flick
-0:WAIT:^ui: shown screen=memo:3/9 page=2/3 .*n=14 
+0:WAIT:^ui: shown screen=memo:3/9 page=2/3 .*n=13 
 # A flick up that runs off the bar: it started on the slot, so Up.
 200:FLICK:440,775,440,600,150
 0:WAIT:^ui: flick slot=6 start=440,775 end=440,6[0-9][0-9] dy=-[0-9]+ ms=1[0-9][0-9] result=up reason=flick
-0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=15 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=14 
 # A tap on the upper half: Up, which on the first page moves nothing. A
 # slow drag does nothing.
 200:TAP:440,745
@@ -65,10 +64,9 @@
 200:TAP:150,26
 0:WAIT:^ui: menu open title=Options
 200:TAP:180,90
-0:WAIT:^ui: shown screen=prefs:general 
-200:TAP:420,26
-0:WAIT:^ui: popup open kind=prefs_panel
-700:TAP:400,95
+0:WAIT:^ui: shown screen=prefs:index 
+200:TAP:80,223
+0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none 
 200:TAP:260,92
 0:WAIT:^ui: popup open kind=bar_slots control=0

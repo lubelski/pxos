@@ -140,13 +140,13 @@ for mode in mono gray4; do
   runin $mode $bin ui-memo-prefs
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
-              launcher-menu-app prefs-general set-time prefs-text text-size-popup \
+              launcher-menu-app prefs-index prefs-general set-time prefs-text text-size-popup \
               text-rendering-popup prefs-text-edited launcher-labels-16-semibold-wide-hinted \
               button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \
               memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new \
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
               memo-keyboard-lowercase-shift launcher-keyboard launcher-keyboard-jump-w memos-keyboard \
-              prefs-keyboard-open prefs-buttons-keyboard prefs-buttons-keyboard-page2 bar-slots-popup \
+              prefs-index-keyboard prefs-buttons-keyboard prefs-buttons-keyboard-page2 bar-slots-popup \
               bar-6-slots-scroll memo-bar-full-refresh memos-menu-options memos-prefs \
               memos-prefs-font-popup memos-prefs-edited; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
@@ -209,22 +209,22 @@ runin window x4sim-window ui-turned-typing
 # change; two for an app opened from its icon. Every one in the background.
 count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 async_refreshes=9$' 1
 count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
-count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=16 async_refreshes=18$' 1
-count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13 async_refreshes=15$' 1
-count mono/ui-text.err 'quit full_refreshes=4 fast_refreshes=18 async_refreshes=22$' 1
+count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=15 async_refreshes=17$' 1
+count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
+count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
 count mono/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
-count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=19 async_refreshes=22$' 1
-count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=19 async_refreshes=22$' 1
+count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1
+count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1
 count mono/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=23 async_refreshes=24$' 1
 count mono/ui-memo-new-delete.err 'quit full_refreshes=2 fast_refreshes=29 async_refreshes=31$' 1
 # Full refresh: at boot, on leaving Preferences, then once from bar slot 3
 # and once from the left button, on the same screen.
-count mono/ui-full-refresh.err 'quit full_refreshes=4 fast_refreshes=11 async_refreshes=15$' 1
+count mono/ui-full-refresh.err 'quit full_refreshes=4 fast_refreshes=10 async_refreshes=14$' 1
 # Turned: at boot, on choosing Right edge up, and on going home.
-count mono/ui-turned.err 'quit full_refreshes=3 fast_refreshes=7 async_refreshes=10$' 1
+count mono/ui-turned.err 'quit full_refreshes=3 fast_refreshes=8 async_refreshes=11$' 1
 # Gray4 shows each frame as a 1-bit base plus one 4-level pass.
 count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 gray_passes=9$' 1
-count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13 gray_passes=15$' 1
+count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 gray_passes=16$' 1
 count gray4/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 gray_passes=20$' 1
 # The simulator's build id is a fixed "sim".
 count mono/ui-launcher.log '^ui: boot board=xteink_x4_pro controller=6 promoted=1 panel=800x480 render=mono settings=defaults build="sim"$' 1
@@ -339,7 +339,7 @@ count unreadable/ui-storage-unreadable.log '^ui: storage formatted' 0
 count unreadable/ui-storage-unreadable.log '^ui: memo saved' 0
 # Restart: the dialog's close is shown, then the device restarts.
 count mono/ui-restart.log '^ui: restart$' 1
-count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=9 async_refreshes=10$' 1
+count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=8 async_refreshes=9$' 1
 count persist/ui-restart.err ' restart ' 1
 
 # --- The power button, sleep and wake (docs/power.md) ------------------------
@@ -505,7 +505,7 @@ same gray4/prefs-light-on.png ui-gray4-prefs-light-on.png
 # The Light action on a bar slot: on, off, with no refresh for either.
 runin light x4sim ui-light-action
 same light/bar-light.png ui-mono-bar-light.png
-count light/ui-light-action.log '^ui: shown ' 8
+count light/ui-light-action.log '^ui: shown ' 7
 count light/ui-light-action.err ' light cool=184 warm=184 held=0$' 1
 
 # --- The record store and its card copy (docs/storage.md) --------------------

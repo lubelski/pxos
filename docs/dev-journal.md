@@ -2475,3 +2475,96 @@ Believed, needs the device: that the Mono dots read as a faint outline and
 not as noise after fast refreshes, that the Full refresh icon's lines stay
 apart from its solid half on the panel, and that the steady keyboard reads
 better than the old shift when the keyboard is opened and closed.
+
+## 2026-11-30: Preferences' index and a Home that is the launcher under a roof (branch `opus/prefs-index`)
+
+The owner reviewed two rounds on the Figma page "Prefs index" (file
+`52wsaxxVcZibSB6XjRVV3g`) and said of round 2: "just tiny tweaks. I say go
+for it." The rows built here are R2-1 and R2-2, the index upright and
+turned, Palm TX style ("the TX did headings for sections, and then about
+5 or so items in the section. two-wide in portrait, three-wide in
+landscape. no icon, no sub title"), and R2-3, Home as the launcher's grid
+under a small roof ("this is cute. becomes a tall house in portrait"). On
+a panel opened from the index: "keep `Preferences` in the upper left. put
+the sub page name on the right of the bar."
+[launcher.md](launcher.md#preferences-index) describes the index and
+[orientation.md](orientation.md#the-bars-arrows) the icon.
+
+**Decision: a table, laid out by a pure module.** `src/ui/prefs_index.h`
+takes a `PrefsCatalog` (sections in order, panels in any order with their
+section and panel number) and lays it out for a window: headings, names
+sorted within each section, lines of two or three, pages of whole lines.
+The App holds a pointer to the catalog (`organizerPrefsCatalog()` by
+default); the host tests give it an 18-name catalog, as the design filled
+it, to check that a long list fits upright, pages above the keyboard, and
+keeps its lines beside the strip. The Panel menu and each panel's title
+come from the same table, in the index's order.
+
+**Decision: Done is fixed at the panel's lower left, as a memo's is.**
+The design draws Done at General's lower left only. Putting it in each
+panel's form at y 648 would have left it off screen above the keyboard and
+turned, where the panels scroll; Done is how a panel is left now, so it
+stays on screen: 72 px above the area's bottom, or 56 px above the
+keyboard's rule, at the 480 px form's left. The Buttons and Text panels'
+Default moved into the same row, beside it. Each panel shows through a
+window that ends 8 px above Done. Upright with the keyboard closed every
+panel pages as before; above the keyboard and turned, General now takes
+two pages, and Buttons and Storage scroll a little further per page.
+
+**Decision: the index goes in the sleep record as the panel byte's top
+bit.** `ResumeState` gains `prefsIndex`, kept with the panel last open.
+The record stays 48 bytes at version 2: a record from before the index
+never sets the bit, and restores its panel as it did. A record with the
+bit and a panel number out of range is refused like any other.
+
+**Decision: Home's grid has the launcher's shape held each way.** The
+coordinator read "becomes a tall house in portrait" as the launcher's own
+grid, 4 x 5 upright and 6 x 3 turned. The row's drawing is one 3 x 2 grid
+of 7 px rings 13 px apart; twenty rings that far apart do not fit an
+80 px slot, so they are 10 px apart, their 3 px gaps the strokes' width.
+The roof is B's 3 px ("Proposed B: the tiles' weight"), overhanging the
+grid by 3.5 px, its rise 10 px over the tall grid and 12 px over the wide
+one so it still reads as a roof. Upright it stands 65 px tall, 7 px from
+the slot's top and bottom. Another reading of the owner's words, a 2 x 3
+grid upright and 3 x 2 turned, would keep the drawing's spacing; it is
+not built.
+
+**Decision: two new fonts.** The design's headings are Inter Bold 20 and
+its names Inter Regular 24, neither of which the firmware had in full
+ASCII, so `tools/fontgen.cpp` generates `kBold20` and `kRegular24`. The
+existing fonts' output is unchanged byte for byte. The firmware is
+1,181,008 bytes of app0's 2,097,152.
+
+**Departures from the drawings.**
+
+- Done is 130 x 56 px, as a memo's, where the design draws 112 x 52; see
+  above for where it sits.
+- The Panel menu lists the index's order (General, Light, Storage,
+  Buttons, Keyboard, Text), not the old picker's.
+- The heading rules start 12 px after the heading's text as this build
+  measures it, which can differ from Figma's text box by a pixel.
+- A tap on the panel's name at the right of the title row does nothing.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_prefs_index` checks the layout upright, turned and beside the
+  strip with the six panels and with 18 names (positions from the design,
+  alphabetical order, the empty section left out, pages of whole lines,
+  rules clear of the scroll bar, the longest name in the narrowest
+  column), a tap on each name and Done, the title row, the Panel menu,
+  the keyboard over the index (the list's pixels unchanged), the sleep
+  record with the index and without it, and Home's icon taller than wide
+  upright and wider than tall turned. `test_power` checks the panel
+  byte's bit both ways. `test_bar_icon_states` checks Home inside its slot
+  held each way.
+- `./scripts/sim_test.sh`: every case passes. The scenarios that open
+  Preferences now go through the index; the counts of refreshes changed
+  by the shows the Panel pop-up took and the closes it counted.
+- `./scripts/build.sh` builds.
+- No device access was performed. Nothing here has been seen on the X4 Pro.
+
+Believed, needs the device: that the index's names are easy to hit and
+read at Regular 24, that Home's grid reads as Home and its tiles' 1 px
+holes survive fast refreshes, and that Done in the lower left is where a
+thumb looks for it.

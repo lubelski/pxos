@@ -5,7 +5,11 @@
 0:WAIT:^ui: clock boot read=good chip=2026-11-29T09:41:00 clock=2026-11-29T09:41:00 source=chip$
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,509
-0:WAIT:^ui: shown screen=prefs:general .*n=3 
+0:WAIT:^ui: shown screen=prefs:index .*n=3 
+# The index: General.
+200:TAP:80,111
+0:WAIT:^ui: prefs panel=general from=index
+0:WAIT:^ui: shown screen=prefs:general .*n=4 
 200:TAP:330,112
 0:WAIT:^ui: dialog open name=set_time$
 0:WAIT:^ui: shown .*overlay=set_time 

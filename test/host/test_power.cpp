@@ -438,6 +438,21 @@ void test_sleep_record() {
   kb.app.prefsPanel = 5;
   encodeSleepRecord(kb, bytes);
   CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && back == kb);
+  // Preferences' index, with the panel last open: the panel byte's top
+  // bit (byte 8). A record from before the index has it clear and
+  // restores the panel, as it did.
+  kb.app.screen = 3;
+  kb.app.prefsIndex = true;
+  encodeSleepRecord(kb, bytes);
+  CHECK(bytes[8] == (0x80 | 5));
+  CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && back == kb && back.app.prefsIndex && back.app.prefsPanel == 5);
+  bytes[8] = 5;
+  reseal(bytes);
+  CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && !back.app.prefsIndex && back.app.prefsPanel == 5);
+  // The bit does not make a panel out of range acceptable.
+  bytes[8] = 0x80 | 6;
+  reseal(bytes);
+  CHECK(!decodeSleepRecord(bytes, sizeof(bytes), back));
   encodeSleepRecord(r, bytes);
 
   // Values out of range, under a good CRC: screen, panel, app, cause,

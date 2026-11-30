@@ -15,6 +15,9 @@ struct ResumeState {
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;
   uint8_t prefsPanel = 0;  // General, Buttons, Text, Storage, Keyboard, Light
+  // Preferences showed its index, prefsPanel being the panel last open. A
+  // record from before the index has none, and restores the panel.
+  bool prefsIndex = false;
   uint8_t placeholder = 0;  // the placeholder's AppId
   uint32_t memoId = 0;      // the memo on screen, 0 for none
   uint16_t memoPage = 0;    // the memo's page when reading
@@ -24,7 +27,7 @@ struct ResumeState {
 
   bool operator==(const ResumeState& o) const {
     return screen == o.screen && launcherPage == o.launcherPage && memosPage == o.memosPage &&
-           prefsPanel == o.prefsPanel && placeholder == o.placeholder && memoId == o.memoId &&
+           prefsPanel == o.prefsPanel && prefsIndex == o.prefsIndex && placeholder == o.placeholder && memoId == o.memoId &&
            memoPage == o.memoPage && clockMs == o.clockMs;
   }
 };
