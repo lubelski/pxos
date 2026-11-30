@@ -28,12 +28,13 @@
 #include "ui/records.h"
 
 // Refresh in the background: start the panel's waveform and keep reading
-// touch while it runs, so taps made during a refresh are queued, not lost.
-// Uses FreeInk's displayBufferAsync(), which has not run on this device.
-// Off by default until the refresh probe has tried it; the simulator's
-// x4sim-async runner builds with it on.
+// touch while it runs, so taps made during a refresh are queued, not lost,
+// and drawn while the panel is still busy. Uses FreeInk's
+// displayBufferAsync(). On by default since the first typing session on the
+// device (docs/memos.md); build with -DX4_UI_ASYNC_REFRESH=0 for blocking
+// refreshes, as the simulator's x4sim-blocking runner does.
 #ifndef X4_UI_ASYNC_REFRESH
-#define X4_UI_ASYNC_REFRESH 0
+#define X4_UI_ASYNC_REFRESH 1
 #endif
 // How a keypress that changes only the cursor's line is shown: 0, a fast
 // refresh of the whole screen (known to work); 1, FreeInk's windowed refresh
@@ -79,7 +80,20 @@ uint32_t refreshCount = 0;
 uint32_t lastHeartbeatMs = 0;
 bool refreshInFlight = false;  // an async refresh started and not yet seen done
 uint32_t refreshStartMs = 0;
-bool stepPending = false;      // App::afterRefresh() runs once the refresh is done
+bool stepPending = false;      // the refresh running shows a launcher icon pressed: App::afterRefresh() runs once it is done
+
+// What has been drawn into the panel's framebuffer since the last refresh
+// started, and not yet refreshed.
+struct Drawn {
+  bool any = false;
+  ui::Refresh refresh = ui::Refresh::None;  // what the inputs drawn asked for
+  bool oneBand = false;  // every draw was of the same line band, `band`
+  ui::Rect band = {0, 0, 0, 0};
+  int inputs = 0;
+  uint32_t drawMs = 0;   // drawing while the panel was free
+  uint32_t aheadMs = 0;  // drawing while it was still busy with the last refresh
+};
+Drawn drawn;
 
 // Taps and key presses wait here until the panel is free. In the blocking
 // mode the queue holds what one poll saw; in the async mode it fills while a
@@ -203,21 +217,52 @@ void showCursorLine(const ui::Rect& band) {
   display.displayWindow(static_cast<uint16_t>(band.y), 0, static_cast<uint16_t>(band.h), display.getDisplayHeight());
 }
 
-// Draws the App and refreshes the panel. Logs how long the refresh call
-// blocked: the time until the controller reports done, not until the change
-// is visible.
-void show(ui::Refresh r) {
-  const uint32_t drawStart = millis();
+// Draws the App into the tone buffer and presents what it drew into the
+// panel's framebuffer, without refreshing. The tone buffer and the
+// framebuffer keep the last draw, so a keypress on the cursor's line redraws
+// and presents only that line's band.
+//
+// In the async mode this also runs while the panel is still busy with the
+// last refresh ("drawing ahead"). FreeInk allows it: displayBufferAsync()
+// streams the framebuffer to the panel's RAM and copies it to its own 48 KB
+// shadow before it returns, and the end of the refresh syncs the panel's
+// previous-frame plane from that shadow, never from the framebuffer
+// (FreeInkDisplay.cpp, displayAsyncImpl). Every path that does not keep the
+// shadow (an inverted panel, a driver without async, the X3, a failed
+// allocation) refreshes blocking, so refreshBusy() is never true there.
+void drawFrame(ui::Refresh r, bool ahead) {
+  const uint32_t t0 = millis();
   ui::Surface s(tones, ui::kRenderMode);
-  app->draw(s, drawStart);
-  const auto mode = r == ui::Refresh::Full ? EInkDisplay::FULL_REFRESH : EInkDisplay::FAST_REFRESH;
-  const int wb = display.getDisplayWidthBytes();
-  if (kAsyncRefresh) display.waitRefreshComplete();  // the framebuffer is ours again
+  const ui::Rect area = app->draw(s, t0, true);
+  // Gray4 presents the whole screen when it refreshes: its planes are built
+  // together.
+  if (ui::kRenderMode == ui::RenderMode::Mono) ui::presentMono(s, display.getFrameBuffer(), display.getDisplayWidthBytes(), area);
+  const bool band = area.h < ui::kScreenH;
+  const bool sameBand = band && drawn.band.y == area.y && drawn.band.h == area.h;
+  drawn.oneBand = drawn.any ? drawn.oneBand && sameBand : band;
+  drawn.band = area;
+  drawn.any = true;
+  drawn.refresh = ui::moreRefresh(drawn.refresh, r);
+  (ahead ? drawn.aheadMs : drawn.drawMs) += millis() - t0;
+}
+
+// Refreshes the panel with what drawFrame() drew. Logs how long each part
+// took: drawing while the panel was free and while it was busy, finishing
+// the last refresh (FreeInk's sync of the panel's previous frame), and the
+// refresh call itself, which in the async mode returns when the waveform
+// starts, not when the change is visible.
+void refreshPanel() {
+  const ui::Refresh r = drawn.refresh;
+  // A line refresh whose draws were not all of one band (lines changed on
+  // two rows, drawn ahead and then after) shows the whole screen.
+  const ui::Refresh shown = r == ui::Refresh::CursorLine && !drawn.oneBand ? ui::Refresh::Fast : r;
+  const auto mode = shown == ui::Refresh::Full ? EInkDisplay::FULL_REFRESH : EInkDisplay::FAST_REFRESH;
+  const uint32_t syncStart = millis();
+  if (kAsyncRefresh) display.waitRefreshComplete();
   const uint32_t start = millis();
   if (ui::kRenderMode == ui::RenderMode::Mono) {
-    ui::presentMono(s, display.getFrameBuffer(), wb);
-    if (r == ui::Refresh::CursorLine && kLineRefreshWindow) {
-      showCursorLine(app->cursorLineBand());
+    if (shown == ui::Refresh::CursorLine && kLineRefreshWindow) {
+      showCursorLine(drawn.band);
     } else if (kAsyncRefresh) {
       display.displayBufferAsync(mode);
       refreshInFlight = true;
@@ -229,6 +274,8 @@ void show(ui::Refresh r) {
     // Untested on the device. FreeInk's absolute 4-level path: show the
     // 1-bit base, upload both planes, run the gray waveform, then restore
     // the driver's 1-bit baseline (docs/grayscale-capabilities.md upstream).
+    const int wb = display.getDisplayWidthBytes();
+    ui::Surface s(tones, ui::kRenderMode);
     ui::presentGray(s, grayBase, grayLsb, grayMsb, wb);
     memcpy(display.getFrameBuffer(), grayBase, static_cast<size_t>(wb) * display.getDisplayHeight());
     if (display.displayGrayscaleBase(freeink::GrayscaleMode::Absolute, mode)) {
@@ -245,22 +292,30 @@ void show(ui::Refresh r) {
   // Blocking: a contact that began during the refresh is not taken (see
   // docs/simulator.md). Async: touch was read all along, so nothing to drop.
   if (!kAsyncRefresh) armed = false;
+  if (drawn.inputs > 1) Serial.printf("ui: batch inputs=%d refresh=%s\n", drawn.inputs, ui::refreshName(shown));
   char where[96];
   app->describe(where, sizeof(where));
-  Serial.printf("ui: shown %s refresh=%s n=%lu draw_ms=%lu call_ms=%lu\n", where, ui::refreshName(r),
-                static_cast<unsigned long>(refreshCount), static_cast<unsigned long>(start - drawStart),
-                static_cast<unsigned long>(callMs));
+  Serial.printf("ui: shown %s refresh=%s n=%lu draw_ms=%lu call_ms=%lu drawn=%s ahead_ms=%lu sync_ms=%lu\n", where,
+                ui::refreshName(shown), static_cast<unsigned long>(refreshCount),
+                static_cast<unsigned long>(drawn.drawMs), static_cast<unsigned long>(callMs),
+                drawn.oneBand ? "line" : "screen", static_cast<unsigned long>(drawn.aheadMs),
+                static_cast<unsigned long>(start - syncStart));
+  drawn = Drawn{};
 }
 
-// Shows what the inputs asked for, then any second step (an app opening
-// after its icon showed inverted), and saves Preferences when they changed.
-// In the async mode the second step waits in loop() for the refresh to end.
-void handle(ui::Refresh r) {
-  if (r != ui::Refresh::None) show(r);
+void show(ui::Refresh r) {
+  drawFrame(r, false);
+  refreshPanel();
+}
+
+// Saves Preferences when they changed, then, after a refresh, runs any
+// second step (an app opening after its icon showed inverted). In the async
+// mode the second step waits in loop() for the refresh to end.
+void afterShown(bool refreshed) {
   if (app->takeSettingsChanged()) saveSettings(app->settings());
-  if (r == ui::Refresh::None) return;
+  if (!refreshed) return;
   if (kAsyncRefresh) {
-    stepPending = true;
+    stepPending = app->hasPendingStep();
     return;
   }
   for (ui::Refresh next; (next = app->afterRefresh(millis())) != ui::Refresh::None;) show(next);
@@ -280,21 +335,23 @@ ui::Refresh apply(const Input& in, uint32_t now) {
   return ui::Refresh::None;
 }
 
-// Applies every queued input, then shows them all with one refresh. Stops
-// early when an input needs its own refresh first (a launcher icon).
-void drainInputs(uint32_t now) {
+// Applies every queued input and draws them all at once. Stops when an input
+// needs its own refresh first (a launcher icon): the rest wait for its
+// second step.
+void applyQueued(uint32_t now, bool ahead) {
   ui::Refresh r = ui::Refresh::None;
   int n = 0;
-  while (queueCount > 0) {
+  while (queueCount > 0 && !app->hasPendingStep()) {
     const Input in = inputQueue[queueHead];
     queueHead = (queueHead + 1) % kQueueSize;
     --queueCount;
     r = ui::moreRefresh(r, apply(in, now));
     ++n;
-    if (app->hasPendingStep()) break;
   }
-  if (n > 1) Serial.printf("ui: batch inputs=%d refresh=%s\n", n, ui::refreshName(r));
-  if (n > 0) handle(r);
+  drawn.inputs += n;
+  if (r == ui::Refresh::None) return;
+  drawFrame(r, ahead);
+  if (ahead) Serial.printf("ui: drawn ahead inputs=%d refresh=%s\n", n, ui::refreshName(r));
 }
 
 uint8_t* allocate(size_t n) {
@@ -390,11 +447,19 @@ void loop() {
       const ui::Refresh next = app->afterRefresh(now);
       if (next != ui::Refresh::None) {
         show(next);
-        stepPending = true;
+        afterShown(true);
       }
     } else {
-      drainInputs(now);
+      applyQueued(now, false);
+      const bool refresh = drawn.any;
+      if (refresh) refreshPanel();
+      drawn.inputs = 0;
+      afterShown(refresh);
     }
+  } else if (queueCount > 0 && !app->hasPendingStep()) {
+    // The panel is busy: draw what is queued now, so that only what arrives
+    // later is left to draw when it is free.
+    applyQueued(now, true);
   }
 
   if (now - lastHeartbeatMs >= kHeartbeatMs) {

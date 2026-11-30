@@ -7,7 +7,7 @@
 # The title picker lists three panels. Text is the third.
 200:TAP:420,26
 0:WAIT:^ui: popup open kind=prefs_panel
-200:TAP:400,160
+700:TAP:400,160
 0:WAIT:^ui: popup choose="Text"
 0:WAIT:^ui: shown screen=prefs:text page=1/1 overlay=none refresh=fast n=5 
 0:SHOT:prefs-text.png
@@ -20,19 +20,19 @@
 0:WAIT:^ui: popup choose="16 px"
 0:WAIT:^ui: settings saved bytes=30 ok=1
 # Weight: Medium -> SemiBold.
-200:TAP:320,190
+700:TAP:320,190
 0:WAIT:^ui: popup open kind=text control=1
-200:TAP:320,250
+700:TAP:320,250
 0:WAIT:^ui: popup choose="SemiBold"
 0:WAIT:^ui: settings saved bytes=30 ok=1
 # Spacing: Normal -> Wide.
-200:TAP:320,272
+700:TAP:320,272
 0:WAIT:^ui: popup open kind=text control=2
-200:TAP:320,332
+700:TAP:320,332
 0:WAIT:^ui: popup choose="Wide"
 0:WAIT:^ui: settings saved bytes=30 ok=1
 # Rendering: Standard -> Hinted.
-200:TAP:320,354
+700:TAP:320,354
 0:WAIT:^ui: popup open kind=text control=3
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=12 
 0:SHOT:text-rendering-popup.png
@@ -42,7 +42,7 @@
 0:WAIT:^ui: settings saved bytes=30 ok=1
 0:SHOT:prefs-text-edited.png
 # The launcher draws its labels in the chosen style.
-200:HOME
+1700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=14 
 0:SHOT:launcher-labels-16-semibold-wide-hinted.png
 # Back to the Text panel: Rendering -> Dark, then Default.
@@ -50,18 +50,18 @@
 0:WAIT:^ui: shown screen=prefs:general .*n=16 
 200:TAP:420,26
 0:WAIT:^ui: popup open kind=prefs_panel
-200:TAP:400,160
+700:TAP:400,160
 0:WAIT:^ui: shown screen=prefs:text .*n=18 
 200:TAP:320,354
 0:WAIT:^ui: popup open kind=text control=3
-200:TAP:320,414
+700:TAP:320,414
 0:WAIT:^ui: popup choose="Dark"
 0:WAIT:^ui: settings saved bytes=30 ok=1
-200:TAP:90,676
+700:TAP:90,676
 0:WAIT:^ui: text default changed=1
 0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=21 
 0:WAIT:^ui: settings saved bytes=30 ok=1
-200:HOME
+700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=22 
 0:SHOT:text-default-launcher.png
 0:QUIT

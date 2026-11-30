@@ -349,6 +349,14 @@ void test_present() {
   CHECK(!c.isBlack(1, 0));
   // Portrait (0, 0) is panel (0, 479): the last row's first byte, MSB.
   CHECK((f[479 * kWidthBytes] & 0x80) == 0);
+  // Presenting a rectangle changes only its whole bytes: portrait rows 8 to
+  // 15 here, for a rectangle from row 10.
+  std::vector<uint8_t> part(f);
+  s.fill({0, 0, kScreenW, 40}, kBlack);
+  presentMono(s, part.data(), kWidthBytes, {0, 10, kScreenW, 3});
+  probe::Canvas pc(part.data(), kWidthBytes);
+  CHECK(!pc.isBlack(5, 7) && pc.isBlack(5, 8) && pc.isBlack(5, 15) && !pc.isBlack(5, 16));
+  CHECK(pc.isBlack(479, 799) && pc.isBlack(0, 0));  // outside: as before
 
   CHECK(quantize4(0x00) == kBlack && quantize4(0x2A) == kBlack && quantize4(0x2B) == kDark);
   CHECK(quantize4(0x7F) == kDark && quantize4(0x80) == kLight && quantize4(0xD4) == kLight);
@@ -1219,17 +1227,36 @@ void test_keyboard_layout() {
     for (const char* c = label; *c; ++c) CHECK(findGlyph(fonts::kSemiBold18, static_cast<unsigned char>(*c)) != nullptr);
 }
 
+int lineDraws = 0;  // draws that redrew only the cursor's line, in every rig
+
 struct MemoRig : Rig {
   using Rig::Rig;
   // Draws before each keypress, as the firmware shows each one: what a
-  // press redraws is counted from the last draw.
+  // press redraws is counted from the last draw. The draw keeps the last
+  // one, as the firmware's tone buffer does, and must equal a whole draw.
   bool showEach = true;
-  Refresh press(KeyAt k) {
-    if (showEach) {
-      Screen sc;
-      Surface m = sc.surface(RenderMode::Mono);
-      app.draw(m, t);
+  RenderMode mode = RenderMode::Mono;
+  Screen kept, whole;
+  // The panel's frame as the firmware keeps it: each draw presents only
+  // what it drew.
+  std::vector<uint8_t> keptFrame = std::vector<uint8_t>(kFrameBytes), wholeFrame = std::vector<uint8_t>(kFrameBytes);
+  void show() {
+    Surface k = kept.surface(mode);
+    const Rect drawn = app.draw(k, t, true);
+    if (drawn.h < kScreenH) {
+      ++lineDraws;
+      CHECK(drawn.x == 0 && drawn.w == kScreenW && drawn.h == 56 && drawn.y % 8 == 0);
     }
+    Surface w = whole.surface(mode);
+    app.draw(w, t);
+    CHECK(kept.px == whole.px);
+    if (mode != RenderMode::Mono) return;
+    presentMono(k, keptFrame.data(), kWidthBytes, drawn);
+    presentMono(w, wholeFrame.data(), kWidthBytes);
+    CHECK(keptFrame == wholeFrame);
+  }
+  Refresh press(KeyAt k) {
+    if (showEach) show();
     return tap(k.x, k.y);
   }
   Refresh type(const char* text) {
@@ -1343,9 +1370,11 @@ void test_memo_typing() {
   CHECK(r.type("f") == Refresh::Fast);  // F, and shift goes off
   CHECK(r.type("igs") == Refresh::CursorLine);
   renderBoth(r.app, r.t, "memo-keyboard-scrolled");
-  // Done saves and closes the keyboard; the memo takes its full height.
+  // Done saves and goes back to the list, as it does without the keyboard.
   CHECK(r.tap(80, 426) == Refresh::Fast);
-  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=off"));
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
+  CHECK(logged("ui: keyboard close why=done"));
+  CHECK(logged("ui: memo close"));
   const std::string want = std::string(seedMemoText(0)) + " andKI2+\nFigs";
   CHECK(logged("ui: memo saved id=1 index=1 bytes=111 ok=1 text=\"Grocery list|Milk, eggs, bread|Apples, coffee be\""));
   renderBoth(r.app, r.t, "memo-after-done");
@@ -1402,8 +1431,7 @@ void test_memo_new_and_delete() {
   r.type("call the garage");
   CHECK(r.tap(80, 426) == Refresh::Fast);
   CHECK(logged("ui: memo saved id=10 index=10 bytes=15 ok=1 text=\"Call the garage\""));
-  CHECK(r.at("screen=memo:10/10 page=1/1 overlay=none kb=off"));
-  CHECK(r.tap(80, 676) == Refresh::Fast);
+  // Done shows the list on the memo's page.
   CHECK(r.at("screen=memos page=2/2"));
   renderBoth(r.app, r.t, "memos-page2-new");
 
@@ -1449,9 +1477,55 @@ void test_memo_new_and_delete() {
   r.tap(300, kMemoRowY(7));
   r.type("x");
   CHECK(r.tap(80, 426) == Refresh::Fast);
-  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=alert"));
+  CHECK(r.at("screen=memos page=1/1 overlay=alert"));
   CHECK(logged("ui: memo saved id=1 index=1 bytes=99 ok=0"));
   renderBoth(r.app, r.t, "memo-not-saved");
+}
+
+// A keypress on the cursor's line redraws only that line's band, in both
+// render modes, and leaves the screen equal to a whole draw byte for byte
+// (MemoRig::show checks every draw). Tall and deep glyphs, a wrap, shift,
+// the layouts and a return go through it too.
+void test_line_redraw() {
+  for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
+    MemoRig r;
+    r.mode = mode;
+    r.openMemos();
+    r.tap(200, 64 + 30);
+    r.tap(300, kMemoRowY(7));
+    const int before = lineDraws;
+    r.type("jog quietly by the pyramid then wrap onto a new line");
+    r.press(kShift);
+    r.type("q");
+    r.press(kDel);
+    r.press(kLayoutKey);  // numbers
+    r.press(keyOf('('));
+    r.press(keyOf('7'));
+    r.press(kSymbolsKey);  // symbols
+    r.press(keyOf('{'));
+    r.press(keyOf('|'));
+    r.press(keyOf('_'));
+    r.press(kReturn);
+    r.press(keyOf('@'));
+    r.show();
+    CHECK(lineDraws - before >= 45);
+    // The cursor moved on its line by a tap: a line draw too.
+    CHECK(r.tap(17, kMemoRowY(5)) == Refresh::CursorLine);
+    const int n = lineDraws;
+    r.show();
+    CHECK(lineDraws == n + 1);
+    // A new minute between the keypress and the draw: the device bar
+    // changes outside the band, so the whole screen is drawn.
+    CHECK(r.press(keyOf('@')) == Refresh::CursorLine);
+    r.t += 60000;
+    r.show();
+    CHECK(lineDraws == n + 1);
+    // An overlay opened in the same batch as a line change: the whole screen.
+    CHECK(r.press(keyOf('@')) == Refresh::CursorLine);
+    CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
+    r.show();
+    CHECK(lineDraws == n + 1);
+  }
 }
 
 // Keypresses queued during one refresh: each on the cursor's line keeps the
@@ -1550,6 +1624,7 @@ int main(int argc, char** argv) {
   test_memo_typing();
   test_memo_new_and_delete();
   test_queued_keypresses();
+  test_line_redraw();
   test_render_modes();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;

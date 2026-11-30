@@ -15,7 +15,8 @@
 //   - A keypress that changes only the line the cursor is on asks for
 //     CursorLine: main.cpp shows it either as a windowed refresh of that
 //     line's band (cursorLineBand()) or as a fast refresh of the whole
-//     screen, by one constant there.
+//     screen, by one constant there. Either way only the band is redrawn
+//     (see draw()).
 #pragma once
 
 #include <cstdint>
@@ -70,7 +71,13 @@ class App {
   // None. Used to open an app after its icon has shown inverted.
   Refresh afterRefresh(uint32_t nowMs);
 
-  void draw(Surface& s, uint32_t nowMs) const;
+  // Draws the App into `s` and returns the rectangle drawn. With
+  // `keepUnchanged`, `s` must still hold this App's last draw, in the same
+  // render mode; then, when nothing but the cursor's line has changed since
+  // (what a CursorLine refresh means), only that line's band
+  // (cursorLineBand()) is redrawn, and the result equals a whole draw byte
+  // for byte. Otherwise, and without `keepUnchanged`, the whole screen.
+  Rect draw(Surface& s, uint32_t nowMs, bool keepUnchanged = false) const;
   // The band a CursorLine refresh covers: the full width, 56 px tall, its
   // top and bottom on multiples of 8 (the panel's native x axis).
   Rect cursorLineBand() const;
@@ -111,6 +118,11 @@ class App {
   Refresh openPopup(PopupKind kind, int control, const Rect& anchor);
   Refresh popupChosen(int index);
 
+  Refresh tapAny(int x, int y);
+  Refresh keyAny(Key k);
+  // Notes what an input asked to redraw, for draw(): anything but a line
+  // means the whole screen.
+  Refresh noteRefresh(Refresh r);
   Refresh tapScreen(int x, int y);
   Refresh tapLauncher(int x, int y);
   Refresh tapMemos(int x, int y);
@@ -146,6 +158,9 @@ class App {
   Refresh openMemo(int index);
   Refresh newMemo();
   Commit commitDraft();
+  // Done in the memo's button row, the keyboard up or not: saves and goes
+  // back to the list.
+  Refresh closeMemo();
   // Commits the memo on screen when leaving it for another screen.
   void leaveMemo();
   Refresh openKeyboard(int cursor);
@@ -214,10 +229,15 @@ class App {
   keyboard::Layout kbLayout_ = keyboard::Layout::Letters;
   keyboard::Shift kbShift_ = keyboard::Shift::Off;
   mutable std::vector<TextLine> lines_;  // draft_ wrapped, by wrapDraft()
+  mutable std::string wrapped_;          // the text lines_ was wrapped from
+  mutable bool wrapValid_ = false;
   mutable char memoTitle_[24] = "";
   // Which editor row has changed since the last draw: -2 none, -1 more than
   // one row (or anything else), else the row.
   mutable int changedRow_ = -2;
+  // Something outside the cursor's line has changed since the last draw (or
+  // there has been none): the next draw is of the whole screen.
+  mutable bool redrawAll_ = true;
   // The device bar's time as last drawn. A windowed refresh must not leave
   // a change outside its band, so a new minute makes a keypress fast.
   mutable char drawnTime_[8] = "";

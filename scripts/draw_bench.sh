@@ -1,0 +1,14 @@
+#!/bin/sh
+# Time the organizer's screens as they draw on this host (test/host/bench_draw.cpp),
+# optimized for size as the firmware is (-Os), without sanitizers. For
+# comparing one version of the drawing code with another; host times are not
+# device times. Never talks to a device.
+set -eu
+cd "$(dirname "$0")/.."
+
+OUT=.pio/host
+mkdir -p "$OUT"
+c++ -std=c++20 -Os -Wall -Wextra -Werror -o "$OUT/bench_draw" test/host/bench_draw.cpp src/ui/app.cpp \
+  src/ui/chrome.cpp src/ui/fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/records.cpp \
+  src/ui/memos.cpp src/ui/text.cpp src/ui/keyboard.cpp
+"$OUT/bench_draw"

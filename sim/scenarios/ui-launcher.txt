@@ -12,7 +12,7 @@
 200:TAP:432,760
 0:WAIT:^ui: page unchanged at=2/2
 # The scroll bar's up arrow pages too.
-200:TAP:466,70
+700:TAP:466,70
 0:WAIT:^ui: shown screen=launcher page=1/2 .*refresh=fast n=3 
 # Memos: the cell shows inverted (one fast refresh), then the app opens (a
 # second fast refresh), within the same tap.
@@ -42,6 +42,6 @@
 200:HOME
 0:WAIT:^ui: home already_launcher
 # The time, slot 3, does nothing when tapped.
-200:TAP:240,760
+1700:TAP:240,760
 0:WAIT:^ui: bar slot=3 action="Time"
 0:QUIT

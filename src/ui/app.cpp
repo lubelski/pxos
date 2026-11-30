@@ -595,8 +595,22 @@ Refresh App::popupChosen(int index) {
 
 // --- Input --------------------------------------------------------------------
 
+Refresh App::noteRefresh(Refresh r) {
+  if (r != Refresh::None && r != Refresh::CursorLine) redrawAll_ = true;
+  return r;
+}
+
 Refresh App::key(Key k, uint32_t nowMs) {
   nowMs_ = nowMs;
+  return noteRefresh(keyAny(k));
+}
+
+Refresh App::tap(int x, int y, uint32_t nowMs) {
+  nowMs_ = nowMs;
+  return noteRefresh(tapAny(x, y));
+}
+
+Refresh App::keyAny(Key k) {
   static const char* const kKeys[] = {"bottom", "left", "right"};
   const Control c = k == Key::BottomButton ? Control::BottomButton
                     : k == Key::LeftButton ? Control::LeftButton
@@ -606,8 +620,7 @@ Refresh App::key(Key k, uint32_t nowMs) {
   return runAction(a, false);
 }
 
-Refresh App::tap(int x, int y, uint32_t nowMs) {
-  nowMs_ = nowMs;
+Refresh App::tapAny(int x, int y) {
   const int slot = chrome::deviceBarSlotAt(x, y);
   if (slot >= 0) {
     const ButtonAction a = settings_.buttons[static_cast<int>(barSlot(slot))];
@@ -665,7 +678,7 @@ Refresh App::tapLauncher(int x, int y) {
 Refresh App::afterRefresh(uint32_t nowMs) {
   nowMs_ = nowMs;
   if (pressedCell_ < 0) return Refresh::None;
-  return openApp(static_cast<AppId>(pressedCell_));
+  return noteRefresh(openApp(static_cast<AppId>(pressedCell_)));
 }
 
 Refresh App::tapMemos(int x, int y) {
@@ -857,13 +870,27 @@ Refresh App::tapSetDate(int x, int y) {
 
 // --- Drawing ------------------------------------------------------------------
 
-void App::draw(Surface& s, uint32_t nowMs) const {
-  changedRow_ = -2;  // whatever changed is on the panel after this draw
-  s.clear(kWhite);
+Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   const DateTime t = now(nowMs);
-  formatShortTime(t, drawnTime_, sizeof(drawnTime_));
+  char time[8];
+  formatShortTime(t, time, sizeof(time));
+  // Only the cursor's line changed: redraw just its band. The whole screen
+  // is drawn clipped to the band, so every pixel in it ends as a whole draw
+  // would leave it, and every change since the last draw lies inside it.
+  // A new minute in the device bar is outside it.
+  const bool lineOnly = keepUnchanged && !redrawAll_ && changedRow_ >= 0 && screen_ == Screen::MemoView &&
+                        editing_ && overlay_ == Overlay::None && changedRow_ == cursorRow() &&
+                        std::strcmp(time, drawnTime_) == 0;
+  const Rect area = lineOnly ? cursorLineBand() : Rect{0, 0, kScreenW, kScreenH};
+  changedRow_ = -2;  // whatever changed is on the panel after this draw
+  redrawAll_ = false;
+  s.setClip(area);
+  s.clear(kWhite);
+  std::memcpy(drawnTime_, time, sizeof(drawnTime_));
   drawScreen(s, t);
   drawOverlay(s);
+  s.clearClip();
+  return area;
 }
 
 void App::drawScreen(Surface& s, const DateTime& now) const {
@@ -1055,7 +1082,13 @@ int App::memoNumber() const {
   return i >= 0 ? i + 1 : book_.count() + 1;
 }
 
-void App::wrapDraft() const { wrapText(fonts::kRegular26, draft_, kTextWidth, lines_); }
+void App::wrapDraft() const {
+  // Drawing and hit-testing ask for the lines many times between edits.
+  if (wrapValid_ && wrapped_ == draft_) return;
+  wrapText(fonts::kRegular26, draft_, kTextWidth, lines_);
+  wrapped_ = draft_;
+  wrapValid_ = true;
+}
 
 int App::memoPages() const {
   wrapDraft();
@@ -1138,6 +1171,20 @@ App::Commit App::commitDraft() {
   return stored ? Commit::Saved : Commit::NotSaved;
 }
 
+Refresh App::closeMemo() {
+  if (editing_) log("ui: keyboard close why=done");
+  editing_ = false;
+  const Commit c = commitDraft();
+  screen_ = Screen::Memos;
+  // The list opens on the memo's page; a memo thrown away leaves the page
+  // the list was on, or its last.
+  const int i = draftId_ ? book_.indexOf(draftId_) : -1;
+  memosPage_ = i >= 0 ? i / kRowsPerPage : std::min(memosPage_, pageCount() - 1);
+  log("ui: memo close");
+  if (c == Commit::NotSaved) return openAlert("Memo", "Not saved", "The memo store is full or not available.");
+  return Refresh::Fast;
+}
+
 void App::leaveMemo() {
   if (screen_ != Screen::MemoView) return;
   commitDraft();
@@ -1155,9 +1202,9 @@ Refresh App::openKeyboard(int cursor) {
   return Refresh::Fast;
 }
 
-// Done above the keyboard, or the Keyboard control: saves, and the memo
-// takes the full height again with the cursor's line in view. An empty memo
-// is thrown away, back to the list.
+// The Keyboard control: saves, and the memo takes the full height again
+// with the cursor's line in view. An empty memo is thrown away, back to the
+// list. (Done in the button row leaves the memo: closeMemo().)
 Refresh App::closeKeyboard(const char* why) {
   log("ui: keyboard close why=%s", why);
   editing_ = false;
@@ -1275,7 +1322,7 @@ Refresh App::pressKey(const keyboard::Key& k) {
 Refresh App::tapMemoView(int x, int y) {
   if (editing_) {
     if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y)) return pressKey(*k);
-    if (kEditDone.contains(x, y)) return closeKeyboard("done");
+    if (kEditDone.contains(x, y)) return closeMemo();
     if (kEditDetails.contains(x, y)) return openAlert("Details", kNotImplemented, "Categories come in a later version.");
     wrapDraft();
     if (static_cast<int>(lines_.size()) > kEditRows) {
@@ -1290,15 +1337,7 @@ Refresh App::tapMemoView(int x, int y) {
     }
     return Refresh::None;
   }
-  if (kReadDone.contains(x, y)) {
-    // Done while reading goes back to the list, on the memo's page.
-    leaveMemo();
-    screen_ = Screen::Memos;
-    const int i = draftId_ ? book_.indexOf(draftId_) : -1;
-    memosPage_ = i >= 0 ? i / kRowsPerPage : 0;
-    log("ui: memo close");
-    return Refresh::Fast;
-  }
+  if (kReadDone.contains(x, y)) return closeMemo();
   if (kReadDetails.contains(x, y)) return openAlert("Details", kNotImplemented, "Categories come in a later version.");
   if (memoPages() > 1) {
     if (chrome::kScrollUpArrow.contains(x, y)) return page(-1);

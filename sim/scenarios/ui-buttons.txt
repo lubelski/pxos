@@ -7,7 +7,7 @@
 0:WAIT:^ui: shown screen=prefs:general .*n=3 
 200:TAP:420,26
 0:WAIT:^ui: popup open kind=prefs_panel
-200:TAP:400,95
+700:TAP:400,95
 0:WAIT:^ui: popup choose="Buttons"
 0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
 # Bar slot 1's list: the seven actions, with Menu, its own, over the row.
@@ -24,7 +24,7 @@
 0:SHOT:prefs-buttons-duplicate.png
 # The bar shows it at once: slot 1 is a second Keyboard. Preferences has no
 # text to type in.
-200:TAP:48,760
+700:TAP:48,760
 0:WAIT:^ui: bar slot=1 action="Keyboard"
 0:WAIT:^ui: alert open title="Keyboard"
 0:WAIT:^ui: shown .*overlay=alert refresh=fast n=8 
@@ -34,7 +34,7 @@
 # from 280: Menu is at 346 to 406. Choosing it is refused with an alert.
 200:TAP:320,568
 0:WAIT:^ui: popup open kind=button control=7
-200:TAP:320,376
+700:TAP:320,376
 0:WAIT:^ui: popup choose="Menu"
 0:WAIT:^ui: buttons keep_home control=7
 0:WAIT:^ui: alert open title="Buttons"
@@ -47,29 +47,29 @@
 # at 173), then the bottom button may take Menu.
 200:TAP:320,500
 0:WAIT:^ui: popup open kind=button control=6
-200:TAP:320,203
+1700:TAP:320,203
 0:WAIT:^ui: popup choose="Home"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=14 
 0:WAIT:^ui: settings saved bytes=30 ok=1
-200:TAP:320,568
+700:TAP:320,568
 0:WAIT:^ui: popup open kind=button control=7
-200:TAP:320,376
+700:TAP:320,376
 0:WAIT:^ui: popup choose="Menu"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=16 
 0:WAIT:^ui: settings saved bytes=30 ok=1
 0:SHOT:prefs-buttons-home-on-slot-5.png
 # Slot 3 to Nothing (Time over its row at 352, the list from 151: Nothing
 # is at 157 + 360). A blank slot ignores taps: no refresh.
-200:TAP:320,364
+700:TAP:320,364
 0:WAIT:^ui: popup open kind=button control=4
-200:TAP:320,547
+700:TAP:320,547
 0:WAIT:^ui: popup choose="Nothing"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=18 
 0:WAIT:^ui: settings saved bytes=30 ok=1
-200:TAP:240,760
+700:TAP:240,760
 0:WAIT:^ui: bar slot=3 action="Nothing"
 # The bottom button now opens and closes the menu.
-200:HOME
+700:HOME
 0:WAIT:^ui: key bottom action="Menu"
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=19 
 200:HOME
@@ -80,7 +80,7 @@
 0:WAIT:^ui: buttons default changed=1
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=21 
 0:WAIT:^ui: settings saved bytes=30 ok=1
-200:HOME
+700:HOME
 0:WAIT:^ui: key bottom action="Home"
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=22 
 0:QUIT

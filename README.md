@@ -43,8 +43,8 @@ limitations.
 The v0.1 shell has run on the device. The v0.2 shell runs in the
 simulator, in 1-bit and in 4-level gray, and builds as firmware; it has not
 run on the device yet. The launcher shows which build is running, beside the
-battery. Memos and its keyboard run in the simulator and build as firmware; they
-have not run on the device yet.
+battery. Memos and its keyboard ran on the device in a first typing session
+(2026-11-29), with refreshes in the background, which is now the default.
 
 This is experimental bring-up firmware, not a finished organizer. Do not
 assume another unit has the same partition layout or panel controller. Take

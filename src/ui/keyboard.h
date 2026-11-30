@@ -3,7 +3,8 @@
 // places, which key a tap hits, and how it draws. Pure C++.
 //
 // Keys are 45 x 56 px, ten across in QWERTY order, in four rows from y 466,
-// under a 4 px rule at y 456. Shift gives one capital; tapped again while
+// under a 4 px rule at y 456. They are drawn as one grid: 1 px gray
+// dividers between rows and between neighbouring keys, and no frame per key. Shift gives one capital; tapped again while
 // waiting for that capital it locks caps, and tapped once more it is off.
 #pragma once
 
@@ -39,7 +40,8 @@ const Key* keyHit(Layout l, int x, int y);
 // The character a Char key types under `shift`.
 char keyChar(const Key& k, Shift shift);
 
-// Draws the rule and the keys. Letters show capitals while shift is on.
+// Draws the rule, the dividers and the keys. Letters show capitals while
+// shift is on.
 void draw(Surface& s, Layout l, Shift shift);
 
 const char* layoutName(Layout l, Shift shift);  // "letters", "letters-shift", "letters-caps", "numbers", "symbols"

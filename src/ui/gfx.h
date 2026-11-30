@@ -56,6 +56,16 @@ class Surface {
   const uint8_t* pixels() const { return px_; }
   uint8_t at(int x, int y) const;
 
+  // Drawing is limited to the clip rectangle, the whole screen unless set.
+  // Pixels outside it keep their tones, and every pixel inside it ends as a
+  // draw without a clip would leave it, so redrawing a screen clipped to a
+  // rectangle updates just that rectangle of a surface holding the screen's
+  // last draw.
+  void setClip(const Rect& r);
+  void clearClip() { clip_ = {0, 0, kScreenW, kScreenH}; }
+  const Rect& clip() const { return clip_; }
+
+  // Fills the clip rectangle.
   void clear(uint8_t tone = kWhite);
   // Whole pixels, no anti-aliasing.
   void fill(const Rect& r, uint8_t tone);
@@ -91,21 +101,28 @@ class Surface {
   static int textWidth(const Font& f, const char* utf8, int tracking = 0);
 
  public:
-  // A box of whole pixels inside a shape that paint() need not evaluate:
-  // Solid is fully covered, Hollow not covered at all.
+  // Whole pixels inside a shape that paint() need not evaluate: Solid is
+  // fully covered, Hollow not covered at all. A rounded rectangle's is a
+  // cross: a tall box clear of the corners left and right, and a wide one
+  // clear of them above and below.
   enum class CoreKind : uint8_t { None, Solid, Hollow };
-  struct Core {
+  struct Box {
     int x0, y0, x1, y1;  // x1, y1 exclusive
+  };
+  struct Core {
+    Box tall, wide;
     CoreKind kind;
   };
 
  private:
   void blend(int x, int y, uint8_t tone, float coverage);
   template <typename Coverage>
-  void paint(float x0, float y0, float x1, float y1, uint8_t tone, Coverage cov, Core core = {0, 0, 0, 0, CoreKind::None});
+  void paint(float x0, float y0, float x1, float y1, uint8_t tone, Coverage cov,
+             Core core = {{0, 0, 0, 0}, {0, 0, 0, 0}, CoreKind::None});
 
   uint8_t* px_;
   RenderMode mode_;
+  Rect clip_ = {0, 0, kScreenW, kScreenH};
 };
 
 // The nearest of the four Gray4 tones.
@@ -114,6 +131,10 @@ uint8_t quantize4(uint8_t tone);
 // The panel's native frame is 800x480, 1 bit per pixel, MSB first, 1 = white
 // (FreeInk's layout). Portrait (x, y) is panel (y, 479 - x).
 void presentMono(const Surface& s, uint8_t* frame, int widthBytes);
+// The same for the pixels of `area` only, widened to whole bytes of the
+// frame (portrait y to multiples of 8). The rest of `frame` is left as it
+// was, so it must hold the presentation of the surface's earlier draw.
+void presentMono(const Surface& s, uint8_t* frame, int widthBytes, const Rect& area);
 // FreeInk's absolute grayscale planes, (LSB, MSB): black (0,0), dark (1,0),
 // light (0,1), white (1,1). `base` gets the 1-bit image the driver shows
 // before the gray pass.

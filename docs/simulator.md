@@ -10,9 +10,9 @@ There are five runners, from the same runner code:
 
 | Runner | Firmware | Render mode |
 |---|---|---|
-| `x4sim` | the organizer: `src/main.cpp` and `src/ui/` | Mono, the firmware's default |
-| `x4sim-gray` | the same, built with `-DX4_UI_RENDER_GRAY=1` | Gray4 |
-| `x4sim-async` | the same, built with `-DX4_UI_ASYNC_REFRESH=1`: refreshes run in the background and taps are read meanwhile | Mono |
+| `x4sim` | the organizer: `src/main.cpp` and `src/ui/`, as the firmware builds it: refreshes run in the background, and taps are read and drawn meanwhile | Mono, the firmware's default |
+| `x4sim-gray` | the same, built with `-DX4_UI_RENDER_GRAY=1` (Gray4 always refreshes blocking) | Gray4 |
+| `x4sim-blocking` | the same, built with `-DX4_UI_ASYNC_REFRESH=0`: every refresh blocks | Mono |
 | `x4sim-window` | the same, built with `-DX4_UI_LINE_REFRESH_WINDOW=1`: a keypress on one line refreshes only its band | Mono |
 | `x4sim-probe` | the touch probe: `src/probe/probe_main.cpp` | 1-bit |
 
@@ -31,7 +31,7 @@ not hardware validation.
 `sim_test.sh` writes logs, screenshots, and the host tests' reference
 renders to `dist/sim/` (or the folder given as its argument), and exits
 non-zero on any failure: the probe's cases at the top, the organizer's in
-`mono/`, `gray4/`, `async/` and `window/`, the host renders in `host/`. The whole suite takes
+`mono/`, `gray4/`, `blocking/` and `window/`, the host renders in `host/`. The whole suite takes
 about 6 seconds, most of it compiling.
 `./scripts/build.sh` replaces `dist/`, so run `sim_test.sh` after it.
 
@@ -113,7 +113,7 @@ millisecond, on every run.
 | Side keys | `KEY:LEFT` and `KEY:RIGHT` set `BTN_UP` and `BTN_DOWN` while held; `wasPressed()` reports the press edge | FreeInk's X4 Pro profile: Left on GPIO0 maps to `BTN_UP`, Right on GPIO7 to `BTN_DOWN` |
 | 4-level gray | `displayGrayscaleBase(Absolute, mode)` shows the 1-bit base with `mode`'s time; `copyGrayscaleBuffers` and `displayGrayBuffer` make the planes the glass, adding 1612 ms. SHOT saves them as 8-bit gray at 0, 85, 170, 255. | The call order in FreeInk's grayscale doc. The gray pass's time and the levels' look are not measured: 1612 ms is an assumption. |
 | NVS | `Preferences` keeps bytes in memory for one run | Arduino-ESP32's `Preferences` signatures |
-| Async refresh | `displayBufferAsync()` changes the glass at once and leaves the panel busy for the refresh's time while the clock runs on, so the firmware keeps polling touch. `refreshBusy()` reports it; a blocking call waits it out first. | FreeInk's `FreeInkDisplay.h` comments. Not tried on the device. |
+| Async refresh | `displayBufferAsync()` changes the glass at once and leaves the panel busy for the refresh's time while the clock runs on, so the firmware keeps polling touch. `refreshBusy()` reports it; a blocking call waits it out first. | FreeInk's `FreeInkDisplay.h` comments. The device's first typing session ran this path; its timing is not modeled from it. |
 | Window refresh | `displayWindow(x, y, w, h)` copies that rectangle of the framebuffer to the glass and blocks 596 ms | The SDK's signature. The time is an assumption until the refresh probe measures it. |
 | Flash | `LittleFS` keeps files in memory, or in the folder given by `--flash-dir`, so a second run sees what the first wrote. A fresh partition does not mount until `format()`. Writes past 80 KB fail; a written file appears whole on close; rename replaces. | Arduino-ESP32's `LittleFS` signatures and littlefs's documented commit-on-close. Block use and timing are not modeled. |
 
@@ -130,8 +130,10 @@ therefore shows up as a failed case and is not masked by sharing code.
 - Real touch noise, jitter, multi-touch, edge range, and GT911 report timing.
   Simulated taps are exact pixels, one contact at a time.
 - I2C, SPI, power rails, sleep, RTC, frontlight, battery, USB CDC stalls.
-- Rendering time. Drawing costs no virtual time, so `down_to_refresh_ms` is
-  always 0 here.
+- Rendering time. Drawing costs no virtual time, so `draw_ms` and
+  `ahead_ms` are always 0 here. `./scripts/draw_bench.sh` times the drawing
+  on the Mac instead, which compares one version of the code with another
+  but is not the device's time.
 - The panel-controller probe, the ESP32 itself, flash layout, and boot.
 
 ## Test cases
@@ -139,7 +141,10 @@ therefore shows up as a failed case and is not masked by sharing code.
 `sim_test.sh` runs these and also checks refresh counts and the boot lines.
 
 The organizer's cases, each run by `x4sim` and `x4sim-gray` unless the
-table says otherwise. Twenty-four screens in each mode, and two more in
+table says otherwise. In the scripts, a tap that follows a log line other
+than `ui: shown` waits 700 ms (1700 after a full refresh), longer than the
+refresh the line's input started, so that with refreshes in the background
+each input still gets a refresh of its own. Twenty-four screens in each mode, and two more in
 Mono, equal the host test's renders byte for byte. The device bar's default slots are Menu (x 48), Keyboard (144), the
 time (240), Up (336) and Down (432); `HOME` is the bottom button, Home by
 default.
@@ -154,11 +159,11 @@ default.
 | `ui-refresh` | The menu opened and closed five times: closes 1 to 4 fast, the 5th full, the next fast again. Options > Preferences from Memos and Home from Preferences each leave an app: full. 4 full, 15 fast. |
 | `ui-buttons` | Preferences > Buttons: slot 1 set to Keyboard while slot 2 keeps it, the bottom button refused Menu while it has the only Home (the alert), Home on slot 5 and then Menu on the bottom button, slot 3 set to Nothing and ignoring a tap, Default. Five settings saves. |
 | `ui-up-centered` | The Up-centered arrangement: the bottom button refused Down, slot 5 to Home, then the bottom button to Down, slot 3 to Up, slot 4 to Time. Slot 5 goes home. In a three-page memo the bottom button pages down and slot 3 pages up. |
-| `ui-memo-edit` | A memo read, the keyboard opened by a tap on the text, letters as line refreshes, shift, caps, numbers, return, Done saving 107 bytes, and the Keyboard slot opening and closing the keyboard. Also run by `x4sim-async`, and by `x4sim-window`, where its six line refreshes are windowed. |
-| `ui-memo-new-delete` | New, Done on an empty memo (thrown away), a new memo typed and stored, the list's second page, Record > Delete Memo…, the alert's Cancel and Delete. |
+| `ui-memo-edit` | A memo read, the keyboard opened by a tap on the text, letters as line refreshes that draw only their line, shift, caps, numbers, return, Done saving 107 bytes and going back to the list, and the Keyboard slot opening the keyboard and, after one more letter, closing it, saving and staying in the memo. Also run by `x4sim-blocking`, and by `x4sim-window`, where its seven line refreshes are windowed. |
+| `ui-memo-new-delete` | New, Done on an empty memo (thrown away), a new memo typed, stored by Done, which shows the list's second page, Record > Delete Memo…, the alert's Cancel and Delete. |
 | `ui-memo-persist-1`, `-2` | Mono only, two runs on one `--flash-dir`: the first formats the fresh partition, seeds nine memos and stores a tenth; the second mounts without formatting and loads ten. |
-| `ui-fast-typing` | "hello world" at one tap every 150 ms, held 60 ms, while refreshes take 596 ms. `x4sim-async` keeps all 11 characters; `x4sim`, the firmware's default, keeps 3. |
-| `ui-tap-during-refresh` | Mono only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
+| `ui-fast-typing` | "hello world" at one tap every 150 ms, held 60 ms, while refreshes take 596 ms. `x4sim`, the firmware's default, keeps all 11 characters, each drawn ahead while the panel is busy, in 4 line refreshes; `x4sim-blocking` keeps 3. |
+| `ui-tap-during-refresh` | `x4sim-blocking` only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
 
 The touch probe's cases, run by `x4sim-probe`:
 
@@ -177,7 +182,8 @@ The touch probe's cases, run by `x4sim-probe`:
 
 ### A contact during a refresh
 
-The firmware does not accept a contact that starts while the panel is
+With blocking refreshes (`x4sim-blocking`, `-DX4_UI_ASYNC_REFRESH=0`), the
+firmware does not accept a contact that starts while the panel is
 refreshing. The simulator shows this takes two forms, because the driver is
 polled only between refreshes:
 

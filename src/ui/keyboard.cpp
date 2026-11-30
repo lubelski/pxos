@@ -11,6 +11,7 @@ namespace {
 constexpr int kRowY[4] = {466, 528, 590, 652};
 constexpr int kKeyW = 45, kKeyH = 56, kPitch = 47;
 constexpr int kMaxKeys = 40;
+constexpr int kBottom = 720;  // the device bar's top
 
 struct Table {
   Key keys[kMaxKeys];
@@ -105,10 +106,35 @@ char keyChar(const Key& k, Shift shift) {
   return k.ch;
 }
 
+// A divider between keys: 1 px of gray. Mono has no gray, so there it is
+// every other pixel black, which reads as gray at the panel's density.
+void divider(Surface& s, const Rect& r) {
+  if (s.gray()) {
+    s.fill(r, kLight);
+  } else {
+    s.checker(r, kBlack, kWhite);
+  }
+}
+
 void draw(Surface& s, Layout l, Shift shift) {
+  // The rule between the text and the keys stays black: it is the dock's
+  // edge, and the Done and Details buttons sit just above it.
   s.fill({0, kRuleY, kScreenW, 4}, kBlack);
   const Table& t = table(l);
-  constexpr float kR = 6, kBorder = 2;
+  // One grid: a divider between rows, across the screen, in the middle of
+  // the 6 px between them, and one between neighbours in a row, on the
+  // left key's right edge, from the line above to the line below. Keys have
+  // no frames of their own.
+  for (int row = 1; row < 4; ++row) divider(s, {0, kRowY[row] - 3, kScreenW, 1});
+  for (int i = 0; i + 1 < t.count; ++i) {
+    const Key& k = t.keys[i];
+    if (t.keys[i + 1].box.y != k.box.y) continue;  // the last key of its row
+    const int row = (k.box.y - kRowY[0]) / (kRowY[1] - kRowY[0]);
+    const int top = row == 0 ? kRuleY + 4 : kRowY[row] - 2;
+    const int bottom = row == 3 ? kBottom : kRowY[row + 1] - 3;
+    divider(s, {k.box.right(), top, 1, bottom - top});
+  }
+  constexpr float kR = 6;
   for (int i = 0; i < t.count; ++i) {
     const Key& k = t.keys[i];
     const Rect& r = k.box;
@@ -120,15 +146,15 @@ void draw(Surface& s, Layout l, Shift shift) {
       // Caps lock: the key turns black.
       s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kBlack);
       ink = kWhite;
-    } else {
-      s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kWhite);
-      if (once && s.gray()) {
-        s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kLight);  // one capital: gray
-      } else if (wordKey(k) && s.gray()) {
-        s.checkerRoundRect(r.x, r.y, r.w, r.h, kR, kLight, kWhite);  // the design's #e6e6e6
+    } else if (once) {
+      // One capital: gray in Gray4; Mono has no gray, so a 3 px frame.
+      if (s.gray()) {
+        s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kLight);
+      } else {
+        s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), 3, kBlack);
       }
-      // Mono has no gray: one capital shows as a heavier frame.
-      s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), once && !s.gray() ? 5 : kBorder, kBlack);
+    } else if (wordKey(k) && s.gray()) {
+      s.checker(r, kLight, kWhite);  // the design's #e6e6e6
     }
     if (k.label) {
       s.textCentered(fonts::kSemiBold18, r.x, r.w, r.y + 17, k.label, ink);

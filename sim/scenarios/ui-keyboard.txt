@@ -11,6 +11,6 @@
 # The box is modal: Down does nothing while it is open.
 200:TAP:432,760
 0:WAIT:^ui: bar slot=5 action="Down"
-200:TAP:110,660
+700:TAP:110,660
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=5 
 0:QUIT

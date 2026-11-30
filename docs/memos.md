@@ -29,8 +29,10 @@ simulator unchanged.
 - **Reading.** A memo fills the screen on dotted rules, 11 lines, with Done
   and Details… at the bottom. Up and Down (the device bar's, the side
   buttons', or the scroll bar's arrows) turn a page of 10 lines, so the last
-  line of a page shows again at the top of the next. Done goes back to the
-  list, on the memo's page.
+  line of a page shows again at the top of the next.
+- **Done** in the memo's button row saves the memo and goes back to the
+  list, on the memo's page, whether the keyboard is up or not, as Palm's
+  Memo Pad did. Saving writes only when the text changed.
 - **Typing.** Tapping the text opens the keyboard with the cursor where the
   tap was. The text shrinks to six lines in a 480 x 400 viewport with Done
   and Details… at its bottom, and the keys dock below it, above the device
@@ -40,10 +42,18 @@ simulator unchanged.
   numbers (123) and symbols (#+= from numbers); abc goes back. Shift gives
   one capital; tapped again before that capital it locks caps, and once
   more it is off. del removes the character before the cursor; return
-  starts a new line. It types printable ASCII.
-- **Closing the keyboard.** Done above the keys, or the Keyboard control,
-  saves the memo and gives it the full height again, with the cursor's line
-  in view. Saving writes only when the text changed.
+  starts a new line. It types printable ASCII. Keys draw no press
+  feedback.
+- **How the keys look.** One grid under the dock's 4 px black rule: a 1 px
+  divider between rows, across the screen, and one between neighbours in a
+  row, and no frame around each key. The wide keys (shift, del, 123, space,
+  return) are wider cells of the same grid. The dividers are gray: light
+  gray in Gray4, and in Mono, which has no gray, every other pixel black.
+  Caps lock turns the shift key black with a white label. One capital is
+  gray in Gray4 and a 3 px black frame around the shift key in Mono.
+- **Closing the keyboard without leaving the memo** is the Keyboard
+  control in the device bar. It saves the memo and gives it the full height
+  again, with the cursor's line in view.
 - **New** opens an empty memo with the keyboard up, numbered after the last
   ("Memo 10 of 10"). It is stored on Done once it has text.
 - **An empty memo is thrown away on Done,** whether new or emptied with del.
@@ -58,7 +68,8 @@ simulator unchanged.
   Delete there; categories are dropped for now and Delete is in the menu.
 - **When a save fails** (the store is full or did not mount), the memo stays
   in memory, so nothing typed is lost before a restart, and an alert says
-  "Not saved".
+  "Not saved" (over the list after Done, over the memo after the Keyboard
+  control).
 
 ## Refresh and taps
 
@@ -79,34 +90,69 @@ that is:
   screen, known to work.
 - `X4_UI_LINE_REFRESH_WINDOW=1`: FreeInk's `displayWindow()` on the line's
   band, 480 x 56 px, its top and bottom on multiples of 8 (portrait y is
-  the panel's native x). Not tried on the device. The refresh probe
-  measures whether it is faster and clean.
+  the panel's native x). The refresh probe found it saves only about 40 ms
+  on this panel, so it stays off.
 
-**Taps during a refresh.** Every tap and key press goes into a queue, and
-everything queued is applied before the next refresh, which shows it all at
-once (`ui: batch inputs=3 refresh=line`). Whether taps reach the queue
-while the panel refreshes depends on a second build flag:
+**Drawing a keypress.** Whatever the refresh, a keypress on the cursor's
+line redraws only that line's band. The firmware keeps the last screen in
+its tone buffer and in the panel's framebuffer; `App::draw()` draws the
+whole screen clipped to the band, so every pixel in the band ends as a
+whole draw would leave it and every other pixel keeps its tone, and
+`presentMono()` converts only the band's bytes. The host tests check, after
+every keypress they make, that this equals a whole draw byte for byte. A
+new minute in the device bar since the last draw, or anything else that
+changed, draws the whole screen.
 
-- `X4_UI_ASYNC_REFRESH=0` (default): refreshes block, as before. A tap that
-  starts during a refresh is merged with another contact or lost. In the
-  simulator, "hello world" typed at one tap every 150 ms keeps 3 of 11
-  characters.
-- `X4_UI_ASYNC_REFRESH=1`: the firmware starts each refresh with FreeInk's
+**Taps during a refresh.** Every tap and key press goes into a queue.
+Whether taps reach the queue while the panel refreshes depends on a build
+flag:
+
+- `X4_UI_ASYNC_REFRESH=1` (default since the device's first typing
+  session): the firmware starts each refresh with FreeInk's
   `displayBufferAsync()` and keeps reading touch while the panel refreshes.
-  In the simulator the same typing keeps all 11 characters. Not tried on
-  the device.
+  Taps that arrive then are applied and drawn into the framebuffer at once
+  ("drawing ahead", `ui: drawn ahead inputs=1 refresh=line`), and the next
+  refresh, as soon as the panel is free, shows everything drawn since the
+  last (`ui: batch inputs=3 refresh=line`). In the simulator "hello world"
+  typed at one tap every 150 ms keeps all 11 characters, in 4 refreshes.
+  The boot line says `ui: refresh async=1 driver_async=1`; 0 for
+  `driver_async` means FreeInk falls back to blocking on this panel.
+  FreeInk keeps one extra 48 KB frame buffer for it in this single-buffer
+  build, allocated on first use. Gray4 always blocks.
+- `X4_UI_ASYNC_REFRESH=0`: refreshes block. A tap that starts during a
+  refresh is merged with another contact or lost. In the simulator the same
+  typing keeps 3 of 11 characters.
 
-Turning on the async flag on the device needs: a build with
-`-DX4_UI_ASYNC_REFRESH=1`; the boot line `ui: refresh async=1
-driver_async=1` (0 for `driver_async` means FreeInk falls back to blocking
-on this panel); and a look at whether fast refreshes started that way look
-the same. FreeInk keeps one extra 48 KB frame buffer for it in this
-single-buffer build, allocated on first use. Gray4 always blocks.
+**Why drawing ahead is safe.** `displayBufferAsync()` streams the
+framebuffer to the panel's RAM and copies it into FreeInk's own 48 KB
+shadow before it returns; when the refresh ends, the panel's
+previous-frame plane is synced from that shadow, not from the framebuffer
+(`FreeInkDisplay.cpp`, `displayAsyncImpl`, lines 742 to 806 at the vendored
+commit, and the UC8279 X4 driver's `displayStart` and `displayFinish`).
+So the framebuffer may be redrawn while the panel is busy, as FreeInk's
+header says. The paths that do not keep the shadow (an inverted panel, a
+driver without async, the X3 panel, a failed allocation) refresh blocking
+instead, so the panel is never busy there when the firmware draws. What is
+not safe, and not done: starting another refresh before the last ends.
+Every refresh first waits for the last (`waitRefreshComplete()`).
 
-The two flags do not combine well yet. `displayWindow()` has no async form,
-so with both on, a windowed line refresh blocks touch for its duration
-again. If the probe finds the window refresh short, that may not matter; if
-not, the async whole-screen fast refresh is the one that loses no taps.
+`displayWindow()` has no async form, so with both flags on, a windowed
+line refresh blocks touch for its duration again.
+
+**What the log says.** Each refresh logs one line, for example
+`ui: shown screen=memo:1/9 page=1/1 overlay=none kb=letters refresh=line
+n=6 draw_ms=9 call_ms=30 drawn=line ahead_ms=0 sync_ms=25`:
+
+| Field | What it is |
+|---|---|
+| `draw_ms` | drawing and presenting into the framebuffer while the panel was free: the part of the delay this firmware controls |
+| `ahead_ms` | the same, done while the panel was still busy with the last refresh |
+| `sync_ms` | finishing the last refresh: FreeInk's upload of the previous frame to the panel |
+| `call_ms` | the refresh call: in the async mode it returns once the waveform starts |
+| `drawn` | `line` when every draw since the last refresh was the cursor's line band, else `screen` |
+
+Before this split, `draw_ms` held the whole draw plus `sync_ms`, and
+`call_ms` held the presentation into the framebuffer.
 
 ## Storage
 
@@ -176,9 +222,12 @@ This is from littlefs's design and the build's settings
 - **Fonts.** Inter Regular 26 for memo text, Medium 24 for keys, SemiBold
   18 for the word keys and Bold 38 for the alert's question mark are new
   fonts, as the design uses them.
+- **The keys' look.** The design draws each key as its own framed,
+  rounded key. The owner found that busy, so the keys are one grid with
+  single gray dividers, dotted in Mono (2026-11-29).
 - **Shift in Mono.** The design turns the key gray for one capital and
-  black for caps lock. Mono has no gray, so one capital draws the key's
-  frame 5 px thick instead of 2. Gray4 draws the design's gray.
+  black for caps lock. Mono has no gray, so one capital draws a 3 px frame
+  around the shift key. Gray4 draws the design's gray.
 - **Two taps for caps lock** are any two taps on shift before a capital,
   not two quick ones. With a refresh of about 0.6 s between taps, "quick"
   would depend on the panel.
@@ -197,8 +246,10 @@ This is from littlefs's design and the build's settings
 
 ## Limits
 
-- None of this has run on the device. Hardware is the authority on how the
-  keyboard reads, how fast it feels, and whether the partition mounts.
+- Memos, the keyboard and storage ran on the device for the first time on
+  2026-11-29, with the async flag on; the grid keyboard, the line-only
+  draw and drawing ahead have not run there yet. Hardware is the authority
+  on how the keyboard reads and how fast it feels.
 - Text is ASCII. There is no selection, cut, copy, paste or undo.
 - Nothing is saved while typing until the keyboard closes or the memo is
   left. Power lost while typing loses what was typed since.
@@ -211,7 +262,15 @@ This is from littlefs's design and the build's settings
 - Boot: the `ui: storage` and `ui: memos` lines. Say whether the partition
   was formatted.
 - Open a memo, tap the text, type a word: each letter is a full-screen fast
-  refresh in this build. Shift, caps lock, numbers, symbols, del, return.
+  refresh, but only its line is drawn. The `ui: shown` lines' `draw_ms`
+  for `drawn=line` refreshes, and `ahead_ms` while typing fast, are the
+  numbers to compare with the first session's 300 ms. Shift, caps lock,
+  numbers, symbols, del, return.
+- The grid keyboard: whether the dotted dividers read as gray lines in Mono,
+  and whether one capital (the framed shift key) and caps lock (black)
+  read.
+- Done with the keyboard up: the list, on the memo's page. The Keyboard
+  slot instead closes the keyboard and stays in the memo.
 - Done, then reset the device: the edit is still there.
 - New, Done with nothing typed: no memo is added. New, type, Done: it is
   the last row.
