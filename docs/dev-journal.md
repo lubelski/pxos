@@ -749,3 +749,109 @@ Verified offline on this branch:
 - `./scripts/build.sh` builds with no warnings from this project's code.
 - No device access was performed. Nothing in this entry has been seen on
   the X4 Pro.
+
+## 2026-11-29: Storage and clock probe (branch `opus/storage-and-clock-probe`)
+
+Goal: before the storage design (littlefs in internal flash as the one
+store, a plain-text copy of each record on the card) is built, measure on
+the device how long hundreds of small record files take to create and
+scan on each volume, what a reset in the middle of a save leaves on each,
+and whether the board's clock chip works. A separate env,
+`x4pro-storage-probe`. How to run it and read it is in
+[storage-probe.md](storage-probe.md).
+
+**Decision: the littlefs scratch area is the last 6 MiB of `app0`,
+0x1F0000 to 0x7EFFFF.** The memo partition (80 KB) cannot hold 1,000
+files, and repartitioning is a separate step. The owner allowed using the
+stock slot on this test device. Taking its end, not its start, leaves the
+first 1.9 MB of the stock image as it is, and the area ends where `app1`
+begins. 6 MiB holds 1,000 files of up to 2 KB (about 4 MB, a 4 KB block for
+each file over the inline limit) with room left. The probe refuses the area
+unless it runs from `app1` and the table's `app0` is the OEM one; the
+range is fixed by `static_assert`s.
+
+**Decision: mount it through esp_littlefs's VFS with a copied partition
+record.** The probe copies `app0`'s `esp_partition_t`, changes its
+address, size, type and label, and passes it as `conf.partition`. The
+framework's littlefs library calls only `esp_partition_read`, `_write`,
+`_erase_range` and `_find_first` (read from its symbols with `nm`), so it
+never looks the record up in the table. Not chosen: calling littlefs
+directly, because the framework ships no `lfs.h` and its config struct's
+layout would have to be guessed; and `esp_partition_register_external`,
+which is believed to refuse a range that overlaps a partition in the table
+(not checked here). Through the VFS the probe pays what the organizer's
+`LittleFS` would.
+
+**Decision: the card through the organizer's own driver.** `Card::check()`
+powers and mounts it; the probe's file calls go through a new
+`storage::sdmmcFatPath()`, which applies the driver's rule (inside
+`/x4-pro-organizer`, no `..`) before the probe's own (inside
+`/x4-pro-organizer/probe`). The helper is compiled only with
+`X4_STORAGE_PROBE`, which only the probe's env sets: with it in the
+organizer's build, the compiler stopped specializing `cardPath` and the
+image grew 12 bytes. Without it the organizer's symbol table is identical
+to `main`'s build.
+
+**Decision: on FAT a save removes the old record before renaming.**
+FatFs's `f_rename` returns `FR_EXIST` rather than replace. Write and sync
+the temp, remove the record, rename the temp. The gap between the last two
+leaves the record missing with a complete temp, which the check reports as
+`recoverable`. littlefs's rename replaces in one commit, so there it is a
+plain rename.
+
+**Decision: the committed counter lives in NVS, written after both
+volumes have the save.** The check needs to know which save was in flight
+at the reset. RTC memory was the other place, but a USB reset of the chip
+is believed to clear it; NVS is designed to survive power loss. It costs
+one NVS write per save.
+
+**Decision: a `crash report` command.** After a USB reset the device
+re-enumerates, so a host can miss the boot's check lines. The probe keeps
+the last check and logs it again on request; the host script asks for it
+after every reset.
+
+**Decision: a read-only FAT check of the whole card.** Lost clusters belong
+to no folder, so the check reads the whole FAT and walks every folder from
+the root. It writes nothing and logs no names. It needs the FAT in memory
+(PSRAM): 128 KB for the 2 GB FAT16 card, and it refuses a FAT over 4 MB.
+
+**Decision: never format at boot.** A volume that will not mount after a
+reset is the finding. The scratch area is formatted only when a test needs
+it and finds no littlefs there (the first run finds stock image bytes), or
+on `lfs format`.
+
+**Finding: the SDK's clock chip.** `BoardConfig.h` at `de19f15` gives the
+X4 Pro a BM8563 (PCF8563-compatible) at 0x51 on the touch bus SDA 39 /
+SCL 38, 400 kHz, with the CW2017 gauge at 0x63 and the GT911 at 0x5D or
+0x14 (lines 1977 and 2034-2038), and turns its Rtc library on for the X4
+Pro (lines 372-376). No two addresses clash. The brief's "around line
+1535" is the M5Paper S3's profile, whose comment compares its bus to the
+X4 Pro's. Line numbers and quotes are in storage-probe.md.
+
+**Finding: the framework's littlefs settings** (its `sdkconfig`): 512-byte
+cache, 128-byte lookahead, block cycles 512, mtime on (an attribute
+written at each close). littlefs's inline limit is believed to be the
+smaller of the cache and an eighth of the block, so files up to 512 bytes
+live in their folder's metadata and larger ones take a 4 KB block each.
+
+**Cost.** The probe: static RAM 45,440 bytes, flash 549,792 bytes. The
+organizer: 43,472 and 874,048, as before.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan,
+  including the new `test_storage_probe` (16,896 checks): the record
+  format against every cut of a record; the timing steps and their failure
+  paths; the crash check against model volumes in a littlefs style and a
+  FAT style that lose power at each call of a save, then the repair;
+  stale, torn, missing, impossible and foreign records; the FAT check on
+  FAT12, FAT16 and FAT32 images built in the test, with and without an
+  MBR, clean and damaged; the clock's registers and dates; the probe's
+  boot, buttons, commands and screens; 60 random resets in a row. Three
+  deliberate breakages were each caught.
+- `./scripts/sim_test.sh`: every case passes.
+- `./scripts/build.sh` and `./scripts/build_storage_probe.sh` build with
+  no warnings from this project's code.
+- `scripts/storage_probe_crash.py --self-test` passes.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.

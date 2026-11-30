@@ -290,6 +290,10 @@ class SdmmcCard : public CardDriver {
   int lastError() const override { return err_; }
   uint32_t nowMs() const override { return millis(); }
 
+#if X4_STORAGE_PROBE
+  bool fatPath(const char* path, char* out, size_t len) const { return cardPath(path, out, len); }
+#endif
+
  private:
   // "<drive>:" + path, for a mounted volume and a path inside the
   // project's folder only.
@@ -326,5 +330,9 @@ SdmmcCard theCard;
 }  // namespace
 
 CardDriver& sdmmcCard() { return theCard; }
+
+#if X4_STORAGE_PROBE
+bool sdmmcFatPath(const char* path, char* out, size_t len) { return theCard.fatPath(path, out, len); }
+#endif
 
 }  // namespace storage

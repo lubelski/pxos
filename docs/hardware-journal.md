@@ -49,3 +49,13 @@ Firmware commit `16aae18`, SHA-256 `c15aafb7d50c89f6fd89e50ae8afe57b2b84d9df890a
 Use desktop simulation and deterministic screenshots for most UI/application development, then compare representative states and interactions on the actual X4 Pro. Simulation must reuse production application/rendering logic where practical, not a separately maintained visual mock. Hardware remains authoritative for display waveform behavior, input latency, power and peripheral correctness.
 
 The headless simulator ([simulator.md](simulator.md)) runs the firmware's own `main.cpp` and rendering on the Mac. Its results are offline evidence and are recorded in [dev-journal.md](dev-journal.md), not here.
+
+## 2026-11-29 — microSD card
+
+Recorded by the coordinator with the organizer's boot check and Test card
+(details in [sd-card.md](sd-card.md#on-the-device)):
+
+- A 2 GB card formatted FAT16 mounted in 588 ms on the first attempt.
+- Test card wrote 64 KB at 780 KB/s and read it at 1488 KB/s.
+- The "16 GB" card bundled with the device first timed out, then returned
+  an unknown CSD version. It was replaced with the 2 GB card.
