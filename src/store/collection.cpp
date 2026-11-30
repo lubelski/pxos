@@ -461,6 +461,93 @@ bool Collection::remove(uint32_t id) {
   return flush();
 }
 
+Collection::PutBack Collection::putBack(const std::vector<Incoming>& in, const std::vector<uint32_t>& drop,
+                                        std::vector<uint32_t>* ids) {
+  PutBack res;
+  int64_t now = kNoTime;
+  if (!env_.clock || !env_.clock(now)) now = kNoTime;
+  bool any = false;
+  for (const Incoming& rec : in) {
+    if (!fieldsValid(rec.fields) || rec.body.size() > kMaxBody) {
+      ++res.refused;
+      if (ids) ids->push_back(0);
+      continue;
+    }
+    const uint64_t hash = contentHash(rec.fields, rec.body);
+    const std::string_view title = std::string_view(rec.title).substr(0, kMaxTitle);
+    int i = rec.id ? indexOf(rec.id) : -1;
+    if (i >= 0) {
+      Record& r = live_[static_cast<size_t>(i)];
+      if (r.hash == hash && r.v == rec.v && std::string_view(r.title) == title && r.fields == rec.fields &&
+          std::string_view(r.body) == std::string_view(rec.body)) {
+        ++res.unchanged;
+        if (ids) ids->push_back(r.id);
+        continue;
+      }
+      ++r.rev;
+      r.seq = ++seq_;
+      ++res.changed;
+    } else {
+      Record r;
+      auto t = std::find_if(gone_.begin(), gone_.end(), [&](const Record& g) { return g.id == rec.id; });
+      if (rec.id != 0 && t != gone_.end()) {
+        // Deleted since: back with its id and its place in the list.
+        r.id = t->id;
+        r.rev = t->rev + 1;
+        r.born = t->born;
+        r.created = t->created;
+        gone_.erase(t);
+      } else {
+        r.id = rec.id != 0 && !knows(rec.id) ? rec.id : newId();
+        r.rev = 1;
+        r.born = ++seq_;
+        r.created = now;
+      }
+      r.seq = ++seq_;
+      const auto at = std::upper_bound(live_.begin(), live_.end(), r.born,
+                                       [](uint32_t born, const Record& x) { return born < x.born; });
+      i = static_cast<int>(live_.insert(at, std::move(r)) - live_.begin());
+      ++res.added;
+    }
+    Record& r = live_[static_cast<size_t>(i)];
+    r.v = rec.v;
+    r.modified = now;
+    r.title = title;
+    r.fields = rec.fields;
+    r.body = rec.body;
+    r.hash = hash;
+    r.deleted = false;
+    r.cardPending = true;
+    markDirty(r.id);
+    if (ids) ids->push_back(r.id);
+    any = true;
+  }
+  for (uint32_t id : drop) {
+    const int i = indexOf(id);
+    if (i < 0) continue;
+    const Record& r = live_[static_cast<size_t>(i)];
+    Record t;
+    t.id = r.id;
+    t.v = r.v;
+    t.rev = r.rev + 1;
+    t.born = r.born;
+    t.created = r.created;
+    t.modified = now;
+    t.seq = ++seq_;
+    t.deleted = true;
+    t.cardPending = true;
+    live_.erase(live_.begin() + i);
+    gone_.push_back(t);
+    markDirty(id);
+    ++res.removed;
+    any = true;
+  }
+  if (!any) return res;
+  ++changes_;
+  res.stored = flush();
+  return res;
+}
+
 int Collection::pendingCount() const {
   int n = 0;
   for (const Record& r : live_) n += r.cardPending ? 1 : 0;

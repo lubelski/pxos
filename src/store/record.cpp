@@ -207,4 +207,38 @@ CardHeader parseCardFile(const uint8_t* p, size_t n) {
   return h;
 }
 
+bool parseCardRecord(const uint8_t* p, size_t n, CardRecord& out) {
+  const CardHeader h = parseCardFile(p, n);
+  if (!h.ours) return false;
+  CardRecord r;
+  r.id = h.id;
+  r.rev = h.rev;
+  r.hash = h.hash;
+  r.contentHash = h.contentHash;
+  const char* s = reinterpret_cast<const char*>(p);
+  size_t pos = 0;
+  // parseCardFile has checked the header's shape: lines of "key: value",
+  // the id first, then a blank line.
+  for (bool first = true;; first = false) {
+    const char* nl = static_cast<const char*>(std::memchr(s + pos, '\n', n - pos));
+    const size_t end = static_cast<size_t>(nl - s);
+    const std::string_view line(s + pos, end - pos);
+    pos = end + 1;
+    if (line.empty()) break;
+    if (first) continue;
+    const size_t colon = line.find(':');
+    const std::string_view key = line.substr(0, colon), value = line.substr(colon + 2);
+    if (key == "v") {
+      uint32_t v;
+      if (parseDec32(value.data(), value.size(), v) && v > 0 && v <= 0xFFFF) r.v = static_cast<uint16_t>(v);
+    } else if (!reservedKey(key)) {
+      if (!validFieldKey(key) || !validFieldValue(value)) return false;
+      r.fields.push_back({Text(key), Text(value)});
+    }
+  }
+  r.body.assign(s + pos, n - pos);
+  out = std::move(r);
+  return true;
+}
+
 }  // namespace store

@@ -3,11 +3,10 @@
 Every app keeps its items as records in one store: Memos now, tasks,
 contacts and events later. Internal flash holds the one authoritative copy,
 one file per app. The microSD card holds a plain-text copy of every record,
-one file each, that any computer can read. Nothing on the card is read back
-into the store: the card is a copy, and later its history.
-
-Snapshots, Import from the card, Restore and Eject are not built yet. The
-store leaves room for them (see "What comes next").
+one file each, that any computer can read, and snapshots of the whole
+store, which a computer can read too. The card is read back into the store
+only by Import and Restore in Preferences > Storage, and only after the
+person has seen what they will do and said yes.
 
 ## Where the code is
 
@@ -20,10 +19,15 @@ store leaves room for them (see "What comes next").
 | Files in flash | `src/store/files.h`, `src/main.cpp` (`LittleFsStoreFiles`) | The folder `/store` in the data partition's littlefs. `MemoryFiles` stands in for it in the tests. |
 | The card copy | `src/store/card_copy.h` | What to copy and when (the main loop), and the card I/O (the worker). |
 | The worker | `src/store/card_worker.h`, `card_worker_esp32.cpp`, `sim/card_worker.cpp` | A FreeRTOS task on the device; the main loop in the simulator. |
+| Snapshots | `src/store/snapshot.h` | The folders' and files' names and text, and which snapshots are kept. |
+| Import | `src/store/import.h` | What a person's files become: the text normalised, each file sorted into changed, new or skipped. |
+| When, and the steps | `src/store/backups.h` | Snapshots, Import and Restore as work the card copy's worker runs; the store id. |
+| Eject and Use card | `src/store/card_copy.h` (`eject`, `useCard`) | |
 | The bench | `src/store/bench.h` | The measurement, run over serial. |
 | Memos on it | `src/ui/memos.h` | `MemoBook`, and moving the old memo files in. |
-| Preferences > Storage | `src/ui/app.cpp` (`drawStorage`), `src/ui/storage.h` | Each app's records and the card copy's state. |
-| Tests | `test/host/test_store.cpp`, `test_store_memory.cpp`, `test_ui.cpp`, `sim/scenarios/ui-card-copy-*.txt`, `ui-migrate.txt`, `ui-bench.txt` | |
+| Preferences > Storage | `src/ui/app.cpp` (`drawStorage`, `drawSnapshots`, `followOp`), `src/ui/storage.h` | Each app's records, the card copy's state, the newest snapshot; Import, Restore, Eject and Use card. |
+| The settings file | `src/ui/settings.h` (`settingsText`, `applySettingsText`) | |
+| Tests | `test/host/test_store.cpp`, `test_backups.cpp`, `test_store_memory.cpp`, `test_ui.cpp`, `sim/scenarios/ui-card-copy-*.txt`, `ui-backups-*.txt`, `ui-migrate.txt`, `ui-bench.txt` | |
 
 Everything in `src/store/` but the worker's task is plain C++, and runs in
 the host tests and the simulator unchanged.
@@ -238,8 +242,8 @@ finishes that.
 | No file, and a temp of exactly the right bytes | The temp is renamed: a write cut off between its delete and its rename. | `finished` |
 | No file, and a temp of ours that is not right | Written again. | `replaced` |
 | A temp of ours beside the file | Removed. | `removed` |
-| This revision, but its fields or body changed since (its hash no longer matches) | Left alone, as a person's edit; the store keeps its own copy. Import, in a later PR, is where such an edit comes in. | `edited` |
-| A deleted record's file, or its temp | Removed. | `removed` |
+| Its fields or body changed since it was written (its hash no longer matches) | Left alone, as a person's edit, for Import. If it was of this revision the card counts as holding it; of an older one, the record keeps waiting. | `edited` |
+| A deleted record's file, or its temp | Removed, unless a person changed it since: then left, for Import to bring back. | `removed`, or `edited` |
 | A file at a record's name that is not ours | Left alone; the record keeps waiting. | `foreign` |
 | Any other file in the folder | Left alone. | `left` |
 
@@ -247,14 +251,266 @@ Records go to the worker 24 at a time, so memory holds one batch of files,
 not the whole app's. A file that could not be put right marks its record
 waiting again.
 
-**What is never touched.** A file is written over or removed only when it
-begins with our header naming an id the store knows (`parseCardFile` in
-`record.h`): an `id:` line first, rev and hash lines, then a blank line.
+A save's copy never writes over a person's edit either: the record waits
+until Import brings the edit in, or the file says what the store says.
+Before this build the copy wrote over an edited file whose revision was
+older, which lost an edit made on a computer to a memo also changed on
+the device while the card was out.
+
+**What is never touched.** A record's file is written over or removed only
+when it begins with our header naming an id the store knows (`parseCardFile`
+in `record.h`): an `id:` line first, rev and hash lines, then a blank line.
 A temp file counts as ours with just its first line, since a cut-off write
-may have left only part of it. Nothing outside `/x4-pro-organizer/` is ever
-asked for: every path is built from `storage::kCardFolder`, the device
+may have left only part of it. Every other file of ours (store.txt and a
+snapshot's files) begins with a line starting `x4-pro-organizer `, and
+only such a file is ever removed. Nothing outside `/x4-pro-organizer/` is
+ever asked for: every path is built from `storage::kCardFolder`, the device
 driver refuses any other, and the model card in the tests and the simulator
 counts any such request (the simulator exits 4). Nothing formats the card.
+
+## Whose card it is: store.txt
+
+The store has an id, 8 hex digits, made at random on its first boot and
+kept in internal flash as `/store/store.txt`. The first time the card copy
+uses a card, it writes the same text into the card's folder:
+
+```
+x4-pro-organizer store
+id: 3f9a0c12
+```
+
+From then on the card is this store's. Every use of a card looks at it
+first:
+
+- **This store's id:** the card is used as described here.
+- **None:** the card becomes this store's. A card used only by builds
+  before this one has none, so the owner's card carries on as it was.
+- **Another id, or a store.txt that is not ours:** the card is another
+  device's. Nothing is copied to it, no snapshot is taken on it, and
+  Import and Restore refuse it ("This card holds another device's
+  records."). Preferences > Storage says "Other device's card". Records'
+  copies wait for a card of this store's.
+
+That is how two devices' records are never mixed: a card belongs to one
+store. To use another device's card here, a person renames or removes its
+`store.txt` on a computer; the device then takes the card on as its own,
+and the other device's files in it are, to this one, files a person put
+there (Import offers them, and asks first). The same goes for a card after
+this device's internal flash was erased, which gives the store a new id.
+
+A card that has no store.txt and will not take one (it refuses writes)
+gets the card copy's writes as before, which fail and are counted; no
+snapshot, Import or Restore uses it.
+
+## Snapshots
+
+A snapshot is the whole store and the settings at one moment, in a folder
+of its own on the card:
+
+```
+/x4-pro-organizer/backups/0007-2026-11-30/
+    memos.txt      every memo
+    settings.txt   Preferences
+    snapshot.txt   written last
+```
+
+The number orders the snapshots; it never repeats. The date is the clock
+chip's, and is left off (`0007`) when the chip has no good time. Each file
+is plain UTF-8 text with line feeds.
+
+**An app's file** holds every record, in list order, each one exactly as
+its card file is, after a line that names it and gives its length in
+bytes:
+
+```
+x4-pro-organizer snapshot: memos, 2 records
+taken: 2026-11-30T10:00:00
+
+--- 3f9a0c12, 120 bytes ---
+id: 3f9a0c12
+v: 1
+rev: 4
+hash: 9e1f20c4b7a85d36
+created: 2026-11-29T22:32:05
+modified: 2026-11-29T22:40:11
+
+Grocery list
+Milk, eggs, bread
+--- 0000000a, 61 bytes ---
+...
+--- end ---
+```
+
+A line break follows each record, so the next `---` line always starts a
+line. Reading goes by the length, so a body that holds a line like a
+separator reads right; if the file was edited on a computer and a length
+no longer fits, reading finds the record's end at the next separator
+line. `--- end ---` says the file is whole.
+
+**settings.txt** is Preferences, one line each, in the words the panels
+show:
+
+```
+x4-pro-organizer settings
+auto-sleep: 2 minutes
+bar-slots: 5
+left-button: Page up
+right-button: Page down
+bar-slot-1: Menu
+...
+bottom-button: Home
+label-size: 20 px
+label-weight: Medium
+label-spacing: Normal
+label-rendering: Standard
+keyboard-layout: QWERTY
+lowercase-letters: Off
+orientation: Upright
+```
+
+The clock is not in it: restoring settings never sets the clock back. A
+restored orientation turns the screen as choosing it in Preferences does.
+
+**snapshot.txt** says what the snapshot holds, and is written only after
+every other file has been written and read back right:
+
+```
+x4-pro-organizer snapshot 7
+taken: 2026-11-30T10:00:00
+store: 3f9a0c12
+state: 5d02a7c3e1f04b96
+memos: 9 records
+settings: yes
+```
+
+`store` is the id of the store that took it; Restore lists only this
+store's. `state` is a hash of every record's id and content hash and of
+the settings file: two snapshots with the same state hold the same. A
+folder without snapshot.txt is unfinished (a card pulled, or a reset,
+while it was written) and is cleared away by the next snapshot job.
+
+**When one is taken.** In the background, by the card copy's worker, so it
+never holds up typing or a refresh:
+
+- once per boot (a deep-sleep wake is a boot), once the card is up and its
+  catch-up is done;
+- when a card is found: put in, Use card, Test card (not a wake from light
+  sleep with the card that was in);
+- after every 20 saves since the last one (`kSnapshotEverySaves`);
+- before every Import and Restore.
+
+None is taken when the store and the settings are as the newest snapshot
+holds them: the job compares the state and stops. Before an Import or a
+Restore, that newest snapshot is then the one that holds the store as it
+was, and the alert at the end names it.
+
+**Which are kept: the 7 newest, and the oldest of each of the 4 latest
+weeks before them.** Weeks run Monday to Sunday by the snapshots' dates.
+After every snapshot job the rest are removed. Because weeks are fixed in
+the calendar, pruning after each snapshot keeps the same ones a single
+pruning at the end would, so a snapshot kept for its week stays until four
+later weeks have one of their own. A snapshot with no date counts among
+the 7 newest but is never kept for its week. Pruning removes only our
+files in a snapshot's folder (their first line), the manifest first, so a
+pruning cut off leaves an unfinished snapshot, never one that looks whole;
+then the folder, if nothing else is in it. A file a person put in a
+snapshot's folder keeps that folder.
+
+## Import changes from card
+
+Preferences > Storage, Import…. For edits made on a computer: a person
+takes the card out, changes files in `/x4-pro-organizer/memos/` or adds new
+ones, and puts it back.
+
+1. **It reads every file in the app's folder.** A file is looked at when
+   its name ends in `.txt`, in any case. Files whose names start with `.`
+   (a Mac's `._*`, `.DS_Store`, `.Trashes`, `.Spotlight-*`) and the card
+   copy's own `<id>.tmp` are passed over without a word. Anything else,
+   a folder included, is skipped as "not a .txt file".
+2. **It normalises each file:** a byte order mark is dropped; UTF-16 (with
+   its mark) becomes UTF-8; text that is not valid UTF-8 is read as
+   Windows Latin-1 (what Windows Notepad and older Mac editors save); CR LF
+   and CR become LF; line breaks at the very end are dropped, so an editor
+   that adds one changes nothing. A file with a NUL or another control
+   character (tab and line breaks aside) is skipped as "not text". A file
+   over 64 KB, or a body over the app's limit (4,000 bytes for a memo, as
+   on the device), is skipped as "too large".
+3. **It sorts them by their header:**
+   - **Our header, a memo the device holds, changed since it was
+     written:** a changed memo, unless it now says just what the device
+     holds.
+   - **Our header, unchanged:** a copy. Nothing to do.
+   - **Our header, a memo deleted on the device, changed since:** brought
+     back, with its id. Unchanged, it is passed over (the card copy
+     removes it).
+   - **Our header, an id the device does not know** (a file copied out of
+     a snapshot, say): a new memo with that id.
+   - **No header:** a new memo, with a new id. An empty file is skipped.
+   - **A first line `id: ...` but not the rest of our header:** skipped
+     as "damaged header". So is a header line that is not a valid field.
+   - Two files for one id: the one named for it is taken; the other is
+     skipped as "duplicate".
+4. **It asks:** "Import 3 changed and 2 new memos? A snapshot is taken
+   first. 1 file is skipped." Import or Cancel. With nothing to import it
+   says so, and what it skipped.
+5. **A snapshot first** (or the newest, when it already holds the store
+   as it is). If none can be taken, nothing is changed.
+6. **Each memo is put as a new revision,** all in one write. What a change
+   replaced is in that snapshot.
+7. **The write-back.** Each file brought in gets its memo's card file, our
+   header and all, so the card copy keeps it up to date from then on. A
+   new file is then renamed to its memo's name (`shopping.txt` becomes
+   `5a3b09e1.txt`): the person's file becomes the memo's file. No file is
+   deleted. If that name is taken, the file keeps its own name, now with
+   our header.
+8. **It says what happened:** "3 changed, 2 new. Skipped 1: not a .txt
+   file. Snapshot 0012 has the memos as they were."
+
+Nothing a person put in the folder is removed. The files it skipped are
+left as they were.
+
+## Restore snapshot
+
+Preferences > Storage, Restore….
+
+1. **A list of this store's snapshots,** newest first: number, date and
+   how many memos each holds. Cancel goes back.
+2. **A question:** "Restore snapshot 0007 of 30 Nov 26? Memos not in it are
+   removed; a snapshot taken first keeps them." A checkbox, **Restore
+   settings too**, off unless ticked. Restore or Cancel.
+3. **It reads the snapshot** chosen. A snapshot that does not read whole,
+   that another store took, or that is gone, changes nothing.
+4. **A snapshot of the store as it is,** first (or the newest, when it
+   already holds it). If none can be taken, nothing is changed.
+5. **Each memo is put back as a new revision,** unless it is just as the
+   snapshot holds it. A memo deleted since comes back with its id and its
+   place in the list. Memos not in the snapshot are removed; the snapshot
+   just taken holds them. All in one write.
+6. **The settings,** only with the checkbox ticked: each line of the
+   snapshot's settings.txt is applied, and saved as any change to
+   Preferences is. Buttons that would leave no control with Home are not
+   applied. The clock is not touched.
+7. **It says what happened:** "1 changed, 1 back, 1 removed. Snapshot 0013
+   has the memos as they were." The card copy then writes the memos'
+   files and removes the removed ones' in the background.
+
+## Eject and Use card
+
+The card's page of Preferences > Storage has **Eject** beside Test card
+while a card is in use, and **Use card** when none is.
+
+- **Eject** stops the card copy after the file in hand (a snapshot or an
+  Import step stops at its next file and starts again from the beginning
+  later), writes the card marks of the copies made to flash, unmounts the
+  card and turns its power off (GPIO5 high: the enable is active-low). The
+  panel says "Card: Ejected" and "Safe to remove the card." The card stays
+  off, through sleep and wake, until Use card, Test card or the next boot.
+  Saves meanwhile wait, as with no card.
+- **Use card** checks the card again in the background: a card found gets
+  the full catch-up, and its snapshots are looked at (a snapshot is taken
+  if it does not hold the store as it is).
+
+Any card I/O error still checks the card and, if it is gone, stops the job.
 
 **When the card goes.** Any failed read or write checks the card again. If
 it is gone, the rest of the job fails at once and its records wait for the
@@ -297,6 +553,15 @@ at most that long, as Test card always could. Preferences > Storage never
 takes it: it shows the card copy's last view of the card, which the worker
 publishes under a second, short lock.
 
+Snapshots, Import's reading and write-back, and Restore's reading are
+tasks in the same queue as the copy's jobs (`CardTask`, `card_copy.h`):
+the worker runs each in turn, holding the card's lock for one file at a
+time, and the main loop applies what each found when it ends (its
+`finish()`), before the copy plans its next job. So the card has one user
+at a time, and only the main loop touches the collections. A task paused
+partway (sleep, Eject) goes back first in the queue and runs again from
+its start after the wake or Use card.
+
 Sleep calls `CardCopy::pause()`: the worker stops after the file in hand,
 the card is powered down, and what is left waits for the wake. The store's
 card marks are written to flash first. Restart does the same.
@@ -309,24 +574,45 @@ needs no lock.
 
 ## Preferences > Storage
 
-Under the card's rows and a rule:
+Upright, the panel has two pages, one for the card and one for the
+store; Up and Down, or the scroll bar, move between them. With the
+keyboard open, or held turned ([orientation.md](orientation.md)), its
+window holds neither part whole, so it scrolls instead, as the other
+panels do: each page moves it up by the window less a row, three pages
+in all, and the last shows its bottom. A row or button can then be cut at
+a page's foot; it shows whole on the next. The card's page: Card, Format, Size and Free, the last Test card's
+rows, then Test card and Eject (or Use card). The store's page:
 
 - **Memos:** how many records Memos holds ("9 records"). One row per app
   that keeps records, as more arrive.
 - **Card copy:** "Up to date", or how many records' files are waiting ("2
   waiting"): saved in flash and not yet on the card, or deleted with their
-  file still there. "Not available" when the data partition did not mount.
+  file still there. "Other device's card" for a card of another store's.
+  "Not available" when the data partition did not mount.
 - **Internal:** the data partition's used and total bytes.
+- **Snapshot:** the newest on the card, "0007, 30 Nov 26"; "None yet";
+  "Not read yet" until the card's first snapshot job; "No card".
+- **Import…**, **Restore…** and **Restart…**.
 
-The panel redraws itself when the card copy moves on, or a check finds the
-card in or out (`ui: storage changed`).
+While Import or Restore works, an alert with no button says what it is
+doing ("Reading the card…", "Importing…", "Restoring…") and asks to leave
+the card in. Home waits for it; it ends with its own alert.
 
-| Card out, two copies waiting | Put back, after Test card |
-|---|---|
-| ![](screens/storage-card-out.png) | ![](screens/storage-card-back.png) |
+The panel redraws itself when the card copy moves on, a check finds the
+card in or out, or a snapshot, Import or Restore moves on
+(`ui: storage changed`).
 
-These are the simulator's screens (`ui-card-copy-1`), so the speeds are
-made up.
+| Card out, two copies waiting | Put back, after Test card | Ejected |
+|---|---|---|
+| ![](screens/storage-card-out.png) | ![](screens/storage-card-back.png) | ![](screens/storage-ejected.png) |
+
+| Import's question | Import done | Restore's list | Restore's question | Restore done |
+|---|---|---|---|---|
+| ![](screens/import-question.png) | ![](screens/import-done.png) | ![](screens/restore-list.png) | ![](screens/restore-question.png) | ![](screens/restore-done.png) |
+
+The first two are the simulator's screens (`ui-card-copy-1`), the others
+the host tests' (`ui-mono-*.png`), over the model card, so speeds and
+dates are made up.
 
 ## Log lines
 
@@ -340,6 +626,19 @@ made up.
 | `ui: card copy app=memos skipped=2 reason=no_card` | A job that found no card (or `refused`: two failed writes). |
 | `ui: card catchup app=memos records=10 ok=8 written=0 replaced=1 finished=0 verified=1 removed=1 edited=0 left=0 foreign=0 failed=0 pending=0 mounted=1 ms=410` | Each full catch-up, counted as in the table above. |
 | `ui: card worker started=1 core=0 stack=12288` | Boot. |
+| `ui: store id made id=3f9a0c12` | The store's first boot. |
+| `ui: card store id=3f9a0c12 card=ours` | The first use of a card after it is checked: `ours`, `adopted` (store.txt written now) or `other_device`. |
+| `ui: card copy app=memos skipped=1 reason=other_device` | A copy to another device's card. |
+| `ui: snapshot reason=boot taken=1 number=7 folder=0007-2026-11-30 records=9 settings=1 pruned=1 left=0 ms=140` | A snapshot taken. `reason`: `boot`, `card`, `saves`, `import`, `restore`. `left`: snapshots the rule would remove that keep a person's file. |
+| `ui: snapshot reason=boot taken=0 why=unchanged newest=7 pruned=0 left=0 ms=30` | None needed: the newest holds the store as it is. |
+| `ui: snapshot reason=boot taken=0 failed=no_card` | None could be taken: `no_card`, `card_error`, `other_device`. |
+| `ui: import scan app=memos files=13 changed=1 new=1 skipped=1 ms=55` | Import's reading, then one `ui: import skipped app=memos file="photo.jpg" reason=not_txt` per file skipped (`too_large`, `not_text`, `unreadable`, `damaged_header`, `bad_field`, `duplicate`, `empty`). |
+| `ui: import done app=memos changed=1 new=1 unchanged=0 refused=0 skipped=1 stored=1 snapshot=7` | Import applied. `snapshot`: the one holding the memos as they were. |
+| `ui: import adopt app=memos file="shopping.txt" ok=1` | A new file renamed to its memo's name. |
+| `ui: restore list snapshots=3` | Restore's list read. |
+| `ui: restore number=5 app=memos changed=1 added=1 removed=1 unchanged=6 refused=0 stored=1 snapshot=8` | A restore applied. `added`: memos brought back. |
+| `ui: import failed=not_ready`, `ui: restore failed=read` | The end of one that changed nothing. |
+| `ui: card eject waiting=2 flushed=1`, `ui: card use` | Eject and Use card. |
 | `ui: heap when=boot free=... min_free=... psram_free=...` | Boot, and the bench's steps (below). Device only. |
 | `ui: bench heap start_free=... low_free=... most_used=...` | The end of a bench: free internal RAM at its start, the lowest during it, and the difference. Device only. |
 | `ui: bench refused reason=busy` | A bench typed while one runs (its card part included). |
@@ -448,17 +747,9 @@ block larger than 4 KB went to PSRAM before and still does.
 
 ## What comes next
 
-Snapshots, Import, Restore, and Eject and Use card are the next PR. The
-seams for them:
-
-- The card's folders are per app, so snapshots can sit beside them
-  (`/x4-pro-organizer/backups/...`) without touching the copies.
-- `edited` files are found and left: Import is where a person's edit comes
-  back in, through `put()`, as a new revision.
-- rev and hash in every file are what Import and a later sync compare.
-- `CardCopy::pause()` and `resume()` are what Eject and Use card need.
-- Restore can put records back through `Collection::insert()`, which keeps
-  ids, times and order.
+Sync, over USB or Wi-Fi, builds on the same revisions, hashes and store
+id. Until then, losing the device loses what was saved since the card was
+last copied to a computer, and losing the card loses the snapshots.
 
 ## Limits
 
@@ -478,14 +769,73 @@ seams for them:
   reached as they were: marked copied if they were before. The next full
   catch-up (the card found again, or Test card) checks them.
 - The card marks of copies made since the last save are written with the
-  next save or before sleep. After a restart before then, those records
-  show as waiting until the boot's catch-up finds their files right.
+  next save, before sleep, or on Eject. After a restart before then, those
+  records show as waiting until the boot's catch-up finds their files right.
 - Times come from the clock chip's own time, which is set only by the
-  storage probe for now. Setting it from Preferences is not built.
+  storage probe for now. Setting it from Preferences is not built. A
+  snapshot's date is the chip's; with a wrong chip time the dates, and so
+  which snapshots are kept for their week, are wrong, but the numbers still
+  order them.
+- Snapshots are on the card only: a dead card loses them, not the store.
+- Import and Restore read and write every memo's file and the whole
+  snapshot. At hundreds of memos that is seconds, with the busy alert up.
+- A memo brought back by Import or Restore that the device had forgotten
+  altogether (deleted, and its card file since removed) goes to the end of
+  the list. One whose deletion is still remembered goes back to its place.
+- A card pulled while Import writes a file back can leave that one file
+  part written. The memo is in the store already; the card copy writes its
+  own file at the next catch-up, and the part-written file, which no longer
+  has a whole header, is skipped by the next Import as "damaged header".
+- A person's edit to a memo the device also changed while the card was
+  out keeps that memo's copy waiting ("1 waiting") until Import brings the
+  edit in.
 
 ## What to try on the device
 
-In this order:
+The snapshots, Import, Restore and Eject (this build), in this order:
+
+1. **The first boot of this build with the card in.** `ui: card store
+   id=... card=adopted`, then `ui: snapshot reason=boot taken=1 number=1
+   ...`. On a computer: `/x4-pro-organizer/store.txt`, and
+   `backups/0001-<date>/` with memos.txt, settings.txt and snapshot.txt,
+   each readable. The date should be the clock chip's.
+2. **The panel.** Preferences > Storage, Down: the store's page, Snapshot
+   "0001, <date>". Note whether typing or a refresh stuttered while the
+   snapshot was written.
+3. **Eject.** Card's page, Eject: "Ejected", "Safe to remove the card".
+   `ui: sd off was_mounted=1`. With a meter or by feel, the card's power is
+   off (GPIO5 high). Take the card out.
+4. **Edit on a computer.** In `/x4-pro-organizer/memos/`: change a line of
+   one memo's `.txt` (any editor; Windows line endings are fine), and add
+   a new `shopping.txt` with a few lines and no header. A Mac adds
+   `._shopping.txt` and `.DS_Store`: leave them. Eject the card from the
+   computer.
+5. **Use card.** Put the card in, tap Use card: Ready, `ui: card catchup
+   ... edited=1`, and the edited memo's file is left as the computer wrote
+   it.
+6. **Import.** Store's page, Import…: "Import 1 changed and 1 new memos?".
+   Import: "1 changed, 1 new." and the snapshot named. In Memos: the edit,
+   and the new memo at the end. On a computer: `shopping.txt` is now
+   `<id>.txt` with our header; the dot files are where they were.
+7. **Restore.** Restore…: the list, newest first. Choose the first
+   snapshot, leave "Restore settings too" off, Restore: the edit is undone
+   and the new memo removed. Restore the newest snapshot (taken before that
+   restore): they are back.
+8. **Settings.** Change a setting (Auto-sleep), make 20 saves or restart so
+   a snapshot is taken, change it back, then Restore the snapshot with the
+   box ticked: Auto-sleep is as it was in the snapshot. The clock is not
+   changed.
+9. **A card pulled mid-snapshot.** Make a change, restart, and pull the
+   card within a second of the boot screen: `ui: snapshot ... failed=`.
+   Put it back, Use card: a new snapshot, and the unfinished folder is
+   gone. Every memo is there.
+10. **Another device's card.** On a computer, change the id in a card's
+    `store.txt`; put it in: "Other device's card", and Import says the
+    card is another device's. Change it back and Use card.
+11. **Pruning.** Over days of use, `backups/` holds at most 11 folders: the
+    7 newest and up to 4 older ones, one per week.
+
+The record store and its card copy (the build before), in this order:
 
 1. **The first boot.** Read the `ui: store load` and `ui: memos migrate`
    lines: `found` should be the number of memos the device had, `damaged=0`,

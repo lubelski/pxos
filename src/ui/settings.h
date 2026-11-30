@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "clock.h"
 #include "orientation.h"
@@ -177,5 +178,24 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
 bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
+
+// The settings as text, for a snapshot on the card (store/snapshot.h): a
+// first line "x4-pro-organizer settings", then one "key: value" line each,
+// in the words Preferences shows:
+//   auto-sleep: 5 minutes
+//   bar-slots: 5
+//   left-button: Page up  (then right-button, bar-slot-1 to bar-slot-6,
+//                          bottom-button)
+//   label-size: 20 px     (then label-weight, label-spacing, label-rendering)
+//   keyboard-layout: QWERTY
+//   lowercase-letters: Off
+//   orientation: Upright
+// The clock is left out: a restore does not set it back.
+std::string settingsText(const Settings& s);
+// Applies such a text to `s`: each line with a key and a value it knows;
+// anything else is left as `s` has it. Buttons that would leave no control
+// with Home are not applied (setControlAction's rule). False when the text
+// is not a settings file of ours.
+bool applySettingsText(const char* p, size_t n, Settings& s);
 
 }  // namespace ui

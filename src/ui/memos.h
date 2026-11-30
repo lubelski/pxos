@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "../store/collection.h"
+#include "../store/import.h"
 #include "records.h"
 
 namespace ui {
@@ -103,5 +104,10 @@ class MemoBook {
 
 // A memo's title: its first line.
 std::string memoTitle(std::string_view text);
+
+// What the record store's snapshots, Import and Restore need to know of
+// Memos (store/import.h): its names, its record version, the longest memo
+// (kMemoMaxBytes) and its titles.
+store::AppRules memoRules();
 
 }  // namespace ui

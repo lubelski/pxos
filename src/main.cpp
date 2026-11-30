@@ -9,7 +9,9 @@
 // never formatted unless blank), checks the microSD card at boot within a
 // time limit (storage/card.h), copies every record to the card as a
 // plain-text file from a task of its own (store/card_copy.h,
-// store/card_worker.h), keeps the store's records in PSRAM
+// store/card_worker.h), takes snapshots on the card and runs Import and
+// Restore from Preferences > Storage (store/backups.h), keeps the store's
+// records in PSRAM
 // (store/memory.h) and compacts its files before sleep or when idle
 // (store/compaction.h), runs the store's bench when asked over serial
 // ("bench 100"), restarts the device when Preferences > Storage asks, and
@@ -51,6 +53,7 @@
 #include "storage/card.h"
 #include "storage/data_mount.h"
 #include "storage/sdmmc_card.h"
+#include "store/backups.h"
 #include "store/bench.h"
 #include "store/card_copy.h"
 #include "store/card_worker.h"
@@ -273,6 +276,20 @@ store::Env storeEnv() {
   return e;
 }
 store::Collection memos("memos", &storeFiles, storeEnv());
+// For the store's id, made once (store/backups.h): the chip's random
+// number generator. The simulator's counts 1, 2, 3 for record ids, so it
+// gives the store a fixed id of its own instead, leaving the record ids
+// its scenarios expect as they were.
+#ifdef ESP_PLATFORM
+uint32_t storeIdRandom() { return esp_random(); }
+#else
+uint32_t storeIdRandom() { return 0x5eed0001u; }
+#endif
+store::Env storeIdEnv() {
+  store::Env e = storeEnv();
+  e.random = storeIdRandom;
+  return e;
+}
 // Compaction at a moment nobody is waiting on: before sleep, or after a
 // minute without a touch (store/compaction.h).
 store::QuietCompaction quietCompaction;
@@ -344,6 +361,11 @@ storage::Card card(storage::sdmmcCard(), logLine);
 // The card copy of every record (store/card_copy.h). Its card I/O runs in
 // a task of its own (store/card_worker.h).
 store::CardCopy cardCopy(card, logLine);
+// Snapshots on the card, Import and Restore (store/backups.h), through the
+// card copy's worker.
+store::Backups backups(cardCopy, storeEnv());
+// The settings file in a snapshot: Preferences as they are now.
+std::string settingsTextNow() { return app ? ui::settingsText(app->settings()) : std::string(); }
 
 // Restart from Preferences > Storage: lets the last refresh finish, writes
 // what the store holds only in memory, waits for the card file in hand,
@@ -375,6 +397,14 @@ class DeviceStorage : public ui::Storage {
     return n;
   }
   int cardCopyWaiting() const override { return dataMount.unreadable() ? -1 : cardCopy.waiting(); }
+  // Eject waits for the card file in hand, writes the card marks to flash
+  // and powers the card down (GPIO5 high); Use card checks it again in the
+  // background.
+  void eject() override { cardCopy.eject(); }
+  void useCard() override { cardCopy.useCard(); }
+  bool ejected() const override { return cardCopy.ejected(); }
+  bool otherDevice() const override { return cardCopy.otherDevice(); }
+  store::Backups* backups() override { return &::backups; }
   // Waits for the card file the copy has in hand, then tests; a card it
   // finds gets a full catch-up.
   void testCard() override {
@@ -568,8 +598,9 @@ void applyQueued(uint32_t now, bool ahead) {
 //   bench N   the store's measurement (store/bench.h): N scratch records,
 //             at most 2000, timed, then deleted. It blocks the screen while
 //             it saves; the card part runs in the background.
-// What Preferences > Storage last showed of the card copy (loop()).
-int shownStorageState = -1;
+// What Preferences > Storage last showed of the card copy and the
+// backups (loop()).
+uint64_t shownStorageState = ~0ull;
 
 // Free memory, for the bench and the boot: internal RAM (where malloc puts
 // every block of 4 KB or less), its low-water mark, and PSRAM. During a
@@ -872,9 +903,14 @@ void setup() {
   static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos);
   app = &theApp;
   // After the App has loaded the memos (and moved old ones in), so the
-  // load itself does not count as a change to copy.
+  // load itself does not count as a change to copy. The store's id names
+  // the card's folder as this device's (store/card_copy.h).
+  cardCopy.setStoreId(storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0);
   cardCopy.add(&memos, "Memos");
   cardCopy.booted();
+  backups.add(&memos, ui::memoRules());
+  backups.setSettings(settingsTextNow);
+  backups.booted();
   cardCopy.setHeapProbe(benchHeap);
   quietCompaction.add(&memos);
   quietCompaction.activity(millis());
@@ -996,10 +1032,13 @@ void loop() {
   }
   if (!input.isTouchPressed()) armed = true;
 
-  // Preferences > Storage follows the card copy as it moves on.
+  // Preferences > Storage follows the card copy and the backups as they
+  // move on; Import and Restore go on to their next screen.
   {
     const storage::CardStatus& c = cardCopy.cardStatus();
-    const int state = cardCopy.waiting() * 8 + (c.checked ? 4 : 0) + (c.present ? 2 : 0) + (c.mounted ? 1 : 0);
+    const uint64_t state = (static_cast<uint64_t>(cardCopy.waiting()) << 40) ^
+                           (static_cast<uint64_t>(cardCopy.revision()) << 20) ^ backups.revision() ^
+                           (c.checked ? 1ull << 60 : 0) ^ (c.present ? 1ull << 61 : 0) ^ (c.mounted ? 1ull << 62 : 0);
     if (state != shownStorageState) {
       shownStorageState = state;
       const ui::Refresh r = app->storageChanged();
@@ -1037,6 +1076,7 @@ void loop() {
   // The card copy: results in, the next job out. On the device its I/O runs
   // in its own task; in the simulator, here.
   cardCopy.service();
+  backups.service();
   pollCardWorker(cardCopy);
   readCommands();
 

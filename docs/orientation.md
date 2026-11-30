@@ -47,9 +47,11 @@ starts after it; the area is drawn as right edge up, 80 px across.
   long, so fewer wrap. New, Done and Details keep their place at the lower
   left.
 - **Preferences** keeps each panel's upright layout, 480 px wide, centered
-  in the area (120 px across). A panel taller than the area (Buttons, Text,
-  Storage) has two pages, its top and its bottom, which Up and Down turn
-  between, as it does above the keyboard.
+  in the area (120 px across). A panel taller than the area (Buttons, Text)
+  has two pages, its top and its bottom, which Up and Down turn between, as
+  it does above the keyboard. Storage, taller still, has three: each page
+  moves it up by the window less a row, and the last shows its bottom
+  ([storage.md](storage.md#preferences--storage)).
 - **Popups** too tall for the area are laid out in two columns, filled
   down the first: the Buttons panel's ten actions.
 - **Dialogs and alerts** keep their upright size and are centered in the

@@ -163,6 +163,20 @@ class Collection {
   // Deletes a record. Its id stays, as a tombstone, until its card copy is
   // removed. False when the deletion did not reach flash.
   bool remove(uint32_t id);
+  // Puts records back, for Restore and Import, in one write. Each of `in`
+  // becomes a new revision of its id, unless it holds what the record
+  // holds now: a record deleted since comes back with its id, its place
+  // in the list and one more revision than its deletion; an id the
+  // collection never knew is added with it, at the end; id 0 gets a new
+  // one. Then each live id in `drop` is deleted. `ids`, when given, gets
+  // each of `in`'s ids, in order (0 for one refused: fields the store
+  // does not take, or a body over its limit).
+  struct PutBack {
+    int changed = 0, added = 0, unchanged = 0, removed = 0, refused = 0;
+    bool stored = true;  // all of it reached flash
+  };
+  PutBack putBack(const std::vector<Incoming>& in, const std::vector<uint32_t>& drop,
+                  std::vector<uint32_t>* ids = nullptr);
 
   // True while the record's current state is in memory only.
   bool unsaved(uint32_t id) const;

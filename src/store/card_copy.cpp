@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "snapshot.h"
+
 namespace store {
 
 namespace {
@@ -42,6 +44,16 @@ void CardCopy::log(const char* fmt, ...) const {
   log_(buf);
 }
 
+void CardCopy::logf(const char* fmt, ...) const {
+  if (!log_) return;
+  char buf[220];
+  va_list ap;
+  va_start(ap, fmt);
+  std::vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  log_(buf);
+}
+
 void CardCopy::add(Collection* c, const char* label) { colls_.push_back({c, label, c->changes()}); }
 
 Collection* CardCopy::find(const std::string& name) {
@@ -66,18 +78,33 @@ void CardCopy::booted() {
   }
   mounted_ = shown_.mounted;
   needFull_ = mounted_;
+  if (mounted_) ++cardsFound_;
 }
 
-void CardCopy::woke() { needCheck_ = true; }
+void CardCopy::woke() {
+  if (!ejected_) needCheck_ = true;
+}
 
 void CardCopy::tested() {
+  {
+    std::lock_guard<std::mutex> g(cardLock_);
+    owner_ = Owner::Unknown;  // the card was checked again: it may be another
+  }
   {
     std::lock_guard<std::mutex> g(m_);
     published_ = card_.status();
     shown_ = published_;
+    // Test card powers the card: an ejected one is in use again.
+    paused_ = paused_ && !ejected_;
   }
-  if (shown_.mounted) needFull_ = true;
+  ejected_ = false;
+  otherDevice_ = false;
+  if (shown_.mounted) {
+    needFull_ = true;
+    ++cardsFound_;
+  }
   mounted_ = shown_.mounted;
+  ++revision_;
 }
 
 void CardCopy::pause() {
@@ -87,15 +114,72 @@ void CardCopy::pause() {
   }
   std::lock_guard<std::mutex> g(cardLock_);
   card_.powerDown();
+  owner_ = Owner::Unknown;
   publish();
   mountedAtPause_ = mounted_;
   mounted_ = false;
   shown_ = card_.status();
+  ++revision_;
 }
 
 void CardCopy::resume() {
+  if (ejected_) return;  // until Use card
   std::lock_guard<std::mutex> g(m_);
   paused_ = false;
+}
+
+void CardCopy::eject() {
+  {
+    std::lock_guard<std::mutex> g(m_);
+    paused_ = true;
+  }
+  {
+    // Waits for the file in hand.
+    std::lock_guard<std::mutex> g(cardLock_);
+    card_.powerDown();
+    owner_ = Owner::Unknown;
+    publish();
+  }
+  // What the worker did up to here, so its card marks are written now.
+  applyResults(nullptr);
+  int flushed = 0;
+  for (Coll& c : colls_) flushed += c.c->flush() ? 1 : 0;
+  rounds_.clear();  // what they had not sent waits for Use card
+  ejected_ = true;
+  mounted_ = false;
+  mountedAtPause_ = false;
+  otherDevice_ = false;
+  shown_ = card_.status();
+  ++revision_;
+  log("ui: card eject waiting=%d flushed=%d", waiting(), flushed);
+}
+
+void CardCopy::useCard() {
+  ejected_ = false;
+  mountedAtPause_ = false;
+  {
+    std::lock_guard<std::mutex> g(m_);
+    paused_ = false;
+  }
+  needCheck_ = true;
+  ++revision_;
+  log("ui: card use");
+}
+
+bool CardCopy::settled() const {
+  return inFlight_ == 0 && rounds_.empty() && !needCheck_ && !needFull_ && !retryAll_;
+}
+
+bool CardCopy::ready() const {
+  std::lock_guard<std::mutex> g(m_);
+  return mounted_ && !paused_ && !ejected_ && !otherDevice_;
+}
+
+void CardCopy::submit(std::shared_ptr<CardTask> task) {
+  CardJob j;
+  j.kind = CardJob::Kind::Task;
+  j.task = std::move(task);
+  submit(std::move(j));
 }
 
 void CardCopy::submit(CardJob job) {
@@ -147,21 +231,36 @@ bool CardCopy::sendBatch() {
   return true;
 }
 
-void CardCopy::service() {
+void CardCopy::applyResults(bool* pausedOut) {
   std::vector<CardResult> results;
   bool paused;
   {
     std::lock_guard<std::mutex> g(m_);
     results.swap(results_);
+    if (shown_.mounted != published_.mounted || shown_.present != published_.present ||
+        shown_.checked != published_.checked)
+      ++revision_;
     shown_ = published_;
     paused = paused_;
   }
+  if (pausedOut) *pausedOut = paused;
   for (const CardResult& r : results) {
     switch (r.kind) {
+      case CardResult::Kind::Owner:
+        if (otherDevice_ != r.otherDevice) ++revision_;
+        otherDevice_ = r.otherDevice;
+        // Another device's card: the rounds stop; its records wait for a
+        // card of this device's.
+        if (otherDevice_) rounds_.clear();
+        break;
       case CardResult::Kind::Checked:
         // A card gone: the rounds being sent stop; what they had not sent
         // waits for the next chance.
         if (!r.mounted) rounds_.clear();
+        if (r.mounted != mounted_) {
+          ++revision_;
+          otherDevice_ = false;  // known again at the next copy
+        }
         if (r.mounted && !mounted_) {
           // A card found: everything, unless it is the card that was in
           // before the sleep, which needs only what is waiting.
@@ -169,6 +268,7 @@ void CardCopy::service() {
             retryAll_ = true;
           } else {
             needFull_ = true;
+            ++cardsFound_;
           }
         }
         mountedAtPause_ = false;
@@ -186,12 +286,20 @@ void CardCopy::service() {
         break;
       case CardResult::Kind::JobDone:
         --inFlight_;
+        if (r.task) r.task->finish();
         break;
       case CardResult::Kind::RoundStopped:
         while (!rounds_.empty() && rounds_.front().c->name() == r.collection) rounds_.pop_front();
         break;
     }
   }
+}
+
+void CardCopy::service() {
+  bool paused;
+  const int waitingBefore = waiting();
+  applyResults(&paused);
+  if (waiting() != waitingBefore) ++revision_;
   if (paused || inFlight_ > 0) return;
   if (sendBatch()) return;
   if (needCheck_) {
@@ -214,6 +322,12 @@ void CardCopy::service() {
       j.kind = CardJob::Kind::Check;
       submit(std::move(j));
     }
+    return;
+  }
+  if (otherDevice_) {
+    // Another device's card: nothing is copied to it. Its changes wait.
+    needFull_ = retryAll_ = false;
+    for (Coll& c : colls_) c.planned = c.c->changes();
     return;
   }
   const bool full = needFull_, all = retryAll_;
@@ -271,13 +385,65 @@ bool CardCopy::work() {
     case CardJob::Kind::Bench:
       finished = runBench(job);
       break;
+    case CardJob::Kind::Task:
+      finished = runTask(job);
+      break;
   }
   if (finished) {
     CardResult done;
     done.kind = CardResult::Kind::JobDone;
+    done.task = std::move(job.task);
     post(done);
   }
   return true;
+}
+
+bool CardCopy::runTask(CardJob& job) {
+  if (job.task->run(*this)) return true;
+  // Paused partway: again from its start after resume().
+  std::lock_guard<std::mutex> g(m_);
+  queue_.push_front(std::move(job));
+  return false;
+}
+
+CardCopy::Owner CardCopy::cardOwner() {
+  if (storeId_ == 0) return Owner::Ours;
+  if (owner_ == Owner::Ours || owner_ == Owner::Other) return owner_;
+  storage::CardDriver& d = card_.driver();
+  std::vector<uint8_t> bytes;
+  size_t size = 0;
+  Owner o;
+  bool adopted = false;
+  if (d.fileSize(kStoreIdFile, size)) {
+    uint32_t id = 0;
+    if (size > 1024) {
+      o = Owner::Other;  // not ours: ours is a few lines
+    } else if (!d.readWhole(kStoreIdFile, bytes, 1024)) {
+      o = Owner::Failed;
+    } else {
+      o = parseStoreIdText(bytes.data(), bytes.size(), id) && id == storeId_ ? Owner::Ours : Owner::Other;
+    }
+  } else {
+    // None: the first use of this card by a store. It becomes this one's.
+    const std::string text = storeIdText(storeId_);
+    const auto* p = reinterpret_cast<const uint8_t*>(text.data());
+    o = d.makeFolder(storage::kCardFolder) && d.writeFile(kStoreIdFile, p, text.size()) &&
+                d.readWhole(kStoreIdFile, bytes, 1024) && bytes.size() == text.size() &&
+                std::memcmp(bytes.data(), p, text.size()) == 0
+            ? Owner::Ours
+            : Owner::Unclaimed;
+    adopted = o == Owner::Ours;
+  }
+  if (o == Owner::Failed || o == Owner::Unclaimed) return o;  // looked at again next time
+  owner_ = o;
+  char id[9];
+  formatId(storeId_, id);
+  logf("ui: card store id=%s card=%s", id, o == Owner::Ours ? (adopted ? "adopted" : "ours") : "other_device");
+  CardResult r;
+  r.kind = CardResult::Kind::Owner;
+  r.otherDevice = o == Owner::Other;
+  post(r);
+  return o;
 }
 
 // Called holding cardLock_. A pause that came between taking the job and
@@ -295,6 +461,7 @@ bool CardCopy::runCheck(CardJob& job) {
   {
     std::lock_guard<std::mutex> g(cardLock_);
     if (putBackIfPaused(job)) return false;
+    owner_ = Owner::Unknown;
     mounted = card_.check().mounted;
     publish();
   }
@@ -308,6 +475,7 @@ bool CardCopy::runCheck(CardJob& job) {
 // Called holding cardLock_.
 bool CardCopy::mountedOrCheck() {
   if (card_.status().mounted) return true;
+  owner_ = Owner::Unknown;
   const bool m = card_.check().mounted;
   publish();
   CardResult r;
@@ -319,6 +487,7 @@ bool CardCopy::mountedOrCheck() {
 
 // Called holding cardLock_, after a failed read or write.
 bool CardCopy::ioFailed() {
+  owner_ = Owner::Unknown;
   const bool m = card_.check().mounted;
   publish();
   CardResult r;
@@ -330,9 +499,11 @@ bool CardCopy::ioFailed() {
 
 // Writes one record's file: the temp, the old file removed, the rename, and
 // a read back. Leaves alone a file of that name that is not ours.
-bool CardCopy::writeItem(const std::string& folder, const CopyItem& it, bool& verified, bool& foreign) {
+bool CardCopy::writeItem(const std::string& folder, const CopyItem& it, bool& verified, bool& foreign,
+                         bool* edited) {
   storage::CardDriver& d = card_.driver();
   verified = foreign = false;
+  if (edited) *edited = false;
   const std::string txt = folder + "/" + cardName(it.id), tmp = folder + "/" + cardName(it.id, true);
   std::vector<uint8_t> back;
   for (const std::string* p : {&txt, &tmp}) {
@@ -340,6 +511,15 @@ bool CardCopy::writeItem(const std::string& folder, const CopyItem& it, bool& ve
     if (!ourFile(back, it.id, p == &tmp)) {
       foreign = true;
       return true;
+    }
+    if (edited && p == &txt) {
+      // A person's edit is left for Import, unless it now says just what
+      // this revision says.
+      const CardHeader h = parseCardFile(back.data(), back.size());
+      if (h.contentHash != h.hash && !sameBytes(back, it.text)) {
+        *edited = true;
+        return true;
+      }
     }
   }
   const auto* bytes = reinterpret_cast<const uint8_t*>(it.text.data());
@@ -372,10 +552,13 @@ bool CardCopy::ensureItem(const std::string& folder, const CopyItem& it, const s
         ++t.foreign;
         return true;
       }
-      if (h.rev == it.rev && h.hash == it.hash && h.contentHash != h.hash) {
-        // This revision, changed on a computer since: a person's edit.
+      if (h.contentHash != h.hash) {
+        // Changed on a computer since it was written: a person's edit, for
+        // Import. Of this revision, the card holds it; of an older one, the
+        // record keeps waiting.
         ++t.edited;
-        copied = true;
+        copied = h.rev == it.rev && h.hash == it.hash;
+        if (!copied) return true;
         rewrite = false;
       } else {
         counter = &t.replaced;
@@ -430,6 +613,15 @@ bool CardCopy::removeItem(const std::string& folder, const CopyItem& it, Tally& 
       ++t.foreign;
       continue;
     }
+    if (!temp) {
+      const CardHeader h = parseCardFile(bytes.data(), bytes.size());
+      if (h.contentHash != h.hash) {
+        // Changed by a person after the record was deleted here: left, for
+        // Import to bring back if they want it.
+        ++t.edited;
+        continue;
+      }
+    }
     if (!d.removeFile(path.c_str())) return false;
     ++t.removed;
   }
@@ -454,6 +646,24 @@ bool CardCopy::runCopy(CardJob& job) {
     if (putBackIfPaused(job)) return false;
     mounted = mountedOrCheck();
     if (mounted) {
+      // Whose card first: nothing of this store goes on another's.
+      Owner o = cardOwner();
+      if (o == Owner::Failed && ioFailed()) o = cardOwner();
+      if (o == Owner::Failed) mounted = false;
+      if (o == Owner::Other) {
+        log("ui: card copy app=%s skipped=%u reason=other_device", job.collection.c_str(),
+            static_cast<unsigned>(job.items.size()));
+        rtOpen_ = false;
+        if (!job.last) {
+          CardResult stop;
+          stop.kind = CardResult::Kind::RoundStopped;
+          stop.collection = job.collection;
+          post(stop);
+        }
+        return true;
+      }
+    }
+    if (mounted) {
       bool ok = d.makeFolder(storage::kCardFolder) && d.makeFolder(folder.c_str());
       if (ok && job.full && job.first) ok = d.listFolder(folder.c_str(), rtNames_);
       if (!ok)
@@ -470,6 +680,7 @@ bool CardCopy::runCopy(CardJob& job) {
     std::lock_guard<std::mutex> g(cardLock_);
     const uint32_t i0 = d.nowMs();
     bool ok, copied = false;
+    const int editedBefore = t.edited;
     ++t.records;
     if (it.deleted) {
       ok = removeItem(folder, it, t);
@@ -477,17 +688,18 @@ bool CardCopy::runCopy(CardJob& job) {
     } else if (job.full) {
       ok = ensureItem(folder, it, rtNames_, t, copied);
     } else {
-      bool verified = false, foreign = false;
-      ok = writeItem(folder, it, verified, foreign);
+      bool verified = false, foreign = false, edited = false;
+      ok = writeItem(folder, it, verified, foreign, &edited);
       if (ok && foreign) ++t.foreign;
-      if (ok && !foreign) ++t.written;
+      if (ok && edited) ++t.edited;
+      if (ok && !foreign && !edited) ++t.written;
       if (verified) ++t.verified;
       copied = verified;
       char id[9];
       formatId(it.id, id);
-      log("ui: card copy app=%s id=%s rev=%u written=%d verified=%d pending=%d ms=%u", job.collection.c_str(), id,
-          static_cast<unsigned>(it.rev), ok && !foreign ? 1 : 0, verified ? 1 : 0, copied ? 0 : 1,
-          static_cast<unsigned>(d.nowMs() - i0));
+      log("ui: card copy app=%s id=%s rev=%u written=%d verified=%d pending=%d%s ms=%u", job.collection.c_str(), id,
+          static_cast<unsigned>(it.rev), ok && !foreign && !edited ? 1 : 0, verified ? 1 : 0, copied ? 0 : 1,
+          edited ? " edited=1" : "", static_cast<unsigned>(d.nowMs() - i0));
     }
     if (copied || (job.full && !it.deleted)) {
       // A catch-up that could not put a file right marks its record
@@ -499,7 +711,7 @@ bool CardCopy::runCopy(CardJob& job) {
       r.rev = it.rev;
       post(r);
     }
-    if (!copied && ok && !it.deleted) {
+    if (!copied && ok && !it.deleted && t.edited == editedBefore) {
       ++t.failed;  // written but did not read back right, or a file not ours
     }
     if (!ok) {

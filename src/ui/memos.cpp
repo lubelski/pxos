@@ -87,6 +87,17 @@ const char* seedMemoText(int i) { return kSeeds[i]; }
 
 std::string memoTitle(std::string_view text) { return std::string(text.substr(0, text.find('\n'))); }
 
+store::AppRules memoRules() {
+  store::AppRules r;
+  r.label = "Memos";
+  r.one = "memo";
+  r.many = "memos";
+  r.v = kMemoRecordVersion;
+  r.maxBody = kMemoMaxBytes;
+  r.title = memoTitle;
+  return r;
+}
+
 MemoBook::MemoBook(store::Collection* memos, RecordStore* legacy, store::LogFn log)
     : own_("memos", nullptr), memos_(memos ? memos : &own_), legacy_(legacy), log_(log) {}
 

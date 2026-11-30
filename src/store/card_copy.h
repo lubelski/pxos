@@ -38,17 +38,36 @@
 //   - missing, with a "<id>.tmp" that is exactly the right bytes (a write
 //     cut off between its delete and its rename): the temp is renamed;
 //     with a temp of ours that is not right: written again;
-//   - of this revision, but its body or fields changed since (its hash no
-//     longer matches its content): left alone, as a person's edit, and
-//     counted as `edited`; the store keeps its own copy;
+//   - its body or fields changed since it was written (its hash no longer
+//     matches its content): left alone, as a person's edit for Import to
+//     find, and counted as `edited`. If it was of this revision the card
+//     counts as holding it; if not, the record keeps waiting;
 // and for every deleted record whose file is still there, the file is
-// removed. Only files that begin with our header and an id the store
+// removed, unless a person changed it (left, `edited`). A save's copy never
+// writes over an edited file either. Only files that begin with our header and an id the store
 // knows are ever written over or removed (record.h, parseCardFile);
 // anything else in the folder is left alone and counted as `left`.
+//
+// Whose card it is: with a store id set (setStoreId), the card's folder
+// holds /x4-pro-organizer/store.txt naming this device's store
+// (snapshot.h). The first copy to a card without one writes it. A card
+// whose store.txt names another store, or is not ours, is another
+// device's: nothing is copied to it, and snapshots, Import and Restore
+// leave it alone (backups.h), so two devices' records are never mixed.
+//
+// Eject and Use card (Preferences > Storage): eject() stops the copy after
+// the file in hand, writes the card marks to flash, and powers the card
+// down; it stays off, through sleep and wake, until useCard() or Test card.
+//
+// Other card work (snapshots, Import, Restore: backups.h) runs as a
+// CardTask, in the same queue as the copy's jobs, so the card has one user
+// at a time.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -58,6 +77,21 @@
 #include "memory.h"
 
 namespace store {
+
+class CardCopy;
+
+// Card work other than the copy, run by the worker in the queue's order.
+class CardTask {
+ public:
+  virtual ~CardTask() = default;
+  // On the worker. False when the copy was paused partway (sleep, Eject):
+  // the task goes back first in the queue and runs again from its start
+  // after resume(), so it must be safe to run twice.
+  virtual bool run(CardCopy& copy) = 0;
+  // On the main loop, once run() has returned true, before the copy
+  // plans its next job.
+  virtual void finish() {}
+};
 
 // One record's file to write, or a deleted record's file to remove. Its
 // bytes, and the jobs' lists, are in bulk memory (memory.h): PSRAM on the
@@ -73,7 +107,7 @@ struct CopyItem {
 // for one collection. Its records' bytes are made when the batch is sent,
 // so memory holds one batch's files at a time, not the whole collection's.
 struct CardJob {
-  enum class Kind : uint8_t { Check, Copy, Bench };
+  enum class Kind : uint8_t { Check, Copy, Bench, Task };
   Kind kind = Kind::Copy;
   std::string collection;
   bool full = false;   // a catch-up
@@ -81,14 +115,17 @@ struct CardJob {
   bool last = false;   // its last: count what is left, log the round
   List<CopyItem> items;
   List<uint32_t> known;  // last batch of a catch-up: every id in the round
+  std::shared_ptr<CardTask> task;
 };
 
 struct CardResult {
-  enum class Kind : uint8_t { Checked, Copied, Removed, Missing, JobDone, RoundStopped };
+  enum class Kind : uint8_t { Checked, Copied, Removed, Missing, JobDone, RoundStopped, Owner };
   Kind kind = Kind::JobDone;
   std::string collection;
   uint32_t id = 0, rev = 0;
   bool mounted = false;
+  bool otherDevice = false;  // Owner: the card is another device's
+  std::shared_ptr<CardTask> task;  // JobDone of a task
 };
 
 // The largest card file read back: a body's limit plus its header.
@@ -137,11 +174,61 @@ class CardCopy {
   std::mutex& lock() { return cardLock_; }
   // True while a job is queued or running.
   bool busy() const { return inFlight_ > 0; }
+  // Nothing queued, running or planned: the copy has caught up as far as
+  // it can.
+  bool settled() const;
+  // The store id that store.txt names on a card of this device's. 0 (the
+  // default): no check, and no store.txt is written.
+  void setStoreId(uint32_t id) { storeId_ = id; }
+  uint32_t storeId() const { return storeId_; }
+
+  // Eject (main loop): stops after the file in hand, applies what the
+  // worker did, writes every collection's card marks to flash (flush), and
+  // powers the card down. The card stays off until useCard() or Test card
+  // (tested()), whatever sleep and wake do meanwhile.
+  void eject();
+  // Use card (main loop): checks the card in the background; a card found
+  // gets a full catch-up.
+  void useCard();
+  bool ejected() const { return ejected_; }
+  // The card as the main loop last knew it: mounted, and this device's.
+  bool mounted() const { return mounted_; }
+  bool otherDevice() const { return otherDevice_; }
+  // Mounted, this device's, and not ejected or paused: card work can be
+  // sent.
+  bool ready() const;
+  // Sends a task (main loop). It runs after what is queued already.
+  void submit(std::shared_ptr<CardTask> task);
+  // Bumped whenever what Preferences > Storage shows of the copy changes.
+  uint32_t revision() const { return revision_; }
+  // Bumped each time a card is found that gets a full catch-up: at boot,
+  // a card put in, Use card, Test card. Not a wake with the same card.
+  uint32_t cardsFound() const { return cardsFound_; }
 
   // --- The worker ---
   // Runs the next job, if there is one and the copy is not paused. False
   // when there was nothing to run.
   bool work();
+
+  // --- For tasks, on the worker ---
+  storage::CardDriver& driver() { return card_.driver(); }
+  // True once pause() or eject() has been asked: a task stops at its next
+  // file and returns false.
+  bool pausing() { return paused(); }
+  // Holding lock(): true when the card is mounted, checking it when not.
+  bool mountedOrCheck();
+  // Holding lock(), after a failed read or write: checks the card again;
+  // true when it is still mounted.
+  bool ioFailed();
+  // Holding lock(), with the card mounted: whose card it is. The first
+  // look at a card that has no store.txt writes ours. Remembered until the
+  // card is checked again or powered down. Failed: its store.txt did not
+  // read. Unclaimed: it has none, and ours could not be written (a card
+  // that refuses writes): no other device's either, so the copy goes on
+  // and finds out, but snapshots, Import and Restore do not.
+  enum class Owner : uint8_t { Unknown, Ours, Other, Failed, Unclaimed };
+  Owner cardOwner();
+  void logf(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
 
  private:
   struct Coll {
@@ -162,6 +249,7 @@ class CardCopy {
   };
 
   void submit(CardJob job);
+  void applyResults(bool* paused);  // the worker's results, on the main loop
   void post(const CardResult& r);
   void publish();  // the card's status, for the main loop; caller holds cardLock_
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
@@ -174,10 +262,9 @@ class CardCopy {
   bool runCheck(CardJob& job);  // false: put back, paused
   bool runCopy(CardJob& job);  // false: paused partway, the rest put back
   bool runBench(CardJob& job);
+  bool runTask(CardJob& job);
   bool putBackIfPaused(CardJob& job);
-  bool mountedOrCheck();
-  bool ioFailed();  // checks the card again; true when it is still mounted
-  bool writeItem(const std::string& folder, const CopyItem& it, bool& verified, bool& foreign);
+  bool writeItem(const std::string& folder, const CopyItem& it, bool& verified, bool& foreign, bool* edited = nullptr);
   bool ensureItem(const std::string& folder, const CopyItem& it, const std::vector<std::string>& names, Tally& t,
                   bool& copied);
   bool removeItem(const std::string& folder, const CopyItem& it, Tally& t);
@@ -195,6 +282,9 @@ class CardCopy {
   bool paused_ = false;
   storage::CardStatus published_;
   std::mutex cardLock_;
+  // Under cardLock_: whose card the mounted one is.
+  Owner owner_ = Owner::Unknown;
+  uint32_t storeId_ = 0;
 
   // The worker's own: the round in hand.
   Tally rt_;
@@ -211,6 +301,10 @@ class CardCopy {
   bool needFull_ = false;
   bool retryAll_ = false;      // write every waiting copy once the card mounts (after a wake)
   bool mountedAtPause_ = false;
+  bool ejected_ = false;
+  bool otherDevice_ = false;
+  uint32_t revision_ = 0;
+  uint32_t cardsFound_ = 0;
   storage::CardStatus shown_;
 };
 
