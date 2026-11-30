@@ -27,7 +27,7 @@ std::string body(int i) {
 
 }  // namespace
 
-BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy) {
+BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy, HeapFn heap) {
   BenchReport rep;
   char line[200];
   if (n < 1 || n > kBenchMax) {
@@ -41,6 +41,7 @@ BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy) {
   // What an earlier bench cut off may have left.
   files.remove(file);
   files.remove(file + ".tmp");
+  if (heap) heap("bench_start");
   std::snprintf(line, sizeof(line), "ui: bench start n=%d app=%s", n, kBenchCollection);
   say(env, line);
 
@@ -49,7 +50,7 @@ BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy) {
   quiet.log = nullptr;
   Collection fill(kBenchCollection, &files, quiet);
   fill.load();
-  std::vector<uint32_t> ms;
+  List<uint32_t> ms;
   ms.reserve(static_cast<size_t>(n));
   int failed = 0, rewrites = 0;
   for (int i = 0; i < n; ++i) {
@@ -60,7 +61,7 @@ BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy) {
     failed += stored ? 0 : 1;
     rewrites += std::string(fill.lastWriteMode()) == "rewrite" ? 1 : 0;
   }
-  std::vector<uint32_t> sorted = ms;
+  List<uint32_t> sorted = ms;
   std::sort(sorted.begin(), sorted.end());
   for (uint32_t m : ms) rep.saveTotalMs += m;
   rep.saveMinMs = sorted.front();
@@ -73,6 +74,8 @@ BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy) {
                 static_cast<unsigned>(rep.saveMedianMs), static_cast<unsigned>(rep.saveMaxMs),
                 static_cast<unsigned>(ms.back()), static_cast<unsigned>(fill.fileBytes()));
   say(env, line);
+  // Every record saved is held in memory now.
+  if (heap) heap("bench_saves");
 
   // The whole file rewritten, as compaction does it.
   uint32_t t0 = now(env);
@@ -94,7 +97,7 @@ BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy) {
   say(env, line);
 
   if (copy) {
-    std::vector<CopyItem> items;
+    List<CopyItem> items;
     items.reserve(static_cast<size_t>(cold.count()));
     for (int i = 0; i < cold.count(); ++i) {
       const Record& r = cold.at(i);
@@ -108,6 +111,10 @@ BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy) {
   files.remove(file + ".tmp");
   std::snprintf(line, sizeof(line), "ui: bench done n=%d store_removed=%d", n, rep.removed ? 1 : 0);
   say(env, line);
+  if (heap) heap("bench_done");
+  // The card part, if any, goes on in the background and ends the bench
+  // (CardCopy::benchCard); with none, the bench ends here.
+  if (heap && !copy) heap("bench_end");
   return rep;
 }
 

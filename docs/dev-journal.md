@@ -1456,3 +1456,72 @@ above the keyboard; that a flick on the bar is reported as the code above
 says, with the release where the finger lifted; whether 24 px and 600 ms
 suit real flicks (read the `ui: flick` lines); and whether a flick down
 reaches the bottom button below the glass.
+
+## 2026-11-30: The store off internal RAM, and compaction off Done (branch `opus/store-memory-and-compaction`)
+
+The bench on the device (main at `d372e53`) showed two problems. At 500
+records, free internal RAM fell to 2,432 bytes with about 7 MB of PSRAM
+free. And a rewrite of 500 records took 1,386 ms, inside whichever save
+crossed the compaction threshold. Details in
+[storage.md](storage.md#memory).
+
+**Finding (host): what held internal RAM.** malloc on the device puts
+blocks of 4 KB or less in internal RAM. Every per-record block the store
+made was smaller: each body, each node of the entry-size table and of the
+table a load builds, each card file's bytes in a copy job. A new host
+program, `test_store_memory`, counts every allocation by that rule. The
+bench at 500 held 176 KB after its saves and 578 KB when its store part
+ended, when three copies of the records are alive at once (saved, loaded
+back, queued for the card). A boot's load of 500 memos held 172 KB for
+good. Host sizes, 64-bit, so somewhat above the device's.
+
+**Decision: an allocator seam, not a global setting.** The store's text
+and containers (`store::Text`, `List`, `Map` in `src/store/memory.h`)
+take their blocks from a function the device sets to PSRAM at boot.
+Lowering `CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL` (or calling
+`heap_caps_malloc_extmem_enable`) would have moved every small block in
+the firmware, the UI's included, to slower memory, for a problem that is
+the store's. The cost of the seam: a record's title and body are no longer
+`std::string`, so a few call sites convert (`memos.cpp`, the tests); the
+store's API takes `std::string_view`.
+
+**Decision: compaction before sleep, or after a minute untouched.** No save
+rewrites the file at the old threshold any more; `Collection::compactDue()`
+says it is due, and `store::QuietCompaction` runs it. Before sleep it runs
+after the sleep screen is drawn. After a minute without a touch or button
+it runs for a device that does not sleep on its own (Auto-sleep Never, or
+charging). A background rewrite was the other choice: it would put a
+second writer on littlefs and locks around collections only the main loop
+touches today, for the same result. The ceiling (dead entries above 4
+times the live ones and 256 KB) keeps a save-time rewrite as a backstop
+for a device that is never quiet.
+
+**The bench's heap lines.** `bench_start`, `bench_saves`, `bench_done`,
+`bench_card` and `bench_end`, and `ui: bench heap` with the bench's own
+lowest free internal RAM, from ESP-IDF's local minimum monitor. A second
+`bench` while one runs is refused.
+
+**Cost.** The organizer, rebased on main at `511a352`: static RAM 46,320
+bytes, flash 959,684 bytes (46,256 and 956,100 in the keyboard entry
+above).
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes. New in `test_store`: saves
+  never compact at the threshold, `compactDue` before and after a restart,
+  `compactIfDue`, the ceiling, `QuietCompaction`'s minute, busy, once per
+  quiet spell and sleep, and the bench's heap steps in order with a card,
+  without one and with no card in. New `test_store_memory`: the bench at
+  500 peaks at 4 KB of internal RAM with the seam and 578 KB without; a
+  boot's load of 500 memos holds none.
+- `./scripts/sim_test.sh`: every case passes; `ui-bench` also checks a
+  second bench is refused while one runs.
+- `./scripts/build.sh` builds.
+- No device access was performed.
+
+Believed, needs the device: that `low_free` at 500 now stays near the
+bench's starting free internal RAM (well above 100 KB); that PSRAM's
+slower access does not show in save, load or draw times at this size;
+that the sleep-time compaction delays the sleep by about the rewrite's
+time and nothing else; that a touch during an idle compaction is the only
+cost of the idle moment.

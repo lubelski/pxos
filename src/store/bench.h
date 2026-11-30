@@ -31,6 +31,14 @@ struct BenchReport {
 };
 
 // Logs "ui: bench ..." lines. `copy` may be null (no card part).
-BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy);
+//
+// `heap`, when given, is called at each step so the device can log its free
+// memory: "bench_start", "bench_saves" (every record saved and held),
+// "bench_done" (the store part over). The card part calls it from the
+// worker with "bench_card" (every record's file written, all still held)
+// and "bench_end" (cleaned up): set the same function on the card copy
+// (CardCopy::setHeapProbe). Without a card copy, runBench calls
+// "bench_end" itself.
+BenchReport runBench(Files& files, int n, const Env& env, CardCopy* copy, HeapFn heap = nullptr);
 
 }  // namespace store

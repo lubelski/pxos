@@ -5,7 +5,6 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
-#include <map>
 
 #include "../ui/records.h"  // crc32
 
@@ -42,34 +41,39 @@ uint64_t get64(const uint8_t* p) {
   return v;
 }
 
-std::string fieldsText(const std::vector<Field>& fields) {
-  std::string s;
+// The fields as "key: value\n" lines: their length, and their bytes.
+size_t fieldsBytes(const Fields& fields) {
+  size_t n = 0;
+  for (const Field& f : fields) n += f.key.size() + 2 + f.value.size() + 1;
+  return n;
+}
+void appendFields(std::vector<uint8_t>& out, const Fields& fields) {
   for (const Field& f : fields) {
-    s += f.key;
-    s += ": ";
-    s += f.value;
-    s += "\n";
+    out.insert(out.end(), f.key.begin(), f.key.end());
+    out.push_back(':');
+    out.push_back(' ');
+    out.insert(out.end(), f.value.begin(), f.value.end());
+    out.push_back('\n');
   }
-  return s;
 }
 
-bool parseFields(const char* p, size_t n, std::vector<Field>& out) {
+bool parseFields(const char* p, size_t n, Fields& out) {
   out.clear();
   size_t pos = 0;
   while (pos < n) {
     const void* nl = std::memchr(p + pos, '\n', n - pos);
     if (!nl) return false;
     const size_t end = static_cast<size_t>(static_cast<const char*>(nl) - p);
-    const std::string line(p + pos, end - pos);
+    const std::string_view line(p + pos, end - pos);
     const size_t colon = line.find(": ");
-    if (colon == std::string::npos || colon == 0) return false;
-    out.push_back({line.substr(0, colon), line.substr(colon + 2)});
+    if (colon == std::string_view::npos || colon == 0) return false;
+    out.push_back({Text(line.substr(0, colon)), Text(line.substr(colon + 2))});
     pos = end + 1;
   }
   return true;
 }
 
-bool fieldsValid(const std::vector<Field>& fields) {
+bool fieldsValid(const Fields& fields) {
   for (const Field& f : fields)
     if (!validFieldKey(f.key) || !validFieldValue(f.value)) return false;
   return true;
@@ -128,12 +132,13 @@ void fileHeader(std::vector<uint8_t>& out) {
   out.push_back(0);
 }
 
-// The parsed state of a whole file.
+// The parsed state of a whole file. In bulk memory, as the collection is:
+// at a load it holds every record.
 struct Parsed {
   bool headerOk = false;
   bool newer = false;
-  std::map<uint32_t, Entry> latest;                     // by id
-  std::vector<std::pair<uint32_t, uint32_t>> doneMarks;  // card copies made: id, rev
+  Map<uint32_t, Entry> latest;                     // by id
+  List<std::pair<uint32_t, uint32_t>> doneMarks;  // card copies made: id, rev
   uint32_t seq = 0;
   int damaged = 0;
   bool torn = false;
@@ -178,16 +183,15 @@ void parseFile(const std::vector<uint8_t>& f, Parsed& out) {
 
 size_t entryBytes(const Record& r) {
   if (r.deleted) return kEntryOverheadBytes;
-  return kEntryOverheadBytes + r.title.size() + fieldsText(r.fields).size() + r.body.size();
+  return kEntryOverheadBytes + std::min(r.title.size(), kMaxTitle) + fieldsBytes(r.fields) + r.body.size();
 }
 
 void encodeEntry(EntryKind kind, const Record& r, uint32_t seq, std::vector<uint8_t>& out) {
   const size_t start = out.size();
   const bool payload = kind == EntryKind::Record;
-  const std::string fields = payload ? fieldsText(r.fields) : std::string();
-  const std::string& title = payload ? r.title : std::string();
-  const std::string empty;
-  const std::string& body = payload ? r.body : empty;
+  const std::string_view title = payload ? std::string_view(r.title).substr(0, kMaxTitle) : std::string_view();
+  const size_t fieldsLen = payload ? fieldsBytes(r.fields) : 0;
+  const std::string_view body = payload ? std::string_view(r.body) : std::string_view();
   out.insert(out.end(), kEntryMagic, kEntryMagic + 4);
   out.push_back(static_cast<uint8_t>(kind));
   out.push_back(kind != EntryKind::CardDone && r.cardPending ? kFlagPending : 0);
@@ -199,12 +203,12 @@ void encodeEntry(EntryKind kind, const Record& r, uint32_t seq, std::vector<uint
   put64(out, static_cast<uint64_t>(r.created));
   put64(out, static_cast<uint64_t>(r.modified));
   put64(out, r.hash);
-  put16(out, static_cast<uint32_t>(std::min(title.size(), kMaxTitle)));
+  put16(out, static_cast<uint32_t>(title.size()));
   put16(out, 0);
-  put32(out, static_cast<uint32_t>(fields.size()));
+  put32(out, static_cast<uint32_t>(fieldsLen));
   put32(out, static_cast<uint32_t>(body.size()));
-  out.insert(out.end(), title.begin(), title.begin() + static_cast<long>(std::min(title.size(), kMaxTitle)));
-  out.insert(out.end(), fields.begin(), fields.end());
+  out.insert(out.end(), title.begin(), title.end());
+  if (payload) appendFields(out, r.fields);
   out.insert(out.end(), body.begin(), body.end());
   put32(out, ui::crc32(out.data() + start, out.size() - start));
 }
@@ -368,16 +372,17 @@ bool Collection::unsaved(uint32_t id) const {
   return std::find(dirty_.begin(), dirty_.end(), id) != dirty_.end();
 }
 
-int Collection::put(uint32_t id, uint16_t v, const std::string& title, const std::vector<Field>& fields,
-                    const std::string& body, bool& stored) {
+int Collection::put(uint32_t id, uint16_t v, std::string_view title, const Fields& fields, std::string_view body,
+                    bool& stored) {
   stored = false;
   if (!fieldsValid(fields) || body.size() > kMaxBody) return -1;
   const uint64_t hash = contentHash(fields, body);
-  const std::string shortTitle = title.substr(0, kMaxTitle);
+  const std::string_view shortTitle = title.substr(0, kMaxTitle);
   int i = id ? indexOf(id) : -1;
   if (i >= 0) {
     const Record& old = live_[static_cast<size_t>(i)];
-    if (old.hash == hash && old.v == v && old.title == shortTitle && old.fields == fields && old.body == body) {
+    if (old.hash == hash && old.v == v && std::string_view(old.title) == shortTitle && old.fields == fields &&
+        std::string_view(old.body) == body) {
       stored = flush();  // nothing new, but it may not have reached flash yet
       return i;
     }
@@ -518,7 +523,9 @@ bool Collection::flush() {
   // The file after this append, and how much of it would not be current.
   const size_t after = fileBytes_ + buf.size();
   const size_t dead = after - kFileHeaderBytes - newLive;
-  if (dead > kCompactMinDeadBytes && dead > newLive) return rewrite("compact");
+  // Compaction waits for a quiet moment (compactIfDue), unless the file
+  // has grown past the ceiling.
+  if (dead > compactCeiling(newLive)) return rewrite("ceiling");
 
   const uint32_t t0 = nowMs();
   const bool ok = files_->append(fileName_, buf.data(), buf.size());
@@ -547,10 +554,28 @@ bool Collection::compact() {
   return rewrite("asked");
 }
 
+size_t Collection::deadBytes() const {
+  if (!onFlash_ || fileBytes_ < kFileHeaderBytes + liveBytes_) return 0;
+  return fileBytes_ - kFileHeaderBytes - liveBytes_;
+}
+
+bool Collection::compactDue() const {
+  if (!files_ || !usable_ || !onFlash_) return false;
+  const size_t dead = deadBytes();
+  return dead > kCompactMinDeadBytes && dead > liveBytes_;
+}
+
+bool Collection::compactIfDue(const char* why) {
+  if (!compactDue()) return false;
+  return rewrite(why);
+}
+
 bool Collection::rewrite(const char* why) {
   std::vector<uint8_t> buf;
+  // Large: on the device a block this size comes from PSRAM by itself.
+  buf.reserve(kFileHeaderBytes + liveBytes_ + 1024);
   fileHeader(buf);
-  std::map<uint32_t, size_t> sizes;
+  Map<uint32_t, size_t> sizes;
   for (const Record& r : live_) {
     encodeEntry(EntryKind::Record, r, r.seq, buf);
     sizes[r.id] = entryBytes(r);

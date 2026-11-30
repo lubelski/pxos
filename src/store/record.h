@@ -38,16 +38,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
+#include <string_view>
+
+#include "memory.h"
 
 namespace store {
 
 constexpr int64_t kNoTime = -1;
 
+// A record's text lives in PSRAM on the device (memory.h): Text, Fields.
 struct Field {
-  std::string key, value;
+  Text key, value;
   bool operator==(const Field& o) const { return key == o.key && value == o.value; }
 };
+using Fields = List<Field>;
 
 struct Record {
   uint32_t id = 0;
@@ -58,24 +62,24 @@ struct Record {
   int64_t modified = kNoTime;
   uint32_t born = 0;  // the store-wide sequence number of its first save: list order
   uint32_t seq = 0;   // the store-wide sequence number of its last change
-  std::string title;
-  std::vector<Field> fields;  // the app's, in its order, unknown ones kept as they are
-  std::string body;
+  Text title;
+  Fields fields;  // the app's, in its order, unknown ones kept as they are
+  Text body;
   bool deleted = false;     // a tombstone: kept until the card copy is removed
   bool cardPending = true;  // the card does not hold this revision yet
 };
 
 // The store's own header keys. An app's field may not use them.
-bool reservedKey(const std::string& key);
+bool reservedKey(std::string_view key);
 // An app field's key: 1 to 32 of a-z, 0-9 and '-', not reserved.
-bool validFieldKey(const std::string& key);
+bool validFieldKey(std::string_view key);
 // A field's value is one line: no CR or LF, at most 1000 bytes.
-bool validFieldValue(const std::string& value);
+bool validFieldValue(std::string_view value);
 
 // 64-bit FNV-1a of the fields as "key: value\n" lines, a "\n", then the
 // body. The same bytes the card file holds after its store lines, so a
 // file edited on a computer shows up as a hash that no longer matches.
-uint64_t contentHash(const std::vector<Field>& fields, const std::string& body);
+uint64_t contentHash(const Fields& fields, std::string_view body);
 
 // "3f9a0c12". `out` holds 9 bytes.
 void formatId(uint32_t id, char out[9]);
@@ -85,7 +89,7 @@ bool parseId(const char* s, size_t n, uint32_t& id);
 void formatTime(int64_t seconds, char* out, size_t len);
 
 // The card file's bytes for a live record.
-std::string cardText(const Record& r);
+Text cardText(const Record& r);
 // The file name on the card: "3f9a0c12.txt", or ".tmp" while it is written.
 std::string cardName(uint32_t id, bool temp = false);
 

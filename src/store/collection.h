@@ -8,12 +8,18 @@
 // took 15 s, 1,000 took 57 s), so boot reads one file per app.
 //
 // How a save is written: it is appended. Each save adds one entry for the
-// record to the end of the file (append-and-compact). When the entries no
-// longer current (older revisions, card-copy marks) outweigh the current
-// ones, or after a failed append, the next save rewrites the file whole
-// through "<name>.db.tmp" and a rename instead (compaction). A save so
-// costs about one record's bytes, not the whole store's; the bench
-// (bench.h) times both on the device.
+// record to the end of the file (append-and-compact), so a save costs about
+// one record's bytes, not the whole store's. Rewriting the file whole
+// through "<name>.db.tmp" and a rename (compaction) costs the whole store
+// (1.4 s for 500 records on the device), so a save does not do it: once
+// the entries no longer current (older revisions, card-copy marks) outweigh
+// the current ones, compaction is due (compactDue()), and the device runs
+// it at a moment nobody is waiting on, before sleep or after a while idle
+// (compactIfDue(), src/main.cpp). Two cases still rewrite inside a save: the
+// file's first write, and a file with a torn tail. A save also rewrites
+// when the dead entries pass a ceiling far above "due" (compactCeiling()),
+// so a device that is never idle and never sleeps still has a file of
+// bounded size. The bench (bench.h) times both ways on the device.
 //
 // The file ("<collection>.db"), integers little-endian:
 //   header   "X4ST", format version (1), three zero bytes
@@ -49,12 +55,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "files.h"
+#include "memory.h"
 #include "record.h"
 
 namespace store {
@@ -64,6 +71,9 @@ using LogFn = void (*)(const char* line);
 using ClockFn = bool (*)(int64_t& seconds);
 using RandomFn = uint32_t (*)();
 using MsFn = uint32_t (*)();
+// Logs free memory at a named moment ("bench_start", ...): the bench's
+// heap lines. The device's logs a "ui: heap" line; the tests record it.
+using HeapFn = void (*)(const char* when);
 
 // What a collection needs from the device. Any of them may be null: no
 // clock means no times, no random source a fixed pseudo-random sequence,
@@ -79,9 +89,19 @@ constexpr uint8_t kStoreFormatVersion = 1;
 constexpr size_t kFileHeaderBytes = 8;
 constexpr size_t kEntryHeaderBytes = 60;
 constexpr size_t kEntryOverheadBytes = kEntryHeaderBytes + 4;
-// A save rewrites the file once the entries no longer current are more
-// than the current ones and at least this many bytes.
+// Compaction is due once the entries no longer current are more than the
+// current ones and at least this many bytes.
 constexpr size_t kCompactMinDeadBytes = 16 * 1024;
+// A save rewrites the file itself only past the ceiling: entries no longer
+// current more than kCompactCeilingFactor times the current ones, and at
+// least kCompactCeilingMinBytes. Compaction at a quiet moment keeps the
+// file far below it; it is there for a device that never gets one.
+constexpr size_t kCompactCeilingFactor = 4;
+constexpr size_t kCompactCeilingMinBytes = 256 * 1024;
+inline size_t compactCeiling(size_t liveBytes) {
+  const size_t f = kCompactCeilingFactor * liveBytes;
+  return f > kCompactCeilingMinBytes ? f : kCompactCeilingMinBytes;
+}
 
 struct LoadReport {
   // False: the file is there and was left as it is (`reason`); saves are
@@ -123,7 +143,7 @@ class Collection {
   int count() const { return static_cast<int>(live_.size()); }
   const Record& at(int i) const { return live_[static_cast<size_t>(i)]; }
   int indexOf(uint32_t id) const;  // -1 when not found
-  const std::vector<Record>& tombstones() const { return gone_; }
+  const List<Record>& tombstones() const { return gone_; }
   // True for an id held now or deleted and still remembered.
   bool knows(uint32_t id) const;
 
@@ -133,8 +153,7 @@ class Collection {
   // break). The record changes in memory whatever happens; `stored` says
   // whether it reached flash. Saving the same content again writes
   // nothing.
-  int put(uint32_t id, uint16_t v, const std::string& title, const std::vector<Field>& fields, const std::string& body,
-          bool& stored);
+  int put(uint32_t id, uint16_t v, std::string_view title, const Fields& fields, std::string_view body, bool& stored);
   // Adds records that are not in the collection yet, keeping their ids, v,
   // times and order (born is given in the order of `recs`), in one write.
   // An id of 0, or one already known, gets a new random id. With `stamp`,
@@ -161,10 +180,20 @@ class Collection {
   void cardMissing(uint32_t id, uint32_t rev);
 
   // Writes what is only in memory (changes and card-copy marks): appended,
-  // or the file rewritten when it is due. True when all of it is on flash.
+  // or the file rewritten when it must be (its first write, a torn tail,
+  // the ceiling). True when all of it is on flash.
   bool flush();
   // Rewrites the file whole now.
   bool compact();
+  // Bytes in the file that are no longer current: older revisions,
+  // deletions already copied, card marks.
+  size_t deadBytes() const;
+  // True when the dead entries outweigh the current ones (and are at least
+  // kCompactMinDeadBytes): time to compact at the next quiet moment.
+  bool compactDue() const;
+  // Compacts when it is due, logging `why` ("sleep", "idle", "restart").
+  // False when it was not due or the rewrite failed.
+  bool compactIfDue(const char* why);
 
   // Bumped by every put, insert and remove: how the card copy learns there
   // is something new to copy.
@@ -194,11 +223,13 @@ class Collection {
   bool existed_ = false;
   bool onFlash_ = false;  // the file exists with a good header
   bool needsRewrite_ = false;
-  std::vector<Record> live_;  // in born order
-  std::vector<Record> gone_;  // tombstones
-  std::vector<uint32_t> dirty_;
-  std::vector<std::pair<uint32_t, uint32_t>> marks_;  // card copies made, not yet on flash
-  std::map<uint32_t, size_t> entrySize_;              // the current entry's bytes on flash, by id
+  // What grows with the records is in bulk memory (memory.h): PSRAM on
+  // the device.
+  List<Record> live_;  // in born order
+  List<Record> gone_;  // tombstones
+  List<uint32_t> dirty_;
+  List<std::pair<uint32_t, uint32_t>> marks_;  // card copies made, not yet on flash
+  Map<uint32_t, size_t> entrySize_;            // the current entry's bytes on flash, by id
   uint32_t seq_ = 0;
   uint32_t changes_ = 0;
   size_t fileBytes_ = 0;
