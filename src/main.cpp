@@ -3,11 +3,15 @@
 // reads touch, the bottom button (the capacitive pad below the screen) and
 // the two side buttons, queues them, feeds them to ui::App, draws the App
 // into a portrait tone buffer, presents that to the panel in the render mode
-// chosen in ui/config.h, keeps Preferences in NVS, keeps memos as files in
-// the flash's data partition (littlefs, mounted under the policy in
-// storage/data_mount.h: never formatted unless blank), checks the microSD
-// card at boot within a time limit (storage/card.h; memos stay in flash),
-// restarts the device when Preferences > Storage asks, and sleeps: on a
+// chosen in ui/config.h, keeps Preferences in NVS, keeps memos in the record
+// store (store/collection.h: one file per app in the flash's data
+// partition, littlefs, mounted under the policy in storage/data_mount.h:
+// never formatted unless blank), checks the microSD card at boot within a
+// time limit (storage/card.h), copies every record to the card as a
+// plain-text file from a task of its own (store/card_copy.h,
+// store/card_worker.h), runs the store's bench when asked over serial
+// ("bench 100"), restarts the device when Preferences > Storage asks, and
+// sleeps: on a
 // press of the power button or after the Auto-sleep time, light sleep
 // first and deep sleep after an hour, waking on the power button only
 // (power/power.h, docs/power.md).
@@ -38,6 +42,11 @@
 #include "storage/card.h"
 #include "storage/data_mount.h"
 #include "storage/sdmmc_card.h"
+#include "store/bench.h"
+#include "store/card_copy.h"
+#include "store/card_worker.h"
+#include "store/collection.h"
+#include "store/files.h"
 #include "ui/app.h"
 #include "ui/config.h"
 #include "ui/records.h"
@@ -84,7 +93,11 @@ constexpr const char* kNvsSettingsKey = "settings";
 // The data partition (partitions.csv), mounted for files.
 constexpr const char* kFsPartition = "data";
 constexpr const char* kFsBase = "/data";
-constexpr const char* kMemoDir = "/memos";
+// The record store's folder: one file per app (store/collection.h).
+constexpr const char* kStoreDir = "/store";
+// Where memos were kept, one file each, until the record store: read once
+// to move them in (ui/memos.h).
+constexpr const char* kLegacyMemoDir = "/memos";
 constexpr uint32_t kPollMs = 5;
 constexpr uint32_t kHeartbeatMs = 10000;
 
@@ -142,23 +155,21 @@ void enqueue(Input in) {
 
 bool refreshing() { return kAsyncRefresh && display.refreshBusy(); }
 
-// Memos as files under /memos in the littlefs partition, one per record. A
-// write goes to "<name>.new" and is renamed over the record, so a failed or
-// interrupted write leaves the old record whole.
-class LittleFsRecordStore : public ui::RecordStore {
+// The old memo files, under /memos in the littlefs partition, one per memo:
+// read, and removed once moved into the record store (ui/memos.h). Nothing
+// new is written there.
+class LegacyMemoFiles : public ui::RecordStore {
  public:
   bool mounted = false;
 
   bool list(std::vector<std::string>& names) override {
     names.clear();
-    if (!mounted) return false;
-    File dir = LittleFS.open(kMemoDir);
+    if (!mounted || !LittleFS.exists(kLegacyMemoDir)) return false;
+    File dir = LittleFS.open(kLegacyMemoDir);
     if (!dir || !dir.isDirectory()) return false;
     for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
       if (f.isDirectory()) continue;
-      const std::string name = f.name();
-      if (name.size() > 4 && name.compare(name.size() - 4, 4, ".new") == 0) continue;
-      names.push_back(name);
+      names.push_back(f.name());
     }
     return true;
   }
@@ -171,28 +182,82 @@ class LittleFsRecordStore : public ui::RecordStore {
     f.close();
     return n == out.size();
   }
-  bool write(const std::string& name, const uint8_t* data, size_t len) override {
-    if (!mounted) return false;
-    const std::string final = path(name), temp = final + ".new";
-    File f = LittleFS.open(temp.c_str(), "w");
-    if (!f) return false;
-    const size_t n = len ? f.write(data, len) : 0;
-    f.close();
-    if (n != len) {
-      LittleFS.remove(temp.c_str());
-      return false;
-    }
-    if (LittleFS.rename(temp.c_str(), final.c_str())) return true;
-    // In case rename will not replace a file: remove it first.
-    LittleFS.remove(final.c_str());
-    return LittleFS.rename(temp.c_str(), final.c_str());
-  }
+  bool write(const std::string&, const uint8_t*, size_t) override { return false; }
   bool remove(const std::string& name) override { return mounted && LittleFS.remove(path(name).c_str()); }
 
  private:
-  static std::string path(const std::string& name) { return std::string(kMemoDir) + "/" + name; }
+  static std::string path(const std::string& name) { return std::string(kLegacyMemoDir) + "/" + name; }
 };
-LittleFsRecordStore memoStore;
+LegacyMemoFiles legacyMemos;
+
+// The record store's files, under /store in the littlefs partition
+// (store/files.h). littlefs commits a file when it closes: after a power
+// cut an append or a temp file is there whole or not at all.
+class LittleFsStoreFiles : public store::Files {
+ public:
+  bool mounted = false;
+
+  bool available() override { return mounted; }
+  bool exists(const std::string& name) override { return mounted && LittleFS.exists(path(name).c_str()); }
+  bool read(const std::string& name, std::vector<uint8_t>& out) override {
+    if (!mounted) return false;
+    File f = LittleFS.open(path(name).c_str(), "r");
+    if (!f) return false;
+    out.resize(f.size());
+    const size_t n = out.empty() ? 0 : f.read(out.data(), out.size());
+    f.close();
+    return n == out.size();
+  }
+  bool append(const std::string& name, const uint8_t* data, size_t len) override {
+    return mounted && writeTo(path(name), "a", data, len);
+  }
+  bool replace(const std::string& name, const uint8_t* data, size_t len) override {
+    if (!mounted) return false;
+    const std::string final = path(name), temp = final + ".tmp";
+    if (!writeTo(temp, "w", data, len)) return false;
+    if (LittleFS.rename(temp.c_str(), final.c_str())) return true;
+    // In case rename will not replace a file: remove it first. A cut here
+    // leaves the whole temp file, which the next load takes up.
+    LittleFS.remove(final.c_str());
+    return LittleFS.rename(temp.c_str(), final.c_str());
+  }
+  bool rename(const std::string& from, const std::string& to) override {
+    return mounted && LittleFS.rename(path(from).c_str(), path(to).c_str());
+  }
+  bool remove(const std::string& name) override { return mounted && LittleFS.remove(path(name).c_str()); }
+  bool space(size_t& used, size_t& total) override {
+    if (!mounted) return false;
+    used = LittleFS.usedBytes();
+    total = LittleFS.totalBytes();
+    return true;
+  }
+
+ private:
+  static std::string path(const std::string& name) { return std::string(kStoreDir) + "/" + name; }
+  static bool writeTo(const std::string& p, const char* mode, const uint8_t* data, size_t len) {
+    File f = LittleFS.open(p.c_str(), mode);
+    if (!f) return false;
+    const size_t n = len ? f.write(data, len) : 0;
+    f.close();
+    return n == len;
+  }
+};
+LittleFsStoreFiles storeFiles;
+
+uint32_t msNow() { return millis(); }
+// What the store needs from the device: the clock chip for record times
+// (read here, on the main loop, which owns the I2C bus it shares with the
+// touch controller), the chip's random number generator for ids, the ms
+// clock for timings, and the log.
+store::Env storeEnv() {
+  store::Env e;
+  e.clock = power::board::readClockChip;
+  e.random = esp_random;
+  e.nowMs = msNow;
+  e.log = logLine;
+  return e;
+}
+store::Collection memos("memos", &storeFiles, storeEnv());
 
 // The data partition as the mount policy sees it: found through the
 // partition table by its label, its raw bytes read with esp_partition, and
@@ -226,15 +291,16 @@ storage::DataMountResult dataMount;
 
 // Mounts the data partition under the policy in storage/data_mount.h: as it
 // is; or, only when every byte is 0xFF, formatted; or not at all, leaving
-// it as it was. Then makes the memo folder.
+// it as it was. Then makes the record store's folder.
 void mountStorage() {
   dataMount = storage::mountData(dataPartition, logLine);
   const bool ok = dataMount.mounted;
-  bool dir = ok && LittleFS.exists(kMemoDir);
-  if (ok && !dir) dir = LittleFS.mkdir(kMemoDir);
-  memoStore.mounted = ok && dir;
+  bool dir = ok && LittleFS.exists(kStoreDir);
+  if (ok && !dir) dir = LittleFS.mkdir(kStoreDir);
+  storeFiles.mounted = ok && dir;
+  legacyMemos.mounted = ok;
   const esp_partition_t* p = dataPartition.partition();
-  Serial.printf("ui: storage mount=%s formatted=%d memo_dir=%d total=%u used=%u reason=%s partition=%s offset=0x%lx "
+  Serial.printf("ui: storage mount=%s formatted=%d store_dir=%d total=%u used=%u reason=%s partition=%s offset=0x%lx "
                 "size=0x%lx\n",
                 ok ? "ok" : "failed", dataMount.formatted ? 1 : 0, dir ? 1 : 0,
                 ok ? static_cast<unsigned>(LittleFS.totalBytes()) : 0u,
@@ -242,11 +308,22 @@ void mountStorage() {
                 static_cast<unsigned long>(p ? p->address : 0), static_cast<unsigned long>(p ? p->size : 0));
 }
 
-// Restart from Preferences > Storage: lets the last refresh finish,
+// The microSD card, checked once at boot and again by Test card in
+// Preferences > Storage. Never formatted; written only inside its own
+// folder (storage/card.h).
+storage::Card card(storage::sdmmcCard(), logLine);
+// The card copy of every record (store/card_copy.h). Its card I/O runs in
+// a task of its own (store/card_worker.h).
+store::CardCopy cardCopy(card, logLine);
+
+// Restart from Preferences > Storage: lets the last refresh finish, writes
+// what the store holds only in memory, waits for the card file in hand,
 // unmounts the data partition and closes NVS, then resets the chip.
 [[noreturn]] void restartDevice() {
   Serial.printf("ui: restart\n");
   if (kAsyncRefresh) display.waitRefreshComplete();
+  memos.flush();
+  cardCopy.pause();
   LittleFS.end();
   nvs.end();
   Serial.flush();
@@ -254,23 +331,30 @@ void mountStorage() {
   esp_restart();
 }
 
-// The microSD card, checked once at boot and again by Test card in
-// Preferences > Storage. Never formatted; written only inside its own
-// folder (storage/card.h).
-storage::Card card(storage::sdmmcCard(), logLine);
-
-// What Preferences > Storage shows: the card and the memo partition.
+// What Preferences > Storage shows: the card, each app's records, the
+// card copy and the data partition. The card's state is the card copy's
+// last view of it, so drawing never waits on the card's lock.
 class DeviceStorage : public ui::Storage {
  public:
-  const storage::CardStatus& card() const override { return ::card.status(); }
+  const storage::CardStatus& card() const override { return cardCopy.cardStatus(); }
   const storage::CardTest& lastCardTest() const override { return ::card.lastTest(); }
-  bool memoSpace(size_t& used, size_t& total) const override {
-    if (!memoStore.mounted) return false;
-    used = LittleFS.usedBytes();
-    total = LittleFS.totalBytes();
-    return true;
+  bool internalSpace(size_t& used, size_t& total) const override { return storeFiles.space(used, total); }
+  int appRecords(AppRecords* out, int max) const override {
+    int n = 0;
+    for (int i = 0; i < cardCopy.collections() && n < max; ++i)
+      out[n++] = {cardCopy.label(i), cardCopy.collection(i).count()};
+    return n;
   }
-  void testCard() override { ::card.test(); }
+  int cardCopyWaiting() const override { return dataMount.unreadable() ? -1 : cardCopy.waiting(); }
+  // Waits for the card file the copy has in hand, then tests; a card it
+  // finds gets a full catch-up.
+  void testCard() override {
+    {
+      std::lock_guard<std::mutex> g(cardCopy.lock());
+      ::card.test();
+    }
+    cardCopy.tested();
+  }
   bool internalUnreadable() const override { return dataMount.unreadable(); }
 };
 DeviceStorage deviceStorage;
@@ -445,6 +529,60 @@ void applyQueued(uint32_t now, bool ahead) {
   if (ahead) Serial.printf("ui: drawn ahead inputs=%d refresh=%s\n", n, ui::refreshName(r));
 }
 
+// Commands typed at the serial console, one per line. The one there is:
+//   bench N   the store's measurement (store/bench.h): N scratch records,
+//             at most 2000, timed, then deleted. It blocks the screen while
+//             it saves; the card part runs in the background.
+// What Preferences > Storage last showed of the card copy (loop()).
+int shownStorageState = -1;
+
+// Free memory, for the bench and the boot: internal RAM (where small
+// allocations such as each record's text go), its low-water mark, and
+// PSRAM. Device only: the simulator has no such numbers.
+void logHeap(const char* when) {
+#ifdef ESP_PLATFORM
+  Serial.printf("ui: heap when=%s free=%lu min_free=%lu psram_free=%lu\n", when,
+                static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMinFreeHeap()),
+                static_cast<unsigned long>(ESP.getFreePsram()));
+#else
+  (void)when;
+#endif
+}
+
+char commandLine[48];
+size_t commandLen = 0;
+
+void runCommand(const char* line) {
+  int n = 0;
+  char extra = 0;
+  if (std::sscanf(line, "bench %d %c", &n, &extra) == 1) {
+    Serial.printf("ui: command bench n=%d\n", n);
+    if (!storeFiles.mounted) {
+      Serial.printf("ui: bench refused reason=no_storage\n");
+      return;
+    }
+    logHeap("bench_start");
+    store::runBench(storeFiles, n, storeEnv(), &cardCopy);
+    logHeap("bench_done");
+    return;
+  }
+  Serial.printf("ui: command unknown line=\"%s\"\n", line);
+}
+
+void readCommands() {
+  while (Serial.available() > 0) {
+    const int c = Serial.read();
+    if (c < 0) break;
+    if (c == '\n' || c == '\r') {
+      commandLine[commandLen] = '\0';
+      if (commandLen > 0) runCommand(commandLine);
+      commandLen = 0;
+    } else if (commandLen + 1 < sizeof(commandLine)) {
+      commandLine[commandLen++] = static_cast<char>(c);
+    }
+  }
+}
+
 uint8_t* allocate(size_t n) {
   auto* p = static_cast<uint8_t*>(ps_malloc(n));
   if (!p) Serial.printf("ui: out of memory bytes=%u\n", static_cast<unsigned>(n));
@@ -507,8 +645,8 @@ void logLastLines() {
 
 // Back from light sleep: the touch controller is powered and reset again
 // (InputManager::begin), the clock moves on by the time asleep, and the
-// screen it went to sleep on is drawn with a full refresh. The card stays
-// off until Test card checks it.
+// screen it went to sleep on is drawn with a full refresh. The card is
+// checked in the background afterwards, by the card copy.
 void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
   const uint32_t w0 = millis();
   input.begin();
@@ -538,6 +676,8 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
   show(app->wake(millis(), clock));
   autoSleep.activity(millis());
   if (!refreshing()) logWake(millis());
+  cardCopy.resume();
+  cardCopy.woke();
 }
 
 // Sleeps now. Draws the sleep screen, keeps the record, turns the touch
@@ -587,7 +727,10 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   drawFrame(ui::Refresh::Full, false);
   refreshPanel(true);
   drawn = Drawn{};
-  card.powerDown();
+  // Card copies made since the last save are marked in flash, and the
+  // copy stops after the file in hand; what is left waits for the wake.
+  memos.flush();
+  cardCopy.pause();
   power::board::railsOff();
   power::board::flushLog();
 
@@ -611,8 +754,8 @@ void setup() {
   Serial.begin(115200);
 
   // A wake from deep sleep goes back to where the organizer was, from the
-  // record kept in RTC memory, and skips the card check (Test card checks
-  // the card when asked).
+  // record kept in RTC memory, and skips the boot's card check: the card
+  // copy checks it in the background once the screen is up.
   const bool deepWake = power::board::wokeFromDeepSleep();
   power::SleepRecord rec;
   bool resumed = false;
@@ -644,8 +787,15 @@ void setup() {
 
   bool loaded;
   const ui::Settings settings = loadSettings(loaded);
-  static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memoStore, &deviceStorage);
+  static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos);
   app = &theApp;
+  // After the App has loaded the memos (and moved old ones in), so the
+  // load itself does not count as a change to copy.
+  cardCopy.add(&memos, "Memos");
+  cardCopy.booted();
+  logHeap("boot");
+  if (resumed) cardCopy.woke();
+  startCardWorker(cardCopy);
 
   Serial.printf("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
                 BoardConfig::ACTIVE.name, static_cast<unsigned>(BoardConfig::ACTIVE.displayController),
@@ -753,6 +903,17 @@ void loop() {
   }
   if (!input.isTouchPressed()) armed = true;
 
+  // Preferences > Storage follows the card copy as it moves on.
+  {
+    const storage::CardStatus& c = cardCopy.cardStatus();
+    const int state = cardCopy.waiting() * 8 + (c.checked ? 4 : 0) + (c.present ? 2 : 0) + (c.mounted ? 1 : 0);
+    if (state != shownStorageState) {
+      shownStorageState = state;
+      const ui::Refresh r = app->storageChanged();
+      if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+    }
+  }
+
   if (!refreshing()) {
     if (refreshInFlight) {
       refreshInFlight = false;
@@ -779,6 +940,12 @@ void loop() {
     // later is left to draw when it is free.
     applyQueued(now, true);
   }
+
+  // The card copy: results in, the next job out. On the device its I/O runs
+  // in its own task; in the simulator, here.
+  cardCopy.service();
+  pollCardWorker(cardCopy);
+  readCommands();
 
   // Restart once nothing is left to draw: the confirmed dialog's close has
   // gone to the panel (restartDevice waits for that refresh to finish).

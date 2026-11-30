@@ -25,9 +25,28 @@
 // real delays), 20 ms to initialize, and writes at 400 KB/s and reads at
 // 1200 KB/s. A deadline (setDeadline) cuts any call that would run past it
 // at the deadline, and the call fails, as the device driver's does.
+//
+// Files and folders behave as FatFs's do where the store relies on it: a
+// file is written only into a folder that is there, a folder is made only
+// in one that is there, a rename fails when the new name is taken, and a
+// folder is removed only when empty.
+//
+// For the record store's tests and the simulator's scenarios:
+//   - hostDir: the card's files are also kept in that folder of the host
+//     (loadHost() reads them back), so a second simulator run, or a person,
+//     sees what the first wrote: x4sim --card-dir.
+//   - pullOut() and putBack(): the card taken out (every call fails, as
+//     with no card) and put back (it answers again; the next check mounts
+//     it): the script's CARD:out and CARD:in.
+//   - failWriteAt: the write, rename or delete with that number (from 1)
+//     fails; a failing write leaves the first half of its bytes.
+//     pullAtWrite: the card is taken out just before that one.
 #pragma once
 
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -117,14 +136,26 @@ class FakeCard : public storage::CardDriver {
   bool makeFolder(const char* path) override {
     clock += 10;
     if (!allowed(path)) return false;
+    if (folders.count(path)) return true;
+    if (!parentThere(path) || files.count(path)) return false;
     folders.insert(path);
+    syncFolder(path);
     return true;
   }
   bool writeFile(const char* path, const uint8_t* data, size_t len) override {
     if (!allowed(path)) return false;
     clock += static_cast<uint32_t>(len * 1000 / (400 * 1024)) + 5;
     if (mode == Mode::WriteFail) return false;
+    if (!parentThere(path) || folders.count(path)) return false;
+    if (writeFails()) {
+      if (mode != Mode::None) {
+        files[path].assign(data, data + len / 2);
+        sync(path);
+      }
+      return false;
+    }
     files[path].assign(data, data + len);
+    sync(path);
     ++fileWrites;
     return true;
   }
@@ -140,7 +171,83 @@ class FakeCard : public storage::CardDriver {
   bool removeFile(const char* path) override {
     clock += 10;
     if (!allowed(path)) return false;
-    return files.erase(path) == 1;
+    if (writeFails()) return false;
+    if (files.erase(path) != 1) return false;
+    sync(path);
+    return true;
+  }
+  bool listFolder(const char* path, std::vector<std::string>& names) override {
+    names.clear();
+    clock += 5;
+    if (!storage::insideCardFolder(path) || !mounted || mode == Mode::None || !folders.count(path)) return false;
+    const std::string prefix = std::string(path) + "/";
+    for (const auto& f : files)
+      if (f.first.compare(0, prefix.size(), prefix) == 0 && f.first.find('/', prefix.size()) == std::string::npos)
+        names.push_back(f.first.substr(prefix.size()));
+    for (const std::string& d : folders)
+      if (d.compare(0, prefix.size(), prefix) == 0 && d.find('/', prefix.size()) == std::string::npos)
+        names.push_back(d.substr(prefix.size()));
+    return true;
+  }
+  bool readWhole(const char* path, std::vector<uint8_t>& out, size_t max) override {
+    out.clear();
+    if (!storage::insideCardFolder(path) || !mounted || mode == Mode::None) return false;
+    const auto it = files.find(path);
+    if (it == files.end() || it->second.size() > max) return false;
+    clock += static_cast<uint32_t>(it->second.size() * 1000 / (1200 * 1024)) + 2;
+    out = it->second;
+    if (corruptReads && !out.empty()) out[out.size() / 2] ^= 0xFF;
+    return true;
+  }
+  bool renameFile(const char* from, const char* to) override {
+    clock += 10;
+    if (!allowed(from) || !allowed(to)) return false;
+    if (writeFails()) return false;
+    const auto it = files.find(from);
+    if (it == files.end() || files.count(to) || folders.count(to)) return false;
+    files[to] = std::move(it->second);
+    files.erase(from);
+    sync(from);
+    sync(to);
+    return true;
+  }
+  bool removeFolder(const char* path) override {
+    clock += 10;
+    if (!allowed(path) || std::strcmp(path, storage::kCardFolder) == 0) return false;
+    if (!folders.count(path)) return false;
+    const std::string prefix = std::string(path) + "/";
+    for (const auto& f : files)
+      if (f.first.compare(0, prefix.size(), prefix) == 0) return false;
+    for (const std::string& d : folders)
+      if (d.compare(0, prefix.size(), prefix) == 0) return false;
+    folders.erase(path);
+    syncFolder(path);
+    return true;
+  }
+
+  // The card taken out: nothing answers until putBack().
+  void pullOut() {
+    if (mode != Mode::None) heldMode = mode;
+    mode = Mode::None;
+    mounted = started = false;
+  }
+  // Put back: it answers again, and mounts at the next check.
+  void putBack() {
+    if (mode == Mode::None) mode = heldMode;
+  }
+  // Reads hostDir's files and folders as the card's.
+  void loadHost() {
+    namespace fs = std::filesystem;
+    if (hostDir.empty() || !fs::exists(hostDir)) return;
+    for (const auto& e : fs::recursive_directory_iterator(hostDir)) {
+      const std::string rel = "/" + fs::relative(e.path(), hostDir).generic_string();
+      if (e.is_directory()) {
+        folders.insert(rel);
+      } else {
+        std::ifstream in(e.path(), std::ios::binary);
+        files[rel] = std::vector<uint8_t>(std::istreambuf_iterator<char>(in), {});
+      }
+    }
   }
   void end() override {
     started = mounted = false;
@@ -166,8 +273,48 @@ class FakeCard : public storage::CardDriver {
   int outsideCalls = 0;  // folders, writes or deletes asked for outside kCardFolder
   std::set<std::string> folders;
   std::map<std::string, std::vector<uint8_t>> files;
+  std::string hostDir;
+  int writeOps = 0;      // writes, renames and deletes asked for
+  int failWriteAt = 0;   // 0: none
+  int pullAtWrite = 0;   // 0: none
+  Mode heldMode = Mode::Fat32;  // the mode putBack() gives back
 
  private:
+  // Counts a write, rename or delete; true when it is to fail.
+  bool writeFails() {
+    ++writeOps;
+    if (pullAtWrite && writeOps == pullAtWrite) pullOut();
+    return mode == Mode::None || writeOps == failWriteAt;
+  }
+  bool parentThere(const char* path) const {
+    const std::string p = path;
+    const size_t slash = p.find_last_of('/');
+    return slash == 0 || folders.count(p.substr(0, slash)) > 0;
+  }
+  void sync(const std::string& path) const {
+    namespace fs = std::filesystem;
+    if (hostDir.empty()) return;
+    const fs::path host = fs::path(hostDir) / path.substr(1);
+    const auto it = files.find(path);
+    if (it == files.end()) {
+      fs::remove(host);
+      return;
+    }
+    fs::create_directories(host.parent_path());
+    std::ofstream out(host, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(it->second.data()), static_cast<std::streamsize>(it->second.size()));
+  }
+  void syncFolder(const std::string& path) const {
+    namespace fs = std::filesystem;
+    if (hostDir.empty()) return;
+    const fs::path host = fs::path(hostDir) / path.substr(1);
+    if (folders.count(path)) {
+      fs::create_directories(host);
+    } else {
+      fs::remove(host);
+    }
+  }
+
   // Spends `ms` on the clock, or up to the deadline and false when that
   // comes first.
   bool spend(uint32_t ms) {

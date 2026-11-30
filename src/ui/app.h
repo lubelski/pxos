@@ -63,11 +63,13 @@ class App {
  public:
   // `buildId` is drawn small beside the launcher's battery ("b58 0dde9f2").
   // The simulator and the host tests use "sim", so their renders do not
-  // change from commit to commit. Memos are kept in `store`; without one
-  // they live in memory, starting from the placeholders. Preferences >
-  // Storage shows `storage`; without one it shows no card.
-  App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim", RecordStore* store = nullptr,
-      Storage* storage = nullptr);
+  // change from commit to commit. Memos are kept in the record store's
+  // collection `memos`; without one they live in memory, starting from the
+  // placeholders. Old memo files in `legacyMemos` are moved into it at
+  // load (memos.h). Preferences > Storage shows `storage`; without one it
+  // shows no card.
+  App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim",
+      store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr);
 
   Refresh tap(int x, int y, uint32_t nowMs);
   Refresh key(Key k, uint32_t nowMs);
@@ -101,6 +103,10 @@ class App {
   // closed has been refreshed. Everything is saved by then: settings when
   // they change, memos when they are left.
   bool restartRequested() const { return restartRequested_; }
+  // What Preferences > Storage shows has changed (the card copy moved on,
+  // or a check found the card in or out). Asks for a fast refresh when the
+  // panel is on screen with nothing over it, else None.
+  Refresh storageChanged();
 
   // --- Sleep (docs/power.md) ---
   // The organizer's clock, in ms since 2000-01-01.

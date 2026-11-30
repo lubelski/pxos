@@ -11,7 +11,7 @@
 //
 // It models what the firmware relies on, not littlefs itself: a file
 // written and closed is there whole or not at all; a write that would pass
-// the partition's size fails; rename replaces. Block sizes, wear and timing
+// the partition's size fails; rename replaces; "a" appends. Block sizes, wear and timing
 // are not modeled. Used bytes are the files' sizes plus 8 KB.
 #pragma once
 

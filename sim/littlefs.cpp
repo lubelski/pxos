@@ -184,9 +184,12 @@ File LittleFSFS::open(const char* path, const char* mode, const bool) {
   auto impl = std::make_shared<File::Impl>();
   impl->path = p;
   impl->shortName = p.substr(p.find_last_of('/') + 1);
-  if (std::string(mode) == "w") {
+  if (std::string(mode) == "w" || std::string(mode) == "a") {
     if (!dirExists(parentOf(p))) return File();
     impl->writing = true;
+    // Append starts from what the file holds; it replaces it whole on close.
+    const auto old = flash().files.find(p);
+    if (std::string(mode) == "a" && old != flash().files.end()) impl->data = old->second;
     return File(impl);
   }
   if (dirExists(p)) {

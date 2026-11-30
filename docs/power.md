@@ -42,10 +42,12 @@ and the framework, and the text says which.
   draw. A storage write never spans two polls of the loop (the App's saves
   finish inside the call that makes them), so there is none under way when
   auto-sleep is checked.
-- **The card.** Before sleep the card is unmounted and its slot powered
-  off. After a wake Preferences > Storage says "Not checked", and Test card
-  checks the card again first. The boot check is not run on a wake, so a
-  wake never waits up to 2 s for a card.
+- **The card.** Before sleep the card copy stops after the file in hand,
+  and the card is unmounted and its slot powered off. The boot check is
+  not run on a wake, so a wake never waits up to 2 s for a card: once the
+  screen is up, the card copy checks the card in the background and writes
+  the copies waiting ([storage.md](storage.md)). Until that check is done
+  Preferences > Storage says "Not checked".
 
 The row was "Auto-off after:" and offered 1, 2, 3 and 5 minutes and Never.
 A setting saved as 3 minutes loads as 5 (`ui::decodeSettings`); the stored
@@ -332,5 +334,6 @@ touch controller's restart takes no time there.
    `ui: last_sleep` has the sleep's line from over an hour before, and
    `ui: last_wake` the deep wake's.
 8. Flash it while it is asleep, by the steps above.
-9. Preferences > Storage after a wake says "Not checked"; Test card checks
-   the card and passes.
+9. Preferences > Storage after a wake says "Ready" shortly after the
+   screen is up (the background check; "Not checked" before it); Test card
+   checks the card and passes.

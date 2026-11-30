@@ -14,8 +14,9 @@ row 1b for the docked keyboard, rows 3 and 4 for Memos. Stroke input (row
 | The screens | `src/ui/app.cpp` | The list, a memo to read, the editor, the Delete alert, and what each tap does. |
 | Keyboard | `src/ui/keyboard.h` | The three layouts, where each key is, which key a tap hits, shift, and drawing. |
 | Text | `src/ui/text.h` | Wrapping a memo into lines, and between a tap's position and a byte offset. |
-| Memos | `src/ui/memos.h` | The record format, the placeholder memos, and `MemoBook`, which keeps them in memory and writes them through. |
-| Records | `src/ui/records.h` | `RecordStore`: named records, as files on the device and in memory for the tests. |
+| Memos | `src/ui/memos.h` | `MemoBook`: memos as records in the record store's `memos` collection, the placeholder memos, and moving the old memo files in. |
+| The record store | `src/store/` | One file per app in flash, and a plain-text copy of every record on the card ([storage.md](storage.md)). |
+| Old memo files | `src/ui/records.h`, `src/main.cpp` (`LegacyMemoFiles`) | The old format's folder, read once to move memos into the store. |
 | Flash | `src/main.cpp`, `src/storage/data_mount.h` | Mounting the data partition under the never-format rule, the store's files, the input queue, and how a line refresh reaches the panel. |
 
 Everything under `src/ui/` is plain C++ and runs in the host tests and the
@@ -174,10 +175,13 @@ Before this split, `draw_ms` held the whole draw plus `sync_ms`, and
 
 **Where.** The `data` partition of the organizer's layout
 (`partitions.csv`): littlefs, 0x410000, 0xBD4000 bytes (11.83 MiB),
-mounted at `/data` by its label. Memos live in the folder `/memos`.
-Nothing else in flash is written by Memos. Until 2026-11-29 they were in
-the OEM layout's 80 KB `littlefs` partition at 0xFD0000; the move to the
-new layout erases that, and memos start again from the placeholders.
+mounted at `/data` by its label. Memos are the record store's `memos`
+collection, the one file `/store/memos.db`, and every memo is also a text
+file on the card, `/x4-pro-organizer/memos/<id>.txt`. The store's format,
+the card copy and its rules are in [storage.md](storage.md). Until
+2026-11-29 memos were in the OEM layout's 80 KB `littlefs` partition at
+0xFD0000; the move to the new layout erases that, and memos start again
+from the placeholders.
 
 **Mounting, and the one rule.** The firmware never formats a partition
 that has held data (`src/storage/data_mount.h`). At boot:
@@ -190,7 +194,7 @@ that has held data (`src/storage/data_mount.h`). At boot:
    "Storage can't be read. Nothing was erased." Memos then live in memory
    only: the placeholders, and anything typed, which an alert says is "Not
    saved" and which is gone at the next restart. Preferences > Storage
-   shows "Memo space: Can't be read". Whatever is in the partition stays
+   shows "Internal: Can't be read". Whatever is in the partition stays
    for a person to look at with the flash tools.
 
    ![](screens/storage-unreadable-alert.png)
@@ -203,7 +207,9 @@ move:
 ```
 ui: storage blank_check blank=1 read_ok=1 scanned=12402688 size=12402688 first_data=0x0 ms=...
 ui: storage formatted reason=blank
-ui: storage mount=ok formatted=1 memo_dir=1 total=12402688 used=8192 reason=formatted_blank partition=data offset=0x410000 size=0xbd4000
+ui: storage mount=ok formatted=1 store_dir=1 total=12402688 used=8192 reason=formatted_blank partition=data offset=0x410000 size=0xbd4000
+ui: store load app=memos records=0 deleted=0 damaged=0 torn=0 pending=0 bytes=0 ms=... reason=new
+ui: store save app=memos mode=rewrite why=new records=9 bytes=1536 ms=... ok=1
 ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
 ```
 
@@ -218,8 +224,28 @@ The scan reads 4 KB at a time and stops at the first byte that is not
 first boot. Its time is the `ms=` field; it has not been measured on the
 device.
 
-**One record per memo**, the pattern later apps can follow. Each memo is
-the file `/memos/memo-<id as 8 hex digits>`:
+**A memo is a record.** Its body is the memo's text (UTF-8; the keyboard
+types ASCII), its title is the first line, and it has no fields of its own
+yet (record version 1). Its id is 8 random hex digits; memos moved in from
+the old files keep their old numbers ("00000001"). Memos are listed in the
+order they were made. A save on Done, on leaving a memo, on a delete and
+before sleep appends the memo to the file; nothing is written while typing.
+The log names memos by id: `ui: memo saved id=3f9a0c12 index=10 ...`.
+
+**The first run** is the one with no store file and no old memo files. It
+writes the nine placeholder memos as ordinary memos. They can be edited or
+deleted like any other, and once deleted they do not come back (design
+axiom 1).
+
+**Capacity.** The partition holds 11.83 MiB; a memo is limited to 4,000
+bytes. Every memo is held in memory too, as before. Boot reads one file,
+so boot time grows with the memos' total size, not with how many files
+there are.
+
+### The old format
+
+Until this build each memo was the file `/memos/memo-<id as 8 hex
+digits>`:
 
 | Bytes | Field |
 |---|---|
@@ -227,35 +253,14 @@ the file `/memos/memo-<id as 8 hex digits>`:
 | 1 | format version, 1 |
 | 4 | the memo's id, little-endian, from 1 |
 | 4 | the text's length in bytes |
-| n | the text, UTF-8 (the keyboard types ASCII); the first line is the title |
+| n | the text, UTF-8 |
 | 4 | CRC-32 (IEEE) of everything before it |
 
-One more record, `/memos/memos`, holds `X4MB`, format version 1, the next id
-to give (u32) and a CRC-32. Ids are never reused after a delete. Memos are
-listed in id order, the order they were made.
-
-**Writing.** A record is written to `<name>.new` and renamed over the old
-file, so a failed write leaves the old record whole. littlefs commits a file
-on close, so even a direct write would not be seen half done; the rename
-also covers a write that fails for lack of space. If rename will not replace
-an existing file, the old one is removed first.
-
-**Reading.** A record that is short, fails its CRC, has another version,
-or whose id does not match its name is skipped and counted
-(`damaged=`); the others load. Files that are not memo records are left
-alone.
-
-**The first run** is the one with no `memos` record and no memo records.
-It writes the nine placeholder memos as ordinary memos and the book record.
-They can be edited or deleted like any other, and once deleted they do not
-come back (design axiom 1).
-
-**Capacity.** littlefs keeps small files inside its directory blocks
-(inline, up to about 512 bytes here) and gives a larger file whole 4 KB
-blocks. The data partition has 3,028 blocks, so thousands of memos fit; a
-memo is limited to 4,000 bytes. This is from littlefs's design and the
-build's settings (`CONFIG_LITTLEFS_CACHE_SIZE=512`), not measured. The
-boot reads every memo's file, so boot time grows with the number of memos.
+and `/memos/memos` held `X4MB`, format version 1, the next id to give
+(u32) and a CRC-32. The first boot of this build moves every memo that
+decodes into the store, reads it back, and only then removes the old files
+([storage.md](storage.md#moving-the-old-memos-in)). Nothing writes this
+format any more.
 
 ## Where it departs from the design
 
@@ -300,8 +305,10 @@ boot reads every memo's file, so boot time grows with the number of memos.
 
 ## What to try on the device
 
-- Boot: the `ui: storage` and `ui: memos` lines. Say whether the partition
-  was formatted, and the `blank_check` line's `ms=` at the first boot.
+- Boot: the `ui: storage`, `ui: store load`, `ui: memos migrate` and `ui:
+  memos` lines. Say whether the partition was formatted, the `blank_check`
+  line's `ms=` at the first boot, and whether every memo the device had is
+  there after the move ([storage.md](storage.md#what-to-try-on-the-device)).
 - Open a memo, tap the text, type a word: each letter is a full-screen fast
   refresh, but only its line is drawn. The `ui: shown` lines' `draw_ms`
   for `drawn=line` refreshes, and `ahead_ms` while typing fast, are the

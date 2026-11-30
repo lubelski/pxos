@@ -54,7 +54,10 @@ To run a script by hand:
 
 `--sd-card` picks the model microSD card: `fat32` (the default), `exfat`,
 `none`, `read-fail`, `write-fail`, `blank`, `stall` or `slow-fat`. See
-"microSD card" under "What is modeled".
+"microSD card" under "What is modeled". `--card-dir DIR` keeps the model
+card's files in DIR as well (`DIR/x4-pro-organizer/memos/...`), so a later
+run with the same folder starts with them, and a test or a person can read
+the record store's card copy there ([storage.md](storage.md)).
 
 `--flash-unreadable` makes the data partition hold bytes that are not a
 filesystem, as after the partition table changes without the erase. The
@@ -91,6 +94,8 @@ starting with `#` is a comment.
 | `HOME[:hold]` | The bottom button (the pad below the screen, FreeInk's Home key) held for `hold` ms, default 80 |
 | `KEY:name[,hold]` | A side key, `LEFT` or `RIGHT`, held for `hold` ms, default 80. This project's addition to the grammar. |
 | `POWER[:hold]` | The power button held for `hold` ms, default 80. This project's addition too. |
+| `CARD:out`, `CARD:in` | The model card taken out of the slot (every call fails, as with no card), or put back (it mounts at the next check). This project's addition. |
+| `SERIAL:text` | `text` and a newline typed at the serial console, as for the store's bench (`SERIAL:bench 100`). This project's addition. |
 | `WAIT:regex` | Wait until a firmware log line matches (ECMAScript) |
 | `SHOT:path` | Save the panel as a 480x800 portrait PNG |
 | `QUIT` | Exit 0 |
@@ -105,7 +110,10 @@ in 10 ms steps until a `POWER` step holds the button down or the sleep's
 time is up. A long sleep needs a longer `--wait-timeout-ms` and
 `--max-ms`.
 
-- `<ms>` counts from the start of the run or from the last matched WAIT.
+- `<ms>` counts from the start of the run or from the last matched WAIT,
+  for every step until the next WAIT, not from the step before. Steps run
+  in order, so a step with a smaller time after one with a larger runs
+  late, and a TAP due in the past is over before the firmware sees it.
 - A WAIT sees lines logged since the last TAP, HOME or KEY, and after a
   match the next WAIT searches only later lines. A step due while the
   firmware is blocked in a refresh runs after it, so a WAIT after such a
@@ -157,9 +165,9 @@ millisecond, on every run.
 | NVS | `Preferences` keeps bytes in memory for one run | Arduino-ESP32's `Preferences` signatures |
 | Async refresh | `displayBufferAsync()` changes the glass at once and leaves the panel busy for the refresh's time while the clock runs on, so the firmware keeps polling touch. `refreshBusy()` reports it; a blocking call waits it out first. | FreeInk's `FreeInkDisplay.h` comments. The device's first typing session ran this path; its timing is not modeled from it. |
 | Window refresh | `displayWindow(x, y, w, h)` copies that rectangle of the framebuffer to the glass and blocks 596 ms | The SDK's signature. The time is an assumption until the refresh probe measures it. |
-| microSD card | A model card (`test/host/fake_card.h`) answers the driver calls: sectors for the MBR and boot sector, mount, free space, a root folder with 3 entries, and files kept in memory. `--sd-card` picks a FAT32 card of 29.7 GB, an exFAT card, no card, a card whose reads fail, one whose writes fail, a blank one, one that never finishes initializing (`stall`, 1.5 s per attempt), or a FAT32 card whose free-space count takes 5 s (`slow-fat`). A deadline set by the check cuts any call at the deadline, as the device driver does. It keeps its own clock (200 ms per power cycle, writes at 400 KB/s, reads at 1200 KB/s), so the simulator's clock does not move and the `ui: sd` lines are the same on every run. It counts any change asked for outside `/x4-pro-organizer`. | Nothing measured: the times are made up, except the power cycle's 200 ms, which is the firmware's own delay. FAT itself is not modeled. |
+| microSD card | A model card (`test/host/fake_card.h`) answers the driver calls: sectors for the MBR and boot sector, mount, free space, a root folder with 3 entries, and files kept in memory. `--sd-card` picks a FAT32 card of 29.7 GB, an exFAT card, no card, a card whose reads fail, one whose writes fail, a blank one, one that never finishes initializing (`stall`, 1.5 s per attempt), or a FAT32 card whose free-space count takes 5 s (`slow-fat`). A deadline set by the check cuts any call at the deadline, as the device driver does. It keeps its own clock (200 ms per power cycle, writes at 400 KB/s, reads at 1200 KB/s), so the simulator's clock does not move and the `ui: sd` lines are the same on every run. It counts any change asked for outside `/x4-pro-organizer`. Files and folders behave as FatFs's do where the record store relies on it: a file goes only into a folder that is there, a rename fails when the new name is taken, a folder is removed only when empty. `CARD:out` and `CARD:in` take it out and put it back. The record store's card copy runs its worker in the main loop between frames (`sim/card_worker.cpp`), on this clock. | Nothing measured: the times are made up, except the power cycle's 200 ms, which is the firmware's own delay. FAT itself is not modeled. |
 | Power button, sleep and wake | `POWER` steps hold the button. Light sleep runs the clock and the script in 10 ms steps until the button is down or the time is up. Deep sleep keeps the RTC memory next to `--flash-dir` and ends the run. The gauge reads `--battery`; the charger's STAT line is `--charging`; the clock chip keeps its own time from 2026-11-29 15:04:05 at the first run's start, through every sleep, unless `--clock-chip none`. The RTC timer counts the same time. The touch controller's restart after light sleep takes no time. | Nothing measured. The pins and the reset reason come from the SDK and ESP-IDF, by reading; see [power.md](power.md). |
-| Flash | `LittleFS` keeps files in memory, or in the folder given by `--flash-dir`, so a second run sees what the first wrote. The partition is `partitions.csv`'s `data` (0xBD4000 bytes at 0x410000). A fresh partition is erased flash: it does not mount, `esp_partition_read()` reads all 0xFF, and `format()` makes a filesystem. With `--flash-unreadable` it does not mount and reads bytes that are not 0xFF from 0x180000 on. Writes past the partition's size fail; a written file appears whole on close; rename replaces. The firmware always runs from `app0`. | Arduino-ESP32's `LittleFS` signatures and littlefs's documented commit-on-close. Block use and timing are not modeled. |
+| Flash | `LittleFS` keeps files in memory, or in the folder given by `--flash-dir`, so a second run sees what the first wrote. The partition is `partitions.csv`'s `data` (0xBD4000 bytes at 0x410000). A fresh partition is erased flash: it does not mount, `esp_partition_read()` reads all 0xFF, and `format()` makes a filesystem. With `--flash-unreadable` it does not mount and reads bytes that are not 0xFF from 0x180000 on. Writes past the partition's size fail; a written file appears whole on close; rename replaces; `"a"` appends. The firmware always runs from `app0`. | Arduino-ESP32's `LittleFS` signatures and littlefs's documented commit-on-close. Block use and timing are not modeled. |
 
 The touch-mounting inverse in `sim/sim.cpp` is written out on its own and
 does not call `src/probe/geometry.h`. A bug in the firmware's transforms
@@ -221,7 +229,10 @@ default.
 | `ui-auto-sleep` | Mono only. The default 2 minutes, counted from a tap at 100 s, not from boot. |
 | `ui-auto-sleep-charging` | Mono only, `--charging`: three idle minutes and no sleep. |
 | `ui-sleep-no-gauge` | Mono only, `--battery none --clock-chip none`: the sleep screen without the battery line (equal to the host render), and the time asleep from the RTC timer. |
-| `ui-sleep-deep-1`, `-2` | Mono only, two runs on one `--flash-dir`: a memo typed, the power button, an hour of light sleep, then deep sleep, which ends the run; the second run, `--slept-ms 7200000`, boots as the wake, skips the card check, opens the same memo with the keyboard closed, and moves the clock on by the clock chip's three hours. |
+| `ui-sleep-deep-1`, `-2` | Mono only, two runs on one `--flash-dir`: a memo typed, the power button, an hour of light sleep, then deep sleep, which ends the run; the second run, `--slept-ms 7200000`, boots as the wake, skips the boot's card check, opens the same memo with the keyboard closed, and moves the clock on by the clock chip's three hours; the card copy then checks the card in the background and catches up. |
+| `ui-card-copy-1`, `-2` | Mono only, two runs on one `--flash-dir` and `--card-dir`: the boot's catch-up writes the nine memos' files; a new memo's file is written and read back; with the card taken out an edit and a delete wait, and Preferences > Storage says "2 waiting"; put back, Test card's catch-up rewrites the one and removes the other's file, and the panel follows to "Up to date". The second run finds every file right. `sim_test.sh` then checks the card's folder: nine files, each a record's under its own id, the edit in its file, the deleted memo's file gone, no temp files. |
+| `ui-migrate` | Mono only. A fresh `--flash-dir` with three memos in the old one-file-each format, one damaged file and the old book record, written by `sim_test.sh`: the first boot moves the three into the store with their ids, reads them back, removes their files and the book record, leaves the damaged file, seeds nothing, and copies the three to the card. |
+| `ui-bench` | Mono only. `SERIAL:bench 100`: the bench's lines, then nothing of it left in flash or on the card, and the memos' files as they were. An unknown command and `bench 0` are refused. |
 | `ui-tap-during-refresh` | `x4sim-blocking` only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
 
 The touch probe's cases, run by `x4sim-probe`:

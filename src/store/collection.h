@@ -1,0 +1,215 @@
+// A collection: every record of one app (memos, later tasks, contacts,
+// events), kept in one file in internal flash, which is the one
+// authoritative store. Pure C++: the host tests and the simulator run it
+// unchanged. docs/storage.md describes the format for people.
+//
+// Why one file per app: opening many small files is what is slow on the
+// device's littlefs (the storage probe: 100 files took 0.8 s to scan, 500
+// took 15 s, 1,000 took 57 s), so boot reads one file per app.
+//
+// How a save is written: it is appended. Each save adds one entry for the
+// record to the end of the file (append-and-compact). When the entries no
+// longer current (older revisions, card-copy marks) outweigh the current
+// ones, or after a failed append, the next save rewrites the file whole
+// through "<name>.db.tmp" and a rename instead (compaction). A save so
+// costs about one record's bytes, not the whole store's; the bench
+// (bench.h) times both on the device.
+//
+// The file ("<collection>.db"), integers little-endian:
+//   header   "X4ST", format version (1), three zero bytes
+//   entries, one after another, each:
+//     0  "X4RE"
+//     4  kind: 1 a record, 2 a deletion (tombstone), 3 a card copy made
+//     5  flags: bit 0, the card copy is pending
+//     6  v (u16), the app's record version
+//     8  seq (u32), the store-wide sequence number of this entry
+//    12  id (u32)
+//    16  rev (u32)
+//    20  born (u32), the seq of the record's first save: list order
+//    24  created (i64), seconds since 2000-01-01, -1 for no time
+//    32  modified (i64)
+//    40  hash (u64), contentHash() of the fields and body
+//    48  title length (u16), then 2 zero bytes
+//    52  fields length (u32): "key: value\n" lines
+//    56  body length (u32)
+//    60  the title, the fields, the body
+//     then a CRC-32 of everything from "X4RE" to here
+// Loading reads the file once, in order; the entry with the highest seq for
+// an id is its state, and a kind-3 entry clears the pending flag of the
+// revision it names. An entry that fails its CRC or its lengths is damaged:
+// it is counted, skipped, and reading goes on from the next "X4RE". An entry
+// cut off by the end of the file is a torn tail, left by an append that
+// failed; the next save rewrites the file without it.
+//
+// A file that is there but cannot be used (no "X4ST", a newer format
+// version, a read error) is left as it is: the collection keeps records in
+// memory, and every save is refused, so nothing a person might recover is
+// written over.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "files.h"
+#include "record.h"
+
+namespace store {
+
+using LogFn = void (*)(const char* line);
+// The clock chip: seconds since 2000-01-01, false when it has no good time.
+using ClockFn = bool (*)(int64_t& seconds);
+using RandomFn = uint32_t (*)();
+using MsFn = uint32_t (*)();
+
+// What a collection needs from the device. Any of them may be null: no
+// clock means no times, no random source a fixed pseudo-random sequence,
+// no ms clock zero timings, no log silence.
+struct Env {
+  ClockFn clock = nullptr;
+  RandomFn random = nullptr;
+  MsFn nowMs = nullptr;
+  LogFn log = nullptr;
+};
+
+constexpr uint8_t kStoreFormatVersion = 1;
+constexpr size_t kFileHeaderBytes = 8;
+constexpr size_t kEntryHeaderBytes = 60;
+constexpr size_t kEntryOverheadBytes = kEntryHeaderBytes + 4;
+// A save rewrites the file once the entries no longer current are more
+// than the current ones and at least this many bytes.
+constexpr size_t kCompactMinDeadBytes = 16 * 1024;
+
+struct LoadReport {
+  // False: the file is there and was left as it is (`reason`); saves are
+  // refused. Memory-only collections are always usable.
+  bool usable = true;
+  bool existed = false;  // the file was there: not a first run
+  // "none"; "new" (no file yet); "adopted_tmp" (a whole "<name>.db.tmp"
+  // with no "<name>.db", from a rewrite cut off between its two steps);
+  // "unavailable" (no storage); "read_failed"; "bad_header";
+  // "newer_version"; "tmp_damaged".
+  const char* reason = "none";
+  int records = 0;
+  int deleted = 0;  // tombstones whose card copy is not removed yet
+  int damaged = 0;  // entries skipped
+  bool torn = false;
+  int pending = 0;  // card copies waiting
+  uint32_t bytes = 0;
+  uint32_t ms = 0;
+};
+
+class Collection {
+ public:
+  // `files` null: records in memory only, every save succeeds.
+  Collection(const char* name, Files* files, const Env& env = Env());
+
+  const std::string& name() const { return name_; }
+  const std::string& fileName() const { return fileName_; }
+  Files* files() const { return files_; }
+
+  // Reads the file. Logs "ui: store load app=... records=... damaged=...
+  // ms=...".
+  LoadReport load();
+  bool usable() const { return usable_; }
+  bool existed() const { return existed_; }
+  // Writes an empty collection's file when there is none, so the next boot
+  // is not a first run.
+  bool create();
+
+  int count() const { return static_cast<int>(live_.size()); }
+  const Record& at(int i) const { return live_[static_cast<size_t>(i)]; }
+  int indexOf(uint32_t id) const;  // -1 when not found
+  const std::vector<Record>& tombstones() const { return gone_; }
+  // True for an id held now or deleted and still remembered.
+  bool knows(uint32_t id) const;
+
+  // Saves a record: `id` 0, or one the collection does not hold, makes a
+  // new one with a new random id. Returns its index, or -1 for fields the
+  // store refuses (a reserved or malformed key, a value with a line
+  // break). The record changes in memory whatever happens; `stored` says
+  // whether it reached flash. Saving the same content again writes
+  // nothing.
+  int put(uint32_t id, uint16_t v, const std::string& title, const std::vector<Field>& fields, const std::string& body,
+          bool& stored);
+  // Adds records that are not in the collection yet, keeping their ids, v,
+  // times and order (born is given in the order of `recs`), in one write.
+  // An id of 0, or one already known, gets a new random id. With `stamp`,
+  // a record with no times gets the clock's now. For moving old records in
+  // (their times are not known: none) and for a first run's placeholders.
+  bool insert(std::vector<Record> recs, bool stamp = false);
+  // Deletes a record. Its id stays, as a tombstone, until its card copy is
+  // removed. False when the deletion did not reach flash.
+  bool remove(uint32_t id);
+
+  // True while the record's current state is in memory only.
+  bool unsaved(uint32_t id) const;
+  // Live records and tombstones whose card copy is waiting.
+  int pendingCount() const;
+  // The card holds `rev` of record `id` now, or no longer holds deleted
+  // record `id`. Kept in memory and written with the next save (flush()):
+  // if the device restarts first, the next catch-up finds the card file
+  // right and marks it again.
+  void cardCopied(uint32_t id, uint32_t rev);
+  void cardRemoved(uint32_t id, uint32_t rev);
+  // A catch-up found the card's copy of `rev` missing or wrong and could
+  // not put it right: waiting again (in memory; the next boot's catch-up
+  // finds it again).
+  void cardMissing(uint32_t id, uint32_t rev);
+
+  // Writes what is only in memory (changes and card-copy marks): appended,
+  // or the file rewritten when it is due. True when all of it is on flash.
+  bool flush();
+  // Rewrites the file whole now.
+  bool compact();
+
+  // Bumped by every put, insert and remove: how the card copy learns there
+  // is something new to copy.
+  uint32_t changes() const { return changes_; }
+  size_t fileBytes() const { return fileBytes_; }
+  size_t liveBytes() const { return liveBytes_; }
+  // The last write: "append" or "rewrite", its bytes and ms.
+  const char* lastWriteMode() const { return lastMode_; }
+  uint32_t lastWriteBytes() const { return lastBytes_; }
+  uint32_t lastWriteMs() const { return lastMs_; }
+
+ private:
+  uint32_t newId();
+  uint32_t nowMs() const { return env_.nowMs ? env_.nowMs() : 0; }
+  void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
+  void markDirty(uint32_t id);
+  Record* findAny(uint32_t id);
+  bool rewrite(const char* why);
+  bool writeFresh();
+
+  std::string name_, fileName_;
+  Files* files_;
+  Env env_;
+  uint32_t rng_ = 0x9E3779B9u;  // the fallback random source
+
+  bool usable_ = true;
+  bool existed_ = false;
+  bool onFlash_ = false;  // the file exists with a good header
+  bool needsRewrite_ = false;
+  std::vector<Record> live_;  // in born order
+  std::vector<Record> gone_;  // tombstones
+  std::vector<uint32_t> dirty_;
+  std::vector<std::pair<uint32_t, uint32_t>> marks_;  // card copies made, not yet on flash
+  std::map<uint32_t, size_t> entrySize_;              // the current entry's bytes on flash, by id
+  uint32_t seq_ = 0;
+  uint32_t changes_ = 0;
+  size_t fileBytes_ = 0;
+  size_t liveBytes_ = 0;
+  const char* lastMode_ = "none";
+  uint32_t lastBytes_ = 0, lastMs_ = 0;
+};
+
+// One entry's bytes (exposed for the tests). Kinds as above.
+enum class EntryKind : uint8_t { Record = 1, Tombstone = 2, CardDone = 3 };
+void encodeEntry(EntryKind kind, const Record& r, uint32_t seq, std::vector<uint8_t>& out);
+size_t entryBytes(const Record& r);
+
+}  // namespace store

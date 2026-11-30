@@ -16,7 +16,7 @@
 0:WAIT:^ui: kb key=k
 700:POWER
 0:WAIT:^ui: keyboard close why=sleep$
-0:WAIT:^ui: memo saved id=10 index=10 bytes=4 ok=1 text="milk"$
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=4 ok=1 text="milk"$
 0:WAIT:^ui: sleep cause=button press=short .*from="screen=memo:10/10 page=1/1 overlay=none kb=letters" 
 0:WAIT:^ui: shown screen=sleep 
 0:SHOT:memo-sleep-screen.png

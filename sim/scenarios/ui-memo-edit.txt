@@ -5,14 +5,14 @@
 # list, and the Keyboard slot closes the keyboard and stays in the memo. Run by
 # x4sim, x4sim-gray, x4sim-blocking and x4sim-window (which shows the line
 # refreshes as windowed refreshes of the line's band).
-0:WAIT:^ui: storage mount=ok formatted=1 memo_dir=1 
+0:WAIT:^ui: storage mount=ok formatted=1 store_dir=1 
 0:WAIT:^ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:285,378
 0:WAIT:^ui: shown screen=memos .*n=3 
 # The first memo, to read: its lines on dotted rules, Done and Details….
 200:TAP:200,94
-0:WAIT:^ui: memo open id=1 index=1 bytes=98
+0:WAIT:^ui: memo open id=00000001 index=1 bytes=98
 0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=off refresh=fast n=4 
 0:SHOT:memo-read.png
 # A tap past the end of the last line: the keyboard, the cursor at the end.
@@ -59,14 +59,14 @@
 # Done saves and goes back to the list, as Done does without the keyboard.
 200:TAP:80,426
 0:WAIT:^ui: keyboard close why=done
-0:WAIT:^ui: memo saved id=1 index=1 bytes=107 ok=1 
+0:WAIT:^ui: memo saved id=00000001 index=1 bytes=107 ok=1 
 0:WAIT:^ui: memo close
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=19 
 0:SHOT:memos-after-edit.png
 # In a memo the Keyboard slot opens the keyboard, the cursor at the end, and
 # closes it without leaving the memo, saving what was typed.
 200:TAP:200,94
-0:WAIT:^ui: memo open id=1 index=1 bytes=107
+0:WAIT:^ui: memo open id=00000001 index=1 bytes=107
 0:WAIT:^ui: shown .*kb=off refresh=fast n=20 
 200:TAP:144,760
 0:WAIT:^ui: keyboard open cursor=107
@@ -75,7 +75,7 @@
 0:WAIT:^ui: shown .*kb=letters refresh=line n=22 
 200:TAP:144,760
 0:WAIT:^ui: keyboard close why=keyboard_button
-0:WAIT:^ui: memo saved id=1 index=1 bytes=108 ok=1 
+0:WAIT:^ui: memo saved id=00000001 index=1 bytes=108 ok=1 
 0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=off refresh=fast n=23 
 0:SHOT:memo-after-keyboard-slot.png
 # Done while reading: the list.

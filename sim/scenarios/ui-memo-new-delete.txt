@@ -50,7 +50,7 @@
 0:WAIT:^ui: kb key=e
 0:WAIT:^ui: shown .*n=22 
 200:TAP:80,426
-0:WAIT:^ui: memo saved id=10 index=10 bytes=15 ok=1 text="Call the garage"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=15 ok=1 text="Call the garage"
 # Done goes back to the list, which has two pages now, on the memo's page.
 0:WAIT:^ui: shown screen=memos page=2/2 .*n=23 
 200:TAP:200,94
@@ -76,7 +76,7 @@
 200:TAP:100,150
 0:WAIT:^ui: shown .*overlay=confirm_delete .*n=29 
 200:TAP:107,502
-0:WAIT:^ui: memo deleted id=10 stored=1 count=9
+0:WAIT:^ui: memo deleted id=0000000a stored=1 count=9
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=30 
 0:SHOT:memos-after-delete.png
 200:HOME

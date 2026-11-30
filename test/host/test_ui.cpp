@@ -14,6 +14,9 @@
 
 #include "../../src/probe/geometry.h"
 #include "../../src/storage/card.h"
+#include "../../src/store/card_copy.h"
+#include "../../src/store/collection.h"
+#include "../../src/store/files.h"
 #include "../../src/ui/app.h"
 #include "../../src/ui/fonts.h"
 #include "fake_card.h"
@@ -55,6 +58,35 @@ bool logged(const char* needle) {
     if (l.find(needle) != std::string::npos) return true;
   return false;
 }
+
+// The record store in memory, as the App keeps memos in it. Its ids count
+// 1, 2, 3, ... as the simulator's do, so the placeholders are 1 to 9 and the
+// next memo is 10 (0000000a).
+uint32_t nextTestId = 0;
+uint32_t countingId() { return ++nextTestId; }
+store::Env testEnv() {
+  store::Env e;
+  e.random = countingId;
+  return e;
+}
+struct TestStore {
+  store::MemoryFiles files;
+  store::Collection memos;
+  TestStore() : memos("memos", &files, testEnv()) { nextTestId = 0; }
+  // What a restart would read from flash.
+  int stored(uint32_t id, std::string* body = nullptr) {
+    store::Collection c("memos", &files);
+    c.load();
+    const int i = c.indexOf(id);
+    if (i >= 0 && body) *body = c.at(i).body;
+    return i >= 0 ? 1 : 0;
+  }
+  int count() {
+    store::Collection c("memos", &files);
+    c.load();
+    return c.count();
+  }
+};
 
 struct Screen {
   std::vector<uint8_t> px = std::vector<uint8_t>(static_cast<size_t>(kScreenW) * kScreenH);
@@ -513,8 +545,9 @@ struct Rig {
   App app;
   Rig() : app(Settings::defaults(), 1000, collect) { logLines.clear(); }
   explicit Rig(const Settings& s) : app(s, 1000, collect) { logLines.clear(); }
-  explicit Rig(RecordStore* store) : app(Settings::defaults(), 1000, collect, "sim", store) { logLines.clear(); }
-  Rig(RecordStore* store, Storage* storage) : app(Settings::defaults(), 1000, collect, "sim", store, storage) {
+  explicit Rig(TestStore* store) : app(Settings::defaults(), 1000, collect, "sim", &store->memos) { logLines.clear(); }
+  Rig(TestStore* store, Storage* storage)
+      : app(Settings::defaults(), 1000, collect, "sim", store ? &store->memos : nullptr, storage) {
     logLines.clear();
   }
   Refresh tap(int x, int y) { return app.tap(x, y, t += 1000); }
@@ -920,29 +953,51 @@ void test_refresh_policy() {
 }
 
 // Preferences > Storage over the model card the simulator's --sd-card
-// modes use, checked once as at boot. Memo space counts as the
-// simulator's littlefs does: the files' sizes plus 8 KB, of the data
+// modes use, checked once as at boot, and the card copy over it, run to
+// the end as the simulator's main loop runs it. Internal space counts as
+// the simulator's littlefs does: the files' sizes plus 8 KB, of the data
 // partition's 0xBD4000 bytes. `unreadable`: the data partition did not
 // mount and was left alone.
 struct TestStorage : Storage {
   fake_card::FakeCard fake;
   storage::Card sd;
-  const MemoryRecordStore& memos;
+  store::CardCopy copy;
+  TestStore* st;
   bool unreadable = false;
-  TestStorage(fake_card::Mode m, const MemoryRecordStore& store, bool unreadableFlash = false)
-      : fake(m), sd(fake, collect), memos(store), unreadable(unreadableFlash) {
+  TestStorage(fake_card::Mode m, TestStore* store, bool unreadableFlash = false)
+      : fake(m), sd(fake, collect), copy(sd, collect), st(store), unreadable(unreadableFlash) {
     sd.check();
   }
-  const storage::CardStatus& card() const override { return sd.status(); }
-  const storage::CardTest& lastCardTest() const override { return sd.lastTest(); }
-  bool memoSpace(size_t& used, size_t& total) const override {
-    if (unreadable) return false;
-    used = 8192;
-    for (const auto& r : memos.records) used += r.second.size();
-    total = 0xBD4000;
-    return true;
+  // As the firmware's setup() does once the App has loaded the memos.
+  void boot() {
+    if (st) copy.add(&st->memos, "Memos");
+    copy.booted();
+    settle();
   }
-  void testCard() override { sd.test(); }
+  void settle() {
+    for (int i = 0; i < 8; ++i) {
+      copy.service();
+      while (copy.work()) {
+      }
+    }
+  }
+  const storage::CardStatus& card() const override { return copy.cardStatus(); }
+  const storage::CardTest& lastCardTest() const override { return sd.lastTest(); }
+  bool internalSpace(size_t& used, size_t& total) const override {
+    if (unreadable || !st) return false;
+    return st->files.space(used, total);
+  }
+  int appRecords(AppRecords* out, int max) const override {
+    int n = 0;
+    for (int i = 0; i < copy.collections() && n < max; ++i) out[n++] = {copy.label(i), copy.collection(i).count()};
+    return n;
+  }
+  int cardCopyWaiting() const override { return unreadable ? -1 : copy.waiting(); }
+  void testCard() override {
+    sd.test();
+    copy.tested();
+    settle();
+  }
   bool internalUnreadable() const override { return unreadable; }
 };
 
@@ -968,9 +1023,10 @@ void test_prefs_storage() {
       {Mode::WriteFail, "write-fail", "ui: sd test pass=0 reason=write "},
   };
   for (const auto& c : kCases) {
-    MemoryRecordStore store;
-    TestStorage st(c.mode, store);
+    TestStore store;
+    TestStorage st(c.mode, &store);
     Rig r(&store, &st);
+    st.boot();
     r.tap(kCell(0), kRow(3));  // Prefs
     r.after();
     CHECK(r.tap(420, 26) == Refresh::Fast);  // the title picker
@@ -988,7 +1044,10 @@ void test_prefs_storage() {
     CHECK(logged(c.testLine));
     renderBoth(r.app, r.t, (name + "-tested").c_str());
     CHECK(st.fake.outsideCalls == 0);
-    CHECK(st.fake.files.empty());
+    // Test card leaves nothing; the card copy leaves the nine memos' files.
+    CHECK(st.fake.files.count(storage::kTestFile) == 0);
+    CHECK(st.fake.files.size() == (c.mode == Mode::Fat32 ? 9u : 0u));
+    CHECK(st.copy.waiting() == (c.mode == Mode::Fat32 ? 0 : 9));
   }
   // Without a Storage the panel shows no card and the button does nothing.
   Rig r;
@@ -1002,10 +1061,11 @@ void test_prefs_storage() {
   // A card whose free-space count ran past the check's time limit: mounted,
   // its size not read yet.
   {
-    MemoryRecordStore store;
-    TestStorage st(Mode::SlowFat, store);
-    CHECK(std::strcmp(st.card().gaveUp, "time") == 0);
+    TestStore store;
+    TestStorage st(Mode::SlowFat, &store);
     Rig s(&store, &st);
+    st.boot();
+    CHECK(std::strcmp(st.card().gaveUp, "time") == 0);
     openStoragePanel(s);
     CHECK(s.at("screen=prefs:storage page=1/1 overlay=none"));
     renderBoth(s.app, s.t, "storage-slow-fat");
@@ -1015,9 +1075,10 @@ void test_prefs_storage() {
 // Restart in Preferences > Storage asks first, and only Restart in that
 // alert requests the restart.
 void test_prefs_restart() {
-  MemoryRecordStore store;
-  TestStorage st(fake_card::Mode::Fat32, store);
+  TestStore store;
+  TestStorage st(fake_card::Mode::Fat32, &store);
   Rig r(&store, &st);
+  st.boot();
   openStoragePanel(r);
   CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
   CHECK(!r.app.restartRequested());
@@ -1048,9 +1109,7 @@ void test_prefs_restart() {
 // A data partition the firmware left alone: an alert at boot, memos in
 // memory, and the Storage panel says it cannot be read.
 void test_storage_unreadable() {
-  MemoryRecordStore store;
-  store.failWrites = true;
-  TestStorage st(fake_card::Mode::Fat32, store, true);
+  TestStorage st(fake_card::Mode::Fat32, nullptr, true);
   logLines.clear();
   App app(Settings::defaults(), 1000, collect, "sim", nullptr, &st);
   CHECK(logged("ui: alert open title=\"Storage\""));
@@ -1070,7 +1129,7 @@ void test_storage_unreadable() {
   CHECK(std::string(b).rfind("screen=prefs:storage", 0) == 0);
   renderBoth(app, 5000, "storage-unreadable");
   // A readable partition opens no alert.
-  TestStorage ok(fake_card::Mode::Fat32, store);
+  TestStorage ok(fake_card::Mode::Fat32, nullptr);
   logLines.clear();
   App fine(Settings::defaults(), 1000, collect, "sim", nullptr, &ok);
   CHECK(!logged("ui: alert open"));
@@ -1358,46 +1417,136 @@ void test_memo_records() {
   }
   CHECK(!decodeMemo(b.data(), b.size() - 1, back));
 
-  // A first run seeds the placeholders as ordinary memos and the book.
-  MemoryRecordStore store;
-  MemoBook book(&store);
+  // A first run seeds the placeholders as ordinary memos, in one write.
+  TestStore store;
+  MemoBook book(&store.memos, nullptr, collect);
   MemoBook::LoadReport r = book.load();
   CHECK(r.storeOk && r.seeded && r.loaded == 0 && r.damaged == 0);
   CHECK(book.count() == seedMemoCount() && book.count() == 9);
-  CHECK(store.records.size() == 10 && store.records.count("memos") == 1);
+  CHECK(store.files.files.size() == 1 && store.files.files.count("memos.db") == 1);
   CHECK(book.at(2).text.rfind("Packing for the trip\n", 0) == 0);
+  CHECK(book.at(0).id == 1 && book.at(8).id == 9);
+  CHECK(store.memos.at(0).title == "Grocery list" && store.memos.at(0).rev == 1);
   // A restart loads them, and seeds nothing.
-  MemoBook again(&store);
-  r = again.load();
-  CHECK(!r.seeded && r.loaded == 9 && again.count() == 9);
-  // Saving a new memo gives the next id; editing one rewrites its record.
+  store::Collection again("memos", &store.files, testEnv());
+  MemoBook againBook(&again);
+  r = againBook.load();
+  CHECK(!r.seeded && r.loaded == 9 && againBook.count() == 9);
+  // Saving a new memo gives a new id; editing one keeps its id and moves
+  // its rev on.
   bool stored = false;
-  const int i = again.save(0, "New one", stored);
-  CHECK(stored && i == 9 && again.at(i).id == 10);
-  CHECK(again.save(1, "Grocery list\nMilk", stored) == 0 && stored);
-  // Deleting every memo leaves them deleted after a restart: the book
-  // record says this is not a first run.
-  while (again.count() > 0) CHECK(again.remove(again.at(0).id));
-  MemoBook empty(&store);
+  const int i = againBook.save(0, "New one", stored);
+  CHECK(stored && i == 9 && againBook.at(i).id == 10);
+  CHECK(againBook.save(1, "Grocery list\nMilk", stored) == 0 && stored);
+  CHECK(again.at(0).rev == 2);
+  // Deleting every memo leaves them deleted after a restart: the file says
+  // this is not a first run.
+  while (againBook.count() > 0) CHECK(againBook.remove(againBook.at(0).id));
+  store::Collection emptied("memos", &store.files, testEnv());
+  MemoBook empty(&emptied);
   r = empty.load();
   CHECK(!r.seeded && empty.count() == 0);
-  // Ids are not reused after a delete.
+  // Ids are not reused after a delete while the deletion is remembered:
+  // the counting source gives 1 to 10 again, all taken, so 11.
+  nextTestId = 0;
   CHECK(empty.at(empty.save(0, "After", stored)).id == 11);
-  // A damaged record is skipped; the others load.
-  store.records["memo-0000000b"][14] ^= 1;
-  store.records["memo-00000063"] = {1, 2, 3};
-  MemoBook damaged(&store);
-  r = damaged.load();
-  CHECK(r.damaged == 2 && damaged.count() == 0 && !r.seeded);
-  // Other names in the store are not memos and are left alone.
-  MemoryRecordStore other;
-  other.records["notes.txt"] = {'x'};
-  MemoBook withOther(&other);
-  r = withOther.load();
-  CHECK(r.seeded && other.records.count("notes.txt") == 1);
+  // With no collection, memos live in memory, from the placeholders.
+  MemoBook memory(nullptr);
+  r = memory.load();
+  CHECK(r.seeded && memory.count() == 9);
+  CHECK(memory.at(memory.save(0, "Kept", stored)).text == "Kept" && stored);
   // A store that refuses writes: the memo stays in memory, not stored.
-  other.failWrites = true;
-  CHECK(withOther.save(0, "Kept in memory", stored) == 9 && !stored);
+  TestStore refusing;
+  MemoBook refused(&refusing.memos);
+  refused.load();
+  refusing.files.failAll = true;
+  CHECK(refused.save(0, "Kept in memory", stored) == 9 && !stored);
+  CHECK(refused.count() == 10);
+}
+
+// Moving the old memo files into the store: every memo that decodes, with
+// its id and order; read back from flash; only then the old files removed.
+void test_memo_migration() {
+  auto oldFile = [](MemoryRecordStore& legacy, uint32_t id, const char* text) {
+    Memo m;
+    m.id = id;
+    m.text = text;
+    std::vector<uint8_t> b;
+    encodeMemo(m, b);
+    legacy.records[memoRecordName(id)] = b;
+  };
+  MemoryRecordStore legacy;
+  oldFile(legacy, 3, "Third\nmade third");
+  oldFile(legacy, 1, "First");
+  oldFile(legacy, 12, "Typed by the owner\nkeep me");
+  legacy.records["memos"] = {'X', '4', 'M', 'B', 1, 13, 0, 0, 0, 0, 0, 0, 0};
+  legacy.records["memo-00000063"] = {1, 2, 3};  // damaged: left where it is
+  legacy.records["notes.txt"] = {'x'};          // not a memo: left alone
+  TestStore store;
+  logLines.clear();
+  MemoBook book(&store.memos, &legacy, collect);
+  MemoBook::LoadReport r = book.load();
+  CHECK(r.legacyFound == 3 && r.legacyDamaged == 1 && r.legacyMoved == 3 && r.legacyVerified == 3);
+  // Three memo files and the book record removed; the rest left.
+  CHECK(r.legacyRemoved == 4);
+  CHECK(logged("ui: memos migrate found=3 damaged=1 moved=3 verified=3 removed=4 wrote=1 read_back=1"));
+  CHECK(legacy.records.size() == 2 && legacy.records.count("memo-00000063") && legacy.records.count("notes.txt"));
+  // Not a first run: nothing seeded. In their old order, with their ids.
+  CHECK(!r.seeded && book.count() == 3);
+  CHECK(book.at(0).id == 1 && book.at(1).id == 3 && book.at(2).id == 12);
+  CHECK(book.at(2).text == "Typed by the owner\nkeep me");
+  CHECK(store.memos.at(2).title == "Typed by the owner");
+  // No times: they were not known.
+  CHECK(store.memos.at(0).created == store::kNoTime);
+  // Every one waits for its card copy.
+  CHECK(store.memos.pendingCount() == 3);
+  // A restart: they are there, and nothing moves again.
+  store::Collection again("memos", &store.files, testEnv());
+  MemoBook second(&again, &legacy, collect);
+  r = second.load();
+  CHECK(r.legacyFound == 0 && r.legacyMoved == 0 && second.count() == 3);
+
+  // A run cut off after the write, before the removals: the next run adds
+  // nothing twice, and removes the old files then.
+  MemoryRecordStore legacy2;
+  oldFile(legacy2, 1, "One");
+  oldFile(legacy2, 2, "Two");
+  TestStore store2;
+  {
+    MemoBook first(&store2.memos, nullptr);
+    std::vector<store::Record> recs(1);
+    recs[0].id = 1;
+    recs[0].body = "One";
+    store2.memos.load();
+    store2.memos.insert(recs);
+  }
+  store::Collection c2("memos", &store2.files, testEnv());
+  MemoBook resumed(&c2, &legacy2, collect);
+  r = resumed.load();
+  CHECK(r.legacyFound == 2 && r.legacyMoved == 1 && r.legacyVerified == 2 && r.legacyRemoved == 2);
+  CHECK(resumed.count() == 2 && legacy2.records.empty());
+
+  // A flash that refuses the write: nothing is removed.
+  MemoryRecordStore legacy3;
+  oldFile(legacy3, 5, "Five");
+  TestStore store3;
+  store3.files.failAll = true;
+  MemoBook refused(&store3.memos, &legacy3, collect);
+  r = refused.load();
+  CHECK(r.legacyFound == 1 && r.legacyRemoved == 0 && legacy3.records.size() == 1);
+  CHECK(refused.count() == 1 && refused.at(0).text == "Five");
+
+  // Only a book record, every memo deleted before this build: no memos,
+  // nothing seeded, now or after a restart.
+  MemoryRecordStore legacy4;
+  legacy4.records["memos"] = {'X', '4', 'M', 'B', 1, 13, 0, 0, 0, 0, 0, 0, 0};
+  TestStore store4;
+  MemoBook emptyBook(&store4.memos, &legacy4, collect);
+  r = emptyBook.load();
+  CHECK(!r.seeded && emptyBook.count() == 0 && legacy4.records.empty());
+  store::Collection c4("memos", &store4.files, testEnv());
+  MemoBook emptyAgain(&c4);
+  CHECK(!emptyAgain.load().seeded && emptyAgain.count() == 0);
 }
 
 // A memo's rows: line `row` of the text area, and its text top.
@@ -1674,7 +1823,7 @@ void test_memo_reading_and_paging() {
 }
 
 void test_memo_typing() {
-  MemoryRecordStore store;
+  TestStore store;
   MemoRig r(&store);
   r.openMemos();
   r.tap(200, 64 + 30);  // Grocery list
@@ -1738,20 +1887,18 @@ void test_memo_typing() {
   CHECK(logged("ui: keyboard close why=done"));
   CHECK(logged("ui: memo close"));
   const std::string want = std::string(seedMemoText(0)) + " andKI2+\nFigs";
-  CHECK(logged("ui: memo saved id=1 index=1 bytes=111 ok=1 text=\"Grocery list|Milk, eggs, bread|Apples, coffee be\""));
+  CHECK(logged("ui: memo saved id=00000001 index=1 bytes=111 ok=1 text=\"Grocery list|Milk, eggs, bread|Apples, coffee be\""));
   renderBoth(r.app, r.t, "memo-after-done");
-  CHECK(store.records.count("memo-00000001") == 1);
-  Memo saved;
-  const std::vector<uint8_t>& rec = store.records["memo-00000001"];
-  CHECK(decodeMemo(rec.data(), rec.size(), saved));
-  CHECK(saved.text == want);
+  std::string saved;
+  CHECK(store.stored(1, &saved) == 1);
+  CHECK(saved == want);
 
   // A restart with the same store shows the edit.
   MemoRig again(&store);
   again.openMemos();
   again.tap(200, 64 + 30);
   CHECK(again.at("screen=memo:1/9"));
-  CHECK(logged("ui: memo open id=1 index=1 bytes=111"));
+  CHECK(logged("ui: memo open id=00000001 index=1 bytes=111"));
 
   // Tapping a word in the text moves the cursor there, on the same row: a
   // line refresh. To another row: two rows change, fast.
@@ -1777,7 +1924,7 @@ void test_memo_typing() {
 // Preferences > Keyboard: one row, "Show lowercase letters", Off by
 // default, and the keyboard in a memo following it.
 void test_prefs_keyboard() {
-  MemoryRecordStore store;
+  TestStore store;
   MemoRig r(&store);
   r.tap(kCell(0), kRow(3));  // Prefs
   r.after();
@@ -1822,7 +1969,7 @@ void test_prefs_keyboard() {
 }
 
 void test_memo_new_and_delete() {
-  MemoryRecordStore store;
+  TestStore store;
   MemoRig r(&store);
   r.openMemos();
   // New opens an empty memo with the keyboard up, numbered after the last.
@@ -1833,13 +1980,13 @@ void test_memo_new_and_delete() {
   CHECK(r.tap(80, 426) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/1"));
   CHECK(logged("ui: memo discarded id=new reason=empty"));
-  CHECK(store.records.size() == 10);
+  CHECK(store.count() == 9);
   // A new memo with text is stored as the tenth: the list has two pages.
   r.tap(80, 676);
   r.press(kShift);
   r.type("call the garage");
   CHECK(r.tap(80, 426) == Refresh::Fast);
-  CHECK(logged("ui: memo saved id=10 index=10 bytes=15 ok=1 text=\"Call the garage\""));
+  CHECK(logged("ui: memo saved id=0000000a index=10 bytes=15 ok=1 text=\"Call the garage\""));
   // Done shows the list on the memo's page.
   CHECK(r.at("screen=memos page=2/2"));
   renderBoth(r.app, r.t, "memos-page2-new");
@@ -1859,9 +2006,9 @@ void test_memo_new_and_delete() {
   r.tap(kBarMenu, kBarY);
   r.tap(100, 54 + 6 + 60 + 30);
   CHECK(r.tap(107, 502) != Refresh::None);  // Delete
-  CHECK(logged("ui: memo deleted id=10 stored=1 count=9"));
+  CHECK(logged("ui: memo deleted id=0000000a stored=1 count=9"));
   CHECK(r.at("screen=memos page=1/1 overlay=none"));
-  CHECK(store.records.count("memo-0000000a") == 0);
+  CHECK(store.stored(10) == 0);
 
   // Emptying a stored memo and pressing Done throws it away too.
   r.tap(200, 64 + 62 * 3 + 30);  // Sample memo
@@ -1869,25 +2016,25 @@ void test_memo_new_and_delete() {
   r.tap(kBarKeyboard, kBarY);  // the keyboard, the cursor at the end
   for (int i = 0; i < 80; ++i) r.press(kDel);
   CHECK(r.tap(80, 426) == Refresh::Fast);
-  CHECK(logged("ui: memo discarded id=4 reason=empty stored=1"));
+  CHECK(logged("ui: memo discarded id=00000004 reason=empty stored=1"));
   CHECK(r.at("screen=memos page=1/1"));
-  CHECK(store.records.count("memo-00000004") == 0);
+  CHECK(store.stored(4) == 0);
 
   // Home while typing saves the memo first.
   r.tap(80, 676);
   r.type("note");
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
-  CHECK(logged("ui: memo saved id=11 index=9 bytes=4 ok=1 text=\"note\""));
+  CHECK(logged("ui: memo saved id=0000000b index=9 bytes=4 ok=1 text=\"note\""));
 
   // A full or missing store: the memo stays in memory and an alert says so.
-  store.failWrites = true;
+  store.files.failAll = true;
   r.openMemos();
   r.tap(200, 64 + 30);
   r.tap(300, kMemoRowY(7));
   r.type("x");
   CHECK(r.tap(80, 426) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/1 overlay=alert"));
-  CHECK(logged("ui: memo saved id=1 index=1 bytes=99 ok=0"));
+  CHECK(logged("ui: memo saved id=00000001 index=1 bytes=99 ok=0"));
   renderBoth(r.app, r.t, "memo-not-saved");
 }
 
@@ -1948,7 +2095,7 @@ void test_sleep() {
   }
   {
     // Typing: saved as Done saves it, the keyboard closed, the memo open.
-    MemoryRecordStore store;
+    TestStore store;
     MemoRig r(&store);
     r.openMemos();
     r.tap(80, 676);  // New
@@ -1956,8 +2103,8 @@ void test_sleep() {
     CHECK(r.at("screen=memo:10/10 page=1/1 overlay=none kb=letters"));
     r.app.sleep(r.t, 87);
     CHECK(logged("ui: keyboard close why=sleep"));
-    CHECK(logged("ui: memo saved id=10 index=10 bytes=4 ok=1 text=\"milk\""));
-    CHECK(store.records.count("memo-0000000a") == 1);
+    CHECK(logged("ui: memo saved id=0000000a index=10 bytes=4 ok=1 text=\"milk\""));
+    CHECK(store.stored(10) == 1);
     const ResumeState st = r.app.resumeState(r.t);
     CHECK(st.screen == 2 && st.memoId == 10 && st.memoPage == 0);
     CHECK(r.app.wake(r.t, r.app.clockMs(r.t)) == Refresh::Full);
@@ -1981,11 +2128,11 @@ void test_sleep() {
     MemoRig boot2(&store);
     boot2.app.restore(gone, boot2.t, clock);
     CHECK(boot2.at("screen=memos page=1/2 overlay=none"));
-    CHECK(logged("ui: restore memo_missing id=77"));
+    CHECK(logged("ui: restore memo_missing id=0000004d"));
   }
   {
     // An empty new memo is thrown away, as Done does: the list.
-    MemoryRecordStore store;
+    TestStore store;
     MemoRig r(&store);
     r.openMemos();
     r.tap(80, 676);
@@ -1996,7 +2143,7 @@ void test_sleep() {
   }
   {
     // A long memo read on its second page comes back on it.
-    MemoryRecordStore store;
+    TestStore store;
     MemoRig r(&store);
     r.openMemos();
     r.tap(200, 64 + 62 * 2 + 30);  // the long memo
@@ -2184,6 +2331,7 @@ int main(int argc, char** argv) {
   test_keys_and_remapped_controls();
   test_text_wrap();
   test_memo_records();
+  test_memo_migration();
   test_keyboard_layout();
   test_keyboard_drawing();
   test_memo_reading_and_paging();

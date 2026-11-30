@@ -1,9 +1,9 @@
 # The microSD card
 
-A first, careful look at the X4 Pro's microSD card, before any storage is
-designed around it: does the card power up, mount, read and write? Memos
-stay in the flash's littlefs partition ([memos.md](memos.md)); nothing is
-moved to the card yet.
+A first, careful look at the X4 Pro's microSD card: does the card power up,
+mount, read and write? Records stay in the flash's littlefs partition; the
+record store keeps a plain-text copy of every one on the card, in
+`/x4-pro-organizer/<app>/` ([storage.md](storage.md)).
 
 The card in the device holds the owner's own files. Two rules follow, and
 the code is built so that it cannot break them by accident:
@@ -13,8 +13,10 @@ the code is built so that it cannot break them by accident:
   format, and the project calls no FatFs `f_mkfs`. A card that does not
   mount is reported and left as it is.
 - **Nothing is written outside `/x4-pro-organizer/`.** The boot check only
-  reads. Test card writes one file inside that folder and deletes it. Every
-  path the code writes is built from one constant (`storage::kCardFolder`),
+  reads. Test card writes one file inside that folder and deletes it. The
+  card copy writes and removes only its own record files there, files that
+  begin with its header ([storage.md](storage.md#on-the-card-one-text-file-per-record)).
+  Every path the code writes is built from one constant (`storage::kCardFolder`),
   and the device driver refuses any other path (`cardPath()` in
   `sdmmc_card.cpp`). The host tests and the simulator count any request
   outside the folder; the simulator exits 4 if there was one.
@@ -174,14 +176,17 @@ value, like the other panels; rows that do not apply are left out.
   **Size** and **Free** for a mounted card. For a card that is not usable,
   its format and capacity when known, and one line saying why ("exFAT
   cards cannot be read yet.").
-- **Memo space:** the data partition's used and total bytes, for
-  example "8 KB of 11 MB"; "Can't be read" when it did not mount and was
-  left as it was ([memos.md](memos.md#storage)).
+- **Memos**, **Card copy** and **Internal:** each app's records, whether
+  their card copy is up to date or how many wait, and the data partition's
+  used and total bytes, for example "10 KB of 11 MB"; "Can't be read" when
+  it did not mount and was left as it was ([storage.md](storage.md#preferences--storage),
+  [memos.md](memos.md#storage)).
 - **Test card:** creates `/x4-pro-organizer/` if needed, writes 64 KB to
   `/x4-pro-organizer/card-test.bin` (create, write in 4 KB pieces, flush,
   close), reads it back, compares, and deletes it. The folder stays, for
-  the project's later use. **Last test** shows Passed with the write and
-  read speed, or what failed. It logs:
+  the project's later use. A card it finds gets the card copy's full
+  catch-up. **Last test** shows Passed with the write and read speed, or
+  what failed. It logs:
 
   ```
   ui: storage test_card
@@ -266,5 +271,6 @@ timing on the card, and what a reset during a write leaves on it.
   no such card has been tried on the device.
 - The card stays mounted and powered while the device is awake. Before it
   sleeps the card is unmounted and its slot powered off; after a wake the
-  panel says "Not checked" until Test card checks it again
-  ([power.md](power.md)).
+  card copy checks it again in the background, once the screen is up, and
+  until then the panel says "Not checked" ([power.md](power.md),
+  [storage.md](storage.md)).

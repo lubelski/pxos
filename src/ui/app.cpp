@@ -63,13 +63,18 @@ constexpr int kPreviewRuleY = 414;
 constexpr int kPreviewTop = 424;
 constexpr int kPreviewLeft = (kScreenW - 4 * kCellW) / 2;
 constexpr AppId kPreviewApps[4] = {AppId::Calendar, AppId::Security, AppId::Weather, AppId::WorldClock};
-// The Storage panel: rows of a label and a value, 60 px apart. The card's
-// four (Card, Format, Size, Free), a rule, the memo partition's, then the
-// last Test card's three (Last test, Write, Read), and the button.
-constexpr int kStorageRowTop[4] = {84, 144, 204, 264};
-constexpr int kStorageRuleY = 326;
-constexpr int kMemoSpaceTop = 348;
-constexpr int kTestRowTop[3] = {428, 488, 548};
+// The Storage panel: rows of a label and a value, 52 px apart. The card's
+// four (Card, Format, Size, Free), a rule, the record store's (each app's
+// records, the card copy, the internal flash's use), then the last Test
+// card's three (Last test, Write, Read), and the buttons.
+constexpr int kStorageRowTop[4] = {76, 128, 180, 232};
+constexpr int kStorageRuleY = 288;
+// Under the rule: each app's records, the card copy, and the internal
+// flash's use; then the last Test card's rows.
+constexpr int kStoreRowTop = 304;
+constexpr int kStoreRowStep = 52;
+constexpr int kStoreAppRows = 2;  // apps with records shown; Memos only for now
+constexpr int kTestRowTop[3] = {484, 536, 588};
 constexpr Rect kTestCardButton = {16, 648, 170, 56};
 constexpr Rect kRestartButton = {202, 648, 150, 56};
 
@@ -218,8 +223,8 @@ const char* refreshName(Refresh r) {
   return "?";
 }
 
-App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId, RecordStore* store,
-         Storage* storage)
+App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId, store::Collection* store,
+         Storage* storage, RecordStore* legacyMemos)
     : settings_(settings),
       log_(log),
       buildId_(buildId),
@@ -227,7 +232,7 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
       clockBase_(settings.clockSeconds),
       clockBaseMs_(nowMs),
       storage_(storage),
-      book_(store) {
+      book_(store, legacyMemos, log) {
   const MemoBook::LoadReport r = book_.load();
   storeOk_ = r.storeOk || !store;
   this->log("ui: memos loaded=%d damaged=%d seeded=%d store=%s count=%d", r.loaded, r.damaged, r.seeded ? 1 : 0,
@@ -655,6 +660,13 @@ Refresh App::popupChosen(int index) {
 Refresh App::noteRefresh(Refresh r) {
   if (r != Refresh::None && r != Refresh::CursorLine) redrawAll_ = true;
   return r;
+}
+
+Refresh App::storageChanged() {
+  if (asleep_ || screen_ != Screen::Prefs || prefsPanel_ != PrefsPanel::Storage || overlay_ != Overlay::None)
+    return Refresh::None;
+  log("ui: storage changed");
+  return noteRefresh(Refresh::Fast);
 }
 
 Refresh App::key(Key k, uint32_t nowMs) {
@@ -1125,16 +1137,42 @@ void App::drawStorage(Surface& s) const {
   }
   s.fill({16, kStorageRuleY, kScreenW - 32, 2}, kBlack);
 
+  // The record store: each app's records, the card copy, the flash used.
+  const bool unreadable = storage_ && storage_->internalUnreadable();
+  int top = kStoreRowTop;
+  Storage::AppRecords apps[kStoreAppRows];
+  int napps = storage_ ? storage_->appRecords(apps, kStoreAppRows) : 0;
+  if (napps == 0) {
+    apps[0] = {"Memos", book_.count()};
+    napps = 1;
+  }
+  for (int i = 0; i < napps; ++i) {
+    char label[24];
+    std::snprintf(label, sizeof(label), "%s:", apps[i].label);
+    std::snprintf(buf, sizeof(buf), "%d record%s", apps[i].count, apps[i].count == 1 ? "" : "s");
+    chrome::valueRow(s, kLabelRight, top, label, buf);
+    top += kStoreRowStep;
+  }
+  const int waiting = storage_ ? storage_->cardCopyWaiting() : -1;
+  if (unreadable || waiting < 0) {
+    std::snprintf(buf, sizeof(buf), "Not available");
+  } else if (waiting == 0) {
+    std::snprintf(buf, sizeof(buf), "Up to date");
+  } else {
+    std::snprintf(buf, sizeof(buf), "%d waiting", waiting);
+  }
+  chrome::valueRow(s, kLabelRight, top, "Card copy:", buf);
+  top += kStoreRowStep;
   size_t used = 0, total = 0;
-  if (storage_ && storage_->memoSpace(used, total)) {
+  if (storage_ && storage_->internalSpace(used, total)) {
     char u[16], of[16];
     storage::formatBytes(used, u, sizeof(u));
     storage::formatBytes(total, of, sizeof(of));
     std::snprintf(buf, sizeof(buf), "%s of %s", u, of);
   } else {
-    std::snprintf(buf, sizeof(buf), "%s", storage_ && storage_->internalUnreadable() ? "Can't be read" : "Not available");
+    std::snprintf(buf, sizeof(buf), "%s", unreadable ? "Can't be read" : "Not available");
   }
-  chrome::valueRow(s, kLabelRight, kMemoSpaceTop, "Memo space:", buf);
+  chrome::valueRow(s, kLabelRight, top, "Internal:", buf);
 
   if (!t.ran) {
     chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Not run");
@@ -1307,7 +1345,7 @@ Refresh App::openMemo(int index) {
   cursor_ = static_cast<int>(draft_.size());
   viewPage_ = 0;
   editTop_ = 0;
-  log("ui: memo open id=%lu index=%d bytes=%u", static_cast<unsigned long>(m.id), index + 1,
+  log("ui: memo open id=%08lx index=%d bytes=%u", static_cast<unsigned long>(m.id), index + 1,
       static_cast<unsigned>(draft_.size()));
   return Refresh::Fast;
 }
@@ -1329,7 +1367,7 @@ App::Commit App::commitDraft() {
     // An empty memo is thrown away (design: "discarded on Done").
     if (draftId_) {
       const bool ok = book_.remove(draftId_);
-      log("ui: memo discarded id=%lu reason=empty stored=%d", static_cast<unsigned long>(draftId_), ok ? 1 : 0);
+      log("ui: memo discarded id=%08lx reason=empty stored=%d", static_cast<unsigned long>(draftId_), ok ? 1 : 0);
     } else {
       log("ui: memo discarded id=new reason=empty");
     }
@@ -1342,7 +1380,7 @@ App::Commit App::commitDraft() {
   const int i = book_.save(draftId_, draft_, stored);
   draftId_ = book_.at(i).id;
   draftChanged_ = false;
-  log("ui: memo saved id=%lu index=%d bytes=%u ok=%d text=\"%s\"", static_cast<unsigned long>(draftId_), i + 1,
+  log("ui: memo saved id=%08lx index=%d bytes=%u ok=%d text=\"%s\"", static_cast<unsigned long>(draftId_), i + 1,
       static_cast<unsigned>(draft_.size()), stored ? 1 : 0, logSnippet(draft_).c_str());
   return stored ? Commit::Saved : Commit::NotSaved;
 }
@@ -1545,7 +1583,7 @@ Refresh App::tapConfirmRestart(int x, int y) {
 Refresh App::confirmDelete() {
   if (draftId_) {
     const bool ok = book_.remove(draftId_);
-    log("ui: memo deleted id=%lu stored=%d count=%d", static_cast<unsigned long>(draftId_), ok ? 1 : 0, book_.count());
+    log("ui: memo deleted id=%08lx stored=%d count=%d", static_cast<unsigned long>(draftId_), ok ? 1 : 0, book_.count());
   } else {
     log("ui: memo deleted id=new count=%d", book_.count());
   }
@@ -1673,7 +1711,7 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       const int i = r.memoId ? book_.indexOf(r.memoId) : -1;
       if (i < 0) {
         screen_ = Screen::Memos;
-        log("ui: restore memo_missing id=%lu", static_cast<unsigned long>(r.memoId));
+        log("ui: restore memo_missing id=%08lx", static_cast<unsigned long>(r.memoId));
         break;
       }
       openMemo(i);

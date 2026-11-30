@@ -228,13 +228,13 @@ count window/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=16 window_re
 # Fast typing: in the background every tap is kept, drawn while the panel
 # is still busy; blocking, taps that start during a refresh are lost (8 of
 # 11 here).
-count mono/ui-fast-typing.log '^ui: memo saved id=10 index=10 bytes=11 ok=1 text="hello world"$' 1
+count mono/ui-fast-typing.log '^ui: memo saved id=0000000a index=10 bytes=11 ok=1 text="hello world"$' 1
 count mono/ui-fast-typing.log '^ui: kb key=' 11
 count mono/ui-fast-typing.log '^ui: drawn ahead inputs=[0-9]+ refresh=line$' 11
 count mono/ui-fast-typing.log '^ui: shown screen=memo:10/10 .*refresh=line .*drawn=line ' 4
 count mono/ui-fast-typing.log '^ui: batch inputs=[0-9]+ refresh=line$' 3
 count blocking/ui-fast-typing.log '^ui: kb key=' 3
-count blocking/ui-fast-typing.log '^ui: memo saved id=10 index=10 bytes=3 ok=1 text="h d"$' 1
+count blocking/ui-fast-typing.log '^ui: memo saved id=0000000a index=10 bytes=3 ok=1 text="h d"$' 1
 # A tap during a refresh is lost: 4 presses, 4 taps or ignores, 5 refreshes,
 # and no menu.
 count blocking/ui-tap-during-refresh.log '^ui: (tap|ignored) ' 4
@@ -253,7 +253,11 @@ count storage-exfat/ui-storage.log '^ui: sd present=1 mount=fail reason=exfat_un
 count storage-exfat/ui-storage.log '^ui: sd test pass=0 reason=not_mounted ' 1
 count storage-read-fail/ui-storage.log '^ui: sd present=1 mount=fail reason=read_failed .* attempts=4 err=0x107 gave_up=attempts$' 2
 count storage-read-fail/ui-storage.log '^ui: sd test pass=0 reason=not_mounted ' 1
-count storage-write-fail/ui-storage.log '^ui: sd present=1 mount=ok ' 2
+# A card that takes no writes: the boot check, then the card copy's check
+# after its first failed write; Test card's check after its failed write,
+# and the catch-up's after its first. Each copy stops at its second failure.
+count storage-write-fail/ui-storage.log '^ui: sd present=1 mount=ok ' 4
+count storage-write-fail/ui-storage.log '^ui: card catchup app=memos .* failed=2 pending=9 mounted=1 ' 2
 count storage-write-fail/ui-storage.log '^ui: sd test pass=0 reason=write ' 1
 # A run without Test card checks the card once, at boot.
 count mono/ui-launcher.log '^ui: sd ' 1
@@ -270,10 +274,10 @@ count storage-slow-fat/ui-storage.log '^ui: sd test pass=1 ' 1
 # through, formatted, mounted. One that mounts is used as it is.
 count mono/ui-launcher.log '^ui: storage blank_check blank=1 read_ok=1 scanned=12402688 size=12402688 first_data=0x0 ' 1
 count mono/ui-launcher.log '^ui: storage formatted reason=blank$' 1
-count mono/ui-launcher.log '^ui: storage mount=ok formatted=1 memo_dir=1 total=12402688 used=[0-9]+ reason=formatted_blank partition=data offset=0x410000 size=0xbd4000$' 1
+count mono/ui-launcher.log '^ui: storage mount=ok formatted=1 store_dir=1 total=12402688 used=[0-9]+ reason=formatted_blank partition=data offset=0x410000 size=0xbd4000$' 1
 count mono/ui-launcher.log '^ui: flash app=app0 app_offset=0x10000$' 1
 count mono/ui-memo-persist-2.log '^ui: storage blank_check' 0
-count mono/ui-memo-persist-2.log '^ui: storage mount=ok formatted=0 memo_dir=1 .* reason=none ' 1
+count mono/ui-memo-persist-2.log '^ui: storage mount=ok formatted=0 store_dir=1 .* reason=none ' 1
 # Not blank, does not mount: nothing formatted (x4sim would exit 5), the
 # alert, memos in memory only.
 count unreadable/ui-storage-unreadable.log '^ui: storage formatted' 0
@@ -322,7 +326,7 @@ count mono/ui-sleep-launcher.log '^ui: sleep cause=' 2
 runin mono x4sim ui-sleep-memo
 same mono/memo-sleep-screen.png ui-mono-sleep.png
 same mono/memo-after-wake.png ui-mono-memo-after-wake.png
-count mono/ui-sleep-memo.log '^ui: memo saved id=10 index=10 bytes=4 ok=1 text="milk"$' 1
+count mono/ui-sleep-memo.log '^ui: memo saved id=0000000a index=10 bytes=4 ok=1 text="milk"$' 1
 # Auto-sleep: 2 minutes after the last tap (at 100 s), not after boot.
 runin mono x4sim ui-auto-sleep --wait-timeout-ms 200000
 count mono/ui-auto-sleep.log '^ui: sleep cause=auto press=none held_ms=0 stage=light idle_ms=120000 .* t=220075$' 1
@@ -339,15 +343,17 @@ count charging/ui-auto-sleep-charging.log '^ui: sleep ' 0
 runin nogauge x4sim ui-sleep-no-gauge --battery none --clock-chip none
 same nogauge/sleep-screen-no-gauge.png ui-mono-sleep-no-battery.png
 # Deep sleep after an hour of light sleep, then the boot it wakes to, two
-# hours later: straight back to the memo, no card check, the clock moved on
-# by the clock chip's three hours.
+# hours later: straight back to the memo, the clock moved on by the clock
+# chip's three hours, and the card checked in the background once the
+# screen is up (the boot's own check is skipped).
 rm -rf "$OUT/deep/flash" "$OUT/deep/flash.rtc-memory"
 runin deep x4sim ui-sleep-deep-1 --flash-dir "$OUT/deep/flash" --wait-timeout-ms 4000000 --max-ms 4000000
 count deep/ui-sleep-deep-1.err 'deep_sleep full_refreshes=2 fast_refreshes=7 async_refreshes=8$' 1
 count deep/ui-sleep-deep-1.log '^ui: sleep stage=deep after_ms=3600000 wake=timer ' 1
 runin deep x4sim ui-sleep-deep-2 --flash-dir "$OUT/deep/flash" --slept-ms 7200000
 count deep/ui-sleep-deep-2.log '^ui: power reset=deepsleep resumed=1 ' 1
-count deep/ui-sleep-deep-2.log '^ui: sd ' 0
+count deep/ui-sleep-deep-2.log '^ui: sd ' 1
+count deep/ui-sleep-deep-2.log '^ui: card catchup app=memos records=10 ok=0 written=10 ' 1
 count deep/ui-sleep-deep-2.log '^ui: restore screen=memo:10/10 page=1/1 overlay=none kb=off$' 1
 count deep/ui-sleep-deep-2.log '^ui: wake stage=deep cause=button reset=deepsleep slept_ms=10802000 slept_from=chip battery=87 clock_chip=2026-11-29T18:04:12 clock=2026-11-29T12:41:07 ms_to_screen=1615 t=1615$' 1
 # The sleep's line from part 1 is kept through deep sleep and printed again
@@ -369,7 +375,107 @@ else
   echo "pass  deep/flash.rtc-memory cleared by the wake"
 fi
 expect power-not-a-number 2 'bad POWER' '0:POWER:x'
+expect card-not-in-or-out 2 'bad CARD' '0:CARD:sideways'
 expect battery-out-of-range 2 'bad --battery' '0:QUIT' --battery 101
+
+# --- The record store and its card copy (docs/storage.md) --------------------
+
+# check_card DIR: every file in the card's memos folder is one of ours: no
+# temp left, its first line names it, and no file the store did not write.
+check_card() {
+  dir=$OUT/$1/x4-pro-organizer/memos
+  bad=0
+  for f in "$dir"/*; do
+    name=$(basename "$f")
+    case $name in
+      *.txt) [ "$(head -n 1 "$f")" = "id: ${name%.txt}" ] || bad=1 ;;
+      *) bad=1 ;;
+    esac
+  done
+  if [ "$bad" -eq 0 ]; then
+    echo "pass  $1: every card file is a record's, under its own id"
+  else
+    echo "FAIL  $1: a card file that is not a record's, or a temp left over"
+    failures=$((failures + 1))
+  fi
+}
+# has_file PATH TEXT: the file exists and holds TEXT (a fixed string).
+has_file() {
+  if [ -f "$OUT/$1" ] && grep -q -F -- "$2" "$OUT/$1"; then
+    echo "pass  $1 holds \"$2\""
+  else
+    echo "FAIL  $1 is missing or lacks \"$2\""
+    failures=$((failures + 1))
+  fi
+}
+no_file() {
+  if [ -e "$OUT/$1" ]; then
+    echo "FAIL  $1 is still there"
+    failures=$((failures + 1))
+  else
+    echo "pass  $1 is not there"
+  fi
+}
+files_in() {  # files_in DIR EXPECTED
+  n=$(find "$OUT/$1" -type f | wc -l | tr -d ' ')
+  if [ "$n" -eq "$2" ]; then
+    echo "pass  $1 holds $2 file(s)"
+  else
+    echo "FAIL  $1 holds $n file(s), expected $2"
+    failures=$((failures + 1))
+  fi
+}
+
+# Memos with the card in, taken out and put back, then a restart.
+rm -rf "$OUT/card/flash" "$OUT/card/sd"
+runin card x4sim ui-card-copy-1 --flash-dir "$OUT/card/flash" --card-dir "$OUT/card/sd"
+runin card x4sim ui-card-copy-2 --flash-dir "$OUT/card/flash" --card-dir "$OUT/card/sd"
+files_in card/sd/x4-pro-organizer 9
+check_card card/sd
+no_file card/sd/x4-pro-organizer/memos/00000002.txt
+no_file card/sd/x4-pro-organizer/card-test.bin
+has_file card/sd/x4-pro-organizer/memos/0000000a.txt 'rev: 2'
+has_file card/sd/x4-pro-organizer/memos/0000000a.txt 'milk '
+has_file card/sd/x4-pro-organizer/memos/00000001.txt 'Grocery list'
+has_file card/sd/x4-pro-organizer/memos/00000001.txt 'created: 2026-11-29T15:04:05'
+count card/ui-card-copy-1.log '^ui: card copy ' 2
+count card/ui-card-copy-2.log '^ui: store save ' 0
+
+# The first boot of this build on memos in the old format: the fixture is
+# three old memo files, one damaged, and the old book record, written as
+# the old firmware wrote them (docs/memos.md, "The old format").
+rm -rf "$OUT/migrate"
+mkdir -p "$OUT/migrate/flash/memos"
+echo "simulated littlefs partition" >"$OUT/migrate/flash/.littlefs-formatted"
+python3 - "$OUT/migrate/flash/memos" <<'PY'
+import struct, sys, zlib
+d = sys.argv[1]
+def memo(i, text):
+    b = b"X4MO" + bytes([1]) + struct.pack("<II", i, len(text)) + text
+    open(f"{d}/memo-{i:08x}", "wb").write(b + struct.pack("<I", zlib.crc32(b)))
+memo(1, b"First")
+memo(3, b"Third\nmade third")
+memo(12, b"Typed by the owner\nkeep me")
+open(f"{d}/memo-00000063", "wb").write(b"\x01\x02\x03")
+book = b"X4MB" + bytes([1]) + struct.pack("<I", 13)
+open(f"{d}/memos", "wb").write(book + struct.pack("<I", zlib.crc32(book)))
+PY
+runin migrate x4sim ui-migrate --flash-dir "$OUT/migrate/flash" --card-dir "$OUT/migrate/sd"
+# Only the damaged file is left, where it was.
+files_in migrate/flash/memos 1
+no_file migrate/flash/memos/memo-00000001
+has_file migrate/sd/x4-pro-organizer/memos/0000000c.txt 'Typed by the owner'
+files_in migrate/sd/x4-pro-organizer 3
+check_card migrate/sd
+
+# The bench, over serial: nothing of it is left, and the memos are as they
+# were.
+rm -rf "$OUT/bench"
+runin bench x4sim ui-bench --flash-dir "$OUT/bench/flash" --card-dir "$OUT/bench/sd"
+no_file bench/sd/x4-pro-organizer/bench
+no_file bench/flash/store/bench.db
+files_in bench/flash/store 1
+files_in bench/sd/x4-pro-organizer 9
 
 # --- Packaging ----------------------------------------------------------------
 
