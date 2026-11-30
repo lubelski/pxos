@@ -864,6 +864,8 @@ void test_launcher_paging_and_open() {
       CHECK(q.at("screen=memos"));
     } else if (id == AppId::Prefs) {
       CHECK(q.at("screen=prefs:index"));
+    } else if (id == AppId::Tasks) {
+      CHECK(q.at("screen=tasks"));
     } else {
       CHECK(q.at((std::string("screen=app:") + appName(id)).c_str()));
     }
@@ -5079,10 +5081,12 @@ void test_app_prefs() {
   CHECK(!applyAppPrefsText("memos\n", 6, kept));
 
   // The organizer's own list: Memos' preferences, then Memos' and
-  // Preferences' state. No app's lines can be taken for a device
-  // setting's, or the other way round.
+  // Preferences' state, then Tasks' preferences and state. No app's lines
+  // can be taken for a device setting's, or the other way round.
   const AppPrefs org = organizerAppPrefs();
-  CHECK(org.apps() == 3 && org.find("memos") == 0);
+  CHECK(org.apps() == 5 && org.find("memos") == 0);
+  CHECK(org.find("tasks") == 3 && org.find("tasks", AppPrefsKind::Unsaved) == 4);
+  CHECK(appPrefsKey(org.spec(3)) == "ap-tasks" && appPrefsKey(org.spec(4)) == "as-tasks");
   CHECK(org.find("memos", AppPrefsKind::Unsaved) == 1 && org.find("prefs", AppPrefsKind::Unsaved) == 2);
   CHECK(org.find("prefs") == -1);
   CHECK(appPrefsKey(org.spec(1)) == "as-memos" && appPrefsKey(org.spec(2)) == "as-prefs");

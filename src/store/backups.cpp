@@ -674,8 +674,10 @@ void Backups::snapshotDone(SnapshotJob& j) {
   outcome_.snapshotTaken = j.took;
   if (j.next == Next::Import) {
     applyImport();
-  } else {
+  } else if (j.next == Next::Restore) {
     applyRestore();
+  } else {
+    finishOp(true, "none");
   }
 }
 
@@ -847,6 +849,15 @@ void Backups::restore(uint32_t number, bool settings) {
   copy_.submit(j);
 }
 
+void Backups::snapshotFirst(const char* reason) {
+  if (op_ != Op::None && op_ != Op::Done) return;
+  outcome_ = Outcome();
+  if (!canStart(reason)) return;
+  op_ = Op::Snapshotting;
+  ++revision_;
+  sendSnapshot(reason, Next::Finish);
+}
+
 void Backups::readDone(ReadJob& j) {
   --inFlight_;
   if (!j.ok) {
@@ -888,6 +899,7 @@ void Backups::applyRestore() {
       x.fields = r.fields;
       x.body = r.body;
       if (a->rules.title) x.title = Text(a->rules.title(r.body));
+      if (a->rules.normalise) a->rules.normalise(x);
       in.push_back(std::move(x));
       held.push_back(r.id);
     }

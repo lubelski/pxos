@@ -1,0 +1,58 @@
+// Layout the App's screens share between its source files (app.cpp, and
+// Tasks' app_tasks.cpp): the memo text's sizes and the dialogs' parts. Not
+// for use outside the App. Pure C++.
+#pragma once
+
+#include "font.h"
+#include "gfx.h"
+
+namespace ui {
+
+// Memos > Options > Preferences… > Font (and Tasks' Font): the text and
+// the list at each size. The line pitch is twice the font's size. Small's
+// and Large's pitches are multiples of 8 from a first line at y 80 (also
+// one), so each line's band for a line refresh starts 8 px above the
+// line's top on a multiple of 8 and is the pitch (Small) or 56 px (Large)
+// tall, holding the text, the cursor and the dotted rule. Medium is the
+// layout before the preference, unchanged: a 52 px pitch, its band from
+// the multiple of 8 at or above 4 px over the line, 56 px tall.
+struct MemoType {
+  const Font* text;
+  int pitch;      // line to line
+  int ruleBelow;  // the dotted rule under a line, from the line's top
+  int cursorH;    // the cursor, from 2 px below the line's top
+  int bandH;      // a line refresh's band
+  const Font* list;    // the list's titles
+  const Font* number;  // and its numbers, right-aligned
+  int rowH;
+  int numberRight, titleLeft;
+};
+
+// A list's first row, under the title row. Restore's list keeps 62 px rows.
+inline constexpr int kListTop = 64;
+inline constexpr int kRowH = 62;
+
+// The Delete and Restart alerts. kConfirmAction is Delete or Restart.
+inline constexpr Rect kConfirm = {8, 230, 464, 330};
+inline constexpr Rect kConfirmAction = {32, 474, 150, 56};
+inline constexpr Rect kConfirmCancel = {198, 474, 150, 56};
+
+// Set Time and Set Date dialogs share a frame, spinners and buttons.
+inline constexpr Rect kDialog = {8, 300, 464, 412};
+inline constexpr Rect kOk = {40, 632, 140, 56};
+inline constexpr Rect kCancel = {196, 632, 160, 56};
+
+}  // namespace ui
+
+#include "app_prefs.h"
+
+namespace ui {
+
+// Where Tasks was left (app_prefs.h, kind Unsaved), "as-tasks": the task
+// whose description or note was being typed or read (0: the list), the
+// cursor's place or the note's first line shown as a byte offset, whether
+// it was being typed in, the list's page, and whether it was the note.
+enum TasksState : int { kTasksStateTask, kTasksStateOffset, kTasksStateTyping, kTasksStateListPage, kTasksStateNote };
+extern const AppPrefsSpec kTasksState;
+
+}  // namespace ui

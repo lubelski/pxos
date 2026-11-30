@@ -1,0 +1,816 @@
+// Tasks: the list grouped by due date, typing a description in place, the
+// priority and due pick lists, Details, the note, Purge, and where Tasks
+// was left. The App's other screens are in app.cpp; the tasks themselves
+// and the list's order in tasks.h. docs/tasks.md says it for people.
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+#include "app.h"
+#include "app_layout.h"
+#include "fonts.h"
+
+namespace ui {
+
+namespace {
+
+constexpr AppPref kTasksStateList[] = {{"task", nullptr, nullptr, 0, 0},
+                                       {"offset", nullptr, nullptr, 0, 0},
+                                       {"typing", nullptr, nullptr, 0, 0},
+                                       {"list-page", nullptr, nullptr, 0, 0},
+                                       {"note", nullptr, nullptr, 0, 0}};
+
+// A heading: its name 4 px down, a 2 px rule 34 px down (design page
+// "Tasks", row 1d), 40 px in all.
+constexpr int kHeadingH = 40;
+constexpr int kHeadingRule = 34;
+// The list's right edge: the date ends here, 36 px in from the area's
+// right, clear of the scroll bar.
+constexpr int kListRightInset = 36;
+constexpr int kNoteW = 18, kNoteH = 22;
+
+// Details: a dialog as Memos' Preferences is, with a row each for the
+// priority, the due date and the note, and OK, Cancel and Delete….
+constexpr int kDetailsW = 464, kDetailsH = 384;
+constexpr int kDetailsLabelRight = 176;  // from the dialog's left
+constexpr int kDetailsPriorityTop = 84, kDetailsDueTop = 156, kDetailsNoteTop = 228;
+constexpr int kDetailsBoxW = 52;
+constexpr const char* kPriorityNames[kTaskPriorities] = {"1", "2", "3", "4", "5"};
+
+// `text` cut with an ellipsis to fit `width`.
+std::string fitLine(const Font& f, std::string text, int width) {
+  if (Surface::textWidth(f, text.c_str()) <= width) return text;
+  while (!text.empty() && Surface::textWidth(f, (text + "…").c_str()) > width) text.pop_back();
+  while (!text.empty() && text.back() == ' ') text.pop_back();
+  return text + "…";
+}
+
+// Up to 48 bytes for a log line, quotes shown as "'".
+std::string snippet(const std::string& text) {
+  std::string out = text.substr(0, 48);
+  for (char& c : out)
+    if (c == '"') c = '\'';
+    else if (c == '\n') c = '|';
+  return out;
+}
+
+}  // namespace
+
+const AppPrefsSpec kTasksState = {"tasks", nullptr, 1, kTasksStateList, 5, AppPrefsKind::Unsaved};
+
+// A row's parts at each Font size (Medium as the design draws it): the
+// description in the Memos list's font, the priority in its numbers', the
+// date smaller. A row is rowH tall for one line of description, and
+// linePitch more for each line it wraps to.
+struct App::TaskType {
+  const Font* text;
+  const Font* number;
+  const Font* date;
+  int rowH, linePitch, box, priorityX, descX;
+};
+
+const App::TaskType& App::taskType() const {
+  static const TaskType kTaskTypes[3] = {
+      {&fonts::kMedium20, &fonts::kBold20Digits, &fonts::kRegular20, 48, 27, 22, 46, 74},
+      {&fonts::kMedium26, &fonts::kBold26, &fonts::kRegular20, 62, 34, 28, 56, 90},
+      {&fonts::kMedium32, &fonts::kBold32Digits, &fonts::kRegular26, 72, 42, 32, 60, 100},
+  };
+  return kTaskTypes[std::min<uint32_t>(taskPref(kTasksPrefFont), 2)];
+}
+
+uint32_t App::taskPref(int pref) const { return tasksPrefs_ < 0 ? kTasksPrefs.prefs[pref].initial : appPrefs_.get(tasksPrefs_, pref); }
+
+int32_t App::today() const {
+  const DateTime t = now(nowMs_);
+  return static_cast<int32_t>(daysFromCivil(t.year, t.month, t.day));
+}
+
+TaskListOptions App::taskOptions() const {
+  TaskListOptions o;
+  o.sort = static_cast<TaskSort>(taskPref(kTasksPrefSortBy));
+  o.completed = static_cast<TaskCompleted>(taskPref(kTasksPrefCompleted));
+  o.show = static_cast<TaskShow>(taskPref(kTasksPrefShow));
+  o.today = today();
+  return o;
+}
+
+const Task& App::rowTask(const TaskRow& r) const {
+  if (r.task < 0) return taskEdit_;
+  const Task& t = tasks_.all()[static_cast<size_t>(r.task)];
+  // The task being typed shows its text as typed.
+  if (taskEditing_ && taskEdit_.id == t.id) return taskEdit_;
+  return t;
+}
+
+int App::taskListBottom() const { return buttonsTop() - 4; }
+
+void App::wrapTaskText(const std::string& text, int width, std::vector<TextLine>& out) const {
+  wrapText(*taskType().text, text, std::max(40, width), out);
+}
+
+App::TaskRowGeom App::taskRowGeom(const TaskRow& r, int top) const {
+  const TaskType& tt = taskType();
+  const Task& t = rowTask(r);
+  const TaskListOptions o = taskOptions();
+  TaskRowGeom g;
+  g.top = top;
+  const int lh = tt.text->lineHeight;
+  g.lineTop = top + (tt.rowH - lh) / 2 - 1;
+  g.box = {16, g.lineTop + (lh - tt.box) / 2, tt.box, tt.box};
+  const bool priorities = taskPref(kTasksPrefPriorities) == 0;
+  g.descX = priorities ? tt.descX : tt.priorityX;
+  g.priority = priorities ? Rect{tt.priorityX - 6, top, tt.descX - tt.priorityX, tt.rowH} : Rect{0, 0, 0, 0};
+  const int right = area().w - kListRightInset;
+  if (taskPref(kTasksPrefDueDates) == 0) g.dateText = taskDateText(t, r.group, o, taskPref(kTasksPrefDateDone) == 1);
+  int colRight = right;
+  if (!g.dateText.empty()) {
+    const int colW = std::max(Surface::textWidth(*tt.date, "30 Nov!"), Surface::textWidth(*tt.date, g.dateText.c_str()));
+    colRight = right - colW - 8;
+    g.date = {colRight + 4, top, area().w - 28 - colRight - 4, tt.rowH};
+  }
+  g.hasNote = !t.note.empty();
+  int descRight = colRight;
+  if (g.hasNote) {
+    g.note = {colRight - kNoteW, g.lineTop + (lh - kNoteH) / 2, kNoteW, kNoteH};
+    descRight = colRight - kNoteW - 12;
+  }
+  g.descW = descRight - g.descX;
+  std::vector<TextLine> lines;
+  wrapTaskText(t.description, g.descW, lines);
+  g.h = tt.rowH + (static_cast<int>(lines.size()) - 1) * tt.linePitch;
+  return g;
+}
+
+int App::taskRowHeight(const TaskRow& r) const { return r.heading ? kHeadingH : taskRowGeom(r, 0).h; }
+
+const App::TaskLayout& App::taskLayout() const {
+  // Everything the rows and the pages depend on.
+  const TaskListOptions o = taskOptions();
+  char head[160];
+  std::snprintf(head, sizeof(head), "%u/%d/%ld/%d%d%d%d%d%d%d/%d,%d,%d,%d/%d/%lx/%d/", static_cast<unsigned>(tasks_.collection().changes()),
+                tasks_.count(), static_cast<long>(o.today), static_cast<int>(taskPref(0)), static_cast<int>(taskPref(1)),
+                static_cast<int>(taskPref(2)), static_cast<int>(taskPref(3)), static_cast<int>(taskPref(4)),
+                static_cast<int>(taskPref(5)), static_cast<int>(taskPref(6)), area().w, area().h, taskListBottom(),
+                kbOpen_ ? 1 : 0, taskEditing_ ? 1 : 0, static_cast<unsigned long>(taskEdit_.id), static_cast<int>(taskEdit_.priority));
+  std::string key = head;
+  if (taskEditing_) key += taskEdit_.description + "\n" + (taskEdit_.note.empty() ? "" : "n");
+  if (key == taskLayoutKey_) return taskLayout_;
+  taskLayoutKey_ = key;
+  TaskLayout& l = taskLayout_;
+  l.rows = buildTaskList(tasks_.all(), pendingTask(), o);
+  l.pageStarts.assign(1, 0);
+  const int top = kListTop, bottom = taskListBottom();
+  int y = top, placed = 0;
+  const int n = static_cast<int>(l.rows.size());
+  for (int i = 0; i < n; ++i) {
+    const TaskRow& r = l.rows[static_cast<size_t>(i)];
+    const int h = taskRowHeight(r);
+    // A heading goes with its first task.
+    const int need = r.heading && i + 1 < n ? h + taskRowHeight(l.rows[static_cast<size_t>(i + 1)]) : h;
+    if (placed > 0 && y + need > bottom) {
+      l.pageStarts.push_back(i);
+      y = top;
+      placed = 0;
+      // A page that starts inside a heading's tasks shows the heading again.
+      if (!r.heading && r.group != TaskHeading::None) y += kHeadingH;
+    }
+    y += h;
+    ++placed;
+  }
+  return l;
+}
+
+int App::taskPages() const { return static_cast<int>(taskLayout().pageStarts.size()); }
+
+void App::placeTaskPage(int page, std::vector<std::pair<int, int>>& out) const {
+  out.clear();
+  const TaskLayout& l = taskLayout();
+  const int pages = static_cast<int>(l.pageStarts.size());
+  page = std::max(0, std::min(page, pages - 1));
+  const int start = l.pageStarts[static_cast<size_t>(page)];
+  const int end = page + 1 < pages ? l.pageStarts[static_cast<size_t>(page + 1)] : static_cast<int>(l.rows.size());
+  int y = kListTop;
+  if (start < end) {
+    const TaskRow& first = l.rows[static_cast<size_t>(start)];
+    if (!first.heading && first.group != TaskHeading::None) {
+      out.push_back({-1 - static_cast<int>(first.group), y});
+      y += kHeadingH;
+    }
+  }
+  for (int i = start; i < end; ++i) {
+    out.push_back({i, y});
+    y += taskRowHeight(l.rows[static_cast<size_t>(i)]);
+  }
+}
+
+int App::taskPageOf(uint32_t id) const {
+  const TaskLayout& l = taskLayout();
+  for (size_t i = 0; i < l.rows.size(); ++i) {
+    const TaskRow& r = l.rows[i];
+    if (r.heading) continue;
+    const uint32_t rid = r.task < 0 ? 0 : tasks_.all()[static_cast<size_t>(r.task)].id;
+    if (rid != id || (id == 0 && r.task >= 0)) continue;
+    int page = 0;
+    for (size_t p = 0; p < l.pageStarts.size(); ++p)
+      if (l.pageStarts[p] <= static_cast<int>(i)) page = static_cast<int>(p);
+    return page;
+  }
+  return -1;
+}
+
+int App::tasksFirstRow() const {
+  const TaskLayout& l = taskLayout();
+  return l.pageStarts[static_cast<size_t>(std::max(0, std::min(tasksPage_, static_cast<int>(l.pageStarts.size()) - 1)))];
+}
+
+void App::showTasksRow(int row) {
+  const TaskLayout& l = taskLayout();
+  tasksPage_ = 0;
+  for (size_t p = 0; p < l.pageStarts.size(); ++p)
+    if (l.pageStarts[p] <= row) tasksPage_ = static_cast<int>(p);
+}
+
+// --- Drawing ---------------------------------------------------------------------
+
+void App::drawTasks(Surface& s) const {
+  const TaskType& tt = taskType();
+  std::vector<std::pair<int, int>> placed;
+  placeTaskPage(tasksPage_, placed);
+  const TaskLayout& l = taskLayout();
+  const int ruleW = area().w - 52;
+  const int bottom = taskListBottom();
+  // A task taller than the page is cut at its foot.
+  const Rect clip = s.clip();
+  const Rect foot = {clip.x, clip.y, clip.w, std::max(0, std::min(clip.bottom(), bottom + s.shiftY()) - clip.y)};
+  s.setClip(foot);
+  for (const auto& [row, top] : placed) {
+    if (row < 0 || l.rows[static_cast<size_t>(row)].heading) {
+      const TaskHeading h = row < 0 ? static_cast<TaskHeading>(-1 - row) : l.rows[static_cast<size_t>(row)].group;
+      s.text(fonts::kBold20, 16, top + 4, taskHeadingName(h), kBlack);
+      s.fill({16, top + kHeadingRule, ruleW, 2}, kBlack);
+      continue;
+    }
+    const TaskRow& r = l.rows[static_cast<size_t>(row)];
+    const Task& t = rowTask(r);
+    const TaskRowGeom g = taskRowGeom(r, top);
+    const int lh = tt.text->lineHeight;
+    s.strokeRoundRect(g.box.x, g.box.y, g.box.w, g.box.h, Corners::all(4), 3, kBlack);
+    if (t.done) {
+      const float k = g.box.w / 28.0f;
+      const float pts[] = {g.box.x + 6 * k, g.box.y + 14 * k, g.box.x + 12 * k, g.box.y + 20 * k,
+                           g.box.x + 22 * k, g.box.y + 7 * k};
+      s.polyline(pts, 3, 3, kBlack);
+    }
+    if (taskPref(kTasksPrefPriorities) == 0) s.text(*tt.number, tt.priorityX, g.lineTop, kPriorityNames[t.priority - 1], kBlack);
+    std::vector<TextLine> lines;
+    wrapTaskText(t.description, g.descW, lines);
+    const bool editingThis = taskEditing_ && (r.task < 0 || t.id == taskEdit_.id);
+    for (size_t i = 0; i < lines.size(); ++i) {
+      const int y = g.lineTop + static_cast<int>(i) * tt.linePitch;
+      const std::string text =
+          t.description.substr(static_cast<size_t>(lines[i].start), static_cast<size_t>(lines[i].end - lines[i].start));
+      s.text(*tt.text, g.descX, y, text.c_str(), kBlack);
+      // Typed in: a dotted rule under each line, as a memo's lines have.
+      if (editingThis) chrome::dottedRule(s, g.descX, y + lh + 1, g.descW);
+    }
+    if (editingThis) {
+      const int line = lineOfOffset(lines, taskCursor_);
+      const int x = g.descX + textSpanWidth(*tt.text, t.description, lines[static_cast<size_t>(line)].start, taskCursor_);
+      s.fill({x, g.lineTop + line * tt.linePitch + 2, 2, lh - 4}, kBlack);
+    }
+    if (g.hasNote) {
+      const Rect& n = g.note;
+      s.strokeRoundRect(n.x, n.y, n.w, n.h, Corners::all(2), 2, kBlack);
+      s.fill({n.x + 4, n.y + 6, 10, 2}, kBlack);
+      s.fill({n.x + 4, n.y + 11, 10, 2}, kBlack);
+      s.fill({n.x + 4, n.y + 16, 7, 2}, kBlack);
+    }
+    if (!g.dateText.empty())
+      s.textRight(*tt.date, area().w - kListRightInset, g.lineTop + (lh - tt.date->lineHeight) / 2, g.dateText.c_str(),
+                  kBlack);
+  }
+  s.setClip(clip);
+  chrome::commandButton(s, newButton(), "New", false);
+  // Details… once there is a task to show.
+  if (tasks_.count() > 0 || pendingTask()) chrome::commandButton(s, lowerLeftButton(162, 150), "Details…", false);
+}
+
+// --- Taps on the list ------------------------------------------------------------
+
+Refresh App::tapTasks(int x, int y) {
+  if (newButton().contains(x, y)) return newTask();
+  if ((tasks_.count() > 0 || pendingTask()) && lowerLeftButton(162, 150).contains(x, y)) {
+    commitTaskEdit("details");
+    uint32_t id = taskSel_ && tasks_.indexOf(taskSel_) >= 0 ? taskSel_ : 0;
+    if (!id) {
+      // None tapped yet: the first task on the page.
+      std::vector<std::pair<int, int>> placed;
+      placeTaskPage(tasksPage_, placed);
+      const TaskLayout& l = taskLayout();
+      for (const auto& p : placed)
+        if (p.first >= 0 && !l.rows[static_cast<size_t>(p.first)].heading && l.rows[static_cast<size_t>(p.first)].task >= 0) {
+          id = tasks_.all()[static_cast<size_t>(l.rows[static_cast<size_t>(p.first)].task)].id;
+          break;
+        }
+    }
+    return id ? openTaskDetails(id) : Refresh::Fast;
+  }
+  if (x >= area().w - 28 || y < kListTop || y >= taskListBottom()) return Refresh::None;
+  std::vector<std::pair<int, int>> placed;
+  placeTaskPage(tasksPage_, placed);
+  const TaskLayout& l = taskLayout();
+  for (const auto& [row, top] : placed) {
+    if (row < 0) continue;
+    const TaskRow& r = l.rows[static_cast<size_t>(row)];
+    if (r.heading) continue;
+    const TaskRowGeom g = taskRowGeom(r, top);
+    if (y < top || y >= top + g.h) continue;
+    const Task& t = rowTask(r);
+    const bool editedRow = taskEditing_ && (r.task < 0 || t.id == taskEdit_.id);
+    const bool onText = x >= g.descX - 4 && x < g.descX + g.descW + 6;
+    // The text: the cursor where the tap was.
+    const auto cursorAt = [&](const std::string& text) {
+      std::vector<TextLine> lines;
+      wrapTaskText(text, g.descW, lines);
+      const int line = std::max(0, std::min(static_cast<int>(lines.size()) - 1, (y - g.lineTop) / taskType().linePitch));
+      return offsetAtX(*taskType().text, text, lines[static_cast<size_t>(line)], x - g.descX);
+    };
+    if (editedRow && onText) {
+      taskCursor_ = cursorAt(taskEdit_.description);
+      log("ui: task cursor at=%d", taskCursor_);
+      return Refresh::Fast;
+    }
+    // Anything else ends the typing first; the tap then acts on its task
+    // as it is stored.
+    uint32_t id = t.id;
+    const int cursor = onText ? cursorAt(t.description) : 0;
+    if (taskEditing_) {
+      const bool ok = commitTaskEdit("tap");
+      if (editedRow) id = taskEdit_.id;  // a new task once stored, or 0 when thrown away
+      if (!ok) return openAlert("Task", "Not saved", "The task store is full or not available.");
+    }
+    if (!id) return Refresh::Fast;
+    Task task;
+    if (!tasks_.find(id, task)) return Refresh::Fast;
+    taskSel_ = id;
+    if (x < g.box.right() + 6) {
+      task.done = !task.done;
+      task.doneOn = task.done && taskPref(kTasksPrefDateDone) == 1 ? today() : kNoDate;
+      log("ui: task tick id=%08lx done=%d", static_cast<unsigned long>(id), task.done ? 1 : 0);
+      return saveTask(task, "tick");
+    }
+    if (g.priority.w > 0 && x < g.descX - 4) {
+      taskPopupId_ = id;
+      popupInDetails_ = false;
+      return openPopup(PopupKind::TaskPriority, 0, {taskType().priorityX, g.lineTop, 0, 0});
+    }
+    if (g.hasNote && Rect{g.note.x - 8, top, g.note.w + 16, g.h}.contains(x, y)) return openTaskNote(id, false);
+    if (!g.dateText.empty() && x >= g.date.x) {
+      taskPopupId_ = id;
+      popupInDetails_ = false;
+      const int textX = area().w - kListRightInset - Surface::textWidth(*taskType().date, g.dateText.c_str());
+      return openPopup(PopupKind::TaskDue, 0, {textX, g.lineTop, 0, 0});
+    }
+    if (onText) return editTask(id, cursor);
+    return Refresh::Fast;
+  }
+  return Refresh::None;
+}
+
+// --- Typing in place ---------------------------------------------------------------
+
+Refresh App::newTask() {
+  if (taskEditing_ && !commitTaskEdit("new")) return openAlert("Task", "Not saved", "The task store is full or not available.");
+  screen_ = Screen::Tasks;
+  overlay_ = Overlay::None;
+  taskEdit_ = Task();
+  taskEditing_ = true;
+  taskEditChanged_ = false;
+  taskCursor_ = 0;
+  if (!kbOpen_) {
+    setKeyboardOpen(true);
+    kbLayout_ = lettersLayout();
+    kbShift_ = keyboard::Shift::Off;
+  }
+  const int page = taskPageOf(0);
+  if (page >= 0) tasksPage_ = page;
+  log("ui: task new page=%d/%d", tasksPage_ + 1, taskPages());
+  return Refresh::Fast;
+}
+
+Refresh App::editTask(uint32_t id, int cursor) {
+  Task t;
+  if (!tasks_.find(id, t)) return Refresh::None;
+  taskEdit_ = t;
+  taskEditing_ = true;
+  taskEditChanged_ = false;
+  taskCursor_ = std::max(0, std::min(cursor, static_cast<int>(t.description.size())));
+  taskSel_ = id;
+  if (!kbOpen_) {
+    setKeyboardOpen(true);
+    kbLayout_ = lettersLayout();
+    kbShift_ = keyboard::Shift::Off;
+  }
+  const int page = taskPageOf(id);
+  if (page >= 0) tasksPage_ = page;
+  log("ui: task edit id=%08lx cursor=%d", static_cast<unsigned long>(id), taskCursor_);
+  return Refresh::Fast;
+}
+
+bool App::commitTaskEdit(const char* why) {
+  taskResume_.valid = false;
+  if (!taskEditing_) return true;
+  taskEditing_ = false;
+  // Where it was, for Tasks' state when the list is left now.
+  const bool leaving = std::strcmp(why, "leave") == 0 || std::strcmp(why, "sleep") == 0;
+  Task t = taskEdit_;
+  if (t.description.empty() && t.note.empty()) {
+    // An empty task is thrown away, new or emptied, as an empty memo is.
+    bool ok = true;
+    if (t.id) {
+      ok = tasks_.remove(t.id);
+      log("ui: task discarded id=%08lx reason=empty stored=%d why=%s", static_cast<unsigned long>(t.id), ok ? 1 : 0, why);
+    } else {
+      log("ui: task discarded id=new reason=empty why=%s", why);
+    }
+    if (taskSel_ == t.id) taskSel_ = 0;
+    taskEdit_.id = 0;
+    if (leaving) setAppStateTasks(0, 0, false);
+    return ok || !tasksStoreOk_;
+  }
+  bool stored = true;
+  if (!t.id || taskEditChanged_) {
+    const uint32_t id = tasks_.save(t, stored);
+    taskEdit_.id = id;
+    log("ui: task saved id=%08lx bytes=%u ok=%d why=%s text=\"%s\"", static_cast<unsigned long>(id),
+        static_cast<unsigned>(taskBody(t).size()), stored ? 1 : 0, why, snippet(t.description).c_str());
+  }
+  taskSel_ = taskEdit_.id;
+  taskEditChanged_ = false;
+  if (leaving) setAppStateTasks(taskEdit_.id, static_cast<uint32_t>(taskCursor_), true);
+  return stored || !tasksStoreOk_;
+}
+
+Refresh App::saveTask(const Task& t, const char* what) {
+  bool stored = true;
+  const uint32_t id = tasks_.save(t, stored);
+  log("ui: task saved id=%08lx bytes=%u ok=%d why=%s text=\"%s\"", static_cast<unsigned long>(id),
+      static_cast<unsigned>(taskBody(t).size()), stored ? 1 : 0, what, snippet(t.description).c_str());
+  if (!stored && tasksStoreOk_) return openAlert("Task", "Not saved", "The task store is full or not available.");
+  return Refresh::Fast;
+}
+
+Refresh App::taskKey(const keyboard::Key& k) {
+  using keyboard::KeyKind;
+  using keyboard::Shift;
+  const bool types = k.kind == KeyKind::Char || k.kind == KeyKind::Space || k.kind == KeyKind::Tab;
+  if (!taskEditing_) {
+    if (modeKey(k) != Refresh::None) return Refresh::Fast;
+    if (!types) return Refresh::None;
+    // A letter on the list starts a new task with it, as Palm's did.
+    const keyboard::Layout layout = kbLayout_;
+    const Shift shift = kbShift_;
+    log("ui: tasks typed new task");
+    newTask();
+    kbLayout_ = layout;
+    kbShift_ = shift;
+  }
+  std::string& d = taskEdit_.description;
+  const size_t noteBytes = taskEdit_.note.empty() ? 0 : taskEdit_.note.size() + 2;
+  switch (k.kind) {
+    case KeyKind::Shift:
+    case KeyKind::ToLetters:
+    case KeyKind::ToNumbers:
+    case KeyKind::ToSymbols:
+      return modeKey(k);
+    case KeyKind::Return: {
+      // Ends the task, and starts the next one under it; an empty one ends
+      // there.
+      log("ui: kb key=return");
+      const bool empty = d.empty();
+      if (!commitTaskEdit("return")) return openAlert("Task", "Not saved", "The task store is full or not available.");
+      if (empty) return Refresh::Fast;
+      return newTask();
+    }
+    case KeyKind::Delete:
+      log("ui: kb key=del");
+      if (taskCursor_ == 0) return Refresh::None;
+      d.erase(static_cast<size_t>(taskCursor_ - 1), 1);
+      --taskCursor_;
+      break;
+    case KeyKind::Tab:
+      log("ui: kb key=tab");
+      if (d.size() + noteBytes + 4 > kTaskMaxBytes) return Refresh::None;
+      d.insert(static_cast<size_t>(taskCursor_), keyboard::kTabSpaces);
+      taskCursor_ += 4;
+      break;
+    case KeyKind::Char:
+    case KeyKind::Space: {
+      const char c = keyboard::keyChar(k, kbShift_);
+      if (c == ' ') {
+        log("ui: kb key=space");
+      } else {
+        log("ui: kb key=%c", c);
+      }
+      if (d.size() + noteBytes >= kTaskMaxBytes) {
+        log("ui: kb full bytes=%u", static_cast<unsigned>(d.size() + noteBytes));
+        return Refresh::None;
+      }
+      d.insert(static_cast<size_t>(taskCursor_), 1, c);
+      ++taskCursor_;
+      if (kbShift_ == Shift::Once && k.kind == KeyKind::Char && c >= 'A' && c <= 'Z') kbShift_ = Shift::Off;
+      break;
+    }
+  }
+  taskEditChanged_ = true;
+  const int page = taskPageOf(taskEdit_.id);
+  if (page >= 0) tasksPage_ = page;
+  return Refresh::Fast;
+}
+
+// --- Pick lists ----------------------------------------------------------------------
+
+Refresh App::chooseDue(int choice) {
+  const int32_t d = today();
+  int32_t day = kNoDate;
+  switch (choice) {
+    case 0:
+      day = d;
+      break;
+    case 1:
+      day = d + 1;
+      break;
+    case 2:
+      day = d + 7;
+      break;
+    case 3:
+      day = kNoDate;
+      break;
+    default: {
+      Task t;
+      const int32_t now = popupInDetails_ ? detailsDraft_.due : tasks_.find(taskPopupId_, t) ? t.due : kNoDate;
+      return openDueDate(now == kNoDate ? d : now);
+    }
+  }
+  if (popupInDetails_) {
+    detailsDraft_.due = day;
+    overlay_ = Overlay::TaskDetails;
+    return Refresh::Fast;
+  }
+  Task t;
+  if (tasks_.find(taskPopupId_, t)) {
+    t.due = day;
+    log("ui: task due id=%08lx due=%s", static_cast<unsigned long>(t.id), day == kNoDate ? "none" : isoDay(day).c_str());
+    const Refresh r = saveTask(t, "due");
+    if (overlay_ == Overlay::Alert) return r;
+  }
+  return closeOverlay("chosen");
+}
+
+Refresh App::openDueDate(int32_t day) {
+  const DateTime t = fromSeconds(static_cast<int64_t>(day) * 86400);
+  editDay_ = t.day;
+  editMonth_ = t.month;
+  editYear_ = t.year;
+  editField_ = 0;
+  dueFor_ = popupInDetails_ ? DueFor::Details : DueFor::List;
+  overlay_ = Overlay::SetDate;
+  log("ui: dialog open name=due_date");
+  return Refresh::Fast;
+}
+
+void App::setDueDate(int32_t day) {
+  if (dueFor_ == DueFor::Details) {
+    detailsDraft_.due = day;
+    return;
+  }
+  Task t;
+  if (!tasks_.find(taskPopupId_, t)) return;
+  t.due = day;
+  log("ui: task due id=%08lx due=%s", static_cast<unsigned long>(t.id), isoDay(day).c_str());
+  saveTask(t, "due");
+}
+
+// --- Details ----------------------------------------------------------------------------
+
+Refresh App::openTaskDetails(uint32_t id) {
+  Task t;
+  if (!tasks_.find(id, t)) return Refresh::None;
+  detailsDraft_ = t;
+  taskSel_ = id;
+  overlay_ = Overlay::TaskDetails;
+  log("ui: dialog open name=task_details id=%08lx", static_cast<unsigned long>(id));
+  return Refresh::Fast;
+}
+
+Rect App::taskDetailsRect() const {
+  const int x = (area().w - kDetailsW) / 2;
+  if (turned(orientation())) return {x, std::max(4, (area().h - kDetailsH) / 2), kDetailsW, kDetailsH};
+  const int bottom = kbBelow() ? kbRuleY() - 8 : kDialog.bottom();
+  return {x, std::max(4, bottom - kDetailsH), kDetailsW, kDetailsH};
+}
+
+Rect App::taskDetailsPriority(int p) const {
+  const Rect r = taskDetailsRect();
+  return {r.x + kDetailsLabelRight + 16 + p * kDetailsBoxW, r.y + kDetailsPriorityTop - 12, kDetailsBoxW, 52};
+}
+
+Rect App::taskDetailsDue() const {
+  const Rect r = taskDetailsRect();
+  const char* value = detailsDraft_.due == kNoDate ? "No date" : "00 Mmm 00";
+  return chrome::pickerRowRect(r.x + kDetailsLabelRight, r.y + kDetailsDueTop, value);
+}
+
+Rect App::taskDetailsNote() const {
+  const Rect r = taskDetailsRect();
+  const int x = r.x + kDetailsLabelRight + 12;
+  return {x, r.y + kDetailsNoteTop - 12, r.right() - 16 - x, 56};
+}
+
+Rect App::taskDetailsButton(int i) const {
+  const Rect r = taskDetailsRect();
+  static const int kX[3] = {16, 156, 312}, kW[3] = {124, 140, 136};
+  return {r.x + kX[i], r.bottom() - 80, kW[i], 56};
+}
+
+Refresh App::tapTaskDetails(int x, int y) {
+  for (int p = 0; p < kTaskPriorities; ++p)
+    if (taskDetailsPriority(p).contains(x, y)) {
+      if (detailsDraft_.priority == p + 1) return Refresh::None;
+      detailsDraft_.priority = static_cast<uint8_t>(p + 1);
+      return Refresh::Fast;
+    }
+  if (taskDetailsDue().contains(x, y)) {
+    taskPopupId_ = detailsDraft_.id;
+    popupInDetails_ = true;
+    const Rect r = taskDetailsRect();
+    return openPopup(PopupKind::TaskDue, 0, {r.x + kDetailsLabelRight + 48, r.y + kDetailsDueTop, 0, 0});
+  }
+  Task stored;
+  const bool exists = tasks_.find(detailsDraft_.id, stored);
+  if (taskDetailsNote().contains(x, y)) {
+    // The note: what the dialog changed is kept, as OK keeps it.
+    if (!exists) return closeOverlay("gone");
+    if (!(detailsDraft_ == stored)) saveTask(detailsDraft_, "details");
+    overlay_ = Overlay::None;
+    log("ui: close overlay=task_details why=note");
+    return openTaskNote(detailsDraft_.id, true);
+  }
+  if (taskDetailsButton(0).contains(x, y)) {
+    const bool changed = exists && !(detailsDraft_ == stored);
+    log("ui: dialog ok name=task_details id=%08lx changed=%d", static_cast<unsigned long>(detailsDraft_.id),
+        changed ? 1 : 0);
+    if (changed) {
+      const Refresh r = saveTask(detailsDraft_, "details");
+      if (overlay_ == Overlay::Alert) return moreRefresh(r, closeRefresh());
+    }
+    return closeOverlay("ok");
+  }
+  if (taskDetailsButton(1).contains(x, y)) {
+    log("ui: dialog cancel name=task_details");
+    return closeOverlay("cancel");
+  }
+  if (taskDetailsButton(2).contains(x, y)) {
+    deleting_ = Deleting::Task;
+    deleteId_ = detailsDraft_.id;
+    deleteReturn_ = Overlay::TaskDetails;
+    overlay_ = Overlay::ConfirmDelete;
+    log("ui: alert open title=\"Delete Task\"");
+    return Refresh::Fast;
+  }
+  return Refresh::None;  // modal
+}
+
+void App::drawTaskDetails(Surface& s) const {
+  const Rect r = taskDetailsRect();
+  chrome::dialogFrame(s, r, "Task Details");
+  const int labelRight = r.x + kDetailsLabelRight;
+  s.textRight(fonts::kSemiBold26, labelRight, r.y + kDetailsPriorityTop, "Priority:", kBlack);
+  for (int p = 0; p < kTaskPriorities; ++p) {
+    const Rect b = taskDetailsPriority(p);
+    const bool sel = detailsDraft_.priority == p + 1;
+    if (sel) {
+      s.fill(b, kBlack);
+    } else {
+      s.strokeRoundRect(b.x, b.y, b.w + (p < kTaskPriorities - 1 ? 2 : 0), b.h, Corners::all(0), 2, kBlack);
+    }
+    s.textCentered(fonts::kMedium26, b.x, b.w, b.y + (b.h - fonts::kMedium26.lineHeight) / 2, kPriorityNames[p],
+                   sel ? kWhite : kBlack);
+  }
+  char due[24] = "No date";
+  if (detailsDraft_.due != kNoDate) formatDate(fromSeconds(static_cast<int64_t>(detailsDraft_.due) * 86400), due, sizeof(due));
+  chrome::pickerRow(s, labelRight, r.y + kDetailsDueTop, "Due date:", due);
+  const Rect note = taskDetailsNote();
+  const std::string first = detailsDraft_.note.substr(0, detailsDraft_.note.find('\n'));
+  chrome::fieldRow(s, labelRight, r.y + kDetailsNoteTop, "Note:", note,
+                   fitLine(fonts::kMedium26, first, note.w - 28).c_str());
+  chrome::commandButton(s, taskDetailsButton(0), "OK", true);
+  chrome::commandButton(s, taskDetailsButton(1), "Cancel", false);
+  chrome::commandButton(s, taskDetailsButton(2), "Delete…", false);
+}
+
+// --- The note -------------------------------------------------------------------------
+
+Refresh App::openTaskNote(uint32_t id, bool fromDetails) {
+  Task t;
+  if (!tasks_.find(id, t)) return Refresh::None;
+  screen_ = Screen::TaskNote;
+  overlay_ = Overlay::None;
+  noteTask_ = id;
+  noteFromDetails_ = fromDetails;
+  taskSel_ = id;
+  draft_ = t.note;
+  draftId_ = id;
+  draftChanged_ = false;
+  cursor_ = static_cast<int>(draft_.size());
+  viewPage_ = 0;
+  editTop_ = 0;
+  wrapValid_ = false;
+  log("ui: note open id=%08lx bytes=%u from=%s", static_cast<unsigned long>(id), static_cast<unsigned>(draft_.size()),
+      fromDetails ? "details" : "list");
+  // An empty note opens to be typed in, as a new memo does.
+  if (kbOpen_) {
+    startEditing(cursor_);
+  } else if (draft_.empty()) {
+    return openKeyboard(0);
+  }
+  return Refresh::Fast;
+}
+
+Refresh App::closeTaskNote() {
+  if (kbOpen_) log("ui: keyboard close why=done");
+  setKeyboardOpen(false);
+  const Commit c = commitDraft();
+  screen_ = Screen::Tasks;
+  const int page = taskPageOf(noteTask_);
+  if (page >= 0) tasksPage_ = page;
+  tasksPage_ = std::min(tasksPage_, taskPages() - 1);
+  log("ui: note close");
+  if (c == Commit::NotSaved) return openAlert("Note", "Not saved", "The task store is full or not available.");
+  if (noteFromDetails_ && tasks_.indexOf(noteTask_) >= 0) return openTaskDetails(noteTask_);
+  return Refresh::Fast;
+}
+
+// --- Purge ------------------------------------------------------------------------------
+
+Refresh App::askPurge() {
+  commitTaskEdit("purge");
+  purgeCount_ = tasks_.doneCount();
+  if (purgeCount_ == 0) return openAlert("Purge", "Nothing to purge", "No task is done.");
+  overlay_ = Overlay::ConfirmPurge;
+  log("ui: alert open title=\"Purge\" done=%d", purgeCount_);
+  return Refresh::Fast;
+}
+
+Refresh App::purgeDone() {
+  bool stored = true;
+  const int n = tasks_.purgeDone(stored);
+  if (taskSel_ && tasks_.indexOf(taskSel_) < 0) taskSel_ = 0;
+  tasksPage_ = std::min(tasksPage_, taskPages() - 1);
+  log("ui: tasks purged count=%d stored=%d", n, stored ? 1 : 0);
+  return Refresh::Fast;
+}
+
+// --- Where Tasks was left -------------------------------------------------------------
+
+void App::setAppStateTasks(uint32_t task, uint32_t offset, bool typing) {
+  taskResume_ = {task, offset, typing, true};
+}
+
+Refresh App::openTasksWhereLeft() {
+  screen_ = Screen::Tasks;
+  const uint32_t id = appPrefs_.get(tasksState_, kTasksStateTask);
+  const uint32_t offset = appPrefs_.get(tasksState_, kTasksStateOffset);
+  const bool typing = appPrefs_.get(tasksState_, kTasksStateTyping) != 0;
+  const bool note = appPrefs_.get(tasksState_, kTasksStateNote) != 0;
+  tasksPage_ = static_cast<int>(
+      std::min<uint32_t>(appPrefs_.get(tasksState_, kTasksStateListPage), static_cast<uint32_t>(taskPages() - 1)));
+  Task t;
+  const bool found = id && tasks_.find(id, t);
+  const char* result = !id ? "list" : !found ? "missing" : note ? "note" : "task";
+  log("ui: app state load app=tasks task=%08lx offset=%lu typing=%d note=%d list_page=%d result=%s",
+      static_cast<unsigned long>(id), static_cast<unsigned long>(offset), typing ? 1 : 0, note ? 1 : 0,
+      tasksPage_ + 1, result);
+  if (!found) return Refresh::Fast;
+  if (note) {
+    openTaskNote(id, false);
+    const int at = static_cast<int>(std::min<uint32_t>(offset, static_cast<uint32_t>(draft_.size())));
+    if (kbOpen_) {
+      startEditing(typing ? at : static_cast<int>(draft_.size()));
+    } else if (typing) {
+      wrapDraft();
+      const int line = lineOfOffset(lines_, at);
+      viewPage_ = line < readRows() ? 0 : (line - readRows() + readStep()) / readStep();
+      viewPage_ = std::min(viewPage_, memoPages() - 1);
+    } else {
+      showFromOffset(at);
+    }
+    return Refresh::Fast;
+  }
+  if (typing && kbOpen_) return editTask(id, static_cast<int>(offset));
+  const int page = taskPageOf(id);
+  if (page >= 0) tasksPage_ = page;
+  return Refresh::Fast;
+}
+
+}  // namespace ui

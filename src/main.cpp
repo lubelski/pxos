@@ -1,9 +1,9 @@
-// X4 Pro organizer: the launcher, Preferences and Memos. This file is the
+// X4 Pro organizer: the launcher, Preferences, Memos and Tasks. This file is the
 // glue between the device and the organizer shell in src/ui/ (pure C++): it
 // reads touch, the bottom button (the capacitive pad below the screen) and
 // the two side buttons, queues them, feeds them to ui::App, draws the App
 // into a portrait tone buffer, presents that to the panel in the render mode
-// chosen in ui/config.h, keeps Preferences in NVS, keeps memos in the record
+// chosen in ui/config.h, keeps Preferences in NVS, keeps memos and tasks in the record
 // store (store/collection.h: one file per app in the flash's data
 // partition, littlefs, mounted under the policy in storage/data_mount.h:
 // never formatted unless blank), checks the microSD card at boot within a
@@ -284,6 +284,8 @@ store::Env storeEnv() {
   return e;
 }
 store::Collection memos("memos", &storeFiles, storeEnv());
+// Tasks (ui/tasks.h): the same store, its own file, /store/tasks.db.
+store::Collection tasks("tasks", &storeFiles, storeEnv());
 // For the store's id, made once (store/backups.h): the chip's random
 // number generator. The simulator's counts 1, 2, 3 for record ids, so it
 // gives the store a fixed id of its own instead, leaving the record ids
@@ -392,6 +394,7 @@ std::string settingsTextNow() { return app ? app->settingsFileText() : std::stri
   Serial.printf("ui: restart\n");
   if (kAsyncRefresh) display.waitRefreshComplete();
   memos.flush();
+  tasks.flush();
   cardCopy.pause();
   LittleFS.end();
   nvs.end();
@@ -1006,6 +1009,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   // what is left waits for the wake.
   quietCompaction.now("sleep");
   memos.flush();
+  tasks.flush();
   cardCopy.pause();
   // The light off through the sleep, its pins held low. The wake sets it
   // again from Preferences.
@@ -1092,7 +1096,7 @@ void setup() {
 
   bool loaded;
   const ui::Settings settings = loadSettings(loaded);
-  static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos);
+  static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos, &tasks);
   app = &theApp;
   app->setAppPrefs(loadAppPrefs());
   // The clock from the clock chip (logs "ui: clock boot"), and the
@@ -1106,12 +1110,15 @@ void setup() {
   // the card's folder as this device's (store/card_copy.h).
   cardCopy.setStoreId(storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0);
   cardCopy.add(&memos, "Memos");
+  cardCopy.add(&tasks, "Tasks");
   cardCopy.booted();
   backups.add(&memos, ui::memoRules());
+  backups.add(&tasks, ui::taskRules());
   backups.setSettings(settingsTextNow);
   backups.booted();
   cardCopy.setHeapProbe(benchHeap);
   quietCompaction.add(&memos);
+  quietCompaction.add(&tasks);
   quietCompaction.activity(millis());
   logHeap("boot");
   if (resumed) cardCopy.woke();

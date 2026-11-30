@@ -10,7 +10,9 @@ namespace ui {
 
 struct ResumeState {
   // The screen, in App's order: 0 launcher, 1 memo list, 2 a memo, 3
-  // Preferences, 4 a placeholder app.
+  // Preferences, 4 a placeholder app, 5 Restore's list (restored as
+  // Preferences > Storage), 6 Tasks' list, 7 a task's note. Tasks reopens
+  // from its own state (as-tasks), saved as it went to sleep.
   uint8_t screen = 0;
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;
@@ -19,7 +21,7 @@ struct ResumeState {
   // record from before the index has none, and restores the panel.
   bool prefsIndex = false;
   uint8_t placeholder = 0;  // the placeholder's AppId
-  uint32_t memoId = 0;      // the memo on screen, 0 for none
+  uint32_t memoId = 0;      // the memo on screen, or the note's task; 0 for none
   uint16_t memoPage = 0;    // the memo's page when reading
   // The organizer's clock when it went to sleep, in ms since 2000-01-01:
   // to the ms, so that the parts of a second do not add up over many sleeps.
