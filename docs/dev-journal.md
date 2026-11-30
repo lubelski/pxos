@@ -2411,3 +2411,67 @@ Believed, needs the device: that a flick down off the edge now pages
 (look for `reason=flick` with dy of 8 or more), that taps land on the
 half meant, that 8 px does not turn resting taps on the upper half into
 pages down, and what the GT911 reports at the very bottom edge.
+
+## 2026-11-30: Bar icons that show what they do (branch `opus/bar-icons-show-dont-tell`)
+
+The owner reviewed redrawn bar icons on the Figma page "Prefs index"
+(rows 4a to 4e, file `52wsaxxVcZibSB6XjRVV3g`) and chose: Rotation
+"Proposed A: the screen it will become", Full refresh "Proposed A: the
+flash" ("imperfect but I think A does the thing. ship it."), Menu
+"Proposed A: the menu bar and its list". For the Keyboard, neither
+proposal: "let's keep the chevron motif, but make it so the keyboard
+itself doesn't move when it changes ... this is the principle of
+'minimize jumpiness'." Light, Home, Up, Down, Scroll and the time stay.
+[orientation.md](orientation.md#the-bars-arrows) describes each icon.
+
+**Decision: draw from the design's 1:1 slot, half a pixel down and
+right.** The page gives each icon in an 80 x 80 slot with 3 px strokes
+centered on whole coordinates, so their edges fall on half pixels. Each
+icon is drawn 0.5 px right of and below the slot's middle, which puts every
+straight edge on a whole pixel and keeps them crisp in Mono
+(`SlotPen` in `src/ui/icons.cpp`). Right edge down's Rotation is the
+mirror image about the same point.
+
+**Decision: the faint outline is light gray in Gray4 and dots in Mono.**
+The design's #8c8c8c is nearest the panel's light level, so Gray4 draws
+it `kLight`. Mono has no gray, and the page's Mono drawing dots it: 3 px
+squares at the corners and about every 6 px between, on whole pixels.
+
+**Decision: the keyboard is centered and never moves.** It used to be
+centered together with its chevron, so it moved 10 or 11 px when the
+chevron changed sides. Now it is drawn at the same pixels in every state,
+and each side the chevron can point to keeps a place 4 px past the
+keyboard's edge (`keyboardChevronBox()`): above and below upright, left
+and right turned. With the chevron, the icon reaches 31 px across from the
+slot's middle turned, which leaves 9 px clear in an 80 px slot.
+
+**Departures from the drawings.**
+
+- *Full refresh:* the solid half's long edge is the stroke's middle line,
+  not its outer edge, so its lines keep about 2 px of black from the solid
+  half in Mono, where the drawing's 1 px would merge. Its corners are the
+  outline's own rounded ones; the drawing's round joins stick out at the
+  upper right and lower left.
+- *Rotation:* `drawRotationIcon()` now takes the orientation it turns to,
+  not the turn, since the icon draws that screen; `deviceTurn()` stays as
+  the rule for which way the hand turns.
+- Everything sits half a pixel right and down of the drawing, as above.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_bar_icon_states` checks that the four Rotation icons differ and put
+  their band where the bar will be, that the faint outline is light gray in
+  Gray4 and dotted in Mono, that the keyboard's pixels are the same open and
+  closed in each orientation outside the two chevrons' places (both render
+  modes), and that every state of every bar icon stays at least 6 px inside
+  an 80 x 80 slot.
+- `./scripts/sim_test.sh`: every case passes, the simulator's screens
+  matching the host renders, which include the new icons.
+- `./scripts/build.sh` builds.
+- No device access was performed. Nothing here has been seen on the X4 Pro.
+
+Believed, needs the device: that the Mono dots read as a faint outline and
+not as noise after fast refreshes, that the Full refresh icon's lines stay
+apart from its solid half on the panel, and that the steady keyboard reads
+better than the old shift when the keyboard is opened and closed.

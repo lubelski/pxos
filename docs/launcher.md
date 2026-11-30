@@ -173,15 +173,15 @@ Home key; the code and the logs call it the bottom button
 | Action | In a slot | Pressed or tapped |
 |---|---|---|
 | Home | the house icon | Goes to the launcher |
-| Menu | the menu icon | Opens or closes the menu bar |
-| Keyboard | the keyboard icon, with a chevron toward where the keyboard goes next: up while it is closed, down while it is open; turned, toward the text and back into the bar ([orientation.md](orientation.md#the-bars-arrows)) | Opens or closes the keyboard, on any screen |
+| Menu | the menu bar, solid, with its list hanging from it | Opens or closes the menu bar |
+| Keyboard | the keyboard icon, with a chevron toward where the keyboard goes next: up while it is closed, down while it is open; turned, toward the text and back into the bar. The keyboard stays put and only the chevron changes ([orientation.md](orientation.md#the-bars-arrows)) | Opens or closes the keyboard, on any screen |
 | Time | the time, as v0.1 drew it | Nothing |
 | Up | an up arrow | Turns a page back |
 | Down | a down arrow | Turns a page on |
 | Nothing | a blank slot | Nothing; the slot ignores taps |
 | Scroll | both triangles, one above the other | A flick up that starts on the slot pages up, a flick down pages down; a tap on its upper half pages up, on its lower half down. A press of a button set to it does nothing. An experiment: see [Scroll](#scroll-an-experiment) |
-| Full refresh | a circular arrow turning clockwise | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
-| Rotation | the device's outline as it is held now, with a quarter-turn arrow the way the device turns next ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
+| Full refresh | a screen caught mid-flash: a page, its top-left half solid, the rest showing three lines | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
+| Rotation | the screen it will become: the next orientation's outline, solid, with its bar edge a thick band, over a faint outline of the screen as it is held now ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
 | Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. Nothing on the screen changes, and an open menu stays. No control has it by default. See [light.md](light.md) |
 
 | Control | Default |
@@ -246,9 +246,11 @@ control has it by default.
   [Refresh policy](#refresh-policy)), so the next automatic full
   refresh comes after five more closes.
 - While typing, it refreshes the whole screen, not only the cursor's line.
-- Its icon is a circular arrow turning clockwise, the common sign for
-  reloading what is shown. It is this build's drawing; the design has no
-  icon for it.
+- Its icon is the screen caught mid-flash, as a full refresh looks when
+  it runs: a page whose top-left half is solid white and whose rest still
+  shows three lines of text. It is the design's "Proposed A: the flash"
+  (Figma page "Prefs index", row 4c), which the owner chose on
+  2026-11-30; it replaced a circular arrow, the web's sign for reloading.
 - Each press logs `ui: full refresh asked` after the control's line
   (`ui: bar slot=3 action="Full refresh"`, `ui: key left action="Full refresh"`).
 
