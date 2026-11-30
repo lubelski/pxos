@@ -1,0 +1,59 @@
+# Import and Restore, part 2 of 2: the same --flash-dir and --card-dir as
+# part 1. Between the runs sim_test.sh changed the card's memos folder as a
+# person on a computer would: the first memo edited, a new file with
+# Windows line endings, a Mac's dot files, and a photo. Run by x4sim.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+0:WAIT:^ui: card store id=5eed0001 card=ours
+# The catch-up leaves the person's edit for Import.
+0:WAIT:^ui: card catchup app=memos records=9 ok=8 .* edited=1 left=4 
+0:WAIT:^ui: snapshot reason=boot taken=0 why=unchanged newest=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general 
+700:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+700:TAP:400,280
+0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
+700:TAP:466,706
+0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 
+# Import: the counts first. The dot files are passed over, and the photo
+# is skipped.
+700:TAP:91,332
+0:WAIT:^ui: storage import
+0:WAIT:^ui: import scan app=memos files=13 changed=1 new=1 skipped=1 
+0:WAIT:^ui: import skipped app=memos file="photo.jpg" reason=not_txt
+0:WAIT:^ui: alert open title="Import" changed=1 new=1 skipped=1
+0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=confirm_import 
+0:SHOT:import-question.png
+700:TAP:107,572
+0:WAIT:^ui: import confirmed
+0:WAIT:^ui: snapshot reason=import taken=0 why=unchanged newest=1 
+0:WAIT:^ui: import done app=memos changed=1 new=1 unchanged=0 refused=0 skipped=1 stored=1 snapshot=1
+0:WAIT:^ui: import adopt app=memos file="shopping.txt" ok=1
+0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=alert 
+0:SHOT:import-done.png
+700:TAP:110,660
+0:WAIT:^ui: close overlay=alert why=done
+# Restore: the list, newest first. The first snapshot, from before the
+# import, is the only one.
+700:TAP:262,332
+0:WAIT:^ui: storage restore
+0:WAIT:^ui: restore list snapshots=1
+0:WAIT:^ui: shown screen=restore page=1/1 overlay=none 
+0:SHOT:restore-list.png
+700:TAP:200,95
+0:WAIT:^ui: alert open title="Restore" number=1
+0:WAIT:^ui: shown screen=restore page=1/1 overlay=confirm_restore 
+0:SHOT:restore-question.png
+700:TAP:107,572
+0:WAIT:^ui: restore confirmed number=1 settings=0
+# A snapshot of the store as it is first: it holds the imported memos.
+0:WAIT:^ui: snapshot reason=restore taken=1 number=2 folder=0002-2026-11-29 records=10 
+0:WAIT:^ui: restore number=1 app=memos changed=1 added=0 removed=1 unchanged=8 refused=0 stored=1 snapshot=2
+# The card copy writes the restored memo and removes the imported one.
+0:WAIT:^ui: card copy app=memos id=00000001 rev=3 written=1 verified=1 pending=0 
+0:WAIT:^ui: card copy app=memos removed=1 
+0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=alert 
+0:SHOT:restore-done.png
+700:TAP:110,660
+0:WAIT:^ui: close overlay=alert why=done
+0:QUIT

@@ -1764,3 +1764,124 @@ Verified offline on this branch:
 
 Believed, needs the device: that 62 x 48 px keys are easy to hit, and
 that the strip reads as the design intends under either hand.
+
+## 2026-11-30: Snapshots on the card, Import, Restore, and Eject and Use card (branch `opus/snapshots-import-restore`)
+
+The backup half of the record store, and the way back from the card. The
+owner's goal was a storage design where every app's records go onto the
+card naturally and there is a first-party backup; the card copy was the
+first half. Explicit Import for edits made on a computer was agreed, with
+sync later. [storage.md](storage.md) describes all of it for people:
+the snapshot folders, the pruning rule, Import's and Restore's rules, and
+Eject and Use card.
+
+**Decision: a store id keeps another device's card out, and that card is
+left alone entirely.** The store makes a random id on its first boot and
+writes it into the card's folder as `store.txt` the first time it uses a
+card. A card with another id gets nothing: no copies, no snapshots, no
+Import or Restore. The design notes also floated giving each store its own
+folder on a shared card; that changes every path on the card, and one
+device per card is the supported case, so this build refuses instead. A
+card with no `store.txt` (the owner's, from the builds before) is taken on
+without a word. Renaming `store.txt` on a computer is the way to take
+another device's card, or this device's after its flash was erased.
+
+**Decision: 20 saves between snapshots, and one when a card is found.**
+Snapshots come at boot, after 20 saves, and before Import and Restore, and
+never when the store and settings are as the newest one holds them (a
+hash of every record's id and content, and the settings file, kept in the
+manifest). A card put in, Use card and Test card also look at the card's
+snapshots, so a fresh card gets its first one at once and the panel's
+Snapshot row is filled in; a wake with the same card does not. Saves are
+memos left or Done, so 20 is an evening's use, not a keystroke count.
+
+**Decision: keep the 7 newest and the oldest of each of the 4 latest
+calendar weeks before them.** The first rule written, "the 7 newest and up
+to 4 older ones a week or more apart, going back from the oldest of the
+7", kept nothing older in the pruning test: applied after every snapshot,
+the snapshot just past the 7 is always within a week of the 7th and is
+removed, every time. Weeks fixed in the calendar (Monday to Sunday) give
+the same result whether pruning runs once or after every snapshot, which
+the test checks both ways.
+
+**Decision: the card copy no longer writes over or removes a person's
+edit.** Before, a catch-up left an edited file of the record's current
+revision alone (`edited`) but wrote over one of an older revision, and a
+save's copy wrote over either. An edit made on a computer to a memo the
+device also changed while the card was out was lost without a trace, and
+Import could never see it. Now an edited file waits for Import; its
+record's copy waits too ("1 waiting"). Import's write-back then gives
+every file it brought in its record's card file, our header and all, so
+the copy can keep it current again.
+
+**Decision: a new file becomes its memo's file by a rename, never a
+delete.** Import writes our header into `shopping.txt` and renames it to
+the memo's `<id>.txt`. The brief's limit is that nothing a person put on
+the card is deleted; a rename keeps it, under the name every other memo's
+file has.
+
+**Decision: Restore refuses a snapshot that does not read whole.**
+Restoring part of an app's file would remove every memo whose record was
+lost. A damaged snapshot changes nothing, and says so.
+
+**Decision: the settings file leaves the clock out.** Restoring settings
+must not set the clock back; the clock chip, not the snapshot, knows the
+time.
+
+**Change: Preferences > Storage has two pages.** The card's (Card, Format,
+Size, Free, the last test, Test card and Eject or Use card) and the
+store's (records, card copy, internal, newest snapshot, Import…,
+Restore…, Restart…). Up and Down or the scroll bar move between them; with
+the keyboard open the panel scrolls as the others do, now in as many steps
+as it needs. Test card moved from y 676 to 476 and Restart… to the second
+page; the `ui-storage`, `ui-restart` and `ui-card-copy-1` scenarios moved
+with them. Restore's list is a screen of its own, like the memo list; its
+question is an alert with a checkbox. While Import or Restore works an
+alert with no button is up, and Home waits for it.
+
+**Cost.** Static RAM 46,696 bytes (was 46,320) and flash 1,031,380 bytes
+(was 963,780). Snapshot texts, Import's files and Restore's records are in
+bulk memory, PSRAM on the device.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_backups` is new: the folder, store id, app file and manifest
+  formats, a record whose length no longer fits, a file cut short; the
+  pruning rule on its own and applied after each of 24 snapshots; a
+  person's file keeping a pruned snapshot's folder, an unfinished one
+  cleared, another store's left; the first boot's snapshot, none when
+  nothing changed, one after 20 saves, none when 20 saves end where they
+  began, no date without a good clock; Import
+  of an edited file (CR LF, a line break added at the end), an edited file
+  of a deleted memo, a copy under another name, a headerless file with a
+  byte order mark, a Latin-1 file, Mac dot files, a photo, a folder, files
+  too large, a NUL, an empty file, a damaged header, and the write-back;
+  another device's card; Restore with a change, a memo brought back to its
+  place, one removed, the snapshot taken first, settings only when asked,
+  a snapshot not there; Eject with 36 copies waiting and their marks on
+  flash, nothing touching the card while ejected, Use card, Test card
+  after Eject; a task queued across a pause; the card pulled mid-snapshot,
+  mid-import (during its snapshot, and during the write-back) and
+  mid-restore (during its snapshot, and after it is applied), each with the
+  store whole after a restart and the next boot's catch-up putting the
+  card right; and the copy keeping an edit of an older revision until
+  Import. `test_ui` adds the two pages, Eject and Use card, Import's busy
+  alert, question, result, nothing to import and cancel, Restore's list,
+  question with its checkbox, result, and Home from the list.
+- `./scripts/sim_test.sh`: every case passes. `ui-backups-1` and
+  `ui-backups-2` are new: the card taken on and its first snapshot, Eject
+  and Use card, then, with the card's folder changed between the runs as a
+  computer would (a memo edited, a new file with CR LF, `._shopping.txt`,
+  `.DS_Store`, a photo), Import and Restore through the panel, with the
+  card's files checked after.
+- `./scripts/build.sh` builds.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that a snapshot (three files and a manifest,
+written and read back) does not stutter typing or a refresh, since it runs
+on the card worker as the copy does; that Eject's power-off reads as off
+(GPIO5 high, as sleep already does); that Import of a few hundred files
+takes seconds, not minutes; and that a Mac's and Windows' editors produce
+files Import reads as the person meant.

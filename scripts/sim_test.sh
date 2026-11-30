@@ -523,6 +523,49 @@ has_file migrate/sd/x4-pro-organizer/memos/0000000c.txt 'Typed by the owner'
 files_in migrate/sd/x4-pro-organizer/memos 3
 check_card migrate/sd
 
+# Snapshots, Eject and Use card, Import and Restore (docs/storage.md): part
+# 1, then the card's folder changed as a person on a computer would, then
+# part 2.
+rm -rf "$OUT/backups"
+runin backups x4sim ui-backups-1 --flash-dir "$OUT/backups/flash" --card-dir "$OUT/backups/sd"
+has_file backups/sd/x4-pro-organizer/store.txt 'id: 5eed0001'
+has_file backups/sd/x4-pro-organizer/backups/0001-2026-11-29/memos.txt 'x4-pro-organizer snapshot: memos, 9 records'
+has_file backups/sd/x4-pro-organizer/backups/0001-2026-11-29/snapshot.txt 'memos: 9 records'
+has_file backups/sd/x4-pro-organizer/backups/0001-2026-11-29/settings.txt 'auto-sleep: 2 minutes'
+memos_dir=$OUT/backups/sd/x4-pro-organizer/memos
+python3 - "$memos_dir" <<'PY'
+import sys
+d = sys.argv[1]
+p = f"{d}/00000001.txt"
+t = open(p, "rb").read().replace(b"Milk, eggs, bread", b"Milk, eggs, bread, butter")
+open(p, "wb").write(t)
+open(f"{d}/shopping.txt", "wb").write(b"Shopping\r\nApples\r\nPears\r\n")
+open(f"{d}/._shopping.txt", "wb").write(b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X")
+open(f"{d}/.DS_Store", "wb").write(b"\x00\x00\x00\x01Bud1")
+open(f"{d}/photo.jpg", "wb").write(b"\xff\xd8\xff\xe0")
+PY
+runin backups x4sim ui-backups-2 --flash-dir "$OUT/backups/flash" --card-dir "$OUT/backups/sd"
+# The new file became the new memo's, with our header; the Mac's files
+# and the photo are as they were.
+no_file backups/sd/x4-pro-organizer/memos/shopping.txt
+has_file backups/sd/x4-pro-organizer/memos/._shopping.txt 'Mac OS X'
+has_file backups/sd/x4-pro-organizer/memos/.DS_Store 'Bud1'
+has_file backups/sd/x4-pro-organizer/memos/photo.jpg ''
+# Restore put the first memo back as it was, and removed the imported one,
+# which the snapshot taken first keeps.
+has_file backups/sd/x4-pro-organizer/memos/00000001.txt 'rev: 3'
+has_file backups/sd/x4-pro-organizer/memos/00000001.txt 'Milk, eggs, bread'
+if grep -q 'butter' "$memos_dir/00000001.txt"; then
+  echo "FAIL  backups: the restored memo still has the imported edit"
+  failures=$((failures + 1))
+else
+  echo "pass  backups: the restored memo is as the snapshot held it"
+fi
+has_file backups/sd/x4-pro-organizer/backups/0002-2026-11-29/memos.txt 'butter'
+has_file backups/sd/x4-pro-organizer/backups/0002-2026-11-29/memos.txt 'Shopping'
+files_in backups/sd/x4-pro-organizer/memos 12
+count backups/ui-backups-2.log '^ui: snapshot ' 3
+
 # The bench, over serial: nothing of it is left, and the memos are as they
 # were.
 rm -rf "$OUT/bench"

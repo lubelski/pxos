@@ -78,11 +78,13 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   icons: size, weight, spacing and rendering, with four launcher cells
   under the rows as a preview. Default restores v0.1's labels. See
   [Launcher label text](#launcher-label-text).
-- **Preferences > Storage.** The microSD card as the boot check found it,
-  the memo partition's use, Test card, which writes, reads back and
-  deletes one file in the card's `/x4-pro-organizer/` folder, and
+- **Preferences > Storage.** Two pages. The card's: the microSD card as
+  the boot check found it, Test card, which writes, reads back and
+  deletes one file in the card's `/x4-pro-organizer/` folder, and Eject or
+  Use card. The store's: each app's records, the card copy, the memo
+  partition's use, the newest snapshot, Import… and Restore…, and
   Restart…, which restarts the device after an alert. See
-  [sd-card.md](sd-card.md).
+  [sd-card.md](sd-card.md) and [storage.md](storage.md).
 - **Preferences > Keyboard.** Two rows for the keyboard
   ([memos.md](memos.md)): Layout, QWERTY (the default) or Alphabetical, and
   Show lowercase letters, Off or On (Off by default: the keys show

@@ -216,6 +216,7 @@ class App {
   Refresh followOp();
   Refresh opAlert(const store::Backups& b);
   void leaveSnapshots();
+  void dropImportQuestion();
   Refresh openBusy(const char* title, const char* text);
   Refresh tapPrefs(int x, int y);
   Refresh tapOverlay(int x, int y);

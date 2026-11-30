@@ -16,6 +16,10 @@ the code is built so that it cannot break them by accident:
   reads. Test card writes one file inside that folder and deletes it. The
   card copy writes and removes only its own record files there, files that
   begin with its header ([storage.md](storage.md#on-the-card-one-text-file-per-record)).
+  The store writes `store.txt` there once, and snapshots in `backups/`,
+  and pruning removes only files of its own, by their first line
+  ([storage.md](storage.md#snapshots)). Import writes our header into a
+  file a person put there and renames it, and deletes nothing.
   Every path the code writes is built from one constant (`storage::kCardFolder`),
   and the device driver refuses any other path (`cardPath()` in
   `sdmmc_card.cpp`). The host tests and the simulator count any request
@@ -169,8 +173,11 @@ same limit.
 
 ## Preferences > Storage
 
-The fourth panel, after General, Buttons and Text. Rows of a label and a
-value, like the other panels; rows that do not apply are left out.
+The last panel, after Keyboard. Rows of a label and a value, like the
+other panels; rows that do not apply are left out. It has two pages: the
+card's, described here, and the store's: each app's records, the card
+copy, the internal flash, the newest snapshot, Import…, Restore… and
+Restart… ([storage.md](storage.md#preferences--storage)).
 
 - **Card:** Ready, No card, Not usable, or Slot failed. Then **Format**,
   **Size** and **Free** for a mounted card. For a card that is not usable,
@@ -198,7 +205,12 @@ value, like the other panels; rows that do not apply are left out.
   `delete`. The write time covers create, write, flush and close; the read
   time open, read and close. Each test file's bytes differ, so a stale copy
   cannot pass. Test card blocks the screen until it is done.
-- **Restart…:** restarts the device, after an alert: "Restart the device?
+- **Eject**, beside Test card while a card is in use, or **Use card** when
+  none is: Eject stops the card copy after the file in hand, writes its
+  marks, unmounts the card and turns its power off; the panel says it is
+  safe to remove. Use card checks it again
+  ([storage.md](storage.md#eject-and-use-card)).
+- **Restart…** (on the store's page): restarts the device, after an alert: "Restart the device?
   The clock goes back to the time last set." Restart or Cancel. Nothing
   else is lost: settings are saved when they change, and memos when they
   are left. The firmware lets the panel finish showing the alert closed,
@@ -216,6 +228,8 @@ Sizes on screen are in binary units (1 GB = 2^30 bytes), so a card sold as
 | FAT32 card, after Test card | exFAT card | No card | Restart… |
 |---|---|---|---|
 | ![](screens/storage-fat32-tested.png) | ![](screens/storage-exfat.png) | ![](screens/storage-none.png) | ![](screens/storage-restart-alert.png) |
+
+The store's page is in [storage.md](storage.md#preferences--storage).
 
 These are the host tests' renders over the model card (`ui-mono-storage-*.png`
 from `scripts/host_test.sh`), so the speeds are made up.

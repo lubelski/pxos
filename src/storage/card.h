@@ -93,8 +93,8 @@ class CardDriver {
   // A file's size, without reading it. False when it is missing or is a
   // folder.
   virtual bool fileSize(const char* path, size_t& bytes) = 0;
-  // The first `max` bytes of a file, or all of it when it is shorter.
-  // False when it is missing or does not read.
+  // The first `max` bytes of a file (`max` at most 4096), or all of it
+  // when it is shorter. False when it is missing or does not read.
   virtual bool readStart(const char* path, std::vector<uint8_t>& out, size_t max) = 0;
   // Renames a file to a name that is not taken. Both paths inside
   // kCardFolder.

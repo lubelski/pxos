@@ -681,6 +681,7 @@ Refresh App::goHome() {
   }
   leaveMemo();
   leaveSnapshots();
+  dropImportQuestion();
   overlay_ = Overlay::None;
   screen_ = Screen::Launcher;
   pressedCell_ = -1;
@@ -2407,6 +2408,7 @@ void App::drawConfirm(Surface& s, const char* title, const char* question, const
 void App::sleep(uint32_t nowMs, int batteryPercent) {
   nowMs_ = nowMs;
   pressedCell_ = -1;
+  dropImportQuestion();
   if (overlay_ != Overlay::None) closeOverlay("sleep");
   // Saved as Done saves it; the memo stays open, reading. A memo that
   // could not be saved keeps its alert, which shows after a light sleep.
@@ -2731,6 +2733,12 @@ Refresh App::opAlert(const store::Backups& b) {
   body += snap;
   if (!o.stored) body += " Not all of it was saved.";
   return openAlert("Import", "Import done", body.c_str());
+}
+
+// Import's question closed without an answer (Home, sleep): its plan goes.
+void App::dropImportQuestion() {
+  if (overlay_ != Overlay::ConfirmImport) return;
+  if (store::Backups* b = storage_ ? storage_->backups() : nullptr) b->dismiss();
 }
 
 void App::leaveSnapshots() {

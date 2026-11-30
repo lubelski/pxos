@@ -11,11 +11,13 @@ Preferences app, built from the project's Figma design
 typed on a docked on-screen keyboard ([docs/memos.md](docs/memos.md)),
 kept in the record store every app will use: one file per app in the
 device's flash, and a plain-text copy of every record on the microSD card
-that any computer can read ([docs/storage.md](docs/storage.md)). Preferences > Storage takes a first,
+that any computer can read, with snapshots of the store on the card,
+Import of edits made on a computer, and Restore
+([docs/storage.md](docs/storage.md)). Preferences > Storage takes a first,
 careful look at the microSD card: the boot check only reads, Test card
 writes one file in the project's own folder and deletes it, and nothing
 formats the card
-([docs/sd-card.md](docs/sd-card.md)), and has Restart. The screen can be held
+([docs/sd-card.md](docs/sd-card.md)), and has Eject, Use card and Restart. The screen can be held
 upright or turned a quarter either way, with the device bar down the side
 ([docs/orientation.md](docs/orientation.md)). The other apps are placeholders for now. The portrait touch probe from bring-up
 ([docs/touch-probe.md](docs/touch-probe.md)) still builds as its own
