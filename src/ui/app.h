@@ -136,8 +136,10 @@ class App {
   // they change, memos when they are left.
   bool restartRequested() const { return restartRequested_; }
   // What Preferences > Storage shows has changed (the card copy moved on,
-  // or a check found the card in or out). Asks for a fast refresh when the
-  // panel is on screen with nothing over it, else None.
+  // a check found the card in or out, or a snapshot, Import or Restore
+  // moved on). Import and Restore go on to their next screen or alert
+  // here. Otherwise asks for a fast refresh when the panel is on screen
+  // with nothing over it, else None.
   Refresh storageChanged();
 
   // --- Sleep (docs/power.md) ---
@@ -162,8 +164,12 @@ class App {
   void restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs);
 
  private:
-  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder };
-  enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart };
+  // Snapshots: Restore's list, from Preferences > Storage.
+  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots };
+  // Busy: Import or Restore at work, with no button.
+  enum class Overlay : uint8_t {
+    None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart, Busy, ConfirmImport, ConfirmRestore,
+  };
   enum class PopupKind : uint8_t {
     Category, PrefsPanel, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
   };
@@ -199,6 +205,18 @@ class App {
   Refresh tapMemoView(int x, int y);
   Refresh tapConfirmDelete(int x, int y);
   Refresh tapConfirmRestart(int x, int y);
+  Refresh tapConfirmImport(int x, int y);
+  Refresh tapConfirmRestore(int x, int y);
+  Refresh tapSnapshots(int x, int y);
+  Refresh tapStorage(int x, int y);
+  // Import and Restore (store/backups.h): what the App waits for, and the
+  // screen or alert each step of theirs leads to.
+  enum class Waiting : uint8_t { None, List, Scan, Import, Restore };
+  Refresh startOp(Waiting w);
+  Refresh followOp();
+  Refresh opAlert(const store::Backups& b);
+  void leaveSnapshots();
+  Refresh openBusy(const char* title, const char* text);
   Refresh tapPrefs(int x, int y);
   Refresh tapOverlay(int x, int y);
   Refresh tapSetTime(int x, int y);
@@ -244,8 +262,8 @@ class App {
   Point overlayShift() const;
   // Preferences' panels keep their upright layout, 480 px wide, drawn this
   // far across: centered in the area. Taller than the area, they show
-  // through a window from the title row down, scrolled to their top or
-  // their bottom, as above the keyboard.
+  // through a window from the title row down, a page at a time, as above
+  // the keyboard.
   int prefsDx() const { return (area().w - kScreenW) / 2; }
   int prefsWindowBottom() const { return contentBottom(); }
   int prefsPanelBottom() const;
@@ -260,6 +278,12 @@ class App {
   int scrollBottom() const;
   int prefsPages() const;
   int prefsShift() const;
+  // True when the Storage panel pages by its two parts, the card and the
+  // store: its window holds each one whole (upright, the keyboard closed).
+  // Otherwise it scrolls as the other panels do, a window less a row a
+  // page.
+  bool storagePaged() const;
+  int snapshotRowsPerPage() const;
   // The Buttons panel's rows: Bar slots, then each control shown.
   // Returns the count; `controls` gets -1 for the Bar slots row.
   int buttonRows(int controls[kControlCount + 1]) const;
@@ -276,6 +300,12 @@ class App {
   // The Delete and Restart alerts: a question mark, a question, the
   // action as the main button and Cancel beside it.
   void drawConfirm(Surface& s, const char* title, const char* question, const char* action) const;
+  // Import's and Restore's questions: taller, and Restore's with a
+  // checkbox for the settings.
+  void drawQuestion(Surface& s, const char* title, const std::string& question, const char* action,
+                    const char* checkbox, bool checked) const;
+  void drawSnapshots(Surface& s) const;
+  void drawBusy(Surface& s) const;
   void drawPrefs(Surface& s, const DateTime& now) const;
   void drawStorage(Surface& s) const;
   void drawPlaceholder(Surface& s) const;
@@ -367,8 +397,16 @@ class App {
   int editField_ = 0;
 
   char alertTitle_[32] = "";
-  const char* alertHeadline_ = "";
-  const char* alertBody_ = "";
+  std::string alertHeadline_;
+  std::string alertBody_;
+  // Busy: Import or Restore at work.
+  char busyTitle_[16] = "";
+  const char* busyText_ = "";
+  Waiting waiting_ = Waiting::None;
+  Waiting lastOp_ = Waiting::None;  // the last one started, for its alert
+  int snapshotsPage_ = 0;
+  int restoreIndex_ = 0;          // the snapshot asked about, in the list
+  bool restoreSettings_ = false;  // its checkbox
 
   bool restartRequested_ = false;
 

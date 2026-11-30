@@ -76,20 +76,42 @@ constexpr int kPreviewRuleY = 414;
 constexpr int kPreviewTop = 424;
 constexpr int kPreviewLeft = (kScreenW - 4 * kCellW) / 2;
 constexpr AppId kPreviewApps[4] = {AppId::Calendar, AppId::Security, AppId::Weather, AppId::WorldClock};
-// The Storage panel: rows of a label and a value, 52 px apart. The card's
-// four (Card, Format, Size, Free), a rule, the record store's (each app's
-// records, the card copy, the internal flash's use), then the last Test
-// card's three (Last test, Write, Read), and the buttons.
+// The Storage panel, in two parts, a page each (rows of a label and a
+// value, 52 px apart). The card: its four rows (Card, Format, Size,
+// Free), the last Test card's three (Last test, Write, Read), and Test card
+// beside Eject (Use card when no card is in use). Under a rule, the store:
+// each app's records, the card copy, the internal flash's use and the
+// newest snapshot, then Import and Restore, and Restart. With the keyboard
+// open, the panel scrolls through its window as the others do.
 constexpr int kStorageRowTop[4] = {76, 128, 180, 232};
-constexpr int kStorageRuleY = 288;
-// Under the rule: each app's records, the card copy, and the internal
-// flash's use; then the last Test card's rows.
-constexpr int kStoreRowTop = 304;
+constexpr int kTestRowTop[3] = {284, 336, 388};
+constexpr Rect kTestCardButton = {16, 448, 170, 56};
+constexpr Rect kEjectButton = {202, 448, 150, 56};
+constexpr int kStorageRuleY = 528;
+constexpr int kStoreRowTop = 544;
 constexpr int kStoreRowStep = 52;
 constexpr int kStoreAppRows = 2;  // apps with records shown; Memos only for now
-constexpr int kTestRowTop[3] = {484, 536, 588};
-constexpr Rect kTestCardButton = {16, 648, 170, 56};
-constexpr Rect kRestartButton = {202, 648, 150, 56};
+// The store's page, with the keyboard closed, shows the panel from its
+// first row as the card's page shows its own.
+constexpr int kStoreShift = kStoreRowTop - kStorageRowTop[0];
+// Under the store's rows: Import and Restore, then Restart.
+constexpr int kStoreButtonsGap = 20;
+constexpr int kImportW = 150, kRestoreW = 160, kRestartW = 150;
+// Restore's list of snapshots: rows as the memo list's.
+constexpr int kSnapshotNumberRight = 92;
+constexpr int kSnapshotDateLeft = 116;
+constexpr int kSnapshotCountInset = 40;  // from the area's right edge
+constexpr int kSnapshotsCancelW = 150;
+// Import's and Restore's alert while they work: no button.
+constexpr Rect kBusy = {8, 330, 464, 220};
+// Import's and Restore's questions: a taller alert than Delete's, with
+// Restore's settings checkbox above its buttons.
+constexpr Rect kQuestion = {8, 190, 464, 440};
+constexpr int kQuestionTextTop = 282;
+constexpr Rect kQuestionCheck = {32, 470, 40, 40};
+constexpr Rect kQuestionCheckRow = {24, 462, 432, 56};
+constexpr Rect kQuestionAction = {32, 544, 150, 56};
+constexpr Rect kQuestionCancel = {198, 544, 150, 56};
 
 // Set Time and Set Date dialogs share a frame, spinners and buttons.
 constexpr Rect kDialog = {8, 300, 464, 412};
@@ -162,8 +184,9 @@ constexpr const char* kMonths[12] = {"January", "February", "March",     "April"
                                      "July",    "August",   "September", "October", "November", "December"};
 
 constexpr const char* kNotImplemented = "Not implemented";
-constexpr const char* kOverlayNames[] = {"none",     "menu",  "popup",          "set_time",
-                                         "set_date", "alert", "confirm_delete", "confirm_restart"};
+constexpr const char* kOverlayNames[] = {"none",          "menu",           "popup",          "set_time",
+                                         "set_date",      "alert",          "confirm_delete", "confirm_restart",
+                                         "busy",          "confirm_import", "confirm_restore"};
 
 // The memo's first line, cut with an ellipsis to fit `width`.
 std::string titleLine(const Font& f, const std::string& text, int width) {
@@ -210,6 +233,76 @@ void spinners(Surface& s) {
 void valueBox(Surface& s, const Rect& r, const Font& f, int textTop, const char* text, bool selected) {
   if (selected) s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), kBlack);
   s.textCentered(f, r.x, r.w, textTop, text, selected ? kWhite : kBlack);
+}
+
+// "1 memo", "3 memos": the app's noun for `n` records, or "records".
+std::string recordsWord(const store::Backups& b, int n) {
+  const bool one = b.apps() == 1;
+  const char* noun = one ? (n == 1 ? b.rules(0).one : b.rules(0).many) : (n == 1 ? "record" : "records");
+  return noun;
+}
+
+// "Skipped 3: 2 too large, 1 not text." or "".
+std::string skippedSummary(const std::vector<std::pair<std::string, store::Skip>>& skipped) {
+  if (skipped.empty()) return "";
+  std::string out = "Skipped " + std::to_string(skipped.size()) + ":";
+  int kinds = 0;
+  for (int k = 0; k < store::kSkipKinds; ++k)
+    for (const auto& sk : skipped)
+      if (static_cast<int>(sk.second) == k) {
+        ++kinds;
+        break;
+      }
+  bool first = true;
+  for (int k = 0; k < store::kSkipKinds; ++k) {
+    int n = 0;
+    for (const auto& sk : skipped) n += static_cast<int>(sk.second) == k ? 1 : 0;
+    if (!n) continue;
+    out += first ? " " : ", ";
+    if (kinds > 1) out += std::to_string(n) + " ";
+    out += store::skipWords(static_cast<store::Skip>(k));
+    first = false;
+  }
+  return out + ".";
+}
+
+std::string importQuestion(const store::Backups& b) {
+  const int changed = b.importChanged(), added = b.importAdded();
+  const std::string noun = recordsWord(b, changed + added);
+  std::string q = "Import ";
+  if (changed && added) {
+    q += std::to_string(changed) + " changed and " + std::to_string(added) + " new " + noun + "?";
+  } else if (changed) {
+    q += std::to_string(changed) + " changed " + noun + "?";
+  } else {
+    q += std::to_string(added) + " new " + noun + "?";
+  }
+  q += " A snapshot is taken first.";
+  const int skipped = b.importSkipped();
+  if (skipped) q += " " + std::to_string(skipped) + (skipped == 1 ? " file is" : " files are") + " skipped.";
+  return q;
+}
+
+std::string snapshotName(const store::SnapshotInfo& info) {
+  char buf[48];
+  std::snprintf(buf, sizeof(buf), "%04u", static_cast<unsigned>(info.number));
+  return buf;
+}
+
+std::string restoreQuestion(const store::Backups& b, int index) {
+  if (index < 0 || index >= static_cast<int>(b.snapshots().size())) return "";
+  const store::SnapshotInfo& info = b.snapshots()[static_cast<size_t>(index)];
+  std::string q = "Restore snapshot " + snapshotName(info);
+  if (info.taken != store::kNoTime) {
+    char date[16];
+    formatDate(fromSeconds(info.taken), date, sizeof(date));
+    q += std::string(" of ") + date;
+  }
+  const std::string many = b.apps() == 1 ? b.rules(0).many : "records";
+  std::string cap = many;
+  if (!cap.empty() && cap[0] >= 'a' && cap[0] <= 'z') cap[0] = static_cast<char>(cap[0] - 'a' + 'A');
+  q += "? " + cap + " not in it are removed; a snapshot taken first keeps them.";
+  return q;
 }
 
 }  // namespace
@@ -345,6 +438,9 @@ void App::describe(char* out, size_t len) const {
     case Screen::Placeholder:
       std::snprintf(screen, sizeof(screen), "app:%s", appName(placeholder_));
       break;
+    case Screen::Snapshots:
+      std::snprintf(screen, sizeof(screen), "restore");
+      break;
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
@@ -369,6 +465,11 @@ int App::pageCount() const {
       return kbOpen_ ? 1 : memoPages();
     case Screen::Prefs:
       return prefsPages();
+    case Screen::Snapshots: {
+      const store::Backups* b = storage_ ? storage_->backups() : nullptr;
+      const int n = b ? static_cast<int>(b->snapshots().size()) : 0;
+      return std::max(1, (n + snapshotRowsPerPage() - 1) / snapshotRowsPerPage());
+    }
     default:
       return 1;
   }
@@ -384,6 +485,8 @@ int App::currentPage() const {
       return kbOpen_ ? 0 : viewPage_;
     case Screen::Prefs:
       return prefsPage_;
+    case Screen::Snapshots:
+      return snapshotsPage_;
     default:
       return 0;
   }
@@ -444,17 +547,48 @@ int App::scrollBottom() const {
   return screen_ == Screen::Memos ? buttonsTop() + 2 : kbRuleY();
 }
 
+int App::snapshotRowsPerPage() const { return listRowsPerPage(); }
+
 int App::prefsPanelBottom() const {
-  return prefsPanel_ == PrefsPanel::General    ? kOrientationTop + 56
-         : prefsPanel_ == PrefsPanel::Keyboard ? kLowercaseTop + 56
-                                               : kPrefsBottom;
+  switch (prefsPanel_) {
+    case PrefsPanel::General:
+      return kOrientationTop + 56;
+    case PrefsPanel::Keyboard:
+      return kLowercaseTop + 56;
+    case PrefsPanel::Storage: {
+      Storage::AppRecords apps[kStoreAppRows];
+      const int napps = storage_ ? std::max(1, storage_->appRecords(apps, kStoreAppRows)) : 1;
+      const int buttons = kStoreRowTop + (napps + 3) * kStoreRowStep + kStoreButtonsGap;
+      return buttons + 72 + 56 + 8;
+    }
+    default:
+      return kPrefsBottom;
+  }
 }
 
-int App::prefsPages() const { return prefsPanelBottom() > prefsWindowBottom() ? 2 : 1; }
+// The Storage panel pages by its two parts, the card and the store, when
+// its window holds each one whole: upright, with the keyboard closed.
+bool App::storagePaged() const {
+  return prefsPanel_ == PrefsPanel::Storage && kStorageRuleY <= prefsWindowBottom() &&
+         prefsPanelBottom() - kStoreShift <= prefsWindowBottom();
+}
+
+// A panel taller than its window pages: each page moves it up by the
+// window less one row, and the last shows its bottom.
+int App::prefsPages() const {
+  if (storagePaged()) return 2;
+  const int over = prefsPanelBottom() - prefsWindowBottom();
+  if (over <= 0) return 1;
+  const int step = prefsWindowBottom() - kPrefsWindowTop - kStoreRowStep;
+  return 1 + (over + step - 1) / step;
+}
 
 int App::prefsShift() const {
   if (screen_ != Screen::Prefs || prefsPage_ == 0) return 0;
-  return prefsPanelBottom() - prefsWindowBottom();
+  if (storagePaged()) return kStoreShift;
+  const int over = std::max(0, prefsPanelBottom() - prefsWindowBottom());
+  const int step = prefsWindowBottom() - kPrefsWindowTop - kStoreRowStep;
+  return std::min(prefsPage_ * step, over);
 }
 
 Point App::dialogShift(const Rect& r) const {
@@ -472,6 +606,11 @@ Point App::overlayShift() const {
     case Overlay::ConfirmDelete:
     case Overlay::ConfirmRestart:
       return dialogShift(kConfirm);
+    case Overlay::Busy:
+      return dialogShift(kBusy);
+    case Overlay::ConfirmImport:
+    case Overlay::ConfirmRestore:
+      return dialogShift(kQuestion);
     default:
       return {0, 0};
   }
@@ -499,6 +638,8 @@ const char* App::screenTitle() const {
       return "Preferences";
     case Screen::Placeholder:
       return appName(placeholder_);
+    case Screen::Snapshots:
+      return "Restore";
   }
   return "";
 }
@@ -518,6 +659,7 @@ const chrome::Menu* App::menus(int& count) const {
       count = 1;
       return kPrefsMenus;
     case Screen::Placeholder:
+    case Screen::Snapshots:
       count = 1;
       return kAppMenus;
   }
@@ -526,6 +668,11 @@ const chrome::Menu* App::menus(int& count) const {
 }
 
 Refresh App::goHome() {
+  if (overlay_ == Overlay::Busy) {
+    // Import or Restore at work: it ends with its own alert.
+    log("ui: home busy");
+    return Refresh::None;
+  }
   const bool hadOverlay = overlay_ != Overlay::None;
   const bool leavingApp = screen_ != Screen::Launcher;
   if (!hadOverlay && !leavingApp) {
@@ -533,6 +680,7 @@ Refresh App::goHome() {
     return Refresh::None;
   }
   leaveMemo();
+  leaveSnapshots();
   overlay_ = Overlay::None;
   screen_ = Screen::Launcher;
   pressedCell_ = -1;
@@ -565,6 +713,7 @@ Refresh App::page(int delta) {
   if (screen_ == Screen::Memos) memosPage_ = next;
   if (screen_ == Screen::MemoView) viewPage_ = next;
   if (screen_ == Screen::Prefs) prefsPage_ = next;
+  if (screen_ == Screen::Snapshots) snapshotsPage_ = next;
   log("ui: page to=%d/%d", next + 1, pageCount());
   return Refresh::Fast;
 }
@@ -674,8 +823,9 @@ Refresh App::menuItem(int menu, int item) {
   overlay_ = Overlay::None;
   if (std::strcmp(name, "Preferences") == 0) {
     // Preferences from another app leaves that app: a full refresh.
-    const bool leavingApp = screen_ != Screen::Launcher && screen_ != Screen::Prefs;
+    const bool leavingApp = screen_ != Screen::Launcher && screen_ != Screen::Prefs && screen_ != Screen::Snapshots;
     leaveMemo();
+    leaveSnapshots();
     openApp(AppId::Prefs);
     if (leavingApp) return fullRefresh();
   } else if (std::strcmp(name, "New Memo") == 0) {
@@ -863,7 +1013,10 @@ Refresh App::noteRefresh(Refresh r) {
 }
 
 Refresh App::storageChanged() {
-  if (asleep_ || screen_ != Screen::Prefs || prefsPanel_ != PrefsPanel::Storage || overlay_ != Overlay::None)
+  if (asleep_) return Refresh::None;
+  const Refresh op = followOp();
+  if (op != Refresh::None) return noteRefresh(op);
+  if (screen_ != Screen::Prefs || prefsPanel_ != PrefsPanel::Storage || overlay_ != Overlay::None)
     return Refresh::None;
   log("ui: storage changed");
   return noteRefresh(Refresh::Fast);
@@ -955,7 +1108,7 @@ Refresh App::tapScreen(int x, int y) {
   const Rect tab = {0, 0, chrome::titleTabWidth(title ? title : time), chrome::kTitleH};
   if (tab.contains(x, y)) return toggleMenu();
 
-  if (screen_ != Screen::Placeholder) {
+  if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots) {
     const char* value = screen_ == Screen::Prefs ? kPrefsPanel[static_cast<int>(prefsPanel_)] : kCategories[0];
     const Rect picker = chrome::titlePickerRect(value, area());
     if (picker.contains(x, y)) {
@@ -987,6 +1140,8 @@ Refresh App::tapScreen(int x, int y) {
       return tapPrefs(x - prefsDx(), y + prefsShift());
     case Screen::Placeholder:
       return Refresh::None;
+    case Screen::Snapshots:
+      return tapSnapshots(x, y);
   }
   return Refresh::None;
 }
@@ -1050,17 +1205,7 @@ Refresh App::tapPrefs(int x, int y) {
       return openPopup(PopupKind::Orientation, 0, formAnchor(kLabelRight + 48, kOrientationTop));
     return Refresh::None;
   }
-  if (prefsPanel_ == PrefsPanel::Storage) {
-    if (kRestartButton.contains(x, y)) {
-      overlay_ = Overlay::ConfirmRestart;
-      log("ui: alert open title=\"Restart\"");
-      return Refresh::Fast;
-    }
-    if (!kTestCardButton.contains(x, y) || !storage_) return Refresh::None;
-    log("ui: storage test_card");
-    storage_->testCard();
-    return Refresh::Fast;
-  }
+  if (prefsPanel_ == PrefsPanel::Storage) return tapStorage(x, y);
   if (prefsPanel_ == PrefsPanel::Keyboard) {
     const int right = lowercaseLabelRight();
     if (chrome::pickerRowRect(kLabelRight, kKeyboardLayoutTop, keyboardLayoutName(settings_.keyboardLayout))
@@ -1150,6 +1295,12 @@ Refresh App::tapOverlay(int x, int y) {
       return tapConfirmDelete(x, y);
     case Overlay::ConfirmRestart:
       return tapConfirmRestart(x, y);
+    case Overlay::ConfirmImport:
+      return tapConfirmImport(x, y);
+    case Overlay::ConfirmRestore:
+      return tapConfirmRestore(x, y);
+    case Overlay::Busy:
+      return Refresh::None;  // no button: it ends with its own alert
     case Overlay::None:
       break;
   }
@@ -1321,22 +1472,29 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::MemoView:
       drawMemoView(s);
       break;
-    case Screen::Prefs:
+    case Screen::Prefs: {
       // Shifted across to the area's middle, and when scrolled, the panel's
-      // lower part between the title row and the window's bottom.
+      // lower part between the title row and the window's bottom. The
+      // Storage panel's first page ends at its rule.
       s.setShiftX(ar.x + prefsDx());
-      if (prefsShift() > 0) {
-        s.setClip(intersect(aboveOnScreen,
-                            {ar.x, ar.y + kPrefsWindowTop, sz.w, prefsWindowBottom() - kPrefsWindowTop}));
-        s.setShiftY(ar.y - prefsShift());
+      const int shift = prefsShift();
+      const int bottom = storagePaged() && prefsPage_ == 0 ? kStorageRuleY : prefsWindowBottom();
+      if (shift > 0 || bottom < prefsWindowBottom()) {
+        const int top = shift > 0 ? kPrefsWindowTop : 0;
+        s.setClip(intersect(aboveOnScreen, {ar.x, ar.y + top, sz.w, bottom - top}));
+        s.setShiftY(ar.y - shift);
       }
       drawPrefs(s, now);
       s.setShiftX(ar.x);
       s.setShiftY(ar.y);
       s.setClip(aboveOnScreen);
       break;
+    }
     case Screen::Placeholder:
       drawPlaceholder(s);
+      break;
+    case Screen::Snapshots:
+      drawSnapshots(s);
       break;
   }
   if (pageCount() > 1 && screen_ != Screen::MemoView)
@@ -1357,7 +1515,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   }
   if (screen_ == Screen::Prefs) {
     chrome::titlePicker(s, kPrefsPanel[static_cast<int>(prefsPanel_)], sz);
-  } else if (screen_ != Screen::Placeholder) {
+  } else if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots) {
     chrome::titlePicker(s, kCategories[0], sz);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -1457,9 +1615,13 @@ void App::drawStorage(Surface& s) const {
   static const storage::CardTest kNoTest;
   const storage::CardStatus& c = storage_ ? storage_->card() : kNoStatus;
   const storage::CardTest& t = storage_ ? storage_->lastCardTest() : kNoTest;
+  const bool ejected = storage_ && storage_->ejected();
+  const bool other = storage_ && storage_->otherDevice();
   char buf[32];
 
-  const char* state = !c.checked                                  ? "Not checked"
+  // The card.
+  const char* state = ejected                                     ? "Ejected"
+                      : !c.checked                                ? "Not checked"
                       : c.mounted                                 ? "Ready"
                       : std::strcmp(c.reason, "host_failed") == 0 ? "Slot failed"
                       : !c.present                                ? "No card"
@@ -1467,40 +1629,63 @@ void App::drawStorage(Surface& s) const {
   // The card's rows, one under another; rows that do not apply are left out.
   int row = 0;
   chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Card:", state);
-  if (c.present && c.fs != storage::FsType::None && c.fs != storage::FsType::Unknown)
-    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Format:", storage::fsTypeName(c.fs));
-  if (c.mounted) {
-    // A check that ran out of time before the free-space count leaves both
-    // at 0 (storage::kCheckLimitMs); Test card counts them again.
-    const bool known = c.sizeBytes > 0;
-    if (known) storage::formatBytes(c.sizeBytes, buf, sizeof(buf));
-    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Size:", known ? buf : "Not read");
-    if (known) storage::formatBytes(c.freeBytes, buf, sizeof(buf));
-    chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Free:", known ? buf : "Not read");
-  } else if (c.present) {
-    if (c.cardBytes) {
-      storage::formatBytes(c.cardBytes, buf, sizeof(buf));
-      chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Size:", buf);
+  if (ejected) {
+    s.text(fonts::kRegular26, 24, kStorageRowTop[row], "Safe to remove the card.", kBlack);
+  } else {
+    if (c.present && c.fs != storage::FsType::None && c.fs != storage::FsType::Unknown)
+      chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Format:", storage::fsTypeName(c.fs));
+    if (c.mounted) {
+      // A check that ran out of time before the free-space count leaves both
+      // at 0 (storage::kCheckLimitMs); Test card counts them again.
+      const bool known = c.sizeBytes > 0;
+      if (known) storage::formatBytes(c.sizeBytes, buf, sizeof(buf));
+      chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Size:", known ? buf : "Not read");
+      if (known) storage::formatBytes(c.freeBytes, buf, sizeof(buf));
+      chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Free:", known ? buf : "Not read");
+    } else if (c.present) {
+      if (c.cardBytes) {
+        storage::formatBytes(c.cardBytes, buf, sizeof(buf));
+        chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Size:", buf);
+      }
+      // Why the card cannot be used, in a line across the panel.
+      static const struct {
+        const char* reason;
+        const char* words;
+      } kWhy[] = {
+          {"read_failed", "The card did not read."},
+          {"no_filesystem", "The card has no file system."},
+          {"exfat_unsupported", "exFAT cards cannot be read yet."},
+          {"ntfs_unsupported", "NTFS cards cannot be read."},
+          {"gpt_unsupported", "GPT cards cannot be read yet."},
+          {"unknown_filesystem", "The file system is unknown."},
+          {"mount_failed", "The FAT volume did not mount."},
+      };
+      for (const auto& w : kWhy)
+        if (std::strcmp(c.reason, w.reason) == 0) s.text(fonts::kRegular26, 24, kStorageRowTop[row], w.words, kBlack);
     }
-    // Why the card cannot be used, in a line across the panel.
-    static const struct {
-      const char* reason;
-      const char* words;
-    } kWhy[] = {
-        {"read_failed", "The card did not read."},
-        {"no_filesystem", "The card has no file system."},
-        {"exfat_unsupported", "exFAT cards cannot be read yet."},
-        {"ntfs_unsupported", "NTFS cards cannot be read."},
-        {"gpt_unsupported", "GPT cards cannot be read yet."},
-        {"unknown_filesystem", "The file system is unknown."},
-        {"mount_failed", "The FAT volume did not mount."},
-    };
-    for (const auto& w : kWhy)
-      if (std::strcmp(c.reason, w.reason) == 0) s.text(fonts::kRegular26, 24, kStorageRowTop[row], w.words, kBlack);
   }
-  s.fill({16, kStorageRuleY, kScreenW - 32, 2}, kBlack);
+  if (!t.ran) {
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Not run");
+  } else if (t.pass) {
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Passed");
+    storage::formatSpeed(t.writeKBps(), buf, sizeof(buf));
+    chrome::valueRow(s, kLabelRight, kTestRowTop[1], "Write:", buf);
+    storage::formatSpeed(t.readKBps(), buf, sizeof(buf));
+    chrome::valueRow(s, kLabelRight, kTestRowTop[2], "Read:", buf);
+  } else if (std::strcmp(t.reason, "no_card") == 0) {
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "No card");
+  } else if (std::strcmp(t.reason, "not_mounted") == 0) {
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Not usable");
+  } else {
+    std::snprintf(buf, sizeof(buf), "Failed: %s", t.reason);
+    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", buf);
+  }
+  chrome::commandButton(s, kTestCardButton, "Test card", false);
+  chrome::commandButton(s, kEjectButton, c.mounted && !ejected ? "Eject" : "Use card", false);
 
-  // The record store: each app's records, the card copy, the flash used.
+  // The store. With the keyboard closed it is a page of its own; with it
+  // open, the panel scrolls, and a rule parts the two.
+  if (kbOpen_) s.fill({16, kStorageRuleY, kScreenW - 32, 2}, kBlack);
   const bool unreadable = storage_ && storage_->internalUnreadable();
   int top = kStoreRowTop;
   Storage::AppRecords apps[kStoreAppRows];
@@ -1519,6 +1704,8 @@ void App::drawStorage(Surface& s) const {
   const int waiting = storage_ ? storage_->cardCopyWaiting() : -1;
   if (unreadable || waiting < 0) {
     std::snprintf(buf, sizeof(buf), "Not available");
+  } else if (other) {
+    std::snprintf(buf, sizeof(buf), "Other device's card");
   } else if (waiting == 0) {
     std::snprintf(buf, sizeof(buf), "Up to date");
   } else {
@@ -1536,25 +1723,31 @@ void App::drawStorage(Surface& s) const {
     std::snprintf(buf, sizeof(buf), "%s", unreadable ? "Can't be read" : "Not available");
   }
   chrome::valueRow(s, kLabelRight, top, "Internal:", buf);
-
-  if (!t.ran) {
-    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Not run");
-  } else if (t.pass) {
-    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Passed");
-    storage::formatSpeed(t.writeKBps(), buf, sizeof(buf));
-    chrome::valueRow(s, kLabelRight, kTestRowTop[1], "Write:", buf);
-    storage::formatSpeed(t.readKBps(), buf, sizeof(buf));
-    chrome::valueRow(s, kLabelRight, kTestRowTop[2], "Read:", buf);
-  } else if (std::strcmp(t.reason, "no_card") == 0) {
-    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "No card");
-  } else if (std::strcmp(t.reason, "not_mounted") == 0) {
-    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", "Not usable");
+  top += kStoreRowStep;
+  // The newest snapshot on the card.
+  const store::Backups* b = storage_ ? storage_->backups() : nullptr;
+  if (!b || unreadable) {
+    std::snprintf(buf, sizeof(buf), "Not available");
+  } else if (ejected || !c.mounted) {
+    std::snprintf(buf, sizeof(buf), "No card");
+  } else if (other) {
+    std::snprintf(buf, sizeof(buf), "Not read");
+  } else if (b->newestState() == store::Backups::Newest::Unknown) {
+    std::snprintf(buf, sizeof(buf), "Not read yet");
+  } else if (b->newestState() == store::Backups::Newest::None) {
+    std::snprintf(buf, sizeof(buf), "None yet");
+  } else if (b->newest().taken == store::kNoTime) {
+    std::snprintf(buf, sizeof(buf), "%04u", static_cast<unsigned>(b->newest().number));
   } else {
-    std::snprintf(buf, sizeof(buf), "Failed: %s", t.reason);
-    chrome::valueRow(s, kLabelRight, kTestRowTop[0], "Last test:", buf);
+    char date[16];
+    formatDate(fromSeconds(b->newest().taken), date, sizeof(date));
+    std::snprintf(buf, sizeof(buf), "%04u, %s", static_cast<unsigned>(b->newest().number), date);
   }
-  chrome::commandButton(s, kTestCardButton, "Test card", false);
-  chrome::commandButton(s, kRestartButton, "Restart…", false);
+  chrome::valueRow(s, kLabelRight, top, "Snapshot:", buf);
+  top += kStoreRowStep + kStoreButtonsGap;
+  chrome::commandButton(s, {16, top, kImportW, 56}, "Import…", false);
+  chrome::commandButton(s, {16 + kImportW + 16, top, kRestoreW, 56}, "Restore…", false);
+  chrome::commandButton(s, {16, top + 72, kRestartW, 56}, "Restart…", false);
 }
 
 void App::drawPlaceholder(Surface& s) const {
@@ -1597,6 +1790,21 @@ void App::drawOverlay(Surface& s) const {
     case Overlay::ConfirmRestart:
       drawConfirm(s, "Restart", "Restart the device? The clock goes back to the time last set.", "Restart");
       return;
+    case Overlay::Busy:
+      drawBusy(s);
+      return;
+    case Overlay::ConfirmImport:
+    case Overlay::ConfirmRestore: {
+      const store::Backups* b = storage_ ? storage_->backups() : nullptr;
+      if (!b) return;
+      if (overlay_ == Overlay::ConfirmImport) {
+        drawQuestion(s, "Import", importQuestion(*b), "Import", nullptr, false);
+      } else {
+        drawQuestion(s, "Restore", restoreQuestion(*b, restoreIndex_), "Restore", "Restore settings too",
+                     restoreSettings_);
+      }
+      return;
+    }
   }
 }
 
@@ -1649,8 +1857,20 @@ void App::drawSetDate(Surface& s) const {
 void App::drawAlert(Surface& s) const {
   chrome::dialogFrame(s, kAlert, alertTitle_);
   s.dashedRect({32, 440, 416, 160}, 3, 9, 6, kBlack);
-  s.textCentered(fonts::kBold28, 32, 416, 476, alertHeadline_, kBlack);
-  s.textCentered(fonts::kRegular20, 32, 416, 534, alertBody_, kBlack);
+  // A body of more than one line moves up, the headline with it, by half
+  // a line for each line more.
+  std::vector<TextLine> lines;
+  wrapText(fonts::kRegular20, alertBody_, 392, lines);
+  const int n = std::min<int>(3, static_cast<int>(lines.size()));
+  const int lh = fonts::kRegular20.lineHeight;
+  const int up = (n - 1) * lh / 2;
+  s.textCentered(fonts::kBold28, 32, 416, 476 - up, alertHeadline_.c_str(), kBlack);
+  for (int i = 0; i < n; ++i) {
+    const TextLine& l = lines[static_cast<size_t>(i)];
+    std::string t = alertBody_.substr(static_cast<size_t>(l.start), static_cast<size_t>(l.end - l.start));
+    while (!t.empty() && t.back() == ' ') t.pop_back();
+    s.textCentered(fonts::kRegular20, 32, 416, 534 - up + i * lh, t.c_str(), kBlack);
+  }
   chrome::commandButton(s, kAlertDone, "Done", true);
 }
 
@@ -1787,9 +2007,11 @@ void App::setKeyboardOpen(bool open) {
   // holds that item in the new layout.
   const int firstApp = launcherPage_ * launcherPerPage();
   const int firstMemo = memosPage_ * listRowsPerPage();
+  const int firstSnapshot = snapshotsPage_ * snapshotRowsPerPage();
   kbOpen_ = open;
   launcherPage_ = firstApp / launcherPerPage();
   memosPage_ = firstMemo / listRowsPerPage();
+  snapshotsPage_ = firstSnapshot / snapshotRowsPerPage();
   prefsPage_ = 0;
 }
 
@@ -1819,6 +2041,7 @@ Refresh App::turnTo(Orientation o, const char* why) {
   // width), as setKeyboardOpen() does.
   const int firstApp = launcherPage_ * launcherPerPage();
   const int firstMemo = memosPage_ * listRowsPerPage();
+  const int firstSnapshot = snapshotsPage_ * snapshotRowsPerPage();
   const int firstText = screen_ == Screen::MemoView ? firstShownOffset() : 0;
   if (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup) {
     log("ui: close overlay=%s why=%s", kOverlayNames[static_cast<int>(overlay_)], why);
@@ -1830,6 +2053,7 @@ Refresh App::turnTo(Orientation o, const char* why) {
   if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
   launcherPage_ = firstApp / launcherPerPage();
   memosPage_ = firstMemo / listRowsPerPage();
+  snapshotsPage_ = firstSnapshot / snapshotRowsPerPage();
   prefsPage_ = 0;
   if (screen_ == Screen::MemoView) showFromOffset(firstText);
   pressedCell_ = -1;
@@ -2254,6 +2478,11 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       screen_ = Screen::Placeholder;
       placeholder_ = r.placeholder < kAppCount ? static_cast<AppId>(r.placeholder) : AppId::Calc;
       break;
+    case Screen::Snapshots:
+      // Restore's list is read from the card again: back to the panel.
+      screen_ = Screen::Prefs;
+      prefsPanel_ = PrefsPanel::Storage;
+      break;
   }
   closesSinceFull_ = 0;
   redrawAll_ = true;
@@ -2290,6 +2519,327 @@ void App::drawSleep(Surface& s) const {
   }
   s.fill({120, 600, kScreenW - 240, 2}, kBlack);
   s.textCentered(fonts::kRegular26, 0, kScreenW, 628, "Press the power button to wake.", kBlack);
+}
+
+// --- Preferences > Storage: Eject, Import, Restore ---------------------------
+
+Refresh App::tapStorage(int x, int y) {
+  if (kTestCardButton.contains(x, y)) {
+    if (!storage_) return Refresh::None;
+    log("ui: storage test_card");
+    storage_->testCard();
+    return Refresh::Fast;
+  }
+  if (kEjectButton.contains(x, y)) {
+    if (!storage_) return Refresh::None;
+    if (storage_->card().mounted && !storage_->ejected()) {
+      log("ui: storage eject");
+      storage_->eject();
+    } else {
+      log("ui: storage use_card");
+      storage_->useCard();
+    }
+    return Refresh::Fast;
+  }
+  Storage::AppRecords apps[kStoreAppRows];
+  const int napps = storage_ ? std::max(1, storage_->appRecords(apps, kStoreAppRows)) : 1;
+  const int top = kStoreRowTop + (napps + 3) * kStoreRowStep + kStoreButtonsGap;
+  if (Rect{16, top + 72, kRestartW, 56}.contains(x, y)) {
+    overlay_ = Overlay::ConfirmRestart;
+    log("ui: alert open title=\"Restart\"");
+    return Refresh::Fast;
+  }
+  store::Backups* b = storage_ ? storage_->backups() : nullptr;
+  if (!b) return Refresh::None;
+  if (Rect{16, top, kImportW, 56}.contains(x, y)) {
+    log("ui: storage import");
+    b->dismiss();
+    b->scanImport();
+    return startOp(Waiting::Scan);
+  }
+  if (Rect{16 + kImportW + 16, top, kRestoreW, 56}.contains(x, y)) {
+    log("ui: storage restore");
+    b->dismiss();
+    b->listSnapshots();
+    return startOp(Waiting::List);
+  }
+  return Refresh::None;
+}
+
+Refresh App::openBusy(const char* title, const char* text) {
+  std::snprintf(busyTitle_, sizeof(busyTitle_), "%s", title);
+  busyText_ = text;
+  overlay_ = Overlay::Busy;
+  log("ui: busy title=\"%s\" text=\"%s\"", busyTitle_, busyText_);
+  return Refresh::Fast;
+}
+
+Refresh App::startOp(Waiting w) {
+  waiting_ = w;
+  lastOp_ = w;
+  switch (w) {
+    case Waiting::List:
+      openBusy("Restore", "Reading the card…");
+      break;
+    case Waiting::Scan:
+      openBusy("Import", "Reading the card…");
+      break;
+    case Waiting::Import:
+      openBusy("Import", "Importing…");
+      break;
+    case Waiting::Restore:
+      openBusy("Restore", "Restoring…");
+      break;
+    case Waiting::None:
+      break;
+  }
+  const Refresh r = followOp();
+  return r == Refresh::None ? Refresh::Fast : r;
+}
+
+// Where Import or Restore has got to, and what the screen shows for it:
+// the list, the question, or the alert at the end.
+Refresh App::followOp() {
+  store::Backups* b = storage_ ? storage_->backups() : nullptr;
+  if (!b || waiting_ == Waiting::None) return Refresh::None;
+  using Op = store::Backups::Op;
+  switch (b->op()) {
+    case Op::Listing:
+    case Op::Scanning:
+    case Op::Importing:
+    case Op::Restoring:
+      if (overlay_ != Overlay::None) return Refresh::None;
+      // A sleep closed the busy alert: it shows again until the end.
+      overlay_ = Overlay::Busy;
+      return Refresh::Fast;
+    case Op::Listed:
+      if (waiting_ != Waiting::List) return Refresh::None;
+      waiting_ = Waiting::None;
+      if (b->snapshots().empty()) {
+        b->dismiss();
+        return openAlert("Restore", "No snapshots yet", "One is taken after changes, while a card is in.");
+      }
+      overlay_ = Overlay::None;
+      screen_ = Screen::Snapshots;
+      snapshotsPage_ = 0;
+      log("ui: open restore snapshots=%u", static_cast<unsigned>(b->snapshots().size()));
+      return Refresh::Fast;
+    case Op::Scanned: {
+      if (waiting_ != Waiting::Scan) return Refresh::None;
+      waiting_ = Waiting::None;
+      if (b->importChanged() + b->importAdded() == 0) {
+        std::string body = "No " + recordsWord(*b, 1) + " on the card differs from this device.";
+        std::vector<std::pair<std::string, store::Skip>> skipped;
+        for (const store::ImportPlan& p : b->plans()) skipped.insert(skipped.end(), p.skipped.begin(), p.skipped.end());
+        const std::string sk = skippedSummary(skipped);
+        if (!sk.empty()) body += " " + sk;
+        b->dismiss();
+        return openAlert("Import", "Nothing to import", body.c_str());
+      }
+      overlay_ = Overlay::ConfirmImport;
+      log("ui: alert open title=\"Import\" changed=%d new=%d skipped=%d", b->importChanged(), b->importAdded(),
+          b->importSkipped());
+      return Refresh::Fast;
+    }
+    case Op::Done:
+      waiting_ = Waiting::None;
+      return opAlert(*b);
+    case Op::None:
+      waiting_ = Waiting::None;
+      if (overlay_ != Overlay::Busy) return Refresh::None;
+      overlay_ = Overlay::None;
+      return Refresh::Fast;
+  }
+  return Refresh::None;
+}
+
+// The alert at the end of Import or Restore. A Restore asked to bring the
+// settings back applies them here.
+Refresh App::opAlert(const store::Backups& b) {
+  const store::Backups::Outcome o = b.outcome();
+  const bool restore = lastOp_ == Waiting::List || lastOp_ == Waiting::Restore;
+  if (screen_ == Screen::Snapshots) {
+    screen_ = Screen::Prefs;
+    prefsPanel_ = PrefsPanel::Storage;
+    prefsPage_ = kbOpen_ ? 0 : 1;
+  }
+  storage_->backups()->dismiss();
+  const std::string many = recordsWord(b, 2);
+  if (!o.ok) {
+    static const struct {
+      const char* failed;
+      const char* words;
+    } kWhy[] = {
+        {"not_ready", "No card is in use. Put one in, or tap Use card."},
+        {"no_card", "The card was taken out. Nothing was changed."},
+        {"card_error", "The card did not read or write. Nothing was changed."},
+        {"other_device", "This card holds another device's records. Nothing was read from it."},
+        {"snapshot", "No snapshot could be taken first. Nothing was changed."},
+        {"read", "The snapshot did not read whole. Nothing was changed."},
+        {"not_found", "That snapshot is no longer on the card."},
+        {"other_store", "That snapshot is another device's. Nothing was changed."},
+    };
+    const char* why = "Nothing was changed.";
+    for (const auto& w : kWhy)
+      if (std::strcmp(o.failed, w.failed) == 0) why = w.words;
+    log("ui: %s failed=%s", restore ? "restore" : "import", o.failed);
+    return openAlert(restore ? "Restore" : "Import", restore ? "Not restored" : "Not imported", why);
+  }
+  std::string body;
+  char snap[64] = "";
+  if (o.snapshot)
+    std::snprintf(snap, sizeof(snap), " Snapshot %04u has the %s as they were.", static_cast<unsigned>(o.snapshot),
+                  many.c_str());
+  if (restore) {
+    std::vector<std::string> parts;
+    if (o.changed) parts.push_back(std::to_string(o.changed) + " changed");
+    if (o.added) parts.push_back(std::to_string(o.added) + " back");
+    if (o.removed) parts.push_back(std::to_string(o.removed) + " removed");
+    for (size_t i = 0; i < parts.size(); ++i) body += (i ? ", " : "") + parts[i];
+    body += parts.empty() ? "Nothing was different." : ".";
+    Refresh turn = Refresh::None;
+    if (o.settingsAsked && !o.settingsText.empty()) {
+      Settings next = settings_;
+      if (applySettingsText(o.settingsText.data(), o.settingsText.size(), next)) {
+        const bool changed = !(next == settings_);
+        // The orientation turns the screen as choosing it does.
+        const Orientation held = next.orientation;
+        next.orientation = settings_.orientation;
+        settings_ = next;
+        settingsChanged_ = settingsChanged_ || changed;
+        if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
+        turn = turnTo(held, "restore");
+        body += " Settings too.";
+        log("ui: restore settings changed=%d", changed ? 1 : 0);
+      }
+    } else if (o.settingsAsked) {
+      body += " It holds no settings.";
+    }
+    body += snap;
+    if (!o.stored) body += " Not all of it was saved.";
+    char head[32];
+    std::snprintf(head, sizeof(head), "Restored %04u", static_cast<unsigned>(o.restored));
+    return moreRefresh(openAlert("Restore", head, body.c_str()), turn);
+  }
+  std::vector<std::string> parts;
+  if (o.changed) parts.push_back(std::to_string(o.changed) + " changed");
+  if (o.added) parts.push_back(std::to_string(o.added) + " new");
+  for (size_t i = 0; i < parts.size(); ++i) body += (i ? ", " : "") + parts[i];
+  body += parts.empty() ? "Nothing was different." : ".";
+  const std::string sk = skippedSummary(o.skipped);
+  if (!sk.empty()) body += " " + sk;
+  body += snap;
+  if (!o.stored) body += " Not all of it was saved.";
+  return openAlert("Import", "Import done", body.c_str());
+}
+
+void App::leaveSnapshots() {
+  if (screen_ != Screen::Snapshots) return;
+  if (store::Backups* b = storage_ ? storage_->backups() : nullptr) b->dismiss();
+}
+
+Refresh App::tapConfirmImport(int x, int y) {
+  store::Backups* b = storage_ ? storage_->backups() : nullptr;
+  if (kQuestionCancel.contains(x, y)) {
+    if (b) b->dismiss();
+    return closeOverlay("cancel");
+  }
+  if (!kQuestionAction.contains(x, y) || !b) return Refresh::None;
+  log("ui: import confirmed");
+  b->runImport();
+  return startOp(Waiting::Import);
+}
+
+Refresh App::tapConfirmRestore(int x, int y) {
+  store::Backups* b = storage_ ? storage_->backups() : nullptr;
+  if (kQuestionCheckRow.contains(x, y)) {
+    restoreSettings_ = !restoreSettings_;
+    log("ui: restore settings=%d", restoreSettings_ ? 1 : 0);
+    return Refresh::Fast;
+  }
+  if (kQuestionCancel.contains(x, y)) return closeOverlay("cancel");
+  if (!kQuestionAction.contains(x, y) || !b) return Refresh::None;
+  if (restoreIndex_ < 0 || restoreIndex_ >= static_cast<int>(b->snapshots().size())) return Refresh::None;
+  const uint32_t number = b->snapshots()[static_cast<size_t>(restoreIndex_)].number;
+  log("ui: restore confirmed number=%u settings=%d", static_cast<unsigned>(number), restoreSettings_ ? 1 : 0);
+  b->restore(number, restoreSettings_);
+  return startOp(Waiting::Restore);
+}
+
+Refresh App::tapSnapshots(int x, int y) {
+  const store::Backups* b = storage_ ? storage_->backups() : nullptr;
+  if (lowerLeftButton(16, kSnapshotsCancelW).contains(x, y)) {
+    leaveSnapshots();
+    screen_ = Screen::Prefs;
+    prefsPanel_ = PrefsPanel::Storage;
+    prefsPage_ = kbOpen_ ? 0 : 1;
+    log("ui: restore cancel");
+    return Refresh::Fast;
+  }
+  const int rows = snapshotRowsPerPage();
+  if (!b || x >= area().w - 28 || y < kListTop || y >= kListTop + rows * kRowH) return Refresh::None;
+  const int i = snapshotsPage_ * rows + (y - kListTop) / kRowH;
+  if (i >= static_cast<int>(b->snapshots().size())) return Refresh::None;
+  restoreIndex_ = i;
+  restoreSettings_ = false;
+  overlay_ = Overlay::ConfirmRestore;
+  log("ui: alert open title=\"Restore\" number=%u", static_cast<unsigned>(b->snapshots()[static_cast<size_t>(i)].number));
+  return Refresh::Fast;
+}
+
+// Restore's list: newest first, each snapshot's number, date and records.
+void App::drawSnapshots(Surface& s) const {
+  const store::Backups* b = storage_ ? storage_->backups() : nullptr;
+  const int rows = snapshotRowsPerPage();
+  const int n = b ? static_cast<int>(b->snapshots().size()) : 0;
+  for (int r = 0; r < rows; ++r) {
+    const int i = snapshotsPage_ * rows + r;
+    if (i >= n) break;
+    const store::SnapshotInfo& info = b->snapshots()[static_cast<size_t>(i)];
+    const int top = kListTop + 14 + r * kRowH;
+    s.textRight(fonts::kBold26, kSnapshotNumberRight, top, snapshotName(info).c_str(), kBlack);
+    char date[24] = "No date";
+    if (info.taken != store::kNoTime) formatDate(fromSeconds(info.taken), date, sizeof(date));
+    s.text(fonts::kMedium26, kSnapshotDateLeft, top, date, kBlack);
+    int records = 0;
+    for (const auto& a : info.apps) records += a.records;
+    const std::string count = std::to_string(records) + " " + recordsWord(*b, records);
+    s.textRight(fonts::kMedium26, area().w - kSnapshotCountInset, top, count.c_str(), kBlack);
+  }
+  chrome::commandButton(s, lowerLeftButton(16, kSnapshotsCancelW), "Cancel", false);
+}
+
+void App::drawBusy(Surface& s) const {
+  chrome::dialogFrame(s, kBusy, busyTitle_);
+  s.textCentered(fonts::kBold28, 32, 416, kBusy.y + 80, busyText_, kBlack);
+  s.textCentered(fonts::kRegular20, 32, 416, kBusy.y + 136, "Leave the card in until it is done.", kBlack);
+}
+
+void App::drawQuestion(Surface& s, const char* title, const std::string& question, const char* action,
+                       const char* checkbox, bool checked) const {
+  chrome::dialogFrame(s, kQuestion, title);
+  s.strokeEllipse(32, kQuestion.y + 88, 64, 64, 4, kBlack);
+  s.textCentered(fonts::kBold38Question, 32, 64, kQuestion.y + 98, "?", kBlack);
+  std::vector<TextLine> lines;
+  wrapText(fonts::kMedium26, question, 330, lines);
+  for (size_t i = 0; i < lines.size() && i < 5; ++i) {
+    const std::string l = question.substr(static_cast<size_t>(lines[i].start),
+                                          static_cast<size_t>(lines[i].end - lines[i].start));
+    s.text(fonts::kMedium26, 116, kQuestionTextTop + static_cast<int>(i) * fonts::kMedium26.lineHeight, l.c_str(),
+           kBlack);
+  }
+  if (checkbox) {
+    const Rect& c = kQuestionCheck;
+    s.strokeRoundRect(c.x, c.y, c.w, c.h, Corners::all(4), 3, kBlack);
+    if (checked) {
+      const float pts[] = {static_cast<float>(c.x + 9),  static_cast<float>(c.y + 21), static_cast<float>(c.x + 17),
+                           static_cast<float>(c.y + 30), static_cast<float>(c.x + 32), static_cast<float>(c.y + 11)};
+      s.polyline(pts, 3, 4, kBlack);
+    }
+    s.text(fonts::kMedium26, c.x + c.w + 16, c.y + 4, checkbox, kBlack);
+  }
+  chrome::commandButton(s, kQuestionAction, action, true);
+  chrome::commandButton(s, kQuestionCancel, "Cancel", false);
 }
 
 }  // namespace ui

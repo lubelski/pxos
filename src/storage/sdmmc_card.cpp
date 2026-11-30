@@ -343,6 +343,41 @@ class SdmmcCard : public CardDriver {
     return ok;
   }
 
+  bool readStart(const char* path, std::vector<uint8_t>& out, size_t max) override {
+    out.clear();
+    char full[96];
+    if (!cardPath(path, full, sizeof(full)) || !dma_) return false;
+    FRESULT r = f_open(&file_, full, FA_READ);
+    if (r != FR_OK) {
+      if (r != FR_NO_FILE && r != FR_NO_PATH) err_ = kFatFsError + r;
+      return false;
+    }
+    const size_t size = f_size(&file_);
+    const size_t len = size < max ? size : max;
+    const size_t n = len < kChunk ? len : kChunk;
+    UINT got = 0;
+    r = n ? f_read(&file_, dma_, static_cast<UINT>(n), &got) : FR_OK;
+    const bool ok = r == FR_OK && got == n;
+    if (ok) out.assign(dma_, dma_ + n);
+    f_close(&file_);
+    if (r != FR_OK) err_ = kFatFsError + r;
+    return ok;
+  }
+
+  bool fileSize(const char* path, size_t& bytes) override {
+    char full[96];
+    if (!cardPath(path, full, sizeof(full))) return false;
+    FILINFO info;
+    const FRESULT r = f_stat(full, &info);
+    if (r != FR_OK) {
+      if (r != FR_NO_FILE && r != FR_NO_PATH) err_ = kFatFsError + r;
+      return false;
+    }
+    if (info.fattrib & AM_DIR) return false;
+    bytes = static_cast<size_t>(info.fsize);
+    return true;
+  }
+
   bool renameFile(const char* from, const char* to) override {
     char a[96], b[96];
     if (!cardPath(from, a, sizeof(a)) || !cardPath(to, b, sizeof(b))) return false;

@@ -110,4 +110,31 @@ struct CardHeader {
 };
 CardHeader parseCardFile(const uint8_t* p, size_t n);
 
+// A whole card file read back as a record, for Import and Restore: the
+// header's id, v, rev and hash, the app's fields (the header lines that
+// are not the store's own, in order), the body, and the hash of the
+// file's own fields and body. False when the file does not begin with our
+// header (parseCardFile's `ours`) or an app field line is not valid
+// (validFieldKey, validFieldValue).
+struct CardRecord {
+  uint32_t id = 0;
+  uint16_t v = 1;
+  uint32_t rev = 0;
+  uint64_t hash = 0;
+  uint64_t contentHash = 0;
+  Fields fields;
+  Text body;
+};
+bool parseCardRecord(const uint8_t* p, size_t n, CardRecord& out);
+
+// A record to put back into a collection, from Import or Restore
+// (Collection::putBack). `id` 0: a new id.
+struct Incoming {
+  uint32_t id = 0;
+  uint16_t v = 1;
+  Text title;
+  Fields fields;
+  Text body;
+};
+
 }  // namespace store

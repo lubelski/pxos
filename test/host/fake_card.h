@@ -43,6 +43,7 @@
 //     pullAtWrite: the card is taken out just before that one.
 #pragma once
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -197,6 +198,23 @@ class FakeCard : public storage::CardDriver {
     clock += static_cast<uint32_t>(it->second.size() * 1000 / (1200 * 1024)) + 2;
     out = it->second;
     if (corruptReads && !out.empty()) out[out.size() / 2] ^= 0xFF;
+    return true;
+  }
+  bool readStart(const char* path, std::vector<uint8_t>& out, size_t max) override {
+    out.clear();
+    if (!storage::insideCardFolder(path) || !mounted || mode == Mode::None) return false;
+    const auto it = files.find(path);
+    if (it == files.end()) return false;
+    clock += 2;
+    out.assign(it->second.begin(), it->second.begin() + static_cast<long>(std::min(max, it->second.size())));
+    return true;
+  }
+  bool fileSize(const char* path, size_t& bytes) override {
+    clock += 2;
+    if (!storage::insideCardFolder(path) || !mounted || mode == Mode::None) return false;
+    const auto it = files.find(path);
+    if (it == files.end()) return false;
+    bytes = it->second.size();
     return true;
   }
   bool renameFile(const char* from, const char* to) override {

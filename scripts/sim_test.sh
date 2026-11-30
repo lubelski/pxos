@@ -332,7 +332,7 @@ count unreadable/ui-storage-unreadable.log '^ui: storage formatted' 0
 count unreadable/ui-storage-unreadable.log '^ui: memo saved' 0
 # Restart: the dialog's close is shown, then the device restarts.
 count mono/ui-restart.log '^ui: restart$' 1
-count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=8 async_refreshes=9$' 1
+count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=9 async_refreshes=10$' 1
 count persist/ui-restart.err ' restart ' 1
 
 # --- The power button, sleep and wake (docs/power.md) ------------------------
@@ -478,8 +478,15 @@ files_in() {  # files_in DIR EXPECTED
 rm -rf "$OUT/card/flash" "$OUT/card/sd"
 runin card x4sim ui-card-copy-1 --flash-dir "$OUT/card/flash" --card-dir "$OUT/card/sd"
 runin card x4sim ui-card-copy-2 --flash-dir "$OUT/card/flash" --card-dir "$OUT/card/sd"
-files_in card/sd/x4-pro-organizer 9
+files_in card/sd/x4-pro-organizer/memos 9
 check_card card/sd
+has_file card/sd/x4-pro-organizer/store.txt 'id: 5eed0001'
+# Snapshots: the first boot's, of the nine placeholders, and the one after
+# Test card found the card again, with the edit and the deletion.
+has_file card/sd/x4-pro-organizer/backups/0001-2026-11-29/snapshot.txt 'memos: 9 records'
+has_file card/sd/x4-pro-organizer/backups/0002-2026-11-29/memos.txt 'milk '
+has_file card/sd/x4-pro-organizer/backups/0002-2026-11-29/settings.txt 'bottom-button: Home'
+count card/ui-card-copy-2.log '^ui: snapshot reason=boot taken=0 why=unchanged newest=2 ' 1
 no_file card/sd/x4-pro-organizer/memos/00000002.txt
 no_file card/sd/x4-pro-organizer/card-test.bin
 has_file card/sd/x4-pro-organizer/memos/0000000a.txt 'rev: 2'
@@ -513,7 +520,7 @@ runin migrate x4sim ui-migrate --flash-dir "$OUT/migrate/flash" --card-dir "$OUT
 files_in migrate/flash/memos 1
 no_file migrate/flash/memos/memo-00000001
 has_file migrate/sd/x4-pro-organizer/memos/0000000c.txt 'Typed by the owner'
-files_in migrate/sd/x4-pro-organizer 3
+files_in migrate/sd/x4-pro-organizer/memos 3
 check_card migrate/sd
 
 # The bench, over serial: nothing of it is left, and the memos are as they
@@ -522,8 +529,8 @@ rm -rf "$OUT/bench"
 runin bench x4sim ui-bench --flash-dir "$OUT/bench/flash" --card-dir "$OUT/bench/sd"
 no_file bench/sd/x4-pro-organizer/bench
 no_file bench/flash/store/bench.db
-files_in bench/flash/store 1
-files_in bench/sd/x4-pro-organizer 9
+files_in bench/flash/store 2
+files_in bench/sd/x4-pro-organizer/memos 9
 
 # --- Packaging ----------------------------------------------------------------
 

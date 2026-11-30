@@ -673,6 +673,7 @@ void test_text_and_fonts() {
 
 // --- App ------------------------------------------------------------------------
 
+struct TestStorage;
 struct Rig {
   uint32_t t = 1000;
   App app;
@@ -684,6 +685,8 @@ struct Rig {
     logLines.clear();
   }
   Refresh tap(int x, int y) { return app.tap(x, y, t += 1000); }
+  // The card's worker and the backups run on, and the App follows them.
+  Refresh pump(TestStorage& st);
   Refresh key(Key k) { return app.key(k, t += 1000); }
   Refresh after() { return app.afterRefresh(t); }
   std::string where() const {
@@ -699,6 +702,13 @@ constexpr int kCell(int col) { return col * 114 + 57; }
 constexpr int kRow(int row) { return 56 + row * 131 + 60; }
 // The device bar's five slots by default: Menu, Keyboard, Time, Up, Down.
 constexpr int kBarY = 760;
+// The scroll bar's down arrow, above the device bar.
+constexpr int kScrollDownX = 466, kScrollDownY = 706;
+// Preferences > Storage's second page (the store), with Memos its one app:
+// the centers of Import…, Restore… and Restart….
+constexpr Point kStoreImport = {91, 332}, kStoreRestore = {262, 332}, kStoreRestart = {91, 404};
+// Test card and Eject (or Use card), on the first page.
+constexpr Point kTestCard = {101, 476}, kEject = {277, 476};
 constexpr int kBarMenu = 48, kBarKeyboard = 144, kBarTime = 240, kBarUp = 336, kBarDown = 432;
 
 void test_launcher_paging_and_open() {
@@ -1092,29 +1102,68 @@ void test_refresh_policy() {
 // the simulator's littlefs does: the files' sizes plus 8 KB, of the data
 // partition's 0xBD4000 bytes. `unreadable`: the data partition did not
 // mount and was left alone.
+// The clock chip, for snapshot dates: 30 November 2026, 10:00.
+bool testClock(int64_t& s) {
+  s = toSeconds({2026, 11, 30, 10, 0, 0});
+  return true;
+}
+store::Env backupsEnv() {
+  store::Env e;
+  e.random = countingId;
+  e.clock = testClock;
+  e.log = collect;
+  return e;
+}
+// The settings a snapshot holds: the App's, as the firmware's are.
+const App* settingsApp = nullptr;
+std::string appSettingsText() { return settingsText(settingsApp ? settingsApp->settings() : Settings::defaults()); }
+
 struct TestStorage : Storage {
   fake_card::FakeCard fake;
   storage::Card sd;
   store::CardCopy copy;
+  store::Backups snapshots;
   TestStore* st;
   bool unreadable = false;
   TestStorage(fake_card::Mode m, TestStore* store, bool unreadableFlash = false)
-      : fake(m), sd(fake, collect), copy(sd, collect), st(store), unreadable(unreadableFlash) {
+      : fake(m), sd(fake, collect), copy(sd, collect), snapshots(copy, backupsEnv()), st(store),
+        unreadable(unreadableFlash) {
     sd.check();
+    copy.setStoreId(0x5eed0001);
   }
   // As the firmware's setup() does once the App has loaded the memos.
   void boot() {
-    if (st) copy.add(&st->memos, "Memos");
+    if (st) {
+      copy.add(&st->memos, "Memos");
+      snapshots.add(&st->memos, memoRules());
+    }
     copy.booted();
+    snapshots.setSettings(appSettingsText);
+    snapshots.booted();
     settle();
   }
   void settle() {
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 12; ++i) {
       copy.service();
+      snapshots.service();
       while (copy.work()) {
       }
     }
   }
+  // The card's files in the memos folder.
+  size_t memoFiles() const {
+    size_t n = 0;
+    for (const auto& f : fake.files) n += f.first.rfind("/x4-pro-organizer/memos/", 0) == 0 ? 1 : 0;
+    return n;
+  }
+  void eject() override { copy.eject(); }
+  void useCard() override {
+    copy.useCard();
+    settle();
+  }
+  bool ejected() const override { return copy.ejected(); }
+  bool otherDevice() const override { return copy.otherDevice(); }
+  store::Backups* backups() override { return &snapshots; }
   const storage::CardStatus& card() const override { return copy.cardStatus(); }
   const storage::CardTest& lastCardTest() const override { return sd.lastTest(); }
   bool internalSpace(size_t& used, size_t& total) const override {
@@ -1134,6 +1183,11 @@ struct TestStorage : Storage {
   }
   bool internalUnreadable() const override { return unreadable; }
 };
+
+Refresh Rig::pump(TestStorage& st) {
+  st.settle();
+  return app.storageChanged();
+}
 
 // Opens Preferences > Storage from the launcher.
 void openStoragePanel(Rig& r) {
@@ -1168,19 +1222,19 @@ void test_prefs_storage() {
     if (c.mode == Mode::Fat32) renderBoth(r.app, r.t, "prefs-panel-popup");
     CHECK(r.tap(400, 280) == Refresh::Fast);  // Storage, the fifth panel
     CHECK(logged("ui: popup choose=\"Storage\""));
-    CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
+    CHECK(r.at("screen=prefs:storage page=1/2 overlay=none"));
     const std::string name = std::string("storage-") + c.name;
     renderBoth(r.app, r.t, name.c_str());
-    // Only the button takes a tap.
+    // Only the buttons take a tap.
     CHECK(r.tap(300, 100) == Refresh::None);
-    CHECK(r.tap(100, 676) == Refresh::Fast);  // Test card
+    CHECK(r.tap(kTestCard.x, kTestCard.y) == Refresh::Fast);  // Test card
     CHECK(logged("ui: storage test_card"));
     CHECK(logged(c.testLine));
     renderBoth(r.app, r.t, (name + "-tested").c_str());
     CHECK(st.fake.outsideCalls == 0);
     // Test card leaves nothing; the card copy leaves the nine memos' files.
     CHECK(st.fake.files.count(storage::kTestFile) == 0);
-    CHECK(st.fake.files.size() == (c.mode == Mode::Fat32 ? 9u : 0u));
+    CHECK(st.memoFiles() == (c.mode == Mode::Fat32 ? 9u : 0u));
     CHECK(st.copy.waiting() == (c.mode == Mode::Fat32 ? 0 : 9));
   }
   // Without a Storage the panel shows no card and the button does nothing.
@@ -1190,7 +1244,7 @@ void test_prefs_storage() {
   r.tap(420, 26);
   r.tap(400, 280);  // Storage
   CHECK(r.at("screen=prefs:storage"));
-  CHECK(r.tap(100, 676) == Refresh::None);
+  CHECK(r.tap(100, 476) == Refresh::None);
 
   // A card whose free-space count ran past the check's time limit: mounted,
   // its size not read yet.
@@ -1201,7 +1255,7 @@ void test_prefs_storage() {
     st.boot();
     CHECK(std::strcmp(st.card().gaveUp, "time") == 0);
     openStoragePanel(s);
-    CHECK(s.at("screen=prefs:storage page=1/1 overlay=none"));
+    CHECK(s.at("screen=prefs:storage page=1/2 overlay=none"));
     renderBoth(s.app, s.t, "storage-slow-fat");
   }
 }
@@ -1214,28 +1268,31 @@ void test_prefs_restart() {
   Rig r(&store, &st);
   st.boot();
   openStoragePanel(r);
-  CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
+  CHECK(r.at("screen=prefs:storage page=1/2 overlay=none"));
   CHECK(!r.app.restartRequested());
-  CHECK(r.tap(277, 676) == Refresh::Fast);  // Restart…
+  CHECK(r.tap(kScrollDownX, kScrollDownY) == Refresh::Fast);  // the store's page
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=none"));
+  CHECK(r.tap(kStoreRestart.x, kStoreRestart.y) == Refresh::Fast);  // Restart…
   CHECK(logged("ui: alert open title=\"Restart\""));
-  CHECK(r.at("screen=prefs:storage page=1/1 overlay=confirm_restart"));
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_restart"));
   renderBoth(r.app, r.t, "storage-restart-alert");
   // Taps outside the two buttons do nothing.
   CHECK(r.tap(240, 300) == Refresh::None);
   CHECK(r.tap(240, 700) == Refresh::None);
   CHECK(r.tap(273, 502) != Refresh::None);  // Cancel
   CHECK(logged("ui: close overlay=confirm_restart why=cancel"));
-  CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=none"));
   CHECK(!r.app.restartRequested());
   // Without a Storage, Restart still works.
   Rig bare;
   openStoragePanel(bare);
-  CHECK(bare.tap(277, 676) == Refresh::Fast);
+  bare.tap(kScrollDownX, kScrollDownY);
+  CHECK(bare.tap(kStoreRestart.x, kStoreRestart.y) == Refresh::Fast);
   CHECK(bare.tap(107, 502) != Refresh::None);  // Restart
   CHECK(logged("ui: restart requested"));
   CHECK(logged("ui: close overlay=confirm_restart why=restart"));
   CHECK(bare.app.restartRequested());
-  CHECK(bare.at("screen=prefs:storage page=1/1 overlay=none"));
+  CHECK(bare.at("screen=prefs:storage page=2/2 overlay=none"));
   // Nothing else asked for it.
   CHECK(!r.app.restartRequested());
 }
@@ -1267,6 +1324,183 @@ void test_storage_unreadable() {
   logLines.clear();
   App fine(Settings::defaults(), 1000, collect, "sim", nullptr, &ok);
   CHECK(!logged("ui: alert open"));
+}
+
+// Eject and Use card, and the panel's two pages.
+void test_storage_eject_and_pages() {
+  TestStore store;
+  TestStorage st(fake_card::Mode::Fat32, &store);
+  Rig r(&store, &st);
+  settingsApp = &r.app;
+  st.boot();
+  CHECK(logged("ui: snapshot reason=boot taken=1 number=1 folder=0001-2026-11-30 records=9 "));
+  openStoragePanel(r);
+  CHECK(r.at("screen=prefs:storage page=1/2 overlay=none"));
+  // The store's page: the records, the card copy, the newest snapshot.
+  CHECK(r.tap(kScrollDownX, kScrollDownY) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=none"));
+  renderBoth(r.app, r.t, "storage-store");
+  CHECK(r.key(Key::LeftButton) == Refresh::Fast);  // Page up
+  CHECK(r.at("screen=prefs:storage page=1/2 overlay=none"));
+  // Eject: the card is powered down, safe to remove.
+  CHECK(r.tap(kEject.x, kEject.y) == Refresh::Fast);
+  CHECK(logged("ui: storage eject") && logged("ui: card eject waiting=0 flushed=1"));
+  CHECK(st.ejected() && !st.fake.mounted);
+  renderBoth(r.app, r.t, "storage-ejected");
+  // Nothing on the store's page can use it.
+  r.tap(kScrollDownX, kScrollDownY);
+  r.tap(kStoreImport.x, kStoreImport.y);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=alert"));
+  CHECK(logged("ui: import failed=not_ready"));
+  renderBoth(r.app, r.t, "import-no-card");
+  r.tap(110, 660);  // Done
+  r.key(Key::LeftButton);
+  // Use card: it is checked again and is Ready.
+  logLines.clear();
+  CHECK(r.tap(kEject.x, kEject.y) == Refresh::Fast);
+  CHECK(logged("ui: storage use_card") && logged("ui: card use"));
+  CHECK(!st.ejected() && st.copy.mounted());
+  CHECK(logged("ui: card catchup app=memos records=9 ok=9 "));
+  r.pump(st);
+  // With the keyboard open, the panel scrolls through the space above it.
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=1/3 overlay=none"));
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=3/3 overlay=none"));
+  renderBoth(r.app, r.t, "storage-keyboard-page3");
+  settingsApp = nullptr;
+  CHECK(st.fake.outsideCalls == 0);
+}
+
+// Import: the files a person changed or added on a computer, counted,
+// confirmed, and brought in after a snapshot.
+void test_storage_import() {
+  TestStore store;
+  TestStorage st(fake_card::Mode::Fat32, &store);
+  Rig r(&store, &st);
+  settingsApp = &r.app;
+  st.boot();
+  // On a computer: the first memo's file edited, one new file, one that
+  // is not text.
+  const std::string first = "/x4-pro-organizer/memos/00000001.txt";
+  std::string edited(st.fake.files[first].begin(), st.fake.files[first].end());
+  edited.replace(edited.find("Milk"), 4, "Oat milk");
+  st.fake.files[first].assign(edited.begin(), edited.end());
+  const std::string mine = "Ideas for the weekend\r\nA walk by the river\r\n";
+  st.fake.files["/x4-pro-organizer/memos/weekend.txt"].assign(mine.begin(), mine.end());
+  st.fake.files["/x4-pro-organizer/memos/photo.jpg"] = {0xFF, 0xD8};
+  openStoragePanel(r);
+  r.tap(kScrollDownX, kScrollDownY);
+  logLines.clear();
+  CHECK(r.tap(kStoreImport.x, kStoreImport.y) == Refresh::Fast);
+  CHECK(logged("ui: storage import"));
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=busy"));
+  renderBoth(r.app, r.t, "import-busy");
+  // Home waits for it.
+  CHECK(r.tap(kBarMenu, kBarY) == Refresh::None);
+  CHECK(r.key(Key::BottomButton) == Refresh::None && logged("ui: home busy"));
+  CHECK(r.pump(st) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_import"));
+  CHECK(logged("ui: alert open title=\"Import\" changed=1 new=1 skipped=1"));
+  renderBoth(r.app, r.t, "import-question");
+  // Taps outside the two buttons do nothing.
+  CHECK(r.tap(240, 300) == Refresh::None);
+  CHECK(r.tap(107, 572) == Refresh::Fast);  // Import
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=busy"));
+  CHECK(r.pump(st) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=alert"));
+  CHECK(logged("ui: import done app=memos changed=1 new=1 unchanged=0 refused=0 skipped=1 stored=1 snapshot=1"));
+  renderBoth(r.app, r.t, "import-done");
+  CHECK(store.memos.count() == 10 && store.memos.at(0).body.find("Oat milk") != std::string::npos);
+  CHECK(store.memos.at(9).body == "Ideas for the weekend\nA walk by the river");
+  CHECK(r.tap(110, 660) != Refresh::None);  // Done
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=none"));
+  // The new file is the new memo's now, and the card copy is up to date.
+  st.settle();
+  CHECK(st.fake.files.count("/x4-pro-organizer/memos/weekend.txt") == 0);
+  CHECK(st.memoFiles() == 11 && st.copy.waiting() == 0);  // ten memos and photo.jpg
+  // Again: nothing to import.
+  r.tap(kStoreImport.x, kStoreImport.y);
+  CHECK(r.pump(st) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=alert"));
+  renderBoth(r.app, r.t, "import-nothing");
+  r.tap(110, 660);
+  // A question cancelled changes nothing.
+  st.fake.files["/x4-pro-organizer/memos/later.txt"].assign(mine.begin(), mine.end());
+  r.tap(kStoreImport.x, kStoreImport.y);
+  r.pump(st);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_import"));
+  CHECK(r.tap(273, 572) != Refresh::None);  // Cancel
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=none"));
+  CHECK(store.memos.count() == 10 && st.snapshots.op() == store::Backups::Op::None);
+  settingsApp = nullptr;
+  CHECK(st.fake.outsideCalls == 0);
+}
+
+// Restore: the list of snapshots, the question with its settings
+// checkbox, and the memos put back as the snapshot held them.
+void test_storage_restore() {
+  TestStore store;
+  TestStorage st(fake_card::Mode::Fat32, &store);
+  Rig r(&store, &st);
+  settingsApp = &r.app;
+  st.boot();  // snapshot 1: the nine placeholders
+  // Twenty saves later, snapshot 2: the first memo deleted, one added.
+  CHECK(store.memos.remove(1));
+  bool stored;
+  uint32_t added = 0;
+  for (int i = 0; i < store::kSnapshotEverySaves; ++i) {
+    const int at = store.memos.put(added, 1, "Added", {}, "Added, draft " + std::to_string(i), stored);
+    added = store.memos.at(at).id;
+  }
+  st.settle();
+  CHECK(logged("ui: snapshot reason=saves taken=1 number=2 "));
+  openStoragePanel(r);
+  r.tap(kScrollDownX, kScrollDownY);
+  renderBoth(r.app, r.t, "storage-store-two");
+  logLines.clear();
+  CHECK(r.tap(kStoreRestore.x, kStoreRestore.y) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=busy"));
+  CHECK(r.pump(st) == Refresh::Fast);
+  CHECK(r.at("screen=restore page=1/1 overlay=none"));
+  CHECK(logged("ui: open restore snapshots=2"));
+  renderBoth(r.app, r.t, "restore-list");
+  // Cancel goes back to the panel's store page.
+  CHECK(r.tap(91, 676) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=none"));
+  CHECK(st.snapshots.op() == store::Backups::Op::None);
+  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.pump(st);
+  // The older one, snapshot 1, is the second row.
+  CHECK(r.tap(200, 64 + 62 + 31) == Refresh::Fast);
+  CHECK(r.at("screen=restore page=1/1 overlay=confirm_restore"));
+  CHECK(logged("ui: alert open title=\"Restore\" number=1"));
+  renderBoth(r.app, r.t, "restore-question");
+  CHECK(r.tap(240, 490) == Refresh::Fast);  // the settings checkbox
+  CHECK(logged("ui: restore settings=1"));
+  renderBoth(r.app, r.t, "restore-question-settings");
+  CHECK(r.tap(240, 490) == Refresh::Fast);
+  CHECK(logged("ui: restore settings=0"));
+  CHECK(r.tap(107, 572) == Refresh::Fast);  // Restore
+  CHECK(r.at("screen=restore page=1/1 overlay=busy"));
+  CHECK(r.pump(st) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:storage page=2/2 overlay=alert"));
+  CHECK(logged("ui: snapshot reason=restore taken=0 why=unchanged newest=2"));
+  CHECK(logged("ui: restore number=1 app=memos changed=0 added=1 removed=1 unchanged=8 refused=0 stored=1 snapshot=2"));
+  renderBoth(r.app, r.t, "restore-done");
+  CHECK(store.memos.count() == 9 && store.memos.indexOf(1) == 0 && store.memos.indexOf(added) < 0);
+  r.tap(110, 660);
+  st.settle();
+  CHECK(st.copy.waiting() == 0 && st.memoFiles() == 9);
+  // Home from the list leaves it.
+  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.pump(st);
+  CHECK(r.at("screen=restore"));
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(r.at("screen=launcher") && st.snapshots.op() == store::Backups::Op::None);
+  settingsApp = nullptr;
+  CHECK(st.fake.outsideCalls == 0);
 }
 
 void test_prefs_text() {
@@ -2306,7 +2540,7 @@ void test_sleep() {
     st.prefsPanel = 3;
     st.clockMs = kDefaultClockSeconds * 1000;
     r.app.restore(st, r.t, st.clockMs);
-    CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
+    CHECK(r.at("screen=prefs:storage page=1/2 overlay=none"));
     st.screen = 4;
     st.placeholder = static_cast<uint8_t>(AppId::Weather);
     r.app.restore(st, r.t, st.clockMs);
@@ -3495,6 +3729,9 @@ int main(int argc, char** argv) {
   test_prefs_storage();
   test_prefs_restart();
   test_storage_unreadable();
+  test_storage_eject_and_pages();
+  test_storage_import();
+  test_storage_restore();
   render_label_specimens();
   test_keys_and_remapped_controls();
   test_text_wrap();

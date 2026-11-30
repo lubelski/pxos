@@ -48,7 +48,7 @@
 200:TAP:107,502
 0:WAIT:^ui: memo deleted id=00000002 stored=1 count=9
 0:WAIT:^ui: sd present=0 
-# Preferences > Storage: no card, two copies waiting.
+# Preferences > Storage, its second page: no card, two copies waiting.
 700:HOME
 0:WAIT:^ui: shown screen=launcher .*refresh=full 
 200:TAP:57,509
@@ -56,15 +56,21 @@
 700:TAP:420,26
 0:WAIT:^ui: popup open kind=prefs_panel
 700:TAP:400,280
-0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none 
+0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
+700:TAP:466,706
+0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 
 0:SHOT:storage-card-out.png
-# Put back, and Test card: the card is found, and the catch-up writes the
-# edit and removes the deleted memo's file. The panel follows.
+# Put back, and Test card on the first page: the card is found, and the
+# catch-up writes the edit and removes the deleted memo's file. The panel
+# follows.
 200:CARD:in
-400:TAP:100,676
+400:KEY:LEFT
+0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
+400:TAP:100,476
 0:WAIT:^ui: sd test pass=1 
 0:WAIT:^ui: card catchup app=memos records=10 ok=8 written=0 replaced=1 finished=0 verified=1 removed=1 edited=0 left=0 foreign=0 failed=0 pending=0 mounted=1 
-0:WAIT:^ui: storage changed
-0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none 
+0:WAIT:^ui: snapshot reason=card taken=1 number=2 
+400:KEY:RIGHT
+0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 
 0:SHOT:storage-card-back.png
 0:QUIT

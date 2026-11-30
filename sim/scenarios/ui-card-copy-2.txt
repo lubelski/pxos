@@ -6,4 +6,6 @@
 0:WAIT:^ui: memos loaded=9 damaged=0 seeded=0 store=ok count=9
 0:WAIT:^ui: shown screen=launcher .*n=1 
 0:WAIT:^ui: card catchup app=memos records=10 ok=9 written=0 replaced=0 finished=0 verified=0 removed=0 edited=0 left=0 foreign=0 failed=0 pending=0 mounted=1 
+# Nothing changed since part 1's last snapshot: none is taken.
+0:WAIT:^ui: snapshot reason=boot taken=0 why=unchanged newest=2 
 0:QUIT

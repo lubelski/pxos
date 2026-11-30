@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 namespace ui {
 
@@ -381,6 +382,103 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const DateTime t = fromSeconds(s.clockSeconds);
   if (t.year < kMinYear || t.year > kMaxYear) return false;
   out = s;
+  return true;
+}
+
+namespace {
+
+constexpr const char* kSettingsFirstLine = "x4-pro-organizer settings";
+constexpr const char* kControlKeys[kControlCount] = {"left-button", "right-button", "bar-slot-1",
+                                                     "bar-slot-2",  "bar-slot-3",   "bar-slot-4",
+                                                     "bar-slot-5",  "bar-slot-6",   "bottom-button"};
+constexpr const char* kTextKeys[kTextOptionCount] = {"label-size", "label-weight", "label-spacing", "label-rendering"};
+
+}  // namespace
+
+std::string settingsText(const Settings& s) {
+  std::string out = std::string(kSettingsFirstLine) + "\n";
+  const auto line = [&](const char* key, const char* value) {
+    out += key;
+    out += ": ";
+    out += value;
+    out += "\n";
+  };
+  char buf[24];
+  formatAutoSleep(s.autoSleepMinutes, buf, sizeof(buf));
+  line("auto-sleep", buf);
+  std::snprintf(buf, sizeof(buf), "%d", s.barSlots);
+  line("bar-slots", buf);
+  for (int c = 0; c < kControlCount; ++c)
+    line(kControlKeys[c], controlActionName(static_cast<Control>(c), s.buttons[c]));
+  for (int o = 0; o < kTextOptionCount; ++o) {
+    const auto opt = static_cast<TextOption>(o);
+    line(kTextKeys[o], textOptionChoiceName(opt, s.labels.get(opt)));
+  }
+  line("keyboard-layout", keyboardLayoutName(s.keyboardLayout));
+  line("lowercase-letters", s.showLowercase ? "On" : "Off");
+  line("orientation", orientationName(s.orientation));
+  return out;
+}
+
+bool applySettingsText(const char* p, size_t n, Settings& s) {
+  const std::string_view text(p, n);
+  const size_t first = text.find('\n');
+  if (text.substr(0, first) != kSettingsFirstLine) return false;
+  Settings out = s;
+  ButtonAction buttons[kControlCount];
+  for (int c = 0; c < kControlCount; ++c) buttons[c] = s.buttons[c];
+  int barSlots = s.barSlots;
+  size_t pos = first == std::string_view::npos ? text.size() : first + 1;
+  while (pos < text.size()) {
+    size_t end = text.find('\n', pos);
+    if (end == std::string_view::npos) end = text.size();
+    std::string_view l = text.substr(pos, end - pos);
+    pos = end + 1;
+    if (!l.empty() && l.back() == '\r') l.remove_suffix(1);
+    const size_t colon = l.find(": ");
+    if (colon == std::string_view::npos) continue;
+    const std::string_view key = l.substr(0, colon), value = l.substr(colon + 2);
+    char buf[24];
+    if (key == "auto-sleep") {
+      for (int m : kAutoSleepChoices) {
+        formatAutoSleep(m, buf, sizeof(buf));
+        if (value == buf) out.autoSleepMinutes = static_cast<uint8_t>(m);
+      }
+    } else if (key == "bar-slots") {
+      for (int k = kMinBarSlots; k <= kMaxBarSlots; ++k)
+        if (value.size() == 1 && value[0] == '0' + k) barSlots = k;
+    } else if (key == "keyboard-layout") {
+      for (int k = 0; k < kKeyboardLayoutCount; ++k)
+        if (value == keyboardLayoutName(static_cast<KeyboardLayout>(k))) out.keyboardLayout = static_cast<KeyboardLayout>(k);
+    } else if (key == "lowercase-letters") {
+      if (value == "On" || value == "Off") out.showLowercase = value == "On";
+    } else if (key == "orientation") {
+      for (int k = 0; k < kOrientationCount; ++k)
+        if (value == orientationName(static_cast<Orientation>(k))) setOrientation(out, static_cast<Orientation>(k));
+    } else {
+      for (int c = 0; c < kControlCount; ++c) {
+        if (key != kControlKeys[c]) continue;
+        for (int a = 0; a < kButtonActionCount; ++a) {
+          const auto act = static_cast<ButtonAction>(a);
+          if (value == controlActionName(static_cast<Control>(c), act) || value == buttonActionName(act))
+            buttons[c] = act;
+        }
+      }
+      for (int o = 0; o < kTextOptionCount; ++o) {
+        if (key != kTextKeys[o]) continue;
+        const auto opt = static_cast<TextOption>(o);
+        for (int k = 0; k < textOptionChoiceCount(opt); ++k)
+          if (value == textOptionChoiceName(opt, k)) out.labels.set(opt, k);
+      }
+    }
+  }
+  // The buttons and the bar's slots only as a whole that keeps Home on a
+  // control the device shows.
+  if (hasHome(buttons, barSlots)) {
+    for (int c = 0; c < kControlCount; ++c) out.buttons[c] = buttons[c];
+    out.barSlots = static_cast<uint8_t>(barSlots);
+  }
+  s = out;
   return true;
 }
 
