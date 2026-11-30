@@ -978,3 +978,118 @@ Believed, needs the device: that the stock bootloader accepts the new
 table and boots `app0`; that the ROM loader's erase of 14.5 MB finishes
 inside esptool's timeout; how long the first boot's blank scan takes; that
 the deadline wrapper bounds a real card that stalls.
+
+## 2026-11-29: The power button, sleep and wake (branch `opus/power-button-and-sleep`)
+
+Goal: the device behaves like a handheld organizer. Press power and it
+sleeps, press again and it is back where it was, and it sleeps by itself
+when left alone, so the battery lasts more than a day on a desk. Full
+description, the log lines, and how to flash a sleeping device are in
+[power.md](power.md).
+
+**Finding: the SDK has no power-off for the X4 Pro.** Its `power` field
+holds only GPIO1, which `BoardConfig.h` (2040-2048) calls the "master
+peripheral-rail enable", not a battery latch, unlike the C3 X4's GPIO13
+("Driving it LOW is the battery power-off", 1065-1071) or the PaperS3's
+GPIO44 pulse (1507-1510). So a long press (3 s) sleeps as a short one
+does, and GPIO1 stays high through sleep. The power button is GPIO3,
+active-low with a pull-up (1961-1967); the touch rail GPIO2 and the card
+rail GPIO5 are both active-low (1977-1981, 1952-1960); STAT is GPIO21,
+high while charging (1969-1974, 2055). `InputManager::prepareForDeepSleep()`
+does nothing for the GT911 (`InputManager.cpp` 281-331). The rest, with
+lines, is in power.md.
+
+**Decision: two stages, light then deep after 60 minutes, both woken by
+GPIO3 only.** Light sleep uses a GPIO level wake, which leaves the pin in
+the GPIO matrix; deep sleep uses ext1 on GPIO3 low with the pull-up kept
+in the RTC domain, and `releaseSleepPins()` gives the pin back at the next
+boot. Light sleep can be built out with `-DX4_POWER_LIGHT_SLEEP=0`, in
+case waking the touch controller turns out to be unreliable. The touch
+rail goes off in both stages, as the brief asked, and comes back with
+`InputManager::begin()`, the SDK's own power-and-reset sequence.
+
+**Decision: a press counts when the button comes up.** The wake is the
+button's level, so a sleep armed while it is held would wake at once. The
+button is read raw and debounced here (30 ms), not through
+`InputManager`'s debounced state: after a light sleep that state is stale
+for a poll or two, and the wake press would have read as a new press. The
+press that turned the device on or woke it is ignored until the button is
+up.
+
+**Decision: the sleep record in RTC memory, the memo in flash.** Typing in
+progress is saved through the same commit Done uses, before sleep, so the
+record only names the memo: 47 bytes with a CRC (`power::SleepRecord`),
+in `RTC_DATA_ATTR`. A deep-sleep wake restores the screen from it; any
+other boot, or a record that does not decode, starts at the launcher.
+
+**Decision: the clock across a sleep from the clock chip's difference.**
+The organizer's clock was set by hand and ran on `millis()`, which a deep
+sleep resets. The chip's RTC timer survives it but runs from the internal
+RC oscillator (`CONFIG_RTC_CLK_SRC_INT_RC=y`), which drifts. The BM8563 is
+a crystal, but nobody has set it. Its difference across the sleep needs no
+setting: the firmware reads it at sleep and at wake, uses the difference
+when both reads are good and it is within twice the timer's plus two
+minutes, and the timer otherwise. It never writes the chip. The clock is
+carried to the millisecond, so whole-second truncation does not drift it
+slow by half a second a sleep.
+
+**Decision: no card check on a wake.** The card is unmounted and its slot
+powered off before sleep. After a wake its status is "Not checked" and
+Test card checks it first, so a wake never waits up to 2 s for a card.
+
+**Decision: Auto-sleep replaces Auto-off.** The row and its stored byte
+were there, unused. The choices become 1, 2, 5, 10 minutes and Never, as
+the brief asked; a stored 3 loads as 5, so no record is rejected and no
+one gets a shorter wait than they chose. The settings format is unchanged.
+Charging counts as activity, so unplugging starts the whole wait.
+
+**Decision: the sleep screen.** "Asleep since", the time in Set Time's
+120 px digits with am or pm beside it, the full date, the battery when the
+gauge answers, and "Press the power button to wake." under a rule. No
+title tab and no device bar, since nothing on it answers a tap. A time on
+e-paper that does not change reads as the time now, so it says it is the
+time it went to sleep.
+
+**Simulator.** `POWER[:hold]` steps; `sim/power_board.cpp` models the
+board's calls. The script runner became `runDueSteps()`, which the
+light-sleep model calls while the firmware sleeps. Deep sleep writes RTC
+memory next to `--flash-dir` and ends the run, and the next run boots as
+the wake. New options: `--battery`, `--charging`, `--clock-chip none`,
+`--slept-ms`.
+
+**Cost.** The organizer: static RAM 43,936 bytes, flash 894,788 bytes, from
+43,536 and 876,776 in the last entry.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New
+  `test_power`: the button (short, long, debounce, the wake press ignored
+  while held and when already up), auto-sleep for every choice, Never, held
+  off, and across the 32-bit wrap of `millis()`, the clock chip's
+  registers (STOP, VL, bad BCD, dates that do not exist), the time asleep
+  from the chip or the timer, and the sleep record (round trip, every
+  flipped bit, every value out of range). New in `test_ui`: the sleep
+  screen (with and without the battery, pm), sleep from a menu, from
+  typing (saved, keyboard closed), from an empty new memo (thrown away),
+  the wake, and the restore on a new App (a memo, its second page, a
+  deleted memo, a Preferences panel, a placeholder, a page past the
+  last), the clock to the millisecond, and the settings byte (10 loads,
+  3 loads as 5, 4 is refused). New in `test_storage`: `Card::powerDown()`
+  and Test card after it.
+- `./scripts/sim_test.sh`: every case passes, the new ones listed in
+  [simulator.md](simulator.md#test-cases). The sleep screen, the launcher
+  after a wake, the Auto-sleep picker, the memo after a wake and the sleep
+  screen without a battery equal the host renders byte for byte.
+- `./scripts/build.sh`, `./scripts/build_storage_probe.sh`,
+  `./scripts/build_refresh_probe.sh` and `pio run -e x4pro-probe` build
+  with no warnings from this project's code.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that GPIO3 wakes both stages and nothing else
+does; that the GT911 comes back every time after its rail was off; that
+the I2C bus is usable while the GT911 is unpowered on it; what the CW2017
+reads at 0x04 without its profile uploaded by this firmware; that the
+BM8563 answers and keeps time; that RTC memory keeps the record through
+deep sleep; the USB port's behavior in light sleep; the current in each
+stage, and whether GPIO1 should stay high in deep sleep.

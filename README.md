@@ -27,6 +27,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   Hardware observations: [docs/hardware-journal.md](docs/hardware-journal.md).
 - Hardware assumptions and the flashing procedure:
   [docs/x4-pro-bringup.md](docs/x4-pro-bringup.md).
+- The power button, sleep and wake, and flashing a sleeping device:
+  [docs/power.md](docs/power.md).
 - Licenses of bundled code: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Hardware
@@ -50,7 +52,10 @@ run on the device yet. The launcher shows which build is running, beside the
 battery. Memos and its keyboard ran on the device in a first typing session
 (2026-11-29), with refreshes in the background, which is now the default.
 The microSD card check and Preferences > Storage run in the simulator and
-build as firmware; they have not run on the device.
+build as firmware; they have not run on the device. Neither have the power
+button, sleep and Auto-sleep ([docs/power.md](docs/power.md)): a press of
+the power button sleeps, light first and deep after an hour, and a press
+wakes it to where it was.
 
 The firmware now has its own partition layout (`partitions.csv`): two
 2 MB app slots and an 11.83 MiB data partition for the organizer's
