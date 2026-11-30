@@ -545,12 +545,12 @@ checks the order of every new font.
 
 **Cost.** Four fonts: Inter Regular 26 (memo text), Medium 24 (keys),
 SemiBold 18 (the word keys' 23 characters) and Bold 38 (one "?"). The app
-grows from 713,004 to 801,392 bytes of flash and static RAM from 26,552 to
-30,160 bytes; LittleFS is linked for the first time.
+grows from 713,004 to 801,492 bytes of flash and static RAM from 26,552 to
+30,168 bytes; LittleFS is linked for the first time.
 
 Verified offline on this branch:
 
-- `./scripts/host_test.sh`: test_ui 82,623 checks, 0 failures, with ASan
+- `./scripts/host_test.sh`: test_ui 82,623 checks (82,732 with a PNG folder), 0 failures, with ASan
   and UBSan, including the record format, seeding, restarts, damaged
   records, a refusing store, the keyboard's geometry, wrapping, and which
   refresh each edit asks for.
