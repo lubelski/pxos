@@ -389,24 +389,47 @@ int App::currentPage() const {
   }
 }
 
-int App::launcherCols() const { return turned(orientation()) ? kTurnedCols : kScreenW / kCellW; }
-int App::launcherCellW() const { return turned(orientation()) ? kTurnedCellW : kCellW; }
+Size App::area() const {
+  const Size a = chrome::areaSize(orientation());
+  return stripOpen() ? Size{a.w - keyboard::kStripW, a.h} : a;
+}
+
+Rect App::areaRect() const {
+  const Rect r = chrome::areaRect(orientation());
+  if (!stripOpen()) return r;
+  // Right edge down the strip is next to the bar, at the area's left.
+  const int x = orientation() == Orientation::RightEdgeDown ? r.x + keyboard::kStripW : r.x;
+  return {x, r.y, r.w - keyboard::kStripW, r.h};
+}
+
+Rect App::stripKeysRect() const {
+  const Rect r = chrome::areaRect(orientation());
+  const int x = orientation() == Orientation::RightEdgeDown ? r.x : r.right() - keyboard::kStripKeysW;
+  return {x, r.y, keyboard::kStripKeysW, r.h};
+}
+
+// Six across where the turned area is whole; four upright, and beside the
+// strip (468 px).
+int App::launcherCols() const { return area().w >= kTurnedCols * kTurnedCellW ? kTurnedCols : kScreenW / kCellW; }
+int App::launcherCellW() const { return launcherCols() == kTurnedCols ? kTurnedCellW : kCellW; }
 
 int App::launcherPerPage() const {
   return launcherCols() * std::max(1, (contentBottom() - kGridTop) / kCellH);
 }
 
 int App::buttonsTop() const {
-  return kbOpen_ ? kbRuleY() - kButtonsAboveKeyboard : area().h - kButtonsAboveBottom;
+  return kbBelow() ? kbRuleY() - kButtonsAboveKeyboard : area().h - kButtonsAboveBottom;
 }
 
-Rect App::lowerLeftButton(int x, int w) const { return {x, buttonsTop(), w, kbOpen_ ? 52 : 56}; }
+Rect App::lowerLeftButton(int x, int w) const { return {x, buttonsTop(), w, kbBelow() ? 52 : 56}; }
 
 int App::listRowsPerPage() const { return std::max(1, (buttonsTop() - kListTop) / kRowH); }
 
 int App::readRows() const { return (area().h - kButtonsAboveBottom - kTextAreaTop) / kLinePitch; }
 
 int App::editRows() const {
+  // Beside the strip the text keeps the full height, as when reading.
+  if (!kbBelow()) return std::min(kMaxEditRows, readRows());
   return std::max(1, std::min(kMaxEditRows, (kbRuleY() - kButtonsAboveKeyboard - kTextAreaTop) / kLinePitch));
 }
 
@@ -415,7 +438,7 @@ int App::textWidth() const { return area().w - kTextInset; }
 Rect App::newButton() const { return lowerLeftButton(16, 130); }
 
 int App::scrollBottom() const {
-  if (!kbOpen_) return area().h;
+  if (!kbBelow()) return area().h;
   // The list's New button sits where a memo's Done is: its scroll bar ends
   // where the memo's does.
   return screen_ == Screen::Memos ? buttonsTop() + 2 : kbRuleY();
@@ -910,6 +933,14 @@ Refresh App::tapAny(int x, int y) {
     }
     return runAction(a, true);
   }
+  // The keyboard strip, turned: a key, wherever the screen is.
+  // With anything open over the screen, it is a tap outside that.
+  if (stripOpen() && overlay_ == Overlay::None && stripKeysRect().contains(x, y)) {
+    const Rect k = stripKeysRect();
+    const keyboard::Key* key = keyboard::stripKeyHit(kbLayout_, x - k.x, y - k.y);
+    if (!key) return Refresh::None;
+    return editing() ? pressKey(*key) : keyOnScreen(*key);
+  }
   // Everything else is in the app area, in its coordinates.
   x -= areaRect().x;
   y -= areaRect().y;
@@ -935,7 +966,7 @@ Refresh App::tapScreen(int x, int y) {
     }
   }
   if (screen_ == Screen::MemoView) return tapMemoView(x, y);
-  if (kbOpen_ && y >= kbRuleY()) {
+  if (kbBelow() && y >= kbRuleY()) {
     const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY());
     return k ? keyOnScreen(*k) : Refresh::None;
   }
@@ -1276,7 +1307,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   s.setClip(intersect(whole, ar));
   // With the keyboard open, a screen other than a memo (which lays itself
   // out around the keyboard) draws nothing below the keyboard's rule.
-  const bool aboveKeyboard = kbOpen_ && screen_ != Screen::MemoView;
+  const bool aboveKeyboard = kbBelow() && screen_ != Screen::MemoView;
   if (aboveKeyboard) s.setClip(intersect(whole, {ar.x, ar.y, sz.w, kbRuleY()}));
   const Rect above = s.clip();  // in drawing coordinates, the area's
   const Rect aboveOnScreen = {above.x + ar.x, above.y + ar.y, above.w, above.h};
@@ -1329,10 +1360,17 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   } else if (screen_ != Screen::Placeholder) {
     chrome::titlePicker(s, kCategories[0], sz);
   }
-  // The bar, on the screen.
+  // The keyboard strip, turned, beside the bar; then the bar. Both on the
+  // screen.
+  s.setClip(whole);
+  if (stripOpen()) {
+    const Rect k = stripKeysRect();
+    s.setShiftX(k.x);
+    s.setShiftY(k.y);
+    keyboard::drawStrip(s, kbLayout_, kbShift_, settings_.showLowercase, orientation() == Orientation::RightEdgeUp);
+  }
   s.setShiftX(0);
   s.setShiftY(0);
-  s.setClip(whole);
   chrome::deviceBar(s, &settings_.buttons[static_cast<int>(Control::BarSlot1)], settings_.barSlots, time,
                     orientation());
 }
@@ -1737,6 +1775,8 @@ void App::leaveMemo() {
 }
 
 keyboard::Layout App::lettersLayout() const {
+  // The turned strip is alphabetical, whatever Layout says.
+  if (turned(orientation())) return keyboard::Layout::LettersAbc;
   return settings_.keyboardLayout == KeyboardLayout::Alphabetical ? keyboard::Layout::LettersAbc
                                                                   : keyboard::Layout::Letters;
 }
@@ -1786,6 +1826,8 @@ Refresh App::turnTo(Orientation o, const char* why) {
   }
   ui::setOrientation(settings_, o);
   settingsChanged_ = true;
+  // Turned, the letters are the alphabetical strip; upright, as Layout says.
+  if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
   launcherPage_ = firstApp / launcherPerPage();
   memosPage_ = firstMemo / listRowsPerPage();
   prefsPage_ = 0;
@@ -1911,7 +1953,8 @@ Refresh App::modeKey(const keyboard::Key& k) {
 // Palm's did. Anywhere else keys do nothing.
 Refresh App::keyOnScreen(const keyboard::Key& k) {
   using keyboard::KeyKind;
-  const bool types = k.kind == KeyKind::Char || k.kind == KeyKind::Space || k.kind == KeyKind::Return;
+  const bool types = k.kind == KeyKind::Char || k.kind == KeyKind::Space || k.kind == KeyKind::Return ||
+                     k.kind == KeyKind::Tab;
   if (screen_ == Screen::Memos) {
     if (modeKey(k) != Refresh::None) return Refresh::Fast;
     if (!types) return Refresh::None;
@@ -1954,6 +1997,16 @@ Refresh App::pressKey(const keyboard::Key& k) {
     case KeyKind::ToSymbols:
       changedRow_ = -1;
       return modeKey(k);
+    case KeyKind::Tab:
+      // Four spaces: Memos has no tab character.
+      log("ui: kb key=tab");
+      if (draft_.size() + 4 > kMemoMaxBytes) {
+        log("ui: kb full bytes=%u", static_cast<unsigned>(draft_.size()));
+        return Refresh::None;
+      }
+      draft_.insert(static_cast<size_t>(cursor_), keyboard::kTabSpaces);
+      cursor_ += 4;
+      break;
     case KeyKind::Delete:
       log("ui: kb key=del");
       if (cursor_ == 0) return Refresh::None;
@@ -1996,7 +2049,8 @@ Refresh App::pressKey(const keyboard::Key& k) {
 Refresh App::tapMemoView(int x, int y) {
   const int scrollX = area().w - 28;  // the scroll bar, right of the text
   if (kbOpen_) {
-    if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY())) return pressKey(*k);
+    if (kbBelow())
+      if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY())) return pressKey(*k);
     if (lowerLeftButton(16, 130).contains(x, y)) return closeMemo();
     if (lowerLeftButton(162, 150).contains(x, y))
       return openAlert("Details", kNotImplemented, "Categories come in a later version.");
@@ -2062,7 +2116,14 @@ Refresh App::confirmDelete() {
 Rect App::cursorLineBand() const {
   const int row = std::max(0, std::min(editRows() - 1, cursorRow()));
   const int top = areaRect().y + (kLineTop + row * kLinePitch - 4) / 8 * 8;
-  return {0, top, screenWidth(orientation()), 56};
+  if (!stripOpen()) return {0, top, screenWidth(orientation()), 56};
+  // Turned, the text beside the strip and the strip's rule: 472 px, whole
+  // bytes of the panel's x axis from its edge (0 right edge up; right edge
+  // down, the screen's 328 to 800 is the panel's 0 to 472). The strip and
+  // the bar are left alone.
+  constexpr int kTextBand = 472;
+  const int x = orientation() == Orientation::RightEdgeUp ? 0 : screenWidth(orientation()) - kTextBand;
+  return {x, top, kTextBand, 56};
 }
 
 void App::drawMemoView(Surface& s) const {
@@ -2091,7 +2152,7 @@ void App::drawMemoView(Surface& s) const {
                             buttonsTop() + 2, area().w);
     chrome::commandButton(s, lowerLeftButton(16, 130), "Done", true);
     chrome::commandButton(s, lowerLeftButton(162, 150), "Details…", false);
-    drawKeyboard(s);
+    if (kbBelow()) drawKeyboard(s);
     return;
   }
   const int pages = memoPages();

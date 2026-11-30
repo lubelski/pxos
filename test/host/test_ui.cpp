@@ -1887,7 +1887,10 @@ struct MemoRig : Rig {
     const Rect drawn = app.draw(k, t, true);
     if (drawn.h < k.height()) {
       ++lineDraws;
-      CHECK(drawn.x == 0 && drawn.w == screenWidth(app.orientation()) && drawn.h == 56 && drawn.y % 8 == 0);
+      // On whole bytes of the panel's native x axis, held either way.
+      const Rect n = panelRect(app.orientation(), drawn);
+      CHECK(drawn.h == 56 && n.x % 8 == 0 && n.w % 8 == 0);
+      CHECK(turned(app.orientation()) ? n.x == 0 && n.w == 472 : drawn.x == 0 && drawn.w == kScreenW && drawn.y % 8 == 0);
     }
     Surface w = whole.surface(mode);
     app.draw(w, t);
@@ -3213,20 +3216,200 @@ void test_rotation() {
   CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
   r.type(" ok");
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
-  CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters held=right_edge_up"));
+  // Turned, the keyboard is the alphabetical strip, whatever Layout says.
+  CHECK(r.at("screen=memo:3/9 page=1/") && r.where().find("kb=abc held=right_edge_up") != std::string::npos);
   renderBoth(r.app, r.t, "turned-memo-keyboard");
   r.show();
-  // Typing turned: a key on the keyboard at the area's bottom, then the
+  // Typing turned: e on the strip (472 + 31, 48 * 2 + 24), then the
   // cursor's line alone.
-  const keyboard::Key& e = keyAt(keyboard::Layout::Letters, 2);  // e
-  CHECK(tapSeen(r, e.box.x + 10, e.box.y - 240 + 10) == Refresh::CursorLine);
+  CHECK(tapSeen(r, 472 + 31, 120) == Refresh::CursorLine);
   CHECK(logged("ui: kb key=e"));
   r.show();
+  // Back upright: QWERTY again, the keyboard below.
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
 }
 
 // Preferences > General > Orientation, and the panels turned.
+// The turned keyboard: the 4e strip, 4 across and 10 rows of 62 x 48 px.
+void test_keyboard_strip() {
+  using keyboard::KeyKind;
+  using keyboard::Layout;
+  // The letters: Tab and Delete two keys wide on top; A to Z, a comma and a
+  // full stop, four a row; Shift, 123 and a two-key Return; Space four keys
+  // wide. Any letters layout is the alphabetical strip.
+  CHECK(keyboard::stripKeyCount(Layout::Letters) == 34 && keyboard::stripKeyCount(Layout::LettersAbc) == 34);
+  auto box = [](Layout l, int i) { return keyboard::stripKeyAt(l, i).box; };
+  auto same = [](const Rect& a, const Rect& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; };
+  CHECK(keyboard::stripKeyAt(Layout::Letters, 0).kind == KeyKind::Tab && same(box(Layout::Letters, 0), {0, 0, 124, 48}));
+  CHECK(keyboard::stripKeyAt(Layout::Letters, 1).kind == KeyKind::Delete && same(box(Layout::Letters, 1), {124, 0, 124, 48}));
+  const char* order = "abcdefghijklmnopqrstuvwxyz,.";
+  for (int i = 0; i < 28; ++i) {
+    const keyboard::Key& k = keyboard::stripKeyAt(Layout::Letters, 2 + i);
+    CHECK(k.kind == KeyKind::Char && k.ch == order[i]);
+    CHECK(same(k.box, {(i % 4) * 62, 48 + (i / 4) * 48, 62, 48}));
+  }
+  CHECK(keyboard::stripKeyAt(Layout::Letters, 30).kind == KeyKind::Shift && same(box(Layout::Letters, 30), {0, 384, 62, 48}));
+  CHECK(keyboard::stripKeyAt(Layout::Letters, 31).kind == KeyKind::ToNumbers);
+  CHECK(std::strcmp(keyboard::stripKeyAt(Layout::Letters, 31).label, "123") == 0);
+  CHECK(keyboard::stripKeyAt(Layout::Letters, 32).kind == KeyKind::Return && same(box(Layout::Letters, 32), {124, 384, 124, 48}));
+  CHECK(keyboard::stripKeyAt(Layout::Letters, 33).kind == KeyKind::Space && same(box(Layout::Letters, 33), {0, 432, 248, 48}));
+  // Numbers and symbols: the same places for Tab, Delete, Return and
+  // Space, the layout keys where Shift and 123 are, and the upright
+  // layouts' character keys in their upright order, less the bottom row's
+  // full stop (the third row has one).
+  struct Want {
+    Layout l;
+    KeyKind first, second;
+  };
+  for (const Want& w : {Want{Layout::Numbers, KeyKind::ToSymbols, KeyKind::ToLetters},
+                        Want{Layout::Symbols, KeyKind::ToNumbers, KeyKind::ToLetters}}) {
+    std::string upright, strip;
+    for (int i = 0; i < keyboard::keyCount(w.l); ++i) {
+      const keyboard::Key& k = keyboard::keyAt(w.l, i);
+      if (k.kind == KeyKind::Char && k.box.y != keyAt(w.l, keyboard::keyCount(w.l) - 1).box.y) upright += k.ch;
+    }
+    const int n = keyboard::stripKeyCount(w.l);
+    for (int i = 0; i < n; ++i)
+      if (keyboard::stripKeyAt(w.l, i).kind == KeyKind::Char) strip += keyboard::stripKeyAt(w.l, i).ch;
+    CHECK(strip == upright && strip.size() == 24);
+    CHECK(keyboard::stripKeyAt(w.l, 0).kind == KeyKind::Tab && keyboard::stripKeyAt(w.l, 1).kind == KeyKind::Delete);
+    CHECK(keyboard::stripKeyAt(w.l, n - 4).kind == w.first && same(keyboard::stripKeyAt(w.l, n - 4).box, {0, 384, 62, 48}));
+    CHECK(keyboard::stripKeyAt(w.l, n - 3).kind == w.second && same(keyboard::stripKeyAt(w.l, n - 3).box, {62, 384, 62, 48}));
+    CHECK(keyboard::stripKeyAt(w.l, n - 2).kind == KeyKind::Return && keyboard::stripKeyAt(w.l, n - 1).kind == KeyKind::Space);
+    // The seventh row is empty: no key there.
+    CHECK(keyboard::stripKeyHit(w.l, 100, 7 * 48 + 20) == nullptr);
+  }
+  // Every key's middle hits it, in every layout; the gap between keys
+  // hits the nearer one; off the keys, nothing.
+  for (Layout l : {Layout::Letters, Layout::Numbers, Layout::Symbols}) {
+    int bad = 0;
+    for (int i = 0; i < keyboard::stripKeyCount(l); ++i) {
+      const keyboard::Key& k = keyboard::stripKeyAt(l, i);
+      bad += keyboard::stripKeyHit(l, k.box.x + k.box.w / 2, k.box.y + k.box.h / 2) != &k;
+      bad += keyboard::stripKeyHit(l, k.box.x, k.box.y) != &k;
+    }
+    CHECK(bad == 0);
+    CHECK(keyboard::stripKeyHit(l, -1, 100) == nullptr && keyboard::stripKeyHit(l, 248, 100) == nullptr);
+  }
+
+  // In a memo, turned right edge up: the strip at x 472, its rule at 468,
+  // the text in the 468 px beside it, keeping the full height.
+  Settings s = heldAs(Orientation::RightEdgeUp);
+  s.keyboardLayout = KeyboardLayout::Qwerty;
+  MemoRig r(s);
+  auto key = [&](int col, int row) { return tapSeen(r, 472 + col * 62 + 31, row * 48 + 24); };
+  tapSeen(r, 4 * 115 + 57, 56 + 131 + 60);  // Memos
+  r.after();
+  CHECK(tapSeen(r, 200, 94) == Refresh::Fast);  // the first memo
+  CHECK(tapSeen(r, 760, 144) == Refresh::Fast);  // the Keyboard slot
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=abc held=right_edge_up"));
+  r.show();
+  renderBoth(r.app, r.t, "strip-letters");
+  // Tab: four spaces.
+  const std::string before = r.where();
+  CHECK(key(0, 0) == Refresh::CursorLine);
+  CHECK(logged("ui: kb key=tab"));
+  r.show();
+  CHECK(key(1, 2) != Refresh::None);  // f
+  CHECK(logged("ui: kb key=f"));
+  r.show();
+  CHECK(key(3, 0) != Refresh::None);  // Delete
+  CHECK(logged("ui: kb key=del"));
+  r.show();
+  CHECK(key(3, 7) != Refresh::None);  // full stop
+  CHECK(logged("ui: kb key=."));
+  r.show();
+  // Shift: one capital, its key inverted.
+  CHECK(key(0, 8) == Refresh::Fast);
+  CHECK(logged("ui: kb shift=abc-shift"));
+  renderBoth(r.app, r.t, "strip-letters-shift");
+  CHECK(key(2, 6) == Refresh::Fast);  // W, and shift off
+  CHECK(logged("ui: kb key=W"));
+  r.show();
+  // 123, then #+=, then ABC.
+  CHECK(key(1, 8) == Refresh::Fast);
+  CHECK(logged("ui: kb layout=numbers"));
+  renderBoth(r.app, r.t, "strip-numbers");
+  CHECK(key(1, 1) != Refresh::None);  // 2
+  CHECK(logged("ui: kb key=2"));
+  CHECK(key(0, 8) == Refresh::Fast);
+  CHECK(logged("ui: kb layout=symbols"));
+  renderBoth(r.app, r.t, "strip-symbols");
+  CHECK(key(2, 3) != Refresh::None);  // the 11th symbol: _ \ | ~ ... is "_" at 10: row 3, column 2
+  CHECK(key(1, 8) == Refresh::Fast);
+  CHECK(logged("ui: kb layout=abc"));
+  CHECK(key(0, 9) != Refresh::None);  // Space
+  CHECK(logged("ui: kb key=space"));
+  CHECK(key(2, 8) != Refresh::None);  // Return
+  CHECK(logged("ui: kb key=return"));
+  r.show();
+  // Done saves.
+  CHECK(tapSeen(r, 80, 408 + 28) == Refresh::Fast);
+  CHECK(r.at("screen=memos"));
+  (void)before;
+
+  // Lower case on the strip, as upright.
+  Settings lower = heldAs(Orientation::RightEdgeUp);
+  lower.showLowercase = true;
+  MemoRig lr(lower);
+  tapSeen(lr, 4 * 115 + 57, 56 + 131 + 60);
+  lr.after();
+  tapSeen(lr, 200, 94);
+  tapSeen(lr, 760, 144);
+  renderBoth(lr.app, lr.t, "strip-lowercase");
+
+  // Right edge down: the strip beside the bar at the reader's left, its
+  // rule on the text's side; the text after it.
+  MemoRig d(heldAs(Orientation::RightEdgeDown));
+  tapSeen(d, 80 + 4 * 115 + 57, 56 + 131 + 60);
+  d.after();
+  CHECK(tapSeen(d, 80 + 200, 94) == Refresh::Fast);
+  CHECK(tapSeen(d, 40, 144) == Refresh::Fast);  // the Keyboard slot
+  CHECK(d.at("screen=memo:1/9 page=1/1 overlay=none kb=abc held=right_edge_down"));
+  renderBoth(d.app, d.t, "strip-right-edge-down");
+  d.show();
+  CHECK(tapSeen(d, 80 + 31, 48 + 24) == Refresh::CursorLine);  // a
+  CHECK(logged("ui: kb key=a"));
+  d.show();
+  {
+    Screen sc;
+    Surface f = sc.surface(RenderMode::Mono);
+    d.app.draw(f, d.t);
+    // The rule at 328 to 332, black; the text starts at 332.
+    int black = 0;
+    for (int y = 0; y < 480; ++y)
+      for (int x = 328; x < 332; ++x) black += f.at(x, y) < 0x80;
+    CHECK(black == 4 * 480);
+  }
+
+  // The strip on the other screens: the launcher, 4 across beside it; the
+  // Memos list, typing a new memo; Preferences.
+  Rig l(heldAs(Orientation::RightEdgeUp));
+  CHECK(tapSeen(l, 760, 144) == Refresh::Fast);
+  CHECK(l.at("screen=launcher page=1/2 overlay=none kb=abc held=right_edge_up"));
+  renderBoth(l.app, l.t, "strip-launcher");
+  CHECK(tapSeen(l, 472 + 31 + 62 * 2, 6 * 48 + 24) == Refresh::Fast);  // w
+  CHECK(logged("ui: launcher jump key=w app=Weather page=2/2"));
+  // The launcher's cells beside the strip: 4 of 114 px, 3 rows, 12 a page.
+  // Page 2 starts at the 13th app, Prefs; Puzzle is beside it.
+  CHECK(tapSeen(l, 114 + 57, 56 + 60) == Refresh::Fast);
+  CHECK(logged("ui: press app=Puzzle"));
+  Rig m(heldAs(Orientation::RightEdgeUp));
+  tapSeen(m, 4 * 115 + 57, 56 + 131 + 60);
+  m.after();
+  CHECK(tapSeen(m, 760, 144) == Refresh::Fast);
+  renderBoth(m.app, m.t, "strip-memos");
+  CHECK(tapSeen(m, 472 + 31, 48 * 3 + 24) == Refresh::Fast);  // i: a new memo
+  CHECK(logged("ui: memos typed new memo"));
+  Rig p(heldAs(Orientation::RightEdgeUp));
+  tapSeen(p, 115 * 0 + 57, 56 + 2 * 131 + 60);  // Prefs
+  p.after();
+  CHECK(tapSeen(p, 760, 144) == Refresh::Fast);
+  renderBoth(p.app, p.t, "strip-prefs");
+  CHECK(p.at("screen=prefs:general page=1/1 overlay=none kb=abc"));
+}
+
 void test_turned_prefs() {
   Rig r;
   r.tap(kCell(0), kRow(3));
@@ -3336,6 +3519,7 @@ int main(int argc, char** argv) {
   test_turned_bar_and_launcher();
   test_rotation();
   test_turned_prefs();
+  test_keyboard_strip();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

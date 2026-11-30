@@ -40,6 +40,7 @@ void drawShiftKeyIcon(Surface& s, float cx, float cy, uint8_t tone);   // an out
 void drawDeleteKeyIcon(Surface& s, float cx, float cy, uint8_t tone);  // a key shape pointing left, an x in it
 void drawReturnKeyIcon(Surface& s, float cx, float cy, uint8_t tone);  // an arrow down, then left
 void drawSpaceKeyIcon(Surface& s, float cx, float cy, uint8_t tone);   // an open box, the space mark
+void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone);     // an arrow right to a bar
 
 // The battery in the launcher's title row, its left edge at x.
 void drawBattery(Surface& s, int x);

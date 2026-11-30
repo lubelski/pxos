@@ -12,7 +12,7 @@ row 1b for the docked keyboard, rows 3 and 4 for Memos. Stroke input (row
 | Piece | Where | What it is |
 |---|---|---|
 | The screens | `src/ui/app.cpp` | The list, a memo to read, the editor, the Delete alert, and what each tap does. |
-| Keyboard | `src/ui/keyboard.h` | The layouts (letters in QWERTY or A to Z, numbers, symbols), where each key is, which key a tap hits, shift, and drawing. |
+| Keyboard | `src/ui/keyboard.h` | The layouts (letters in QWERTY or A to Z, numbers, symbols), where each key is, which key a tap hits, shift, and drawing; and the turned strip's. |
 | Text | `src/ui/text.h` | Wrapping a memo into lines, and between a tap's position and a byte offset. |
 | Memos | `src/ui/memos.h` | `MemoBook`: memos as records in the record store's `memos` collection, the placeholder memos, and moving the old memo files in. |
 | The record store | `src/store/` | One file per app in flash, and a plain-text copy of every record on the card ([storage.md](storage.md)). |
@@ -50,6 +50,9 @@ simulator unchanged.
   direction, 2026-11-29). Delete removes the character before the cursor;
   return starts a new line. It types printable ASCII. Keys draw no press
   feedback.
+- **Turned**, the keyboard is a strip of 62 x 48 px keys beside the text,
+  always A to Z, with a Tab key that types four spaces
+  ([orientation.md](orientation.md#the-keyboard-strip)).
 - **Alphabetical.** Preferences > Keyboard, Layout, Alphabetical, puts the
   letters in A to Z order as Palm OS's keyboard did (owner's direction,
   2026-11-29: "in palmOS the keyboard took on a abc sequence keyboard could

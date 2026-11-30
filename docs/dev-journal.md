@@ -1703,3 +1703,64 @@ right way up held each way, and taps land where the finger is (the
 transform follows the profile's touch mapping, which the touch probe
 confirmed upright only); which side button is on top; and that one full
 refresh clears the old layout's ghost.
+
+## 2026-11-30: The turned keyboard strip (branch `opus/rotation-keyboard-strip`)
+
+The second and last part of the turned orientation: the keyboard as the
+design's row 4e, a strip of 62 x 48 px keys beside the text, with its
+numbers and symbols. How it looks and acts is in
+[orientation.md](orientation.md#the-keyboard-strip).
+
+**Decision: the strip narrows the app area.** With the keyboard open
+turned, `App::area()` is 468 px wide and `App::areaRect()` leaves out the
+strip's 252 px (beside the bar: after the text right edge up, before it
+right edge down). Every screen then lays out beside it with the code it
+already had for the area's size: 6 memo lines above Done, the title row
+ending at the strip, a 4-across launcher, the Preferences form. The
+upright keyboard below the screen is only for upright.
+
+**Decisions the coordinator made, as built.** Tab types four spaces. The
+strip's letters are always A to Z. Numbers and symbols use the same grid
+with Tab, Delete, Return and Space in place, the layout keys where Shift
+and 123 are, and the upright layouts' character keys in their upright
+order. Reading that order, the upright bottom row's full stop is left out
+(the third row has one), which leaves 24 keys and an empty seventh row.
+Right edge down mirrors right edge up, the strip beside the bar.
+
+**Decision: a keypress's band, turned, is the text and the rule, 472 px.**
+The first build used the screen's full width; a keypress then redrew and
+presented part of the strip too, 24 to 28 us on the host against 18.8
+upright. 472 px from the panel's x 0 is whole bytes held either way, and
+brings it to 18.6 to 19.6 us.
+
+**Change to the tests.** The line draw check in the host tests now checks
+the band on the panel: whole bytes of its x axis, and 472 px turned.
+
+**Decision: the strip's tables are built at compile time.** Built at
+start-up like the upright keyboard's, the three tables cost 2,928 bytes of
+static RAM; `constexpr`, they sit in flash. Static RAM is 46,328 bytes, as
+on `main`; flash 972,724 bytes (968,040 on `main`).
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New in
+  `test_keyboard_strip`: the letters' 34 keys and their boxes, numbers and
+  symbols in the upright order with their layout keys in place, every
+  key's middle and corner hitting it in every layout and nothing off the
+  keys or in the empty row; typing turned (Tab's four spaces, a letter,
+  Delete, the full stop, Shift's one capital, 123, #+=, ABC, Space,
+  Return, Done), each draw equal to a whole one; lower case; right edge
+  down with the strip and its rule beside the bar; the strip on the
+  launcher (a letter jump, 4 across, 12 a page), the Memos list (typing
+  starts a memo) and Preferences. Upright, the host renders equal
+  `main`'s byte for byte; turned, only the memo with the keyboard
+  changed.
+- `./scripts/sim_test.sh`: every case passes. `ui-turned-typing` types on
+  the strip; in the windowed build the three keypresses are windowed
+  refreshes and the glass ends equal to the background build's.
+- `./scripts/build.sh` builds.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that 62 x 48 px keys are easy to hit, and
+that the strip reads as the design intends under either hand.
