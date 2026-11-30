@@ -290,29 +290,28 @@ void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
   s.line(cx + 14, cy - 9, cx + 14, cy + 9, kKeyStroke, tone);
 }
 
-void drawBattery(Surface& s, int x, int percent, bool charging) {
+int drawBattery(Surface& s, int x, int percent, bool charging) {
   s.strokeRoundRect(x, 16, 44, 24, Corners::all(4), 3, kBlack);
   s.fill({x + 44, 22, 5, 12}, kBlack);
   const int bars = batteryBars(percent);
   if (bars < 0) {
     // Not known: an empty outline with a question mark, never a level.
-    s.textCentered(fonts::kSemiBold18, x + 3, 38, 28 - fonts::kSemiBold18.lineHeight / 2, "?", kBlack);
-    return;
+    s.textCentered(fonts::kSemiBold22, x + 3, 38, 28 - fonts::kSemiBold22.lineHeight / 2, "?", kBlack);
+  } else if (bars > 0) {
+    // The fill, a quarter at a time across the 32 px inside the outline's
+    // 3 px gap: three quarters is the design's drawing.
+    s.fill({x + 6, 22, 8 * bars, 12}, kBlack);
   }
-  // The fill, a quarter at a time across the 32 px inside the outline's
-  // 3 px gap: three quarters is the design's drawing.
-  if (bars > 0) s.fill({x + 6, 22, 8 * bars, 12}, kBlack);
-  if (!charging) return;
-  // A lightning bolt across the middle, black with a white edge so it
-  // reads over the fill and over the empty part alike.
-  const float cx = x + 22.5f, cy = 28;
-  const float bolt[] = {cx + 3, cy - 8, cx - 5, cy + 1, cx - 1, cy + 1, cx - 3, cy + 8,
-                        cx + 5, cy - 1, cx + 1, cy - 1, cx + 3, cy - 8};
-  s.polyline(bolt, 7, 4, kWhite);
-  s.fillTriangle(bolt[0], bolt[1], bolt[2], bolt[3], bolt[4], bolt[5], kBlack);
-  s.fillTriangle(bolt[0], bolt[1], bolt[4], bolt[5], bolt[10], bolt[11], kBlack);
-  s.fillTriangle(bolt[4], bolt[5], bolt[6], bolt[7], bolt[8], bolt[9], kBlack);
-  s.fillTriangle(bolt[4], bolt[5], bolt[8], bolt[9], bolt[10], bolt[11], kBlack);
+  if (!charging) return x + 49;
+  // Charging: a lightning bolt after the tip, 14 x 22, apart from the
+  // fill so it reads at any level.
+  const float cx = x + 61, cy = 28;
+  const float p[12] = {cx + 4, cy - 11, cx - 7, cy + 2, cx, cy + 2, cx - 4, cy + 11, cx + 7, cy - 2, cx, cy - 2};
+  s.fillTriangle(p[0], p[1], p[2], p[3], p[4], p[5], kBlack);
+  s.fillTriangle(p[0], p[1], p[4], p[5], p[10], p[11], kBlack);
+  s.fillTriangle(p[4], p[5], p[6], p[7], p[8], p[9], kBlack);
+  s.fillTriangle(p[4], p[5], p[8], p[9], p[10], p[11], kBlack);
+  return x + 68;
 }
 
 void formatBattery(int percent, bool charging, char* out, size_t len) {

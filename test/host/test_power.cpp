@@ -168,6 +168,147 @@ void test_clock_chip() {
   CHECK(!decodeClockChip(c, s));
 }
 
+void test_clock_chip_write() {
+  // The time registers for 2026-11-29 15:04:05, a Sunday: what the chip
+  // reads back as that time, with VL and the century bit clear.
+  uint8_t t[kClockChipTimeRegisters];
+  encodeClockChip(ui::toSeconds({2026, 11, 29, 15, 4, 5}), t);
+  const uint8_t want[kClockChipTimeRegisters] = {0x05, 0x04, 0x15, 0x29, 0x00, 0x11, 0x26};
+  CHECK(std::memcmp(t, want, sizeof(t)) == 0);
+  // Every minute of a leap year and the ends of the range read back as
+  // written, the weekday counted from 2000-01-01, a Saturday.
+  uint8_t regs[kClockChipRegisters] = {};
+  for (int64_t s : {ui::toSeconds({2000, 1, 1, 0, 0, 0}), ui::toSeconds({2099, 12, 31, 23, 59, 59}),
+                    ui::toSeconds({2028, 2, 29, 12, 0, 0})}) {
+    encodeClockChip(s, regs + 2);
+    int64_t back = -1;
+    CHECK(decodeClockChipTime(regs, back) == ui::ChipTime::Good && back == s);
+  }
+  encodeClockChip(ui::toSeconds({2000, 1, 1, 0, 0, 0}), regs + 2);
+  CHECK(regs[6] == 6);
+  for (int64_t s = ui::toSeconds({2028, 1, 1, 0, 0, 0}); s < ui::toSeconds({2029, 1, 1, 0, 0, 0}); s += 60) {
+    encodeClockChip(s, regs + 2);
+    int64_t back = -1;
+    CHECK(decodeClockChipTime(regs, back) == ui::ChipTime::Good && back == s);
+  }
+  // What a read says: STOP and VL are "not set", and so is a time that
+  // is not a date; a good one is good.
+  encodeClockChip(ui::toSeconds({2026, 11, 29, 15, 4, 5}), regs + 2);
+  int64_t s = 0;
+  CHECK(decodeClockChipTime(regs, s) == ui::ChipTime::Good);
+  regs[0x02] |= 0x80;
+  CHECK(decodeClockChipTime(regs, s) == ui::ChipTime::NotSet);
+  CHECK(!decodeClockChip(regs, s));
+  regs[0x02] &= 0x7F;
+  regs[0x00] = 0x20;
+  CHECK(decodeClockChipTime(regs, s) == ui::ChipTime::NotSet);
+  regs[0x00] = 0x00;
+  regs[0x07] = 0x13;
+  CHECK(decodeClockChipTime(regs, s) == ui::ChipTime::NotSet);
+  CHECK(std::strcmp(ui::chipTimeName(ui::ChipTime::NoAnswer), "no_answer") == 0);
+}
+
+void test_battery() {
+  // VCELL: 14 bits, 312.5 uV a count, the top two bits of 0x02 ignored.
+  GaugeRegisters g;
+  g.vcellHigh = 0x31;
+  g.vcellLow = 0x80;  // 12672 counts: 3960 mV
+  CHECK(gaugeMillivolts(g) == 3960);
+  g.vcellHigh = 0xF1;
+  CHECK(gaugeMillivolts(g) == 3960);
+  g.vcellHigh = 0x00;
+  g.vcellLow = 0x03;  // 0.9375 mV rounds to 1
+  CHECK(gaugeMillivolts(g) == 1);
+
+  // The curve: its ends, its points, between them, and no cell.
+  CHECK(percentFromMillivolts(4200) == 100 && percentFromMillivolts(4180) == 100);
+  CHECK(percentFromMillivolts(3300) == 0 && percentFromMillivolts(3100) == 0);
+  CHECK(percentFromMillivolts(3800) == 50 && percentFromMillivolts(3600) == 10);
+  CHECK(percentFromMillivolts(3825) == 55);
+  CHECK(percentFromMillivolts(2499) == -1 && percentFromMillivolts(4501) == -1);
+  int last = 0;
+  for (int mv = 2500; mv <= 4500; ++mv) {
+    const int p = percentFromMillivolts(mv);
+    CHECK(p >= last && p <= 100);
+    last = p;
+  }
+
+  // A gauge with a profile, running: its SOC.
+  GaugeRegisters run;
+  run.version = 0x0D;
+  run.mode = 0x00;
+  run.config = 0x80;
+  run.soc = 64;
+  run.vcellHigh = 0x31;
+  run.vcellLow = 0x80;
+  Battery b = judgeBattery(true, run);
+  CHECK(b.percent == 64 && b.source == BatterySource::Gauge && b.millivolts == 3960 && b.voltagePercent == 78);
+  run.version = 0x0F;
+  CHECK(judgeBattery(true, run).source == BatterySource::Gauge);
+  // No profile flag, a gauge asleep or starting, or a SOC past 100: the
+  // voltage.
+  for (int k = 0; k < 4; ++k) {
+    GaugeRegisters x = run;
+    if (k == 0) x.config = 0x00;
+    if (k == 1) x.mode = 0xF0;
+    if (k == 2) x.version = 0xA0;
+    if (k == 3) x.soc = 101;
+    b = judgeBattery(true, x);
+    CHECK(b.percent == 78 && b.source == BatterySource::Voltage);
+  }
+  // No profile and a voltage that is no cell: not known. No answer: not
+  // known.
+  GaugeRegisters dead;
+  b = judgeBattery(true, dead);
+  CHECK(b.percent == -1 && b.source == BatterySource::None && b.millivolts == 0);
+  b = judgeBattery(false, run);
+  CHECK(b.percent == -1 && b.source == BatterySource::None && b.millivolts == -1);
+  CHECK(std::strcmp(batterySourceName(BatterySource::Voltage), "voltage") == 0);
+
+  using E = BatteryWatch::Event;
+  {
+    // Down through 10%: one alert, not again at 9% or 8%.
+    BatteryWatch w;
+    CHECK(w.update(50, false) == E::None && w.nextReadMs() == kBatteryReadMs);
+    CHECK(w.update(11, false) == E::None);
+    CHECK(w.update(10, false) == E::Low && w.lowShown());
+    CHECK(w.update(9, false) == E::None);
+    CHECK(w.update(12, false) == E::None);  // a reading back up, short of 15%
+    CHECK(w.update(8, false) == E::None);
+    // Charging starts a new discharge: the alert again at 10%.
+    CHECK(w.update(9, true) == E::None && !w.lowShown());
+    CHECK(w.update(10, false) == E::Low);
+    // 15% or more does too.
+    CHECK(w.update(15, false) == E::None && !w.lowShown());
+    CHECK(w.update(7, false) == E::Low);
+  }
+  {
+    // 3%: confirmed by a second reading, read sooner. One reading above
+    // it, or charging, starts the count again.
+    BatteryWatch w;
+    w.setLowShown(true);
+    CHECK(w.update(3, false) == E::None && w.nextReadMs() == kBatteryConfirmMs);
+    CHECK(w.update(4, false) == E::None && w.nextReadMs() == kBatteryReadMs);
+    CHECK(w.update(2, false) == E::None);
+    CHECK(w.update(2, true) == E::None && w.nextReadMs() == kBatteryReadMs);
+    // Charging started a new discharge: the alert comes first.
+    CHECK(w.update(3, false) == E::Low);
+    CHECK(w.update(1, false) == E::Critical);
+    CHECK(w.update(1, false) == E::Critical);
+  }
+  {
+    // A first reading at 2%, at boot: the alert, then the sleep.
+    BatteryWatch w;
+    CHECK(w.update(2, false) == E::Low);
+    CHECK(w.update(2, false) == E::Critical);
+    // Not known: neither, and no count.
+    BatteryWatch u;
+    CHECK(u.update(-1, false) == E::None && !u.lowShown() && u.nextReadMs() == kBatteryReadMs);
+  }
+  CHECK(std::strcmp(batteryEventName(E::Critical), "critical") == 0);
+  CHECK(std::strcmp(causeName(Cause::Battery), "battery") == 0);
+}
+
 void test_slept_for() {
   // Both chip readings good: the chip's difference, in ms.
   Slept s = sleptFor(true, 1000, true, 1000 + 3600, 0, 3600ull * 1000000);
@@ -337,6 +478,8 @@ int main() {
   test_power_button();
   test_auto_sleep();
   test_clock_chip();
+  test_clock_chip_write();
+  test_battery();
   test_slept_for();
   test_sleep_record();
   test_last_lines();

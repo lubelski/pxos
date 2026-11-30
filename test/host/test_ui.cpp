@@ -3763,6 +3763,386 @@ void test_turned_prefs() {
   CHECK(z.at("screen=launcher page=1/2 overlay=none held=right_edge_down"));
 }
 
+// --- The clock chip and the battery (docs/power.md) ---------------------------
+
+namespace {
+
+// A clock chip in memory, whose time runs on the rig's ms clock.
+struct FakeChip : ClockChip {
+  const uint32_t* ms;
+  ChipTime state = ChipTime::Good;
+  int64_t base = toSeconds({2026, 11, 29, 15, 4, 5});
+  uint32_t baseMs;
+  int reads = 0, writes = 0;
+  int64_t written = -1;
+  explicit FakeChip(const uint32_t* clock) : ms(clock), baseMs(*clock) {}
+  int64_t time() const { return base + static_cast<int64_t>((*ms - baseMs) / 1000); }
+  ChipTime read(int64_t& seconds) override {
+    ++reads;
+    if (state == ChipTime::Good) seconds = time();
+    return state;
+  }
+  bool write(int64_t seconds) override {
+    ++writes;
+    written = seconds;
+    if (state == ChipTime::NoAnswer) return false;
+    base = seconds;
+    baseMs = *ms;
+    state = ChipTime::Good;
+    return true;
+  }
+};
+
+constexpr Point kTimeFieldAt = {330, 112}, kDateFieldAt = {330, 194};
+constexpr Point kDialogOk = {110, 660}, kDialogCancel = {276, 660}, kSpinUpAt = {420, 400};
+
+void openPrefs(Rig& r) {
+  r.tap(kCell(0), kRow(3));
+  r.after();
+  CHECK(r.at("screen=prefs:general"));
+}
+
+}  // namespace
+
+void test_clock_from_chip() {
+  {
+    // A good time at boot is the clock, whatever was set last.
+    Rig r;
+    FakeChip chip(&r.t);
+    r.app.useClockChip(&chip, r.t);
+    CHECK(logged("ui: clock boot read=good chip=2026-11-29T15:04:05 clock=2026-11-29T15:04:05 source=chip"));
+    CHECK(r.app.clockKnown());
+    DateTime t = r.app.now(r.t);
+    CHECK(t.hour == 15 && t.minute == 4 && t.second == 5);
+    CHECK(r.app.now(r.t + 60000).minute == 5);
+    CHECK(!r.app.takeSettingsChanged());
+
+    // Set Time writes the chip: 3:05 pm, from its minute.
+    openPrefs(r);
+    CHECK(r.tap(kTimeFieldAt.x, kTimeFieldAt.y) == Refresh::Fast);
+    CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // minute 5
+    CHECK(r.tap(kDialogOk.x, kDialogOk.y) != Refresh::None);
+    CHECK(chip.writes == 1 && chip.written == toSeconds({2026, 11, 29, 15, 5, 0}));
+    CHECK(logged("ui: set_time 3:05 pm"));
+    CHECK(logged("ui: clock chip_write ok=1 clock=2026-11-29T15:05:00"));
+    // The settings keep it too, for a chip that stops answering.
+    CHECK(r.app.takeSettingsChanged());
+    CHECK(r.app.settings().clockSeconds == toSeconds({2026, 11, 29, 15, 5, 0}));
+
+    // Set Date writes the chip, the time of day kept to the second.
+    r.t += 7000;
+    CHECK(r.tap(kDateFieldAt.x, kDateFieldAt.y) == Refresh::Fast);
+    CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // day 30
+    CHECK(r.tap(kDialogOk.x, kDialogOk.y) != Refresh::None);
+    CHECK(chip.writes == 2);
+    const DateTime w = fromSeconds(chip.written);
+    CHECK(w.year == 2026 && w.month == 11 && w.day == 30 && w.hour == 15 && w.minute == 5 && w.second == 10);
+    CHECK(fromSeconds(r.app.clockMs(r.t) / 1000).day == 30);
+
+    // A wake takes the chip's time, not the time worked out from the sleep.
+    r.app.sleep(r.t, 87);
+    r.t += 5000;
+    chip.base += 3600;  // the chip says an hour more than the sleep's sum
+    const int64_t fallback = r.app.clockMs(r.t);
+    CHECK(r.app.wake(r.t, fallback) == Refresh::Full);
+    CHECK(r.app.clockMs(r.t) == chip.time() * 1000);
+    // A chip that stops answering: the sum.
+    r.app.sleep(r.t, 87);
+    chip.state = ChipTime::NoAnswer;
+    r.app.wake(r.t, 123456789000);
+    CHECK(r.app.clockMs(r.t) == 123456789000);
+    CHECK(r.app.clockKnown());
+  }
+  {
+    // After a deep sleep: the chip's time too.
+    TestStore store;
+    Rig boot(&store);
+    FakeChip chip(&boot.t);
+    boot.app.useClockChip(&chip, boot.t);
+    ResumeState st;
+    st.screen = 1;
+    st.clockMs = kDefaultClockSeconds * 1000;
+    boot.app.restore(st, boot.t, st.clockMs);
+    CHECK(boot.at("screen=memos"));
+    CHECK(boot.app.clockMs(boot.t) == chip.time() * 1000);
+  }
+  {
+    // Once a minute: the clock moves to the chip, and a difference of more
+    // than a second is logged.
+    Rig r;
+    FakeChip chip(&r.t);
+    r.app.useClockChip(&chip, r.t);
+    r.t += 60000;
+    r.app.syncClock(r.t);
+    CHECK(!logged("ui: clock sync"));
+    chip.base += 5;
+    r.app.syncClock(r.t);
+    CHECK(logged("ui: clock sync chip=2026-11-29T15:05:10 clock=2026-11-29T15:05:05 diff_s=5"));
+    CHECK(r.app.now(r.t).second == 10);
+    logLines.clear();
+    chip.base -= 1;  // a second: moved, not logged
+    r.app.syncClock(r.t);
+    CHECK(!logged("ui: clock sync"));
+    CHECK(r.app.now(r.t).second == 9);
+    // Not answering: logged once, the clock left alone.
+    chip.state = ChipTime::NoAnswer;
+    r.app.syncClock(r.t);
+    r.app.syncClock(r.t + 60000);
+    int n = 0;
+    for (const std::string& l : logLines) n += l == "ui: clock sync read=no_answer";
+    CHECK(n == 1);
+    CHECK(r.app.now(r.t).second == 9);
+  }
+  {
+    // A chip that does not answer at boot: the time last set, as before.
+    Settings s = Settings::defaults();
+    s.clockSeconds = toSeconds({2027, 1, 2, 3, 4, 5});
+    Rig r(s);
+    FakeChip chip(&r.t);
+    chip.state = ChipTime::NoAnswer;
+    r.app.useClockChip(&chip, r.t);
+    CHECK(logged("ui: clock boot read=no_answer chip=none clock=2027-01-02T03:04:05 source=settings"));
+    CHECK(r.app.clockKnown() && r.app.now(r.t).year == 2027);
+    CHECK(r.at("screen=launcher page=1/2 overlay=none"));
+    // Set Time still saves the time, and says the chip took none of it.
+    openPrefs(r);
+    r.tap(kTimeFieldAt.x, kTimeFieldAt.y);
+    r.tap(kDialogOk.x, kDialogOk.y);
+    CHECK(logged("ui: clock chip_write ok=0 "));
+    CHECK(r.app.takeSettingsChanged());
+  }
+}
+
+void test_clock_not_set() {
+  {
+    // The chip lost its time: Set Time, then Set Date, then the chip is
+    // written, and only then.
+    Rig r;
+    FakeChip chip(&r.t);
+    chip.state = ChipTime::NotSet;
+    r.app.useClockChip(&chip, r.t);
+    CHECK(logged("ui: clock boot read=not_set chip=none clock=none source=none"));
+    CHECK(logged("ui: dialog open name=set_time why=clock_not_set"));
+    CHECK(r.at("screen=launcher page=1/2 overlay=set_time"));
+    CHECK(!r.app.clockKnown());
+    renderBoth(r.app, r.t, "first-set-time");
+    // The time the dialog starts at is the one last set: 9:41. To 9:42.
+    CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);
+    CHECK(r.tap(kDialogOk.x, kDialogOk.y) == Refresh::Fast);
+    CHECK(logged("ui: set_time 9:42 am"));
+    CHECK(logged("ui: dialog open name=set_date why=clock_not_set"));
+    CHECK(r.at("screen=launcher page=1/2 overlay=set_date"));
+    CHECK(chip.writes == 0 && !r.app.clockKnown());
+    renderBoth(r.app, r.t, "first-set-date");
+    CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // day 30
+    CHECK(r.tap(kDialogOk.x, kDialogOk.y) != Refresh::None);
+    CHECK(r.at("screen=launcher page=1/2 overlay=none"));
+    CHECK(chip.writes == 1 && chip.written == toSeconds({2026, 11, 30, 9, 42, 0}));
+    CHECK(r.app.clockKnown() && chip.state == ChipTime::Good);
+    CHECK(r.app.takeSettingsChanged());
+    // From now on the chip's time, read every minute, is the clock.
+    r.t += 60000;
+    r.app.syncClock(r.t);
+    CHECK(r.app.now(r.t).minute == 43);
+  }
+  {
+    // Turned: the same question, centered.
+    Rig r(heldAs(Orientation::RightEdgeUp));
+    FakeChip chip(&r.t);
+    chip.state = ChipTime::NotSet;
+    r.app.useClockChip(&chip, r.t);
+    CHECK(r.where().find("overlay=set_time") != std::string::npos);
+    renderBoth(r.app, r.t, "turned-first-set-time");
+  }
+  {
+    // Cancel: the clock stays not set, shown as --:--, and Preferences says
+    // so. Either field asks for both again.
+    Rig r;
+    FakeChip chip(&r.t);
+    chip.state = ChipTime::NotSet;
+    r.app.useClockChip(&chip, r.t);
+    CHECK(r.tap(kDialogCancel.x, kDialogCancel.y) != Refresh::None);
+    CHECK(r.at("screen=launcher page=1/2 overlay=none"));
+    CHECK(!r.app.clockKnown() && chip.writes == 0);
+    renderBoth(r.app, r.t, "clock-not-set-launcher");
+    openPrefs(r);
+    renderBoth(r.app, r.t, "clock-not-set-prefs");
+    logLines.clear();
+    CHECK(r.tap(kDateFieldAt.x, kDateFieldAt.y) == Refresh::Fast);
+    CHECK(logged("ui: dialog open name=set_time why=prefs"));
+    // Cancel again, then sleep: no time to show.
+    r.tap(kDialogCancel.x, kDialogCancel.y);
+    r.app.sleep(r.t, 50);
+    renderBoth(r.app, r.t, "sleep-clock-not-set");
+    // The wake asks again while the chip has no time.
+    logLines.clear();
+    r.app.wake(r.t, r.app.clockMs(r.t));
+    CHECK(logged("ui: dialog open name=set_time why=clock_not_set"));
+    CHECK(r.where().find("overlay=set_time") != std::string::npos);
+  }
+  {
+    // The storage alert at boot comes first; the question after its Done.
+    TestStorage st(fake_card::Mode::Fat32, nullptr, true);
+    logLines.clear();
+    uint32_t t = 1000;
+    App app(Settings::defaults(), t, collect, "sim", nullptr, &st);
+    FakeChip chip(&t);
+    chip.state = ChipTime::NotSet;
+    app.useClockChip(&chip, t);
+    char b[96];
+    app.describe(b, sizeof(b));
+    CHECK(std::string(b).rfind("screen=launcher page=1/2 overlay=alert", 0) == 0);
+    CHECK(app.tap(kDialogOk.x, kDialogOk.y, 2000) == Refresh::Fast);  // Done
+    app.describe(b, sizeof(b));
+    CHECK(std::string(b).rfind("screen=launcher page=1/2 overlay=set_time", 0) == 0);
+  }
+}
+
+// The launcher's title row for each battery state, one under another, in
+// both render modes, upright and turned.
+void renderBatteryStates() {
+  const struct {
+    int percent;
+    bool charging;
+  } kStates[] = {{100, false}, {87, false}, {62, false}, {37, false}, {12, false},
+                 {50, true},   {100, true}, {5, true},   {-1, false}};
+  constexpr int n = sizeof(kStates) / sizeof(kStates[0]);
+  for (const bool turnedRow : {false, true}) {
+    for (const RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
+      const int rowW = turnedRow ? 720 : kScreenW, rowH = 56, gap = 8;
+      Sheet sheet(rowW, n * (rowH + gap));
+      for (int i = 0; i < n; ++i) {
+        Rig r(heldAs(turnedRow ? Orientation::RightEdgeUp : Orientation::Upright));
+        r.app.setBattery(kStates[i].percent, kStates[i].charging);
+        Screen sc;
+        Surface s = sc.surface(mode);
+        r.app.draw(s, r.t);
+        sheet.blit(s, 0, 0, rowW, rowH, 0, i * (rowH + gap));
+      }
+      if (outDir.empty()) continue;
+      const std::string path =
+          outDir + "/ui-" + renderModeName(mode) + (turnedRow ? "-turned" : "") + "-battery-states.png";
+      CHECK(sheet.write(path, mode));
+      std::printf("  wrote %s\n", path.c_str());
+    }
+  }
+}
+
+void test_battery_icon() {
+  CHECK(batteryBars(-1) == -1 && batteryBars(0) == 0 && batteryBars(12) == 0 && batteryBars(13) == 1);
+  CHECK(batteryBars(37) == 1 && batteryBars(38) == 2 && batteryBars(87) == 3 && batteryBars(88) == 4);
+  CHECK(batteryBars(100) == 4 && batteryBars(140) == 4);
+  char buf[24];
+  formatBattery(87, true, buf, sizeof(buf));
+  CHECK(std::strcmp(buf, "87%, charging") == 0);
+  formatBattery(87, false, buf, sizeof(buf));
+  CHECK(std::strcmp(buf, "87%") == 0);
+  formatBattery(-1, false, buf, sizeof(buf));
+  CHECK(std::strcmp(buf, "Unknown") == 0);
+  formatBattery(-1, true, buf, sizeof(buf));
+  CHECK(std::strcmp(buf, "Charging") == 0);
+
+  {
+    // On the launcher: a refresh only when the icon changes.
+    Rig r;
+    CHECK(r.app.batteryPercent() == kRigBattery);
+    CHECK(r.app.setBattery(87, false) == Refresh::None);
+    CHECK(r.app.setBattery(80, false) == Refresh::None);  // still three quarters
+    CHECK(r.app.setBattery(60, false) == Refresh::Fast);
+    CHECK(r.app.setBattery(60, true) == Refresh::Fast);
+    renderBoth(r.app, r.t, "launcher-battery-charging");
+    CHECK(r.app.setBattery(-1, false) == Refresh::Fast);
+    renderBoth(r.app, r.t, "launcher-battery-unknown");
+    CHECK(r.app.setBattery(200, false) == Refresh::None);  // out of range: not known
+    CHECK(r.app.batteryPercent() == -1);
+    // A menu over it: kept for the next draw, no refresh now.
+    r.app.setBattery(87, false);
+    r.tap(kBarMenu, kBarY);
+    CHECK(r.app.setBattery(10, false) == Refresh::None);
+    // Elsewhere (the memo list): nothing to show.
+    Rig m;
+    m.tap(kCell(2), kRow(2));
+    m.after();
+    CHECK(m.at("screen=memos"));
+    CHECK(m.app.setBattery(10, true) == Refresh::None);
+  }
+  {
+    // Preferences > General's Battery row: every change of the number.
+    Rig r;
+    openPrefs(r);
+    CHECK(r.app.setBattery(86, false) == Refresh::Fast);
+    CHECK(r.app.setBattery(86, true) == Refresh::Fast);
+    CHECK(r.app.setBattery(86, true) == Refresh::None);
+    renderBoth(r.app, r.t, "prefs-general-battery");
+    Rig turnedRig(heldAs(Orientation::RightEdgeUp));
+    tapSeen(turnedRig, 57, kRow(2));  // Prefs: the 13th app, 6 across
+    turnedRig.after();
+    turnedRig.app.setBattery(86, true);
+    CHECK(turnedRig.at("screen=prefs:general"));
+    renderBoth(turnedRig.app, turnedRig.t, "turned-prefs-general-battery");
+    Rig turnedLauncher(heldAs(Orientation::RightEdgeUp));
+    turnedLauncher.app.setBattery(50, true);
+    renderBoth(turnedLauncher.app, turnedLauncher.t, "turned-launcher-battery-charging");
+  }
+  renderBatteryStates();
+}
+
+void test_low_battery() {
+  {
+    // A minute after the boot, as the simulator's first reading after it.
+    Rig r;
+    r.t += 60000;
+    r.app.setBattery(10, false);
+    CHECK(r.app.lowBattery() == Refresh::Fast);
+    CHECK(logged("ui: alert open title=\"Battery\""));
+    CHECK(r.at("screen=launcher page=1/2 overlay=alert"));
+    renderBoth(r.app, r.t, "low-battery-alert");
+    CHECK(r.tap(kDialogOk.x, kDialogOk.y) != Refresh::None);  // Done
+    CHECK(r.at("screen=launcher page=1/2 overlay=none"));
+  }
+  {
+    // Over a menu: it waits for the menu to close.
+    Rig r;
+    r.tap(kBarMenu, kBarY);
+    CHECK(r.at("screen=launcher page=1/2 overlay=menu"));
+    CHECK(r.app.lowBattery() == Refresh::None);
+    CHECK(!logged("ui: alert open title=\"Battery\""));
+    CHECK(r.tap(240, 600) != Refresh::None);  // outside the menu
+    CHECK(r.at("screen=launcher page=1/2 overlay=alert"));
+    CHECK(logged("ui: alert open title=\"Battery\""));
+  }
+  {
+    // Over a dialog: it opens when the dialog closes.
+    Rig r;
+    openPrefs(r);
+    r.tap(kTimeFieldAt.x, kTimeFieldAt.y);
+    CHECK(r.app.lowBattery() == Refresh::None);
+    CHECK(r.app.setBattery(9, false) == Refresh::None);
+    r.tap(kDialogCancel.x, kDialogCancel.y);
+    CHECK(r.where().find("overlay=alert") != std::string::npos);
+  }
+  {
+    Rig r(heldAs(Orientation::RightEdgeUp));
+    r.app.setBattery(10, false);
+    r.app.lowBattery();
+    renderBoth(r.app, r.t, "turned-low-battery-alert");
+  }
+  {
+    // The sleep at 3%: why, and what to do.
+    Rig r;
+    r.app.sleep(r.t, 3, true);
+    CHECK(r.at("screen=sleep"));
+    renderBoth(r.app, r.t, "sleep-low-battery");
+    Rig t(heldAs(Orientation::RightEdgeUp));
+    t.app.sleep(t.t, 3, true);
+    renderBoth(t.app, t.t, "turned-sleep-low-battery");
+    // Every line fits the screen with a margin.
+    for (const char* line :
+         {"The battery is low (3%).", "Memos are saved.", "Plug in the charger,", "then press the power button."})
+      CHECK(Surface::textWidth(fonts::kMedium26, line) <= kScreenW - 40);
+  }
+}
+
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
   test_clock();
@@ -3811,6 +4191,10 @@ int main(int argc, char** argv) {
   test_rotation();
   test_turned_prefs();
   test_keyboard_strip();
+  test_clock_from_chip();
+  test_clock_not_set();
+  test_battery_icon();
+  test_low_battery();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

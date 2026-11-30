@@ -45,10 +45,11 @@ void drawSpaceKeyIcon(Surface& s, float cx, float cy, uint8_t tone);   // an ope
 void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone);     // an arrow right to a bar
 
 // The battery in the launcher's title row, its left edge at x: an outline
-// 44 x 24 with a tip, filled in batteryBars() steps of 8 px, a lightning
-// bolt over it while charging, and a question mark in an empty outline
-// when the level is not known (`percent` -1).
-void drawBattery(Surface& s, int x, int percent, bool charging);
+// 44 x 24 with a 5 px tip, filled in batteryBars() steps of 8 px, a lightning
+// bolt after the tip while charging, and a question mark in an empty
+// outline when the level is not known (`percent` -1). Returns the right
+// edge of what it drew: the tip's, or the bolt's.
+int drawBattery(Surface& s, int x, int percent, bool charging);
 // The icon's fill for a level: 0 to 4 quarters, the nearest quarter
 // (0-12% empty, 13-37% one, ..., 88-100% full), or -1 when not known.
 constexpr int batteryBars(int percent) { return percent < 0 ? -1 : ((percent > 100 ? 100 : percent) + 12) / 25; }

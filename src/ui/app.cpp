@@ -1519,10 +1519,10 @@ Refresh App::tapSetDate(int x, int y) {
       t.minute = editMinute_;
       t.second = 0;
     }
-    setClock(toSeconds(t));
     char buf[16];
     formatDate(t, buf, sizeof(buf));
     log("ui: set_date %s", buf);
+    setClock(toSeconds(t));
     return closeOverlay("ok");
   }
   if (kCancel.contains(x, y)) return closeOverlay("cancel");
@@ -1655,10 +1655,10 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   const char* title = screenTitle();
   const Rect tab = chrome::titleTab(s, title ? title : time, sz);
   if (screen_ == Screen::Launcher) {
-    drawBattery(s, tab.right() + 18, batteryPercent_, batteryCharging_);
-    // The build id, small, after the battery (49 px wide), centered on its
-    // middle at y 28.
-    s.text(fonts::kRegular20, tab.right() + 18 + 49 + 14, 28 - fonts::kRegular20.lineHeight / 2, buildId_, kBlack);
+    const int batteryRight = drawBattery(s, tab.right() + 18, batteryPercent_, batteryCharging_);
+    // The build id, small, 14 px after the battery (or its charging bolt),
+    // centered on its middle at y 28.
+    s.text(fonts::kRegular20, batteryRight + 14, 28 - fonts::kRegular20.lineHeight / 2, buildId_, kBlack);
   }
   if (screen_ == Screen::Prefs) {
     chrome::titlePicker(s, kPrefsPanel[static_cast<int>(prefsPanel_)], sz);

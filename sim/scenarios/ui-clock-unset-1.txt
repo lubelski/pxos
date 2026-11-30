@@ -1,0 +1,22 @@
+# A clock chip that has lost its time, part 1 of 2 (--clock-chip unset,
+# with --flash-dir). The boot asks for the time, then the date, and writes
+# the chip only once both are confirmed: 9:42 am on 30 November. Run by
+# x4sim and x4sim-gray.
+0:WAIT:^ui: clock boot read=not_set chip=none clock=none source=none$
+0:WAIT:^ui: dialog open name=set_time why=clock_not_set$
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=set_time refresh=full n=1 
+0:SHOT:first-set-time.png
+200:TAP:420,400
+0:WAIT:^ui: shown .*overlay=set_time refresh=fast n=2 
+200:TAP:110,660
+0:WAIT:^ui: set_time 9:42 am$
+0:WAIT:^ui: dialog open name=set_date why=clock_not_set$
+0:WAIT:^ui: shown .*overlay=set_date refresh=fast n=3 
+200:TAP:420,400
+0:WAIT:^ui: shown .*overlay=set_date refresh=fast n=4 
+200:TAP:110,660
+0:WAIT:^ui: set_date 30 Nov 26$
+0:WAIT:^ui: clock chip_write ok=1 clock=2026-11-30T09:42:00$
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none 
+0:WAIT:^ui: settings saved 
+0:QUIT

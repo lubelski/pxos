@@ -1,0 +1,11 @@
+# The battery running down, part 3 of 3: the same --flash-dir, charging
+# now (--charging). The wake goes through, back to the launcher, with the
+# charging mark, and no alert, since charging starts a new discharge. Run by
+# x4sim.
+0:WAIT:^ui: charging=1 
+0:WAIT:^ui: power reset=deepsleep resumed=1 
+0:WAIT:^ui: battery percent=2 source=gauge .* charging=1 why=wake 
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=1 
+0:WAIT:^ui: wake stage=deep cause=button reset=deepsleep .* battery=2 
+0:SHOT:after-low-battery.png
+0:QUIT

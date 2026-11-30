@@ -1,0 +1,25 @@
+# Set Time writes the clock chip (the simulator's starts at 9:41:00), and
+# the clock read from the chip afterwards agrees with it: the minute's
+# re-reads log no difference (sim_test.sh counts them), and the sleep and
+# wake lines carry the new hour. Run by x4sim.
+0:WAIT:^ui: clock boot read=good chip=2026-11-29T09:41:00 clock=2026-11-29T09:41:00 source=chip$
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=3 
+200:TAP:330,112
+0:WAIT:^ui: dialog open name=set_time$
+0:WAIT:^ui: shown .*overlay=set_time 
+200:TAP:90,450
+0:WAIT:^ui: shown .*overlay=set_time 
+200:TAP:420,400
+0:WAIT:^ui: shown .*overlay=set_time 
+200:TAP:110,660
+0:WAIT:^ui: set_time 10:41 am$
+0:WAIT:^ui: clock chip_write ok=1 clock=2026-11-29T10:41:00$
+# A minute and more of the chip being read once a minute.
+100000:POWER
+0:WAIT:^ui: sleep cause=button .* clock_chip=2026-11-29T10:4[0-9]:[0-9]{2} clock=2026-11-29T10:4[0-9]:[0-9]{2} 
+0:WAIT:^ui: shown screen=sleep 
+1000:POWER
+0:WAIT:^ui: wake stage=light .* clock_chip=2026-11-29T10:4[0-9]:[0-9]{2} clock=2026-11-29T10:4[0-9]:[0-9]{2} 
+0:QUIT
