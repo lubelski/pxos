@@ -1,0 +1,12 @@
+# Deep sleep, part 2 of 2: the same --flash-dir as part 1, two hours later
+# (--slept-ms). The boot is a wake from deep sleep. It skips the card check
+# and goes straight back to the memo, reading, with the clock moved on by
+# the clock chip's three hours. Run by x4sim.
+0:WAIT:^ui: power reset=deepsleep resumed=1 
+0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none kb=off refresh=full n=1 
+0:WAIT:^ui: wake stage=deep cause=button reset=deepsleep slept_ms=1080[0-9]{4} slept_from=chip 
+0:SHOT:memo-after-deep-sleep.png
+# The memo is the one typed before the sleep.
+1000:TAP:200,100
+0:WAIT:^ui: keyboard open cursor=4$
+0:QUIT

@@ -32,10 +32,12 @@ constexpr bool isSideButton(Control c) { return c == Control::LeftButton || c ==
 // "Page up" and "Page down", as in v0.1; every other name is the same.
 const char* controlActionName(Control c, ButtonAction a);
 
-// Auto-off choices, in minutes; 0 means never.
-constexpr int kAutoOffChoices[] = {1, 2, 3, 5, 0};
-constexpr int kAutoOffChoiceCount = 5;
-void formatAutoOff(int minutes, char* out, size_t len);  // "2 minutes", "Never"
+// Auto-sleep choices, in minutes since the last touch or button; 0 means
+// never (docs/power.md). Until auto-sleep acted on it, the setting was
+// "Auto-off" and offered 3 minutes; a stored 3 loads as 5.
+constexpr int kAutoSleepChoices[] = {1, 2, 5, 10, 0};
+constexpr int kAutoSleepChoiceCount = 5;
+void formatAutoSleep(int minutes, char* out, size_t len);  // "2 minutes", "Never"
 
 // How the launcher draws the labels under its icons, set in the Text panel.
 // The fonts for each size, weight and rendering are generated ahead of time
@@ -72,7 +74,7 @@ struct LabelStyle {
 
 struct Settings {
   int64_t clockSeconds;     // the clock when it was last set (see clock.h)
-  uint8_t autoOffMinutes;   // one of kAutoOffChoices
+  uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
   ButtonAction buttons[kControlCount];
   LabelStyle labels;
 
@@ -97,6 +99,8 @@ bool hasHome(const ButtonAction buttons[kControlCount]);
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// The auto-sleep byte may hold 3, an "Auto-off" choice before auto-sleep;
+// it loads as 5 minutes.
 // Version 3 (v0.2) stores the eight controls of the Buttons panel. A record
 // with no Home on any control loads with Home on the bottom button. Older
 // records still decode:

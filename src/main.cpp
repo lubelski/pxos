@@ -7,7 +7,10 @@
 // the flash's data partition (littlefs, mounted under the policy in
 // storage/data_mount.h: never formatted unless blank), checks the microSD
 // card at boot within a time limit (storage/card.h; memos stay in flash),
-// and restarts the device when Preferences > Storage asks.
+// restarts the device when Preferences > Storage asks, and sleeps: on a
+// press of the power button or after the Auto-sleep time, light sleep
+// first and deep sleep after an hour, waking on the power button only
+// (power/power.h, docs/power.md).
 //
 // Touch goes through FreeInk's InputManager with the SDK's own X4 Pro profile
 // (S-Y), which gives panel coordinates; probe::panelToPortrait turns them
@@ -29,6 +32,8 @@
 #include "esp_partition.h"
 #include "esp_system.h"
 
+#include "power/board.h"
+#include "power/power.h"
 #include "probe/geometry.h"
 #include "storage/card.h"
 #include "storage/data_mount.h"
@@ -54,12 +59,19 @@
 #ifndef X4_UI_LINE_REFRESH_WINDOW
 #define X4_UI_LINE_REFRESH_WINDOW 0
 #endif
+// Sleep's first stage: 1, light sleep for power::kLightSleepMs, then deep
+// sleep; 0, deep sleep at once, for when light sleep turns out to cost more
+// than it saves on the device (docs/power.md).
+#ifndef X4_POWER_LIGHT_SLEEP
+#define X4_POWER_LIGHT_SLEEP 1
+#endif
 
 namespace {
 
 // Gray4 always refreshes the blocking way: its passes cannot overlap input.
 constexpr bool kAsyncRefresh = X4_UI_ASYNC_REFRESH != 0 && ui::kRenderMode == ui::RenderMode::Mono;
 constexpr bool kLineRefreshWindow = X4_UI_LINE_REFRESH_WINDOW != 0 && ui::kRenderMode == ui::RenderMode::Mono;
+constexpr bool kLightSleep = X4_POWER_LIGHT_SLEEP != 0;
 
 // Pins come from BoardConfig::ACTIVE in begin(); the constructor arguments are
 // kept by the SDK only for source compatibility.
@@ -325,8 +337,10 @@ void drawFrame(ui::Refresh r, bool ahead) {
 // took: drawing while the panel was free and while it was busy, finishing
 // the last refresh (FreeInk's sync of the panel's previous frame), and the
 // refresh call itself, which in the async mode returns when the waveform
-// starts, not when the change is visible.
-void refreshPanel() {
+// starts, not when the change is visible. `sleepScreen`: the refresh
+// blocks, and the panel's analog circuits are turned off after it
+// (FreeInk's turnOffScreen), so the panel sits idle while the device sleeps.
+void refreshPanel(bool sleepScreen = false) {
   const ui::Refresh r = drawn.refresh;
   // A line refresh whose draws were not all of one band (lines changed on
   // two rows, drawn ahead and then after) shows the whole screen.
@@ -336,7 +350,9 @@ void refreshPanel() {
   if (kAsyncRefresh) display.waitRefreshComplete();
   const uint32_t start = millis();
   if (ui::kRenderMode == ui::RenderMode::Mono) {
-    if (shown == ui::Refresh::CursorLine && kLineRefreshWindow) {
+    if (sleepScreen) {
+      display.displayBuffer(mode, true);
+    } else if (shown == ui::Refresh::CursorLine && kLineRefreshWindow) {
       showCursorLine(drawn.band);
     } else if (kAsyncRefresh) {
       display.displayBufferAsync(mode);
@@ -435,11 +451,152 @@ uint8_t* allocate(size_t n) {
   return p;
 }
 
+// --- Sleep (power/power.h, docs/power.md) -------------------------------------
+
+power::PowerButton powerButton;
+power::AutoSleep autoSleep;
+bool charging = false;
+// A sleep asked for and not started yet: it starts once nothing is left
+// to draw or refresh.
+bool sleepPending = false;
+power::Cause sleepCause = power::Cause::Button;
+power::Press sleepPress = power::Press::None;
+uint32_t sleepHeldMs = 0;
+// A wake whose screen is still refreshing: its line is logged when the
+// refresh is done, with the time from the wake to then.
+bool wakePending = false;
+uint32_t wakeStartMs = 0;
+char wakeLine[200];
+
+void formatClock(int64_t seconds, char* out, size_t len) { power::formatClockChip(true, seconds, out, len); }
+
+// The wake's line, once its screen is on the panel.
+void logWake(uint32_t now) {
+  wakePending = false;
+  Serial.printf("%s ms_to_screen=%lu t=%lu\n", wakeLine, static_cast<unsigned long>(now - wakeStartMs),
+                static_cast<unsigned long>(now));
+}
+
+// Deep sleep: the record is in RTC memory already. Unmounts the data
+// partition, closes NVS, puts the panel's controller in its deep sleep and
+// sleeps until the power button. The wake is a boot (setup()).
+[[noreturn]] void deepSleepNow() {
+  LittleFS.end();
+  nvs.end();
+  display.deepSleep();
+  Serial.flush();
+  power::board::deepSleep();
+}
+
+// Back from light sleep: the touch controller is powered and reset again
+// (InputManager::begin), the clock moves on by the time asleep, and the
+// screen it went to sleep on is drawn with a full refresh. The card stays
+// off until Test card checks it.
+void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
+  const uint32_t w0 = millis();
+  input.begin();
+  const uint32_t touchMs = millis() - w0;
+  int64_t chip = 0;
+  const bool chipOk = power::board::readClockChip(chip);
+  const int battery = power::board::batteryPercent();
+  const power::Slept slept =
+      power::sleptFor(rec.chipOk, rec.chipSeconds, chipOk, chip, rec.timerUs, power::board::timerUs());
+  power::board::clearRecord();
+  const int64_t clock = rec.app.clockMs + slept.ms;
+  char chipText[24], clockText[24];
+  power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
+  formatClock(clock / 1000, clockText, sizeof(clockText));
+  std::snprintf(wakeLine, sizeof(wakeLine),
+                "ui: wake stage=light cause=button reset=none slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu "
+                "battery=%d clock_chip=%s clock=%s",
+                static_cast<long long>(slept.ms), slept.source, static_cast<unsigned long>(w0 - asleepAt),
+                static_cast<unsigned long>(touchMs), battery, chipText, clockText);
+  wakePending = true;
+  wakeStartMs = w0;
+  powerButton.ignoreUntilUp();
+  queueHead = queueCount = 0;
+  armed = false;
+  show(app->wake(millis(), clock));
+  autoSleep.activity(millis());
+  if (!refreshing()) logWake(millis());
+}
+
+// Sleeps now. Draws the sleep screen, keeps the record, turns the touch
+// and card rails off, and sleeps light, then deep. Returns only after a
+// wake from light sleep, with the App's screen refreshing.
+void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
+  if (kAsyncRefresh) display.waitRefreshComplete();
+  const uint32_t t0 = millis();
+  char where[96];
+  app->describe(where, sizeof(where));
+  // Read before the touch controller's rail goes off: it shares their bus.
+  const int battery = power::board::batteryPercent();
+  int64_t chip = 0;
+  const bool chipOk = power::board::readClockChip(chip);
+  const uint64_t timer = power::board::timerUs();
+
+  app->sleep(t0, battery);
+  if (app->takeSettingsChanged()) saveSettings(app->settings());
+  power::SleepRecord rec;
+  rec.app = app->resumeState(t0);
+  rec.cause = cause;
+  rec.chipOk = chipOk;
+  rec.chipSeconds = chip;
+  rec.timerUs = timer;
+  rec.battery = static_cast<int8_t>(battery);
+  uint8_t bytes[power::kSleepRecordBytes];
+  power::encodeSleepRecord(rec, bytes);
+  power::board::saveRecord(bytes, sizeof(bytes));
+
+  char chipText[24], clockText[24];
+  power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
+  formatClock(rec.app.clockMs / 1000, clockText, sizeof(clockText));
+  Serial.printf("ui: sleep cause=%s press=%s held_ms=%lu stage=%s idle_ms=%lu from=\"%s\" battery=%d charging=%d "
+                "clock_chip=%s clock=%s t=%lu\n",
+                power::causeName(cause), power::pressName(press), static_cast<unsigned long>(heldMs),
+                power::stageName(kLightSleep ? power::Stage::Light : power::Stage::Deep),
+                static_cast<unsigned long>(autoSleep.idleMs(t0)), where, battery, charging ? 1 : 0, chipText,
+                clockText, static_cast<unsigned long>(t0));
+
+  // The sleep screen, full and blocking; the panel idles after it.
+  drawFrame(ui::Refresh::Full, false);
+  refreshPanel(true);
+  drawn = Drawn{};
+  card.powerDown();
+  power::board::railsOff();
+  Serial.flush();
+
+  if (kLightSleep) {
+    const uint32_t asleepAt = millis();
+    const power::board::Wake w = power::board::lightSleep(power::kLightSleepMs);
+    if (w == power::board::Wake::Button) {
+      wakeFromLight(rec, asleepAt);
+      return;
+    }
+    Serial.printf("ui: sleep stage=deep after_ms=%lu wake=%s t=%lu\n", static_cast<unsigned long>(millis() - asleepAt),
+                  power::board::wakeName(w), static_cast<unsigned long>(millis()));
+  }
+  deepSleepNow();
+}
+
 }  // namespace
 
 void setup() {
   BoardConfig::holdPowerRails();
   Serial.begin(115200);
+
+  // A wake from deep sleep goes back to where the organizer was, from the
+  // record kept in RTC memory, and skips the card check (Test card checks
+  // the card when asked).
+  const bool deepWake = power::board::wokeFromDeepSleep();
+  power::SleepRecord rec;
+  bool resumed = false;
+  if (deepWake) {
+    power::board::releaseSleepPins();
+    uint8_t bytes[power::kSleepRecordBytes];
+    resumed = power::board::loadRecord(bytes, sizeof(bytes)) && power::decodeSleepRecord(bytes, sizeof(bytes), rec);
+  }
+  power::board::clearRecord();
 
   // X4 Pro batches carry SSD1677, UC8179, or UC8279 controllers. Promote
   // ACTIVE.displayController before begin() picks the driver.
@@ -450,7 +607,7 @@ void setup() {
   mountStorage();
   // Before the App exists, so its clock does not count the check. Logs
   // the "ui: sd" line.
-  card.check();
+  if (!resumed) card.check();
 
   tones = allocate(static_cast<size_t>(ui::kScreenW) * ui::kScreenH);
   if (ui::kRenderMode == ui::RenderMode::Gray4) {
@@ -475,12 +632,65 @@ void setup() {
   const esp_partition_t* running = esp_ota_get_running_partition();
   Serial.printf("ui: flash app=%s app_offset=0x%lx\n", running ? running->label : "unknown",
                 static_cast<unsigned long>(running ? running->address : 0));
+  Serial.printf("ui: power reset=%s resumed=%d auto_sleep_min=%d light_sleep_min=%lu\n",
+                power::board::resetReason(), resumed ? 1 : 0, app->settings().autoSleepMinutes,
+                static_cast<unsigned long>(kLightSleep ? power::kLightSleepMs / 60000 : 0));
+
+  if (resumed) {
+    int64_t chip = 0;
+    const bool chipOk = power::board::readClockChip(chip);
+    const int battery = power::board::batteryPercent();
+    const power::Slept slept =
+        power::sleptFor(rec.chipOk, rec.chipSeconds, chipOk, chip, rec.timerUs, power::board::timerUs());
+    const int64_t clock = rec.app.clockMs + slept.ms;
+    app->restore(rec.app, millis(), clock);
+    char chipText[24], clockText[24];
+    power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
+    formatClock(clock / 1000, clockText, sizeof(clockText));
+    std::snprintf(wakeLine, sizeof(wakeLine),
+                  "ui: wake stage=deep cause=button reset=%s slept_ms=%lld slept_from=%s battery=%d clock_chip=%s "
+                  "clock=%s",
+                  power::board::resetReason(), static_cast<long long>(slept.ms), slept.source, battery, chipText,
+                  clockText);
+    // From the start of the app: the ROM's and the bootloader's time before
+    // it is not counted.
+    wakePending = true;
+    wakeStartMs = 0;
+  }
+  // The press that turned the device on or woke it is not a press.
+  powerButton.ignoreUntilUp();
   show(ui::Refresh::Full);
+  autoSleep.activity(millis());
+  if (wakePending && !refreshing()) logWake(millis());
 }
 
 void loop() {
   input.update();
   const uint32_t now = millis();
+
+  // The power button: a press sleeps once it comes up (power.h).
+  uint32_t heldMs = 0;
+  const power::Press press = powerButton.update(power::board::powerButtonDown(), now, heldMs);
+  if (press != power::Press::None) {
+    Serial.printf("ui: input power press=%s held_ms=%lu t=%lu\n", power::pressName(press),
+                  static_cast<unsigned long>(heldMs), static_cast<unsigned long>(now));
+    sleepPending = true;
+    sleepCause = power::Cause::Button;
+    sleepPress = press;
+    sleepHeldMs = heldMs;
+  }
+
+  // Any touch or button starts auto-sleep's wait again.
+  if (input.wasHomeKeyTapped() || input.wasPressed(InputManager::BTN_UP) || input.wasPressed(InputManager::BTN_DOWN) ||
+      input.wasTouchPressed() || input.isTouchPressed() || powerButton.down())
+    autoSleep.activity(now);
+  // So does charging: unplugged, the device waits the whole time again.
+  const bool nowCharging = power::board::charging();
+  if (nowCharging != charging) {
+    charging = nowCharging;
+    Serial.printf("ui: charging=%d t=%lu\n", charging ? 1 : 0, static_cast<unsigned long>(now));
+  }
+  if (charging) autoSleep.activity(now);
 
   // FreeInk calls the bottom button the Home key.
   if (input.wasHomeKeyTapped()) {
@@ -523,6 +733,7 @@ void loop() {
       refreshInFlight = false;
       Serial.printf("ui: refresh done n=%lu busy_ms=%lu\n", static_cast<unsigned long>(refreshCount),
                     static_cast<unsigned long>(now - refreshStartMs));
+      if (wakePending) logWake(now);
     }
     if (stepPending) {
       stepPending = false;
@@ -547,6 +758,21 @@ void loop() {
   // Restart once nothing is left to draw: the confirmed dialog's close has
   // gone to the panel (restartDevice waits for that refresh to finish).
   if (app->restartRequested() && !drawn.any && !stepPending) restartDevice();
+
+  // Sleep once nothing is left to draw or refresh. A storage write never
+  // spans two polls: the App's saves finish inside the call that makes
+  // them, so between polls none is under way.
+  const bool busy = refreshing() || drawn.any || stepPending || queueCount > 0;
+  if (!sleepPending && autoSleep.due(now, app->settings().autoSleepMinutes, busy)) {
+    sleepPending = true;
+    sleepCause = power::Cause::Auto;
+    sleepPress = power::Press::None;
+    sleepHeldMs = 0;
+  }
+  if (sleepPending && !busy && !powerButton.down()) {
+    sleepPending = false;
+    sleepNow(sleepCause, sleepPress, sleepHeldMs);
+  }
 
   if (now - lastHeartbeatMs >= kHeartbeatMs) {
     lastHeartbeatMs = now;

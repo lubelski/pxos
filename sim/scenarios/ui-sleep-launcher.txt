@@ -1,0 +1,31 @@
+# The power button on the launcher: a short press sleeps, a press wakes it
+# back to the same page, then a long press (3.5 s), which sleeps the same
+# way. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: power reset=poweron resumed=0 auto_sleep_min=2 light_sleep_min=60$
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:432,760
+0:WAIT:^ui: shown screen=launcher page=2/2 
+# A short press: the sleep starts once the button is up.
+700:POWER
+0:WAIT:^ui: input power press=short held_ms=80 
+0:WAIT:^ui: sleep cause=button press=short held_ms=80 stage=light .*from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T15:04:[0-9]{2} clock=2026-11-29T09:41:[0-9]{2} 
+0:WAIT:^ui: shown screen=sleep page=1/1 overlay=none refresh=full 
+0:WAIT:^ui: sd off was_mounted=1$
+0:SHOT:sleep-screen.png
+# Asleep for 5 s, then a press wakes it: the same page, a full refresh.
+5000:POWER
+0:WAIT:^ui: shown screen=launcher page=2/2 overlay=none refresh=full 
+0:WAIT:^ui: wake stage=light cause=button reset=none slept_ms=[0-9]+ slept_from=chip light_ms=5000 
+0:SHOT:after-wake.png
+# The press that woke it does not put it back to sleep.
+2000:TAP:432,760
+0:WAIT:^ui: page unchanged
+# A long press sleeps too.
+700:POWER:3500
+0:WAIT:^ui: input power press=long held_ms=3500 
+0:WAIT:^ui: sleep cause=button press=long held_ms=3500 stage=light 
+0:WAIT:^ui: shown screen=sleep 
+1000:POWER
+0:WAIT:^ui: shown screen=launcher page=2/2 overlay=none refresh=full 
+0:WAIT:^ui: wake stage=light 
+0:QUIT

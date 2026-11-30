@@ -264,5 +264,7 @@ timing on the card, and what a reset during a write leaves on it.
   megabytes; past the limit its size shows as "Not read". The limit is
   checked in the host tests and the simulator with model cards that stall;
   no such card has been tried on the device.
-- The card stays mounted and powered while the device runs. Sleep and
-  auto-off do not exist yet, so nothing powers it down.
+- The card stays mounted and powered while the device is awake. Before it
+  sleeps the card is unmounted and its slot powered off; after a wake the
+  panel says "Not checked" until Test card checks it again
+  ([power.md](power.md)).

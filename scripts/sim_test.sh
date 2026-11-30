@@ -279,6 +279,70 @@ count mono/ui-restart.log '^ui: restart$' 1
 count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=8 async_refreshes=9$' 1
 count persist/ui-restart.err ' restart ' 1
 
+# --- The power button, sleep and wake (docs/power.md) ------------------------
+
+# A press sleeps and a press wakes, back to the same screen, in both render
+# modes. The sleep screen is the host test's, and the launcher after the
+# wake is its page 2, byte for byte.
+for mode in mono gray4; do
+  bin=x4sim
+  [ "$mode" = gray4 ] && bin=x4sim-gray
+  runin $mode $bin ui-sleep-launcher
+  same "$mode/sleep-screen.png" "ui-$mode-sleep.png"
+  same "$mode/after-wake.png" "ui-$mode-launcher-page2.png"
+  runin $mode $bin ui-auto-sleep-picker --wait-timeout-ms 200000 --max-ms 1200000
+  same "$mode/auto-sleep-picker.png" "ui-$mode-auto-sleep-picker.png"
+done
+count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light ' 1
+count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=long held_ms=3500 stage=light ' 1
+count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T15:04:07 clock=2026-11-29T09:41:02 t=2430$' 1
+count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none slept_ms=7000 slept_from=chip light_ms=5000 touch_ms=0 battery=87 clock_chip=2026-11-29T15:04:14 clock=2026-11-29T09:41:09 ms_to_screen=1615 t=10657$' 1
+count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none .* ms_to_screen=1615 ' 2
+# The wake press does not count as a press: two presses, two sleeps.
+count mono/ui-sleep-launcher.log '^ui: input power ' 2
+count mono/ui-sleep-launcher.log '^ui: sleep cause=' 2
+# Typing, then the power button: saved, the keyboard closed, the memo back.
+runin mono x4sim ui-sleep-memo
+same mono/memo-sleep-screen.png ui-mono-sleep.png
+same mono/memo-after-wake.png ui-mono-memo-after-wake.png
+count mono/ui-sleep-memo.log '^ui: memo saved id=10 index=10 bytes=4 ok=1 text="milk"$' 1
+# Auto-sleep: 2 minutes after the last tap (at 100 s), not after boot.
+runin mono x4sim ui-auto-sleep --wait-timeout-ms 200000
+count mono/ui-auto-sleep.log '^ui: sleep cause=auto press=none held_ms=0 stage=light idle_ms=120000 .* t=220075$' 1
+count mono/ui-auto-sleep.log '^ui: sleep ' 1
+# The picker's 1 minute is acted on, and Never holds through 11 minutes.
+count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
+count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=30 ok=1$' 2
+# Charging holds auto-sleep off.
+runin charging x4sim ui-auto-sleep-charging --charging
+count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1
+count charging/ui-auto-sleep-charging.log '^ui: sleep ' 0
+# No gauge and no clock chip: no battery line, the timer's time asleep.
+runin nogauge x4sim ui-sleep-no-gauge --battery none --clock-chip none
+same nogauge/sleep-screen-no-gauge.png ui-mono-sleep-no-battery.png
+# Deep sleep after an hour of light sleep, then the boot it wakes to, two
+# hours later: straight back to the memo, no card check, the clock moved on
+# by the clock chip's three hours.
+rm -rf "$OUT/deep/flash" "$OUT/deep/flash.rtc-memory"
+runin deep x4sim ui-sleep-deep-1 --flash-dir "$OUT/deep/flash" --wait-timeout-ms 4000000 --max-ms 4000000
+count deep/ui-sleep-deep-1.err 'deep_sleep full_refreshes=2 fast_refreshes=7 async_refreshes=8$' 1
+count deep/ui-sleep-deep-1.log '^ui: sleep stage=deep after_ms=3600000 wake=timer ' 1
+runin deep x4sim ui-sleep-deep-2 --flash-dir "$OUT/deep/flash" --slept-ms 7200000
+count deep/ui-sleep-deep-2.log '^ui: power reset=deepsleep resumed=1 ' 1
+count deep/ui-sleep-deep-2.log '^ui: sd ' 0
+count deep/ui-sleep-deep-2.log '^ui: restore screen=memo:10/10 page=1/1 overlay=none kb=off$' 1
+count deep/ui-sleep-deep-2.log '^ui: wake stage=deep cause=button reset=deepsleep slept_ms=10802000 slept_from=chip battery=87 clock_chip=2026-11-29T18:04:12 clock=2026-11-29T12:41:07 ms_to_screen=1615 t=1615$' 1
+# The RTC memory is cleared once read: the next boot is an ordinary one.
+if [ -e "$OUT/deep/flash.rtc-memory" ]; then
+  echo "FAIL  deep/flash.rtc-memory is still there after the wake"
+  failures=$((failures + 1))
+else
+  echo "pass  deep/flash.rtc-memory cleared by the wake"
+fi
+expect power-not-a-number 2 'bad POWER' '0:POWER:x'
+expect battery-out-of-range 2 'bad --battery' '0:QUIT' --battery 101
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s). Output in $OUT"
   exit 1

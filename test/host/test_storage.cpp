@@ -323,6 +323,31 @@ void test_card_test() {
   }
 }
 
+// Before the device sleeps the slot is powered off, and the card counts as
+// not checked: Test card checks it again after the wake.
+void test_power_down() {
+  FakeCard c(Mode::Fat32);
+  Card card(c, collect);
+  card.check();
+  CHECK(c.mounted && c.started);
+  lines.clear();
+  card.powerDown();
+  CHECK(!c.mounted && !c.started);
+  CHECK(!card.status().checked && !card.status().mounted);
+  CHECK(lines.size() == 1 && lines[0] == "ui: sd off was_mounted=1");
+  const int cyclesBefore = c.powerCycles;
+  const CardTest& t = card.test();
+  CHECK(t.pass);
+  CHECK(card.status().mounted);
+  CHECK(c.powerCycles == cyclesBefore + 1);  // checked again first
+  // Powering down a card that was never checked ends nothing that runs.
+  FakeCard none(Mode::None);
+  Card idle(none, collect);
+  lines.clear();
+  idle.powerDown();
+  CHECK(lines.size() == 1 && lines[0] == "ui: sd off was_mounted=0");
+}
+
 void test_formats() {
   char b[32];
   formatBytes(0, b, sizeof(b));
@@ -543,6 +568,7 @@ int main() {
   test_boot_sectors();
   test_check_each_card();
   test_card_test();
+  test_power_down();
   test_formats();
   test_check_time_limit();
   test_data_mount_policy();

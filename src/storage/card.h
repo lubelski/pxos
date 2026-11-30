@@ -146,6 +146,11 @@ class Card {
   // mounted (a card put in after boot), and again after a failed write or
   // read (a card taken out). Logs one "ui: sd test" line.
   const CardTest& test();
+  // Before the device sleeps: unmounts, releases the host and powers the
+  // slot off (CardDriver::end), and logs "ui: sd off". The status goes back
+  // to not checked, since the card may change while the device sleeps;
+  // the next Test card checks it again.
+  void powerDown();
 
   const CardStatus& status() const { return status_; }
   const CardTest& lastTest() const { return test_; }

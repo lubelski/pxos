@@ -49,6 +49,7 @@ To run a script by hand:
 .pio/sim/x4sim --script-file sim/scenarios/ui-memo-persist-1.txt --flash-dir /tmp/x4flash
 .pio/sim/x4sim --script-file sim/scenarios/ui-storage.txt --sd-card exfat
 .pio/sim/x4sim --script-file sim/scenarios/ui-storage-unreadable.txt --flash-unreadable
+.pio/sim/x4sim --script-file sim/scenarios/ui-sleep-launcher.txt --battery 40
 ```
 
 `--sd-card` picks the model microSD card: `fat32` (the default), `exfat`,
@@ -59,7 +60,16 @@ To run a script by hand:
 filesystem, as after the partition table changes without the erase. The
 firmware must leave it alone: a format then ends the run with exit 5.
 
-Exit status: 0 after `QUIT` or a restart the firmware asks for, 1 when a
+The power side ([power.md](power.md)): `--battery N` (0 to 100, default
+87) or `--battery none` sets what the gauge reads, `--charging` holds the
+charger's STAT line high for the whole run, and `--clock-chip none` takes
+the clock chip off the bus. With `--flash-dir DIR`, a run that ends in
+deep sleep keeps the chip's RTC memory in `DIR.rtc-memory`, and the next
+run with that folder boots as a wake from deep sleep, `--slept-ms N` later
+(default 0).
+
+Exit status: 0 after `QUIT`, a restart the firmware asks for, or deep
+sleep, 1 when a
 WAIT times out, 2 for a bad script or option, 3 when `--max-ms` passes
 without `QUIT`, 4 when the firmware asked the model card for a change
 outside its folder, 5 when it formatted a data partition that was not
@@ -80,6 +90,7 @@ starting with `#` is a comment.
 | `TAP:x,y[,hold]` | A finger on portrait pixel (x, y) for `hold` ms, default 80 |
 | `HOME[:hold]` | The bottom button (the pad below the screen, FreeInk's Home key) held for `hold` ms, default 80 |
 | `KEY:name[,hold]` | A side key, `LEFT` or `RIGHT`, held for `hold` ms, default 80. This project's addition to the grammar. |
+| `POWER[:hold]` | The power button held for `hold` ms, default 80. This project's addition too. |
 | `WAIT:regex` | Wait until a firmware log line matches (ECMAScript) |
 | `SHOT:path` | Save the panel as a 480x800 portrait PNG |
 | `QUIT` | Exit 0 |
@@ -88,6 +99,11 @@ A restart the firmware asks for (`esp_restart()`, from Restart in
 Preferences > Storage) ends the run too, with exit 0 and a
 `sim: t=... restart ...` line on stderr: the simulator cannot boot the same
 process again. A next run with the same `--flash-dir` is the boot after it.
+Deep sleep ends the run the same way, with `sim: t=... deep_sleep ...`.
+While the firmware is in light sleep the script runs on: the model sleeps
+in 10 ms steps until a `POWER` step holds the button down or the sleep's
+time is up. A long sleep needs a longer `--wait-timeout-ms` and
+`--max-ms`.
 
 - `<ms>` counts from the start of the run or from the last matched WAIT.
 - A WAIT sees lines logged since the last TAP, HOME or KEY, and after a
@@ -122,6 +138,7 @@ millisecond, on every run.
 | Stand-ins | `sim/include/` | `Arduino.h`, `Wire.h`, `EInkDisplay.h`, `InputManager.h`, `Preferences.h`, `LittleFS.h`, `XteinkDetect.h`, plus 2 headers only `BoardConfig.h` needs. Each declares only what the firmware calls, with the SDK's signatures. |
 | Runner | `sim/sim.cpp` | `main()`, the script, the virtual clock, the simulated touch panel, and screenshots. |
 | microSD slot | `sim/sdmmc_card.cpp`, `test/host/fake_card.h` | Links in place of `src/storage/sdmmc_card.cpp`, the device's driver. `src/storage/card.cpp`, which decides what to check and write, is the firmware's own. |
+| The board's sleep calls | `sim/power_board.cpp` | Links in place of `src/power/board.cpp`. `src/power/power.cpp`, which decides when to sleep and what to keep, is the firmware's own. |
 | PNG writer | `test/host/portrait_png.h` | Shared with the host tests, so both write identical files for the same framebuffer. |
 
 ## What is modeled
@@ -141,6 +158,7 @@ millisecond, on every run.
 | Async refresh | `displayBufferAsync()` changes the glass at once and leaves the panel busy for the refresh's time while the clock runs on, so the firmware keeps polling touch. `refreshBusy()` reports it; a blocking call waits it out first. | FreeInk's `FreeInkDisplay.h` comments. The device's first typing session ran this path; its timing is not modeled from it. |
 | Window refresh | `displayWindow(x, y, w, h)` copies that rectangle of the framebuffer to the glass and blocks 596 ms | The SDK's signature. The time is an assumption until the refresh probe measures it. |
 | microSD card | A model card (`test/host/fake_card.h`) answers the driver calls: sectors for the MBR and boot sector, mount, free space, a root folder with 3 entries, and files kept in memory. `--sd-card` picks a FAT32 card of 29.7 GB, an exFAT card, no card, a card whose reads fail, one whose writes fail, a blank one, one that never finishes initializing (`stall`, 1.5 s per attempt), or a FAT32 card whose free-space count takes 5 s (`slow-fat`). A deadline set by the check cuts any call at the deadline, as the device driver does. It keeps its own clock (200 ms per power cycle, writes at 400 KB/s, reads at 1200 KB/s), so the simulator's clock does not move and the `ui: sd` lines are the same on every run. It counts any change asked for outside `/x4-pro-organizer`. | Nothing measured: the times are made up, except the power cycle's 200 ms, which is the firmware's own delay. FAT itself is not modeled. |
+| Power button, sleep and wake | `POWER` steps hold the button. Light sleep runs the clock and the script in 10 ms steps until the button is down or the time is up. Deep sleep keeps the RTC memory next to `--flash-dir` and ends the run. The gauge reads `--battery`; the charger's STAT line is `--charging`; the clock chip keeps its own time from 2026-11-29 15:04:05 at the first run's start, through every sleep, unless `--clock-chip none`. The RTC timer counts the same time. The touch controller's restart after light sleep takes no time. | Nothing measured. The pins and the reset reason come from the SDK and ESP-IDF, by reading; see [power.md](power.md). |
 | Flash | `LittleFS` keeps files in memory, or in the folder given by `--flash-dir`, so a second run sees what the first wrote. The partition is `partitions.csv`'s `data` (0xBD4000 bytes at 0x410000). A fresh partition is erased flash: it does not mount, `esp_partition_read()` reads all 0xFF, and `format()` makes a filesystem. With `--flash-unreadable` it does not mount and reads bytes that are not 0xFF from 0x180000 on. Writes past the partition's size fail; a written file appears whole on close; rename replaces. The firmware always runs from `app0`. | Arduino-ESP32's `LittleFS` signatures and littlefs's documented commit-on-close. Block use and timing are not modeled. |
 
 The touch-mounting inverse in `sim/sim.cpp` is written out on its own and
@@ -155,7 +173,9 @@ therefore shows up as a failed case and is not masked by sharing code.
   not when the change showed.
 - Real touch noise, jitter, multi-touch, edge range, and GT911 report timing.
   Simulated taps are exact pixels, one contact at a time.
-- I2C, SPI, power rails, sleep, RTC, frontlight, battery, USB CDC stalls.
+- I2C, SPI, power rails, what sleep does to the chip and the panel, the
+  RTC, frontlight, battery, USB CDC stalls. The sleep and wake logic runs,
+  against a model ([power.md](power.md)).
 - The microSD card: whether it powers up, answers and reads, its file
   system, its speed, and what FAT does on it. See [sd-card.md](sd-card.md).
 - Rendering time. Drawing costs no virtual time, so `draw_ms` and
@@ -172,7 +192,7 @@ The organizer's cases, each run by `x4sim` and `x4sim-gray` unless the
 table says otherwise. In the scripts, a tap that follows a log line other
 than `ui: shown` waits 700 ms (1700 after a full refresh), longer than the
 refresh the line's input started, so that with refreshes in the background
-each input still gets a refresh of its own. Twenty-four screens in each mode, and two more in
+each input still gets a refresh of its own. Twenty-seven screens in each mode, and five more in
 Mono, equal the host test's renders byte for byte. The device bar's default slots are Menu (x 48), Keyboard (144), the
 time (240), Up (336) and Down (432); `HOME` is the bottom button, Home by
 default.
@@ -182,7 +202,7 @@ default.
 | `ui-launcher` | Boot with a full refresh, paging by the device bar, the scroll arrow and the side buttons, Memos opened by its icon (two fast refreshes), a three-page memo paged by the side buttons, the bottom button back to the launcher (a full refresh, leaving the app), Home on the launcher asking for no refresh, and the time slot doing nothing. 2 full, 7 fast. |
 | `ui-menu` | The Menu slot opens Memos' Record menu, another title switches menus, a tap outside, an item, and the Menu slot each close it with a fast refresh, the title tab opens the launcher's menu, and Options > Preferences opens Preferences. |
 | `ui-keyboard` | On the Memos list the Keyboard slot opens a box saying there is nothing to type in, which is modal, and Done closes it with a fast refresh. |
-| `ui-prefs` | Set Time (hour, pm, OK), auto-off, the panel picker, and the Buttons panel, after which the Left button goes to the launcher. Three settings saves. |
+| `ui-prefs` | Set Time (hour, pm, OK), Auto-sleep, the panel picker, and the Buttons panel, after which the Left button goes to the launcher. Three settings saves. |
 | `ui-text` | Preferences > Text: each of the four label options set from its popup, the launcher drawn in that style, Rendering set to Dark, then Default, after which the launcher equals v0.1's byte for byte. Six settings saves. |
 | `ui-refresh` | The menu opened and closed five times: closes 1 to 4 fast, the 5th full, the next fast again. Options > Preferences from Memos and Home from Preferences each leave an app: full. 4 full, 15 fast. |
 | `ui-buttons` | Preferences > Buttons: slot 1 set to Keyboard while slot 2 keeps it, the bottom button refused Menu while it has the only Home (the alert), Home on slot 5 and then Menu on the bottom button, slot 3 set to Nothing and ignoring a tap, Default. Five settings saves. |
@@ -194,6 +214,13 @@ default.
 | `ui-storage-unreadable` | `--flash-unreadable`: the boot reads the partition up to its first byte that is not 0xFF, formats nothing, keeps the memos in memory and shows "Storage can't be read. Nothing was erased." (equal to the host render). |
 | `ui-fast-typing` | "hello world" at one tap every 150 ms, held 60 ms, while refreshes take 596 ms. `x4sim`, the firmware's default, keeps all 11 characters, each drawn ahead while the panel is busy, in 4 line refreshes; `x4sim-blocking` keeps 3. |
 | `ui-storage` | Preferences > Storage chosen from the panel picker, then Test card. Run once per model card, Mono, in `storage-fat32/`, `-none/`, `-exfat/`, `-read-fail/` and `-write-fail/`, and with the FAT32 card in Gray4 in `storage-gray4/`. Both screens of each equal the host test's renders. The `ui: sd` lines are checked exactly for the FAT32 card. Also run with the `stall` and `slow-fat` cards, whose checks give up at the 2 s limit (`gave_up=time`). |
+| `ui-sleep-launcher` | The power button on the launcher's page 2: a short press sleeps once the button is up (the sleep screen, equal to the host render), a press wakes it to the same page (equal to the host's page 2) with a full refresh, the wake press is not a press, and a 3.5 s press sleeps the same way. |
+| `ui-auto-sleep-picker` | Preferences > General's Auto-sleep picker (equal to the host render): 1 minute, after which it sleeps a minute after the last tap, then Never, after which eleven idle minutes pass with no sleep. |
+| `ui-sleep-memo` | Mono only. A memo being typed, then the power button: saved as Done saves it, the keyboard closed, and the wake back to the memo (equal to the host render). |
+| `ui-auto-sleep` | Mono only. The default 2 minutes, counted from a tap at 100 s, not from boot. |
+| `ui-auto-sleep-charging` | Mono only, `--charging`: three idle minutes and no sleep. |
+| `ui-sleep-no-gauge` | Mono only, `--battery none --clock-chip none`: the sleep screen without the battery line (equal to the host render), and the time asleep from the RTC timer. |
+| `ui-sleep-deep-1`, `-2` | Mono only, two runs on one `--flash-dir`: a memo typed, the power button, an hour of light sleep, then deep sleep, which ends the run; the second run, `--slept-ms 7200000`, boots as the wake, skips the card check, opens the same memo with the keyboard closed, and moves the clock on by the clock chip's three hours. |
 | `ui-tap-during-refresh` | `x4sim-blocking` only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
 
 The touch probe's cases, run by `x4sim-probe`:

@@ -63,8 +63,9 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   `dist/MANIFEST.txt` carry it too. The simulator and the host tests show
   `sim`, so their screenshots do not change from commit to commit.
 - **Preferences > General.** Set Time and Set Date open dialogs with a
-  selected field, up and down spinners, and (for time) am and pm. Auto-off
-  is a popup list.
+  selected field, up and down spinners, and (for time) am and pm.
+  Auto-sleep is a popup list: 1, 2, 5 and 10 minutes, and Never
+  ([power.md](power.md)).
 - **Preferences > Buttons.** Eight rows, one per control: Left button,
   Right button, Bar slot 1 to 5, Bottom button. Each is a picker of the same
   seven actions. Default restores the shipped choices. See
@@ -152,7 +153,8 @@ into the new controls:
 - The Menu button's is dropped. Menu stays in slot 1 unless that swap moved
   it (a Home pad set to Menu bar puts Menu on the bottom button and Home in
   slot 1).
-- The clock, auto-off and label style load as stored.
+- The clock, auto-sleep (then called auto-off) and label style load as
+  stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
 
 A format 3 record loads as stored, repeated actions included. v0.2 let
 Nothing take Home off every control; such a record loads with Home on the
@@ -311,9 +313,11 @@ simulator only.
 
 ## Limits
 
-- **Auto-off is stored, not acted on.** Nothing sleeps or powers off yet.
-- **The clock has no RTC.** It runs from the time last set and restarts from
-  it after a reset or power loss.
+- **Auto-sleep** is acted on, with the power button: see
+  [power.md](power.md). There is no power-off.
+- **The clock** runs from the time last set and restarts from it after a
+  reset or power loss. Across a sleep it moves on by the time asleep, from
+  the clock chip when it reads well ([power.md](power.md)).
 - **The time on screen updates only when the screen redraws** for another
   reason. There is no refresh each minute.
 - **Settings in NVS share the stock firmware's NVS partition.** The first

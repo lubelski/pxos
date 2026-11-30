@@ -1,4 +1,4 @@
-# Preferences: Set Time, auto-off, and the Buttons panel, whose choice then
+# Preferences: Set Time, Auto-sleep, and the Buttons panel, whose choice then
 # changes what a side key does. Settings changes are saved to (simulated) NVS.
 # Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
@@ -23,12 +23,12 @@
 0:WAIT:^ui: set_time 10:41 pm
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=8 
 0:WAIT:^ui: settings saved bytes=30 ok=1
-# Auto-off: the popup opens with 2 minutes over the row, pick 5 minutes.
+# Auto-sleep: the popup opens with 2 minutes over the row, pick 5 minutes.
 700:TAP:320,272
-0:WAIT:^ui: popup open kind=auto_off
+0:WAIT:^ui: popup open kind=auto_sleep
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=9 
-0:SHOT:auto-off-popup.png
-200:TAP:320,407
+0:SHOT:auto-sleep-popup.png
+200:TAP:320,347
 0:WAIT:^ui: popup choose="5 minutes"
 0:WAIT:^ui: shown .*overlay=none refresh=fast n=10 
 0:WAIT:^ui: settings saved bytes=30 ok=1

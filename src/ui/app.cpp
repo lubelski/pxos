@@ -47,7 +47,7 @@ constexpr Rect kConfirmCancel = {198, 474, 150, 56};
 constexpr int kLabelRight = 228;
 constexpr Rect kTimeField = {240, 84, 190, 56};
 constexpr Rect kDateField = {240, 166, 190, 56};
-constexpr int kAutoOffTop = 260;
+constexpr int kAutoSleepTop = 260;
 // The Buttons panel's eight rows, 68 px apart (v0.2 design).
 constexpr int kButtonRowTop[kControlCount] = {80, 148, 216, 284, 352, 420, 488, 556};
 constexpr int kTextRowTop[kTextOptionCount] = {96, 178, 260, 342};
@@ -107,13 +107,18 @@ constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 2}};
 
 // Popup choices.
 constexpr const char* kCategories[] = {"All"};
-constexpr const char* kAutoOffNames[kAutoOffChoiceCount] = {"1 minute", "2 minutes", "3 minutes", "5 minutes",
-                                                            "Never"};
+constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
+                                                                "10 minutes", "Never"};
 // The Buttons panel's choices: the same seven actions on every row, with the
 // side buttons' names for Up and Down (see controlActionName).
 constexpr const char* kActionNames[kButtonActionCount] = {"Home", "Menu", "Keyboard", "Time", "Up", "Down", "Nothing"};
 constexpr const char* kSideActionNames[kButtonActionCount] = {"Home",    "Menu",      "Keyboard", "Time",
                                                               "Page up", "Page down", "Nothing"};
+
+// The sleep screen's date: "Sunday, 29 November 2026".
+constexpr const char* kWeekdays[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+constexpr const char* kMonths[12] = {"January", "February", "March",     "April",   "May",      "June",
+                                     "July",    "August",   "September", "October", "November", "December"};
 
 constexpr const char* kNotImplemented = "Not implemented";
 constexpr const char* kOverlayNames[] = {"none",     "menu",  "popup",          "set_time",
@@ -253,7 +258,24 @@ void App::setClock(int64_t seconds) {
   settingsChanged_ = true;
 }
 
+void App::setClockAt(int64_t clockMs, uint32_t nowMs) {
+  // The clock counts whole seconds from clockBaseMs_: the part of a second
+  // moves the base back.
+  int64_t ms = clockMs % 1000;
+  if (ms < 0) ms += 1000;
+  clockBase_ = (clockMs - ms) / 1000;
+  clockBaseMs_ = nowMs - static_cast<uint32_t>(ms);
+}
+
+int64_t App::clockMs(uint32_t nowMs) const {
+  return clockBase_ * 1000 + static_cast<int64_t>(static_cast<uint32_t>(nowMs - clockBaseMs_));
+}
+
 void App::describe(char* out, size_t len) const {
+  if (asleep_) {
+    std::snprintf(out, len, "screen=sleep page=1/1 overlay=none");
+    return;
+  }
   char screen[32];
   switch (screen_) {
     case Screen::Launcher:
@@ -522,9 +544,9 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::PrefsPanel:
       *items = kPrefsPanel;
       return kPrefsPanelCount;
-    case PopupKind::AutoOff:
-      *items = kAutoOffNames;
-      return kAutoOffChoiceCount;
+    case PopupKind::AutoSleep:
+      *items = kAutoSleepNames;
+      return kAutoSleepChoiceCount;
     case PopupKind::Button:
       *items = isSideButton(static_cast<Control>(popupControl_)) ? kSideActionNames : kActionNames;
       return kButtonActionCount;
@@ -543,9 +565,9 @@ int App::popupSelected() const {
       return 0;
     case PopupKind::PrefsPanel:
       return static_cast<int>(prefsPanel_);
-    case PopupKind::AutoOff:
-      for (int i = 0; i < kAutoOffChoiceCount; ++i)
-        if (kAutoOffChoices[i] == settings_.autoOffMinutes) return i;
+    case PopupKind::AutoSleep:
+      for (int i = 0; i < kAutoSleepChoiceCount; ++i)
+        if (kAutoSleepChoices[i] == settings_.autoSleepMinutes) return i;
       return 0;
     case PopupKind::Button:
       return static_cast<int>(settings_.buttons[popupControl_]);
@@ -565,7 +587,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   const int sel = popupSelected();
   popupBox_ = chrome::popupRect(anchor.x - 24, anchor.y - 21 - 60 * sel, items, n);
   overlay_ = Overlay::Popup;
-  static const char* const kKinds[] = {"category", "prefs_panel", "auto_off", "button", "text"};
+  static const char* const kKinds[] = {"category", "prefs_panel", "auto_sleep", "button", "text"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -580,9 +602,9 @@ Refresh App::popupChosen(int index) {
     case PopupKind::PrefsPanel:
       prefsPanel_ = static_cast<PrefsPanel>(index);
       break;
-    case PopupKind::AutoOff:
-      if (settings_.autoOffMinutes != kAutoOffChoices[index]) {
-        settings_.autoOffMinutes = static_cast<uint8_t>(kAutoOffChoices[index]);
+    case PopupKind::AutoSleep:
+      if (settings_.autoSleepMinutes != kAutoSleepChoices[index]) {
+        settings_.autoSleepMinutes = static_cast<uint8_t>(kAutoSleepChoices[index]);
         settingsChanged_ = true;
       }
       break;
@@ -731,9 +753,9 @@ Refresh App::tapPrefs(int x, int y) {
       return Refresh::Fast;
     }
     char value[16];
-    formatAutoOff(settings_.autoOffMinutes, value, sizeof(value));
-    if (chrome::pickerRowRect(kLabelRight, kAutoOffTop, value).contains(x, y))
-      return openPopup(PopupKind::AutoOff, 0, {kLabelRight + 48, kAutoOffTop, 0, 0});
+    formatAutoSleep(settings_.autoSleepMinutes, value, sizeof(value));
+    if (chrome::pickerRowRect(kLabelRight, kAutoSleepTop, value).contains(x, y))
+      return openPopup(PopupKind::AutoSleep, 0, {kLabelRight + 48, kAutoSleepTop, 0, 0});
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Storage) {
@@ -901,6 +923,14 @@ Refresh App::tapSetDate(int x, int y) {
 // --- Drawing ------------------------------------------------------------------
 
 Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
+  if (asleep_) {
+    s.clearClip();
+    s.clear(kWhite);
+    drawSleep(s);
+    changedRow_ = -2;
+    redrawAll_ = true;  // the screen after it is drawn whole
+    return {0, 0, kScreenW, kScreenH};
+  }
   const DateTime t = now(nowMs);
   char time[8];
   formatShortTime(t, time, sizeof(time));
@@ -991,8 +1021,8 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     chrome::fieldRow(s, kLabelRight, 96, "Set Time:", kTimeField, buf);
     formatDate(now, buf, sizeof(buf));
     chrome::fieldRow(s, kLabelRight, 178, "Set Date:", kDateField, buf);
-    formatAutoOff(settings_.autoOffMinutes, buf, sizeof(buf));
-    chrome::pickerRow(s, kLabelRight, kAutoOffTop, "Auto-off after:", buf);
+    formatAutoSleep(settings_.autoSleepMinutes, buf, sizeof(buf));
+    chrome::pickerRow(s, kLabelRight, kAutoSleepTop, "Auto-sleep:", buf);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Text) {
@@ -1555,6 +1585,116 @@ void App::drawConfirm(Surface& s, const char* title, const char* question, const
   }
   chrome::commandButton(s, kConfirmAction, action, true);
   chrome::commandButton(s, kConfirmCancel, "Cancel", false);
+}
+
+// --- Sleep ----------------------------------------------------------------------
+
+void App::sleep(uint32_t nowMs, int batteryPercent) {
+  nowMs_ = nowMs;
+  pressedCell_ = -1;
+  if (overlay_ != Overlay::None) closeOverlay("sleep");
+  // Saved as Done saves it; the memo stays open, reading. A memo that
+  // could not be saved keeps its alert, which shows after a light sleep.
+  if (screen_ == Screen::MemoView && editing_) closeKeyboard("sleep");
+  sleepClock_ = clockMs(nowMs) / 1000;
+  sleepBattery_ = batteryPercent;
+  asleep_ = true;
+  redrawAll_ = true;
+}
+
+Refresh App::wake(uint32_t nowMs, int64_t clockMs) {
+  nowMs_ = nowMs;
+  asleep_ = false;
+  setClockAt(clockMs, nowMs);
+  redrawAll_ = true;
+  return fullRefresh();
+}
+
+ResumeState App::resumeState(uint32_t nowMs) const {
+  ResumeState r;
+  r.screen = static_cast<uint8_t>(screen_);
+  r.launcherPage = static_cast<uint8_t>(launcherPage_);
+  r.memosPage = static_cast<uint8_t>(memosPage_);
+  r.prefsPanel = static_cast<uint8_t>(prefsPanel_);
+  r.placeholder = static_cast<uint8_t>(placeholder_);
+  r.memoId = screen_ == Screen::MemoView ? draftId_ : 0;
+  r.memoPage = static_cast<uint16_t>(viewPage_);
+  r.clockMs = clockMs(nowMs);
+  return r;
+}
+
+void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
+  nowMs_ = nowMs;
+  setClockAt(clockMs, nowMs);
+  asleep_ = false;
+  overlay_ = Overlay::None;
+  editing_ = false;
+  pressedCell_ = -1;
+  launcherPage_ = std::min<int>(r.launcherPage, (kAppCount + kPerPage - 1) / kPerPage - 1);
+  const int listPages = std::max(1, (book_.count() + kRowsPerPage - 1) / kRowsPerPage);
+  memosPage_ = std::min<int>(r.memosPage, listPages - 1);
+  screen_ = Screen::Launcher;
+  switch (static_cast<Screen>(r.screen)) {
+    case Screen::Launcher:
+      break;
+    case Screen::Memos:
+      screen_ = Screen::Memos;
+      break;
+    case Screen::MemoView: {
+      const int i = r.memoId ? book_.indexOf(r.memoId) : -1;
+      if (i < 0) {
+        screen_ = Screen::Memos;
+        log("ui: restore memo_missing id=%lu", static_cast<unsigned long>(r.memoId));
+        break;
+      }
+      openMemo(i);
+      viewPage_ = std::min<int>(r.memoPage, memoPages() - 1);
+      break;
+    }
+    case Screen::Prefs:
+      screen_ = Screen::Prefs;
+      prefsPanel_ = r.prefsPanel < kPrefsPanelCount ? static_cast<PrefsPanel>(r.prefsPanel) : PrefsPanel::General;
+      break;
+    case Screen::Placeholder:
+      screen_ = Screen::Placeholder;
+      placeholder_ = r.placeholder < kAppCount ? static_cast<AppId>(r.placeholder) : AppId::Calc;
+      break;
+  }
+  closesSinceFull_ = 0;
+  redrawAll_ = true;
+  char where[96];
+  describe(where, sizeof(where));
+  log("ui: restore %s", where);
+}
+
+// Plain and calm: when it went to sleep, the battery, and how to wake it.
+// No title tab and no device bar, since nothing on the screen answers a tap.
+void App::drawSleep(Surface& s) const {
+  const DateTime t = fromSeconds(sleepClock_);
+  s.textCentered(fonts::kMedium26, 0, kScreenW, 196, "Asleep since", kBlack);
+  // "9:41" in the Set Time dialog's digits, "am" beside it on the same
+  // baseline.
+  char time[8];
+  formatShortTime(t, time, sizeof(time));
+  const char* half = t.hour < 12 ? "am" : "pm";
+  const int gap = 12;
+  const int tw = Surface::textWidth(fonts::kBold120Digits, time);
+  const int w = tw + gap + Surface::textWidth(fonts::kSemiBold28, half);
+  const int x = (kScreenW - w) / 2, top = 232;
+  const int baseline = top + fonts::kBold120Digits.ascent;
+  s.text(fonts::kBold120Digits, x, top, time, kBlack);
+  s.text(fonts::kSemiBold28, x + tw + gap, baseline - fonts::kSemiBold28.ascent, half, kBlack);
+  const int weekday = static_cast<int>((daysFromCivil(t.year, t.month, t.day) % 7 + 13) % 7);  // 2000-01-01 was a Saturday
+  char date[48];
+  std::snprintf(date, sizeof(date), "%s, %d %s %d", kWeekdays[weekday], t.day, kMonths[t.month - 1], t.year);
+  s.textCentered(fonts::kMedium28, 0, kScreenW, 384, date, kBlack);
+  if (sleepBattery_ >= 0) {
+    char battery[24];
+    std::snprintf(battery, sizeof(battery), "Battery %d%%", sleepBattery_);
+    s.textCentered(fonts::kRegular26, 0, kScreenW, 456, battery, kBlack);
+  }
+  s.fill({120, 600, kScreenW - 240, 2}, kBlack);
+  s.textCentered(fonts::kRegular26, 0, kScreenW, 628, "Press the power button to wake.", kBlack);
 }
 
 }  // namespace ui

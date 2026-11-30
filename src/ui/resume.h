@@ -1,0 +1,32 @@
+// Where the organizer was when it went to sleep, as the App reports it and
+// takes it back after a deep sleep (App::resumeState, App::restore). The
+// firmware keeps it in the chip's RTC memory with the rest of its sleep
+// record (src/power/power.h). Pure C++.
+#pragma once
+
+#include <cstdint>
+
+namespace ui {
+
+struct ResumeState {
+  // The screen, in App's order: 0 launcher, 1 memo list, 2 a memo, 3
+  // Preferences, 4 a placeholder app.
+  uint8_t screen = 0;
+  uint8_t launcherPage = 0;
+  uint8_t memosPage = 0;
+  uint8_t prefsPanel = 0;  // General, Buttons, Text, Storage
+  uint8_t placeholder = 0;  // the placeholder's AppId
+  uint32_t memoId = 0;      // the memo on screen, 0 for none
+  uint16_t memoPage = 0;    // the memo's page when reading
+  // The organizer's clock when it went to sleep, in ms since 2000-01-01:
+  // to the ms, so that the parts of a second do not add up over many sleeps.
+  int64_t clockMs = 0;
+
+  bool operator==(const ResumeState& o) const {
+    return screen == o.screen && launcherPage == o.launcherPage && memosPage == o.memosPage &&
+           prefsPanel == o.prefsPanel && placeholder == o.placeholder && memoId == o.memoId &&
+           memoPage == o.memoPage && clockMs == o.clockMs;
+  }
+};
+
+}  // namespace ui
