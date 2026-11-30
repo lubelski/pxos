@@ -351,8 +351,8 @@ for mode in mono gray4; do
 done
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light ' 1
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=long held_ms=3500 stage=light ' 1
-count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T15:04:07 clock=2026-11-29T09:41:02 t=2430$' 1
-count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none slept_ms=7000 slept_from=chip light_ms=5000 touch_ms=0 battery=87 clock_chip=2026-11-29T15:04:14 clock=2026-11-29T09:41:09 ms_to_screen=1615 t=10657$' 1
+count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T09:41:02 clock=2026-11-29T09:41:02 t=2430$' 1
+count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none slept_ms=7000 slept_from=chip light_ms=5000 touch_ms=0 battery=87 clock_chip=2026-11-29T09:41:09 clock=2026-11-29T09:41:09 ms_to_screen=1615 t=10657$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none .* ms_to_screen=1615 ' 2
 # The last sleep and wake lines, printed again after the alive line: the
 # same fields as the lines they repeat.
@@ -403,7 +403,7 @@ count deep/ui-sleep-deep-2.log '^ui: power reset=deepsleep resumed=1 ' 1
 count deep/ui-sleep-deep-2.log '^ui: sd ' 1
 count deep/ui-sleep-deep-2.log '^ui: card catchup app=memos records=10 ok=0 written=10 ' 1
 count deep/ui-sleep-deep-2.log '^ui: restore screen=memo:10/10 page=1/1 overlay=none kb=off$' 1
-count deep/ui-sleep-deep-2.log '^ui: wake stage=deep cause=button reset=deepsleep slept_ms=10802000 slept_from=chip battery=87 clock_chip=2026-11-29T18:04:12 clock=2026-11-29T12:41:07 ms_to_screen=1615 t=1615$' 1
+count deep/ui-sleep-deep-2.log '^ui: wake stage=deep cause=button reset=deepsleep slept_ms=10802000 slept_from=chip battery=87 clock_chip=2026-11-29T12:41:07 clock=2026-11-29T12:41:07 ms_to_screen=1615 t=1615$' 1
 # The sleep's line from part 1 is kept through deep sleep and printed again
 # after the wake. A power-on boot has none to print.
 count deep/ui-sleep-deep-1.log '^ui: last_' 0
@@ -492,7 +492,7 @@ no_file card/sd/x4-pro-organizer/card-test.bin
 has_file card/sd/x4-pro-organizer/memos/0000000a.txt 'rev: 2'
 has_file card/sd/x4-pro-organizer/memos/0000000a.txt 'milk '
 has_file card/sd/x4-pro-organizer/memos/00000001.txt 'Grocery list'
-has_file card/sd/x4-pro-organizer/memos/00000001.txt 'created: 2026-11-29T15:04:05'
+has_file card/sd/x4-pro-organizer/memos/00000001.txt 'created: 2026-11-29T09:41:00'
 count card/ui-card-copy-1.log '^ui: card copy ' 2
 count card/ui-card-copy-2.log '^ui: store save ' 0
 

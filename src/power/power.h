@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../ui/clock_chip.h"
 #include "../ui/resume.h"
 
 namespace power {
@@ -24,9 +25,10 @@ constexpr uint32_t kLongPressMs = 3000;
 // How long the first stage lasts before the device moves to deep sleep.
 constexpr uint32_t kLightSleepMs = 60u * 60u * 1000u;
 
-// Why the device went to sleep.
-enum class Cause : uint8_t { Button, Auto };
-const char* causeName(Cause c);  // "button", "auto"
+// Why the device went to sleep. Battery: the battery read
+// kCriticalBatteryPercent or less, not charging (BatteryWatch).
+enum class Cause : uint8_t { Button, Auto, Battery };
+const char* causeName(Cause c);  // "button", "auto", "battery"
 enum class Stage : uint8_t { Light, Deep };
 const char* stageName(Stage s);  // "light", "deep"
 
@@ -82,6 +84,15 @@ class AutoSleep {
 // valid date and time.
 constexpr uint8_t kClockChipRegisters = 9;
 bool decodeClockChip(const uint8_t regs[kClockChipRegisters], int64_t& seconds);
+// The same, telling a time the chip does not vouch for (STOP or VL set)
+// or that is not a date (NotSet) from a good one. Never NoAnswer.
+ui::ChipTime decodeClockChipTime(const uint8_t regs[kClockChipRegisters], int64_t& seconds);
+// The seven time registers from 0x02 for `seconds` (2000 to 2099): BCD,
+// VL clear (writing the seconds is what clears it), the weekday 0 for
+// Sunday, the century bit clear. Control/status 1 (0x00) is not among
+// them: its STOP bit is cleared on its own when it is set (board.cpp).
+constexpr uint8_t kClockChipTimeRegisters = 7;
+void encodeClockChip(int64_t seconds, uint8_t out[kClockChipTimeRegisters]);
 // "2026-11-29T09:41:00", or "none" when !valid.
 void formatClockChip(bool valid, int64_t seconds, char* out, size_t len);
 
@@ -99,6 +110,85 @@ struct Slept {
 Slept sleptFor(bool chipAtSleepOk, int64_t chipAtSleep, bool chipNowOk, int64_t chipNow, uint64_t timerAtSleepUs,
                uint64_t timerNowUs);
 
+// --- The battery ---------------------------------------------------------
+//
+// The CW2017 fuel gauge at I2C 0x63, on the touch controller's bus. The
+// firmware only reads it, never writes it. The registers read, as
+// FreeInk's BatteryMonitor reads them (upstream, not vendored here; see
+// docs/power.md):
+//   0x00 VERSION: 0x0D or 0x0F while its calculation runs (0xA0 starting)
+//   0x02, 0x03 VCELL: 14 bits, big-endian, 312.5 uV a count
+//   0x04 SOC: the state of charge, whole percent
+//   0x08 MODE: 0x00 running, 0xF0 asleep or reset, 0x30 restarting
+//   0x0B CONFIG: bit 7 set once a battery profile has been loaded
+// The gauge's SOC follows the cell only with a battery profile (BATINFO,
+// 80 bytes at 0x10 to 0x5F) loaded into it. Without one it reads 0. This
+// firmware has none to load: the only one known for this cell is the stock
+// firmware's own table (docs/power.md), which this project does not use.
+// So the SOC is taken only when the gauge says it holds a profile and is
+// running; otherwise the level comes from the cell's voltage.
+struct GaugeRegisters {
+  uint8_t version = 0;
+  uint8_t vcellHigh = 0, vcellLow = 0;
+  uint8_t soc = 0;
+  uint8_t mode = 0;
+  uint8_t config = 0;
+};
+// The cell's voltage, in mV (VCELL x 5 / 16, rounded).
+int gaugeMillivolts(const GaugeRegisters& g);
+// The gauge holds a profile and is running: its SOC can be taken.
+bool gaugeHasProfile(const GaugeRegisters& g);
+// A charge from the cell's voltage, on a simple resting Li-ion curve
+// (3.30 V empty, 4.20 V full), 0 to 100. -1 outside 2.5 to 4.5 V, which
+// is no cell. Under load the voltage sags a little and the level reads
+// low; while charging it reads high.
+int percentFromMillivolts(int mv);
+
+enum class BatterySource : uint8_t { None, Gauge, Voltage };
+const char* batterySourceName(BatterySource s);  // "none", "gauge", "voltage"
+struct Battery {
+  int percent = -1;  // 0 to 100, -1 when not known
+  BatterySource source = BatterySource::None;
+  int millivolts = -1;
+  int voltagePercent = -1;  // the curve's level, logged beside the gauge's
+};
+// What a reading is worth: the gauge's SOC when it holds a profile, else
+// the voltage curve's level, else unknown (`answered` false: no reply).
+Battery judgeBattery(bool answered, const GaugeRegisters& g);
+
+// How often the battery is read while awake, and how soon a reading at
+// kCriticalBatteryPercent or less is read again to confirm it.
+constexpr uint32_t kBatteryReadMs = 60000;
+constexpr uint32_t kBatteryConfirmMs = 5000;
+constexpr int kLowBatteryPercent = 10;
+constexpr int kLowBatteryRearmPercent = 15;
+constexpr int kCriticalBatteryPercent = 3;
+
+// Low battery, from one reading at a time:
+//   - Low: once per discharge, the first reading at kLowBatteryPercent or
+//     less while not charging. Charging, or a reading at
+//     kLowBatteryRearmPercent or more, starts a new discharge.
+//   - Critical: two readings in a row at kCriticalBatteryPercent or less,
+//     not charging. The firmware then saves and sleeps deep.
+// An unknown level (-1) is neither.
+class BatteryWatch {
+ public:
+  enum class Event : uint8_t { None, Low, Critical };
+  Event update(int percent, bool charging);
+  // When to read next: kBatteryConfirmMs while a critical reading waits
+  // for its second, else kBatteryReadMs.
+  uint32_t nextReadMs() const { return criticalReads_ == 1 ? kBatteryConfirmMs : kBatteryReadMs; }
+  // The low alert has been shown in this discharge (kept across a deep
+  // sleep in the sleep record).
+  bool lowShown() const { return lowShown_; }
+  void setLowShown(bool shown) { lowShown_ = shown; }
+
+ private:
+  bool lowShown_ = false;
+  int criticalReads_ = 0;
+};
+const char* batteryEventName(BatteryWatch::Event e);  // "none", "low", "critical"
+
 // What the firmware keeps in RTC memory while it sleeps: where the
 // organizer was, and the readings it took when it went to sleep.
 struct SleepRecord {
@@ -108,15 +198,19 @@ struct SleepRecord {
   int64_t chipSeconds = 0;  // the clock chip at sleep
   uint64_t timerUs = 0;     // the RTC timer at sleep
   int8_t battery = -1;      // percent at sleep, -1 unknown
+  bool lowBatteryShown = false;  // BatteryWatch::lowShown()
 
   bool operator==(const SleepRecord& o) const {
     return app == o.app && cause == o.cause && chipOk == o.chipOk && chipSeconds == o.chipSeconds &&
-           timerUs == o.timerUs && battery == o.battery;
+           timerUs == o.timerUs && battery == o.battery && lowBatteryShown == o.lowBatteryShown;
   }
 };
 
-// Stored form: "X4SL", version 1, the fields, then a CRC-32 of the rest.
-constexpr size_t kSleepRecordBytes = 4 + 1 + 5 + 4 + 2 + 8 + 1 + 1 + 8 + 8 + 1 + 4;
+// Stored form: "X4SL", version 2, the fields, then a CRC-32 of the rest.
+// Version 2 adds the low-battery byte before the CRC. A version 1 record
+// is not read: RTC memory holds one only across a deep sleep, and a new
+// firmware is flashed with a reset.
+constexpr size_t kSleepRecordBytes = 4 + 1 + 5 + 4 + 2 + 8 + 1 + 1 + 8 + 8 + 1 + 1 + 4;
 void encodeSleepRecord(const SleepRecord& r, uint8_t out[kSleepRecordBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, or
 // hold a value out of range.

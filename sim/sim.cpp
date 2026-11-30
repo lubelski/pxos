@@ -7,8 +7,8 @@
 // Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
 //              [--wait-timeout-ms N] [--max-ms N] [--flash-dir DIR]
 //              [--flash-unreadable] [--sd-card MODE] [--card-dir DIR]
-//              [--battery N|none] [--charging] [--clock-chip none]
-//              [--slept-ms N]
+//              [--battery N|none] [--charging] [--gauge-profile none]
+//              [--clock-chip none|unset] [--slept-ms N]
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
@@ -19,9 +19,14 @@
 //
 // The power side (sim/power_board.cpp): --battery sets what the gauge
 // reads (87 by default, "none" for no answer), --charging holds the
-// charger's STAT line high all run, --clock-chip none takes the clock chip
-// off the bus. The clock chip keeps its own time, from 2026-11-29 15:04:05
-// at the first run's start, and runs through every sleep.
+// charger's STAT line high from the start, --gauge-profile none makes a
+// gauge that holds no battery profile (the firmware then goes by the
+// cell's voltage), --clock-chip none takes the clock chip off the bus and
+// --clock-chip unset makes it answer without a good time until it is set.
+// The clock chip keeps its own time, from 2026-11-29 09:41:00 at the
+// first run's start, and runs through every sleep. With --flash-dir, a
+// time the firmware sets it to is kept for the next run, in
+// DIR.clock-chip, as the chip keeps its own.
 //
 // --flash-unreadable makes the data partition hold bytes that are not a
 // filesystem, as after the partition table changes without the erase: it
@@ -46,6 +51,8 @@
 //   POWER[:hold]     the power button down for hold ms (80)
 //   CARD:out|in      the model card taken out of the slot, or put back
 //   SERIAL:text      text typed at the serial console, then a newline
+//   BATTERY:n|none   the gauge reads n percent from now on, or stops answering
+//   CHARGING:on|off  the charger's STAT line from now on
 //   WAIT:regex       wait until a firmware log line matches (ECMAScript)
 //   SHOT:path        save the glass as a PNG, as the reader holds it
 //   QUIT             exit 0
@@ -130,8 +137,9 @@ std::string flashFolder;
 bool flashIsUnreadable = false;
 // The power side's options (sim/power_board.cpp).
 int batteryLevel = 87;
-bool chargingAllRun = false;
-bool clockChipPresent = true;
+bool chargingNow = false;
+bool gaugeHasProfile = true;
+ClockChipModel clockChipKind = ClockChipModel::Set;
 uint32_t sleptMsOption = 0;
 // What the script has typed at the serial console, not yet read.
 std::string serialIn;
@@ -168,8 +176,9 @@ uint32_t now() { return clockMs; }
 const std::string& flashDir() { return flashFolder; }
 bool flashUnreadable() { return flashIsUnreadable; }
 int battery() { return batteryLevel; }
-bool charging() { return chargingAllRun; }
-bool clockChip() { return clockChipPresent; }
+bool charging() { return chargingNow; }
+bool gaugeProfile() { return gaugeHasProfile; }
+ClockChipModel clockChip() { return clockChipKind; }
 uint32_t sleptMs() { return sleptMsOption; }
 void advance(uint32_t ms) { clockMs += ms; }
 
@@ -375,7 +384,7 @@ void InputManager::update() {
 
 namespace {
 
-enum class Action { Tap, Flick, Home, Key, Power, Wait, Shot, Quit, Card, Serial };
+enum class Action { Tap, Flick, Home, Key, Power, Wait, Shot, Quit, Card, Serial, Battery, Charging };
 
 struct Step {
   uint32_t atMs;
@@ -527,6 +536,20 @@ std::vector<Step> parseScript(const std::string& text) {
     } else if (key == "SERIAL") {
       st.action = Action::Serial;
       st.text = arg;
+    } else if (key == "BATTERY") {
+      st.action = Action::Battery;
+      uint32_t level = 0;
+      if (arg == "none") {
+        st.x = -1;
+      } else if (parseUint(arg, level) && level <= 100) {
+        st.x = static_cast<int>(level);
+      } else {
+        fail(2, "bad BATTERY: " + item);
+      }
+    } else if (key == "CHARGING") {
+      st.action = Action::Charging;
+      if (arg != "on" && arg != "off") fail(2, "bad CHARGING: " + item);
+      st.x = arg == "on" ? 1 : 0;
     } else {
       fail(2, "unknown action: " + item);
     }
@@ -637,6 +660,16 @@ void runDueSteps() {
       case Action::Serial:
         sim::serialIn += st.text + "\n";
         break;
+      case Action::Battery:
+        sim::batteryLevel = st.x;
+        std::fflush(stdout);
+        std::fprintf(stderr, "sim: t=%u battery %d\n", sim::clockMs, st.x);
+        break;
+      case Action::Charging:
+        sim::chargingNow = st.x == 1;
+        std::fflush(stdout);
+        std::fprintf(stderr, "sim: t=%u charging %d\n", sim::clockMs, st.x);
+        break;
       case Action::Quit:
         finishRun("quit");
       case Action::Wait:
@@ -692,10 +725,19 @@ int main(int argc, char** argv) {
         fail(2, "bad --battery " + v);
       }
     } else if (a == "--charging") {
-      sim::chargingAllRun = true;
+      sim::chargingNow = true;
+    } else if (a == "--gauge-profile") {
+      if (next() != "none") fail(2, "--gauge-profile takes only none");
+      sim::gaugeHasProfile = false;
     } else if (a == "--clock-chip") {
-      if (next() != "none") fail(2, "--clock-chip takes only none");
-      sim::clockChipPresent = false;
+      const std::string v = next();
+      if (v == "none") {
+        sim::clockChipKind = sim::ClockChipModel::None;
+      } else if (v == "unset") {
+        sim::clockChipKind = sim::ClockChipModel::Unset;
+      } else {
+        fail(2, "--clock-chip takes none or unset");
+      }
     } else if (a == "--slept-ms") {
       if (!parseUint(next(), sim::sleptMsOption)) fail(2, "bad --slept-ms");
     } else if (a == "--touch-truth") {

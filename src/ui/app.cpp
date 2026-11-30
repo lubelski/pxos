@@ -52,6 +52,8 @@ constexpr int kAutoSleepTop = 260;
 // Orientation, 70 px under Auto-sleep, as the design draws it (page
 // "Rotation", row 6).
 constexpr int kOrientationTop = 330;
+// Battery, read-only, 70 px under Orientation.
+constexpr int kBatteryTop = 400;
 // The Buttons panel's rows, 56 px apart: Bar slots, then up to nine
 // controls (v0.2's design had eight, 68 px apart).
 constexpr int kButtonRowsTop = 80, kButtonRowPitch = 56;
@@ -187,6 +189,16 @@ constexpr const char* kNotImplemented = "Not implemented";
 constexpr const char* kOverlayNames[] = {"none",          "menu",           "popup",          "set_time",
                                          "set_date",      "alert",          "confirm_delete", "confirm_restart",
                                          "busy",          "confirm_import", "confirm_restore"};
+
+// "2026-11-29T09:41:00", or "none".
+void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
+  if (!valid) {
+    std::snprintf(out, len, "none");
+    return;
+  }
+  const DateTime t = fromSeconds(seconds);
+  std::snprintf(out, len, "%04d-%02d-%02dT%02d:%02d:%02d", t.year, t.month, t.day, t.hour, t.minute, t.second);
+}
 
 // The memo's first line, cut with an ellipsis to fit `width`.
 std::string titleLine(const Font& f, const std::string& text, int width) {
@@ -394,6 +406,118 @@ void App::setClock(int64_t seconds) {
   clockBaseMs_ = nowMs_;
   settings_.clockSeconds = seconds;
   settingsChanged_ = true;
+  clockKnown_ = true;
+  if (!chip_) return;
+  const bool ok = chip_->write(seconds);
+  char when[24];
+  isoTime(true, seconds, when, sizeof(when));
+  log("ui: clock chip_write ok=%d clock=%s", ok ? 1 : 0, when);
+}
+
+bool App::clockFromChip(uint32_t nowMs, ChipTime& got, int64_t& chipSeconds) {
+  got = ChipTime::NoAnswer;
+  chipSeconds = 0;
+  if (!chip_) return false;
+  got = chip_->read(chipSeconds);
+  if (got == ChipTime::Good) {
+    clockBase_ = chipSeconds;
+    clockBaseMs_ = nowMs;
+    clockKnown_ = true;
+    return true;
+  }
+  if (got == ChipTime::NotSet) clockKnown_ = false;
+  return false;
+}
+
+void App::useClockChip(ClockChip* chip, uint32_t nowMs) {
+  chip_ = chip;
+  nowMs_ = nowMs;
+  ChipTime got;
+  int64_t chipSeconds;
+  clockFromChip(nowMs, got, chipSeconds);
+  char chipText[24], clockText[24];
+  isoTime(got == ChipTime::Good, chipSeconds, chipText, sizeof(chipText));
+  isoTime(clockKnown_, clockBase_, clockText, sizeof(clockText));
+  log("ui: clock boot read=%s chip=%s clock=%s source=%s", chipTimeName(got), chipText, clockText,
+      got == ChipTime::Good ? "chip" : clockKnown_ ? "settings" : "none");
+  if (!clockKnown_) askForClock("clock_not_set");
+}
+
+void App::syncClock(uint32_t nowMs) {
+  if (!chip_ || asleep_ || !clockKnown_) return;
+  int64_t chipSeconds = 0;
+  const ChipTime got = chip_->read(chipSeconds);
+  if (got != lastChipRead_) {
+    lastChipRead_ = got;
+    if (got != ChipTime::Good) log("ui: clock sync read=%s", chipTimeName(got));
+  }
+  if (got != ChipTime::Good) return;
+  int64_t shown = clockMs(nowMs);
+  shown = (shown - ((shown % 1000) + 1000) % 1000) / 1000;
+  const int64_t diff = chipSeconds - shown;
+  if (diff == 0) return;
+  if (diff > 1 || diff < -1) {
+    char chipText[24], clockText[24];
+    isoTime(true, chipSeconds, chipText, sizeof(chipText));
+    isoTime(true, shown, clockText, sizeof(clockText));
+    log("ui: clock sync chip=%s clock=%s diff_s=%lld", chipText, clockText, static_cast<long long>(diff));
+  }
+  clockBase_ = chipSeconds;
+  clockBaseMs_ = nowMs;
+}
+
+Refresh App::askForClock(const char* why) {
+  if (asleep_ || overlay_ != Overlay::None || pressedCell_ >= 0) {
+    clockAskWaiting_ = true;
+    return Refresh::None;
+  }
+  clockAskWaiting_ = false;
+  const DateTime t = now(nowMs_);
+  editHour_ = t.hour;
+  editMinute_ = t.minute;
+  editField_ = 1;
+  settingClock_ = true;
+  overlay_ = Overlay::SetTime;
+  log("ui: dialog open name=set_time why=%s", why);
+  return Refresh::Fast;
+}
+
+Refresh App::openWaiting() {
+  if (asleep_ || overlay_ != Overlay::None || pressedCell_ >= 0) return Refresh::None;
+  if (clockAskWaiting_) return askForClock("clock_not_set");
+  if (lowBatteryWaiting_) {
+    lowBatteryWaiting_ = false;
+    return openAlert("Battery", "Battery low", "Plug in soon.");
+  }
+  return Refresh::None;
+}
+
+void App::shownTime(const DateTime& t, char* out, size_t len) const {
+  if (clockKnown_) {
+    formatShortTime(t, out, len);
+  } else {
+    std::snprintf(out, len, "--:--");
+  }
+}
+
+Refresh App::setBattery(int percent, bool charging) {
+  if (percent < -1 || percent > 100) percent = -1;
+  const bool iconChanged = batteryBars(percent) != batteryBars(batteryPercent_) || charging != batteryCharging_;
+  const bool rowChanged = percent != batteryPercent_ || charging != batteryCharging_;
+  batteryPercent_ = percent;
+  batteryCharging_ = charging;
+  if (asleep_) return Refresh::None;
+  const Refresh waited = openWaiting();
+  if (waited != Refresh::None) return noteRefresh(waited);
+  if (overlay_ != Overlay::None || pressedCell_ >= 0) return Refresh::None;
+  const bool shown = (screen_ == Screen::Launcher && iconChanged) ||
+                     (screen_ == Screen::Prefs && prefsPanel_ == PrefsPanel::General && rowChanged);
+  return shown ? noteRefresh(Refresh::Fast) : Refresh::None;
+}
+
+Refresh App::lowBattery() {
+  lowBatteryWaiting_ = true;
+  return noteRefresh(openWaiting());
 }
 
 void App::setClockAt(int64_t clockMs, uint32_t nowMs) {
@@ -552,7 +676,7 @@ int App::snapshotRowsPerPage() const { return listRowsPerPage(); }
 int App::prefsPanelBottom() const {
   switch (prefsPanel_) {
     case PrefsPanel::General:
-      return kOrientationTop + 56;
+      return kBatteryTop + 56;
     case PrefsPanel::Keyboard:
       return kLowercaseTop + 56;
     case PrefsPanel::Storage: {
@@ -802,8 +926,12 @@ Refresh App::openAlert(const char* title, const char* headline, const char* body
 
 Refresh App::closeOverlay(const char* why) {
   log("ui: close overlay=%s why=%s", kOverlayNames[static_cast<int>(overlay_)], why);
+  if (overlay_ == Overlay::SetTime || overlay_ == Overlay::SetDate) settingClock_ = false;
   overlay_ = Overlay::None;
-  return closeRefresh();
+  const Refresh close = closeRefresh();
+  // What waited for the screen: not while going to sleep.
+  if (std::strcmp(why, "sleep") == 0) return close;
+  return moreRefresh(close, openWaiting());
 }
 
 Refresh App::closeRefresh() {
@@ -1181,6 +1309,8 @@ Refresh App::tapPrefs(int x, int y) {
   const auto formAnchor = [this](int ax, int top) { return Rect{ax + prefsDx(), top - prefsShift(), 0, 0}; };
   if (prefsPanel_ == PrefsPanel::General) {
     const DateTime t = now(nowMs_);
+    // A clock that is not known is set whole: the time, then the date.
+    if (!clockKnown_ && (kTimeField.contains(x, y) || kDateField.contains(x, y))) return askForClock("prefs");
     if (kTimeField.contains(x, y)) {
       editHour_ = t.hour;
       editMinute_ = t.minute;
@@ -1337,10 +1467,20 @@ Refresh App::tapSetTime(int x, int y) {
     t.hour = editHour_;
     t.minute = editMinute_;
     t.second = 0;
-    setClock(toSeconds(t));
     char buf[16];
     formatTime(t, buf, sizeof(buf));
     log("ui: set_time %s", buf);
+    if (settingClock_) {
+      // The clock is not known: the date next, then both are set.
+      editDay_ = t.day;
+      editMonth_ = t.month;
+      editYear_ = t.year;
+      editField_ = 0;
+      overlay_ = Overlay::SetDate;
+      log("ui: dialog open name=set_date why=clock_not_set");
+      return Refresh::Fast;
+    }
+    setClock(toSeconds(t));
     return closeOverlay("ok");
   }
   if (kCancel.contains(x, y)) return closeOverlay("cancel");
@@ -1373,6 +1513,12 @@ Refresh App::tapSetDate(int x, int y) {
     t.year = editYear_;
     t.month = editMonth_;
     t.day = editDay_;
+    if (settingClock_) {
+      // The time chosen a moment ago, from its minute.
+      t.hour = editHour_;
+      t.minute = editMinute_;
+      t.second = 0;
+    }
     setClock(toSeconds(t));
     char buf[16];
     formatDate(t, buf, sizeof(buf));
@@ -1405,7 +1551,7 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   }
   const DateTime t = now(nowMs);
   char time[8];
-  formatShortTime(t, time, sizeof(time));
+  shownTime(t, time, sizeof(time));
   // Only the cursor's line changed: redraw just its band. The whole screen
   // is drawn clipped to the band, so every pixel in it ends as a whole draw
   // would leave it, and every change since the last draw lies inside it.
@@ -1505,11 +1651,11 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     drawKeyboard(s);
   }
   char time[8];
-  formatShortTime(now, time, sizeof(time));
+  shownTime(now, time, sizeof(time));
   const char* title = screenTitle();
   const Rect tab = chrome::titleTab(s, title ? title : time, sz);
   if (screen_ == Screen::Launcher) {
-    drawBattery(s, tab.right() + 18);
+    drawBattery(s, tab.right() + 18, batteryPercent_, batteryCharging_);
     // The build id, small, after the battery (49 px wide), centered on its
     // middle at y 28.
     s.text(fonts::kRegular20, tab.right() + 18 + 49 + 14, 28 - fonts::kRegular20.lineHeight / 2, buildId_, kBlack);
@@ -1563,14 +1709,20 @@ void App::drawMemos(Surface& s) const {
 
 void App::drawPrefs(Surface& s, const DateTime& now) const {
   if (prefsPanel_ == PrefsPanel::General) {
-    char buf[16];
-    formatTime(now, buf, sizeof(buf));
+    char buf[24];
+    if (clockKnown_) {
+      formatTime(now, buf, sizeof(buf));
+    } else {
+      std::snprintf(buf, sizeof(buf), "Not set");
+    }
     chrome::fieldRow(s, kLabelRight, 96, "Set Time:", kTimeField, buf);
-    formatDate(now, buf, sizeof(buf));
+    if (clockKnown_) formatDate(now, buf, sizeof(buf));
     chrome::fieldRow(s, kLabelRight, 178, "Set Date:", kDateField, buf);
     formatAutoSleep(settings_.autoSleepMinutes, buf, sizeof(buf));
     chrome::pickerRow(s, kLabelRight, kAutoSleepTop, "Auto-sleep:", buf);
     chrome::pickerRow(s, kLabelRight, kOrientationTop, "Orientation:", orientationName(orientation()));
+    formatBattery(batteryPercent_, batteryCharging_, buf, sizeof(buf));
+    chrome::valueRow(s, kLabelRight, kBatteryTop, "Battery:", buf);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Text) {
@@ -1789,7 +1941,7 @@ void App::drawOverlay(Surface& s) const {
       drawConfirm(s, "Delete Memo", "Delete this memo? It cannot be undone.", "Delete");
       return;
     case Overlay::ConfirmRestart:
-      drawConfirm(s, "Restart", "Restart the device? The clock goes back to the time last set.", "Restart");
+      drawConfirm(s, "Restart", "Restart the device? Memos and settings are kept.", "Restart");
       return;
     case Overlay::Busy:
       drawBusy(s);
@@ -2405,7 +2557,7 @@ void App::drawConfirm(Surface& s, const char* title, const char* question, const
 
 // --- Sleep ----------------------------------------------------------------------
 
-void App::sleep(uint32_t nowMs, int batteryPercent) {
+void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   nowMs_ = nowMs;
   pressedCell_ = -1;
   dropImportQuestion();
@@ -2417,7 +2569,9 @@ void App::sleep(uint32_t nowMs, int batteryPercent) {
   if (kbOpen_) closeKeyboard("sleep");
   flickActive_ = false;
   sleepClock_ = clockMs(nowMs) / 1000;
+  sleepClockKnown_ = clockKnown_;
   sleepBattery_ = batteryPercent;
+  sleepLowBattery_ = lowBattery;
   asleep_ = true;
   redrawAll_ = true;
 }
@@ -2426,7 +2580,11 @@ Refresh App::wake(uint32_t nowMs, int64_t clockMs) {
   nowMs_ = nowMs;
   asleep_ = false;
   setClockAt(clockMs, nowMs);
+  ChipTime got;
+  int64_t chipSeconds;
+  clockFromChip(nowMs, got, chipSeconds);
   redrawAll_ = true;
+  if (!clockKnown_) askForClock("clock_not_set");
   return fullRefresh();
 }
 
@@ -2446,8 +2604,12 @@ ResumeState App::resumeState(uint32_t nowMs) const {
 void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   nowMs_ = nowMs;
   setClockAt(clockMs, nowMs);
+  ChipTime got;
+  int64_t chipSeconds;
+  clockFromChip(nowMs, got, chipSeconds);
   asleep_ = false;
   overlay_ = Overlay::None;
+  settingClock_ = false;
   kbOpen_ = false;
   prefsPage_ = 0;
   pressedCell_ = -1;
@@ -2491,12 +2653,40 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   char where[96];
   describe(where, sizeof(where));
   log("ui: restore %s", where);
+  if (!clockKnown_) askForClock("clock_not_set");
 }
 
 // Plain and calm: when it went to sleep, the battery, and how to wake it.
 // No title tab and no device bar, since nothing on the screen answers a tap.
 void App::drawSleep(Surface& s) const {
   const DateTime t = fromSeconds(sleepClock_);
+  if (!sleepClockKnown_) {
+    // No time to show: the clock was not set.
+    s.textCentered(fonts::kMedium28, 0, kScreenW, 300, "Asleep", kBlack);
+  } else {
+    drawSleepTime(s, t);
+  }
+  if (sleepLowBattery_) {
+    char line[48];
+    std::snprintf(line, sizeof(line), "The battery is low (%d%%).", std::max(0, sleepBattery_));
+    s.textCentered(fonts::kMedium26, 0, kScreenW, 456, line, kBlack);
+    s.textCentered(fonts::kRegular26, 0, kScreenW, 496, "Memos are saved.", kBlack);
+    s.fill({120, 600, kScreenW - 240, 2}, kBlack);
+    s.textCentered(fonts::kRegular26, 0, kScreenW, 628, "Plug in the charger,", kBlack);
+    s.textCentered(fonts::kRegular26, 0, kScreenW, 664, "then press the power button.", kBlack);
+    return;
+  }
+  if (sleepBattery_ >= 0) {
+    char battery[24];
+    std::snprintf(battery, sizeof(battery), "Battery %d%%", sleepBattery_);
+    s.textCentered(fonts::kRegular26, 0, kScreenW, 456, battery, kBlack);
+  }
+  s.fill({120, 600, kScreenW - 240, 2}, kBlack);
+  s.textCentered(fonts::kRegular26, 0, kScreenW, 628, "Press the power button to wake.", kBlack);
+}
+
+// "Asleep since", the time in the Set Time dialog's digits, and the date.
+void App::drawSleepTime(Surface& s, const DateTime& t) const {
   s.textCentered(fonts::kMedium26, 0, kScreenW, 196, "Asleep since", kBlack);
   // "9:41" in the Set Time dialog's digits, "am" beside it on the same
   // baseline.
@@ -2514,13 +2704,6 @@ void App::drawSleep(Surface& s) const {
   char date[48];
   std::snprintf(date, sizeof(date), "%s, %d %s %d", kWeekdays[weekday], t.day, kMonths[t.month - 1], t.year);
   s.textCentered(fonts::kMedium28, 0, kScreenW, 384, date, kBlack);
-  if (sleepBattery_ >= 0) {
-    char battery[24];
-    std::snprintf(battery, sizeof(battery), "Battery %d%%", sleepBattery_);
-    s.textCentered(fonts::kRegular26, 0, kScreenW, 456, battery, kBlack);
-  }
-  s.fill({120, 600, kScreenW - 240, 2}, kBlack);
-  s.textCentered(fonts::kRegular26, 0, kScreenW, 628, "Press the power button to wake.", kBlack);
 }
 
 // --- Preferences > Storage: Eject, Import, Restore ---------------------------

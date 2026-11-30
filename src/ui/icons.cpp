@@ -290,12 +290,37 @@ void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
   s.line(cx + 14, cy - 9, cx + 14, cy + 9, kKeyStroke, tone);
 }
 
-void drawBattery(Surface& s, int x) {
+void drawBattery(Surface& s, int x, int percent, bool charging) {
   s.strokeRoundRect(x, 16, 44, 24, Corners::all(4), 3, kBlack);
   s.fill({x + 44, 22, 5, 12}, kBlack);
-  // The level is not read yet (the X4 Pro's battery pin is not identified in
-  // the FreeInk profile), so the icon shows the design's fixed level.
-  s.fill({x + 6, 22, 24, 12}, kBlack);
+  const int bars = batteryBars(percent);
+  if (bars < 0) {
+    // Not known: an empty outline with a question mark, never a level.
+    s.textCentered(fonts::kSemiBold18, x + 3, 38, 28 - fonts::kSemiBold18.lineHeight / 2, "?", kBlack);
+    return;
+  }
+  // The fill, a quarter at a time across the 32 px inside the outline's
+  // 3 px gap: three quarters is the design's drawing.
+  if (bars > 0) s.fill({x + 6, 22, 8 * bars, 12}, kBlack);
+  if (!charging) return;
+  // A lightning bolt across the middle, black with a white edge so it
+  // reads over the fill and over the empty part alike.
+  const float cx = x + 22.5f, cy = 28;
+  const float bolt[] = {cx + 3, cy - 8, cx - 5, cy + 1, cx - 1, cy + 1, cx - 3, cy + 8,
+                        cx + 5, cy - 1, cx + 1, cy - 1, cx + 3, cy - 8};
+  s.polyline(bolt, 7, 4, kWhite);
+  s.fillTriangle(bolt[0], bolt[1], bolt[2], bolt[3], bolt[4], bolt[5], kBlack);
+  s.fillTriangle(bolt[0], bolt[1], bolt[4], bolt[5], bolt[10], bolt[11], kBlack);
+  s.fillTriangle(bolt[4], bolt[5], bolt[6], bolt[7], bolt[8], bolt[9], kBlack);
+  s.fillTriangle(bolt[4], bolt[5], bolt[8], bolt[9], bolt[10], bolt[11], kBlack);
+}
+
+void formatBattery(int percent, bool charging, char* out, size_t len) {
+  if (percent < 0) {
+    std::snprintf(out, len, "%s", charging ? "Charging" : "Unknown");
+  } else {
+    std::snprintf(out, len, charging ? "%d%%, charging" : "%d%%", percent);
+  }
 }
 
 }  // namespace ui

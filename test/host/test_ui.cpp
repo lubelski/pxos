@@ -674,18 +674,26 @@ void test_text_and_fonts() {
 // --- App ------------------------------------------------------------------------
 
 struct TestStorage;
+// The battery every Rig starts with: the simulator's default gauge, whose
+// icon is the design's three quarters.
+constexpr int kRigBattery = 87;
+
 struct Rig {
   uint32_t t = 1000;
   App app;
-  Rig() : app(Settings::defaults(), 1000, collect) { logLines.clear(); }
-  explicit Rig(const Settings& s) : app(s, 1000, collect) { logLines.clear(); }
-  explicit Rig(TestStore* store) : app(Settings::defaults(), 1000, collect, "sim", &store->memos) { logLines.clear(); }
+  Rig() : app(Settings::defaults(), 1000, collect) { begin(); }
+  explicit Rig(const Settings& s) : app(s, 1000, collect) { begin(); }
+  explicit Rig(TestStore* store) : app(Settings::defaults(), 1000, collect, "sim", &store->memos) { begin(); }
   Rig(TestStore* store, Storage* storage)
       : app(Settings::defaults(), 1000, collect, "sim", store ? &store->memos : nullptr, storage) {
-    logLines.clear();
+    begin();
   }
   Rig(const Settings& s, TestStore* store, Storage* storage)
       : app(s, 1000, collect, "sim", store ? &store->memos : nullptr, storage) {
+    begin();
+  }
+  void begin() {
+    app.setBattery(kRigBattery, false);
     logLines.clear();
   }
   Refresh tap(int x, int y) { return app.tap(x, y, t += 1000); }
@@ -1307,6 +1315,7 @@ void test_storage_unreadable() {
   TestStorage st(fake_card::Mode::Fat32, nullptr, true);
   logLines.clear();
   App app(Settings::defaults(), 1000, collect, "sim", nullptr, &st);
+  app.setBattery(kRigBattery, false);
   CHECK(logged("ui: alert open title=\"Storage\""));
   char b[96];
   app.describe(b, sizeof(b));

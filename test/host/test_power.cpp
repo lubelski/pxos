@@ -203,7 +203,7 @@ void reseal(uint8_t r[kSleepRecordBytes]) {
 }
 
 void test_sleep_record() {
-  CHECK(kSleepRecordBytes == 47);
+  CHECK(kSleepRecordBytes == 48);
   SleepRecord r;
   r.app.screen = 2;
   r.app.launcherPage = 1;
@@ -218,6 +218,7 @@ void test_sleep_record() {
   r.chipSeconds = ui::toSeconds({2026, 11, 29, 15, 4, 7});
   r.timerUs = 0x0123456789ABCDEFull;
   r.battery = 87;
+  r.lowBatteryShown = true;
   uint8_t bytes[kSleepRecordBytes];
   encodeSleepRecord(r, bytes);
   SleepRecord back;
@@ -249,12 +250,22 @@ void test_sleep_record() {
   uint8_t zeros[kSleepRecordBytes] = {};
   CHECK(!decodeSleepRecord(zeros, sizeof(zeros), out));
 
+  // Every Preferences panel comes back, the Keyboard panel (4) too, and
+  // the battery's own cause.
+  SleepRecord kb = r;
+  kb.app.prefsPanel = 4;
+  kb.cause = Cause::Battery;
+  encodeSleepRecord(kb, bytes);
+  CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && back == kb);
+  encodeSleepRecord(r, bytes);
+
   // Values out of range, under a good CRC: screen, panel, app, cause,
-  // the chip flag, the battery, and a clock before 2000.
+  // the chip flag, the battery, the low-battery flag, and a clock before
+  // 2000. A record of the first version is not read.
   const struct {
     size_t at;
     uint8_t value;
-  } kBad[] = {{5, 5}, {8, 4}, {9, 23}, {24, 2}, {25, 2}, {42, 101}, {42, 0xFE}};
+  } kBad[] = {{4, 1}, {5, 5}, {8, 5}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
   for (const auto& k : kBad) {
     uint8_t bad[kSleepRecordBytes];
     std::memcpy(bad, bytes, sizeof(bad));
