@@ -105,9 +105,10 @@ class App {
   // followed until release().
   Refresh tap(int x, int y, uint32_t nowMs);
   // The finger lifted, last at portrait (x, y), after `heldMs` down. Ends a contact
-  // that began on a Scroll slot: a flick up pages up, a flick down pages
-  // down (flick.h), and each is logged ("ui: flick ..."). Any other
-  // contact's release does nothing and logs nothing.
+  // that began on a Scroll slot: a flick up or a tap on its upper half pages
+  // up, a flick down or a tap on its lower half pages down (flick.h), and
+  // each is logged ("ui: flick ..."). Any other contact's release does
+  // nothing and logs nothing.
   Refresh release(int x, int y, uint32_t heldMs, uint32_t nowMs);
   Refresh key(Key k, uint32_t nowMs);
   // Called after each refresh finishes. Returns a second step's refresh, or

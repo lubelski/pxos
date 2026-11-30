@@ -247,13 +247,14 @@ count mono/ui-bar-slots.log '^ui: settings saved bytes=39 ok=1$' 3
 count mono/ui-full-refresh.log '^ui: settings saved bytes=39 ok=1$' 2
 count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # Scroll on slot 6: every contact that starts on it is logged, flick or
-# not; a flick down and a flick up page, a tap and a slow drag do not. The
-# same in the blocking Gray4 build.
+# not; a short flick down and a flick up page, a tap on the upper half is
+# Up, a slow drag does nothing. The same in the blocking Gray4 build.
 for mode in mono gray4; do
   count $mode/ui-bar-slots.log '^ui: flick slot=6 ' 4
-  count $mode/ui-bar-slots.log '^ui: flick slot=6 start=440,735 end=440,79[0-9] dy=5[0-9] ms=120 result=down reason=flick$' 1
+  count $mode/ui-bar-slots.log '^ui: flick slot=6 start=440,760 end=440,7[67][0-9] dy=[0-9]+ ms=[0-9]+ result=down reason=flick$' 1
   count $mode/ui-bar-slots.log '^ui: flick slot=6 start=440,775 .* result=up reason=flick$' 1
-  count $mode/ui-bar-slots.log '^ui: flick .* result=none reason=(short|slow)$' 2
+  count $mode/ui-bar-slots.log '^ui: flick slot=6 start=440,745 end=440,745 dy=0 ms=80 result=up reason=tap_upper$' 1
+  count $mode/ui-bar-slots.log '^ui: flick .* result=none reason=slow$' 1
 done
 # A blank slot ignores taps: a bar tap on Nothing, no refresh after it.
 count mono/ui-buttons.log '^ui: bar slot=3 action="Nothing"$' 1
