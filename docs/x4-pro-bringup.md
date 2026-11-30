@@ -308,12 +308,14 @@ restored too.
    ```
    ui: storage blank_check blank=1 read_ok=1 scanned=12402688 size=12402688 first_data=0x0 ms=...
    ui: storage formatted reason=blank
-   ui: storage mount=ok formatted=1 memo_dir=1 total=12402688 used=... reason=formatted_blank partition=data offset=0x410000 size=0xbd4000
+   ui: storage mount=ok formatted=1 store_dir=1 total=12402688 used=... reason=formatted_blank partition=data offset=0x410000 size=0xbd4000
+   ui: store load app=memos records=0 deleted=0 damaged=0 torn=0 pending=0 bytes=0 ms=... reason=new
    ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
    ui: flash app=app0 app_offset=0x10000
    ui: sd present=... gave_up=...
    ```
-   Then Preferences > Storage shows "Memo space: ... of 11 MB". Edit a memo,
+   (Builds before the record store logged `memo_dir=1` and no `store load`
+   line.) Then Preferences > Storage shows "Internal: ... of 11 MB". Edit a memo,
    then Preferences > Storage > Restart… > Restart: the next boot logs
    `formatted=0 ... reason=none`, no `blank_check` line, and the edit is
    there. Then read back what was written and compare:

@@ -1,6 +1,8 @@
 #include "card_copy.h"
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -260,14 +262,14 @@ bool CardCopy::work() {
   bool finished = true;
   switch (job.kind) {
     case CardJob::Kind::Check:
-      runCheck();
+      finished = runCheck(job);
       break;
     case CardJob::Kind::Copy:
       // A copy paused partway is put back with what is left: not done.
       finished = runCopy(job);
       break;
     case CardJob::Kind::Bench:
-      runBench(job);
+      finished = runBench(job);
       break;
   }
   if (finished) {
@@ -278,10 +280,21 @@ bool CardCopy::work() {
   return true;
 }
 
-void CardCopy::runCheck() {
+// Called holding cardLock_. A pause that came between taking the job and
+// taking the lock: the card is powered down for sleep, so the job goes
+// back, whole, to wait for resume().
+bool CardCopy::putBackIfPaused(CardJob& job) {
+  if (!paused()) return false;
+  std::lock_guard<std::mutex> g(m_);
+  queue_.push_front(std::move(job));
+  return true;
+}
+
+bool CardCopy::runCheck(CardJob& job) {
   bool mounted;
   {
     std::lock_guard<std::mutex> g(cardLock_);
+    if (putBackIfPaused(job)) return false;
     mounted = card_.check().mounted;
     publish();
   }
@@ -289,6 +302,7 @@ void CardCopy::runCheck() {
   r.kind = CardResult::Kind::Checked;
   r.mounted = mounted;
   post(r);
+  return true;
 }
 
 // Called holding cardLock_.
@@ -437,6 +451,7 @@ bool CardCopy::runCopy(CardJob& job) {
   bool mounted;
   {
     std::lock_guard<std::mutex> g(cardLock_);
+    if (putBackIfPaused(job)) return false;
     mounted = mountedOrCheck();
     if (mounted) {
       bool ok = d.makeFolder(storage::kCardFolder) && d.makeFolder(folder.c_str());
@@ -542,7 +557,7 @@ bool CardCopy::runCopy(CardJob& job) {
   return true;
 }
 
-void CardCopy::runBench(CardJob& job) {
+bool CardCopy::runBench(CardJob& job) {
   storage::CardDriver& d = card_.driver();
   const std::string folder = folderOf(job.collection);
   int written = 0, verified = 0, removed = 0, failed = 0;
@@ -550,15 +565,19 @@ void CardCopy::runBench(CardJob& job) {
   bool folderRemoved = false;
   {
     std::lock_guard<std::mutex> g(cardLock_);
+    if (putBackIfPaused(job)) return false;
     if (!mountedOrCheck()) {
       log("ui: bench card skipped reason=no_card");
-      job.items.clear();
-      return;
+      return true;
     }
     d.makeFolder(storage::kCardFolder);
     d.makeFolder(folder.c_str());
   }
+  size_t tried = 0;
   for (const CopyItem& it : job.items) {
+    // A sleep stops the bench: what it wrote is removed below once awake.
+    if (paused()) break;
+    ++tried;
     std::lock_guard<std::mutex> g(cardLock_);
     const uint32_t i0 = d.nowMs();
     bool v = false, foreign = false;
@@ -576,11 +595,16 @@ void CardCopy::runBench(CardJob& job) {
   log("ui: bench card n=%d written=%d verified=%d failed=%d ms=%u per_file_ms=%u max_ms=%u", n, written, verified,
       failed, static_cast<unsigned>(writeMs), static_cast<unsigned>(n ? writeMs / static_cast<uint32_t>(n) : 0),
       static_cast<unsigned>(maxWrite));
+  if (tried < job.items.size()) log("ui: bench card stopped reason=sleep tried=%u", static_cast<unsigned>(tried));
   Tally t;
-  for (const CopyItem& it : job.items) {
+  for (size_t k = 0; k < tried; ++k) {
+    while (paused()) {
+      // Removing waits for the wake: the card is off while asleep.
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
     std::lock_guard<std::mutex> g(cardLock_);
     const uint32_t i0 = d.nowMs();
-    removeItem(folder, it, t);
+    removeItem(folder, job.items[k], t);
     removeMs += d.nowMs() - i0;
   }
   removed = t.removed;
@@ -590,7 +614,7 @@ void CardCopy::runBench(CardJob& job) {
   }
   log("ui: bench card cleanup removed=%d left=%d folder_removed=%d ms=%u", removed, t.foreign, folderRemoved ? 1 : 0,
       static_cast<unsigned>(removeMs));
-  job.items.clear();
+  return true;
 }
 
 }  // namespace store

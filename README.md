@@ -8,8 +8,10 @@ The current stage is v0.2, the shell: a Palm-style launcher, the
 configurable device bar and the menus every screen shares, and a
 Preferences app, built from the project's Figma design
 ([docs/launcher.md](docs/launcher.md)). Memos is the first real app: memos
-typed on a docked on-screen keyboard and kept in flash
-([docs/memos.md](docs/memos.md)). Preferences > Storage takes a first,
+typed on a docked on-screen keyboard ([docs/memos.md](docs/memos.md)),
+kept in the record store every app will use: one file per app in the
+device's flash, and a plain-text copy of every record on the microSD card
+that any computer can read ([docs/storage.md](docs/storage.md)). Preferences > Storage takes a first,
 careful look at the microSD card: the boot check only reads, Test card
 writes one file in the project's own folder and deletes it, and nothing
 formats the card
@@ -56,6 +58,10 @@ build as firmware; they have not run on the device. Neither have the power
 button, sleep and Auto-sleep ([docs/power.md](docs/power.md)): a press of
 the power button sleeps, light first and deep after an hour, and a press
 wakes it to where it was.
+
+The record store, its card copy, and moving the old memo files into it
+run in the simulator and the host tests and build as firmware; they have
+not run on the device.
 
 The firmware now has its own partition layout (`partitions.csv`): two
 2 MB app slots and an 11.83 MiB data partition for the organizer's

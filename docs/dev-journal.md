@@ -1213,3 +1213,118 @@ Checked: `scripts/host_test.sh` (`test_last_lines`), `scripts/sim_test.sh`
 compares each with the line it repeats, including the sleep line across a
 deep sleep), and `scripts/build.sh` without warnings. Not run on the
 device.
+## 2026-11-29: The record store, with Memos on it and a copy on the card (branch `opus/record-store`)
+
+Goal: one store every app plugs into, whose records reach the card as files
+a computer can read, as the first part of a first-party backup. Internal
+flash is the one authoritative store; the card holds a copy and, in the next
+PR, history. The design and its format are in [storage.md](storage.md).
+
+**Decision: one file per app, saved by appending.** The storage probe found
+that opening many small littlefs files is what is slow (500 files took 15 s
+to scan), so each app's records are one file, read once at boot. A save
+appends one entry for the record; when the entries no longer current
+outweigh the current ones and pass 16 KB, a save rewrites the file whole
+through a temp file and a rename. Rewriting on every save was the other
+choice: simpler, but its cost grows with the whole store on every Done,
+where an append costs one record. Both are safe on littlefs, which the
+probe saw keep every file whole through 40 resets mid-save. The bench
+(`bench 100`, `bench 500` over serial) times both ways on the device, so
+the call can be checked against numbers.
+
+**Decision: the index is built in memory at load, not kept at the front of
+the file.** An index at the front would have to be rewritten on every
+append, which undoes the reason for appending. Each entry carries the
+record's id, rev, hash, title and lengths in a fixed header, so the one
+sequential read at boot builds the index. A departure from the model's
+wording ("the index at the front"), not from its aim (one read per app).
+
+**Decision: ids are 8 random hex digits** (32 bits, from the chip's random
+number generator), checked against every id held or deleted and not yet
+forgotten. Short enough for 8.3 names on the card. Memo ids were already
+32-bit numbers, so the sleep record's memo id and the App's code kept their
+types. Memos moved in from the old files keep their old numbers.
+
+**Decision: card marks are written with the next save.** A copy that reads
+back right clears its record's "waiting" in memory; the mark reaches flash
+with the next save, or before sleep or a restart. Writing each mark at once
+would put a flash write on the main loop at arbitrary times, during typing
+included. A restart before the mark is written costs nothing but a read:
+the boot's catch-up finds the file right and marks it again.
+
+**Decision: the card I/O runs in its own task, the store stays on the main
+loop.** The main loop plans, and hands the worker each record's file bytes;
+the worker never reads a collection or touches littlefs, and never uses the
+I2C bus the clock chip shares with the touch controller. One lock covers
+the card; the Storage panel reads a copy of the card's status, so drawing
+never waits for it. In the simulator the worker runs between frames on the
+model card's clock, so scenarios stay deterministic.
+
+**Decision: a file edited on a computer is left alone.** A card file of the
+store's revision whose content no longer matches its hash is counted as
+`edited` and kept, since Import (next PR) is where such an edit is meant to
+come in. A file of another revision is rewritten. A file without our header
+is never written over or removed, at any name.
+
+**Decision: the card is checked in the background after every wake.** The
+power PR stopped wakes from checking the card, so copies would have waited
+for Test card. Now the card copy checks it once the screen is up; if it is
+the card that was in before the sleep, the waiting copies are written,
+otherwise a full catch-up runs.
+
+**Decision: a catch-up goes 24 records at a time.** Each record's file is
+made from the collection when its batch is sent, so memory holds one batch
+of files, not every record twice.
+
+**Decision: a card that fails twice in one job stops it.** The first failed
+write checks the card; a second in the same job is a card refusing writes,
+and the rest waits for the next save, check or Test card. Without this, a
+write-protected card would be checked once per record.
+
+**Change to the simulator.** `--card-dir` keeps the model card's files in a
+folder; `CARD:out` and `CARD:in` take it out and put it back; `SERIAL:text`
+types at the console. The model card's files now follow FatFs's rules for
+folders, renames and removals. `esp_random()` counts 1, 2, 3, so ids in the
+simulator and the host tests are the old memo numbers. The littlefs
+stand-in appends.
+
+**Change to the sim checks.** The deep-sleep wake now logs one `ui: sd`
+line (the background check) instead of none, and the write-fail card logs
+four checks instead of two (the card copy's, after its first failed write
+in each job). Memo ids in the log are 8 hex digits.
+
+**Lost clusters, estimated.** The probe saw 1 to 3 lost cluster chains
+after 40 resets during card writes. A reset leaks at most the clusters of
+the file being written, one cluster for a record (32 KB on a typical 32 GB
+FAT32 card). The cleanup is not built: it would write the FAT itself.
+
+**Cost.** The organizer: static RAM 44,704 bytes, flash 952,336 bytes, from
+43,936 and 894,788 in the last entry.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New
+  `test_store`: the record and card formats, saves and loads, unknown
+  fields kept, id collisions, a damaged entry skipped, a torn tail, a file
+  not ours left alone, a write failing at each step of an append and of a
+  rewrite (old or new after a restart, never a mix), compaction,
+  tombstones, the card copy after a save, the card taken out and put back
+  and taken out partway through a job, writes failing partway and a card
+  refusing them, every catch-up case against a model card, batches, sleep
+  and wake, and the bench (the memos untouched). In `test_ui`: memos on the
+  store, and the move from the old files (ids and order kept, a damaged
+  file left, a cut-off run repeated, a refused write removing nothing, a
+  book record alone seeding nothing).
+- `./scripts/sim_test.sh`: every case passes, the new ones listed in
+  [simulator.md](simulator.md#test-cases), with the card's folder checked
+  file by file after them.
+- `./scripts/build.sh` and `./scripts/build_storage_probe.sh` build.
+- No device access was performed. Nothing here has run on the X4 Pro.
+
+Believed, needs the device: that appending a few hundred bytes to a
+littlefs file takes about as long as the probe's small-file create (tens of
+ms) and a rewrite of 500 memos well over a second; that `std::mutex` and a
+second task on core 0 behave with the SDMMC host as they do on the host;
+that the boot's store load of a few hundred memos takes well under a
+second; and that internal RAM holds every record's text at the counts
+intended.

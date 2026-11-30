@@ -165,9 +165,10 @@ class CardCopy {
   void endRound(bool gone);
 
   // The worker's steps. Each returns false on a card I/O error.
-  void runCheck();
+  bool runCheck(CardJob& job);  // false: put back, paused
   bool runCopy(CardJob& job);  // false: paused partway, the rest put back
-  void runBench(CardJob& job);
+  bool runBench(CardJob& job);
+  bool putBackIfPaused(CardJob& job);
   bool mountedOrCheck();
   bool ioFailed();  // checks the card again; true when it is still mounted
   bool writeItem(const std::string& folder, const CopyItem& it, bool& verified, bool& foreign);

@@ -536,6 +536,19 @@ void applyQueued(uint32_t now, bool ahead) {
 // What Preferences > Storage last showed of the card copy (loop()).
 int shownStorageState = -1;
 
+// Free memory, for the bench and the boot: internal RAM (where small
+// allocations such as each record's text go), its low-water mark, and
+// PSRAM. Device only: the simulator has no such numbers.
+void logHeap(const char* when) {
+#ifdef ESP_PLATFORM
+  Serial.printf("ui: heap when=%s free=%lu min_free=%lu psram_free=%lu\n", when,
+                static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMinFreeHeap()),
+                static_cast<unsigned long>(ESP.getFreePsram()));
+#else
+  (void)when;
+#endif
+}
+
 char commandLine[48];
 size_t commandLen = 0;
 
@@ -548,7 +561,9 @@ void runCommand(const char* line) {
       Serial.printf("ui: bench refused reason=no_storage\n");
       return;
     }
+    logHeap("bench_start");
     store::runBench(storeFiles, n, storeEnv(), &cardCopy);
+    logHeap("bench_done");
     return;
   }
   Serial.printf("ui: command unknown line=\"%s\"\n", line);
@@ -778,6 +793,7 @@ void setup() {
   // load itself does not count as a change to copy.
   cardCopy.add(&memos, "Memos");
   cardCopy.booted();
+  logHeap("boot");
   if (resumed) cardCopy.woke();
   startCardWorker(cardCopy);
 
