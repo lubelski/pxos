@@ -2008,3 +2008,88 @@ voltage curve are apart; that the BM8563 takes the time written and keeps
 it through a restart; that reading the gauge one register at a time, once
 a minute, costs nothing noticeable; and that a battery at 3% still has
 enough in it for the save and the low-battery screen's full refresh.
+
+## 2026-11-30: Frontlight controls (branch `opus/frontlight`)
+
+The third part of the owner's request about the clock, the battery and the
+backlight. [light.md](light.md) describes it for people.
+
+**Decision: drive the two PWM channels directly, not with FreeInk's
+FrontlightManager.** FreeInk's X4 Pro profile gives everything needed: GPIO8
+cool, GPIO9 warm, 25 kHz, 10 bits, active-high. `FrontlightManager`
+(upstream, MIT, not vendored) is licensed compatibly, but it serves many
+boards (I2C LED drivers, a PMIC, light kept on through light sleep) and
+pulls in SDK libraries not vendored here. Two `ledcAttach` calls and a duty
+table are smaller. Its approach is kept: one total duty shared between the
+strings, so the brightness holds as the warmth changes, and the pins parked
+low and held through sleep rather than left to float.
+
+**Decision: five brightness steps, duty as the square of the step.** 4%,
+16%, 36%, 64% and 100%, spaced evenly in perceived light. FreeInk uses a
+gamma of 1.66 over 100 levels; with five steps, the square is close and
+simpler to read in the log. Whether step 1 is dim enough for night reading
+is for the device to say.
+
+**Decision: a brightness or warmth chosen turns the light on.** The brief
+asks that a change take effect at once so the person sees it; with the
+light off, a new warmth would show nothing. Choosing Off in the Light row
+is the one way to set the light off from the panel.
+
+**Decision: the long press fires at 2 s, while still held.** Before, a
+press counted only when the button came up, and a long press (3 s) slept.
+A light toggle has no reason to wait for the release, and the person feels
+it happen; the release that follows is then not a press, so it does not
+also sleep. A short press still counts on release, because a sleep must
+not be armed with the button down.
+
+**Decision: the Light panel goes last in the list.** It would be handier
+after General, but every test and scenario that chooses a panel by its
+place in the picker would move; last keeps them as they were. Its number
+in the sleep record is 5, and the record now takes six panels.
+
+**Change: the Buttons panel's list has eleven actions.** It is 60 px
+taller, so a list that stopped above the bar now starts at y 40, not 100.
+The scenarios that tap into such lists (`ui-buttons`, `ui-up-centered`,
+`ui-bar-slots`, `ui-full-refresh`) moved their taps 60 px up.
+
+**Change: settings format 7,** three bytes at the end: the light on or off,
+its brightness and its warmth. Older records load with the light off at
+the middle steps; firmware from before format 7 refuses a format 7 record.
+The snapshot's settings file carries the three as `light`,
+`light-brightness` and `light-warmth`, and a restore applies them.
+
+**Not found: what the light costs.** Neither the SDK nor anything vendored
+gives the LEDs' current. Every change logs the duties and the total in
+permille of one string at full, so a drain measurement with the light on
+can be read against it.
+
+**Cost.** Static RAM 46,900 bytes and flash 1,058,239 bytes (46,752 and
+1,045,772 before), most of it the LED PWM driver.
+
+**The simulator's light** is two numbers printed on stderr at each change.
+Its NVS lasts one run, so the light coming back after a restart is shown
+by the host tests' settings round trip, not by a scenario.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_power` adds the duties for every step and warmth, a total that
+  stays the same across warmths, and the long press at 2 s with its
+  release ignored. `test_ui` adds the Light panel from the picker, each
+  row's popup, a brightness or warmth turning the light on, the Light
+  action on a bar slot and a side button, the action over an open menu,
+  the panel after a deep sleep, Light in the Buttons list, and format 7
+  with its migration from format 6.
+- `./scripts/sim_test.sh`: every case passes. `ui-light` and
+  `ui-light-action` are new; `ui-sleep-launcher` now holds the button
+  3.5 s to turn the light on, sleeps with it held off, and wakes with it
+  on. The Light panel, before and after, and the launcher with the Light
+  slot equal the host renders.
+- `./scripts/build.sh` builds.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that GPIO8 is cool and GPIO9 warm, as the
+profile says; that the steps look even; that 25 kHz neither flickers nor
+whines; that the held pins keep the light dark through both stages of
+sleep; and what the light costs.

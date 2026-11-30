@@ -481,6 +481,26 @@ count battery/ui-battery-low-2.err ' deep_sleep full_refreshes=0 fast_refreshes=
 runin battery x4sim ui-battery-low-3 --battery 2 --charging --flash-dir "$OUT/battery/flash"
 count battery/ui-battery-low-3.log '^ui: alert open' 0
 
+# --- The frontlight (docs/light.md) ------------------------------------------
+
+# Preferences > Light: each choice lights the model at once, as the host
+# renders show the panel. (The simulator's NVS lasts one run, so the light
+# kept through a restart is the host tests' settings round trip.)
+runin light x4sim ui-light
+same light/prefs-light.png ui-mono-prefs-light.png
+same light/prefs-light-on.png ui-mono-prefs-light-on.png
+count light/ui-light.err ' light cool=184 warm=184 held=0$' 1
+count light/ui-light.err ' light cool=511 warm=512 held=0$' 1
+count light/ui-light.err ' light cool=0 warm=1023 held=0$' 1
+runin gray4 x4sim-gray ui-light
+same gray4/prefs-light.png ui-gray4-prefs-light.png
+same gray4/prefs-light-on.png ui-gray4-prefs-light-on.png
+# The Light action on a bar slot: on, off, with no refresh for either.
+runin light x4sim ui-light-action
+same light/bar-light.png ui-mono-bar-light.png
+count light/ui-light-action.log '^ui: shown ' 8
+count light/ui-light-action.err ' light cool=184 warm=184 held=0$' 1
+
 # --- The record store and its card copy (docs/storage.md) --------------------
 
 # check_card DIR: every file in the card's memos folder is one of ours: no

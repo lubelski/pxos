@@ -192,8 +192,10 @@ therefore shows up as a failed case and is not masked by sharing code.
 - Real touch noise, jitter, multi-touch, edge range, and GT911 report timing.
   Simulated taps are exact pixels, one contact at a time.
 - I2C, SPI, power rails, what sleep does to the chip and the panel, the
-  RTC, frontlight, battery, USB CDC stalls. The sleep and wake logic runs,
-  against a model ([power.md](power.md)).
+  RTC, frontlight, battery, USB CDC stalls. The sleep and wake logic runs
+  against a model ([power.md](power.md)). The frontlight there is two
+  numbers, the duties the firmware sets, printed on stderr as
+  `sim: ... light cool=N warm=N held=0|1` at each change.
 - The microSD card: whether it powers up, answers and reads, its file
   system, its speed, and what FAT does on it. See [sd-card.md](sd-card.md).
 - Rendering time. Drawing costs no virtual time, so `draw_ms` and
@@ -237,7 +239,9 @@ default.
 | `ui-storage-unreadable` | `--flash-unreadable`: the boot reads the partition up to its first byte that is not 0xFF, formats nothing, keeps the memos in memory and shows "Storage can't be read. Nothing was erased." (equal to the host render). |
 | `ui-fast-typing` | "hello world" at one tap every 150 ms, held 60 ms, while refreshes take 596 ms. `x4sim`, the firmware's default, keeps all 11 characters, each drawn ahead while the panel is busy, in 4 line refreshes; `x4sim-blocking` keeps 3. |
 | `ui-storage` | Preferences > Storage chosen from the panel picker, then Test card. Run once per model card, Mono, in `storage-fat32/`, `-none/`, `-exfat/`, `-read-fail/` and `-write-fail/`, and with the FAT32 card in Gray4 in `storage-gray4/`. Both screens of each equal the host test's renders. The `ui: sd` lines are checked exactly for the FAT32 card. Also run with the `stall` and `slow-fat` cards, whose checks give up at the 2 s limit (`gave_up=time`). |
-| `ui-sleep-launcher` | The power button on the launcher's page 2: a short press sleeps once the button is up (the sleep screen, equal to the host render), a press wakes it to the same page (equal to the host's page 2) with a full refresh, the wake press is not a press, and a 3.5 s press sleeps the same way. |
+| `ui-sleep-launcher` | The power button on the launcher's page 2: a short press sleeps once the button is up (the sleep screen, equal to the host render), a press wakes it to the same page (equal to the host's page 2) with a full refresh, the wake press is not a press, and a 3.5 s hold turns the light on at 2 s without sleeping; a short press then sleeps with the light off (held low), and the wake turns it back on. |
+| `ui-light` | Preferences > Light from the Panel picker (equal to the host render, in Mono and Gray4): Light On, Brightness 5 and Warmth Warmest each set the model light's duties at once, as `sim_test.sh` counts. |
+| `ui-light-action` | Mono only. Bar slot 3 set to Light in Preferences > Buttons (the launcher with its sun equal to the host render): a tap turns the light on, the next off, with no refresh for either. |
 | `ui-auto-sleep-picker` | Preferences > General's Auto-sleep picker (equal to the host render): 1 minute, after which it sleeps a minute after the last tap, then Never, after which eleven idle minutes pass with no sleep. |
 | `ui-sleep-memo` | Mono only. A memo being typed, then the power button: saved as Done saves it, the keyboard closed, and the wake back to the memo (equal to the host render). |
 | `ui-auto-sleep` | Mono only. The default 2 minutes, counted from a tap at 100 s, not from boot. |

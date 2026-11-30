@@ -74,7 +74,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   ([orientation.md](orientation.md)).
 - **Preferences > Buttons.** Bar slots (4, 5 or 6), then one row per
   control: Left button, Right button, a row for each bar slot shown, Bottom
-  button. Each control's row is a picker of the same ten actions. The
+  button. Each control's row is a picker of the same eleven actions. The
   rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
   choices and five slots. See [The device bar](#the-device-bar).
 - **Preferences > Text.** How the launcher draws the labels under its
@@ -88,6 +88,11 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   partition's use, the newest snapshot, Import… and Restore…, and
   Restart…, which restarts the device after an alert. See
   [sd-card.md](sd-card.md) and [storage.md](storage.md).
+- **Preferences > Light.** The frontlight: Light, Off or On; Brightness,
+  1 to 5; Warmth, Coolest to Warmest. A choice takes effect at once, and a
+  brightness or warmth turns the light on. Listed last in the panel picker
+  and the Panel menu; its number in the sleep record is 5. See
+  [light.md](light.md).
 - **Preferences > Keyboard.** Two rows for the keyboard
   ([memos.md](memos.md)): Layout, QWERTY (the default) or Alphabetical, and
   Show lowercase letters, Off or On (Off by default: the keys show
@@ -97,7 +102,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   panel keeps its own number in the sleep record (Storage 3, Keyboard 4),
   so only the list's order changed.
 - **Settings persist** in NVS on the device (namespace `organizer`, one
-  36-byte record with a CRC, format 6). Older records still load (see
+  39-byte record with a CRC, format 7). Older records still load (see
   [Saved settings from v0.1](#saved-settings-from-v01)). In the simulator
   they last one run.
 
@@ -167,6 +172,7 @@ Home key; the code and the logs call it the bottom button
 | Scroll | both triangles, one above the other | A flick up that starts on the slot pages up, a flick down pages down; a tap, or a press of a button set to it, does nothing. An experiment: see [Scroll](#scroll-an-experiment) |
 | Full refresh | a circular arrow turning clockwise | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
 | Rotation | the device's outline with a quarter-turn arrow over it | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
+| Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. Nothing on the screen changes, and an open menu stays. No control has it by default. See [light.md](light.md) |
 
 | Control | Default |
 |---|---|
@@ -289,6 +295,12 @@ into the new controls:
   slot 1).
 - The clock, auto-sleep (then called auto-off) and label style load as
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
+
+Format 7 (39 bytes) is format 6 with three bytes at the end: the light
+on (1) or off (0), its brightness and its warmth (0 to 4). It allows Light,
+the eleventh action (stored as 10). A format 6 or older record loads with
+the light off, at brightness 3 and Neutral; firmware from before format 7
+refuses a format 7 record and starts from the defaults.
 
 Format 6 (36 bytes) is format 5 with two bytes at the end: the
 orientation and the last turned one (0 Upright, 1 Right edge up, 2 Right
@@ -446,7 +458,7 @@ simulator only.
   other buttons and are marked only by coming first, as in design option D.
 - **Side button names.** The design's popup lists Up and Down, and its
   side button rows read "Page up" and "Page down". The build offers the
-  same ten actions on every row and names Up and Down "Page up" and
+  same eleven actions on every row and names Up and Down "Page up" and
   "Page down" on the side buttons' rows and in their lists.
 - **The Buttons panel's popup** opens with the current choice over the row,
   in 60 px rows, as every other popup does. The design draws it hanging

@@ -15,9 +15,15 @@ in the SDK and the framework, and the text says which.
   saved first, as Done saves it, and stays open with the keyboard closed.
   An empty new memo is thrown away, back to the list, as Done does. Any
   menu, popup or dialog closes.
-- **A long press (3 s or more) does the same.** The X4 Pro has no power-off
-  the firmware can reach (see below), so there is no "Off" screen. The log
-  says `press=long`.
+- **Holding it 2 s turns the frontlight on or off** instead, as Palm
+  handhelds' backlight did ([light.md](light.md)). It happens the moment
+  the hold reaches 2 s (`power::kLongPressMs`), and the release that
+  follows does nothing: no sleep. The log says `press=long held_ms=2000`.
+  Until this, a long press (then 3 s) slept as a short one does. The X4
+  Pro has no power-off the firmware can reach (see below), so there is no
+  "Off" screen.
+- **The frontlight is off while the device sleeps**, its pins held low
+  through both stages, and comes back on at the wake if it was on.
 - **The sleep screen** is drawn with a full refresh: "Asleep since", the
   time and date it went to sleep, the battery level when the gauge answers,
   and "Press the power button to wake." No title tab and no device bar,
@@ -104,8 +110,9 @@ battery MOSFET ... Driving it LOW is the battery power-off", and the M5
 PaperS3 (1507-1510, 1557), which powers off with a pulse on GPIO44. The
 generic comment on `PowerConfig` (820-823) says "Releasing the pins later
 is a software power-off", but for the X4 Pro that pin is a peripheral rail,
-and the firmware does not know what else it feeds. So a long press sleeps,
-and GPIO1 stays high through both stages of sleep.
+and the firmware does not know what else it feeds. So there is no
+power-off, the long press is the light's, and GPIO1 stays high through
+both stages of sleep.
 
 **Wake sources.** The framework's `esp_sleep.h` (ESP-IDF 5.5, in the
 toolchain) lists GPIO 0 to 21 as the ESP32-S3's RTC GPIOs for ext1 wake,
@@ -292,7 +299,7 @@ One line per event, in the `ui:` style. Times are ms.
 | Line | When | Fields |
 |---|---|---|
 | `ui: power` | boot | `reset` (the chip's reset reason: `poweron`, `deepsleep`, `sw`, `usb`, ...), `resumed` (1 when a deep-sleep record was read), `auto_sleep_min`, `light_sleep_min` (0 when built with deep sleep only) |
-| `ui: input power` | a press, when the button comes up | `press` (`short` or `long`), `held_ms`, `t` |
+| `ui: input power` | a short press when the button comes up, a long one when the hold reaches 2 s | `press` (`short` or `long`), `held_ms`, `t` |
 | `ui: charging` | the STAT line changes, and at boot when it reads charging | 0 or 1, `t` |
 | `ui: sleep cause=` | sleep starts | `cause` (`button`, `auto` or `battery`), `press`, `held_ms`, `stage` (the first: `light`, or `deep` when built without light sleep), `idle_ms`, `from` (the screen), `battery` (-1: no answer), `charging`, `clock_chip` (`none` when it does not read well), `clock` (the organizer's), `t` |
 | `ui: shown screen=sleep` | the sleep screen's refresh | as every `shown` line |
@@ -453,7 +460,11 @@ touch controller's restart takes no time there.
    `ui: shown screen=sleep` and `ui: sd off` arrived before the port went.
 4. Type in a memo, press power, wake: the memo is saved and open, the
    keyboard closed. Tap the text: the keyboard opens at the end.
-5. Hold the power button 4 s: `press=long`, and the same sleep.
+5. Hold the power button: at 2 s, `press=long held_ms=2000` and the
+   light comes on (`ui: light on=1 ...`); no sleep when it is let go.
+   Hold it again: off. A short press then sleeps with the light off
+   (`ui: light off why=sleep`); the wake brings it back
+   (`ui: light ... why=wake`).
 6. Set Auto-sleep to 1 minute and leave it. It sleeps after a minute.
    With the charger plugged in (`ui: charging=1`) it does not.
 7. Put it to sleep and leave it over an hour: the port goes, and

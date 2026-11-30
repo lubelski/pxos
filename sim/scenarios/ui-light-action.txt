@@ -1,0 +1,29 @@
+# The Light action on bar slot 3, set in Preferences > Buttons (Light is
+# the eleventh action, the list from 40). On the launcher, a tap on the
+# slot turns the light on, the next off, and the screen is not refreshed
+# for either. Run by x4sim.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general .*n=3 
+200:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+700:TAP:400,95
+0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
+200:TAP:320,372
+0:WAIT:^ui: popup open kind=button control=4
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=6 
+700:TAP:320,676
+0:WAIT:^ui: popup choose="Light"
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=7 
+0:WAIT:^ui: settings saved bytes=39 ok=1
+# Home, the bottom button: the launcher, the slot showing the light's sun.
+200:HOME
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=8 
+0:SHOT:bar-light.png
+700:TAP:240,760
+0:WAIT:^ui: light set on=1 brightness=3 warmth=Neutral why=bar$
+0:WAIT:^ui: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184 .* why=change$
+700:TAP:240,760
+0:WAIT:^ui: light set on=0 brightness=3 warmth=Neutral why=bar$
+0:WAIT:^ui: light on=0 .* why=change$
+1000:QUIT
