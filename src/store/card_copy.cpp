@@ -102,20 +102,47 @@ void CardCopy::submit(CardJob job) {
   queue_.push_back(std::move(job));
 }
 
-CardJob CardCopy::plan(Collection& c, bool full) const {
+void CardCopy::startRound(Collection& c, bool full) {
+  Round r;
+  r.c = &c;
+  r.full = full;
+  for (int i = 0; i < c.count(); ++i)
+    if (full || c.at(i).cardPending) r.ids.push_back(c.at(i).id);
+  for (const Record& t : c.tombstones())
+    if (t.cardPending) r.ids.push_back(t.id);
+  if (r.ids.empty() && !full) return;
+  rounds_.push_back(std::move(r));
+}
+
+bool CardCopy::sendBatch() {
+  if (rounds_.empty()) return false;
+  Round& r = rounds_.front();
+  Collection& c = *r.c;
   CardJob job;
   job.kind = CardJob::Kind::Copy;
   job.collection = c.name();
-  job.full = full;
-  for (int i = 0; i < c.count(); ++i) {
-    const Record& r = c.at(i);
+  job.full = r.full;
+  job.first = r.next == 0;
+  // Each record as it is now: it may have changed, or been deleted, since
+  // the round began.
+  while (r.next < r.ids.size() && job.items.size() < kCopyBatch) {
+    const uint32_t id = r.ids[r.next++];
     // Only what has reached flash: the card copies the store, never ahead of it.
-    if ((!full && !r.cardPending) || c.unsaved(r.id)) continue;
-    job.items.push_back({r.id, r.rev, r.hash, false, cardText(r)});
+    if (c.unsaved(id)) continue;
+    const int i = c.indexOf(id);
+    if (i >= 0) {
+      const Record& rec = c.at(i);
+      if (r.full || rec.cardPending) job.items.push_back({rec.id, rec.rev, rec.hash, false, cardText(rec)});
+      continue;
+    }
+    for (const Record& t : c.tombstones())
+      if (t.id == id && t.cardPending) job.items.push_back({t.id, t.rev, 0, true, std::string()});
   }
-  for (const Record& t : c.tombstones())
-    if (t.cardPending && !c.unsaved(t.id)) job.items.push_back({t.id, t.rev, 0, true, std::string()});
-  return job;
+  job.last = r.next >= r.ids.size();
+  if (job.last && r.full) job.known = r.ids;
+  if (job.last) rounds_.pop_front();
+  submit(std::move(job));
+  return true;
 }
 
 void CardCopy::service() {
@@ -130,6 +157,9 @@ void CardCopy::service() {
   for (const CardResult& r : results) {
     switch (r.kind) {
       case CardResult::Kind::Checked:
+        // A card gone: the rounds being sent stop; what they had not sent
+        // waits for the next chance.
+        if (!r.mounted) rounds_.clear();
         if (r.mounted && !mounted_) {
           // A card found: everything, unless it is the card that was in
           // before the sleep, which needs only what is waiting.
@@ -149,12 +179,19 @@ void CardCopy::service() {
       case CardResult::Kind::Removed:
         if (Collection* c = find(r.collection)) c->cardRemoved(r.id, r.rev);
         break;
+      case CardResult::Kind::Missing:
+        if (Collection* c = find(r.collection)) c->cardMissing(r.id, r.rev);
+        break;
       case CardResult::Kind::JobDone:
         --inFlight_;
+        break;
+      case CardResult::Kind::RoundStopped:
+        while (!rounds_.empty() && rounds_.front().c->name() == r.collection) rounds_.pop_front();
         break;
     }
   }
   if (paused || inFlight_ > 0) return;
+  if (sendBatch()) return;
   if (needCheck_) {
     needCheck_ = false;
     CardJob j;
@@ -182,10 +219,9 @@ void CardCopy::service() {
   for (Coll& c : colls_) {
     if (!full && !all && c.c->changes() == c.planned) continue;
     c.planned = c.c->changes();
-    CardJob job = plan(*c.c, full);
-    if (job.items.empty() && !full) continue;
-    submit(std::move(job));
+    startRound(*c.c, full);
   }
+  sendBatch();
 }
 
 void CardCopy::benchCard(std::vector<CopyItem> items) {
@@ -389,18 +425,25 @@ bool CardCopy::removeItem(const std::string& folder, const CopyItem& it, Tally& 
 bool CardCopy::runCopy(CardJob& job) {
   storage::CardDriver& d = card_.driver();
   const std::string folder = folderOf(job.collection);
-  Tally t;
-  std::vector<std::string> names;
-  uint32_t t0;
+  if (job.first || !rtOpen_ || rtCollection_ != job.collection) {
+    rt_ = Tally{};
+    rtNames_.clear();
+    rtCollection_ = job.collection;
+    rtFull_ = job.full;
+    rtOpen_ = true;
+    rt0_ = d.nowMs();
+  }
+  Tally& t = rt_;
   bool mounted;
   {
     std::lock_guard<std::mutex> g(cardLock_);
-    t0 = d.nowMs();
     mounted = mountedOrCheck();
     if (mounted) {
       bool ok = d.makeFolder(storage::kCardFolder) && d.makeFolder(folder.c_str());
-      if (ok && job.full) ok = d.listFolder(folder.c_str(), names);
-      if (!ok) mounted = ioFailed() && d.makeFolder(folder.c_str()) && (!job.full || d.listFolder(folder.c_str(), names));
+      if (ok && job.full && job.first) ok = d.listFolder(folder.c_str(), rtNames_);
+      if (!ok)
+        mounted = ioFailed() && d.makeFolder(storage::kCardFolder) && d.makeFolder(folder.c_str()) &&
+                  (!job.full || !job.first || d.listFolder(folder.c_str(), rtNames_));
     }
   }
   size_t done = 0;
@@ -412,11 +455,12 @@ bool CardCopy::runCopy(CardJob& job) {
     std::lock_guard<std::mutex> g(cardLock_);
     const uint32_t i0 = d.nowMs();
     bool ok, copied = false;
+    ++t.records;
     if (it.deleted) {
       ok = removeItem(folder, it, t);
       copied = ok;
     } else if (job.full) {
-      ok = ensureItem(folder, it, names, t, copied);
+      ok = ensureItem(folder, it, rtNames_, t, copied);
     } else {
       bool verified = false, foreign = false;
       ok = writeItem(folder, it, verified, foreign);
@@ -430,14 +474,17 @@ bool CardCopy::runCopy(CardJob& job) {
           static_cast<unsigned>(it.rev), ok && !foreign ? 1 : 0, verified ? 1 : 0, copied ? 0 : 1,
           static_cast<unsigned>(d.nowMs() - i0));
     }
-    if (copied) {
+    if (copied || (job.full && !it.deleted)) {
+      // A catch-up that could not put a file right marks its record
+      // waiting again.
       CardResult r;
-      r.kind = it.deleted ? CardResult::Kind::Removed : CardResult::Kind::Copied;
+      r.kind = copied ? (it.deleted ? CardResult::Kind::Removed : CardResult::Kind::Copied) : CardResult::Kind::Missing;
       r.collection = job.collection;
       r.id = it.id;
       r.rev = it.rev;
       post(r);
-    } else if (ok && !it.deleted) {
+    }
+    if (!copied && ok && !it.deleted) {
       ++t.failed;  // written but did not read back right, or a file not ours
     }
     if (!ok) {
@@ -456,32 +503,41 @@ bool CardCopy::runCopy(CardJob& job) {
   if (!gone && !refused && done < job.items.size()) {
     // Paused: the rest waits for resume(), first in the queue.
     job.items.erase(job.items.begin(), job.items.begin() + static_cast<long>(done));
+    job.first = false;
     std::lock_guard<std::mutex> g(m_);
     queue_.push_front(std::move(job));
     return false;
   }
-  const int skipped = static_cast<int>(job.items.size() - done);
+  t.skipped += static_cast<int>(job.items.size() - done);
+  if (!job.last && !gone && !refused) return true;
+  // The round is over: it ran to its end, or the card is gone or refuses
+  // writes (the main loop sends no more of it).
   if (job.full) {
     // Files in the folder the store does not know: left alone.
-    for (const std::string& n : names) {
+    for (size_t k = 0; job.last && k < rtNames_.size(); ++k) {
+      const std::string& n = rtNames_[k];
       uint32_t id;
       const bool record = n.size() == 12 && (n.compare(8, 4, ".txt") == 0 || n.compare(8, 4, ".tmp") == 0) &&
                           parseId(n.c_str(), 8, id);
-      bool known = false;
-      if (record)
-        for (const CopyItem& it : job.items) known = known || it.id == id;
+      const bool known = record && std::find(job.known.begin(), job.known.end(), id) != job.known.end();
       if (!known) ++t.left;
     }
-    std::lock_guard<std::mutex> g(cardLock_);
-    log("ui: card catchup app=%s records=%u ok=%d written=%d replaced=%d finished=%d verified=%d removed=%d "
+    log("ui: card catchup app=%s records=%d ok=%d written=%d replaced=%d finished=%d verified=%d removed=%d "
         "edited=%d left=%d foreign=%d failed=%d pending=%d mounted=%d ms=%u",
-        job.collection.c_str(), static_cast<unsigned>(job.items.size()), t.ok, t.written, t.replaced, t.finished,
-        t.verified, t.removed, t.edited, t.left, t.foreign, t.failed, t.failed + skipped, gone ? 0 : 1,
-        static_cast<unsigned>(d.nowMs() - t0));
-  } else if ((gone || refused) && skipped > 0) {
-    log("ui: card copy app=%s skipped=%d reason=%s", job.collection.c_str(), skipped, gone ? "no_card" : "refused");
+        job.collection.c_str(), t.records, t.ok, t.written, t.replaced, t.finished, t.verified, t.removed, t.edited,
+        t.left, t.foreign, t.failed, t.failed + t.skipped, gone ? 0 : 1, static_cast<unsigned>(d.nowMs() - rt0_));
+  } else if ((gone || refused) && t.skipped > 0) {
+    log("ui: card copy app=%s skipped=%d reason=%s", job.collection.c_str(), t.skipped, gone ? "no_card" : "refused");
   } else if (t.removed > 0 || t.foreign > 0) {
     log("ui: card copy app=%s removed=%d foreign=%d", job.collection.c_str(), t.removed, t.foreign);
+  }
+  rtOpen_ = false;
+  if (refused && !job.last) {
+    // A card that refuses writes: the main loop sends no more of the round.
+    CardResult stop;
+    stop.kind = CardResult::Kind::RoundStopped;
+    stop.collection = job.collection;
+    post(stop);
   }
   return true;
 }

@@ -155,6 +155,10 @@ class Collection {
   // right and marks it again.
   void cardCopied(uint32_t id, uint32_t rev);
   void cardRemoved(uint32_t id, uint32_t rev);
+  // A catch-up found the card's copy of `rev` missing or wrong and could
+  // not put it right: waiting again (in memory; the next boot's catch-up
+  // finds it again).
+  void cardMissing(uint32_t id, uint32_t rev);
 
   // Writes what is only in memory (changes and card-copy marks): appended,
   // or the file rewritten when it is due. True when all of it is on flash.

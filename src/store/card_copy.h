@@ -66,16 +66,22 @@ struct CopyItem {
   std::string text;  // the file's bytes
 };
 
+// A Copy job is one batch of a round: a catch-up, or the copies waiting,
+// for one collection. Its records' bytes are made when the batch is sent,
+// so memory holds one batch's files at a time, not the whole collection's.
 struct CardJob {
   enum class Kind : uint8_t { Check, Copy, Bench };
   Kind kind = Kind::Copy;
   std::string collection;
-  bool full = false;  // a catch-up
+  bool full = false;   // a catch-up
+  bool first = false;  // the round's first batch: list the folder
+  bool last = false;   // its last: count what is left, log the round
   std::vector<CopyItem> items;
+  std::vector<uint32_t> known;  // last batch of a catch-up: every id in the round
 };
 
 struct CardResult {
-  enum class Kind : uint8_t { Checked, Copied, Removed, JobDone };
+  enum class Kind : uint8_t { Checked, Copied, Removed, Missing, JobDone, RoundStopped };
   Kind kind = Kind::JobDone;
   std::string collection;
   uint32_t id = 0, rev = 0;
@@ -84,6 +90,8 @@ struct CardResult {
 
 // The largest card file read back: a body's limit plus its header.
 constexpr size_t kCardFileMaxBytes = 300 * 1024;
+// Records per Copy job.
+constexpr size_t kCopyBatch = 24;
 // The bench's scratch folder on the card (bench.h).
 constexpr const char* kBenchCollection = "bench";
 
@@ -137,7 +145,14 @@ class CardCopy {
   };
   struct Tally {
     int written = 0, verified = 0, ok = 0, finished = 0, replaced = 0, removed = 0, edited = 0, left = 0,
-        failed = 0, foreign = 0;
+        failed = 0, foreign = 0, records = 0, skipped = 0;
+  };
+  // A round being sent, one batch at a time (main loop).
+  struct Round {
+    Collection* c = nullptr;
+    bool full = false;
+    std::vector<uint32_t> ids;
+    size_t next = 0;
   };
 
   void submit(CardJob job);
@@ -145,7 +160,9 @@ class CardCopy {
   void publish();  // the card's status, for the main loop; caller holds cardLock_
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
   Collection* find(const std::string& name);
-  CardJob plan(Collection& c, bool full) const;
+  void startRound(Collection& c, bool full);
+  bool sendBatch();  // the next batch of a round; false when none is left
+  void endRound(bool gone);
 
   // The worker's steps. Each returns false on a card I/O error.
   void runCheck();
@@ -171,7 +188,15 @@ class CardCopy {
   storage::CardStatus published_;
   std::mutex cardLock_;
 
+  // The worker's own: the round in hand.
+  Tally rt_;
+  uint32_t rt0_ = 0;
+  std::vector<std::string> rtNames_;
+  std::string rtCollection_;
+  bool rtFull_ = false, rtOpen_ = false;
+
   // The main loop's own.
+  std::deque<Round> rounds_;
   int inFlight_ = 0;
   bool mounted_ = false;
   bool needCheck_ = false;

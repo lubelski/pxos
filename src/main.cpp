@@ -533,6 +533,9 @@ void applyQueued(uint32_t now, bool ahead) {
 //   bench N   the store's measurement (store/bench.h): N scratch records,
 //             at most 2000, timed, then deleted. It blocks the screen while
 //             it saves; the card part runs in the background.
+// What Preferences > Storage last showed of the card copy (loop()).
+int shownStorageState = -1;
+
 char commandLine[48];
 size_t commandLen = 0;
 
@@ -883,6 +886,17 @@ void loop() {
                   input.lastTouchHeldMs(), at.x, at.y);
   }
   if (!input.isTouchPressed()) armed = true;
+
+  // Preferences > Storage follows the card copy as it moves on.
+  {
+    const storage::CardStatus& c = cardCopy.cardStatus();
+    const int state = cardCopy.waiting() * 8 + (c.checked ? 4 : 0) + (c.present ? 2 : 0) + (c.mounted ? 1 : 0);
+    if (state != shownStorageState) {
+      shownStorageState = state;
+      const ui::Refresh r = app->storageChanged();
+      if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+    }
+  }
 
   if (!refreshing()) {
     if (refreshInFlight) {

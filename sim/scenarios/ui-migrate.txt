@@ -1,0 +1,18 @@
+# The first boot of this build on a device that has memos in the old
+# format, one file each in /memos: sim_test.sh writes three, one damaged
+# file and the old book record into a fresh --flash-dir. They are moved
+# into the record store, read back, and only then removed. The damaged one
+# is left where it was. Nothing is seeded, and the card gets their files.
+# Run by x4sim.
+0:WAIT:^ui: storage mount=ok formatted=0 store_dir=1 
+0:WAIT:^ui: store load app=memos records=0 deleted=0 damaged=0 torn=0 pending=0 bytes=0 ms=0 reason=new
+0:WAIT:^ui: memos migrate found=3 damaged=1 moved=3 verified=3 removed=4 wrote=1 read_back=1
+0:WAIT:^ui: memos loaded=3 damaged=0 seeded=0 store=ok count=3
+0:WAIT:^ui: shown screen=launcher .*n=1 
+0:WAIT:^ui: card catchup app=memos records=3 ok=0 written=3 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos .*n=3 
+0:SHOT:memos-migrated.png
+200:TAP:200,218
+0:WAIT:^ui: memo open id=0000000c index=3 bytes=26
+0:QUIT

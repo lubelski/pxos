@@ -472,6 +472,11 @@ void Collection::cardCopied(uint32_t id, uint32_t rev) {
   marks_.push_back({id, rev});
 }
 
+void Collection::cardMissing(uint32_t id, uint32_t rev) {
+  const int i = indexOf(id);
+  if (i >= 0 && live_[static_cast<size_t>(i)].rev == rev) live_[static_cast<size_t>(i)].cardPending = true;
+}
+
 void Collection::cardRemoved(uint32_t id, uint32_t rev) {
   for (Record& t : gone_) {
     if (t.id != id || t.rev != rev || !t.cardPending) continue;

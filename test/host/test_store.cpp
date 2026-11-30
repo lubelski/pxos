@@ -625,6 +625,43 @@ void test_catch_up() {
   CHECK(r.fake.outsideCalls == 0);
 }
 
+// A catch-up of more records than one batch: sent a batch at a time,
+// logged once.
+void test_batches() {
+  CopyRig r;
+  r.memos.load();
+  std::vector<Record> recs(60);
+  for (size_t i = 0; i < recs.size(); ++i) recs[i].body = "Record " + std::to_string(i);
+  CHECK(r.memos.insert(recs));
+  lines.clear();
+  r.boot();
+  int catchups = 0;
+  for (const std::string& l : lines) catchups += l.rfind("ui: card catchup ", 0) == 0 ? 1 : 0;
+  CHECK(catchups == 1);
+  CHECK(logged("ui: card catchup app=memos records=60 ok=0 written=60 replaced=0 finished=0 verified=60 "));
+  CHECK(r.matches() && r.memos.pendingCount() == 0 && r.fake.files.size() == 60);
+  // Taken out during the second batch: the round stops there.
+  r.copy.pause();
+  r.copy.resume();
+  r.fake.pullAtWrite = r.fake.writeOps + 30 * 3;  // three writes a file: into the second batch
+  for (int i = 0; i < r.memos.count(); ++i) r.fake.files.erase(r.path(r.memos.at(i).id));
+  lines.clear();
+  r.fake.putBack();
+  r.card.check();
+  r.copy.tested();
+  r.settle();
+  CHECK(logged("mounted=0 "));
+  // The file that failed waits again; the ones not reached keep their
+  // state until the next catch-up, when the card is back.
+  CHECK(r.memos.pendingCount() >= 1);
+  r.fake.putBack();
+  r.card.check();
+  r.copy.tested();
+  r.settle();
+  CHECK(r.matches() && r.memos.pendingCount() == 0);
+  CHECK(r.fake.outsideCalls == 0);
+}
+
 void test_pause_and_wake() {
   CopyRig r;
   r.boot();
@@ -703,6 +740,7 @@ int main() {
   test_card_out_and_back();
   test_write_fails();
   test_catch_up();
+  test_batches();
   test_pause_and_wake();
   test_bench();
   std::printf("%d checks, %d failures\n", checks, failures);

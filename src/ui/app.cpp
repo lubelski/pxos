@@ -662,6 +662,13 @@ Refresh App::noteRefresh(Refresh r) {
   return r;
 }
 
+Refresh App::storageChanged() {
+  if (asleep_ || screen_ != Screen::Prefs || prefsPanel_ != PrefsPanel::Storage || overlay_ != Overlay::None)
+    return Refresh::None;
+  log("ui: storage changed");
+  return noteRefresh(Refresh::Fast);
+}
+
 Refresh App::key(Key k, uint32_t nowMs) {
   nowMs_ = nowMs;
   return noteRefresh(keyAny(k));

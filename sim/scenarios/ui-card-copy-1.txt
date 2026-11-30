@@ -1,0 +1,70 @@
+# The card copy, part 1 of 2 (docs/storage.md): every memo as a text file
+# on the card, kept up to date with the card in, taken out and put back.
+# sim_test.sh runs it with --flash-dir and --card-dir, then checks the
+# card's files against what the memos should be. Run by x4sim.
+# At boot: the nine placeholders, and the catch-up writes their files.
+0:WAIT:^ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
+0:WAIT:^ui: shown screen=launcher .*n=1 
+0:WAIT:^ui: card catchup app=memos records=9 ok=0 written=9 replaced=0 finished=0 verified=9 removed=0 edited=0 left=0 foreign=0 failed=0 pending=0 mounted=1 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos .*n=3 
+# New, "milk", Done: saved, and its file written and read back.
+200:TAP:80,676
+0:WAIT:^ui: shown screen=memo:10/10 .*n=4 
+200:TAP:381,618
+0:WAIT:^ui: kb key=m
+700:TAP:357,494
+0:WAIT:^ui: kb key=i
+700:TAP:428,556
+0:WAIT:^ui: kb key=l
+700:TAP:381,556
+0:WAIT:^ui: kb key=k
+700:TAP:80,426
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=4 ok=1 text="milk"
+0:WAIT:^ui: card copy app=memos id=0000000a rev=1 written=1 verified=1 pending=0 
+# The card taken out. An edit to "milk": saved in flash, its copy waits.
+700:CARD:out
+900:TAP:200,94
+0:WAIT:^ui: memo open id=0000000a index=10 bytes=4
+0:WAIT:^ui: shown screen=memo:10/10 
+200:TAP:300,454
+0:WAIT:^ui: keyboard open cursor=4
+700:TAP:217,680
+0:WAIT:^ui: kb key=space
+700:TAP:80,426
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=5 ok=1 text="milk "
+0:WAIT:^ui: sd present=0 mount=fail reason=no_card
+0:WAIT:^ui: card copy app=memos skipped=1 reason=no_card
+# Book ideas, the second memo, deleted: its file waits to be removed.
+700:TAP:336,760
+0:WAIT:^ui: shown screen=memos page=1/2 
+200:TAP:200,156
+0:WAIT:^ui: memo open id=00000002 
+0:WAIT:^ui: shown screen=memo:2/10 
+200:TAP:48,760
+0:WAIT:^ui: shown .*overlay=menu 
+200:TAP:100,150
+0:WAIT:^ui: shown .*overlay=confirm_delete 
+200:TAP:107,502
+0:WAIT:^ui: memo deleted id=00000002 stored=1 count=9
+0:WAIT:^ui: sd present=0 
+# Preferences > Storage: no card, two copies waiting.
+700:HOME
+0:WAIT:^ui: shown screen=launcher .*refresh=full 
+200:TAP:57,509
+0:WAIT:^ui: shown screen=prefs:general 
+700:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+700:TAP:400,220
+0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none 
+0:SHOT:storage-card-out.png
+# Put back, and Test card: the card is found, and the catch-up writes the
+# edit and removes the deleted memo's file. The panel follows.
+200:CARD:in
+400:TAP:100,676
+0:WAIT:^ui: sd test pass=1 
+0:WAIT:^ui: card catchup app=memos records=10 ok=8 written=0 replaced=1 finished=0 verified=1 removed=1 edited=0 left=0 foreign=0 failed=0 pending=0 mounted=1 
+0:WAIT:^ui: storage changed
+0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none 
+0:SHOT:storage-card-back.png
+0:QUIT

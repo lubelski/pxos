@@ -103,6 +103,10 @@ class App {
   // closed has been refreshed. Everything is saved by then: settings when
   // they change, memos when they are left.
   bool restartRequested() const { return restartRequested_; }
+  // What Preferences > Storage shows has changed (the card copy moved on,
+  // or a check found the card in or out). Asks for a fast refresh when the
+  // panel is on screen with nothing over it, else None.
+  Refresh storageChanged();
 
   // --- Sleep (docs/power.md) ---
   // The organizer's clock, in ms since 2000-01-01.
