@@ -56,7 +56,7 @@ int main() {
   report("memo read, full draw", usPer([&] { r.app.draw(s, r.t); }));
   r.tap(300, 64 + 52 * 7 + 26);  // the keyboard, cursor at the end
   report("memo with keyboard, full draw", usPer([&] { r.app.draw(s, r.t); }));
-  report("keyboard alone", usPer([&] { keyboard::draw(s, keyboard::Layout::Letters, keyboard::Shift::Off); }));
+  report("keyboard alone", usPer([&] { keyboard::draw(s, keyboard::Layout::Letters, keyboard::Shift::Off, false); }));
   report("clear", usPer([&] { s.clear(kWhite); }));
   r.app.draw(s, r.t);
   report("present mono, whole screen", usPer([&] { presentMono(s, frame.data(), kWidthBytes); }));

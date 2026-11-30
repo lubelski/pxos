@@ -79,8 +79,11 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   deletes one file in the card's `/x4-pro-organizer/` folder, and
   Restart…, which restarts the device after an alert. See
   [sd-card.md](sd-card.md).
+- **Preferences > Keyboard.** One row, Show lowercase letters, Off or On,
+  for the letter keys of the memo keyboard ([memos.md](memos.md)). Off by
+  default: the keys show capitals. It is the last panel, after Storage.
 - **Settings persist** in NVS on the device (namespace `organizer`, one
-  30-byte record with a CRC, format 3). Older records still load (see
+  31-byte record with a CRC, format 4). Older records still load (see
   [Saved settings from v0.1](#saved-settings-from-v01)). In the simulator
   they last one run.
 
@@ -156,7 +159,9 @@ into the new controls:
 - The clock, auto-sleep (then called auto-off) and label style load as
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
 
-A format 3 record loads as stored, repeated actions included. v0.2 let
+A format 3 record (v0.2, 30 bytes) is format 4 without its last field,
+Show lowercase letters, and loads with that Off. A format 3 or 4 record
+loads as stored, repeated actions included. v0.2 let
 Nothing take Home off every control; such a record loads with Home on the
 bottom button.
 

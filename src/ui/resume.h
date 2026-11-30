@@ -14,7 +14,7 @@ struct ResumeState {
   uint8_t screen = 0;
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;
-  uint8_t prefsPanel = 0;  // General, Buttons, Text, Storage
+  uint8_t prefsPanel = 0;  // General, Buttons, Text, Storage, Keyboard
   uint8_t placeholder = 0;  // the placeholder's AppId
   uint32_t memoId = 0;      // the memo on screen, 0 for none
   uint16_t memoPage = 0;    // the memo's page when reading

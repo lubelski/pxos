@@ -197,6 +197,37 @@ void drawKeyboardIcon(Surface& s, float cx) {
 void drawUpIcon(Surface& s, float cx) { s.fillTriangle(cx, 750, cx + 18, 772, cx - 18, 772, kWhite); }
 void drawDownIcon(Surface& s, float cx) { s.fillTriangle(cx - 18, 750, cx + 18, 750, cx, 772, kWhite); }
 
+// The keyboard's icons. Original drawings, not taken from a font. Each is
+// a few 3 px strokes around (cx, cy); callers put (cx, cy) on a pixel's
+// center, so the straight strokes cover whole pixels and stay crisp in Mono.
+constexpr float kKeyStroke = 3;
+
+void drawShiftKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
+  const float arrow[] = {cx,     cy - 13, cx + 13, cy,      cx + 6, cy,     cx + 6,
+                         cy + 12, cx - 6,  cy + 12, cx - 6,  cy,     cx - 13, cy,
+                         cx,     cy - 13};
+  s.polyline(arrow, 8, kKeyStroke, tone);
+}
+
+void drawDeleteKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
+  const float key[] = {cx - 17, cy, cx - 7, cy - 11, cx + 16, cy - 11, cx + 16, cy + 11, cx - 7, cy + 11, cx - 17, cy};
+  s.polyline(key, 6, kKeyStroke, tone);
+  s.line(cx - 1, cy - 5, cx + 9, cy + 5, kKeyStroke, tone);
+  s.line(cx - 1, cy + 5, cx + 9, cy - 5, kKeyStroke, tone);
+}
+
+void drawReturnKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
+  const float stem[] = {cx + 14, cy - 12, cx + 14, cy + 4, cx - 13, cy + 4};
+  s.polyline(stem, 3, kKeyStroke, tone);
+  const float head[] = {cx - 5, cy - 4, cx - 13, cy + 4, cx - 5, cy + 12};
+  s.polyline(head, 3, kKeyStroke, tone);
+}
+
+void drawSpaceKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
+  const float box[] = {cx - 17, cy - 4, cx - 17, cy + 5, cx + 17, cy + 5, cx + 17, cy - 4};
+  s.polyline(box, 4, kKeyStroke, tone);
+}
+
 void drawBattery(Surface& s, int x) {
   s.strokeRoundRect(x, 16, 44, 24, Corners::all(4), 3, kBlack);
   s.fill({x + 44, 22, 5, 12}, kBlack);

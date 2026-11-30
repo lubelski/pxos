@@ -26,6 +26,14 @@ void drawKeyboardIcon(Surface& s, float cx);
 void drawUpIcon(Surface& s, float cx);
 void drawDownIcon(Surface& s, float cx);
 
+// The keyboard's icons for its Shift, Delete, Return and Space keys, about
+// 34 x 26 px, centered on (cx, cy), drawn in `tone` (white on the inverted
+// Shift key). Strokes are 3 px.
+void drawShiftKeyIcon(Surface& s, float cx, float cy, uint8_t tone);   // an outline arrow pointing up
+void drawDeleteKeyIcon(Surface& s, float cx, float cy, uint8_t tone);  // a key shape pointing left, an x in it
+void drawReturnKeyIcon(Surface& s, float cx, float cy, uint8_t tone);  // an arrow down, then left
+void drawSpaceKeyIcon(Surface& s, float cx, float cy, uint8_t tone);   // an open box, the space mark
+
 // The battery in the launcher's title row, its left edge at x.
 void drawBattery(Surface& s, int x);
 

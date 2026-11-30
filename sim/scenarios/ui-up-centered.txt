@@ -25,7 +25,7 @@
 0:WAIT:^ui: popup open kind=button control=6
 700:TAP:320,203
 0:WAIT:^ui: popup choose="Home"
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 # Now the bottom button may take Down: the fifth close, a full refresh.
 700:TAP:320,568
 0:WAIT:^ui: popup open kind=button control=7
@@ -34,13 +34,13 @@
 200:TAP:320,616
 0:WAIT:^ui: popup choose="Down"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=12 
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 # Slot 3: Time over the row at 352, the list from 151. Up is at 157 + 240.
 1700:TAP:320,364
 0:WAIT:^ui: popup open kind=button control=4
 1700:TAP:320,427
 0:WAIT:^ui: popup choose="Up"
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 # Slot 4 keeps its Up until set to Time: Up over the row at 420, the list
 # from 159. Time is at 165 + 180.
 1700:TAP:320,432
@@ -48,7 +48,7 @@
 1700:TAP:320,375
 0:WAIT:^ui: popup choose="Time"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=16 
-0:WAIT:^ui: settings saved bytes=30 ok=1
+0:WAIT:^ui: settings saved bytes=31 ok=1
 0:SHOT:prefs-buttons-up-centered.png
 # Slot 5 is Home now. Leaving Preferences is a full refresh.
 700:TAP:432,760
