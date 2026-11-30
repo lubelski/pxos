@@ -400,7 +400,7 @@ simulator only.
   other buttons and are marked only by coming first, as in design option D.
 - **Side button names.** The design's popup lists Up and Down, and its
   side button rows read "Page up" and "Page down". The build offers the
-  same seven actions on every row and names Up and Down "Page up" and
+  same eight actions on every row and names Up and Down "Page up" and
   "Page down" on the side buttons' rows and in their lists.
 - **The Buttons panel's popup** opens with the current choice over the row,
   in 60 px rows, as every other popup does. The design draws it hanging

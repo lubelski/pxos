@@ -134,7 +134,7 @@ constexpr const char* kCategories[] = {"All"};
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
-// The Buttons panel's choices: the same seven actions on every row, with the
+// The Buttons panel's choices: the same eight actions on every row, with the
 // side buttons' names for Up and Down (see controlActionName).
 constexpr const char* kActionNames[kButtonActionCount] = {"Home", "Menu", "Keyboard", "Time",
                                                           "Up",   "Down", "Nothing",  "Scroll"};
