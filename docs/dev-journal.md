@@ -1415,7 +1415,8 @@ coordinate; whether a flick down past the edge can press it is not known.
 The FreeInk constants (`TOUCH_SWIPE_MIN_PX` 60, `TOUCH_SWIPE_MAX_MS` 700)
 are for its own swipe detection, which the organizer does not use.
 
-**Cost.** The organizer: static RAM 45,360 bytes and flash 897,968 bytes.
+**Cost.** The organizer, on the record store: static RAM 46,256 bytes and
+flash 956,100 bytes.
 
 Verified offline on this branch:
 
