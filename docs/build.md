@@ -68,13 +68,14 @@ PLATFORMIO_BUILD_FLAGS=-DX4_UI_RENDER_GRAY=1 PLATFORMIO_BUILD_DIR=.pio/build-gra
   .venv/bin/pio run -e x4pro
 ```
 
-Two flags change how the organizer refreshes, both off by default and
-neither tried on the device (see "Refresh and taps" in
-[memos.md](memos.md#refresh-and-taps)): `-DX4_UI_ASYNC_REFRESH=1` refreshes
-in the background and keeps reading touch, so taps made meanwhile are
-queued; `-DX4_UI_LINE_REFRESH_WINDOW=1` shows a keypress on one line with a
-windowed refresh of that line. Pass them as `PLATFORMIO_BUILD_FLAGS` with
-their own `PLATFORMIO_BUILD_DIR`, as for Gray4.
+Two flags change how the organizer refreshes (see "Refresh and taps" in
+[memos.md](memos.md#refresh-and-taps)). `X4_UI_ASYNC_REFRESH` is on by
+default: refreshes run in the background and touch is read meanwhile, so
+taps made then are queued and drawn; `-DX4_UI_ASYNC_REFRESH=0` makes every
+refresh block. `-DX4_UI_LINE_REFRESH_WINDOW=1`, off by default and not
+tried on the device, shows a keypress on one line with a windowed refresh
+of that line. Pass them as `PLATFORMIO_BUILD_FLAGS` with their own
+`PLATFORMIO_BUILD_DIR`, as for Gray4.
 
 The portrait touch probe, for bring-up on another unit, is its own env:
 

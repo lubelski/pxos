@@ -314,11 +314,11 @@ simulator only.
 - **Settings in NVS share the stock firmware's NVS partition.** The first
   save adds the `organizer` namespace there. The bring-up journal's stock
   backup will no longer match that partition byte for byte.
-- **A tap during a refresh is lost** in the default build (see
-  [simulator.md](simulator.md#a-contact-during-a-refresh)). Opening an app
-  blocks for two fast refreshes, about 1.2 s, so the window is longer there.
-  The async refresh build flag queues them instead (see
-  [memos.md](memos.md#refresh-and-taps)); it has not run on the device.
+- **A tap during a refresh is queued** in the default build, which
+  refreshes in the background (see [memos.md](memos.md#refresh-and-taps)).
+  Built with `-DX4_UI_ASYNC_REFRESH=0`, refreshes block and such a tap is
+  lost (see [simulator.md](simulator.md#a-contact-during-a-refresh)).
+  Opening an app takes two fast refreshes, about 1.2 s.
 - **The bottom button's position is not measured.** The design assumes it is
   centered under the screen, under slot 3.
 - **Gray4 is untested on the device**, as above.

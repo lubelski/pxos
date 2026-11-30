@@ -560,3 +560,124 @@ Verified offline on this branch:
 - `./scripts/build.sh` builds with no warnings.
 - No device access was performed. Nothing in this entry has been seen on
   the X4 Pro.
+
+## 2026-11-29: Faster typing, a grid keyboard, async by default, one Done (branch `opus/typing-latency-and-done`)
+
+Goal: after the owner's first typing session on the device ("the typing is
+pretty rough"), cut the time from a keypress to its refresh, make the
+background refresh the default, and make Done behave the same with the
+keyboard open or not. The coordinator's reading of that session's log,
+given in the brief (the log itself is not in this repository): each
+keypress spent about 300 ms in `draw_ms` before its refresh started, then
+the panel was busy about 570 ms; the keyboard screens drew in 300 ms, the
+same memo without the keyboard in 135 ms, the list in 113 ms; 53 of 70
+taps arrived during a refresh and keys batched 2 to 4 a refresh. The
+panel's time cannot be cut (the refresh probe found a windowed refresh
+saves about 40 ms); the drawing can.
+
+**Decision: redraw only the cursor's line.** `App::draw()` takes
+`keepUnchanged`: when the surface still holds the last draw and nothing
+but the cursor's line has changed (what `Refresh::CursorLine` already
+meant), it draws the whole screen clipped to the line's 56 px band. Every
+drawing call in `gfx` honours a clip rectangle, so the band ends exactly as
+a whole draw would leave it, without per-screen redraw code to keep in
+step. `presentMono()` takes a rectangle too and converts only those bytes.
+The App tracks whether anything else changed since the last draw (any
+input asking for more than a line, a new minute in the device bar), and
+draws the whole screen then. The host tests draw this way before every
+keypress they make and check the result against a whole draw, tones and
+panel bytes, byte for byte, in both render modes; a test types tall and deep
+glyphs, symbols, a wrap and a return through it.
+
+**Decision: draw ahead while the panel is busy.** With the async refresh,
+inputs that arrive during a refresh are applied and drawn into the tone
+buffer and the framebuffer at once, and the next refresh starts as soon as
+the panel is free, with only what arrived since left to draw. FreeInk
+allows it: in this single-buffer build `displayBufferAsync()` streams the
+framebuffer to the panel and copies it into its own 48 KB shadow before it
+returns, and the end of the refresh syncs the panel's previous-frame plane
+from the shadow, not the framebuffer (`FreeInkDisplay.cpp` lines 742 to
+806, and `Uc8279X4Driver.cpp`'s `displayStart` and `displayFinish`). Every
+path without the shadow refreshes blocking, so the panel is never busy
+there when the firmware draws. A line refresh whose draws were not all of
+one band (two rows changed across the drawing ahead) is shown as a whole
+fast refresh, so a windowed refresh never misses one. A launcher icon's
+second step still waits for its own refresh.
+
+**Decision: async refresh is the default.** `X4_UI_ASYNC_REFRESH` is 1
+unless built with 0. The device ran it in the typing session above. The
+simulator's `x4sim` is now that build, `x4sim-blocking` replaces
+`x4sim-async`, and the scenarios written for one input per refresh wait
+past the refresh their last input started (700 ms, 1700 after a full
+refresh) before the next tap, since with drawing ahead two inputs inside
+one refresh are shown together.
+
+**Decision: one Done.** Done in the memo's button row saves and goes back
+to the list on the memo's page, with the keyboard up or not, as Palm's
+Memo Pad did. The Keyboard slot is how to close the keyboard and stay in
+the memo; it still saves. When the store refuses the write, the "Not
+saved" alert opens over the list.
+
+**Decision: the keyboard is a grid.** The owner, through the coordinator:
+"when keys each have their own border, it's quite busy. can we use single
+stroke 'dividing lines' between keys? and let's make those lines gray not
+full black", and no key-press feedback for now. Keys have no frames; 1 px
+dividers run between rows, across the screen, in the middle of the 6 px
+between them, and between neighbours in a row, on the left key's right
+edge, from line to line. Gray4 draws them light gray. Mono has no gray, so
+they are every other pixel black. The dock's 4 px black rule stays: it is
+the keyboard's edge, with Done and Details just above it. Caps lock is
+still a black key with a white label; one capital is gray in Gray4 and a
+3 px frame around the shift key in Mono, the one framed key on the
+keyboard.
+
+**Speedups that change no pixel.** A rounded rectangle's skipped interior
+is now a cross (a tall box clear of the corners left and right and a wide
+one above and below) instead of the box clear of the corners on every
+side; every skipped pixel is at least 1 px inside the shape, where the
+coverage is exactly 1 or 0. Text blends through a 16 x 256 table built
+from the same never-inlined function `blend()` uses, so the two agree to
+the bit. `presentMono()` builds each panel byte whole from eight rows read
+side by side instead of clearing bits one pixel at a time. A memo's
+wrapped lines are kept until its text changes. Every render outside the
+keyboard and the Done screens is byte for byte what it was on `main`.
+
+Measured on the Mac with `./scripts/draw_bench.sh` (new: `-Os` as the
+firmware builds, no sanitizers, averaged over 300 ms), `main` against this
+branch:
+
+| What | Before | After |
+|---|---|---|
+| Launcher, whole draw | 369 us | 334 us |
+| Memos list, whole draw | 157 us | 96 us |
+| Memo reading, whole draw | 218 us | 114 us |
+| Memo with the keyboard, whole draw | 706 us | 123 us |
+| The keyboard alone | 487 us | 9 us |
+| Presenting the whole screen to the panel's bytes | 204 us | 100 us |
+| A keypress on the cursor's line: tap, draw, present | 915 us | 18 us |
+
+On the device, the brief's three screens (113, 135 and 300 ms against 157,
+218 and 706 us here) fit about 59 ms plus 0.36 ms per Mac microsecond. The
+59 ms is believed to be mostly FreeInk's upload of the previous frame at
+the end of the last refresh (about 60 KB at 20 MHz), which `draw_ms`
+included and which is now logged on its own as `sync_ms`. If the slope
+carries over, a line keypress now draws in under 10 ms, and a whole-screen
+keypress (a wrap, shift) in about 80 ms, down from 300 ms. That is a
+belief until the device's log says so.
+
+**Cost.** Static RAM grows from 30,168 to 34,336 bytes, 4 KB of it the
+glyph table. Flash grows from 801,492 to 802,588 bytes.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan,
+  including a band draw checked against a whole draw at every keypress the
+  tests make, in Mono and Gray4.
+- `./scripts/sim_test.sh`: every case passes in `x4sim` (async, the new
+  default), `x4sim-gray`, `x4sim-blocking` and `x4sim-window`. Screens that
+  changed: the keyboard screens (the grid), and the screens after Done in
+  a memo with the keyboard up (now the list). All others are byte for
+  byte as on `main`.
+- `./scripts/build.sh` builds with no warnings.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
