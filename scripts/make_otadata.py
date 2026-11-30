@@ -19,7 +19,11 @@ active sector is left as it is, so restoring means rewriting only the sector
 this tool produced.
 
 Output is exactly one 4096-byte sector (the entry, then 0xFF padding), meant
-for otadata_offset + sector * 0x1000.
+for otadata_offset + sector * 0x1000. With --full, it is the whole 8 KB
+otadata partition as it is after that write, meant for otadata_offset: one
+write that also sets the other sector, for a fresh start such as a new
+partition table (--assume-erased --full gives the new entry in sector 0
+and an erased sector 1).
 """
 import argparse
 import binascii
@@ -114,11 +118,15 @@ def main(argv=None):
                      help="8 KB otadata read from the device (backup slice at the otadata offset)")
     src.add_argument("--assume-active", metavar="SECTOR:SEQ",
                      help="no dump at hand: active entry is in SECTOR (0 or 1) with SEQ, the other sector erased")
+    src.add_argument("--assume-erased", action="store_true",
+                     help="start from an erased otadata partition (both sectors 0xFF)")
     p.add_argument("--state", default="valid", choices=sorted(STATES),
                    help="ota_state for the new entry (default: valid)")
     p.add_argument("--ota-count", type=int, default=2)
     p.add_argument("--otadata-offset", type=lambda s: int(s, 0), default=0xE000)
-    p.add_argument("-o", "--output", required=True, help="4 KB sector image to write")
+    p.add_argument("--full", action="store_true",
+                   help="write the whole 8 KB otadata after the change, for the otadata offset, not one sector")
+    p.add_argument("-o", "--output", required=True, help="4 KB sector image to write (8 KB with --full)")
     args = p.parse_args(argv)
 
     target = int(args.target[-1])
@@ -129,6 +137,8 @@ def main(argv=None):
             current = f.read()
         if len(current) != OTADATA_SIZE:
             sys.exit(f"{args.current}: expected {OTADATA_SIZE} bytes, got {len(current)}")
+    elif args.assume_erased:
+        current = b"\xff" * OTADATA_SIZE
     else:
         sec, seq = (int(x, 0) for x in args.assume_active.split(":"))
         if sec not in (0, 1) or not 0 < seq < SEQ_ERASED:
@@ -146,12 +156,15 @@ def main(argv=None):
         sys.exit("internal check failed: would overwrite the active sector")
 
     with open(args.output, "wb") as f:
-        f.write(sector)
+        f.write(new if args.full else sector)
 
     dest_before = current[dest * SECTOR:(dest + 1) * SECTOR]
     print(f"before: {'nothing valid (boots ota_0 or factory)' if before is None else 'sector %d seq %d -> ota_%d' % before}")
     print(f"after:  sector {after[0]} seq {after[1]} state 0x{state:08x} crc 0x{ota_crc(after[1]):08x} -> ota_{after[2]}")
-    print(f"write:  {args.output} at 0x{args.otadata_offset + dest * SECTOR:x} ({SECTOR} bytes)")
+    if args.full:
+        print(f"write:  {args.output} at 0x{args.otadata_offset:x} ({OTADATA_SIZE} bytes, both sectors)")
+    else:
+        print(f"write:  {args.output} at 0x{args.otadata_offset + dest * SECTOR:x} ({SECTOR} bytes)")
     was = "erased" if dest_before == b"\xff" * SECTOR else "NOT erased"
     print(f"target sector before write: {was}")
 

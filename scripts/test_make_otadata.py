@@ -73,6 +73,18 @@ class Plan(unittest.TestCase):
         self.assertEqual(dest, 0)
         self.assertEqual(m.selected_slot(new, 2), (0, 2, 1))
 
+    def test_fresh_layout_boots_ota0(self):
+        # The organizer's layout starts from erased otadata: seq 1 in sector 0,
+        # which is the stock state the device was found in, and sector 1 erased.
+        dest, sector, new = m.plan(ERASED * 2, 0, 2, m.STATES["valid"])
+        self.assertEqual(dest, 0)
+        self.assertEqual(new, observed_device())
+        self.assertEqual(m.selected_slot(new, 2), (0, 1, 0))
+        # From there, the app1 sector the probes use is the same as before.
+        _, s1, after = m.plan(new, 1, 2, m.STATES["valid"])
+        self.assertEqual(s1[:32], struct.pack("<I20sII", 2, b"\xff" * 20, 2, 0x55F63774))
+        self.assertEqual(m.selected_slot(after, 2), (1, 2, 1))
+
     def test_higher_sequence_in_sector1(self):
         cur = ERASED + m.build_sector(5, m.STATES["valid"])  # seq 5 -> ota_0
         dest, _, new = m.plan(cur, 1, 2, m.STATES["valid"])
@@ -109,6 +121,17 @@ class Cli(unittest.TestCase):
     def test_state_option(self):
         out = self.run_main("--target", "ota_1", "--assume-active", "0:1", "--state", "new")
         self.assertEqual(m.parse_entry(out)["state"], 0)
+
+    def test_full_image_from_erased(self):
+        out = self.run_main("--target", "ota_0", "--assume-erased", "--full")
+        self.assertEqual(len(out), m.OTADATA_SIZE)
+        self.assertEqual(out, observed_device())
+        self.assertEqual(m.selected_slot(out, 2), (0, 1, 0))
+
+    def test_full_image_keeps_the_active_sector(self):
+        out = self.run_main("--target", "ota_1", "--current", "CUR", "--full")
+        self.assertEqual(out[:m.SECTOR], observed_device()[:m.SECTOR])
+        self.assertEqual(out[m.SECTOR:], self.run_main("--target", "ota_1", "--current", "CUR"))
 
     def test_rejects_wrong_size(self):
         with tempfile.TemporaryDirectory() as d:

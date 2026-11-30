@@ -31,10 +31,12 @@ cp "$BUILD/x4pro-refresh-probe/firmware.bin" "$BUILD/x4pro-refresh-probe/firmwar
   echo "source commit: $(git rev-parse HEAD)$(git diff --quiet HEAD -- . ':!dist' || echo ' (dirty)')"
   echo "freeink-sdk:   $(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' third_party/freeink-sdk/VENDORED.md) (vendored)"
   echo
-  echo "To flash, app only (the otadata sector that boots app1 is already on the device):"
-  echo "0x7f0000  firmware.bin   (app1 / ota_1)"
+  echo "For the organizer's layout (partitions.csv). To flash, into app1, beside the"
+  echo "organizer in app0, with dist/ from ./scripts/build.sh:"
+  echo "0x210000  firmware.bin                      (app1 / ota_1)"
+  echo "0xf000    ../otadata-ota1-sector1.bin       (second otadata sector: boots app1)"
   echo
-  echo "To go back to the organizer, flash dist/firmware.bin from ./scripts/build.sh at 0x7f0000."
+  echo "To go back to the organizer, still in app0: 0xe000 ../otadata-ota0.bin (both sectors)."
 } > "$OUT/MANIFEST.txt"
 (cd "$OUT" && shasum -a 256 firmware.bin firmware.elf > SHA256SUMS)
 cat "$OUT/MANIFEST.txt" "$OUT/SHA256SUMS"

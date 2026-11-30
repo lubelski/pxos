@@ -41,9 +41,15 @@ launcher draws the id beside the battery, the boot line logs it
 `sim/include/x4_build_id.h` instead, a fixed `sim`, so its screens do not
 change from commit to commit.
 
-`package.sh` also runs `scripts/test_make_otadata.py` and writes
-`dist/otadata-ota1-sector1.bin`, the otadata sector that makes the stock
-bootloader boot `app1`. See "The otadata sector" in `docs/x4-pro-bringup.md`.
+`package.sh` also writes the images the move to the organizer's layout
+needs (`partitions.csv`, and "Moving to the organizer's layout" in
+`docs/x4-pro-bringup.md`): `dist/otadata-ota0.bin`, both otadata sectors,
+booting `app0`; `dist/otadata-ota1-sector1.bin`, the second sector alone,
+booting `app1`, for a probe build there; and
+`dist/erased-app1-and-data.bin`, 0xFF bytes for `app1` and the data
+partition. It runs `scripts/test_make_otadata.py` first, checks every
+partition's offset and size in the built `partitions.bin` against the ones
+the manifest names, and fails if the app is larger than its 2 MB slot.
 
 `package.sh` also runs the host tests (`scripts/host_test.sh`): the touch
 probe's and the organizer shell's. They need the system C++ compiler (Apple
@@ -89,12 +95,13 @@ first, as `build.sh` does. Neither command packages images into `dist/`.
 The refresh and tap probe, which times windowed refreshes and counts lost
 taps, is env `x4pro-refresh-probe`. After `build.sh`,
 `./scripts/build_refresh_probe.sh` builds it and writes its `firmware.bin`
-for `app1` to `dist/refresh-probe/`. See [refresh-probe.md](refresh-probe.md).
+for `app1` (0x210000) to `dist/refresh-probe/`. See
+[refresh-probe.md](refresh-probe.md).
 
 The storage and clock probe, which times record files on littlefs and the
 card, tests saves under resets and checks the clock chip, is env
 `x4pro-storage-probe`. After `build.sh`, `./scripts/build_storage_probe.sh`
-builds it and writes its `firmware.bin` for `app1` to
+builds it and writes its `firmware.bin` for `app1` (0x210000) to
 `dist/storage-probe/`. See [storage-probe.md](storage-probe.md).
 
 ## Fonts

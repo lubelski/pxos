@@ -19,8 +19,16 @@ on the device, with numbers in the serial log:
 It is its own PlatformIO env, `x4pro-storage-probe`, built from
 `src/storage_probe/`, the organizer's card driver in `src/storage/` and the
 probe font in `src/probe/render.cpp`. The organizer's build does not
-include it. Flashing it replaces the organizer in `app1` until the
-organizer is flashed back.
+include it.
+
+**On the organizer's layout (`partitions.csv`, since 2026-11-29) its
+littlefs tests do not run.** Its scratch area below was in the OEM
+layout's 7.875 MB `app0`; in the new table that range is `app1` and the
+data partition. The probe checks the table and refuses it
+(`scratch=refused reason=app0_not_as_expected`), so it cannot write over
+the organizer's data. The card and clock tests still run. It ran on the
+OEM layout; measuring littlefs again on the data partition would be a
+change to this probe, not made here.
 
 | First boot | After the timing tests | After a reset in the crash test |
 |---|---|---|
@@ -73,17 +81,20 @@ dd if=x4pro-full-a.bin of=oem-app0.bin bs=4096 skip=$((0x10000 / 4096)) count=$(
 ```
 
 `dist/storage-probe/` holds `firmware.bin`, `firmware.elf`, `MANIFEST.txt`
-and `SHA256SUMS`. Flash the app only, as for the organizer:
+and `SHA256SUMS`. On the organizer's layout, flash it into `app1` with the
+otadata sector that boots `app1`:
 
 ```sh
 .pio-core/penv/bin/esptool --chip esp32s3 image-info dist/storage-probe/firmware.bin
-.pio-core/penv/bin/esptool --chip esp32s3 --port PORT --no-stub write-flash 0x7F0000 dist/storage-probe/firmware.bin
+.pio-core/penv/bin/esptool --chip esp32s3 --port PORT --no-stub write-flash \
+  0x210000 dist/storage-probe/firmware.bin 0xF000 dist/otadata-ota1-sector1.bin
 ```
 
-The otadata sector at 0xF000 that boots `app1` is already on the device.
-Do not write 0xF000, 0x0, 0x8000, 0xE000 or 0x10000, and never run
-`erase-flash`. To go back to the organizer, flash `dist/firmware.bin`
-from `./scripts/build.sh` at 0x7F0000 the same way.
+To go back to the organizer, still in `app0`, write both otadata sectors:
+`write-flash 0xE000 dist/otadata-ota0.bin`. Do not write 0x0, 0x8000 or
+0x10000 for the probe, and never run `erase-flash`. On the OEM layout, as
+it was run, the probe went to 0x7F0000; that address is now inside the
+data partition.
 
 Keep a serial log open at 115200. Every line the probe writes starts with
 `sprobe:`. The USB product string is `X4Pro_Storage_Probe`.
