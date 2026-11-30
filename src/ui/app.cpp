@@ -144,12 +144,12 @@ constexpr const char* kCategories[] = {"All"};
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
-// The Buttons panel's choices: the same eight actions on every row, with the
+// The Buttons panel's choices: the same nine actions on every row, with the
 // side buttons' names for Up and Down (see controlActionName).
-constexpr const char* kActionNames[kButtonActionCount] = {"Home", "Menu", "Keyboard", "Time",
-                                                          "Up",   "Down", "Nothing",  "Scroll"};
-constexpr const char* kSideActionNames[kButtonActionCount] = {"Home",    "Menu",      "Keyboard", "Time",
-                                                              "Page up", "Page down", "Nothing",  "Scroll"};
+constexpr const char* kActionNames[kButtonActionCount] = {"Home", "Menu",    "Keyboard", "Time",        "Up",
+                                                          "Down", "Nothing", "Scroll",   "Full refresh"};
+constexpr const char* kSideActionNames[kButtonActionCount] = {"Home",      "Menu",    "Keyboard", "Time",        "Page up",
+                                                              "Page down", "Nothing", "Scroll",   "Full refresh"};
 constexpr const char* kBarSlotNames[] = {"4", "5", "6"};
 constexpr const char* kKeyboardLayoutNames[kKeyboardLayoutCount] = {"QWERTY", "Alphabetical"};
 
@@ -514,6 +514,11 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
       return goHome();
     case ButtonAction::Menu:
       return toggleMenu();
+    case ButtonAction::FullRefresh:
+      // The screen as it is, whatever is open over it: only the refresh
+      // changes, so the ghosts of earlier screens clear.
+      log("ui: full refresh asked");
+      return fullRefresh();
     default:
       break;
   }

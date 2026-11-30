@@ -262,6 +262,26 @@ void test_settings_format() {
     CHECK(!decodeSettings(bad, sizeof(bad), out));
     CHECK(out == d);
   }
+  // Format 5 takes Full refresh, the ninth action, on any control, in the
+  // same bytes; a tenth value is out of range. A record from before Full
+  // refresh loads unchanged.
+  {
+    Settings f = s;
+    f.buttons[static_cast<int>(Control::RightButton)] = A::FullRefresh;
+    f.buttons[static_cast<int>(Control::BarSlot6)] = A::FullRefresh;
+    uint8_t fb[kSettingsBytes];
+    encodeSettings(f, fb);
+    CHECK(fb[4] == 5 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    back = d;
+    CHECK(decodeSettings(fb, sizeof(fb), back));
+    CHECK(back == f);
+    fb[14 + static_cast<int>(Control::RightButton)] = static_cast<uint8_t>(kButtonActionCount);
+    const uint32_t c = crc32(fb, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) fb[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    out = d;
+    CHECK(!decodeSettings(fb, sizeof(fb), out));
+    CHECK(out == d);
+  }
   // Format 4 (31 bytes) stored eight controls, without the sixth slot, and
   // ended with the lowercase byte; format 3 (v0.2, 30 bytes) is format 4
   // without it. Both load with five slots, slot 6 Nothing, and QWERTY.
@@ -284,7 +304,12 @@ void test_settings_format() {
                                      A::Nothing};
     for (int k = 0; k < kControlCount; ++k) want.buttons[k] = wantV4[k];
     CHECK(out == want);
-    // Format 4 knew seven actions: an eighth (Scroll) is out of range there.
+    // Format 4 knew seven actions: an eighth (Scroll) or a ninth (Full
+    // refresh) is out of range there.
+    v4[14] = static_cast<uint8_t>(A::FullRefresh);
+    const uint32_t cf = crc32(v4, kSettingsBytesV4 - 4);
+    for (int b = 0; b < 4; ++b) v4[kSettingsBytesV4 - 4 + b] = static_cast<uint8_t>(cf >> (8 * b));
+    CHECK(!decodeSettings(v4, sizeof(v4), out));
     v4[14] = static_cast<uint8_t>(A::Scroll);
     const uint32_t cs = crc32(v4, kSettingsBytesV4 - 4);
     for (int b = 0; b < 4; ++b) v4[kSettingsBytesV4 - 4 + b] = static_cast<uint8_t>(cs >> (8 * b));
@@ -877,7 +902,7 @@ void test_prefs_buttons() {
   CHECK(r.at("screen=prefs:buttons"));
   renderBoth(r.app, r.t, "prefs-buttons");
 
-  // Bar slot 1's list: the eight actions, Menu over the row.
+  // Bar slot 1's list: the nine actions, Menu at the row.
   CHECK(r.tap(320, kButtonRow(kSlotRow(1)) + 12) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=2"));
   renderBoth(r.app, r.t, "button-popup");
@@ -938,13 +963,13 @@ void test_device_bar_up_centered() {
   CHECK(r.tap(320, kButtonRow(kSlotRow(5)) + 12) == Refresh::Fast);
   CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(5)), 5, 0, kActions)) == Refresh::Fast);
   CHECK(r.app.settings().buttons[6] == A::Home);
-  // Bottom button: the list (492 px) would run into the bar, so it stops
-  // with its bottom 8 px above it, at y 220.
+  // Bottom button: the list (552 px) would run into the bar, so it stops
+  // with its bottom 8 px above it, at y 160.
   CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-bottom");
   // The fifth close since Preferences opened (the panel popup, the alert
   // opening and closing, slot 5): a full refresh.
-  CHECK(kPopupItem(bottom, 0, 5, kActions) == 220 + 6 + 300 + 30);
+  CHECK(kPopupItem(bottom, 0, 5, kActions) == 160 + 6 + 300 + 30);
   CHECK(r.tap(320, kPopupItem(bottom, 0, 5, kActions)) == Refresh::Full);
   // Slot 3: Time (index 3) over its row; Up is index 4. Slot 4 keeps its
   // Up until it is set to Time.
@@ -2808,6 +2833,70 @@ void test_flick() {
   CHECK(logged("ui: key left action=\"Scroll\""));
 }
 
+// Full refresh: any control may take it. It redraws the screen as it is,
+// whatever is open over it, with a full refresh, and changes nothing else.
+void test_full_refresh() {
+  using A = ButtonAction;
+  CHECK(std::strcmp(buttonActionName(A::FullRefresh), "Full refresh") == 0);
+  CHECK(std::strcmp(controlActionName(Control::LeftButton, A::FullRefresh), "Full refresh") == 0);
+  // No control has it by default.
+  const Settings d = Settings::defaults();
+  for (int c = 0; c < kControlCount; ++c) CHECK(d.buttons[c] != A::FullRefresh);
+
+  Settings s = d;
+  s.buttons[static_cast<int>(Control::BarSlot3)] = A::FullRefresh;
+  s.buttons[static_cast<int>(Control::LeftButton)] = A::FullRefresh;
+  MemoRig r(s);
+  r.openMemos();
+  CHECK(r.tap(200, 64 + 62 * 2 + 30) == Refresh::Fast);  // the long memo, 3 pages
+  CHECK(r.at("screen=memo:3/9 page=1/3 overlay=none"));
+  renderBoth(r.app, r.t, "memo-bar-full-refresh");
+  // The screen after it is the screen before it, byte for byte.
+  Screen before, after;
+  Surface b = before.surface(RenderMode::Mono);
+  r.app.draw(b, r.t);
+  const std::string where = r.where();
+  CHECK(r.tap(kBarTime, kBarY) == Refresh::Full);
+  CHECK(logged("ui: bar slot=3 action=\"Full refresh\""));
+  CHECK(logged("ui: full refresh asked"));
+  CHECK(r.where() == where);
+  Surface a = after.surface(RenderMode::Mono);
+  CHECK(r.app.draw(a, r.t, true).h == kScreenH);
+  CHECK(before.px == after.px);
+  // A side button set to it does the same.
+  CHECK(r.key(Key::LeftButton) == Refresh::Full);
+  CHECK(logged("ui: key left action=\"Full refresh\""));
+  CHECK(r.where() == where);
+  // It starts the count of closes again: the fifth close after it is the
+  // next full one.
+  for (int i = 1; i <= kFullRefreshEveryNthClose; ++i) {
+    CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
+    CHECK(r.tap(kBarMenu, kBarY) == (i == kFullRefreshEveryNthClose ? Refresh::Full : Refresh::Fast));
+  }
+  // With a menu open, it refreshes the menu too and leaves it open, from
+  // the bar and from a button.
+  CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=1/3 overlay=menu"));
+  CHECK(r.tap(kBarTime, kBarY) == Refresh::Full);
+  CHECK(r.at("screen=memo:3/9 page=1/3 overlay=menu"));
+  CHECK(r.key(Key::LeftButton) == Refresh::Full);
+  CHECK(r.at("screen=memo:3/9 page=1/3 overlay=menu"));
+  CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=1/3 overlay=none"));
+
+  // While typing, it refreshes the whole screen, not the cursor's line,
+  // and the keyboard stays open with the memo as typed.
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  r.type(" ok");
+  r.show();
+  const std::string typing = r.where();
+  CHECK(r.tap(kBarTime, kBarY) == Refresh::Full);
+  CHECK(r.where() == typing);
+  Surface k = r.kept.surface(RenderMode::Mono);
+  CHECK(r.app.draw(k, r.t, true).h == kScreenH);
+  renderBoth(r.app, r.t, "memo-typing-bar-full-refresh");
+}
+
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
   test_clock();
@@ -2846,6 +2935,7 @@ int main(int argc, char** argv) {
   test_keyboard_alphabetical();
   test_bar_slots_panel();
   test_flick();
+  test_full_refresh();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

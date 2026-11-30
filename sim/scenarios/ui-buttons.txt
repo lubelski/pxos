@@ -10,13 +10,13 @@
 700:TAP:400,95
 0:WAIT:^ui: popup choose="Buttons"
 0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
-# Bar slot 1's list: the eight actions, with Menu, its own, over the row
-# (top 248).
+# Bar slot 1's list: the nine actions, with Menu, its own, at the row
+# (top 248). The list stops 8 px above the bar, from 160.
 200:TAP:320,260
 0:WAIT:^ui: popup open kind=button control=2
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=6 
 0:SHOT:button-popup.png
-# Slot 1 to Keyboard, the third row (167 + 6 + 120): slot 2 keeps its
+# Slot 1 to Keyboard, the third row (160 + 6 + 120): slot 2 keeps its
 # Keyboard too. Nothing swaps.
 200:TAP:320,323
 0:WAIT:^ui: popup choose="Keyboard"
@@ -33,10 +33,10 @@
 0:WAIT:^ui: keyboard close why=keyboard_button
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=9 
 # The bottom button has the only Home. Its list stops 8 px above the bar,
-# from 220: Menu is at 286 to 346. Choosing it is refused with an alert.
+# from 160: Menu is at 226 to 286. Choosing it is refused with an alert.
 200:TAP:320,540
 0:WAIT:^ui: popup open kind=button control=8
-700:TAP:320,316
+700:TAP:320,256
 0:WAIT:^ui: popup choose="Menu"
 0:WAIT:^ui: buttons keep_home control=8
 0:WAIT:^ui: alert open title="Buttons"
@@ -56,7 +56,7 @@
 0:WAIT:^ui: settings saved bytes=34 ok=1
 1700:TAP:320,540
 0:WAIT:^ui: popup open kind=button control=8
-700:TAP:320,316
+700:TAP:320,256
 0:WAIT:^ui: popup choose="Menu"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=16 
 0:WAIT:^ui: settings saved bytes=34 ok=1

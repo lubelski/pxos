@@ -9,14 +9,16 @@
 namespace ui {
 
 // What a device control does. Every row of the Buttons panel offers the same
-// eight actions. Up and Down turn a page; Time shows the clock in a device
+// nine actions. Up and Down turn a page; Time shows the clock in a device
 // bar slot and does nothing when pressed; Nothing is a blank slot that
 // ignores taps. Scroll (an experiment, docs/launcher.md) is drawn as both
 // triangles: a flick up that starts on its bar slot pages up, a flick down
 // pages down, and a tap, or a press of a button set to it, does nothing.
-enum class ButtonAction : uint8_t { Home, Menu, Keyboard, Time, Up, Down, Nothing, Scroll };
-constexpr int kButtonActionCount = 8;
-const char* buttonActionName(ButtonAction a);  // "Home", "Up"
+// FullRefresh redraws the screen as it is with a full refresh, to clear
+// ghosting. The values are stored, so a new action goes at the end.
+enum class ButtonAction : uint8_t { Home, Menu, Keyboard, Time, Up, Down, Nothing, Scroll, FullRefresh };
+constexpr int kButtonActionCount = 9;
+const char* buttonActionName(ButtonAction a);  // "Home", "Up", "Full refresh"
 
 // The controls the Buttons panel sets, in its row order: the two side
 // buttons, the device bar's slots (1 to 6 from the left), and the bottom
@@ -129,7 +131,10 @@ constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 // Version 5 stores nine controls (the sixth bar slot added before the
 // bottom button), allows Scroll, and adds two bytes at the end: the bar's
 // slot count (4 to 6) and the keyboard layout (0 QWERTY, 1 Alphabetical).
-// Older records load with 5 slots, slot 6 Nothing, and QWERTY.
+// Older records load with 5 slots, slot 6 Nothing, and QWERTY. Full
+// refresh, the ninth action, came later in format 5 without changing its
+// bytes: a record that uses it is refused by firmware from before it,
+// which then starts from the defaults, as for any record it cannot read.
 // The auto-sleep byte may hold 3, an "Auto-off" choice before auto-sleep;
 // it loads as 5 minutes.
 // Version 4 adds one byte after the labels for the Keyboard panel: 1 to show

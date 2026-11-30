@@ -1525,3 +1525,67 @@ slower access does not show in save, load or draw times at this size;
 that the sleep-time compaction delays the sleep by about the rewrite's
 time and nothing else; that a touch during an idle compaction is the only
 cost of the idle moment.
+
+## 2026-11-30: A Full refresh action (branch `opus/rotation-full-refresh-action`)
+
+The owner asked whether the device bar's slots could take a full refresh
+("did we ever add 'full refresh' as an option for those slots as well?").
+They could not. Full refresh is now the ninth action in every picker of
+Preferences > Buttons. It comes before the turned orientation, whose
+Rotation action will join the same list. How it behaves is in
+[launcher.md](launcher.md#full-refresh).
+
+**Decision: it refreshes whatever is open and changes nothing.** Home and
+Menu act whatever is open; the other actions close an open menu or popup
+from the bar and do nothing over a dialog. Full refresh joins Home and
+Menu: an open menu, popup, dialog or keyboard stays open and is refreshed
+with the screen under it. Its job is to clear ghosts from what is shown,
+and closing the menu first would refresh a different screen from the one
+the person asked to clean.
+
+**Decision: format 5 stays.** Full refresh is stored as 8 in the same
+control bytes, so the record's layout does not change and every record
+saved before it loads unchanged. Firmware from before it refuses a record
+that uses it (an action out of range) and starts from the defaults, the
+same as a format number it does not know would give.
+
+**Decision: its icon is a circular arrow turning clockwise,** the common
+sign for reloading what is shown. The design has no icon for it. The
+coming Rotation action will need a different drawing, such as the device's
+outline with a turn arrow, so the two do not read alike.
+
+**Change: the Buttons panel's lists are 552 px tall,** nine 60 px rows,
+up from 492. A list stops 8 px above the device bar, so the bottom
+button's list now starts at y 160, not 220, and bar slot 1's list
+(Menu, its own action, over the row would start at 167) starts at 160
+too, 7 px above where it would sit. The tap positions in the
+`ui-buttons` and `ui-up-centered` scenarios and the host test moved with
+it.
+
+**Cost.** Static RAM 46,320 bytes and flash 963,780 bytes for the
+organizer, on the PSRAM store (#20).
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New in
+  `test_ui`: the action's name, no control having it by default, settings
+  format 5 round-tripping it on two controls, a tenth action value
+  refused, format 4 refusing it; a tap on a slot set to it and a press of
+  a side button set to it each asking for a full refresh with the screen
+  drawn byte for byte as before; the count of closes starting again after
+  it; a menu staying open through it; and, while typing, a whole-screen
+  draw with the keyboard still open. Every action's icon, this one
+  included, stays clear of an 80 px slot's edges in both modes.
+- `./scripts/sim_test.sh`: every case passes. `ui-full-refresh` is new, in
+  Mono and Gray4: slot 3 and the left button set to Full refresh through
+  the panel, then in the long memo each gives a full refresh
+  (`full_refreshes=4` in all: boot, leaving Preferences, the slot, the
+  button). The memo's screen before and after equals the host render.
+- `./scripts/build.sh` builds.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that one full refresh of the same screen
+clears the ghosts fast refreshes leave, as the boot and app-leaving full
+refreshes appear to; and that the icon reads as a refresh at the bar's
+size on the glass.

@@ -141,6 +141,8 @@ const char* buttonActionName(ButtonAction a) {
       return "Nothing";
     case ButtonAction::Scroll:
       return "Scroll";
+    case ButtonAction::FullRefresh:
+      return "Full refresh";
   }
   return "?";
 }
