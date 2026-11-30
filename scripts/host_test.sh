@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build and run the host tests with the system C++ compiler: the touch probe's
 # (test_probe), the refresh probe's (test_refresh_probe), the organizer
-# shell's (test_ui) and the microSD card checks' (test_storage). With an argument, also writes their screens as portrait
+# shell's (test_ui), the microSD card checks' (test_storage) and the storage
+# and clock probe's (test_storage_probe). With an argument, also writes their screens as portrait
 # PNGs into that folder. Never talks to a device.
 set -eu
 cd "$(dirname "$0")/.."
@@ -16,6 +17,9 @@ c++ $FLAGS -o "$OUT/test_ui" test/host/test_ui.cpp src/probe/render.cpp src/ui/a
   src/ui/fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/records.cpp src/ui/memos.cpp \
   src/ui/text.cpp src/ui/keyboard.cpp src/storage/card.cpp
 c++ $FLAGS -o "$OUT/test_storage" test/host/test_storage.cpp src/storage/card.cpp
+c++ $FLAGS -o "$OUT/test_storage_probe" test/host/test_storage_probe.cpp src/storage_probe/records.cpp \
+  src/storage_probe/store_tests.cpp src/storage_probe/fat_check.cpp src/storage_probe/rtc.cpp \
+  src/storage_probe/probe_app.cpp src/storage/card.cpp src/probe/render.cpp
 if [ $# -gt 0 ]; then mkdir -p "$1"; fi
 echo "test_probe:"
 "$OUT/test_probe" "$@"
@@ -25,3 +29,5 @@ echo "test_ui:"
 "$OUT/test_ui" "$@"
 echo "test_storage:"
 "$OUT/test_storage"
+echo "test_storage_probe:"
+"$OUT/test_storage_probe" "$@"

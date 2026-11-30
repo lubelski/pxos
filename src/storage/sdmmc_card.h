@@ -12,4 +12,10 @@ namespace storage {
 // The one driver for the slot.
 CardDriver& sdmmcCard();
 
+// For code that calls FatFs itself (the storage probe, src/storage_probe/):
+// the FatFs path of `path` on the mounted card, "<drive>:" + path, under the
+// same rule as every write here: inside kCardFolder only. False when no
+// card is mounted or the path is outside the folder.
+bool sdmmcFatPath(const char* path, char* out, size_t len);
+
 }  // namespace storage
