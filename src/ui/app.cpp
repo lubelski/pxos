@@ -20,24 +20,68 @@ constexpr int kCellW = 114, kCellH = 131;
 constexpr int kTurnedCols = 6, kTurnedCellW = 115;
 constexpr int kGridTop = chrome::kTitleH;
 
-// Memos list: rows 62 px tall, as many as fit above the New button (9
-// upright, 5 turned or above the keyboard). A row shows the memo's first
-// line, cut with an ellipsis to fit. The buttons in a screen's lower left
-// (New, Done, Details) sit 72 px above the area's bottom, or 56 px above
-// the keyboard's rule and 4 px shorter.
+// Memos list: rows as many as fit above the New button, their height set
+// by Memos' Font (MemoType): at Medium 62 px, 9 upright, 5 turned or above
+// the keyboard. A row shows the memo's first line, cut with an ellipsis to
+// fit. Restore's list of snapshots keeps 62 px rows. The buttons in a
+// screen's lower left (New, Done, Details) sit 72 px above the area's
+// bottom, or 56 px above the keyboard's rule and 4 px shorter.
 constexpr int kRowH = 62, kListTop = 64;
-constexpr int kRowTextLeft = 72, kRowTextInset = 36;  // the text ends this far in from the area's right edge
+constexpr int kRowTextInset = 36;  // the text ends this far in from the area's right edge
 constexpr int kButtonsAboveBottom = 72, kButtonsAboveKeyboard = 56;
 
 // A memo on screen (design page "Keyboard and Memos"): lines of text on
-// dotted rules 52 px apart, as many as fit above Done: 11 when reading
-// upright, 6 turned or above the keyboard. Down pages one line less, so the
-// last line shows again at the top. Lines run to 44 px from the area's
-// right edge, past which the scroll bar sits.
+// dotted rules, as many as fit above Done; at Medium 52 px apart, 11 when
+// reading upright, 6 turned or above the keyboard. Down pages one line
+// less, so the last line shows again at the top. Lines run to 44 px from
+// the area's right edge, past which the scroll bar sits.
 constexpr int kTextLeft = 16, kTextInset = 44;
-constexpr int kLineTop = 80, kLinePitch = 52, kRuleBelow = 36;
+constexpr int kLineTop = 80;
 constexpr int kTextAreaTop = 64;
 constexpr int kMaxEditRows = 8;  // EditorView keeps this many rows
+
+}  // namespace
+
+// Memos > Options > Preferences… > Font: the memo text and the list at
+// each size. The line pitch is twice the font's size. Small's and Large's
+// pitches are multiples of 8 from a first line at y 80 (also one), so each
+// line's band for a line refresh starts 8 px above the line's top on a
+// multiple of 8 and is the pitch (Small) or 56 px (Large) tall, holding
+// the text, the cursor and the dotted rule. Medium is the layout before
+// the preference, unchanged: a 52 px pitch, its band from the multiple of
+// 8 at or above 4 px over the line, 56 px tall.
+struct MemoType {
+  const Font* text;
+  int pitch;      // line to line
+  int ruleBelow;  // the dotted rule under a line, from the line's top
+  int cursorH;    // the cursor, from 2 px below the line's top
+  int bandH;      // a line refresh's band
+  const Font* list;    // the list's titles
+  const Font* number;  // and its numbers, right-aligned
+  int rowH;
+  int numberRight, titleLeft;
+};
+
+namespace {
+
+const MemoType kMemoTypes[kMemoFontCount] = {
+    {&fonts::kRegular20, 40, 28, 23, 40, &fonts::kMedium20, &fonts::kBold20Digits, 48, 48, 58},
+    {&fonts::kRegular26, 52, 36, 30, 56, &fonts::kMedium26, &fonts::kBold26, 62, 60, 72},
+    {&fonts::kRegular32, 64, 44, 37, 56, &fonts::kMedium32, &fonts::kBold32Digits, 72, 70, 84},
+};
+
+// The apps with preferences of their own (app_prefs.h).
+const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs};
+constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
+
+// An app's Preferences dialog: a 56 px title band, picker rows 72 px
+// apart from 96 px down, and OK and Cancel 80 px above its bottom, as Set
+// Time's. Upright with the keyboard closed its bottom is Set Time's (712);
+// with the keyboard open, 8 px above the keyboard's rule.
+constexpr int kAppPrefsW = 464;
+constexpr int kAppPrefsFirstRow = 96, kAppPrefsRowPitch = 72;
+constexpr int kAppPrefsBottomUpright = 712;
+constexpr int kAppPrefsLabelRight = 176;  // from the dialog's left
 
 // The Delete and Restart alerts. kConfirmAction is Delete or Restart.
 constexpr Rect kConfirm = {8, 230, 464, 330};
@@ -143,7 +187,9 @@ constexpr const char* kLauncherOptions[] = {"Preferences", "About"};
 constexpr chrome::Menu kLauncherMenus[] = {{"App", kLauncherApp, 3}, {"Options", kLauncherOptions, 2}};
 constexpr const char* kMemosRecord[] = {"New Memo", "Delete Memo…"};
 constexpr const char* kMemosEdit[] = {"Undo", "Cut", "Copy", "Paste"};
-constexpr const char* kMemosOptions[] = {"Preferences", "About"};
+// Memos' own Preferences dialog (app_prefs.h). An ellipsis, since it opens
+// a dialog; the launcher's Preferences opens the Preferences app.
+constexpr const char* kMemosOptions[] = {"Preferences…", "About"};
 // The list's Record menu has only New Memo; a memo's adds Delete Memo….
 constexpr chrome::Menu kMemosMenus[] = {
     {"Record", kMemosRecord, 1}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
@@ -162,8 +208,11 @@ constexpr int prefsPanelPlace(int panel) {
   return 0;
 }
 constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanelList, kPrefsPanelCount}};
-constexpr const char* kAppOptions[] = {"Preferences", "About"};
-constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 2}};
+// The placeholder apps and Restore's list have no preferences of their own,
+// so no Preferences item: one would open somewhere unexpected (design axiom
+// 1). The launcher's Options > Preferences opens the Preferences app.
+constexpr const char* kAppOptions[] = {"About"};
+constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 1}};
 
 // Popup choices.
 constexpr const char* kCategories[] = {"All"};
@@ -195,7 +244,7 @@ constexpr const char* kMonths[12] = {"January", "February", "March",     "April"
 constexpr const char* kNotImplemented = "Not implemented";
 constexpr const char* kOverlayNames[] = {"none",          "menu",           "popup",          "set_time",
                                          "set_date",      "alert",          "confirm_delete", "confirm_restart",
-                                         "busy",          "confirm_import", "confirm_restore"};
+                                         "busy",          "confirm_import", "confirm_restore", "app_prefs"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -374,8 +423,11 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
       nowMs_(nowMs),
       clockBase_(settings.clockSeconds),
       clockBaseMs_(nowMs),
+      appPrefs_(organizerAppPrefs()),
       storage_(storage),
       book_(store, legacyMemos, log) {
+  memosPrefs_ = appPrefs_.find(kMemosPrefs.app);
+  book_.setOrder(memoSort());
   const MemoBook::LoadReport r = book_.load();
   storeOk_ = r.storeOk || !store;
   this->log("ui: memos loaded=%d damaged=%d seeded=%d store=%s count=%d", r.loaded, r.damaged, r.seeded ? 1 : 0,
@@ -402,6 +454,69 @@ bool App::takeSettingsChanged() {
   const bool c = settingsChanged_;
   settingsChanged_ = false;
   return c;
+}
+
+AppPrefs organizerAppPrefs() { return AppPrefs(kAppPrefsSpecs, kAppPrefsSpecCount); }
+
+void App::setAppPrefs(const AppPrefs& p) {
+  // As loaded: nothing to save.
+  changeAppPrefs(p, "boot");
+  appPrefsChanged_ = 0;
+}
+
+uint32_t App::takeAppPrefsChanged() {
+  const uint32_t c = appPrefsChanged_;
+  appPrefsChanged_ = 0;
+  return c;
+}
+
+std::string App::settingsFileText() const { return settingsText(settings_) + appPrefsText(appPrefs_); }
+
+MemoFont App::memoFont() const {
+  return memosPrefs_ < 0 ? MemoFont::Medium : static_cast<MemoFont>(appPrefs_.get(memosPrefs_, kMemosPrefFont));
+}
+
+MemoSort App::memoSort() const {
+  return memosPrefs_ < 0 ? MemoSort::Created : static_cast<MemoSort>(appPrefs_.get(memosPrefs_, kMemosPrefSortBy));
+}
+
+const MemoType& App::memoType() const { return kMemoTypes[static_cast<int>(memoFont())]; }
+
+int App::memoRowH() const { return memoType().rowH; }
+
+bool App::changeAppPrefs(const AppPrefs& next, const char* why) {
+  // Only the organizer's own list of apps (organizerAppPrefs()).
+  if (next.apps() != appPrefs_.apps() || next == appPrefs_) return false;
+  // Where the screen is, in terms that survive a new layout: the list's
+  // first memo, and a memo's first line by its place in the text.
+  const int firstMemo = memosPage_ * listRowsPerPage();
+  const int firstText = screen_ == Screen::MemoView ? firstShownOffset() : 0;
+  const MemoSort sortWas = memoSort();
+  for (int a = 0; a < next.apps(); ++a) {
+    bool differs = false;
+    for (int i = 0; i < next.spec(a).count; ++i) differs = differs || next.get(a, i) != appPrefs_.get(a, i);
+    if (differs) appPrefsChanged_ |= 1u << a;
+    if (!differs) continue;
+    // "ui: app prefs app=memos font=Large sort-by=Title why=ok"
+    std::string line = std::string("ui: app prefs app=") + next.spec(a).app;
+    for (int i = 0; i < next.spec(a).count; ++i) {
+      const AppPref& p = next.spec(a).prefs[i];
+      line += std::string(" ") + p.key + "=";
+      const std::string v = isNumber(p) ? std::to_string(next.get(a, i)) : std::string(p.choices[next.get(a, i)]);
+      line += v.find(' ') == std::string::npos ? v : "\"" + v + "\"";
+    }
+    log("%s why=%s", line.c_str(), why);
+  }
+  appPrefs_ = next;
+  book_.setOrder(memoSort());
+  wrapValid_ = false;
+  // A new order starts the list at its top; a new size keeps its first
+  // memo on screen.
+  memosPage_ = memoSort() != sortWas ? 0 : firstMemo / listRowsPerPage();
+  memosPage_ = std::min(memosPage_, std::max(1, (book_.count() + listRowsPerPage() - 1) / listRowsPerPage()) - 1);
+  if (screen_ == Screen::MemoView) showFromOffset(firstText);
+  redrawAll_ = true;
+  return true;
 }
 
 DateTime App::now(uint32_t nowMs) const {
@@ -673,14 +788,14 @@ int App::buttonsTop() const {
 
 Rect App::lowerLeftButton(int x, int w) const { return {x, buttonsTop(), w, kbBelow() ? 52 : 56}; }
 
-int App::listRowsPerPage() const { return std::max(1, (buttonsTop() - kListTop) / kRowH); }
+int App::listRowsPerPage() const { return std::max(1, (buttonsTop() - kListTop) / memoRowH()); }
 
-int App::readRows() const { return (area().h - kButtonsAboveBottom - kTextAreaTop) / kLinePitch; }
+int App::readRows() const { return (area().h - kButtonsAboveBottom - kTextAreaTop) / memoType().pitch; }
 
 int App::editRows() const {
   // Beside the strip the text keeps the full height, as when reading.
   if (!kbBelow()) return std::min(kMaxEditRows, readRows());
-  return std::max(1, std::min(kMaxEditRows, (kbRuleY() - kButtonsAboveKeyboard - kTextAreaTop) / kLinePitch));
+  return std::max(1, std::min(kMaxEditRows, (kbRuleY() - kButtonsAboveKeyboard - kTextAreaTop) / memoType().pitch));
 }
 
 int App::textWidth() const { return area().w - kTextInset; }
@@ -694,7 +809,7 @@ int App::scrollBottom() const {
   return screen_ == Screen::Memos ? buttonsTop() + 2 : kbRuleY();
 }
 
-int App::snapshotRowsPerPage() const { return listRowsPerPage(); }
+int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - kListTop) / kRowH); }
 
 int App::prefsPanelBottom() const {
   switch (prefsPanel_) {
@@ -985,6 +1100,9 @@ Refresh App::menuItem(int menu, int item) {
     leaveSnapshots();
     openApp(AppId::Prefs);
     if (leavingApp) return fullRefresh();
+  } else if (std::strcmp(name, "Preferences…") == 0) {
+    // The app's own Preferences dialog, over the screen as it is.
+    openAppPrefs(screenAppPrefs());
   } else if (std::strcmp(name, "New Memo") == 0) {
     leaveMemo();
     newMemo();
@@ -1043,6 +1161,11 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::LightWarmth:
       *items = kLightWarmthNames;
       return kLightSteps;
+    case PopupKind::AppPref: {
+      const AppPref& p = appPrefs_.spec(prefsApp_).prefs[popupControl_];
+      *items = p.choices;
+      return p.count;
+    }
   }
   return 0;
 }
@@ -1075,6 +1198,8 @@ int App::popupSelected() const {
       return settings_.lightBrightness;
     case PopupKind::LightWarmth:
       return settings_.lightWarmth;
+    case PopupKind::AppPref:
+      return static_cast<int>(prefsDraft_[static_cast<size_t>(popupControl_)]);
   }
   return 0;
 }
@@ -1090,15 +1215,18 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   const char* const* items;
   const int n = popupItems(&items);
   const int sel = popupSelected();
-  const int rows = chrome::popupColumnRows(n, area());
-  const Rect box = chrome::popupRect(0, 0, items, n, area());
+  // A dialog's picker keeps its list above the keyboard, as the dialog is.
+  const Size fit = kind == PopupKind::AppPref ? Size{area().w, contentBottom()} : area();
+  const int rows = chrome::popupColumnRows(n, fit);
+  const Rect box = chrome::popupRect(0, 0, items, n, fit);
   const int colW = box.w / ((n + rows - 1) / rows);
   popupBox_ = chrome::popupRect(anchor.x - 24 - colW * (sel / rows), anchor.y - 21 - 60 * (sel % rows), items, n,
-                                area());
+                                fit);
   overlay_ = Overlay::Popup;
   static const char* const kKinds[] = {"category",    "prefs_panel",     "auto_sleep",      "button",
                                        "text",        "lowercase",       "bar_slots",       "keyboard_layout",
-                                       "orientation", "light_on",        "light_brightness", "light_warmth"};
+                                       "orientation", "light_on",        "light_brightness", "light_warmth",
+                                       "app_pref"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -1110,6 +1238,11 @@ Refresh App::popupChosen(int index) {
   switch (popupKind_) {
     case PopupKind::Category:
       break;
+    case PopupKind::AppPref:
+      // Into the dialog's copy; OK applies it. Back to the dialog.
+      prefsDraft_[static_cast<size_t>(popupControl_)] = static_cast<uint32_t>(index);
+      overlay_ = Overlay::AppPrefs;
+      return Refresh::Fast;
     case PopupKind::PrefsPanel:
       prefsPanel_ = static_cast<PrefsPanel>(kPrefsPanelOrder[index]);
       prefsPage_ = 0;
@@ -1357,8 +1490,8 @@ Refresh App::afterRefresh(uint32_t nowMs) {
 
 Refresh App::tapMemos(int x, int y) {
   if (newButton().contains(x, y)) return newMemo();
-  if (y >= kListTop && y < kListTop + listRowsPerPage() * kRowH && x < area().w - 28) {
-    const int i = memosPage_ * listRowsPerPage() + (y - kListTop) / kRowH;
+  if (y >= kListTop && y < kListTop + listRowsPerPage() * memoRowH() && x < area().w - 28) {
+    const int i = memosPage_ * listRowsPerPage() + (y - kListTop) / memoRowH();
     if (i < book_.count()) {
       log("ui: memo tap index=%d", i + 1);
       return openMemo(i);
@@ -1485,8 +1618,16 @@ Refresh App::tapOverlay(int x, int y) {
       const int n = popupItems(&items);
       const int i = chrome::popupItemAt(popupBox_, n, x, y);
       if (i >= 0) return popupChosen(i);
+      if (popupKind_ == PopupKind::AppPref) {
+        // Back to the dialog, which stays open under its list.
+        log("ui: close overlay=popup why=tap_outside");
+        overlay_ = Overlay::AppPrefs;
+        return Refresh::Fast;
+      }
       return closeOverlay("tap_outside");
     }
+    case Overlay::AppPrefs:
+      return tapAppPrefs(x, y);
     case Overlay::SetTime:
       return tapSetTime(x, y);
     case Overlay::SetDate:
@@ -1769,12 +1910,14 @@ void App::drawMemos(Surface& s) const {
   for (int r = 0; r < rows; ++r) {
     const int i = memosPage_ * rows + r;
     if (i >= book_.count()) break;
-    const int top = kListTop + 14 + r * kRowH;
+    // The text sits a pixel above the row's middle: 14 px down at Medium.
+    const MemoType& t = memoType();
+    const int top = kListTop + (t.rowH - t.list->lineHeight) / 2 - 1 + r * t.rowH;
     char num[8];
     std::snprintf(num, sizeof(num), "%d.", i + 1);
-    s.textRight(fonts::kBold26, 60, top, num, kBlack);
-    const std::string title = titleLine(fonts::kMedium26, book_.at(i).text, area().w - kRowTextInset - kRowTextLeft);
-    s.text(fonts::kMedium26, kRowTextLeft, top, title.c_str(), kBlack);
+    s.textRight(*t.number, t.numberRight, top, num, kBlack);
+    const std::string title = titleLine(*t.list, book_.at(i).text, area().w - kRowTextInset - t.titleLeft);
+    s.text(*t.list, t.titleLeft, top, title.c_str(), kBlack);
   }
   chrome::commandButton(s, newButton(), "New", false);
 }
@@ -2001,11 +2144,15 @@ void App::drawOverlay(Surface& s) const {
       return;
     }
     case Overlay::Popup: {
+      if (popupKind_ == PopupKind::AppPref) drawAppPrefs(s);
       const char* const* items;
       const int n = popupItems(&items);
       chrome::popupList(s, popupBox_, items, n, popupSelected());
       return;
     }
+    case Overlay::AppPrefs:
+      drawAppPrefs(s);
+      return;
     case Overlay::SetTime:
       drawSetTime(s);
       return;
@@ -2037,6 +2184,98 @@ void App::drawOverlay(Surface& s) const {
       return;
     }
   }
+}
+
+// --- An app's Preferences dialog ---------------------------------------------
+
+int App::screenAppPrefs() const {
+  switch (screen_) {
+    case Screen::Memos:
+    case Screen::MemoView:
+      return memosPrefs_;
+    default:
+      return -1;
+  }
+}
+
+Refresh App::openAppPrefs(int app) {
+  if (app < 0) return Refresh::None;  // not offered: an app with none has no item
+  prefsApp_ = app;
+  prefsDraft_.clear();
+  for (int i = 0; i < appPrefs_.spec(app).count; ++i) prefsDraft_.push_back(appPrefs_.get(app, i));
+  overlay_ = Overlay::AppPrefs;
+  log("ui: dialog open name=app_prefs app=%s", appPrefs_.spec(app).app);
+  return Refresh::Fast;
+}
+
+int App::appPrefsRows(int rows[kMaxAppPrefs]) const {
+  int n = 0;
+  const AppPrefsSpec& spec = appPrefs_.spec(prefsApp_);
+  for (int i = 0; i < spec.count; ++i)
+    if (!isNumber(spec.prefs[i])) rows[n++] = i;
+  return n;
+}
+
+Rect App::appPrefsRect() const {
+  int rows[kMaxAppPrefs];
+  const int n = appPrefsRows(rows);
+  const int h = kAppPrefsFirstRow + kAppPrefsRowPitch * std::max(0, n - 1) + 44 + 36 + 80;
+  const int x = (area().w - kAppPrefsW) / 2;
+  if (turned(orientation())) return {x, std::max(4, (area().h - h) / 2), kAppPrefsW, h};
+  const int bottom = kbBelow() ? kbRuleY() - 8 : kAppPrefsBottomUpright;
+  return {x, std::max(4, bottom - h), kAppPrefsW, h};
+}
+
+int App::appPrefsLabelRight() const { return appPrefsRect().x + kAppPrefsLabelRight; }
+
+int App::appPrefsRowTop(int row) const { return appPrefsRect().y + kAppPrefsFirstRow + kAppPrefsRowPitch * row; }
+
+Rect App::appPrefsOk() const {
+  const Rect r = appPrefsRect();
+  return {r.x + kOk.x - kDialog.x, r.bottom() - 80, kOk.w, kOk.h};
+}
+
+Rect App::appPrefsCancel() const {
+  const Rect r = appPrefsRect();
+  return {r.x + kCancel.x - kDialog.x, r.bottom() - 80, kCancel.w, kCancel.h};
+}
+
+Refresh App::tapAppPrefs(int x, int y) {
+  const AppPrefsSpec& spec = appPrefs_.spec(prefsApp_);
+  if (appPrefsOk().contains(x, y)) {
+    AppPrefs next = appPrefs_;
+    for (int i = 0; i < spec.count; ++i) next.set(prefsApp_, i, prefsDraft_[static_cast<size_t>(i)]);
+    const bool changed = changeAppPrefs(next, "ok");
+    log("ui: dialog ok name=app_prefs app=%s changed=%d", spec.app, changed ? 1 : 0);
+    return closeOverlay("ok");
+  }
+  if (appPrefsCancel().contains(x, y)) {
+    log("ui: dialog cancel name=app_prefs app=%s", spec.app);
+    return closeOverlay("cancel");
+  }
+  int rows[kMaxAppPrefs];
+  const int n = appPrefsRows(rows);
+  for (int r = 0; r < n; ++r) {
+    const AppPref& p = spec.prefs[rows[r]];
+    const char* value = p.choices[prefsDraft_[static_cast<size_t>(rows[r])]];
+    if (chrome::pickerRowRect(appPrefsLabelRight(), appPrefsRowTop(r), value).contains(x, y))
+      return openPopup(PopupKind::AppPref, rows[r], {appPrefsLabelRight() + 48, appPrefsRowTop(r), 0, 0});
+  }
+  return Refresh::None;  // modal
+}
+
+void App::drawAppPrefs(Surface& s) const {
+  const AppPrefsSpec& spec = appPrefs_.spec(prefsApp_);
+  chrome::dialogFrame(s, appPrefsRect(), spec.title);
+  int rows[kMaxAppPrefs];
+  const int n = appPrefsRows(rows);
+  for (int r = 0; r < n; ++r) {
+    const AppPref& p = spec.prefs[rows[r]];
+    chrome::pickerRow(s, appPrefsLabelRight(), appPrefsRowTop(r), p.label,
+                      p.choices[prefsDraft_[static_cast<size_t>(rows[r])]]);
+  }
+  chrome::commandButton(s, appPrefsOk(), "OK", true);
+  chrome::commandButton(s, appPrefsCancel(), "Cancel", false);
 }
 
 void App::drawSetTime(Surface& s) const {
@@ -2109,15 +2348,20 @@ void App::drawAlert(Surface& s) const {
 
 int App::memoNumber() const {
   const int i = draftId_ ? book_.indexOf(draftId_) : -1;
-  return i >= 0 ? i + 1 : book_.count() + 1;
+  if (i >= 0) return i + 1;
+  // A new memo: where it will be once saved. Last edited puts it first;
+  // Created last, and Title, until its title is known, last too.
+  return memoSort() == MemoSort::LastEdited ? 1 : book_.count() + 1;
 }
 
 void App::wrapDraft() const {
   // Drawing and hit-testing ask for the lines many times between edits.
-  if (wrapValid_ && wrapped_ == draft_ && wrappedWidth_ == textWidth()) return;
-  wrapText(fonts::kRegular26, draft_, textWidth(), lines_);
+  const Font* font = memoType().text;
+  if (wrapValid_ && wrapped_ == draft_ && wrappedWidth_ == textWidth() && wrappedFont_ == font) return;
+  wrapText(*font, draft_, textWidth(), lines_);
   wrapped_ = draft_;
   wrappedWidth_ = textWidth();
+  wrappedFont_ = font;
   wrapValid_ = true;
 }
 
@@ -2148,7 +2392,7 @@ void App::placeCursor(int row, int x, int firstLine) {
   if (line >= static_cast<int>(lines_.size())) {
     cursor_ = static_cast<int>(draft_.size());
   } else {
-    cursor_ = offsetAtX(fonts::kRegular26, draft_, lines_[static_cast<size_t>(line)], x - kTextLeft);
+    cursor_ = offsetAtX(*memoType().text, draft_, lines_[static_cast<size_t>(line)], x - kTextLeft);
   }
 }
 
@@ -2276,7 +2520,8 @@ Refresh App::turnTo(Orientation o, const char* why) {
   const int firstText = screen_ == Screen::MemoView ? firstShownOffset() : 0;
   if (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup) {
     log("ui: close overlay=%s why=%s", kOverlayNames[static_cast<int>(overlay_)], why);
-    overlay_ = Overlay::None;
+    // A dialog's list closes; the dialog stays, as every dialog does.
+    overlay_ = overlay_ == Overlay::Popup && popupKind_ == PopupKind::AppPref ? Overlay::AppPrefs : Overlay::None;
   }
   ui::setOrientation(settings_, o);
   settingsChanged_ = true;
@@ -2514,9 +2759,9 @@ Refresh App::tapMemoView(int x, int y) {
       if (chrome::scrollUpArrow(area().w).contains(x, y)) return page(-1);
       if (chrome::scrollDownArrow(buttonsTop() + 2, area().w).contains(x, y)) return page(+1);
     }
-    if (x < scrollX && y >= kTextAreaTop && y < kTextAreaTop + editRows() * kLinePitch) {
+    if (x < scrollX && y >= kTextAreaTop && y < kTextAreaTop + editRows() * memoType().pitch) {
       const EditorView before = editorView();
-      placeCursor((y - kTextAreaTop) / kLinePitch, x, editTop_);
+      placeCursor((y - kTextAreaTop) / memoType().pitch, x, editTop_);
       log("ui: cursor at=%d", cursor_);
       return editorRefresh(before);
     }
@@ -2529,9 +2774,9 @@ Refresh App::tapMemoView(int x, int y) {
     if (chrome::scrollUpArrow(area().w).contains(x, y)) return page(-1);
     if (chrome::scrollDownArrow(buttonsTop(), area().w).contains(x, y)) return page(+1);
   }
-  if (x < scrollX && y >= kTextAreaTop && y < kTextAreaTop + readRows() * kLinePitch) {
+  if (x < scrollX && y >= kTextAreaTop && y < kTextAreaTop + readRows() * memoType().pitch) {
     // Tapping the text opens the keyboard with the cursor where the tap was.
-    placeCursor((y - kTextAreaTop) / kLinePitch, x, viewPage_ * readStep());
+    placeCursor((y - kTextAreaTop) / memoType().pitch, x, viewPage_ * readStep());
     return openKeyboard(cursor_);
   }
   return Refresh::None;
@@ -2570,15 +2815,16 @@ Refresh App::confirmDelete() {
 
 Rect App::cursorLineBand() const {
   const int row = std::max(0, std::min(editRows() - 1, cursorRow()));
-  const int top = areaRect().y + (kLineTop + row * kLinePitch - 4) / 8 * 8;
-  if (!stripOpen()) return {0, top, screenWidth(orientation()), 56};
+  const MemoType& t = memoType();
+  const int top = areaRect().y + (kLineTop + row * t.pitch - 4) / 8 * 8;
+  if (!stripOpen()) return {0, top, screenWidth(orientation()), t.bandH};
   // Turned, the text beside the strip and the strip's rule: 472 px, whole
   // bytes of the panel's x axis from its edge (0 right edge up; right edge
   // down, the screen's 328 to 800 is the panel's 0 to 472). The strip and
   // the bar are left alone.
   constexpr int kTextBand = 472;
   const int x = orientation() == Orientation::RightEdgeUp ? 0 : screenWidth(orientation()) - kTextBand;
-  return {x, top, kTextBand, 56};
+  return {x, top, kTextBand, t.bandH};
 }
 
 void App::drawMemoView(Surface& s) const {
@@ -2586,21 +2832,22 @@ void App::drawMemoView(Surface& s) const {
   const int rows = kbOpen_ ? editRows() : readRows();
   const int first = kbOpen_ ? editTop_ : viewPage_ * readStep();
   const int total = static_cast<int>(lines_.size());
+  const MemoType& type = memoType();
   for (int r = 0; r < rows; ++r) {
-    const int top = kLineTop + r * kLinePitch;
-    chrome::dottedRule(s, kTextLeft, top + kRuleBelow, textWidth());
+    const int top = kLineTop + r * type.pitch;
+    chrome::dottedRule(s, kTextLeft, top + type.ruleBelow, textWidth());
     const int l = first + r;
     if (l >= total) continue;
     const TextLine& t = lines_[static_cast<size_t>(l)];
     const std::string line = draft_.substr(static_cast<size_t>(t.start), static_cast<size_t>(t.end - t.start));
-    s.text(fonts::kRegular26, kTextLeft, top, line.c_str(), kBlack);
+    s.text(*type.text, kTextLeft, top, line.c_str(), kBlack);
   }
   if (kbOpen_) {
     const int line = lineOfOffset(lines_, cursor_);
     const int row = line - editTop_;
     if (row >= 0 && row < editRows()) {
-      const int x = kTextLeft + textSpanWidth(fonts::kRegular26, draft_, lines_[static_cast<size_t>(line)].start, cursor_);
-      s.fill({x, kLineTop + row * kLinePitch + 2, 2, 30}, kBlack);
+      const int x = kTextLeft + textSpanWidth(*type.text, draft_, lines_[static_cast<size_t>(line)].start, cursor_);
+      s.fill({x, kLineTop + row * type.pitch + 2, 2, type.cursorH}, kBlack);
     }
     if (total > editRows())
       chrome::scrollBarSpan(s, static_cast<float>(editTop_) / total, static_cast<float>(editRows()) / total,
@@ -2971,9 +3218,13 @@ Refresh App::opAlert(const store::Backups& b) {
         settings_ = next;
         settingsChanged_ = settingsChanged_ || changed;
         if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
+        // Each app's preferences come back with the settings (app_prefs.h).
+        AppPrefs prefs = appPrefs_;
+        applyAppPrefsText(o.settingsText.data(), o.settingsText.size(), prefs);
+        const bool prefsChanged = changeAppPrefs(prefs, "restore");
         turn = turnTo(held, "restore");
         body += " Settings too.";
-        log("ui: restore settings changed=%d", changed ? 1 : 0);
+        log("ui: restore settings changed=%d app_prefs_changed=%d", changed ? 1 : 0, prefsChanged ? 1 : 0);
       }
     } else if (o.settingsAsked) {
       body += " It holds no settings.";

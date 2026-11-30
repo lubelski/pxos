@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <string>
 
+#include "app_prefs.h"
 #include "chrome.h"
 #include "clock.h"
 #include "clock_chip.h"
@@ -76,6 +77,15 @@ int labelTracking(const LabelStyle& style);
 // corner is (cellX, cellY).
 void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const DateTime& now, const LabelStyle& style,
                       int cellW = 114);
+
+// Every app with preferences of its own (app_prefs.h), at their defaults:
+// Memos. An app adds its spec to the list behind this; its Options menu
+// then has Preferences… (opening a dialog built from the spec), and the
+// firmware keeps its record in NVS and puts its lines in snapshots.
+AppPrefs organizerAppPrefs();
+
+// The memo text's layout at one of Memos' Font sizes (app.cpp).
+struct MemoType;
 
 class App {
  public:
@@ -129,6 +139,17 @@ class App {
   const Settings& settings() const { return settings_; }
   // True once after a change that should be saved.
   bool takeSettingsChanged();
+  // Each app's own preferences (app_prefs.h). The firmware sets them as
+  // NVS held them at boot, before the first draw; until then they are
+  // organizerAppPrefs()'s defaults.
+  void setAppPrefs(const AppPrefs& p);
+  const AppPrefs& appPrefs() const { return appPrefs_; }
+  // The apps whose preferences changed since the last call, one bit each
+  // by their place in appPrefs(): those to save.
+  uint32_t takeAppPrefsChanged();
+  // A snapshot's settings.txt: the device's settings, then each app's
+  // preferences (settingsText(), appPrefsText()).
+  std::string settingsFileText() const;
   DateTime now(uint32_t nowMs) const;
   // "launcher", "memos", "memo:3/9", "prefs", "app:Calc"; the page; the
   // overlay, or "none"; and the keyboard: in a memo always ("kb=off",
@@ -222,10 +243,12 @@ class App {
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
     None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart, Busy, ConfirmImport, ConfirmRestore,
+    AppPrefs,  // an app's Preferences dialog
   };
   enum class PopupKind : uint8_t {
     Category, PrefsPanel, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
     LightOn, LightBrightness, LightWarmth,
+    AppPref,  // a picker in an app's Preferences dialog: the dialog stays under it
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light };
@@ -279,6 +302,34 @@ class App {
   Refresh tapOverlay(int x, int y);
   Refresh tapSetTime(int x, int y);
   Refresh tapSetDate(int x, int y);
+
+  // An app's Preferences dialog (app_prefs.h), from its Options menu: a
+  // picker row for each choice, OK and Cancel. It edits a copy; OK applies
+  // it (changeAppPrefs), Cancel drops it. Bottom-anchored upright as
+  // Palm's dialogs were, above the keyboard when it is open, centered in
+  // the area turned. In the area's coordinates.
+  // The app of the screen on show (Memos for the list and a memo), or -1.
+  int screenAppPrefs() const;
+  Refresh openAppPrefs(int app);
+  Refresh tapAppPrefs(int x, int y);
+  void drawAppPrefs(Surface& s) const;
+  Rect appPrefsRect() const;
+  int appPrefsLabelRight() const;
+  int appPrefsRowTop(int row) const;
+  Rect appPrefsOk() const;
+  Rect appPrefsCancel() const;
+  // The preference shown on row `row`: the spec's choices, in order.
+  int appPrefsRows(int rows[kMaxAppPrefs]) const;
+  // Takes `next` as every app's preferences: what changed is saved, and
+  // the screen is laid out again for it (a memo keeps its first line and
+  // the cursor's line in view; the list keeps its first memo, or goes to
+  // its top for a new order). False when nothing changed.
+  bool changeAppPrefs(const AppPrefs& next, const char* why);
+  // Memos' preferences.
+  MemoFont memoFont() const;
+  MemoSort memoSort() const;
+  const MemoType& memoType() const;
+  int memoRowH() const;
 
   // Holds the screen as `o` (Preferences or the Rotation action), keeping
   // the screen as it was: the same app and page contents, the first item,
@@ -502,6 +553,12 @@ class App {
   int sleepBattery_ = -1;
   bool sleepLowBattery_ = false;
 
+  AppPrefs appPrefs_;
+  uint32_t appPrefsChanged_ = 0;
+  int memosPrefs_ = -1;  // Memos' place in appPrefs_
+  int prefsApp_ = -1;    // the dialog's app, while open
+  std::vector<uint32_t> prefsDraft_;  // its values, until OK
+
   int pressedCell_ = -1;  // launcher cell shown inverted, opening next
   int closesSinceFull_ = 0;  // overlays closed since the last full refresh (boot is one)
 
@@ -524,6 +581,7 @@ class App {
   mutable std::vector<TextLine> lines_;  // draft_ wrapped, by wrapDraft()
   mutable std::string wrapped_;          // the text lines_ was wrapped from
   mutable int wrappedWidth_ = 0;         // and the width it was wrapped to
+  mutable const Font* wrappedFont_ = nullptr;  // and the font
   mutable bool wrapValid_ = false;
   mutable char memoTitle_[24] = "";
   // Which editor row has changed since the last draw: -2 none, -1 more than

@@ -26,7 +26,7 @@ person has seen what they will do and said yes.
 | The bench | `src/store/bench.h` | The measurement, run over serial. |
 | Memos on it | `src/ui/memos.h` | `MemoBook`, and moving the old memo files in. |
 | Preferences > Storage | `src/ui/app.cpp` (`drawStorage`, `drawSnapshots`, `followOp`), `src/ui/storage.h` | Each app's records, the card copy's state, the newest snapshot; Import, Restore, Eject and Use card. |
-| The settings file | `src/ui/settings.h` (`settingsText`, `applySettingsText`) | |
+| The settings file | `src/ui/settings.h` (`settingsText`, `applySettingsText`), `src/ui/app_prefs.h` (`appPrefsText`, `applyAppPrefsText`), `App::settingsFileText()` | The device's settings, then each app's own preferences. |
 | Tests | `test/host/test_store.cpp`, `test_backups.cpp`, `test_store_memory.cpp`, `test_ui.cpp`, `sim/scenarios/ui-card-copy-*.txt`, `ui-backups-*.txt`, `ui-migrate.txt`, `ui-bench.txt` | |
 
 Everything in `src/store/` but the worker's task is plain C++, and runs in
@@ -366,7 +366,19 @@ label-rendering: Standard
 keyboard-layout: QWERTY
 lowercase-letters: Off
 orientation: Upright
+light: Off
+light-brightness: 3
+light-warmth: Neutral
+memos-font: Medium
+memos-sort-by: Created
 ```
+
+After the device's settings come each app's own preferences
+(`src/ui/app_prefs.h`), one `<app>-<key>: <choice>` line each, in the
+words its Preferences dialog shows: Memos' Font and Sort by. An app's
+state (an `Unsaved` spec) is never written here. Since the file is part of
+the snapshot's state hash, a change of an app's preferences alone is
+enough for a new snapshot.
 
 The clock is not in it: restoring settings never sets the clock back. A
 restored orientation turns the screen as choosing it in Preferences does.
@@ -488,8 +500,11 @@ Preferences > Storage, Restore….
    just taken holds them. All in one write.
 6. **The settings,** only with the checkbox ticked: each line of the
    snapshot's settings.txt is applied, and saved as any change to
-   Preferences is. Buttons that would leave no control with Home are not
-   applied. The clock is not touched.
+   Preferences is, each app's preferences included (saved under their
+   own keys, `ui: restore settings changed=... app_prefs_changed=...`). A
+   snapshot from before app preferences leaves them as they are. Buttons
+   that would leave no control with Home are not applied. The clock is
+   not touched.
 7. **It says what happened:** "1 changed, 1 back, 1 removed. Snapshot 0013
    has the memos as they were." The card copy then writes the memos'
    files and removes the removed ones' in the background.

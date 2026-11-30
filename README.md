@@ -8,7 +8,8 @@ The current stage is v0.2, the shell: a Palm-style launcher, the
 configurable device bar and the menus every screen shares, and a
 Preferences app, built from the project's Figma design
 ([docs/launcher.md](docs/launcher.md)). Memos is the first real app: memos
-typed on a docked on-screen keyboard ([docs/memos.md](docs/memos.md)),
+typed on a docked on-screen keyboard, with its own Preferences (Font and
+Sort by) as Palm apps had ([docs/memos.md](docs/memos.md)),
 kept in the record store every app will use: one file per app in the
 device's flash, and a plain-text copy of every record on the microSD card
 that any computer can read, with snapshots of the store on the card,

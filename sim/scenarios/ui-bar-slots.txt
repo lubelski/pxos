@@ -51,13 +51,16 @@
 0:WAIT:^ui: flick slot=6 start=440,760 end=440,760 dy=0 ms=80 result=none reason=short
 200:FLICK:440,780,440,700,900
 0:WAIT:^ui: flick slot=6 .* result=none reason=slow
-# Four slots: Preferences from the Options menu, then Bar slots, "4".
-200:TAP:40,760
-0:WAIT:^ui: shown screen=memo:3/9 .*overlay=menu .*n=16 
-200:TAP:338,26
+# Four slots: Preferences from the launcher's Options menu (a memo's
+# Options > Preferences… opens Memos' own dialog), then Bar slots, "4".
+200:HOME
+0:WAIT:^ui: shown screen=launcher .*refresh=full 
+200:TAP:30,20
+0:WAIT:^ui: menu open title=App
+200:TAP:150,26
 0:WAIT:^ui: menu open title=Options
-200:TAP:338,90
-0:WAIT:^ui: shown screen=prefs:general .*refresh=full 
+200:TAP:180,90
+0:WAIT:^ui: shown screen=prefs:general 
 200:TAP:420,26
 0:WAIT:^ui: popup open kind=prefs_panel
 700:TAP:400,95

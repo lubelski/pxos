@@ -214,6 +214,9 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //   light-brightness: 3
 //   light-warmth: Neutral
 // The clock is left out: a restore does not set it back.
+// Each app's own preferences follow, one "<app>-<key>: <choice>" line each
+// (app_prefs.h, appPrefsText).
+constexpr const char* kSettingsFirstLine = "x4-pro-organizer settings";
 std::string settingsText(const Settings& s);
 // Applies such a text to `s`: each line with a key and a value it knows;
 // anything else is left as `s` has it. Buttons that would leave no control

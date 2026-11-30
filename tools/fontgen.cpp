@@ -67,6 +67,14 @@ const Spec kUiSpecs[] = {
     {"kMedium24", "Inter-Medium.ttf", 24, nullptr},    // keyboard keys
     {"kSemiBold18", "Inter-SemiBold.ttf", 18, " #+0123=ABC"},  // the layout keys: 123, ABC, #+= (in code order)
     {"kBold38Question", "Inter-Bold.ttf", 38, "?"},    // the Delete alert's question icon
+    // Memos > Options > Preferences > Font: Small and Large beside Medium
+    // (kRegular26 for the text, kMedium26 and kBold26 for the list). Small's
+    // text is kRegular20.
+    {"kRegular32", "Inter-Regular.ttf", 32, nullptr},       // memo text, Large
+    {"kMedium20", "Inter-Medium.ttf", 20, nullptr},         // memo list, Small
+    {"kMedium32", "Inter-Medium.ttf", 32, nullptr},         // memo list, Large
+    {"kBold20Digits", "Inter-Bold.ttf", 20, ".0123456789"},  // memo list numbers, Small (in code order)
+    {"kBold32Digits", "Inter-Bold.ttf", 32, ".0123456789"},  // memo list numbers, Large (in code order)
 };
 
 // The launcher label options: every size, weight and rasterization the Text

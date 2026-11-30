@@ -2167,3 +2167,157 @@ Verified offline on this branch:
 
 Believed, needs the device: that the arrows read as meant at the bar's
 size, and that the turn the Rotation arrow shows matches the hand.
+
+## 2026-11-30: Each app's own preferences, and Memos' Font and Sort by (branch `opus/memos-preferences`)
+
+Goal: Memos > Options > Preferences opened the device's Preferences app,
+which was wrong. On Palm OS an app's Options menu opened that app's own
+small preferences dialog, and the system Preferences opened from the
+launcher. This builds the mechanism for an app's own preferences and
+gives Memos a Palm-style dialog with Font (three sizes) and Sort by.
+
+**Decision: a mechanism keyed by app, declared by each app, as Palm's
+`PrefGetAppPreferences` was.** `src/ui/app_prefs.h`: an app declares an
+`AppPrefsSpec`, its name, a version and its preferences, each a choice
+among named words (or a number). From that one declaration come its
+stored form, its lines in a snapshot's settings.txt, and its Preferences
+dialog, a picker row per choice with OK and Cancel. A second app adds its
+spec to `kAppPrefsSpecs` in `app.cpp` and changes nothing else. Saved
+records are versioned: none saved, damaged, or of a version this build
+does not know load the defaults; a preference added at the end of a spec
+needs no new version, since a shorter record loads with it at its default.
+
+**Decision: in NVS beside the settings, one record per app (`ap-memos`),
+not inside the settings record and not in the record store.** The
+settings record has one fixed format with a history of versions; putting
+Memos' choices in it would make every app's new preference a new settings
+format, and a damaged app record would cost the device's settings. The
+record store is for records the card copies and Import reads; preferences
+are not records. NVS is where the device's settings already live, is
+read before the first screen, and survives a restart and a reformat of
+the data partition. The settings record's format does not change, so
+saved settings load as before.
+
+**Decision: in snapshots as lines of settings.txt, not a file of their
+own.** `App::settingsFileText()` is the device's settings followed by
+`memos-font: Medium` and `memos-sort-by: Created`, so a computer reads
+them, Restore's "Restore settings too" brings them back with the
+settings (`applyAppPrefsText`), and a change of them alone makes a new
+snapshot (the file is in the snapshot's state hash). Nothing in
+`src/store/` changed: the snapshot already took the settings file's text
+from a function the firmware gives it. An app's name must not begin a
+device setting's key; a test checks the list.
+
+**Decision: room for an app's state beside its preferences.** Palm kept
+two kinds, saved (backed up) and unsaved, which apps used for where the
+person was. A spec has a kind: `Saved` (the default) or `Unsaved`. An
+unsaved spec is kept under `as-<app>`, never written to settings.txt or
+applied by Restore, never shown in a dialog, and lost harmlessly (a
+missing or damaged record is the defaults). Its values can be numbers (4
+bytes each), such as a memo's id. Nothing uses it yet; a later "reopens
+where you left it" change declares, say, `kMemosState = {"memos",
+nullptr, 1, {memo id, page, line}, 3, AppPrefsKind::Unsaved}`, adds it
+to `kAppPrefsSpecs`, and reads and writes it with `AppPrefs::get` and
+`set`; the firmware already loads and saves every spec in the list.
+
+**Decision: the Font sizes.** Small is Inter Regular 20 (the alert body's
+font, already in flash) and Large Inter Regular 32 (new), around Medium's
+26. Each line is twice the font's size apart: 40, 52 and 64 px. Small's
+and Large's pitches are multiples of 8 and the first line is at y 80, so
+every line's band for a line refresh starts 8 px above it on a multiple
+of 8: 40 px tall at Small (the pitch) and 56 at Large, each holding the
+text, its descenders, the cursor and the dotted rule. Medium keeps its
+52 px pitch and 56 px band exactly as before. At Small, the keyboard's
+six lines become eight, which is `EditorView`'s limit, so no change was
+needed there. The list follows the size: titles in Inter Medium 20, 26 or
+32 (20 and 32 new), numbers in Inter Bold (digit-only subsets at 20 and
+32), rows of 48, 62 and 72 px.
+
+| Font | Lines a page: upright, keyboard, turned | Characters a line: upright, turned, beside the strip | List rows a page: upright, keyboard or turned |
+|---|---|---|---|
+| Small | 14, 8, 8 | 45, 70, 41 | 12, 7 |
+| Medium | 11, 6, 6 | 33, 55, 33 | 9, 5 |
+| Large | 9, 5, 5 | 27, 41, 25 | 8, 4 |
+
+Characters a line are an average over English prose wrapped with
+`wrapText` at each width.
+
+**Decision: Sort by Created, Title and Last edited.** Created is the order
+before this (the store's). Title is the first line, A to Z, ignoring
+case, stable for equal titles. Last edited orders by the record's `seq`,
+the store's count of changes, newest first, never by the clock.
+`MemoBook` keeps the list's order as a table of the collection's
+indexes, made again when the collection's `changes()` or count moves, so
+an Import or a Restore reorders it too; every index the App uses is a
+place in that order. Palm's Manual order was not built.
+
+**Change: an app with no preferences of its own has no Preferences item.**
+The placeholder apps' and Restore's list's Options menu holds About only
+(design axiom 1: no item that sends a person somewhere unexpected). The
+launcher's Options > Preferences opens the Preferences app, as before.
+Memos' item is "Preferences…", with an ellipsis, since it opens a
+dialog.
+
+**Change: the dialog.** 464 px wide, bottom-anchored upright as Set Time
+is, 8 px above the keyboard's rule when it is open, centered in the area
+turned (beside the strip when it is open). A picker's list opens over the
+dialog, which stays under it, and is kept above the keyboard; a tap
+outside the list goes back to the dialog; turning closes the list and
+keeps the dialog. OK applies the dialog's copy, laying the screen out
+again (a memo keeps its first line and, typing, the cursor's line; the
+list keeps its first memo, or goes to its top for a new order); Cancel,
+Home and sleep drop it.
+
+**Change: `scripts/draw_bench.sh` builds again** (it had lost the
+snapshot, Import and backups sources), and times each font size.
+
+**Timings.** Draw times on the host (`scripts/draw_bench.sh`, mono, -Os;
+not device times, and the simulator's clock is virtual, so its `draw_ms`
+is 0). `main` is one run before this change; the branch, two runs.
+
+| | `main` (Medium) | Small | Medium | Large |
+|---|---|---|---|---|
+| Memos list, upright | 98 us | 93 us | 102 to 104 us | 118 us |
+| Memo read, upright | 115 us | 114 us | 118 to 120 us | 127 to 128 us |
+| Memo with the keyboard, upright | 162 us | 160 to 161 us | 163 to 166 us | 164 to 165 us |
+| Keypress: tap, draw and present, upright | 19.5 us | 15.4 to 15.6 us | 19.5 to 20.1 us | 20.4 us |
+| Memo read, turned | 117 us | 116 us | 120 to 121 us | 125 us |
+| Memo with the strip, turned | 170 us | 166 us | 172 us | 171 us |
+| Keypress, turned | 18.2 us | 15.6 us | 19.5 to 19.9 us | 20.6 us |
+
+A keypress costs about the same at every size; Small's band is smaller.
+
+**Cost.** Static RAM 46,980 bytes and flash 1,123,463 bytes (46,900 and
+1,059,091 on `main`). Nearly all of the 64 KB is the five new fonts.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_ui` adds: app preferences (defaults, save and load, two apps side
+  by side, an unknown version, a damaged, shorter and longer record, a
+  choice out of range, numbers, the settings.txt lines and their
+  application, state left out of both, no clash with the device's keys);
+  each sort order in `MemoBook`, with a memo edited after it was made, a
+  restart, and a change made in the collection itself; the dialog's OK,
+  Cancel, a picker's list and a tap outside it, Home, and nothing saved
+  for an OK that changes nothing; the Options menus of Memos, a memo, the
+  launcher and a placeholder app; each font size upright and turned
+  (pages matching `wrapText` at the width, a word typed until it wraps,
+  every line draw equal to a whole draw, the band on multiples of 8, a
+  tap on a row); a font change with the keyboard open keeping the
+  cursor's line in view; each list order in the App, a new memo first
+  under Last edited; the preferences in a snapshot's settings.txt and
+  back through Restore with "Restore settings too", and not without it;
+  the dialog turned and beside the strip.
+- `./scripts/sim_test.sh`: every case passes. New: `ui-memo-prefs` in
+  Mono, Gray4 and the windowed build (line refreshes as 56 and 40 px
+  windows); four of its screens equal the host renders. `ui-refresh` and
+  `ui-bar-slots` follow the new menus.
+- `./scripts/build.sh` builds.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that Small (20 px) is legible on the glass
+and Large reads as a real step up; that the windowed and full-screen line
+refreshes look the same at each size; that NVS keeps `ap-memos` across a
+restart (the simulator's NVS lasts one run).

@@ -14,7 +14,8 @@ row 1b for the docked keyboard, rows 3 and 4 for Memos. Stroke input (row
 | The screens | `src/ui/app.cpp` | The list, a memo to read, the editor, the Delete alert, and what each tap does. |
 | Keyboard | `src/ui/keyboard.h` | The layouts (letters in QWERTY or A to Z, numbers, symbols), where each key is, which key a tap hits, shift, and drawing; and the turned strip's. |
 | Text | `src/ui/text.h` | Wrapping a memo into lines, and between a tap's position and a byte offset. |
-| Memos | `src/ui/memos.h` | `MemoBook`: memos as records in the record store's `memos` collection, the placeholder memos, and moving the old memo files in. |
+| Memos | `src/ui/memos.h` | `MemoBook`: memos as records in the record store's `memos` collection, the list's order (Sort by), the placeholder memos, and moving the old memo files in. Memos' preferences (`kMemosPrefs`). |
+| App preferences | `src/ui/app_prefs.h` | Each app's own preferences, Palm-style: the stored form, the snapshot lines, and (in `app.cpp`) the dialog built from them. |
 | The record store | `src/store/` | One file per app in flash, and a plain-text copy of every record on the card ([storage.md](storage.md)). |
 | Old memo files | `src/ui/records.h`, `src/main.cpp` (`LegacyMemoFiles`) | The old format's folder, read once to move memos into the store. |
 | Flash | `src/main.cpp`, `src/storage/data_mount.h` | Mounting the data partition under the never-format rule, the store's files, the input queue, and how a line refresh reaches the panel. |
@@ -25,16 +26,18 @@ simulator unchanged.
 ## What it does
 
 - **The list.** Each memo's first line is its title, cut with an ellipsis
-  to fit, numbered, 9 to a page. New is under the rows. The title picker
+  to fit, numbered, 9 to a page at the Medium font (see
+  [Preferences](#preferences)), in the order Sort by sets. New is under the rows. The title picker
   shows only "All": there are no categories yet. With the keyboard open
   (the Keyboard control opens it on any screen, see
   [launcher.md](launcher.md#the-keyboard-on-every-screen)), the list shows
   5 rows a page with New where a memo's Done is, and **typing starts a new
   memo** with what was typed, as Palm's Memo Pad did.
-- **Reading.** A memo fills the screen on dotted rules, 11 lines, with Done
-  and Details… at the bottom. Up and Down (the device bar's, the side
-  buttons', or the scroll bar's arrows) turn a page of 10 lines, so the last
-  line of a page shows again at the top of the next.
+- **Reading.** A memo fills the screen on dotted rules, 11 lines at the
+  Medium font, with Done and Details… at the bottom. Up and Down (the device
+  bar's, the side buttons', or the scroll bar's arrows) turn a page of a
+  line less (10), so the last line of a page shows again at the top of the
+  next.
 - **Done** in the memo's button row saves the memo and goes back to the
   list, on the memo's page, whether the keyboard is up or not, as Palm's
   Memo Pad did. Saving writes only when the text changed.
@@ -99,14 +102,74 @@ simulator unchanged.
 - **Delete Memo…** opens an alert, not a menu: a question mark, "Delete this
   memo? It cannot be undone.", Delete as the main button and Cancel beside
   it. Delete removes the memo's record and goes back to the list.
-- **Leaving a memo** another way (Home, Options > Preferences, New Memo)
-  saves it first, and throws it away if empty.
+- **Leaving a memo** another way (Home, New Memo) saves it first, and
+  throws it away if empty. Options > Preferences… does not leave it: its
+  dialog opens over the memo.
+- **Options** holds Preferences… and About. Preferences… opens Memos' own
+  dialog (below); the device's Preferences open from the launcher's
+  Options menu, as on Palm OS.
 - **Details…** opens "Not implemented". The design puts the category and
   Delete there; categories are dropped for now and Delete is in the menu.
 - **When a save fails** (the store is full or did not mount), the memo stays
   in memory, so nothing typed is lost before a restart, and an alert says
   "Not saved" (over the list after Done, over the memo after the Keyboard
   control).
+
+## Preferences
+
+Options > Preferences…, in the list or a memo, opens **Memos
+Preferences**, a dialog as Palm OS apps had their own: a title band, a
+picker row for each preference, and OK and Cancel. A choice changes the
+dialog's copy only; OK applies it and Cancel drops it, and so do Home and
+sleep. Until 2026-11-30 the item opened the device's Preferences app.
+
+![](screens/memos-prefs.png)
+
+- **Font:** the memo text's size, Small, Medium (the default, and the
+  only size before this) or Large, and the list's with it. Each line is
+  twice the font's size apart:
+
+  | Font | Text | Line pitch | Lines a page: upright, with the keyboard, turned | Characters a line: upright, turned, beside the strip | List rows: pitch, a page upright, with the keyboard or turned |
+  |---|---|---|---|---|---|
+  | Small | Inter Regular 20 | 40 px | 14, 8, 8 | 45, 70, 41 | 48 px, 12, 7 |
+  | Medium | Inter Regular 26 | 52 px | 11, 6, 6 | 33, 55, 33 | 62 px, 9, 5 |
+  | Large | Inter Regular 32 | 64 px | 9, 5, 5 | 27, 41, 25 | 72 px, 8, 4 |
+
+  Characters a line are an average over English prose wrapped at the
+  text's width (436 px upright, 676 turned, 424 beside the strip); a line
+  of capitals or `m`s holds fewer. The list's titles are Inter Medium and
+  its numbers Inter Bold at the same size (20, 26 or 32).
+  The sizes were picked so a keypress stays a line refresh: Small's and
+  Large's pitches are multiples of 8, so every line's band
+  (`cursorLineBand()`) starts 8 px above its line on a multiple of 8, and
+  is 40 px tall at Small and 56 at Large, holding the text, the cursor and
+  the dotted rule. Medium keeps its 52 px pitch and 56 px band unchanged.
+  The host tests check, at each size, upright and turned, that every line
+  draw equals a whole draw.
+- **Sort by:** the list's order. **Created**, the default, is the order
+  the memos were made, as before. **Title** is by the first line, A to Z,
+  ignoring case; memos with the same title keep the order they were made
+  in. **Last edited** puts the memo saved last first, by the store's own
+  count of changes, not by the clock, so a clock that is wrong reorders
+  nothing; an Import or a Restore counts as an edit. A new memo is
+  numbered where it will land: last, or first under Last edited. Palm's
+  Manual order (dragging memos into place) is not built.
+- **A change of font** with a memo open lays it out again: reading, its
+  first line stays on screen; typing, so does the cursor's line. The list
+  keeps its first memo on screen; a new order starts it at the top.
+- **With the keyboard open** the dialog sits above the keys; turned, it is
+  centered in the area, beside the strip when that is open. A picker's
+  list stays above the keyboard too.
+- **Where they are kept:** under their own key in the device's NVS,
+  `ap-memos`, beside the settings, and in every snapshot's settings.txt as
+  `memos-font` and `memos-sort-by`, which Restore's "Restore settings too"
+  brings back ([storage.md](storage.md#snapshots)). The mechanism is in
+  `src/ui/app_prefs.h`: any app can declare its own the same way.
+
+Left out from Palm's Memo Pad: Manual sort, and its Font dialog's three
+typefaces (the remaster has one typeface, Inter, at three sizes). Memo
+Pad's other Options (Phone Lookup, Beam, Security) have nothing to work
+with here yet.
 
 ## Refresh and taps
 
@@ -126,8 +189,8 @@ that is:
 - `X4_UI_LINE_REFRESH_WINDOW=0` (default): a fast refresh of the whole
   screen, known to work.
 - `X4_UI_LINE_REFRESH_WINDOW=1`: FreeInk's `displayWindow()` on the line's
-  band, 480 x 56 px, its top and bottom on multiples of 8 (portrait y is
-  the panel's native x). The refresh probe found it saves only about 40 ms
+  band, 480 x 56 px (40 at the Small font), its top and bottom on
+  multiples of 8 (portrait y is the panel's native x). The refresh probe found it saves only about 40 ms
   on this panel, so it stays off.
 
 **Drawing a keypress.** Whatever the refresh, a keypress on the cursor's
@@ -248,7 +311,7 @@ device.
 types ASCII), its title is the first line, and it has no fields of its own
 yet (record version 1). Its id is 8 random hex digits; memos moved in from
 the old files keep their old numbers ("00000001"). Memos are listed in the
-order they were made. A save on Done, on leaving a memo, on a delete and
+order Sort by sets: by default, the order they were made. A save on Done, on leaving a memo, on a delete and
 before sleep appends the memo to the file; nothing is written while typing.
 The log names memos by id: `ui: memo saved id=3f9a0c12 index=10 ...`.
 
@@ -326,6 +389,17 @@ format any more.
 - Categories, Details and the stroke input are not built.
 
 ## What to try on the device
+
+- Memos > Options > Preferences…: the dialog, upright, turned and with the
+  keyboard open. Font Small and Large: whether each reads well on the
+  glass, whether Small is too small and Large too large, and whether a
+  keypress is still one line's refresh (`ui: shown ... refresh=line
+  drawn=line` in the log). Sort by each order. OK logs `ui: app prefs
+  app=memos font=... sort-by=... why=ok` and `ui: app prefs saved
+  app=memos key=ap-memos bytes=12 ok=1`; after a restart the boot logs
+  `ui: app prefs load app=memos key=ap-memos bytes=12 result=loaded` and
+  the list keeps its size and order.
+- A placeholder app's Options menu holds About only.
 
 - Boot: the `ui: storage`, `ui: store load`, `ui: memos migrate` and `ui:
   memos` lines. Say whether the partition was formatted, the `blank_check`

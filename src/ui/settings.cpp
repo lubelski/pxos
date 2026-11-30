@@ -410,7 +410,6 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
 
 namespace {
 
-constexpr const char* kSettingsFirstLine = "x4-pro-organizer settings";
 constexpr const char* kControlKeys[kControlCount] = {"left-button", "right-button", "bar-slot-1",
                                                      "bar-slot-2",  "bar-slot-3",   "bar-slot-4",
                                                      "bar-slot-5",  "bar-slot-6",   "bottom-button"};
