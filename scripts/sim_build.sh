@@ -3,13 +3,15 @@
 # the system C++ compiler against the host stand-ins in sim/include/ and
 # FreeInk's real BoardConfig.h and GrayscaleCapabilities.h. Writes five
 # runners to .pio/sim/:
-#   x4sim         the organizer (src/main.cpp, src/ui/) as the firmware builds it:
-#                 Mono, blocking refreshes, keypresses shown with a fast refresh
-#   x4sim-gray    the same, built with -DX4_UI_RENDER_GRAY=1 (Gray4)
-#   x4sim-async   built with -DX4_UI_ASYNC_REFRESH=1: refreshes run in the
-#                 background and taps made meanwhile are queued
-#   x4sim-window  built with -DX4_UI_LINE_REFRESH_WINDOW=1: a keypress that
-#                 changes one line refreshes only that line's band
+#   x4sim           the organizer (src/main.cpp, src/ui/) as the firmware builds
+#                   it: Mono, refreshes in the background with taps queued and
+#                   drawn meanwhile, keypresses shown with a fast refresh
+#   x4sim-gray      the same, built with -DX4_UI_RENDER_GRAY=1 (Gray4, which
+#                   always refreshes blocking)
+#   x4sim-blocking  built with -DX4_UI_ASYNC_REFRESH=0: every refresh blocks,
+#                   and taps that start during one are merged or lost
+#   x4sim-window    built with -DX4_UI_LINE_REFRESH_WINDOW=1: a keypress that
+#                   changes one line refreshes only that line's band
 #   x4sim-probe   the portrait touch probe (src/probe/probe_main.cpp)
 # Never talks to a device.
 set -eu
@@ -40,7 +42,7 @@ UI="$OBJ/src_ui_app.cpp.o $OBJ/src_ui_chrome.cpp.o $OBJ/src_ui_fonts.cpp.o $OBJ/
 
 $CXX -o "$OUT/x4sim" src/main.cpp $SHARED $UI
 $CXX -DX4_UI_RENDER_GRAY=1 -o "$OUT/x4sim-gray" src/main.cpp $SHARED $UI
-$CXX -DX4_UI_ASYNC_REFRESH=1 -o "$OUT/x4sim-async" src/main.cpp $SHARED $UI
+$CXX -DX4_UI_ASYNC_REFRESH=0 -o "$OUT/x4sim-blocking" src/main.cpp $SHARED $UI
 $CXX -DX4_UI_LINE_REFRESH_WINDOW=1 -o "$OUT/x4sim-window" src/main.cpp $SHARED $UI
 $CXX -o "$OUT/x4sim-probe" src/probe/probe_main.cpp $SHARED
-echo "built $OUT/x4sim $OUT/x4sim-gray $OUT/x4sim-async $OUT/x4sim-window $OUT/x4sim-probe"
+echo "built $OUT/x4sim $OUT/x4sim-gray $OUT/x4sim-blocking $OUT/x4sim-window $OUT/x4sim-probe"

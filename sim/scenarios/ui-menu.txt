@@ -21,7 +21,7 @@
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=7 
 200:TAP:200,26
 0:WAIT:^ui: menu open title=Edit
-200:TAP:200,90
+700:TAP:200,90
 0:WAIT:^ui: menu item="Undo"
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=alert refresh=fast n=9 
 200:TAP:110,660
@@ -43,7 +43,7 @@
 0:SHOT:launcher-menu-app.png
 200:TAP:150,26
 0:WAIT:^ui: menu open title=Options
-200:TAP:180,90
+700:TAP:180,90
 0:WAIT:^ui: menu item="Preferences"
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=16 
 0:QUIT

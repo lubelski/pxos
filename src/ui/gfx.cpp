@@ -81,63 +81,113 @@ uint8_t Surface::at(int x, int y) const {
   return px_[y * kScreenW + x];
 }
 
-void Surface::clear(uint8_t tone) { std::memset(px_, tone, static_cast<size_t>(kScreenW) * kScreenH); }
-
-void Surface::fill(const Rect& r, uint8_t tone) {
+void Surface::setClip(const Rect& r) {
   const int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0);
   const int x1 = std::min(r.right(), kScreenW), y1 = std::min(r.bottom(), kScreenH);
-  for (int y = y0; y < y1; ++y)
-    for (int x = x0; x < x1; ++x) px_[y * kScreenW + x] = tone;
+  clip_ = {x0, y0, std::max(x1 - x0, 0), std::max(y1 - y0, 0)};
+}
+
+void Surface::clear(uint8_t tone) {
+  if (clip_.x == 0 && clip_.y == 0 && clip_.w == kScreenW && clip_.h == kScreenH) {
+    std::memset(px_, tone, static_cast<size_t>(kScreenW) * kScreenH);
+    return;
+  }
+  fill(clip_, tone);
+}
+
+void Surface::fill(const Rect& r, uint8_t tone) {
+  const int x0 = std::max(r.x, clip_.x), y0 = std::max(r.y, clip_.y);
+  const int x1 = std::min(r.right(), clip_.right()), y1 = std::min(r.bottom(), clip_.bottom());
+  if (x0 >= x1) return;
+  for (int y = y0; y < y1; ++y) std::memset(px_ + y * kScreenW + x0, tone, static_cast<size_t>(x1 - x0));
 }
 
 void Surface::invert(const Rect& r) {
-  const int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0);
-  const int x1 = std::min(r.right(), kScreenW), y1 = std::min(r.bottom(), kScreenH);
+  const int x0 = std::max(r.x, clip_.x), y0 = std::max(r.y, clip_.y);
+  const int x1 = std::min(r.right(), clip_.right()), y1 = std::min(r.bottom(), clip_.bottom());
   for (int y = y0; y < y1; ++y)
     for (int x = x0; x < x1; ++x) px_[y * kScreenW + x] = static_cast<uint8_t>(255 - px_[y * kScreenW + x]);
 }
 
 void Surface::checker(const Rect& r, uint8_t a, uint8_t b) {
-  const int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0);
-  const int x1 = std::min(r.right(), kScreenW), y1 = std::min(r.bottom(), kScreenH);
+  const int x0 = std::max(r.x, clip_.x), y0 = std::max(r.y, clip_.y);
+  const int x1 = std::min(r.right(), clip_.right()), y1 = std::min(r.bottom(), clip_.bottom());
   for (int y = y0; y < y1; ++y)
     for (int x = x0; x < x1; ++x) px_[y * kScreenW + x] = ((x + y) & 1) ? b : a;
 }
 
 void Surface::checkerRoundRect(float x, float y, float w, float h, float r, uint8_t a, uint8_t b) {
   const Corners c = Corners::all(r);
-  const int x0 = std::max(static_cast<int>(std::floor(x)), 0), y0 = std::max(static_cast<int>(std::floor(y)), 0);
-  const int x1 = std::min(static_cast<int>(std::ceil(x + w)), kScreenW);
-  const int y1 = std::min(static_cast<int>(std::ceil(y + h)), kScreenH);
+  const int x0 = std::max(static_cast<int>(std::floor(x)), clip_.x);
+  const int y0 = std::max(static_cast<int>(std::floor(y)), clip_.y);
+  const int x1 = std::min(static_cast<int>(std::ceil(x + w)), clip_.right());
+  const int y1 = std::min(static_cast<int>(std::ceil(y + h)), clip_.bottom());
   for (int py = y0; py < y1; ++py)
     for (int px = x0; px < x1; ++px)
       if (roundRectDist(px + 0.5f, py + 0.5f, x, y, w, h, c) <= 0) px_[py * kScreenW + px] = ((px + py) & 1) ? b : a;
 }
 
+namespace {
+
+// A pixel of tone p, covered `cov` (0 < cov < 1) by `tone`. One function,
+// never inlined, so that blend() and the glyph table below compute every
+// value with the same instructions and agree to the bit.
+__attribute__((noinline)) uint8_t mix(int p, int tone, float cov) {
+  return static_cast<uint8_t>(std::lround(p + (tone - p) * cov));
+}
+
+// What a glyph's coverage levels (1..15 of 15) make of each tone under them,
+// for one ink tone: blend()'s results, worked out once per ink tone instead
+// of once per pixel. Text is nearly all in black or white.
+struct GlyphTable {
+  int tone = -1;
+  uint8_t out[16][256];
+  const uint8_t (&forTone(uint8_t t))[16][256] {
+    if (tone != t) {
+      for (int q = 1; q < 16; ++q)
+        for (int p = 0; p < 256; ++p) out[q][p] = q == 15 ? t : mix(p, t, q / 15.0f);
+      tone = t;
+    }
+    return out;
+  }
+};
+GlyphTable glyphTable;
+
+}  // namespace
+
 void Surface::blend(int x, int y, uint8_t tone, float cov) {
-  if (cov <= 0 || x < 0 || y < 0 || x >= kScreenW || y >= kScreenH) return;
+  if (cov <= 0 || !clip_.contains(x, y)) return;
   uint8_t& p = px_[y * kScreenW + x];
   if (cov >= 1) {
     p = tone;
     return;
   }
-  p = static_cast<uint8_t>(std::lround(p + (static_cast<int>(tone) - p) * cov));
+  p = mix(p, tone, cov);
 }
 
 template <typename Coverage>
 void Surface::paint(float fx0, float fy0, float fx1, float fy1, uint8_t tone, Coverage cov, Core core) {
-  const int x0 = std::max(static_cast<int>(std::floor(fx0)) - 1, 0);
-  const int y0 = std::max(static_cast<int>(std::floor(fy0)) - 1, 0);
-  const int x1 = std::min(static_cast<int>(std::ceil(fx1)) + 1, kScreenW);
-  const int y1 = std::min(static_cast<int>(std::ceil(fy1)) + 1, kScreenH);
+  const int x0 = std::max(static_cast<int>(std::floor(fx0)) - 1, clip_.x);
+  const int y0 = std::max(static_cast<int>(std::floor(fy0)) - 1, clip_.y);
+  const int x1 = std::min(static_cast<int>(std::ceil(fx1)) + 1, clip_.right());
+  const int y1 = std::min(static_cast<int>(std::ceil(fy1)) + 1, clip_.bottom());
+  if (x0 >= x1 || y0 >= y1) return;
   // The core's pixels are not evaluated: a solid core is set to the tone, a
   // hollow one left alone. Callers pass a core only where the coverage
   // there is 1 (solid) or 0 (hollow), so the result is the same, faster.
-  const int cx0 = std::max(core.x0, x0), cx1 = std::min(core.x1, x1);
-  const int cy0 = std::max(core.y0, y0), cy1 = std::min(core.y1, y1);
-  const bool hasCore = core.kind != CoreKind::None && cx0 < cx1 && cy0 < cy1;
   for (int y = y0; y < y1; ++y) {
-    if (!hasCore || y < cy0 || y >= cy1) {
+    // This row's span of the core: the wide box's where it has one, which
+    // is the wider, else the tall box's.
+    const Box* b = nullptr;
+    if (core.kind != CoreKind::None) {
+      if (y >= core.wide.y0 && y < core.wide.y1) {
+        b = &core.wide;
+      } else if (y >= core.tall.y0 && y < core.tall.y1) {
+        b = &core.tall;
+      }
+    }
+    const int cx0 = b ? std::max(b->x0, x0) : x1, cx1 = b ? std::min(b->x1, x1) : x1;
+    if (cx0 >= cx1) {
       for (int x = x0; x < x1; ++x) blend(x, y, tone, cov(x + 0.5f, y + 0.5f));
       continue;
     }
@@ -149,14 +199,25 @@ void Surface::paint(float fx0, float fy0, float fx1, float fy1, uint8_t tone, Co
 
 namespace {
 
-// The whole pixels whose centers lie at least `inset` inside the box.
-Surface::Core coreOf(float x, float y, float w, float h, float inset, Surface::CoreKind kind) {
-  // A pixel px is inside when px + 0.5 >= x + inset and px + 0.5 <= x + w - inset.
-  const int cx0 = static_cast<int>(std::ceil(x + inset - 0.5f));
-  const int cx1 = static_cast<int>(std::floor(x + w - inset - 0.5f)) + 1;
-  const int cy0 = static_cast<int>(std::ceil(y + inset - 0.5f));
-  const int cy1 = static_cast<int>(std::floor(y + h - inset - 0.5f)) + 1;
-  return {cx0, cy0, cx1, cy1, kind};
+// The whole pixels whose centers lie at least `ix` inside the box's left
+// and right edges and `iy` inside its top and bottom.
+Surface::Box boxOf(float x, float y, float w, float h, float ix, float iy) {
+  // A pixel px is inside when px + 0.5 >= x + ix and px + 0.5 <= x + w - ix.
+  const int cx0 = static_cast<int>(std::ceil(x + ix - 0.5f));
+  const int cx1 = static_cast<int>(std::floor(x + w - ix - 0.5f)) + 1;
+  const int cy0 = static_cast<int>(std::ceil(y + iy - 0.5f));
+  const int cy1 = static_cast<int>(std::floor(y + h - iy - 0.5f)) + 1;
+  return {cx0, cy0, cx1, cy1};
+}
+
+// A rounded rectangle's core, radius at most `r`. A pixel center at least
+// 1 px inside the straight edges and at least r + 1 from the corners along
+// the other axis is at least 1 px inside the shape (roundRectDist <= -1),
+// so its coverage is 1 with room to spare for rounding: the tall box is
+// r + 1 in from the sides and 1 from top and bottom, the wide box the other
+// way round.
+Surface::Core roundRectCore(float x, float y, float w, float h, float r, Surface::CoreKind kind) {
+  return {boxOf(x, y, w, h, r + 1, 1), boxOf(x, y, w, h, 1, r + 1), kind};
 }
 
 float maxRadius(Corners c, float w, float h) {
@@ -166,11 +227,9 @@ float maxRadius(Corners c, float w, float h) {
 }  // namespace
 
 void Surface::fillRoundRect(float x, float y, float w, float h, Corners r, uint8_t tone) {
-  // A pixel center at least (largest radius + 1) inside every edge is at
-  // least 1 px inside the shape: coverage 1.
   paint(x, y, x + w, y + h, tone,
         [&](float px, float py) { return clamp01(0.5f - roundRectDist(px, py, x, y, w, h, r)); },
-        coreOf(x, y, w, h, maxRadius(r, w, h) + 1, CoreKind::Solid));
+        roundRectCore(x, y, w, h, maxRadius(r, w, h), CoreKind::Solid));
 }
 
 void Surface::strokeRoundRect(float x, float y, float w, float h, Corners r, float t, uint8_t tone) {
@@ -184,7 +243,7 @@ void Surface::strokeRoundRect(float x, float y, float w, float h, Corners r, flo
         const float inner = clamp01(0.5f - roundRectDist(px, py, x + t, y + t, w - 2 * t, h - 2 * t, in));
         return outer * (1 - inner);
       },
-      coreOf(x + t, y + t, w - 2 * t, h - 2 * t, maxRadius(in, w - 2 * t, h - 2 * t) + 1, CoreKind::Hollow));
+      roundRectCore(x + t, y + t, w - 2 * t, h - 2 * t, maxRadius(in, w - 2 * t, h - 2 * t), CoreKind::Hollow));
 }
 
 void Surface::fillEllipse(float x, float y, float w, float h, uint8_t tone) {
@@ -248,9 +307,10 @@ void Surface::fillTriangle(float x0, float y0, float x1, float y1, float x2, flo
 
 void Surface::invertRoundRect(float x, float y, float w, float h, float r) {
   const Corners c = Corners::all(r);
-  const int x0 = std::max(static_cast<int>(std::floor(x)), 0), y0 = std::max(static_cast<int>(std::floor(y)), 0);
-  const int x1 = std::min(static_cast<int>(std::ceil(x + w)), kScreenW);
-  const int y1 = std::min(static_cast<int>(std::ceil(y + h)), kScreenH);
+  const int x0 = std::max(static_cast<int>(std::floor(x)), clip_.x);
+  const int y0 = std::max(static_cast<int>(std::floor(y)), clip_.y);
+  const int x1 = std::min(static_cast<int>(std::ceil(x + w)), clip_.right());
+  const int y1 = std::min(static_cast<int>(std::ceil(y + h)), clip_.bottom());
   for (int py = y0; py < y1; ++py)
     for (int px = x0; px < x1; ++px) {
       const float cov = clamp01(0.5f - roundRectDist(px + 0.5f, py + 0.5f, x, y, w, h, c));
@@ -308,15 +368,26 @@ int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone, in
     if (!first) pen += tracking * 64;
     first = false;
     const int gx = (pen + 32) / 64 + g->left, gy = baseline + g->top;
+    pen += g->advance;
+    // A glyph wholly outside the clip draws nothing.
+    if (gx >= clip_.right() || gy >= clip_.bottom() || gx + g->w <= clip_.x || gy + g->h <= clip_.y) continue;
     const int rowBytes = (g->w + 1) / 2;
     const uint8_t* bits = f.bits + g->offset;
-    for (int row = 0; row < g->h; ++row)
+    const uint8_t(&mixed)[16][256] = glyphTable.forTone(tone);
+    for (int row = 0; row < g->h; ++row) {
+      const int y = gy + row;
+      if (y < clip_.y || y >= clip_.bottom()) continue;
       for (int col = 0; col < g->w; ++col) {
+        const int x = gx + col;
+        if (x < clip_.x || x >= clip_.right()) continue;
         const uint8_t b = bits[row * rowBytes + col / 2];
         const int q = (col & 1) ? (b & 0x0F) : (b >> 4);
-        if (q) blend(gx + col, gy + row, tone, q / 15.0f);
+        if (q) {
+          uint8_t& p = px_[y * kScreenW + x];
+          p = mixed[q][p];
+        }
       }
-    pen += g->advance;
+    }
   }
   return (pen + 32) / 64;
 }
@@ -337,14 +408,24 @@ uint8_t quantize4(uint8_t t) {
 }
 
 void presentMono(const Surface& s, uint8_t* frame, int widthBytes) {
-  std::memset(frame, 0xFF, static_cast<size_t>(widthBytes) * kScreenW);
+  presentMono(s, frame, widthBytes, {0, 0, kScreenW, kScreenH});
+}
+
+void presentMono(const Surface& s, uint8_t* frame, int widthBytes, const Rect& area) {
+  // Panel byte (ny, nx / 8) holds portrait column x = 479 - ny, rows nx to
+  // nx + 7, MSB first. Each byte is built whole from eight rows read side by
+  // side, so the tones are read in order and every byte written once.
+  const int x0 = std::max(area.x, 0), x1 = std::min(area.right(), kScreenW);
+  const int b0 = std::max(area.y, 0) / 8, b1 = (std::min(area.bottom(), kScreenH) + 7) / 8;
   const uint8_t* p = s.pixels();
-  for (int y = 0; y < kScreenH; ++y)
-    for (int x = 0; x < kScreenW; ++x) {
-      if (p[y * kScreenW + x] >= 0x80) continue;
-      const int nx = y, ny = kScreenW - 1 - x;
-      frame[ny * widthBytes + nx / 8] &= static_cast<uint8_t>(~(0x80u >> (nx & 7)));
+  for (int b = b0; b < b1; ++b) {
+    const uint8_t* rows = p + static_cast<size_t>(b) * 8 * kScreenW;
+    for (int x = x0; x < x1; ++x) {
+      uint8_t byte = 0;
+      for (int k = 0; k < 8; ++k) byte = static_cast<uint8_t>(byte << 1 | (rows[k * kScreenW + x] >> 7));
+      frame[(kScreenW - 1 - x) * widthBytes + b] = byte;
     }
+  }
 }
 
 void presentGray(const Surface& s, uint8_t* base, uint8_t* lsb, uint8_t* msb, int widthBytes) {
