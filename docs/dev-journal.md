@@ -1093,3 +1093,64 @@ reads at 0x04 without its profile uploaded by this firmware; that the
 BM8563 answers and keeps time; that RTC memory keeps the record through
 deep sleep; the USB port's behavior in light sleep; the current in each
 stage, and whether GPIO1 should stay high in deep sleep.
+
+## 2026-11-29: Keyboard polish from the first trial (branch `opus/keyboard-polish`)
+
+Goal: four changes the owner asked for after typing on the device:
+standard-width A and L, icons on shift, space, return and delete, no shift
+lock, and a Preferences setting to show lowercase letters, off by default.
+How the keyboard behaves now is in [memos.md](memos.md).
+
+**Decision: a tap in the blank half key goes to the end key.** A and L were
+45 px boxes already; with no divider outside them they read as 76 px keys.
+They now have a divider where a neighbour's would be. The half key beyond
+is drawn blank, and `keyHit()` still sends a tap there to the nearest key,
+A or L, as phones do. Ignoring those taps was the other choice; it would
+turn a near miss at the screen's edge into nothing typed.
+
+**Decision: shift on is the inverted key, in both modes.** One capital was
+a gray key in Gray4 and a 3 px frame in Mono; caps lock was black. With
+caps lock gone, shift on takes the black key and a white arrow, the
+strongest of the three looks, and the same in both modes.
+
+**Decision: the icons are this project's own drawings,** a few 3 px strokes
+each in `icons.cpp`, centered on a pixel's center so their straight strokes
+cover whole pixels. No font glyphs are used. The SemiBold 18 font now holds
+only the layout keys' characters (`123`, `#+=`, `ABC`). The letters key
+reads `ABC` rather than `abc`, since the keys show capitals by default.
+
+**Decision: Keyboard is the last panel, after Storage,** not between Text
+and Storage. Storage's place in the picker is in its tests, its
+simulator cases and the sleep record's panel number, and another branch is
+changing Storage at the same time. Putting Keyboard last leaves all of
+that alone. Moving it up is a one-line change to the panel list and the
+coordinates of those tests.
+
+**Decision: settings format 4,** one byte more (31) for the setting. A
+format 3 record loads with it off.
+
+**Cost.** The organizer: static RAM 43,936 bytes, unchanged, and flash
+894,948 bytes, from 894,788.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New in
+  `test_ui`: the second row's geometry and the taps at its ends in all
+  three layouts; the end dividers drawn and the half keys blank; each icon
+  inked inside its key with a 4 px margin in Mono and Gray4, and the
+  inverted shift key with a white arrow; the letter keys under both
+  settings (Off draws the same keys with shift on or off, On with shift on
+  equals Off with shift on); shift once, then off, and tapped again to
+  cancel; Preferences > Keyboard, its popup, and a memo's keyboard after
+  it; settings format 4, a bad value rejected, format 3 loading with the
+  setting off.
+- `./scripts/sim_test.sh`: every case passes. New `ui-keyboard-options`
+  in Mono and Gray4, whose five screens equal the host renders byte for
+  byte.
+- `./scripts/build.sh` builds with no warnings from this project's code.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that the icons read at arm's length on the
+glass in Mono, that the end dividers make A and L look like the other keys,
+and that a tap just past A or L lands on them as intended.
