@@ -26,10 +26,8 @@ constexpr int kControlCount = 8;
 constexpr int kDeviceBarSlots = 5;
 const char* controlLabel(Control c);  // "Left button:", "Bar slot 1:"
 constexpr Control barSlot(int i) { return static_cast<Control>(static_cast<int>(Control::BarSlot1) + i); }
-// The device bar's slots and the bottom button share their actions: each
-// action other than Nothing sits in at most one of them. The side buttons
-// stand apart and may repeat one.
-constexpr bool sharesActions(Control c) { return c != Control::LeftButton && c != Control::RightButton; }
+// The side buttons name Up and Down "Page up" and "Page down".
+constexpr bool isSideButton(Control c) { return c == Control::LeftButton || c == Control::RightButton; }
 // The action's name on a control's row. The side buttons call Up and Down
 // "Page up" and "Page down", as in v0.1; every other name is the same.
 const char* controlActionName(Control c, ButtonAction a);
@@ -85,16 +83,22 @@ struct Settings {
   bool operator==(const Settings& o) const;
 };
 
-// Gives control `c` action `a`. On a control that shares actions, an action
-// already on another such control swaps with it, so each action other than
-// Nothing stays in one place. Returns false when `c` already had `a`.
-bool setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a);
+// Any control may take any action, and two controls may share one. The one
+// rule: Home stays on at least one control, so there is always a way back
+// to the launcher (owner's direction, 2026-11-29).
+enum class SetResult : uint8_t { Changed, Unchanged, KeepsHome };
+// Gives control `c` action `a`. Returns KeepsHome, changing nothing, when
+// that would take Home off the last control that has it.
+SetResult setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a);
+// True when at least one control has Home.
+bool hasHome(const ButtonAction buttons[kControlCount]);
 
 // The default clock: 2026-11-29 9:41 am, the time in the design.
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
-// Version 3 (v0.2) stores the eight controls of the Buttons panel. Older
+// Version 3 (v0.2) stores the eight controls of the Buttons panel. A record
+// with no Home on any control loads with Home on the bottom button. Older
 // records still decode:
 //   - version 2 (the Text panel, 26 bytes) and version 1 (v0.1, 22 bytes,
 //     default labels) stored four controls in v0.1's actions: Applications,
@@ -107,8 +111,7 @@ constexpr size_t kSettingsBytesV2 = kSettingsBytesV1 + kTextOptionCount;
 constexpr size_t kSettingsBytes = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 4;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
-// unknown format version, hold a value out of range, or (version 3) repeat
-// an action across the controls that share actions.
+// unknown format version, or hold a value out of range.
 bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 
 }  // namespace ui

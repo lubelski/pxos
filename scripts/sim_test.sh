@@ -5,6 +5,8 @@
 # argument):
 #   *.png, *.log      the touch probe's cases (x4sim-probe)
 #   mono/, gray4/     the organizer's cases in each render mode (x4sim, x4sim-gray)
+#   async/, window/   the organizer built with background refreshes, or with
+#                     windowed line refreshes (x4sim-async, x4sim-window)
 #   host/             the host tests' reference renders
 # Screens that have a host-test counterpart must match it byte for byte.
 # Headless: no window, no SDL. Never talks to a device.
@@ -124,49 +126,81 @@ for mode in mono gray4; do
   runin $mode $bin ui-prefs
   runin $mode $bin ui-text
   runin $mode $bin ui-refresh
-  runin $mode $bin ui-swap
+  runin $mode $bin ui-buttons
   runin $mode $bin ui-up-centered
+  runin $mode $bin ui-memo-edit
+  runin $mode $bin ui-memo-new-delete
   # Screens whose state matches a host-test render exactly.
-  for shot in launcher-page1 launcher-page2 memos memos-page2 memos-menu-record alert-delete-memo \
+  for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
               launcher-menu-app keyboard-box prefs-general set-time prefs-text text-size-popup \
               text-rendering-popup prefs-text-edited launcher-labels-16-semibold-wide-hinted \
-              button-popup button-popup-bottom prefs-buttons-up-centered \
-              memos-up-centered; do
+              button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \
+              memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
   done
   # After Default, the launcher is v0.1's, byte for byte.
   same "$mode/text-default-launcher.png" "ui-$mode-launcher-page1.png"
 done
 runin mono x4sim ui-tap-during-refresh
+# Late in ui-memo-new-delete, Gray4's longer refreshes have moved the clock
+# in the device bar on to 9:42, so these two are compared in Mono only.
+same mono/memo-menu-record.png ui-mono-memo-menu-record.png
+same mono/memo-delete-alert.png ui-mono-memo-delete-alert.png
+# Memos survive a restart: two runs on one simulated flash partition.
+rm -rf "$OUT/mono/flash"
+runin mono x4sim ui-memo-persist-1 --flash-dir "$OUT/mono/flash"
+runin mono x4sim ui-memo-persist-2 --flash-dir "$OUT/mono/flash"
+# Typing fast while the panel refreshes, blocking and in the background.
+runin mono x4sim ui-fast-typing
+runin async x4sim-async ui-fast-typing
+runin async x4sim-async ui-memo-edit
+runin window x4sim-window ui-memo-edit
 
 # A full refresh at boot, on leaving an app, and on every 5th closed menu,
 # popup or dialog since the last full one; one fast refresh per other
 # change; two for an app opened from its icon.
-count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=6$' 1
-count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=13$' 1
+count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7$' 1
+count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=14$' 1
 count mono/ui-keyboard.err 'quit full_refreshes=1 fast_refreshes=4$' 1
 count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13$' 1
 count mono/ui-text.err 'quit full_refreshes=4 fast_refreshes=18$' 1
 count mono/ui-refresh.err 'quit full_refreshes=4 fast_refreshes=15$' 1
-count mono/ui-swap.err 'quit full_refreshes=2 fast_refreshes=12$' 1
-count mono/ui-up-centered.err 'quit full_refreshes=2 fast_refreshes=12$' 1
+count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=19$' 1
+count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=19$' 1
+count mono/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=22$' 1
+count mono/ui-memo-new-delete.err 'quit full_refreshes=2 fast_refreshes=30$' 1
 # Gray4 shows each frame as a 1-bit base plus one 4-level pass.
-count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=6 gray_passes=8$' 1
+count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 gray_passes=9$' 1
 count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=13 gray_passes=15$' 1
 count gray4/ui-refresh.err 'quit full_refreshes=4 fast_refreshes=15 gray_passes=19$' 1
 # The simulator's build id is a fixed "sim".
 count mono/ui-launcher.log '^ui: boot board=xteink_x4_pro controller=6 promoted=1 panel=800x480 render=mono settings=defaults build="sim"$' 1
 count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="sim"$' 1
 # Three settings changes saved in ui-prefs, six in ui-text (four options,
-# Dark, Default), four in ui-swap, two in ui-up-centered, nothing elsewhere.
+# Dark, Default), five in ui-buttons, four in ui-up-centered, nothing
+# elsewhere. The refused change to the last Home saves nothing.
 count mono/ui-prefs.log '^ui: settings saved bytes=30 ok=1$' 3
 count mono/ui-text.log '^ui: settings saved bytes=30 ok=1$' 6
-count mono/ui-swap.log '^ui: settings saved bytes=30 ok=1$' 4
-count mono/ui-up-centered.log '^ui: settings saved bytes=30 ok=1$' 2
+count mono/ui-buttons.log '^ui: settings saved bytes=30 ok=1$' 5
+count mono/ui-up-centered.log '^ui: settings saved bytes=30 ok=1$' 4
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
-# A blank slot ignores taps: two bar taps on Nothing, no refresh after them.
-count mono/ui-swap.log '^ui: bar slot=[13] action="Nothing"$' 2
+count mono/ui-buttons.log '^ui: buttons keep_home control=7$' 1
+# A blank slot ignores taps: a bar tap on Nothing, no refresh after it.
+count mono/ui-buttons.log '^ui: bar slot=3 action="Nothing"$' 1
+# Reading saves nothing; each edit is one memo record written.
+count mono/ui-launcher.log '^ui: memo saved' 0
+count mono/ui-memo-edit.log '^ui: memo saved' 1
+count mono/ui-memo-edit.log 'refresh=line ' 6
+# The windowed runner shows those six as windowed refreshes, the rest fast.
+count window/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=16 window_refreshes=6$' 1
+# Fast typing: in the background every tap is kept; blocking, taps that
+# start during a refresh are lost (8 of 11 here).
+count async/ui-fast-typing.log '^ui: memo saved id=10 index=10 bytes=11 ok=1 text="hello world"$' 1
+count async/ui-fast-typing.log '^ui: kb key=' 11
+count mono/ui-fast-typing.log '^ui: kb key=' 3
+count mono/ui-fast-typing.log '^ui: memo saved id=10 index=10 bytes=3 ok=1 text="h d"$' 1
+count async/ui-memo-edit.log '^ui: memo saved id=1 index=1 bytes=107 ok=1 ' 1
 # A tap during a refresh is lost: 4 presses, 4 taps or ignores, 5 refreshes,
 # and no menu.
 count mono/ui-tap-during-refresh.log '^ui: (tap|ignored) ' 4

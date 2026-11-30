@@ -140,7 +140,7 @@ const char* buttonActionName(ButtonAction a) {
 }
 
 const char* controlActionName(Control c, ButtonAction a) {
-  if (!sharesActions(c)) {
+  if (isSideButton(c)) {
     if (a == ButtonAction::Up) return "Page up";
     if (a == ButtonAction::Down) return "Page down";
   }
@@ -169,16 +169,22 @@ const char* controlLabel(Control c) {
   return "?";
 }
 
-bool setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a) {
+bool hasHome(const ButtonAction buttons[kControlCount]) {
+  for (int k = 0; k < kControlCount; ++k)
+    if (buttons[k] == ButtonAction::Home) return true;
+  return false;
+}
+
+SetResult setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a) {
   const int ci = static_cast<int>(c);
+  if (buttons[ci] == a) return SetResult::Unchanged;
   const ButtonAction old = buttons[ci];
-  if (old == a) return false;
-  if (sharesActions(c) && a != ButtonAction::Nothing) {
-    for (int k = 0; k < kControlCount; ++k)
-      if (k != ci && sharesActions(static_cast<Control>(k)) && buttons[k] == a) buttons[k] = old;
-  }
   buttons[ci] = a;
-  return true;
+  if (old == ButtonAction::Home && !hasHome(buttons)) {
+    buttons[ci] = old;
+    return SetResult::KeepsHome;
+  }
+  return SetResult::Changed;
 }
 
 void formatAutoOff(int minutes, char* out, size_t len) {
@@ -234,6 +240,18 @@ constexpr int kOldActionCount = 4;
 constexpr ButtonAction kFromOldAction[kOldActionCount] = {ButtonAction::Home, ButtonAction::Menu, ButtonAction::Up,
                                                           ButtonAction::Down};
 
+// How v0.2 loaded an old record: the bottom button took the Home pad's
+// action, and the device bar slot that had it took the bottom button's
+// Home. v0.2's swap rule is gone, but old records load as they did.
+void swapIntoBar(ButtonAction buttons[kControlCount], ButtonAction a) {
+  const int bottom = static_cast<int>(Control::BottomButton);
+  for (int k = 0; k < kDeviceBarSlots; ++k) {
+    ButtonAction& slot = buttons[static_cast<int>(barSlot(k))];
+    if (slot == a) slot = buttons[bottom];
+  }
+  buttons[bottom] = a;
+}
+
 }  // namespace
 
 bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
@@ -255,16 +273,12 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   s.autoOffMinutes = in[i++];
   if (!validAutoOff(s.autoOffMinutes)) return false;
   if (v3) {
-    bool used[kButtonActionCount] = {};
     for (int c = 0; c < kControlCount; ++c) {
       if (in[i] >= kButtonActionCount) return false;
-      const auto a = static_cast<ButtonAction>(in[i++]);
-      if (sharesActions(static_cast<Control>(c)) && a != ButtonAction::Nothing) {
-        if (used[static_cast<int>(a)]) return false;
-        used[static_cast<int>(a)] = true;
-      }
-      s.buttons[c] = a;
+      s.buttons[c] = static_cast<ButtonAction>(in[i++]);
     }
+    // v0.2 let Home be dropped. Home now stays on at least one control.
+    if (!hasHome(s.buttons)) s.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Home;
   } else {
     // Left button, Right button, Home pad, Menu button, in v0.1's actions.
     ButtonAction old[4];
@@ -274,7 +288,7 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     }
     s.buttons[static_cast<int>(Control::LeftButton)] = old[0];
     s.buttons[static_cast<int>(Control::RightButton)] = old[1];
-    setControlAction(s.buttons, Control::BottomButton, old[2]);
+    swapIntoBar(s.buttons, old[2]);
   }
   if (!v1) {
     for (int o = 0; o < kTextOptionCount; ++o) {

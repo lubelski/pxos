@@ -1,0 +1,78 @@
+# Reading a memo and typing into it on the docked keyboard. Tapping the text
+# opens the keyboard with the cursor at the tap, a keypress that changes only
+# the cursor's line asks for a line refresh ("refresh=line"), shift, the
+# layout keys and return redraw more, fast. Done saves and gives the memo its
+# full height back. Run by x4sim, x4sim-gray and x4sim-window (which shows
+# the line refreshes as windowed refreshes of the line's band).
+0:WAIT:^ui: storage mount=ok formatted=1 memo_dir=1 
+0:WAIT:^ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos .*n=3 
+# The first memo, to read: its lines on dotted rules, Done and Details….
+200:TAP:200,94
+0:WAIT:^ui: memo open id=1 index=1 bytes=98
+0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=off refresh=fast n=4 
+0:SHOT:memo-read.png
+# A tap past the end of the last line: the keyboard, the cursor at the end.
+200:TAP:300,454
+0:WAIT:^ui: keyboard open cursor=98
+0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=letters refresh=fast n=5 
+0:SHOT:memo-keyboard.png
+# space, a, n, d: one line each.
+200:TAP:217,680
+0:WAIT:^ui: shown .*kb=letters refresh=line n=6 
+200:TAP:52,556
+0:WAIT:^ui: shown .*kb=letters refresh=line n=7 
+200:TAP:334,618
+0:WAIT:^ui: shown .*kb=letters refresh=line n=8 
+200:TAP:146,556
+0:WAIT:^ui: shown .*kb=letters refresh=line n=9 
+# Shift: one capital. The key changes too: fast.
+200:TAP:41,618
+0:WAIT:^ui: kb shift=letters-shift
+0:WAIT:^ui: shown .*kb=letters-shift refresh=fast n=10 
+0:SHOT:memo-keyboard-shift.png
+200:TAP:381,556
+0:WAIT:^ui: kb key=K
+0:WAIT:^ui: shown .*kb=letters refresh=fast n=11 
+# Numbers: 2. Then letters again, return, F (shift), i.
+200:TAP:51,680
+0:WAIT:^ui: shown .*kb=numbers refresh=fast n=12 
+0:SHOT:memo-keyboard-numbers.png
+200:TAP:75,494
+0:WAIT:^ui: kb key=2
+0:WAIT:^ui: shown .*kb=numbers refresh=line n=13 
+200:TAP:51,680
+0:WAIT:^ui: shown .*kb=letters refresh=fast n=14 
+200:TAP:430,680
+0:WAIT:^ui: kb key=return
+0:WAIT:^ui: shown .*refresh=fast n=15 
+200:TAP:41,618
+0:WAIT:^ui: shown .*kb=letters-shift refresh=fast n=16 
+200:TAP:193,556
+0:WAIT:^ui: shown .*kb=letters refresh=fast n=17 
+200:TAP:357,494
+0:WAIT:^ui: shown .*kb=letters refresh=line n=18 
+0:SHOT:memo-typed.png
+# Done saves, and the memo takes its full height again.
+200:TAP:80,426
+0:WAIT:^ui: keyboard close why=done
+0:WAIT:^ui: memo saved id=1 index=1 bytes=107 ok=1 
+0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=off refresh=fast n=19 
+0:SHOT:memo-after-edit.png
+# Done again: the list.
+200:TAP:80,676
+0:WAIT:^ui: memo close
+0:WAIT:^ui: shown screen=memos page=1/1 .*n=20 
+# In a memo the Keyboard slot opens the keyboard, the cursor at the end, and
+# closes it, saving nothing when nothing changed.
+200:TAP:200,94
+0:WAIT:^ui: memo open id=1 index=1 bytes=107
+200:TAP:144,760
+0:WAIT:^ui: keyboard open cursor=107
+0:WAIT:^ui: shown .*kb=letters refresh=fast n=22 
+200:TAP:144,760
+0:WAIT:^ui: keyboard close why=keyboard_button
+0:WAIT:^ui: shown .*kb=off refresh=fast n=23 
+0:QUIT

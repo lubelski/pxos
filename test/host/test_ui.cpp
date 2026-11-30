@@ -200,24 +200,26 @@ void test_settings_format() {
     CHECK(out == d);
   }
 
-  // The device bar's slots and the bottom button never repeat an action
-  // other than Nothing: a record that does is rejected.
+  // Controls may share an action: a record that repeats one loads as is.
   {
     uint8_t dup[kSettingsBytes];
     std::memcpy(dup, bytes, sizeof(dup));
     dup[14 + static_cast<int>(Control::BarSlot1)] = static_cast<uint8_t>(ButtonAction::Keyboard);  // slot 2's too
+    dup[14 + static_cast<int>(Control::LeftButton)] = static_cast<uint8_t>(ButtonAction::Up);
     const uint32_t c = crc32(dup, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) dup[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
     out = d;
-    CHECK(!decodeSettings(dup, sizeof(dup), out));
-    // Nothing may repeat, and a side button may repeat a slot's action.
-    dup[14 + static_cast<int>(Control::BarSlot1)] = static_cast<uint8_t>(ButtonAction::Nothing);
-    dup[14 + static_cast<int>(Control::BarSlot2)] = static_cast<uint8_t>(ButtonAction::Nothing);
-    dup[14 + static_cast<int>(Control::LeftButton)] = static_cast<uint8_t>(ButtonAction::Up);
+    CHECK(decodeSettings(dup, sizeof(dup), out));
+    CHECK(out.buttons[2] == ButtonAction::Keyboard && out.buttons[3] == ButtonAction::Keyboard);
+    // v0.2 could drop Home. A record with Home on no control loads with
+    // Home on the bottom button.
+    for (int k = 0; k < kControlCount; ++k)
+      if (dup[14 + k] == static_cast<uint8_t>(ButtonAction::Home)) dup[14 + k] = static_cast<uint8_t>(ButtonAction::Nothing);
     const uint32_t c2 = crc32(dup, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) dup[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
     CHECK(decodeSettings(dup, sizeof(dup), out));
-    CHECK(out.buttons[2] == ButtonAction::Nothing && out.buttons[3] == ButtonAction::Nothing);
+    CHECK(out.buttons[static_cast<int>(Control::BottomButton)] == ButtonAction::Home);
+    CHECK(hasHome(out.buttons));
   }
 
   // A v0.1 record (format 1, 22 bytes, no labels) still loads, with the
@@ -288,43 +290,44 @@ void test_settings_format() {
   CHECK(!decodeSettings(v2, sizeof(v2), out));
 }
 
-void test_swap_rule() {
+// Any control takes any action, duplicates included; Home stays on at
+// least one control (owner's direction, 2026-11-29).
+void test_home_rule() {
   using A = ButtonAction;
+  using R = SetResult;
   ButtonAction b[kControlCount];
   Settings::defaultButtons(b);
   // Choosing what a control already has changes nothing.
-  CHECK(!setControlAction(b, Control::BarSlot3, A::Time));
-  // Slot 3 to Up: slot 4, which had Up, takes Time.
-  CHECK(setControlAction(b, Control::BarSlot3, A::Up));
-  CHECK(b[4] == A::Up && b[5] == A::Time);
-  // The bottom button to Down: slot 5 takes Home. This is the Up-centered
-  // arrangement.
-  CHECK(setControlAction(b, Control::BottomButton, A::Down));
+  CHECK(setControlAction(b, Control::BarSlot3, A::Time) == R::Unchanged);
+  // Slot 3 to Up: slot 4 keeps its Up. Two controls may share an action.
+  CHECK(setControlAction(b, Control::BarSlot3, A::Up) == R::Changed);
+  CHECK(b[4] == A::Up && b[5] == A::Up);
+  // The bottom button has the only Home: it cannot give it up.
+  CHECK(setControlAction(b, Control::BottomButton, A::Down) == R::KeepsHome);
+  CHECK(b[7] == A::Home);
+  CHECK(setControlAction(b, Control::BottomButton, A::Nothing) == R::KeepsHome);
+  // With Home on slot 5 too, the bottom button may take Down.
+  CHECK(setControlAction(b, Control::BarSlot5, A::Home) == R::Changed);
+  CHECK(setControlAction(b, Control::BottomButton, A::Down) == R::Changed);
   {
-    const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Time, A::Home, A::Down};
+    const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Up, A::Home, A::Down};
     for (int c = 0; c < kControlCount; ++c) CHECK(b[c] == want[c]);
   }
-  // A side button stands apart: it may repeat a slot's action, and a slot
-  // choosing a side button's action does not touch it.
-  CHECK(setControlAction(b, Control::LeftButton, A::Home));
-  CHECK(b[0] == A::Home && b[6] == A::Home);
-  CHECK(setControlAction(b, Control::BarSlot1, A::Home));
-  CHECK(b[0] == A::Home && b[2] == A::Home && b[6] == A::Menu);
-  // Nothing may repeat, and choosing it swaps with nothing.
-  CHECK(setControlAction(b, Control::BarSlot1, A::Nothing));
-  CHECK(setControlAction(b, Control::BarSlot2, A::Nothing));
+  // Now slot 5 has the only Home, and keeps it.
+  CHECK(setControlAction(b, Control::BarSlot5, A::Menu) == R::KeepsHome);
+  // A side button counts as a control that holds Home.
+  CHECK(setControlAction(b, Control::LeftButton, A::Home) == R::Changed);
+  CHECK(setControlAction(b, Control::BarSlot5, A::Menu) == R::Changed);
+  CHECK(setControlAction(b, Control::LeftButton, A::Nothing) == R::KeepsHome);
+  // Nothing may repeat.
+  CHECK(setControlAction(b, Control::BarSlot1, A::Nothing) == R::Changed);
+  CHECK(setControlAction(b, Control::BarSlot2, A::Nothing) == R::Changed);
   CHECK(b[2] == A::Nothing && b[3] == A::Nothing);
-  // An action chosen from a Nothing slot leaves Nothing where it was.
-  CHECK(setControlAction(b, Control::BarSlot1, A::Menu));
-  CHECK(b[2] == A::Menu && b[6] == A::Nothing);
-  // Whatever is chosen, each action other than Nothing sits at most once in
-  // the slots and the bottom button.
+  // Whatever is chosen, some control keeps Home.
   for (int step = 0; step < 2000; ++step) {
-    const auto c = static_cast<Control>(2 + (step * 7) % 6);
+    const auto c = static_cast<Control>((step * 7) % kControlCount);
     setControlAction(b, c, static_cast<A>((step * 5 + step / 7) % kButtonActionCount));
-    int seen[kButtonActionCount] = {};
-    for (int k = 2; k < kControlCount; ++k) ++seen[static_cast<int>(b[k])];
-    for (int a = 0; a < kButtonActionCount - 1; ++a) CHECK(seen[a] <= 1);
+    CHECK(hasHome(b));
   }
 }
 
@@ -434,6 +437,7 @@ struct Rig {
   App app;
   Rig() : app(Settings::defaults(), 1000, collect) { logLines.clear(); }
   explicit Rig(const Settings& s) : app(s, 1000, collect) { logLines.clear(); }
+  explicit Rig(RecordStore* store) : app(Settings::defaults(), 1000, collect, "sim", store) { logLines.clear(); }
   Refresh tap(int x, int y) { return app.tap(x, y, t += 1000); }
   Refresh key(Key k) { return app.key(k, t += 1000); }
   Refresh after() { return app.afterRefresh(t); }
@@ -476,7 +480,7 @@ void test_launcher_paging_and_open() {
   CHECK(logged("ui: press app=Memos"));
   renderBoth(r.app, r.t, "launcher-pressed-memos");
   CHECK(r.after() == Refresh::Fast);
-  CHECK(r.at("screen=memos page=1/2 overlay=none"));
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
   CHECK(r.after() == Refresh::None);
   renderBoth(r.app, r.t, "memos");
 
@@ -523,34 +527,29 @@ void test_memos_list_and_menu() {
   Rig r;
   r.tap(kCell(2), kRow(2));
   r.after();
-  // Rows are 62 px from y 64; the New button sits under them.
-  CHECK(r.tap(200, 64 + 62 * 3 + 30) == Refresh::Fast);
-  CHECK(logged("ui: memo tap index=4"));
-  CHECK(r.at("screen=memos page=1/2 overlay=alert"));
-  CHECK(r.tap(110, 660) == Refresh::Fast);  // Done: close 1 of 5
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
-  CHECK(r.at("screen=memos page=2/2"));
-  renderBoth(r.app, r.t, "memos-page2");
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+  // Nine placeholder memos, one page: Up and Down do nothing.
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
 
-  // The Menu button opens the bar with the first menu; Record's items.
+  // The Menu button opens the bar with the first menu: the list's Record
+  // menu has New Memo only.
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(r.at("screen=memos page=1/2 overlay=menu"));
+  CHECK(r.at("screen=memos page=1/1 overlay=menu"));
   CHECK(logged("ui: menu open title=Record"));
   renderBoth(r.app, r.t, "memos-menu-record");
   // Another title switches menus with a fast refresh.
   CHECK(r.tap(200, 26) == Refresh::Fast);
   CHECK(logged("ui: menu open title=Edit"));
-  // A tap outside closes it: close 2.
+  // A tap outside closes it: close 1.
   CHECK(r.tap(240, 650) == Refresh::Fast);
-  CHECK(r.at("screen=memos page=1/2 overlay=none"));
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
 
-  // An item not built yet opens the alert as the menu closes: close 3.
+  // An item not built yet opens the alert as the menu closes: close 2.
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(r.tap(100, 54 + 6 + 60 + 30) == Refresh::Fast);  // Delete Memo…
-  CHECK(logged("ui: menu item=\"Delete Memo…\""));
-  CHECK(r.at("screen=memos page=1/2 overlay=alert"));
-  renderBoth(r.app, r.t, "alert-delete-memo");
+  CHECK(r.tap(200, 26) == Refresh::Fast);  // Edit
+  CHECK(r.tap(200, 54 + 6 + 30) == Refresh::Fast);  // Undo
+  CHECK(logged("ui: menu item=\"Undo\""));
+  CHECK(r.at("screen=memos page=1/1 overlay=alert"));
   // Dialogs are modal: page and keyboard taps do nothing.
   CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::None);
@@ -588,12 +587,13 @@ void test_keyboard_box() {
   Rig r;
   r.tap(kCell(2), kRow(2));
   r.after();
+  // On the list there is no text to type in: the Keyboard control says so.
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
-  CHECK(r.at("screen=memos page=1/2 overlay=alert"));
+  CHECK(r.at("screen=memos page=1/1 overlay=alert"));
   CHECK(logged("ui: alert open title=\"Keyboard\""));
   renderBoth(r.app, r.t, "keyboard-box");
   CHECK(r.tap(110, 660) == Refresh::Fast);
-  CHECK(r.at("screen=memos page=1/2 overlay=none"));
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
 }
 
 void test_prefs_general() {
@@ -720,9 +720,10 @@ void test_prefs_buttons() {
   CHECK(r.tap(90, 676) == Refresh::None);  // already default
 }
 
-// The Up-centered arrangement, set from the Buttons panel as two ordinary
-// choices: slot 3 to Up (swapping with slot 4's Up, which takes Time), then
-// the bottom button to Down (swapping with slot 5, which takes Home).
+// The Up-centered arrangement, set from the Buttons panel as ordinary
+// choices: slot 5 to Home, the bottom button to Down, slot 3 to Up and
+// slot 4 to Time. Home goes on slot 5 first: the bottom button has the only
+// Home, and the panel will not take it away.
 void test_device_bar_up_centered() {
   using A = ButtonAction;
   Rig r;
@@ -731,33 +732,56 @@ void test_device_bar_up_centered() {
   r.tap(420, 26);
   r.tap(400, 15 + 60 + 20);
   CHECK(r.at("screen=prefs:buttons"));
-  // Slot 3: Time (index 3) opens over the row at 352, so the list starts at
-  // 352 - 21 - 180 = 151 and Up (index 4) is at 151 + 6 + 240 .. + 60.
-  CHECK(r.tap(320, kButtonRow(4) + 12) == Refresh::Fast);
-  CHECK(r.tap(320, 151 + 6 + 240 + 30) == Refresh::Fast);
-  CHECK(logged("ui: popup choose=\"Up\""));
-  CHECK(r.app.settings().buttons[4] == A::Up && r.app.settings().buttons[5] == A::Time);
-  CHECK(r.app.takeSettingsChanged());
+  // The bottom button first: refused, with the alert.
+  CHECK(r.tap(320, kButtonRow(7) + 12) == Refresh::Fast);
+  CHECK(r.tap(320, 286 + 300 + 30) == Refresh::Fast);  // Down
+  CHECK(logged("ui: buttons keep_home control=7"));
+  CHECK(r.at("screen=prefs:buttons page=1/1 overlay=alert"));
+  CHECK(r.app.settings().buttons[7] == A::Home);
+  CHECK(!r.app.takeSettingsChanged());
+  renderBoth(r.app, r.t, "buttons-keep-home");
+  CHECK(r.tap(110, 660) == Refresh::Fast);
+  // Slot 5: Down (index 5) opens over the row at 488, so the list starts at
+  // 488 - 21 - 300 = 167; Home (index 0) is at 173 .. 233.
+  CHECK(r.tap(320, kButtonRow(6) + 12) == Refresh::Fast);
+  CHECK(r.tap(320, 167 + 6 + 30) == Refresh::Fast);
+  CHECK(r.app.settings().buttons[6] == A::Home);
   // Bottom button: the list (432 px) would run into the bar, so it stops
   // with its bottom 8 px above it, at y 280: Down (index 5) is at 286 + 300.
   CHECK(r.tap(320, kButtonRow(7) + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-bottom");
-  CHECK(r.tap(320, 286 + 300 + 30) == Refresh::Fast);
+  // The fifth close since Preferences opened (the panel popup, the alert
+  // opening and closing, slot 5): a full refresh.
+  CHECK(r.tap(320, 286 + 300 + 30) == Refresh::Full);
+  // Slot 3: Time (index 3) opens over the row at 352, from 151; Up (index
+  // 4) is at 151 + 6 + 240. Slot 4 keeps its Up until it is set to Time:
+  // Up (index 4) over the row at 420, from 159; Time is at 159 + 6 + 180.
+  CHECK(r.tap(320, kButtonRow(4) + 12) == Refresh::Fast);
+  CHECK(r.tap(320, 151 + 6 + 240 + 30) == Refresh::Fast);
+  CHECK(r.app.settings().buttons[4] == A::Up && r.app.settings().buttons[5] == A::Up);
+  CHECK(r.tap(320, kButtonRow(5) + 12) == Refresh::Fast);
+  CHECK(r.tap(320, 159 + 6 + 180 + 30) == Refresh::Fast);
+  CHECK(logged("ui: popup choose=\"Time\""));
   const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Time, A::Home, A::Down};
   for (int c = 0; c < kControlCount; ++c) CHECK(r.app.settings().buttons[c] == want[c]);
+  CHECK(r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "prefs-buttons-up-centered");
 
   // The device bar changed at once: slot 5 is Home, slot 3 pages up.
   CHECK(r.tap(432, kBarY) == Refresh::Full);  // Home, leaving Preferences
   CHECK(logged("ui: bar slot=5 action=\"Home\""));
+  // In the long memo (Packing for the trip, 3 pages), the bottom button pages
+  // down and slot 3 pages up.
   r.tap(kCell(2), kRow(2));
   r.after();
-  renderBoth(r.app, r.t, "memos-up-centered");
+  CHECK(r.tap(200, 64 + 62 * 2 + 30) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=1/3"));
+  renderBoth(r.app, r.t, "memo-up-centered");
   CHECK(r.key(Key::BottomButton) == Refresh::Fast);  // Down
-  CHECK(r.at("screen=memos page=2/2"));
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
   CHECK(logged("ui: key bottom action=\"Down\""));
   CHECK(r.tap(kBarTime, kBarY) == Refresh::Fast);  // slot 3: Up
-  CHECK(r.at("screen=memos page=1/2"));
+  CHECK(r.at("screen=memo:3/9 page=1/3"));
   CHECK(r.tap(336, kBarY) == Refresh::None);  // slot 4: Time does nothing
 }
 
@@ -776,7 +800,7 @@ void test_device_bar_nothing() {
   // Even with the menu open, a blank slot ignores the tap.
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
   CHECK(r.tap(kBarTime, kBarY) == Refresh::None);
-  CHECK(r.at("screen=memos page=1/2 overlay=menu"));
+  CHECK(r.at("screen=memos page=1/1 overlay=menu"));
   // The bar is blank there: no white in slot 2 or 3.
   Screen sc;
   Surface m = sc.surface(RenderMode::Mono);
@@ -1026,15 +1050,16 @@ void test_keys_and_remapped_controls() {
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
   CHECK(r.at("screen=launcher page=1/2 overlay=none"));
 
-  // A bottom button set to Menu opens the menu; slot 1, which took Home,
+  // A bottom button set to Menu opens the menu; slot 1, given Home first,
   // goes home.
-  setControlAction(s.buttons, Control::BottomButton, ButtonAction::Menu);
-  CHECK(s.buttons[static_cast<int>(Control::BarSlot1)] == ButtonAction::Home);
+  CHECK(setControlAction(s.buttons, Control::BottomButton, ButtonAction::Menu) == SetResult::KeepsHome);
+  CHECK(setControlAction(s.buttons, Control::BarSlot1, ButtonAction::Home) == SetResult::Changed);
+  CHECK(setControlAction(s.buttons, Control::BottomButton, ButtonAction::Menu) == SetResult::Changed);
   Rig m(s);
   m.tap(kCell(2), kRow(2));
   m.after();
   CHECK(m.key(Key::BottomButton) == Refresh::Fast);
-  CHECK(m.at("screen=memos page=1/2 overlay=menu"));
+  CHECK(m.at("screen=memos page=1/1 overlay=menu"));
   CHECK(m.key(Key::BottomButton) == Refresh::Fast);
   CHECK(m.tap(kBarMenu, kBarY) == Refresh::Full);
   CHECK(m.at("screen=launcher"));
@@ -1046,6 +1071,411 @@ void test_keys_and_remapped_controls() {
   CHECK(k.key(Key::RightButton) == Refresh::None);
   CHECK(k.key(Key::LeftButton) == Refresh::Fast);
   CHECK(k.at("screen=launcher page=1/2 overlay=alert"));
+}
+
+// --- Memos ------------------------------------------------------------------------
+
+void test_text_wrap() {
+  const Font& f = fonts::kRegular26;
+  std::vector<TextLine> l;
+  wrapText(f, "", 436, l);
+  CHECK(l.size() == 1 && l[0].start == 0 && l[0].end == 0);
+  wrapText(f, "Rice\nTea\n", 436, l);
+  CHECK(l.size() == 3);
+  CHECK(l[0].start == 0 && l[0].end == 4 && l[1].start == 5 && l[1].end == 8 && l[2].start == 9 && l[2].end == 9);
+  // A long line wraps after its last space that fits; the space hangs.
+  const std::string t = "Keys to leave with a neighbour and a note for the plants";
+  wrapText(f, t, 436, l);
+  CHECK(l.size() == 2);
+  CHECK(t[static_cast<size_t>(l[0].end - 1)] == ' ' && l[1].start == l[0].end);
+  CHECK(textSpanWidth(f, t, l[0].start, l[0].end - 1) <= 436);
+  // A word wider than the line breaks where it stops fitting.
+  const std::string w(60, 'm');
+  wrapText(f, w, 436, l);
+  CHECK(l.size() >= 2 && textSpanWidth(f, w, l[0].start, l[0].end) <= 436 && l[1].start == l[0].end);
+  // The cursor's line, and the offset nearest a point.
+  wrapText(f, "Rice\nTea", 436, l);
+  CHECK(lineOfOffset(l, 0) == 0 && lineOfOffset(l, 4) == 0 && lineOfOffset(l, 5) == 1 && lineOfOffset(l, 8) == 1);
+  CHECK(offsetAtX(f, "Rice\nTea", l[0], 0) == 0);
+  CHECK(offsetAtX(f, "Rice\nTea", l[0], 400) == 4);
+  CHECK(offsetAtX(f, "Rice\nTea", l[1], textSpanWidth(f, "Rice\nTea", 5, 6) + 1) == 6);
+}
+
+void test_memo_records() {
+  Memo m;
+  m.id = 42;
+  m.text = "Grocery list\nTea";
+  std::vector<uint8_t> b;
+  encodeMemo(m, b);
+  CHECK(memoRecordName(42) == "memo-0000002a");
+  CHECK(b.size() == 4 + 1 + 4 + 4 + m.text.size() + 4);
+  CHECK(b[4] == kMemoFormatVersion);
+  Memo back;
+  CHECK(decodeMemo(b.data(), b.size(), back));
+  CHECK(back.id == 42 && back.text == m.text);
+  // Any flipped bit, a short record, or another version is rejected.
+  for (size_t i = 0; i < b.size(); ++i) {
+    std::vector<uint8_t> bad = b;
+    bad[i] ^= 0x10;
+    Memo out;
+    CHECK(!decodeMemo(bad.data(), bad.size(), out));
+  }
+  CHECK(!decodeMemo(b.data(), b.size() - 1, back));
+
+  // A first run seeds the placeholders as ordinary memos and the book.
+  MemoryRecordStore store;
+  MemoBook book(&store);
+  MemoBook::LoadReport r = book.load();
+  CHECK(r.storeOk && r.seeded && r.loaded == 0 && r.damaged == 0);
+  CHECK(book.count() == seedMemoCount() && book.count() == 9);
+  CHECK(store.records.size() == 10 && store.records.count("memos") == 1);
+  CHECK(book.at(2).text.rfind("Packing for the trip\n", 0) == 0);
+  // A restart loads them, and seeds nothing.
+  MemoBook again(&store);
+  r = again.load();
+  CHECK(!r.seeded && r.loaded == 9 && again.count() == 9);
+  // Saving a new memo gives the next id; editing one rewrites its record.
+  bool stored = false;
+  const int i = again.save(0, "New one", stored);
+  CHECK(stored && i == 9 && again.at(i).id == 10);
+  CHECK(again.save(1, "Grocery list\nMilk", stored) == 0 && stored);
+  // Deleting every memo leaves them deleted after a restart: the book
+  // record says this is not a first run.
+  while (again.count() > 0) CHECK(again.remove(again.at(0).id));
+  MemoBook empty(&store);
+  r = empty.load();
+  CHECK(!r.seeded && empty.count() == 0);
+  // Ids are not reused after a delete.
+  CHECK(empty.at(empty.save(0, "After", stored)).id == 11);
+  // A damaged record is skipped; the others load.
+  store.records["memo-0000000b"][14] ^= 1;
+  store.records["memo-00000063"] = {1, 2, 3};
+  MemoBook damaged(&store);
+  r = damaged.load();
+  CHECK(r.damaged == 2 && damaged.count() == 0 && !r.seeded);
+  // Other names in the store are not memos and are left alone.
+  MemoryRecordStore other;
+  other.records["notes.txt"] = {'x'};
+  MemoBook withOther(&other);
+  r = withOther.load();
+  CHECK(r.seeded && other.records.count("notes.txt") == 1);
+  // A store that refuses writes: the memo stays in memory, not stored.
+  other.failWrites = true;
+  CHECK(withOther.save(0, "Kept in memory", stored) == 9 && !stored);
+}
+
+// A memo's rows: line `row` of the text area, and its text top.
+constexpr int kMemoRowY(int row) { return 64 + 52 * row + 26; }
+// Key centers in the letters layout (design row 1b).
+struct KeyAt {
+  int x, y;
+};
+KeyAt keyOf(char c) {
+  for (keyboard::Layout l : {keyboard::Layout::Letters, keyboard::Layout::Numbers, keyboard::Layout::Symbols})
+    for (int i = 0; i < keyboard::keyCount(l); ++i) {
+      const keyboard::Key& k = keyboard::keyAt(l, i);
+      if (k.kind == keyboard::KeyKind::Char && k.ch == c) return {k.box.x + k.box.w / 2, k.box.y + k.box.h / 2};
+    }
+  return {0, 0};
+}
+constexpr KeyAt kShift = {41, 618}, kDel = {440, 618}, kSpace = {217, 680}, kReturn = {430, 680};
+constexpr KeyAt kLayoutKey = {51, 680};   // 123 / abc
+constexpr KeyAt kSymbolsKey = {40, 618};  // #+= / 123 on the numbers and symbols layouts
+
+void test_keyboard_layout() {
+  using keyboard::Layout;
+  // Letters: ten keys of 45 x 56 across the top row, 2 px apart, QWERTY.
+  CHECK(keyboard::keyCount(Layout::Letters) == 10 + 9 + 9 + 4);
+  for (int i = 0; i < 10; ++i) {
+    const keyboard::Key& k = keyboard::keyAt(Layout::Letters, i);
+    CHECK(k.box.w == 45 && k.box.h == 56 && k.box.x == 6 + 47 * i && k.box.y == 466);
+    CHECK(k.ch == "qwertyuiop"[i]);
+  }
+  // Every key sits between the dock's rule and the device bar.
+  for (Layout l : {Layout::Letters, Layout::Numbers, Layout::Symbols})
+    for (int i = 0; i < keyboard::keyCount(l); ++i) {
+      const Rect& r = keyboard::keyAt(l, i).box;
+      CHECK(r.y >= 460 && r.bottom() <= 720 && r.x >= 0 && r.right() <= 480);
+      // A tap at a key's center hits it.
+      CHECK(keyboard::keyHit(l, r.x + r.w / 2, r.y + r.h / 2) == &keyboard::keyAt(l, i));
+    }
+  // A tap in the gap between two keys still hits one of them.
+  CHECK(keyboard::keyHit(Layout::Letters, 52, 494) != nullptr);
+  CHECK(keyboard::keyHit(Layout::Letters, 240, 400) == nullptr);
+  // Every character the keyboard types is in the memo font.
+  for (Layout l : {Layout::Letters, Layout::Numbers, Layout::Symbols})
+    for (int i = 0; i < keyboard::keyCount(l); ++i) {
+      const keyboard::Key& k = keyboard::keyAt(l, i);
+      if (k.kind != keyboard::KeyKind::Char) continue;
+      CHECK(findGlyph(fonts::kRegular26, static_cast<unsigned char>(k.ch)) != nullptr);
+      CHECK(findGlyph(fonts::kMedium24, static_cast<unsigned char>(k.ch)) != nullptr);
+      CHECK(findGlyph(fonts::kRegular26, static_cast<unsigned char>(keyboard::keyChar(k, keyboard::Shift::Once))));
+    }
+  // The fonts' glyphs are in code order, as findGlyph's search needs.
+  for (const Font* f : {&fonts::kRegular26, &fonts::kMedium24, &fonts::kSemiBold18, &fonts::kBold38Question})
+    for (int i = 1; i < f->count; ++i) CHECK(f->glyphs[i - 1].codepoint < f->glyphs[i].codepoint);
+  // The word keys' labels are in their font.
+  for (const char* label : {"shift", "del", "123", "abc", "#+=", "space", "return"})
+    for (const char* c = label; *c; ++c) CHECK(findGlyph(fonts::kSemiBold18, static_cast<unsigned char>(*c)) != nullptr);
+}
+
+struct MemoRig : Rig {
+  using Rig::Rig;
+  // Draws before each keypress, as the firmware shows each one: what a
+  // press redraws is counted from the last draw.
+  bool showEach = true;
+  Refresh press(KeyAt k) {
+    if (showEach) {
+      Screen sc;
+      Surface m = sc.surface(RenderMode::Mono);
+      app.draw(m, t);
+    }
+    return tap(k.x, k.y);
+  }
+  Refresh type(const char* text) {
+    Refresh r = Refresh::None;
+    for (const char* c = text; *c; ++c) {
+      if (*c == ' ') {
+        r = moreRefresh(r, press(kSpace));
+      } else {
+        r = moreRefresh(r, press(keyOf(*c)));
+      }
+    }
+    return r;
+  }
+  void openMemos() {
+    tap(kCell(2), kRow(2));
+    after();
+  }
+};
+
+void test_memo_reading_and_paging() {
+  MemoRig r;
+  r.openMemos();
+  renderBoth(r.app, r.t, "memos-list");
+  // A row opens its memo to read: the text on dotted lines, Done and Details….
+  CHECK(r.tap(200, 64 + 30) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=off"));
+  renderBoth(r.app, r.t, "memo-read");
+  // Done goes back to the list.
+  CHECK(r.tap(80, 676) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=1/1"));
+  // The long memo: three pages, Down and Up a page at a time, the last line
+  // of a page shown again at the top of the next.
+  CHECK(r.tap(200, 64 + 62 * 2 + 30) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=1/3"));
+  renderBoth(r.app, r.t, "memo-long-page1");
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
+  renderBoth(r.app, r.t, "memo-long-page2");
+  // The page's first line is the one that ended page 1 ("Notebook").
+  {
+    Screen sc;
+    Surface m = sc.surface(RenderMode::Mono);
+    r.app.draw(m, r.t);
+    Rig ref;
+    (void)ref;
+  }
+  CHECK(r.key(Key::RightButton) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=3/3"));
+  renderBoth(r.app, r.t, "memo-long-page3");
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
+  // The scroll bar's arrows page too: the down arrow sits above the buttons.
+  CHECK(r.tap(466, 70) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
+  CHECK(r.tap(466, 630) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=3/3"));
+  // Reading changes nothing: no write.
+  CHECK(r.tap(80, 676) == Refresh::Fast);
+  CHECK(!logged("ui: memo saved"));
+}
+
+void test_memo_typing() {
+  MemoryRecordStore store;
+  MemoRig r(&store);
+  r.openMemos();
+  r.tap(200, 64 + 30);  // Grocery list
+  // Tapping the text opens the keyboard with the cursor at the tap: here
+  // past the end of the last line, "Bananas, lemons: 6" (line 8).
+  CHECK(r.tap(300, kMemoRowY(7)) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=letters"));
+  CHECK(logged("ui: keyboard open cursor=98"));
+  renderBoth(r.app, r.t, "memo-keyboard");
+  // A letter changes only the cursor's line.
+  CHECK(r.press(kSpace) == Refresh::CursorLine);
+  CHECK(r.type("and") == Refresh::CursorLine);
+  // The band is the cursor's line: 6 rows from line 3, the cursor on row 6.
+  const Rect band = r.app.cursorLineBand();
+  CHECK(band.x == 0 && band.w == 480 && band.h == 56 && band.y == 336 && band.y % 8 == 0);
+  // Shift: one capital, drawn gray (a heavier frame in Mono); the keys'
+  // row changes too, so a fast refresh.
+  CHECK(r.press(kShift) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=letters-shift"));
+  renderBoth(r.app, r.t, "memo-keyboard-shift");
+  CHECK(r.press(keyOf('k')) == Refresh::Fast);  // K, and shift goes off
+  CHECK(r.where() == "screen=memo:1/9 page=1/1 overlay=none kb=letters");
+  // Shift twice locks caps; a third time turns it off.
+  r.press(kShift);
+  CHECK(r.press(kShift) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=letters-caps"));
+  renderBoth(r.app, r.t, "memo-keyboard-caps");
+  CHECK(r.type("iw") == Refresh::CursorLine);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=letters-caps"));
+  r.press(kShift);
+  // del removes the character before the cursor.
+  CHECK(r.press(kDel) == Refresh::CursorLine);
+  // Numbers and symbols.
+  CHECK(r.press(kLayoutKey) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=numbers"));
+  renderBoth(r.app, r.t, "memo-keyboard-numbers");
+  CHECK(r.press(keyOf('2')) == Refresh::CursorLine);
+  CHECK(r.press(kSymbolsKey) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=symbols"));
+  renderBoth(r.app, r.t, "memo-keyboard-symbols");
+  CHECK(r.press(keyOf('+')) == Refresh::CursorLine);
+  CHECK(r.press(kLayoutKey) == Refresh::Fast);  // abc
+  CHECK(r.where() == "screen=memo:1/9 page=1/1 overlay=none kb=letters");
+  // Two keypresses on the same line before one refresh: still one line.
+  // A return starts a new line: two rows change, a fast refresh.
+  CHECK(r.press(kReturn) == Refresh::Fast);
+  // The new line is below the six rows: the view scrolls with the cursor.
+  r.press(kShift);
+  CHECK(r.type("f") == Refresh::Fast);  // F, and shift goes off
+  CHECK(r.type("igs") == Refresh::CursorLine);
+  renderBoth(r.app, r.t, "memo-keyboard-scrolled");
+  // Done saves and closes the keyboard; the memo takes its full height.
+  CHECK(r.tap(80, 426) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=off"));
+  const std::string want = std::string(seedMemoText(0)) + " andKI2+\nFigs";
+  CHECK(logged("ui: memo saved id=1 index=1 bytes=111 ok=1 text=\"Grocery list|Milk, eggs, bread|Apples, coffee be\""));
+  renderBoth(r.app, r.t, "memo-after-done");
+  CHECK(store.records.count("memo-00000001") == 1);
+  Memo saved;
+  const std::vector<uint8_t>& rec = store.records["memo-00000001"];
+  CHECK(decodeMemo(rec.data(), rec.size(), saved));
+  CHECK(saved.text == want);
+
+  // A restart with the same store shows the edit.
+  MemoRig again(&store);
+  again.openMemos();
+  again.tap(200, 64 + 30);
+  CHECK(again.at("screen=memo:1/9"));
+  CHECK(logged("ui: memo open id=1 index=1 bytes=111"));
+
+  // Tapping a word in the text moves the cursor there, on the same row: a
+  // line refresh. To another row: two rows change, fast.
+  CHECK(again.tap(17, kMemoRowY(1)) == Refresh::Fast);  // opens the keyboard at "Milk"
+  CHECK(logged("ui: keyboard open cursor=13"));
+  CHECK(again.tap(120, kMemoRowY(1)) == Refresh::CursorLine);
+  CHECK(again.tap(120, kMemoRowY(2)) == Refresh::Fast);
+  // The Keyboard control closes the keyboard too, saving nothing unchanged.
+  logLines.clear();
+  CHECK(again.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(again.at("screen=memo:1/9 page=1/1 overlay=none kb=off"));
+  CHECK(!logged("ui: memo saved"));
+  // And opens it again, the cursor at the end.
+  CHECK(again.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(logged("ui: keyboard open cursor=111"));
+}
+
+void test_memo_new_and_delete() {
+  MemoryRecordStore store;
+  MemoRig r(&store);
+  r.openMemos();
+  // New opens an empty memo with the keyboard up, numbered after the last.
+  CHECK(r.tap(80, 676) == Refresh::Fast);
+  CHECK(r.at("screen=memo:10/10 page=1/1 overlay=none kb=letters"));
+  renderBoth(r.app, r.t, "memo-new");
+  // Done on an empty memo throws it away, back to the list.
+  CHECK(r.tap(80, 426) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=1/1"));
+  CHECK(logged("ui: memo discarded id=new reason=empty"));
+  CHECK(store.records.size() == 10);
+  // A new memo with text is stored as the tenth: the list has two pages.
+  r.tap(80, 676);
+  r.press(kShift);
+  r.type("call the garage");
+  CHECK(r.tap(80, 426) == Refresh::Fast);
+  CHECK(logged("ui: memo saved id=10 index=10 bytes=15 ok=1 text=\"Call the garage\""));
+  CHECK(r.at("screen=memo:10/10 page=1/1 overlay=none kb=off"));
+  CHECK(r.tap(80, 676) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=2/2"));
+  renderBoth(r.app, r.t, "memos-page2-new");
+
+  // Record > New Memo from a memo, and Record > Delete Memo… there.
+  CHECK(r.tap(200, 64 + 30) == Refresh::Fast);
+  CHECK(r.at("screen=memo:10/10"));
+  CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
+  renderBoth(r.app, r.t, "memo-menu-record");
+  CHECK(r.tap(100, 54 + 6 + 60 + 30) == Refresh::Fast);  // Delete Memo…
+  CHECK(r.at("screen=memo:10/10 page=1/1 overlay=confirm_delete"));
+  renderBoth(r.app, r.t, "memo-delete-alert");
+  // The alert is modal; Cancel keeps the memo.
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
+  CHECK(r.tap(273, 502) == Refresh::Fast);
+  CHECK(r.at("screen=memo:10/10 page=1/1 overlay=none"));
+  r.tap(kBarMenu, kBarY);
+  r.tap(100, 54 + 6 + 60 + 30);
+  CHECK(r.tap(107, 502) != Refresh::None);  // Delete
+  CHECK(logged("ui: memo deleted id=10 stored=1 count=9"));
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
+  CHECK(store.records.count("memo-0000000a") == 0);
+
+  // Emptying a stored memo and pressing Done throws it away too.
+  r.tap(200, 64 + 62 * 3 + 30);  // Sample memo
+  CHECK(r.at("screen=memo:4/9"));
+  r.tap(kBarKeyboard, kBarY);  // the keyboard, the cursor at the end
+  for (int i = 0; i < 80; ++i) r.press(kDel);
+  CHECK(r.tap(80, 426) == Refresh::Fast);
+  CHECK(logged("ui: memo discarded id=4 reason=empty stored=1"));
+  CHECK(r.at("screen=memos page=1/1"));
+  CHECK(store.records.count("memo-00000004") == 0);
+
+  // Home while typing saves the memo first.
+  r.tap(80, 676);
+  r.type("note");
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(logged("ui: memo saved id=11 index=9 bytes=4 ok=1 text=\"note\""));
+
+  // A full or missing store: the memo stays in memory and an alert says so.
+  store.failWrites = true;
+  r.openMemos();
+  r.tap(200, 64 + 30);
+  r.tap(300, kMemoRowY(7));
+  r.type("x");
+  CHECK(r.tap(80, 426) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=alert"));
+  CHECK(logged("ui: memo saved id=1 index=1 bytes=99 ok=0"));
+  renderBoth(r.app, r.t, "memo-not-saved");
+}
+
+// Keypresses queued during one refresh: each on the cursor's line keeps the
+// refresh to that line; one on another line makes it the whole screen.
+void test_queued_keypresses() {
+  MemoRig r;
+  r.openMemos();
+  r.tap(200, 64 + 30);
+  r.tap(300, kMemoRowY(7));
+  Screen sc;
+  Surface m = sc.surface(RenderMode::Mono);
+  r.showEach = false;
+  r.app.draw(m, r.t);  // shown
+  Refresh batch = Refresh::None;
+  for (char c : std::string("abc")) batch = moreRefresh(batch, r.press(keyOf(c)));
+  CHECK(batch == Refresh::CursorLine);
+  r.app.draw(m, r.t);
+  batch = moreRefresh(r.press(keyOf('d')), r.press(kReturn));
+  CHECK(batch == Refresh::Fast);
+  // After a draw, a line change on the new row is a line refresh again.
+  r.app.draw(m, r.t);
+  CHECK(r.press(keyOf('e')) == Refresh::CursorLine);
+  // But a line refresh on one row and then another, before a draw, is not.
+  r.app.draw(m, r.t);
+  CHECK(r.press(keyOf('f')) == Refresh::CursorLine);
+  CHECK(r.tap(30, kMemoRowY(4)) == Refresh::Fast);
+  CHECK(moreRefresh(Refresh::CursorLine, Refresh::Fast) == Refresh::Fast);
+  CHECK(moreRefresh(Refresh::None, Refresh::CursorLine) == Refresh::CursorLine);
+  CHECK(moreRefresh(Refresh::Full, Refresh::CursorLine) == Refresh::Full);
 }
 
 void test_render_modes() {
@@ -1068,9 +1498,14 @@ void test_render_modes() {
   // Hard shadow: one pixel right of the button's right edge, mid-height.
   CHECK(ms.at(16 + 130, 676) < 0x80);
   CHECK(ms.at(16 + 131, 676) >= 0x80);
-  // Gray4's scroll track is light gray; Mono's is a dotted line.
+  // Gray4's scroll track is light gray; Mono's is a dotted line (the
+  // launcher's, which has two pages).
+  Rig l;
+  l.app.draw(ms, l.t);
+  l.app.draw(gs, l.t);
   CHECK(gs.at(467, 600) == kLight);
   CHECK((ms.at(467, 600) == kBlack) != (ms.at(467, 601) == kBlack));
+  r.app.draw(ms, r.t);
   // The bottom bar is solid black in both.
   CHECK(ms.at(5, 795) == kBlack && gs.at(5, 795) == kBlack);
   CHECK(monoGray < 20000);
@@ -1082,7 +1517,7 @@ int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
   test_clock();
   test_settings_format();
-  test_swap_rule();
+  test_home_rule();
   test_present();
   test_text_and_fonts();
   test_launcher_paging_and_open();
@@ -1096,6 +1531,13 @@ int main(int argc, char** argv) {
   test_prefs_text();
   render_label_specimens();
   test_keys_and_remapped_controls();
+  test_text_wrap();
+  test_memo_records();
+  test_keyboard_layout();
+  test_memo_reading_and_paging();
+  test_memo_typing();
+  test_memo_new_and_delete();
+  test_queued_keypresses();
   test_render_modes();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;

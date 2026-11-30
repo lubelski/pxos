@@ -1,10 +1,15 @@
 #!/bin/sh
 # Build the headless host simulator: the firmware's own sources, compiled with
 # the system C++ compiler against the host stand-ins in sim/include/ and
-# FreeInk's real BoardConfig.h and GrayscaleCapabilities.h. Writes three
+# FreeInk's real BoardConfig.h and GrayscaleCapabilities.h. Writes five
 # runners to .pio/sim/:
-#   x4sim         the organizer (src/main.cpp, src/ui/) in the default Mono mode
+#   x4sim         the organizer (src/main.cpp, src/ui/) as the firmware builds it:
+#                 Mono, blocking refreshes, keypresses shown with a fast refresh
 #   x4sim-gray    the same, built with -DX4_UI_RENDER_GRAY=1 (Gray4)
+#   x4sim-async   built with -DX4_UI_ASYNC_REFRESH=1: refreshes run in the
+#                 background and taps made meanwhile are queued
+#   x4sim-window  built with -DX4_UI_LINE_REFRESH_WINDOW=1: a keypress that
+#                 changes one line refreshes only that line's band
 #   x4sim-probe   the portrait touch probe (src/probe/probe_main.cpp)
 # Never talks to a device.
 set -eu
@@ -20,8 +25,9 @@ CXX="c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 
 # Objects shared by the runners. fonts.cpp is large; rebuild it only when it
 # changes.
-for f in sim/sim.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/fonts.cpp src/ui/gfx.cpp \
-         src/ui/icons.cpp src/ui/settings.cpp; do
+for f in sim/sim.cpp sim/littlefs.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/fonts.cpp \
+         src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/records.cpp src/ui/memos.cpp src/ui/text.cpp \
+         src/ui/keyboard.cpp; do
   o=$OBJ/$(echo "$f" | tr / _).o
   if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ "$0" -nt "$o" ] || [ -n "$(find sim/include src -name '*.h' -newer "$o")" ]; then
     $CXX -c -o "$o" "$f"
@@ -29,9 +35,12 @@ for f in sim/sim.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/u
 done
 SHARED="$OBJ/sim_sim.cpp.o $OBJ/src_probe_render.cpp.o"
 UI="$OBJ/src_ui_app.cpp.o $OBJ/src_ui_chrome.cpp.o $OBJ/src_ui_fonts.cpp.o $OBJ/src_ui_gfx.cpp.o \
-  $OBJ/src_ui_icons.cpp.o $OBJ/src_ui_settings.cpp.o"
+  $OBJ/src_ui_icons.cpp.o $OBJ/src_ui_settings.cpp.o $OBJ/src_ui_records.cpp.o $OBJ/src_ui_memos.cpp.o \
+  $OBJ/src_ui_text.cpp.o $OBJ/src_ui_keyboard.cpp.o $OBJ/sim_littlefs.cpp.o"
 
 $CXX -o "$OUT/x4sim" src/main.cpp $SHARED $UI
 $CXX -DX4_UI_RENDER_GRAY=1 -o "$OUT/x4sim-gray" src/main.cpp $SHARED $UI
+$CXX -DX4_UI_ASYNC_REFRESH=1 -o "$OUT/x4sim-async" src/main.cpp $SHARED $UI
+$CXX -DX4_UI_LINE_REFRESH_WINDOW=1 -o "$OUT/x4sim-window" src/main.cpp $SHARED $UI
 $CXX -o "$OUT/x4sim-probe" src/probe/probe_main.cpp $SHARED
-echo "built $OUT/x4sim $OUT/x4sim-gray $OUT/x4sim-probe"
+echo "built $OUT/x4sim $OUT/x4sim-gray $OUT/x4sim-async $OUT/x4sim-window $OUT/x4sim-probe"

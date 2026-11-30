@@ -106,17 +106,32 @@ int deviceBarSlotAt(int x, int y) {
 }
 
 void scrollBar(Surface& s, int page, int pages) {
+  pages = std::max(pages, 1);
+  scrollBarSpan(s, static_cast<float>(page) / pages, 1.0f / pages, kBarY);
+}
+
+void scrollBarSpan(Surface& s, float start, float size, int bottom) {
   s.fillTriangle(468, 68, 474, 75, 462, 75, kBlack);
-  s.fillTriangle(462, 702, 474, 702, 468, 709, kBlack);
-  constexpr int kTop = 86, kLen = 604;
+  s.fillTriangle(462, bottom - 18, 474, bottom - 18, 468, bottom - 11, kBlack);
+  const int kTop = 86, kLen = bottom - 116;
   if (s.gray()) {
     s.fill({466, kTop, 4, kLen}, kLight);
   } else {
     s.checker({467, kTop, 2, kLen}, kBlack, kWhite);
   }
-  pages = std::max(pages, 1);
-  const float h = static_cast<float>(kLen) / pages;
-  s.fillRoundRect(461, kTop + h * page, 14, h, Corners::all(3), kBlack);
+  s.fillRoundRect(461, kTop + kLen * start, 14, kLen * size, Corners::all(3), kBlack);
+}
+
+void dottedRule(Surface& s, int x, int y, int w) {
+  // The design's rule: 2 px dashes every 6 px, 1.5 px of #999. Mono has no
+  // gray, so the dashes are black and 1 px tall there.
+  for (int dx = 0; dx + 2 <= w; dx += 6) {
+    if (s.gray()) {
+      s.fill({x + dx, y - 1, 2, 2}, kLight);
+    } else {
+      s.fill({x + dx, y, 2, 1}, kBlack);
+    }
+  }
 }
 
 void commandButton(Surface& s, const Rect& r, const char* label, bool primary) {

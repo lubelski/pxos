@@ -1,0 +1,86 @@
+# New, an empty memo thrown away on Done, a new memo typed and stored, and
+# Record > Delete Memo… with its alert: Cancel keeps the memo, Delete removes
+# it. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos .*n=3 
+# New: an empty memo, numbered after the last, with the keyboard up.
+200:TAP:80,676
+0:WAIT:^ui: memo new
+0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none kb=letters refresh=fast n=4 
+0:SHOT:memo-new.png
+# Done with nothing typed: thrown away, back to the list.
+200:TAP:80,426
+0:WAIT:^ui: memo discarded id=new reason=empty
+0:WAIT:^ui: shown screen=memos page=1/1 .*n=5 
+# New again: "Call the garage".
+200:TAP:80,676
+0:WAIT:^ui: shown screen=memo:10/10 .*n=6 
+200:TAP:41,618
+0:WAIT:^ui: shown .*kb=letters-shift .*n=7 
+200:TAP:193,618
+0:WAIT:^ui: kb key=C
+200:TAP:52,556
+0:WAIT:^ui: kb key=a
+200:TAP:428,556
+0:WAIT:^ui: kb key=l
+200:TAP:428,556
+0:WAIT:^ui: kb key=l
+200:TAP:217,680
+0:WAIT:^ui: kb key=space
+200:TAP:216,494
+0:WAIT:^ui: kb key=t
+200:TAP:287,556
+0:WAIT:^ui: kb key=h
+200:TAP:122,494
+0:WAIT:^ui: kb key=e
+200:TAP:217,680
+0:WAIT:^ui: kb key=space
+200:TAP:240,556
+0:WAIT:^ui: kb key=g
+200:TAP:52,556
+0:WAIT:^ui: kb key=a
+200:TAP:169,494
+0:WAIT:^ui: kb key=r
+200:TAP:52,556
+0:WAIT:^ui: kb key=a
+200:TAP:240,556
+0:WAIT:^ui: kb key=g
+200:TAP:122,494
+0:WAIT:^ui: kb key=e
+0:WAIT:^ui: shown .*n=22 
+200:TAP:80,426
+0:WAIT:^ui: memo saved id=10 index=10 bytes=15 ok=1 text="Call the garage"
+0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none kb=off .*n=23 
+# The list has two pages now, Done shows the memo's page.
+200:TAP:80,676
+0:WAIT:^ui: shown screen=memos page=2/2 .*n=24 
+200:TAP:200,94
+0:WAIT:^ui: shown screen=memo:10/10 .*n=25 
+# Record > Delete Memo… asks first.
+200:TAP:48,760
+0:WAIT:^ui: menu open title=Record
+0:WAIT:^ui: shown .*overlay=menu .*n=26 
+0:SHOT:memo-menu-record.png
+200:TAP:100,150
+0:WAIT:^ui: menu item="Delete Memo…"
+0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=confirm_delete .*n=27 
+0:SHOT:memo-delete-alert.png
+# The alert is modal. Cancel keeps the memo.
+200:TAP:432,760
+0:WAIT:^ui: bar slot=5 action="Down"
+200:TAP:273,502
+0:WAIT:^ui: close overlay=confirm_delete why=cancel
+0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none .*n=28 
+# Delete removes it, back to the list.
+200:TAP:48,760
+0:WAIT:^ui: shown .*overlay=menu .*n=29 
+200:TAP:100,150
+0:WAIT:^ui: shown .*overlay=confirm_delete .*n=30 
+200:TAP:107,502
+0:WAIT:^ui: memo deleted id=10 stored=1 count=9
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=31 
+0:SHOT:memos-after-delete.png
+200:HOME
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=32 
+0:QUIT

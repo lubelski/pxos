@@ -39,6 +39,13 @@ int deviceBarSlotAt(int x, int y);
 void scrollBar(Surface& s, int page, int pages);
 constexpr Rect kScrollUpArrow = {452, kTitleH, 28, 28};
 constexpr Rect kScrollDownArrow = {452, 692, 28, 28};
+// A scroll bar ending above `bottom` (the device bar's top for scrollBar),
+// whose thumb covers `size` of the track from `start` (fractions of 1).
+void scrollBarSpan(Surface& s, float start, float size, int bottom);
+constexpr Rect scrollDownArrow(int bottom) { return {452, bottom - 28, 28, 28}; }
+
+// A dotted rule under a line of text, as Palm's memo editor drew them.
+void dottedRule(Surface& s, int x, int y, int w);
 
 // A Palm command button: a rounded rectangle with a small radius. The
 // default (primary) button comes first. Gray4: tight soft shadow, slight gray

@@ -1,5 +1,5 @@
 # The launcher: boot, page with the device bar and the side keys, open Memos
-# by its icon, and go home with the bottom button. Run by x4sim and
+# by its icon, page a long memo, and go home with the bottom button. Run by x4sim and
 # x4sim-gray.
 0:WAIT:^ui: boot .*settings=defaults
 0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=1 
@@ -20,20 +20,24 @@
 0:WAIT:^ui: press app=Memos
 0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=4 
 0:WAIT:^ui: open app=Memos
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=fast n=5 
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=5 
 0:SHOT:memos.png
-# The Right key pages the list down, the Left key back up.
+# The nine placeholder memos fit one page. The third, "Packing for the
+# trip", is three pages long: the Right key pages it down, the Left key back
+# up.
+200:TAP:200,218
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 overlay=none kb=off refresh=fast n=6 
 200:KEY:RIGHT
 0:WAIT:^ui: key right action="Page down"
-0:WAIT:^ui: shown screen=memos page=2/2 .*refresh=fast n=6 
-0:SHOT:memos-page2.png
+0:WAIT:^ui: shown screen=memo:3/9 page=2/3 .*refresh=fast n=7 
+0:SHOT:memo-long-page2.png
 200:KEY:LEFT
-0:WAIT:^ui: shown screen=memos page=1/2 .*refresh=fast n=7 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*refresh=fast n=8 
 # The bottom button, Home by default, goes back to the launcher, still on
-# its page. Leaving an app is a full refresh.
+# its page. Leaving an app is a full refresh. Reading saves nothing.
 200:HOME
 0:WAIT:^ui: key bottom action="Home"
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=8 
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=9 
 # Home on the launcher asks for no refresh.
 200:HOME
 0:WAIT:^ui: home already_launcher

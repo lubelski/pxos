@@ -1,15 +1,16 @@
-# The Keyboard slot opens the "Not implemented" box, Done closes it with a
-# fast refresh. Run by x4sim and x4sim-gray.
+# On the Memos list there is no text to type in: the Keyboard slot opens a
+# box that says so, Done closes it with a fast refresh. In a memo the slot
+# opens the keyboard (ui-memo-edit). Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:285,378
 0:WAIT:^ui: shown screen=memos .*n=3 
 200:TAP:144,760
 0:WAIT:^ui: alert open title="Keyboard"
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=alert refresh=fast n=4 
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=alert refresh=fast n=4 
 0:SHOT:keyboard-box.png
 # The box is modal: Down does nothing while it is open.
 200:TAP:432,760
 0:WAIT:^ui: bar slot=5 action="Down"
 200:TAP:110,660
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=fast n=5 
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=5 
 0:QUIT
