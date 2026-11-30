@@ -1298,8 +1298,8 @@ after 40 resets during card writes. A reset leaks at most the clusters of
 the file being written, one cluster for a record (32 KB on a typical 32 GB
 FAT32 card). The cleanup is not built: it would write the FAT itself.
 
-**Cost.** The organizer: static RAM 44,704 bytes, flash 952,336 bytes, from
-43,936 and 894,788 in the last entry.
+**Cost.** The organizer: static RAM 44,704 bytes, flash 952,528 bytes, from
+43,936 and 894,948 in the last entry.
 
 Verified offline on this branch:
 
