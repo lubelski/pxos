@@ -1924,7 +1924,7 @@ void test_memo_typing() {
 // Preferences > Keyboard: one row, "Show lowercase letters", Off by
 // default, and the keyboard in a memo following it.
 void test_prefs_keyboard() {
-  MemoryRecordStore store;
+  TestStore store;
   MemoRig r(&store);
   r.tap(kCell(0), kRow(3));  // Prefs
   r.after();
