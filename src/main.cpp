@@ -111,6 +111,7 @@ ui::App* app = nullptr;
 // last refresh ended, so one contact gives at most one action, and a contact
 // that began while the panel was refreshing is not taken.
 bool armed = false;
+bool contactTaken = false;  // the contact down now was taken as a tap: its release is passed on too
 uint32_t pressSeq = 0;
 uint32_t refreshCount = 0;
 uint32_t lastHeartbeatMs = 0;
@@ -134,9 +135,12 @@ Drawn drawn;
 // Taps and key presses wait here until the panel is free. In the blocking
 // mode the queue holds what one poll saw; in the async mode it fills while a
 // refresh runs, and every input in it is applied before the next refresh.
+// Up is a contact lifting, at its last point after `ms` down: the App
+// ends a flick on a Scroll slot with it (ui::App::release).
 struct Input {
-  enum Kind : uint8_t { Tap, Bottom, Left, Right } kind;
+  enum Kind : uint8_t { Tap, Bottom, Left, Right, Up } kind;
   int16_t x, y;
+  uint32_t ms;
 };
 constexpr int kQueueSize = 64;
 Input inputQueue[kQueueSize];
@@ -506,6 +510,8 @@ ui::Refresh apply(const Input& in, uint32_t now) {
       return app->key(ui::Key::LeftButton, now);
     case Input::Right:
       return app->key(ui::Key::RightButton, now);
+    case Input::Up:
+      return app->release(in.x, in.y, in.ms, now);
   }
   return ui::Refresh::None;
 }
@@ -521,7 +527,7 @@ void applyQueued(uint32_t now, bool ahead) {
     queueHead = (queueHead + 1) % kQueueSize;
     --queueCount;
     r = ui::moreRefresh(r, apply(in, now));
-    ++n;
+    if (in.kind != Input::Up) ++n;  // a release is part of its tap
   }
   drawn.inputs += n;
   if (r == ui::Refresh::None) return;
@@ -870,26 +876,27 @@ void loop() {
   // FreeInk calls the bottom button the Home key.
   if (input.wasHomeKeyTapped()) {
     Serial.printf("ui: input bottom t=%lu\n", static_cast<unsigned long>(now));
-    enqueue({Input::Bottom, 0, 0});
+    enqueue({Input::Bottom, 0, 0, 0});
   }
   // The X4 Pro's two side keys: FreeInk maps Left to BTN_UP, Right to BTN_DOWN.
   if (input.wasPressed(InputManager::BTN_UP)) {
     Serial.printf("ui: input left t=%lu\n", static_cast<unsigned long>(now));
-    enqueue({Input::Left, 0, 0});
+    enqueue({Input::Left, 0, 0, 0});
   }
   if (input.wasPressed(InputManager::BTN_DOWN)) {
     Serial.printf("ui: input right t=%lu\n", static_cast<unsigned long>(now));
-    enqueue({Input::Right, 0, 0});
+    enqueue({Input::Right, 0, 0, 0});
   }
 
   if (input.wasTouchPressed()) {
     ++pressSeq;
     const InputManager::TouchPoint p = input.getTouchPoint();
     const probe::Point at = probe::panelToPortrait({p.x, p.y});
-    if (armed || kAsyncRefresh) {
+    contactTaken = armed || kAsyncRefresh;
+    if (contactTaken) {
       Serial.printf("ui: tap seq=%lu x=%d y=%d t=%lu%s\n", static_cast<unsigned long>(pressSeq), at.x, at.y,
                     static_cast<unsigned long>(now), refreshing() ? " during_refresh=1" : "");
-      enqueue({Input::Tap, static_cast<int16_t>(at.x), static_cast<int16_t>(at.y)});
+      enqueue({Input::Tap, static_cast<int16_t>(at.x), static_cast<int16_t>(at.y), 0});
     } else {
       Serial.printf("ui: ignored seq=%lu reason=not_released_since_refresh x=%d y=%d t=%lu\n",
                     static_cast<unsigned long>(pressSeq), at.x, at.y, static_cast<unsigned long>(now));
@@ -900,6 +907,10 @@ void loop() {
     const probe::Point at = probe::panelToPortrait({last.x, last.y});
     Serial.printf("ui: up seq=%lu held_ms=%lu last=%d,%d\n", static_cast<unsigned long>(pressSeq),
                   input.lastTouchHeldMs(), at.x, at.y);
+    if (contactTaken)
+      enqueue({Input::Up, static_cast<int16_t>(at.x), static_cast<int16_t>(at.y),
+               static_cast<uint32_t>(input.lastTouchHeldMs())});
+    contactTaken = false;
   }
   if (!input.isTouchPressed()) armed = true;
 

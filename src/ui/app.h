@@ -17,6 +17,11 @@
 //     line's band (cursorLineBand()) or as a fast refresh of the whole
 //     screen, by one constant there. Either way only the band is redrawn
 //     (see draw()).
+//
+// The keyboard (docs/memos.md) opens on every screen from the Keyboard
+// control and stays open across screen changes until it is closed. The
+// screen above it is laid out again in the 400 px between the title row and
+// the keyboard, and Up and Down page through it.
 #pragma once
 
 #include <cstdint>
@@ -24,6 +29,7 @@
 
 #include "chrome.h"
 #include "clock.h"
+#include "flick.h"
 #include "gfx.h"
 #include "icons.h"
 #include "keyboard.h"
@@ -71,7 +77,15 @@ class App {
   App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim",
       store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr);
 
+  // A finger down at (x, y): what it does is done now, on the press. On a
+  // device bar slot set to Scroll it does nothing yet: the contact is
+  // followed until release().
   Refresh tap(int x, int y, uint32_t nowMs);
+  // The finger lifted, last at (x, y), after `heldMs` down. Ends a contact
+  // that began on a Scroll slot: a flick up pages up, a flick down pages
+  // down (flick.h), and each is logged ("ui: flick ..."). Any other
+  // contact's release does nothing and logs nothing.
+  Refresh release(int x, int y, uint32_t heldMs, uint32_t nowMs);
   Refresh key(Key k, uint32_t nowMs);
   // Called after each refresh finishes. Returns a second step's refresh, or
   // None. Used to open an app after its icon has shown inverted.
@@ -96,7 +110,8 @@ class App {
   bool takeSettingsChanged();
   DateTime now(uint32_t nowMs) const;
   // "launcher", "memos", "memo:3/9", "prefs", "app:Calc"; the page; the
-  // overlay, or "none"; and in a memo, the keyboard ("kb=off", "kb=letters").
+  // overlay, or "none"; and the keyboard: in a memo always ("kb=off",
+  // "kb=letters"), elsewhere only while it is open.
   void describe(char* out, size_t len) const;
   // True once Restart in Preferences > Storage has been confirmed. The
   // firmware then restarts the device, once the screen showing the dialog
@@ -132,7 +147,9 @@ class App {
  private:
   enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder };
   enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart };
-  enum class PopupKind : uint8_t { Category, PrefsPanel, AutoSleep, Button, TextOption, Lowercase };
+  enum class PopupKind : uint8_t {
+    Category, PrefsPanel, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout,
+  };
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard };
 
   // Screen-level actions shared by the bar, the menus, and the controls.
@@ -172,6 +189,17 @@ class App {
 
   int pageCount() const;
   int currentPage() const;
+  // Layout with the keyboard open or not: launcher cells and list rows per
+  // page, where the scroll bar ends, and how far Preferences is scrolled.
+  int launcherPerPage() const;
+  int listRowsPerPage() const;
+  Rect newButton() const;
+  int scrollBottom() const;
+  int prefsPages() const;
+  int prefsShift() const;
+  // The Buttons panel's rows: Bar slots, then each control shown.
+  // Returns the count; `controls` gets -1 for the Bar slots row.
+  int buttonRows(int controls[kControlCount + 1]) const;
   const char* screenTitle() const;
   const chrome::Menu* menus(int& count) const;
   int popupItems(const char* const** items) const;
@@ -207,9 +235,24 @@ class App {
   Refresh closeMemo();
   // Commits the memo on screen when leaving it for another screen.
   void leaveMemo();
+  // In a memo: the keyboard up with the cursor at `cursor`.
   Refresh openKeyboard(int cursor);
+  // Anywhere else: the keyboard up, the screen above it laid out again.
+  Refresh showKeyboard();
   Refresh closeKeyboard(const char* why);
+  // Sets kbOpen_ and keeps each screen's first item on its page.
+  void setKeyboardOpen(bool open);
+  // The memo's editor, with the keyboard already open (opening a memo, or
+  // a new one, while it is up).
+  void startEditing(int cursor);
+  keyboard::Layout lettersLayout() const;
+  bool editing() const { return kbOpen_ && screen_ == Screen::MemoView; }
   Refresh pressKey(const keyboard::Key& k);
+  // Shift and the layout keys, wherever the keyboard is: Fast, or None
+  // for any other key.
+  Refresh modeKey(const keyboard::Key& k);
+  // A key on a screen other than a memo.
+  Refresh keyOnScreen(const keyboard::Key& k);
   Refresh confirmDelete();
   int memoNumber() const;  // 1-based, the draft's place in the list
   void wrapDraft() const;  // fills lines_ for draft_
@@ -242,6 +285,7 @@ class App {
   int launcherPage_ = 0;
   int memosPage_ = 0;
   PrefsPanel prefsPanel_ = PrefsPanel::General;
+  int prefsPage_ = 0;  // with the keyboard open: 0 the top, 1 scrolled to the bottom
 
   Overlay overlay_ = Overlay::None;
   int openMenu_ = 0;
@@ -274,11 +318,14 @@ class App {
   std::string draft_;      // the text of the memo on screen
   uint32_t draftId_ = 0;   // its id, or 0 for a new memo not stored yet
   bool draftChanged_ = false;
-  bool editing_ = false;   // the keyboard is up
+  bool kbOpen_ = false;    // the keyboard is up, on whatever screen
   int cursor_ = 0;         // byte offset in draft_
   int viewPage_ = 0;       // reading: the page shown
   int editTop_ = 0;        // editing: the first line shown
   keyboard::Layout kbLayout_ = keyboard::Layout::Letters;
+  // A contact on a Scroll slot, from its press until release().
+  bool flickActive_ = false;
+  int flickSlot_ = 0, flickX_ = 0, flickY_ = 0;
   keyboard::Shift kbShift_ = keyboard::Shift::Off;
   mutable std::vector<TextLine> lines_;  // draft_ wrapped, by wrapDraft()
   mutable std::string wrapped_;          // the text lines_ was wrapped from

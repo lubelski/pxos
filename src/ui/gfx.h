@@ -62,8 +62,17 @@ class Surface {
   // rectangle updates just that rectangle of a surface holding the screen's
   // last draw.
   void setClip(const Rect& r);
-  void clearClip() { clip_ = {0, 0, kScreenW, kScreenH}; }
+  void clearClip() { setClip({0, 0, kScreenW, kScreenH}); }
+  // The clip rectangle, in the coordinates shapes are drawn in.
   const Rect& clip() const { return clip_; }
+
+  // Draws everything `dy` px lower on the screen (higher when negative),
+  // as a view of a taller page scrolled by -dy. Clip rectangles are given
+  // in screen coordinates and stay where they are on the screen; at() reads
+  // the screen. 0 by default. Drawing with a whole-pixel shift gives the
+  // same pixels as drawing unshifted and moving them.
+  void setShiftY(int dy);
+  int shiftY() const { return shiftY_; }
 
   // Fills the clip rectangle.
   void clear(uint8_t tone = kWhite);
@@ -116,13 +125,16 @@ class Surface {
 
  private:
   void blend(int x, int y, uint8_t tone, float coverage);
+  // The first byte of row `y` (drawing coordinates) in the screen.
+  uint8_t* row(int y) const { return px_ + (y + shiftY_) * kScreenW; }
   template <typename Coverage>
   void paint(float x0, float y0, float x1, float y1, uint8_t tone, Coverage cov,
              Core core = {{0, 0, 0, 0}, {0, 0, 0, 0}, CoreKind::None});
 
   uint8_t* px_;
   RenderMode mode_;
-  Rect clip_ = {0, 0, kScreenW, kScreenH};
+  Rect clip_ = {0, 0, kScreenW, kScreenH};  // in drawing coordinates
+  int shiftY_ = 0;
 };
 
 // The nearest of the four Gray4 tones.

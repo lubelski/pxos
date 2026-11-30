@@ -9,23 +9,35 @@
 namespace ui {
 
 // What a device control does. Every row of the Buttons panel offers the same
-// seven actions. Up and Down turn a page; Time shows the clock in a device
+// eight actions. Up and Down turn a page; Time shows the clock in a device
 // bar slot and does nothing when pressed; Nothing is a blank slot that
-// ignores taps.
-enum class ButtonAction : uint8_t { Home, Menu, Keyboard, Time, Up, Down, Nothing };
-constexpr int kButtonActionCount = 7;
+// ignores taps. Scroll (an experiment, docs/launcher.md) is drawn as both
+// triangles: a flick up that starts on its bar slot pages up, a flick down
+// pages down, and a tap, or a press of a button set to it, does nothing.
+enum class ButtonAction : uint8_t { Home, Menu, Keyboard, Time, Up, Down, Nothing, Scroll };
+constexpr int kButtonActionCount = 8;
 const char* buttonActionName(ButtonAction a);  // "Home", "Up"
 
 // The controls the Buttons panel sets, in its row order: the two side
-// buttons, the device bar's five slots (1 to 5 from the left), and the
-// bottom button, the capacitive pad below the screen.
+// buttons, the device bar's slots (1 to 6 from the left), and the bottom
+// button, the capacitive pad below the screen. The bar shows 4, 5 or 6 of
+// its slots (Settings::barSlots); the rows of the slots it does not show
+// are hidden and keep their actions.
 enum class Control : uint8_t {
-  LeftButton, RightButton, BarSlot1, BarSlot2, BarSlot3, BarSlot4, BarSlot5, BottomButton,
+  LeftButton, RightButton, BarSlot1, BarSlot2, BarSlot3, BarSlot4, BarSlot5, BarSlot6, BottomButton,
 };
-constexpr int kControlCount = 8;
-constexpr int kDeviceBarSlots = 5;
+constexpr int kControlCount = 9;
+constexpr int kMinBarSlots = 4;
+constexpr int kMaxBarSlots = 6;
+constexpr int kDefaultBarSlots = 5;
 const char* controlLabel(Control c);  // "Left button:", "Bar slot 1:"
 constexpr Control barSlot(int i) { return static_cast<Control>(static_cast<int>(Control::BarSlot1) + i); }
+// True when the Buttons panel shows control `c` with `barSlots` slots in
+// the bar: every control but the slots past the count.
+constexpr bool controlShown(Control c, int barSlots) {
+  const int i = static_cast<int>(c) - static_cast<int>(Control::BarSlot1);
+  return i < 0 || i >= kMaxBarSlots || i < barSlots;
+}
 // The side buttons name Up and Down "Page up" and "Page down".
 constexpr bool isSideButton(Control c) { return c == Control::LeftButton || c == Control::RightButton; }
 // The action's name on a control's row. The side buttons call Up and Down
@@ -72,34 +84,52 @@ struct LabelStyle {
   bool operator!=(const LabelStyle& o) const { return !(*this == o); }
 };
 
+// The order of the keyboard's letters, Preferences > Keyboard > Layout:
+// QWERTY, or A to Z in rows as Palm OS's keyboard had them. Numbers and
+// symbols are the same in both.
+enum class KeyboardLayout : uint8_t { Qwerty, Alphabetical };
+constexpr int kKeyboardLayoutCount = 2;
+const char* keyboardLayoutName(KeyboardLayout l);  // "QWERTY", "Alphabetical"
+
 struct Settings {
   int64_t clockSeconds;     // the clock when it was last set (see clock.h)
   uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
   ButtonAction buttons[kControlCount];
   LabelStyle labels;
   bool showLowercase;  // Preferences > Keyboard: letter keys in lower case while shift is off
+  uint8_t barSlots;    // Preferences > Buttons: the device bar's slots, 4 to 6
+  KeyboardLayout keyboardLayout;
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
-  // Down; bottom button Home.
+  // Down, and Nothing in the sixth; bottom button Home.
   static void defaultButtons(ButtonAction out[kControlCount]);
   bool operator==(const Settings& o) const;
 };
 
 // Any control may take any action, and two controls may share one. The one
-// rule: Home stays on at least one control, so there is always a way back
-// to the launcher (owner's direction, 2026-11-29).
+// rule: Home stays on at least one control the device has, so there is
+// always a way back to the launcher (owner's direction, 2026-11-29). A bar
+// slot past the bar's count is not on the device and does not count.
 enum class SetResult : uint8_t { Changed, Unchanged, KeepsHome };
 // Gives control `c` action `a`. Returns KeepsHome, changing nothing, when
-// that would take Home off the last control that has it.
-SetResult setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a);
-// True when at least one control has Home.
-bool hasHome(const ButtonAction buttons[kControlCount]);
+// that would take Home off the last shown control that has it.
+SetResult setControlAction(ButtonAction buttons[kControlCount], int barSlots, Control c, ButtonAction a);
+// Shows `count` slots in the bar (kMinBarSlots to kMaxBarSlots). The
+// slots it hides keep their actions. Returns KeepsHome, changing nothing,
+// when the slots it would hide hold the only Home.
+SetResult setBarSlots(Settings& s, int count);
+// True when at least one control shown with `barSlots` slots has Home.
+bool hasHome(const ButtonAction buttons[kControlCount], int barSlots);
 
 // The default clock: 2026-11-29 9:41 am, the time in the design.
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 5 stores nine controls (the sixth bar slot added before the
+// bottom button), allows Scroll, and adds two bytes at the end: the bar's
+// slot count (4 to 6) and the keyboard layout (0 QWERTY, 1 Alphabetical).
+// Older records load with 5 slots, slot 6 Nothing, and QWERTY.
 // The auto-sleep byte may hold 3, an "Auto-off" choice before auto-sleep;
 // it loads as 5 minutes.
 // Version 4 adds one byte after the labels for the Keyboard panel: 1 to show
@@ -115,8 +145,9 @@ constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 //     Menu sits in bar slot 1 unless the swap moved it.
 constexpr size_t kSettingsBytesV1 = 4 + 1 + 8 + 1 + 4 + 4;
 constexpr size_t kSettingsBytesV2 = kSettingsBytesV1 + kTextOptionCount;
-constexpr size_t kSettingsBytesV3 = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 4;
-constexpr size_t kSettingsBytes = kSettingsBytesV3 + 1;
+constexpr size_t kSettingsBytesV3 = 4 + 1 + 8 + 1 + 8 + kTextOptionCount + 4;
+constexpr size_t kSettingsBytesV4 = kSettingsBytesV3 + 1;
+constexpr size_t kSettingsBytes = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 1 + 1 + 1 + 4;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.

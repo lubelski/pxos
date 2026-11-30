@@ -12,8 +12,10 @@ namespace ui {
 
 namespace {
 
-// Launcher grid: 4 x 5 cells of 114 x 131 px under the title row.
+// Launcher grid: 4 x 5 cells of 114 x 131 px under the title row; 4 x 3
+// above the keyboard.
 constexpr int kCols = 4, kRows = 5, kPerPage = kCols * kRows;
+constexpr int kLauncherRowsAboveKeyboard = 3;
 constexpr int kCellW = 114, kCellH = 131;
 constexpr int kGridTop = chrome::kTitleH;
 
@@ -22,6 +24,8 @@ constexpr int kGridTop = chrome::kTitleH;
 constexpr int kRowH = 62, kRowsPerPage = 9, kListTop = 64;
 constexpr int kRowTextLeft = 72, kRowTextRight = 444;
 constexpr Rect kNewButton = {16, 648, 130, 56};
+// Above the keyboard, 5 rows, and New where a memo's Done is.
+constexpr int kListRowsAboveKeyboard = 5;
 
 // A memo on screen (design page "Keyboard and Memos"): lines of text on
 // dotted rules 52 px apart, 11 lines when reading, 6 above the keyboard.
@@ -48,15 +52,25 @@ constexpr int kLabelRight = 228;
 constexpr Rect kTimeField = {240, 84, 190, 56};
 constexpr Rect kDateField = {240, 166, 190, 56};
 constexpr int kAutoSleepTop = 260;
-// The Buttons panel's eight rows, 68 px apart (v0.2 design).
-constexpr int kButtonRowTop[kControlCount] = {80, 148, 216, 284, 352, 420, 488, 556};
+// The Buttons panel's rows, 56 px apart: Bar slots, then up to nine
+// controls (v0.2's design had eight, 68 px apart).
+constexpr int kButtonRowsTop = 80, kButtonRowPitch = 56;
+constexpr int buttonRowTop(int row) { return kButtonRowsTop + kButtonRowPitch * row; }
 constexpr int kTextRowTop[kTextOptionCount] = {96, 178, 260, 342};
-// The Keyboard panel's one row: its label is long, so the label's right
-// edge is set by its width, 16 px from the screen's left edge.
-constexpr int kLowercaseTop = 96;
+// The Keyboard panel's rows. Layout's label ends where the other panels'
+// do, leaving room for "Alphabetical"; Show lowercase letters' is long, so
+// its right edge is set by its width, 16 px from the screen's left edge.
+constexpr int kKeyboardLayoutTop = 96;
+constexpr int kLowercaseTop = 178;
 constexpr const char* kLowercaseLabel = "Show lowercase letters:";
 int lowercaseLabelRight() { return 16 + Surface::textWidth(fonts::kSemiBold26, kLowercaseLabel); }
 constexpr Rect kDefaultButton = {16, 648, 150, 56};
+// Preferences above the keyboard: the panel shows through a window from
+// the title row to the keyboard, scrolled to its top or its bottom. A
+// panel with a Default or Test card button ends below it.
+constexpr int kPrefsWindowTop = chrome::kTitleH;
+constexpr int kPrefsWindowBottom = keyboard::kRuleY;
+constexpr int kPrefsBottom = kDefaultButton.y + kDefaultButton.h + 8;
 // The Text panel's preview: four launcher cells, as the launcher draws them,
 // centered under a rule.
 constexpr int kPreviewRuleY = 414;
@@ -109,9 +123,19 @@ constexpr chrome::Menu kMemosMenus[] = {
     {"Record", kMemosRecord, 1}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
 constexpr chrome::Menu kMemoViewMenus[] = {
     {"Record", kMemosRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
+// Preferences' panels by their number (App::PrefsPanel, which the sleep
+// record stores), and in the order the Panel menu and picker list them:
+// Keyboard after Text.
 constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text", "Storage", "Keyboard"};
 constexpr int kPrefsPanelCount = 5;
-constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanel, kPrefsPanelCount}};
+constexpr const char* kPrefsPanelList[kPrefsPanelCount] = {"General", "Buttons", "Text", "Keyboard", "Storage"};
+constexpr int kPrefsPanelOrder[kPrefsPanelCount] = {0, 1, 2, 4, 3};  // the panel number at each place in the list
+constexpr int prefsPanelPlace(int panel) {
+  for (int i = 0; i < kPrefsPanelCount; ++i)
+    if (kPrefsPanelOrder[i] == panel) return i;
+  return 0;
+}
+constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanelList, kPrefsPanelCount}};
 constexpr const char* kAppOptions[] = {"Preferences", "About"};
 constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 2}};
 
@@ -120,11 +144,14 @@ constexpr const char* kCategories[] = {"All"};
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
-// The Buttons panel's choices: the same seven actions on every row, with the
+// The Buttons panel's choices: the same eight actions on every row, with the
 // side buttons' names for Up and Down (see controlActionName).
-constexpr const char* kActionNames[kButtonActionCount] = {"Home", "Menu", "Keyboard", "Time", "Up", "Down", "Nothing"};
+constexpr const char* kActionNames[kButtonActionCount] = {"Home", "Menu", "Keyboard", "Time",
+                                                          "Up",   "Down", "Nothing",  "Scroll"};
 constexpr const char* kSideActionNames[kButtonActionCount] = {"Home",    "Menu",      "Keyboard", "Time",
-                                                              "Page up", "Page down", "Nothing"};
+                                                              "Page up", "Page down", "Nothing",  "Scroll"};
+constexpr const char* kBarSlotNames[] = {"4", "5", "6"};
+constexpr const char* kKeyboardLayoutNames[kKeyboardLayoutCount] = {"QWERTY", "Alphabetical"};
 
 // The sleep screen's date: "Sunday, 29 November 2026".
 constexpr const char* kWeekdays[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
@@ -314,9 +341,9 @@ void App::describe(char* out, size_t len) const {
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
-  if (screen_ == Screen::MemoView && n > 0 && static_cast<size_t>(n) < len)
+  if ((screen_ == Screen::MemoView || kbOpen_) && n > 0 && static_cast<size_t>(n) < len)
     std::snprintf(out + n, len - static_cast<size_t>(n), " kb=%s",
-                  editing_ ? keyboard::layoutName(kbLayout_, kbShift_) : "off");
+                  kbOpen_ ? keyboard::layoutName(kbLayout_, kbShift_) : "off");
 }
 
 // --- Navigation ---------------------------------------------------------------
@@ -324,11 +351,13 @@ void App::describe(char* out, size_t len) const {
 int App::pageCount() const {
   switch (screen_) {
     case Screen::Launcher:
-      return (kAppCount + kPerPage - 1) / kPerPage;
+      return (kAppCount + launcherPerPage() - 1) / launcherPerPage();
     case Screen::Memos:
-      return std::max(1, (book_.count() + kRowsPerPage - 1) / kRowsPerPage);
+      return std::max(1, (book_.count() + listRowsPerPage() - 1) / listRowsPerPage());
     case Screen::MemoView:
-      return editing_ ? 1 : memoPages();
+      return kbOpen_ ? 1 : memoPages();
+    case Screen::Prefs:
+      return prefsPages();
     default:
       return 1;
   }
@@ -341,10 +370,46 @@ int App::currentPage() const {
     case Screen::Memos:
       return memosPage_;
     case Screen::MemoView:
-      return editing_ ? 0 : viewPage_;
+      return kbOpen_ ? 0 : viewPage_;
+    case Screen::Prefs:
+      return prefsPage_;
     default:
       return 0;
   }
+}
+
+int App::launcherPerPage() const { return kCols * (kbOpen_ ? kLauncherRowsAboveKeyboard : kRows); }
+
+int App::listRowsPerPage() const { return kbOpen_ ? kListRowsAboveKeyboard : kRowsPerPage; }
+
+Rect App::newButton() const { return kbOpen_ ? kEditDone : kNewButton; }
+
+int App::scrollBottom() const {
+  if (!kbOpen_) return chrome::kBarY;
+  // The list's New button sits where a memo's Done is: its scroll bar ends
+  // where the memo's does.
+  return screen_ == Screen::Memos ? kEditScrollBottom : keyboard::kRuleY;
+}
+
+int App::prefsPages() const {
+  if (!kbOpen_) return 1;
+  const int bottom = prefsPanel_ == PrefsPanel::General    ? kAutoSleepTop + 56
+                     : prefsPanel_ == PrefsPanel::Keyboard ? kLowercaseTop + 56
+                                                           : kPrefsBottom;
+  return bottom > kPrefsWindowBottom ? 2 : 1;
+}
+
+int App::prefsShift() const {
+  if (!kbOpen_ || screen_ != Screen::Prefs || prefsPage_ == 0) return 0;
+  return kPrefsBottom - kPrefsWindowBottom;
+}
+
+int App::buttonRows(int controls[kControlCount + 1]) const {
+  int n = 0;
+  controls[n++] = -1;
+  for (int c = 0; c < kControlCount; ++c)
+    if (controlShown(static_cast<Control>(c), settings_.barSlots)) controls[n++] = c;
+  return n;
 }
 
 const char* App::screenTitle() const {
@@ -405,7 +470,7 @@ Refresh App::goHome() {
 
 Refresh App::page(int delta) {
   if (overlay_ != Overlay::None) return Refresh::None;
-  if (screen_ == Screen::MemoView && editing_) {
+  if (editing()) {
     // Above the keyboard, Up and Down move 5 of the 6 lines.
     wrapDraft();
     const int maxTop = std::max(0, static_cast<int>(lines_.size()) - kEditRows);
@@ -426,6 +491,7 @@ Refresh App::page(int delta) {
   if (screen_ == Screen::Launcher) launcherPage_ = next;
   if (screen_ == Screen::Memos) memosPage_ = next;
   if (screen_ == Screen::MemoView) viewPage_ = next;
+  if (screen_ == Screen::Prefs) prefsPage_ = next;
   log("ui: page to=%d/%d", next + 1, pageCount());
   return Refresh::Fast;
 }
@@ -455,12 +521,10 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
   if (overlay_ != Overlay::None) return Refresh::None;  // dialogs are modal
   switch (a) {
     case ButtonAction::Keyboard:
-      // The control that opens the keyboard closes it too.
-      if (screen_ == Screen::MemoView) {
-        if (editing_) return closeKeyboard("keyboard_button");
-        return openKeyboard(static_cast<int>(draft_.size()));
-      }
-      return openAlert("Keyboard", "Nothing to type in", "Open a memo, then tap its text.");
+      // The control that opens the keyboard closes it too, on any screen.
+      if (kbOpen_) return closeKeyboard("keyboard_button");
+      if (screen_ == Screen::MemoView) return openKeyboard(static_cast<int>(draft_.size()));
+      return showKeyboard();
     case ButtonAction::Up:
       return page(-1);
     case ButtonAction::Down:
@@ -481,6 +545,7 @@ Refresh App::openApp(AppId id) {
     case AppId::Prefs:
       screen_ = Screen::Prefs;
       prefsPanel_ = PrefsPanel::General;
+      prefsPage_ = 0;
       break;
     default:
       screen_ = Screen::Placeholder;
@@ -538,7 +603,8 @@ Refresh App::menuItem(int menu, int item) {
     overlay_ = Overlay::ConfirmDelete;
     log("ui: alert open title=\"Delete Memo\"");
   } else if (screen_ == Screen::Prefs && menu == 0) {
-    prefsPanel_ = static_cast<PrefsPanel>(item);  // the Panel menu lists the panels in order
+    prefsPanel_ = static_cast<PrefsPanel>(kPrefsPanelOrder[item]);
+    prefsPage_ = 0;
   } else if (std::strcmp(name, "About") == 0) {
     openAlert("About", "x4-pro-organizer", "Version 0.2. MIT License.");
   } else {
@@ -554,7 +620,7 @@ int App::popupItems(const char* const** items) const {
       *items = kCategories;
       return 1;
     case PopupKind::PrefsPanel:
-      *items = kPrefsPanel;
+      *items = kPrefsPanelList;
       return kPrefsPanelCount;
     case PopupKind::AutoSleep:
       *items = kAutoSleepNames;
@@ -570,6 +636,12 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::Lowercase:
       *items = kOffOn;
       return 2;
+    case PopupKind::BarSlots:
+      *items = kBarSlotNames;
+      return kMaxBarSlots - kMinBarSlots + 1;
+    case PopupKind::KeyboardLayout:
+      *items = kKeyboardLayoutNames;
+      return kKeyboardLayoutCount;
   }
   return 0;
 }
@@ -579,7 +651,7 @@ int App::popupSelected() const {
     case PopupKind::Category:
       return 0;
     case PopupKind::PrefsPanel:
-      return static_cast<int>(prefsPanel_);
+      return prefsPanelPlace(static_cast<int>(prefsPanel_));
     case PopupKind::AutoSleep:
       for (int i = 0; i < kAutoSleepChoiceCount; ++i)
         if (kAutoSleepChoices[i] == settings_.autoSleepMinutes) return i;
@@ -590,21 +662,29 @@ int App::popupSelected() const {
       return settings_.labels.get(static_cast<TextOption>(popupControl_));
     case PopupKind::Lowercase:
       return settings_.showLowercase ? 1 : 0;
+    case PopupKind::BarSlots:
+      return settings_.barSlots - kMinBarSlots;
+    case PopupKind::KeyboardLayout:
+      return static_cast<int>(settings_.keyboardLayout);
   }
   return 0;
 }
 
-// `anchor` is where the current value's text starts (x, top). The popup opens
-// with the current choice over it, as Palm's popup lists did.
+// `anchor` is where the current value's text starts (x, top), where the
+// screen lays it out: Preferences above the keyboard is drawn scrolled by
+// prefsShift(). The popup opens with the current choice over it, as Palm's
+// popup lists did.
 Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   popupKind_ = kind;
   popupControl_ = control;
   const char* const* items;
   const int n = popupItems(&items);
   const int sel = popupSelected();
-  popupBox_ = chrome::popupRect(anchor.x - 24, anchor.y - 21 - 60 * sel, items, n);
+  const int top = anchor.y - (screen_ == Screen::Prefs ? prefsShift() : 0);
+  popupBox_ = chrome::popupRect(anchor.x - 24, top - 21 - 60 * sel, items, n);
   overlay_ = Overlay::Popup;
-  static const char* const kKinds[] = {"category", "prefs_panel", "auto_sleep", "button", "text", "lowercase"};
+  static const char* const kKinds[] = {"category", "prefs_panel", "auto_sleep",  "button",
+                                       "text",     "lowercase",   "bar_slots",   "keyboard_layout"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -617,7 +697,8 @@ Refresh App::popupChosen(int index) {
     case PopupKind::Category:
       break;
     case PopupKind::PrefsPanel:
-      prefsPanel_ = static_cast<PrefsPanel>(index);
+      prefsPanel_ = static_cast<PrefsPanel>(kPrefsPanelOrder[index]);
+      prefsPage_ = 0;
       break;
     case PopupKind::AutoSleep:
       if (settings_.autoSleepMinutes != kAutoSleepChoices[index]) {
@@ -627,8 +708,8 @@ Refresh App::popupChosen(int index) {
       break;
     case PopupKind::Button: {
       // Any control may take any action, but Home stays on at least one.
-      const SetResult r =
-          setControlAction(settings_.buttons, static_cast<Control>(popupControl_), static_cast<ButtonAction>(index));
+      const SetResult r = setControlAction(settings_.buttons, settings_.barSlots, static_cast<Control>(popupControl_),
+                                           static_cast<ButtonAction>(index));
       if (r == SetResult::Changed) settingsChanged_ = true;
       if (r == SetResult::KeepsHome) {
         log("ui: buttons keep_home control=%d", popupControl_);
@@ -651,6 +732,27 @@ Refresh App::popupChosen(int index) {
         settingsChanged_ = true;
       }
       break;
+    case PopupKind::BarSlots: {
+      // Fewer slots hide the last ones' actions and keep them; the slots
+      // hidden may not hold the only Home.
+      const SetResult r = setBarSlots(settings_, kMinBarSlots + index);
+      if (r == SetResult::Changed) settingsChanged_ = true;
+      if (r == SetResult::KeepsHome) {
+        log("ui: buttons keep_home bar_slots=%d", kMinBarSlots + index);
+        openAlert("Buttons", "Home is needed", "Give Home to another control first.");
+        return closeRefresh();
+      }
+      break;
+    }
+    case PopupKind::KeyboardLayout: {
+      const auto l = static_cast<KeyboardLayout>(index);
+      if (settings_.keyboardLayout != l) {
+        settings_.keyboardLayout = l;
+        settingsChanged_ = true;
+        if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
+      }
+      break;
+    }
   }
   return closeOverlay("chosen");
 }
@@ -679,6 +781,17 @@ Refresh App::tap(int x, int y, uint32_t nowMs) {
   return noteRefresh(tapAny(x, y));
 }
 
+Refresh App::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
+  nowMs_ = nowMs;
+  if (!flickActive_) return Refresh::None;
+  flickActive_ = false;
+  const FlickResult r = classifyFlick(flickX_, flickY_, x, y, heldMs);
+  log("ui: flick slot=%d start=%d,%d end=%d,%d dy=%d ms=%lu result=%s reason=%s", flickSlot_ + 1, flickX_, flickY_, x,
+      y, y - flickY_, static_cast<unsigned long>(heldMs), flickName(r.flick), r.reason);
+  if (r.flick == Flick::None) return Refresh::None;
+  return noteRefresh(runAction(r.flick == Flick::Up ? ButtonAction::Up : ButtonAction::Down, true));
+}
+
 Refresh App::keyAny(Key k) {
   static const char* const kKeys[] = {"bottom", "left", "right"};
   const Control c = k == Key::BottomButton ? Control::BottomButton
@@ -690,10 +803,19 @@ Refresh App::keyAny(Key k) {
 }
 
 Refresh App::tapAny(int x, int y) {
-  const int slot = chrome::deviceBarSlotAt(x, y);
+  flickActive_ = false;  // a new contact: the last one has ended
+  const int slot = chrome::deviceBarSlotAt(x, y, settings_.barSlots);
   if (slot >= 0) {
     const ButtonAction a = settings_.buttons[static_cast<int>(barSlot(slot))];
     log("ui: bar slot=%d action=\"%s\"", slot + 1, buttonActionName(a));
+    if (a == ButtonAction::Scroll) {
+      // Nothing yet: release() decides whether it was a flick.
+      flickActive_ = true;
+      flickSlot_ = slot;
+      flickX_ = x;
+      flickY_ = y;
+      return Refresh::None;
+    }
     return runAction(a, true);
   }
   if (overlay_ != Overlay::None) return tapOverlay(x, y);
@@ -716,9 +838,13 @@ Refresh App::tapScreen(int x, int y) {
     }
   }
   if (screen_ == Screen::MemoView) return tapMemoView(x, y);
+  if (kbOpen_ && y >= keyboard::kTop) {
+    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y);
+    return k ? keyOnScreen(*k) : Refresh::None;
+  }
   if (pageCount() > 1) {
     if (chrome::kScrollUpArrow.contains(x, y)) return page(-1);
-    if (chrome::kScrollDownArrow.contains(x, y)) return page(+1);
+    if (chrome::scrollDownArrow(scrollBottom()).contains(x, y)) return page(+1);
   }
   switch (screen_) {
     case Screen::Launcher:
@@ -728,7 +854,9 @@ Refresh App::tapScreen(int x, int y) {
     case Screen::MemoView:
       return tapMemoView(x, y);
     case Screen::Prefs:
-      return tapPrefs(x, y);
+      // Above the keyboard the panel is drawn scrolled: a tap is where the
+      // panel lays it out.
+      return tapPrefs(x, y + prefsShift());
     case Screen::Placeholder:
       return Refresh::None;
   }
@@ -736,8 +864,9 @@ Refresh App::tapScreen(int x, int y) {
 }
 
 Refresh App::tapLauncher(int x, int y) {
-  if (x < 0 || x >= kCols * kCellW || y < kGridTop || y >= kGridTop + kRows * kCellH) return Refresh::None;
-  const int cell = launcherPage_ * kPerPage + (y - kGridTop) / kCellH * kCols + x / kCellW;
+  const int rows = launcherPerPage() / kCols;
+  if (x < 0 || x >= kCols * kCellW || y < kGridTop || y >= kGridTop + rows * kCellH) return Refresh::None;
+  const int cell = launcherPage_ * launcherPerPage() + (y - kGridTop) / kCellH * kCols + x / kCellW;
   if (cell >= kAppCount) return Refresh::None;
   pressedCell_ = cell;
   log("ui: press app=%s", appName(static_cast<AppId>(cell)));
@@ -751,9 +880,9 @@ Refresh App::afterRefresh(uint32_t nowMs) {
 }
 
 Refresh App::tapMemos(int x, int y) {
-  if (kNewButton.contains(x, y)) return newMemo();
-  if (y >= kListTop && y < kListTop + kRowsPerPage * kRowH && x < 452) {
-    const int i = memosPage_ * kRowsPerPage + (y - kListTop) / kRowH;
+  if (newButton().contains(x, y)) return newMemo();
+  if (y >= kListTop && y < kListTop + listRowsPerPage() * kRowH && x < 452) {
+    const int i = memosPage_ * listRowsPerPage() + (y - kListTop) / kRowH;
     if (i < book_.count()) {
       log("ui: memo tap index=%d", i + 1);
       return openMemo(i);
@@ -801,6 +930,9 @@ Refresh App::tapPrefs(int x, int y) {
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
     const int right = lowercaseLabelRight();
+    if (chrome::pickerRowRect(kLabelRight, kKeyboardLayoutTop, keyboardLayoutName(settings_.keyboardLayout))
+            .contains(x, y))
+      return openPopup(PopupKind::KeyboardLayout, 0, {kLabelRight + 48, kKeyboardLayoutTop, 0, 0});
     if (chrome::pickerRowRect(right, kLowercaseTop, kOffOn[settings_.showLowercase ? 1 : 0]).contains(x, y))
       return openPopup(PopupKind::Lowercase, 0, {right + 48, kLowercaseTop, 0, 0});
     return Refresh::None;
@@ -821,15 +953,21 @@ Refresh App::tapPrefs(int x, int y) {
     }
     return Refresh::None;
   }
-  for (int c = 0; c < kControlCount; ++c) {
-    const char* value = controlActionName(static_cast<Control>(c), settings_.buttons[c]);
-    if (chrome::pickerRowRect(kLabelRight, kButtonRowTop[c], value).contains(x, y))
-      return openPopup(PopupKind::Button, c, {kLabelRight + 48, kButtonRowTop[c], 0, 0});
+  int controls[kControlCount + 1];
+  const int rows = buttonRows(controls);
+  for (int r = 0; r < rows; ++r) {
+    const int c = controls[r];
+    const char* value = c < 0 ? kBarSlotNames[settings_.barSlots - kMinBarSlots]
+                              : controlActionName(static_cast<Control>(c), settings_.buttons[c]);
+    if (chrome::pickerRowRect(kLabelRight, buttonRowTop(r), value).contains(x, y))
+      return openPopup(c < 0 ? PopupKind::BarSlots : PopupKind::Button, std::max(c, 0),
+                       {kLabelRight + 48, buttonRowTop(r), 0, 0});
   }
   if (kDefaultButton.contains(x, y)) {
     ButtonAction d[kControlCount];
     Settings::defaultButtons(d);
-    bool changed = false;
+    bool changed = settings_.barSlots != kDefaultBarSlots;
+    settings_.barSlots = kDefaultBarSlots;
     for (int c = 0; c < kControlCount; ++c) {
       changed |= settings_.buttons[c] != d[c];
       settings_.buttons[c] = d[c];
@@ -974,8 +1112,7 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   // is drawn clipped to the band, so every pixel in it ends as a whole draw
   // would leave it, and every change since the last draw lies inside it.
   // A new minute in the device bar is outside it.
-  const bool lineOnly = keepUnchanged && !redrawAll_ && changedRow_ >= 0 && screen_ == Screen::MemoView &&
-                        editing_ && overlay_ == Overlay::None && changedRow_ == cursorRow() &&
+  const bool lineOnly = keepUnchanged && !redrawAll_ && changedRow_ >= 0 && editing() && overlay_ == Overlay::None && changedRow_ == cursorRow() &&
                         std::strcmp(time, drawnTime_) == 0;
   const Rect area = lineOnly ? cursorLineBand() : Rect{0, 0, kScreenW, kScreenH};
   changedRow_ = -2;  // whatever changed is on the panel after this draw
@@ -989,7 +1126,22 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   return area;
 }
 
+namespace {
+
+Rect intersect(const Rect& a, const Rect& b) {
+  const int x0 = std::max(a.x, b.x), y0 = std::max(a.y, b.y);
+  const int x1 = std::min(a.right(), b.right()), y1 = std::min(a.bottom(), b.bottom());
+  return {x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+}
+
+}  // namespace
+
 void App::drawScreen(Surface& s, const DateTime& now) const {
+  // With the keyboard open, a screen other than a memo (which lays itself
+  // out around the keyboard) draws nothing below the keyboard's rule.
+  const Rect whole = s.clip();
+  const bool aboveKeyboard = kbOpen_ && screen_ != Screen::MemoView;
+  if (aboveKeyboard) s.setClip(intersect(whole, {0, 0, kScreenW, keyboard::kRuleY}));
   switch (screen_) {
     case Screen::Launcher:
       drawLauncher(s, now);
@@ -1001,13 +1153,27 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       drawMemoView(s);
       break;
     case Screen::Prefs:
-      drawPrefs(s, now);
+      if (prefsShift() > 0) {
+        // Scrolled: the panel's lower part, between the title row and the
+        // keyboard.
+        s.setClip(intersect(whole, {0, kPrefsWindowTop, kScreenW, kPrefsWindowBottom - kPrefsWindowTop}));
+        s.setShiftY(-prefsShift());
+        drawPrefs(s, now);
+        s.setShiftY(0);
+        s.setClip(intersect(whole, {0, 0, kScreenW, keyboard::kRuleY}));
+      } else {
+        drawPrefs(s, now);
+      }
       break;
     case Screen::Placeholder:
       drawPlaceholder(s);
       break;
   }
-  if (pageCount() > 1 && screen_ != Screen::MemoView) chrome::scrollBar(s, currentPage(), pageCount());
+  if (pageCount() > 1 && screen_ != Screen::MemoView) chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom());
+  if (aboveKeyboard) {
+    s.setClip(whole);
+    keyboard::draw(s, kbLayout_, kbShift_, settings_.showLowercase);
+  }
   char time[8];
   formatShortTime(now, time, sizeof(time));
   const char* title = screenTitle();
@@ -1023,12 +1189,13 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   } else if (screen_ != Screen::Placeholder) {
     chrome::titlePicker(s, kCategories[0]);
   }
-  chrome::deviceBar(s, &settings_.buttons[static_cast<int>(Control::BarSlot1)], time);
+  chrome::deviceBar(s, &settings_.buttons[static_cast<int>(Control::BarSlot1)], settings_.barSlots, time);
 }
 
 void App::drawLauncher(Surface& s, const DateTime& now) const {
-  for (int i = 0; i < kPerPage; ++i) {
-    const int app = launcherPage_ * kPerPage + i;
+  const int perPage = launcherPerPage();
+  for (int i = 0; i < perPage; ++i) {
+    const int app = launcherPage_ * perPage + i;
     if (app >= kAppCount) break;
     const int cx = (i % kCols) * kCellW, cy = kGridTop + (i / kCols) * kCellH;
     drawLauncherCell(s, static_cast<AppId>(app), cx, cy, now, settings_.labels);
@@ -1037,8 +1204,9 @@ void App::drawLauncher(Surface& s, const DateTime& now) const {
 }
 
 void App::drawMemos(Surface& s) const {
-  for (int r = 0; r < kRowsPerPage; ++r) {
-    const int i = memosPage_ * kRowsPerPage + r;
+  const int rows = listRowsPerPage();
+  for (int r = 0; r < rows; ++r) {
+    const int i = memosPage_ * rows + r;
     if (i >= book_.count()) break;
     const int top = kListTop + 14 + r * kRowH;
     char num[8];
@@ -1047,7 +1215,7 @@ void App::drawMemos(Surface& s) const {
     const std::string title = titleLine(fonts::kMedium26, book_.at(i).text, kRowTextRight - kRowTextLeft);
     s.text(fonts::kMedium26, kRowTextLeft, top, title.c_str(), kBlack);
   }
-  chrome::commandButton(s, kNewButton, "New", false);
+  chrome::commandButton(s, newButton(), "New", false);
 }
 
 void App::drawPrefs(Surface& s, const DateTime& now) const {
@@ -1074,16 +1242,26 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     return;
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
-    chrome::pickerRow(s, lowercaseLabelRight(), kLowercaseTop, kLowercaseLabel, kOffOn[settings_.showLowercase ? 1 : 0]);
+    const int right = lowercaseLabelRight();
+    chrome::pickerRow(s, kLabelRight, kKeyboardLayoutTop, "Layout:", keyboardLayoutName(settings_.keyboardLayout));
+    chrome::pickerRow(s, right, kLowercaseTop, kLowercaseLabel, kOffOn[settings_.showLowercase ? 1 : 0]);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Storage) {
     drawStorage(s);
     return;
   }
-  for (int c = 0; c < kControlCount; ++c)
-    chrome::pickerRow(s, kLabelRight, kButtonRowTop[c], controlLabel(static_cast<Control>(c)),
-                      controlActionName(static_cast<Control>(c), settings_.buttons[c]));
+  int controls[kControlCount + 1];
+  const int rows = buttonRows(controls);
+  for (int r = 0; r < rows; ++r) {
+    const int c = controls[r];
+    if (c < 0) {
+      chrome::pickerRow(s, kLabelRight, buttonRowTop(r), "Bar slots:", kBarSlotNames[settings_.barSlots - kMinBarSlots]);
+    } else {
+      chrome::pickerRow(s, kLabelRight, buttonRowTop(r), controlLabel(static_cast<Control>(c)),
+                        controlActionName(static_cast<Control>(c), settings_.buttons[c]));
+    }
+  }
   chrome::commandButton(s, kDefaultButton, "Default", false);
 }
 
@@ -1341,10 +1519,11 @@ Refresh App::openMemo(int index) {
   draft_ = m.text;
   draftId_ = m.id;
   draftChanged_ = false;
-  editing_ = false;
   cursor_ = static_cast<int>(draft_.size());
   viewPage_ = 0;
   editTop_ = 0;
+  // With the keyboard open, the memo opens to be typed in, at its end.
+  if (kbOpen_) startEditing(cursor_);
   log("ui: memo open id=%08lx index=%d bytes=%u", static_cast<unsigned long>(m.id), index + 1,
       static_cast<unsigned>(draft_.size()));
   return Refresh::Fast;
@@ -1385,9 +1564,10 @@ App::Commit App::commitDraft() {
   return stored ? Commit::Saved : Commit::NotSaved;
 }
 
+// Done closes the keyboard too: the list takes the full height.
 Refresh App::closeMemo() {
-  if (editing_) log("ui: keyboard close why=done");
-  editing_ = false;
+  if (kbOpen_) log("ui: keyboard close why=done");
+  setKeyboardOpen(false);
   const Commit c = commitDraft();
   screen_ = Screen::Memos;
   // The list opens on the memo's page; a memo thrown away leaves the page
@@ -1399,29 +1579,62 @@ Refresh App::closeMemo() {
   return Refresh::Fast;
 }
 
+// The keyboard, if open, stays open on the next screen.
 void App::leaveMemo() {
   if (screen_ != Screen::MemoView) return;
   commitDraft();
-  editing_ = false;
 }
 
-Refresh App::openKeyboard(int cursor) {
-  editing_ = true;
-  kbLayout_ = keyboard::Layout::Letters;
-  kbShift_ = keyboard::Shift::Off;
+keyboard::Layout App::lettersLayout() const {
+  return settings_.keyboardLayout == KeyboardLayout::Alphabetical ? keyboard::Layout::LettersAbc
+                                                                  : keyboard::Layout::Letters;
+}
+
+void App::setKeyboardOpen(bool open) {
+  if (open == kbOpen_) return;
+  // Each list keeps its first item on screen: its page is the one that
+  // holds that item in the new layout.
+  const int firstApp = launcherPage_ * launcherPerPage();
+  const int firstMemo = memosPage_ * listRowsPerPage();
+  kbOpen_ = open;
+  launcherPage_ = firstApp / launcherPerPage();
+  memosPage_ = firstMemo / listRowsPerPage();
+  prefsPage_ = 0;
+}
+
+void App::startEditing(int cursor) {
   cursor_ = std::max(0, std::min(cursor, static_cast<int>(draft_.size())));
   editTop_ = viewPage_ * kReadStep;
   keepCursorInView();
+}
+
+Refresh App::openKeyboard(int cursor) {
+  setKeyboardOpen(true);
+  kbLayout_ = lettersLayout();
+  kbShift_ = keyboard::Shift::Off;
+  startEditing(cursor);
   log("ui: keyboard open cursor=%d", cursor_);
   return Refresh::Fast;
 }
 
-// The Keyboard control: saves, and the memo takes the full height again
+Refresh App::showKeyboard() {
+  setKeyboardOpen(true);
+  kbLayout_ = lettersLayout();
+  kbShift_ = keyboard::Shift::Off;
+  char where[96];
+  describe(where, sizeof(where));
+  log("ui: keyboard open %s", where);
+  return Refresh::Fast;
+}
+
+// The Keyboard control, or sleep. In a memo: saves, and the memo takes the full height again
 // with the cursor's line in view. An empty memo is thrown away, back to the
 // list. (Done in the button row leaves the memo: closeMemo().)
 Refresh App::closeKeyboard(const char* why) {
   log("ui: keyboard close why=%s", why);
-  editing_ = false;
+  setKeyboardOpen(false);
+  // Anywhere but a memo, the screen just takes its full height back.
+  if (screen_ != Screen::MemoView) return Refresh::Fast;
   const Commit c = commitDraft();
   if (c == Commit::Discarded) {
     screen_ = Screen::Memos;
@@ -1474,27 +1687,78 @@ Refresh App::editorRefresh(const EditorView& before) {
   return Refresh::Fast;
 }
 
+Refresh App::modeKey(const keyboard::Key& k) {
+  using keyboard::KeyKind;
+  using keyboard::Shift;
+  switch (k.kind) {
+    case KeyKind::Shift:
+      // One capital, or off again: there is no caps lock.
+      kbShift_ = kbShift_ == Shift::Off ? Shift::Once : Shift::Off;
+      log("ui: kb shift=%s", keyboard::layoutName(kbLayout_, kbShift_));
+      return Refresh::Fast;
+    case KeyKind::ToLetters:
+    case KeyKind::ToNumbers:
+    case KeyKind::ToSymbols:
+      kbLayout_ = k.kind == KeyKind::ToLetters   ? lettersLayout()
+                  : k.kind == KeyKind::ToNumbers ? keyboard::Layout::Numbers
+                                                 : keyboard::Layout::Symbols;
+      kbShift_ = Shift::Off;
+      log("ui: kb layout=%s", keyboard::layoutName(kbLayout_, kbShift_));
+      return Refresh::Fast;
+    default:
+      return Refresh::None;
+  }
+}
+
+// What a key does on a screen with nothing to type in. The launcher jumps
+// to the first app whose name starts with a letter, as Palm's did with
+// Graffiti; the Memos list starts a new memo with what was typed, as
+// Palm's did. Anywhere else keys do nothing.
+Refresh App::keyOnScreen(const keyboard::Key& k) {
+  using keyboard::KeyKind;
+  const bool types = k.kind == KeyKind::Char || k.kind == KeyKind::Space || k.kind == KeyKind::Return;
+  if (screen_ == Screen::Memos) {
+    if (modeKey(k) != Refresh::None) return Refresh::Fast;
+    if (!types) return Refresh::None;
+    // newMemo() opens the keyboard afresh; the key is typed with the
+    // layout and shift it was pressed in.
+    const keyboard::Layout layout = kbLayout_;
+    const keyboard::Shift shift = kbShift_;
+    log("ui: memos typed new memo");
+    newMemo();
+    kbLayout_ = layout;
+    kbShift_ = shift;
+    pressKey(k);
+    return Refresh::Fast;
+  }
+  if (screen_ == Screen::Launcher && k.kind == KeyKind::Char && k.ch >= 'a' && k.ch <= 'z') {
+    for (int i = 0; i < kAppCount; ++i) {
+      const char first = appName(static_cast<AppId>(i))[0];
+      if (first != k.ch && first != k.ch - 'a' + 'A') continue;
+      const int page = i / launcherPerPage();
+      log("ui: launcher jump key=%c app=%s page=%d/%d", k.ch, appName(static_cast<AppId>(i)), page + 1, pageCount());
+      if (page == launcherPage_) return Refresh::None;
+      launcherPage_ = page;
+      return Refresh::Fast;
+    }
+    log("ui: launcher jump key=%c app=none", k.ch);
+    return Refresh::None;
+  }
+  log("ui: kb ignored screen=%s", screen_ == Screen::Launcher ? "launcher" : screen_ == Screen::Prefs ? "prefs" : "app");
+  return Refresh::None;
+}
+
 Refresh App::pressKey(const keyboard::Key& k) {
   using keyboard::KeyKind;
   using keyboard::Shift;
   const EditorView before = editorView();
   switch (k.kind) {
     case KeyKind::Shift:
-      // One capital, or off again: there is no caps lock.
-      kbShift_ = kbShift_ == Shift::Off ? Shift::Once : Shift::Off;
-      log("ui: kb shift=%s", keyboard::layoutName(kbLayout_, kbShift_));
-      changedRow_ = -1;
-      return Refresh::Fast;
     case KeyKind::ToLetters:
     case KeyKind::ToNumbers:
     case KeyKind::ToSymbols:
-      kbLayout_ = k.kind == KeyKind::ToLetters   ? keyboard::Layout::Letters
-                  : k.kind == KeyKind::ToNumbers ? keyboard::Layout::Numbers
-                                                 : keyboard::Layout::Symbols;
-      kbShift_ = Shift::Off;
-      log("ui: kb layout=%s", keyboard::layoutName(kbLayout_, kbShift_));
       changedRow_ = -1;
-      return Refresh::Fast;
+      return modeKey(k);
     case KeyKind::Delete:
       log("ui: kb key=del");
       if (cursor_ == 0) return Refresh::None;
@@ -1535,7 +1799,7 @@ Refresh App::pressKey(const keyboard::Key& k) {
 }
 
 Refresh App::tapMemoView(int x, int y) {
-  if (editing_) {
+  if (kbOpen_) {
     if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y)) return pressKey(*k);
     if (kEditDone.contains(x, y)) return closeMemo();
     if (kEditDetails.contains(x, y)) return openAlert("Details", kNotImplemented, "Categories come in a later version.");
@@ -1590,7 +1854,8 @@ Refresh App::confirmDelete() {
   draft_.clear();
   draftId_ = 0;
   draftChanged_ = false;
-  editing_ = false;
+  // As Done does, the keyboard closes with the memo.
+  setKeyboardOpen(false);
   screen_ = Screen::Memos;
   memosPage_ = std::min(memosPage_, pageCount() - 1);
   return closeOverlay("delete");
@@ -1604,8 +1869,8 @@ Rect App::cursorLineBand() const {
 
 void App::drawMemoView(Surface& s) const {
   wrapDraft();
-  const int rows = editing_ ? kEditRows : kReadRows;
-  const int first = editing_ ? editTop_ : viewPage_ * kReadStep;
+  const int rows = kbOpen_ ? kEditRows : kReadRows;
+  const int first = kbOpen_ ? editTop_ : viewPage_ * kReadStep;
   const int total = static_cast<int>(lines_.size());
   for (int r = 0; r < rows; ++r) {
     const int top = kLineTop + r * kLinePitch;
@@ -1616,7 +1881,7 @@ void App::drawMemoView(Surface& s) const {
     const std::string line = draft_.substr(static_cast<size_t>(t.start), static_cast<size_t>(t.end - t.start));
     s.text(fonts::kRegular26, kTextLeft, top, line.c_str(), kBlack);
   }
-  if (editing_) {
+  if (kbOpen_) {
     const int line = lineOfOffset(lines_, cursor_);
     const int row = line - editTop_;
     if (row >= 0 && row < kEditRows) {
@@ -1662,7 +1927,10 @@ void App::sleep(uint32_t nowMs, int batteryPercent) {
   if (overlay_ != Overlay::None) closeOverlay("sleep");
   // Saved as Done saves it; the memo stays open, reading. A memo that
   // could not be saved keeps its alert, which shows after a light sleep.
-  if (screen_ == Screen::MemoView && editing_) closeKeyboard("sleep");
+  // Anywhere else, the keyboard closes and the screen takes its full
+  // height again.
+  if (kbOpen_) closeKeyboard("sleep");
+  flickActive_ = false;
   sleepClock_ = clockMs(nowMs) / 1000;
   sleepBattery_ = batteryPercent;
   asleep_ = true;
@@ -1695,7 +1963,8 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   setClockAt(clockMs, nowMs);
   asleep_ = false;
   overlay_ = Overlay::None;
-  editing_ = false;
+  kbOpen_ = false;
+  prefsPage_ = 0;
   pressedCell_ = -1;
   launcherPage_ = std::min<int>(r.launcherPage, (kAppCount + kPerPage - 1) / kPerPage - 1);
   const int listPages = std::max(1, (book_.count() + kRowsPerPage - 1) / kRowsPerPage);

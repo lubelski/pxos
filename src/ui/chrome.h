@@ -25,18 +25,21 @@ Rect titlePickerRect(const char* value);
 
 // --- Device bar -------------------------------------------------------------
 
-// Five equal slots along the bottom of the screen, each drawing its action:
-// an icon, the time, or nothing. Slots never draw a pressed state.
-constexpr int kDeviceBarSlotW = kScreenW / kDeviceBarSlots;  // 96
-void deviceBar(Surface& s, const ButtonAction slots[kDeviceBarSlots], const char* time);
-// The slot under (x, y), 0 to 4 from the left, or -1 off the bar.
-int deviceBarSlotAt(int x, int y);
+// `count` equal slots (4 to 6, Preferences > Buttons) along the bottom of
+// the screen, each drawing its action: an icon, the time, or nothing.
+// Slots never draw a pressed state.
+constexpr int deviceBarSlotW(int count) { return kScreenW / count; }  // 120, 96, 80
+void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time);
+// The slot under (x, y), 0 to count - 1 from the left, or -1 off the bar.
+int deviceBarSlotAt(int x, int y, int count);
 
 // --- Content ----------------------------------------------------------------
 
 // The scroll bar at the right edge: arrows, track, and a thumb for `page` of
 // `pages`.
 void scrollBar(Surface& s, int page, int pages);
+// The same, ending above `bottom`: the keyboard's top when it is open.
+void scrollBar(Surface& s, int page, int pages, int bottom);
 constexpr Rect kScrollUpArrow = {452, kTitleH, 28, 28};
 constexpr Rect kScrollDownArrow = {452, 692, 28, 28};
 // A scroll bar ending above `bottom` (the device bar's top for scrollBar),

@@ -1,16 +1,62 @@
-# On the Memos list there is no text to type in: the Keyboard slot opens a
-# box that says so, Done closes it with a fast refresh. In a memo the slot
-# opens the keyboard (ui-memo-edit). Run by x4sim and x4sim-gray.
+# The Keyboard control opens the keyboard on any screen, and the screen
+# above it is laid out again in the space left. On the launcher a letter
+# jumps to the first app that starts with it, on the Memos list typing
+# starts a new memo, in Preferences keys do nothing, and Up and Down scroll
+# a panel taller than the space. The keyboard stays open across screens
+# until it is closed. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,378
-0:WAIT:^ui: shown screen=memos .*n=3 
 200:TAP:144,760
-0:WAIT:^ui: alert open title="Keyboard"
-0:WAIT:^ui: shown screen=memos page=1/1 overlay=alert refresh=fast n=4 
-0:SHOT:keyboard-box.png
-# The box is modal: Down does nothing while it is open.
+0:WAIT:^ui: keyboard open screen=launcher
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none kb=letters refresh=fast n=2 
+0:SHOT:launcher-keyboard.png
+# W: Weather, on page 2 of 2 (twelve apps a page above the keyboard).
+200:TAP:75,494
+0:WAIT:^ui: launcher jump key=w app=Weather page=2/2
+0:WAIT:^ui: shown screen=launcher page=2/2 overlay=none kb=letters refresh=fast n=3 
+0:SHOT:launcher-keyboard-jump-w.png
+# M: Mail, back on page 1. Memos opens from its icon, the keyboard still up.
+200:TAP:381,618
+0:WAIT:^ui: launcher jump key=m app=Mail page=1/2
+0:WAIT:^ui: shown screen=launcher page=1/2 .*n=4 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos page=1/2 overlay=none kb=letters refresh=fast n=6 
+0:SHOT:memos-keyboard.png
+# Typing in the list starts a memo with what was typed.
+200:TAP:287,556
+0:WAIT:^ui: memos typed new memo
+0:WAIT:^ui: kb key=h$
+0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none kb=letters refresh=fast n=7 
+200:TAP:357,494
+0:WAIT:^ui: kb key=i$
+0:WAIT:^ui: shown screen=memo:10/10 .*n=8 
+# Done saves it and closes the keyboard: the list takes the full height.
+200:TAP:80,426
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=2 ok=1 text="hi"
+0:WAIT:^ui: shown screen=memos page=2/2 overlay=none refresh=fast n=9 
+# Open it again on the list, then Home: it stays open on the launcher.
+200:TAP:144,760
+0:WAIT:^ui: shown screen=memos page=2/2 overlay=none kb=letters refresh=fast n=10 
+200:HOME
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none kb=letters refresh=full n=11 
+# Preferences is the first app on page 2. Keys do nothing there.
 200:TAP:432,760
-0:WAIT:^ui: bar slot=5 action="Down"
-700:TAP:110,660
-0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=5 
+0:WAIT:^ui: shown screen=launcher page=2/2 .*n=12 
+200:TAP:57,116
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none kb=letters refresh=fast n=14 
+0:SHOT:prefs-keyboard-open.png
+200:TAP:52,556
+0:WAIT:^ui: kb ignored screen=prefs
+# The Buttons panel is taller than the space: two pages.
+200:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+700:TAP:400,95
+0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none kb=letters refresh=fast n=16 
+0:SHOT:prefs-buttons-keyboard.png
+200:TAP:432,760
+0:WAIT:^ui: shown screen=prefs:buttons page=2/2 overlay=none kb=letters refresh=fast n=17 
+0:SHOT:prefs-buttons-keyboard-page2.png
+# Closing it gives the panel its full height back.
+200:TAP:144,760
+0:WAIT:^ui: keyboard close why=keyboard_button
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=18 
 0:QUIT

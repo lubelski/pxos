@@ -1329,3 +1329,130 @@ second task on core 0 behave with the SDMMC host as they do on the host;
 that the boot's store load of a few hundred memos takes well under a
 second; and that internal RAM holds every record's text at the counts
 intended.
+
+## 2026-11-30: The keyboard on every screen, Alphabetical, 4 to 6 bar slots, Scroll (branch `opus/keyboard-anywhere-and-bar-options`)
+
+Goal: four things the owner asked for after the first trial on the device:
+"the keyboard should always be open-able. opening it should shift the
+viewport size"; "in palmOS the keyboard took on a abc sequence keyboard
+could we build that?"; "add options for device bar for it to have 4, 5, or
+6 slots"; and to "investigate a up-and-down (both triangles) where you
+flick up over it to scroll up and flick down over it to scroll down". How
+each behaves now is in [launcher.md](launcher.md) and [memos.md](memos.md).
+A landscape rotation was asked for too; it is designed separately and is
+not here.
+
+**Decision: Preferences scrolls by drawing the panel shifted.** With the
+keyboard open, each screen gets the 400 px a memo's editor has. The
+launcher and the Memos list lay out fewer rows. Preferences instead draws
+its panel unchanged into a window between the title row and the keyboard,
+scrolled to its top or its bottom by Up and Down. The drawing layer gained
+`Surface::setShiftY()`, which moves everything drawn by whole pixels, so
+the shifted pixels equal an unshifted draw moved. Laying each panel out
+again was the other choice; it would have meant changing the Storage
+panel, which the record store's branch is rewriting, and it gives every
+panel the same rule. Taps are moved back by the same shift, and popups
+open over their row where it is drawn.
+
+**Decision: what keys do off a memo.** The launcher takes letters only and
+jumps to the page that holds the first app with that letter: the launcher
+has pages, not a scrolled list, so "jump to the app" is its page. The list
+takes any typing key and starts a memo with it, in the shift and layout it
+was typed in, so Shift and the layout keys work there too. Elsewhere keys
+log `ui: kb ignored` and change nothing.
+
+**Decision: Done and Delete Memo close the keyboard; Home does not.** The
+brief says the keyboard stays open across screen changes until closed, and
+names Done as a way to close it. Delete Memo also ends the memo, so it
+does as Done does. Sleep closes it on every screen, as it did in a memo.
+
+**Decision: the Buttons panel's rows are 56 px apart, Bar slots first.**
+Nine controls and the Bar slots row do not fit at v0.2's 68 px above the
+Default button. At 56 px each row's 56 px hit area meets the next without
+overlap.
+
+**Decision: hidden slots keep their actions, and the Home rule counts only
+what the device shows.** `hasHome()`, `setControlAction()` and the new
+`setBarSlots()` take the slot count. A record whose only Home is on a
+hidden slot loads with Home on the bottom button, as one with none did.
+
+**Decision: settings format 5,** 34 bytes: nine controls (slot 6 before
+the bottom button), Scroll allowed, then the slot count and the keyboard
+layout. Formats 1 to 4 load with 5 slots, slot 6 Nothing and QWERTY.
+
+**Decision: Layout's label sits where the other panels' labels end.**
+"Alphabetical" does not fit after the long "Show lowercase letters:"
+label, so the two rows of the Keyboard panel have different label edges.
+
+**Decision: the Keyboard panel moves after Text, by its place in the list
+only.** Once the record store's change had merged, the panel picker and
+the Panel menu list General, Buttons, Text, Keyboard, Storage. Each panel
+keeps its number (`App::PrefsPanel`), which the sleep record stores, so a
+record written before the move still restores the panel it named; only
+the list maps places to panels. Taps on Storage in the tests and
+scenarios moved from the fourth item to the fifth.
+
+**Decision: Scroll is decided on release, from the press point and the
+last reported point.** The firmware already logged each release
+(`ui: up ... held_ms ... last=x,y`); `main.cpp` now queues the release as
+an input after the tap it ends, and `App::release()` classifies it
+(`src/ui/flick.h`): at least 24 px up or down, more up or down than
+across, at most 600 ms down. The press on a Scroll slot does nothing. A
+release that ends a contact not started on a Scroll slot does nothing and
+logs nothing, and releases are not counted as inputs in the batch lines,
+so the logs of every other case are unchanged. The thresholds are guesses
+sized for the bar: a flick down has at most 80 px before the glass ends.
+
+**What the GT911 reports there, from the code, not the device.** FreeInk's
+`pollGt911()` reads every contact's coordinates over the whole panel, the
+bar included, and keeps the last sample after release (`touchUpPoint`,
+and `getTouchPoint()` keeping x and y when `valid` clears). So a contact
+that starts on the bar and moves up is followed onto the screen above,
+and its last point is where the finger lifted. Moving down off the glass
+should read as a release at the last point before the edge. The bottom
+button is a key bit in the same controller's status byte, not a touch
+coordinate; whether a flick down past the edge can press it is not known.
+The FreeInk constants (`TOUCH_SWIPE_MIN_PX` 60, `TOUCH_SWIPE_MAX_MS` 700)
+are for its own swipe detection, which the organizer does not use.
+
+**Cost.** The organizer, on the record store: static RAM 46,256 bytes and
+flash 956,100 bytes.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New in
+  `test_ui`: the keyboard opened and closed on the launcher, the Memos
+  list, a memo and Preferences; the launcher's letter jump (to page 2, a
+  letter on the page already, a letter with no app); typing in the list
+  starting a memo with a capital; a memo opened from the list ready to
+  type in; Preferences' Buttons panel scrolled and a popup opened from its
+  scrolled row; the launcher after opening and closing the keyboard equal
+  to one never opened, byte for byte, in both modes; the Alphabetical key
+  map against QWERTY's boxes, its layout names, Preferences > Keyboard >
+  Layout, typing on it, numbers and back; Bar slots 4 and 6, hidden
+  actions kept and restored, the Home refusal (by the count, and by a
+  control while Home is on a hidden slot), Default; every action's icon
+  clear of the slot edges at 80 px in both modes; `classifyFlick()` at
+  each threshold's edge, and flicks, a tap, a slow drag, a release with no
+  Scroll start, a flick with the menu open, and a side button set to
+  Scroll; settings format 5, its bad values rejected, formats 3 and 4
+  loading with 5 slots and QWERTY, and Scroll refused in format 4.
+- `./scripts/sim_test.sh`: every case passes. `ui-keyboard` is new in
+  place of the old alert case, and `ui-bar-slots` is new, with `FLICK`
+  steps whose finger moves; both in Mono and Gray4. Nine more screens equal
+  the host renders byte for byte. The flick lines are the same in the
+  background-refresh Mono build and the blocking Gray4 build.
+- `./scripts/build.sh` builds.
+- Rebased on the record store (#18) and the sleep log change (#17): a memo
+  started by typing in the list is saved through the record store's
+  collection like any other (the host test reads it back from the store's
+  files), and the release queued in `main.cpp` sits beside the card worker
+  and the sleep log lines unchanged.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that the shorter launcher and list read well
+above the keyboard; that a flick on the bar is reported as the code above
+says, with the release where the finger lifted; whether 24 px and 600 ms
+suit real flicks (read the `ui: flick` lines); and whether a flick down
+reaches the bottom button below the glass.

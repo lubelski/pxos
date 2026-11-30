@@ -84,11 +84,16 @@ uint8_t Surface::at(int x, int y) const {
 void Surface::setClip(const Rect& r) {
   const int x0 = std::max(r.x, 0), y0 = std::max(r.y, 0);
   const int x1 = std::min(r.right(), kScreenW), y1 = std::min(r.bottom(), kScreenH);
-  clip_ = {x0, y0, std::max(x1 - x0, 0), std::max(y1 - y0, 0)};
+  clip_ = {x0, y0 - shiftY_, std::max(x1 - x0, 0), std::max(y1 - y0, 0)};
+}
+
+void Surface::setShiftY(int dy) {
+  clip_.y += shiftY_ - dy;  // the clip stays where it is on the screen
+  shiftY_ = dy;
 }
 
 void Surface::clear(uint8_t tone) {
-  if (clip_.x == 0 && clip_.y == 0 && clip_.w == kScreenW && clip_.h == kScreenH) {
+  if (shiftY_ == 0 && clip_.x == 0 && clip_.y == 0 && clip_.w == kScreenW && clip_.h == kScreenH) {
     std::memset(px_, tone, static_cast<size_t>(kScreenW) * kScreenH);
     return;
   }
@@ -99,21 +104,21 @@ void Surface::fill(const Rect& r, uint8_t tone) {
   const int x0 = std::max(r.x, clip_.x), y0 = std::max(r.y, clip_.y);
   const int x1 = std::min(r.right(), clip_.right()), y1 = std::min(r.bottom(), clip_.bottom());
   if (x0 >= x1) return;
-  for (int y = y0; y < y1; ++y) std::memset(px_ + y * kScreenW + x0, tone, static_cast<size_t>(x1 - x0));
+  for (int y = y0; y < y1; ++y) std::memset(row(y) + x0, tone, static_cast<size_t>(x1 - x0));
 }
 
 void Surface::invert(const Rect& r) {
   const int x0 = std::max(r.x, clip_.x), y0 = std::max(r.y, clip_.y);
   const int x1 = std::min(r.right(), clip_.right()), y1 = std::min(r.bottom(), clip_.bottom());
   for (int y = y0; y < y1; ++y)
-    for (int x = x0; x < x1; ++x) px_[y * kScreenW + x] = static_cast<uint8_t>(255 - px_[y * kScreenW + x]);
+    for (int x = x0; x < x1; ++x) row(y)[x] = static_cast<uint8_t>(255 - row(y)[x]);
 }
 
 void Surface::checker(const Rect& r, uint8_t a, uint8_t b) {
   const int x0 = std::max(r.x, clip_.x), y0 = std::max(r.y, clip_.y);
   const int x1 = std::min(r.right(), clip_.right()), y1 = std::min(r.bottom(), clip_.bottom());
   for (int y = y0; y < y1; ++y)
-    for (int x = x0; x < x1; ++x) px_[y * kScreenW + x] = ((x + y) & 1) ? b : a;
+    for (int x = x0; x < x1; ++x) row(y)[x] = ((x + y + shiftY_) & 1) ? b : a;
 }
 
 void Surface::checkerRoundRect(float x, float y, float w, float h, float r, uint8_t a, uint8_t b) {
@@ -124,7 +129,7 @@ void Surface::checkerRoundRect(float x, float y, float w, float h, float r, uint
   const int y1 = std::min(static_cast<int>(std::ceil(y + h)), clip_.bottom());
   for (int py = y0; py < y1; ++py)
     for (int px = x0; px < x1; ++px)
-      if (roundRectDist(px + 0.5f, py + 0.5f, x, y, w, h, c) <= 0) px_[py * kScreenW + px] = ((px + py) & 1) ? b : a;
+      if (roundRectDist(px + 0.5f, py + 0.5f, x, y, w, h, c) <= 0) row(py)[px] = ((px + py + shiftY_) & 1) ? b : a;
 }
 
 namespace {
@@ -157,7 +162,7 @@ GlyphTable glyphTable;
 
 void Surface::blend(int x, int y, uint8_t tone, float cov) {
   if (cov <= 0 || !clip_.contains(x, y)) return;
-  uint8_t& p = px_[y * kScreenW + x];
+  uint8_t& p = row(y)[x];
   if (cov >= 1) {
     p = tone;
     return;
@@ -192,7 +197,7 @@ void Surface::paint(float fx0, float fy0, float fx1, float fy1, uint8_t tone, Co
       continue;
     }
     for (int x = x0; x < cx0; ++x) blend(x, y, tone, cov(x + 0.5f, y + 0.5f));
-    if (core.kind == CoreKind::Solid) std::memset(px_ + y * kScreenW + cx0, tone, static_cast<size_t>(cx1 - cx0));
+    if (core.kind == CoreKind::Solid) std::memset(row(y) + cx0, tone, static_cast<size_t>(cx1 - cx0));
     for (int x = cx1; x < x1; ++x) blend(x, y, tone, cov(x + 0.5f, y + 0.5f));
   }
 }
@@ -314,7 +319,7 @@ void Surface::invertRoundRect(float x, float y, float w, float h, float r) {
   for (int py = y0; py < y1; ++py)
     for (int px = x0; px < x1; ++px) {
       const float cov = clamp01(0.5f - roundRectDist(px + 0.5f, py + 0.5f, x, y, w, h, c));
-      uint8_t& p = px_[py * kScreenW + px];
+      uint8_t& p = row(py)[px];
       p = static_cast<uint8_t>(std::lround(p + (255 - 2 * p) * cov));
     }
 }
@@ -374,16 +379,16 @@ int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone, in
     const int rowBytes = (g->w + 1) / 2;
     const uint8_t* bits = f.bits + g->offset;
     const uint8_t(&mixed)[16][256] = glyphTable.forTone(tone);
-    for (int row = 0; row < g->h; ++row) {
-      const int y = gy + row;
+    for (int gr = 0; gr < g->h; ++gr) {
+      const int y = gy + gr;
       if (y < clip_.y || y >= clip_.bottom()) continue;
       for (int col = 0; col < g->w; ++col) {
         const int x = gx + col;
         if (x < clip_.x || x >= clip_.right()) continue;
-        const uint8_t b = bits[row * rowBytes + col / 2];
+        const uint8_t b = bits[gr * rowBytes + col / 2];
         const int q = (col & 1) ? (b & 0x0F) : (b >> 4);
         if (q) {
-          uint8_t& p = px_[y * kScreenW + x];
+          uint8_t& p = row(y)[x];
           p = mixed[q][p];
         }
       }

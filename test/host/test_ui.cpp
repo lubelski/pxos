@@ -176,10 +176,14 @@ void test_settings_format() {
   const Settings d = Settings::defaults();
   CHECK(d.autoSleepMinutes == 2);
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
-  // Down; bottom button Home.
+  // Down, and a sixth with Nothing, not shown; bottom button Home.
   using A = ButtonAction;
-  const A wantButtons[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Time, A::Up, A::Down, A::Home};
+  const A wantButtons[kControlCount] = {A::Up,   A::Down, A::Menu,    A::Keyboard, A::Time,
+                                        A::Up,   A::Down, A::Nothing, A::Home};
   for (int c = 0; c < kControlCount; ++c) CHECK(d.buttons[c] == wantButtons[c]);
+  CHECK(d.barSlots == 5 && d.keyboardLayout == KeyboardLayout::Qwerty);
+  CHECK(std::strcmp(controlLabel(Control::BarSlot6), "Bar slot 6:") == 0);
+  CHECK(std::strcmp(buttonActionName(A::Scroll), "Scroll") == 0);
   CHECK(std::strcmp(controlActionName(Control::LeftButton, A::Up), "Page up") == 0);
   CHECK(std::strcmp(controlActionName(Control::RightButton, A::Down), "Page down") == 0);
   CHECK(std::strcmp(controlActionName(Control::BarSlot4, A::Up), "Up") == 0);
@@ -189,9 +193,9 @@ void test_settings_format() {
   Settings s = d;
   s.clockSeconds = toSeconds({2031, 2, 3, 23, 59, 0});
   s.autoSleepMinutes = 0;
-  setControlAction(s.buttons, Control::BottomButton, ButtonAction::Down);
+  setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Down);
   s.buttons[0] = ButtonAction::Nothing;
-  CHECK(kSettingsBytesV3 == 30 && kSettingsBytes == 31);
+  CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytes == 34);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -219,15 +223,14 @@ void test_settings_format() {
   CHECK(d.labels.spacing == LabelSpacing::Normal && d.labels.rendering == LabelRendering::Standard);
   s.labels = {LabelSize::Px16, LabelWeight::Bold, LabelSpacing::Wide, LabelRendering::Hinted};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 4);
+  CHECK(bytes[4] == 5);
   back = d;
   CHECK(decodeSettings(bytes, sizeof(bytes), back));
   CHECK(back == s);
   for (int o = 0; o < kTextOptionCount; ++o) {
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, bytes, sizeof(bad));
-    bad[kSettingsBytesV3 - 4 - kTextOptionCount + o] =
-        static_cast<uint8_t>(textOptionChoiceCount(static_cast<TextOption>(o)));
+    bad[14 + kControlCount + o] = static_cast<uint8_t>(textOptionChoiceCount(static_cast<TextOption>(o)));
     const uint32_t c = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
     out = d;
@@ -235,35 +238,66 @@ void test_settings_format() {
     CHECK(out == d);
   }
 
-  // Show lowercase letters round-trips as the byte after the labels; any
-  // other value than 0 or 1 is rejected.
+  // Show lowercase letters round-trips as the byte after the labels, then
+  // the bar's slot count and the keyboard layout. Any value out of range is
+  // rejected.
+  constexpr size_t kLowercaseByte = 14 + kControlCount + kTextOptionCount;
   s.showLowercase = true;
+  s.barSlots = 6;
+  s.keyboardLayout = KeyboardLayout::Alphabetical;
   encodeSettings(s, bytes);
-  CHECK(bytes[kSettingsBytes - 5] == 1);
+  CHECK(bytes[kLowercaseByte] == 1 && bytes[kLowercaseByte + 1] == 6 && bytes[kLowercaseByte + 2] == 1);
   back = d;
   CHECK(decodeSettings(bytes, sizeof(bytes), back));
-  CHECK(back == s && back.showLowercase);
-  {
+  CHECK(back == s && back.showLowercase && back.barSlots == 6);
+  CHECK(back.keyboardLayout == KeyboardLayout::Alphabetical);
+  for (const auto& [at, value] : {std::pair<size_t, uint8_t>{kLowercaseByte, 2}, {kLowercaseByte + 1, 3},
+                                  {kLowercaseByte + 1, 7}, {kLowercaseByte + 2, 2}}) {
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, bytes, sizeof(bad));
-    bad[kSettingsBytes - 5] = 2;
+    bad[at] = value;
     const uint32_t c = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
     out = d;
     CHECK(!decodeSettings(bad, sizeof(bad), out));
     CHECK(out == d);
   }
-  // A format 3 record (v0.2, 30 bytes) is format 4 without that byte. It
-  // loads as stored, with lowercase letters off.
+  // Format 4 (31 bytes) stored eight controls, without the sixth slot, and
+  // ended with the lowercase byte; format 3 (v0.2, 30 bytes) is format 4
+  // without it. Both load with five slots, slot 6 Nothing, and QWERTY.
   {
+    const A v4Buttons[8] = {A::Down, A::Up, A::Home, A::Keyboard, A::Time, A::Up, A::Menu, A::Nothing};
+    uint8_t v4[kSettingsBytesV4];
+    std::memcpy(v4, bytes, 14);
+    v4[4] = 4;
+    for (int k = 0; k < 8; ++k) v4[14 + k] = static_cast<uint8_t>(v4Buttons[k]);
+    std::memcpy(v4 + 22, bytes + 14 + kControlCount, kTextOptionCount);
+    v4[26] = 1;
+    const uint32_t c = crc32(v4, kSettingsBytesV4 - 4);
+    for (int b = 0; b < 4; ++b) v4[kSettingsBytesV4 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    out = d;
+    CHECK(decodeSettings(v4, sizeof(v4), out));
+    Settings want = s;
+    want.barSlots = 5;
+    want.keyboardLayout = KeyboardLayout::Qwerty;
+    const A wantV4[kControlCount] = {A::Down, A::Up, A::Home, A::Keyboard, A::Time, A::Up, A::Menu, A::Nothing,
+                                     A::Nothing};
+    for (int k = 0; k < kControlCount; ++k) want.buttons[k] = wantV4[k];
+    CHECK(out == want);
+    // Format 4 knew seven actions: an eighth (Scroll) is out of range there.
+    v4[14] = static_cast<uint8_t>(A::Scroll);
+    const uint32_t cs = crc32(v4, kSettingsBytesV4 - 4);
+    for (int b = 0; b < 4; ++b) v4[kSettingsBytesV4 - 4 + b] = static_cast<uint8_t>(cs >> (8 * b));
+    CHECK(!decodeSettings(v4, sizeof(v4), out));
+    v4[14] = static_cast<uint8_t>(A::Down);
+
     uint8_t v3[kSettingsBytesV3];
-    std::memcpy(v3, bytes, kSettingsBytesV3 - 4);
+    std::memcpy(v3, v4, kSettingsBytesV3 - 4);
     v3[4] = 3;
-    const uint32_t c = crc32(v3, kSettingsBytesV3 - 4);
-    for (int b = 0; b < 4; ++b) v3[kSettingsBytesV3 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    const uint32_t c3 = crc32(v3, kSettingsBytesV3 - 4);
+    for (int b = 0; b < 4; ++b) v3[kSettingsBytesV3 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
     out = d;
     CHECK(decodeSettings(v3, sizeof(v3), out));
-    Settings want = s;
     want.showLowercase = false;
     CHECK(out == want);
     // A format 3 record of format 4's length is not taken, nor the reverse.
@@ -273,6 +307,8 @@ void test_settings_format() {
     CHECK(!decodeSettings(v3, sizeof(v3), out));
   }
   s.showLowercase = false;
+  s.barSlots = 5;
+  s.keyboardLayout = KeyboardLayout::Qwerty;
   encodeSettings(s, bytes);
 
   // Controls may share an action: a record that repeats one loads as is.
@@ -294,7 +330,14 @@ void test_settings_format() {
     for (int b = 0; b < 4; ++b) dup[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
     CHECK(decodeSettings(dup, sizeof(dup), out));
     CHECK(out.buttons[static_cast<int>(Control::BottomButton)] == ButtonAction::Home);
-    CHECK(hasHome(out.buttons));
+    CHECK(hasHome(out.buttons, kDefaultBarSlots));
+    // Home only on slot 6, which five slots do not show, counts as none.
+    dup[14 + static_cast<int>(Control::BarSlot6)] = static_cast<uint8_t>(ButtonAction::Home);
+    const uint32_t c3 = crc32(dup, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) dup[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
+    CHECK(decodeSettings(dup, sizeof(dup), out));
+    CHECK(out.buttons[static_cast<int>(Control::BottomButton)] == ButtonAction::Home);
+    CHECK(out.buttons[static_cast<int>(Control::BarSlot6)] == ButtonAction::Home);
   }
 
   // A v0.1 record (format 1, 22 bytes, no labels) still loads, with the
@@ -314,7 +357,7 @@ void test_settings_format() {
   // goes to the bottom button, swapped with bar slot 5, which takes Home.
   // The Menu button's is dropped.
   {
-    const A want[kControlCount] = {A::Home, A::Menu, A::Menu, A::Keyboard, A::Time, A::Up, A::Home, A::Down};
+    const A want[kControlCount] = {A::Home, A::Menu, A::Menu, A::Keyboard, A::Time, A::Up, A::Home, A::Nothing, A::Down};
     for (int c = 0; c < kControlCount; ++c) CHECK(out.buttons[c] == want[c]);
   }
   CHECK(out.labels == LabelStyle::defaults());
@@ -344,7 +387,7 @@ void test_settings_format() {
   out = d;
   CHECK(decodeSettings(v2, sizeof(v2), out));
   {
-    const A want[kControlCount] = {A::Down, A::Up, A::Menu, A::Keyboard, A::Time, A::Home, A::Down, A::Up};
+    const A want[kControlCount] = {A::Down, A::Up, A::Menu, A::Keyboard, A::Time, A::Home, A::Down, A::Nothing, A::Up};
     for (int c = 0; c < kControlCount; ++c) CHECK(out.buttons[c] == want[c]);
   }
   const LabelStyle v2Labels = {LabelSize::Px16, LabelWeight::Bold, LabelSpacing::Wide, LabelRendering::Dark};
@@ -398,37 +441,73 @@ void test_home_rule() {
   ButtonAction b[kControlCount];
   Settings::defaultButtons(b);
   // Choosing what a control already has changes nothing.
-  CHECK(setControlAction(b, Control::BarSlot3, A::Time) == R::Unchanged);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot3, A::Time) == R::Unchanged);
   // Slot 3 to Up: slot 4 keeps its Up. Two controls may share an action.
-  CHECK(setControlAction(b, Control::BarSlot3, A::Up) == R::Changed);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot3, A::Up) == R::Changed);
   CHECK(b[4] == A::Up && b[5] == A::Up);
   // The bottom button has the only Home: it cannot give it up.
-  CHECK(setControlAction(b, Control::BottomButton, A::Down) == R::KeepsHome);
-  CHECK(b[7] == A::Home);
-  CHECK(setControlAction(b, Control::BottomButton, A::Nothing) == R::KeepsHome);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BottomButton, A::Down) == R::KeepsHome);
+  CHECK(b[static_cast<int>(Control::BottomButton)] == A::Home);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BottomButton, A::Nothing) == R::KeepsHome);
   // With Home on slot 5 too, the bottom button may take Down.
-  CHECK(setControlAction(b, Control::BarSlot5, A::Home) == R::Changed);
-  CHECK(setControlAction(b, Control::BottomButton, A::Down) == R::Changed);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot5, A::Home) == R::Changed);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BottomButton, A::Down) == R::Changed);
   {
-    const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Up, A::Home, A::Down};
+    const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Up, A::Home, A::Nothing, A::Down};
     for (int c = 0; c < kControlCount; ++c) CHECK(b[c] == want[c]);
   }
   // Now slot 5 has the only Home, and keeps it.
-  CHECK(setControlAction(b, Control::BarSlot5, A::Menu) == R::KeepsHome);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot5, A::Menu) == R::KeepsHome);
   // A side button counts as a control that holds Home.
-  CHECK(setControlAction(b, Control::LeftButton, A::Home) == R::Changed);
-  CHECK(setControlAction(b, Control::BarSlot5, A::Menu) == R::Changed);
-  CHECK(setControlAction(b, Control::LeftButton, A::Nothing) == R::KeepsHome);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::LeftButton, A::Home) == R::Changed);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot5, A::Menu) == R::Changed);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::LeftButton, A::Nothing) == R::KeepsHome);
   // Nothing may repeat.
-  CHECK(setControlAction(b, Control::BarSlot1, A::Nothing) == R::Changed);
-  CHECK(setControlAction(b, Control::BarSlot2, A::Nothing) == R::Changed);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot1, A::Nothing) == R::Changed);
+  CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot2, A::Nothing) == R::Changed);
   CHECK(b[2] == A::Nothing && b[3] == A::Nothing);
   // Whatever is chosen, some control keeps Home.
   for (int step = 0; step < 2000; ++step) {
     const auto c = static_cast<Control>((step * 7) % kControlCount);
-    setControlAction(b, c, static_cast<A>((step * 5 + step / 7) % kButtonActionCount));
-    CHECK(hasHome(b));
+    setControlAction(b, kDefaultBarSlots, c, static_cast<A>((step * 5 + step / 7) % kButtonActionCount));
+    CHECK(hasHome(b, kDefaultBarSlots));
   }
+}
+
+// The bar shows 4, 5 or 6 slots. Fewer hide the last slots' actions and
+// keep them; a hidden slot's Home does not count, so a count that would
+// hide the only Home is refused, and so is taking Home off the last shown
+// control while a hidden slot has one.
+void test_bar_slots_rule() {
+  using A = ButtonAction;
+  using R = SetResult;
+  Settings s = Settings::defaults();
+  CHECK(controlShown(Control::BarSlot5, 5) && !controlShown(Control::BarSlot6, 5));
+  CHECK(!controlShown(Control::BarSlot5, 4) && controlShown(Control::BarSlot6, 6));
+  CHECK(controlShown(Control::LeftButton, 4) && controlShown(Control::BottomButton, 4));
+  CHECK(setBarSlots(s, 5) == R::Unchanged);
+  CHECK(setBarSlots(s, 3) == R::Unchanged && setBarSlots(s, 7) == R::Unchanged);
+  // Down to 4: slot 5 keeps its Down, hidden; back to 5 brings it back.
+  CHECK(setBarSlots(s, 4) == R::Changed && s.barSlots == 4);
+  CHECK(s.buttons[static_cast<int>(Control::BarSlot5)] == A::Down);
+  CHECK(setBarSlots(s, 6) == R::Changed && s.barSlots == 6);
+  CHECK(s.buttons[static_cast<int>(Control::BarSlot5)] == A::Down);
+  CHECK(s.buttons[static_cast<int>(Control::BarSlot6)] == A::Nothing);
+  // Home on slot 6 only: 5 and 4 slots would hide it, and are refused.
+  CHECK(setControlAction(s.buttons, 6, Control::BarSlot6, A::Home) == R::Changed);
+  CHECK(setControlAction(s.buttons, 6, Control::BottomButton, A::Down) == R::Changed);
+  CHECK(setBarSlots(s, 5) == R::KeepsHome && s.barSlots == 6);
+  CHECK(setBarSlots(s, 4) == R::KeepsHome && s.barSlots == 6);
+  CHECK(setControlAction(s.buttons, 6, Control::BarSlot6, A::Menu) == R::KeepsHome);
+  // Home on slot 1 too: down to 4 is allowed, and slot 6 keeps its Home,
+  // which no longer counts: slot 1 cannot give up its own.
+  CHECK(setControlAction(s.buttons, 6, Control::BarSlot1, A::Home) == R::Changed);
+  CHECK(setBarSlots(s, 4) == R::Changed);
+  CHECK(s.buttons[static_cast<int>(Control::BarSlot6)] == A::Home);
+  CHECK(setControlAction(s.buttons, 4, Control::BarSlot1, A::Menu) == R::KeepsHome);
+  CHECK(hasHome(s.buttons, 4) && hasHome(s.buttons, 6));
+  s.buttons[static_cast<int>(Control::BarSlot1)] = A::Menu;
+  CHECK(!hasHome(s.buttons, 4) && hasHome(s.buttons, 6));
 }
 
 // --- Drawing layer --------------------------------------------------------------
@@ -695,19 +774,6 @@ void test_memos_list_and_menu() {
   CHECK(m.at("screen=prefs:general"));
 }
 
-void test_keyboard_box() {
-  Rig r;
-  r.tap(kCell(2), kRow(2));
-  r.after();
-  // On the list there is no text to type in: the Keyboard control says so.
-  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
-  CHECK(r.at("screen=memos page=1/1 overlay=alert"));
-  CHECK(logged("ui: alert open title=\"Keyboard\""));
-  renderBoth(r.app, r.t, "keyboard-box");
-  CHECK(r.tap(110, 660) == Refresh::Fast);
-  CHECK(r.at("screen=memos page=1/1 overlay=none"));
-}
-
 void test_prefs_general() {
   Rig r;
   r.tap(kCell(0), kRow(3));  // Prefs
@@ -782,8 +848,21 @@ void test_prefs_general() {
   CHECK(r.app.settings().autoSleepMinutes == 0);
 }
 
-// Row tops in the Buttons panel; a picker's hit area runs from 12 px above.
-constexpr int kButtonRow(int c) { return 80 + 68 * c; }
+// Row tops in the Buttons panel, 56 px apart: Bar slots, Left button,
+// Right button, the bar's slots, the bottom button. A picker's hit area
+// runs from 12 px above.
+constexpr int kButtonRow(int row) { return 80 + 56 * row; }
+constexpr int kBarSlotsRow = 0, kLeftRow = 1;
+constexpr int kSlotRow(int slot) { return 2 + slot; }  // slot 1 to 6
+constexpr int kBottomRow(int slots) { return 3 + slots; }
+// The middle of item `item` in a popup of `n` items that opened with item
+// `sel` over the row whose top is `rowTop`: it starts 21 px above the row
+// less 60 px a row, kept 4 px from the top and 8 px above the device bar.
+constexpr int kPopupItem(int rowTop, int sel, int item, int n) {
+  const int top = std::max(4, std::min(rowTop - 21 - 60 * sel, 720 - 8 - (12 + 60 * n)));
+  return top + 6 + 60 * item + 30;
+}
+constexpr int kActions = kButtonActionCount;
 
 void test_prefs_buttons() {
   using A = ButtonAction;
@@ -798,8 +877,8 @@ void test_prefs_buttons() {
   CHECK(r.at("screen=prefs:buttons"));
   renderBoth(r.app, r.t, "prefs-buttons");
 
-  // Bar slot 1's list: the seven actions, Menu over the row.
-  CHECK(r.tap(320, kButtonRow(2) + 12) == Refresh::Fast);
+  // Bar slot 1's list: the eight actions, Menu over the row.
+  CHECK(r.tap(320, kButtonRow(kSlotRow(1)) + 12) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=2"));
   renderBoth(r.app, r.t, "button-popup");
   CHECK(r.tap(40, 600) == Refresh::Fast);  // outside: nothing changes
@@ -808,11 +887,12 @@ void test_prefs_buttons() {
   // Left button: Page up -> Home. The list would open with Page up over the
   // row, but that puts its top off the screen, so it stops at y 4: Home is
   // the first row, from y 10. A side button may repeat a slot's action.
-  CHECK(r.tap(320, kButtonRow(0) + 12) == Refresh::Fast);
+  CHECK(r.tap(320, kButtonRow(kLeftRow) + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-side");
+  CHECK(kPopupItem(kButtonRow(kLeftRow), 4, 0, kActions) == 10 + 30);
   CHECK(r.tap(320, 10 + 30) == Refresh::Fast);
   CHECK(r.app.settings().buttons[0] == A::Home);
-  CHECK(r.app.settings().buttons[7] == A::Home);
+  CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Home);
   CHECK(r.app.takeSettingsChanged());
 
   // The device control now does what was chosen: leaving Preferences is a
@@ -845,36 +925,36 @@ void test_device_bar_up_centered() {
   r.tap(400, 15 + 60 + 20);
   CHECK(r.at("screen=prefs:buttons"));
   // The bottom button first: refused, with the alert.
-  CHECK(r.tap(320, kButtonRow(7) + 12) == Refresh::Fast);
-  CHECK(r.tap(320, 286 + 300 + 30) == Refresh::Fast);  // Down
-  CHECK(logged("ui: buttons keep_home control=7"));
+  const int bottom = kButtonRow(kBottomRow(5));
+  CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
+  CHECK(r.tap(320, kPopupItem(bottom, 0, 5, kActions)) == Refresh::Fast);  // Down
+  CHECK(logged("ui: buttons keep_home control=8"));
   CHECK(r.at("screen=prefs:buttons page=1/1 overlay=alert"));
-  CHECK(r.app.settings().buttons[7] == A::Home);
+  CHECK(r.app.settings().buttons[8] == A::Home);
   CHECK(!r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "buttons-keep-home");
   CHECK(r.tap(110, 660) == Refresh::Fast);
-  // Slot 5: Down (index 5) opens over the row at 488, so the list starts at
-  // 488 - 21 - 300 = 167; Home (index 0) is at 173 .. 233.
-  CHECK(r.tap(320, kButtonRow(6) + 12) == Refresh::Fast);
-  CHECK(r.tap(320, 167 + 6 + 30) == Refresh::Fast);
+  // Slot 5: Down (index 5) opens over its row; Home is the first item.
+  CHECK(r.tap(320, kButtonRow(kSlotRow(5)) + 12) == Refresh::Fast);
+  CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(5)), 5, 0, kActions)) == Refresh::Fast);
   CHECK(r.app.settings().buttons[6] == A::Home);
-  // Bottom button: the list (432 px) would run into the bar, so it stops
-  // with its bottom 8 px above it, at y 280: Down (index 5) is at 286 + 300.
-  CHECK(r.tap(320, kButtonRow(7) + 12) == Refresh::Fast);
+  // Bottom button: the list (492 px) would run into the bar, so it stops
+  // with its bottom 8 px above it, at y 220.
+  CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-bottom");
   // The fifth close since Preferences opened (the panel popup, the alert
   // opening and closing, slot 5): a full refresh.
-  CHECK(r.tap(320, 286 + 300 + 30) == Refresh::Full);
-  // Slot 3: Time (index 3) opens over the row at 352, from 151; Up (index
-  // 4) is at 151 + 6 + 240. Slot 4 keeps its Up until it is set to Time:
-  // Up (index 4) over the row at 420, from 159; Time is at 159 + 6 + 180.
-  CHECK(r.tap(320, kButtonRow(4) + 12) == Refresh::Fast);
-  CHECK(r.tap(320, 151 + 6 + 240 + 30) == Refresh::Fast);
+  CHECK(kPopupItem(bottom, 0, 5, kActions) == 220 + 6 + 300 + 30);
+  CHECK(r.tap(320, kPopupItem(bottom, 0, 5, kActions)) == Refresh::Full);
+  // Slot 3: Time (index 3) over its row; Up is index 4. Slot 4 keeps its
+  // Up until it is set to Time.
+  CHECK(r.tap(320, kButtonRow(kSlotRow(3)) + 12) == Refresh::Fast);
+  CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(3)), 3, 4, kActions)) == Refresh::Fast);
   CHECK(r.app.settings().buttons[4] == A::Up && r.app.settings().buttons[5] == A::Up);
-  CHECK(r.tap(320, kButtonRow(5) + 12) == Refresh::Fast);
-  CHECK(r.tap(320, 159 + 6 + 180 + 30) == Refresh::Fast);
+  CHECK(r.tap(320, kButtonRow(kSlotRow(4)) + 12) == Refresh::Fast);
+  CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(4)), 4, 3, kActions)) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"Time\""));
-  const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Time, A::Home, A::Down};
+  const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Time, A::Home, A::Nothing, A::Down};
   for (int c = 0; c < kControlCount; ++c) CHECK(r.app.settings().buttons[c] == want[c]);
   CHECK(r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "prefs-buttons-up-centered");
@@ -901,8 +981,8 @@ void test_device_bar_up_centered() {
 void test_device_bar_nothing() {
   using A = ButtonAction;
   Settings s = Settings::defaults();
-  setControlAction(s.buttons, Control::BarSlot2, A::Nothing);
-  setControlAction(s.buttons, Control::BarSlot3, A::Nothing);
+  setControlAction(s.buttons, kDefaultBarSlots, Control::BarSlot2, A::Nothing);
+  setControlAction(s.buttons, kDefaultBarSlots, Control::BarSlot3, A::Nothing);
   Rig r(s);
   r.tap(kCell(2), kRow(2));
   r.after();
@@ -1006,7 +1086,7 @@ void openStoragePanel(Rig& r) {
   r.tap(kCell(0), kRow(3));  // Prefs
   r.after();
   r.tap(420, 26);   // the title picker
-  r.tap(400, 220);  // Storage
+  r.tap(400, 280);  // Storage, the fifth panel
 }
 
 void test_prefs_storage() {
@@ -1032,7 +1112,7 @@ void test_prefs_storage() {
     CHECK(r.tap(420, 26) == Refresh::Fast);  // the title picker
     CHECK(r.at("screen=prefs:general page=1/1 overlay=popup"));
     if (c.mode == Mode::Fat32) renderBoth(r.app, r.t, "prefs-panel-popup");
-    CHECK(r.tap(400, 220) == Refresh::Fast);  // Storage, the fourth panel
+    CHECK(r.tap(400, 280) == Refresh::Fast);  // Storage, the fifth panel
     CHECK(logged("ui: popup choose=\"Storage\""));
     CHECK(r.at("screen=prefs:storage page=1/1 overlay=none"));
     const std::string name = std::string("storage-") + c.name;
@@ -1054,7 +1134,7 @@ void test_prefs_storage() {
   r.tap(kCell(0), kRow(3));
   r.after();
   r.tap(420, 26);
-  r.tap(400, 220);
+  r.tap(400, 280);  // Storage
   CHECK(r.at("screen=prefs:storage"));
   CHECK(r.tap(100, 676) == Refresh::None);
 
@@ -1124,7 +1204,7 @@ void test_storage_unreadable() {
   app.tap(kCell(0), kRow(3), 3000);
   app.afterRefresh(3000);
   app.tap(420, 26, 4000);
-  app.tap(400, 220, 5000);
+  app.tap(400, 280, 5000);  // Storage
   app.describe(b, sizeof(b));
   CHECK(std::string(b).rfind("screen=prefs:storage", 0) == 0);
   renderBoth(app, 5000, "storage-unreadable");
@@ -1347,9 +1427,9 @@ void test_keys_and_remapped_controls() {
 
   // A bottom button set to Menu opens the menu; slot 1, given Home first,
   // goes home.
-  CHECK(setControlAction(s.buttons, Control::BottomButton, ButtonAction::Menu) == SetResult::KeepsHome);
-  CHECK(setControlAction(s.buttons, Control::BarSlot1, ButtonAction::Home) == SetResult::Changed);
-  CHECK(setControlAction(s.buttons, Control::BottomButton, ButtonAction::Menu) == SetResult::Changed);
+  CHECK(setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Menu) == SetResult::KeepsHome);
+  CHECK(setControlAction(s.buttons, kDefaultBarSlots, Control::BarSlot1, ButtonAction::Home) == SetResult::Changed);
+  CHECK(setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Menu) == SetResult::Changed);
   Rig m(s);
   m.tap(kCell(2), kRow(2));
   m.after();
@@ -1359,13 +1439,16 @@ void test_keys_and_remapped_controls() {
   CHECK(m.tap(kBarMenu, kBarY) == Refresh::Full);
   CHECK(m.at("screen=launcher"));
   renderBoth(m.app, m.t, "launcher-bar-home-in-slot-1");
-  // A side button set to Keyboard opens the box; Time does nothing.
-  setControlAction(s.buttons, Control::LeftButton, ButtonAction::Keyboard);
-  setControlAction(s.buttons, Control::RightButton, ButtonAction::Time);
+  // A side button set to Keyboard opens the keyboard, and closes it; Time
+  // does nothing.
+  setControlAction(s.buttons, kDefaultBarSlots, Control::LeftButton, ButtonAction::Keyboard);
+  setControlAction(s.buttons, kDefaultBarSlots, Control::RightButton, ButtonAction::Time);
   Rig k(s);
   CHECK(k.key(Key::RightButton) == Refresh::None);
   CHECK(k.key(Key::LeftButton) == Refresh::Fast);
-  CHECK(k.at("screen=launcher page=1/2 overlay=alert"));
+  CHECK(k.where() == "screen=launcher page=1/2 overlay=none kb=letters");
+  CHECK(k.key(Key::LeftButton) == Refresh::Fast);
+  CHECK(k.where() == "screen=launcher page=1/2 overlay=none");
 }
 
 // --- Memos ------------------------------------------------------------------------
@@ -1930,26 +2013,27 @@ void test_prefs_keyboard() {
   r.after();
   CHECK(r.tap(420, 26) == Refresh::Fast);  // the title picker
   renderBoth(r.app, r.t, "prefs-panel-popup-five");
-  CHECK(r.tap(400, 10 + 240 + 30) == Refresh::Fast);  // Keyboard, the fifth panel
+  CHECK(r.tap(400, 10 + 180 + 30) == Refresh::Fast);  // Keyboard, the fourth panel, after Text
   CHECK(logged("ui: popup choose=\"Keyboard\""));
   CHECK(r.at("screen=prefs:keyboard page=1/1 overlay=none"));
   CHECK(!r.app.settings().showLowercase);
   renderBoth(r.app, r.t, "prefs-keyboard");
-  // The row's popup opens with Off over the row (top 96); On is next.
+  // Layout first, then Show lowercase letters. Its popup opens with Off
+  // over the row (top 178); On is next.
   const int x = 16 + Surface::textWidth(fonts::kSemiBold26, "Show lowercase letters:") + 60;
   CHECK(x + 40 < kScreenW);
-  CHECK(r.tap(200, 300) == Refresh::None);  // below the row: nothing
-  CHECK(r.tap(x, 108) == Refresh::Fast);
+  CHECK(r.tap(200, 300) == Refresh::None);  // below the rows: nothing
+  CHECK(r.tap(x, 190) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=lowercase control=0"));
   renderBoth(r.app, r.t, "lowercase-popup");
-  CHECK(r.tap(x, 108 + 60) == Refresh::Fast);
+  CHECK(r.tap(x, 190 + 60) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"On\""));
   CHECK(r.app.settings().showLowercase);
   CHECK(r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "prefs-keyboard-on");
   // On again, now over the row: nothing to save.
-  CHECK(r.tap(x, 108) == Refresh::Fast);
-  CHECK(r.tap(x, 108) == Refresh::Fast);
+  CHECK(r.tap(x, 190) == Refresh::Fast);
+  CHECK(r.tap(x, 190) == Refresh::Fast);
   CHECK(r.app.settings().showLowercase);
   CHECK(!r.app.takeSettingsChanged());
 
@@ -2308,16 +2392,432 @@ void test_render_modes() {
 
 }  // namespace
 
+// --- The keyboard on every screen, Alphabetical, bar slots, Scroll ---------------
+
+// A key's center in any layout.
+KeyAt keyIn(keyboard::Layout l, keyboard::KeyKind kind, char c = 0) {
+  for (int i = 0; i < keyboard::keyCount(l); ++i) {
+    const keyboard::Key& k = keyboard::keyAt(l, i);
+    if (k.kind == kind && (kind != keyboard::KeyKind::Char || k.ch == c))
+      return {k.box.x + k.box.w / 2, k.box.y + k.box.h / 2};
+  }
+  return {0, 0};
+}
+// The New button above the keyboard, where a memo's Done is.
+constexpr int kNewAboveKeyboardX = 81, kNewAboveKeyboardY = 426;
+
+// The Keyboard control opens the keyboard on any screen, the screen above
+// it laid out in the 400 px left, and closes it again. The launcher jumps
+// to an app by its first letter; typing in the Memos list starts a memo;
+// elsewhere keys do nothing.
+void test_keyboard_anywhere() {
+  TestStore store;
+  MemoRig r(&store);
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(r.where() == "screen=launcher page=1/2 overlay=none kb=letters");
+  CHECK(logged("ui: keyboard open screen=launcher page=1/2 overlay=none kb=letters"));
+  renderBoth(r.app, r.t, "launcher-keyboard");
+  // Three rows of four a page: 23 apps on two pages, Up and Down as usual.
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=launcher page=2/2"));
+  renderBoth(r.app, r.t, "launcher-keyboard-page2");
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
+  // The scroll bar's down arrow ends at the keyboard's rule.
+  CHECK(r.tap(466, 70) == Refresh::Fast);
+  CHECK(r.tap(466, 442) == Refresh::Fast);
+  CHECK(r.at("screen=launcher page=2/2"));
+
+  // A letter jumps to the page of the first app whose name starts with it.
+  CHECK(r.press(keyOf('c')) == Refresh::Fast);
+  CHECK(logged("ui: launcher jump key=c app=Calc page=1/2"));
+  CHECK(r.press(keyOf('m')) == Refresh::None);  // Mail, already on page 1
+  CHECK(logged("ui: launcher jump key=m app=Mail page=1/2"));
+  CHECK(r.press(keyOf('w')) == Refresh::Fast);
+  CHECK(logged("ui: launcher jump key=w app=Weather page=2/2"));
+  CHECK(r.at("screen=launcher page=2/2"));
+  renderBoth(r.app, r.t, "launcher-keyboard-jump-w");
+  CHECK(r.press(keyOf('z')) == Refresh::None);
+  CHECK(logged("ui: launcher jump key=z app=none"));
+  // Other keys do nothing there.
+  CHECK(r.press(kShift) == Refresh::None);
+  CHECK(r.press(kLayoutKey) == Refresh::None);
+  CHECK(r.press(kSpace) == Refresh::None);
+  CHECK(r.where() == "screen=launcher page=2/2 overlay=none kb=letters");
+
+  // An app opens from its icon as before, the keyboard still open: Memos
+  // is the third row's third cell on page 1.
+  CHECK(r.press(keyOf('m')) == Refresh::Fast);
+  CHECK(r.tap(kCell(2), kRow(2)) == Refresh::Fast);
+  CHECK(logged("ui: press app=Memos"));
+  CHECK(r.after() == Refresh::Fast);
+  CHECK(r.where() == "screen=memos page=1/2 overlay=none kb=letters");
+  renderBoth(r.app, r.t, "memos-keyboard");
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=memos page=2/2"));
+  renderBoth(r.app, r.t, "memos-keyboard-page2");
+  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+
+  // Typing in the list starts a new memo with what was typed, in the
+  // shift and layout it was typed in.
+  CHECK(r.press(kShift) == Refresh::Fast);
+  CHECK(r.press(keyOf('h')) == Refresh::Fast);
+  CHECK(logged("ui: memos typed new memo"));
+  CHECK(r.where() == "screen=memo:10/10 page=1/1 overlay=none kb=letters");
+  CHECK(r.type("i") == Refresh::CursorLine);
+  renderBoth(r.app, r.t, "memos-typed-new-memo");
+  // Done saves it and closes the keyboard: the list takes the full height.
+  CHECK(r.tap(81, 426) == Refresh::Fast);
+  CHECK(logged("ui: memo saved id=0000000a index=10 bytes=2 ok=1 text=\"Hi\""));
+  // Saved through the record store, as any memo is: a restart reads it.
+  {
+    std::string body;
+    CHECK(store.stored(10, &body) == 1 && body == "Hi");
+    CHECK(store.count() == 10);
+  }
+  CHECK(r.where() == "screen=memos page=2/2 overlay=none");
+  // New above the keyboard is where Done is.
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(r.where() == "screen=memos page=2/2 overlay=none kb=letters");
+  // A memo opened from the list with the keyboard up is ready to type in.
+  CHECK(r.tap(200, 64 + 30) == Refresh::Fast);  // the first row on page 2: memo 6
+  CHECK(r.where() == "screen=memo:6/10 page=1/1 overlay=none kb=letters");
+  // Leaving the memo leaves the keyboard open.
+  CHECK(r.key(Key::BottomButton) == Refresh::Full);
+  CHECK(r.where() == "screen=launcher page=1/2 overlay=none kb=letters");
+  r.tap(kCell(2), kRow(2));
+  r.after();
+  CHECK(r.tap(kNewAboveKeyboardX, kNewAboveKeyboardY) == Refresh::Fast);
+  CHECK(r.where() == "screen=memo:11/11 page=1/1 overlay=none kb=letters");
+  r.key(Key::BottomButton);  // an empty memo is thrown away
+
+  // Preferences, from the Options menu: the keyboard stays open and keys
+  // do nothing. A menu draws over the keyboard as over any screen.
+  CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
+  renderBoth(r.app, r.t, "launcher-keyboard-menu");
+  r.tap(150, 26);  // Options
+  CHECK(r.tap(180, 54 + 6 + 30) != Refresh::None);
+  CHECK(r.where() == "screen=prefs:general page=1/1 overlay=none kb=letters");
+  renderBoth(r.app, r.t, "prefs-keyboard-open");
+  CHECK(r.press(keyOf('a')) == Refresh::None);
+  CHECK(logged("ui: kb ignored screen=prefs"));
+  CHECK(r.press(kShift) == Refresh::None);
+  // The Buttons panel is taller than the space: two pages.
+  r.tap(420, 26);
+  CHECK(r.tap(400, 15 + 60 + 20) != Refresh::None);
+  CHECK(r.where() == "screen=prefs:buttons page=1/2 overlay=none kb=letters");
+  renderBoth(r.app, r.t, "prefs-buttons-keyboard");
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:buttons page=2/2"));
+  renderBoth(r.app, r.t, "prefs-buttons-keyboard-page2");
+  // Scrolled to its bottom (256 px), the bottom button's row is at 528 - 256;
+  // its list opens over it there.
+  CHECK(r.tap(320, kButtonRow(kBottomRow(5)) - 256 + 12) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=button control=8"));
+  renderBoth(r.app, r.t, "prefs-buttons-keyboard-popup");
+  CHECK(r.tap(40, 600) != Refresh::None);  // outside
+  CHECK(r.at("screen=prefs:buttons page=2/2 overlay=none"));
+  // Closing it gives Preferences its full height back, on its first page.
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(logged("ui: keyboard close why=keyboard_button"));
+  CHECK(r.where() == "screen=prefs:buttons page=1/1 overlay=none");
+
+  // Opened and closed, the launcher is drawn as it was, byte for byte.
+  Rig a, b;
+  CHECK(b.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(b.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(b.where() == "screen=launcher page=1/2 overlay=none");
+  for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
+    Screen sa, sb;
+    Surface fa = sa.surface(m), fb = sb.surface(m);
+    a.app.draw(fa, b.t);
+    b.app.draw(fb, b.t);
+    CHECK(sa.px == sb.px);
+  }
+  // Page 2 above the keyboard (apps 12 to 23) is page 1 again when it
+  // closes: the first app shown, Prefs, is on it.
+  Rig c;
+  c.tap(kBarKeyboard, kBarY);
+  c.tap(kBarDown, kBarY);
+  c.tap(kBarKeyboard, kBarY);
+  CHECK(c.where() == "screen=launcher page=1/2 overlay=none");
+  // Sleep closes it.
+  Rig d;
+  d.tap(kBarKeyboard, kBarY);
+  d.app.sleep(d.t += 1000, 80);
+  d.app.wake(d.t += 1000, d.app.clockMs(d.t));
+  CHECK(d.where() == "screen=launcher page=1/2 overlay=none");
+}
+
+// Preferences > Keyboard > Layout: QWERTY or Alphabetical, the same grid.
+void test_keyboard_alphabetical() {
+  using keyboard::Layout;
+  CHECK(keyboard::keyCount(Layout::LettersAbc) == keyboard::keyCount(Layout::Letters));
+  for (int i = 0; i < keyboard::keyCount(Layout::Letters); ++i) {
+    const keyboard::Key& q = keyboard::keyAt(Layout::Letters, i);
+    const keyboard::Key& a = keyboard::keyAt(Layout::LettersAbc, i);
+    CHECK(q.box.x == a.box.x && q.box.y == a.box.y && q.box.w == a.box.w && q.box.h == a.box.h);
+    CHECK(q.kind == a.kind);
+    if (q.kind != keyboard::KeyKind::Char || (q.ch >= 'a' && q.ch <= 'z') != true) CHECK(q.ch == a.ch);
+  }
+  // A to J, K to S (inset half a key at each end), Shift, T to Z, Delete.
+  const char* abc = "abcdefghijklmnopqrs";
+  for (int i = 0; i < 19; ++i) CHECK(keyboard::keyAt(Layout::LettersAbc, i).ch == abc[i]);
+  CHECK(keyboard::keyAt(Layout::LettersAbc, 10).box.x == 30);
+  CHECK(keyboard::keyAt(Layout::LettersAbc, 19).kind == keyboard::KeyKind::Shift);
+  for (int i = 0; i < 7; ++i) CHECK(keyboard::keyAt(Layout::LettersAbc, 20 + i).ch == "tuvwxyz"[i]);
+  CHECK(keyboard::keyAt(Layout::LettersAbc, 27).kind == keyboard::KeyKind::Delete);
+  CHECK(keyboard::keyAt(Layout::LettersAbc, 28).kind == keyboard::KeyKind::ToNumbers);
+  for (int i = 0; i < keyboard::keyCount(Layout::LettersAbc); ++i) {
+    const Rect& r = keyboard::keyAt(Layout::LettersAbc, i).box;
+    CHECK(keyboard::keyHit(Layout::LettersAbc, r.x + r.w / 2, r.y + r.h / 2) == &keyboard::keyAt(Layout::LettersAbc, i));
+  }
+  CHECK(std::strcmp(keyboard::layoutName(Layout::LettersAbc, keyboard::Shift::Off), "abc") == 0);
+  CHECK(std::strcmp(keyboard::layoutName(Layout::LettersAbc, keyboard::Shift::Once), "abc-shift") == 0);
+
+  // Choosing it in Preferences > Keyboard. "Alphabetical" fits after the
+  // label.
+  CHECK(228 + 48 + Surface::textWidth(fonts::kMedium26, "Alphabetical") + 16 < kScreenW);
+  TestStore store;
+  MemoRig r(&store);
+  r.tap(kCell(0), kRow(3));  // Prefs
+  r.after();
+  r.tap(420, 26);
+  CHECK(r.tap(400, 10 + 180 + 30) == Refresh::Fast);  // Keyboard
+  CHECK(r.tap(300, 108) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=keyboard_layout control=0"));
+  renderBoth(r.app, r.t, "keyboard-layout-popup");
+  // QWERTY (index 0) over the row at 96: the list from 75, Alphabetical at
+  // 75 + 6 + 60.
+  CHECK(r.tap(300, 75 + 6 + 60 + 30) == Refresh::Fast);
+  CHECK(logged("ui: popup choose=\"Alphabetical\""));
+  CHECK(r.app.settings().keyboardLayout == KeyboardLayout::Alphabetical);
+  CHECK(r.app.takeSettingsChanged());
+  renderBoth(r.app, r.t, "prefs-keyboard-abc");
+
+  // A memo's keyboard is now A to Z. Numbers come back to it.
+  r.key(Key::BottomButton);
+  r.openMemos();
+  r.tap(200, 64 + 30);
+  CHECK(r.tap(300, kMemoRowY(7)) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=abc"));
+  renderBoth(r.app, r.t, "memo-keyboard-abc");
+  CHECK(r.press(keyIn(Layout::LettersAbc, keyboard::KeyKind::Char, 'q')) == Refresh::CursorLine);
+  CHECK(logged("ui: kb key=q"));
+  CHECK(r.press(kShift) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=abc-shift"));
+  renderBoth(r.app, r.t, "memo-keyboard-abc-shift");
+  CHECK(r.press(keyIn(Layout::LettersAbc, keyboard::KeyKind::Char, 'z')) == Refresh::Fast);
+  CHECK(logged("ui: kb key=Z"));
+  CHECK(r.press(kLayoutKey) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=numbers"));
+  CHECK(r.press(kLayoutKey) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=abc"));
+
+  // Show lowercase letters applies to it too; the launcher's jump works.
+  Settings s = Settings::defaults();
+  s.keyboardLayout = KeyboardLayout::Alphabetical;
+  s.showLowercase = true;
+  MemoRig l(s);
+  CHECK(l.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(l.where() == "screen=launcher page=1/2 overlay=none kb=abc");
+  renderBoth(l.app, l.t, "launcher-keyboard-abc-lowercase");
+  CHECK(l.press(keyIn(Layout::LettersAbc, keyboard::KeyKind::Char, 't')) == Refresh::Fast);
+  CHECK(logged("ui: launcher jump key=t app=Tasks page=2/2"));
+
+  // The Panel menu lists Keyboard after Text, as the picker does. The
+  // sleep record keeps each panel's own number: Storage is still 3.
+  Rig m;
+  m.tap(kCell(0), kRow(3));
+  m.after();
+  m.tap(kBarMenu, kBarY);
+  CHECK(m.tap(180, 54 + 6 + 60 * 3 + 30) != Refresh::None);
+  CHECK(logged("ui: menu item=\"Keyboard\""));
+  CHECK(m.at("screen=prefs:keyboard"));
+  ResumeState rs = m.app.resumeState(m.t);
+  CHECK(rs.prefsPanel == 4);
+  rs.prefsPanel = 3;
+  Rig n;
+  n.app.restore(rs, n.t, rs.clockMs);
+  CHECK(n.at("screen=prefs:storage"));
+}
+
+// Preferences > Buttons > Bar slots: 4, 5 or 6 equal slots.
+void test_bar_slots_panel() {
+  using A = ButtonAction;
+  Rig r;
+  r.tap(kCell(0), kRow(3));
+  r.after();
+  r.tap(420, 26);
+  r.tap(400, 15 + 60 + 20);
+  CHECK(r.at("screen=prefs:buttons"));
+  const int slotsRow = kButtonRow(kBarSlotsRow);
+  CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=bar_slots control=0"));
+  renderBoth(r.app, r.t, "bar-slots-popup");
+  CHECK(r.tap(300, kPopupItem(slotsRow, 1, 2, 3)) != Refresh::None);  // 6
+  CHECK(logged("ui: popup choose=\"6\""));
+  CHECK(r.app.settings().barSlots == 6);
+  CHECK(r.app.takeSettingsChanged());
+  renderBoth(r.app, r.t, "bar-6-slots");
+  // Six slots of 80 px; the sixth is Nothing until set.
+  CHECK(r.tap(440, kBarY) == Refresh::None);
+  CHECK(logged("ui: bar slot=6 action=\"Nothing\""));
+  CHECK(r.tap(79, kBarY) == Refresh::Fast);  // slot 1, Menu
+  CHECK(logged("ui: bar slot=1 action=\"Menu\""));
+  r.tap(79, kBarY);
+  // Slot 6 to Scroll, the eighth action.
+  const int slot6 = kButtonRow(kSlotRow(6));
+  CHECK(r.tap(320, slot6 + 12) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=button control=7"));
+  CHECK(r.tap(320, kPopupItem(slot6, 6, 7, kActions)) != Refresh::None);
+  CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot6)] == A::Scroll);
+  renderBoth(r.app, r.t, "bar-6-slots-scroll");
+  // Down to 4: the last two slots' actions are hidden and kept.
+  CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
+  CHECK(r.tap(300, kPopupItem(slotsRow, 2, 0, 3)) != Refresh::None);  // 4
+  CHECK(r.app.settings().barSlots == 4);
+  CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot5)] == A::Down);
+  CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot6)] == A::Scroll);
+  renderBoth(r.app, r.t, "bar-4-slots");
+  CHECK(r.tap(420, kBarY) == Refresh::None);  // slot 4 of 120 px: Up, page 1 of 1
+  CHECK(logged("ui: bar slot=4 action=\"Up\""));
+  // Back to 5: slot 5 has its Down again.
+  CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
+  CHECK(r.tap(300, kPopupItem(slotsRow, 0, 1, 3)) != Refresh::None);  // 5
+  CHECK(r.tap(432, kBarY) == Refresh::None);
+  CHECK(logged("ui: bar slot=5 action=\"Down\""));
+  // Home on slot 5 only: 4 slots would hide it, and is refused.
+  const int slot5 = kButtonRow(kSlotRow(5)), bottom = kButtonRow(kBottomRow(5));
+  r.tap(320, slot5 + 12);
+  r.tap(320, kPopupItem(slot5, 5, 0, kActions));  // Home
+  r.tap(320, bottom + 12);
+  r.tap(320, kPopupItem(bottom, 0, 5, kActions));  // Down
+  CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Down);
+  CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
+  CHECK(r.tap(300, kPopupItem(slotsRow, 1, 0, 3)) != Refresh::None);  // 4
+  CHECK(logged("ui: buttons keep_home bar_slots=4"));
+  CHECK(r.at("screen=prefs:buttons page=1/1 overlay=alert"));
+  CHECK(r.app.settings().barSlots == 5);
+  renderBoth(r.app, r.t, "bar-slots-keep-home");
+  r.tap(110, 660);
+  // Default: five slots and the shipped buttons.
+  r.app.takeSettingsChanged();
+  CHECK(r.tap(90, 676) == Refresh::Fast);
+  CHECK(r.app.settings() == Settings::defaults());
+
+  // Every action's icon fits a slot of 80 px: nothing white on or beside
+  // the line between two slots.
+  for (int a = 0; a < kButtonActionCount; ++a) {
+    Settings s = Settings::defaults();
+    s.barSlots = 6;
+    for (int k = 0; k < 6; ++k) s.buttons[static_cast<int>(barSlot(k))] = static_cast<A>(a);
+    s.buttons[static_cast<int>(Control::BottomButton)] = A::Home;
+    const App app(s, 1000, collect);
+    for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
+      Screen sc;
+      Surface f = sc.surface(m);
+      app.draw(f, 1000);
+      int edge = 0, inside = 0;
+      for (int y = 720; y < 800; ++y)
+        for (int x = 0; x < kScreenW; ++x) {
+          const bool white = f.at(x, y) >= 0x80;
+          const int fromEdge = x % 80;
+          if (fromEdge < 4 || fromEdge >= 76) edge += white;
+          inside += white;
+        }
+      CHECK(edge == 0);
+      CHECK((inside == 0) == (static_cast<A>(a) == A::Nothing));
+    }
+  }
+  Settings icons = Settings::defaults();
+  icons.barSlots = 6;
+  const A six[6] = {A::Home, A::Menu, A::Keyboard, A::Time, A::Scroll, A::Down};
+  for (int k = 0; k < 6; ++k) icons.buttons[static_cast<int>(barSlot(k))] = six[k];
+  const App iconApp(icons, 1000, collect);
+  renderBoth(iconApp, 1000, "bar-6-slots-icons");
+}
+
+// Scroll on a bar slot: a flick up over it pages up, a flick down pages
+// down, a tap does nothing; each contact is logged.
+void test_flick() {
+  CHECK(classifyFlick(0, 760, 0, 736, 100).flick == Flick::Up);
+  CHECK(classifyFlick(0, 760, 0, 737, 100).flick == Flick::None);
+  CHECK(std::strcmp(classifyFlick(0, 760, 0, 737, 100).reason, "short") == 0);
+  CHECK(classifyFlick(0, 740, 0, 764, 100).flick == Flick::Down);
+  CHECK(classifyFlick(0, 740, 0, 763, 100).flick == Flick::None);
+  CHECK(classifyFlick(0, 760, 0, 700, kFlickMaxMs).flick == Flick::Up);
+  CHECK(std::strcmp(classifyFlick(0, 760, 0, 700, kFlickMaxMs + 1).reason, "slow") == 0);
+  CHECK(classifyFlick(0, 760, 30, 730, 100).flick == Flick::Up);  // diagonal: as far up as across
+  CHECK(std::strcmp(classifyFlick(0, 760, 31, 730, 100).reason, "sideways") == 0);
+  CHECK(classifyFlick(10, 760, 10, 760, 80).flick == Flick::None);  // a tap
+
+  using A = ButtonAction;
+  Settings s = Settings::defaults();
+  s.buttons[static_cast<int>(Control::BarSlot3)] = A::Scroll;
+  MemoRig r(s);
+  r.openMemos();
+  CHECK(r.tap(200, 64 + 62 * 2 + 30) == Refresh::Fast);  // the long memo, 3 pages
+  CHECK(r.at("screen=memo:3/9 page=1/3"));
+  renderBoth(r.app, r.t, "memo-bar-scroll");
+  // A flick down starting on the slot: Down.
+  CHECK(r.tap(kBarTime, 730) == Refresh::None);
+  CHECK(logged("ui: bar slot=3 action=\"Scroll\""));
+  CHECK(r.app.release(kBarTime, 790, 120, r.t += 120) == Refresh::Fast);
+  CHECK(logged("ui: flick slot=3 start=240,730 end=240,790 dy=60 ms=120 result=down reason=flick"));
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
+  // A flick up that leaves the bar still counts: it started on the slot.
+  CHECK(r.tap(kBarTime, 770) == Refresh::None);
+  CHECK(r.app.release(236, 600, 150, r.t += 150) == Refresh::Fast);
+  CHECK(logged("ui: flick slot=3 start=240,770 end=236,600 dy=-170 ms=150 result=up reason=flick"));
+  CHECK(r.at("screen=memo:3/9 page=1/3"));
+  // A tap does nothing.
+  CHECK(r.tap(kBarTime, kBarY) == Refresh::None);
+  CHECK(r.app.release(kBarTime, kBarY, 80, r.t += 80) == Refresh::None);
+  CHECK(logged("ui: flick slot=3 start=240,760 end=240,760 dy=0 ms=80 result=none reason=short"));
+  // The edges: 23 px is too short, 24 is a flick; 600 ms is a flick, 601
+  // too slow.
+  r.tap(kBarTime, 740);
+  CHECK(r.app.release(kBarTime, 763, 100, r.t += 100) == Refresh::None);
+  r.tap(kBarTime, 740);
+  CHECK(r.app.release(kBarTime, 764, 100, r.t += 100) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
+  r.tap(kBarTime, 780);
+  CHECK(r.app.release(kBarTime, 700, 601, r.t += 601) == Refresh::None);
+  CHECK(logged("result=none reason=slow"));
+  r.tap(kBarTime, 780);
+  CHECK(r.app.release(kBarTime, 700, 600, r.t += 600) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=1/3"));
+  // A release whose contact did not start on the slot does nothing, and
+  // logs nothing.
+  const size_t lines = logLines.size();
+  r.tap(kBarDown, kBarY);
+  CHECK(r.app.release(kBarDown, 600, 100, r.t += 100) == Refresh::None);
+  CHECK(r.app.release(kBarTime, 600, 100, r.t += 100) == Refresh::None);
+  for (size_t i = lines; i < logLines.size(); ++i) CHECK(logLines[i].find("ui: flick") == std::string::npos);
+  // With the menu open, a flick closes it, as a tap on Up or Down does.
+  r.tap(kBarMenu, kBarY);
+  CHECK(r.at("screen=memo:3/9 page=2/3 overlay=menu"));
+  r.tap(kBarTime, 770);
+  CHECK(r.app.release(kBarTime, 700, 100, r.t += 100) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=2/3 overlay=none"));
+  // A button set to Scroll does nothing.
+  Settings k = Settings::defaults();
+  k.buttons[static_cast<int>(Control::LeftButton)] = A::Scroll;
+  Rig kr(k);
+  CHECK(kr.key(Key::LeftButton) == Refresh::None);
+  CHECK(logged("ui: key left action=\"Scroll\""));
+}
+
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
   test_clock();
   test_settings_format();
   test_home_rule();
+  test_bar_slots_rule();
   test_present();
   test_text_and_fonts();
   test_launcher_paging_and_open();
   test_memos_list_and_menu();
-  test_keyboard_box();
   test_prefs_general();
   test_prefs_buttons();
   test_device_bar_up_centered();
@@ -2342,6 +2842,10 @@ int main(int argc, char** argv) {
   test_queued_keypresses();
   test_line_redraw();
   test_render_modes();
+  test_keyboard_anywhere();
+  test_keyboard_alphabetical();
+  test_bar_slots_panel();
+  test_flick();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

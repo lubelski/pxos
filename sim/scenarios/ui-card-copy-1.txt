@@ -55,7 +55,7 @@
 0:WAIT:^ui: shown screen=prefs:general 
 700:TAP:420,26
 0:WAIT:^ui: popup open kind=prefs_panel
-700:TAP:400,220
+700:TAP:400,280
 0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none 
 0:SHOT:storage-card-out.png
 # Put back, and Test card: the card is found, and the catch-up writes the

@@ -70,11 +70,12 @@ Rect titlePicker(Surface& s, const char* value) {
   return titlePickerRect(value);
 }
 
-void deviceBar(Surface& s, const ButtonAction slots[kDeviceBarSlots], const char* time) {
+void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time) {
   s.fill({0, kBarY, kScreenW, kScreenH - kBarY}, kBlack);
-  for (int i = 0; i < kDeviceBarSlots; ++i) {
-    const int left = i * kDeviceBarSlotW;
-    const float cx = left + kDeviceBarSlotW / 2.0f;
+  const int w = deviceBarSlotW(count);
+  for (int i = 0; i < count; ++i) {
+    const int left = i * w;
+    const float cx = left + w / 2.0f;
     switch (slots[i]) {
       case ButtonAction::Home:
         drawHomeIcon(s, cx);
@@ -86,7 +87,7 @@ void deviceBar(Surface& s, const ButtonAction slots[kDeviceBarSlots], const char
         drawKeyboardIcon(s, cx);
         break;
       case ButtonAction::Time:
-        s.textCentered(fonts::kSemiBold22, left, kDeviceBarSlotW, 748, time, kWhite);
+        s.textCentered(fonts::kSemiBold22, left, w, 748, time, kWhite);
         break;
       case ButtonAction::Up:
         drawUpIcon(s, cx);
@@ -94,20 +95,25 @@ void deviceBar(Surface& s, const ButtonAction slots[kDeviceBarSlots], const char
       case ButtonAction::Down:
         drawDownIcon(s, cx);
         break;
+      case ButtonAction::Scroll:
+        drawScrollIcon(s, cx);
+        break;
       case ButtonAction::Nothing:
         break;
     }
   }
 }
 
-int deviceBarSlotAt(int x, int y) {
+int deviceBarSlotAt(int x, int y, int count) {
   if (y < kBarY || y >= kScreenH || x < 0 || x >= kScreenW) return -1;
-  return std::min(x / kDeviceBarSlotW, kDeviceBarSlots - 1);
+  return std::min(x / deviceBarSlotW(count), count - 1);
 }
 
-void scrollBar(Surface& s, int page, int pages) {
+void scrollBar(Surface& s, int page, int pages) { scrollBar(s, page, pages, kBarY); }
+
+void scrollBar(Surface& s, int page, int pages, int bottom) {
   pages = std::max(pages, 1);
-  scrollBarSpan(s, static_cast<float>(page) / pages, 1.0f / pages, kBarY);
+  scrollBarSpan(s, static_cast<float>(page) / pages, 1.0f / pages, bottom);
 }
 
 void scrollBarSpan(Surface& s, float start, float size, int bottom) {

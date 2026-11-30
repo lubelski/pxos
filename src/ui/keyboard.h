@@ -2,13 +2,17 @@
 // (design page "Keyboard and Memos", row 1b): its three layouts, the keys'
 // places, which key a tap hits, and how it draws. Pure C++.
 //
-// Keys are 45 x 56 px, ten across in QWERTY order, in four rows from y 466,
+// Keys are 45 x 56 px, ten across, in four rows from y 466,
 // under a 4 px rule at y 456. They are drawn as one grid: 1 px gray
 // dividers between rows and between neighbouring keys, and no frame per key.
 // The second row is inset half a key at each end, with a divider at each
 // end of it, so A and L are as wide as the other letters. Shift gives one
 // capital; tapped again before that capital it is off. There is no caps
 // lock. Shift, space, return and delete are drawn as icons (icons.h).
+//
+// The letters come in two orders (Preferences > Keyboard > Layout), on the
+// same grid with the same key sizes: QWERTY, and Alphabetical, A to J, K to
+// S and T to Z, as Palm OS's keyboard had them.
 #pragma once
 
 #include <cstdint>
@@ -20,7 +24,9 @@ namespace ui::keyboard {
 constexpr int kRuleY = 456;   // the dock's top rule, 4 px
 constexpr int kTop = kRuleY;  // taps from here down to the device bar are the keyboard's
 
-enum class Layout : uint8_t { Letters, Numbers, Symbols };
+// Letters is QWERTY; LettersAbc is the alphabetical order.
+enum class Layout : uint8_t { Letters, Numbers, Symbols, LettersAbc };
+constexpr bool isLetters(Layout l) { return l == Layout::Letters || l == Layout::LettersAbc; }
 enum class Shift : uint8_t { Off, Once };
 
 enum class KeyKind : uint8_t { Char, Shift, Delete, Space, Return, ToLetters, ToNumbers, ToSymbols };
@@ -51,6 +57,7 @@ char keyChar(const Key& k, Shift shift);
 // inverted, either way.
 void draw(Surface& s, Layout l, Shift shift, bool lowercase);
 
-const char* layoutName(Layout l, Shift shift);  // "letters", "letters-shift", "numbers", "symbols"
+// "letters", "letters-shift", "abc", "abc-shift", "numbers", "symbols"
+const char* layoutName(Layout l, Shift shift);
 
 }  // namespace ui::keyboard
