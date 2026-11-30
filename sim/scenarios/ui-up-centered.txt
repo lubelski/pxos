@@ -5,11 +5,10 @@
 # down. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,509
-0:WAIT:^ui: shown screen=prefs:general .*n=3 
-200:TAP:420,26
-0:WAIT:^ui: popup open kind=prefs_panel
-700:TAP:400,95
-0:WAIT:^ui: shown screen=prefs:buttons .*n=5 
+0:WAIT:^ui: shown screen=prefs:index .*n=3 
+200:TAP:80,223
+0:WAIT:^ui: prefs panel=buttons from=index
+0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
 # Bottom button, the last row (top 528): the list stops 8 px above the bar,
 # from 40. Down is at 46 + 300. Refused: the bottom button has the only
 # Home.
@@ -17,10 +16,10 @@
 0:WAIT:^ui: popup open kind=button control=8
 700:TAP:320,376
 0:WAIT:^ui: buttons keep_home control=8
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=alert refresh=fast n=7 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=alert refresh=fast n=6 
 0:SHOT:buttons-keep-home.png
 200:TAP:110,660
-0:WAIT:^ui: shown .*overlay=none refresh=fast n=8 
+0:WAIT:^ui: shown .*overlay=none refresh=fast n=7 
 # Slot 5: Down over the row at 472 would start the list at 151. It stops
 # at 40. Home is at 46.
 200:TAP:320,484
@@ -28,20 +27,22 @@
 700:TAP:320,76
 0:WAIT:^ui: popup choose="Home"
 0:WAIT:^ui: settings saved bytes=39 ok=1
-# Now the bottom button may take Down: the fifth close, a full refresh.
+# Now the bottom button may take Down: the fourth close, fast.
 700:TAP:320,540
 0:WAIT:^ui: popup open kind=button control=8
-0:WAIT:^ui: shown .*overlay=popup refresh=fast n=11 
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=10 
 0:SHOT:button-popup-bottom.png
 200:TAP:320,376
 0:WAIT:^ui: popup choose="Down"
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=12 
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=11 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 # Slot 3: Time over the row at 360, the list stopped at 40. Up is at 46 + 240.
+# The fifth close: a full refresh.
 1700:TAP:320,372
 0:WAIT:^ui: popup open kind=button control=4
 1700:TAP:320,316
 0:WAIT:^ui: popup choose="Up"
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=13 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 # Slot 4 keeps its Up until set to Time: the list from 40. Time is at
 # 46 + 180.
@@ -49,26 +50,26 @@
 0:WAIT:^ui: popup open kind=button control=5
 1700:TAP:320,256
 0:WAIT:^ui: popup choose="Time"
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=16 
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=15 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 0:SHOT:prefs-buttons-up-centered.png
 # Slot 5 is Home now. Leaving Preferences is a full refresh.
 700:TAP:432,760
 0:WAIT:^ui: bar slot=5 action="Home"
-0:WAIT:^ui: shown screen=launcher .*refresh=full n=17 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=16 
 # The long memo, three pages: the bottom button pages down, slot 3
 # (centered over it) pages up.
 200:TAP:285,378
-0:WAIT:^ui: shown screen=memos .*n=19 
+0:WAIT:^ui: shown screen=memos .*n=18 
 200:TAP:200,218
-0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=20 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=19 
 0:SHOT:memo-up-centered.png
 200:HOME
 0:WAIT:^ui: key bottom action="Down"
-0:WAIT:^ui: shown screen=memo:3/9 page=2/3 .*refresh=fast n=21 
+0:WAIT:^ui: shown screen=memo:3/9 page=2/3 .*refresh=fast n=20 
 200:TAP:240,760
 0:WAIT:^ui: bar slot=3 action="Up"
-0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*refresh=fast n=22 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*refresh=fast n=21 
 # Slot 4 shows the time and does nothing when tapped.
 200:TAP:336,760
 0:WAIT:^ui: bar slot=4 action="Time"

@@ -42,21 +42,20 @@
 200:TAP:432,760
 0:WAIT:^ui: shown screen=launcher page=2/2 .*n=12 
 200:TAP:57,116
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none kb=letters refresh=fast n=14 
-0:SHOT:prefs-keyboard-open.png
+0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none kb=letters refresh=fast n=14 
+0:SHOT:prefs-index-keyboard.png
 200:TAP:52,556
 0:WAIT:^ui: kb ignored screen=prefs
-# The Buttons panel is taller than the space: two pages.
-200:TAP:420,26
-0:WAIT:^ui: popup open kind=prefs_panel
-700:TAP:400,95
-0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none kb=letters refresh=fast n=16 
+# The index opens the Buttons panel, taller than the space: two pages.
+200:TAP:80,223
+0:WAIT:^ui: prefs panel=buttons from=index
+0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none kb=letters refresh=fast n=15 
 0:SHOT:prefs-buttons-keyboard.png
 200:TAP:432,760
-0:WAIT:^ui: shown screen=prefs:buttons page=2/2 overlay=none kb=letters refresh=fast n=17 
+0:WAIT:^ui: shown screen=prefs:buttons page=2/2 overlay=none kb=letters refresh=fast n=16 
 0:SHOT:prefs-buttons-keyboard-page2.png
 # Closing it gives the panel its full height back.
 200:TAP:144,760
 0:WAIT:^ui: keyboard close why=keyboard_button
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=18 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=17 
 0:QUIT

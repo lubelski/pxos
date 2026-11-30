@@ -8,10 +8,9 @@
 0:WAIT:^ui: card catchup app=memos records=9 ok=8 .* edited=1 left=4 
 0:WAIT:^ui: snapshot reason=boot taken=0 why=unchanged newest=1 
 200:TAP:57,509
-0:WAIT:^ui: shown screen=prefs:general 
-700:TAP:420,26
-0:WAIT:^ui: popup open kind=prefs_panel
-700:TAP:400,280
+0:WAIT:^ui: shown screen=prefs:index 
+700:TAP:80,151
+0:WAIT:^ui: prefs panel=storage from=index
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
 700:TAP:466,706
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 

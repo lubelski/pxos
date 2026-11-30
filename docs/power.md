@@ -39,8 +39,8 @@ in the SDK and the framework, and the text says which.
   memory: the screen is drawn again with a full refresh. From deep sleep
   the firmware boots, reads where it was from RTC memory, and goes straight
   back: the launcher's page, the memo list's page, a memo on the page it
-  was read on with the keyboard closed, a Preferences panel, or a
-  placeholder app. A memo deleted since opens the list. The boot skips the
+  was read on with the keyboard closed, Preferences' index or one of its
+  panels, or a placeholder app. A memo deleted since opens the list. The boot skips the
   card check.
 - **Auto-sleep.** Preferences > General has an "Auto-sleep" row: 1, 2, 5
   and 10 minutes, and Never. The default is 2 minutes. Any touch or button
@@ -136,7 +136,10 @@ to draw or refresh:
    the battery and whether the low-battery alert has been shown, with a
    CRC (`power::encodeSleepRecord`, 48 bytes, version 2). Every
    Preferences panel comes back, the Keyboard panel too, which version 1
-   refused.
+   refused, and so does Preferences' index: the panel's byte keeps the
+   panel last open and sets its top bit (0x80) for the index. A record
+   written before the index never sets it and restores the panel, as it
+   did, so the record's size and version did not change.
 4. Logs `ui: sleep`, and keeps its fields in RTC memory, to print again
    after the wake as `ui: last_sleep` (see "Reading a sleep from the
    host" below).

@@ -76,6 +76,10 @@ Rect titlePicker(Surface& s, const char* value, Size area) {
   return titlePickerRect(value, area);
 }
 
+void titleValue(Surface& s, const char* value, Size area) {
+  s.text(fonts::kSemiBold28, area.w - kPickerInset - Surface::textWidth(fonts::kSemiBold28, value), 11, value, kBlack);
+}
+
 Rect deviceBarSlot(int i, int count, Orientation o) {
   // The slot upright, and its opposite corners on the screen held as `o`.
   const int len = deviceBarSlotW(count);
@@ -93,7 +97,7 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
     const float cx = r.x + r.w / 2.0f, cy = r.y + r.h / 2.0f;
     switch (slots[i]) {
       case ButtonAction::Home:
-        drawHomeIcon(s, cx, cy);
+        drawHomeIcon(s, cx, cy, o);
         break;
       case ButtonAction::Menu:
         drawMenuIcon(s, cx, cy);

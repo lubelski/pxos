@@ -113,12 +113,13 @@ constexpr int kKeyboardLayoutTop = 96;
 constexpr int kLowercaseTop = 178;
 constexpr const char* kLowercaseLabel = "Show lowercase letters:";
 int lowercaseLabelRight() { return 16 + Surface::textWidth(fonts::kSemiBold26, kLowercaseLabel); }
-constexpr Rect kDefaultButton = {16, 648, 150, 56};
-// Preferences above the keyboard: the panel shows through a window from
-// the title row to the keyboard, scrolled to its top or its bottom. A
-// panel with a Default or Test card button ends below it.
+// A panel's buttons in its lower left, as a memo's Done and Details are:
+// Done, 130 px, and the Buttons and Text panels' Default beside it.
+constexpr int kPrefsDoneX = 16, kPrefsDoneW = 130;
+constexpr int kPrefsDefaultX = 162, kPrefsDefaultW = 150;
+// A panel shows through a window from the title row to 8 px above its
+// Done, scrolled when it is taller (above the keyboard, turned).
 constexpr int kPrefsWindowTop = chrome::kTitleH;
-constexpr int kPrefsBottom = kDefaultButton.y + kDefaultButton.h + 8;
 // The Text panel's preview: four launcher cells, as the launcher draws them,
 // centered under a rule.
 constexpr int kPreviewRuleY = 414;
@@ -195,19 +196,19 @@ constexpr chrome::Menu kMemosMenus[] = {
     {"Record", kMemosRecord, 1}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
 constexpr chrome::Menu kMemoViewMenus[] = {
     {"Record", kMemosRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
-// Preferences' panels by their number (App::PrefsPanel, which the sleep
-// record stores), and in the order the Panel menu and picker list them:
-// Keyboard after Text, Light last.
-constexpr const char* kPrefsPanel[] = {"General", "Buttons", "Text", "Storage", "Keyboard", "Light"};
-constexpr int kPrefsPanelCount = 6;
-constexpr const char* kPrefsPanelList[kPrefsPanelCount] = {"General", "Buttons", "Text", "Keyboard", "Storage", "Light"};
-constexpr int kPrefsPanelOrder[kPrefsPanelCount] = {0, 1, 2, 4, 3, 5};  // the panel number at each place in the list
-constexpr int prefsPanelPlace(int panel) {
-  for (int i = 0; i < kPrefsPanelCount; ++i)
-    if (kPrefsPanelOrder[i] == panel) return i;
-  return 0;
-}
-constexpr chrome::Menu kPrefsMenus[] = {{"Panel", kPrefsPanelList, kPrefsPanelCount}};
+// Preferences' index (prefs_index.h): its sections, and each panel by its
+// number (App::PrefsPanel, which the sleep record stores) with its
+// section. The index and the Panel menu list them section by section,
+// alphabetical in each: Device (General, Light, Storage), then Personal
+// (Buttons, Keyboard, Text). Device is the device itself, Personal how it
+// is used, as Palm grouped its own.
+constexpr const char* kPrefsSections[] = {"Device", "Personal"};
+constexpr PrefsEntry kPrefsEntries[] = {
+    {"General", 0, 0}, {"Buttons", 1, 1}, {"Text", 1, 2}, {"Storage", 0, 3}, {"Keyboard", 1, 4}, {"Light", 0, 5},
+};
+constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 6};
+// The log's names for the panels, by number.
+constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text", "storage", "keyboard", "light"};
 // The placeholder apps and Restore's list have no preferences of their own,
 // so no Preferences item: one would open somewhere unexpected (design axiom
 // 1). The launcher's Options > Preferences opens the Preferences app.
@@ -427,6 +428,7 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
       storage_(storage),
       book_(store, legacyMemos, log) {
   memosPrefs_ = appPrefs_.find(kMemosPrefs.app);
+  setPrefsCatalog(kPrefsCatalog);
   book_.setOrder(memoSort());
   const MemoBook::LoadReport r = book_.load();
   storeOk_ = r.storeOk || !store;
@@ -457,6 +459,57 @@ bool App::takeSettingsChanged() {
 }
 
 AppPrefs organizerAppPrefs() { return AppPrefs(kAppPrefsSpecs, kAppPrefsSpecCount); }
+
+const PrefsCatalog& organizerPrefsCatalog() { return kPrefsCatalog; }
+
+void App::setPrefsCatalog(const PrefsCatalog& c) {
+  prefsCatalog_ = &c;
+  prefsMenuItems_.clear();
+  prefsMenuPanels_.clear();
+  for (int i : prefsIndexOrder(c)) {
+    prefsMenuItems_.push_back(c.entries[i].name);
+    prefsMenuPanels_.push_back(c.entries[i].panel);
+  }
+  prefsMenu_ = {"Panel", prefsMenuItems_.data(), static_cast<int>(prefsMenuItems_.size())};
+  prefsPage_ = 0;
+}
+
+const char* App::prefsPanelName(PrefsPanel p) const {
+  for (int i = 0; i < prefsCatalog_->count; ++i)
+    if (prefsCatalog_->entries[i].panel == static_cast<int>(p)) return prefsCatalog_->entries[i].name;
+  return kPrefsEntries[static_cast<int>(p)].name;
+}
+
+PrefsIndexLayout App::prefsIndexLayout() const {
+  // Two names to a line upright, three turned, beside the strip too.
+  return layoutPrefsIndex(*prefsCatalog_, area().w, turned(orientation()) ? 3 : 2, kPrefsWindowTop, contentBottom());
+}
+
+int App::prefsIndexFirstLine() const {
+  const PrefsIndexLayout l = prefsIndexLayout();
+  return l.pageStarts[static_cast<size_t>(std::min(prefsPage_, l.pages() - 1))];
+}
+
+void App::showPrefsIndexLine(int line) { prefsPage_ = prefsIndexLayout().pageOfLine(line); }
+
+Rect App::prefsDoneButton() const { return lowerLeftButton(prefsDx() + kPrefsDoneX, kPrefsDoneW); }
+Rect App::prefsDefaultButton() const { return lowerLeftButton(prefsDx() + kPrefsDefaultX, kPrefsDefaultW); }
+
+Refresh App::openPrefsPanel(int panel, const char* from) {
+  if (panel < 0 || panel >= kPrefsPanelCount) return Refresh::None;
+  prefsPanel_ = static_cast<PrefsPanel>(panel);
+  prefsIndex_ = false;
+  prefsPage_ = 0;
+  log("ui: prefs panel=%s from=%s", kPrefsPanelLogNames[panel], from);
+  return Refresh::Fast;
+}
+
+Refresh App::prefsDone() {
+  prefsIndex_ = true;
+  prefsPage_ = 0;
+  log("ui: prefs done panel=%s", kPrefsPanelLogNames[static_cast<int>(prefsPanel_)]);
+  return Refresh::Fast;
+}
 
 void App::setAppPrefs(const AppPrefs& p) {
   // As loaded: nothing to save.
@@ -632,8 +685,7 @@ Refresh App::toggleLight(const char* why, uint32_t nowMs) {
   settings_.lightOn = !settings_.lightOn;
   settingsChanged_ = true;
   logLight(why);
-  if (asleep_ || screen_ != Screen::Prefs || prefsPanel_ != PrefsPanel::Light || overlay_ != Overlay::None)
-    return Refresh::None;
+  if (asleep_ || !onPanel(PrefsPanel::Light) || overlay_ != Overlay::None) return Refresh::None;
   return noteRefresh(Refresh::Fast);
 }
 
@@ -648,7 +700,7 @@ Refresh App::setBattery(int percent, bool charging) {
   if (waited != Refresh::None) return noteRefresh(waited);
   if (overlay_ != Overlay::None || pressedCell_ >= 0) return Refresh::None;
   const bool shown = (screen_ == Screen::Launcher && iconChanged) ||
-                     (screen_ == Screen::Prefs && prefsPanel_ == PrefsPanel::General && rowChanged);
+                     (onPanel(PrefsPanel::General) && rowChanged);
   return shown ? noteRefresh(Refresh::Fast) : Refresh::None;
 }
 
@@ -690,12 +742,7 @@ void App::describe(char* out, size_t len) const {
     }
     case Screen::Prefs:
       std::snprintf(screen, sizeof(screen), "prefs:%s",
-                    prefsPanel_ == PrefsPanel::General   ? "general"
-                    : prefsPanel_ == PrefsPanel::Buttons ? "buttons"
-                    : prefsPanel_ == PrefsPanel::Text     ? "text"
-                    : prefsPanel_ == PrefsPanel::Storage  ? "storage"
-                    : prefsPanel_ == PrefsPanel::Light    ? "light"
-                                                          : "keyboard");
+                    prefsIndex_ ? "index" : kPrefsPanelLogNames[static_cast<int>(prefsPanel_)]);
       break;
     case Screen::Placeholder:
       std::snprintf(screen, sizeof(screen), "app:%s", appName(placeholder_));
@@ -825,21 +872,27 @@ int App::prefsPanelBottom() const {
       const int buttons = kStoreRowTop + (napps + 3) * kStoreRowStep + kStoreButtonsGap;
       return buttons + 72 + 56 + 8;
     }
-    default:
-      return kPrefsBottom;
+    case PrefsPanel::Text:
+      return kPreviewTop + kCellH + 8;
+    case PrefsPanel::Buttons: {
+      int controls[kControlCount + 1];
+      return buttonRowTop(buttonRows(controls));
+    }
   }
+  return 0;
 }
 
 // The Storage panel pages by its two parts, the card and the store, when
 // its window holds each one whole: upright, with the keyboard closed.
 bool App::storagePaged() const {
-  return prefsPanel_ == PrefsPanel::Storage && kStorageRuleY <= prefsWindowBottom() &&
+  return !prefsIndex_ && prefsPanel_ == PrefsPanel::Storage && kStorageRuleY <= prefsWindowBottom() &&
          prefsPanelBottom() - kStoreShift <= prefsWindowBottom();
 }
 
 // A panel taller than its window pages: each page moves it up by the
 // window less one row, and the last shows its bottom.
 int App::prefsPages() const {
+  if (prefsIndex_) return prefsIndexLayout().pages();
   if (storagePaged()) return 2;
   const int over = prefsPanelBottom() - prefsWindowBottom();
   if (over <= 0) return 1;
@@ -848,7 +901,7 @@ int App::prefsPages() const {
 }
 
 int App::prefsShift() const {
-  if (screen_ != Screen::Prefs || prefsPage_ == 0) return 0;
+  if (screen_ != Screen::Prefs || prefsIndex_ || prefsPage_ == 0) return 0;
   if (storagePaged()) return kStoreShift;
   const int over = std::max(0, prefsPanelBottom() - prefsWindowBottom());
   const int step = prefsWindowBottom() - kPrefsWindowTop - kStoreRowStep;
@@ -921,7 +974,7 @@ const chrome::Menu* App::menus(int& count) const {
       return kMemoViewMenus;
     case Screen::Prefs:
       count = 1;
-      return kPrefsMenus;
+      return &prefsMenu_;
     case Screen::Placeholder:
     case Screen::Snapshots:
       count = 1;
@@ -1042,8 +1095,10 @@ Refresh App::openApp(AppId id) {
       memosPage_ = 0;
       break;
     case AppId::Prefs:
+      // The index; the panel last open is kept for the Panel menu's tick
+      // and the sleep record.
       screen_ = Screen::Prefs;
-      prefsPanel_ = PrefsPanel::General;
+      prefsIndex_ = true;
       prefsPage_ = 0;
       break;
     default:
@@ -1110,8 +1165,7 @@ Refresh App::menuItem(int menu, int item) {
     overlay_ = Overlay::ConfirmDelete;
     log("ui: alert open title=\"Delete Memo\"");
   } else if (screen_ == Screen::Prefs && menu == 0) {
-    prefsPanel_ = static_cast<PrefsPanel>(kPrefsPanelOrder[item]);
-    prefsPage_ = 0;
+    openPrefsPanel(prefsMenuPanels_[static_cast<size_t>(item)], "menu");
   } else if (std::strcmp(name, "About") == 0) {
     openAlert("About", "x4-pro-organizer", "Version 0.2. MIT License.");
   } else {
@@ -1126,9 +1180,6 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::Category:
       *items = kCategories;
       return 1;
-    case PopupKind::PrefsPanel:
-      *items = kPrefsPanelList;
-      return kPrefsPanelCount;
     case PopupKind::AutoSleep:
       *items = kAutoSleepNames;
       return kAutoSleepChoiceCount;
@@ -1174,8 +1225,6 @@ int App::popupSelected() const {
   switch (popupKind_) {
     case PopupKind::Category:
       return 0;
-    case PopupKind::PrefsPanel:
-      return prefsPanelPlace(static_cast<int>(prefsPanel_));
     case PopupKind::AutoSleep:
       for (int i = 0; i < kAutoSleepChoiceCount; ++i)
         if (kAutoSleepChoices[i] == settings_.autoSleepMinutes) return i;
@@ -1223,7 +1272,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   popupBox_ = chrome::popupRect(anchor.x - 24 - colW * (sel / rows), anchor.y - 21 - 60 * (sel % rows), items, n,
                                 fit);
   overlay_ = Overlay::Popup;
-  static const char* const kKinds[] = {"category",    "prefs_panel",     "auto_sleep",      "button",
+  static const char* const kKinds[] = {"category",    "auto_sleep",      "button",
                                        "text",        "lowercase",       "bar_slots",       "keyboard_layout",
                                        "orientation", "light_on",        "light_brightness", "light_warmth",
                                        "app_pref"};
@@ -1243,10 +1292,6 @@ Refresh App::popupChosen(int index) {
       prefsDraft_[static_cast<size_t>(popupControl_)] = static_cast<uint32_t>(index);
       overlay_ = Overlay::AppPrefs;
       return Refresh::Fast;
-    case PopupKind::PrefsPanel:
-      prefsPanel_ = static_cast<PrefsPanel>(kPrefsPanelOrder[index]);
-      prefsPage_ = 0;
-      break;
     case PopupKind::AutoSleep:
       if (settings_.autoSleepMinutes != kAutoSleepChoices[index]) {
         settings_.autoSleepMinutes = static_cast<uint8_t>(kAutoSleepChoices[index]);
@@ -1341,8 +1386,7 @@ Refresh App::storageChanged() {
   if (asleep_) return Refresh::None;
   const Refresh op = followOp();
   if (op != Refresh::None) return noteRefresh(op);
-  if (screen_ != Screen::Prefs || prefsPanel_ != PrefsPanel::Storage || overlay_ != Overlay::None)
-    return Refresh::None;
+  if (!onPanel(PrefsPanel::Storage) || overlay_ != Overlay::None) return Refresh::None;
   log("ui: storage changed");
   return noteRefresh(Refresh::Fast);
 }
@@ -1434,14 +1478,14 @@ Refresh App::tapScreen(int x, int y) {
   const Rect tab = {0, 0, chrome::titleTabWidth(title ? title : time), chrome::kTitleH};
   if (tab.contains(x, y)) return toggleMenu();
 
-  if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots) {
-    const char* value = screen_ == Screen::Prefs ? kPrefsPanel[static_cast<int>(prefsPanel_)] : kCategories[0];
+  // The category picker. Preferences shows its panel's name there, which
+  // takes no tap.
+  if (screen_ == Screen::Launcher || screen_ == Screen::Memos || screen_ == Screen::MemoView) {
+    const char* value = kCategories[0];
     const Rect picker = chrome::titlePickerRect(value, area());
     if (picker.contains(x, y)) {
       const int textX = area().w - 15 - Surface::textWidth(fonts::kSemiBold28, value);
-      // Scrolled Preferences opened its panel list as high as it goes.
-      const int top = 11 - (screen_ == Screen::Prefs ? prefsShift() : 0);
-      return openPopup(screen_ == Screen::Prefs ? PopupKind::PrefsPanel : PopupKind::Category, 0, {textX, top, 0, 0});
+      return openPopup(PopupKind::Category, 0, {textX, 11, 0, 0});
     }
   }
   if (screen_ == Screen::MemoView) return tapMemoView(x, y);
@@ -1460,10 +1504,19 @@ Refresh App::tapScreen(int x, int y) {
       return tapMemos(x, y);
     case Screen::MemoView:
       return tapMemoView(x, y);
-    case Screen::Prefs:
+    case Screen::Prefs: {
+      if (prefsIndex_) {
+        const int e = prefsIndexLayout().entryAt(prefsPage_, x, y);
+        return e < 0 ? Refresh::None : openPrefsPanel(prefsCatalog_->entries[e].panel, "index");
+      }
+      // Done and Default, under the panel's window.
+      if (prefsDoneButton().contains(x, y)) return prefsDone();
+      if (prefsHasDefault() && prefsDefaultButton().contains(x, y)) return prefsDefault();
+      if (y >= prefsWindowBottom()) return Refresh::None;
       // The panel is drawn shifted across, and scrolled when it is taller
       // than the window: a tap is where the panel lays it out.
       return tapPrefs(x - prefsDx(), y + prefsShift());
+    }
     case Screen::Placeholder:
       return Refresh::None;
     case Screen::Snapshots:
@@ -1559,13 +1612,6 @@ Refresh App::tapPrefs(int x, int y) {
       if (chrome::pickerRowRect(kLabelRight, kTextRowTop[o], value).contains(x, y))
         return openPopup(PopupKind::TextOption, o, formAnchor(kLabelRight + 48, kTextRowTop[o]));
     }
-    if (kDefaultButton.contains(x, y)) {
-      const bool changed = settings_.labels != LabelStyle::defaults();
-      settings_.labels = LabelStyle::defaults();
-      settingsChanged_ |= changed;
-      log("ui: text default changed=%d", changed ? 1 : 0);
-      return changed ? Refresh::Fast : Refresh::None;
-    }
     return Refresh::None;
   }
   int controls[kControlCount + 1];
@@ -1578,20 +1624,28 @@ Refresh App::tapPrefs(int x, int y) {
       return openPopup(c < 0 ? PopupKind::BarSlots : PopupKind::Button, std::max(c, 0),
                        formAnchor(kLabelRight + 48, buttonRowTop(r)));
   }
-  if (kDefaultButton.contains(x, y)) {
-    ButtonAction d[kControlCount];
-    Settings::defaultButtons(d);
-    bool changed = settings_.barSlots != kDefaultBarSlots;
-    settings_.barSlots = kDefaultBarSlots;
-    for (int c = 0; c < kControlCount; ++c) {
-      changed |= settings_.buttons[c] != d[c];
-      settings_.buttons[c] = d[c];
-    }
+  return Refresh::None;
+}
+
+Refresh App::prefsDefault() {
+  if (prefsPanel_ == PrefsPanel::Text) {
+    const bool changed = settings_.labels != LabelStyle::defaults();
+    settings_.labels = LabelStyle::defaults();
     settingsChanged_ |= changed;
-    log("ui: buttons default changed=%d", changed ? 1 : 0);
+    log("ui: text default changed=%d", changed ? 1 : 0);
     return changed ? Refresh::Fast : Refresh::None;
   }
-  return Refresh::None;
+  ButtonAction d[kControlCount];
+  Settings::defaultButtons(d);
+  bool changed = settings_.barSlots != kDefaultBarSlots;
+  settings_.barSlots = kDefaultBarSlots;
+  for (int c = 0; c < kControlCount; ++c) {
+    changed |= settings_.buttons[c] != d[c];
+    settings_.buttons[c] = d[c];
+  }
+  settingsChanged_ |= changed;
+  log("ui: buttons default changed=%d", changed ? 1 : 0);
+  return changed ? Refresh::Fast : Refresh::None;
 }
 
 Refresh App::tapOverlay(int x, int y) {
@@ -1834,21 +1888,25 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       drawMemoView(s);
       break;
     case Screen::Prefs: {
-      // Shifted across to the area's middle, and when scrolled, the panel's
-      // lower part between the title row and the window's bottom. The
-      // Storage panel's first page ends at its rule.
+      if (prefsIndex_) {
+        drawPrefsIndex(s, *prefsCatalog_, prefsIndexLayout(), prefsPage_);
+        break;
+      }
+      // Shifted across to the area's middle, between the title row and the
+      // window's bottom above Done, and scrolled when the panel is taller.
+      // The Storage panel's first page ends at its rule.
       s.setShiftX(ar.x + prefsDx());
       const int shift = prefsShift();
       const int bottom = storagePaged() && prefsPage_ == 0 ? kStorageRuleY : prefsWindowBottom();
-      if (shift > 0 || bottom < prefsWindowBottom()) {
-        const int top = shift > 0 ? kPrefsWindowTop : 0;
-        s.setClip(intersect(aboveOnScreen, {ar.x, ar.y + top, sz.w, bottom - top}));
-        s.setShiftY(ar.y - shift);
-      }
+      const int top = shift > 0 ? kPrefsWindowTop : 0;
+      s.setClip(intersect(aboveOnScreen, {ar.x, ar.y + top, sz.w, bottom - top}));
+      s.setShiftY(ar.y - shift);
       drawPrefs(s, now);
       s.setShiftX(ar.x);
       s.setShiftY(ar.y);
       s.setClip(aboveOnScreen);
+      chrome::commandButton(s, prefsDoneButton(), "Done", true);
+      if (prefsHasDefault()) chrome::commandButton(s, prefsDefaultButton(), "Default", false);
       break;
     }
     case Screen::Placeholder:
@@ -1875,7 +1933,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     s.text(fonts::kRegular20, batteryRight + 14, 28 - fonts::kRegular20.lineHeight / 2, buildId_, kBlack);
   }
   if (screen_ == Screen::Prefs) {
-    chrome::titlePicker(s, kPrefsPanel[static_cast<int>(prefsPanel_)], sz);
+    // A panel's name at the right of the title row, where a picker's value
+    // sits; the tab keeps "Preferences" (owner's direction, 2026-11-30).
+    if (!prefsIndex_) chrome::titleValue(s, prefsPanelName(prefsPanel_), sz);
   } else if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots) {
     chrome::titlePicker(s, kCategories[0], sz);
   }
@@ -1950,7 +2010,6 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     s.fill({16, kPreviewRuleY, kScreenW - 32, 2}, kBlack);
     for (int i = 0; i < 4; ++i)
       drawLauncherCell(s, kPreviewApps[i], kPreviewLeft + i * kCellW, kPreviewTop, now, settings_.labels);
-    chrome::commandButton(s, kDefaultButton, "Default", false);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
@@ -1980,7 +2039,6 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
                         controlActionName(static_cast<Control>(c), settings_.buttons[c]));
     }
   }
-  chrome::commandButton(s, kDefaultButton, "Default", false);
 }
 
 // Preferences > Storage. Rows that do not apply are left out: with no card
@@ -2484,11 +2542,13 @@ void App::setKeyboardOpen(bool open) {
   const int firstApp = launcherPage_ * launcherPerPage();
   const int firstMemo = memosPage_ * listRowsPerPage();
   const int firstSnapshot = snapshotsPage_ * snapshotRowsPerPage();
+  const int firstIndexLine = prefsIndex_ ? prefsIndexFirstLine() : 0;
   kbOpen_ = open;
   launcherPage_ = firstApp / launcherPerPage();
   memosPage_ = firstMemo / listRowsPerPage();
   snapshotsPage_ = firstSnapshot / snapshotRowsPerPage();
   prefsPage_ = 0;
+  if (prefsIndex_) showPrefsIndexLine(firstIndexLine);
 }
 
 int App::firstShownOffset() const {
@@ -2519,6 +2579,7 @@ Refresh App::turnTo(Orientation o, const char* why) {
   const int firstMemo = memosPage_ * listRowsPerPage();
   const int firstSnapshot = snapshotsPage_ * snapshotRowsPerPage();
   const int firstText = screen_ == Screen::MemoView ? firstShownOffset() : 0;
+  const int firstIndexLine = prefsIndex_ ? prefsIndexFirstLine() : 0;
   if (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup) {
     log("ui: close overlay=%s why=%s", kOverlayNames[static_cast<int>(overlay_)], why);
     // A dialog's list closes; the dialog stays, as every dialog does.
@@ -2532,6 +2593,7 @@ Refresh App::turnTo(Orientation o, const char* why) {
   memosPage_ = firstMemo / listRowsPerPage();
   snapshotsPage_ = firstSnapshot / snapshotRowsPerPage();
   prefsPage_ = 0;
+  if (prefsIndex_) showPrefsIndexLine(firstIndexLine);
   if (screen_ == Screen::MemoView) showFromOffset(firstText);
   pressedCell_ = -1;
   log("ui: orientation=%s why=%s", orientationLogName(o), why);
@@ -2920,6 +2982,7 @@ ResumeState App::resumeState(uint32_t nowMs) const {
   r.launcherPage = static_cast<uint8_t>(launcherPage_);
   r.memosPage = static_cast<uint8_t>(memosPage_);
   r.prefsPanel = static_cast<uint8_t>(prefsPanel_);
+  r.prefsIndex = screen_ == Screen::Prefs && prefsIndex_;
   r.placeholder = static_cast<uint8_t>(placeholder_);
   r.memoId = screen_ == Screen::MemoView ? draftId_ : 0;
   r.memoPage = static_cast<uint16_t>(viewPage_);
@@ -2963,6 +3026,7 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
     case Screen::Prefs:
       screen_ = Screen::Prefs;
       prefsPanel_ = r.prefsPanel < kPrefsPanelCount ? static_cast<PrefsPanel>(r.prefsPanel) : PrefsPanel::General;
+      prefsIndex_ = r.prefsIndex;
       break;
     case Screen::Placeholder:
       screen_ = Screen::Placeholder;
@@ -2972,6 +3036,7 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       // Restore's list is read from the card again: back to the panel.
       screen_ = Screen::Prefs;
       prefsPanel_ = PrefsPanel::Storage;
+      prefsIndex_ = false;
       break;
   }
   closesSinceFull_ = 0;
@@ -3172,6 +3237,7 @@ Refresh App::opAlert(const store::Backups& b) {
   if (screen_ == Screen::Snapshots) {
     screen_ = Screen::Prefs;
     prefsPanel_ = PrefsPanel::Storage;
+    prefsIndex_ = false;
     prefsPage_ = kbOpen_ ? 0 : 1;
   }
   storage_->backups()->dismiss();
@@ -3293,6 +3359,7 @@ Refresh App::tapSnapshots(int x, int y) {
     leaveSnapshots();
     screen_ = Screen::Prefs;
     prefsPanel_ = PrefsPanel::Storage;
+    prefsIndex_ = false;
     prefsPage_ = kbOpen_ ? 0 : 1;
     log("ui: restore cancel");
     return Refresh::Fast;

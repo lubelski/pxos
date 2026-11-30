@@ -15,7 +15,7 @@ read from FreeInk's board profile, as the text says.
 
   A choice takes effect at once, so the person sees what they chose.
   Choosing a brightness or a warmth also turns the light on. The panel is
-  the last in the panel picker and the Panel menu.
+  under Device on Preferences' index, after General.
 - **The Light action** turns the light on or off at the brightness and
   warmth the panel holds. Any control can have it: a bar slot, a side
   button or the bottom button (Preferences > Buttons). Its icon is a sun.

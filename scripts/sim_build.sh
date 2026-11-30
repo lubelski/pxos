@@ -33,7 +33,7 @@ CXX="c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 # changes.
 for f in sim/sim.cpp sim/littlefs.cpp sim/sdmmc_card.cpp sim/power_board.cpp src/storage/card.cpp src/storage/data_mount.cpp \
          src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp \
-         src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/records.cpp src/ui/memos.cpp src/ui/text.cpp src/ui/keyboard.cpp src/power/power.cpp \
+         src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp src/ui/text.cpp src/ui/keyboard.cpp src/power/power.cpp \
          src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp \
          src/store/import.cpp src/store/backups.cpp sim/card_worker.cpp; do
   o=$OBJ/$(echo "$f" | tr / _).o
@@ -44,7 +44,7 @@ done
 # The model microSD card is shared: sim.cpp sets its mode from --sd-card.
 SHARED="$OBJ/sim_sim.cpp.o $OBJ/src_probe_render.cpp.o $OBJ/sim_sdmmc_card.cpp.o $OBJ/src_storage_card.cpp.o"
 UI="$OBJ/src_ui_app.cpp.o $OBJ/src_ui_chrome.cpp.o $OBJ/src_ui_fonts.cpp.o $OBJ/src_ui_gfx.cpp.o \
-  $OBJ/src_ui_icons.cpp.o $OBJ/src_ui_settings.cpp.o $OBJ/src_ui_app_prefs.cpp.o $OBJ/src_ui_records.cpp.o $OBJ/src_ui_memos.cpp.o \
+  $OBJ/src_ui_icons.cpp.o $OBJ/src_ui_settings.cpp.o $OBJ/src_ui_app_prefs.cpp.o $OBJ/src_ui_prefs_index.cpp.o $OBJ/src_ui_records.cpp.o $OBJ/src_ui_memos.cpp.o \
   $OBJ/src_ui_text.cpp.o $OBJ/src_ui_keyboard.cpp.o $OBJ/sim_littlefs.cpp.o $OBJ/src_storage_data_mount.cpp.o \
   $OBJ/src_power_power.cpp.o $OBJ/sim_power_board.cpp.o $OBJ/src_store_record.cpp.o $OBJ/src_store_collection.cpp.o \
   $OBJ/src_store_card_copy.cpp.o $OBJ/src_store_bench.cpp.o $OBJ/src_store_snapshot.cpp.o \

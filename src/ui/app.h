@@ -42,6 +42,7 @@
 #include "icons.h"
 #include "keyboard.h"
 #include "memos.h"
+#include "prefs_index.h"
 #include "resume.h"
 #include "settings.h"
 #include "storage.h"
@@ -83,6 +84,11 @@ void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const DateTime
 // then has Preferences… (opening a dialog built from the spec), and the
 // firmware keeps its record in NVS and puts its lines in snapshots.
 AppPrefs organizerAppPrefs();
+
+// Preferences' panels and their sections (prefs_index.h): Device (General,
+// Light, Storage) and Personal (Buttons, Keyboard, Text). A panel or a
+// section is a row in the table behind this.
+const PrefsCatalog& organizerPrefsCatalog();
 
 // The memo text's layout at one of Memos' Font sizes (app.cpp).
 struct MemoType;
@@ -138,6 +144,11 @@ class App {
   bool hasPendingStep() const { return pressedCell_ >= 0; }
 
   const Settings& settings() const { return settings_; }
+  // The panels Preferences' index lists and its Panel menu holds,
+  // organizerPrefsCatalog() unless set. The host tests set a longer one to
+  // see the index fill; each entry opens one of the panels there are.
+  // `c` must outlive the App.
+  void setPrefsCatalog(const PrefsCatalog& c);
   // True once after a change that should be saved.
   bool takeSettingsChanged();
   // Each app's own preferences (app_prefs.h). The firmware sets them as
@@ -247,12 +258,35 @@ class App {
     AppPrefs,  // an app's Preferences dialog
   };
   enum class PopupKind : uint8_t {
-    Category, PrefsPanel, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
+    Category, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
     LightOn, LightBrightness, LightWarmth,
     AppPref,  // a picker in an app's Preferences dialog: the dialog stays under it
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light };
+  static constexpr int kPrefsPanelCount = 6;
+  // Preferences shows panel `p`, not its index.
+  bool onPanel(PrefsPanel p) const { return screen_ == Screen::Prefs && !prefsIndex_ && prefsPanel_ == p; }
+  // Opens a panel from the index or the Panel menu, or goes back to the
+  // index (Done). Fast.
+  Refresh openPrefsPanel(int panel, const char* from);
+  Refresh prefsDone();
+  // Default on the Buttons or Text panel: their shipped choices.
+  Refresh prefsDefault();
+  // The index laid out for the area as it is now (prefs_index.h).
+  PrefsIndexLayout prefsIndexLayout() const;
+  // The index's first line on screen, and the page that shows it in the
+  // layout as it is now: the keyboard and turning keep it in view.
+  int prefsIndexFirstLine() const;
+  void showPrefsIndexLine(int line);
+  // The name a panel goes by: the catalog's.
+  const char* prefsPanelName(PrefsPanel p) const;
+  // A panel's buttons, in the area's coordinates, in its form's lower
+  // left as a memo's are: Done, then Default on the Buttons and Text
+  // panels. The panel shows through a window above them.
+  Rect prefsDoneButton() const;
+  Rect prefsDefaultButton() const;
+  bool prefsHasDefault() const { return prefsPanel_ == PrefsPanel::Buttons || prefsPanel_ == PrefsPanel::Text; }
 
   // Screen-level actions shared by the bar, the menus, and the controls.
   Refresh goHome();
@@ -375,7 +409,9 @@ class App {
   // through a window from the title row down, a page at a time, as above
   // the keyboard.
   int prefsDx() const { return (area().w - kScreenW) / 2; }
-  int prefsWindowBottom() const { return contentBottom(); }
+  // A panel's window ends 8 px above its Done; the index's at the
+  // keyboard, or the area's bottom.
+  int prefsWindowBottom() const { return prefsIndex_ ? contentBottom() : buttonsTop() - 8; }
   int prefsPanelBottom() const;
 
   int pageCount() const;
@@ -520,8 +556,16 @@ class App {
   AppId placeholder_ = AppId::Calc;
   int launcherPage_ = 0;
   int memosPage_ = 0;
+  // Preferences: the panel open, or last open while the index shows.
   PrefsPanel prefsPanel_ = PrefsPanel::General;
-  int prefsPage_ = 0;  // with the keyboard open: 0 the top, 1 scrolled to the bottom
+  bool prefsIndex_ = true;
+  int prefsPage_ = 0;  // the index's page, or how far a panel taller than its window is scrolled
+  const PrefsCatalog* prefsCatalog_ = nullptr;
+  // The Panel menu: the catalog's names in the index's order, and the
+  // panel each opens.
+  std::vector<const char*> prefsMenuItems_;
+  std::vector<uint8_t> prefsMenuPanels_;
+  chrome::Menu prefsMenu_ = {"Panel", nullptr, 0};
 
   Overlay overlay_ = Overlay::None;
   int openMenu_ = 0;

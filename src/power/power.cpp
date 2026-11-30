@@ -17,6 +17,8 @@ constexpr uint8_t kVersion = 2;
 // Text, Storage, Keyboard, Light), and ui::kAppCount.
 constexpr uint8_t kScreenCount = 5;
 constexpr uint8_t kPanelCount = 6;
+// The panel byte's top bit: Preferences showed its index (ui::ResumeState).
+constexpr uint8_t kPrefsIndexBit = 0x80;
 constexpr uint8_t kAppCount = 23;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
@@ -273,7 +275,8 @@ void encodeSleepRecord(const SleepRecord& r, uint8_t out[kSleepRecordBytes]) {
   out[i++] = r.app.screen;
   out[i++] = r.app.launcherPage;
   out[i++] = r.app.memosPage;
-  out[i++] = r.app.prefsPanel;
+  // The index, as the panel byte's top bit: older records never set it.
+  out[i++] = static_cast<uint8_t>(r.app.prefsPanel | (r.app.prefsIndex ? kPrefsIndexBit : 0));
   out[i++] = r.app.placeholder;
   put(out, i, r.app.memoId, 4);
   put(out, i, r.app.memoPage, 2);
@@ -297,6 +300,8 @@ bool decodeSleepRecord(const uint8_t* in, size_t len, SleepRecord& out) {
   r.app.launcherPage = in[i++];
   r.app.memosPage = in[i++];
   r.app.prefsPanel = in[i++];
+  r.app.prefsIndex = (r.app.prefsPanel & kPrefsIndexBit) != 0;
+  r.app.prefsPanel &= static_cast<uint8_t>(~kPrefsIndexBit);
   r.app.placeholder = in[i++];
   r.app.memoId = static_cast<uint32_t>(get(in, i, 4));
   r.app.memoPage = static_cast<uint16_t>(get(in, i, 2));

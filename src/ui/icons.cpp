@@ -173,14 +173,6 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now
 // (cx, cy), so the bar can put them anywhere, upright.
 constexpr float kBarIconY = 760;
 
-void drawHomeIcon(Surface& s, float cx, float cy) {
-  const float d = cx - 40, e = cy - kBarIconY;
-  const float roof[] = {23.75f + d, 758.75f + e, 40 + d, 745 + e, 56.25f + d, 758.75f + e};
-  s.polyline(roof, 3, 3, kWhite);
-  s.strokeRoundRect(28.75f + d, 757.5f + e, 22.5f, 17.5f, Corners::all(1.25f), 3, kWhite);
-  s.fillRoundRect(37.5f + d, 765 + e, 5, 10, Corners::all(0), kWhite);
-}
-
 void drawChevron(Surface& s, float cx, float cy, Arrow a, uint8_t tone) {
   // The point and the two ends, drawn for Up and turned to `a`.
   const float along = a == Arrow::Up || a == Arrow::Left ? -1.0f : 1.0f;  // toward the point
@@ -367,6 +359,36 @@ void drawRotationIcon(Surface& s, float cx, float cy, Orientation held, Orientat
   } else {  // turned: the bar at the side, right as drawn
     p.fill(next.x1 + 1.5f - kBand, next.y0 - 1.5f, next.x1 + 1.5f, next.y1 + 1.5f, {0, 3.5f, 3.5f, 0}, kWhite);
   }
+}
+
+void drawHomeIcon(Surface& s, float cx, float cy, Orientation held) {
+  // The launcher's grid under a small roof (design row R2-3, "Proposed B":
+  // the roof in the tiles' 3 px). The grid has the launcher's shape as the
+  // device is held: 4 across and 5 down upright, a tall house; 6 across and
+  // 3 down turned, a wide one (owner, 2026-11-30: "becomes a tall house in
+  // portrait"). Each tile is a 7 x 7 ring of 3 px, 10 px apart, so the 3 px
+  // gaps match the strokes; the design's 3 x 2 grid has them 13 px apart,
+  // which 20 tiles would not fit in the slot. In the slot's coordinates,
+  // strokes centered on whole numbers (SlotPen).
+  const SlotPen p(s, cx, cy);
+  const bool tall = !turned(held);
+  const int cols = tall ? 4 : 6, rows = tall ? 5 : 3;
+  constexpr float kPitch = 10, kTile = 4;  // a ring's centerline box: 7 px outside
+  constexpr float kOverhang = 3.5f;        // the roof past the grid, outside edge to outside edge
+  constexpr float kEaveGap = 7;            // the eaves' centerline above the tiles'
+  const float rise = tall ? 10 : 12;       // the wide roof a little steeper, so it still reads as one
+  // Centered on the slot's middle, (40, 40): the grid across, and the
+  // roof's apex to the grid's bottom down.
+  const float x0 = 40 - (cols - 1) * kPitch / 2 - kTile / 2;
+  const float y0 = std::round(40 - ((rows - 1) * kPitch + kTile + 1.5f - kEaveGap - rise - 2) / 2);
+  for (int r = 0; r < rows; ++r)
+    for (int c = 0; c < cols; ++c) {
+      const float x = x0 + c * kPitch, y = y0 + r * kPitch;
+      p.stroke(x, y, x + kTile, y + kTile, 0, kWhite);
+    }
+  const float left = x0 - kOverhang, right = x0 + (cols - 1) * kPitch + kTile + kOverhang, eave = y0 - kEaveGap;
+  const float roof[] = {p.x(left), p.y(eave), p.x(40), p.y(eave - rise), p.x(right), p.y(eave)};
+  s.polyline(roof, 3, 3, kWhite);
 }
 
 void drawMenuIcon(Surface& s, float cx, float cy) {
