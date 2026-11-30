@@ -14,8 +14,9 @@ namespace ui {
 // ten actions. Up and Down turn a page; Time shows the clock in a device
 // bar slot and does nothing when pressed; Nothing is a blank slot that
 // ignores taps. Scroll (an experiment, docs/launcher.md) is drawn as both
-// triangles: a flick up that starts on its bar slot pages up, a flick down
-// pages down, and a tap, or a press of a button set to it, does nothing.
+// triangles: a flick up that starts on its bar slot, or a tap on the slot's
+// upper half, pages up; a flick down, or a tap on its lower half, pages
+// down. A press of a button set to it does nothing.
 // FullRefresh redraws the screen as it is with a full refresh, to clear
 // ghosting. Rotation turns the screen between Upright and the turned
 // orientation last chosen (docs/orientation.md). Light turns the

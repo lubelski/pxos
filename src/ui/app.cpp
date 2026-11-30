@@ -1367,7 +1367,8 @@ Refresh App::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   const Point p = portraitToScreen(orientation(), x, y);
   x = p.x;
   y = p.y;
-  const FlickResult r = classifyFlick(flickX_, flickY_, x, y, heldMs);
+  const Rect slot = chrome::deviceBarSlot(flickSlot_, settings_.barSlots, orientation());
+  const FlickResult r = classifyFlick(flickX_, flickY_, x, y, heldMs, slot.y + slot.h / 2);
   log("ui: flick slot=%d start=%d,%d end=%d,%d dy=%d ms=%lu result=%s reason=%s", flickSlot_ + 1, flickX_, flickY_, x,
       y, y - flickY_, static_cast<unsigned long>(heldMs), flickName(r.flick), r.reason);
   if (r.flick == Flick::None) return Refresh::None;
@@ -1402,7 +1403,7 @@ Refresh App::tapAny(int x, int y) {
     const ButtonAction a = settings_.buttons[static_cast<int>(barSlot(slot))];
     log("ui: bar slot=%d action=\"%s\"", slot + 1, buttonActionName(a));
     if (a == ButtonAction::Scroll) {
-      // Nothing yet: release() decides whether it was a flick.
+      // Nothing yet: release() decides whether it was a flick or a tap.
       flickActive_ = true;
       flickSlot_ = slot;
       flickX_ = x;

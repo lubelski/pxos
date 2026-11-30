@@ -3113,22 +3113,71 @@ void test_bar_slots_panel() {
 }
 
 // Scroll on a bar slot: a flick up over it pages up, a flick down pages
-// down, a tap does nothing; each contact is logged.
+// down, a tap on its upper half pages up and on its lower half down; each
+// contact is logged with the rule that decided it.
 void test_flick() {
-  CHECK(classifyFlick(0, 760, 0, 736, 100).flick == Flick::Up);
-  CHECK(classifyFlick(0, 760, 0, 737, 100).flick == Flick::None);
-  CHECK(std::strcmp(classifyFlick(0, 760, 0, 737, 100).reason, "short") == 0);
-  CHECK(classifyFlick(0, 740, 0, 764, 100).flick == Flick::Down);
-  CHECK(classifyFlick(0, 740, 0, 763, 100).flick == Flick::None);
-  CHECK(classifyFlick(0, 760, 0, 700, kFlickMaxMs).flick == Flick::Up);
-  CHECK(std::strcmp(classifyFlick(0, 760, 0, 700, kFlickMaxMs + 1).reason, "slow") == 0);
-  CHECK(classifyFlick(0, 760, 30, 730, 100).flick == Flick::Up);  // diagonal: as far up as across
-  CHECK(std::strcmp(classifyFlick(0, 760, 31, 730, 100).reason, "sideways") == 0);
-  CHECK(classifyFlick(10, 760, 10, 760, 80).flick == Flick::None);  // a tap
+  constexpr int kMid = 760;  // the upright slot's middle
+  auto is = [](const FlickResult& f, Flick want, const char* reason) {
+    return f.flick == want && std::strcmp(f.reason, reason) == 0;
+  };
+  // Up needs 24 px; 23 is a tap, here on the lower half.
+  CHECK(is(classifyFlick(0, 760, 0, 736, 100, kMid), Flick::Up, "flick"));
+  CHECK(is(classifyFlick(0, 760, 0, 737, 100, kMid), Flick::Down, "tap_lower"));
+  // Down needs 8 px; 7 is a tap, here on the upper half.
+  CHECK(is(classifyFlick(0, 750, 0, 758, 100, kMid), Flick::Down, "flick"));
+  CHECK(is(classifyFlick(0, 750, 0, 757, 100, kMid), Flick::Up, "tap_upper"));
+  // A tap: the middle row is the lower half.
+  CHECK(is(classifyFlick(10, 759, 10, 759, 80, kMid), Flick::Up, "tap_upper"));
+  CHECK(is(classifyFlick(10, 760, 10, 760, 80, kMid), Flick::Down, "tap_lower"));
+  // Slow: past 600 ms, a flick or a tap.
+  CHECK(is(classifyFlick(0, 760, 0, 700, kFlickMaxMs, kMid), Flick::Up, "flick"));
+  CHECK(is(classifyFlick(0, 760, 0, 700, kFlickMaxMs + 1, kMid), Flick::None, "slow"));
+  CHECK(is(classifyFlick(0, 760, 0, 760, kFlickMaxMs, kMid), Flick::Down, "tap_lower"));
+  CHECK(is(classifyFlick(0, 760, 0, 760, kFlickMaxMs + 1, kMid), Flick::None, "slow"));
+  // Sideways: a flick moving more across than up or down, a tap more than
+  // 16 px across.
+  CHECK(is(classifyFlick(0, 760, 30, 730, 100, kMid), Flick::Up, "flick"));  // as far up as across
+  CHECK(is(classifyFlick(0, 760, 31, 730, 100, kMid), Flick::None, "sideways"));
+  CHECK(is(classifyFlick(0, 750, 8, 758, 100, kMid), Flick::Down, "flick"));
+  CHECK(is(classifyFlick(0, 750, 9, 758, 100, kMid), Flick::None, "sideways"));
+  CHECK(is(classifyFlick(0, 750, 16, 750, 100, kMid), Flick::Up, "tap_upper"));
+  CHECK(is(classifyFlick(0, 750, -17, 750, 100, kMid), Flick::None, "sideways"));
 
   using A = ButtonAction;
   Settings s = Settings::defaults();
   s.buttons[static_cast<int>(Control::BarSlot3)] = A::Scroll;
+
+  // Every contact on the slot in a device log (Scroll in slot 3 of 5,
+  // upright), measured before this rule: before, only the flick up lines
+  // and the 38 px flick down paged. Now each pages the way it was meant.
+  struct Contact {
+    int sx, sy, ex, ey;
+    uint32_t ms;
+    const char* result;
+    const char* reason;
+  };
+  const Contact fromDevice[] = {
+      {257, 765, 257, 765, 66, "down", "tap_lower"},  {259, 758, 257, 776, 88, "down", "flick"},
+      {261, 757, 261, 768, 138, "down", "flick"},     {259, 760, 259, 760, 88, "down", "tap_lower"},
+      {252, 758, 252, 766, 121, "down", "flick"},     {257, 762, 281, 645, 116, "up", "flick"},
+      {259, 758, 251, 781, 94, "down", "flick"},      {258, 759, 252, 775, 292, "down", "flick"},
+      {263, 744, 258, 782, 154, "down", "flick"},     {264, 767, 264, 767, 83, "down", "tap_lower"},
+      {268, 755, 276, 693, 105, "up", "flick"},
+  };
+  {
+    Rig dr(s);
+    for (const Contact& c : fromDevice) {
+      logLines.clear();
+      CHECK(dr.tap(c.sx, c.sy) == Refresh::None);
+      CHECK(classifyFlick(c.sx, c.sy, c.ex, c.ey, c.ms, kMid).flick != Flick::None);
+      dr.app.release(c.ex, c.ey, c.ms, dr.t += c.ms);
+      char want[128];
+      std::snprintf(want, sizeof(want), "ui: flick slot=3 start=%d,%d end=%d,%d dy=%d ms=%lu result=%s reason=%s", c.sx,
+                    c.sy, c.ex, c.ey, c.ey - c.sy, static_cast<unsigned long>(c.ms), c.result, c.reason);
+      CHECK(logged(want));
+    }
+  }
+
   MemoRig r(s);
   r.openMemos();
   CHECK(r.tap(200, 64 + 62 * 2 + 30) == Refresh::Fast);  // the long memo, 3 pages
@@ -3145,20 +3194,48 @@ void test_flick() {
   CHECK(r.app.release(236, 600, 150, r.t += 150) == Refresh::Fast);
   CHECK(logged("ui: flick slot=3 start=240,770 end=236,600 dy=-170 ms=150 result=up reason=flick"));
   CHECK(r.at("screen=memo:3/9 page=1/3"));
-  // A tap does nothing.
+  // A tap on the lower half pages down, on the upper half up.
   CHECK(r.tap(kBarTime, kBarY) == Refresh::None);
-  CHECK(r.app.release(kBarTime, kBarY, 80, r.t += 80) == Refresh::None);
-  CHECK(logged("ui: flick slot=3 start=240,760 end=240,760 dy=0 ms=80 result=none reason=short"));
-  // The edges: 23 px is too short, 24 is a flick; 600 ms is a flick, 601
-  // too slow.
-  r.tap(kBarTime, 740);
-  CHECK(r.app.release(kBarTime, 763, 100, r.t += 100) == Refresh::None);
-  r.tap(kBarTime, 740);
-  CHECK(r.app.release(kBarTime, 764, 100, r.t += 100) == Refresh::Fast);
+  CHECK(r.app.release(kBarTime, kBarY, 80, r.t += 80) == Refresh::Fast);
+  CHECK(logged("ui: flick slot=3 start=240,760 end=240,760 dy=0 ms=80 result=down reason=tap_lower"));
   CHECK(r.at("screen=memo:3/9 page=2/3"));
-  r.tap(kBarTime, 780);
-  CHECK(r.app.release(kBarTime, 700, 601, r.t += 601) == Refresh::None);
-  CHECK(logged("result=none reason=slow"));
+  CHECK(r.tap(kBarTime, kBarY - 1) == Refresh::None);
+  CHECK(r.app.release(kBarTime, kBarY - 1, 80, r.t += 80) == Refresh::Fast);
+  CHECK(logged("ui: flick slot=3 start=240,759 end=240,759 dy=0 ms=80 result=up reason=tap_upper"));
+  CHECK(r.at("screen=memo:3/9 page=1/3"));
+  // The edges. Down: 8 px is a flick, 7 a tap (here on the upper half, so
+  // Up). Up: 24 px is a flick, 23 a tap (here on the lower half, so Down).
+  r.tap(kBarTime, 750);
+  CHECK(r.app.release(kBarTime, 758, 100, r.t += 100) == Refresh::Fast);
+  CHECK(logged("start=240,750 end=240,758 dy=8 ms=100 result=down reason=flick"));
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
+  r.tap(kBarTime, 750);
+  CHECK(r.app.release(kBarTime, 757, 100, r.t += 100) == Refresh::Fast);
+  CHECK(logged("start=240,750 end=240,757 dy=7 ms=100 result=up reason=tap_upper"));
+  CHECK(r.at("screen=memo:3/9 page=1/3"));
+  r.tap(kBarTime, 770);
+  CHECK(r.app.release(kBarTime, 747, 100, r.t += 100) == Refresh::Fast);
+  CHECK(logged("start=240,770 end=240,747 dy=-23 ms=100 result=down reason=tap_lower"));
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
+  r.tap(kBarTime, 770);
+  CHECK(r.app.release(kBarTime, 746, 100, r.t += 100) == Refresh::Fast);
+  CHECK(logged("start=240,770 end=240,746 dy=-24 ms=100 result=up reason=flick"));
+  CHECK(r.at("screen=memo:3/9 page=1/3"));
+  // 600 ms counts, 601 is too slow, for a flick or a tap; a tap that moves
+  // more than 16 px across is sideways.
+  r.tap(kBarTime, 740);
+  CHECK(r.app.release(kBarTime, 790, 600, r.t += 600) == Refresh::Fast);
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
+  r.tap(kBarTime, 740);
+  CHECK(r.app.release(kBarTime, 790, 601, r.t += 601) == Refresh::None);
+  CHECK(logged("dy=50 ms=601 result=none reason=slow"));
+  r.tap(kBarTime, kBarY);
+  CHECK(r.app.release(kBarTime, kBarY, 601, r.t += 601) == Refresh::None);
+  CHECK(logged("dy=0 ms=601 result=none reason=slow"));
+  r.tap(kBarTime, kBarY);
+  CHECK(r.app.release(kBarTime + 17, kBarY, 100, r.t += 100) == Refresh::None);
+  CHECK(logged("end=257,760 dy=0 ms=100 result=none reason=sideways"));
+  CHECK(r.at("screen=memo:3/9 page=2/3"));
   r.tap(kBarTime, 780);
   CHECK(r.app.release(kBarTime, 700, 600, r.t += 600) == Refresh::Fast);
   CHECK(r.at("screen=memo:3/9 page=1/3"));
@@ -3677,6 +3754,63 @@ void test_bar_slots_stay_put() {
   CHECK(release(760, 470) == Refresh::Fast);  // down
   CHECK(logged("result=down reason=flick"));
   CHECK(r.at("screen=launcher page=2/2"));
+}
+
+// A tap on a Scroll slot's upper half pages up and on its lower half down,
+// as the reader sees the slot: upright, held either way turned, with 4, 5
+// and 6 slots, on every slot.
+void test_flick_tap_halves() {
+  using A = ButtonAction;
+  using O = Orientation;
+  for (const O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown}) {
+    for (int count = 4; count <= 6; ++count) {
+      for (int i = 0; i < count; ++i) {
+        Settings s = heldAs(o);
+        s.barSlots = static_cast<uint8_t>(count);
+        s.buttons[static_cast<int>(barSlot(i))] = A::Scroll;
+        s.buttons[static_cast<int>(Control::BottomButton)] = A::Home;
+        Rig r(s);
+        const Rect slot = chrome::deviceBarSlot(i, count, o);
+        const int x = slot.x + slot.w / 2;
+        auto contact = [&](int y) {
+          logLines.clear();
+          CHECK(tapSeen(r, x, y) == Refresh::None);
+          const Point p = screenToPortrait(o, x, y);
+          r.app.release(p.x, p.y, 80, r.t += 80);
+        };
+        char want[64];
+        std::snprintf(want, sizeof(want), "ui: flick slot=%d ", i + 1);
+        contact(slot.y + slot.h / 4);
+        CHECK(logged(want) && logged("dy=0 ms=80 result=up reason=tap_upper"));
+        contact(slot.y + slot.h / 2 - 1);
+        CHECK(logged("result=up reason=tap_upper"));
+        contact(slot.y + slot.h / 2);
+        CHECK(logged("result=down reason=tap_lower"));
+        contact(slot.y + slot.h * 3 / 4);
+        CHECK(logged(want) && logged("dy=0 ms=80 result=down reason=tap_lower"));
+      }
+    }
+  }
+  // Turned, a flick down needs 8 px too, and a flick up 24, on any slot:
+  // right edge up, slot 1 is at the bottom of the strip, slot 5 at its top.
+  Settings s = heldAs(O::RightEdgeUp);
+  s.buttons[static_cast<int>(Control::BarSlot1)] = A::Scroll;
+  s.buttons[static_cast<int>(Control::BarSlot5)] = A::Scroll;
+  Rig r(s);
+  auto flick = [&](int x, int y, int y2) {
+    logLines.clear();
+    tapSeen(r, x, y);
+    const Point p = screenToPortrait(O::RightEdgeUp, x, y2);
+    r.app.release(p.x, p.y, 100, r.t += 100);
+  };
+  flick(760, 440, 448);
+  CHECK(logged("ui: flick slot=1 start=760,440 end=760,448 dy=8 ms=100 result=down reason=flick"));
+  flick(760, 20, 28);
+  CHECK(logged("ui: flick slot=5 start=760,20 end=760,28 dy=8 ms=100 result=down reason=flick"));
+  flick(760, 60, 37);
+  CHECK(logged("ui: flick slot=5 start=760,60 end=760,37 dy=-23 ms=100 result=down reason=tap_lower"));
+  flick(760, 60, 36);
+  CHECK(logged("ui: flick slot=5 start=760,60 end=760,36 dy=-24 ms=100 result=up reason=flick"));
 }
 
 // What the Rotation and Keyboard icons show, from how the screen is held,
@@ -5334,6 +5468,7 @@ int main(int argc, char** argv) {
   test_keyboard_alphabetical();
   test_bar_slots_panel();
   test_flick();
+  test_flick_tap_halves();
   test_full_refresh();
   test_orientation_transform();
   test_turned_bar_and_launcher();

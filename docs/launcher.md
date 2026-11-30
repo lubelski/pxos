@@ -179,7 +179,7 @@ Home key; the code and the logs call it the bottom button
 | Up | an up arrow | Turns a page back |
 | Down | a down arrow | Turns a page on |
 | Nothing | a blank slot | Nothing; the slot ignores taps |
-| Scroll | both triangles, one above the other | A flick up that starts on the slot pages up, a flick down pages down; a tap, or a press of a button set to it, does nothing. An experiment: see [Scroll](#scroll-an-experiment) |
+| Scroll | both triangles, one above the other | A flick up that starts on the slot pages up, a flick down pages down; a tap on its upper half pages up, on its lower half down. A press of a button set to it does nothing. An experiment: see [Scroll](#scroll-an-experiment) |
 | Full refresh | a circular arrow turning clockwise | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
 | Rotation | the device's outline as it is held now, with a quarter-turn arrow the way the device turns next ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
 | Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. Nothing on the screen changes, and an open menu stays. No control has it by default. See [light.md](light.md) |
@@ -262,28 +262,42 @@ an experiment here, not on screen.
 - A contact that starts on a Scroll slot does nothing when the finger
   lands. When it lifts, the firmware compares where it started with the
   last point the touch controller reported, and how long it was down
-  (`src/ui/flick.h`):
-  - at least 24 px up or down (`kFlickMinPx`),
-  - more up or down than across,
-  - down for at most 600 ms (`kFlickMaxMs`).
-  Up is a flick up (Up's page back), down a flick down. Anything else does
-  nothing. Up and Down act as from a bar slot: they close an open menu or
-  popup.
-- Every contact that starts on the slot is logged when it lifts, a flick
-  or not:
+  (`src/ui/flick.h`), on the screen as the reader holds it:
+  - down for more than 600 ms (`kFlickMaxMs`): nothing (`slow`);
+  - at least 24 px up (`kFlickUpMinPx`) or at least 8 px down
+    (`kFlickDownMinPx`), and more up or down than across: a flick up or
+    down (`flick`); further across than up or down: nothing (`sideways`);
+  - otherwise a tap, if it moved at most 16 px across
+    (`kTapMaxAcrossPx`): on the slot's upper half it pages up
+    (`tap_upper`), on its lower half down (`tap_lower`). The halves are
+    the icon's two triangles; the middle row counts as the lower half.
+    More than 16 px across is nothing (`sideways`).
+  Up and Down act as from a bar slot: they close an open menu or popup.
+  A button set to Scroll does nothing on a press.
+- Why a flick down needs so much less travel than a flick up: in the
+  device's log, the last point reported for a finger running off the
+  bottom edge was never below about y 782, so flicks down that started
+  on the bar around y 744 to 761 showed 8 to 38 px of travel, and most
+  were under the first threshold of 24 px (owner, 2026-11-30: "scrolling
+  up generally works but scrolling down tends to not register"). A flick
+  up has the whole screen. The same thresholds hold turned, where the
+  bar is a vertical strip: its bottom slot meets the screen's edge in the
+  same way, and the other slots lose nothing by it.
+- Every contact that starts on the slot is logged when it lifts, with
+  the rule that decided it:
   `ui: flick slot=6 start=440,735 end=440,793 dy=58 ms=120 result=down reason=flick`,
-  or `result=none` with `reason=short`, `slow` or `sideways`. The
-  firmware's `ui: up seq=... held_ms=... last=x,y` line, which every
-  contact already logs, is the same release seen from the input side.
+  `result=up reason=tap_upper`, `result=down reason=tap_lower`, or
+  `result=none` with `reason=slow` or `sideways`. The firmware's
+  `ui: up seq=... held_ms=... last=x,y` line, which every contact already
+  logs, is the same release seen from the input side.
 - Where the finger goes: the touch panel covers the whole glass, bar
   included, and a contact is followed until it lifts wherever it is, so a
-  flick that starts on the slot and runs up off the bar still counts. A
-  flick down has at most the distance from where it starts to the
-  screen's bottom edge, 80 px from the bar's top, before the finger leaves
-  the glass and the controller reports the contact lifted; that is why the
-  distance is small. What the GT911 reports at the very bottom edge, and
-  whether a flick down past it can touch the bottom button below, is not
-  measured. On a device, read the flick lines to tune the two thresholds.
+  flick that starts on the slot and runs up off the bar still counts. The
+  GT911 sends no point with a lift, only a frame with no contacts, so the
+  last point is the last one it reported while the finger was down
+  (FreeInk's `pollGt911()` keeps it, and nothing is dropped). Whether the
+  controller stops reporting a little short of the edge, and whether a
+  flick down past it can touch the bottom button below, is not measured.
 - The simulator's `FLICK:x,y,x2,y2[,ms]` step moves a finger at an even
   speed ([simulator.md](simulator.md)).
 

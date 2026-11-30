@@ -2321,3 +2321,93 @@ Believed, needs the device: that Small (20 px) is legible on the glass
 and Large reads as a real step up; that the windowed and full-screen line
 refreshes look the same at each size; that NVS keeps `ap-memos` across a
 restart (the simulator's NVS lasts one run).
+
+## 2026-11-30: The Scroll slot pages down: taps on its halves, a shorter flick down (branch `opus/scroll-slot-down`)
+
+The owner, on the device: "scrolling up generally works but scrolling down
+tends to not register for me. I think if i swipe a very tiny amount it
+does, but if I swipe off the edge of the screen it does not." The device
+logged every contact on a Scroll slot (slot 3 of 5, upright, build b28).
+As measurements:
+
+| start | end | dy | ms | before |
+|---|---|---|---|---|
+| 257,765 | 257,765 | 0 | 66 | none, short |
+| 259,758 | 257,776 | 18 | 88 | none, short |
+| 261,757 | 261,768 | 11 | 138 | none, short |
+| 259,760 | 259,760 | 0 | 88 | none, short |
+| 252,758 | 252,766 | 8 | 121 | none, short |
+| 257,762 | 281,645 | -117 | 116 | up |
+| 259,758 | 251,781 | 23 | 94 | none, short |
+| 258,759 | 252,775 | 16 | 292 | none, short |
+| 263,744 | 258,782 | 38 | 154 | down |
+| 264,767 | 264,767 | 0 | 83 | none, short (during a refresh) |
+| 268,755 | 276,693 | -62 | 105 | up |
+
+**Finding: a flick down runs out of glass.** No contact's last point was
+below y 782. A flick down starts around y 744 to 761, so it showed 8 to
+38 px of travel, and all but one fell under the 24 px threshold. Up has
+hundreds of pixels. The dy=0 contacts of 66 to 88 ms may be flicks down
+for which the controller reported no second point at all.
+
+**Finding, from the code, not the device: nothing is dropped at the
+lift.** FreeInk's `pollGt911()` reads the status byte at 0x814E and, while
+its count is above zero, the contact records at 0x8150. A lift is a frame
+whose count is zero: it carries no coordinates. The driver then sets the
+release edge, latches the held time, and clears only `touchPoint.valid`,
+so `getTouchPoint()` still holds the last point read while the finger was
+down, which `main.cpp` passes to `App::release()`. There is no lift point
+to use. What stays open is whether the GT911 stops reporting a little
+short of the bottom edge (782 is the largest y seen; the panel range is
+0 to 799, mapped one to one) and how often it reports a moving finger;
+the firmware reads it every 5 ms (`kPollMs`), and while a blocking
+refresh runs, not at all, so a contact that ends then keeps an older
+last point.
+
+**Decision: a tap pages.** A contact too short to be a flick is a tap: on
+the slot's upper half it pages up, on its lower half down, as the icon's
+two triangles show (design axiom 1). Halves are as the reader sees the
+slot, upright or turned; the middle row counts as the lower half
+(upright y 760, where the triangles part). A tap may move at most 16 px
+across, else it is `sideways`. A button set to Scroll still does nothing:
+it has no halves.
+
+**Decision: a flick down needs 8 px, a flick up still 24.** Up has room
+and 24 px keeps a drifting tap from paging up. Down has little room; 8 px
+takes every flick down in the log. The same thresholds hold turned: the
+strip's bottom slot meets the screen's edge just as the upright bar does,
+and one rule needs no explanation. The cost is that a tap on the upper
+half that drifts 8 px down pages down; the log's taps did not drift.
+Scaling the threshold to the room below the start point was considered
+and not built: upright it comes to about the same, and it is harder to
+say.
+
+**Log.** `reason=` names the rule: `flick`, `tap_upper`, `tap_lower`,
+`sideways` or `slow`; `short` is gone. Replayed through the App, the log
+above now gives down, down, down, down, down, up, down, down, down, down,
+up: every contact pages the way it was likely meant, if the dy=0 ones were
+flicks down. Whether they were is the owner's to say.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan.
+  `test_ui`'s `test_flick` checks each threshold's edge (up 23 and 24,
+  down 7 and 8, across 16 and 17, 600 and 601 ms, the middle row), replays
+  the eleven contacts above through the App with the log line each gives,
+  and pages the long memo by taps and short flicks. `test_flick_tap_halves`
+  taps the upper and lower half of every slot, upright and held either way
+  turned, with 4, 5 and 6 slots, and checks the 8 and 24 px thresholds on
+  the strip's bottom and top slots turned.
+- `./scripts/sim_test.sh`: every case passes. `ui-bar-slots` now flicks
+  down 12 px from y 760 and taps the upper half; it adds no page turns,
+  because its last Gray4 shot sits close to a minute boundary of the bar's
+  clock and must match the host render (three or four added page turns made it
+  differ in the clock's digits).
+- `./scripts/build.sh` builds.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that a flick down off the edge now pages
+(look for `reason=flick` with dy of 8 or more), that taps land on the
+half meant, that 8 px does not turn resting taps on the upper half into
+pages down, and what the GT911 reports at the very bottom edge.
