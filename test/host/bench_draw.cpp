@@ -95,10 +95,10 @@ int main() {
   u.tap(200, 94);  // the first memo
   report("memo read, full draw", usPer([&] { u.app.draw(s, u.t); }));
   u.tap(300, 64 + 26);  // the keyboard, cursor in the first line
-  report("memo with keyboard, full draw", usPer([&] { u.app.draw(s, u.t); }));
+  report("memo with the keyboard strip, full draw", usPer([&] { u.app.draw(s, u.t); }));
   letter = true;
   report("keypress: tap, draw and present", usPer([&] {
-           u.tap(letter ? 52 : 440, letter ? 556 - 240 : 618 - 240);
+           u.tap(letter ? 503 : 658, letter ? 72 : 24);  // a and Delete on the strip
            letter = !letter;
            const Rect drawn = u.app.draw(s, u.t, true);
            presentMono(s, frame.data(), kWidthBytes, drawn);

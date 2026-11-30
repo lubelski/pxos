@@ -3,8 +3,7 @@
 The organizer can be held upright, as it always was, or turned a quarter
 either way. The design is page "Rotation" of the project's Figma file
 (`52wsaxxVcZibSB6XjRVV3g`), whose proposals the owner accepted on
-2026-11-30. The turned keyboard strip (row 4e) is not built yet: see
-[What is left](#what-is-left).
+2026-11-30, with the keyboard as row 4e.
 
 ## Choosing it
 
@@ -56,8 +55,40 @@ starts after it; the area is drawn as right edge up, 80 px across.
 - **Dialogs and alerts** keep their upright size and are centered in the
   area.
 - **The sleep screen** is centered on the whole 800 x 480 screen.
-- **The keyboard**, for now, is the upright keyboard at the area's bottom,
-  480 px wide, with one line of the memo above it.
+- **The keyboard** is a strip beside the text: see
+  [The keyboard strip](#the-keyboard-strip).
+
+### The keyboard strip
+
+Turned, the keyboard opens as a strip of keys beside the bar (design row
+4e), not below the screen:
+
+- **Keys** are 62 x 48 px, 4 across and 10 rows, a 248 x 480 strip, with a
+  4 px rule on the text's side. Right edge up it is at x 472 to 720, the
+  rule at 468; right edge down it is beside the bar at the reader's left,
+  x 80 to 328, and its rule at 328.
+- **Letters:** Tab and Delete, two keys wide, on top; A to Z, a comma and a
+  full stop, four to a row; Shift, 123 and a two-key Return; Space, four
+  keys wide, at the bottom. The letters are always in A to Z order on the
+  strip, whatever Preferences > Keyboard > Layout says; Layout applies
+  upright. Show lowercase letters applies to both.
+- **Numbers and symbols** use the same grid: Tab, Delete, Return and Space
+  where they are; #+= (or 123, from symbols) where Shift is and ABC where
+  123 is; and the upright layouts' other keys in their upright order,
+  four to a row. That is 24 keys each: the bottom row's full stop is left
+  out, since the third row has one, and the seventh row is empty.
+- **Tab** types four spaces. Memos has no tab character, and this adds
+  none.
+- **The screen beside it** lays out in the 468 px left, keeping the full
+  height: a memo shows 6 lines above Done and Details, 424 px long; the
+  title row and its picker end at the strip; the launcher shows 4 across
+  and 3 rows; Preferences' 480 px form is drawn 6 px to the left.
+- **Taps** on the strip type, on any screen, as the keyboard below does
+  upright: the launcher jumps to an app's letter, the Memos list starts a
+  memo. With a menu, popup or dialog open, a tap on the strip is a tap
+  outside it.
+- **Turning with the keyboard open** keeps it open: upright it is the
+  keyboard below in the chosen Layout, turned the strip.
 
 ### The side buttons
 
@@ -111,16 +142,18 @@ that line's band (`App::cursorLineBand()`), and the windowed refresh, when
 it is turned on, refreshes only that band. FreeInk's windowed refresh needs
 its x and width on whole bytes of the panel's native x axis. Upright, that
 axis runs down the screen, so the band's top and height are kept on
-multiples of 8. Turned, it runs across the screen: the band is the
-screen's full width, 0 to 800, which is whole bytes already, and its rows
-are free. `ui::panelRect()` turns the band into the panel's frame for
-`displayWindow()`.
+multiples of 8. Turned, it runs across the screen, and its rows are free:
+the band is the text beside the strip and the strip's rule, 472 px, which
+start at the panel's x 0 either way (right edge down, the screen's 328 to
+800 is the panel's 0 to 472), so they are whole bytes. The strip and the
+bar are not redrawn. `ui::panelRect()` turns the band into the panel's
+frame for `displayWindow()`.
 
 Draw times on the host (`scripts/draw_bench.sh`, mono, a Mac; not device
-times, but the ratios carry over): a keypress's draw and present takes
-about 18.8 us upright before and after this change, and 21.6 us turned
-with the interim keyboard. A whole present takes about 100 us held any
-way.
+times, but the ratios carry over): a keypress's tap, draw and present
+takes about 18.8 us upright and 18.6 to 19.6 us turned on the strip. With
+the band the screen's full width, 800 px, it took 24 to 28 us. A whole
+present takes about 100 us held any way.
 
 ### The simulator and the renders
 
@@ -142,15 +175,10 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
   actions, which do not fit 480 px in one column. The design does not draw
   them.
 - **The Rotation icon** is this build's drawing: the design has none.
-- **The keyboard** is not the design's strip yet.
-
-## What is left
-
-- The turned keyboard: the alphabetical strip of row 4e beside the text, 4
-  across and 10 rows of 62 x 48 px keys, with Tab and Delete two keys wide
-  on top and Space four keys wide at the bottom, its numbers and symbols in
-  the same grid, and right edge down mirrored with the strip beside the
-  bar. Until then, a turned memo shows one line above the upright keyboard.
+- **The strip's numbers and symbols** are not drawn in the design; they
+  follow the coordinator's reading of it, above.
+- **A memo's lines beside the strip** are 424 px long (44 px less than the
+  text's 468, as everywhere), where the design draws 416.
 
 ## To try on the device
 
@@ -163,4 +191,6 @@ None of this has been seen on the X4 Pro.
 - Which side button is on top when turned, and whether the trade gives the
   upper one Page up as intended.
 - That one full refresh clears the old layout's ghost.
-- Typing turned, with the windowed refresh on and off.
+- Typing turned on the strip, with the windowed refresh on and off: that
+  the keys are big enough at 62 x 48 px, and Tab's four spaces.
+- Right edge down, the strip beside the bar under the left hand.

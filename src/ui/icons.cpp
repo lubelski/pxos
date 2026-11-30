@@ -283,6 +283,13 @@ void drawSpaceKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
   s.polyline(box, 4, kKeyStroke, tone);
 }
 
+void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
+  s.line(cx - 15, cy, cx + 8, cy, kKeyStroke, tone);
+  const float head[] = {cx + 1, cy - 7, cx + 8, cy, cx + 1, cy + 7};
+  s.polyline(head, 3, kKeyStroke, tone);
+  s.line(cx + 14, cy - 9, cx + 14, cy + 9, kKeyStroke, tone);
+}
+
 void drawBattery(Surface& s, int x) {
   s.strokeRoundRect(x, 16, 44, 24, Corners::all(4), 3, kBlack);
   s.fill({x + 44, 22, 5, 12}, kBlack);

@@ -1,8 +1,8 @@
-# Typing turned right edge up, with the keyboard as it is drawn upright, at
-# the area's bottom (the turned keyboard strip comes later). A keypress on
-# the cursor's line is a line refresh of a band along the panel's own x
-# axis, 800 px. TAP takes portrait pixels: a point (x, y) on the turned
-# screen is portrait (479 - y, x). Run by x4sim and x4sim-window.
+# Typing turned right edge up on the keyboard strip beside the text, keys
+# 62 x 48 px from x 472. A keypress on the cursor's line is a line refresh
+# of a band along the panel's own x axis, 800 px. TAP takes portrait
+# pixels: a point (x, y) on the turned screen is portrait (479 - y, x). Run
+# by x4sim and x4sim-window.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,509
 0:WAIT:^ui: shown screen=prefs:general .*n=3 
@@ -20,14 +20,22 @@
 0:WAIT:^ui: shown screen=memo:1/9 page=1/2 overlay=none kb=off held=right_edge_up refresh=fast n=9 
 700:TAP:389,300
 0:WAIT:^ui: keyboard open cursor=
-0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=letters held=right_edge_up refresh=fast n=10 
-# e, then a: the keyboard's top row is at screen y 226, its second at 288.
-# e is at screen (122, 250), a at (52, 316).
-700:TAP:229,122
+0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=abc held=right_edge_up refresh=fast n=10 
+# e, then a, then Tab: e is at screen (503, 120), a at (503, 72), Tab
+# across the top two keys at (534, 24).
+700:TAP:359,503
 0:WAIT:^ui: kb key=e
-0:WAIT:^ui: shown .*kb=letters held=right_edge_up refresh=line n=11 
-700:TAP:163,52
+0:WAIT:^ui: shown .*kb=abc held=right_edge_up refresh=line n=11 
+700:TAP:407,503
 0:WAIT:^ui: kb key=a
-0:WAIT:^ui: shown .*kb=letters held=right_edge_up refresh=line n=12 
+0:WAIT:^ui: shown .*kb=abc held=right_edge_up refresh=line n=12 
+700:TAP:455,534
+0:WAIT:^ui: kb key=tab
+0:WAIT:^ui: shown .*kb=abc held=right_edge_up refresh=line n=13 
 0:SHOT:turned-typing.png
+# 123, at screen (565, 408): the numbers on the same grid.
+700:TAP:71,565
+0:WAIT:^ui: kb layout=numbers
+0:WAIT:^ui: shown .*kb=numbers held=right_edge_up refresh=fast n=14 
+0:SHOT:turned-strip-numbers.png
 0:QUIT

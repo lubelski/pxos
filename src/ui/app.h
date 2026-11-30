@@ -111,9 +111,10 @@ class App {
   // (cursorLineBand()) is redrawn, and the result equals a whole draw byte
   // for byte. Otherwise, and without `keepUnchanged`, the whole screen.
   Rect draw(Surface& s, uint32_t nowMs, bool keepUnchanged = false) const;
-  // The band a CursorLine refresh covers: the screen's full width, 56 px
-  // tall, its top and bottom on multiples of 8 (upright, the panel's native
-  // x axis; turned, the band's ends, 0 and 800, are).
+  // The band a CursorLine refresh covers, 56 px tall: upright, the
+  // screen's full width, its top and bottom on multiples of 8 (the panel's
+  // native x axis); turned, the text and the strip's rule, 472 px from the
+  // panel's x 0 (whole bytes).
   Rect cursorLineBand() const;
   // How the screen is held (Preferences > General > Orientation).
   Orientation orientation() const { return settings_.orientation; }
@@ -209,15 +210,23 @@ class App {
   // closes; a dialog stays, centered again. One full refresh.
   Refresh turnTo(ui::Orientation o, const char* why);
 
-  // Layout in the app area (chrome::areaRect()), held as orientation().
-  Size area() const { return chrome::areaSize(orientation()); }
-  Rect areaRect() const { return chrome::areaRect(orientation()); }
-  // The keyboard is drawn as upright, this far lower (negative: higher),
-  // so it sits at the area's bottom; its rule is then at kbRuleY().
+  // Layout in the app area (chrome::areaRect()), held as orientation(),
+  // less the keyboard strip when it is open turned: the strip takes 252 px
+  // beside the bar (right edge up, the text then the strip; right edge
+  // down, the strip then the text), and screens lay out in the 468 px left.
+  Size area() const;
+  Rect areaRect() const;
+  // The keyboard is open below the screen (upright), or as the strip
+  // beside it (turned).
+  bool kbBelow() const { return kbOpen_ && !turned(orientation()); }
+  bool stripOpen() const { return kbOpen_ && turned(orientation()); }
+  // The strip's keys on the screen, 248 x 480.
+  Rect stripKeysRect() const;
+  // Upright the keyboard is drawn at its own place: its rule at kbRuleY().
   int kbShiftY() const { return area().h - chrome::kBarY; }
   int kbRuleY() const { return keyboard::kRuleY + kbShiftY(); }
   // Where a screen's content ends: the keyboard's rule, or the area's bottom.
-  int contentBottom() const { return kbOpen_ ? kbRuleY() : area().h; }
+  int contentBottom() const { return kbBelow() ? kbRuleY() : area().h; }
   int launcherCols() const;
   int launcherCellW() const;
   // The top of the buttons at a screen's lower left (New, Done, Details).

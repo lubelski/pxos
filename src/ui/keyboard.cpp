@@ -192,6 +192,128 @@ void draw(Surface& s, Layout l, Shift shift, bool lowercase) {
   }
 }
 
+// --- The turned strip ---------------------------------------------------------
+
+namespace {
+
+// Built at compile time, so the tables sit in flash, not in RAM.
+struct StripTable {
+  Key keys[kMaxKeys]{};
+  int count = 0;
+  // `span` keys wide from column `col` of row `row`.
+  constexpr void add(int col, int row, int span, KeyKind kind, char ch = 0, const char* label = nullptr) {
+    keys[count++] = {{col * kStripKeyW, row * kStripKeyH, span * kStripKeyW, kStripKeyH}, kind, ch, label};
+  }
+  // Characters four to a row from row 1, in order.
+  constexpr void chars(const char* s) {
+    for (int i = 0; s[i]; ++i) add(i % 4, 1 + i / 4, 1, KeyKind::Char, s[i]);
+  }
+};
+
+// Tab and Delete on top; the characters; the layout keys and Return; Space.
+constexpr StripTable makeStrip(const char* chars, KeyKind first, const char* firstLabel, KeyKind second,
+                     const char* secondLabel) {
+  StripTable t;
+  t.add(0, 0, 2, KeyKind::Tab);
+  t.add(2, 0, 2, KeyKind::Delete);
+  t.chars(chars);
+  t.add(0, 8, 1, first, 0, firstLabel);
+  t.add(1, 8, 1, second, 0, secondLabel);
+  t.add(2, 8, 2, KeyKind::Return, '\n');
+  t.add(0, 9, 4, KeyKind::Space, ' ');
+  return t;
+}
+
+const StripTable& stripTable(Layout l) {
+  // The letters with a comma and a full stop after Z. Numbers and symbols:
+  // the upright layouts' character keys in their order, the bottom row's
+  // full stop left out, since the third row has one. 24 keys: the seventh
+  // row is empty.
+  static constexpr StripTable kLetters =
+      makeStrip("abcdefghijklmnopqrstuvwxyz,.", KeyKind::Shift, nullptr, KeyKind::ToNumbers, "123");
+  static constexpr StripTable kNumbers =
+      makeStrip("1234567890-/:;()$&@.,?!'", KeyKind::ToSymbols, "#+=", KeyKind::ToLetters, "ABC");
+  static constexpr StripTable kSymbols =
+      makeStrip("[]{}#%^*+=_\\|~<>\"`@.,?!'", KeyKind::ToNumbers, "123", KeyKind::ToLetters, "ABC");
+  if (l == Layout::Numbers) return kNumbers;
+  if (l == Layout::Symbols) return kSymbols;
+  return kLetters;
+}
+
+}  // namespace
+
+int stripKeyCount(Layout l) { return stripTable(l).count; }
+const Key& stripKeyAt(Layout l, int i) { return stripTable(l).keys[i]; }
+
+const Key* stripKeyHit(Layout l, int x, int y) {
+  if (x < 0 || x >= kStripKeysW || y < 0 || y >= kStripRows * kStripKeyH) return nullptr;
+  const int top = y / kStripKeyH * kStripKeyH;
+  const StripTable& t = stripTable(l);
+  const Key* best = nullptr;
+  int bestDist = 1 << 30;
+  for (int i = 0; i < t.count; ++i) {
+    const Key& k = t.keys[i];
+    if (k.box.y != top) continue;
+    const int d = x < k.box.x ? k.box.x - x : (x >= k.box.right() ? x - k.box.right() + 1 : 0);
+    if (d < bestDist) {
+      bestDist = d;
+      best = &k;
+    }
+  }
+  return best;
+}
+
+void drawStrip(Surface& s, Layout l, Shift shift, bool lowercase, bool ruleLeft) {
+  s.fill({ruleLeft ? -kStripRuleW : kStripKeysW, 0, kStripRuleW, kStripRows * kStripKeyH}, kBlack);
+  // One grid, as the upright keyboard: a divider between rows across the
+  // strip, and one between neighbouring keys, 36 px of the row's 48.
+  for (int row = 1; row < kStripRows; ++row) divider(s, {0, row * kStripKeyH, kStripKeysW, 1});
+  const StripTable& t = stripTable(l);
+  for (int i = 0; i < t.count; ++i) {
+    const Key& k = t.keys[i];
+    if (k.box.right() < kStripKeysW) divider(s, {k.box.right(), k.box.y + 6, 1, kStripKeyH - 12});
+  }
+  constexpr float kR = 6;
+  for (int i = 0; i < t.count; ++i) {
+    const Key& k = t.keys[i];
+    // The key's face: its box less the dividers' 1 px.
+    const Rect r = {k.box.x + 1, k.box.y + 1, k.box.w - 1, k.box.h - 1};
+    uint8_t ink = kBlack;
+    if (k.kind == KeyKind::Shift && shift == Shift::Once) {
+      s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kBlack);
+      ink = kWhite;
+    } else if (wordKey(k) && s.gray()) {
+      s.checker(r, kLight, kWhite);
+    }
+    const float cx = k.box.x + k.box.w / 2 + 0.5f, cy = k.box.y + k.box.h / 2 + 0.5f;
+    switch (k.kind) {
+      case KeyKind::Shift:
+        drawShiftKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Delete:
+        drawDeleteKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Space:
+        drawSpaceKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Return:
+        drawReturnKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Tab:
+        drawTabKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Char: {
+        const char text[2] = {shownChar(k, shift, lowercase), 0};
+        s.textCentered(fonts::kMedium24, k.box.x, k.box.w, k.box.y + 9, text, ink);
+        break;
+      }
+      default:
+        s.textCentered(fonts::kSemiBold18, k.box.x, k.box.w, k.box.y + 13, k.label, ink);
+        break;
+    }
+  }
+}
+
 const char* layoutName(Layout l, Shift shift) {
   switch (l) {
     case Layout::Letters:
