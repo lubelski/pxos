@@ -215,19 +215,19 @@ count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="
 # Three settings changes saved in ui-prefs, six in ui-text (four options,
 # Dark, Default), five in ui-buttons, four in ui-up-centered, nothing
 # elsewhere. The refused change to the last Home saves nothing.
-count mono/ui-prefs.log '^ui: settings saved bytes=34 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=34 ok=1$' 6
-count mono/ui-buttons.log '^ui: settings saved bytes=34 ok=1$' 5
-count mono/ui-up-centered.log '^ui: settings saved bytes=34 ok=1$' 4
-count mono/ui-keyboard-options.log '^ui: settings saved bytes=34 ok=1$' 1
+count mono/ui-prefs.log '^ui: settings saved bytes=36 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=36 ok=1$' 6
+count mono/ui-buttons.log '^ui: settings saved bytes=36 ok=1$' 5
+count mono/ui-up-centered.log '^ui: settings saved bytes=36 ok=1$' 4
+count mono/ui-keyboard-options.log '^ui: settings saved bytes=36 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
 count mono/ui-buttons.log '^ui: buttons keep_home control=8$' 1
 # Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
-count mono/ui-bar-slots.log '^ui: settings saved bytes=34 ok=1$' 3
+count mono/ui-bar-slots.log '^ui: settings saved bytes=36 ok=1$' 3
 # Full refresh on slot 3 and the left button: two changes saved, and one
 # line for each time it was asked for.
-count mono/ui-full-refresh.log '^ui: settings saved bytes=34 ok=1$' 2
+count mono/ui-full-refresh.log '^ui: settings saved bytes=36 ok=1$' 2
 count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # Scroll on slot 6: every contact that starts on it is logged, flick or
 # not; a flick down and a flick up page, a tap and a slow drag do not. The
@@ -361,7 +361,7 @@ count mono/ui-auto-sleep.log '^ui: sleep ' 1
 # The picker's 1 minute is acted on, and Never holds through 11 minutes.
 count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
 count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
-count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=34 ok=1$' 2
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=36 ok=1$' 2
 # Charging holds auto-sleep off.
 runin charging x4sim ui-auto-sleep-charging --charging
 count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1

@@ -409,12 +409,16 @@ void saveSettings(const ui::Settings& s) {
 }
 
 // The one place a CursorLine refresh goes to the panel when
-// kLineRefreshWindow is on: FreeInk's windowed refresh of the band. Portrait
-// (x, y) is panel (y, 479 - x), so the full-width band is a strip of the
-// panel's native x axis, which the band's 8 px edges keep byte-aligned.
-// displayWindow() blocks; there is no async form of it.
+// kLineRefreshWindow is on: FreeInk's windowed refresh of the band, in the
+// panel's own frame (ui::panelRect). Upright, portrait (x, y) is panel
+// (y, 479 - x), so the full-width band is a strip of the panel's native x
+// axis, which the band's 8 px edges keep byte-aligned; turned, the band
+// runs along that axis, from 0 to 800. displayWindow() blocks; there is no
+// async form of it.
 void showCursorLine(const ui::Rect& band) {
-  display.displayWindow(static_cast<uint16_t>(band.y), 0, static_cast<uint16_t>(band.h), display.getDisplayHeight());
+  const ui::Rect n = ui::panelRect(app->orientation(), band);
+  display.displayWindow(static_cast<uint16_t>(n.x), static_cast<uint16_t>(n.y), static_cast<uint16_t>(n.w),
+                        static_cast<uint16_t>(n.h));
 }
 
 // Draws the App into the tone buffer and presents what it drew into the
@@ -432,12 +436,12 @@ void showCursorLine(const ui::Rect& band) {
 // allocation) refreshes blocking, so refreshBusy() is never true there.
 void drawFrame(ui::Refresh r, bool ahead) {
   const uint32_t t0 = millis();
-  ui::Surface s(tones, ui::kRenderMode);
+  ui::Surface s(tones, ui::kRenderMode, app->orientation());
   const ui::Rect area = app->draw(s, t0, true);
   // Gray4 presents the whole screen when it refreshes: its planes are built
   // together.
   if (ui::kRenderMode == ui::RenderMode::Mono) ui::presentMono(s, display.getFrameBuffer(), display.getDisplayWidthBytes(), area);
-  const bool band = area.h < ui::kScreenH;
+  const bool band = area.h < s.height();
   const bool sameBand = band && drawn.band.y == area.y && drawn.band.h == area.h;
   drawn.oneBand = drawn.any ? drawn.oneBand && sameBand : band;
   drawn.band = area;
@@ -479,7 +483,7 @@ void refreshPanel(bool sleepScreen = false) {
     // 1-bit base, upload both planes, run the gray waveform, then restore
     // the driver's 1-bit baseline (docs/grayscale-capabilities.md upstream).
     const int wb = display.getDisplayWidthBytes();
-    ui::Surface s(tones, ui::kRenderMode);
+    ui::Surface s(tones, ui::kRenderMode, app->orientation());
     ui::presentGray(s, grayBase, grayLsb, grayMsb, wb);
     memcpy(display.getFrameBuffer(), grayBase, static_cast<size_t>(wb) * display.getDisplayHeight());
     if (display.displayGrayscaleBase(freeink::GrayscaleMode::Absolute, mode)) {

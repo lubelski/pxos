@@ -22,6 +22,12 @@
 // control and stays open across screen changes until it is closed. The
 // screen above it is laid out again in the 400 px between the title row and
 // the keyboard, and Up and Down page through it.
+//
+// Orientation (docs/orientation.md): the screen is held upright or turned
+// a quarter either way. Screens lay out in the app area (chrome::areaSize)
+// and draw in its coordinates; taps come in portrait coordinates, as the
+// touch controller gives them, and go through the same transform as the
+// drawing (orientation.h).
 #pragma once
 
 #include <cstdint>
@@ -44,6 +50,10 @@ namespace ui {
 // The device's buttons: the capacitive pad below the screen (the bottom
 // button) and the two side buttons.
 enum class Key : uint8_t { BottomButton, LeftButton, RightButton };
+// The control whose action a key runs, held as `o`. The bottom button is
+// always its own; the side buttons trade when held right edge up (the one
+// rule for that, docs/orientation.md).
+Control controlForKey(Key k, Orientation o);
 // In order of how much of the screen they redraw: a later one covers an
 // earlier one (see moreRefresh).
 enum class Refresh : uint8_t { None, CursorLine, Fast, Full };
@@ -63,7 +73,8 @@ int labelTracking(const LabelStyle& style);
 // A launcher cell: the app's icon and its label in `style`, wrapped at a
 // space when wider than the cell ("World Clock"). The cell's top-left
 // corner is (cellX, cellY).
-void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const DateTime& now, const LabelStyle& style);
+void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const DateTime& now, const LabelStyle& style,
+                      int cellW = 114);
 
 class App {
  public:
@@ -77,11 +88,12 @@ class App {
   App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim",
       store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr);
 
-  // A finger down at (x, y): what it does is done now, on the press. On a
+  // A finger down at portrait (x, y), as the touch controller reports it,
+  // whatever way the screen is held: what it does is done now, on the press. On a
   // device bar slot set to Scroll it does nothing yet: the contact is
   // followed until release().
   Refresh tap(int x, int y, uint32_t nowMs);
-  // The finger lifted, last at (x, y), after `heldMs` down. Ends a contact
+  // The finger lifted, last at portrait (x, y), after `heldMs` down. Ends a contact
   // that began on a Scroll slot: a flick up pages up, a flick down pages
   // down (flick.h), and each is logged ("ui: flick ..."). Any other
   // contact's release does nothing and logs nothing.
@@ -91,16 +103,20 @@ class App {
   // None. Used to open an app after its icon has shown inverted.
   Refresh afterRefresh(uint32_t nowMs);
 
-  // Draws the App into `s` and returns the rectangle drawn. With
+  // Draws the App into `s`, held as orientation() (the surface is set so),
+  // and returns the rectangle drawn, in screen coordinates. With
   // `keepUnchanged`, `s` must still hold this App's last draw, in the same
   // render mode; then, when nothing but the cursor's line has changed since
   // (what a CursorLine refresh means), only that line's band
   // (cursorLineBand()) is redrawn, and the result equals a whole draw byte
   // for byte. Otherwise, and without `keepUnchanged`, the whole screen.
   Rect draw(Surface& s, uint32_t nowMs, bool keepUnchanged = false) const;
-  // The band a CursorLine refresh covers: the full width, 56 px tall, its
-  // top and bottom on multiples of 8 (the panel's native x axis).
+  // The band a CursorLine refresh covers: the screen's full width, 56 px
+  // tall, its top and bottom on multiples of 8 (upright, the panel's native
+  // x axis; turned, the band's ends, 0 and 800, are).
   Rect cursorLineBand() const;
+  // How the screen is held (Preferences > General > Orientation).
+  Orientation orientation() const { return settings_.orientation; }
   // True while a launcher icon shows inverted and its app opens after the
   // next refresh: input waits until afterRefresh() has run.
   bool hasPendingStep() const { return pressedCell_ >= 0; }
@@ -148,7 +164,7 @@ class App {
   enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder };
   enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart };
   enum class PopupKind : uint8_t {
-    Category, PrefsPanel, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout,
+    Category, PrefsPanel, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
   };
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard };
 
@@ -187,6 +203,44 @@ class App {
   Refresh tapSetTime(int x, int y);
   Refresh tapSetDate(int x, int y);
 
+  // Holds the screen as `o` (Preferences or the Rotation action), keeping
+  // the screen as it was: the same app and page contents, the first item,
+  // line or the cursor's line in view, the keyboard open. A menu or popup
+  // closes; a dialog stays, centered again. One full refresh.
+  Refresh turnTo(ui::Orientation o, const char* why);
+
+  // Layout in the app area (chrome::areaRect()), held as orientation().
+  Size area() const { return chrome::areaSize(orientation()); }
+  Rect areaRect() const { return chrome::areaRect(orientation()); }
+  // The keyboard is drawn as upright, this far lower (negative: higher),
+  // so it sits at the area's bottom; its rule is then at kbRuleY().
+  int kbShiftY() const { return area().h - chrome::kBarY; }
+  int kbRuleY() const { return keyboard::kRuleY + kbShiftY(); }
+  // Where a screen's content ends: the keyboard's rule, or the area's bottom.
+  int contentBottom() const { return kbOpen_ ? kbRuleY() : area().h; }
+  int launcherCols() const;
+  int launcherCellW() const;
+  // The top of the buttons at a screen's lower left (New, Done, Details).
+  int buttonsTop() const;
+  Rect lowerLeftButton(int x, int w) const;
+  // A memo's rows: shown while reading, and the step Down pages by.
+  int readRows() const;
+  int readStep() const { return readRows() - 1; }
+  int editRows() const;
+  int editStep() const { return editRows() - 1; }
+  int textWidth() const;
+  // A dialog drawn at `r` upright is drawn this far across and down: turned,
+  // centered in the area, as the design draws the alert.
+  Point dialogShift(const Rect& r) const;
+  Point overlayShift() const;
+  // Preferences' panels keep their upright layout, 480 px wide, drawn this
+  // far across: centered in the area. Taller than the area, they show
+  // through a window from the title row down, scrolled to their top or
+  // their bottom, as above the keyboard.
+  int prefsDx() const { return (area().w - kScreenW) / 2; }
+  int prefsWindowBottom() const { return contentBottom(); }
+  int prefsPanelBottom() const;
+
   int pageCount() const;
   int currentPage() const;
   // Layout with the keyboard open or not: launcher cells and list rows per
@@ -206,6 +260,7 @@ class App {
   int popupSelected() const;
 
   void drawScreen(Surface& s, const DateTime& now) const;
+  void drawKeyboard(Surface& s) const;
   void drawLauncher(Surface& s, const DateTime& now) const;
   void drawMemos(Surface& s) const;
   void drawMemoView(Surface& s) const;
@@ -264,9 +319,13 @@ class App {
   // row changed since the last draw, else Fast; None when nothing changed.
   struct EditorView {
     int top, total, cursorRow, cursor;
-    std::string rows[6];
+    std::string rows[8];
   };
   EditorView editorView() const;
+  // The line shown at the top of a memo, as a byte offset, so it survives a
+  // new wrap; and back.
+  int firstShownOffset() const;
+  void showFromOffset(int offset);
   Refresh editorRefresh(const EditorView& before);
 
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
@@ -329,6 +388,7 @@ class App {
   keyboard::Shift kbShift_ = keyboard::Shift::Off;
   mutable std::vector<TextLine> lines_;  // draft_ wrapped, by wrapDraft()
   mutable std::string wrapped_;          // the text lines_ was wrapped from
+  mutable int wrappedWidth_ = 0;         // and the width it was wrapped to
   mutable bool wrapValid_ = false;
   mutable char memoTitle_[24] = "";
   // Which editor row has changed since the last draw: -2 none, -1 more than

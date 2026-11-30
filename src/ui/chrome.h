@@ -11,41 +11,66 @@
 namespace ui::chrome {
 
 constexpr int kTitleH = 56;  // title tab height; a 4 px rule sits at y 52
-constexpr int kBarY = 720;   // the device bar, 80 px tall
-constexpr Rect kContent = {0, kTitleH, kScreenW, kBarY - kTitleH};
+constexpr int kBarY = 720;   // upright, the device bar's top: 80 px tall
+constexpr int kBarW = 80;    // the bar's thickness, held either way
+// The app area: everything but the device bar, where screens draw in their
+// own coordinates (0, 0 at the area's top-left). Upright 480 x 720; turned
+// 720 x 480, beside the bar (orientation.h, docs/orientation.md). Layouts
+// below take its size where it changes them.
+constexpr Size kUprightArea = {kScreenW, kBarY};
+constexpr Size kTurnedArea = {kScreenH - kBarW, kScreenW};
+constexpr Size areaSize(Orientation o) { return turned(o) ? kTurnedArea : kUprightArea; }
+// The area's place on the screen: right edge down puts the bar at the
+// reader's left, so the area starts after it.
+constexpr Rect areaRect(Orientation o) {
+  return o == Orientation::RightEdgeDown ? Rect{kBarW, 0, kTurnedArea.w, kTurnedArea.h}
+                                         : Rect{0, 0, areaSize(o).w, areaSize(o).h};
+}
 
 // --- Title row ------------------------------------------------------------
 
-// The black tab at top-left and the rule under the row. Returns the tab.
-Rect titleTab(Surface& s, const char* title);
+// The black tab at top-left and the rule under the row, across the area.
+// Returns the tab.
+Rect titleTab(Surface& s, const char* title, Size area = kUprightArea);
 int titleTabWidth(const char* title);
 // The picker at the right of the title row ("▾ All"). Returns its hit area.
-Rect titlePicker(Surface& s, const char* value);
-Rect titlePickerRect(const char* value);
+Rect titlePicker(Surface& s, const char* value, Size area = kUprightArea);
+Rect titlePickerRect(const char* value, Size area = kUprightArea);
 
 // --- Device bar -------------------------------------------------------------
 
-// `count` equal slots (4 to 6, Preferences > Buttons) along the bottom of
-// the screen, each drawing its action: an icon, the time, or nothing.
+// `count` equal slots (4 to 6, Preferences > Buttons) along the panel's
+// bottom edge, each drawing its action: an icon, the time, or nothing.
+// Upright the bar runs along the bottom of the screen, slot 1 at the left;
+// turned it is a strip at the reader's right (right edge up) or left
+// (right edge down), slot 1 at the top. Icons are drawn upright either way.
 // Slots never draw a pressed state.
-constexpr int deviceBarSlotW(int count) { return kScreenW / count; }  // 120, 96, 80
-void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time);
-// The slot under (x, y), 0 to count - 1 from the left, or -1 off the bar.
-int deviceBarSlotAt(int x, int y, int count);
+constexpr int deviceBarSlotW(int count) { return kScreenW / count; }  // 120, 96, 80: the slot's length
+// The bar's place on the screen, held as `o`.
+constexpr Rect deviceBarRect(Orientation o) {
+  return o == Orientation::Upright         ? Rect{0, kBarY, kScreenW, kScreenH - kBarY}
+         : o == Orientation::RightEdgeUp   ? Rect{kTurnedArea.w, 0, kBarW, kScreenW}
+                                           : Rect{0, 0, kBarW, kScreenW};
+}
+// Slot i's place on the screen (0 is slot 1).
+Rect deviceBarSlot(int i, int count, Orientation o);
+void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time,
+               Orientation o = Orientation::Upright);
+// The slot under screen point (x, y), 0 to count - 1, or -1 off the bar.
+int deviceBarSlotAt(int x, int y, int count, Orientation o = Orientation::Upright);
 
 // --- Content ----------------------------------------------------------------
 
-// The scroll bar at the right edge: arrows, track, and a thumb for `page` of
-// `pages`.
-void scrollBar(Surface& s, int page, int pages);
-// The same, ending above `bottom`: the keyboard's top when it is open.
-void scrollBar(Surface& s, int page, int pages, int bottom);
-constexpr Rect kScrollUpArrow = {452, kTitleH, 28, 28};
-constexpr Rect kScrollDownArrow = {452, 692, 28, 28};
-// A scroll bar ending above `bottom` (the device bar's top for scrollBar),
-// whose thumb covers `size` of the track from `start` (fractions of 1).
-void scrollBarSpan(Surface& s, float start, float size, int bottom);
-constexpr Rect scrollDownArrow(int bottom) { return {452, bottom - 28, 28, 28}; }
+// The scroll bar at the area's right edge, `areaW` wide: arrows, track, and
+// a thumb for `page` of `pages`, ending above `bottom` (the area's bottom,
+// or the keyboard's top when it is open).
+void scrollBar(Surface& s, int page, int pages, int bottom, int areaW = kScreenW);
+constexpr Rect scrollUpArrow(int areaW = kScreenW) { return {areaW - 28, kTitleH, 28, 28}; }
+constexpr Rect kScrollUpArrow = scrollUpArrow();
+// A scroll bar ending above `bottom`, whose thumb covers `size` of the
+// track from `start` (fractions of 1).
+void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW = kScreenW);
+constexpr Rect scrollDownArrow(int bottom, int areaW = kScreenW) { return {areaW - 28, bottom - 28, 28, 28}; }
 
 // A dotted rule under a line of text, as Palm's memo editor drew them.
 void dottedRule(Surface& s, int x, int y, int w);
@@ -79,20 +104,27 @@ struct Menu {
   int count;
 };
 
-// The full-width menu bar with menu `open` shown and its dropdown under it.
-// The dropdown hangs from the bar's 4 px rule with no top border of its
-// own, so the two meet in one line.
-void menuBar(Surface& s, const Menu* menus, int count, int open);
+// The menu bar across the area with menu `open` shown and its dropdown
+// under it. The dropdown hangs from the bar's 4 px rule with no top border
+// of its own, so the two meet in one line.
+void menuBar(Surface& s, const Menu* menus, int count, int open, Size area = kUprightArea);
 Rect menuTitleRect(const Menu* menus, int count, int i);
 // The dropdown's box, from the rule's lower edge (y 56) down.
-Rect dropdownRect(const Menu* menus, int count, int open);
+Rect dropdownRect(const Menu* menus, int count, int open, Size area = kUprightArea);
 // Index of the dropdown item under (x, y), or -1.
-int dropdownItemAt(const Menu* menus, int count, int open, int x, int y);
+int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size area = kUprightArea);
 
 // A popup list (a picker's choices) whose box is `box`, with item
-// `selected` highlighted. Item rows are 60 px.
+// `selected` highlighted. Item rows are 60 px. A list too tall for the area
+// is laid out in two columns, filled down the first, so it never runs off
+// the screen (the Buttons panel's ten actions, turned).
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected);
-Rect popupRect(int left, int top, const char* const* items, int count);
+// The box for a list whose first row would be at `top`, kept 4 px from the
+// area's top, 8 px above its bottom and 8 px from its sides.
+Rect popupRect(int left, int top, const char* const* items, int count, Size area = kUprightArea);
+// The rows in each column of a list of `count` items: count, or half of
+// it rounded up when one column would not fit the area.
+int popupColumnRows(int count, Size area = kUprightArea);
 int popupItemAt(const Rect& box, int count, int x, int y);
 
 }  // namespace ui::chrome

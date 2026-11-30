@@ -104,12 +104,11 @@ void render(const App& app, uint32_t nowMs, RenderMode mode, const char* name, S
   if (mode == RenderMode::Mono) {
     std::vector<uint8_t> frame(kFrameBytes);
     presentMono(s, frame.data(), kWidthBytes);
-    probe::Canvas c(frame.data(), kWidthBytes);
-    ok = probe_png::writePortraitPng(path, c);
+    ok = probe_png::writeHeldPng(path, frame.data(), kWidthBytes, s.orientation());
   } else {
     std::vector<uint8_t> base(kFrameBytes), lsb(kFrameBytes), msb(kFrameBytes);
     presentGray(s, base.data(), lsb.data(), msb.data(), kWidthBytes);
-    ok = probe_png::writeGrayPlanesPng(path, lsb.data(), msb.data(), kWidthBytes);
+    ok = probe_png::writeHeldGrayPng(path, lsb.data(), msb.data(), kWidthBytes, s.orientation());
   }
   CHECK(ok);
   if (ok) std::printf("  wrote %s\n", path.c_str());
@@ -195,7 +194,7 @@ void test_settings_format() {
   s.autoSleepMinutes = 0;
   setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Down);
   s.buttons[0] = ButtonAction::Nothing;
-  CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytes == 34);
+  CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytes == 36);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -223,7 +222,7 @@ void test_settings_format() {
   CHECK(d.labels.spacing == LabelSpacing::Normal && d.labels.rendering == LabelRendering::Standard);
   s.labels = {LabelSize::Px16, LabelWeight::Bold, LabelSpacing::Wide, LabelRendering::Hinted};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 5);
+  CHECK(bytes[4] == 6);
   back = d;
   CHECK(decodeSettings(bytes, sizeof(bytes), back));
   CHECK(back == s);
@@ -262,25 +261,55 @@ void test_settings_format() {
     CHECK(!decodeSettings(bad, sizeof(bad), out));
     CHECK(out == d);
   }
-  // Format 5 takes Full refresh, the ninth action, on any control, in the
-  // same bytes; a tenth value is out of range. A record from before Full
-  // refresh loads unchanged.
+  // Format 6 takes Full refresh (8) and Rotation (9) on any control; an
+  // eleventh value is out of range. It ends with the orientation and the
+  // last turned one; Upright is never the last turned.
   {
     Settings f = s;
     f.buttons[static_cast<int>(Control::RightButton)] = A::FullRefresh;
-    f.buttons[static_cast<int>(Control::BarSlot6)] = A::FullRefresh;
+    f.buttons[static_cast<int>(Control::BarSlot6)] = A::Rotation;
+    f.orientation = Orientation::RightEdgeDown;
+    f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 5 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 6 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 9);
+    CHECK(fb[kSettingsBytes - 6] == 2 && fb[kSettingsBytes - 5] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
-    fb[14 + static_cast<int>(Control::RightButton)] = static_cast<uint8_t>(kButtonActionCount);
-    const uint32_t c = crc32(fb, kSettingsBytes - 4);
-    for (int b = 0; b < 4; ++b) fb[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
-    out = d;
-    CHECK(!decodeSettings(fb, sizeof(fb), out));
-    CHECK(out == d);
+    for (const auto& [at, value] :
+         {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
+          {kSettingsBytes - 6, 3}, {kSettingsBytes - 5, 3}, {kSettingsBytes - 5, 0}}) {
+      uint8_t bad[kSettingsBytes];
+      std::memcpy(bad, fb, sizeof(bad));
+      bad[at] = value;
+      const uint32_t c = crc32(bad, kSettingsBytes - 4);
+      for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+      out = d;
+      CHECK(!decodeSettings(bad, sizeof(bad), out));
+      CHECK(out == d);
+    }
+  }
+  // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
+  // upright, turning to Right edge up. It knew Full refresh, not Rotation.
+  {
+    Settings f = s;
+    f.buttons[static_cast<int>(Control::RightButton)] = A::FullRefresh;
+    uint8_t v5[kSettingsBytesV5];
+    uint8_t fb[kSettingsBytes];
+    encodeSettings(f, fb);
+    std::memcpy(v5, fb, kSettingsBytesV5 - 4);
+    v5[4] = 5;
+    const uint32_t c = crc32(v5, kSettingsBytesV5 - 4);
+    for (int b = 0; b < 4; ++b) v5[kSettingsBytesV5 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    back = d;
+    CHECK(decodeSettings(v5, sizeof(v5), back));
+    CHECK(back == f && back.orientation == Orientation::Upright && back.lastTurned == Orientation::RightEdgeUp);
+    v5[14] = static_cast<uint8_t>(A::Rotation);
+    const uint32_t c2 = crc32(v5, kSettingsBytesV5 - 4);
+    for (int b = 0; b < 4; ++b) v5[kSettingsBytesV5 - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
+    CHECK(!decodeSettings(v5, sizeof(v5), back));
   }
   // Format 4 (31 bytes) stored eight controls, without the sixth slot, and
   // ended with the lowercase byte; format 3 (v0.2, 30 bytes) is format 4
@@ -902,7 +931,7 @@ void test_prefs_buttons() {
   CHECK(r.at("screen=prefs:buttons"));
   renderBoth(r.app, r.t, "prefs-buttons");
 
-  // Bar slot 1's list: the nine actions, Menu at the row.
+  // Bar slot 1's list: the ten actions, Menu at the row.
   CHECK(r.tap(320, kButtonRow(kSlotRow(1)) + 12) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=2"));
   renderBoth(r.app, r.t, "button-popup");
@@ -963,13 +992,13 @@ void test_device_bar_up_centered() {
   CHECK(r.tap(320, kButtonRow(kSlotRow(5)) + 12) == Refresh::Fast);
   CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(5)), 5, 0, kActions)) == Refresh::Fast);
   CHECK(r.app.settings().buttons[6] == A::Home);
-  // Bottom button: the list (552 px) would run into the bar, so it stops
-  // with its bottom 8 px above it, at y 160.
+  // Bottom button: the list (612 px) would run into the bar, so it stops
+  // with its bottom 8 px above it, at y 100.
   CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-bottom");
   // The fifth close since Preferences opened (the panel popup, the alert
   // opening and closing, slot 5): a full refresh.
-  CHECK(kPopupItem(bottom, 0, 5, kActions) == 160 + 6 + 300 + 30);
+  CHECK(kPopupItem(bottom, 0, 5, kActions) == 100 + 6 + 300 + 30);
   CHECK(r.tap(320, kPopupItem(bottom, 0, 5, kActions)) == Refresh::Full);
   // Slot 3: Time (index 3) over its row; Up is index 4. Slot 4 keeps its
   // Up until it is set to Time.

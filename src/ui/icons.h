@@ -19,17 +19,19 @@ const char* appName(AppId id);  // the launcher label, "World Clock"
 // (cellX, cellY). `now` gives the Calendar icon its day.
 void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now);
 
-// The device bar's icons, white on the bar, centered on x = cx.
-void drawHomeIcon(Surface& s, float cx);
-void drawMenuIcon(Surface& s, float cx);
-void drawKeyboardIcon(Surface& s, float cx);
-void drawUpIcon(Surface& s, float cx);
-void drawDownIcon(Surface& s, float cx);
+// The device bar's icons, white on the bar, centered on (cx, cy).
+void drawHomeIcon(Surface& s, float cx, float cy);
+void drawMenuIcon(Surface& s, float cx, float cy);
+void drawKeyboardIcon(Surface& s, float cx, float cy);
+void drawUpIcon(Surface& s, float cx, float cy);
+void drawDownIcon(Surface& s, float cx, float cy);
 // Scroll: a smaller Up over a smaller Down.
-void drawScrollIcon(Surface& s, float cx);
+void drawScrollIcon(Surface& s, float cx, float cy);
 // Full refresh: a circular arrow turning clockwise, the common sign for
 // reloading what is shown.
-void drawFullRefreshIcon(Surface& s, float cx);
+void drawFullRefreshIcon(Surface& s, float cx, float cy);
+// Rotation: the device's outline with a quarter-turn arrow over it.
+void drawRotationIcon(Surface& s, float cx, float cy);
 
 // The keyboard's icons for its Shift, Delete, Return and Space keys, about
 // 34 x 26 px, centered on (cx, cy), drawn in `tone` (white on the inverted

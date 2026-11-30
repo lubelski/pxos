@@ -8,7 +8,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 5;
+constexpr uint8_t kFormatVersion = 6;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -143,6 +143,8 @@ const char* buttonActionName(ButtonAction a) {
       return "Scroll";
     case ButtonAction::FullRefresh:
       return "Full refresh";
+    case ButtonAction::Rotation:
+      return "Rotation";
   }
   return "?";
 }
@@ -182,6 +184,21 @@ const char* controlLabel(Control c) {
   }
   return "?";
 }
+
+const char* controlLabel(Control c, Orientation o) {
+  if (turned(o) && c == Control::LeftButton) return "Upper button:";
+  if (turned(o) && c == Control::RightButton) return "Lower button:";
+  return controlLabel(c);
+}
+
+SetResult setOrientation(Settings& s, Orientation o) {
+  if (s.orientation == o) return SetResult::Unchanged;
+  s.orientation = o;
+  if (turned(o)) s.lastTurned = o;
+  return SetResult::Changed;
+}
+
+Orientation rotated(const Settings& s) { return turned(s.orientation) ? Orientation::Upright : s.lastTurned; }
 
 bool hasHome(const ButtonAction buttons[kControlCount], int barSlots) {
   for (int k = 0; k < kControlCount; ++k)
@@ -233,6 +250,8 @@ Settings Settings::defaults() {
   s.showLowercase = false;
   s.barSlots = kDefaultBarSlots;
   s.keyboardLayout = KeyboardLayout::Qwerty;
+  s.orientation = Orientation::Upright;
+  s.lastTurned = Orientation::RightEdgeUp;
   return s;
 }
 
@@ -241,7 +260,7 @@ bool Settings::operator==(const Settings& o) const {
   for (int i = 0; i < kControlCount; ++i)
     if (buttons[i] != o.buttons[i]) return false;
   return labels == o.labels && showLowercase == o.showLowercase && barSlots == o.barSlots &&
-         keyboardLayout == o.keyboardLayout;
+         keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -257,6 +276,8 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = s.showLowercase ? 1 : 0;
   out[i++] = s.barSlots;
   out[i++] = static_cast<uint8_t>(s.keyboardLayout);
+  out[i++] = static_cast<uint8_t>(s.orientation);
+  out[i++] = static_cast<uint8_t>(s.lastTurned);
   const uint32_t crc = crc32(out, i);
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
@@ -289,7 +310,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const bool v2 = version == 2 && len == kSettingsBytesV2;
   const bool v3 = version == 3 && len == kSettingsBytesV3;
   const bool v4 = version == 4 && len == kSettingsBytesV4;
-  const bool v5 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v6 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v5 = (version == 5 && len == kSettingsBytesV5) || v6;  // v6 is v5 and two bytes
   if (!v1 && !v2 && !v3 && !v4 && !v5) return false;
   const size_t body = len - 4;
   uint32_t stored = 0;
@@ -304,8 +326,10 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   if (s.autoSleepMinutes == kOldAutoOffThree) s.autoSleepMinutes = kOldAutoOffThreeBecomes;
   if (!validAutoSleep(s.autoSleepMinutes)) return false;
   if (v5) {
+    // Format 5 knew nine actions: Rotation came with format 6.
+    const int actions = v6 ? kButtonActionCount : static_cast<int>(ButtonAction::Rotation);
     for (int c = 0; c < kControlCount; ++c) {
-      if (in[i] >= kButtonActionCount) return false;
+      if (in[i] >= actions) return false;
       s.buttons[c] = static_cast<ButtonAction>(in[i++]);
     }
   } else if (v3 || v4) {
@@ -344,6 +368,12 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     s.barSlots = in[i++];
     if (in[i] >= kKeyboardLayoutCount) return false;
     s.keyboardLayout = static_cast<KeyboardLayout>(in[i++]);
+  }
+  if (v6) {
+    if (in[i] >= kOrientationCount) return false;
+    s.orientation = static_cast<Orientation>(in[i++]);
+    if (in[i] >= kOrientationCount || in[i] == static_cast<uint8_t>(Orientation::Upright)) return false;
+    s.lastTurned = static_cast<Orientation>(in[i++]);
   }
   // v0.2 let Home be dropped. Home now stays on at least one control the
   // device shows.
