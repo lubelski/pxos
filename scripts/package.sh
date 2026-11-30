@@ -9,6 +9,12 @@ cd "$(dirname "$0")/.."
 BUILD=.pio/build/x4pro
 TOOLS=.pio-core/packages/framework-arduinoespressif32/tools
 OUT=dist
+
+# The build must be of the tree as it is now. The manifest's source commit
+# comes from git and its build id from the build, so a build from before a
+# merge or an edit would otherwise be packaged under the new commit.
+./scripts/check_build_is_current.sh "$BUILD/generated/x4_build_id.h"
+
 rm -rf "$OUT"
 mkdir -p "$OUT"
 

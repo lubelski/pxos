@@ -343,6 +343,11 @@ fi
 expect power-not-a-number 2 'bad POWER' '0:POWER:x'
 expect battery-out-of-range 2 'bad --battery' '0:QUIT' --battery 101
 
+# --- Packaging ----------------------------------------------------------------
+
+# package.sh refuses a build whose id is not the tree's (a stale build).
+./scripts/test_check_build_is_current.sh || failures=$((failures + 1))
+
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s). Output in $OUT"
   exit 1

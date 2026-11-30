@@ -28,6 +28,15 @@ organizer, `src/main.cpp` and `src/ui/`), and runs `scripts/package.sh`. The fir
 (the build id, flash offsets, source and SDK commits, decoded partition
 table) and `dist/SHA256SUMS`.
 
+`package.sh` first checks that the build is of the tree as it is now: the
+id in `.pio/build/x4pro/generated/x4_build_id.h` must equal what
+`scripts/build_id.sh` prints. If it does not, after a pull or a merge with
+no rebuild, or an edit since the build, it stops before touching `dist/`
+and says to run `./scripts/build.sh`. Without this, the manifest would name
+the new commit beside the old build's images.
+`scripts/check_build_is_current.sh` does the check, and
+`scripts/test_check_build_is_current.sh`, run by `sim_test.sh`, tests it.
+
 ## The build id
 
 Each firmware build carries an id from git, `b<commit count> <short hash>`,
