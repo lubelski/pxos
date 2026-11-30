@@ -20,6 +20,10 @@ extern const Font kBold23Digits;  // Inter-Bold.ttf 23 px
 extern const Font kBold29Dollar;  // Inter-Bold.ttf 29 px
 extern const Font kBold120Digits;  // Inter-Bold.ttf 120 px
 extern const Font kBold48;  // Inter-Bold.ttf 48 px
+extern const Font kRegular26;  // Inter-Regular.ttf 26 px
+extern const Font kMedium24;  // Inter-Medium.ttf 24 px
+extern const Font kSemiBold18;  // Inter-SemiBold.ttf 18 px
+extern const Font kBold38Question;  // Inter-Bold.ttf 38 px
 extern const Font kLabel16MediumStandard;  // Inter-Medium.ttf 16 px
 extern const Font kLabel16MediumHinted;  // Inter-Medium.ttf 16 px, hinted 1-bit
 extern const Font kLabel16MediumDark;  // Inter-Medium.ttf 16 px, dark cut

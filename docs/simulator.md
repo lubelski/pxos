@@ -6,12 +6,14 @@ stand-ins for the Arduino core, NVS and the FreeInk drivers. A script taps
 the screen and presses the bottom button and the side keys, waits for the
 firmware's own log lines, and saves what the simulated panel shows as PNG.
 
-There are three runners, from the same runner code:
+There are five runners, from the same runner code:
 
 | Runner | Firmware | Render mode |
 |---|---|---|
 | `x4sim` | the organizer: `src/main.cpp` and `src/ui/` | Mono, the firmware's default |
 | `x4sim-gray` | the same, built with `-DX4_UI_RENDER_GRAY=1` | Gray4 |
+| `x4sim-async` | the same, built with `-DX4_UI_ASYNC_REFRESH=1`: refreshes run in the background and taps are read meanwhile | Mono |
+| `x4sim-window` | the same, built with `-DX4_UI_LINE_REFRESH_WINDOW=1`: a keypress on one line refreshes only its band | Mono |
 | `x4sim-probe` | the touch probe: `src/probe/probe_main.cpp` | 1-bit |
 
 It is a software simulator. It does not emulate the ESP32-S3, the GT911, or
@@ -22,14 +24,14 @@ not hardware validation.
 ## Commands
 
 ```sh
-./scripts/sim_build.sh   # builds the three runners in .pio/sim/ with the system C++ compiler
+./scripts/sim_build.sh   # builds the five runners in .pio/sim/ with the system C++ compiler
 ./scripts/sim_test.sh    # builds, runs every case in sim/scenarios/, checks them
 ```
 
 `sim_test.sh` writes logs, screenshots, and the host tests' reference
 renders to `dist/sim/` (or the folder given as its argument), and exits
 non-zero on any failure: the probe's cases at the top, the organizer's in
-`mono/` and `gray4/`, the host renders in `host/`. The whole suite takes
+`mono/`, `gray4/`, `async/` and `window/`, the host renders in `host/`. The whole suite takes
 about 6 seconds, most of it compiling.
 `./scripts/build.sh` replaces `dist/`, so run `sim_test.sh` after it.
 
@@ -43,6 +45,7 @@ To run a script by hand:
 .pio/sim/x4sim-gray --script-file sim/scenarios/ui-prefs.txt
 .pio/sim/x4sim-probe --script-file sim/scenarios/miss.txt
 .pio/sim/x4sim-probe --script-file sim/scenarios/mirrored.txt --touch-truth S--
+.pio/sim/x4sim --script-file sim/scenarios/ui-memo-persist-1.txt --flash-dir /tmp/x4flash
 ```
 
 Firmware log lines go to stdout exactly as the device prints them. The
@@ -92,7 +95,7 @@ millisecond, on every run.
 |---|---|---|
 | Firmware | `src/main.cpp`, `src/ui/`, `src/probe/` | Unchanged production code. `setup()` and `loop()` run as on the device. |
 | Board profile | `third_party/freeink-sdk/.../BoardConfig.h` | FreeInk's real header, so the touch profile the firmware reads is the SDK's `XTEINK_X4_PRO`. FreeInk's `GrayscaleCapabilities.h` is used as is too. |
-| Stand-ins | `sim/include/` | `Arduino.h`, `Wire.h`, `EInkDisplay.h`, `InputManager.h`, `Preferences.h`, `XteinkDetect.h`, plus 2 headers only `BoardConfig.h` needs. Each declares only what the firmware calls, with the SDK's signatures. |
+| Stand-ins | `sim/include/` | `Arduino.h`, `Wire.h`, `EInkDisplay.h`, `InputManager.h`, `Preferences.h`, `LittleFS.h`, `XteinkDetect.h`, plus 2 headers only `BoardConfig.h` needs. Each declares only what the firmware calls, with the SDK's signatures. |
 | Runner | `sim/sim.cpp` | `main()`, the script, the virtual clock, the simulated touch panel, and screenshots. |
 | PNG writer | `test/host/portrait_png.h` | Shared with the host tests, so both write identical files for the same framebuffer. |
 
@@ -110,6 +113,9 @@ millisecond, on every run.
 | Side keys | `KEY:LEFT` and `KEY:RIGHT` set `BTN_UP` and `BTN_DOWN` while held; `wasPressed()` reports the press edge | FreeInk's X4 Pro profile: Left on GPIO0 maps to `BTN_UP`, Right on GPIO7 to `BTN_DOWN` |
 | 4-level gray | `displayGrayscaleBase(Absolute, mode)` shows the 1-bit base with `mode`'s time; `copyGrayscaleBuffers` and `displayGrayBuffer` make the planes the glass, adding 1612 ms. SHOT saves them as 8-bit gray at 0, 85, 170, 255. | The call order in FreeInk's grayscale doc. The gray pass's time and the levels' look are not measured: 1612 ms is an assumption. |
 | NVS | `Preferences` keeps bytes in memory for one run | Arduino-ESP32's `Preferences` signatures |
+| Async refresh | `displayBufferAsync()` changes the glass at once and leaves the panel busy for the refresh's time while the clock runs on, so the firmware keeps polling touch. `refreshBusy()` reports it; a blocking call waits it out first. | FreeInk's `FreeInkDisplay.h` comments. Not tried on the device. |
+| Window refresh | `displayWindow(x, y, w, h)` copies that rectangle of the framebuffer to the glass and blocks 596 ms | The SDK's signature. The time is an assumption until the refresh probe measures it. |
+| Flash | `LittleFS` keeps files in memory, or in the folder given by `--flash-dir`, so a second run sees what the first wrote. A fresh partition does not mount until `format()`. Writes past 80 KB fail; a written file appears whole on close; rename replaces. | Arduino-ESP32's `LittleFS` signatures and littlefs's documented commit-on-close. Block use and timing are not modeled. |
 
 The touch-mounting inverse in `sim/sim.cpp` is written out on its own and
 does not call `src/probe/geometry.h`. A bug in the firmware's transforms
@@ -132,22 +138,26 @@ therefore shows up as a failed case and is not masked by sharing code.
 
 `sim_test.sh` runs these and also checks refresh counts and the boot lines.
 
-The organizer's cases, each run by `x4sim` and `x4sim-gray` (except the
-last). Twenty screens in each mode equal the host test's renders byte for
-byte. The device bar's default slots are Menu (x 48), Keyboard (144), the
+The organizer's cases, each run by `x4sim` and `x4sim-gray` unless the
+table says otherwise. Twenty-four screens in each mode, and two more in
+Mono, equal the host test's renders byte for byte. The device bar's default slots are Menu (x 48), Keyboard (144), the
 time (240), Up (336) and Down (432); `HOME` is the bottom button, Home by
 default.
 
 | Case | Checks |
 |---|---|
-| `ui-launcher` | Boot with a full refresh, paging by the device bar, the scroll arrow and the side buttons, Memos opened by its icon (two fast refreshes), the bottom button back to the launcher (a full refresh, leaving the app), Home on the launcher asking for no refresh, and the time slot doing nothing. 2 full, 6 fast. |
+| `ui-launcher` | Boot with a full refresh, paging by the device bar, the scroll arrow and the side buttons, Memos opened by its icon (two fast refreshes), a three-page memo paged by the side buttons, the bottom button back to the launcher (a full refresh, leaving the app), Home on the launcher asking for no refresh, and the time slot doing nothing. 2 full, 7 fast. |
 | `ui-menu` | The Menu slot opens Memos' Record menu, another title switches menus, a tap outside, an item, and the Menu slot each close it with a fast refresh, the title tab opens the launcher's menu, and Options > Preferences opens Preferences. |
-| `ui-keyboard` | The Keyboard slot opens the "Not implemented" box, which is modal, and Done closes it with a fast refresh. |
+| `ui-keyboard` | On the Memos list the Keyboard slot opens a box saying there is nothing to type in, which is modal, and Done closes it with a fast refresh. |
 | `ui-prefs` | Set Time (hour, pm, OK), auto-off, the panel picker, and the Buttons panel, after which the Left button goes to the launcher. Three settings saves. |
 | `ui-text` | Preferences > Text: each of the four label options set from its popup, the launcher drawn in that style, Rendering set to Dark, then Default, after which the launcher equals v0.1's byte for byte. Six settings saves. |
 | `ui-refresh` | The menu opened and closed five times: closes 1 to 4 fast, the 5th full, the next fast again. Options > Preferences from Memos and Home from Preferences each leave an app: full. 4 full, 15 fast. |
-| `ui-swap` | Preferences > Buttons: slot 1 set to Keyboard swaps with slot 2, which then opens the menu. Slots 1 and 3 set to Nothing, drawn blank and ignoring taps. Default. Four settings saves. |
-| `ui-up-centered` | Slot 3 set to Up and the bottom button to Down, the two swaps of the Up-centered arrangement. Slot 5, now Home, goes home. In Memos the bottom button pages down and slot 3 pages up. |
+| `ui-buttons` | Preferences > Buttons: slot 1 set to Keyboard while slot 2 keeps it, the bottom button refused Menu while it has the only Home (the alert), Home on slot 5 and then Menu on the bottom button, slot 3 set to Nothing and ignoring a tap, Default. Five settings saves. |
+| `ui-up-centered` | The Up-centered arrangement: the bottom button refused Down, slot 5 to Home, then the bottom button to Down, slot 3 to Up, slot 4 to Time. Slot 5 goes home. In a three-page memo the bottom button pages down and slot 3 pages up. |
+| `ui-memo-edit` | A memo read, the keyboard opened by a tap on the text, letters as line refreshes, shift, caps, numbers, return, Done saving 107 bytes, and the Keyboard slot opening and closing the keyboard. Also run by `x4sim-async`, and by `x4sim-window`, where its six line refreshes are windowed. |
+| `ui-memo-new-delete` | New, Done on an empty memo (thrown away), a new memo typed and stored, the list's second page, Record > Delete Memo…, the alert's Cancel and Delete. |
+| `ui-memo-persist-1`, `-2` | Mono only, two runs on one `--flash-dir`: the first formats the fresh partition, seeds nine memos and stores a tenth; the second mounts without formatting and loads ten. |
+| `ui-fast-typing` | "hello world" at one tap every 150 ms, held 60 ms, while refreshes take 596 ms. `x4sim-async` keeps all 11 characters; `x4sim`, the firmware's default, keeps 3. |
 | `ui-tap-during-refresh` | Mono only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
 
 The touch probe's cases, run by `x4sim-probe`:

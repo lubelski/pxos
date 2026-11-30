@@ -3,6 +3,8 @@
 // driver's layout: native panel frame, 1 bit per pixel, MSB first, 1 = white.
 // displayBuffer() copies it to the simulated glass, which is what SHOT saves,
 // and blocks the virtual clock for as long as the call took on hardware.
+// displayBufferAsync() copies it at once and leaves the panel busy for that
+// long while the clock runs on; displayWindow() copies one rectangle.
 //
 // The 4-level calls (absolute mode only) keep the planes as the glass. They
 // model the call order the firmware uses, not the controller: a real panel's
@@ -25,6 +27,14 @@ class EInkDisplay {
   uint16_t getDisplayWidthBytes() const { return static_cast<uint16_t>((getDisplayWidth() + 7) / 8); }
   uint8_t* getFrameBuffer() const;
   void displayBuffer(RefreshMode mode = FAST_REFRESH, bool turnOffScreen = false);
+  // Non-blocking refresh: returns at once while the panel refreshes for the
+  // modeled time. Blocking calls wait it out first, as FreeInk's do.
+  void displayBufferAsync(RefreshMode mode = FAST_REFRESH);
+  bool refreshBusy();
+  bool supportsAsyncRefresh() const { return true; }
+  void waitRefreshComplete();
+  // Windowed update of a native-frame rectangle. Blocking.
+  void displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool turnOffScreen = false);
 
   // Absolute mode is the only one modeled; others return false, as FreeInk
   // does for a mode the panel lacks.

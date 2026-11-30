@@ -49,10 +49,11 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   Another title switches menus. An item, a tap outside, or Menu again closes
   it. Items not built yet open the "Not implemented" box. Options >
   Preferences opens Preferences from any screen.
-- **Memos.** The list as drawn, with placeholder memos (18, so two pages),
-  and the New button. Rows and New open the "Not implemented" box.
+- **Memos** is a real app: memos to read, type, add and delete, kept in
+  flash. See [memos.md](memos.md).
 - **Other apps** are placeholder screens that open and go back.
-- **Keyboard** opens the "Not implemented" box. Done closes it.
+- **Keyboard** opens and closes the docked keyboard in a memo. On screens
+  with nothing to type in, it opens a box that says so.
 - **Build id.** The launcher's title row shows which build is running, in
   Inter Regular 20 px after the battery: `b<commit count> <short hash>`, with
   `+` after the hash when the build had uncommitted changes, for example
@@ -89,7 +90,7 @@ are the seventh and eighth.
 |---|---|---|
 | Home | the house icon | Goes to the launcher |
 | Menu | the menu icon | Opens or closes the menu bar |
-| Keyboard | the keyboard icon | Opens the "Not implemented" box |
+| Keyboard | the keyboard icon | In a memo, opens or closes the keyboard; elsewhere, a box saying there is nothing to type in |
 | Time | the time, as v0.1 drew it | Nothing |
 | Up | an up arrow | Turns a page back |
 | Down | a down arrow | Turns a page on |
@@ -101,18 +102,24 @@ are the seventh and eighth.
 | Bar slots 1 to 5 | Menu, Keyboard, Time, Up, Down |
 | Bottom button | Home, where Palm's own Home key sat |
 
-**The swap rule.** The five slots and the bottom button share their
-actions. Choosing an action that another of them already has swaps the two,
-so each action other than Nothing sits in exactly one of them. Nothing can
-repeat. The side buttons stand apart: they may repeat any action, and a
-slot's choice never moves them. On the side buttons' rows Up and Down read
-"Page up" and "Page down", as in v0.1; they are the same actions.
+**Any action, anywhere; Home stays.** Any control may take any action, and
+two controls may share one (owner's direction, 2026-11-29: "don't block two
+slots having the same action"). Choosing an action changes only that
+control. The one rule: Home stays on at least one of the eight controls
+("require a home control, yes"). Choosing another action for the last
+control with Home is refused: the popup closes onto a one-line alert,
+"Home is needed. Give Home to another control first.", and nothing
+changes. An alert was chosen over leaving Home out of that control's list,
+because a list that silently lacks the other choices does not say why.
+On the side buttons' rows Up and Down read "Page up" and "Page down", as in
+v0.1; they are the same actions. v0.2's swap rule is gone.
 
-**Up centered.** Slot 3 to Up (slot 4, which had Up, takes Time), then the
-bottom button to Down (slot 5, which had Down, takes Home), puts Up right
-above the bottom button, which pages down. It is two ordinary choices, not
-a mode. The design assumes the bottom button is centered under the screen
-(x = 240, the middle of slot 3). That is not measured.
+**Up centered.** Slot 5 to Home, the bottom button to Down, slot 3 to Up
+and slot 4 to Time puts Up right above the bottom button, which pages down.
+They are ordinary choices, not a mode; Home goes on slot 5 first, since the
+bottom button cannot give up the only Home. The design assumes the bottom
+button is centered under the screen (x = 240, the middle of slot 3). That
+is not measured.
 
 **While something is open.** Home closes it and goes to the launcher.
 Menu closes an open menu and does nothing over a popup or dialog, as in
@@ -121,10 +128,8 @@ tap outside does; with a dialog open, the other slots do nothing. A blank
 slot ignores the tap whatever is open. The side buttons and the bottom
 button act only as Home or Menu while anything is open.
 
-**Losing an action.** Choosing Nothing for a control drops the action it
-had, because Nothing has nothing to swap. Home can be dropped this way. The
-title tab still opens the menu on every screen, Options > Preferences still
-opens Preferences, and the Buttons panel's Default brings Home back.
+**Nothing** may sit on any number of controls, except that the last Home
+cannot become Nothing.
 
 ## Saved settings from v0.1
 
@@ -135,16 +140,18 @@ into the new controls:
 
 - The actions become Home, Menu, Up and Down.
 - The side buttons keep theirs.
-- The bottom button takes the Home pad's, applied to the default device bar
-  with the swap rule. A Home pad left at Applications gives the bottom
-  button Home and the default bar, so v0.1's defaults load as v0.2's.
-- The Menu button's is dropped. Menu stays in slot 1 unless the swap moved
+- The bottom button takes the Home pad's, swapped into the default device
+  bar as v0.2 did: the slot that had that action takes Home. A Home pad
+  left at Applications gives the bottom button Home and the default bar,
+  so v0.1's defaults load as v0.2's.
+- The Menu button's is dropped. Menu stays in slot 1 unless that swap moved
   it (a Home pad set to Menu bar puts Menu on the bottom button and Home in
   slot 1).
 - The clock, auto-off and label style load as stored.
 
-A format 3 record that puts one action in two of the shared controls is
-rejected, and the device starts with the defaults.
+A format 3 record loads as stored, repeated actions included. v0.2 let
+Nothing take Home off every control; such a record loads with Home on the
+bottom button.
 
 ## Launcher label text
 
@@ -307,9 +314,11 @@ simulator only.
 - **Settings in NVS share the stock firmware's NVS partition.** The first
   save adds the `organizer` namespace there. The bring-up journal's stock
   backup will no longer match that partition byte for byte.
-- **A tap during a refresh is lost** (see
+- **A tap during a refresh is lost** in the default build (see
   [simulator.md](simulator.md#a-contact-during-a-refresh)). Opening an app
   blocks for two fast refreshes, about 1.2 s, so the window is longer there.
+  The async refresh build flag queues them instead (see
+  [memos.md](memos.md#refresh-and-taps)); it has not run on the device.
 - **The bottom button's position is not measured.** The design assumes it is
   centered under the screen, under slot 3.
 - **Gray4 is untested on the device**, as above.

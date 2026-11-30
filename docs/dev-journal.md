@@ -481,3 +481,82 @@ Verified offline on this branch:
   image. The `x4pro-probe` env still builds.
 - No device access was performed. Nothing in this entry has been seen on
   the X4 Pro.
+
+## 2026-11-29: Memos, the docked keyboard and flash storage (branch `opus/memos-and-keyboard`)
+
+Goal: make Memos the first real app, typed on the docked keyboard of the
+design's row 1b and kept in flash, and take the owner's change to the
+Buttons panel. What it does is in [memos.md](memos.md); the buttons are in
+[launcher.md](launcher.md#the-device-bar).
+
+**Decision: one function and one flag for the per-keypress refresh.** The
+App returns `Refresh::CursorLine` only when nothing but the cursor's row
+changed since the last draw: not the keys, the scroll bar, another row, or
+the minute in the device bar. The refresh probe's reading of the driver
+says a windowed refresh never draws a change outside its window, so the
+App is strict about it. `main.cpp` sends it to `showCursorLine()`, which is
+a fast refresh of the whole screen unless the firmware is built with
+`X4_UI_LINE_REFRESH_WINDOW=1`.
+
+**Decision: queue every input; read touch during a refresh only with the
+async flag.** Taps and key presses go into a queue in `main.cpp`, and
+everything queued is applied before one refresh shows it. With blocking
+refreshes (the default) the queue changes nothing a user would see: the
+touch driver is not polled while a refresh blocks, so a tap that starts
+then is still merged or lost. With `X4_UI_ASYNC_REFRESH=1` the firmware uses
+`displayBufferAsync()` and polls every 5 ms while the panel refreshes. In
+the simulator, "hello world" at a tap every 150 ms keeps 3 of 11 characters
+blocking and all 11 async. The device default stays blocking until the
+refresh probe has tried the async path.
+
+**Finding, from the SDK and the probe's reading: the two flags pull apart.**
+`displayWindow()` has no async form, so a windowed line refresh blocks
+touch again for its length. The windowed runner shows it works when typing
+is slower than the refresh; the async runner shows the queue working with
+whole-screen fast refreshes.
+
+**Decision: files in littlefs, one record per memo, through a small
+`RecordStore`.** The pure `MemoBook` writes records through an interface;
+the device's store is files under `/memos` (write `<name>.new`, rename over
+the record), the host tests' is a map, and the simulator's `LittleFS`
+stand-in keeps files in memory or in `--flash-dir`, so a second run is a
+restart. Format version and CRC per record, so a damaged one is skipped,
+not fatal. A book record holds the next id, and its absence is what makes a
+first run, so deleted placeholders stay deleted.
+
+**Decision: mount first, format only on failure.** If the stock firmware
+left a littlefs filesystem the firmware can mount, its files stay. If not,
+formatting erases the 80 KB partition and nothing else. The owner said the
+stock backup is not needed. The boot log reports which.
+
+**Decision: Home kept by refusing, with an alert.** The owner's direction:
+duplicates are fine and a Home control is required. The swap rule is gone;
+`setControlAction` refuses a change that would take Home off the last
+control and the panel shows "Home is needed. Give Home to another control
+first." The other form offered, leaving the other actions out of that
+control's list, would not say why. A saved record from v0.2 with no Home
+now loads with Home on the bottom button. v0.1 records load as before,
+through the old swap kept just for that.
+
+**Finding: a font's glyphs must be listed in code order.** The keyboard's
+18 px subset was first given as " #+=0123…", and `findGlyph`'s binary
+search then missed letters. The subset is sorted now, and a host test
+checks the order of every new font.
+
+**Cost.** Four fonts: Inter Regular 26 (memo text), Medium 24 (keys),
+SemiBold 18 (the word keys' 23 characters) and Bold 38 (one "?"). The app
+grows from 713,004 to 801,492 bytes of flash and static RAM from 26,552 to
+30,168 bytes; LittleFS is linked for the first time.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: test_ui 82,623 checks (82,732 with a PNG folder), 0 failures, with ASan
+  and UBSan, including the record format, seeding, restarts, damaged
+  records, a refusing store, the keyboard's geometry, wrapping, and which
+  refresh each edit asks for.
+- `./scripts/sim_test.sh`: every case passes in Mono and Gray4, plus the
+  async and windowed runners and the two-run restart. 24 screens per mode
+  and 2 more in Mono equal the host renders byte for byte.
+- `./scripts/build.sh` builds with no warnings.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.

@@ -12,22 +12,34 @@
 //     refresh. Every full refresh starts the count of closes again.
 //   - A launcher icon first draws inverted (one fast refresh); afterRefresh()
 //     then opens the app (a second fast refresh).
+//   - A keypress that changes only the line the cursor is on asks for
+//     CursorLine: main.cpp shows it either as a windowed refresh of that
+//     line's band (cursorLineBand()) or as a fast refresh of the whole
+//     screen, by one constant there.
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include "chrome.h"
 #include "clock.h"
 #include "gfx.h"
 #include "icons.h"
+#include "keyboard.h"
+#include "memos.h"
 #include "settings.h"
+#include "text.h"
 
 namespace ui {
 
 // The device's buttons: the capacitive pad below the screen (the bottom
 // button) and the two side buttons.
 enum class Key : uint8_t { BottomButton, LeftButton, RightButton };
-enum class Refresh : uint8_t { None, Fast, Full };
+// In order of how much of the screen they redraw: a later one covers an
+// earlier one (see moreRefresh).
+enum class Refresh : uint8_t { None, CursorLine, Fast, Full };
+// The refresh that shows both of two changes made before one refresh.
+Refresh moreRefresh(Refresh a, Refresh b);
 // Closing a menu, popup or dialog refreshes fast; every this-many-th close
 // since the last full refresh is full instead. To be tuned on the device.
 constexpr int kFullRefreshEveryNthClose = 5;
@@ -48,8 +60,9 @@ class App {
  public:
   // `buildId` is drawn small beside the launcher's battery ("b58 0dde9f2").
   // The simulator and the host tests use "sim", so their renders do not
-  // change from commit to commit.
-  App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim");
+  // change from commit to commit. Memos are kept in `store`; without one
+  // they live in memory, starting from the placeholders.
+  App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim", RecordStore* store = nullptr);
 
   Refresh tap(int x, int y, uint32_t nowMs);
   Refresh key(Key k, uint32_t nowMs);
@@ -58,17 +71,24 @@ class App {
   Refresh afterRefresh(uint32_t nowMs);
 
   void draw(Surface& s, uint32_t nowMs) const;
+  // The band a CursorLine refresh covers: the full width, 56 px tall, its
+  // top and bottom on multiples of 8 (the panel's native x axis).
+  Rect cursorLineBand() const;
+  // True while a launcher icon shows inverted and its app opens after the
+  // next refresh: input waits until afterRefresh() has run.
+  bool hasPendingStep() const { return pressedCell_ >= 0; }
 
   const Settings& settings() const { return settings_; }
   // True once after a change that should be saved.
   bool takeSettingsChanged();
   DateTime now(uint32_t nowMs) const;
-  // "launcher", "memos", "prefs", "app:Calc"; and the overlay, or "none".
+  // "launcher", "memos", "memo:3/9", "prefs", "app:Calc"; the page; the
+  // overlay, or "none"; and in a memo, the keyboard ("kb=off", "kb=letters").
   void describe(char* out, size_t len) const;
 
  private:
-  enum class Screen : uint8_t { Launcher, Memos, Prefs, Placeholder };
-  enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert };
+  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder };
+  enum class Overlay : uint8_t { None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete };
   enum class PopupKind : uint8_t { Category, PrefsPanel, AutoOff, Button, TextOption };
   enum class PrefsPanel : uint8_t { General, Buttons, Text };
 
@@ -94,6 +114,8 @@ class App {
   Refresh tapScreen(int x, int y);
   Refresh tapLauncher(int x, int y);
   Refresh tapMemos(int x, int y);
+  Refresh tapMemoView(int x, int y);
+  Refresh tapConfirmDelete(int x, int y);
   Refresh tapPrefs(int x, int y);
   Refresh tapOverlay(int x, int y);
   Refresh tapSetTime(int x, int y);
@@ -109,12 +131,41 @@ class App {
   void drawScreen(Surface& s, const DateTime& now) const;
   void drawLauncher(Surface& s, const DateTime& now) const;
   void drawMemos(Surface& s) const;
+  void drawMemoView(Surface& s) const;
+  void drawConfirmDelete(Surface& s) const;
   void drawPrefs(Surface& s, const DateTime& now) const;
   void drawPlaceholder(Surface& s) const;
   void drawOverlay(Surface& s) const;
   void drawSetTime(Surface& s) const;
   void drawSetDate(Surface& s) const;
   void drawAlert(Surface& s) const;
+
+  // Memos. The memo on screen is a draft (draft_) until it is committed:
+  // on closing the keyboard and on leaving the memo.
+  enum class Commit : uint8_t { Unchanged, Saved, NotSaved, Discarded };
+  Refresh openMemo(int index);
+  Refresh newMemo();
+  Commit commitDraft();
+  // Commits the memo on screen when leaving it for another screen.
+  void leaveMemo();
+  Refresh openKeyboard(int cursor);
+  Refresh closeKeyboard(const char* why);
+  Refresh pressKey(const keyboard::Key& k);
+  Refresh confirmDelete();
+  int memoNumber() const;  // 1-based, the draft's place in the list
+  void wrapDraft() const;  // fills lines_ for draft_
+  int memoPages() const;
+  int cursorRow() const;   // the cursor's row in the editor, from editTop_
+  void keepCursorInView();
+  void placeCursor(int row, int x, int firstLine);
+  // What a change in the editor redrew: CursorLine when only the cursor's
+  // row changed since the last draw, else Fast; None when nothing changed.
+  struct EditorView {
+    int top, total, cursorRow, cursor;
+    std::string rows[6];
+  };
+  EditorView editorView() const;
+  Refresh editorRefresh(const EditorView& before);
 
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
   void setClock(int64_t seconds);
@@ -150,6 +201,26 @@ class App {
 
   int pressedCell_ = -1;  // launcher cell shown inverted, opening next
   int closesSinceFull_ = 0;  // overlays closed since the last full refresh (boot is one)
+
+  MemoBook book_;
+  bool storeOk_ = false;
+  std::string draft_;      // the text of the memo on screen
+  uint32_t draftId_ = 0;   // its id, or 0 for a new memo not stored yet
+  bool draftChanged_ = false;
+  bool editing_ = false;   // the keyboard is up
+  int cursor_ = 0;         // byte offset in draft_
+  int viewPage_ = 0;       // reading: the page shown
+  int editTop_ = 0;        // editing: the first line shown
+  keyboard::Layout kbLayout_ = keyboard::Layout::Letters;
+  keyboard::Shift kbShift_ = keyboard::Shift::Off;
+  mutable std::vector<TextLine> lines_;  // draft_ wrapped, by wrapDraft()
+  mutable char memoTitle_[24] = "";
+  // Which editor row has changed since the last draw: -2 none, -1 more than
+  // one row (or anything else), else the row.
+  mutable int changedRow_ = -2;
+  // The device bar's time as last drawn. A windowed refresh must not leave
+  // a change outside its band, so a new minute makes a keypress fast.
+  mutable char drawnTime_[8] = "";
 };
 
 }  // namespace ui

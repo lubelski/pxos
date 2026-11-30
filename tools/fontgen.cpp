@@ -62,6 +62,11 @@ const Spec kUiSpecs[] = {
     {"kBold120Digits", "Inter-Bold.ttf", 120, "0123456789:"},  // Set Time digits
     {"kBold48", "Inter-Bold.ttf", 48,
      "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"},  // Set Date fields
+    // Page "Keyboard and Memos".
+    {"kRegular26", "Inter-Regular.ttf", 26, nullptr},  // memo text
+    {"kMedium24", "Inter-Medium.ttf", 24, nullptr},    // keyboard keys
+    {"kSemiBold18", "Inter-SemiBold.ttf", 18, " #+0123=abcdefhilnprstu"},  // shift, del, 123, space, return, abc, #+= (in code order)
+    {"kBold38Question", "Inter-Bold.ttf", 38, "?"},    // the Delete alert's question icon
 };
 
 // The launcher label options: every size, weight and rasterization the Text

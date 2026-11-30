@@ -1,0 +1,30 @@
+# Typing fast: "hello world", one tap every 150 ms (each held 60 ms), while
+# a fast refresh takes 596 ms. Run by x4sim-async, where taps are read and
+# queued while the panel refreshes and every one shows in the next refresh,
+# and by x4sim, the blocking firmware default, where taps that start during
+# a refresh are merged or lost (see docs/simulator.md). sim_test.sh checks
+# the saved text from each.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos .*n=3 
+200:TAP:80,676
+0:WAIT:^ui: keyboard open cursor=0
+0:WAIT:^ui: shown screen=memo:10/10 .*n=4 
+# Times count from the WAIT above.
+300:TAP:287,556,60
+450:TAP:122,494,60
+600:TAP:428,556,60
+750:TAP:428,556,60
+900:TAP:404,494,60
+1050:TAP:217,680,60
+1200:TAP:75,494,60
+1350:TAP:404,494,60
+1500:TAP:169,494,60
+1650:TAP:428,556,60
+1800:TAP:146,556,60
+# Done, well after the last tap.
+4950:TAP:80,426,60
+0:WAIT:^ui: memo saved id=10 
+0:WAIT:^ui: shown screen=memo:10/10 .*kb=off
+0:SHOT:fast-typing.png
+0:QUIT

@@ -8,41 +8,42 @@
 200:TAP:48,760
 0:WAIT:^ui: bar slot=1 action="Menu"
 0:WAIT:^ui: menu open title=Record
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=menu refresh=fast n=4 
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=menu refresh=fast n=4 
 0:SHOT:memos-menu-record.png
 200:TAP:200,26
 0:WAIT:^ui: menu open title=Edit
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=5 
 200:TAP:240,650
 0:WAIT:^ui: close overlay=menu why=tap_outside
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=fast n=6 
-# An item not built yet: the menu closes onto its alert.
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=6 
+# An item not built yet (Edit > Undo): the menu closes onto its alert.
 200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=7 
-200:TAP:100,150
-0:WAIT:^ui: menu item="Delete Memo…"
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=alert refresh=fast n=8 
-0:SHOT:alert-delete-memo.png
+200:TAP:200,26
+0:WAIT:^ui: menu open title=Edit
+200:TAP:200,90
+0:WAIT:^ui: menu item="Undo"
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=alert refresh=fast n=9 
 200:TAP:110,660
 0:WAIT:^ui: close overlay=alert why=done
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=fast n=9 
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=10 
 # The Menu slot again closes the bar.
 200:TAP:48,760
-0:WAIT:^ui: shown .*overlay=menu refresh=fast n=10 
+0:WAIT:^ui: shown .*overlay=menu refresh=fast n=11 
 200:TAP:48,760
 0:WAIT:^ui: close overlay=menu why=menu_button
-0:WAIT:^ui: shown .*overlay=none refresh=fast n=11 
+0:WAIT:^ui: shown .*overlay=none refresh=fast n=12 
 # Home leaves the app: a full refresh. On the launcher, the title tab opens
 # the bar, Options > Preferences.
 200:HOME
-0:WAIT:^ui: shown screen=launcher .*refresh=full n=12 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=13 
 200:TAP:30,20
 0:WAIT:^ui: menu open title=App
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=menu refresh=fast n=13 
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=menu refresh=fast n=14 
 0:SHOT:launcher-menu-app.png
 200:TAP:150,26
 0:WAIT:^ui: menu open title=Options
 200:TAP:180,90
 0:WAIT:^ui: menu item="Preferences"
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=15 
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=16 
 0:QUIT

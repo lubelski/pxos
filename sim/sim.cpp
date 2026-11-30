@@ -5,7 +5,11 @@
 // saves what the simulated glass shows as PNG. No window, no SDL, no device.
 //
 // Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
-//              [--wait-timeout-ms N] [--max-ms N]
+//              [--wait-timeout-ms N] [--max-ms N] [--flash-dir DIR]
+//
+// --flash-dir keeps the simulated littlefs partition in DIR, so a second
+// run with the same DIR starts with what the first wrote (a restart). The
+// default keeps it in memory: every run is a first run.
 //
 // Script steps follow crosspoint-simulator's CROSSPOINT_SIM_INPUT_SCRIPT
 // grammar, `<ms>:<action>` separated by `;` or newlines (`#` starts a
@@ -76,7 +80,9 @@ std::vector<uint8_t> glass;  // what the panel shows after the last 1-bit refres
 // After a 4-level pass the glass is these planes instead (glassGray).
 bool glassGray = false;
 std::vector<uint8_t> glassLsb, glassMsb, pendingLsb, pendingMsb;
-uint32_t fullRefreshes = 0, fastRefreshes = 0, grayPasses = 0;
+uint32_t fullRefreshes = 0, fastRefreshes = 0, grayPasses = 0, windowRefreshes = 0, asyncRefreshes = 0;
+uint32_t busyUntil = 0;  // an async refresh runs until this time
+std::string flashFolder;
 
 struct LogLine {
   uint32_t t;
@@ -102,6 +108,7 @@ void portraitToRaw(int px, int py, uint16_t& rawX, uint16_t& rawY) {
 }  // namespace
 
 uint32_t now() { return clockMs; }
+const std::string& flashDir() { return flashFolder; }
 void advance(uint32_t ms) { clockMs += ms; }
 
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
@@ -133,7 +140,42 @@ uint8_t* frameBuffer() { return framebuffer.data(); }
 // How long displayBuffer() blocked on the one hardware unit (UC8279), from
 // the 2026-11-29 touch probe log: 1612 ms for the boot full refresh, 596 ms
 // for each fast refresh. Half refresh was not measured; it is not used.
+// Not measured on hardware: the windowed refresh of a 480 x 56 band is
+// modeled as long as a fast refresh until the refresh probe reports.
+constexpr uint32_t kWindowRefreshMs = 596;
+
+uint32_t refreshMs(int mode) { return mode == EInkDisplay::FULL_REFRESH ? 1612 : 596; }
+
+void waitRefresh() {
+  if (clockMs < busyUntil) advance(busyUntil - clockMs);
+}
+
+bool refreshBusy() { return clockMs < busyUntil; }
+
+void onRefreshAsync(int mode) {
+  waitRefresh();
+  glass = framebuffer;
+  glassGray = false;
+  ++asyncRefreshes;
+  if (mode == EInkDisplay::FULL_REFRESH) {
+    ++fullRefreshes;
+  } else {
+    ++fastRefreshes;
+  }
+  busyUntil = clockMs + refreshMs(mode);
+}
+
+void onWindowRefresh(int x, int y, int w, int h) {
+  waitRefresh();
+  const int wb = (BoardConfig::ACTIVE.displayWidth + 7) / 8;
+  for (int row = y; row < y + h; ++row)
+    for (int b = x / 8; b < (x + w) / 8; ++b) glass[static_cast<size_t>(row) * wb + b] = framebuffer[static_cast<size_t>(row) * wb + b];
+  ++windowRefreshes;
+  advance(kWindowRefreshMs);
+}
+
 void onRefresh(int mode) {
+  waitRefresh();
   glass = framebuffer;
   glassGray = false;
   if (mode == EInkDisplay::FULL_REFRESH) {
@@ -187,6 +229,12 @@ void EInkDisplay::begin() {
 }
 uint8_t* EInkDisplay::getFrameBuffer() const { return sim::frameBuffer(); }
 void EInkDisplay::displayBuffer(RefreshMode mode, bool) { sim::onRefresh(mode); }
+void EInkDisplay::displayBufferAsync(RefreshMode mode) { sim::onRefreshAsync(mode); }
+bool EInkDisplay::refreshBusy() { return sim::refreshBusy(); }
+void EInkDisplay::waitRefreshComplete() { sim::waitRefresh(); }
+void EInkDisplay::displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool) {
+  sim::onWindowRefresh(x, y, w, h);
+}
 bool EInkDisplay::displayGrayscaleBase(freeink::GrayscaleMode mode, RefreshMode fallback, bool) {
   if (mode != freeink::GrayscaleMode::Absolute) return false;
   sim::onRefresh(fallback);  // the 1-bit base
@@ -412,6 +460,8 @@ int main(int argc, char** argv) {
       std::stringstream b;
       b << f.rdbuf();
       script = b.str();
+    } else if (a == "--flash-dir") {
+      sim::flashFolder = next();
     } else if (a == "--touch-truth") {
       const std::string code = next();
       if (!parseTruth(code)) fail(2, "touch truth must be like S-Y: " + code);
@@ -483,12 +533,13 @@ int main(int argc, char** argv) {
           break;
         case Action::Quit:
           std::fflush(stdout);
-          if (sim::grayPasses) {
-            std::fprintf(stderr, "sim: t=%u quit full_refreshes=%u fast_refreshes=%u gray_passes=%u\n", sim::clockMs,
-                         sim::fullRefreshes, sim::fastRefreshes, sim::grayPasses);
-          } else {
-            std::fprintf(stderr, "sim: t=%u quit full_refreshes=%u fast_refreshes=%u\n", sim::clockMs,
-                         sim::fullRefreshes, sim::fastRefreshes);
+          {
+            std::string extra;
+            if (sim::grayPasses) extra += " gray_passes=" + std::to_string(sim::grayPasses);
+            if (sim::windowRefreshes) extra += " window_refreshes=" + std::to_string(sim::windowRefreshes);
+            if (sim::asyncRefreshes) extra += " async_refreshes=" + std::to_string(sim::asyncRefreshes);
+            std::fprintf(stderr, "sim: t=%u quit full_refreshes=%u fast_refreshes=%u%s\n", sim::clockMs,
+                         sim::fullRefreshes, sim::fastRefreshes, extra.c_str());
           }
           return 0;
         case Action::Wait:

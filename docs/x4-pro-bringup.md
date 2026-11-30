@@ -251,10 +251,19 @@ two matching backups, and the partition table all checked out.
 ### Why step 5 is the low-risk path
 
 Step 5 writes 2 regions: one 4 KB otadata sector at 0xF000 that is erased on
-the device, and about 410 KB at the start of `app1`, which looks unused.
-Nothing the stock firmware uses is written. The bootloader at 0x0, the
-partition table, NVS, the stock otadata entry at 0xE000, the stock app in
-`app0`, littlefs, and coredump all stay as the backup has them.
+the device, and the app at the start of `app1`, which looks unused.
+Nothing the stock firmware uses is written by the flashing itself. The
+bootloader at 0x0, the partition table, NVS, the stock otadata entry at
+0xE000, the stock app in `app0`, littlefs, and coredump all stay as the
+backup has them until the organizer runs.
+
+The organizer, once running, writes two of them: NVS when a setting
+changes, and the littlefs partition (0xFD0000, 80 KB) for Memos. At its
+first boot it mounts littlefs as it is; if that fails, it formats the
+partition, erasing whatever the stock firmware kept there, and nothing
+outside it. See "Storage" in [memos.md](memos.md#storage). After that,
+step 6's comparison will show littlefs changed too, and step 7 restores
+it from the backup (0xFD0000, 0x14000 bytes) like NVS.
 
 - The app image is the same file whichever slot it is in. The bootloader maps
   the slot it boots into the app's address space, which is how OTA updates

@@ -13,7 +13,8 @@ c++ $FLAGS -o "$OUT/test_probe" test/host/test_probe.cpp src/probe/render.cpp
 c++ $FLAGS -o "$OUT/test_refresh_probe" test/host/test_refresh_probe.cpp src/refresh_probe/refresh_probe.cpp \
   src/probe/render.cpp
 c++ $FLAGS -o "$OUT/test_ui" test/host/test_ui.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
-  src/ui/fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp
+  src/ui/fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/records.cpp src/ui/memos.cpp \
+  src/ui/text.cpp src/ui/keyboard.cpp
 if [ $# -gt 0 ]; then mkdir -p "$1"; fi
 echo "test_probe:"
 "$OUT/test_probe" "$@"

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 namespace sim {
 
@@ -17,9 +18,21 @@ bool homeAt(uint32_t t);
 // Bit mask of the side buttons held at time t (bit = InputManager BTN_*).
 uint8_t buttonsAt(uint32_t t);
 
+// The folder behind the simulated littlefs partition (--flash-dir), or
+// empty to keep it in memory for one run.
+const std::string& flashDir();
+
 // Called by the display stand-in.
 uint8_t* frameBuffer();
 void onRefresh(int mode);
+// An async refresh: the glass changes now, and the panel is busy for the
+// refresh's time while the virtual clock runs on.
+void onRefreshAsync(int mode);
+bool refreshBusy();
+// Advances the clock to the end of a pending async refresh.
+void waitRefresh();
+// A windowed refresh of panel rectangle (x, y, w, h), x and w multiples of 8.
+void onWindowRefresh(int x, int y, int w, int h);
 // A 4-level pass: the planes FreeInk's absolute mode takes, then the gray
 // waveform. The glass shows the planes until the next 1-bit refresh.
 void onGrayPlanes(const uint8_t* lsb, const uint8_t* msb);

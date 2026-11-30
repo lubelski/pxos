@@ -27,7 +27,7 @@
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=12 
 200:TAP:240,650
 0:WAIT:^ui: close overlay=menu why=tap_outside
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none refresh=full n=13 
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=full n=13 
 0:SHOT:memos-after-fifth-close.png
 # The count starts again: the next close is fast.
 200:TAP:48,760
