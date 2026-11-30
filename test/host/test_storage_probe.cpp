@@ -301,7 +301,7 @@ void test_timing() {
       CHECK(contains(env.lines, step));
     CHECK(countPrefix(env.lines, "sprobe: summary vol=") == 1);
     CHECK(contains(env.lines, "sprobe: summary vol=") && contains(env.lines, " n=100 ok=1 "));
-    for (const std::string& l : env.lines) CHECK(l.rfind("sprobe: ", 0) == 0 && l.size() < 320);
+    for (const std::string& l : env.lines) CHECK(l.rfind("sprobe: ", 0) == 0 && l.size() < 400);
   }
   // A file that reads back wrong is counted, and the run still cleans up.
   {
@@ -744,6 +744,18 @@ void test_fat_check() {
     }
   }
   TestEnv env;
+  {
+    // The longest line a big card can give still fits the log buffer whole.
+    FatReport big;
+    big.result = "ok";
+    big.fs = "FAT32";
+    big.volumeLba = big.clusterBytes = big.clusters = big.used = big.free = big.bad = big.invalid = 4000000000u;
+    big.referenced = big.lost = big.lostChains = big.crossLinked = big.badChains = big.sizeMismatch = 4000000000u;
+    big.files = big.dirs = big.fatCopyDiffSectors = big.sectorsRead = big.ms = 4000000000u;
+    big.fsinfoFree = 4000000000;
+    logFatReport(big, env);
+    CHECK(env.lines.back().size() < 511 && env.lines.back().find(" ms=4000000000") != std::string::npos);
+  }
   {
     FatImage im(storage::FsType::Fat16, 20000);
     im.failReads = true;

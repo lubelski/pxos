@@ -151,7 +151,7 @@ bool relativePathOk(const char* rel) {
 }
 
 void logf(Env& env, const char* fmt, ...) {
-  char line[320];
+  char line[512];
   va_list ap;
   va_start(ap, fmt);
   std::vsnprintf(line, sizeof(line), fmt, ap);

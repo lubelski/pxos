@@ -840,7 +840,7 @@ organizer: 43,472 and 874,048, as before.
 Verified offline on this branch:
 
 - `./scripts/host_test.sh`: every test passes with ASan and UBSan,
-  including the new `test_storage_probe` (16,895 checks): the record
+  including the new `test_storage_probe` (16,896 checks): the record
   format against every cut of a record; the timing steps and their failure
   paths; the crash check against model volumes in a littlefs style and a
   FAT style that lose power at each call of a save, then the repair;
