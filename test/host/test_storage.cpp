@@ -4,15 +4,20 @@
 // lines, and the two rules for the owner's card: nothing is formatted
 // (CardDriver has no call for it) and nothing is written outside the
 // project's folder (counted by the model, and checked in every case here).
+// Also the check's time limit, and the internal flash's mount policy
+// (src/storage/data_mount.cpp) against a model partition: a partition is
+// formatted only when every byte of it is 0xFF.
 //
 // Build and run: scripts/host_test.sh
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include "../../src/storage/card.h"
+#include "../../src/storage/data_mount.h"
 #include "fake_card.h"
 
 using namespace storage;
@@ -151,7 +156,7 @@ void test_check_each_card() {
     CHECK(lines.size() == 1);
     CHECK(lines[0] ==
           "ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=30425 free_mb=29196 root_entries=3 mount_ms=273 "
-          "card_mb=30436 attempts=1 err=0x0");
+          "card_mb=30436 attempts=1 err=0x0 gave_up=none");
   }
   {
     FakeCard c(Mode::None);
@@ -164,6 +169,9 @@ void test_check_each_card() {
     CHECK(!c.started);  // the slot is released and powered off
     checkReadOnly(c);
     CHECK(lines.size() == 1 && lines[0].rfind("ui: sd present=0 mount=fail reason=no_card fs=none ", 0) == 0);
+    CHECK(std::strcmp(s.gaveUp, "attempts") == 0);
+    CHECK(lines[0].find(" attempts=4 err=0x0 gave_up=attempts") != std::string::npos);
+    CHECK(s.checkMs < kCheckLimitMs);
   }
   {
     FakeCard c(Mode::ExFat);
@@ -340,12 +348,204 @@ void test_formats() {
 
 }  // namespace
 
+// The check gives up at kCheckLimitMs whatever the card does, and says so.
+void test_check_time_limit() {
+  {
+    // A card that never finishes initializing: one attempt takes 1.7 s, and
+    // a second would start with less than kAttemptMinMs left.
+    FakeCard c(Mode::Stall);
+    Card card(c, collect);
+    lines.clear();
+    const CardStatus& s = card.check();
+    CHECK(!s.present && !s.mounted);
+    CHECK(std::strcmp(s.reason, "no_card") == 0);
+    CHECK(std::strcmp(s.gaveUp, "time") == 0);
+    CHECK(s.attempts == 1);
+    CHECK(s.checkMs <= kCheckLimitMs);
+    CHECK(!c.deadlineSet);  // cleared for Test card's own reads and writes
+    CHECK(!c.started);
+    CHECK(lines.size() == 1 && lines[0].find(" gave_up=time") != std::string::npos);
+    checkReadOnly(c);
+  }
+  {
+    // Mounted, but counting the free space would take 5 s: cut at the limit,
+    // the card stays mounted, and its size is not known yet.
+    FakeCard c(Mode::SlowFat);
+    Card card(c, collect);
+    lines.clear();
+    const CardStatus& s = card.check();
+    CHECK(s.present && s.mounted);
+    CHECK(std::strcmp(s.reason, "none") == 0);
+    CHECK(std::strcmp(s.gaveUp, "time") == 0);
+    CHECK(s.sizeBytes == 0 && s.freeBytes == 0 && s.rootEntries == -1);
+    CHECK(s.checkMs == kCheckLimitMs);
+    CHECK(s.error == 0x107);
+    CHECK(c.mounted && !c.deadlineSet);
+    checkReadOnly(c);
+    // Test card runs without the limit, and counts the space afterwards.
+    const CardTest& t = card.test();
+    CHECK(t.pass);
+    CHECK(card.status().sizeBytes > 0);
+    CHECK(c.outsideCalls == 0);
+  }
+  // Every other model card finishes well inside the limit, without giving up
+  // for time.
+  for (const Mode m : {Mode::Fat32, Mode::ExFat, Mode::None, Mode::ReadFail, Mode::WriteFail, Mode::Blank}) {
+    FakeCard c(m);
+    Card card(c, collect);
+    const CardStatus& s = card.check();
+    CHECK(s.checkMs < kCheckLimitMs);
+    CHECK(std::strcmp(s.gaveUp, "time") != 0);
+    CHECK(!c.cut);
+  }
+}
+
+// A model data partition: raw bytes, and a filesystem that mounts or not.
+struct FakePartition : DataPartition {
+  bool present = true;
+  std::vector<uint8_t> bytes = std::vector<uint8_t>(64 * 1024 + 100, 0xFF);  // not a whole number of chunks
+  bool hasFs = false;     // mount() succeeds
+  bool readFails = false;
+  uint32_t readFailAt = 0;
+  bool formatFails = false;
+  int mounts = 0, formats = 0, reads = 0;
+  uint32_t clock = 0;
+
+  bool found() override { return present; }
+  uint32_t size() override { return static_cast<uint32_t>(bytes.size()); }
+  bool read(uint32_t off, uint8_t* out, size_t len) override {
+    ++reads;
+    clock += 1;
+    if (readFails && off + len > readFailAt) return false;
+    if (off + len > bytes.size()) return false;
+    std::memcpy(out, bytes.data() + off, len);
+    return true;
+  }
+  bool mount() override {
+    ++mounts;
+    return hasFs;
+  }
+  bool formatAndMount() override {
+    ++formats;
+    if (formatFails) return false;
+    // A format only ever happens on erased flash.
+    CHECK(std::all_of(bytes.begin(), bytes.end(), [](uint8_t b) { return b == 0xFF; }));
+    bytes[0] = 0x00;
+    hasFs = true;
+    return true;
+  }
+  uint32_t nowMs() override { return clock; }
+};
+
+bool logged(const std::string& prefix) {
+  for (const std::string& l : lines)
+    if (l.rfind(prefix, 0) == 0) return true;
+  return false;
+}
+
+void test_data_mount_policy() {
+  {
+    // A filesystem that mounts is used as it is: nothing read, nothing formatted.
+    FakePartition p;
+    p.hasFs = true;
+    p.bytes[0] = 0x12;
+    lines.clear();
+    const DataMountResult r = mountData(p, collect);
+    CHECK(r.mounted && !r.formatted && !r.scanned);
+    CHECK(std::strcmp(r.reason, "none") == 0);
+    CHECK(p.formats == 0 && p.reads == 0);
+    CHECK(lines.empty());
+    CHECK(!r.unreadable());
+  }
+  {
+    // Erased flash: every byte read, then formatted and mounted, and logged.
+    FakePartition p;
+    lines.clear();
+    const DataMountResult r = mountData(p, collect);
+    CHECK(r.mounted && r.formatted && r.scanned);
+    CHECK(std::strcmp(r.reason, "formatted_blank") == 0);
+    CHECK(r.scannedBytes == p.size());
+    CHECK(p.formats == 1);
+    CHECK(logged("ui: storage blank_check blank=1 read_ok=1 scanned=65636 size=65636 first_data=0x0 "));
+    CHECK(logged("ui: storage formatted reason=blank"));
+    CHECK(!r.unreadable());
+    // The next boot mounts what that made, as it is.
+    lines.clear();
+    const DataMountResult again = mountData(p, collect);
+    CHECK(again.mounted && !again.formatted && p.formats == 1);
+  }
+  // One byte that is not 0xFF anywhere, even the very last, keeps it from
+  // being formatted.
+  for (const uint32_t at : {0u, 1u, 4095u, 4096u, 40000u, 65635u}) {
+    FakePartition p;
+    p.bytes[at] = 0xFE;
+    lines.clear();
+    const DataMountResult r = mountData(p, collect);
+    CHECK(!r.mounted && !r.formatted && r.scanned);
+    CHECK(std::strcmp(r.reason, "not_blank") == 0);
+    CHECK(r.firstData == at);
+    CHECK(p.formats == 0);
+    CHECK(r.unreadable());
+    char want[64];
+    std::snprintf(want, sizeof(want), " first_data=0x%x ", at);
+    CHECK(lines.size() == 2 && lines[0].find(want) != std::string::npos && lines[0].find(" blank=0 ") != std::string::npos);
+    CHECK(lines[1] == "ui: storage not_formatted reason=not_blank");
+    // It stops reading at the chunk that held the byte.
+    CHECK(r.scannedBytes == std::min<uint32_t>(p.size(), (at / kBlankScanChunk + 1) * kBlankScanChunk));
+  }
+  {
+    // A read error part way: not known to be blank, so not formatted.
+    FakePartition p;
+    p.readFails = true;
+    p.readFailAt = 20000;
+    lines.clear();
+    const DataMountResult r = mountData(p, collect);
+    CHECK(!r.mounted && !r.formatted);
+    CHECK(std::strcmp(r.reason, "read_failed") == 0);
+    CHECK(p.formats == 0 && r.unreadable());
+    CHECK(logged("ui: storage blank_check blank=0 read_ok=0 "));
+    CHECK(logged("ui: storage not_formatted reason=read_failed"));
+  }
+  {
+    // No such partition in the table (an old table): nothing to read or write.
+    FakePartition p;
+    p.present = false;
+    lines.clear();
+    const DataMountResult r = mountData(p, collect);
+    CHECK(!r.mounted && std::strcmp(r.reason, "no_partition") == 0);
+    CHECK(p.mounts == 0 && p.reads == 0 && p.formats == 0);
+    CHECK(lines.size() == 1 && lines[0] == "ui: storage not_formatted reason=no_partition");
+  }
+  {
+    // Blank, but the format fails.
+    FakePartition p;
+    p.formatFails = true;
+    lines.clear();
+    const DataMountResult r = mountData(p, collect);
+    CHECK(!r.mounted && std::strcmp(r.reason, "format_failed") == 0 && r.unreadable());
+    CHECK(logged("ui: storage not_formatted reason=format_failed"));
+  }
+  {
+    // A filesystem that once mounted and is now damaged is not blank: the
+    // superblock's bytes are still there. Left alone.
+    FakePartition p;
+    p.hasFs = true;
+    p.bytes[0] = 0x00;
+    CHECK(mountData(p, collect).mounted);
+    p.hasFs = false;  // damaged
+    const DataMountResult r = mountData(p, collect);
+    CHECK(!r.mounted && std::strcmp(r.reason, "not_blank") == 0 && p.formats == 0);
+  }
+}
+
 int main() {
   test_paths();
   test_boot_sectors();
   test_check_each_card();
   test_card_test();
   test_formats();
+  test_check_time_limit();
+  test_data_mount_policy();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

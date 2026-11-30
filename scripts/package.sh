@@ -1,5 +1,7 @@
 #!/bin/sh
-# Copy the built images to dist/ with their flash offsets and SHA-256 sums.
+# Copy the built images to dist/ with their flash offsets and SHA-256 sums,
+# and make the otadata and erase images the flashing procedure writes
+# (docs/x4-pro-bringup.md, "Moving to the organizer's layout").
 # Reads files only. Never talks to a device.
 set -eu
 cd "$(dirname "$0")/.."
@@ -26,16 +28,56 @@ for part in "0x8000 partitions.bin" "0xe000 boot_app0.bin" "0x10000 firmware.bin
   fi
 done
 
-# otadata sector that boots app1 (ota_1) on the X4 Pro as found on
-# 2026-11-29: stock entry seq 1 in the first sector, second sector erased.
-# Written to 0xf000 only, so the stock entry at 0xe000 is never rewritten.
 PY=.pio-core/penv/bin/python
+
+# The layout this package is for (partitions.csv). Every offset below is
+# checked against the built table, so a table change cannot leave the
+# manifest's addresses behind.
+"$PY" "$TOOLS/gen_esp32part.py" "$OUT/partitions.bin" > "$OUT/partitions.txt" 2>/dev/null
+field() { awk -F, -v n="$1" -v c="$2" '$1 == n { print $c }' "$OUT/partitions.txt"; }
+want() {  # want NAME OFFSET SIZE
+  if [ "$(field "$1" 4)" != "$2" ] || [ "$(field "$1" 5)" != "$3" ]; then
+    echo "partitions.bin: $1 is at $(field "$1" 4) size $(field "$1" 5), expected $2 size $3" >&2
+    exit 1
+  fi
+}
+want nvs 0x9000 20K
+want otadata 0xe000 8K
+want app0 0x10000 2M
+want app1 0x210000 2M
+want data 0x410000 12112K
+want coredump 0xfe4000 112K
+APP_MAX=$((0x200000))
+APP_BYTES=$(($(wc -c < "$OUT/firmware.bin")))
+if [ "$APP_BYTES" -gt "$APP_MAX" ]; then
+  echo "firmware.bin is $APP_BYTES bytes, more than app0's $APP_MAX" >&2
+  exit 1
+fi
+
+# otadata for the move: both sectors written at once, seq 1 (boots app0,
+# ota_0) in the first and the second erased. The same state the stock
+# device was found in, so nothing left in otadata from the OEM layout
+# survives the move.
 "$PY" -I scripts/test_make_otadata.py -q > /dev/null
+"$PY" -I scripts/make_otadata.py --target ota_0 --assume-erased --full \
+  -o "$OUT/otadata-ota0.bin" > "$OUT/otadata-ota0.txt"
+# The second sector alone, seq 2: boots app1 (ota_1), for a probe build
+# flashed there. Writing otadata-ota0.bin at 0xe000 goes back to app0.
+"$PY" -I scripts/make_otadata.py --target ota_1 --assume-active 0:1 \
+  -o "$OUT/otadata-ota1-sector1.bin" > "$OUT/otadata-ota1.txt"
+
+# Erased flash for app1 and the data partition, 0x210000 to 0xfe3fff. The
+# move writes it, so the data partition reads as blank (all 0xFF) at the
+# organizer's first boot and is formatted then (src/storage/data_mount.h),
+# and nothing of the OEM layout's app images stays in app1. The flasher
+# stub cannot run on this unit, and esptool's erase-region needs it, so
+# the erase is a write of 0xFF bytes. It compresses to almost nothing.
+ERASE_OFFSET=$((0x210000))
+ERASE_BYTES=$((0xfe4000 - 0x210000))
+"$PY" -I -c "import sys; sys.stdout.buffer.write(b'\xff' * $ERASE_BYTES)" > "$OUT/erased-app1-and-data.bin"
 
 # Probe host tests; also renders each probe screen as a portrait PNG.
 ./scripts/host_test.sh "$OUT/screens" > "$OUT/host-tests.txt"
-"$PY" -I scripts/make_otadata.py --target ota_1 --assume-active 0:1 \
-  -o "$OUT/otadata-ota1-sector1.bin" > "$OUT/otadata-ota1.txt"
 
 {
   echo "x4-pro-organizer firmware: the organizer (launcher and Preferences), env x4pro"
@@ -43,25 +85,40 @@ PY=.pio-core/penv/bin/python
   echo "source commit: $(git rev-parse HEAD)$(git diff --quiet HEAD -- . ':!dist' || echo ' (dirty)')"
   echo "freeink-sdk:   $(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' third_party/freeink-sdk/VENDORED.md) (vendored)"
   echo "chip: esp32s3, flash 16MB, mode dio"
+  echo "app: $APP_BYTES bytes of app0's $APP_MAX"
   echo "host tests: $(tail -n 1 "$OUT/host-tests.txt")"
   echo
-  echo "To flash (keeps the stock bootloader, table, NVS, and stock app0):"
-  echo "0x7f0000  firmware.bin               (app1 / ota_1)"
-  echo "0xf000    otadata-ota1-sector1.bin   (second otadata sector: boots ota_1)"
+  echo "The organizer's layout (partitions.csv). The procedure, with the backup"
+  echo "first, is docs/x4-pro-bringup.md, \"Moving to the organizer's layout\"."
+  echo
+  echo "Moving a device to this layout, one write-flash. Keeps the bootloader"
+  echo "(0x0), NVS (0x9000) and coredump (0xfe4000):"
+  echo "0x8000    partitions.bin             (this partition table)"
+  echo "0xe000    otadata-ota0.bin           (8 KB: boots app0, second sector erased)"
+  echo "0x10000   firmware.bin               (app0 / ota_0)"
+  echo "0x210000  erased-app1-and-data.bin   ($ERASE_BYTES bytes of 0xff: app1 and data)"
+  echo
+  echo "On this layout already, an update of the organizer is the app alone:"
+  echo "0x10000   firmware.bin"
+  echo
+  echo "A probe build (scripts/build_*_probe.sh) runs from app1, and back:"
+  echo "0x210000  <probe>/firmware.bin"
+  echo "0xf000    otadata-ota1-sector1.bin   (second otadata sector: boots app1)"
+  echo "0xe000    otadata-ota0.bin           (both sectors: boots app0 again)"
   echo
   echo "otadata generator output:"
-  sed 's/^/  /' "$OUT/otadata-ota1.txt" | grep -v '^  write:'
+  sed 's/^/  /' "$OUT/otadata-ota0.txt" "$OUT/otadata-ota1.txt" | grep -v '^  write:'
   echo
-  echo "Not for this device. Each one overwrites the stock app0 selection or image:"
-  echo "0x0       bootloader.bin"
-  echo "0x8000    partitions.bin"
-  echo "0xe000    boot_app0.bin   (otadata: boots ota_0)"
-  echo "0x0       firmware.factory.bin  (bootloader, table, boot_app0, firmware at 0x10000)"
+  echo "Not for this device:"
+  echo "0x0       bootloader.bin         (the stock bootloader stays; see the procedure)"
+  echo "0xe000    boot_app0.bin          (Arduino's otadata; otadata-ota0.bin replaces it)"
+  echo "0x0       firmware.factory.bin   (bootloader, table, boot_app0, firmware at 0x10000)"
+  echo "0x7f0000  anything               (the OEM layout's app1: now inside the data partition)"
   echo
   echo "partition table in partitions.bin:"
-  .pio-core/penv/bin/python "$TOOLS/gen_esp32part.py" "$OUT/partitions.bin" 2>/dev/null
+  cat "$OUT/partitions.txt"
 } > "$OUT/MANIFEST.txt"
 
-(cd "$OUT" && shasum -a 256 bootloader.bin partitions.bin boot_app0.bin firmware.bin \
-  otadata-ota1-sector1.bin firmware.factory.bin firmware.elf > SHA256SUMS)
+(cd "$OUT" && shasum -a 256 bootloader.bin partitions.bin boot_app0.bin firmware.bin otadata-ota0.bin \
+  otadata-ota1-sector1.bin erased-app1-and-data.bin firmware.factory.bin firmware.elf > SHA256SUMS)
 cat "$OUT/MANIFEST.txt" "$OUT/SHA256SUMS"

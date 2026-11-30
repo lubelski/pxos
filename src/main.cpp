@@ -4,8 +4,10 @@
 // the two side buttons, queues them, feeds them to ui::App, draws the App
 // into a portrait tone buffer, presents that to the panel in the render mode
 // chosen in ui/config.h, keeps Preferences in NVS, keeps memos as files in
-// the flash's littlefs partition, and checks the microSD card at boot
-// (storage/card.h; memos stay in flash).
+// the flash's data partition (littlefs, mounted under the policy in
+// storage/data_mount.h: never formatted unless blank), checks the microSD
+// card at boot within a time limit (storage/card.h; memos stay in flash),
+// and restarts the device when Preferences > Storage asks.
 //
 // Touch goes through FreeInk's InputManager with the SDK's own X4 Pro profile
 // (S-Y), which gives panel coordinates; probe::panelToPortrait turns them
@@ -23,8 +25,13 @@
 
 #include <x4_build_id.h>  // X4_BUILD_ID: generated at build time, "sim" in the simulator
 
+#include "esp_ota_ops.h"
+#include "esp_partition.h"
+#include "esp_system.h"
+
 #include "probe/geometry.h"
 #include "storage/card.h"
+#include "storage/data_mount.h"
 #include "storage/sdmmc_card.h"
 #include "ui/app.h"
 #include "ui/config.h"
@@ -62,9 +69,9 @@ Preferences nvs;
 
 constexpr const char* kNvsNamespace = "organizer";
 constexpr const char* kNvsSettingsKey = "settings";
-// The OEM table's last data partition (partitions.csv), mounted for files.
-constexpr const char* kFsPartition = "littlefs";
-constexpr const char* kFsBase = "/littlefs";
+// The data partition (partitions.csv), mounted for files.
+constexpr const char* kFsPartition = "data";
+constexpr const char* kFsBase = "/data";
 constexpr const char* kMemoDir = "/memos";
 constexpr uint32_t kPollMs = 5;
 constexpr uint32_t kHeartbeatMs = 10000;
@@ -175,21 +182,64 @@ class LittleFsRecordStore : public ui::RecordStore {
 };
 LittleFsRecordStore memoStore;
 
-// Mounts the littlefs partition. If it does not mount (nothing valid there),
-// formats it, which erases that partition and nothing else, and mounts again.
-void mountStorage() {
-  bool ok = LittleFS.begin(false, kFsBase, 4, kFsPartition);
-  bool formatted = false;
-  if (!ok) {
-    formatted = LittleFS.format();
-    ok = formatted && LittleFS.begin(false, kFsBase, 4, kFsPartition);
+// The data partition as the mount policy sees it: found through the
+// partition table by its label, its raw bytes read with esp_partition, and
+// its filesystem through Arduino's LittleFS, which never formats on its own
+// here (formatOnFail is false).
+class FlashDataPartition : public storage::DataPartition {
+ public:
+  const esp_partition_t* partition() {
+    if (!looked_) {
+      part_ = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_LITTLEFS, kFsPartition);
+      looked_ = true;
+    }
+    return part_;
   }
+  bool found() override { return partition() != nullptr; }
+  uint32_t size() override { return partition() ? partition()->size : 0; }
+  bool read(uint32_t offset, uint8_t* out, size_t len) override {
+    return partition() && esp_partition_read(partition(), offset, out, len) == ESP_OK;
+  }
+  bool mount() override { return LittleFS.begin(false, kFsBase, 4, kFsPartition); }
+  // LittleFS.format() formats the partition the last begin() named.
+  bool formatAndMount() override { return LittleFS.format() && LittleFS.begin(false, kFsBase, 4, kFsPartition); }
+  uint32_t nowMs() override { return millis(); }
+
+ private:
+  bool looked_ = false;
+  const esp_partition_t* part_ = nullptr;
+};
+FlashDataPartition dataPartition;
+storage::DataMountResult dataMount;
+
+// Mounts the data partition under the policy in storage/data_mount.h: as it
+// is; or, only when every byte is 0xFF, formatted; or not at all, leaving
+// it as it was. Then makes the memo folder.
+void mountStorage() {
+  dataMount = storage::mountData(dataPartition, logLine);
+  const bool ok = dataMount.mounted;
   bool dir = ok && LittleFS.exists(kMemoDir);
   if (ok && !dir) dir = LittleFS.mkdir(kMemoDir);
   memoStore.mounted = ok && dir;
-  Serial.printf("ui: storage mount=%s formatted=%d memo_dir=%d total=%u used=%u\n", ok ? "ok" : "failed",
-                formatted ? 1 : 0, dir ? 1 : 0, ok ? static_cast<unsigned>(LittleFS.totalBytes()) : 0u,
-                ok ? static_cast<unsigned>(LittleFS.usedBytes()) : 0u);
+  const esp_partition_t* p = dataPartition.partition();
+  Serial.printf("ui: storage mount=%s formatted=%d memo_dir=%d total=%u used=%u reason=%s partition=%s offset=0x%lx "
+                "size=0x%lx\n",
+                ok ? "ok" : "failed", dataMount.formatted ? 1 : 0, dir ? 1 : 0,
+                ok ? static_cast<unsigned>(LittleFS.totalBytes()) : 0u,
+                ok ? static_cast<unsigned>(LittleFS.usedBytes()) : 0u, dataMount.reason, kFsPartition,
+                static_cast<unsigned long>(p ? p->address : 0), static_cast<unsigned long>(p ? p->size : 0));
+}
+
+// Restart from Preferences > Storage: lets the last refresh finish,
+// unmounts the data partition and closes NVS, then resets the chip.
+[[noreturn]] void restartDevice() {
+  Serial.printf("ui: restart\n");
+  if (kAsyncRefresh) display.waitRefreshComplete();
+  LittleFS.end();
+  nvs.end();
+  Serial.flush();
+  delay(100);
+  esp_restart();
 }
 
 // The microSD card, checked once at boot and again by Test card in
@@ -209,6 +259,7 @@ class DeviceStorage : public ui::Storage {
     return true;
   }
   void testCard() override { ::card.test(); }
+  bool internalUnreadable() const override { return dataMount.unreadable(); }
 };
 DeviceStorage deviceStorage;
 
@@ -420,6 +471,10 @@ void setup() {
                 ui::renderModeName(ui::kRenderMode), loaded ? "loaded" : "defaults", X4_BUILD_ID);
   Serial.printf("ui: refresh async=%d driver_async=%d line_window=%d\n", kAsyncRefresh ? 1 : 0,
                 display.supportsAsyncRefresh() ? 1 : 0, kLineRefreshWindow ? 1 : 0);
+  // Which slot the bootloader started, for checking a flash.
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  Serial.printf("ui: flash app=%s app_offset=0x%lx\n", running ? running->label : "unknown",
+                static_cast<unsigned long>(running ? running->address : 0));
   show(ui::Refresh::Full);
 }
 
@@ -488,6 +543,10 @@ void loop() {
     // later is left to draw when it is free.
     applyQueued(now, true);
   }
+
+  // Restart once nothing is left to draw: the confirmed dialog's close has
+  // gone to the panel (restartDevice waits for that refresh to finish).
+  if (app->restartRequested() && !drawn.any && !stepPending) restartDevice();
 
   if (now - lastHeartbeatMs >= kHeartbeatMs) {
     lastHeartbeatMs = now;

@@ -8,7 +8,8 @@
 //   - littlefs in a scratch area at the end of app0, mounted by offset and
 //     size through esp_littlefs's VFS (probe_app.h has the range). It is
 //     refused unless the probe runs from app1 and app0 is where the OEM
-//     table puts it.
+//     table puts it, so on the organizer's layout (partitions.csv) it is
+//     always refused: the card and clock tests still run.
 //   - The card through the organizer's own driver (src/storage/): Card::check()
 //     to power and mount it, then FatFs calls on paths the driver builds and
 //     checks (sdmmcFatPath), inside /x4-pro-organizer/probe only.
@@ -85,10 +86,13 @@ class LfsVolume : public sprobe::Volume {
     const esp_partition_t* running = esp_ota_get_running_partition();
     const esp_partition_t* app0 =
         esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
-    if (!running || running->address != kApp1Offset) {
-      s.reason = "not_running_from_app1";
-    } else if (!app0 || app0->address != kApp0Offset || app0->size != kApp0Size) {
+    // The table first: on the organizer's layout (partitions.csv since the
+    // repartition) app0 is 2 MB and the scratch range lies in app1 and the
+    // data partition, so the probe refuses it there whatever slot it runs from.
+    if (!app0 || app0->address != kApp0Offset || app0->size != kApp0Size) {
       s.reason = "app0_not_as_expected";
+    } else if (!running || running->address != kApp1Offset) {
+      s.reason = "not_running_from_app1";
     } else if (app0->encrypted) {
       s.reason = "app0_encrypted";
     } else {

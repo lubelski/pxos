@@ -1,9 +1,15 @@
 # X4 Pro bring-up
 
-What the firmware assumes about the device, and how to get it onto one
-without losing the stock firmware. The coordinator has read one unit's chip,
-security state, flash, and otadata, and booted the hello-world build from
-`app1` on it (2026-11-29).
+What the firmware assumes about the device, and how to get it onto one.
+The coordinator has read one unit's chip, security state, flash, and
+otadata, and booted the hello-world build from `app1` on it (2026-11-29).
+
+Until 2026-11-29 the firmware went into the OEM partition layout, beside
+the stock firmware. From then on it has its own layout (`partitions.csv`):
+two 2 MB app slots and an 11.83 MiB data partition for the organizer's
+records, with the stock firmware gone. The move is in
+[Moving to the organizer's layout](#moving-to-the-organizers-layout). The
+earlier procedure, for the OEM layout, is kept below as history.
 
 ## What the image does
 
@@ -63,18 +69,60 @@ run on the Pro, and this image does not run on the X4.
 
 ## Image layout
 
+What `./scripts/build.sh` leaves in `dist/` (its `MANIFEST.txt` says the
+same, with the build's hashes):
+
 | Offset | File | Use on the X4 Pro |
 |---|---|---|
-| 0x7F0000 | `firmware.bin` | the app, written to `app1` |
-| 0xF000 | `otadata-ota1-sector1.bin` | second otadata sector, selects `app1` |
-| 0x0 | `bootloader.bin` | do not flash. ESP-IDF 5.5.5 bootloader. The stock one stays |
-| 0x8000 | `partitions.bin` | do not flash. Same table as the device, kept for reference |
-| 0xE000 | `boot_app0.bin` | do not flash. Arduino's otadata that selects `app0` |
-| 0x0 | `firmware.factory.bin` | do not flash. Merged image that puts the app over the stock `app0` |
+| 0x8000 | `partitions.bin` | the organizer's partition table, written once by the move |
+| 0xE000 | `otadata-ota0.bin` | both otadata sectors: seq 1 in the first (boots `app0`), the second erased. Written by the move, and to go back to `app0` after a probe |
+| 0x10000 | `firmware.bin` | the organizer, in `app0` |
+| 0x210000 | `erased-app1-and-data.bin` | 0xDD4000 bytes of 0xFF: erases `app1` and the data partition. Written once by the move |
+| 0xF000 | `otadata-ota1-sector1.bin` | the second otadata sector alone, seq 2: boots `app1`, for a probe build flashed there |
+| 0x0 | `bootloader.bin` | do not flash. ESP-IDF 5.5.5 bootloader. The stock one stays (see the move) |
+| 0xE000 | `boot_app0.bin` | do not flash. Arduino's otadata that selects `app0`, with state undefined; `otadata-ota0.bin` replaces it |
+| 0x0 | `firmware.factory.bin` | do not flash. Merged image with the bootloader |
 
-`partitions.csv` copies the OEM layout read from the device backup. It matches
-the SDK doc except that the partition at 0xFD0000 is `littlefs`, where the doc
-says `spiffs`:
+### The organizer's layout
+
+`partitions.csv`, since 2026-11-29. `nvs`, `otadata` and `coredump` keep
+the OEM offsets and sizes, so NVS (the organizer's settings and the OEM
+`hw_calib` values) and the core dump area stay where they are.
+
+| Name | Type | Offset | Size |
+|---|---|---|---|
+| nvs | data/nvs | 0x9000 | 0x5000 |
+| otadata | data/ota | 0xE000 | 0x2000 |
+| app0 | app/ota_0 | 0x10000 | 0x200000 (2 MB) |
+| app1 | app/ota_1 | 0x210000 | 0x200000 (2 MB) |
+| data | data/littlefs | 0x410000 | 0xBD4000 (11.83 MiB) |
+| coredump | data/coredump | 0xFE4000 | 0x1C000 |
+
+What it has to satisfy, and how each is checked:
+
+- **App slots on 64 KB boundaries** (the bootloader maps them through the
+  cache MMU in 64 KB pages): 0x10000 and 0x210000. `gen_esp32part.py`
+  refuses a table that breaks this, and the build runs it.
+- **Data partitions on 4 KB boundaries**, the flash's erase size:
+  0x410000 and 0xFE4000.
+- **Nothing past 16 MB:** coredump ends at 0x1000000, as before.
+- **The app fits its slot:** about 0.9 MB of 2 MB. PlatformIO checks it
+  against the table (the `Flash:` line of the build), and `package.sh`
+  checks `firmware.bin` again.
+- **The table at 0x8000 and otadata at 0xE000,** where the stock
+  bootloader reads them: it already read both there to boot this firmware
+  from the OEM `app1`. The framework's own setting is the same
+  (`CONFIG_PARTITION_TABLE_OFFSET 0x8000` in its `sdkconfig.h`).
+- **Nothing in the build assumed `app1` at 0x7F0000 or the old littlefs
+  offset** except the scripts and docs changed with this table, and the
+  storage probe, which now refuses its scratch area
+  ([storage-probe.md](storage-probe.md)). The organizer finds its data
+  partition by label (`data`) and logs where it is.
+
+### The OEM layout
+
+Read from the device backup. It matches the SDK doc except that the
+partition at 0xFD0000 is `littlefs`, where the doc says `spiffs`:
 
 | Name | Type | Offset | Size |
 |---|---|---|---|
@@ -87,9 +135,22 @@ says `spiffs`:
 
 The SDK doc says the stock device boots `app1` and that `app0` holds an unused
 image. The device says the opposite: the stock app runs from `app0`, and `app1`
-looks empty. So this app goes to `app1`, and `app0` is never written.
+looked empty. So on the OEM layout this app went to `app1`, and `app0` was
+never written by flashing.
 
 ## The otadata sector
+
+On the organizer's layout, `otadata-ota0.bin` sets both sectors at once:
+seq 1, state valid, in the first (boots `app0`), the second erased. That
+is the state the stock device was found in. A probe then goes to `app1`
+with `otadata-ota1-sector1.bin` at 0xF000, exactly as below, and writing
+`otadata-ota0.bin` again goes back to `app0`. `make_otadata.py --target
+ota_0 --assume-erased --full` makes it; `scripts/verify_otadata_idf.sh`
+reports, with ESP-IDF v5.5.1's and v5.5.5's own code, that it boots
+`ota_0`, and that with the 0xF000 sector added it boots `ota_1`.
+
+The rest of this section is how the 0xF000 sector was worked out on the
+OEM layout.
 
 The otadata partition has 2 sectors, 0xE000 and 0xF000. Each starts with one
 32-byte entry: `ota_seq`, a 20-byte label, `ota_state`, and a CRC-32 of
@@ -139,6 +200,184 @@ How the CRC was checked:
   new sector it reports sector 1, seq 2, CRC matches, boots `ota_1`, for both
   IDF v5.5.1 and master.
 
+## Moving to the organizer's layout
+
+For whoever has the device. Not executed yet. The move writes the new
+partition table, the otadata, the organizer into `app0`, and 0xFF over
+`app1` and the data partition. It keeps the bootloader at 0x0, NVS and
+coredump. The stock firmware, the OEM layout's `app1` (the organizer as it
+runs today) and the memos in the OEM `littlefs` partition are overwritten;
+the owner approved discarding them. The full backup in step 2 is what
+makes every step reversible.
+
+`ESPTOOL` below is `.pio-core/penv/bin/esptool` (5.3.0), and `GEN` is
+`.pio-core/penv/bin/python .pio-core/packages/framework-arduinoespressif32/tools/gen_esp32part.py`.
+Every command passes `--no-stub`: the flasher stub fails on this unit and
+the ROM loader works (see the historical section). The ROM loader lives in
+the chip's mask ROM, not in flash, so whatever a step leaves in flash, the
+chip can still be put into download mode over USB and written again.
+
+**Why the bootloader at 0x0 is not written.** It is not needed. The stock
+bootloader reads the partition table at 0x8000 and otadata at 0xE000,
+where the new layout keeps them, and it has booted this firmware from the
+OEM `app1` on this unit. Booting `app0` at 0x10000 is the same mechanism.
+Writing it would swap a working bootloader for one never run on this
+unit, for nothing in return, and rolling back to stock would then need it
+restored too.
+
+0. **Build from a clean tree** and check the images offline:
+   ```sh
+   rm -rf .pio/build && ./scripts/build.sh
+   cat dist/MANIFEST.txt dist/SHA256SUMS
+   $ESPTOOL --chip esp32s3 image-info dist/firmware.bin
+   ```
+   `MANIFEST.txt` lists the four writes below with the table they are for.
+   `package.sh` has already refused to package if the table's offsets
+   differ from these, or if the app is larger than 2 MB.
+
+1. **Reach download mode over USB, and confirm the chip.** Each command
+   resets the chip into the ROM loader through USB Serial/JTAG and reads
+   only:
+   ```sh
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub chip-id
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub flash-id           # 16MB
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub get-security-info  # flash encryption and secure boot off
+   ```
+   If none connects, try another cable or port, and then holding the Left
+   button (GPIO0, the boot strap) while resetting or powering on; that
+   last one is inferred from the strap pin, not tested. If download mode
+   cannot be reached, stop. If security is on, stop: these images are
+   unsigned and unencrypted.
+
+2. **Back up all 16 MB, twice, and compare.** The first read leaves the
+   chip in the ROM loader, so the organizer does not run between the two:
+   ```sh
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub --after no-reset \
+     read-flash 0 0x1000000 before-move-a.bin
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub read-flash 0 0x1000000 before-move-b.bin
+   shasum -a 256 before-move-a.bin before-move-b.bin   # must match
+   ```
+   Keep both outside this repository, with the stock backup from the first
+   bring-up. They hold device-specific data. Do not go on without two
+   matching reads.
+
+3. **Check the backup offline.** The table it holds is the OEM one, and
+   the bootloader is the stock backup's:
+   ```sh
+   dd if=before-move-a.bin of=before-table.bin bs=4096 skip=8 count=1
+   $GEN before-table.bin                                   # the OEM table above
+   dd if=before-move-a.bin bs=4096 count=8 2>/dev/null | cmp - STOCK_BACKUP_FIRST_32K && echo "bootloader as stock"
+   xxd before-table.bin | grep -m1 'ebeb'; xxd dist/partitions.bin | grep -m1 'ebeb'
+   ```
+   (`STOCK_BACKUP_FIRST_32K` is the first 0x8000 bytes of the stock
+   backup, cut the same way.) If the table is not the OEM one, stop: the
+   rollback below assumes it. The last line shows the MD5 row both tables
+   end with; if the OEM table has none, note it. The stock bootloader is
+   then believed to skip the row, not checked.
+
+4. **Write the table, the otadata and the organizer.**
+   ```sh
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub write-flash \
+     0x8000 dist/partitions.bin 0xE000 dist/otadata-ota0.bin 0x10000 dist/firmware.bin
+   ```
+   esptool checks each region's MD5 after writing ("Hash of data
+   verified.") and resets the chip. The organizer boots from `app0`. With a
+   serial log at 115200, expect:
+   ```
+   ui: storage blank_check blank=0 read_ok=1 scanned=... first_data=0x... ms=...
+   ui: storage not_formatted reason=not_blank
+   ui: storage mount=failed formatted=0 ... reason=not_blank partition=data offset=0x410000 size=0xbd4000
+   ui: boot board=xteink_x4_pro ...
+   ui: flash app=app0 app_offset=0x10000
+   ```
+   and the alert "Storage can't be read. Nothing was erased." on the
+   screen. That is right at this point: the data partition still holds the
+   OEM layout's bytes, and the firmware does not format a partition that
+   is not blank. It is the mount policy working on the device. Tap Done.
+
+5. **Erase `app1` and the data partition.**
+   ```sh
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub write-flash 0x210000 dist/erased-app1-and-data.bin
+   ```
+   14.5 MB of 0xFF. It compresses to almost nothing over USB, but the ROM
+   loader erases the whole region before writing, so expect a minute or a
+   few. esptool's erase commands need the stub, which is why this is a
+   write. It verifies the MD5 and resets.
+
+6. **Verify.** The serial log of the boot after step 5:
+   ```
+   ui: storage blank_check blank=1 read_ok=1 scanned=12402688 size=12402688 first_data=0x0 ms=...
+   ui: storage formatted reason=blank
+   ui: storage mount=ok formatted=1 memo_dir=1 total=12402688 used=... reason=formatted_blank partition=data offset=0x410000 size=0xbd4000
+   ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
+   ui: flash app=app0 app_offset=0x10000
+   ui: sd present=... gave_up=...
+   ```
+   Then Preferences > Storage shows "Memo space: ... of 11 MB". Edit a memo,
+   then Preferences > Storage > Restart… > Restart: the next boot logs
+   `formatted=0 ... reason=none`, no `blank_check` line, and the edit is
+   there. Then read back what was written and compare:
+   ```sh
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub read-flash 0x8000 0xC00 after-table.bin
+   cmp after-table.bin dist/partitions.bin && $GEN after-table.bin
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub read-flash 0xE000 0x2000 after-otadata.bin
+   cmp after-otadata.bin dist/otadata-ota0.bin
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub verify-flash 0x10000 dist/firmware.bin
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub read-flash 0 0x8000 after-boot.bin
+   dd if=before-move-a.bin bs=4096 count=8 2>/dev/null | cmp - after-boot.bin && echo "bootloader unchanged"
+   ```
+   The organizer does not write otadata: Arduino's start-up marks the app
+   valid only when its entry is pending (`esp32-hal-misc.c`, line 319 in
+   the framework), and this one is valid. So it should still match. NVS matches the backup unless a setting was
+   changed since.
+
+7. **Roll back,** if anything above goes wrong or the owner wants it.
+   - **To the state before the move** (the organizer on the OEM layout,
+     with its memos). The bootloader was never written, so everything from
+     0x8000 is enough; the whole backup at 0x0 also works:
+     ```sh
+     dd if=before-move-a.bin of=before-from-8000.bin bs=4096 skip=8
+     $ESPTOOL --chip esp32s3 --port PORT --no-stub write-flash 0x8000 before-from-8000.bin
+     ```
+     If step 5 has not run, two small writes are enough: the OEM table and
+     otadata boot the OEM `app1` at 0x7F0000, which still holds the
+     organizer (only the stock `app0` was written over):
+     ```sh
+     dd if=before-move-a.bin of=before-table-page.bin bs=4096 skip=8 count=1
+     dd if=before-move-a.bin of=before-otadata.bin bs=4096 skip=14 count=2
+     $ESPTOOL --chip esp32s3 --port PORT --no-stub write-flash 0x8000 before-table-page.bin 0xE000 before-otadata.bin
+     ```
+   - **To the stock firmware.** The stock backup's first 0x10000 bytes
+     (bootloader, OEM table, NVS, otadata selecting `app0`) and its `app0`:
+     ```sh
+     dd if=STOCK_BACKUP of=stock-head.bin bs=4096 count=16
+     dd if=STOCK_BACKUP of=stock-app0.bin bs=4096 skip=16 count=$((0x7E0000 / 4096))
+     $ESPTOOL --chip esp32s3 --port PORT --no-stub write-flash 0x0 stock-head.bin 0x10000 stock-app0.bin
+     ```
+     That boots the stock app; `app1` and the OEM `littlefs` area still
+     hold what the organizer left. For flash exactly as found, write the
+     whole stock backup at 0x0. Each is slow over the ROM loader.
+
+### What can go wrong, step by step
+
+| Step | What can go wrong | What to do |
+|---|---|---|
+| 1 | No port appears, or esptool cannot connect | Another cable or port; the Left button held through a reset (untested). If it still fails, stop: nothing has been written. |
+| 2 | The two reads differ, or a read stops | Read again. Do not go on without two matching reads. |
+| 3 | The table is not the OEM one, or the bootloader differs from the stock backup | Stop and find out what changed. Nothing has been written. |
+| 4 | The write stops part way (USB drops, timeout) | Run step 4 again; it writes the same bytes. The bootloader is untouched, so download mode still works. |
+| 4 | It writes and verifies, but no `ui:` lines appear, or the device restarts in a loop | The stock bootloader did not take the new table or the app. Roll back with the two small writes in step 7 (the OEM table and otadata), which boot the organizer from the OEM `app1`. Keep the serial log. |
+| 4 | The alert does not appear and the data partition mounted or was formatted | Not expected: the area held the OEM layout's bytes. Stop and keep the log; something read differently from what this plan believes. |
+| 5 | The write stops part way | The organizer still boots from step 4, and the half-erased partition is not blank, so it is left alone with the alert. Run step 5 again. |
+| 6 | `blank=0` after step 5 | The erase did not finish or something wrote there. Run step 5 again. |
+| 6 | A `cmp` differs | Write that region again from `dist/` and compare again. If otadata differs, keep the read-back and find out who wrote it before going on. |
+| 6 | `formatted=1` again after a restart | The filesystem did not survive a restart. Keep the log; roll back if the owner wants. |
+| 7 | A rollback write stops part way | Run it again. Download mode does not depend on flash. |
+
+Nothing in the procedure writes eFuses, security settings or the
+bootloader, the only things whose damage download mode could not undo.
+A crash of the new app writes `coredump` (0xFE4000), as before.
+
 ## Risk: Arduino can erase NVS on first boot
 
 Arduino-ESP32's `initArduino()` erases the whole `nvs` partition if
@@ -154,7 +393,12 @@ what makes this recoverable.
 The same Arduino build also has core dump to flash on. If the app crashes, it
 writes the `coredump` partition (0xFE4000). Step 7 restores it.
 
-## Recommended procedure (not executed)
+## Flashing into the OEM layout (historical)
+
+**Do not use this on a device that has made the move.** On the
+organizer's layout 0x7F0000 is inside the data partition, and writing an
+app there damages the organizer's records. This section is how the
+firmware was flashed beside the stock firmware until 2026-11-29.
 
 These steps are for whoever has the device. Every `esptool` command resets the
 chip into download mode, even the read-only ones. `esptool` here is the pinned

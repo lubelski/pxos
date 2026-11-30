@@ -1,0 +1,26 @@
+# Restart in Preferences > Storage: Restart… opens an alert, Cancel closes
+# it, and Restart in it restarts the device. The simulator ends the run at
+# the restart (exit 0, "sim: ... restart" on stderr). A later run on the
+# same --flash-dir is the boot after it. Run by x4sim.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,509
+0:WAIT:^ui: open app=Prefs
+700:TAP:420,26
+0:WAIT:^ui: popup open kind=prefs_panel
+700:TAP:400,220
+0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none
+700:TAP:277,676
+0:WAIT:^ui: alert open title="Restart"
+0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=confirm_restart
+0:SHOT:restart-alert.png
+700:TAP:273,502
+0:WAIT:^ui: close overlay=confirm_restart why=cancel
+0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none
+700:TAP:277,676
+0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=confirm_restart
+700:TAP:107,502
+0:WAIT:^ui: restart requested
+0:WAIT:^ui: shown screen=prefs:storage page=1/1 overlay=none
+# The run ends here, inside the firmware's restart. QUIT is never reached.
+0:WAIT:^ui: restart$
+0:QUIT

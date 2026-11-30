@@ -855,3 +855,126 @@ Verified offline on this branch:
 - `scripts/storage_probe_crash.py --self-test` passes.
 - No device access was performed. Nothing in this entry has been seen on
   the X4 Pro.
+
+## 2026-11-29: The organizer's flash layout, the never-format rule, Restart, and a time limit on the card check (branch `opus/organizer-flash-layout`)
+
+Goal: give the organizer's records the internal flash, several MB of it, as
+the one store, now that the owner has approved discarding the stock
+firmware on this test device; make sure the firmware can never format a
+partition that has held data; add Restart to Preferences; and make sure a
+bad microSD card cannot hold up boot. The move itself is for whoever has
+the device: "Moving to the organizer's layout" in
+[x4-pro-bringup.md](x4-pro-bringup.md).
+
+**Decision: the layout.** `nvs` (0x9000), `otadata` (0xE000) and
+`coredump` (0xFE4000) stay where the OEM table had them. Two 2 MB app
+slots at 0x10000 and 0x210000, so OTA A/B stays possible; the organizer
+is about 0.9 MB. Everything between them and coredump is `data`, littlefs,
+0x410000, 0xBD4000 bytes (11.83 MiB, 3,028 blocks). App slots are on
+64 KB boundaries and data on 4 KB, which `gen_esp32part.py` enforces.
+
+**Decision: keep the stock bootloader.** It reads the table at 0x8000
+and otadata at 0xE000, where they stay, and it has booted this firmware
+from the OEM `app1`. Writing ours would trade a working bootloader for an
+untried one and make the rollback to stock longer. Nothing in the move
+writes 0x0.
+
+**Decision: the move is two writes, table and app first, the erase
+second.** The first leaves a device that boots the organizer from `app0`
+with its data partition still holding the OEM layout's bytes, so the
+firmware shows its "can't be read" alert and formats nothing: the rule
+checked on the device before anything is erased. The second writes 0xFF
+over `app1` and the data partition. esptool's `erase-region` needs the
+flasher stub, which fails on this unit, so the erase is a write of a file
+of 0xFF bytes, which compresses to almost nothing. If the second write
+stops part way, the device still boots and the half-erased partition is
+left alone.
+
+**Decision: otadata for the move is both sectors at once.** Seq 1, state
+valid, in the first (boots `app0`) and the second erased: the state the
+stock device was found in, so nothing from the OEM layout's otadata
+survives. `make_otadata.py` gained `--assume-erased` and `--full` for it.
+`verify_otadata_idf.sh` reports, with IDF v5.5.1's and v5.5.5's own code,
+that it boots `ota_0`, and boots `ota_1` with the existing 0xF000 sector
+added, which is how a probe build now runs from `app1`.
+
+**Decision: the mount policy in its own pure module**
+(`src/storage/data_mount.h`). Mount as it is; if that fails, read the
+whole partition, and format only if every byte is 0xFF; otherwise write
+nothing, log why, and tell the person: "Storage can't be read. Nothing was
+erased." It replaces `mountStorage()`'s format-on-any-failure. A
+partition that has held littlefs is never all 0xFF again (its superblock
+is at the start), so this is the design's "never auto-format a partition
+that has held user data" without having to remember which partitions
+have. The scan stops at the first byte that is not 0xFF, so only a blank
+partition is read through, once.
+
+**Finding: Arduino's `LittleFS.format()` does not erase the partition.**
+It calls `esp_littlefs_format`, whose `format_from_efs` calls only
+`lfs_format` (relocations of the framework's `libjoltwallet__littlefs.a`,
+esp_littlefs 2.0.0: `lfs_unmount`, `lfs_format`, `lfs_mount`, no
+`esp_partition_erase_range`). So the first boot's format writes a few
+blocks, not 11.83 MiB.
+
+**Decision: Restart in Preferences > Storage,** as a button beside Test
+card that opens an alert, not in the panel picker, which holds only
+panels. The firmware restarts once the alert's close has reached the
+panel, after unmounting the data partition and closing NVS. The alert
+says the clock goes back to the time last set, since the organizer keeps
+its time in Preferences and does not read the clock chip yet. In the
+simulator `esp_restart()` ends the run with exit 0.
+
+**Decision: the card check's 2 s limit is enforced in the driver.** The
+check stops starting attempts with under 300 ms left, but one attempt
+alone could exceed the limit: ESP-IDF v5.5.5 waits up to 1 s per command,
+polls a card's power-up for up to 3 s and its readiness for up to 5 s
+(`sdmmc_cmd.c`, `sdmmc_sd.c`). Every SD command goes through the host's
+`do_transaction`, which `sdmmc_card_init` copies into the card, so the
+driver wraps it: during the check each command gets only the time left
+and fails at once after the deadline, and IDF's loops stop on those
+failures. Test card's own I/O runs without a deadline. The boot line
+gained `gave_up=` (`none`, `attempts`, `time`).
+
+**Decision: the storage probe refuses its scratch area on the new
+layout.** Its range was the OEM `app0`'s last 6 MiB, now `app1` and the
+data partition. It now checks the table first (`app0` must be the OEM
+7.875 MB one), so it says `scratch=refused reason=app0_not_as_expected`
+and its card and clock tests still run. It had already run; moving its
+littlefs tests onto the data partition is not done. The refresh and
+storage probes' manifests and docs now flash them to `app1` (0x210000)
+with the 0xF000 sector, beside the organizer, and back with
+`otadata-ota0.bin`.
+
+**Cost.** The organizer: static RAM 43,536 bytes, flash 876,776 bytes
+(from 43,472 and 874,048). The scan's 4 KB buffer is allocated only while
+it runs; as a static it had cost 4 KB of RAM.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New in
+  `test_storage`: the mount policy against a model partition (mounts as
+  is; blank, then formatted; one non-0xFF byte at the first, last and
+  chunk-edge offsets, never formatted; a read error; no partition; a
+  failed format; a damaged filesystem left alone), and the time limit with
+  a card that never finishes initializing and one whose free-space count
+  takes 5 s. New in `test_ui`: Restart's alert, Cancel and Restart; the
+  boot alert and "Can't be read" for an unreadable partition; Size and
+  Free "Not read". Only the Storage panel's renders changed (the Restart…
+  button, and "of 11 MB").
+- `./scripts/sim_test.sh`: every case passes, including `ui-restart`
+  (also between the two memo persistence runs), `ui-storage-unreadable`
+  (`--flash-unreadable`, where a format would exit 5), and `ui-storage`
+  with the `stall` and `slow-fat` cards.
+- `./scripts/build.sh`, `./scripts/build_storage_probe.sh`,
+  `./scripts/build_refresh_probe.sh` and `pio run -e x4pro-probe` build
+  with no warnings from this project's code. `package.sh` checks the
+  built table's offsets against the manifest's.
+- `scripts/test_make_otadata.py` (15 tests) and `verify_otadata_idf.sh`
+  on the new otadata images.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.
+
+Believed, needs the device: that the stock bootloader accepts the new
+table and boots `app0`; that the ROM loader's erase of 14.5 MB finishes
+inside esptool's timeout; how long the first boot's blank scan takes; that
+the deadline wrapper bounds a real card that stalls.

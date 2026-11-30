@@ -1,9 +1,13 @@
 // Host stand-in for Arduino-ESP32's LittleFS and its File, limited to the
 // calls the firmware makes, with the same signatures. The "partition" is
-// 80 KB (0x14000, as partitions.csv) of files kept in memory, or in a folder
-// given by the simulator's --flash-dir, so a second run sees what the first
-// one wrote, as a restart would. A fresh partition holds no valid
-// filesystem: the first begin() fails and format() makes one.
+// partitions.csv's data partition (0xBD4000 bytes) of files kept in memory,
+// or in a folder given by the simulator's --flash-dir, so a second run sees
+// what the first one wrote, as a restart would. A fresh partition is erased
+// flash: the first begin() fails, esp_partition_read() reads all 0xFF, and
+// format() makes a filesystem. With the simulator's --flash-unreadable it
+// holds bytes that are not a filesystem: begin() fails, the bytes are not
+// all 0xFF, and format() ends the run with exit 5, since the firmware must
+// never format such a partition.
 //
 // It models what the firmware relies on, not littlefs itself: a file
 // written and closed is there whole or not at all; a write that would pass

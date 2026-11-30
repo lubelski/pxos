@@ -13,7 +13,7 @@ typed on a docked on-screen keyboard and kept in flash
 careful look at the microSD card: the boot check only reads, Test card
 writes one file in the project's own folder and deletes it, and nothing
 formats the card
-([docs/sd-card.md](docs/sd-card.md)). The other apps are placeholders for now. The portrait touch probe from bring-up
+([docs/sd-card.md](docs/sd-card.md)), and has Restart. The other apps are placeholders for now. The portrait touch probe from bring-up
 ([docs/touch-probe.md](docs/touch-probe.md)) still builds as its own
 firmware. Both use the board profile, panel driver, and touch driver from the
 [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), vendored at a pinned
@@ -52,9 +52,17 @@ battery. Memos and its keyboard ran on the device in a first typing session
 The microSD card check and Preferences > Storage run in the simulator and
 build as firmware; they have not run on the device.
 
+The firmware now has its own partition layout (`partitions.csv`): two
+2 MB app slots and an 11.83 MiB data partition for the organizer's
+records, which it never formats unless every byte of it is erased. Moving
+a device to it replaces the stock firmware; the procedure, with the backup
+and the rollback, is "Moving to the organizer's layout" in
+[docs/x4-pro-bringup.md](docs/x4-pro-bringup.md). It has not been done on
+the device yet.
+
 This is experimental bring-up firmware, not a finished organizer. Do not
 assume another unit has the same partition layout or panel controller. Take
-and verify a full stock backup before following the flashing procedure.
+and verify a full backup before following any flashing procedure.
 
 ## License
 

@@ -1,0 +1,16 @@
+# A data partition that does not mount and is not blank (x4sim
+# --flash-unreadable), as after the partition table changes without the
+# erase. The firmware reads it until it finds a byte that is not 0xFF,
+# formats nothing, keeps memos in memory, and says so at boot. The
+# simulator would exit 5 had it formatted. Run by x4sim.
+0:WAIT:^ui: storage blank_check blank=0 read_ok=1 scanned=1576960 size=12402688 first_data=0x180000 
+0:WAIT:^ui: storage not_formatted reason=not_blank$
+0:WAIT:^ui: storage mount=failed formatted=0 memo_dir=0 total=0 used=0 reason=not_blank partition=data offset=0x410000 size=0xbd4000$
+0:WAIT:^ui: memos loaded=0 damaged=0 seeded=1 store=unavailable count=9
+0:WAIT:^ui: alert open title="Storage"
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=alert .*n=1 
+0:SHOT:unreadable-alert.png
+200:TAP:110,660
+0:WAIT:^ui: close overlay=alert why=done
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none
+0:QUIT

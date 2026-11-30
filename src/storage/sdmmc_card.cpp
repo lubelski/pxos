@@ -7,7 +7,9 @@
 //     NTFS card and a card with no FAT apart, where SD_MMC.begin() returns
 //     false for all of them;
 //   - never format: there is no format_if_mount_failed to get wrong, and no
-//     f_mkfs anywhere in this project.
+//     f_mkfs anywhere in this project;
+//   - give up at the boot check's time limit, whatever the card does
+//     (limitedTransaction below).
 //
 // Pins and power come from FreeInk's X4 Pro profile (BoardConfig.h,
 // XTEINK_X4_PRO): 1-bit SDMMC on slot 1, CLK 41, CMD 42, DAT0 40, internal
@@ -47,6 +49,27 @@ namespace {
 constexpr size_t kChunk = 4096;  // one transfer: 8 sectors through the DMA buffer
 constexpr int kFatFsError = 0xF000;
 
+// The check's deadline (CardDriver::setDeadline). Every SD command, from
+// sdmmc_card_init, sdmmc_read_sectors or FatFs, goes through the host's
+// do_transaction, so this one function bounds them all: past the deadline
+// a command fails at once with ESP_ERR_TIMEOUT, and before it no command
+// waits longer than the time left (IDF's default is 1 s per command, 5 s
+// for a write). IDF's own loops end too: the card's power-up poll
+// (ACMD41) stops after 3 failed commands, and the ready-for-data polls at
+// the first (sdmmc_cmd.c and sdmmc_sd.c at IDF v5.5.5).
+bool deadlineSet = false;
+uint32_t deadlineMs = 0;
+
+esp_err_t limitedTransaction(int slot, sdmmc_command_t* cmd) {
+  if (deadlineSet) {
+    const int32_t left = static_cast<int32_t>(deadlineMs - millis());
+    if (left <= 0) return ESP_ERR_TIMEOUT;
+    if (cmd->timeout_ms == 0 || cmd->timeout_ms > static_cast<uint32_t>(left))
+      cmd->timeout_ms = static_cast<uint32_t>(left);
+  }
+  return sdmmc_host_do_transaction(slot, cmd);
+}
+
 class SdmmcCard : public CardDriver {
  public:
   bool begin() override {
@@ -65,6 +88,9 @@ class SdmmcCard : public CardDriver {
     // and 40 MHz, as the stock firmware's mountSD (FreeInk's notes).
     host_ = SDMMC_HOST_DEFAULT();
     host_.max_freq_khz = SDMMC_FREQ_HIGHSPEED;
+    // sdmmc_card_init copies the host into card_, so every later command
+    // (FatFs's too) goes through the deadline.
+    host_.do_transaction = &limitedTransaction;
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
     slot.width = pins.busWidth;
     slot.clk = static_cast<gpio_num_t>(pins.clk);
@@ -293,6 +319,12 @@ class SdmmcCard : public CardDriver {
 #if X4_STORAGE_PROBE
   bool fatPath(const char* path, char* out, size_t len) const { return cardPath(path, out, len); }
 #endif
+
+  void setDeadline(uint32_t atMs) override {
+    deadlineMs = atMs;
+    deadlineSet = true;
+  }
+  void clearDeadline() override { deadlineSet = false; }
 
  private:
   // "<drive>:" + path, for a mounted volume and a path inside the

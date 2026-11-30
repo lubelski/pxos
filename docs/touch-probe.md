@@ -48,12 +48,16 @@ changes.
    .pio-core/penv/bin/esptool --chip esp32s3 image-info dist/firmware.bin
    shasum -a 256 dist/firmware.bin   # compare with the report
    ```
-2. Flash the app only:
+2. Flash the app only. On the OEM layout, as this test was run:
    ```sh
    .pio-core/penv/bin/esptool --chip esp32s3 --port PORT --no-stub write-flash 0x7F0000 dist/firmware.bin
    ```
    Do not write 0xF000 again, and do not write 0x0, 0x8000, 0xE000, or
-   0x10000. Never run `erase-flash`.
+   0x10000. Never run `erase-flash`. On the organizer's layout
+   (`partitions.csv`, since 2026-11-29) 0x7F0000 is inside the data
+   partition: flash the probe to `app1` at 0x210000 with
+   `dist/otadata-ota1-sector1.bin` at 0xF000 instead, as
+   [refresh-probe.md](refresh-probe.md#build-and-flash) does.
 3. Open a serial log at 115200 before or right after reset, and keep it
    for the report. Any terminal works, for example
    `.venv/bin/pio device monitor -b 115200 -p PORT`.

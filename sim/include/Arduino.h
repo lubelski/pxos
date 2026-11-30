@@ -29,5 +29,6 @@ class HostSerial {
   void begin(unsigned long) {}
   explicit operator bool() const { return true; }
   int printf(const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+  void flush() {}
 };
 extern HostSerial Serial;
