@@ -2401,7 +2401,7 @@ Verified offline on this branch:
 - `./scripts/sim_test.sh`: every case passes. `ui-bar-slots` now flicks
   down 12 px from y 760 and taps the upper half; it adds no page turns,
   because its last Gray4 shot sits close to a minute boundary of the bar's
-  clock and must match the host render (two added page turns made it
+  clock and must match the host render (three or four added page turns made it
   differ in the clock's digits).
 - `./scripts/build.sh` builds.
 - No device access was performed. Nothing in this entry has been seen on
