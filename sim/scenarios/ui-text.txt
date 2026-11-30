@@ -5,7 +5,7 @@
 200:TAP:57,509
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index opens the Text panel.
-200:TAP:80,263
+200:TAP:80,291
 0:WAIT:^ui: prefs panel=text from=index
 0:WAIT:^ui: shown screen=prefs:text page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-text.png
@@ -46,7 +46,7 @@
 # Back to the Text panel: Rendering -> Dark, then Default.
 200:TAP:57,509
 0:WAIT:^ui: shown screen=prefs:index .*n=15 
-200:TAP:80,263
+200:TAP:80,291
 0:WAIT:^ui: prefs panel=text from=index
 0:WAIT:^ui: shown screen=prefs:text .*n=16 
 200:TAP:320,354

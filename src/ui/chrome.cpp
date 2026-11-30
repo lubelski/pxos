@@ -97,7 +97,7 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
     const float cx = r.x + r.w / 2.0f, cy = r.y + r.h / 2.0f;
     switch (slots[i]) {
       case ButtonAction::Home:
-        drawHomeIcon(s, cx, cy, o);
+        drawHomeIcon(s, cx, cy);
         break;
       case ButtonAction::Menu:
         drawMenuIcon(s, cx, cy);

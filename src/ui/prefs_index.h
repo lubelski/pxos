@@ -11,11 +11,16 @@
 //   - under it the section's names, alphabetical, filling each line left to
 //     right: two to a line upright, three turned (the columns close up
 //     beside the keyboard strip, so no name changes line);
-//   - a heading's line is 32 px, a line of names 40 px; each name is a
-//     column wide and 40 px tall to tap.
+//   - a heading's line is 32 px, a line of names 48 px; each name's tap
+//     target is its whole cell, the column's width and the line's height,
+//     the outer columns reaching the area's edges (or the scroll bar).
+//     The owner, trying the first version (40 px lines) on the device:
+//     "just make the touch targets a little bigger and the font a little
+//     bolder" (2026-11-30).
 // A list longer than its window stops at its last whole line, and Up and
 // Down (or the scroll bar) turn a page: each page starts with the first
-// line the last one did not show whole.
+// line the last one did not show whole, or with its heading when that
+// would have ended the last one.
 #pragma once
 
 #include <cstdint>
@@ -46,7 +51,7 @@ struct PrefsCatalog {
 std::vector<int> prefsIndexOrder(const PrefsCatalog& c);
 
 constexpr int kIndexHeadingH = 32;   // a heading's line
-constexpr int kIndexNamesH = 40;     // a line of names
+constexpr int kIndexNamesH = 48;     // a line of names
 constexpr int kIndexFirstGap = 3;    // the first line's top, below the window's top
 
 // One line of the index: a section's heading, or up to a line's worth of
@@ -66,6 +71,7 @@ struct PrefsIndexLayout {
   int nameLeft = 24;    // the first column's names
   int headingLeft = 16;
   int ruleRight = 464;  // where the headings' rules end
+  int cellsRight = 480; // where the last column's tap targets end
   int windowTop = 56, windowBottom = 720;
   std::vector<int> order;           // prefsIndexOrder()
   std::vector<IndexLine> lines;
@@ -92,7 +98,7 @@ struct PrefsIndexLayout {
 PrefsIndexLayout layoutPrefsIndex(const PrefsCatalog& c, int areaW, int cols, int windowTop, int windowBottom);
 
 // Draws page `page` of the index in the area's coordinates: headings in
-// Inter Bold 20 with their rules, names in Inter Regular 24, a name too
+// Inter Bold 20 with their rules, names in Inter Medium 24, a name too
 // long for its column cut with an ellipsis.
 void drawPrefsIndex(Surface& s, const PrefsCatalog& c, const PrefsIndexLayout& l, int page);
 
