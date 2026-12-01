@@ -923,7 +923,8 @@ void test_launcher_paging_and_open() {
   // with an ellipsis to end 12 px before the category picker.
   const App withId(testDefaults(), 1000, collect, "b58 0dde9f2+");
   renderBoth(withId, 1000, "launcher-build-id");
-  const App longId(testDefaults(), 1000, collect, "b123456 0dde9f2+ dirty");
+  // Long enough to be cut in every family, the narrowest too.
+  const App longId(testDefaults(), 1000, collect, "b123456 0dde9f2+ dirty, a long one");
   Screen sc;
   Surface s = sc.surface(RenderMode::Mono);
   longId.draw(s, 1000);
@@ -931,7 +932,7 @@ void test_launcher_paging_and_open() {
   bool clear = true, inked = false;
   for (int y = 0; y < 50; ++y) {
     for (int x = pickerX - 12; x < pickerX; ++x) clear &= s.at(x, y) == kWhite;
-    inked |= s.at(pickerX - 20, y) == kBlack || s.at(pickerX - 24, y) == kBlack;
+    for (int x = pickerX - 30; x < pickerX - 12; ++x) inked |= s.at(x, y) == kBlack;
   }
   CHECK(clear && inked);
 }
@@ -1676,8 +1677,16 @@ void test_prefs_text() {
 
   // System font, the first row (top 96): its popup lists the families
   // with the one in use over the row.
-  const FontFamily other = testFamily == FontFamily::Classic ? FontFamily::Thin : FontFamily::Classic;
-  const int otherY = 108 + 60 * (static_cast<int>(other) - static_cast<int>(testFamily));
+  // Another family: the next one up the list, so it is on screen above or
+  // below the one in use.
+  const FontFamily other = testFamily == FontFamily::Thin ? FontFamily::Classic : FontFamily::Thin;
+  // The list opens with the family in use over the row (its middle at
+  // 108), kept 4 px below the screen's top; its items are 60 px apart.
+  auto itemY = [](FontFamily selected, FontFamily item) {
+    const int top = std::max(4, 72 - 60 * static_cast<int>(selected));
+    return top + 36 + 60 * static_cast<int>(item);
+  };
+  const int otherY = itemY(testFamily, other);
   CHECK(fonts::familyInUse() == testFamily);
   Screen before;
   Surface sbefore = before.surface(RenderMode::Mono);
@@ -1685,6 +1694,29 @@ void test_prefs_text() {
   CHECK(r.tap(320, 108) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=text control=0"));
   renderBoth(r.app, r.t, "text-system-font-popup");
+  // Each family's name is drawn in that family's Standard, as a font menu
+  // shows each font in itself: the list differs from one drawn all in the
+  // family in use.
+  {
+    Screen sc;
+    Surface sf = sc.surface(RenderMode::Mono);
+    r.app.draw(sf, r.t);
+    const char* names[kFontFamilyCount];
+    for (int k = 0; k < kFontFamilyCount; ++k) names[k] = fontFamilyName(static_cast<FontFamily>(k));
+    const Rect box = chrome::popupRect(0, 0, names, kFontFamilyCount);
+    CHECK(box.w >= 160);
+    Screen plain;
+    Surface sp = plain.surface(RenderMode::Mono);
+    sp.clear(kWhite);
+    const Font* own[kFontFamilyCount];
+    for (int k = 0; k < kFontFamilyCount; ++k) own[k] = fonts::family(static_cast<FontFamily>(k)).standard;
+    chrome::popupList(sp, {0, 0, box.w, box.h}, names, kFontFamilyCount, -1);
+    Screen mine;
+    Surface sm = mine.surface(RenderMode::Mono);
+    sm.clear(kWhite);
+    chrome::popupList(sm, {0, 0, box.w, box.h}, names, kFontFamilyCount, -1, -1, chrome::kPopupItemH, own);
+    CHECK(plain.px != mine.px);
+  }
   // Choosing another family draws every screen in it at once: this panel
   // and its preview change as the popup closes, and it is stored.
   CHECK(r.tap(320, otherY) == Refresh::Fast);
@@ -1701,7 +1733,7 @@ void test_prefs_text() {
   renderBoth(r.app, r.t, "prefs-text-other-font");
   // Choosing it again changes nothing.
   CHECK(r.tap(320, 108) == Refresh::Fast);
-  CHECK(r.tap(320, 108) != Refresh::None);
+  CHECK(r.tap(320, itemY(other, other)) != Refresh::None);
   CHECK(!r.app.takeSettingsChanged());
   // An App started from settings that hold a family draws in it.
   {
@@ -1712,7 +1744,7 @@ void test_prefs_text() {
   }
   // Back to the family the tests run in.
   CHECK(r.tap(320, 108) == Refresh::Fast);
-  CHECK(r.tap(320, 108 + 60 * (static_cast<int>(testFamily) - static_cast<int>(other))) == Refresh::Fast);
+  CHECK(r.tap(320, itemY(other, testFamily)) == Refresh::Fast);
   CHECK(fonts::familyInUse() == testFamily && r.app.settings().fontFamily == testFamily);
   CHECK(r.app.takeSettingsChanged());
 
@@ -1800,7 +1832,7 @@ std::vector<NamedFont> allFonts() {
 struct FamilyStems {
   int regular, bold;
 };
-constexpr FamilyStems kFamilyStems[kFontFamilyCount] = {{3, 5}, {2, 3}};
+constexpr FamilyStems kFamilyStems[kFontFamilyCount] = {{3, 5}, {2, 3}, {2, 4}};
 
 // A glyph's ink: its bitmap's box, from the baseline (negative up).
 struct Ink {
@@ -1830,17 +1862,20 @@ void test_text_and_fonts() {
       CHECK(g.top >= -f.ascent && g.top + g.h <= f.lineHeight - f.ascent);
     }
   }
-  // The metrics, the same in every family so far: Palm's system fonts
-  // tripled. Standard and Bold: a 33 px line, the baseline 27 px down,
-  // capitals 21 px, x-height 15. Large and Large Bold: 42 px, 33, 27 and 21.
+  // The metrics. Classic and Thin: Palm's system fonts tripled. Standard
+  // and Bold: a 33 px line, the baseline 27 px down, capitals 21 px,
+  // x-height 15. Large and Large Bold: 42 px, 33, 27 and 21. Medium, on its
+  // grid of 2 x 2 blocks: 30, 24, 16 and 12, and 38, 30, 20 and 14.
   struct Metrics {
     int line, ascent, caps, xheight, descent;
   };
-  const Metrics metrics[] = {{33, 27, 21, 15, 6}, {33, 27, 21, 15, 6}, {42, 33, 27, 21, 8}, {42, 33, 27, 21, 8}};
+  const Metrics kText[] = {{33, 27, 21, 15, 6}, {42, 33, 27, 21, 8}};
+  const Metrics kMedium[] = {{30, 24, 16, 12, 6}, {38, 30, 20, 14, 8}};
   for (int fam = 0; fam < kFontFamilyCount; ++fam) {
     const std::vector<NamedFont> styles = familyFonts(static_cast<FontFamily>(fam));
+    const Metrics* metrics = static_cast<FontFamily>(fam) == FontFamily::Medium ? kMedium : kText;
     for (int k = 0; k < 4; ++k) {
-      const Metrics& m = metrics[k];
+      const Metrics& m = metrics[k / 2];
       const Font& f = *styles[static_cast<size_t>(k)].font;
       CHECK(f.lineHeight == m.line && f.ascent == m.ascent);
       // Every family holds the same characters as Classic, and the same
@@ -1866,7 +1901,7 @@ void test_text_and_fonts() {
       }
       for (const char* c = "gjpqy"; *c; ++c) CHECK(inkOf(f, static_cast<unsigned char>(*c)).bottom == m.descent);
       // Stems: Classic's regular styles 3 px across, its bold 5; Thin's 2
-      // and 3 ("l").
+      // and 3; Medium's 2 and 4, one block and two ("l").
       const Glyph* l = findGlyph(f, 'l');
       CHECK(l->w == (k % 2 == 1 ? kFamilyStems[fam].bold : kFamilyStems[fam].regular));
       // The text styles hold printable ASCII, Latin-1 and every other
@@ -1894,6 +1929,34 @@ void test_text_and_fonts() {
     CHECK(ink(*familyFonts(FontFamily::Thin)[static_cast<size_t>(k)].font) <
           ink(*familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font));
   }
+  // Medium is drawn on a grid of 2 x 2 blocks: every glyph's ink box and
+  // advance fall on block edges, every block is all ink or all paper, and
+  // the line and ascent are whole blocks.
+  for (const NamedFont& n : familyFonts(FontFamily::Medium)) {
+    const Font& f = *n.font;
+    CHECK(f.lineHeight % 2 == 0 && f.ascent % 2 == 0);
+    for (int i = 0; i < f.count; ++i) {
+      const Glyph& g = f.glyphs[i];
+      CHECK(g.advance % 128 == 0 && g.left % 2 == 0 && g.top % 2 == 0 && g.w % 2 == 0 && g.h % 2 == 0);
+      auto bit = [&](int x, int y) {
+        const int b = y * g.w + x;
+        return (f.bits[g.offset + b / 8] >> (7 - b % 8)) & 1;
+      };
+      for (int y = 0; y < g.h; y += 2)
+        for (int x = 0; x < g.w; x += 2)
+          CHECK(bit(x, y) == bit(x + 1, y) && bit(x, y) == bit(x, y + 1) && bit(x, y) == bit(x + 1, y + 1));
+    }
+  }
+  // Medium is the small family: a line of it is shorter and narrower than
+  // Classic's, so more text fits.
+  for (int k = 0; k < 4; ++k) {
+    const Font& m = *familyFonts(FontFamily::Medium)[static_cast<size_t>(k)].font;
+    const Font& c = *familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font;
+    CHECK(m.lineHeight < c.lineHeight);
+    CHECK(Surface::textWidth(m, "The quick brown fox jumps over the lazy dog") <
+          Surface::textWidth(c, "The quick brown fox jumps over the lazy dog"));
+  }
+
   // The family in use is the tests' (testFamily), and its four styles are
   // the fonts every screen draws in.
   CHECK(fonts::familyInUse() == testFamily);
@@ -1935,10 +1998,12 @@ void test_text_and_fonts() {
   CHECK(Surface::textWidth(fonts::kStandard, "N", 2) == Surface::textWidth(fonts::kStandard, "N"));
 
   // Drawn as whole pixels: "l" in Standard is a block of the stem's width
-  // (3 px in Classic, 2 in Thin) and 21 px on the baseline, in Mono and
-  // Gray4 alike.
+  // (3 px in Classic, 2 in Thin and Medium) and the cap height (21 px, 16
+  // in Medium) on the baseline, in Mono and Gray4 alike.
   const int stem = kFamilyStems[static_cast<int>(testFamily)].regular;
   const Glyph* lg = findGlyph(fonts::kStandard, 'l');
+  const int base = fonts::kStandard.ascent, caps = -lg->top;
+  CHECK(caps == (testFamily == FontFamily::Medium ? 16 : 21));
   for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
     Screen sc;
     Surface s = sc.surface(m);
@@ -1947,11 +2012,11 @@ void test_text_and_fonts() {
     int ink = 0;
     for (int y = 90; y < 140; ++y)
       for (int x = 5; x < 20; ++x) {
-        const bool in = x >= 10 + lg->left && x < 10 + lg->left + stem && y >= 100 + 27 - 21 && y < 100 + 27;
+        const bool in = x >= 10 + lg->left && x < 10 + lg->left + stem && y >= 100 + base - caps && y < 100 + base;
         CHECK(s.at(x, y) == (in ? kBlack : kWhite));
         ink += s.at(x, y) == kBlack;
       }
-    CHECK(ink == stem * 21);
+    CHECK(ink == stem * caps);
     // A clip cuts a glyph at whole pixels.
     s.clear(kWhite);
     s.setClip({0, 0, 11, 800});

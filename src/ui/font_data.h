@@ -25,6 +25,16 @@ extern const Font kLargeBold;  // Large Bold: 42 px line, caps 27, x-height 21, 
 
 }  // namespace ui::fonts::thin
 
+// The Medium family: smaller, drawn on a grid of 2 x 2 blocks.
+namespace ui::fonts::medium {
+
+extern const Font kStandard;  // Standard: 30 px line, caps 16, x-height 12, 215 glyphs
+extern const Font kBold;  // Bold: 30 px line, caps 16, x-height 12, 215 glyphs
+extern const Font kLarge;  // Large: 38 px line, caps 20, x-height 14, 215 glyphs
+extern const Font kLargeBold;  // Large Bold: 38 px line, caps 20, x-height 14, 215 glyphs
+
+}  // namespace ui::fonts::medium
+
 // The display digits, the same in every family.
 namespace ui::fonts {
 

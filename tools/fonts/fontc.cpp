@@ -57,6 +57,7 @@ inline const std::vector<FontSet>& fontSets() {
   static const std::vector<FontSet> kSets = {
       {"classic", "classic", "The Classic family: the system font until 2026-12-01.", kStyles},
       {"thin", "thin", "The Thin family: lighter strokes on Classic's metrics.", kStyles},
+      {"medium", "medium", "The Medium family: smaller, drawn on a grid of 2 x 2 blocks.", kStyles},
       {"digits", "", "The display digits, the same in every family.",
        {{"digits-medium", "kDigitsMedium"}, {"digits-large", "kDigitsLarge"}}},
   };
