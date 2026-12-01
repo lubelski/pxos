@@ -2806,6 +2806,54 @@ void test_prefs_keyboard() {
   CHECK(logged("ui: kb key=A") && logged("ui: kb key=b"));
 }
 
+// A sync session while a memo is open (App::beforeSync, afterSync): what
+// was typed reaches the store before the session, so it goes to the
+// desktop as the device's change, and the memo on screen shows what the
+// store holds after it. The desktop's writes are applied here as the
+// session applies them (store::Collection::applySyncWrite).
+void test_sync_guard() {
+  TestStore store;
+  MemoRig r(&store);
+  r.openMemos();
+  r.tap(200, 64 + 30);  // Grocery list, 00000001
+  CHECK(r.tap(300, kMemoRowY(7)) == Refresh::Fast);
+  r.type("xy");
+  logLines.clear();
+  // Typed, not saved: the guard saves it, and the keyboard stays up.
+  r.app.beforeSync();
+  CHECK(logged("ui: sync guard memo=00000001 saved=1"));
+  std::string body;
+  CHECK(store.stored(1, &body) && body == std::string(seedMemoText(0)) + "xy");
+  // A desktop write expecting the revision before the typing is refused.
+  const int i = store.memos.indexOf(1);
+  CHECK(store.memos.at(i).rev == 2);
+  CHECK(!store.memos.applySyncWrite(1, 1, 1, "x", {}, "From the desktop").applied);
+  CHECK(r.app.afterSync() == Refresh::None);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=letters"));
+  // Nothing typed since: a desktop write that applies shows in the editor,
+  // and typing goes on from it.
+  logLines.clear();
+  r.app.beforeSync();
+  CHECK(!logged("ui: sync guard"));
+  CHECK(store.memos.applySyncWrite(1, 2, 1, "From the desktop", {}, "From the desktop").applied);
+  CHECK(store.memos.flush());
+  CHECK(r.app.afterSync() == Refresh::Fast);
+  CHECK(logged("ui: sync guard memo=00000001 reloaded=1 bytes=16"));
+  r.type("z");
+  CHECK(r.tap(80, 426) == Refresh::Fast);  // Done
+  CHECK(store.stored(1, &body) && body == "From the desktopz");
+  // Deleted on the desktop while open and unchanged here: back to the list.
+  r.tap(200, 64 + 30);
+  CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none"));
+  logLines.clear();
+  r.app.beforeSync();
+  const int j = store.memos.indexOf(1);
+  CHECK(store.memos.applySyncDelete(1, store.memos.at(j).rev).applied);
+  CHECK(r.app.afterSync() == Refresh::Fast);
+  CHECK(logged("ui: sync guard memo=00000001 gone=1"));
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
+}
+
 void test_memo_new_and_delete() {
   TestStore store;
   MemoRig r(&store);
@@ -6854,6 +6902,7 @@ int main(int argc, char** argv) {
   test_keyboard_drawing();
   test_memo_reading_and_paging();
   test_memo_typing();
+  test_sync_guard();
   test_prefs_keyboard();
   test_memo_new_and_delete();
   test_sleep();
