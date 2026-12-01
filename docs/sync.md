@@ -1,0 +1,334 @@
+# Sync with a desktop
+
+A first probe of a modern HotSync: the device's Memos and a small organizer
+program on a computer reconcile their records in a session the device
+starts. It runs between the firmware's record store in the headless
+simulator and a desktop program written in Rust (`desktop/`), over a TCP
+socket on the same computer. Nothing here runs on the device: there is no
+radio code, no pairing, no signing or encryption, no finding the desktop on
+a network, and no sync button. Tasks are not synced.
+
+This page describes the protocol and the formats as built, so a third
+implementation can be written from it.
+
+## The model
+
+- **The device stays simple.** It hands over what changed and applies what
+  it is sent, only when the record is still at the revision named.
+- **The desktop decides.** It keeps its own copy of the records and, per
+  device store, the state both sides held after the last sync (the *last
+  agreed state*): the device's revision and the content hash of each
+  record. That is how it tells "one side changed" from "both changed".
+- **The device starts every session.** The desktop listens.
+- **No clocks are compared.** Order comes from the device's sequence
+  numbers and revisions; "changed" means a content hash differs.
+- **Edited on both sides: both are kept.** The device's version keeps the
+  id; the desktop's becomes a new memo, which is written to the device.
+- **Deleted on one side, edited on the other: the edit wins.** The memo
+  comes back where it was deleted.
+- **One desktop per device in this build,** but the device keeps a mark per
+  desktop, and the desktop keeps an agreed state per device store, so
+  several are possible later.
+
+## Where the code is
+
+| Piece | Where |
+|---|---|
+| The device's side of a session, the per-desktop marks | `src/store/sync.h`, `sync.cpp` |
+| What the store gives it: changes after a sequence number, writes at a revision, deletions held, the seq mark | `src/store/collection.h` (`changedAfter`, `applySyncWrite`, `applySyncDelete`, `holdDeletionsAfter`) |
+| The link: a TCP socket in the simulator, none on the device | `sim/sync_link.cpp`, `src/store/sync_link_device.cpp` |
+| The serial commands that run a session and change memos | `src/main.cpp` (`syncCommand`, `memoCommand`) |
+| The desktop: records, its store, the reconciler, the protocol | `desktop/pxos-desktop-sync/src/` |
+| The desktop's command-line program | `desktop/pxos-desktop/src/main.rs` |
+| Shared format files and session scripts | `sync-tests/` |
+| Tests | `test/host/test_sync.cpp`, `desktop/pxos-desktop-sync/tests/`, `scripts/sync_test.sh` |
+
+## A record on the wire: the card text
+
+A record travels in the same plain-text form the device writes to its card
+([storage.md](storage.md#on-the-card-one-text-file-per-record)), so there
+is one text form everywhere:
+
+```
+id: 00000005
+v: 1
+rev: 1
+hash: 2134c9db26c45227
+created: 2026-11-29T22:32:05
+modified: 2026-11-29T22:32:05
+category-number: 2
+
+Delta
+```
+
+- `id`: 8 lowercase hex digits, not all zero. First line.
+- `v`: the app's record version (memos: 1). Missing means 1.
+- `rev`: a revision. On the device's side it is the record's revision on
+  the device. In a write from the desktop it is **the revision the write
+  expects to replace**, 0 for a record the device must not know.
+- `hash`: 16 lowercase hex digits, the 64-bit FNV-1a (offset basis
+  `cbf29ce484222325`, prime `100000001b3`) of every field line
+  (`key: value\n`, in order), then `\n`, then the body: exactly the bytes
+  after the store's own lines. A receiver checks it against the text.
+- `created`, `modified`: the device's clock-chip times, as text, when it
+  had one. The desktop keeps them for display and never compares them; it
+  leaves them out of its writes (the device stamps its own).
+- Any other `key: value` line is an app field, kept in order. Keys are 1 to
+  32 of `a-z`, `0-9`, `-`, and not one of the six above; values are one
+  line of at most 1000 bytes. Memos have `category-number`, the device's
+  number for the memo's category, sent as stored (see Limits).
+- A blank line, then the body exactly, UTF-8, LF line breaks, no line break
+  added at the end.
+
+`sync-tests/formats/records/` holds sample records. Each file is a card
+text whose `hash:` line is the hash its fields and body must give, and
+whose bytes are what writing that record must produce. Both
+implementations' tests read them.
+
+## A session
+
+Every message is lines of space-separated words ending in LF: a verb, then
+`key=value` words in any order. A line is at most 200 bytes. A record is a
+line `record bytes=<n>` (from the device) or `write bytes=<n>` (from the
+desktop), then exactly n bytes of card text, then a LF. Numbers are
+decimal, ids 8 hex digits. Either side may send `error reason=<word>` in
+place of a message and close. Records are at most 64 KB.
+
+1. **Which store.** The device sends
+
+   ```
+   pxos-sync 1 hello store=5eed0001 app=memos
+   ```
+
+   `1` is the protocol version, `store` the device's store id (`/store/store.txt`,
+   [storage.md](storage.md#whose-card-it-is-storetxt)). The desktop answers
+   with its own id and how far it has caught up with that store (0 when it
+   has no agreed state for it):
+
+   ```
+   pxos-sync 1 desktop=0d0d0d0d since=4
+   ```
+
+2. **The device's changes.** The device takes the lower of its own mark for
+   this desktop and the desktop's `since` (lower when the desktop lost its
+   state, or the device lost its marks) and sends the latest state of every
+   record whose last change has a sequence number after it, in sequence
+   order: a live record as `record`, a deletion as `deleted`.
+
+   ```
+   changes since=4 top=7 count=3
+   record bytes=133
+   <card text>
+   deleted id=00000003 rev=2
+   record bytes=132
+   <card text>
+   end
+   ```
+
+   `top` is the device's sequence number now. `since=0` is a full listing:
+   every record the device holds, and every deletion it still remembers.
+
+3. **The desktop's writes,** sorted by id:
+
+   ```
+   writes count=3
+   write bytes=72
+   <card text whose rev is the revision expected>
+   delete id=00000004 rev=1
+   write bytes=56
+   <card text with rev 0: a record new to the device>
+   end
+   ```
+
+   `delete`'s `rev` is the revision it expects to replace too.
+
+4. **Which applied.** The device applies each write only when the record is
+   at the revision expected: a live record gets the next revision; a
+   deletion at that revision comes back with its id and place in the list
+   (the edit wins); with 0, an id the device does not know is added at
+   revision 1. A delete of a record already deleted, or unknown, counts as
+   applied. All of a session's writes reach flash in one write. Then:
+
+   ```
+   results count=3 through=10
+   applied id=00000001 rev=2
+   applied id=00000004 rev=2
+   refused id=0e0e0e0e rev=1 reason=changed
+   end
+   ```
+
+   One line per write, in order. `rev` is the record's revision after an
+   applied write, or the one the device holds after a refused one (0: none).
+   Reasons: `changed` (another revision), `damaged` (the text does not
+   parse, or its hash does not match), `too_large` (over the app's limit,
+   4,000 bytes for a memo), `fields` (a field the store refuses).
+   `through` is what the desktop will have once it has read the results:
+   the device's sequence number after the writes, or `top` if anything else
+   changed meanwhile.
+
+5. **Acknowledged.** The desktop saves its records and the agreed state,
+   then sends
+
+   ```
+   ack through=10
+   ```
+
+   The device sets this desktop's mark to `through` and from then on may
+   forget, at its next compaction, deletions the desktop has had.
+
+`sync-tests/formats/session-device.txt` and `session-desktop.txt` are one
+whole session's bytes, each side's. The firmware's host test runs the
+device against the desktop's file and must send the device's file byte for
+byte; the desktop's Rust test does the reverse.
+
+## What the desktop decides
+
+For each record the device sent, and each the desktop changed:
+
+| Device | Desktop since agreed | Outcome |
+|---|---|---|
+| the same content as the desktop | any | agreed; nothing sent |
+| changed | unchanged | the desktop takes the device's |
+| changed | changed | both kept: the device's under the id, the desktop's as a new memo written to the device |
+| changed | deleted | the edit wins: the desktop takes the device's |
+| deleted | unchanged | deleted on the desktop |
+| deleted | changed | the edit wins: the desktop's written back, expecting the deletion's revision |
+| deleted | deleted | forgotten |
+| not sent (unchanged) | changed, or new | written to the device |
+| not sent (unchanged) | deleted | deleted on the device |
+| not in a full listing, agreed before | any | the device lost it: written back with rev 0 |
+
+"Changed" means the content hash differs from the agreed one; "new" means
+no agreed state. A write expects the revision the device just sent, else
+the agreed one, else 0.
+
+Results settle the rest: an applied write's record is agreed at the
+revision the device names; an applied delete forgets the agreed state. A
+refused write with rev 0 expected (an id the device holds already, as
+another record) gives the desktop's record a new id, to go next time. Any
+other refusal records the device's revision with hash 0, which matches no
+content, so the desktop's record goes again next time at that revision,
+or both are kept if the device has changed it.
+
+**The id of the desktop's copy in a conflict** is made from the store id,
+the record's id and the desktop's content hash (FNV-1a over their 4, 4 and
+8 little-endian bytes, the two halves XORed; 0 becomes 1). A session cut
+off after the device applied the copy and retried picks the same id, finds
+the device sending it back with the same content, and makes no second
+copy. A random id there left a duplicate memo in the cut tests.
+
+## How the device keeps its side
+
+- **The marks:** `/store/sync.txt`, written whole on each ack:
+
+  ```
+  pxos sync
+  desktop: 0d0d0d0d memos 10
+  ```
+
+  New in this build; a store without it has no marks. Read at boot, before
+  anything can compact.
+- **Deletions are held.** A deletion stays in the collection's file until
+  its card file is removed *and* every desktop with a mark has acknowledged
+  a sequence number at or after it (`holdDeletionsAfter`, the lowest mark).
+  Before sync, compaction forgot a deletion once its card file was gone, so
+  a desktop would never have heard of it. With no desktop, nothing is held,
+  as before.
+- **The sequence number never goes back.** Loading takes the highest
+  sequence number in the file. Compaction could forget the entry that held
+  it (a deletion), and the next save would then reuse a number a desktop
+  had already acknowledged, and be missed. A rewrite that drops it now
+  writes a *seq mark*: a card-copy entry (kind 3) of revision 0 under id
+  `ffffffff`, carrying the number. No record has revision 0, so it marks
+  nothing as copied; firmware before this build reads it the same way.
+  **The file's format is unchanged** (version 1); this is a new use of an
+  existing entry kind, written only in that case.
+
+## How the desktop keeps its side
+
+`pxos-desktop --data DIR` keeps plain text in DIR:
+
+| File | What |
+|---|---|
+| `desktop.txt` | `pxos desktop`, then `id: <8 hex digits>`, made at first use |
+| `memos.txt` | `pxos desktop memos, N records`, a blank line, then each memo as `--- <id>, <n> bytes ---` and its card text (its `rev` the desktop's own counter), then `--- end ---`: the device's snapshot layout ([storage.md](storage.md#snapshots)) |
+| `agreed-<store id>.txt` | `pxos agreed`, `store: <id>`, `since: <seq>`, then `<id> <device rev> <hash>` per record |
+
+Each is written to a temp file and renamed. A session saves only after the
+device's results, memos first, then the agreed state, and acknowledges
+after both. Anything cut off before then leaves the folder as it was, and
+the retry settles what the device applied by comparing content: a record
+the device sends back with the desktop's own content is agreed, not a
+conflict. A cut between the two files leaves memos newer than the agreed
+state, settled the same way.
+
+A record deleted on the desktop is removed from `memos.txt`; its agreed
+line stays, which is how the next session knows to delete it on the
+device. Keeping every past version later would add a folder beside these,
+one file per id and revision, without changing them.
+
+## Running it
+
+```sh
+./scripts/sync_test.sh            # builds both, runs the Rust tests and every session script
+cd desktop && cargo test          # the desktop's tests alone
+./scripts/host_test.sh            # includes test_sync, the device's side
+```
+
+By hand, in two terminals:
+
+```sh
+desktop/target/debug/pxos-desktop --data /tmp/desk listen --port 7820
+.pio/sim/x4sim --flash-dir /tmp/flash --script '0:WAIT:^ui: shown;100:SERIAL:sync 127.0.0.1:7820;0:WAIT:^ui: sync;0:QUIT'
+desktop/target/debug/pxos-desktop --data /tmp/desk list
+```
+
+The firmware's serial commands, for scripts (the simulator's `SERIAL:`
+step):
+
+| Command | Does | Logs |
+|---|---|---|
+| `sync <host:port> [cut=N]` | one session; `cut` stops the device after step N | `ui: sync done ...` or `ui: sync failed step=N reason=...`, with `since top through records deletions writes applied refused` |
+| `memo add <text>` | a new memo; `\n` is a line break | `ui: command memo add id=... rev=... stored=1` |
+| `memo edit <id> <text>` | its text, its category kept | `ui: command memo edit ...` |
+| `memo delete <id>` | | `ui: command memo delete ...` |
+| `memo list` | | `ui: memo id=... rev=... text="..."` per memo, then `ui: memo list end` |
+
+On the device `sync` logs `reason=no_link`: there is no link there yet.
+`pxos-desktop listen --cut-after N` stops the desktop after step N (1: no
+answer to the hello; 4: results read, nothing saved; 5: saved, no ack).
+
+## Testing: the shared suite
+
+`sync-tests/sessions/*.txt` are session scripts, run by
+`sync-tests/run_sessions.py` (its header lists the steps): changes on
+either side, `sync` with or without a cut, and expectations on what each
+side holds. Each device step is one run of the simulator over the same
+flash folder; each desktop step one run of `pxos-desktop`. They cover new,
+edit and delete each way, an edit on both sides, a deletion against an
+edit both ways, a sync with nothing to do and a second right after one,
+a session cut off after each step by either side and then retried, and a
+device whose flash was erased and got a new store id.
+
+## Limits
+
+- The simulator only. The session blocks the main loop while it runs.
+- **A memo open in the editor during a session** is not protected: if the
+  desktop writes it, the editor's next save overwrites the desktop's
+  version without a conflict. A sync button would have to close the
+  editor first, or the editor would have to check the revision it opened.
+- **Categories:** a memo's `category-number` is sent as the device stores
+  it. The desktop keeps it but has no category names, and a second device
+  would read the numbers differently. Syncing the category lists is not
+  built.
+- **Store id changed:** the desktop treats the erased device as a new
+  store: it takes everything the device holds and writes back everything
+  it has. Placeholder memos the new store seeds come over as new memos,
+  unless their ids and content match what the desktop has (the simulator's
+  do, as its ids count from 1).
+- A desktop that has synced once holds deletions on the device until it
+  syncs again; one that never comes back holds them for good. Forgetting a
+  desktop is not built.
+- The desktop reads records as UTF-8 text: a record from the device that
+  is not fails the session.
+- No timing on the device has been measured.

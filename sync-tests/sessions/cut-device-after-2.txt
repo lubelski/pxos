@@ -1,0 +1,30 @@
+# A session the device cuts off after step 2, then retried: the retry
+# ends with both sides the same, no memo twice, and a sync after it has
+# nothing to do. Every kind of change is waiting: new, edited and deleted
+# on each side, and a memo edited on both.
+sync
+device add a Device's own
+desktop add b Desktop's own
+device add c Both edit this
+device add d Device deletes this
+device add e Desktop deletes this
+device add f Desktop edits this
+sync
+device edit c Both edit this: the device
+desktop edit c Both edit this: the desktop
+device delete d
+desktop delete e
+desktop edit f Desktop edits this: edited
+device add g Device's second
+desktop add h Desktop's second
+sync device-cut=2
+sync
+expect same
+expect device count 16
+expect device has Both edit this: the device
+expect device has Both edit this: the desktop
+expect device has Desktop edits this: edited
+expect device lacks d
+expect device lacks e
+sync
+expect sync records=0 deletions=0 writes=0

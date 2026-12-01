@@ -930,7 +930,10 @@ block larger than 4 KB went to PSRAM before and still does.
 ## What comes next
 
 Sync, over USB or Wi-Fi, builds on the same revisions, hashes and store
-id. Until then, losing the device loses what was saved since the card was
+id. A first probe runs in the simulator against a desktop program on the
+same computer ([sync.md](sync.md)); it holds deletions through compaction
+until a desktop has them, and adds `/store/sync.txt`. Until it runs on the
+device, losing the device loses what was saved since the card was
 last copied to a computer, and losing the card loses the snapshots.
 
 ## Limits

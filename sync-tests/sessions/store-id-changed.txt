@@ -1,0 +1,19 @@
+# The device's flash erased: a new store id, and only the placeholders it
+# seeds. The desktop treats it as a new store: what the device holds
+# comes over, and the desktop's memos go back to the device.
+sync
+desktop add a Kept on the desktop
+device add b Made on the device
+sync
+expect same
+expect device count 11
+device new-store 0a0a0a0a
+expect device count 9
+sync
+expect sync store=0a0a0a0a since=0
+expect same
+expect device has Kept on the desktop
+expect device has Made on the device
+expect device count 11
+sync
+expect sync records=0 writes=0

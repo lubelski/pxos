@@ -1,0 +1,16 @@
+# New, edit and delete on the desktop reach the device.
+sync
+desktop add a Shopping\nMilk
+desktop add b Call the plumber
+sync
+expect sync records=0 writes=2 applied=2
+expect same
+expect device count 11
+desktop edit a Shopping\nMilk\nBread
+desktop delete b
+sync
+expect sync writes=2 applied=2 refused=0
+expect same
+expect device text a Shopping\nMilk\nBread
+expect device lacks b
+expect device count 10

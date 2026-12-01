@@ -1,0 +1,22 @@
+# Edited on both sides: both are kept. The device's version keeps the id;
+# the desktop's arrives on the device as a second memo.
+sync
+device add a Plan
+sync
+device edit a Plan\nfrom the device
+desktop edit a Plan\nfrom the desktop
+sync
+expect desktop-session conflicts=1
+expect same
+expect device count 11
+expect device text a Plan\nfrom the device
+expect device has Plan\nfrom the desktop
+sync
+expect sync records=0 writes=0
+# The same edit on both sides is no conflict.
+device edit a Same words
+desktop edit a Same words
+sync
+expect desktop-session conflicts=0 writes=0
+expect same
+expect device count 11

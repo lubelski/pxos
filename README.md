@@ -54,6 +54,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 - Host tests for the shell and the probe: `./scripts/host_test.sh`.
 - Headless simulator, scripted taps and screenshots with no device:
   `./scripts/sim_test.sh`. See [docs/simulator.md](docs/simulator.md).
+- Sync with a desktop, a probe in the simulator: `./scripts/sync_test.sh`.
+  See [docs/sync.md](docs/sync.md).
 - Decisions and offline findings: [docs/dev-journal.md](docs/dev-journal.md).
   Hardware observations: [docs/hardware-journal.md](docs/hardware-journal.md).
 - Hardware assumptions and the flashing procedure:
@@ -94,6 +96,16 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `rename` case, so it runs after that case.
 - A popup opens with the chosen item over its row; the items are 60 px
   apart, which is how the tests tap the next one.
+- Sync with a desktop ([docs/sync.md](docs/sync.md)) is a probe: the
+  firmware's side in `src/store/sync.*`, a Rust desktop in `desktop/`
+  (a cargo workspace, standard library only; Homebrew's rustup is at
+  `/opt/homebrew/opt/rustup/bin` if `cargo` is not on PATH), and a shared
+  suite in `sync-tests/`. `./scripts/sync_test.sh` (under a minute,
+  most of it building) runs the Rust tests and every session script, with
+  the simulator as the device. The serial commands `memo add|edit|delete|list`
+  and `sync host:port` are how scripts drive the device without taps. A
+  change to what either side sends shows in `sync-tests/formats/session-*.txt`,
+  which both implementations' tests compare byte for byte.
 
 ## Hardware
 

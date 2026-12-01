@@ -1,0 +1,16 @@
+# A sync with nothing to do sends nothing either way, and a second sync
+# right after one that wrote to the device sends nothing back.
+sync
+sync
+expect sync since=9 records=0 deletions=0 writes=0
+expect same
+device add a From the device
+sync
+desktop add b From the desktop
+desktop edit a From the device, then the desktop
+sync
+expect sync records=0 writes=2 applied=2
+sync
+expect sync records=0 deletions=0 writes=0
+expect desktop-session received=0 writes=0
+expect same
