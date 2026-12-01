@@ -1,0 +1,8 @@
+[package]
+name = "pxos-desktop-sync"
+description = "The desktop's side of PxOS record sync: its store, the last agreed state, the reconciler and the protocol. No UI."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]

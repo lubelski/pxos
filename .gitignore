@@ -12,3 +12,4 @@ backups/
 /platformio.local.ini
 /dist/
 __pycache__/
+/desktop/target/
