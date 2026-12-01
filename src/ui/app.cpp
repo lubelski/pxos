@@ -3823,6 +3823,46 @@ void App::drawConfirm(Surface& s, const char* title, const char* question, const
 
 // --- Sleep ----------------------------------------------------------------------
 
+void App::beforeSync() {
+  if (screen_ != Screen::MemoView || !draftChanged_) return;
+  if (draft_.empty()) {
+    log("ui: sync guard memo=%08lx saved=0 why=empty", static_cast<unsigned long>(draftId_));
+    return;
+  }
+  const Commit c = commitDraft();
+  log("ui: sync guard memo=%08lx saved=%d", static_cast<unsigned long>(draftId_), c == Commit::Saved ? 1 : 0);
+}
+
+Refresh App::afterSync() {
+  if (screen_ == Screen::Memos) return Refresh::Fast;
+  if (screen_ != Screen::MemoView || draftId_ == 0 || draftChanged_) return Refresh::None;
+  Memo m;
+  if (!book_.find(draftId_, m)) {
+    // Deleted on the desktop while open here, and not changed here.
+    log("ui: sync guard memo=%08lx gone=1", static_cast<unsigned long>(draftId_));
+    if (overlay_ != Overlay::None) closeOverlay("sync");
+    setKeyboardOpen(false);
+    draftId_ = 0;
+    draft_.clear();
+    screen_ = Screen::Memos;
+    memosPage_ = std::min(memosPage_, pageCount() - 1);
+    return Refresh::Fast;
+  }
+  if (m.text == draft_ && m.category == draftCategory_) return Refresh::None;
+  log("ui: sync guard memo=%08lx reloaded=1 bytes=%u", static_cast<unsigned long>(draftId_),
+      static_cast<unsigned>(m.text.size()));
+  draft_ = m.text;
+  draftCategory_ = m.category;
+  cursor_ = std::min(cursor_, static_cast<int>(draft_.size()));
+  wrapValid_ = false;
+  if (kbOpen_) {
+    startEditing(cursor_);
+  } else {
+    viewPage_ = 0;
+  }
+  return Refresh::Fast;
+}
+
 void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   nowMs_ = nowMs;
   pressedCell_ = -1;

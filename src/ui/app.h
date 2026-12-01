@@ -284,6 +284,18 @@ class App {
   // it, else None.
   Refresh toggleLight(const char* why, uint32_t nowMs);
 
+  // --- Sync with a desktop (docs/sync.md) ---
+  // A session writes to the memos while a memo may be open. Before it: the
+  // memo being typed is saved as Done saves it, so what was typed reaches
+  // the store first and goes to the desktop as the device's change (both
+  // are kept if the desktop changed it too). An emptied memo is left
+  // unsaved: Done would delete it. The keyboard stays as it was.
+  void beforeSync();
+  // After it: the memo on screen shows what the store holds now (the
+  // desktop's write, when it applied); one the desktop deleted closes, back
+  // to the list. A redraw when Memos is on screen, None elsewhere.
+  Refresh afterSync();
+
   // --- Sleep (docs/power.md) ---
   // The organizer's clock, in ms since 2000-01-01.
   int64_t clockMs(uint32_t nowMs) const;
