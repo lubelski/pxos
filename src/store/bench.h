@@ -2,7 +2,7 @@
 // scratch collection, "bench", with N records, times each save, a rewrite
 // of the whole file (compaction) and a cold load, then deletes it. With a
 // card copy, it also writes the N records' files to
-// /x4-pro-organizer/bench/ in the background, reads each back, and removes
+// /pxos/bench/ in the background, reads each back, and removes
 // them and the folder (CardCopy::benchCard). Started over serial with
 // "bench 100" or "bench 500" (src/main.cpp, docs/storage.md).
 //

@@ -148,7 +148,7 @@ upright, they do not fit above the keys, so the dialog sits over them.
 
 ## On the card: a task as a plain-text file
 
-Every task is a file, `/x4-pro-organizer/tasks/<id>.txt`, as every record
+Every task is a file, `/pxos/tasks/<id>.txt`, as every record
 is ([storage.md](storage.md#on-the-card-one-text-file-per-record)): the
 store's lines, then Tasks' own, a blank line, the description, and, when
 there is a note, a blank line and the note.
@@ -284,7 +284,7 @@ tick changes can move (At the bottom, Hidden).
 - Tasks Preferences: Sort by Priority, Completed At the bottom, Show Due
   only. After a restart: `ui: app prefs load app=tasks key=ap-tasks
   bytes=17 result=loaded`.
-- With a card: `/x4-pro-organizer/tasks/<id>.txt` per task, readable; the
+- With a card: `/pxos/tasks/<id>.txt` per task, readable; the
   next snapshot's `tasks.txt`. On a computer, add `errands.txt` with two
   lines and no header; Import brings it in as a task with a note.
 - Record > Purge… with done tasks: `ui: snapshot reason=purge`, then

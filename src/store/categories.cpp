@@ -12,7 +12,10 @@ namespace {
 
 constexpr const char* kNextKey = "next";
 constexpr const char* kSeeds[] = {"Personal", "Work"};
-constexpr const char* kTextFirstLine = "x4-pro-organizer categories";
+constexpr const char* kTextFirstLine = "pxos categories";
+// As builds before the rename to PxOS wrote it (until 2026-12-01): read,
+// never written.
+constexpr const char* kOldTextFirstLine = "x4-pro-organizer categories";
 
 char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
 
@@ -484,7 +487,7 @@ bool parseCategoriesText(std::string_view text, std::vector<std::pair<std::strin
   const size_t nl = text.find('\n');
   std::string first(text.substr(0, nl));
   if (!first.empty() && first.back() == '\r') first.pop_back();
-  if (first != kTextFirstLine) return false;
+  if (first != kTextFirstLine && first != kOldTextFirstLine) return false;
   eachLine(nl == std::string_view::npos ? std::string_view() : text.substr(nl + 1), [&](std::string_view line) {
     if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
     const size_t sep = line.find(':');

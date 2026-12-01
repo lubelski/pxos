@@ -29,7 +29,9 @@
 // Files and folders behave as FatFs's do where the store relies on it: a
 // file is written only into a folder that is there, a folder is made only
 // in one that is there, a rename fails when the new name is taken, and a
-// folder is removed only when empty.
+// folder is removed only when empty. renameOldFolder renames the folder
+// older builds used, with everything in it, as FatFs's f_rename does; it
+// counts as a write for failWriteAt.
 //
 // For the record store's tests and the simulator's scenarios:
 //   - hostDir: the card's files are also kept in that folder of the host
@@ -243,6 +245,36 @@ class FakeCard : public storage::CardDriver {
     return true;
   }
 
+  bool rootFolderThere(const char* path, bool& there) override {
+    there = false;
+    if (!rootFolder(path) || !mounted || mode == Mode::None) return false;
+    there = folders.count(path) > 0;
+    return true;
+  }
+  bool renameOldFolder() override {
+    clock += 10;
+    const std::string from = storage::kOldCardFolder, to = storage::kCardFolder;
+    if (!mounted || mode == Mode::None || !folders.count(from)) return false;
+    if (writeFails()) return false;
+    if (folders.count(to) || files.count(to)) return false;
+    // Every path under the old name, under the new one.
+    const auto moved = [&](const std::string& p) {
+      return p == from ? to : p.compare(0, from.size() + 1, from + "/") == 0 ? to + p.substr(from.size()) : p;
+    };
+    std::set<std::string> f2;
+    for (const std::string& d : folders) f2.insert(moved(d));
+    std::map<std::string, std::vector<uint8_t>> files2;
+    for (auto& [p, b] : files) files2[moved(p)] = std::move(b);
+    folders = std::move(f2);
+    files = std::move(files2);
+    if (!hostDir.empty()) {
+      namespace fs = std::filesystem;
+      fs::rename(fs::path(hostDir) / from.substr(1), fs::path(hostDir) / to.substr(1));
+    }
+    ++folderRenames;
+    return true;
+  }
+
   // The card taken out: nothing answers until putBack().
   void pullOut() {
     if (mode != Mode::None) heldMode = mode;
@@ -287,7 +319,7 @@ class FakeCard : public storage::CardDriver {
   bool corruptReads = false;  // flip one byte of every read
   bool deadlineSet = false, cut = false;  // cut: a call was given up at the deadline
   uint32_t deadline = 0;
-  int begins = 0, powerCycles = 0, fileWrites = 0;
+  int begins = 0, powerCycles = 0, fileWrites = 0, folderRenames = 0;
   int outsideCalls = 0;  // folders, writes or deletes asked for outside kCardFolder
   std::set<std::string> folders;
   std::map<std::string, std::vector<uint8_t>> files;
@@ -347,6 +379,9 @@ class FakeCard : public storage::CardDriver {
 
   static uint64_t roundUp(uint64_t n) { return (n + kClusterBytes - 1) / kClusterBytes * kClusterBytes; }
 
+  static bool rootFolder(const char* path) {
+    return path && (std::strcmp(path, storage::kCardFolder) == 0 || std::strcmp(path, storage::kOldCardFolder) == 0);
+  }
   bool allowed(const char* path) {
     if (!storage::insideCardFolder(path)) {
       ++outsideCalls;

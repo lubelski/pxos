@@ -334,7 +334,7 @@ Before this split, `draw_ms` held the whole draw plus `sync_ms`, and
 (`partitions.csv`): littlefs, 0x410000, 0xBD4000 bytes (11.83 MiB),
 mounted at `/data` by its label. Memos are the record store's `memos`
 collection, the one file `/store/memos.db`, and every memo is also a text
-file on the card, `/x4-pro-organizer/memos/<id>.txt`. The store's format,
+file on the card, `/pxos/memos/<id>.txt`. The store's format,
 the card copy and its rules are in [storage.md](storage.md). Until
 2026-11-29 memos were in the OEM layout's 80 KB `littlefs` partition at
 0xFD0000; the move to the new layout erases that, and memos start again

@@ -76,7 +76,7 @@ Env catEnv() {
 
 const int64_t kTime = ui::toSeconds({2026, 12, 1, 9, 0, 0});
 constexpr uint32_t kStoreId = 0x5eed0001;
-constexpr const char* kMemos = "/x4-pro-organizer/memos";
+constexpr const char* kMemos = "/pxos/memos";
 
 std::string text(const std::vector<uint8_t>& b) { return std::string(b.begin(), b.end()); }
 std::vector<uint8_t> bytes(const std::string& s) { return std::vector<uint8_t>(s.begin(), s.end()); }
@@ -276,7 +276,7 @@ void test_seeded_once() {
   again.add("tasks");
   CHECK(again.load().seeded == 0 && again.list(0).count() == 0);
   // The text on the card.
-  CHECK(again.text() == "x4-pro-organizer categories\ntasks: Job\ntasks: Personal\n");
+  CHECK(again.text() == "pxos categories\ntasks: Job\ntasks: Personal\n");
   // A file there that cannot be read is left as it is: nothing seeded, no
   // edit saved.
   MemoryFiles bad;
@@ -328,7 +328,7 @@ void test_launcher_members() {
   // An app a later build adds, with nothing stored: Unfiled.
   CHECK(cats.memberOf(l, "sketch") == kUnfiled);
   CHECK(cats.text() ==
-        "x4-pro-organizer categories\nmemos: Garden\nmemos: Personal\nmemos: Work\ntasks: Personal\ntasks: Work\n"
+        "pxos categories\nmemos: Garden\nmemos: Personal\nmemos: Work\ntasks: Personal\ntasks: Work\n"
         "launcher: Main\nlauncher: System\nlauncher: Utilities\n"
         "app-calc: Utilities\napp-clock: Utilities\napp-memos: Main\napp-prefs: System\napp-tasks: Main\n"
         "app-timer: Utilities\n");
@@ -368,7 +368,7 @@ void test_launcher_members() {
   // Restore's reading: names and members by name; a name the text does not
   // hold, or a member it does not name, Unfiled.
   int changed = 0;
-  CHECK(cats.applyText("x4-pro-organizer categories\nmemos: Garden\nlauncher: Main\nlauncher: Tools\n"
+  CHECK(cats.applyText("pxos categories\nmemos: Garden\nlauncher: Main\nlauncher: Tools\n"
                        "app-calc: Tools\napp-memos: Main\napp-timer: Nowhere\n",
                        changed));
   const uint32_t tools = cats.list(l).findName("Tools")->number;
@@ -376,8 +376,10 @@ void test_launcher_members() {
   CHECK(cats.memberOf(l, "calc") == tools && cats.memberOf(l, "memos") == main);
   CHECK(cats.memberOf(l, "timer") == kUnfiled && cats.memberOf(l, "prefs") == kUnfiled);
   // A text from before the launcher had categories leaves it as it is.
+  // Such a text also has the first line from before the rename to PxOS.
   const std::string kept = cats.text();
   CHECK(cats.applyText("x4-pro-organizer categories\nmemos: Garden\nlauncher-nothing: x\n", changed));
+  CHECK(!cats.applyText("x4-pro-organizer settings\nmemos: Garden\n", changed));
   CHECK(cats.list(l).count() == 2 && cats.memberOf(l, "calc") == tools);
   CHECK(cats.text().substr(cats.text().find("launcher:")) == kept.substr(kept.find("launcher:")));
   // A firmware from before the launcher's categories reads the file and
@@ -501,7 +503,7 @@ void test_categories_file() {
   Rig r(files, fake);
   r.boot();
   CHECK(r.cardFile(kCategoriesFile) ==
-        "x4-pro-organizer categories\nmemos: Personal\nmemos: Work\ntasks: Personal\ntasks: Work\n");
+        "pxos categories\nmemos: Personal\nmemos: Work\ntasks: Personal\ntasks: Work\n");
   CHECK(logged("ui: card categories written=1 ok=1"));
   // In the boot's snapshot, beside the records, and named in its manifest.
   CHECK(r.newestSnapshotFile(kCategoriesName) == r.categories.text());

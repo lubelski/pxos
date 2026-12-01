@@ -127,7 +127,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   and v0.1's spacing. See [Launcher label text](#launcher-label-text).
 - **Preferences > Storage.** Two pages. The card's: the microSD card as
   the boot check found it, Test card, which writes, reads back and
-  deletes one file in the card's `/x4-pro-organizer/` folder, and Eject or
+  deletes one file in the card's `/pxos/` folder, and Eject or
   Use card. The store's: each app's records, the card copy, the memo
   partition's use, the newest snapshot, Import… and Restore…, and
   Restart…, which restarts the device after an alert. See

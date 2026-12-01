@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -78,18 +79,22 @@ std::vector<uint8_t> fatBoot(uint32_t total, uint32_t spc, uint32_t reserved, ui
 }
 
 void test_paths() {
-  CHECK(insideCardFolder("/x4-pro-organizer"));
-  CHECK(insideCardFolder("/x4-pro-organizer/card-test.bin"));
+  CHECK(insideCardFolder("/pxos"));
+  CHECK(insideCardFolder("/pxos/card-test.bin"));
   CHECK(insideCardFolder(kTestFile));
   CHECK(!insideCardFolder(nullptr));
   CHECK(!insideCardFolder(""));
   CHECK(!insideCardFolder("/"));
   CHECK(!insideCardFolder("/DCIM/photo.jpg"));
-  CHECK(!insideCardFolder("/x4-pro-organizer-old/file"));
-  CHECK(!insideCardFolder("/x4-pro-organizerx"));
-  CHECK(!insideCardFolder("/x4-pro-organizer/../DCIM"));
-  CHECK(!insideCardFolder("/x4-pro-organizer/.."));
-  CHECK(!insideCardFolder("x4-pro-organizer/file"));
+  CHECK(!insideCardFolder("/pxos-old/file"));
+  CHECK(!insideCardFolder("/pxosx"));
+  CHECK(!insideCardFolder("/pxos/../DCIM"));
+  CHECK(!insideCardFolder("/pxos/.."));
+  CHECK(!insideCardFolder("pxos/file"));
+  // The folder older builds used is outside: only the check's rename
+  // touches it.
+  CHECK(!insideCardFolder(kOldCardFolder));
+  CHECK(!insideCardFolder("/x4-pro-organizer/store.txt"));
 }
 
 void test_boot_sectors() {
@@ -318,7 +323,7 @@ void test_card_test() {
     const uint8_t b[4] = {1, 2, 3, 4};
     CHECK(!c.writeFile("/notes.txt", b, 4));
     CHECK(!c.makeFolder("/DCIM"));
-    CHECK(!c.removeFile("/x4-pro-organizer/../notes.txt"));
+    CHECK(!c.removeFile("/pxos/../notes.txt"));
     CHECK(c.outsideCalls == 3 && c.files.empty() && c.folders.empty());
   }
 }
@@ -563,6 +568,137 @@ void test_data_mount_policy() {
   }
 }
 
+// The folder older builds used, /x4-pro-organizer, and its move to /pxos
+// at the check (Card::moveOldFolder).
+
+// A card as an older build left it, under `root`: the store's id, the
+// categories, a memo, and a snapshot.
+void putOldTree(FakeCard& c, const std::string& root, const std::string& tag) {
+  const auto file = [&](const std::string& p, const std::string& text) {
+    c.files[root + p].assign(text.begin(), text.end());
+  };
+  for (const char* f : {"", "/memos", "/backups", "/backups/0001-2026-11-29"}) c.folders.insert(root + f);
+  file("/store.txt", "x4-pro-organizer store\nid: 5eed0001\n");
+  file("/categories.txt", "x4-pro-organizer categories\nmemos: Personal\n");
+  file("/memos/00000001.txt", "id: 00000001\nrev: 1\n\n" + tag + "\n");
+  file("/backups/0001-2026-11-29/snapshot.txt", "x4-pro-organizer snapshot 1\nstore: 5eed0001\n");
+}
+
+// The files under `root`, by their path below it.
+std::map<std::string, std::vector<uint8_t>> filesUnder(const FakeCard& c, const std::string& root) {
+  std::map<std::string, std::vector<uint8_t>> out;
+  for (const auto& [p, b] : c.files)
+    if (p.compare(0, root.size() + 1, root + "/") == 0) out[p.substr(root.size())] = b;
+  return out;
+}
+size_t foldersUnder(const FakeCard& c, const std::string& root) {
+  size_t n = 0;
+  for (const std::string& f : c.folders)
+    if (f == root || f.compare(0, root.size() + 1, root + "/") == 0) ++n;
+  return n;
+}
+
+void test_old_folder() {
+  const std::string oldRoot = kOldCardFolder, newRoot = kCardFolder;
+  {
+    // A new card: nothing to move, no line, no rename.
+    FakeCard c(Mode::Fat32);
+    Card card(c, collect);
+    lines.clear();
+    const CardStatus& s = card.check();
+    CHECK(s.mounted && std::strcmp(s.oldFolder, "none") == 0);
+    CHECK(lines.size() == 1 && c.folderRenames == 0 && c.writeOps == 0);
+  }
+  {
+    // An older build's card: everything is under /pxos afterwards, byte
+    // for byte, and nothing is left under the old name.
+    FakeCard c(Mode::Fat32);
+    putOldTree(c, oldRoot, "mine");
+    const auto before = filesUnder(c, oldRoot);
+    Card card(c, collect);
+    lines.clear();
+    const CardStatus& s = card.check();
+    CHECK(s.mounted && std::strcmp(s.reason, "none") == 0);
+    CHECK(std::strcmp(s.oldFolder, "moved") == 0);
+    CHECK(filesUnder(c, newRoot) == before && before.size() == 4);
+    CHECK(filesUnder(c, oldRoot).empty() && foldersUnder(c, oldRoot) == 0);
+    CHECK(foldersUnder(c, newRoot) == 4);
+    CHECK(c.folderRenames == 1 && c.outsideCalls == 0);
+    CHECK(lines.size() == 2 && lines[1] == "ui: sd folder old=moved");
+    // The next check finds nothing to move.
+    lines.clear();
+    CHECK(std::strcmp(card.check().oldFolder, "none") == 0 && lines.size() == 1 && c.folderRenames == 1);
+    // Test card writes into the moved folder.
+    CHECK(card.test().pass && c.outsideCalls == 0);
+  }
+  {
+    // Both folders, with different files: /pxos is used, and the old
+    // folder is left exactly as it was, Test card included.
+    FakeCard c(Mode::Fat32);
+    putOldTree(c, oldRoot, "older");
+    putOldTree(c, newRoot, "newer");
+    const auto oldBefore = filesUnder(c, oldRoot), newBefore = filesUnder(c, newRoot);
+    Card card(c, collect);
+    lines.clear();
+    const CardStatus& s = card.check();
+    CHECK(s.mounted && std::strcmp(s.oldFolder, "kept") == 0);
+    CHECK(lines.size() == 2 && lines[1] == "ui: sd folder old=kept");
+    CHECK(card.test().pass);
+    CHECK(filesUnder(c, oldRoot) == oldBefore && filesUnder(c, newRoot) == newBefore);
+    CHECK(foldersUnder(c, oldRoot) == 4 && c.folderRenames == 0 && c.writeOps == 2 && c.outsideCalls == 0);
+  }
+  {
+    // A power cut before the rename wrote anything (modeled as the rename
+    // failing): the card is left unused, so nothing makes /pxos beside the
+    // old folder, and the next check moves it.
+    FakeCard c(Mode::Fat32);
+    putOldTree(c, oldRoot, "mine");
+    const auto before = filesUnder(c, oldRoot);
+    c.failWriteAt = 1;
+    Card card(c, collect);
+    lines.clear();
+    const CardStatus& s = card.check();
+    CHECK(!s.mounted && s.present && std::strcmp(s.reason, "folder_move_failed") == 0);
+    CHECK(std::strcmp(s.oldFolder, "failed") == 0 && !c.mounted);
+    CHECK(lines.size() == 2 && lines[0].find(" mount=fail reason=folder_move_failed ") != std::string::npos &&
+          lines[1] == "ui: sd folder old=failed");
+    CHECK(filesUnder(c, oldRoot) == before && foldersUnder(c, newRoot) == 0);
+    // Test card checks again first: the move, then the test.
+    const CardTest& t = card.test();
+    CHECK(t.pass && std::strcmp(card.status().oldFolder, "moved") == 0);
+    CHECK(filesUnder(c, newRoot) == before && foldersUnder(c, oldRoot) == 0);
+  }
+  {
+    // A power cut between the rename's two writes: both names point at
+    // the same folder (modeled as two identical trees). The new name is
+    // used and the old one never touched, since removing anything through
+    // it would remove it from /pxos too.
+    FakeCard c(Mode::Fat32);
+    putOldTree(c, oldRoot, "mine");
+    putOldTree(c, newRoot, "mine");
+    const auto before = filesUnder(c, oldRoot);
+    Card card(c, collect);
+    const CardStatus& s = card.check();
+    CHECK(s.mounted && std::strcmp(s.oldFolder, "kept") == 0);
+    CHECK(filesUnder(c, oldRoot) == before && filesUnder(c, newRoot) == before && c.writeOps == 0);
+  }
+  {
+    // A power cut after the rename: the new folder only, as after a
+    // finished move.
+    FakeCard c(Mode::Fat32);
+    putOldTree(c, newRoot, "mine");
+    Card card(c, collect);
+    lines.clear();
+    CHECK(std::strcmp(card.check().oldFolder, "none") == 0 && lines.size() == 1);
+  }
+  {
+    // A card with no file system to look in, or none at all: no look.
+    FakeCard c(Mode::ExFat);
+    Card card(c, collect);
+    CHECK(std::strcmp(card.check().oldFolder, "none") == 0);
+  }
+}
+
 int main() {
   test_paths();
   test_boot_sectors();
@@ -571,6 +707,7 @@ int main() {
   test_power_down();
   test_formats();
   test_check_time_limit();
+  test_old_folder();
   test_data_mount_policy();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;

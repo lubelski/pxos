@@ -3563,3 +3563,61 @@ only black and white, the screen black at its edges, the lines inside a
 families.
 
 Not run: the device. Host tests, the simulator and the firmware build only.
+
+## 2026-12-01: The project is PxOS; the card's folder moves to /pxos (branch `opus/pxos-rename`)
+
+The owner renamed the project from x4-pro-organizer to PxOS. Everything
+that names the project changes: the README, the About box, the USB
+manufacturer string, the build scripts' banners, the card folder
+(`/pxos`), and the first lines the firmware writes in its own files
+(`pxos store`, `pxos snapshot`, `pxos settings`, `pxos categories`). What
+names the hardware keeps X4: the `x4pro-*` environments,
+`docs/x4-pro-bringup.md`, the Xteink X4 Pro itself, and the earlier
+entries of this journal, which are history. The Figma links keep the
+board's own name.
+
+**Decision: move the folder with one rename at the card check.** The
+owner's card already holds records, backups, `store.txt` and
+`categories.txt` in `/x4-pro-organizer/`. The check renames that folder
+to `/pxos/` right after mounting and before the card copy, Test card or
+anything else uses the card. One FatFs `f_rename` rewrites root-folder
+entries and copies nothing, so the move is instant whatever the card
+holds. The other way considered was copying file by file and deleting
+the old ones: no two names ever share data, but it is slow on a full
+card, needs a file whole in memory to copy it, and its own interruptions
+need a marker file and resume rules. A power cut during the rename
+leaves the old folder (moved at the next boot), the new one (done), or,
+between FatFs's two writes, both names pointing at the same folder.
+
+**Decision: with both folders, use `/pxos/` and never touch the old
+one.** The interrupted rename above is one way to get both, and then the
+two are one folder: removing or merging through the old name would
+remove from the new one. The other is an older build run after the move
+(the other app slot), whose newer files a person can sort out on a
+computer. Neither is safe to merge automatically. A failed look or
+rename leaves the card unmounted (`folder_move_failed`) so that nothing
+writes a fresh `/pxos/` beside the old folder; the next check tries
+again.
+
+**Old first lines are still read.** `ourFileLine` and the parsers take
+`x4-pro-organizer ` as well as `pxos ` (`kOldLinePrefix`); settings and
+categories texts take their old first lines. That covers `store.txt` in
+internal flash (the store id, which would otherwise be replaced and make
+the owner's card another device's), `store.txt` on the card, snapshot
+manifests and app files (Restore), pruning, and `categories.txt`.
+Nothing rewrites them except `categories.txt`, which the card copy
+writes again when its text differs.
+
+**Tests.** `test_old_folder` in `test_storage`: a new card, an old one
+(everything under `/pxos/` byte for byte, nothing left), both folders, a
+rename that fails (card unused, then moved by the next check), and the
+cut between the writes (both, identical) and after. `test_backups` and
+`test_categories` read old first lines. The simulator's `rename` case
+boots on the card case's card and flash turned back into an old build's
+and checks the move, the store id, the records and that the old
+snapshots read (none is taken, nothing changed).
+
+Not run: the device. Host tests, the simulator and the firmware build only.
+That FatFs R0.15 writes the new entry before removing the old is from
+FatFs's source as published, not checked against the binary in the
+framework, which ships without `ff.c`.

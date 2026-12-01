@@ -1320,7 +1320,7 @@ struct TestStorage : Storage {
   // The card's files in the memos folder.
   size_t memoFiles() const {
     size_t n = 0;
-    for (const auto& f : fake.files) n += f.first.rfind("/x4-pro-organizer/memos/", 0) == 0 ? 1 : 0;
+    for (const auto& f : fake.files) n += f.first.rfind("/pxos/memos/", 0) == 0 ? 1 : 0;
     return n;
   }
   void eject() override { copy.eject(); }
@@ -1545,13 +1545,13 @@ void test_storage_import() {
   st.boot();
   // On a computer: the first memo's file edited, one new file, one that
   // is not text.
-  const std::string first = "/x4-pro-organizer/memos/00000001.txt";
+  const std::string first = "/pxos/memos/00000001.txt";
   std::string edited(st.fake.files[first].begin(), st.fake.files[first].end());
   edited.replace(edited.find("Milk"), 4, "Oat milk");
   st.fake.files[first].assign(edited.begin(), edited.end());
   const std::string mine = "Ideas for the weekend\r\nA walk by the river\r\n";
-  st.fake.files["/x4-pro-organizer/memos/weekend.txt"].assign(mine.begin(), mine.end());
-  st.fake.files["/x4-pro-organizer/memos/photo.jpg"] = {0xFF, 0xD8};
+  st.fake.files["/pxos/memos/weekend.txt"].assign(mine.begin(), mine.end());
+  st.fake.files["/pxos/memos/photo.jpg"] = {0xFF, 0xD8};
   openStoragePanel(r);
   r.tap(kScrollDownX, kScrollDownY);
   logLines.clear();
@@ -1580,7 +1580,7 @@ void test_storage_import() {
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=none"));
   // The new file is the new memo's now, and the card copy is up to date.
   st.settle();
-  CHECK(st.fake.files.count("/x4-pro-organizer/memos/weekend.txt") == 0);
+  CHECK(st.fake.files.count("/pxos/memos/weekend.txt") == 0);
   CHECK(st.memoFiles() == 11 && st.copy.waiting() == 0);  // ten memos and photo.jpg
   // Again: nothing to import.
   r.tap(kStoreImport.x, kStoreImport.y);
@@ -1589,7 +1589,7 @@ void test_storage_import() {
   renderBoth(r.app, r.t, "import-nothing");
   r.tap(110, 660);
   // A question cancelled changes nothing.
-  st.fake.files["/x4-pro-organizer/memos/later.txt"].assign(mine.begin(), mine.end());
+  st.fake.files["/pxos/memos/later.txt"].assign(mine.begin(), mine.end());
   r.tap(kStoreImport.x, kStoreImport.y);
   r.pump(st);
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_import"));
@@ -3854,7 +3854,7 @@ void test_turned_storage() {
   settingsApp = &r.app;
   st.boot();
   const std::string mine = "Weekend\nA walk";
-  st.fake.files["/x4-pro-organizer/memos/weekend.txt"].assign(mine.begin(), mine.end());
+  st.fake.files["/pxos/memos/weekend.txt"].assign(mine.begin(), mine.end());
   ResumeState at;
   at.screen = 3;      // Preferences
   at.prefsPanel = 3;  // Storage
@@ -5605,7 +5605,8 @@ void test_app_prefs() {
   for (const char* word : {"Small", "Medium"}) {
     AppPrefs old(kTwoApps, 3);
     old.set(0, kMemosPrefFont, 3);
-    const std::string f = std::string(kSettingsFirstLine) + "\nmemos-font: " + word + "\n";
+    // Such a file has the first line from before the rename to PxOS.
+    const std::string f = std::string(kOldSettingsFirstLine) + "\nmemos-font: " + word + "\n";
     CHECK(applyAppPrefsText(f.data(), f.size(), old) && old.get(0, kMemosPrefFont) == 0);
   }
   for (const char* word : {"Bold", "Large Bold"}) {
@@ -6682,7 +6683,7 @@ void test_apps_reopen_after_import_and_restore() {
   const uint32_t offset = r.app.appPrefs().get(1, 1);
   CHECK(r.app.appPrefs().get(1, 0) == 1 && offset > 10);
   // On a computer, its file cut to one short line; Import.
-  const std::string first = "/x4-pro-organizer/memos/00000001.txt";
+  const std::string first = "/pxos/memos/00000001.txt";
   std::string file(st.fake.files[first].begin(), st.fake.files[first].end());
   file = file.substr(0, file.find("\n\n") + 2) + "Milk";
   st.fake.files[first].assign(file.begin(), file.end());

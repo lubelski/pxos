@@ -12,7 +12,7 @@
 //     always refused: the card and clock tests still run.
 //   - The card through the organizer's own driver (src/storage/): Card::check()
 //     to power and mount it, then FatFs calls on paths the driver builds and
-//     checks (sdmmcFatPath), inside /x4-pro-organizer/probe only.
+//     checks (sdmmcFatPath), inside /pxos/probe only.
 //   - The clock chip over Wire, which FreeInk's InputManager has already
 //     started on the touch bus.
 //   - NVS namespace "sprobe" for the crash test's counter and the clock's
@@ -65,7 +65,7 @@ sprobe::Probe* app = nullptr;
 
 constexpr const char* kLfsBase = "/sprobe";
 // The probe's own folder on the card, inside the project's folder.
-constexpr const char* kProbeFolder = "/x4-pro-organizer/probe";
+constexpr const char* kProbeFolder = "/pxos/probe";
 constexpr uint32_t kPollMs = 5;
 
 // "ui: sd ..." from storage::Card becomes "sprobe: sd ...".
@@ -256,7 +256,7 @@ class LfsVolume : public sprobe::Volume {
   int err_ = 0;
 };
 
-// ---- The card's FAT, in /x4-pro-organizer/probe -----------------------------------
+// ---- The card's FAT, in /pxos/probe -----------------------------------
 
 class CardVolume : public sprobe::Volume {
  public:
@@ -382,7 +382,7 @@ class CardVolume : public sprobe::Volume {
 
  private:
   // The FatFs path of a path in the probe's folder. sdmmcFatPath() applies
-  // the driver's own rule (inside /x4-pro-organizer, no "..") on top.
+  // the driver's own rule (inside /pxos, no "..") on top.
   bool path(const char* rel, char* out, size_t len) {
     if (!mounted_ || !sprobe::relativePathOk(rel)) return false;
     char full[96];

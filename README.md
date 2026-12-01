@@ -1,7 +1,10 @@
-# x4-pro-organizer
+# PxOS
 
-Firmware for the Xteink X4 Pro e-ink device: an organizer that is spiritually
-Palm OS, modernized where it makes sense.
+PxOS is firmware for the Xteink X4 Pro e-ink device: an organizer that is
+spiritually Palm OS, modernized where it makes sense. Until 2026-12-01 the
+project was called x4-pro-organizer; its folder on the microSD card moves
+from `/x4-pro-organizer/` to `/pxos/` on its own
+([docs/sd-card.md](docs/sd-card.md#the-cards-folder-and-the-rename-to-pxos)).
 
 It keeps what made Palm good to use: its layout and proportions, a screen that
 answers a tap, apps that open where you left them, categories, and one
@@ -82,6 +85,13 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   to change one there, rerun the tool with `--set medium --redraw <chars>`.
   A test that taps a popup item by its place must allow for the list being
   kept 4 px below the screen's top when its chosen item is far down.
+- The card's folder is `storage::kCardFolder` (`/pxos`). The folder
+  builds before the rename used, `/x4-pro-organizer`, is renamed at the
+  card check; files those builds wrote begin `x4-pro-organizer ` and are
+  still read (`kOldLinePrefix`, `kOldSettingsFirstLine`). Hardware names
+  (`x4pro-*` environments, `docs/x4-pro-bringup.md`) keep X4.
+  `sim_test.sh` makes an old card from the card case's output for the
+  `rename` case, so it runs after that case.
 - A popup opens with the chosen item over its row; the items are 60 px
   apart, which is how the tests tap the next one.
 

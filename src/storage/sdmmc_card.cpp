@@ -21,7 +21,8 @@
 // with the enable left on.
 //
 // Every path this driver writes goes through cardPath(), which refuses any
-// path outside storage::kCardFolder.
+// path outside storage::kCardFolder. The one exception is renameOldFolder(),
+// which renames storage::kOldCardFolder to kCardFolder and nothing else.
 //
 // lastError(): an esp_err_t from the SDMMC host, or 0xF000 + FRESULT from
 // FatFs.
@@ -399,6 +400,32 @@ class SdmmcCard : public CardDriver {
     return r == FR_OK;
   }
 
+  bool rootFolderThere(const char* path, bool& there) override {
+    there = false;
+    char full[96];
+    if (!rootFolderPath(path, full, sizeof(full))) return false;
+    FILINFO info;
+    const FRESULT r = f_stat(full, &info);
+    if (r == FR_NO_FILE || r == FR_NO_PATH) return true;
+    if (r != FR_OK) {
+      err_ = kFatFsError + r;
+      return false;
+    }
+    there = (info.fattrib & AM_DIR) != 0;
+    return true;
+  }
+
+  bool renameOldFolder() override {
+    char a[96], b[96];
+    if (!rootFolderPath(kOldCardFolder, a, sizeof(a)) || !rootFolderPath(kCardFolder, b, sizeof(b))) return false;
+    // One f_rename: the new entry is written, then the old one is marked
+    // deleted, in the root folder; the folder's clusters stay where they
+    // are. FR_EXIST when the new name is taken.
+    const FRESULT r = f_rename(a, b);
+    if (r != FR_OK) err_ = kFatFsError + r;
+    return r == FR_OK;
+  }
+
   void end() override {
     if (mounted_) {
       f_mount(nullptr, drive_, 0);
@@ -435,6 +462,15 @@ class SdmmcCard : public CardDriver {
   // project's folder only.
   bool cardPath(const char* path, char* out, size_t len) const {
     if (!mounted_ || !insideCardFolder(path)) return false;
+    const int n = std::snprintf(out, len, "%s%s", drive_, path);
+    return n > 0 && static_cast<size_t>(n) < len;
+  }
+
+  // "<drive>:" + path, for a mounted volume and the two root folders
+  // rootFolderThere and renameOldFolder may name only.
+  bool rootFolderPath(const char* path, char* out, size_t len) const {
+    if (!mounted_ || !path || (std::strcmp(path, kCardFolder) != 0 && std::strcmp(path, kOldCardFolder) != 0))
+      return false;
     const int n = std::snprintf(out, len, "%s%s", drive_, path);
     return n > 0 && static_cast<size_t>(n) < len;
   }

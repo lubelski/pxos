@@ -43,14 +43,14 @@ are made up.
 |---|---|---|
 | Flash 0x1F0000 to 0x7EFFFF (0x600000 bytes, 6 MiB) | A littlefs scratch area: the last 6 MiB of `app0`, the stock app's slot. 1536 blocks of 4 KB. | Formatted (erased) the first time a test needs it and finds no littlefs there; then the timing and crash tests' files. |
 | NVS (0x9000, the `nvs` partition) | Namespace `sprobe`: `seq`, `armed`, `boots` (crash test), `clk_set`, `clk_rst` (clock). | Each crash-test save writes `seq`. |
-| microSD, `/x4-pro-organizer/probe/` | `t100/`, `t500/`, `t1000/` during a timing run, deleted at its end; `crash/c0.txt` to `c7.txt` and their `.tmp` files. Creates `/x4-pro-organizer/` if it is missing. | Timing and crash tests only. |
+| microSD, `/pxos/probe/` | `t100/`, `t500/`, `t1000/` during a timing run, deleted at its end; `crash/c0.txt` to `c7.txt` and their `.tmp` files. Creates `/pxos/` if it is missing. | Timing and crash tests only. |
 | The clock chip at I2C 0x51 | The seven time registers; control/status 1 only to clear STOP or TEST if set. | Set clock only. |
 
 Never written: the bootloader (0x0), the partition table (0x8000),
 otadata (0xE000 to 0xFFFF), `app1` (0x7F0000, where the probe itself
 runs), the organizer's `littlefs` partition (0xFD0000, the memos), and the
 first 0x1E0000 bytes of `app0` (0x10000 to 0x1EFFFF). The card is never
-formatted, and nothing outside `/x4-pro-organizer/probe/` is written; the
+formatted, and nothing outside `/pxos/probe/` is written; the
 FAT check reads the whole volume but writes nothing. As in any Arduino
 build, a crash writes a core dump to `coredump` (0xFE4000).
 
@@ -107,7 +107,7 @@ The serial log is the real output; the screen shows a summary.
 | Button | Serial | What it does |
 |---|---|---|
 | Time littlefs | `timing lfs [100\|500\|1000]` | The timing test on the scratch area: 100, 500, then 1,000 files, or one size. |
-| Time the card | `timing card [N]` | The same in `/x4-pro-organizer/probe/` on the card. `timing all` runs both. |
+| Time the card | `timing card [N]` | The same in `/pxos/probe/` on the card. `timing all` runs both. |
 | Crash test: start / stop | `crash start`, `crash stop` | Start clears the crash test's records on both volumes and saves in a loop until stopped. |
 | Check saves now | `crash check` | Runs the same check a boot runs, without a reset. |
 | Set clock | `clock set build`, `clock set 2026-11-29 15:04:05` | Sets the clock chip, to the build's time or the time given. |

@@ -79,7 +79,7 @@ Env env() {
 // 2026-11-29 15:04:05.
 const int64_t kTime = ui::toSeconds({2026, 11, 29, 15, 4, 5});
 constexpr uint32_t kStoreId = 0x5eed0001;
-constexpr const char* kMemos = "/x4-pro-organizer/memos";
+constexpr const char* kMemos = "/pxos/memos";
 
 std::string text(const std::vector<uint8_t>& b) { return std::string(b.begin(), b.end()); }
 std::vector<uint8_t> bytes(const std::string& s) { return std::vector<uint8_t>(s.begin(), s.end()); }
@@ -197,9 +197,18 @@ void test_formats() {
 
   uint32_t id = 0;
   const std::string st = storeIdText(kStoreId);
-  CHECK(st == "x4-pro-organizer store\nid: 5eed0001\n");
+  CHECK(st == "pxos store\nid: 5eed0001\n");
   CHECK(parseStoreIdText(reinterpret_cast<const uint8_t*>(st.data()), st.size(), id) && id == kStoreId);
   CHECK(!parseStoreIdText(reinterpret_cast<const uint8_t*>("id: 5eed0001\n"), 13, id));
+  // As builds before the rename to PxOS wrote it, on the card and in
+  // internal flash: still read.
+  const std::string oldSt = "x4-pro-organizer store\nid: 5eed0001\n";
+  id = 0;
+  CHECK(parseStoreIdText(reinterpret_cast<const uint8_t*>(oldSt.data()), oldSt.size(), id) && id == kStoreId);
+  const std::string otherSt = "x4-pro-organizer storage\nid: 5eed0001\n";
+  CHECK(!parseStoreIdText(reinterpret_cast<const uint8_t*>(otherSt.data()), otherSt.size(), id));
+  CHECK(ourFileLine(reinterpret_cast<const uint8_t*>(oldSt.data()), oldSt.size()));
+  CHECK(!ourFileLine(reinterpret_cast<const uint8_t*>("pxos-notes\n"), 11));
 
   // An app's file: records by length, a record whose length no longer
   // fits found again from the next separator.
@@ -217,7 +226,7 @@ void test_formats() {
   cards.push_back(cardText(b));
   Text file;
   snapshotAppText("memos", cards, kTime, file);
-  CHECK(std::string_view(file).substr(0, 46) == "x4-pro-organizer snapshot: memos, 2 records\nta");
+  CHECK(std::string_view(file).substr(0, 34) == "pxos snapshot: memos, 2 records\nta");
   List<CardRecord> recs;
   int damaged = -1;
   CHECK(parseSnapshotApp(reinterpret_cast<const uint8_t*>(file.data()), file.size(), recs, damaged));
@@ -229,6 +238,11 @@ void test_formats() {
   // Cut short: what is there reads, and the cut counts as damage.
   CHECK(parseSnapshotApp(reinterpret_cast<const uint8_t*>(file.data()), file.size() - 12, recs, damaged));
   CHECK(damaged == 1 && recs.size() == 2);
+  // An older build's file: the same records under the old first line.
+  std::string older(file);
+  older.replace(0, 5, "x4-pro-organizer ");
+  CHECK(parseSnapshotApp(reinterpret_cast<const uint8_t*>(older.data()), older.size(), recs, damaged));
+  CHECK(damaged == 0 && recs.size() == 2 && recs[0].body == a.body && recs[1].body == "Second");
 
   Manifest m;
   m.number = 7;
@@ -239,12 +253,18 @@ void test_formats() {
   m.settings = true;
   const std::string mt = manifestText(m);
   CHECK(mt ==
-        "x4-pro-organizer snapshot 7\ntaken: 2026-11-29T15:04:05\nstore: 5eed0001\nstate: 0123456789abcdef\n"
+        "pxos snapshot 7\ntaken: 2026-11-29T15:04:05\nstore: 5eed0001\nstate: 0123456789abcdef\n"
         "memos: 9 records\nsettings: yes\n");
   Manifest back;
   CHECK(parseManifest(reinterpret_cast<const uint8_t*>(mt.data()), mt.size(), back));
   CHECK(back.number == 7 && back.taken == kTime && back.store == kStoreId && back.state == m.state &&
         back.apps.size() == 1 && back.apps[0].records == 9 && back.settings);
+  const std::string oldMt = "x4-pro-organizer " + mt.substr(5);
+  Manifest oldBack;
+  CHECK(parseManifest(reinterpret_cast<const uint8_t*>(oldMt.data()), oldMt.size(), oldBack));
+  CHECK(oldBack.number == 7 && oldBack.store == kStoreId && oldBack.state == m.state && oldBack.settings);
+  const std::string notOurs = "x4-pro-organizers snapshot 7\nstore: 5eed0001\n";
+  CHECK(!parseManifest(reinterpret_cast<const uint8_t*>(notOurs.data()), notOurs.size(), oldBack));
 }
 
 void test_keep_rule() {
@@ -308,9 +328,13 @@ void test_settings_text() {
   CHECK(ui::applySettingsText(noHome.data(), noHome.size(), kept));
   CHECK(kept.buttons[static_cast<int>(ui::Control::BottomButton)] == ui::ButtonAction::Home);
   CHECK(!ui::applySettingsText("memos\n", 6, kept));
+  CHECK(!ui::applySettingsText("pxos store\n", 11, kept));
+  CHECK(ui::settingsFirstLine("pxos settings") && ui::settingsFirstLine("x4-pro-organizer settings\r"));
+  CHECK(t.rfind("pxos settings\n", 0) == 0);
   // A file from before the Text panel lost Size, Weight and Rendering
-  // (2026-12-01): those lines are skipped, Spacing still applies.
-  const std::string old = std::string(ui::kSettingsFirstLine) +
+  // (2026-12-01): those lines are skipped, Spacing still applies. Such a
+  // file also has the first line from before the rename to PxOS.
+  const std::string old = std::string(ui::kOldSettingsFirstLine) +
                           "\nlabel-size: 16 px\nlabel-weight: Bold\nlabel-spacing: Wide\nlabel-rendering: Hinted\n";
   ui::Settings fromOld = ui::Settings::defaults();
   CHECK(ui::applySettingsText(old.data(), old.size(), fromOld));
@@ -369,7 +393,7 @@ void test_snapshot_at_boot() {
     CHECK(logged("ui: snapshot reason=boot taken=1 number=2 folder=0002-2026-11-29 records=3 settings=1 "));
     CHECK((r.snapshotFolders() == std::vector<std::string>{"0001-2026-11-29", "0002-2026-11-29"}));
     const std::string memos = r.snapshotFile("0002-2026-11-29", "memos.txt");
-    CHECK(memos.rfind("x4-pro-organizer snapshot: memos, 3 records\ntaken: 2026-11-29T16:04:05\n\n--- 00000001, ", 0) ==
+    CHECK(memos.rfind("pxos snapshot: memos, 3 records\ntaken: 2026-11-29T16:04:05\n\n--- 00000001, ", 0) ==
           0);
     // Each record exactly as its card file is.
     for (int i = 0; i < 3; ++i) CHECK(memos.find(std::string(cardText(r.memos.at(i)))) != std::string::npos);
@@ -450,7 +474,7 @@ void test_pruning() {
   fake.files[keepMine + "/my-note.txt"] = bytes("mine");
   fake.folders.insert(std::string(kBackupsFolder) + "/0021-2026-12-30");
   fake.files[std::string(kBackupsFolder) + "/0021-2026-12-30/memos.txt"] =
-      bytes("x4-pro-organizer snapshot: memos, 0 records\n\n--- end ---\n");
+      bytes("pxos snapshot: memos, 0 records\n\n--- end ---\n");
   fake.folders.insert(std::string(kBackupsFolder) + "/0030");
   Manifest other;
   other.number = 30;

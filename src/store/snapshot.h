@@ -5,8 +5,8 @@
 //
 // On the card, beside the card copy's folders:
 //
-//   /x4-pro-organizer/store.txt               this device's store id
-//   /x4-pro-organizer/backups/0007-2026-11-30/
+//   /pxos/store.txt               this device's store id
+//   /pxos/backups/0007-2026-11-30/
 //       memos.txt      every memo, one after another (one file per app)
 //       settings.txt   Preferences, one "key: value" line each
 //       categories.txt every app's categories (categories.h)
@@ -14,13 +14,15 @@
 //
 // The number orders snapshots; the date, from the clock chip, is left off
 // when the chip has no good time. Every file a snapshot holds, and
-// store.txt, begins with a line that starts "x4-pro-organizer ": that is
-// how a file is known to be ours. Nothing else on the card is ever removed
+// store.txt, begins with a line that starts "pxos ": that is how a file
+// is known to be ours. Files written before the project was renamed PxOS
+// (builds until 2026-12-01) begin "x4-pro-organizer " instead, and are
+// read as ours too (kOldLinePrefix). Nothing else on the card is ever removed
 // when snapshots are pruned.
 //
 // An app's file:
 //
-//   x4-pro-organizer snapshot: memos, 2 records
+//   pxos snapshot: memos, 2 records
 //   taken: 2026-11-30T10:00:00
 //
 //   --- 3f9a0c12, 120 bytes ---
@@ -47,12 +49,15 @@
 
 namespace store {
 
-constexpr const char* kBackupsFolder = "/x4-pro-organizer/backups";
-constexpr const char* kStoreIdFile = "/x4-pro-organizer/store.txt";
+constexpr const char* kBackupsFolder = "/pxos/backups";
+constexpr const char* kStoreIdFile = "/pxos/store.txt";
 constexpr const char* kManifestName = "snapshot.txt";
 constexpr const char* kSettingsName = "settings.txt";
 // The first line of every file of ours that is not a record's card file.
-constexpr const char* kOurLinePrefix = "x4-pro-organizer ";
+constexpr const char* kOurLinePrefix = "pxos ";
+// The same, as builds before the rename to PxOS wrote it: on the card in
+// older snapshots, and in internal flash in store.txt. Read, never written.
+constexpr const char* kOldLinePrefix = "x4-pro-organizer ";
 
 // What is kept: the 7 newest snapshots, and the oldest one of each of the
 // 4 latest weeks before them (keepSnapshots).
@@ -67,10 +72,14 @@ std::string snapshotFolderName(uint32_t number, int64_t taken);
 // "-YYYY-MM-DD". False for anything else.
 bool parseSnapshotFolderName(std::string_view name, uint32_t& number);
 
-// True when the bytes begin with kOurLinePrefix: a file of ours.
+// The length of the prefix the bytes begin with, kOurLinePrefix or
+// kOldLinePrefix; 0 for neither.
+size_t ourLinePrefixLength(const uint8_t* p, size_t n);
+// True when the bytes begin with kOurLinePrefix or kOldLinePrefix: a file
+// of ours.
 bool ourFileLine(const uint8_t* p, size_t n);
 
-// store.txt: "x4-pro-organizer store\nid: 1a2b3c4d\n".
+// store.txt: "pxos store\nid: 1a2b3c4d\n"; read with either prefix.
 std::string storeIdText(uint32_t id);
 bool parseStoreIdText(const uint8_t* p, size_t n, uint32_t& id);
 
