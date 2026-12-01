@@ -134,7 +134,7 @@ std::string appPrefsText(const AppPrefs& p) {
 bool applyAppPrefsText(const char* text, size_t n, AppPrefs& p) {
   const std::string_view t(text, n);
   const size_t first = t.find('\n');
-  if (t.substr(0, first) != kSettingsFirstLine) return false;
+  if (!settingsFirstLine(t.substr(0, first))) return false;
   AppPrefs out = p;
   size_t pos = first == std::string_view::npos ? t.size() : first + 1;
   while (pos < t.size()) {

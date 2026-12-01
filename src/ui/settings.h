@@ -222,7 +222,7 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 
 // The settings as text, for a snapshot on the card (store/snapshot.h): a
-// first line "x4-pro-organizer settings", then one "key: value" line each,
+// first line "pxos settings", then one "key: value" line each,
 // in the words Preferences shows:
 //   auto-sleep: 5 minutes
 //   bar-slots: 5
@@ -240,7 +240,12 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 // The clock is left out: a restore does not set it back.
 // Each app's own preferences follow, one "<app>-<key>: <choice>" line each
 // (app_prefs.h, appPrefsText).
-constexpr const char* kSettingsFirstLine = "x4-pro-organizer settings";
+constexpr const char* kSettingsFirstLine = "pxos settings";
+// The first line builds before the rename to PxOS wrote (until
+// 2026-12-01), in the snapshots they took. Read, never written.
+constexpr const char* kOldSettingsFirstLine = "x4-pro-organizer settings";
+// True for either first line, with or without a trailing "\r".
+bool settingsFirstLine(std::string_view line);
 std::string settingsText(const Settings& s);
 // Applies such a text to `s`: each line with a key and a value it knows;
 // anything else is left as `s` has it. Buttons that would leave no control

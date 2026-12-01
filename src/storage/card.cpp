@@ -185,6 +185,9 @@ const CardStatus& Card::check() {
   // the driver failed every call from then on.
   if (outOfTime || elapsed() >= kCheckLimitMs) s.gaveUp = "time";
   d_.clearDeadline();
+  // After the deadline: a check that ran out of time still mounted the
+  // card, and the old folder has to be looked for before anything uses it.
+  if (s.mounted) moveOldFolder(s);
   s.error = d_.lastError();
   if (!s.mounted) d_.end();
   s.checkMs = elapsed();
@@ -192,7 +195,47 @@ const CardStatus& Card::check() {
   char line[200];
   formatStatusLine(status_, line, sizeof(line));
   log(line);
+  if (std::strcmp(status_.oldFolder, "none") != 0) {
+    std::snprintf(line, sizeof(line), "ui: sd folder old=%s", status_.oldFolder);
+    log(line);
+  }
   return status_;
+}
+
+// The folder older builds used, on a card check() has just mounted. One of
+// four cards:
+//   - no kOldCardFolder (a new card, or one already moved): nothing to do.
+//   - kOldCardFolder only: renamed kCardFolder. FatFs's rename writes the
+//     new root entry, pointing at the folder's existing clusters, then
+//     marks the old entry deleted; no file is copied or rewritten. A power
+//     cut before the first write leaves the old folder only, and the next
+//     check renames it; after the second, the new folder only. Between the
+//     two (when the entries are in different sectors of the root folder)
+//     both names point at the same clusters: the next case.
+//   - both: kCardFolder is used, and kOldCardFolder is left exactly as it
+//     is, never written, renamed or removed. It may be the same folder
+//     under a second name (the cut above), where removing anything through
+//     it would remove it from kCardFolder too; or files an older build
+//     wrote after this one moved the folder (a rollback to the other app
+//     slot), which a person can compare and move on a computer.
+//   - a look or the rename that fails: the card is treated as not mounted
+//     (folder_move_failed), so nothing writes a new kCardFolder beside the
+//     old one; the next check tries again.
+void Card::moveOldFolder(CardStatus& s) {
+  bool oldThere = false, newThere = false;
+  const bool looked =
+      d_.rootFolderThere(kOldCardFolder, oldThere) && (!oldThere || d_.rootFolderThere(kCardFolder, newThere));
+  if (looked && !oldThere) return;
+  if (looked && newThere) {
+    s.oldFolder = "kept";
+  } else if (looked && d_.renameOldFolder()) {
+    s.oldFolder = "moved";
+  } else {
+    s.oldFolder = "failed";
+    s.mounted = false;
+    s.reason = "folder_move_failed";
+    s.sizeBytes = s.freeBytes = 0;
+  }
 }
 
 void Card::powerDown() {

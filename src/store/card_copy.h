@@ -1,5 +1,5 @@
 // The card copy: every record, as a plain-text file a computer can read, at
-// /x4-pro-organizer/<collection>/<id>.txt on the microSD card (record.h has
+// /pxos/<collection>/<id>.txt on the microSD card (record.h has
 // the format). Internal flash stays the one authoritative store; nothing on
 // the card is read back into it. Pure C++.
 //
@@ -49,7 +49,7 @@
 // anything else in the folder is left alone and counted as `left`.
 //
 // Whose card it is: with a store id set (setStoreId), the card's folder
-// holds /x4-pro-organizer/store.txt naming this device's store
+// holds /pxos/store.txt naming this device's store
 // (snapshot.h). The first copy to a card without one writes it. A card
 // whose store.txt names another store, or is not ours, is another
 // device's: nothing is copied to it, and snapshots, Import and Restore
@@ -164,7 +164,7 @@ class CardCopy {
   int waiting() const;
   // The card as last seen, for Preferences > Storage; updated by service().
   const storage::CardStatus& cardStatus() const { return shown_; }
-  // Writes N scratch records to /x4-pro-organizer/bench/, reads each back,
+  // Writes N scratch records to /pxos/bench/, reads each back,
   // then removes them and the folder, and logs the times (bench.h). Calls
   // the heap probe (setHeapProbe) with "bench_card" after the writes and
   // "bench_end" when the bench is over, from the worker.

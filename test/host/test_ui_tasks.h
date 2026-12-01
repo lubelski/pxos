@@ -733,7 +733,7 @@ void test_tasks_purge() {
   // The card copy keeps the tasks' files: ten, after the catch-up.
   storage.settle();
   int files = 0;
-  for (const auto& f : storage.fake.files) files += f.first.rfind("/x4-pro-organizer/tasks/", 0) == 0 ? 1 : 0;
+  for (const auto& f : storage.fake.files) files += f.first.rfind("/pxos/tasks/", 0) == 0 ? 1 : 0;
   CHECK(files == 10);
   // No card: nothing purged, and it says why.
   TestStore st2;
@@ -759,7 +759,7 @@ void test_tasks_import_restore() {
   const std::vector<uint32_t> ids = seedTasks(st, {makeTask("Water the plants", 2, dayOf(2026, 12, 2)),
                                                    makeTask("Book a dentist visit", 2, kNoDate)});
   storage.boot();  // snapshot 1, with tasks.txt; the tasks' card files
-  const std::string folder = "/x4-pro-organizer/tasks/";
+  const std::string folder = "/pxos/tasks/";
   const std::string path = folder + store::cardName(ids[0]);
   CHECK(storage.fake.files.count(path) == 1);
   // On a computer: the first task done and priority 1, and a new file

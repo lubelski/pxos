@@ -36,7 +36,7 @@
 //
 // --sd-card picks the model microSD card (test/host/fake_card.h): fat32
 // (the default), exfat, none, read-fail, write-fail or blank. --card-dir
-// keeps the model card's files in DIR as well (DIR/x4-pro-organizer/...),
+// keeps the model card's files in DIR as well (DIR/pxos/...),
 // so a later run, or the test script, sees what the firmware wrote.
 //
 // Script steps follow crosspoint-simulator's CROSSPOINT_SIM_INPUT_SCRIPT

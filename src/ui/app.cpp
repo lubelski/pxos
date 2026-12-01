@@ -1577,7 +1577,7 @@ Refresh App::menuItem(int menu, int item) {
   } else if (std::strcmp(name, "Category…") == 0) {
     openAppCategory();
   } else if (std::strcmp(name, "About") == 0) {
-    openAlert("About", "x4-pro-organizer", "Version 0.2. MIT License.");
+    openAlert("About", "PxOS", "Version 0.2. MIT License.");
   } else {
     // Every item in a menu does what it says (2026-12-01): none reaches
     // here. The host tests check that no item logs this.
@@ -2765,6 +2765,7 @@ void App::drawStorage(Surface& s) const {
           {"gpt_unsupported", "GPT cards cannot be read yet."},
           {"unknown_filesystem", "The file system is unknown."},
           {"mount_failed", "The FAT volume did not mount."},
+          {"folder_move_failed", "Its old folder did not move."},
       };
       for (const auto& w : kWhy)
         if (std::strcmp(c.reason, w.reason) == 0) s.text(fonts::kStandard, 24, kStorageRowTop[row], w.words, kBlack);

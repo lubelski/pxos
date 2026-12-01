@@ -33,11 +33,11 @@
 // prefix the app gives ("app-"). A member with no field is Unfiled: an app
 // a later build adds lands there. The first load seeds the members too.
 //
-// On the card the names are in /x4-pro-organizer/categories.txt and in each
+// On the card the names are in /pxos/categories.txt and in each
 // snapshot (text()): every app's names, then each member's category by
 // name:
 //
-//   x4-pro-organizer categories
+//   pxos categories
 //   memos: Personal
 //   memos: Work
 //   tasks: Personal
@@ -67,7 +67,7 @@ constexpr uint32_t kUnfiled = 0;
 // The record's field: the number in flash, the name on the card.
 constexpr const char* kCategoryNumberKey = "category-number";
 constexpr const char* kCategoryKey = "category";
-constexpr const char* kCategoriesFile = "/x4-pro-organizer/categories.txt";
+constexpr const char* kCategoriesFile = "/pxos/categories.txt";
 constexpr const char* kCategoriesName = "categories.txt";  // in a snapshot's folder
 constexpr const char* kUnfiledName = "Unfiled";
 constexpr const char* kAllName = "All";

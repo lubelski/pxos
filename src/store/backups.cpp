@@ -550,7 +550,7 @@ struct Backups::AdoptJob : CardTask {
   void finish() override { b->adoptDone(*this); }
 };
 
-// The card's /x4-pro-organizer/categories.txt: written when it does not
+// The card's /pxos/categories.txt: written when it does not
 // hold the names already. A file there that is not ours is left alone.
 struct Backups::CategoriesJob : CardTask {
   Backups* b = nullptr;

@@ -570,7 +570,7 @@ void test_categories_import_summary() {
   const auto& cf = storage.fake.files[store::kCategoriesFile];
   CHECK(std::string(cf.begin(), cf.end()).find("memos: Personal\nmemos: Work\n") != std::string::npos);
   // A file on the card naming a category the device does not have.
-  storage.fake.files["/x4-pro-organizer/memos/garden.txt"] = std::vector<uint8_t>();
+  storage.fake.files["/pxos/memos/garden.txt"] = std::vector<uint8_t>();
   store::Record g;
   g.id = 0x0a0a0a01;
   g.rev = 1;
@@ -581,7 +581,7 @@ void test_categories_import_summary() {
   g.body = "Seeds to buy";
   g.hash = store::contentHash(g.fields, g.body);
   const std::string t(store::cardText(g));
-  storage.fake.files["/x4-pro-organizer/memos/garden.txt"] = std::vector<uint8_t>(t.begin(), t.end());
+  storage.fake.files["/pxos/memos/garden.txt"] = std::vector<uint8_t>(t.begin(), t.end());
   openStoragePanel(r);
   r.tap(kScrollDownX, kScrollDownY);
   r.tap(kStoreImport.x, kStoreImport.y);

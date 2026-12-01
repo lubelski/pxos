@@ -1,4 +1,4 @@
-// X4 Pro organizer: the launcher, Preferences, Memos and Tasks. This file is the
+// PxOS: the launcher, Preferences, Memos and Tasks. This file is the
 // glue between the device and the organizer shell in src/ui/ (pure C++): it
 // reads touch, the bottom button (the capacitive pad below the screen) and
 // the two side buttons, queues them, feeds them to ui::App, draws the App

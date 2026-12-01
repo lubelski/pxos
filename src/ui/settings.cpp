@@ -444,10 +444,15 @@ std::string settingsText(const Settings& s) {
   return out;
 }
 
+bool settingsFirstLine(std::string_view line) {
+  if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+  return line == kSettingsFirstLine || line == kOldSettingsFirstLine;
+}
+
 bool applySettingsText(const char* p, size_t n, Settings& s) {
   const std::string_view text(p, n);
   const size_t first = text.find('\n');
-  if (text.substr(0, first) != kSettingsFirstLine) return false;
+  if (!settingsFirstLine(text.substr(0, first))) return false;
   Settings out = s;
   ButtonAction buttons[kControlCount];
   for (int c = 0; c < kControlCount; ++c) buttons[c] = s.buttons[c];

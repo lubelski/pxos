@@ -3,7 +3,7 @@
 A first, careful look at the X4 Pro's microSD card: does the card power up,
 mount, read and write? Records stay in the flash's littlefs partition; the
 record store keeps a plain-text copy of every one on the card, in
-`/x4-pro-organizer/<app>/` ([storage.md](storage.md)).
+`/pxos/<app>/` ([storage.md](storage.md)).
 
 The card in the device holds the owner's own files. Two rules follow, and
 the code is built so that it cannot break them by accident:
@@ -12,8 +12,10 @@ the code is built so that it cannot break them by accident:
   (`storage::CardDriver` in `src/storage/card.h`) has no call that could
   format, and the project calls no FatFs `f_mkfs`. A card that does not
   mount is reported and left as it is.
-- **Nothing is written outside `/x4-pro-organizer/`.** The boot check only
-  reads. Test card writes one file inside that folder and deletes it. The
+- **Nothing is written outside `/pxos/`.** The boot check only
+  reads, except that it renames the folder older builds used,
+  `/x4-pro-organizer/`, to `/pxos/` (see
+  [below](#the-cards-folder-and-the-rename-to-pxos)). Test card writes one file inside that folder and deletes it. The
   card copy writes and removes only its own record files there, files that
   begin with its header ([storage.md](storage.md#on-the-card-one-text-file-per-record)).
   The store writes `store.txt` there once, and snapshots in `backups/`,
@@ -138,7 +140,7 @@ ui: sd present=1 mount=ok reason=none fs=FAT32 size_mb=30425 free_mb=29196 root_
 |---|---|
 | `present` | A card answered. |
 | `mount` | `ok` when its FAT volume mounted. |
-| `reason` | `none`, or why not: `no_card`, `read_failed` (answered, but sector reads failed after 4 attempts), `host_failed` (the SDMMC host did not start), `no_filesystem`, `exfat_unsupported`, `ntfs_unsupported`, `gpt_unsupported`, `unknown_filesystem`, `mount_failed` (looks like FAT, FatFs disagreed). |
+| `reason` | `none`, or why not: `no_card`, `read_failed` (answered, but sector reads failed after 4 attempts), `host_failed` (the SDMMC host did not start), `no_filesystem`, `exfat_unsupported`, `ntfs_unsupported`, `gpt_unsupported`, `unknown_filesystem`, `mount_failed` (looks like FAT, FatFs disagreed), `folder_move_failed` (the card has `/x4-pro-organizer/` and it could not be renamed; see below). |
 | `fs` | What the boot sector says: `FAT12`, `FAT16`, `FAT32`, `exFAT`, `NTFS`, `GPT`, `unknown`, `none`. |
 | `size_mb`, `free_mb` | The mounted volume's size and free space, in MiB. 0 when not mounted, or when the time limit came before they were counted. |
 | `root_entries` | How many entries the root folder has, -1 when not read. Names are never logged, since the log may be shared. |
@@ -171,6 +173,56 @@ reads and writes run without the limit, as before; when it checks a card
 again (none mounted, or after a failed write or read), that check has the
 same limit.
 
+## The card's folder and the rename to PxOS
+
+Builds before 2026-12-01, when the project was called x4-pro-organizer,
+kept everything in `/x4-pro-organizer/` on the card. This one keeps it in
+`/pxos/` (`storage::kCardFolder`), and the check moves the old folder over
+once, right after it mounts the card and before anything else uses it
+(`Card::moveOldFolder` in `card.cpp`). Records, `store.txt`,
+`categories.txt` and every snapshot in `backups/` move with it.
+
+The move is one FatFs `f_rename` of the folder in the card's root
+(`renameOldFolder` in `sdmmc_card.cpp`). FatFs writes the folder's new
+entry in the root folder, pointing at the clusters the folder already
+has, then marks the old entry deleted; no file is copied or rewritten,
+so it takes one or two sector writes. What the check does depends on what
+it finds:
+
+| On the card | What happens | Log |
+|---|---|---|
+| No `/x4-pro-organizer/` | Nothing. | no line |
+| `/x4-pro-organizer/` only | Renamed `/pxos/`. | `ui: sd folder old=moved` |
+| Both | `/pxos/` is used. `/x4-pro-organizer/` is left exactly as it is: never written, renamed or removed. | `ui: sd folder old=kept` |
+| A look or the rename fails | The card counts as not mounted (`reason=folder_move_failed`, "Its old folder did not move." on Preferences > Storage), so nothing makes a new `/pxos/` beside the old one. The next check, at the next boot or Test card, tries again. | `ui: sd folder old=failed` |
+
+A power cut during the move:
+
+- **Before FatFs writes anything:** the card has the old folder only, and
+  the next boot moves it.
+- **After the old entry is marked deleted:** the move is done.
+- **Between the two writes,** possible only when the two entries are in
+  different sectors of the root folder: both names point at the same
+  clusters, the same folder twice. The next boot finds both and uses
+  `/pxos/`, which holds everything. That is why both folders are never
+  merged or cleaned up: removing a file through the old name would remove
+  it from `/pxos/` too. A computer's disk check reports such a pair as
+  cross-linked. So when both are there and hold the same files, do not
+  delete `/x4-pro-organizer/` on a computer: it may be the same folder.
+
+Both folders can also be there without a cut: an older build run after
+the move (from the other app slot) makes `/x4-pro-organizer/` again and
+writes to it. Those files stay where they are; a person can compare the
+two folders on a computer and move what they want.
+
+Files written by older builds begin with `x4-pro-organizer ` where this
+build writes `pxos `: `store.txt`, every file in a snapshot, and
+`categories.txt` ([storage.md](storage.md#snapshots)). Both are read as
+ours, so the store id, Restore, Import and pruning work on them as before.
+The store id in internal flash (`/store/store.txt`) keeps its old first
+line too, and reads the same. `categories.txt` on the card is written
+again with the new first line the next time the card copy checks it.
+
 ## Preferences > Storage
 
 The last panel, after Keyboard. Rows of a label and a value, like the
@@ -188,8 +240,8 @@ Restart… ([storage.md](storage.md#preferences--storage)).
   used and total bytes, for example "10 KB of 11 MB"; "Can't be read" when
   it did not mount and was left as it was ([storage.md](storage.md#preferences--storage),
   [memos.md](memos.md#storage)).
-- **Test card:** creates `/x4-pro-organizer/` if needed, writes 64 KB to
-  `/x4-pro-organizer/card-test.bin` (create, write in 4 KB pieces, flush,
+- **Test card:** creates `/pxos/` if needed, writes 64 KB to
+  `/pxos/card-test.bin` (create, write in 4 KB pieces, flush,
   close), reads it back, compares, and deletes it. The folder stays, for
   the project's later use. A card it finds gets the card copy's full
   catch-up. **Last test** shows Passed with the write and read speed, or
@@ -258,7 +310,7 @@ timing on the card, and what a reset during a write leaves on it.
    a computer says about the card (binary units).
 3. Tap Test card two or three times. Note `write_kbps` and `read_kbps`.
    Afterwards, on a computer, the card should have one new, empty folder,
-   `x4-pro-organizer`, and nothing else changed.
+   `pxos`, and nothing else changed.
 4. If the card is exFAT: the line reads `reason=exfat_unsupported`, and
    nothing was written. Decide between SdFat and reformatting.
 5. Boot without a card: `present=0 reason=no_card attempts=4

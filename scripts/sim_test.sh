@@ -578,7 +578,7 @@ count light/ui-light-action.err ' light cool=184 warm=184 held=0$' 1
 # check_card DIR: every file in the card's memos folder is one of ours: no
 # temp left, its first line names it, and no file the store did not write.
 check_card() {
-  dir=$OUT/$1/x4-pro-organizer/memos
+  dir=$OUT/$1/pxos/memos
   bad=0
   for f in "$dir"/*; do
     name=$(basename "$f")
@@ -625,23 +625,55 @@ files_in() {  # files_in DIR EXPECTED
 rm -rf "$OUT/card/flash" "$OUT/card/sd"
 runin card x4sim ui-card-copy-1 --flash-dir "$OUT/card/flash" --card-dir "$OUT/card/sd"
 runin card x4sim ui-card-copy-2 --flash-dir "$OUT/card/flash" --card-dir "$OUT/card/sd"
-files_in card/sd/x4-pro-organizer/memos 9
+files_in card/sd/pxos/memos 9
 check_card card/sd
-has_file card/sd/x4-pro-organizer/store.txt 'id: 5eed0001'
+has_file card/sd/pxos/store.txt 'id: 5eed0001'
 # Snapshots: the first boot's, of the nine placeholders, and the one after
 # Test card found the card again, with the edit and the deletion.
-has_file card/sd/x4-pro-organizer/backups/0001-2026-11-29/snapshot.txt 'memos: 9 records'
-has_file card/sd/x4-pro-organizer/backups/0002-2026-11-29/memos.txt 'milk '
-has_file card/sd/x4-pro-organizer/backups/0002-2026-11-29/settings.txt 'bottom-button: Home'
+has_file card/sd/pxos/backups/0001-2026-11-29/snapshot.txt 'memos: 9 records'
+has_file card/sd/pxos/backups/0002-2026-11-29/memos.txt 'milk '
+has_file card/sd/pxos/backups/0002-2026-11-29/settings.txt 'bottom-button: Home'
 count card/ui-card-copy-2.log '^ui: snapshot reason=boot taken=0 why=unchanged newest=2 ' 1
-no_file card/sd/x4-pro-organizer/memos/00000002.txt
-no_file card/sd/x4-pro-organizer/card-test.bin
-has_file card/sd/x4-pro-organizer/memos/0000000a.txt 'rev: 2'
-has_file card/sd/x4-pro-organizer/memos/0000000a.txt 'milk '
-has_file card/sd/x4-pro-organizer/memos/00000001.txt 'Grocery list'
-has_file card/sd/x4-pro-organizer/memos/00000001.txt 'created: 2026-11-29T09:41:00'
+no_file card/sd/pxos/memos/00000002.txt
+no_file card/sd/pxos/card-test.bin
+has_file card/sd/pxos/memos/0000000a.txt 'rev: 2'
+has_file card/sd/pxos/memos/0000000a.txt 'milk '
+has_file card/sd/pxos/memos/00000001.txt 'Grocery list'
+has_file card/sd/pxos/memos/00000001.txt 'created: 2026-11-29T09:41:00'
 count card/ui-card-copy-1.log '^ui: card copy ' 2
 count card/ui-card-copy-2.log '^ui: store save ' 0
+
+# A card and flash as a build before the rename to PxOS left them: the
+# card case's, with the folder named /x4-pro-organizer and the first lines
+# that name the project as they were. The boot check renames the folder;
+# the old first lines still read (docs/sd-card.md, "The card's folder and
+# the rename to PxOS").
+rm -rf "$OUT/rename"
+mkdir -p "$OUT/rename/sd"
+cp -R "$OUT/card/flash" "$OUT/rename/flash"
+cp -R "$OUT/card/sd/pxos" "$OUT/rename/sd/x4-pro-organizer"
+python3 - "$OUT/rename" <<'PY'
+import os, sys
+for top in ("flash", "sd"):
+    for d, _, names in os.walk(os.path.join(sys.argv[1], top)):
+        for n in names:
+            p = os.path.join(d, n)
+            b = open(p, "rb").read()
+            if b.startswith(b"pxos "):
+                open(p, "wb").write(b"x4-pro-organizer " + b[5:])
+PY
+has_file rename/flash/store/store.txt 'x4-pro-organizer store'
+runin rename x4sim ui-card-folder-move --flash-dir "$OUT/rename/flash" --card-dir "$OUT/rename/sd"
+no_file rename/sd/x4-pro-organizer
+files_in rename/sd/pxos/memos 9
+check_card rename/sd
+files_in rename/sd/pxos/backups 10
+has_file rename/sd/pxos/store.txt 'x4-pro-organizer store'
+has_file rename/sd/pxos/backups/0001-2026-11-29/memos.txt 'x4-pro-organizer snapshot: memos, 9 records'
+# categories.txt is written again, with the new first line.
+has_file rename/sd/pxos/categories.txt 'pxos categories'
+count rename/ui-card-folder-move.log '^ui: sd folder ' 1
+count rename/ui-card-folder-move.log '^ui: store id unreadable' 0
 
 # The first boot of this build on memos in the old format: the fixture is
 # three old memo files, one damaged, and the old book record, written as
@@ -666,8 +698,8 @@ runin migrate x4sim ui-migrate --flash-dir "$OUT/migrate/flash" --card-dir "$OUT
 # Only the damaged file is left, where it was.
 files_in migrate/flash/memos 1
 no_file migrate/flash/memos/memo-00000001
-has_file migrate/sd/x4-pro-organizer/memos/0000000c.txt 'Typed by the owner'
-files_in migrate/sd/x4-pro-organizer/memos 3
+has_file migrate/sd/pxos/memos/0000000c.txt 'Typed by the owner'
+files_in migrate/sd/pxos/memos 3
 check_card migrate/sd
 
 # Snapshots, Eject and Use card, Import and Restore (docs/storage.md): part
@@ -675,11 +707,11 @@ check_card migrate/sd
 # part 2.
 rm -rf "$OUT/backups"
 runin backups x4sim ui-backups-1 --flash-dir "$OUT/backups/flash" --card-dir "$OUT/backups/sd"
-has_file backups/sd/x4-pro-organizer/store.txt 'id: 5eed0001'
-has_file backups/sd/x4-pro-organizer/backups/0001-2026-11-29/memos.txt 'x4-pro-organizer snapshot: memos, 9 records'
-has_file backups/sd/x4-pro-organizer/backups/0001-2026-11-29/snapshot.txt 'memos: 9 records'
-has_file backups/sd/x4-pro-organizer/backups/0001-2026-11-29/settings.txt 'auto-sleep: 2 minutes'
-memos_dir=$OUT/backups/sd/x4-pro-organizer/memos
+has_file backups/sd/pxos/store.txt 'id: 5eed0001'
+has_file backups/sd/pxos/backups/0001-2026-11-29/memos.txt 'pxos snapshot: memos, 9 records'
+has_file backups/sd/pxos/backups/0001-2026-11-29/snapshot.txt 'memos: 9 records'
+has_file backups/sd/pxos/backups/0001-2026-11-29/settings.txt 'auto-sleep: 2 minutes'
+memos_dir=$OUT/backups/sd/pxos/memos
 python3 - "$memos_dir" <<'PY'
 import sys
 d = sys.argv[1]
@@ -694,23 +726,23 @@ PY
 runin backups x4sim ui-backups-2 --flash-dir "$OUT/backups/flash" --card-dir "$OUT/backups/sd"
 # The new file became the new memo's, with our header; the Mac's files
 # and the photo are as they were.
-no_file backups/sd/x4-pro-organizer/memos/shopping.txt
-has_file backups/sd/x4-pro-organizer/memos/._shopping.txt 'Mac OS X'
-has_file backups/sd/x4-pro-organizer/memos/.DS_Store 'Bud1'
-has_file backups/sd/x4-pro-organizer/memos/photo.jpg ''
+no_file backups/sd/pxos/memos/shopping.txt
+has_file backups/sd/pxos/memos/._shopping.txt 'Mac OS X'
+has_file backups/sd/pxos/memos/.DS_Store 'Bud1'
+has_file backups/sd/pxos/memos/photo.jpg ''
 # Restore put the first memo back as it was, and removed the imported one,
 # which the snapshot taken first keeps.
-has_file backups/sd/x4-pro-organizer/memos/00000001.txt 'rev: 3'
-has_file backups/sd/x4-pro-organizer/memos/00000001.txt 'Milk, eggs, bread'
+has_file backups/sd/pxos/memos/00000001.txt 'rev: 3'
+has_file backups/sd/pxos/memos/00000001.txt 'Milk, eggs, bread'
 if grep -q 'butter' "$memos_dir/00000001.txt"; then
   echo "FAIL  backups: the restored memo still has the imported edit"
   failures=$((failures + 1))
 else
   echo "pass  backups: the restored memo is as the snapshot held it"
 fi
-has_file backups/sd/x4-pro-organizer/backups/0002-2026-11-29/memos.txt 'butter'
-has_file backups/sd/x4-pro-organizer/backups/0002-2026-11-29/memos.txt 'Shopping'
-files_in backups/sd/x4-pro-organizer/memos 12
+has_file backups/sd/pxos/backups/0002-2026-11-29/memos.txt 'butter'
+has_file backups/sd/pxos/backups/0002-2026-11-29/memos.txt 'Shopping'
+files_in backups/sd/pxos/memos 12
 count backups/ui-backups-2.log '^ui: snapshot ' 3
 
 # Categories (docs/memos.md, docs/tasks.md): the names on the card, and
@@ -719,8 +751,8 @@ rm -rf "$OUT/categories"
 runin categories/mono x4sim ui-categories --flash-dir "$OUT/categories/mono/flash" --card-dir "$OUT/categories/mono/sd"
 runin categories/gray4 x4sim-gray ui-categories --flash-dir "$OUT/categories/gray4/flash" \
   --card-dir "$OUT/categories/gray4/sd"
-C=categories/mono/sd/x4-pro-organizer
-has_file $C/categories.txt 'x4-pro-organizer categories'
+C=categories/mono/sd/pxos
+has_file $C/categories.txt 'pxos categories'
 has_file $C/categories.txt 'memos: Job'
 has_file $C/categories.txt 'memos: Travel'
 has_file $C/categories.txt 'tasks: Work'
@@ -737,12 +769,12 @@ count categories/mono/ui-categories.log '^ui: store save app=categories ' 5
 # were.
 rm -rf "$OUT/bench"
 runin bench x4sim ui-bench --flash-dir "$OUT/bench/flash" --card-dir "$OUT/bench/sd"
-no_file bench/sd/x4-pro-organizer/bench
+no_file bench/sd/pxos/bench
 no_file bench/flash/store/bench.db
 # memos.db and store.txt, and categories.db (the categories, seeded at the
 # first boot).
 files_in bench/flash/store 3
-files_in bench/sd/x4-pro-organizer/memos 9
+files_in bench/sd/pxos/memos 9
 
 # --- Packaging ----------------------------------------------------------------
 

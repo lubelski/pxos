@@ -83,7 +83,7 @@ class Backups {
   void setSettings(SettingsTextFn text) { settings_ = text; }
   // Every app's categories (categories.h): kept in each snapshot as
   // categories.txt, brought back by Restore, and written to the card's
-  // own /x4-pro-organizer/categories.txt whenever they change or a card is
+  // own /pxos/categories.txt whenever they change or a card is
   // found. Import's names not known are made through the collections'
   // card forms.
   void setCategories(Categories* c) { categories_ = c; }

@@ -1,0 +1,14 @@
+# The card's folder moved from /x4-pro-organizer to /pxos at the boot
+# check: the card and flash of the card case (ui-card-copy-1 and -2), with
+# the folder and every first line as a build before the rename to PxOS
+# left them. The store's id in flash and on the card still match, the
+# records are all there, and the snapshots read: nothing changed since the
+# last one, so none is taken. Run by x4sim.
+0:WAIT:^ui: sd present=1 mount=ok reason=none 
+0:WAIT:^ui: sd folder old=moved$
+0:WAIT:^ui: memos loaded=9 damaged=0 seeded=0 store=ok count=9
+0:WAIT:^ui: shown screen=launcher .*n=1 
+0:WAIT:^ui: card store id=5eed0001 card=ours$
+0:WAIT:^ui: card catchup app=memos records=10 ok=9 written=0 replaced=0 finished=0 verified=0 removed=0 edited=0 left=0 foreign=0 failed=0 pending=0 mounted=1 
+0:WAIT:^ui: snapshot reason=boot taken=0 why=unchanged newest=2 
+0:QUIT

@@ -25,7 +25,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 cp "$BUILD/x4pro-storage-probe/firmware.bin" "$BUILD/x4pro-storage-probe/firmware.elf" "$OUT/"
 {
-  echo "x4-pro-organizer: the storage and clock probe, env x4pro-storage-probe"
+  echo "pxos: the storage and clock probe, env x4pro-storage-probe"
   echo "build id:      $(sed -n 's/^#define X4_BUILD_ID "\(.*\)"$/\1/p' \
     "$BUILD/x4pro-storage-probe/generated/x4_build_id.h") (in the boot line and on the screen)"
   echo "source commit: $(git rev-parse HEAD)$(git diff --quiet HEAD -- . ':!dist' || echo ' (dirty)')"
@@ -40,7 +40,7 @@ cp "$BUILD/x4pro-storage-probe/firmware.bin" "$BUILD/x4pro-storage-probe/firmwar
   echo "littlefs          nothing on this layout: its scratch area was the OEM layout's app0"
   echo "                  (0x1f0000-0x7effff), and it refuses it here (scratch=refused)"
   echo "NVS               namespace sprobe (crash test counter, clock reset check)"
-  echo "microSD           /x4-pro-organizer/probe/ only; never formatted"
+  echo "microSD           /pxos/probe/ only; never formatted"
   echo
   echo "To go back to the organizer, still in app0: 0xe000 ../otadata-ota0.bin (both sectors)."
 } > "$OUT/MANIFEST.txt"

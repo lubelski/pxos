@@ -12,7 +12,9 @@
 //   - Writing happens only inside kCardFolder: Test card's one file, and
 //     the record store's card copy (src/store/card_copy.h). Every path is
 //     built from that constant, and the device driver refuses any other
-//     path (insideCardFolder).
+//     path (insideCardFolder). The one exception is the check's move of
+//     the folder older builds used, kOldCardFolder, to kCardFolder: a
+//     rename of that one folder, nothing else (moveOldFolder in card.cpp).
 #pragma once
 
 #include <cstddef>
@@ -25,9 +27,13 @@ namespace storage {
 constexpr size_t kSectorBytes = 512;
 // The project's one folder on the card. Created by the first Test card,
 // and left there for the project's later use.
-constexpr const char* kCardFolder = "/x4-pro-organizer";
+constexpr const char* kCardFolder = "/pxos";
+// The folder's name before the project was renamed PxOS (builds until
+// 2026-12-01). A card that has it and no kCardFolder has it renamed to
+// kCardFolder when it is checked; see Card::check().
+constexpr const char* kOldCardFolder = "/x4-pro-organizer";
 // Test card writes this file, reads it back, then deletes it.
-constexpr const char* kTestFile = "/x4-pro-organizer/card-test.bin";
+constexpr const char* kTestFile = "/pxos/card-test.bin";
 constexpr uint32_t kTestBytes = 64 * 1024;
 // Whole mount attempts, each after a power cycle, as the stock firmware's
 // mountSD does (see sdmmc_card.cpp).
@@ -101,6 +107,14 @@ class CardDriver {
   virtual bool renameFile(const char* from, const char* to) = 0;
   // Removes an empty folder inside kCardFolder, never kCardFolder itself.
   virtual bool removeFolder(const char* path) = 0;
+  // Whether a folder named `path` is at the card's root, in `there`. For
+  // kCardFolder and kOldCardFolder only. False when the card could not
+  // say (a failed read), which is not the same as not there.
+  virtual bool rootFolderThere(const char* path, bool& there) = 0;
+  // Renames kOldCardFolder to kCardFolder: FatFs rewrites the root
+  // folder's entries and moves no file. False when kCardFolder is taken or
+  // the rename fails.
+  virtual bool renameOldFolder() = 0;
   // Unmounts, releases the host and powers the slot off. Safe to call when
   // nothing is started.
   virtual void end() = 0;
@@ -121,7 +135,10 @@ struct CardStatus {
   bool mounted = false;
   // Why it is not mounted, or "none": no_card, read_failed, host_failed,
   // no_filesystem, exfat_unsupported, ntfs_unsupported, gpt_unsupported,
-  // unknown_filesystem, mount_failed.
+  // unknown_filesystem, mount_failed, folder_move_failed (the card has
+  // kOldCardFolder and it could not be renamed: the card is left unused,
+  // so nothing makes a new kCardFolder beside it; the next check tries
+  // again).
   const char* reason = "not_checked";
   FsType fs = FsType::None;
   uint64_t cardBytes = 0;  // the card's capacity
@@ -130,6 +147,10 @@ struct CardStatus {
   int rootEntries = -1;
   int attempts = 0;  // power cycles used
   int error = 0;     // CardDriver::lastError() when the check ended
+  // What the check found of kOldCardFolder: "none" (not there), "moved"
+  // (renamed to kCardFolder by this check), "kept" (there beside
+  // kCardFolder, and left alone), "failed" (see folder_move_failed).
+  const char* oldFolder = "none";
   uint32_t checkMs = 0;
   // Why the check stopped short, or "none": "attempts" when kMountAttempts
   // power cycles did not get sector 0 read, "time" when kCheckLimitMs ran
@@ -159,7 +180,9 @@ class Card {
   Card(CardDriver& driver, LogFn log) : d_(driver), log_(log) {}
 
   // Powers the slot, mounts the card if it can, and logs one "ui: sd" line.
-  // Reads only. Any earlier mount is ended first. Returns within about
+  // Reads only, except on a card that holds kOldCardFolder and no
+  // kCardFolder: that folder is renamed kCardFolder (and a "ui: sd folder"
+  // line logged). Any earlier mount is ended first. Returns within about
   // kCheckLimitMs.
   const CardStatus& check();
   // Writes kTestBytes to kTestFile, flushes and closes it, reads it back,
@@ -183,6 +206,7 @@ class Card {
   void log(const char* line) const {
     if (log_) log_(line);
   }
+  void moveOldFolder(CardStatus& s);
 
   CardDriver& d_;
   LogFn log_;

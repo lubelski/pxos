@@ -4,6 +4,7 @@
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include "../ui/clock.h"
 
@@ -114,10 +115,15 @@ bool parseSnapshotFolderName(std::string_view name, uint32_t& number) {
   return true;
 }
 
-bool ourFileLine(const uint8_t* p, size_t n) {
-  const size_t k = std::strlen(kOurLinePrefix);
-  return n >= k && std::memcmp(p, kOurLinePrefix, k) == 0;
+size_t ourLinePrefixLength(const uint8_t* p, size_t n) {
+  for (const char* prefix : {kOurLinePrefix, kOldLinePrefix}) {
+    const size_t k = std::strlen(prefix);
+    if (n >= k && std::memcmp(p, prefix, k) == 0) return k;
+  }
+  return 0;
 }
+
+bool ourFileLine(const uint8_t* p, size_t n) { return ourLinePrefixLength(p, n) > 0; }
 
 std::string storeIdText(uint32_t id) {
   char idText[9];
@@ -126,7 +132,8 @@ std::string storeIdText(uint32_t id) {
 }
 
 bool parseStoreIdText(const uint8_t* p, size_t n, uint32_t& id) {
-  if (!ourFileLine(p, n) || firstLine(p, n) != "x4-pro-organizer store") return false;
+  const size_t prefix = ourLinePrefixLength(p, n);
+  if (prefix == 0 || firstLine(p, n).substr(prefix) != "store") return false;
   bool found = false;
   eachLine(p, n, [&](std::string_view k, std::string_view v) {
     if (k == "id" && parseId(v.data(), v.size(), id)) found = true;
@@ -252,9 +259,11 @@ std::string manifestText(const Manifest& m) {
 }
 
 bool parseManifest(const uint8_t* p, size_t n, Manifest& out) {
-  const std::string_view first = firstLine(p, n);
-  const std::string prefix = std::string(kOurLinePrefix) + "snapshot ";
-  if (!ourFileLine(p, n) || first.substr(0, prefix.size()) != prefix) return false;
+  const size_t k = ourLinePrefixLength(p, n);
+  if (k == 0) return false;
+  const std::string_view first = firstLine(p, n).substr(k);
+  const std::string_view prefix = "snapshot ";
+  if (first.substr(0, prefix.size()) != prefix) return false;
   const std::string_view num = first.substr(prefix.size());
   if (!digits(num) || num.size() > 9) return false;
   Manifest m;

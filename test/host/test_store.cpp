@@ -482,7 +482,7 @@ void test_quiet_compaction() {
 
 // --- The card copy -------------------------------------------------------------
 
-constexpr const char* kFolder = "/x4-pro-organizer/memos";
+constexpr const char* kFolder = "/pxos/memos";
 
 struct CopyRig {
   FakeCard fake;
@@ -801,7 +801,7 @@ void test_bench() {
   CHECK(logged("ui: bench done n=100 store_removed=1"));
   // The memos are as they were, in flash and on the card.
   CHECK(r.files.files["memos.db"] == memosBefore && r.files.files.size() == 1);
-  CHECK(r.fake.files == cardBefore && r.fake.folders.count("/x4-pro-organizer/bench") == 0);
+  CHECK(r.fake.files == cardBefore && r.fake.folders.count("/pxos/bench") == 0);
   // With no card part, the bench ends with the store part; with no card
   // in, when the card part finds none.
   heapSteps.clear();

@@ -25,7 +25,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 cp "$BUILD/x4pro-refresh-probe/firmware.bin" "$BUILD/x4pro-refresh-probe/firmware.elf" "$OUT/"
 {
-  echo "x4-pro-organizer: the refresh and tap probe, env x4pro-refresh-probe"
+  echo "pxos: the refresh and tap probe, env x4pro-refresh-probe"
   echo "build id:      $(sed -n 's/^#define X4_BUILD_ID "\(.*\)"$/\1/p' \
     "$BUILD/x4pro-refresh-probe/generated/x4_build_id.h") (in the boot line and on the menu)"
   echo "source commit: $(git rev-parse HEAD)$(git diff --quiet HEAD -- . ':!dist' || echo ' (dirty)')"

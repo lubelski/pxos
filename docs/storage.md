@@ -194,8 +194,8 @@ the nine placeholders are written as ordinary memos, as before.
 
 ## On the card: one text file per record
 
-Every record is a file at `/x4-pro-organizer/<app>/<id>.txt`, for example
-`/x4-pro-organizer/memos/3f9a0c12.txt`:
+Every record is a file at `/pxos/<app>/<id>.txt`, for example
+`/pxos/memos/3f9a0c12.txt`:
 
 ```
 id: 3f9a0c12
@@ -267,8 +267,9 @@ when it begins with our header naming an id the store knows (`parseCardFile`
 in `record.h`): an `id:` line first, rev and hash lines, then a blank line.
 A temp file counts as ours with just its first line, since a cut-off write
 may have left only part of it. Every other file of ours (store.txt and a
-snapshot's files) begins with a line starting `x4-pro-organizer `, and
-only such a file is ever removed. Nothing outside `/x4-pro-organizer/` is
+snapshot's files) begins with a line starting `pxos `, or
+`x4-pro-organizer ` in files older builds wrote (`kOldLinePrefix`), and
+only such a file is ever removed. Nothing outside `/pxos/` is
 ever asked for: every path is built from `storage::kCardFolder`, the device
 driver refuses any other, and the model card in the tests and the simulator
 counts any such request (the simulator exits 4). Nothing formats the card.
@@ -280,9 +281,13 @@ kept in internal flash as `/store/store.txt`. The first time the card copy
 uses a card, it writes the same text into the card's folder:
 
 ```
-x4-pro-organizer store
+pxos store
 id: 3f9a0c12
 ```
+
+Builds before the rename to PxOS (2026-12-01) wrote `x4-pro-organizer
+store` as the first line, in flash and on the card; it reads the same,
+and is left as it is.
 
 From then on the card is this store's. Every use of a card looks at it
 first:
@@ -313,7 +318,7 @@ A snapshot is the whole store and the settings at one moment, in a folder
 of its own on the card:
 
 ```
-/x4-pro-organizer/backups/0007-2026-11-30/
+/pxos/backups/0007-2026-11-30/
     memos.txt      every memo
     tasks.txt      every task
     settings.txt   Preferences
@@ -330,7 +335,7 @@ its card file is, after a line that names it and gives its length in
 bytes:
 
 ```
-x4-pro-organizer snapshot: memos, 2 records
+pxos snapshot: memos, 2 records
 taken: 2026-11-30T10:00:00
 
 --- 3f9a0c12, 120 bytes ---
@@ -358,7 +363,7 @@ line. `--- end ---` says the file is whole.
 show:
 
 ```
-x4-pro-organizer settings
+pxos settings
 auto-sleep: 2 minutes
 bar-slots: 5
 left-button: Page up
@@ -407,7 +412,7 @@ leaves the family as it is.
 every other file has been written and read back right:
 
 ```
-x4-pro-organizer snapshot 7
+pxos snapshot 7
 taken: 2026-11-30T10:00:00
 store: 3f9a0c12
 state: 5d02a7c3e1f04b96
@@ -523,10 +528,10 @@ longer the store's and writes them again (`replaced`).
 
 **categories.txt.** The names, every app's, A to Z, then the category
 each launcher app is in, by name, in
-`/x4-pro-organizer/categories.txt` and in each snapshot:
+`/pxos/categories.txt` and in each snapshot:
 
 ```
-x4-pro-organizer categories
+pxos categories
 memos: Personal
 memos: Work
 tasks: Personal
@@ -578,8 +583,8 @@ launcher's as they are.
 ## Import changes from card
 
 Preferences > Storage, Import…. For edits made on a computer: a person
-takes the card out, changes files in `/x4-pro-organizer/memos/` or
-`/x4-pro-organizer/tasks/`, or adds new ones, and puts it back. Each app's
+takes the card out, changes files in `/pxos/memos/` or
+`/pxos/tasks/`, or adds new ones, and puts it back. Each app's
 folder is read the same way; below, a memo stands for either. A task's
 file is then put in Tasks' own form (its fields' bad values the defaults;
 a file with no header a description on its first line and a note in the
@@ -831,7 +836,7 @@ A measurement for the coordinator, over the serial console. Type
 3. rewrites the whole file, as compaction does, and times it;
 4. loads the file into a fresh collection and times it (a cold load);
 5. hands the N records' files to the card copy, which writes each to
-   `/x4-pro-organizer/bench/`, reads it back, and then removes them all and
+   `/pxos/bench/`, reads it back, and then removes them all and
    the folder, in the background;
 6. removes `/store/bench.db`.
 
@@ -973,7 +978,7 @@ The snapshots, Import, Restore and Eject (this build), in this order:
 
 1. **The first boot of this build with the card in.** `ui: card store
    id=... card=adopted`, then `ui: snapshot reason=boot taken=1 number=1
-   ...`. On a computer: `/x4-pro-organizer/store.txt`, and
+   ...`. On a computer: `/pxos/store.txt`, and
    `backups/0001-<date>/` with memos.txt, settings.txt and snapshot.txt,
    each readable. The date should be the clock chip's.
 2. **The panel.** Preferences > Storage, Down: the store's page, Snapshot
@@ -982,7 +987,7 @@ The snapshots, Import, Restore and Eject (this build), in this order:
 3. **Eject.** Card's page, Eject: "Ejected", "Safe to remove the card".
    `ui: sd off was_mounted=1`. With a meter or by feel, the card's power is
    off (GPIO5 high). Take the card out.
-4. **Edit on a computer.** In `/x4-pro-organizer/memos/`: change a line of
+4. **Edit on a computer.** In `/pxos/memos/`: change a line of
    one memo's `.txt` (any editor; Windows line endings are fine), and add
    a new `shopping.txt` with a few lines and no header. A Mac adds
    `._shopping.txt` and `.DS_Store`: leave them. Eject the card from the
@@ -1020,7 +1025,7 @@ The record store and its card copy (the build before), in this order:
    Memos: every memo there, in the same order. Note the store load's `ms`.
 2. **The card copy at boot.** With a card in: `ui: card catchup ...
    written=N verified=N`, where N is the memo count. On a computer, the card
-   has `/x4-pro-organizer/memos/` with one `.txt` per memo, each readable,
+   has `/pxos/memos/` with one `.txt` per memo, each readable,
    and nothing else on the card changed.
 3. **A save.** Edit a memo and press Done. Note the `ui: store save
    mode=append ... ms=` and `ui: card copy ... ms=` lines, and whether
