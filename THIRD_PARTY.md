@@ -56,3 +56,22 @@ pins detached from the PWM, driven to the LEDs' off level and held through
 sleep. No code was copied from it.
 
 TernOS (GPL-2.0) was read for reference and no code was taken from it.
+
+## Typography experiment (branch `opus/typography-experiment` only)
+
+`scripts/typography_specimen.sh` and `tools/typography/specimen.cpp` render
+comparison images into `dist/typography/` (ignored by git). The script
+downloads these fonts into `.pio/typography/` and checks their SHA-256; none
+is committed and none is in the firmware.
+
+| Font | Version | License |
+|---|---|---|
+| Inter | 4.1 | SIL Open Font License 1.1, as above |
+| DejaVu Sans, Sans Bold | 2.37 | Bitstream Vera Fonts license (permissive, with a rename rule for modified fonts); DejaVu's changes are public domain |
+| Ubuntu Regular, Medium, Bold | 0.83 | Ubuntu Font Licence 1.0 (a rename rule for modified fonts) |
+| X.Org Adobe 75 and 100 dpi bitmap fonts (Helvetica BDFs) | font-adobe-75dpi and -100dpi 1.0.4 | Adobe and DEC permissive notice in each tarball's `COPYING`: use, copy, modify, distribute and sell with the notices kept. Helvetica is a trademark of its owner; a modified or shipped copy would need another name. |
+| FreeType | 2.13.3 | The FreeType License (FTL), as above, used by the host tool only |
+
+The original pixel font skeleton, `tools/typography/pixel-skeleton.txt`, is
+this project's own drawing (MIT). No Palm, Sony or HandEra font, bitmap or
+screenshot was used to make it.
