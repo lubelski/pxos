@@ -6229,14 +6229,15 @@ void test_scroll_bar_style() {
       l.app.setLauncherApps(longLauncher());
       CHECK(l.at("screen=launcher page=1/2"));
       renderBoth(l.app, l.t, (std::string("scroll-bar-") + held + "launcher").c_str());
-      // A 4x crop of the bar's top half, both modes.
+      // A 4x crop of the whole bar, both modes: the thumb on page 1 of 2
+      // over the track.
       for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
         Screen sc;
         Surface f = sc.surface(mode);
         l.app.draw(f, l.t);
-        const int w = up ? 480 : 720;
-        Sheet sheet(24 * 4, 200 * 4);
-        sheet.blitZoom(f, w - 24, 56, 24, 200, 0, 0, 4);
+        const int w = up ? 480 : 720, h = (up ? 720 : 480) - 56;
+        Sheet sheet(24 * 4, h * 4);
+        sheet.blitZoom(f, w - 24, 56, 24, h, 0, 0, 4);
         CHECK(sheet.writeTo(std::string("scroll-bar-") + held + "zoom", mode));
       }
     }
