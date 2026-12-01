@@ -36,21 +36,22 @@ constexpr Turn deviceTurn(Orientation from, Orientation to) {
   const int q = (quarterTurnsAnticlockwise(to) - quarterTurnsAnticlockwise(from) + 4) % 4;
   return q == 0 ? Turn::None : q == 1 ? Turn::Anticlockwise : q == 3 ? Turn::Clockwise : Turn::Half;
 }
-// Where the keyboard goes the next time the Keyboard control is used, as
-// the reader sees it. Upright it opens up from the bottom and closes back
-// down. Turned it opens out of the bar as the strip beside it, toward the
-// text, and closes back into the bar: right edge up the bar is at the
-// reader's right, so it opens to the left; right edge down, to the right.
-constexpr Arrow keyboardArrow(Orientation held, bool open) {
+// Which way the keyboard goes when it closes, as the reader sees it: the
+// way the Keyboard icon's chevron points while the keyboard is open.
+// Upright it opens up from the bottom and closes back down. Turned it opens
+// out of the bar as the strip beside it, toward the text, and closes back
+// into the bar: right edge up the bar is at the reader's right, so it
+// closes to the right; right edge down, to the left.
+constexpr Arrow keyboardCloseArrow(Orientation held) {
   switch (held) {
     case Orientation::Upright:
-      return open ? Arrow::Down : Arrow::Up;
+      return Arrow::Down;
     case Orientation::RightEdgeUp:
-      return open ? Arrow::Right : Arrow::Left;
+      return Arrow::Right;
     case Orientation::RightEdgeDown:
-      return open ? Arrow::Left : Arrow::Right;
+      return Arrow::Left;
   }
-  return Arrow::Up;
+  return Arrow::Down;
 }
 
 // The device bar's icons, white on the bar, centered on (cx, cy). Each is
@@ -63,11 +64,12 @@ constexpr Arrow keyboardArrow(Orientation held, bool open) {
 void drawHomeIcon(Surface& s, float cx, float cy);
 // Menu: the menu bar, solid, and its list hanging from it.
 void drawMenuIcon(Surface& s, float cx, float cy);
-// Keyboard: the keyboard, and a chevron on the side it moves toward the
-// next time the control is used (keyboardArrow()). The keyboard is drawn
-// at the same pixels whatever the chevron shows; the chevron sits in the
-// space kept for it on that side, keyboardChevronBox().
-void drawKeyboardIcon(Surface& s, float cx, float cy, Arrow toward = Arrow::Up);
+// Keyboard: the keyboard alone while it is closed; while it is open, the
+// keyboard and a chevron on the side it goes back toward when it closes
+// (keyboardCloseArrow()). The keyboard is drawn at the same pixels open or
+// closed; the chevron sits in the space kept for it on that side,
+// keyboardChevronBox().
+void drawKeyboardIcon(Surface& s, float cx, float cy, Orientation held = Orientation::Upright, bool open = false);
 // The pixels the Keyboard icon's chevron may cover when it points to `a`,
 // with the keyboard centered on (cx, cy). The keyboard draws nothing there.
 Rect keyboardChevronBox(float cx, float cy, Arrow a);

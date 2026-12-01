@@ -255,7 +255,7 @@ Home key; the code and the logs call it the bottom button
 |---|---|---|
 | Home | the launcher's grid, three tiles by two, under a small 2 px roof, the same held any way ([orientation.md](orientation.md#the-bars-arrows)) | Goes to the launcher |
 | Menu | the menu bar, solid, with its list hanging from it | Opens or closes the menu bar |
-| Keyboard | the keyboard icon, with a chevron toward where the keyboard goes next: up while it is closed, down while it is open; turned, toward the text and back into the bar. The keyboard stays put and only the chevron changes ([orientation.md](orientation.md#the-bars-arrows)) | Opens or closes the keyboard, on any screen |
+| Keyboard | the keyboard icon alone while the keyboard is closed; while it is open, with a chevron the way it retracts: down upright, back into the bar turned. The keyboard stays put and only the chevron comes and goes ([orientation.md](orientation.md#the-bars-arrows)) | Opens or closes the keyboard, on any screen |
 | Time | the time, as v0.1 drew it | Nothing |
 | Up | an up arrow | Turns a page back |
 | Down | a down arrow | Turns a page on |

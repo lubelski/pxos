@@ -3935,49 +3935,44 @@ void test_bar_icon_states() {
     CHECK(dotted > 0 && gaps > 0);
   }
 
-  // Keyboard: where it goes the next time the control is used.
-  CHECK(keyboardArrow(O::Upright, false) == Arrow::Up && keyboardArrow(O::Upright, true) == Arrow::Down);
-  CHECK(keyboardArrow(O::RightEdgeUp, false) == Arrow::Left && keyboardArrow(O::RightEdgeUp, true) == Arrow::Right);
-  CHECK(keyboardArrow(O::RightEdgeDown, false) == Arrow::Right && keyboardArrow(O::RightEdgeDown, true) == Arrow::Left);
-  // The keyboard never moves: open and closed, held each way, the icon's
-  // pixels are the same everywhere but in the two chevrons' kept places,
-  // and those do not touch the keyboard. Each chevron stays in its place.
+  // Keyboard: the way it goes back when it closes.
+  CHECK(keyboardCloseArrow(O::Upright) == Arrow::Down);
+  CHECK(keyboardCloseArrow(O::RightEdgeUp) == Arrow::Right);
+  CHECK(keyboardCloseArrow(O::RightEdgeDown) == Arrow::Left);
+  // Closed, the keyboard alone; open, the same keyboard and a chevron in
+  // its kept place on the side it closes toward, which does not touch the
+  // keyboard. The keyboard never moves: the two differ only there.
   for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
     for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown}) {
       auto draw = [&](bool open) {
         std::vector<uint8_t> px(static_cast<size_t>(kScreenW) * kScreenH);
         Surface f(px.data(), m);
         f.clear(kBlack);
-        drawKeyboardIcon(f, 240, 400, keyboardArrow(o, open));
+        drawKeyboardIcon(f, 240, 400, o, open);
         return px;
       };
       const auto closed = draw(false), open = draw(true);
-      const Rect a = keyboardChevronBox(240, 400, keyboardArrow(o, false));
-      const Rect b = keyboardChevronBox(240, 400, keyboardArrow(o, true));
+      const Rect b = keyboardChevronBox(240, 400, keyboardCloseArrow(o));
       // The keyboard's outline: x 221.25 to 258.75, y 390 to 411.25.
       const Rect board = {221, 390, 38, 22};
-      auto meets = [](const Rect& p, const Rect& q) {
-        return p.x < q.right() && q.x < p.right() && p.y < q.bottom() && q.y < p.bottom();
-      };
-      CHECK(!meets(a, board) && !meets(b, board) && !meets(a, b));
-      int differ = 0, outside = 0, inA = 0, inB = 0;
+      CHECK(!(b.x < board.right() && board.x < b.right() && b.y < board.bottom() && board.y < b.bottom()));
+      int outside = 0, inB = 0, closedInB = 0, closedOff = 0;
       for (int y = 0; y < kScreenH; ++y)
         for (int x = 0; x < kScreenW; ++x) {
           const size_t i = static_cast<size_t>(y) * kScreenW + x;
-          const bool ka = a.contains(x, y), kb = b.contains(x, y);
-          if (!ka && !kb) outside += closed[i] != open[i];
-          differ += closed[i] != open[i];
-          inA += ka && closed[i] != kBlack;
+          const bool kb = b.contains(x, y);
+          if (!kb) outside += closed[i] != open[i];
           inB += kb && open[i] != kBlack;
-          // Nothing of either chevron outside its place.
-          if (!ka && !kb && !board.contains(x, y)) CHECK(closed[i] == kBlack && open[i] == kBlack);
+          closedInB += kb && closed[i] != kBlack;
+          // Closed, nothing but the keyboard.
+          closedOff += !board.contains(x, y) && closed[i] != kBlack;
         }
-      CHECK(outside == 0 && differ > 0 && inA > 0 && inB > 0);
-      // Upright the places are above and below the keyboard; turned, left
-      // and right of it.
-      if (o == O::Upright) CHECK(a.bottom() <= board.y && b.y >= board.bottom());
-      if (o == O::RightEdgeUp) CHECK(a.right() <= board.x && b.x >= board.right());
-      if (o == O::RightEdgeDown) CHECK(a.x >= board.right() && b.right() <= board.x);
+      CHECK(outside == 0 && inB > 0 && closedInB == 0 && closedOff == 0);
+      // Upright the chevron is below the keyboard; turned, on the bar's
+      // side of it: right edge up at its right, right edge down at its left.
+      if (o == O::Upright) CHECK(b.y >= board.bottom());
+      if (o == O::RightEdgeUp) CHECK(b.x >= board.right());
+      if (o == O::RightEdgeDown) CHECK(b.right() <= board.x);
     }
   }
   // Every state of every bar icon stays inside an 80 x 80 slot with 6 px
@@ -4001,15 +3996,16 @@ void test_bar_icon_states() {
                            {O::RightEdgeUp, O::Upright}, {O::RightEdgeDown, O::Upright}};
     for (const auto& t : turns)
       CHECK(clear([&](Surface& g, float x, float y) { drawRotationIcon(g, x, y, t[0], t[1]); }));
-    for (Arrow a : {Arrow::Up, Arrow::Down, Arrow::Left, Arrow::Right})
-      CHECK(clear([&](Surface& g, float x, float y) { drawKeyboardIcon(g, x, y, a); }));
+    for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown})
+      for (bool open : {false, true})
+        CHECK(clear([&](Surface& g, float x, float y) { drawKeyboardIcon(g, x, y, o, open); }));
     CHECK(clear([](Surface& g, float x, float y) { drawMenuIcon(g, x, y); }));
     CHECK(clear([](Surface& g, float x, float y) { drawFullRefreshIcon(g, x, y); }));
     CHECK(clear([](Surface& g, float x, float y) { drawHomeIcon(g, x, y); }));
     CHECK(clear([](Surface& g, float x, float y) { drawLightIcon(g, x, y); }));
   }
-  // Opening and closing it redraws the bar with the other arrow; typing
-  // leaves the bar alone.
+  // Opening and closing it redraws the bar with and without the chevron;
+  // typing leaves the bar alone.
   for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown}) {
     MemoRig r(heldAs(o));
     const Rect kb = chrome::deviceBarSlot(1, 5, o);  // slot 2, Keyboard
@@ -4163,81 +4159,90 @@ void render_bar_states() {
     CHECK(sheet.writeTo("bar-stays-sheet", m));
   }
 
-  // Every icon state, three times the panel's pixels, on an 80 x 80 slot.
+  // Every icon state, three times the panel's pixels, on an 80 x 80 slot,
+  // and the Keyboard's again at four times.
   struct Tile {
     const char* line1;
     const char* line2;
     int kind;  // 0 Rotation, 1 Keyboard, 2 other
     O held;
     O to;
-    Arrow arrow;
+    bool open;
     A action;
   };
+  const std::vector<Tile> keyboardRow = {
+      {"Upright,", "closed", 1, O::Upright, O::Upright, false, A::Keyboard},
+      {"Upright,", "open", 1, O::Upright, O::Upright, true, A::Keyboard},
+      {"Right edge up,", "closed", 1, O::RightEdgeUp, O::Upright, false, A::Keyboard},
+      {"Right edge up,", "open", 1, O::RightEdgeUp, O::Upright, true, A::Keyboard},
+      {"Right edge down,", "closed", 1, O::RightEdgeDown, O::Upright, false, A::Keyboard},
+      {"Right edge down,", "open", 1, O::RightEdgeDown, O::Upright, true, A::Keyboard}};
   const std::vector<std::vector<Tile>> rows = {
-      {{"Upright,", "to right edge up", 0, O::Upright, O::RightEdgeUp, Arrow::Up, A::Rotation},
-       {"Upright,", "to right edge down", 0, O::Upright, O::RightEdgeDown, Arrow::Up, A::Rotation},
-       {"Right edge up,", "to upright", 0, O::RightEdgeUp, O::Upright, Arrow::Up, A::Rotation},
-       {"Right edge down,", "to upright", 0, O::RightEdgeDown, O::Upright, Arrow::Up, A::Rotation}},
-      {{"Upright,", "closed", 1, O::Upright, O::Upright, Arrow::Up, A::Keyboard},
-       {"Upright,", "open", 1, O::Upright, O::Upright, Arrow::Down, A::Keyboard},
-       {"Right edge up,", "closed", 1, O::RightEdgeUp, O::Upright, Arrow::Left, A::Keyboard},
-       {"Right edge up,", "open", 1, O::RightEdgeUp, O::Upright, Arrow::Right, A::Keyboard},
-       {"Right edge down,", "closed", 1, O::RightEdgeDown, O::Upright, Arrow::Right, A::Keyboard},
-       {"Right edge down,", "open", 1, O::RightEdgeDown, O::Upright, Arrow::Left, A::Keyboard}},
-      {{"Menu", "", 2, O::Upright, O::Upright, Arrow::Up, A::Menu},
-       {"Full refresh", "", 2, O::Upright, O::Upright, Arrow::Up, A::FullRefresh},
-       {"Home", "", 2, O::Upright, O::Upright, Arrow::Up, A::Home}},
-      {{"Up", "", 2, O::Upright, O::Upright, Arrow::Up, A::Up},
-       {"Down", "", 2, O::Upright, O::Upright, Arrow::Up, A::Down},
-       {"Scroll", "", 2, O::Upright, O::Upright, Arrow::Up, A::Scroll},
-       {"Light", "", 2, O::Upright, O::Upright, Arrow::Up, A::Light}},
+      {{"Upright,", "to right edge up", 0, O::Upright, O::RightEdgeUp, false, A::Rotation},
+       {"Upright,", "to right edge down", 0, O::Upright, O::RightEdgeDown, false, A::Rotation},
+       {"Right edge up,", "to upright", 0, O::RightEdgeUp, O::Upright, false, A::Rotation},
+       {"Right edge down,", "to upright", 0, O::RightEdgeDown, O::Upright, false, A::Rotation}},
+      keyboardRow,
+      {{"Menu", "", 2, O::Upright, O::Upright, false, A::Menu},
+       {"Full refresh", "", 2, O::Upright, O::Upright, false, A::FullRefresh},
+       {"Home", "", 2, O::Upright, O::Upright, false, A::Home}},
+      {{"Up", "", 2, O::Upright, O::Upright, false, A::Up},
+       {"Down", "", 2, O::Upright, O::Upright, false, A::Down},
+       {"Scroll", "", 2, O::Upright, O::Upright, false, A::Scroll},
+       {"Light", "", 2, O::Upright, O::Upright, false, A::Light}},
   };
   const char* const rowNames[] = {"Rotation", "Keyboard", "Redrawn", "Unchanged"};
-  constexpr int kZoom = 3, kTile = 80, kHead = 170, kColW = kTile * kZoom + 40, kRowH = kTile * kZoom + 2 * kLabelH + 30;
-  for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
-    Sheet sheet(kHead + 6 * kColW, kGap + 4 * kRowH);
-    std::vector<uint8_t> scratch(static_cast<size_t>(kScreenW) * kScreenH);
-    Surface label(scratch.data(), RenderMode::Gray4);
-    std::vector<uint8_t> tilePx(static_cast<size_t>(kScreenW) * kScreenH);
-    Surface tile(tilePx.data(), m);
-    auto text = [&](int x, int y, int w, const char* str) {
-      label.clear(kWhite);
-      label.text(fonts::kSemiBold22, 0, 4, str, kBlack);
-      sheet.blit(label, 0, 0, w, kLabelH, x, y);
-    };
-    for (size_t r = 0; r < rows.size(); ++r) {
-      const int top = kGap + static_cast<int>(r) * kRowH;
-      text(kGap, top + kTile * kZoom / 2 - kLabelH / 2, kHead - kGap, rowNames[r]);
-      for (size_t c = 0; c < rows[r].size(); ++c) {
-        const Tile& t = rows[r][c];
-        tile.clear(kWhite);
-        tile.fill({0, 0, kTile, kTile}, kBlack);
-        const float cx = kTile / 2.0f, cy = kTile / 2.0f;
-        switch (t.kind) {
-          case 0:
-            drawRotationIcon(tile, cx, cy, t.held, t.to);
-            break;
-          case 1:
-            drawKeyboardIcon(tile, cx, cy, t.arrow);
-            break;
-          default:
-            if (t.action == A::Menu) drawMenuIcon(tile, cx, cy);
-            if (t.action == A::FullRefresh) drawFullRefreshIcon(tile, cx, cy);
-            if (t.action == A::Home) drawHomeIcon(tile, cx, cy);
-            if (t.action == A::Up) drawUpIcon(tile, cx, cy);
-            if (t.action == A::Down) drawDownIcon(tile, cx, cy);
-            if (t.action == A::Scroll) drawScrollIcon(tile, cx, cy);
-            if (t.action == A::Light) drawLightIcon(tile, cx, cy);
-            break;
+  auto iconSheet = [&](const std::vector<std::vector<Tile>>& sheetRows, const char* const* names, int zoom,
+                       const char* name) {
+    constexpr int kTile = 80, kHead = 170;
+    const int colW = kTile * zoom + 40, rowH = kTile * zoom + 2 * kLabelH + 30;
+    for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
+      Sheet sheet(kHead + 6 * colW, kGap + static_cast<int>(sheetRows.size()) * rowH);
+      std::vector<uint8_t> scratch(static_cast<size_t>(kScreenW) * kScreenH);
+      Surface label(scratch.data(), RenderMode::Gray4);
+      std::vector<uint8_t> tilePx(static_cast<size_t>(kScreenW) * kScreenH);
+      Surface tile(tilePx.data(), m);
+      auto text = [&](int x, int y, int w, const char* str) {
+        label.clear(kWhite);
+        label.text(fonts::kSemiBold22, 0, 4, str, kBlack);
+        sheet.blit(label, 0, 0, w, kLabelH, x, y);
+      };
+      for (size_t r = 0; r < sheetRows.size(); ++r) {
+        const int top = kGap + static_cast<int>(r) * rowH;
+        text(kGap, top + kTile * zoom / 2 - kLabelH / 2, kHead - kGap, names[r]);
+        for (size_t c = 0; c < sheetRows[r].size(); ++c) {
+          const Tile& t = sheetRows[r][c];
+          tile.clear(kWhite);
+          tile.fill({0, 0, kTile, kTile}, kBlack);
+          const float cx = kTile / 2.0f, cy = kTile / 2.0f;
+          switch (t.kind) {
+            case 0:
+              drawRotationIcon(tile, cx, cy, t.held, t.to);
+              break;
+            case 1:
+              drawKeyboardIcon(tile, cx, cy, t.held, t.open);
+              break;
+            default:
+              if (t.action == A::Menu) drawMenuIcon(tile, cx, cy);
+              if (t.action == A::FullRefresh) drawFullRefreshIcon(tile, cx, cy);
+              if (t.action == A::Home) drawHomeIcon(tile, cx, cy);
+              if (t.action == A::Up) drawUpIcon(tile, cx, cy);
+              if (t.action == A::Down) drawDownIcon(tile, cx, cy);
+              if (t.action == A::Scroll) drawScrollIcon(tile, cx, cy);
+              if (t.action == A::Light) drawLightIcon(tile, cx, cy);
+              break;
+          }
+          const int left = kHead + static_cast<int>(c) * colW;
+          sheet.blitZoom(tile, 0, 0, kTile, kTile, left, top, zoom);
+          text(left, top + kTile * zoom + 6, colW, t.line1);
+          text(left, top + kTile * zoom + 6 + kLabelH - 10, colW, t.line2);
         }
-        const int left = kHead + static_cast<int>(c) * kColW;
-        sheet.blitZoom(tile, 0, 0, kTile, kTile, left, top, kZoom);
-        text(left, top + kTile * kZoom + 6, kColW, t.line1);
-        text(left, top + kTile * kZoom + 6 + kLabelH - 10, kColW, t.line2);
       }
+      CHECK(sheet.writeTo(name, m));
     }
-    CHECK(sheet.writeTo("bar-icon-states", m));
-  }
+  };
+  iconSheet(rows, rowNames, 3, "bar-icon-states");
+  iconSheet({keyboardRow}, rowNames + 1, 4, "keyboard-icon-states");
 }
 
 // Preferences > General > Orientation, and the panels turned.

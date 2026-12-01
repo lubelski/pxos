@@ -227,17 +227,20 @@ Rect keyboardChevronBox(float cx, float cy, Arrow a) {
   return {x0, y0, x1 - x0, y1 - y0};
 }
 
-void drawKeyboardIcon(Surface& s, float cx, float cy, Arrow toward) {
+void drawKeyboardIcon(Surface& s, float cx, float cy, Orientation held, bool open) {
   // The keyboard, 37.5 x 21.25 as the design drew it, always at the same
-  // place around (cx, cy), open or closed, held any way: only the chevron
-  // changes, in the space kept for it on each side it can point to
-  // (owner's direction, 2026-11-30: "minimize jumpiness").
+  // place around (cx, cy), open or closed, held any way (owner's direction,
+  // 2026-11-30: "minimize jumpiness"). Only while it is open is there a
+  // chevron, saying it will close: "no chevron saying to extend the
+  // keyboard. chevron appears to 'retract'" (owner, 2026-11-30).
   const float d = cx - 300, e = cy - kBarIconY;
   s.strokeRoundRect(281.25f + d, 750 + e, 37.5f, 21.25f, Corners::all(3.13f), 3, kWhite);
   for (float y : {753.75f, 759.38f})
     for (float x : {285.63f, 291.88f, 298.13f, 304.38f, 310.63f})
       s.fillRoundRect(x + d, y + e, 3.75f, 3.75f, Corners::all(0.63f), kWhite);
   s.fillRoundRect(291.25f + d, 765.63f + e, 17.5f, 2.5f, Corners::all(0), kWhite);
+  if (!open) return;
+  const Arrow toward = keyboardCloseArrow(held);
   float x, y;
   keyboardChevronCenter(cx, cy, toward, x, y);
   drawChevron(s, x, y, toward);
