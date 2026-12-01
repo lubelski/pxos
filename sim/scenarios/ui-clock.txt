@@ -3,7 +3,7 @@
 # opens Preferences' dialog. The simulator's clock starts at 9:41:00 on
 # Sunday 29 November 2026. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:399,116
+200:TAP:171,116
 0:WAIT:^ui: open app=Clock
 0:WAIT:^ui: shown screen=clock page=1/1 overlay=none .*n=3
 0:SHOT:clock.png

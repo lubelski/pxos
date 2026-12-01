@@ -428,6 +428,19 @@ void test_sleep_record() {
   uint8_t zeros[kSleepRecordBytes] = {};
   CHECK(!decodeSleepRecord(zeros, sizeof(zeros), out));
 
+  // A record from before the placeholder apps went (2026-12-01): a
+  // placeholder's screen (4) with its app number (Weather, 21) still
+  // decodes, and the App restores it as the launcher (test_ui's
+  // test_sleep). A number past the 23 AppId has used is damage.
+  SleepRecord old = r;
+  old.app.screen = 4;
+  old.app.placeholder = 21;
+  encodeSleepRecord(old, bytes);
+  CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && back == old);
+  old.app.placeholder = 23;
+  encodeSleepRecord(old, bytes);
+  CHECK(!decodeSleepRecord(bytes, sizeof(bytes), back));
+
   // Every Preferences panel comes back, the Keyboard (4) and Light (5) too, and
   // the battery's own cause.
   SleepRecord kb = r;

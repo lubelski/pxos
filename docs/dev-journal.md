@@ -3202,3 +3202,80 @@ Believed, needs the device: how the blinks look and ghost, whether 0.7 s
 steps keep up with the panel, how far the RC timer drifts over a long
 sleep, and that `esp_sleep_enable_timer_wakeup` beside ext1 wakes the X4
 Pro from deep sleep as ESP-IDF documents.
+
+## 2026-12-01: The placeholder apps go; the launcher's categories (branch `opus/cull-and-launcher-categories`)
+
+Goal: a "real production" posture, where everything on screen does what
+it says, and the launcher's categories the owner asked for with the cull:
+"in palmOS, pressing the home button cycled categories ... add at least
+one [category] in addition to unfiled and all when we do the fake icon
+cull." Design: Figma page "Categories", rows 6a, 6b, 6c, R2-6c (Proposal
+A, which the owner agreed) and 7.
+
+**The cull.** The launcher shows Calc, Clock, Memos, Prefs, Tasks and
+Timer. The 17 placeholder apps' icons, the placeholder screen, and the two
+fonts only their icons used (the Calendar icon's day digits, the Expense
+icon's dollar sign) are gone; git keeps the drawings. The label fonts keep
+the placeholder names' letters: cutting them down needs `generate_fonts.sh`
+run again, with its downloads, for a saving left for later.
+
+**Decision: stored numbers stay, gaps and all.** `AppId` keeps each real
+app's number (Calc 0, Clock 3, Memos 10, Prefs 12, Tasks 18, Timer 19);
+the others are never given again. Every place a number is stored was
+looked for:
+
+- The sleep record (48 bytes, version 2): its screen byte (4 was the
+  placeholder screen) and the placeholder's app number. Neither the size
+  nor the version changed: the app number byte is written 0 and read and
+  ignored, a record from today's build holding 0 to 22 still decodes, and
+  screen 4 restores the launcher. Its launcher page is clamped to the
+  pages of the category shown.
+- Button and bar-slot actions: none opens an app (`ButtonAction` has no
+  such action), so nothing there names one.
+- Where each app was left (`as-<app>`): keyed by the app's name, never by
+  its number.
+- The launcher's page: in memory and the sleep record, as before.
+
+**Every menu item works or is gone.** The items that opened "Not
+implemented": the launcher's App > Delete… and Info…, and the Edit menu
+(Undo, Cut, Copy, Paste) in Memos, a memo, Tasks and a task's note.
+Category… is built; the rest went, and `kNotImplemented` with them. An
+item no handler takes now logs `ui: menu item unhandled`, and a host test
+opens every item of every screen's menus and checks none does.
+
+**Decision: the launcher's categories in the same store, its apps as
+members.** The launcher registers as a third app in the `categories`
+collection, seeded once with Main, System and Utilities. Its apps are not
+records, so each app's category is a field on the launcher's own record,
+`app-calc: 3`, keyed by the app's name. Alternatives were a record per
+app (more writes for App > Category…'s OK, and an Import path they do not
+need) or NVS (not in snapshots). A store from before gains the launcher's
+record at its first boot; firmware from before ignores it. categories.txt
+gains `launcher:` and `app-` lines; Restore reads them by name, and a
+snapshot with neither leaves the launcher as it is, since it was taken
+before the launcher had categories (Memos' and Tasks' rule, "a text that
+names none had none", would have emptied it).
+
+**Decision: the category shown is the launcher's state, written at every
+change.** `as-launcher` (14 bytes), like Timer's, not on leaving: the
+launcher is left by opening an app, but also by a restart from any
+screen, and a write per Home press is small. The sleep record keeps its
+page; the category comes from `as-launcher` at boot.
+
+**Home steps.** A to Z, then Unfiled, then All, wrapping, passing a
+category with no apps (Unfiled included). Home already on the launcher
+used to do nothing (`ui: home already_launcher`); it now steps, so the
+tests and scenarios that pressed it to check nothing happened check the
+step instead.
+
+**App > Category…** follows R2-6c's Proposal A: a row per app, the dialog's
+foot at y 694, growing until it would reach y 22, then paging eight a
+page upright and five turned, with the launcher's scroll bar inside its
+right edge. `chrome::scrollBarIn` draws the same bar between any two
+heights; the screen's bar is it from the title row, byte for byte as
+before. The tests give the App a 23-app list (`setLauncherApps`) to see
+it page, and to keep the launcher's paging, the keyboard's jump and the
+turned launcher's second page tested, which six apps on one page no
+longer show.
+
+Not run: the device. Simulator and host tests only.

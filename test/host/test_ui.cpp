@@ -6215,6 +6215,7 @@ void test_apps_reopen_after_import_and_restore() {
 #include "test_ui_calc.h"
 #include "test_ui_clock.h"
 #include "test_ui_timer.h"
+#include "test_ui_launcher.h"
 
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
@@ -6225,6 +6226,9 @@ int main(int argc, char** argv) {
   test_present();
   test_text_and_fonts();
   test_launcher_paging_and_open();
+  test_launcher_categories();
+  test_app_category_dialog();
+  test_menu_items_all_work();
   test_memos_list_and_menu();
   test_prefs_general();
   test_prefs_buttons();

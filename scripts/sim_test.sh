@@ -152,13 +152,14 @@ for mode in mono gray4; do
   runin $mode $bin ui-timer-open
   same "$mode/timer.png" "ui-$mode-timer.png"
   # Screens whose state matches a host-test render exactly.
-  for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
+  for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
+              launcher-Main-with-Timer memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-index prefs-general set-time prefs-text text-size-popup \
               text-rendering-popup prefs-text-edited launcher-labels-16-semibold-wide-hinted \
               button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \
               memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new \
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
-              memo-keyboard-lowercase-shift launcher-keyboard launcher-keyboard-jump-w memos-keyboard \
+              memo-keyboard-lowercase-shift launcher-keyboard memos-keyboard \
               prefs-index-keyboard prefs-buttons-keyboard prefs-buttons-keyboard-page2 bar-slots-popup \
               bar-6-slots-scroll memo-bar-full-refresh memos-menu-options memos-prefs \
               memos-prefs-font-popup memos-prefs-edited; do
@@ -170,7 +171,7 @@ for mode in mono gray4; do
   same "$mode/memo-bar-full-refresh-after.png" "ui-$mode-memo-bar-full-refresh.png"
   # Turned, the simulator saves the screen as the reader holds it, 800 x 480,
   # and it equals the host test's turned render.
-  for shot in turned-prefs-general turned-launcher-page1 turned-launcher-page2 turned-memos; do
+  for shot in turned-prefs-general turned-launcher-page1 turned-launcher-Main turned-memos; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
   done
 done
@@ -262,9 +263,9 @@ runin window x4sim-window ui-turned-typing
 # A full refresh at boot, on leaving an app, and on every 5th closed menu,
 # popup or dialog since the last full one; one fast refresh per other
 # change; two for an app opened from its icon. Every one in the background.
-count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 async_refreshes=9$' 1
+count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=16 async_refreshes=18$' 1
 count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
-count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=15 async_refreshes=17$' 1
+count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=12 async_refreshes=14$' 1
 count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
 count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=16 async_refreshes=19$' 1
 count mono/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
@@ -276,14 +277,17 @@ count mono/ui-memo-new-delete.err 'quit full_refreshes=2 fast_refreshes=29 async
 # and once from the left button, on the same screen.
 count mono/ui-full-refresh.err 'quit full_refreshes=4 fast_refreshes=10 async_refreshes=14$' 1
 # Turned: at boot, on choosing Right edge up, and on going home.
-count mono/ui-turned.err 'quit full_refreshes=3 fast_refreshes=8 async_refreshes=11$' 1
+count mono/ui-turned.err 'quit full_refreshes=3 fast_refreshes=7 async_refreshes=10$' 1
 # Gray4 shows each frame as a 1-bit base plus one 4-level pass.
-count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=7 gray_passes=9$' 1
+count gray4/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=16 gray_passes=18$' 1
 count gray4/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 gray_passes=16$' 1
 count gray4/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 gray_passes=20$' 1
 # The simulator's build id is a fixed "sim".
 count mono/ui-launcher.log '^ui: boot board=xteink_x4_pro controller=6 promoted=1 panel=800x480 render=mono settings=defaults build="sim"$' 1
 count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="sim"$' 1
+# The launcher's category is written at each change: four Home steps and
+# the picker's Main.
+count mono/ui-launcher.log '^ui: app state written app=launcher key=as-launcher bytes=14 ok=1$' 5
 # Three settings changes saved in ui-prefs, six in ui-text (four options,
 # Dark, Default), five in ui-buttons, four in ui-up-centered, nothing
 # elsewhere. The refused change to the last Home saves nothing.
@@ -401,19 +405,19 @@ count persist/ui-restart.err ' restart ' 1
 
 # A press sleeps and a press wakes, back to the same screen, in both render
 # modes. The sleep screen is the host test's, and the launcher after the
-# wake is its page 2, byte for byte.
+# wake is its Main category, byte for byte.
 for mode in mono gray4; do
   bin=x4sim
   [ "$mode" = gray4 ] && bin=x4sim-gray
   runin $mode $bin ui-sleep-launcher
   same "$mode/sleep-screen.png" "ui-$mode-sleep.png"
-  same "$mode/after-wake.png" "ui-$mode-launcher-page2.png"
+  same "$mode/after-wake.png" "ui-$mode-launcher-Main.png"
   runin $mode $bin ui-auto-sleep-picker --wait-timeout-ms 200000 --max-ms 1200000
   same "$mode/auto-sleep-picker.png" "ui-$mode-auto-sleep-picker.png"
 done
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=long ' 0
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light ' 2
-count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T09:41:02 clock=2026-11-29T09:41:02 t=2430$' 1
+count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=1/1 overlay=none category="Main"" battery=87 charging=0 clock_chip=2026-11-29T09:41:02 clock=2026-11-29T09:41:02 t=2430$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none slept_ms=7000 slept_from=chip light_ms=5000 touch_ms=0 battery=87 clock_chip=2026-11-29T09:41:09 clock=2026-11-29T09:41:09 ms_to_screen=1615 t=10657$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none .* ms_to_screen=1615 ' 2
 # The last sleep and wake lines, printed again after the alive line: the
@@ -720,8 +724,8 @@ has_file $C/backups/0001-2026-11-29/categories.txt 'memos: Work'
 has_file $C/backups/0001-2026-11-29/snapshot.txt 'categories: yes'
 # The rename wrote the memo's file again at the same revision.
 count categories/mono/ui-categories.log '^ui: card copy app=memos id=0000000a rev=1 written=1 ' 2
-# The seeds (one write per app), New and Rename.
-count categories/mono/ui-categories.log '^ui: store save app=categories ' 4
+# The seeds (one write per app: Memos, Tasks, the launcher), New and Rename.
+count categories/mono/ui-categories.log '^ui: store save app=categories ' 5
 
 # The bench, over serial: nothing of it is left, and the memos are as they
 # were.

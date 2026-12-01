@@ -7,11 +7,11 @@
 # band, 56 px at Large, 40 at Small).
 0:WAIT:^ui: app prefs load app=memos key=ap-memos bytes=0 result=none
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,378
+200:TAP:285,116
 0:WAIT:^ui: shown screen=memos .*n=3 
 200:TAP:48,760
 0:WAIT:^ui: shown screen=memos .*overlay=menu .*n=4 
-200:TAP:338,26
+200:TAP:200,26
 0:WAIT:^ui: menu open title=Options
 0:WAIT:^ui: shown screen=memos .*overlay=menu .*n=5 
 0:SHOT:memos-menu-options.png
@@ -57,7 +57,7 @@
 # Small, with the keyboard open: the dialog sits above the keys.
 200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=menu
-200:TAP:338,26
+200:TAP:200,26
 0:WAIT:^ui: menu open title=Options
 200:TAP:338,90
 0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=app_prefs kb=letters

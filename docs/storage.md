@@ -25,7 +25,7 @@ person has seen what they will do and said yes.
 | Eject and Use card | `src/store/card_copy.h` (`eject`, `useCard`) | |
 | The bench | `src/store/bench.h` | The measurement, run over serial. |
 | Memos on it | `src/ui/memos.h` | `MemoBook`, and moving the old memo files in. |
-| Categories | `src/store/categories.h` | Memos' and Tasks' categories, kept in `/store/categories.db`; the card form that names a record's category on the card; categories.txt. |
+| Categories | `src/store/categories.h` | Memos', Tasks' and the launcher's categories, and which launcher category each app is in, kept in `/store/categories.db`; the card form that names a record's category on the card; categories.txt. |
 | Tasks on it | `src/ui/tasks.h` | `TaskBook`: a task's fields and body, and what Import and Restore make of a task's file (`normaliseTask`, [tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)). |
 | Preferences > Storage | `src/ui/app.cpp` (`drawStorage`, `drawSnapshots`, `followOp`), `src/ui/storage.h` | Each app's records, the card copy's state, the newest snapshot; Import, Restore, Eject and Use card. |
 | The settings file | `src/ui/settings.h` (`settingsText`, `applySettingsText`), `src/ui/app_prefs.h` (`appPrefsText`, `applyAppPrefsText`), `App::settingsFileText()` | The device's settings, then each app's own preferences. |
@@ -453,8 +453,10 @@ snapshot's folder keeps that folder.
 ## Categories
 
 Memos and Tasks file their records under categories, Palm-style
-([memos.md](memos.md#categories), [tasks.md](tasks.md#categories)). Each
-app has its own list: All and Unfiled built in, up to 15 of a person's
+([memos.md](memos.md#categories), [tasks.md](tasks.md#categories)), and
+the launcher files its apps the same way
+([launcher.md](launcher.md#the-launchers-categories)). Each has its own
+list: All and Unfiled built in, up to 15 of a person's
 own, each a name of up to 15 characters and a number that never changes
 and is never given again in that app. Unfiled is 0.
 
@@ -465,12 +467,27 @@ and adds no revision to any record. A delete or a merge moves the records
 `categories`, the file `/store/categories.db`, in the same format as
 every collection: one record per app, its title the app's name, a field
 `next` (the number the next new category gets), and a body of `<number>:
-<name>` lines. The first load that finds no record for an app seeds it
-with Personal and Work, once: an app whose record is there is never
-seeded again, whatever its list holds, so a seed deleted stays deleted. A
+<name>` lines. The first load that finds no record for an app seeds it,
+once: Memos and Tasks with Personal and Work, the launcher with Main,
+System and Utilities. An app whose record is there is never seeded again,
+whatever its list holds, so a seed deleted stays deleted. A
 file that is there but does not read is left as it is: nothing is seeded
 over it, and every edit says "Not saved". A record from before this build
 has no `category-number` and is Unfiled; it is not rewritten.
+
+**The launcher's apps** are not records, so which category each app is in
+is kept on the launcher's own record, a field per app: `app-calc: 3`,
+`app-prefs: 0` for Unfiled. The first load seeds them with the list:
+Memos and Tasks in Main, Calc, Clock and Timer in Utilities, Preferences
+in System. An app with no field is Unfiled, so an app a later build adds
+lands there (its seed counts only on a device seeded by that build).
+A field whose number is no longer held reads as Unfiled. App >
+Category…'s OK writes every change in one write; Delete and Merge move
+the apps in the category with it, as they move records. Added
+2026-12-01, in the existing format: a store from before it gains the
+launcher's record at the first boot of this build (`seeded=1` for the
+launcher only), and firmware from before it reads the file as it always
+did, ignoring the launcher's record.
 
 **On the card: a name.** A record's file names its category, so it reads
 on a computer:
@@ -501,7 +518,8 @@ files in the background, at the same revision. A restart before then
 loses the marks, and the boot's full catch-up finds the files' hashes no
 longer the store's and writes them again (`replaced`).
 
-**categories.txt.** The names, every app's, A to Z, in
+**categories.txt.** The names, every app's, A to Z, then the category
+each launcher app is in, by name, in
 `/x4-pro-organizer/categories.txt` and in each snapshot:
 
 ```
@@ -510,7 +528,21 @@ memos: Personal
 memos: Work
 tasks: Personal
 tasks: Work
+launcher: Main
+launcher: System
+launcher: Utilities
+app-calc: Utilities
+app-clock: Utilities
+app-memos: Main
+app-prefs: System
+app-tasks: Main
+app-timer: Utilities
 ```
+
+An app in Unfiled has its line too (`app-prefs: Unfiled`), so a file
+written by this build always names the launcher's apps. The `launcher:`
+and `app-` lines are new on 2026-12-01; firmware from before reads such a
+file and ignores them.
 
 It is written when the names change and when a card is found, after the
 card's catch-up, only when it does not hold them already (`ui: card
@@ -533,7 +565,12 @@ app's list becomes the snapshot's names, a name the device still has
 (ignoring case) keeping its number, a new one getting a new number, and
 the rest removed; then each record's name finds its number. A snapshot
 from before categories holds no categories.txt: the lists are left as
-they are, and its records, which name none, come back Unfiled.
+they are, and its records, which name none, come back Unfiled. The
+launcher's list and its apps come back the same way, by name: an app the
+snapshot puts in a category it does not hold, or does not name, is
+Unfiled. A snapshot whose categories.txt has no `launcher:` and no `app-`
+line was taken before the launcher had categories, and leaves the
+launcher's as they are.
 
 ## Import changes from card
 
@@ -768,7 +805,8 @@ dates are made up.
 | `ui: import adopt app=memos file="shopping.txt" ok=1` | A new file renamed to its memo's name. |
 | `ui: categories load app=memos count=2 next=3 seeded=1 usable=1` | Boot, per app. `seeded=1` only on the first boot of this build. |
 | `ui: category new app=memos number=3 name="Travel" stored=1`, `ui: category renamed ...`, `ui: category deleted ...` | Each change to a list, saved at once. |
-| `ui: category moved app=memos from=2 to=0 records=3 stored=1` | A delete (to 0, Unfiled) or a merge moving records. |
+| `ui: category moved app=memos from=2 to=0 records=3 stored=1` | A delete (to 0, Unfiled) or a merge moving records; for the launcher, `records` counts apps. |
+| `ui: category member app=launcher member=timer number=1` | An app moved to another launcher category (App > Category…'s OK), one line each. |
 | `ui: card categories written=1 ok=1 foreign=0 failed=none bytes=98` | categories.txt on the card. |
 | `ui: restore number=7 categories=yes changed=1` | A restore of a snapshot holding categories. |
 | `ui: restore list snapshots=3` | Restore's list read. |

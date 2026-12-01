@@ -101,7 +101,9 @@ simulator unchanged.
   ("Memo 10 of 10"). It is stored on Done once it has text.
 - **An empty memo is thrown away on Done,** whether new or emptied with del.
 - **Record menu.** On the list, New Memo. In a memo, New Memo and Delete
-  Memo…. Edit's items still open "Not implemented".
+  Memo…. There is no Edit menu until the organizer has a clipboard: its
+  items (Undo, Cut, Copy, Paste) opened "Not implemented" until
+  2026-12-01.
 - **Delete Memo…** opens an alert, not a menu: a question mark, "Delete this
   memo? It cannot be undone.", Delete as the main button and Cancel beside
   it. Delete removes the memo's record and goes back to the list.
@@ -492,7 +494,7 @@ format any more.
   app=memos key=ap-memos bytes=12 ok=1`; after a restart the boot logs
   `ui: app prefs load app=memos key=ap-memos bytes=12 result=loaded` and
   the list keeps its size and order.
-- A placeholder app's Options menu holds About only.
+- Timer's Options menu holds About only.
 
 - Boot: the `ui: storage`, `ui: store load`, `ui: memos migrate` and `ui:
   memos` lines. Say whether the partition was formatted, the `blank_check`

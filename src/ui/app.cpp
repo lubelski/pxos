@@ -1563,6 +1563,10 @@ Refresh App::menuItem(int menu, int item) {
     openAppCategory();
   } else if (std::strcmp(name, "About") == 0) {
     openAlert("About", "x4-pro-organizer", "Version 0.2. MIT License.");
+  } else {
+    // Every item in a menu does what it says (2026-12-01): none reaches
+    // here. The host tests check that no item logs this.
+    log("ui: menu item unhandled name=\"%s\"", name);
   }
   // The menu closed, whatever opens.
   return closeRefresh();

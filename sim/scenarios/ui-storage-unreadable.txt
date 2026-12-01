@@ -8,9 +8,9 @@
 0:WAIT:^ui: storage mount=failed formatted=0 store_dir=0 total=0 used=0 reason=not_blank partition=data offset=0x410000 size=0xbd4000$
 0:WAIT:^ui: memos loaded=0 damaged=0 seeded=1 store=unavailable count=9
 0:WAIT:^ui: alert open title="Storage"
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=alert .*n=1 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert .*n=1 
 0:SHOT:unreadable-alert.png
 200:TAP:110,660
 0:WAIT:^ui: close overlay=alert why=done
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none
 0:QUIT

@@ -80,8 +80,8 @@ the note, Preferences, turned and the card file.
   asks first; Purge… asks "Delete the 3 done tasks and their notes? It
   cannot be undone.", takes a snapshot on the card first, and deletes
   every done task. With no card in use it says why and deletes nothing.
-  In a note, Record holds New Task and Delete Note…. Edit's items open
-  "Not implemented", as in Memos.
+  In a note, Record holds New Task and Delete Note…. No Edit menu, as in
+  Memos, until there is a clipboard.
 - **Options** holds Preferences… and About.
 - **The title's picker** shows the category the list shows, All by
   default ([Categories](#categories)).

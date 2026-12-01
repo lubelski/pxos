@@ -3,7 +3,7 @@
 # last Home away, with a one-line alert. A blank slot ignores taps. Run by
 # x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,509
+200:TAP:399,116
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:80,223
 0:WAIT:^ui: prefs panel=buttons from=index

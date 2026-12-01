@@ -103,6 +103,13 @@ Fields withCategory(uint32_t n) {
   return f;
 }
 
+// The launcher's categories, as src/ui/app.cpp registers them: seeded with
+// Main, System and Utilities, and each app's category under "app-".
+const std::vector<std::pair<std::string, std::string>> kAppSeeds = {
+    {"calc", "Utilities"}, {"clock", "Utilities"}, {"memos", "Main"},
+    {"prefs", "System"},   {"tasks", "Main"},      {"timer", "Utilities"}};
+int addLauncher(Categories& c) { return c.add("launcher", {"Main", "System", "Utilities"}, "app-", kAppSeeds); }
+
 // The device's store with Memos and its categories, the card copy and the
 // backups over a model card, as the firmware's setup() wires them. A
 // second Rig on the same files and card is the next boot.
@@ -116,11 +123,14 @@ struct Rig {
   CardCopy copy;
   Backups backups;
   Categories::LoadReport loaded;
-  Rig(MemoryFiles& f, FakeCard& c)
+  // `launcher`: the launcher's categories too, as the organizer registers
+  // them (src/ui/app.cpp).
+  Rig(MemoryFiles& f, FakeCard& c, bool launcher = false)
       : files(f), fake(c), card(c, collect), memos("memos", &f, env()), cats("categories", &f, catEnv()),
         categories(&cats, collect), copy(card, collect), backups(copy, env()) {
     categories.add("memos");
     categories.add("tasks");
+    if (launcher) addLauncher(categories);
     loaded = categories.load();
     memos.setCardForm(categories.form(0));
     memos.load();
@@ -279,6 +289,107 @@ void test_seeded_once() {
   CHECK(text(bad.files["categories.db"]) == "not a store file");
 }
 
+// The launcher's categories: seeded once with their members, each app's
+// category kept on the launcher's record, Unfiled for an app with none, a
+// member following Delete and Merge, the text and Restore's reading of it,
+// and a store from before the launcher had categories.
+void test_launcher_members() {
+  reset();
+  MemoryFiles files;
+  {
+    // A store as today's build left it: Memos' and Tasks' lists only.
+    Collection c("categories", &files, catEnv());
+    Categories cats(&c, collect);
+    cats.add("memos");
+    cats.add("tasks");
+    cats.load();
+    bool stored;
+    cats.add(0, "Garden", stored);
+  }
+  const std::vector<uint8_t> before = files.files["categories.db"];
+  lines.clear();
+  Collection c("categories", &files, catEnv());
+  Categories cats(&c, collect);
+  cats.add("memos");
+  cats.add("tasks");
+  const int l = addLauncher(cats);
+  const Categories::LoadReport r = cats.load();
+  // Only the launcher is seeded; Memos keeps Garden.
+  CHECK(r.seeded == 1 && r.loaded == 2 && cats.list(0).findName("Garden"));
+  CHECK(logged("ui: categories load app=launcher count=3 next=4 seeded=1 usable=1"));
+  CHECK(files.files["categories.db"] != before);
+  CHECK(cats.hasMembers(l) && !cats.hasMembers(0));
+  const CategoryList& list = cats.list(l);
+  const uint32_t main = list.findName("Main")->number, system = list.findName("System")->number,
+                 utilities = list.findName("Utilities")->number;
+  CHECK(cats.memberOf(l, "calc") == utilities && cats.memberOf(l, "clock") == utilities &&
+        cats.memberOf(l, "memos") == main && cats.memberOf(l, "prefs") == system &&
+        cats.memberOf(l, "tasks") == main && cats.memberOf(l, "timer") == utilities);
+  // An app a later build adds, with nothing stored: Unfiled.
+  CHECK(cats.memberOf(l, "sketch") == kUnfiled);
+  CHECK(cats.text() ==
+        "x4-pro-organizer categories\nmemos: Garden\nmemos: Personal\nmemos: Work\ntasks: Personal\ntasks: Work\n"
+        "launcher: Main\nlauncher: System\nlauncher: Utilities\n"
+        "app-calc: Utilities\napp-clock: Utilities\napp-memos: Main\napp-prefs: System\napp-tasks: Main\n"
+        "app-timer: Utilities\n");
+  // Moving: Timer to Main, Clock to Unfiled, in one write.
+  bool stored = false;
+  const uint32_t rev = cats.revision();
+  CHECK(cats.setMembers(l, {{"timer", main}, {"clock", kUnfiled}, {"calc", utilities}}, stored) && stored);
+  CHECK(cats.revision() == rev + 1);
+  CHECK(cats.memberOf(l, "timer") == main && cats.memberOf(l, "clock") == kUnfiled);
+  CHECK(logged("ui: category member app=launcher member=timer number=1"));
+  // A number not held changes nothing.
+  CHECK(!cats.setMembers(l, {{"calc", 99}}, stored) && cats.memberOf(l, "calc") == utilities);
+  // Nothing changed: no write.
+  CHECK(cats.setMembers(l, {{"calc", utilities}}, stored) && stored && cats.revision() == rev + 1);
+  CHECK(cats.text().find("app-clock: Unfiled\n") != std::string::npos);
+  // Not seeded again, and the members as moved.
+  {
+    Collection c2("categories", &files, catEnv());
+    Categories again(&c2, collect);
+    again.add("memos");
+    again.add("tasks");
+    addLauncher(again);
+    CHECK(again.load().seeded == 0);
+    CHECK(again.memberOf(l, "timer") == main && again.memberOf(l, "clock") == kUnfiled &&
+          again.memberOf(l, "prefs") == system);
+  }
+  // Delete Utilities: its apps move to Unfiled. Merge System into Main.
+  CHECK(cats.moveMembers(l, utilities, kUnfiled, stored) == 1 && stored);
+  CHECK(cats.remove(l, utilities, stored));
+  CHECK(cats.memberOf(l, "calc") == kUnfiled);
+  CHECK(cats.moveMembers(l, system, main, stored) == 1 && cats.memberOf(l, "prefs") == main);
+  cats.remove(l, system, stored);
+  // A number no longer held reads as Unfiled, whatever the field says.
+  cats.add(l, "Games", stored);
+  CHECK(cats.memberOf(l, "calc") == kUnfiled);
+
+  // Restore's reading: names and members by name; a name the text does not
+  // hold, or a member it does not name, Unfiled.
+  int changed = 0;
+  CHECK(cats.applyText("x4-pro-organizer categories\nmemos: Garden\nlauncher: Main\nlauncher: Tools\n"
+                       "app-calc: Tools\napp-memos: Main\napp-timer: Nowhere\n",
+                       changed));
+  const uint32_t tools = cats.list(l).findName("Tools")->number;
+  CHECK(cats.list(l).count() == 2 && cats.list(l).findName("Main")->number == main);
+  CHECK(cats.memberOf(l, "calc") == tools && cats.memberOf(l, "memos") == main);
+  CHECK(cats.memberOf(l, "timer") == kUnfiled && cats.memberOf(l, "prefs") == kUnfiled);
+  // A text from before the launcher had categories leaves it as it is.
+  const std::string kept = cats.text();
+  CHECK(cats.applyText("x4-pro-organizer categories\nmemos: Garden\nlauncher-nothing: x\n", changed));
+  CHECK(cats.list(l).count() == 2 && cats.memberOf(l, "calc") == tools);
+  CHECK(cats.text().substr(cats.text().find("launcher:")) == kept.substr(kept.find("launcher:")));
+  // A firmware from before the launcher's categories reads the file and
+  // ignores the launcher's record: Memos' and Tasks' lists load as ever.
+  Collection c3("categories", &files, catEnv());
+  Categories old(&c3, collect);
+  old.add("memos");
+  old.add("tasks");
+  CHECK(old.load().seeded == 0 && old.list(0).findName("Garden"));
+  CHECK(old.text().find("launcher") == std::string::npos);
+}
+
 // --- The card form -------------------------------------------------------------------
 
 void test_card_form() {
@@ -414,6 +525,44 @@ void test_categories_file() {
   r.settle();
   CHECK(r.cardFile(kCategoriesFile) == "My own list\n");
   CHECK(logged("ui: card categories written=0 ok=1 foreign=1"));
+  CHECK(fake.outsideCalls == 0);
+}
+
+// The launcher's lines on the card and in a snapshot; Restore puts them
+// back, and a snapshot from before them leaves the launcher as it is.
+void test_launcher_on_card() {
+  reset();
+  MemoryFiles files;
+  FakeCard fake;
+  Rig r(files, fake, true);
+  r.boot();
+  const std::string card = r.cardFile(kCategoriesFile);
+  CHECK(card.find("\nlauncher: Main\nlauncher: System\nlauncher: Utilities\napp-calc: Utilities\n") != std::string::npos);
+  CHECK(r.newestSnapshotFile(kCategoriesName) == r.categories.text());
+  const uint32_t main = r.categories.list(2).findName("Main")->number;
+  // A move writes the card's file again.
+  bool stored;
+  r.categories.setMembers(2, {{"timer", main}}, stored);
+  r.settle();
+  CHECK(r.cardFile(kCategoriesFile).find("app-timer: Main\n") != std::string::npos);
+  clockNow += 86400;
+  r.backups.snapshotFirst("test");
+  r.settle();
+  const uint32_t taken = r.backups.outcome().snapshot;
+  CHECK(taken > 0);
+  r.backups.dismiss();
+  // Since: Timer back to Utilities, Main renamed Daily.
+  r.categories.setMembers(2, {{"timer", r.categories.list(2).findName("Utilities")->number}}, stored);
+  r.categories.rename(2, main, "Daily", stored);
+  r.settle();
+  r.backups.restore(taken, false);
+  r.settle();
+  CHECK(r.backups.outcome().ok);
+  CHECK(r.categories.list(2).findName("Main") && !r.categories.list(2).findName("Daily"));
+  CHECK(r.categories.memberOf(2, "timer") == r.categories.list(2).findName("Main")->number);
+  CHECK(r.categories.memberOf(2, "memos") == r.categories.list(2).findName("Main")->number);
+  r.backups.dismiss();
+  r.settle();
   CHECK(fake.outsideCalls == 0);
 }
 
@@ -594,6 +743,8 @@ int main() {
   test_names();
   test_list();
   test_seeded_once();
+  test_launcher_members();
+  test_launcher_on_card();
   test_card_form();
   test_rename_rewrites_card_files();
   test_categories_file();

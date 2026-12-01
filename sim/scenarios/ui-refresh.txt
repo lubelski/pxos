@@ -3,7 +3,7 @@
 # a full refresh too, and starts the count again. Run by x4sim and
 # x4sim-gray. sim_test.sh checks the totals.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,378
+200:TAP:285,116
 0:WAIT:^ui: shown screen=memos .*n=3 
 # Menu open and closed with the Menu slot, five times. Closes 1 to 4 fast.
 200:TAP:48,760
@@ -38,7 +38,7 @@
 # menu's close, fast. Cancel closes the dialog: fast too.
 200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=16 
-200:TAP:300,26
+200:TAP:200,26
 0:WAIT:^ui: menu open title=Options
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=17 
 200:TAP:300,90
@@ -49,5 +49,5 @@
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=19 
 # Home leaves Memos: full.
 200:HOME
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=20 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=20 
 0:QUIT

@@ -13,10 +13,10 @@
 0:WAIT:^ui: timer sleep_arm stage=light left_ms=[0-9]+ wake_in_ms=[0-9]+
 0:SHOT:timer-sleep.png
 0:WAIT:^ui: timer wake stage=light after_ms=[0-9]+
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full
 0:WAIT:^ui: timer done late_ms=[0-9]+ screen=launcher
 0:WAIT:^ui: wake stage=light cause=timer
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=timer_done refresh=fast
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=timer_done refresh=fast
 0:SHOT:timer-light-wake.png
 700:TAP:110,660
 0:WAIT:^ui: timer dismissed why=ok

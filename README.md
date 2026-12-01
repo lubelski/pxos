@@ -27,7 +27,10 @@ calculator with a memory and Recent Calculations
 ([docs/calc.md](docs/calc.md)), and Clock shows the time large and
 moves on each minute ([docs/clock.md](docs/clock.md)), and Timer counts
 down through sleep and blinks the screen when it ends
-([docs/timer.md](docs/timer.md)). The other apps are placeholders for now. The portrait touch probe from bring-up
+([docs/timer.md](docs/timer.md)). Those six are the launcher's apps,
+filed under its own categories (Main, System and Utilities to start),
+which Home steps through as Palm's did; the placeholder apps of earlier
+builds are gone ([docs/launcher.md](docs/launcher.md#the-launchers-categories)). The portrait touch probe from bring-up
 ([docs/touch-probe.md](docs/touch-probe.md)) still builds as its own
 firmware. Both use the board profile, panel driver, and touch driver from the
 [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), vendored at a pinned

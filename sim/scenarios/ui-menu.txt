@@ -3,7 +3,7 @@
 # with a fast refresh. Run by x4sim and x4sim-gray. ui-refresh counts the
 # closes that end in a full refresh.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,378
+200:TAP:285,116
 0:WAIT:^ui: shown screen=memos .*n=3 
 200:TAP:48,760
 0:WAIT:^ui: bar slot=1 action="Menu"
@@ -11,18 +11,18 @@
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=menu refresh=fast n=4 
 0:SHOT:memos-menu-record.png
 200:TAP:200,26
-0:WAIT:^ui: menu open title=Edit
+0:WAIT:^ui: menu open title=Options
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=5 
 200:TAP:240,650
 0:WAIT:^ui: close overlay=menu why=tap_outside
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none refresh=fast n=6 
-# An item not built yet (Edit > Undo): the menu closes onto its alert.
+# An item that opens an alert (Options > About): the menu closes onto it.
 200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=menu refresh=fast n=7 
 200:TAP:200,26
-0:WAIT:^ui: menu open title=Edit
-700:TAP:200,90
-0:WAIT:^ui: menu item="Undo"
+0:WAIT:^ui: menu open title=Options
+700:TAP:200,150
+0:WAIT:^ui: menu item="About"
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=alert refresh=fast n=9 
 200:TAP:110,660
 0:WAIT:^ui: close overlay=alert why=done
@@ -39,7 +39,7 @@
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=13 
 200:TAP:30,20
 0:WAIT:^ui: menu open title=App
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=menu refresh=fast n=14 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=menu refresh=fast n=14 
 0:SHOT:launcher-menu-app.png
 200:TAP:150,26
 0:WAIT:^ui: menu open title=Options

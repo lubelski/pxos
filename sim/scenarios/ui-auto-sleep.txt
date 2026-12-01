@@ -5,11 +5,11 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 # Up on the first page changes nothing on screen, but it is a tap.
 100000:TAP:336,760
-0:WAIT:^ui: page unchanged at=1/2
-0:WAIT:^ui: sleep cause=auto press=none held_ms=0 stage=light idle_ms=120000 from="screen=launcher page=1/2 overlay=none" 
+0:WAIT:^ui: page unchanged at=1/1
+0:WAIT:^ui: sleep cause=auto press=none held_ms=0 stage=light idle_ms=120000 from="screen=launcher page=1/1 overlay=none" 
 0:WAIT:^ui: shown screen=sleep 
 0:SHOT:auto-sleep-screen.png
 5000:POWER
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full 
 0:WAIT:^ui: wake stage=light cause=button 
 0:QUIT

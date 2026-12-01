@@ -4,7 +4,7 @@
 # light lines. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: light on=0 brightness=3 warmth=3 cool_duty=0 warm_duty=0 full=1023 permille=0 ok=1 why=boot$
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,509
+200:TAP:399,116
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:300,111
 0:WAIT:^ui: prefs panel=light from=index
