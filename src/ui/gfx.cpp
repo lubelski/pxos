@@ -368,7 +368,7 @@ int Surface::textWidth(const Font& f, const char* s, int tracking) {
   int pen = 0;  // 1/64 px
   bool first = true;
   while (*s) {
-    const Glyph* g = findGlyph(f, nextCodepoint(s));
+    const Glyph* g = drawnGlyph(f, nextCodepoint(s));
     if (!g) continue;
     if (!first) pen += tracking * 64;
     pen += g->advance;
@@ -382,7 +382,7 @@ int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone, in
   int pen = x * 64;
   bool first = true;
   while (*s) {
-    const Glyph* g = findGlyph(f, nextCodepoint(s));
+    const Glyph* g = drawnGlyph(f, nextCodepoint(s));
     if (!g) continue;
     if (!first) pen += tracking * 64;
     first = false;
@@ -390,6 +390,21 @@ int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone, in
     pen += g->advance;
     // A glyph wholly outside the clip draws nothing.
     if (gx >= clip_.right() || gy >= clip_.bottom() || gx + g->w <= clip_.x || gy + g->h <= clip_.y) continue;
+    if (f.bitsPerPixel == 1) {
+      // Whole pixels of ink, no coverage: the 3x fonts are drawn for 1 bit.
+      const uint8_t* bits = f.bits + g->offset;
+      const int y0 = std::max(gy, clip_.y), y1 = std::min(gy + g->h, clip_.bottom());
+      const int x0 = std::max(gx, clip_.x), x1 = std::min(gx + g->w, clip_.right());
+      for (int y = y0; y < y1; ++y) {
+        uint8_t* out = row(y);
+        const int rowBit = (y - gy) * g->w - gx;
+        for (int x = x0; x < x1; ++x) {
+          const int bit = rowBit + x;
+          if (bits[bit >> 3] & (0x80 >> (bit & 7))) out[x] = tone;
+        }
+      }
+      continue;
+    }
     const int rowBytes = (g->w + 1) / 2;
     const uint8_t* bits = f.bits + g->offset;
     const uint8_t(&mixed)[16][256] = glyphTable.forTone(tone);

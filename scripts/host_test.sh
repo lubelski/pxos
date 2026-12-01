@@ -1,5 +1,7 @@
 #!/bin/sh
-# Build and run the host tests with the system C++ compiler: the touch probe's
+# Build and run the host tests with the system C++ compiler: the 3x fonts'
+# compiler's (test_fontc), with a check that src/ui/palm3x_fonts.* are what
+# fonts/palm3x/ compiles to, the touch probe's
 # (test_probe), the refresh probe's (test_refresh_probe), the organizer
 # shell's (test_ui), the microSD card checks' and the data partition's mount
 # policy (test_storage), the record store's and its card copy's
@@ -17,11 +19,12 @@ mkdir -p "$OUT"
 FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined"
 STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp
   src/store/import.cpp src/store/backups.cpp src/store/categories.cpp"
+c++ $FLAGS -o "$OUT/test_fontc" test/host/test_fontc.cpp
 c++ $FLAGS -o "$OUT/test_probe" test/host/test_probe.cpp src/probe/render.cpp
 c++ $FLAGS -o "$OUT/test_refresh_probe" test/host/test_refresh_probe.cpp src/refresh_probe/refresh_probe.cpp \
   src/probe/render.cpp
 c++ $FLAGS -o "$OUT/test_ui" test/host/test_ui.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
-  src/ui/fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
+  src/ui/fonts.cpp src/ui/palm3x_fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
   src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/storage/card.cpp $STORE
 c++ $FLAGS -o "$OUT/test_storage" test/host/test_storage.cpp src/storage/card.cpp src/storage/data_mount.cpp
 c++ $FLAGS -o "$OUT/test_store" test/host/test_store.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE
@@ -35,6 +38,10 @@ c++ $FLAGS -o "$OUT/test_storage_probe" test/host/test_storage_probe.cpp src/sto
   src/storage_probe/store_tests.cpp src/storage_probe/fat_check.cpp src/storage_probe/rtc.cpp \
   src/storage_probe/probe_app.cpp src/storage/card.cpp src/probe/render.cpp
 if [ $# -gt 0 ]; then mkdir -p "$1"; fi
+echo "test_fontc:"
+"$OUT/test_fontc"
+echo "palm3x fonts current:"
+./scripts/generate_palm3x_fonts.sh --check
 echo "test_probe:"
 "$OUT/test_probe" "$@"
 echo "test_refresh_probe:"

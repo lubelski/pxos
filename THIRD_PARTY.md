@@ -14,6 +14,13 @@ distributing a binary needs to ship their notices with it.
 
 The 5x7 glyphs in `src/probe/render.cpp` are original to this project.
 
+The Palm-like 3x pixel fonts (`fonts/palm3x/`, compiled into
+`src/ui/palm3x_fonts.cpp` by `tools/palm3x/fontc.cpp`, first drawn by
+`tools/palm3x/draw_glyphs.py`) are original to this project and under its
+MIT License. Their metrics follow the published sizes of Palm OS's system
+fonts, tripled; their glyphs were drawn new. No Palm, Sony or HandEra font
+data was opened, traced or copied ([docs/fonts.md](docs/fonts.md)).
+
 FreeType is used under the FTL only, not the GPL. Its output, the Hinted
 glyph bitmaps in `src/ui/fonts.cpp`, is data drawn from Inter's outlines;
 no FreeType code is in the firmware or the simulator. The credit line above
@@ -21,7 +28,9 @@ is the one the FTL asks for in a product's documentation.
 
 The firmware binary carries Inter's glyphs as bitmaps, so a binary
 distribution should carry Inter's copyright notice and the OFL text
-(`third_party/inter/LICENSE.txt`). The organizer's icons in `src/ui/icons.cpp`
+(`third_party/inter/LICENSE.txt`). (No screen draws Inter since
+2026-12-01; it stays in the source until it is removed, and the linker
+may already leave its unused glyphs out of the binary.) The organizer's icons in `src/ui/icons.cpp`
 are original drawings from the project's Figma design. No Palm OS bitmaps,
 fonts, logos or names are used.
 

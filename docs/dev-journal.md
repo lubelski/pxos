@@ -3316,3 +3316,73 @@ Tasks lists, a memo and a note, Preferences' index and panels, Restore's
 list, App > Category…. Edit Categories' list keeps its own arrows.
 
 Not run: the device.
+
+## 2026-12-01: Palm-like pixel fonts at 3x, and every screen on them (branch `opus/palm-3x-fonts`)
+
+The owner threw out Inter and the other outline candidates: fresh pixel
+fonts "in the vein of specifically the palm default font (and its bold,
+big, and big-bold cousins)", derived from this panel's pixel density, and
+"one, operational, no matter if stylistically non optimal, 3x crisp, font"
+as the foundation to iterate from. [fonts.md](fonts.md) is the full
+account.
+
+**Why 3x.** The panel is about 219 ppi, so its 480 px span about 56 mm,
+an m500's 160 px about 57 mm: three pixels here are one of Palm's at the
+same size in the hand. The metrics are Palm's system fonts' tripled
+(Standard: a 33 px line, caps 21, x-height 15, 3 px stems; Large: 42, 27,
+21). The 219 ppi is the X4's panel datasheet's; that the X4 Pro's panel
+is the same is believed, not confirmed.
+
+**Decision: skeletons stroked with a pen, then grids as the source.** A
+glyph is centre lines with corners rounded on the 3x grid, stroked with
+the style's pen (3 x 3 for Standard and Large, 5 x 3 for the bold styles)
+by `tools/palm3x/draw_glyphs.py`. The same skeleton makes all four styles
+and both digit sizes, which is what made 215 glyphs a style practical. The
+script wrote the grids in `fonts/palm3x/` once; from there the grids are
+the source, edited by hand, and the script only fills in what is missing
+unless told to redraw. A pen with rounded corners (|dx|^3 + |dy|^3) was
+chosen over a square one after a first render: the square pen filled the
+inside of every rounded corner ("e" and "o" closed up at 15 px).
+
+**Decision: the bold pen is 5 across and 3 down.** Tripling Palm's 1x
+bold would give 6 px stems, which leave no room in a 15 px x-height for
+the three bars and two counters of "e". Keeping the horizontals at 3 px
+is what Palm's 1x bold did (heavier verticals only); that its
+double-density bold did the same is a belief, not measured, since no Palm
+font data was opened.
+
+**Decision: 1 bit in the Font struct, not a new renderer.** `Font` gains
+`bitsPerPixel` (4 for Inter, 1 here) and a fallback glyph; `Surface::text`
+draws a 1-bit glyph as whole pixels of the ink tone. Inter's fonts are
+untouched and unused, so this pull request can be reverted by itself;
+the next removes them.
+
+**Decision: keep the layout grid where it fits.** Standard and Bold take
+Memos' old Medium geometry (52 px lines, 62 px list rows, 56 px bands),
+Large and Large Bold the old Large's (64, 72, 56). The display digits keep
+the boxes of the Inter Bold 120 and 48 px fonts they replace, so Clock,
+Timer, Set Time, Set Date, Calc and the sleep screen keep their places.
+What did not fit was moved: Preferences > Keyboard's "Show lowercase
+letters:" has a line of its own, its picker under it; the Buttons panel's labels end at 252 px so
+"Bottom button:" fits in Bold; the launcher's build id is cut with an
+ellipsis before the category picker.
+
+**Stored data.** `ap-memos` and `ap-tasks` go to version 2: Font is
+Standard, Bold, Large, Large Bold. `AppPrefsSpec` gains an upgrade hook,
+and a version 1 record loads Small and Medium as Standard and Large as
+Large, the other values as they were; settings.txt's old words load the
+same way through `AppPref` aliases. Preferences > Text's stored label
+style is unchanged; its Weight now picks Standard or Bold, Size and
+Rendering do nothing until they are removed.
+
+**UTF-8.** The editor measured only ASCII; a memo brought in from a card
+can hold Latin-1 now drawn. `text.cpp` measures a character on its first
+byte, offsetAtX never returns the middle of one, and Delete takes a whole
+character.
+
+**Flash.** The six fonts are 65,954 bytes; Inter's glyphs were 363,145.
+The firmware's linker already drops the unused Inter, so the app goes from
+1,247,643 to 951,547 bytes in this change; removing Inter's source after
+it saves little more flash.
+
+Not run: the device. Host tests, the simulator and the firmware build only.

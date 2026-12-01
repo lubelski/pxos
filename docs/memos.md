@@ -28,7 +28,7 @@ simulator unchanged.
 ## What it does
 
 - **The list.** Each memo's first line is its title, cut with an ellipsis
-  to fit, numbered, 9 to a page at the Medium font (see
+  to fit, numbered, 9 to a page at the Standard font (see
   [Preferences](#preferences)), in the order Sort by sets. New is under the rows. The title picker
   shows the category the list shows, All by default
   ([Categories](#categories)). With the keyboard open
@@ -37,7 +37,7 @@ simulator unchanged.
   5 rows a page with New where a memo's Done is, and **typing starts a new
   memo** with what was typed, as Palm's Memo Pad did.
 - **Reading.** A memo fills the screen on dotted rules, 11 lines at the
-  Medium font, with Done and Details… at the bottom. Up and Down (the device
+  Standard font, with Done and Details… at the bottom. Up and Down (the device
   bar's, the side buttons', or the scroll bar's arrows) turn a page of a
   line less (10), so the last line of a page shows again at the top of the
   next.
@@ -202,27 +202,24 @@ sleep. Until 2026-11-30 the item opened the device's Preferences app.
 
 ![](screens/memos-prefs.png)
 
-- **Font:** the memo text's size, Small, Medium (the default, and the
-  only size before this) or Large, and the list's with it. Each line is
-  twice the font's size apart:
+- **Font:** the memo text's style, and the list's with it: Palm's four,
+  Standard (the default), Bold, Large and Large Bold, as Palm's Memo Pad
+  offered (docs/fonts.md). Until 2026-12-01 it was Small, Medium or Large,
+  three sizes of Inter; a choice stored then loads as Standard (Small and
+  Medium) or Large ([fonts.md](fonts.md#memos-and-tasks-font)).
 
-  | Font | Text | Line pitch | Lines a page: upright, with the keyboard, turned | Characters a line: upright, turned, beside the strip | List rows: pitch, a page upright, with the keyboard or turned |
-  |---|---|---|---|---|---|
-  | Small | Inter Regular 20 | 40 px | 14, 8, 8 | 45, 70, 41 | 48 px, 12, 7 |
-  | Medium | Inter Regular 26 | 52 px | 11, 6, 6 | 33, 55, 33 | 62 px, 9, 5 |
-  | Large | Inter Regular 32 | 64 px | 9, 5, 5 | 27, 41, 25 | 72 px, 8, 4 |
+  | Font | Line pitch | Lines a page: upright, with the keyboard, turned | List rows: pitch, a page upright, with the keyboard or turned |
+  |---|---|---|---|
+  | Standard, Bold | 52 px | 11, 6, 6 | 62 px, 9, 5 |
+  | Large, Large Bold | 64 px | 9, 5, 5 | 72 px, 8, 4 |
 
-  Characters a line are an average over English prose wrapped at the
-  text's width (436 px upright, 676 turned, 424 beside the strip); a line
-  of capitals or `m`s holds fewer. The list's titles are Inter Medium and
-  its numbers Inter Bold at the same size (20, 26 or 32).
-  The sizes were picked so a keypress stays a line refresh: Small's and
-  Large's pitches are multiples of 8, so every line's band
-  (`cursorLineBand()`) starts 8 px above its line on a multiple of 8, and
-  is 40 px tall at Small and 56 at Large, holding the text, the cursor and
-  the dotted rule. Medium keeps its 52 px pitch and 56 px band unchanged.
-  The host tests check, at each size, upright and turned, that every line
-  draw equals a whole draw.
+  Standard and Bold keep the layout Medium had, Large and Large Bold
+  Large's. The list's titles are in the text's style and its numbers in
+  Bold, or Large Bold at the large styles.
+  The pitches keep a keypress a line refresh: every line's band
+  (`cursorLineBand()`) is 56 px tall on a multiple of 8, holding the text,
+  the cursor and the dotted rule. The host tests check, in each style,
+  upright and turned, that every line draw equals a whole draw.
 - **Sort by:** the list's order. **Created**, the default, is the order
   the memos were made, as before. **Title** is by the first line, A to Z,
   ignoring case; memos with the same title keep the order they were made
@@ -243,8 +240,8 @@ sleep. Until 2026-11-30 the item opened the device's Preferences app.
   brings back ([storage.md](storage.md#snapshots)). The mechanism is in
   `src/ui/app_prefs.h`: any app can declare its own the same way.
 
-Left out from Palm's Memo Pad: Manual sort, and its Font dialog's three
-typefaces (the remaster has one typeface, Inter, at three sizes). Memo
+Left out from Palm's Memo Pad: Manual sort. Its Font dialog's four styles
+are Font's four choices. Memo
 Pad's other Options (Phone Lookup, Beam, Security) have nothing to work
 with here yet.
 
@@ -266,7 +263,7 @@ that is:
 - `X4_UI_LINE_REFRESH_WINDOW=0` (default): a fast refresh of the whole
   screen, known to work.
 - `X4_UI_LINE_REFRESH_WINDOW=1`: FreeInk's `displayWindow()` on the line's
-  band, 480 x 56 px (40 at the Small font), its top and bottom on
+  band, 480 x 56 px, its top and bottom on
   multiples of 8 (portrait y is the panel's native x). The refresh probe found it saves only about 40 ms
   on this panel, so it stays off.
 
@@ -427,9 +424,9 @@ format any more.
 
 ## Where it departs from the design
 
-- **Fonts.** Inter Regular 26 for memo text, Medium 24 for keys, SemiBold
-  18 for the word keys and Bold 38 for the alert's question mark are new
-  fonts, as the design uses them.
+- **Fonts.** The design drew Inter; every text is now one of the Palm-like
+  pixel fonts (docs/fonts.md): Standard for memo text and the keys, Large
+  Bold for the alert's question mark.
 - **The keys' look.** The design draws each key as its own framed,
   rounded key. The owner found that busy, so the keys are one grid with
   single gray dividers, dotted in Mono (2026-11-29).
@@ -489,8 +486,8 @@ format any more.
   the category is still showing (`ui: app state written app=memos
   key=as-memos bytes=30 ok=1`).
 - Memos > Options > Preferences…: the dialog, upright, turned and with the
-  keyboard open. Font Small and Large: whether each reads well on the
-  glass, whether Small is too small and Large too large, and whether a
+  keyboard open. Font in each of the four styles: whether each reads well on
+  the glass, and whether a
   keypress is still one line's refresh (`ui: shown ... refresh=line
   drawn=line` in the log). Sort by each order. OK logs `ui: app prefs
   app=memos font=... sort-by=... why=ok` and `ui: app prefs saved

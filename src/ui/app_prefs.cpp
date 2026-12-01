@@ -85,7 +85,8 @@ AppPrefsLoad AppPrefs::decode(int app, const uint8_t* in, size_t len) {
   if (len < kAppPrefsHeaderBytes + 4 || std::memcmp(in, kMagic, 4) != 0 || getU32(in + len - 4) != crc32(in, len - 4))
     return AppPrefsLoad::Damaged;
   const AppPrefsSpec& s = spec(app);
-  if (in[4] != s.version) return AppPrefsLoad::OldVersion;
+  const bool older = in[4] < s.version && s.upgrade != nullptr;
+  if (in[4] != s.version && !older) return AppPrefsLoad::OldVersion;
   // The values this spec knows must all be there; values past its end (a
   // later build's) are left; ones the record lacks stay at their
   // defaults.
@@ -97,12 +98,15 @@ AppPrefsLoad AppPrefs::decode(int app, const uint8_t* in, size_t len) {
     return AppPrefsLoad::Damaged;
   }
   const uint8_t* p = in + kAppPrefsHeaderBytes;
+  uint32_t values[kMaxAppPrefs];
+  for (int i = 0; i < s.count; ++i) values[i] = s.prefs[i].initial;
   for (size_t i = 0; i < n; ++i) {
-    const AppPref& pref = s.prefs[i];
-    // A choice out of range keeps its default.
-    set(app, static_cast<int>(i), isNumber(pref) ? getU32(p) : *p);
-    p += valueBytes(pref);
+    values[i] = isNumber(s.prefs[i]) ? getU32(p) : *p;
+    p += valueBytes(s.prefs[i]);
   }
+  if (older && !s.upgrade(in[4], values, s.count)) return AppPrefsLoad::OldVersion;
+  // A choice out of range keeps its default.
+  for (size_t i = 0; i < n; ++i) set(app, static_cast<int>(i), values[i]);
   return AppPrefsLoad::Loaded;
 }
 
@@ -164,6 +168,8 @@ bool applyAppPrefsText(const char* text, size_t n, AppPrefs& p) {
         }
         for (int c = 0; c < pref.count; ++c)
           if (value == pref.choices[c]) out.set(a, i, static_cast<uint32_t>(c));
+        for (int c = 0; c < pref.aliasCount; ++c)
+          if (value == pref.aliases[c].word) out.set(a, i, pref.aliases[c].choice);
       }
     }
   }

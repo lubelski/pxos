@@ -361,14 +361,17 @@ void test_tasks_list_screens() {
   p.set(tp, kTasksPrefPriorities, 1);
   r.app.setAppPrefs(p);
   renderBoth(r.app, r.t, "tasks-columns-hidden");
-  // Small and Large.
+  // Bold, Large and Large Bold.
   p = organizerAppPrefs();
-  p.set(tp, kTasksPrefFont, 0);
+  p.set(tp, kTasksPrefFont, 1);
   r.app.setAppPrefs(p);
-  renderBoth(r.app, r.t, "tasks-small");
+  renderBoth(r.app, r.t, "tasks-bold");
   p.set(tp, kTasksPrefFont, 2);
   r.app.setAppPrefs(p);
   renderBoth(r.app, r.t, "tasks-large");
+  p.set(tp, kTasksPrefFont, 3);
+  r.app.setAppPrefs(p);
+  renderBoth(r.app, r.t, "tasks-large-bold");
   r.app.setAppPrefs(organizerAppPrefs());
 
   // Turned: the area 720 wide, and the strip beside the list.
@@ -420,7 +423,7 @@ void test_tasks_tick_priority_due() {
   CHECK(r.tap(kTaskDateX, kTaskRowY) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=task_due"));
   renderBoth(r.app, r.t, "tasks-due-list");
-  const int wedX = 480 - 36 - Surface::textWidth(fonts::kRegular20, "Wed");
+  const int wedX = 480 - 36 - Surface::textWidth(fonts::kStandard, "Wed");
   const Point tomorrow = popupItemAt(wedX, 118, kDueNames, 5, 4, {480, 720}, 1);
   CHECK(r.tap(tomorrow.x, tomorrow.y) == Refresh::Fast);
   CHECK(storedTask(st, id).due == dayOf(2026, 12, 1));
@@ -428,7 +431,7 @@ void test_tasks_tick_priority_due() {
   // Today: its row, under Today, shows no date, and the blank spot opens
   // the pick list all the same, as every row's date does (2026-12-01;
   // until then it was reached only through Details).
-  const int tueX0 = 480 - 36 - Surface::textWidth(fonts::kRegular20, "Tue");
+  const int tueX0 = 480 - 36 - Surface::textWidth(fonts::kStandard, "Tue");
   const Point todayItem = popupItemAt(tueX0, 118, kDueNames, 5, 1, {480, 720}, 0);
   r.tap(kTaskDateX, kTaskRowY);
   CHECK(r.tap(todayItem.x, todayItem.y) == Refresh::Fast);
@@ -437,7 +440,7 @@ void test_tasks_tick_priority_due() {
   CHECK(r.tap(kTaskDateX, kTaskRowY) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=task_due"));
   renderBoth(r.app, r.t, "tasks-today-due-list");
-  const int blankX = 480 - 36 - Surface::textWidth(fonts::kRegular20, "30 Nov");
+  const int blankX = 480 - 36 - Surface::textWidth(fonts::kStandard, "30 Nov");
   const Point backToTomorrow = popupItemAt(blankX, 118, kDueNames, 5, 0, {480, 720}, 1);
   CHECK(r.tap(backToTomorrow.x, backToTomorrow.y) == Refresh::Fast);
   CHECK(storedTask(st, id).due == dayOf(2026, 12, 1));
@@ -445,7 +448,7 @@ void test_tasks_tick_priority_due() {
   // Choose date…: Set Date, titled Due Date, on the task's date.
   r.tap(kTaskDateX, kTaskRowY);
   const Point choose = popupItemAt(wedX - 4, 118, kDueNames, 5, 1, {480, 720}, 4);
-  const int tueX = 480 - 36 - Surface::textWidth(fonts::kRegular20, "Tue");
+  const int tueX = 480 - 36 - Surface::textWidth(fonts::kStandard, "Tue");
   const Point chooseTue = popupItemAt(tueX, 118, kDueNames, 5, 1, {480, 720}, 4);
   (void)choose;
   CHECK(r.tap(chooseTue.x, chooseTue.y) == Refresh::Fast);
@@ -467,7 +470,7 @@ void test_tasks_typing_in_place() {
   const uint32_t id = seedTasks(st, {makeTask("Water the plants", 2, dayOf(2026, 12, 2))})[0];
   r.openTasks();
   // Tapping the description: the keyboard, the cursor where the tap was.
-  const int afterWater = 90 + Surface::textWidth(fonts::kMedium26, "Water") + 1;
+  const int afterWater = 90 + Surface::textWidth(fonts::kStandard, "Water") + 1;
   CHECK(r.tap(afterWater, kTaskRowY) == Refresh::Fast);
   CHECK(logged("ui: task edit id=0000000a cursor=5"));
   CHECK(r.at("screen=tasks page=1/1 overlay=none kb=letters"));
@@ -577,8 +580,8 @@ void test_tasks_details_and_note() {
   CHECK(storedTask(st, id).note.find(" ok") != std::string::npos);
   r.tap(kDetailsCancel.x, kDetailsCancel.y);
   // The note mark in the list opens it too; Delete… removes the note only.
-  const int noteX = 480 - 36 - std::max(Surface::textWidth(fonts::kRegular20, "30 Nov!"),
-                                         Surface::textWidth(fonts::kRegular20, "Sun")) - 8 - 9;
+  const int noteX = 480 - 36 - std::max(Surface::textWidth(fonts::kStandard, "30 Nov!"),
+                                         Surface::textWidth(fonts::kStandard, "Sun")) - 8 - 9;
   CHECK(r.tap(noteX, kTaskRowY) == Refresh::Fast);
   CHECK(r.at("screen=note"));
   CHECK(logged("from=list"));
@@ -638,13 +641,13 @@ void test_tasks_preferences() {
   const Point prio = popupItemAt(8 + 176 + 48, top + 72 + 46, sorts, 2, 0, {480, 720}, 1);
   CHECK(r.tap(prio.x, prio.y) == Refresh::Fast);
   CHECK(r.tap(110, 712 - 68 + 28) != Refresh::None);  // OK
-  CHECK(logged("ui: app prefs app=tasks font=Medium sort-by=Priority completed=\"In place\" show=\"All tasks\" "
+  CHECK(logged("ui: app prefs app=tasks font=Standard sort-by=Priority completed=\"In place\" show=\"All tasks\" "
                "due-dates=Shown priorities=Shown date-done=\"Not recorded\" categories=Hidden why=ok"));
   const int tp = r.app.appPrefs().find("tasks");
   CHECK(r.app.takeAppPrefsChanged() & (1u << tp));
   // In settings.txt, and back from it.
   const std::string text = r.app.settingsFileText();
-  CHECK(text.find("\ntasks-font: Medium\ntasks-sort-by: Priority\ntasks-completed: In place\ntasks-show: All tasks\n"
+  CHECK(text.find("\ntasks-font: Standard\ntasks-sort-by: Priority\ntasks-completed: In place\ntasks-show: All tasks\n"
                   "tasks-due-dates: Shown\ntasks-priorities: Shown\ntasks-date-done: Not recorded\n"
                   "tasks-categories: Hidden\n") !=
         std::string::npos);
@@ -813,7 +816,7 @@ void test_tasks_reopen() {
   r.openTasks();
   // Typing in place, Home: reopened with the keyboard open, typing resumes
   // at the cursor.
-  r.tap(90 + Surface::textWidth(fonts::kMedium26, "Water") + 1, kTaskRowY);
+  r.tap(90 + Surface::textWidth(fonts::kStandard, "Water") + 1, kTaskRowY);
   r.key(Key::BottomButton);
   CHECK(logged("ui: app state save app=tasks task=0000000a offset=5 typing=1 note=0 list_page=1 changed=1 why=home"));
   r.openTasks();

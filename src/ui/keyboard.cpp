@@ -2,7 +2,7 @@
 
 #include <cstdlib>
 
-#include "fonts.h"
+#include "palm3x_fonts.h"
 #include "icons.h"
 
 namespace ui::keyboard {
@@ -182,11 +182,11 @@ void draw(Surface& s, Layout l, Shift shift, bool lowercase) {
         break;
       case KeyKind::Char: {
         const char text[2] = {shownChar(k, shift, lowercase), 0};
-        s.textCentered(fonts::kMedium24, r.x, r.w, r.y + 13, text, ink);
+        s.textCentered(fonts::kStandard, r.x, r.w, r.y + 13, text, ink);
         break;
       }
       default:
-        s.textCentered(fonts::kSemiBold18, r.x, r.w, r.y + 17, k.label, ink);
+        s.textCentered(fonts::kStandard, r.x, r.w, r.y + 17, k.label, ink);
         break;
     }
   }
@@ -304,11 +304,11 @@ void drawStrip(Surface& s, Layout l, Shift shift, bool lowercase, bool ruleLeft)
         break;
       case KeyKind::Char: {
         const char text[2] = {shownChar(k, shift, lowercase), 0};
-        s.textCentered(fonts::kMedium24, k.box.x, k.box.w, k.box.y + 9, text, ink);
+        s.textCentered(fonts::kStandard, k.box.x, k.box.w, k.box.y + 9, text, ink);
         break;
       }
       default:
-        s.textCentered(fonts::kSemiBold18, k.box.x, k.box.w, k.box.y + 13, k.label, ink);
+        s.textCentered(fonts::kStandard, k.box.x, k.box.w, k.box.y + 13, k.label, ink);
         break;
     }
   }

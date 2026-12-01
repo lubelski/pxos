@@ -7,7 +7,7 @@
 
 #include "app.h"
 #include "app_layout.h"
-#include "fonts.h"
+#include "palm3x_fonts.h"
 
 namespace ui {
 
@@ -211,12 +211,12 @@ void App::drawCalc(Surface& s) const {
   const std::string text = shown(calc_.display());
   const int signW = 44;  // the left part, kept for the marks
   const int room = d.w - 20 - signW;
-  const Font* f = &fonts::kBold48;
-  if (Surface::textWidth(*f, text.c_str()) > room) f = &fonts::kBold36Keys;
+  const Font* f = &fonts::kDigitsMedium;
+  if (Surface::textWidth(*f, text.c_str()) > room) f = &fonts::kLargeBold;
   s.textRight(*f, d.right() - 18, d.y + (d.h - f->lineHeight) / 2, text.c_str(), kBlack);
-  if (calc_.memory() != 0) s.text(fonts::kBold20, d.x + 14, d.y + 6, "M", kBlack);
+  if (calc_.memory() != 0) s.text(fonts::kBold, d.x + 14, d.y + 6, "M", kBlack);
   if (calc_.pending() != CalcOp::None) {
-    const Font& kf = fonts::kBold36Keys;
+    const Font& kf = fonts::kLargeBold;
     s.text(kf, d.x + 12, d.bottom() - kf.lineHeight - 2, calcOpSign(calc_.pending()), kBlack);
   }
   // The keys: outlined, = filled as the main key.
@@ -232,8 +232,8 @@ void App::drawCalc(Surface& s) const {
       }
       // MC, CE, +/− on a narrow key (six across beside the keyboard's
       // strip) in the smaller cut.
-      const Font& kf = Surface::textWidth(fonts::kBold36Keys, keyLabel(k)) <= r.w - 16 ? fonts::kBold36Keys
-                                                                                     : fonts::kBold28Keys;
+      const Font& kf = Surface::textWidth(fonts::kLargeBold, keyLabel(k)) <= r.w - 16 ? fonts::kLargeBold
+                                                                                     : fonts::kBold;
       s.textCentered(kf, r.x, r.w, r.y + (r.h - kf.lineHeight) / 2, keyLabel(k), main ? kWhite : kBlack);
     }
 }
@@ -273,7 +273,7 @@ Refresh App::tapCalcTape(int x, int y) {
 void App::drawCalcTape(Surface& s) const {
   const Rect r = calcTapeRect();
   chrome::dialogFrame(s, r, "Recent Calculations");
-  const Font& f = fonts::kMedium26;
+  const Font& f = fonts::kStandard;
   const auto& tape = calc_.tape();
   const int fit = std::max(1, (r.h - kTapeFirstLine - kTapeFoot) / kTapePitch);
   if (tape.empty()) {

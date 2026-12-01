@@ -12,8 +12,8 @@ const char* const kPickerOwn[] = {"Personal", "Work", "Unfiled", "Edit Categorie
 
 // The title row's picker showing `value`, upright: its middle, and where
 // its list opens from.
-Point pickerAt(const char* value) { return {480 - 15 - Surface::textWidth(fonts::kSemiBold28, value) / 2, 28}; }
-int pickerTextX(const char* value) { return 480 - 15 - Surface::textWidth(fonts::kSemiBold28, value); }
+Point pickerAt(const char* value) { return {480 - 15 - Surface::textWidth(fonts::kBold, value) / 2, 28}; }
+int pickerTextX(const char* value) { return 480 - 15 - Surface::textWidth(fonts::kBold, value); }
 
 // Item `item` of the title picker's list, upright, `n` items, `sel` chosen.
 Point pickerItem(const char* value, const char* const* items, int n, int sel, int item) {
@@ -424,7 +424,7 @@ void test_categories_turned() {
   r.openTasks();
   CHECK(r.tap(kBarTime, kBarY) == Refresh::Full);  // Rotation
   // Turned, the picker at the area's right, 720 px wide.
-  const int textX = 720 - 15 - Surface::textWidth(fonts::kSemiBold28, "All");
+  const int textX = 720 - 15 - Surface::textWidth(fonts::kBold, "All");
   CHECK(tapSeen(r, textX + 10, 28) == Refresh::Fast);
   CHECK(r.where().find("overlay=popup") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-picker");
@@ -482,7 +482,7 @@ void test_categories_turned_memos() {
   }
   r.openMemos();
   CHECK(r.tap(kBarTime, kBarY) == Refresh::Full);  // Rotation
-  const int textX = 720 - 15 - Surface::textWidth(fonts::kSemiBold28, "All");
+  const int textX = 720 - 15 - Surface::textWidth(fonts::kBold, "All");
   CHECK(tapSeen(r, textX + 10, 28) == Refresh::Fast);
   renderBoth(r.app, r.t, "turned-categories-memos-picker");
   const Point work = popupItemAt(textX, 11, kPickerAll, 5, 0, {720, 480}, 2);
@@ -490,7 +490,7 @@ void test_categories_turned_memos() {
   CHECK(r.where().find("category=\"Work\"") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-memos-filtered");
   // Edit Categories: six lines, 468 px tall from y 6, centered across.
-  const int textXWork = 720 - 15 - Surface::textWidth(fonts::kSemiBold28, "Work");
+  const int textXWork = 720 - 15 - Surface::textWidth(fonts::kBold, "Work");
   tapSeen(r, textXWork + 10, 28);
   const Point edit = popupItemAt(textXWork, 11, kPickerAll, 5, 2, {720, 480}, 4);
   tapSeen(r, edit.x, edit.y);

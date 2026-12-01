@@ -70,7 +70,7 @@ void test_launcher_categories() {
   renderBoth(a, r.t, "launcher-picker");
   {
     Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
-    CHECK(tapSeen(t, 720 - 15 - Surface::textWidth(fonts::kSemiBold28, "All") / 2, 28) == Refresh::Fast);
+    CHECK(tapSeen(t, 720 - 15 - Surface::textWidth(fonts::kBold, "All") / 2, 28) == Refresh::Fast);
     renderBoth(t.app, t.t, "turned-launcher-picker");
   }
   r.tap(240, 650);  // outside: closed

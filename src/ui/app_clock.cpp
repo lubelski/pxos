@@ -6,14 +6,14 @@
 
 #include "app.h"
 #include "app_layout.h"
-#include "fonts.h"
+#include "palm3x_fonts.h"
 
 namespace ui {
 
 namespace {
 
 // The face, as the sleep screen draws its time (App::drawSleepTime): the
-// time in Set Time's 120 px digits with am or pm on its baseline, and the
+// time in Set Time's digits (Digits Large) with am or pm on its baseline, and the
 // date 152 px below the time's top.
 constexpr int kDateBelow = 152;
 constexpr int kHalfGap = 12;  // between the time and am or pm
@@ -25,17 +25,17 @@ int64_t minuteOf(const DateTime& t) { return toSeconds(t) / 60; }
 void App::drawClock(Surface& s, const DateTime& now) const {
   const Size a = area();
   const int bottom = contentBottom();
-  const Font& digits = fonts::kBold120Digits;
-  const Font& half = fonts::kSemiBold28;
-  const Font& date = fonts::kMedium28;
+  const Font& digits = fonts::kDigitsLarge;
+  const Font& half = fonts::kBold;
+  const Font& date = fonts::kStandard;
   // The block, centered between the title row and the area's bottom (or the
   // keyboard's rule).
   const int blockH = kDateBelow + date.lineHeight;
   const int top = chrome::kTitleH + (bottom - chrome::kTitleH - blockH) / 2;
   if (!clockKnown_) {
     clockFaceMinute_ = -1;
-    s.textCentered(fonts::kMedium28, 0, a.w, top + 40, "The clock is not set.", kBlack);
-    s.textCentered(fonts::kRegular20, 0, a.w, top + 90, "Options > Set Time… sets it.", kBlack);
+    s.textCentered(fonts::kStandard, 0, a.w, top + 40, "The clock is not set.", kBlack);
+    s.textCentered(fonts::kStandard, 0, a.w, top + 90, "Options > Set Time… sets it.", kBlack);
     return;
   }
   clockFaceMinute_ = minuteOf(now);

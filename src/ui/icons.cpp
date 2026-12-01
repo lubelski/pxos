@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <initializer_list>
 
-#include "fonts.h"
+#include "palm3x_fonts.h"
 
 namespace ui {
 
@@ -392,7 +392,7 @@ int drawBattery(Surface& s, int x, int percent, bool charging) {
   const int bars = batteryBars(percent);
   if (bars < 0) {
     // Not known: an empty outline with a question mark, never a level.
-    s.textCentered(fonts::kSemiBold22, x + 3, 38, 28 - fonts::kSemiBold22.lineHeight / 2, "?", kBlack);
+    s.textCentered(fonts::kBold, x + 3, 38, 28 - fonts::kBold.lineHeight / 2, "?", kBlack);
   } else if (bars > 0) {
     // The fill, a quarter at a time across the 32 px inside the outline's
     // 3 px gap: three quarters is the design's drawing.
