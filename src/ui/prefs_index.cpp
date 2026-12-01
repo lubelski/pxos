@@ -4,7 +4,7 @@
 #include <cctype>
 #include <string>
 
-#include "palm3x_fonts.h"
+#include "fonts.h"
 
 namespace ui {
 

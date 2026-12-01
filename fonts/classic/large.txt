@@ -1,11 +1,11 @@
-# Large: one of the Palm-like fonts at triple density (docs/fonts.md).
+# Large, the Classic family: one of the system's pixel fonts (docs/fonts.md).
 # This project's own drawing, under its MIT License (LICENSE). Drawn fresh on
 # this panel's grid; not traced from or derived from any other font's glyphs.
 #
 # Each glyph is "glyph U+XXXX" and then 42 rows, the font's whole line from
 # its top: '#' is ink, '.' is paper. The baseline is under row 33 (the
 # 33rd row). A row's width is the glyph's advance, its blank columns on
-# the right included. Edit a glyph here, then run scripts/generate_palm3x_fonts.sh.
+# the right included. Edit a glyph here, then run scripts/generate_fonts.sh.
 
 font: Large
 line: 42

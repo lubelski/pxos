@@ -283,7 +283,8 @@ void test_normalise() {
 void test_settings_text() {
   ui::Settings s = ui::Settings::defaults();
   s.autoSleepMinutes = 10;
-  s.labels.set(ui::TextOption::Spacing, 1);
+  ui::setTextOption(s, ui::TextOption::Spacing, 1);
+  ui::setTextOption(s, ui::TextOption::SystemFont, 1);
   s.keyboardLayout = ui::KeyboardLayout::Alphabetical;
   s.showLowercase = true;
   s.barSlots = 6;
@@ -292,6 +293,7 @@ void test_settings_text() {
   CHECK(t.find("auto-sleep: 10 minutes\n") != std::string::npos);
   CHECK(t.find("left-button: Page up\n") != std::string::npos);
   CHECK(t.find("bar-slot-6: Full refresh\n") != std::string::npos);
+  CHECK(t.find("system-font: Thin\nlabel-spacing: Wide\n") != std::string::npos);
   CHECK(t.find("clock") == std::string::npos);
   ui::Settings back = ui::Settings::defaults();
   back.clockSeconds = 12345;
@@ -318,6 +320,15 @@ void test_settings_text() {
   CHECK(fromOld == onlySpacing);
   CHECK(ui::settingsText(fromOld).find("label-spacing: Wide\n") != std::string::npos);
   CHECK(ui::settingsText(fromOld).find("label-size") == std::string::npos);
+  // A file from before the system font (2026-12-01) has no system-font
+  // line: Classic, the only font then.
+  CHECK(fromOld.fontFamily == ui::FontFamily::Classic);
+  ui::Settings thin = ui::Settings::defaults();
+  thin.fontFamily = ui::FontFamily::Thin;
+  CHECK(ui::applySettingsText(old.data(), old.size(), thin) && thin.fontFamily == ui::FontFamily::Thin);
+  // An unknown family name is left as it was.
+  const std::string odd = std::string(ui::kSettingsFirstLine) + "\nsystem-font: Gothic\n";
+  CHECK(ui::applySettingsText(odd.data(), odd.size(), thin) && thin.fontFamily == ui::FontFamily::Thin);
 }
 
 // --- Snapshots --------------------------------------------------------------------

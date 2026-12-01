@@ -6,7 +6,7 @@
 
 #include "app.h"
 #include "app_layout.h"
-#include "palm3x_fonts.h"
+#include "fonts.h"
 
 namespace ui {
 

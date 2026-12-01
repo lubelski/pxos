@@ -9,7 +9,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 7;
+constexpr uint8_t kFormatVersion = 8;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -31,6 +31,7 @@ constexpr int kOldAutoOffThree = 3;
 constexpr int kOldAutoOffThreeBecomes = 5;
 
 constexpr const char* kSpacingNames[] = {"Normal", "Wide"};
+constexpr const char* kFontFamilyNames[kFontFamilyCount] = {"Classic", "Thin"};
 // The retired label options' bytes (settings.h, kLabelStyleBytes): how
 // many choices each had, and what is written for it.
 constexpr uint8_t kOldSizeCount = 3, kOldWeightCount = 3, kOldRenderingCount = 3;
@@ -40,8 +41,15 @@ constexpr const char* kWarmthNames[kLightSteps] = {"Coolest", "Cool", "Neutral",
 
 }  // namespace
 
+const char* fontFamilyName(FontFamily f) {
+  const int i = static_cast<int>(f);
+  return i < kFontFamilyCount ? kFontFamilyNames[i] : "?";
+}
+
 const char* textOptionLabel(TextOption o) {
   switch (o) {
+    case TextOption::SystemFont:
+      return "System font:";
     case TextOption::Spacing:
       return "Spacing:";
   }
@@ -50,6 +58,8 @@ const char* textOptionLabel(TextOption o) {
 
 int textOptionChoiceCount(TextOption o) {
   switch (o) {
+    case TextOption::SystemFont:
+      return kFontFamilyCount;
     case TextOption::Spacing:
       return 2;
   }
@@ -58,6 +68,8 @@ int textOptionChoiceCount(TextOption o) {
 
 const char* const* textOptionChoiceNames(TextOption o) {
   switch (o) {
+    case TextOption::SystemFont:
+      return kFontFamilyNames;
     case TextOption::Spacing:
       return kSpacingNames;
   }
@@ -71,20 +83,30 @@ const char* textOptionChoiceName(TextOption o, int i) {
 
 LabelStyle LabelStyle::defaults() { return {LabelSpacing::Normal}; }
 
-int LabelStyle::get(TextOption o) const {
+int textOptionValue(const Settings& s, TextOption o) {
   switch (o) {
+    case TextOption::SystemFont:
+      return static_cast<int>(s.fontFamily);
     case TextOption::Spacing:
-      return static_cast<int>(spacing);
+      return static_cast<int>(s.labels.spacing);
   }
   return 0;
 }
 
-void LabelStyle::set(TextOption o, int choice) {
+void setTextOption(Settings& s, TextOption o, int choice) {
   switch (o) {
+    case TextOption::SystemFont:
+      s.fontFamily = static_cast<FontFamily>(choice);
+      break;
     case TextOption::Spacing:
-      spacing = static_cast<LabelSpacing>(choice);
+      s.labels.spacing = static_cast<LabelSpacing>(choice);
       break;
   }
+}
+
+void setTextDefaults(Settings& s) {
+  s.labels = LabelStyle::defaults();
+  s.fontFamily = FontFamily::Classic;
 }
 
 bool LabelStyle::operator==(const LabelStyle& o) const { return spacing == o.spacing; }
@@ -226,6 +248,7 @@ Settings Settings::defaults() {
   s.lightOn = false;
   s.lightBrightness = kDefaultLightStep;
   s.lightWarmth = kDefaultLightStep;
+  s.fontFamily = FontFamily::Classic;
   return s;
 }
 
@@ -235,7 +258,8 @@ bool Settings::operator==(const Settings& o) const {
     if (buttons[i] != o.buttons[i]) return false;
   return labels == o.labels && showLowercase == o.showLowercase && barSlots == o.barSlots &&
          keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned &&
-         lightOn == o.lightOn && lightBrightness == o.lightBrightness && lightWarmth == o.lightWarmth;
+         lightOn == o.lightOn && lightBrightness == o.lightBrightness && lightWarmth == o.lightWarmth &&
+         fontFamily == o.fontFamily;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -259,6 +283,7 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = s.lightOn ? 1 : 0;
   out[i++] = s.lightBrightness;
   out[i++] = s.lightWarmth;
+  out[i++] = static_cast<uint8_t>(s.fontFamily);
   const uint32_t crc = crc32(out, i);
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
@@ -291,7 +316,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const bool v2 = version == 2 && len == kSettingsBytesV2;
   const bool v3 = version == 3 && len == kSettingsBytesV3;
   const bool v4 = version == 4 && len == kSettingsBytesV4;
-  const bool v7 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v8 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v7 = (version == 7 && len == kSettingsBytesV7) || v8;  // v8 is v7 and one byte
   const bool v6 = (version == 6 && len == kSettingsBytesV6) || v7;  // v7 is v6 and three bytes
   const bool v5 = (version == 5 && len == kSettingsBytesV5) || v6;  // v6 is v5 and two bytes
   if (!v1 && !v2 && !v3 && !v4 && !v5) return false;
@@ -366,6 +392,10 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     s.lightBrightness = in[i++];
     s.lightWarmth = in[i++];
   }
+  if (v8) {
+    if (in[i] >= kFontFamilyCount) return false;
+    s.fontFamily = static_cast<FontFamily>(in[i++]);
+  }
   // v0.2 let Home be dropped. Home now stays on at least one control the
   // device shows.
   if (!hasHome(s.buttons, s.barSlots)) s.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Home;
@@ -382,7 +412,7 @@ constexpr const char* kControlKeys[kControlCount] = {"left-button", "right-butto
                                                      "bar-slot-5",  "bar-slot-6",   "bottom-button"};
 // A settings.txt from before 2026-12-01 also has label-size, label-weight
 // and label-rendering lines; they name nothing now and are skipped.
-constexpr const char* kTextKeys[kTextOptionCount] = {"label-spacing"};
+constexpr const char* kTextKeys[kTextOptionCount] = {"system-font", "label-spacing"};
 
 }  // namespace
 
@@ -403,7 +433,7 @@ std::string settingsText(const Settings& s) {
     line(kControlKeys[c], controlActionName(static_cast<Control>(c), s.buttons[c]));
   for (int o = 0; o < kTextOptionCount; ++o) {
     const auto opt = static_cast<TextOption>(o);
-    line(kTextKeys[o], textOptionChoiceName(opt, s.labels.get(opt)));
+    line(kTextKeys[o], textOptionChoiceName(opt, textOptionValue(s, opt)));
   }
   line("keyboard-layout", keyboardLayoutName(s.keyboardLayout));
   line("lowercase-letters", s.showLowercase ? "On" : "Off");
@@ -469,7 +499,7 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
         if (key != kTextKeys[o]) continue;
         const auto opt = static_cast<TextOption>(o);
         for (int k = 0; k < textOptionChoiceCount(opt); ++k)
-          if (value == textOptionChoiceName(opt, k)) out.labels.set(opt, k);
+          if (value == textOptionChoiceName(opt, k)) setTextOption(out, opt, k);
       }
     }
   }

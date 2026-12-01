@@ -108,7 +108,7 @@ void test_launcher_categories() {
       if (c == 2) renderBoth(t.app, t.t, "strip-launcher-Utilities");
     }
     {
-      Rig k(Settings::defaults(), &store, nullptr);
+      Rig k(testDefaults(), &store, nullptr);
       k.app.setAppPrefs(a.appPrefs());
       k.tap(kBarKeyboard, kBarY);
       CHECK(k.at("screen=launcher page=1/1"));

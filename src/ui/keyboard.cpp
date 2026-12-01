@@ -2,7 +2,7 @@
 
 #include <cstdlib>
 
-#include "palm3x_fonts.h"
+#include "fonts.h"
 #include "icons.h"
 
 namespace ui::keyboard {

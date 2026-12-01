@@ -10,7 +10,7 @@ int32_t dayOf(int y, int m, int d) { return static_cast<int32_t>(daysFromCivil(y
 
 // Monday 30 November 2026, 9:41, as the design's list is drawn.
 Settings onMonday() {
-  Settings s = Settings::defaults();
+  Settings s = testDefaults();
   s.clockSeconds = toSeconds({2026, 11, 30, 9, 41, 0});
   return s;
 }

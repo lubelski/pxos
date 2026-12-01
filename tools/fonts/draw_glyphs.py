@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
-"""Draft the Palm-like 3x pixel fonts' glyph grids (fonts/palm3x/*.txt).
+"""Draft the pixel fonts' glyph grids (fonts/<set>/*.txt).
 
-The grids in fonts/palm3x/ are the fonts' source: tools/palm3x/fontc.cpp
-compiles them into src/ui/palm3x_fonts.cpp. This script drew their first
-draft, and can draw a glyph again. It is an authoring aid, not part of the
-build, and it never overwrites a glyph already in a grid file unless told to
-with --redraw, so a glyph edited by hand keeps the edit.
+The grids in fonts/ are the fonts' source: tools/fonts/fontc.cpp compiles
+them into src/ui/font_data*.cpp. This script drew their first draft, and can
+draw a glyph again. It is an authoring aid, not part of the build, and it
+never overwrites a glyph already in a grid file unless told to with
+--redraw, so a glyph edited by hand keeps the edit.
 
 How a glyph is drawn: each one is a skeleton, centre lines of strokes (lines,
 and corners rounded on the 3x grid), set out against the style's metrics
 (baseline, x-height, cap height, descender) and stroked with the style's pen.
 The same skeleton makes Standard and Large (other metrics) and Bold and Large
-Bold (a wider pen, the counters kept). Nothing here is traced from or
-measured off any other font's glyphs; the metrics follow Palm OS's system
-fonts' published sizes, tripled (docs/fonts.md).
+Bold (a wider pen, the counters kept), and the same skeletons make the Thin
+family with thinner pens. Nothing here is traced from or measured off any
+other font's glyphs; the metrics follow published sizes (docs/fonts.md).
 
-  python3 tools/palm3x/draw_glyphs.py            # draw what is missing
-  python3 tools/palm3x/draw_glyphs.py --redraw a,b,U+00E9
-  python3 tools/palm3x/draw_glyphs.py --redraw-all
-  python3 tools/palm3x/draw_glyphs.py --preview out.png  # all styles, 4x
+A set is a family's four text styles (classic, thin) or the display digits
+(digits). --set limits a run to one set; without it every set is drawn.
+
+  python3 tools/fonts/draw_glyphs.py            # draw what is missing
+  python3 tools/fonts/draw_glyphs.py --set thin --redraw a,b,U+00E9
+  python3 tools/fonts/draw_glyphs.py --set thin --redraw-all
+  python3 tools/fonts/draw_glyphs.py --preview out.png [--set thin]  # 4x
 
 MIT License, this project's own work.
 """
@@ -31,16 +34,24 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-FONT_DIR = os.path.join(ROOT, "fonts", "palm3x")
+FONTS_DIR = os.path.join(ROOT, "fonts")
 
 
 # --- Styles ---------------------------------------------------------------------------------------------------
+
+THIN_PEN = (2, 2)
+THIN_BOLD_PEN = (3, 2)
+THIN_DOT = (2, 2)
+THIN_BOLD_DOT = (3, 3)
+THIN_WSCALE = 1.17
+
 
 class Style:
     """One font: its metrics (pixels, y up from the baseline) and its pen."""
 
     def __init__(self, key, name, line, ascent, caps, xheight, desc, pen, gap, wscale, space,
-                 dot=None, charset="text", accent_gap=1):
+                 dot=None, charset="text", accent_gap=1, family="classic"):
+        self.family = family    # the set's folder in fonts/
         self.key, self.name = key, name
         self.line, self.ascent = line, ascent
         self.C, self.X, self.D = caps, xheight, -desc
@@ -59,15 +70,29 @@ STYLES = [
     Style("bold", "Bold", 33, 27, 21, 15, 6, (5, 3), 3, 1.0, 9, dot=(5, 4)),
     Style("large", "Large", 42, 33, 27, 21, 8, (3, 3), 3, 1.34, 12),
     Style("large-bold", "Large Bold", 42, 33, 27, 21, 8, (5, 3), 3, 1.34, 12, dot=(5, 4)),
-    # The display digits. Medium: Calc's display and Set Date's fields (with
-    # the letters of the months' short names). Large: the time on Clock, the
-    # sleep screen and Set Time, and Timer's countdown. Their boxes match the
-    # fonts they replace, so the screens keep their places.
+    # Thin: Classic's metrics and skeletons with lighter pens (docs/fonts.md,
+    # "Thin"). The regular styles' pen is 2 px each way; the bold styles'
+    # verticals are 3 px, their horizontals 2. Its counters are a little
+    # wider than Classic's, so a word keeps about Classic's width.
+    Style("standard", "Standard", 33, 27, 21, 15, 6, THIN_PEN, 3, THIN_WSCALE, 9, dot=THIN_DOT,
+          family="thin"),
+    Style("bold", "Bold", 33, 27, 21, 15, 6, THIN_BOLD_PEN, 3, THIN_WSCALE, 9, dot=THIN_BOLD_DOT,
+          family="thin"),
+    Style("large", "Large", 42, 33, 27, 21, 8, THIN_PEN, 3, 1.34 * THIN_WSCALE, 12, dot=THIN_DOT,
+          family="thin"),
+    Style("large-bold", "Large Bold", 42, 33, 27, 21, 8, THIN_BOLD_PEN, 3, 1.34 * THIN_WSCALE, 12,
+          dot=THIN_BOLD_DOT, family="thin"),
+    # The display digits, one set for every family. Medium: Calc's display
+    # and Set Date's fields (with the letters of the months' short names).
+    # Large: the time on Clock, the sleep screen and Set Time, and Timer's
+    # countdown. Their boxes match the fonts they replace, so the screens
+    # keep their places.
     Style("digits-medium", "Digits Medium", 58, 47, 36, 27, 9, (7, 5), 6, 1.8, 18, dot=(7, 7),
-          charset="digits-medium"),
+          charset="digits-medium", family="digits"),
     Style("digits-large", "Digits Large", 145, 116, 87, 60, 18, (15, 12), 12, 4.3, 42, dot=(15, 15),
-          charset="digits-large"),
+          charset="digits-large", family="digits"),
 ]
+SETS = ["classic", "thin", "digits"]
 
 
 # --- Geometry -------------------------------------------------------------------------------------------------
@@ -1177,8 +1202,9 @@ def _currency(g):
     h = (g.R - g.L) / 2 - 2
     cx = g.w / 2
     g.rbox(g.sx(cx - h), g.sy(cy - h), g.sx(cx + h), g.sy(cy + h), 2)
+    ear = min(2.5, cx - h - g.hx)  # the ears stay inside the glyph's columns
     for sx_, sy_ in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
-        g.line((cx + sx_ * h, cy + sy_ * h), (cx + sx_ * (h + 2.5), cy + sy_ * (h + 2.5)))
+        g.line((cx + sx_ * h, cy + sy_ * h), (cx + sx_ * (h + ear), cy + sy_ * (h + ear)))
 
 
 @glyph("§", 12, 2)
@@ -1344,7 +1370,7 @@ def _rarrow(g):
 def _uarrow(g):
     cx = g.sx(g.w / 2)
     g.stem(cx, 0, g.C)
-    h = (g.R - g.L) / 2
+    h = min((g.R - g.L) / 2, cx - g.L, g.R - cx)  # a thin pen's centre may sit off the middle
     g.line((cx - h, g.CT - h), (cx, g.CT), (cx + h, g.CT - h))
 
 
@@ -1352,7 +1378,7 @@ def _uarrow(g):
 def _darrow(g):
     cx = g.sx(g.w / 2)
     g.stem(cx, 0, g.C)
-    h = (g.R - g.L) / 2
+    h = min((g.R - g.L) / 2, cx - g.L, g.R - cx)
     g.line((cx - h, g.B + h), (cx, g.B), (cx + h, g.B + h))
 
 
@@ -1741,11 +1767,11 @@ def charset(st):
     return sorted(GLYPHS.keys())
 
 
-def preview(path, scale=4):
-    """All styles' glyphs, 4x, as a PNG: an aid while drawing."""
+def preview(path, sets, scale=4):
+    """The text styles' glyphs, 4x, as a PNG: an aid while drawing."""
     rows_out = []
     for st in STYLES:
-        if st.charset != "text":
+        if st.charset != "text" or st.family not in sets:
             continue
         line = []
         for cp in charset(st):
@@ -1802,14 +1828,16 @@ def write_png(path, img, scale):
         f.write(data)
 
 
-HEADER = """# {name}: one of the Palm-like fonts at triple density (docs/fonts.md).
+SET_ABOUT = {"classic": "the Classic family", "thin": "the Thin family", "digits": "the display digits"}
+
+HEADER = """# {name}, {about}: one of the system's pixel fonts (docs/fonts.md).
 # This project's own drawing, under its MIT License (LICENSE). Drawn fresh on
 # this panel's grid; not traced from or derived from any other font's glyphs.
 #
 # Each glyph is "glyph U+XXXX" and then {line} rows, the font's whole line from
 # its top: '#' is ink, '.' is paper. The baseline is under row {ascent} (the
 # {ascent_th} row). A row's width is the glyph's advance, its blank columns on
-# the right included. Edit a glyph here, then run scripts/generate_palm3x_fonts.sh.
+# the right included. Edit a glyph here, then run scripts/generate_fonts.sh.
 """
 
 
@@ -1842,9 +1870,11 @@ def read_grid_file(path):
 
 
 def write_style(st, redraw, redraw_all):
-    path = os.path.join(FONT_DIR, st.key + ".txt")
+    folder = os.path.join(FONTS_DIR, st.family)
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, st.key + ".txt")
     old = read_grid_file(path)
-    parts = [HEADER.format(name=st.name, line=st.line, ascent=st.ascent, ascent_th=ordinal_suffix(st.ascent))]
+    parts = [HEADER.format(name=st.name, about=SET_ABOUT[st.family], line=st.line, ascent=st.ascent, ascent_th=ordinal_suffix(st.ascent))]
     parts.append("font: %s\nline: %d\nascent: %d\ncaps: %d\nxheight: %d\ndescent: %d\nfallback: U+FFFD\n"
                  % (st.name, st.line, st.ascent, st.C, st.X, st.line - st.ascent))
     drawn = kept = 0
@@ -1872,13 +1902,18 @@ def parse_redraw(spec):
 
 
 def main(argv):
+    sets = [argv[argv.index("--set") + 1]] if "--set" in argv else SETS
+    for name in sets:
+        if name not in SETS:
+            print("unknown set %s (one of %s)" % (name, ", ".join(SETS)), file=sys.stderr)
+            return 2
     if "--preview" in argv:
-        preview(argv[argv.index("--preview") + 1])
+        preview(argv[argv.index("--preview") + 1], sets)
         return 0
     redraw = parse_redraw(argv[argv.index("--redraw") + 1]) if "--redraw" in argv else set()
-    os.makedirs(FONT_DIR, exist_ok=True)
     for st in STYLES:
-        write_style(st, redraw, "--redraw-all" in argv)
+        if st.family in sets:
+            write_style(st, redraw, "--redraw-all" in argv)
     return 0
 
 
