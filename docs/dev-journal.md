@@ -3621,3 +3621,45 @@ Not run: the device. Host tests, the simulator and the firmware build only.
 That FatFs R0.15 writes the new entry before removing the old is from
 FatFs's source as published, not checked against the binary in the
 framework, which ships without `ff.c`.
+
+## 2026-12-01: A first probe of sync with a desktop (branch `opus/memos-sync-probe`)
+
+Goal: find out whether the agreed sync model holds up when run, between
+the firmware's record store in the simulator and a separate desktop
+written in Rust, over TCP on one computer. Protocol, formats and limits
+are in [sync.md](sync.md).
+
+**Decision: the card text on the wire.** A record travels as the same
+plain text the device writes to its card, with its rev line naming the
+revision a write expects to replace. One text form everywhere, parsed by
+code the firmware already has (`parseCardRecord`), and the hash line lets
+each side check what it received. The messages around records are short
+lines of `key=value` words, cheap to read with a 200-byte buffer.
+
+**Finding: compaction forgot deletions a desktop had not had.** It drops
+a deletion once its card file is removed. Deletions after the lowest
+desktop's mark are now held through compaction.
+
+**Finding: the store's sequence number could go back.** Loading takes the
+highest sequence number in the file; compaction can forget the deletion
+that held it, and the next save then reuses a number a desktop has
+acknowledged, and is never sent. A rewrite that drops it writes a seq mark
+(a card-copy entry of revision 0), in the existing format.
+
+**Finding: the desktop must save only after the device's results, and
+settle by content.** A session cut after the device applied writes is
+retried with those writes coming back as the device's changes; comparing
+content first ("the same both sides is agreed") makes that converge. The
+conflict copy's id had to be deterministic (from the store, the id and the
+content): with a random one, a retried conflict left a duplicate memo,
+which the cut-off session scripts caught.
+
+**Finding: both sides need to know how far the desktop has got.** The
+device keeps a mark per desktop (for which deletions to hold, and what to
+send); the desktop keeps its own `since`. The device sends from the lower
+of the two, so a desktop that lost its state, or a device that lost its
+marks, gets a full listing, and a full listing tells the desktop what the
+device no longer holds.
+
+Not run: the device. Host tests, the simulator, the firmware build and the
+Rust tests only.

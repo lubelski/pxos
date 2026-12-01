@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Runs the sync session scripts in sync-tests/sessions/: the firmware's
+record store in the headless simulator as the device, the Rust program
+pxos-desktop as the desktop, over a TCP socket on this computer.
+
+Usage: run_sessions.py SIM DESKTOP [SCRIPT ...]
+  SIM      the simulator runner (.pio/sim/x4sim)
+  DESKTOP  the pxos-desktop binary
+  SCRIPT   session scripts to run; every one in sessions/ when none given
+
+A script is one step per line ("#" starts a comment):
+
+  device add NAME TEXT       a memo added on the device, its id kept as NAME
+  desktop add NAME TEXT      the same on the desktop
+  device edit NAME TEXT      memo NAME's text changed on the device
+  desktop edit NAME TEXT
+  device delete NAME
+  desktop delete NAME
+  sync [device-cut=N] [desktop-cut=N]
+                             one session; with a cut, that side stops after
+                             step N and the session must fail
+  device new-store ID        the device's flash erased and its store id
+                             made ID (8 hex digits), as a device reset
+  expect same                both sides hold the same memos (id and text)
+  expect device count N      (and desktop)
+  expect device has TEXT     some memo holds exactly TEXT (and desktop)
+  expect device text NAME TEXT
+  expect device lacks NAME   (and desktop)
+  expect sync KEY=VALUE ...   the device's last "ui: sync" line holds each
+  expect desktop-session KEY=VALUE ...
+                             the desktop's last "session" line holds each
+
+With SYNC_TEST_VERBOSE=1 in the environment, each sync's lines from both
+sides are printed. TEXT is the rest of the line; "\\n" in it is a line break. A step that fails
+ends that script. Each script starts with an empty device (which seeds its
+nine placeholder memos at its first boot) and an empty desktop.
+
+Every device step is one run of the simulator with the same flash folder,
+driving the firmware's serial commands (memo ..., sync ...): see
+docs/sync.md, "Testing".
+"""
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Failed(Exception):
+    pass
+
+
+def unescape(s):
+    out, i = [], 0
+    while i < len(s):
+        if s[i] == "\\" and i + 1 < len(s):
+            out.append("\n" if s[i + 1] == "n" else s[i + 1])
+            i += 2
+        else:
+            out.append(s[i])
+            i += 1
+    return "".join(out)
+
+
+class Session:
+    def __init__(self, sim, desktop, work):
+        self.sim, self.desktop = sim, desktop
+        self.flash = os.path.join(work, "flash")
+        self.data = os.path.join(work, "desktop")
+        self.names = {}
+        self.log = []
+        self.last_desktop_session = ""
+        self.last_sync = ""
+
+    # --- the device: one simulator run per step ---
+
+    def run_sim(self, steps, timeout=60):
+        script = "0:WAIT:^ui: shown screen=launcher\n" + "\n".join(steps) + "\n0:QUIT\n"
+        if ";" in script:
+            raise Failed("a step holds ';', which the simulator's script reads as a separator")
+        path = os.path.join(os.path.dirname(self.flash), "script.txt")
+        with open(path, "w") as f:
+            f.write(script)
+        p = subprocess.run([self.sim, "--flash-dir", self.flash, "--script-file", path],
+                           capture_output=True, text=True, timeout=timeout)
+        self.log.append(p.stdout)
+        if p.returncode != 0:
+            raise Failed(f"simulator exit {p.returncode}: {p.stderr.strip()[-300:]}")
+        return p.stdout
+
+    def device_memos(self):
+        out = self.run_sim(["100:SERIAL:memo list", "0:WAIT:^ui: memo list end"])
+        memos = {}
+        for m in re.finditer(r'^ui: memo id=([0-9a-f]{8}) rev=\d+ text="(.*)"$', out, re.M):
+            memos[m.group(1)] = unescape(m.group(2))
+        return memos
+
+    def device_command(self, line, expect):
+        out = self.run_sim([f"100:SERIAL:{line}", f"0:WAIT:{expect}"])
+        m = re.search(expect, out, re.M)
+        if not m:
+            raise Failed(f"device: no line matching {expect}")
+        return m
+
+    # --- the desktop: one run of pxos-desktop per step ---
+
+    def run_desktop(self, *args):
+        p = subprocess.run([self.desktop, "--data", self.data, *args], capture_output=True, text=True, timeout=30)
+        if p.returncode != 0:
+            raise Failed(f"desktop {' '.join(args)}: {p.stderr.strip()}")
+        return p.stdout
+
+    def desktop_memos(self):
+        memos = {}
+        for line in self.run_desktop("list").splitlines():
+            m = re.match(r'^([0-9a-f]{8}) "(.*)"$', line)
+            if m:
+                memos[m.group(1)] = unescape(m.group(2))
+        return memos
+
+    # --- steps ---
+
+    def id_of(self, name):
+        if name not in self.names:
+            raise Failed(f"no memo named {name}")
+        return self.names[name]
+
+    def sync(self, device_cut, desktop_cut):
+        args = [self.desktop, "--data", self.data, "listen", "--once", "--port", "0"]
+        if desktop_cut:
+            args += ["--cut-after", str(desktop_cut)]
+        d = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            first = d.stdout.readline()
+            m = re.match(r"listening port=(\d+)", first)
+            if not m:
+                raise Failed(f"desktop did not listen: {first!r} {d.stderr.read()}")
+            line = f"sync 127.0.0.1:{m.group(1)}" + (f" cut={device_cut}" if device_cut else "")
+            out = self.run_sim([f"100:SERIAL:{line}", "0:WAIT:^ui: sync (done|failed)"])
+            rest, err = d.communicate(timeout=30)
+        finally:
+            if d.poll() is None:
+                d.kill()
+        result = re.search(r"^ui: sync (done|failed) .*$", out, re.M).group(0)
+        self.last_desktop_session = rest.strip()
+        self.last_sync = result
+        if os.environ.get("SYNC_TEST_VERBOSE"):
+            print(f"  {result}\n  desktop: {self.last_desktop_session} {err.strip()}")
+        cut = device_cut or desktop_cut
+        if not cut and not result.startswith("ui: sync done"):
+            raise Failed(f"sync failed: {result} / desktop: {rest.strip()} {err.strip()}")
+        if not cut and not rest.startswith("session done"):
+            raise Failed(f"desktop: {rest.strip()} {err.strip()}")
+        if cut and not result.startswith("ui: sync failed"):
+            raise Failed(f"a cut session did not fail on the device: {result}")
+        return result
+
+    def new_store(self, store_id):
+        shutil.rmtree(self.flash, ignore_errors=True)
+        out = self.run_sim([])
+        if "ui: store id made" not in out:
+            raise Failed("the erased device made no store id")
+        with open(os.path.join(self.flash, "store", "store.txt"), "w") as f:
+            f.write(f"pxos store\nid: {store_id}\n")
+
+    def step(self, line):
+        words = line.split(" ")
+        side, verb = words[0], words[1] if len(words) > 1 else ""
+        if side == "sync":
+            opts = dict(w.split("=", 1) for w in words[1:])
+            self.sync(int(opts.get("device-cut", 0)), int(opts.get("desktop-cut", 0)))
+        elif side == "device" and verb == "add":
+            m = self.device_command("memo add " + " ".join(words[3:]), r"^ui: command memo add id=([0-9a-f]{8}) ")
+            self.names[words[2]] = m.group(1)
+        elif side == "desktop" and verb == "add":
+            self.names[words[2]] = self.run_desktop("add", " ".join(words[3:])).strip()
+        elif side == "device" and verb == "edit":
+            self.device_command(f"memo edit {self.id_of(words[2])} " + " ".join(words[3:]),
+                                r"^ui: command memo edit id=\w+ rev=\d+ stored=1")
+        elif side == "desktop" and verb == "edit":
+            self.run_desktop("edit", self.id_of(words[2]), " ".join(words[3:]))
+        elif side == "device" and verb == "delete":
+            self.device_command(f"memo delete {self.id_of(words[2])}", r"^ui: command memo delete id=\w+ stored=1")
+        elif side == "desktop" and verb == "delete":
+            self.run_desktop("delete", self.id_of(words[2]))
+        elif side == "device" and verb == "new-store":
+            self.new_store(words[2])
+        elif side == "expect":
+            self.expect(words[1:])
+        else:
+            raise Failed(f"unknown step: {line}")
+
+    def expect(self, w):
+        if w == ["same"]:
+            dev, desk = self.device_memos(), self.desktop_memos()
+            if dev != desk:
+                only_dev = {k: v for k, v in dev.items() if desk.get(k) != v}
+                only_desk = {k: v for k, v in desk.items() if dev.get(k) != v}
+                raise Failed(f"not the same: device has {only_dev}, desktop has {only_desk}")
+            return
+        if w[0] in ("sync", "desktop-session"):
+            line = self.last_sync if w[0] == "sync" else self.last_desktop_session
+            for pair in w[1:]:
+                if f" {pair}" not in f" {line} ":
+                    raise Failed(f"the last {w[0]} line has no {pair}: {line}")
+            return
+        memos = self.device_memos() if w[0] == "device" else self.desktop_memos()
+        what = w[1]
+        if what == "count":
+            if len(memos) != int(w[2]):
+                raise Failed(f"{w[0]} holds {len(memos)} memos, not {w[2]}")
+        elif what == "has":
+            text = unescape(" ".join(w[2:]))
+            if text not in memos.values():
+                raise Failed(f"{w[0]} has no memo {text!r}")
+        elif what == "text":
+            text = unescape(" ".join(w[3:]))
+            got = memos.get(self.id_of(w[2]))
+            if got != text:
+                raise Failed(f"{w[0]} memo {w[2]} is {got!r}, not {text!r}")
+        elif what == "lacks":
+            if self.id_of(w[2]) in memos:
+                raise Failed(f"{w[0]} still holds {w[2]}")
+        else:
+            raise Failed(f"unknown expectation: {' '.join(w)}")
+
+
+def run_script(sim, desktop, path):
+    work = tempfile.mkdtemp(prefix="pxos-sync-session-")
+    s = Session(sim, desktop, work)
+    try:
+        with open(path) as f:
+            for n, raw in enumerate(f, 1):
+                line = raw.rstrip("\n")
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                try:
+                    s.step(line.strip())
+                except (Failed, subprocess.TimeoutExpired) as e:
+                    return f"{os.path.basename(path)}:{n}: {line.strip()}: {e}"
+        return None
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def main():
+    if len(sys.argv) < 3:
+        print(__doc__)
+        return 2
+    sim, desktop = sys.argv[1], sys.argv[2]
+    scripts = sys.argv[3:] or sorted(
+        os.path.join(HERE, "sessions", n) for n in os.listdir(os.path.join(HERE, "sessions")) if n.endswith(".txt"))
+    failed = 0
+    for path in scripts:
+        err = run_script(sim, desktop, path)
+        print(("FAIL " + err) if err else f"ok   {os.path.basename(path)}")
+        failed += err is not None
+    print(f"{len(scripts)} sessions, {failed} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

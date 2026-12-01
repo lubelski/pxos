@@ -1,0 +1,22 @@
+# Deleted on one side, edited on the other: the edit wins and the memo
+# comes back, both ways round.
+sync
+device add a Deleted on the device
+device add b Deleted on the desktop
+sync
+device delete a
+desktop edit a Deleted on the device, edited on the desktop
+desktop delete b
+device edit b Deleted on the desktop, edited on the device
+sync
+expect same
+expect device text a Deleted on the device, edited on the desktop
+expect desktop text b Deleted on the desktop, edited on the device
+expect device count 11
+# Deleted on both sides: gone from both.
+device delete a
+desktop delete a
+sync
+expect same
+expect device lacks a
+expect desktop count 10
