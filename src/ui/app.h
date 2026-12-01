@@ -74,8 +74,8 @@ const char* refreshName(Refresh r);
 // Receives one log line at a time, without a newline.
 using LogFn = void (*)(const char* line);
 
-// The font and letter spacing (whole pixels) a label style draws with.
-const Font& labelFont(const LabelStyle& style);
+// The letter spacing (whole pixels) a label style adds. Labels are in
+// Standard (docs/fonts.md).
 int labelTracking(const LabelStyle& style);
 // A launcher cell: the app's icon and its label in `style` (appName(), or
 // `label`), wrapped at a space when wider than the cell. The cell's

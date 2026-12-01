@@ -148,29 +148,11 @@ void Surface::checkerRoundRect(float x, float y, float w, float h, float r, uint
 
 namespace {
 
-// A pixel of tone p, covered `cov` (0 < cov < 1) by `tone`. One function,
-// never inlined, so that blend() and the glyph table below compute every
-// value with the same instructions and agree to the bit.
+// A pixel of tone p, covered `cov` (0 < cov < 1) by `tone`. Never inlined,
+// so every shape's pixels come out of the same instructions.
 __attribute__((noinline)) uint8_t mix(int p, int tone, float cov) {
   return static_cast<uint8_t>(std::lround(p + (tone - p) * cov));
 }
-
-// What a glyph's coverage levels (1..15 of 15) make of each tone under them,
-// for one ink tone: blend()'s results, worked out once per ink tone instead
-// of once per pixel. Text is nearly all in black or white.
-struct GlyphTable {
-  int tone = -1;
-  uint8_t out[16][256];
-  const uint8_t (&forTone(uint8_t t))[16][256] {
-    if (tone != t) {
-      for (int q = 1; q < 16; ++q)
-        for (int p = 0; p < 256; ++p) out[q][p] = q == 15 ? t : mix(p, t, q / 15.0f);
-      tone = t;
-    }
-    return out;
-  }
-};
-GlyphTable glyphTable;
 
 }  // namespace
 
@@ -390,36 +372,16 @@ int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone, in
     pen += g->advance;
     // A glyph wholly outside the clip draws nothing.
     if (gx >= clip_.right() || gy >= clip_.bottom() || gx + g->w <= clip_.x || gy + g->h <= clip_.y) continue;
-    if (f.bitsPerPixel == 1) {
-      // Whole pixels of ink, no coverage: the 3x fonts are drawn for 1 bit.
-      const uint8_t* bits = f.bits + g->offset;
-      const int y0 = std::max(gy, clip_.y), y1 = std::min(gy + g->h, clip_.bottom());
-      const int x0 = std::max(gx, clip_.x), x1 = std::min(gx + g->w, clip_.right());
-      for (int y = y0; y < y1; ++y) {
-        uint8_t* out = row(y);
-        const int rowBit = (y - gy) * g->w - gx;
-        for (int x = x0; x < x1; ++x) {
-          const int bit = rowBit + x;
-          if (bits[bit >> 3] & (0x80 >> (bit & 7))) out[x] = tone;
-        }
-      }
-      continue;
-    }
-    const int rowBytes = (g->w + 1) / 2;
+    // Whole pixels of ink, no coverage: the fonts are drawn for 1 bit.
     const uint8_t* bits = f.bits + g->offset;
-    const uint8_t(&mixed)[16][256] = glyphTable.forTone(tone);
-    for (int gr = 0; gr < g->h; ++gr) {
-      const int y = gy + gr;
-      if (y < clip_.y || y >= clip_.bottom()) continue;
-      for (int col = 0; col < g->w; ++col) {
-        const int x = gx + col;
-        if (x < clip_.x || x >= clip_.right()) continue;
-        const uint8_t b = bits[gr * rowBytes + col / 2];
-        const int q = (col & 1) ? (b & 0x0F) : (b >> 4);
-        if (q) {
-          uint8_t& p = row(y)[x];
-          p = mixed[q][p];
-        }
+    const int y0 = std::max(gy, clip_.y), y1 = std::min(gy + g->h, clip_.bottom());
+    const int x0 = std::max(gx, clip_.x), x1 = std::min(gx + g->w, clip_.right());
+    for (int y = y0; y < y1; ++y) {
+      uint8_t* out = row(y);
+      const int rowBit = (y - gy) * g->w - gx;
+      for (int x = x0; x < x1; ++x) {
+        const int bit = rowBit + x;
+        if (bits[bit >> 3] & (0x80 >> (bit & 7))) out[x] = tone;
       }
     }
   }

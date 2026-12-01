@@ -12,8 +12,8 @@ anti-aliasing, cut to 1 bit at about 53 sizes. The owner found that "kind
 of weak sauce", and chose this instead: "using the theory of the pixel
 density on this X4 device, we re-derive fonts in the vein of specifically
 the palm default font (and its bold, big, and big-bold cousins) ... these
-do not use the original files but are instead a fresh derivation". Inter
-is still in the build, unused, until it is removed in a follow-up.
+do not use the original files but are instead a fresh derivation". Inter,
+its generator and the FreeType download it used were removed after.
 
 ## Why three times Palm
 
@@ -107,11 +107,10 @@ version byte and the Font value's meaning changed.
 
 ## Preferences > Text
 
-The Text panel picked the launcher's labels among Inter's cuts. With the
-pixel fonts its Weight still works (Medium is Standard; SemiBold and Bold
-are Bold) and so does Spacing; Size and Rendering change nothing. The
-stored settings are unchanged and load as before. The panel's dead rows go
-with Inter.
+The launcher's labels are Standard. The Text panel keeps Spacing (a pixel
+more between letters); its Size, Weight and Rendering chose among Inter's
+cuts and went with Inter. Stored settings that named them still load
+([launcher.md](launcher.md#launcher-label-text)).
 
 ## The source: grids in `fonts/palm3x/`
 
@@ -189,8 +188,14 @@ panel's pixels (`ui-mono-font-specimen.png`) and each font at 4x
 ## Flash
 
 The six fonts take 65,954 bytes of the firmware: 50,218 bytes of 1-bit
-bitmaps and their glyph tables. Inter's glyphs took 363,145 bytes. No
-screen draws Inter now, so the linker leaves it out of the firmware already,
-though its source is still in the tree: the app went from 1,247,643 to
-951,547 bytes of flash (of 2,097,152), measured with `./scripts/build.sh`
-on 2026-12-01.
+bitmaps and their glyph tables. Inter's glyphs took 363,145 bytes.
+Measured with `./scripts/build.sh` on 2026-12-01:
+
+| Build | App flash (of 2,097,152) | Static RAM |
+|---|---|---|
+| Inter on every screen | 1,247,643 | 48,540 |
+| The pixel fonts, Inter still in the source (the linker had already left it out) | 951,547 | 48,540 |
+| Inter, the 4-bit format and the retired label options removed | 950,795 | 44,436 |
+
+The last step's 4 KB of RAM is the table the 4-bit text drawing kept, a
+tone for each of 16 coverage levels over each of 256 tones.

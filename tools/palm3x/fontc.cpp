@@ -300,8 +300,8 @@ inline std::string emitSource(const std::vector<ParsedFont>& fonts) {
       s += buf;
     }
     s += "};\n\n";
-    std::snprintf(buf, sizeof(buf), "const Font %s = {%sGlyphs, %zu, %sBits, %d, %d, %d, 1, &%sGlyphs[%zu]};\n",
-                  name.c_str(), name.c_str(), f.glyphs.size(), name.c_str(), f.line, f.ascent, f.line, name.c_str(),
+    std::snprintf(buf, sizeof(buf), "const Font %s = {%sGlyphs, %zu, %sBits, %d, %d, &%sGlyphs[%zu]};\n",
+                  name.c_str(), name.c_str(), f.glyphs.size(), name.c_str(), f.ascent, f.line, name.c_str(),
                   fallbackIndex);
     fontsOut += buf;
   }

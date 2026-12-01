@@ -123,9 +123,10 @@ class Surface {
   // at most `alpha` (0..1) dark. Gray4 only; callers draw a hard shadow in Mono.
   void softShadow(float x, float y, float w, float h, float r, float dx, float dy, float blur, float alpha);
 
-  // Text. `top` is the top of Figma's text box; the baseline is font.ascent
-  // below it. `tracking` adds whole pixels between letters. Returns the x
-  // after the last glyph.
+  // Text in whole pixels of `tone` (the fonts are 1 bit). `top` is the top
+  // of the font's line; the baseline is font.ascent below it. A character
+  // the font lacks draws as its fallback box. `tracking` adds whole pixels
+  // between letters. Returns the x after the last glyph.
   int text(const Font& f, int x, int top, const char* utf8, uint8_t tone, int tracking = 0);
   void textCentered(const Font& f, int boxX, int boxW, int top, const char* utf8, uint8_t tone, int tracking = 0);
   void textRight(const Font& f, int right, int top, const char* utf8, uint8_t tone, int tracking = 0);

@@ -1,4 +1,4 @@
-# Preferences > Text: set each launcher label option, see the launcher draw
+# Preferences > Text: set the launcher labels' spacing, see the launcher draw
 # its labels that way, then Default brings back v0.1's labels. Each change is
 # saved to (simulated) NVS. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
@@ -9,55 +9,30 @@
 0:WAIT:^ui: prefs panel=text from=index
 0:WAIT:^ui: shown screen=prefs:text page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-text.png
-# Size: the list opens with 20 px over the row, stopped at the screen's top.
+# Spacing, the panel's one row: the list opens with Normal over the row.
 200:TAP:320,108
 0:WAIT:^ui: popup open kind=text control=0
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=5 
-0:SHOT:text-size-popup.png
-200:TAP:320,40
-0:WAIT:^ui: popup choose="16 px"
-0:WAIT:^ui: settings saved bytes=39 ok=1
-# Weight: Medium -> SemiBold.
-700:TAP:320,190
-0:WAIT:^ui: popup open kind=text control=1
-700:TAP:320,250
-0:WAIT:^ui: popup choose="SemiBold"
-0:WAIT:^ui: settings saved bytes=39 ok=1
-# Spacing: Normal -> Wide.
-700:TAP:320,272
-0:WAIT:^ui: popup open kind=text control=2
-700:TAP:320,332
+0:SHOT:text-spacing-popup.png
+200:TAP:320,168
 0:WAIT:^ui: popup choose="Wide"
-0:WAIT:^ui: settings saved bytes=39 ok=1
-# Rendering: Standard -> Hinted.
-700:TAP:320,354
-0:WAIT:^ui: popup open kind=text control=3
-0:WAIT:^ui: shown .*overlay=popup refresh=fast n=11 
-0:SHOT:text-rendering-popup.png
-200:TAP:320,414
-0:WAIT:^ui: popup choose="Hinted"
-0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=12 
+0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=6 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 0:SHOT:prefs-text-edited.png
 # The launcher draws its labels in the chosen style.
 1700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=13 
-0:SHOT:launcher-labels-16-semibold-wide-hinted.png
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=7 
+0:SHOT:launcher-labels-wide.png
 # Back to Preferences, which reopens on the Text panel, where it was
-# left: Rendering -> Dark, then Default.
+# left, then Default.
 200:TAP:399,116
 0:WAIT:^ui: app state load app=prefs panel=text index=0
-0:WAIT:^ui: shown screen=prefs:text .*n=15 
-200:TAP:320,354
-0:WAIT:^ui: popup open kind=text control=3
-700:TAP:320,414
-0:WAIT:^ui: popup choose="Dark"
-0:WAIT:^ui: settings saved bytes=39 ok=1
+0:WAIT:^ui: shown screen=prefs:text .*n=9 
 700:TAP:237,676
 0:WAIT:^ui: text default changed=1
-0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=18 
+0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=10 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=19 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=11 
 0:SHOT:text-default-launcher.png
 0:QUIT

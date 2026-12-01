@@ -30,10 +30,11 @@ bool validAutoSleep(int m) {
 constexpr int kOldAutoOffThree = 3;
 constexpr int kOldAutoOffThreeBecomes = 5;
 
-constexpr const char* kSizeNames[] = {"16 px", "18 px", "20 px"};
-constexpr const char* kWeightNames[] = {"Medium", "SemiBold", "Bold"};
 constexpr const char* kSpacingNames[] = {"Normal", "Wide"};
-constexpr const char* kRenderingNames[] = {"Standard", "Hinted", "Dark"};
+// The retired label options' bytes (settings.h, kLabelStyleBytes): how
+// many choices each had, and what is written for it.
+constexpr uint8_t kOldSizeCount = 3, kOldWeightCount = 3, kOldRenderingCount = 3;
+constexpr uint8_t kOldSizeWritten = 2, kOldWeightWritten = 0, kOldRenderingWritten = 0;
 constexpr const char* kBrightnessNames[kLightSteps] = {"1", "2", "3", "4", "5"};
 constexpr const char* kWarmthNames[kLightSteps] = {"Coolest", "Cool", "Neutral", "Warm", "Warmest"};
 
@@ -41,44 +42,26 @@ constexpr const char* kWarmthNames[kLightSteps] = {"Coolest", "Cool", "Neutral",
 
 const char* textOptionLabel(TextOption o) {
   switch (o) {
-    case TextOption::Size:
-      return "Size:";
-    case TextOption::Weight:
-      return "Weight:";
     case TextOption::Spacing:
       return "Spacing:";
-    case TextOption::Rendering:
-      return "Rendering:";
   }
   return "?";
 }
 
 int textOptionChoiceCount(TextOption o) {
   switch (o) {
-    case TextOption::Size:
-      return 3;
-    case TextOption::Weight:
-      return 3;
     case TextOption::Spacing:
       return 2;
-    case TextOption::Rendering:
-      return 3;
   }
   return 0;
 }
 
 const char* const* textOptionChoiceNames(TextOption o) {
   switch (o) {
-    case TextOption::Size:
-      return kSizeNames;
-    case TextOption::Weight:
-      return kWeightNames;
     case TextOption::Spacing:
       return kSpacingNames;
-    case TextOption::Rendering:
-      return kRenderingNames;
   }
-  return kSizeNames;
+  return kSpacingNames;
 }
 
 const char* textOptionChoiceName(TextOption o, int i) {
@@ -86,45 +69,25 @@ const char* textOptionChoiceName(TextOption o, int i) {
   return textOptionChoiceNames(o)[i];
 }
 
-LabelStyle LabelStyle::defaults() {
-  return {LabelSize::Px20, LabelWeight::Medium, LabelSpacing::Normal, LabelRendering::Standard};
-}
+LabelStyle LabelStyle::defaults() { return {LabelSpacing::Normal}; }
 
 int LabelStyle::get(TextOption o) const {
   switch (o) {
-    case TextOption::Size:
-      return static_cast<int>(size);
-    case TextOption::Weight:
-      return static_cast<int>(weight);
     case TextOption::Spacing:
       return static_cast<int>(spacing);
-    case TextOption::Rendering:
-      return static_cast<int>(rendering);
   }
   return 0;
 }
 
 void LabelStyle::set(TextOption o, int choice) {
-  const auto v = static_cast<uint8_t>(choice);
   switch (o) {
-    case TextOption::Size:
-      size = static_cast<LabelSize>(v);
-      break;
-    case TextOption::Weight:
-      weight = static_cast<LabelWeight>(v);
-      break;
     case TextOption::Spacing:
-      spacing = static_cast<LabelSpacing>(v);
-      break;
-    case TextOption::Rendering:
-      rendering = static_cast<LabelRendering>(v);
+      spacing = static_cast<LabelSpacing>(choice);
       break;
   }
 }
 
-bool LabelStyle::operator==(const LabelStyle& o) const {
-  return size == o.size && weight == o.weight && spacing == o.spacing && rendering == o.rendering;
-}
+bool LabelStyle::operator==(const LabelStyle& o) const { return spacing == o.spacing; }
 
 const char* buttonActionName(ButtonAction a) {
   switch (a) {
@@ -284,7 +247,10 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   for (int b = 0; b < 8; ++b) out[i++] = static_cast<uint8_t>(clock >> (8 * b));
   out[i++] = s.autoSleepMinutes;
   for (int c = 0; c < kControlCount; ++c) out[i++] = static_cast<uint8_t>(s.buttons[c]);
-  for (int o = 0; o < kTextOptionCount; ++o) out[i++] = static_cast<uint8_t>(s.labels.get(static_cast<TextOption>(o)));
+  out[i++] = kOldSizeWritten;
+  out[i++] = kOldWeightWritten;
+  out[i++] = static_cast<uint8_t>(s.labels.spacing);
+  out[i++] = kOldRenderingWritten;
   out[i++] = s.showLowercase ? 1 : 0;
   out[i++] = s.barSlots;
   out[i++] = static_cast<uint8_t>(s.keyboardLayout);
@@ -371,11 +337,12 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     swapIntoBar(s.buttons, old[2]);
   }
   if (!v1) {
-    for (int o = 0; o < kTextOptionCount; ++o) {
-      const auto opt = static_cast<TextOption>(o);
-      if (in[i] >= textOptionChoiceCount(opt)) return false;
-      s.labels.set(opt, in[i++]);
-    }
+    // Size, weight, spacing, rendering: only spacing is kept.
+    if (in[i] >= kOldSizeCount || in[i + 1] >= kOldWeightCount ||
+        in[i + 2] >= textOptionChoiceCount(TextOption::Spacing) || in[i + 3] >= kOldRenderingCount)
+      return false;
+    s.labels.spacing = static_cast<LabelSpacing>(in[i + 2]);
+    i += kLabelStyleBytes;
   }
   if (v4 || v5) {
     if (in[i] > 1) return false;
@@ -413,7 +380,9 @@ namespace {
 constexpr const char* kControlKeys[kControlCount] = {"left-button", "right-button", "bar-slot-1",
                                                      "bar-slot-2",  "bar-slot-3",   "bar-slot-4",
                                                      "bar-slot-5",  "bar-slot-6",   "bottom-button"};
-constexpr const char* kTextKeys[kTextOptionCount] = {"label-size", "label-weight", "label-spacing", "label-rendering"};
+// A settings.txt from before 2026-12-01 also has label-size, label-weight
+// and label-rendering lines; they name nothing now and are skipped.
+constexpr const char* kTextKeys[kTextOptionCount] = {"label-spacing"};
 
 }  // namespace
 

@@ -23,7 +23,8 @@ The screens are written by the host tests as `ui-mono-clock*.png`,
 
 - **The face** is the sleep screen's, under Clock's title tab: the time in
   Set Time's 120 px digits with am or pm on its baseline, and the date
-  152 px below the time's top in Inter Medium 28, "Sunday, 29 November
+  152 px below the time's top in Standard (Inter Medium 28 until
+  2026-12-01), "Sunday, 29 November
   2026". The block is centered across the area and between the title row
   and the area's bottom, or the keyboard's rule when the keyboard is open.
   Turned it is centered in the area beside the bar.
