@@ -1,0 +1,10 @@
+# Timer as it first opens, at 5:00 (docs/timer.md). Run by x4sim-gray, for
+# the comparison with the host test's render. ui-timer is Mono only (its
+# last minute's refresh each second leaves Gray4's blocking refreshes no
+# gap for the Home press).
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:399,640
+0:WAIT:^ui: timer open state=idle duration=300
+0:WAIT:^ui: shown screen=timer page=1/1 overlay=none .*n=3
+0:SHOT:timer.png
+0:QUIT

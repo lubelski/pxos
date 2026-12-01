@@ -78,7 +78,7 @@ const AppPrefsSpec kPrefsState = {"prefs", nullptr, 1, kPrefsStateList, 2, AppPr
 // New apps go at the end, so an app's place (its bit in
 // takeAppPrefsChanged()) stays the same.
 const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
-                                              &kCalcState};
+                                              &kCalcState, &kTimerState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -271,7 +271,7 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "set_date",      "alert",          "confirm_delete", "confirm_restart",
                                          "busy",          "confirm_import", "confirm_restore", "app_prefs",
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
-                                         "category_question", "memo_details",  "calc_tape"};
+                                         "category_question", "memo_details",  "calc_tape",  "timer_done"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -516,6 +516,7 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   tasksPrefs_ = appPrefs_.find(kTasksPrefs.app);
   tasksState_ = appPrefs_.find(kTasksState.app, AppPrefsKind::Unsaved);
   calcState_ = appPrefs_.find(kCalcState.app, AppPrefsKind::Unsaved);
+  timerState_ = appPrefs_.find(kTimerState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   // Categories first: the collections' card forms name each record's
   // category on the card (store/categories.h).
@@ -621,6 +622,8 @@ void App::setAppPrefs(const AppPrefs& p) {
   // As loaded: nothing to save.
   changeAppPrefs(p, "boot");
   appPrefsChanged_ = 0;
+  // The timer runs wherever the person is: it is taken up at once.
+  loadTimerState();
 }
 
 uint32_t App::takeAppPrefsChanged() {
@@ -783,6 +786,13 @@ Refresh App::askForClock(const char* why) {
 
 Refresh App::openWaiting() {
   if (asleep_ || overlay_ != Overlay::None || pressedCell_ >= 0) return Refresh::None;
+  if (timerDoneWaiting_) {
+    // The timer went off while something else was open, or before a sleep.
+    timerDoneWaiting_ = false;
+    overlay_ = Overlay::TimerDone;
+    log("ui: alert open title=\"Timer\"");
+    return Refresh::Fast;
+  }
   if (clockAskWaiting_) return askForClock("clock_not_set");
   if (lowBatteryWaiting_) {
     lowBatteryWaiting_ = false;
@@ -883,6 +893,9 @@ void App::describe(char* out, size_t len) const {
       break;
     case Screen::Clock:
       std::snprintf(screen, sizeof(screen), "clock");
+      break;
+    case Screen::Timer:
+      std::snprintf(screen, sizeof(screen), "timer");
       break;
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
@@ -1110,6 +1123,8 @@ const char* App::screenTitle() const {
       return "Calc";
     case Screen::Clock:
       return "Clock";
+    case Screen::Timer:
+      return "Timer";
   }
   return "";
 }
@@ -1144,6 +1159,9 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Clock:
       count = 1;
       return kClockMenus;
+    case Screen::Timer:
+      count = 1;
+      return kAppMenus;
   }
   count = 0;
   return nullptr;
@@ -1161,6 +1179,10 @@ Refresh App::goHome() {
     log("ui: home already_launcher");
     return Refresh::None;
   }
+  // Home over the timer's alert is its OK, and clears its blinks with a
+  // full refresh.
+  const bool timerDismissed = overlay_ == Overlay::TimerDone;
+  if (timerDismissed) dismissTimer("home");
   leaveMemo();
   if (leavingApp) saveAppState("home");
   leaveSnapshots();
@@ -1176,7 +1198,7 @@ Refresh App::goHome() {
   pressedCell_ = -1;
   log("ui: home");
   // Leaving an app clears the panel; closing an overlay on the launcher is a close.
-  return leavingApp ? fullRefresh() : closeRefresh();
+  return leavingApp || timerDismissed ? fullRefresh() : closeRefresh();
 }
 
 Refresh App::page(int delta) {
@@ -1285,6 +1307,8 @@ Refresh App::openApp(AppId id) {
     case AppId::Clock:
       screen_ = Screen::Clock;
       return Refresh::Fast;
+    case AppId::Timer:
+      return openTimer();
     case AppId::Prefs:
       // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
@@ -1432,6 +1456,9 @@ Refresh App::openAlert(const char* title, const char* headline, const char* body
 Refresh App::closeOverlay(const char* why) {
   log("ui: close overlay=%s why=%s", kOverlayNames[static_cast<int>(overlay_)], why);
   if (overlay_ == Overlay::SetTime || overlay_ == Overlay::SetDate) settingClock_ = false;
+  // The timer's alert closed by anything but its OK (a sleep) opens again
+  // once the screen is free.
+  if (overlay_ == Overlay::TimerDone && timer_.state() == TimerState::Done) timerDoneWaiting_ = true;
   if (catKbOpened_) {
     // The keyboard the name dialog opened closes with it.
     catKbOpened_ = false;
@@ -1945,6 +1972,8 @@ Refresh App::tapScreen(int x, int y) {
       return tapCalc(x, y);
     case Screen::Clock:
       return Refresh::None;  // the face takes no tap: Options sets the time
+    case Screen::Timer:
+      return tapTimer(x, y);
   }
   return Refresh::None;
 }
@@ -2120,6 +2149,9 @@ Refresh App::tapOverlay(int x, int y) {
       return tapTaskDetails(x, y);
     case Overlay::CalcTape:
       return tapCalcTape(x, y);
+    case Overlay::TimerDone:
+      if (timerDoneOk().contains(x, y)) return dismissTimer("ok");
+      return Refresh::None;
     case Overlay::ConfirmPurge: {
       if (kConfirmCancel.contains(x, y)) return closeOverlay("cancel");
       if (!kConfirmAction.contains(x, y)) return Refresh::None;
@@ -2311,6 +2343,11 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   s.setShiftX(0);
   s.setShiftY(0);
   s.clearClip();
+  // The timer's blink: the whole screen inverted (docs/timer.md).
+  if (blinkInverted_) {
+    s.invert(screen);
+    redrawAll_ = true;  // the next draw is of the whole screen, the right way round
+  }
   return drawn;
 }
 
@@ -2395,6 +2432,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Clock:
       drawClock(s, now);
       break;
+    case Screen::Timer:
+      drawTimer(s);
+      break;
   }
   if (pageCount() > 1 && !inEditor())
     chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w);
@@ -2431,7 +2471,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       chrome::titleValue(s, d.c_str(), sz);
     }
   } else if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots && screen_ != Screen::Calc &&
-             screen_ != Screen::Clock) {
+             screen_ != Screen::Clock && screen_ != Screen::Timer) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -2736,6 +2776,9 @@ void App::drawOverlay(Surface& s) const {
       return;
     case Overlay::CalcTape:
       drawCalcTape(s);
+      return;
+    case Overlay::TimerDone:
+      drawTimerDone(s);
       return;
     case Overlay::ConfirmPurge: {
       char q[96];
@@ -3652,6 +3695,9 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   nowMs_ = nowMs;
   pressedCell_ = -1;
   dropImportQuestion();
+  // The blinks stop; the alert, if it is up, comes back at the wake.
+  if (blinking_) log("ui: timer blink stop why=sleep blinks=%d", blinks_);
+  blinking_ = blinkInverted_ = false;
   if (overlay_ != Overlay::None) closeOverlay("sleep");
   // Saved as Done saves it; the memo stays open, reading. A memo that
   // could not be saved keeps its alert, which shows after a light sleep.
@@ -3678,6 +3724,9 @@ Refresh App::wake(uint32_t nowMs, int64_t clockMs) {
   clockFromChip(nowMs, got, chipSeconds);
   redrawAll_ = true;
   if (!clockKnown_) askForClock("clock_not_set");
+  // The timer's alert, put away by the sleep. A timer that ends now goes
+  // off at the next tick().
+  openWaiting();
   return fullRefresh();
 }
 
@@ -3757,6 +3806,9 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
     case Screen::Clock:
       screen_ = Screen::Clock;
       break;
+    case Screen::Timer:
+      openTimer();
+      break;
   }
   closesSinceFull_ = 0;
   redrawAll_ = true;
@@ -3764,6 +3816,7 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   describe(where, sizeof(where));
   log("ui: restore %s", where);
   if (!clockKnown_) askForClock("clock_not_set");
+  openWaiting();
 }
 
 // Plain and calm: when it went to sleep, the battery, and how to wake it.
@@ -3790,6 +3843,15 @@ void App::drawSleep(Surface& s) const {
     char battery[24];
     std::snprintf(battery, sizeof(battery), "Battery %d%%", sleepBattery_);
     s.textCentered(fonts::kRegular26, 0, kScreenW, 456, battery, kBlack);
+  }
+  // A timer running wakes the device at its end; one that went off is
+  // waiting for its OK.
+  if (timer_.state() == TimerState::Running || timer_.state() == TimerState::Done) {
+    char at[16], line[48];
+    formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
+    std::snprintf(line, sizeof(line), timer_.state() == TimerState::Running ? "Timer ends at %s" : "Timer went off at %s",
+                  at);
+    s.textCentered(fonts::kRegular26, 0, kScreenW, 520, line, kBlack);
   }
   s.fill({120, 600, kScreenW - 240, 2}, kBlack);
   s.textCentered(fonts::kRegular26, 0, kScreenW, 628, "Press the power button to wake.", kBlack);

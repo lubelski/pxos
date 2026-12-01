@@ -23,6 +23,10 @@ uint8_t buttonsAt(uint32_t t);
 const std::string& flashDir();
 // --flash-unreadable: the data partition does not mount and is not blank.
 bool flashUnreadable();
+// --keep-nvs: NVS (Preferences) is kept next to --flash-dir, as
+// FLASH_DIR.nvs, for the next run. Off by default, so the scenarios
+// written before it still start every run with an empty NVS.
+bool keepNvs();
 
 // The power side's options, for sim/power_board.cpp: the gauge's level
 // (-1: no answer) and whether it holds a battery profile, the charger's

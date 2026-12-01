@@ -33,7 +33,8 @@ in the SDK and the framework, and the text says which.
   memory, the panel keeps its image with its analog circuits off, and the
   touch controller's and the card's rails are off. After an hour asleep
   (`power::kLightSleepMs`) the device moves to deep sleep, which keeps only
-  the chip's RTC memory. Only the power button wakes it from either stage.
+  the chip's RTC memory. Only the power button wakes it from either stage,
+  and a running timer at its end ([timer.md](timer.md#through-sleep)).
   Touch and the side buttons do not, so it cannot wake in a bag.
 - **Wake returns to where it was.** From light sleep the state is still in
   memory: the screen is drawn again with a full refresh. From deep sleep
@@ -156,10 +157,18 @@ to draw or refresh:
 8. Light sleep for up to an hour: a low level on GPIO3, or the timer. On
    the timer it logs `ui: sleep stage=deep` and goes on to 9. The
    battery's sleep (`cause=battery`) skips this and goes on to 9 at once.
+   With a Timer running whose wake comes before the hour, light sleep
+   ends at that wake instead (`power::planLightSleep`, logged `ui: timer
+   sleep_arm stage=light ...`), and the device wakes as from the button,
+   `cause=timer` ([timer.md](timer.md#through-sleep)).
 9. Deep sleep: unmounts the data partition, closes NVS, puts the panel's
    controller in its own deep sleep (`display.deepSleep()`), holds GPIO1
    high, sets GPIO3's pull-up in the RTC domain, arms ext1 on GPIO3 low,
-   and sleeps.
+   and sleeps. With a Timer running it also arms the chip's timer wake
+   (`esp_sleep_enable_timer_wakeup`) for a little before its end
+   (`power::timerWakeInMs`, logged `ui: timer sleep_arm stage=deep ...`),
+   except in the battery's sleep. The wake is then a boot whose wake
+   line says `cause=timer`.
 
 ## Wake
 

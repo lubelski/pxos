@@ -60,5 +60,7 @@ extern const AppPrefsSpec kTasksState;
 
 // Where Calc was left (app_calc.cpp), "as-calc": Calc::save()'s words.
 extern const AppPrefsSpec kCalcState;
+// Where the timer is (app_timer.cpp), "as-timer": Timer::save()'s words.
+extern const AppPrefsSpec kTimerState;
 
 }  // namespace ui

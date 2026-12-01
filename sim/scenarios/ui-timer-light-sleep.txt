@@ -1,0 +1,23 @@
+# Timer through light sleep (docs/timer.md): `timer 90` over serial, then
+# the power button. Light sleep is armed to end a little before the
+# timer's end (1/32 of what is left early), the device wakes on its own,
+# and the screen it slept on comes back, and the timer goes off at its end,
+# awake, a moment later.
+# Run by x4sim, with --wait-timeout-ms past 90 s.
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:SERIAL:timer 90
+0:WAIT:^ui: timer start seconds=90 .*from=serial
+700:POWER
+0:WAIT:^ui: sleep cause=button press=short .*stage=light
+0:WAIT:^ui: shown screen=sleep
+0:WAIT:^ui: timer sleep_arm stage=light left_ms=[0-9]+ wake_in_ms=[0-9]+
+0:SHOT:timer-sleep.png
+0:WAIT:^ui: timer wake stage=light after_ms=[0-9]+
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full
+0:WAIT:^ui: timer done late_ms=[0-9]+ screen=launcher
+0:WAIT:^ui: wake stage=light cause=timer
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=timer_done refresh=fast
+0:SHOT:timer-light-wake.png
+700:TAP:110,660
+0:WAIT:^ui: timer dismissed why=ok
+0:QUIT

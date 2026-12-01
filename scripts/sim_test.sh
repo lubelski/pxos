@@ -147,6 +147,10 @@ for mode in mono gray4; do
   runin $mode $bin ui-clock
   # Clock as it opens is the host test's 9:41 face, byte for byte.
   same "$mode/clock.png" "ui-$mode-clock.png"
+  # Timer as it first opens is the host test's, byte for byte. Its full
+  # case (ui-timer) runs in Mono, below.
+  runin $mode $bin ui-timer-open
+  same "$mode/timer.png" "ui-$mode-timer.png"
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-index prefs-general set-time prefs-text text-size-popup \
@@ -221,6 +225,29 @@ count mono/ui-tasks.log '^ui: store save app=tasks ' 4
 count mono/ui-calc.log '^ui: app state written app=calc key=as-calc bytes=38 ok=1$' 1
 # Clock: one minute turned, one fast refresh for it, no full one.
 count mono/ui-clock.log '^ui: clock minute ' 1
+runin mono x4sim ui-timer --wait-timeout-ms 100000
+# Timer: 24 blinks in its minute, then one for the serial timer before its
+# OK; each the light on at full (it is off in Preferences), then off.
+count mono/ui-timer.log '^ui: timer blink n=' 25
+count mono/ui-timer.err ' light cool=511 warm=512 held=0$' 25
+count mono/ui-timer.log '^ui: timer blink stop why=timeout blinks=24$' 1
+count mono/ui-timer.log '^ui: timer dismissed why=ok ' 2
+# Through light sleep: woken by the timer, a little early, and it goes off
+# awake.
+runin mono x4sim ui-timer-light-sleep --wait-timeout-ms 200000
+count mono/ui-timer-light-sleep.log '^ui: timer sleep_arm stage=light left_ms=88585 wake_in_ms=85817$' 1
+count mono/ui-timer-light-sleep.log '^ui: wake stage=light cause=timer ' 1
+# Through deep sleep: armed after the hour of light sleep, beside the
+# button; the next run is woken by it, reads the timer from as-timer (the
+# simulator keeps NVS next to --flash-dir with --keep-nvs) and it goes off in the first
+# refresh.
+rm -rf "$OUT/timer-deep/flash" "$OUT/timer-deep/flash".*
+runin timer-deep x4sim ui-timer-deep-sleep-1 --flash-dir "$OUT/timer-deep/flash" --keep-nvs --wait-timeout-ms 4000000 \
+  --max-ms 4000000
+count timer-deep/ui-timer-deep-sleep-1.err ' deep_sleep timer_wake_ms=93943 ' 1
+count timer-deep/ui-timer-deep-sleep-1.log '^ui: timer sleep_arm stage=deep left_ms=96973 wake_in_ms=93943$' 1
+runin timer-deep x4sim ui-timer-deep-sleep-2 --flash-dir "$OUT/timer-deep/flash" --keep-nvs --slept-ms 100000
+count timer-deep/ui-timer-deep-sleep-2.log '^ui: wake stage=deep cause=timer ' 1
 count mono/ui-clock.err 'quit full_refreshes=1 fast_refreshes=6 async_refreshes=7$' 1
 # Typing fast while the panel refreshes, in the background and blocking.
 runin mono x4sim ui-fast-typing

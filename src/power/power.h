@@ -26,6 +26,24 @@ constexpr uint32_t kLongPressMs = 2000;
 // How long the first stage lasts before the device moves to deep sleep.
 constexpr uint32_t kLightSleepMs = 60u * 60u * 1000u;
 
+// A running timer wakes the device at its end (docs/timer.md). The wake
+// comes from the chip's RTC timer, which runs from its internal RC
+// oscillator and drifts; the clock chip is right. So it is armed a little
+// early, 1/32 of the time left and at most kTimerWakeEarlyMaxMs, and the
+// App, woken with the chip's time, sounds the timer itself when its end
+// comes: a little awake beats a little late.
+constexpr uint32_t kTimerWakeEarlyMaxMs = 30000;
+// The ms to arm the wake with for a timer that ends `leftMs` from now: 0
+// (wake at once) for one that is due.
+uint64_t timerWakeInMs(int64_t leftMs);
+// The first stage, light sleep, ends at the hour (kLightSleepMs) or at the
+// timer's wake, whichever comes first.
+struct LightSleepPlan {
+  uint32_t ms;
+  bool forTimer;  // it ends at the timer's wake, not the hour's
+};
+LightSleepPlan planLightSleep(int64_t timerLeftMs);
+
 // Why the device went to sleep. Battery: the battery read
 // kCriticalBatteryPercent or less, not charging (BatteryWatch).
 enum class Cause : uint8_t { Button, Auto, Battery };

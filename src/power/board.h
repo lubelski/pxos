@@ -104,8 +104,11 @@ const char* wakeName(Wake w);  // "button", "timer", "other"
 // Light sleep until the power button is pressed or `ms` pass. The button
 // must be up when this is called.
 Wake lightSleep(uint32_t ms);
-// Deep sleep until the power button is pressed. The rails stay as
-// railsOff() left them. Never returns: the wake is a boot.
-[[noreturn]] void deepSleep();
+// Deep sleep until the power button is pressed, or `timerWakeMs` pass
+// when it is not 0 (a running timer's end, docs/timer.md). The rails stay
+// as railsOff() left them. Never returns: the wake is a boot.
+[[noreturn]] void deepSleep(uint64_t timerWakeMs = 0);
+// After a deep sleep: true when the timer woke it, not the button.
+bool wokeByTimer();
 
 }  // namespace power::board

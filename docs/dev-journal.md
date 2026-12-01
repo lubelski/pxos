@@ -3102,3 +3102,103 @@ Verified offline on this branch:
 
 Believed, needs the device: how much a face of big digits ghosts over an
 hour of fast refreshes, and whether anything but the digits visibly moves.
+
+## 2026-12-01: Timer (branch `opus/timer`)
+
+The launcher's Timer icon opened a placeholder. Timer is now a real app:
+a countdown set in minutes and seconds or from five presets, that keeps
+running through sleep and a restart, and when it ends wakes the device,
+shows "Timer done" over whatever is on screen, blinks the screen and
+pulses the frontlight. The owner's words: "maybe timer (blink the screen
+when it goes off kind of thing. I don't think we have audio)". No design
+round. [timer.md](timer.md) has what it does.
+
+**Decision: the end is a time on the organizer's clock.** The clock chip's
+time, kept in `as-timer` at every change (not only on leaving Timer, since
+it runs wherever the person is). A restart, a deep sleep or a light sleep
+all come back to the same end, and the timer goes off at the first
+`App::tick()` past it.
+
+**Decision: the ESP32's own timer wakes the device, armed a little early.**
+Light sleep ends at the hour or at the timer's wake, whichever is first;
+deep sleep arms `esp_sleep_enable_timer_wakeup` beside the button's ext1.
+That timer runs from the internal RC oscillator, which drifts, so the wake
+is armed 1/32 of what is left early, at most 30 s; awake, the App reads the
+clock chip and sounds the timer on time. Planned by pure functions in
+`power.h` (`timerWakeInMs`, `planLightSleep`), tested in `test_power`.
+
+**Not used: the BM8563's own alarm or timer interrupt.** FreeInk's X4 Pro
+profile has no GPIO for the chip's INT line (its sensors field has the
+address only), and nothing in the hardware journal traces it. On the M5
+PaperS3 the SDK says that line goes to a power latch, not to the ESP32.
+Until it is traced on this board there is nothing to use, and the ESP32's
+timer is the simpler path anyway.
+
+**Decision: the alert over the screen there is, asleep or awake.** The
+coordinator's default opened Timer when it woke the device; keeping one
+rule (axiom 1) was preferred, as Palm's alarms showed over any app. A menu
+or popup closes for it; a dialog keeps it waiting, while the screen blinks
+anyway.
+
+**The alert is the house alert** (icon, plain text, OK), as Categories'
+are, with a clock's hands in its circle. The first build drew it in the
+"Not implemented" box's dashed frame, which the coordinator's review found
+read as a placeholder.
+
+**Decision: the blinks.** Two inversions of 0.7 s every 5 s, each step a
+fast refresh, for a minute or until OK, then a full refresh to clear them;
+the frontlight on at full while inverted, even when it is off, and back as
+Preferences has it after (main.cpp's `applyLight()` takes the App's
+`timerLightPulse()`). Auto-sleep is held off for that minute.
+
+**Decision: the countdown moves once a minute, then each second.** With
+more than a minute left the display steps by whole minutes from the start
+(2:30, 1:30, 1:00), then every second of the last minute: never below what
+is left, never above it by a minute, one fast refresh a minute.
+
+**The simulator** models both timer wakes: light sleep ends at the time
+asked, and a deep sleep's armed wake is kept with the RTC memory, so the
+next run (with `--slept-ms` past it) boots woken by the timer. A new
+`--keep-nvs` keeps NVS beside `--flash-dir`, so that run reads `as-timer`;
+it is off unless asked, because the scenarios written before it expect an
+empty NVS at each run (`ui-memo-persist-2` reopened Memos elsewhere when it
+was always on).
+
+**Change to the sleep record's check:** screens 0 to 10 (10 is Timer). Its
+format is unchanged. **Stored formats:** nothing existing changes; new NVS
+key `as-timer` (30 bytes).
+
+**Also:** the alert box's rectangles moved from `app.cpp` to
+`app_layout.h`, for Timer's alert; `docs/simulator.md` lists the Calc,
+Clock and Timer cases.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New:
+  `test_power`'s `test_timer_wake` (the early wake, the light sleep's
+  plan); `test_ui_timer.h`: formatting and the serial command's parse; the
+  countdown, the display's minute steps, pause, resume, reset, a duration
+  of 0, the saved state across a restart (running, past its end, paused,
+  done, nothing saved, nonsense); the screen idle, set, running, paused,
+  with the keyboard, turned, in both render modes; a tick per minute;
+  going off over the launcher, inverted at once with the light on, the 24
+  blinks and 48 refreshes of the minute, the stop and its full refresh,
+  OK; over a menu, over a dialog, Home as OK; the serial start anywhere
+  and refused out of range; asleep with it running (the sleep screen's
+  line), an early wake that waits, a sleep with the alert up; a deep
+  sleep's boot with it running and with it done.
+- `./scripts/sim_test.sh`: every case passes; new `ui-timer-open` (Mono
+  and Gray4, equal to the host test's render), `ui-timer` (Mono: 25
+  blinks and 25 light pulses counted on the model's light),
+  `ui-timer-light-sleep` and `ui-timer-deep-sleep-1`, `-2`. `ui-timer`
+  does not run in Gray4: there the last minute's refresh each second,
+  blocking for 2.2 s, leaves no gap for the Home press. The default build
+  queues taps and is not affected; the limit is in timer.md.
+- `./scripts/build.sh` builds (Flash 59.1%, RAM 14.8%; Timer adds about
+  7 KB).
+- No device access was performed.
+
+Believed, needs the device: how the blinks look and ghost, whether 0.7 s
+steps keep up with the panel, how far the RC timer drifts over a long
+sleep, and that `esp_sleep_enable_timer_wakeup` beside ext1 wakes the X4
+Pro from deep sleep as ESP-IDF documents.

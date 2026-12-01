@@ -13,10 +13,10 @@ namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'S', 'L'};
 constexpr uint8_t kVersion = 2;
-// App screens (ui::ResumeState, 0 to 9) and Preferences panels (ui::App's
+// App screens (ui::ResumeState, 0 to 10) and Preferences panels (ui::App's
 // enums: General, Buttons, Text, Storage, Keyboard, Light), and
 // ui::kAppCount.
-constexpr uint8_t kScreenCount = 10;
+constexpr uint8_t kScreenCount = 11;
 constexpr uint8_t kPanelCount = 6;
 // The panel byte's top bit: Preferences showed its index (ui::ResumeState).
 constexpr uint8_t kPrefsIndexBit = 0x80;
@@ -266,6 +266,19 @@ Slept sleptFor(bool chipAtSleepOk, int64_t chipAtSleep, bool chipNowOk, int64_t 
     if (chip >= 0 && chip <= 2 * timer + 120000) return {chip, "chip"};
   }
   return {timer, "timer"};
+}
+
+uint64_t timerWakeInMs(int64_t leftMs) {
+  if (leftMs <= 0) return 0;
+  const int64_t early = std::min<int64_t>(leftMs / 32, kTimerWakeEarlyMaxMs);
+  return static_cast<uint64_t>(leftMs - early);
+}
+
+LightSleepPlan planLightSleep(int64_t timerLeftMs) {
+  if (timerLeftMs < 0) return {kLightSleepMs, false};
+  const uint64_t wake = timerWakeInMs(timerLeftMs);
+  if (wake < kLightSleepMs) return {static_cast<uint32_t>(wake), true};
+  return {kLightSleepMs, false};
 }
 
 void encodeSleepRecord(const SleepRecord& r, uint8_t out[kSleepRecordBytes]) {

@@ -8,7 +8,7 @@
 //              [--wait-timeout-ms N] [--max-ms N] [--flash-dir DIR]
 //              [--flash-unreadable] [--sd-card MODE] [--card-dir DIR]
 //              [--battery N|none] [--charging] [--gauge-profile none]
-//              [--clock-chip none|unset] [--slept-ms N]
+//              [--clock-chip none|unset] [--slept-ms N] [--keep-nvs]
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
@@ -16,6 +16,8 @@
 // It also keeps the chip's RTC memory across a deep sleep: a run that
 // ends in deep sleep writes DIR/rtc-memory.bin, and the next run with the
 // same DIR boots as a wake from deep sleep, --slept-ms (default 0) later.
+// With --keep-nvs, NVS (settings, app preferences, each app's place) is
+// kept beside it too, as DIR.nvs; without it every run's NVS starts empty.
 //
 // The power side (sim/power_board.cpp): --battery sets what the gauge
 // reads (87 by default, "none" for no answer), --charging holds the
@@ -141,6 +143,7 @@ bool chargingNow = false;
 bool gaugeHasProfile = true;
 ClockChipModel clockChipKind = ClockChipModel::Set;
 uint32_t sleptMsOption = 0;
+bool keepNvsOption = false;
 // What the script has typed at the serial console, not yet read.
 std::string serialIn;
 // esp_random()'s count.
@@ -180,6 +183,7 @@ bool charging() { return chargingNow; }
 bool gaugeProfile() { return gaugeHasProfile; }
 ClockChipModel clockChip() { return clockChipKind; }
 uint32_t sleptMs() { return sleptMsOption; }
+bool keepNvs() { return keepNvsOption; }
 void advance(uint32_t ms) { clockMs += ms; }
 
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
@@ -738,6 +742,8 @@ int main(int argc, char** argv) {
       } else {
         fail(2, "--clock-chip takes none or unset");
       }
+    } else if (a == "--keep-nvs") {
+      sim::keepNvsOption = true;
     } else if (a == "--slept-ms") {
       if (!parseUint(next(), sim::sleptMsOption)) fail(2, "bad --slept-ms");
     } else if (a == "--touch-truth") {

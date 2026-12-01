@@ -49,6 +49,7 @@
 #include "storage.h"
 #include "tasks.h"
 #include "text.h"
+#include "timer.h"
 
 namespace ui {
 
@@ -199,8 +200,26 @@ class App {
   Refresh storageChanged();
   // Called on every pass of the firmware's loop: what the passing of time
   // changes on screen. Clock's face when the minute changes (Fast, or Full
-  // on the hour, docs/clock.md). None when nothing is to be drawn.
+  // on the hour, docs/clock.md); Timer's countdown, the timer going off
+  // and its blinks (docs/timer.md). None when nothing is to be drawn.
   Refresh tick(uint32_t nowMs);
+
+  // --- Timer (app_timer.cpp, docs/timer.md) ---
+  // Sets the timer to `seconds` and starts it, wherever the screen is
+  // (the serial command `timer <seconds>`). Fast when Timer is on screen
+  // with nothing over it, else None.
+  Refresh startTimer(int seconds, uint32_t nowMs, const char* from);
+  // The ms until the timer goes off, or -1 when it is not running: what
+  // the firmware arms its sleep's timer wake with.
+  int64_t timerMsLeft(uint32_t nowMs) const;
+  const Timer& timer() const { return timer_; }
+  // The timer went off and the screen is blinking (about a minute, or
+  // until OK): the firmware holds auto-sleep off.
+  bool timerAlerting() const { return blinking_; }
+  // The frontlight's pulse, in step with the blinks: on (at full
+  // brightness, whatever Preferences > Light holds) while the screen shows
+  // inverted. The firmware puts the light back when it ends.
+  bool timerLightPulse() const { return blinking_ && blinkInverted_; }
 
   // --- The clock (docs/power.md) ---
   // Takes the organizer's clock from the clock chip from now on, and
@@ -275,9 +294,10 @@ class App {
  private:
   // Snapshots: Restore's list, from Preferences > Storage. Tasks: the
   // list, its descriptions edited in place; TaskNote: a task's note, in
-  // the memo editor. Calc and Clock: docs/calc.md, docs/clock.md. The sleep record stores the
+  // the memo editor. Calc, Clock and Timer: docs/calc.md, docs/clock.md,
+  // docs/timer.md. The sleep record stores the
   // number: new ones go at the end.
-  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots, Tasks, TaskNote, Calc, Clock };
+  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots, Tasks, TaskNote, Calc, Clock, Timer };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
     None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart, Busy, ConfirmImport, ConfirmRestore,
@@ -287,7 +307,8 @@ class App {
     // dialog for New and Rename, its questions and alerts (Delete, Merge,
     // the limit, a name taken), and Memo Details.
     EditCategories, NameCategory, CategoryQuestion, MemoDetails,
-    CalcTape,  // Calc's Recent Calculations
+    CalcTape,   // Calc's Recent Calculations
+    TimerDone,  // "Timer done", over whatever screen is on show
   };
   enum class PopupKind : uint8_t {
     Category, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
@@ -747,6 +768,34 @@ class App {
   Refresh tapCalcTape(int x, int y);
   void drawCalcTape(Surface& s) const;
 
+  // --- Timer (app_timer.cpp) ---
+  struct TimerLayout {
+    int dx = 0, top = 0;
+    Rect minutes{0, 0, 0, 0}, seconds{0, 0, 0, 0}, up{0, 0, 0, 0}, down{0, 0, 0, 0};
+    Rect presets[5];
+    int presetsCaption = 0, status = 0;
+    Rect first{0, 0, 0, 0}, second{0, 0, 0, 0};  // Start / Pause / Resume, and Reset
+  };
+  TimerLayout timerLayout() const;
+  Refresh openTimer();
+  Refresh tapTimer(int x, int y);
+  void drawTimer(Surface& s) const;
+  void drawTimerDone(Surface& s) const;
+  // "Timer done": the house alert's box, in the area's coordinates, and
+  // its OK.
+  Rect timerDoneRect() const;
+  Rect timerDoneOk() const;
+  // Writes the timer's state (as-timer) at every change, not only when
+  // Timer is left: it runs wherever the person is.
+  void saveTimerState(const char* why);
+  void loadTimerState();
+  Refresh tickTimer();
+  // The end: the alert, the blinks and the light's pulse begin.
+  Refresh timerGoesOff();
+  // OK (or Home) on the alert: the timer back to its duration, the blinks
+  // over, and a full refresh to clear them.
+  Refresh dismissTimer(const char* why);
+
   // --- Clock (app_clock.cpp, docs/clock.md) ---
   void drawClock(Surface& s, const DateTime& now) const;
   // Set Time and Set Date, as Preferences > General opens them; while the
@@ -952,6 +1001,16 @@ class App {
   // Calc.
   Calc calc_;
   int calcState_ = -1;  // where Calc was left, in appPrefs_
+
+  // Timer.
+  Timer timer_;
+  int timerState_ = -1;  // as-timer, in appPrefs_
+  int timerField_ = 0;   // the field the spinners set: 0 minutes, 1 seconds
+  bool timerDoneWaiting_ = false;  // the alert waits for the screen to be free
+  bool blinking_ = false, blinkInverted_ = false;
+  uint32_t blinkStartMs_ = 0;
+  int blinks_ = 0;                 // the blinks so far, for the log
+  mutable int timerShown_ = -1;    // the seconds Timer's screen last drew
 };
 
 }  // namespace ui
