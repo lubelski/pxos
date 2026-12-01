@@ -77,6 +77,23 @@ inline void formatShortTime(const DateTime& t, char* out, size_t len) {
 inline void formatTime(const DateTime& t, char* out, size_t len) {
   std::snprintf(out, len, "%d:%02d %s", hour12(t.hour), t.minute, t.hour < 12 ? "am" : "pm");
 }
+// "Sunday", "November"; the day of the week, 0 for Sunday.
+inline const char* weekdayName(int w) {
+  static const char* const kNames[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+  return kNames[((w % 7) + 7) % 7];
+}
+inline const char* monthName(int m) {
+  static const char* const kNames[12] = {"January", "February", "March",     "April",   "May",      "June",
+                                         "July",    "August",   "September", "October", "November", "December"};
+  return kNames[(m - 1) % 12];
+}
+constexpr int weekdayOf(const DateTime& t) {
+  return static_cast<int>((daysFromCivil(t.year, t.month, t.day) % 7 + 13) % 7);  // 2000-01-01 was a Saturday
+}
+// "Sunday, 29 November 2026"
+inline void formatLongDate(const DateTime& t, char* out, size_t len) {
+  std::snprintf(out, len, "%s, %d %s %d", weekdayName(weekdayOf(t)), t.day, monthName(t.month), t.year);
+}
 // "29 Nov 26"
 inline void formatDate(const DateTime& t, char* out, size_t len) {
   std::snprintf(out, len, "%d %s %02d", t.day, monthAbbrev(t.month), t.year % 100);

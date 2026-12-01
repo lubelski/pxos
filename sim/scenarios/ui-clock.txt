@@ -1,0 +1,26 @@
+# Clock (docs/clock.md): its icon opens the face at 9:41, the minute turns
+# to 9:42 with one fast refresh and nothing else, and Options > Set Time…
+# opens Preferences' dialog. The simulator's clock starts at 9:41:00 on
+# Sunday 29 November 2026. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:399,116
+0:WAIT:^ui: open app=Clock
+0:WAIT:^ui: shown screen=clock page=1/1 overlay=none .*n=3
+0:SHOT:clock.png
+# The next minute, untouched: one fast refresh.
+40000:WAIT:^ui: clock minute 9:42 refresh=fast
+0:WAIT:^ui: shown screen=clock page=1/1 overlay=none refresh=fast n=4
+0:SHOT:clock-9-42.png
+# Options > Set Time…, then Cancel.
+700:TAP:48,760
+0:WAIT:^ui: menu open title=Options
+0:WAIT:^ui: shown screen=clock .*overlay=menu
+700:TAP:150,90
+0:WAIT:^ui: menu item="Set Time…"
+0:WAIT:^ui: dialog open name=set_time from=menu
+0:WAIT:^ui: shown screen=clock page=1/1 overlay=set_time
+0:SHOT:clock-set-time.png
+700:TAP:276,660
+0:WAIT:^ui: close overlay=set_time why=cancel
+0:WAIT:^ui: shown screen=clock page=1/1 overlay=none
+0:QUIT

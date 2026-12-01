@@ -11,7 +11,7 @@ namespace ui {
 struct ResumeState {
   // The screen, in App's order: 0 launcher, 1 memo list, 2 a memo, 3
   // Preferences, 4 a placeholder app, 5 Restore's list (restored as
-  // Preferences > Storage), 6 Tasks' list, 7 a task's note, 8 Calc. Tasks
+  // Preferences > Storage), 6 Tasks' list, 7 a task's note, 8 Calc, 9 Clock. Tasks
   // and Calc reopen from their own state (as-tasks, as-calc), saved as they
   // went to sleep.
   uint8_t screen = 0;

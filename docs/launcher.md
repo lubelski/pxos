@@ -59,7 +59,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   [memos.md](memos.md#preferences); Tasks: seven, see
   [tasks.md](tasks.md#preferences)); the placeholder apps and Restore's
   list have none, so their Options menu holds About only, and Calc's
-  holds Recent Calculations… and About ([calc.md](calc.md#menus)). Until
+  holds Recent Calculations… and About ([calc.md](calc.md#menus)), and
+  Clock's Set Time…, Set Date… and About ([clock.md](clock.md)). Until
   2026-11-30 every app's Options > Preferences opened the Preferences app.
 - **Memos** is a real app: memos to read, type, add and delete, kept in
   flash. See [memos.md](memos.md).
@@ -67,6 +68,9 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   priorities, ticks and notes. See [tasks.md](tasks.md).
 - **Calc** is a real app: a pocket calculator with a memory and Recent
   Calculations. See [calc.md](calc.md).
+- **Clock** is a real app: the time large, the weekday and the date,
+  moving on each minute; its Options menu has Set Time… and Set Date….
+  See [clock.md](clock.md).
 - **Other apps** are placeholder screens that open and go back.
 - **Keyboard** opens and closes the docked keyboard, on every screen. See
   [The keyboard on every screen](#the-keyboard-on-every-screen).
@@ -683,7 +687,8 @@ simulator only.
   the boot ask for the time and date. There is no time zone and no
   daylight saving.
 - **The time on screen updates only when the screen redraws** for another
-  reason. There is no refresh each minute.
+  reason, except on Clock's face, which redraws each minute
+  ([clock.md](clock.md)).
 - **Settings in NVS share the stock firmware's NVS partition.** The first
   save adds the `organizer` namespace there. The bring-up journal's stock
   backup will no longer match that partition byte for byte.

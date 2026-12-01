@@ -1,0 +1,101 @@
+// Clock: the time large, the weekday and the date under it, from the
+// organizer's clock (the clock chip's), redrawn as the minute changes
+// (docs/clock.md). Its Options menu opens Preferences' Set Time and Set
+// Date.
+#include <cstdio>
+
+#include "app.h"
+#include "app_layout.h"
+#include "fonts.h"
+
+namespace ui {
+
+namespace {
+
+// The face, as the sleep screen draws its time (App::drawSleepTime): the
+// time in Set Time's 120 px digits with am or pm on its baseline, and the
+// date 152 px below the time's top.
+constexpr int kDateBelow = 152;
+constexpr int kHalfGap = 12;  // between the time and am or pm
+
+int64_t minuteOf(const DateTime& t) { return toSeconds(t) / 60; }
+
+}  // namespace
+
+void App::drawClock(Surface& s, const DateTime& now) const {
+  const Size a = area();
+  const int bottom = contentBottom();
+  const Font& digits = fonts::kBold120Digits;
+  const Font& half = fonts::kSemiBold28;
+  const Font& date = fonts::kMedium28;
+  // The block, centered between the title row and the area's bottom (or the
+  // keyboard's rule).
+  const int blockH = kDateBelow + date.lineHeight;
+  const int top = chrome::kTitleH + (bottom - chrome::kTitleH - blockH) / 2;
+  if (!clockKnown_) {
+    clockFaceMinute_ = -1;
+    s.textCentered(fonts::kMedium28, 0, a.w, top + 40, "The clock is not set.", kBlack);
+    s.textCentered(fonts::kRegular20, 0, a.w, top + 90, "Options > Set Time… sets it.", kBlack);
+    return;
+  }
+  clockFaceMinute_ = minuteOf(now);
+  char time[8];
+  formatShortTime(now, time, sizeof(time));
+  const char* ampm = now.hour < 12 ? "am" : "pm";
+  const int tw = Surface::textWidth(digits, time);
+  const int w = tw + kHalfGap + Surface::textWidth(half, ampm);
+  const int x = (a.w - w) / 2;
+  const int baseline = top + digits.ascent;
+  s.text(digits, x, top, time, kBlack);
+  s.text(half, x + tw + kHalfGap, baseline - half.ascent, ampm, kBlack);
+  char line[48];
+  formatLongDate(now, line, sizeof(line));
+  s.textCentered(date, 0, a.w, top + kDateBelow, line, kBlack);
+}
+
+Refresh App::tick(uint32_t nowMs) {
+  nowMs_ = nowMs;
+  if (asleep_ || pressedCell_ >= 0) return Refresh::None;
+  // Clock's face, when the minute it shows has gone. Only the time's
+  // digits (and the device bar's) change; on the hour the date may too,
+  // and a full refresh clears what an hour of fast ones left.
+  if (screen_ == Screen::Clock && overlay_ == Overlay::None && clockKnown_ && clockFaceMinute_ >= 0) {
+    const DateTime t = now(nowMs);
+    const int64_t minute = minuteOf(t);
+    if (minute != clockFaceMinute_) {
+      clockFaceMinute_ = minute;
+      const Refresh r = t.minute == 0 ? fullRefresh() : Refresh::Fast;
+      char time[8];
+      formatShortTime(t, time, sizeof(time));
+      log("ui: clock minute %s refresh=%s", time, refreshName(r));
+      return noteRefresh(r);
+    }
+  }
+  return Refresh::None;
+}
+
+Refresh App::openSetTime(const char* from) {
+  if (!clockKnown_) return askForClock(from);
+  const DateTime t = now(nowMs_);
+  editHour_ = t.hour;
+  editMinute_ = t.minute;
+  editField_ = 1;
+  overlay_ = Overlay::SetTime;
+  log("ui: dialog open name=set_time from=%s", from);
+  return Refresh::Fast;
+}
+
+Refresh App::openSetDate(const char* from) {
+  if (!clockKnown_) return askForClock(from);
+  const DateTime t = now(nowMs_);
+  editDay_ = t.day;
+  editMonth_ = t.month;
+  editYear_ = t.year;
+  editField_ = 0;
+  dueFor_ = DueFor::None;
+  overlay_ = Overlay::SetDate;
+  log("ui: dialog open name=set_date from=%s", from);
+  return Refresh::Fast;
+}
+
+}  // namespace ui
