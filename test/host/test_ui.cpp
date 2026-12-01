@@ -6152,6 +6152,8 @@ void test_apps_reopen_after_import_and_restore() {
 
 }  // namespace
 
+#include "test_ui_tasks.h"
+
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
   test_clock();
@@ -6220,6 +6222,16 @@ int main(int argc, char** argv) {
   test_memos_preferences_turned();
   test_apps_reopen();
   test_apps_reopen_after_import_and_restore();
+  test_task_records();
+  test_task_list_order();
+  test_tasks_list_screens();
+  test_tasks_tick_priority_due();
+  test_tasks_typing_in_place();
+  test_tasks_details_and_note();
+  test_tasks_preferences();
+  test_tasks_purge();
+  test_tasks_import_restore();
+  test_tasks_reopen();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

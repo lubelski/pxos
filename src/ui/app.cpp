@@ -615,7 +615,8 @@ size_t App::draftLimit() const {
   return desc >= kTaskMaxBytes ? 0 : kTaskMaxBytes - desc;
 }
 
-int App::memoRowH() const { return memoType().rowH; }
+// The Memos list's rows, at Memos' Font whatever screen asks.
+int App::memoRowH() const { return kMemoTypes[static_cast<int>(memoFont())].rowH; }
 
 bool App::changeAppPrefs(const AppPrefs& next, const char* why) {
   // Only the organizer's own list of apps (organizerAppPrefs()).

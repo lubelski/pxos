@@ -1,0 +1,127 @@
+# Tasks (docs/tasks.md): the empty list, New with the keyboard and a
+# description typed, Return to the next new task, the Keyboard control
+# (the empty one thrown away), a tick, Details with priority 3 and
+# Tomorrow, the note from Details, Tasks Preferences' Sort by, and Home and
+# back, where it was left. The simulator's clock is Sunday 29 November
+# 2026. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: app prefs load app=tasks key=ap-tasks bytes=0 result=none
+0:WAIT:^ui: app state read app=tasks key=as-tasks bytes=0 result=none
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:285,640
+0:WAIT:^ui: app state load app=tasks task=00000000 offset=0 typing=0 note=0 list_page=1 result=list
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none .*n=3
+0:SHOT:tasks-empty.png
+# New: a row under No date, the keyboard open. "Buy stamps".
+200:TAP:80,676
+0:WAIT:^ui: task new
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none kb=letters
+700:TAP:41,618
+0:WAIT:^ui: kb shift=letters-shift
+700:TAP:287,618
+0:WAIT:^ui: kb key=B
+700:TAP:310,494
+0:WAIT:^ui: kb key=u
+700:TAP:263,494
+0:WAIT:^ui: kb key=y
+700:TAP:217,680
+0:WAIT:^ui: kb key=space
+700:TAP:99,556
+0:WAIT:^ui: kb key=s
+700:TAP:216,494
+0:WAIT:^ui: kb key=t
+700:TAP:52,556
+0:WAIT:^ui: kb key=a
+700:TAP:381,618
+0:WAIT:^ui: kb key=m
+700:TAP:451,494
+0:WAIT:^ui: kb key=p
+700:TAP:99,556
+0:WAIT:^ui: kb key=s
+0:WAIT:^ui: shown screen=tasks .*kb=letters
+0:SHOT:tasks-new-keyboard.png
+# Return: saved, and the next new task started.
+700:TAP:430,680
+0:WAIT:^ui: task saved id=0000000a bytes=10 ok=1 why=return text="Buy stamps"
+0:WAIT:^ui: task new
+0:WAIT:^ui: shown screen=tasks .*kb=letters
+# The Keyboard control: the empty new task is thrown away.
+700:TAP:144,760
+0:WAIT:^ui: keyboard close why=keyboard_button
+0:WAIT:^ui: task discarded id=new reason=empty why=keyboard
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none refresh=fast
+# The box: done.
+700:TAP:30,135
+0:WAIT:^ui: task tick id=0000000a done=1
+0:WAIT:^ui: task saved id=0000000a .*why=tick
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
+0:SHOT:tasks-ticked.png
+# Details…: priority 3, Tomorrow, OK.
+700:TAP:236,676
+0:WAIT:^ui: dialog open name=task_details id=0000000a
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
+700:TAP:330,426
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
+700:TAP:244,498
+0:WAIT:^ui: popup open kind=task_due
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=popup
+0:SHOT:tasks-details-due-list.png
+700:TAP:300,379
+0:WAIT:^ui: popup choose="Tomorrow"
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
+0:SHOT:tasks-details.png
+700:TAP:86,660
+0:WAIT:^ui: dialog ok name=task_details id=0000000a changed=1
+0:WAIT:^ui: task saved id=0000000a .*why=details
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
+# The note, from Details' Note field: empty, so it opens to be typed in.
+700:TAP:236,676
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
+700:TAP:284,556
+0:WAIT:^ui: note open id=0000000a bytes=0 from=details
+0:WAIT:^ui: shown screen=note page=1/1 overlay=none kb=letters
+700:TAP:451,494
+0:WAIT:^ui: kb key=p
+700:TAP:404,494
+0:WAIT:^ui: kb key=o
+700:TAP:99,556
+0:WAIT:^ui: kb key=s
+700:TAP:216,494
+0:WAIT:^ui: kb key=t
+0:WAIT:^ui: shown screen=note .*kb=letters
+0:SHOT:tasks-note-typing.png
+# Done: saved, back to Details.
+700:TAP:80,426
+0:WAIT:^ui: note saved id=0000000a bytes=4 ok=1
+0:WAIT:^ui: dialog open name=task_details id=0000000a
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
+700:TAP:234,660
+0:WAIT:^ui: dialog cancel name=task_details
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
+0:SHOT:tasks-list.png
+# Options > Preferences…: Tasks Preferences, Sort by Priority.
+700:TAP:48,760
+0:WAIT:^ui: shown screen=tasks .*overlay=menu
+700:TAP:338,26
+0:WAIT:^ui: menu open title=Options
+700:TAP:338,90
+0:WAIT:^ui: dialog open name=app_prefs app=tasks
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=app_prefs
+0:SHOT:tasks-prefs.png
+700:TAP:260,206
+0:WAIT:^ui: popup open kind=app_pref control=1
+700:TAP:300,267
+0:WAIT:^ui: popup choose="Priority"
+0:WAIT:^ui: shown .*overlay=app_prefs
+700:TAP:110,660
+0:WAIT:^ui: app prefs app=tasks font=Medium sort-by=Priority
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
+0:WAIT:^ui: app prefs saved app=tasks key=ap-tasks bytes=17 ok=1
+0:SHOT:tasks-by-priority.png
+# Home, and back: the list where it was, nothing to write for its place.
+700:HOME
+0:WAIT:^ui: app state save app=tasks task=00000000 .* changed=0 why=home
+0:WAIT:^ui: shown screen=launcher .*refresh=full
+1700:TAP:285,640
+0:WAIT:^ui: app state load app=tasks .* result=list
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
+0:QUIT

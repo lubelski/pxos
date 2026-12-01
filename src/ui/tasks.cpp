@@ -207,8 +207,10 @@ std::vector<TaskRow> buildTaskList(const std::vector<Task>& tasks, const Task* p
   };
   for (size_t i = 0; i < tasks.size(); ++i) consider(tasks[i], static_cast<int>(i), static_cast<int>(i));
   if (pending) consider(*pending, -1, static_cast<int>(tasks.size()));
-  std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
-    if (a.group != b.group) return a.group < b.group;
+  // The list with no headings (by priority) comes before Done.
+  const auto rank = [](TaskHeading g) { return g == TaskHeading::None ? -1 : static_cast<int>(g); };
+  std::stable_sort(items.begin(), items.end(), [&rank](const Item& a, const Item& b) {
+    if (a.group != b.group) return rank(a.group) < rank(b.group);
     if (a.t->priority != b.t->priority) return a.t->priority < b.t->priority;
     if (a.t->due != b.t->due) return dueBefore(a.t->due, b.t->due);
     return a.made < b.made;
