@@ -1,0 +1,9 @@
+id: 7c41e09b
+v: 1
+rev: 5
+hash: 7f60048094e082f8
+created: 2026-11-29T22:32:05
+modified: 2026-12-02T09:14:40
+category-number: 3
+
+Meeting notes

@@ -67,6 +67,7 @@
 #include "store/compaction.h"
 #include "store/files.h"
 #include "store/memory.h"
+#include "store/sync.h"
 #include "ui/app.h"
 #include "ui/config.h"
 #include "ui/records.h"
@@ -364,6 +365,19 @@ class FlashDataPartition : public storage::DataPartition {
 FlashDataPartition dataPartition;
 storage::DataMountResult dataMount;
 
+// How far each desktop has caught up (store/sync.h, /store/sync.txt), read
+// before anything can compact the memos, so deletions a desktop has not
+// had are held from the start.
+store::SyncMarks syncMarks(&storeFiles);
+void loadSyncMarks() {
+  if (!storeFiles.mounted) return;
+  const bool ok = syncMarks.load();
+  memos.holdDeletionsAfter(syncMarks.holdFor("memos"));
+  if (!ok || syncMarks.holdFor("memos") != store::Collection::kHoldNothing)
+    Serial.printf("ui: sync marks ok=%d memos_hold=%lu\n", ok ? 1 : 0,
+                  static_cast<unsigned long>(syncMarks.holdFor("memos")));
+}
+
 // Mounts the data partition under the policy in storage/data_mount.h: as it
 // is; or, only when every byte is 0xFF, formatted; or not at all, leaving
 // it as it was. Then makes the record store's folder.
@@ -374,6 +388,7 @@ void mountStorage() {
   if (ok && !dir) dir = LittleFS.mkdir(kStoreDir);
   storeFiles.mounted = ok && dir;
   legacyMemos.mounted = ok;
+  loadSyncMarks();
   const esp_partition_t* p = dataPartition.partition();
   Serial.printf("ui: storage mount=%s formatted=%d store_dir=%d total=%u used=%u reason=%s partition=%s offset=0x%lx "
                 "size=0x%lx\n",
@@ -668,13 +683,17 @@ void applyQueued(uint32_t now, bool ahead) {
   if (ahead) Serial.printf("ui: drawn ahead inputs=%d refresh=%s\n", n, ui::refreshName(r));
 }
 
-// Commands typed at the serial console, one per line. The one there is:
+// Commands typed at the serial console, one per line. They are:
 //   bench N   the store's measurement (store/bench.h): N scratch records,
 //             at most 2000, timed, then deleted. It blocks the screen while
 //             it saves; the card part runs in the background.
 //   timer N   starts the timer for N seconds, 1 to 5999, wherever the
 //             screen is (docs/timer.md), to try its sleep wake without
 //             touching the device.
+//   memo ...  adds, edits, deletes or lists memos (memoCommand below).
+//   sync host:port [cut=N]
+//             one sync session with a desktop (docs/sync.md); the
+//             simulator's only, for now.
 // What Preferences > Storage last showed of the card copy and the
 // backups (loop()).
 uint64_t shownStorageState = ~0ull;
@@ -727,10 +746,138 @@ void benchHeap(const char* when) {
   if (end) benchRunning = false;
 }
 
-char commandLine[48];
+// Room for a memo typed at the console ("memo add ...").
+char commandLine[600];
 size_t commandLen = 0;
 
+// A memo's text in a log line: a backslash, a quote and a line break
+// escaped, so one memo is one line.
+std::string escapedText(std::string_view t) {
+  std::string out;
+  for (char c : t) {
+    if (c == '\\' || c == '"') {
+      out += '\\';
+      out += c;
+    } else if (c == '\n') {
+      out += "\\n";
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+// The text of a console command: "\n" is a line break, "\\" a backslash.
+std::string unescapedText(std::string_view t) {
+  std::string out;
+  for (size_t i = 0; i < t.size(); ++i) {
+    if (t[i] == '\\' && i + 1 < t.size()) {
+      out += t[i + 1] == 'n' ? '\n' : t[i + 1];
+      ++i;
+    } else {
+      out += t[i];
+    }
+  }
+  return out;
+}
+
+// The memo commands, for scripted sync tests (sync-tests/): the record
+// store's memos changed and read without the screen. The Memos app sees
+// the change the next time it draws its list.
+//   memo add <text>         a new memo
+//   memo edit <id> <text>   memo <id>'s text, its category kept
+//   memo delete <id>
+//   memo list               one "ui: memo id=... rev=... text=..." line each
+void memoCommand(std::string_view rest) {
+  const size_t sp = rest.find(' ');
+  const std::string_view verb = rest.substr(0, sp);
+  const std::string_view args = sp == std::string_view::npos ? std::string_view() : rest.substr(sp + 1);
+  bool stored = false;
+  if (verb == "add") {
+    const std::string text = unescapedText(args);
+    const int i = memos.put(0, ui::kMemoRecordVersion, ui::memoTitle(text), {}, text, stored);
+    if (i < 0) {
+      Serial.printf("ui: command memo refused reason=fields\n");
+      return;
+    }
+    Serial.printf("ui: command memo add id=%08lx rev=%lu stored=%d\n", static_cast<unsigned long>(memos.at(i).id),
+                  static_cast<unsigned long>(memos.at(i).rev), stored ? 1 : 0);
+    return;
+  }
+  if (verb == "list") {
+    Serial.printf("ui: memo list count=%d\n", memos.count());
+    for (int i = 0; i < memos.count(); ++i) {
+      const store::Record& r = memos.at(i);
+      Serial.printf("ui: memo id=%08lx rev=%lu text=\"%s\"\n", static_cast<unsigned long>(r.id),
+                    static_cast<unsigned long>(r.rev), escapedText(r.body).c_str());
+    }
+    Serial.printf("ui: memo list end\n");
+    return;
+  }
+  uint32_t id = 0;
+  const std::string_view idText = args.substr(0, args.find(' '));
+  const int i = store::parseId(idText.data(), idText.size(), id) ? memos.indexOf(id) : -1;
+  if ((verb != "edit" && verb != "delete") || i < 0) {
+    Serial.printf("ui: command memo refused reason=%s\n", i < 0 ? "unknown" : "verb");
+    return;
+  }
+  if (verb == "delete") {
+    stored = memos.remove(id);
+    Serial.printf("ui: command memo delete id=%08lx stored=%d\n", static_cast<unsigned long>(id), stored ? 1 : 0);
+    return;
+  }
+  const std::string text = unescapedText(args.size() > idText.size() ? args.substr(idText.size() + 1) : "");
+  const store::Fields fields = memos.at(i).fields;
+  const int j = memos.put(id, ui::kMemoRecordVersion, ui::memoTitle(text), fields, text, stored);
+  Serial.printf("ui: command memo edit id=%08lx rev=%lu stored=%d\n", static_cast<unsigned long>(id),
+                static_cast<unsigned long>(j >= 0 ? memos.at(j).rev : 0), stored ? 1 : 0);
+}
+
+// One sync session with a desktop at "host:port" (store/sync.h), on the
+// main loop: the screen waits for it. Only the simulator has a link; the
+// device logs reason=no_link. "cut=N" stops the device's side after step
+// N, as a session cut off would, for the sync tests.
+void syncCommand(std::string_view rest) {
+  const size_t sp = rest.find(' ');
+  const std::string address(rest.substr(0, sp));
+  store::DeviceSyncOptions o;
+  o.app = "memos";
+  o.title = ui::memoTitle;
+  o.maxBody = ui::kMemoMaxBytes;
+  if (sp != std::string_view::npos) {
+    int cut = 0;
+    if (std::sscanf(std::string(rest.substr(sp + 1)).c_str(), "cut=%d", &cut) == 1) o.cutAfter = cut;
+  }
+  Serial.printf("ui: sync start address=%s app=memos cut=%d\n", address.c_str(), o.cutAfter);
+  const uint32_t storeId = storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0;
+  if (storeId == 0) {
+    Serial.printf("ui: sync failed step=0 reason=no_store\n");
+    return;
+  }
+  store::SyncLink* link = store::openSyncLink(address.c_str());
+  if (!link) {
+    Serial.printf("ui: sync failed step=0 reason=no_link\n");
+    return;
+  }
+  const uint32_t t0 = millis();
+  const store::DeviceSyncReport r = store::runDeviceSync(memos, storeId, syncMarks, *link, o);
+  store::closeSyncLink(link);
+  Serial.printf("ui: sync %s step=%d reason=%s store=%08lx desktop=%08lx since=%lu top=%lu through=%lu records=%d "
+                "deletions=%d writes=%d applied=%d refused=%d ms=%lu\n",
+                r.ok ? "done" : "failed", r.step, r.reason, static_cast<unsigned long>(storeId),
+                static_cast<unsigned long>(r.desktop), static_cast<unsigned long>(r.since),
+                static_cast<unsigned long>(r.top), static_cast<unsigned long>(r.through), r.records, r.deletions,
+                r.writes, r.applied, r.refused, static_cast<unsigned long>(millis() - t0));
+}
+
 void runCommand(const char* line) {
+  if (std::strncmp(line, "memo ", 5) == 0) {
+    memoCommand(line + 5);
+    return;
+  }
+  if (std::strncmp(line, "sync ", 5) == 0) {
+    syncCommand(line + 5);
+    return;
+  }
   int n = 0;
   char extra = 0;
   if (std::sscanf(line, "bench %d %c", &n, &extra) == 1) {

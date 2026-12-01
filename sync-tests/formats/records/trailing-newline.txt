@@ -1,0 +1,6 @@
+id: 00c0ffee
+v: 1
+rev: 3
+hash: cef0d78ad415bf4b
+
+Ends with a line break

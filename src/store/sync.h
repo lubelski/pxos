@@ -1,0 +1,140 @@
+// Sync with a desktop: the device's side of a session. Pure C++, no
+// sockets: the bytes go through a SyncLink, which the simulator makes from
+// a TCP socket (sim/sync_link.cpp) and the host tests from memory. The
+// protocol, for a person writing another implementation, is
+// docs/sync.md.
+//
+// The device stays simple. It starts the session, hands over every save
+// and deletion after the sequence number the desktop last acknowledged,
+// applies the writes the desktop sends only when the record is still at
+// the revision each names, says which applied, and keeps the desktop's
+// acknowledgement as that desktop's mark (SyncMarks, /store/sync.txt).
+// Deletions after the lowest mark are held through compaction
+// (Collection::holdDeletionsAfter), so a desktop always hears of them. The
+// desktop decides everything else.
+//
+// One session, each message a few text lines (docs/sync.md):
+//   1. device:  pxos-sync 1 hello store=<id> app=<app>
+//      desktop: pxos-sync 1 desktop=<id> since=<seq>
+//   2. device:  changes since=<seq> top=<seq> count=<n>, then each change
+//               (record bytes=<n> and its card text, or deleted id= rev=),
+//               then end
+//   3. desktop: writes count=<n>, then each write (write bytes=<n> and its
+//               card text, whose rev is the revision it expects to
+//               replace; or delete id= rev=), then end
+//   4. device:  results count=<n> through=<seq>, then each result
+//               (applied id= rev= or refused id= rev= reason=), then end
+//   5. desktop: ack through=<seq>
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "collection.h"
+#include "files.h"
+
+namespace store {
+
+constexpr int kSyncProtocolVersion = 1;
+// The mark file in the store's folder.
+constexpr const char* kSyncMarksFile = "sync.txt";
+// The longest line either side sends, and the largest record.
+constexpr size_t kSyncMaxLine = 200;
+constexpr size_t kSyncMaxRecordBytes = 64 * 1024;
+constexpr int kSyncMaxWrites = 1000;
+
+// The bytes of one session, both ways. A socket in the simulator.
+class SyncLink {
+ public:
+  virtual ~SyncLink() = default;
+  // All of it, or false.
+  virtual bool send(const uint8_t* data, size_t len) = 0;
+  // Up to `max` bytes: how many, 0 when the other side closed, -1 for an
+  // error or a timeout.
+  virtual int receive(uint8_t* buf, size_t max) = 0;
+};
+
+// The simulator's link (sim/sync_link.cpp); none on the device yet
+// (sync_link_device.cpp gives null). `address` is "host:port".
+SyncLink* openSyncLink(const char* address);
+void closeSyncLink(SyncLink* link);
+
+// How far each desktop has caught up with each app: the sequence number it
+// acknowledged last. /store/sync.txt:
+//   pxos sync
+//   desktop: 0a1b2c3d memos 17
+class SyncMarks {
+ public:
+  explicit SyncMarks(Files* files) : files_(files) {}
+  // False when the file is there and does not read: no marks then.
+  bool load();
+  // 0 when this desktop has none for the app.
+  uint32_t mark(uint32_t desktop, std::string_view app) const;
+  // Sets and writes the file. False when it did not reach flash (the mark
+  // is kept in memory).
+  bool set(uint32_t desktop, std::string_view app, uint32_t seq);
+  // The lowest mark of any desktop for the app: deletions after it are
+  // held. Collection::kHoldNothing when no desktop has one.
+  uint32_t holdFor(std::string_view app) const;
+  std::string text() const;
+
+ private:
+  struct Mark {
+    uint32_t desktop;
+    std::string app;
+    uint32_t seq;
+  };
+  Files* files_;
+  std::vector<Mark> marks_;
+};
+
+struct DeviceSyncOptions {
+  const char* app = "memos";
+  // A record's title from its body (a memo's first line).
+  std::string (*title)(std::string_view body) = nullptr;
+  // The longest body the app takes: a longer write is refused.
+  size_t maxBody = 4000;
+  // For tests: the device stops after this step (1 to 4), closing the
+  // link as a session cut off would. After 3 the writes are applied and
+  // stored but not reported. 0: none.
+  int cutAfter = 0;
+};
+
+struct DeviceSyncReport {
+  bool ok = false;
+  int step = 0;                 // the step it reached
+  const char* reason = "none";  // why it stopped: "closed", "bad_reply", "error", "not_stored", "cut", ...
+  uint32_t desktop = 0;
+  uint32_t since = 0, top = 0, through = 0;
+  int records = 0, deletions = 0;  // sent
+  int writes = 0, applied = 0, refused = 0;
+};
+
+// One session over `link`, for one collection. Logs nothing itself; the
+// caller logs the report.
+DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks, SyncLink& link,
+                               const DeviceSyncOptions& options);
+
+// A link in memory, for the host tests: `input` is what the desktop sends,
+// read as it is asked for; `output` collects what the device sends.
+class MemorySyncLink : public SyncLink {
+ public:
+  bool send(const uint8_t* data, size_t len) override {
+    output.append(reinterpret_cast<const char*>(data), len);
+    return true;
+  }
+  int receive(uint8_t* buf, size_t max) override {
+    if (pos >= input.size()) return 0;
+    const size_t n = input.size() - pos < max ? input.size() - pos : max;
+    for (size_t i = 0; i < n; ++i) buf[i] = static_cast<uint8_t>(input[pos + i]);
+    pos += n;
+    return static_cast<int>(n);
+  }
+  std::string input, output;
+  size_t pos = 0;
+};
+
+}  // namespace store

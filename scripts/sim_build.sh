@@ -17,7 +17,9 @@
 # in place of src/storage/sdmmc_card.cpp, and the board's sleep calls are a
 # model (sim/power_board.cpp) in place of src/power/board.cpp, and the card
 # copy's worker runs in the main loop (sim/card_worker.cpp) in place of
-# src/store/card_worker_esp32.cpp's task. Never talks to a device.
+# src/store/card_worker_esp32.cpp's task, and the sync link is a TCP socket
+# to this computer (sim/sync_link.cpp) in place of
+# src/store/sync_link_device.cpp's none. Never talks to a device.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -35,7 +37,7 @@ for f in sim/sim.cpp sim/littlefs.cpp sim/sdmmc_card.cpp sim/power_board.cpp src
          src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_medium.cpp src/ui/font_data_digits.cpp src/ui/gfx.cpp src/ui/icons.cpp \
          src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/power/power.cpp \
          src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp \
-         src/store/import.cpp src/store/backups.cpp src/store/categories.cpp sim/card_worker.cpp; do
+         src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/sync.cpp sim/card_worker.cpp sim/sync_link.cpp; do
   o=$OBJ/$(echo "$f" | tr / _).o
   if [ ! -f "$o" ] || [ "$f" -nt "$o" ] || [ "$0" -nt "$o" ] || [ -n "$(find sim/include src test/host -name '*.h' -newer "$o")" ]; then
     $CXX -c -o "$o" "$f"
@@ -50,7 +52,8 @@ UI="$OBJ/src_ui_app.cpp.o $OBJ/src_ui_chrome.cpp.o $OBJ/src_ui_fonts.cpp.o $OBJ/
   $OBJ/src_ui_text.cpp.o $OBJ/src_ui_keyboard.cpp.o $OBJ/sim_littlefs.cpp.o $OBJ/src_storage_data_mount.cpp.o \
   $OBJ/src_power_power.cpp.o $OBJ/sim_power_board.cpp.o $OBJ/src_store_record.cpp.o $OBJ/src_store_collection.cpp.o \
   $OBJ/src_store_card_copy.cpp.o $OBJ/src_store_bench.cpp.o $OBJ/src_store_snapshot.cpp.o \
-  $OBJ/src_store_import.cpp.o $OBJ/src_store_backups.cpp.o $OBJ/src_store_categories.cpp.o $OBJ/sim_card_worker.cpp.o"
+  $OBJ/src_store_import.cpp.o $OBJ/src_store_backups.cpp.o $OBJ/src_store_categories.cpp.o $OBJ/sim_card_worker.cpp.o \
+  $OBJ/src_store_sync.cpp.o $OBJ/sim_sync_link.cpp.o"
 
 $CXX -o "$OUT/x4sim" src/main.cpp $SHARED $UI
 $CXX -DX4_UI_RENDER_GRAY=1 -o "$OUT/x4sim-gray" src/main.cpp $SHARED $UI

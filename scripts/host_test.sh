@@ -7,7 +7,8 @@
 # Medium, whose screens go in thin/ and medium/ folders), the microSD card checks' and the data partition's mount
 # policy (test_storage), the record store's and its card copy's
 # (test_store), snapshots, Import, Restore and Eject (test_backups), record
-# categories in the store (test_categories), where the store's memory goes (test_store_memory, built
+# categories in the store (test_categories), the device's side of sync
+# with a desktop and the shared format files in sync-tests/ (test_sync), where the store's memory goes (test_store_memory, built
 # without the sanitizers since it counts operator new), the power button's and sleep's (test_power) and the storage
 # and clock probe's (test_storage_probe). With an argument, also
 # writes their screens as portrait PNGs into that folder. Never talks to a
@@ -19,7 +20,7 @@ OUT=.pio/host
 mkdir -p "$OUT"
 FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined"
 STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp
-  src/store/import.cpp src/store/backups.cpp src/store/categories.cpp"
+  src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/sync.cpp"
 c++ $FLAGS -o "$OUT/test_fontc" test/host/test_fontc.cpp
 c++ $FLAGS -o "$OUT/test_probe" test/host/test_probe.cpp src/probe/render.cpp
 c++ $FLAGS -o "$OUT/test_refresh_probe" test/host/test_refresh_probe.cpp src/refresh_probe/refresh_probe.cpp \
@@ -31,6 +32,7 @@ c++ $FLAGS -o "$OUT/test_storage" test/host/test_storage.cpp src/storage/card.cp
 c++ $FLAGS -o "$OUT/test_store" test/host/test_store.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE
 c++ $FLAGS -o "$OUT/test_backups" test/host/test_backups.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp \
   $STORE
+c++ $FLAGS -o "$OUT/test_sync" test/host/test_sync.cpp src/storage/card.cpp src/ui/records.cpp $STORE
 c++ $FLAGS -o "$OUT/test_categories" test/host/test_categories.cpp src/storage/card.cpp src/ui/records.cpp $STORE
 c++ -std=c++20 -O1 -Wall -Wextra -Werror -o "$OUT/test_store_memory" test/host/test_store_memory.cpp \
   src/storage/card.cpp src/ui/records.cpp $STORE
@@ -63,6 +65,8 @@ echo "test_store:"
 "$OUT/test_store"
 echo "test_backups:"
 "$OUT/test_backups"
+echo "test_sync:"
+"$OUT/test_sync"
 echo "test_categories:"
 "$OUT/test_categories"
 echo "test_store_memory:"

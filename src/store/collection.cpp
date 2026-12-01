@@ -18,6 +18,9 @@ constexpr uint8_t kFlagPending = 0x01;
 constexpr size_t kMaxTitle = 255;
 constexpr size_t kMaxFields = 64 * 1024;
 constexpr size_t kMaxBody = 256 * 1024;
+// The id a seq mark is written under (rewrite()). Its revision, 0, is what
+// makes it match no record, whatever the id.
+constexpr uint32_t kSeqMarkId = 0xFFFFFFFFu;
 
 void put16(std::vector<uint8_t>& o, uint32_t v) {
   o.push_back(static_cast<uint8_t>(v));
@@ -548,6 +551,114 @@ Collection::PutBack Collection::putBack(const std::vector<Incoming>& in, const s
   return res;
 }
 
+bool Collection::keepDeletion(const Record& t) const { return t.cardPending || t.seq > hold_; }
+
+std::vector<const Record*> Collection::changedAfter(uint32_t seq) const {
+  std::vector<const Record*> out;
+  for (const Record& r : live_)
+    if (r.seq > seq) out.push_back(&r);
+  for (const Record& t : gone_)
+    if (t.seq > seq) out.push_back(&t);
+  std::sort(out.begin(), out.end(), [](const Record* a, const Record* b) { return a->seq < b->seq; });
+  return out;
+}
+
+Collection::SyncWrite Collection::applySyncWrite(uint32_t id, uint32_t expectRev, uint16_t v, std::string_view title,
+                                                 const Fields& fields, std::string_view body) {
+  SyncWrite res;
+  Record* cur = id ? findAny(id) : nullptr;
+  res.rev = cur ? cur->rev : 0;
+  if (id == 0 || res.rev != expectRev) {
+    res.reason = "changed";
+    return res;
+  }
+  if (!fieldsValid(fields)) {
+    res.reason = "fields";
+    return res;
+  }
+  if (body.size() > kMaxBody) {
+    res.reason = "too_large";
+    return res;
+  }
+  int64_t now = kNoTime;
+  if (!env_.clock || !env_.clock(now)) now = kNoTime;
+  int i = indexOf(id);
+  if (i < 0) {
+    Record r;
+    r.id = id;
+    if (cur) {
+      // A deletion at the revision expected: back with its id and place.
+      r.rev = cur->rev + 1;
+      r.born = cur->born;
+      r.created = cur->created;
+      r.seq = ++seq_;
+      gone_.erase(std::find_if(gone_.begin(), gone_.end(), [&](const Record& g) { return g.id == id; }));
+    } else {
+      r.rev = 1;
+      r.born = ++seq_;
+      r.seq = r.born;
+      r.created = now;
+    }
+    const auto at = std::upper_bound(live_.begin(), live_.end(), r.born,
+                                     [](uint32_t born, const Record& x) { return born < x.born; });
+    i = static_cast<int>(live_.insert(at, std::move(r)) - live_.begin());
+  } else {
+    Record& r = live_[static_cast<size_t>(i)];
+    ++r.rev;
+    r.seq = ++seq_;
+  }
+  Record& r = live_[static_cast<size_t>(i)];
+  r.v = v;
+  r.modified = now;
+  r.title = title.substr(0, kMaxTitle);
+  r.fields = fields;
+  r.body = body;
+  r.hash = contentHash(fields, body);
+  r.deleted = false;
+  r.cardPending = true;
+  markDirty(id);
+  ++changes_;
+  res.applied = true;
+  res.rev = r.rev;
+  return res;
+}
+
+Collection::SyncWrite Collection::applySyncDelete(uint32_t id, uint32_t expectRev) {
+  SyncWrite res;
+  const int i = indexOf(id);
+  if (i < 0) {
+    // Deleted already, or never known: what the desktop asked for holds.
+    const Record* t = findAny(id);
+    res.applied = true;
+    res.rev = t ? t->rev : 0;
+    return res;
+  }
+  const Record& r = live_[static_cast<size_t>(i)];
+  if (r.rev != expectRev) {
+    res.rev = r.rev;
+    res.reason = "changed";
+    return res;
+  }
+  Record t;
+  t.id = r.id;
+  t.v = r.v;
+  t.rev = r.rev + 1;
+  t.born = r.born;
+  t.created = r.created;
+  t.seq = ++seq_;
+  int64_t now = kNoTime;
+  if (env_.clock && env_.clock(now)) t.modified = now;
+  t.deleted = true;
+  t.cardPending = true;
+  live_.erase(live_.begin() + i);
+  gone_.push_back(t);
+  markDirty(id);
+  ++changes_;
+  res.applied = true;
+  res.rev = t.rev;
+  return res;
+}
+
 Fields Collection::cardFields(const Record& r) const {
   if (!form_) return r.fields;
   Fields out;
@@ -700,15 +811,30 @@ bool Collection::rewrite(const char* why) {
   buf.reserve(kFileHeaderBytes + liveBytes_ + 1024);
   fileHeader(buf);
   Map<uint32_t, size_t> sizes;
+  uint32_t top = 0;  // the highest sequence number written
   for (const Record& r : live_) {
     encodeEntry(EntryKind::Record, r, r.seq, buf);
     sizes[r.id] = entryBytes(r);
+    top = std::max(top, r.seq);
   }
-  // A deletion whose card file is gone is forgotten here.
+  // A deletion whose card file is gone is forgotten here, unless a desktop
+  // has not had it yet (holdDeletionsAfter).
   for (const Record& t : gone_) {
-    if (!t.cardPending) continue;
+    if (!keepDeletion(t)) continue;
     encodeEntry(EntryKind::Tombstone, t, t.seq, buf);
     sizes[t.id] = entryBytes(t);
+    top = std::max(top, t.seq);
+  }
+  // The seq mark: when the entry that held the store's highest sequence
+  // number is forgotten, a card-copy mark of revision 0 (which no record
+  // has) keeps the number, so the next save does not take one a desktop
+  // has already seen. Builds before sync read it as a mark that matches
+  // nothing.
+  if (seq_ > top) {
+    Record m;
+    m.id = kSeqMarkId;
+    m.rev = 0;
+    encodeEntry(EntryKind::CardDone, m, seq_, buf);
   }
   const uint32_t t0 = nowMs();
   const bool ok = files_->replace(fileName_, buf.data(), buf.size());
@@ -718,7 +844,7 @@ bool Collection::rewrite(const char* why) {
   log("ui: store save app=%s mode=rewrite why=%s records=%d bytes=%u ms=%u ok=%d", name_.c_str(), why, count(),
       static_cast<unsigned>(buf.size()), static_cast<unsigned>(lastMs_), ok ? 1 : 0);
   if (!ok) return false;
-  gone_.erase(std::remove_if(gone_.begin(), gone_.end(), [](const Record& t) { return !t.cardPending; }),
+  gone_.erase(std::remove_if(gone_.begin(), gone_.end(), [this](const Record& t) { return !keepDeletion(t); }),
               gone_.end());
   fileBytes_ = buf.size();
   liveBytes_ = buf.size() - kFileHeaderBytes;

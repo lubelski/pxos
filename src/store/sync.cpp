@@ -1,0 +1,363 @@
+#include "sync.h"
+
+#include <cinttypes>
+#include <cstdio>
+#include <cstring>
+
+#include "record.h"
+
+namespace store {
+
+namespace {
+
+constexpr const char* kMarksFirstLine = "pxos sync";
+
+bool parseDec(std::string_view s, uint32_t& out) {
+  if (s.empty() || s.size() > 10) return false;
+  uint64_t v = 0;
+  for (char c : s) {
+    if (c < '0' || c > '9') return false;
+    v = v * 10 + static_cast<uint64_t>(c - '0');
+  }
+  if (v > 0xFFFFFFFFull) return false;
+  out = static_cast<uint32_t>(v);
+  return true;
+}
+
+// The words of a line: "changes since=3 top=9" is the verb "changes" and
+// the pairs since=3, top=9.
+struct Line {
+  std::vector<std::string_view> words;
+  bool is(std::string_view verb) const { return !words.empty() && words[0] == verb; }
+  // The value of `key=` among the words, or false.
+  bool value(std::string_view key, std::string_view& out) const {
+    for (size_t i = 1; i < words.size(); ++i) {
+      const std::string_view w = words[i];
+      if (w.size() > key.size() && w.substr(0, key.size()) == key && w[key.size()] == '=') {
+        out = w.substr(key.size() + 1);
+        return true;
+      }
+    }
+    return false;
+  }
+  bool number(std::string_view key, uint32_t& out) const {
+    std::string_view v;
+    return value(key, v) && parseDec(v, out);
+  }
+  bool id(std::string_view key, uint32_t& out) const {
+    std::string_view v;
+    return value(key, v) && parseId(v.data(), v.size(), out);
+  }
+};
+
+Line splitLine(std::string_view s) {
+  Line l;
+  size_t pos = 0;
+  while (pos < s.size()) {
+    const size_t sp = s.find(' ', pos);
+    const size_t end = sp == std::string_view::npos ? s.size() : sp;
+    if (end > pos) l.words.push_back(s.substr(pos, end - pos));
+    pos = end + 1;
+  }
+  return l;
+}
+
+// Reads lines and counted bytes from a link, through a small buffer.
+class Reader {
+ public:
+  explicit Reader(SyncLink& link) : link_(link) {}
+  // A line without its LF. False when the link closed, failed, or the line
+  // passed kSyncMaxLine.
+  bool line(std::string& out) {
+    out.clear();
+    for (;;) {
+      if (pos_ == len_ && !fill()) return false;
+      const char c = static_cast<char>(buf_[pos_++]);
+      if (c == '\n') return true;
+      if (out.size() >= kSyncMaxLine) return false;
+      out.push_back(c);
+    }
+  }
+  // Exactly `n` bytes, then the LF that ends a record.
+  bool bytes(size_t n, std::string& out) {
+    out.clear();
+    out.reserve(n);
+    while (out.size() < n) {
+      if (pos_ == len_ && !fill()) return false;
+      const size_t take = std::min(n - out.size(), len_ - pos_);
+      out.append(reinterpret_cast<const char*>(buf_ + pos_), take);
+      pos_ += take;
+    }
+    if (pos_ == len_ && !fill()) return false;
+    return buf_[pos_++] == '\n';
+  }
+  bool closed() const { return closed_; }
+
+ private:
+  bool fill() {
+    const int n = link_.receive(buf_, sizeof(buf_));
+    if (n <= 0) {
+      closed_ = n == 0;
+      return false;
+    }
+    pos_ = 0;
+    len_ = static_cast<size_t>(n);
+    return true;
+  }
+  SyncLink& link_;
+  uint8_t buf_[512];
+  size_t pos_ = 0, len_ = 0;
+  bool closed_ = false;
+};
+
+bool sendText(SyncLink& link, std::string_view s) {
+  return link.send(reinterpret_cast<const uint8_t*>(s.data()), s.size());
+}
+
+std::string idText(uint32_t id) {
+  char s[9];
+  formatId(id, s);
+  return s;
+}
+
+// One write the desktop sent, as read in step 3.
+struct Write {
+  bool remove = false;
+  uint32_t id = 0;
+  uint32_t expect = 0;
+  bool good = true;  // the card text parsed and its hash matched
+  CardRecord record;
+};
+
+}  // namespace
+
+// --- SyncMarks ----------------------------------------------------------------
+
+bool SyncMarks::load() {
+  marks_.clear();
+  if (!files_ || !files_->exists(kSyncMarksFile)) return true;
+  std::vector<uint8_t> bytes;
+  if (!files_->read(kSyncMarksFile, bytes)) return false;
+  const std::string_view text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+  size_t pos = 0;
+  bool first = true;
+  while (pos < text.size()) {
+    size_t nl = text.find('\n', pos);
+    if (nl == std::string_view::npos) nl = text.size();
+    const std::string_view line = text.substr(pos, nl - pos);
+    pos = nl + 1;
+    if (first) {
+      if (line != kMarksFirstLine) {
+        marks_.clear();
+        return false;
+      }
+      first = false;
+      continue;
+    }
+    // "desktop: 0a1b2c3d memos 17"
+    const Line l = splitLine(line);
+    uint32_t desktop = 0, seq = 0;
+    if (l.words.size() != 4 || l.words[0] != "desktop:" || !parseId(l.words[1].data(), l.words[1].size(), desktop) ||
+        !parseDec(l.words[3], seq))
+      continue;
+    marks_.push_back({desktop, std::string(l.words[2]), seq});
+  }
+  return !first;
+}
+
+uint32_t SyncMarks::mark(uint32_t desktop, std::string_view app) const {
+  for (const Mark& m : marks_)
+    if (m.desktop == desktop && m.app == app) return m.seq;
+  return 0;
+}
+
+std::string SyncMarks::text() const {
+  std::string out = kMarksFirstLine;
+  out += "\n";
+  for (const Mark& m : marks_) {
+    char line[80];
+    std::snprintf(line, sizeof(line), "desktop: %s %s %" PRIu32 "\n", idText(m.desktop).c_str(), m.app.c_str(),
+                  m.seq);
+    out += line;
+  }
+  return out;
+}
+
+bool SyncMarks::set(uint32_t desktop, std::string_view app, uint32_t seq) {
+  bool found = false;
+  for (Mark& m : marks_) {
+    if (m.desktop == desktop && m.app == app) {
+      m.seq = seq;
+      found = true;
+    }
+  }
+  if (!found) marks_.push_back({desktop, std::string(app), seq});
+  if (!files_) return true;
+  const std::string t = text();
+  return files_->replace(kSyncMarksFile, reinterpret_cast<const uint8_t*>(t.data()), t.size());
+}
+
+uint32_t SyncMarks::holdFor(std::string_view app) const {
+  uint32_t low = Collection::kHoldNothing;
+  for (const Mark& m : marks_)
+    if (m.app == app && m.seq < low) low = m.seq;
+  return low;
+}
+
+// --- The session ----------------------------------------------------------------
+
+DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks, SyncLink& link,
+                               const DeviceSyncOptions& o) {
+  DeviceSyncReport rep;
+  Reader in(link);
+  std::string line;
+  char buf[kSyncMaxLine];
+  auto fail = [&](const char* reason) {
+    rep.reason = reason;
+    return rep;
+  };
+  auto readLine = [&](Line& l) {
+    if (!in.line(line)) return false;
+    l = splitLine(line);
+    return true;
+  };
+  auto lost = [&]() { return fail(in.closed() ? "closed" : "link"); };
+
+  // 1. Which store this is; the desktop says who it is and how far it has.
+  rep.step = 1;
+  std::snprintf(buf, sizeof(buf), "pxos-sync %d hello store=%s app=%s\n", kSyncProtocolVersion,
+                idText(storeId).c_str(), o.app);
+  if (!sendText(link, buf)) return fail("link");
+  if (o.cutAfter == 1) return fail("cut");
+  Line l;
+  if (!readLine(l)) return lost();
+  if (l.is("error")) return fail("error");
+  uint32_t desktopSince = 0;
+  if (l.words.size() < 2 || l.words[0] != "pxos-sync" || l.words[1] != "1" || !l.id("desktop", rep.desktop) ||
+      !l.number("since", desktopSince))
+    return fail("bad_reply");
+
+  // 2. Every change after the lower of the two marks: the device's own for
+  // this desktop, and the desktop's (lower when it lost its state).
+  rep.step = 2;
+  const uint32_t deviceMark = marks.mark(rep.desktop, o.app);
+  rep.since = deviceMark < desktopSince ? deviceMark : desktopSince;
+  rep.top = c.seq();
+  {
+    const std::vector<const Record*> changed = c.changedAfter(rep.since);
+    std::string out;
+    std::snprintf(buf, sizeof(buf), "changes since=%" PRIu32 " top=%" PRIu32 " count=%u\n", rep.since, rep.top,
+                  static_cast<unsigned>(changed.size()));
+    out += buf;
+    for (const Record* r : changed) {
+      if (r->deleted) {
+        std::snprintf(buf, sizeof(buf), "deleted id=%s rev=%" PRIu32 "\n", idText(r->id).c_str(), r->rev);
+        out += buf;
+        ++rep.deletions;
+      } else {
+        const Text card = cardText(*r);
+        std::snprintf(buf, sizeof(buf), "record bytes=%u\n", static_cast<unsigned>(card.size()));
+        out += buf;
+        out.append(card.data(), card.size());
+        out += "\n";
+        ++rep.records;
+      }
+    }
+    out += "end\n";
+    if (!sendText(link, out)) return fail("link");
+  }
+  if (o.cutAfter == 2) return fail("cut");
+
+  // 3. The desktop's writes: read whole, then applied.
+  rep.step = 3;
+  if (!readLine(l)) return lost();
+  if (l.is("error")) return fail("error");
+  uint32_t count = 0;
+  if (!l.is("writes") || !l.number("count", count) || count > static_cast<uint32_t>(kSyncMaxWrites))
+    return fail("bad_reply");
+  std::vector<Write> writes;
+  writes.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    if (!readLine(l)) return lost();
+    Write w;
+    uint32_t bytes = 0;
+    if (l.is("delete") && l.id("id", w.id) && l.number("rev", w.expect)) {
+      w.remove = true;
+    } else if (l.is("write") && l.number("bytes", bytes) && bytes <= kSyncMaxRecordBytes) {
+      std::string text;
+      if (!in.bytes(bytes, text)) return lost();
+      w.good = parseCardRecord(reinterpret_cast<const uint8_t*>(text.data()), text.size(), w.record) &&
+               w.record.hash == w.record.contentHash;
+      w.id = w.record.id;
+      w.expect = w.record.rev;
+      if (!w.good) {
+        const CardHeader h = parseCardFile(reinterpret_cast<const uint8_t*>(text.data()), text.size());
+        if (!h.idLine) return fail("bad_reply");
+        w.id = h.id;
+      }
+    } else {
+      return fail("bad_reply");
+    }
+    writes.push_back(std::move(w));
+  }
+  if (!readLine(l) || !l.is("end")) return fail("bad_reply");
+  rep.writes = static_cast<int>(writes.size());
+
+  const uint32_t seqBefore = c.seq();
+  std::string results;
+  for (const Write& w : writes) {
+    Collection::SyncWrite r;
+    if (w.remove) {
+      r = c.applySyncDelete(w.id, w.expect);
+    } else if (!w.good || w.record.body.size() > o.maxBody) {
+      r.reason = w.good ? "too_large" : "damaged";
+      const int i = c.indexOf(w.id);
+      r.rev = i >= 0 ? c.at(i).rev : 0;
+    } else {
+      const std::string title = o.title ? o.title(w.record.body) : std::string();
+      r = c.applySyncWrite(w.id, w.expect, w.record.v, title, w.record.fields, w.record.body);
+    }
+    if (r.applied) {
+      ++rep.applied;
+      std::snprintf(buf, sizeof(buf), "applied id=%s rev=%" PRIu32 "\n", idText(w.id).c_str(), r.rev);
+    } else {
+      ++rep.refused;
+      std::snprintf(buf, sizeof(buf), "refused id=%s rev=%" PRIu32 " reason=%s\n", idText(w.id).c_str(), r.rev,
+                    r.reason);
+    }
+    results += buf;
+  }
+  // The session's writes go to flash in one write. If they did not, they
+  // stay in memory, the next save writes them, and the next session sends
+  // them back as the device's changes.
+  if (rep.applied > 0 && !c.flush()) return fail("not_stored");
+  // What the desktop will have once it reads the results: everything up to
+  // `top`, and the writes it sent, when nothing else changed in between
+  // (the session runs on the main loop, so nothing should have).
+  rep.through = seqBefore == rep.top ? c.seq() : rep.top;
+  if (o.cutAfter == 3) return fail("cut");
+
+  // 4. Which applied.
+  rep.step = 4;
+  std::snprintf(buf, sizeof(buf), "results count=%u through=%" PRIu32 "\n", static_cast<unsigned>(writes.size()),
+                rep.through);
+  std::string out = buf;
+  out += results;
+  out += "end\n";
+  if (!sendText(link, out)) return fail("link");
+  if (o.cutAfter == 4) return fail("cut");
+
+  // 5. The desktop has it all: its mark moves, and deletions it holds may
+  // be forgotten at the next compaction.
+  rep.step = 5;
+  if (!readLine(l)) return lost();
+  uint32_t through = 0;
+  if (!l.is("ack") || !l.number("through", through) || through != rep.through) return fail("bad_reply");
+  const bool markStored = marks.set(rep.desktop, o.app, through);
+  c.holdDeletionsAfter(marks.holdFor(o.app));
+  if (!markStored) return fail("mark_not_stored");
+  rep.ok = true;
+  return rep;
+}
+
+}  // namespace store
