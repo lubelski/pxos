@@ -188,8 +188,14 @@ panel's pixels (`ui-mono-font-specimen.png`) and each font at 4x
 ## Flash
 
 The six fonts take 65,954 bytes of the firmware: 50,218 bytes of 1-bit
-bitmaps and their glyph tables. Inter's glyphs took 363,145 bytes. With
-the switch, measured with `./scripts/build.sh` on 2026-12-01, the app went
-from 1,247,643 to 951,547 bytes of flash (of 2,097,152): the linker had
-already left the unused Inter out, so removing its source changed little
-more.
+bitmaps and their glyph tables. Inter's glyphs took 363,145 bytes.
+Measured with `./scripts/build.sh` on 2026-12-01:
+
+| Build | App flash (of 2,097,152) | Static RAM |
+|---|---|---|
+| Inter on every screen | 1,247,643 | 48,540 |
+| The pixel fonts, Inter still in the source (the linker had already left it out) | 951,547 | 48,540 |
+| Inter, the 4-bit format and the retired label options removed | 950,795 | 44,436 |
+
+The last step's 4 KB of RAM is the table the 4-bit text drawing kept, a
+tone for each of 16 coverage levels over each of 256 tones.

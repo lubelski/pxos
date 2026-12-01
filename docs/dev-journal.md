@@ -3386,3 +3386,30 @@ The firmware's linker already drops the unused Inter, so the app goes from
 it saves little more flash.
 
 Not run: the device. Host tests, the simulator and the firmware build only.
+
+## 2026-12-01: Inter, its generator and FreeType removed; the Text panel keeps Spacing (branch `opus/remove-outline-fonts`)
+
+The follow-up to the pixel fonts ([fonts.md](fonts.md)): Inter's glyphs
+(`src/ui/fonts.*`), `tools/fontgen.cpp` with FreeType's module list,
+`scripts/generate_fonts.sh` and the FreeType and Inter downloads it made,
+the vendored `stb_truetype.h` (used only by fontgen) and Inter's license
+file are gone. So is the 4-bit glyph format: `Font` is 1-bit only, every
+font has its fallback box, and `Surface::text` lost the coverage path and
+its 4 KB tone table.
+
+**Preferences > Text keeps Spacing only.** Size, Weight and Rendering
+chose among Inter's 27 label cuts. **Decision: keep the record's bytes.**
+The four label bytes stay in the version 7 settings record, so its size
+and version do not change and a record written by either build loads in
+the other: size, weight and rendering are written as v0.1's 20 px, Medium
+and Standard, and on reading they are checked against the ranges they had
+(a record out of them is refused, as before) and ignored. settings.txt
+writes `label-spacing` only; an older file's `label-size`, `label-weight`
+and `label-rendering` lines are skipped. The preview's launcher cells move
+up under the one row.
+
+**Flash and RAM.** The app goes from 951,547 to 950,795 bytes; the linker
+had already dropped Inter's glyphs once nothing drew them. Static RAM goes
+from 48,540 to 44,436 bytes.
+
+Not run: the device. Host tests, the simulator and the firmware build only.
