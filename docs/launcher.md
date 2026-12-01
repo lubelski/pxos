@@ -56,11 +56,14 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   Options > Preferences opens Preferences, as Palm's launcher did. An
   app's Options menu has Preferences… only when the app has preferences of
   its own, and it opens that app's dialog (Memos: Font and Sort by, see
-  [memos.md](memos.md#preferences)); the placeholder apps and Restore's
+  [memos.md](memos.md#preferences); Tasks: seven, see
+  [tasks.md](tasks.md#preferences)); the placeholder apps and Restore's
   list have none, so their Options menu holds About only. Until
   2026-11-30 every app's Options > Preferences opened the Preferences app.
 - **Memos** is a real app: memos to read, type, add and delete, kept in
   flash. See [memos.md](memos.md).
+- **Tasks** is a real app: a to-do list grouped by due date, with
+  priorities, ticks and notes. See [tasks.md](tasks.md).
 - **Other apps** are placeholder screens that open and go back.
 - **Keyboard** opens and closes the docked keyboard, on every screen. See
   [The keyboard on every screen](#the-keyboard-on-every-screen).
@@ -218,6 +221,10 @@ open-able. opening it should shift the viewport size").
     new memo with it, as Palm's Memo Pad did, in the shift and layout it
     was typed in. Shift and the layout keys work there; Delete does nothing.
   - In a memo, as before.
+  - On the Tasks list, a letter, a digit, a mark or space starts a new
+    task with it, as Palm's To Do did, and types into the description
+    being typed in place ([tasks.md](tasks.md)). In a task's note, as in a
+    memo.
   - Anywhere else (Preferences, a placeholder app) keys do nothing and the
     keyboard still shows. A menu, popup or dialog draws over it as over any
     screen, and takes taps first.
@@ -447,22 +454,24 @@ declaration gives it, with no change to the mechanism:
   Preferences… in its Options menu.
 
 The apps with preferences are listed once, in `src/ui/app.cpp`
-(`kAppPrefsSpecs`): Memos today. A second kind of spec, `Unsaved`, is for
+(`kAppPrefsSpecs`): Memos and Tasks today, a new app's specs going at
+the end so each app keeps its place. A second kind of spec, `Unsaved`, is for
 an app's state, such as where the person was, as Palm's unsaved
 preferences were: kept under `as-<app>`, never in a snapshot or a dialog,
-and harmless to lose. Memos and Preferences use it, below.
+and harmless to lose. Memos, Preferences and Tasks use it, below.
 
 ## Where each app was left
 
 Every app reopens where it was left, from the launcher or from another
 app, not only after a sleep. Each keeps an `Unsaved` record
 ([App preferences](#app-preferences)), declared in `src/ui/app.cpp`
-(`kMemosState`, `kPrefsState`):
+(`kMemosState`, `kPrefsState`) and `src/ui/app_tasks.cpp` (`kTasksState`):
 
 | App | Keeps | NVS key |
 |---|---|---|
 | Memos | The memo open, by its id, or 0 for the list; in a memo, the cursor's place if it was being typed in, else the first line shown, each as a byte offset into the text, so it survives a new wrap (another font, held another way); whether it was typed in; the list's page | `as-memos`, 26 bytes |
 | Preferences | The panel last open, and whether its index was showing | `as-prefs`, 18 bytes |
+| Tasks | The task whose description or note was open, by its id, or 0 for the list; the cursor's place, or the note's first line shown, as a byte offset; whether it was typed in; the list's page; whether it was the note ([tasks.md](tasks.md#where-tasks-was-left)) | `as-tasks`, 30 bytes |
 | The launcher | Its page, in memory and in the sleep record, as before: it is not an app | none |
 | The placeholder apps | Nothing | none |
 

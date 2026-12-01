@@ -2703,3 +2703,97 @@ Verified offline on this branch:
 
 Believed, needs the device: that reopening where left feels right rather
 than surprising, and that the NVS writes on leaving add no visible delay.
+
+## 2026-11-30: Tasks (branch `opus/tasks-app`)
+
+The launcher's Tasks icon opened a placeholder. Tasks is now a real app, a
+to-do list in the spirit of Palm's To Do List, built from page "Tasks" of
+the Figma design with the owner's decisions of 2026-11-30: layout C
+(headings by due date), descriptions that wrap, typing in place, Palm's
+due pick list with Set Date retitled Due Date, no categories yet, the
+memo editor for the note, seven preferences, completed tasks in place by
+default, and the card file as row 7 proposed. [tasks.md](tasks.md) has
+what it does.
+
+**Decision: Sort by means Due date or Priority.** Since C groups by due
+date, Sort by offers Due date (C's headings, the default) and Priority
+(one list by priority then due date, Palm's default). Ties go by the
+order made. This was the coordinator's call; building it found no better
+answer. One addition: Completed At the bottom puts done tasks under a
+Done heading in the Priority list too, so the one heading there says
+what they are.
+
+**Decision: This week is the six days after today.** The calendar week
+would be empty on a Sunday, and a weekday in the date column would name
+two dates on some days. Six days keeps "Tue" unambiguous.
+
+**Decision: the list is laid out whole, then paged.** Rows have different
+heights once descriptions wrap, and headings take 40 px, so pages are
+worked out from the rows (`App::taskLayout()`), cached until the tasks,
+the date, the preferences, the area or the text being typed change. A
+heading never ends a page alone; a page that starts inside a heading's
+tasks repeats the heading.
+
+**Decision: one source file for the screens.** `app.cpp` was 3,500 lines;
+Tasks' screens are App members in `src/ui/app_tasks.cpp`, and the layout
+both share moved to `src/ui/app_layout.h`. The note is the memo editor,
+switched by `App::inEditor()` where the code asked for a memo.
+
+**Decision: typing in place is not a line refresh.** A keypress in a
+description asks for a fast refresh, drawn whole. The line-only draw is
+the memo editor's; the panel's default line refresh is already a fast
+refresh of the whole screen, so the saving would be draw time only. A
+note, in the memo editor, keeps the line refresh.
+
+**Change to the store: an app may put a record read from the card into
+its own form** (`AppRules::normalise`, used by Import and Restore). Tasks
+uses it so a file with no header, or with bad values, becomes a task as
+Tasks writes one.
+
+**Change to Backups: `snapshotFirst()`**, a snapshot asked for on its own
+(reason `purge`), for Purge, which deletes nothing without one.
+
+**Change to the sleep record's check:** screens 0 to 7 are accepted (6 and
+7 are Tasks' list and note), where 0 to 4 were. Its format is unchanged.
+Restore's list (5) was refused before and is now restored as Preferences >
+Storage, as `App::restore()` already did.
+
+**Wording:** Import's and Restore's questions and alerts name the one app
+concerned ("memos", "tasks") and say "records" when both are, so the
+memos-only screens read as before.
+
+**Stored formats:** no existing record or setting changes. New: the
+collection file `/store/tasks.db`, NVS keys `ap-tasks` (17 bytes) and
+`as-tasks` (30 bytes), the card folder `/x4-pro-organizer/tasks/`, and
+`tasks.txt` and seven `tasks-*` lines in each snapshot. Since a
+snapshot's state hash covers every app, the first boot of this build
+takes a new snapshot even with no tasks.
+
+**Tests changed by it:** Preferences > Storage has a Tasks row, so its
+buttons moved 52 px down in `test_ui` and in `ui-backups-2` and
+`ui-restart`; Eject's log line counts two collections flushed
+(`flushed=2`); the organizer's app preferences are five specs; the
+sleep record's out-of-range screen is 8.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New in
+  `test_ui` (`test/host/test_ui_tasks.h`): the record and card file, the
+  body's two forms, Import's form; the list's order and headings for each
+  Sort by and Completed, Due only, across midnight, a month's and a
+  year's end, and the date column; the screens upright, turned, with the
+  keyboard, in both render modes; tick, priority, the due pick list and
+  Choose date; typing in place, New, Return, an empty task thrown away;
+  Details, the note from Details and from the list, Delete; Preferences
+  and their round trip through NVS and settings.txt; Purge with its
+  snapshot, and with no card; Import (a changed file and one with no
+  header) and Restore; reopening where left, through a restart, and a
+  task deleted since.
+- `./scripts/sim_test.sh`: every case passes; new `ui-tasks` in Mono and
+  Gray4, its empty list equal to the host test's render.
+- `./scripts/build.sh` builds.
+- No device access was performed.
+
+Believed, needs the device: whether wrapped rows and a row growing as it
+is typed read well on the glass; how long laying out the list takes at
+hundreds of tasks (every description is wrapped once per change).

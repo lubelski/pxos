@@ -9,7 +9,9 @@ configurable device bar and the menus every screen shares, and a
 Preferences app, built from the project's Figma design
 ([docs/launcher.md](docs/launcher.md)). Memos is the first real app: memos
 typed on a docked on-screen keyboard, with its own Preferences (Font and
-Sort by) as Palm apps had ([docs/memos.md](docs/memos.md)),
+Sort by) as Palm apps had ([docs/memos.md](docs/memos.md)), and Tasks,
+a to-do list grouped by due date with priorities, ticks and notes
+([docs/tasks.md](docs/tasks.md)), both
 kept in the record store every app will use: one file per app in the
 device's flash, and a plain-text copy of every record on the microSD card
 that any computer can read, with snapshots of the store on the card,
