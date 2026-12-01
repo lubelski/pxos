@@ -234,6 +234,9 @@ constexpr const char* kAppOptions[] = {"About"};
 // yet (Memos' Edit items are "Not implemented").
 constexpr const char* kCalcOptions[] = {"Recent Calculations…", "About"};
 constexpr chrome::Menu kCalcMenus[] = {{"Options", kCalcOptions, 2}};
+// Clock (docs/clock.md): Preferences' own Set Time and Set Date.
+constexpr const char* kClockOptions[] = {"Set Time…", "Set Date…", "About"};
+constexpr chrome::Menu kClockMenus[] = {{"Options", kClockOptions, 3}};
 constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 1}};
 
 // Popup choices.
@@ -878,6 +881,9 @@ void App::describe(char* out, size_t len) const {
     case Screen::Calc:
       std::snprintf(screen, sizeof(screen), "calc");
       break;
+    case Screen::Clock:
+      std::snprintf(screen, sizeof(screen), "clock");
+      break;
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
@@ -1102,6 +1108,8 @@ const char* App::screenTitle() const {
       return "Note";
     case Screen::Calc:
       return "Calc";
+    case Screen::Clock:
+      return "Clock";
   }
   return "";
 }
@@ -1133,6 +1141,9 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Calc:
       count = 1;
       return kCalcMenus;
+    case Screen::Clock:
+      count = 1;
+      return kClockMenus;
   }
   count = 0;
   return nullptr;
@@ -1271,6 +1282,9 @@ Refresh App::openApp(AppId id) {
       return openTasksWhereLeft();
     case AppId::Calc:
       return openCalc();
+    case AppId::Clock:
+      screen_ = Screen::Clock;
+      return Refresh::Fast;
     case AppId::Prefs:
       // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
@@ -1489,6 +1503,10 @@ Refresh App::menuItem(int menu, int item) {
     askPurge();
   } else if (std::strcmp(name, "Recent Calculations…") == 0) {
     openCalcTape();
+  } else if (std::strcmp(name, "Set Time…") == 0) {
+    openSetTime("menu");
+  } else if (std::strcmp(name, "Set Date…") == 0) {
+    openSetDate("menu");
   } else if (screen_ == Screen::Prefs && menu == 0) {
     openPrefsPanel(prefsMenuPanels_[static_cast<size_t>(item)], "menu");
   } else if (std::strcmp(name, "About") == 0) {
@@ -1925,6 +1943,8 @@ Refresh App::tapScreen(int x, int y) {
       return tapSnapshots(x, y);
     case Screen::Calc:
       return tapCalc(x, y);
+    case Screen::Clock:
+      return Refresh::None;  // the face takes no tap: Options sets the time
   }
   return Refresh::None;
 }
@@ -2372,6 +2392,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Calc:
       drawCalc(s);
       break;
+    case Screen::Clock:
+      drawClock(s, now);
+      break;
   }
   if (pageCount() > 1 && !inEditor())
     chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w);
@@ -2407,7 +2430,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       }
       chrome::titleValue(s, d.c_str(), sz);
     }
-  } else if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots && screen_ != Screen::Calc) {
+  } else if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots && screen_ != Screen::Calc &&
+             screen_ != Screen::Clock) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -3729,6 +3753,9 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       break;
     case Screen::Calc:
       openCalc();
+      break;
+    case Screen::Clock:
+      screen_ = Screen::Clock;
       break;
   }
   closesSinceFull_ = 0;

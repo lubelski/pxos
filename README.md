@@ -24,7 +24,8 @@ formats the card
 upright or turned a quarter either way, with the device bar down the side
 ([docs/orientation.md](docs/orientation.md)). Calc is a pocket
 calculator with a memory and Recent Calculations
-([docs/calc.md](docs/calc.md)). The other apps are placeholders for now. The portrait touch probe from bring-up
+([docs/calc.md](docs/calc.md)), and Clock shows the time large and
+moves on each minute ([docs/clock.md](docs/clock.md)). The other apps are placeholders for now. The portrait touch probe from bring-up
 ([docs/touch-probe.md](docs/touch-probe.md)) still builds as its own
 firmware. Both use the board profile, panel driver, and touch driver from the
 [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), vendored at a pinned

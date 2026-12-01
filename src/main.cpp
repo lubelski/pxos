@@ -1291,6 +1291,12 @@ void loop() {
     }
   }
 
+  // What the passing of time changes on screen: Clock's minute.
+  {
+    const ui::Refresh r = app->tick(now);
+    if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+  }
+
   if (!refreshing()) {
     if (refreshInFlight) {
       refreshInFlight = false;

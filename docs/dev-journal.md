@@ -3044,3 +3044,61 @@ Verified offline on this branch:
 Believed, needs the device: whether the keys are big enough and quick
 enough with one fast refresh each, and whether the display's small marks
 (M and the waiting sign) read on the glass.
+
+## 2026-12-01: Clock (branch `opus/clock`)
+
+The launcher's Clock icon opened a placeholder. Clock is now a real app:
+the time large, the weekday and the date, redrawn as the minute changes,
+with Set Time… and Set Date… in its Options menu. No design round; the
+owner left the calls to the build. [clock.md](clock.md) has what it does.
+
+**Decision: the sleep screen's face.** The time in Set Time's 120 px
+digits with am or pm, and the long date under it, as the sleep screen
+draws them, so the time looks the same awake and asleep and no new font
+was needed. "12:59" is 330 px wide at 120 px, which also fits turned
+beside the keyboard's strip.
+
+**Decision: `App::tick()`, called on every pass of the loop.** The App had
+no way to ask for a redraw on its own: every refresh followed an input or
+a reading (battery, storage). `tick()` is that way, for the passing of
+time; Timer will use it too. On Clock's face it asks for a fast refresh
+when the minute changes, and a full one on the hour. The screen is drawn
+whole; a fast refresh moves only the pixels that changed, so only the
+digits and the bar's time move (checked by the host tests on the title
+row and the date's rows).
+
+**Decision: a full refresh on the hour.** A guess at how often a face of
+big digits left up needs its ghosts cleared. It is one constant to move
+once the glass has been seen.
+
+**Not built: keeping the clock right while asleep.** A sleep screen woken
+each minute to redraw its time would cost, believed, about a second of
+the chip and the panel's waveform each minute, about 16 mAh a day, and a
+boot each minute once in deep sleep. Not clearly cheap, so it is a note in
+[clock.md](clock.md#sleep). On the charger the device does not sleep, so
+Clock is a desk clock there.
+
+**No 12/24-hour or date setting to follow:** Preferences has none. Clock
+uses the same formatting as the rest of the organizer.
+
+**Change to the sleep record's check:** screens 0 to 9 (9 is Clock). Its
+format is unchanged. **Stored formats:** nothing new, nothing changed.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New
+  (`test/host/test_ui_clock.h`): the face upright, with the menu, above the
+  keyboard, turned and with the clock not set, in both render modes; no
+  tick in the same minute, a fast one at the next and a full one on the
+  hour; the title row and the date unchanged between two minutes; no tick
+  with a menu open, on another screen or asleep; Set Time… and Set Date…
+  from the menu, and the question when the clock is not set; the sleep
+  record and a deep sleep's restore.
+- `./scripts/sim_test.sh`: every case passes; new `ui-clock` in Mono and
+  Gray4, its first screen equal to the host test's render, and the minute
+  turned with one fast refresh.
+- `./scripts/build.sh` builds (Flash 58.8%, RAM 14.8%; Clock adds about 1.6 KB).
+- No device access was performed.
+
+Believed, needs the device: how much a face of big digits ghosts over an
+hour of fast refreshes, and whether anything but the digits visibly moves.

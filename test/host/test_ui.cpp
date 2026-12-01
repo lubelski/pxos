@@ -883,6 +883,8 @@ void test_launcher_paging_and_open() {
       CHECK(q.at("screen=tasks"));
     } else if (id == AppId::Calc) {
       CHECK(q.at("screen=calc"));
+    } else if (id == AppId::Clock) {
+      CHECK(q.at("screen=clock"));
     } else {
       CHECK(q.at((std::string("screen=app:") + appName(id)).c_str()));
     }
@@ -6176,6 +6178,7 @@ void test_apps_reopen_after_import_and_restore() {
 #include "test_ui_tasks.h"
 #include "test_ui_categories.h"
 #include "test_ui_calc.h"
+#include "test_ui_clock.h"
 
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
@@ -6265,6 +6268,7 @@ int main(int argc, char** argv) {
   test_categories_import_summary();
   test_calc_arithmetic();
   test_calc_screen();
+  test_clock_app();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

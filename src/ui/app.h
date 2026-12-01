@@ -197,6 +197,10 @@ class App {
   // here. Otherwise asks for a fast refresh when the panel is on screen
   // with nothing over it, else None.
   Refresh storageChanged();
+  // Called on every pass of the firmware's loop: what the passing of time
+  // changes on screen. Clock's face when the minute changes (Fast, or Full
+  // on the hour, docs/clock.md). None when nothing is to be drawn.
+  Refresh tick(uint32_t nowMs);
 
   // --- The clock (docs/power.md) ---
   // Takes the organizer's clock from the clock chip from now on, and
@@ -271,9 +275,9 @@ class App {
  private:
   // Snapshots: Restore's list, from Preferences > Storage. Tasks: the
   // list, its descriptions edited in place; TaskNote: a task's note, in
-  // the memo editor. Calc: docs/calc.md. The sleep record stores the
+  // the memo editor. Calc and Clock: docs/calc.md, docs/clock.md. The sleep record stores the
   // number: new ones go at the end.
-  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots, Tasks, TaskNote, Calc };
+  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots, Tasks, TaskNote, Calc, Clock };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
     None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart, Busy, ConfirmImport, ConfirmRestore,
@@ -742,6 +746,16 @@ class App {
   Rect calcTapeOk() const;
   Refresh tapCalcTape(int x, int y);
   void drawCalcTape(Surface& s) const;
+
+  // --- Clock (app_clock.cpp, docs/clock.md) ---
+  void drawClock(Surface& s, const DateTime& now) const;
+  // Set Time and Set Date, as Preferences > General opens them; while the
+  // clock is not known, both in turn (askForClock).
+  Refresh openSetTime(const char* from);
+  Refresh openSetDate(const char* from);
+  // The minute Clock's face shows (minutes since 2000), or -1: the next
+  // tick() redraws when the clock's minute is another.
+  mutable int64_t clockFaceMinute_ = -1;
 
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
   // Set Time, Set Date, or both after the first start: the clock, saved
