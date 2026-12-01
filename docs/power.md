@@ -24,11 +24,30 @@ in the SDK and the framework, and the text says which.
   "Off" screen.
 - **The frontlight is off while the device sleeps**, its pins held low
   through both stages, and comes back on at the wake if it was on.
-- **The sleep screen** is drawn with a full refresh: "Asleep since", the
-  time and date it went to sleep, the battery level when the gauge answers,
-  and "Press the power button to wake." No title tab and no device bar,
-  since nothing on it answers a tap. While the clock is not set it shows
-  "Asleep" and no time.
+- **The sleep screen** is white on black, the whole screen, and drawn
+  with a full refresh. The date is the large element, since it is what a
+  glance at a sleeping device wants: the weekday in Large Bold, the day of
+  the month in Digits Large and the month and year in Large, stacked and
+  centered. Under it, small in Standard: "Asleep since 9:41 am", the
+  battery level when the gauge answers, a running timer's end or a timer
+  gone off, a rule and "Press the power button to wake." The sleep at 3%
+  says "The battery is low (3%). Memos are saved." and "Plug in the
+  charger, then press the power button." instead. No title tab and no
+  device bar, since nothing on it answers a tap. While the clock is not set
+  it shows "Asleep" in Large Bold and no date or time. The column is
+  centered down the screen, turned too, where Digits Large still fits (the
+  tightest, the sleep at 3% turned, is about 450 px of the 480, its ink
+  about 18 px from the top and bottom).
+  Until 2026-12-01 it was black on white with the time large and the date
+  in a line under it; the owner: "lock screen: we should make the date
+  big, time small. and we should do the whole thing in WOB."
+- **Its refresh.** Falling asleep draws the screen and refreshes it full
+  and blocking (`refreshPanel(true)` in `src/main.cpp`), and a wake from
+  light sleep redraws the app's screen with a full refresh
+  (`App::wake()`); a wake from deep sleep is a boot, whose first screen is
+  a full refresh too. So the change to a mostly black screen and back is
+  always a full refresh, which clears the panel's ghosting; neither had to
+  change for white on black.
 - **Two stages.** First light sleep: the chip pauses with everything in
   memory, the panel keeps its image with its analog circuits off, and the
   touch controller's and the card's rails are off. After an hour asleep

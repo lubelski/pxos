@@ -3529,3 +3529,37 @@ record holding it and starts from its defaults; settings.txt says
 `system-font: Medium`.
 
 Not run: the device. Host tests, the simulator and the firmware build only.
+
+## 2026-12-01: The sleep screen: the date large, the time small, white on black (branch `opus/sleep-screen-big-date`)
+
+The owner: "lock screen: we should make the date big, time small. and we
+should do the whole thing in WOB. no need for a figma pass, just send
+it." The time on the sleep screen was when it fell asleep, so it goes
+stale; the date is what a glance wants. [power.md](power.md) describes
+the screen.
+
+**Layout.** The weekday in Large Bold, the day of the month in Digits
+Large, the month and year in Large, stacked and centered; then, in
+Standard, "Asleep since 9:41 am", the battery, a timer's line, a rule and
+the wake hint (or the sleep at 3%'s four lines). The column is laid out
+from its lines' heights and centered down the screen, so it holds in every
+family and turned; the day is spaced by its figures' ink, not Digits
+Large's 145 px line. **Decision: Digits Large turned too.** The tallest
+column, the sleep at 3% turned, is about 450 px of 480 in Classic, so
+Digits Medium was not needed. Upright the gaps are wider (64 px before the
+small lines, 28 around the rule; 24 and 18 turned).
+
+**White on black** is the whole screen, every variant, Mono and Gray4: a
+black clear and white text and rule. **Refresh.** Unchanged and already
+full both ways: the sleep screen is drawn with a full, blocking refresh,
+and a wake from light sleep redraws with a full refresh (`App::wake()`);
+a deep-sleep wake is a boot.
+
+**Tests.** `test_sleep_screens` draws seven kinds (battery, no battery, a
+long date in the evening, the sleep at 3%, a timer running, a timer gone
+off, no clock), upright and turned, and checks each in both render modes:
+only black and white, the screen black at its edges, the lines inside a
+12 px margin and centered down it. The UI tests run it in all three
+families.
+
+Not run: the device. Host tests, the simulator and the firmware build only.

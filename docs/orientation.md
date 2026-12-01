@@ -70,7 +70,8 @@ starts after it; the area is drawn as right edge up, 80 px across.
   down the first: the Buttons panel's ten actions.
 - **Dialogs and alerts** keep their upright size and are centered in the
   area.
-- **The sleep screen** is centered on the whole 800 x 480 screen.
+- **The sleep screen** is centered on the whole 800 x 480 screen, its
+  column of lines 480 px wide, white on black as upright.
 - **The keyboard** is a strip beside the text: see
   [The keyboard strip](#the-keyboard-strip).
 

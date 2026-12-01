@@ -21,7 +21,8 @@ The screens are written by the host tests as `ui-mono-clock*.png`,
 
 ## What it does
 
-- **The face** is the sleep screen's, under Clock's title tab: the time in
+- **The face** was the sleep screen's until the sleep screen put the date
+  first (2026-12-01; [power.md](power.md)), under Clock's title tab: the time in
   Set Time's 120 px digits with am or pm on its baseline, and the date
   152 px below the time's top in Standard (Inter Medium 28 until
   2026-12-01), "Sunday, 29 November
@@ -105,8 +106,10 @@ It keeps no state of its own (no `as-clock`).
 
 - **No 12/24-hour or date setting is followed,** because Preferences has
   none; the 12-hour form is the organizer's only one.
-- **The face is the sleep screen's**, not a design of its own, so the time
-  looks the same awake and asleep.
+- **The face was the sleep screen's**, not a design of its own, so the time
+  looked the same awake and asleep. Since 2026-12-01 the sleep screen
+  shows the date large and the time small, white on black, and Clock keeps
+  its face.
 
 ## Limits
 
