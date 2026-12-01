@@ -9,13 +9,13 @@
 namespace ui {
 
 // Memos > Options > Preferences… > Font (and Tasks' Font): the text and
-// the list at each size. The line pitch is twice the font's size. Small's
-// and Large's pitches are multiples of 8 from a first line at y 80 (also
-// one), so each line's band for a line refresh starts 8 px above the
-// line's top on a multiple of 8 and is the pitch (Small) or 56 px (Large)
-// tall, holding the text, the cursor and the dotted rule. Medium is the
-// layout before the preference, unchanged: a 52 px pitch, its band from
-// the multiple of 8 at or above 4 px over the line, 56 px tall.
+// the list in each of Palm's four styles (docs/fonts.md). Standard and
+// Bold keep the layout Medium had before them: a 52 px pitch, each line's
+// band for a line refresh from the multiple of 8 at or above 4 px over the
+// line, 56 px tall. Large and Large Bold keep Large's: a 64 px pitch from
+// a first line at y 80, so each band starts 8 px above its line on a
+// multiple of 8 and is 56 px tall. A band holds the text, the cursor and
+// the dotted rule.
 struct MemoType {
   const Font* text;
   int pitch;      // line to line

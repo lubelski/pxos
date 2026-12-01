@@ -129,7 +129,7 @@ each snapshot's settings.txt as `tasks-<key>: <choice>`.
 
 | Preference | Choices (default first) | What it does |
 |---|---|---|
-| Font | Medium, Small, Large | The list's and the note's text, at Memos' three sizes. |
+| Font | Standard, Bold, Large, Large Bold | The list's and the note's text, in Memos' four styles ([fonts.md](fonts.md#memos-and-tasks-font)). Until 2026-12-01: Medium, Small, Large; a stored Small or Medium loads as Standard, Large as Large. |
 | Sort by | Due date, Priority | Due date: the headings above. Priority: one list by priority, then due date (none last), with no headings, as Palm's default. |
 | Completed | In place, At the bottom, Hidden | In place: a ticked task stays where it is. At the bottom: under a Done heading, last. Hidden: not shown. |
 | Show | All tasks, Due only | Due only: due today or before. A new task stays shown while it is typed. |
@@ -279,7 +279,7 @@ tick changes can move (At the bottom, Hidden).
   `ui: due_date`, no `ui: clock chip_write`).
 - Details…: priority, Tomorrow, OK; the Note field, type, Done back to
   Details.
-- A long description: whether wrapping reads well at Medium, and whether
+- A long description: whether wrapping reads well at Standard, and whether
   a row's height changing as it is typed is acceptable.
 - Tasks Preferences: Sort by Priority, Completed At the bottom, Show Due
   only. After a restart: `ui: app prefs load app=tasks key=ap-tasks

@@ -34,7 +34,9 @@
 // of everything before it. A preference added at the end of a spec needs
 // no new version: a shorter record loads with it at its default. A new
 // version is for a change of meaning, and an older record then loads as
-// the defaults.
+// the defaults, unless the spec has an upgrade for it (Memos' and Tasks'
+// Font, version 2: Small, Medium, Large became Standard, Bold, Large,
+// Large Bold).
 #pragma once
 
 #include <cstddef>
@@ -44,6 +46,13 @@
 
 namespace ui {
 
+// A word an older build wrote in settings.txt for a choice since renamed,
+// and the choice it now loads as ("Medium" -> Standard, Memos' Font).
+struct AppPrefAlias {
+  const char* word;
+  uint8_t choice;
+};
+
 // One preference: a choice among named values, or a number.
 struct AppPref {
   const char* key;              // "font": "<app>-font" in settings.txt; a-z, 0-9 and -
@@ -51,6 +60,8 @@ struct AppPref {
   const char* const* choices;   // the words the dialog and settings.txt show; nullptr: a number
   uint8_t count;                // 2 to kMaxAppPrefChoices (0 for a number)
   uint8_t initial;              // the default
+  const AppPrefAlias* aliases = nullptr;  // older words settings.txt may hold
+  uint8_t aliasCount = 0;
 };
 constexpr bool isNumber(const AppPref& p) { return p.choices == nullptr; }
 
@@ -58,6 +69,12 @@ enum class AppPrefsKind : uint8_t { Saved, Unsaved };
 
 constexpr int kMaxAppPrefs = 8;          // preferences in one app
 constexpr int kMaxAppPrefChoices = 16;   // choices in one preference
+
+// Brings the values of an older version's record to this version's
+// meaning, in place: `values` holds the record's values in this spec's
+// order (a value the record lacked at its default). False when the record
+// cannot be brought forward, so it loads as the defaults.
+using AppPrefsUpgrade = bool (*)(uint8_t fromVersion, uint32_t* values, int count);
 
 // One app's preferences, or its state (kind Unsaved).
 struct AppPrefsSpec {
@@ -67,6 +84,10 @@ struct AppPrefsSpec {
   const AppPref* prefs;
   uint8_t count;       // 1 to kMaxAppPrefs
   AppPrefsKind kind = AppPrefsKind::Saved;
+  // How an older version's record loads, or nullptr: it loads as the
+  // defaults. Only for a record laid out as this version's (the same
+  // values, each the same size), whose values changed meaning.
+  AppPrefsUpgrade upgrade = nullptr;
 };
 
 // The spec's key in the device's NVS: "ap-memos" for preferences,
@@ -79,7 +100,8 @@ constexpr size_t kMaxAppPrefsBytes = kAppPrefsHeaderBytes + 4 * kMaxAppPrefs + 4
 
 // How a stored record loaded.
 enum class AppPrefsLoad : uint8_t {
-  Loaded,       // as stored (a value it lacked, or one out of range, at its default)
+  Loaded,       // as stored (a value it lacked, or one out of range, at its default),
+                // or an older version's record brought forward by the spec's upgrade
   None,         // nothing stored: the defaults
   Damaged,      // too short, not ours, or a bad CRC: the defaults
   OldVersion,   // a version this build does not know: the defaults

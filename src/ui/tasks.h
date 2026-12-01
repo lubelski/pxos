@@ -94,7 +94,7 @@ enum class TaskSort : uint8_t { DueDate, Priority };
 enum class TaskCompleted : uint8_t { InPlace, AtBottom, Hidden };
 enum class TaskShow : uint8_t { All, DueOnly };
 enum TasksPref : int {
-  kTasksPrefFont = 0,       // Small, Medium, Large: the list's and the note's text (as Memos')
+  kTasksPrefFont = 0,       // Standard, Bold, Large, Large Bold: the list's and the note's text (as Memos')
   kTasksPrefSortBy = 1,     // Due date (headings), Priority (one list)
   kTasksPrefCompleted = 2,  // In place, At the bottom, Hidden
   kTasksPrefShow = 3,       // All tasks, Due only (due today or past due)

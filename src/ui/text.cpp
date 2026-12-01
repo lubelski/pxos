@@ -4,20 +4,46 @@ namespace ui {
 
 namespace {
 
-// The pen advance of one byte, in 1/64 px. The editor types ASCII; any other
-// byte draws nothing (Surface::text decodes UTF-8 and skips glyphs the font
-// lacks, so a non-ASCII byte has no width there either).
-int advance64(const Font& f, unsigned char c) {
-  if (c >= 0x80) return 0;
-  const Glyph* g = findGlyph(f, c);
+bool continuation(unsigned char c) { return (c & 0xC0) == 0x80; }
+
+// The pen advance of the byte at i, in 1/64 px, as Surface::text draws the
+// text: a character's whole advance on its first byte, nothing on the rest
+// of a UTF-8 sequence. A character the font lacks advances as its fallback
+// (the 3x fonts' empty box), or not at all in a font with none.
+int advance64(const Font& f, const std::string& text, int i) {
+  const auto c = static_cast<unsigned char>(text[static_cast<size_t>(i)]);
+  if (continuation(c)) return 0;
+  uint32_t cp = c;
+  int extra = c < 0x80 ? 0 : (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : -1;
+  if (extra < 0) {
+    cp = '?';
+  } else if (extra > 0) {
+    cp = c & (0x3F >> extra);
+    for (int k = 1; k <= extra; ++k) {
+      const size_t j = static_cast<size_t>(i + k);
+      if (j >= text.size() || !continuation(static_cast<unsigned char>(text[j]))) {
+        cp = '?';
+        break;
+      }
+      cp = (cp << 6) | (static_cast<unsigned char>(text[j]) & 0x3F);
+    }
+  }
+  const Glyph* g = drawnGlyph(f, cp);
   return g ? g->advance : 0;
 }
 
 }  // namespace
 
+int charStartBefore(const std::string& text, int offset) {
+  if (offset <= 0) return 0;
+  int i = offset - 1;
+  while (i > 0 && continuation(static_cast<unsigned char>(text[static_cast<size_t>(i)]))) --i;
+  return i;
+}
+
 int textSpanWidth(const Font& f, const std::string& text, int start, int end) {
   int pen = 0;
-  for (int i = start; i < end; ++i) pen += advance64(f, static_cast<unsigned char>(text[static_cast<size_t>(i)]));
+  for (int i = start; i < end; ++i) pen += advance64(f, text, i);
   return (pen + 32) / 64;
 }
 
@@ -33,10 +59,10 @@ void wrapText(const Font& f, const std::string& text, int width, std::vector<Tex
       const char c = text[static_cast<size_t>(i)];
       if (c == ' ') {
         lastSpace = i;  // a space may hang past the edge
-        pen += advance64(f, ' ');
+        pen += advance64(f, text, i);
         continue;
       }
-      const int a = advance64(f, static_cast<unsigned char>(c));
+      const int a = advance64(f, text, i);
       if (pen + a > limit && i > start) {
         wrapped = true;
         break;
@@ -68,9 +94,10 @@ int offsetAtX(const Font& f, const std::string& text, const TextLine& line, int 
   // belongs to the next line.
   int end = line.end;
   const int n = static_cast<int>(text.size());
-  if (end > line.start && end < n && text[static_cast<size_t>(end)] != '\n') --end;
+  if (end > line.start && end < n && text[static_cast<size_t>(end)] != '\n') end = charStartBefore(text, end);
   for (int i = line.start; i < end; ++i) {
-    const int a = advance64(f, static_cast<unsigned char>(text[static_cast<size_t>(i)]));
+    if (continuation(static_cast<unsigned char>(text[static_cast<size_t>(i)]))) continue;
+    const int a = advance64(f, text, i);
     if (x * 64 < pen + a / 2) return i;
     pen += a;
   }

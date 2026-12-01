@@ -8,7 +8,7 @@
 
 #include "app.h"
 #include "app_layout.h"
-#include "fonts.h"
+#include "palm3x_fonts.h"
 
 namespace ui {
 
@@ -64,10 +64,10 @@ std::string snippet(const std::string& text) {
 
 const AppPrefsSpec kTasksState = {"tasks", nullptr, 1, kTasksStateList, 6, AppPrefsKind::Unsaved};
 
-// A row's parts at each Font size (Medium as the design draws it): the
-// description in the Memos list's font, the priority in its numbers', the
-// date smaller. A row is rowH tall for one line of description, and
-// linePitch more for each line it wraps to.
+// A row's parts at each Font style (docs/fonts.md): the description in the
+// Memos list's font, the priority in its numbers', the date in Standard. A
+// row is rowH tall for one line of description, and linePitch (the font's
+// line) more for each line it wraps to.
 struct App::TaskType {
   const Font* text;
   const Font* number;
@@ -76,12 +76,13 @@ struct App::TaskType {
 };
 
 const App::TaskType& App::taskType() const {
-  static const TaskType kTaskTypes[3] = {
-      {&fonts::kMedium20, &fonts::kBold20Digits, &fonts::kRegular20, 48, 27, 22, 46, 74},
-      {&fonts::kMedium26, &fonts::kBold26, &fonts::kRegular20, 62, 34, 28, 56, 90},
-      {&fonts::kMedium32, &fonts::kBold32Digits, &fonts::kRegular26, 72, 42, 32, 60, 100},
+  static const TaskType kTaskTypes[kMemoFontCount] = {
+      {&fonts::kStandard, &fonts::kBold, &fonts::kStandard, 62, 33, 28, 56, 90},
+      {&fonts::kBold, &fonts::kBold, &fonts::kStandard, 62, 33, 28, 56, 90},
+      {&fonts::kLarge, &fonts::kLargeBold, &fonts::kStandard, 72, 42, 32, 60, 100},
+      {&fonts::kLargeBold, &fonts::kLargeBold, &fonts::kStandard, 72, 42, 32, 60, 100},
   };
-  return kTaskTypes[std::min<uint32_t>(taskPref(kTasksPrefFont), 2)];
+  return kTaskTypes[std::min<uint32_t>(taskPref(kTasksPrefFont), kMemoFontCount - 1)];
 }
 
 uint32_t App::taskPref(int pref) const { return tasksPrefs_ < 0 ? kTasksPrefs.prefs[pref].initial : appPrefs_.get(tasksPrefs_, pref); }
@@ -271,7 +272,7 @@ void App::drawTasks(Surface& s) const {
   for (const auto& [row, top] : placed) {
     if (row < 0 || l.rows[static_cast<size_t>(row)].heading) {
       const TaskHeading h = row < 0 ? static_cast<TaskHeading>(-1 - row) : l.rows[static_cast<size_t>(row)].group;
-      s.text(fonts::kBold20, 16, top + 4, taskHeadingName(h), kBlack);
+      s.text(fonts::kBold, 16, top + 4, taskHeadingName(h), kBlack);
       s.fill({16, top + kHeadingRule, ruleW, 2}, kBlack);
       continue;
     }
@@ -531,8 +532,11 @@ Refresh App::taskKey(const keyboard::Key& k) {
     case KeyKind::Delete:
       log("ui: kb key=del");
       if (taskCursor_ == 0) return Refresh::None;
-      d.erase(static_cast<size_t>(taskCursor_ - 1), 1);
-      --taskCursor_;
+      {
+        const int start = charStartBefore(d, taskCursor_);  // a whole UTF-8 character
+        d.erase(static_cast<size_t>(start), static_cast<size_t>(taskCursor_ - start));
+        taskCursor_ = start;
+      }
       break;
     case KeyKind::Tab:
       log("ui: kb key=tab");
@@ -733,7 +737,7 @@ void App::drawTaskDetails(Surface& s) const {
   const Rect r = taskDetailsRect();
   chrome::dialogFrame(s, r, "Task Details");
   const int labelRight = r.x + kDetailsLabelRight;
-  s.textRight(fonts::kSemiBold26, labelRight, r.y + kDetailsPriorityTop, "Priority:", kBlack);
+  s.textRight(fonts::kBold, labelRight, r.y + kDetailsPriorityTop, "Priority:", kBlack);
   for (int p = 0; p < kTaskPriorities; ++p) {
     const Rect b = taskDetailsPriority(p);
     const bool sel = detailsDraft_.priority == p + 1;
@@ -742,7 +746,7 @@ void App::drawTaskDetails(Surface& s) const {
     } else {
       s.strokeRoundRect(b.x, b.y, b.w + (p < kTaskPriorities - 1 ? 2 : 0), b.h, Corners::all(0), 2, kBlack);
     }
-    s.textCentered(fonts::kMedium26, b.x, b.w, b.y + (b.h - fonts::kMedium26.lineHeight) / 2, kPriorityNames[p],
+    s.textCentered(fonts::kStandard, b.x, b.w, b.y + (b.h - fonts::kStandard.lineHeight) / 2, kPriorityNames[p],
                    sel ? kWhite : kBlack);
   }
   char due[24] = "No date";
@@ -753,7 +757,7 @@ void App::drawTaskDetails(Surface& s) const {
   const Rect note = taskDetailsNote();
   const std::string first = detailsDraft_.note.substr(0, detailsDraft_.note.find('\n'));
   chrome::fieldRow(s, labelRight, r.y + kDetailsNoteTop, "Note:", note,
-                   fitLine(fonts::kMedium26, first, note.w - 28).c_str());
+                   fitLine(fonts::kStandard, first, note.w - 28).c_str());
   chrome::commandButton(s, taskDetailsButton(0), "OK", true);
   chrome::commandButton(s, taskDetailsButton(1), "Cancel", false);
   chrome::commandButton(s, taskDetailsButton(2), "Delete…", false);

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
-#include "fonts.h"
+#include "palm3x_fonts.h"
 #include "icons.h"
 
 namespace ui::chrome {
@@ -43,7 +43,7 @@ void listItems(Surface& s, const Rect& box, int top, const char* const* items, i
     const bool sel = i == selected;
     const int x = box.x + colW * (i / rows), r = i % rows;
     if (sel) s.fill({x + 6, top + 6 + itemH * r, colW - 12, itemH}, kBlack);
-    s.text(fonts::kMedium28, x + 24, top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
+    s.text(fonts::kStandard, x + 24, top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
   }
 }
 
@@ -54,12 +54,12 @@ constexpr int kDropdownItemsTop = kTitleH - 2;
 
 }  // namespace
 
-int titleTabWidth(const char* title) { return 18 + Surface::textWidth(fonts::kBold30, title) + 18; }
+int titleTabWidth(const char* title) { return 18 + Surface::textWidth(fonts::kBold, title) + 18; }
 
 Rect titleTab(Surface& s, const char* title, Size area) {
   const int w = titleTabWidth(title);
   s.fillRoundRect(0, 0, w, kTitleH, {0, 16, 0, 0}, kBlack);
-  s.text(fonts::kBold30, 18, 11, title, kWhite);
+  s.text(fonts::kBold, 18, 11, title, kWhite);
   s.fill({0, 52, area.w, 4}, kBlack);
   return {0, 0, w, kTitleH};
 }
@@ -67,20 +67,20 @@ Rect titleTab(Surface& s, const char* title, Size area) {
 void chevronDown(Surface& s, float x, float y) { s.fillTriangle(x, y, x + 16, y, x + 8, y + 9, kBlack); }
 
 Rect titlePickerRect(const char* value, Size area) {
-  const int textX = area.w - kPickerInset - Surface::textWidth(fonts::kSemiBold28, value);
+  const int textX = area.w - kPickerInset - Surface::textWidth(fonts::kBold, value);
   const int left = textX - 29 - 12;
   return {left, 0, area.w - left, 52};
 }
 
 Rect titlePicker(Surface& s, const char* value, Size area) {
-  const int textX = area.w - kPickerInset - Surface::textWidth(fonts::kSemiBold28, value);
+  const int textX = area.w - kPickerInset - Surface::textWidth(fonts::kBold, value);
   chevronDown(s, textX - 29, 25);
-  s.text(fonts::kSemiBold28, textX, 11, value, kBlack);
+  s.text(fonts::kBold, textX, 11, value, kBlack);
   return titlePickerRect(value, area);
 }
 
 void titleValue(Surface& s, const char* value, Size area) {
-  s.text(fonts::kSemiBold28, area.w - kPickerInset - Surface::textWidth(fonts::kSemiBold28, value), 11, value, kBlack);
+  s.text(fonts::kBold, area.w - kPickerInset - Surface::textWidth(fonts::kBold, value), 11, value, kBlack);
 }
 
 Rect deviceBarSlot(int i, int count, Orientation o) {
@@ -109,7 +109,8 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
         drawKeyboardIcon(s, cx, cy, o, state.keyboardOpen);
         break;
       case ButtonAction::Time:
-        s.textCentered(fonts::kSemiBold22, r.x, r.w, static_cast<int>(cy) - 12, time, kWhite);
+        // Standard: "12:59" in Bold (84 px) would not fit an 80 px slot.
+        s.textCentered(fonts::kStandard, r.x, r.w, static_cast<int>(cy) - 17, time, kWhite);
         break;
       case ButtonAction::Up:
         drawUpIcon(s, cx, cy);
@@ -210,42 +211,42 @@ void commandButton(Surface& s, const Rect& r, const char* label, bool primary) {
     s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kWhite);
   }
   s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kBorder, kBlack);
-  s.textCentered(fonts::kSemiBold24, r.x, r.w, r.y + 14, label, kBlack);
+  s.textCentered(fonts::kStandard, r.x, r.w, r.y + 14, label, kBlack);
 }
 
 Rect pickerRowRect(int labelRight, int top, const char* value) {
-  return {labelRight + 7, top - 12, 48 + Surface::textWidth(fonts::kMedium26, value) + 12, 56};
+  return {labelRight + 7, top - 12, 48 + Surface::textWidth(fonts::kStandard, value) + 12, 56};
 }
 
 Rect pickerRow(Surface& s, int labelRight, int top, const char* label, const char* value) {
-  s.textRight(fonts::kSemiBold26, labelRight, top, label, kBlack);
+  s.textRight(fonts::kBold, labelRight, top, label, kBlack);
   chevronDown(s, labelRight + 19, top + 13);
-  s.text(fonts::kMedium26, labelRight + 48, top, value, kBlack);
+  s.text(fonts::kStandard, labelRight + 48, top, value, kBlack);
   return pickerRowRect(labelRight, top, value);
 }
 
 void valueRow(Surface& s, int labelRight, int top, const char* label, const char* value) {
-  s.textRight(fonts::kSemiBold26, labelRight, top, label, kBlack);
-  s.text(fonts::kMedium26, labelRight + 16, top, value, kBlack);
+  s.textRight(fonts::kBold, labelRight, top, label, kBlack);
+  s.text(fonts::kStandard, labelRight + 16, top, value, kBlack);
 }
 
 void fieldRow(Surface& s, int labelRight, int top, const char* label, const Rect& field, const char* value) {
-  s.textRight(fonts::kSemiBold26, labelRight, top, label, kBlack);
+  s.textRight(fonts::kBold, labelRight, top, label, kBlack);
   s.strokeRoundRect(field.x, field.y, field.w, field.h, Corners::all(6), 3, s.gray() ? kDark : kBlack);
-  s.text(fonts::kMedium26, field.x + 16, top, value, kBlack);
+  s.text(fonts::kStandard, field.x + 16, top, value, kBlack);
 }
 
 void dialogFrame(Surface& s, const Rect& r, const char* title) {
   s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), kWhite);
   s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), 4, kBlack);
   s.fillRoundRect(r.x, r.y, r.w, 56, {10, 10, 0, 0}, kBlack);
-  s.textCentered(fonts::kBold28, r.x, r.w, r.y + 12, title, kWhite);
+  s.textCentered(fonts::kBold, r.x, r.w, r.y + 12, title, kWhite);
 }
 
 Rect menuTitleRect(const Menu* menus, int count, int i) {
   int x = 12;
   for (int k = 0; k < count; ++k) {
-    const int w = Surface::textWidth(fonts::kSemiBold28, menus[k].title) + 40;
+    const int w = Surface::textWidth(fonts::kBold, menus[k].title) + 40;
     if (k == i) return {x, 0, w, 52};
     x += w;
   }
@@ -255,7 +256,7 @@ Rect menuTitleRect(const Menu* menus, int count, int i) {
 Rect dropdownRect(const Menu* menus, int count, int open, Size area) {
   const Rect t = menuTitleRect(menus, count, open);
   const Menu& m = menus[open];
-  const int w = std::max(270, widestItem(fonts::kMedium28, m.items, m.count) + 68);
+  const int w = std::max(270, widestItem(fonts::kStandard, m.items, m.count) + 68);
   const int x = std::min(t.x, area.w - 8 - w);
   return {x, kDropdownTop, w, kDropdownItemsTop + 12 + kItemH * m.count - kDropdownTop};
 }
@@ -266,7 +267,7 @@ void menuBar(Surface& s, const Menu* menus, int count, int open, Size area) {
   for (int i = 0; i < count; ++i) {
     const Rect t = menuTitleRect(menus, count, i);
     if (i == open) s.fill(t, kBlack);
-    s.text(fonts::kSemiBold28, t.x + 20, 11, menus[i].title, i == open ? kWhite : kBlack);
+    s.text(fonts::kBold, t.x + 20, 11, menus[i].title, i == open ? kWhite : kBlack);
   }
   if (open < 0 || open >= count) return;
   const Rect d = dropdownRect(menus, count, open, area);
@@ -299,7 +300,7 @@ int popupItemHeight(int count, Size area) {
 Rect popupRect(int left, int top, const char* const* items, int count, Size area, int itemH) {
   const int rows = popupColumnRows(count, area, itemH);
   const int columns = (count + rows - 1) / rows;
-  const int w = std::max(160, widestItem(fonts::kMedium28, items, count) + 68) * columns;
+  const int w = std::max(160, widestItem(fonts::kStandard, items, count) + 68) * columns;
   const int h = 12 + itemH * rows;
   const int x = std::max(8, std::min(left, area.w - 8 - w));
   const int y = std::max(4, std::min(top, area.h - 8 - h));

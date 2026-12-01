@@ -11,7 +11,7 @@
 
 #include "app.h"
 #include "app_layout.h"
-#include "fonts.h"
+#include "palm3x_fonts.h"
 
 namespace ui {
 
@@ -126,7 +126,7 @@ std::string App::titlePickerValue() const {
 
 Refresh App::tapTitlePicker() {
   const std::string value = titlePickerValue();
-  const Rect anchor = {area().w - 15 - Surface::textWidth(fonts::kSemiBold28, value.c_str()), 11, 0, 0};
+  const Rect anchor = {area().w - 15 - Surface::textWidth(fonts::kBold, value.c_str()), 11, 0, 0};
   switch (screen_) {
     case Screen::Launcher:
     case Screen::Memos:
@@ -324,8 +324,8 @@ void App::drawEditCategories(Surface& s) const {
     const Rect row = {box.x + 4, box.y + 4 + k * kCatRowH, box.w - 8 - (arrows ? 44 : 0), kCatRowH};
     const bool sel = l.at(i).number == catSel_;
     if (sel) s.fill(row, kBlack);
-    const std::string name = fitText(fonts::kMedium26, l.at(i).name, textW);
-    s.text(fonts::kMedium26, row.x + 12, row.y + (kCatRowH - fonts::kMedium26.lineHeight) / 2, name.c_str(),
+    const std::string name = fitText(fonts::kStandard, l.at(i).name, textW);
+    s.text(fonts::kStandard, row.x + 12, row.y + (kCatRowH - fonts::kStandard.lineHeight) / 2, name.c_str(),
            sel ? kWhite : kBlack);
   }
   if (arrows) {
@@ -477,11 +477,11 @@ void App::drawNameCategory(Surface& s) const {
   chrome::dialogFrame(s, r, catRenaming_ ? "Rename Category" : "New Category");
   const Rect f = nameCatField();
   s.strokeRoundRect(f.x, f.y, f.w, f.h, Corners::all(6), 3, s.gray() ? kDark : kBlack);
-  const std::string shown = fitText(fonts::kMedium26, catName_, f.w - 32);
-  const int top = f.y + (f.h - fonts::kMedium26.lineHeight) / 2;
-  const int end = s.text(fonts::kMedium26, f.x + 16, top, shown.c_str(), kBlack);
+  const std::string shown = fitText(fonts::kStandard, catName_, f.w - 32);
+  const int top = f.y + (f.h - fonts::kStandard.lineHeight) / 2;
+  const int end = s.text(fonts::kStandard, f.x + 16, top, shown.c_str(), kBlack);
   // The cursor, after the text.
-  s.fill({end + 2, top + 2, 2, fonts::kMedium26.lineHeight - 4}, kBlack);
+  s.fill({end + 2, top + 2, 2, fonts::kStandard.lineHeight - 4}, kBlack);
   chrome::commandButton(s, nameCatButton(0), "OK", true);
   chrome::commandButton(s, nameCatButton(1), "Cancel", false);
 }
@@ -617,7 +617,7 @@ void App::drawCategoryQuestion(Surface& s) const {
   const int ix = r.x + 24, iy = r.y + 80;
   s.strokeEllipse(ix, iy, 56, 56, 4, kBlack);
   if (question) {
-    s.textCentered(fonts::kBold38Question, ix, 56, iy + 6, "?", kBlack);
+    s.textCentered(fonts::kLargeBold, ix, 56, iy + 6, "?", kBlack);
   } else {
     s.fill({ix + 25, iy + 12, 6, 22}, kBlack);
     s.fill({ix + 25, iy + 38, 6, 6}, kBlack);
@@ -625,12 +625,12 @@ void App::drawCategoryQuestion(Surface& s) const {
   const std::string msg = catAskText();
   std::vector<TextLine> lines;
   const int textX = ix + 56 + 20, textW = r.right() - 20 - textX;
-  wrapText(fonts::kMedium26, msg, textW, lines);
-  const int lh = fonts::kMedium26.lineHeight;
+  wrapText(fonts::kStandard, msg, textW, lines);
+  const int lh = fonts::kStandard.lineHeight;
   for (size_t i = 0; i < lines.size() && i < 4; ++i) {
     std::string l = msg.substr(static_cast<size_t>(lines[i].start), static_cast<size_t>(lines[i].end - lines[i].start));
     while (!l.empty() && l.back() == ' ') l.pop_back();
-    s.text(fonts::kMedium26, textX, iy + 4 + static_cast<int>(i) * lh, l.c_str(), kBlack);
+    s.text(fonts::kStandard, textX, iy + 4 + static_cast<int>(i) * lh, l.c_str(), kBlack);
   }
   if (question) {
     chrome::commandButton(s, catAskButton(0), catAsk_ == CatAsk::Delete ? "Delete" : "Merge", true);
@@ -832,12 +832,12 @@ void App::drawAppCategory(Surface& s) const {
     const Rect row = appCatRow(k);
     const int top = row.y + 16;
     const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(i)];
-    const std::string name = fitText(fonts::kMedium26, a.title, kAppCatChevronX - kAppCatNameX - 16);
-    s.text(fonts::kMedium26, r.x + kAppCatNameX, top, name.c_str(), kBlack);
+    const std::string name = fitText(fonts::kStandard, a.title, kAppCatChevronX - kAppCatNameX - 16);
+    s.text(fonts::kStandard, r.x + kAppCatNameX, top, name.c_str(), kBlack);
     chrome::chevronDown(s, r.x + kAppCatChevronX, top + 13);
-    const std::string value = fitText(fonts::kMedium26, l.nameOf(appCatDraft_[static_cast<size_t>(i)]),
+    const std::string value = fitText(fonts::kStandard, l.nameOf(appCatDraft_[static_cast<size_t>(i)]),
                                       row.right() - (r.x + kAppCatValueX) - 8);
-    s.text(fonts::kMedium26, r.x + kAppCatValueX, top, value.c_str(), kBlack);
+    s.text(fonts::kStandard, r.x + kAppCatValueX, top, value.c_str(), kBlack);
   }
   if (arrows) {
     // The launcher's scroll bar, inside the dialog's right edge.

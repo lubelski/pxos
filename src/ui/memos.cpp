@@ -102,12 +102,20 @@ store::AppRules memoRules() {
 MemoBook::MemoBook(store::Collection* memos, RecordStore* legacy, store::LogFn log)
     : own_("memos", nullptr), memos_(memos ? memos : &own_), legacy_(legacy), log_(log) {}
 
+const char* const kFontStyleNames[kMemoFontCount] = {"Standard", "Bold", "Large", "Large Bold"};
+const AppPrefAlias kOldFontWords[2] = {{"Small", 0}, {"Medium", 0}};
+
+bool upgradeFontPref(uint8_t fromVersion, uint32_t* values, int count) {
+  if (fromVersion != 1 || count < 1) return false;
+  values[0] = values[0] == 2 ? static_cast<uint32_t>(MemoFont::Large) : static_cast<uint32_t>(MemoFont::Standard);
+  return true;
+}
+
 namespace {
 
-constexpr const char* kMemoFontNames[kMemoFontCount] = {"Small", "Medium", "Large"};
 constexpr const char* kMemoSortNames[kMemoSortCount] = {"Created", "Title", "Last edited"};
 constexpr AppPref kMemosPrefList[] = {
-    {"font", "Font:", kMemoFontNames, kMemoFontCount, static_cast<uint8_t>(MemoFont::Medium)},
+    {"font", "Font:", kFontStyleNames, kMemoFontCount, static_cast<uint8_t>(MemoFont::Standard), kOldFontWords, 2},
     {"sort-by", "Sort by:", kMemoSortNames, kMemoSortCount, static_cast<uint8_t>(MemoSort::Created)},
 };
 
@@ -125,7 +133,8 @@ bool titleBefore(std::string_view a, std::string_view b) {
 
 }  // namespace
 
-const AppPrefsSpec kMemosPrefs = {"memos", "Memos Preferences", 1, kMemosPrefList, 2};
+const AppPrefsSpec kMemosPrefs = {"memos", "Memos Preferences", 2, kMemosPrefList, 2, AppPrefsKind::Saved,
+                                  upgradeFontPref};
 
 void MemoBook::setOrder(MemoSort s) {
   if (s == sort_) return;

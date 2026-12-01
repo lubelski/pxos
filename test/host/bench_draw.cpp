@@ -103,13 +103,16 @@ int main() {
            const Rect drawn = u.app.draw(s, u.t, true);
            presentMono(s, frame.data(), kWidthBytes, drawn);
          }));
-  // Memos' three Font sizes (Memos > Options > Preferences…): the list,
+  // Memos' four Font styles (Memos > Options > Preferences…): the list,
   // a memo read and typed in, upright and turned with the strip.
   const struct {
     MemoFont font;
     const char* name;
     int pitch, rowH;
-  } kFonts[] = {{MemoFont::Small, "small", 40, 48}, {MemoFont::Medium, "medium", 52, 62}, {MemoFont::Large, "large", 64, 72}};
+  } kFonts[] = {{MemoFont::Standard, "standard", 52, 62},
+                {MemoFont::Bold, "bold", 52, 62},
+                {MemoFont::Large, "large", 64, 72},
+                {MemoFont::LargeBold, "large bold", 64, 72}};
   for (const auto& f : kFonts) {
     char what[64];
     for (bool turnedRig : {false, true}) {

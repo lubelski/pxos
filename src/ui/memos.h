@@ -56,12 +56,27 @@ const char* seedMemoText(int i);
 //     by the first line, A to Z, ignoring case; Last edited puts the memo
 //     saved last first, by the store's sequence of changes, never by the
 //     clock, so a wrong clock reorders nothing.
-enum class MemoFont : uint8_t { Small, Medium, Large };
+// Font is Palm's four styles (docs/fonts.md). Until 2026-12-01 it was
+// Small, Medium and Large, three sizes of Inter, stored as 0, 1 and 2 in
+// version 1 of the record: version 2 is these, and a version 1 record
+// loads Small and Medium as Standard and Large as Large
+// (upgradeFontPref()), and so does a settings.txt naming them.
+enum class MemoFont : uint8_t { Standard, Bold, Large, LargeBold };
 enum class MemoSort : uint8_t { Created, Title, LastEdited };
-constexpr int kMemoFontCount = 3;
+constexpr int kMemoFontCount = 4;
 constexpr int kMemoSortCount = 3;
 enum MemosPref : int { kMemosPrefFont = 0, kMemosPrefSortBy = 1 };
 extern const AppPrefsSpec kMemosPrefs;
+// The Font choices' names, Memos' and Tasks' alike: "Standard", "Bold",
+// "Large", "Large Bold".
+extern const char* const kFontStyleNames[kMemoFontCount];
+// The old Font words settings.txt may hold: "Small" and "Medium" are
+// Standard, "Large" is Large (the same word).
+extern const AppPrefAlias kOldFontWords[2];
+// Brings a version 1 record of Memos' or Tasks' preferences to version 2:
+// its Font (the first value) Small (0) or Medium (1) to Standard, Large (2)
+// to Large. The other values keep their meaning.
+bool upgradeFontPref(uint8_t fromVersion, uint32_t* values, int count);
 
 // All memos, in the order Sort by asks for (Created until told): the "memos" collection of the
 // record store (src/store/collection.h), each memo one record whose body is

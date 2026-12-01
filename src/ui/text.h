@@ -1,5 +1,6 @@
 // Wrapping a text into lines, and finding a byte offset from a point and
-// back, for the memo editor. Pure C++.
+// back, for the memo editor. Text is UTF-8: a character the font lacks is
+// measured as Surface::text draws it (its fallback glyph). Pure C++.
 #pragma once
 
 #include <string>
@@ -30,7 +31,12 @@ int textSpanWidth(const Font& font, const std::string& text, int start, int end)
 // before it.
 int lineOfOffset(const std::vector<TextLine>& lines, int offset);
 
-// The cursor offset in `line` nearest to x pixels from the line's left.
+// The cursor offset in `line` nearest to x pixels from the line's left,
+// always at the start of a character (UTF-8).
 int offsetAtX(const Font& font, const std::string& text, const TextLine& line, int x);
+
+// The start of the character before byte `offset` (UTF-8), where Delete
+// takes the cursor: offset - 1 for ASCII, 0 at the text's start.
+int charStartBefore(const std::string& text, int offset);
 
 }  // namespace ui

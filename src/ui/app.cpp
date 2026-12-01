@@ -6,7 +6,7 @@
 #include <cstring>
 
 #include "app_layout.h"
-#include "fonts.h"
+#include "palm3x_fonts.h"
 #include "../storage/card.h"
 
 namespace ui {
@@ -45,10 +45,16 @@ constexpr int kMaxEditRows = 8;  // EditorView keeps this many rows
 // Memos' Font sizes: MemoType, in app_layout.h.
 namespace {
 
+// Standard and Bold keep the layout Medium had: a 52 px pitch, the dotted
+// rule 38 px under the line's top, the band 56 px tall from the multiple of
+// 8 at or above 4 px over the line, and 62 px list rows. Large and Large
+// Bold keep Large's: a 64 px pitch, the rule at 45, the band 56 px from 8
+// px above the line, 72 px list rows.
 const MemoType kMemoTypes[kMemoFontCount] = {
-    {&fonts::kRegular20, 40, 28, 23, 40, &fonts::kMedium20, &fonts::kBold20Digits, 48, 48, 58},
-    {&fonts::kRegular26, 52, 36, 30, 56, &fonts::kMedium26, &fonts::kBold26, 62, 60, 72},
-    {&fonts::kRegular32, 64, 44, 37, 56, &fonts::kMedium32, &fonts::kBold32Digits, 72, 70, 84},
+    {&fonts::kStandard, 52, 38, 31, 56, &fonts::kStandard, &fonts::kBold, 62, 60, 72},
+    {&fonts::kBold, 52, 38, 31, 56, &fonts::kBold, &fonts::kBold, 62, 60, 72},
+    {&fonts::kLarge, 64, 45, 40, 56, &fonts::kLarge, &fonts::kLargeBold, 72, 70, 84},
+    {&fonts::kLargeBold, 64, 45, 40, 56, &fonts::kLargeBold, &fonts::kLargeBold, 72, 70, 84},
 };
 
 // Where each app was left (app_prefs.h, kind Unsaved): kept on the device
@@ -128,18 +134,24 @@ constexpr int kBatteryTop = 400;
 // The Buttons panel's rows, 56 px apart: Bar slots, then up to nine
 // controls (v0.2's design had eight, 68 px apart).
 constexpr int kButtonRowsTop = 80, kButtonRowPitch = 56;
+// The Buttons panel's labels end further right than the other panels', so
+// "Bottom button:" in Bold fits 16 px from the left; "Full refresh" still
+// ends inside the area.
+constexpr int kButtonsLabelRight = 252;
 constexpr int buttonRowTop(int row) { return kButtonRowsTop + kButtonRowPitch * row; }
 constexpr int kTextRowTop[kTextOptionCount] = {96, 178, 260, 342};
 // The Light panel's rows: Light, Brightness, Warmth, as the Text panel's.
 constexpr int kLightRowTop[3] = {96, 178, 260};
 constexpr const char* kLightRowLabels[3] = {"Light:", "Brightness:", "Warmth:"};
-// The Keyboard panel's rows. Layout's label ends where the other panels'
-// do, leaving room for "Alphabetical"; Show lowercase letters' is long, so
-// its right edge is set by its width, 16 px from the screen's left edge.
+// The Keyboard panel's rows. Both labels end where the other panels' do,
+// leaving room for "Alphabetical". Show lowercase letters' label is too
+// long for one line in Bold, so it takes two, right-aligned, the picker on
+// the second.
 constexpr int kKeyboardLayoutTop = 96;
-constexpr int kLowercaseTop = 178;
-constexpr const char* kLowercaseLabel = "Show lowercase letters:";
-int lowercaseLabelRight() { return 16 + Surface::textWidth(fonts::kSemiBold26, kLowercaseLabel); }
+constexpr int kLowercaseTop = 194;
+constexpr const char* kLowercaseLabel = "letters:";
+constexpr const char* kLowercaseLabelFirst = "Show lowercase";
+int lowercaseLabelRight() { return kLabelRight; }
 // A panel's buttons in its lower left, as a memo's Done and Details are:
 // Done, 130 px, and the Buttons and Text panels' Default beside it.
 constexpr int kPrefsDoneX = 16, kPrefsDoneW = 130;
@@ -478,9 +490,11 @@ std::string restoreQuestion(const store::Backups& b, int index) {
 
 }  // namespace
 
+// The labels are in Standard, or Bold at the Text panel's SemiBold and Bold
+// weights. Its Size and Rendering choices picked among the Inter cuts and
+// change nothing on the 3x fonts (docs/fonts.md).
 const Font& labelFont(const LabelStyle& style) {
-  return *fonts::kLabelFonts[static_cast<int>(style.size)][static_cast<int>(style.weight)]
-                            [static_cast<int>(style.rendering)];
+  return style.weight == LabelWeight::Medium ? fonts::kStandard : fonts::kBold;
 }
 
 int labelTracking(const LabelStyle& style) { return style.spacing == LabelSpacing::Wide ? 1 : 0; }
@@ -667,7 +681,7 @@ uint32_t App::takeAppPrefsChanged() {
 std::string App::settingsFileText() const { return settingsText(settings_) + appPrefsText(appPrefs_); }
 
 MemoFont App::memoFont() const {
-  return memosPrefs_ < 0 ? MemoFont::Medium : static_cast<MemoFont>(appPrefs_.get(memosPrefs_, kMemosPrefFont));
+  return memosPrefs_ < 0 ? MemoFont::Standard : static_cast<MemoFont>(appPrefs_.get(memosPrefs_, kMemosPrefFont));
 }
 
 MemoSort App::memoSort() const {
@@ -2171,9 +2185,9 @@ Refresh App::tapPrefs(int x, int y) {
     const int c = controls[r];
     const char* value = c < 0 ? kBarSlotNames[settings_.barSlots - kMinBarSlots]
                               : controlActionName(static_cast<Control>(c), settings_.buttons[c]);
-    if (chrome::pickerRowRect(kLabelRight, buttonRowTop(r), value).contains(x, y))
+    if (chrome::pickerRowRect(kButtonsLabelRight, buttonRowTop(r), value).contains(x, y))
       return openPopup(c < 0 ? PopupKind::BarSlots : PopupKind::Button, std::max(c, 0),
-                       formAnchor(kLabelRight + 48, buttonRowTop(r)));
+                       formAnchor(kButtonsLabelRight + 48, buttonRowTop(r)));
   }
   return Refresh::None;
 }
@@ -2544,9 +2558,13 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   const Rect tab = chrome::titleTab(s, title ? title : time, sz);
   if (screen_ == Screen::Launcher) {
     const int batteryRight = drawBattery(s, tab.right() + 18, batteryPercent_, batteryCharging_);
-    // The build id, small, 14 px after the battery (or its charging bolt),
-    // centered on its middle at y 28.
-    s.text(fonts::kRegular20, batteryRight + 14, 28 - fonts::kRegular20.lineHeight / 2, buildId_, kBlack);
+    // The build id 14 px after the battery (or its charging bolt), centered
+    // on its middle at y 28, cut with an ellipsis to end 12 px before the
+    // category picker.
+    const int left = batteryRight + 14;
+    const int room = chrome::titlePickerRect(titlePickerValue().c_str(), sz).x - 12 - left;
+    s.text(fonts::kStandard, left, 28 - fonts::kStandard.lineHeight / 2,
+           titleLine(fonts::kStandard, buildId_, room).c_str(), kBlack);
   }
   if (screen_ == Screen::Prefs) {
     // A panel's name at the right of the title row, where a picker's value
@@ -2559,8 +2577,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     if (tasks_.find(noteTask_, t)) {
       std::string d = t.description;
       const int room = sz.w - tab.right() - 15 - 24;
-      if (Surface::textWidth(fonts::kSemiBold28, d.c_str()) > room) {
-        while (!d.empty() && Surface::textWidth(fonts::kSemiBold28, (d + "…").c_str()) > room) d.pop_back();
+      if (Surface::textWidth(fonts::kBold, d.c_str()) > room) {
+        while (!d.empty() && Surface::textWidth(fonts::kBold, (d + "…").c_str()) > room) d.pop_back();
         while (!d.empty() && d.back() == ' ') d.pop_back();
         d += "…";
       }
@@ -2650,6 +2668,7 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   if (prefsPanel_ == PrefsPanel::Keyboard) {
     const int right = lowercaseLabelRight();
     chrome::pickerRow(s, kLabelRight, kKeyboardLayoutTop, "Layout:", keyboardLayoutName(settings_.keyboardLayout));
+    s.textRight(fonts::kBold, right, kLowercaseTop - fonts::kBold.lineHeight, kLowercaseLabelFirst, kBlack);
     chrome::pickerRow(s, right, kLowercaseTop, kLowercaseLabel, kOffOn[settings_.showLowercase ? 1 : 0]);
     return;
   }
@@ -2668,9 +2687,9 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   for (int r = 0; r < rows; ++r) {
     const int c = controls[r];
     if (c < 0) {
-      chrome::pickerRow(s, kLabelRight, buttonRowTop(r), "Bar slots:", kBarSlotNames[settings_.barSlots - kMinBarSlots]);
+      chrome::pickerRow(s, kButtonsLabelRight, buttonRowTop(r), "Bar slots:", kBarSlotNames[settings_.barSlots - kMinBarSlots]);
     } else {
-      chrome::pickerRow(s, kLabelRight, buttonRowTop(r), controlLabel(static_cast<Control>(c), orientation()),
+      chrome::pickerRow(s, kButtonsLabelRight, buttonRowTop(r), controlLabel(static_cast<Control>(c), orientation()),
                         controlActionName(static_cast<Control>(c), settings_.buttons[c]));
     }
   }
@@ -2708,7 +2727,7 @@ void App::drawStorage(Surface& s) const {
   int row = 0;
   chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Card:", state);
   if (ejected) {
-    s.text(fonts::kRegular26, 24, kStorageRowTop[row], "Safe to remove the card.", kBlack);
+    s.text(fonts::kStandard, 24, kStorageRowTop[row], "Safe to remove the card.", kBlack);
   } else {
     if (c.present && c.fs != storage::FsType::None && c.fs != storage::FsType::Unknown)
       chrome::valueRow(s, kLabelRight, kStorageRowTop[row++], "Format:", storage::fsTypeName(c.fs));
@@ -2739,7 +2758,7 @@ void App::drawStorage(Surface& s) const {
           {"mount_failed", "The FAT volume did not mount."},
       };
       for (const auto& w : kWhy)
-        if (std::strcmp(c.reason, w.reason) == 0) s.text(fonts::kRegular26, 24, kStorageRowTop[row], w.words, kBlack);
+        if (std::strcmp(c.reason, w.reason) == 0) s.text(fonts::kStandard, 24, kStorageRowTop[row], w.words, kBlack);
     }
   }
   if (!t.ran) {
@@ -3056,11 +3075,11 @@ void App::drawSetTime(Surface& s) const {
   std::snprintf(h, sizeof(h), "%d", hour12(editHour_));
   std::snprintf(m, sizeof(m), "%02d", editMinute_);
   // The hour sits right-aligned against the colon, so "12" fits as "9" does.
-  const int hw = std::max(120, Surface::textWidth(fonts::kBold120Digits, h) + 12);
+  const int hw = std::max(120, Surface::textWidth(fonts::kDigitsLarge, h) + 12);
   const Rect hourBox = {kHourBox.right() - hw, 382, hw, 140};
-  valueBox(s, hourBox, fonts::kBold120Digits, 374, h, editField_ == 0);
-  s.textCentered(fonts::kBold120Digits, kHourBox.right(), kMinuteBox.x - kHourBox.right(), 368, ":", kBlack);
-  valueBox(s, kMinuteBox, fonts::kBold120Digits, 374, m, editField_ == 1);
+  valueBox(s, hourBox, fonts::kDigitsLarge, 374, h, editField_ == 0);
+  s.textCentered(fonts::kDigitsLarge, kHourBox.right(), kMinuteBox.x - kHourBox.right(), 368, ":", kBlack);
+  valueBox(s, kMinuteBox, fonts::kDigitsLarge, 374, m, editField_ == 1);
   spinners(s);
 
   const bool pm = editHour_ >= 12;
@@ -3075,7 +3094,7 @@ void App::drawSetTime(Surface& s) const {
     } else {
       s.strokeRoundRect(r.x, r.y, r.w, r.h, corner[i], 3, kBlack);
     }
-    s.textCentered(fonts::kSemiBold26, r.x, r.w, r.y + 12, label[i], sel ? kWhite : kBlack);
+    s.textCentered(fonts::kBold, r.x, r.w, r.y + 12, label[i], sel ? kWhite : kBlack);
   }
   chrome::commandButton(s, kOk, "OK", true);
   chrome::commandButton(s, kCancel, "Cancel", false);
@@ -3089,7 +3108,7 @@ void App::drawSetDate(Surface& s) const {
   std::snprintf(v[2], sizeof(v[2]), "%d", editYear_);
   for (int f = 0; f < 3; ++f) {
     const Rect& r = kDateBoxes[f];
-    valueBox(s, r, fonts::kBold48, r.y + (r.h - fonts::kBold48.lineHeight) / 2, v[f], editField_ == f);
+    valueBox(s, r, fonts::kDigitsMedium, r.y + (r.h - fonts::kDigitsMedium.lineHeight) / 2, v[f], editField_ == f);
   }
   spinners(s);
   chrome::commandButton(s, kOk, "OK", true);
@@ -3102,16 +3121,16 @@ void App::drawAlert(Surface& s) const {
   // A body of more than one line moves up, the headline with it, by half
   // a line for each line more.
   std::vector<TextLine> lines;
-  wrapText(fonts::kRegular20, alertBody_, 392, lines);
+  wrapText(fonts::kStandard, alertBody_, 392, lines);
   const int n = std::min<int>(3, static_cast<int>(lines.size()));
-  const int lh = fonts::kRegular20.lineHeight;
+  const int lh = fonts::kStandard.lineHeight;
   const int up = (n - 1) * lh / 2;
-  s.textCentered(fonts::kBold28, 32, 416, 476 - up, alertHeadline_.c_str(), kBlack);
+  s.textCentered(fonts::kBold, 32, 416, 476 - up, alertHeadline_.c_str(), kBlack);
   for (int i = 0; i < n; ++i) {
     const TextLine& l = lines[static_cast<size_t>(i)];
     std::string t = alertBody_.substr(static_cast<size_t>(l.start), static_cast<size_t>(l.end - l.start));
     while (!t.empty() && t.back() == ' ') t.pop_back();
-    s.textCentered(fonts::kRegular20, 32, 416, 534 - up + i * lh, t.c_str(), kBlack);
+    s.textCentered(fonts::kStandard, 32, 416, 534 - up + i * lh, t.c_str(), kBlack);
   }
   chrome::commandButton(s, kAlertDone, "Done", true);
 }
@@ -3582,8 +3601,11 @@ Refresh App::pressKey(const keyboard::Key& k) {
     case KeyKind::Delete:
       log("ui: kb key=del");
       if (cursor_ == 0) return Refresh::None;
-      draft_.erase(static_cast<size_t>(cursor_ - 1), 1);
-      --cursor_;
+      {
+        const int start = charStartBefore(draft_, cursor_);  // a whole UTF-8 character
+        draft_.erase(static_cast<size_t>(start), static_cast<size_t>(cursor_ - start));
+        cursor_ = start;
+      }
       break;
     case KeyKind::Char:
     case KeyKind::Space:
@@ -3774,14 +3796,14 @@ void App::drawMemoView(Surface& s) const {
 void App::drawConfirm(Surface& s, const char* title, const char* question, const char* action) const {
   chrome::dialogFrame(s, kConfirm, title);
   s.strokeEllipse(32, 318, 64, 64, 4, kBlack);
-  s.textCentered(fonts::kBold38Question, 32, 64, 328, "?", kBlack);
+  s.textCentered(fonts::kLargeBold, 32, 64, 328, "?", kBlack);
   const std::string msg = question;
   std::vector<TextLine> lines;
-  wrapText(fonts::kMedium26, msg, 330, lines);
+  wrapText(fonts::kStandard, msg, 330, lines);
   for (size_t i = 0; i < lines.size(); ++i) {
     const std::string l = msg.substr(static_cast<size_t>(lines[i].start),
                                      static_cast<size_t>(lines[i].end - lines[i].start));
-    s.text(fonts::kMedium26, 116, 322 + static_cast<int>(i) * fonts::kMedium26.lineHeight, l.c_str(), kBlack);
+    s.text(fonts::kStandard, 116, 322 + static_cast<int>(i) * fonts::kStandard.lineHeight, l.c_str(), kBlack);
   }
   chrome::commandButton(s, kConfirmAction, action, true);
   chrome::commandButton(s, kConfirmCancel, "Cancel", false);
@@ -3926,24 +3948,24 @@ void App::drawSleep(Surface& s) const {
   const DateTime t = fromSeconds(sleepClock_);
   if (!sleepClockKnown_) {
     // No time to show: the clock was not set.
-    s.textCentered(fonts::kMedium28, 0, kScreenW, 300, "Asleep", kBlack);
+    s.textCentered(fonts::kStandard, 0, kScreenW, 300, "Asleep", kBlack);
   } else {
     drawSleepTime(s, t);
   }
   if (sleepLowBattery_) {
     char line[48];
     std::snprintf(line, sizeof(line), "The battery is low (%d%%).", std::max(0, sleepBattery_));
-    s.textCentered(fonts::kMedium26, 0, kScreenW, 456, line, kBlack);
-    s.textCentered(fonts::kRegular26, 0, kScreenW, 496, "Memos are saved.", kBlack);
+    s.textCentered(fonts::kStandard, 0, kScreenW, 456, line, kBlack);
+    s.textCentered(fonts::kStandard, 0, kScreenW, 496, "Memos are saved.", kBlack);
     s.fill({120, 600, kScreenW - 240, 2}, kBlack);
-    s.textCentered(fonts::kRegular26, 0, kScreenW, 628, "Plug in the charger,", kBlack);
-    s.textCentered(fonts::kRegular26, 0, kScreenW, 664, "then press the power button.", kBlack);
+    s.textCentered(fonts::kStandard, 0, kScreenW, 628, "Plug in the charger,", kBlack);
+    s.textCentered(fonts::kStandard, 0, kScreenW, 664, "then press the power button.", kBlack);
     return;
   }
   if (sleepBattery_ >= 0) {
     char battery[24];
     std::snprintf(battery, sizeof(battery), "Battery %d%%", sleepBattery_);
-    s.textCentered(fonts::kRegular26, 0, kScreenW, 456, battery, kBlack);
+    s.textCentered(fonts::kStandard, 0, kScreenW, 456, battery, kBlack);
   }
   // A timer running wakes the device at its end; one that went off is
   // waiting for its OK.
@@ -3952,31 +3974,31 @@ void App::drawSleep(Surface& s) const {
     formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
     std::snprintf(line, sizeof(line), timer_.state() == TimerState::Running ? "Timer ends at %s" : "Timer went off at %s",
                   at);
-    s.textCentered(fonts::kRegular26, 0, kScreenW, 520, line, kBlack);
+    s.textCentered(fonts::kStandard, 0, kScreenW, 520, line, kBlack);
   }
   s.fill({120, 600, kScreenW - 240, 2}, kBlack);
-  s.textCentered(fonts::kRegular26, 0, kScreenW, 628, "Press the power button to wake.", kBlack);
+  s.textCentered(fonts::kStandard, 0, kScreenW, 628, "Press the power button to wake.", kBlack);
 }
 
 // "Asleep since", the time in the Set Time dialog's digits, and the date.
 void App::drawSleepTime(Surface& s, const DateTime& t) const {
-  s.textCentered(fonts::kMedium26, 0, kScreenW, 196, "Asleep since", kBlack);
+  s.textCentered(fonts::kStandard, 0, kScreenW, 196, "Asleep since", kBlack);
   // "9:41" in the Set Time dialog's digits, "am" beside it on the same
   // baseline.
   char time[8];
   formatShortTime(t, time, sizeof(time));
   const char* half = t.hour < 12 ? "am" : "pm";
   const int gap = 12;
-  const int tw = Surface::textWidth(fonts::kBold120Digits, time);
-  const int w = tw + gap + Surface::textWidth(fonts::kSemiBold28, half);
+  const int tw = Surface::textWidth(fonts::kDigitsLarge, time);
+  const int w = tw + gap + Surface::textWidth(fonts::kBold, half);
   const int x = (kScreenW - w) / 2, top = 232;
-  const int baseline = top + fonts::kBold120Digits.ascent;
-  s.text(fonts::kBold120Digits, x, top, time, kBlack);
-  s.text(fonts::kSemiBold28, x + tw + gap, baseline - fonts::kSemiBold28.ascent, half, kBlack);
+  const int baseline = top + fonts::kDigitsLarge.ascent;
+  s.text(fonts::kDigitsLarge, x, top, time, kBlack);
+  s.text(fonts::kBold, x + tw + gap, baseline - fonts::kBold.ascent, half, kBlack);
   const int weekday = static_cast<int>((daysFromCivil(t.year, t.month, t.day) % 7 + 13) % 7);  // 2000-01-01 was a Saturday
   char date[48];
   std::snprintf(date, sizeof(date), "%s, %d %s %d", kWeekdays[weekday], t.day, kMonths[t.month - 1], t.year);
-  s.textCentered(fonts::kMedium28, 0, kScreenW, 384, date, kBlack);
+  s.textCentered(fonts::kStandard, 0, kScreenW, 384, date, kBlack);
 }
 
 // --- Preferences > Storage: Eject, Import, Restore ---------------------------
@@ -4293,35 +4315,35 @@ void App::drawSnapshots(Surface& s) const {
     if (i >= n) break;
     const store::SnapshotInfo& info = b->snapshots()[static_cast<size_t>(i)];
     const int top = kListTop + 14 + r * kRowH;
-    s.textRight(fonts::kBold26, kSnapshotNumberRight, top, snapshotName(info).c_str(), kBlack);
+    s.textRight(fonts::kBold, kSnapshotNumberRight, top, snapshotName(info).c_str(), kBlack);
     char date[24] = "No date";
     if (info.taken != store::kNoTime) formatDate(fromSeconds(info.taken), date, sizeof(date));
-    s.text(fonts::kMedium26, kSnapshotDateLeft, top, date, kBlack);
+    s.text(fonts::kStandard, kSnapshotDateLeft, top, date, kBlack);
     int records = 0;
     for (const auto& a : info.apps) records += a.records;
     const std::string count = std::to_string(records) + " " + recordsWord(*b, records, snapshotApp(*b, info));
-    s.textRight(fonts::kMedium26, area().w - kSnapshotCountInset, top, count.c_str(), kBlack);
+    s.textRight(fonts::kStandard, area().w - kSnapshotCountInset, top, count.c_str(), kBlack);
   }
   chrome::commandButton(s, lowerLeftButton(16, kSnapshotsCancelW), "Cancel", false);
 }
 
 void App::drawBusy(Surface& s) const {
   chrome::dialogFrame(s, kBusy, busyTitle_);
-  s.textCentered(fonts::kBold28, 32, 416, kBusy.y + 80, busyText_, kBlack);
-  s.textCentered(fonts::kRegular20, 32, 416, kBusy.y + 136, "Leave the card in until it is done.", kBlack);
+  s.textCentered(fonts::kBold, 32, 416, kBusy.y + 80, busyText_, kBlack);
+  s.textCentered(fonts::kStandard, 32, 416, kBusy.y + 136, "Leave the card in until it is done.", kBlack);
 }
 
 void App::drawQuestion(Surface& s, const char* title, const std::string& question, const char* action,
                        const char* checkbox, bool checked) const {
   chrome::dialogFrame(s, kQuestion, title);
   s.strokeEllipse(32, kQuestion.y + 88, 64, 64, 4, kBlack);
-  s.textCentered(fonts::kBold38Question, 32, 64, kQuestion.y + 98, "?", kBlack);
+  s.textCentered(fonts::kLargeBold, 32, 64, kQuestion.y + 98, "?", kBlack);
   std::vector<TextLine> lines;
-  wrapText(fonts::kMedium26, question, 330, lines);
+  wrapText(fonts::kStandard, question, 330, lines);
   for (size_t i = 0; i < lines.size() && i < 5; ++i) {
     const std::string l = question.substr(static_cast<size_t>(lines[i].start),
                                           static_cast<size_t>(lines[i].end - lines[i].start));
-    s.text(fonts::kMedium26, 116, kQuestionTextTop + static_cast<int>(i) * fonts::kMedium26.lineHeight, l.c_str(),
+    s.text(fonts::kStandard, 116, kQuestionTextTop + static_cast<int>(i) * fonts::kStandard.lineHeight, l.c_str(),
            kBlack);
   }
   if (checkbox) {
@@ -4332,7 +4354,7 @@ void App::drawQuestion(Surface& s, const char* title, const std::string& questio
                            static_cast<float>(c.y + 30), static_cast<float>(c.x + 32), static_cast<float>(c.y + 11)};
       s.polyline(pts, 3, 4, kBlack);
     }
-    s.text(fonts::kMedium26, c.x + c.w + 16, c.y + 4, checkbox, kBlack);
+    s.text(fonts::kStandard, c.x + c.w + 16, c.y + 4, checkbox, kBlack);
   }
   chrome::commandButton(s, kQuestionAction, action, true);
   chrome::commandButton(s, kQuestionCancel, "Cancel", false);

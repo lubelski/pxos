@@ -4,7 +4,7 @@
 #include <cctype>
 #include <string>
 
-#include "fonts.h"
+#include "palm3x_fonts.h"
 
 namespace ui {
 
@@ -22,7 +22,7 @@ bool nameBefore(const char* a, const char* b) {
 constexpr int kHeadingTextTop = 5, kRuleTop = 16, kRuleH = 2, kNameTextTop = 10;
 // The names' type: one step bolder than the design's Regular, after the
 // owner tried it on the device ("the font a little bolder", 2026-11-30).
-const Font& nameFont() { return fonts::kMedium24; }
+const Font& nameFont() { return fonts::kStandard; }
 constexpr int kRuleGap = 12;  // from the heading's text to its rule
 constexpr int kNameTargetInset = 8;  // a name's target starts this far left of its text
 constexpr int kNameGap = 12;         // at least this between a name and the next column's
@@ -134,7 +134,7 @@ void drawPrefsIndex(Surface& s, const PrefsCatalog& c, const PrefsIndexLayout& l
     const int top = l.lineTop(i);
     if (line.heading) {
       const char* h = c.sections[line.section];
-      const int right = s.text(fonts::kBold20, l.headingLeft, top + kHeadingTextTop, h, kBlack);
+      const int right = s.text(fonts::kBold, l.headingLeft, top + kHeadingTextTop, h, kBlack);
       const int x = right + kRuleGap;
       if (x < l.ruleRight) s.fill({x, top + kRuleTop, l.ruleRight - x, kRuleH}, kBlack);
       continue;

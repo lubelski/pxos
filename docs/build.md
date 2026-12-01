@@ -115,9 +115,22 @@ builds it and writes its `firmware.bin` for `app1` (0x210000) to
 
 ## Fonts
 
-The UI's text is Inter 4.1 (SIL Open Font License 1.1), rasterized ahead of
-time into `src/ui/fonts.h` and `src/ui/fonts.cpp`, which are committed. To
-change a face or size, edit the lists in `tools/fontgen.cpp` and run:
+The UI's text is the project's own Palm-like pixel fonts, glyph grids in
+`fonts/palm3x/` compiled into `src/ui/palm3x_fonts.h` and
+`src/ui/palm3x_fonts.cpp`, which are committed. After editing a grid, run:
+
+```sh
+./scripts/generate_palm3x_fonts.sh
+```
+
+It builds `tools/palm3x/fontc.cpp` with the system C++ compiler and
+downloads nothing. The host tests check that the committed files are
+current. See [fonts.md](fonts.md).
+
+Inter 4.1 (SIL Open Font License 1.1), which the UI drew until
+2026-12-01, is still rasterized ahead of time into `src/ui/fonts.h` and
+`src/ui/fonts.cpp`, unused, until it is removed. To change a face or size,
+edit the lists in `tools/fontgen.cpp` and run:
 
 ```sh
 ./scripts/generate_fonts.sh

@@ -376,9 +376,9 @@ orientation: Upright
 light: Off
 light-brightness: 3
 light-warmth: Neutral
-memos-font: Medium
+memos-font: Standard
 memos-sort-by: Created
-tasks-font: Medium
+tasks-font: Standard
 tasks-sort-by: Due date
 tasks-completed: In place
 tasks-show: All tasks
@@ -391,7 +391,9 @@ tasks-categories: Hidden
 After the device's settings come each app's own preferences
 (`src/ui/app_prefs.h`), one `<app>-<key>: <choice>` line each, in the
 words its Preferences dialog shows: Memos' Font and Sort by, and Tasks'
-eight ([tasks.md](tasks.md#preferences)). An app's
+eight ([tasks.md](tasks.md#preferences)). A file from before 2026-12-01
+says `memos-font: Small` or `Medium` (and the same for Tasks); Restore
+reads both as Standard ([fonts.md](fonts.md#memos-and-tasks-font)). An app's
 state (an `Unsaved` spec, such as where Memos was left) is never
 written here. Since the file is part of
 the snapshot's state hash, a change of an app's preferences alone is

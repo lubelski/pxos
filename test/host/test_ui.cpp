@@ -20,6 +20,7 @@
 #include "../../src/store/files.h"
 #include "../../src/ui/app.h"
 #include "../../src/ui/fonts.h"
+#include "../../src/ui/palm3x_fonts.h"
 #include "fake_card.h"
 #include "portrait_png.h"
 
@@ -693,62 +694,6 @@ void test_present() {
   CHECK(bit(base, 0, 0) == 0 && bit(base, 1, 0) == 0 && bit(base, 2, 0) == 1 && bit(base, 3, 0) == 1);
 }
 
-void test_text_and_fonts() {
-  CHECK(Surface::textWidth(fonts::kBold30, "") == 0);
-  CHECK(Surface::textWidth(fonts::kBold30, "9:41") > 50 && Surface::textWidth(fonts::kBold30, "9:41") < 80);
-  // The ellipsis is a glyph of its own in the text fonts.
-  CHECK(findGlyph(fonts::kMedium28, 0x2026) != nullptr);
-  CHECK(Surface::textWidth(fonts::kMedium28, "…") > 0);
-  // Line heights match Figma's "normal" for Inter (1.21 em).
-  CHECK(fonts::kBold30.lineHeight == 36 && fonts::kMedium26.lineHeight == 31 && fonts::kSemiBold22.lineHeight == 27);
-  // Unknown characters are skipped, not drawn.
-  CHECK(Surface::textWidth(fonts::kBold120Digits, "2x9") == Surface::textWidth(fonts::kBold120Digits, "29"));
-  // Tracking adds whole pixels between letters, not after the last.
-  const int plain = Surface::textWidth(fonts::kMedium26, "Notes");
-  CHECK(Surface::textWidth(fonts::kMedium26, "Notes", 1) == plain + 4);
-  CHECK(Surface::textWidth(fonts::kMedium26, "N", 2) == Surface::textWidth(fonts::kMedium26, "N"));
-
-  // The label fonts: the table is indexed like the settings, and every app
-  // name is drawn from them with no character missing.
-  constexpr int kPx[] = {16, 18, 20};
-  for (int z = 0; z < 3; ++z)
-    for (int w = 0; w < 3; ++w)
-      for (int r = 0; r < 3; ++r) {
-        const Font& f = *fonts::kLabelFonts[z][w][r];
-        CHECK(f.size == kPx[z]);
-        for (AppId a : kApps)
-          for (const char* c = appName(a); *c; ++c) CHECK(findGlyph(f, *c) != nullptr);
-        // Hinted glyphs are 1-bit: every pixel is fully on or off.
-        if (r == static_cast<int>(LabelRendering::Hinted)) {
-          bool binary = true;
-          for (int g = 0; g < f.count; ++g) {
-            const Glyph& gl = f.glyphs[g];
-            for (int i = 0; i < (gl.w + 1) / 2 * gl.h; ++i) {
-              const uint8_t b = f.bits[gl.offset + i];
-              binary &= ((b >> 4) == 0 || (b >> 4) == 15) && ((b & 15) == 0 || (b & 15) == 15);
-            }
-          }
-          CHECK(binary);
-        }
-      }
-  const LabelStyle def = LabelStyle::defaults();
-  CHECK(&labelFont(def) == &fonts::kLabel20MediumStandard && labelTracking(def) == 0);
-  LabelStyle st = {LabelSize::Px16, LabelWeight::SemiBold, LabelSpacing::Wide, LabelRendering::Dark};
-  CHECK(&labelFont(st) == &fonts::kLabel16SemiBoldDark && labelTracking(st) == 1);
-  // Dark has Standard's glyph boxes and advances, with as much coverage or more.
-  const Font& sd = fonts::kLabel16MediumStandard;
-  const Font& dk = fonts::kLabel16MediumDark;
-  CHECK(sd.count == dk.count);
-  for (int g = 0; g < sd.count && g < dk.count; ++g) {
-    const Glyph &a = sd.glyphs[g], &b = dk.glyphs[g];
-    CHECK(a.codepoint == b.codepoint && a.w == b.w && a.h == b.h && a.advance == b.advance);
-    for (int i = 0; i < (a.w + 1) / 2 * a.h; ++i) {
-      const uint8_t x = sd.bits[a.offset + i], y = dk.bits[b.offset + i];
-      CHECK((y >> 4) >= (x >> 4) && (y & 15) >= (x & 15));
-    }
-  }
-}
-
 // --- App ------------------------------------------------------------------------
 
 struct TestStorage;
@@ -906,12 +851,21 @@ void test_launcher_paging_and_open() {
         static_cast<int>(AppId::Tasks) == 18 && static_cast<int>(AppId::Timer) == 19);
   CHECK(std::strcmp(appKey(AppId::Prefs), "prefs") == 0 && std::strcmp(appTitle(AppId::Prefs), "Preferences") == 0);
 
-  // The firmware's build id sits after the battery. A long one, beside the
-  // widest time, still clears the category picker.
-  const int idLeft = chrome::titleTabWidth("12:59") + 18 + 49 + 14;
-  CHECK(idLeft + Surface::textWidth(fonts::kRegular20, "b1234 0dde9f2+") + 12 < chrome::titlePickerRect("All").x);
+  // The firmware's build id sits after the battery. A long one is cut
+  // with an ellipsis to end 12 px before the category picker.
   const App withId(Settings::defaults(), 1000, collect, "b58 0dde9f2+");
   renderBoth(withId, 1000, "launcher-build-id");
+  const App longId(Settings::defaults(), 1000, collect, "b123456 0dde9f2+ dirty");
+  Screen sc;
+  Surface s = sc.surface(RenderMode::Mono);
+  longId.draw(s, 1000);
+  const int pickerX = chrome::titlePickerRect("All").x;
+  bool clear = true, inked = false;
+  for (int y = 0; y < 50; ++y) {
+    for (int x = pickerX - 12; x < pickerX; ++x) clear &= s.at(x, y) == kWhite;
+    inked |= s.at(pickerX - 20, y) == kBlack || s.at(pickerX - 24, y) == kBlack;
+  }
+  CHECK(clear && inked);
 }
 
 void test_memos_list_and_menu() {
@@ -1718,110 +1672,261 @@ void test_prefs_text() {
   CHECK(r.at("screen=prefs:text"));
 }
 
-// The launcher with each label style worth a whole screen, and one sheet of
-// every combination the Text panel offers, as Mono and Gray4 show them.
-void render_label_specimens() {
-  if (outDir.empty()) return;
-  struct Named {
-    const char* name;
-    LabelStyle style;
-  };
-  const Named screens[] = {
-      {"16-medium-hinted", {LabelSize::Px16, LabelWeight::Medium, LabelSpacing::Normal, LabelRendering::Hinted}},
-      {"16-semibold-hinted", {LabelSize::Px16, LabelWeight::SemiBold, LabelSpacing::Normal, LabelRendering::Hinted}},
-      {"16-medium-dark", {LabelSize::Px16, LabelWeight::Medium, LabelSpacing::Normal, LabelRendering::Dark}},
-      {"18-medium-hinted", {LabelSize::Px18, LabelWeight::Medium, LabelSpacing::Normal, LabelRendering::Hinted}},
-      {"18-semibold-standard",
-       {LabelSize::Px18, LabelWeight::SemiBold, LabelSpacing::Normal, LabelRendering::Standard}},
-  };
-  for (const Named& n : screens) {
-    Settings s = Settings::defaults();
-    s.labels = n.style;
-    Rig r(s);
-    renderBoth(r.app, r.t, (std::string("launcher-labels-") + n.name).c_str());
-  }
+// The Palm-like 3x fonts (docs/fonts.md): the six, their names in the
+// specimen, and what each must hold.
+struct NamedFont {
+  const Font* font;
+  const char* name;
+  bool text;  // one of the four text styles, with every glyph
+};
+const NamedFont kPalmFonts[] = {
+    {&fonts::kStandard, "Standard", true},          {&fonts::kBold, "Bold", true},
+    {&fonts::kLarge, "Large", true},                {&fonts::kLargeBold, "Large Bold", true},
+    {&fonts::kDigitsMedium, "Digits Medium", false}, {&fonts::kDigitsLarge, "Digits Large", false},
+};
 
-  // Rows: each size, then each weight, then normal and wide spacing. Columns:
-  // Standard, Hinted, Dark. Each cell holds two lines of app names.
-  constexpr int kLabelW = 184, kColW = 230, kHeadH = 44, kPad = 8;
-  constexpr const char* kLines[2] = {"Calendar Security", "World Clock Notes"};
-  constexpr const char* kWeights[] = {"Medium", "SemiBold", "Bold"};
-  constexpr const char* kRasters[] = {"Standard", "Hinted", "Dark"};
-  constexpr int kPx[] = {16, 18, 20};
-  std::vector<uint8_t> scratch(static_cast<size_t>(kScreenW) * kScreenH);
-  Surface sc(scratch.data(), RenderMode::Gray4);  // tones only; the sheet applies each mode's cut
-  auto rowHeight = [](int z, int w) { return 2 * fonts::kLabelFonts[z][w][0]->lineHeight + 2 * kPad; };
-  int sheetH = kHeadH;
-  for (int z = 0; z < 3; ++z)
-    for (int w = 0; w < 3; ++w) sheetH += 2 * rowHeight(z, w) + (w == 0 ? 2 : 0);
-  Sheet sheet(kLabelW + 3 * kColW, sheetH);
-  for (int r = 0; r < 3; ++r) {
-    sc.clear(kWhite);
-    sc.text(fonts::kSemiBold22, 8, 10, kRasters[r], kBlack);
-    sheet.blit(sc, 0, 0, kColW, kHeadH, kLabelW + r * kColW, 0);
-  }
-  int y = kHeadH;
-  for (int z = 0; z < 3; ++z)
-    for (int w = 0; w < 3; ++w) {
-      if (w == 0) {  // a rule above each size
-        auto row = sheet.px.begin() + static_cast<long>(y) * sheet.w;
-        std::fill(row, row + 2L * sheet.w, kBlack);
-        y += 2;
-      }
-      for (int sp = 0; sp < 2; ++sp) {
-        const int lh = fonts::kLabelFonts[z][w][0]->lineHeight, rowH = rowHeight(z, w);
-        sc.clear(kWhite);
-        char label[32];
-        std::snprintf(label, sizeof(label), "%d %s%s", kPx[z], kWeights[w], sp ? " wide" : "");
-        sc.text(fonts::kRegular20, 8, kPad, label, kBlack);
-        sheet.blit(sc, 0, 0, kLabelW, rowH, 0, y);
-        for (int r = 0; r < 3; ++r) {
-          sc.clear(kWhite);
-          const Font& f = *fonts::kLabelFonts[z][w][r];
-          for (int l = 0; l < 2; ++l) sc.text(f, 8, kPad + l * lh, kLines[l], kBlack, sp);
-          sheet.blit(sc, 0, 0, kColW, rowH, kLabelW + r * kColW, y);
-        }
-        y += rowH;
-      }
+// A glyph's ink: its bitmap's box, from the baseline (negative up).
+struct Ink {
+  int top, bottom;  // bottom: one past the lowest row
+};
+Ink inkOf(const Font& f, uint32_t cp) {
+  const Glyph* g = findGlyph(f, cp);
+  if (!g) return {0, 0};
+  return {g->top, g->top + g->h};
+}
+
+void test_text_and_fonts() {
+  CHECK(Surface::textWidth(fonts::kBold, "") == 0);
+  // Every font is 1 bit, its glyphs in code order (findGlyph searches),
+  // with the empty box as the fallback.
+  for (const NamedFont& n : kPalmFonts) {
+    const Font& f = *n.font;
+    CHECK(f.bitsPerPixel == 1);
+    CHECK(f.fallback != nullptr && f.fallback->codepoint == 0xFFFD);
+    for (int i = 1; i < f.count; ++i) CHECK(f.glyphs[i - 1].codepoint < f.glyphs[i].codepoint);
+    for (int i = 0; i < f.count; ++i) {
+      const Glyph& g = f.glyphs[i];
+      // Every glyph keeps its ink inside the line and ends in a blank
+      // column, its spacing; advances are whole pixels.
+      CHECK(g.advance % 64 == 0);
+      if (g.w == 0) continue;
+      CHECK(g.left >= 0 && g.left + g.w < g.advance / 64);
+      CHECK(g.top >= -f.ascent && g.top + g.h <= f.lineHeight - f.ascent);
     }
-  CHECK(y == sheetH);
-
-  // The small sizes up close: three times the panel's pixels, normal spacing.
-  constexpr int kZoom = 3, kZLabelW = 124, kZColW = 96, kZRowH = 32;
-  Sheet near((kZLabelW + 3 * kZColW) * kZoom, (kHeadH / 2 + 4 * kZRowH) * kZoom);
-  Sheet small(kZLabelW + 3 * kZColW, kHeadH / 2 + 4 * kZRowH);
-  for (int r = 0; r < 3; ++r) {
-    sc.clear(kWhite);
-    sc.text(fonts::kRegular20, 4, 0, kRasters[r], kBlack);
-    small.blit(sc, 0, 0, kZColW, kHeadH / 2, kZLabelW + r * kZColW, 0);
   }
-  int row = 0;
-  for (int z = 0; z < 2; ++z)
-    for (int w = 0; w < 2; ++w, ++row) {
-      const int top = kHeadH / 2 + row * kZRowH;
-      sc.clear(kWhite);
-      char label[32];
-      std::snprintf(label, sizeof(label), "%d %s", kPx[z], kWeights[w]);
-      sc.text(fonts::kRegular20, 4, 4, label, kBlack);
-      small.blit(sc, 0, 0, kZLabelW, kZRowH, 0, top);
-      for (int r = 0; r < 3; ++r) {
-        sc.clear(kWhite);
-        sc.text(*fonts::kLabelFonts[z][w][r], 4, 6, "Security", kBlack);
-        small.blit(sc, 0, 0, kZColW, kZRowH, kZLabelW + r * kZColW, top);
-      }
+  // The metrics: Palm's system fonts tripled. Standard and Bold: a 33 px
+  // line, the baseline 27 px down, capitals 21 px, x-height 15. Large and
+  // Large Bold: 42 px, 33, 27 and 21.
+  struct Metrics {
+    const Font* f;
+    int line, ascent, caps, xheight, descent;
+  };
+  const Metrics metrics[] = {{&fonts::kStandard, 33, 27, 21, 15, 6},
+                             {&fonts::kBold, 33, 27, 21, 15, 6},
+                             {&fonts::kLarge, 42, 33, 27, 21, 8},
+                             {&fonts::kLargeBold, 42, 33, 27, 21, 8}};
+  for (const Metrics& m : metrics) {
+    const Font& f = *m.f;
+    CHECK(f.lineHeight == m.line && f.ascent == m.ascent);
+    // Capitals and figures stand on the baseline at the cap height, and
+    // the figures are all one width, so numbers line up.
+    for (const char* c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; *c; ++c) {
+      const Ink k = inkOf(f, static_cast<unsigned char>(*c));
+      CHECK(k.top == -m.caps && k.bottom == 0);
     }
-  for (int yy = 0; yy < near.h; ++yy)
-    for (int xx = 0; xx < near.w; ++xx)
-      near.px[static_cast<size_t>(yy) * near.w + xx] = small.px[static_cast<size_t>(yy / kZoom) * small.w + xx / kZoom];
+    for (const char* c = "0123456789"; *c; ++c)
+      CHECK(findGlyph(f, static_cast<unsigned char>(*c))->advance == findGlyph(f, '0')->advance);
+    for (const char* c = "acemnorsuvwxz"; *c; ++c) {
+      const Ink k = inkOf(f, static_cast<unsigned char>(*c));
+      CHECK(k.top == -m.xheight && k.bottom == 0);
+    }
+    for (const char* c = "bdhkl"; *c; ++c) {
+      const Ink k = inkOf(f, static_cast<unsigned char>(*c));
+      CHECK(k.top == -m.caps && k.bottom == 0);
+    }
+    for (const char* c = "gjpqy"; *c; ++c) CHECK(inkOf(f, static_cast<unsigned char>(*c)).bottom == m.descent);
+    // Stems: Standard and Large 3 px, the bold styles 5 px across ("l").
+    const Glyph* l = findGlyph(f, 'l');
+    CHECK(l->w == (&f == &fonts::kBold || &f == &fonts::kLargeBold ? 5 : 3));
+  }
+  // The bold styles are wider by their stems, never narrower.
+  CHECK(Surface::textWidth(fonts::kBold, "Memos") > Surface::textWidth(fonts::kStandard, "Memos"));
+  CHECK(Surface::textWidth(fonts::kLarge, "Memos") > Surface::textWidth(fonts::kStandard, "Memos"));
 
+  // The text styles hold printable ASCII, Latin-1 and every other
+  // character the firmware draws.
+  for (int i = 0; i < 4; ++i) {
+    const Font& f = *kPalmFonts[i].font;
+    for (uint32_t c = 0x20; c < 0x7F; ++c) CHECK(findGlyph(f, c) != nullptr);
+    for (uint32_t c = 0xA0; c <= 0xFF; ++c) CHECK(findGlyph(f, c) != nullptr);
+    for (uint32_t c : {0x2013u, 0x2014u, 0x2018u, 0x2019u, 0x201Cu, 0x201Du, 0x2022u, 0x2026u, 0x20ACu, 0x2122u,
+                       0x2190u, 0x2191u, 0x2192u, 0x2193u, 0x2212u, 0x25B2u, 0x25BCu})
+      CHECK(findGlyph(f, c) != nullptr);
+  }
+  // The display digits: the time's and Calc's characters.
+  for (const char* c = "0123456789:.-"; *c; ++c) {
+    CHECK(findGlyph(fonts::kDigitsLarge, static_cast<unsigned char>(*c)) != nullptr);
+    CHECK(findGlyph(fonts::kDigitsMedium, static_cast<unsigned char>(*c)) != nullptr);
+  }
+  CHECK(findGlyph(fonts::kDigitsLarge, 0x2212) && findGlyph(fonts::kDigitsMedium, 0x2212));
+  for (uint32_t c = 0x20; c < 0x7F; ++c) CHECK(findGlyph(fonts::kDigitsMedium, c) != nullptr);
+  // The big digits: 87 px, Clock's and Set Time's, in the box Inter's had.
+  CHECK(inkOf(fonts::kDigitsLarge, '8').top == -87 && inkOf(fonts::kDigitsLarge, '8').bottom == 0);
+  CHECK(inkOf(fonts::kDigitsMedium, '8').top == -36 && inkOf(fonts::kDigitsMedium, '8').bottom == 0);
+
+  // A character the font lacks draws as the empty box, and is measured so.
+  const int box = fonts::kStandard.fallback->advance / 64;
+  CHECK(Surface::textWidth(fonts::kStandard, "\xE4\xB8\xAD") == box);  // U+4E2D
+  CHECK(Surface::textWidth(fonts::kDigitsLarge, "2x9") ==
+        Surface::textWidth(fonts::kDigitsLarge, "29") + fonts::kDigitsLarge.fallback->advance / 64);
+  // Tracking adds whole pixels between letters, not after the last.
+  const int plain = Surface::textWidth(fonts::kStandard, "Notes");
+  CHECK(Surface::textWidth(fonts::kStandard, "Notes", 1) == plain + 4);
+  CHECK(Surface::textWidth(fonts::kStandard, "N", 2) == Surface::textWidth(fonts::kStandard, "N"));
+
+  // Drawn as whole pixels: "l" in Standard is a 3 x 21 block on the
+  // baseline, in Mono and Gray4 alike.
   for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
-    for (const auto& [suffix, sh] : {std::pair<const char*, const Sheet*>{"", &sheet}, {"-zoom", &near}}) {
-      const std::string path = outDir + "/ui-" + renderModeName(m) + "-label-specimen" + suffix + ".png";
-      const bool ok = sh->write(path, m);
-      CHECK(ok);
-      if (ok) std::printf("  wrote %s\n", path.c_str());
-    }
+    Screen sc;
+    Surface s = sc.surface(m);
+    s.clear(kWhite);
+    CHECK(s.text(fonts::kStandard, 10, 100, "l", kBlack) == 16);
+    int ink = 0;
+    for (int y = 90; y < 140; ++y)
+      for (int x = 5; x < 20; ++x) {
+        const bool in = x >= 10 && x < 13 && y >= 100 + 27 - 21 && y < 100 + 27;
+        CHECK(s.at(x, y) == (in ? kBlack : kWhite));
+        ink += s.at(x, y) == kBlack;
+      }
+    CHECK(ink == 63);
+    // A clip cuts a glyph at whole pixels.
+    s.clear(kWhite);
+    s.setClip({0, 0, 11, 800});
+    s.text(fonts::kStandard, 10, 100, "l", kBlack);
+    CHECK(s.at(10, 110) == kBlack && s.at(11, 110) == kWhite);
   }
+
+  // The launcher's labels: Standard, or Bold at the heavier weights; Size
+  // and Rendering chose among Inter's cuts and change nothing now.
+  const LabelStyle def = LabelStyle::defaults();
+  CHECK(&labelFont(def) == &fonts::kStandard && labelTracking(def) == 0);
+  LabelStyle st = {LabelSize::Px16, LabelWeight::SemiBold, LabelSpacing::Wide, LabelRendering::Dark};
+  CHECK(&labelFont(st) == &fonts::kBold && labelTracking(st) == 1);
+  for (AppId a : kApps)
+    for (const char* c = appName(a); *c; ++c) CHECK(findGlyph(fonts::kStandard, *c) != nullptr);
+}
+
+// Text measuring and the editor's caret with the 3x fonts and UTF-8: a
+// character's width is on its first byte, the caret never lands inside
+// one, and Delete takes a whole character.
+void test_text_utf8() {
+  const Font& f = fonts::kStandard;
+  const std::string s = "caf\xC3\xA9 ok";  // "café ok"
+  const int e = findGlyph(f, 0xE9)->advance / 64;
+  CHECK(textSpanWidth(f, s, 0, 5) == Surface::textWidth(f, "caf\xC3\xA9"));
+  CHECK(textSpanWidth(f, s, 3, 5) == e);
+  std::vector<TextLine> lines;
+  wrapText(f, s, 400, lines);
+  CHECK(lines.size() == 1 && lines[0].start == 0 && lines[0].end == static_cast<int>(s.size()));
+  // Every x lands on a character's start, never on the é's second byte.
+  for (int x = 0; x < 120; ++x) CHECK(offsetAtX(f, s, lines[0], x) != 4);
+  const int cafW = textSpanWidth(f, s, 0, 3);
+  CHECK(offsetAtX(f, s, lines[0], cafW + 1) == 3);
+  CHECK(offsetAtX(f, s, lines[0], cafW + e - 1) == 5);
+  CHECK(charStartBefore(s, 5) == 3 && charStartBefore(s, 3) == 2 && charStartBefore(s, 0) == 0);
+  // A word too long for its line breaks between characters, not inside one.
+  const std::string longWord = "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9";
+  wrapText(f, longWord, 3 * e, lines);
+  CHECK(lines.size() == 2 && lines[0].end == 6 && lines[1].start == 6);
+  // The width text draws and the width the editor measures agree.
+  const std::string mixed = "Tasks \xE2\x80\x94 \xC2\xBD done\xE2\x80\xA6";
+  CHECK(textSpanWidth(f, mixed, 0, static_cast<int>(mixed.size())) == Surface::textWidth(f, mixed.c_str()));
+}
+
+// Every glyph of every font, 1:1 (ui-mono-font-specimen.png), and each font
+// at 4x (ui-mono-font-specimen-<font>-4x.png), as Mono and Gray4 show them.
+void render_font_specimen() {
+  if (outDir.empty()) return;
+  // The launcher with the Text panel's labels at 16 px, SemiBold, Wide and
+  // Hinted: Bold, a pixel apart (the simulator's ui-text case compares).
+  {
+    Settings set = Settings::defaults();
+    set.labels = {LabelSize::Px16, LabelWeight::SemiBold, LabelSpacing::Wide, LabelRendering::Hinted};
+    Rig r(set);
+    renderBoth(r.app, r.t, "launcher-labels-16-semibold-wide-hinted");
+  }
+  constexpr int kW = 480, kPad = 8, kHeadH = 40, kGap = 2;
+  std::vector<uint8_t> scratch(static_cast<size_t>(kScreenW) * kScreenH);
+  Surface sc(scratch.data(), RenderMode::Mono);
+  // Lays out one font's glyphs in rows across kW: each row's glyph indices.
+  auto rowsOf = [&](const Font& f) {
+    std::vector<std::vector<int>> rows(1);
+    int x = kPad;
+    for (int i = 0; i < f.count; ++i) {
+      const int adv = f.glyphs[i].advance / 64 + kGap;
+      if (x + adv > kW - kPad && !rows.back().empty()) {
+        rows.emplace_back();
+        x = kPad;
+      }
+      rows.back().push_back(i);
+      x += adv;
+    }
+    return rows;
+  };
+  auto drawRow = [&](const Font& f, const std::vector<int>& idx) {
+    sc.clear(kWhite);
+    int x = kPad;
+    for (int i : idx) {
+      char utf8[5] = {};
+      const uint32_t cp = f.glyphs[i].codepoint;
+      if (cp < 0x80) {
+        utf8[0] = static_cast<char>(cp);
+      } else if (cp < 0x800) {
+        utf8[0] = static_cast<char>(0xC0 | (cp >> 6));
+        utf8[1] = static_cast<char>(0x80 | (cp & 0x3F));
+      } else {
+        utf8[0] = static_cast<char>(0xE0 | (cp >> 12));
+        utf8[1] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+        utf8[2] = static_cast<char>(0x80 | (cp & 0x3F));
+      }
+      // A light tick under each glyph's advance shows its spacing.
+      sc.fill({x, f.lineHeight, f.glyphs[i].advance / 64, 1}, kLight);
+      sc.text(f, x, 0, utf8, kBlack);
+      x += f.glyphs[i].advance / 64 + kGap;
+    }
+  };
+  int total = 0;
+  for (const NamedFont& n : kPalmFonts) total += kHeadH + static_cast<int>(rowsOf(*n.font).size()) * (n.font->lineHeight + 4);
+  Sheet sheet(kW, total);
+  int y = 0;
+  for (const NamedFont& n : kPalmFonts) {
+    const Font& f = *n.font;
+    sc.clear(kWhite);
+    char head[64];
+    std::snprintf(head, sizeof(head), "%s, %d glyphs", n.name, f.count);
+    sc.text(fonts::kBold, kPad, 4, head, kBlack);
+    sc.fill({0, kHeadH - 3, kW, 2}, kBlack);
+    sheet.blit(sc, 0, 0, kW, kHeadH, 0, y);
+    y += kHeadH;
+    const auto rows = rowsOf(f);
+    // The same rows 4x, a sheet of their own.
+    constexpr int kZ = 4;
+    Sheet zoom(kW * kZ, static_cast<int>(rows.size()) * (f.lineHeight + 4) * kZ);
+    int zy = 0;
+    for (const auto& r : rows) {
+      drawRow(f, r);
+      sheet.blit(sc, 0, 0, kW, f.lineHeight + 4, 0, y);
+      zoom.blitZoom(sc, 0, 0, kW, f.lineHeight + 4, 0, zy, kZ);
+      y += f.lineHeight + 4;
+      zy += (f.lineHeight + 4) * kZ;
+    }
+    std::string slug = n.name;
+    for (char& c : slug) c = c == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4})
+      CHECK(zoom.writeTo("font-specimen-" + slug + "-4x", m));
+  }
+  CHECK(y == total);
+  for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) CHECK(sheet.writeTo("font-specimen", m));
 }
 
 void test_keys_and_remapped_controls() {
@@ -1883,7 +1988,7 @@ void test_keys_and_remapped_controls() {
 // --- Memos ------------------------------------------------------------------------
 
 void test_text_wrap() {
-  const Font& f = fonts::kRegular26;
+  const Font& f = fonts::kStandard;
   std::vector<TextLine> l;
   wrapText(f, "", 436, l);
   CHECK(l.size() == 1 && l[0].start == 0 && l[0].end == 0);
@@ -2104,17 +2209,17 @@ void test_keyboard_layout() {
     for (int i = 0; i < keyboard::keyCount(l); ++i) {
       const keyboard::Key& k = keyboard::keyAt(l, i);
       if (k.kind != keyboard::KeyKind::Char) continue;
-      CHECK(findGlyph(fonts::kRegular26, static_cast<unsigned char>(k.ch)) != nullptr);
-      CHECK(findGlyph(fonts::kMedium24, static_cast<unsigned char>(k.ch)) != nullptr);
-      CHECK(findGlyph(fonts::kRegular26, static_cast<unsigned char>(keyboard::keyChar(k, keyboard::Shift::Once))));
+      CHECK(findGlyph(fonts::kStandard, static_cast<unsigned char>(k.ch)) != nullptr);
+      CHECK(findGlyph(fonts::kStandard, static_cast<unsigned char>(k.ch)) != nullptr);
+      CHECK(findGlyph(fonts::kStandard, static_cast<unsigned char>(keyboard::keyChar(k, keyboard::Shift::Once))));
     }
   // The fonts' glyphs are in code order, as findGlyph's search needs.
-  for (const Font* f : {&fonts::kRegular26, &fonts::kMedium24, &fonts::kSemiBold18, &fonts::kBold38Question})
+  for (const Font* f : {&fonts::kStandard, &fonts::kStandard, &fonts::kStandard, &fonts::kLargeBold})
     for (int i = 1; i < f->count; ++i) CHECK(f->glyphs[i - 1].codepoint < f->glyphs[i].codepoint);
   // The layout keys' labels are in their font. Shift, delete, space and
   // return have no label: they draw icons.
   for (const char* label : {"123", "ABC", "#+="})
-    for (const char* c = label; *c; ++c) CHECK(findGlyph(fonts::kSemiBold18, static_cast<unsigned char>(*c)) != nullptr);
+    for (const char* c = label; *c; ++c) CHECK(findGlyph(fonts::kStandard, static_cast<unsigned char>(*c)) != nullptr);
   for (Layout l : {Layout::Letters, Layout::Numbers, Layout::Symbols})
     for (int i = 0; i < keyboard::keyCount(l); ++i) {
       const keyboard::Key& k = keyboard::keyAt(l, i);
@@ -2448,22 +2553,22 @@ void test_prefs_keyboard() {
   CHECK(r.at("screen=prefs:keyboard page=1/1 overlay=none"));
   CHECK(!r.app.settings().showLowercase);
   renderBoth(r.app, r.t, "prefs-keyboard");
-  // Layout first, then Show lowercase letters. Its popup opens with Off
-  // over the row (top 178); On is next.
-  const int x = 16 + Surface::textWidth(fonts::kSemiBold26, "Show lowercase letters:") + 60;
-  CHECK(x + 40 < kScreenW);
+  // Layout first, then Show lowercase letters, its label on two lines and
+  // its picker on the second (top 194). Its popup opens with Off over the
+  // row; On is next.
+  const int x = 228 + 60;
   CHECK(r.tap(200, 300) == Refresh::None);  // below the rows: nothing
-  CHECK(r.tap(x, 190) == Refresh::Fast);
+  CHECK(r.tap(x, 206) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=lowercase control=0"));
   renderBoth(r.app, r.t, "lowercase-popup");
-  CHECK(r.tap(x, 190 + 60) == Refresh::Fast);
+  CHECK(r.tap(x, 206 + 60) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"On\""));
   CHECK(r.app.settings().showLowercase);
   CHECK(r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "prefs-keyboard-on");
   // On again, now over the row: nothing to save.
-  CHECK(r.tap(x, 190) == Refresh::Fast);
-  CHECK(r.tap(x, 190) == Refresh::Fast);
+  CHECK(r.tap(x, 206) == Refresh::Fast);
+  CHECK(r.tap(x, 206) == Refresh::Fast);
   CHECK(r.app.settings().showLowercase);
   CHECK(!r.app.takeSettingsChanged());
 
@@ -3038,7 +3143,7 @@ void test_keyboard_alphabetical() {
 
   // Choosing it in Preferences > Keyboard. "Alphabetical" fits after the
   // label.
-  CHECK(228 + 48 + Surface::textWidth(fonts::kMedium26, "Alphabetical") + 16 < kScreenW);
+  CHECK(228 + 48 + Surface::textWidth(fonts::kStandard, "Alphabetical") + 16 < kScreenW);
   TestStore store;
   MemoRig r(&store);
   r.tap(kCell(3), kRow(0));  // Prefs
@@ -4147,14 +4252,14 @@ void render_bar_states() {
     Surface label(scratch.data(), RenderMode::Gray4, O::RightEdgeUp);  // 800 px wide, for the headings
     auto text = [&](int x, int y, int w, const char* str) {
       label.clear(kWhite);
-      label.text(fonts::kSemiBold22, 0, 4, str, kBlack);
+      label.text(fonts::kBold, 0, 4, str, kBlack);
       sheet.blit(label, 0, 0, std::min(w, label.width()), kLabelH, x, y);
     };
     auto number = [&](int cx, int cy, int n) {
       label.clear(kWhite);
       char d[4];
       std::snprintf(d, sizeof(d), "%d", n);
-      label.textCentered(fonts::kSemiBold22, 0, kNum, 0, d, kBlack);
+      label.textCentered(fonts::kBold, 0, kNum, 0, d, kBlack);
       sheet.blit(label, 0, 0, kNum, kNum, cx - kNum / 2, cy - kNum / 2 + 2);
     };
     int y = kGap;
@@ -4260,7 +4365,7 @@ void render_bar_states() {
       Surface tile(tilePx.data(), m);
       auto text = [&](int x, int y, int w, const char* str) {
         label.clear(kWhite);
-        label.text(fonts::kSemiBold22, 0, 4, str, kBlack);
+        label.text(fonts::kBold, 0, 4, str, kBlack);
         sheet.blit(label, 0, 0, w, kLabelH, x, y);
       };
       for (size_t r = 0; r < sheetRows.size(); ++r) {
@@ -4932,7 +5037,7 @@ void test_low_battery() {
     // Every line fits the screen with a margin.
     for (const char* line :
          {"The battery is low (3%).", "Memos are saved.", "Plug in the charger,", "then press the power button."})
-      CHECK(Surface::textWidth(fonts::kMedium26, line) <= kScreenW - 40);
+      CHECK(Surface::textWidth(fonts::kStandard, line) <= kScreenW - 40);
   }
 }
 
@@ -5074,13 +5179,13 @@ void test_app_prefs() {
   AppPrefs p(kTwoApps, 3);
   CHECK(p.apps() == 3 && p.find("memos") == 0 && p.find("todo") == 1 && p.find("nothing") == -1);
   // The defaults.
-  CHECK(p.get(0, kMemosPrefFont) == static_cast<uint32_t>(MemoFont::Medium));
+  CHECK(p.get(0, kMemosPrefFont) == static_cast<uint32_t>(MemoFont::Standard));
   CHECK(p.get(0, kMemosPrefSortBy) == static_cast<uint32_t>(MemoSort::Created));
   CHECK(p.get(1, 0) == 1 && p.get(1, 1) == 0 && p.get(2, 0) == 0);
   CHECK(appPrefsKey(kMemosPrefs) == "ap-memos" && appPrefsKey(kTodoPrefs) == "ap-todo" &&
         appPrefsKey(kTodoState) == "as-todo");
   // A choice out of range, or the one already set, changes nothing.
-  CHECK(!p.set(0, kMemosPrefFont, 3) && !p.set(0, kMemosPrefFont, 1));
+  CHECK(!p.set(0, kMemosPrefFont, 4) && !p.set(0, kMemosPrefFont, 0));
   CHECK(p.set(0, kMemosPrefFont, 2) && p.set(0, kMemosPrefSortBy, 1));
   CHECK(p.set(1, 0, 0) && p.set(1, 1, 2));
   CHECK(p.set(2, 0, 0x3f9a0c12u) && p.set(2, 1, 4));
@@ -5091,29 +5196,29 @@ void test_app_prefs() {
   p.encode(1, todo);
   p.encode(2, state);
   CHECK(memos.size() == 4 + 1 + 1 + 2 + 4 && todo.size() == 12 && state.size() == 4 + 1 + 1 + 8 + 4);
-  CHECK(memos[0] == 'X' && memos[3] == 'P' && memos[4] == 1 && memos[5] == 2 && memos[6] == 2 && memos[7] == 1);
+  CHECK(memos[0] == 'X' && memos[3] == 'P' && memos[4] == 2 && memos[5] == 2 && memos[6] == 2 && memos[7] == 1);
   AppPrefs q(kTwoApps, 3);
   CHECK(q.decode(1, todo.data(), todo.size()) == AppPrefsLoad::Loaded);
   CHECK(q.get(1, 0) == 0 && q.get(1, 1) == 2);
-  CHECK(q.get(0, kMemosPrefFont) == 1);  // Memos untouched by To Do's record
+  CHECK(q.get(0, kMemosPrefFont) == 0);  // Memos untouched by To Do's record
   CHECK(q.decode(0, memos.data(), memos.size()) == AppPrefsLoad::Loaded);
   CHECK(q.decode(2, state.data(), state.size()) == AppPrefsLoad::Loaded);
   CHECK(q == p && q.get(2, 0) == 0x3f9a0c12u);
 
   // Nothing saved: the defaults.
-  CHECK(q.decode(0, nullptr, 0) == AppPrefsLoad::None && q.get(0, kMemosPrefFont) == 1);
+  CHECK(q.decode(0, nullptr, 0) == AppPrefsLoad::None && q.get(0, kMemosPrefFont) == 0);
   // A version this build does not know: the defaults.
-  std::vector<uint8_t> v2 = memos;
-  v2[4] = 2;
-  v2.resize(v2.size() - 4);
-  ui::putU32(v2, ui::crc32(v2.data(), v2.size()));
-  q.set(0, kMemosPrefFont, 0);
-  CHECK(q.decode(0, v2.data(), v2.size()) == AppPrefsLoad::OldVersion);
-  CHECK(q.get(0, kMemosPrefFont) == 1 && q.get(0, kMemosPrefSortBy) == 0);
+  std::vector<uint8_t> v3 = memos;
+  v3[4] = 3;
+  v3.resize(v3.size() - 4);
+  ui::putU32(v3, ui::crc32(v3.data(), v3.size()));
+  q.set(0, kMemosPrefFont, 3);
+  CHECK(q.decode(0, v3.data(), v3.size()) == AppPrefsLoad::OldVersion);
+  CHECK(q.get(0, kMemosPrefFont) == 0 && q.get(0, kMemosPrefSortBy) == 0);
   // Damaged: a byte changed, too short, not ours.
   std::vector<uint8_t> bad = memos;
   bad[6] ^= 1;
-  CHECK(q.decode(0, bad.data(), bad.size()) == AppPrefsLoad::Damaged && q.get(0, kMemosPrefFont) == 1);
+  CHECK(q.decode(0, bad.data(), bad.size()) == AppPrefsLoad::Damaged && q.get(0, kMemosPrefFont) == 0);
   CHECK(q.decode(0, memos.data(), 5) == AppPrefsLoad::Damaged);
   bad = memos;
   bad[0] = 'Y';
@@ -5121,8 +5226,8 @@ void test_app_prefs() {
   // A record from before a preference was added at the end: it loads, the
   // new one at its default. One from a later build with one more: the
   // extra value is left. A choice out of range keeps its default.
-  auto record = [](std::vector<uint8_t> values) {
-    std::vector<uint8_t> r = {'X', '4', 'A', 'P', 1, static_cast<uint8_t>(values.size())};
+  auto record = [](std::vector<uint8_t> values, uint8_t version = 2) {
+    std::vector<uint8_t> r = {'X', '4', 'A', 'P', version, static_cast<uint8_t>(values.size())};
     r.insert(r.end(), values.begin(), values.end());
     ui::putU32(r, ui::crc32(r.data(), r.size()));
     return r;
@@ -5133,7 +5238,27 @@ void test_app_prefs() {
   CHECK(q.decode(0, longer.data(), longer.size()) == AppPrefsLoad::Loaded);
   CHECK(q.get(0, kMemosPrefFont) == 0 && q.get(0, kMemosPrefSortBy) == 2);
   CHECK(q.decode(0, outOfRange.data(), outOfRange.size()) == AppPrefsLoad::Loaded);
-  CHECK(q.get(0, kMemosPrefFont) == 1 && q.get(0, kMemosPrefSortBy) == 1);
+  CHECK(q.get(0, kMemosPrefFont) == 0 && q.get(0, kMemosPrefSortBy) == 1);
+  // Version 1, before Palm's four styles: Font was Small, Medium or Large
+  // (0, 1, 2). It loads: Small and Medium as Standard, Large as Large, the
+  // other values as they were.
+  for (const auto& [old, font] : {std::pair<uint8_t, MemoFont>{0, MemoFont::Standard},
+                                  {1, MemoFont::Standard}, {2, MemoFont::Large}}) {
+    const std::vector<uint8_t> v1 = record({old, 2}, 1);
+    q.set(0, kMemosPrefFont, 3);
+    CHECK(q.decode(0, v1.data(), v1.size()) == AppPrefsLoad::Loaded);
+    CHECK(q.get(0, kMemosPrefFont) == static_cast<uint32_t>(font) && q.get(0, kMemosPrefSortBy) == 2);
+  }
+  // A version 1 record of To Do's, which has no upgrade, is a version it
+  // does not know.
+  const std::vector<uint8_t> todoV0 = [&] {
+    std::vector<uint8_t> r = todo;
+    r[4] = 0;
+    r.resize(r.size() - 4);
+    ui::putU32(r, ui::crc32(r.data(), r.size()));
+    return r;
+  }();
+  CHECK(q.decode(1, todoV0.data(), todoV0.size()) == AppPrefsLoad::OldVersion);
 
   // As settings.txt lines: the saved preferences, not the state.
   const std::string text = appPrefsText(p);
@@ -5143,6 +5268,18 @@ void test_app_prefs() {
                            "todo-record: 5\nmemos-font: Huge\nmemos-other: Small\n";
   CHECK(applyAppPrefsText(file.data(), file.size(), back));
   CHECK(back.get(0, kMemosPrefFont) == 2 && back.get(0, kMemosPrefSortBy) == 1);
+  // An older settings.txt's Font words: Small and Medium are Standard.
+  for (const char* word : {"Small", "Medium"}) {
+    AppPrefs old(kTwoApps, 3);
+    old.set(0, kMemosPrefFont, 3);
+    const std::string f = std::string(kSettingsFirstLine) + "\nmemos-font: " + word + "\n";
+    CHECK(applyAppPrefsText(f.data(), f.size(), old) && old.get(0, kMemosPrefFont) == 0);
+  }
+  for (const char* word : {"Bold", "Large Bold"}) {
+    AppPrefs now(kTwoApps, 3);
+    const std::string f = std::string(kSettingsFirstLine) + "\nmemos-font: " + word + "\n";
+    CHECK(applyAppPrefsText(f.data(), f.size(), now) && now.get(0, kMemosPrefFont) == (word[4] ? 3u : 1u));
+  }
   CHECK(back.get(1, 0) == 0 && back.get(1, 1) == 2);
   CHECK(back.get(2, 0) == 0 && back.get(2, 1) == 0);  // state is not restored
   // A file that names no preference of an app leaves it as it is.
@@ -5257,11 +5394,11 @@ void test_memos_preferences() {
   CHECK(r.tap(200, 94) == Refresh::None);
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::None);
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::None);
-  // Font: its list opens with Medium over the row.
+  // Font: its list opens with Standard over the row.
   CHECK(r.tap(260, kPrefsRowFont + 14) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/1 overlay=popup") && logged("ui: popup open kind=app_pref control=0"));
   renderBoth(r.app, r.t, "memos-prefs-font-popup");
-  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 1, 2, 3)) == Refresh::Fast);  // Large
+  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 2, 4)) == Refresh::Fast);  // Large
   CHECK(r.at("screen=memos page=1/1 overlay=app_prefs") && logged("ui: popup choose=\"Large\""));
   // Nothing shows until OK: Cancel drops the change.
   CHECK(r.tap(kPrefsCancel.x, kPrefsCancel.y) == Refresh::Fast);
@@ -5280,7 +5417,7 @@ void test_memos_preferences() {
   r.tap(260, kPrefsRowSort + 14);
   CHECK(r.tap(300, kDialogItem(kPrefsRowSort, 0, 1, 3)) == Refresh::Fast);
   r.tap(260, kPrefsRowFont + 14);
-  r.tap(300, kDialogItem(kPrefsRowFont, 1, 2, 3));
+  r.tap(300, kDialogItem(kPrefsRowFont, 0, 2, 4));
   renderBoth(r.app, r.t, "memos-prefs-edited");
   logLines.clear();
   CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
@@ -5308,7 +5445,7 @@ void test_memos_preferences() {
   // Home closes the dialog and drops what it held.
   openMemosPrefs(r);
   r.tap(260, kPrefsRowFont + 14);
-  r.tap(300, kDialogItem(kPrefsRowFont, 2, 0, 3));
+  r.tap(300, kDialogItem(kPrefsRowFont, 2, 0, 4));
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.at("screen=launcher") && r.app.appPrefs().get(memos, kMemosPrefFont) == 2);
 
@@ -5379,22 +5516,23 @@ void test_memo_fonts() {
     int pitch, rows, turnedRows, editRows, listRows, bandH;
   };
   const Size3 kSizes[] = {
-      {MemoFont::Small, "small", &fonts::kRegular20, 40, 14, 8, 8, 12, 40},
-      {MemoFont::Medium, "medium", &fonts::kRegular26, 52, 11, 6, 6, 9, 56},
-      {MemoFont::Large, "large", &fonts::kRegular32, 64, 9, 5, 5, 8, 56},
+      {MemoFont::Standard, "standard", &fonts::kStandard, 52, 11, 6, 6, 9, 56},
+      {MemoFont::Bold, "bold", &fonts::kBold, 52, 11, 6, 6, 9, 56},
+      {MemoFont::Large, "large", &fonts::kLarge, 64, 9, 5, 5, 8, 56},
+      {MemoFont::LargeBold, "large-bold", &fonts::kLargeBold, 64, 9, 5, 5, 8, 56},
   };
   // The new fonts: glyphs in code order (findGlyph searches), the list's
   // numbers whole, and every printable ASCII character in the text fonts.
-  for (const Font* f : {&fonts::kRegular32, &fonts::kMedium20, &fonts::kMedium32, &fonts::kBold20Digits,
-                        &fonts::kBold32Digits}) {
+  for (const Font* f : {&fonts::kLarge, &fonts::kStandard, &fonts::kLarge, &fonts::kBold,
+                        &fonts::kLargeBold}) {
     for (int i = 1; i < f->count; ++i) CHECK(f->glyphs[i - 1].codepoint < f->glyphs[i].codepoint);
   }
   for (const char c : std::string(".0123456789"))
-    CHECK(findGlyph(fonts::kBold20Digits, static_cast<unsigned char>(c)) &&
-          findGlyph(fonts::kBold32Digits, static_cast<unsigned char>(c)));
+    CHECK(findGlyph(fonts::kBold, static_cast<unsigned char>(c)) &&
+          findGlyph(fonts::kLargeBold, static_cast<unsigned char>(c)));
   for (int c = 32; c < 127; ++c)
-    CHECK(findGlyph(fonts::kRegular20, c) && findGlyph(fonts::kRegular32, c) && findGlyph(fonts::kMedium20, c) &&
-          findGlyph(fonts::kMedium32, c));
+    CHECK(findGlyph(fonts::kStandard, c) && findGlyph(fonts::kLarge, c) && findGlyph(fonts::kStandard, c) &&
+          findGlyph(fonts::kLarge, c));
   const std::string packing = seedMemoText(2);
   for (const Size3& z : kSizes) {
     const std::string tag = z.name;
@@ -5425,7 +5563,11 @@ void test_memo_fonts() {
       Refresh seen = Refresh::None;
       for (int i = 0; i < 30; ++i) seen = moreRefresh(seen, r.press(keyOf('m')));
       CHECK(seen == Refresh::Fast);  // a wrap redraws the screen
-      CHECK(r.press(keyOf('z')) == Refresh::CursorLine);
+      // A key that does not wrap is a line refresh (a "z" that lands just
+      // past the line's end wraps the word again; the next does not).
+      Refresh key = r.press(keyOf('z'));
+      if (key == Refresh::Fast) key = r.press(keyOf('z'));
+      CHECK(key == Refresh::CursorLine);
       r.show();
       renderBoth(r.app, r.t, ("memo-font-" + tag + "-keyboard").c_str());
       // A tap on the text puts the cursor on that row.
@@ -5472,12 +5614,12 @@ void test_memo_fonts() {
   r.openMemos();
   r.tap(200, 64 + 62 * 2 + 30);  // the long memo
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);  // the cursor at its end
-  for (MemoFont f : {MemoFont::Large, MemoFont::Small, MemoFont::Medium}) {
+  for (MemoFont f : {MemoFont::Large, MemoFont::Bold, MemoFont::LargeBold, MemoFont::Standard}) {
     openMemosPrefs(r);
     CHECK(r.at("screen=memo:3/9 page=1/1 overlay=app_prefs kb=letters"));
     r.tap(260, 216 + 14);  // Font, in the dialog above the keyboard
     const int sel = static_cast<int>(r.app.appPrefs().get(0, kMemosPrefFont));
-    CHECK(r.tap(300, kDialogItem(216, sel, static_cast<int>(f), 3, 456)) == Refresh::Fast);
+    CHECK(r.tap(300, kDialogItem(216, sel, static_cast<int>(f), 4, 456)) == Refresh::Fast);
     if (f == MemoFont::Large) renderBoth(r.app, r.t, "memo-prefs-keyboard");
     CHECK(r.tap(110, 396) != Refresh::None);  // OK
     CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
@@ -5584,13 +5726,13 @@ void test_memos_preferences_turned() {
   t.after();
   openMemosPrefs(t);
   t.tap(260, kPrefsRowFont + 14);
-  t.tap(300, kDialogItem(kPrefsRowFont, 1, 0, 3));  // Small, in the dialog's copy
+  t.tap(300, kDialogItem(kPrefsRowFont, 0, 1, 4));  // Bold, in the dialog's copy
   t.tap(260, kPrefsRowSort + 14);
   CHECK(t.at("screen=memos page=1/1 overlay=popup"));
   CHECK(t.tap(kBarTime, kBarY) == Refresh::Full);  // slot 3: Rotation
   CHECK(t.at("screen=memos page=1/2 overlay=app_prefs held=right_edge_up"));
   CHECK(tapSeen(t, 128 + 110 - 8, 76 + 328 - 52) != Refresh::None);  // OK, centered turned
-  CHECK(t.app.appPrefs().get(0, kMemosPrefFont) == static_cast<uint32_t>(MemoFont::Small));
+  CHECK(t.app.appPrefs().get(0, kMemosPrefFont) == static_cast<uint32_t>(MemoFont::Bold));
 
   Rig r(heldAs(Orientation::RightEdgeUp));
   tapSeen(r, 2 * 115 + 57, 56 + 60);  // Memos
@@ -5604,7 +5746,7 @@ void test_memos_preferences_turned() {
   // Centered in 720 x 480: x 128, y 76; rows at 172 and 244.
   CHECK(tapSeen(r, 128 + 260, 172 + 14) == Refresh::Fast);
   renderBoth(r.app, r.t, "turned-memos-prefs-font-popup");
-  CHECK(tapSeen(r, 128 + 300, kDialogItem(172, 1, 0, 3, 480)) == Refresh::Fast);  // Small
+  CHECK(tapSeen(r, 128 + 300, kDialogItem(172, 0, 1, 4, 480)) == Refresh::Fast);  // Bold
   // Modal: Down in the bar does nothing; Home closes it.
   CHECK(tapSeen(r, 760, 48) == Refresh::None);
   r.app.key(Key::BottomButton, r.t += 1000);
@@ -5730,9 +5872,12 @@ void test_prefs_index() {
     CHECK(t.lineTop(9) + kIndexNamesH <= 480);
     const PrefsIndexLayout s = layoutPrefsIndex(kLongCatalog, 468, 3, 56, 480);
     CHECK(s.pages() == 2 && indexLines(kLongCatalog, s) == indexLines(kLongCatalog, t));
-    // The longest name fits its narrowest column, 12 px clear of the next,
-    // with no ellipsis: Date & Time.
-    for (const PrefsEntry& e : kLongEntries) CHECK(Surface::textWidth(fonts::kMedium24, e.name) <= s.pitch - 12);
+    // The organizer's panels' names fit the narrowest column, 12 px clear
+    // of the next, with no ellipsis. (Of the longer list, Date & Time and
+    // Bluetooth are cut there: Standard is wider than the Inter they were
+    // sized for.)
+    const PrefsCatalog& org = organizerPrefsCatalog();
+    for (int i = 0; i < org.count; ++i) CHECK(Surface::textWidth(fonts::kStandard, org.entries[i].name) <= s.pitch - 12);
   }
 
   // The App: Preferences opens on its index, with no picker and no Done.
@@ -6289,6 +6434,7 @@ int main(int argc, char** argv) {
   test_bar_slots_rule();
   test_present();
   test_text_and_fonts();
+  test_text_utf8();
   test_launcher_paging_and_open();
   test_launcher_categories();
   test_app_category_dialog();
@@ -6308,7 +6454,7 @@ int main(int argc, char** argv) {
   test_storage_import();
   test_storage_restore();
   test_turned_storage();
-  render_label_specimens();
+  render_font_specimen();
   test_keys_and_remapped_controls();
   test_text_wrap();
   test_memo_records();

@@ -8,7 +8,7 @@
 
 #include "app.h"
 #include "app_layout.h"
-#include "fonts.h"
+#include "palm3x_fonts.h"
 
 namespace ui {
 
@@ -278,7 +278,7 @@ Refresh App::dismissTimer(const char* why) {
 void App::drawTimer(Surface& s) const {
   const TimerLayout l = timerLayout();
   const int64_t now = clockMs(nowMs_);
-  const Font& digits = fonts::kBold120Digits;
+  const Font& digits = fonts::kDigitsLarge;
   const TimerState st = timer_.state();
   char text[16];
   if (st == TimerState::Idle) {
@@ -298,7 +298,7 @@ void App::drawTimer(Surface& s) const {
     s.textCentered(digits, l.minutes.right(), l.seconds.x - l.minutes.right(), l.top - 14, ":", kBlack);
     spinner(s, l.up, true);
     spinner(s, l.down, false);
-    s.text(fonts::kRegular20, l.presets[0].x, l.presetsCaption, "Minutes", kBlack);
+    s.text(fonts::kStandard, l.presets[0].x, l.presetsCaption, "Minutes", kBlack);
     for (int i = 0; i < 5; ++i)
       chrome::commandButton(s, l.presets[i], kPresetNames[i], timer_.duration() == kPresets[i] * 60);
     chrome::commandButton(s, l.first, "Start", true);
@@ -315,7 +315,7 @@ void App::drawTimer(Surface& s) const {
     char at[16];
     formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
     std::snprintf(line, sizeof(line), "Went off at %s", at);
-    s.textCentered(fonts::kMedium28, 0, area().w, l.top + 170, line, kBlack);
+    s.textCentered(fonts::kStandard, 0, area().w, l.top + 170, line, kBlack);
     return;
   }
   if (st == TimerState::Running) {
@@ -327,7 +327,7 @@ void App::drawTimer(Surface& s) const {
     formatTimer(timer_.duration(), of, sizeof(of));
     std::snprintf(line, sizeof(line), "Paused, of %s", of);
   }
-  s.textCentered(fonts::kMedium28, 0, area().w, l.top + 170, line, kBlack);
+  s.textCentered(fonts::kStandard, 0, area().w, l.top + 170, line, kBlack);
   chrome::commandButton(s, l.first, st == TimerState::Running ? "Pause" : "Resume", true);
   chrome::commandButton(s, l.second, "Reset", false);
 }
@@ -367,12 +367,12 @@ void App::drawTimerDone(Surface& s) const {
   const std::string msg = std::string("Timer done. ") + of + " is up, at " + at + ".";
   std::vector<TextLine> lines;
   const int textX = ix + 56 + 20, textW = r.right() - 20 - textX;
-  wrapText(fonts::kMedium26, msg, textW, lines);
-  const int lh = fonts::kMedium26.lineHeight;
+  wrapText(fonts::kStandard, msg, textW, lines);
+  const int lh = fonts::kStandard.lineHeight;
   for (size_t i = 0; i < lines.size() && i < 4; ++i) {
     std::string l = msg.substr(static_cast<size_t>(lines[i].start), static_cast<size_t>(lines[i].end - lines[i].start));
     while (!l.empty() && l.back() == ' ') l.pop_back();
-    s.text(fonts::kMedium26, textX, iy + 4 + static_cast<int>(i) * lh, l.c_str(), kBlack);
+    s.text(fonts::kStandard, textX, iy + 4 + static_cast<int>(i) * lh, l.c_str(), kBlack);
   }
   chrome::commandButton(s, timerDoneOk(), "OK", true);
 }
