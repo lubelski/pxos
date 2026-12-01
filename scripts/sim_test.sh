@@ -141,6 +141,9 @@ for mode in mono gray4; do
   runin $mode $bin ui-tasks
   # Tasks' empty list is the host test's, byte for byte.
   same "$mode/tasks-empty.png" "ui-$mode-tasks-empty.png"
+  runin $mode $bin ui-calc
+  # Calc as it first opens is the host test's, byte for byte.
+  same "$mode/calc.png" "ui-$mode-calc.png"
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-index prefs-general set-time prefs-text text-size-popup \
@@ -211,6 +214,8 @@ count mono/ui-tasks.log '^ui: note saved id=0000000a bytes=4 ok=1$' 1
 count mono/ui-tasks.log '^ui: app prefs saved app=tasks ' 1
 count mono/ui-tasks.log '^ui: app state written app=tasks ' 0
 count mono/ui-tasks.log '^ui: store save app=tasks ' 4
+# Calc: where it was left written once, on Home.
+count mono/ui-calc.log '^ui: app state written app=calc key=as-calc bytes=38 ok=1$' 1
 # Typing fast while the panel refreshes, in the background and blocking.
 runin mono x4sim ui-fast-typing
 runin blocking x4sim-blocking ui-fast-typing

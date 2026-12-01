@@ -77,7 +77,8 @@ const AppPrefsSpec kPrefsState = {"prefs", nullptr, 1, kPrefsStateList, 2, AppPr
 // state.
 // New apps go at the end, so an app's place (its bit in
 // takeAppPrefsChanged()) stays the same.
-const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState};
+const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
+                                              &kCalcState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -229,6 +230,10 @@ constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text", "st
 // so no Preferences item: one would open somewhere unexpected (design axiom
 // 1). The launcher's Options > Preferences opens the Preferences app.
 constexpr const char* kAppOptions[] = {"About"};
+// Calc (docs/calc.md): no Edit menu, since the organizer has no clipboard
+// yet (Memos' Edit items are "Not implemented").
+constexpr const char* kCalcOptions[] = {"Recent Calculations…", "About"};
+constexpr chrome::Menu kCalcMenus[] = {{"Options", kCalcOptions, 2}};
 constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 1}};
 
 // Popup choices.
@@ -263,7 +268,7 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "set_date",      "alert",          "confirm_delete", "confirm_restart",
                                          "busy",          "confirm_import", "confirm_restore", "app_prefs",
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
-                                         "category_question", "memo_details"};
+                                         "category_question", "memo_details",  "calc_tape"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -507,6 +512,7 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   prefsState_ = appPrefs_.find(kPrefsState.app, AppPrefsKind::Unsaved);
   tasksPrefs_ = appPrefs_.find(kTasksPrefs.app);
   tasksState_ = appPrefs_.find(kTasksState.app, AppPrefsKind::Unsaved);
+  calcState_ = appPrefs_.find(kCalcState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   // Categories first: the collections' card forms name each record's
   // category on the card (store/categories.h).
@@ -869,6 +875,9 @@ void App::describe(char* out, size_t len) const {
     case Screen::TaskNote:
       std::snprintf(screen, sizeof(screen), "note");
       break;
+    case Screen::Calc:
+      std::snprintf(screen, sizeof(screen), "calc");
+      break;
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
@@ -1091,6 +1100,8 @@ const char* App::screenTitle() const {
       return "Tasks";
     case Screen::TaskNote:
       return "Note";
+    case Screen::Calc:
+      return "Calc";
   }
   return "";
 }
@@ -1119,6 +1130,9 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::TaskNote:
       count = 3;
       return kNoteMenus;
+    case Screen::Calc:
+      count = 1;
+      return kCalcMenus;
   }
   count = 0;
   return nullptr;
@@ -1255,6 +1269,8 @@ Refresh App::openApp(AppId id) {
       return openMemosWhereLeft();
     case AppId::Tasks:
       return openTasksWhereLeft();
+    case AppId::Calc:
+      return openCalc();
     case AppId::Prefs:
       // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
@@ -1379,6 +1395,9 @@ void App::saveAppState(const char* why) {
           kPrefsPanelLogNames[static_cast<int>(panel)], index ? 1 : 0, changed ? 1 : 0, why);
       return;
     }
+    case Screen::Calc:
+      saveCalcState(why);
+      return;
     default:
       return;  // the launcher keeps its page in memory; the placeholders keep nothing
   }
@@ -1468,6 +1487,8 @@ Refresh App::menuItem(int menu, int item) {
     log("ui: alert open title=\"Delete Note\"");
   } else if (std::strcmp(name, "Purge…") == 0) {
     askPurge();
+  } else if (std::strcmp(name, "Recent Calculations…") == 0) {
+    openCalcTape();
   } else if (screen_ == Screen::Prefs && menu == 0) {
     openPrefsPanel(prefsMenuPanels_[static_cast<size_t>(item)], "menu");
   } else if (std::strcmp(name, "About") == 0) {
@@ -1902,6 +1923,8 @@ Refresh App::tapScreen(int x, int y) {
       return Refresh::None;
     case Screen::Snapshots:
       return tapSnapshots(x, y);
+    case Screen::Calc:
+      return tapCalc(x, y);
   }
   return Refresh::None;
 }
@@ -2075,6 +2098,8 @@ Refresh App::tapOverlay(int x, int y) {
       return tapAppPrefs(x, y);
     case Overlay::TaskDetails:
       return tapTaskDetails(x, y);
+    case Overlay::CalcTape:
+      return tapCalcTape(x, y);
     case Overlay::ConfirmPurge: {
       if (kConfirmCancel.contains(x, y)) return closeOverlay("cancel");
       if (!kConfirmAction.contains(x, y)) return Refresh::None;
@@ -2344,6 +2369,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Snapshots:
       drawSnapshots(s);
       break;
+    case Screen::Calc:
+      drawCalc(s);
+      break;
   }
   if (pageCount() > 1 && !inEditor())
     chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w);
@@ -2379,7 +2407,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       }
       chrome::titleValue(s, d.c_str(), sz);
     }
-  } else if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots) {
+  } else if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots && screen_ != Screen::Calc) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -2681,6 +2709,9 @@ void App::drawOverlay(Surface& s) const {
       return;
     case Overlay::TaskDetails:
       drawTaskDetails(s);
+      return;
+    case Overlay::CalcTape:
+      drawCalcTape(s);
       return;
     case Overlay::ConfirmPurge: {
       char q[96];
@@ -3210,7 +3241,8 @@ Refresh App::openKeyboard(int cursor) {
 
 Refresh App::showKeyboard() {
   setKeyboardOpen(true);
-  kbLayout_ = lettersLayout();
+  // Calc opens it on the numbers, which it types.
+  kbLayout_ = screen_ == Screen::Calc ? keyboard::Layout::Numbers : lettersLayout();
   kbShift_ = keyboard::Shift::Off;
   char where[128];
   describe(where, sizeof(where));
@@ -3329,6 +3361,7 @@ Refresh App::keyOnScreen(const keyboard::Key& k) {
   const bool types = k.kind == KeyKind::Char || k.kind == KeyKind::Space || k.kind == KeyKind::Return ||
                      k.kind == KeyKind::Tab;
   if (screen_ == Screen::Tasks) return taskKey(k);
+  if (screen_ == Screen::Calc) return calcKeyboard(k);
   if (screen_ == Screen::Memos) {
     if (modeKey(k) != Refresh::None) return Refresh::Fast;
     if (!types) return Refresh::None;
@@ -3681,7 +3714,7 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       break;
     case Screen::Placeholder:
       screen_ = Screen::Placeholder;
-      placeholder_ = r.placeholder < kAppCount ? static_cast<AppId>(r.placeholder) : AppId::Calc;
+      placeholder_ = r.placeholder < kAppCount ? static_cast<AppId>(r.placeholder) : AppId::Calendar;
       break;
     case Screen::Snapshots:
       // Restore's list is read from the card again: back to the panel.
@@ -3693,6 +3726,9 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
     case Screen::TaskNote:
       // Where Tasks was left, saved as it went to sleep (as-tasks).
       openTasksWhereLeft();
+      break;
+    case Screen::Calc:
+      openCalc();
       break;
   }
   closesSinceFull_ = 0;

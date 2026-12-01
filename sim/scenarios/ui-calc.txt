@@ -1,0 +1,97 @@
+# Calc (docs/calc.md): its icon opens it, 5 into the memory, 12 + 7 x 3 =
+# chained, 8 / 0 = Error until C, 0.1 + 0.2 = 0.3, Options > Recent
+# Calculations…, Home and back where it was left, and the docked
+# keyboard's digits. Upright, the keys' middles are at x 69, 183, 297, 411
+# and y 209 (MC MR M- M+), 300 (C CE % /), 392 (7 8 9 x), 483 (4 5 6 -),
+# 574 (1 2 3 +) and 666 (0 . +/- =). Run by x4sim and x4sim-gray.
+0:WAIT:^ui: app state read app=calc key=as-calc bytes=0 result=none
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:57,116
+0:WAIT:^ui: app state load app=calc display="0" pending=none memory=0
+0:WAIT:^ui: shown screen=calc page=1/1 overlay=none .*n=3
+0:SHOT:calc.png
+# 5 M+, then 12 + 7 x: the 19 shown with x waiting.
+700:TAP:183,483
+0:WAIT:^ui: calc key=5 display="5"
+700:TAP:411,209
+0:WAIT:^ui: calc key=m_plus display="5" pending=none memory=5
+700:TAP:69,574
+0:WAIT:^ui: calc key=1 display="1"
+700:TAP:183,574
+0:WAIT:^ui: calc key=2 display="12"
+700:TAP:411,574
+0:WAIT:^ui: calc key=plus display="12" pending=plus
+700:TAP:69,392
+0:WAIT:^ui: calc key=7 display="7" pending=plus
+700:TAP:411,392
+0:WAIT:^ui: calc key=times display="19" pending=times memory=5
+0:WAIT:^ui: shown screen=calc page=1/1 overlay=none
+0:SHOT:calc-mid.png
+700:TAP:297,574
+0:WAIT:^ui: calc key=3 display="3" pending=times
+700:TAP:411,666
+0:WAIT:^ui: calc key=equals display="57" pending=none
+0:WAIT:^ui: calc tape "12 \+ 7 \* 3 = 57"
+# 8 / 0 =: Error, and a digit does nothing until C.
+700:TAP:183,392
+0:WAIT:^ui: calc key=8 display="8"
+700:TAP:411,300
+0:WAIT:^ui: calc key=divide display="8" pending=divide
+700:TAP:69,666
+0:WAIT:^ui: calc key=0 display="0" pending=divide
+700:TAP:411,666
+0:WAIT:^ui: calc key=equals display="Error" pending=none memory=5
+0:WAIT:^ui: shown screen=calc page=1/1 overlay=none
+0:SHOT:calc-error.png
+700:TAP:69,392
+0:WAIT:^ui: calc key=7 display="Error"
+700:TAP:69,300
+0:WAIT:^ui: calc key=c display="0" pending=none memory=5
+# 0.1 + 0.2 = 0.3.
+700:TAP:183,666
+0:WAIT:^ui: calc key=point display="0."
+700:TAP:69,574
+0:WAIT:^ui: calc key=1 display="0.1"
+700:TAP:411,574
+0:WAIT:^ui: calc key=plus display="0.1" pending=plus
+700:TAP:183,666
+0:WAIT:^ui: calc key=point display="0." pending=plus
+700:TAP:183,574
+0:WAIT:^ui: calc key=2 display="0.2" pending=plus
+700:TAP:411,666
+0:WAIT:^ui: calc key=equals display="0.3" pending=none
+0:WAIT:^ui: calc tape "0.1 \+ 0.2 = 0.3"
+# Options > Recent Calculations…: the three lines. OK.
+700:TAP:48,760
+0:WAIT:^ui: menu open title=Options
+0:WAIT:^ui: shown screen=calc .*overlay=menu
+700:TAP:150,90
+0:WAIT:^ui: menu item="Recent Calculations…"
+0:WAIT:^ui: dialog open name=calc_tape lines=3
+0:WAIT:^ui: shown screen=calc page=1/1 overlay=calc_tape
+0:SHOT:calc-tape.png
+700:TAP:110,660
+0:WAIT:^ui: close overlay=calc_tape why=ok
+0:WAIT:^ui: shown screen=calc page=1/1 overlay=none
+# 4 +, then Home: where it was is written once, and back, it is there.
+700:TAP:69,483
+0:WAIT:^ui: calc key=4 display="4"
+700:TAP:411,574
+0:WAIT:^ui: calc key=plus display="4" pending=plus
+700:HOME
+0:WAIT:^ui: app state save app=calc display="4" pending=plus memory=5 changed=1 why=home
+0:WAIT:^ui: shown screen=launcher .*refresh=full
+0:WAIT:^ui: app state written app=calc key=as-calc bytes=38 ok=1
+1700:TAP:57,116
+0:WAIT:^ui: app state load app=calc display="4" pending=plus memory=5
+0:WAIT:^ui: shown screen=calc page=1/1 overlay=none
+# The keyboard opens on its numbers: 6 then Return, which is =.
+700:TAP:144,760
+0:WAIT:^ui: shown screen=calc page=1/1 overlay=none kb=numbers
+700:TAP:262,490
+0:WAIT:^ui: calc key=6 display="6" pending=plus memory=5 from=keyboard
+700:TAP:430,680
+0:WAIT:^ui: calc key=equals display="10" pending=none memory=5 from=keyboard
+0:WAIT:^ui: shown screen=calc page=1/1 overlay=none kb=numbers
+0:SHOT:calc-keyboard.png
+0:QUIT

@@ -30,6 +30,8 @@ extern const Font kMedium32;  // Inter-Medium.ttf 32 px
 extern const Font kBold20Digits;  // Inter-Bold.ttf 20 px
 extern const Font kBold32Digits;  // Inter-Bold.ttf 32 px
 extern const Font kBold20;  // Inter-Bold.ttf 20 px
+extern const Font kBold36Keys;  // Inter-Bold.ttf 36 px
+extern const Font kBold28Keys;  // Inter-Bold.ttf 28 px
 extern const Font kLabel16MediumStandard;  // Inter-Medium.ttf 16 px
 extern const Font kLabel16MediumHinted;  // Inter-Medium.ttf 16 px, hinted 1-bit
 extern const Font kLabel16MediumDark;  // Inter-Medium.ttf 16 px, dark cut

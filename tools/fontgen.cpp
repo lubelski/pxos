@@ -40,8 +40,13 @@ struct Spec {
   std::string name;   // C++ identifier of the Font
   std::string file;   // TTF in FONT_DIR
   int px;             // size in pixels per em, as Figma's font size
-  const char* chars;  // ASCII subset, or nullptr for all printable ASCII
+  // The characters, in UTF-8 (any order: the glyphs are sorted), or
+  // nullptr for all printable ASCII and the ellipsis.
+  const char* chars;
   Raster raster = Raster::Standard;
+  // More characters, in UTF-8, after all printable ASCII (chars nullptr):
+  // Calc's operator signs in the font its Recent Calculations use.
+  const char* extra = nullptr;
 };
 
 // Faces and sizes from the Figma design ("Remaster v2"). Comments say where
@@ -55,13 +60,14 @@ const Spec kUiSpecs[] = {
     {"kSemiBold24", "Inter-SemiBold.ttf", 24, nullptr},     // command buttons
     {"kSemiBold22", "Inter-SemiBold.ttf", 22, nullptr},     // bottom bar time
     {"kMedium28", "Inter-Medium.ttf", 28, nullptr},         // menu and popup items
-    {"kMedium26", "Inter-Medium.ttf", 26, nullptr},         // list rows, field values
+    {"kMedium26", "Inter-Medium.ttf", 26, nullptr, Raster::Standard,
+     "\u00d7\u00f7\u2212"},  // list rows, field values; Calc's Recent Calculations
     {"kRegular20", "Inter-Regular.ttf", 20, nullptr},       // alert body
     {"kBold23Digits", "Inter-Bold.ttf", 23, "0123456789"},  // Calendar icon day
     {"kBold29Dollar", "Inter-Bold.ttf", 29, "$"},           // Expense icon
     {"kBold120Digits", "Inter-Bold.ttf", 120, "0123456789:"},  // Set Time digits
     {"kBold48", "Inter-Bold.ttf", 48,
-     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"},  // Set Date fields
+     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.\u2212"},  // Set Date fields, Calc's display
     // Page "Keyboard and Memos".
     {"kRegular26", "Inter-Regular.ttf", 26, nullptr},  // memo text
     {"kMedium24", "Inter-Medium.ttf", 24, nullptr},    // keyboard keys
@@ -77,6 +83,10 @@ const Spec kUiSpecs[] = {
     {"kBold32Digits", "Inter-Bold.ttf", 32, ".0123456789"},  // memo list numbers, Large (in code order)
     // Preferences' index (design page "Prefs index", rows R2-1 and R2-2).
     {"kBold20", "Inter-Bold.ttf", 20, nullptr},        // section headings (the names are kMedium24)
+    // Calc (docs/calc.md): its keys' labels, the pending sign in its display,
+    // and a number too wide for the display's kBold48.
+    {"kBold36Keys", "Inter-Bold.ttf", 36, "%+./0123456789=CEMRe\u00d7\u00f7\u2212"},
+    {"kBold28Keys", "Inter-Bold.ttf", 28, "+/CEMR\u2212"},  // two-letter labels on narrow keys
 };
 
 // The launcher label options: every size, weight and rasterization the Text
@@ -106,6 +116,29 @@ std::vector<Spec> allSpecs() {
 }
 
 constexpr int kEllipsis = 0x2026;
+
+// The codepoints of a UTF-8 string, in order. The specs' strings are ours
+// and well formed.
+std::vector<int> codepoints(const char* s) {
+  std::vector<int> out;
+  for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p;) {
+    int cp = *p, n = 0;
+    if (cp >= 0xF0) {
+      cp &= 0x07;
+      n = 3;
+    } else if (cp >= 0xE0) {
+      cp &= 0x0F;
+      n = 2;
+    } else if (cp >= 0xC0) {
+      cp &= 0x1F;
+      n = 1;
+    }
+    ++p;
+    for (; n > 0 && *p; --n, ++p) cp = (cp << 6) | (*p & 0x3F);
+    out.push_back(cp);
+  }
+  return out;
+}
 
 std::vector<unsigned char> readFile(const std::string& path) {
   FILE* f = std::fopen(path.c_str(), "rb");
@@ -175,11 +208,16 @@ int main(int argc, char** argv) {
 
     std::vector<int> cps;
     if (s.chars) {
-      for (const char* c = s.chars; *c; ++c) cps.push_back(static_cast<unsigned char>(*c));
+      cps = codepoints(s.chars);
     } else {
       for (int c = 32; c < 127; ++c) cps.push_back(c);
       cps.push_back(kEllipsis);
+      if (s.extra)
+        for (int c : codepoints(s.extra)) cps.push_back(c);
     }
+    // findGlyph() searches by codepoint.
+    std::sort(cps.begin(), cps.end());
+    cps.erase(std::unique(cps.begin(), cps.end()), cps.end());
 
     std::vector<unsigned char> bits;
     std::vector<OutGlyph> glyphs;
