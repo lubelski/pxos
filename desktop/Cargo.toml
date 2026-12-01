@@ -1,0 +1,12 @@
+# The desktop side of PxOS sync: a library with the desktop's store of
+# memos, the last agreed state, the reconciler and the protocol, and a
+# command-line program on top of it. No dependencies outside the standard
+# library. See docs/sync.md.
+[workspace]
+members = ["pxos-desktop-sync", "pxos-desktop"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+version = "0.1.0"

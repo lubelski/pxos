@@ -1,0 +1,9 @@
+[package]
+name = "pxos-desktop"
+description = "A command-line desktop for PxOS: listen for a device to sync, and list, add, edit and delete memos."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+pxos-desktop-sync = { path = "../pxos-desktop-sync" }

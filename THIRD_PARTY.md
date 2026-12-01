@@ -9,6 +9,9 @@
 The firmware binary links FreeInk, Arduino-ESP32, and ESP-IDF code. Anyone
 distributing a binary needs to ship their notices with it.
 
+The desktop program in `desktop/` (Rust) uses only Rust's standard library:
+no crates from outside this project.
+
 The 5x7 glyphs in `src/probe/render.cpp` are original to this project.
 
 The pixel fonts, the Classic, Thin and Medium families and the display digits
