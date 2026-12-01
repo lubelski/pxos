@@ -22,7 +22,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Device glue | `src/main.cpp` | Reads touch, the bottom button and the side buttons, draws, refreshes, keeps settings in NVS. |
 | Drawing layer | `src/ui/gfx.h` | The portrait screen as one byte of tone per pixel, anti-aliased shapes, text, and presenting to the panel. |
 | Render mode | `src/ui/config.h` | The one place Mono or Gray4 is chosen. |
-| Fonts | `src/ui/font.h`, `palm3x_fonts.h`, `palm3x_fonts.cpp` | The Palm-like 3x pixel fonts, 1 bit a pixel, compiled from `fonts/palm3x/` by `scripts/generate_palm3x_fonts.sh` ([fonts.md](fonts.md)). |
+| Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: two families of the four styles (Classic and Thin) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the system font's four styles in use ([fonts.md](fonts.md)). |
 | Shared parts | `src/ui/chrome.h` | Title tab, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
 | Icons | `src/ui/icons.h` | The six apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
@@ -120,10 +120,11 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   button. Each control's row is a picker of the same eleven actions. The
   rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
   choices and five slots. See [The device bar](#the-device-bar).
-- **Preferences > Text.** The spacing of the labels under the
-  launcher's icons, with four launcher cells under the row as a preview.
-  Default restores v0.1's. See
-  [Launcher label text](#launcher-label-text).
+- **Preferences > Text.** The system font, the family every screen's
+  text is drawn in (Classic or Thin, [fonts.md](fonts.md#families-and-the-system-font)),
+  and the spacing of the labels under the launcher's icons, with four
+  launcher cells under the rows as a preview. Default restores Classic
+  and v0.1's spacing. See [Launcher label text](#launcher-label-text).
 - **Preferences > Storage.** Two pages. The card's: the microSD card as
   the boot check found it, Test card, which writes, reads back and
   deletes one file in the card's `/x4-pro-organizer/` folder, and Eject or
@@ -434,6 +435,12 @@ into the new controls:
 - The clock, auto-sleep (then called auto-off) and label style load as
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
 
+Format 8 (40 bytes) is format 7 with one byte at the end: the system
+font (0 Classic, 1 Thin; [fonts.md](fonts.md#families-and-the-system-font)).
+A format 7 or older record loads with Classic, the only font it knew;
+firmware from before format 8 refuses a format 8 record and starts from
+the defaults, as it does for any record it cannot read.
+
 Format 7 (39 bytes) is format 6 with three bytes at the end: the light
 on (1) or off (0), its brightness and its warmth (0 to 4). It allows Light,
 the eleventh action (stored as 10). A format 6 or older record loads with
@@ -610,11 +617,20 @@ on the category it showed.
 ## Launcher label text
 
 The labels under the launcher's icons are in Standard
-([fonts.md](fonts.md)). The Text panel has one row:
+([fonts.md](fonts.md)), in the system font's family. The Text panel has
+two rows, 82 px apart as the Light panel's:
 
 | Row | Choices | Default |
 |---|---|---|
+| System font | Classic, Thin | Classic |
 | Spacing | Normal, Wide (1 px more between letters) | Normal |
+
+**System font** is the family of pixel fonts every screen's text is drawn
+in ([fonts.md](fonts.md#families-and-the-system-font)). A choice takes
+effect as the popup closes: the panel, its preview and every screen after
+draw in it. It is logged as `ui: system font family=Thin
+why=preferences` (`why=default` for Default, `why=restore` for Restore's
+settings).
 
 **Spacing** is applied when drawing (`Surface::text`'s `tracking`), so it
 costs no font data.
@@ -623,8 +639,9 @@ costs no font data.
 6 px. None of today's six labels has a space. The label's top stays 90 px
 into the cell; a second line sits one line lower.
 
-**The preview** under the row draws Calc, Clock, Memos and Prefs as the
-launcher does, under a rule.
+**The preview** under the rows draws Calc, Clock, Memos and Prefs as the
+launcher does, under a rule, where a third row would be (the rule at
+250 px, the cells from 260).
 
 **What it was.** Until 2026-12-01 the panel also had Size (16, 18, 20 px),
 Weight (Medium, SemiBold, Bold) and Rendering (Standard, Hinted, Dark), 27
@@ -752,7 +769,8 @@ simulator only.
   are not in the design.
 - **The Text panel** is not in the design. It follows the Buttons panel:
   labels on the left, pickers on the right, Default at the bottom. The
-  preview is four launcher cells drawn as the launcher draws them.
+  preview is four launcher cells drawn as the launcher draws them. Its
+  System font row came with the font families (2026-12-01).
 - **Kerning** is not applied, as Palm's fonts had none: each glyph's
   spacing is built into it ([fonts.md](fonts.md)).
 

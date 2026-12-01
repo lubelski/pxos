@@ -115,15 +115,16 @@ builds it and writes its `firmware.bin` for `app1` (0x210000) to
 
 ## Fonts
 
-The UI's text is the project's own Palm-like pixel fonts, glyph grids in
-`fonts/palm3x/` compiled into `src/ui/palm3x_fonts.h` and
-`src/ui/palm3x_fonts.cpp`, which are committed. After editing a grid, run:
+The UI's text is the project's own pixel fonts, glyph grids in
+`fonts/classic/`, `fonts/thin/` and `fonts/digits/` compiled into
+`src/ui/font_data.h` and `src/ui/font_data_<set>.cpp`, which are
+committed. After editing a grid, run:
 
 ```sh
-./scripts/generate_palm3x_fonts.sh
+./scripts/generate_fonts.sh
 ```
 
-It builds `tools/palm3x/fontc.cpp` with the system C++ compiler and
+It builds `tools/fonts/fontc.cpp` with the system C++ compiler and
 downloads nothing. The host tests check that the committed files are
 current. See [fonts.md](fonts.md).
 

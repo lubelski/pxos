@@ -11,12 +11,13 @@ distributing a binary needs to ship their notices with it.
 
 The 5x7 glyphs in `src/probe/render.cpp` are original to this project.
 
-The Palm-like 3x pixel fonts (`fonts/palm3x/`, compiled into
-`src/ui/palm3x_fonts.cpp` by `tools/palm3x/fontc.cpp`, first drawn by
-`tools/palm3x/draw_glyphs.py`) are original to this project and under its
-MIT License. Their metrics follow the published sizes of Palm OS's system
-fonts, tripled; their glyphs were drawn new. No Palm, Sony or HandEra font
-data was opened, traced or copied ([docs/fonts.md](docs/fonts.md)).
+The pixel fonts, the Classic and Thin families and the display digits
+(`fonts/`, compiled into `src/ui/font_data*.cpp` by
+`tools/fonts/fontc.cpp`, first drawn by `tools/fonts/draw_glyphs.py`), are
+original to this project and under its MIT License. Their metrics follow
+the published sizes of Palm OS's system fonts, tripled; their glyphs were
+drawn new. No Palm, Sony or HandEra font data or screenshot of their fonts
+was opened, traced or copied ([docs/fonts.md](docs/fonts.md)).
 
 Until 2026-12-01 the UI drew Inter 4.1 (SIL Open Font License 1.1),
 rasterized by a host tool that used stb_truetype (vendored) and FreeType

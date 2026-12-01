@@ -3413,3 +3413,70 @@ had already dropped Inter's glyphs once nothing drew them. Static RAM goes
 from 48,540 to 44,436 bytes.
 
 Not run: the device. Host tests, the simulator and the firmware build only.
+
+## 2026-12-01: The system font, font families, and Thin (branch `opus/system-font-families`)
+
+Phase 2 of the pixel fonts, after Fonts4OS5 on Palm: the owner wants "a
+fonts4OS4 style configuration in preferences", and remembers "the clies
+famously had a thin font". [fonts.md](fonts.md) is the full account.
+
+**Decision: a family is the four styles; the styles stay the roles.**
+Every text keeps the style it had (Bold titles, Standard lists, the Font
+preference's four); the family picks which drawing of the style it gets.
+`fonts::kStandard`, `kBold`, `kLarge` and `kLargeBold` stay the names
+every screen uses, now copies of the chosen family's fonts that
+`fonts::useFamily()` rewrites in place. No screen's code changed, and a
+pointer to a style held in a layout table follows the change. The cost:
+a cache keyed on a font's address would not notice, so the memo editor's
+wrap cache and Tasks' layout key on the family (its glyph table) too.
+
+**Decision: the display digits stay one set.** They are drawn heavy to
+read across a room, and a family's character is in its text. Calc's
+display and Clock's time are the same in Thin as in Classic.
+
+**Decision: sources move to a folder a set.** `fonts/palm3x/` became
+`fonts/classic/`, `fonts/thin/` and `fonts/digits/`; `tools/palm3x/` and
+`scripts/generate_palm3x_fonts.sh` became `tools/fonts/` and
+`scripts/generate_fonts.sh`; `src/ui/palm3x_fonts.*` became the
+generated `font_data.h` and one `font_data_<set>.cpp` a folder, with the
+hand-written `fonts.h`/`fonts.cpp` choosing among them. No brand name is
+in a file name. Classic's grids are unchanged except for their header
+comments.
+
+**Thin's metrics are Classic's.** A Clié pixel is about 1.44 of this
+panel's (152 ppi from the PEG-NR70's 320 x 480 on 3.8 in, against 219),
+and Sony's high-resolution fonts are believed to have been Palm's metrics
+doubled, so Thin at three times Palm is right, and every screen keeps
+its layout. That belief rests on Hi-Res Assist measuring with Palm's fonts
+and drawing with Sony's, which only works at equal metrics; nothing of
+Sony's was opened.
+
+**Decision: pens 2 x 2, bold 3 x 2; counters 1.17 times Classic's.** A
+1 px stroke would be 0.7 of a Clié pixel and likely too faint for the
+fast refresh; 2 px is the nearest whole width. The bold doubles the
+verticals' weight as Palm's did and keeps the horizontals, as Classic's
+bold does. With thinner stems alone a line would be about a sixth
+narrower; the wider counters keep it within about 5% of Classic's
+(Standard, Large) and 12% (bold). The same skeletons serve; Thin is a
+first draft from them, not hand-tuned.
+
+**Stored data.** The settings record goes to format 8, 40 bytes: one
+byte at the end, the family (0 Classic, 1 Thin). Format 7 and older load
+as Classic; firmware from before refuses format 8 and starts from its
+defaults, as for any newer record. settings.txt gains `system-font:
+Classic` after the buttons; a file without the line leaves the family as
+it is. Because settings.txt is in the snapshot's state hash, the first
+boot after the update writes one new snapshot even if nothing else
+changed. No app record changes.
+
+**Flash.** Thin is 44,715 bytes (30,875 of bitmaps, 13,840 of glyph
+tables); the app goes from 950,795 to 996,131 bytes of its 2 MB slot,
+and static RAM from 44,436 to 44,524 (the four styles in use).
+
+**Tests.** The UI tests run twice, in Classic and in Thin
+(`test_ui --family thin`), and every one passes in both: the screens'
+own measurements follow the family. The font tests check every family's
+metrics, glyph set and stems, and that Thin has less ink than Classic in
+every style.
+
+Not run: the device. Host tests, the simulator and the firmware build only.

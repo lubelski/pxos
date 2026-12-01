@@ -48,6 +48,26 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   [docs/power.md](docs/power.md).
 - Licenses of bundled code: [THIRD_PARTY.md](THIRD_PARTY.md).
 
+## Working in this repo
+
+- `./scripts/host_test.sh dist/screens` runs every host test (about a
+  minute) and writes the screens as PNGs; the UI tests run twice, in the
+  Classic and the Thin font family, the second set in `dist/screens/thin/`.
+  `.pio/host/test_ui [--family thin] [out-dir]` reruns the UI tests alone.
+- `./scripts/sim_test.sh` (about four minutes) runs the host tests into
+  `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
+  checks many simulator screenshots against the host renders byte for
+  byte, and log lines by count. A changed screen or log line usually needs
+  both a host test and a scenario or count in `sim_test.sh` updated.
+- A change to the settings record's size shows in the scenarios'
+  `ui: settings saved bytes=N` lines and in `test_settings_format`.
+- Fonts are grids in `fonts/<set>/`; after editing one, run
+  `./scripts/generate_fonts.sh` and commit the generated
+  `src/ui/font_data*`. `python3 tools/fonts/draw_glyphs.py --set thin
+  --preview out.png` draws a set at 4x ([docs/fonts.md](docs/fonts.md)).
+- A popup opens with the chosen item over its row; the items are 60 px
+  apart, which is how the tests tap the next one.
+
 ## Hardware
 
 The Xteink X4 Pro is an ESP32-S3 device (16 MB flash, 8 MB PSRAM, 800x480
