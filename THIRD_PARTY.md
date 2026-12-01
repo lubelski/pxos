@@ -11,7 +11,7 @@ distributing a binary needs to ship their notices with it.
 
 The 5x7 glyphs in `src/probe/render.cpp` are original to this project.
 
-The pixel fonts, the Classic and Thin families and the display digits
+The pixel fonts, the Classic, Thin and Medium families and the display digits
 (`fonts/`, compiled into `src/ui/font_data*.cpp` by
 `tools/fonts/fontc.cpp`, first drawn by `tools/fonts/draw_glyphs.py`), are
 original to this project and under its MIT License. Their metrics follow
