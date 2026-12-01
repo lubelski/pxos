@@ -3140,6 +3140,11 @@ rule (axiom 1) was preferred, as Palm's alarms showed over any app. A menu
 or popup closes for it; a dialog keeps it waiting, while the screen blinks
 anyway.
 
+**The alert is the house alert** (icon, plain text, OK), as Categories'
+are, with a clock's hands in its circle. The first build drew it in the
+"Not implemented" box's dashed frame, which the coordinator's review found
+read as a placeholder.
+
 **Decision: the blinks.** Two inversions of 0.7 s every 5 s, each step a
 fast refresh, for a minute or until OK, then a full refresh to clear them;
 the frontlight on at full while inverted, even when it is off, and back as

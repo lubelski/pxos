@@ -21,6 +21,9 @@ constexpr AppPref kTimerStateList[] = {{"state", nullptr, nullptr, 0, 0},
                                        {"left-ms", nullptr, nullptr, 0, 0}};
 static_assert(sizeof(kTimerStateList) / sizeof(kTimerStateList[0]) == Timer::kStateWords);
 
+// The alert, the size of Categories' alerts.
+constexpr int kTimerDoneW = 464, kTimerDoneH = 296;
+
 // The presets, in minutes.
 constexpr int kPresets[5] = {1, 3, 5, 10, 25};
 constexpr const char* kPresetNames[5] = {"1", "3", "5", "10", "25"};
@@ -307,6 +310,14 @@ void App::drawTimer(Surface& s) const {
   formatTimer(shown, text, sizeof(text));
   s.textCentered(digits, 0, area().w, l.top - 8, text, kBlack);
   char line[48];
+  if (st == TimerState::Done) {
+    // Under its alert, until OK: 0:00, when it went off, no buttons.
+    char at[16];
+    formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
+    std::snprintf(line, sizeof(line), "Went off at %s", at);
+    s.textCentered(fonts::kMedium28, 0, area().w, l.top + 170, line, kBlack);
+    return;
+  }
   if (st == TimerState::Running) {
     char at[16];
     formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
@@ -321,16 +332,49 @@ void App::drawTimer(Surface& s) const {
   chrome::commandButton(s, l.second, "Reset", false);
 }
 
+// The alert is the house alert, as Categories' are (app_categories.cpp):
+// 464 px wide, standing where Set Time ends (712) upright, or 8 px above
+// the keyboard's rule, centered turned; an icon in a circle at its left,
+// the message beside it, and OK.
+Rect App::timerDoneRect() const {
+  const Size a = area();
+  const int x = (a.w - kTimerDoneW) / 2;
+  if (turned(orientation())) return {x, std::max(4, (a.h - kTimerDoneH) / 2), kTimerDoneW, kTimerDoneH};
+  const int bottom = kbBelow() ? kbRuleY() - 8 : 712;
+  return {x, std::max(4, bottom - kTimerDoneH), kTimerDoneW, kTimerDoneH};
+}
+
+Rect App::timerDoneOk() const {
+  const Rect r = timerDoneRect();
+  return {r.x + 16, r.bottom() - 72, 140, 56};
+}
+
 void App::drawTimerDone(Surface& s) const {
-  chrome::dialogFrame(s, kAlert, "Timer");
-  s.dashedRect({32, 440, 416, 160}, 3, 9, 6, kBlack);
-  s.textCentered(fonts::kBold28, 32, 416, 466, "Timer done", kBlack);
-  char of[16], at[16], line[64];
+  const Rect r = timerDoneRect();
+  chrome::dialogFrame(s, r, "Timer");
+  // The icon: in the alert's circle, where Categories' alerts put "?" or
+  // "!", a clock's two hands and their hub.
+  const int ix = r.x + 24, iy = r.y + 80;
+  s.strokeEllipse(ix, iy, 56, 56, 4, kBlack);
+  const float cx = ix + 28.0f, cy = iy + 28.0f;
+  s.line(cx, cy, cx, cy - 15, 4, kBlack);
+  s.line(cx, cy, cx + 12, cy + 4, 4, kBlack);
+  s.fillEllipse(cx - 3, cy - 3, 6, 6, kBlack);
+  // "Timer done." then what it was and when: "1:00 is up, at 9:44 am."
+  char of[16], at[16];
   formatTimer(timer_.duration(), of, sizeof(of));
   formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
-  std::snprintf(line, sizeof(line), "%s is up, at %s.", of, at);
-  s.textCentered(fonts::kRegular26, 32, 416, 524, line, kBlack);
-  chrome::commandButton(s, kAlertDone, "OK", true);
+  const std::string msg = std::string("Timer done. ") + of + " is up, at " + at + ".";
+  std::vector<TextLine> lines;
+  const int textX = ix + 56 + 20, textW = r.right() - 20 - textX;
+  wrapText(fonts::kMedium26, msg, textW, lines);
+  const int lh = fonts::kMedium26.lineHeight;
+  for (size_t i = 0; i < lines.size() && i < 4; ++i) {
+    std::string l = msg.substr(static_cast<size_t>(lines[i].start), static_cast<size_t>(lines[i].end - lines[i].start));
+    while (!l.empty() && l.back() == ' ') l.pop_back();
+    s.text(fonts::kMedium26, textX, iy + 4 + static_cast<int>(i) * lh, l.c_str(), kBlack);
+  }
+  chrome::commandButton(s, timerDoneOk(), "OK", true);
 }
 
 }  // namespace ui

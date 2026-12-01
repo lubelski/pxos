@@ -181,7 +181,9 @@ constexpr Rect kAm = {40, 548, 110, 54};
 constexpr Rect kPm = {150, 548, 110, 54};
 constexpr Rect kDateBoxes[3] = {{24, 400, 96, 104}, {128, 400, 104, 104}, {240, 400, 132, 104}};
 
-// The alert box (kAlert, kAlertDone): app_layout.h.
+// The alert box ("Keyboard", and menu items not built yet).
+constexpr Rect kAlert = {8, 360, 464, 352};
+constexpr Rect kAlertDone = {40, 632, 140, 56};
 
 // Menus.
 constexpr const char* kLauncherApp[] = {"Delete…", "Category…", "Info…"};
@@ -1075,7 +1077,6 @@ Point App::overlayShift() const {
     case Overlay::SetDate:
       return dialogShift(kDialog);
     case Overlay::Alert:
-    case Overlay::TimerDone:
       return dialogShift(kAlert);
     case Overlay::ConfirmDelete:
     case Overlay::ConfirmRestart:
@@ -2149,7 +2150,7 @@ Refresh App::tapOverlay(int x, int y) {
     case Overlay::CalcTape:
       return tapCalcTape(x, y);
     case Overlay::TimerDone:
-      if (kAlertDone.contains(x, y)) return dismissTimer("ok");
+      if (timerDoneOk().contains(x, y)) return dismissTimer("ok");
       return Refresh::None;
     case Overlay::ConfirmPurge: {
       if (kConfirmCancel.contains(x, y)) return closeOverlay("cancel");

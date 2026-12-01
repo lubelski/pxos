@@ -83,8 +83,14 @@ acknowledged (done) shows its alert again, without the blinks.
   to open Timer when it wakes the device; this build keeps one rule
   instead (design axiom 1): the alert over the screen there is, asleep or
   awake. After a wake that screen is the one it slept on.
-- **The alert:** "Timer" in the title band, "Timer done", and the
-  duration and the time it went off ("1:00 is up, at 9:44 am."), with OK.
+- **The alert** is the house alert, as Categories' are: "Timer" in the
+  title band, a clock's hands in the alert's circle where those put "?" or
+  "!", "Timer done. 1:00 is up, at 9:44 am." beside it, and OK, standing
+  where Set Time ends upright (above the keyboard when it is open) and
+  centered turned. Under it, Timer's own screen shows 0:00 and when it
+  went off. (The first build used the "Not implemented" box, a message in
+  a dashed frame, which read as a placeholder; the coordinator's review
+  changed it.)
   A menu or a popup open at that moment closes for it. A dialog open (Set
   Time, a task's Details) keeps it waiting until the dialog closes; the
   screen blinks all the same. Home is its OK too. Every other tap and key

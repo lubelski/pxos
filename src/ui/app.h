@@ -781,6 +781,10 @@ class App {
   Refresh tapTimer(int x, int y);
   void drawTimer(Surface& s) const;
   void drawTimerDone(Surface& s) const;
+  // "Timer done": the house alert's box, in the area's coordinates, and
+  // its OK.
+  Rect timerDoneRect() const;
+  Rect timerDoneOk() const;
   // Writes the timer's state (as-timer) at every change, not only when
   // Timer is left: it runs wherever the person is.
   void saveTimerState(const char* why);
