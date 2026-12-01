@@ -425,8 +425,23 @@ void test_tasks_tick_priority_due() {
   CHECK(r.tap(tomorrow.x, tomorrow.y) == Refresh::Fast);
   CHECK(storedTask(st, id).due == dayOf(2026, 12, 1));
   CHECK(logged("ui: task due id=0000000a due=2026-12-01"));
-  // Today: no date in its row, so the list's pick list is reached through
-  // Details. No date, from Details' pick list.
+  // Today: its row, under Today, shows no date, and the blank spot opens
+  // the pick list all the same, as every row's date does (2026-12-01;
+  // until then it was reached only through Details).
+  const int tueX0 = 480 - 36 - Surface::textWidth(fonts::kRegular20, "Tue");
+  const Point todayItem = popupItemAt(tueX0, 118, kDueNames, 5, 1, {480, 720}, 0);
+  r.tap(kTaskDateX, kTaskRowY);
+  CHECK(r.tap(todayItem.x, todayItem.y) == Refresh::Fast);
+  CHECK(storedTask(st, id).due == dayOf(2026, 11, 30));
+  logLines.clear();
+  CHECK(r.tap(kTaskDateX, kTaskRowY) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=task_due"));
+  renderBoth(r.app, r.t, "tasks-today-due-list");
+  const int blankX = 480 - 36 - Surface::textWidth(fonts::kRegular20, "30 Nov");
+  const Point backToTomorrow = popupItemAt(blankX, 118, kDueNames, 5, 0, {480, 720}, 1);
+  CHECK(r.tap(backToTomorrow.x, backToTomorrow.y) == Refresh::Fast);
+  CHECK(storedTask(st, id).due == dayOf(2026, 12, 1));
+  // No date, from Details' pick list.
   // Choose date…: Set Date, titled Due Date, on the task's date.
   r.tap(kTaskDateX, kTaskRowY);
   const Point choose = popupItemAt(wedX - 4, 118, kDueNames, 5, 1, {480, 720}, 4);

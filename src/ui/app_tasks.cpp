@@ -130,9 +130,15 @@ App::TaskRowGeom App::taskRowGeom(const TaskRow& r, int top) const {
   g.descX = priorities ? tt.descX : tt.priorityX;
   g.priority = priorities ? Rect{tt.priorityX - 6, top, tt.descX - tt.priorityX, tt.rowH} : Rect{0, 0, 0, 0};
   const int right = area().w - kListRightInset;
-  if (taskPref(kTasksPrefDueDates) == 0) g.dateText = taskDateText(t, r.group, o, taskPref(kTasksPrefDateDone) == 1);
+  const bool dates = taskPref(kTasksPrefDueDates) == 0;
+  if (dates) g.dateText = taskDateText(t, r.group, o, taskPref(kTasksPrefDateDone) == 1);
   int colRight = right;
-  if (!g.dateText.empty()) {
+  if (dates) {
+    // The date column on every row, its text or not: a task under Today or
+    // No date shows none, and a tap on the blank spot still opens its due
+    // pick list, so every row works the same way (design axiom 1). Until
+    // 2026-12-01 such rows had no column, and their due date could be
+    // changed only from Details.
     const int colW = std::max(Surface::textWidth(*tt.date, "30 Nov!"), Surface::textWidth(*tt.date, g.dateText.c_str()));
     colRight = right - colW - 8;
     g.date = {colRight + 4, top, area().w - 28 - colRight - 4, tt.rowH};
@@ -390,10 +396,13 @@ Refresh App::tapTasks(int x, int y) {
       return openPopup(PopupKind::TaskPriority, 0, {taskType().priorityX, g.lineTop, 0, 0});
     }
     if (g.hasNote && Rect{g.note.x - 8, top, g.note.w + 16, g.h}.contains(x, y)) return openTaskNote(id, false);
-    if (!g.dateText.empty() && x >= g.date.x) {
+    if (g.date.w > 0 && x >= g.date.x) {
       taskPopupId_ = id;
       popupInDetails_ = false;
-      const int textX = area().w - kListRightInset - Surface::textWidth(*taskType().date, g.dateText.c_str());
+      // The list opens with the task's choice over its date, or over the
+      // column's right edge where it shows none.
+      const char* shown = g.dateText.empty() ? "30 Nov" : g.dateText.c_str();
+      const int textX = area().w - kListRightInset - Surface::textWidth(*taskType().date, shown);
       return openPopup(PopupKind::TaskDue, 0, {textX, g.lineTop, 0, 0});
     }
     if (onText) return editTask(id, cursor);

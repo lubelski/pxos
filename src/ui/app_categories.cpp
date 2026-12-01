@@ -35,10 +35,12 @@ Rect placeDialog(Size area, bool turnedHeld, bool kbBelow, int kbRuleY, int h) {
 
 // Edit Categories (design row 2a): a list of the person's categories, 50 px
 // lines in a framed box, and OK, New, Rename and Delete… under it, four
-// buttons of 102 px.
+// buttons across the same 408 px, each as wide as its label needs: in
+// equal 102 px buttons "Rename" and "Delete…" (94 and 98 px) nearly filled
+// theirs (owner, 2026-12-01).
 constexpr int kCatRowH = 50;
 constexpr int kCatListTop = 72;  // the box, from the dialog's top
-constexpr int kCatButtonW = 102, kCatButtonGap = 8;
+constexpr int kCatButtonW[4] = {80, 88, 120, 120}, kCatButtonGap = 8;
 constexpr int kCatMinRows = 3, kCatMaxRows = 7;
 // The fixed parts: title band and gap, the box's padding, the buttons.
 constexpr int kCatChrome = kCatListTop + 8 + 16 + 56 + 16;
@@ -265,7 +267,9 @@ Rect App::editCatsListRect() const {
 
 Rect App::editCatsButton(int i) const {
   const Rect r = editCatsRect();
-  return {r.x + 16 + i * (kCatButtonW + kCatButtonGap), r.bottom() - 72, kCatButtonW, 56};
+  int x = r.x + 16;
+  for (int k = 0; k < i; ++k) x += kCatButtonW[k] + kCatButtonGap;
+  return {x, r.bottom() - 72, kCatButtonW[i], 56};
 }
 
 Refresh App::tapEditCategories(int x, int y) {

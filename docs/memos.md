@@ -160,7 +160,10 @@ How they are kept, in flash and on the card, is in
   records.
 - **Edit Categories…,** at the foot of every category picker: the
   person's categories, A to Z, one line each, the one chosen in black;
-  OK, New, Rename and Delete…. Each change is made as it is done; OK
+  OK, New, Rename and Delete…, each button as wide as its label needs
+  across the same 408 px (80, 88, 120 and 120 px), so "Rename" and
+  "Delete…" have room; in four equal 102 px buttons they nearly filled
+  theirs. Each change is made as it is done; OK
   closes it, and there is no Cancel. From Details' picker it comes back to
   Details. Up and Down page its list when it holds more than it shows
   (seven lines upright, six turned).

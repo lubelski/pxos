@@ -2823,8 +2823,16 @@ void test_render_modes() {
   l.app.setLauncherApps(longLauncher());
   l.app.draw(ms, l.t);
   l.app.draw(gs, l.t);
-  CHECK(gs.at(467, 600) == kLight);
-  CHECK((ms.at(467, 600) == kBlack) != (ms.at(467, 601) == kBlack));
+  // The scroll bar (restyled 2026-12-01): Gray4 a 2 px light track and a 4
+  // px dark thumb; Mono a 1 px solid track and a 4 px black thumb.
+  CHECK(gs.at(468, 600) == kLight && gs.at(467, 600) == kLight && gs.at(466, 600) == kWhite &&
+        gs.at(469, 600) == kWhite);
+  CHECK(ms.at(468, 600) == kBlack && ms.at(468, 601) == kBlack && ms.at(467, 600) == kWhite &&
+        ms.at(469, 600) == kWhite);
+  CHECK(gs.at(468, 200) == kDark && gs.at(466, 200) == kDark && gs.at(465, 200) == kWhite &&
+        gs.at(470, 200) == kWhite);
+  CHECK(ms.at(466, 200) == kBlack && ms.at(469, 200) == kBlack && ms.at(465, 200) == kWhite &&
+        ms.at(470, 200) == kWhite);
   r.app.draw(ms, r.t);
   // The bottom bar is solid black in both.
   CHECK(ms.at(5, 795) == kBlack && gs.at(5, 795) == kBlack);
@@ -6208,6 +6216,61 @@ void test_apps_reopen_after_import_and_restore() {
   settingsApp = nullptr;
 }
 
+// The scroll bar wherever it shows, upright and turned, in both modes, for
+// the restyle (2026-12-01): the launcher (a list of 23, since the six fit
+// one page), the Memos list above the keyboard, App > Category… with a
+// long list; and the bar four times its size beside each.
+void test_scroll_bar_style() {
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp}) {
+    const bool up = o == Orientation::Upright;
+    const std::string held = up ? "" : "turned-";
+    {
+      Rig l(heldAs(o));
+      l.app.setLauncherApps(longLauncher());
+      CHECK(l.at("screen=launcher page=1/2"));
+      renderBoth(l.app, l.t, (std::string("scroll-bar-") + held + "launcher").c_str());
+      // A 4x crop of the bar's top half, both modes.
+      for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
+        Screen sc;
+        Surface f = sc.surface(mode);
+        l.app.draw(f, l.t);
+        const int w = up ? 480 : 720;
+        Sheet sheet(24 * 4, 200 * 4);
+        sheet.blitZoom(f, w - 24, 56, 24, 200, 0, 0, 4);
+        CHECK(sheet.writeTo(std::string("scroll-bar-") + held + "zoom", mode));
+      }
+    }
+    {
+      TestStore store;
+      MemoRig m(heldAs(o), &store, nullptr);
+      if (up) {
+        m.tap(kCell(2), kRow(0));
+      } else {
+        tapSeen(m, 2 * 115 + 57, 56 + 60);
+      }
+      m.after();
+      if (up) {
+        m.tap(kBarKeyboard, kBarY);
+      }
+      CHECK(m.at("screen=memos page=1/2"));
+      renderBoth(m.app, m.t, (std::string("scroll-bar-") + held + "memos").c_str());
+    }
+    {
+      Rig a(heldAs(o));
+      a.app.setLauncherApps(longLauncher());
+      if (up) {
+        a.tap(30, 20);
+        a.tap(80, 54 + 6 + 30);
+      } else {
+        tapSeen(a, 30, 20);
+        tapSeen(a, 80, 54 + 6 + 30);
+      }
+      CHECK(a.where().find("overlay=app_category") != std::string::npos);
+      renderBoth(a.app, a.t, (std::string("scroll-bar-") + held + "app-category").c_str());
+    }
+  }
+}
+
 }  // namespace
 
 #include "test_ui_tasks.h"
@@ -6259,6 +6322,7 @@ int main(int argc, char** argv) {
   test_queued_keypresses();
   test_line_redraw();
   test_render_modes();
+  test_scroll_bar_style();
   test_keyboard_anywhere();
   test_keyboard_alphabetical();
   test_bar_slots_panel();

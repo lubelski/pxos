@@ -3283,3 +3283,36 @@ turned launcher's second page tested, which six apps on one page no
 longer show.
 
 Not run: the device. Simulator and host tests only.
+
+## 2026-12-01: Edit Categories' buttons, every task row's date, a lighter scroll bar (branch `opus/edit-categories-and-task-date-fixes`)
+
+On top of the launcher's categories (the scroll bar's drawing and App >
+Category… are there).
+
+**Edit Categories' buttons.** "Rename" (94 px in SemiBold 24) and
+"Delete…" (98 px) nearly filled four equal 102 px buttons. The four now
+share the same 408 px by need: OK 80, New 88, Rename 120, Delete… 120. The
+alert-style smaller font was the other choice; it would have made these
+four buttons the only command buttons in another size.
+
+**Every Tasks row has its date column.** A task under Today or No date
+draws no date, and until now its row had no column there, so its due date
+could be changed only from Details. The column, its tap target and its
+width are now on every row (design axiom 1): the blank spot opens the due
+pick list, which opens over the column's right edge. Descriptions under
+those headings wrap a little sooner, as everywhere else.
+
+**The scroll bar,** at the owner's word ("the stippled line is a lot. we
+can use just gray ... make the bar 1/3 or so of the width of the arrow
+head. the full length of the bar should be a very light gray. the filled
+in area of the bar should be a medium gray"). Arrows unchanged (12 px);
+thumb 4 px. Gray4: a 2 px track of light gray (0xAA, the panel's lightest
+level) and a dark gray (0x55) thumb. Mono, the default render, has no
+gray, and a dither is what the dotted track was: it draws a 1 px solid
+track and a 4 px solid black thumb, as light and thin as 1 bit allows
+without the stipple. One function draws every scroll bar, so each screen
+changed with it: the launcher (with more than one page), the Memos and
+Tasks lists, a memo and a note, Preferences' index and panels, Restore's
+list, App > Category…. Edit Categories' list keeps its own arrows.
+
+Not run: the device.
