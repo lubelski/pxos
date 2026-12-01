@@ -73,7 +73,8 @@ store::Env testEnv() {
 struct TestStore {
   store::MemoryFiles files;
   store::Collection memos;
-  TestStore() : memos("memos", &files, testEnv()) { nextTestId = 0; }
+  store::Collection tasks;
+  TestStore() : memos("memos", &files, testEnv()), tasks("tasks", &files, testEnv()) { nextTestId = 0; }
   // What a restart would read from flash.
   int stored(uint32_t id, std::string* body = nullptr) {
     store::Collection c("memos", &files);
@@ -752,13 +753,18 @@ struct Rig {
   App app;
   Rig() : app(Settings::defaults(), 1000, collect) { begin(); }
   explicit Rig(const Settings& s) : app(s, 1000, collect) { begin(); }
-  explicit Rig(TestStore* store) : app(Settings::defaults(), 1000, collect, "sim", &store->memos) { begin(); }
+  explicit Rig(TestStore* store)
+      : app(Settings::defaults(), 1000, collect, "sim", &store->memos, nullptr, nullptr, &store->tasks) {
+    begin();
+  }
   Rig(TestStore* store, Storage* storage)
-      : app(Settings::defaults(), 1000, collect, "sim", store ? &store->memos : nullptr, storage) {
+      : app(Settings::defaults(), 1000, collect, "sim", store ? &store->memos : nullptr, storage, nullptr,
+            store ? &store->tasks : nullptr) {
     begin();
   }
   Rig(const Settings& s, TestStore* store, Storage* storage)
-      : app(s, 1000, collect, "sim", store ? &store->memos : nullptr, storage) {
+      : app(s, 1000, collect, "sim", store ? &store->memos : nullptr, storage, nullptr,
+            store ? &store->tasks : nullptr) {
     begin();
   }
   void begin() {
@@ -810,9 +816,9 @@ constexpr int kRow(int row) { return 56 + row * 131 + 60; }
 constexpr int kBarY = 760;
 // The scroll bar's down arrow, above the device bar.
 constexpr int kScrollDownX = 466, kScrollDownY = 706;
-// Preferences > Storage's second page (the store), with Memos its one app:
+// Preferences > Storage's second page (the store), with Memos and Tasks:
 // the centers of Import…, Restore… and Restart….
-constexpr Point kStoreImport = {91, 332}, kStoreRestore = {262, 332}, kStoreRestart = {91, 404};
+constexpr Point kStoreImport = {91, 384}, kStoreRestore = {262, 384}, kStoreRestart = {91, 456};
 // Test card and Eject (or Use card), on the first page.
 constexpr Point kTestCard = {101, 476}, kEject = {277, 476};
 constexpr int kBarMenu = 48, kBarKeyboard = 144, kBarTime = 240, kBarUp = 336, kBarDown = 432;
@@ -1244,7 +1250,9 @@ struct TestStorage : Storage {
   void boot() {
     if (st) {
       copy.add(&st->memos, "Memos");
+      copy.add(&st->tasks, "Tasks");
       snapshots.add(&st->memos, memoRules());
+      snapshots.add(&st->tasks, taskRules());
     }
     copy.booted();
     snapshots.setSettings(appSettingsText);
@@ -1448,7 +1456,7 @@ void test_storage_eject_and_pages() {
   CHECK(r.at("screen=prefs:storage page=1/2 overlay=none"));
   // Eject: the card is powered down, safe to remove.
   CHECK(r.tap(kEject.x, kEject.y) == Refresh::Fast);
-  CHECK(logged("ui: storage eject") && logged("ui: card eject waiting=0 flushed=1"));
+  CHECK(logged("ui: storage eject") && logged("ui: card eject waiting=0 flushed=2"));
   CHECK(st.ejected() && !st.fake.mounted);
   renderBoth(r.app, r.t, "storage-ejected");
   // Nothing on the store's page can use it.

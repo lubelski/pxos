@@ -654,7 +654,7 @@ dates are made up.
 | `ui: restore list snapshots=3` | Restore's list read. |
 | `ui: restore number=5 app=memos changed=1 added=1 removed=1 unchanged=6 refused=0 stored=1 snapshot=8` | A restore applied. `added`: memos brought back. |
 | `ui: import failed=not_ready`, `ui: restore failed=read` | The end of one that changed nothing. |
-| `ui: card eject waiting=2 flushed=1`, `ui: card use` | Eject and Use card. |
+| `ui: card eject waiting=2 flushed=2`, `ui: card use` | Eject and Use card. `flushed`: the apps whose files were written to flash (Memos and Tasks). |
 | `ui: heap when=boot free=... min_free=... psram_free=...` | Boot, and the bench's steps (below). Device only. |
 | `ui: bench heap start_free=... low_free=... most_used=...` | The end of a bench: free internal RAM at its start, the lowest during it, and the difference. Device only. |
 | `ui: bench refused reason=busy` | A bench typed while one runs (its card part included). |

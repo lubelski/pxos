@@ -447,6 +447,7 @@ class App {
   // Otherwise it scrolls as the other panels do, a window less a row a
   // page.
   bool storagePaged() const;
+  int storeAppRows(Storage::AppRecords* apps) const;
   int snapshotRowsPerPage() const;
   // The Buttons panel's rows: Bar slots, then each control shown.
   // Returns the count; `controls` gets -1 for the Bar slots row.

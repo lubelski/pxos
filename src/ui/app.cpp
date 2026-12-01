@@ -141,7 +141,7 @@ constexpr Rect kEjectButton = {202, 448, 150, 56};
 constexpr int kStorageRuleY = 528;
 constexpr int kStoreRowTop = 544;
 constexpr int kStoreRowStep = 52;
-constexpr int kStoreAppRows = 2;  // apps with records shown; Memos only for now
+constexpr int kStoreAppRows = 2;  // apps with records shown: Memos and Tasks
 // The store's page, with the keyboard closed, shows the panel from its
 // first row as the card's page shows its own.
 constexpr int kStoreShift = kStoreRowTop - kStorageRowTop[0];
@@ -964,7 +964,7 @@ int App::prefsPanelBottom() const {
       return kLightRowTop[2] + 56;
     case PrefsPanel::Storage: {
       Storage::AppRecords apps[kStoreAppRows];
-      const int napps = storage_ ? std::max(1, storage_->appRecords(apps, kStoreAppRows)) : 1;
+      const int napps = storeAppRows(apps);
       const int buttons = kStoreRowTop + (napps + 3) * kStoreRowStep + kStoreButtonsGap;
       return buttons + 72 + 56 + 8;
     }
@@ -2373,6 +2373,16 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   }
 }
 
+// The store's page's rows of records, one per app: the Storage's, or,
+// without one (memory only), Memos' and Tasks'.
+int App::storeAppRows(Storage::AppRecords* apps) const {
+  const int n = storage_ ? storage_->appRecords(apps, kStoreAppRows) : 0;
+  if (n > 0) return n;
+  apps[0] = {"Memos", book_.count()};
+  apps[1] = {"Tasks", tasks_.count()};
+  return 2;
+}
+
 // Preferences > Storage. Rows that do not apply are left out: with no card
 // there is no format or size to show.
 void App::drawStorage(Surface& s) const {
@@ -2454,11 +2464,7 @@ void App::drawStorage(Surface& s) const {
   const bool unreadable = storage_ && storage_->internalUnreadable();
   int top = kStoreRowTop;
   Storage::AppRecords apps[kStoreAppRows];
-  int napps = storage_ ? storage_->appRecords(apps, kStoreAppRows) : 0;
-  if (napps == 0) {
-    apps[0] = {"Memos", book_.count()};
-    napps = 1;
-  }
+  const int napps = storeAppRows(apps);
   for (int i = 0; i < napps; ++i) {
     char label[24];
     std::snprintf(label, sizeof(label), "%s:", apps[i].label);
@@ -3595,7 +3601,7 @@ Refresh App::tapStorage(int x, int y) {
     return Refresh::Fast;
   }
   Storage::AppRecords apps[kStoreAppRows];
-  const int napps = storage_ ? std::max(1, storage_->appRecords(apps, kStoreAppRows)) : 1;
+  const int napps = storeAppRows(apps);
   const int top = kStoreRowTop + (napps + 3) * kStoreRowStep + kStoreButtonsGap;
   if (Rect{16, top + 72, kRestartW, 56}.contains(x, y)) {
     overlay_ = Overlay::ConfirmRestart;

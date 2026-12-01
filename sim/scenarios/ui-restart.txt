@@ -10,14 +10,14 @@
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none
 700:TAP:466,706
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none
-700:TAP:91,404
+700:TAP:91,456
 0:WAIT:^ui: alert open title="Restart"
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=confirm_restart
 0:SHOT:restart-alert.png
 700:TAP:273,502
 0:WAIT:^ui: close overlay=confirm_restart why=cancel
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none
-700:TAP:91,404
+700:TAP:91,456
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=confirm_restart
 700:TAP:107,502
 0:WAIT:^ui: restart requested
