@@ -2,13 +2,18 @@
 //! with a device that connects to it (the simulator, for now).
 //!
 //! ```text
-//! pxos-desktop --data DIR listen [--port 7820] [--once] [--cut-after N]
+//! pxos-desktop --data DIR listen [--port 7820] [--once] [--cut-after N] [--all-interfaces]
 //! pxos-desktop --data DIR list
 //! pxos-desktop --data DIR add TEXT
 //! pxos-desktop --data DIR edit ID TEXT
 //! pxos-desktop --data DIR delete ID
 //! pxos-desktop --data DIR status
 //! ```
+//!
+//! `listen` takes connections from this computer only, unless given
+//! `--all-interfaces`, which a device on Wi-Fi needs. A session is not
+//! authenticated or encrypted: listen on all interfaces only while trying
+//! it, on a network you trust.
 //!
 //! In TEXT, `\n` is a line break and `\\` a backslash. `list` prints one
 //! line per memo: its id and its text, with line breaks, backslashes and
@@ -55,7 +60,7 @@ fn escape(s: &str) -> String {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: pxos-desktop --data DIR (listen [--port N] [--once] [--cut-after N] | list | add TEXT | edit ID TEXT | delete ID | status)"
+        "usage: pxos-desktop --data DIR (listen [--port N] [--once] [--cut-after N] [--all-interfaces] | list | add TEXT | edit ID TEXT | delete ID | status)"
     );
     ExitCode::from(2)
 }
@@ -132,11 +137,13 @@ fn main() -> ExitCode {
 fn listen(store: &mut DesktopStore, opts: &[String]) -> std::io::Result<()> {
     let mut port = 7820u16;
     let mut once = false;
+    let mut all_interfaces = false;
     let mut options = SessionOptions::default();
     let mut it = opts.iter();
     while let Some(o) = it.next() {
         match o.as_str() {
             "--once" => once = true,
+            "--all-interfaces" => all_interfaces = true,
             "--port" => port = it.next().and_then(|p| p.parse().ok()).unwrap_or(port),
             "--cut-after" => options.cut_after = it.next().and_then(|p| p.parse().ok()).unwrap_or(0),
             _ => {
@@ -144,13 +151,16 @@ fn listen(store: &mut DesktopStore, opts: &[String]) -> std::io::Result<()> {
             }
         }
     }
-    // Only this computer: no network yet.
-    let listener = TcpListener::bind(("127.0.0.1", port))?;
+    // This computer only, unless asked: sessions are not authenticated.
+    let listener = TcpListener::bind((if all_interfaces { "0.0.0.0" } else { "127.0.0.1" }, port))?;
     println!("listening port={}", listener.local_addr()?.port());
     use std::io::Write;
     std::io::stdout().flush()?;
     for conn in listener.incoming() {
         let conn = conn?;
+        // The folder is the truth: read it again, so a memo added with
+        // another command while this one listened is not written over.
+        *store = DesktopStore::open(store.dir())?;
         conn.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
         let mut r = BufReader::new(conn.try_clone()?);
         let mut w = BufWriter::new(conn);
@@ -173,9 +183,6 @@ fn listen(store: &mut DesktopStore, opts: &[String]) -> std::io::Result<()> {
             Err(e) => println!("session failed reason=\"{e}\""),
         }
         std::io::stdout().flush()?;
-        // The store on disk is the truth: a session that failed or was cut
-        // leaves it as it was, so read it again.
-        *store = DesktopStore::open(store.dir())?;
         if once {
             break;
         }

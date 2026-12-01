@@ -8,7 +8,7 @@
 //              [--wait-timeout-ms N] [--max-ms N] [--flash-dir DIR]
 //              [--flash-unreadable] [--sd-card MODE] [--card-dir DIR]
 //              [--battery N|none] [--charging] [--gauge-profile none]
-//              [--clock-chip none|unset] [--slept-ms N] [--keep-nvs]
+//              [--clock-chip none|unset] [--slept-ms N] [--keep-nvs] [--wifi joins|no-network]
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
@@ -70,7 +70,8 @@
 // ms), 2 for a bad script or option, 3 when --max-ms passes without QUIT,
 // 4 at QUIT when the firmware asked the model card for a folder, a write or
 // a delete outside the project's folder on the card, 5 when it formatted a
-// data partition that was not blank (--flash-unreadable). A restart the
+// data partition that was not blank (--flash-unreadable), 6 at QUIT when the
+// radio was left on (net/wifi.h). A restart the
 // firmware asks for (esp_restart) ends the run like QUIT, with exit 0 (or
 // 4), after a "sim: ... restart" line on stderr; so does deep sleep, with
 // "sim: ... deep_sleep". While the firmware is in light sleep the script
@@ -78,6 +79,8 @@
 // power button down or the sleep's time is up.
 
 #include <Arduino.h>
+
+#include "net/wifi.h"
 #include <BoardConfig.h>
 
 #include <cstdarg>
@@ -144,6 +147,7 @@ bool gaugeHasProfile = true;
 ClockChipModel clockChipKind = ClockChipModel::Set;
 uint32_t sleptMsOption = 0;
 bool keepNvsOption = false;
+WifiModel wifiModel = WifiModel::Joins;
 // What the script has typed at the serial console, not yet read.
 std::string serialIn;
 // esp_random()'s count.
@@ -184,6 +188,7 @@ bool gaugeProfile() { return gaugeHasProfile; }
 ClockChipModel clockChip() { return clockChipKind; }
 uint32_t sleptMs() { return sleptMsOption; }
 bool keepNvs() { return keepNvsOption; }
+WifiModel wifi() { return wifiModel; }
 void advance(uint32_t ms) { clockMs += ms; }
 
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
@@ -414,6 +419,7 @@ struct Step {
   if (sim::sdCard().outsideCalls)
     fail(4, "the firmware asked the card for " + std::to_string(sim::sdCard().outsideCalls) +
                 " change(s) outside its folder");
+  if (net::radioIsOn()) fail(6, "the radio was left on");
   std::string extra;
   if (sim::grayPasses) extra += " gray_passes=" + std::to_string(sim::grayPasses);
   if (sim::windowRefreshes) extra += " window_refreshes=" + std::to_string(sim::windowRefreshes);
@@ -741,6 +747,15 @@ int main(int argc, char** argv) {
         sim::clockChipKind = sim::ClockChipModel::Unset;
       } else {
         fail(2, "--clock-chip takes none or unset");
+      }
+    } else if (a == "--wifi") {
+      const std::string v = next();
+      if (v == "joins") {
+        sim::wifiModel = sim::WifiModel::Joins;
+      } else if (v == "no-network") {
+        sim::wifiModel = sim::WifiModel::NoNetwork;
+      } else {
+        fail(2, "--wifi takes joins or no-network");
       }
     } else if (a == "--keep-nvs") {
       sim::keepNvsOption = true;

@@ -1,0 +1,9 @@
+# A sync that finds no network (--wifi no-network): the join times out,
+# the radio is off again, and nothing in the store changes.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:SERIAL:sync 127.0.0.1:1
+0:WAIT:^ui: wifi join ok=0 reason=timeout 
+0:WAIT:^ui: sync failed step=0 reason=join .* join_ms=20040 
+0:SERIAL:wifi probe
+0:WAIT:^ui: wifi probe done ok=0 
+0:QUIT

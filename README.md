@@ -106,6 +106,13 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   and `sync host:port` are how scripts drive the device without taps. A
   change to what either side sends shows in `sync-tests/formats/session-*.txt`,
   which both implementations' tests compare byte for byte.
+- Wi-Fi (`src/net/`) is only in the device build: the simulator links
+  `sim/wifi_model.cpp` and `sim/sync_link.cpp` instead (listed in every
+  runner's objects in `scripts/sim_build.sh`, since `sim.cpp` checks the
+  radio at QUIT), and the host tests link neither. Never echo a serial
+  line starting `wifi`: it may hold a password. `store compact` and the
+  session step `device compact` force a compaction for the sync tests.
+  A scenario's `#` comments must not hold `;`, which splits steps.
 
 ## Hardware
 
@@ -135,7 +142,10 @@ wakes it to where it was.
 
 The record store, its card copy, and moving the old memo files into it
 run in the simulator and the host tests and build as firmware; they have
-not run on the device.
+not run on the device. Sync with a desktop over Wi-Fi, driven by serial
+commands, builds as firmware and runs in the simulator over a socket on
+the same computer; the radio has never been turned on on the device
+([docs/sync.md](docs/sync.md#trying-it-on-the-device)).
 
 The organizer's clock is the BM8563 clock chip's, read at boot, at every
 wake and once a minute and written by Set Time and Set Date, and the

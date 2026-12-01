@@ -3663,3 +3663,39 @@ device no longer holds.
 
 Not run: the device. Host tests, the simulator, the firmware build and the
 Rust tests only.
+
+## 2026-12-01: Sync over Wi-Fi by serial command (branch `opus/wifi-sync-by-serial-command`)
+
+Goal: make the device's side of sync real over Wi-Fi, so the owner can
+flash one build and learn whether the X4 Pro joins, how long it takes, and
+whether a session with the desktop works over the air. None of it has run
+on the device. Details in [sync.md](sync.md#over-wi-fi).
+
+**Decision: on the main loop.** The radio and the session run where Import
+and the bench do, and the screen waits. A task would need locks around the
+collections, which only the main loop touches, and serial commands mean
+nobody types meanwhile.
+
+**Decision: the editor guard saves before and reloads after.** The memo
+being typed is saved as Done saves it before the session, so the store's
+revisions decide the rest; after, the editor starts from what the store
+holds. A revision check in the editor would have meant a second conflict
+path on the device.
+
+**Measured, in the build:** Wi-Fi adds 585,523 B of flash (49.8% to
+77.7% of the 2 MB slot) and 23,432 B of static RAM.
+
+**Expected, not observed:** a join in one to a few seconds on a 2.4 GHz
+network; the radio's heap use, a few tens of KB of internal RAM while on,
+shown by the `ui: heap when=wifi_joined` line; a session of a few hundred
+memos in well under a second once connected. These go in the hardware
+journal only once the owner has seen them.
+
+**Session scripts now cover compaction.** `held-through-compaction.txt`
+deletes on the device, compacts, syncs, compacts again, and adds after.
+With the hold taken out it fails at the first compaction; with the seq
+mark taken out, the memo added after the second compaction never reaches
+the desktop.
+
+Not run: the device. The Wi-Fi code compiles in the firmware build and is
+replaced by a model in the simulator.

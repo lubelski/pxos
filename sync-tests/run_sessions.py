@@ -19,6 +19,8 @@ A script is one step per line ("#" starts a comment):
   sync [device-cut=N] [desktop-cut=N]
                              one session; with a cut, that side stops after
                              step N and the session must fail
+  device compact            the device's memos compacted now (after the
+                             card copy's catch-up), as before sleep
   device new-store ID        the device's flash erased and its store id
                              made ID (8 hex digits), as a device reset
   expect same                both sides hold the same memos (id and text)
@@ -26,6 +28,8 @@ A script is one step per line ("#" starts a comment):
   expect device has TEXT     some memo holds exactly TEXT (and desktop)
   expect device text NAME TEXT
   expect device lacks NAME   (and desktop)
+  expect compact KEY=VALUE ...
+                             the device's last compaction line holds each
   expect sync KEY=VALUE ...   the device's last "ui: sync" line holds each
   expect desktop-session KEY=VALUE ...
                              the desktop's last "session" line holds each
@@ -75,6 +79,7 @@ class Session:
         self.log = []
         self.last_desktop_session = ""
         self.last_sync = ""
+        self.last_compact = ""
 
     # --- the device: one simulator run per step ---
 
@@ -187,6 +192,10 @@ class Session:
             self.device_command(f"memo delete {self.id_of(words[2])}", r"^ui: command memo delete id=\w+ stored=1")
         elif side == "desktop" and verb == "delete":
             self.run_desktop("delete", self.id_of(words[2]))
+        elif side == "device" and verb == "compact":
+            out = self.run_sim(["0:WAIT:^ui: card catchup app=memos ", "100:SERIAL:store compact",
+                                "0:WAIT:^ui: command store compact "])
+            self.last_compact = re.search(r"^ui: command store compact .*$", out, re.M).group(0)
         elif side == "device" and verb == "new-store":
             self.new_store(words[2])
         elif side == "expect":
@@ -202,8 +211,9 @@ class Session:
                 only_desk = {k: v for k, v in desk.items() if dev.get(k) != v}
                 raise Failed(f"not the same: device has {only_dev}, desktop has {only_desk}")
             return
-        if w[0] in ("sync", "desktop-session"):
-            line = self.last_sync if w[0] == "sync" else self.last_desktop_session
+        if w[0] in ("sync", "desktop-session", "compact"):
+            line = {"sync": self.last_sync, "desktop-session": self.last_desktop_session,
+                    "compact": self.last_compact}[w[0]]
             for pair in w[1:]:
                 if f" {pair}" not in f" {line} ":
                     raise Failed(f"the last {w[0]} line has no {pair}: {line}")

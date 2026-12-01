@@ -1,0 +1,24 @@
+# A deletion on the device survives compaction until the desktop has had
+# it, then is forgotten. Without the hold, the compaction below would
+# forget it (its card file is gone) and the desktop would keep the memo.
+sync
+device add a Deleted on the device
+device add b Kept
+sync
+device delete a
+device compact
+expect compact deleted_before=1 deleted_after=1
+sync
+expect sync deletions=1
+expect desktop lacks a
+expect same
+# Acknowledged: the next compaction forgets it.
+device compact
+expect compact deleted_before=1 deleted_after=0
+# And the sequence number did not go back: a new memo after it reaches
+# the desktop.
+device add c After the compaction
+sync
+expect sync records=1
+expect same
+expect desktop has After the compaction
