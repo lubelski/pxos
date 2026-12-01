@@ -70,11 +70,19 @@ store::Env testEnv() {
   e.random = countingId;
   return e;
 }
+// The categories' collection draws no ids from the count, as the
+// firmware's does not from the chip (src/main.cpp).
+store::Env categoriesEnv() { return store::Env(); }
 struct TestStore {
   store::MemoryFiles files;
   store::Collection memos;
   store::Collection tasks;
-  TestStore() : memos("memos", &files, testEnv()), tasks("tasks", &files, testEnv()) { nextTestId = 0; }
+  store::Collection categories;
+  TestStore()
+      : memos("memos", &files, testEnv()), tasks("tasks", &files, testEnv()),
+        categories("categories", &files, categoriesEnv()) {
+    nextTestId = 0;
+  }
   // What a restart would read from flash.
   int stored(uint32_t id, std::string* body = nullptr) {
     store::Collection c("memos", &files);
@@ -754,17 +762,18 @@ struct Rig {
   Rig() : app(Settings::defaults(), 1000, collect) { begin(); }
   explicit Rig(const Settings& s) : app(s, 1000, collect) { begin(); }
   explicit Rig(TestStore* store)
-      : app(Settings::defaults(), 1000, collect, "sim", &store->memos, nullptr, nullptr, &store->tasks) {
+      : app(Settings::defaults(), 1000, collect, "sim", &store->memos, nullptr, nullptr, &store->tasks,
+            &store->categories) {
     begin();
   }
   Rig(TestStore* store, Storage* storage)
       : app(Settings::defaults(), 1000, collect, "sim", store ? &store->memos : nullptr, storage, nullptr,
-            store ? &store->tasks : nullptr) {
+            store ? &store->tasks : nullptr, store ? &store->categories : nullptr) {
     begin();
   }
   Rig(const Settings& s, TestStore* store, Storage* storage)
       : app(s, 1000, collect, "sim", store ? &store->memos : nullptr, storage, nullptr,
-            store ? &store->tasks : nullptr) {
+            store ? &store->tasks : nullptr, store ? &store->categories : nullptr) {
     begin();
   }
   void begin() {
@@ -777,7 +786,7 @@ struct Rig {
   Refresh key(Key k) { return app.key(k, t += 1000); }
   Refresh after() { return app.afterRefresh(t); }
   std::string where() const {
-    char b[96];
+    char b[160];
     app.describe(b, sizeof(b));
     return b;
   }
@@ -1240,6 +1249,8 @@ struct TestStorage : Storage {
   store::Backups snapshots;
   TestStore* st;
   bool unreadable = false;
+  // The App's categories, for categories.txt (set before boot()).
+  store::Categories* categories = nullptr;
   TestStorage(fake_card::Mode m, TestStore* store, bool unreadableFlash = false)
       : fake(m), sd(fake, collect), copy(sd, collect), snapshots(copy, backupsEnv()), st(store),
         unreadable(unreadableFlash) {
@@ -1256,6 +1267,7 @@ struct TestStorage : Storage {
     }
     copy.booted();
     snapshots.setSettings(appSettingsText);
+    if (categories) snapshots.setCategories(categories);
     snapshots.booted();
     settle();
   }
@@ -6158,6 +6170,7 @@ void test_apps_reopen_after_import_and_restore() {
 }  // namespace
 
 #include "test_ui_tasks.h"
+#include "test_ui_categories.h"
 
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
@@ -6237,6 +6250,13 @@ int main(int argc, char** argv) {
   test_tasks_purge();
   test_tasks_import_restore();
   test_tasks_reopen();
+  test_categories_memos_picker();
+  test_categories_edit();
+  test_categories_memo_own();
+  test_categories_tasks();
+  test_categories_turned();
+  test_categories_reopen();
+  test_categories_import_summary();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

@@ -485,6 +485,11 @@ Refresh App::askCategory(CatAsk what) {
   // A name taken goes back to the name dialog, to change it; everything
   // else back to Edit Categories.
   catAskBack_ = what == CatAsk::Taken ? Overlay::NameCategory : Overlay::EditCategories;
+  // The keyboard the name dialog opened stays only for a name to change.
+  if (catAskBack_ == Overlay::EditCategories && catKbOpened_) {
+    catKbOpened_ = false;
+    setKeyboardOpen(false);
+  }
   overlay_ = Overlay::CategoryQuestion;
   static const char* const kNames[] = {"delete", "merge", "limit", "taken", "not_saved"};
   log("ui: alert open name=category_%s from=%u to=%u", kNames[static_cast<int>(what)], static_cast<unsigned>(catFrom_),
@@ -514,7 +519,9 @@ std::string App::catAskText() const {
       const std::string from = l.nameOf(catFrom_), to = l.nameOf(catTo_);
       const int n = recordsIn(app, catFrom_);
       if (n == 0) return to + " exists. Merge " + from + " into it?";
-      return to + " exists. Move " + from + "'s " + recordsText(app, n) + " into " + to + "?";
+      // "Travel's", and "Trips'" for a name that ends in s.
+      const std::string whose = from + (!from.empty() && (from.back() == 's' || from.back() == 'S') ? "'" : "'s");
+      return to + " exists. Move " + whose + " " + recordsText(app, n) + " into " + to + "?";
     }
     case CatAsk::Limit:
       return std::to_string(store::kMaxCategories) + " categories is the most. Delete one to make room.";

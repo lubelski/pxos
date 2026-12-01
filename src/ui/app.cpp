@@ -357,6 +357,17 @@ int snapshotApp(const store::Backups& b, const store::SnapshotInfo& info) {
   return app;
 }
 
+// What Import or Restore did with category names the device did not
+// know: "New category: Garden." "2 filed Unfiled: no room." or "".
+std::string categoriesSummary(const store::Backups::Outcome& o) {
+  std::string out;
+  if (o.categoriesMade.size() == 1) out += "New category: " + o.categoriesMade[0] + ".";
+  if (o.categoriesMade.size() > 1) out += std::to_string(o.categoriesMade.size()) + " new categories.";
+  if (o.categoriesUnfiled > 0)
+    out += std::string(out.empty() ? "" : " ") + std::to_string(o.categoriesUnfiled) + " filed Unfiled: no room.";
+  return out;
+}
+
 // "Skipped 3: 2 too large, 1 not text." or "".
 std::string skippedSummary(const std::vector<std::pair<std::string, store::Skip>>& skipped) {
   if (skipped.empty()) return "";
@@ -1209,6 +1220,9 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
       break;
   }
   if (fromBar && (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup)) return closeOverlay("tap_outside");
+  // Edit Categories' list pages with Up and Down, as a list does.
+  if (overlay_ == Overlay::EditCategories && (a == ButtonAction::Up || a == ButtonAction::Down))
+    return page(a == ButtonAction::Up ? -1 : +1);
   if (overlay_ != Overlay::None) return Refresh::None;  // dialogs are modal
   switch (a) {
     case ButtonAction::Keyboard:
@@ -3925,6 +3939,8 @@ Refresh App::opAlert(const store::Backups& b) {
     if (o.removed) parts.push_back(std::to_string(o.removed) + " removed");
     for (size_t i = 0; i < parts.size(); ++i) body += (i ? ", " : "") + parts[i];
     body += parts.empty() ? "Nothing was different." : ".";
+    const std::string cats = categoriesSummary(o);
+    if (!cats.empty()) body += " " + cats;
     Refresh turn = Refresh::None;
     if (o.settingsAsked && !o.settingsText.empty()) {
       Settings next = settings_;
@@ -3958,6 +3974,8 @@ Refresh App::opAlert(const store::Backups& b) {
   if (o.added) parts.push_back(std::to_string(o.added) + " new");
   for (size_t i = 0; i < parts.size(); ++i) body += (i ? ", " : "") + parts[i];
   body += parts.empty() ? "Nothing was different." : ".";
+  const std::string cats = categoriesSummary(o);
+  if (!cats.empty()) body += " " + cats;
   const std::string sk = skippedSummary(o.skipped);
   if (!sk.empty()) body += " " + sk;
   body += snap;

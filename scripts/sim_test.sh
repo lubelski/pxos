@@ -671,7 +671,9 @@ rm -rf "$OUT/bench"
 runin bench x4sim ui-bench --flash-dir "$OUT/bench/flash" --card-dir "$OUT/bench/sd"
 no_file bench/sd/x4-pro-organizer/bench
 no_file bench/flash/store/bench.db
-files_in bench/flash/store 2
+# memos.db and store.txt, and categories.db (the categories, seeded at the
+# first boot).
+files_in bench/flash/store 3
 files_in bench/sd/x4-pro-organizer/memos 9
 
 # --- Packaging ----------------------------------------------------------------
