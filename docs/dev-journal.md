@@ -3241,7 +3241,11 @@ implemented": the launcher's App > Delete… and Info…, and the Edit menu
 (Undo, Cut, Copy, Paste) in Memos, a memo, Tasks and a task's note.
 Category… is built; the rest went, and `kNotImplemented` with them. An
 item no handler takes now logs `ui: menu item unhandled`, and a host test
-opens every item of every screen's menus and checks none does.
+opens every item of the launcher's, Memos' (list and memo), Tasks' (with
+no task chosen), Calc's, Clock's, Timer's and Preferences' menus and
+checks none does. Restore's list (About), a task's note (New Task,
+Delete Note…) and Delete Task… are handled by name in the same code; the
+test does not reach them.
 
 **Decision: the launcher's categories in the same store, its apps as
 members.** The launcher registers as a third app in the `categories`
