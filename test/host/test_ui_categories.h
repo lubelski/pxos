@@ -468,6 +468,56 @@ void test_categories_turned() {
   CHECK(r.where().find("overlay=edit_categories") != std::string::npos);
 }
 
+// Memos turned: the picker, a list showing one category, Edit
+// Categories, Delete's question, the limit and Memo Details, centered in
+// the 720 x 480 area.
+void test_categories_turned_memos() {
+  TestStore st;
+  MemoRig r(rotatable(), &st, nullptr);
+  {
+    bool stored;
+    MemoBook b(&st.memos);
+    b.setCategory(1, 2, stored);
+    b.setCategory(4, 2, stored);
+  }
+  r.openMemos();
+  CHECK(r.tap(kBarTime, kBarY) == Refresh::Full);  // Rotation
+  const int textX = 720 - 15 - Surface::textWidth(fonts::kSemiBold28, "All");
+  CHECK(tapSeen(r, textX + 10, 28) == Refresh::Fast);
+  renderBoth(r.app, r.t, "turned-categories-memos-picker");
+  const Point work = popupItemAt(textX, 11, kPickerAll, 5, 0, {720, 480}, 2);
+  tapSeen(r, work.x, work.y);
+  CHECK(r.where().find("category=\"Work\"") != std::string::npos);
+  renderBoth(r.app, r.t, "turned-categories-memos-filtered");
+  // Edit Categories: six lines, 468 px tall from y 6, centered across.
+  const int textXWork = 720 - 15 - Surface::textWidth(fonts::kSemiBold28, "Work");
+  tapSeen(r, textXWork + 10, 28);
+  const Point edit = popupItemAt(textXWork, 11, kPickerAll, 5, 2, {720, 480}, 4);
+  tapSeen(r, edit.x, edit.y);
+  CHECK(r.where().find("overlay=edit_categories") != std::string::npos);
+  const int buttonY = 6 + 468 - 72 + 28;
+  tapSeen(r, 128 + 16 + 330 + 51, buttonY);  // Delete…, on Work
+  CHECK(r.where().find("overlay=category_question") != std::string::npos);
+  renderBoth(r.app, r.t, "turned-categories-delete");
+  // 296 px tall, centered: Cancel.
+  tapSeen(r, 128 + 16 + 156 + 70, (480 - 296) / 2 + 296 - 72 + 28);
+  CHECK(r.where().find("overlay=edit_categories") != std::string::npos);
+  bool stored;
+  for (int i = 2; i < store::kMaxCategories; ++i) r.app.categories().add(kCatMemos, "Cat " + std::to_string(i), stored);
+  tapSeen(r, 128 + 16 + 110 + 51, buttonY);  // New
+  CHECK(r.where().find("overlay=category_question") != std::string::npos);
+  renderBoth(r.app, r.t, "turned-categories-limit");
+  tapSeen(r, 128 + 16 + 70, (480 - 296) / 2 + 296 - 72 + 28);  // OK
+  tapSeen(r, 128 + 16 + 51, buttonY);  // OK
+  CHECK(r.where().find("overlay=none") != std::string::npos);
+  // Memo Details, from a memo of Work's.
+  tapSeen(r, 200, 64 + 31);
+  CHECK(r.at("screen=memo:1/2"));
+  tapSeen(r, 162 + 75, 480 - 72 + 28);  // Details…
+  CHECK(r.where().find("overlay=memo_details") != std::string::npos);
+  renderBoth(r.app, r.t, "turned-categories-memo-details");
+}
+
 // The category showing is kept with the rest of where the app was left,
 // across Home, sleep and a restart.
 void test_categories_reopen() {

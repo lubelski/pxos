@@ -1587,10 +1587,15 @@ int App::popupSelected() const {
                          : popupKind_ == PopupKind::RecordCategory ? draftCategory_
                          : app == kCatTasks                        ? detailsDraft_.category
                                                                    : memoDetailsCat_;
-      const int n = categoryChoices(popupKind_ == PopupKind::ListCategory);
-      for (int i = 0; i < n; ++i)
-        if (catValues_[static_cast<size_t>(i)] == v) return i;
-      return n - 2;  // a number gone: Unfiled, which is what it shows
+      // Its place among the choices (categoryChoices()), worked out from
+      // the list rather than by making them again, which would move the
+      // names a caller holds from popupItems().
+      const bool all = popupKind_ == PopupKind::ListCategory;
+      const store::CategoryList& l = catList();
+      if (all && v == kAllCategories) return 0;
+      for (int i = 0; i < l.count(); ++i)
+        if (l.at(i).number == v) return i + (all ? 1 : 0);
+      return l.count() + (all ? 1 : 0);  // Unfiled, and a number gone, which shows as Unfiled
     }
   }
   return 0;

@@ -6255,6 +6255,7 @@ int main(int argc, char** argv) {
   test_categories_memo_own();
   test_categories_tasks();
   test_categories_turned();
+  test_categories_turned_memos();
   test_categories_reopen();
   test_categories_import_summary();
   std::printf("%d checks, %d failures\n", checks, failures);
