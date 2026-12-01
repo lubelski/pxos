@@ -455,14 +455,14 @@ void test_sleep_record() {
   CHECK(!decodeSleepRecord(bytes, sizeof(bytes), back));
   encodeSleepRecord(r, bytes);
 
-  // Values out of range, under a good CRC: screen (10: the App has ten,
-  // Calc and Clock the last two), panel, app, cause,
+  // Values out of range, under a good CRC: screen (11: the App has eleven,
+  // Calc, Clock and Timer the last three), panel, app, cause,
   // the chip flag, the battery, the low-battery flag, and a clock before
   // 2000. A record of the first version is not read.
   const struct {
     size_t at;
     uint8_t value;
-  } kBad[] = {{4, 1}, {5, 10}, {8, 6}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
+  } kBad[] = {{4, 1}, {5, 11}, {8, 6}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
   for (const auto& k : kBad) {
     uint8_t bad[kSleepRecordBytes];
     std::memcpy(bad, bytes, sizeof(bad));
@@ -530,7 +530,34 @@ void test_last_lines() {
 
 }  // namespace
 
+// A running timer's wake (docs/timer.md): a little early, 1/32 of what is
+// left and at most 30 s, and light sleep ends at it when it comes before
+// the hour.
+void test_timer_wake() {
+  CHECK(timerWakeInMs(-5) == 0 && timerWakeInMs(0) == 0);
+  CHECK(timerWakeInMs(1000) == 1000 - 31);
+  CHECK(timerWakeInMs(32000) == 31000);
+  CHECK(timerWakeInMs(25 * 60000) == 25 * 60000 - 30000);  // 1/32 would be 46.9 s
+  CHECK(timerWakeInMs(int64_t(5) * 3600000) == uint64_t(5) * 3600000 - 30000);
+  // No timer: the hour.
+  LightSleepPlan p = planLightSleep(-1);
+  CHECK(p.ms == kLightSleepMs && !p.forTimer);
+  // Ten minutes left: light sleep ends at the timer's wake.
+  p = planLightSleep(600000);
+  CHECK(p.forTimer && p.ms == 600000 - 18750);
+  // Due already: at once.
+  p = planLightSleep(0);
+  CHECK(p.forTimer && p.ms == 0);
+  // Two hours left: the hour, then deep sleep with the timer armed.
+  p = planLightSleep(int64_t(2) * 3600000);
+  CHECK(!p.forTimer && p.ms == kLightSleepMs);
+  // Just past the hour, early enough to come before it: the timer's.
+  p = planLightSleep(int64_t(kLightSleepMs) + 20000);
+  CHECK(p.forTimer && p.ms == kLightSleepMs - 10000);
+}
+
 int main() {
+  test_timer_wake();
   test_power_button();
   test_auto_sleep();
   test_clock_chip();

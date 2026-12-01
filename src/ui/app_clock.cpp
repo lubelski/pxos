@@ -71,7 +71,7 @@ Refresh App::tick(uint32_t nowMs) {
       return noteRefresh(r);
     }
   }
-  return Refresh::None;
+  return noteRefresh(tickTimer());
 }
 
 Refresh App::openSetTime(const char* from) {

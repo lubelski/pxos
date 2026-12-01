@@ -1,0 +1,16 @@
+# Timer through deep sleep, part 2 of 2: the same --flash-dir and --keep-nvs, woken by
+# the timer (--slept-ms past the wake armed). The boot reads the timer from
+# as-timer, the launcher comes back, and the timer goes off in the first
+# refresh: the wake was armed a little before its end, and this run's
+# --slept-ms is a little past it. Run by x4sim.
+0:WAIT:^ui: app state read app=timer key=as-timer bytes=30 result=loaded
+0:WAIT:^ui: timer load state=running duration=3700
+0:WAIT:^ui: power reset=deepsleep resumed=1
+0:WAIT:^ui: timer wake stage=deep
+0:WAIT:^ui: timer done late_ms=[0-9]+ screen=launcher
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=timer_done refresh=full n=1
+0:WAIT:^ui: wake stage=deep cause=timer
+0:SHOT:timer-deep-wake.png
+700:TAP:110,660
+0:WAIT:^ui: timer dismissed why=ok
+0:QUIT

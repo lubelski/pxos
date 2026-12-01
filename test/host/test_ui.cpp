@@ -885,6 +885,8 @@ void test_launcher_paging_and_open() {
       CHECK(q.at("screen=calc"));
     } else if (id == AppId::Clock) {
       CHECK(q.at("screen=clock"));
+    } else if (id == AppId::Timer) {
+      CHECK(q.at("screen=timer"));
     } else {
       CHECK(q.at((std::string("screen=app:") + appName(id)).c_str()));
     }
@@ -5114,7 +5116,8 @@ void test_app_prefs() {
   // state. No app's lines can be taken for a device setting's, or the
   // other way round.
   const AppPrefs org = organizerAppPrefs();
-  CHECK(org.apps() == 6 && org.find("memos") == 0);
+  CHECK(org.apps() == 7 && org.find("memos") == 0);
+  CHECK(org.find("timer", AppPrefsKind::Unsaved) == 6 && appPrefsKey(org.spec(6)) == "as-timer");
   CHECK(org.find("calc", AppPrefsKind::Unsaved) == 5 && appPrefsKey(org.spec(5)) == "as-calc");
   CHECK(org.find("tasks") == 3 && org.find("tasks", AppPrefsKind::Unsaved) == 4);
   CHECK(appPrefsKey(org.spec(3)) == "ap-tasks" && appPrefsKey(org.spec(4)) == "as-tasks");
@@ -6179,6 +6182,7 @@ void test_apps_reopen_after_import_and_restore() {
 #include "test_ui_categories.h"
 #include "test_ui_calc.h"
 #include "test_ui_clock.h"
+#include "test_ui_timer.h"
 
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
@@ -6269,6 +6273,8 @@ int main(int argc, char** argv) {
   test_calc_arithmetic();
   test_calc_screen();
   test_clock_app();
+  test_timer_model();
+  test_timer_screen();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

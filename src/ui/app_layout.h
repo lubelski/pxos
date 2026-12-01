@@ -37,6 +37,11 @@ inline constexpr Rect kConfirm = {8, 230, 464, 330};
 inline constexpr Rect kConfirmAction = {32, 474, 150, 56};
 inline constexpr Rect kConfirmCancel = {198, 474, 150, 56};
 
+// The alert box ("Not implemented", and the timer's "Timer done"), and
+// its one button.
+inline constexpr Rect kAlert = {8, 360, 464, 352};
+inline constexpr Rect kAlertDone = {40, 632, 140, 56};
+
 // Set Time and Set Date dialogs share a frame, spinners and buttons.
 inline constexpr Rect kDialog = {8, 300, 464, 412};
 inline constexpr Rect kOk = {40, 632, 140, 56};
@@ -60,5 +65,7 @@ extern const AppPrefsSpec kTasksState;
 
 // Where Calc was left (app_calc.cpp), "as-calc": Calc::save()'s words.
 extern const AppPrefsSpec kCalcState;
+// Where the timer is (app_timer.cpp), "as-timer": Timer::save()'s words.
+extern const AppPrefsSpec kTimerState;
 
 }  // namespace ui

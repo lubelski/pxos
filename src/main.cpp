@@ -672,6 +672,9 @@ void applyQueued(uint32_t now, bool ahead) {
 //   bench N   the store's measurement (store/bench.h): N scratch records,
 //             at most 2000, timed, then deleted. It blocks the screen while
 //             it saves; the card part runs in the background.
+//   timer N   starts the timer for N seconds, 1 to 5999, wherever the
+//             screen is (docs/timer.md), to try its sleep wake without
+//             touching the device.
 // What Preferences > Storage last showed of the card copy and the
 // backups (loop()).
 uint64_t shownStorageState = ~0ull;
@@ -745,6 +748,17 @@ void runCommand(const char* line) {
     if (!rep.ran) benchRunning = false;
     return;
   }
+  int seconds = 0;
+  if (std::strncmp(line, "timer", 5) == 0) {
+    if (!ui::parseTimerCommand(line, seconds)) {
+      Serial.printf("ui: command timer refused line=\"%s\"\n", line);
+      return;
+    }
+    Serial.printf("ui: command timer seconds=%d\n", seconds);
+    const ui::Refresh r = app->startTimer(seconds, millis(), "serial");
+    if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+    return;
+  }
   Serial.printf("ui: command unknown line=\"%s\"\n", line);
 }
 
@@ -807,8 +821,17 @@ ShownLight shownLight;
 
 // Sets the frontlight to what Preferences > Light holds, when that is not
 // what it shows already (or always, with `force`), and logs the duties.
+// While the timer's alert blinks, the light pulses with it: on at full
+// brightness, at the warmth Preferences holds, whenever the screen shows
+// inverted, even when the light is off; back as it was after
+// (docs/timer.md).
 void applyLight(const char* why, bool force = false) {
-  const ui::Settings& s = app->settings();
+  ui::Settings s = app->settings();
+  if (app->timerLightPulse()) {
+    s.lightOn = true;
+    s.lightBrightness = ui::kLightSteps - 1;
+    why = "timer";
+  }
   if (!force && shownLight.valid && shownLight.on == s.lightOn && shownLight.brightness == s.lightBrightness &&
       shownLight.warmth == s.lightWarmth)
     return;
@@ -906,19 +929,33 @@ void logLastLines() {
 // Deep sleep: the record is in RTC memory already. Unmounts the data
 // partition, closes NVS, puts the panel's controller in its deep sleep and
 // sleeps until the power button. The wake is a boot (setup()).
-[[noreturn]] void deepSleepNow() {
+// `timerWakeMs`: a running timer's wake, 0 for none (docs/timer.md).
+[[noreturn]] void deepSleepNow(uint64_t timerWakeMs) {
   LittleFS.end();
   nvs.end();
   display.deepSleep();
   power::board::flushLog();
-  power::board::deepSleep();
+  power::board::deepSleep(timerWakeMs);
+}
+
+// The deep sleep's timer wake for the timer running now, logged; 0 for
+// none.
+uint64_t armTimerForDeepSleep(uint32_t now) {
+  const int64_t left = app->timerMsLeft(now);
+  if (left < 0) return 0;
+  // At least 1 ms: 0 would arm nothing.
+  const uint64_t wake = std::max<uint64_t>(1, power::timerWakeInMs(left));
+  Serial.printf("ui: timer sleep_arm stage=deep left_ms=%lld wake_in_ms=%llu\n", static_cast<long long>(left),
+                static_cast<unsigned long long>(wake));
+  return wake;
 }
 
 // Back from light sleep: the touch controller is powered and reset again
 // (InputManager::begin), the clock moves on by the time asleep, and the
 // screen it went to sleep on is drawn with a full refresh. The card is
 // checked in the background afterwards, by the card copy.
-void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
+// `cause`: "button", or "timer" when a running timer's wake ended it.
+void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt, const char* cause) {
   const uint32_t w0 = millis();
   input.begin();
   const uint32_t touchMs = millis() - w0;
@@ -942,7 +979,10 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
   app->setBattery(woke.percent, charging);
   // The light back as it was, before the screen's refresh.
   applyLight("wake", true);
-  drawFrame(app->wake(millis(), clock), false);
+  // A timer due now goes off in the same refresh: the alert and the first
+  // blink.
+  const ui::Refresh woken = app->wake(millis(), clock);
+  drawFrame(ui::moreRefresh(woken, app->tick(millis())), false);
   // A low-battery alert, if it is due, is drawn into the same refresh.
   takeBattery(woke, millis(), true);
   refreshPanel();
@@ -951,9 +991,9 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
   power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
   formatAppClock(millis(), clockText, sizeof(clockText));
   std::snprintf(wakeLine, sizeof(wakeLine),
-                "stage=light cause=button reset=none slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu "
+                "stage=light cause=%s reset=none slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu "
                 "battery=%d clock_chip=%s clock=%s",
-                static_cast<long long>(slept.ms), slept.source, static_cast<unsigned long>(w0 - asleepAt),
+                cause, static_cast<long long>(slept.ms), slept.source, static_cast<unsigned long>(w0 - asleepAt),
                 static_cast<unsigned long>(touchMs), woke.percent, chipText, clockText);
   autoSleep.activity(millis());
   quietCompaction.activity(millis());
@@ -1033,15 +1073,30 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
 
   if (light) {
     const uint32_t asleepAt = millis();
-    const power::board::Wake w = power::board::lightSleep(power::kLightSleepMs);
+    // The hour, or a running timer's end if that comes first.
+    const int64_t timerLeft = app->timerMsLeft(t0);
+    const power::LightSleepPlan plan = power::planLightSleep(timerLeft);
+    if (plan.forTimer)
+      Serial.printf("ui: timer sleep_arm stage=light left_ms=%lld wake_in_ms=%lu\n", static_cast<long long>(timerLeft),
+                    static_cast<unsigned long>(plan.ms));
+    power::board::flushLog();
+    const power::board::Wake w = power::board::lightSleep(plan.ms);
     if (w == power::board::Wake::Button) {
-      wakeFromLight(rec, asleepAt);
+      wakeFromLight(rec, asleepAt, "button");
+      return;
+    }
+    if (w == power::board::Wake::Timer && plan.forTimer) {
+      Serial.printf("ui: timer wake stage=light after_ms=%lu\n", static_cast<unsigned long>(millis() - asleepAt));
+      wakeFromLight(rec, asleepAt, "timer");
       return;
     }
     Serial.printf("ui: sleep stage=deep after_ms=%lu wake=%s t=%lu\n", static_cast<unsigned long>(millis() - asleepAt),
                   power::board::wakeName(w), static_cast<unsigned long>(millis()));
   }
-  deepSleepNow();
+  // The battery's sleep arms nothing: it wakes only on the charger's
+  // press.
+  if (lowBattery && app->timerMsLeft(millis()) >= 0) Serial.printf("ui: timer sleep_arm skipped reason=battery\n");
+  deepSleepNow(lowBattery ? 0 : armTimerForDeepSleep(millis()));
 }
 
 }  // namespace
@@ -1165,10 +1220,12 @@ void setup() {
     char chipText[24], clockText[24];
     power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
     formatAppClock(millis(), clockText, sizeof(clockText));
+    const bool byTimer = power::board::wokeByTimer();
+    if (byTimer) Serial.printf("ui: timer wake stage=deep slept_ms=%lld\n", static_cast<long long>(slept.ms));
     std::snprintf(wakeLine, sizeof(wakeLine),
-                  "stage=deep cause=button reset=%s slept_ms=%lld slept_from=%s battery=%d clock_chip=%s "
+                  "stage=deep cause=%s reset=%s slept_ms=%lld slept_from=%s battery=%d clock_chip=%s "
                   "clock=%s",
-                  power::board::resetReason(), static_cast<long long>(slept.ms), slept.source, booted.percent,
+                  byTimer ? "timer" : "button", power::board::resetReason(), static_cast<long long>(slept.ms), slept.source, booted.percent,
                   chipText, clockText);
     // From the start of the app: the ROM's and the bootloader's time before
     // it is not counted.
@@ -1183,7 +1240,9 @@ void setup() {
   applyLight(resumed ? "wake" : "boot", true);
   // The press that turned the device on or woke it is not a press.
   powerButton.ignoreUntilUp();
-  show(ui::Refresh::Full);
+  // A timer that ended while the device was off or asleep goes off in the
+  // first refresh: its alert and its first blink.
+  show(ui::moreRefresh(ui::Refresh::Full, app->tick(millis())));
   autoSleep.activity(millis());
   if (wakePending && !refreshing()) logWake(millis());
 }
@@ -1227,6 +1286,8 @@ void loop() {
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
   }
   if (charging) autoSleep.activity(now);
+  // So does the timer's alert while it blinks, for its minute.
+  if (app->timerAlerting()) autoSleep.activity(now);
 
   // The battery, once a minute (sooner to confirm a reading at 3%), and the
   // clock from the clock chip, once a minute.

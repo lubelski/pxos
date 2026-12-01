@@ -6,11 +6,14 @@
 //   - Light sleep runs the virtual clock in 10 ms steps, and the script
 //     with it, until the power button is down or the time is up.
 //   - Deep sleep writes the RTC memory (the sleep record, the last sleep
-//     and wake lines, and where the model's own time stood) next to
+//     and wake lines, where the model's own time stood, and the timer wake
+//     armed, if any) next to
 //     --flash-dir, as FLASH_DIR.rtc-memory,
-//     and ends the run. The next run with that --flash-dir boots as a wake
-//     from deep sleep, --slept-ms later. Without --flash-dir nothing is
-//     kept, as a power cut would leave it.
+//     and ends the run, its "sim: ... deep_sleep" line saying the timer
+//     wake armed, if any ("deep_sleep timer_wake_ms=N"). The next run with that
+//     --flash-dir boots as a wake from deep sleep, --slept-ms later, woken
+//     by the timer when one was armed and --slept-ms is at least its time.
+//     Without --flash-dir nothing is kept, as a power cut would leave it.
 //   - The clock chip and the RTC timer count "world" time, which runs on
 //     through every sleep: the virtual clock, plus where the last deep
 //     sleep left the world, plus --slept-ms. The clock chip starts at
@@ -53,6 +56,7 @@ constexpr uint32_t kLightSleepStepMs = 10;
 struct Retained {
   bool loaded = false;
   bool woke = false;            // this run is a wake from deep sleep
+  bool byTimer = false;         // and the timer woke it
   uint64_t worldAtStartMs = 0;  // world time when this run's clock was 0
   LastLines lines = {};
   std::vector<uint8_t> record;
@@ -60,8 +64,9 @@ struct Retained {
 
 std::string rtcFile() { return sim::flashDir().empty() ? "" : sim::flashDir() + ".rtc-memory"; }
 
-// The file holds the world time at the deep sleep (8 bytes), the last
-// lines (LastLines, as its bytes), then the record.
+// The file holds the world time at the deep sleep (8 bytes), the timer
+// wake armed (8 bytes, ms, 0 for none), the last lines (LastLines, as its
+// bytes), then the record.
 Retained& retained() {
   static Retained r;
   if (r.loaded) return r;
@@ -70,13 +75,15 @@ Retained& retained() {
   if (path.empty() || !std::filesystem::exists(path)) return r;
   std::ifstream in(path, std::ios::binary);
   std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
-  constexpr size_t kHead = 8 + sizeof(LastLines);
+  constexpr size_t kHead = 16 + sizeof(LastLines);
   if (bytes.size() < kHead) return r;
-  uint64_t world = 0;
+  uint64_t world = 0, timer = 0;
   for (int b = 0; b < 8; ++b) world |= static_cast<uint64_t>(bytes[b]) << (8 * b);
+  for (int b = 0; b < 8; ++b) timer |= static_cast<uint64_t>(bytes[8 + b]) << (8 * b);
   r.woke = true;
+  r.byTimer = timer > 0 && sim::sleptMs() >= timer;
   r.worldAtStartMs = world + sim::sleptMs();
-  std::memcpy(&r.lines, bytes.data() + 8, sizeof(LastLines));
+  std::memcpy(&r.lines, bytes.data() + 16, sizeof(LastLines));
   r.lines.sleep[kLastLineBytes - 1] = '\0';
   r.lines.wake[kLastLineBytes - 1] = '\0';
   r.record.assign(bytes.begin() + kHead, bytes.end());
@@ -251,17 +258,23 @@ Wake lightSleep(uint32_t ms) {
   }
 }
 
-void deepSleep() {
+bool wokeByTimer() { return retained().byTimer; }
+
+void deepSleep(uint64_t timerWakeMs) {
   const std::string path = rtcFile();
   if (!path.empty()) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     const uint64_t world = worldMs();
     for (int b = 0; b < 8; ++b) out.put(static_cast<char>(world >> (8 * b)));
+    for (int b = 0; b < 8; ++b) out.put(static_cast<char>(timerWakeMs >> (8 * b)));
     out.write(reinterpret_cast<const char*>(&retained().lines), sizeof(LastLines));
     const std::vector<uint8_t>& rec = retained().record;
     out.write(reinterpret_cast<const char*>(rec.data()), static_cast<std::streamsize>(rec.size()));
   }
-  sim::endRun("deep_sleep");
+  char why[48] = "deep_sleep";
+  if (timerWakeMs > 0)
+    std::snprintf(why, sizeof(why), "deep_sleep timer_wake_ms=%llu", static_cast<unsigned long long>(timerWakeMs));
+  sim::endRun(why);
 }
 
 }  // namespace power::board

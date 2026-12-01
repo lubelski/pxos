@@ -330,7 +330,9 @@ Wake lightSleep(uint32_t ms) {
   return wake;
 }
 
-void deepSleep() {
+bool wokeByTimer() { return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER; }
+
+void deepSleep(uint64_t timerWakeMs) {
   const auto button = static_cast<gpio_num_t>(BoardConfig::ACTIVE.input.power);
   const bool activeHigh = BoardConfig::ACTIVE.input.powerActiveHigh;
   esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
@@ -346,6 +348,8 @@ void deepSleep() {
   }
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
   esp_sleep_enable_ext1_wakeup_io(1ULL << button, activeHigh ? ESP_EXT1_WAKEUP_ANY_HIGH : ESP_EXT1_WAKEUP_ANY_LOW);
+  // A running timer's end, beside the button (docs/timer.md).
+  if (timerWakeMs > 0) esp_sleep_enable_timer_wakeup(timerWakeMs * 1000u);
   if (BoardConfig::ACTIVE.power.latch0 >= 0) gpio_hold_en(static_cast<gpio_num_t>(BoardConfig::ACTIVE.power.latch0));
   esp_deep_sleep_start();
 }

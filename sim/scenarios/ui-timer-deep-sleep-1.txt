@@ -1,0 +1,14 @@
+# Timer through deep sleep, part 1 of 2 (docs/timer.md). sim_test.sh runs
+# this and ui-timer-deep-sleep-2 with the same --flash-dir and --keep-nvs. `timer 3700`
+# (61 min 40 s), then the power button: an hour of light sleep, then deep
+# sleep with the timer's wake armed beside the button's, which ends the
+# run ("sim: ... deep_sleep timer_wake_ms=N"). Run by x4sim, with
+# --wait-timeout-ms and --max-ms past an hour.
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:SERIAL:timer 3700
+0:WAIT:^ui: timer start seconds=3700 .*from=serial
+700:POWER
+0:WAIT:^ui: sleep cause=button press=short .*stage=light
+0:WAIT:^ui: sleep stage=deep after_ms=3600000 wake=timer
+0:WAIT:^ui: timer sleep_arm stage=deep left_ms=[0-9]+ wake_in_ms=[0-9]+
+0:QUIT

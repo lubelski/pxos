@@ -71,6 +71,9 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 - **Clock** is a real app: the time large, the weekday and the date,
   moving on each minute; its Options menu has Set Time… and Set Date….
   See [clock.md](clock.md).
+- **Timer** is a real app: a countdown that runs through sleep and goes
+  off wherever the person is, blinking the screen and pulsing the light.
+  See [timer.md](timer.md).
 - **Other apps** are placeholder screens that open and go back.
 - **Keyboard** opens and closes the docked keyboard, on every screen. See
   [The keyboard on every screen](#the-keyboard-on-every-screen).
@@ -475,7 +478,7 @@ Every app reopens where it was left, from the launcher or from another
 app, not only after a sleep. Each keeps an `Unsaved` record
 ([App preferences](#app-preferences)), declared in `src/ui/app.cpp`
 (`kMemosState`, `kPrefsState`), `src/ui/app_tasks.cpp` (`kTasksState`)
-and `src/ui/app_calc.cpp` (`kCalcState`):
+`src/ui/app_calc.cpp` (`kCalcState`) and `src/ui/app_timer.cpp` (`kTimerState`):
 
 | App | Keeps | NVS key |
 |---|---|---|
@@ -484,6 +487,7 @@ and `src/ui/app_calc.cpp` (`kCalcState`):
 | Tasks | The task whose description or note was open, by its id, or 0 for the list; the cursor's place, or the note's first line shown, as a byte offset; whether it was typed in; the list's page; whether it was the note; the category the list showed ([tasks.md](tasks.md#where-tasks-was-left)) | `as-tasks`, 34 bytes (30 before categories) |
 | The launcher | Its page, in memory and in the sleep record, as before: it is not an app | none |
 | Calc | The number shown, the operation waiting, the memory, and what = repeats ([calc.md](calc.md#where-calc-was-left)) | `as-calc`, 38 bytes |
+| Timer | The countdown: its state, duration, end and what was left when paused. Written at every change, not only on leaving, since it runs wherever the person is ([timer.md](timer.md#where-it-is-kept-as-timer)) | `as-timer`, 30 bytes |
 | The placeholder apps | Nothing | none |
 
 - **Written when the person leaves the app:** Home, another app (the

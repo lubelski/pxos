@@ -1,0 +1,45 @@
+# Timer (docs/timer.md): its icon opens it at 5:00, the 1 min preset,
+# Start, then Home: a minute later it goes off over the launcher, the
+# screen blinking and the light pulsing for a minute, then the alert
+# stays until OK. Then the serial command `timer 5`. Upright, the presets'
+# middles are at y 302, x 54, 147, 240, 333, 426, Start at 81,676, the
+# alert's OK at 110,660. Run by x4sim and x4sim-gray, with
+# --wait-timeout-ms past a minute.
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:399,640
+0:WAIT:^ui: timer open state=idle duration=300
+0:WAIT:^ui: shown screen=timer page=1/1 overlay=none .*n=3
+0:SHOT:timer.png
+700:TAP:54,302
+0:WAIT:^ui: timer preset minutes=1
+0:WAIT:^ui: timer state=idle duration=60 end=none changed=1 why=preset
+700:TAP:81,676
+0:WAIT:^ui: timer start seconds=60 end=2026-11-29T09:4[0-9]:[0-9]{2} from=tap
+0:WAIT:^ui: shown screen=timer page=1/1 overlay=none
+0:SHOT:timer-running.png
+700:HOME
+0:WAIT:^ui: shown screen=launcher .*refresh=full
+0:WAIT:^ui: timer done late_ms=[0-9]+ screen=launcher page=1/2 overlay=none
+0:WAIT:^ui: alert open title="Timer"
+0:WAIT:^ui: timer blink n=1 light=1
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=timer_done refresh=fast
+0:SHOT:timer-done-inverted.png
+0:WAIT:^ui: timer blink n=2 light=1
+0:WAIT:^ui: timer blink stop why=timeout blinks=24
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=timer_done refresh=full
+0:SHOT:timer-done.png
+700:TAP:110,660
+0:WAIT:^ui: timer dismissed why=ok
+0:WAIT:^ui: timer state=idle duration=60 end=none changed=1 why=dismissed
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full
+# The serial command: five seconds, from the launcher.
+700:SERIAL:timer 5
+0:WAIT:^ui: command timer seconds=5
+0:WAIT:^ui: timer start seconds=5 .*from=serial
+0:WAIT:^ui: timer done
+0:WAIT:^ui: shown screen=launcher page=1/2 overlay=timer_done
+700:TAP:110,660
+0:WAIT:^ui: timer dismissed why=ok
+700:SERIAL:timer 0
+0:WAIT:^ui: command timer refused line="timer 0"
+0:QUIT
