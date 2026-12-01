@@ -1,6 +1,6 @@
 # The record store and its card copy
 
-Every app keeps its items as records in one store: Memos now, tasks,
+Every app keeps its items as records in one store: Memos and Tasks now,
 contacts and events later. Internal flash holds the one authoritative copy,
 one file per app. The microSD card holds a plain-text copy of every record,
 one file each, that any computer can read, and snapshots of the whole
@@ -25,6 +25,7 @@ person has seen what they will do and said yes.
 | Eject and Use card | `src/store/card_copy.h` (`eject`, `useCard`) | |
 | The bench | `src/store/bench.h` | The measurement, run over serial. |
 | Memos on it | `src/ui/memos.h` | `MemoBook`, and moving the old memo files in. |
+| Tasks on it | `src/ui/tasks.h` | `TaskBook`: a task's fields and body, and what Import and Restore make of a task's file (`normaliseTask`, [tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)). |
 | Preferences > Storage | `src/ui/app.cpp` (`drawStorage`, `drawSnapshots`, `followOp`), `src/ui/storage.h` | Each app's records, the card copy's state, the newest snapshot; Import, Restore, Eject and Use card. |
 | The settings file | `src/ui/settings.h` (`settingsText`, `applySettingsText`), `src/ui/app_prefs.h` (`appPrefsText`, `applyAppPrefsText`), `App::settingsFileText()` | The device's settings, then each app's own preferences. |
 | Tests | `test/host/test_store.cpp`, `test_backups.cpp`, `test_store_memory.cpp`, `test_ui.cpp`, `sim/scenarios/ui-card-copy-*.txt`, `ui-backups-*.txt`, `ui-migrate.txt`, `ui-bench.txt` | |
@@ -44,7 +45,7 @@ A record is what an app gives the store, plus what the store keeps about it:
 | hash | A 64-bit FNV-1a hash of the app's fields and the body, exactly as the card file holds them after its store lines. |
 | created, modified | From the clock chip, seconds since 2000-01-01 in its local time. None when the chip says its time is not good. |
 | title | What lists show. For a memo, its first line. |
-| fields | The app's own `key: value` lines, in its order. Keys are 1 to 32 of `a-z`, `0-9` and `-`; values are one line. Fields the store does not know about are kept as they are. Memos has none yet. |
+| fields | The app's own `key: value` lines, in its order. Keys are 1 to 32 of `a-z`, `0-9` and `-`; values are one line. Fields the store does not know about are kept as they are. Memos has none yet; Tasks has `priority`, `due`, `done` and `done-on` ([tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)). |
 | body | The text. |
 
 The store does not know what a memo is. Lists keep the order records were
@@ -61,7 +62,9 @@ does not come from the chip yet.
 ## In flash: one file per app
 
 Each collection is the file `/store/<app>.db` in the data partition
-(`/store/memos.db` for Memos). Boot reads one file per app. That is the
+(`/store/memos.db` for Memos, `/store/tasks.db` for Tasks, new in the
+build that added Tasks: created at its first save, and nothing else in the
+partition changes). Boot reads one file per app. That is the
 reason for the design: on this device's littlefs, opening many small files
 is what is slow. The storage probe measured 0.8 s to scan 100 files, 15 s
 for 500 and 57 s for 1,000, while listing them alone is fast.
@@ -310,6 +313,7 @@ of its own on the card:
 ```
 /x4-pro-organizer/backups/0007-2026-11-30/
     memos.txt      every memo
+    tasks.txt      every task
     settings.txt   Preferences
     snapshot.txt   written last
 ```
@@ -371,11 +375,19 @@ light-brightness: 3
 light-warmth: Neutral
 memos-font: Medium
 memos-sort-by: Created
+tasks-font: Medium
+tasks-sort-by: Due date
+tasks-completed: In place
+tasks-show: All tasks
+tasks-due-dates: Shown
+tasks-priorities: Shown
+tasks-date-done: Not recorded
 ```
 
 After the device's settings come each app's own preferences
 (`src/ui/app_prefs.h`), one `<app>-<key>: <choice>` line each, in the
-words its Preferences dialog shows: Memos' Font and Sort by. An app's
+words its Preferences dialog shows: Memos' Font and Sort by, and Tasks'
+seven ([tasks.md](tasks.md#preferences)). An app's
 state (an `Unsaved` spec, such as where Memos was left) is never
 written here. Since the file is part of
 the snapshot's state hash, a change of an app's preferences alone is
@@ -393,6 +405,7 @@ taken: 2026-11-30T10:00:00
 store: 3f9a0c12
 state: 5d02a7c3e1f04b96
 memos: 9 records
+tasks: 12 records
 settings: yes
 ```
 
@@ -432,8 +445,12 @@ snapshot's folder keeps that folder.
 ## Import changes from card
 
 Preferences > Storage, Import…. For edits made on a computer: a person
-takes the card out, changes files in `/x4-pro-organizer/memos/` or adds new
-ones, and puts it back.
+takes the card out, changes files in `/x4-pro-organizer/memos/` or
+`/x4-pro-organizer/tasks/`, or adds new ones, and puts it back. Each app's
+folder is read the same way; below, a memo stands for either. A task's
+file is then put in Tasks' own form (its fields' bad values the defaults;
+a file with no header a description on its first line and a note in the
+rest, [tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)).
 
 1. **It reads every file in the app's folder.** A file is looked at when
    its name ends in `.txt`, in any case. Files whose names start with `.`
@@ -446,8 +463,8 @@ ones, and puts it back.
    and CR become LF; line breaks at the very end are dropped, so an editor
    that adds one changes nothing. A file with a NUL or another control
    character (tab and line breaks aside) is skipped as "not text". A file
-   over 64 KB, or a body over the app's limit (4,000 bytes for a memo, as
-   on the device), is skipped as "too large".
+   over 64 KB, or a body over the app's limit (4,000 bytes for a memo or a
+   task, as on the device), is skipped as "too large".
 3. **It sorts them by their header:**
    - **Our header, a memo the device holds, changed since it was
      written:** a changed memo, unless it now says just what the device
@@ -464,8 +481,9 @@ ones, and puts it back.
    - Two files for one id: the one named for it is taken; the other is
      skipped as "duplicate".
 4. **It asks:** "Import 3 changed and 2 new memos? A snapshot is taken
-   first. 1 file is skipped." Import or Cancel. With nothing to import it
-   says so, and what it skipped.
+   first. 1 file is skipped." Import or Cancel. When files of both apps
+   are involved it counts "records". With nothing to import it says so,
+   and what it skipped.
 5. **A snapshot first** (or the newest, when it already holds the store
    as it is). If none can be taken, nothing is changed.
 6. **Each memo is put as a new revision,** all in one write. What a change
@@ -489,8 +507,9 @@ Preferences > Storage, Restore….
 1. **A list of this store's snapshots,** newest first: number, date and
    how many memos each holds. Cancel goes back.
 2. **A question:** "Restore snapshot 0007 of 30 Nov 26? Memos not in it are
-   removed; a snapshot taken first keeps them." A checkbox, **Restore
-   settings too**, off unless ticked. Restore or Cancel.
+   removed; a snapshot taken first keeps them." ("Records" when tasks
+   would change too.) A checkbox, **Restore settings too**, off unless
+   ticked. Restore or Cancel.
 3. **It reads the snapshot** chosen. A snapshot that does not read whole,
    that another store took, or that is gone, changes nothing.
 4. **A snapshot of the store as it is,** first (or the newest, when it
@@ -498,7 +517,9 @@ Preferences > Storage, Restore….
 5. **Each memo is put back as a new revision,** unless it is just as the
    snapshot holds it. A memo deleted since comes back with its id and its
    place in the list. Memos not in the snapshot are removed; the snapshot
-   just taken holds them. All in one write.
+   just taken holds them. All in one write, per app. Tasks the same way,
+   from `tasks.txt`; a snapshot from before Tasks has none, and leaves
+   the tasks as they are.
 6. **The settings,** only with the checkbox ticked: each line of the
    snapshot's settings.txt is applied, and saved as any change to
    Preferences is, each app's preferences included (saved under their
@@ -599,8 +620,9 @@ in all, and the last shows its bottom. A row or button can then be cut at
 a page's foot; it shows whole on the next. The card's page: Card, Format, Size and Free, the last Test card's
 rows, then Test card and Eject (or Use card). The store's page:
 
-- **Memos:** how many records Memos holds ("9 records"). One row per app
-  that keeps records, as more arrive.
+- **Memos** and **Tasks:** how many records each holds ("9 records"). One
+  row per app that keeps records; Tasks' row moved the buttons under it
+  52 px down.
 - **Card copy:** "Up to date", or how many records' files are waiting ("2
   waiting"): saved in flash and not yet on the card, or deleted with their
   file still there. "Other device's card" for a card of another store's.
@@ -654,7 +676,7 @@ dates are made up.
 | `ui: restore list snapshots=3` | Restore's list read. |
 | `ui: restore number=5 app=memos changed=1 added=1 removed=1 unchanged=6 refused=0 stored=1 snapshot=8` | A restore applied. `added`: memos brought back. |
 | `ui: import failed=not_ready`, `ui: restore failed=read` | The end of one that changed nothing. |
-| `ui: card eject waiting=2 flushed=1`, `ui: card use` | Eject and Use card. |
+| `ui: card eject waiting=2 flushed=2`, `ui: card use` | Eject and Use card. `flushed`: the apps whose files were written to flash (Memos and Tasks). |
 | `ui: heap when=boot free=... min_free=... psram_free=...` | Boot, and the bench's steps (below). Device only. |
 | `ui: bench heap start_free=... low_free=... most_used=...` | The end of a bench: free internal RAM at its start, the lowest during it, and the difference. Device only. |
 | `ui: bench refused reason=busy` | A bench typed while one runs (its card part included). |

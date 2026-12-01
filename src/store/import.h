@@ -51,6 +51,10 @@ struct AppRules {
   uint16_t v = 1;           // the app's record version
   size_t maxBody = 4000;    // the largest body, in bytes
   TitleFn title = nullptr;  // a record's title from its body; null: none
+  // Puts a record read from the card (Import, Restore) into the app's own
+  // form: its fields and body as the app writes them, and its title.
+  // Null: as read.
+  void (*normalise)(Incoming& in) = nullptr;
 };
 
 // The largest file Import reads. Larger ones are skipped as too large.

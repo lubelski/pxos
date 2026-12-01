@@ -138,6 +138,9 @@ for mode in mono gray4; do
   runin $mode $bin ui-full-refresh
   runin $mode $bin ui-turned
   runin $mode $bin ui-memo-prefs
+  runin $mode $bin ui-tasks
+  # Tasks' empty list is the host test's, byte for byte.
+  same "$mode/tasks-empty.png" "ui-$mode-tasks-empty.png"
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-page2 memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-index prefs-general set-time prefs-text text-size-popup \
@@ -199,6 +202,15 @@ runin mono x4sim ui-memo-persist-2 --flash-dir "$OUT/mono/flash"
 runin mono x4sim ui-reopen
 count mono/ui-reopen.log '^ui: app state written ' 2
 count mono/ui-reopen.log '^ui: app state save .* changed=0 ' 1
+# Tasks: one task saved on Return, then on each of the tick and Details;
+# the note once; the new task left empty is not saved. Tasks' preferences
+# written once, its place not at all (left as it was).
+count mono/ui-tasks.log '^ui: task saved id=0000000a ' 3
+count mono/ui-tasks.log '^ui: task saved ' 3
+count mono/ui-tasks.log '^ui: note saved id=0000000a bytes=4 ok=1$' 1
+count mono/ui-tasks.log '^ui: app prefs saved app=tasks ' 1
+count mono/ui-tasks.log '^ui: app state written app=tasks ' 0
+count mono/ui-tasks.log '^ui: store save app=tasks ' 4
 # Typing fast while the panel refreshes, in the background and blocking.
 runin mono x4sim ui-fast-typing
 runin blocking x4sim-blocking ui-fast-typing

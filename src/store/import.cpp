@@ -167,6 +167,7 @@ ImportPlan planImport(const Collection& c, const AppRules& rules, const std::vec
     in.fields = fields;
     in.body = Text(body);
     if (rules.title) in.title = Text(rules.title(body));
+    if (rules.normalise) rules.normalise(in);
     return in;
   };
   for (const ScannedFile* f : order) {

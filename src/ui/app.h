@@ -46,6 +46,7 @@
 #include "resume.h"
 #include "settings.h"
 #include "storage.h"
+#include "tasks.h"
 #include "text.h"
 
 namespace ui {
@@ -80,7 +81,7 @@ void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const DateTime
                       int cellW = 114);
 
 // Every app with preferences of its own (app_prefs.h), at their defaults:
-// Memos. An app adds its spec to the list behind this; its Options menu
+// Memos and Tasks. An app adds its spec to the list behind this; its Options menu
 // then has Preferences… (opening a dialog built from the spec), and the
 // firmware keeps its record in NVS and puts its lines in snapshots.
 AppPrefs organizerAppPrefs();
@@ -101,9 +102,11 @@ class App {
   // collection `memos`; without one they live in memory, starting from the
   // placeholders. Old memo files in `legacyMemos` are moved into it at
   // load (memos.h). Preferences > Storage shows `storage`; without one it
-  // shows no card.
+  // shows no card. Tasks are kept in the collection `tasks` (tasks.h);
+  // without one they live in memory, starting with none.
   App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim",
-      store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr);
+      store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr,
+      store::Collection* tasks = nullptr);
 
   // A finger down at portrait (x, y), as the touch controller reports it,
   // whatever way the screen is held: what it does is done now, on the press. On a
@@ -250,17 +253,23 @@ class App {
   void restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs);
 
  private:
-  // Snapshots: Restore's list, from Preferences > Storage.
-  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots };
+  // Snapshots: Restore's list, from Preferences > Storage. Tasks: the
+  // list, its descriptions edited in place; TaskNote: a task's note, in
+  // the memo editor. The sleep record stores the number: new ones go at
+  // the end.
+  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots, Tasks, TaskNote };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
     None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart, Busy, ConfirmImport, ConfirmRestore,
     AppPrefs,  // an app's Preferences dialog
+    TaskDetails, ConfirmPurge,
   };
   enum class PopupKind : uint8_t {
     Category, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
     LightOn, LightBrightness, LightWarmth,
     AppPref,  // a picker in an app's Preferences dialog: the dialog stays under it
+    TaskPriority,  // a task's 1 to 5, from the list
+    TaskDue,       // a task's due date: Palm's pick list, from the list or Details
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light };
@@ -334,7 +343,7 @@ class App {
   Refresh tapStorage(int x, int y);
   // Import and Restore (store/backups.h): what the App waits for, and the
   // screen or alert each step of theirs leads to.
-  enum class Waiting : uint8_t { None, List, Scan, Import, Restore };
+  enum class Waiting : uint8_t { None, List, Scan, Import, Restore, Purge };
   Refresh startOp(Waiting w);
   Refresh followOp();
   Refresh opAlert(const store::Backups& b);
@@ -357,6 +366,7 @@ class App {
   Refresh tapAppPrefs(int x, int y);
   void drawAppPrefs(Surface& s) const;
   Rect appPrefsRect() const;
+  bool appPrefsCompact() const;
   int appPrefsLabelRight() const;
   int appPrefsRowTop(int row) const;
   Rect appPrefsOk() const;
@@ -437,6 +447,7 @@ class App {
   // Otherwise it scrolls as the other panels do, a window less a row a
   // page.
   bool storagePaged() const;
+  int storeAppRows(Storage::AppRecords* apps) const;
   int snapshotRowsPerPage() const;
   // The Buttons panel's rows: Bar slots, then each control shown.
   // Returns the count; `controls` gets -1 for the Bar slots row.
@@ -482,6 +493,9 @@ class App {
   // Done in the memo's button row, the keyboard up or not: saves and goes
   // back to the list.
   Refresh closeMemo();
+  // The memo editor's second button: Details… in a memo, Delete… in a
+  // task's note.
+  Refresh memoSecondButton();
   // Commits the memo on screen when leaving it for another screen.
   void leaveMemo();
   // In a memo: the keyboard up with the cursor at `cursor`.
@@ -495,7 +509,12 @@ class App {
   // a new one, while it is up).
   void startEditing(int cursor);
   keyboard::Layout lettersLayout() const;
-  bool editing() const { return kbOpen_ && screen_ == Screen::MemoView; }
+  // The memo editor is on screen: a memo, or a task's note.
+  bool inEditor() const { return screen_ == Screen::MemoView || screen_ == Screen::TaskNote; }
+  bool editing() const { return kbOpen_ && inEditor(); }
+  // The most bytes the editor's text may hold: a memo's, or what a task's
+  // note may have beside its description.
+  size_t draftLimit() const;
   Refresh pressKey(const keyboard::Key& k);
   // Shift and the layout keys, wherever the keyboard is: Fast, or None
   // for any other key.
@@ -521,6 +540,85 @@ class App {
   int firstShownOffset() const;
   void showFromOffset(int offset);
   Refresh editorRefresh(const EditorView& before);
+
+  // --- Tasks (app_tasks.cpp, docs/tasks.md) ---
+  // A row's parts at one of the Font sizes.
+  struct TaskType;
+  const TaskType& taskType() const;
+  uint32_t taskPref(int pref) const;
+  TaskListOptions taskOptions() const;
+  // Today, by the organizer's clock, worked out at each use.
+  int32_t today() const;
+  // The new task being typed, not stored yet, or null.
+  const Task* pendingTask() const { return taskEditing_ && taskEdit_.id == 0 ? &taskEdit_ : nullptr; }
+  // The list as it is now: its rows, and where each page starts (a row's
+  // index; a page that starts inside a heading's tasks shows the heading
+  // again). Made again when anything it depends on has changed.
+  struct TaskLayout {
+    std::vector<TaskRow> rows;
+    std::vector<int> pageStarts;
+  };
+  const TaskLayout& taskLayout() const;
+  // The task a row shows: stored, or the one being typed.
+  const Task& rowTask(const TaskRow& r) const;
+  // One row on screen: its parts, in the area's coordinates.
+  struct TaskRowGeom {
+    int top = 0, h = 0;
+    Rect box{0, 0, 0, 0}, priority{0, 0, 0, 0}, note{0, 0, 0, 0}, date{0, 0, 0, 0};
+    int descX = 0, descW = 0, lineTop = 0;
+    std::string dateText;
+    bool hasNote = false;
+  };
+  TaskRowGeom taskRowGeom(const TaskRow& r, int top) const;
+  void wrapTaskText(const std::string& text, int width, std::vector<TextLine>& out) const;
+  int taskRowHeight(const TaskRow& r) const;
+  int taskListBottom() const;
+  // The rows on page `page`: each row's index (-1 - group for a heading
+  // repeated at the page's top) and its top.
+  void placeTaskPage(int page, std::vector<std::pair<int, int>>& out) const;
+  int taskPages() const;
+  // The page that holds the row of task `id` (0: the new task), or -1.
+  int taskPageOf(uint32_t id) const;
+  // The list's first row on screen, and the page that shows it after the
+  // layout changed (the keyboard, turning): the list keeps its place.
+  int tasksFirstRow() const;
+  void showTasksRow(int row);
+  Refresh openTasksWhereLeft();
+  Refresh tapTasks(int x, int y);
+  void drawTasks(Surface& s) const;
+  // A new task, in place, with the keyboard open: priority 1, no date.
+  Refresh newTask();
+  // The description of task `id` typed in place, the cursor at `cursor`.
+  Refresh editTask(uint32_t id, int cursor);
+  // Ends typing in place: the task saved, or a new or emptied one with no
+  // note thrown away. False when a save did not reach flash.
+  bool commitTaskEdit(const char* why);
+  // A key on the Tasks list: typed into the task being edited, or a new
+  // task started with it.
+  Refresh taskKey(const keyboard::Key& k);
+  Refresh saveTask(const Task& t, const char* what);
+  Refresh openTaskDetails(uint32_t id);
+  Rect taskDetailsRect() const;
+  Rect taskDetailsPriority(int p) const;
+  Rect taskDetailsDue() const;
+  Rect taskDetailsNote() const;
+  Rect taskDetailsButton(int i) const;  // OK, Cancel, Delete…
+  Refresh tapTaskDetails(int x, int y);
+  void drawTaskDetails(Surface& s) const;
+  Refresh openTaskNote(uint32_t id, bool fromDetails);
+  // Done in the note: saved, back to the list (or Details).
+  Refresh closeTaskNote();
+  Refresh askPurge();
+  Refresh purgeDone();
+  // The due pick list's choice for task `t`: Today, Tomorrow, One week
+  // later, No date, Choose date….
+  Refresh chooseDue(int choice);
+  // The Set Date dialog, retitled Due Date, for the due date.
+  Refresh openDueDate(int32_t day);
+  void setDueDate(int32_t day);
+  // Where a description being typed was when the list was left (Home,
+  // sleep), for saveAppState() just after.
+  void setAppStateTasks(uint32_t task, uint32_t offset, bool typing);
 
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
   // Set Time, Set Date, or both after the first start: the clock, saved
@@ -609,6 +707,8 @@ class App {
   AppPrefs appPrefs_;
   uint32_t appPrefsChanged_ = 0;
   int memosPrefs_ = -1;  // Memos' place in appPrefs_
+  int tasksPrefs_ = -1;  // Tasks'
+  int tasksState_ = -1;  // where Tasks was left
   int memosState_ = -1;  // where Memos was left, in appPrefs_
   int prefsState_ = -1;  // where Preferences was left
   int prefsApp_ = -1;    // the dialog's app, while open
@@ -648,6 +748,39 @@ class App {
   // The device bar's time as last drawn. A windowed refresh must not leave
   // a change outside its band, so a new minute makes a keypress fast.
   mutable char drawnTime_[8] = "";
+
+  // Tasks.
+  TaskBook tasks_;
+  bool tasksStoreOk_ = false;
+  int tasksPage_ = 0;
+  uint32_t taskSel_ = 0;      // the task last tapped: Details… and Delete Task… act on it
+  bool taskEditing_ = false;  // a description typed in place
+  Task taskEdit_;             // its task as typed (id 0: new, not stored yet)
+  bool taskEditChanged_ = false;
+  int taskCursor_ = 0;
+  uint32_t taskPopupId_ = 0;  // the task a priority or due pick list is for
+  bool popupInDetails_ = false;  // the due pick list is Details', which stays under it
+  Task detailsDraft_;         // Details' copy, until OK
+  // Set Date is open for a due date, not the clock: for the list's task
+  // (taskPopupId_) or Details' copy.
+  enum class DueFor : uint8_t { None, List, Details };
+  DueFor dueFor_ = DueFor::None;
+  // The note: its task, and whether Done goes back to Details.
+  uint32_t noteTask_ = 0;
+  bool noteFromDetails_ = false;
+  // The Delete alert: which thing, and where Cancel goes back to.
+  enum class Deleting : uint8_t { Memo, Task, Note };
+  Deleting deleting_ = Deleting::Memo;
+  Overlay deleteReturn_ = Overlay::None;
+  uint32_t deleteId_ = 0;
+  int purgeCount_ = 0;
+  struct TaskResume {
+    uint32_t task = 0, offset = 0;
+    bool typing = false, valid = false;
+  };
+  TaskResume taskResume_;
+  mutable TaskLayout taskLayout_;
+  mutable std::string taskLayoutKey_;
 };
 
 }  // namespace ui

@@ -76,6 +76,8 @@ class Backups {
   void add(Collection* c, const AppRules& rules);
   int apps() const { return static_cast<int>(apps_.size()); }
   const AppRules& rules(int i) const { return apps_[static_cast<size_t>(i)].rules; }
+  const std::string& appName(int i) const { return apps_[static_cast<size_t>(i)].c->name(); }
+  int collectionCount(int i) const { return apps_[static_cast<size_t>(i)].c->count(); }
   void setSettings(SettingsTextFn text) { settings_ = text; }
 
   // --- The main loop ---
@@ -91,7 +93,7 @@ class Backups {
 
   // Import and Restore, one at a time. Listed and Scanned wait for the
   // person; Done holds the outcome until dismiss().
-  enum class Op : uint8_t { None, Listing, Listed, Scanning, Scanned, Importing, Restoring, Done };
+  enum class Op : uint8_t { None, Listing, Listed, Scanning, Scanned, Importing, Restoring, Snapshotting, Done };
   Op op() const { return op_; }
   // Reads every snapshot's manifest: Listing, then Listed (snapshots()) or
   // Done with a failure.
@@ -107,6 +109,11 @@ class Backups {
   void runImport();
   // After Listed: Restoring, then Done.
   void restore(uint32_t number, bool settings);
+  // A snapshot of the store as it is, before a change the person asked
+  // for that cannot be undone (Tasks' Purge): Snapshotting, then Done,
+  // whose outcome names the snapshot that holds the store as it is (the
+  // newest, when it already did). `reason` is the log's ("purge").
+  void snapshotFirst(const char* reason);
 
   struct Outcome {
     bool ok = false;
@@ -154,7 +161,7 @@ class Backups {
     Collection* c;
     AppRules rules;
   };
-  enum class Next : uint8_t { Nothing, Import, Restore };
+  enum class Next : uint8_t { Nothing, Import, Restore, Finish };
 
   bool canStart(const char* what);  // ready for card work; else Done with why
   void sendSnapshot(const char* reason, Next next);

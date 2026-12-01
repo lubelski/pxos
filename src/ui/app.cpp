@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "app_layout.h"
 #include "fonts.h"
 #include "../storage/card.h"
 
@@ -26,7 +27,6 @@ constexpr int kGridTop = chrome::kTitleH;
 // fit. Restore's list of snapshots keeps 62 px rows. The buttons in a
 // screen's lower left (New, Done, Details) sit 72 px above the area's
 // bottom, or 56 px above the keyboard's rule and 4 px shorter.
-constexpr int kRowH = 62, kListTop = 64;
 constexpr int kRowTextInset = 36;  // the text ends this far in from the area's right edge
 constexpr int kButtonsAboveBottom = 72, kButtonsAboveKeyboard = 56;
 
@@ -42,26 +42,7 @@ constexpr int kMaxEditRows = 8;  // EditorView keeps this many rows
 
 }  // namespace
 
-// Memos > Options > Preferences… > Font: the memo text and the list at
-// each size. The line pitch is twice the font's size. Small's and Large's
-// pitches are multiples of 8 from a first line at y 80 (also one), so each
-// line's band for a line refresh starts 8 px above the line's top on a
-// multiple of 8 and is the pitch (Small) or 56 px (Large) tall, holding
-// the text, the cursor and the dotted rule. Medium is the layout before
-// the preference, unchanged: a 52 px pitch, its band from the multiple of
-// 8 at or above 4 px over the line, 56 px tall.
-struct MemoType {
-  const Font* text;
-  int pitch;      // line to line
-  int ruleBelow;  // the dotted rule under a line, from the line's top
-  int cursorH;    // the cursor, from 2 px below the line's top
-  int bandH;      // a line refresh's band
-  const Font* list;    // the list's titles
-  const Font* number;  // and its numbers, right-aligned
-  int rowH;
-  int numberRight, titleLeft;
-};
-
+// Memos' Font sizes: MemoType, in app_layout.h.
 namespace {
 
 const MemoType kMemoTypes[kMemoFontCount] = {
@@ -91,7 +72,9 @@ const AppPrefsSpec kPrefsState = {"prefs", nullptr, 1, kPrefsStateList, 2, AppPr
 
 // The apps with preferences of their own (app_prefs.h), then the apps'
 // state.
-const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState};
+// New apps go at the end, so an app's place (its bit in
+// takeAppPrefsChanged()) stays the same.
+const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -102,11 +85,9 @@ constexpr int kAppPrefsW = 464;
 constexpr int kAppPrefsFirstRow = 96, kAppPrefsRowPitch = 72;
 constexpr int kAppPrefsBottomUpright = 712;
 constexpr int kAppPrefsLabelRight = 176;  // from the dialog's left
+constexpr int kAppPrefsCompactFirstRow = 72, kAppPrefsCompactPitch = 46;
 
-// The Delete and Restart alerts. kConfirmAction is Delete or Restart.
-constexpr Rect kConfirm = {8, 230, 464, 330};
-constexpr Rect kConfirmAction = {32, 474, 150, 56};
-constexpr Rect kConfirmCancel = {198, 474, 150, 56};
+// The Delete and Restart alerts (kConfirm): app_layout.h.
 
 // Preferences.
 constexpr int kLabelRight = 228;
@@ -160,7 +141,7 @@ constexpr Rect kEjectButton = {202, 448, 150, 56};
 constexpr int kStorageRuleY = 528;
 constexpr int kStoreRowTop = 544;
 constexpr int kStoreRowStep = 52;
-constexpr int kStoreAppRows = 2;  // apps with records shown; Memos only for now
+constexpr int kStoreAppRows = 2;  // apps with records shown: Memos and Tasks
 // The store's page, with the keyboard closed, shows the panel from its
 // first row as the card's page shows its own.
 constexpr int kStoreShift = kStoreRowTop - kStorageRowTop[0];
@@ -183,8 +164,8 @@ constexpr Rect kQuestionCheckRow = {24, 462, 432, 56};
 constexpr Rect kQuestionAction = {32, 544, 150, 56};
 constexpr Rect kQuestionCancel = {198, 544, 150, 56};
 
-// Set Time and Set Date dialogs share a frame, spinners and buttons.
-constexpr Rect kDialog = {8, 300, 464, 412};
+// Set Time and Set Date dialogs share a frame (kDialog, app_layout.h),
+// spinners and buttons (kOk, kCancel).
 constexpr Rect kSpinUp = {384, 382, 72, 66};
 constexpr Rect kSpinDown = {384, 456, 72, 66};
 // The design's boxes are 120 and 160 px wide for "9" and "41"; at 120 px,
@@ -194,8 +175,6 @@ constexpr Rect kHourBox = {12, 382, 146, 140};  // hit area; drawn to fit the ho
 constexpr Rect kMinuteBox = {198, 382, 172, 140};
 constexpr Rect kAm = {40, 548, 110, 54};
 constexpr Rect kPm = {150, 548, 110, 54};
-constexpr Rect kOk = {40, 632, 140, 56};
-constexpr Rect kCancel = {196, 632, 160, 56};
 constexpr Rect kDateBoxes[3] = {{24, 400, 96, 104}, {128, 400, 104, 104}, {240, 400, 132, 104}};
 
 // The alert box ("Keyboard", and menu items not built yet).
@@ -216,6 +195,20 @@ constexpr chrome::Menu kMemosMenus[] = {
     {"Record", kMemosRecord, 1}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
 constexpr chrome::Menu kMemoViewMenus[] = {
     {"Record", kMemosRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
+// Tasks (design page "Tasks", row 5): Delete Task… acts on the task last
+// tapped, so it is offered once there is one; the note's Record menu
+// deletes the note.
+constexpr const char* kTasksRecord[] = {"New Task", "Delete Task…", "Purge…"};
+constexpr const char* kTasksRecordNoTask[] = {"New Task", "Purge…"};
+constexpr const char* kNoteRecord[] = {"New Task", "Delete Note…"};
+constexpr chrome::Menu kTasksMenus[] = {
+    {"Record", kTasksRecord, 3}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
+constexpr chrome::Menu kTasksMenusNoTask[] = {
+    {"Record", kTasksRecordNoTask, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
+constexpr chrome::Menu kNoteMenus[] = {
+    {"Record", kNoteRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
+constexpr const char* kTaskPriorityNames[kTaskPriorities] = {"1", "2", "3", "4", "5"};
+constexpr const char* kTaskDueNames[5] = {"Today", "Tomorrow", "One week later", "No date", "Choose date…"};
 // Preferences' index (prefs_index.h): its sections, and each panel by its
 // number (App::PrefsPanel, which the sleep record stores) with its
 // section. The index and the Panel menu list them section by section,
@@ -265,7 +258,8 @@ constexpr const char* kMonths[12] = {"January", "February", "March",     "April"
 constexpr const char* kNotImplemented = "Not implemented";
 constexpr const char* kOverlayNames[] = {"none",          "menu",           "popup",          "set_time",
                                          "set_date",      "alert",          "confirm_delete", "confirm_restart",
-                                         "busy",          "confirm_import", "confirm_restore", "app_prefs"};
+                                         "busy",          "confirm_import", "confirm_restore", "app_prefs",
+                                         "task_details",  "confirm_purge"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -324,11 +318,39 @@ void valueBox(Surface& s, const Rect& r, const Font& f, int textTop, const char*
   s.textCentered(f, r.x, r.w, textTop, text, selected ? kWhite : kBlack);
 }
 
-// "1 memo", "3 memos": the app's noun for `n` records, or "records".
-std::string recordsWord(const store::Backups& b, int n) {
-  const bool one = b.apps() == 1;
-  const char* noun = one ? (n == 1 ? b.rules(0).one : b.rules(0).many) : (n == 1 ? "record" : "records");
-  return noun;
+// "1 memo", "3 memos": the app's noun for `n` records when `app` names the
+// one app concerned (or the store has one app), else "records".
+std::string recordsWord(const store::Backups& b, int n, int app = -1) {
+  if (app < 0 && b.apps() == 1) app = 0;
+  if (app < 0) return n == 1 ? "record" : "records";
+  return n == 1 ? b.rules(app).one : b.rules(app).many;
+}
+
+// The one app an Import's plans concern (files changed, added or skipped
+// in its folder), or -1 for none or more than one.
+int importApp(const store::Backups& b) {
+  int app = -1;
+  for (size_t i = 0; i < b.plans().size(); ++i) {
+    const store::ImportPlan& p = b.plans()[i];
+    if (p.changed + p.added + static_cast<int>(p.skipped.size()) == 0) continue;
+    if (app >= 0) return -1;
+    app = static_cast<int>(i);
+  }
+  return app;
+}
+
+// The one app whose records a snapshot holds, or -1 for none or more than
+// one.
+int snapshotApp(const store::Backups& b, const store::SnapshotInfo& info) {
+  int app = -1;
+  for (int i = 0; i < b.apps(); ++i) {
+    bool holds = false;
+    for (const auto& a : info.apps) holds = holds || (a.name == b.appName(i) && a.records > 0);
+    if (!holds) continue;
+    if (app >= 0) return -1;
+    app = i;
+  }
+  return app;
 }
 
 // "Skipped 3: 2 too large, 1 not text." or "".
@@ -355,9 +377,20 @@ std::string skippedSummary(const std::vector<std::pair<std::string, store::Skip>
   return out + ".";
 }
 
+// The one app that holds records now, or -1.
+int storeApp(const store::Backups& b) {
+  int app = -1;
+  for (int i = 0; i < b.apps(); ++i) {
+    if (b.collectionCount(i) == 0) continue;
+    if (app >= 0) return -1;
+    app = i;
+  }
+  return app;
+}
+
 std::string importQuestion(const store::Backups& b) {
   const int changed = b.importChanged(), added = b.importAdded();
-  const std::string noun = recordsWord(b, changed + added);
+  const std::string noun = recordsWord(b, changed + added, importApp(b));
   std::string q = "Import ";
   if (changed && added) {
     q += std::to_string(changed) + " changed and " + std::to_string(added) + " new " + noun + "?";
@@ -387,7 +420,12 @@ std::string restoreQuestion(const store::Backups& b, int index) {
     formatDate(fromSeconds(info.taken), date, sizeof(date));
     q += std::string(" of ") + date;
   }
-  const std::string many = b.apps() == 1 ? b.rules(0).many : "records";
+  // The app the restore changes, when only one has records, here or in
+  // the snapshot.
+  int app = snapshotApp(b, info);
+  for (int i = 0; i < b.apps() && app >= 0; ++i)
+    if (i != app && b.collectionCount(i) > 0) app = -1;
+  const std::string many = recordsWord(b, 2, app);
   std::string cap = many;
   if (!cap.empty() && cap[0] >= 'a' && cap[0] <= 'z') cap[0] = static_cast<char>(cap[0] - 'a' + 'A');
   q += "? " + cap + " not in it are removed; a snapshot taken first keeps them.";
@@ -437,7 +475,7 @@ const char* refreshName(Refresh r) {
 }
 
 App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId, store::Collection* store,
-         Storage* storage, RecordStore* legacyMemos)
+         Storage* storage, RecordStore* legacyMemos, store::Collection* tasks)
     : settings_(settings),
       log_(log),
       buildId_(buildId),
@@ -446,16 +484,23 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
       clockBaseMs_(nowMs),
       appPrefs_(organizerAppPrefs()),
       storage_(storage),
-      book_(store, legacyMemos, log) {
+      book_(store, legacyMemos, log),
+      tasks_(tasks) {
   memosPrefs_ = appPrefs_.find(kMemosPrefs.app);
   memosState_ = appPrefs_.find(kMemosState.app, AppPrefsKind::Unsaved);
   prefsState_ = appPrefs_.find(kPrefsState.app, AppPrefsKind::Unsaved);
+  tasksPrefs_ = appPrefs_.find(kTasksPrefs.app);
+  tasksState_ = appPrefs_.find(kTasksState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   book_.setOrder(memoSort());
   const MemoBook::LoadReport r = book_.load();
   storeOk_ = r.storeOk || !store;
   this->log("ui: memos loaded=%d damaged=%d seeded=%d store=%s count=%d", r.loaded, r.damaged, r.seeded ? 1 : 0,
       store ? (r.storeOk ? "ok" : "unavailable") : "memory", book_.count());
+  const TaskBook::LoadReport tr = tasks_.load();
+  tasksStoreOk_ = tr.storeOk || !tasks;
+  this->log("ui: tasks loaded=%d damaged=%d store=%s", tr.loaded, tr.damaged,
+            tasks ? (tr.storeOk ? "ok" : "unavailable") : "memory");
   // The data partition did not mount and the firmware left it as it was
   // (src/storage/data_mount.h). Memos then live in memory until a restart.
   if (storage_ && storage_->internalUnreadable()) openAlert("Storage", "Storage can't be read.", "Nothing was erased.");
@@ -555,9 +600,23 @@ MemoSort App::memoSort() const {
   return memosPrefs_ < 0 ? MemoSort::Created : static_cast<MemoSort>(appPrefs_.get(memosPrefs_, kMemosPrefSortBy));
 }
 
-const MemoType& App::memoType() const { return kMemoTypes[static_cast<int>(memoFont())]; }
+// The editor's and the list's sizes: Tasks' Font in Tasks and a task's
+// note, Memos' elsewhere.
+const MemoType& App::memoType() const {
+  if (screen_ == Screen::Tasks || screen_ == Screen::TaskNote)
+    return kMemoTypes[std::min<uint32_t>(taskPref(kTasksPrefFont), kMemoFontCount - 1)];
+  return kMemoTypes[static_cast<int>(memoFont())];
+}
 
-int App::memoRowH() const { return memoType().rowH; }
+size_t App::draftLimit() const {
+  if (screen_ != Screen::TaskNote) return kMemoMaxBytes;
+  Task t;
+  const size_t desc = tasks_.find(noteTask_, t) ? t.description.size() + 2 : 2;
+  return desc >= kTaskMaxBytes ? 0 : kTaskMaxBytes - desc;
+}
+
+// The Memos list's rows, at Memos' Font whatever screen asks.
+int App::memoRowH() const { return kMemoTypes[static_cast<int>(memoFont())].rowH; }
 
 bool App::changeAppPrefs(const AppPrefs& next, const char* why) {
   // Only the organizer's own list of apps (organizerAppPrefs()).
@@ -565,8 +624,9 @@ bool App::changeAppPrefs(const AppPrefs& next, const char* why) {
   // Where the screen is, in terms that survive a new layout: the list's
   // first memo, and a memo's first line by its place in the text.
   const int firstMemo = memosPage_ * listRowsPerPage();
-  const int firstText = screen_ == Screen::MemoView ? firstShownOffset() : 0;
+  const int firstText = inEditor() ? firstShownOffset() : 0;
   const MemoSort sortWas = memoSort();
+  const uint32_t taskSortWas = taskPref(kTasksPrefSortBy);
   for (int a = 0; a < next.apps(); ++a) {
     bool differs = false;
     for (int i = 0; i < next.spec(a).count; ++i) differs = differs || next.get(a, i) != appPrefs_.get(a, i);
@@ -589,7 +649,10 @@ bool App::changeAppPrefs(const AppPrefs& next, const char* why) {
   // memo on screen.
   memosPage_ = memoSort() != sortWas ? 0 : firstMemo / listRowsPerPage();
   memosPage_ = std::min(memosPage_, std::max(1, (book_.count() + listRowsPerPage() - 1) / listRowsPerPage()) - 1);
-  if (screen_ == Screen::MemoView) showFromOffset(firstText);
+  if (inEditor()) showFromOffset(firstText);
+  // Tasks: a new order starts the list at its top.
+  if (taskPref(kTasksPrefSortBy) != taskSortWas) tasksPage_ = 0;
+  tasksPage_ = std::min(tasksPage_, taskPages() - 1);
   redrawAll_ = true;
   return true;
 }
@@ -772,11 +835,17 @@ void App::describe(char* out, size_t len) const {
     case Screen::Snapshots:
       std::snprintf(screen, sizeof(screen), "restore");
       break;
+    case Screen::Tasks:
+      std::snprintf(screen, sizeof(screen), "tasks");
+      break;
+    case Screen::TaskNote:
+      std::snprintf(screen, sizeof(screen), "note");
+      break;
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
   int m = n;
-  if ((screen_ == Screen::MemoView || kbOpen_) && m > 0 && static_cast<size_t>(m) < len)
+  if ((inEditor() || kbOpen_) && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " kb=%s",
                        kbOpen_ ? keyboard::layoutName(kbLayout_, kbShift_) : "off");
   // Turned, the way it is held; upright says nothing, as before.
@@ -793,7 +862,10 @@ int App::pageCount() const {
     case Screen::Memos:
       return std::max(1, (book_.count() + listRowsPerPage() - 1) / listRowsPerPage());
     case Screen::MemoView:
+    case Screen::TaskNote:
       return kbOpen_ ? 1 : memoPages();
+    case Screen::Tasks:
+      return taskPages();
     case Screen::Prefs:
       return prefsPages();
     case Screen::Snapshots: {
@@ -813,7 +885,10 @@ int App::currentPage() const {
     case Screen::Memos:
       return memosPage_;
     case Screen::MemoView:
+    case Screen::TaskNote:
       return kbOpen_ ? 0 : viewPage_;
+    case Screen::Tasks:
+      return tasksPage_;
     case Screen::Prefs:
       return prefsPage_;
     case Screen::Snapshots:
@@ -875,7 +950,7 @@ int App::scrollBottom() const {
   if (!kbBelow()) return area().h;
   // The list's New button sits where a memo's Done is: its scroll bar ends
   // where the memo's does.
-  return screen_ == Screen::Memos ? buttonsTop() + 2 : kbRuleY();
+  return screen_ == Screen::Memos || screen_ == Screen::Tasks ? buttonsTop() + 2 : kbRuleY();
 }
 
 int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - kListTop) / kRowH); }
@@ -890,7 +965,7 @@ int App::prefsPanelBottom() const {
       return kLightRowTop[2] + 56;
     case PrefsPanel::Storage: {
       Storage::AppRecords apps[kStoreAppRows];
-      const int napps = storage_ ? std::max(1, storage_->appRecords(apps, kStoreAppRows)) : 1;
+      const int napps = storeAppRows(apps);
       const int buttons = kStoreRowTop + (napps + 3) * kStoreRowStep + kStoreButtonsGap;
       return buttons + 72 + 56 + 8;
     }
@@ -944,6 +1019,7 @@ Point App::overlayShift() const {
       return dialogShift(kAlert);
     case Overlay::ConfirmDelete:
     case Overlay::ConfirmRestart:
+    case Overlay::ConfirmPurge:
       return dialogShift(kConfirm);
     case Overlay::Busy:
       return dialogShift(kBusy);
@@ -979,6 +1055,10 @@ const char* App::screenTitle() const {
       return appName(placeholder_);
     case Screen::Snapshots:
       return "Restore";
+    case Screen::Tasks:
+      return "Tasks";
+    case Screen::TaskNote:
+      return "Note";
   }
   return "";
 }
@@ -1001,6 +1081,12 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Snapshots:
       count = 1;
       return kAppMenus;
+    case Screen::Tasks:
+      count = 3;
+      return taskSel_ && tasks_.indexOf(taskSel_) >= 0 ? kTasksMenus : kTasksMenusNoTask;
+    case Screen::TaskNote:
+      count = 3;
+      return kNoteMenus;
   }
   count = 0;
   return nullptr;
@@ -1023,6 +1109,7 @@ Refresh App::goHome() {
   leaveSnapshots();
   dropImportQuestion();
   overlay_ = Overlay::None;
+  dueFor_ = DueFor::None;
   screen_ = Screen::Launcher;
   pressedCell_ = -1;
   log("ui: home");
@@ -1052,7 +1139,8 @@ Refresh App::page(int delta) {
   }
   if (screen_ == Screen::Launcher) launcherPage_ = next;
   if (screen_ == Screen::Memos) memosPage_ = next;
-  if (screen_ == Screen::MemoView) viewPage_ = next;
+  if (inEditor()) viewPage_ = next;
+  if (screen_ == Screen::Tasks) tasksPage_ = next;
   if (screen_ == Screen::Prefs) prefsPage_ = next;
   if (screen_ == Screen::Snapshots) snapshotsPage_ = next;
   log("ui: page to=%d/%d", next + 1, pageCount());
@@ -1098,7 +1186,7 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
     case ButtonAction::Keyboard:
       // The control that opens the keyboard closes it too, on any screen.
       if (kbOpen_) return closeKeyboard("keyboard_button");
-      if (screen_ == Screen::MemoView) return openKeyboard(static_cast<int>(draft_.size()));
+      if (inEditor()) return openKeyboard(static_cast<int>(draft_.size()));
       return showKeyboard();
     case ButtonAction::Up:
       return page(-1);
@@ -1116,6 +1204,8 @@ Refresh App::openApp(AppId id) {
   switch (id) {
     case AppId::Memos:
       return openMemosWhereLeft();
+    case AppId::Tasks:
+      return openTasksWhereLeft();
     case AppId::Prefs:
       // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
@@ -1193,6 +1283,34 @@ void App::saveAppState(const char* why) {
           changed ? 1 : 0, why);
       return;
     }
+    case Screen::Tasks:
+    case Screen::TaskNote: {
+      // In the note: where it was. On the list: the task being typed (as
+      // it was when the list was left, the typing ended by then), or none.
+      const bool note = screen_ == Screen::TaskNote && tasks_.indexOf(noteTask_) >= 0;
+      uint32_t task = 0, offset = 0;
+      bool typing = false;
+      if (note) {
+        task = noteTask_;
+        typing = editing();
+        offset = static_cast<uint32_t>(typing ? cursor_ : firstShownOffset());
+      } else if (taskEditing_ && taskEdit_.id) {
+        task = taskEdit_.id;
+        offset = static_cast<uint32_t>(taskCursor_);
+        typing = true;
+      } else if (taskResume_.valid && taskResume_.task) {
+        task = taskResume_.task;
+        offset = taskResume_.offset;
+        typing = taskResume_.typing;
+      }
+      taskResume_.valid = false;
+      const uint32_t v[5] = {task, offset, typing ? 1u : 0u, static_cast<uint32_t>(tasksPage_), note ? 1u : 0u};
+      const bool changed = setAppState(tasksState_, v);
+      log("ui: app state save app=tasks task=%08lx offset=%lu typing=%d note=%d list_page=%d changed=%d why=%s",
+          static_cast<unsigned long>(task), static_cast<unsigned long>(offset), typing ? 1 : 0, note ? 1 : 0,
+          tasksPage_ + 1, changed ? 1 : 0, why);
+      return;
+    }
     case Screen::Prefs:
     case Screen::Snapshots: {
       // Restore's list belongs to the Storage panel.
@@ -1225,6 +1343,7 @@ Refresh App::closeOverlay(const char* why) {
   log("ui: close overlay=%s why=%s", kOverlayNames[static_cast<int>(overlay_)], why);
   if (overlay_ == Overlay::SetTime || overlay_ == Overlay::SetDate) settingClock_ = false;
   overlay_ = Overlay::None;
+  dueFor_ = DueFor::None;
   const Refresh close = closeRefresh();
   // What waited for the screen: not while going to sleep.
   if (std::strcmp(why, "sleep") == 0) return close;
@@ -1262,8 +1381,31 @@ Refresh App::menuItem(int menu, int item) {
     leaveMemo();
     newMemo();
   } else if (std::strcmp(name, "Delete Memo…") == 0) {
+    deleting_ = Deleting::Memo;
+    deleteReturn_ = Overlay::None;
     overlay_ = Overlay::ConfirmDelete;
     log("ui: alert open title=\"Delete Memo\"");
+  } else if (std::strcmp(name, "New Task") == 0) {
+    leaveMemo();
+    screen_ = Screen::Tasks;
+    newTask();
+  } else if (std::strcmp(name, "Delete Task…") == 0) {
+    commitTaskEdit("menu");
+    deleting_ = Deleting::Task;
+    deleteId_ = taskSel_;
+    deleteReturn_ = Overlay::None;
+    if (deleteId_ && tasks_.indexOf(deleteId_) >= 0) {
+      overlay_ = Overlay::ConfirmDelete;
+      log("ui: alert open title=\"Delete Task\"");
+    }
+  } else if (std::strcmp(name, "Delete Note…") == 0) {
+    deleting_ = Deleting::Note;
+    deleteId_ = noteTask_;
+    deleteReturn_ = Overlay::None;
+    overlay_ = Overlay::ConfirmDelete;
+    log("ui: alert open title=\"Delete Note\"");
+  } else if (std::strcmp(name, "Purge…") == 0) {
+    askPurge();
   } else if (screen_ == Screen::Prefs && menu == 0) {
     openPrefsPanel(prefsMenuPanels_[static_cast<size_t>(item)], "menu");
   } else if (std::strcmp(name, "About") == 0) {
@@ -1317,6 +1459,12 @@ int App::popupItems(const char* const** items) const {
       *items = p.choices;
       return p.count;
     }
+    case PopupKind::TaskPriority:
+      *items = kTaskPriorityNames;
+      return kTaskPriorities;
+    case PopupKind::TaskDue:
+      *items = kTaskDueNames;
+      return 5;
   }
   return 0;
 }
@@ -1349,6 +1497,18 @@ int App::popupSelected() const {
       return settings_.lightWarmth;
     case PopupKind::AppPref:
       return static_cast<int>(prefsDraft_[static_cast<size_t>(popupControl_)]);
+    case PopupKind::TaskPriority: {
+      Task t;
+      return tasks_.find(taskPopupId_, t) ? t.priority - 1 : 0;
+    }
+    case PopupKind::TaskDue: {
+      // The choice that says the date the task has: Choose date… for any
+      // other.
+      Task t;
+      const int32_t due = popupInDetails_ ? detailsDraft_.due : tasks_.find(taskPopupId_, t) ? t.due : kNoDate;
+      const int32_t d = today();
+      return due == d ? 0 : due == d + 1 ? 1 : due == d + 7 ? 2 : due == kNoDate ? 3 : 4;
+    }
   }
   return 0;
 }
@@ -1364,8 +1524,11 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   const char* const* items;
   const int n = popupItems(&items);
   const int sel = popupSelected();
-  // A dialog's picker keeps its list above the keyboard, as the dialog is.
-  const Size fit = kind == PopupKind::AppPref ? Size{area().w, contentBottom()} : area();
+  // A dialog's picker keeps its list above the keyboard, as the dialog is;
+  // a dialog too tall for that sits over the keys, and its list may too.
+  const bool inDialog = kind == PopupKind::AppPref || (kind == PopupKind::TaskDue && popupInDetails_);
+  const Rect dialog = kind == PopupKind::AppPref ? appPrefsRect() : taskDetailsRect();
+  const Size fit = inDialog && dialog.bottom() <= contentBottom() ? Size{area().w, contentBottom()} : area();
   const int rows = chrome::popupColumnRows(n, fit);
   const Rect box = chrome::popupRect(0, 0, items, n, fit);
   const int colW = box.w / ((n + rows - 1) / rows);
@@ -1375,7 +1538,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   static const char* const kKinds[] = {"category",    "auto_sleep",      "button",
                                        "text",        "lowercase",       "bar_slots",       "keyboard_layout",
                                        "orientation", "light_on",        "light_brightness", "light_warmth",
-                                       "app_pref"};
+                                       "app_pref",    "task_priority",   "task_due"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -1392,6 +1555,18 @@ Refresh App::popupChosen(int index) {
       prefsDraft_[static_cast<size_t>(popupControl_)] = static_cast<uint32_t>(index);
       overlay_ = Overlay::AppPrefs;
       return Refresh::Fast;
+    case PopupKind::TaskPriority: {
+      Task t;
+      if (tasks_.find(taskPopupId_, t) && t.priority != index + 1) {
+        t.priority = static_cast<uint8_t>(index + 1);
+        log("ui: task priority id=%08lx priority=%d", static_cast<unsigned long>(t.id), index + 1);
+        const Refresh r = saveTask(t, "priority");
+        if (overlay_ == Overlay::Alert) return moreRefresh(r, closeRefresh());
+      }
+      break;
+    }
+    case PopupKind::TaskDue:
+      return chooseDue(index);
     case PopupKind::AutoSleep:
       if (settings_.autoSleepMinutes != kAutoSleepChoices[index]) {
         settings_.autoSleepMinutes = static_cast<uint8_t>(kAutoSleepChoices[index]);
@@ -1580,7 +1755,8 @@ Refresh App::tapScreen(int x, int y) {
 
   // The category picker. Preferences shows its panel's name there, which
   // takes no tap.
-  if (screen_ == Screen::Launcher || screen_ == Screen::Memos || screen_ == Screen::MemoView) {
+  if (screen_ == Screen::Launcher || screen_ == Screen::Memos || screen_ == Screen::MemoView ||
+      screen_ == Screen::Tasks) {
     const char* value = kCategories[0];
     const Rect picker = chrome::titlePickerRect(value, area());
     if (picker.contains(x, y)) {
@@ -1588,7 +1764,7 @@ Refresh App::tapScreen(int x, int y) {
       return openPopup(PopupKind::Category, 0, {textX, 11, 0, 0});
     }
   }
-  if (screen_ == Screen::MemoView) return tapMemoView(x, y);
+  if (inEditor()) return tapMemoView(x, y);
   if (kbBelow() && y >= kbRuleY()) {
     const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY());
     return k ? keyOnScreen(*k) : Refresh::None;
@@ -1603,7 +1779,10 @@ Refresh App::tapScreen(int x, int y) {
     case Screen::Memos:
       return tapMemos(x, y);
     case Screen::MemoView:
+    case Screen::TaskNote:
       return tapMemoView(x, y);
+    case Screen::Tasks:
+      return tapTasks(x, y);
     case Screen::Prefs: {
       if (prefsIndex_) {
         const int e = prefsIndexLayout().entryAt(prefsPage_, x, y);
@@ -1674,6 +1853,7 @@ Refresh App::tapPrefs(int x, int y) {
       editMonth_ = t.month;
       editYear_ = t.year;
       editField_ = 0;
+      dueFor_ = DueFor::None;
       overlay_ = Overlay::SetDate;
       log("ui: dialog open name=set_date");
       return Refresh::Fast;
@@ -1773,16 +1953,33 @@ Refresh App::tapOverlay(int x, int y) {
       const int n = popupItems(&items);
       const int i = chrome::popupItemAt(popupBox_, n, x, y);
       if (i >= 0) return popupChosen(i);
-      if (popupKind_ == PopupKind::AppPref) {
+      if (popupKind_ == PopupKind::AppPref || (popupKind_ == PopupKind::TaskDue && popupInDetails_)) {
         // Back to the dialog, which stays open under its list.
         log("ui: close overlay=popup why=tap_outside");
-        overlay_ = Overlay::AppPrefs;
+        overlay_ = popupKind_ == PopupKind::AppPref ? Overlay::AppPrefs : Overlay::TaskDetails;
         return Refresh::Fast;
       }
       return closeOverlay("tap_outside");
     }
     case Overlay::AppPrefs:
       return tapAppPrefs(x, y);
+    case Overlay::TaskDetails:
+      return tapTaskDetails(x, y);
+    case Overlay::ConfirmPurge: {
+      if (kConfirmCancel.contains(x, y)) return closeOverlay("cancel");
+      if (!kConfirmAction.contains(x, y)) return Refresh::None;
+      log("ui: purge confirmed done=%d", purgeCount_);
+      store::Backups* b = storage_ ? storage_->backups() : nullptr;
+      if (!b) {
+        // No card copy at all (memory only): nothing to snapshot to.
+        overlay_ = Overlay::None;
+        purgeDone();
+        return closeRefresh();
+      }
+      b->dismiss();
+      b->snapshotFirst("purge");
+      return startOp(Waiting::Purge);
+    }
     case Overlay::SetTime:
       return tapSetTime(x, y);
     case Overlay::SetDate:
@@ -1875,6 +2072,24 @@ Refresh App::tapSetDate(int x, int y) {
     }
     editDay_ = std::min(editDay_, daysInMonth(editYear_, editMonth_));
     return Refresh::Fast;
+  }
+  if (dueFor_ != DueFor::None && (kOk.contains(x, y) || kCancel.contains(x, y))) {
+    // Due Date: the task's due date, not the clock.
+    const bool ok = kOk.contains(x, y);
+    const bool details = dueFor_ == DueFor::Details;
+    if (ok) {
+      const int32_t day = static_cast<int32_t>(daysFromCivil(editYear_, editMonth_, editDay_));
+      log("ui: due_date %s", isoDay(day).c_str());
+      setDueDate(day);
+    }
+    dueFor_ = DueFor::None;
+    if (details) {
+      log("ui: close overlay=set_date why=%s", ok ? "ok" : "cancel");
+      overlay_ = Overlay::TaskDetails;
+      return Refresh::Fast;
+    }
+    if (overlay_ == Overlay::Alert) return closeRefresh();  // not saved: the alert says so
+    return closeOverlay(ok ? "ok" : "cancel");
   }
   if (kOk.contains(x, y)) {
     DateTime t = now(nowMs_);
@@ -1973,7 +2188,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   s.setClip(intersect(whole, ar));
   // With the keyboard open, a screen other than a memo (which lays itself
   // out around the keyboard) draws nothing below the keyboard's rule.
-  const bool aboveKeyboard = kbBelow() && screen_ != Screen::MemoView;
+  const bool aboveKeyboard = kbBelow() && !inEditor();
   if (aboveKeyboard) s.setClip(intersect(whole, {ar.x, ar.y, sz.w, kbRuleY()}));
   const Rect above = s.clip();  // in drawing coordinates, the area's
   const Rect aboveOnScreen = {above.x + ar.x, above.y + ar.y, above.w, above.h};
@@ -1985,7 +2200,11 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       drawMemos(s);
       break;
     case Screen::MemoView:
+    case Screen::TaskNote:
       drawMemoView(s);
+      break;
+    case Screen::Tasks:
+      drawTasks(s);
       break;
     case Screen::Prefs: {
       if (prefsIndex_) {
@@ -2016,7 +2235,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       drawSnapshots(s);
       break;
   }
-  if (pageCount() > 1 && screen_ != Screen::MemoView)
+  if (pageCount() > 1 && !inEditor())
     chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w);
   if (aboveKeyboard) {
     s.setClip(intersect(whole, ar));
@@ -2036,6 +2255,20 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     // A panel's name at the right of the title row, where a picker's value
     // sits; the tab keeps "Preferences" (owner's direction, 2026-11-30).
     if (!prefsIndex_) chrome::titleValue(s, prefsPanelName(prefsPanel_), sz);
+  } else if (screen_ == Screen::TaskNote) {
+    // The note's task, where Memos has its picker (design page "Tasks",
+    // row 4), cut to fit beside the tab.
+    Task t;
+    if (tasks_.find(noteTask_, t)) {
+      std::string d = t.description;
+      const int room = sz.w - tab.right() - 15 - 24;
+      if (Surface::textWidth(fonts::kSemiBold28, d.c_str()) > room) {
+        while (!d.empty() && Surface::textWidth(fonts::kSemiBold28, (d + "…").c_str()) > room) d.pop_back();
+        while (!d.empty() && d.back() == ' ') d.pop_back();
+        d += "…";
+      }
+      chrome::titleValue(s, d.c_str(), sz);
+    }
   } else if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots) {
     chrome::titlePicker(s, kCategories[0], sz);
   }
@@ -2141,6 +2374,16 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   }
 }
 
+// The store's page's rows of records, one per app: the Storage's, or,
+// without one (memory only), Memos' and Tasks'.
+int App::storeAppRows(Storage::AppRecords* apps) const {
+  const int n = storage_ ? storage_->appRecords(apps, kStoreAppRows) : 0;
+  if (n > 0) return n;
+  apps[0] = {"Memos", book_.count()};
+  apps[1] = {"Tasks", tasks_.count()};
+  return 2;
+}
+
 // Preferences > Storage. Rows that do not apply are left out: with no card
 // there is no format or size to show.
 void App::drawStorage(Surface& s) const {
@@ -2222,11 +2465,7 @@ void App::drawStorage(Surface& s) const {
   const bool unreadable = storage_ && storage_->internalUnreadable();
   int top = kStoreRowTop;
   Storage::AppRecords apps[kStoreAppRows];
-  int napps = storage_ ? storage_->appRecords(apps, kStoreAppRows) : 0;
-  if (napps == 0) {
-    apps[0] = {"Memos", book_.count()};
-    napps = 1;
-  }
+  const int napps = storeAppRows(apps);
   for (int i = 0; i < napps; ++i) {
     char label[24];
     std::snprintf(label, sizeof(label), "%s:", apps[i].label);
@@ -2304,6 +2543,7 @@ void App::drawOverlay(Surface& s) const {
     }
     case Overlay::Popup: {
       if (popupKind_ == PopupKind::AppPref) drawAppPrefs(s);
+      if (popupKind_ == PopupKind::TaskDue && popupInDetails_) drawTaskDetails(s);
       const char* const* items;
       const int n = popupItems(&items);
       chrome::popupList(s, popupBox_, items, n, popupSelected());
@@ -2312,6 +2552,16 @@ void App::drawOverlay(Surface& s) const {
     case Overlay::AppPrefs:
       drawAppPrefs(s);
       return;
+    case Overlay::TaskDetails:
+      drawTaskDetails(s);
+      return;
+    case Overlay::ConfirmPurge: {
+      char q[96];
+      std::snprintf(q, sizeof(q), "Delete the %d done task%s and %s note%s? It cannot be undone.", purgeCount_,
+                    purgeCount_ == 1 ? "" : "s", purgeCount_ == 1 ? "its" : "their", purgeCount_ == 1 ? "" : "s");
+      drawConfirm(s, "Purge", q, "Purge");
+      return;
+    }
     case Overlay::SetTime:
       drawSetTime(s);
       return;
@@ -2322,7 +2572,13 @@ void App::drawOverlay(Surface& s) const {
       drawAlert(s);
       return;
     case Overlay::ConfirmDelete:
-      drawConfirm(s, "Delete Memo", "Delete this memo? It cannot be undone.", "Delete");
+      if (deleting_ == Deleting::Task) {
+        drawConfirm(s, "Delete Task", "Delete this task? It cannot be undone.", "Delete");
+      } else if (deleting_ == Deleting::Note) {
+        drawConfirm(s, "Delete Note", "Delete this note? The task stays. It cannot be undone.", "Delete");
+      } else {
+        drawConfirm(s, "Delete Memo", "Delete this memo? It cannot be undone.", "Delete");
+      }
       return;
     case Overlay::ConfirmRestart:
       drawConfirm(s, "Restart", "Restart the device? Memos and settings are kept.", "Restart");
@@ -2352,6 +2608,9 @@ int App::screenAppPrefs() const {
     case Screen::Memos:
     case Screen::MemoView:
       return memosPrefs_;
+    case Screen::Tasks:
+    case Screen::TaskNote:
+      return tasksPrefs_;
     default:
       return -1;
   }
@@ -2375,28 +2634,52 @@ int App::appPrefsRows(int rows[kMaxAppPrefs]) const {
   return n;
 }
 
+// A dialog of many rows (Tasks' seven) is compact where the area is too
+// short for 72 px rows: turned, rows 46 px apart from 72 px down, and OK
+// 68 px above its foot.
+namespace {
+int appPrefsHeight(int n, bool compact) {
+  return compact ? kAppPrefsCompactFirstRow + kAppPrefsCompactPitch * std::max(0, n - 1) + 44 + 4 + 68
+                 : kAppPrefsFirstRow + kAppPrefsRowPitch * std::max(0, n - 1) + 44 + 36 + 80;
+}
+}  // namespace
+
+bool App::appPrefsCompact() const {
+  int rows[kMaxAppPrefs];
+  const int n = appPrefsRows(rows);
+  const int room = turned(orientation()) ? area().h - 8 : kAppPrefsBottomUpright - 4;
+  return appPrefsHeight(n, false) > room;
+}
+
 Rect App::appPrefsRect() const {
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
-  const int h = kAppPrefsFirstRow + kAppPrefsRowPitch * std::max(0, n - 1) + 44 + 36 + 80;
+  const int h = appPrefsHeight(n, appPrefsCompact());
   const int x = (area().w - kAppPrefsW) / 2;
   if (turned(orientation())) return {x, std::max(4, (area().h - h) / 2), kAppPrefsW, h};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : kAppPrefsBottomUpright;
+  // Above the keyboard when it fits there; else over the keys, as with the
+  // keyboard closed.
+  int bottom = kbBelow() ? kbRuleY() - 8 : kAppPrefsBottomUpright;
+  if (bottom - h < 4) bottom = kAppPrefsBottomUpright;
   return {x, std::max(4, bottom - h), kAppPrefsW, h};
 }
 
 int App::appPrefsLabelRight() const { return appPrefsRect().x + kAppPrefsLabelRight; }
 
-int App::appPrefsRowTop(int row) const { return appPrefsRect().y + kAppPrefsFirstRow + kAppPrefsRowPitch * row; }
+int App::appPrefsRowTop(int row) const {
+  const bool compact = appPrefsCompact();
+  return appPrefsRect().y + (compact ? kAppPrefsCompactFirstRow + kAppPrefsCompactPitch * row
+                                     : kAppPrefsFirstRow + kAppPrefsRowPitch * row);
+}
 
 Rect App::appPrefsOk() const {
   const Rect r = appPrefsRect();
-  return {r.x + kOk.x - kDialog.x, r.bottom() - 80, kOk.w, kOk.h};
+  return {r.x + kOk.x - kDialog.x, r.bottom() - (appPrefsCompact() ? 68 : 80), kOk.w, kOk.h};
 }
 
 Rect App::appPrefsCancel() const {
   const Rect r = appPrefsRect();
-  return {r.x + kCancel.x - kDialog.x, r.bottom() - 80, kCancel.w, kCancel.h};
+  return {r.x + kCancel.x - kDialog.x, r.bottom() - (appPrefsCompact() ? 68 : 80), kCancel.w, kCancel.h};
 }
 
 Refresh App::tapAppPrefs(int x, int y) {
@@ -2469,7 +2752,7 @@ void App::drawSetTime(Surface& s) const {
 }
 
 void App::drawSetDate(Surface& s) const {
-  chrome::dialogFrame(s, kDialog, "Set Date");
+  chrome::dialogFrame(s, kDialog, dueFor_ != DueFor::None ? "Due Date" : "Set Date");
   char v[3][8];
   std::snprintf(v[0], sizeof(v[0]), "%d", editDay_);
   std::snprintf(v[1], sizeof(v[1]), "%s", monthAbbrev(editMonth_));
@@ -2585,6 +2868,21 @@ Refresh App::newMemo() {
 }
 
 App::Commit App::commitDraft() {
+  if (screen_ == Screen::TaskNote) {
+    // The note: saved into its task. Emptied, the note is removed and the
+    // task stays.
+    Task t;
+    if (!tasks_.find(noteTask_, t)) return Commit::Discarded;
+    if (t.note == draft_) return draft_.empty() ? Commit::Discarded : Commit::Unchanged;
+    t.note = draft_;
+    bool stored = true;
+    tasks_.save(t, stored);
+    draftChanged_ = false;
+    log("ui: note saved id=%08lx bytes=%u ok=%d", static_cast<unsigned long>(t.id), static_cast<unsigned>(draft_.size()),
+        stored ? 1 : 0);
+    if (!stored && tasksStoreOk_) return Commit::NotSaved;
+    return draft_.empty() ? Commit::Discarded : Commit::Saved;
+  }
   if (draft_.empty()) {
     // An empty memo is thrown away (design: "discarded on Done").
     if (draftId_) {
@@ -2607,8 +2905,20 @@ App::Commit App::commitDraft() {
   return stored ? Commit::Saved : Commit::NotSaved;
 }
 
+// Details… in a memo; Delete… in a note, which deletes the note only.
+Refresh App::memoSecondButton() {
+  if (screen_ != Screen::TaskNote) return openAlert("Details", kNotImplemented, "Categories come in a later version.");
+  deleting_ = Deleting::Note;
+  deleteId_ = noteTask_;
+  deleteReturn_ = Overlay::None;
+  overlay_ = Overlay::ConfirmDelete;
+  log("ui: alert open title=\"Delete Note\"");
+  return Refresh::Fast;
+}
+
 // Done closes the keyboard too: the list takes the full height.
 Refresh App::closeMemo() {
+  if (screen_ == Screen::TaskNote) return closeTaskNote();
   if (kbOpen_) log("ui: keyboard close why=done");
   setKeyboardOpen(false);
   const Commit c = commitDraft();
@@ -2622,9 +2932,11 @@ Refresh App::closeMemo() {
   return Refresh::Fast;
 }
 
-// The keyboard, if open, stays open on the next screen.
+// The keyboard, if open, stays open on the next screen. A note is saved as
+// a memo is; a task's description typed in place is saved too.
 void App::leaveMemo() {
-  if (screen_ != Screen::MemoView) return;
+  if (screen_ == Screen::Tasks) commitTaskEdit("leave");
+  if (!inEditor()) return;
   commitDraft();
 }
 
@@ -2643,7 +2955,9 @@ void App::setKeyboardOpen(bool open) {
   const int firstMemo = memosPage_ * listRowsPerPage();
   const int firstSnapshot = snapshotsPage_ * snapshotRowsPerPage();
   const int firstIndexLine = prefsIndex_ ? prefsIndexFirstLine() : 0;
+  const int firstTaskRow = tasksFirstRow();
   kbOpen_ = open;
+  showTasksRow(firstTaskRow);
   launcherPage_ = firstApp / launcherPerPage();
   memosPage_ = firstMemo / listRowsPerPage();
   snapshotsPage_ = firstSnapshot / snapshotRowsPerPage();
@@ -2678,12 +2992,16 @@ Refresh App::turnTo(Orientation o, const char* why) {
   const int firstApp = launcherPage_ * launcherPerPage();
   const int firstMemo = memosPage_ * listRowsPerPage();
   const int firstSnapshot = snapshotsPage_ * snapshotRowsPerPage();
-  const int firstText = screen_ == Screen::MemoView ? firstShownOffset() : 0;
+  const int firstText = inEditor() ? firstShownOffset() : 0;
   const int firstIndexLine = prefsIndex_ ? prefsIndexFirstLine() : 0;
+  const int firstTaskRow = tasksFirstRow();
   if (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup) {
     log("ui: close overlay=%s why=%s", kOverlayNames[static_cast<int>(overlay_)], why);
     // A dialog's list closes; the dialog stays, as every dialog does.
-    overlay_ = overlay_ == Overlay::Popup && popupKind_ == PopupKind::AppPref ? Overlay::AppPrefs : Overlay::None;
+    overlay_ = overlay_ == Overlay::Popup && popupKind_ == PopupKind::AppPref ? Overlay::AppPrefs
+               : overlay_ == Overlay::Popup && popupKind_ == PopupKind::TaskDue && popupInDetails_
+                   ? Overlay::TaskDetails
+                   : Overlay::None;
   }
   ui::setOrientation(settings_, o);
   settingsChanged_ = true;
@@ -2694,7 +3012,13 @@ Refresh App::turnTo(Orientation o, const char* why) {
   snapshotsPage_ = firstSnapshot / snapshotRowsPerPage();
   prefsPage_ = 0;
   if (prefsIndex_) showPrefsIndexLine(firstIndexLine);
-  if (screen_ == Screen::MemoView) showFromOffset(firstText);
+  if (inEditor()) showFromOffset(firstText);
+  showTasksRow(firstTaskRow);
+  // The task being typed stays on screen.
+  if (taskEditing_) {
+    const int page = taskPageOf(taskEdit_.id);
+    if (page >= 0) tasksPage_ = page;
+  }
   pressedCell_ = -1;
   log("ui: orientation=%s why=%s", orientationLogName(o), why);
   return fullRefresh();
@@ -2731,19 +3055,36 @@ Refresh App::showKeyboard() {
 Refresh App::closeKeyboard(const char* why) {
   log("ui: keyboard close why=%s", why);
   setKeyboardOpen(false);
-  // Anywhere but a memo, the screen just takes its full height back.
-  if (screen_ != Screen::MemoView) return Refresh::Fast;
+  // Tasks: the description typed in place is saved, and the list takes
+  // its full height back.
+  if (screen_ == Screen::Tasks) {
+    const bool ok = commitTaskEdit(std::strcmp(why, "sleep") == 0 ? "sleep" : "keyboard");
+    tasksPage_ = std::min(tasksPage_, taskPages() - 1);
+    if (!ok) return openAlert("Task", "Not saved", "The task store is full or not available.");
+    return Refresh::Fast;
+  }
+  // Anywhere but a memo or a note, the screen just takes its full height
+  // back.
+  if (!inEditor()) return Refresh::Fast;
   const Commit c = commitDraft();
   if (c == Commit::Discarded) {
-    screen_ = Screen::Memos;
-    memosPage_ = std::min(memosPage_, pageCount() - 1);
+    // A memo emptied is gone; a note emptied leaves its task.
+    if (screen_ == Screen::TaskNote) {
+      screen_ = Screen::Tasks;
+      tasksPage_ = std::min(tasksPage_, taskPages() - 1);
+    } else {
+      screen_ = Screen::Memos;
+      memosPage_ = std::min(memosPage_, pageCount() - 1);
+    }
     return Refresh::Fast;
   }
   wrapDraft();
   const int line = lineOfOffset(lines_, cursor_);
   viewPage_ = line < readRows() ? 0 : (line - readRows() + readStep()) / readStep();
   viewPage_ = std::min(viewPage_, memoPages() - 1);
-  if (c == Commit::NotSaved) return openAlert("Memo", "Not saved", "The memo store is full or not available.");
+  if (c == Commit::NotSaved)
+    return screen_ == Screen::TaskNote ? openAlert("Note", "Not saved", "The task store is full or not available.")
+                                       : openAlert("Memo", "Not saved", "The memo store is full or not available.");
   return Refresh::Fast;
 }
 
@@ -2818,6 +3159,7 @@ Refresh App::keyOnScreen(const keyboard::Key& k) {
   using keyboard::KeyKind;
   const bool types = k.kind == KeyKind::Char || k.kind == KeyKind::Space || k.kind == KeyKind::Return ||
                      k.kind == KeyKind::Tab;
+  if (screen_ == Screen::Tasks) return taskKey(k);
   if (screen_ == Screen::Memos) {
     if (modeKey(k) != Refresh::None) return Refresh::Fast;
     if (!types) return Refresh::None;
@@ -2863,7 +3205,7 @@ Refresh App::pressKey(const keyboard::Key& k) {
     case KeyKind::Tab:
       // Four spaces: Memos has no tab character.
       log("ui: kb key=tab");
-      if (draft_.size() + 4 > kMemoMaxBytes) {
+      if (draft_.size() + 4 > draftLimit()) {
         log("ui: kb full bytes=%u", static_cast<unsigned>(draft_.size()));
         return Refresh::None;
       }
@@ -2887,7 +3229,7 @@ Refresh App::pressKey(const keyboard::Key& k) {
       } else {
         log("ui: kb key=%c", c);
       }
-      if (draft_.size() >= kMemoMaxBytes) {
+      if (draft_.size() >= draftLimit()) {
         log("ui: kb full bytes=%u", static_cast<unsigned>(draft_.size()));
         return Refresh::None;
       }
@@ -2915,8 +3257,7 @@ Refresh App::tapMemoView(int x, int y) {
     if (kbBelow())
       if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY())) return pressKey(*k);
     if (lowerLeftButton(16, 130).contains(x, y)) return closeMemo();
-    if (lowerLeftButton(162, 150).contains(x, y))
-      return openAlert("Details", kNotImplemented, "Categories come in a later version.");
+    if (lowerLeftButton(162, 150).contains(x, y)) return memoSecondButton();
     wrapDraft();
     if (static_cast<int>(lines_.size()) > editRows()) {
       if (chrome::scrollUpArrow(area().w).contains(x, y)) return page(-1);
@@ -2931,8 +3272,7 @@ Refresh App::tapMemoView(int x, int y) {
     return Refresh::None;
   }
   if (lowerLeftButton(16, 130).contains(x, y)) return closeMemo();
-  if (lowerLeftButton(162, 150).contains(x, y))
-    return openAlert("Details", kNotImplemented, "Categories come in a later version.");
+  if (lowerLeftButton(162, 150).contains(x, y)) return memoSecondButton();
   if (memoPages() > 1) {
     if (chrome::scrollUpArrow(area().w).contains(x, y)) return page(-1);
     if (chrome::scrollDownArrow(buttonsTop(), area().w).contains(x, y)) return page(+1);
@@ -2946,7 +3286,16 @@ Refresh App::tapMemoView(int x, int y) {
 }
 
 Refresh App::tapConfirmDelete(int x, int y) {
-  if (kConfirmCancel.contains(x, y)) return closeOverlay("cancel");
+  if (kConfirmCancel.contains(x, y)) {
+    if (deleteReturn_ != Overlay::None) {
+      // Back to the dialog it was asked from (Details).
+      log("ui: close overlay=confirm_delete why=cancel");
+      overlay_ = deleteReturn_;
+      deleteReturn_ = Overlay::None;
+      return Refresh::Fast;
+    }
+    return closeOverlay("cancel");
+  }
   if (!kConfirmAction.contains(x, y)) return Refresh::None;
   return confirmDelete();
 }
@@ -2961,6 +3310,33 @@ Refresh App::tapConfirmRestart(int x, int y) {
 }
 
 Refresh App::confirmDelete() {
+  deleteReturn_ = Overlay::None;
+  if (deleting_ == Deleting::Task) {
+    const bool ok = tasks_.remove(deleteId_);
+    log("ui: task deleted id=%08lx stored=%d count=%d", static_cast<unsigned long>(deleteId_), ok ? 1 : 0, tasks_.count());
+    if (taskSel_ == deleteId_) taskSel_ = 0;
+    if (screen_ == Screen::TaskNote) {
+      setKeyboardOpen(false);
+      screen_ = Screen::Tasks;
+    }
+    tasksPage_ = std::min(tasksPage_, taskPages() - 1);
+    return closeOverlay("delete");
+  }
+  if (deleting_ == Deleting::Note) {
+    Task t;
+    if (tasks_.find(deleteId_, t)) {
+      t.note.clear();
+      bool stored = true;
+      tasks_.save(t, stored);
+      log("ui: note deleted id=%08lx stored=%d", static_cast<unsigned long>(t.id), stored ? 1 : 0);
+    }
+    draft_.clear();
+    draftChanged_ = false;
+    setKeyboardOpen(false);
+    screen_ = Screen::Tasks;
+    tasksPage_ = std::min(tasksPage_, taskPages() - 1);
+    return closeOverlay("delete");
+  }
   if (draftId_) {
     const bool ok = book_.remove(draftId_);
     log("ui: memo deleted id=%08lx stored=%d count=%d", static_cast<unsigned long>(draftId_), ok ? 1 : 0, book_.count());
@@ -3017,7 +3393,7 @@ void App::drawMemoView(Surface& s) const {
       chrome::scrollBarSpan(s, static_cast<float>(editTop_) / total, static_cast<float>(editRows()) / total,
                             buttonsTop() + 2, area().w);
     chrome::commandButton(s, lowerLeftButton(16, 130), "Done", true);
-    chrome::commandButton(s, lowerLeftButton(162, 150), "Details…", false);
+    chrome::commandButton(s, lowerLeftButton(162, 150), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false);
     if (kbBelow()) drawKeyboard(s);
     return;
   }
@@ -3025,7 +3401,7 @@ void App::drawMemoView(Surface& s) const {
   if (pages > 1)
     chrome::scrollBarSpan(s, static_cast<float>(viewPage_) / pages, 1.0f / pages, buttonsTop(), area().w);
   chrome::commandButton(s, lowerLeftButton(16, 130), "Done", true);
-  chrome::commandButton(s, lowerLeftButton(162, 150), "Details…", false);
+  chrome::commandButton(s, lowerLeftButton(162, 150), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false);
 }
 
 void App::drawConfirm(Surface& s, const char* title, const char* question, const char* action) const {
@@ -3087,7 +3463,7 @@ ResumeState App::resumeState(uint32_t nowMs) const {
   r.prefsPanel = static_cast<uint8_t>(prefsPanel_);
   r.prefsIndex = screen_ == Screen::Prefs && prefsIndex_;
   r.placeholder = static_cast<uint8_t>(placeholder_);
-  r.memoId = screen_ == Screen::MemoView ? draftId_ : 0;
+  r.memoId = screen_ == Screen::MemoView ? draftId_ : screen_ == Screen::TaskNote ? noteTask_ : 0;
   r.memoPage = static_cast<uint16_t>(viewPage_);
   r.clockMs = clockMs(nowMs);
   return r;
@@ -3140,6 +3516,11 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       screen_ = Screen::Prefs;
       prefsPanel_ = PrefsPanel::Storage;
       prefsIndex_ = false;
+      break;
+    case Screen::Tasks:
+    case Screen::TaskNote:
+      // Where Tasks was left, saved as it went to sleep (as-tasks).
+      openTasksWhereLeft();
       break;
   }
   closesSinceFull_ = 0;
@@ -3221,7 +3602,7 @@ Refresh App::tapStorage(int x, int y) {
     return Refresh::Fast;
   }
   Storage::AppRecords apps[kStoreAppRows];
-  const int napps = storage_ ? std::max(1, storage_->appRecords(apps, kStoreAppRows)) : 1;
+  const int napps = storeAppRows(apps);
   const int top = kStoreRowTop + (napps + 3) * kStoreRowStep + kStoreButtonsGap;
   if (Rect{16, top + 72, kRestartW, 56}.contains(x, y)) {
     overlay_ = Overlay::ConfirmRestart;
@@ -3269,6 +3650,9 @@ Refresh App::startOp(Waiting w) {
     case Waiting::Restore:
       openBusy("Restore", "Restoring…");
       break;
+    case Waiting::Purge:
+      openBusy("Purge", "Taking a snapshot…");
+      break;
     case Waiting::None:
       break;
   }
@@ -3287,6 +3671,7 @@ Refresh App::followOp() {
     case Op::Scanning:
     case Op::Importing:
     case Op::Restoring:
+    case Op::Snapshotting:
       if (overlay_ != Overlay::None) return Refresh::None;
       // A sleep closed the busy alert: it shows again until the end.
       overlay_ = Overlay::Busy;
@@ -3307,7 +3692,7 @@ Refresh App::followOp() {
       if (waiting_ != Waiting::Scan) return Refresh::None;
       waiting_ = Waiting::None;
       if (b->importChanged() + b->importAdded() == 0) {
-        std::string body = "No " + recordsWord(*b, 1) + " on the card differs from this device.";
+        std::string body = "No " + recordsWord(*b, 1, importApp(*b)) + " on the card differs from this device.";
         std::vector<std::pair<std::string, store::Skip>> skipped;
         for (const store::ImportPlan& p : b->plans()) skipped.insert(skipped.end(), p.skipped.begin(), p.skipped.end());
         const std::string sk = skippedSummary(skipped);
@@ -3337,6 +3722,8 @@ Refresh App::followOp() {
 Refresh App::opAlert(const store::Backups& b) {
   const store::Backups::Outcome o = b.outcome();
   const bool restore = lastOp_ == Waiting::List || lastOp_ == Waiting::Restore;
+  const bool purge = lastOp_ == Waiting::Purge;
+  const int app = restore ? storeApp(b) : importApp(b);
   if (screen_ == Screen::Snapshots) {
     screen_ = Screen::Prefs;
     prefsPanel_ = PrefsPanel::Storage;
@@ -3344,7 +3731,23 @@ Refresh App::opAlert(const store::Backups& b) {
     prefsPage_ = kbOpen_ ? 0 : 1;
   }
   storage_->backups()->dismiss();
-  const std::string many = recordsWord(b, 2);
+  const std::string many = recordsWord(b, 2, app);
+  if (purge) {
+    if (!o.ok) {
+      const char* why = std::strcmp(o.failed, "not_ready") == 0 ? "No card is in use, so no snapshot could be taken first. Nothing was deleted."
+                        : std::strcmp(o.failed, "other_device") == 0
+                            ? "This card holds another device's records. Nothing was deleted."
+                            : "No snapshot could be taken first. Nothing was deleted.";
+      log("ui: purge failed=%s", o.failed);
+      return openAlert("Purge", "Not purged", why);
+    }
+    const int n = tasks_.doneCount();
+    purgeDone();
+    char body[96];
+    std::snprintf(body, sizeof(body), "%d done task%s deleted. Snapshot %04u has %s.", n, n == 1 ? "" : "s",
+                  static_cast<unsigned>(o.snapshot), n == 1 ? "it" : "them");
+    return openAlert("Purge", "Purged", body);
+  }
   if (!o.ok) {
     static const struct {
       const char* failed;
@@ -3494,7 +3897,7 @@ void App::drawSnapshots(Surface& s) const {
     s.text(fonts::kMedium26, kSnapshotDateLeft, top, date, kBlack);
     int records = 0;
     for (const auto& a : info.apps) records += a.records;
-    const std::string count = std::to_string(records) + " " + recordsWord(*b, records);
+    const std::string count = std::to_string(records) + " " + recordsWord(*b, records, snapshotApp(*b, info));
     s.textRight(fonts::kMedium26, area().w - kSnapshotCountInset, top, count.c_str(), kBlack);
   }
   chrome::commandButton(s, lowerLeftButton(16, kSnapshotsCancelW), "Cancel", false);

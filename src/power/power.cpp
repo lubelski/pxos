@@ -13,9 +13,10 @@ namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'S', 'L'};
 constexpr uint8_t kVersion = 2;
-// App screens and Preferences panels (ui::App's enums: General, Buttons,
-// Text, Storage, Keyboard, Light), and ui::kAppCount.
-constexpr uint8_t kScreenCount = 5;
+// App screens (ui::ResumeState, 0 to 7) and Preferences panels (ui::App's
+// enums: General, Buttons, Text, Storage, Keyboard, Light), and
+// ui::kAppCount.
+constexpr uint8_t kScreenCount = 8;
 constexpr uint8_t kPanelCount = 6;
 // The panel byte's top bit: Preferences showed its index (ui::ResumeState).
 constexpr uint8_t kPrefsIndexBit = 0x80;
