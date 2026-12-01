@@ -1,8 +1,19 @@
 # x4-pro-organizer
 
-Firmware for the Xteink X4 Pro e-ink device, heading toward a Palm-inspired
-organizer: Calendar, Contacts, Tasks, and Memos. It takes ideas from Palm, but
-it does not aim to run Palm binaries.
+Firmware for the Xteink X4 Pro e-ink device: an organizer that is spiritually
+Palm OS, modernized where it makes sense.
+
+It keeps what made Palm good to use: its layout and proportions, a screen that
+answers a tap, apps that open where you left them, categories, and one
+consistent set of menus and dialogs. It changes what this device calls for:
+pixel fonts drawn for this panel instead of Palm's, a device bar in place of
+Palm's buttons, paging suited to e-paper, a screen that turns, and records kept
+as plain text a computer can read. It does not run Palm software and uses no
+Palm artwork or fonts.
+
+The current plan is the four core organizer apps, Memos, Tasks, Calendar and
+Contacts, with small ones around them. Memos and Tasks are built; Calendar and
+Contacts are not started yet.
 
 The current stage is v0.2, the shell: a Palm-style launcher, the
 configurable device bar and the menus every screen shares, and a
