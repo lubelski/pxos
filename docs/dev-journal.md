@@ -3380,4 +3380,9 @@ can hold Latin-1 now drawn. `text.cpp` measures a character on its first
 byte, offsetAtX never returns the middle of one, and Delete takes a whole
 character.
 
+**Flash.** The six fonts are 65,954 bytes; Inter's glyphs were 363,145.
+The firmware's linker already drops the unused Inter, so the app goes from
+1,247,643 to 951,551 bytes in this change; removing Inter's source after
+it saves little more flash.
+
 Not run: the device. Host tests, the simulator and the firmware build only.
