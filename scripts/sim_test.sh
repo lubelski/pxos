@@ -665,6 +665,26 @@ has_file backups/sd/x4-pro-organizer/backups/0002-2026-11-29/memos.txt 'Shopping
 files_in backups/sd/x4-pro-organizer/memos 12
 count backups/ui-backups-2.log '^ui: snapshot ' 3
 
+# Categories (docs/memos.md, docs/tasks.md): the names on the card, and
+# each record's file naming its category, after a rename and a move.
+rm -rf "$OUT/categories"
+runin categories/mono x4sim ui-categories --flash-dir "$OUT/categories/mono/flash" --card-dir "$OUT/categories/mono/sd"
+runin categories/gray4 x4sim-gray ui-categories --flash-dir "$OUT/categories/gray4/flash" \
+  --card-dir "$OUT/categories/gray4/sd"
+C=categories/mono/sd/x4-pro-organizer
+has_file $C/categories.txt 'x4-pro-organizer categories'
+has_file $C/categories.txt 'memos: Job'
+has_file $C/categories.txt 'memos: Travel'
+has_file $C/categories.txt 'tasks: Work'
+has_file $C/memos/0000000a.txt 'category: Personal'
+has_file $C/tasks/0000000b.txt 'category: Work'
+has_file $C/backups/0001-2026-11-29/categories.txt 'memos: Work'
+has_file $C/backups/0001-2026-11-29/snapshot.txt 'categories: yes'
+# The rename wrote the memo's file again at the same revision.
+count categories/mono/ui-categories.log '^ui: card copy app=memos id=0000000a rev=1 written=1 ' 2
+# The seeds (one write per app), New and Rename.
+count categories/mono/ui-categories.log '^ui: store save app=categories ' 4
+
 # The bench, over serial: nothing of it is left, and the memos are as they
 # were.
 rm -rf "$OUT/bench"

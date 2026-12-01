@@ -448,6 +448,24 @@ void test_categories_turned() {
   prefs.set(prefs.find("tasks"), kTasksPrefCategories, 1);
   r.app.setAppPrefs(prefs);
   renderBoth(r.app, r.t, "turned-categories-tasks-shown");
+  // Fifteen categories: the picker's 18 choices in two columns of 48 px
+  // rows, to fit in 480 px.
+  bool stored;
+  for (char c = 'A'; c < 'A' + 13; ++c) r.app.categories().add(kCatTasks, std::string("Category ") + c, stored);
+  CHECK(r.app.categories().list(kCatTasks).full());
+  CHECK(tapSeen(r, textX + 10, 28) == Refresh::Fast);
+  renderBoth(r.app, r.t, "turned-categories-picker-full");
+  std::vector<std::string> names = {"All"};
+  for (int i = 0; i < 15; ++i) names.push_back(r.app.categories().list(kCatTasks).at(i).name);
+  names.push_back("Unfiled");
+  names.push_back("Edit Categories…");
+  std::vector<const char*> items;
+  for (const std::string& n : names) items.push_back(n.c_str());
+  CHECK(chrome::popupItemHeight(18, {720, 480}) == 48 && chrome::popupColumnRows(18, {720, 480}, 48) == 9);
+  const Rect box = chrome::popupRect(textX - 24, 11 - 21, items.data(), 18, {720, 480}, 48);
+  CHECK(box.y >= 4 && box.bottom() <= 480 - 8 && box.right() <= 720 - 8);
+  CHECK(tapSeen(r, box.x + box.w * 3 / 4, box.y + 6 + 48 * 8 + 24) != Refresh::None);  // Edit Categories…
+  CHECK(r.where().find("overlay=edit_categories") != std::string::npos);
 }
 
 // The category showing is kept with the rest of where the app was left,

@@ -60,11 +60,12 @@ the note, Preferences, turned and the card file.
   or emptied, unless it has a note.
 - **Details…,** under the list once there is a task, opens Task Details for
   the task last tapped, or the first on the page: Priority as five push
-  buttons, the Due date picker, the Note field showing its first line, and
-  OK, Cancel and Delete…. OK keeps the changes, Cancel drops them. The
-  Note field keeps the dialog's changes and opens the note; Done there
-  comes back to Details. There is no Category row: categories come later
-  (owner's decision).
+  buttons, the Due date picker, the Category picker, the Note field
+  showing its first line, and OK, Cancel and Delete…. OK keeps the
+  changes, Cancel drops them. The Note field keeps the dialog's changes
+  and opens the note; Done there comes back to Details. The dialog is 448
+  px tall, its rows 68 px apart, so with the keyboard open it still ends
+  above the keys.
 - **The due pick list** (Palm's): Today, Tomorrow, One week later, No date,
   Choose date…. Choose date… opens Preferences' Set Date dialog, titled
   Due Date, on the task's date or today's; it sets the due date, never the
@@ -82,14 +83,46 @@ the note, Preferences, turned and the card file.
   In a note, Record holds New Task and Delete Note…. Edit's items open
   "Not implemented", as in Memos.
 - **Options** holds Preferences… and About.
-- **The title's picker** shows only "All": there are no categories yet.
+- **The title's picker** shows the category the list shows, All by
+  default ([Categories](#categories)).
+
+## Categories
+
+Tasks has categories as Memos has, with its own list: Personal and Work to
+start, up to 15 of the person's own, All and Unfiled built in. The
+picker, Edit Categories, its name dialog and its questions are Memos'
+([memos.md](memos.md#categories)); the design is page "Categories", rows
+1b, 3 and 4.
+
+| Showing Work | Details' Category | Show Categories |
+|---|---|---|
+| ![](screens/categories-tasks.png) | ![](screens/categories-task-details.png) | ![](screens/categories-tasks-shown.png) |
+
+- **The picker** on the list: All, the categories, Unfiled, Edit
+  Categories…. A category shows only its tasks, under the same headings by
+  due date; a heading with none of them is left out, and a category with
+  no tasks shows an empty list.
+- **New** (or a letter on the list with the keyboard open) makes the task
+  in the category showing; under All, in Unfiled. A description being
+  typed is saved when the picker is tapped, as any tap elsewhere saves it.
+- **Details' Category row,** between Due date and Note: the categories,
+  Unfiled and Edit Categories… (no All). It changes Details' copy; OK
+  applies it. Edit Categories… from there comes back to Details.
+- **Show Categories** (Preferences, Categories: Hidden or Shown): a
+  column of each task's category, 100 px, left of the date column, cut
+  with an ellipsis to fit, gray in Gray4 and black in Mono. It shows under
+  one category too, rather than hide by a rule that needs explaining
+  (decided). Turned, the column costs the description little.
+- **Deleting a category** moves its tasks to Unfiled; merging one moves
+  them into the other. A list showing it follows them.
+- **Where Tasks was left** includes the category showing.
 
 ## Preferences
 
 Options > Preferences… opens Tasks Preferences, built as Memos' is
 ([memos.md](memos.md#preferences)): a picker row per preference, OK and
-Cancel. Kept in NVS as `ap-tasks` (17 bytes) and in each snapshot's
-settings.txt as `tasks-<key>: <choice>`.
+Cancel. Kept in NVS as `ap-tasks` (18 bytes; 17 before Categories) and in
+each snapshot's settings.txt as `tasks-<key>: <choice>`.
 
 | Preference | Choices (default first) | What it does |
 |---|---|---|
@@ -100,14 +133,15 @@ settings.txt as `tasks-<key>: <choice>`.
 | Due dates | Shown, Hidden | The date column. |
 | Priorities | Shown, Hidden | The priority column. |
 | Date done | Not recorded, Recorded | Recorded: the day a task is ticked is kept (`done-on:`) and shown in place of its due date, as Palm's Record Completion Date. |
+| Categories | Hidden, Shown | Shown: each task's category in a column ([Categories](#categories)), as Palm's Show Categories. |
 
 Sorted by priority, a past date has a "!" after it and no date is "–", as
 on Palm. Done tasks At the bottom go under a Done heading there too, so
 the one heading says what they are.
 
-With the keyboard open upright, the seven rows do not fit above the keys,
-so the dialog sits over them. Turned (480 px tall) its rows are 46 px
-apart instead of 72.
+Its eight rows do not fit 72 px apart, so the dialog is compact: rows 46
+px apart upright, and 40 turned (480 px tall). With the keyboard open
+upright, they do not fit above the keys, so the dialog sits over them.
 
 ## On the card: a task as a plain-text file
 
@@ -126,6 +160,7 @@ modified: 2026-11-30T18:03:10
 priority: 3
 due: 2026-12-05
 done: no
+category: Personal
 
 Write thank-you cards
 
@@ -135,9 +170,12 @@ Two for the neighbours, one for the school fair helpers.
 - `priority:` 1 to 5. `due:` year-month-day, left out for none. `done:`
   yes or no. `done-on:` only when the task is done and Date done was
   Recorded when it was ticked.
-- Lines Tasks does not know, such as a `category:` line a later build
-  adds, are kept as they are, after its own: adding one needs no
-  migration.
+- `category:` the category's name, after Tasks' own lines; left out for
+  Unfiled. In flash the task holds the category's number instead
+  (`category-number: 2`), so a rename changes no task
+  ([storage.md](storage.md#categories)).
+- Lines Tasks does not know are kept as they are, after its own: adding
+  one needs no migration.
 - **Import** reads the folder as it reads Memos'. A file of ours with a
   bad value reads it as the default (priority 1, no date, not done). A
   `.txt` with no header becomes a new task: its first line the
@@ -150,10 +188,11 @@ Two for the neighbours, one for the school fair helpers.
 ## Where Tasks was left
 
 Tasks keeps where it was left as Memos does
-([launcher.md](launcher.md#where-each-app-was-left)), in `as-tasks` (30
-bytes): the task whose description or note was open, the cursor's place
-or the note's first line shown, whether it was being typed in, the list's
-page, and whether it was the note. Reopened with the keyboard open, typing
+([launcher.md](launcher.md#where-each-app-was-left)), in `as-tasks` (34
+bytes; 30 before Categories): the task whose description or note was
+open, the cursor's place or the note's first line shown, whether it was
+being typed in, the list's page, whether it was the note, and the
+category the list showed. Reopened with the keyboard open, typing
 resumes at the cursor; with it closed, the list opens on that task's page,
 or the note on its page. A task deleted since opens the list.
 
@@ -174,7 +213,7 @@ tick changes can move (At the bottom, Hidden).
 | `ui: tasks loaded=12 damaged=0 store=ok` | Boot. |
 | `ui: task new page=1/1` | New, Return, or a letter on the list. |
 | `ui: task edit id=0000000a cursor=5` | A description tapped. |
-| `ui: task saved id=0000000a bytes=19 ok=1 why=keyboard text="..."` | Each save: `why` is `return`, `keyboard`, `tap`, `leave`, `sleep`, `tick`, `priority`, `due`, `details`. |
+| `ui: task saved id=0000000a bytes=19 ok=1 why=keyboard text="..."` | Each save: `why` is `return`, `keyboard`, `tap`, `leave`, `sleep`, `tick`, `priority`, `due`, `details`, `picker`. |
 | `ui: task discarded id=new reason=empty why=return` | An empty task thrown away. |
 | `ui: task tick id=0000000a done=1`, `ui: task priority ...`, `ui: task due ... due=2026-12-01` | The row's taps. |
 | `ui: dialog open name=task_details id=...`, `ui: dialog ok name=task_details id=... changed=1` | Details. |
@@ -183,6 +222,8 @@ tick changes can move (At the bottom, Hidden).
 | `ui: task deleted id=... stored=1 count=...` | Delete Task. |
 | `ui: snapshot reason=purge ...`, `ui: tasks purged count=3 stored=1`, `ui: purge failed=not_ready` | Purge. |
 | `ui: app state load app=tasks task=... offset=... typing=... note=... list_page=... result=list` | Opening Tasks. |
+| `ui: category show app=tasks category="Work"` | The picker's choice. |
+| `ui: dialog open name=edit_categories app=tasks count=2`, `ui: category new ...`, `ui: category renamed ...`, `ui: category moved app=tasks from=2 to=0 records=3 stored=1`, `ui: category deleted ...` | Edit Categories ([memos.md](memos.md#categories)). |
 
 ## Where it departs from the design
 
@@ -200,14 +241,15 @@ tick changes can move (At the bottom, Hidden).
   column; their due date is in Details. Design A drew "–" there to tap.
 - **Delete Task…** appears in the Record menu once a task has been tapped,
   rather than asking which task.
-- **The dialog over the keyboard:** Tasks Preferences' seven rows do not
-  fit above the keys, so it covers them; turned, it is compact.
+- **The dialog over the keyboard:** Tasks Preferences' eight rows do not
+  fit above the keys, so it covers them; it is compact upright and turned.
+- **Details' rows** are 68 px apart, where the design's are 72, so the
+  dialog with its Category row still ends above the keys.
 
 ## Limits
 
 - None of this has run on the device. The host tests and the simulator run
   the same code.
-- No categories: the picker shows All, and Details has no Category row.
 - Text is ASCII, as in Memos. No selection, cut, copy, paste or undo.
 - A description typed in place is saved when the typing ends (Return, the
   Keyboard control, a tap elsewhere, leaving, sleep), not on each key. A
@@ -221,6 +263,10 @@ tick changes can move (At the bottom, Hidden).
 
 ## What to try on the device
 
+- Categories: the picker, Work, New (the task under Work, `ui: task saved
+  ...`), Details' Category row, and Preferences > Categories: Shown, upright
+  and turned: whether the gray column reads, and whether it crowds the
+  descriptions. With a card: the task's file has `category: Work`.
 - Launcher > Tasks: the empty list, New, type a few tasks with Return
   between them (`ui: task new`, `ui: task saved ... why=return`), then the
   Keyboard control. Each keypress's refresh in the `ui: shown` lines.

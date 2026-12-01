@@ -513,6 +513,8 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   cats_.add("memos");
   cats_.add("tasks");
   catsStoreOk_ = cats_.load().usable || !categories;
+  formMemos_ = store;
+  formTasks_ = tasks;
   if (store) store->setCardForm(cats_.form(kCatMemos));
   if (tasks) tasks->setCardForm(cats_.form(kCatTasks));
   book_.setOrder(memoSort());
@@ -530,6 +532,11 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   // How the screen is held, from the start: the simulator reads this line
   // to save its screens as the reader sees them (docs/simulator.md).
   this->log("ui: orientation=%s why=boot", orientationLogName(orientation()));
+}
+
+App::~App() {
+  if (formMemos_ && formMemos_->cardForm() == cats_.form(kCatMemos)) formMemos_->setCardForm(nullptr);
+  if (formTasks_ && formTasks_->cardForm() == cats_.form(kCatTasks)) formTasks_->setCardForm(nullptr);
 }
 
 void App::log(const char* fmt, ...) const {
@@ -1615,11 +1622,12 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                       : under == Overlay::MemoDetails ? memoDetailsRect()
                                                       : taskDetailsRect();
   const Size fit = inDialog && dialog.bottom() <= contentBottom() ? Size{area().w, contentBottom()} : area();
-  const int rows = chrome::popupColumnRows(n, fit);
-  const Rect box = chrome::popupRect(0, 0, items, n, fit);
+  popupItemH_ = chrome::popupItemHeight(n, fit);
+  const int rows = chrome::popupColumnRows(n, fit, popupItemH_);
+  const Rect box = chrome::popupRect(0, 0, items, n, fit, popupItemH_);
   const int colW = box.w / ((n + rows - 1) / rows);
-  popupBox_ = chrome::popupRect(anchor.x - 24 - colW * (sel / rows), anchor.y - 21 - 60 * (sel % rows), items, n,
-                                fit);
+  popupBox_ = chrome::popupRect(anchor.x - 24 - colW * (sel / rows), anchor.y - 21 - popupItemH_ * (sel % rows),
+                                items, n, fit, popupItemH_);
   overlay_ = Overlay::Popup;
   static const char* const kKinds[] = {"category",      "auto_sleep",      "button",
                                        "text",          "lowercase",       "bar_slots",       "keyboard_layout",
@@ -2040,7 +2048,7 @@ Refresh App::tapOverlay(int x, int y) {
     case Overlay::Popup: {
       const char* const* items;
       const int n = popupItems(&items);
-      const int i = chrome::popupItemAt(popupBox_, n, x, y);
+      const int i = chrome::popupItemAt(popupBox_, n, x, y, popupItemH_);
       if (i >= 0) return popupChosen(i);
       if (popupDialog() != Overlay::None) {
         // Back to the dialog, which stays open under its list.
@@ -2648,7 +2656,7 @@ void App::drawOverlay(Surface& s) const {
       // A category picker's Edit Categories… sits under a rule.
       const bool cats = popupKind_ == PopupKind::ListCategory || popupKind_ == PopupKind::RecordCategory ||
                         popupKind_ == PopupKind::DetailsCategory;
-      chrome::popupList(s, popupBox_, items, n, popupSelected(), cats ? n - 1 : -1);
+      chrome::popupList(s, popupBox_, items, n, popupSelected(), cats ? n - 1 : -1, popupItemH_);
       return;
     }
     case Overlay::EditCategories:

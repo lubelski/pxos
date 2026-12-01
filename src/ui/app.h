@@ -114,6 +114,11 @@ class App {
       store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr,
       store::Collection* tasks = nullptr, store::Collection* categories = nullptr);
 
+  // Takes its card forms off the collections, which may outlive it.
+  ~App();
+  App(const App&) = delete;
+  App& operator=(const App&) = delete;
+
   // Memos' and Tasks' categories, for the snapshots' categories.txt and
   // the card's (store/backups.h, setCategories).
   store::Categories& categories() { return cats_; }
@@ -767,6 +772,7 @@ class App {
   PopupKind popupKind_ = PopupKind::Category;
   int popupControl_ = 0;  // the Buttons panel's control, or the Text panel's option
   Rect popupBox_ = {0, 0, 0, 0};
+  int popupItemH_ = 60;  // its rows' height (chrome::popupItemHeight)
 
   // Set Time and Set Date, while open.
   int editHour_ = 0, editMinute_ = 0;  // 0..23, 0..59
@@ -875,6 +881,9 @@ class App {
 
   // Categories.
   store::Categories cats_;
+  // The collections given card forms (the App's categories'), or null.
+  store::Collection* formMemos_ = nullptr;
+  store::Collection* formTasks_ = nullptr;
   bool catsStoreOk_ = true;
   // A category picker's choices, as popupItems() last made them.
   mutable std::vector<std::string> catNames_;

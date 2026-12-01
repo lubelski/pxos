@@ -25,6 +25,7 @@ person has seen what they will do and said yes.
 | Eject and Use card | `src/store/card_copy.h` (`eject`, `useCard`) | |
 | The bench | `src/store/bench.h` | The measurement, run over serial. |
 | Memos on it | `src/ui/memos.h` | `MemoBook`, and moving the old memo files in. |
+| Categories | `src/store/categories.h` | Memos' and Tasks' categories, kept in `/store/categories.db`; the card form that names a record's category on the card; categories.txt. |
 | Tasks on it | `src/ui/tasks.h` | `TaskBook`: a task's fields and body, and what Import and Restore make of a task's file (`normaliseTask`, [tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)). |
 | Preferences > Storage | `src/ui/app.cpp` (`drawStorage`, `drawSnapshots`, `followOp`), `src/ui/storage.h` | Each app's records, the card copy's state, the newest snapshot; Import, Restore, Eject and Use card. |
 | The settings file | `src/ui/settings.h` (`settingsText`, `applySettingsText`), `src/ui/app_prefs.h` (`appPrefsText`, `applyAppPrefsText`), `App::settingsFileText()` | The device's settings, then each app's own preferences. |
@@ -45,7 +46,7 @@ A record is what an app gives the store, plus what the store keeps about it:
 | hash | A 64-bit FNV-1a hash of the app's fields and the body, exactly as the card file holds them after its store lines. |
 | created, modified | From the clock chip, seconds since 2000-01-01 in its local time. None when the chip says its time is not good. |
 | title | What lists show. For a memo, its first line. |
-| fields | The app's own `key: value` lines, in its order. Keys are 1 to 32 of `a-z`, `0-9` and `-`; values are one line. Fields the store does not know about are kept as they are. Memos has none yet; Tasks has `priority`, `due`, `done` and `done-on` ([tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)). |
+| fields | The app's own `key: value` lines, in its order. Keys are 1 to 32 of `a-z`, `0-9` and `-`; values are one line. Fields the store does not know about are kept as they are. Memos has `category-number`; Tasks has `priority`, `due`, `done`, `done-on` and `category-number` ([tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)). On the card a category is its name ([Categories](#categories)). |
 | body | The text. |
 
 The store does not know what a memo is. Lists keep the order records were
@@ -64,7 +65,8 @@ does not come from the chip yet.
 Each collection is the file `/store/<app>.db` in the data partition
 (`/store/memos.db` for Memos, `/store/tasks.db` for Tasks, new in the
 build that added Tasks: created at its first save, and nothing else in the
-partition changes). Boot reads one file per app. That is the
+partition changes; `/store/categories.db` for the categories, new in the
+build that added them, written at its first boot). Boot reads one file per app. That is the
 reason for the design: on this device's littlefs, opening many small files
 is what is slow. The storage probe measured 0.8 s to scan 100 files, 15 s
 for 500 and 57 s for 1,000, while listing them alone is fast.
@@ -315,6 +317,7 @@ of its own on the card:
     memos.txt      every memo
     tasks.txt      every task
     settings.txt   Preferences
+    categories.txt every app's categories
     snapshot.txt   written last
 ```
 
@@ -382,12 +385,13 @@ tasks-show: All tasks
 tasks-due-dates: Shown
 tasks-priorities: Shown
 tasks-date-done: Not recorded
+tasks-categories: Hidden
 ```
 
 After the device's settings come each app's own preferences
 (`src/ui/app_prefs.h`), one `<app>-<key>: <choice>` line each, in the
 words its Preferences dialog shows: Memos' Font and Sort by, and Tasks'
-seven ([tasks.md](tasks.md#preferences)). An app's
+eight ([tasks.md](tasks.md#preferences)). An app's
 state (an `Unsaved` spec, such as where Memos was left) is never
 written here. Since the file is part of
 the snapshot's state hash, a change of an app's preferences alone is
@@ -407,11 +411,15 @@ state: 5d02a7c3e1f04b96
 memos: 9 records
 tasks: 12 records
 settings: yes
+categories: yes
 ```
 
 `store` is the id of the store that took it; Restore lists only this
-store's. `state` is a hash of every record's id and content hash and of
-the settings file: two snapshots with the same state hold the same. A
+store's. `state` is a hash of every record's id and content hash (of its
+card file's form, so a category renamed changes it) and of the settings
+and categories files: two snapshots with the same state hold the same.
+`categories: yes` says it holds categories.txt; a snapshot from before
+categories has neither. A
 folder without snapshot.txt is unfinished (a card pulled, or a reset,
 while it was written) and is cleared away by the next snapshot job.
 
@@ -441,6 +449,91 @@ files in a snapshot's folder (their first line), the manifest first, so a
 pruning cut off leaves an unfinished snapshot, never one that looks whole;
 then the folder, if nothing else is in it. A file a person put in a
 snapshot's folder keeps that folder.
+
+## Categories
+
+Memos and Tasks file their records under categories, Palm-style
+([memos.md](memos.md#categories), [tasks.md](tasks.md#categories)). Each
+app has its own list: All and Unfiled built in, up to 15 of a person's
+own, each a name of up to 15 characters and a number that never changes
+and is never given again in that app. Unfiled is 0.
+
+**In flash: a number.** A record holds its category's number as the field
+`category-number: 3`, absent for Unfiled. A rename changes the one list
+and adds no revision to any record. A delete or a merge moves the records
+(one new revision each, in one write). The lists are the collection
+`categories`, the file `/store/categories.db`, in the same format as
+every collection: one record per app, its title the app's name, a field
+`next` (the number the next new category gets), and a body of `<number>:
+<name>` lines. The first load that finds no record for an app seeds it
+with Personal and Work, once: an app whose record is there is never
+seeded again, whatever its list holds, so a seed deleted stays deleted. A
+file that is there but does not read is left as it is: nothing is seeded
+over it, and every edit says "Not saved". A record from before this build
+has no `category-number` and is Unfiled; it is not rewritten.
+
+**On the card: a name.** A record's file names its category, so it reads
+on a computer:
+
+```
+id: 3f9a0c12
+v: 1
+rev: 5
+hash: 7c41e09b2d8a6f13
+created: 2026-11-29T22:32:05
+modified: 2026-12-02T09:14:40
+category: Work
+
+Meeting notes
+```
+
+The line is where the number is among the app's fields: a memo's first,
+after the store's lines; a task's after its own (`done:`). Unfiled has
+none, so a record from before this build has the same file as before.
+The collection's card form (`Collection::setCardForm`,
+`store::CategoryForm`) turns one into the other, and everything that
+writes or reads a card file goes through it: the card copy, snapshots,
+Import's write-back and its comparisons, Restore. The file's `hash:` line
+is the hash of its own fields, the name included, so an unedited file
+still matches it. A category renamed marks its records' copies waiting
+again (`Collection::recopy`, in memory): the card copy rewrites their
+files in the background, at the same revision. A restart before then
+loses the marks, and the boot's full catch-up finds the files' hashes no
+longer the store's and writes them again (`replaced`).
+
+**categories.txt.** The names, every app's, A to Z, in
+`/x4-pro-organizer/categories.txt` and in each snapshot:
+
+```
+x4-pro-organizer categories
+memos: Personal
+memos: Work
+tasks: Personal
+tasks: Work
+```
+
+It is written when the names change and when a card is found, after the
+card's catch-up, only when it does not hold them already (`ui: card
+categories written=1 ...`). It is not read back: the device's names are
+the ones that count, and a change made to it on a computer is written over
+at the next change. A file at its name that does not begin with our first
+line is a person's and is left alone (`foreign=1`).
+
+**Import** maps a file's `category:` name to its number, ignoring case.
+A name the device does not know makes the category when the import runs
+(never while it only reads the card), or, with 15 already, files the
+record Unfiled; Import's summary says so ("New category: Garden.", "1
+filed Unfiled: no room.") and the log names each (`ui: categories
+unfiled app=memos name="Travel" reason=full`). `Unfiled` and `All` are
+Unfiled. A `category-number:` line in a person's file is dropped: numbers
+never come from the card.
+
+**Restore** brings the snapshot's categories back with its records: each
+app's list becomes the snapshot's names, a name the device still has
+(ignoring case) keeping its number, a new one getting a new number, and
+the rest removed; then each record's name finds its number. A snapshot
+from before categories holds no categories.txt: the lists are left as
+they are, and its records, which name none, come back Unfiled.
 
 ## Import changes from card
 
@@ -673,6 +766,11 @@ dates are made up.
 | `ui: import scan app=memos files=13 changed=1 new=1 skipped=1 ms=55` | Import's reading, then one `ui: import skipped app=memos file="photo.jpg" reason=not_txt` per file skipped (`too_large`, `not_text`, `unreadable`, `damaged_header`, `bad_field`, `duplicate`, `empty`). |
 | `ui: import done app=memos changed=1 new=1 unchanged=0 refused=0 skipped=1 stored=1 snapshot=7` | Import applied. `snapshot`: the one holding the memos as they were. |
 | `ui: import adopt app=memos file="shopping.txt" ok=1` | A new file renamed to its memo's name. |
+| `ui: categories load app=memos count=2 next=3 seeded=1 usable=1` | Boot, per app. `seeded=1` only on the first boot of this build. |
+| `ui: category new app=memos number=3 name="Travel" stored=1`, `ui: category renamed ...`, `ui: category deleted ...` | Each change to a list, saved at once. |
+| `ui: category moved app=memos from=2 to=0 records=3 stored=1` | A delete (to 0, Unfiled) or a merge moving records. |
+| `ui: card categories written=1 ok=1 foreign=0 failed=none bytes=98` | categories.txt on the card. |
+| `ui: restore number=7 categories=yes changed=1` | A restore of a snapshot holding categories. |
 | `ui: restore list snapshots=3` | Restore's list read. |
 | `ui: restore number=5 app=memos changed=1 added=1 removed=1 unchanged=6 refused=0 stored=1 snapshot=8` | A restore applied. `added`: memos brought back. |
 | `ui: import failed=not_ready`, `ui: restore failed=read` | The end of one that changed nothing. |

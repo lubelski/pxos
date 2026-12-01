@@ -2840,3 +2840,136 @@ Verified offline on this branch:
 
 Believed, needs the device: that a chevron appearing and disappearing on
 the glass reads as "this closes it" rather than as a flicker.
+
+## 2026-12-01: Record categories in Memos and Tasks (branch `opus/record-categories`)
+
+Goal: Palm-style categories for Memos' and Tasks' records, as designed on
+page "Categories" of the Figma file and decided by the owner on
+2026-12-01, on one model the launcher can use later (launcher categories
+are not built). docs/memos.md, docs/tasks.md and docs/storage.md
+("Categories") say what it does.
+
+**Decision: the number in a field, not in the entry header.** A record
+holds its category as the app field `category-number: 3` (absent for
+Unfiled). Palm kept it in the record's attribute bits, and the store's
+entry has two spare bytes after the title's length, but a field needs no
+change to the store's format, keeps the store free of what a category
+is, and reads as Unfiled in every record from before this build with no
+migration. The key is not `category`, so a number can never be mistaken
+for a name on its way to or from the card.
+
+**Decision: a card form on the collection.** The card shows the name
+(`category: Work`), the store the number. `Collection::setCardForm` takes
+a `CardForm` (`store::CategoryForm`): `toCard` for the card copy,
+snapshots and Import's write-back; `fromCard` (names it knows become
+numbers, nothing else changes) for Import's reading and Restore;
+`resolve` (a name not known made, or Unfiled at the limit) only when the
+import or restore is run, so a person who cancels Import's question
+leaves the categories as they were. The card file's `hash:` line is the
+hash of the card's form, so the card copy's rules (an unedited copy, an
+edited one, one of another revision) hold as they were. A rename marks the
+category's records' copies waiting in memory (`Collection::recopy`); a
+restart before they are written is covered by the boot's full catch-up,
+which finds the old name's hash and writes the file again.
+
+**Decision: the lists in a collection of their own,**
+`/store/categories.db`, one record per app, rather than NVS (they are data,
+not preferences, and grow with the person's names) or the apps' own files
+(they would show up as a memo). It is not copied to the card as records:
+the card gets categories.txt instead. Its record ids come from the
+collection's own sequence, not the chip's random numbers, so the
+simulator's memo and task ids are as its scenarios expect.
+
+**Decision: numbers are never given again in an app** (a `next` counter
+in the record), so a number left in a record by a write that did not reach
+flash can never come to mean another category.
+
+**Decision (the brief's reading, carried out): New and Rename open a name
+dialog,** a field, OK and Cancel, the keyboard below it, closed again with
+it. New starts with a capital (shift on). Return is OK. Beyond the brief,
+and mine: New with a name that exists, or All or Unfiled, shows an alert
+and goes back to the name, as Rename onto All or Unfiled does; a merge's
+Cancel goes back to Edit Categories with nothing changed; the keyboard
+closes for a question that goes back to Edit Categories (Delete, Merge,
+the limit) and stays for a name to change.
+
+**Decision: whatever showed a category follows its records.** A list
+showing a category deleted shows Unfiled; one merged, the category it
+merged into. The design does not say; All was the other choice, and
+would leave the person somewhere they did not go.
+
+**Decision: Edit Categories' first line chosen** is the category showing
+(or the memo's, or Details'), else the first, so Rename and Delete… are
+never dead buttons. The list shows seven lines upright, six turned, and
+pages with Up and Down and its arrows.
+
+**Decision: Edit Categories… is in Details' pickers and the memo's own,**
+as the design draws them; from Details it comes back to Details.
+
+**Change: a popup list of 18 choices turned** (15 categories, All, Unfiled
+and Edit Categories…) has 48 px rows in its two columns, where two columns
+of 60 px rows would run off a 480 px area (`chrome::popupItemHeight`).
+Every list that fitted before is as it was.
+
+**Change: Tasks Preferences has eight rows** (Categories: Hidden or
+Shown), which do not fit 72 px apart in 708 px: the dialog is compact
+upright too, rows 46 px apart, and turned they close to 40 px. The
+`tasks-*` lines in settings.txt gain `tasks-categories`.
+
+**Change: Task Details is 448 px tall,** its rows 68 px apart, so with
+the Category row it still ends above the keyboard (it would have been 4
+px into it at 72).
+
+**Change: a memo's save keeps its fields.** `MemoBook::save` stored no
+fields; a field a file brought in by Import was dropped at the memo's next
+save. It now keeps them, setting only the category.
+
+**Change: memo numbering.** A memo is numbered among the list's memos;
+one moved out of the list from inside it (its picker, Details) among its
+new category's.
+
+**Stored formats.** Nothing existing is rewritten; existing memos and
+tasks load as they are and read as Unfiled.
+
+- New in flash: `/store/categories.db` (the collection format, unchanged),
+  written at the first boot of this build with Personal and Work for
+  Memos and Tasks.
+- Memo and task records gain the optional field `category-number`, only
+  when a record is put in a category.
+- NVS: `ap-tasks` 17 to 18 bytes (Categories added at the end, same
+  version), `as-memos` 26 to 30 and `as-tasks` 30 to 34 bytes (the
+  category showing, added at the end). Older records load with the new
+  value at its default (Hidden, All).
+- Card: record files gain `category: <name>` for a record not Unfiled;
+  `/x4-pro-organizer/categories.txt` is new; each snapshot gains
+  categories.txt and the manifest line `categories: yes`, and settings.txt
+  `tasks-categories`. The store's state hash covers the categories, so the
+  first boot of this build takes a new snapshot.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New:
+  `test_categories` (the model, seeding once and not after a seed is
+  deleted, the limit, names, the card form both ways, a rename rewriting
+  card files at the same revision with nothing written to the memos'
+  file, categories.txt and a foreign one left alone, snapshots, Import
+  with known, unknown and over-limit names, Restore with categories, and a
+  store and a snapshot from before categories), and in `test_ui`
+  (`test/host/test_ui_categories.h`) the pickers' order, filtering, New
+  under All and under a category, the name dialog's empty and long names,
+  a name taken, rename, merge, delete with records, the limit, Memo
+  Details, Task Details, the memo's own picker, Show Categories, 15
+  categories turned, reopening with a category showing through Home and a
+  deep sleep, and Import's summary; renders upright and turned in Mono and
+  Gray4.
+- `./scripts/sim_test.sh`: every case passes. New `ui-categories` in Mono
+  and Gray4 with a card: categories.txt, the memo's and the task's files
+  naming their categories, the rename's file written again at the same
+  revision.
+- No device access was performed.
+
+Believed, needs the device: whether the name dialog over the keys and the
+picker's lists read well and are quick on the glass; whether the gray
+category column reads in Gray4 and in Mono (black there); how long a
+delete or merge of a large category takes (one write of every record
+moved).
