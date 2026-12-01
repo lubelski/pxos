@@ -131,16 +131,10 @@ struct TaskRig : MemoRig {
   TestStore* st;
   explicit TaskRig(TestStore* s, Storage* storage = nullptr, const Settings& settings = onMonday())
       : MemoRig(settings, s, storage), st(s) {}
-  // From the launcher. With the keyboard open its pages hold 12: a T
-  // jumps to Tasks' page, where it is the seventh.
+  // From the launcher, where Tasks is the fifth app, on the first page
+  // with the keyboard open or not.
   void openTasks() {
-    if (where().find(" kb=") != std::string::npos) {
-      const KeyAt k = keyOf('t');
-      tap(k.x, k.y);
-      tap(kCell(2), kRow(1));
-    } else {
-      tap(kCell(2), kRow(4));
-    }
+    tap(kCell(0), kRow(1));
     after();
   }
 };
@@ -615,7 +609,7 @@ void test_tasks_preferences() {
   seedTasks(st, designTasks());
   r.openTasks();
   r.tap(kBarMenu, kBarY);
-  r.tap(330, 30);  // Options
+  r.tap(200, 30);  // Options
   CHECK(logged("ui: menu open title=Options"));
   r.tap(330, 90);  // Preferences…
   CHECK(r.at("screen=tasks page=1/3 overlay=app_prefs"));
@@ -650,7 +644,7 @@ void test_tasks_preferences() {
   // dialog sits over the keys. Turned, it is compact.
   r.tap(kBarKeyboard, kBarY);
   r.tap(kBarMenu, kBarY);
-  r.tap(330, 30);
+  r.tap(200, 30);
   r.tap(330, 90);
   CHECK(r.at("screen=tasks page=1/") && logged("ui: dialog open name=app_prefs app=tasks"));
   renderBoth(r.app, r.t, "tasks-prefs-keyboard");
@@ -662,7 +656,7 @@ void test_tasks_preferences() {
   CHECK(t.tap(kBarTime, kBarY) == Refresh::Full);  // Rotation
   tapSeen(t, 760, 432);                             // slot 1, Menu, at the bottom turned
   CHECK(t.at("screen=tasks page=1/") && t.where().find("overlay=menu") != std::string::npos);
-  tapSeen(t, 338, 26);
+  tapSeen(t, 200, 26);
   CHECK(tapSeen(t, 338, 54 + 6 + 30) == Refresh::Fast);
   CHECK(t.where().find("overlay=app_prefs held=right_edge_up") != std::string::npos);
   // Eight rows in 480 px: compact at 40 px apart, 468 px tall from y 6,

@@ -1,8 +1,10 @@
-// Categories in Memos and Tasks: the title row's picker, filtering, Edit
-// Categories and its name dialog, questions and alerts, a memo's own
-// picker, and Memo Details. The model is store/categories.h; the lists'
-// filters are in memos.h and tasks.h. docs/memos.md and docs/tasks.md say
-// it for people; the design is page "Categories" of the Figma file.
+// Categories in Memos, Tasks and the launcher: the title row's picker,
+// filtering, Edit Categories and its name dialog, questions and alerts, a
+// memo's own picker, Memo Details, and the launcher's App > Category…. The
+// model is store/categories.h; the lists' filters are in memos.h and
+// tasks.h, the launcher's in app.cpp. docs/memos.md, docs/tasks.md and
+// docs/launcher.md say it for people; the design is page "Categories" of
+// the Figma file.
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -76,15 +78,23 @@ std::string logName(const std::string& n) {
 
 // --- Which app, and what the list shows -------------------------------------------------
 
-int App::catApp() const { return screen_ == Screen::Tasks || screen_ == Screen::TaskNote ? kCatTasks : kCatMemos; }
+int App::catApp() const {
+  if (screen_ == Screen::Launcher) return kCatLauncher;
+  return screen_ == Screen::Tasks || screen_ == Screen::TaskNote ? kCatTasks : kCatMemos;
+}
 
-uint32_t App::showing(int app) const { return app == kCatTasks ? tasksShowing_ : book_.filter(); }
+uint32_t App::showing(int app) const {
+  if (app == kCatLauncher) return launcherShowing_;
+  return app == kCatTasks ? tasksShowing_ : book_.filter();
+}
 
 void App::setShowing(int app, uint32_t category) {
   // A category gone (deleted, or not restored) shows All.
   if (category != kAllCategories && category != store::kUnfiled && !cats_.list(app).holds(category))
     category = kAllCategories;
-  if (app == kCatTasks) {
+  if (app == kCatLauncher) {
+    launcherShowing_ = category;
+  } else if (app == kCatTasks) {
     tasksShowing_ = category;
   } else {
     book_.setFilter(category);
@@ -98,6 +108,7 @@ bool App::titlePickerTaps() const {
 
 std::string App::titlePickerValue() const {
   switch (screen_) {
+    case Screen::Launcher:
     case Screen::Memos:
     case Screen::Tasks: {
       const uint32_t c = showing(catApp());
@@ -107,7 +118,7 @@ std::string App::titlePickerValue() const {
       // Inside a memo, the memo's own category (design row 3).
       return catList().nameOf(draftCategory_);
     default:
-      return store::kAllName;  // the launcher's, as before
+      return store::kAllName;
   }
 }
 
@@ -115,6 +126,7 @@ Refresh App::tapTitlePicker() {
   const std::string value = titlePickerValue();
   const Rect anchor = {area().w - 15 - Surface::textWidth(fonts::kSemiBold28, value.c_str()), 11, 0, 0};
   switch (screen_) {
+    case Screen::Launcher:
     case Screen::Memos:
       return openPopup(PopupKind::ListCategory, 0, anchor);
     case Screen::Tasks:
@@ -125,7 +137,7 @@ Refresh App::tapTitlePicker() {
     case Screen::MemoView:
       return openPopup(PopupKind::RecordCategory, 0, anchor);
     default:
-      return openPopup(PopupKind::Category, 0, anchor);
+      return Refresh::None;
   }
 }
 
@@ -160,6 +172,10 @@ Refresh App::categoryChosen(int index) {
   switch (popupKind_) {
     case PopupKind::ListCategory:
       // The list shows that category, from its first page.
+      if (app == kCatLauncher) {
+        showLauncherCategory(v, "picker");
+        break;
+      }
       setShowing(app, v);
       if (app == kCatTasks) {
         tasksPage_ = 0;
@@ -183,6 +199,12 @@ Refresh App::categoryChosen(int index) {
       }
       break;
     }
+    case PopupKind::AppCategory:
+      // Into the dialog's copy for the row's app; OK applies it.
+      appCatDraft_[static_cast<size_t>(appCatRow_)] = v;
+      log("ui: app category row=%d category=\"%s\"", appCatRow_, logName(name).c_str());
+      overlay_ = under;
+      return Refresh::Fast;
     case PopupKind::DetailsCategory:
       // Into the dialog's copy; OK applies it.
       if (app == kCatTasks) {
@@ -207,6 +229,7 @@ Refresh App::openEditCategories(Overlay back) {
   const store::CategoryList& l = catList();
   const uint32_t held = back == Overlay::TaskDetails   ? detailsDraft_.category
                         : back == Overlay::MemoDetails ? memoDetailsCat_
+                        : back == Overlay::AppCategory ? appCatDraft_[static_cast<size_t>(appCatRow_)]
                         : screen_ == Screen::MemoView  ? draftCategory_
                                                        : showing(catApp());
   catSel_ = l.holds(held) ? held : l.count() > 0 ? l.at(0).number : 0;
@@ -497,11 +520,14 @@ Refresh App::askCategory(CatAsk what) {
   return Refresh::Fast;
 }
 
-int App::recordsIn(int app, uint32_t n) const { return app == kCatTasks ? tasks_.countIn(n) : book_.countIn(n); }
+int App::recordsIn(int app, uint32_t n) const {
+  if (app == kCatLauncher) return launcherAppsIn(n);
+  return app == kCatTasks ? tasks_.countIn(n) : book_.countIn(n);
+}
 
 std::string App::recordsText(int app, int n) const {
-  const char* one = app == kCatTasks ? "task" : "memo";
-  const char* many = app == kCatTasks ? "tasks" : "memos";
+  const char* one = app == kCatLauncher ? "app" : app == kCatTasks ? "task" : "memo";
+  const char* many = app == kCatLauncher ? "apps" : app == kCatTasks ? "tasks" : "memos";
   return std::to_string(n) + " " + (n == 1 ? one : many);
 }
 
@@ -512,7 +538,9 @@ std::string App::catAskText() const {
     case CatAsk::Delete: {
       const std::string name = l.nameOf(catFrom_);
       const int n = recordsIn(app, catFrom_);
-      if (n == 0) return "Delete " + name + "? It holds no " + (app == kCatTasks ? "tasks." : "memos.");
+      if (n == 0)
+        return "Delete " + name + "? It holds no " +
+               (app == kCatLauncher ? "apps." : app == kCatTasks ? "tasks." : "memos.");
       return "Delete " + name + "? Its " + recordsText(app, n) + (n == 1 ? " moves" : " move") + " to Unfiled.";
     }
     case CatAsk::Merge: {
@@ -612,14 +640,23 @@ void App::drawCategoryQuestion(Surface& s) const {
 
 bool App::moveAndDrop(int app, uint32_t from, uint32_t to) {
   bool moved = true, dropped = true;
-  const int n = app == kCatTasks ? tasks_.moveCategory(from, to, moved) : book_.moveCategory(from, to, moved);
+  const int n = app == kCatLauncher ? cats_.moveMembers(app, from, to, moved)
+                : app == kCatTasks  ? tasks_.moveCategory(from, to, moved)
+                                    : book_.moveCategory(from, to, moved);
   cats_.remove(app, from, dropped);
   log("ui: category moved app=%s from=%u to=%u records=%d stored=%d", cats_.appName(app),
       static_cast<unsigned>(from), static_cast<unsigned>(to), n, moved ? 1 : 0);
   // Whatever showed or held `from` follows it: the list, the memo on
   // screen, a description being typed, Details' copies.
-  if (showing(app) == from) setShowing(app, to);
-  if (app == kCatTasks) {
+  const bool followed = showing(app) == from;
+  if (followed) setShowing(app, to);
+  if (app == kCatLauncher) {
+    // The category shown is kept (as-launcher); App > Category…'s copy
+    // follows too.
+    if (followed) showLauncherCategory(to, "moved");
+    for (uint32_t& c : appCatDraft_)
+      if (c == from) c = to;
+  } else if (app == kCatTasks) {
     if (taskEdit_.category == from) taskEdit_.category = to;
     if (detailsDraft_.category == from) detailsDraft_.category = to;
     tasksPage_ = std::min(tasksPage_, taskPages() - 1);
@@ -632,11 +669,179 @@ bool App::moveAndDrop(int app, uint32_t from, uint32_t to) {
 }
 
 void App::recopyCategory(int app, uint32_t n) {
+  // The launcher's apps are not records: categories.txt, written again at
+  // any change, names their categories.
+  if (app == kCatLauncher) return;
   if (app == kCatTasks) {
     tasks_.recopyCategory(n);
   } else {
     book_.recopyCategory(n);
   }
+}
+
+// --- App > Category… --------------------------------------------------------------------------
+//
+// Design page "Categories", rows 6c and R2-6c (Proposal A): a dialog titled
+// Category listing every app A to Z, each with its own picker of the
+// launcher's categories (Unfiled, then Edit Categories…, no All), and OK
+// and Cancel. Rows 64 px apart, the first 68 px down; the name at 24 px in,
+// the picker's chevron at 242. The dialog grows a row per app, its bottom
+// at y 694 upright (8 px above the keyboard's rule when it is open), and
+// stops growing when it would reach y 22: then it pages, eight apps a page
+// upright and five turned, with the launcher's scroll bar inside its right
+// edge showing where the page is. Up, Down, the side buttons and the
+// scroll bar's arrows turn a page. Choices are kept across pages; OK
+// applies them all, Cancel drops them all.
+
+namespace {
+constexpr int kAppCatFirstRow = 68, kAppCatPitch = 64;
+constexpr int kAppCatNameX = 24, kAppCatChevronX = 242, kAppCatValueX = 272;
+constexpr int kAppCatBottom = 694, kAppCatTop = 22;
+// Under the rows: a gap, the buttons and the space below them; turned,
+// where the screen is short, 4 px and 8 px (R2-6c's turned frame).
+constexpr int kAppCatChrome = kAppCatFirstRow + 12 + 56 + 24;
+constexpr int kAppCatCompactChrome = kAppCatFirstRow + 4 + 56 + 8;
+// The scroll bar's middle, from the dialog's right edge.
+constexpr int kAppCatBarInset = 20;
+}  // namespace
+
+// The height the dialog may take, and whether its parts are compact.
+int App::appCatRows() const {
+  const int n = static_cast<int>(launcherApps_->size());
+  const int room = turned(orientation()) ? area().h - 16 : (kbBelow() ? kbRuleY() - 8 : kAppCatBottom) - kAppCatTop;
+  const int full = (room - kAppCatChrome) / kAppCatPitch;
+  if (n <= full) return std::max(1, n);
+  const int compact = (room - kAppCatCompactChrome) / kAppCatPitch;
+  return std::max(1, std::max(full, compact));
+}
+
+int App::appCatPages() const {
+  const int n = static_cast<int>(launcherApps_->size()), rows = appCatRows();
+  return std::max(1, (n + rows - 1) / rows);
+}
+
+Rect App::appCatRect() const {
+  const int rows = appCatRows();
+  const int room = turned(orientation()) ? area().h - 16 : (kbBelow() ? kbRuleY() - 8 : kAppCatBottom) - kAppCatTop;
+  const int full = kAppCatChrome + rows * kAppCatPitch;
+  const int h = full <= room ? full : kAppCatCompactChrome + rows * kAppCatPitch;
+  const int x = (area().w - kCatDialogW) / 2;
+  if (turned(orientation())) return {x, 8 + (room - h) / 2, kCatDialogW, h};
+  const int bottom = kbBelow() ? kbRuleY() - 8 : kAppCatBottom;
+  return {x, bottom - h, kCatDialogW, h};
+}
+
+Rect App::appCatRow(int k) const {
+  const Rect r = appCatRect();
+  const int right = appCatPages() > 1 ? r.right() - kAppCatBarInset - 16 : r.right() - 8;
+  return {r.x + 8, r.y + kAppCatFirstRow - 16 + k * kAppCatPitch, right - r.x - 8, kAppCatPitch};
+}
+
+Rect App::appCatPicker(int k) const {
+  const Rect row = appCatRow(k);
+  const int x = appCatRect().x + kAppCatChevronX - 12;
+  return {x, row.y, row.right() - x, row.h};
+}
+
+Rect App::appCatButton(int i) const {
+  const Rect r = appCatRect();
+  const int top = r.y + kAppCatFirstRow + appCatRows() * kAppCatPitch + (r.h < kAppCatChrome + appCatRows() * kAppCatPitch ? 4 : 12);
+  return {r.x + 16 + i * 156, top, 140, 56};
+}
+
+// The scroll bar's span: from the first row's top to the last row's bottom.
+Rect App::appCatArrow(bool up) const {
+  const Rect r = appCatRect();
+  const int top = r.y + kAppCatFirstRow - 18, bottom = r.y + kAppCatFirstRow + appCatRows() * kAppCatPitch - 6;
+  return chrome::scrollArrowIn(up, top, bottom, r.right() - kAppCatBarInset);
+}
+
+Refresh App::openAppCategory() {
+  const int n = static_cast<int>(launcherApps_->size());
+  appCatDraft_.assign(static_cast<size_t>(n), store::kUnfiled);
+  for (int i = 0; i < n; ++i) appCatDraft_[static_cast<size_t>(i)] = launcherAppCategory(i);
+  appCatPage_ = 0;
+  appCatRow_ = 0;
+  overlay_ = Overlay::AppCategory;
+  log("ui: dialog open name=app_category apps=%d rows=%d pages=%d", n, appCatRows(), appCatPages());
+  return Refresh::Fast;
+}
+
+Refresh App::appCatPage(int delta) {
+  const int next = std::max(0, std::min(appCatPages() - 1, appCatPage_ + delta));
+  if (next == appCatPage_) return Refresh::None;
+  appCatPage_ = next;
+  log("ui: app category page=%d/%d", appCatPage_ + 1, appCatPages());
+  return Refresh::Fast;
+}
+
+Refresh App::tapAppCategory(int x, int y) {
+  const int n = static_cast<int>(launcherApps_->size()), rows = appCatRows();
+  if (appCatPages() > 1) {
+    if (appCatArrow(true).contains(x, y)) return appCatPage(-1);
+    if (appCatArrow(false).contains(x, y)) return appCatPage(+1);
+  }
+  for (int k = 0; k < rows; ++k) {
+    const int i = appCatPage_ * rows + k;
+    if (i >= n) break;
+    if (!appCatRow(k).contains(x, y)) continue;
+    appCatRow_ = i;
+    const Rect row = appCatRow(k);
+    return openPopup(PopupKind::AppCategory, i, {appCatRect().x + kAppCatValueX, row.y + 16, 0, 0});
+  }
+  if (appCatButton(0).contains(x, y)) {
+    std::vector<std::pair<std::string, uint32_t>> members;
+    int changed = 0;
+    for (int i = 0; i < n; ++i) {
+      const uint32_t c = appCatDraft_[static_cast<size_t>(i)];
+      changed += c != launcherAppCategory(i) ? 1 : 0;
+      members.push_back({(*launcherApps_)[static_cast<size_t>(i)].key, c});
+    }
+    bool stored = true;
+    cats_.setMembers(kCatLauncher, members, stored);
+    log("ui: dialog ok name=app_category changed=%d stored=%d", changed, stored ? 1 : 0);
+    // The launcher stays on the category it showed, from its first page
+    // when what it shows changed.
+    if (changed) launcherPage_ = 0;
+    if (!stored && catsStoreOk_) {
+      openAlert("Category", "Not saved", "The store is full or not available.");
+      return closeRefresh();
+    }
+    return closeOverlay("ok");
+  }
+  if (appCatButton(1).contains(x, y)) {
+    log("ui: dialog cancel name=app_category");
+    return closeOverlay("cancel");
+  }
+  return Refresh::None;  // modal
+}
+
+void App::drawAppCategory(Surface& s) const {
+  const Rect r = appCatRect();
+  chrome::dialogFrame(s, r, "Category");
+  const int n = static_cast<int>(launcherApps_->size()), rows = appCatRows();
+  const store::CategoryList& l = cats_.list(kCatLauncher);
+  const bool arrows = appCatPages() > 1;
+  for (int k = 0; k < rows; ++k) {
+    const int i = appCatPage_ * rows + k;
+    if (i >= n) break;
+    const Rect row = appCatRow(k);
+    const int top = row.y + 16;
+    const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(i)];
+    const std::string name = fitText(fonts::kMedium26, a.title, kAppCatChevronX - kAppCatNameX - 16);
+    s.text(fonts::kMedium26, r.x + kAppCatNameX, top, name.c_str(), kBlack);
+    chrome::chevronDown(s, r.x + kAppCatChevronX, top + 13);
+    const std::string value = fitText(fonts::kMedium26, l.nameOf(appCatDraft_[static_cast<size_t>(i)]),
+                                      row.right() - (r.x + kAppCatValueX) - 8);
+    s.text(fonts::kMedium26, r.x + kAppCatValueX, top, value.c_str(), kBlack);
+  }
+  if (arrows) {
+    // The launcher's scroll bar, inside the dialog's right edge.
+    const int top = r.y + kAppCatFirstRow - 18, bottom = r.y + kAppCatFirstRow + rows * kAppCatPitch - 6;
+    chrome::scrollBarIn(s, appCatPage_, appCatPages(), top, bottom, r.right() - kAppCatBarInset);
+  }
+  chrome::commandButton(s, appCatButton(0), "OK", true);
+  chrome::commandButton(s, appCatButton(1), "Cancel", false);
 }
 
 // --- Memo Details ---------------------------------------------------------------------------

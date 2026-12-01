@@ -10,16 +10,31 @@
 
 namespace ui {
 
+// The organizer's apps. Each keeps the number it had when the launcher also
+// showed 17 placeholder apps (Calendar 1, Card Game 2, Contacts 4,
+// Converter 5, Expense 6, Files 7, Journal 8, Mail 9, Notes 11, Puzzle 13,
+// Reader 14, Security 15, Sketch 16, Sync 17, Units 20, Weather 21, World
+// Clock 22), which went on 2026-12-01: those numbers are never given
+// again. A sleep record from before then may hold one, as its retired
+// placeholder byte (resume.h), and is read safely.
 enum class AppId : uint8_t {
-  Calc, Calendar, CardGame, Clock, Contacts, Converter, Expense, Files, Journal, Mail, Memos, Notes,
-  Prefs, Puzzle, Reader, Security, Sketch, Sync, Tasks, Timer, Units, Weather, WorldClock,
+  Calc = 0, Clock = 3, Memos = 10, Prefs = 12, Tasks = 18, Timer = 19,
 };
-constexpr int kAppCount = 23;
-const char* appName(AppId id);  // the launcher label, "World Clock"
+// The apps, A to Z by their labels: the launcher's order.
+constexpr AppId kApps[] = {AppId::Calc, AppId::Clock, AppId::Memos, AppId::Prefs, AppId::Tasks, AppId::Timer};
+constexpr int kAppCount = sizeof(kApps) / sizeof(kApps[0]);
+// The numbers AppId has ever used (0 to 22): a stored number at or past
+// this is damage, not a retired app.
+constexpr int kAppNumbersUsed = 23;
+const char* appName(AppId id);   // the launcher label, "Prefs"
+const char* appTitle(AppId id);  // the whole name, "Preferences"
+// The app's short name in stored text ("calc", "prefs"): the launcher's
+// categories keep each app's category under it (app-calc).
+const char* appKey(AppId id);
 
 // Draws an app's icon in black, in the launcher cell whose top-left corner is
-// (cellX, cellY). `now` gives the Calendar icon its day.
-void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now);
+// (cellX, cellY).
+void drawAppIcon(Surface& s, AppId id, int cellX, int cellY);
 
 // A direction on the screen as the reader sees it.
 enum class Arrow : uint8_t { Up, Down, Left, Right };

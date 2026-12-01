@@ -63,8 +63,6 @@ const Spec kUiSpecs[] = {
     {"kMedium26", "Inter-Medium.ttf", 26, nullptr, Raster::Standard,
      "\u00d7\u00f7\u2212"},  // list rows, field values; Calc's Recent Calculations
     {"kRegular20", "Inter-Regular.ttf", 20, nullptr},       // alert body
-    {"kBold23Digits", "Inter-Bold.ttf", 23, "0123456789"},  // Calendar icon day
-    {"kBold29Dollar", "Inter-Bold.ttf", 29, "$"},           // Expense icon
     {"kBold120Digits", "Inter-Bold.ttf", 120, "0123456789:"},  // Set Time digits
     {"kBold48", "Inter-Bold.ttf", 48,
      "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.\u2212"},  // Set Date fields, Calc's display

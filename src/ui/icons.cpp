@@ -40,15 +40,44 @@ struct Pen {
 }  // namespace
 
 const char* appName(AppId id) {
-  static const char* const kNames[kAppCount] = {
-      "Calc",   "Calendar", "Card Game", "Clock",  "Contacts", "Converter", "Expense", "Files",
-      "Journal", "Mail",    "Memos",     "Notes",  "Prefs",    "Puzzle",    "Reader",  "Security",
-      "Sketch", "Sync",     "Tasks",     "Timer",  "Units",    "Weather",   "World Clock",
-  };
-  return kNames[static_cast<int>(id)];
+  switch (id) {
+    case AppId::Calc:
+      return "Calc";
+    case AppId::Clock:
+      return "Clock";
+    case AppId::Memos:
+      return "Memos";
+    case AppId::Prefs:
+      return "Prefs";
+    case AppId::Tasks:
+      return "Tasks";
+    case AppId::Timer:
+      return "Timer";
+  }
+  return "";
 }
 
-void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now) {
+const char* appTitle(AppId id) { return id == AppId::Prefs ? "Preferences" : appName(id); }
+
+const char* appKey(AppId id) {
+  switch (id) {
+    case AppId::Calc:
+      return "calc";
+    case AppId::Clock:
+      return "clock";
+    case AppId::Memos:
+      return "memos";
+    case AppId::Prefs:
+      return "prefs";
+    case AppId::Tasks:
+      return "tasks";
+    case AppId::Timer:
+      return "timer";
+  }
+  return "";
+}
+
+void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
   const Pen p{s, static_cast<float>(cellX), static_cast<float>(cellY)};
   switch (id) {
     case AppId::Calc:
@@ -57,50 +86,9 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now
       for (float y : {44.94f, 57.31f})
         for (float x : {41.53f, 52.88f, 64.22f}) p.frr(x, y, 8.25f, 8.25f, 1.03f);
       break;
-    case AppId::Calendar: {
-      p.rr(30.19f, 24.31f, 53.63f, 49.5f, 6.19f);
-      s.fillRoundRect(cellX + 30.19f, cellY + 24.31f, 53.63f, 14.44f, {6.19f, 6.19f, 0, 0}, kBlack);
-      p.frr(42.56f, 18.13f, 5.16f, 12.38f, 0);
-      p.frr(66.28f, 18.13f, 5.16f, 12.38f, 0);
-      char day[4];
-      std::snprintf(day, sizeof(day), "%d", now.day);
-      s.textCentered(fonts::kBold23Digits, cellX + 30, 54, cellY + 43, day, kBlack);
-      break;
-    }
-    case AppId::CardGame:
-      p.rr(30.19f, 26.38f, 30.94f, 45.38f, 5.16f);
-      p.frr(50.81f, 20.19f, 30.94f, 45.38f, 5.16f, kWhite);
-      p.rr(50.81f, 20.19f, 30.94f, 45.38f, 5.16f);
-      break;
     case AppId::Clock:
       p.ring(30.19f, 20.19f, 53.63f, 53.63f);
       p.path({57, 30.5f, 57, 47, 68.34f, 54.22f});
-      break;
-    case AppId::Contacts:
-      p.ring(44.63f, 20.19f, 24.75f, 24.75f);
-      p.rr(32.25f, 51.13f, 49.5f, 22.69f, 11.34f);
-      break;
-    case AppId::Converter:
-      p.path({34.31f, 36.69f, 75.56f, 36.69f});
-      p.path({67.31f, 28.44f, 75.56f, 36.69f, 67.31f, 44.94f});
-      p.path({38.44f, 59.38f, 79.69f, 59.38f});
-      p.path({46.69f, 51.13f, 38.44f, 59.38f, 46.69f, 67.63f});
-      break;
-    case AppId::Expense:
-      p.rr(30.19f, 24.31f, 53.63f, 45.38f, 6.19f);
-      s.textCentered(fonts::kBold29Dollar, cellX + 30, 54, cellY + 31, "$", kBlack);
-      break;
-    case AppId::Files:
-      p.rr(28.13f, 28.44f, 57.75f, 41.25f, 5.16f);
-      p.frr(28.13f, 22.25f, 22.69f, 10.31f, 3.09f);
-      break;
-    case AppId::Journal:
-      p.rr(34.31f, 18.13f, 45.38f, 57.75f, 4.13f);
-      p.frr(40.5f, 18.13f, 6.19f, 57.75f, 0);
-      break;
-    case AppId::Mail:
-      p.rr(28.13f, 28.44f, 57.75f, 39.19f, 4.13f);
-      p.path({30.19f, 32.56f, 57, 51.12f, 83.81f, 32.56f});
       break;
     case AppId::Memos:
       p.rr(34.31f, 18.13f, 45.38f, 57.75f, 4.13f);
@@ -108,38 +96,11 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now
       p.path({43.59f, 47, 70.4f, 47});
       p.path({43.59f, 59.38f, 61.12f, 59.38f});
       break;
-    case AppId::Notes:
-      p.rr(30.19f, 20.19f, 45.38f, 53.63f, 4.13f);
-      p.path({54.94f, 65.57f, 83.81f, 34.63f});
-      break;
     case AppId::Prefs:
       for (float x : {40.5f, 57.0f, 73.5f}) p.path({x, 22.25f, x, 71.75f});
       p.dot(33.28f, 48.03f, 14.44f, 14.44f);
       p.dot(49.78f, 25.34f, 14.44f, 14.44f);
       p.dot(66.28f, 54.22f, 14.44f, 14.44f);
-      break;
-    case AppId::Puzzle:
-      p.rr(32.25f, 22.25f, 22.69f, 22.69f, 3.09f);
-      p.rr(59.06f, 22.25f, 22.69f, 22.69f, 3.09f);
-      p.rr(32.25f, 49.06f, 22.69f, 22.69f, 3.09f);
-      p.frr(59.06f, 49.06f, 22.69f, 22.69f, 3.09f);
-      break;
-    case AppId::Reader:
-      p.rr(28.13f, 26.38f, 28.88f, 43.31f, 3.09f);
-      p.rr(57, 26.38f, 28.88f, 43.31f, 3.09f);
-      break;
-    case AppId::Security:
-      p.rr(44.63f, 20.19f, 24.75f, 35.06f, 12.38f);
-      p.frr(36.38f, 42.88f, 41.25f, 30.94f, 6.19f, kWhite);
-      p.rr(36.38f, 42.88f, 41.25f, 30.94f, 6.19f);
-      break;
-    case AppId::Sketch:
-      p.path({32.25f, 63.5f, 44.63f, 44.94f, 54.94f, 59.38f, 67.31f, 36.69f, 81.75f, 51.13f});
-      break;
-    case AppId::Sync:
-      p.ring(32.25f, 22.25f, 49.5f, 49.5f);
-      p.path({63.19f, 16.06f, 71.44f, 22.25f, 63.19f, 28.44f});
-      p.path({50.81f, 65.56f, 42.56f, 71.75f, 50.81f, 77.94f});
       break;
     case AppId::Tasks:
       p.rr(32.25f, 22.25f, 49.5f, 49.5f, 8.25f);
@@ -147,23 +108,6 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY, const DateTime& now
       break;
     case AppId::Timer:
       p.path({38.44f, 20.19f, 75.57f, 20.19f, 38.44f, 73.82f, 75.57f, 73.82f, 38.44f, 20.19f});
-      break;
-    case AppId::Units:
-      p.rr(28.13f, 36.69f, 57.75f, 20.63f, 2, 3);
-      p.frr(38.44f, 36.69f, 3.09f, 6.19f, 0);
-      p.frr(48.75f, 36.69f, 3.09f, 10.31f, 0);
-      p.frr(59.06f, 36.69f, 3.09f, 6.19f, 0);
-      p.frr(69.38f, 36.69f, 3.09f, 10.31f, 0);
-      break;
-    case AppId::Weather:
-      p.dot(30.19f, 20.19f, 26.81f, 26.81f);
-      p.dot(44.63f, 38.75f, 41.25f, 28.88f, kWhite);
-      p.ring(44.63f, 38.75f, 41.25f, 28.88f, 3);
-      break;
-    case AppId::WorldClock:
-      p.ring(30.19f, 20.19f, 53.63f, 53.63f);
-      p.ring(44.63f, 20.19f, 24.75f, 53.63f);
-      p.path({30.19f, 47, 83.81f, 47});
       break;
   }
 }

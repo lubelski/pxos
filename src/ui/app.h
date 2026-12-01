@@ -32,6 +32,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "app_prefs.h"
 #include "calc.h"
@@ -76,11 +77,22 @@ using LogFn = void (*)(const char* line);
 // The font and letter spacing (whole pixels) a label style draws with.
 const Font& labelFont(const LabelStyle& style);
 int labelTracking(const LabelStyle& style);
-// A launcher cell: the app's icon and its label in `style`, wrapped at a
-// space when wider than the cell ("World Clock"). The cell's top-left
-// corner is (cellX, cellY).
-void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const DateTime& now, const LabelStyle& style,
-                      int cellW = 114);
+// A launcher cell: the app's icon and its label in `style` (appName(), or
+// `label`), wrapped at a space when wider than the cell. The cell's
+// top-left corner is (cellX, cellY).
+void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const LabelStyle& style, int cellW = 114,
+                      const char* label = nullptr);
+
+// An app on the launcher: the app it opens, its label, its key in the
+// launcher's categories (store/categories.h, "app-calc"). The launcher's
+// own list is the apps there are (icons.h, kApps), A to Z.
+struct LauncherApp {
+  AppId id;
+  const char* name;
+  const char* key;
+  const char* title;  // its whole name, in App > Category…: "Preferences"
+};
+const std::vector<LauncherApp>& organizerLauncherApps();
 
 // Every app with preferences of its own (app_prefs.h), at their defaults:
 // Memos and Tasks. An app adds its spec to the list behind this; its Options menu
@@ -96,8 +108,9 @@ const PrefsCatalog& organizerPrefsCatalog();
 // The memo text's layout at one of Memos' Font sizes (app.cpp).
 struct MemoType;
 
-// Memos' and Tasks' places in the App's categories (store/categories.h).
-constexpr int kCatMemos = 0, kCatTasks = 1;
+// Memos', Tasks' and the launcher's places in the App's categories
+// (store/categories.h).
+constexpr int kCatMemos = 0, kCatTasks = 1, kCatLauncher = 2;
 
 class App {
  public:
@@ -121,8 +134,8 @@ class App {
   App(const App&) = delete;
   App& operator=(const App&) = delete;
 
-  // Memos' and Tasks' categories, for the snapshots' categories.txt and
-  // the card's (store/backups.h, setCategories).
+  // Memos', Tasks' and the launcher's categories, for the snapshots'
+  // categories.txt and the card's (store/backups.h, setCategories).
   store::Categories& categories() { return cats_; }
 
   // A finger down at portrait (x, y), as the touch controller reports it,
@@ -169,6 +182,11 @@ class App {
   // see the index fill; each entry opens one of the panels there are.
   // `c` must outlive the App.
   void setPrefsCatalog(const PrefsCatalog& c);
+  // The apps the launcher shows, organizerLauncherApps() unless set. The
+  // host tests set a longer list to see App > Category… page; each entry
+  // opens one of the apps there are, and its key must be its own. `apps`
+  // must outlive the App.
+  void setLauncherApps(const std::vector<LauncherApp>& apps);
   // True once after a change that should be saved.
   bool takeSettingsChanged();
   // Each app's own preferences (app_prefs.h). The firmware sets them as
@@ -183,7 +201,7 @@ class App {
   // preferences (settingsText(), appPrefsText()).
   std::string settingsFileText() const;
   DateTime now(uint32_t nowMs) const;
-  // "launcher", "memos", "memo:3/9", "prefs", "app:Calc"; the page; the
+  // "launcher", "memos", "memo:3/9", "prefs", "calc"; the page; the
   // overlay, or "none"; and the keyboard: in a memo always ("kb=off",
   // "kb=letters"), elsewhere only while it is open.
   void describe(char* out, size_t len) const;
@@ -295,9 +313,13 @@ class App {
   // Snapshots: Restore's list, from Preferences > Storage. Tasks: the
   // list, its descriptions edited in place; TaskNote: a task's note, in
   // the memo editor. Calc, Clock and Timer: docs/calc.md, docs/clock.md,
-  // docs/timer.md. The sleep record stores the
-  // number: new ones go at the end.
-  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots, Tasks, TaskNote, Calc, Clock, Timer };
+  // docs/timer.md. The sleep record stores the number: new ones go at the
+  // end. 4 was the placeholder apps' screen until 2026-12-01; it is never
+  // given again, and a sleep record holding it restores to the launcher.
+  enum class Screen : uint8_t {
+    Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
+    Timer = 10,
+  };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
     None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart, Busy, ConfirmImport, ConfirmRestore,
@@ -309,9 +331,10 @@ class App {
     EditCategories, NameCategory, CategoryQuestion, MemoDetails,
     CalcTape,   // Calc's Recent Calculations
     TimerDone,  // "Timer done", over whatever screen is on show
+    AppCategory,  // the launcher's App > Category…: each app's category
   };
   enum class PopupKind : uint8_t {
-    Category, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
+    AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
     LightOn, LightBrightness, LightWarmth,
     AppPref,  // a picker in an app's Preferences dialog: the dialog stays under it
     TaskPriority,  // a task's 1 to 5, from the list
@@ -320,6 +343,9 @@ class App {
     // Edit Categories…); a memo's own (no All), which moves the memo; and
     // Details' Category row (no All), whose dialog stays under it.
     ListCategory, RecordCategory, DetailsCategory,
+    // A row's picker in App > Category… (no All), whose dialog stays
+    // under it.
+    AppCategory,
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light };
@@ -349,6 +375,9 @@ class App {
 
   // Screen-level actions shared by the bar, the menus, and the controls.
   Refresh goHome();
+  // Home on the launcher with nothing open: the next category, A to Z,
+  // then Unfiled, then All, wrapping, past those with no apps.
+  Refresh homeStep();
   Refresh page(int delta);
   Refresh toggleMenu();
   // `fromBar`: a tap on a device bar slot, which closes an open menu or popup
@@ -383,6 +412,16 @@ class App {
   Refresh noteRefresh(Refresh r);
   Refresh tapScreen(int x, int y);
   Refresh tapLauncher(int x, int y);
+  // The launcher's apps in the category it shows, as indexes into
+  // launcherApps_, A to Z.
+  std::vector<int> launcherShown() const;
+  int launcherAppsIn(uint32_t category) const;
+  // The category app `i` of launcherApps_ is in.
+  uint32_t launcherAppCategory(int i) const;
+  // Shows `category` on the launcher from its first page, and keeps it
+  // (as-launcher) so a restart or a deep sleep comes back to it.
+  void showLauncherCategory(uint32_t category, const char* why);
+  void loadLauncherState();
   Refresh tapMemos(int x, int y);
   Refresh tapMemoView(int x, int y);
   Refresh tapConfirmDelete(int x, int y);
@@ -555,6 +594,22 @@ class App {
   Refresh tapCategoryQuestion(int x, int y);
   void drawCategoryQuestion(Surface& s) const;
   std::string catAskText() const;
+  // --- App > Category… (app_categories.cpp) ---
+  // Every app with its own category picker, OK and Cancel. It edits a
+  // copy (appCatDraft_); OK applies it, Cancel drops it. Pages when the
+  // apps do not fit.
+  Refresh openAppCategory();
+  Rect appCatRect() const;
+  int appCatRows() const;
+  int appCatPages() const;
+  Rect appCatRow(int k) const;      // the k-th row shown
+  Rect appCatPicker(int k) const;   // its picker
+  Rect appCatButton(int i) const;   // OK, Cancel
+  Rect appCatArrow(bool up) const;  // the page arrows, when it pages
+  Refresh appCatPage(int delta);
+  Refresh tapAppCategory(int x, int y);
+  void drawAppCategory(Surface& s) const;
+
   // Records of the app in category `n`, and the words for them.
   int recordsIn(int app, uint32_t n) const;
   std::string recordsText(int app, int n) const;
@@ -591,7 +646,6 @@ class App {
   void drawBusy(Surface& s) const;
   void drawPrefs(Surface& s, const DateTime& now) const;
   void drawStorage(Surface& s) const;
-  void drawPlaceholder(Surface& s) const;
   void drawOverlay(Surface& s) const;
   void drawSetTime(Surface& s) const;
   void drawSetDate(Surface& s) const;
@@ -845,8 +899,17 @@ class App {
   bool lowBatteryWaiting_ = false;
 
   Screen screen_ = Screen::Launcher;
-  AppId placeholder_ = AppId::Calendar;
   int launcherPage_ = 0;
+  // The launcher's apps (setLauncherApps), the category it shows
+  // (kAllCategories for All), and where that is kept in appPrefs_.
+  const std::vector<LauncherApp>* launcherApps_ = nullptr;
+  uint32_t launcherShowing_ = kAllCategories;
+  int launcherState_ = -1;
+  // App > Category…: each app's category until OK, the page shown, and the
+  // row whose picker is open.
+  std::vector<uint32_t> appCatDraft_;
+  int appCatPage_ = 0;
+  int appCatRow_ = 0;
   int memosPage_ = 0;
   // Preferences: the panel open, or last open while the index shows.
   PrefsPanel prefsPanel_ = PrefsPanel::General;
@@ -861,7 +924,7 @@ class App {
 
   Overlay overlay_ = Overlay::None;
   int openMenu_ = 0;
-  PopupKind popupKind_ = PopupKind::Category;
+  PopupKind popupKind_ = PopupKind::AutoSleep;
   int popupControl_ = 0;  // the Buttons panel's control, or the Text panel's option
   Rect popupBox_ = {0, 0, 0, 0};
   int popupItemH_ = 60;  // its rows' height (chrome::popupItemHeight)

@@ -59,8 +59,7 @@ const MemoType kMemoTypes[kMemoFontCount] = {
 //   so it survives a new wrap; whether it was being typed in; and the
 //   list's page.
 //   Preferences: the panel last open, and whether its index was showing.
-// The launcher keeps its page in memory, as before; the placeholder apps
-// keep nothing.
+// The launcher keeps its page in memory, as before.
 //   The category the list showed: 0 for All, else its number plus one
 //   (Memos and Tasks alike), so a record from before categories is All.
 enum MemosState : int { kMemosStateMemo, kMemosStateOffset, kMemosStateTyping, kMemosStateListPage, kMemosStateCategory };
@@ -72,13 +71,36 @@ const AppPrefsSpec kMemosState = {"memos", nullptr, 1, kMemosStateList, 5, AppPr
 enum PrefsState : int { kPrefsStatePanel, kPrefsStateIndex };
 constexpr AppPref kPrefsStateList[] = {{"panel", nullptr, nullptr, 0, 0}, {"index", nullptr, nullptr, 0, 1}};
 const AppPrefsSpec kPrefsState = {"prefs", nullptr, 1, kPrefsStateList, 2, AppPrefsKind::Unsaved};
+// The launcher: the category it shows, 0 for All, else its number plus
+// one, as Memos' and Tasks'. Kept at every change, so a restart or a deep
+// sleep comes back to it.
+enum LauncherState : int { kLauncherStateCategory };
+constexpr AppPref kLauncherStateList[] = {{"category", nullptr, nullptr, 0, 0}};
+const AppPrefsSpec kLauncherState = {"launcher", nullptr, 1, kLauncherStateList, 1, AppPrefsKind::Unsaved};
+
+// The launcher's apps, A to Z: their labels and their keys in the
+// launcher's categories.
+const std::vector<LauncherApp> kLauncherApps = [] {
+  std::vector<LauncherApp> v;
+  for (AppId id : kApps) v.push_back({id, appName(id), appKey(id), appTitle(id)});
+  return v;
+}();
+// The launcher's categories as they start (owner agreed, 2026-12-01):
+// Main for the apps opened most, Utilities for the small tools, System
+// for Preferences. An app a later build adds, with no category stored,
+// is Unfiled.
+const std::vector<std::string> kLauncherSeeds = {"Main", "System", "Utilities"};
+const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
+    {"calc", "Utilities"}, {"clock", "Utilities"}, {"memos", "Main"},
+    {"prefs", "System"},   {"tasks", "Main"},      {"timer", "Utilities"},
+};
 
 // The apps with preferences of their own (app_prefs.h), then the apps'
 // state.
 // New apps go at the end, so an app's place (its bit in
 // takeAppPrefsChanged()) stays the same.
 const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
-                                              &kCalcState, &kTimerState};
+                                              &kCalcState, &kTimerState, &kLauncherState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -130,7 +152,7 @@ constexpr int kPrefsWindowTop = chrome::kTitleH;
 constexpr int kPreviewRuleY = 414;
 constexpr int kPreviewTop = 424;
 constexpr int kPreviewLeft = (kScreenW - 4 * kCellW) / 2;
-constexpr AppId kPreviewApps[4] = {AppId::Calendar, AppId::Security, AppId::Weather, AppId::WorldClock};
+constexpr AppId kPreviewApps[4] = {AppId::Calc, AppId::Clock, AppId::Memos, AppId::Prefs};
 // The Storage panel, in two parts, a page each (rows of a label and a
 // value, 52 px apart). The card: its four rows (Card, Format, Size,
 // Free), the last Test card's three (Last test, Write, Read), and Test card
@@ -181,36 +203,36 @@ constexpr Rect kAm = {40, 548, 110, 54};
 constexpr Rect kPm = {150, 548, 110, 54};
 constexpr Rect kDateBoxes[3] = {{24, 400, 96, 104}, {128, 400, 104, 104}, {240, 400, 132, 104}};
 
-// The alert box ("Keyboard", and menu items not built yet).
+// The alert box (About, Battery low, a store that is not available).
 constexpr Rect kAlert = {8, 360, 464, 352};
 constexpr Rect kAlertDone = {40, 632, 140, 56};
 
 // Menus.
-constexpr const char* kLauncherApp[] = {"Delete…", "Category…", "Info…"};
+// The launcher's App menu: Category…, which files each app under one of
+// the launcher's categories. Delete… and Info… went with the placeholder
+// apps (2026-12-01): there is nothing to delete, and About gives the
+// version.
+constexpr const char* kLauncherApp[] = {"Category…"};
 constexpr const char* kLauncherOptions[] = {"Preferences", "About"};
-constexpr chrome::Menu kLauncherMenus[] = {{"App", kLauncherApp, 3}, {"Options", kLauncherOptions, 2}};
+constexpr chrome::Menu kLauncherMenus[] = {{"App", kLauncherApp, 1}, {"Options", kLauncherOptions, 2}};
 constexpr const char* kMemosRecord[] = {"New Memo", "Delete Memo…"};
-constexpr const char* kMemosEdit[] = {"Undo", "Cut", "Copy", "Paste"};
+// No Edit menu (Undo, Cut, Copy, Paste) until the organizer has a
+// clipboard: every item it held opened "Not implemented" (2026-12-01).
 // Memos' own Preferences dialog (app_prefs.h). An ellipsis, since it opens
 // a dialog; the launcher's Preferences opens the Preferences app.
 constexpr const char* kMemosOptions[] = {"Preferences…", "About"};
 // The list's Record menu has only New Memo; a memo's adds Delete Memo….
-constexpr chrome::Menu kMemosMenus[] = {
-    {"Record", kMemosRecord, 1}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
-constexpr chrome::Menu kMemoViewMenus[] = {
-    {"Record", kMemosRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
+constexpr chrome::Menu kMemosMenus[] = {{"Record", kMemosRecord, 1}, {"Options", kMemosOptions, 2}};
+constexpr chrome::Menu kMemoViewMenus[] = {{"Record", kMemosRecord, 2}, {"Options", kMemosOptions, 2}};
 // Tasks (design page "Tasks", row 5): Delete Task… acts on the task last
 // tapped, so it is offered once there is one; the note's Record menu
 // deletes the note.
 constexpr const char* kTasksRecord[] = {"New Task", "Delete Task…", "Purge…"};
 constexpr const char* kTasksRecordNoTask[] = {"New Task", "Purge…"};
 constexpr const char* kNoteRecord[] = {"New Task", "Delete Note…"};
-constexpr chrome::Menu kTasksMenus[] = {
-    {"Record", kTasksRecord, 3}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
-constexpr chrome::Menu kTasksMenusNoTask[] = {
-    {"Record", kTasksRecordNoTask, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
-constexpr chrome::Menu kNoteMenus[] = {
-    {"Record", kNoteRecord, 2}, {"Edit", kMemosEdit, 4}, {"Options", kMemosOptions, 2}};
+constexpr chrome::Menu kTasksMenus[] = {{"Record", kTasksRecord, 3}, {"Options", kMemosOptions, 2}};
+constexpr chrome::Menu kTasksMenusNoTask[] = {{"Record", kTasksRecordNoTask, 2}, {"Options", kMemosOptions, 2}};
+constexpr chrome::Menu kNoteMenus[] = {{"Record", kNoteRecord, 2}, {"Options", kMemosOptions, 2}};
 constexpr const char* kTaskPriorityNames[kTaskPriorities] = {"1", "2", "3", "4", "5"};
 constexpr const char* kTaskDueNames[5] = {"Today", "Tomorrow", "One week later", "No date", "Choose date…"};
 // Preferences' index (prefs_index.h): its sections, and each panel by its
@@ -226,12 +248,12 @@ constexpr PrefsEntry kPrefsEntries[] = {
 constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 6};
 // The log's names for the panels, by number.
 constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text", "storage", "keyboard", "light"};
-// The placeholder apps and Restore's list have no preferences of their own,
-// so no Preferences item: one would open somewhere unexpected (design axiom
-// 1). The launcher's Options > Preferences opens the Preferences app.
+// Restore's list and Timer have no preferences of their own, so no
+// Preferences item: one would open somewhere unexpected (design axiom 1).
+// The launcher's Options > Preferences opens the Preferences app.
 constexpr const char* kAppOptions[] = {"About"};
 // Calc (docs/calc.md): no Edit menu, since the organizer has no clipboard
-// yet (Memos' Edit items are "Not implemented").
+// yet.
 constexpr const char* kCalcOptions[] = {"Recent Calculations…", "About"};
 constexpr chrome::Menu kCalcMenus[] = {{"Options", kCalcOptions, 2}};
 // Clock (docs/clock.md): Preferences' own Set Time and Set Date.
@@ -240,7 +262,6 @@ constexpr chrome::Menu kClockMenus[] = {{"Options", kClockOptions, 3}};
 constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 1}};
 
 // Popup choices.
-constexpr const char* kCategories[] = {"All"};
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
@@ -266,12 +287,12 @@ constexpr const char* kWeekdays[7] = {"Sunday", "Monday", "Tuesday", "Wednesday"
 constexpr const char* kMonths[12] = {"January", "February", "March",     "April",   "May",      "June",
                                      "July",    "August",   "September", "October", "November", "December"};
 
-constexpr const char* kNotImplemented = "Not implemented";
 constexpr const char* kOverlayNames[] = {"none",          "menu",           "popup",          "set_time",
                                          "set_date",      "alert",          "confirm_delete", "confirm_restart",
                                          "busy",          "confirm_import", "confirm_restore", "app_prefs",
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
-                                         "category_question", "memo_details",  "calc_tape",  "timer_done"};
+                                         "category_question", "memo_details",  "calc_tape",  "timer_done",
+                                         "app_category"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -464,12 +485,11 @@ const Font& labelFont(const LabelStyle& style) {
 
 int labelTracking(const LabelStyle& style) { return style.spacing == LabelSpacing::Wide ? 1 : 0; }
 
-void drawLauncherCell(Surface& s, AppId id, int cx, int cy, const DateTime& now, const LabelStyle& style,
-                      int cellW) {
-  drawAppIcon(s, id, cx, cy, now);
+void drawLauncherCell(Surface& s, AppId id, int cx, int cy, const LabelStyle& style, int cellW, const char* label) {
+  drawAppIcon(s, id, cx, cy);
   const Font& f = labelFont(style);
   const int tr = labelTracking(style);
-  const char* name = appName(id);
+  const char* name = label ? label : appName(id);
   if (Surface::textWidth(f, name, tr) <= cellW - 6 || !std::strchr(name, ' ')) {
     s.textCentered(f, cx, cellW, cy + 90, name, kBlack, tr);
     return;
@@ -517,11 +537,14 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   tasksState_ = appPrefs_.find(kTasksState.app, AppPrefsKind::Unsaved);
   calcState_ = appPrefs_.find(kCalcState.app, AppPrefsKind::Unsaved);
   timerState_ = appPrefs_.find(kTimerState.app, AppPrefsKind::Unsaved);
+  launcherState_ = appPrefs_.find(kLauncherState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
+  launcherApps_ = &kLauncherApps;
   // Categories first: the collections' card forms name each record's
   // category on the card (store/categories.h).
   cats_.add("memos");
   cats_.add("tasks");
+  cats_.add("launcher", kLauncherSeeds, "app-", kLauncherMemberSeeds);
   catsStoreOk_ = cats_.load().usable || !categories;
   formMemos_ = store;
   formTasks_ = tasks;
@@ -568,6 +591,13 @@ bool App::takeSettingsChanged() {
 AppPrefs organizerAppPrefs() { return AppPrefs(kAppPrefsSpecs, kAppPrefsSpecCount); }
 
 const PrefsCatalog& organizerPrefsCatalog() { return kPrefsCatalog; }
+
+const std::vector<LauncherApp>& organizerLauncherApps() { return kLauncherApps; }
+
+void App::setLauncherApps(const std::vector<LauncherApp>& apps) {
+  launcherApps_ = &apps;
+  launcherPage_ = 0;
+}
 
 void App::setPrefsCatalog(const PrefsCatalog& c) {
   prefsCatalog_ = &c;
@@ -624,6 +654,8 @@ void App::setAppPrefs(const AppPrefs& p) {
   appPrefsChanged_ = 0;
   // The timer runs wherever the person is: it is taken up at once.
   loadTimerState();
+  // The category the launcher showed.
+  loadLauncherState();
 }
 
 uint32_t App::takeAppPrefsChanged() {
@@ -876,9 +908,6 @@ void App::describe(char* out, size_t len) const {
       std::snprintf(screen, sizeof(screen), "prefs:%s",
                     prefsIndex_ ? "index" : kPrefsPanelLogNames[static_cast<int>(prefsPanel_)]);
       break;
-    case Screen::Placeholder:
-      std::snprintf(screen, sizeof(screen), "app:%s", appName(placeholder_));
-      break;
     case Screen::Snapshots:
       std::snprintf(screen, sizeof(screen), "restore");
       break;
@@ -902,8 +931,8 @@ void App::describe(char* out, size_t len) const {
                               kOverlayNames[static_cast<int>(overlay_)]);
   int m = n;
   // A list showing one category says which; All says nothing, as before.
-  if ((screen_ == Screen::Memos || screen_ == Screen::Tasks) && showing(catApp()) != kAllCategories && m > 0 &&
-      static_cast<size_t>(m) < len)
+  if ((screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Launcher) &&
+      showing(catApp()) != kAllCategories && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " category=\"%s\"",
                        catList().nameOf(showing(catApp())).c_str());
   if ((inEditor() || kbOpen_) && m > 0 && static_cast<size_t>(m) < len)
@@ -919,7 +948,7 @@ void App::describe(char* out, size_t len) const {
 int App::pageCount() const {
   switch (screen_) {
     case Screen::Launcher:
-      return (kAppCount + launcherPerPage() - 1) / launcherPerPage();
+      return std::max(1, (static_cast<int>(launcherShown().size()) + launcherPerPage() - 1) / launcherPerPage());
     case Screen::Memos:
       return std::max(1, (book_.count() + listRowsPerPage() - 1) / listRowsPerPage());
     case Screen::MemoView:
@@ -1111,8 +1140,6 @@ const char* App::screenTitle() const {
       return memoTitle_;
     case Screen::Prefs:
       return "Preferences";
-    case Screen::Placeholder:
-      return appName(placeholder_);
     case Screen::Snapshots:
       return "Restore";
     case Screen::Tasks:
@@ -1135,23 +1162,22 @@ const chrome::Menu* App::menus(int& count) const {
       count = 2;
       return kLauncherMenus;
     case Screen::Memos:
-      count = 3;
+      count = 2;
       return kMemosMenus;
     case Screen::MemoView:
-      count = 3;
+      count = 2;
       return kMemoViewMenus;
     case Screen::Prefs:
       count = 1;
       return &prefsMenu_;
-    case Screen::Placeholder:
     case Screen::Snapshots:
       count = 1;
       return kAppMenus;
     case Screen::Tasks:
-      count = 3;
+      count = 2;
       return taskSel_ && tasks_.indexOf(taskSel_) >= 0 ? kTasksMenus : kTasksMenusNoTask;
     case Screen::TaskNote:
-      count = 3;
+      count = 2;
       return kNoteMenus;
     case Screen::Calc:
       count = 1;
@@ -1175,10 +1201,8 @@ Refresh App::goHome() {
   }
   const bool hadOverlay = overlay_ != Overlay::None;
   const bool leavingApp = screen_ != Screen::Launcher;
-  if (!hadOverlay && !leavingApp) {
-    log("ui: home already_launcher");
-    return Refresh::None;
-  }
+  // On the launcher, Home steps through its categories, as Palm's did.
+  if (!hadOverlay && !leavingApp) return homeStep();
   // Home over the timer's alert is its OK, and clears its blinks with a
   // full refresh.
   const bool timerDismissed = overlay_ == Overlay::TimerDone;
@@ -1277,6 +1301,9 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
   // Edit Categories' list pages with Up and Down, as a list does.
   if (overlay_ == Overlay::EditCategories && (a == ButtonAction::Up || a == ButtonAction::Down))
     return page(a == ButtonAction::Up ? -1 : +1);
+  // App > Category… turns a page of apps.
+  if (overlay_ == Overlay::AppCategory && (a == ButtonAction::Up || a == ButtonAction::Down))
+    return appCatPage(a == ButtonAction::Up ? -1 : +1);
   if (overlay_ != Overlay::None) return Refresh::None;  // dialogs are modal
   switch (a) {
     case ButtonAction::Keyboard:
@@ -1318,10 +1345,6 @@ Refresh App::openApp(AppId id) {
       prefsPage_ = 0;
       log("ui: app state load app=prefs panel=%s index=%d", kPrefsPanelLogNames[static_cast<int>(prefsPanel_)],
           prefsIndex_ ? 1 : 0);
-      break;
-    default:
-      screen_ = Screen::Placeholder;
-      placeholder_ = id;
       break;
   }
   return Refresh::Fast;
@@ -1437,7 +1460,7 @@ void App::saveAppState(const char* why) {
       saveCalcState(why);
       return;
     default:
-      return;  // the launcher keeps its page in memory; the placeholders keep nothing
+      return;  // the launcher keeps its page in memory, and its category at every change
   }
 }
 
@@ -1536,10 +1559,10 @@ Refresh App::menuItem(int menu, int item) {
     openSetDate("menu");
   } else if (screen_ == Screen::Prefs && menu == 0) {
     openPrefsPanel(prefsMenuPanels_[static_cast<size_t>(item)], "menu");
+  } else if (std::strcmp(name, "Category…") == 0) {
+    openAppCategory();
   } else if (std::strcmp(name, "About") == 0) {
     openAlert("About", "x4-pro-organizer", "Version 0.2. MIT License.");
-  } else {
-    openAlert(name, kNotImplemented, "This comes in a later version.");
   }
   // The menu closed, whatever opens.
   return closeRefresh();
@@ -1547,9 +1570,6 @@ Refresh App::menuItem(int menu, int item) {
 
 int App::popupItems(const char* const** items) const {
   switch (popupKind_) {
-    case PopupKind::Category:
-      *items = kCategories;
-      return 1;
     case PopupKind::AutoSleep:
       *items = kAutoSleepNames;
       return kAutoSleepChoiceCount;
@@ -1595,7 +1615,8 @@ int App::popupItems(const char* const** items) const {
       return 5;
     case PopupKind::ListCategory:
     case PopupKind::RecordCategory:
-    case PopupKind::DetailsCategory: {
+    case PopupKind::DetailsCategory:
+    case PopupKind::AppCategory: {
       const int n = categoryChoices(popupKind_ == PopupKind::ListCategory);
       *items = catItems_.data();
       return n;
@@ -1606,8 +1627,6 @@ int App::popupItems(const char* const** items) const {
 
 int App::popupSelected() const {
   switch (popupKind_) {
-    case PopupKind::Category:
-      return 0;
     case PopupKind::AutoSleep:
       for (int i = 0; i < kAutoSleepChoiceCount; ++i)
         if (kAutoSleepChoices[i] == settings_.autoSleepMinutes) return i;
@@ -1646,11 +1665,14 @@ int App::popupSelected() const {
     }
     case PopupKind::ListCategory:
     case PopupKind::RecordCategory:
-    case PopupKind::DetailsCategory: {
-      // The category the list shows, the memo is in, or Details holds.
+    case PopupKind::DetailsCategory:
+    case PopupKind::AppCategory: {
+      // The category the list shows, the memo is in, Details holds, or
+      // App > Category… holds for the row's app.
       const int app = catApp();
       const uint32_t v = popupKind_ == PopupKind::ListCategory     ? showing(app)
                          : popupKind_ == PopupKind::RecordCategory ? draftCategory_
+                         : popupKind_ == PopupKind::AppCategory    ? appCatDraft_[static_cast<size_t>(appCatRow_)]
                          : app == kCatTasks                        ? detailsDraft_.category
                                                                    : memoDetailsCat_;
       // Its place among the choices (categoryChoices()), worked out from
@@ -1671,6 +1693,7 @@ App::Overlay App::popupDialog() const {
   if (popupKind_ == PopupKind::AppPref) return Overlay::AppPrefs;
   if (popupKind_ == PopupKind::TaskDue && popupInDetails_) return Overlay::TaskDetails;
   if (popupKind_ == PopupKind::DetailsCategory) return catApp() == kCatTasks ? Overlay::TaskDetails : Overlay::MemoDetails;
+  if (popupKind_ == PopupKind::AppCategory) return Overlay::AppCategory;
   return Overlay::None;
 }
 
@@ -1691,6 +1714,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   const bool inDialog = under != Overlay::None;
   const Rect dialog = under == Overlay::AppPrefs      ? appPrefsRect()
                       : under == Overlay::MemoDetails ? memoDetailsRect()
+                      : under == Overlay::AppCategory ? appCatRect()
                                                       : taskDetailsRect();
   const Size fit = inDialog && dialog.bottom() <= contentBottom() ? Size{area().w, contentBottom()} : area();
   popupItemH_ = chrome::popupItemHeight(n, fit);
@@ -1700,11 +1724,11 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   popupBox_ = chrome::popupRect(anchor.x - 24 - colW * (sel / rows), anchor.y - 21 - popupItemH_ * (sel % rows),
                                 items, n, fit, popupItemH_);
   overlay_ = Overlay::Popup;
-  static const char* const kKinds[] = {"category",      "auto_sleep",      "button",
+  static const char* const kKinds[] = {"auto_sleep",      "button",
                                        "text",          "lowercase",       "bar_slots",       "keyboard_layout",
                                        "orientation",   "light_on",        "light_brightness", "light_warmth",
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
-                                       "record_category", "details_category"};
+                                       "record_category", "details_category", "app_category"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -1714,11 +1738,10 @@ Refresh App::popupChosen(int index) {
   popupItems(&items);
   log("ui: popup choose=\"%s\"", items[index]);
   switch (popupKind_) {
-    case PopupKind::Category:
-      break;
     case PopupKind::ListCategory:
     case PopupKind::RecordCategory:
     case PopupKind::DetailsCategory:
+    case PopupKind::AppCategory:
       return categoryChosen(index);
     case PopupKind::AppPref:
       // Into the dialog's copy; OK applies it. Back to the dialog.
@@ -1964,8 +1987,6 @@ Refresh App::tapScreen(int x, int y) {
       // than the window: a tap is where the panel lays it out.
       return tapPrefs(x - prefsDx(), y + prefsShift());
     }
-    case Screen::Placeholder:
-      return Refresh::None;
     case Screen::Snapshots:
       return tapSnapshots(x, y);
     case Screen::Calc:
@@ -1983,16 +2004,88 @@ Refresh App::tapLauncher(int x, int y) {
   const int rows = launcherPerPage() / cols;
   if (x < 0 || x >= cols * cellW || y < kGridTop || y >= kGridTop + rows * kCellH) return Refresh::None;
   const int cell = launcherPage_ * launcherPerPage() + (y - kGridTop) / kCellH * cols + x / cellW;
-  if (cell >= kAppCount) return Refresh::None;
+  const std::vector<int> shown = launcherShown();
+  if (cell >= static_cast<int>(shown.size())) return Refresh::None;
+  // The cell on screen, which afterRefresh() opens.
   pressedCell_ = cell;
-  log("ui: press app=%s", appName(static_cast<AppId>(cell)));
+  log("ui: press app=%s", (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(cell)])].name);
   return Refresh::Fast;
 }
 
 Refresh App::afterRefresh(uint32_t nowMs) {
   nowMs_ = nowMs;
   if (pressedCell_ < 0) return Refresh::None;
-  return noteRefresh(openApp(static_cast<AppId>(pressedCell_)));
+  const std::vector<int> shown = launcherShown();
+  if (pressedCell_ >= static_cast<int>(shown.size())) {
+    pressedCell_ = -1;
+    return Refresh::None;
+  }
+  return noteRefresh(openApp((*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(pressedCell_)])].id));
+}
+
+// --- The launcher's categories (docs/launcher.md) ----------------------------------
+
+uint32_t App::launcherAppCategory(int i) const {
+  return cats_.memberOf(kCatLauncher, (*launcherApps_)[static_cast<size_t>(i)].key);
+}
+
+std::vector<int> App::launcherShown() const {
+  std::vector<int> out;
+  const int n = static_cast<int>(launcherApps_->size());
+  for (int i = 0; i < n; ++i)
+    if (launcherShowing_ == kAllCategories || launcherAppCategory(i) == launcherShowing_) out.push_back(i);
+  return out;
+}
+
+int App::launcherAppsIn(uint32_t category) const {
+  int count = 0;
+  const int n = static_cast<int>(launcherApps_->size());
+  for (int i = 0; i < n; ++i) count += launcherAppCategory(i) == category ? 1 : 0;
+  return count;
+}
+
+void App::showLauncherCategory(uint32_t category, const char* why) {
+  setShowing(kCatLauncher, category);
+  launcherPage_ = 0;
+  const uint32_t c = launcherShowing_;
+  const uint32_t v[1] = {c == kAllCategories ? 0u : c + 1};
+  setAppState(launcherState_, v);
+  log("ui: launcher category=\"%s\" apps=%d why=%s",
+      c == kAllCategories ? store::kAllName : cats_.list(kCatLauncher).nameOf(c).c_str(),
+      static_cast<int>(launcherShown().size()), why);
+}
+
+void App::loadLauncherState() {
+  if (launcherState_ < 0) return;
+  const uint32_t c = appPrefs_.get(launcherState_, kLauncherStateCategory);
+  // One deleted since shows All.
+  setShowing(kCatLauncher, c == 0 ? kAllCategories : c - 1);
+  const int pages = (static_cast<int>(launcherShown().size()) + launcherPerPage() - 1) / launcherPerPage();
+  launcherPage_ = std::max(0, std::min(launcherPage_, pages - 1));
+}
+
+Refresh App::homeStep() {
+  // The categories A to Z, then Unfiled, then All, and round again; one
+  // with no apps is passed by. All always has them.
+  const store::CategoryList& l = cats_.list(kCatLauncher);
+  std::vector<uint32_t> order;
+  for (int i = 0; i < l.count(); ++i) order.push_back(l.at(i).number);
+  order.push_back(store::kUnfiled);
+  order.push_back(kAllCategories);
+  size_t at = order.size() - 1;
+  for (size_t i = 0; i < order.size(); ++i)
+    if (order[i] == launcherShowing_) at = i;
+  for (size_t step = 1; step <= order.size(); ++step) {
+    const uint32_t c = order[(at + step) % order.size()];
+    if (c != kAllCategories && launcherAppsIn(c) == 0) continue;
+    if (c == launcherShowing_) {
+      log("ui: home already_launcher");
+      return Refresh::None;
+    }
+    showLauncherCategory(c, "home");
+    return Refresh::Fast;
+  }
+  return Refresh::None;
 }
 
 Refresh App::tapMemos(int x, int y) {
@@ -2137,6 +2230,8 @@ Refresh App::tapOverlay(int x, int y) {
     }
     case Overlay::EditCategories:
       return tapEditCategories(x, y);
+    case Overlay::AppCategory:
+      return tapAppCategory(x, y);
     case Overlay::NameCategory:
       return tapNameCategory(x, y);
     case Overlay::CategoryQuestion:
@@ -2420,9 +2515,6 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       if (prefsHasDefault()) chrome::commandButton(s, prefsDefaultButton(), "Default", false);
       break;
     }
-    case Screen::Placeholder:
-      drawPlaceholder(s);
-      break;
     case Screen::Snapshots:
       drawSnapshots(s);
       break;
@@ -2470,7 +2562,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       }
       chrome::titleValue(s, d.c_str(), sz);
     }
-  } else if (screen_ != Screen::Placeholder && screen_ != Screen::Snapshots && screen_ != Screen::Calc &&
+  } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc &&
              screen_ != Screen::Clock && screen_ != Screen::Timer) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz);
   }
@@ -2489,15 +2581,19 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
                     barState());
 }
 
-void App::drawLauncher(Surface& s, const DateTime& now) const {
+void App::drawLauncher(Surface& s, const DateTime&) const {
+  // The apps in the category shown, A to Z, from the grid's top left; a
+  // category with none shows an empty grid.
   const int perPage = launcherPerPage();
   const int cols = launcherCols(), cellW = launcherCellW();
+  const std::vector<int> shown = launcherShown();
   for (int i = 0; i < perPage; ++i) {
-    const int app = launcherPage_ * perPage + i;
-    if (app >= kAppCount) break;
+    const int cell = launcherPage_ * perPage + i;
+    if (cell >= static_cast<int>(shown.size())) break;
+    const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(cell)])];
     const int cx = (i % cols) * cellW, cy = kGridTop + (i / cols) * kCellH;
-    drawLauncherCell(s, static_cast<AppId>(app), cx, cy, now, settings_.labels, cellW);
-    if (app == pressedCell_) s.invertRoundRect(cx + 4 + (cellW - kCellW) / 2.0f, cy + 8, 106, 127, 8);
+    drawLauncherCell(s, a.id, cx, cy, settings_.labels, cellW, a.name);
+    if (cell == pressedCell_) s.invertRoundRect(cx + 4 + (cellW - kCellW) / 2.0f, cy + 8, 106, 127, 8);
   }
 }
 
@@ -2544,7 +2640,7 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     }
     s.fill({16, kPreviewRuleY, kScreenW - 32, 2}, kBlack);
     for (int i = 0; i < 4; ++i)
-      drawLauncherCell(s, kPreviewApps[i], kPreviewLeft + i * kCellW, kPreviewTop, now, settings_.labels);
+      drawLauncherCell(s, kPreviewApps[i], kPreviewLeft + i * kCellW, kPreviewTop, settings_.labels);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
@@ -2724,15 +2820,6 @@ void App::drawStorage(Surface& s) const {
   chrome::commandButton(s, {16, top + 72, kRestartW, 56}, "Restart…", false);
 }
 
-void App::drawPlaceholder(Surface& s) const {
-  char line[48];
-  std::snprintf(line, sizeof(line), "%s is a placeholder.", appName(placeholder_));
-  // Upright at y 330 and 376: across the middle of the area.
-  const int mid = area().h / 2;
-  s.textCentered(fonts::kMedium26, 0, area().w, mid - 30, line, kBlack);
-  s.textCentered(fonts::kRegular20, 0, area().w, mid + 16, "It comes in a later version.", kBlack);
-}
-
 void App::drawOverlay(Surface& s) const {
   switch (overlay_) {
     case Overlay::None:
@@ -2748,16 +2835,20 @@ void App::drawOverlay(Surface& s) const {
       if (under == Overlay::AppPrefs) drawAppPrefs(s);
       if (under == Overlay::TaskDetails) drawTaskDetails(s);
       if (under == Overlay::MemoDetails) drawMemoDetails(s);
+      if (under == Overlay::AppCategory) drawAppCategory(s);
       const char* const* items;
       const int n = popupItems(&items);
       // A category picker's Edit Categories… sits under a rule.
       const bool cats = popupKind_ == PopupKind::ListCategory || popupKind_ == PopupKind::RecordCategory ||
-                        popupKind_ == PopupKind::DetailsCategory;
+                        popupKind_ == PopupKind::DetailsCategory || popupKind_ == PopupKind::AppCategory;
       chrome::popupList(s, popupBox_, items, n, popupSelected(), cats ? n - 1 : -1, popupItemH_);
       return;
     }
     case Overlay::EditCategories:
       drawEditCategories(s);
+      return;
+    case Overlay::AppCategory:
+      drawAppCategory(s);
       return;
     case Overlay::NameCategory:
       drawNameCategory(s);
@@ -3444,11 +3535,14 @@ Refresh App::keyOnScreen(const keyboard::Key& k) {
     return Refresh::Fast;
   }
   if (screen_ == Screen::Launcher && k.kind == KeyKind::Char && k.ch >= 'a' && k.ch <= 'z') {
-    for (int i = 0; i < kAppCount; ++i) {
-      const char first = appName(static_cast<AppId>(i))[0];
+    // Among the apps the category shows.
+    const std::vector<int> shown = launcherShown();
+    for (int i = 0; i < static_cast<int>(shown.size()); ++i) {
+      const char* name = (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(i)])].name;
+      const char first = name[0];
       if (first != k.ch && first != k.ch - 'a' + 'A') continue;
       const int page = i / launcherPerPage();
-      log("ui: launcher jump key=%c app=%s page=%d/%d", k.ch, appName(static_cast<AppId>(i)), page + 1, pageCount());
+      log("ui: launcher jump key=%c app=%s page=%d/%d", k.ch, name, page + 1, pageCount());
       if (page == launcherPage_) return Refresh::None;
       launcherPage_ = page;
       return Refresh::Fast;
@@ -3737,7 +3831,7 @@ ResumeState App::resumeState(uint32_t nowMs) const {
   r.memosPage = static_cast<uint8_t>(memosPage_);
   r.prefsPanel = static_cast<uint8_t>(prefsPanel_);
   r.prefsIndex = screen_ == Screen::Prefs && prefsIndex_;
-  r.placeholder = static_cast<uint8_t>(placeholder_);
+  r.placeholder = 0;  // retired: was the placeholder app's number (resume.h)
   r.memoId = screen_ == Screen::MemoView ? draftId_ : screen_ == Screen::TaskNote ? noteTask_ : 0;
   r.memoPage = static_cast<uint16_t>(viewPage_);
   r.clockMs = clockMs(nowMs);
@@ -3756,7 +3850,10 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   kbOpen_ = false;
   prefsPage_ = 0;
   pressedCell_ = -1;
-  launcherPage_ = std::min<int>(r.launcherPage, (kAppCount + launcherPerPage() - 1) / launcherPerPage() - 1);
+  // The launcher's category is its own (as-launcher), read at boot; its
+  // page is the record's, within that category's pages.
+  launcherPage_ = r.launcherPage;
+  loadLauncherState();
   // The category Memos' list showed, saved as it went to sleep (as-memos).
   const uint32_t cat = appPrefs_.get(memosState_, kMemosStateCategory);
   setShowing(kCatMemos, cat == 0 ? kAllCategories : cat - 1);
@@ -3765,6 +3862,10 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   screen_ = Screen::Launcher;
   switch (static_cast<Screen>(r.screen)) {
     case Screen::Launcher:
+      break;
+    default:
+      // 4, the placeholder apps' screen until 2026-12-01: the launcher.
+      log("ui: restore retired_screen=%u", static_cast<unsigned>(r.screen));
       break;
     case Screen::Memos:
       screen_ = Screen::Memos;
@@ -3784,10 +3885,6 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       screen_ = Screen::Prefs;
       prefsPanel_ = r.prefsPanel < kPrefsPanelCount ? static_cast<PrefsPanel>(r.prefsPanel) : PrefsPanel::General;
       prefsIndex_ = r.prefsIndex;
-      break;
-    case Screen::Placeholder:
-      screen_ = Screen::Placeholder;
-      placeholder_ = r.placeholder < kAppCount ? static_cast<AppId>(r.placeholder) : AppId::Calendar;
       break;
     case Screen::Snapshots:
       // Restore's list is read from the card again: back to the panel.
