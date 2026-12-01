@@ -139,7 +139,9 @@ constexpr int kButtonRowsTop = 80, kButtonRowPitch = 56;
 // ends inside the area.
 constexpr int kButtonsLabelRight = 252;
 constexpr int buttonRowTop(int row) { return kButtonRowsTop + kButtonRowPitch * row; }
-constexpr int kTextRowTop[kTextOptionCount] = {96, 178, 260, 342};
+// The Text panel's one row, Spacing (Size, Weight and Rendering went with
+// Inter, 2026-12-01).
+constexpr int kTextRowTop[kTextOptionCount] = {96};
 // The Light panel's rows: Light, Brightness, Warmth, as the Text panel's.
 constexpr int kLightRowTop[3] = {96, 178, 260};
 constexpr const char* kLightRowLabels[3] = {"Light:", "Brightness:", "Warmth:"};
@@ -159,9 +161,9 @@ constexpr int kPrefsDefaultX = 162, kPrefsDefaultW = 150;
 // Done, scrolled when it is taller (above the keyboard, turned).
 constexpr int kPrefsWindowTop = chrome::kTitleH;
 // The Text panel's preview: four launcher cells, as the launcher draws them,
-// centered under a rule.
-constexpr int kPreviewRuleY = 414;
-constexpr int kPreviewTop = 424;
+// centered under a rule, where the panel's second row would be.
+constexpr int kPreviewRuleY = 168;
+constexpr int kPreviewTop = 178;
 constexpr int kPreviewLeft = (kScreenW - 4 * kCellW) / 2;
 constexpr AppId kPreviewApps[4] = {AppId::Calc, AppId::Clock, AppId::Memos, AppId::Prefs};
 // The Storage panel, in two parts, a page each (rows of a label and a
@@ -489,18 +491,11 @@ std::string restoreQuestion(const store::Backups& b, int index) {
 
 }  // namespace
 
-// The labels are in Standard, or Bold at the Text panel's SemiBold and Bold
-// weights. Its Size and Rendering choices picked among the Inter cuts and
-// change nothing on the 3x fonts (docs/fonts.md).
-const Font& labelFont(const LabelStyle& style) {
-  return style.weight == LabelWeight::Medium ? fonts::kStandard : fonts::kBold;
-}
-
 int labelTracking(const LabelStyle& style) { return style.spacing == LabelSpacing::Wide ? 1 : 0; }
 
 void drawLauncherCell(Surface& s, AppId id, int cx, int cy, const LabelStyle& style, int cellW, const char* label) {
   drawAppIcon(s, id, cx, cy);
-  const Font& f = labelFont(style);
+  const Font& f = fonts::kStandard;
   const int tr = labelTracking(style);
   const char* name = label ? label : appName(id);
   if (Surface::textWidth(f, name, tr) <= cellW - 6 || !std::strchr(name, ' ')) {

@@ -366,10 +366,7 @@ right-button: Page down
 bar-slot-1: Menu
 ...
 bottom-button: Home
-label-size: 20 px
-label-weight: Medium
 label-spacing: Normal
-label-rendering: Standard
 keyboard-layout: QWERTY
 lowercase-letters: Off
 orientation: Upright

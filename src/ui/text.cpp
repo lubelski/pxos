@@ -8,8 +8,8 @@ bool continuation(unsigned char c) { return (c & 0xC0) == 0x80; }
 
 // The pen advance of the byte at i, in 1/64 px, as Surface::text draws the
 // text: a character's whole advance on its first byte, nothing on the rest
-// of a UTF-8 sequence. A character the font lacks advances as its fallback
-// (the 3x fonts' empty box), or not at all in a font with none.
+// of a UTF-8 sequence. A character the font lacks advances as its fallback,
+// the empty box.
 int advance64(const Font& f, const std::string& text, int i) {
   const auto c = static_cast<unsigned char>(text[static_cast<size_t>(i)]);
   if (continuation(c)) return 0;

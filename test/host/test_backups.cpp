@@ -283,7 +283,7 @@ void test_normalise() {
 void test_settings_text() {
   ui::Settings s = ui::Settings::defaults();
   s.autoSleepMinutes = 10;
-  s.labels.set(ui::TextOption::Size, 0);
+  s.labels.set(ui::TextOption::Spacing, 1);
   s.keyboardLayout = ui::KeyboardLayout::Alphabetical;
   s.showLowercase = true;
   s.barSlots = 6;
@@ -306,6 +306,18 @@ void test_settings_text() {
   CHECK(ui::applySettingsText(noHome.data(), noHome.size(), kept));
   CHECK(kept.buttons[static_cast<int>(ui::Control::BottomButton)] == ui::ButtonAction::Home);
   CHECK(!ui::applySettingsText("memos\n", 6, kept));
+  // A file from before the Text panel lost Size, Weight and Rendering
+  // (2026-12-01): those lines are skipped, Spacing still applies.
+  const std::string old = std::string(ui::kSettingsFirstLine) +
+                          "\nlabel-size: 16 px\nlabel-weight: Bold\nlabel-spacing: Wide\nlabel-rendering: Hinted\n";
+  ui::Settings fromOld = ui::Settings::defaults();
+  CHECK(ui::applySettingsText(old.data(), old.size(), fromOld));
+  CHECK(fromOld.labels.spacing == ui::LabelSpacing::Wide);
+  ui::Settings onlySpacing = ui::Settings::defaults();
+  onlySpacing.labels.spacing = ui::LabelSpacing::Wide;
+  CHECK(fromOld == onlySpacing);
+  CHECK(ui::settingsText(fromOld).find("label-spacing: Wide\n") != std::string::npos);
+  CHECK(ui::settingsText(fromOld).find("label-size") == std::string::npos);
 }
 
 // --- Snapshots --------------------------------------------------------------------

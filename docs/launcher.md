@@ -22,7 +22,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Device glue | `src/main.cpp` | Reads touch, the bottom button and the side buttons, draws, refreshes, keeps settings in NVS. |
 | Drawing layer | `src/ui/gfx.h` | The portrait screen as one byte of tone per pixel, anti-aliased shapes, text, and presenting to the panel. |
 | Render mode | `src/ui/config.h` | The one place Mono or Gray4 is chosen. |
-| Fonts | `src/ui/font.h`, `palm3x_fonts.h`, `palm3x_fonts.cpp` | The Palm-like 3x pixel fonts, 1 bit a pixel, compiled from `fonts/palm3x/` by `scripts/generate_palm3x_fonts.sh` ([fonts.md](fonts.md)). `fonts.h` and `fonts.cpp` still hold Inter, unused, until it is removed. |
+| Fonts | `src/ui/font.h`, `palm3x_fonts.h`, `palm3x_fonts.cpp` | The Palm-like 3x pixel fonts, 1 bit a pixel, compiled from `fonts/palm3x/` by `scripts/generate_palm3x_fonts.sh` ([fonts.md](fonts.md)). |
 | Shared parts | `src/ui/chrome.h` | Title tab, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
 | Icons | `src/ui/icons.h` | The six apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
@@ -120,9 +120,9 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   button. Each control's row is a picker of the same eleven actions. The
   rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
   choices and five slots. See [The device bar](#the-device-bar).
-- **Preferences > Text.** How the launcher draws the labels under its
-  icons: size, weight, spacing and rendering, with four launcher cells
-  under the rows as a preview. Default restores v0.1's labels. See
+- **Preferences > Text.** The spacing of the labels under the
+  launcher's icons, with four launcher cells under the row as a preview.
+  Default restores v0.1's. See
   [Launcher label text](#launcher-label-text).
 - **Preferences > Storage.** Two pages. The card's: the microSD card as
   the boot check found it, Test card, which writes, reads back and
@@ -609,73 +609,33 @@ on the category it showed.
 
 ## Launcher label text
 
-**Since 2026-12-01 the labels are Standard** ([fonts.md](fonts.md)), or
-Bold at the SemiBold and Bold weights; Spacing still adds a pixel between
-letters, and Size and Rendering change nothing, since they chose among
-Inter's cuts. The settings are stored and load as before. The rest of
-this section describes the panel as it was made for Inter.
-
-The Text panel exists to find the best small-label style by trying it on
-the glass. It offers a few choices per row, not every setting a font could
-take.
+The labels under the launcher's icons are in Standard
+([fonts.md](fonts.md)). The Text panel has one row:
 
 | Row | Choices | Default |
 |---|---|---|
-| Size | 16 px, 18 px, 20 px | 20 px |
-| Weight | Medium, SemiBold, Bold | Medium |
 | Spacing | Normal, Wide (1 px more between letters) | Normal |
-| Rendering | Standard, Hinted, Dark | Standard |
-
-The defaults are v0.1's labels, Inter Medium 20 px drawn as before, and the
-launcher at the defaults is byte for byte the v0.1 launcher (the simulator
-checks this). They stay the default until a style has been chosen on the
-device.
-
-**Scope: the launcher's labels only,** and the Text panel's preview of them.
-List rows, picker values, menus and dialogs keep their sizes (26 to 30 px),
-where the stem problem below is small. The panel is named Text, not Labels,
-so it can take more rows later without a rename.
-
-**Rendering.** All three start from the same Inter outlines. They differ in
-how outlines become pixels, ahead of time, in `tools/fontgen.cpp`:
-
-| Choice | How the glyphs are made | In Mono | In Gray4 |
-|---|---|---|---|
-| Standard | stb_truetype, unhinted, anti-aliased (v0.1) | Cut at half coverage. At 16 to 18 px a stem lands 1 or 2 px wide depending on where it falls: at 16 px Medium the two stems of "u" are 2 px and 1 px. | Gray edges |
-| Hinted | FreeType's auto-hinter in its 1-bit mode | Stems and heights snapped to whole pixels: a stem is the same width in every letter. Curves are thinner, so it reads lighter. | The same 1-bit glyphs, no gray |
-| Dark | Standard's coverage doubled | The cut falls at a quarter coverage: heavier strokes, no dropped joins, but stems can be 3 px next to 2 px | Darker gray edges |
-
-Hinted uses FreeType's auto-hinter, not Inter's own TrueType instructions
-(Inter 4.1's TTFs carry them). Both were tried: at 16 px Medium the font's
-instructions left the stems of "u" 2 px and 1 px, as Standard does, and the
-auto-hinter made both 2 px.
 
 **Spacing** is applied when drawing (`Surface::text`'s `tracking`), so it
-costs no font data. Hinted glyphs advance by whole pixels; the others keep
-fractional advances.
+costs no font data.
 
 **Wrapping.** A label wraps at its last space when wider than the cell less
-6 px, as before. None of today's six labels has a space; with the
-placeholder apps, "World Clock" wrapped at 20 px and "Card Game" with Wide
-spacing. The label's top
-stays 90 px into the cell at every size; a second line sits one line height
-lower (24 px at 20 px, as before).
+6 px. None of today's six labels has a space. The label's top stays 90 px
+into the cell; a second line sits one line lower.
 
-**The preview** under the Text panel's rows draws Calc, Clock, Memos and
-Prefs; until 2026-12-01 it drew four placeholder apps (Calendar,
-Security, Weather, World Clock).
+**The preview** under the row draws Calc, Clock, Memos and Prefs as the
+launcher does, under a rule.
 
-**Flash.** Each size, weight and rendering is its own font: 27 fonts of the
-35 characters the app names used before the placeholder apps went (a
-space and 34 letters); the fonts were not cut down to the six apps'
-letters, which would need them generated again. They add 75.3 KB of glyph data. The
-launcher no longer uses the full-ASCII Medium 20 font, which saves 8.8 KB,
-so the fonts grow from 205 KB to 272 KB, and the app from 642,428 to
-710,800 bytes of flash, of 8,257,536.
-
-**What was compared on the device** (until 2026-12-01): the label
-specimen sheet the host tests wrote, every Inter cut at 16 to 20 px. It is
-gone with the pixel fonts; their own specimen is in [fonts.md](fonts.md#seeing-them).
+**What it was.** Until 2026-12-01 the panel also had Size (16, 18, 20 px),
+Weight (Medium, SemiBold, Bold) and Rendering (Standard, Hinted, Dark), 27
+cuts of Inter made ahead of time (Hinted by FreeType's auto-hinter), to
+find the best small-label style on the glass. They went with Inter, when
+every text moved to the pixel fonts. A stored record still holds their
+three bytes and loads as before: they are written as v0.1's 20 px, Medium
+and Standard and ignored when read (`kLabelStyleBytes` in `settings.h`).
+A snapshot's settings.txt from before has `label-size`, `label-weight`
+and `label-rendering` lines; Restore skips them and applies
+`label-spacing`.
 
 ## Refresh policy
 

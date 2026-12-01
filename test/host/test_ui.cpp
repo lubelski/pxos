@@ -19,7 +19,6 @@
 #include "../../src/store/collection.h"
 #include "../../src/store/files.h"
 #include "../../src/ui/app.h"
-#include "../../src/ui/fonts.h"
 #include "../../src/ui/palm3x_fonts.h"
 #include "fake_card.h"
 #include "portrait_png.h"
@@ -245,20 +244,35 @@ void test_settings_format() {
   CHECK(!decodeSettings(bytes, sizeof(bytes) - 1, out));
   CHECK(!decodeSettings(nullptr, 0, out));
 
-  // The label style round-trips, and each choice out of range is rejected.
-  CHECK(d.labels == LabelStyle::defaults());
-  CHECK(d.labels.size == LabelSize::Px20 && d.labels.weight == LabelWeight::Medium);
-  CHECK(d.labels.spacing == LabelSpacing::Normal && d.labels.rendering == LabelRendering::Standard);
-  s.labels = {LabelSize::Px16, LabelWeight::Bold, LabelSpacing::Wide, LabelRendering::Hinted};
+  // The label style (spacing) round-trips in the four bytes the Text
+  // panel's options always took: size, weight and rendering written as
+  // v0.1's 20 px, Medium and Standard, spacing in the third.
+  constexpr size_t kLabelByte = 14 + kControlCount;
+  CHECK(d.labels == LabelStyle::defaults() && d.labels.spacing == LabelSpacing::Normal);
+  s.labels = {LabelSpacing::Wide};
   encodeSettings(s, bytes);
   CHECK(bytes[4] == 7);
+  CHECK(bytes[kLabelByte] == 2 && bytes[kLabelByte + 1] == 0 && bytes[kLabelByte + 2] == 1 &&
+        bytes[kLabelByte + 3] == 0);
   back = d;
   CHECK(decodeSettings(bytes, sizeof(bytes), back));
   CHECK(back == s);
-  for (int o = 0; o < kTextOptionCount; ++o) {
+  // A record from before the options went, with 16 px, Bold and Hinted,
+  // loads: its spacing kept, the rest ignored.
+  {
+    uint8_t old[kSettingsBytes];
+    std::memcpy(old, bytes, sizeof(old));
+    old[kLabelByte] = 0, old[kLabelByte + 1] = 2, old[kLabelByte + 3] = 1;
+    const uint32_t c = crc32(old, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) old[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    out = d;
+    CHECK(decodeSettings(old, sizeof(old), out) && out == s);
+  }
+  // Each of the four out of the range it had is rejected, as before.
+  for (const auto& [o, value] : {std::pair<size_t, uint8_t>{0, 3}, {1, 3}, {2, 2}, {3, 3}}) {
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, bytes, sizeof(bad));
-    bad[14 + kControlCount + o] = static_cast<uint8_t>(textOptionChoiceCount(static_cast<TextOption>(o)));
+    bad[kLabelByte + o] = value;
     const uint32_t c = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
     out = d;
@@ -269,7 +283,7 @@ void test_settings_format() {
   // Show lowercase letters round-trips as the byte after the labels, then
   // the bar's slot count and the keyboard layout. Any value out of range is
   // rejected.
-  constexpr size_t kLowercaseByte = 14 + kControlCount + kTextOptionCount;
+  constexpr size_t kLowercaseByte = 14 + kControlCount + kLabelStyleBytes;
   s.showLowercase = true;
   s.barSlots = 6;
   s.keyboardLayout = KeyboardLayout::Alphabetical;
@@ -399,7 +413,7 @@ void test_settings_format() {
     std::memcpy(v4, bytes, 14);
     v4[4] = 4;
     for (int k = 0; k < 8; ++k) v4[14 + k] = static_cast<uint8_t>(v4Buttons[k]);
-    std::memcpy(v4 + 22, bytes + 14 + kControlCount, kTextOptionCount);
+    std::memcpy(v4 + 22, bytes + 14 + kControlCount, kLabelStyleBytes);
     v4[26] = 1;
     const uint32_t c = crc32(v4, kSettingsBytesV4 - 4);
     for (int b = 0; b < 4; ++b) v4[kSettingsBytesV4 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
@@ -523,7 +537,7 @@ void test_settings_format() {
     const A want[kControlCount] = {A::Down, A::Up, A::Menu, A::Keyboard, A::Time, A::Home, A::Down, A::Nothing, A::Up};
     for (int c = 0; c < kControlCount; ++c) CHECK(out.buttons[c] == want[c]);
   }
-  const LabelStyle v2Labels = {LabelSize::Px16, LabelWeight::Bold, LabelSpacing::Wide, LabelRendering::Dark};
+  const LabelStyle v2Labels = {LabelSpacing::Wide};  // 16 px, Bold and Dark are gone
   CHECK(out.labels == v2Labels);
 
   // A format's version with another format's length is not taken.
@@ -1606,43 +1620,25 @@ void test_prefs_text() {
   CHECK(r.at("screen=prefs:text page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "prefs-text");
 
-  // Each row's popup opens with the current choice over the row. Row tops
-  // are 96, 178, 260 and 342; a popup item is 60 px from 6 px below its box.
-  // Label size: 20 px (index 2) -> 16 px (index 0).
+  // Spacing, the panel's one row (top 96): its popup opens with Normal
+  // over the row; Wide is the next item down.
   CHECK(r.tap(320, 108) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=text control=0"));
-  renderBoth(r.app, r.t, "text-size-popup");
-  // The list would start above the screen with 20 px over the row, so it
-  // stops at y 4: 16 px is the first item, from y 10.
-  CHECK(r.tap(320, 10 + 30) == Refresh::Fast);  // close 1
-  CHECK(r.app.settings().labels.size == LabelSize::Px16);
-  CHECK(r.app.takeSettingsChanged());
-  // Weight: Medium (index 0) over the row at 178 -> SemiBold, one item down.
-  CHECK(r.tap(320, 190) == Refresh::Fast);
-  CHECK(r.tap(320, 190 + 60) == Refresh::Fast);  // close 2
-  CHECK(r.app.settings().labels.weight == LabelWeight::SemiBold);
-  CHECK(r.app.takeSettingsChanged());
-  // Spacing: Normal -> Wide.
-  CHECK(r.tap(320, 272) == Refresh::Fast);
-  CHECK(r.tap(320, 272 + 60) == Refresh::Fast);  // close 3
-  CHECK(r.app.settings().labels.spacing == LabelSpacing::Wide);
-  // Rendering: Standard -> Hinted.
-  CHECK(r.tap(320, 354) == Refresh::Fast);
-  renderBoth(r.app, r.t, "text-rendering-popup");
-  CHECK(r.tap(320, 354 + 60) == Refresh::Fast);  // close 4
-  CHECK(logged("ui: popup choose=\"Hinted\""));
-  const LabelStyle want = {LabelSize::Px16, LabelWeight::SemiBold, LabelSpacing::Wide, LabelRendering::Hinted};
+  renderBoth(r.app, r.t, "text-spacing-popup");
+  CHECK(r.tap(320, 108 + 60) == Refresh::Fast);
+  CHECK(logged("ui: popup choose=\"Wide\""));
+  const LabelStyle want = {LabelSpacing::Wide};
   CHECK(r.app.settings().labels == want);
   CHECK(r.app.takeSettingsChanged());
-  // Choosing the current value again changes nothing: close 5, full.
-  CHECK(r.tap(320, 354) == Refresh::Fast);
-  CHECK(r.tap(320, 354) == Refresh::Full);
+  // Choosing the current value again changes nothing.
+  CHECK(r.tap(320, 108) == Refresh::Fast);
+  CHECK(r.tap(320, 108) != Refresh::None);
   CHECK(!r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "prefs-text-edited");
 
   // The launcher draws its labels in the chosen style.
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
-  renderBoth(r.app, r.t, "launcher-labels-16-semibold-wide-hinted");
+  renderBoth(r.app, r.t, "launcher-labels-wide");
   Screen a, b;
   Surface sa = a.surface(RenderMode::Mono);
   r.app.draw(sa, r.t);
@@ -1697,11 +1693,10 @@ Ink inkOf(const Font& f, uint32_t cp) {
 
 void test_text_and_fonts() {
   CHECK(Surface::textWidth(fonts::kBold, "") == 0);
-  // Every font is 1 bit, its glyphs in code order (findGlyph searches),
+  // Every font has its glyphs in code order (findGlyph searches),
   // with the empty box as the fallback.
   for (const NamedFont& n : kPalmFonts) {
     const Font& f = *n.font;
-    CHECK(f.bitsPerPixel == 1);
     CHECK(f.fallback != nullptr && f.fallback->codepoint == 0xFFFD);
     for (int i = 1; i < f.count; ++i) CHECK(f.glyphs[i - 1].codepoint < f.glyphs[i].codepoint);
     for (int i = 0; i < f.count; ++i) {
@@ -1806,12 +1801,8 @@ void test_text_and_fonts() {
     CHECK(s.at(10, 110) == kBlack && s.at(11, 110) == kWhite);
   }
 
-  // The launcher's labels: Standard, or Bold at the heavier weights; Size
-  // and Rendering chose among Inter's cuts and change nothing now.
-  const LabelStyle def = LabelStyle::defaults();
-  CHECK(&labelFont(def) == &fonts::kStandard && labelTracking(def) == 0);
-  LabelStyle st = {LabelSize::Px16, LabelWeight::SemiBold, LabelSpacing::Wide, LabelRendering::Dark};
-  CHECK(&labelFont(st) == &fonts::kBold && labelTracking(st) == 1);
+  // The launcher's labels: Standard, a pixel apart with Wide spacing.
+  CHECK(labelTracking(LabelStyle::defaults()) == 0 && labelTracking({LabelSpacing::Wide}) == 1);
   for (AppId a : kApps)
     for (const char* c = appName(a); *c; ++c) CHECK(findGlyph(fonts::kStandard, *c) != nullptr);
 }
@@ -1847,14 +1838,6 @@ void test_text_utf8() {
 // at 4x (ui-mono-font-specimen-<font>-4x.png), as Mono and Gray4 show them.
 void render_font_specimen() {
   if (outDir.empty()) return;
-  // The launcher with the Text panel's labels at 16 px, SemiBold, Wide and
-  // Hinted: Bold, a pixel apart (the simulator's ui-text case compares).
-  {
-    Settings set = Settings::defaults();
-    set.labels = {LabelSize::Px16, LabelWeight::SemiBold, LabelSpacing::Wide, LabelRendering::Hinted};
-    Rig r(set);
-    renderBoth(r.app, r.t, "launcher-labels-16-semibold-wide-hinted");
-  }
   constexpr int kW = 480, kPad = 8, kHeadH = 40, kGap = 2;
   std::vector<uint8_t> scratch(static_cast<size_t>(kScreenW) * kScreenH);
   Surface sc(scratch.data(), RenderMode::Mono);

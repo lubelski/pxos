@@ -65,40 +65,39 @@ constexpr int kAutoSleepChoices[] = {1, 2, 5, 10, 0};
 constexpr int kAutoSleepChoiceCount = 5;
 void formatAutoSleep(int minutes, char* out, size_t len);  // "2 minutes", "Never"
 
-// How the launcher draws the labels under its icons, set in the Text panel.
-// Made for Inter's cuts (fonts::kLabelFonts, in this order). On the pixel
-// fonts only Weight (Standard or Bold, labelFont()) and Spacing change the
-// labels; spacing is applied when drawing.
-enum class LabelSize : uint8_t { Px16, Px18, Px20 };
-enum class LabelWeight : uint8_t { Medium, SemiBold, Bold };
+// How the launcher draws the labels under its icons, set in the Text panel:
+// in Standard (docs/fonts.md), with normal spacing or a pixel more between
+// letters. Until 2026-12-01 the panel also chose the size, weight and
+// rendering of Inter's cuts; those went with Inter. The stored record keeps
+// their bytes (kLabelStyleBytes): they are written as v0.1's choices and
+// read only to check them, so a record from either side loads.
 enum class LabelSpacing : uint8_t { Normal, Wide };  // Wide: 1 px more between letters
-// Standard: anti-aliased, unhinted, Mono cutting at half coverage (v0.1's
-// look). Hinted: FreeType's auto-hinter in 1-bit mode, stems on whole
-// pixels. Dark: Standard's outlines with doubled coverage, a darker cut.
-enum class LabelRendering : uint8_t { Standard, Hinted, Dark };
 
 // The Text panel's rows, in order. Each is one field of LabelStyle.
-enum class TextOption : uint8_t { Size, Weight, Spacing, Rendering };
-constexpr int kTextOptionCount = 4;
-const char* textOptionLabel(TextOption o);               // "Size:"
+enum class TextOption : uint8_t { Spacing };
+constexpr int kTextOptionCount = 1;
+const char* textOptionLabel(TextOption o);               // "Spacing:"
 int textOptionChoiceCount(TextOption o);
-const char* const* textOptionChoiceNames(TextOption o);  // {"16 px", "18 px", "20 px"}
-const char* textOptionChoiceName(TextOption o, int i);   // "16 px", "Hinted"
+const char* const* textOptionChoiceNames(TextOption o);  // {"Normal", "Wide"}
+const char* textOptionChoiceName(TextOption o, int i);   // "Wide"
 
 struct LabelStyle {
-  LabelSize size;
-  LabelWeight weight;
   LabelSpacing spacing;
-  LabelRendering rendering;
 
-  // v0.1's labels (Inter Medium 20 px, Standard, normal spacing); the
-  // pixel fonts draw them in Standard.
+  // v0.1's labels: normal spacing.
   static LabelStyle defaults();
   int get(TextOption o) const;
   void set(TextOption o, int choice);  // choice < textOptionChoiceCount(o)
   bool operator==(const LabelStyle& o) const;
   bool operator!=(const LabelStyle& o) const { return !(*this == o); }
 };
+
+// The label style's bytes in the stored record, from format 2: size (0 to
+// 2), weight (0 to 2), spacing (0 or 1) and rendering (0 to 2), as the
+// Text panel had them for Inter. Only spacing is used; the others are
+// written as v0.1's 20 px (2), Medium (0) and Standard (0), and a record
+// with any of them out of those ranges is refused, as before.
+constexpr size_t kLabelStyleBytes = 4;
 
 // The order of the keyboard's letters, Preferences > Keyboard > Layout:
 // QWERTY, or A to Z in rows as Palm OS's keyboard had them. Numbers and
@@ -191,10 +190,10 @@ constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 //     swapped into the default device bar. The old Menu button's is dropped:
 //     Menu sits in bar slot 1 unless the swap moved it.
 constexpr size_t kSettingsBytesV1 = 4 + 1 + 8 + 1 + 4 + 4;
-constexpr size_t kSettingsBytesV2 = kSettingsBytesV1 + kTextOptionCount;
-constexpr size_t kSettingsBytesV3 = 4 + 1 + 8 + 1 + 8 + kTextOptionCount + 4;
+constexpr size_t kSettingsBytesV2 = kSettingsBytesV1 + kLabelStyleBytes;
+constexpr size_t kSettingsBytesV3 = 4 + 1 + 8 + 1 + 8 + kLabelStyleBytes + 4;
 constexpr size_t kSettingsBytesV4 = kSettingsBytesV3 + 1;
-constexpr size_t kSettingsBytesV5 = 4 + 1 + 8 + 1 + kControlCount + kTextOptionCount + 1 + 1 + 1 + 4;
+constexpr size_t kSettingsBytesV5 = 4 + 1 + 8 + 1 + kControlCount + kLabelStyleBytes + 1 + 1 + 1 + 4;
 constexpr size_t kSettingsBytesV6 = kSettingsBytesV5 + 2;
 constexpr size_t kSettingsBytes = kSettingsBytesV6 + 3;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
@@ -209,7 +208,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //   bar-slots: 5
 //   left-button: Page up  (then right-button, bar-slot-1 to bar-slot-6,
 //                          bottom-button)
-//   label-size: 20 px     (then label-weight, label-spacing, label-rendering)
+//   label-spacing: Normal (label-size, label-weight and label-rendering until
+//                          2026-12-01: skipped when read)
 //   keyboard-layout: QWERTY
 //   lowercase-letters: Off
 //   orientation: Upright

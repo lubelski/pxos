@@ -3118,11 +3118,11 @@ const Glyph kDigitsLargeGlyphs[] = {
 
 }  // namespace
 
-const Font kStandard = {kStandardGlyphs, 215, kStandardBits, 33, 27, 33, 1, &kStandardGlyphs[214]};
-const Font kBold = {kBoldGlyphs, 215, kBoldBits, 33, 27, 33, 1, &kBoldGlyphs[214]};
-const Font kLarge = {kLargeGlyphs, 215, kLargeBits, 42, 33, 42, 1, &kLargeGlyphs[214]};
-const Font kLargeBold = {kLargeBoldGlyphs, 215, kLargeBoldBits, 42, 33, 42, 1, &kLargeBoldGlyphs[214]};
-const Font kDigitsMedium = {kDigitsMediumGlyphs, 100, kDigitsMediumBits, 58, 47, 58, 1, &kDigitsMediumGlyphs[99]};
-const Font kDigitsLarge = {kDigitsLargeGlyphs, 16, kDigitsLargeBits, 145, 116, 145, 1, &kDigitsLargeGlyphs[15]};
+const Font kStandard = {kStandardGlyphs, 215, kStandardBits, 27, 33, &kStandardGlyphs[214]};
+const Font kBold = {kBoldGlyphs, 215, kBoldBits, 27, 33, &kBoldGlyphs[214]};
+const Font kLarge = {kLargeGlyphs, 215, kLargeBits, 33, 42, &kLargeGlyphs[214]};
+const Font kLargeBold = {kLargeBoldGlyphs, 215, kLargeBoldBits, 33, 42, &kLargeBoldGlyphs[214]};
+const Font kDigitsMedium = {kDigitsMediumGlyphs, 100, kDigitsMediumBits, 47, 58, &kDigitsMediumGlyphs[99]};
+const Font kDigitsLarge = {kDigitsLargeGlyphs, 16, kDigitsLargeBits, 116, 145, &kDigitsLargeGlyphs[15]};
 
 }  // namespace ui::fonts

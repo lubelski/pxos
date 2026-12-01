@@ -16,16 +16,16 @@ simulator's `ui-calc` case in `dist/sim/mono/` and `dist/sim/gray4/`.
 |---|---|---|
 | The arithmetic | `src/ui/calc.h`, `calc.cpp` | `Calc`: the keys, chaining, repeat =, %, the memory, Error, rounding to 12 digits, the display's number, the tape, the saved state. No drawing. |
 | The screen | `src/ui/app_calc.cpp` | The display and keypad, upright and turned, the docked keyboard's keys, Recent Calculations, where Calc was left (`as-calc`). |
-| Fonts | `tools/fontgen.cpp` | `kBold36Keys` (the keys) and `kBold28Keys` (two-letter keys when narrow); `.` and `−` added to `kBold48` (the display); `×`, `÷` and `−` added to `kMedium26` (Recent Calculations). |
+| Fonts | `src/ui/palm3x_fonts.h` ([fonts.md](fonts.md)) | Large Bold for the keys (Bold on a key too narrow), Digits Medium for the display, Standard for Recent Calculations. Until 2026-12-01, cuts of Inter. |
 | Tests | `test/host/test_ui_calc.h` (part of `test_ui.cpp`), `sim/scenarios/ui-calc.txt` | |
 
 ## What it does
 
 - **The display** is a framed field across the top, the number at its
-  right in Inter Bold 48. An "M" at its top left while the memory is not
+  right in Digits Medium (until 2026-12-01, Inter Bold 48). An "M" at its top left while the memory is not
   0, and the operation waiting for its second number at its lower left
   (`+`, `−`, `×`, `÷`). A number too wide for it (a long negative
-  number turned beside the keyboard) is drawn in the keys' 36 px.
+  number turned beside the keyboard) is drawn in the keys' Large Bold.
 - **The keypad**, four across and six down upright, as Palm's had them:
   MC MR M− M+, then C CE % ÷, then 7 8 9 ×, 4 5 6 −, 1 2 3 +, and
   0 . +/− =. Each key fills its cell less 4 px each side, outlined, with
@@ -148,8 +148,9 @@ typed goes on being typed from its digits, though a point typed last
   changing, in one fast refresh. An inverted key first would cost a second
   refresh per key, as a launcher icon does.
 - No square root, no constants, no history kept across a restart.
-- The number shown uses Inter's proportional digits, so a result's
-  digits can shift a little as it changes.
+- The number shown uses Digits Medium, whose figures are all one width,
+  so a result's digits no longer shift as it changes (with Inter's
+  proportional digits, until 2026-12-01, they did).
 
 ## What to try on the device
 

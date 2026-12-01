@@ -154,8 +154,8 @@ for mode in mono gray4; do
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Timer memos memo-long-page2 memos-menu-record \
-              launcher-menu-app prefs-index prefs-general set-time prefs-text text-size-popup \
-              text-rendering-popup prefs-text-edited launcher-labels-16-semibold-wide-hinted \
+              launcher-menu-app prefs-index prefs-general set-time prefs-text text-spacing-popup \
+              prefs-text-edited launcher-labels-wide \
               button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \
               memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new \
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
@@ -267,7 +267,7 @@ count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=16 async_refres
 count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
 count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=12 async_refreshes=14$' 1
 count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
-count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=16 async_refreshes=19$' 1
+count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=8 async_refreshes=11$' 1
 count mono/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
 count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1
 count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1
@@ -288,11 +288,11 @@ count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="
 # The launcher's category is written at each change: four Home steps and
 # the picker's Main.
 count mono/ui-launcher.log '^ui: app state written app=launcher key=as-launcher bytes=14 ok=1$' 5
-# Three settings changes saved in ui-prefs, six in ui-text (four options,
-# Dark, Default), five in ui-buttons, four in ui-up-centered, nothing
+# Three settings changes saved in ui-prefs, two in ui-text (Spacing,
+# Default), five in ui-buttons, four in ui-up-centered, nothing
 # elsewhere. The refused change to the last Home saves nothing.
 count mono/ui-prefs.log '^ui: settings saved bytes=39 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=39 ok=1$' 6
+count mono/ui-text.log '^ui: settings saved bytes=39 ok=1$' 2
 count mono/ui-buttons.log '^ui: settings saved bytes=39 ok=1$' 5
 count mono/ui-up-centered.log '^ui: settings saved bytes=39 ok=1$' 4
 count mono/ui-keyboard-options.log '^ui: settings saved bytes=39 ok=1$' 1
