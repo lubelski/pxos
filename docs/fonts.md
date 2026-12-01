@@ -192,5 +192,5 @@ The six fonts take 65,954 bytes of the firmware: 50,218 bytes of 1-bit
 bitmaps and their glyph tables. Inter's glyphs took 363,145 bytes. No
 screen draws Inter now, so the linker leaves it out of the firmware already,
 though its source is still in the tree: the app went from 1,247,643 to
-951,551 bytes of flash (of 2,097,152), measured with `./scripts/build.sh`
+951,547 bytes of flash (of 2,097,152), measured with `./scripts/build.sh`
 on 2026-12-01.
