@@ -1,0 +1,29 @@
+pxos-sync 1 hello store=5eed0001 app=memos
+changes since=4 top=7 count=3
+record bytes=133
+id: 00000002
+v: 1
+rev: 2
+hash: e0010a5c7894b666
+created: 2026-11-29T22:32:05
+modified: 2026-11-29T22:32:05
+
+Beta
+edited on the device
+deleted id=00000003 rev=2
+record bytes=132
+id: 00000005
+v: 1
+rev: 1
+hash: 2134c9db26c45227
+created: 2026-11-29T22:32:05
+modified: 2026-11-29T22:32:05
+category-number: 2
+
+Delta
+end
+results count=3 through=10
+applied id=00000001 rev=2
+applied id=00000004 rev=2
+applied id=0e0e0e0e rev=1
+end

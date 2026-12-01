@@ -42,7 +42,9 @@
 //     then a CRC-32 of everything from "X4RE" to here
 // Loading reads the file once, in order; the entry with the highest seq for
 // an id is its state, and a kind-3 entry clears the pending flag of the
-// revision it names. An entry that fails its CRC or its lengths is damaged:
+// revision it names. A kind-3 entry of revision 0 (the seq mark, written by
+// a rewrite that forgot the entry holding the highest seq) names no record:
+// it only keeps the store's sequence number from going back. An entry that fails its CRC or its lengths is damaged:
 // it is counted, skipped, and reading goes on from the next "X4RE". An entry
 // cut off by the end of the file is a torn tail, left by an append that
 // failed; the next save rewrites the file without it.
@@ -252,6 +254,39 @@ class Collection {
   // False when it was not due or the rewrite failed.
   bool compactIfDue(const char* why);
 
+  // Sync with a desktop (sync.h). The store's sequence number: every save
+  // and deletion takes the next one, and it never goes back, even when
+  // compaction forgets the entry that held the highest (rewrite() keeps
+  // it in a seq mark).
+  uint32_t seq() const { return seq_; }
+  // Every live record and remembered deletion whose last change is after
+  // `seq`, in the order of their changes. The pointers last until the next
+  // change to the collection.
+  std::vector<const Record*> changedAfter(uint32_t seq) const;
+  // Deletions changed after `seq` are kept through compaction even when
+  // their card file is gone: a desktop has not had them yet. kHoldNothing
+  // (the default) holds none, as before sync.
+  static constexpr uint32_t kHoldNothing = 0xFFFFFFFFu;
+  void holdDeletionsAfter(uint32_t seq) { hold_ = seq; }
+  uint32_t heldAfter() const { return hold_; }
+  // A desktop's write, applied only when the record is still at the
+  // revision the desktop expects to replace: `expectRev` 0 for an id the
+  // collection must not know. A live record at that revision gets the next
+  // one; a deletion at that revision comes back, with its id and place, at
+  // the next one; an unknown id is added with it at revision 1. In memory:
+  // the caller flushes once for a session's writes. `rev` is the record's
+  // revision after, or its current one (0: unknown) when refused.
+  struct SyncWrite {
+    bool applied = false;
+    uint32_t rev = 0;
+    const char* reason = "none";  // "changed", "fields", "too_large"
+  };
+  SyncWrite applySyncWrite(uint32_t id, uint32_t expectRev, uint16_t v, std::string_view title, const Fields& fields,
+                           std::string_view body);
+  // A desktop's deletion, at the revision it expects to replace. A record
+  // deleted already, or unknown, counts as applied.
+  SyncWrite applySyncDelete(uint32_t id, uint32_t expectRev);
+
   // Bumped by every put, insert and remove: how the card copy learns there
   // is something new to copy.
   uint32_t changes() const { return changes_; }
@@ -268,6 +303,9 @@ class Collection {
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
   void markDirty(uint32_t id);
   Record* findAny(uint32_t id);
+  // Rewrite keeps a deletion while its card file is waiting to be removed,
+  // or while a desktop has not had it (hold_).
+  bool keepDeletion(const Record& t) const;
   bool rewrite(const char* why);
   bool writeFresh();
 
@@ -289,6 +327,7 @@ class Collection {
   List<std::pair<uint32_t, uint32_t>> marks_;  // card copies made, not yet on flash
   Map<uint32_t, size_t> entrySize_;            // the current entry's bytes on flash, by id
   uint32_t seq_ = 0;
+  uint32_t hold_ = kHoldNothing;
   uint32_t changes_ = 0;
   size_t fileBytes_ = 0;
   size_t liveBytes_ = 0;

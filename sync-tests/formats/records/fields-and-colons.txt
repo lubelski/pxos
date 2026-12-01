@@ -1,0 +1,11 @@
+id: a1b2c3d4
+v: 2
+rev: 7
+hash: 5496f73d6a47d80f
+modified: 2026-12-01T08:00:00
+category-number: 1
+x-note: time: 10:30, place: hall
+
+Body: with a colon
+
+and a blank line above
