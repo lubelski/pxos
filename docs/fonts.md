@@ -257,7 +257,7 @@ grids in `fonts/medium/` are the source, as every family's are.
 
 | Font | Line | Baseline | Figures | Stems | Where | Glyphs |
 |---|---|---|---|---|---|---|
-| Digits Large | 145 px | 116 | 87 px tall, 68 px apart | 15 x 12 | Clock's time, the sleep screen's, Set Time's fields, Timer's countdown | 16: the figures, `:`, `.`, `-`, `−`, space, the box |
+| Digits Large | 145 px | 116 | 87 px tall, 68 px apart | 15 x 12 | Clock's time, the sleep screen's day of the month, Set Time's fields, Timer's countdown | 16: the figures, `:`, `.`, `-`, `−`, space, the box |
 | Digits Medium | 58 px | 47 | 36 px tall | 7 x 5 | Calc's display, Set Date's fields (with the months' names) | 100: printable ASCII, `×`, `÷`, `−`, `…`, the box |
 
 They are the same skeletons as the text styles, drawn at those sizes with

@@ -4856,8 +4856,8 @@ void test_turned_prefs() {
   CHECK(r.at("screen=prefs:buttons page=2/2"));
   renderBoth(r.app, r.t, "turned-prefs-buttons-page2");
 
-  // Asleep turned: the sleep screen's lines centered on the 800 x 480
-  // screen, drawn whole.
+  // Asleep turned: the sleep screen's lines, white on black, centered on
+  // the 800 x 480 screen, drawn whole.
   Rig z(heldAs(Orientation::RightEdgeDown));
   z.app.sleep(z.t, 87);
   Screen sc;
@@ -4868,7 +4868,7 @@ void test_turned_prefs() {
   int top = 480, bottom = 0;
   for (int y = 0; y < 480; ++y)
     for (int x = 0; x < 800; ++x)
-      if (f.at(x, y) < 0x80) {
+      if (f.at(x, y) >= 0x80) {  // white on black
         top = std::min(top, y);
         bottom = std::max(bottom, y);
       }
@@ -5112,6 +5112,120 @@ void test_clock_not_set() {
     app.describe(b, sizeof(b));
     CHECK(std::string(b).rfind("screen=launcher page=1/1 overlay=set_time", 0) == 0);
   }
+}
+
+// The sleep screen, white on black (docs/power.md): checks a drawn one in
+// both render modes. The whole screen is black but for the lines, which
+// are white, inside it with a margin, and centered down it within 20 px.
+void checkSleepScreen(const App& app, uint32_t t) {
+  for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
+    Screen sc;
+    Surface f = sc.surface(m);
+    app.draw(f, t);
+    const int w = f.width(), h = f.height();
+    int top = h, bottom = -1, left = w, right = -1, other = 0;
+    for (int y = 0; y < h; ++y)
+      for (int x = 0; x < w; ++x) {
+        const uint8_t v = f.at(x, y);
+        if (v == kBlack) continue;
+        if (v != kWhite) ++other;
+        top = std::min(top, y), bottom = std::max(bottom, y);
+        left = std::min(left, x), right = std::max(right, x);
+      }
+    CHECK(other == 0);  // 1 bit: black and white only
+    CHECK(bottom >= 0);
+    CHECK(top >= 12 && bottom < h - 12 && left >= 12 && right < w - 12);
+    CHECK(std::abs((top + bottom) / 2 - h / 2) < 20);
+    for (int k = 0; k < 8; ++k)
+      CHECK(f.at(k, k) == kBlack && f.at(w - 1 - k, k) == kBlack && f.at(k, h - 1 - k) == kBlack &&
+            f.at(w - 1 - k, h - 1 - k) == kBlack);
+  }
+}
+
+// Every kind of sleep screen, upright and turned: the date large and the
+// time it fell asleep small, the battery, a timer running or gone off, the
+// sleep at 3%, no battery reading, a long date in the evening, and no
+// clock. Renders ui-<mode>-sleep-screen-<kind>.png and
+// ui-<mode>-turned-sleep-screen-<kind>.png.
+void test_sleep_screens() {
+  for (Orientation o : {Orientation::Upright, Orientation::RightEdgeUp}) {
+    const std::string pre = o == Orientation::Upright ? "sleep-screen-" : "turned-sleep-screen-";
+    auto shoot = [&](Rig& r, uint32_t t, const char* kind) {
+      CHECK(r.at("screen=sleep"));
+      checkSleepScreen(r.app, t);
+      renderBoth(r.app, t, (pre + kind).c_str());
+    };
+    {
+      Rig r(heldAs(o));
+      r.app.sleep(r.t, 87);
+      shoot(r, r.t, "battery");
+    }
+    {
+      Rig r(heldAs(o));
+      r.app.sleep(r.t, -1);
+      shoot(r, r.t, "no-battery");
+    }
+    {
+      // The longest weekday and month, in the evening.
+      Settings s = heldAs(o);
+      s.clockSeconds = toSeconds({2027, 9, 22, 23, 58, 0});
+      Rig r(s);
+      r.app.sleep(r.t, 5);
+      shoot(r, r.t, "pm-long-date");
+    }
+    {
+      Rig r(heldAs(o));
+      r.app.sleep(r.t, 3, true);
+      shoot(r, r.t, "low-battery");
+    }
+    {
+      Rig r(heldAs(o));
+      r.app.startTimer(600, r.t, "serial");
+      r.app.sleep(r.t, 80);
+      shoot(r, r.t, "timer");
+    }
+    {
+      Rig r(heldAs(o));
+      r.app.startTimer(60, r.t, "serial");
+      CHECK(r.app.tick(r.t + 60000) != Refresh::None);
+      r.app.sleep(r.t + 61000, 80);
+      shoot(r, r.t + 61000, "timer-done");
+    }
+    {
+      Rig r(heldAs(o));
+      FakeChip chip(&r.t);
+      chip.state = ChipTime::NotSet;
+      r.app.useClockChip(&chip, r.t);
+      CHECK(!r.app.clockKnown());
+      r.app.sleep(r.t, 50);
+      shoot(r, r.t, "clock-not-set");
+    }
+  }
+  // The date is the large element: the day in Digits Large, the time it
+  // fell asleep in a line of Standard ("Asleep since 9:41 am").
+  {
+    Rig r;
+    r.app.sleep(r.t, 87);
+    Screen sc;
+    Surface f = sc.surface(RenderMode::Mono);
+    r.app.draw(f, r.t);
+    // The tallest run of white in one column is in a figure of the day:
+    // far taller than any line of text, and no taller than the figures.
+    int tallest = 0;
+    for (int x = 0; x < kScreenW; ++x) {
+      int run = 0;
+      for (int y = 0; y < kScreenH; ++y) {
+        run = f.at(x, y) == kWhite ? run + 1 : 0;
+        tallest = std::max(tallest, run);
+      }
+    }
+    CHECK(tallest > fonts::kLargeBold.lineHeight && tallest <= -findGlyph(fonts::kDigitsLarge, '8')->top);
+  }
+  // The longest names fit across the column with a margin, in the family
+  // the tests run in.
+  CHECK(Surface::textWidth(fonts::kLargeBold, "Wednesday") <= kScreenW - 40);
+  CHECK(Surface::textWidth(fonts::kLarge, "September 2027") <= kScreenW - 40);
+  CHECK(Surface::textWidth(fonts::kStandard, "Asleep since 12:59 pm") <= kScreenW - 40);
 }
 
 // The launcher's title row for each battery state, one under another, in
@@ -6762,6 +6876,7 @@ int main(int argc, char** argv) {
   test_keyboard_strip();
   test_clock_from_chip();
   test_clock_not_set();
+  test_sleep_screens();
   test_battery_icon();
   test_low_battery();
   test_light();

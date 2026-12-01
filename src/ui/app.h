@@ -656,7 +656,6 @@ class App {
   void drawSetDate(Surface& s) const;
   void drawAlert(Surface& s) const;
   void drawSleep(Surface& s) const;
-  void drawSleepTime(Surface& s, const DateTime& t) const;
   // Sets the clock, in ms since 2000, without saving it (a wake; Set Time
   // and Set Date save).
   void setClockAt(int64_t clockMs, uint32_t nowMs);
