@@ -66,8 +66,9 @@ constexpr int kAutoSleepChoiceCount = 5;
 void formatAutoSleep(int minutes, char* out, size_t len);  // "2 minutes", "Never"
 
 // How the launcher draws the labels under its icons, set in the Text panel.
-// The fonts for each size, weight and rendering are generated ahead of time
-// (fonts::kLabelFonts, in this order); spacing is applied when drawing.
+// Made for Inter's cuts (fonts::kLabelFonts, in this order). On the pixel
+// fonts only Weight (Standard or Bold, labelFont()) and Spacing change the
+// labels; spacing is applied when drawing.
 enum class LabelSize : uint8_t { Px16, Px18, Px20 };
 enum class LabelWeight : uint8_t { Medium, SemiBold, Bold };
 enum class LabelSpacing : uint8_t { Normal, Wide };  // Wide: 1 px more between letters
@@ -90,7 +91,8 @@ struct LabelStyle {
   LabelSpacing spacing;
   LabelRendering rendering;
 
-  // v0.1's labels: Inter Medium 20 px, Standard, normal spacing.
+  // v0.1's labels (Inter Medium 20 px, Standard, normal spacing); the
+  // pixel fonts draw them in Standard.
   static LabelStyle defaults();
   int get(TextOption o) const;
   void set(TextOption o, int choice);  // choice < textOptionChoiceCount(o)

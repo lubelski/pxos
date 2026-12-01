@@ -13,7 +13,7 @@ namespace ui {
 namespace {
 
 // The face, as the sleep screen draws its time (App::drawSleepTime): the
-// time in Set Time's 120 px digits with am or pm on its baseline, and the
+// time in Set Time's digits (Digits Large) with am or pm on its baseline, and the
 // date 152 px below the time's top.
 constexpr int kDateBelow = 152;
 constexpr int kHalfGap = 12;  // between the time and am or pm

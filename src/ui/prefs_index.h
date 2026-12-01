@@ -98,7 +98,7 @@ struct PrefsIndexLayout {
 PrefsIndexLayout layoutPrefsIndex(const PrefsCatalog& c, int areaW, int cols, int windowTop, int windowBottom);
 
 // Draws page `page` of the index in the area's coordinates: headings in
-// Inter Bold 20 with their rules, names in Inter Medium 24, a name too
+// Bold with their rules, names in Standard (docs/fonts.md), a name too
 // long for its column cut with an ellipsis.
 void drawPrefsIndex(Surface& s, const PrefsCatalog& c, const PrefsIndexLayout& l, int page);
 
