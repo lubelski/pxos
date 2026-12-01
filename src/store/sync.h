@@ -1,6 +1,8 @@
 // Sync with a desktop: the device's side of a session. Pure C++, no
-// sockets: the bytes go through a SyncLink, which the simulator makes from
-// a TCP socket (sim/sync_link.cpp) and the host tests from memory. The
+// sockets: the bytes go through a SyncLink, which the device makes from a
+// Wi-Fi TCP connection (src/net/wifi_esp32.cpp), the simulator from a TCP
+// socket on this computer (sim/sync_link.cpp) and the host tests from
+// memory. The
 // protocol, for a person writing another implementation, is
 // docs/sync.md.
 //
@@ -57,8 +59,10 @@ class SyncLink {
   virtual int receive(uint8_t* buf, size_t max) = 0;
 };
 
-// The simulator's link (sim/sync_link.cpp); none on the device yet
-// (sync_link_device.cpp gives null). `address` is "host:port".
+// One connection to the desktop at `address` ("host:port"), over the
+// radio, which must be joined first (net/wifi.h): Wi-Fi and TCP on the
+// device (src/net/wifi_esp32.cpp), a socket on this computer in the
+// simulator (sim/sync_link.cpp). Null when it cannot connect.
 SyncLink* openSyncLink(const char* address);
 void closeSyncLink(SyncLink* link);
 

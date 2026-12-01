@@ -41,6 +41,11 @@ bool charging();
 enum class ClockChipModel : uint8_t { Set, None, Unset };
 ClockChipModel clockChip();
 uint32_t sleptMs();
+// The radio's model (sim/wifi_model.cpp, --wifi): a join that works, with
+// made-up times, or one that finds no network and times out. The link
+// itself is a real TCP socket on this computer (sim/sync_link.cpp).
+enum class WifiModel : uint8_t { Joins, NoNetwork };
+WifiModel wifi();
 // Runs the script's steps that are due, as between two loop() calls. The
 // light-sleep model calls it while the firmware sleeps.
 void pumpScript();

@@ -68,6 +68,7 @@
 #include "store/files.h"
 #include "store/memory.h"
 #include "store/sync.h"
+#include "net/wifi.h"
 #include "ui/app.h"
 #include "ui/config.h"
 #include "ui/records.h"
@@ -692,8 +693,10 @@ void applyQueued(uint32_t now, bool ahead) {
 //             touching the device.
 //   memo ...  adds, edits, deletes or lists memos (memoCommand below).
 //   sync host:port [cut=N]
-//             one sync session with a desktop (docs/sync.md); the
-//             simulator's only, for now.
+//             one sync session with a desktop over Wi-Fi (docs/sync.md)
+//   wifi ...  the network to join, and a probe of joining it (wifiCommand)
+//   store compact
+//             the memos' file compacted now, for the sync tests
 // What Preferences > Storage last showed of the card copy and the
 // backups (loop()).
 uint64_t shownStorageState = ~0ull;
@@ -832,10 +835,102 @@ void memoCommand(std::string_view rest) {
                 static_cast<unsigned long>(j >= 0 ? memos.at(j).rev : 0), stored ? 1 : 0);
 }
 
-// One sync session with a desktop at "host:port" (store/sync.h), on the
-// main loop: the screen waits for it. Only the simulator has a link; the
-// device logs reason=no_link. "cut=N" stops the device's side after step
-// N, as a session cut off would, for the sync tests.
+power::Battery readBattery(const char* why, uint32_t now);
+
+// Wi-Fi, for sync and nothing else (net/wifi.h, docs/sync.md "Over
+// Wi-Fi"). The network and its password are kept in NVS under these keys,
+// set over serial; the password is never printed, logged or echoed. The
+// radio is on only inside a probe or a session.
+constexpr const char* kNvsWifiNetwork = "wifi-network";
+constexpr const char* kNvsWifiPassword = "wifi-password";
+constexpr size_t kWifiNetworkMax = 32;
+constexpr size_t kWifiPasswordMax = 64;
+
+std::string nvsText(const char* key, size_t max) {
+  const size_t n = nvs.getBytesLength(key);
+  if (n == 0 || n > max) return std::string();
+  std::string out(n, '\0');
+  if (nvs.getBytes(key, out.data(), n) != n) return std::string();
+  return out;
+}
+
+net::Credentials wifiCredentials() {
+  net::Credentials c;
+  c.network = nvsText(kNvsWifiNetwork, kWifiNetworkMax);
+  c.password = nvsText(kNvsWifiPassword, kWifiPasswordMax);
+  return c;
+}
+
+void logJoin(const char* what, const net::JoinReport& j) {
+  Serial.printf("ui: wifi %s ok=%d reason=%s radio_ms=%lu joined_ms=%lu address_ms=%lu rssi=%d disconnect_reason=%d\n",
+                what, j.ok ? 1 : 0, j.reason, static_cast<unsigned long>(j.radioMs),
+                static_cast<unsigned long>(j.joinedMs), static_cast<unsigned long>(j.addressMs), j.rssi,
+                j.disconnectReason);
+}
+
+// Radio off, timed.
+uint32_t wifiOff() {
+  const uint32_t t0 = millis();
+  net::radioOff();
+  const uint32_t ms = millis() - t0;
+  Serial.printf("ui: wifi off ms=%lu\n", static_cast<unsigned long>(ms));
+  return ms;
+}
+
+// The Wi-Fi commands. Every line starting "wifi" ends here, and none is
+// ever echoed, so a mistyped password command does not print it.
+//   wifi network <name>       the network to join (1 to 32 bytes)
+//   wifi password <password>  its password (up to 64 bytes; none for an open network)
+//   wifi clear                both forgotten
+//   wifi status               whether each is set, and the radio
+//   wifi probe                radio on, join, times and signal, radio off
+void wifiCommand(std::string_view rest) {
+  const size_t sp = rest.find(' ');
+  const std::string_view verb = rest.substr(0, sp);
+  const std::string_view arg = sp == std::string_view::npos ? std::string_view() : rest.substr(sp + 1);
+  if (verb == "network") {
+    const bool good = !arg.empty() && arg.size() <= kWifiNetworkMax;
+    const bool ok = good && nvs.putBytes(kNvsWifiNetwork, arg.data(), arg.size()) == arg.size();
+    Serial.printf("ui: wifi network set=%d bytes=%u\n", ok ? 1 : 0, static_cast<unsigned>(arg.size()));
+  } else if (verb == "password") {
+    const bool good = arg.size() <= kWifiPasswordMax;
+    bool ok = false;
+    if (good) ok = arg.empty() ? (nvs.remove(kNvsWifiPassword), true)
+                               : nvs.putBytes(kNvsWifiPassword, arg.data(), arg.size()) == arg.size();
+    Serial.printf("ui: wifi password set=%d\n", ok ? 1 : 0);
+  } else if (verb == "clear" && arg.empty()) {
+    nvs.remove(kNvsWifiNetwork);
+    nvs.remove(kNvsWifiPassword);
+    Serial.printf("ui: wifi cleared\n");
+  } else if (verb == "status" && arg.empty()) {
+    const net::Credentials c = wifiCredentials();
+    Serial.printf("ui: wifi status network=%s password=%s radio=%s\n", c.set() ? "set" : "unset",
+                  c.password.empty() ? "unset" : "set", net::radioIsOn() ? "on" : "off");
+  } else if (verb == "probe" && arg.empty()) {
+    const power::Battery before = readBattery("wifi_before", millis());
+    logHeap("wifi_before");
+    const uint32_t t0 = millis();
+    const net::JoinReport j = net::radioJoin(wifiCredentials());
+    logJoin("probe", j);
+    if (j.ok) logHeap("wifi_joined");
+    const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
+    const power::Battery after = readBattery("wifi_after", millis());
+    Serial.printf("ui: wifi probe done ok=%d total_ms=%lu off_ms=%lu battery_before=%d battery_after=%d\n",
+                  j.ok ? 1 : 0, static_cast<unsigned long>(millis() - t0), static_cast<unsigned long>(offMs),
+                  before.percent, after.percent);
+  } else {
+    // Not the line: it may hold a password.
+    Serial.printf("ui: command wifi refused reason=unknown\n");
+  }
+}
+
+// One sync session with a desktop at "host:port" (store/sync.h): the
+// memo being typed saved first (App::beforeSync), the radio on and
+// joined, one TCP connection, the session, the radio off, the memo on
+// screen reloaded (App::afterSync). All on the main loop: the screen
+// waits, as it does for Import. A failed join or a dropped connection
+// leaves the store as a session cut off at that step does (docs/sync.md).
+// "cut=N" stops the device's side after step N, for the sync tests.
 void syncCommand(std::string_view rest) {
   const size_t sp = rest.find(' ');
   const std::string address(rest.substr(0, sp));
@@ -853,20 +948,40 @@ void syncCommand(std::string_view rest) {
     Serial.printf("ui: sync failed step=0 reason=no_store\n");
     return;
   }
-  store::SyncLink* link = store::openSyncLink(address.c_str());
-  if (!link) {
-    Serial.printf("ui: sync failed step=0 reason=no_link\n");
-    return;
-  }
+  app->beforeSync();
   const uint32_t t0 = millis();
-  const store::DeviceSyncReport r = store::runDeviceSync(memos, storeId, syncMarks, *link, o);
-  store::closeSyncLink(link);
+  const net::JoinReport j = net::radioJoin(wifiCredentials());
+  logJoin("join", j);
+  const uint32_t joinMs = millis() - t0;
+  store::DeviceSyncReport r;
+  uint32_t connectMs = 0, sessionMs = 0;
+  if (!j.ok) {
+    r.reason = "join";
+  } else {
+    const uint32_t t1 = millis();
+    store::SyncLink* link = store::openSyncLink(address.c_str());
+    connectMs = millis() - t1;
+    if (!link) {
+      r.reason = "connect";
+    } else {
+      const uint32_t t2 = millis();
+      r = store::runDeviceSync(memos, storeId, syncMarks, *link, o);
+      store::closeSyncLink(link);
+      sessionMs = millis() - t2;
+    }
+  }
+  const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
   Serial.printf("ui: sync %s step=%d reason=%s store=%08lx desktop=%08lx since=%lu top=%lu through=%lu records=%d "
-                "deletions=%d writes=%d applied=%d refused=%d ms=%lu\n",
+                "deletions=%d writes=%d applied=%d refused=%d join_ms=%lu connect_ms=%lu session_ms=%lu off_ms=%lu "
+                "ms=%lu\n",
                 r.ok ? "done" : "failed", r.step, r.reason, static_cast<unsigned long>(storeId),
                 static_cast<unsigned long>(r.desktop), static_cast<unsigned long>(r.since),
                 static_cast<unsigned long>(r.top), static_cast<unsigned long>(r.through), r.records, r.deletions,
-                r.writes, r.applied, r.refused, static_cast<unsigned long>(millis() - t0));
+                r.writes, r.applied, r.refused, static_cast<unsigned long>(joinMs),
+                static_cast<unsigned long>(connectMs), static_cast<unsigned long>(sessionMs),
+                static_cast<unsigned long>(offMs), static_cast<unsigned long>(millis() - t0));
+  const ui::Refresh redraw = app->afterSync();
+  if (redraw != ui::Refresh::None && !app->hasPendingStep()) drawFrame(redraw, refreshing());
 }
 
 void runCommand(const char* line) {
@@ -876,6 +991,20 @@ void runCommand(const char* line) {
   }
   if (std::strncmp(line, "sync ", 5) == 0) {
     syncCommand(line + 5);
+    return;
+  }
+  if (std::strcmp(line, "store compact") == 0) {
+    // The memos' file rewritten now, as compaction before sleep does, for
+    // the sync tests: deletions a desktop has not had are kept.
+    const int before = static_cast<int>(memos.tombstones().size());
+    const bool ok = memos.compact();
+    Serial.printf("ui: command store compact app=memos ok=%d records=%d deleted_before=%d deleted_after=%d hold=%lu\n",
+                  ok ? 1 : 0, memos.count(), before, static_cast<int>(memos.tombstones().size()),
+                  static_cast<unsigned long>(memos.heldAfter()));
+    return;
+  }
+  if (std::strncmp(line, "wifi", 4) == 0) {
+    wifiCommand(line[4] == ' ' ? line + 5 : "");
     return;
   }
   int n = 0;

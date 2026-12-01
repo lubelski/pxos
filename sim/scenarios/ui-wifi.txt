@@ -1,0 +1,32 @@
+# Wi-Fi over serial (docs/sync.md, "Over Wi-Fi"): the network and its
+# password kept in NVS and never echoed, even when the command is
+# mistyped. A probe that turns the radio on, joins and turns it off, and a sync
+# whose join works and whose connection is refused (nothing listens on
+# port 1): the radio off again either way. The radio is the simulator's
+# model (sim/wifi_model.cpp), and the runner exits 6 if it is left on
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:SERIAL:wifi status
+0:WAIT:^ui: wifi status network=unset password=unset radio=off
+0:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1 bytes=15
+0:SERIAL:wifi password not-a-real-password
+0:WAIT:^ui: wifi password set=1
+0:SERIAL:wifi pasword not-a-real-password
+0:WAIT:^ui: command wifi refused reason=unknown
+0:SERIAL:wifi status
+0:WAIT:^ui: wifi status network=set password=set radio=off
+0:SERIAL:wifi probe
+0:WAIT:^ui: wifi probe ok=1 reason=none radio_ms=40 joined_ms=900 address_ms=1200 rssi=-55 
+0:WAIT:^ui: wifi off 
+0:WAIT:^ui: wifi probe done ok=1 
+0:SERIAL:sync 127.0.0.1:1
+0:WAIT:^ui: wifi join ok=1 
+0:WAIT:^ui: wifi off 
+0:WAIT:^ui: sync failed step=0 reason=connect 
+0:SERIAL:wifi clear
+0:WAIT:^ui: wifi cleared
+0:SERIAL:wifi status
+0:WAIT:^ui: wifi status network=unset password=unset radio=off
+0:SERIAL:wifi
+0:WAIT:^ui: command wifi refused reason=unknown
+0:QUIT

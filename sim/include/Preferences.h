@@ -36,6 +36,12 @@ class Preferences {
     std::memcpy(buf, it->second.data(), it->second.size());
     return it->second.size();
   }
+  bool remove(const char* key) {
+    if (readOnly_) return false;
+    const bool had = store().erase(ns_ + "/" + key) > 0;
+    save();
+    return had;
+  }
   size_t putBytes(const char* key, const void* value, size_t len) {
     if (readOnly_) return 0;
     const auto* p = static_cast<const uint8_t*>(value);

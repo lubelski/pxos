@@ -776,6 +776,16 @@ no_file bench/flash/store/bench.db
 files_in bench/flash/store 3
 files_in bench/sd/pxos/memos 9
 
+# Wi-Fi over serial: kept in NVS, never echoed, the radio off after a probe
+# and a sync, and a sync that finds no network.
+rm -rf "$OUT/wifi"
+runin wifi x4sim ui-wifi --flash-dir "$OUT/wifi/flash"
+count wifi/ui-wifi.log "not-a-real-password" 0
+count wifi/ui-wifi.log "Placeholder Net" 0
+count wifi/ui-wifi.log "^ui: wifi off " 2
+runin wifi x4sim ui-wifi-no-network --wifi no-network --flash-dir "$OUT/wifi/flash-2"
+count wifi/ui-wifi-no-network.log "^ui: store save app=memos mode=append" 0
+
 # --- Packaging ----------------------------------------------------------------
 
 # package.sh refuses a build whose id is not the tree's (a stale build).

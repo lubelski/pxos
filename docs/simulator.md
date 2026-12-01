@@ -83,7 +83,13 @@ sleep, 1 when a
 WAIT times out, 2 for a bad script or option, 3 when `--max-ms` passes
 without `QUIT`, 4 when the firmware asked the model card for a change
 outside its folder, 5 when it formatted a data partition that was not
-blank.
+blank, 6 at `QUIT` when the firmware left the radio on.
+
+`--wifi joins` (the default) or `--wifi no-network` sets the radio's
+model for sync ([sync.md](sync.md#over-wi-fi)): a join that works with
+made-up times and a -55 dBm signal, whatever the credentials, or one that
+finds nothing and times out after 20 s of virtual time. The sync link
+itself is a real TCP socket on this computer (`sim/sync_link.cpp`).
 
 Firmware log lines go to stdout exactly as the device prints them. The
 simulator's own lines (`sim: ...`) go to stderr.

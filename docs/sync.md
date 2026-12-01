@@ -2,11 +2,13 @@
 
 A first probe of a modern HotSync: the device's Memos and a small organizer
 program on a computer reconcile their records in a session the device
-starts. It runs between the firmware's record store in the headless
-simulator and a desktop program written in Rust (`desktop/`), over a TCP
-socket on the same computer. Nothing here runs on the device: there is no
-radio code, no pairing, no signing or encryption, no finding the desktop on
-a network, and no sync button. Tasks are not synced.
+starts. It runs between the firmware's record store and a desktop program
+written in Rust (`desktop/`): in the headless simulator over a TCP socket
+on the same computer, and on the device over Wi-Fi, driven by serial
+commands. **The Wi-Fi side has not run on the device yet**
+("[Over Wi-Fi](#over-wi-fi)" says what is built and how to try it). There
+is no pairing, no signing or encryption, no finding the desktop on a
+network, and no sync button or Wi-Fi screen. Tasks are not synced.
 
 This page describes the protocol and the formats as built, so a third
 implementation can be written from it.
@@ -36,7 +38,8 @@ implementation can be written from it.
 |---|---|
 | The device's side of a session, the per-desktop marks | `src/store/sync.h`, `sync.cpp` |
 | What the store gives it: changes after a sequence number, writes at a revision, deletions held, the seq mark | `src/store/collection.h` (`changedAfter`, `applySyncWrite`, `applySyncDelete`, `holdDeletionsAfter`) |
-| The link: a TCP socket in the simulator, none on the device | `sim/sync_link.cpp`, `src/store/sync_link_device.cpp` |
+| The link: Wi-Fi and TCP on the device, a TCP socket and a model radio in the simulator | `src/net/wifi.h`, `src/net/wifi_esp32.cpp`, `sim/sync_link.cpp`, `sim/wifi_model.cpp` |
+| The editor guard: the open memo saved before a session, reloaded after | `src/ui/app.h` (`App::beforeSync`, `afterSync`) |
 | The serial commands that run a session and change memos | `src/main.cpp` (`syncCommand`, `memoCommand`) |
 | The desktop: records, its store, the reconciler, the protocol | `desktop/pxos-desktop-sync/src/` |
 | The desktop's command-line program | `desktop/pxos-desktop/src/main.rs` |
@@ -288,15 +291,190 @@ step):
 
 | Command | Does | Logs |
 |---|---|---|
-| `sync <host:port> [cut=N]` | one session; `cut` stops the device after step N | `ui: sync done ...` or `ui: sync failed step=N reason=...`, with `since top through records deletions writes applied refused` |
+| `sync <host:port> [cut=N]` | radio on and joined, one session, radio off; `cut` stops the device after step N | `ui: wifi join ...`, `ui: wifi off ...`, then `ui: sync done ...` or `ui: sync failed step=N reason=...`, with `since top through records deletions writes applied refused join_ms connect_ms session_ms off_ms ms` |
+| `wifi network <name>`, `wifi password <password>`, `wifi clear`, `wifi status`, `wifi probe` | see [Over Wi-Fi](#over-wi-fi) | `ui: wifi ...` |
+| `store compact` | the memos' file compacted now, as before sleep | `ui: command store compact ... deleted_before=N deleted_after=N hold=N` |
 | `memo add <text>` | a new memo; `\n` is a line break | `ui: command memo add id=... rev=... stored=1` |
 | `memo edit <id> <text>` | its text, its category kept | `ui: command memo edit ...` |
 | `memo delete <id>` | | `ui: command memo delete ...` |
 | `memo list` | | `ui: memo id=... rev=... text="..."` per memo, then `ui: memo list end` |
 
-On the device `sync` logs `reason=no_link`: there is no link there yet.
+In the simulator the radio is a model (`--wifi joins`, the default, or
+`--wifi no-network`): see [Over Wi-Fi](#over-wi-fi).
 `pxos-desktop listen --cut-after N` stops the desktop after step N (1: no
 answer to the hello; 4: results read, nothing saved; 5: saved, no ack).
+
+## Over Wi-Fi
+
+Serial commands only, for now. The radio is off unless a probe or a
+session has it on, and every path turns it off again, a failed join
+included (the simulator exits 6 at QUIT if the radio was left on).
+
+| Command | Does | Logs |
+|---|---|---|
+| `wifi network <name>` | the network to join, 1 to 32 bytes, kept in NVS (`wifi-network`) | `ui: wifi network set=1 bytes=N` |
+| `wifi password <password>` | its password, up to 64 bytes, kept in NVS (`wifi-password`); nothing after it for an open network | `ui: wifi password set=1` |
+| `wifi clear` | both forgotten | `ui: wifi cleared` |
+| `wifi status` | | `ui: wifi status network=set\|unset password=set\|unset radio=off` |
+| `wifi probe` | battery read, radio on, join, signal, radio off, battery read | `ui: battery ... why=wifi_before`, `ui: heap when=wifi_before`, `ui: wifi probe ok= reason= radio_ms= joined_ms= address_ms= rssi= disconnect_reason=`, `ui: heap when=wifi_joined`, `ui: wifi off ms=`, `ui: battery ... why=wifi_after`, `ui: wifi probe done ok= total_ms= off_ms= battery_before= battery_after=` |
+
+Neither the network's name nor its password is ever printed, logged or
+echoed: the lines give only whether each is set and the name's length.
+Any line starting `wifi` that is not one of these logs `ui: command wifi
+refused reason=unknown` without the line, so a mistyped password command
+does not print the password. The driver keeps no copy of its own
+(`WiFi.persistent(false)`). The serial terminal does show what is typed
+into it.
+
+**The times.** `radio_ms` is the radio started in station mode;
+`joined_ms` (associated with the access point) and `address_ms` (an IP
+address from DHCP) count from then. `rssi` is in dBm once joined.
+`disconnect_reason` is the driver's last disconnect reason (201: no access
+point found; 2, 15 or 202: usually the password), 0 for none. `reason` is
+`none`, `no_credentials`, `radio`, `timeout` (no address in 20 s) or
+`refused` (turned away before joining, given 3 s for the driver's retry).
+
+**A sync** (`sync <host:port>`) saves the memo being typed
+(below), joins, connects to the desktop, runs the session, closes, and
+turns the radio off, logging `join_ms`, `connect_ms`, `session_ms` and
+`off_ms` on its `ui: sync` line. A join that fails ends it as
+`reason=join`, a connection that does not open as `reason=connect`, both
+at step 0 with nothing changed.
+
+**Timeouts.** Join: 20 s to an address. Connect: 5 s. Each read in a
+session: 10 s, the same as the desktop's. A dropped connection or a
+desktop that stops answering ends the session at the step it reached,
+exactly as a session cut off there (the cut tests above): nothing is
+acknowledged, so the device's mark does not move, and writes it already
+applied go back to the desktop as the device's changes next time, where
+they settle by content.
+
+**On the main loop, not a task.** The radio and the session run on the
+main loop, like Import's apply step and the bench: the screen waits
+(seconds: a join is expected to take one to a few). A task would let the
+screen answer meanwhile, but then a person could edit a memo while the
+session writes the store, which only the main loop touches today; the
+editor guard below would need locks. With serial commands only, nobody
+is typing on the device while it syncs.
+
+**The editor guard.** A memo open in the editor during a session must
+neither overwrite what the desktop wrote nor lose what was typed.
+`App::beforeSync` saves the memo being typed, as Done saves it, before the
+session starts: what was typed becomes an ordinary device change, so the
+model's rules apply (if the desktop changed it too, both are kept). An
+emptied memo is left unsaved, since Done would delete it. `App::afterSync`
+then shows what the store holds: the desktop's text if its write applied
+(typing goes on from it), the list if the desktop deleted the memo and it
+was not changed here. This is the simplest thing that holds because the
+store's revisions already decide everything once the typing is in the
+store; the editor only has to start from the store again. Tasks' editors
+are not touched: sync does not change tasks.
+
+**What it costs** (`./scripts/build.sh`, the organizer's build):
+
+| | Before | With Wi-Fi | |
+|---|---|---|---|
+| Flash used of the 2 MB app slot | 1,043,719 B (49.8%) | 1,629,242 B (77.7%) | +585,523 B |
+| `firmware.bin` | 1,083,520 B | 1,673,232 B | +589,712 B |
+| Static RAM (`.data` and `.bss`) | 45,132 B | 68,564 B | +23,432 B |
+
+It fits: the image leaves about 420 KB of the 2 MB slot free. What the radio takes from the
+heap while it is on is not known until the device runs it: the
+`ui: heap when=wifi_before` and `when=wifi_joined` lines will say.
+
+### Trying it on the device
+
+For the owner, with the device on USB and the Mac on the same Wi-Fi
+network. The memos on the device are real: the procedure starts with a
+copy of them.
+
+1. **A copy of the memos first.** With the card in and the build that is
+   on the device now, open Preferences > Storage and check the Snapshot
+   row shows one taken today (a restart takes one when the store changed).
+   Then take the card to the Mac and copy its whole `/pxos/` folder off it,
+   and put the card back. The snapshot folders hold every memo as text.
+2. **Build and flash** this branch's firmware as usual
+   ([build.md](build.md), [x4-pro-bringup.md](x4-pro-bringup.md)). At
+   boot the log shows the memos loaded (`ui: store load app=memos
+   records=N`, the number you had).
+3. **Open the serial monitor** at 115200 and type:
+
+   ```
+   wifi status
+   ```
+
+   `ui: wifi status network=unset password=unset radio=off`.
+4. **Give it the network**, one line each (the terminal shows what you
+   type; nothing the device prints contains either):
+
+   ```
+   wifi network <your network's name>
+   wifi password <its password>
+   wifi status
+   ```
+
+   `ui: wifi network set=1 bytes=N`, `ui: wifi password set=1`, then
+   `network=set password=set radio=off`.
+5. **Probe the join,** three times, a few seconds apart:
+
+   ```
+   wifi probe
+   ```
+
+   Note from each: `ui: wifi probe ok=1 ... radio_ms= joined_ms=
+   address_ms= rssi=`, the two `ui: heap` lines' `free` and `min_free`,
+   `ui: wifi off ms=`, and the battery before and after. Expect `ok=1`, an
+   address within a few seconds, and the screen as it was (no redraw).
+   `ok=0 reason=refused` usually means the password; `reason=timeout` with
+   `disconnect_reason=201` that the network was not found (2.4 GHz only:
+   the ESP32-S3 has no 5 GHz radio).
+6. **Start the desktop on the Mac**, in the repo:
+
+   ```sh
+   cd desktop && cargo build --release
+   ./target/release/pxos-desktop --data ~/pxos-desktop-test listen --port 7820 --all-interfaces
+   ```
+
+   It prints `listening port=7820`. macOS may ask whether to accept
+   incoming connections: allow it while testing. The Mac's address on the
+   network: `ipconfig getifaddr en0` (or System Settings > Wi-Fi >
+   Details).
+7. **Sync,** with that address:
+
+   ```
+   sync <the Mac's address>:7820
+   ```
+
+   On the device: `ui: wifi join ok=1 ...`, `ui: wifi off ms=`, and
+   `ui: sync done step=5 reason=none ... since=0 records=N ... join_ms=
+   connect_ms= session_ms= off_ms= ms=`, N being every memo. On the Mac:
+   `session done ... received=N taken=N`. In another terminal,
+   `./target/release/pxos-desktop --data ~/pxos-desktop-test list` shows
+   every memo.
+8. **Sync again** right away: `records=0 deletions=0 writes=0`.
+9. **A change each way.** In the Mac's other terminal,
+   `./target/release/pxos-desktop --data ~/pxos-desktop-test add "From the Mac"`
+   (the listener reads the folder again for each session), and on the
+   device edit a memo on screen and press Done.
+   `sync` again: `records=1 writes=1 applied=1`, the new memo in Memos on
+   the device, the edit in the Mac's `list`.
+10. **The editor guard.** Open a memo on the device, type a word without
+    pressing Done, and type `sync ...` in the serial monitor. Expect
+    `ui: sync guard memo=... saved=1` and the word on the Mac after. Then,
+    with the same memo open and nothing typed, edit it on the Mac
+    (`pxos-desktop ... edit <id> "Changed on the Mac"`, ids from `list`),
+    sync, and the screen shows the Mac's text (`ui: sync guard ...
+    reloaded=1`).
+11. **Failures.** Stop the listener and `sync`: `ui: sync failed step=0
+    reason=connect`, after about 5 s. `wifi password wrong-one`, then
+    `wifi probe`: `ok=0`; set the right password again after.
+12. **After.** Stop the listener. `wifi clear` if you do not want the
+    network kept. The test folder `~/pxos-desktop-test` can be deleted.
+
+What to bring back: the lines from steps 5, 7 and 11 (without the
+network's name or the Mac's address, if they are to be published), how
+long the screen stayed still during a sync, and anything that did not
+match. If the memos ever look wrong, the copy from step 1 has them.
 
 ## Testing: the shared suite
 
@@ -307,16 +485,16 @@ side holds. Each device step is one run of the simulator over the same
 flash folder; each desktop step one run of `pxos-desktop`. They cover new,
 edit and delete each way, an edit on both sides, a deletion against an
 edit both ways, a sync with nothing to do and a second right after one,
-a session cut off after each step by either side and then retried, and a
-device whose flash was erased and got a new store id.
+a session cut off after each step by either side and then retried, a
+device whose flash was erased and got a new store id, and a deletion held
+through compaction until the desktop has had it
+(`held-through-compaction.txt`; with the hold or the seq mark taken out,
+it fails).
 
 ## Limits
 
-- The simulator only. The session blocks the main loop while it runs.
-- **A memo open in the editor during a session** is not protected: if the
-  desktop writes it, the editor's next save overwrites the desktop's
-  version without a conflict. A sync button would have to close the
-  editor first, or the editor would have to check the revision it opened.
+- Nothing has run on the device. The session blocks the main loop while
+  it runs: the screen waits.
 - **Categories:** a memo's `category-number` is sent as the device stores
   it. The desktop keeps it but has no category names, and a second device
   would read the numbers differently. Syncing the category lists is not
@@ -332,3 +510,7 @@ device whose flash was erased and got a new store id.
 - The desktop reads records as UTF-8 text: a record from the device that
   is not fails the session.
 - No timing on the device has been measured.
+- A session is not authenticated or encrypted: anyone on the network who
+  can reach the desktop's port can sync with it, and see the memos go by.
+  Run the listener with `--all-interfaces` only while trying it, on a
+  network you trust, and stop it after.

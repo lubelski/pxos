@@ -1,5 +1,6 @@
 // The simulator's sync link (store/sync.h): a TCP connection to a desktop
-// listening on this computer, made when the serial command "sync" asks.
+// listening on this computer, made when the serial command "sync" asks,
+// after the radio's model has "joined" (sim/wifi_model.cpp).
 // Blocking, with a 10 s limit on each read, so a desktop that stops
 // answering ends the session instead of the run. The firmware's own code
 // never opens a socket; this file stands where a Wi-Fi link would.
@@ -16,6 +17,7 @@
 #include <cstring>
 #include <string>
 
+#include "net/wifi.h"
 #include "store/sync.h"
 
 namespace store {
@@ -47,6 +49,8 @@ class SocketLink : public SyncLink {
 }  // namespace
 
 SyncLink* openSyncLink(const char* address) {
+  // As on the device, only with the radio joined.
+  if (!net::radioIsOn()) return nullptr;
   const std::string a(address ? address : "");
   const size_t colon = a.rfind(':');
   if (colon == std::string::npos) return nullptr;
