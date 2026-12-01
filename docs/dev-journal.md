@@ -2797,3 +2797,46 @@ Verified offline on this branch:
 Believed, needs the device: whether wrapped rows and a row growing as it
 is typed read well on the glass; how long laying out the list takes at
 hundreds of tasks (every description is wrapped once per change).
+
+## 2026-11-30: The Keyboard icon shows a chevron only while the keyboard is open (branch `opus/keyboard-icon-retract`)
+
+The bar's Keyboard icon showed a chevron in both states: the way the
+keyboard would open while it was closed, and the way it would close while
+it was open. The owner's direction: "on the keyboard button. no chevron
+saying to extend the keyboard. chevron appears to 'retract'. same
+principle. keyboard itself shouldn't move on change." Closed, the icon is
+now the keyboard alone; open, the same keyboard and a chevron pointing the
+way it retracts: down upright, right with the right edge up, left with the
+right edge down. [orientation.md](orientation.md#the-bars-arrows) has the
+description.
+
+**Decision: the icon takes the orientation and whether the keyboard is
+open.** `drawKeyboardIcon(s, cx, cy, held, open)` replaces the version
+that took an arrow, and `keyboardCloseArrow(held)` replaces
+`keyboardArrow(held, open)`, since only the closing direction is drawn
+now. The keyboard's pixels are unchanged, and the chevron uses the place
+kept for it on that side (`keyboardChevronBox()`), the one the open state
+used before. The places on the opening side (above upright, toward the
+text turned) are no longer drawn in. The bar has one caller
+(`chrome::deviceBar()`), so every slot the Keyboard action can sit in
+draws the same way.
+
+**Renders.** `bar-stays-sheet` (the bar upright and turned, keyboard open
+and closed) and `bar-icon-states` (each icon state at 3x) change, and a
+new `keyboard-icon-states` sheet draws the Keyboard's six states at 4x,
+each in Mono and Gray4.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. The
+  Keyboard checks in `test_ui` now say: the closing direction each way it
+  is held; closed, nothing is drawn outside the keyboard; open, the
+  chevron is drawn inside its kept place on the closing side, which does
+  not touch the keyboard, and nothing else differs from closed; each state
+  fits the 80 px slot with 6 px clear, Mono and Gray4.
+- `./scripts/sim_test.sh`: every case passes.
+- `./scripts/build.sh` builds.
+- No device access was performed.
+
+Believed, needs the device: that a chevron appearing and disappearing on
+the glass reads as "this closes it" rather than as a flicker.

@@ -103,7 +103,7 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
         drawMenuIcon(s, cx, cy);
         break;
       case ButtonAction::Keyboard:
-        drawKeyboardIcon(s, cx, cy, keyboardArrow(o, state.keyboardOpen));
+        drawKeyboardIcon(s, cx, cy, o, state.keyboardOpen);
         break;
       case ButtonAction::Time:
         s.textCentered(fonts::kSemiBold22, r.x, r.w, static_cast<int>(cy) - 12, time, kWhite);

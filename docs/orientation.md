@@ -130,20 +130,24 @@ side, upright and turned.
   Gray4, the design's #8c8c8c at the panel's nearest level, and a row of
   3 px dots about 6 px apart in Mono, as the design's Mono drawing has it.
   The two outlines are 39 x 23 px, 39 px square together.
-- **Keyboard** keeps its chevron on the side the keyboard moves toward the
-  next time the slot is tapped (`keyboardArrow()`). Upright, closed, it
-  points up, above the keyboard, since the keyboard opens up from the
-  bottom; open, it points down, below it. Turned the keyboard opens out of
-  the bar as the strip beside it: right edge up the chevron points left,
-  toward the text, while it is closed and right, back into the bar, while
-  it is open. Right edge down, the other way. The keyboard itself never
-  moves: it is centered in the slot and drawn at the same pixels open and
-  closed, and each side the chevron can point to has space kept for it,
-  4 px past the keyboard's edge (`keyboardChevronBox()`). The owner's
-  words: "make it so the keyboard itself doesn't move when it changes ...
-  this is the principle of 'minimize jumpiness'" (2026-11-30). Before,
-  the keyboard and chevron were centered together, so the keyboard
-  shifted 10 or 11 px when the chevron changed sides.
+- **Keyboard** is the keyboard alone while the keyboard is closed. While
+  it is open, a chevron joins it on the side the keyboard goes back toward
+  when the slot is tapped (`keyboardCloseArrow()`): upright it points
+  down, below the keyboard, since the keyboard closes back down to the
+  bottom; turned the keyboard is the strip beside the bar and closes back
+  into it, so right edge up the chevron points right, and right edge down
+  it points left. The owner's words: "no chevron saying to extend the
+  keyboard. chevron appears to 'retract'. same principle. keyboard itself
+  shouldn't move on change" (2026-11-30). The keyboard itself never moves:
+  it is centered in the slot and drawn at the same pixels open and
+  closed, and the chevron sits in the space kept for it, 4 px past the
+  keyboard's edge on that side (`keyboardChevronBox()`). The earlier
+  principle, in the owner's words: "make it so the keyboard itself doesn't
+  move when it changes ... this is the principle of 'minimize jumpiness'"
+  (2026-11-30). Before, a chevron showed in both states, pointing the way
+  the keyboard would open while it was closed; and before that the
+  keyboard and chevron were centered together, so the keyboard shifted 10
+  or 11 px when the chevron changed sides.
 - **Menu** draws the menu bar with its list hanging from it, meeting the
   bar in one line as the menus' dropdowns do. It is the same held any way,
   since the menu bar opens at the top of the area held any way.
@@ -282,9 +286,9 @@ None of this has been seen on the X4 Pro.
   under the same part of the panel as upright, slot 1 at the bottom.
 - That Rotation's solid outline reads as the screen it will become,
   upright and turned, its faint outline visible but quiet in Mono's dots
-  and in Gray4's light gray, and the Keyboard's chevron reads as where the
-  keyboard comes from and goes, with the keyboard holding still when it is
-  opened and closed.
+  and in Gray4's light gray, and the Keyboard's chevron, shown only while
+  the keyboard is open, reads as the way it will retract, with the keyboard
+  holding still when it is opened and closed.
 - The same for Right edge down.
 - Which side button is on top when turned, and whether the trade gives the
   upper one Page up as intended.
