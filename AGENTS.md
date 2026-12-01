@@ -18,8 +18,18 @@ subagents and supersedes the general coordinator-only merge default here.
 - Work on task branches in worktrees; do not push directly to main.
 - Review the diff and run relevant build/tests before merging. Record what
   passed, what was not run, and remaining limitations in the pull request.
-- Squash-merge by default. Autonomous merging is permission, not a requirement
-  to merge changes with unresolved risks or failed relevant checks.
+- Merge by rebase: `gh pr merge <n> --rebase`. This is a trial of rebase merges
+  and small pull requests, started 2026-12-01 at the owner's direction; GitHub
+  allows only rebase merges here, and a ruleset keeps `main` linear.
+  - Aim for one commit per pull request, or a few that each stand alone and
+    build. The branch's commits land on `main` as written, so write each
+    message to be read there, with no session link.
+  - Before merging, tidy the branch: squash fixups into the commit they fix and
+    rebase onto `origin/main`. Force-pushing your own task branch for this is
+    fine. Avoid stacking pull requests that touch the same files; merge one,
+    then start the next from `main`.
+- Autonomous merging is permission, not a requirement to merge changes with
+  unresolved risks or failed relevant checks.
 - Keep generated screenshot evidence in the pull request body for visual work.
 
 ## License
