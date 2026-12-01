@@ -546,6 +546,9 @@ class App {
   const char* screenTitle() const;
   const chrome::Menu* menus(int& count) const;
   int popupItems(const char* const** items) const;
+  // The System font picker's items each in its own family's Standard; any
+  // other popup's in Standard (nullptr).
+  const Font* const* popupItemFonts() const;
   int popupSelected() const;
   // The dialog a popup list opened from, which stays under it: AppPrefs,
   // TaskDetails, MemoDetails, or None.

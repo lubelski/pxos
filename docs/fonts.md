@@ -3,10 +3,11 @@
 Every screen draws its text in one family of pixel fonts made for this
 panel, the **system font**, chosen in Preferences > Text. A family is
 Palm OS's four system font styles, Standard, Bold, Large and Large Bold,
-drawn fresh for this panel's pixels. There are two families, **Classic**
-(at three times Palm's density, the first) and **Thin** (Classic's metrics
-with lighter strokes), and two sizes of display digits for the big
-numbers, the same in both. They are 1 bit a pixel: no gray, no
+drawn fresh for this panel's pixels. There are three families,
+**Classic** (at three times Palm's density, the first), **Thin**
+(Classic's metrics with lighter strokes) and **Medium** (smaller, drawn
+on a grid of 2 x 2 blocks), and two sizes of display digits for the big
+numbers, the same in all three. They are 1 bit a pixel: no gray, no
 anti-aliasing, every stem a whole number of pixels. There are no point
 sizes. A text has one of the four styles, as it did on a Palm.
 
@@ -32,11 +33,15 @@ configuration in preferences". So the four styles come in families, and
 |---|---|---|---|
 | Classic | Palm's chunky system font, tripled | Palm's, tripled (below) | 3 / 5 px across |
 | Thin | Lighter: thin strokes, a little narrower | Classic's | 2 / 3 px across |
+| Medium | Smaller and blocky, a pixel font on a coarser grid; more text fits | Smaller, its own (below) | 2 / 4 px across |
 
 - **Every text role keeps its style** ([Where each style is
   used](#where-each-style-is-used)); the family decides which drawing of
   that style it gets. Memos' and Tasks' Font preference (the four styles)
   works the same inside whichever family is chosen.
+- **The picker shows each family in itself.** The System font popup draws
+  each family's name in that family's Standard, as a font menu does, and
+  is as wide as the widest of them.
 - **The change is at once.** Choosing a family in the popup redraws the
   Text panel, its preview of launcher labels and every screen after it in
   that family; the popup closes with the usual fast refresh. Default on the
@@ -61,9 +66,16 @@ configuration in preferences". So the four styles come in families, and
   editor's wrapped lines key on the font's glyph table (`Font::glyphs`),
   and Tasks' layout on the family in use.
 - **Layout.** Thin has Classic's metrics, so every screen keeps its places
-  in both. A family with other metrics would need its own row heights
-  where the layout reads them (Memos' and Tasks' type tables); none does
-  yet.
+  in both. Medium's are smaller, set so that its capitals' middle is where
+  Classic's is, 16 px below a text's top (Classic's 16.5). Every screen
+  places its text by its top, so in Medium the same text sits in the same
+  rows, centered as before, smaller and shorter. Nothing moves, nothing
+  clips, and the title band and the device bar stay put. The rows keep
+  their heights in Medium too, a decision: the memo rows' dotted rules,
+  the line-refresh bands (56 px) and the list rows all stay as they are,
+  and Medium's gain is a line holding about a quarter more text. Tighter
+  rows for Medium, through Memos' and Tasks' type tables, are possible
+  later if the glass shows them sparse.
 
 ## Why three times Palm
 
@@ -172,13 +184,75 @@ it; spacing after each glyph is Classic's 3 px. The dot of an i, a period
 and the like is 2 x 2 in the regular styles and 3 x 3 in the bold.
 
 The same skeletons serve: at a 2 px pen the rounded corners, the bowls of
-a, e and s, and the diagonals read as Classic's do, a size lighter. What
-thin strokes need differently (the tiny loops of % and the superscripts,
-the cedilla) is the first thing to redraw by hand if the glass asks for
-it. Two skeletons, the up and down arrows and the currency sign, were
+a, e and s, and the diagonals read as Classic's do, a size lighter. A few
+small marks were then touched up by hand in the grids (2026-12-01): the
+cedilla under ç, Ç and the spacing cedilla is a thin hook instead of a
+stroked blob; the ordinal ª in Standard and Bold has an open bowl and
+1 px bars; and the dieresis in the bold styles has its two dots 2 px
+apart instead of 1, so they do not read as a bar. The % sign and the
+superscript figures were left as drawn. Two skeletons, the up and down arrows and the currency sign, were
 kept inside their columns for the thin pen; Classic's grids are unchanged
 by it.
 
+## Medium
+
+Medium is after the fonts of HandEra's 330, a Palm OS handheld of 2001
+known for its higher-resolution screen and its choice of fonts, drawn
+fresh here. The owner remembers them as "medium chunky but still thin
+and small variants available".
+
+**The source device's density.** The HandEra 330's screen was 240 x 320
+pixels, 1.5 times Palm's density. Where each number came from:
+
+- 240 x 320 on an active area of 2.2 x 2.9 in (55 x 73 mm): the
+  specification in a review of the 330 at the-gadgeteer.com (2001). That
+  is about 109 and 110 pixels to the inch (computed here).
+- "a 1.5x higher density LCD screen" than Palm's: Wikipedia's HandEra
+  article.
+- That its built-in applications offered "8 different fonts": the same
+  review. That they were Palm's four styles at two sizes (the regular
+  ones at 1.5x and Palm's own at 1x, the "small variants") is a belief,
+  not checked.
+- This panel's 219 ppi: [Why three times Palm](#why-three-times-palm).
+
+So one HandEra pixel is about 219 / 109.5 = 2.0 of this panel's, and
+Medium is drawn on a grid of 2 x 2 blocks, each block one of the 330's
+pixels: every stem, every edge, the line and the ascent fall on a block's
+edge, and the host tests check that every block is all ink or all paper.
+
+**The metrics are my choice**, in blocks (one block is 2 px):
+
+| Style | Line | Baseline from the line's top | Capitals | x-height | Descender | Stems (across x down) |
+|---|---|---|---|---|---|---|
+| Standard | 30 px (15) | 24 (12) | 16 (8) | 12 (6) | 6 (3) | 2 x 2 (one block) |
+| Bold | 30 px | 24 | 16 | 12 | 6 | 4 x 2 |
+| Large | 38 px (19) | 30 (15) | 20 (10) | 14 (7) | 8 (4) | 2 x 2 |
+| Large Bold | 38 px | 30 | 20 | 14 | 8 | 4 x 2 |
+
+- **Smaller than Classic**, so more text fits: capitals of 8 blocks are a
+  little larger than Palm's own 7 px font at the 330's 1.5x size,
+  between the 330's small and regular fonts. A line of Medium Standard is
+  about 20% narrower than Classic's, Large about 28%.
+- **The capitals' middle is Classic's** (see Layout above): the ascent is
+  chosen for it, which leaves 4 blocks above the capitals for accents.
+- **A large x-height** (6 of 8 blocks; Classic's is 15 of 21) keeps small
+  letters open at this size, as pixel fonts at low resolution do.
+
+**The pens.** A regular stroke is one block, 2 px each way. The bold
+styles are the regular widened by a block to the right, so verticals are
+two blocks (4 px) and horizontals stay one, the way Palm's bold fonts were
+made from the regular; a gap of one block between two strokes is kept
+open, and the double quote is drawn bold by hand.
+
+**Its own drawing.** Medium is not Classic with another pen. Its Standard
+is drawn by hand, block by block, every character but the accented
+letters (`tools/fonts/medium_hand.py`, 160 glyphs); the 53 accented
+letters are composed from a base and one of seven accents drawn there
+too. Its Large has the figures and about 60 characters drawn by hand and
+takes the rest from the skeletons, stroked on the block grid. Medium's
+grids in `fonts/medium/` are the source, as every family's are.
+
+## The display digits
 ## The display digits
 
 | Font | Line | Baseline | Figures | Stems | Where | Glyphs |
@@ -223,7 +297,7 @@ version byte and the Font value's meaning changed.
 
 ## Preferences > Text
 
-Two rows: **System font** (Classic or Thin, above) and **Spacing** (a
+Two rows: **System font** (Classic, Thin or Medium, above) and **Spacing** (a
 pixel more between the launcher labels' letters). The launcher's labels
 are Standard in the family chosen. Size, Weight and Rendering chose among
 Inter's cuts and went with Inter; stored settings that named them still
@@ -231,7 +305,7 @@ load ([launcher.md](launcher.md#launcher-label-text)).
 
 ## The source: grids in `fonts/`
 
-A folder a set: `fonts/classic/` and `fonts/thin/` each hold a family's
+A folder a set: `fonts/classic/`, `fonts/thin/` and `fonts/medium/` each hold a family's
 four styles, `standard.txt`, `bold.txt`, `large.txt` and `large-bold.txt`,
 and `fonts/digits/` the display digits, `digits-medium.txt` and
 `digits-large.txt`. Each file is a font's glyph grids. A header gives the
@@ -294,15 +368,17 @@ tone, in Mono and in Gray4 alike.
 **How the first draft was drawn.** `tools/fonts/draw_glyphs.py` drew every
 grid. Each glyph is a skeleton of stroke centre lines, set out against a
 style's metrics, with corners rounded on the 3x grid, and stroked with the
-style's pen; the same skeleton makes all four styles of both families and
-both digit sizes. It is an authoring aid, not part of the build: the grids
+style's pen; the same skeleton makes all four styles of Classic and Thin
+and both digit sizes. For Medium it draws on the block grid (`grid=2`),
+from the hand-drawn blocks in `tools/fonts/medium_hand.py` where they
+exist and the skeletons where not. It is an authoring aid, not part of the build: the grids
 are the source. It never overwrites a glyph already in a file unless told
 to (`--redraw a,b,U+00E9`, with `--set thin` to touch one set only), so a
 glyph edited by hand keeps the edit. `--preview out.png` draws a set's
 glyphs at 4x. Nothing in it is traced from, or measured off, any other
 font's glyphs; only the metrics follow published sizes.
 
-**License.** The fonts, both families and the digits, are this project's
+**License.** The fonts, every family and the digits, are this project's
 own work, under its MIT License (LICENSE); every grid file says so in its
 header. No Palm, Sony or HandEra font data or screenshot of their fonts was
 opened, traced or copied.
@@ -311,12 +387,12 @@ opened, traced or copied.
 
 The host tests write the specimens: every glyph of each family's four
 styles at the panel's pixels (`ui-mono-font-specimen-classic.png`,
-`ui-mono-font-specimen-thin.png`) and the digits'
-(`ui-mono-font-specimen-digits.png`), and each font at 4x
+`ui-mono-font-specimen-thin.png`, `ui-mono-font-specimen-medium.png`) and
+the digits' (`ui-mono-font-specimen-digits.png`), and each font at 4x
 (`ui-mono-font-specimen-<family>-<style>-4x.png`,
 `ui-mono-font-specimen-digits-large-4x.png`), with Gray4 versions. They
-also run every screen test a second time in Thin, and write those screens
-to a `thin/` folder:
+also run every screen test again in Thin and in Medium, and write those
+screens to `thin/` and `medium/` folders:
 
 ```
 ./scripts/host_test.sh dist/screens
@@ -329,7 +405,10 @@ Classic and the digits take 65,954 bytes of the firmware (48,218 and
 of bitmaps, its lighter strokes packing a little smaller than Classic's,
 and 13,840 of glyph tables and font records. The whole app grew 45,336
 bytes with it, the rest being the code that chooses a family. Inter's
-glyphs took 363,145 bytes. Each set's share is the sum of its symbols'
+glyphs took 363,145 bytes. Medium adds 32,074: 18,234 of bitmaps,
+smaller than the others' as its glyphs are, and the same 13,840 of glyph
+tables; the app grew 32,268 bytes with it. (Thin's touched-up marks took
+its bitmaps to 30,864.) Each set's share is the sum of its symbols'
 sizes in `firmware.elf` (`xtensa-esp32s3-elf-nm -S`). Measured with `./scripts/build.sh` on
 2026-12-01:
 
@@ -339,6 +418,7 @@ sizes in `firmware.elf` (`xtensa-esp32s3-elf-nm -S`). Measured with `./scripts/b
 | The pixel fonts, Inter still in the source (the linker had already left it out) | 951,547 | 48,540 |
 | Inter, the 4-bit format and the retired label options removed | 950,795 | 44,436 |
 | Font families, the System font row and Thin | 996,131 | 44,524 |
+| Medium, and the System font picker in each family's own font | 1,028,399 | 44,532 |
 
 The 4 KB of RAM the third step saved is the table the 4-bit text drawing
 kept, a tone for each of 16 coverage levels over each of 256 tones. The

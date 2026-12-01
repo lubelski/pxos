@@ -44,14 +44,19 @@ THIN_BOLD_PEN = (3, 2)
 THIN_DOT = (2, 2)
 THIN_BOLD_DOT = (3, 3)
 THIN_WSCALE = 1.17
+MEDIUM_WSCALE = 0.85
 
 
 class Style:
     """One font: its metrics (pixels, y up from the baseline) and its pen."""
 
     def __init__(self, key, name, line, ascent, caps, xheight, desc, pen, gap, wscale, space,
-                 dot=None, charset="text", accent_gap=1, family="classic"):
+                 dot=None, charset="text", accent_gap=1, family="classic", grid=1):
         self.family = family    # the set's folder in fonts/
+        # The pixel grid the font is drawn on: 1 for this panel's pixels, 2
+        # for a grid of 2 x 2 blocks (Medium), where every stem, edge and
+        # metric falls on a block's edge.
+        self.grid = grid
         self.key, self.name = key, name
         self.line, self.ascent = line, ascent
         self.C, self.X, self.D = caps, xheight, -desc
@@ -82,6 +87,17 @@ STYLES = [
           family="thin"),
     Style("large-bold", "Large Bold", 42, 33, 27, 21, 8, THIN_BOLD_PEN, 3, 1.34 * THIN_WSCALE, 12,
           dot=THIN_BOLD_DOT, family="thin"),
+    # Medium: smaller metrics drawn on a grid of 2 x 2 blocks, one block a
+    # pixel of a 1.5x-density handheld screen (docs/fonts.md, "Medium").
+    # Stems are one block; the bold styles' verticals two.
+    Style("standard", "Standard", 30, 24, 16, 12, 6, (2, 2), 2, MEDIUM_WSCALE, 8, dot=(2, 2),
+          family="medium", grid=2),
+    Style("bold", "Bold", 30, 24, 16, 12, 6, (4, 2), 2, MEDIUM_WSCALE, 8, dot=(4, 2),
+          family="medium", grid=2),
+    Style("large", "Large", 38, 30, 20, 14, 8, (2, 2), 2, 1.25 * MEDIUM_WSCALE, 10, dot=(2, 2),
+          family="medium", grid=2),
+    Style("large-bold", "Large Bold", 38, 30, 20, 14, 8, (4, 2), 2, 1.25 * MEDIUM_WSCALE, 10, dot=(4, 2),
+          family="medium", grid=2),
     # The display digits, one set for every family. Medium: Calc's display
     # and Set Date's fields (with the letters of the months' short names).
     # Large: the time on Clock, the sleep screen and Set Time, and Timer's
@@ -92,7 +108,7 @@ STYLES = [
     Style("digits-large", "Digits Large", 145, 116, 87, 60, 18, (15, 12), 12, 4.3, 42, dot=(15, 15),
           charset="digits-large", family="digits"),
 ]
-SETS = ["classic", "thin", "digits"]
+SETS = ["classic", "thin", "medium", "digits"]
 
 
 # --- Geometry -------------------------------------------------------------------------------------------------
@@ -216,10 +232,12 @@ class G:
 
     # Snapping to where a stroke's edges fall on whole pixels.
     def sx(self, v):
-        return round(v - self.hx) + self.hx
+        k = self.st.grid
+        return round((v - self.hx) / k) * k + self.hx
 
     def sy(self, v):
-        return round(v - self.hy) + self.hy
+        k = self.st.grid
+        return round((v - self.hy) / k) * k + self.hy
 
     def fx(self, f):
         """A fraction of the way from the left stem's centre to the right's."""
@@ -355,7 +373,8 @@ def ink_width(st, w, stems):
         stems_eff = 1
     else:
         stems_eff = stems
-    return stems_eff * st.pw + int(round(counters * st.wscale))
+    w = stems_eff * st.pw + int(round(counters * st.wscale))
+    return max(st.grid, int(round(w / st.grid)) * st.grid)
 
 
 # Lowercase ---------------------------------------------------------------------------------------------------
@@ -1742,17 +1761,173 @@ def _cedilla_spacing(g):
 # --- Writing the grid files ------------------------------------------------------------------------------------
 
 def draw(st, cp):
+    if st.family == "medium":
+        return draw_medium(st, cp)
+    return draw_stroked(st, cp)
+
+
+def draw_stroked(st, cp):
     w_std, stems, fn, lsb = GLYPHS[cp]
     if cp in (0x20, 0xA0):
         w = st.space - st.gap
     elif callable(w_std):
         w = w_std(st)
+        w = max(st.grid, int(round(w / st.grid)) * st.grid)
     else:
         w = ink_width(st, w_std, stems)
     g = G(st, w)
     fn(g)
     adv = w + st.gap
-    return rasterize(st, g, adv)
+    grid = rasterize(st, g, adv)
+    return to_blocks(grid, st.grid, BLOCK_MIN) if st.grid > 1 else grid
+
+
+# --- Medium: drawn by hand in blocks (tools/fonts/medium_hand.py) ----------------------------------------------
+
+def _parse(entry):
+    top, rows = entry
+    rows = rows.split("/")
+    w = len(rows[0])
+    for r in rows:
+        if len(r) != w or set(r) - set("#."):
+            raise ValueError("a hand glyph's rows must be one width of '#' and '.': %r" % (entry,))
+    return top, rows, w
+
+
+def _regular(st):
+    """The regular style of a Medium bold one, whose drawing it widens."""
+    key = st.key.replace("-bold", "").replace("bold", "standard")
+    return [s for s in STYLES if s.family == st.family and s.key == key][0]
+
+
+def _stroked_blocks(st, cp):
+    """A glyph the hand table lacks: the stroked skeleton on the block grid,
+    as (top, rows, width) in blocks."""
+    g = draw_stroked(st, cp)
+    k = st.grid
+    rows = ["".join("#" if g[r][c] else "." for c in range(0, len(g[0]), k)) for r in range(0, len(g), k)]
+    w = len(rows[0]) - st.gap // k
+    rows = [r[:w] for r in rows]
+    inked = [i for i, r in enumerate(rows) if "#" in r]
+    if not inked:
+        return 0, [], w
+    top = st.ascent // k - inked[0]
+    return top, rows[inked[0]:inked[-1] + 1], w
+
+
+def _embolden(he):
+    """Palm's way to a bold: every block also inks the one to its right, so
+    verticals are two blocks; a gap of one block between two inked blocks
+    stays open."""
+    top, rows, w = he
+    out = []
+    for r in rows:
+        r = r + "."
+        o = []
+        for c in range(w + 1):
+            ink = r[c] == "#"
+            if not ink and c > 0 and r[c - 1] == "#" and not (c + 1 < len(r) and r[c + 1] == "#"):
+                ink = True
+            o.append("#" if ink else ".")
+        out.append("".join(o))
+    return top, out, w + 1
+
+
+def _compose(st, base, acc, cap):
+    import medium_hand
+    top, rows, w = base
+    a_rows = medium_hand.ACCENTS[acc]
+    aw, ah = len(a_rows[0]), len(a_rows)
+    k = st.grid
+    if acc == "cedilla":
+        a_top = 0
+    else:
+        a_top = (st.C if cap else st.X) // k + 1 + ah
+    W = max(w, aw)
+    bx = (W - w) // 2
+    ax = int(math.floor(bx + (w - 1) / 2 - (aw - 1) / 2 + 0.5))
+    ax = max(0, min(W - aw, ax))
+    new_top = max(top, a_top)
+    bottom = min(top - len(rows), a_top - ah)
+    canvas = [["."] * W for _ in range(new_top - bottom)]
+    for i, r in enumerate(rows):
+        for c, v in enumerate(r):
+            if v == "#":
+                canvas[new_top - top + i][bx + c] = "#"
+    for i, r in enumerate(a_rows):
+        for c, v in enumerate(r):
+            if v == "#":
+                canvas[new_top - a_top + i][ax + c] = "#"
+    return new_top, ["".join(r) for r in canvas], W
+
+
+def medium_blocks(st, cp):
+    """A Medium glyph as (top, rows, width) in blocks, without its spacing."""
+    sys.path.insert(0, HERE)
+    import medium_hand
+    bold = st.key.endswith("bold")
+    reg = _regular(st) if bold else st
+    table = medium_hand.LARGE if reg.key == "large" else medium_hand.STANDARD
+    ch = chr(cp)
+    k = st.grid
+    if ch in medium_hand.COMPOSED:
+        base_ch, acc = medium_hand.COMPOSED[ch]
+        if base_ch == "\u0131":  # the dotless i
+            x = reg.X // k
+            base = (x, ["#"] * x, 1)
+        else:
+            base = medium_blocks(st, ord(base_ch))  # already bold when the style is
+        return _compose(reg, base, acc, base_ch.isupper())
+    if cp in (0x20, 0xA0):
+        return 0, [], st.space // k - st.gap // k
+    bold_table = medium_hand.LARGE_BOLD if reg.key == "large" else medium_hand.BOLD
+    if bold and ch in bold_table:
+        return _parse(bold_table[ch])
+    if ch in table:
+        he = _parse(table[ch])
+    else:
+        he = _stroked_blocks(reg, cp)
+    return _embolden(he) if bold else he
+
+
+def draw_medium(st, cp):
+    top, rows, w = medium_blocks(st, cp)
+    k = st.grid
+    gap = st.gap // k
+    adv = (w + gap) * k
+    grid = [[False] * adv for _ in range(st.line)]
+    first = st.ascent // k - top
+    for i, r in enumerate(rows):
+        hr = first + i
+        if not 0 <= hr < st.line // k:
+            raise ValueError("ink outside the line at block row %d" % hr)
+        for c, v in enumerate(r):
+            if v == "#":
+                for dy in range(k):
+                    for dx in range(k):
+                        grid[hr * k + dy][c * k + dx] = True
+    return grid
+
+
+# How many of a block's pixels must be ink for the whole block to be.
+BLOCK_MIN = 2
+
+
+def to_blocks(grid, k, least):
+    """The glyph on a grid of k x k blocks, from the line's top and the
+    glyph's left: a block is all ink when at least `least` of its pixels
+    are, else all paper. The line, the ascent and the advance are multiples
+    of k, so the baseline and the spacing fall on block edges."""
+    rows, cols = len(grid), len(grid[0])
+    out = [[False] * cols for _ in range(rows)]
+    for r0 in range(0, rows, k):
+        for c0 in range(0, cols, k):
+            n = sum(grid[r][c] for r in range(r0, min(r0 + k, rows)) for c in range(c0, min(c0 + k, cols)))
+            if n >= least:
+                for r in range(r0, min(r0 + k, rows)):
+                    for c in range(c0, min(c0 + k, cols)):
+                        out[r][c] = True
+    return out
 
 
 def grid_text(grid):
@@ -1828,7 +2003,8 @@ def write_png(path, img, scale):
         f.write(data)
 
 
-SET_ABOUT = {"classic": "the Classic family", "thin": "the Thin family", "digits": "the display digits"}
+SET_ABOUT = {"classic": "the Classic family", "thin": "the Thin family", "medium": "the Medium family",
+             "digits": "the display digits"}
 
 HEADER = """# {name}, {about}: one of the system's pixel fonts (docs/fonts.md).
 # This project's own drawing, under its MIT License (LICENSE). Drawn fresh on

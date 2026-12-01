@@ -143,13 +143,16 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
 // turned).
 // With `ruleBefore`, a rule across the list above that item, as Palm drew
 // one above a category picker's Edit Categories…; its row keeps its place.
+// With `itemFonts`, each item is drawn in its own font, as a font menu
+// shows each font in itself (the System font picker); else in Standard.
 constexpr int kPopupItemH = 60, kCompactItemH = 48;
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore = -1,
-               int itemH = kPopupItemH);
+               int itemH = kPopupItemH, const Font* const* itemFonts = nullptr);
 // The box for a list whose first row would be at `top`, kept 4 px from the
-// area's top, 8 px above its bottom and 8 px from its sides.
+// area's top, 8 px above its bottom and 8 px from its sides; as wide as its
+// widest item in its font (`itemFonts`, as popupList's).
 Rect popupRect(int left, int top, const char* const* items, int count, Size area = kUprightArea,
-               int itemH = kPopupItemH);
+               int itemH = kPopupItemH, const Font* const* itemFonts = nullptr);
 // The rows in each column of a list of `count` items: count, or half of
 // it rounded up when one column would not fit the area.
 int popupColumnRows(int count, Size area = kUprightArea, int itemH = kPopupItemH);

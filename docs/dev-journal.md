@@ -3480,3 +3480,52 @@ metrics, glyph set and stems, and that Thin has less ink than Classic in
 every style.
 
 Not run: the device. Host tests, the simulator and the firmware build only.
+
+## 2026-12-01: The Medium family; the System font picker shows each family in itself; Thin's small marks (branch `opus/medium-font-family`)
+
+The third family, after the fonts of HandEra's 330, which the owner used
+through Fonts4OS5: "medium chunky but still thin and small variants
+available". [fonts.md](fonts.md#medium) is the full account.
+
+**Decision: a grid of 2 x 2 blocks.** The 330's screen was 240 x 320 on
+2.2 x 2.9 in, about 110 ppi, so one of its pixels is 2.0 of this panel's.
+Medium is drawn on blocks of 2 x 2: every stem, edge and metric on a
+block's edge, which the host tests check glyph by glyph.
+
+**Decision: smaller metrics, the same caps middle.** Standard is a 30 px
+line with 16 px capitals and a 12 px x-height (8 and 6 blocks); Large 38,
+20 and 14. The ascent puts the capitals' middle where Classic's is, so
+every text placed by its top sits centered in the same rows. No screen's
+layout changed, and every screen test passes in Medium as in Classic and
+Thin. **The rows keep their heights**: a line of Medium holds about a
+quarter more text, and the memo rows, bands and list rows stay as they
+are. Tighter rows for Medium are a later choice if the glass shows them
+sparse.
+
+**Decision: drawn by hand, not Classic with another pen.** At 8 blocks to
+the capital, the stroked skeletons quantized to blocks broke the figures,
+the s, the k and most symbols. Medium Standard is drawn block by block in
+`tools/fonts/medium_hand.py` (160 glyphs), the accented letters composed
+from a base and seven hand-drawn accents; Large has its figures and about
+60 characters by hand and the rest from the skeletons on the block grid.
+The bold styles are the regular widened by a block, as Palm's bold fonts
+were made, keeping a one-block gap open.
+
+**The System font picker** draws each family's name in that family's
+Standard (`chrome::popupList`'s `itemFonts`), as a font menu does.
+
+**Thin's small marks**, touched up by hand in its grids: the cedilla is a
+thin hook, the ordinal ª in Standard and Bold has an open bowl, and the
+bold styles' dieresis dots are 2 px apart. The % and the superscript
+figures were left.
+
+**Flash.** Medium is 32,074 bytes (18,234 of bitmaps, 13,840 of glyph
+tables); the app goes from 996,131 to 1,028,399 bytes, static RAM from
+44,524 to 44,532.
+
+**Stored data.** No new format: the settings record's family byte (format
+8) takes 2 for Medium. Format 8 firmware from before Medium refuses a
+record holding it and starts from its defaults; settings.txt says
+`system-font: Medium`.
+
+Not run: the device. Host tests, the simulator and the firmware build only.

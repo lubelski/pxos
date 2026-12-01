@@ -1587,6 +1587,14 @@ Refresh App::menuItem(int menu, int item) {
   return closeRefresh();
 }
 
+const Font* const* App::popupItemFonts() const {
+  static const Font* kFamilyStandards[kFontFamilyCount];
+  if (popupKind_ != PopupKind::TextOption || static_cast<TextOption>(popupControl_) != TextOption::SystemFont)
+    return nullptr;
+  for (int i = 0; i < kFontFamilyCount; ++i) kFamilyStandards[i] = fonts::family(static_cast<FontFamily>(i)).standard;
+  return kFamilyStandards;
+}
+
 int App::popupItems(const char* const** items) const {
   switch (popupKind_) {
     case PopupKind::AutoSleep:
@@ -1738,10 +1746,10 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
   const Size fit = inDialog && dialog.bottom() <= contentBottom() ? Size{area().w, contentBottom()} : area();
   popupItemH_ = chrome::popupItemHeight(n, fit);
   const int rows = chrome::popupColumnRows(n, fit, popupItemH_);
-  const Rect box = chrome::popupRect(0, 0, items, n, fit, popupItemH_);
+  const Rect box = chrome::popupRect(0, 0, items, n, fit, popupItemH_, popupItemFonts());
   const int colW = box.w / ((n + rows - 1) / rows);
   popupBox_ = chrome::popupRect(anchor.x - 24 - colW * (sel / rows), anchor.y - 21 - popupItemH_ * (sel % rows),
-                                items, n, fit, popupItemH_);
+                                items, n, fit, popupItemH_, popupItemFonts());
   overlay_ = Overlay::Popup;
   static const char* const kKinds[] = {"auto_sleep",      "button",
                                        "text",          "lowercase",       "bar_slots",       "keyboard_layout",
@@ -2869,7 +2877,7 @@ void App::drawOverlay(Surface& s) const {
       // A category picker's Edit Categories… sits under a rule.
       const bool cats = popupKind_ == PopupKind::ListCategory || popupKind_ == PopupKind::RecordCategory ||
                         popupKind_ == PopupKind::DetailsCategory || popupKind_ == PopupKind::AppCategory;
-      chrome::popupList(s, popupBox_, items, n, popupSelected(), cats ? n - 1 : -1, popupItemH_);
+      chrome::popupList(s, popupBox_, items, n, popupSelected(), cats ? n - 1 : -1, popupItemH_, popupItemFonts());
       return;
     }
     case Overlay::EditCategories:

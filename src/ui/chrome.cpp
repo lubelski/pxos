@@ -33,7 +33,7 @@ int widestItem(const Font& f, const char* const* items, int count) {
 // Items in rows of `itemH` (kItemH, or a compact list's) from 6 px below
 // `top`, in columns of `rows` items, each column `box.w / columns` wide.
 void listItems(Surface& s, const Rect& box, int top, const char* const* items, int count, int selected,
-               int rows, int itemH = kItemH) {
+               int rows, int itemH = kItemH, const Font* const* itemFonts = nullptr) {
   const int columns = (count + rows - 1) / rows;
   const int colW = box.w / columns;
   // The text 15 px into a 60 px row, as before; centered the same in a
@@ -43,7 +43,10 @@ void listItems(Surface& s, const Rect& box, int top, const char* const* items, i
     const bool sel = i == selected;
     const int x = box.x + colW * (i / rows), r = i % rows;
     if (sel) s.fill({x + 6, top + 6 + itemH * r, colW - 12, itemH}, kBlack);
-    s.text(fonts::kStandard, x + 24, top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
+    // Every family's caps sit at the same height from a text's top, so an
+    // item in another family's font keeps its place in the row.
+    const Font& f = itemFonts ? *itemFonts[i] : fonts::kStandard;
+    s.text(f, x + 24, top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
   }
 }
 
@@ -297,10 +300,14 @@ int popupItemHeight(int count, Size area) {
   return 12 + kItemH * popupColumnRows(count, area) <= area.h - 12 ? kItemH : kCompactItemH;
 }
 
-Rect popupRect(int left, int top, const char* const* items, int count, Size area, int itemH) {
+Rect popupRect(int left, int top, const char* const* items, int count, Size area, int itemH,
+               const Font* const* itemFonts) {
   const int rows = popupColumnRows(count, area, itemH);
   const int columns = (count + rows - 1) / rows;
-  const int w = std::max(160, widestItem(fonts::kStandard, items, count) + 68) * columns;
+  int widest = widestItem(fonts::kStandard, items, count);
+  if (itemFonts)
+    for (int i = 0; i < count; ++i) widest = std::max(widest, Surface::textWidth(*itemFonts[i], items[i]));
+  const int w = std::max(160, widest + 68) * columns;
   const int h = 12 + itemH * rows;
   const int x = std::max(8, std::min(left, area.w - 8 - w));
   const int y = std::max(4, std::min(top, area.h - 8 - h));
@@ -308,12 +315,12 @@ Rect popupRect(int left, int top, const char* const* items, int count, Size area
 }
 
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore,
-               int itemH) {
+               int itemH, const Font* const* itemFonts) {
   boxShadow(s, box);
   s.fill(box, kWhite);
   s.strokeRoundRect(box.x, box.y, box.w, box.h, Corners::all(0), 3, kBlack);
   const int rows = (box.h - 12) / itemH;
-  listItems(s, box, box.y, items, count, selected, rows, itemH);
+  listItems(s, box, box.y, items, count, selected, rows, itemH, itemFonts);
   if (ruleBefore > 0 && ruleBefore < count) {
     // On the line between the rows, in the item's column, clear of a
     // highlighted row on either side.

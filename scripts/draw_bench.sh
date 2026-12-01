@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 OUT=.pio/host
 mkdir -p "$OUT"
 c++ -std=c++20 -Os -Wall -Wextra -Werror -o "$OUT/bench_draw" test/host/bench_draw.cpp src/ui/app.cpp \
-  src/ui/chrome.cpp src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_digits.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp \
+  src/ui/chrome.cpp src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_medium.cpp src/ui/font_data_digits.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp \
   src/ui/memos.cpp src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp \
   src/storage/card.cpp src/store/record.cpp \
   src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp src/store/import.cpp \

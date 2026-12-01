@@ -88,7 +88,7 @@ void test_good() {
     CHECK(fs.files.size() == 4 && std::string(fs.files[0].stem) == "standard" &&
           std::string(fs.files[3].cppName) == "kLargeBold");
   }
-  CHECK(families == 2);
+  CHECK(families == 3);
 }
 
 void test_malformed() {
