@@ -153,12 +153,23 @@ void scrollBarAt(Surface& s, float start, float size, int top, int bottom, int c
   s.fillTriangle(c, top + 12, c + 6, top + 19, c - 6, top + 19, kBlack);
   s.fillTriangle(c - 6, bottom - 18, c + 6, bottom - 18, c, bottom - 11, kBlack);
   const int kTop = top + 30, kLen = bottom - top - 60;
+  // Lighter and thinner (owner, 2026-12-01: "the stippled line is a lot.
+  // we can use just gray ... make the bar 1/3 or so of the width of the
+  // arrow head. the full length of the bar should be a very light gray.
+  // the filled in area of the bar should be a medium gray"). The arrows,
+  // 12 px across, stay. Gray4: the track a 2 px line of the lightest gray
+  // the panel has, the thumb 4 px of its dark (medium) gray. Mono has no
+  // gray: the track a 1 px solid line, the thumb 4 px solid, no dots.
+  // Until then: a 4 px light track (Mono, 2 px dotted) and a 14 px black
+  // thumb.
+  constexpr int kThumbW = 4;
   if (s.gray()) {
-    s.fill({ci - 2, kTop, 4, kLen}, kLight);
+    s.fill({ci - 1, kTop, 2, kLen}, kLight);
   } else {
-    s.checker({ci - 1, kTop, 2, kLen}, kBlack, kWhite);
+    s.fill({ci, kTop, 1, kLen}, kBlack);
   }
-  s.fillRoundRect(ci - 7, kTop + kLen * start, 14, kLen * size, Corners::all(3), kBlack);
+  s.fillRoundRect(ci - kThumbW / 2, kTop + kLen * start, kThumbW, kLen * size, Corners::all(2),
+                  s.gray() ? kDark : kBlack);
 }
 }  // namespace
 

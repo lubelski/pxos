@@ -712,8 +712,24 @@ firmware draws in **Mono** by default. Gray4 is one build flag away
 | Command button fill | None | Slight gray (normal) or light gray (primary) |
 | Command button shadow | Hard, 1 px right and down | Soft, 2 px down, 4 px blur, 30% |
 | Dropdown and popup shadow | Hard, 1 px right and down, as the buttons | Tight, 2 px down, 4 px blur, 30%, as the buttons |
-| Scroll track | 2 px dotted line | Light gray, 4 px |
+| Scroll track | 1 px solid line | Light gray, 2 px |
+| Scroll thumb | Black, 4 px | Dark gray, 4 px |
 | Text and shape edges | Thresholded | Anti-aliased to the nearest level |
+
+**The scroll bar** was restyled on 2026-12-01 at the owner's word: "the
+stippled line is a lot. we can use just gray. but I'd like to make the
+scrollbar a bit less strongly bolded anyway. let's try making the bar 1/3
+or so of the width of the arrow head. the full length of the bar should be
+a very light gray. the filled in area of the bar should be a medium gray."
+The arrows, 12 px across, are as they were; the thumb is 4 px, a third of
+them. Gray4 draws the track in light gray (0xAA, the lightest level the
+panel has) and the thumb in dark gray (0x55). Mono has no gray: a dither
+is what the dotted track was, so it draws a 1 px solid track and a solid
+4 px thumb, which reads lighter and thinner without the stipple. Before,
+the track was 4 px of light gray (Mono: 2 px dotted) and the thumb 14 px
+black. One drawing (`chrome::scrollBarIn`) serves every scroll bar: the
+launcher's, the Memos and Tasks lists', a memo's and a note's,
+Preferences' index and panels, Restore's list, and App > Category…'s.
 
 Gray values used. The panel's levels are taken as evenly spaced tones; how
 they look on the glass is unknown.

@@ -45,8 +45,11 @@ the note, Preferences, turned and the card file.
 - **Taps on a row:** the box ticks or unticks it; the priority opens 1 to 5
   at the row; the date opens the due pick list; the note mark opens the
   note; the description is typed in place, the keyboard opening with the
-  cursor where the tap was. A row with no date drawn (Today, No date) has
-  its due date in Details.
+  cursor where the tap was. Every row has its date column, a task under
+  Today or No date too, where it draws nothing: a tap on that blank spot
+  opens the due pick list as any row's date does, so every row works the
+  same way (owner, 2026-12-01). Until then such a row's due date was
+  reached only through Details, and its description ran into the column.
 - **Typing in place.** The description shows whole, on dotted rules, with
   the cursor. Return ends it and starts the next new task, for a run of
   tasks typed one after another. The Keyboard control closes the keys
@@ -237,8 +240,9 @@ tick changes can move (At the bottom, Hidden).
 - **Done under Priority:** At the bottom puts done tasks under a Done
   heading in the list sorted by priority as well, the one heading that
   list has.
-- **Rows with no date drawn** (Today, No date) take no tap on the date
-  column; their due date is in Details. Design A drew "–" there to tap.
+- **Rows with no date drawn** (Today, No date) keep the date column's tap
+  target, blank: design A drew "–" there to tap. The column is as wide on
+  every row, so their descriptions wrap a little sooner than before.
 - **Delete Task…** appears in the Record menu once a task has been tapped,
   rather than asking which task.
 - **The dialog over the keyboard:** Tasks Preferences' eight rows do not
