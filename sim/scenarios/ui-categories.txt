@@ -1,0 +1,148 @@
+# Categories (docs/memos.md and docs/tasks.md, "Categories"): Memos'
+# picker, Work, a memo made in Work, Edit Categories with New (Travel,
+# typed in the name dialog) and Rename (Work to Job, whose memo's card
+# file is written again with no new revision), the memo's own picker,
+# Memo Details, and Tasks' picker with a task made in Work. Run by x4sim
+# with --flash-dir and --card-dir, and sim_test.sh then checks the card's
+# categories.txt and the records' files.
+0:WAIT:^ui: categories load app=memos count=2 next=3 seeded=1 usable=1
+0:WAIT:^ui: categories load app=tasks count=2 next=3 seeded=1 usable=1
+0:WAIT:^ui: shown screen=launcher .*n=1
+0:WAIT:^ui: card catchup app=memos records=9
+0:WAIT:^ui: card categories written=1 ok=1 foreign=0
+200:TAP:285,378
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none
+# The picker: All, Personal, Work, Unfiled, Edit Categories…. Work.
+700:TAP:450,28
+0:WAIT:^ui: popup open kind=list_category
+0:WAIT:^ui: shown screen=memos .*overlay=popup
+0:SHOT:categories-picker.png
+700:TAP:300,160
+0:WAIT:^ui: category show app=memos category="Work"
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category="Work"
+0:SHOT:categories-empty.png
+# New in Work: "plan".
+700:TAP:80,676
+0:WAIT:^ui: shown screen=memo:1/1
+700:TAP:451,494
+0:WAIT:^ui: kb key=p
+700:TAP:428,556
+0:WAIT:^ui: kb key=l
+700:TAP:52,556
+0:WAIT:^ui: kb key=a
+700:TAP:334,618
+0:WAIT:^ui: kb key=n
+700:TAP:80,426
+0:WAIT:^ui: memo saved id=0000000a index=1 bytes=4 ok=1 text="plan"
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category="Work"
+0:WAIT:^ui: card copy app=memos id=0000000a rev=1 written=1 verified=1
+0:SHOT:categories-filtered.png
+# Edit Categories…: New, "Travel" (a capital first), OK.
+700:TAP:440,28
+0:WAIT:^ui: popup open kind=list_category
+700:TAP:300,280
+0:WAIT:^ui: dialog open name=edit_categories app=memos count=2
+0:WAIT:^ui: shown screen=memos .*overlay=edit_categories
+0:SHOT:categories-edit.png
+700:TAP:185,668
+0:WAIT:^ui: dialog open name=name_category mode=new number=0
+0:WAIT:^ui: shown screen=memos .*overlay=name_category .*kb=letters-shift
+700:TAP:216,494
+0:WAIT:^ui: kb key=T
+700:TAP:169,494
+0:WAIT:^ui: kb key=r
+700:TAP:52,556
+0:WAIT:^ui: kb key=a
+700:TAP:240,618
+0:WAIT:^ui: kb key=v
+700:TAP:122,494
+0:WAIT:^ui: kb key=e
+700:TAP:428,556
+0:WAIT:^ui: kb key=l
+0:WAIT:^ui: shown screen=memos .*overlay=name_category
+0:SHOT:categories-name.png
+700:TAP:86,404
+0:WAIT:^ui: category new app=memos number=3 name="Travel" stored=1
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=edit_categories category="Work"
+0:WAIT:^ui: card categories written=1 ok=1
+# Rename Work (the third line) to Job: its memo's file is written again.
+700:TAP:200,395
+0:WAIT:^ui: categories choose number=2
+700:TAP:295,668
+0:WAIT:^ui: dialog open name=name_category mode=rename number=2
+700:TAP:440,618
+0:WAIT:^ui: kb key=del
+0:WAIT:^ui: shown screen=memos .*overlay=name_category
+700:TAP:440,618
+0:WAIT:^ui: kb key=del
+0:WAIT:^ui: shown screen=memos .*overlay=name_category
+700:TAP:440,618
+0:WAIT:^ui: kb key=del
+0:WAIT:^ui: shown screen=memos .*overlay=name_category
+700:TAP:440,618
+0:WAIT:^ui: kb key=del
+0:WAIT:^ui: shown screen=memos .*overlay=name_category
+700:TAP:41,618
+0:WAIT:^ui: kb shift=letters-shift
+700:TAP:334,556
+0:WAIT:^ui: kb key=J
+700:TAP:404,494
+0:WAIT:^ui: kb key=o
+700:TAP:287,618
+0:WAIT:^ui: kb key=b
+700:TAP:86,404
+0:WAIT:^ui: category renamed app=memos number=2 name="Job" stored=1
+0:WAIT:^ui: shown screen=memos .*overlay=edit_categories category="Job"
+0:WAIT:^ui: card copy app=memos id=0000000a rev=1 written=1 verified=1
+700:TAP:75,668
+0:WAIT:^ui: dialog ok name=edit_categories app=memos count=3
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category="Job"
+# The memo's own picker: Job, Personal, Travel, Unfiled. Personal moves
+# it at once.
+700:TAP:200,94
+0:WAIT:^ui: memo open id=0000000a
+0:WAIT:^ui: shown screen=memo:1/1
+700:TAP:440,28
+0:WAIT:^ui: popup open kind=record_category
+0:SHOT:categories-memo-picker.png
+700:TAP:300,100
+0:WAIT:^ui: memo category id=0000000a category="Personal" stored=1
+0:WAIT:^ui: card copy app=memos id=0000000a rev=2 written=1 verified=1
+# Memo Details: the category, OK, Cancel, Delete…. Cancel.
+700:TAP:236,660
+0:WAIT:^ui: dialog open name=memo_details id=0000000a
+0:WAIT:^ui: shown screen=memo:1/1 page=1/1 overlay=memo_details
+0:SHOT:categories-memo-details.png
+700:TAP:234,660
+0:WAIT:^ui: dialog cancel name=memo_details
+# Done: back in the list, which shows what it showed: Job, now empty.
+700:TAP:80,660
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category="Job"
+# Tasks: the same picker over its own categories. Work, and a task made
+# in it.
+700:HOME
+0:WAIT:^ui: app state save app=memos .* changed=1 why=home
+0:WAIT:^ui: shown screen=launcher
+1700:TAP:285,640
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
+700:TAP:450,28
+0:WAIT:^ui: popup open kind=list_category
+700:TAP:300,160
+0:WAIT:^ui: category show app=tasks category="Work"
+700:TAP:80,676
+0:WAIT:^ui: task new
+700:TAP:404,494
+0:WAIT:^ui: kb key=o
+700:TAP:381,618
+0:WAIT:^ui: kb key=m
+700:TAP:144,760
+0:WAIT:^ui: task saved id=0000000b bytes=2 ok=1 why=keyboard
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none category="Work"
+0:WAIT:^ui: card copy app=tasks id=0000000b rev=1 written=1 verified=1
+0:SHOT:categories-tasks.png
+# Home, and back: the list shows Work again.
+700:HOME
+0:WAIT:^ui: shown screen=launcher
+1700:TAP:285,640
+0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none category="Work"
+0:QUIT

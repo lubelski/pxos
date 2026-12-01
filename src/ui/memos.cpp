@@ -133,6 +133,12 @@ void MemoBook::setOrder(MemoSort s) {
   placesValid_ = false;
 }
 
+void MemoBook::setFilter(uint32_t category) {
+  if (category == filter_) return;
+  filter_ = category;
+  shownValid_ = false;
+}
+
 const std::vector<int>& MemoBook::places() const {
   if (placesValid_ && placesChanges_ == memos_->changes() && placesCount_ == memos_->count()) return places_;
   const int n = memos_->count();
@@ -148,25 +154,68 @@ const std::vector<int>& MemoBook::places() const {
   placesValid_ = true;
   placesChanges_ = memos_->changes();
   placesCount_ = n;
+  shownValid_ = false;
   return places_;
 }
+
+const std::vector<int>& MemoBook::shown() const {
+  const std::vector<int>& all = places();
+  if (filter_ == kAllCategories) return all;
+  if (shownValid_) return shown_;
+  shown_.clear();
+  for (int ci : all)
+    if (store::categoryOf(memos_->at(ci).fields) == filter_) shown_.push_back(ci);
+  shownValid_ = true;
+  return shown_;
+}
+
+int MemoBook::count() const { return static_cast<int>(shown().size()); }
 
 int MemoBook::indexOf(uint32_t id) const {
   const int ci = memos_->indexOf(id);
   if (ci < 0) return -1;
-  if (sort_ == MemoSort::Created) return ci;
-  const std::vector<int>& p = places();
+  if (sort_ == MemoSort::Created && filter_ == kAllCategories) return ci;
+  const std::vector<int>& p = shown();
   for (size_t i = 0; i < p.size(); ++i)
     if (p[i] == ci) return static_cast<int>(i);
   return -1;
 }
 
+int MemoBook::countIn(uint32_t category) const {
+  if (category == kAllCategories) return memos_->count();
+  int n = 0;
+  for (int i = 0; i < memos_->count(); ++i) n += store::categoryOf(memos_->at(i).fields) == category ? 1 : 0;
+  return n;
+}
+
+int MemoBook::placeIn(uint32_t id, uint32_t category) const {
+  int place = 0;
+  for (int ci : places()) {
+    const store::Record& r = memos_->at(ci);
+    if (category != kAllCategories && store::categoryOf(r.fields) != category) continue;
+    if (r.id == id) return place;
+    ++place;
+  }
+  return -1;
+}
+
 Memo MemoBook::at(int i) const {
-  const store::Record& r = memos_->at(places()[static_cast<size_t>(i)]);
+  const store::Record& r = memos_->at(shown()[static_cast<size_t>(i)]);
   Memo m;
   m.id = r.id;
   m.text = r.body;
+  m.category = store::categoryOf(r.fields);
   return m;
+}
+
+bool MemoBook::find(uint32_t id, Memo& out) const {
+  const int ci = id ? memos_->indexOf(id) : -1;
+  if (ci < 0) return false;
+  const store::Record& r = memos_->at(ci);
+  out.id = r.id;
+  out.text = r.body;
+  out.category = store::categoryOf(r.fields);
+  return true;
 }
 
 MemoBook::LoadReport MemoBook::load() {
@@ -262,9 +311,58 @@ void MemoBook::migrate(LoadReport& r) {
   }
 }
 
+uint32_t MemoBook::put(uint32_t id, const std::string& text, uint32_t category, bool& stored) {
+  // Its fields as stored, so a field brought in by Import is kept; the
+  // category set.
+  const int was = id ? memos_->indexOf(id) : -1;
+  store::Fields fields;
+  if (was >= 0) fields = memos_->at(was).fields;
+  store::setCategory(fields, category);
+  const int ci = memos_->put(id, kMemoRecordVersion, memoTitle(text), fields, text, stored);
+  return ci < 0 ? 0 : memos_->at(ci).id;
+}
+
 int MemoBook::save(uint32_t id, const std::string& text, bool& stored) {
-  const int ci = memos_->put(id, kMemoRecordVersion, memoTitle(text), {}, text, stored);
-  return ci < 0 ? -1 : indexOf(memos_->at(ci).id);
+  const int was = id ? memos_->indexOf(id) : -1;
+  const uint32_t category = was >= 0 ? store::categoryOf(memos_->at(was).fields) : store::kUnfiled;
+  const uint32_t got = put(id, text, category, stored);
+  return got ? indexOf(got) : -1;
+}
+
+bool MemoBook::setCategory(uint32_t id, uint32_t category, bool& stored) {
+  Memo m;
+  stored = true;
+  if (!find(id, m)) return false;
+  if (m.category == category) return true;
+  return put(id, m.text, category, stored) != 0;
+}
+
+int MemoBook::moveCategory(uint32_t from, uint32_t to, bool& stored) {
+  std::vector<store::Incoming> in;
+  for (int i = 0; i < memos_->count(); ++i) {
+    const store::Record& r = memos_->at(i);
+    if (store::categoryOf(r.fields) != from) continue;
+    store::Incoming x;
+    x.id = r.id;
+    x.v = r.v;
+    x.title = r.title;
+    x.fields = r.fields;
+    store::setCategory(x.fields, to);
+    x.body = r.body;
+    in.push_back(std::move(x));
+  }
+  stored = true;
+  if (in.empty()) return 0;
+  const store::Collection::PutBack r = memos_->putBack(in, {});
+  stored = r.stored;
+  return r.changed;
+}
+
+void MemoBook::recopyCategory(uint32_t n) {
+  std::vector<uint32_t> ids;
+  for (int i = 0; i < memos_->count(); ++i)
+    if (store::categoryOf(memos_->at(i).fields) == n) ids.push_back(memos_->at(i).id);
+  memos_->recopy(ids);
 }
 
 bool MemoBook::remove(uint32_t id) { return memos_->remove(id); }

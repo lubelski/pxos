@@ -10,8 +10,9 @@
 //   done: yes or no
 //   done-on: YYYY-MM-DD, the day it was ticked, only when Tasks >
 //            Preferences > Date done is Recorded
-// Fields this build does not know (a later "category:" line, say) are kept
-// as they are, after these. The body is the description, one line, then,
+//   category-number: its category (store/categories.h), left out when it
+//            is Unfiled; on the card, "category: <name>"
+// Fields this build does not know are kept as they are, after these. The body is the description, one line, then,
 // when there is a note, a blank line and the note:
 //
 //   Write thank-you cards
@@ -31,6 +32,7 @@
 #include <utility>
 #include <vector>
 
+#include "../store/categories.h"
 #include "../store/collection.h"
 #include "../store/import.h"
 #include "app_prefs.h"
@@ -47,13 +49,14 @@ struct Task {
   int32_t due = kNoDate;
   bool done = false;
   int32_t doneOn = kNoDate;
+  uint32_t category = 0;  // store::kUnfiled, or a number in Tasks' categories
   std::string description;
   std::string note;
   // Fields this build does not know, kept in their order.
   std::vector<std::pair<std::string, std::string>> extra;
   bool operator==(const Task& o) const {
     return id == o.id && priority == o.priority && due == o.due && done == o.done && doneOn == o.doneOn &&
-           description == o.description && note == o.note && extra == o.extra;
+           category == o.category && description == o.description && note == o.note && extra == o.extra;
   }
 };
 
@@ -98,8 +101,9 @@ enum TasksPref : int {
   kTasksPrefDueDates = 4,   // Shown, Hidden: the date column
   kTasksPrefPriorities = 5, // Shown, Hidden: the priority column
   kTasksPrefDateDone = 6,   // Not recorded, Recorded: the day a task was ticked
+  kTasksPrefCategories = 7, // Hidden, Shown: each task's category, in a column (Palm's Show Categories)
 };
-constexpr int kTasksPrefCount = 7;
+constexpr int kTasksPrefCount = 8;
 extern const AppPrefsSpec kTasksPrefs;
 
 // --- The list ------------------------------------------------------------
@@ -114,7 +118,10 @@ struct TaskListOptions {
   TaskCompleted completed = TaskCompleted::InPlace;
   TaskShow show = TaskShow::All;
   int32_t today = 0;
+  // The category the list shows, or 0xFFFFFFFF for All (kAllTasks).
+  uint32_t category = 0xFFFFFFFFu;
 };
+constexpr uint32_t kAllTasks = 0xFFFFFFFFu;
 
 // The heading a task falls under: by its due date against today (Past due,
 // Today, This week for the six days after today, Later, No date), or Done
@@ -131,8 +138,8 @@ struct TaskRow {
 };
 
 // The list: `tasks` in the order they were made, `pending` (or null) a new
-// task not stored yet, made after all of them. Headings with no tasks are
-// left out. Within a heading, and in the list sorted by priority: by
+// task not stored yet, made after all of them; only those of the category
+// showing (the new task always). Headings with no tasks are left out. Within a heading, and in the list sorted by priority: by
 // priority, then due date (none last), then the order made.
 std::vector<TaskRow> buildTaskList(const std::vector<Task>& tasks, const Task* pending, const TaskListOptions& o);
 
@@ -171,6 +178,12 @@ class TaskBook {
   bool remove(uint32_t id);
   // Removes every done task, in one write. Returns how many.
   int purgeDone(bool& stored);
+  // Every task in category `from` to `to`, in one write (a category
+  // deleted or merged). Returns how many.
+  int moveCategory(uint32_t from, uint32_t to, bool& stored);
+  int countIn(uint32_t category) const;
+  // Category `n` was renamed: its tasks' card files are written again.
+  void recopyCategory(uint32_t n);
   int doneCount() const;
 
   const store::Collection& collection() const { return *tasks_; }

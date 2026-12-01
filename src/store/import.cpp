@@ -167,6 +167,9 @@ ImportPlan planImport(const Collection& c, const AppRules& rules, const std::vec
     in.fields = fields;
     in.body = Text(body);
     if (rules.title) in.title = Text(rules.title(body));
+    // In the stored form as far as can be now (a category's name its
+    // number); a name not known yet is resolved when the import is run.
+    if (c.cardForm()) c.cardForm()->fromCard(in.fields);
     if (rules.normalise) rules.normalise(in);
     return in;
   };
@@ -205,7 +208,7 @@ ImportPlan planImport(const Collection& c, const AppRules& rules, const std::vec
       if (i >= 0) {
         if (r.contentHash == r.hash) continue;  // a copy, as written
         const Record& now = c.at(i);
-        if (body == trimEnd(now.body) && r.fields == now.fields) continue;  // says what the store holds
+        if (body == trimEnd(now.body) && r.fields == c.cardFields(now)) continue;  // says what the store holds
         item.added = false;
       } else if (c.knows(r.id)) {
         // Deleted here. Changed on the computer since: brought back.

@@ -16,6 +16,7 @@ constexpr const char* kCompletedNames[3] = {"In place", "At the bottom", "Hidden
 constexpr const char* kShowNames[2] = {"All tasks", "Due only"};
 constexpr const char* kShownHidden[2] = {"Shown", "Hidden"};
 constexpr const char* kDateDoneNames[2] = {"Not recorded", "Recorded"};
+constexpr const char* kHiddenShown[2] = {"Hidden", "Shown"};
 constexpr AppPref kTasksPrefList[kTasksPrefCount] = {
     {"font", "Font:", kFontNames, 3, 1},
     {"sort-by", "Sort by:", kSortNames, 2, 0},
@@ -24,6 +25,7 @@ constexpr AppPref kTasksPrefList[kTasksPrefCount] = {
     {"due-dates", "Due dates:", kShownHidden, 2, 0},
     {"priorities", "Priorities:", kShownHidden, 2, 0},
     {"date-done", "Date done:", kDateDoneNames, 2, 0},
+    {"categories", "Categories:", kHiddenShown, 2, 0},
 };
 
 constexpr const char* kPriorityKey = "priority";
@@ -81,6 +83,7 @@ store::Fields taskFields(const Task& t) {
   if (t.due != kNoDate) f.push_back(field(kDueKey, isoDay(t.due)));
   f.push_back(field(kDoneKey, t.done ? "yes" : "no"));
   if (t.done && t.doneOn != kNoDate) f.push_back(field(kDoneOnKey, isoDay(t.doneOn)));
+  if (t.category != store::kUnfiled) f.push_back(field(store::kCategoryNumberKey, std::to_string(t.category)));
   for (const auto& e : t.extra) {
     store::Field x;
     x.key = store::Text(e.first);
@@ -110,6 +113,7 @@ void parseTaskFields(const store::Fields& fields, Task& t) {
   t.due = kNoDate;
   t.done = false;
   t.doneOn = kNoDate;
+  t.category = store::categoryOf(fields);
   t.extra.clear();
   for (const store::Field& f : fields) {
     const std::string_view k(f.key), v(f.value);
@@ -123,6 +127,8 @@ void parseTaskFields(const store::Fields& fields, Task& t) {
     } else if (k == kDoneOnKey) {
       int32_t d;
       if (parseIsoDay(v, d)) t.doneOn = d;
+    } else if (k == store::kCategoryNumberKey) {
+      // Read above.
     } else {
       t.extra.push_back({std::string(k), std::string(v)});
     }
@@ -200,6 +206,7 @@ std::vector<TaskRow> buildTaskList(const std::vector<Task>& tasks, const Task* p
   };
   std::vector<Item> items;
   const auto consider = [&](const Task& t, int index, int made) {
+    if (index >= 0 && o.category != kAllTasks && t.category != o.category) return;
     if (t.done && o.completed == TaskCompleted::Hidden) return;
     // Due only: due today or before. A new task being typed stays shown.
     if (index >= 0 && o.show == TaskShow::DueOnly && (t.due == kNoDate || t.due > o.today)) return;
@@ -307,6 +314,40 @@ int TaskBook::purgeDone(bool& stored) {
   const store::Collection::PutBack r = tasks_->putBack({}, drop);
   stored = r.stored;
   return r.removed;
+}
+
+void TaskBook::recopyCategory(uint32_t n) {
+  std::vector<uint32_t> ids;
+  for (const Task& t : all())
+    if (t.category == n) ids.push_back(t.id);
+  tasks_->recopy(ids);
+}
+
+int TaskBook::countIn(uint32_t category) const {
+  int n = 0;
+  for (const Task& t : all()) n += t.category == category ? 1 : 0;
+  return n;
+}
+
+int TaskBook::moveCategory(uint32_t from, uint32_t to, bool& stored) {
+  std::vector<store::Incoming> in;
+  for (const Task& t : all()) {
+    if (t.category != from) continue;
+    Task moved = t;
+    moved.category = to;
+    store::Incoming x;
+    x.id = t.id;
+    x.v = kTaskRecordVersion;
+    x.title = store::Text(t.description);
+    x.fields = taskFields(moved);
+    x.body = store::Text(taskBody(moved));
+    in.push_back(std::move(x));
+  }
+  stored = true;
+  if (in.empty()) return 0;
+  const store::Collection::PutBack r = tasks_->putBack(in, {});
+  stored = r.stored;
+  return r.changed;
 }
 
 }  // namespace ui

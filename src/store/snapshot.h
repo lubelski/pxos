@@ -9,6 +9,7 @@
 //   /x4-pro-organizer/backups/0007-2026-11-30/
 //       memos.txt      every memo, one after another (one file per app)
 //       settings.txt   Preferences, one "key: value" line each
+//       categories.txt every app's categories (categories.h)
 //       snapshot.txt   written last: a snapshot without it is not whole
 //
 // The number orders snapshots; the date, from the clock chip, is left off
@@ -93,6 +94,7 @@ struct Manifest {
   };
   std::vector<App> apps;
   bool settings = false;
+  bool categories = false;  // it holds categories.txt (categories.h)
 };
 std::string manifestText(const Manifest& m);
 bool parseManifest(const uint8_t* p, size_t n, Manifest& out);

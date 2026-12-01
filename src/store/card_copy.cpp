@@ -218,7 +218,7 @@ bool CardCopy::sendBatch() {
     const int i = c.indexOf(id);
     if (i >= 0) {
       const Record& rec = c.at(i);
-      if (r.full || rec.cardPending) job.items.push_back({rec.id, rec.rev, rec.hash, false, cardText(rec)});
+      if (r.full || rec.cardPending) job.items.push_back({rec.id, rec.rev, c.cardHash(rec), false, c.cardTextOf(rec)});
       continue;
     }
     for (const Record& t : c.tombstones())

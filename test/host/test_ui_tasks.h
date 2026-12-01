@@ -116,11 +116,16 @@ constexpr int kTaskRowY = 104 + 31;
 constexpr int kTaskBoxX = 30, kTaskPriorityX = 62, kTaskTextX = 150, kTaskDateX = 430;
 constexpr Point kTasksNew = {80, 676}, kTasksDetails = {236, 676};
 // Details, upright with the keyboard closed: the dialog from y 328.
-constexpr int kDetailsTop = 712 - 384;
-constexpr Point kDetailsOk = {8 + 16 + 62, kDetailsTop + 304 + 28}, kDetailsCancel = {8 + 156 + 70, kDetailsTop + 304 + 28},
-                kDetailsDelete = {8 + 312 + 68, kDetailsTop + 304 + 28};
+// Details: 448 px tall, its rows 68 px apart (Priority, Due date,
+// Category, Note), its buttons 80 px above its foot.
+constexpr int kDetailsH = 448;
+constexpr int kDetailsTop = 712 - kDetailsH;
+constexpr Point kDetailsOk = {8 + 16 + 62, kDetailsTop + kDetailsH - 80 + 28},
+                kDetailsCancel = {8 + 156 + 70, kDetailsTop + kDetailsH - 80 + 28},
+                kDetailsDelete = {8 + 312 + 68, kDetailsTop + kDetailsH - 80 + 28};
 constexpr Point detailsPriority(int p) { return {8 + 176 + 16 + 52 * (p - 1) + 26, kDetailsTop + 84 - 12 + 26}; }
-constexpr Point kDetailsDue = {8 + 176 + 60, kDetailsTop + 156 + 14}, kDetailsNote = {8 + 176 + 100, kDetailsTop + 228 + 14};
+constexpr Point kDetailsDue = {8 + 176 + 60, kDetailsTop + 152 + 14}, kDetailsCategory = {8 + 176 + 60, kDetailsTop + 220 + 14},
+                kDetailsNote = {8 + 176 + 100, kDetailsTop + 288 + 14};
 
 struct TaskRig : MemoRig {
   TestStore* st;
@@ -523,7 +528,7 @@ void test_tasks_details_and_note() {
   CHECK(r.tap(kDetailsDue.x, kDetailsDue.y) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=popup"));
   renderBoth(r.app, r.t, "tasks-details-due-list");
-  const Point tomorrow = popupItemAt(8 + 176 + 48, kDetailsTop + 156, kDueNames, 5, 4, {480, 720}, 1);
+  const Point tomorrow = popupItemAt(8 + 176 + 48, kDetailsTop + 152, kDueNames, 5, 4, {480, 720}, 1);
   CHECK(r.tap(tomorrow.x, tomorrow.y) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
   // Nothing is stored until OK; Cancel drops it.
@@ -534,7 +539,7 @@ void test_tasks_details_and_note() {
   r.tap(detailsPriority(1).x, detailsPriority(1).y);
   r.tap(kDetailsDue.x, kDetailsDue.y);
   // Choose date…: Due Date over Details, and back to it.
-  const Point choose = popupItemAt(8 + 176 + 48, kDetailsTop + 156, kDueNames, 5, 4, {480, 720}, 4);
+  const Point choose = popupItemAt(8 + 176 + 48, kDetailsTop + 152, kDueNames, 5, 4, {480, 720}, 4);
   CHECK(r.tap(choose.x, choose.y) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=set_date"));
   r.tap(420, 400);  // 6 Dec
@@ -616,21 +621,23 @@ void test_tasks_preferences() {
   CHECK(r.at("screen=tasks page=1/3 overlay=app_prefs"));
   CHECK(logged("ui: dialog open name=app_prefs app=tasks"));
   renderBoth(r.app, r.t, "tasks-prefs");
-  // Sort by: Priority (the second row, 72 px under the first at 24 + 96).
-  const int top = 712 - (96 + 72 * 6 + 160);
-  CHECK(r.tap(8 + 176 + 60, top + 96 + 72 + 14) == Refresh::Fast);
+  // Eight rows do not fit 72 px apart: compact, 46 px apart from 72 px
+  // down, 510 px tall. Sort by: Priority (the second row).
+  const int top = 712 - (72 + 46 * 7 + 116);
+  CHECK(r.tap(8 + 176 + 60, top + 72 + 46 + 14) == Refresh::Fast);
   const char* const sorts[2] = {"Due date", "Priority"};
-  const Point prio = popupItemAt(8 + 176 + 48, top + 96 + 72, sorts, 2, 0, {480, 720}, 1);
+  const Point prio = popupItemAt(8 + 176 + 48, top + 72 + 46, sorts, 2, 0, {480, 720}, 1);
   CHECK(r.tap(prio.x, prio.y) == Refresh::Fast);
-  CHECK(r.tap(110, 712 - 80 + 28) != Refresh::None);  // OK
+  CHECK(r.tap(110, 712 - 68 + 28) != Refresh::None);  // OK
   CHECK(logged("ui: app prefs app=tasks font=Medium sort-by=Priority completed=\"In place\" show=\"All tasks\" "
-               "due-dates=Shown priorities=Shown date-done=\"Not recorded\" why=ok"));
+               "due-dates=Shown priorities=Shown date-done=\"Not recorded\" categories=Hidden why=ok"));
   const int tp = r.app.appPrefs().find("tasks");
   CHECK(r.app.takeAppPrefsChanged() & (1u << tp));
   // In settings.txt, and back from it.
   const std::string text = r.app.settingsFileText();
   CHECK(text.find("\ntasks-font: Medium\ntasks-sort-by: Priority\ntasks-completed: In place\ntasks-show: All tasks\n"
-                  "tasks-due-dates: Shown\ntasks-priorities: Shown\ntasks-date-done: Not recorded\n") !=
+                  "tasks-due-dates: Shown\ntasks-priorities: Shown\ntasks-date-done: Not recorded\n"
+                  "tasks-categories: Hidden\n") !=
         std::string::npos);
   AppPrefs back = organizerAppPrefs();
   CHECK(applyAppPrefsText(text.data(), text.size(), back) && back == r.app.appPrefs());
@@ -647,7 +654,7 @@ void test_tasks_preferences() {
   r.tap(330, 90);
   CHECK(r.at("screen=tasks page=1/") && logged("ui: dialog open name=app_prefs app=tasks"));
   renderBoth(r.app, r.t, "tasks-prefs-keyboard");
-  r.tap(110, 712 - 80 + 28);  // OK
+  r.tap(110, 712 - 68 + 28);  // OK
   TestStore ts;
   TaskRig t(&ts, nullptr, rotatable());
   seedTasks(ts, designTasks());
@@ -658,15 +665,16 @@ void test_tasks_preferences() {
   tapSeen(t, 338, 26);
   CHECK(tapSeen(t, 338, 54 + 6 + 30) == Refresh::Fast);
   CHECK(t.where().find("overlay=app_prefs held=right_edge_up") != std::string::npos);
-  // Seven rows in 480 px: compact, 464 px tall from y 8, centered across.
+  // Eight rows in 480 px: compact at 40 px apart, 468 px tall from y 6,
+  // centered across.
   renderBoth(t.app, t.t, "turned-tasks-prefs");
-  CHECK(tapSeen(t, 128 + 102, 8 + 464 - 68 + 28) != Refresh::None);  // OK
+  CHECK(tapSeen(t, 128 + 102, 6 + 468 - 68 + 28) != Refresh::None);  // OK
   CHECK(t.where().find("overlay=none") != std::string::npos);
   // Details, centered turned.
   CHECK(tapSeen(t, 236, 480 - 72 + 28) == Refresh::Fast);
   CHECK(t.where().find("overlay=task_details") != std::string::npos);
   renderBoth(t.app, t.t, "turned-tasks-details");
-  CHECK(tapSeen(t, 128 + 156 + 70, 48 + 304 + 28) != Refresh::None);  // Cancel
+  CHECK(tapSeen(t, 128 + 156 + 70, 16 + 448 - 80 + 28) != Refresh::None);  // Cancel
   CHECK(t.where().find("overlay=none") != std::string::npos);
 }
 

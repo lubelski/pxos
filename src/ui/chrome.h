@@ -130,14 +130,24 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
 // A popup list (a picker's choices) whose box is `box`, with item
 // `selected` highlighted. Item rows are 60 px. A list too tall for the area
 // is laid out in two columns, filled down the first, so it never runs off
-// the screen (the Buttons panel's ten actions, turned).
-void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected);
+// the screen (the Buttons panel's ten actions, turned); one too tall for
+// two columns of those has rows of kCompactItemH (a category picker of 18,
+// turned).
+// With `ruleBefore`, a rule across the list above that item, as Palm drew
+// one above a category picker's Edit Categories…; its row keeps its place.
+constexpr int kPopupItemH = 60, kCompactItemH = 48;
+void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore = -1,
+               int itemH = kPopupItemH);
 // The box for a list whose first row would be at `top`, kept 4 px from the
 // area's top, 8 px above its bottom and 8 px from its sides.
-Rect popupRect(int left, int top, const char* const* items, int count, Size area = kUprightArea);
+Rect popupRect(int left, int top, const char* const* items, int count, Size area = kUprightArea,
+               int itemH = kPopupItemH);
 // The rows in each column of a list of `count` items: count, or half of
 // it rounded up when one column would not fit the area.
-int popupColumnRows(int count, Size area = kUprightArea);
-int popupItemAt(const Rect& box, int count, int x, int y);
+int popupColumnRows(int count, Size area = kUprightArea, int itemH = kPopupItemH);
+// The rows' height for a list of `count` items in `area`: 60 px, or
+// kCompactItemH when two columns of 60 px rows would not fit.
+int popupItemHeight(int count, Size area = kUprightArea);
+int popupItemAt(const Rect& box, int count, int x, int y, int itemH = kPopupItemH);
 
 }  // namespace ui::chrome

@@ -11,8 +11,8 @@ Preferences app, built from the project's Figma design
 typed on a docked on-screen keyboard, with its own Preferences (Font and
 Sort by) as Palm apps had ([docs/memos.md](docs/memos.md)), and Tasks,
 a to-do list grouped by due date with priorities, ticks and notes
-([docs/tasks.md](docs/tasks.md)), both
-kept in the record store every app will use: one file per app in the
+([docs/tasks.md](docs/tasks.md)), both filed under Palm-style categories
+and both kept in the record store every app will use: one file per app in the
 device's flash, and a plain-text copy of every record on the microSD card
 that any computer can read, with snapshots of the store on the card,
 Import of edits made on a computer, and Restore

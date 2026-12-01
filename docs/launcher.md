@@ -469,9 +469,9 @@ app, not only after a sleep. Each keeps an `Unsaved` record
 
 | App | Keeps | NVS key |
 |---|---|---|
-| Memos | The memo open, by its id, or 0 for the list; in a memo, the cursor's place if it was being typed in, else the first line shown, each as a byte offset into the text, so it survives a new wrap (another font, held another way); whether it was typed in; the list's page | `as-memos`, 26 bytes |
+| Memos | The memo open, by its id, or 0 for the list; in a memo, the cursor's place if it was being typed in, else the first line shown, each as a byte offset into the text, so it survives a new wrap (another font, held another way); whether it was typed in; the list's page; the category the list showed (0 for All, else its number plus one) | `as-memos`, 30 bytes (26 before categories) |
 | Preferences | The panel last open, and whether its index was showing | `as-prefs`, 18 bytes |
-| Tasks | The task whose description or note was open, by its id, or 0 for the list; the cursor's place, or the note's first line shown, as a byte offset; whether it was typed in; the list's page; whether it was the note ([tasks.md](tasks.md#where-tasks-was-left)) | `as-tasks`, 30 bytes |
+| Tasks | The task whose description or note was open, by its id, or 0 for the list; the cursor's place, or the note's first line shown, as a byte offset; whether it was typed in; the list's page; whether it was the note; the category the list showed ([tasks.md](tasks.md#where-tasks-was-left)) | `as-tasks`, 34 bytes (30 before categories) |
 | The launcher | Its page, in memory and in the sleep record, as before: it is not an app | none |
 | The placeholder apps | Nothing | none |
 
@@ -497,8 +497,8 @@ app, not only after a sleep. Each keeps an `Unsaved` record
   `result=missing`) as Memos opens, `ui: app state load app=prefs
   panel=light index=0`, and `ui: app state save app=... changed=1 why=home`
   (`why=app`, `sleep`, `restart`) as it is left. The firmware: `ui: app
-  state read app=memos key=as-memos bytes=26 result=loaded` at boot and
-  `ui: app state written app=memos key=as-memos bytes=26 ok=1` for each
+  state read app=memos key=as-memos bytes=30 result=loaded` at boot and
+  `ui: app state written app=memos key=as-memos bytes=30 ok=1` for each
   write.
 
 ## Launcher label text

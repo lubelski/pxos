@@ -5,7 +5,8 @@ delete, kept in the device's flash and still there after a restart. The
 design is page "Keyboard and Memos" of the Figma file
 [X4 Pro organizer](https://www.figma.com/design/52wsaxxVcZibSB6XjRVV3g):
 row 1b for the docked keyboard, rows 3 and 4 for Memos. Stroke input (row
-2) and the popup keyboard (row 1) are not built.
+2) and the popup keyboard (row 1) are not built. Categories are page
+"Categories" of the same file ([below](#categories)).
 
 ## Where the code is
 
@@ -16,6 +17,7 @@ row 1b for the docked keyboard, rows 3 and 4 for Memos. Stroke input (row
 | Text | `src/ui/text.h` | Wrapping a memo into lines, and between a tap's position and a byte offset. |
 | Memos | `src/ui/memos.h` | `MemoBook`: memos as records in the record store's `memos` collection, the list's order (Sort by), the placeholder memos, and moving the old memo files in. Memos' preferences (`kMemosPrefs`). |
 | App preferences | `src/ui/app_prefs.h` | Each app's own preferences, Palm-style: the stored form, the snapshot lines, and (in `app.cpp`) the dialog built from them. |
+| Categories | `src/store/categories.h`, `src/ui/app_categories.cpp` | The model (names, numbers, seeding, the card form) and the screens: the pickers, Edit Categories and its dialogs, Memo Details. |
 | The record store | `src/store/` | One file per app in flash, and a plain-text copy of every record on the card ([storage.md](storage.md)). |
 | Old memo files | `src/ui/records.h`, `src/main.cpp` (`LegacyMemoFiles`) | The old format's folder, read once to move memos into the store. |
 | Flash | `src/main.cpp`, `src/storage/data_mount.h` | Mounting the data partition under the never-format rule, the store's files, the input queue, and how a line refresh reaches the panel. |
@@ -28,7 +30,8 @@ simulator unchanged.
 - **The list.** Each memo's first line is its title, cut with an ellipsis
   to fit, numbered, 9 to a page at the Medium font (see
   [Preferences](#preferences)), in the order Sort by sets. New is under the rows. The title picker
-  shows only "All": there are no categories yet. With the keyboard open
+  shows the category the list shows, All by default
+  ([Categories](#categories)). With the keyboard open
   (the Keyboard control opens it on any screen, see
   [launcher.md](launcher.md#the-keyboard-on-every-screen)), the list shows
   5 rows a page with New where a memo's Done is, and **typing starts a new
@@ -112,12 +115,77 @@ simulator unchanged.
 - **Options** holds Preferences… and About. Preferences… opens Memos' own
   dialog (below); the device's Preferences open from the launcher's
   Options menu, as on Palm OS.
-- **Details…** opens "Not implemented". The design puts the category and
-  Delete there; categories are dropped for now and Delete is in the menu.
+- **Details…** opens Memo Details: the memo's Category, and OK, Cancel
+  and Delete… ([Categories](#categories)). Delete Memo… stays in the
+  Record menu too.
 - **When a save fails** (the store is full or did not mount), the memo stays
   in memory, so nothing typed is lost before a restart, and an alert says
   "Not saved" (over the list after Done, over the memo after the Keyboard
   control).
+
+## Categories
+
+Memos files each memo under a category, as Palm's Memo Pad did (design
+page "Categories", rows 1a to 3 and 5; decided by the owner on 2026-12-01).
+Tasks has the same, with its own categories ([tasks.md](tasks.md#categories)).
+How they are kept, in flash and on the card, is in
+[storage.md](storage.md#categories).
+
+| The picker | One category | Edit Categories | Naming one | Memo Details |
+|---|---|---|---|---|
+| ![](screens/categories-picker.png) | ![](screens/categories-filtered.png) | ![](screens/categories-edit.png) | ![](screens/categories-name.png) | ![](screens/categories-memo-details.png) |
+
+- **The categories.** All and Unfiled are built in: neither is renamed or
+  deleted. Besides them, up to 15 of the person's own, each a name of up
+  to 15 characters. Memos starts with Personal and Work, made once as
+  ordinary categories: they can be renamed or deleted like any other and
+  do not come back. Memos made before categories are Unfiled.
+- **The title picker,** on the list: All, the person's categories A to Z,
+  Unfiled, then Edit Categories… under a rule. Choosing one shows only its
+  memos, numbered from 1, from the list's first page. A category with no
+  memos shows an empty list, with nothing written in it, as Palm's did.
+- **New** (or typing on the list with the keyboard open) makes the memo in
+  the category showing; under All, in Unfiled.
+- **Inside a memo,** the picker shows the memo's own category, and its
+  list (no All) moves the memo at once. Back in the list, the picker shows
+  what the list showed, so a memo moved out of it is no longer listed. A
+  memo is numbered among the list's memos, or, once moved out of them,
+  among its new category's.
+- **Memo Details** (Details… in a memo): Category, a picker with the same
+  choices, and OK, Cancel and Delete…. OK moves the memo; Cancel drops the
+  change; Delete… asks, as Delete Memo… does, and Cancel there comes back
+  to Details. Palm's Private box is left out: nothing on this device hides
+  records.
+- **Edit Categories…,** at the foot of every category picker: the
+  person's categories, A to Z, one line each, the one chosen in black;
+  OK, New, Rename and Delete…. Each change is made as it is done; OK
+  closes it, and there is no Cancel. From Details' picker it comes back to
+  Details. Up and Down page its list when it holds more than it shows
+  (seven lines upright, six turned).
+- **New and Rename** open a small dialog, New Category or Rename Category:
+  a field with the name (empty for New, which starts with a capital), OK
+  and Cancel, the keyboard open below it (beside it turned) and closed
+  again with the dialog. Return is OK. OK with an empty name, or only
+  spaces, does nothing. A name holds at most 15 characters; keys past that
+  do nothing.
+- **A name that is taken:** New with a name another category has
+  (ignoring case), or All or Unfiled, says so ("Work exists. Choose
+  another name.") and goes back to the name. **Rename onto a name that
+  exists** asks: "Personal exists. Move Travel's 2 memos into Personal?"
+  Merge moves them and removes Travel; Cancel changes nothing.
+- **Delete…** asks with the count: "Delete Work? Its 3 memos move to
+  Unfiled." ("It holds no memos." for none). Delete moves them to Unfiled
+  and removes the category.
+- **New at 15** says why: "15 categories is the most. Delete one to make
+  room." New is not greyed.
+- **Whatever showed the category follows it:** a list showing a category
+  deleted shows Unfiled, where its memos went; one merged, the category it
+  merged into. A memo open, or Details' choice, follows the same way.
+- **Where Memos was left** includes the category the list showed
+  ([launcher.md](launcher.md#where-each-app-was-left)): reopened, after a
+  sleep or a restart, it shows it again; one deleted since shows All.
+- **The launcher's picker** still shows only All. Launcher categories are
+  a later build.
 
 ## Preferences
 
@@ -312,8 +380,11 @@ first boot. Its time is the `ms=` field; it has not been measured on the
 device.
 
 **A memo is a record.** Its body is the memo's text (UTF-8; the keyboard
-types ASCII), its title is the first line, and it has no fields of its own
-yet (record version 1). Its id is 8 random hex digits; memos moved in from
+types ASCII), its title is the first line, and its one field of its own is
+its category's number, `category-number: 3`, absent for Unfiled (record
+version 1; on the card it is `category: Work`,
+[storage.md](storage.md#categories)). A save keeps any other field a file
+brought in by Import; until this build a save dropped them. Its id is 8 random hex digits; memos moved in from
 the old files keep their old numbers ("00000001"). Memos are listed in the
 order Sort by sets: by default, the order they were made. A save on Done, on leaving a memo, on a delete and
 before sleep appends the memo to the file; nothing is written while typing.
@@ -368,9 +439,16 @@ format any more.
   layout puts `[ ] { } # % ^ * + =` in the top row and `_ \ | ~ < > "`, a
   backtick and `@` in the second, and shares the numbers layout's third
   row.
-- **Details…** opens "Not implemented" (no categories yet).
-- **The title picker** shows "All" where the design shows "Personal" or
-  "Unfiled".
+- **New and Rename in Edit Categories** open a name dialog, where the
+  design typed the name in the list's line itself (the owner's choice of a
+  Rename button, "edit inline invites odd states like empty string"; the
+  dialog is the coordinator's reading of it).
+- **A merge's Cancel** goes back to Edit Categories with nothing changed,
+  where the design put the old name back in the line being edited.
+- **Edit Categories' list** shows seven lines upright and six turned, with
+  arrows and Up and Down when it holds more; the design drew five.
+- **A list showing a category deleted** shows Unfiled, where its memos
+  went; the design does not say.
 - **Up and Down while typing** scroll 5 lines. The design does not say.
 - **The keyboard on the list or in other apps** opens the keyboard and
   lays the screen out above it (owner's direction, 2026-11-29). Before, it
@@ -390,10 +468,21 @@ format any more.
   left. Power lost while typing loses what was typed since.
 - A memo deleted while the store refuses writes is gone from the screen but
   comes back after a restart.
-- Categories, Details and the stroke input are not built.
+- The stroke input is not built. Launcher categories are a later build.
 
 ## What to try on the device
 
+- Categories: the boot logs `ui: categories load app=memos count=2 next=3
+  seeded=1 usable=1` once, and `seeded=0` from then on. Memos' picker,
+  Work, New (`ui: memo saved ...`, the memo under Work), All. Edit
+  Categories…: New with the keyboard, a name, OK (`ui: category new
+  app=memos ...`); Rename (`ui: category renamed ...`, and with a card in,
+  `ui: card copy app=memos id=... rev=<the same> written=1` for each of its
+  memos); Rename onto Personal and Merge (`ui: category moved app=memos
+  from=... to=...`); Delete…. Whether the name dialog over the keys reads
+  well, and whether the picker's list is quick to use. Home, then Memos:
+  the category is still showing (`ui: app state written app=memos
+  key=as-memos bytes=30 ok=1`).
 - Memos > Options > Preferences…: the dialog, upright, turned and with the
   keyboard open. Font Small and Large: whether each reads well on the
   glass, whether Small is too small and Large too large, and whether a

@@ -30,17 +30,20 @@ int widestItem(const Font& f, const char* const* items, int count) {
   return w;
 }
 
-// Items in rows of kItemH from 6 px below `top`, in columns of `rows`
-// items, each column `box.w / columns` wide.
+// Items in rows of `itemH` (kItemH, or a compact list's) from 6 px below
+// `top`, in columns of `rows` items, each column `box.w / columns` wide.
 void listItems(Surface& s, const Rect& box, int top, const char* const* items, int count, int selected,
-               int rows) {
+               int rows, int itemH = kItemH) {
   const int columns = (count + rows - 1) / rows;
   const int colW = box.w / columns;
+  // The text 15 px into a 60 px row, as before; centered the same in a
+  // shorter one.
+  const int textDown = 21 - (kItemH - itemH) / 2;
   for (int i = 0; i < count; ++i) {
     const bool sel = i == selected;
     const int x = box.x + colW * (i / rows), r = i % rows;
-    if (sel) s.fill({x + 6, top + 6 + kItemH * r, colW - 12, kItemH}, kBlack);
-    s.text(fonts::kMedium28, x + 24, top + 21 + kItemH * r, items[i], sel ? kWhite : kBlack);
+    if (sel) s.fill({x + 6, top + 6 + itemH * r, colW - 12, itemH}, kBlack);
+    s.text(fonts::kMedium28, x + 24, top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
   }
 }
 
@@ -262,35 +265,49 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
   return popupItemAt({d.x, kDropdownItemsTop, d.w, d.bottom() - kDropdownItemsTop}, menus[open].count, x, y);
 }
 
-int popupColumnRows(int count, Size area) {
+int popupColumnRows(int count, Size area, int itemH) {
   // The most rows that fit between 4 px from the top and 8 px from the bottom.
-  const int fit = (area.h - 12 - 12) / kItemH;
+  const int fit = (area.h - 12 - 12) / itemH;
   return count <= fit ? count : (count + 1) / 2;
 }
 
-Rect popupRect(int left, int top, const char* const* items, int count, Size area) {
-  const int rows = popupColumnRows(count, area);
+int popupItemHeight(int count, Size area) {
+  return 12 + kItemH * popupColumnRows(count, area) <= area.h - 12 ? kItemH : kCompactItemH;
+}
+
+Rect popupRect(int left, int top, const char* const* items, int count, Size area, int itemH) {
+  const int rows = popupColumnRows(count, area, itemH);
   const int columns = (count + rows - 1) / rows;
   const int w = std::max(160, widestItem(fonts::kMedium28, items, count) + 68) * columns;
-  const int h = 12 + kItemH * rows;
+  const int h = 12 + itemH * rows;
   const int x = std::max(8, std::min(left, area.w - 8 - w));
   const int y = std::max(4, std::min(top, area.h - 8 - h));
   return {x, y, w, h};
 }
 
-void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected) {
+void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore,
+               int itemH) {
   boxShadow(s, box);
   s.fill(box, kWhite);
   s.strokeRoundRect(box.x, box.y, box.w, box.h, Corners::all(0), 3, kBlack);
-  listItems(s, box, box.y, items, count, selected, (box.h - 12) / kItemH);
+  const int rows = (box.h - 12) / itemH;
+  listItems(s, box, box.y, items, count, selected, rows, itemH);
+  if (ruleBefore > 0 && ruleBefore < count) {
+    // On the line between the rows, in the item's column, clear of a
+    // highlighted row on either side.
+    const int columns = (count + rows - 1) / rows;
+    const int colW = box.w / columns;
+    const int x = box.x + colW * (ruleBefore / rows), r = ruleBefore % rows;
+    if (r > 0) s.fill({x + 12, box.y + 6 + itemH * r - 1, colW - 24, 2}, kBlack);
+  }
 }
 
-int popupItemAt(const Rect& box, int count, int x, int y) {
+int popupItemAt(const Rect& box, int count, int x, int y, int itemH) {
   if (!box.contains(x, y)) return -1;
-  const int rows = (box.h - 12) / kItemH;
+  const int rows = (box.h - 12) / itemH;
   const int columns = (count + rows - 1) / rows;
   const int col = std::min((x - box.x) * columns / box.w, columns - 1);
-  const int r = std::max(0, std::min((y - box.y - 6) / kItemH, rows - 1));
+  const int r = std::max(0, std::min((y - box.y - 6) / itemH, rows - 1));
   const int i = col * rows + r;
   return i < count ? i : -1;  // the blank place at the foot of a short second column
 }

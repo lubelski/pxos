@@ -94,6 +94,9 @@ const PrefsCatalog& organizerPrefsCatalog();
 // The memo text's layout at one of Memos' Font sizes (app.cpp).
 struct MemoType;
 
+// Memos' and Tasks' places in the App's categories (store/categories.h).
+constexpr int kCatMemos = 0, kCatTasks = 1;
+
 class App {
  public:
   // `buildId` is drawn small beside the launcher's battery ("b58 0dde9f2").
@@ -103,10 +106,22 @@ class App {
   // placeholders. Old memo files in `legacyMemos` are moved into it at
   // load (memos.h). Preferences > Storage shows `storage`; without one it
   // shows no card. Tasks are kept in the collection `tasks` (tasks.h);
-  // without one they live in memory, starting with none.
+  // without one they live in memory, starting with none. Memos' and
+  // Tasks' categories are kept in the collection `categories`
+  // (store/categories.h), whose card forms the App sets on `memos` and
+  // `tasks`; without one they live in memory, seeded.
   App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim",
       store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr,
-      store::Collection* tasks = nullptr);
+      store::Collection* tasks = nullptr, store::Collection* categories = nullptr);
+
+  // Takes its card forms off the collections, which may outlive it.
+  ~App();
+  App(const App&) = delete;
+  App& operator=(const App&) = delete;
+
+  // Memos' and Tasks' categories, for the snapshots' categories.txt and
+  // the card's (store/backups.h, setCategories).
+  store::Categories& categories() { return cats_; }
 
   // A finger down at portrait (x, y), as the touch controller reports it,
   // whatever way the screen is held: what it does is done now, on the press. On a
@@ -263,6 +278,10 @@ class App {
     None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart, Busy, ConfirmImport, ConfirmRestore,
     AppPrefs,  // an app's Preferences dialog
     TaskDetails, ConfirmPurge,
+    // Categories (docs/memos.md, "Categories"): Edit Categories, the name
+    // dialog for New and Rename, its questions and alerts (Delete, Merge,
+    // the limit, a name taken), and Memo Details.
+    EditCategories, NameCategory, CategoryQuestion, MemoDetails,
   };
   enum class PopupKind : uint8_t {
     Category, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
@@ -270,6 +289,10 @@ class App {
     AppPref,  // a picker in an app's Preferences dialog: the dialog stays under it
     TaskPriority,  // a task's 1 to 5, from the list
     TaskDue,       // a task's due date: Palm's pick list, from the list or Details
+    // Categories: the list's title picker (All, the categories, Unfiled,
+    // Edit Categories…); a memo's own (no All), which moves the memo; and
+    // Details' Category row (no All), whose dialog stays under it.
+    ListCategory, RecordCategory, DetailsCategory,
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light };
@@ -456,6 +479,74 @@ class App {
   const chrome::Menu* menus(int& count) const;
   int popupItems(const char* const** items) const;
   int popupSelected() const;
+  // The dialog a popup list opened from, which stays under it: AppPrefs,
+  // TaskDetails, MemoDetails, or None.
+  Overlay popupDialog() const;
+
+  // --- Categories (app_categories.cpp, docs/memos.md and tasks.md) ---
+  // The app whose categories the screen shows: kCatMemos or kCatTasks.
+  int catApp() const;
+  const store::CategoryList& catList() const { return cats_.list(catApp()); }
+  // The category the list shows (kAllCategories for All), per app.
+  uint32_t showing(int app) const;
+  void setShowing(int app, uint32_t category);
+  // The title row's picker: its value, and whether it takes a tap.
+  std::string titlePickerValue() const;
+  bool titlePickerTaps() const;
+  Refresh tapTitlePicker();
+  // A category picker's choices, made into catItems_ and catValues_:
+  // All (with `all`), the categories A to Z, Unfiled, Edit Categories….
+  int categoryChoices(bool all) const;
+  Refresh categoryChosen(int index);
+  // Edit Categories, from a picker; it returns to `back` when closed.
+  Refresh openEditCategories(Overlay back);
+  Refresh closeEditCategories();
+  Rect editCatsRect() const;
+  int editCatsRows() const;
+  Rect editCatsListRect() const;
+  Rect editCatsButton(int i) const;  // OK, New, Rename, Delete…
+  Refresh tapEditCategories(int x, int y);
+  void drawEditCategories(Surface& s) const;
+  // The name dialog for New (renaming 0) and Rename, with the keyboard
+  // open below it.
+  Refresh openNameCategory(uint32_t renaming, const std::string& text);
+  Rect nameCatRect() const;
+  Rect nameCatField() const;
+  Rect nameCatButton(int i) const;  // OK, Cancel
+  Refresh tapNameCategory(int x, int y);
+  Refresh nameCategoryKey(const keyboard::Key& k);
+  Refresh nameCategoryOk();
+  void drawNameCategory(Surface& s) const;
+  // Back to Edit Categories from the name dialog or a question; the
+  // keyboard closes again if the dialog opened it.
+  Refresh backToEditCategories();
+  // A question or an alert over Edit Categories.
+  enum class CatAsk : uint8_t { Delete, Merge, Limit, Taken, NotSaved };
+  Refresh askCategory(CatAsk what);
+  Rect catAskRect() const;
+  Rect catAskButton(int i) const;  // the action (or OK), Cancel
+  Refresh tapCategoryQuestion(int x, int y);
+  void drawCategoryQuestion(Surface& s) const;
+  std::string catAskText() const;
+  // Records of the app in category `n`, and the words for them.
+  int recordsIn(int app, uint32_t n) const;
+  std::string recordsText(int app, int n) const;
+  // Moves every record of `from` to `to` and drops `from`: Delete (to
+  // Unfiled) and Merge. Whatever showed or held `from` follows.
+  // False when a write did not reach flash.
+  bool moveAndDrop(int app, uint32_t from, uint32_t to);
+  // A category renamed: the card files of its records are written again.
+  void recopyCategory(int app, uint32_t n);
+  // Memo Details: Category, OK, Cancel, Delete….
+  Refresh openMemoDetails();
+  Rect memoDetailsRect() const;
+  Rect memoDetailsCategory() const;
+  Rect memoDetailsButton(int i) const;  // OK, Cancel, Delete…
+  Refresh tapMemoDetails(int x, int y);
+  void drawMemoDetails(Surface& s) const;
+  Rect taskDetailsCategory() const;
+  // Opens a memo by id, whatever the list shows.
+  Refresh openMemoId(uint32_t id);
 
   void drawScreen(Surface& s, const DateTime& now) const;
   void drawKeyboard(Surface& s) const;
@@ -523,6 +614,7 @@ class App {
   Refresh keyOnScreen(const keyboard::Key& k);
   Refresh confirmDelete();
   int memoNumber() const;  // 1-based, the draft's place in the list
+  int memoCount() const;   // and how many it is among
   void wrapDraft() const;  // fills lines_ for draft_
   int memoPages() const;
   int cursorRow() const;   // the cursor's row in the editor, from editTop_
@@ -564,7 +656,7 @@ class App {
   // One row on screen: its parts, in the area's coordinates.
   struct TaskRowGeom {
     int top = 0, h = 0;
-    Rect box{0, 0, 0, 0}, priority{0, 0, 0, 0}, note{0, 0, 0, 0}, date{0, 0, 0, 0};
+    Rect box{0, 0, 0, 0}, priority{0, 0, 0, 0}, note{0, 0, 0, 0}, date{0, 0, 0, 0}, category{0, 0, 0, 0};
     int descX = 0, descW = 0, lineTop = 0;
     std::string dateText;
     bool hasNote = false;
@@ -602,6 +694,8 @@ class App {
   Rect taskDetailsPriority(int p) const;
   Rect taskDetailsDue() const;
   Rect taskDetailsNote() const;
+  // The category column (Tasks Preferences > Categories: Shown).
+  bool taskCategoriesShown() const;
   Rect taskDetailsButton(int i) const;  // OK, Cancel, Delete…
   Refresh tapTaskDetails(int x, int y);
   void drawTaskDetails(Surface& s) const;
@@ -678,6 +772,7 @@ class App {
   PopupKind popupKind_ = PopupKind::Category;
   int popupControl_ = 0;  // the Buttons panel's control, or the Text panel's option
   Rect popupBox_ = {0, 0, 0, 0};
+  int popupItemH_ = 60;  // its rows' height (chrome::popupItemHeight)
 
   // Set Time and Set Date, while open.
   int editHour_ = 0, editMinute_ = 0;  // 0..23, 0..59
@@ -721,6 +816,7 @@ class App {
 
   MemoBook book_;
   bool storeOk_ = false;
+  uint32_t draftCategory_ = 0;  // the memo on screen's category
   std::string draft_;      // the text of the memo on screen
   uint32_t draftId_ = 0;   // its id, or 0 for a new memo not stored yet
   bool draftChanged_ = false;
@@ -781,6 +877,34 @@ class App {
   TaskResume taskResume_;
   mutable TaskLayout taskLayout_;
   mutable std::string taskLayoutKey_;
+  uint32_t tasksShowing_ = kAllTasks;
+
+  // Categories.
+  store::Categories cats_;
+  // The collections given card forms (the App's categories'), or null.
+  store::Collection* formMemos_ = nullptr;
+  store::Collection* formTasks_ = nullptr;
+  bool catsStoreOk_ = true;
+  // A category picker's choices, as popupItems() last made them.
+  mutable std::vector<std::string> catNames_;
+  mutable std::vector<const char*> catItems_;
+  mutable std::vector<uint32_t> catValues_;
+  // Edit Categories: where it returns to, the line chosen, the first line
+  // shown.
+  Overlay catBack_ = Overlay::None;
+  uint32_t catSel_ = 0;
+  int catTop_ = 0;
+  // The name dialog: the category renamed (0: New), the text typed, and
+  // whether it opened the keyboard.
+  uint32_t catRenaming_ = 0;
+  std::string catName_;
+  bool catKbOpened_ = false;
+  // A question or an alert: what, about which, and where it goes back to.
+  CatAsk catAsk_ = CatAsk::Delete;
+  uint32_t catFrom_ = 0, catTo_ = 0;
+  Overlay catAskBack_ = Overlay::EditCategories;
+  // Memo Details' copy of the category, until OK.
+  uint32_t memoDetailsCat_ = 0;
 };
 
 }  // namespace ui

@@ -59,13 +59,13 @@
 700:TAP:236,676
 0:WAIT:^ui: dialog open name=task_details id=0000000a
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
-700:TAP:330,426
+700:TAP:330,362
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
-700:TAP:244,498
+700:TAP:244,430
 0:WAIT:^ui: popup open kind=task_due
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=popup
 0:SHOT:tasks-details-due-list.png
-700:TAP:300,379
+700:TAP:300,311
 0:WAIT:^ui: popup choose="Tomorrow"
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=task_details
 0:SHOT:tasks-details.png
@@ -107,15 +107,15 @@
 0:WAIT:^ui: dialog open name=app_prefs app=tasks
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=app_prefs
 0:SHOT:tasks-prefs.png
-700:TAP:260,206
+700:TAP:260,334
 0:WAIT:^ui: popup open kind=app_pref control=1
-700:TAP:300,267
+700:TAP:300,395
 0:WAIT:^ui: popup choose="Priority"
 0:WAIT:^ui: shown .*overlay=app_prefs
 700:TAP:110,660
 0:WAIT:^ui: app prefs app=tasks font=Medium sort-by=Priority
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
-0:WAIT:^ui: app prefs saved app=tasks key=ap-tasks bytes=17 ok=1
+0:WAIT:^ui: app prefs saved app=tasks key=ap-tasks bytes=18 ok=1
 0:SHOT:tasks-by-priority.png
 # Home, and back: the list where it was, nothing to write for its place.
 700:HOME

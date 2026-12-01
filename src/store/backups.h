@@ -28,8 +28,9 @@
 //
 // Restore: listSnapshots() reads every snapshot's manifest; restore()
 // reads the snapshot chosen, takes a snapshot of the store as it is, then
-// puts each of its records back as a new revision and removes the records
-// it does not hold. Settings come back only when asked: the App applies
+// brings its categories back (when it holds them), puts each of its
+// records back as a new revision and removes the records it does not
+// hold. Settings come back only when asked: the App applies
 // the snapshot's settings file (outcome().settingsText).
 //
 // Nothing is read from a card that is another device's (CardCopy's store
@@ -42,6 +43,7 @@
 #include <vector>
 
 #include "card_copy.h"
+#include "categories.h"
 #include "collection.h"
 #include "import.h"
 #include "snapshot.h"
@@ -79,6 +81,12 @@ class Backups {
   const std::string& appName(int i) const { return apps_[static_cast<size_t>(i)].c->name(); }
   int collectionCount(int i) const { return apps_[static_cast<size_t>(i)].c->count(); }
   void setSettings(SettingsTextFn text) { settings_ = text; }
+  // Every app's categories (categories.h): kept in each snapshot as
+  // categories.txt, brought back by Restore, and written to the card's
+  // own /x4-pro-organizer/categories.txt whenever they change or a card is
+  // found. Import's names not known are made through the collections'
+  // card forms.
+  void setCategories(Categories* c) { categories_ = c; }
 
   // --- The main loop ---
   // A boot: a snapshot is due once the card is up.
@@ -133,6 +141,10 @@ class Backups {
     bool settingsAsked = false;
     bool settingsFound = false;
     std::string settingsText;
+    // Import and Restore: categories made for names the device did not
+    // know, and records filed Unfiled since no more could be made.
+    std::vector<std::string> categoriesMade;
+    int categoriesUnfiled = 0;
     std::vector<std::pair<std::string, Skip>> skipped;
   };
   const Outcome& outcome() const { return outcome_; }
@@ -150,11 +162,13 @@ class Backups {
   struct ReadJob;
   struct ScanJob;
   struct AdoptJob;
+  struct CategoriesJob;
   void snapshotDone(SnapshotJob& j);
   void listDone(ListJob& j);
   void readDone(ReadJob& j);
   void scanDone(ScanJob& j);
   void adoptDone(AdoptJob& j);
+  void categoriesDone(CategoriesJob& j);
 
  private:
   struct App {
@@ -175,6 +189,13 @@ class Backups {
   Env env_;
   std::vector<App> apps_;
   SettingsTextFn settings_ = nullptr;
+  Categories* categories_ = nullptr;
+  // The card's categories.txt: the categories' revision and the card last
+  // written for, so a change or a card found writes it again.
+  bool catInFlight_ = false;
+  uint32_t catRevision_ = 0;
+  uint32_t catCards_ = 0;
+  bool catWritten_ = false;
 
   bool bootDue_ = false;
   bool cardDue_ = false;
@@ -199,6 +220,8 @@ class Backups {
     std::vector<std::pair<std::string, List<CardRecord>>> apps;
     std::string settingsText;
     bool settingsFound = false;
+    std::string categoriesText;
+    bool categoriesFound = false;
   };
   Restoring restoring_;
   uint32_t revision_ = 0;
