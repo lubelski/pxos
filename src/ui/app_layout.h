@@ -52,7 +52,10 @@ namespace ui {
 // whose description or note was being typed or read (0: the list), the
 // cursor's place or the note's first line shown as a byte offset, whether
 // it was being typed in, the list's page, and whether it was the note.
-enum TasksState : int { kTasksStateTask, kTasksStateOffset, kTasksStateTyping, kTasksStateListPage, kTasksStateNote };
+// The category the list showed: 0 for All, else its number plus one.
+enum TasksState : int {
+  kTasksStateTask, kTasksStateOffset, kTasksStateTyping, kTasksStateListPage, kTasksStateNote, kTasksStateCategory
+};
 extern const AppPrefsSpec kTasksState;
 
 }  // namespace ui

@@ -15,13 +15,13 @@ OUT=.pio/host
 mkdir -p "$OUT"
 FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined"
 STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp
-  src/store/import.cpp src/store/backups.cpp"
+  src/store/import.cpp src/store/backups.cpp src/store/categories.cpp"
 c++ $FLAGS -o "$OUT/test_probe" test/host/test_probe.cpp src/probe/render.cpp
 c++ $FLAGS -o "$OUT/test_refresh_probe" test/host/test_refresh_probe.cpp src/refresh_probe/refresh_probe.cpp \
   src/probe/render.cpp
 c++ $FLAGS -o "$OUT/test_ui" test/host/test_ui.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
   src/ui/fonts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
-  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/text.cpp src/ui/keyboard.cpp src/storage/card.cpp $STORE
+  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/text.cpp src/ui/keyboard.cpp src/storage/card.cpp $STORE
 c++ $FLAGS -o "$OUT/test_storage" test/host/test_storage.cpp src/storage/card.cpp src/storage/data_mount.cpp
 c++ $FLAGS -o "$OUT/test_store" test/host/test_store.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE
 c++ $FLAGS -o "$OUT/test_backups" test/host/test_backups.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp \

@@ -225,6 +225,7 @@ struct Backups::SnapshotJob : CardTask {
   std::vector<std::pair<std::string, Text>> files;
   std::vector<Manifest::App> apps;
   bool settings = false;
+  bool categories = false;
   uint32_t changesAtSend = 0;
   // What happened.
   bool ok = false, took = false, haveNewest = false;
@@ -284,6 +285,7 @@ struct Backups::SnapshotJob : CardTask {
       made.m.state = state;
       made.m.apps = apps;
       made.m.settings = settings;
+      made.m.categories = categories;
       {
         if (cc.pausing()) return false;
         Lock g(cc.lock());
@@ -347,18 +349,20 @@ struct Backups::ReadJob : CardTask {
   uint32_t storeId = 0, number = 0;
   bool settings = false;
   std::vector<std::string> appNames;
-  bool ok = false, settingsFound = false;
+  bool ok = false, settingsFound = false, categoriesFound = false;
   const char* failed = "none";
   SnapshotInfo info;
   std::vector<std::pair<std::string, List<uint8_t>>> apps;  // only those it holds
   std::string settingsText;
+  std::string categoriesText;
 
   bool run(CardCopy& cc) override {
     storage::CardDriver& d = cc.driver();
-    ok = settingsFound = false;
+    ok = settingsFound = categoriesFound = false;
     failed = "none";
     apps.clear();
     settingsText.clear();
+    categoriesText.clear();
     {
       Lock g(cc.lock());
       if (cc.pausing()) return false;
@@ -399,6 +403,23 @@ struct Backups::ReadJob : CardTask {
         settingsText.assign(bytes.begin(), bytes.end());
       } else {
         apps.push_back({app, List<uint8_t>(bytes.begin(), bytes.end())});
+      }
+    }
+    {
+      // Its categories, when it holds them (a snapshot from before
+      // categories does not).
+      if (cc.pausing()) return false;
+      Lock g(cc.lock());
+      const std::string p = path + "/" + kCategoriesName;
+      size_t size = 0;
+      if (d.fileSize(p.c_str(), size)) {
+        std::vector<uint8_t> bytes;
+        if (size > kManifestMax * 4 || !d.readWhole(p.c_str(), bytes, size)) {
+          failed = size > kManifestMax * 4 ? "read" : failure(cc);
+          return true;
+        }
+        categoriesFound = true;
+        categoriesText.assign(bytes.begin(), bytes.end());
       }
     }
     ok = true;
@@ -529,6 +550,49 @@ struct Backups::AdoptJob : CardTask {
   void finish() override { b->adoptDone(*this); }
 };
 
+// The card's /x4-pro-organizer/categories.txt: written when it does not
+// hold the names already. A file there that is not ours is left alone.
+struct Backups::CategoriesJob : CardTask {
+  Backups* b = nullptr;
+  std::string text;
+  bool ok = false, written = false, foreign = false;
+  const char* failed = "none";
+
+  bool run(CardCopy& cc) override {
+    storage::CardDriver& d = cc.driver();
+    ok = written = foreign = false;
+    failed = "none";
+    Lock g(cc.lock());
+    if (cc.pausing()) return false;
+    if (begin(cc, failed) != Step::Ok) return true;
+    size_t size = 0;
+    std::vector<uint8_t> bytes;
+    if (d.fileSize(kCategoriesFile, size)) {
+      if (!d.readStart(kCategoriesFile, bytes, kHeadBytes)) {
+        failed = failure(cc);
+        return true;
+      }
+      if (!ourFileLine(bytes.data(), bytes.size())) {
+        foreign = true;
+        ok = true;
+        return true;
+      }
+      if (size == text.size() && d.readWhole(kCategoriesFile, bytes, size) && bytes.size() == size &&
+          (size == 0 || std::memcmp(bytes.data(), text.data(), size) == 0)) {
+        ok = true;
+        return true;
+      }
+    }
+    if (!d.makeFolder(storage::kCardFolder) || !writeVerified(d, kCategoriesFile, text)) {
+      failed = failure(cc);
+      return true;
+    }
+    ok = written = true;
+    return true;
+  }
+  void finish() override { b->categoriesDone(*this); }
+};
+
 // --- The main loop ---------------------------------------------------------------
 
 Backups::Backups(CardCopy& copy, const Env& env) : copy_(copy), env_(env) {}
@@ -561,11 +625,12 @@ uint64_t Backups::state() const {
   for (const App& a : apps_) {
     h.app(a.c->name());
     std::vector<std::pair<uint32_t, uint64_t>> recs;
-    for (int i = 0; i < a.c->count(); ++i) recs.push_back({a.c->at(i).id, a.c->at(i).hash});
+    for (int i = 0; i < a.c->count(); ++i) recs.push_back({a.c->at(i).id, a.c->cardHash(a.c->at(i))});
     std::sort(recs.begin(), recs.end());
     for (const auto& r : recs) h.record(r.first, r.second);
   }
   if (settings_) h.text(settings_());
+  if (categories_) h.text(categories_->text());
   return h.value();
 }
 
@@ -585,10 +650,29 @@ int Backups::importSkipped() const {
   return n;
 }
 
+void Backups::categoriesDone(CategoriesJob& j) {
+  catInFlight_ = false;
+  log("ui: card categories written=%d ok=%d foreign=%d failed=%s bytes=%u", j.written ? 1 : 0, j.ok ? 1 : 0,
+      j.foreign ? 1 : 0, j.failed, static_cast<unsigned>(j.text.size()));
+}
+
 void Backups::service() {
   if (!copy_.mounted() && newestState_ != Newest::Unknown) {
     newestState_ = Newest::Unknown;
     ++revision_;
+  }
+  // The card's categories.txt, once the card is up and caught up: after a
+  // change of the categories, or a card found. Tried once each time.
+  if (categories_ && !catInFlight_ && copy_.storeId() != 0 && copy_.ready() && copy_.settled() &&
+      (!catWritten_ || categories_->revision() != catRevision_ || copy_.cardsFound() != catCards_)) {
+    catWritten_ = true;
+    catRevision_ = categories_->revision();
+    catCards_ = copy_.cardsFound();
+    auto j = std::make_shared<CategoriesJob>();
+    j->b = this;
+    j->text = categories_->text();
+    catInFlight_ = true;
+    copy_.submit(j);
   }
   if (waitForCard_ && copy_.revision() != failedAt_) waitForCard_ = false;
   if (copy_.cardsFound() != cardsSeen_) {
@@ -621,7 +705,7 @@ void Backups::sendSnapshot(const char* reason, Next next) {
   j->state = state();
   for (const App& a : apps_) {
     List<Text> cards;
-    for (int i = 0; i < a.c->count(); ++i) cards.push_back(cardText(a.c->at(i)));
+    for (int i = 0; i < a.c->count(); ++i) cards.push_back(a.c->cardTextOf(a.c->at(i)));
     Text text;
     snapshotAppText(a.c->name(), cards, j->taken, text);
     j->files.push_back({appFile(a.c->name()), std::move(text)});
@@ -630,6 +714,10 @@ void Backups::sendSnapshot(const char* reason, Next next) {
   if (settings_) {
     j->files.push_back({kSettingsName, Text(settings_())});
     j->settings = true;
+  }
+  if (categories_) {
+    j->files.push_back({kCategoriesName, Text(categories_->text())});
+    j->categories = true;
   }
   j->changesAtSend = totalChanges();
   ++inFlight_;
@@ -787,7 +875,18 @@ void Backups::applyImport() {
     Collection& c = *apps_[a].c;
     const ImportPlan& p = plans_[a];
     std::vector<Incoming> in;
-    for (const ImportItem& it : p.items) in.push_back(it.rec);
+    CardResolve made;
+    for (const ImportItem& it : p.items) {
+      in.push_back(it.rec);
+      // A category the device does not know is made now, or the record
+      // filed Unfiled when there is no room; then the app's form again.
+      if (CardForm* f = c.cardForm()) {
+        f->resolve(in.back().fields, made);
+        if (apps_[a].rules.normalise) apps_[a].rules.normalise(in.back());
+      }
+    }
+    for (const std::string& m : made.made) outcome_.categoriesMade.push_back(m);
+    outcome_.categoriesUnfiled += made.unfiled;
     std::vector<uint32_t> ids;
     const Collection::PutBack r = c.putBack(in, {}, &ids);
     outcome_.changed += r.changed;
@@ -804,7 +903,7 @@ void Backups::applyImport() {
       item.file = p.items[k].file;
       item.id = ids[k];
       item.rev = c.at(i).rev;
-      item.text = cardText(c.at(i));
+      item.text = c.cardTextOf(c.at(i));
       adopt->items.push_back(std::move(item));
     }
     log("ui: import done app=%s changed=%d new=%d unchanged=%d refused=%d skipped=%u stored=%d snapshot=%u",
@@ -881,11 +980,21 @@ void Backups::readDone(ReadJob& j) {
   }
   restoring_.settingsFound = j.settingsFound;
   restoring_.settingsText = std::move(j.settingsText);
+  restoring_.categoriesFound = j.categoriesFound;
+  restoring_.categoriesText = std::move(j.categoriesText);
   if (!canStart("restore")) return;
   sendSnapshot("restore", Next::Restore);
 }
 
 void Backups::applyRestore() {
+  // The categories first, so the records' names find them.
+  if (categories_ && restoring_.categoriesFound) {
+    int changed = 0;
+    const bool ok = categories_->applyText(restoring_.categoriesText, changed);
+    log("ui: restore number=%u categories=%s changed=%d", static_cast<unsigned>(restoring_.number),
+        ok ? "yes" : "not_ours", changed);
+  }
+  CardResolve made;
   for (auto& [app, recs] : restoring_.apps) {
     const auto a = std::find_if(apps_.begin(), apps_.end(), [&](const App& x) { return x.c->name() == app; });
     if (a == apps_.end()) continue;
@@ -899,6 +1008,10 @@ void Backups::applyRestore() {
       x.fields = r.fields;
       x.body = r.body;
       if (a->rules.title) x.title = Text(a->rules.title(r.body));
+      if (CardForm* f = c.cardForm()) {
+        f->fromCard(x.fields);
+        f->resolve(x.fields, made);
+      }
       if (a->rules.normalise) a->rules.normalise(x);
       in.push_back(std::move(x));
       held.push_back(r.id);
@@ -916,6 +1029,8 @@ void Backups::applyRestore() {
         static_cast<unsigned>(restoring_.number), app.c_str(), r.changed, r.added, r.removed, r.unchanged, r.refused,
         r.stored ? 1 : 0, static_cast<unsigned>(outcome_.snapshot));
   }
+  outcome_.categoriesMade = made.made;
+  outcome_.categoriesUnfiled = made.unfiled;
   outcome_.settingsFound = restoring_.settingsFound;
   if (restoring_.settings && restoring_.settingsFound) outcome_.settingsText = restoring_.settingsText;
   restoring_ = Restoring();

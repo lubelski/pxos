@@ -278,11 +278,20 @@ Rect popupRect(int left, int top, const char* const* items, int count, Size area
   return {x, y, w, h};
 }
 
-void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected) {
+void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore) {
   boxShadow(s, box);
   s.fill(box, kWhite);
   s.strokeRoundRect(box.x, box.y, box.w, box.h, Corners::all(0), 3, kBlack);
-  listItems(s, box, box.y, items, count, selected, (box.h - 12) / kItemH);
+  const int rows = (box.h - 12) / kItemH;
+  listItems(s, box, box.y, items, count, selected, rows);
+  if (ruleBefore > 0 && ruleBefore < count) {
+    // On the line between the rows, in the item's column, clear of a
+    // highlighted row on either side.
+    const int columns = (count + rows - 1) / rows;
+    const int colW = box.w / columns;
+    const int x = box.x + colW * (ruleBefore / rows), r = ruleBefore % rows;
+    if (r > 0) s.fill({x + 12, box.y + 6 + kItemH * r - 1, colW - 24, 2}, kBlack);
+  }
 }
 
 int popupItemAt(const Rect& box, int count, int x, int y) {

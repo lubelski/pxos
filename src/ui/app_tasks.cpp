@@ -18,7 +18,8 @@ constexpr AppPref kTasksStateList[] = {{"task", nullptr, nullptr, 0, 0},
                                        {"offset", nullptr, nullptr, 0, 0},
                                        {"typing", nullptr, nullptr, 0, 0},
                                        {"list-page", nullptr, nullptr, 0, 0},
-                                       {"note", nullptr, nullptr, 0, 0}};
+                                       {"note", nullptr, nullptr, 0, 0},
+                                       {"category", nullptr, nullptr, 0, 0}};
 
 // A heading: its name 4 px down, a 2 px rule 34 px down (design page
 // "Tasks", row 1d), 40 px in all.
@@ -30,10 +31,15 @@ constexpr int kListRightInset = 36;
 constexpr int kNoteW = 18, kNoteH = 22;
 
 // Details: a dialog as Memos' Preferences is, with a row each for the
-// priority, the due date and the note, and OK, Cancel and Delete….
-constexpr int kDetailsW = 464, kDetailsH = 384;
+// priority, the due date, the category and the note, 68 px apart, and OK,
+// Cancel and Delete…. 448 px tall, so with the keyboard open upright it
+// still ends above the keys.
+constexpr int kDetailsW = 464, kDetailsH = 448;
 constexpr int kDetailsLabelRight = 176;  // from the dialog's left
-constexpr int kDetailsPriorityTop = 84, kDetailsDueTop = 156, kDetailsNoteTop = 228;
+constexpr int kDetailsPriorityTop = 84, kDetailsDueTop = 152, kDetailsCategoryTop = 220, kDetailsNoteTop = 288;
+// The category column (Tasks Preferences > Categories: Shown), left of the
+// date column: about 100 px, as the design draws it, upright and turned.
+constexpr int kCategoryColW = 100;
 constexpr int kDetailsBoxW = 52;
 constexpr const char* kPriorityNames[kTaskPriorities] = {"1", "2", "3", "4", "5"};
 
@@ -56,7 +62,7 @@ std::string snippet(const std::string& text) {
 
 }  // namespace
 
-const AppPrefsSpec kTasksState = {"tasks", nullptr, 1, kTasksStateList, 5, AppPrefsKind::Unsaved};
+const AppPrefsSpec kTasksState = {"tasks", nullptr, 1, kTasksStateList, 6, AppPrefsKind::Unsaved};
 
 // A row's parts at each Font size (Medium as the design draws it): the
 // description in the Memos list's font, the priority in its numbers', the
@@ -91,8 +97,11 @@ TaskListOptions App::taskOptions() const {
   o.completed = static_cast<TaskCompleted>(taskPref(kTasksPrefCompleted));
   o.show = static_cast<TaskShow>(taskPref(kTasksPrefShow));
   o.today = today();
+  o.category = tasksShowing_;
   return o;
 }
+
+bool App::taskCategoriesShown() const { return taskPref(kTasksPrefCategories) == 1; }
 
 const Task& App::rowTask(const TaskRow& r) const {
   if (r.task < 0) return taskEdit_;
@@ -128,6 +137,14 @@ App::TaskRowGeom App::taskRowGeom(const TaskRow& r, int top) const {
     colRight = right - colW - 8;
     g.date = {colRight + 4, top, area().w - 28 - colRight - 4, tt.rowH};
   }
+  if (taskCategoriesShown()) {
+    // Left of the date column, whether this row has a date or not, so the
+    // column lines up.
+    const int dateW = taskPref(kTasksPrefDueDates) == 0 ? Surface::textWidth(*tt.date, "30 Nov!") + 8 : 0;
+    const int catRight = std::min(colRight, right - dateW);
+    g.category = {catRight - kCategoryColW, top, kCategoryColW, tt.rowH};
+    colRight = catRight - kCategoryColW - 8;
+  }
   g.hasNote = !t.note.empty();
   int descRight = colRight;
   if (g.hasNote) {
@@ -147,11 +164,13 @@ const App::TaskLayout& App::taskLayout() const {
   // Everything the rows and the pages depend on.
   const TaskListOptions o = taskOptions();
   char head[160];
-  std::snprintf(head, sizeof(head), "%u/%d/%ld/%d%d%d%d%d%d%d/%d,%d,%d,%d/%d/%lx/%d/", static_cast<unsigned>(tasks_.collection().changes()),
-                tasks_.count(), static_cast<long>(o.today), static_cast<int>(taskPref(0)), static_cast<int>(taskPref(1)),
-                static_cast<int>(taskPref(2)), static_cast<int>(taskPref(3)), static_cast<int>(taskPref(4)),
-                static_cast<int>(taskPref(5)), static_cast<int>(taskPref(6)), area().w, area().h, taskListBottom(),
-                kbOpen_ ? 1 : 0, taskEditing_ ? 1 : 0, static_cast<unsigned long>(taskEdit_.id), static_cast<int>(taskEdit_.priority));
+  std::snprintf(head, sizeof(head), "%u/%d/%ld/%d%d%d%d%d%d%d%d/%lx/%d,%d,%d,%d/%d/%lx/%d/",
+                static_cast<unsigned>(tasks_.collection().changes()), tasks_.count(), static_cast<long>(o.today),
+                static_cast<int>(taskPref(0)), static_cast<int>(taskPref(1)), static_cast<int>(taskPref(2)),
+                static_cast<int>(taskPref(3)), static_cast<int>(taskPref(4)), static_cast<int>(taskPref(5)),
+                static_cast<int>(taskPref(6)), static_cast<int>(taskPref(7)), static_cast<unsigned long>(tasksShowing_),
+                area().w, area().h, taskListBottom(), kbOpen_ ? 1 : 0, taskEditing_ ? 1 : 0,
+                static_cast<unsigned long>(taskEdit_.id), static_cast<int>(taskEdit_.priority));
   std::string key = head;
   if (taskEditing_) key += taskEdit_.description + "\n" + (taskEdit_.note.empty() ? "" : "n");
   if (key == taskLayoutKey_) return taskLayout_;
@@ -288,6 +307,12 @@ void App::drawTasks(Surface& s) const {
     if (!g.dateText.empty())
       s.textRight(*tt.date, area().w - kListRightInset, g.lineTop + (lh - tt.date->lineHeight) / 2, g.dateText.c_str(),
                   kBlack);
+    if (g.category.w > 0) {
+      // The task's category, cut to the column, in gray where there is
+      // gray (the design's), black in Mono.
+      const std::string name = fitLine(*tt.date, cats_.list(kCatTasks).nameOf(t.category), g.category.w);
+      s.text(*tt.date, g.category.x, g.lineTop + (lh - tt.date->lineHeight) / 2, name.c_str(), s.gray() ? kDark : kBlack);
+    }
   }
   s.setClip(clip);
   chrome::commandButton(s, newButton(), "New", false);
@@ -384,6 +409,8 @@ Refresh App::newTask() {
   screen_ = Screen::Tasks;
   overlay_ = Overlay::None;
   taskEdit_ = Task();
+  // In the category showing; under All, Unfiled, as on Palm.
+  taskEdit_.category = tasksShowing_ == kAllTasks ? store::kUnfiled : tasksShowing_;
   taskEditing_ = true;
   taskEditChanged_ = false;
   taskCursor_ = 0;
@@ -621,6 +648,12 @@ Rect App::taskDetailsDue() const {
   return chrome::pickerRowRect(r.x + kDetailsLabelRight, r.y + kDetailsDueTop, value);
 }
 
+Rect App::taskDetailsCategory() const {
+  const Rect r = taskDetailsRect();
+  const std::string value = cats_.list(kCatTasks).nameOf(detailsDraft_.category);
+  return chrome::pickerRowRect(r.x + kDetailsLabelRight, r.y + kDetailsCategoryTop, value.c_str());
+}
+
 Rect App::taskDetailsNote() const {
   const Rect r = taskDetailsRect();
   const int x = r.x + kDetailsLabelRight + 12;
@@ -645,6 +678,12 @@ Refresh App::tapTaskDetails(int x, int y) {
     popupInDetails_ = true;
     const Rect r = taskDetailsRect();
     return openPopup(PopupKind::TaskDue, 0, {r.x + kDetailsLabelRight + 48, r.y + kDetailsDueTop, 0, 0});
+  }
+  if (taskDetailsCategory().contains(x, y)) {
+    // The task's own choices: the categories, Unfiled, Edit Categories….
+    popupInDetails_ = false;
+    const Rect r = taskDetailsRect();
+    return openPopup(PopupKind::DetailsCategory, 0, {r.x + kDetailsLabelRight + 48, r.y + kDetailsCategoryTop, 0, 0});
   }
   Task stored;
   const bool exists = tasks_.find(detailsDraft_.id, stored);
@@ -700,6 +739,8 @@ void App::drawTaskDetails(Surface& s) const {
   char due[24] = "No date";
   if (detailsDraft_.due != kNoDate) formatDate(fromSeconds(static_cast<int64_t>(detailsDraft_.due) * 86400), due, sizeof(due));
   chrome::pickerRow(s, labelRight, r.y + kDetailsDueTop, "Due date:", due);
+  chrome::pickerRow(s, labelRight, r.y + kDetailsCategoryTop, "Category:",
+                    cats_.list(kCatTasks).nameOf(detailsDraft_.category).c_str());
   const Rect note = taskDetailsNote();
   const std::string first = detailsDraft_.note.substr(0, detailsDraft_.note.find('\n'));
   chrome::fieldRow(s, labelRight, r.y + kDetailsNoteTop, "Note:", note,
@@ -779,6 +820,9 @@ void App::setAppStateTasks(uint32_t task, uint32_t offset, bool typing) {
 
 Refresh App::openTasksWhereLeft() {
   screen_ = Screen::Tasks;
+  // The category the list showed; one deleted since shows All.
+  const uint32_t cat = appPrefs_.get(tasksState_, kTasksStateCategory);
+  setShowing(kCatTasks, cat == 0 ? kAllCategories : cat - 1);
   const uint32_t id = appPrefs_.get(tasksState_, kTasksStateTask);
   const uint32_t offset = appPrefs_.get(tasksState_, kTasksStateOffset);
   const bool typing = appPrefs_.get(tasksState_, kTasksStateTyping) != 0;

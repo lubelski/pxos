@@ -286,6 +286,16 @@ store::Env storeEnv() {
 store::Collection memos("memos", &storeFiles, storeEnv());
 // Tasks (ui/tasks.h): the same store, its own file, /store/tasks.db.
 store::Collection tasks("tasks", &storeFiles, storeEnv());
+// Memos' and Tasks' categories (store/categories.h): /store/categories.db,
+// one record per app. Its ids come from the collection's own sequence, not
+// the chip's: two records that never leave the device, and the
+// simulator's memo and task ids stay as its scenarios expect.
+store::Env categoriesEnv() {
+  store::Env e = storeEnv();
+  e.random = nullptr;
+  return e;
+}
+store::Collection categories("categories", &storeFiles, categoriesEnv());
 // For the store's id, made once (store/backups.h): the chip's random
 // number generator. The simulator's counts 1, 2, 3 for record ids, so it
 // gives the store a fixed id of its own instead, leaving the record ids
@@ -395,6 +405,7 @@ std::string settingsTextNow() { return app ? app->settingsFileText() : std::stri
   if (kAsyncRefresh) display.waitRefreshComplete();
   memos.flush();
   tasks.flush();
+  categories.flush();
   cardCopy.pause();
   LittleFS.end();
   nvs.end();
@@ -594,7 +605,7 @@ void refreshPanel(bool sleepScreen = false) {
   // docs/simulator.md). Async: touch was read all along, so nothing to drop.
   if (!kAsyncRefresh) armed = false;
   if (drawn.inputs > 1) Serial.printf("ui: batch inputs=%d refresh=%s\n", drawn.inputs, ui::refreshName(shown));
-  char where[96];
+  char where[128];
   app->describe(where, sizeof(where));
   Serial.printf("ui: shown %s refresh=%s n=%lu draw_ms=%lu call_ms=%lu drawn=%s ahead_ms=%lu sync_ms=%lu\n", where,
                 ui::refreshName(shown), static_cast<unsigned long>(refreshCount),
@@ -957,7 +968,7 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt) {
 void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   if (kAsyncRefresh) display.waitRefreshComplete();
   const uint32_t t0 = millis();
-  char where[96];
+  char where[128];
   app->describe(where, sizeof(where));
   // Read before the touch controller's rail goes off: it shares their bus.
   battery = readBattery("sleep", t0);
@@ -1010,6 +1021,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   quietCompaction.now("sleep");
   memos.flush();
   tasks.flush();
+  categories.flush();
   cardCopy.pause();
   // The light off through the sleep, its pins held low. The wake sets it
   // again from Preferences.
@@ -1096,7 +1108,8 @@ void setup() {
 
   bool loaded;
   const ui::Settings settings = loadSettings(loaded);
-  static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos, &tasks);
+  static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos, &tasks,
+                        &categories);
   app = &theApp;
   app->setAppPrefs(loadAppPrefs());
   // The clock from the clock chip (logs "ui: clock boot"), and the
@@ -1115,10 +1128,12 @@ void setup() {
   backups.add(&memos, ui::memoRules());
   backups.add(&tasks, ui::taskRules());
   backups.setSettings(settingsTextNow);
+  backups.setCategories(&app->categories());
   backups.booted();
   cardCopy.setHeapProbe(benchHeap);
   quietCompaction.add(&memos);
   quietCompaction.add(&tasks);
+  quietCompaction.add(&categories);
   quietCompaction.activity(millis());
   logHeap("boot");
   if (resumed) cardCopy.woke();

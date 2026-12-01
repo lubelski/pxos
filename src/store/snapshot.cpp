@@ -247,6 +247,7 @@ std::string manifestText(const Manifest& m) {
     out += line;
   }
   out += m.settings ? "settings: yes\n" : "settings: no\n";
+  if (m.categories) out += "categories: yes\n";
   return out;
 }
 
@@ -269,6 +270,8 @@ bool parseManifest(const uint8_t* p, size_t n, Manifest& out) {
       haveState = hex(v, m.state);
     } else if (k == "settings") {
       m.settings = v == "yes";
+    } else if (k == "categories") {
+      m.categories = v == "yes";
     } else {
       const size_t sp = v.find(' ');
       const std::string_view count = v.substr(0, sp);

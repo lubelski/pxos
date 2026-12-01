@@ -548,6 +548,43 @@ Collection::PutBack Collection::putBack(const std::vector<Incoming>& in, const s
   return res;
 }
 
+Fields Collection::cardFields(const Record& r) const {
+  if (!form_) return r.fields;
+  Fields out;
+  form_->toCard(r.fields, out);
+  return out;
+}
+
+uint64_t Collection::cardHash(const Record& r) const {
+  if (!form_) return r.hash;
+  return contentHash(cardFields(r), r.body);
+}
+
+Text Collection::cardTextOf(const Record& r) const {
+  if (!form_) return cardText(r);
+  Record c;
+  c.id = r.id;
+  c.v = r.v;
+  c.rev = r.rev;
+  c.created = r.created;
+  c.modified = r.modified;
+  c.fields = cardFields(r);
+  c.hash = contentHash(c.fields, r.body);
+  c.body = r.body;
+  return cardText(c);
+}
+
+void Collection::recopy(const std::vector<uint32_t>& ids) {
+  bool any = false;
+  for (uint32_t id : ids) {
+    const int i = indexOf(id);
+    if (i < 0) continue;
+    live_[static_cast<size_t>(i)].cardPending = true;
+    any = true;
+  }
+  if (any) ++changes_;
+}
+
 int Collection::pendingCount() const {
   int n = 0;
   for (const Record& r : live_) n += r.cardPending ? 1 : 0;

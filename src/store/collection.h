@@ -122,6 +122,32 @@ struct LoadReport {
   uint32_t ms = 0;
 };
 
+// What resolving a card file's fields made (CardForm::resolve): for
+// categories, the ones made for names the device did not know, and the
+// records filed Unfiled for want of room.
+struct CardResolve {
+  std::vector<std::string> made;
+  int unfiled = 0;
+};
+
+// How an app's fields in flash differ from its card file's: a category's
+// number in flash, its name on the card (categories.h). A collection
+// without one keeps the same fields in both places.
+class CardForm {
+ public:
+  virtual ~CardForm() = default;
+  // The card file's fields for a record's stored ones.
+  virtual void toCard(const Fields& stored, Fields& out) const = 0;
+  // A card file's fields in the stored form, as far as can be without
+  // changing anything: names known become numbers; a line the card never
+  // holds (a stored-only key a person typed) is dropped; a name not known
+  // is left as it is, for resolve().
+  virtual void fromCard(Fields& fields) const = 0;
+  // After fromCard(), when the record is put (Import, Restore): what is
+  // left unknown is made, or filed as nothing (Unfiled) when it cannot be.
+  virtual void resolve(Fields& fields, CardResolve& r) = 0;
+};
+
 class Collection {
  public:
   // `files` null: records in memory only, every save succeeds.
@@ -139,6 +165,23 @@ class Collection {
   // Writes an empty collection's file when there is none, so the next boot
   // is not a first run.
   bool create();
+
+  // The card form (above): null, the default, for none. `f` must outlive
+  // the collection's use.
+  void setCardForm(CardForm* f) { form_ = f; }
+  CardForm* cardForm() const { return form_; }
+  // A record as its card file holds it: its fields in the card's form,
+  // their content hash, and the file's bytes (record.h, cardText). The
+  // card copy, snapshots and Import's write-back use these, never the
+  // stored fields.
+  Fields cardFields(const Record& r) const;
+  uint64_t cardHash(const Record& r) const;
+  Text cardTextOf(const Record& r) const;
+  // The card form of these records changed with no new revision (a
+  // category renamed): their copies wait again, so the card copy rewrites
+  // their files. In memory only: after a restart the next full catch-up
+  // finds the files' hashes no longer the store's and rewrites them.
+  void recopy(const std::vector<uint32_t>& ids);
 
   int count() const { return static_cast<int>(live_.size()); }
   const Record& at(int i) const { return live_[static_cast<size_t>(i)]; }
@@ -230,6 +273,7 @@ class Collection {
 
   std::string name_, fileName_;
   Files* files_;
+  CardForm* form_ = nullptr;
   Env env_;
   uint32_t rng_ = 0x9E3779B9u;  // the fallback random source
 

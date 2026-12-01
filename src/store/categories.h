@@ -1,0 +1,206 @@
+// Categories: Palm-style categories for an app's records. Pure C++.
+// docs/storage.md, "Categories", says it for people.
+//
+// One model per app (Memos, Tasks; the launcher's later): All and Unfiled
+// are built in, and are neither stored nor renamed nor deleted; besides
+// them, up to kMaxCategories of a person's own, each a name of up to
+// kMaxCategoryName characters and a number that never changes and is never
+// given again in that app. Unfiled is number 0. All is not a category: it
+// is the list showing every record.
+//
+// Where a record's category is kept:
+//   - In flash, as the field "category-number: 3" (absent for Unfiled), so
+//     a rename changes one place, the app's list, and adds no revision to
+//     any record.
+//   - On the card, as "category: Work" (absent for Unfiled), so the file
+//     reads on a computer. A collection's card form (CategoryForm below,
+//     Collection::setCardForm) turns one into the other: the card copy,
+//     snapshots, Import and Restore all go through it. After a rename the
+//     records named are marked for the card copy again, which rewrites
+//     their files in the background.
+//
+// The lists themselves are kept in the collection "categories"
+// (/store/categories.db), one record per app: its title the app's name,
+// the field "next" (the number the next new category gets), and a body of
+// "<number>: <name>" lines. The first load that finds no record for an app
+// seeds it with Personal and Work, as ordinary categories, once: a seed
+// deleted or renamed is not seeded again. On the card the names are in
+// /x4-pro-organizer/categories.txt and in each snapshot (categoriesText):
+//
+//   x4-pro-organizer categories
+//   memos: Personal
+//   memos: Work
+//   tasks: Personal
+//   tasks: Work
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "collection.h"
+#include "record.h"
+
+namespace store {
+
+constexpr int kMaxCategories = 15;
+constexpr size_t kMaxCategoryName = 15;  // characters (UTF-8 code points)
+constexpr uint32_t kUnfiled = 0;
+// The record's field: the number in flash, the name on the card.
+constexpr const char* kCategoryNumberKey = "category-number";
+constexpr const char* kCategoryKey = "category";
+constexpr const char* kCategoriesFile = "/x4-pro-organizer/categories.txt";
+constexpr const char* kCategoriesName = "categories.txt";  // in a snapshot's folder
+constexpr const char* kUnfiledName = "Unfiled";
+constexpr const char* kAllName = "All";
+
+// `name` without spaces at either end.
+std::string trimName(std::string_view name);
+// Equal ignoring ASCII case.
+bool sameName(std::string_view a, std::string_view b);
+// Characters in UTF-8 text.
+size_t nameLength(std::string_view name);
+// A name a person may give, once trimmed: not empty, at most
+// kMaxCategoryName characters, no control characters, and not All or
+// Unfiled (ignoring case), which are built in.
+bool validCategoryName(std::string_view name);
+// True for All and Unfiled, ignoring case.
+bool builtInName(std::string_view name);
+
+// A record's category from its stored fields: kUnfiled when it has none.
+uint32_t categoryOf(const Fields& fields);
+// `fields` with its category set to `number`: the "category-number" line
+// changed in place, added at the end, or removed for kUnfiled.
+void setCategory(Fields& fields, uint32_t number);
+
+struct Category {
+  uint32_t number = 0;
+  std::string name;
+};
+
+// One app's categories, A to Z by name (ignoring case).
+class CategoryList {
+ public:
+  int count() const { return static_cast<int>(list_.size()); }
+  const Category& at(int i) const { return list_[static_cast<size_t>(i)]; }
+  bool full() const { return count() >= kMaxCategories; }
+  // Null when there is none.
+  const Category* find(uint32_t number) const;
+  const Category* findName(std::string_view name) const;
+  // The category's name; "Unfiled" for 0 or a number not held.
+  std::string nameOf(uint32_t number) const;
+  bool holds(uint32_t number) const { return find(number) != nullptr; }
+  uint32_t next() const { return next_; }
+
+  // A new category: its number, or 0 when the list is full, the name is
+  // not valid, or another holds it (ignoring case).
+  uint32_t add(std::string_view name);
+  // False when `number` is not held, the name is not valid, or another
+  // category holds it (ignoring case). A change of case alone is a rename.
+  bool rename(uint32_t number, std::string_view name);
+  bool remove(uint32_t number);
+  // Takes a list as given: `names` in order, each kept with the number it
+  // has here (matched ignoring case, taking the given spelling), or a new
+  // number; past kMaxCategories, or invalid, left out. Every other
+  // category is removed. For Restore.
+  void replaceNames(const std::vector<std::string>& names);
+
+  // The stored record's body and "next" field, and back.
+  std::string body() const;
+  bool parse(std::string_view body, uint32_t next);
+  void clear();
+
+ private:
+  void sort();
+  std::vector<Category> list_;
+  uint32_t next_ = 1;
+};
+
+class Categories;
+
+// A collection's card form for categories (Collection::setCardForm): the
+// number in flash, the name on the card.
+class CategoryForm : public CardForm {
+ public:
+  CategoryForm(Categories& owner, int app) : owner_(owner), app_(app) {}
+  void toCard(const Fields& stored, Fields& out) const override;
+  void fromCard(Fields& fields) const override;
+  void resolve(Fields& fields, CardResolve& r) override;
+
+ private:
+  Categories& owner_;
+  int app_;
+};
+
+// Every app's categories, kept in one collection.
+class Categories {
+ public:
+  // `store`: the collection "categories". Null: in memory only.
+  explicit Categories(Collection* store, LogFn log = nullptr);
+  Categories(const Categories&) = delete;
+  Categories& operator=(const Categories&) = delete;
+
+  // Registers an app ("memos", "tasks") before load(). Returns its index.
+  int add(const char* app);
+  int apps() const { return static_cast<int>(apps_.size()); }
+  const char* appName(int app) const { return apps_[static_cast<size_t>(app)].name; }
+  int find(std::string_view app) const;  // -1 when not registered
+
+  struct LoadReport {
+    bool usable = true;  // edits can be saved
+    int seeded = 0;      // apps seeded now
+    int loaded = 0;      // apps read from the store
+  };
+  // Reads every app's list. An app with no record is seeded (Personal,
+  // Work) and saved, once. A store whose file is there but cannot be read
+  // seeds nothing and refuses every edit.
+  LoadReport load();
+  bool usable() const { return usable_; }
+
+  const CategoryList& list(int app) const { return apps_[static_cast<size_t>(app)].list; }
+  // The card form for app `app`'s collection.
+  CategoryForm* form(int app) { return &apps_[static_cast<size_t>(app)].form; }
+
+  // Edits, each saved at once. `stored` false: the list changed in memory
+  // only (the store refused the write). They return what the list does.
+  uint32_t add(int app, std::string_view name, bool& stored);
+  bool rename(int app, uint32_t number, std::string_view name, bool& stored);
+  bool remove(int app, uint32_t number, bool& stored);
+
+  // Bumped by every change to any list: Restore and Import too.
+  uint32_t revision() const { return revision_; }
+
+  // categories.txt (above): every app's names.
+  std::string text() const;
+  // Restore: each app gets its list as the text gives it
+  // (CategoryList::replaceNames), none when it names none of the app's.
+  // False, changing nothing, when the text is not ours. `changed`: apps whose lists
+  // changed.
+  bool applyText(std::string_view text, int& changed);
+
+ private:
+  friend class CategoryForm;
+  struct App {
+    const char* name;
+    CategoryList list;
+    CategoryForm form;
+    uint32_t id = 0;  // its record in the store, 0 before the first save
+  };
+  bool save(int app);
+  void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
+
+  Collection own_;
+  Collection* store_;
+  LogFn log_;
+  std::vector<App> apps_;
+  bool usable_ = true;
+  uint32_t revision_ = 0;
+};
+
+// `text` (categories.txt) as each app's names, in order; empty when the
+// text is not ours.
+bool parseCategoriesText(std::string_view text, std::vector<std::pair<std::string, std::string>>& out);
+
+}  // namespace store
