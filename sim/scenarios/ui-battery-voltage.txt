@@ -8,9 +8,9 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 500:CHARGING:on
 0:WAIT:^ui: charging=1 
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=2 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=2 
 0:SHOT:launcher-charging.png
 500:CHARGING:off
 0:WAIT:^ui: charging=0 
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=fast n=3 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=3 
 0:QUIT

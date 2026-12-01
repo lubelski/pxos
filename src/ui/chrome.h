@@ -83,6 +83,14 @@ constexpr Rect kScrollUpArrow = scrollUpArrow();
 // A scroll bar ending above `bottom`, whose thumb covers `size` of the
 // track from `start` (fractions of 1).
 void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW = kScreenW);
+// The same bar between `top` and `bottom` with its middle at x `cx`, for a
+// list inside a dialog (App > Category…); the screen's bar is this from the
+// title row's bottom, 12 px in from the area's edge. Its arrows' tap
+// targets are scrollArrowIn().
+void scrollBarIn(Surface& s, int page, int pages, int top, int bottom, int cx);
+constexpr Rect scrollArrowIn(bool up, int top, int bottom, int cx) {
+  return up ? Rect{cx - 20, top, 40, 44} : Rect{cx - 20, bottom - 44, 40, 44};
+}
 constexpr Rect scrollDownArrow(int bottom, int areaW = kScreenW) { return {areaW - 28, bottom - 28, 28, 28}; }
 
 // A dotted rule under a line of text, as Palm's memo editor drew them.

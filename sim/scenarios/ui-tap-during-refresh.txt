@@ -6,24 +6,26 @@
 0:WAIT:^ui: ignored seq=1 reason=not_released_since_refresh x=432 y=760
 0:WAIT:^ui: up seq=1
 #
-# 2. Down, then Up 100 ms later, inside Down's 596 ms fast refresh and still
-#    held when it ends. The driver sees one long contact, so the Up tap is
-#    lost: one page change, and only the release line's last point shows the
-#    second finger. (A second tap that also lifts inside the refresh leaves
-#    no trace at all.) Times count from the last WAIT.
-200:TAP:432,760
-300:TAP:336,760,800
+# 2. The Keyboard slot, then the Keyboard slot again 100 ms later, inside
+#    the opening's 596 ms fast refresh and still held when it ends. The
+#    driver sees one long contact, so the second tap is lost: the keyboard
+#    opens once and stays open, and only the release line's last point
+#    shows the second finger. (A second tap that also lifts inside the
+#    refresh leaves no trace at all.) Times count from the last WAIT. Until
+#    the launcher fit one page (2026-12-01) this was Down, then Up.
+200:TAP:144,760
+300:TAP:146,760,800
 # (The second TAP step runs after the refresh, so WAIT only sees later lines.
-# sim_test.sh checks the whole log: one page change, no second tap.)
-0:WAIT:^ui: up seq=2 held_ms=\d+ last=336,760
-200:TAP:336,760
+# sim_test.sh checks the whole log: one keyboard change, no second tap.)
+0:WAIT:^ui: up seq=2 held_ms=\d+ last=146,760
+200:TAP:144,760
 0:WAIT:^ui: tap seq=3 
-0:WAIT:^ui: shown screen=launcher page=1/2 .*n=3 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=3 
 #
 # 3. Opening an app blocks for two fast refreshes (about 1.2 s). A tap on
 #    the Menu slot 500 ms after the icon, held past the second refresh, is
 #    merged the same way, so Memos opens with no menu.
-200:TAP:285,378
+200:TAP:285,116
 700:TAP:48,760,1000
 0:WAIT:^ui: up seq=4 held_ms=\d+ last=48,760
 0:SHOT:tap-during-open.png

@@ -147,19 +147,29 @@ void scrollBar(Surface& s, int page, int pages, int bottom, int areaW) {
   scrollBarSpan(s, static_cast<float>(page) / pages, 1.0f / pages, bottom, areaW);
 }
 
-void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW) {
-  // Upright the bar's middle is x 468, 12 px in from the area's edge.
-  const float c = areaW - 12;
-  s.fillTriangle(c, 68, c + 6, 75, c - 6, 75, kBlack);
+namespace {
+void scrollBarAt(Surface& s, float start, float size, int top, int bottom, int ci) {
+  const float c = static_cast<float>(ci);
+  s.fillTriangle(c, top + 12, c + 6, top + 19, c - 6, top + 19, kBlack);
   s.fillTriangle(c - 6, bottom - 18, c + 6, bottom - 18, c, bottom - 11, kBlack);
-  const int kTop = 86, kLen = bottom - 116;
-  const int ci = areaW - 12;
+  const int kTop = top + 30, kLen = bottom - top - 60;
   if (s.gray()) {
     s.fill({ci - 2, kTop, 4, kLen}, kLight);
   } else {
     s.checker({ci - 1, kTop, 2, kLen}, kBlack, kWhite);
   }
   s.fillRoundRect(ci - 7, kTop + kLen * start, 14, kLen * size, Corners::all(3), kBlack);
+}
+}  // namespace
+
+void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW) {
+  // Upright the bar's middle is x 468, 12 px in from the area's edge.
+  scrollBarAt(s, start, size, kTitleH, bottom, areaW - 12);
+}
+
+void scrollBarIn(Surface& s, int page, int pages, int top, int bottom, int cx) {
+  pages = std::max(pages, 1);
+  scrollBarAt(s, static_cast<float>(page) / pages, 1.0f / pages, top, bottom, cx);
 }
 
 void dottedRule(Surface& s, int x, int y, int w) {

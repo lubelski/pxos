@@ -16,8 +16,6 @@ extern const Font kSemiBold22;  // Inter-SemiBold.ttf 22 px
 extern const Font kMedium28;  // Inter-Medium.ttf 28 px
 extern const Font kMedium26;  // Inter-Medium.ttf 26 px
 extern const Font kRegular20;  // Inter-Regular.ttf 20 px
-extern const Font kBold23Digits;  // Inter-Bold.ttf 23 px
-extern const Font kBold29Dollar;  // Inter-Bold.ttf 29 px
 extern const Font kBold120Digits;  // Inter-Bold.ttf 120 px
 extern const Font kBold48;  // Inter-Bold.ttf 48 px
 extern const Font kRegular26;  // Inter-Regular.ttf 26 px

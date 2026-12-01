@@ -39,9 +39,11 @@ in the SDK and the framework, and the text says which.
 - **Wake returns to where it was.** From light sleep the state is still in
   memory: the screen is drawn again with a full refresh. From deep sleep
   the firmware boots, reads where it was from RTC memory, and goes straight
-  back: the launcher's page, the memo list's page, a memo on the page it
-  was read on with the keyboard closed, Preferences' index or one of its
-  panels, or a placeholder app. The sleep record decides that screen; each
+  back: the launcher's page (on the category it showed, which the
+  launcher keeps itself, as `as-launcher`), the memo list's page, a memo
+  on the page it was read on with the keyboard closed, Preferences' index
+  or one of its panels. A record from before 2026-12-01 on a placeholder
+  app (screen 4) comes back to the launcher. The sleep record decides that screen; each
   app's own record of where it was left, written as it goes to sleep,
   decides where an app opens later
   ([launcher.md](launcher.md#where-each-app-was-left)). A memo deleted since opens the list. The boot skips the
@@ -143,7 +145,12 @@ to draw or refresh:
    refused, and so does Preferences' index: the panel's byte keeps the
    panel last open and sets its top bit (0x80) for the index. A record
    written before the index never sets it and restores the panel, as it
-   did, so the record's size and version did not change.
+   did, so the record's size and version did not change. When the
+   placeholder apps went (2026-12-01), screen 4 and the byte after the
+   panel's, which held the placeholder's app number, were retired, again
+   with no change of size or version: the byte is written 0 and read and
+   ignored, a record holding 0 to 22 in it still loads, and screen 4
+   restores the launcher.
 4. Logs `ui: sleep`, and keeps its fields in RTC memory, to print again
    after the wake as `ui: last_sleep` (see "Reading a sleep from the
    host" below).

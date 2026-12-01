@@ -2,7 +2,7 @@
 # the keyboard closes, and a press wakes it back to the same memo, reading.
 # Run by x4sim.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,378
+200:TAP:285,116
 0:WAIT:^ui: shown screen=memos .*n=3 
 200:TAP:80,676
 0:WAIT:^ui: shown screen=memo:10/10 .*kb=letters

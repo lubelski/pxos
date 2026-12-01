@@ -2,7 +2,7 @@
 # its labels that way, then Default brings back v0.1's labels. Each change is
 # saved to (simulated) NVS. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,509
+200:TAP:399,116
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index opens the Text panel.
 200:TAP:80,291
@@ -41,11 +41,11 @@
 0:SHOT:prefs-text-edited.png
 # The launcher draws its labels in the chosen style.
 1700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=13 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=13 
 0:SHOT:launcher-labels-16-semibold-wide-hinted.png
 # Back to Preferences, which reopens on the Text panel, where it was
 # left: Rendering -> Dark, then Default.
-200:TAP:57,509
+200:TAP:399,116
 0:WAIT:^ui: app state load app=prefs panel=text index=0
 0:WAIT:^ui: shown screen=prefs:text .*n=15 
 200:TAP:320,354
@@ -58,6 +58,6 @@
 0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=18 
 0:WAIT:^ui: settings saved bytes=39 ok=1
 700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=19 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=19 
 0:SHOT:text-default-launcher.png
 0:QUIT

@@ -1,21 +1,22 @@
 # The power button on the launcher: a short press sleeps, a press wakes it
-# back to the same page, then a long press (held 3.5 s) turns the light
+# back to the same category (Main, a Home press from All), then a long press (held 3.5 s) turns the light
 # on at 2 s and does not sleep, and a short press sleeps with the light
 # off, which comes back on at the wake. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: power reset=poweron resumed=0 auto_sleep_min=2 light_sleep_min=60$
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:432,760
-0:WAIT:^ui: shown screen=launcher page=2/2 
+200:HOME
+0:WAIT:^ui: launcher category="Main" apps=2 why=home
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" 
 # A short press: the sleep starts once the button is up.
 700:POWER
 0:WAIT:^ui: input power press=short held_ms=80 
-0:WAIT:^ui: sleep cause=button press=short held_ms=80 stage=light .*from="screen=launcher page=2/2 overlay=none" battery=87 charging=0 clock_chip=2026-11-29T09:41:[0-9]{2} clock=2026-11-29T09:41:[0-9]{2} 
+0:WAIT:^ui: sleep cause=button press=short held_ms=80 stage=light .*from="screen=launcher page=1/1 overlay=none category=.Main." battery=87 charging=0 clock_chip=2026-11-29T09:41:[0-9]{2} clock=2026-11-29T09:41:[0-9]{2} 
 0:WAIT:^ui: shown screen=sleep page=1/1 overlay=none refresh=full 
 0:WAIT:^ui: sd off was_mounted=1$
 0:SHOT:sleep-screen.png
-# Asleep for 5 s, then a press wakes it: the same page, a full refresh.
+# Asleep for 5 s, then a press wakes it: the same category, a full refresh.
 5000:POWER
-0:WAIT:^ui: shown screen=launcher page=2/2 overlay=none refresh=full 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" refresh=full 
 0:WAIT:^ui: wake stage=light cause=button reset=none slept_ms=[0-9]+ slept_from=chip light_ms=5000 
 0:SHOT:after-wake.png
 # The press that woke it does not put it back to sleep.
@@ -35,7 +36,7 @@
 0:WAIT:^ui: light off why=sleep$
 1000:POWER
 0:WAIT:^ui: light on=1 brightness=3 warmth=3 .* why=wake$
-0:WAIT:^ui: shown screen=launcher page=2/2 overlay=none refresh=full 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" refresh=full 
 0:WAIT:^ui: wake stage=light 
 # For a while after a wake, each alive line brings the last sleep's and
 # the last wake's lines again, for a host that reopened the port late.

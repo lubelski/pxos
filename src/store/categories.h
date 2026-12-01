@@ -1,7 +1,7 @@
 // Categories: Palm-style categories for an app's records. Pure C++.
 // docs/storage.md, "Categories", says it for people.
 //
-// One model per app (Memos, Tasks; the launcher's later): All and Unfiled
+// One model per app (Memos, Tasks, the launcher): All and Unfiled
 // are built in, and are neither stored nor renamed nor deleted; besides
 // them, up to kMaxCategories of a person's own, each a name of up to
 // kMaxCategoryName characters and a number that never changes and is never
@@ -23,15 +23,31 @@
 // (/store/categories.db), one record per app: its title the app's name,
 // the field "next" (the number the next new category gets), and a body of
 // "<number>: <name>" lines. The first load that finds no record for an app
-// seeds it with Personal and Work, as ordinary categories, once: a seed
-// deleted or renamed is not seeded again. On the card the names are in
-// /x4-pro-organizer/categories.txt and in each snapshot (categoriesText):
+// seeds it with its seeds (Memos and Tasks: Personal and Work; the
+// launcher: Main, System and Utilities), as ordinary categories, once: a
+// seed deleted or renamed is not seeded again.
+//
+// Members: an app whose categories file things that are not records (the
+// launcher's apps) keeps which category each is in on its own record, as
+// a field per member, "app-calc: 3" ("app-calc: 0" for Unfiled), under a
+// prefix the app gives ("app-"). A member with no field is Unfiled: an app
+// a later build adds lands there. The first load seeds the members too.
+//
+// On the card the names are in /x4-pro-organizer/categories.txt and in each
+// snapshot (text()): every app's names, then each member's category by
+// name:
 //
 //   x4-pro-organizer categories
 //   memos: Personal
 //   memos: Work
 //   tasks: Personal
 //   tasks: Work
+//   launcher: Main
+//   launcher: System
+//   launcher: Utilities
+//   app-calc: Utilities
+//   app-clock: Utilities
+//   ...
 #pragma once
 
 #include <cstddef>
@@ -143,7 +159,14 @@ class Categories {
   Categories& operator=(const Categories&) = delete;
 
   // Registers an app ("memos", "tasks") before load(). Returns its index.
+  // `seeds`: the names it starts with, Personal and Work by default.
   int add(const char* app);
+  int add(const char* app, std::vector<std::string> seeds);
+  // An app with members (above), each field and text line named
+  // `prefix` + key ("app-calc"); `memberSeeds` are each member's key and
+  // the seed's name it starts in.
+  int add(const char* app, std::vector<std::string> seeds, const char* prefix,
+          std::vector<std::pair<std::string, std::string>> memberSeeds);
   int apps() const { return static_cast<int>(apps_.size()); }
   const char* appName(int app) const { return apps_[static_cast<size_t>(app)].name; }
   int find(std::string_view app) const;  // -1 when not registered
@@ -153,8 +176,8 @@ class Categories {
     int seeded = 0;      // apps seeded now
     int loaded = 0;      // apps read from the store
   };
-  // Reads every app's list. An app with no record is seeded (Personal,
-  // Work) and saved, once. A store whose file is there but cannot be read
+  // Reads every app's list. An app with no record is seeded (its seeds,
+  // and its members' seeds) and saved, once. A store whose file is there but cannot be read
   // seeds nothing and refuses every edit.
   LoadReport load();
   bool usable() const { return usable_; }
@@ -169,6 +192,18 @@ class Categories {
   bool rename(int app, uint32_t number, std::string_view name, bool& stored);
   bool remove(int app, uint32_t number, bool& stored);
 
+  // Members (above). The category member `key` is in: kUnfiled for one
+  // with no field, or one whose number is no longer held.
+  uint32_t memberOf(int app, std::string_view key) const;
+  // Sets members' categories, saved at once in one write. False when a
+  // number is neither kUnfiled nor held; nothing changes then. `stored`
+  // as for the edits; true when nothing changed.
+  bool setMembers(int app, const std::vector<std::pair<std::string, uint32_t>>& members, bool& stored);
+  // Every member in `from` to `to`: Delete (to Unfiled) and Merge. The
+  // number of members moved.
+  int moveMembers(int app, uint32_t from, uint32_t to, bool& stored);
+  bool hasMembers(int app) const { return !apps_[static_cast<size_t>(app)].prefix.empty(); }
+
   // Bumped by every change to any list: Restore and Import too.
   uint32_t revision() const { return revision_; }
 
@@ -176,7 +211,11 @@ class Categories {
   std::string text() const;
   // Restore: each app gets its list as the text gives it
   // (CategoryList::replaceNames), none when it names none of the app's.
-  // False, changing nothing, when the text is not ours. `changed`: apps whose lists
+  // An app with members gets them too, by name, Unfiled for a name it does
+  // not hold and for a member the text does not name; but a text that has
+  // no line for it at all (neither its names nor a member: one written
+  // before it had categories) leaves it as it is. False, changing nothing,
+  // when the text is not ours. `changed`: apps whose lists or members
   // changed.
   bool applyText(std::string_view text, int& changed);
 
@@ -187,6 +226,11 @@ class Categories {
     CategoryList list;
     CategoryForm form;
     uint32_t id = 0;  // its record in the store, 0 before the first save
+    std::vector<std::string> seeds;
+    std::string prefix;  // members' prefix, or empty for an app without
+    std::vector<std::pair<std::string, std::string>> memberSeeds;
+    // Each member's key and category number, in key order.
+    std::vector<std::pair<std::string, uint32_t>> members;
   };
   bool save(int app);
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));

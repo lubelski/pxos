@@ -10,7 +10,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1
 0:WAIT:^ui: card catchup app=memos records=9
 0:WAIT:^ui: card categories written=1 ok=1 foreign=0
-200:TAP:285,378
+200:TAP:285,116
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none
 # The picker: All, Personal, Work, Unfiled, Edit Categories…. Work.
 700:TAP:450,28
@@ -123,7 +123,7 @@
 700:HOME
 0:WAIT:^ui: app state save app=memos .* changed=1 why=home
 0:WAIT:^ui: shown screen=launcher
-1700:TAP:285,640
+1700:TAP:57,247
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
 700:TAP:450,28
 0:WAIT:^ui: popup open kind=list_category
@@ -143,6 +143,6 @@
 # Home, and back: the list shows Work again.
 700:HOME
 0:WAIT:^ui: shown screen=launcher
-1700:TAP:285,640
+1700:TAP:57,247
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none category="Work"
 0:QUIT

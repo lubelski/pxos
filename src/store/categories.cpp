@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 
 namespace store {
 
@@ -302,9 +303,73 @@ void Categories::log(const char* fmt, ...) const {
   log_(buf);
 }
 
-int Categories::add(const char* app) {
-  apps_.push_back({app, CategoryList(), CategoryForm(*this, static_cast<int>(apps_.size())), 0});
+int Categories::add(const char* app) { return add(app, std::vector<std::string>(std::begin(kSeeds), std::end(kSeeds))); }
+
+int Categories::add(const char* app, std::vector<std::string> seeds) { return add(app, std::move(seeds), "", {}); }
+
+int Categories::add(const char* app, std::vector<std::string> seeds, const char* prefix,
+                    std::vector<std::pair<std::string, std::string>> memberSeeds) {
+  App a{app, CategoryList(), CategoryForm(*this, static_cast<int>(apps_.size())), 0, {}, {}, {}, {}};
+  a.seeds = std::move(seeds);
+  a.prefix = prefix ? prefix : "";
+  a.memberSeeds = std::move(memberSeeds);
+  apps_.push_back(std::move(a));
   return static_cast<int>(apps_.size()) - 1;
+}
+
+namespace {
+
+// Sets `key` to `number` in a key-ordered list: true when it changed.
+bool putMember(std::vector<std::pair<std::string, uint32_t>>& m, const std::string& key, uint32_t number) {
+  auto it = std::lower_bound(m.begin(), m.end(), key,
+                             [](const std::pair<std::string, uint32_t>& e, const std::string& k) { return e.first < k; });
+  if (it != m.end() && it->first == key) {
+    if (it->second == number) return false;
+    it->second = number;
+    return true;
+  }
+  m.insert(it, {key, number});
+  return true;
+}
+
+}  // namespace
+
+uint32_t Categories::memberOf(int app, std::string_view key) const {
+  const App& a = apps_[static_cast<size_t>(app)];
+  for (const auto& [k, n] : a.members)
+    if (k == key) return a.list.holds(n) ? n : kUnfiled;
+  return kUnfiled;
+}
+
+bool Categories::setMembers(int app, const std::vector<std::pair<std::string, uint32_t>>& members, bool& stored) {
+  App& a = apps_[static_cast<size_t>(app)];
+  stored = true;
+  for (const auto& [k, n] : members)
+    if (k.empty() || (n != kUnfiled && !a.list.holds(n))) return false;
+  int changed = 0;
+  for (const auto& [k, n] : members) {
+    // A member with no field reads as Unfiled already.
+    const bool had = std::any_of(a.members.begin(), a.members.end(), [&](const auto& e) { return e.first == k; });
+    if (!had && n == kUnfiled) continue;
+    if (putMember(a.members, k, n)) {
+      ++changed;
+      log("ui: category member app=%s member=%s number=%u", a.name, k.c_str(), static_cast<unsigned>(n));
+    }
+  }
+  if (changed) stored = save(app);
+  return true;
+}
+
+int Categories::moveMembers(int app, uint32_t from, uint32_t to, bool& stored) {
+  App& a = apps_[static_cast<size_t>(app)];
+  int moved = 0;
+  for (auto& m : a.members)
+    if (m.second == from && from != to) {
+      m.second = to;
+      ++moved;
+    }
+  stored = moved ? save(app) : true;
+  return moved;
 }
 
 int Categories::find(std::string_view app) const {
@@ -323,13 +388,23 @@ Categories::LoadReport Categories::load() {
   for (size_t a = 0; a < apps_.size(); ++a) {
     App& app = apps_[a];
     app.list.clear();
+    app.members.clear();
     app.id = 0;
     for (int i = 0; i < store_->count(); ++i) {
       const Record& rec = store_->at(i);
       if (std::string_view(rec.title) != app.name) continue;
       uint32_t next = 1;
-      for (const Field& f : rec.fields)
-        if (std::string_view(f.key) == kNextKey) parseNumber(std::string_view(f.value), next);
+      app.members.clear();
+      for (const Field& f : rec.fields) {
+        const std::string_view k(f.key);
+        if (k == kNextKey) parseNumber(std::string_view(f.value), next);
+        uint32_t n = 0;
+        // A member's field: its number, kept as read; one no longer held
+        // reads as Unfiled (memberOf).
+        if (!app.prefix.empty() && k.size() > app.prefix.size() && k.substr(0, app.prefix.size()) == app.prefix &&
+            parseNumber(std::string_view(f.value), n))
+          putMember(app.members, std::string(k.substr(app.prefix.size())), n);
+      }
       if (!app.list.parse(std::string_view(rec.body), next))
         log("ui: categories damaged app=%s", app.name);  // what read is kept
       app.id = rec.id;
@@ -341,7 +416,9 @@ Categories::LoadReport Categories::load() {
     } else if (!unreadable) {
       // Seeded once: an app whose record is there is never seeded again,
       // whatever its list holds.
-      for (const char* s : kSeeds) app.list.add(s);
+      for (const std::string& s : app.seeds) app.list.add(s);
+      for (const auto& [key, name] : app.memberSeeds)
+        if (const Category* c = app.list.findName(name)) putMember(app.members, key, c->number);
       save(static_cast<int>(a));
       seeded = true;
       ++r.seeded;
@@ -360,6 +437,7 @@ bool Categories::save(int app) {
   if (!usable_) return false;
   Fields fields;
   fields.push_back(field(kNextKey, std::to_string(a.list.next())));
+  for (const auto& [k, n] : a.members) fields.push_back(field((a.prefix + k).c_str(), std::to_string(n)));
   bool stored = false;
   const int i = store_->put(a.id, 1, a.name, fields, a.list.body(), stored);
   if (i >= 0) a.id = store_->at(i).id;
@@ -394,6 +472,10 @@ std::string Categories::text() const {
   std::string out = std::string(kTextFirstLine) + "\n";
   for (const App& a : apps_)
     for (int i = 0; i < a.list.count(); ++i) out += std::string(a.name) + ": " + a.list.at(i).name + "\n";
+  // Then each member's category, by name: Unfiled too, so a text from an
+  // app with members always names them.
+  for (const App& a : apps_)
+    for (const auto& [k, n] : a.members) out += a.prefix + k + ": " + a.list.nameOf(n) + "\n";
   return out;
 }
 
@@ -417,13 +499,31 @@ bool Categories::applyText(std::string_view text, int& changed) {
   std::vector<std::pair<std::string, std::string>> lines;
   if (!parseCategoriesText(text, lines)) return false;
   for (size_t a = 0; a < apps_.size(); ++a) {
+    App& app = apps_[a];
     // An app the text names no category of had none.
     std::vector<std::string> names;
-    for (const auto& [app, name] : lines)
-      if (app == apps_[a].name) names.push_back(name);
-    const std::string before = apps_[a].list.body();
-    apps_[a].list.replaceNames(names);
-    if (apps_[a].list.body() == before) continue;
+    std::vector<std::pair<std::string, std::string>> members;
+    for (const auto& [key, name] : lines) {
+      if (key == app.name) names.push_back(name);
+      if (!app.prefix.empty() && key.size() > app.prefix.size() && key.compare(0, app.prefix.size(), app.prefix) == 0)
+        members.push_back({key.substr(app.prefix.size()), name});
+    }
+    // An app with members that the text does not mention at all: the
+    // text is from before it had categories.
+    if (!app.prefix.empty() && names.empty() && members.empty()) continue;
+    const std::string before = app.list.body();
+    const auto membersBefore = app.members;
+    app.list.replaceNames(names);
+    if (!app.prefix.empty()) {
+      // By name; a member the text does not name, or names a category it
+      // does not hold, is Unfiled.
+      for (auto& m : app.members) m.second = kUnfiled;
+      for (const auto& [key, name] : members) {
+        const Category* c = app.list.findName(name);
+        putMember(app.members, key, c ? c->number : kUnfiled);
+      }
+    }
+    if (app.list.body() == before && app.members == membersBefore) continue;
     save(static_cast<int>(a));
     ++changed;
   }

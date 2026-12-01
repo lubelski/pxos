@@ -5,7 +5,7 @@
 # Run by x4sim and x4sim-gray.
 0:WAIT:^ui: orientation=upright why=boot
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,509
+200:TAP:399,116
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index: General.
 200:TAP:80,111
@@ -23,24 +23,27 @@
 0:SHOT:turned-prefs-general.png
 # The bottom button goes home: the launcher, 6 x 3.
 1700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none held=right_edge_up refresh=full n=7 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none held=right_edge_up refresh=full n=7 
 0:SHOT:turned-launcher-page1.png
-# Slot 5, Down: each slot keeps its place on the device, so slot 5 is at
-# the top of the strip right edge up, screen (760, 47).
+# One page: the six fill the first row. Slot 5, Down, each slot keeping
+# its place on the device (the top of the strip right edge up, screen
+# (760, 47)), does nothing.
 1700:TAP:432,760
 0:WAIT:^ui: bar slot=5 action="Down"
-0:WAIT:^ui: shown screen=launcher page=2/2 .*refresh=fast n=8 
-0:SHOT:turned-launcher-page2.png
-# The side buttons trade: the Left button, now below, pages down (nothing
-# after the last page). The Right button, above, pages up.
+0:WAIT:^ui: page unchanged at=1/1
+# The side buttons trade: the Left button, now below, pages down, and the Right
+# button, above, pages up. One page, so nothing either way.
 700:KEY:LEFT
 0:WAIT:^ui: key left action="Page down"
 700:KEY:RIGHT
 0:WAIT:^ui: key right action="Page up"
-0:WAIT:^ui: shown screen=launcher page=1/2 .*refresh=fast n=9 
-# Memos, the fifth cell of the second row: screen (517, 247).
-700:TAP:232,517
+# Home steps to Main, Memos and Tasks.
+700:HOME
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" held=right_edge_up refresh=fast n=8 
+0:SHOT:turned-launcher-Main.png
+# Memos, Main's first cell: screen (57, 116).
+700:TAP:363,57
 0:WAIT:^ui: press app=Memos
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none held=right_edge_up refresh=fast n=11 
+0:WAIT:^ui: shown screen=memos page=1/2 overlay=none held=right_edge_up refresh=fast n=10 
 0:SHOT:turned-memos.png
 0:QUIT

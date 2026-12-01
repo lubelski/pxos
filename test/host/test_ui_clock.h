@@ -25,7 +25,7 @@ void test_clock_app() {
   Rig r;
   // Clock is the fourth icon. It opens on the face: 9:41 am, Sunday, 29
   // November 2026, the design's time.
-  r.tap(kCell(3), kRow(0));
+  r.tap(kCell(1), kRow(0));
   CHECK(r.after() == Refresh::Fast);
   CHECK(r.at("screen=clock page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "clock");
@@ -93,7 +93,7 @@ void test_clock_app() {
   r.key(Key::BottomButton);
   CHECK(r.app.tick(r.t + 600000) == Refresh::None);
   // Asleep: none either.
-  r.tap(kCell(3), kRow(0));
+  r.tap(kCell(1), kRow(0));
   r.after();
   r.app.draw(s, r.t);
   r.app.sleep(r.t, 80);
@@ -112,7 +112,7 @@ void test_clock_app() {
   renderBoth(r.app, r.t, "clock-keyboard");
   {
     Rig t(heldAs(Orientation::RightEdgeUp));
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 3 * 115 + 57, 56 + 60);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 1 * 115 + 57, 56 + 60);
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=clock page=1/1 overlay=none held=right_edge_up"));
@@ -127,7 +127,7 @@ void test_clock_app() {
     chip.state = ChipTime::NotSet;
     u.app.useClockChip(&chip, u.t);
     u.tap(kDialogCancel.x, kDialogCancel.y);  // the boot's question, put off
-    u.tap(kCell(3), kRow(0));
+    u.tap(kCell(1), kRow(0));
     u.after();
     CHECK(u.at("screen=clock page=1/1 overlay=none"));
     renderBoth(u.app, u.t, "clock-not-set");

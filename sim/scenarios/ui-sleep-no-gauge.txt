@@ -8,6 +8,6 @@
 0:WAIT:^ui: shown screen=sleep 
 0:SHOT:sleep-screen-no-gauge.png
 5000:POWER
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full 
 0:WAIT:^ui: wake stage=light cause=button reset=none slept_ms=[0-9]+ slept_from=timer .* battery=-1 clock_chip=none 
 0:QUIT

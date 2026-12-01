@@ -90,8 +90,8 @@ As a pocket calculator, not as an algebraic one:
   loses its start to an ellipsis. OK closes it. The tape is kept in
   memory only: a restart or a deep sleep empties it.
 - **No Edit menu.** The coordinator's brief asked for Copy and Paste "if
-  there is a clipboard". There is none: Memos' Edit items all open "Not
-  implemented". A Copy that only Calc could paste would be a clipboard of
+  there is a clipboard". There is none: Memos' Edit items all opened "Not
+  implemented" (and went on 2026-12-01). A Copy that only Calc could paste would be a clipboard of
   one app, so Edit is left out until the organizer has one.
 
 ## The docked keyboard

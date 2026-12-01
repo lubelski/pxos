@@ -13,14 +13,16 @@ namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'S', 'L'};
 constexpr uint8_t kVersion = 2;
-// App screens (ui::ResumeState, 0 to 10) and Preferences panels (ui::App's
-// enums: General, Buttons, Text, Storage, Keyboard, Light), and
-// ui::kAppCount.
+// App screens (ui::ResumeState, 0 to 10; 4 retired, read as the launcher)
+// and Preferences panels (ui::App's enums: General, Buttons, Text,
+// Storage, Keyboard, Light), and the numbers ui::AppId has used
+// (ui::kAppNumbersUsed): the retired placeholder byte holds one of them in
+// a record from before 2026-12-01, and 0 since.
 constexpr uint8_t kScreenCount = 11;
 constexpr uint8_t kPanelCount = 6;
 // The panel byte's top bit: Preferences showed its index (ui::ResumeState).
 constexpr uint8_t kPrefsIndexBit = 0x80;
-constexpr uint8_t kAppCount = 23;
+constexpr uint8_t kAppNumbersUsed = 23;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -326,7 +328,7 @@ bool decodeSleepRecord(const uint8_t* in, size_t len, SleepRecord& out) {
   r.timerUs = get(in, i, 8);
   r.battery = static_cast<int8_t>(in[i++]);
   const uint8_t low = in[i++];
-  if (r.app.screen >= kScreenCount || r.app.prefsPanel >= kPanelCount || r.app.placeholder >= kAppCount ||
+  if (r.app.screen >= kScreenCount || r.app.prefsPanel >= kPanelCount || r.app.placeholder >= kAppNumbersUsed ||
       cause > static_cast<uint8_t>(Cause::Battery) || chipOk > 1 || r.battery < -1 || r.battery > 100 || low > 1)
     return false;
   r.lowBatteryShown = low == 1;

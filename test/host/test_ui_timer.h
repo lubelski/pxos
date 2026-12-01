@@ -100,7 +100,7 @@ constexpr Point kTimerMinutes = {96, 166}, kTimerSeconds = {304, 166};
 constexpr Point kTimerUp = {434, 129}, kTimerDown = {434, 203};
 constexpr Point kTimerPreset(int i) { return {12 + i * 93 + 42, 302}; }
 constexpr Point kTimerFirst = {81, 676}, kTimerReset = {237, 676};
-constexpr Point kTimerIcon = {399, 640};  // the launcher's 20th cell
+constexpr Point kTimerIcon = {171, 247};  // the launcher's sixth cell
 constexpr Point kTimerOk = {110, 660};
 
 void openTimerApp(Rig& r) {
@@ -180,7 +180,7 @@ void test_timer_screen() {
   // The end: the alert over the launcher, inverted at once, the light on.
   CHECK(r.app.tick(go + 60000) == Refresh::Fast);
   CHECK(logged("ui: timer done late_ms=0 screen=launcher"));
-  CHECK(r.at("screen=launcher page=1/2 overlay=timer_done"));
+  CHECK(r.at("screen=launcher page=1/1 overlay=timer_done"));
   CHECK(r.app.timerAlerting() && r.app.timerLightPulse());
   renderBoth(r.app, go + 60000, "timer-done-inverted");
   CHECK(r.app.tick(go + 60100) == Refresh::None);
@@ -203,13 +203,13 @@ void test_timer_screen() {
   CHECK(r.app.tick(go + 120000) == Refresh::Full);
   CHECK(logged("ui: timer blink stop why=timeout blinks=24"));
   CHECK(!r.app.timerAlerting() && !r.app.timerLightPulse());
-  CHECK(r.at("screen=launcher page=1/2 overlay=timer_done"));
+  CHECK(r.at("screen=launcher page=1/1 overlay=timer_done"));
   // Other taps do nothing; OK: back to its duration, a full refresh.
   r.t = go + 125000;
   CHECK(r.tap(240, 200) == Refresh::None);
   CHECK(r.tap(kTimerOk.x, kTimerOk.y) == Refresh::Full);
   CHECK(logged("ui: timer dismissed why=ok"));
-  CHECK(r.at("screen=launcher page=1/2 overlay=none"));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none"));
   CHECK(r.app.timer().state() == TimerState::Idle && r.app.timer().duration() == 60);
   (void)blinks;
 
@@ -221,13 +221,13 @@ void test_timer_screen() {
     m.tap(kBarMenu, kBarY);
     CHECK(m.app.tick(m.t + 5000) == Refresh::Fast);
     CHECK(logged("ui: close overlay=menu why=timer"));
-    CHECK(m.at("screen=launcher page=1/2 overlay=timer_done"));
+    CHECK(m.at("screen=launcher page=1/1 overlay=timer_done"));
     CHECK(m.key(Key::BottomButton) == Refresh::Full);
     CHECK(logged("ui: timer dismissed why=home"));
-    CHECK(m.at("screen=launcher page=1/2 overlay=none"));
+    CHECK(m.at("screen=launcher page=1/1 overlay=none"));
 
     Rig d;
-    d.tap(kCell(3), kRow(0));  // Clock
+    d.tap(kCell(1), kRow(0));  // Clock
     d.after();
     d.tap(kBarMenu, kBarY);
     d.tap(150, 54 + 6 + 30);  // Set Time…
@@ -276,7 +276,7 @@ void test_timer_screen() {
     CHECK(logged("ui: timer blink stop why=sleep"));
     renderBoth(s.app, s.t + 30000, "sleep-timer-done");
     s.app.wake(s.t + 40000, s.app.clockMs(s.t + 40000));
-    CHECK(s.at("screen=launcher page=1/2 overlay=timer_done") && !s.app.timerAlerting());
+    CHECK(s.at("screen=launcher page=1/1 overlay=timer_done") && !s.app.timerAlerting());
   }
 
   // A deep sleep (a boot): the state as NVS holds it. Running, it goes off
@@ -313,9 +313,9 @@ void test_timer_screen() {
   renderBoth(r.app, r.t, "timer-keyboard");
   {
     Rig t(heldAs(Orientation::RightEdgeUp));
-    // The Timer icon: turned, page 1 holds 18; the 20th is on page 2.
-    t.app.key(Key::LeftButton, t.t += 1000);  // the lower button, Page down
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 1 * 115 + 57, 56 + 60);
+    // The Timer icon: turned, the six apps fill the first row; Timer is
+    // the sixth.
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 5 * 115 + 57, 56 + 60);
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=timer page=1/1 overlay=none held=right_edge_up"));

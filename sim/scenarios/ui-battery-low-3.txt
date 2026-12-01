@@ -5,7 +5,7 @@
 0:WAIT:^ui: charging=1 
 0:WAIT:^ui: power reset=deepsleep resumed=1 
 0:WAIT:^ui: battery percent=2 source=gauge .* charging=1 why=wake 
-0:WAIT:^ui: shown screen=launcher page=1/2 overlay=none refresh=full n=1 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=1 
 0:WAIT:^ui: wake stage=deep cause=button reset=deepsleep .* battery=2 
 0:SHOT:after-low-battery.png
 0:QUIT
