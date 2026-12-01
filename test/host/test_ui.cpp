@@ -881,6 +881,8 @@ void test_launcher_paging_and_open() {
       CHECK(q.at("screen=prefs:index"));
     } else if (id == AppId::Tasks) {
       CHECK(q.at("screen=tasks"));
+    } else if (id == AppId::Calc) {
+      CHECK(q.at("screen=calc"));
     } else {
       CHECK(q.at((std::string("screen=app:") + appName(id)).c_str()));
     }
@@ -889,9 +891,9 @@ void test_launcher_paging_and_open() {
   }
 
   Rig p;
-  p.tap(kCell(0), kRow(0));
+  p.tap(kCell(1), kRow(0));
   p.after();
-  renderBoth(p.app, p.t, "placeholder-calc");
+  renderBoth(p.app, p.t, "placeholder-calendar");
 
   // The firmware's build id sits after the battery. A long one, beside the
   // widest time, still clears the category picker.
@@ -5106,10 +5108,12 @@ void test_app_prefs() {
   CHECK(!applyAppPrefsText("memos\n", 6, kept));
 
   // The organizer's own list: Memos' preferences, then Memos' and
-  // Preferences' state, then Tasks' preferences and state. No app's lines
-  // can be taken for a device setting's, or the other way round.
+  // Preferences' state, then Tasks' preferences and state, then Calc's
+  // state. No app's lines can be taken for a device setting's, or the
+  // other way round.
   const AppPrefs org = organizerAppPrefs();
-  CHECK(org.apps() == 5 && org.find("memos") == 0);
+  CHECK(org.apps() == 6 && org.find("memos") == 0);
+  CHECK(org.find("calc", AppPrefsKind::Unsaved) == 5 && appPrefsKey(org.spec(5)) == "as-calc");
   CHECK(org.find("tasks") == 3 && org.find("tasks", AppPrefsKind::Unsaved) == 4);
   CHECK(appPrefsKey(org.spec(3)) == "ap-tasks" && appPrefsKey(org.spec(4)) == "as-tasks");
   CHECK(org.find("memos", AppPrefsKind::Unsaved) == 1 && org.find("prefs", AppPrefsKind::Unsaved) == 2);
@@ -5291,21 +5295,21 @@ void test_options_menus() {
   // A placeholder app has no preferences of its own: its Options holds
   // About only.
   Rig p;
-  p.tap(kCell(0), kRow(0));  // Calc
+  p.tap(kCell(1), kRow(0));  // Calendar
   p.after();
-  CHECK(p.at("screen=app:Calc"));
+  CHECK(p.at("screen=app:Calendar"));
   p.tap(kBarMenu, kBarY);
   CHECK(logged("ui: menu open title=Options"));
   renderBoth(p.app, p.t, "app-menu-options");
   CHECK(p.tap(100, 54 + 6 + 30) == Refresh::Fast);
   CHECK(logged("ui: menu item=\"About\"") && !logged("ui: menu item=\"Preferences"));
-  CHECK(p.at("screen=app:Calc page=1/1 overlay=alert"));
+  CHECK(p.at("screen=app:Calendar page=1/1 overlay=alert"));
   // The second row, where Preferences was, is past the dropdown: a tap
   // there closes the menu.
   p.tap(110, 660);
   p.tap(kBarMenu, kBarY);
   CHECK(p.tap(100, 54 + 6 + 60 + 30) == Refresh::Fast);
-  CHECK(p.at("screen=app:Calc page=1/1 overlay=none"));
+  CHECK(p.at("screen=app:Calendar page=1/1 overlay=none"));
 }
 
 // The lines a memo wraps to at a width, in its font.
@@ -6061,7 +6065,7 @@ void test_apps_reopen() {
   // A placeholder app keeps nothing.
   r.key(Key::BottomButton);
   takeStateWrites(r);
-  r.tap(kCell(0), kRow(0));  // Calc
+  r.tap(kCell(1), kRow(0));  // Calendar
   r.after();
   r.key(Key::BottomButton);
   CHECK(takeStateWrites(r) == 0);
@@ -6171,6 +6175,7 @@ void test_apps_reopen_after_import_and_restore() {
 
 #include "test_ui_tasks.h"
 #include "test_ui_categories.h"
+#include "test_ui_calc.h"
 
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
@@ -6258,6 +6263,8 @@ int main(int argc, char** argv) {
   test_categories_turned_memos();
   test_categories_reopen();
   test_categories_import_summary();
+  test_calc_arithmetic();
+  test_calc_screen();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

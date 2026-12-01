@@ -58,12 +58,15 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   its own, and it opens that app's dialog (Memos: Font and Sort by, see
   [memos.md](memos.md#preferences); Tasks: seven, see
   [tasks.md](tasks.md#preferences)); the placeholder apps and Restore's
-  list have none, so their Options menu holds About only. Until
+  list have none, so their Options menu holds About only, and Calc's
+  holds Recent Calculations… and About ([calc.md](calc.md#menus)). Until
   2026-11-30 every app's Options > Preferences opened the Preferences app.
 - **Memos** is a real app: memos to read, type, add and delete, kept in
   flash. See [memos.md](memos.md).
 - **Tasks** is a real app: a to-do list grouped by due date, with
   priorities, ticks and notes. See [tasks.md](tasks.md).
+- **Calc** is a real app: a pocket calculator with a memory and Recent
+  Calculations. See [calc.md](calc.md).
 - **Other apps** are placeholder screens that open and go back.
 - **Keyboard** opens and closes the docked keyboard, on every screen. See
   [The keyboard on every screen](#the-keyboard-on-every-screen).
@@ -225,6 +228,8 @@ open-able. opening it should shift the viewport size").
     task with it, as Palm's To Do did, and types into the description
     being typed in place ([tasks.md](tasks.md)). In a task's note, as in a
     memo.
+  - On Calc, the keyboard opens on its numbers, and digits, the signs,
+    Return (=) and Delete type into it ([calc.md](calc.md#the-docked-keyboard)).
   - Anywhere else (Preferences, a placeholder app) keys do nothing and the
     keyboard still shows. A menu, popup or dialog draws over it as over any
     screen, and takes taps first.
@@ -458,14 +463,15 @@ The apps with preferences are listed once, in `src/ui/app.cpp`
 the end so each app keeps its place. A second kind of spec, `Unsaved`, is for
 an app's state, such as where the person was, as Palm's unsaved
 preferences were: kept under `as-<app>`, never in a snapshot or a dialog,
-and harmless to lose. Memos, Preferences and Tasks use it, below.
+and harmless to lose. Memos, Preferences, Tasks and Calc use it, below.
 
 ## Where each app was left
 
 Every app reopens where it was left, from the launcher or from another
 app, not only after a sleep. Each keeps an `Unsaved` record
 ([App preferences](#app-preferences)), declared in `src/ui/app.cpp`
-(`kMemosState`, `kPrefsState`) and `src/ui/app_tasks.cpp` (`kTasksState`):
+(`kMemosState`, `kPrefsState`), `src/ui/app_tasks.cpp` (`kTasksState`)
+and `src/ui/app_calc.cpp` (`kCalcState`):
 
 | App | Keeps | NVS key |
 |---|---|---|
@@ -473,6 +479,7 @@ app, not only after a sleep. Each keeps an `Unsaved` record
 | Preferences | The panel last open, and whether its index was showing | `as-prefs`, 18 bytes |
 | Tasks | The task whose description or note was open, by its id, or 0 for the list; the cursor's place, or the note's first line shown, as a byte offset; whether it was typed in; the list's page; whether it was the note; the category the list showed ([tasks.md](tasks.md#where-tasks-was-left)) | `as-tasks`, 34 bytes (30 before categories) |
 | The launcher | Its page, in memory and in the sleep record, as before: it is not an app | none |
+| Calc | The number shown, the operation waiting, the memory, and what = repeats ([calc.md](calc.md#where-calc-was-left)) | `as-calc`, 38 bytes |
 | The placeholder apps | Nothing | none |
 
 - **Written when the person leaves the app:** Home, another app (the
@@ -655,7 +662,8 @@ simulator only.
 - **Full refresh** and its icon, a circular arrow, are not in the design.
 - **Menus** for screens the design does not draw are this build's choice:
   launcher App and Options, Memos Record, Edit and Options, Preferences Panel,
-  and Options on placeholder apps.
+  and Options on placeholder apps; Calc is not in the design at all
+  ([calc.md](calc.md)).
 - **The battery** fills to the level read, in quarters; the design's
   drawing is its three quarters. The charging bolt, the question mark for
   a level not known, and Preferences > General's read-only Battery row

@@ -34,6 +34,7 @@
 #include <string>
 
 #include "app_prefs.h"
+#include "calc.h"
 #include "chrome.h"
 #include "clock.h"
 #include "clock_chip.h"
@@ -270,9 +271,9 @@ class App {
  private:
   // Snapshots: Restore's list, from Preferences > Storage. Tasks: the
   // list, its descriptions edited in place; TaskNote: a task's note, in
-  // the memo editor. The sleep record stores the number: new ones go at
-  // the end.
-  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots, Tasks, TaskNote };
+  // the memo editor. Calc: docs/calc.md. The sleep record stores the
+  // number: new ones go at the end.
+  enum class Screen : uint8_t { Launcher, Memos, MemoView, Prefs, Placeholder, Snapshots, Tasks, TaskNote, Calc };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
     None, Menu, Popup, SetTime, SetDate, Alert, ConfirmDelete, ConfirmRestart, Busy, ConfirmImport, ConfirmRestore,
@@ -282,6 +283,7 @@ class App {
     // dialog for New and Rename, its questions and alerts (Delete, Merge,
     // the limit, a name taken), and Memo Details.
     EditCategories, NameCategory, CategoryQuestion, MemoDetails,
+    CalcTape,  // Calc's Recent Calculations
   };
   enum class PopupKind : uint8_t {
     Category, AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
@@ -714,6 +716,33 @@ class App {
   // sleep), for saveAppState() just after.
   void setAppStateTasks(uint32_t task, uint32_t offset, bool typing);
 
+  // --- Calc (app_calc.cpp, docs/calc.md) ---
+  // The display and the keys, in the area's coordinates: four keys across
+  // and six down, or six across and four down where that gives bigger
+  // keys (turned, above the keyboard).
+  struct CalcLayout {
+    Rect display{0, 0, 0, 0};
+    Rect keys{0, 0, 0, 0};
+    int cols = 4, rows = 6;
+    Rect key(int col, int row) const;
+  };
+  CalcLayout calcLayout() const;
+  CalcKey calcKeyAt(const CalcLayout& l, int col, int row) const;
+  // Opens Calc where it was left (as-calc).
+  Refresh openCalc();
+  Refresh tapCalc(int x, int y);
+  Refresh calcKey(CalcKey k, const char* from);
+  // A key of the docked keyboard on Calc: digits and signs type into it.
+  Refresh calcKeyboard(const keyboard::Key& k);
+  void drawCalc(Surface& s) const;
+  void saveCalcState(const char* why);
+  // Options > Recent Calculations…: the tape, newest last.
+  Refresh openCalcTape();
+  Rect calcTapeRect() const;
+  Rect calcTapeOk() const;
+  Refresh tapCalcTape(int x, int y);
+  void drawCalcTape(Surface& s) const;
+
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
   // Set Time, Set Date, or both after the first start: the clock, saved
   // in the settings as the fallback, and written to the chip.
@@ -753,7 +782,7 @@ class App {
   bool lowBatteryWaiting_ = false;
 
   Screen screen_ = Screen::Launcher;
-  AppId placeholder_ = AppId::Calc;
+  AppId placeholder_ = AppId::Calendar;
   int launcherPage_ = 0;
   int memosPage_ = 0;
   // Preferences: the panel open, or last open while the index shows.
@@ -905,6 +934,10 @@ class App {
   Overlay catAskBack_ = Overlay::EditCategories;
   // Memo Details' copy of the category, until OK.
   uint32_t memoDetailsCat_ = 0;
+
+  // Calc.
+  Calc calc_;
+  int calcState_ = -1;  // where Calc was left, in appPrefs_
 };
 
 }  // namespace ui

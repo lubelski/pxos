@@ -58,4 +58,7 @@ enum TasksState : int {
 };
 extern const AppPrefsSpec kTasksState;
 
+// Where Calc was left (app_calc.cpp), "as-calc": Calc::save()'s words.
+extern const AppPrefsSpec kCalcState;
+
 }  // namespace ui

@@ -2973,3 +2973,74 @@ picker's lists read well and are quick on the glass; whether the gray
 category column reads in Gray4 and in Mono (black there); how long a
 delete or merge of a large category takes (one write of every record
 moved).
+
+## 2026-12-01: Calc (branch `opus/calc`)
+
+The launcher's Calc icon opened a placeholder. Calc is now a real app, a
+pocket calculator in the spirit of Palm's Calculator. There was no design
+round: the owner asked for a basic one and left the calls to the build.
+[calc.md](calc.md) has what it does.
+
+**Decision: a pocket calculator's arithmetic, kept to 12 digits.** Left to
+right, repeat =, Casio-style % (a share of the first number with + and −),
+and Error until C. Numbers are doubles, and every result is rounded to 12
+significant digits (`%.11e` and back) before it is kept. That is what
+removes `0.1 + 0.2`'s artefact, and keeps a chain from adding up its
+roundings. A decimal type of its own was the alternative; for a 12-digit
+display the rounding gives the same answers with less code.
+
+**Decision: the display holds twelve digits, places after the point
+included,** as a 12-digit pocket calculator's does, with an exponent from
+1e12 and below 0.00001. A first try kept twelve *significant* digits for
+small numbers, which made 0.000012345678 fourteen characters, wider than
+the display beside the keyboard's strip.
+
+**Decision: the arrangement with the bigger keys.** Four by six upright;
+six by four turned and above the keyboard, chosen by the keys' shorter
+side, so above the keyboard the keys are 68 x 66 px rather than 106 x 41.
+
+**Decision: no Edit menu.** There is no clipboard: Memos' Edit items open
+"Not implemented". A Copy only Calc could paste was left out (design axiom
+1).
+
+**Fonts.** `tools/fontgen.cpp` takes UTF-8 character lists now, and a list
+of extra characters after all of ASCII, and sorts each font's glyphs (it
+relied on the lists being in code order). New: `kBold36Keys` and
+`kBold28Keys` for the keys; `.` and `−` in `kBold48` for the display; `×`,
+`÷` and `−` in `kMedium26` for Recent Calculations. Every glyph that was
+there before is drawn as it was; `fonts.cpp`'s diff is mostly `kBold48`'s
+offsets moving for the point.
+
+**Change to the sleep record's check:** screens 0 to 8 are accepted (8 is
+Calc). Its format is unchanged.
+
+**Stored formats:** nothing existing changes. New: the NVS key `as-calc`
+(38 bytes). The tape is in memory only.
+
+**Tests changed by it:** the tests that used Calc as the placeholder app
+use Calendar (`placeholder-calendar` render, the Options menu, reopening);
+the organizer's app preferences are six specs; the sleep record's
+out-of-range screen is 9. `scripts/draw_bench.sh` was missing Tasks'
+sources and now builds again.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh`: every test passes with ASan and UBSan. New
+  (`test/host/test_ui_calc.h`): chaining, repeat =, a sign replaced, %,
+  the memory, +/−, CE, Back, Error until C (also mid-chain), 0.1 + 0.2,
+  1 ÷ 3 × 3, twelve digits typed, long and small numbers and the
+  exponent, 1e100 as Error, the tape and its ten lines, the saved state's
+  round trip (mid-calculation, typing, Error, a bad word, zeros); the
+  screen upright, mid-calculation, Error, the menu, Recent Calculations,
+  with the keyboard, turned and beside the strip, in both render modes;
+  taps in the gaps between keys; leaving and reopening, a restart through
+  NVS's bytes, and a deep sleep's restore.
+- `./scripts/sim_test.sh`: every case passes; new `ui-calc` in Mono and
+  Gray4, its first screen equal to the host test's render.
+- `./scripts/build.sh` builds (Flash 58.7%, RAM 14.8%, on top of record
+  categories; Calc adds about 21 KB of flash).
+- No device access was performed.
+
+Believed, needs the device: whether the keys are big enough and quick
+enough with one fast refresh each, and whether the display's small marks
+(M and the waiting sign) read on the glass.
