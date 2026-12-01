@@ -2553,8 +2553,8 @@ void test_prefs_keyboard() {
   CHECK(r.at("screen=prefs:keyboard page=1/1 overlay=none"));
   CHECK(!r.app.settings().showLowercase);
   renderBoth(r.app, r.t, "prefs-keyboard");
-  // Layout first, then Show lowercase letters, its label on two lines and
-  // its picker on the second (top 194). Its popup opens with Off over the
+  // Layout first, then Show lowercase letters, its label on a line of its
+  // own and its picker under it (top 194). Its popup opens with Off over the
   // row; On is next.
   const int x = 228 + 60;
   CHECK(r.tap(200, 300) == Refresh::None);  // below the rows: nothing

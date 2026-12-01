@@ -143,14 +143,13 @@ constexpr int kTextRowTop[kTextOptionCount] = {96, 178, 260, 342};
 // The Light panel's rows: Light, Brightness, Warmth, as the Text panel's.
 constexpr int kLightRowTop[3] = {96, 178, 260};
 constexpr const char* kLightRowLabels[3] = {"Light:", "Brightness:", "Warmth:"};
-// The Keyboard panel's rows. Both labels end where the other panels' do,
-// leaving room for "Alphabetical". Show lowercase letters' label is too
-// long for one line in Bold, so it takes two, right-aligned, the picker on
-// the second.
+// The Keyboard panel's rows. Layout's label ends where the other panels'
+// do, leaving room for "Alphabetical". "Show lowercase letters:" is too
+// long in Bold to end there, so it has a line of its own from the left
+// margin, and its picker sits under it where the other pickers do.
 constexpr int kKeyboardLayoutTop = 96;
 constexpr int kLowercaseTop = 194;
-constexpr const char* kLowercaseLabel = "letters:";
-constexpr const char* kLowercaseLabelFirst = "Show lowercase";
+constexpr const char* kLowercaseLabel = "Show lowercase letters:";
 int lowercaseLabelRight() { return kLabelRight; }
 // A panel's buttons in its lower left, as a memo's Done and Details are:
 // Done, 130 px, and the Buttons and Text panels' Default beside it.
@@ -2668,8 +2667,8 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   if (prefsPanel_ == PrefsPanel::Keyboard) {
     const int right = lowercaseLabelRight();
     chrome::pickerRow(s, kLabelRight, kKeyboardLayoutTop, "Layout:", keyboardLayoutName(settings_.keyboardLayout));
-    s.textRight(fonts::kBold, right, kLowercaseTop - fonts::kBold.lineHeight, kLowercaseLabelFirst, kBlack);
-    chrome::pickerRow(s, right, kLowercaseTop, kLowercaseLabel, kOffOn[settings_.showLowercase ? 1 : 0]);
+    s.text(fonts::kBold, 16, kLowercaseTop - fonts::kBold.lineHeight - 4, kLowercaseLabel, kBlack);
+    chrome::pickerRow(s, right, kLowercaseTop, "", kOffOn[settings_.showLowercase ? 1 : 0]);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Storage) {

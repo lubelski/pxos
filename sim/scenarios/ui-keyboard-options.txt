@@ -12,8 +12,8 @@
 0:WAIT:^ui: prefs panel=keyboard from=index
 0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-keyboard.png
-# Show lowercase letters, the second row (Layout is first), its picker on
-# its label's second line: its popup opens with Off over the row, and On
+# Show lowercase letters, the second row (Layout is first), its picker
+# under its label: its popup opens with Off over the row, and On
 # below it.
 200:TAP:290,206
 0:WAIT:^ui: popup open kind=lowercase control=0

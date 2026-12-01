@@ -3363,7 +3363,7 @@ Large and Large Bold the old Large's (64, 72, 56). The display digits keep
 the boxes of the Inter Bold 120 and 48 px fonts they replace, so Clock,
 Timer, Set Time, Set Date, Calc and the sleep screen keep their places.
 What did not fit was moved: Preferences > Keyboard's "Show lowercase
-letters:" takes two lines; the Buttons panel's labels end at 252 px so
+letters:" has a line of its own, its picker under it; the Buttons panel's labels end at 252 px so
 "Bottom button:" fits in Bold; the launcher's build id is cut with an
 ellipsis before the category picker.
 
