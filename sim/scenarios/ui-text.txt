@@ -1,6 +1,7 @@
 # Preferences > Text: set the launcher labels' spacing, see the launcher draw
-# its labels that way, then Default brings back v0.1's labels. Each change is
-# saved to (simulated) NVS. Run by x4sim and x4sim-gray.
+# its labels that way, then Default brings back v0.1's labels. Then the
+# system font: Thin, drawn at once, then Default brings back Classic. Each
+# change is saved to (simulated) NVS. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:399,116
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
@@ -9,15 +10,15 @@
 0:WAIT:^ui: prefs panel=text from=index
 0:WAIT:^ui: shown screen=prefs:text page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-text.png
-# Spacing, the panel's one row: the list opens with Normal over the row.
-200:TAP:320,108
-0:WAIT:^ui: popup open kind=text control=0
+# Spacing, the panel's second row: the list opens with Normal over the row.
+200:TAP:320,190
+0:WAIT:^ui: popup open kind=text control=1
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=5 
 0:SHOT:text-spacing-popup.png
-200:TAP:320,168
+200:TAP:320,250
 0:WAIT:^ui: popup choose="Wide"
 0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=6 
-0:WAIT:^ui: settings saved bytes=39 ok=1
+0:WAIT:^ui: settings saved bytes=40 ok=1
 0:SHOT:prefs-text-edited.png
 # The launcher draws its labels in the chosen style.
 1700:HOME
@@ -31,8 +32,34 @@
 700:TAP:237,676
 0:WAIT:^ui: text default changed=1
 0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=10 
-0:WAIT:^ui: settings saved bytes=39 ok=1
+0:WAIT:^ui: settings saved bytes=40 ok=1
 700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=11 
 0:SHOT:text-default-launcher.png
+# System font, the first row: Classic over the row, Thin under it. The
+# panel and its preview draw in Thin as the list closes.
+200:TAP:399,116
+0:WAIT:^ui: shown screen=prefs:text .*n=13 
+700:TAP:320,108
+0:WAIT:^ui: popup open kind=text control=0
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=14 
+0:SHOT:text-system-font-popup.png
+200:TAP:320,168
+0:WAIT:^ui: popup choose="Thin"
+0:WAIT:^ui: system font family=Thin why=preferences
+0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=15 
+0:WAIT:^ui: settings saved bytes=40 ok=1
+0:SHOT:prefs-text-thin.png
+# Every screen is in Thin: the launcher's labels too.
+1700:HOME
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=16 
+0:SHOT:launcher-thin.png
+# Default brings back Classic.
+200:TAP:399,116
+0:WAIT:^ui: shown screen=prefs:text .*n=18 
+700:TAP:237,676
+0:WAIT:^ui: system font family=Classic why=default
+0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=19 
+0:WAIT:^ui: settings saved bytes=40 ok=1
+0:SHOT:text-default-classic.png
 0:QUIT

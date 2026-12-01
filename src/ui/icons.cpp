@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <initializer_list>
 
-#include "palm3x_fonts.h"
+#include "fonts.h"
 
 namespace ui {
 

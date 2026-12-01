@@ -16,7 +16,7 @@ simulator's `ui-calc` case in `dist/sim/mono/` and `dist/sim/gray4/`.
 |---|---|---|
 | The arithmetic | `src/ui/calc.h`, `calc.cpp` | `Calc`: the keys, chaining, repeat =, %, the memory, Error, rounding to 12 digits, the display's number, the tape, the saved state. No drawing. |
 | The screen | `src/ui/app_calc.cpp` | The display and keypad, upright and turned, the docked keyboard's keys, Recent Calculations, where Calc was left (`as-calc`). |
-| Fonts | `src/ui/palm3x_fonts.h` ([fonts.md](fonts.md)) | Large Bold for the keys (Bold on a key too narrow), Digits Medium for the display, Standard for Recent Calculations. Until 2026-12-01, cuts of Inter. |
+| Fonts | `src/ui/fonts.h` ([fonts.md](fonts.md)) | Large Bold for the keys (Bold on a key too narrow), Digits Medium for the display, Standard for Recent Calculations. Until 2026-12-01, cuts of Inter. |
 | Tests | `test/host/test_ui_calc.h` (part of `test_ui.cpp`), `sim/scenarios/ui-calc.txt` | |
 
 ## What it does

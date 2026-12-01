@@ -1,12 +1,12 @@
-// Host tests for the Palm-like 3x fonts' compiler (tools/palm3x/fontc.cpp):
-// it reads a good grid file, packs a glyph to its ink, and refuses every
-// kind of malformed grid with the line it is on. The fonts' own glyph rules
-// (heights, baselines, widths) are checked on the compiled fonts in
-// test_ui.cpp (test_text_and_fonts).
+// Host tests for the pixel fonts' compiler (tools/fonts/fontc.cpp): it
+// reads a good grid file, packs a glyph to its ink, emits a set's fonts in
+// their namespace, and refuses every kind of malformed grid with the line it
+// is on. The fonts' own glyph rules (heights, baselines, widths) are checked
+// on every family's compiled fonts in test_ui.cpp (test_text_and_fonts).
 //
 // Build and run: scripts/host_test.sh
-#define PALM3X_FONTC_NO_MAIN
-#include "../../tools/palm3x/fontc.cpp"
+#define FONTC_NO_MAIN
+#include "../../tools/fonts/fontc.cpp"
 
 #include <cstdio>
 #include <string>
@@ -45,31 +45,50 @@ std::string replace(std::string s, const std::string& from, const std::string& t
 
 // Parses `text`; true when it fails with an error naming `lineNo`.
 bool failsAt(const std::string& text, int lineNo) {
-  palm3x::ParsedFont f;
+  fontc::ParsedFont f;
   std::string error;
-  if (palm3x::parseFont(text, f, error)) return false;
+  if (fontc::parseFont(text, f, error)) return false;
   return error.rfind("line " + std::to_string(lineNo) + ":", 0) == 0;
 }
 
 void test_good() {
-  palm3x::ParsedFont f;
+  fontc::ParsedFont f;
   std::string error;
-  CHECK(palm3x::parseFont(kGood, f, error));
+  CHECK(fontc::parseFont(kGood, f, error));
   CHECK(error.empty());
   CHECK(f.name == "Tiny" && f.line == 4 && f.ascent == 3 && f.descent == 1 && f.fallback == 0xFFFD);
   CHECK(f.glyphs.size() == 2 && f.glyphs[0].codepoint == 'l' && f.glyphs[0].width == 3);
   // "l": one column of three rows on the baseline, one bit each.
-  const palm3x::Packed p = palm3x::pack(f, f.glyphs[0]);
+  const fontc::Packed p = fontc::pack(f, f.glyphs[0]);
   CHECK(p.left == 0 && p.top == -3 && p.w == 1 && p.h == 3);
   CHECK(p.bits.size() == 1 && p.bits[0] == 0xE0);
   // The box: 2 x 2 from row 1, packed with no padding between rows.
-  const palm3x::Packed b = palm3x::pack(f, f.glyphs[1]);
+  const fontc::Packed b = fontc::pack(f, f.glyphs[1]);
   CHECK(b.left == 0 && b.top == -2 && b.w == 2 && b.h == 2 && b.bits.size() == 1 && b.bits[0] == 0xF0);
-  // The C++ names the font and points its fallback at the box.
-  const std::vector<palm3x::ParsedFont> fonts = {f};
-  const std::string src = palm3x::emitSource(fonts);
+  // The C++ names the font in its set's namespace and points its fallback
+  // at the box.
+  const std::vector<fontc::ParsedFont> fonts = {f};
+  const fontc::FontSet set = {"tiny", "tiny", "A tiny family.", {{"standard", "kStandard"}}};
+  const std::string src = fontc::emitSource(set, fonts);
   CHECK(src.find("{0x006c, 0, 1, 3, 0, -3, 192}") != std::string::npos);
   CHECK(src.find("&kStandardGlyphs[1]}") != std::string::npos);
+  CHECK(src.find("namespace ui::fonts::tiny {") != std::string::npos);
+  const std::string h = fontc::emitHeader({set}, {fonts});
+  CHECK(h.find("namespace ui::fonts::tiny {\n\nextern const Font kStandard;  // Tiny: 4 px line") != std::string::npos);
+  // A set with no namespace of its own goes in ui::fonts.
+  const fontc::FontSet shared = {"tiny", "", "Shared.", {{"standard", "kTiny"}}};
+  CHECK(fontc::emitSource(shared, fonts).find("namespace ui::fonts {") != std::string::npos);
+  // The sets: every family has the same four styles, and the digits are
+  // one set of their own.
+  const std::vector<fontc::FontSet>& sets = fontc::fontSets();
+  int families = 0;
+  for (const fontc::FontSet& fs : sets) {
+    if (fs.ns[0] == 0) continue;
+    ++families;
+    CHECK(fs.files.size() == 4 && std::string(fs.files[0].stem) == "standard" &&
+          std::string(fs.files[3].cppName) == "kLargeBold");
+  }
+  CHECK(families == 2);
 }
 
 void test_malformed() {
@@ -94,9 +113,9 @@ void test_malformed() {
   // No fallback glyph in the font.
   CHECK(failsAt(replace(g, "fallback: U+FFFD", "fallback: U+0041"), 20));
   // No glyphs at all.
-  palm3x::ParsedFont f;
+  fontc::ParsedFont f;
   std::string error;
-  CHECK(!palm3x::parseFont("font: Tiny\nline: 4\n", f, error) && !error.empty());
+  CHECK(!fontc::parseFont("font: Tiny\nline: 4\n", f, error) && !error.empty());
 }
 
 }  // namespace

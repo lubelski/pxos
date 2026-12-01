@@ -366,6 +366,7 @@ right-button: Page down
 bar-slot-1: Menu
 ...
 bottom-button: Home
+system-font: Classic
 label-spacing: Normal
 keyboard-layout: QWERTY
 lowercase-letters: Off
@@ -397,7 +398,10 @@ the snapshot's state hash, a change of an app's preferences alone is
 enough for a new snapshot.
 
 The clock is not in it: restoring settings never sets the clock back. A
-restored orientation turns the screen as choosing it in Preferences does.
+restored orientation turns the screen as choosing it in Preferences does,
+and a restored system font draws every screen in it at once. A file from
+before the system font (2026-12-01) has no `system-font` line, and Restore
+leaves the family as it is.
 
 **snapshot.txt** says what the snapshot holds, and is written only after
 every other file has been written and read back right:

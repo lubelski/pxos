@@ -1,6 +1,6 @@
-// The UI's bitmap fonts: the Palm-like 3x pixel fonts every screen draws
-// in (palm3x_fonts.h, docs/fonts.md), compiled from the grids in
-// fonts/palm3x/ by tools/palm3x/fontc.cpp. 1 bit a pixel. Pure C++.
+// The UI's bitmap fonts: the pixel fonts every screen draws in (fonts.h,
+// docs/fonts.md), compiled from the grids in fonts/ by tools/fonts/fontc.cpp
+// into font_data.h. 1 bit a pixel. Pure C++.
 #pragma once
 
 #include <cstdint>

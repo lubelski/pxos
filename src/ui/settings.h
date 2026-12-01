@@ -73,12 +73,21 @@ void formatAutoSleep(int minutes, char* out, size_t len);  // "2 minutes", "Neve
 // read only to check them, so a record from either side loads.
 enum class LabelSpacing : uint8_t { Normal, Wide };  // Wide: 1 px more between letters
 
-// The Text panel's rows, in order. Each is one field of LabelStyle.
-enum class TextOption : uint8_t { Spacing };
-constexpr int kTextOptionCount = 1;
-const char* textOptionLabel(TextOption o);               // "Spacing:"
+// The system font, Preferences > Text > System font: the family of pixel
+// fonts every screen's text is drawn in (fonts.h, docs/fonts.md). Each
+// family has the four styles, Standard, Bold, Large and Large Bold. The
+// values are stored, so a new family goes at the end.
+enum class FontFamily : uint8_t { Classic, Thin };
+constexpr int kFontFamilyCount = 2;
+const char* fontFamilyName(FontFamily f);  // "Classic", "Thin"
+
+// The Text panel's rows, in order: the system font, then the launcher
+// labels' spacing (LabelStyle).
+enum class TextOption : uint8_t { SystemFont, Spacing };
+constexpr int kTextOptionCount = 2;
+const char* textOptionLabel(TextOption o);               // "System font:", "Spacing:"
 int textOptionChoiceCount(TextOption o);
-const char* const* textOptionChoiceNames(TextOption o);  // {"Normal", "Wide"}
+const char* const* textOptionChoiceNames(TextOption o);  // {"Classic", "Thin"}, {"Normal", "Wide"}
 const char* textOptionChoiceName(TextOption o, int i);   // "Wide"
 
 struct LabelStyle {
@@ -86,8 +95,6 @@ struct LabelStyle {
 
   // v0.1's labels: normal spacing.
   static LabelStyle defaults();
-  int get(TextOption o) const;
-  void set(TextOption o, int choice);  // choice < textOptionChoiceCount(o)
   bool operator==(const LabelStyle& o) const;
   bool operator!=(const LabelStyle& o) const { return !(*this == o); }
 };
@@ -131,6 +138,8 @@ struct Settings {
   bool lightOn;
   uint8_t lightBrightness;
   uint8_t lightWarmth;
+  // Preferences > Text > System font. Classic by default.
+  FontFamily fontFamily;
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
@@ -138,6 +147,13 @@ struct Settings {
   static void defaultButtons(ButtonAction out[kControlCount]);
   bool operator==(const Settings& o) const;
 };
+
+// The Text panel's choice for row `o` in `s`, and setting it (choice <
+// textOptionChoiceCount(o)).
+int textOptionValue(const Settings& s, TextOption o);
+void setTextOption(Settings& s, TextOption o, int choice);
+// The Text panel's Default: Classic, normal spacing.
+void setTextDefaults(Settings& s);
 
 // Any control may take any action, and two controls may share one. The one
 // rule: Home stays on at least one control the device has, so there is
@@ -163,6 +179,8 @@ bool hasHome(const ButtonAction buttons[kControlCount], int barSlots);
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 8 adds one byte at the end: the system font (0 Classic, 1 Thin).
+// Older records load with Classic, the only font they knew.
 // Version 7 adds three bytes at the end: the light on (1) or off (0), its
 // brightness and its warmth (0 to 4), and allows Light. Older records load
 // with the light off, at the middle steps.
@@ -195,7 +213,8 @@ constexpr size_t kSettingsBytesV3 = 4 + 1 + 8 + 1 + 8 + kLabelStyleBytes + 4;
 constexpr size_t kSettingsBytesV4 = kSettingsBytesV3 + 1;
 constexpr size_t kSettingsBytesV5 = 4 + 1 + 8 + 1 + kControlCount + kLabelStyleBytes + 1 + 1 + 1 + 4;
 constexpr size_t kSettingsBytesV6 = kSettingsBytesV5 + 2;
-constexpr size_t kSettingsBytes = kSettingsBytesV6 + 3;
+constexpr size_t kSettingsBytesV7 = kSettingsBytesV6 + 3;
+constexpr size_t kSettingsBytes = kSettingsBytesV7 + 1;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
@@ -208,6 +227,7 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //   bar-slots: 5
 //   left-button: Page up  (then right-button, bar-slot-1 to bar-slot-6,
 //                          bottom-button)
+//   system-font: Classic
 //   label-spacing: Normal (label-size, label-weight and label-rendering until
 //                          2026-12-01: skipped when read)
 //   keyboard-layout: QWERTY

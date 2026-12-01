@@ -155,7 +155,7 @@ for mode in mono gray4; do
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Timer memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-index prefs-general set-time prefs-text text-spacing-popup \
-              prefs-text-edited launcher-labels-wide \
+              prefs-text-edited launcher-labels-wide text-system-font-popup \
               button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \
               memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new \
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
@@ -167,6 +167,12 @@ for mode in mono gray4; do
   done
   # After Default, the launcher is v0.1's, byte for byte.
   same "$mode/text-default-launcher.png" "ui-$mode-launcher-page1.png"
+  # The Text panel in Thin, and the launcher in Thin, are the host tests'
+  # (the Text panel's and the run in Thin's); Default brings back Classic's
+  # panel.
+  same "$mode/prefs-text-thin.png" "ui-$mode-prefs-text-other-font.png"
+  same "$mode/launcher-thin.png" "thin/ui-$mode-launcher-page1.png"
+  same "$mode/text-default-classic.png" "ui-$mode-prefs-text.png"
   # Full refresh redraws the screen as it was.
   same "$mode/memo-bar-full-refresh-after.png" "ui-$mode-memo-bar-full-refresh.png"
   # Turned, the simulator saves the screen as the reader holds it, 800 x 480,
@@ -267,7 +273,7 @@ count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=16 async_refres
 count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
 count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=12 async_refreshes=14$' 1
 count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
-count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=8 async_refreshes=11$' 1
+count mono/ui-text.err 'quit full_refreshes=4 fast_refreshes=15 async_refreshes=19$' 1
 count mono/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
 count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1
 count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1
@@ -288,22 +294,22 @@ count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="
 # The launcher's category is written at each change: four Home steps and
 # the picker's Main.
 count mono/ui-launcher.log '^ui: app state written app=launcher key=as-launcher bytes=14 ok=1$' 5
-# Three settings changes saved in ui-prefs, two in ui-text (Spacing,
-# Default), five in ui-buttons, four in ui-up-centered, nothing
+# Three settings changes saved in ui-prefs, four in ui-text (Spacing,
+# Default, System font, Default), five in ui-buttons, four in ui-up-centered, nothing
 # elsewhere. The refused change to the last Home saves nothing.
-count mono/ui-prefs.log '^ui: settings saved bytes=39 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=39 ok=1$' 2
-count mono/ui-buttons.log '^ui: settings saved bytes=39 ok=1$' 5
-count mono/ui-up-centered.log '^ui: settings saved bytes=39 ok=1$' 4
-count mono/ui-keyboard-options.log '^ui: settings saved bytes=39 ok=1$' 1
+count mono/ui-prefs.log '^ui: settings saved bytes=40 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=40 ok=1$' 4
+count mono/ui-buttons.log '^ui: settings saved bytes=40 ok=1$' 5
+count mono/ui-up-centered.log '^ui: settings saved bytes=40 ok=1$' 4
+count mono/ui-keyboard-options.log '^ui: settings saved bytes=40 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
 count mono/ui-buttons.log '^ui: buttons keep_home control=8$' 1
 # Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
-count mono/ui-bar-slots.log '^ui: settings saved bytes=39 ok=1$' 3
+count mono/ui-bar-slots.log '^ui: settings saved bytes=40 ok=1$' 3
 # Full refresh on slot 3 and the left button: two changes saved, and one
 # line for each time it was asked for.
-count mono/ui-full-refresh.log '^ui: settings saved bytes=39 ok=1$' 2
+count mono/ui-full-refresh.log '^ui: settings saved bytes=40 ok=1$' 2
 count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # Scroll on slot 6: every contact that starts on it is logged, flick or
 # not; a short flick down and a flick up page, a tap on the upper half is
@@ -452,7 +458,7 @@ count mono/ui-auto-sleep.log '^ui: sleep ' 1
 # The picker's 1 minute is acted on, and Never holds through 11 minutes.
 count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
 count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
-count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=39 ok=1$' 2
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=40 ok=1$' 2
 # Charging holds auto-sleep off.
 runin charging x4sim ui-auto-sleep-charging --charging
 count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1

@@ -19,7 +19,7 @@
 #include "../../src/store/collection.h"
 #include "../../src/store/files.h"
 #include "../../src/ui/app.h"
-#include "../../src/ui/palm3x_fonts.h"
+#include "../../src/ui/fonts.h"
 #include "fake_card.h"
 #include "portrait_png.h"
 
@@ -39,6 +39,16 @@ std::string outDir;
       std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); \
     }                                                                               \
   } while (0)
+
+// The system font the tests run in: Classic, or the family named with
+// --family (scripts/host_test.sh runs them in each). Every App a test
+// builds from the defaults starts in it.
+FontFamily testFamily = FontFamily::Classic;
+Settings testDefaults() {
+  Settings s = Settings::defaults();
+  s.fontFamily = testFamily;
+  return s;
+}
 
 constexpr int kWidthBytes = probe::kPanelW / 8;
 constexpr size_t kFrameBytes = static_cast<size_t>(kWidthBytes) * probe::kPanelH;
@@ -222,7 +232,7 @@ void test_settings_format() {
   setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Down);
   s.buttons[0] = ButtonAction::Nothing;
   CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
-  CHECK(kSettingsBytes == 39);
+  CHECK(kSettingsBytesV7 == 39 && kSettingsBytes == 40);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -251,7 +261,7 @@ void test_settings_format() {
   CHECK(d.labels == LabelStyle::defaults() && d.labels.spacing == LabelSpacing::Normal);
   s.labels = {LabelSpacing::Wide};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 7);
+  CHECK(bytes[4] == 8);
   CHECK(bytes[kLabelByte] == 2 && bytes[kLabelByte + 1] == 0 && bytes[kLabelByte + 2] == 1 &&
         bytes[kLabelByte + 3] == 0);
   back = d;
@@ -316,15 +326,15 @@ void test_settings_format() {
     f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 7 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 8 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 9);
-    CHECK(fb[kSettingsBytes - 9] == 2 && fb[kSettingsBytes - 8] == 2);
+    CHECK(fb[kSettingsBytes - 10] == 2 && fb[kSettingsBytes - 9] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
     for (const auto& [at, value] :
          {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
-          {kSettingsBytes - 9, 3}, {kSettingsBytes - 8, 3}, {kSettingsBytes - 8, 0}}) {
+          {kSettingsBytes - 10, 3}, {kSettingsBytes - 9, 3}, {kSettingsBytes - 9, 0}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -335,8 +345,8 @@ void test_settings_format() {
       CHECK(out == d);
     }
   }
-  // The light: on, brightness and warmth, the last three bytes. Each out
-  // of range is rejected.
+  // The light: on, brightness and warmth, the three bytes before the
+  // system font's. Each out of range is rejected.
   {
     Settings f = s;
     f.lightOn = true;
@@ -345,12 +355,12 @@ void test_settings_format() {
     f.buttons[static_cast<int>(Control::BarSlot6)] = A::Light;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 7] == 1 && fb[kSettingsBytes - 6] == 4 && fb[kSettingsBytes - 5] == 0);
+    CHECK(fb[kSettingsBytes - 8] == 1 && fb[kSettingsBytes - 7] == 4 && fb[kSettingsBytes - 6] == 0);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 10);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     for (const auto& [at, value] :
-         {std::pair<size_t, uint8_t>{kSettingsBytes - 7, 2}, {kSettingsBytes - 6, 5}, {kSettingsBytes - 5, 5}}) {
+         {std::pair<size_t, uint8_t>{kSettingsBytes - 8, 2}, {kSettingsBytes - 7, 5}, {kSettingsBytes - 6, 5}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -383,6 +393,50 @@ void test_settings_format() {
     Settings applied = d;
     CHECK(applySettingsText(text.data(), text.size(), applied));
     CHECK(applied.lightOn && applied.lightBrightness == 4 && applied.lightWarmth == 0);
+  }
+  // The system font: the last byte, Classic by default. A family past
+  // the last is rejected. Format 7 (39 bytes) is format 8 without it, and
+  // loads Classic, the only font it knew.
+  {
+    CHECK(d.fontFamily == FontFamily::Classic);
+    Settings f = s;
+    f.fontFamily = FontFamily::Thin;
+    uint8_t fb[kSettingsBytes];
+    encodeSettings(f, fb);
+    CHECK(fb[kSettingsBytes - 5] == 1);
+    back = d;
+    CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
+    uint8_t bad[kSettingsBytes];
+    std::memcpy(bad, fb, sizeof(bad));
+    bad[kSettingsBytes - 5] = kFontFamilyCount;
+    const uint32_t cb = crc32(bad, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
+    out = d;
+    CHECK(!decodeSettings(bad, sizeof(bad), out) && out == d);
+    uint8_t v7[kSettingsBytesV7];
+    std::memcpy(v7, fb, kSettingsBytesV7 - 4);
+    v7[4] = 7;
+    const uint32_t c = crc32(v7, kSettingsBytesV7 - 4);
+    for (int b = 0; b < 4; ++b) v7[kSettingsBytesV7 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    back = d;
+    back.fontFamily = FontFamily::Thin;
+    CHECK(decodeSettings(v7, sizeof(v7), back));
+    Settings want = f;
+    want.fontFamily = FontFamily::Classic;
+    CHECK(back == want);
+    // A version 7 record of 40 bytes, or a version 8 one of 39, is refused.
+    uint8_t v7long[kSettingsBytes];
+    std::memcpy(v7long, fb, sizeof(v7long));
+    v7long[4] = 7;
+    const uint32_t c2 = crc32(v7long, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) v7long[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
+    CHECK(!decodeSettings(v7long, sizeof(v7long), back));
+    v7[4] = 8;
+    const uint32_t c3 = crc32(v7, kSettingsBytesV7 - 4);
+    for (int b = 0; b < 4; ++b) v7[kSettingsBytesV7 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
+    CHECK(!decodeSettings(v7, sizeof(v7), back));
+    CHECK(std::strcmp(fontFamilyName(FontFamily::Classic), "Classic") == 0);
+    CHECK(std::strcmp(fontFamilyName(FontFamily::Thin), "Thin") == 0);
   }
   // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
   // upright, turning to Right edge up. It knew Full refresh, not Rotation.
@@ -628,7 +682,7 @@ void test_home_rule() {
 void test_bar_slots_rule() {
   using A = ButtonAction;
   using R = SetResult;
-  Settings s = Settings::defaults();
+  Settings s = testDefaults();
   CHECK(controlShown(Control::BarSlot5, 5) && !controlShown(Control::BarSlot6, 5));
   CHECK(!controlShown(Control::BarSlot5, 4) && controlShown(Control::BarSlot6, 6));
   CHECK(controlShown(Control::LeftButton, 4) && controlShown(Control::BottomButton, 4));
@@ -718,15 +772,15 @@ constexpr int kRigBattery = 87;
 struct Rig {
   uint32_t t = 1000;
   App app;
-  Rig() : app(Settings::defaults(), 1000, collect) { begin(); }
+  Rig() : app(testDefaults(), 1000, collect) { begin(); }
   explicit Rig(const Settings& s) : app(s, 1000, collect) { begin(); }
   explicit Rig(TestStore* store)
-      : app(Settings::defaults(), 1000, collect, "sim", &store->memos, nullptr, nullptr, &store->tasks,
+      : app(testDefaults(), 1000, collect, "sim", &store->memos, nullptr, nullptr, &store->tasks,
             &store->categories) {
     begin();
   }
   Rig(TestStore* store, Storage* storage)
-      : app(Settings::defaults(), 1000, collect, "sim", store ? &store->memos : nullptr, storage, nullptr,
+      : app(testDefaults(), 1000, collect, "sim", store ? &store->memos : nullptr, storage, nullptr,
             store ? &store->tasks : nullptr, store ? &store->categories : nullptr) {
     begin();
   }
@@ -867,9 +921,9 @@ void test_launcher_paging_and_open() {
 
   // The firmware's build id sits after the battery. A long one is cut
   // with an ellipsis to end 12 px before the category picker.
-  const App withId(Settings::defaults(), 1000, collect, "b58 0dde9f2+");
+  const App withId(testDefaults(), 1000, collect, "b58 0dde9f2+");
   renderBoth(withId, 1000, "launcher-build-id");
-  const App longId(Settings::defaults(), 1000, collect, "b123456 0dde9f2+ dirty");
+  const App longId(testDefaults(), 1000, collect, "b123456 0dde9f2+ dirty");
   Screen sc;
   Surface s = sc.surface(RenderMode::Mono);
   longId.draw(s, 1000);
@@ -1149,7 +1203,7 @@ void test_device_bar_up_centered() {
 // "Nothing" leaves a slot blank, ignoring taps, and may sit in more than one.
 void test_device_bar_nothing() {
   using A = ButtonAction;
-  Settings s = Settings::defaults();
+  Settings s = testDefaults();
   setControlAction(s.buttons, kDefaultBarSlots, Control::BarSlot2, A::Nothing);
   setControlAction(s.buttons, kDefaultBarSlots, Control::BarSlot3, A::Nothing);
   Rig r(s);
@@ -1222,7 +1276,7 @@ store::Env backupsEnv() {
 // The settings a snapshot holds: the App's, as the firmware's are.
 const App* settingsApp = nullptr;
 std::string appSettingsText() {
-  return settingsApp ? settingsApp->settingsFileText() : settingsText(Settings::defaults());
+  return settingsApp ? settingsApp->settingsFileText() : settingsText(testDefaults());
 }
 
 struct TestStorage : Storage {
@@ -1409,7 +1463,7 @@ void test_prefs_restart() {
 void test_storage_unreadable() {
   TestStorage st(fake_card::Mode::Fat32, nullptr, true);
   logLines.clear();
-  App app(Settings::defaults(), 1000, collect, "sim", nullptr, &st);
+  App app(testDefaults(), 1000, collect, "sim", nullptr, &st);
   app.setBattery(kRigBattery, false);
   CHECK(logged("ui: alert open title=\"Storage\""));
   char b[96];
@@ -1429,7 +1483,7 @@ void test_storage_unreadable() {
   // A readable partition opens no alert.
   TestStorage ok(fake_card::Mode::Fat32, nullptr);
   logLines.clear();
-  App fine(Settings::defaults(), 1000, collect, "sim", nullptr, &ok);
+  App fine(testDefaults(), 1000, collect, "sim", nullptr, &ok);
   CHECK(!logged("ui: alert open"));
 }
 
@@ -1620,19 +1674,61 @@ void test_prefs_text() {
   CHECK(r.at("screen=prefs:text page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "prefs-text");
 
-  // Spacing, the panel's one row (top 96): its popup opens with Normal
-  // over the row; Wide is the next item down.
+  // System font, the first row (top 96): its popup lists the families
+  // with the one in use over the row.
+  const FontFamily other = testFamily == FontFamily::Classic ? FontFamily::Thin : FontFamily::Classic;
+  const int otherY = 108 + 60 * (static_cast<int>(other) - static_cast<int>(testFamily));
+  CHECK(fonts::familyInUse() == testFamily);
+  Screen before;
+  Surface sbefore = before.surface(RenderMode::Mono);
+  r.app.draw(sbefore, r.t);
   CHECK(r.tap(320, 108) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=text control=0"));
+  renderBoth(r.app, r.t, "text-system-font-popup");
+  // Choosing another family draws every screen in it at once: this panel
+  // and its preview change as the popup closes, and it is stored.
+  CHECK(r.tap(320, otherY) == Refresh::Fast);
+  CHECK(logged((std::string("ui: popup choose=\"") + fontFamilyName(other) + "\"").c_str()));
+  CHECK(logged((std::string("ui: system font family=") + fontFamilyName(other) + " why=preferences").c_str()));
+  CHECK(r.app.settings().fontFamily == other && fonts::familyInUse() == other);
+  CHECK(fonts::kStandard.glyphs == fonts::family(other).standard->glyphs);
+  CHECK(fonts::kLargeBold.glyphs == fonts::family(other).largeBold->glyphs);
+  CHECK(r.app.takeSettingsChanged());
+  Screen after;
+  Surface safter = after.surface(RenderMode::Mono);
+  r.app.draw(safter, r.t);
+  CHECK(before.px != after.px);
+  renderBoth(r.app, r.t, "prefs-text-other-font");
+  // Choosing it again changes nothing.
+  CHECK(r.tap(320, 108) == Refresh::Fast);
+  CHECK(r.tap(320, 108) != Refresh::None);
+  CHECK(!r.app.takeSettingsChanged());
+  // An App started from settings that hold a family draws in it.
+  {
+    Settings held = testDefaults();
+    held.fontFamily = other;
+    Rig again(held);
+    CHECK(fonts::familyInUse() == other);
+  }
+  // Back to the family the tests run in.
+  CHECK(r.tap(320, 108) == Refresh::Fast);
+  CHECK(r.tap(320, 108 + 60 * (static_cast<int>(testFamily) - static_cast<int>(other))) == Refresh::Fast);
+  CHECK(fonts::familyInUse() == testFamily && r.app.settings().fontFamily == testFamily);
+  CHECK(r.app.takeSettingsChanged());
+
+  // Spacing, the second row (top 178): its popup opens with Normal over
+  // the row; Wide is the next item down.
+  CHECK(r.tap(320, 190) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=text control=1"));
   renderBoth(r.app, r.t, "text-spacing-popup");
-  CHECK(r.tap(320, 108 + 60) == Refresh::Fast);
+  CHECK(r.tap(320, 190 + 60) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"Wide\""));
   const LabelStyle want = {LabelSpacing::Wide};
   CHECK(r.app.settings().labels == want);
   CHECK(r.app.takeSettingsChanged());
   // Choosing the current value again changes nothing.
-  CHECK(r.tap(320, 108) == Refresh::Fast);
-  CHECK(r.tap(320, 108) != Refresh::None);
+  CHECK(r.tap(320, 190) == Refresh::Fast);
+  CHECK(r.tap(320, 190) != Refresh::None);
   CHECK(!r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "prefs-text-edited");
 
@@ -1647,15 +1743,24 @@ void test_prefs_text() {
   plain.app.draw(sb, plain.t);
   CHECK(a.px != b.px);
 
-  // Default restores v0.1's labels; again, it changes nothing.
+  // Default restores Classic and v0.1's labels; again, it changes nothing.
   r.tap(kCell(3), kRow(0));
   r.after();
   r.panel("Text");
-  CHECK(r.tap(237, 676) == Refresh::Fast);
+  if (testFamily != FontFamily::Classic) {
+    CHECK(r.tap(237, 676) == Refresh::Fast);
+    CHECK(logged("ui: system font family=Classic why=default"));
+    CHECK(fonts::familyInUse() == FontFamily::Classic);
+  } else {
+    CHECK(r.tap(237, 676) == Refresh::Fast);
+    CHECK(!logged("why=default"));
+  }
   CHECK(logged("ui: text default changed=1"));
   CHECK(r.app.settings().labels == LabelStyle::defaults());
+  CHECK(r.app.settings().fontFamily == FontFamily::Classic);
   CHECK(r.app.takeSettingsChanged());
   CHECK(r.tap(237, 676) == Refresh::None);
+  fonts::useFamily(testFamily);
 
   // The Panel menu switches panels too, in the index's order: General,
   // Light, Storage, Buttons, Keyboard, Text.
@@ -1668,18 +1773,34 @@ void test_prefs_text() {
   CHECK(r.at("screen=prefs:text"));
 }
 
-// The Palm-like 3x fonts (docs/fonts.md): the six, their names in the
-// specimen, and what each must hold.
+// The pixel fonts (docs/fonts.md): every family's four text styles and the
+// display digits, their names in the specimen, and what each must hold.
 struct NamedFont {
   const Font* font;
   const char* name;
   bool text;  // one of the four text styles, with every glyph
 };
-const NamedFont kPalmFonts[] = {
-    {&fonts::kStandard, "Standard", true},          {&fonts::kBold, "Bold", true},
-    {&fonts::kLarge, "Large", true},                {&fonts::kLargeBold, "Large Bold", true},
-    {&fonts::kDigitsMedium, "Digits Medium", false}, {&fonts::kDigitsLarge, "Digits Large", false},
+std::vector<NamedFont> familyFonts(FontFamily fam) {
+  const fonts::Family& f = fonts::family(fam);
+  return {{f.standard, "Standard", true}, {f.bold, "Bold", true}, {f.large, "Large", true},
+          {f.largeBold, "Large Bold", true}};
+}
+const NamedFont kDigitFonts[] = {
+    {&fonts::kDigitsMedium, "Digits Medium", false},
+    {&fonts::kDigitsLarge, "Digits Large", false},
 };
+std::vector<NamedFont> allFonts() {
+  std::vector<NamedFont> out;
+  for (int k = 0; k < kFontFamilyCount; ++k)
+    for (const NamedFont& n : familyFonts(static_cast<FontFamily>(k))) out.push_back(n);
+  for (const NamedFont& n : kDigitFonts) out.push_back(n);
+  return out;
+}
+// Each family's stems, across, in its regular and its bold styles ("l").
+struct FamilyStems {
+  int regular, bold;
+};
+constexpr FamilyStems kFamilyStems[kFontFamilyCount] = {{3, 5}, {2, 3}};
 
 // A glyph's ink: its bitmap's box, from the baseline (negative up).
 struct Ink {
@@ -1695,7 +1816,7 @@ void test_text_and_fonts() {
   CHECK(Surface::textWidth(fonts::kBold, "") == 0);
   // Every font has its glyphs in code order (findGlyph searches),
   // with the empty box as the fallback.
-  for (const NamedFont& n : kPalmFonts) {
+  for (const NamedFont& n : allFonts()) {
     const Font& f = *n.font;
     CHECK(f.fallback != nullptr && f.fallback->codepoint == 0xFFFD);
     for (int i = 1; i < f.count; ++i) CHECK(f.glyphs[i - 1].codepoint < f.glyphs[i].codepoint);
@@ -1709,55 +1830,89 @@ void test_text_and_fonts() {
       CHECK(g.top >= -f.ascent && g.top + g.h <= f.lineHeight - f.ascent);
     }
   }
-  // The metrics: Palm's system fonts tripled. Standard and Bold: a 33 px
-  // line, the baseline 27 px down, capitals 21 px, x-height 15. Large and
-  // Large Bold: 42 px, 33, 27 and 21.
+  // The metrics, the same in every family so far: Palm's system fonts
+  // tripled. Standard and Bold: a 33 px line, the baseline 27 px down,
+  // capitals 21 px, x-height 15. Large and Large Bold: 42 px, 33, 27 and 21.
   struct Metrics {
-    const Font* f;
     int line, ascent, caps, xheight, descent;
   };
-  const Metrics metrics[] = {{&fonts::kStandard, 33, 27, 21, 15, 6},
-                             {&fonts::kBold, 33, 27, 21, 15, 6},
-                             {&fonts::kLarge, 42, 33, 27, 21, 8},
-                             {&fonts::kLargeBold, 42, 33, 27, 21, 8}};
-  for (const Metrics& m : metrics) {
-    const Font& f = *m.f;
-    CHECK(f.lineHeight == m.line && f.ascent == m.ascent);
-    // Capitals and figures stand on the baseline at the cap height, and
-    // the figures are all one width, so numbers line up.
-    for (const char* c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; *c; ++c) {
-      const Ink k = inkOf(f, static_cast<unsigned char>(*c));
-      CHECK(k.top == -m.caps && k.bottom == 0);
+  const Metrics metrics[] = {{33, 27, 21, 15, 6}, {33, 27, 21, 15, 6}, {42, 33, 27, 21, 8}, {42, 33, 27, 21, 8}};
+  for (int fam = 0; fam < kFontFamilyCount; ++fam) {
+    const std::vector<NamedFont> styles = familyFonts(static_cast<FontFamily>(fam));
+    for (int k = 0; k < 4; ++k) {
+      const Metrics& m = metrics[k];
+      const Font& f = *styles[static_cast<size_t>(k)].font;
+      CHECK(f.lineHeight == m.line && f.ascent == m.ascent);
+      // Every family holds the same characters as Classic, and the same
+      // fallback box.
+      const Font& classic = *familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font;
+      CHECK(f.count == classic.count);
+      for (int i = 0; i < f.count && i < classic.count; ++i) CHECK(f.glyphs[i].codepoint == classic.glyphs[i].codepoint);
+      // Capitals and figures stand on the baseline at the cap height, and
+      // the figures are all one width, so numbers line up.
+      for (const char* c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; *c; ++c) {
+        const Ink ink = inkOf(f, static_cast<unsigned char>(*c));
+        CHECK(ink.top == -m.caps && ink.bottom == 0);
+      }
+      for (const char* c = "0123456789"; *c; ++c)
+        CHECK(findGlyph(f, static_cast<unsigned char>(*c))->advance == findGlyph(f, '0')->advance);
+      for (const char* c = "acemnorsuvwxz"; *c; ++c) {
+        const Ink ink = inkOf(f, static_cast<unsigned char>(*c));
+        CHECK(ink.top == -m.xheight && ink.bottom == 0);
+      }
+      for (const char* c = "bdhkl"; *c; ++c) {
+        const Ink ink = inkOf(f, static_cast<unsigned char>(*c));
+        CHECK(ink.top == -m.caps && ink.bottom == 0);
+      }
+      for (const char* c = "gjpqy"; *c; ++c) CHECK(inkOf(f, static_cast<unsigned char>(*c)).bottom == m.descent);
+      // Stems: Classic's regular styles 3 px across, its bold 5; Thin's 2
+      // and 3 ("l").
+      const Glyph* l = findGlyph(f, 'l');
+      CHECK(l->w == (k % 2 == 1 ? kFamilyStems[fam].bold : kFamilyStems[fam].regular));
+      // The text styles hold printable ASCII, Latin-1 and every other
+      // character the firmware draws.
+      for (uint32_t c = 0x20; c < 0x7F; ++c) CHECK(findGlyph(f, c) != nullptr);
+      for (uint32_t c = 0xA0; c <= 0xFF; ++c) CHECK(findGlyph(f, c) != nullptr);
+      for (uint32_t c : {0x2013u, 0x2014u, 0x2018u, 0x2019u, 0x201Cu, 0x201Du, 0x2022u, 0x2026u, 0x20ACu, 0x2122u,
+                         0x2190u, 0x2191u, 0x2192u, 0x2193u, 0x2212u, 0x25B2u, 0x25BCu})
+        CHECK(findGlyph(f, c) != nullptr);
     }
-    for (const char* c = "0123456789"; *c; ++c)
-      CHECK(findGlyph(f, static_cast<unsigned char>(*c))->advance == findGlyph(f, '0')->advance);
-    for (const char* c = "acemnorsuvwxz"; *c; ++c) {
-      const Ink k = inkOf(f, static_cast<unsigned char>(*c));
-      CHECK(k.top == -m.xheight && k.bottom == 0);
-    }
-    for (const char* c = "bdhkl"; *c; ++c) {
-      const Ink k = inkOf(f, static_cast<unsigned char>(*c));
-      CHECK(k.top == -m.caps && k.bottom == 0);
-    }
-    for (const char* c = "gjpqy"; *c; ++c) CHECK(inkOf(f, static_cast<unsigned char>(*c)).bottom == m.descent);
-    // Stems: Standard and Large 3 px, the bold styles 5 px across ("l").
-    const Glyph* l = findGlyph(f, 'l');
-    CHECK(l->w == (&f == &fonts::kBold || &f == &fonts::kLargeBold ? 5 : 3));
+    // The bold styles are wider by their stems, never narrower.
+    CHECK(Surface::textWidth(*styles[1].font, "Memos") > Surface::textWidth(*styles[0].font, "Memos"));
+    CHECK(Surface::textWidth(*styles[2].font, "Memos") > Surface::textWidth(*styles[0].font, "Memos"));
   }
-  // The bold styles are wider by their stems, never narrower.
-  CHECK(Surface::textWidth(fonts::kBold, "Memos") > Surface::textWidth(fonts::kStandard, "Memos"));
-  CHECK(Surface::textWidth(fonts::kLarge, "Memos") > Surface::textWidth(fonts::kStandard, "Memos"));
+  // Thin is lighter than Classic: less ink in every style, on the same
+  // metrics.
+  for (int k = 0; k < 4; ++k) {
+    auto ink = [](const Font& f) {
+      long n = 0;
+      for (int i = 0; i < f.count; ++i)
+        for (int b = 0; b < f.glyphs[i].w * f.glyphs[i].h; ++b)
+          n += (f.bits[f.glyphs[i].offset + b / 8] >> (7 - b % 8)) & 1;
+      return n;
+    };
+    CHECK(ink(*familyFonts(FontFamily::Thin)[static_cast<size_t>(k)].font) <
+          ink(*familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font));
+  }
+  // The family in use is the tests' (testFamily), and its four styles are
+  // the fonts every screen draws in.
+  CHECK(fonts::familyInUse() == testFamily);
+  CHECK(fonts::kStandard.glyphs == fonts::family(testFamily).standard->glyphs);
+  CHECK(fonts::kBold.glyphs == fonts::family(testFamily).bold->glyphs);
+  CHECK(fonts::kLarge.glyphs == fonts::family(testFamily).large->glyphs);
+  CHECK(fonts::kLargeBold.glyphs == fonts::family(testFamily).largeBold->glyphs);
+  CHECK(fonts::kLarge.lineHeight == fonts::family(testFamily).large->lineHeight);
+  // useFamily rewrites them in place: a pointer held across a change
+  // draws in the new family.
+  {
+    const Font* held = &fonts::kStandard;
+    fonts::useFamily(FontFamily::Thin);
+    CHECK(held->glyphs == fonts::thin::kStandard.glyphs && fonts::familyInUse() == FontFamily::Thin);
+    fonts::useFamily(FontFamily::Classic);
+    CHECK(held->glyphs == fonts::classic::kStandard.glyphs && fonts::familyInUse() == FontFamily::Classic);
+    fonts::useFamily(testFamily);
+  }
 
-  // The text styles hold printable ASCII, Latin-1 and every other
-  // character the firmware draws.
-  for (int i = 0; i < 4; ++i) {
-    const Font& f = *kPalmFonts[i].font;
-    for (uint32_t c = 0x20; c < 0x7F; ++c) CHECK(findGlyph(f, c) != nullptr);
-    for (uint32_t c = 0xA0; c <= 0xFF; ++c) CHECK(findGlyph(f, c) != nullptr);
-    for (uint32_t c : {0x2013u, 0x2014u, 0x2018u, 0x2019u, 0x201Cu, 0x201Du, 0x2022u, 0x2026u, 0x20ACu, 0x2122u,
-                       0x2190u, 0x2191u, 0x2192u, 0x2193u, 0x2212u, 0x25B2u, 0x25BCu})
-      CHECK(findGlyph(f, c) != nullptr);
-  }
   // The display digits: the time's and Calc's characters.
   for (const char* c = "0123456789:.-"; *c; ++c) {
     CHECK(findGlyph(fonts::kDigitsLarge, static_cast<unsigned char>(*c)) != nullptr);
@@ -1779,26 +1934,29 @@ void test_text_and_fonts() {
   CHECK(Surface::textWidth(fonts::kStandard, "Notes", 1) == plain + 4);
   CHECK(Surface::textWidth(fonts::kStandard, "N", 2) == Surface::textWidth(fonts::kStandard, "N"));
 
-  // Drawn as whole pixels: "l" in Standard is a 3 x 21 block on the
-  // baseline, in Mono and Gray4 alike.
+  // Drawn as whole pixels: "l" in Standard is a block of the stem's width
+  // (3 px in Classic, 2 in Thin) and 21 px on the baseline, in Mono and
+  // Gray4 alike.
+  const int stem = kFamilyStems[static_cast<int>(testFamily)].regular;
+  const Glyph* lg = findGlyph(fonts::kStandard, 'l');
   for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
     Screen sc;
     Surface s = sc.surface(m);
     s.clear(kWhite);
-    CHECK(s.text(fonts::kStandard, 10, 100, "l", kBlack) == 16);
+    CHECK(s.text(fonts::kStandard, 10, 100, "l", kBlack) == 10 + lg->advance / 64);
     int ink = 0;
     for (int y = 90; y < 140; ++y)
       for (int x = 5; x < 20; ++x) {
-        const bool in = x >= 10 && x < 13 && y >= 100 + 27 - 21 && y < 100 + 27;
+        const bool in = x >= 10 + lg->left && x < 10 + lg->left + stem && y >= 100 + 27 - 21 && y < 100 + 27;
         CHECK(s.at(x, y) == (in ? kBlack : kWhite));
         ink += s.at(x, y) == kBlack;
       }
-    CHECK(ink == 63);
+    CHECK(ink == stem * 21);
     // A clip cuts a glyph at whole pixels.
     s.clear(kWhite);
     s.setClip({0, 0, 11, 800});
     s.text(fonts::kStandard, 10, 100, "l", kBlack);
-    CHECK(s.at(10, 110) == kBlack && s.at(11, 110) == kWhite);
+    CHECK(s.at(10 + lg->left, 110) == kBlack && (lg->left > 0 || s.at(11, 110) == kWhite));
   }
 
   // The launcher's labels: Standard, a pixel apart with Wide spacing.
@@ -1834,10 +1992,14 @@ void test_text_utf8() {
   CHECK(textSpanWidth(f, mixed, 0, static_cast<int>(mixed.size())) == Surface::textWidth(f, mixed.c_str()));
 }
 
-// Every glyph of every font, 1:1 (ui-mono-font-specimen.png), and each font
-// at 4x (ui-mono-font-specimen-<font>-4x.png), as Mono and Gray4 show them.
+// Every glyph of every font, 1:1, a sheet for each family's four styles
+// (ui-mono-font-specimen-<family>.png) and one for the display digits
+// (ui-mono-font-specimen-digits.png), and each font at 4x
+// (ui-mono-font-specimen-<family>-<font>-4x.png), as Mono and Gray4 show
+// them. Written once, in the run in Classic: they do not depend on the
+// family in use.
 void render_font_specimen() {
-  if (outDir.empty()) return;
+  if (outDir.empty() || testFamily != FontFamily::Classic) return;
   constexpr int kW = 480, kPad = 8, kHeadH = 40, kGap = 2;
   std::vector<uint8_t> scratch(static_cast<size_t>(kScreenW) * kScreenH);
   Surface sc(scratch.data(), RenderMode::Mono);
@@ -1878,42 +2040,51 @@ void render_font_specimen() {
       x += f.glyphs[i].advance / 64 + kGap;
     }
   };
-  int total = 0;
-  for (const NamedFont& n : kPalmFonts) total += kHeadH + static_cast<int>(rowsOf(*n.font).size()) * (n.font->lineHeight + 4);
-  Sheet sheet(kW, total);
-  int y = 0;
-  for (const NamedFont& n : kPalmFonts) {
-    const Font& f = *n.font;
-    sc.clear(kWhite);
-    char head[64];
-    std::snprintf(head, sizeof(head), "%s, %d glyphs", n.name, f.count);
-    sc.text(fonts::kBold, kPad, 4, head, kBlack);
-    sc.fill({0, kHeadH - 3, kW, 2}, kBlack);
-    sheet.blit(sc, 0, 0, kW, kHeadH, 0, y);
-    y += kHeadH;
-    const auto rows = rowsOf(f);
-    // The same rows 4x, a sheet of their own.
-    constexpr int kZ = 4;
-    Sheet zoom(kW * kZ, static_cast<int>(rows.size()) * (f.lineHeight + 4) * kZ);
-    int zy = 0;
-    for (const auto& r : rows) {
-      drawRow(f, r);
-      sheet.blit(sc, 0, 0, kW, f.lineHeight + 4, 0, y);
-      zoom.blitZoom(sc, 0, 0, kW, f.lineHeight + 4, 0, zy, kZ);
-      y += f.lineHeight + 4;
-      zy += (f.lineHeight + 4) * kZ;
+  auto sheetOf = [&](const std::vector<NamedFont>& set, const std::string& name) {
+    int total = 0;
+    for (const NamedFont& n : set) total += kHeadH + static_cast<int>(rowsOf(*n.font).size()) * (n.font->lineHeight + 4);
+    Sheet sheet(kW, total);
+    int y = 0;
+    for (const NamedFont& n : set) {
+      const Font& f = *n.font;
+      sc.clear(kWhite);
+      char head[64];
+      std::snprintf(head, sizeof(head), "%s, %d glyphs", n.name, f.count);
+      sc.text(fonts::kBold, kPad, 4, head, kBlack);
+      sc.fill({0, kHeadH - 3, kW, 2}, kBlack);
+      sheet.blit(sc, 0, 0, kW, kHeadH, 0, y);
+      y += kHeadH;
+      const auto rows = rowsOf(f);
+      // The same rows 4x, a sheet of their own.
+      constexpr int kZ = 4;
+      Sheet zoom(kW * kZ, static_cast<int>(rows.size()) * (f.lineHeight + 4) * kZ);
+      int zy = 0;
+      for (const auto& r : rows) {
+        drawRow(f, r);
+        sheet.blit(sc, 0, 0, kW, f.lineHeight + 4, 0, y);
+        zoom.blitZoom(sc, 0, 0, kW, f.lineHeight + 4, 0, zy, kZ);
+        y += f.lineHeight + 4;
+        zy += (f.lineHeight + 4) * kZ;
+      }
+      std::string slug = n.name;
+      for (char& c : slug) c = c == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      if (slug.rfind(name + "-", 0) == 0) slug.erase(0, name.size() + 1);  // "digits-large", not "digits-digits-large"
+      for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4})
+        CHECK(zoom.writeTo("font-specimen-" + name + "-" + slug + "-4x", m));
     }
-    std::string slug = n.name;
-    for (char& c : slug) c = c == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4})
-      CHECK(zoom.writeTo("font-specimen-" + slug + "-4x", m));
+    CHECK(y == total);
+    for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) CHECK(sheet.writeTo("font-specimen-" + name, m));
+  };
+  for (int k = 0; k < kFontFamilyCount; ++k) {
+    std::string name = fontFamilyName(static_cast<FontFamily>(k));
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    sheetOf(familyFonts(static_cast<FontFamily>(k)), name);
   }
-  CHECK(y == total);
-  for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) CHECK(sheet.writeTo("font-specimen", m));
+  sheetOf({kDigitFonts[0], kDigitFonts[1]}, "digits");
 }
 
 void test_keys_and_remapped_controls() {
-  Settings s = Settings::defaults();
+  Settings s = testDefaults();
   Rig r(s);
   // Right button pages down, Left pages up, on a launcher of two pages.
   r.app.setLauncherApps(longLauncher());
@@ -2684,7 +2855,7 @@ void test_sleep() {
     r.app.sleep(r.t, -1);
     renderBoth(r.app, r.t, "sleep-no-battery");
     // pm, and a long date.
-    Settings s = Settings::defaults();
+    Settings s = testDefaults();
     s.clockSeconds = toSeconds({2027, 9, 22, 23, 58, 0});
     Rig late(s);
     late.app.sleep(late.t, 5);
@@ -3163,7 +3334,7 @@ void test_keyboard_alphabetical() {
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=abc"));
 
   // Show lowercase letters applies to it too; the launcher's jump works.
-  Settings s = Settings::defaults();
+  Settings s = testDefaults();
   s.keyboardLayout = KeyboardLayout::Alphabetical;
   s.showLowercase = true;
   MemoRig l(s);
@@ -3253,12 +3424,12 @@ void test_bar_slots_panel() {
   // Default: five slots and the shipped buttons.
   r.app.takeSettingsChanged();
   CHECK(r.tap(237, 676) == Refresh::Fast);
-  CHECK(r.app.settings() == Settings::defaults());
+  CHECK(r.app.settings() == testDefaults());
 
   // Every action's icon fits a slot of 80 px: nothing white on or beside
   // the line between two slots.
   for (int a = 0; a < kButtonActionCount; ++a) {
-    Settings s = Settings::defaults();
+    Settings s = testDefaults();
     s.barSlots = 6;
     for (int k = 0; k < 6; ++k) s.buttons[static_cast<int>(barSlot(k))] = static_cast<A>(a);
     s.buttons[static_cast<int>(Control::BottomButton)] = A::Home;
@@ -3279,7 +3450,7 @@ void test_bar_slots_panel() {
       CHECK((inside == 0) == (static_cast<A>(a) == A::Nothing));
     }
   }
-  Settings icons = Settings::defaults();
+  Settings icons = testDefaults();
   icons.barSlots = 6;
   const A six[6] = {A::Home, A::Menu, A::Keyboard, A::Time, A::Scroll, A::Down};
   for (int k = 0; k < 6; ++k) icons.buttons[static_cast<int>(barSlot(k))] = six[k];
@@ -3319,7 +3490,7 @@ void test_flick() {
   CHECK(is(classifyFlick(0, 750, -17, 750, 100, kMid), Flick::None, "sideways"));
 
   using A = ButtonAction;
-  Settings s = Settings::defaults();
+  Settings s = testDefaults();
   s.buttons[static_cast<int>(Control::BarSlot3)] = A::Scroll;
 
   // Every contact on the slot in a device log (Scroll in slot 3 of 5,
@@ -3428,7 +3599,7 @@ void test_flick() {
   CHECK(r.app.release(kBarTime, 700, 100, r.t += 100) == Refresh::Fast);
   CHECK(r.at("screen=memo:3/9 page=2/3 overlay=none"));
   // A button set to Scroll does nothing.
-  Settings k = Settings::defaults();
+  Settings k = testDefaults();
   k.buttons[static_cast<int>(Control::LeftButton)] = A::Scroll;
   Rig kr(k);
   CHECK(kr.key(Key::LeftButton) == Refresh::None);
@@ -3442,7 +3613,7 @@ void test_full_refresh() {
   CHECK(std::strcmp(buttonActionName(A::FullRefresh), "Full refresh") == 0);
   CHECK(std::strcmp(controlActionName(Control::LeftButton, A::FullRefresh), "Full refresh") == 0);
   // No control has it by default.
-  const Settings d = Settings::defaults();
+  const Settings d = testDefaults();
   for (int c = 0; c < kControlCount; ++c) CHECK(d.buttons[c] != A::FullRefresh);
 
   Settings s = d;
@@ -3602,7 +3773,7 @@ Refresh tapSeen(Rig& r, int x, int y) {
 }
 
 Settings heldAs(Orientation o) {
-  Settings s = Settings::defaults();
+  Settings s = testDefaults();
   s.orientation = o;
   if (turned(o)) s.lastTurned = o;
   return s;
@@ -3767,7 +3938,7 @@ void test_turned_bar_and_launcher() {
 void test_rotation() {
   using A = ButtonAction;
   using O = Orientation;
-  const Settings d = Settings::defaults();
+  const Settings d = testDefaults();
   CHECK(d.orientation == O::Upright && d.lastTurned == O::RightEdgeUp);
   for (int c = 0; c < kControlCount; ++c) CHECK(d.buttons[c] != A::Rotation);
   CHECK(std::strcmp(buttonActionName(A::Rotation), "Rotation") == 0);
@@ -4021,7 +4192,7 @@ void test_bar_icon_states() {
       {O::RightEdgeDown, O::RightEdgeDown, O::Upright, Turn::Anticlockwise},
   };
   for (const Case& c : cases) {
-    Settings s = Settings::defaults();
+    Settings s = testDefaults();
     s.orientation = c.held;
     s.lastTurned = c.last;
     const App app(s, 1000, collect);
@@ -4033,7 +4204,7 @@ void test_bar_icon_states() {
   // The Rotation action turns the way its icon showed: upright with right
   // edge down last, a clockwise turn to it; then back, anticlockwise.
   {
-    Settings s = Settings::defaults();
+    Settings s = testDefaults();
     s.lastTurned = O::RightEdgeDown;
     s.buttons[static_cast<int>(Control::BarSlot3)] = A::Rotation;
     Rig r(s);
@@ -4197,7 +4368,7 @@ void render_bar_states() {
   const A four[4] = {A::Menu, A::Keyboard, A::Rotation, A::FullRefresh};
   const A six[6] = {A::Menu, A::Keyboard, A::Time, A::Rotation, A::Up, A::Down};
   auto settingsFor = [&](const Bar& b, O held) {
-    Settings s = Settings::defaults();
+    Settings s = testDefaults();
     s.orientation = held;
     s.lastTurned = turned(held) ? held : b.last;
     s.barSlots = static_cast<uint8_t>(b.count);
@@ -4775,7 +4946,7 @@ void test_clock_from_chip() {
   }
   {
     // A chip that does not answer at boot: the time last set, as before.
-    Settings s = Settings::defaults();
+    Settings s = testDefaults();
     s.clockSeconds = toSeconds({2027, 1, 2, 3, 4, 5});
     Rig r(s);
     FakeChip chip(&r.t);
@@ -4865,7 +5036,7 @@ void test_clock_not_set() {
     TestStorage st(fake_card::Mode::Fat32, nullptr, true);
     logLines.clear();
     uint32_t t = 1000;
-    App app(Settings::defaults(), t, collect, "sim", nullptr, &st);
+    App app(testDefaults(), t, collect, "sim", nullptr, &st);
     FakeChip chip(&t);
     chip.state = ChipTime::NotSet;
     app.useClockChip(&chip, t);
@@ -5100,7 +5271,7 @@ void test_light() {
   {
     // The Light action on bar slot 3 and the left button: on, off, each
     // logged, nothing else changes on the launcher.
-    Settings s = Settings::defaults();
+    Settings s = testDefaults();
     s.buttons[static_cast<int>(Control::BarSlot3)] = ButtonAction::Light;
     s.buttons[static_cast<int>(Control::LeftButton)] = ButtonAction::Light;
     Rig r(s);
@@ -5285,14 +5456,14 @@ void test_app_prefs() {
   CHECK(org.find("memos", AppPrefsKind::Unsaved) == 1 && org.find("prefs", AppPrefsKind::Unsaved) == 2);
   CHECK(org.find("prefs") == -1);
   CHECK(appPrefsKey(org.spec(1)) == "as-memos" && appPrefsKey(org.spec(2)) == "as-prefs");
-  const std::string device = settingsText(Settings::defaults());
+  const std::string device = settingsText(testDefaults());
   for (int a = 0; a < org.apps(); ++a) {
     CHECK(appPrefsKey(org.spec(a)).size() <= 15);  // NVS keys
     CHECK(device.find(std::string("\n") + org.spec(a).app + "-") == std::string::npos);
   }
-  Settings applied = Settings::defaults();
+  Settings applied = testDefaults();
   const std::string both = device + appPrefsText(p);
-  CHECK(applySettingsText(both.data(), both.size(), applied) && applied == Settings::defaults());
+  CHECK(applySettingsText(both.data(), both.size(), applied) && applied == testDefaults());
 }
 
 // The memos' first lines in list order.
@@ -5489,6 +5660,42 @@ void setMemoFont(Rig& r, MemoFont f) {
   AppPrefs p = r.app.appPrefs();
   p.set(p.find("memos"), kMemosPrefFont, static_cast<uint32_t>(f));
   r.app.setAppPrefs(p);
+}
+
+// The same memo in each family, side by side, as the device shows it: the
+// third memo in Standard, whole screens (ui-mono-memo-families.png), and
+// its first lines in each of the four styles, a row each
+// (ui-mono-memo-families-styles.png). Written once, in the run in Classic.
+void render_memo_families() {
+  if (outDir.empty() || testFamily != FontFamily::Classic) return;
+  constexpr int kGap = 16, kCropH = 400;
+  const MemoFont styles[] = {MemoFont::Standard, MemoFont::Bold, MemoFont::Large, MemoFont::LargeBold};
+  const int w = kFontFamilyCount * kScreenW + (kFontFamilyCount - 1) * kGap;
+  Sheet whole(w, kScreenH), rows(w, 4 * kCropH + 3 * kGap);
+  whole.fill(0, 0, w, kScreenH, kLight);
+  rows.fill(0, 0, w, 4 * kCropH + 3 * kGap, kLight);
+  for (int k = 0; k < kFontFamilyCount; ++k) {
+    for (int i = 0; i < 4; ++i) {
+      Settings set = testDefaults();
+      set.fontFamily = static_cast<FontFamily>(k);
+      TestStore store;
+      MemoRig r(set, &store, nullptr);
+      CHECK(fonts::familyInUse() == set.fontFamily);
+      setMemoFont(r, styles[i]);
+      r.openMemos();
+      r.tap(200, 64 + 2 * (i < 2 ? 62 : 72) + 20);
+      CHECK(r.at("screen=memo:3/9"));
+      Screen sc;
+      Surface sf = sc.surface(RenderMode::Mono);
+      r.app.draw(sf, r.t);
+      const int x = k * (kScreenW + kGap);
+      if (i == 0) whole.blit(sf, 0, 0, kScreenW, kScreenH, x, 0);
+      rows.blit(sf, 0, 0, kScreenW, kCropH, x, i * (kCropH + kGap));
+    }
+  }
+  fonts::useFamily(testFamily);
+  CHECK(whole.writeTo("memo-families", RenderMode::Mono));
+  CHECK(rows.writeTo("memo-families-styles", RenderMode::Mono));
 }
 
 void test_memo_fonts() {
@@ -5702,7 +5909,7 @@ void test_app_prefs_restore() {
 void test_memos_preferences_turned() {
   // Turning with a picker's list open closes the list and keeps the
   // dialog, centered again, with its choice.
-  Settings rot = Settings::defaults();
+  Settings rot = testDefaults();
   rot.buttons[static_cast<int>(Control::BarSlot3)] = ButtonAction::Rotation;
   Rig t(rot);
   t.tap(kCell(2), kRow(0));
@@ -6410,7 +6617,28 @@ void test_scroll_bar_style() {
 #include "test_ui_launcher.h"
 
 int main(int argc, char** argv) {
-  if (argc > 1) outDir = argv[1];
+  // [--family NAME] [out-dir]: the system font the tests run in, Classic
+  // unless named.
+  int a = 1;
+  if (a + 1 < argc && std::strcmp(argv[a], "--family") == 0) {
+    bool known = false;
+    for (int k = 0; k < kFontFamilyCount; ++k) {
+      std::string name = fontFamilyName(static_cast<FontFamily>(k));
+      for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      if (name == argv[a + 1]) {
+        testFamily = static_cast<FontFamily>(k);
+        known = true;
+      }
+    }
+    if (!known) {
+      std::fprintf(stderr, "unknown family %s\n", argv[a + 1]);
+      return 2;
+    }
+    a += 2;
+  }
+  if (a < argc) outDir = argv[a];
+  fonts::useFamily(testFamily);
+  std::printf("system font: %s\n", fontFamilyName(testFamily));
   test_clock();
   test_settings_format();
   test_home_rule();
@@ -6477,6 +6705,7 @@ int main(int argc, char** argv) {
   test_memos_preferences();
   test_options_menus();
   test_memo_fonts();
+  render_memo_families();
   test_memo_list_orders();
   test_app_prefs_restore();
   test_memos_preferences_turned();

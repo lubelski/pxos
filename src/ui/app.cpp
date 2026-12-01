@@ -6,7 +6,7 @@
 #include <cstring>
 
 #include "app_layout.h"
-#include "palm3x_fonts.h"
+#include "fonts.h"
 #include "../storage/card.h"
 
 namespace ui {
@@ -139,9 +139,9 @@ constexpr int kButtonRowsTop = 80, kButtonRowPitch = 56;
 // ends inside the area.
 constexpr int kButtonsLabelRight = 252;
 constexpr int buttonRowTop(int row) { return kButtonRowsTop + kButtonRowPitch * row; }
-// The Text panel's one row, Spacing (Size, Weight and Rendering went with
-// Inter, 2026-12-01).
-constexpr int kTextRowTop[kTextOptionCount] = {96};
+// The Text panel's rows, System font and Spacing, 82 px apart as the Light
+// panel's (Size, Weight and Rendering went with Inter, 2026-12-01).
+constexpr int kTextRowTop[kTextOptionCount] = {96, 178};
 // The Light panel's rows: Light, Brightness, Warmth, as the Text panel's.
 constexpr int kLightRowTop[3] = {96, 178, 260};
 constexpr const char* kLightRowLabels[3] = {"Light:", "Brightness:", "Warmth:"};
@@ -161,9 +161,9 @@ constexpr int kPrefsDefaultX = 162, kPrefsDefaultW = 150;
 // Done, scrolled when it is taller (above the keyboard, turned).
 constexpr int kPrefsWindowTop = chrome::kTitleH;
 // The Text panel's preview: four launcher cells, as the launcher draws them,
-// centered under a rule, where the panel's second row would be.
-constexpr int kPreviewRuleY = 168;
-constexpr int kPreviewTop = 178;
+// centered under a rule, where the panel's third row would be.
+constexpr int kPreviewRuleY = 250;
+constexpr int kPreviewTop = 260;
 constexpr int kPreviewLeft = (kScreenW - 4 * kCellW) / 2;
 constexpr AppId kPreviewApps[4] = {AppId::Calc, AppId::Clock, AppId::Memos, AppId::Prefs};
 // The Storage panel, in two parts, a page each (rows of a label and a
@@ -538,6 +538,8 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
       book_(store, legacyMemos, log),
       tasks_(tasks),
       cats_(categories, log) {
+  // The system font is the screens' from the first draw.
+  fonts::useFamily(settings_.fontFamily);
   memosPrefs_ = appPrefs_.find(kMemosPrefs.app);
   memosState_ = appPrefs_.find(kMemosState.app, AppPrefsKind::Unsaved);
   prefsState_ = appPrefs_.find(kPrefsState.app, AppPrefsKind::Unsaved);
@@ -847,6 +849,11 @@ void App::shownTime(const DateTime& t, char* out, size_t len) const {
   } else {
     std::snprintf(out, len, "--:--");
   }
+}
+
+void App::useFontFamily(const char* why) {
+  fonts::useFamily(settings_.fontFamily);
+  log("ui: system font family=%s why=%s", fontFamilyName(settings_.fontFamily), why);
 }
 
 void App::logLight(const char* why) const {
@@ -1646,7 +1653,7 @@ int App::popupSelected() const {
     case PopupKind::Button:
       return static_cast<int>(settings_.buttons[popupControl_]);
     case PopupKind::TextOption:
-      return settings_.labels.get(static_cast<TextOption>(popupControl_));
+      return textOptionValue(settings_, static_cast<TextOption>(popupControl_));
     case PopupKind::Lowercase:
       return settings_.showLowercase ? 1 : 0;
     case PopupKind::BarSlots:
@@ -1792,9 +1799,11 @@ Refresh App::popupChosen(int index) {
     }
     case PopupKind::TextOption: {
       const auto o = static_cast<TextOption>(popupControl_);
-      if (settings_.labels.get(o) != index) {
-        settings_.labels.set(o, index);
+      if (textOptionValue(settings_, o) != index) {
+        setTextOption(settings_, o, index);
         settingsChanged_ = true;
+        // A new system font shows at once, on the panel and its preview.
+        if (o == TextOption::SystemFont) useFontFamily("preferences");
       }
       break;
     }
@@ -2167,7 +2176,7 @@ Refresh App::tapPrefs(int x, int y) {
   if (prefsPanel_ == PrefsPanel::Text) {
     for (int o = 0; o < kTextOptionCount; ++o) {
       const auto opt = static_cast<TextOption>(o);
-      const char* value = textOptionChoiceName(opt, settings_.labels.get(opt));
+      const char* value = textOptionChoiceName(opt, textOptionValue(settings_, opt));
       if (chrome::pickerRowRect(kLabelRight, kTextRowTop[o], value).contains(x, y))
         return openPopup(PopupKind::TextOption, o, formAnchor(kLabelRight + 48, kTextRowTop[o]));
     }
@@ -2188,10 +2197,12 @@ Refresh App::tapPrefs(int x, int y) {
 
 Refresh App::prefsDefault() {
   if (prefsPanel_ == PrefsPanel::Text) {
-    const bool changed = settings_.labels != LabelStyle::defaults();
-    settings_.labels = LabelStyle::defaults();
+    const Settings was = settings_;
+    setTextDefaults(settings_);
+    const bool changed = !(settings_ == was);
     settingsChanged_ |= changed;
     log("ui: text default changed=%d", changed ? 1 : 0);
+    if (settings_.fontFamily != was.fontFamily) useFontFamily("default");
     return changed ? Refresh::Fast : Refresh::None;
   }
   ButtonAction d[kControlCount];
@@ -2652,7 +2663,7 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     for (int o = 0; o < kTextOptionCount; ++o) {
       const auto opt = static_cast<TextOption>(o);
       chrome::pickerRow(s, kLabelRight, kTextRowTop[o], textOptionLabel(opt),
-                        textOptionChoiceName(opt, settings_.labels.get(opt)));
+                        textOptionChoiceName(opt, textOptionValue(settings_, opt)));
     }
     s.fill({16, kPreviewRuleY, kScreenW - 32, 2}, kBlack);
     for (int i = 0; i < 4; ++i)
@@ -3156,11 +3167,13 @@ int App::memoCount() const {
 void App::wrapDraft() const {
   // Drawing and hit-testing ask for the lines many times between edits.
   const Font* font = memoType().text;
-  if (wrapValid_ && wrapped_ == draft_ && wrappedWidth_ == textWidth() && wrappedFont_ == font) return;
+  // The font's glyphs, not its address: the address stays when the system
+  // font changes (fonts.h).
+  if (wrapValid_ && wrapped_ == draft_ && wrappedWidth_ == textWidth() && wrappedGlyphs_ == font->glyphs) return;
   wrapText(*font, draft_, textWidth(), lines_);
   wrapped_ = draft_;
   wrappedWidth_ = textWidth();
-  wrappedFont_ = font;
+  wrappedGlyphs_ = font->glyphs;
   wrapValid_ = true;
 }
 
@@ -4204,8 +4217,10 @@ Refresh App::opAlert(const store::Backups& b) {
         // The orientation turns the screen as choosing it does.
         const Orientation held = next.orientation;
         next.orientation = settings_.orientation;
+        const FontFamily family = settings_.fontFamily;
         settings_ = next;
         settingsChanged_ = settingsChanged_ || changed;
+        if (settings_.fontFamily != family) useFontFamily("restore");
         if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
         // Each app's preferences come back with the settings (app_prefs.h).
         AppPrefs prefs = appPrefs_;

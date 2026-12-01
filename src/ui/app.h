@@ -396,6 +396,8 @@ class App {
   Refresh closeOverlay(const char* why);
   // Logs the light's settings after a change ("ui: light set").
   void logLight(const char* why) const;
+  // Draws the screens in settings_.fontFamily from now on, and logs it.
+  void useFontFamily(const char* why);
   // The refresh for an overlay closing: fast, or full on every
   // kFullRefreshEveryNthClose-th close.
   Refresh closeRefresh();
@@ -987,7 +989,7 @@ class App {
   mutable std::vector<TextLine> lines_;  // draft_ wrapped, by wrapDraft()
   mutable std::string wrapped_;          // the text lines_ was wrapped from
   mutable int wrappedWidth_ = 0;         // and the width it was wrapped to
-  mutable const Font* wrappedFont_ = nullptr;  // and the font
+  mutable const Glyph* wrappedGlyphs_ = nullptr;  // and the font's glyphs (its family's)
   mutable bool wrapValid_ = false;
   mutable char memoTitle_[24] = "";
   // Which editor row has changed since the last draw: -2 none, -1 more than

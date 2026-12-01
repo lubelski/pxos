@@ -8,7 +8,7 @@
 
 #include "app.h"
 #include "app_layout.h"
-#include "palm3x_fonts.h"
+#include "fonts.h"
 
 namespace ui {
 
@@ -179,6 +179,8 @@ const App::TaskLayout& App::taskLayout() const {
                 area().w, area().h, taskListBottom(), kbOpen_ ? 1 : 0, taskEditing_ ? 1 : 0,
                 static_cast<unsigned long>(taskEdit_.id), static_cast<int>(taskEdit_.priority));
   std::string key = head;
+  // The system font's family: its widths wrap the descriptions (fonts.h).
+  key += fontFamilyName(fonts::familyInUse());
   if (taskEditing_) key += taskEdit_.description + "\n" + (taskEdit_.note.empty() ? "" : "n");
   if (key == taskLayoutKey_) return taskLayout_;
   taskLayoutKey_ = key;

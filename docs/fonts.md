@@ -1,9 +1,12 @@
 # Fonts
 
 Every screen draws its text in one family of pixel fonts made for this
-panel: Palm OS's four system font styles, Standard, Bold, Large and Large
-Bold, drawn fresh at three times Palm's density, and two sizes of display
-digits for the big numbers. They are 1 bit a pixel: no gray, no
+panel, the **system font**, chosen in Preferences > Text. A family is
+Palm OS's four system font styles, Standard, Bold, Large and Large Bold,
+drawn fresh for this panel's pixels. There are two families, **Classic**
+(at three times Palm's density, the first) and **Thin** (Classic's metrics
+with lighter strokes), and two sizes of display digits for the big
+numbers, the same in both. They are 1 bit a pixel: no gray, no
 anti-aliasing, every stem a whole number of pixels. There are no point
 sizes. A text has one of the four styles, as it did on a Palm.
 
@@ -14,6 +17,53 @@ density on this X4 device, we re-derive fonts in the vein of specifically
 the palm default font (and its bold, big, and big-bold cousins) ... these
 do not use the original files but are instead a fresh derivation". Inter,
 its generator and the FreeType download it used were removed after.
+
+## Families and the System font
+
+Palm users swapped the system's four text fonts for other sets with
+Fonts4OS5, a shareware utility. The owner: "I remember the clies famously
+had a thin font, and then the Palms had a nice chunky one, and I mostly
+used the Handera font (medium chunky but still thin and small variants
+available) via Fonts4OS5", and "we should even have a fonts4OS4 style
+configuration in preferences". So the four styles come in families, and
+**Preferences > Text > System font** picks one:
+
+| Family | What it looks like | Metrics | Stems, regular / bold |
+|---|---|---|---|
+| Classic | Palm's chunky system font, tripled | Palm's, tripled (below) | 3 / 5 px across |
+| Thin | Lighter: thin strokes, a little narrower | Classic's | 2 / 3 px across |
+
+- **Every text role keeps its style** ([Where each style is
+  used](#where-each-style-is-used)); the family decides which drawing of
+  that style it gets. Memos' and Tasks' Font preference (the four styles)
+  works the same inside whichever family is chosen.
+- **The change is at once.** Choosing a family in the popup redraws the
+  Text panel, its preview of launcher labels and every screen after it in
+  that family; the popup closes with the usual fast refresh. Default on the
+  Text panel brings back Classic as well as normal spacing.
+- **Stored.** The family is a byte of the settings record (format 8, see
+  [launcher.md](launcher.md#saved-settings-from-v01)) and a
+  `system-font: Classic` line in a snapshot's settings.txt. Settings stored
+  before it load as Classic, the only font they knew; restoring a snapshot
+  from before it leaves the family as it is.
+- **The display digits are one set for every family**, a decision: they
+  are drawn heavy for Clock, Timer and Calc's display to read across a
+  room, and a family's character is in its text, not in four big
+  figures. A family that clearly needs its own can have them later.
+- **How it works.** `src/ui/fonts.h` holds the four styles in use,
+  `fonts::kStandard`, `kBold`, `kLarge` and `kLargeBold`. Each is a copy of
+  the chosen family's compiled font, rewritten in place by
+  `fonts::useFamily()`, so every screen's code and every layout table that
+  names a style draws in the family chosen, with no change of its own. The
+  App applies the stored family when it starts and whenever Preferences,
+  Default or Restore changes it. A cache that must notice a change keys on
+  the family, not on a style's address, which stays the same: the memo
+  editor's wrapped lines key on the font's glyph table (`Font::glyphs`),
+  and Tasks' layout on the family in use.
+- **Layout.** Thin has Classic's metrics, so every screen keeps its places
+  in both. A family with other metrics would need its own row heights
+  where the layout reads them (Memos' and Tasks' type tables); none does
+  yet.
 
 ## Why three times Palm
 
@@ -30,6 +80,9 @@ curve or a diagonal uses the finer grid instead of being a staircase of
 3 x 3 blocks.
 
 ## The styles
+
+Classic's, below. Thin's metrics are the same, with its own pens
+([Thin](#thin)).
 
 | Style | Line | Baseline from the line's top | Capitals | x-height | Descender | Stems (across x down) |
 |---|---|---|---|---|---|---|
@@ -62,6 +115,69 @@ curve or a diagonal uses the finer grid instead of being a staircase of
 - **Anything else** draws as an empty box, Palm's missing-character glyph
   (U+FFFD in the files), and is measured as one, so the editor's caret
   stays where the text is drawn.
+
+## Thin
+
+Thin is after the thin system font of Sony's high-resolution Clié
+handhelds, a well-known look of the time, drawn fresh here. It keeps
+Classic's metrics and Classic's skeletons (`tools/fonts/draw_glyphs.py`)
+and strokes them with lighter pens.
+
+**The source device's density.** The Clié's high-resolution screens were
+320 x 320 (and 320 x 480 on the later fold-open models) on about the same
+glass as Palm's 160 x 160, so about twice Palm's density. Where each
+number came from:
+
+- 320 x 480 on a 3.8 in diagonal for the PEG-NR70: Macworld's and
+  Computerworld's reports of its launch. That is 577 px on the diagonal,
+  about 152 pixels to the inch (computed here).
+- "Over 150 dots per inch" for the 320 x 320 PEG-N710C: a hands-on review
+  at the-gadgeteer.com, seen only as a search result's quotation; the page
+  itself did not load. Its 320 px then span about 54 mm, near a Palm's
+  57 mm.
+- This panel's 219 ppi and the m500's 57 mm: [Why three times
+  Palm](#why-three-times-palm).
+
+So one Clié pixel is about 219 / 152 = 1.44 of this panel's, close to
+the 1.5 a square 320 x 320 screen on Palm's glass would give.
+
+**The font's metrics** are a belief, not a measurement: that Sony's
+high-resolution system fonts kept Palm's metrics at twice the density (a
+22 px line for the standard font) with 1 px strokes. The evidence is
+indirect: a font utility's page (FontHack123, on palmdb.net) says Sony's
+High Resolution Assist "makes non-HR-native applications draw using HR
+fonts" but "does not make similar substitutions for font size functions",
+so an old application measured its text with Palm's low-resolution fonts
+and drew it with Sony's. That lays out only if the high-resolution fonts
+were Palm's metrics doubled. The 1 px strokes are the owner's memory and
+the font's reputation. No Sony font data or screenshot of it was opened.
+
+Twice Palm at 1.44 panel pixels each is three times Palm here, so Thin's
+metrics are Classic's: a 33 px line, capitals 21, x-height 15 and a 6 px
+descender for Standard and Bold, and 42, 27, 21 and 8 for Large and Large
+Bold. That is also why every screen fits in Thin without a change.
+
+**The pens.**
+
+| Style | Pen (across x down) | Why |
+|---|---|---|
+| Standard, Large | 2 x 2 | One Clié pixel is 1.44 here. 1 px strokes would be 0.7 of one, too faint to hold up through e-paper's fast refresh; 2 px is the nearest whole width. |
+| Bold, Large Bold | 3 x 2 | Palm's bold doubled the verticals and kept the horizontals; two Clié pixels are 2.9 here. The horizontals stay at the regular 2, as Classic's bold keeps its at 3. |
+
+No stroke is 1 px. **The counters** (the space inside and between
+strokes) are 1.17 times Classic's, so a line of Thin is a little narrower
+than Classic's (about 5% in Standard and Large, about 12% in the bold
+styles) instead of a third narrower, as thinner stems alone would make
+it; spacing after each glyph is Classic's 3 px. The dot of an i, a period
+and the like is 2 x 2 in the regular styles and 3 x 3 in the bold.
+
+The same skeletons serve: at a 2 px pen the rounded corners, the bowls of
+a, e and s, and the diagonals read as Classic's do, a size lighter. What
+thin strokes need differently (the tiny loops of % and the superscripts,
+the cedilla) is the first thing to redraw by hand if the glass asks for
+it. Two skeletons, the up and down arrows and the currency sign, were
+kept inside their columns for the thin pen; Classic's grids are unchanged
+by it.
 
 ## The display digits
 
@@ -107,16 +223,19 @@ version byte and the Font value's meaning changed.
 
 ## Preferences > Text
 
-The launcher's labels are Standard. The Text panel keeps Spacing (a pixel
-more between letters); its Size, Weight and Rendering chose among Inter's
-cuts and went with Inter. Stored settings that named them still load
-([launcher.md](launcher.md#launcher-label-text)).
+Two rows: **System font** (Classic or Thin, above) and **Spacing** (a
+pixel more between the launcher labels' letters). The launcher's labels
+are Standard in the family chosen. Size, Weight and Rendering chose among
+Inter's cuts and went with Inter; stored settings that named them still
+load ([launcher.md](launcher.md#launcher-label-text)).
 
-## The source: grids in `fonts/palm3x/`
+## The source: grids in `fonts/`
 
-Each font is a text file of glyph grids: `standard.txt`, `bold.txt`,
-`large.txt`, `large-bold.txt`, `digits-medium.txt` and `digits-large.txt`.
-A header gives the metrics, then each glyph is a block:
+A folder a set: `fonts/classic/` and `fonts/thin/` each hold a family's
+four styles, `standard.txt`, `bold.txt`, `large.txt` and `large-bold.txt`,
+and `fonts/digits/` the display digits, `digits-medium.txt` and
+`digits-large.txt`. Each file is a font's glyph grids. A header gives the
+metrics, then each glyph is a block:
 
 ```
 font: Standard
@@ -143,43 +262,61 @@ glyph U+0069 i
 **Editing a glyph.** Change its rows in the grid file, then
 
 ```
-./scripts/generate_palm3x_fonts.sh
+./scripts/generate_fonts.sh
 ```
 
-which builds `tools/palm3x/fontc.cpp` with the system compiler and writes
-`src/ui/palm3x_fonts.h` and `src/ui/palm3x_fonts.cpp`. Commit the grids and
-the generated files together. The compiler refuses a malformed grid with
+which builds `tools/fonts/fontc.cpp` with the system compiler and writes
+`src/ui/font_data.h`, which declares every font (a family's in
+`ui::fonts::classic` or `ui::fonts::thin`, the digits in `ui::fonts`), and
+one `src/ui/font_data_<set>.cpp` a folder. Commit the grids and the
+generated files together. The compiler refuses a malformed grid with
 the line it is on: a row of another width, a character other than `#` and
 `.`, the wrong number of rows, ink in the last column, glyphs out of order
 or repeated, a missing header value, or no fallback glyph. The host tests
 run it with `--check`, which fails if the committed C++ is not what the
 grids compile to, and check every glyph's height, baseline and width rules
-on the compiled fonts. Adding a character is the same: a new block in
-code order in each file that should have it.
+on every family's compiled fonts, and that every family holds the same
+characters. Adding a character is the same: a new block in code order in
+each file that should have it, in every family.
+
+**Adding a family** is a folder of the four files, a line in the
+compiler's set list (`fontSets()` in `tools/fonts/fontc.cpp`), a value at
+the end of `FontFamily` (`settings.h`, stored, so never reordered) with
+its name, and its fonts in `fonts.cpp`'s table. The host tests then check
+it; to run every screen test in it too, give `test_ui` `--family <name>`
+as `scripts/host_test.sh` does for Thin.
 
 **The compiled form.** Each glyph is cropped to its ink and packed 1 bit a
 pixel, MSB first, its rows with no padding between them; its advance is its
 grid's width. `Surface::text` draws such a font as whole pixels of the ink
 tone, in Mono and in Gray4 alike.
 
-**How the first draft was drawn.** `tools/palm3x/draw_glyphs.py` drew every
+**How the first draft was drawn.** `tools/fonts/draw_glyphs.py` drew every
 grid. Each glyph is a skeleton of stroke centre lines, set out against a
 style's metrics, with corners rounded on the 3x grid, and stroked with the
-style's pen; the same skeleton makes all four styles and both digit sizes.
-It is an authoring aid, not part of the build: the grids are the source.
-It never overwrites a glyph already in a file unless told to
-(`--redraw a,b,U+00E9`), so a glyph edited by hand keeps the edit. Nothing
-in it is traced from, or measured off, any other font's glyphs; only the
-metrics follow Palm's.
+style's pen; the same skeleton makes all four styles of both families and
+both digit sizes. It is an authoring aid, not part of the build: the grids
+are the source. It never overwrites a glyph already in a file unless told
+to (`--redraw a,b,U+00E9`, with `--set thin` to touch one set only), so a
+glyph edited by hand keeps the edit. `--preview out.png` draws a set's
+glyphs at 4x. Nothing in it is traced from, or measured off, any other
+font's glyphs; only the metrics follow published sizes.
 
-**License.** The fonts are this project's own work, under its MIT License
-(LICENSE). No Palm, Sony or HandEra font data was opened or copied.
+**License.** The fonts, both families and the digits, are this project's
+own work, under its MIT License (LICENSE); every grid file says so in its
+header. No Palm, Sony or HandEra font data or screenshot of their fonts was
+opened, traced or copied.
 
 ## Seeing them
 
-The host tests write the specimen: every glyph of every font at the
-panel's pixels (`ui-mono-font-specimen.png`) and each font at 4x
-(`ui-mono-font-specimen-<font>-4x.png`), with Gray4 versions:
+The host tests write the specimens: every glyph of each family's four
+styles at the panel's pixels (`ui-mono-font-specimen-classic.png`,
+`ui-mono-font-specimen-thin.png`) and the digits'
+(`ui-mono-font-specimen-digits.png`), and each font at 4x
+(`ui-mono-font-specimen-<family>-<style>-4x.png`,
+`ui-mono-font-specimen-digits-large-4x.png`), with Gray4 versions. They
+also run every screen test a second time in Thin, and write those screens
+to a `thin/` folder:
 
 ```
 ./scripts/host_test.sh dist/screens
@@ -187,15 +324,24 @@ panel's pixels (`ui-mono-font-specimen.png`) and each font at 4x
 
 ## Flash
 
-The six fonts take 65,954 bytes of the firmware: 50,218 bytes of 1-bit
-bitmaps and their glyph tables. Inter's glyphs took 363,145 bytes.
-Measured with `./scripts/build.sh` on 2026-12-01:
+Classic and the digits take 65,954 bytes of the firmware (48,218 and
+17,736), 1-bit bitmaps and their glyph tables. Thin adds 44,715: 30,875
+of bitmaps, its lighter strokes packing a little smaller than Classic's,
+and 13,840 of glyph tables and font records. The whole app grew 45,336
+bytes with it, the rest being the code that chooses a family. Inter's
+glyphs took 363,145 bytes. Each set's share is the sum of its symbols'
+sizes in `firmware.elf` (`xtensa-esp32s3-elf-nm -S`). Measured with `./scripts/build.sh` on
+2026-12-01:
 
 | Build | App flash (of 2,097,152) | Static RAM |
 |---|---|---|
 | Inter on every screen | 1,247,643 | 48,540 |
 | The pixel fonts, Inter still in the source (the linker had already left it out) | 951,547 | 48,540 |
 | Inter, the 4-bit format and the retired label options removed | 950,795 | 44,436 |
+| Font families, the System font row and Thin | 996,131 | 44,524 |
 
-The last step's 4 KB of RAM is the table the 4-bit text drawing kept, a
-tone for each of 16 coverage levels over each of 256 tones.
+The 4 KB of RAM the third step saved is the table the 4-bit text drawing
+kept, a tone for each of 16 coverage levels over each of 256 tones. The
+88 bytes of RAM the families add are the four styles in use, copies of the
+chosen family's fonts (20 bytes each), and the family's byte. The app
+slot is 2,097,152 bytes, so a family of this size is about 2% of it.
