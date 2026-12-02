@@ -7,16 +7,16 @@ namespace {
 const Family kFamilies[kFontFamilyCount] = {
     {&classic::kStandard, &classic::kBold, &classic::kLarge, &classic::kLargeBold},
     {&thin::kStandard, &thin::kBold, &thin::kLarge, &thin::kLargeBold},
-    {&mini::kStandard, &mini::kBold, &mini::kLarge, &mini::kLargeBold},
+    {&compact::kStandard, &compact::kBold, &compact::kLarge, &compact::kLargeBold},
 };
 
 const Family kDrafts[kDraftFamilyCount] = {
     {&drafts::kClassicV2, nullptr, nullptr, nullptr}, {&drafts::kThinV2, nullptr, nullptr, nullptr},
-    {&drafts::kMiniV2, nullptr, nullptr, nullptr},    {&drafts::kBlock, nullptr, nullptr, nullptr},
+    {&drafts::kCompactV2, nullptr, nullptr, nullptr},    {&drafts::kBlock, nullptr, nullptr, nullptr},
     {&drafts::kNouveau, nullptr, nullptr, nullptr},
 };
 constexpr const char* kShownNames[kShownFamilyCount] = {
-    "Classic",         "Thin",          "Mini", "Classic v2 (draft)", "Thin v2 (draft)", "Mini v2 (draft)",
+    "Classic",         "Thin",          "Compact", "Classic v2 (draft)", "Thin v2 (draft)", "Compact v2 (draft)",
     "Block (draft)", "Nouveau (draft)"};
 
 FontFamily inUse = FontFamily::Classic;

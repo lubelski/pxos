@@ -1,7 +1,7 @@
 # Font principles
 
 What the second round of PxOS's pixel fonts aims for. There are five
-families: Classic, Thin, Mini, Block and Nouveau. The first part holds for
+families: Classic, Thin, Compact, Block and Nouveau. The first part holds for
 all of them. The second gives each family its character.
 [fonts.md](fonts.md) describes the fonts as they are today.
 
@@ -95,7 +95,7 @@ stroke and colour.
 |---|---|---|---|
 | Classic | 3 | Palm OS 5, PalmOne | 33, 21, 15 (Palm × 3) |
 | Thin | 2 | The Sony Clié's thin font | Classic's |
-| Mini | 2, at 2/3 scale | Classic, smaller | 22, 14, 10 (Palm × 2) |
+| Compact | 2, at 2/3 scale | Classic, smaller | 22, 14, 10 (Palm × 2) |
 | Block | 3 | What the HandEra 330's bold captured | 33, 21, 16 |
 | Nouveau | about 2.5 | No other font: this panel's own | 33, 21, 16 |
 
@@ -122,10 +122,10 @@ Clié's didn't. (Owner, 2026-12-01.)
 - Its counters are already as open as Classic's new ones, so the two
   differ only in stem weight. (From the drafts.)
 
-### Mini
+### Compact
 
 Small and chunky, like Classic. Where Classic is "3 px wide, full height",
-Mini is "2 px wide, about 2/3 the scale of Classic". It's not a literal
+Compact is "2 px wide, about 2/3 the scale of Classic". It's not a literal
 scale-down: it refines its own shapes where it needs to. (Owner,
 2026-12-01.)
 

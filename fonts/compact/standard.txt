@@ -1,4 +1,4 @@
-# Standard, the Mini family: one of the system's pixel fonts (docs/fonts.md).
+# Standard, the Compact family: one of the system's pixel fonts (docs/fonts.md).
 # This project's own drawing, under its MIT License (LICENSE). Drawn fresh on
 # this panel's grid; not traced from or derived from any other font's glyphs.
 #

@@ -3485,7 +3485,7 @@ Not run: the device. Host tests, the simulator and the firmware build only.
 
 The third family, after the fonts of HandEra's 330, which the owner used
 through Fonts4OS5: "medium chunky but still thin and small variants
-available". [fonts.md](fonts.md#mini) is the full account.
+available". [fonts.md](fonts.md#compact) is the full account.
 
 **Decision: a grid of 2 x 2 blocks.** The 330's screen was 240 x 320 on
 2.2 x 2.9 in, about 110 ppi, so one of its pixels is 2.0 of this panel's.

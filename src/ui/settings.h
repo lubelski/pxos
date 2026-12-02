@@ -77,9 +77,9 @@ enum class LabelSpacing : uint8_t { Normal, Wide };  // Wide: 1 px more between 
 // fonts every screen's text is drawn in (fonts.h, docs/fonts.md). Each
 // family has the four styles, Standard, Bold, Large and Large Bold. The
 // values are stored, so a new family goes at the end.
-enum class FontFamily : uint8_t { Classic, Thin, Mini };
+enum class FontFamily : uint8_t { Classic, Thin, Compact };
 constexpr int kFontFamilyCount = 3;
-const char* fontFamilyName(FontFamily f);  // "Classic", "Thin", "Mini"
+const char* fontFamilyName(FontFamily f);  // "Classic", "Thin", "Compact"
 
 // The Text panel's rows, in order: the system font, then the launcher
 // labels' spacing (LabelStyle).
@@ -87,7 +87,7 @@ enum class TextOption : uint8_t { SystemFont, Spacing };
 constexpr int kTextOptionCount = 2;
 const char* textOptionLabel(TextOption o);               // "System font:", "Spacing:"
 int textOptionChoiceCount(TextOption o);
-const char* const* textOptionChoiceNames(TextOption o);  // {"Classic", "Thin", "Mini"}, {"Normal", "Wide"}
+const char* const* textOptionChoiceNames(TextOption o);  // {"Classic", "Thin", "Compact"}, {"Normal", "Wide"}
 const char* textOptionChoiceName(TextOption o, int i);   // "Wide"
 
 struct LabelStyle {
@@ -180,9 +180,9 @@ constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
 // Version 8 adds one byte at the end: the system font (0 Classic, 1 Thin,
-// 2 Mini; Mini came later in format 8 without changing its bytes, and was
-// named Medium until 2026-12-01: a settings.txt saying "system-font:
-// Medium" loads as Mini).
+// 2 Compact; Compact came later in format 8 without changing its bytes, and was
+// named Medium, then Mini, until 2026-12-01: a settings.txt saying
+// "system-font: Medium" or "system-font: Mini" loads as Compact).
 // Older records load with Classic, the only font they knew.
 // Version 7 adds three bytes at the end: the light on (1) or off (0), its
 // brightness and its warmth (0 to 4), and allows Light. Older records load

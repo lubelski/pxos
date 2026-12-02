@@ -5,7 +5,7 @@
 // padding between them.
 #include "font_data.h"
 
-namespace ui::fonts::mini {
+namespace ui::fonts::compact {
 namespace {
 
 const uint8_t kStandardBits[] = {
@@ -1661,4 +1661,4 @@ const Font kBold = {kBoldGlyphs, 215, kBoldBits, 24, 30, &kBoldGlyphs[214], null
 const Font kLarge = {kLargeGlyphs, 215, kLargeBits, 30, 38, &kLargeGlyphs[214], nullptr, 0};
 const Font kLargeBold = {kLargeBoldGlyphs, 215, kLargeBoldBits, 30, 38, &kLargeBoldGlyphs[214], nullptr, 0};
 
-}  // namespace ui::fonts::mini
+}  // namespace ui::fonts::compact
