@@ -3,7 +3,7 @@
 # compiler's (test_fontc), with a check that src/ui/font_data* are what
 # fonts/ compiles to, the touch probe's
 # (test_probe), the refresh probe's (test_refresh_probe), the organizer
-# shell's (test_ui, once in each system font family: Classic, then Thin and
+# shell's (test_ui, once with each font as the default: Classic, then Thin and
 # Compact, whose screens go in thin/ and compact/ folders), the microSD card checks' and the data partition's mount
 # policy (test_storage), the record store's and its card copy's
 # (test_store), snapshots, Import, Restore and Eject (test_backups), record

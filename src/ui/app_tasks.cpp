@@ -64,8 +64,8 @@ std::string snippet(const std::string& text) {
 
 const AppPrefsSpec kTasksState = {"tasks", nullptr, 1, kTasksStateList, 6, AppPrefsKind::Unsaved};
 
-// A row's parts at each Font style (docs/fonts.md): the description in the
-// Memos list's font, the priority in its numbers', the date in Standard. A
+// A row's parts in Tasks' font (docs/fonts.md): the description and the
+// date in its reading style, the priority in its bold. A
 // row is rowH tall for one line of description, and linePitch (the font's
 // line) more for each line it wraps to.
 struct App::TaskType {
@@ -75,14 +75,10 @@ struct App::TaskType {
   int rowH, linePitch, box, priorityX, descX;
 };
 
-const App::TaskType& App::taskType() const {
-  static const TaskType kTaskTypes[kMemoFontCount] = {
-      {&fonts::kStandard, &fonts::kBold, &fonts::kStandard, 62, 33, 28, 56, 90},
-      {&fonts::kBold, &fonts::kBold, &fonts::kStandard, 62, 33, 28, 56, 90},
-      {&fonts::kLarge, &fonts::kLargeBold, &fonts::kStandard, 72, 42, 32, 60, 100},
-      {&fonts::kLargeBold, &fonts::kLargeBold, &fonts::kStandard, 72, 42, 32, 60, 100},
-  };
-  return kTaskTypes[std::min<uint32_t>(taskPref(kTasksPrefFont), kMemoFontCount - 1)];
+App::TaskType App::taskType() const {
+  // Every font keeps the layout Palm-style Standard had (MemoType).
+  const fonts::Family& fam = fonts::family(tasksFont());
+  return {fam.standard, fam.bold, fam.standard, 62, 33, 28, 56, 90};
 }
 
 uint32_t App::taskPref(int pref) const { return tasksPrefs_ < 0 ? kTasksPrefs.prefs[pref].initial : appPrefs_.get(tasksPrefs_, pref); }
@@ -179,8 +175,8 @@ const App::TaskLayout& App::taskLayout() const {
                 area().w, area().h, taskListBottom(), kbOpen_ ? 1 : 0, taskEditing_ ? 1 : 0,
                 static_cast<unsigned long>(taskEdit_.id), static_cast<int>(taskEdit_.priority));
   std::string key = head;
-  // The system font's family: its widths wrap the descriptions (fonts.h).
-  key += fontFamilyName(fonts::familyInUse());
+  // Tasks' font: its widths wrap the descriptions (fonts.h).
+  key += fontFamilyName(tasksFont());
   if (taskEditing_) key += taskEdit_.description + "\n" + (taskEdit_.note.empty() ? "" : "n");
   if (key == taskLayoutKey_) return taskLayout_;
   taskLayoutKey_ = key;

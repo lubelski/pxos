@@ -144,7 +144,7 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
 // With `ruleBefore`, a rule across the list above that item, as Palm drew
 // one above a category picker's Edit Categories…; its row keeps its place.
 // With `itemFonts`, each item is drawn in its own font, as a font menu
-// shows each font in itself (the System font picker); else in Standard.
+// shows each font in itself (the default font picker); else in Standard.
 constexpr int kPopupItemH = 60, kCompactItemH = 48;
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore = -1,
                int itemH = kPopupItemH, const Font* const* itemFonts = nullptr);

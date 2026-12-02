@@ -1,8 +1,8 @@
 # Memos > Options > Preferences…: Memos' own dialog, not the Preferences
-# app. Font Large and Sort by Title, OK: the list in 72 px rows by title,
-# saved under its own NVS key. Then a memo typed in at Large, and Font
-# Bold chosen with the keyboard open (the dialog above the keys), typed in
-# again: each keypress a line refresh. Run by x4sim, x4sim-gray and
+# app. Font Compact and Sort by Title, OK: the list in Compact by title,
+# saved under its own NVS key. Then a memo typed in in Compact, and Font
+# Classic chosen with the keyboard open (the dialog above the keys), typed
+# in again: each keypress a line refresh. Run by x4sim, x4sim-gray and
 # x4sim-window (where each line refresh is a windowed refresh of the line's
 # band, 56 px at every style).
 0:WAIT:^ui: app prefs load app=memos key=ap-memos bytes=0 result=none
@@ -20,13 +20,13 @@
 0:WAIT:^ui: dialog open name=app_prefs app=memos
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=app_prefs refresh=fast n=6 
 0:SHOT:memos-prefs.png
-# Font: Standard's list, then Large.
+# Font: Default's list, then Compact.
 200:TAP:260,494
 0:WAIT:^ui: popup open kind=app_pref control=0
 0:WAIT:^ui: shown .*overlay=popup .*n=7 
 0:SHOT:memos-prefs-font-popup.png
-200:TAP:300,616
-0:WAIT:^ui: popup choose="Large"
+200:TAP:300,676
+0:WAIT:^ui: popup choose="Compact"
 0:WAIT:^ui: shown .*overlay=app_prefs .*n=8 
 # Sort by: Title.
 200:TAP:260,566
@@ -36,16 +36,16 @@
 0:WAIT:^ui: shown .*overlay=app_prefs
 0:SHOT:memos-prefs-edited.png
 200:TAP:110,660
-0:WAIT:^ui: app prefs app=memos font=Large sort-by=Title why=ok
+0:WAIT:^ui: app prefs app=memos font=Compact sort-by=Title why=ok
 0:WAIT:^ui: dialog ok name=app_prefs app=memos changed=1
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=none
 0:WAIT:^ui: app prefs saved app=memos key=ap-memos bytes=12 ok=1
-0:SHOT:memos-large-title.png
+0:SHOT:memos-compact.png
 # The first row is Book ideas. Past its last line, the keyboard.
 200:TAP:200,100
 0:WAIT:^ui: memo open id=00000002 index=1 
 0:WAIT:^ui: shown screen=memo:1/9
-0:SHOT:memo-large.png
+0:SHOT:memo-compact.png
 200:TAP:300,544
 0:WAIT:^ui: keyboard open cursor=
 0:WAIT:^ui: shown screen=memo:1/9 .*kb=letters refresh=fast
@@ -53,8 +53,8 @@
 0:WAIT:^ui: shown .*kb=letters refresh=line
 200:TAP:440,618
 0:WAIT:^ui: shown .*kb=letters refresh=line
-0:SHOT:memo-large-keyboard.png
-# Bold, with the keyboard open: the dialog sits above the keys.
+0:SHOT:memo-compact-keyboard.png
+# Classic, with the keyboard open: the dialog sits above the keys.
 200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=menu
 200:TAP:200,26
@@ -64,12 +64,12 @@
 0:SHOT:memo-prefs-keyboard.png
 200:TAP:260,230
 0:WAIT:^ui: popup open kind=app_pref control=0
-200:TAP:300,171
-0:WAIT:^ui: popup choose="Bold"
+200:TAP:300,111
+0:WAIT:^ui: popup choose="Classic"
 200:TAP:110,396
-0:WAIT:^ui: app prefs app=memos font=Bold sort-by=Title why=ok
+0:WAIT:^ui: app prefs app=memos font=Classic sort-by=Title why=ok
 0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=letters
-0:SHOT:memo-bold-keyboard.png
+0:SHOT:memo-classic-keyboard.png
 200:TAP:52,556
 0:WAIT:^ui: shown .*kb=letters refresh=line
 200:TAP:440,618

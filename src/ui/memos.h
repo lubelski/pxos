@@ -50,32 +50,30 @@ int seedMemoCount();
 const char* seedMemoText(int i);
 
 // Memos' own preferences (app_prefs.h), Memos > Options > Preferences…:
-//   Font: the memo text's size, and the list's with it (docs/memos.md).
+//   Font: the font of the memo text and the list (docs/fonts.md): Default,
+//     the default font Preferences sets, or one of the collection
+//     (fonts::kAppFontChoices).
 //   Sort by: the list's order. Created is the order the memos were made
 //     (the store's, and the only order before this preference); Title is
 //     by the first line, A to Z, ignoring case; Last edited puts the memo
 //     saved last first, by the store's sequence of changes, never by the
 //     clock, so a wrong clock reorders nothing.
-// Font is Palm's four styles (docs/fonts.md). Until 2026-12-01 it was
-// Small, Medium and Large, three sizes of Inter, stored as 0, 1 and 2 in
-// version 1 of the record: version 2 is these, and a version 1 record
-// loads Small and Medium as Standard and Large as Large
-// (upgradeFontPref()), and so does a settings.txt naming them.
-enum class MemoFont : uint8_t { Standard, Bold, Large, LargeBold };
+// Font's record is version 3. Version 1 (until 2026-12-01) stored Small,
+// Medium or Large, three sizes of Inter; version 2 (2026-12-01) Palm's four
+// styles, Standard, Bold, Large and Large Bold. Either loads as Default
+// (upgradeFontPref()), and so does a settings.txt naming any of them.
 enum class MemoSort : uint8_t { Created, Title, LastEdited };
-constexpr int kMemoFontCount = 4;
 constexpr int kMemoSortCount = 3;
 enum MemosPref : int { kMemosPrefFont = 0, kMemosPrefSortBy = 1 };
 extern const AppPrefsSpec kMemosPrefs;
-// The Font choices' names, Memos' and Tasks' alike: "Standard", "Bold",
-// "Large", "Large Bold".
-extern const char* const kFontStyleNames[kMemoFontCount];
-// The old Font words settings.txt may hold: "Small" and "Medium" are
-// Standard, "Large" is Large (the same word).
-extern const AppPrefAlias kOldFontWords[2];
-// Brings a version 1 record of Memos' or Tasks' preferences to version 2:
-// its Font (the first value) Small (0) or Medium (1) to Standard, Large (2)
-// to Large. The other values keep their meaning.
+// The words an older settings.txt may hold for Font, each loading as
+// Default: "Small", "Medium" (version 1), "Standard", "Bold", "Large" and
+// "Large Bold" (version 2).
+constexpr int kOldFontWordCount = 6;
+extern const AppPrefAlias kOldFontWords[kOldFontWordCount];
+// Brings a version 1 or 2 record of Memos' or Tasks' preferences to
+// version 3: its Font (the first value), a size or a style, to Default.
+// The other values keep their meaning.
 bool upgradeFontPref(uint8_t fromVersion, uint32_t* values, int count);
 
 // All memos, in the order Sort by asks for (Created until told): the "memos" collection of the

@@ -396,7 +396,7 @@ class App {
     // A row's picker in App > Category… (no All), whose dialog stays
     // under it.
     AppCategory,
-    // Fonts' two pickers: the family (each in itself, as the System font
+    // Fonts' two pickers: the family (each in itself, as the default font
     // picker's), and the style or display digits.
     FontFamily, FontStyle,
     WifiOn,  // Preferences > Wi-Fi's switch
@@ -524,9 +524,10 @@ class App {
   // its top for a new order). False when nothing changed.
   bool changeAppPrefs(const AppPrefs& next, const char* why);
   // Memos' preferences.
-  MemoFont memoFont() const;
+  // The font Memos draws its text in: its Font choice, or the default font.
+  FontFamily memosFont() const;
   MemoSort memoSort() const;
-  const MemoType& memoType() const;
+  MemoType memoType() const;
   int memoRowH() const;
 
   // Holds the screen as `o` (Preferences or the Rotation action), keeping
@@ -600,8 +601,9 @@ class App {
   const char* screenTitle() const;
   const chrome::Menu* menus(int& count) const;
   int popupItems(const char* const** items) const;
-  // The System font picker's items each in its own family's Standard; any
-  // other popup's in Standard (nullptr).
+  // The default font picker's items each in its own font's Standard, and an
+  // app's Font picker's (Default in the default font); any other popup's in
+  // Standard (nullptr).
   const Font* const* popupItemFonts() const;
   int popupSelected() const;
   // The dialog a popup list opened from, which stays under it: AppPrefs,
@@ -775,7 +777,9 @@ class App {
   // --- Tasks (app_tasks.cpp, docs/tasks.md) ---
   // A row's parts at one of the Font sizes.
   struct TaskType;
-  const TaskType& taskType() const;
+  TaskType taskType() const;
+  // The font Tasks draws its text in: its Font choice, or the default font.
+  FontFamily tasksFont() const;
   uint32_t taskPref(int pref) const;
   TaskListOptions taskOptions() const;
   // Today, by the organizer's clock, worked out at each use.
@@ -913,7 +917,7 @@ class App {
   // the sizes side by side, and the test card (Options > Test Card). The
   // state (as-fonts) stores the number: new ones go at the end.
   enum class FontsView : uint8_t { Characters, Glyph, Samples, Sizes, Card };
-  // The font shown: its family (fonts::shownFamily(): the System font's
+  // The font shown: its family (fonts::shownFamily(): the default font's
   // three, then the drafts) and one of six styles, the four text styles
   // then Digits Medium and Digits Large (the same in every family). A
   // draft has Standard only.

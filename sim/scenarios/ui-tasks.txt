@@ -113,7 +113,7 @@
 0:WAIT:^ui: popup choose="Priority"
 0:WAIT:^ui: shown .*overlay=app_prefs
 700:TAP:110,660
-0:WAIT:^ui: app prefs app=tasks font=Standard sort-by=Priority
+0:WAIT:^ui: app prefs app=tasks font=Default sort-by=Priority
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
 0:WAIT:^ui: app prefs saved app=tasks key=ap-tasks bytes=18 ok=1
 0:SHOT:tasks-by-priority.png

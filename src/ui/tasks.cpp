@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "clock.h"
+#include "fonts.h"
 #include "memos.h"
 
 namespace ui {
@@ -18,7 +19,8 @@ constexpr const char* kShownHidden[2] = {"Shown", "Hidden"};
 constexpr const char* kDateDoneNames[2] = {"Not recorded", "Recorded"};
 constexpr const char* kHiddenShown[2] = {"Hidden", "Shown"};
 constexpr AppPref kTasksPrefList[kTasksPrefCount] = {
-    {"font", "Font:", kFontStyleNames, kMemoFontCount, 0, kOldFontWords, 2},
+    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontDefault, kOldFontWords,
+     kOldFontWordCount},
     {"sort-by", "Sort by:", kSortNames, 2, 0},
     {"completed", "Completed:", kCompletedNames, 3, 0},
     {"show", "Show:", kShowNames, 2, 0},
@@ -49,8 +51,9 @@ bool dueBefore(int32_t a, int32_t b) {
 
 }  // namespace
 
-// Version 2: Font became Palm's four styles, as Memos' (memos.h).
-const AppPrefsSpec kTasksPrefs = {"tasks", "Tasks Preferences", 2, kTasksPrefList, kTasksPrefCount,
+// Version 3: Font is a font of the collection or Default, as Memos'
+// (memos.h); version 2's styles and version 1's sizes load as Default.
+const AppPrefsSpec kTasksPrefs = {"tasks", "Tasks Preferences", 3, kTasksPrefList, kTasksPrefCount,
                                   AppPrefsKind::Saved, upgradeFontPref};
 
 std::string isoDay(int32_t day) {

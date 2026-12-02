@@ -8,22 +8,22 @@
 
 namespace ui {
 
-// Memos > Options > Preferences… > Font (and Tasks' Font): the text and
-// the list in each of Palm's four styles (docs/fonts.md). Standard and
-// Bold keep the layout Medium had before them: a 52 px pitch, each line's
-// band for a line refresh from the multiple of 8 at or above 4 px over the
-// line, 56 px tall. Large and Large Bold keep Large's: a 64 px pitch from
-// a first line at y 80, so each band starts 8 px above its line on a
-// multiple of 8 and is 56 px tall. A band holds the text, the cursor and
-// the dotted rule.
+// The memo text's and the Memos list's layout, and the fonts they draw in:
+// Memos > Options > Preferences… > Font (and Tasks' Font) chooses the font
+// (docs/fonts.md), and every font keeps one layout, the one Palm-style
+// Standard had: a 52 px pitch, each line's band for a line refresh from
+// the multiple of 8 at or above 4 px over the line, 56 px tall, and 62 px
+// list rows. A band holds the text, the cursor and the dotted rule. Compact
+// is shorter and keeps these places;
+// tighter rows for it are for later.
 struct MemoType {
-  const Font* text;
+  const Font* text;    // the memo text: the font's reading style
   int pitch;      // line to line
   int ruleBelow;  // the dotted rule under a line, from the line's top
   int cursorH;    // the cursor, from 2 px below the line's top
   int bandH;      // a line refresh's band
   const Font* list;    // the list's titles
-  const Font* number;  // and its numbers, right-aligned
+  const Font* number;  // and its numbers, right-aligned: the font's bold
   int rowH;
   int numberRight, titleLeft;
 };

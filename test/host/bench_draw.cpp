@@ -105,23 +105,21 @@ int main() {
            const Rect drawn = u.app.draw(s, u.t, true);
            presentMono(s, frame.data(), kWidthBytes, drawn);
          }));
-  // Memos' four Font styles (Memos > Options > Preferences…): the list,
-  // a memo read and typed in, upright and turned with the strip.
+  // Memos' Font (Memos > Options > Preferences…), each font of the
+  // collection: the list, a memo read and typed in, upright and turned
+  // with the strip. Every font keeps one layout.
   const struct {
-    MemoFont font;
+    uint32_t font;
     const char* name;
     int pitch, rowH;
-  } kFonts[] = {{MemoFont::Standard, "standard", 52, 62},
-                {MemoFont::Bold, "bold", 52, 62},
-                {MemoFont::Large, "large", 64, 72},
-                {MemoFont::LargeBold, "large bold", 64, 72}};
+  } kFonts[] = {{1, "classic", 52, 62}, {2, "thin", 52, 62}, {3, "compact", 52, 62}};
   for (const auto& f : kFonts) {
     char what[64];
     for (bool turnedRig : {false, true}) {
       std::printf("font %s, %s:\n", f.name, turnedRig ? "turned right edge up" : "upright");
       Rig m(turnedRig ? up : Settings::defaults());
       AppPrefs p = m.app.appPrefs();
-      p.set(p.find("memos"), kMemosPrefFont, static_cast<uint32_t>(f.font));
+      p.set(p.find("memos"), kMemosPrefFont, f.font);
       m.app.setAppPrefs(p);
       m.tap(turnedRig ? 4 * 115 + 57 : 2 * 114 + 57, turnedRig ? 56 + 131 + 60 : 56 + 2 * 131 + 60);  // Memos
       m.app.afterRefresh(m.t);

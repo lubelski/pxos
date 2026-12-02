@@ -1,11 +1,11 @@
 // Fonts: a viewer of the pixel fonts every screen draws in (docs/fonts.md),
 // to judge them on the panel itself (docs/fonts-app.md). A font is a family
 // and one of six styles, chosen in two pickers under the title row, apart
-// from the System font; four views show it at the panel's pixels: every
+// from the default font; four views show it at the panel's pixels: every
 // glyph in a grid, one glyph enlarged with its metrics, sample text, and the
 // sizes side by side; and a test card of round 2's questions (Options >
 // Test Card). The family picker lists round 2's draft families after the
-// System font's, Standard only. The screen's own text stays in the System font. It
+// default font's, Standard only. The screen's own text stays in the default font. It
 // changes no settings and writes no records; where it was left is kept as
 // its state (as-fonts), as the other apps keep theirs.
 #include <algorithm>
@@ -347,7 +347,7 @@ Rect App::fontsFamilyPicker() const {
 }
 
 Rect App::fontsStylePicker() const {
-  // After the widest family's name in the System font, so it keeps its
+  // After the widest family's name in the default font, so it keeps its
   // place whichever family is chosen.
   int widest = 0;
   for (int i = 0; i < fonts::kShownFamilyCount; ++i)
@@ -386,7 +386,7 @@ void App::fontsRows(std::vector<FontsRow>& out) const {
   const Font& sys = fonts::kStandard;
   const int width = area().w - kLeft - kScrollRoom;
   if (fontsView_ == FontsView::Card) {
-    // Each item: its labels in the System font, its versions under them.
+    // Each item: its labels in the default font, its versions under them.
     for (int i = 0; i < kCardItemCount; ++i) {
       FontsRow r;
       r.card = i;
@@ -412,7 +412,7 @@ void App::fontsRows(std::vector<FontsRow>& out) const {
     }
     return;
   }
-  // Samples: each kind's caption in the System font's Bold, then its text
+  // Samples: each kind's caption in the default font's Bold, then its text
   // wrapped in the font shown.
   const Font& f = fontsFont();
   std::vector<SampleBlock> blocks;
@@ -592,7 +592,7 @@ Refresh App::tapFonts(int x, int y) {
 
 void App::drawFonts(Surface& s) const {
   const Size a = area();
-  // The pickers, in the System font, and the rule under them.
+  // The pickers, in the default font, and the rule under them.
   {
     const Rect fr = fontsFamilyPicker(), sr = fontsStylePicker();
     chrome::chevronDown(s, fr.x + 12, kPickerTop + 13);
@@ -651,7 +651,7 @@ void App::drawFonts(Surface& s) const {
       if (xRef) dashedLine(s, x0, x1, baseY + xRef->top * sc - 1, 2);
       // The glyph at the panel's own pixels, on the same baseline.
       s.text(f, l.realX, baseY - f.ascent, utf8(gl.codepoint).c_str(), kBlack);
-      // The facts, in the System font.
+      // The facts, in the default font.
       char cp[12], advText[8], lineText[8], baseText[8], capText[8], xText[8];
       std::snprintf(cp, sizeof(cp), "U+%04X", static_cast<unsigned>(gl.codepoint));
       std::snprintf(advText, sizeof(advText), "%d", adv);

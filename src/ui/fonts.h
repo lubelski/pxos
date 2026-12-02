@@ -1,7 +1,13 @@
-// The system font: the family of pixel fonts every screen's text is drawn
-// in, Preferences > Text > System font (docs/fonts.md). A family is the four
-// text styles, Standard, Bold, Large and Large Bold; the display digits are
-// one set for every family. Pure C++.
+// The font collection (docs/fonts.md): Classic, Thin and Compact, each a
+// reading font with a bold the interface uses. The default font,
+// Preferences > Text > Default font, is the one the interface draws in;
+// an app with a Font choice of its own (Memos, Tasks, the launcher's
+// labels) draws its text in the font chosen there, or in the default font
+// when that choice is Default. In code a font of the collection is a
+// FontFamily: its Standard is the reading font, its Bold the interface's,
+// and its Large and Large Bold are kept for the interface's few large
+// texts (Calc's keys, an alert's question mark); they are never offered.
+// The display digits are one set for every font. Pure C++.
 #pragma once
 
 #include "font_data.h"
@@ -30,9 +36,9 @@ struct Family {
 };
 const Family& family(FontFamily f);
 
-// The families the Fonts app shows (docs/fonts-app.md): the System font's
+// The families the Fonts app shows (docs/fonts-app.md): the default font's
 // three, in its order, then round 2's drafts. A draft has a Standard only
-// (its other styles are nullptr) and is never the System font.
+// (its other styles are nullptr) and is never the default font.
 constexpr int kDraftFamilyCount = 5;
 constexpr int kShownFamilyCount = kFontFamilyCount + kDraftFamilyCount;
 const Family& shownFamily(int i);
@@ -41,7 +47,17 @@ const char* shownFamilyName(int i);  // "Classic", ..., "Block (draft)"
 const char* const* shownFamilyNames();
 inline bool isDraftFamily(int i) { return i >= kFontFamilyCount; }
 
-// Draws every screen's text in family `f` from now on.
+// An app's Font choice (app_prefs.h): "Default", then each font of the
+// collection in FontFamily's order. Choice 0 follows the default font;
+// choice k is FontFamily k - 1. Stored, so a new font goes at the end.
+constexpr int kAppFontChoiceCount = kFontFamilyCount + 1;
+constexpr uint32_t kAppFontDefault = 0;
+extern const char* const kAppFontChoices[kAppFontChoiceCount];
+// The font an app's Font choice draws in, `defaultFont` for Default (or a
+// choice out of range).
+FontFamily appFont(uint32_t choice, FontFamily defaultFont);
+
+// Draws every screen's text in family `f` from now on: the default font.
 void useFamily(FontFamily f);
 // The family in use.
 FontFamily familyInUse();

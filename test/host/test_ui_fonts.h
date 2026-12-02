@@ -311,7 +311,7 @@ void test_kerning() {
 // and the test card (Options > Test Card).
 void test_fonts_drafts() {
   // The System font picker is unchanged: three families.
-  CHECK(textOptionChoiceCount(TextOption::SystemFont) == kFontFamilyCount);
+  CHECK(textOptionChoiceCount(TextOption::DefaultFont) == kFontFamilyCount);
   CHECK(fonts::kShownFamilyCount == 8 && std::string(fonts::shownFamilyName(6)) == "Block (draft)");
   // Every draft has the basic set and the empty box, in code order.
   for (int i = kFontFamilyCount; i < fonts::kShownFamilyCount; ++i) {
