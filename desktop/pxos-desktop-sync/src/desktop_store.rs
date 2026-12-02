@@ -110,6 +110,9 @@ pub struct DesktopStore {
     pub devices: BTreeMap<u32, DeviceInfo>,
     /// Memos kept twice, not yet resolved.
     pub pairs: Vec<Pair>,
+    /// The one device store a listener that takes only one accepts: the first it met, until
+    /// a person forgets it (`accepted-device.txt`).
+    pub accepted_store: Option<u32>,
 }
 
 fn invalid(why: &str) -> io::Error {
@@ -181,6 +184,7 @@ const RECORDS_FILE: &str = "memos.txt";
 const CATEGORIES_FILE: &str = "categories.txt";
 const DESKTOP_FILE: &str = "desktop.txt";
 const PAIRS_FILE: &str = "pairs.txt";
+const ACCEPTED_FILE: &str = "accepted-device.txt";
 
 impl DesktopStore {
     /// Opens the folder, making it and a desktop id on first use. A folder
@@ -195,6 +199,7 @@ impl DesktopStore {
             agreements: BTreeMap::new(),
             devices: BTreeMap::new(),
             pairs: Vec::new(),
+            accepted_store: None,
         };
         let desktop = dir.join(DESKTOP_FILE);
         if desktop.exists() {
@@ -235,6 +240,13 @@ impl DesktopStore {
         let cats = dir.join(CATEGORIES_FILE);
         if cats.exists() {
             store.categories = parse_categories(&fs::read_to_string(&cats)?)?;
+        }
+        let accepted = dir.join(ACCEPTED_FILE);
+        if accepted.exists() {
+            store.accepted_store = fs::read_to_string(&accepted)?
+                .lines()
+                .find_map(|l| l.strip_prefix("store: "))
+                .and_then(parse_id);
         }
         let pairs = dir.join(PAIRS_FILE);
         if pairs.exists() {
@@ -411,6 +423,8 @@ impl DesktopStore {
             .records
             .iter()
             .filter(|r| a.records.get(&r.id).map(|x| (x.hash, x.category.as_str())) != Some((r.content_hash(), r.category())))
+            // A new memo still empty does not go (reconcile.rs).
+            .filter(|r| !(r.body.is_empty() && !a.records.contains_key(&r.id)))
             .count();
         let deleted = a.records.keys().filter(|id| self.find(**id).is_none()).count();
         let names = self
@@ -474,6 +488,22 @@ impl DesktopStore {
 
     pub fn records_text(&self) -> String {
         records_text(&self.records)
+    }
+
+    /// Accepts device store `store` from now on, or none (`None`: the next device met is
+    /// accepted). Written at once.
+    pub fn set_accepted_store(&mut self, store: Option<u32>) -> io::Result<()> {
+        let path = self.dir.join(ACCEPTED_FILE);
+        match store {
+            Some(id) => write_whole(&path, &format!("pxos accepted device\nstore: {}\n", format_id(id)))?,
+            None => {
+                if path.exists() {
+                    fs::remove_file(&path)?;
+                }
+            }
+        }
+        self.accepted_store = store;
+        Ok(())
     }
 
     /// Records what a device said in its hello.

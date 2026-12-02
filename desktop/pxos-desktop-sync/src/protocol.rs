@@ -255,6 +255,11 @@ pub fn read_results(r: &mut impl BufRead, writes: &[Write]) -> io::Result<(Vec<W
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SessionOptions {
     pub cut_after: u32,
+    /// Accept only one device store: the first met, until it is forgotten
+    /// (DesktopStore::set_accepted_store). Any other is answered `error reason=other_device`
+    /// before anything changes. PxOS Sync turns it on; the command-line listener and the
+    /// tests leave it off.
+    pub one_device: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -284,6 +289,8 @@ pub enum Progress {
     WritesSent { writes: usize },
     /// Step 4: the device said which applied.
     Results { applied: usize, refused: usize },
+    /// Step 1: a device store other than the one accepted; the session stops there.
+    RefusedOtherDevice { store: u32 },
     /// The desktop saved; 5, the acknowledgement, follows.
     Saved,
     Acknowledged,
@@ -338,6 +345,21 @@ pub fn run_session_with_progress(
             hello.sync_version,
             if hello.sync_version < SYNC_VERSION { "device" } else { "desktop" }
         )));
+    }
+    if options.one_device {
+        match store.accepted_store {
+            Some(id) if id != device_store => {
+                progress(&Progress::RefusedOtherDevice { store: device_store });
+                w.write_all(b"error reason=other_device\n")?;
+                w.flush()?;
+                return Err(protocol(format!(
+                    "refused: store {} is not the device this Mac syncs with; forget that device to accept another",
+                    format_id(device_store)
+                )));
+            }
+            Some(_) => {}
+            None => store.set_accepted_store(Some(device_store))?,
+        }
     }
     if hello.app != "memos" {
         w.write_all(b"error reason=unknown_app\n")?;

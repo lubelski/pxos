@@ -319,8 +319,13 @@ pub extern "C" fn pxos_status_json(s: *mut PxosStore) -> *mut c_char {
                     .done()
             })
             .collect();
+        let accepted = match d.accepted_store {
+            Some(id) => quote_id(id),
+            None => "null".to_string(),
+        };
         Obj::new()
             .str("desktop", &format_id(d.desktop_id))
+            .raw("accepted_store", &accepted)
             .str("library", LIBRARY_VERSION)
             .num("sync", SYNC_VERSION as u64)
             .num("generation", shared.generation())
@@ -329,6 +334,20 @@ pub extern "C" fn pxos_status_json(s: *mut PxosStore) -> *mut c_char {
             .raw("devices", &format!("[{}]", devices.join(",")))
             .done()
     })
+}
+
+fn quote_id(id: u32) -> String {
+    format!("\"{}\"", format_id(id))
+}
+
+/// Forgets the device store the listener accepts: the next device met is accepted.
+#[no_mangle]
+pub extern "C" fn pxos_forget_device(s: *mut PxosStore) -> c_int {
+    let Some(s) = store(s) else { return PXOS_ERROR };
+    match s.shared.update_within(s.wait, |d| d.set_accepted_store(None)) {
+        Ok(Ok(())) => PXOS_OK,
+        Ok(Err(e)) | Err(e) => io_code(&e),
+    }
 }
 
 #[no_mangle]
@@ -365,6 +384,15 @@ pub extern "C" fn pxos_listener_open(dir: *const c_char, port: u16, all_interfac
 }
 
 /// # Safety
+/// `l` must come from pxos_listener_open, before pxos_listener_run.
+#[no_mangle]
+pub unsafe extern "C" fn pxos_listener_set_one_device(l: *mut PxosListener, on: c_int) {
+    if let Some(l) = l.as_mut() {
+        l.listener.options.one_device = on != 0;
+    }
+}
+
+/// # Safety
 /// `l` must come from pxos_listener_open, not yet freed.
 #[no_mangle]
 pub unsafe extern "C" fn pxos_listener_port(l: *mut PxosListener) -> u16 {
@@ -394,6 +422,9 @@ fn event_json(e: &Event) -> String {
                 .num("refused", *refused as u64)
                 .done(),
             Progress::Saved => Obj::new().str("event", "saved").done(),
+            Progress::RefusedOtherDevice { store } => {
+                Obj::new().str("event", "refused").str("store", &format_id(*store)).done()
+            }
             Progress::Acknowledged => Obj::new().str("event", "acknowledged").done(),
         },
         Event::Done(r) => Obj::new()
