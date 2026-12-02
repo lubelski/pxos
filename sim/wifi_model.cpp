@@ -20,6 +20,7 @@
 // service to show "Scanning…" that long. The runner exits 6 at QUIT if the
 // firmware left the radio on.
 
+#include <algorithm>
 #include <cstring>
 
 #include "net/wifi.h"
@@ -46,6 +47,48 @@ constexpr ModelNetwork kNetworks[] = {
 }  // namespace
 
 bool radioIsOn() { return on; }
+
+namespace {
+WaitHook waitHook = nullptr;
+}
+
+void setWaitHook(WaitHook hook) { waitHook = hook; }
+
+bool waitStopped() { return waitHook && waitHook(); }
+
+namespace {
+// The model's wait of `ms` on the virtual clock: in 20 ms ticks while a
+// wait hook is set, as the device polls, so a tap meanwhile is read. True
+// when the hook said stop.
+bool modelWait(uint32_t ms) {
+  if (!waitHook) {
+    sim::advance(ms);
+    return false;
+  }
+  for (uint32_t waited = 0; waited < ms; waited += 20) {
+    sim::advance(std::min<uint32_t>(20, ms - waited));
+    if (waitStopped()) return true;
+  }
+  return false;
+}
+}  // namespace
+
+// The lookup listens for its whole time, as the device's does, and finds
+// the Macs --mac names, when a network is in range.
+std::vector<FoundMac> findMacs(bool& ok, bool& stopped) {
+  ok = on;
+  stopped = false;
+  std::vector<FoundMac> out;
+  if (!on) return out;
+  lastMs = kFindMacsMs;
+  if (modelWait(kFindMacsMs)) {
+    stopped = true;
+    return out;
+  }
+  if (sim::wifi() == sim::WifiModel::NoNetwork) return out;
+  for (const sim::ModelMac& m : sim::macs()) out.push_back({m.name, m.host, m.port});
+  return out;
+}
 
 void radioOff() { on = false; }
 
@@ -85,8 +128,12 @@ JoinReport radioJoin(const Credentials& c) {
     on = false;
     return r;
   }
-  sim::advance(1200);
   lastMs = 1240;
+  if (modelWait(1200)) {
+    r.reason = "stopped";
+    on = false;
+    return r;
+  }
   r.joinedMs = 900;
   r.addressMs = 1200;
   r.rssi = found ? found->rssi : -55;

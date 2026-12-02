@@ -122,12 +122,21 @@ struct DeviceSyncOptions {
   // link as a session cut off would. After 3 the writes are applied and
   // stored but not reported. 0: none.
   int cutAfter = 0;
+  // Called before each of steps 2 to 5 starts, with the report so far
+  // (step 2's counts are filled in by step 3): the Sync app shows the step.
+  // False stops the session there, as a cut does (reason "stopped").
+  // Null: nothing is called.
+  bool (*onStep)(void* context, int step, const struct DeviceSyncReport& soFar) = nullptr;
+  void* stepContext = nullptr;
 };
 
 struct DeviceSyncReport {
   bool ok = false;
   int step = 0;                 // the step it reached
-  const char* reason = "none";  // why it stopped: "closed", "bad_reply", "error", "not_stored", "cut", ...
+  // Why it stopped: "closed", "bad_reply", "error", "not_stored", "cut",
+  // "stopped", "version", "other_device" (the desktop syncs with another
+  // device), ...
+  const char* reason = "none";
   uint32_t desktop = 0;
   uint32_t since = 0, top = 0, through = 0;
   int records = 0, deletions = 0;  // sent

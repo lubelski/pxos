@@ -6,7 +6,7 @@
 # alert's OK at 110,660. Run by x4sim and x4sim-gray, with
 # --wait-timeout-ms past a minute.
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:285,247
+200:TAP:399,247
 0:WAIT:^ui: timer open state=idle duration=300
 0:WAIT:^ui: shown screen=timer page=1/1 overlay=none .*n=3
 0:SHOT:timer.png

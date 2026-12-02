@@ -146,6 +146,18 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   in a password log `ui: kb key=*`. A scenario's taps that follow each
   other without a WAIT need their own times (300, 600, 900…), since a
   step's time counts from the last WAIT; equal times can drop taps.
+- The Sync app ([docs/sync-app.md](docs/sync-app.md)): the screen is
+  `src/ui/app_sync.cpp`, the session `syncAppSession()` in `src/main.cpp`
+  (on the main loop, with `net::setWaitHook()` reading taps while the
+  radio waits), the lookup `net::findMacs()`. The simulator's model finds
+  the Macs named by `--mac NAME=HOST:PORT`; `sync-tests/run_sync_app.py`
+  (from `sync_test.sh`) runs `sim/scenarios/ui-sync-app-*.txt` against a
+  real pxos-desktop and writes `dist/sync-app/`. The simulator's
+  `InputManager::update()` also runs the script's due steps, so a scenario
+  can WAIT, SHOT and TAP inside one long `loop()` (a session). Opening
+  Sync on the launcher is `TAP:171,247` upright; Tasks and Timer moved one
+  cell for it. A new app also moves the App > Category dialog's rows
+  (`appCatRowTop` in `test_ui_launcher.h`).
 - The sync version is `kSyncProtocolVersion` (`src/store/sync.h`) and
   `SYNC_VERSION` (`desktop/.../protocol.rs`); change both together, with
   the golden session files. The desktop's answer names the library's

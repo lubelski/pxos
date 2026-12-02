@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace sim {
 
@@ -46,6 +47,13 @@ uint32_t sleptMs();
 // itself is a real TCP socket on this computer (sim/sync_link.cpp).
 enum class WifiModel : uint8_t { Joins, NoNetwork };
 WifiModel wifi();
+// The Macs running PxOS Sync that the radio's model finds on the network
+// (--mac NAME=HOST:PORT, repeated): what a lookup answers, in order.
+struct ModelMac {
+  std::string name, host;
+  uint16_t port = 0;
+};
+const std::vector<ModelMac>& macs();
 // Runs the script's steps that are due, as between two loop() calls. The
 // light-sleep model calls it while the firmware sleeps.
 void pumpScript();

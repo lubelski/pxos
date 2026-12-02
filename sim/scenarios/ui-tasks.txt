@@ -7,7 +7,7 @@
 0:WAIT:^ui: app prefs load app=tasks key=ap-tasks bytes=0 result=none
 0:WAIT:^ui: app state read app=tasks key=as-tasks bytes=0 result=none
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: app state load app=tasks task=00000000 offset=0 typing=0 note=0 list_page=1 result=list
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none .*n=3
 0:SHOT:tasks-empty.png
@@ -121,7 +121,7 @@
 700:HOME
 0:WAIT:^ui: app state save app=tasks task=00000000 .* changed=0 why=home
 0:WAIT:^ui: shown screen=launcher .*refresh=full
-1700:TAP:171,247
+1700:TAP:285,247
 0:WAIT:^ui: app state load app=tasks .* result=list
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none
 0:QUIT

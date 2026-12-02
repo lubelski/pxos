@@ -256,6 +256,9 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
       rep.desktopVersion = static_cast<int>(version);
       return fail("version");
     }
+    // The desktop syncs with another device: nothing changed.
+    std::string_view why;
+    if (l.value("reason", why) && why == "other_device") return fail("other_device");
     return fail("error");
   }
   uint32_t desktopSince = 0;
@@ -267,6 +270,7 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
   // 2. Every change after the lower of the two marks: the device's own for
   // this desktop, and the desktop's (lower when it lost its state).
   rep.step = 2;
+  if (o.onStep && !o.onStep(o.stepContext, 2, rep)) return fail("stopped");
   const uint32_t deviceMark = marks.mark(rep.desktop, o.app);
   rep.since = deviceMark < desktopSince ? deviceMark : desktopSince;
   rep.top = c.seq();
@@ -312,6 +316,7 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
 
   // 3. The desktop's writes: read whole, then applied.
   rep.step = 3;
+  if (o.onStep && !o.onStep(o.stepContext, 3, rep)) return fail("stopped");
   if (!readLine(l)) return lost();
   if (l.is("error")) return fail("error");
   uint32_t count = 0;
@@ -445,6 +450,7 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
 
   // 4. Which applied.
   rep.step = 4;
+  if (o.onStep && !o.onStep(o.stepContext, 4, rep)) return fail("stopped");
   std::snprintf(buf, sizeof(buf), "results count=%u through=%" PRIu32 "\n", static_cast<unsigned>(writes.size()),
                 rep.through);
   std::string out = buf;
@@ -456,6 +462,7 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
   // 5. The desktop has it all: its mark moves, and deletions it holds may
   // be forgotten at the next compaction.
   rep.step = 5;
+  if (o.onStep && !o.onStep(o.stepContext, 5, rep)) return fail("stopped");
   if (!readLine(l)) return lost();
   uint32_t through = 0;
   if (!l.is("ack") || !l.number("through", through) || through != rep.through) return fail("bad_reply");

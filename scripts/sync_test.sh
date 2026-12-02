@@ -25,3 +25,7 @@ if command -v xcodebuild >/dev/null 2>&1; then
   ./desktop/mac/scripts/e2e.sh
 fi
 python3 sync-tests/run_sessions.py .pio/sim/x4sim desktop/target/debug/pxos-desktop "$@"
+# The Sync app on the device: sessions started by tapping Sync, the Mac
+# found through the simulator's model of the DNS-SD lookup, every step and
+# failure on screen (dist/sync-app/).
+python3 sync-tests/run_sync_app.py .pio/sim/x4sim desktop/target/debug/pxos-desktop

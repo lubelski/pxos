@@ -5,11 +5,12 @@ program on a computer reconcile their records in a session the device
 starts. It runs between the firmware's record store and a desktop program
 written in Rust (`desktop/`): in the headless simulator over a TCP socket
 on the same computer, and on the device over Wi-Fi, driven by serial
-commands. **The Wi-Fi side has not run on the device yet**
-("[Over Wi-Fi](#over-wi-fi)" says what is built and how to try it). The
-network is chosen in Preferences > Wi-Fi ([wifi.md](wifi.md)) or by
-serial. There is no pairing, no signing or encryption, no finding the
-desktop on a network, and no sync button yet. Tasks are not synced.
+commands or the Sync app. **The Wi-Fi side has not run on the device
+yet** ("[Over Wi-Fi](#over-wi-fi)" says what is built and how to try it).
+The network is chosen in Preferences > Wi-Fi ([wifi.md](wifi.md)) or by
+serial; the Sync app ([sync-app.md](sync-app.md)) starts a session with a
+button and finds PxOS Sync on the network by itself (DNS-SD). There is no
+pairing and no signing or encryption. Tasks are not synced.
 
 This page describes the protocol and the formats as built, so a third
 implementation can be written from it.
@@ -312,7 +313,7 @@ never read as new ones.
 **One device.** A listener with the library's `one_device` option (PxOS Sync's) accepts
 the first device store it meets and records it (`accepted-device.txt`). Any other is
 answered `error reason=other_device` right after its hello, before anything is sent,
-applied or saved on either side; the device ends with `reason=error`. Forgetting the
+applied or saved on either side; the device ends with `reason=other_device`. Forgetting the
 device (`pxos_forget_device`) lets the next one in. This is not authentication: the store
 id crosses the network in the clear ([mac-programs.md](mac-programs.md#decisions)).
 
@@ -539,9 +540,10 @@ answer to the hello; 4: results read, nothing saved; 5: saved, no ack).
 
 ## Over Wi-Fi
 
-A session is started by serial command, for now; the network can be set
-by serial or in Preferences > Wi-Fi ([wifi.md](wifi.md)), which keeps it
-under the same NVS keys. The radio is off unless a probe, a session or the
+A session is started from the Sync app ([sync-app.md](sync-app.md)), or by
+serial command for the tests, which give the address themselves; the
+network can be set by serial or in Preferences > Wi-Fi ([wifi.md](wifi.md)),
+which keeps it under the same NVS keys. The radio is off unless a probe, a session or the
 Wi-Fi panel has it on, and every path turns it off again, a failed join
 included (the simulator exits 6 at QUIT if the radio was left on).
 

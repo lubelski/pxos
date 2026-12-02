@@ -3903,3 +3903,37 @@ only in NVS, which is not in any snapshot or card copy.
 **Decision: remembered only once joined.** A wrong password leaves the
 network that worked before in place, as Palm's panel kept its last good
 setting.
+
+## 2026-12-01: The Sync app, and finding the Mac (branch `opus/sync-app`)
+
+Goal: sync by hand with no cable and no typed address. Details in
+[sync-app.md](sync-app.md).
+
+**Decision: one change for the app and the lookup.** Without the lookup
+the app could only say "No Mac found", and a screen to type an address
+would have been deleted by the next change. So the device's DNS-SD
+lookup, PxOS Sync's Bonjour advertisement, and the choice among several
+Macs came with the app, and the Mac panel's "type this command" went.
+
+**Decision: the session on the main loop, with a wait hook.** A worker
+task would have let the main loop draw freely, but the session writes the
+memos while the card copy, idle compaction and sleep also touch the store
+from the main loop. Keeping the session where the serial command already
+ran it keeps one writer. The radio's waits (the join, the lookup's poll,
+each read and write on the link) call a hook every few ms; it reads the
+touch panel, so Stop is seen at once and every other tap is logged as
+ignored. Palm's HotSync was modal the same way, with one Cancel.
+
+**Decision: the lookup's result is not kept, the Mac's name is.** An
+address changes with the network; the name does not. Each sync finds the
+address again (3 s), which also makes a moved Mac work without a step.
+
+**Decision: Wi-Fi Off means off.** The Sync app does not turn the radio on
+when Preferences > Wi-Fi is Off; it says so and offers the way there. A
+missing network is checked first, since it is the more useful sentence.
+
+**Finding: the simulator ran script steps only between loop() calls.** A
+session runs inside one loop(), so its Stop tap and its step screenshots
+could not happen. `InputManager::update()` now runs due steps too, which
+is a no-op at the top of loop() and lets the session's own input reads
+drive the script.

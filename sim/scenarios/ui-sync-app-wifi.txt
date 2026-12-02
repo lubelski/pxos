@@ -1,0 +1,44 @@
+# The Sync app with Preferences > Wi-Fi set Off: Sync does not turn the
+# radio on, says so, and Wi-Fi… opens the panel. Then no network set at all
+# (Forget in the panel). Run by sync-tests/run_sync_app.py.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1
+200:SERIAL:wifi password secret
+0:WAIT:^ui: wifi password set=1
+200:TAP:57,247
+0:WAIT:^ui: shown screen=prefs:index
+200:TAP:300,159
+0:WAIT:^ui: shown screen=prefs:wifi
+700:TAP:260,108
+0:WAIT:^ui: popup open kind=wifi_on
+700:TAP:260,51
+0:WAIT:^ui: wifi enabled=0
+0:WAIT:^ui: shown screen=prefs:wifi
+700:HOME
+0:WAIT:^ui: shown screen=launcher
+200:TAP:171,247
+0:WAIT:^ui: sync app open
+0:WAIT:^ui: shown screen=sync:
+700:TAP:240,128
+0:WAIT:^ui: sync app press
+0:WAIT:^ui: sync app outcome=wifi_off 
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:sync-wifi-off.png
+700:TAP:91,676
+0:WAIT:^ui: sync app wifi
+0:WAIT:^ui: shown screen=prefs:wifi
+0:SHOT:sync-to-wifi.png
+700:TAP:378,336
+0:WAIT:^ui: wifi forgotten
+700:HOME
+0:WAIT:^ui: shown screen=launcher
+200:TAP:171,247
+0:WAIT:^ui: sync app open
+0:WAIT:^ui: shown screen=sync:
+700:TAP:240,128
+0:WAIT:^ui: sync app press
+0:WAIT:^ui: sync app outcome=no_network 
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:sync-no-network.png
+0:QUIT

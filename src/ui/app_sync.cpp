@@ -1,0 +1,420 @@
+// The Sync app (docs/sync-app.md), after Palm's HotSync: one large button
+// that starts a session with PxOS Sync on a Mac, the Mac's name, when it
+// last synced and how many memos went each way, a sentence for how the
+// last session went, and a short log. While a session runs the button
+// reads Stop and the steps show as they happen, in the log's place.
+//
+// The session itself runs in src/main.cpp on the main loop: the App asks
+// for one (takeSyncRequest), and main.cpp tells it each step and the end.
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+#include "app.h"
+#include "app_layout.h"
+#include "clock.h"
+#include "fonts.h"
+#include "icons.h"
+#include "text_fit.h"
+
+namespace ui {
+
+namespace {
+
+// as-sync: the last session that synced (when, and its counts), then the
+// last three sessions, the latest first, each as when and one word of
+// outcome and counts (syncWord()).
+constexpr AppPref kSyncStateList[] = {{"last-when", nullptr, nullptr, 0, 0}, {"last-counts", nullptr, nullptr, 0, 0},
+                                      {"log1-when", nullptr, nullptr, 0, 0}, {"log1", nullptr, nullptr, 0, 0},
+                                      {"log2-when", nullptr, nullptr, 0, 0}, {"log2", nullptr, nullptr, 0, 0},
+                                      {"log3-when", nullptr, nullptr, 0, 0}, {"log3", nullptr, nullptr, 0, 0}};
+
+constexpr int kCountMax = 4095;
+
+uint32_t syncWord(SyncOutcome o, int sent, int received) {
+  return static_cast<uint32_t>(o) | static_cast<uint32_t>(std::min(sent, kCountMax)) << 8 |
+         static_cast<uint32_t>(std::min(received, kCountMax)) << 20;
+}
+
+const char* const kOutcomeNames[kSyncOutcomeCount] = {
+    "none",    "done", "stopped",      "wifi_off",     "no_network", "join_failed", "no_mac", "unreachable",
+    "refused", "device_older", "mac_older", "lost", "failed", "busy", "choose"};
+const char* const kOutcomeShort[kSyncOutcomeCount] = {
+    "",
+    "Synced",
+    "Stopped",
+    "Wi-Fi was off",
+    "No network set",
+    "Could not join",
+    "No Mac found",
+    "The Mac did not answer",
+    "Refused by the Mac",
+    "This device is older",
+    "PxOS Sync is older",
+    "Connection lost",
+    "Did not finish",
+    "Wi-Fi was busy",
+    "Macs to choose from",
+};
+
+// "2 sent, 1 received", "Nothing to sync".
+std::string countsText(int sent, int received) {
+  if (sent == 0 && received == 0) return "Nothing to sync";
+  return std::to_string(sent) + " sent, " + std::to_string(received) + " received";
+}
+
+// The join's reason, as the end of "Could not join X: ...".
+const char* joinWords(const std::string& reason) {
+  if (reason == "refused") return "wrong password";
+  if (reason == "radio") return "the radio did not start";
+  if (reason == "stopped") return "stopped";
+  return "it did not answer";
+}
+
+// "9:41" today, "Yesterday", or "29 Nov".
+std::string whenText(uint32_t when, int64_t nowMs) {
+  const DateTime t = fromSeconds(when), now = fromSeconds(nowMs / 1000);
+  char b[24];
+  const int64_t day = daysFromCivil(t.year, t.month, t.day), today = daysFromCivil(now.year, now.month, now.day);
+  if (day == today) {
+    formatShortTime(t, b, sizeof(b));
+    return b;
+  }
+  if (day == today - 1) return "Yesterday";
+  std::snprintf(b, sizeof(b), "%d %s", t.day, monthAbbrev(t.month));
+  return b;
+}
+
+// "Today, 9:41", "Yesterday, 9:41", "29 Nov, 9:41", or "Never".
+std::string lastSyncText(uint32_t when, int64_t nowMs) {
+  if (when == 0) return "Never";
+  const DateTime t = fromSeconds(when);
+  char time[12];
+  formatShortTime(t, time, sizeof(time));
+  std::string day = whenText(when, nowMs);
+  if (day.find(':') != std::string::npos) day = "Today";
+  return day + ", " + time;
+}
+
+}  // namespace
+
+const AppPrefsSpec kSyncState = {"sync", nullptr, 1, kSyncStateList, 8, AppPrefsKind::Unsaved};
+
+const char* syncOutcomeName(SyncOutcome o) {
+  const int i = static_cast<int>(o);
+  return i >= 0 && i < kSyncOutcomeCount ? kOutcomeNames[i] : "none";
+}
+
+const char* syncOutcomeShort(SyncOutcome o) {
+  const int i = static_cast<int>(o);
+  return i >= 0 && i < kSyncOutcomeCount ? kOutcomeShort[i] : "";
+}
+
+bool syncOutcomeNeedsWifi(SyncOutcome o) {
+  return o == SyncOutcome::WifiOff || o == SyncOutcome::NoNetwork || o == SyncOutcome::JoinFailed;
+}
+
+std::string syncSentence(const SyncEnd& e) {
+  const std::string mac = e.mac.empty() ? "the Mac" : e.mac;
+  switch (e.outcome) {
+    case SyncOutcome::None:
+      return "Press Sync to sync your memos with PxOS Sync on your Mac.";
+    case SyncOutcome::Done:
+      return "Synced with " + mac + ".";
+    case SyncOutcome::Stopped:
+      return "Stopped. Nothing is lost: sync again to finish.";
+    case SyncOutcome::WifiOff:
+      return "Wi-Fi is off. Turn it on in Preferences > Wi-Fi.";
+    case SyncOutcome::NoNetwork:
+      return "No Wi-Fi network is set. Choose one in Preferences > Wi-Fi.";
+    case SyncOutcome::JoinFailed:
+      return "Could not join " + e.network + ": " + joinWords(e.joinReason) + ".";
+    case SyncOutcome::NoMac:
+      return "No Mac found on " + e.network + ". Turn on PxOS Sync on a Mac there.";
+    case SyncOutcome::Unreachable:
+      return mac + " did not answer. Is PxOS Sync still on?";
+    case SyncOutcome::Refused:
+      return mac + " syncs with another device. Forget it in PxOS Sync first.";
+    case SyncOutcome::DeviceOlder:
+      return "PxOS Sync on " + mac + " is newer. Update this device.";
+    case SyncOutcome::MacOlder:
+      return "PxOS Sync on " + mac + " is older. Update PxOS Sync.";
+    case SyncOutcome::Lost:
+      return "The connection to " + mac + " was lost. Sync again.";
+    case SyncOutcome::Failed:
+      return "The sync did not finish. Sync again.";
+    case SyncOutcome::Busy:
+      return "Wi-Fi is busy in Preferences. Sync again in a moment.";
+    case SyncOutcome::Choose:
+      return std::to_string(e.macs) + " Macs answered. Choose the one to sync with.";
+  }
+  return "";
+}
+
+// --- State -----------------------------------------------------------------------------------
+
+void App::loadSyncState() {
+  if (syncState_ < 0) return;
+  uint32_t v[8];
+  for (int i = 0; i < 8; ++i) v[i] = appPrefs_.get(syncState_, i);
+  syncLast_ = {v[0], v[0] ? SyncOutcome::Done : SyncOutcome::None, static_cast<int>(v[1] & 0xFFFF),
+               static_cast<int>(v[1] >> 16)};
+  for (int i = 0; i < kSyncLogLines; ++i) {
+    const uint32_t w = v[3 + 2 * i];
+    const int o = static_cast<int>(w & 0xFF);
+    syncLog_[i] = {v[2 + 2 * i], o < kSyncOutcomeCount ? static_cast<SyncOutcome>(o) : SyncOutcome::Failed,
+                   static_cast<int>((w >> 8) & 0xFFF), static_cast<int>(w >> 20)};
+    if (syncLog_[i].when == 0) syncLog_[i].outcome = SyncOutcome::None;
+  }
+}
+
+void App::saveSyncState() {
+  uint32_t v[8];
+  v[0] = syncLast_.when;
+  v[1] = static_cast<uint32_t>(std::min(syncLast_.sent, 0xFFFF)) |
+         static_cast<uint32_t>(std::min(syncLast_.received, 0xFFFF)) << 16;
+  for (int i = 0; i < kSyncLogLines; ++i) {
+    v[2 + 2 * i] = syncLog_[i].when;
+    v[3 + 2 * i] = syncWord(syncLog_[i].outcome, syncLog_[i].sent, syncLog_[i].received);
+  }
+  setAppState(syncState_, v);
+}
+
+// --- Requests and the session's steps ---------------------------------------------------------
+
+bool App::takeSyncRequest(std::string& mac) {
+  if (!syncRequest_) return false;
+  syncRequest_ = false;
+  mac = syncRequestMac_;
+  syncRequestMac_.clear();
+  return true;
+}
+
+bool App::takeForgetMac() {
+  const bool f = syncForgetMac_;
+  syncForgetMac_ = false;
+  return f;
+}
+
+Refresh App::syncBegan(uint32_t nowMs) {
+  nowMs_ = nowMs;
+  syncRunning_ = true;
+  syncStopping_ = false;
+  syncSteps_.clear();
+  syncChoices_.clear();
+  log("ui: sync app session start");
+  return screen_ == Screen::Sync && overlay_ == Overlay::None && !asleep_ ? noteRefresh(Refresh::Fast)
+                                                                         : Refresh::None;
+}
+
+Refresh App::syncStep(const std::string& doing, const std::string& did) {
+  if (!did.empty() && !syncSteps_.empty()) syncSteps_.back() = did;
+  if (!doing.empty()) syncSteps_.push_back(doing);
+  log("ui: sync app step n=%d", static_cast<int>(syncSteps_.size()));
+  return screen_ == Screen::Sync && overlay_ == Overlay::None && !asleep_ ? noteRefresh(Refresh::Fast)
+                                                                         : Refresh::None;
+}
+
+bool App::syncTapDuringSession(int x, int y) {
+  // As tap() takes it: the panel's portrait coordinates.
+  const Point p = portraitToScreen(orientation(), x, y);
+  x = p.x;
+  y = p.y;
+  const SyncLayout l = syncLayout();
+  if (screen_ == Screen::Sync && overlay_ == Overlay::None && !syncStopping_ && l.button.contains(x, y)) {
+    syncStopping_ = true;
+    log("ui: sync app stop");
+    return true;
+  }
+  log("ui: tap ignored reason=syncing x=%d y=%d", x, y);
+  return false;
+}
+
+Refresh App::syncEnded(const SyncEnd& e, uint32_t nowMs, const std::vector<std::string>& names) {
+  nowMs_ = nowMs;
+  syncRunning_ = false;
+  syncStopping_ = false;
+  syncEnd_ = e;
+  syncChoices_ = e.outcome == SyncOutcome::Choose ? names : std::vector<std::string>{};
+  if (e.outcome == SyncOutcome::Done && !e.mac.empty()) syncMac_ = e.mac;
+  const uint32_t when = static_cast<uint32_t>(clockMs(nowMs) / 1000);
+  if (e.outcome == SyncOutcome::Done) syncLast_ = {when, SyncOutcome::Done, e.sent, e.received};
+  for (int i = kSyncLogLines - 1; i > 0; --i) syncLog_[i] = syncLog_[i - 1];
+  syncLog_[0] = {when, e.outcome, e.sent, e.received};
+  saveSyncState();
+  log("ui: sync app end outcome=%s sent=%d received=%d macs=%d", syncOutcomeName(e.outcome), e.sent, e.received,
+      e.macs);
+  return screen_ == Screen::Sync && overlay_ == Overlay::None && !asleep_ ? noteRefresh(Refresh::Fast)
+                                                                         : Refresh::None;
+}
+
+// --- The screen --------------------------------------------------------------------------------
+
+App::SyncLayout App::syncLayout() const {
+  SyncLayout l;
+  const Size a = area();
+  if (a.w > kScreenW) {
+    // Turned: the button and its lines at the left, the steps or the log
+    // at the right.
+    constexpr int kLeftW = 380;
+    l.dx = 0;
+    l.button = {(kLeftW - 200) / 2, 64, 200, 116};
+    l.labelRight = 166;
+    l.rowTop[0] = 192;
+    l.rowTop[1] = 226;
+    l.rowTop[2] = 260;
+    l.statusX = 16;
+    l.statusW = kLeftW - 32;
+    l.statusTop = 302;
+    l.statusLineH = 30;
+    l.listX = kLeftW + 8;
+    l.logTextX = 72;
+    l.listW = a.w - kLeftW - 24;
+    l.headingTop = 64;
+    l.ruleY = 98;
+    l.listTop = 108;
+  } else {
+    l.dx = (a.w - kScreenW) / 2;
+    l.button = {l.dx + (kScreenW - 220) / 2, 68, 220, 120};
+    l.labelRight = l.dx + 188;
+    l.rowTop[0] = 204;
+    l.rowTop[1] = 240;
+    l.rowTop[2] = 276;
+    l.statusX = l.dx + 16;
+    l.statusW = kScreenW - 32;
+    l.statusTop = 320;
+    l.statusLineH = 32;
+    l.listX = l.dx + 16;
+    l.listW = kScreenW - 32;
+    l.ruleY = 432;
+    l.headingTop = 442;
+    l.listTop = 478;
+  }
+  l.wifi = lowerLeftButton(l.dx + 16, 150);
+  return l;
+}
+
+Refresh App::openSync() {
+  screen_ = Screen::Sync;
+  log("ui: sync app open mac=%s last=%lu", syncMac_.empty() ? "none" : "kept",
+      static_cast<unsigned long>(syncLast_.when));
+  return Refresh::Fast;
+}
+
+std::string App::syncStatusText() const {
+  if (syncRunning_) {
+    if (syncStopping_) return "Stopping…";
+    return syncMac_.empty() ? "Syncing…" : "Syncing with " + syncMac_ + "…";
+  }
+  return syncSentence(syncEnd_);
+}
+
+Refresh App::tapSync(int x, int y) {
+  const SyncLayout l = syncLayout();
+  if (l.button.contains(x, y)) {
+    syncRequest_ = true;
+    syncRequestMac_.clear();
+    log("ui: sync app press");
+    return Refresh::None;
+  }
+  if (syncOutcomeNeedsWifi(syncEnd_.outcome) && l.wifi.contains(x, y)) {
+    log("ui: sync app wifi");
+    openApp(AppId::Prefs);
+    openPrefsPanel(static_cast<int>(PrefsPanel::Wifi), "sync");
+    return fullRefresh();
+  }
+  // A Mac from the list: kept, and synced with at once.
+  for (size_t i = 0; i < syncChoices_.size(); ++i) {
+    const Rect r = {l.listX, l.listTop + static_cast<int>(i) * l.choiceH, l.listW, l.choiceH};
+    if (r.contains(x, y)) {
+      syncRequest_ = true;
+      syncRequestMac_ = syncChoices_[i];
+      log("ui: sync app choose index=%d", static_cast<int>(i));
+      return Refresh::None;
+    }
+  }
+  return Refresh::None;
+}
+
+void App::drawSync(Surface& s) const {
+  const SyncLayout l = syncLayout();
+  const Rect& b = l.button;
+  // The button: the arrows and Sync, or a square and Stop while a session
+  // runs, at the same size so nothing moves.
+  s.fillRoundRect(b.x, b.y, b.w, b.h, Corners::all(16), kWhite);
+  s.strokeRoundRect(b.x, b.y, b.w, b.h, Corners::all(16), 3, kBlack);
+  const Font& big = fonts::kLargeBold;
+  const float cx = b.x + b.w / 2.0f, iconY = b.y + b.h * 0.33f;
+  const float r = std::min(b.h * 0.2f, 28.0f);
+  if (syncRunning_) {
+    s.fillRoundRect(cx - r * 0.8f, iconY - r * 0.8f, r * 1.6f, r * 1.6f, Corners::all(3), kBlack);
+  } else {
+    drawSyncArrows(s, cx, iconY, r, 4, kBlack);
+  }
+  const char* label = syncRunning_ ? (syncStopping_ ? "Stopping…" : "Stop") : "Sync";
+  s.textCentered(big, b.x, b.w, b.y + b.h - big.lineHeight - 10, label, kBlack);
+
+  const int valueW = l.dx + (l.statusX - l.dx) + l.statusW - l.labelRight - 16;
+  const std::string mac = syncMac_.empty() ? "Not found yet" : syncMac_;
+  chrome::valueRow(s, l.labelRight, l.rowTop[0], "Mac:", fitted(fonts::kStandard, mac, valueW).c_str());
+  chrome::valueRow(s, l.labelRight, l.rowTop[1], "Last sync:", lastSyncText(syncLast_.when, clockMs(nowMs_)).c_str());
+  chrome::valueRow(s, l.labelRight, l.rowTop[2], "Memos:",
+                   syncLast_.when ? countsText(syncLast_.sent, syncLast_.received).c_str() : "None yet");
+
+  // The sentence: three lines kept whatever it says.
+  std::vector<std::string> lines = wrapLines(fonts::kStandard, syncStatusText(), l.statusW, 3);
+  for (size_t i = 0; i < lines.size(); ++i)
+    s.text(fonts::kStandard, l.statusX, l.statusTop + static_cast<int>(i) * l.statusLineH, lines[i].c_str(), kBlack);
+  if (!syncRunning_ && syncOutcomeNeedsWifi(syncEnd_.outcome)) chrome::commandButton(s, l.wifi, "Wi-Fi…", false);
+
+  // The steps while a session runs; the Macs to choose from; else the log.
+  const char* heading = syncRunning_ ? "This sync" : !syncChoices_.empty() ? "Choose a Mac" : "Log";
+  if (l.ruleY < l.headingTop) {
+    s.fill({l.listX, l.ruleY, l.listW, 2}, kBlack);
+    s.text(fonts::kBold, l.listX, l.headingTop, heading, kBlack);
+  } else {
+    s.text(fonts::kBold, l.listX, l.headingTop, heading, kBlack);
+    s.fill({l.listX, l.ruleY, l.listW, 2}, kBlack);
+  }
+  const Font& f = fonts::kStandard;
+  if (syncRunning_) {
+    for (size_t i = 0; i < syncSteps_.size(); ++i) {
+      const int y = l.listTop + static_cast<int>(i) * l.stepH;
+      const bool current = i + 1 == syncSteps_.size();
+      // Done steps ticked; the current one marked with a dot.
+      if (current) {
+        s.fillEllipse(l.listX + 4, y + 9, 10, 10, kBlack);
+      } else {
+        const float tick[] = {static_cast<float>(l.listX), y + 14.0f, l.listX + 6.0f, y + 21.0f, l.listX + 16.0f,
+                              y + 6.0f};
+        s.polyline(tick, 3, 3, kBlack);
+      }
+      s.text(f, l.listX + 28, y, fitted(f, syncSteps_[i], l.listW - 28).c_str(), kBlack);
+    }
+    return;
+  }
+  if (!syncChoices_.empty()) {
+    for (size_t i = 0; i < syncChoices_.size(); ++i) {
+      const int y = l.listTop + static_cast<int>(i) * l.choiceH;
+      s.text(f, l.listX + 8, y + (l.choiceH - f.lineHeight) / 2, fitted(f, syncChoices_[i], l.listW - 16).c_str(),
+             kBlack);
+      if (i + 1 < syncChoices_.size()) s.fill({l.listX, y + l.choiceH - 1, l.listW, 1}, kBlack);
+    }
+    return;
+  }
+  bool any = false;
+  for (int i = 0; i < kSyncLogLines; ++i) {
+    const SyncLogEntry& e = syncLog_[i];
+    if (e.outcome == SyncOutcome::None) continue;
+    any = true;
+    const int y = l.listTop + i * l.stepH;
+    s.text(f, l.listX, y, whenText(e.when, clockMs(nowMs_)).c_str(), kBlack);
+    const std::string what =
+        e.outcome == SyncOutcome::Done ? countsText(e.sent, e.received) : syncOutcomeShort(e.outcome);
+    s.text(f, l.listX + l.logTextX, y, fitted(f, what, l.listW - l.logTextX).c_str(), kBlack);
+  }
+  if (!any) s.text(f, l.listX, l.listTop, "No syncs yet.", kBlack);
+}
+
+}  // namespace ui

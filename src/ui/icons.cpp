@@ -55,6 +55,8 @@ const char* appName(AppId id) {
       return "Timer";
     case AppId::Fonts:
       return "Fonts";
+    case AppId::Sync:
+      return "Sync";
   }
   return "";
 }
@@ -77,6 +79,8 @@ const char* appKey(AppId id) {
       return "timer";
     case AppId::Fonts:
       return "fonts";
+    case AppId::Sync:
+      return "sync";
   }
   return "";
 }
@@ -121,6 +125,35 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       p.ring(61, 47.5f, 21, 26.5f);
       p.path({80, 46, 80, 72});
       break;
+    case AppId::Sync:
+      drawSyncArrows(s, cellX + 57.0f, cellY + 47.0f, 23.0f, kT, kBlack);
+      break;
+  }
+}
+
+void drawSyncArrows(Surface& s, float cx, float cy, float r, float t, uint8_t tone) {
+  // Two arcs of 140 degrees, one over the top and one under, each ending
+  // in an open arrowhead pointing on round the circle.
+  constexpr float kPi = 3.14159265f;
+  for (int half = 0; half < 2; ++half) {
+    const float a0 = (half == 0 ? 200.0f : 20.0f) * kPi / 180, a1 = a0 + 140.0f * kPi / 180;
+    constexpr int kSteps = 24;
+    float pts[2 * (kSteps + 1)];
+    for (int i = 0; i <= kSteps; ++i) {
+      const float a = a0 + (a1 - a0) * i / kSteps;
+      pts[2 * i] = cx + r * std::cos(a);
+      pts[2 * i + 1] = cy + r * std::sin(a);
+    }
+    s.polyline(pts, kSteps + 1, t, tone);
+    // The head at the arc's end: two strokes back from the tip, either
+    // side of the way it travels.
+    const float tipX = pts[2 * kSteps], tipY = pts[2 * kSteps + 1];
+    const float dx = -std::sin(a1), dy = std::cos(a1);  // the way round, at the tip
+    const float nx = std::cos(a1), ny = std::sin(a1);   // outward
+    const float len = r * 0.45f;
+    const float head[] = {tipX - dx * len + nx * len * 0.7f, tipY - dy * len + ny * len * 0.7f, tipX, tipY,
+                          tipX - dx * len - nx * len * 0.7f, tipY - dy * len - ny * len * 0.7f};
+    s.polyline(head, 3, t, tone);
   }
 }
 

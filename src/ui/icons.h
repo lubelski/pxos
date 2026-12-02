@@ -19,11 +19,11 @@ namespace ui {
 // placeholder byte (resume.h), and is read safely. An app added since
 // takes the next number: Fonts 23.
 enum class AppId : uint8_t {
-  Calc = 0, Clock = 3, Memos = 10, Prefs = 12, Tasks = 18, Timer = 19, Fonts = 23,
+  Calc = 0, Clock = 3, Memos = 10, Prefs = 12, Sync = 17, Tasks = 18, Timer = 19, Fonts = 23,
 };
 // The apps, A to Z by their labels: the launcher's order.
-constexpr AppId kApps[] = {AppId::Calc, AppId::Clock, AppId::Fonts, AppId::Memos, AppId::Prefs, AppId::Tasks,
-                           AppId::Timer};
+constexpr AppId kApps[] = {AppId::Calc, AppId::Clock, AppId::Fonts, AppId::Memos, AppId::Prefs, AppId::Sync,
+                           AppId::Tasks, AppId::Timer};
 constexpr int kAppCount = sizeof(kApps) / sizeof(kApps[0]);
 // The numbers AppId has ever used (0 to 23). The sleep record's retired
 // placeholder byte only ever held 0 to 22 (src/power/power.cpp).
@@ -37,6 +37,9 @@ const char* appKey(AppId id);
 // Draws an app's icon in black, in the launcher cell whose top-left corner is
 // (cellX, cellY).
 void drawAppIcon(Surface& s, AppId id, int cellX, int cellY);
+// Sync's mark: two arrows chasing each other round a circle of radius `r`
+// centred on (cx, cy), in strokes `t` wide, as HotSync's was.
+void drawSyncArrows(Surface& s, float cx, float cy, float r, float t, uint8_t tone);
 
 // A direction on the screen as the reader sees it.
 enum class Arrow : uint8_t { Up, Down, Left, Right };
