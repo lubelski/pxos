@@ -21,7 +21,8 @@ Linux and Windows front ends later are ports of the views.
 
 ## PxOS Desktop
 
-Three panes, in a window with a plain title bar and "PxOS Desktop" centered in it:
+Three panes, in a window with a plain title bar and "PxOS Desktop" centered in it, the
+sidebar's button at its left (SwiftUI's own toolbar, the name its middle item):
 
 - **Left: the apps.** Memos is the only one built, so it is the only one shown.
 - **Middle: the memo list.** Above it, the category popup: All, the categories A to Z,
@@ -224,7 +225,10 @@ The renders draw each state; these need the programs running:
 - Start at login: the switch registering and unregistering, and the System Settings note.
 - Open PxOS Desktop finding the other program, and the Versions window from the panel.
 - Forget This Device… and a second device being turned away, on real devices.
-- The title bar with "PxOS Desktop" centered (the renders draw the content only).
+- The title bar with "PxOS Desktop" centered on screen (the `*-window-*` renders draw it
+  in a window never shown), and that the window lives through use: PxOS Desktop's first
+  run ended twice in an exception from layout, when the title bar code took away the
+  toolbar SwiftUI kept putting back (fixed 2026-12-01; `WindowLayoutTests`).
 - Typing in a memo, the save a moment after, and that nothing jumps when a sync lands.
 - The popups and the Edit Categories sheet's dialogs (New, Rename, merge, Delete).
 - The split view's column widths and resizing, and the sidebar's selection.

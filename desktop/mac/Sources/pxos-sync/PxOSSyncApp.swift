@@ -37,6 +37,7 @@ struct PxOSSyncApp: App {
                 .standardTitleBar(Self.name)
         }
         .windowResizability(.contentSize)
+        .standardTitleBarStyle()
     }
 
     private func versions() -> VersionsReport {

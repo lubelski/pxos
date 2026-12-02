@@ -25,6 +25,7 @@ struct PxOSDesktopApp: App {
             .frame(minWidth: 760, minHeight: 440)
             .standardTitleBar(Self.name)
         }
+        .standardTitleBarStyle()
         .commands {
             CommandGroup(after: .appInfo) { VersionsCommand() }
             CommandGroup(replacing: .newItem) {
@@ -37,6 +38,7 @@ struct PxOSDesktopApp: App {
                 .standardTitleBar(Self.name)
         }
         .windowResizability(.contentSize)
+        .standardTitleBarStyle()
     }
 
     private func versions() -> VersionsReport {
