@@ -1,66 +1,41 @@
-import AppKit
 import SwiftUI
 
-/// Gives the window it sits in a plain title bar with the program's name centered in it, so
-/// every window says which program it belongs to (the owner's standing preference). The
-/// content starts below the bar, and there is no toolbar, which is what lets the title sit in
-/// the middle. AppKit, because SwiftUI has no way to center a window's title.
-private struct StandardTitleBar: NSViewRepresentable {
-    let name: String
+// A plain title bar with the program's name centered in it, on every window (the owner's
+// standing preference), done with SwiftUI's own modifiers and nothing else.
+//
+// Until 2026-12-01 this was an NSViewRepresentable that reached into its NSWindow from
+// SwiftUI's update and layout: it removed the window's toolbar, cleared
+// `.fullSizeContentView`, hid the title and added a centered label to the bar. In PxOS
+// Desktop, whose NavigationSplitView gives SwiftUI a toolbar to manage (the sidebar's
+// button), SwiftUI put its toolbar straight back, inside the same layout pass; in a window on
+// screen that re-added toolbar grew the window's frame inside a constraints pass, and AppKit
+// raised an exception that ended the program. So nothing here touches the window: SwiftUI
+// keeps its toolbar, and the name is one of its items, in the middle.
+// WindowLayoutTests checks that a window's toolbar is set once, by SwiftUI, and never
+// removed.
 
-    func makeNSView(context: Context) -> NSView { TitleBarView(name: name) }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        (view as? TitleBarView)?.apply()
-    }
-
-    final class TitleBarView: NSView {
-        let name: String
-        init(name: String) {
-            self.name = name
-            super.init(frame: .zero)
-        }
-        required init?(coder: NSCoder) { fatalError("not used") }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            apply()
-        }
-
-        /// Marks the label this view adds to the title bar, so it is added once per window.
-        private static let labelID = NSUserInterfaceItemIdentifier("StandardTitleBarLabel")
-
-        func apply() {
-            guard let window else { return }
-            if window.toolbar != nil { window.toolbar = nil }
-            if window.styleMask.contains(.fullSizeContentView) { window.styleMask.remove(.fullSizeContentView) }
-            window.titlebarAppearsTransparent = false
-            window.titlebarSeparatorStyle = .line
-            // The window keeps its title for Mission Control and the Window menu; the label
-            // below draws it in the middle of the bar instead of beside the buttons.
-            if window.title != name { window.title = name }
-            window.titleVisibility = .hidden
-            guard let bar = window.standardWindowButton(.closeButton)?.superview,
-                  !bar.subviews.contains(where: { $0.identifier == Self.labelID })
-            else { return }
-            let label = NSTextField(labelWithString: name)
-            label.identifier = Self.labelID
-            label.font = .titleBarFont(ofSize: NSFont.systemFontSize)
-            label.textColor = .secondaryLabelColor
-            label.alignment = .center
-            label.translatesAutoresizingMaskIntoConstraints = false
-            bar.addSubview(label)
-            NSLayoutConstraint.activate([
-                label.centerXAnchor.constraint(equalTo: bar.centerXAnchor),
-                label.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            ])
-        }
+extension View {
+    /// The program's name, centered in the window's bar, the same on every window: the window
+    /// keeps it as its title (Mission Control, the Window menu), the system's own title at the
+    /// left is taken out, and the name sits in the toolbar's principal place, which is its
+    /// middle. All through SwiftUI's toolbar, which SwiftUI keeps.
+    public func standardTitleBar(_ name: String) -> some View {
+        navigationTitle(name)
+            .toolbar(removing: .title)
+            .toolbar {
+                // A title, not a control: no glass capsule behind it.
+                ToolbarItem(placement: .principal) {
+                    Text(name).font(.headline).foregroundStyle(.secondary)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
     }
 }
 
-extension View {
-    /// A plain title bar that says the program's name, the same on every window.
-    public func standardTitleBar(_ name: String) -> some View {
-        navigationTitle(name).background(StandardTitleBar(name: name))
+extension Scene {
+    /// The bar every window of the Mac programs has: one row, the name in its middle
+    /// (standardTitleBar), SwiftUI's own items (the sidebar's button) around it.
+    public func standardTitleBarStyle() -> some Scene {
+        windowToolbarStyle(.unified)
     }
 }

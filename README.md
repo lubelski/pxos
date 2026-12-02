@@ -189,8 +189,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   PxOS Sync's menu bar icon cannot be shown either: `render.sh` draws its states to
   `menu-bar-icon.png`, and `render-icon.sh` copies it to `desktop/mac/docs/`. The
   sync panel takes its switches as bindings, so renders pass constants and never touch
-  `SMAppService`; `SyncModel(addresses:)` takes the address shown, so renders use a
-  documentation address (192.0.2.x), never this Mac's.
+  `SMAppService`; `SyncModel(advertise: false, computerName:)` keeps renders and tests
+  off the network and shows a placeholder name.
+  Never change an `NSWindow` from SwiftUI's update or layout (an `NSViewRepresentable`'s
+  `updateNSView` or `viewDidMoveToWindow`): SwiftUI owns the window's toolbar and
+  title, and a fight over them ended PxOS Desktop on screen. The title bar is SwiftUI's
+  (`standardTitleBar`, `standardTitleBarStyle`). `Tests/PxOSUITests/WindowLayoutTests`
+  hosts each window's root as a scene does, in a window never shown, and fails if its
+  toolbar is set more than once or removed; `render.sh` draws whole windows, title bar
+  included (`*-window-*.png`).
 
 ## Hardware
 

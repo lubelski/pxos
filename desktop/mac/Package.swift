@@ -25,5 +25,8 @@ let package = Package(
         // Draws the views to PNG files with sample memos, without a window on screen.
         .executableTarget(name: "PxOSRender", dependencies: ["PxOSCore", "PxOSUI"]),
         .testTarget(name: "PxOSCoreTests", dependencies: ["PxOSCore"]),
+        // The views in real windows that are never shown: a window must survive layout
+        // (its toolbar, its title bar) as the running program's does.
+        .testTarget(name: "PxOSUITests", dependencies: ["PxOSCore", "PxOSUI"]),
     ]
 )

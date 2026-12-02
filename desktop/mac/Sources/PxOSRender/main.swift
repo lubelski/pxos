@@ -42,6 +42,32 @@ func render<V: View>(_ name: String, _ view: V, size: CGSize? = nil, dark: Bool)
     print("wrote \(file.path)")
 }
 
+/// The whole window, its title bar and toolbar too: the root hosted as a scene hosts it (an
+/// NSHostingController bridging its toolbar and title, the unified toolbar style that
+/// standardTitleBarStyle() asks for), and the window's frame view drawn, never shown.
+@MainActor
+func renderWindow<V: View>(_ name: String, _ view: V, size: CGSize, dark: Bool) async throws {
+    let controller = NSHostingController(rootView: view)
+    controller.sceneBridgingOptions = [.toolbars, .title]
+    let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    window.appearance = appearance
+    window.toolbarStyle = .unified
+    window.contentViewController = controller
+    window.setContentSize(size)
+    guard let frameView = window.contentView?.superview else { return }
+    for _ in 0..<3 {
+        frameView.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    guard let bitmap = frameView.bitmapImageRepForCachingDisplay(in: frameView.bounds) else { return }
+    frameView.cacheDisplay(in: frameView.bounds, to: bitmap)
+    let file = out.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
+    try bitmap.representation(using: .png, properties: [:])?.write(to: file)
+    print("wrote \(file.path)")
+}
+
 // --- Sample memos: placeholders only -------------------------------------------------
 
 func folder(_ name: String) -> URL { data.appendingPathComponent(name, isDirectory: true) }
@@ -87,6 +113,9 @@ for dark in [true, false] {
     let model = MemosModel(store: store)
     model.select(model.rows[0].id)
     try await render("desktop-memo", DesktopWindow(model: model, watchesStore: false, drawsSidebarSelection: true), size: windowSize, dark: dark)
+    // The same, as the window: its title bar with the name centered, and SwiftUI's toolbar.
+    try await renderWindow("desktop-window", DesktopWindow(model: model, watchesStore: false, drawsSidebarSelection: true)
+        .standardTitleBar("PxOS Desktop"), size: windowSize, dark: dark)
 
     // A memo kept twice, on each tab.
     let pairStore = try sampleStore("pair-\(suffix)")
@@ -122,6 +151,9 @@ for dark in [true, false] {
         programs: programs, libraryVersion: Store.libraryVersion, syncVersion: Store.syncVersion, device: older)), dark: dark)
     try await render("versions-no-device", VersionsView(report: VersionsReport(
         programs: programs, libraryVersion: Store.libraryVersion, syncVersion: Store.syncVersion, device: nil)), dark: dark)
+    try await renderWindow("versions-window", VersionsView(report: VersionsReport(
+        programs: programs, libraryVersion: Store.libraryVersion, syncVersion: Store.syncVersion, device: device))
+        .standardTitleBar("PxOS Desktop"), size: CGSize(width: 420, height: 260), dark: dark)
 }
 
 // --- PxOS Sync: the panel in each state, and the menu bar icon ------------------------

@@ -3937,3 +3937,25 @@ session runs inside one loop(), so its Stop tap and its step screenshots
 could not happen. `InputManager::update()` now runs due steps too, which
 is a no-op at the top of loop() and lets the session's own input reads
 drive the script.
+
+## 2026-12-01: PxOS Desktop ended in layout (branch `opus/pxos-desktop-window-survives-layout`)
+
+**Finding.** PxOS Desktop's first two runs on screen ended in an Objective-C exception
+from a constraints pass: SwiftUI's window controller was adding its toolbar back
+(`setToolbar:` growing the window) from inside `NSHostingView.updateConstraints()`. The
+title bar code (an `NSViewRepresentable`) removed the window's toolbar from
+`viewDidMoveToWindow` and `updateNSView`, both inside SwiftUI's update and layout, and
+NavigationSplitView gives SwiftUI a toolbar to keep. Hosted as a scene hosts it, in a
+window never shown, the fight shows as three toolbar sets in one layout pass (SwiftUI's,
+the removal, SwiftUI's again); hidden, it does not throw, since no visible frame grows.
+
+**Decision: SwiftUI owns the window's chrome.** The name is a principal toolbar item,
+centered, with no glass behind it, and the system title is removed with
+`.toolbar(removing: .title)`; the scenes use the unified style. The expanded style was
+tried first: on this macOS it draws the title at the left. Nothing in the programs
+changes an `NSWindow` from SwiftUI's update or layout now.
+
+**Check.** `WindowLayoutTests` hosts PxOS Desktop's root and the Versions window that way
+and drives a sync's reload, a selection, an edit, a pair, a resize and the appearance; it
+fails when the toolbar is set more than once or removed, as the old code did. What it
+cannot show is the exception itself, which needs a window on screen.
