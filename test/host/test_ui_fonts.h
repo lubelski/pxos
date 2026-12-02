@@ -98,7 +98,7 @@ void test_fonts_metrics() {
   };
   const Want want[] = {
       {&fonts::classic::kStandard, 21, 15}, {&fonts::classic::kLargeBold, 27, 21}, {&fonts::thin::kBold, 21, 15},
-      {&fonts::thin::kLarge, 27, 21},       {&fonts::medium::kStandard, 16, 12},  {&fonts::medium::kLarge, 20, 14},
+      {&fonts::thin::kLarge, 27, 21},       {&fonts::mini::kStandard, 16, 12},  {&fonts::mini::kLarge, 20, 14},
       {&fonts::kDigitsMedium, 36, 27},      {&fonts::kDigitsLarge, 87, -1},
   };
   for (const Want& w : want) {
@@ -147,7 +147,7 @@ void test_fonts_app() {
   {
     const std::vector<uint8_t> before = fontsPixels(r.app, r.t);
     chooseFontsFamily(r, 0, 2);
-    CHECK(logged("ui: fonts font=\"Medium Standard\" why=picker"));
+    CHECK(logged("ui: fonts font=\"Mini Standard\" why=picker"));
     CHECK(r.at("screen=fonts:glyph page=1/1 overlay=none"));
     const std::vector<uint8_t> after = fontsPixels(r.app, r.t);
     // The title row, the style picker, the rule and the buttons stay put;
@@ -158,7 +158,7 @@ void test_fonts_app() {
     CHECK(fontsDiffer(before, after, {0, 56, fontsStyleTextX() - 40, 54}));
     CHECK(fontsDiffer(before, after, {0, 120, 480, 520}));
   }
-  renderBoth(r.app, r.t, "fonts-glyph-medium");
+  renderBoth(r.app, r.t, "fonts-glyph-mini");
   // The family picker lists each family in itself, as Preferences' System
   // font picker does.
   CHECK(r.tap(60, kFontsPickerTop + 15) == Refresh::Fast);

@@ -1,14 +1,14 @@
-"""The Medium family's glyphs drawn by hand, on its grid of 2 x 2 blocks.
+"""The Mini family's glyphs drawn by hand, on its grid of 2 x 2 blocks.
 
-Medium is drawn on a grid of blocks, each block 2 x 2 of this panel's
+Mini is drawn on a grid of blocks, each block 2 x 2 of this panel's
 pixels, as a 1.5x-density handheld's pixel was about 2 of this panel's
-(docs/fonts.md, "Medium"). Here a glyph is written in blocks: each entry is
+(docs/fonts.md, "Mini"). Here a glyph is written in blocks: each entry is
 (top, rows), the rows top first, '#' a block of ink and '.' paper, with
 `top` the number of block rows from the baseline up to the top of the first
 row. A capital in Standard is 8 rows from top 8 down to the baseline; a
 descender goes on below it. Every row has the glyph's width; one blank
 block column of spacing is added after it. tools/fonts/draw_glyphs.py turns
-these into the grids in fonts/medium/, makes the bold styles by widening
+these into the grids in fonts/mini/, makes the bold styles by widening
 every vertical by a block (as Palm's bold fonts were made from the
 regular), composes the accented letters from a base and an accent below,
 and falls back to the stroked skeletons for anything not here.

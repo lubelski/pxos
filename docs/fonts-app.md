@@ -35,7 +35,7 @@ Under the title row (the tab "Fonts", which opens its menu, Options >
 About), one row of two pickers, then a rule, the specimen, and a row of
 buttons in the lower left.
 
-- **The font: two pickers.** The family's (Classic, Thin, Medium) at the
+- **The font: two pickers.** The family's (Classic, Thin, Mini) at the
   left, and the style's after it: Standard, Bold, Large, Large Bold,
   Digits Medium, Digits Large. The display digits are one set for every
   family ([fonts.md](fonts.md#the-display-digits)), so they are styles
@@ -100,7 +100,7 @@ letter can be compared across families and styles.
 
 The scale is the largest whole number, from 2 to 16, at which the font's
 widest glyph and its inked rows fit with the facts: upright 11 for Classic
-Standard, 12 for Medium Standard, 4 for Digits Large.
+Standard, 12 for Mini Standard, 4 for Digits Large.
 
 ### Samples
 
@@ -186,7 +186,7 @@ the name suggests.
 
 - Open Fonts from Utilities (or All) on a device that had the launcher's
   categories before: it should be in Utilities.
-- Step through Classic, Thin and Medium in the glyph view with one letter,
+- Step through Classic, Thin and Mini in the glyph view with one letter,
   and read the samples in each at arm's length.
 - Check that the enlarged view's blocks and dots read as blocks, not gray,
   in Classic Standard and Digits Large.

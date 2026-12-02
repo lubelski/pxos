@@ -7,7 +7,7 @@ namespace {
 const Family kFamilies[kFontFamilyCount] = {
     {&classic::kStandard, &classic::kBold, &classic::kLarge, &classic::kLargeBold},
     {&thin::kStandard, &thin::kBold, &thin::kLarge, &thin::kLargeBold},
-    {&medium::kStandard, &medium::kBold, &medium::kLarge, &medium::kLargeBold},
+    {&mini::kStandard, &mini::kBold, &mini::kLarge, &mini::kLargeBold},
 };
 
 FontFamily inUse = FontFamily::Classic;

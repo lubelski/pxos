@@ -44,7 +44,7 @@ THIN_BOLD_PEN = (3, 2)
 THIN_DOT = (2, 2)
 THIN_BOLD_DOT = (3, 3)
 THIN_WSCALE = 1.17
-MEDIUM_WSCALE = 0.85
+MINI_WSCALE = 0.85
 
 
 class Style:
@@ -54,7 +54,7 @@ class Style:
                  dot=None, charset="text", accent_gap=1, family="classic", grid=1):
         self.family = family    # the set's folder in fonts/
         # The pixel grid the font is drawn on: 1 for this panel's pixels, 2
-        # for a grid of 2 x 2 blocks (Medium), where every stem, edge and
+        # for a grid of 2 x 2 blocks (Mini), where every stem, edge and
         # metric falls on a block's edge.
         self.grid = grid
         self.key, self.name = key, name
@@ -87,18 +87,18 @@ STYLES = [
           family="thin"),
     Style("large-bold", "Large Bold", 42, 33, 27, 21, 8, THIN_BOLD_PEN, 3, 1.34 * THIN_WSCALE, 12,
           dot=THIN_BOLD_DOT, family="thin"),
-    # Medium: smaller metrics drawn on a grid of 2 x 2 blocks, one block a
-    # pixel of a 1.5x-density handheld screen (docs/fonts.md, "Medium").
+    # Mini: smaller metrics drawn on a grid of 2 x 2 blocks, one block a
+    # pixel of a 1.5x-density handheld screen (docs/fonts.md, "Mini").
     # Stems are one block; the bold styles' verticals two.
-    Style("standard", "Standard", 30, 24, 16, 12, 6, (2, 2), 2, MEDIUM_WSCALE, 8, dot=(2, 2),
-          family="medium", grid=2),
-    Style("bold", "Bold", 30, 24, 16, 12, 6, (4, 2), 2, MEDIUM_WSCALE, 8, dot=(4, 2),
-          family="medium", grid=2),
-    Style("large", "Large", 38, 30, 20, 14, 8, (2, 2), 2, 1.25 * MEDIUM_WSCALE, 10, dot=(2, 2),
-          family="medium", grid=2),
-    Style("large-bold", "Large Bold", 38, 30, 20, 14, 8, (4, 2), 2, 1.25 * MEDIUM_WSCALE, 10, dot=(4, 2),
-          family="medium", grid=2),
-    # The display digits, one set for every family. Medium: Calc's display
+    Style("standard", "Standard", 30, 24, 16, 12, 6, (2, 2), 2, MINI_WSCALE, 8, dot=(2, 2),
+          family="mini", grid=2),
+    Style("bold", "Bold", 30, 24, 16, 12, 6, (4, 2), 2, MINI_WSCALE, 8, dot=(4, 2),
+          family="mini", grid=2),
+    Style("large", "Large", 38, 30, 20, 14, 8, (2, 2), 2, 1.25 * MINI_WSCALE, 10, dot=(2, 2),
+          family="mini", grid=2),
+    Style("large-bold", "Large Bold", 38, 30, 20, 14, 8, (4, 2), 2, 1.25 * MINI_WSCALE, 10, dot=(4, 2),
+          family="mini", grid=2),
+    # The display digits, one set for every family. Digits Medium: Calc's display
     # and Set Date's fields (with the letters of the months' short names).
     # Large: the time on Clock, the sleep screen and Set Time, and Timer's
     # countdown. Their boxes match the fonts they replace, so the screens
@@ -108,7 +108,7 @@ STYLES = [
     Style("digits-large", "Digits Large", 145, 116, 87, 60, 18, (15, 12), 12, 4.3, 42, dot=(15, 15),
           charset="digits-large", family="digits"),
 ]
-SETS = ["classic", "thin", "medium", "digits"]
+SETS = ["classic", "thin", "mini", "digits"]
 
 
 # --- Geometry -------------------------------------------------------------------------------------------------
@@ -1761,8 +1761,8 @@ def _cedilla_spacing(g):
 # --- Writing the grid files ------------------------------------------------------------------------------------
 
 def draw(st, cp):
-    if st.family == "medium":
-        return draw_medium(st, cp)
+    if st.family == "mini":
+        return draw_mini(st, cp)
     return draw_stroked(st, cp)
 
 
@@ -1782,7 +1782,7 @@ def draw_stroked(st, cp):
     return to_blocks(grid, st.grid, BLOCK_MIN) if st.grid > 1 else grid
 
 
-# --- Medium: drawn by hand in blocks (tools/fonts/medium_hand.py) ----------------------------------------------
+# --- Mini: drawn by hand in blocks (tools/fonts/mini_hand.py) ----------------------------------------------
 
 def _parse(entry):
     top, rows = entry
@@ -1795,7 +1795,7 @@ def _parse(entry):
 
 
 def _regular(st):
-    """The regular style of a Medium bold one, whose drawing it widens."""
+    """The regular style of a Mini bold one, whose drawing it widens."""
     key = st.key.replace("-bold", "").replace("bold", "standard")
     return [s for s in STYLES if s.family == st.family and s.key == key][0]
 
@@ -1834,9 +1834,9 @@ def _embolden(he):
 
 
 def _compose(st, base, acc, cap):
-    import medium_hand
+    import mini_hand
     top, rows, w = base
-    a_rows = medium_hand.ACCENTS[acc]
+    a_rows = mini_hand.ACCENTS[acc]
     aw, ah = len(a_rows[0]), len(a_rows)
     k = st.grid
     if acc == "cedilla":
@@ -1861,26 +1861,26 @@ def _compose(st, base, acc, cap):
     return new_top, ["".join(r) for r in canvas], W
 
 
-def medium_blocks(st, cp):
+def mini_blocks(st, cp):
     """A Medium glyph as (top, rows, width) in blocks, without its spacing."""
     sys.path.insert(0, HERE)
-    import medium_hand
+    import mini_hand
     bold = st.key.endswith("bold")
     reg = _regular(st) if bold else st
-    table = medium_hand.LARGE if reg.key == "large" else medium_hand.STANDARD
+    table = mini_hand.LARGE if reg.key == "large" else mini_hand.STANDARD
     ch = chr(cp)
     k = st.grid
-    if ch in medium_hand.COMPOSED:
-        base_ch, acc = medium_hand.COMPOSED[ch]
+    if ch in mini_hand.COMPOSED:
+        base_ch, acc = mini_hand.COMPOSED[ch]
         if base_ch == "\u0131":  # the dotless i
             x = reg.X // k
             base = (x, ["#"] * x, 1)
         else:
-            base = medium_blocks(st, ord(base_ch))  # already bold when the style is
+            base = mini_blocks(st, ord(base_ch))  # already bold when the style is
         return _compose(reg, base, acc, base_ch.isupper())
     if cp in (0x20, 0xA0):
         return 0, [], st.space // k - st.gap // k
-    bold_table = medium_hand.LARGE_BOLD if reg.key == "large" else medium_hand.BOLD
+    bold_table = mini_hand.LARGE_BOLD if reg.key == "large" else mini_hand.BOLD
     if bold and ch in bold_table:
         return _parse(bold_table[ch])
     if ch in table:
@@ -1890,8 +1890,8 @@ def medium_blocks(st, cp):
     return _embolden(he) if bold else he
 
 
-def draw_medium(st, cp):
-    top, rows, w = medium_blocks(st, cp)
+def draw_mini(st, cp):
+    top, rows, w = mini_blocks(st, cp)
     k = st.grid
     gap = st.gap // k
     adv = (w + gap) * k
@@ -2003,7 +2003,7 @@ def write_png(path, img, scale):
         f.write(data)
 
 
-SET_ABOUT = {"classic": "the Classic family", "thin": "the Thin family", "medium": "the Medium family",
+SET_ABOUT = {"classic": "the Classic family", "thin": "the Thin family", "mini": "the Mini family",
              "digits": "the display digits"}
 
 HEADER = """# {name}, {about}: one of the system's pixel fonts (docs/fonts.md).

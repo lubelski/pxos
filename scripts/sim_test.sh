@@ -151,12 +151,12 @@ for mode in mono gray4; do
   # case (ui-timer) runs in Mono, below.
   runin $mode $bin ui-timer-open
   same "$mode/timer.png" "ui-$mode-timer.png"
-  # Fonts: its grid, é enlarged in Classic and in Medium, as the host
+  # Fonts: its grid, é enlarged in Classic and in Mini, as the host
   # test draws them.
   runin $mode $bin ui-fonts
   same "$mode/fonts.png" "ui-$mode-fonts-characters.png"
   same "$mode/fonts-glyph.png" "ui-$mode-fonts-glyph.png"
-  same "$mode/fonts-glyph-medium.png" "ui-$mode-fonts-glyph-medium.png"
+  same "$mode/fonts-glyph-mini.png" "ui-$mode-fonts-glyph-mini.png"
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Timer memos memo-long-page2 memos-menu-record \

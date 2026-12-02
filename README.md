@@ -71,9 +71,9 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 
 - `./scripts/host_test.sh dist/screens` runs every host test (about a
   minute) and writes the screens as PNGs; the UI tests run three times, in
-  the Classic, Thin and Medium font families, the last two sets in
-  `dist/screens/thin/` and `dist/screens/medium/`.
-  `.pio/host/test_ui [--family thin|medium] [out-dir]` reruns the UI tests
+  the Classic, Thin and Mini font families, the last two sets in
+  `dist/screens/thin/` and `dist/screens/mini/`.
+  `.pio/host/test_ui [--family thin|mini] [out-dir]` reruns the UI tests
   alone.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
@@ -86,8 +86,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `./scripts/generate_fonts.sh` and commit the generated
   `src/ui/font_data*`. `python3 tools/fonts/draw_glyphs.py --set thin
   --preview out.png` draws a set at 4x ([docs/fonts.md](docs/fonts.md)).
-  Medium's glyphs are drawn by hand in blocks in `tools/fonts/medium_hand.py`;
-  to change one there, rerun the tool with `--set medium --redraw <chars>`.
+  Mini's glyphs are drawn by hand in blocks in `tools/fonts/mini_hand.py`;
+  to change one there, rerun the tool with `--set mini --redraw <chars>`.
   A test that taps a popup item by its place must allow for the list being
   kept 4 px below the screen's top when its chosen item is far down.
 - The card's folder is `storage::kCardFolder` (`/pxos`). The folder
