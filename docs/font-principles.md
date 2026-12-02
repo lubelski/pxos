@@ -31,8 +31,9 @@ can be given its own font and set back to the default. (Owner,
 - Each font keeps a bold cut, but only the interface uses it, for titles,
   labels and headings. It isn't offered as a reading font. (Owner,
   2026-12-01.)
-- There are no Large styles. Whether an app needs a size choice is known
-  only by trying; the lean is to start without one. (Proposed.)
+- There are no Large styles and no size setting. Size is a choice of
+  font: Compact for smaller text. (Owner, 2026-12-01: "we'll do size by
+  picking a whole other font".)
 - Block reads well as characters but weaker as running text, so it leans
   toward the keyboard and the lock screen rather than an app's text.
   (Owner, 2026-12-01.)
@@ -202,4 +203,3 @@ a type designer on staff. The owner enjoys it, but finds it has "a kind of
 - How each family applies principle 4: no wider rows, or one at every
   step.
 - How each font's interface bold is drawn.
-- Whether an app needs a size choice.
