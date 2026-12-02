@@ -62,5 +62,12 @@ extern const AppPrefsSpec kTasksState;
 extern const AppPrefsSpec kCalcState;
 // Where the timer is (app_timer.cpp), "as-timer": Timer::save()'s words.
 extern const AppPrefsSpec kTimerState;
+// Where Fonts was left (app_fonts.cpp), "as-fonts": the family, the style,
+// the view, its page, and the glyph view's character.
+extern const AppPrefsSpec kFontsState;
+// Fonts' styles, as its style picker lists them: the four text styles,
+// then the two sizes of display digits.
+inline constexpr int kFontsStyleCount = 6;
+extern const char* const kFontsStyleNames[kFontsStyleCount];
 
 }  // namespace ui

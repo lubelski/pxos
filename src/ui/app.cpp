@@ -93,11 +93,13 @@ const std::vector<LauncherApp> kLauncherApps = [] {
 }();
 // The launcher's categories as they start (owner agreed, 2026-12-01):
 // Main for the apps opened most, Utilities for the small tools, System
-// for Preferences. An app a later build adds, with no category stored,
-// is Unfiled.
+// for Preferences. An app a later build adds is filed by its seed too, on
+// a device whose categories were seeded before it: in the category of
+// that name if there is one, else Unfiled (store/categories.h). Fonts
+// came so, on 2026-12-01.
 const std::vector<std::string> kLauncherSeeds = {"Main", "System", "Utilities"};
 const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
-    {"calc", "Utilities"}, {"clock", "Utilities"}, {"memos", "Main"},
+    {"calc", "Utilities"}, {"clock", "Utilities"}, {"fonts", "Utilities"}, {"memos", "Main"},
     {"prefs", "System"},   {"tasks", "Main"},      {"timer", "Utilities"},
 };
 
@@ -106,7 +108,7 @@ const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
 // New apps go at the end, so an app's place (its bit in
 // takeAppPrefsChanged()) stays the same.
 const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
-                                              &kCalcState, &kTimerState, &kLauncherState};
+                                              &kCalcState, &kTimerState, &kLauncherState, &kFontsState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -261,7 +263,7 @@ constexpr PrefsEntry kPrefsEntries[] = {
 constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 6};
 // The log's names for the panels, by number.
 constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text", "storage", "keyboard", "light"};
-// Restore's list and Timer have no preferences of their own, so no
+// Restore's list, Timer and Fonts have no preferences of their own, so no
 // Preferences item: one would open somewhere unexpected (design axiom 1).
 // The launcher's Options > Preferences opens the Preferences app.
 constexpr const char* kAppOptions[] = {"About"};
@@ -548,6 +550,7 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   calcState_ = appPrefs_.find(kCalcState.app, AppPrefsKind::Unsaved);
   timerState_ = appPrefs_.find(kTimerState.app, AppPrefsKind::Unsaved);
   launcherState_ = appPrefs_.find(kLauncherState.app, AppPrefsKind::Unsaved);
+  fontsState_ = appPrefs_.find(kFontsState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   launcherApps_ = &kLauncherApps;
   // Categories first: the collections' card forms name each record's
@@ -941,6 +944,11 @@ void App::describe(char* out, size_t len) const {
     case Screen::Timer:
       std::snprintf(screen, sizeof(screen), "timer");
       break;
+    case Screen::Fonts: {
+      static const char* const kViews[] = {"characters", "glyph", "samples", "sizes"};
+      std::snprintf(screen, sizeof(screen), "fonts:%s", kViews[static_cast<int>(fontsView_)]);
+      break;
+    }
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
@@ -978,6 +986,8 @@ int App::pageCount() const {
       const int n = b ? static_cast<int>(b->snapshots().size()) : 0;
       return std::max(1, (n + snapshotRowsPerPage() - 1) / snapshotRowsPerPage());
     }
+    case Screen::Fonts:
+      return fontsPages();
     default:
       return 1;
   }
@@ -998,6 +1008,8 @@ int App::currentPage() const {
       return prefsPage_;
     case Screen::Snapshots:
       return snapshotsPage_;
+    case Screen::Fonts:
+      return fontsView_ == FontsView::Glyph ? 0 : std::min(fontsPage_, fontsPages() - 1);
     default:
       return 0;
   }
@@ -1167,6 +1179,8 @@ const char* App::screenTitle() const {
       return "Clock";
     case Screen::Timer:
       return "Timer";
+    case Screen::Fonts:
+      return "Fonts";
   }
   return "";
 }
@@ -1201,6 +1215,7 @@ const chrome::Menu* App::menus(int& count) const {
       count = 1;
       return kClockMenus;
     case Screen::Timer:
+    case Screen::Fonts:
       count = 1;
       return kAppMenus;
   }
@@ -1264,6 +1279,8 @@ Refresh App::page(int delta) {
     log("ui: page top=%d", editTop_);
     return Refresh::Fast;
   }
+  // Fonts' glyph view: the previous or next glyph.
+  if (screen_ == Screen::Fonts && fontsView_ == FontsView::Glyph) return fontsStep(delta, "key");
   const int next = currentPage() + delta;
   if (next < 0 || next >= pageCount()) {
     log("ui: page unchanged at=%d/%d", currentPage() + 1, pageCount());
@@ -1275,6 +1292,7 @@ Refresh App::page(int delta) {
   if (screen_ == Screen::Tasks) tasksPage_ = next;
   if (screen_ == Screen::Prefs) prefsPage_ = next;
   if (screen_ == Screen::Snapshots) snapshotsPage_ = next;
+  if (screen_ == Screen::Fonts) fontsPage_ = next;
   log("ui: page to=%d/%d", next + 1, pageCount());
   return Refresh::Fast;
 }
@@ -1351,6 +1369,8 @@ Refresh App::openApp(AppId id) {
       return Refresh::Fast;
     case AppId::Timer:
       return openTimer();
+    case AppId::Fonts:
+      return openFonts();
     case AppId::Prefs:
       // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
@@ -1474,6 +1494,9 @@ void App::saveAppState(const char* why) {
     case Screen::Calc:
       saveCalcState(why);
       return;
+    case Screen::Fonts:
+      saveFontsState(why);
+      return;
     default:
       return;  // the launcher keeps its page in memory, and its category at every change
   }
@@ -1589,8 +1612,11 @@ Refresh App::menuItem(int menu, int item) {
 
 const Font* const* App::popupItemFonts() const {
   static const Font* kFamilyStandards[kFontFamilyCount];
-  if (popupKind_ != PopupKind::TextOption || static_cast<TextOption>(popupControl_) != TextOption::SystemFont)
-    return nullptr;
+  // Fonts' family picker is the System font picker's list, drawn the same.
+  const bool families = popupKind_ == PopupKind::FontFamily ||
+                        (popupKind_ == PopupKind::TextOption &&
+                         static_cast<TextOption>(popupControl_) == TextOption::SystemFont);
+  if (!families) return nullptr;
   for (int i = 0; i < kFontFamilyCount; ++i) kFamilyStandards[i] = fonts::family(static_cast<FontFamily>(i)).standard;
   return kFamilyStandards;
 }
@@ -1648,6 +1674,12 @@ int App::popupItems(const char* const** items) const {
       *items = catItems_.data();
       return n;
     }
+    case PopupKind::FontFamily:
+      *items = textOptionChoiceNames(TextOption::SystemFont);
+      return kFontFamilyCount;
+    case PopupKind::FontStyle:
+      *items = kFontsStyleNames;
+      return kFontsStyleCount;
   }
   return 0;
 }
@@ -1712,6 +1744,10 @@ int App::popupSelected() const {
         if (l.at(i).number == v) return i + (all ? 1 : 0);
       return l.count() + (all ? 1 : 0);  // Unfiled, and a number gone, which shows as Unfiled
     }
+    case PopupKind::FontFamily:
+      return static_cast<int>(fontsFamily_);
+    case PopupKind::FontStyle:
+      return fontsStyle_;
   }
   return 0;
 }
@@ -1755,7 +1791,8 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "text",          "lowercase",       "bar_slots",       "keyboard_layout",
                                        "orientation",   "light_on",        "light_brightness", "light_warmth",
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
-                                       "record_category", "details_category", "app_category"};
+                                       "record_category", "details_category", "app_category",  "font_family",
+                                       "font_style"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -1787,6 +1824,12 @@ Refresh App::popupChosen(int index) {
     }
     case PopupKind::TaskDue:
       return chooseDue(index);
+    case PopupKind::FontFamily:
+      fontsChoose(static_cast<FontFamily>(index), fontsStyle_, "picker");
+      break;
+    case PopupKind::FontStyle:
+      fontsChoose(fontsFamily_, index, "picker");
+      break;
     case PopupKind::AutoSleep:
       if (settings_.autoSleepMinutes != kAutoSleepChoices[index]) {
         settings_.autoSleepMinutes = static_cast<uint8_t>(kAutoSleepChoices[index]);
@@ -2024,6 +2067,8 @@ Refresh App::tapScreen(int x, int y) {
       return Refresh::None;  // the face takes no tap: Options sets the time
     case Screen::Timer:
       return tapTimer(x, y);
+    case Screen::Fonts:
+      return tapFonts(x, y);
   }
   return Refresh::None;
 }
@@ -2554,6 +2599,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Timer:
       drawTimer(s);
       break;
+    case Screen::Fonts:
+      drawFonts(s);
+      break;
   }
   if (pageCount() > 1 && !inEditor())
     chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w);
@@ -2593,8 +2641,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       }
       chrome::titleValue(s, d.c_str(), sz);
     }
-  } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc &&
-             screen_ != Screen::Clock && screen_ != Screen::Timer) {
+  } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
+             screen_ != Screen::Timer && screen_ != Screen::Fonts) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -3555,6 +3603,7 @@ Refresh App::keyOnScreen(const keyboard::Key& k) {
                      k.kind == KeyKind::Tab;
   if (screen_ == Screen::Tasks) return taskKey(k);
   if (screen_ == Screen::Calc) return calcKeyboard(k);
+  if (screen_ == Screen::Fonts) return fontsKey(k);
   if (screen_ == Screen::Memos) {
     if (modeKey(k) != Refresh::None) return Refresh::Fast;
     if (!types) return Refresh::None;
@@ -3983,6 +4032,10 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       break;
     case Screen::Timer:
       openTimer();
+      break;
+    case Screen::Fonts:
+      // Where Fonts was left, saved as it went to sleep (as-fonts).
+      openFonts();
       break;
   }
   closesSinceFull_ = 0;

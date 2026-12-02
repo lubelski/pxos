@@ -324,13 +324,14 @@ class App {
  private:
   // Snapshots: Restore's list, from Preferences > Storage. Tasks: the
   // list, its descriptions edited in place; TaskNote: a task's note, in
-  // the memo editor. Calc, Clock and Timer: docs/calc.md, docs/clock.md,
-  // docs/timer.md. The sleep record stores the number: new ones go at the
-  // end. 4 was the placeholder apps' screen until 2026-12-01; it is never
-  // given again, and a sleep record holding it restores to the launcher.
+  // the memo editor. Calc, Clock, Timer and Fonts: docs/calc.md,
+  // docs/clock.md, docs/timer.md, docs/fonts-app.md. The sleep record
+  // stores the number: new ones go at the end. 4 was the placeholder apps'
+  // screen until 2026-12-01; it is never given again, and a sleep record
+  // holding it restores to the launcher.
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
-    Timer = 10,
+    Timer = 10, Fonts = 11,
   };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
@@ -358,6 +359,9 @@ class App {
     // A row's picker in App > Category… (no All), whose dialog stays
     // under it.
     AppCategory,
+    // Fonts' two pickers: the family (each in itself, as the System font
+    // picker's), and the style or display digits.
+    FontFamily, FontStyle,
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light };
@@ -866,6 +870,61 @@ class App {
   // over, and a full refresh to clear them.
   Refresh dismissTimer(const char* why);
 
+  // --- Fonts (app_fonts.cpp, docs/fonts-app.md) ---
+  // The four views: every glyph in a grid, one glyph enlarged, sample
+  // text, and the sizes side by side. The state (as-fonts) stores the
+  // number: new ones go at the end.
+  enum class FontsView : uint8_t { Characters, Glyph, Samples, Sizes };
+  // The font shown: its family and one of six styles, the four text
+  // styles then Digits Medium and Digits Large (the same in every family).
+  const Font& fontsFont() const;
+  std::string fontsFontName() const;  // "Classic Standard", "Digits Large"
+  Refresh openFonts();
+  void saveFontsState(const char* why);
+  Refresh tapFonts(int x, int y);
+  void drawFonts(Surface& s) const;
+  // Pages of the view on show, and turning one (page() calls it). In the
+  // glyph view, Up and Down step to the previous and next glyph.
+  int fontsPages() const;
+  Refresh fontsStep(int delta, const char* from);
+  // A character typed on the keyboard opens it in the glyph view.
+  Refresh fontsKey(const keyboard::Key& k);
+  Refresh fontsChoose(FontFamily family, int style, const char* why);
+  Refresh fontsShowView(FontsView v, const char* why);
+  // Where things are, in the area's coordinates.
+  int fontsSpecimenBottom() const;
+  Rect fontsFamilyPicker() const;
+  Rect fontsStylePicker() const;
+  Rect fontsViewButton(int i) const;   // Characters, Samples, Sizes
+  Rect fontsGlyphButton(int i) const;  // Done, Previous, Next
+  struct FontsGrid {
+    int x = 0, y = 0, cols = 1, rows = 1, cellW = 1, cellH = 1;
+    int perPage() const { return cols * rows; }
+  };
+  FontsGrid fontsGrid() const;
+  // Samples and Sizes: rows of the view, each kept whole on one page.
+  struct FontsRow {
+    int h = 0;
+    const Font* font = nullptr;  // the specimen's line, or nullptr for a caption
+    std::string text;
+    int style = -1;      // Sizes: the style the row shows
+    bool keep = false;   // a caption, kept on the page with the row after it
+  };
+  void fontsRows(std::vector<FontsRow>& out) const;
+  // Each page's first row.
+  void fontsRowPages(const std::vector<FontsRow>& rows, std::vector<int>& starts) const;
+  // The glyph view's parts: the enlarged glyph's scale and place, the
+  // real-size glyph, and the facts, beside or under it.
+  struct FontsGlyphLayout {
+    int scale = 2, x = 0, y = 0;  // the enlarged view's top-left: the font's top ink row
+    int inkTop = 0, inkRows = 1;  // rows from the baseline (negative is up), and how many
+    int realX = 0;                // the real-size glyph, its baseline level with the enlarged one's
+    int infoX = 0, infoY = 0;
+    bool infoBeside = false;      // one column of facts at the right, else two under it
+  };
+  FontsGlyphLayout fontsGlyphLayout() const;
+  int fontsGlyphIndex() const;  // the glyph shown, in fontsFont()'s table
+
   // --- Clock (app_clock.cpp, docs/clock.md) ---
   void drawClock(Surface& s, const DateTime& now) const;
   // Set Time and Set Date, as Preferences > General opens them; while the
@@ -1080,6 +1139,14 @@ class App {
   // Calc.
   Calc calc_;
   int calcState_ = -1;  // where Calc was left, in appPrefs_
+
+  // Fonts: what is shown, and where it was left (as-fonts).
+  FontFamily fontsFamily_ = FontFamily::Classic;
+  int fontsStyle_ = 0;
+  FontsView fontsView_ = FontsView::Characters;
+  int fontsPage_ = 0;
+  uint32_t fontsGlyph_ = 'A';  // the glyph view's character, by its code point
+  int fontsState_ = -1;
 
   // Timer.
   Timer timer_;

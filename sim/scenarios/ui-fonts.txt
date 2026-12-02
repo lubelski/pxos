@@ -1,0 +1,31 @@
+# Fonts (docs/fonts-app.md): its icon opens the grid of Classic Standard,
+# Down turns to its second page, a tap on é opens it enlarged, and the
+# family picker shows it in Medium, the controls where they were. Home
+# writes where it was left (as-fonts). Run by x4sim and x4sim-gray, for the
+# comparison with the host test's renders.
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:285,116
+0:WAIT:^ui: press app=Fonts
+0:WAIT:^ui: app state load app=fonts font="Classic Standard" view=characters page=1/2 glyph=U\+0041
+0:WAIT:^ui: shown screen=fonts:characters page=1/2 overlay=none .*n=3
+0:SHOT:fonts.png
+200:TAP:432,760
+0:WAIT:^ui: page to=2/2
+0:WAIT:^ui: shown screen=fonts:characters page=2/2 overlay=none .*n=4
+# é, the 169th glyph: the second page's row 6, column 9.
+200:TAP:373,367
+0:WAIT:^ui: fonts view=glyph page=1/1 glyph=U\+00E9 why=tap
+0:WAIT:^ui: shown screen=fonts:glyph page=1/1 overlay=none .*n=5
+0:SHOT:fonts-glyph.png
+# The family picker, Classic over its value, and Medium two rows down.
+200:TAP:60,83
+0:WAIT:^ui: popup open kind=font_family
+0:WAIT:^ui: shown screen=fonts:glyph page=1/1 overlay=popup .*n=6
+200:TAP:100,203
+0:WAIT:^ui: fonts font="Medium Standard" why=picker
+0:WAIT:^ui: shown screen=fonts:glyph page=1/1 overlay=none .*n=7
+0:SHOT:fonts-glyph-medium.png
+200:HOME
+0:WAIT:^ui: app state save app=fonts font="Medium Standard" view=glyph page=1 changed=1 why=home
+0:WAIT:^ui: shown screen=launcher
+0:QUIT

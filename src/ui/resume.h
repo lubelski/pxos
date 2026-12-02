@@ -12,9 +12,9 @@ struct ResumeState {
   // The screen, in App's order: 0 launcher, 1 memo list, 2 a memo, 3
   // Preferences, 4 retired (a placeholder app until 2026-12-01, restored
   // as the launcher), 5 Restore's list (restored as
-  // Preferences > Storage), 6 Tasks' list, 7 a task's note, 8 Calc, 9 Clock, 10 Timer. Tasks
-  // and Calc reopen from their own state (as-tasks, as-calc), saved as they
-  // went to sleep.
+  // Preferences > Storage), 6 Tasks' list, 7 a task's note, 8 Calc, 9
+  // Clock, 10 Timer, 11 Fonts. Tasks, Calc and Fonts reopen from their own
+  // state (as-tasks, as-calc, as-fonts), saved as they went to sleep.
   uint8_t screen = 0;
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;

@@ -41,7 +41,10 @@ calculator with a memory and Recent Calculations
 ([docs/calc.md](docs/calc.md)), and Clock shows the time large and
 moves on each minute ([docs/clock.md](docs/clock.md)), and Timer counts
 down through sleep and blinks the screen when it ends
-([docs/timer.md](docs/timer.md)). Those six are the launcher's apps,
+([docs/timer.md](docs/timer.md)), and Fonts shows every character of
+each pixel font at the panel's own pixels, one enlarged, sample text and
+the sizes side by side ([docs/fonts-app.md](docs/fonts-app.md)). Those
+seven are the launcher's apps,
 filed under its own categories (Main, System and Utilities to start),
 which Home steps through as Palm's did; the placeholder apps of earlier
 builds are gone ([docs/launcher.md](docs/launcher.md#the-launchers-categories)). The portrait touch probe from bring-up
@@ -96,6 +99,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `rename` case, so it runs after that case.
 - A popup opens with the chosen item over its row; the items are 60 px
   apart, which is how the tests tap the next one.
+- The launcher's icons are in A to Z order on All, four across upright
+  and six turned, and tests and scenarios tap them by place
+  (`kCell(col), kRow(row)` in `test/host/test_ui.cpp`, `TAP:x,y` in
+  `sim/scenarios/`): a new app moves every icon after it, so those taps
+  move with it. Adding an app touches `AppId` and `kApps` (`icons.h`),
+  `App::Screen` (the sleep record stores it; `kScreenCount` in
+  `src/power/power.cpp`), the launcher's member seeds in `app.cpp`, and
+  the source lists in `scripts/host_test.sh`, `sim_build.sh` and
+  `draw_bench.sh`.
 - Sync with a desktop ([docs/sync.md](docs/sync.md)) is a probe: the
   firmware's side in `src/store/sync.*`, a Rust desktop in `desktop/`
   (a cargo workspace, standard library only; Homebrew's rustup is at

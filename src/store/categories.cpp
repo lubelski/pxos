@@ -416,6 +416,21 @@ Categories::LoadReport Categories::load() {
     bool seeded = false;
     if (app.id) {
       ++r.loaded;
+      // A member with a seed and no field is new since the list was
+      // seeded (an app a later build adds): it is filed once, now, in the
+      // category its seed names when the list holds one by that name, else
+      // Unfiled, and kept, so it is never filed again.
+      int filed = 0;
+      for (const auto& [key, name] : app.memberSeeds) {
+        if (std::any_of(app.members.begin(), app.members.end(), [&](const auto& e) { return e.first == key; }))
+          continue;
+        const Category* c = app.list.findName(name);
+        putMember(app.members, key, c ? c->number : kUnfiled);
+        ++filed;
+        log("ui: category member new app=%s member=%s number=%u", app.name, key.c_str(),
+            static_cast<unsigned>(c ? c->number : kUnfiled));
+      }
+      if (filed && !unreadable) save(static_cast<int>(a));
     } else if (!unreadable) {
       // Seeded once: an app whose record is there is never seeded again,
       // whatever its list holds.
@@ -518,9 +533,16 @@ bool Categories::applyText(std::string_view text, int& changed) {
     const auto membersBefore = app.members;
     app.list.replaceNames(names);
     if (!app.prefix.empty()) {
-      // By name; a member the text does not name, or names a category it
-      // does not hold, is Unfiled.
-      for (auto& m : app.members) m.second = kUnfiled;
+      // By name; a member that names a category it does not hold is
+      // Unfiled. A member the text does not name at all is newer than the
+      // text (a text names every member it knew): it is filed as a later
+      // load files it, by its seed's name, else Unfiled.
+      for (auto& m : app.members) {
+        m.second = kUnfiled;
+        for (const auto& [key, name] : app.memberSeeds)
+          if (key == m.first)
+            if (const Category* c = app.list.findName(name)) m.second = c->number;
+      }
       for (const auto& [key, name] : members) {
         const Category* c = app.list.findName(name);
         putMember(app.members, key, c ? c->number : kUnfiled);

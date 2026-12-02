@@ -3699,3 +3699,39 @@ the desktop.
 
 Not run: the device. The Wi-Fi code compiles in the firmware build and is
 replaced by a model in the simulator.
+
+## 2026-12-01: Fonts, a viewer of the pixel fonts (branch `opus/fonts-app`)
+
+Goal: an app to judge the pixel fonts on the panel itself, character by
+character, in sample text and by size, as the owner asked. Details in
+[fonts-app.md](fonts-app.md).
+
+**Decision: the digits are styles, not a family.** They are one set for
+every family, so the style picker lists them after the four text styles,
+and the family picker leaves them as they are. A fourth "Digits" family
+would have needed a style list that changes with the family.
+
+**Decision: push buttons for the views, pickers for the font.** The views
+are one tap each, as Palm's Date Book's were; the font is two pickers under
+the title row, the family's list each family in itself as Preferences'
+System font picker. The style picker sits after the widest family's name,
+so nothing moves when the family changes. The glyph view drills down from
+the grid and has Done, as a memo has.
+
+**Decision: metrics read off the glyphs.** The compiled `Font` holds the
+line and the ascent, not the cap height or the x-height. The glyph view
+reads those off H (0 for Digits Large) and x, and the host tests check
+them against fonts.md's tables, rather than regenerate every font's data
+for two bytes.
+
+**Decision: a new launcher member is filed by its seed's name.** On a
+device seeded before Fonts, the first load files it once in Utilities,
+when there is a category of that name, else Unfiled, and saves the field.
+Before, such an app was always Unfiled, which would have put Fonts there
+on the owner's device.
+
+**A seventh app moves the launcher's icons.** Memos, Prefs, Tasks and
+Timer each move a cell on All, so the host tests' and the scenarios' taps
+on them moved too.
+
+Not run: the device.

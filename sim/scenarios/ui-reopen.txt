@@ -7,7 +7,7 @@
 0:WAIT:^ui: app state read app=memos key=as-memos bytes=0 result=none
 0:WAIT:^ui: app state read app=prefs key=as-prefs bytes=0 result=none
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,116
+200:TAP:399,116
 0:WAIT:^ui: app state load app=memos memo=00000000 offset=0 typing=0 list_page=1 result=list
 0:WAIT:^ui: shown screen=memos page=1/1 .*n=3 
 200:TAP:200,218
@@ -18,14 +18,14 @@
 0:WAIT:^ui: app state save app=memos memo=00000003 .* typing=0 list_page=1 changed=1 why=home
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=6 
 0:WAIT:^ui: app state written app=memos key=as-memos bytes=30 ok=1
-1700:TAP:285,116
+1700:TAP:399,116
 0:WAIT:^ui: app state load app=memos memo=00000003 .* result=memo
 0:WAIT:^ui: shown screen=memo:3/9 page=2/3 .*n=8 
 0:SHOT:memo-reopened.png
 700:HOME
 0:WAIT:^ui: app state save app=memos memo=00000003 .* changed=0 why=home
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=9 
-1700:TAP:399,116
+1700:TAP:57,247
 0:WAIT:^ui: app state load app=prefs panel=general index=1
 0:WAIT:^ui: shown screen=prefs:index .*n=11 
 200:TAP:300,115
@@ -35,7 +35,7 @@
 0:WAIT:^ui: app state save app=prefs panel=light index=0 changed=1 why=home
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=13 
 0:WAIT:^ui: app state written app=prefs key=as-prefs bytes=18 ok=1
-1700:TAP:399,116
+1700:TAP:57,247
 0:WAIT:^ui: app state load app=prefs panel=light index=0
 0:WAIT:^ui: shown screen=prefs:light page=1/1 overlay=none refresh=fast n=15 
 0:QUIT

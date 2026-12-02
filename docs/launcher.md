@@ -25,7 +25,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: three families of the four styles (Classic, Thin and Medium) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the system font's four styles in use ([fonts.md](fonts.md)). |
 | Shared parts | `src/ui/chrome.h` | Title tab, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
-| Icons | `src/ui/icons.h` | The six apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
+| Icons | `src/ui/icons.h` | The seven apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
 | The shell | `src/ui/app.h` | Screens, overlays, what each tap and key does, and which refresh it needs. |
 | Settings | `src/ui/settings.h`, `clock.h` | What Preferences stores, its byte format, the controls and their actions, the label style, and the clock. |
 | Build id | `scripts/build_id.sh`, `scripts/pio_build_id.py` | The id the launcher shows, from git at each firmware build. |
@@ -35,15 +35,15 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 
 ## What it does
 
-- **Launcher.** The six apps, A to Z: Calc, Clock, Memos, Prefs, Tasks
-  and Timer, in a grid of 4 across upright (6 turned) from its top left,
+- **Launcher.** The seven apps, A to Z: Calc, Clock, Fonts, Memos, Prefs,
+  Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
   filed under the launcher's categories
   ([below](#the-launchers-categories)). The title tab shows
   the time, then the battery, then the build id, then the category picker
   ("All"). The battery icon fills in quarters to the level the gauge
   reads, with a lightning bolt after it while charging and a question
   mark in an empty outline when the level is not known
-  ([power.md](power.md#the-battery)). The six fit one page every way,
+  ([power.md](power.md#the-battery)). The seven fit one page every way,
   with the keyboard open too, so there is no scroll bar; a longer list
   (a later build's) pages as before: Up and Down in the device bar, the
   scroll bar's arrows, and the side buttons (by default) turn a whole
@@ -77,7 +77,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   app's Options menu has Preferences… only when the app has preferences of
   its own, and it opens that app's dialog (Memos: Font and Sort by, see
   [memos.md](memos.md#preferences); Tasks: seven, see
-  [tasks.md](tasks.md#preferences)); Timer and Restore's
+  [tasks.md](tasks.md#preferences)); Timer, Fonts and Restore's
   list have none, so their Options menu holds About only, and Calc's
   holds Recent Calculations… and About ([calc.md](calc.md#menus)), and
   Clock's Set Time…, Set Date… and About ([clock.md](clock.md)). Until
@@ -94,6 +94,9 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 - **Timer** is a real app: a countdown that runs through sleep and goes
   off wherever the person is, blinking the screen and pulsing the light.
   See [timer.md](timer.md).
+- **Fonts** is a viewer of the pixel fonts: every glyph of a font at the
+  panel's pixels, one enlarged with its metrics, sample text, and the
+  sizes side by side. See [fonts-app.md](fonts-app.md).
 - **Keyboard** opens and closes the docked keyboard, on every screen. See
   [The keyboard on every screen](#the-keyboard-on-every-screen).
 - **Build id.** The launcher's title row shows which build is running, in
@@ -230,7 +233,7 @@ open-able. opening it should shift the viewport size").
 - **The screen above it** is laid out again in the 400 px between the title
   row and the keyboard's rule (y 56 to 456), the height a memo uses, and Up
   and Down page through it as usual. The scroll bar ends at the rule.
-  - The launcher shows 3 rows of 4, 12 apps a page: the six on one.
+  - The launcher shows 3 rows of 4, 12 apps a page: the seven on one.
   - The Memos list shows 5 rows a page, with New where a memo's Done is.
   - Preferences' index keeps its lines where they are: the six names fit
     above the keyboard, so nothing moves when it opens. A longer list
@@ -245,7 +248,7 @@ open-able. opening it should shift the viewport size").
 - **What typing does:**
   - On the launcher, a letter jumps to the page of the first app, among
     those the category shows, whose name starts with it, as Palm's
-    launcher did with Graffiti (owner's direction). With the six on one
+    launcher did with Graffiti (owner's direction). With the seven on one
     page it moves nothing. Other keys do nothing.
   - On the Memos list, a letter, a digit, a mark, space or return starts a
     new memo with it, as Palm's Memo Pad did, in the shift and layout it
@@ -257,6 +260,8 @@ open-able. opening it should shift the viewport size").
     memo.
   - On Calc, the keyboard opens on its numbers, and digits, the signs,
     Return (=) and Delete type into it ([calc.md](calc.md#the-docked-keyboard)).
+  - On Fonts, a character typed opens it enlarged
+    ([fonts-app.md](fonts-app.md)).
   - Anywhere else (Preferences, Clock, Timer) keys do nothing and the
     keyboard still shows. A menu, popup or dialog draws over it as over any
     screen, and takes taps first.
@@ -507,7 +512,8 @@ Every app reopens where it was left, from the launcher or from another
 app, not only after a sleep. Each keeps an `Unsaved` record
 ([App preferences](#app-preferences)), declared in `src/ui/app.cpp`
 (`kMemosState`, `kPrefsState`), `src/ui/app_tasks.cpp` (`kTasksState`)
-`src/ui/app_calc.cpp` (`kCalcState`) and `src/ui/app_timer.cpp` (`kTimerState`):
+`src/ui/app_calc.cpp` (`kCalcState`), `src/ui/app_timer.cpp` (`kTimerState`)
+and `src/ui/app_fonts.cpp` (`kFontsState`):
 
 | App | Keeps | NVS key |
 |---|---|---|
@@ -517,6 +523,7 @@ app, not only after a sleep. Each keeps an `Unsaved` record
 | The launcher | Its page, in memory and in the sleep record, as before; and the category it shows, 0 for All, else its number plus one, written at every change, not only on leaving, so a restart comes back to it | `as-launcher`, 14 bytes |
 | Calc | The number shown, the operation waiting, the memory, and what = repeats ([calc.md](calc.md#where-calc-was-left)) | `as-calc`, 38 bytes |
 | Timer | The countdown: its state, duration, end and what was left when paused. Written at every change, not only on leaving, since it runs wherever the person is ([timer.md](timer.md#where-it-is-kept-as-timer)) | `as-timer`, 30 bytes |
+| Fonts | The font shown (its family and style), the view, its page, and the glyph view's character ([fonts-app.md](fonts-app.md#where-it-was-left-as-fonts)) | `as-fonts`, 30 bytes |
 
 - **Written when the person leaves the app:** Home, another app (the
   launcher's Options > Preferences from Memos), sleep, and Restart in
@@ -556,11 +563,18 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
 
 - **The categories.** All and Unfiled built in, and the launcher starts
   with three of its own, seeded once as ordinary categories: Main (Memos,
-  Tasks), System (Preferences) and Utilities (Calc, Clock, Timer). They
-  are renamed, deleted and added to with the same Edit Categories dialog
-  the apps use, up to 15. Deleting one moves its apps to Unfiled, as Palm
-  did; merging moves them to the other. An app a later build adds, with no
-  category stored, is Unfiled.
+  Tasks), System (Preferences) and Utilities (Calc, Clock, Fonts, Timer).
+  They are renamed, deleted and added to with the same Edit Categories
+  dialog the apps use, up to 15. Deleting one moves its apps to Unfiled,
+  as Palm did; merging moves them to the other.
+- **An app a later build adds** lands where a new device would put it. On
+  a device seeded before it, the first boot that finds the app with no
+  category stored files it once, in the category its seed names when the
+  launcher has one by that name (Fonts: Utilities), else Unfiled, and
+  keeps that, so moving it later sticks (`ui: category member new
+  app=launcher member=fonts number=3`). Restoring a snapshot from before
+  the app files it the same way. Until Fonts (2026-12-01) such an app was
+  always Unfiled; no app had been added since the categories came.
 - **The picker** at the right of the title row lists All, the categories A
   to Z, Unfiled, then Edit Categories… under a rule, as in the apps.
   Choosing one shows its apps A to Z from the grid's top left, from its
@@ -598,14 +612,14 @@ on the category it showed.
   24 px in, the picker's chevron at 242 and its value at 272. OK and
   Cancel, 140 x 56, 12 px under the last row. Upright the dialog's foot is
   at y 694 (8 px above the keyboard's rule when it is open), and it grows
-  a row per app: the six from y 150.
+  a row per app: the seven from y 86.
 - **A longer list** stops growing when the dialog would reach y 22 and
   pages: eight apps a page upright, five turned (where OK sits 4 px under
   the rows and the dialog 8 px from the area's top and foot), three above
   the keyboard. The launcher's scroll bar sits inside the dialog's right
   edge, its middle 20 px in, showing where the page is; Up and Down, the
   side buttons and its arrows turn a page; choices are kept across pages.
-  Turned, the six take two pages of five. The host tests page a 23-app
+  Turned, the seven take two pages of five. The host tests page a 23-app
   list; today's build never shows one upright.
 - **A row's picker** opens over its row, the chosen category over the
   row's value, as Task Details' does, moved up to stay on the screen.
@@ -640,7 +654,7 @@ settings).
 costs no font data.
 
 **Wrapping.** A label wraps at its last space when wider than the cell less
-6 px. None of today's six labels has a space. The label's top stays 90 px
+6 px. None of today's seven labels has a space. The label's top stays 90 px
 into the cell; a second line sits one line lower.
 
 **The preview** under the rows draws Calc, Clock, Memos and Prefs as the
