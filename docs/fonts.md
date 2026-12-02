@@ -1,15 +1,19 @@
 # Fonts
 
-Every screen draws its text in one family of pixel fonts made for this
-panel, the **system font**, chosen in Preferences > Text. A family is
-Palm OS's four system font styles, Standard, Bold, Large and Large Bold,
-drawn fresh for this panel's pixels. There are three families,
-**Classic** (at three times Palm's density, the first), **Thin**
+PxOS's text is drawn in a **collection of pixel fonts** made for this
+panel: **Classic** (at three times Palm's density, the first), **Thin**
 (Classic's metrics with lighter strokes) and **Compact** (smaller, drawn
 on a grid of 2 x 2 blocks), and two sizes of display digits for the big
-numbers, the same in all three. They are 1 bit a pixel: no gray, no
+numbers, the same for every font. They are 1 bit a pixel: no gray, no
 anti-aliasing, every stem a whole number of pixels. There are no point
-sizes. A text has one of the four styles, as it did on a Palm.
+sizes: size is a choice of font, and Compact is the small one.
+
+People choose a font, never a style. Each font has one reading weight
+and a bold the interface uses for titles, labels and headings; the bold
+is not offered for reading. The **default font**, chosen in
+Preferences > Text, is the one the interface draws in. Memos, Tasks and
+the launcher's labels each have a Font of their own, Default or a font
+of the collection ([Each app's font](#each-apps-font)).
 
 The second round of these fonts starts from [font-principles.md](font-principles.md).
 
@@ -21,52 +25,74 @@ the palm default font (and its bold, big, and big-bold cousins) ... these
 do not use the original files but are instead a fresh derivation". Inter,
 its generator and the FreeType download it used were removed after.
 
-## Families and the System font
+On the same day the fonts were first **families** of Palm OS's four
+system font styles, Standard, Bold, Large and Large Bold, one family the
+"system font", with Memos and Tasks offering the four styles for reading.
+The owner then chose a plain collection instead (2026-12-01): a font a
+reading weight, a bold for the interface, Large and Large Bold no longer
+offered. The fonts are still compiled as those four styles
+([The styles](#the-styles)); the interface keeps Large Bold where it
+used it (Calc's keys, the question mark in alerts, the sleep screen's
+weekday).
 
-Palm users swapped the system's four text fonts for other sets with
+## The collection and the default font
+
+Palm users swapped the system's text fonts for other sets with
 Fonts4OS5, a shareware utility. The owner: "I remember the clies famously
 had a thin font, and then the Palms had a nice chunky one, and I mostly
 used the Handera font (medium chunky but still thin and small variants
 available) via Fonts4OS5", and "we should even have a fonts4OS4 style
-configuration in preferences". So the four styles come in families, and
-**Preferences > Text > System font** picks one:
+configuration in preferences". So there are three fonts, and
+**Preferences > Text > Default font** picks the interface's:
 
-| Family | What it looks like | Metrics | Stems, regular / bold |
+| Font | What it looks like | Metrics | Stems, regular / bold |
 |---|---|---|---|
 | Classic | Palm's chunky system font, tripled | Palm's, tripled (below) | 3 / 5 px across |
 | Thin | Lighter: thin strokes, a little narrower | Classic's | 2 / 3 px across |
 | Compact | Smaller and blocky, a pixel font on a coarser grid; more text fits | Smaller, its own (below) | 2 / 4 px across |
 
-- **Every text role keeps its style** ([Where each style is
-  used](#where-each-style-is-used)); the family decides which drawing of
-  that style it gets. Memos' and Tasks' Font preference (the four styles)
-  works the same inside whichever family is chosen.
-- **The picker shows each family in itself.** The System font popup draws
-  each family's name in that family's Standard, as a font menu does, and
-  is as wide as the widest of them.
-- **The change is at once.** Choosing a family in the popup redraws the
-  Text panel, its preview of launcher labels and every screen after it in
-  that family; the popup closes with the usual fast refresh. Default on the
-  Text panel brings back Classic as well as normal spacing.
-- **Stored.** The family is a byte of the settings record (format 8, see
-  [launcher.md](launcher.md#saved-settings-from-v01)) and a
-  `system-font: Classic` line in a snapshot's settings.txt. Settings stored
-  before it load as Classic, the only font they knew; restoring a snapshot
-  from before it leaves the family as it is.
-- **The display digits are one set for every family**, a decision: they
+- **Every interface role keeps its weight** ([Where each is
+  used](#where-each-is-used)): the default font decides which drawing
+  of it it gets.
+- **The picker shows each font in itself.** The Default font popup
+  draws each font's name in that font, as a font menu does, and is as
+  wide as the widest of them.
+- **The change is at once.** Choosing a font in the popup redraws the
+  Text panel and every screen after it in that font; the popup closes
+  with the usual fast refresh. Default on the Text panel brings back
+  Classic. An app whose Font is Default follows it.
+- **Stored.** The default font is a byte of the settings record (format
+  8, see [launcher.md](launcher.md#saved-settings-from-v01)) and a
+  `default-font: Classic` line in a snapshot's settings.txt. Until
+  2026-12-01 it was the "system font": a `system-font:` line from then
+  loads as the default font. Settings stored before either load as
+  Classic, the only font they knew; restoring a snapshot from before
+  them leaves the font as it is.
+- **The display digits are one set for every font**, a decision: they
   are drawn heavy for Clock, Timer and Calc's display to read across a
-  room, and a family's character is in its text, not in four big
-  figures. A family that clearly needs its own can have them later.
-- **How it works.** `src/ui/fonts.h` holds the four styles in use,
-  `fonts::kStandard`, `kBold`, `kLarge` and `kLargeBold`. Each is a copy of
-  the chosen family's compiled font, rewritten in place by
-  `fonts::useFamily()`, so every screen's code and every layout table that
-  names a style draws in the family chosen, with no change of its own. The
-  App applies the stored family when it starts and whenever Preferences,
-  Default or Restore changes it. A cache that must notice a change keys on
-  the family, not on a style's address, which stays the same: the memo
-  editor's wrapped lines key on the font's glyph table (`Font::glyphs`),
-  and Tasks' layout on the family in use.
+  room, and a font's character is in its text, not in four big
+  figures. A font that clearly needs its own can have them later.
+- **How it works.** In code a font of the collection is a `FontFamily`,
+  and `fonts::family()` gives its compiled styles: its Standard is the
+  reading font, its Bold the interface's bold. `src/ui/fonts.h` holds
+  the default font's styles in use, `fonts::kStandard`, `kBold`,
+  `kLarge` and `kLargeBold`. Each is a copy of that font's compiled
+  style, rewritten in place by `fonts::useFamily()`, so every screen's
+  code and every layout table that names a style draws in the default
+  font, with no change of its own. The App applies the stored font when
+  it starts and whenever Preferences, Default or Restore changes it. A
+  cache that must notice a change keys on the font, not on a style's
+  address, which stays the same: the memo editor's wrapped lines key on
+  the font's glyph table (`Font::glyphs`), and Tasks' layout on Tasks'
+  font.
+- **Swapping a font in.** The collection is the table in
+  `src/ui/fonts.cpp` (`kFamilies`) and its names
+  (`fonts::kAppFontChoices`, `fontFamilyName()`). Round 2's drafts
+  (Classic v2, Thin v2, Compact v2 and Block, [below](#round-2s-drafts))
+  have no bold or accents yet; when one is drawn in full, it replaces
+  its cousin by a change to that cousin's entry in the table, and Block
+  joins as a new font (a `FontFamily` value at the end, an entry, a
+  name). The stored choices are places in that order, so they stay.
 - **Layout.** Thin has Classic's metrics, so every screen keeps its places
   in both. Compact's are smaller, set so that its capitals' middle is where
   Classic's is, 16 px below a text's top (Classic's 16.5). Every screen
@@ -76,8 +102,43 @@ configuration in preferences". So the four styles come in families, and
   their heights in Compact too, a decision: the memo rows' dotted rules,
   the line-refresh bands (56 px) and the list rows all stay as they are,
   and Compact's gain is a line holding about a quarter more text. Tighter
-  rows for Compact, through Memos' and Tasks' type tables, are possible
-  later if the glass shows them sparse.
+  rows for Compact are possible later if the glass shows them sparse.
+
+## Each app's font
+
+An app that shows text to read has a **Font** of its own in its own
+options, as Palm's Memo Pad had: **Default**, the first choice, then
+each font of the collection, Classic, Thin and Compact. Default follows
+the default font, and choosing it is how an app's font is set back.
+
+| App | Where | What it sets |
+|---|---|---|
+| Memos | Options > Preferences… > Font | The memo text and the list's titles; the list's numbers in the font's bold |
+| Tasks | Options > Preferences… > Font | The descriptions, the dates, a task's note; the priorities in the font's bold |
+| The launcher | Options > Display Options… > Font | The labels under the icons ([launcher.md](launcher.md#display-options)) |
+
+- **An app's font changes that app's text, not its chrome**, a belief
+  from the session that set this up, not yet confirmed with the owner:
+  the title bar, the menus, the dialogs, the buttons, the device bar and
+  Tasks' headings stay in the default font.
+- **One layout for every font.** Memos and Tasks keep the layout their
+  Standard had: 52 px between a memo's lines, 62 px list rows, 56 px
+  line-refresh bands ([memos.md](memos.md#preferences)). Compact sits in
+  them smaller; tightening them for it is later work.
+- **The picker shows each in itself:** Default in the default font, each
+  font in that font, as the Default font picker does.
+- **Stored** as each app's preferences ([launcher.md](launcher.md#app-preferences)):
+  the choice's place, 0 for Default, then 1, 2 and 3 for Classic, Thin
+  and Compact, and `memos-font: Compact`, `tasks-font: Default` and
+  `launcher-font: Compact` lines in a snapshot's settings.txt.
+- **Older choices load as Default.** Memos' and Tasks' records are
+  version 3. Version 2 (2026-12-01) stored Palm's four styles, Standard,
+  Bold, Large and Large Bold; version 1 (until 2026-12-01) Small, Medium
+  or Large, three sizes of Inter. A record of either loads its Font as
+  Default and keeps its other preferences, and a settings.txt naming any
+  of those words does the same (`upgradeFontPref()` and `kOldFontWords`
+  in `src/ui/memos.cpp`). The record is the same size; only its version
+  byte and the Font value's meaning changed.
 
 ## Why three times Palm
 
@@ -95,8 +156,11 @@ curve or a diagonal uses the finer grid instead of being a staircase of
 
 ## The styles
 
-Classic's, below. Thin's metrics are the same, with its own pens
-([Thin](#thin)).
+Each font is compiled as four styles, Palm's: Standard (its reading
+weight), Bold (the interface's bold), and Large and Large Bold, which only
+the interface's few large texts use ([Where each is used](#where-each-is-used));
+none of the last two is offered for reading. Classic's, below. Thin's
+metrics are the same, with its own pens ([Thin](#thin)).
 
 | Style | Line | Baseline from the line's top | Capitals | x-height | Descender | Stems (across x down) |
 |---|---|---|---|---|---|---|
@@ -199,9 +263,9 @@ by it.
 ## Compact
 
 Compact was named Medium, then Mini, until 2026-12-01, renamed because it
-is the small, compact family. A settings.txt from before says
+is the small, compact font. A settings.txt from before says
 `system-font: Medium` or `system-font: Mini`, which loads as Compact; the
-settings record stores the family as a byte (2), so it is unchanged.
+settings record stores the font as a byte (2), so it is unchanged.
 
 Compact is after the fonts of HandEra's 330, a Palm OS handheld of 2001
 known for its higher-resolution screen and its choice of fonts, drawn
@@ -260,7 +324,6 @@ takes the rest from the skeletons, stroked on the block grid. Compact's
 grids in `fonts/compact/` are the source, as every family's are.
 
 ## The display digits
-## The display digits
 
 | Font | Line | Baseline | Figures | Stems | Where | Glyphs |
 |---|---|---|---|---|---|---|
@@ -273,42 +336,26 @@ fonts' they replace, so those screens keep their layout. Two sizes cover
 every big number: the time's and the countdown's, and Calc's and the
 date's. "am" and "pm" beside the time are in Bold.
 
-## Where each style is used
+## Where each is used
 
-| Text | Style |
+| Text | Drawn in |
 |---|---|
-| Title tab, dialog and alert titles, menu bar titles, the title row's picker and value, form labels ("Font:"), list numbers, Tasks' headings and priorities, Preferences' index headings | Bold |
-| List rows, menu and popup items, picker values, command buttons, alert text, the keyboard's keys, the launcher's labels, Preferences' index names, Clock's date, Timer's captions, the build id, the device bar's time ("12:59" in Bold is wider than an 80 px slot) | Standard |
-| Calc's keys, the question mark in alerts | Large Bold (Bold on a key too narrow) |
-| A memo's text and Memos' and Tasks' lists | The Font preference: Standard, Bold, Large or Large Bold |
+| Title tab, dialog and alert titles, menu bar titles, the title row's picker and value, form labels ("Font:"), Tasks' headings, Preferences' index headings | The default font's Bold |
+| Menu and popup items, picker values, command buttons, alert text, the keyboard's keys, Preferences' index names, Clock's date, Timer's captions, the build id, the device bar's time ("12:59" in Bold is wider than an 80 px slot) | The default font's Standard |
+| Calc's keys, the question mark in alerts, the sleep screen's weekday | The default font's Large Bold (Bold on a key too narrow) |
+| A memo's text, Memos' list, Tasks' list and a task's note | Memos' or Tasks' Font, Standard; its list numbers and priorities in that font's Bold |
+| The launcher's labels | The launcher's Font (Display Options), Standard |
 | Big numbers | Digits Large or Digits Medium (above) |
-
-## Memos' and Tasks' Font
-
-Palm's Memo Pad offered exactly the four styles, and so do Memos' and
-Tasks' Font preferences now: Standard (the default), Bold, Large and Large
-Bold. Standard and Bold keep the layout the old Medium had (52 px between
-lines, 62 px list rows); Large and Large Bold keep Large's (64 px lines,
-72 px rows). A memo's list numbers are Bold, or Large Bold at the large
-styles.
-
-**Stored preferences load.** Until 2026-12-01 Font was Small, Medium or
-Large, stored as 0, 1 and 2 in version 1 of the `ap-memos` and `ap-tasks`
-records (docs/storage.md). The records are version 2 now, and a version 1
-record loads through the spec's upgrade: Small and Medium become Standard
-(the old Small text was smaller than Standard, and Medium about its size),
-Large stays Large, and every other preference keeps its value. A
-snapshot's settings.txt from before says `memos-font: Small` or `Medium`;
-Restore reads both as Standard. The new record is the same size; only its
-version byte and the Font value's meaning changed.
 
 ## Preferences > Text
 
-Two rows: **System font** (Classic, Thin or Compact, above) and **Spacing** (a
-pixel more between the launcher labels' letters). The launcher's labels
-are Standard in the family chosen. Size, Weight and Rendering chose among
-Inter's cuts and went with Inter; stored settings that named them still
-load ([launcher.md](launcher.md#launcher-label-text)).
+One row, **Default font** (Classic, Thin or Compact, [above](#the-collection-and-the-default-font)),
+and Default, which brings back Classic. Until 2026-12-01 the panel also
+had Spacing, the launcher labels' letter spacing, which is now the
+launcher's own ([launcher.md](launcher.md#display-options)), and Size,
+Weight and Rendering, which chose among Inter's cuts and went with
+Inter; stored settings that named them still load
+([launcher.md](launcher.md#launcher-label-text)).
 
 ## The source: grids in `fonts/`
 
@@ -364,10 +411,12 @@ on every family's compiled fonts, and that every family holds the same
 characters. Adding a character is the same: a new block in code order in
 each file that should have it, in every family.
 
-**Adding a family** is a folder of the four files, a line in the
+**Adding a font** to the collection is a folder of the four files, a line in the
 compiler's set list (`fontSets()` in `tools/fonts/fontc.cpp`), a value at
 the end of `FontFamily` (`settings.h`, stored, so never reordered) with
-its name, and its fonts in `fonts.cpp`'s table. The host tests then check
+its name (`fontFamilyName()`, and `fonts::kAppFontChoices`, the apps'
+Font choices), and its fonts in `fonts.cpp`'s table. It is then offered
+as the default font and as every app's Font. The host tests then check
 it; to run every screen test in it too, give `test_ui` `--family <name>`
 as `scripts/host_test.sh` does for Thin.
 
@@ -402,8 +451,8 @@ Standard only, each in a folder (`classic-v2`, `thin-v2`, `compact-v2`,
 app's test card's glyphs. They compile like any other set, into
 `ui::fonts::drafts` and `src/ui/font_data_drafts.cpp`, and are shown
 only in the Fonts app ([fonts-app.md](fonts-app.md#round-2s-drafts)):
-never the System font, so no screen but Fonts draws in them, and the
-host tests' glyph rules for the System font's families do not apply to
+never in the collection, so no screen but Fonts draws in them, and the
+host tests' glyph rules for the collection's fonts do not apply to
 them. A draft's grid file is as it was drawn, with a fallback box added
 where it had none; editing a draft is editing its file and running
 `./scripts/generate_fonts.sh`.
@@ -424,7 +473,7 @@ placing in `text.cpp`, so wrapping, centering and drawing always agree.
 A pair is looked up by binary search on the two characters, between each
 character and the one before it in the same line; tracking is added on
 top. A font without pairs pays one test of `kernCount` a character, and
-the System font's families have none.
+the collection's fonts have none.
 
 **What it costs.** `./scripts/draw_bench.sh` times a 101-character line
 in Nouveau with its pairs and with them off (the same font, no pairs), on
@@ -441,7 +490,7 @@ Drawing a kerned line takes about 11% longer, measuring it about two and
 a half times as long, the lookup being most of a measure's work. A
 screen of text is a few dozen lines, a few microseconds here, against a
 panel refresh of hundreds of milliseconds, so kerning stays on for any
-font that has pairs. The screens in the System font draw as fast as
+font that has pairs. The screens in the default font draw as fast as
 before (the bench's memo and launcher times are within run-to-run
 noise of the build without kerning).
 
@@ -457,8 +506,11 @@ styles at the panel's pixels (`ui-mono-font-specimen-classic.png`,
 the digits' (`ui-mono-font-specimen-digits.png`), and each font at 4x
 (`ui-mono-font-specimen-<family>-<style>-4x.png`,
 `ui-mono-font-specimen-digits-large-4x.png`), with Gray4 versions. They
-also run every screen test again in Thin and in Compact, and write those
-screens to `thin/` and `compact/` folders:
+also run every screen test again with Thin and with Compact as the
+default font, and write those screens to `thin/` and `compact/` folders.
+`ui-mono-memo-families.png` shows a memo with each font as the default,
+`ui-mono-memo-families-own.png` with each as Memos' own and Classic the
+default:
 
 ```
 ./scripts/host_test.sh dist/screens

@@ -10,9 +10,9 @@ layout below is the build's, within the conventions the other apps use,
 and the renders in its pull request are the review.
 
 It is a viewer: it changes no settings and writes no records. The font it
-shows is its own choice, apart from Preferences > Text > System font, and
+shows is its own choice, apart from Preferences > Text > Default font, and
 the screen's own text (the title, the pickers, the buttons, the labels)
-stays in the System font; only the specimen changes.
+stays in the default font; only the specimen changes.
 
 The screens are written by the host tests as `ui-mono-fonts-*.png`,
 `ui-mono-turned-fonts-*.png` and their Gray4 versions
@@ -25,7 +25,7 @@ case.
 |---|---|---|
 | The app | `src/ui/app_fonts.cpp` | The pickers, the four views, their layout and taps, and where it was left (`kFontsState`). |
 | Its icon | `src/ui/icons.cpp` | "Aa": a capital A and a small a on one baseline, in the icons' 4 px strokes. |
-| The fonts | `src/ui/fonts.h`, `src/ui/font_data.h` | `fonts::family()` gives a family's four compiled styles, whatever the System font is; the digits are `fonts::kDigitsMedium` and `kDigitsLarge`. `fonts::shownFamily()` is the picker's list: those three, then the drafts. |
+| The fonts | `src/ui/fonts.h`, `src/ui/font_data.h` | `fonts::family()` gives a family's four compiled styles, whatever the default font is; the digits are `fonts::kDigitsMedium` and `kDigitsLarge`. `fonts::shownFamily()` is the picker's list: those three, then the drafts. |
 | The drafts and the test card's glyphs | `fonts/drafts/`, `fonts::drafts` | Round 2's draft families, Standard only, and `test-card.txt` ([below](#round-2s-drafts)). |
 | Filing it in Utilities | `src/store/categories.cpp` | A launcher member new since the device was seeded is filed by its seed's name ([below](#where-it-lands-on-the-launcher)). |
 | Tests | `test/host/test_ui_fonts.h` (part of `test_ui.cpp`), `test/host/test_categories.cpp` (`test_launcher_new_member`), `sim/scenarios/ui-fonts.txt` | |
@@ -43,7 +43,7 @@ buttons in the lower left.
   family ([fonts.md](fonts.md#the-display-digits)), so they are styles
   here, the same whichever family is chosen; the font's name in the log is
   then theirs alone ("Digits Large"). The family's list shows each family
-  in itself, as the System font picker does; the style's is in the System
+  in itself, as the Default font picker does; the style's is in the default
   font. The style picker sits after the widest family's name, so it keeps
   its place whichever family is chosen.
 - **The views: push buttons** in the lower left, Characters, Samples and
@@ -125,7 +125,7 @@ Digits Large takes two.
 ### Sizes
 
 The family's four styles and the two digit sets, a row each: the style's
-name and its line height ("Line: 42") in the System font at the left, and
+name and its line height ("Line: 42") in the default font at the left, and
 a sample in that font beside it ("Handgloves", "1,234.5", "9:41"), cut to
 the room. The chosen style is marked by a bar at its row's left, and a tap
 on a row chooses that style, as the style picker does. Upright all six fit
@@ -142,15 +142,17 @@ the font has it; a character it lacks is logged and nothing changes.
 The second round of the fonts ([font-principles.md](font-principles.md))
 is drawn as drafts of the basic set, 83 characters (space, a to z, A to
 Z, 0 to 9 and 20 marks), Standard only, to be judged on the glass before
-any is finished. The family picker lists them after the System font's
+any is finished. The family picker lists them after the collection's
 three, each marked as a draft: Classic v2 (draft), Thin v2 (draft), Compact
-v2 (draft), Block (draft) and Nouveau (draft). They are never the System
-font: Preferences > Text lists the three it always did.
+v2 (draft), Block (draft) and Nouveau (draft). They are not in the
+collection: Preferences > Text and the apps' Font lists offer the three
+full fonts. A draft replaces its cousin there once drawn in full, with a
+bold and accents ([fonts.md](fonts.md#the-collection-and-the-default-font)).
 
 - **Standard is a draft's only style.** Its style picker lists Standard
   alone, Sizes shows the one row, and choosing a draft shows its
-  Standard whatever style was chosen before. Choosing a System font
-  family after it keeps Standard.
+  Standard whatever style was chosen before. Choosing one of the
+  collection's families after it keeps Standard.
 - **Missing characters draw as the box.** Each draft ends with the empty
   box in its own pen (H's stems, bar and side bearings around 6 px of
   paper, cap height tall), added when it came into the repo; Compact v2 had
@@ -240,7 +242,7 @@ the name suggests.
   ascenders and the round `o`. The 1 px and 2 px lines and gaps after a
   full refresh, and again after a few fast refreshes (turn the pages of
   Characters and come back), to see how each holds up.
-- Each draft's Samples beside its System font cousin, and Nouveau's
+- Each draft's Samples beside its cousin in the collection, and Nouveau's
   kerning on and off.
 
 - Open Fonts from Utilities (or All) on a device that had the launcher's

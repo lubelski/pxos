@@ -3959,3 +3959,44 @@ changes an `NSWindow` from SwiftUI's update or layout now.
 and drives a sync's reload, a selection, an edit, a pair, a resize and the appearance; it
 fails when the toolbar is set more than once or removed, as the old code did. What it
 cannot show is the exception itself, which needs a window on screen.
+
+## 2026-12-01: A font collection: a default font and each app's own (branch `opus/font-collection`)
+
+Goal: leave Palm's four text styles as reading choices for a plain
+collection of fonts, by the owner's decision. Details are in
+[fonts.md](fonts.md#each-apps-font) and
+[launcher.md](launcher.md#display-options).
+
+**Decision: a font is a choice, a style is not.** Classic, Thin and
+Compact are the collection, each a reading font with a bold the interface
+uses. Bold, Large and Large Bold are no longer offered for reading; the
+interface keeps Large Bold where it used it (Calc's keys, an alert's
+question mark). Size is a choice of font: Compact is the small one.
+
+**Decision: Default is the first choice of every app's Font.** It follows
+Preferences > Text > Default font (the "system font" renamed), and
+choosing it sets an app back, so there is no separate reset and no
+option that needs explaining. Memos, Tasks and the launcher's labels have a Font.
+
+**Decision: the launcher's options moved to Display Options.** Palm's
+launcher had Options > Display Options; the labels' Font and Spacing are
+there now, in the dialog every app's preferences use. Preferences > Text
+keeps only the default font, and its launcher preview went with Spacing.
+
+**Decision: one layout for every font.** Memos and Tasks keep Standard's
+lines and rows in every font; Large's taller layout went with Large.
+Tighter rows for Compact are later work.
+
+**Reading, not confirmed with the owner:** an app's font changes that
+app's text (memo text, list titles, task descriptions and dates, their
+numbers and priorities in the font's bold), not its chrome (title bar,
+menus, dialogs, buttons, device bar, Tasks' headings).
+
+**Old settings.** Memos' and Tasks' records are version 3; a version 1
+(Inter's sizes) or 2 (Palm's styles) record loads Font as Default and
+keeps the rest, and so does a settings.txt naming any old size or style.
+`system-font:` in settings.txt loads as the default font. The settings
+record's label spacing byte is read once: Wide moves into the launcher's
+Display Options and the byte is written Normal after; a snapshot's
+`label-spacing: Wide` does the same on Restore. The host tests cover each
+(`test_app_prefs`, `test_settings_text`, `test_launcher_display_options`).
