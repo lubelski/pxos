@@ -13,7 +13,7 @@ Round 2 goes in three steps:
    to be judged there.
 3. The full fonts: every glyph, every style.
 
-Each line says whose it is. "Owner" means the owner decided it, with the
+These are leans and defaults, not rules: each says which way a family leans, and the device has the last word. Each line also says whose it is. "Owner" means the owner decided it, with the
 date. "Proposed" means it's still open. "From the drafts" means it came
 from drawing the round 2 basics and studying them, and the owner asked for
 it to be written in (2026-12-01).
@@ -40,14 +40,15 @@ but 3×, "what is going to feel native and elegant-for-what-it-is?" (Owner,
    it looks right on the device. An enlarged view in Figma only helps find
    the problem. (Owner, when the pixel fonts replaced Inter; see fonts.md.)
 2. **Our own drawing.** A family can take its feel and proportions from
-   Palm OS, the Sony Clié, the HandEra 330, San Francisco or Helvetica. It
-   never takes their outlines or bitmaps: nothing is traced, and no other
-   font's files are opened. (Owner: "these do not use the original files
+   Palm OS, the Sony Clié, the HandEra 330, San Francisco or Helvetica, but
+   not their outlines or bitmaps: nothing is traced, and no other font's
+   files are opened. This one is a firm line, for licensing as much as
+   taste. (Owner: "these do not use the original files
    but are instead a fresh derivation", quoted in fonts.md.)
 3. **Native, not reduced.** A family may follow another pixel font at a
-   whole multiple of its size. From an outline font it takes only purpose
-   and proportions, never a detail of its contour, such as a thinned join, an
-   ink trap or a tapered stroke. The test: is there a finer version of this
+   whole multiple of its size. From an outline font it leans toward taking
+   purpose and proportions, and away from details of its contour, such as a
+   thinned join, an ink trap or a tapered stroke. The test: is there a finer version of this
    glyph somewhere that this one is trying to be? (From the drafts.)
 4. **Even steps.** A straight diagonal stroke moves 1 px across every *n*
    rows, with the same *n* along its whole length, and every row is the
@@ -55,30 +56,32 @@ but 3×, "what is going to feel native and elegant-for-what-it-is?" (Owner,
    step, as long as it does so at every step. Round 1 mixed steps of 3 and
    4 rows in one stroke, and that is what looked janky. (Owner agreed `/`
    looked janky, 2026-12-01. The rule came from the round 1 audit.)
-5. **A single pixel moves an edge, never more.** At three pixels to one of
+5. **A single pixel moves an edge.** At three pixels to one of
    Palm's, a corner or a dot has room to be shaped: a corner can lose a
    pixel so it reads as a curve, and a dot can lose its corners so it reads
-   round, at the weight of the stem. But one pixel is never a stroke, a gap
-   or a notch on its own. The exception is the tip of a wedge between two
-   strokes. (From the drafts. The owner asked whether a dot could be a plus
+   round, at the weight of the stem. A single pixel on its own, as a stroke, a gap
+   or a notch, tends to read as a nick, so the lean is away from it. The tip
+   of a wedge between two strokes is the usual exception. (From the drafts. The owner asked whether a dot could be a plus
    in its 3 × 3 square, 2026-12-01.)
-6. **A correction is worth a pixel only if it fixes half a pixel.**
+6. **A correction earns a pixel when it fixes about half a pixel.**
    Strokes should look equal, not measure equal, but here the smallest
    correction is a third of a stem. A 45° stroke gets one more pixel than a
    vertical, because without it the stroke looks a pixel thinner. Round
-   letters don't reach past the baseline or the x-height: at this size that
-   correction is less than half a pixel, and a whole pixel reads as a bump.
+   letters lean toward staying level with the baseline and the x-height: at
+   this size that correction is less than half a pixel, and a whole pixel
+   may read as a bump. The test card puts this in front of the device.
    (From the drafts. The four first drafts all left overshoot out, each
    on its own.)
-7. **Strokes meet over at least two rows.** Where strokes join or cross,
-   the join is solid and at least two rows deep. Where a glyph can't keep
-   its stems and 2 px openings at once, change how it is built, or draw it
-   with a lighter pen. Don't squeeze it. (From the drafts. Every drafter
+7. **Strokes meet over two rows or more.** Where strokes join or cross,
+   the join leans solid and at least two rows deep. Where a glyph can't keep
+   its stems and 2 px openings at once, changing how it is built, or a
+   lighter pen, tends to work better than squeezing it. (From the drafts. Every drafter
    listed `&` among the glyphs they were least sure of. It packs two loops
    and a crossing into one cap height, and it is the glyph this rule is for.)
 8. **A kit of parts.** Each family states its kit in a few lines: its pens,
-   its corner, its slopes, its dot and its join. A glyph that needs a part
-   outside the kit is redrawn. It doesn't get a part of its own. A fix found
+   its corner, its slopes, its dot and its join. A glyph that seems to need a part
+   outside the kit is first redrawn with the kit; a new part, if it earns
+   one, goes into the kit for every glyph. A fix found
    on one glyph becomes a change to the kit, applied to every glyph it
    touches. (Owner agreed for the diagonals, 2026-12-01. Strengthened from
    the drafts.)
@@ -167,7 +170,7 @@ a type designer on staff. The owner enjoys it, but finds it has "a kind of
   needs a change in how text is drawn, and it stays unless it costs speed.
   (Owner, 2026-12-01: "yes it should (unless we get perf problems".)
 
-## Still open
+## Known only by trying
 
 - What the device shows. The drafts and a test card go on the device next:
   notched, solid and cut joins, 1 px against 2 px lines, three dots,
