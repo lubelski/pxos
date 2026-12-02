@@ -100,7 +100,7 @@ constexpr Point kTimerMinutes = {96, 166}, kTimerSeconds = {304, 166};
 constexpr Point kTimerUp = {434, 129}, kTimerDown = {434, 203};
 constexpr Point kTimerPreset(int i) { return {12 + i * 93 + 42, 302}; }
 constexpr Point kTimerFirst = {81, 676}, kTimerReset = {237, 676};
-constexpr Point kTimerIcon = {171, 247};  // the launcher's sixth cell
+constexpr Point kTimerIcon = {285, 247};  // the launcher's seventh cell
 constexpr Point kTimerOk = {110, 660};
 
 void openTimerApp(Rig& r) {
@@ -315,7 +315,7 @@ void test_timer_screen() {
     Rig t(heldAs(Orientation::RightEdgeUp));
     // The Timer icon: turned, the six apps fill the first row; Timer is
     // the sixth.
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 5 * 115 + 57, 56 + 60);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 0 * 115 + 57, 56 + 131 + 60);
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=timer page=1/1 overlay=none held=right_edge_up"));

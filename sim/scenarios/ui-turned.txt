@@ -5,7 +5,7 @@
 # Run by x4sim and x4sim-gray.
 0:WAIT:^ui: orientation=upright why=boot
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index: General.
 200:TAP:80,111
@@ -25,7 +25,7 @@
 1700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none held=right_edge_up refresh=full n=7 
 0:SHOT:turned-launcher-page1.png
-# One page: the six fill the first row. Slot 5, Down, each slot keeping
+# One page: the seven fill the first row and the second's first cell. Slot 5, Down, each slot keeping
 # its place on the device (the top of the strip right edge up, screen
 # (760, 47)), does nothing.
 1700:TAP:432,760

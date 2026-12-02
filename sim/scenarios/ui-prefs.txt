@@ -2,7 +2,7 @@
 # changes what a side key does. Settings changes are saved to (simulated) NVS.
 # Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=3 
 0:SHOT:prefs-index.png

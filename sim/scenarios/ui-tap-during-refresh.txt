@@ -25,7 +25,7 @@
 # 3. Opening an app blocks for two fast refreshes (about 1.2 s). A tap on
 #    the Menu slot 500 ms after the icon, held past the second refresh, is
 #    merged the same way, so Memos opens with no menu.
-200:TAP:285,116
+200:TAP:399,116
 700:TAP:48,760,1000
 0:WAIT:^ui: up seq=4 held_ms=\d+ last=48,760
 0:SHOT:tap-during-open.png

@@ -29,10 +29,10 @@ uint32_t launcherState(const App& app) {
   return p.get(p.find("launcher", AppPrefsKind::Unsaved), 0);
 }
 
-// App > Category…, upright with the keyboard closed. Six apps: the dialog
-// from y 150 to 694, rows' text from 218, 64 px apart. A long list: eight
+// App > Category…, upright with the keyboard closed. Seven apps: the dialog
+// from y 86 to 694, rows' text from 154, 64 px apart. A long list: eight
 // rows from y 90, the dialog from 22. OK and Cancel at 614 either way.
-constexpr int appCatRowTop(int k, bool longList) { return (longList ? 90 : 218) + 64 * k; }
+constexpr int appCatRowTop(int k, bool longList) { return (longList ? 90 : 154) + 64 * k; }
 constexpr Point appCatRowAt(int k, bool longList = false) { return {100, appCatRowTop(k, longList) + 15}; }
 constexpr Point kAppCatOk = {94, 614 + 28}, kAppCatCancel = {250, 614 + 28};
 // The scroll bar's arrows, inside the dialog's right edge (a long list).
@@ -76,14 +76,14 @@ void test_launcher_categories() {
   r.tap(240, 650);  // outside: closed
   // Each category's apps, A to Z, from the grid's top left.
   const char* const names[3] = {"Main", "System", "Utilities"};
-  const char* const shown[3][3] = {{"Memos", "Tasks", nullptr}, {"Prefs", nullptr, nullptr},
-                                   {"Calc", "Clock", "Timer"}};
+  const char* const shown[3][4] = {{"Memos", "Tasks", nullptr, nullptr}, {"Prefs", nullptr, nullptr, nullptr},
+                                   {"Calc", "Clock", "Fonts", "Timer"}};
   for (int c = 0; c < 3; ++c) {
     const char* from = c == 0 ? "All" : names[c - 1];
     chooseLauncherCategory(r, from, c == 0 ? 0 : c, c + 1);
     CHECK(r.at((std::string("screen=launcher page=1/1 overlay=none category=\"") + names[c] + "\"").c_str()));
     CHECK(logged((std::string("ui: launcher category=\"") + names[c] + "\"").c_str()));
-    for (int k = 0; k < 3 && shown[c][k]; ++k) {
+    for (int k = 0; k < 4 && shown[c][k]; ++k) {
       logLines.clear();
       CHECK(r.tap(kCell(k), kRow(0)) == Refresh::Fast);
       CHECK(logged((std::string("ui: press app=") + shown[c][k]).c_str()));
@@ -93,8 +93,8 @@ void test_launcher_categories() {
     }
     // The cell past the last is empty.
     int n = 0;
-    while (n < 3 && shown[c][n]) ++n;
-    CHECK(r.tap(kCell(n), kRow(0)) == Refresh::None);
+    while (n < 4 && shown[c][n]) ++n;
+    CHECK(r.tap(kCell(n % 4), kRow(n / 4)) == Refresh::None);
     renderBoth(a, r.t, (std::string("launcher-") + names[c]).c_str());
     {
       Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
@@ -234,16 +234,16 @@ void test_app_category_dialog() {
   // Showing Main: Memos and Tasks.
   chooseLauncherCategory(r, "All", 0, 1);
   openAppCategory(r);
-  CHECK(logged("ui: dialog open name=app_category apps=6 rows=6 pages=1"));
+  CHECK(logged("ui: dialog open name=app_category apps=7 rows=7 pages=1"));
   renderBoth(a, r.t, "app-category");
   // Timer's picker: Main, System, Utilities, Unfiled, Edit Categories….
-  CHECK(r.tap(appCatRowAt(5).x, appCatRowAt(5).y) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=app_category control=5"));
+  CHECK(r.tap(appCatRowAt(6).x, appCatRowAt(6).y) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=app_category control=6"));
   renderBoth(a, r.t, "app-category-picker");
-  const Point mainItem = appCatItem(5, false, 2, 0);
+  const Point mainItem = appCatItem(6, false, 2, 0);
   CHECK(r.tap(mainItem.x, mainItem.y) == Refresh::Fast);
   CHECK(over(r, "app_category"));
-  CHECK(logged("ui: app category row=5 category=\"Main\""));
+  CHECK(logged("ui: app category row=6 category=\"Main\""));
   // Nothing applied before OK.
   CHECK(a.categories().memberOf(kCatLauncher, "timer") != main);
   // Cancel drops it.
@@ -252,7 +252,7 @@ void test_app_category_dialog() {
   CHECK(a.categories().memberOf(kCatLauncher, "timer") != main);
   // Again, and OK: Main holds Timer too, and the launcher stays on Main.
   openAppCategory(r);
-  r.tap(appCatRowAt(5).x, appCatRowAt(5).y);
+  r.tap(appCatRowAt(6).x, appCatRowAt(6).y);
   r.tap(mainItem.x, mainItem.y);
   CHECK(r.tap(kAppCatOk.x, kAppCatOk.y) != Refresh::None);
   CHECK(logged("ui: dialog ok name=app_category changed=1 stored=1"));
@@ -264,14 +264,14 @@ void test_app_category_dialog() {
     Rig boot(&store);
     CHECK(boot.app.categories().memberOf(kCatLauncher, "timer") == main);
   }
-  // Turned, six apps take two pages of five.
+  // Turned, seven apps take two pages of five.
   {
     Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
     tapSeen(t, 30, 20);  // the title tab opens the menus
     CHECK(over(t, "menu"));
     tapSeen(t, 80, 54 + 6 + 30);
     CHECK(over(t, "app_category"));
-    CHECK(logged("ui: dialog open name=app_category apps=6 rows=5 pages=2"));
+    CHECK(logged("ui: dialog open name=app_category apps=7 rows=5 pages=2"));
     renderBoth(t.app, t.t, "turned-app-category");
   }
 
@@ -380,12 +380,12 @@ void test_menu_items_all_work() {
         TestStore store;
         MemoRig r(&store);
         const std::string n = c.name;
-        if (n == "memos" || n == "memo") r.tap(kCell(2), kRow(0));
-        if (n == "prefs") r.tap(kCell(3), kRow(0));
-        if (n == "tasks") r.tap(kCell(0), kRow(1));
+        if (n == "memos" || n == "memo") r.tap(kCell(3), kRow(0));
+        if (n == "prefs") r.tap(kCell(0), kRow(1));
+        if (n == "tasks") r.tap(kCell(1), kRow(1));
         if (n == "calc") r.tap(kCell(0), kRow(0));
         if (n == "clock") r.tap(kCell(1), kRow(0));
-        if (n == "timer") r.tap(kCell(1), kRow(1));
+        if (n == "timer") r.tap(kCell(2), kRow(1));
         r.after();
         if (n == "memo") r.tap(200, 94);
         // The menus' titles and items, as the screen lays them out.

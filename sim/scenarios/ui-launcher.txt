@@ -1,4 +1,4 @@
-# The launcher: boot, the six apps on one page, open Memos by its icon, page
+# The launcher: boot, the seven apps on one page, open Memos by its icon, page
 # a long memo, go home with the bottom button, then Home again steps through
 # the launcher's categories (Main, System, Utilities, back to All, while Unfiled
 # holds no apps and is passed by), the picker shows one, and App >
@@ -12,7 +12,7 @@
 0:WAIT:^ui: page unchanged at=1/1
 # Memos: the cell shows inverted (one fast refresh), then the app opens (a
 # second fast refresh), within the same tap.
-200:TAP:285,116
+200:TAP:399,116
 0:WAIT:^ui: press app=Memos
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=2
 0:WAIT:^ui: open app=Memos
@@ -47,7 +47,7 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Utilities" refresh=fast n=10
 0:SHOT:launcher-Utilities.png
 1700:HOME
-0:WAIT:^ui: launcher category="All" apps=6 why=home
+0:WAIT:^ui: launcher category="All" apps=7 why=home
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=11
 # The picker at the title row's right: All, Main, System, Utilities,
 # Unfiled, Edit Categories..., then Main.
@@ -63,15 +63,15 @@
 0:WAIT:^ui: menu open title=App
 700:TAP:80,90
 0:WAIT:^ui: menu item="Category…"
-0:WAIT:^ui: dialog open name=app_category apps=6 rows=6 pages=1
+0:WAIT:^ui: dialog open name=app_category apps=7 rows=7 pages=1
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_category category="Main" refresh=fast n=15
 0:SHOT:app-category.png
 # Timer's picker, then Main, then OK: the launcher stays on Main, which
 # now holds Timer too.
 700:TAP:100,553
-0:WAIT:^ui: popup open kind=app_category control=5
+0:WAIT:^ui: popup open kind=app_category control=6
 700:TAP:323,433
-0:WAIT:^ui: app category row=5 category="Main"
+0:WAIT:^ui: app category row=6 category="Main"
 700:TAP:94,642
 0:WAIT:^ui: category member app=launcher member=timer number=1
 0:WAIT:^ui: dialog ok name=app_category changed=1 stored=1

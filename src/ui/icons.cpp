@@ -53,6 +53,8 @@ const char* appName(AppId id) {
       return "Tasks";
     case AppId::Timer:
       return "Timer";
+    case AppId::Fonts:
+      return "Fonts";
   }
   return "";
 }
@@ -73,6 +75,8 @@ const char* appKey(AppId id) {
       return "tasks";
     case AppId::Timer:
       return "timer";
+    case AppId::Fonts:
+      return "fonts";
   }
   return "";
 }
@@ -108,6 +112,14 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       break;
     case AppId::Timer:
       p.path({38.44f, 20.19f, 75.57f, 20.19f, 38.44f, 73.82f, 75.57f, 73.82f, 38.44f, 20.19f});
+      break;
+    case AppId::Fonts:
+      // "Aa", as a font menu's sample: a capital A, its bar, and a small a
+      // standing on the same baseline, in the icons' 4 px strokes.
+      p.path({30.5f, 72, 45, 22.5f, 59.5f, 72});
+      p.path({35.75f, 56, 54.25f, 56});
+      p.ring(61, 47.5f, 21, 26.5f);
+      p.path({80, 46, 80, 72});
       break;
   }
 }

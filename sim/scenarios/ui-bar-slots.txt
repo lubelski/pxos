@@ -7,7 +7,7 @@
 # minute on the bar's clock as the host test's render, so no page turns
 # are added here: the host tests cover the rest.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:80,223
 0:WAIT:^ui: prefs panel=buttons from=index
@@ -34,7 +34,7 @@
 # The long memo, three pages.
 700:HOME
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=9 
-200:TAP:285,116
+200:TAP:399,116
 0:WAIT:^ui: shown screen=memos .*n=11 
 200:TAP:200,218
 0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=12 

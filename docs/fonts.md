@@ -385,6 +385,10 @@ opened, traced or copied.
 
 ## Seeing them
 
+On the device, the Fonts app shows every font at the panel's pixels: each
+glyph, one enlarged with its metrics, sample text and the sizes side by
+side ([fonts-app.md](fonts-app.md)).
+
 The host tests write the specimens: every glyph of each family's four
 styles at the panel's pixels (`ui-mono-font-specimen-classic.png`,
 `ui-mono-font-specimen-thin.png`, `ui-mono-font-specimen-medium.png`) and

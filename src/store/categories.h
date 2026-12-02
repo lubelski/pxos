@@ -30,8 +30,11 @@
 // Members: an app whose categories file things that are not records (the
 // launcher's apps) keeps which category each is in on its own record, as
 // a field per member, "app-calc: 3" ("app-calc: 0" for Unfiled), under a
-// prefix the app gives ("app-"). A member with no field is Unfiled: an app
-// a later build adds lands there. The first load seeds the members too.
+// prefix the app gives ("app-"). A member with no field is Unfiled. The
+// first load seeds the members too. A member with a seed that a later load
+// finds with no field (an app a later build adds, such as Fonts) is filed
+// then, once: in the category its seed names, when the list holds one by
+// that name (ignoring case), else Unfiled; its field is saved either way.
 //
 // On the card the names are in /pxos/categories.txt and in each
 // snapshot (text()): every app's names, then each member's category by
@@ -212,7 +215,8 @@ class Categories {
   // Restore: each app gets its list as the text gives it
   // (CategoryList::replaceNames), none when it names none of the app's.
   // An app with members gets them too, by name, Unfiled for a name it does
-  // not hold and for a member the text does not name; but a text that has
+  // not hold; a member the text does not name is newer than the text, and
+  // is filed by its seed's name as load() files it; but a text that has
   // no line for it at all (neither its names nor a member: one written
   // before it had categories) leaves it as it is. False, changing nothing,
   // when the text is not ours. `changed`: apps whose lists or members

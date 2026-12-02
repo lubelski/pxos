@@ -103,12 +103,76 @@ Fields withCategory(uint32_t n) {
   return f;
 }
 
-// The launcher's categories, as src/ui/app.cpp registers them: seeded with
-// Main, System and Utilities, and each app's category under "app-".
+// The launcher's categories, as src/ui/app.cpp registered them before
+// Fonts: seeded with Main, System and Utilities, and each app's category
+// under "app-". kAppSeedsWithFonts is a later build's, with an app more.
 const std::vector<std::pair<std::string, std::string>> kAppSeeds = {
     {"calc", "Utilities"}, {"clock", "Utilities"}, {"memos", "Main"},
     {"prefs", "System"},   {"tasks", "Main"},      {"timer", "Utilities"}};
+const std::vector<std::pair<std::string, std::string>> kAppSeedsWithFonts = {
+    {"calc", "Utilities"}, {"clock", "Utilities"}, {"fonts", "Utilities"}, {"memos", "Main"},
+    {"prefs", "System"},   {"tasks", "Main"},      {"timer", "Utilities"}};
 int addLauncher(Categories& c) { return c.add("launcher", {"Main", "System", "Utilities"}, "app-", kAppSeeds); }
+int addLauncherWithFonts(Categories& c) {
+  return c.add("launcher", {"Main", "System", "Utilities"}, "app-", kAppSeedsWithFonts);
+}
+
+// An app a later build adds, on a device whose launcher was seeded before
+// it: filed once, at the first load that finds it with no field, in the
+// category its seed names when the list holds one by that name, else
+// Unfiled; kept either way, so a later move sticks. Restore of a text from
+// before it files it the same way.
+void test_launcher_new_member() {
+  reset();
+  for (const char* rename : {"", "Tools"}) {
+    MemoryFiles files;
+    {
+      // The device as the build before Fonts left it, Utilities renamed or
+      // not.
+      Collection c("categories", &files, catEnv());
+      Categories cats(&c, collect);
+      const int l = addLauncher(cats);
+      cats.load();
+      bool stored;
+      if (*rename) CHECK(cats.rename(l, cats.list(l).findName("Utilities")->number, rename, stored) && stored);
+    }
+    const bool renamed = *rename != 0;
+    lines.clear();
+    Collection c("categories", &files, catEnv());
+    Categories cats(&c, collect);
+    const int l = addLauncherWithFonts(cats);
+    const std::vector<uint8_t> before = files.files["categories.db"];
+    CHECK(cats.load().seeded == 0);
+    const uint32_t utilities = cats.list(l).findName(renamed ? "Tools" : "Utilities")->number;
+    CHECK(cats.memberOf(l, "fonts") == (renamed ? kUnfiled : utilities));
+    CHECK(logged(renamed ? "ui: category member new app=launcher member=fonts number=0"
+                         : "ui: category member new app=launcher member=fonts number=3"));
+    // The others are as they were, and the field is kept.
+    CHECK(cats.memberOf(l, "calc") == utilities && cats.memberOf(l, "memos") == cats.list(l).findName("Main")->number);
+    CHECK(files.files["categories.db"] != before);
+    CHECK(cats.text().find(renamed ? "app-fonts: Unfiled\n" : "app-fonts: Utilities\n") != std::string::npos);
+    // Filed once: the next load files nothing, and a move sticks.
+    bool stored = false;
+    if (!renamed) CHECK(cats.setMembers(l, {{"fonts", kUnfiled}}, stored) && stored);
+    lines.clear();
+    {
+      Collection c2("categories", &files, catEnv());
+      Categories again(&c2, collect);
+      addLauncherWithFonts(again);
+      again.load();
+      CHECK(!logged("ui: category member new"));
+      CHECK(again.memberOf(l, "fonts") == kUnfiled);
+    }
+    // Restore of a text from before Fonts (no app-fonts line) files it
+    // by its seed's name, as a load does.
+    int changed = 0;
+    CHECK(cats.applyText("pxos categories\nlauncher: Main\nlauncher: System\nlauncher: Utilities\n"
+                         "app-calc: Utilities\napp-clock: Utilities\napp-memos: Main\napp-prefs: System\n"
+                         "app-tasks: Main\napp-timer: Utilities\n",
+                         changed));
+    CHECK(cats.memberOf(l, "fonts") == cats.list(l).findName("Utilities")->number);
+  }
+}
 
 // The device's store with Memos and its categories, the card copy and the
 // backups over a model card, as the firmware's setup() wires them. A
@@ -746,6 +810,7 @@ int main() {
   test_list();
   test_seeded_once();
   test_launcher_members();
+  test_launcher_new_member();
   test_launcher_on_card();
   test_card_form();
   test_rename_rewrites_card_files();

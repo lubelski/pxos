@@ -10,13 +10,13 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none kb=letters refresh=fast n=2 
 0:SHOT:launcher-keyboard.png
 # W: no app starts with it. M: Memos, on the one page (twelve apps a
-# page above the keyboard, six apps): nothing to redraw. Memos opens from
+# page above the keyboard, seven apps): nothing to redraw. Memos opens from
 # its icon, the keyboard still up.
 200:TAP:75,494
 0:WAIT:^ui: launcher jump key=w app=none
 200:TAP:381,618
 0:WAIT:^ui: launcher jump key=m app=Memos page=1/1
-200:TAP:285,116
+200:TAP:399,116
 0:WAIT:^ui: shown screen=memos page=1/2 overlay=none kb=letters refresh=fast n=4 
 0:SHOT:memos-keyboard.png
 # Typing in the list starts a memo with what was typed.
@@ -37,7 +37,7 @@
 200:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none kb=letters refresh=full n=9 
 # Preferences is the fourth app. Keys do nothing there.
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none kb=letters refresh=fast n=11 
 0:SHOT:prefs-index-keyboard.png
 200:TAP:52,556
