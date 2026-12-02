@@ -11,6 +11,8 @@ numbers, the same in all three. They are 1 bit a pixel: no gray, no
 anti-aliasing, every stem a whole number of pixels. There are no point
 sizes. A text has one of the four styles, as it did on a Palm.
 
+The second round of these fonts starts from [font-principles.md](font-principles.md).
+
 Until 2026-12-01 the text was Inter, an outline font made for gray
 anti-aliasing, cut to 1 bit at about 53 sizes. The owner found that "kind
 of weak sauce", and chose this instead: "using the theory of the pixel
