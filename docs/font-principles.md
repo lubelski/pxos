@@ -1,7 +1,8 @@
 # Font principles
 
-What the second round of PxOS's pixel fonts aims for. There are five
-families: Classic, Thin, Mini, Block and Nouveau. The first part holds for
+What the second round of PxOS's pixel fonts aims for. Five families were
+drafted: Classic, Thin, Compact (named Mini until 2026-12-01), Block and
+Nouveau. The first part holds for
 all of them. The second gives each family its character.
 [fonts.md](fonts.md) describes the fonts as they are today.
 
@@ -17,6 +18,26 @@ These are leans and defaults, not rules: each says which way a family leans, and
 date. "Proposed" means it's still open. "From the drafts" means it came
 from drawing the round 2 basics and studying them, and the owner asked for
 it to be written in (2026-12-01).
+
+## The collection
+
+PxOS breaks with Palm OS here. Palm gave each family four styles, and a
+person picked Standard, Bold, Large or Large Bold for their text. PxOS
+offers a plain collection instead: Thin, Classic, Compact and Block, one
+reading weight each. Preferences sets a default font for apps, and an app
+can be given its own font and set back to the default. (Owner,
+2026-12-01, after reading the drafts on the device.)
+
+- Each font keeps a bold cut, but only the interface uses it, for titles,
+  labels and headings. It isn't offered as a reading font. (Owner,
+  2026-12-01.)
+- There are no Large styles. Whether an app needs a size choice is known
+  only by trying; the lean is to start without one. (Proposed.)
+- Block reads well as characters but weaker as running text, so it leans
+  toward the keyboard and the lock screen rather than an app's text.
+  (Owner, 2026-12-01.)
+- Nouveau stays in the repo as a draft, outside the collection, for when
+  its "museum" quality is the right vibe. (Owner, 2026-12-01.)
 
 ## What native means here
 
@@ -98,7 +119,7 @@ stroke and colour.
 |---|---|---|---|
 | Classic | 3 | Palm OS 5, PalmOne | 33, 21, 15 (Palm × 3) |
 | Thin | 2 | The Sony Clié's thin font | Classic's |
-| Mini | 2, at 2/3 scale | Classic, smaller | 22, 14, 10 (Palm × 2) |
+| Compact | 2, at 2/3 scale | Classic, smaller | 22, 14, 10 (Palm × 2) |
 | Block | 3 | What the HandEra 330's bold captured | 33, 21, 16 |
 | Nouveau | about 2.5 | No other font: this panel's own | 33, 21, 16 |
 
@@ -125,10 +146,11 @@ Clié's didn't. (Owner, 2026-12-01.)
 - Its counters are already as open as Classic's new ones, so the two
   differ only in stem weight. (From the drafts.)
 
-### Mini
+### Compact
 
-Small and chunky, like Classic. Where Classic is "3 px wide, full height",
-Mini is "2 px wide, about 2/3 the scale of Classic". It's not a literal
+Small and chunky, like Classic. Named Mini at first, then Compact.
+(Owner, 2026-12-01.) Where Classic is "3 px wide, full height",
+Compact is "2 px wide, about 2/3 the scale of Classic". It's not a literal
 scale-down: it refines its own shapes where it needs to. (Owner,
 2026-12-01.)
 
@@ -179,5 +201,5 @@ a type designer on staff. The owner enjoys it, but finds it has "a kind of
 - Each family's `&`, under principle 7.
 - How each family applies principle 4: no wider rows, or one at every
   step.
-- What Bold, Large and Large Bold become in each family. That comes after
-  the default weights.
+- How each font's interface bold is drawn.
+- Whether an app needs a size choice.
