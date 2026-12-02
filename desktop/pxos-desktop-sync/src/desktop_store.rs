@@ -361,6 +361,24 @@ impl DesktopStore {
         true
     }
 
+    /// Moves every memo filed under `from` into `into` and deletes `from`,
+    /// as the device's Rename onto a name that exists does. False when
+    /// either is not held, or they are the same.
+    pub fn merge_category(&mut self, from: &str, into: &str) -> bool {
+        let (Some(f), Some(t)) = (self.find_category(from).cloned(), self.find_category(into).cloned()) else {
+            return false;
+        };
+        if f.name == t.name {
+            return false;
+        }
+        for r in self.records.iter_mut().filter(|r| r.category() == f.name) {
+            r.set_category(&t.name);
+            r.rev += 1;
+        }
+        self.categories.retain(|c| c.name != f.name);
+        true
+    }
+
     /// Files memo `id` under `name`, or Unfiled for "" or "Unfiled". False
     /// when there is no such memo or name.
     pub fn file(&mut self, id: u32, name: &str) -> bool {
@@ -684,7 +702,12 @@ mod tests {
         assert_eq!(s.find(a).unwrap().category(), "Work");
         assert!(s.rename_category("Work", "Job"));
         assert_eq!(s.find(a).unwrap().category(), "Job");
-        assert!(s.delete_category("job"));
+        assert!(s.add_category("Home"));
+        assert!(s.merge_category("Job", "home"));
+        assert_eq!(s.find(a).unwrap().category(), "Home");
+        assert!(s.find_category("Job").is_none());
+        assert!(!s.merge_category("Home", "Home"));
+        assert!(s.delete_category("home"));
         assert_eq!(s.find(a).unwrap().category(), "");
         assert!(!s.file(a, "Nope"));
         fs::remove_dir_all(&dir).unwrap();

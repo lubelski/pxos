@@ -71,6 +71,9 @@ char* pxos_categories_json(PxosStore* store);
 int pxos_category_add(PxosStore* store, const char* name);
 /* Renames, carrying its memos. A change of case alone is a rename. */
 int pxos_category_rename(PxosStore* store, const char* old_name, const char* new_name);
+/* Moves every memo of `from` into `into` and deletes `from`, as the
+ * device's Rename onto a name that exists does. */
+int pxos_category_merge(PxosStore* store, const char* from, const char* into);
 /* Deletes, moving its memos to Unfiled first, as the device does. */
 int pxos_category_delete(PxosStore* store, const char* name);
 

@@ -261,6 +261,12 @@ pub extern "C" fn pxos_category_rename(s: *mut PxosStore, old: *const c_char, ne
 }
 
 #[no_mangle]
+pub extern "C" fn pxos_category_merge(s: *mut PxosStore, from: *const c_char, into: *const c_char) -> c_int {
+    let (Some(from), Some(into)) = (text(from), text(into)) else { return PXOS_ERROR };
+    change(s, |d| found(d.merge_category(&from, &into), "category"))
+}
+
+#[no_mangle]
 pub extern "C" fn pxos_category_delete(s: *mut PxosStore, name: *const c_char) -> c_int {
     let Some(name) = text(name) else { return PXOS_ERROR };
     change(s, |d| found(d.delete_category(&name), "category"))
