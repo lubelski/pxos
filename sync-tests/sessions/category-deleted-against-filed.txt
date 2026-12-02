@@ -1,0 +1,40 @@
+# A category deleted on one side while the other files a memo under it:
+# the memo keeps its category, and the name comes back. Memos the deleting
+# side moved to Unfiled stay there, as a delete on the device moves them.
+sync
+device add a One
+device add b Two
+device file a Work
+sync
+# Deleted on the device (a moves to Unfiled), while the desktop files b
+# under it: the device makes Work again.
+device category delete Work
+desktop file b Work
+sync
+expect same
+expect device category b Work
+expect device category a
+expect device categories Personal,Work
+# Deleted on the desktop (b moves to Unfiled), while the device files a
+# under it: the desktop has Work again.
+desktop category delete Work
+device file a Work
+sync
+expect same
+expect device category a Work
+expect device category b
+expect desktop categories Personal,Work
+# Deleted on the desktop, used nowhere: gone from the device.
+desktop category delete Personal
+sync
+expect same
+expect device categories Work
+# A content edit on one side and a category change on the other is one
+# memo with both, not a conflict.
+device edit b Two, edited on the device
+desktop file b Work
+sync
+expect desktop-session conflicts=0
+expect same
+expect device text b Two, edited on the device
+expect device category b Work

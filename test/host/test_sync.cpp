@@ -244,9 +244,20 @@ void test_record_format_files() {
 void test_session_files() {
   idCount = 0;
   MemoryFiles f;
+  // Memos' categories, as the firmware has them: Personal (1) and Work
+  // (2), seeded; the memos' card form names them.
+  Collection catStore("categories", &f);
+  catStore.load();
+  Categories cats(&catStore);
+  const int app = cats.add("memos");
+  cats.load();
+  CHECK(cats.list(app).findName("Personal")->number == 1 && cats.list(app).findName("Work")->number == 2);
   Collection c("memos", &f, env());
   c.load();
-  put(c, 0, "Alpha\none");  // 00000001, seq 1
+  c.setCardForm(cats.form(app));
+  Fields personal;
+  personal.push_back({Text("category-number"), Text("1")});
+  put(c, 0, "Alpha\none", personal);  // 00000001, seq 1
   put(c, 0, "Beta");        // 00000002, seq 2
   put(c, 0, "Gamma");       // 00000003, seq 3
   put(c, 0, "Phi");         // 00000004, seq 4
@@ -257,12 +268,26 @@ void test_session_files() {
   Fields cat;
   cat.push_back({Text("category-number"), Text("2")});
   put(c, 0, "Delta", cat);  // 00000005, seq 7
+  // Renamed on the device: no memo changes for it.
+  bool stored = false;
+  CHECK(cats.rename(app, 1, "Home", stored) && stored);
   MemorySyncLink link;
   link.input = readFile("sync-tests/formats/session-desktop.txt");
   CHECK(!link.input.empty());
-  const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, options());
+  DeviceSyncOptions o = options();
+  o.categories = &cats;
+  o.categoryApp = app;
+  o.firmware = "b58 0dde9f2";
+  const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, o);
   CHECK(r.ok && r.since == 4 && r.top == 7 && r.through == 10 && r.records == 2 && r.deletions == 1);
-  CHECK(r.writes == 3 && r.applied == 3 && r.refused == 0);
+  CHECK(r.writes == 4 && r.applied == 3 && r.refused == 0 && r.categoryWrites == 1 && r.categoryApplied == 1);
+  CHECK(r.desktopVersion == 2);
+  // The desktop's new name, made, and its memo filed under it; the edited
+  // memo still under Home (1).
+  const Category* garden = cats.list(app).findName("Garden");
+  CHECK(garden && garden->number == 3);
+  CHECK(categoryOf(c.at(c.indexOf(0x0e0e0e0e)).fields) == 3);
+  CHECK(categoryOf(c.at(c.indexOf(1)).fields) == 1);
   const std::string expected = readFile("sync-tests/formats/session-device.txt");
   CHECK(link.output == expected);
   if (link.output != expected) std::fprintf(stderr, "device sent:\n%s---\n", link.output.c_str());
@@ -276,7 +301,7 @@ void test_session_files() {
 
 // A desktop reply as text: the hello answer, no writes, and the ack.
 std::string quietDesktop(uint32_t since, uint32_t through) {
-  return "pxos-sync 1 desktop=0d0d0d0d since=" + std::to_string(since) + "\nwrites count=0\nend\nack through=" +
+  return "pxos-sync 2 desktop=0d0d0d0d since=" + std::to_string(since) + "\nwrites count=0\nend\nack through=" +
          std::to_string(through) + "\n";
 }
 
@@ -299,7 +324,7 @@ void test_session_edges() {
   link.input = quietDesktop(2, 2);
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(r.ok && r.records == 0 && r.deletions == 0);
-  CHECK(link.output.find("changes since=2 top=2 count=0\nend\n") != std::string::npos);
+  CHECK(link.output.find("changes since=2 top=2 count=0\ncategories count=0\nend\n") != std::string::npos);
   // A desktop that lost its state says since=0: everything again, though
   // the device's own mark is 2.
   link = MemorySyncLink();
@@ -318,7 +343,7 @@ void test_session_edges() {
   }
   // The desktop closing early, or answering with an error.
   link = MemorySyncLink();
-  link.input = "pxos-sync 1 desktop=0d0d0d0d since=2\n";
+  link.input = "pxos-sync 2 desktop=0d0d0d0d since=2\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(!r.ok && r.step == 3 && std::string(r.reason) == "closed");
   link = MemorySyncLink();
@@ -340,12 +365,38 @@ void test_session_edges() {
     return std::string(h);
   }() + "\n\n" + std::string(5000, 'x');
   link = MemorySyncLink();
-  link.input = "pxos-sync 1 desktop=0d0d0d0d since=2\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
+  link.input = "pxos-sync 2 desktop=0d0d0d0d since=2\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
                "\n" + bad + "\nwrite bytes=" + std::to_string(big.size()) + "\n" + big + "\nend\nack through=3\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(r.ok && r.refused == 2 && r.applied == 0);
   CHECK(link.output.find("refused id=00000002 rev=1 reason=damaged\n") != std::string::npos);
   CHECK(link.output.find("refused id=00000002 rev=1 reason=too_large\n") != std::string::npos);
+}
+
+// Versions: a desktop of another sync version, said in its error or its
+// reply, ends the session before anything changes; so does a desktop from
+// before versions were checked, which closes on a hello it does not know.
+void test_versions() {
+  idCount = 0;
+  MemoryFiles f;
+  Collection c("memos", &f, env());
+  c.load();
+  put(c, 0, "a");
+  SyncMarks marks(&f);
+  for (const char* reply : {"error reason=version sync=3\n", "pxos-sync 1 desktop=0d0d0d0d since=0\n",
+                            "pxos-sync 3 desktop=0d0d0d0d since=0\n", ""}) {
+    MemorySyncLink link;
+    link.input = reply;
+    const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, options());
+    CHECK(!r.ok && r.step == 1);
+    CHECK(link.output == "pxos-sync 2 hello store=5eed0001 app=memos firmware=-\n");
+    if (*reply) {
+      CHECK(std::string(r.reason) == "version" && (r.desktopVersion == 3 || r.desktopVersion == 1));
+    } else {
+      CHECK(std::string(r.reason) == "closed");
+    }
+  }
+  CHECK(c.seq() == 1 && marks.mark(0x0d0d0d0d, "memos") == 0 && !f.files.count("sync.txt"));
 }
 
 }  // namespace
@@ -358,6 +409,7 @@ int main() {
   test_record_format_files();
   test_session_files();
   test_session_edges();
+  test_versions();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

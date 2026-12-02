@@ -125,6 +125,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   line starting `wifi`: it may hold a password. `store compact` and the
   session step `device compact` force a compaction for the sync tests.
   A scenario's `#` comments must not hold `;`, which splits steps.
+- The sync version is `kSyncProtocolVersion` (`src/store/sync.h`) and
+  `SYNC_VERSION` (`desktop/.../protocol.rs`); change both together, with
+  the golden session files. The desktop's answer names the library's
+  version (the workspace `version` in `desktop/Cargo.toml`), so bumping
+  it changes `sync-tests/formats/session-desktop.txt` too. The desktop's
+  folder has its own format number (`FOLDER_FORMAT`), refused when it
+  differs. In wire lines a category's `name=` is last and runs to the
+  end of the line.
 
 ## Hardware
 

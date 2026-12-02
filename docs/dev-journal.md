@@ -3735,3 +3735,46 @@ Timer each move a cell on All, so the host tests' and the scenarios' taps
 on them moved too.
 
 Not run: the device.
+
+## 2026-12-01: Sync version 2: a version check, and Memos' categories (branch `opus/sync-version-categories-and-pairs`)
+
+The owner decided the Mac side is two Swift programs on the Rust library:
+a menu bar program that syncs and a window program that edits. This is the
+first of two pull requests readying the sync code for them: the version
+check and categories. Pairs kept twice, a store two processes share, and
+a C interface follow. Details in [sync.md](sync.md).
+
+**Decision: one sync version, said first.** Each side's hello carries it;
+a mismatch stops the session at step 1, before anything changes, and each
+side logs which is newer. A version-1 desktop cannot say so (it closes on
+a hello it does not know), which is the one blind case. The firmware's
+build and the library's version ride along for display only.
+
+**Decision: categories by name on the wire, numbers for the list.** A
+memo travels in its card form (`category: Work`), which the device
+already turns into and out of its stored number for the card, Import and
+Restore; a write naming a category it does not hold makes it, as Import
+does. The list travels with its numbers, so the desktop tells a rename
+from a new name. Why not numbers everywhere: a desktop-added name would
+need a number the device may already have given, and every memo filed
+under it would need renumbering when that collides.
+
+**Decision: content and category reconcile apart.** A memo's content
+(fields but the category, and the body) and its category are each taken
+from the side that changed them, so a category change on one side and an
+edit on the other make one memo, not two. Without this, deleting a
+category on the desktop (which moves its memos to Unfiled) while the
+device edited one of them kept both versions.
+
+**Decision: what a delete meets.** A name deleted on one side while the
+other side files a memo under it comes back: the memo keeps its category,
+as a memo edited on one side and deleted on the other comes back. Memos
+the deleting side moved to Unfiled stay there. A rename on both sides
+takes the device's name, and the desktop counts it.
+
+**On-flash formats unchanged.** `memos.db`, `categories.db` and
+`sync.txt` are as before; sync edits the names through `store::Categories`
+as Memos > Category… does. The desktop's folder went to format 2, and a
+format-1 folder is refused, not read.
+
+Not run: the device.

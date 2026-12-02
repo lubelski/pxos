@@ -1,19 +1,22 @@
-pxos-sync 1 desktop=0d0d0d0d since=4
-writes count=3
-write bytes=72
+pxos-sync 2 desktop=0d0d0d0d since=4 library=0.2.0
+writes count=4
+category add name=Garden
+write bytes=87
 id: 00000001
 v: 1
 rev: 1
-hash: 4f8fbc7ef3470197
+hash: 42f4137caa04c10c
+category: Home
 
 Alpha
 edited on desktop
 delete id=00000004 rev=1
-write bytes=56
+write bytes=73
 id: 0e0e0e0e
 v: 1
 rev: 0
-hash: 939921d1102ad3a5
+hash: b1bef2b9e6e2dd54
+category: Garden
 
 Epsilon
 end

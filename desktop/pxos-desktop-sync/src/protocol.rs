@@ -8,11 +8,17 @@
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write as IoWrite};
 
-use crate::desktop_store::DesktopStore;
+use crate::desktop_store::{DesktopStore, DeviceInfo};
 use crate::reconcile::{finish, reconcile, Counts, DeviceChange, Write, WriteResult};
 use crate::record::{format_id, parse_id, Record};
 
-pub const PROTOCOL_VERSION: u32 = 1;
+/// The sync version: what the two sides must share to sync. Both say it
+/// first in every session; a session between two versions stops before
+/// anything changes (docs/sync.md, "Versions"). 2: memos carry their
+/// category by name, and the category names sync.
+pub const SYNC_VERSION: u32 = 2;
+/// This library's own version, said in the hello for display only.
+pub const LIBRARY_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_LINE: usize = 200;
 const MAX_RECORD_BYTES: usize = 64 * 1024;
 const MAX_CHANGES: u32 = 100_000;
@@ -25,17 +31,26 @@ fn protocol(why: impl Into<String>) -> io::Error {
 #[derive(Debug)]
 pub struct Line {
     pub words: Vec<String>,
+    pub raw: String,
 }
 
 impl Line {
     pub fn parse(s: &str) -> Line {
-        Line { words: s.split(' ').filter(|w| !w.is_empty()).map(String::from).collect() }
+        Line { words: s.split(' ').filter(|w| !w.is_empty()).map(String::from).collect(), raw: s.to_string() }
     }
     pub fn is(&self, verb: &str) -> bool {
         self.words.first().map(String::as_str) == Some(verb)
     }
     pub fn value(&self, key: &str) -> Option<&str> {
         self.words.iter().skip(1).find_map(|w| w.strip_prefix(key).and_then(|r| r.strip_prefix('=')))
+    }
+    /// A category's name: the rest of the line after " name=", since it
+    /// may hold spaces.
+    pub fn name(&self) -> io::Result<String> {
+        self.raw
+            .find(" name=")
+            .map(|i| self.raw[i + 6..].to_string())
+            .ok_or_else(|| protocol(format!("no name= in \"{}\"", self.raw)))
     }
     pub fn number(&self, key: &str) -> io::Result<u32> {
         self.value(key)
@@ -81,13 +96,27 @@ fn read_record(r: &mut impl BufRead, n: usize) -> io::Result<Record> {
     Ok(card.record)
 }
 
-/// Step 1, from the device: which store and app.
-pub fn read_hello(r: &mut impl BufRead) -> io::Result<(u32, String)> {
+/// Step 1, from the device: its sync version, store, app and firmware.
+pub struct Hello {
+    pub sync_version: u32,
+    pub store: u32,
+    pub app: String,
+    pub firmware: String,
+}
+
+pub fn read_hello(r: &mut impl BufRead) -> io::Result<Hello> {
     let l = read_line(r)?;
-    if !l.is("pxos-sync") || l.words.get(1).map(String::as_str) != Some("1") || l.words.get(2).map(String::as_str) != Some("hello") {
+    let version = l.words.get(1).and_then(|v| v.parse::<u32>().ok());
+    if !l.is("pxos-sync") || l.words.get(2).map(String::as_str) != Some("hello") || version.is_none() {
         return Err(protocol("not a PxOS sync hello"));
     }
-    Ok((l.id("store")?, l.value("app").unwrap_or("").to_string()))
+    Ok(Hello {
+        sync_version: version.unwrap(),
+        store: l.id("store")?,
+        app: l.value("app").unwrap_or("").to_string(),
+        // Version 1 did not say it.
+        firmware: l.value("firmware").unwrap_or("").to_string(),
+    })
 }
 
 /// Step 2, from the device: its changes after `since`.
@@ -95,6 +124,8 @@ pub struct Changes {
     pub since: u32,
     pub top: u32,
     pub changes: Vec<DeviceChange>,
+    /// Every category name the device holds, with its number.
+    pub categories: Vec<(u32, String)>,
 }
 
 pub fn read_changes(r: &mut impl BufRead) -> io::Result<Changes> {
@@ -117,10 +148,26 @@ pub fn read_changes(r: &mut impl BufRead) -> io::Result<Changes> {
             return Err(protocol("expected record or deleted"));
         }
     }
+    let l = read_line(r)?;
+    if !l.is("categories") {
+        return Err(protocol("expected categories"));
+    }
+    let n = l.number("count")?;
+    if n > 64 {
+        return Err(protocol("too many categories"));
+    }
+    let mut categories = Vec::with_capacity(n as usize);
+    for _ in 0..n {
+        let l = read_line(r)?;
+        if !l.is("category") {
+            return Err(protocol("expected category"));
+        }
+        categories.push((l.number("number")?, l.name()?));
+    }
     if !read_line(r)?.is("end") {
         return Err(protocol("expected end after the changes"));
     }
-    Ok(Changes { since, top, changes })
+    Ok(Changes { since, top, changes, categories })
 }
 
 /// Step 3, to the device.
@@ -133,6 +180,11 @@ pub fn writes_text(writes: &[Write]) -> String {
                 out.push_str(&format!("write bytes={}\n{}\n", card.len(), card));
             }
             Write::Delete { id, expect } => out.push_str(&format!("delete id={} rev={}\n", format_id(*id), expect)),
+            Write::CategoryAdd { name } => out.push_str(&format!("category add name={name}\n")),
+            Write::CategoryRename { number, name } => {
+                out.push_str(&format!("category rename number={number} name={name}\n"))
+            }
+            Write::CategoryDelete { number } => out.push_str(&format!("category delete number={number}\n")),
         }
     }
     out.push_str("end\n");
@@ -153,6 +205,24 @@ pub fn read_results(r: &mut impl BufRead, writes: &[Write]) -> io::Result<(Vec<W
     let mut out = Vec::with_capacity(writes.len());
     for w in writes {
         let l = read_line(r)?;
+        if w.is_category() {
+            if !l.is("category") {
+                return Err(protocol("expected a category's result"));
+            }
+            let applied = match l.words.get(1).map(String::as_str) {
+                Some("applied") => true,
+                Some("refused") => false,
+                _ => return Err(protocol("expected category applied or refused")),
+            };
+            out.push(WriteResult {
+                id: 0,
+                applied,
+                rev: 0,
+                number: l.number("number")?,
+                reason: l.value("reason").unwrap_or("").to_string(),
+            });
+            continue;
+        }
         let applied = if l.is("applied") {
             true
         } else if l.is("refused") {
@@ -164,7 +234,13 @@ pub fn read_results(r: &mut impl BufRead, writes: &[Write]) -> io::Result<(Vec<W
         if id != w.id() {
             return Err(protocol("results out of order"));
         }
-        out.push(WriteResult { id, applied, rev: l.number("rev")?, reason: l.value("reason").unwrap_or("").to_string() });
+        out.push(WriteResult {
+            id,
+            applied,
+            rev: l.number("rev")?,
+            number: 0,
+            reason: l.value("reason").unwrap_or("").to_string(),
+        });
     }
     if !read_line(r)?.is("end") {
         return Err(protocol("expected end after the results"));
@@ -184,6 +260,9 @@ pub struct SessionOptions {
 #[derive(Clone, Debug, Default)]
 pub struct SessionReport {
     pub store: u32,
+    /// The device's sync version and firmware, from its hello.
+    pub device_sync_version: u32,
+    pub firmware: String,
     pub since: u32,
     pub through: u32,
     pub received: usize,
@@ -208,17 +287,39 @@ pub fn run_session(
         rep.cut
     };
 
-    let (device_store, app) = read_hello(r)?;
+    let hello = read_hello(r)?;
+    let device_store = hello.store;
     rep.store = device_store;
+    rep.device_sync_version = hello.sync_version;
+    rep.firmware = hello.firmware.clone();
+    // What the device said, kept for a front end, whatever comes next.
+    store.save_device(device_store, DeviceInfo { sync_version: hello.sync_version, firmware: hello.firmware })?;
     if cut(&mut rep, 1) {
         return Ok(rep);
     }
-    if app != "memos" {
+    if hello.sync_version != SYNC_VERSION {
+        // Before anything changes, on either side: each says its version.
+        w.write_all(format!("error reason=version sync={SYNC_VERSION}\n").as_bytes())?;
+        w.flush()?;
+        return Err(protocol(format!(
+            "the device's sync version is {}, this desktop's {SYNC_VERSION}: the {} needs updating",
+            hello.sync_version,
+            if hello.sync_version < SYNC_VERSION { "device" } else { "desktop" }
+        )));
+    }
+    if hello.app != "memos" {
         w.write_all(b"error reason=unknown_app\n")?;
-        return Err(protocol(format!("app {app} is not synced")));
+        return Err(protocol(format!("app {} is not synced", hello.app)));
     }
     let agreement = store.agreement(device_store);
-    w.write_all(format!("pxos-sync {PROTOCOL_VERSION} desktop={} since={}\n", format_id(store.desktop_id), agreement.since).as_bytes())?;
+    w.write_all(
+        format!(
+            "pxos-sync {SYNC_VERSION} desktop={} since={} library={LIBRARY_VERSION}\n",
+            format_id(store.desktop_id),
+            agreement.since
+        )
+        .as_bytes(),
+    )?;
     w.flush()?;
 
     let changes = read_changes(r)?;
@@ -227,7 +328,15 @@ pub fn run_session(
     if cut(&mut rep, 2) {
         return Ok(rep);
     }
-    let plan = reconcile(device_store, &store.records, &agreement, &changes.changes, changes.since == 0);
+    let plan = reconcile(
+        device_store,
+        &store.records,
+        &store.categories,
+        &agreement,
+        &changes.changes,
+        &changes.categories,
+        changes.since == 0,
+    );
     rep.counts = plan.counts.clone();
     rep.writes = plan.writes.len();
     w.write_all(writes_text(&plan.writes).as_bytes())?;
@@ -243,8 +352,9 @@ pub fn run_session(
     if cut(&mut rep, 4) {
         return Ok(rep);
     }
-    let (records, agreement) = finish(&plan, &results, through);
+    let (records, categories, agreement) = finish(&plan, &results, through);
     store.records = records;
+    store.categories = categories;
     store.agreements.insert(device_store, agreement);
     store.save()?;
     if cut(&mut rep, 5) {

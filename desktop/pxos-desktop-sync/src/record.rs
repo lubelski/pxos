@@ -20,6 +20,10 @@
 
 use std::fmt;
 
+/// The field that names a memo's category, by name, as the device's card
+/// files and the wire carry it. None means Unfiled.
+pub const CATEGORY_KEY: &str = "category";
+
 /// The store's own header keys. An app's field may not use them.
 const RESERVED: [&str; 6] = ["id", "v", "rev", "hash", "created", "modified"];
 
@@ -126,6 +130,28 @@ pub struct CardText {
 impl Record {
     pub fn hash(&self) -> u64 {
         content_hash(&self.fields, &self.body)
+    }
+
+    /// The hash of everything but the category: the fields other than
+    /// `category`, and the body. The desktop tells a change of content
+    /// from a change of category with it.
+    pub fn content_hash(&self) -> u64 {
+        let fields: Vec<(String, String)> = self.fields.iter().filter(|(k, _)| k != CATEGORY_KEY).cloned().collect();
+        content_hash(&fields, &self.body)
+    }
+
+    /// The category's name, "" for Unfiled.
+    pub fn category(&self) -> &str {
+        self.fields.iter().find(|(k, _)| k == CATEGORY_KEY).map(|(_, v)| v.as_str()).unwrap_or("")
+    }
+
+    /// Files it under `name`, or Unfiled for "": the category line first, as
+    /// a memo's card file has it.
+    pub fn set_category(&mut self, name: &str) {
+        self.fields.retain(|(k, _)| k != CATEGORY_KEY);
+        if !name.is_empty() {
+            self.fields.insert(0, (CATEGORY_KEY.to_string(), name.to_string()));
+        }
     }
 
     /// A memo's title: its first line.

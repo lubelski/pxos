@@ -7,6 +7,9 @@
 //! pxos-desktop --data DIR add TEXT
 //! pxos-desktop --data DIR edit ID TEXT
 //! pxos-desktop --data DIR delete ID
+//! pxos-desktop --data DIR file ID CATEGORY       (or Unfiled)
+//! pxos-desktop --data DIR categories
+//! pxos-desktop --data DIR category add NAME | rename OLD NEW | delete NAME
 //! pxos-desktop --data DIR status
 //! ```
 //!
@@ -25,7 +28,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use pxos_desktop_sync::desktop_store::DesktopStore;
-use pxos_desktop_sync::protocol::{agreements_summary, run_session, SessionOptions};
+use pxos_desktop_sync::protocol::{agreements_summary, run_session, SessionOptions, LIBRARY_VERSION, SYNC_VERSION};
 use pxos_desktop_sync::record::{format_id, parse_id};
 
 fn unescape(s: &str) -> String {
@@ -60,7 +63,7 @@ fn escape(s: &str) -> String {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: pxos-desktop --data DIR (listen [--port N] [--once] [--cut-after N] [--all-interfaces] | list | add TEXT | edit ID TEXT | delete ID | status)"
+        "usage: pxos-desktop --data DIR (listen [--port N] [--once] [--cut-after N] [--all-interfaces] | list | add TEXT | edit ID TEXT | delete ID | file ID CATEGORY | categories | category add NAME | category rename OLD NEW | category delete NAME | status)"
     );
     ExitCode::from(2)
 }
@@ -92,7 +95,7 @@ fn main() -> ExitCode {
     let result = match (command.as_str(), &rest[1..]) {
         ("list", []) => {
             for r in &store.records {
-                println!("{} \"{}\"", format_id(r.id), escape(&r.body));
+                println!("{} category=\"{}\" text=\"{}\"", format_id(r.id), escape(r.category()), escape(&r.body));
             }
             Ok(())
         }
@@ -101,8 +104,38 @@ fn main() -> ExitCode {
             for (id, (since, n)) in agreements_summary(&store) {
                 println!("store {id} since {since} agreed {n}");
             }
+            for (id, d) in &store.devices {
+                println!("device {} sync {} firmware {}", format_id(*id), d.sync_version, d.firmware);
+            }
+            println!("library {LIBRARY_VERSION} sync {SYNC_VERSION}");
             Ok(())
         }
+        ("categories", []) => {
+            for c in &store.categories {
+                println!("{} {}", c.number, c.name);
+            }
+            Ok(())
+        }
+        ("category", [verb, args @ ..]) => {
+            let ok = match (verb.as_str(), args) {
+                ("add", [name]) => store.add_category(name),
+                ("rename", [old, new]) => store.rename_category(old, new),
+                ("delete", [name]) => store.delete_category(name),
+                _ => return usage(),
+            };
+            if !ok {
+                eprintln!("pxos-desktop: category {verb} refused");
+                return ExitCode::FAILURE;
+            }
+            store.save()
+        }
+        ("file", [id, name]) => match parse_id(id) {
+            Some(id) if store.file(id, name) => store.save(),
+            _ => {
+                eprintln!("pxos-desktop: no memo {id}, or no category {name}");
+                return ExitCode::FAILURE;
+            }
+        },
         ("add", [text]) => {
             let id = store.add(&unescape(text));
             println!("{}", format_id(id));
@@ -166,16 +199,22 @@ fn listen(store: &mut DesktopStore, opts: &[String]) -> std::io::Result<()> {
         let mut w = BufWriter::new(conn);
         match run_session(store, &mut r, &mut w, options) {
             Ok(rep) => println!(
-                "session {} store={} since={} through={} received={} taken={} deleted_here={} conflicts={} agreed={} writes={} applied={} refused={}",
+                "session {} store={} sync={} firmware={} since={} through={} received={} taken={} merged={} deleted_here={} conflicts={} agreed={} category_conflicts={} categories_kept={} unfiled_full={} writes={} applied={} refused={}",
                 if rep.cut { "cut" } else { "done" },
                 format_id(rep.store),
+                rep.device_sync_version,
+                rep.firmware,
                 rep.since,
                 rep.through,
                 rep.received,
                 rep.counts.taken,
+                rep.counts.merged,
                 rep.counts.deleted_here,
                 rep.counts.conflicts,
                 rep.counts.agreed,
+                rep.counts.category_conflicts,
+                rep.counts.categories_kept,
+                rep.counts.unfiled_full,
                 rep.writes,
                 rep.applied,
                 rep.refused

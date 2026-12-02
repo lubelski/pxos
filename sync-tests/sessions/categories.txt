@@ -1,0 +1,35 @@
+# Memos' category names sync both ways, and each memo's category with
+# them. A rename is a change to the names only, never to a memo.
+sync
+expect same
+expect desktop categories Personal,Work
+device add a Shopping
+device file a Work
+desktop category add Garden
+sync
+expect same
+expect desktop category a Work
+expect device categories Garden,Personal,Work
+desktop file a Garden
+sync
+expect device category a Garden
+# Renamed on the device: the desktop's memo follows, and no memo is sent.
+device category rename Garden = Allotment
+sync
+expect sync records=0 writes=0
+expect desktop category a Allotment
+# Renamed on the desktop: one write, for the name.
+desktop category rename Personal Home
+sync
+expect sync records=0 writes=1 category_writes=1 category_applied=1
+expect device categories Allotment,Home,Work
+expect same
+# Renamed on both sides, differently: the device's name.
+device category rename Work = Job
+desktop category rename Work Office
+sync
+expect desktop-session category_conflicts=1
+expect same
+expect device categories Allotment,Home,Job
+sync
+expect sync records=0 writes=0
