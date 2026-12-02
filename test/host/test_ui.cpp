@@ -438,7 +438,7 @@ void test_settings_format() {
     CHECK(!decodeSettings(v7, sizeof(v7), back));
     CHECK(std::strcmp(fontFamilyName(FontFamily::Classic), "Classic") == 0);
     CHECK(std::strcmp(fontFamilyName(FontFamily::Thin), "Thin") == 0);
-    CHECK(std::strcmp(fontFamilyName(FontFamily::Mini), "Mini") == 0);
+    CHECK(std::strcmp(fontFamilyName(FontFamily::Compact), "Compact") == 0);
   }
   // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
   // upright, turning to Right edge up. It knew Full refresh, not Rotation.
@@ -1867,16 +1867,16 @@ void test_text_and_fonts() {
   }
   // The metrics. Classic and Thin: Palm's system fonts tripled. Standard
   // and Bold: a 33 px line, the baseline 27 px down, capitals 21 px,
-  // x-height 15. Large and Large Bold: 42 px, 33, 27 and 21. Mini, on its
+  // x-height 15. Large and Large Bold: 42 px, 33, 27 and 21. Compact, on its
   // grid of 2 x 2 blocks: 30, 24, 16 and 12, and 38, 30, 20 and 14.
   struct Metrics {
     int line, ascent, caps, xheight, descent;
   };
   const Metrics kText[] = {{33, 27, 21, 15, 6}, {42, 33, 27, 21, 8}};
-  const Metrics kMini[] = {{30, 24, 16, 12, 6}, {38, 30, 20, 14, 8}};
+  const Metrics kCompact[] = {{30, 24, 16, 12, 6}, {38, 30, 20, 14, 8}};
   for (int fam = 0; fam < kFontFamilyCount; ++fam) {
     const std::vector<NamedFont> styles = familyFonts(static_cast<FontFamily>(fam));
-    const Metrics* metrics = static_cast<FontFamily>(fam) == FontFamily::Mini ? kMini : kText;
+    const Metrics* metrics = static_cast<FontFamily>(fam) == FontFamily::Compact ? kCompact : kText;
     for (int k = 0; k < 4; ++k) {
       const Metrics& m = metrics[k / 2];
       const Font& f = *styles[static_cast<size_t>(k)].font;
@@ -1904,7 +1904,7 @@ void test_text_and_fonts() {
       }
       for (const char* c = "gjpqy"; *c; ++c) CHECK(inkOf(f, static_cast<unsigned char>(*c)).bottom == m.descent);
       // Stems: Classic's regular styles 3 px across, its bold 5; Thin's 2
-      // and 3; Mini's 2 and 4, one block and two ("l").
+      // and 3; Compact's 2 and 4, one block and two ("l").
       const Glyph* l = findGlyph(f, 'l');
       CHECK(l->w == (k % 2 == 1 ? kFamilyStems[fam].bold : kFamilyStems[fam].regular));
       // The text styles hold printable ASCII, Latin-1 and every other
@@ -1932,10 +1932,10 @@ void test_text_and_fonts() {
     CHECK(ink(*familyFonts(FontFamily::Thin)[static_cast<size_t>(k)].font) <
           ink(*familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font));
   }
-  // Mini is drawn on a grid of 2 x 2 blocks: every glyph's ink box and
+  // Compact is drawn on a grid of 2 x 2 blocks: every glyph's ink box and
   // advance fall on block edges, every block is all ink or all paper, and
   // the line and ascent are whole blocks.
-  for (const NamedFont& n : familyFonts(FontFamily::Mini)) {
+  for (const NamedFont& n : familyFonts(FontFamily::Compact)) {
     const Font& f = *n.font;
     CHECK(f.lineHeight % 2 == 0 && f.ascent % 2 == 0);
     for (int i = 0; i < f.count; ++i) {
@@ -1950,10 +1950,10 @@ void test_text_and_fonts() {
           CHECK(bit(x, y) == bit(x + 1, y) && bit(x, y) == bit(x, y + 1) && bit(x, y) == bit(x + 1, y + 1));
     }
   }
-  // Mini is the small family: a line of it is shorter and narrower than
+  // Compact is the small family: a line of it is shorter and narrower than
   // Classic's, so more text fits.
   for (int k = 0; k < 4; ++k) {
-    const Font& m = *familyFonts(FontFamily::Mini)[static_cast<size_t>(k)].font;
+    const Font& m = *familyFonts(FontFamily::Compact)[static_cast<size_t>(k)].font;
     const Font& c = *familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font;
     CHECK(m.lineHeight < c.lineHeight);
     CHECK(Surface::textWidth(m, "The quick brown fox jumps over the lazy dog") <
@@ -2001,12 +2001,12 @@ void test_text_and_fonts() {
   CHECK(Surface::textWidth(fonts::kStandard, "N", 2) == Surface::textWidth(fonts::kStandard, "N"));
 
   // Drawn as whole pixels: "l" in Standard is a block of the stem's width
-  // (3 px in Classic, 2 in Thin and Mini) and the cap height (21 px, 16
-  // in Mini) on the baseline, in Mono and Gray4 alike.
+  // (3 px in Classic, 2 in Thin and Compact) and the cap height (21 px, 16
+  // in Compact) on the baseline, in Mono and Gray4 alike.
   const int stem = kFamilyStems[static_cast<int>(testFamily)].regular;
   const Glyph* lg = findGlyph(fonts::kStandard, 'l');
   const int base = fonts::kStandard.ascent, caps = -lg->top;
-  CHECK(caps == (testFamily == FontFamily::Mini ? 16 : 21));
+  CHECK(caps == (testFamily == FontFamily::Compact ? 16 : 21));
   for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
     Screen sc;
     Surface s = sc.surface(m);

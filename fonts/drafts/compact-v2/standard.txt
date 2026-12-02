@@ -1,4 +1,4 @@
-# Mini v2 Standard, round 2 basic set (draft, T-19.5).
+# Compact v2 Standard, round 2 basic set (draft, T-19.5).
 # This project's own drawing, under its MIT License (LICENSE). Drawn fresh on
 # this panel's grid; not traced from or derived from any other font's glyphs.
 #
@@ -6,7 +6,7 @@
 # its top: '#' is ink, '.' is paper. The baseline is under row 18 (the
 # 18th row). A row's width is the glyph's advance, its blank columns on
 # the right included.
-# In PxOS's Fonts app as "Mini v2 (draft)", Standard only; never the System font.
+# In PxOS's Fonts app as "Compact v2 (draft)", Standard only; never the System font.
 
 font: Standard
 line: 22

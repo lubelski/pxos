@@ -72,9 +72,9 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 
 - `./scripts/host_test.sh dist/screens` runs every host test (about a
   minute) and writes the screens as PNGs; the UI tests run three times, in
-  the Classic, Thin and Mini font families, the last two sets in
-  `dist/screens/thin/` and `dist/screens/mini/`.
-  `.pio/host/test_ui [--family thin|mini] [out-dir]` reruns the UI tests
+  the Classic, Thin and Compact font families, the last two sets in
+  `dist/screens/thin/` and `dist/screens/compact/`.
+  `.pio/host/test_ui [--family thin|compact] [out-dir]` reruns the UI tests
   alone.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
@@ -87,8 +87,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `./scripts/generate_fonts.sh` and commit the generated
   `src/ui/font_data*`. `python3 tools/fonts/draw_glyphs.py --set thin
   --preview out.png` draws a set at 4x ([docs/fonts.md](docs/fonts.md)).
-  Mini's glyphs are drawn by hand in blocks in `tools/fonts/mini_hand.py`;
-  to change one there, rerun the tool with `--set mini --redraw <chars>`.
+  Compact's glyphs are drawn by hand in blocks in `tools/fonts/compact_hand.py`;
+  to change one there, rerun the tool with `--set compact --redraw <chars>`.
   Round 2's drafts are in `fonts/drafts/<name>/standard.txt` (Standard
   only, shown in the Fonts app, never the System font) with the test
   card's glyphs in `fonts/drafts/test-card.txt`; the compiler's set list

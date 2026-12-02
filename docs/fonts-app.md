@@ -36,7 +36,7 @@ Under the title row (the tab "Fonts", which opens its menu, Options >
 About), one row of two pickers, then a rule, the specimen, and a row of
 buttons in the lower left.
 
-- **The font: two pickers.** The family's (Classic, Thin, Mini, then
+- **The font: two pickers.** The family's (Classic, Thin, Compact, then
   round 2's drafts, [below](#round-2s-drafts)) at the left, and the
   style's after it: Standard, Bold, Large, Large Bold,
   Digits Medium, Digits Large. The display digits are one set for every
@@ -102,7 +102,7 @@ letter can be compared across families and styles.
 
 The scale is the largest whole number, from 2 to 16, at which the font's
 widest glyph and its inked rows fit with the facts: upright 11 for Classic
-Standard, 12 for Mini Standard, 4 for Digits Large.
+Standard, 12 for Compact Standard, 4 for Digits Large.
 
 ### Samples
 
@@ -143,7 +143,7 @@ The second round of the fonts ([font-principles.md](font-principles.md))
 is drawn as drafts of the basic set, 83 characters (space, a to z, A to
 Z, 0 to 9 and 20 marks), Standard only, to be judged on the glass before
 any is finished. The family picker lists them after the System font's
-three, each marked as a draft: Classic v2 (draft), Thin v2 (draft), Mini
+three, each marked as a draft: Classic v2 (draft), Thin v2 (draft), Compact
 v2 (draft), Block (draft) and Nouveau (draft). They are never the System
 font: Preferences > Text lists the three it always did.
 
@@ -153,7 +153,7 @@ font: Preferences > Text lists the three it always did.
   family after it keeps Standard.
 - **Missing characters draw as the box.** Each draft ends with the empty
   box in its own pen (H's stems, bar and side bearings around 6 px of
-  paper, cap height tall), added when it came into the repo; Mini v2 had
+  paper, cap height tall), added when it came into the repo; Compact v2 had
   its own. So Samples shows a box for every dash, accented letter and
   bracket the basic set lacks, and the accented letters' block is
   absent.
@@ -161,8 +161,8 @@ font: Preferences > Text lists the three it always did.
   Samples end with a text full of them, "Kerning on" and again "Kerning
   off", the same font with its pairs left out, so the difference shows
   side by side ([fonts.md](fonts.md#kerning)).
-- Mini v2 has its own metrics, a 22 px line with 14 px capitals, smaller
-  than Mini's 30 and 16.
+- Compact v2 has its own metrics, a 22 px line with 14 px capitals, smaller
+  than Compact's 30 and 16.
 
 ### The test card
 
@@ -245,7 +245,7 @@ the name suggests.
 
 - Open Fonts from Utilities (or All) on a device that had the launcher's
   categories before: it should be in Utilities.
-- Step through Classic, Thin and Mini in the glyph view with one letter,
+- Step through Classic, Thin and Compact in the glyph view with one letter,
   and read the samples in each at arm's length.
 - Check that the enlarged view's blocks and dots read as blocks, not gray,
   in Classic Standard and Digits Large.

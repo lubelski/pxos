@@ -5,7 +5,7 @@ panel, the **system font**, chosen in Preferences > Text. A family is
 Palm OS's four system font styles, Standard, Bold, Large and Large Bold,
 drawn fresh for this panel's pixels. There are three families,
 **Classic** (at three times Palm's density, the first), **Thin**
-(Classic's metrics with lighter strokes) and **Mini** (smaller, drawn
+(Classic's metrics with lighter strokes) and **Compact** (smaller, drawn
 on a grid of 2 x 2 blocks), and two sizes of display digits for the big
 numbers, the same in all three. They are 1 bit a pixel: no gray, no
 anti-aliasing, every stem a whole number of pixels. There are no point
@@ -35,7 +35,7 @@ configuration in preferences". So the four styles come in families, and
 |---|---|---|---|
 | Classic | Palm's chunky system font, tripled | Palm's, tripled (below) | 3 / 5 px across |
 | Thin | Lighter: thin strokes, a little narrower | Classic's | 2 / 3 px across |
-| Mini | Smaller and blocky, a pixel font on a coarser grid; more text fits | Smaller, its own (below) | 2 / 4 px across |
+| Compact | Smaller and blocky, a pixel font on a coarser grid; more text fits | Smaller, its own (below) | 2 / 4 px across |
 
 - **Every text role keeps its style** ([Where each style is
   used](#where-each-style-is-used)); the family decides which drawing of
@@ -68,15 +68,15 @@ configuration in preferences". So the four styles come in families, and
   editor's wrapped lines key on the font's glyph table (`Font::glyphs`),
   and Tasks' layout on the family in use.
 - **Layout.** Thin has Classic's metrics, so every screen keeps its places
-  in both. Mini's are smaller, set so that its capitals' middle is where
+  in both. Compact's are smaller, set so that its capitals' middle is where
   Classic's is, 16 px below a text's top (Classic's 16.5). Every screen
-  places its text by its top, so in Mini the same text sits in the same
+  places its text by its top, so in Compact the same text sits in the same
   rows, centered as before, smaller and shorter. Nothing moves, nothing
   clips, and the title band and the device bar stay put. The rows keep
-  their heights in Mini too, a decision: the memo rows' dotted rules,
+  their heights in Compact too, a decision: the memo rows' dotted rules,
   the line-refresh bands (56 px) and the list rows all stay as they are,
-  and Mini's gain is a line holding about a quarter more text. Tighter
-  rows for Mini, through Memos' and Tasks' type tables, are possible
+  and Compact's gain is a line holding about a quarter more text. Tighter
+  rows for Compact, through Memos' and Tasks' type tables, are possible
   later if the glass shows them sparse.
 
 ## Why three times Palm
@@ -196,14 +196,14 @@ superscript figures were left as drawn. Two skeletons, the up and down arrows an
 kept inside their columns for the thin pen; Classic's grids are unchanged
 by it.
 
-## Mini
+## Compact
 
-Mini was named Medium until 2026-12-01, renamed because it is the small,
-compact family. A settings.txt from before says `system-font: Medium`, which
-loads as Mini; the settings record stores the family as a byte (2), so it is
-unchanged.
+Compact was named Medium, then Mini, until 2026-12-01, renamed because it
+is the small, compact family. A settings.txt from before says
+`system-font: Medium` or `system-font: Mini`, which loads as Compact; the
+settings record stores the family as a byte (2), so it is unchanged.
 
-Mini is after the fonts of HandEra's 330, a Palm OS handheld of 2001
+Compact is after the fonts of HandEra's 330, a Palm OS handheld of 2001
 known for its higher-resolution screen and its choice of fonts, drawn
 fresh here. The owner remembers them as "medium chunky but still thin
 and small variants available".
@@ -223,7 +223,7 @@ pixels, 1.5 times Palm's density. Where each number came from:
 - This panel's 219 ppi: [Why three times Palm](#why-three-times-palm).
 
 So one HandEra pixel is about 219 / 109.5 = 2.0 of this panel's, and
-Mini is drawn on a grid of 2 x 2 blocks, each block one of the 330's
+Compact is drawn on a grid of 2 x 2 blocks, each block one of the 330's
 pixels: every stem, every edge, the line and the ascent fall on a block's
 edge, and the host tests check that every block is all ink or all paper.
 
@@ -238,7 +238,7 @@ edge, and the host tests check that every block is all ink or all paper.
 
 - **Smaller than Classic**, so more text fits: capitals of 8 blocks are a
   little larger than Palm's own 7 px font at the 330's 1.5x size,
-  between the 330's small and regular fonts. A line of Mini Standard is
+  between the 330's small and regular fonts. A line of Compact Standard is
   about 20% narrower than Classic's, Large about 28%.
 - **The capitals' middle is Classic's** (see Layout above): the ascent is
   chosen for it, which leaves 4 blocks above the capitals for accents.
@@ -251,13 +251,13 @@ two blocks (4 px) and horizontals stay one, the way Palm's bold fonts were
 made from the regular; a gap of one block between two strokes is kept
 open, and the double quote is drawn bold by hand.
 
-**Its own drawing.** Mini is not Classic with another pen. Its Standard
+**Its own drawing.** Compact is not Classic with another pen. Its Standard
 is drawn by hand, block by block, every character but the accented
-letters (`tools/fonts/mini_hand.py`, 160 glyphs); the 53 accented
+letters (`tools/fonts/compact_hand.py`, 160 glyphs); the 53 accented
 letters are composed from a base and one of seven accents drawn there
 too. Its Large has the figures and about 60 characters drawn by hand and
-takes the rest from the skeletons, stroked on the block grid. Mini's
-grids in `fonts/mini/` are the source, as every family's are.
+takes the rest from the skeletons, stroked on the block grid. Compact's
+grids in `fonts/compact/` are the source, as every family's are.
 
 ## The display digits
 ## The display digits
@@ -304,7 +304,7 @@ version byte and the Font value's meaning changed.
 
 ## Preferences > Text
 
-Two rows: **System font** (Classic, Thin or Mini, above) and **Spacing** (a
+Two rows: **System font** (Classic, Thin or Compact, above) and **Spacing** (a
 pixel more between the launcher labels' letters). The launcher's labels
 are Standard in the family chosen. Size, Weight and Rendering chose among
 Inter's cuts and went with Inter; stored settings that named them still
@@ -312,7 +312,7 @@ load ([launcher.md](launcher.md#launcher-label-text)).
 
 ## The source: grids in `fonts/`
 
-A folder a set: `fonts/classic/`, `fonts/thin/` and `fonts/mini/` each hold a family's
+A folder a set: `fonts/classic/`, `fonts/thin/` and `fonts/compact/` each hold a family's
 four styles, `standard.txt`, `bold.txt`, `large.txt` and `large-bold.txt`,
 and `fonts/digits/` the display digits, `digits-medium.txt` and
 `digits-large.txt`. Each file is a font's glyph grids. A header gives the
@@ -380,8 +380,8 @@ tone, in Mono and in Gray4 alike.
 grid. Each glyph is a skeleton of stroke centre lines, set out against a
 style's metrics, with corners rounded on the 3x grid, and stroked with the
 style's pen; the same skeleton makes all four styles of Classic and Thin
-and both digit sizes. For Mini it draws on the block grid (`grid=2`),
-from the hand-drawn blocks in `tools/fonts/mini_hand.py` where they
+and both digit sizes. For Compact it draws on the block grid (`grid=2`),
+from the hand-drawn blocks in `tools/fonts/compact_hand.py` where they
 exist and the skeletons where not. It is an authoring aid, not part of the build: the grids
 are the source. It never overwrites a glyph already in a file unless told
 to (`--redraw a,b,U+00E9`, with `--set thin` to touch one set only), so a
@@ -397,7 +397,7 @@ opened, traced or copied.
 ## Round 2's drafts
 
 `fonts/drafts/` holds round 2's draft families, the basic set in
-Standard only, each in a folder (`classic-v2`, `thin-v2`, `mini-v2`,
+Standard only, each in a folder (`classic-v2`, `thin-v2`, `compact-v2`,
 `block`, `nouveau`, each `standard.txt`), and `test-card.txt`, the Fonts
 app's test card's glyphs. They compile like any other set, into
 `ui::fonts::drafts` and `src/ui/font_data_drafts.cpp`, and are shown
@@ -453,12 +453,12 @@ side ([fonts-app.md](fonts-app.md)).
 
 The host tests write the specimens: every glyph of each family's four
 styles at the panel's pixels (`ui-mono-font-specimen-classic.png`,
-`ui-mono-font-specimen-thin.png`, `ui-mono-font-specimen-mini.png`) and
+`ui-mono-font-specimen-thin.png`, `ui-mono-font-specimen-compact.png`) and
 the digits' (`ui-mono-font-specimen-digits.png`), and each font at 4x
 (`ui-mono-font-specimen-<family>-<style>-4x.png`,
 `ui-mono-font-specimen-digits-large-4x.png`), with Gray4 versions. They
-also run every screen test again in Thin and in Mini, and write those
-screens to `thin/` and `mini/` folders:
+also run every screen test again in Thin and in Compact, and write those
+screens to `thin/` and `compact/` folders:
 
 ```
 ./scripts/host_test.sh dist/screens
@@ -471,7 +471,7 @@ Classic and the digits take 65,954 bytes of the firmware (48,218 and
 of bitmaps, its lighter strokes packing a little smaller than Classic's,
 and 13,840 of glyph tables and font records. The whole app grew 45,336
 bytes with it, the rest being the code that chooses a family. Inter's
-glyphs took 363,145 bytes. Mini adds 32,074: 18,234 of bitmaps,
+glyphs took 363,145 bytes. Compact adds 32,074: 18,234 of bitmaps,
 smaller than the others' as its glyphs are, and the same 13,840 of glyph
 tables; the app grew 32,268 bytes with it. (Thin's touched-up marks took
 its bitmaps to 30,864.) Each set's share is the sum of its symbols'
@@ -484,7 +484,7 @@ sizes in `firmware.elf` (`xtensa-esp32s3-elf-nm -S`). Measured with `./scripts/b
 | The pixel fonts, Inter still in the source (the linker had already left it out) | 951,547 | 48,540 |
 | Inter, the 4-bit format and the retired label options removed | 950,795 | 44,436 |
 | Font families, the System font row and Thin | 996,131 | 44,524 |
-| Mini, and the System font picker in each family's own font | 1,028,399 | 44,532 |
+| Compact, and the System font picker in each family's own font | 1,028,399 | 44,532 |
 | Before round 2's drafts (the app as it had grown, sync included) | 1,648,602 | 68,588 |
 | Round 2's five drafts, the test card and kerning | 1,671,126 | 68,668 |
 
