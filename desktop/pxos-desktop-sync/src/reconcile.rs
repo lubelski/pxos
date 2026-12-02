@@ -428,6 +428,11 @@ pub fn reconcile(
         if a.map(|a| (a.hash, a.category.as_str())) == Some((r.content_hash(), r.category())) {
             continue;
         }
+        // A memo made here and still empty (a New Memo not typed in yet) stays here: the
+        // device throws away an empty memo, and would show one meanwhile.
+        if r.body.is_empty() && a.is_none() && !device_rev.contains_key(&r.id) {
+            continue;
+        }
         let expect = device_rev.get(&r.id).copied().or(a.map(|a| a.rev)).unwrap_or(0);
         let mut record = r.clone();
         record.rev = expect;

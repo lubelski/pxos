@@ -88,7 +88,7 @@ int pxos_pair_keep(PxosStore* store, const char* id);
 int pxos_pair_keep_both(PxosStore* store, const char* id);
 
 /* The desktop and what each device last said:
- *   {"desktop":"0d0d0d0d","library":"0.2.0","sync":2,"generation":12,
+ *   {"desktop":"0d0d0d0d","accepted_store":"5eed0001","library":"0.2.0","sync":2,"generation":12,
  *    "memos":10,"pairs":0,
  *    "devices":[{"store":"5eed0001","sync":2,"firmware":"b58_0dde9f2",
  *                "last_sync":1764590000,"since":22,"pending":1}]}
@@ -100,6 +100,11 @@ char* pxos_status_json(PxosStore* store);
 /* Moves on every save, by either process. Read it cheaply and reload when
  * it moved, or wait for it to move (at most timeout_ms). */
 uint64_t pxos_generation(PxosStore* store);
+
+/* Forgets the device store a one-device listener accepts (pxos_listener_set_one_device):
+ * the next device it meets is accepted. "accepted_store" in pxos_status_json says which it
+ * is, or null. */
+int pxos_forget_device(PxosStore* store);
 uint64_t pxos_wait_for_change(PxosStore* store, uint64_t seen, uint32_t timeout_ms);
 
 /* --- Listening for a device --- */
@@ -111,6 +116,9 @@ typedef struct PxosListener PxosListener;
  * interfaces only on a network you trust. NULL when it cannot. */
 PxosListener* pxos_listener_open(const char* dir, uint16_t port, int all_interfaces);
 uint16_t pxos_listener_port(PxosListener* listener);
+/* Accepts only one device store: the first met, until pxos_forget_device. Any other is
+ * refused at its hello, before anything changes ({"event":"refused"}). Before run. */
+void pxos_listener_set_one_device(PxosListener* listener, int on);
 
 /* Called on the listening thread with one event as JSON, owned by the
  * library (copy it to keep it):
@@ -120,6 +128,7 @@ uint16_t pxos_listener_port(PxosListener* listener);
  *   {"event":"received","changes":3,"categories":2}
  *   {"event":"writes_sent","writes":4}
  *   {"event":"results","applied":4,"refused":0}
+ *   {"event":"refused","store":"0a0a0a0a"}   (a one-device listener: another device)
  *   {"event":"saved"}
  *   {"event":"acknowledged"}
  *   {"event":"done","store":"5eed0001","received":3,"writes":4,"applied":4,

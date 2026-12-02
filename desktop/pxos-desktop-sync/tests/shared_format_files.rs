@@ -126,3 +126,30 @@ fn another_sync_version_stops_the_session() {
     assert_eq!(again.devices[&0x5eed0001].sync_version, 3);
     fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A one-device listener accepts the first device store it meets, then refuses any other
+/// before anything changes, until that device is forgotten.
+#[test]
+fn one_device_until_forgotten() {
+    let dir = std::env::temp_dir().join(format!("pxos-one-device-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let mut store = DesktopStore::open(&dir).unwrap();
+    let options = SessionOptions { one_device: true, ..Default::default() };
+    let quiet = |store_id: &str| {
+        format!("pxos-sync 2 hello store={store_id} app=memos firmware=x\nchanges since=0 top=0 count=0\ncategories count=0\nend\nresults count=0 through=0\nend\n")
+    };
+    let first = quiet("5eed0001");
+    run_session(&mut store, &mut first.as_bytes(), &mut Vec::new(), options).unwrap();
+    assert_eq!(store.accepted_store, Some(0x5eed0001));
+    let other = quiet("0a0a0a0a");
+    let mut out = Vec::new();
+    let e = run_session(&mut store, &mut other.as_bytes(), &mut out, options).unwrap_err();
+    assert_eq!(String::from_utf8(out).unwrap(), "error reason=other_device\n");
+    assert!(e.to_string().starts_with("refused"), "{e}");
+    assert!(!store.agreements.contains_key(&0x0a0a0a0a));
+    // Forgotten: the next device met is accepted, and it survives a reopen.
+    store.set_accepted_store(None).unwrap();
+    run_session(&mut store, &mut other.as_bytes(), &mut Vec::new(), options).unwrap();
+    assert_eq!(DesktopStore::open(&dir).unwrap().accepted_store, Some(0x0a0a0a0a));
+    fs::remove_dir_all(&dir).unwrap();
+}

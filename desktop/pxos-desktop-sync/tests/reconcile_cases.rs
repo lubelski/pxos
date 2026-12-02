@@ -337,3 +337,13 @@ fn a_pair_ends_by_itself_or_when_resolved() {
     assert!(!s.keep_both(2));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_new_memo_still_empty_stays_here() {
+    let p = reconcile(STORE, &[memo(9, 1, ""), memo(8, 1, "typed")], &Agreement::default(), &[], false);
+    assert_eq!(p.writes, [Write::Put { record: memo(8, 0, "typed"), expect: 0 }]);
+    // Emptied, a memo the device has goes as any edit does.
+    let a = agreed(&[(1, 1, "a")]);
+    let p = reconcile(STORE, &[memo(1, 2, "")], &a, &[], false);
+    assert_eq!(p.writes, [Write::Put { record: memo(1, 1, ""), expect: 1 }]);
+}
