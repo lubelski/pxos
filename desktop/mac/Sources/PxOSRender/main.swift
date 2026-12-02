@@ -123,3 +123,103 @@ for dark in [true, false] {
     try await render("versions-no-device", VersionsView(report: VersionsReport(
         programs: programs, libraryVersion: Store.libraryVersion, syncVersion: Store.syncVersion, device: nil)), dark: dark)
 }
+
+// --- PxOS Sync: the panel in each state, and the menu bar icon ------------------------
+
+/// A sample folder with a device that synced two hours before `renderNow`, as the library
+/// leaves it after a session: what the device said, the device accepted, and the agreed state.
+let renderNow = Date(timeIntervalSince1970: 1_764_590_400)
+
+@MainActor func syncSample(_ name: String, deviceSync: Int?) throws -> SyncModel {
+    let dir = folder(name)
+    let store = try Store(folder: dir)
+    _ = try store.addMemo("Shopping\nMilk, eggs")
+    if let deviceSync {
+        let last = Int(renderNow.timeIntervalSince1970) - 7200
+        try "pxos device\nstore: 5eed0001\nsync: \(deviceSync)\nfirmware: b57_1a2b3c4\nlast-sync: \(last)\n"
+            .write(to: dir.appendingPathComponent("device-5eed0001.txt"), atomically: true, encoding: .utf8)
+        try "pxos accepted device\nstore: 5eed0001\n"
+            .write(to: dir.appendingPathComponent("accepted-device.txt"), atomically: true, encoding: .utf8)
+        try "pxos agreed 2\nstore: 5eed0001\nsince: 12\n"
+            .write(to: dir.appendingPathComponent("agreed-5eed0001.txt"), atomically: true, encoding: .utf8)
+    }
+    // A documentation address (RFC 5737), never this Mac's.
+    return SyncModel(folder: dir, addresses: ["192.0.2.24"])
+}
+
+@MainActor
+func panel(_ model: SyncModel, startAtLogin: Bool = false) -> some View {
+    SyncPanel(model: model, animate: .constant(true), startAtLogin: .constant(startAtLogin), now: renderNow,
+              openDesktop: {}, openVersions: {}, quit: {})
+}
+
+for dark in [true, false] {
+    let suffix = dark ? "dark" : "light"
+    let listening = try syncSample("sync-listening-\(suffix)", deviceSync: Store.syncVersion)
+    listening.handle(.listening(port: 7820))
+    try await render("sync-listening", panel(listening), dark: dark)
+
+    let syncing = try syncSample("sync-syncing-\(suffix)", deviceSync: Store.syncVersion)
+    for e: ListenerEvent in [.listening(port: 7820), .connected, .received(changes: 3, categories: 2), .writesSent(writes: 1)] {
+        syncing.handle(e)
+    }
+    try await render("sync-syncing", panel(syncing), dark: dark)
+
+    let off = try syncSample("sync-off-\(suffix)", deviceSync: Store.syncVersion)
+    try await render("sync-not-listening", panel(off), dark: dark)
+
+    let first = try syncSample("sync-first-run-\(suffix)", deviceSync: nil)
+    first.handle(.listening(port: 7820))
+    try await render("sync-first-run", panel(first), dark: dark)
+
+    let older = try syncSample("sync-device-older-\(suffix)", deviceSync: 1)
+    older.handle(.listening(port: 7820))
+    try await render("sync-device-older", panel(older), dark: dark)
+
+    let refused = try syncSample("sync-other-device-\(suffix)", deviceSync: Store.syncVersion)
+    refused.handle(.listening(port: 7820))
+    refused.handle(.refused(store: "0a0a0a0a"))
+    try await render("sync-other-device", panel(refused, startAtLogin: true), dark: dark)
+
+    // Versions from PxOS Sync: both programs.
+    let device = DeviceStatus(store: "5eed0001", sync: Store.syncVersion, firmware: "b57 1a2b3c4",
+                              lastSync: nil, since: 0, pending: 0)
+    try await render("versions-sync", VersionsView(report: VersionsReport(
+        programs: [("PxOS Sync", "0.1 (64)"), ("PxOS Desktop", "0.1 (64)")], libraryVersion: Store.libraryVersion,
+        syncVersion: Store.syncVersion, device: device)), dark: dark)
+}
+
+/// The menu bar icon's states on a light and a dark menu bar, at 4x: listening, not
+/// listening, and eight steps of the turn during a sync.
+@MainActor
+func menuBarStrip() throws {
+    let states: [(CGFloat, Bool)] = [(0, false), (0, true)] + (0..<8).map { (CGFloat($0) * .pi / 8, false) }
+    let cell: CGFloat = 30, scale: CGFloat = 4
+    let size = NSSize(width: cell * CGFloat(states.count) * scale, height: cell * 2 * scale)
+    let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
+                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+    for (row, (bar, ink)) in [(NSColor(white: 0.94, alpha: 1), NSColor.black), (NSColor(white: 0.16, alpha: 1), NSColor.white)].enumerated() {
+        bar.setFill()
+        NSRect(x: 0, y: size.height - CGFloat(row + 1) * cell * scale, width: size.width, height: cell * scale).fill()
+        for (i, (angle, dimmed)) in states.enumerated() {
+            let icon = MenuBarIcon.image(angle: angle, dimmed: dimmed)
+            let tinted = NSImage(size: icon.size, flipped: false) { r in
+                icon.draw(in: r)
+                ink.set()
+                r.fill(using: .sourceAtop)
+                return true
+            }
+            let x = (CGFloat(i) * cell + 6) * scale
+            let y = size.height - CGFloat(row + 1) * cell * scale + 6 * scale
+            tinted.draw(in: NSRect(x: x, y: y, width: 18 * scale, height: 18 * scale))
+        }
+    }
+    NSGraphicsContext.restoreGraphicsState()
+    let file = out.appendingPathComponent("menu-bar-icon.png")
+    try bitmap.representation(using: .png, properties: [:])?.write(to: file)
+    print("wrote \(file.path)")
+}
+try menuBarStrip()

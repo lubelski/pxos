@@ -25,7 +25,7 @@ public struct VersionsReport: Equatable, Sendable {
         var lines = programs.map { Line(name: $0.name, version: $0.version, sync: syncVersion) }
         lines.append(Line(name: "PxOS library", version: libraryVersion, sync: syncVersion))
         if let device {
-            lines.append(Line(name: "The device", version: device.firmware.isEmpty ? "Not said" : device.firmware,
+            lines.append(Line(name: "The device", version: device.firmwareShown,
                               sync: device.sync))
         }
         self.lines = lines

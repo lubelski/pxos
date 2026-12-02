@@ -20,3 +20,10 @@ for p in pxos-desktop pxos-sync; do
     echo "Drew docs/$p-icon.png"
   fi
 done
+# The menu bar icon's states, drawn by the render tool, for the docs.
+if [[ -f build/renders/menu-bar-icon.png ]]; then
+  cp build/renders/menu-bar-icon.png docs/menu-bar-icon.png
+  echo "Copied docs/menu-bar-icon.png"
+else
+  echo "note: run scripts/render.sh first to refresh docs/menu-bar-icon.png" >&2
+fi

@@ -259,6 +259,7 @@ category are compared with the agreed state apart:
 | not sent (unchanged) | changed, or new | written to the device |
 | not sent (unchanged) | deleted | deleted on the device |
 | not in a full listing, agreed before | any | the device lost it: written back with rev 0 |
+| not sent | new here and still empty | kept here: not written, not counted as waiting, until it has text (a New Memo not typed in yet) |
 
 "Changed" means the content hash or the category differs from the agreed
 one; "new" means no agreed state. A write expects the revision the device just sent, else
@@ -307,6 +308,13 @@ Either way nothing changes before the session stops. A version-2 desktop
 also refuses a format-1 folder (above), so an old desktop's files are
 never read as new ones.
 
+**One device.** A listener with the library's `one_device` option (PxOS Sync's) accepts
+the first device store it meets and records it (`accepted-device.txt`). Any other is
+answered `error reason=other_device` right after its hello, before anything is sent,
+applied or saved on either side; the device ends with `reason=error`. Forgetting the
+device (`pxos_forget_device`) lets the next one in. This is not authentication: the store
+id crosses the network in the clear ([mac-programs.md](mac-programs.md#decisions)).
+
 **The firmware's build and the library's version** travel in the hello
 and its answer for display only. They are never compared.
 
@@ -354,6 +362,7 @@ and its answer for display only. They are never compared.
 | `categories.txt` | `pxos desktop categories`, then `<number> <name>` per name: the device's number, or 0 for one the device has not had yet |
 | `agreed-<store id>.txt` | `pxos agreed 2`, `store: <id>`, `since: <seq>`, then `memo <id> <device rev> <content hash> <category name>` per memo (the hash leaves the category out; an empty name is Unfiled) and `category <number> <name>` per name |
 | `device-<store id>.txt` | `pxos device`, `store:`, `sync:` and `firmware:`: what that device's last hello said, written at every hello, matching or not, so a front end can show it without a session; `last-sync: <seconds since 1970>` once a session with it finished, by this computer's clock, for display only |
+| `accepted-device.txt` | `pxos accepted device`, `store: <id>`: the one device store a one-device listener (PxOS Sync) accepts; absent before it met one, or after Forget |
 | `pairs.txt` | `pxos desktop pairs`, then `<device memo id> <desktop memo id>` per memo kept twice and not yet resolved |
 | `lock` | empty: the lock two processes take ([Two processes](#two-processes-one-folder)) |
 | `generation.txt` | a number, the next at every save by either process |

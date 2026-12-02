@@ -20,6 +20,8 @@ let package = Package(
         .target(name: "PxOSUI", dependencies: ["PxOSCore"]),
         // PxOS Desktop: the window that reads and edits memos.
         .executableTarget(name: "pxos-desktop", dependencies: ["PxOSCore", "PxOSUI"]),
+        // PxOS Sync: the menu bar program that listens for the device and syncs.
+        .executableTarget(name: "pxos-sync", dependencies: ["PxOSCore", "PxOSUI"]),
         // Draws the views to PNG files with sample memos, without a window on screen.
         .executableTarget(name: "PxOSRender", dependencies: ["PxOSCore", "PxOSUI"]),
         .testTarget(name: "PxOSCoreTests", dependencies: ["PxOSCore"]),
