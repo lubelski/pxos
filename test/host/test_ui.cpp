@@ -1797,13 +1797,13 @@ void test_prefs_text() {
   fonts::useFamily(testFamily);
 
   // The Panel menu switches panels too, in the index's order: General,
-  // Light, Storage, Buttons, Keyboard, Text.
+  // Light, Storage, Wi-Fi, Buttons, Keyboard, Text.
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
   CHECK(r.tap(100, 54 + 6 + 30) == Refresh::Fast);  // General
   CHECK(r.at("screen=prefs:general"));
   CHECK(logged("ui: prefs panel=general from=menu"));
   r.tap(kBarMenu, kBarY);
-  CHECK(r.tap(100, 54 + 6 + 300 + 30) == Refresh::Fast);  // Text
+  CHECK(r.tap(100, 54 + 6 + 360 + 30) == Refresh::Fast);  // Text
   CHECK(r.at("screen=prefs:text"));
 }
 
@@ -3339,7 +3339,7 @@ void test_keyboard_anywhere() {
   renderBoth(r.app, r.t, "prefs-keyboard-open");
   // The Buttons panel is taller than the space: two pages.
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(r.tap(60, 54 + 6 + 60 * 3 + 30) != Refresh::None);  // Panel > Buttons, the fourth
+  CHECK(r.tap(60, 54 + 6 + 60 * 4 + 30) != Refresh::None);  // Panel > Buttons, the fifth
   CHECK(r.where() == "screen=prefs:buttons page=1/2 overlay=none kb=letters");
   renderBoth(r.app, r.t, "prefs-buttons-keyboard");
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
@@ -3467,7 +3467,7 @@ void test_keyboard_alphabetical() {
   m.tap(kCell(0), kRow(1));
   m.after();
   m.tap(kBarMenu, kBarY);
-  CHECK(m.tap(180, 54 + 6 + 60 * 4 + 30) != Refresh::None);
+  CHECK(m.tap(180, 54 + 6 + 60 * 5 + 30) != Refresh::None);
   CHECK(logged("ui: menu item=\"Keyboard\""));
   CHECK(m.at("screen=prefs:keyboard"));
   ResumeState rs = m.app.resumeState(m.t);
@@ -4894,7 +4894,7 @@ void test_turned_prefs() {
   // Buttons, from the Panel menu: two pages, the side buttons named by
   // where they are.
   CHECK(tapSeen(r, 30, 26) == Refresh::Fast);
-  CHECK(tapSeen(r, 60, 54 + 6 + 60 * 3 + 30) == Refresh::Fast);
+  CHECK(tapSeen(r, 60, 54 + 6 + 60 * 4 + 30) == Refresh::Fast);
   CHECK(r.at("screen=prefs:buttons page=1/2 overlay=none"));
   renderBoth(r.app, r.t, "turned-prefs-buttons");
   // Bar slot 1's list of ten, in two columns.
@@ -5434,6 +5434,113 @@ constexpr int lightItem(int rowTop, int sel, int item) {
   return std::max(4, rowTop - 21 - 60 * sel) + 6 + 60 * item + 30;
 }
 }  // namespace
+
+// Preferences > Wi-Fi (app_wifi.cpp, docs/wifi.md) over a radio that answers
+// at once: the switch, a scan's networks, the password typed on the keyboard
+// and never logged, a network by name, rejoin and Forget.
+class FakeWifi : public Wifi {
+ public:
+  bool enabled() const override { return on; }
+  void setEnabled(bool v) override { on = v; }
+  std::string network() const override { return net; }
+  void scan() override {
+    ++scans;
+    st.job = WifiState::Job::Scanning;
+  }
+  void join(const std::string& n, const std::string& p) override {
+    joinedName = n;
+    joinedPassword = p;
+    st.job = WifiState::Job::Joining;
+    st.joiningName = n;
+  }
+  void rejoin() override { ++rejoins; }
+  void forget() override {
+    net.clear();
+    ++forgets;
+  }
+  const WifiState& state() const override { return st; }
+  void finishScan() {
+    st.job = WifiState::Job::None;
+    st.scanned = true;
+    st.networks = {{"Placeholder Net", -48, true}, {"Corner Cafe", -71, false}, {"Upstairs", -84, true}};
+  }
+  bool on = false;
+  std::string net;
+  WifiState st;
+  int scans = 0, rejoins = 0, forgets = 0;
+  std::string joinedName, joinedPassword;
+};
+
+void test_wifi_panel() {
+  Rig r;
+  FakeWifi w;
+  r.app.setWifi(&w);
+  r.tap(kCell(0), kRow(1));
+  r.after();
+  CHECK(r.panel("Wi-Fi") == Refresh::Fast);
+  CHECK(r.at("screen=prefs:wifi page=1/1 overlay=none"));
+  renderBoth(r.app, r.t, "prefs-wifi-off");
+  // Wi-Fi: On, which scans.
+  CHECK(r.tap(260, 108) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=wifi_on control=0"));
+  r.tap(260, 171);
+  CHECK(w.on && w.scans == 1);
+  CHECK(r.app.wifiChanged() == Refresh::Fast);
+  renderBoth(r.app, r.t, "prefs-wifi-scanning");
+  w.finishScan();
+  CHECK(r.app.wifiChanged() == Refresh::Fast);
+  CHECK(r.at("screen=prefs:wifi page=1/1 overlay=none"));
+  renderBoth(r.app, r.t, "prefs-wifi-networks");
+  // Placeholder Net asks for its password; it is typed, shown as typed,
+  // and never logged.
+  logLines.clear();
+  CHECK(r.tap(240, 420) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:wifi page=1/2 overlay=wifi_text kb=letters"));
+  for (char c : std::string("secret")) {
+    const KeyAt k = keyOf(c);
+    r.tap(k.x, k.y);
+  }
+  renderBoth(r.app, r.t, "prefs-wifi-password");
+  r.tap(86, 404);  // Join
+  CHECK(w.joinedName == "Placeholder Net" && w.joinedPassword == "secret");
+  CHECK(r.at("screen=prefs:wifi page=1/1 overlay=none"));
+  for (const std::string& l : logLines) CHECK(l.find("secret") == std::string::npos && l.find("kb key=s") == std::string::npos);
+  CHECK(logged("ui: kb key=*"));
+  // Corner Cafe, open: it joins without asking.
+  w.st.job = WifiState::Job::None;
+  r.tap(240, 476);
+  CHECK(w.joinedName == "Corner Cafe" && w.joinedPassword.empty());
+  // Joined: the network remembered, Forget shown, the line bold; tapping
+  // it rejoins with the saved password.
+  w.st.job = WifiState::Job::None;
+  w.net = "Placeholder Net";
+  w.st.joined = WifiState::Joined::Ok;
+  w.st.joinedName = "Placeholder Net";
+  w.st.joinedRssi = -48;
+  r.app.wifiChanged();
+  renderBoth(r.app, r.t, "prefs-wifi-joined");
+  r.tap(240, 420);
+  CHECK(w.rejoins == 1);
+  // Other…: a name, then its password.
+  CHECK(r.tap(222, 336) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:wifi page=1/2 overlay=wifi_text"));
+  for (char c : std::string("office")) {
+    const KeyAt k = keyOf(c);
+    r.tap(k.x, k.y);
+  }
+  r.tap(86, 404);  // Next
+  CHECK(logged("ui: dialog open name=wifi_password"));
+  r.tap(86, 404);  // Join, with no password: an open network
+  CHECK(w.joinedName == "office" && w.joinedPassword.empty());
+  // Forget.
+  w.st.job = WifiState::Job::None;
+  r.tap(378, 336);
+  CHECK(w.forgets == 1 && w.net.empty());
+  // Off: the list goes, the switch says so.
+  r.tap(260, 108);
+  r.tap(260, lightItem(96, 1, 0));
+  CHECK(!w.on);
+}
 
 void test_light() {
   {
@@ -6238,7 +6345,7 @@ void test_prefs_index() {
   // made bigger to tap), 32 px a heading.
   {
     const PrefsIndexLayout l = layoutPrefsIndex(c, 480, 2, 56, 720);
-    CHECK(indexLines(c, l) == "#Device|General Light|Storage|#Personal|Buttons Keyboard|Text");
+    CHECK(indexLines(c, l) == "#Device|General Light|Storage Wi-Fi|#Personal|Buttons Keyboard|Text");
     CHECK(l.pages() == 1 && l.pitch == 232 && l.nameLeft == 24 && l.headingLeft == 16 && l.ruleRight == 464);
     CHECK(l.lineTop(0) == 59 && l.lineTop(1) == 91 && l.lineTop(2) == 139 && l.lineTop(3) == 187 &&
           l.lineTop(4) == 219 && l.lineTop(5) == 267);
@@ -6247,16 +6354,17 @@ void test_prefs_index() {
     const Rect light = l.nameRect(1, 1), general = l.nameRect(1, 0);
     CHECK(light.x == 248 && light.y == 91 && light.w == 232 && light.h == 48);
     CHECK(general.x == 0 && general.w == 248 && general.h == 48);
-    CHECK(l.entryAt(0, 0, 91) == 0 && l.entryAt(0, 479, 138) == 5 && l.entryAt(0, 479, 139) == -1);
-    CHECK(l.entryAt(0, 100, 100) == 0 && l.entryAt(0, 300, 100) == 5 && l.entryAt(0, 300, 150) == -1);
+    CHECK(l.entryAt(0, 0, 91) == 0 && l.entryAt(0, 479, 138) == 5 && l.entryAt(0, 479, 139) == 6);
+    CHECK(l.entryAt(0, 100, 100) == 0 && l.entryAt(0, 300, 100) == 5 && l.entryAt(0, 300, 150) == 6);
+    CHECK(l.entryAt(0, 300, 190) == -1);  // the Personal heading
     CHECK(l.entryAt(0, 100, 70) == -1);  // a heading takes no tap
   }
   // Turned, three to a line, the same sections; beside the keyboard strip
   // (468 px) the columns close up to 152 px and every name keeps its line.
   {
     const PrefsIndexLayout l = layoutPrefsIndex(c, 720, 3, 56, 480);
-    CHECK(indexLines(c, l) == "#Device|General Light Storage|#Personal|Buttons Keyboard Text");
-    CHECK(l.pitch == 232 && l.ruleRight == 704 && l.lineTop(3) == 171);
+    CHECK(indexLines(c, l) == "#Device|General Light Storage|Wi-Fi|#Personal|Buttons Keyboard Text");
+    CHECK(l.pitch == 232 && l.ruleRight == 704 && l.lineTop(3) == 187);
     const PrefsIndexLayout k = layoutPrefsIndex(c, 468, 3, 56, 480);
     CHECK(indexLines(c, k) == indexLines(c, l));
     CHECK(k.pitch == 152 && k.nameLeft == 12 && k.headingLeft == 12 && k.ruleRight == 452);
@@ -6264,9 +6372,9 @@ void test_prefs_index() {
   // The Panel menu lists them in the index's order.
   {
     const std::vector<int> order = prefsIndexOrder(c);
-    const char* const want[] = {"General", "Light", "Storage", "Buttons", "Keyboard", "Text"};
-    CHECK(order.size() == 6);
-    for (size_t i = 0; i < order.size() && i < 6; ++i) CHECK(std::strcmp(c.entries[order[i]].name, want[i]) == 0);
+    const char* const want[] = {"General", "Light", "Storage", "Wi-Fi", "Buttons", "Keyboard", "Text"};
+    CHECK(order.size() == 7);
+    for (size_t i = 0; i < order.size() && i < 7; ++i) CHECK(std::strcmp(c.entries[order[i]].name, want[i]) == 0);
   }
   // 18 names: 656 px upright, one page; above the keyboard (396 px) the
   // list stops at its last whole line, Text, carrying the Connection
@@ -6318,6 +6426,9 @@ void test_prefs_index() {
     char want[32];
     std::snprintf(want, sizeof(want), "screen=prefs:%s ", c.entries[i].name);
     for (char* p = want; *p; ++p) *p = static_cast<char>(std::tolower(*p));
+    // "Wi-Fi" logs as "wifi".
+    for (char* p = want; *p; ++p)
+      if (*p == '-') std::memmove(p, p + 1, std::strlen(p));
     CHECK(r.at(want));
     CHECK(blackIn(r.app, r.t, titleRight) > 0);
     CHECK(r.tap(420, 26) == Refresh::None);  // the name takes no tap
@@ -6934,6 +7045,7 @@ int main(int argc, char** argv) {
   test_battery_icon();
   test_low_battery();
   test_light();
+  test_wifi_panel();
   test_app_prefs();
   test_memo_sort();
   test_memos_preferences();

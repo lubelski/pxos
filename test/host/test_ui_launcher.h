@@ -373,7 +373,7 @@ void test_menu_items_all_work() {
       {"clock", {{"Options", {"Set Time…", "Set Date…", "About"}}}},
       {"timer", {{"Options", {"About"}}}},
       {"fonts", {{"Options", {"Test Card", "About"}}}},
-      {"prefs", {{"Panel", {"General", "Light", "Storage", "Buttons", "Keyboard", "Text"}}}},
+      {"prefs", {{"Panel", {"General", "Light", "Storage", "Wi-Fi", "Buttons", "Keyboard", "Text"}}}},
   };
   for (const Case& c : cases) {
     for (size_t m = 0; m < c.menus.size(); ++m) {

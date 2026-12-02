@@ -9,14 +9,14 @@
 0:WAIT:^ui: wifi status network=unset password=unset radio=off
 0:SERIAL:wifi network Placeholder Net
 0:WAIT:^ui: wifi network set=1 bytes=15
-0:SERIAL:wifi password not-a-real-password
+0:SERIAL:wifi password secret
 0:WAIT:^ui: wifi password set=1
-0:SERIAL:wifi pasword not-a-real-password
+0:SERIAL:wifi pasword secret
 0:WAIT:^ui: command wifi refused reason=unknown
 0:SERIAL:wifi status
 0:WAIT:^ui: wifi status network=set password=set radio=off
 0:SERIAL:wifi probe
-0:WAIT:^ui: wifi probe ok=1 reason=none radio_ms=40 joined_ms=900 address_ms=1200 rssi=-55 
+0:WAIT:^ui: wifi probe ok=1 reason=none radio_ms=40 joined_ms=900 address_ms=1200 rssi=-48 
 0:WAIT:^ui: wifi off 
 0:WAIT:^ui: wifi probe done ok=1 
 0:SERIAL:sync 127.0.0.1:1

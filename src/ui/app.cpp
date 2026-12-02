@@ -259,10 +259,11 @@ constexpr const char* kTaskDueNames[5] = {"Today", "Tomorrow", "One week later",
 constexpr const char* kPrefsSections[] = {"Device", "Personal"};
 constexpr PrefsEntry kPrefsEntries[] = {
     {"General", 0, 0}, {"Buttons", 1, 1}, {"Text", 1, 2}, {"Storage", 0, 3}, {"Keyboard", 1, 4}, {"Light", 0, 5},
+    {"Wi-Fi", 0, 6},
 };
-constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 6};
+constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 7};
 // The log's names for the panels, by number.
-constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text", "storage", "keyboard", "light"};
+constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text", "storage", "keyboard", "light", "wifi"};
 // Restore's list, Timer and Fonts have no preferences of their own, so no
 // Preferences item: one would open somewhere unexpected (design axiom 1).
 // The launcher's Options > Preferences opens the Preferences app.
@@ -310,7 +311,7 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "busy",          "confirm_import", "confirm_restore", "app_prefs",
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
-                                         "app_category"};
+                                         "app_category",  "wifi_text"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -1083,6 +1084,8 @@ int App::prefsPanelBottom() const {
       return kLowercaseTop + 56;
     case PrefsPanel::Light:
       return kLightRowTop[2] + 56;
+    case PrefsPanel::Wifi:
+      return wifiPanelBottom();
     case PrefsPanel::Storage: {
       Storage::AppRecords apps[kStoreAppRows];
       const int napps = storeAppRows(apps);
@@ -1655,6 +1658,7 @@ int App::popupItems(const char* const** items) const {
       *items = kOrientationNames;
       return kOrientationCount;
     case PopupKind::LightOn:
+    case PopupKind::WifiOn:
       *items = kOffOn;
       return 2;
     case PopupKind::LightBrightness:
@@ -1712,6 +1716,8 @@ int App::popupSelected() const {
       return static_cast<int>(orientation());
     case PopupKind::LightOn:
       return settings_.lightOn ? 1 : 0;
+    case PopupKind::WifiOn:
+      return wifiOn() ? 1 : 0;
     case PopupKind::LightBrightness:
       return settings_.lightBrightness;
     case PopupKind::LightWarmth:
@@ -1800,7 +1806,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "orientation",   "light_on",        "light_brightness", "light_warmth",
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
-                                       "font_style"};
+                                       "font_style",    "wifi_on"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -1820,6 +1826,13 @@ Refresh App::popupChosen(int index) {
       prefsDraft_[static_cast<size_t>(popupControl_)] = static_cast<uint32_t>(index);
       overlay_ = Overlay::AppPrefs;
       return Refresh::Fast;
+    case PopupKind::WifiOn:
+      if (wifi_) {
+        wifi_->setEnabled(index == 1);
+        // On: the networks in range at once.
+        if (index == 1) wifi_->scan();
+      }
+      break;
     case PopupKind::TaskPriority: {
       Task t;
       if (tasks_.find(taskPopupId_, t) && t.priority != index + 1) {
@@ -2006,12 +2019,14 @@ Refresh App::tapAny(int x, int y) {
   }
   // The keyboard strip, turned: a key, wherever the screen is.
   // With anything open over the screen, it is a tap outside that.
-  if (stripOpen() && (overlay_ == Overlay::None || overlay_ == Overlay::NameCategory) &&
+  if (stripOpen() &&
+      (overlay_ == Overlay::None || overlay_ == Overlay::NameCategory || overlay_ == Overlay::WifiText) &&
       stripKeysRect().contains(x, y)) {
     const Rect k = stripKeysRect();
     const keyboard::Key* key = keyboard::stripKeyHit(kbLayout_, x - k.x, y - k.y);
     if (!key) return Refresh::None;
     if (overlay_ == Overlay::NameCategory) return nameCategoryKey(*key);
+    if (overlay_ == Overlay::WifiText) return wifiDialogKey(*key);
     return editing() ? pressKey(*key) : keyOnScreen(*key);
   }
   // Everything else is in the app area, in its coordinates.
@@ -2216,6 +2231,7 @@ Refresh App::tapPrefs(int x, int y) {
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Storage) return tapStorage(x, y);
+  if (prefsPanel_ == PrefsPanel::Wifi) return tapWifi(x, y);
   if (prefsPanel_ == PrefsPanel::Light) {
     const char* values[3] = {kOffOn[settings_.lightOn ? 1 : 0], kLightBrightnessNames[settings_.lightBrightness],
                              kLightWarmthNames[settings_.lightWarmth]};
@@ -2318,6 +2334,8 @@ Refresh App::tapOverlay(int x, int y) {
       return tapAppCategory(x, y);
     case Overlay::NameCategory:
       return tapNameCategory(x, y);
+    case Overlay::WifiText:
+      return tapWifiDialog(x, y);
     case Overlay::CategoryQuestion:
       return tapCategoryQuestion(x, y);
     case Overlay::MemoDetails:
@@ -2741,6 +2759,10 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     drawStorage(s);
     return;
   }
+  if (prefsPanel_ == PrefsPanel::Wifi) {
+    drawWifi(s);
+    return;
+  }
   if (prefsPanel_ == PrefsPanel::Light) {
     const char* values[3] = {kOffOn[settings_.lightOn ? 1 : 0], kLightBrightnessNames[settings_.lightBrightness],
                              kLightWarmthNames[settings_.lightWarmth]};
@@ -2941,6 +2963,9 @@ void App::drawOverlay(Surface& s) const {
       return;
     case Overlay::NameCategory:
       drawNameCategory(s);
+      return;
+    case Overlay::WifiText:
+      drawWifiDialog(s);
       return;
     case Overlay::CategoryQuestion:
       drawCategoryQuestion(s);

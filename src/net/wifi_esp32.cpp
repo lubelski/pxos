@@ -23,6 +23,7 @@ volatile uint32_t addressAt = 0;
 volatile int lastDisconnect = 0;
 bool on = false;
 bool handlerAdded = false;
+uint32_t lastMs = 0;
 
 void onEvent(arduino_event_id_t event, arduino_event_info_t info) {
   switch (event) {
@@ -50,7 +51,38 @@ void radioOff() {
   on = false;
 }
 
+uint32_t radioLastMs() { return lastMs; }
+
+std::vector<ScanResult> radioScan(bool& ok) {
+  const uint32_t t0 = millis();
+  std::vector<ScanResult> out;
+  ok = false;
+  WiFi.persistent(false);
+  on = true;
+  if (WiFi.mode(WIFI_STA)) {
+    // Blocking, with each channel's default dwell: a few seconds. Networks
+    // that do not announce their names are left out.
+    const int n = WiFi.scanNetworks(false, false);
+    ok = n >= 0;
+    for (int i = 0; i < n; ++i)
+      out.push_back({WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN});
+    WiFi.scanDelete();
+  }
+  radioOff();
+  lastMs = millis() - t0;
+  return out;
+}
+
+static JoinReport joinNow(const Credentials& c);
+
 JoinReport radioJoin(const Credentials& c) {
+  const uint32_t t0 = millis();
+  const JoinReport r = joinNow(c);
+  lastMs = millis() - t0;
+  return r;
+}
+
+static JoinReport joinNow(const Credentials& c) {
   JoinReport r;
   if (!c.set()) {
     r.reason = "no_credentials";

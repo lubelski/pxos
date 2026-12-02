@@ -6,9 +6,10 @@ starts. It runs between the firmware's record store and a desktop program
 written in Rust (`desktop/`): in the headless simulator over a TCP socket
 on the same computer, and on the device over Wi-Fi, driven by serial
 commands. **The Wi-Fi side has not run on the device yet**
-("[Over Wi-Fi](#over-wi-fi)" says what is built and how to try it). There
-is no pairing, no signing or encryption, no finding the desktop on a
-network, and no sync button or Wi-Fi screen. Tasks are not synced.
+("[Over Wi-Fi](#over-wi-fi)" says what is built and how to try it). The
+network is chosen in Preferences > Wi-Fi ([wifi.md](wifi.md)) or by
+serial. There is no pairing, no signing or encryption, no finding the
+desktop on a network, and no sync button yet. Tasks are not synced.
 
 This page describes the protocol and the formats as built, so a third
 implementation can be written from it.
@@ -538,8 +539,10 @@ answer to the hello; 4: results read, nothing saved; 5: saved, no ack).
 
 ## Over Wi-Fi
 
-Serial commands only, for now. The radio is off unless a probe or a
-session has it on, and every path turns it off again, a failed join
+A session is started by serial command, for now; the network can be set
+by serial or in Preferences > Wi-Fi ([wifi.md](wifi.md)), which keeps it
+under the same NVS keys. The radio is off unless a probe, a session or the
+Wi-Fi panel has it on, and every path turns it off again, a failed join
 included (the simulator exits 6 at QUIT if the radio was left on).
 
 | Command | Does | Logs |

@@ -1,0 +1,97 @@
+# Preferences > Wi-Fi after a restart, on ui-wifi-prefs-1's flash and NVS:
+# the network joined last is remembered, and Forget forgets it. Then turned
+# right edge up: the panel in the middle of the turned area, a scan, the
+# list on the panel's second page, and the password dialog with the
+# keyboard strip beside it. Run by x4sim with --flash-dir and --keep-nvs.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,247
+0:WAIT:^ui: shown screen=prefs:index
+200:TAP:300,159
+0:WAIT:^ui: prefs panel=wifi from=index
+0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
+0:SHOT:wifi-remembered.png
+# Forget, the third button.
+700:TAP:378,336
+0:WAIT:^ui: wifi tap forget
+0:WAIT:^ui: wifi forgotten
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:wifi-forgotten.png
+# Turned: Done, General, Orientation, Right edge up, then Done and Wi-Fi again.
+700:TAP:80,679
+0:WAIT:^ui: prefs done panel=wifi
+0:WAIT:^ui: shown screen=prefs:index
+700:TAP:80,111
+0:WAIT:^ui: prefs panel=general
+0:WAIT:^ui: shown screen=prefs:general
+700:TAP:320,342
+0:WAIT:^ui: popup open kind=orientation
+700:TAP:320,405
+0:WAIT:^ui: orientation=right_edge_up
+0:WAIT:^ui: shown
+700:TAP:43,200
+0:WAIT:^ui: prefs done
+0:WAIT:^ui: shown screen=prefs:index
+700:TAP:316,100
+0:WAIT:^ui: prefs panel=wifi from=index
+0:WAIT:^ui: shown screen=prefs:wifi 
+# Scan.
+700:TAP:143,196
+0:WAIT:^ui: wifi scan start
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:turned-wifi-scanning.png
+0:WAIT:^ui: wifi scan done ok=1 networks=3 
+0:WAIT:^ui: wifi changed
+0:WAIT:^ui: shown screen=prefs:wifi page=1/2 
+0:SHOT:turned-wifi-page1.png
+# The Left button, below when turned, pages down: the list.
+700:KEY:LEFT
+0:WAIT:^ui: shown screen=prefs:wifi page=2/2 
+0:SHOT:turned-wifi-networks.png
+# Upstairs, the third line: its password, with the strip beside the dialog.
+700:TAP:115,360
+0:WAIT:^ui: dialog open name=wifi_password
+0:WAIT:^ui: shown .*overlay=wifi_text 
+0:SHOT:turned-wifi-password.png
+# Typed on the strip: a wrong password, then the right one.
+300:TAP:165,502
+600:TAP:261,687
+900:TAP:213,625
+1200:TAP:213,687
+1500:TAP:405,502
+1800:TAP:309,502
+2100:TAP:213,563
+2400:TAP:117,563
+3900:SHOT:turned-wifi-password-typed.png
+4600:TAP:136,80
+0:WAIT:^ui: wifi join start secured=1
+0:SHOT:turned-wifi-joining.png
+0:WAIT:^ui: wifi join done ok=0 reason=refused 
+0:WAIT:^ui: wifi changed
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:turned-wifi-wrong-password.png
+700:KEY:LEFT
+0:WAIT:^ui: shown screen=prefs:wifi page=2/2 
+700:TAP:115,360
+0:WAIT:^ui: dialog open name=wifi_password
+0:WAIT:^ui: shown .*overlay=wifi_text 
+300:TAP:165,502
+600:TAP:261,687
+900:TAP:213,625
+1200:TAP:213,687
+1500:TAP:405,502
+1800:TAP:309,502
+2100:TAP:213,563
+2400:TAP:213,625
+3100:TAP:136,80
+0:WAIT:^ui: wifi join done ok=1 
+0:WAIT:^ui: wifi changed
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:turned-wifi-joined.png
+# Wi-Fi: Off.
+700:TAP:371,380
+0:WAIT:^ui: popup open kind=wifi_on control=0
+700:TAP:428,380
+0:WAIT:^ui: wifi enabled=0
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:turned-wifi-off.png
+0:QUIT

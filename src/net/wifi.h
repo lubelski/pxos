@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace net {
 
@@ -41,6 +42,20 @@ struct JoinReport {
 // Turns the radio on and joins `c`, waiting at most kJoinTimeoutMs. On
 // failure the radio is off again.
 JoinReport radioJoin(const Credentials& c);
+
+// A network in range: its name, its signal in dBm, and whether it asks
+// for a password. A network that does not announce its name is not listed.
+struct ScanResult {
+  std::string network;
+  int rssi = 0;
+  bool secured = false;
+};
+// Turns the radio on, lists the networks in range, and turns it off again.
+// `ok` false when the radio did not start or the scan failed.
+std::vector<ScanResult> radioScan(bool& ok);
+// How long the last radioScan() or radioJoin() took, in ms: the real time
+// on the device, the model's on the simulator's virtual clock.
+uint32_t radioLastMs();
 void radioOff();
 bool radioIsOn();
 

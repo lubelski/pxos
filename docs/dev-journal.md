@@ -3881,3 +3881,25 @@ fourth does not fit upright. Its glyphs are a small font of their own at private
 points (`fonts/drafts/test-card.txt`); the lines and gaps are drawn.
 
 Not run: the device. Host tests, the simulator and the firmware build only.
+
+## 2026-12-01: Preferences > Wi-Fi (branch `opus/wifi-preferences-and-sync-app`)
+
+Goal: join a network on the device, with no serial command, as the first of
+three steps to sync by hand (then a Sync app, then finding the Mac by
+itself). Details in [wifi.md](wifi.md).
+
+**Decision: a worker, not the main loop, and no busy alert.** A scan takes
+seconds and a join up to twenty. The card's copy already runs on a worker
+with the panel showing its state; Wi-Fi does the same, with the state in
+two status lines kept the same height whatever they say, so the list
+below never moves. Storage's busy alert blocks the panel because a copy
+must not be interrupted; a scan can be, so nothing blocks.
+
+**Decision: the password shown as typed.** On a touch keyboard with no
+key feedback, dots would turn every typo into a twenty-second failed join.
+It is never logged (keys log `*`), wiped when the dialog closes, and kept
+only in NVS, which is not in any snapshot or card copy.
+
+**Decision: remembered only once joined.** A wrong password leaves the
+network that worked before in place, as Palm's panel kept its last good
+setting.
