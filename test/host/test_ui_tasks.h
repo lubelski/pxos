@@ -361,17 +361,16 @@ void test_tasks_list_screens() {
   p.set(tp, kTasksPrefPriorities, 1);
   r.app.setAppPrefs(p);
   renderBoth(r.app, r.t, "tasks-columns-hidden");
-  // Bold, Large and Large Bold.
+  // Each font of the collection as Tasks' own: the list in it, the title
+  // bar and the headings in the default font.
   p = organizerAppPrefs();
-  p.set(tp, kTasksPrefFont, 1);
-  r.app.setAppPrefs(p);
-  renderBoth(r.app, r.t, "tasks-bold");
-  p.set(tp, kTasksPrefFont, 2);
-  r.app.setAppPrefs(p);
-  renderBoth(r.app, r.t, "tasks-large");
-  p.set(tp, kTasksPrefFont, 3);
-  r.app.setAppPrefs(p);
-  renderBoth(r.app, r.t, "tasks-large-bold");
+  for (int i = 1; i < fonts::kAppFontChoiceCount; ++i) {
+    p.set(tp, kTasksPrefFont, static_cast<uint32_t>(i));
+    r.app.setAppPrefs(p);
+    std::string name = fonts::kAppFontChoices[i];
+    for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    renderBoth(r.app, r.t, ("tasks-font-" + name).c_str());
+  }
   r.app.setAppPrefs(organizerAppPrefs());
 
   // Turned: the area 720 wide, and the strip beside the list.
@@ -641,13 +640,13 @@ void test_tasks_preferences() {
   const Point prio = popupItemAt(8 + 176 + 48, top + 72 + 46, sorts, 2, 0, {480, 720}, 1);
   CHECK(r.tap(prio.x, prio.y) == Refresh::Fast);
   CHECK(r.tap(110, 712 - 68 + 28) != Refresh::None);  // OK
-  CHECK(logged("ui: app prefs app=tasks font=Standard sort-by=Priority completed=\"In place\" show=\"All tasks\" "
+  CHECK(logged("ui: app prefs app=tasks font=Default sort-by=Priority completed=\"In place\" show=\"All tasks\" "
                "due-dates=Shown priorities=Shown date-done=\"Not recorded\" categories=Hidden why=ok"));
   const int tp = r.app.appPrefs().find("tasks");
   CHECK(r.app.takeAppPrefsChanged() & (1u << tp));
   // In settings.txt, and back from it.
   const std::string text = r.app.settingsFileText();
-  CHECK(text.find("\ntasks-font: Standard\ntasks-sort-by: Priority\ntasks-completed: In place\ntasks-show: All tasks\n"
+  CHECK(text.find("\ntasks-font: Default\ntasks-sort-by: Priority\ntasks-completed: In place\ntasks-show: All tasks\n"
                   "tasks-due-dates: Shown\ntasks-priorities: Shown\ntasks-date-done: Not recorded\n"
                   "tasks-categories: Hidden\n") !=
         std::string::npos);

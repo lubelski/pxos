@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "fonts.h"
+
 namespace ui {
 
 namespace {
@@ -102,12 +104,12 @@ store::AppRules memoRules() {
 MemoBook::MemoBook(store::Collection* memos, RecordStore* legacy, store::LogFn log)
     : own_("memos", nullptr), memos_(memos ? memos : &own_), legacy_(legacy), log_(log) {}
 
-const char* const kFontStyleNames[kMemoFontCount] = {"Standard", "Bold", "Large", "Large Bold"};
-const AppPrefAlias kOldFontWords[2] = {{"Small", 0}, {"Medium", 0}};
+const AppPrefAlias kOldFontWords[kOldFontWordCount] = {
+    {"Small", 0}, {"Medium", 0}, {"Standard", 0}, {"Bold", 0}, {"Large", 0}, {"Large Bold", 0}};
 
 bool upgradeFontPref(uint8_t fromVersion, uint32_t* values, int count) {
-  if (fromVersion != 1 || count < 1) return false;
-  values[0] = values[0] == 2 ? static_cast<uint32_t>(MemoFont::Large) : static_cast<uint32_t>(MemoFont::Standard);
+  if ((fromVersion != 1 && fromVersion != 2) || count < 1) return false;
+  values[0] = fonts::kAppFontDefault;
   return true;
 }
 
@@ -115,7 +117,8 @@ namespace {
 
 constexpr const char* kMemoSortNames[kMemoSortCount] = {"Created", "Title", "Last edited"};
 constexpr AppPref kMemosPrefList[] = {
-    {"font", "Font:", kFontStyleNames, kMemoFontCount, static_cast<uint8_t>(MemoFont::Standard), kOldFontWords, 2},
+    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontDefault, kOldFontWords,
+     kOldFontWordCount},
     {"sort-by", "Sort by:", kMemoSortNames, kMemoSortCount, static_cast<uint8_t>(MemoSort::Created)},
 };
 
@@ -133,7 +136,7 @@ bool titleBefore(std::string_view a, std::string_view b) {
 
 }  // namespace
 
-const AppPrefsSpec kMemosPrefs = {"memos", "Memos Preferences", 2, kMemosPrefList, 2, AppPrefsKind::Saved,
+const AppPrefsSpec kMemosPrefs = {"memos", "Memos Preferences", 3, kMemosPrefList, 2, AppPrefsKind::Saved,
                                   upgradeFontPref};
 
 void MemoBook::setOrder(MemoSort s) {

@@ -304,7 +304,7 @@ void test_settings_text() {
   ui::Settings s = ui::Settings::defaults();
   s.autoSleepMinutes = 10;
   ui::setTextOption(s, ui::TextOption::Spacing, 1);
-  ui::setTextOption(s, ui::TextOption::SystemFont, 1);
+  ui::setTextOption(s, ui::TextOption::DefaultFont, 1);
   s.keyboardLayout = ui::KeyboardLayout::Alphabetical;
   s.showLowercase = true;
   s.barSlots = 6;
@@ -313,7 +313,7 @@ void test_settings_text() {
   CHECK(t.find("auto-sleep: 10 minutes\n") != std::string::npos);
   CHECK(t.find("left-button: Page up\n") != std::string::npos);
   CHECK(t.find("bar-slot-6: Full refresh\n") != std::string::npos);
-  CHECK(t.find("system-font: Thin\nlabel-spacing: Wide\n") != std::string::npos);
+  CHECK(t.find("default-font: Thin\nlabel-spacing: Wide\n") != std::string::npos);
   CHECK(t.find("clock") == std::string::npos);
   ui::Settings back = ui::Settings::defaults();
   back.clockSeconds = 12345;
@@ -345,12 +345,18 @@ void test_settings_text() {
   CHECK(ui::settingsText(fromOld).find("label-spacing: Wide\n") != std::string::npos);
   CHECK(ui::settingsText(fromOld).find("label-size") == std::string::npos);
   // A file from before the system font (2026-12-01) has no system-font
-  // line: Classic, the only font then.
+  // line: Classic, the only font then. One from before the default font
+  // (the same day) names it system-font: it loads as the default font.
   CHECK(fromOld.fontFamily == ui::FontFamily::Classic);
   ui::Settings thin = ui::Settings::defaults();
   thin.fontFamily = ui::FontFamily::Thin;
   CHECK(ui::applySettingsText(old.data(), old.size(), thin) && thin.fontFamily == ui::FontFamily::Thin);
-  // An unknown family name is left as it was.
+  const std::string sys = std::string(ui::kSettingsFirstLine) + "\nsystem-font: Compact\n";
+  ui::Settings fromSys = ui::Settings::defaults();
+  CHECK(ui::applySettingsText(sys.data(), sys.size(), fromSys) && fromSys.fontFamily == ui::FontFamily::Compact);
+  CHECK(ui::settingsText(fromSys).find("default-font: Compact\n") != std::string::npos);
+  CHECK(ui::settingsText(fromSys).find("system-font") == std::string::npos);
+  // An unknown font name is left as it was.
   const std::string odd = std::string(ui::kSettingsFirstLine) + "\nsystem-font: Gothic\n";
   CHECK(ui::applySettingsText(odd.data(), odd.size(), thin) && thin.fontFamily == ui::FontFamily::Thin);
   // Compact was named Medium, then Mini, until 2026-12-01: a file from then
@@ -359,7 +365,7 @@ void test_settings_text() {
     thin.fontFamily = ui::FontFamily::Thin;
     const std::string text = std::string(ui::kSettingsFirstLine) + "\nsystem-font: " + old + "\n";
     CHECK(ui::applySettingsText(text.data(), text.size(), thin) && thin.fontFamily == ui::FontFamily::Compact);
-    CHECK(ui::settingsText(thin).find("system-font: Compact\n") != std::string::npos);
+    CHECK(ui::settingsText(thin).find("default-font: Compact\n") != std::string::npos);
     CHECK(ui::settingsText(thin).find(old) == std::string::npos);
   }
 }

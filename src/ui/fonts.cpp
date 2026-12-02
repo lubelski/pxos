@@ -23,6 +23,16 @@ FontFamily inUse = FontFamily::Classic;
 
 }  // namespace
 
+// The collection is kFamilies above and these names: swapping a font for
+// a redrawn one is a change to its entry in kFamilies, and a new font is a
+// FontFamily value, an entry there and a name here and in fontFamilyName().
+const char* const kAppFontChoices[kAppFontChoiceCount] = {"Default", "Classic", "Thin", "Compact"};
+
+FontFamily appFont(uint32_t choice, FontFamily defaultFont) {
+  if (choice == kAppFontDefault || choice >= static_cast<uint32_t>(kAppFontChoiceCount)) return defaultFont;
+  return static_cast<FontFamily>(choice - 1);
+}
+
 // Copies of compiled fonts, which are constant-initialized, so these are
 // good before any other code runs.
 Font kStandard = classic::kStandard;

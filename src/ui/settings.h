@@ -73,19 +73,20 @@ void formatAutoSleep(int minutes, char* out, size_t len);  // "2 minutes", "Neve
 // read only to check them, so a record from either side loads.
 enum class LabelSpacing : uint8_t { Normal, Wide };  // Wide: 1 px more between letters
 
-// The system font, Preferences > Text > System font: the family of pixel
-// fonts every screen's text is drawn in (fonts.h, docs/fonts.md). Each
-// family has the four styles, Standard, Bold, Large and Large Bold. The
-// values are stored, so a new family goes at the end.
+// The default font, Preferences > Text > Default font: the font of the
+// collection the interface draws in, and every app whose own Font is
+// Default (fonts.h, docs/fonts.md). Until 2026-12-01 it was the "system
+// font", a family of Palm's four styles. The values are stored, so a new
+// font goes at the end.
 enum class FontFamily : uint8_t { Classic, Thin, Compact };
 constexpr int kFontFamilyCount = 3;
 const char* fontFamilyName(FontFamily f);  // "Classic", "Thin", "Compact"
 
-// The Text panel's rows, in order: the system font, then the launcher
+// The Text panel's rows, in order: the default font, then the launcher
 // labels' spacing (LabelStyle).
-enum class TextOption : uint8_t { SystemFont, Spacing };
+enum class TextOption : uint8_t { DefaultFont, Spacing };
 constexpr int kTextOptionCount = 2;
-const char* textOptionLabel(TextOption o);               // "System font:", "Spacing:"
+const char* textOptionLabel(TextOption o);               // "Default font:", "Spacing:"
 int textOptionChoiceCount(TextOption o);
 const char* const* textOptionChoiceNames(TextOption o);  // {"Classic", "Thin", "Compact"}, {"Normal", "Wide"}
 const char* textOptionChoiceName(TextOption o, int i);   // "Wide"
@@ -138,7 +139,7 @@ struct Settings {
   bool lightOn;
   uint8_t lightBrightness;
   uint8_t lightWarmth;
-  // Preferences > Text > System font. Classic by default.
+  // Preferences > Text > Default font. Classic by default.
   FontFamily fontFamily;
 
   static Settings defaults();
@@ -179,7 +180,8 @@ bool hasHome(const ButtonAction buttons[kControlCount], int barSlots);
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
-// Version 8 adds one byte at the end: the system font (0 Classic, 1 Thin,
+// Version 8 adds one byte at the end: the system font, now the default
+// font (0 Classic, 1 Thin,
 // 2 Compact; Compact came later in format 8 without changing its bytes, and was
 // named Medium, then Mini, until 2026-12-01: a settings.txt saying
 // "system-font: Medium" or "system-font: Mini" loads as Compact).
@@ -230,7 +232,7 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //   bar-slots: 5
 //   left-button: Page up  (then right-button, bar-slot-1 to bar-slot-6,
 //                          bottom-button)
-//   system-font: Classic
+//   default-font: Classic (system-font until 2026-12-01: read as this)
 //   label-spacing: Normal (label-size, label-weight and label-rendering until
 //                          2026-12-01: skipped when read)
 //   keyboard-layout: QWERTY

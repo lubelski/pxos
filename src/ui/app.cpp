@@ -45,17 +45,19 @@ constexpr int kMaxEditRows = 8;  // EditorView keeps this many rows
 // Memos' Font sizes: MemoType, in app_layout.h.
 namespace {
 
-// Standard and Bold keep the layout Medium had: a 52 px pitch, the dotted
-// rule 38 px under the line's top, the band 56 px tall from the multiple of
-// 8 at or above 4 px over the line, and 62 px list rows. Large and Large
-// Bold keep Large's: a 64 px pitch, the rule at 45, the band 56 px from 8
-// px above the line, 72 px list rows.
-const MemoType kMemoTypes[kMemoFontCount] = {
-    {&fonts::kStandard, 52, 38, 31, 56, &fonts::kStandard, &fonts::kBold, 62, 60, 72},
-    {&fonts::kBold, 52, 38, 31, 56, &fonts::kBold, &fonts::kBold, 62, 60, 72},
-    {&fonts::kLarge, 64, 45, 40, 56, &fonts::kLarge, &fonts::kLargeBold, 72, 70, 84},
-    {&fonts::kLargeBold, 64, 45, 40, 56, &fonts::kLargeBold, &fonts::kLargeBold, 72, 70, 84},
-};
+// Every font keeps the layout Palm-style Standard had: a 52 px pitch, the
+// dotted rule 38 px under the line's top, the band 56 px tall from the
+// multiple of 8 at or above 4 px over the line, and 62 px list rows. The
+// fonts are filled in from the app's Font (memoType()).
+constexpr MemoType kMemoLayout = {nullptr, 52, 38, 31, 56, nullptr, nullptr, 62, 60, 72};
+
+MemoType memoTypeIn(FontFamily f) {
+  MemoType t = kMemoLayout;
+  const fonts::Family& fam = fonts::family(f);
+  t.text = t.list = fam.standard;
+  t.number = fam.bold;
+  return t;
+}
 
 // Where each app was left (app_prefs.h, kind Unsaved): kept on the device
 // under "as-<app>", never in a snapshot, written when the person leaves
@@ -142,7 +144,7 @@ constexpr int kButtonRowsTop = 80, kButtonRowPitch = 56;
 // ends inside the area.
 constexpr int kButtonsLabelRight = 252;
 constexpr int buttonRowTop(int row) { return kButtonRowsTop + kButtonRowPitch * row; }
-// The Text panel's rows, System font and Spacing, 82 px apart as the Light
+// The Text panel's rows, Default font and Spacing, 82 px apart as the Light
 // panel's (Size, Weight and Rendering went with Inter, 2026-12-01).
 constexpr int kTextRowTop[kTextOptionCount] = {96, 178};
 // The Light panel's rows: Light, Brightness, Warmth, as the Text panel's.
@@ -549,7 +551,7 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
       book_(store, legacyMemos, log),
       tasks_(tasks),
       cats_(categories, log) {
-  // The system font is the screens' from the first draw.
+  // The default font is the screens' from the first draw.
   fonts::useFamily(settings_.fontFamily);
   memosPrefs_ = appPrefs_.find(kMemosPrefs.app);
   memosState_ = appPrefs_.find(kMemosState.app, AppPrefsKind::Unsaved);
@@ -690,9 +692,12 @@ uint32_t App::takeAppPrefsChanged() {
 
 std::string App::settingsFileText() const { return settingsText(settings_) + appPrefsText(appPrefs_); }
 
-MemoFont App::memoFont() const {
-  return memosPrefs_ < 0 ? MemoFont::Standard : static_cast<MemoFont>(appPrefs_.get(memosPrefs_, kMemosPrefFont));
+FontFamily App::memosFont() const {
+  const uint32_t choice = memosPrefs_ < 0 ? fonts::kAppFontDefault : appPrefs_.get(memosPrefs_, kMemosPrefFont);
+  return fonts::appFont(choice, settings_.fontFamily);
 }
+
+FontFamily App::tasksFont() const { return fonts::appFont(taskPref(kTasksPrefFont), settings_.fontFamily); }
 
 MemoSort App::memoSort() const {
   return memosPrefs_ < 0 ? MemoSort::Created : static_cast<MemoSort>(appPrefs_.get(memosPrefs_, kMemosPrefSortBy));
@@ -700,10 +705,9 @@ MemoSort App::memoSort() const {
 
 // The editor's and the list's sizes: Tasks' Font in Tasks and a task's
 // note, Memos' elsewhere.
-const MemoType& App::memoType() const {
-  if (screen_ == Screen::Tasks || screen_ == Screen::TaskNote)
-    return kMemoTypes[std::min<uint32_t>(taskPref(kTasksPrefFont), kMemoFontCount - 1)];
-  return kMemoTypes[static_cast<int>(memoFont())];
+MemoType App::memoType() const {
+  if (screen_ == Screen::Tasks || screen_ == Screen::TaskNote) return memoTypeIn(tasksFont());
+  return memoTypeIn(memosFont());
 }
 
 size_t App::draftLimit() const {
@@ -714,7 +718,7 @@ size_t App::draftLimit() const {
 }
 
 // The Memos list's rows, at Memos' Font whatever screen asks.
-int App::memoRowH() const { return kMemoTypes[static_cast<int>(memoFont())].rowH; }
+int App::memoRowH() const { return kMemoLayout.rowH; }
 
 bool App::changeAppPrefs(const AppPrefs& next, const char* why) {
   // Only the organizer's own list of apps (organizerAppPrefs()).
@@ -867,7 +871,7 @@ void App::shownTime(const DateTime& t, char* out, size_t len) const {
 
 void App::useFontFamily(const char* why) {
   fonts::useFamily(settings_.fontFamily);
-  log("ui: system font family=%s why=%s", fontFamilyName(settings_.fontFamily), why);
+  log("ui: default font font=%s why=%s", fontFamilyName(settings_.fontFamily), why);
 }
 
 void App::logLight(const char* why) const {
@@ -1644,15 +1648,24 @@ Refresh App::menuItem(int menu, int item) {
 }
 
 const Font* const* App::popupItemFonts() const {
-  static const Font* kFamilyStandards[fonts::kShownFamilyCount];
-  // Fonts' family picker is the System font picker's list, drawn the same,
-  // and the drafts after it.
+  static const Font* kItemFonts[fonts::kShownFamilyCount];
+  // The Default font picker draws each font's name in that font, as a font
+  // menu does; Fonts' family picker is the same list with the drafts after
+  // it. An app's Font picker draws Default in the default font, then each
+  // font in itself.
   const bool families = popupKind_ == PopupKind::FontFamily ||
                         (popupKind_ == PopupKind::TextOption &&
-                         static_cast<TextOption>(popupControl_) == TextOption::SystemFont);
-  if (!families) return nullptr;
-  for (int i = 0; i < fonts::kShownFamilyCount; ++i) kFamilyStandards[i] = fonts::shownFamily(i).standard;
-  return kFamilyStandards;
+                         static_cast<TextOption>(popupControl_) == TextOption::DefaultFont);
+  if (families) {
+    for (int i = 0; i < fonts::kShownFamilyCount; ++i) kItemFonts[i] = fonts::shownFamily(i).standard;
+    return kItemFonts;
+  }
+  if (popupKind_ == PopupKind::AppPref && appPrefs_.spec(prefsApp_).prefs[popupControl_].choices == fonts::kAppFontChoices) {
+    for (int i = 0; i < fonts::kAppFontChoiceCount; ++i)
+      kItemFonts[i] = fonts::family(fonts::appFont(static_cast<uint32_t>(i), settings_.fontFamily)).standard;
+    return kItemFonts;
+  }
+  return nullptr;
 }
 
 int App::popupItems(const char* const** items) const {
@@ -1897,8 +1910,8 @@ Refresh App::popupChosen(int index) {
       if (textOptionValue(settings_, o) != index) {
         setTextOption(settings_, o, index);
         settingsChanged_ = true;
-        // A new system font shows at once, on the panel and its preview.
-        if (o == TextOption::SystemFont) useFontFamily("preferences");
+        // A new default font shows at once, on the panel and its preview.
+        if (o == TextOption::DefaultFont) useFontFamily("preferences");
       }
       break;
     }

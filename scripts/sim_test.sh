@@ -162,14 +162,14 @@ for mode in mono gray4; do
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Timer memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-index prefs-general set-time prefs-text text-spacing-popup \
-              prefs-text-edited launcher-labels-wide text-system-font-popup \
+              prefs-text-edited launcher-labels-wide text-default-font-popup \
               button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \
               memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new \
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
               memo-keyboard-lowercase-shift launcher-keyboard memos-keyboard \
               prefs-index-keyboard prefs-buttons-keyboard prefs-buttons-keyboard-page2 bar-slots-popup \
               bar-6-slots-scroll memo-bar-full-refresh memos-menu-options memos-prefs \
-              memos-prefs-font-popup memos-prefs-edited; do
+              memos-prefs-font-popup memos-prefs-edited memos-compact memo-compact; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
   done
   # After Default, the launcher is v0.1's, byte for byte.

@@ -1678,9 +1678,9 @@ void test_prefs_text() {
   CHECK(r.at("screen=prefs:text page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "prefs-text");
 
-  // System font, the first row (top 96): its popup lists the families
+  // Default font, the first row (top 96): its popup lists the fonts
   // with the one in use over the row.
-  // Another family: the next one up the list, so it is on screen above or
+  // Another font: the next one up the list, so it is on screen above or
   // below the one in use.
   const FontFamily other = testFamily == FontFamily::Thin ? FontFamily::Classic : FontFamily::Thin;
   // The list opens with the family in use over the row (its middle at
@@ -1696,7 +1696,7 @@ void test_prefs_text() {
   r.app.draw(sbefore, r.t);
   CHECK(r.tap(320, 108) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=text control=0"));
-  renderBoth(r.app, r.t, "text-system-font-popup");
+  renderBoth(r.app, r.t, "text-default-font-popup");
   // Each family's name is drawn in that family's Standard, as a font menu
   // shows each font in itself: the list differs from one drawn all in the
   // family in use.
@@ -1724,7 +1724,7 @@ void test_prefs_text() {
   // and its preview change as the popup closes, and it is stored.
   CHECK(r.tap(320, otherY) == Refresh::Fast);
   CHECK(logged((std::string("ui: popup choose=\"") + fontFamilyName(other) + "\"").c_str()));
-  CHECK(logged((std::string("ui: system font family=") + fontFamilyName(other) + " why=preferences").c_str()));
+  CHECK(logged((std::string("ui: default font font=") + fontFamilyName(other) + " why=preferences").c_str()));
   CHECK(r.app.settings().fontFamily == other && fonts::familyInUse() == other);
   CHECK(fonts::kStandard.glyphs == fonts::family(other).standard->glyphs);
   CHECK(fonts::kLargeBold.glyphs == fonts::family(other).largeBold->glyphs);
@@ -1784,7 +1784,7 @@ void test_prefs_text() {
   r.panel("Text");
   if (testFamily != FontFamily::Classic) {
     CHECK(r.tap(237, 676) == Refresh::Fast);
-    CHECK(logged("ui: system font family=Classic why=default"));
+    CHECK(logged("ui: default font font=Classic why=default"));
     CHECK(fonts::familyInUse() == FontFamily::Classic);
   } else {
     CHECK(r.tap(237, 676) == Refresh::Fast);
@@ -5775,7 +5775,7 @@ void test_app_prefs() {
   AppPrefs p(kTwoApps, 3);
   CHECK(p.apps() == 3 && p.find("memos") == 0 && p.find("todo") == 1 && p.find("nothing") == -1);
   // The defaults.
-  CHECK(p.get(0, kMemosPrefFont) == static_cast<uint32_t>(MemoFont::Standard));
+  CHECK(p.get(0, kMemosPrefFont) == fonts::kAppFontDefault);
   CHECK(p.get(0, kMemosPrefSortBy) == static_cast<uint32_t>(MemoSort::Created));
   CHECK(p.get(1, 0) == 1 && p.get(1, 1) == 0 && p.get(2, 0) == 0);
   CHECK(appPrefsKey(kMemosPrefs) == "ap-memos" && appPrefsKey(kTodoPrefs) == "ap-todo" &&
@@ -5792,7 +5792,7 @@ void test_app_prefs() {
   p.encode(1, todo);
   p.encode(2, state);
   CHECK(memos.size() == 4 + 1 + 1 + 2 + 4 && todo.size() == 12 && state.size() == 4 + 1 + 1 + 8 + 4);
-  CHECK(memos[0] == 'X' && memos[3] == 'P' && memos[4] == 2 && memos[5] == 2 && memos[6] == 2 && memos[7] == 1);
+  CHECK(memos[0] == 'X' && memos[3] == 'P' && memos[4] == 3 && memos[5] == 2 && memos[6] == 2 && memos[7] == 1);
   AppPrefs q(kTwoApps, 3);
   CHECK(q.decode(1, todo.data(), todo.size()) == AppPrefsLoad::Loaded);
   CHECK(q.get(1, 0) == 0 && q.get(1, 1) == 2);
@@ -5804,12 +5804,12 @@ void test_app_prefs() {
   // Nothing saved: the defaults.
   CHECK(q.decode(0, nullptr, 0) == AppPrefsLoad::None && q.get(0, kMemosPrefFont) == 0);
   // A version this build does not know: the defaults.
-  std::vector<uint8_t> v3 = memos;
-  v3[4] = 3;
-  v3.resize(v3.size() - 4);
-  ui::putU32(v3, ui::crc32(v3.data(), v3.size()));
+  std::vector<uint8_t> v4 = memos;
+  v4[4] = 4;
+  v4.resize(v4.size() - 4);
+  ui::putU32(v4, ui::crc32(v4.data(), v4.size()));
   q.set(0, kMemosPrefFont, 3);
-  CHECK(q.decode(0, v3.data(), v3.size()) == AppPrefsLoad::OldVersion);
+  CHECK(q.decode(0, v4.data(), v4.size()) == AppPrefsLoad::OldVersion);
   CHECK(q.get(0, kMemosPrefFont) == 0 && q.get(0, kMemosPrefSortBy) == 0);
   // Damaged: a byte changed, too short, not ours.
   std::vector<uint8_t> bad = memos;
@@ -5822,7 +5822,7 @@ void test_app_prefs() {
   // A record from before a preference was added at the end: it loads, the
   // new one at its default. One from a later build with one more: the
   // extra value is left. A choice out of range keeps its default.
-  auto record = [](std::vector<uint8_t> values, uint8_t version = 2) {
+  auto record = [](std::vector<uint8_t> values, uint8_t version = 3) {
     std::vector<uint8_t> r = {'X', '4', 'A', 'P', version, static_cast<uint8_t>(values.size())};
     r.insert(r.end(), values.begin(), values.end());
     ui::putU32(r, ui::crc32(r.data(), r.size()));
@@ -5836,14 +5836,17 @@ void test_app_prefs() {
   CHECK(q.decode(0, outOfRange.data(), outOfRange.size()) == AppPrefsLoad::Loaded);
   CHECK(q.get(0, kMemosPrefFont) == 0 && q.get(0, kMemosPrefSortBy) == 1);
   // Version 1, before Palm's four styles: Font was Small, Medium or Large
-  // (0, 1, 2). It loads: Small and Medium as Standard, Large as Large, the
-  // other values as they were.
-  for (const auto& [old, font] : {std::pair<uint8_t, MemoFont>{0, MemoFont::Standard},
-                                  {1, MemoFont::Standard}, {2, MemoFont::Large}}) {
-    const std::vector<uint8_t> v1 = record({old, 2}, 1);
-    q.set(0, kMemosPrefFont, 3);
-    CHECK(q.decode(0, v1.data(), v1.size()) == AppPrefsLoad::Loaded);
-    CHECK(q.get(0, kMemosPrefFont) == static_cast<uint32_t>(font) && q.get(0, kMemosPrefSortBy) == 2);
+  // (0, 1, 2). Version 2, before the font collection: Standard, Bold,
+  // Large or Large Bold (0 to 3). Each loads as Default, the other values
+  // as they were.
+  for (uint8_t version : {1, 2}) {
+    for (uint8_t old : {0, 1, 2, 3}) {
+      if (version == 1 && old == 3) continue;
+      const std::vector<uint8_t> older = record({old, 2}, version);
+      q.set(0, kMemosPrefFont, 3);
+      CHECK(q.decode(0, older.data(), older.size()) == AppPrefsLoad::Loaded);
+      CHECK(q.get(0, kMemosPrefFont) == fonts::kAppFontDefault && q.get(0, kMemosPrefSortBy) == 2);
+    }
   }
   // A version 1 record of To Do's, which has no upgrade, is a version it
   // does not know.
@@ -5858,24 +5861,26 @@ void test_app_prefs() {
 
   // As settings.txt lines: the saved preferences, not the state.
   const std::string text = appPrefsText(p);
-  CHECK(text == "memos-font: Large\nmemos-sort-by: Title\ntodo-show-done: Off\ntodo-due: This week\n");
+  CHECK(text == "memos-font: Thin\nmemos-sort-by: Title\ntodo-show-done: Off\ntodo-due: This week\n");
   AppPrefs back(kTwoApps, 3);
   const std::string file = std::string(kSettingsFirstLine) + "\nauto-sleep: 2 minutes\n" + text +
                            "todo-record: 5\nmemos-font: Huge\nmemos-other: Small\n";
   CHECK(applyAppPrefsText(file.data(), file.size(), back));
   CHECK(back.get(0, kMemosPrefFont) == 2 && back.get(0, kMemosPrefSortBy) == 1);
-  // An older settings.txt's Font words: Small and Medium are Standard.
-  for (const char* word : {"Small", "Medium"}) {
+  // An older settings.txt's Font words, sizes and styles, are Default.
+  for (const char* word : {"Small", "Medium", "Standard", "Bold", "Large", "Large Bold"}) {
     AppPrefs old(kTwoApps, 3);
     old.set(0, kMemosPrefFont, 3);
     // Such a file has the first line from before the rename to PxOS.
     const std::string f = std::string(kOldSettingsFirstLine) + "\nmemos-font: " + word + "\n";
     CHECK(applyAppPrefsText(f.data(), f.size(), old) && old.get(0, kMemosPrefFont) == 0);
   }
-  for (const char* word : {"Bold", "Large Bold"}) {
+  // Each font of the collection, and Default, by name.
+  for (int i = 0; i < fonts::kAppFontChoiceCount; ++i) {
     AppPrefs now(kTwoApps, 3);
-    const std::string f = std::string(kSettingsFirstLine) + "\nmemos-font: " + word + "\n";
-    CHECK(applyAppPrefsText(f.data(), f.size(), now) && now.get(0, kMemosPrefFont) == (word[4] ? 3u : 1u));
+    now.set(0, kMemosPrefFont, i == 0 ? 1 : 0);
+    const std::string f = std::string(kSettingsFirstLine) + "\nmemos-font: " + fonts::kAppFontChoices[i] + "\n";
+    CHECK(applyAppPrefsText(f.data(), f.size(), now) && now.get(0, kMemosPrefFont) == static_cast<uint32_t>(i));
   }
   CHECK(back.get(1, 0) == 0 && back.get(1, 1) == 2);
   CHECK(back.get(2, 0) == 0 && back.get(2, 1) == 0);  // state is not restored
@@ -5993,12 +5998,13 @@ void test_memos_preferences() {
   CHECK(r.tap(200, 94) == Refresh::None);
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::None);
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::None);
-  // Font: its list opens with Standard over the row.
+  // Font: its list opens with Default over the row, each font's name in
+  // that font.
   CHECK(r.tap(260, kPrefsRowFont + 14) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/1 overlay=popup") && logged("ui: popup open kind=app_pref control=0"));
   renderBoth(r.app, r.t, "memos-prefs-font-popup");
-  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 2, 4)) == Refresh::Fast);  // Large
-  CHECK(r.at("screen=memos page=1/1 overlay=app_prefs") && logged("ui: popup choose=\"Large\""));
+  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 4)) == Refresh::Fast);  // Compact
+  CHECK(r.at("screen=memos page=1/1 overlay=app_prefs") && logged("ui: popup choose=\"Compact\""));
   // Nothing shows until OK: Cancel drops the change.
   CHECK(r.tap(kPrefsCancel.x, kPrefsCancel.y) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/1 overlay=none") && logged("ui: dialog cancel name=app_prefs app=memos"));
@@ -6012,26 +6018,27 @@ void test_memos_preferences() {
   renderBoth(r.app, r.t, "memos-prefs-sort-popup");
   CHECK(r.tap(40, 200) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/1 overlay=app_prefs"));
-  // Sort by Title, Font Large, OK.
+  // Sort by Title, Font Compact, OK.
   r.tap(260, kPrefsRowSort + 14);
   CHECK(r.tap(300, kDialogItem(kPrefsRowSort, 0, 1, 3)) == Refresh::Fast);
   r.tap(260, kPrefsRowFont + 14);
-  r.tap(300, kDialogItem(kPrefsRowFont, 0, 2, 4));
+  r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 4));
   renderBoth(r.app, r.t, "memos-prefs-edited");
   logLines.clear();
   CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
-  CHECK(logged("ui: app prefs app=memos font=Large sort-by=Title why=ok"));
+  CHECK(logged("ui: app prefs app=memos font=Compact sort-by=Title why=ok"));
   CHECK(logged("ui: dialog ok name=app_prefs app=memos changed=1"));
-  CHECK(r.at("screen=memos page=1/2 overlay=none"));
+  CHECK(r.at("screen=memos page=1/1 overlay=none"));
   CHECK(r.app.takeAppPrefsChanged() == 1u && r.app.takeAppPrefsChanged() == 0);
   const int memos = r.app.appPrefs().find("memos");
-  CHECK(r.app.appPrefs().get(memos, kMemosPrefFont) == 2 && r.app.appPrefs().get(memos, kMemosPrefSortBy) == 1);
-  // The list in Large rows of 72 px, 8 a page: two pages of nine; by
-  // title, Book ideas first.
-  CHECK(r.at("screen=memos page=1/2"));
+  CHECK(r.app.appPrefs().get(memos, kMemosPrefFont) == 3 && r.app.appPrefs().get(memos, kMemosPrefSortBy) == 1);
+  // The list in Compact, in the rows every font keeps: by title, Book
+  // ideas first. The title bar and the device bar stay in the default font.
+  renderBoth(r.app, r.t, "memos-compact");
   CHECK(r.tap(200, 64 + 36) == Refresh::Fast);
   CHECK(logged("ui: memo open id=00000002 index=1"));
   CHECK(r.at("screen=memo:1/9"));
+  renderBoth(r.app, r.t, "memo-compact");
   // OK with nothing changed saves nothing.
   openMemosPrefs(r);
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=app_prefs"));
@@ -6039,14 +6046,14 @@ void test_memos_preferences() {
   CHECK(logged("ui: dialog ok name=app_prefs app=memos changed=0") && r.app.takeAppPrefsChanged() == 0);
   // The settings file a snapshot takes holds them, after the settings.
   const std::string file = r.app.settingsFileText();
-  CHECK(file.find("\nmemos-font: Large\nmemos-sort-by: Title\n") != std::string::npos);
+  CHECK(file.find("\nmemos-font: Compact\nmemos-sort-by: Title\n") != std::string::npos);
   CHECK(file.rfind(settingsText(r.app.settings()), 0) == 0);
   // Home closes the dialog and drops what it held.
   openMemosPrefs(r);
   r.tap(260, kPrefsRowFont + 14);
-  r.tap(300, kDialogItem(kPrefsRowFont, 2, 0, 4));
+  r.tap(300, kDialogItem(kPrefsRowFont, 3, 0, 4));
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
-  CHECK(r.at("screen=launcher") && r.app.appPrefs().get(memos, kMemosPrefFont) == 2);
+  CHECK(r.at("screen=launcher") && r.app.appPrefs().get(memos, kMemosPrefFont) == 3);
 
   // As the firmware sets them at boot: nothing to save.
   Rig b;
@@ -6100,89 +6107,84 @@ int wrappedLines(const Font& f, const std::string& text, int width) {
   return static_cast<int>(lines.size());
 }
 
-// Sets Memos' Font as the dialog's OK does.
-void setMemoFont(Rig& r, MemoFont f) {
+// Sets Memos' Font as the dialog's OK does: Default (0) or a font of the
+// collection (fonts::kAppFontChoices).
+void setMemoFont(Rig& r, uint32_t choice) {
   AppPrefs p = r.app.appPrefs();
-  p.set(p.find("memos"), kMemosPrefFont, static_cast<uint32_t>(f));
+  p.set(p.find("memos"), kMemosPrefFont, choice);
   r.app.setAppPrefs(p);
 }
 
-// The same memo in each family, side by side, as the device shows it: the
-// third memo in Standard, whole screens (ui-mono-memo-families.png), and
-// its first lines in each of the four styles, a row each
-// (ui-mono-memo-families-styles.png). Written once, in the run in Classic.
+// The same memo in each font, side by side, as the device shows it: whole
+// screens with each as the default font (ui-mono-memo-families.png), and
+// with Classic the default and each as Memos' own, the title and device
+// bars staying in Classic (ui-mono-memo-families-own.png). Written once,
+// in the run in Classic.
 void render_memo_families() {
   if (outDir.empty() || testFamily != FontFamily::Classic) return;
-  constexpr int kGap = 16, kCropH = 400;
-  const MemoFont styles[] = {MemoFont::Standard, MemoFont::Bold, MemoFont::Large, MemoFont::LargeBold};
+  constexpr int kGap = 16;
   const int w = kFontFamilyCount * kScreenW + (kFontFamilyCount - 1) * kGap;
-  Sheet whole(w, kScreenH), rows(w, 4 * kCropH + 3 * kGap);
+  Sheet whole(w, kScreenH), own(w, kScreenH);
   whole.fill(0, 0, w, kScreenH, kLight);
-  rows.fill(0, 0, w, 4 * kCropH + 3 * kGap, kLight);
+  own.fill(0, 0, w, kScreenH, kLight);
   for (int k = 0; k < kFontFamilyCount; ++k) {
-    for (int i = 0; i < 4; ++i) {
+    for (bool asOwn : {false, true}) {
       Settings set = testDefaults();
-      set.fontFamily = static_cast<FontFamily>(k);
+      set.fontFamily = asOwn ? FontFamily::Classic : static_cast<FontFamily>(k);
       TestStore store;
       MemoRig r(set, &store, nullptr);
       CHECK(fonts::familyInUse() == set.fontFamily);
-      setMemoFont(r, styles[i]);
+      setMemoFont(r, asOwn ? static_cast<uint32_t>(k + 1) : fonts::kAppFontDefault);
       r.openMemos();
-      r.tap(200, 64 + 2 * (i < 2 ? 62 : 72) + 20);
+      r.tap(200, 64 + 2 * 62 + 20);
       CHECK(r.at("screen=memo:3/9"));
       Screen sc;
       Surface sf = sc.surface(RenderMode::Mono);
       r.app.draw(sf, r.t);
-      const int x = k * (kScreenW + kGap);
-      if (i == 0) whole.blit(sf, 0, 0, kScreenW, kScreenH, x, 0);
-      rows.blit(sf, 0, 0, kScreenW, kCropH, x, i * (kCropH + kGap));
+      (asOwn ? own : whole).blit(sf, 0, 0, kScreenW, kScreenH, k * (kScreenW + kGap), 0);
     }
   }
   fonts::useFamily(testFamily);
   CHECK(whole.writeTo("memo-families", RenderMode::Mono));
-  CHECK(rows.writeTo("memo-families-styles", RenderMode::Mono));
+  CHECK(own.writeTo("memo-families-own", RenderMode::Mono));
 }
 
 void test_memo_fonts() {
-  struct Size3 {
-    MemoFont font;
+  // Memos' Font: Default, then each font of the collection. Every font
+  // keeps one layout: 52 px lines, 11 a page upright, 6 turned or above
+  // the keyboard, 9 list rows of 62 px, 56 px bands.
+  struct Choice {
+    uint32_t font;
     const char* name;
-    const Font* text;
-    int pitch, rows, turnedRows, editRows, listRows, bandH;
   };
-  const Size3 kSizes[] = {
-      {MemoFont::Standard, "standard", &fonts::kStandard, 52, 11, 6, 6, 9, 56},
-      {MemoFont::Bold, "bold", &fonts::kBold, 52, 11, 6, 6, 9, 56},
-      {MemoFont::Large, "large", &fonts::kLarge, 64, 9, 5, 5, 8, 56},
-      {MemoFont::LargeBold, "large-bold", &fonts::kLargeBold, 64, 9, 5, 5, 8, 56},
-  };
-  // The new fonts: glyphs in code order (findGlyph searches), the list's
-  // numbers whole, and every printable ASCII character in the text fonts.
-  for (const Font* f : {&fonts::kLarge, &fonts::kStandard, &fonts::kLarge, &fonts::kBold,
-                        &fonts::kLargeBold}) {
-    for (int i = 1; i < f->count; ++i) CHECK(f->glyphs[i - 1].codepoint < f->glyphs[i].codepoint);
+  const Choice kChoices[] = {{0, "default"}, {1, "classic"}, {2, "thin"}, {3, "compact"}};
+  constexpr int kPitch = 52, kRows = 11, kTurnedRows = 6, kEditRows = 6, kBandH = 56;
+  // The fonts: glyphs in code order (findGlyph searches), the list's
+  // numbers whole in each bold, and every printable ASCII character in
+  // each reading font.
+  for (int k = 0; k < kFontFamilyCount; ++k) {
+    const fonts::Family& fam = fonts::family(static_cast<FontFamily>(k));
+    for (const Font* f : {fam.standard, fam.bold})
+      for (int i = 1; i < f->count; ++i) CHECK(f->glyphs[i - 1].codepoint < f->glyphs[i].codepoint);
+    for (const char c : std::string(".0123456789")) CHECK(findGlyph(*fam.bold, static_cast<unsigned char>(c)));
+    for (int c = 32; c < 127; ++c) CHECK(findGlyph(*fam.standard, c));
   }
-  for (const char c : std::string(".0123456789"))
-    CHECK(findGlyph(fonts::kBold, static_cast<unsigned char>(c)) &&
-          findGlyph(fonts::kLargeBold, static_cast<unsigned char>(c)));
-  for (int c = 32; c < 127; ++c)
-    CHECK(findGlyph(fonts::kStandard, c) && findGlyph(fonts::kLarge, c) && findGlyph(fonts::kStandard, c) &&
-          findGlyph(fonts::kLarge, c));
   const std::string packing = seedMemoText(2);
-  for (const Size3& z : kSizes) {
+  for (const Choice& z : kChoices) {
     const std::string tag = z.name;
+    const Font& text = *fonts::family(fonts::appFont(z.font, testFamily)).standard;
     // Upright: the list, and the long memo paged by its lines.
     {
       TestStore store;
       MemoRig r(&store);
       setMemoFont(r, z.font);
       r.openMemos();
-      CHECK(r.at(z.listRows >= 9 ? "screen=memos page=1/1" : "screen=memos page=1/2"));
+      CHECK(r.at("screen=memos page=1/1"));
       renderBoth(r.app, r.t, ("memos-font-" + tag).c_str());
-      CHECK(r.tap(200, 64 + 2 * (z.pitch == 40 ? 48 : z.pitch == 52 ? 62 : 72) + 20) == Refresh::Fast);
+      CHECK(r.tap(200, 64 + 2 * 62 + 20) == Refresh::Fast);
       CHECK(r.at("screen=memo:3/9"));
-      const int lines = wrappedLines(*z.text, packing, 480 - 44);
-      const int pages = lines <= z.rows ? 1 : 1 + (lines - z.rows + z.rows - 2) / (z.rows - 1);
+      const int lines = wrappedLines(text, packing, 480 - 44);
+      const int pages = lines <= kRows ? 1 : 1 + (lines - kRows + kRows - 2) / (kRows - 1);
       char want[48];
       std::snprintf(want, sizeof(want), "screen=memo:3/9 page=1/%d", pages);
       CHECK(r.at(want));
@@ -6192,8 +6194,8 @@ void test_memo_fonts() {
       // a whole draw (MemoRig::show), through a wrap.
       CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
       const Rect band = r.app.cursorLineBand();
-      CHECK(band.h == z.bandH && band.y % 8 == 0);
-      CHECK(band.y >= 80 - 8 && band.y + band.h <= 80 + z.editRows * z.pitch);
+      CHECK(band.h == kBandH && band.y % 8 == 0);
+      CHECK(band.y >= 80 - 8 && band.y + band.h <= 80 + kEditRows * kPitch);
       // "Sun cream" grows into a word too wide for its line: it wraps.
       Refresh seen = Refresh::None;
       for (int i = 0; i < 30; ++i) seen = moreRefresh(seen, r.press(keyOf('m')));
@@ -6207,7 +6209,7 @@ void test_memo_fonts() {
       renderBoth(r.app, r.t, ("memo-font-" + tag + "-keyboard").c_str());
       // A tap on the text puts the cursor on that row.
       logLines.clear();
-      CHECK(r.tap(17, 64 + z.pitch / 2) != Refresh::None);
+      CHECK(r.tap(17, 64 + kPitch / 2) != Refresh::None);
       CHECK(r.app.cursorLineBand().y == (80 - 4) / 8 * 8);
     }
     // Turned right edge up: the memo, then the strip beside it.
@@ -6218,10 +6220,10 @@ void test_memo_fonts() {
       tapSeen(r, 3 * 115 + 57, 56 + 60);
       r.after();
       renderBoth(r.app, r.t, ("turned-memos-font-" + tag).c_str());
-      CHECK(tapSeen(r, 200, 64 + 2 * (z.pitch == 40 ? 48 : z.pitch == 52 ? 62 : 72) + 20) == Refresh::Fast);
+      CHECK(tapSeen(r, 200, 64 + 2 * 62 + 20) == Refresh::Fast);
       CHECK(r.at("screen=memo:3/9"));
-      const int lines = wrappedLines(*z.text, packing, 720 - 44);
-      const int pages = lines <= z.turnedRows ? 1 : 1 + (lines - z.turnedRows + z.turnedRows - 2) / (z.turnedRows - 1);
+      const int lines = wrappedLines(text, packing, 720 - 44);
+      const int pages = lines <= kTurnedRows ? 1 : 1 + (lines - kTurnedRows + kTurnedRows - 2) / (kTurnedRows - 1);
       char want[48];
       std::snprintf(want, sizeof(want), "screen=memo:3/9 page=1/%d", pages);
       CHECK(r.at(want));
@@ -6237,7 +6239,7 @@ void test_memo_fonts() {
       CHECK(tapSeen(r, 472 + 31, 72) == Refresh::CursorLine);  // a
       r.show();
       const Rect band = r.app.cursorLineBand();
-      CHECK(band.h == z.bandH && band.y + band.h <= 80 + z.turnedRows * z.pitch);
+      CHECK(band.h == kBandH && band.y + band.h <= 80 + kTurnedRows * kPitch);
       renderBoth(r.app, r.t, ("turned-memo-font-" + tag + "-strip").c_str());
     }
   }
@@ -6249,13 +6251,13 @@ void test_memo_fonts() {
   r.openMemos();
   r.tap(200, 64 + 62 * 2 + 30);  // the long memo
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);  // the cursor at its end
-  for (MemoFont f : {MemoFont::Large, MemoFont::Bold, MemoFont::LargeBold, MemoFont::Standard}) {
+  for (uint32_t f : {3u, 2u, 1u, 0u}) {  // Compact, Thin, Classic, Default
     openMemosPrefs(r);
     CHECK(r.at("screen=memo:3/9 page=1/1 overlay=app_prefs kb=letters"));
     r.tap(260, 216 + 14);  // Font, in the dialog above the keyboard
     const int sel = static_cast<int>(r.app.appPrefs().get(0, kMemosPrefFont));
     CHECK(r.tap(300, kDialogItem(216, sel, static_cast<int>(f), 4, 456)) == Refresh::Fast);
-    if (f == MemoFont::Large) renderBoth(r.app, r.t, "memo-prefs-keyboard");
+    if (f == 3) renderBoth(r.app, r.t, "memo-prefs-keyboard");
     CHECK(r.tap(110, 396) != Refresh::None);  // OK
     CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
     // Typing at the cursor redraws only its line: it is on screen.
@@ -6308,7 +6310,7 @@ void test_app_prefs_restore() {
   Rig r(&store, &st);
   settingsApp = &r.app;
   AppPrefs chosen = organizerAppPrefs();
-  chosen.set(0, kMemosPrefFont, static_cast<uint32_t>(MemoFont::Large));
+  chosen.set(0, kMemosPrefFont, 2);  // Thin
   chosen.set(0, kMemosPrefSortBy, static_cast<uint32_t>(MemoSort::LastEdited));
   r.app.setAppPrefs(chosen);
   st.boot();  // snapshot 1
@@ -6316,7 +6318,7 @@ void test_app_prefs_restore() {
   for (const auto& f : st.fake.files) {
     if (f.first.size() < 12 || f.first.compare(f.first.size() - 12, 12, "settings.txt") != 0) continue;
     const std::string text(f.second.begin(), f.second.end());
-    found = text.find("\nmemos-font: Large\nmemos-sort-by: Last edited\n") != std::string::npos;
+    found = text.find("\nmemos-font: Thin\nmemos-sort-by: Last edited\n") != std::string::npos;
   }
   CHECK(found);
   // Back to the defaults; the snapshot taken first at Restore holds them.
@@ -6334,7 +6336,7 @@ void test_app_prefs_restore() {
   r.tap(107, 572);
   CHECK(r.pump(st) == Refresh::Fast);
   CHECK(logged("ui: restore settings changed=0 app_prefs_changed=1"));
-  CHECK(logged("ui: app prefs app=memos font=Large sort-by=\"Last edited\" why=restore"));
+  CHECK(logged("ui: app prefs app=memos font=Thin sort-by=\"Last edited\" why=restore"));
   CHECK(r.app.appPrefs() == chosen && r.app.takeAppPrefsChanged() == 1u);
   // Without the checkbox, they stay.
   r.app.setAppPrefs(organizerAppPrefs());
@@ -6361,13 +6363,13 @@ void test_memos_preferences_turned() {
   t.after();
   openMemosPrefs(t);
   t.tap(260, kPrefsRowFont + 14);
-  t.tap(300, kDialogItem(kPrefsRowFont, 0, 1, 4));  // Bold, in the dialog's copy
+  t.tap(300, kDialogItem(kPrefsRowFont, 0, 1, 4));  // Classic, in the dialog's copy
   t.tap(260, kPrefsRowSort + 14);
   CHECK(t.at("screen=memos page=1/1 overlay=popup"));
   CHECK(t.tap(kBarTime, kBarY) == Refresh::Full);  // slot 3: Rotation
   CHECK(t.at("screen=memos page=1/2 overlay=app_prefs held=right_edge_up"));
   CHECK(tapSeen(t, 128 + 110 - 8, 76 + 328 - 52) != Refresh::None);  // OK, centered turned
-  CHECK(t.app.appPrefs().get(0, kMemosPrefFont) == static_cast<uint32_t>(MemoFont::Bold));
+  CHECK(t.app.appPrefs().get(0, kMemosPrefFont) == 1u);  // Classic
 
   Rig r(heldAs(Orientation::RightEdgeUp));
   tapSeen(r, 3 * 115 + 57, 56 + 60);  // Memos
@@ -6381,7 +6383,7 @@ void test_memos_preferences_turned() {
   // Centered in 720 x 480: x 128, y 76; rows at 172 and 244.
   CHECK(tapSeen(r, 128 + 260, 172 + 14) == Refresh::Fast);
   renderBoth(r.app, r.t, "turned-memos-prefs-font-popup");
-  CHECK(tapSeen(r, 128 + 300, kDialogItem(172, 0, 1, 4, 480)) == Refresh::Fast);  // Bold
+  CHECK(tapSeen(r, 128 + 300, kDialogItem(172, 0, 1, 4, 480)) == Refresh::Fast);  // Classic
   // Modal: Down in the bar does nothing; Home closes it.
   CHECK(tapSeen(r, 760, 48) == Refresh::None);
   r.app.key(Key::BottomButton, r.t += 1000);

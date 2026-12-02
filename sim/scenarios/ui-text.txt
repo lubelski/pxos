@@ -1,6 +1,6 @@
 # Preferences > Text: set the launcher labels' spacing, see the launcher draw
 # its labels that way, then Default brings back v0.1's labels. Then the
-# system font: Thin, drawn at once, then Default brings back Classic. Each
+# default font: Thin, drawn at once, then Default brings back Classic. Each
 # change is saved to (simulated) NVS. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,247
@@ -36,17 +36,17 @@
 700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=11 
 0:SHOT:text-default-launcher.png
-# System font, the first row: Classic over the row, Thin under it. The
+# Default font, the first row: Classic over the row, Thin under it. The
 # panel and its preview draw in Thin as the list closes.
 200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:text .*n=13 
 700:TAP:320,108
 0:WAIT:^ui: popup open kind=text control=0
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=14 
-0:SHOT:text-system-font-popup.png
+0:SHOT:text-default-font-popup.png
 200:TAP:320,168
 0:WAIT:^ui: popup choose="Thin"
-0:WAIT:^ui: system font family=Thin why=preferences
+0:WAIT:^ui: default font font=Thin why=preferences
 0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=15 
 0:WAIT:^ui: settings saved bytes=40 ok=1
 0:SHOT:prefs-text-thin.png
@@ -58,7 +58,7 @@
 200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:text .*n=18 
 700:TAP:237,676
-0:WAIT:^ui: system font family=Classic why=default
+0:WAIT:^ui: default font font=Classic why=default
 0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=19 
 0:WAIT:^ui: settings saved bytes=40 ok=1
 0:SHOT:text-default-classic.png
