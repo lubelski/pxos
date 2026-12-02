@@ -85,6 +85,15 @@ const AppPrefsSpec kPrefsState = {"prefs", nullptr, 1, kPrefsStateList, 2, AppPr
 enum LauncherState : int { kLauncherStateCategory };
 constexpr AppPref kLauncherStateList[] = {{"category", nullptr, nullptr, 0, 0}};
 const AppPrefsSpec kLauncherState = {"launcher", nullptr, 1, kLauncherStateList, 1, AppPrefsKind::Unsaved};
+// The launcher's own preferences, Options > Display Options… (as Palm's
+// launcher had): the labels' Font, Default or a font of the collection
+// (fonts.h), and their Spacing, which was Preferences > Text's until
+// 2026-12-01 (settings.h, LabelSpacing).
+constexpr const char* kSpacingChoices[] = {"Normal", "Wide"};
+constexpr AppPref kLauncherPrefList[] = {
+    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontDefault},
+    {"spacing", "Spacing:", kSpacingChoices, 2, static_cast<uint8_t>(LabelSpacing::Normal)},
+};
 
 // The launcher's apps, A to Z: their labels and their keys in the
 // launcher's categories.
@@ -111,7 +120,7 @@ const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
 // takeAppPrefsChanged()) stays the same.
 const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
                                               &kCalcState, &kTimerState, &kLauncherState, &kFontsState,
-                                              &kSyncState};
+                                              &kSyncState, &kLauncherPrefs};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -144,9 +153,10 @@ constexpr int kButtonRowsTop = 80, kButtonRowPitch = 56;
 // ends inside the area.
 constexpr int kButtonsLabelRight = 252;
 constexpr int buttonRowTop(int row) { return kButtonRowsTop + kButtonRowPitch * row; }
-// The Text panel's rows, Default font and Spacing, 82 px apart as the Light
-// panel's (Size, Weight and Rendering went with Inter, 2026-12-01).
-constexpr int kTextRowTop[kTextOptionCount] = {96, 178};
+// The Text panel's row, Default font, where the Light panel's first is
+// (Size, Weight and Rendering went with Inter, and Spacing moved to the
+// launcher's Display Options, 2026-12-01).
+constexpr int kTextRowTop[kTextOptionCount] = {96};
 // The Light panel's rows: Light, Brightness, Warmth, as the Text panel's.
 constexpr int kLightRowTop[3] = {96, 178, 260};
 constexpr const char* kLightRowLabels[3] = {"Light:", "Brightness:", "Warmth:"};
@@ -165,12 +175,6 @@ constexpr int kPrefsDefaultX = 162, kPrefsDefaultW = 150;
 // A panel shows through a window from the title row to 8 px above its
 // Done, scrolled when it is taller (above the keyboard, turned).
 constexpr int kPrefsWindowTop = chrome::kTitleH;
-// The Text panel's preview: four launcher cells, as the launcher draws them,
-// centered under a rule, where the panel's third row would be.
-constexpr int kPreviewRuleY = 250;
-constexpr int kPreviewTop = 260;
-constexpr int kPreviewLeft = (kScreenW - 4 * kCellW) / 2;
-constexpr AppId kPreviewApps[4] = {AppId::Calc, AppId::Clock, AppId::Memos, AppId::Prefs};
 // The Storage panel, in two parts, a page each (rows of a label and a
 // value, 52 px apart). The card: its four rows (Card, Format, Size,
 // Free), the last Test card's three (Last test, Write, Read), and Test card
@@ -231,8 +235,10 @@ constexpr Rect kAlertDone = {40, 632, 140, 56};
 // apps (2026-12-01): there is nothing to delete, and About gives the
 // version.
 constexpr const char* kLauncherApp[] = {"Category…"};
-constexpr const char* kLauncherOptions[] = {"Preferences", "About"};
-constexpr chrome::Menu kLauncherMenus[] = {{"App", kLauncherApp, 1}, {"Options", kLauncherOptions, 2}};
+// Options: the Preferences app, the launcher's own Display Options (a
+// dialog, so an ellipsis), and About, as Palm's launcher had them.
+constexpr const char* kLauncherOptions[] = {"Preferences", "Display Options…", "About"};
+constexpr chrome::Menu kLauncherMenus[] = {{"App", kLauncherApp, 1}, {"Options", kLauncherOptions, 3}};
 constexpr const char* kMemosRecord[] = {"New Memo", "Delete Memo…"};
 // No Edit menu (Undo, Cut, Copy, Paste) until the organizer has a
 // clipboard: every item it held opened "Not implemented" (2026-12-01).
@@ -504,12 +510,10 @@ std::string restoreQuestion(const store::Backups& b, int index) {
 
 }  // namespace
 
-int labelTracking(const LabelStyle& style) { return style.spacing == LabelSpacing::Wide ? 1 : 0; }
+int labelTracking(LabelSpacing spacing) { return spacing == LabelSpacing::Wide ? 1 : 0; }
 
-void drawLauncherCell(Surface& s, AppId id, int cx, int cy, const LabelStyle& style, int cellW, const char* label) {
+void drawLauncherCell(Surface& s, AppId id, int cx, int cy, const Font& f, int tr, int cellW, const char* label) {
   drawAppIcon(s, id, cx, cy);
-  const Font& f = fonts::kStandard;
-  const int tr = labelTracking(style);
   const char* name = label ? label : appName(id);
   if (Surface::textWidth(f, name, tr) <= cellW - 6 || !std::strchr(name, ' ')) {
     s.textCentered(f, cx, cellW, cy + 90, name, kBlack, tr);
@@ -561,6 +565,11 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   calcState_ = appPrefs_.find(kCalcState.app, AppPrefsKind::Unsaved);
   timerState_ = appPrefs_.find(kTimerState.app, AppPrefsKind::Unsaved);
   launcherState_ = appPrefs_.find(kLauncherState.app, AppPrefsKind::Unsaved);
+  launcherPrefs_ = appPrefs_.find(kLauncherPrefs.app);
+  // An older record's Wide spacing is the launcher's now, at once; it is
+  // kept for setAppPrefs, which replaces the preferences with those stored.
+  movedSpacing_ = moveOldSpacing(settings_, appPrefs_, "boot");
+  if (movedSpacing_) settingsChanged_ = true;
   fontsState_ = appPrefs_.find(kFontsState.app, AppPrefsKind::Unsaved);
   syncState_ = appPrefs_.find(kSyncState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
@@ -612,6 +621,8 @@ bool App::takeSettingsChanged() {
   settingsChanged_ = false;
   return c;
 }
+
+const AppPrefsSpec kLauncherPrefs = {"launcher", "Display Options", 1, kLauncherPrefList, kLauncherPrefCount};
 
 AppPrefs organizerAppPrefs() { return AppPrefs(kAppPrefsSpecs, kAppPrefsSpecCount); }
 
@@ -674,9 +685,14 @@ Refresh App::prefsDone() {
 }
 
 void App::setAppPrefs(const AppPrefs& p) {
-  // As loaded: nothing to save.
-  changeAppPrefs(p, "boot");
-  appPrefsChanged_ = 0;
+  // As loaded: nothing to save, unless an older settings record's spacing
+  // moved into the launcher's preferences.
+  AppPrefs loaded = p;
+  if (movedSpacing_ && launcherPrefs_ >= 0 && loaded.apps() == appPrefs_.apps())
+    loaded.set(launcherPrefs_, kLauncherPrefSpacing, static_cast<uint32_t>(LabelSpacing::Wide));
+  changeAppPrefs(loaded, "boot");
+  appPrefsChanged_ = movedSpacing_ && launcherPrefs_ >= 0 ? 1u << launcherPrefs_ : 0;
+  movedSpacing_ = false;
   // The timer runs wherever the person is: it is taken up at once.
   loadTimerState();
   loadSyncState();
@@ -867,6 +883,26 @@ void App::shownTime(const DateTime& t, char* out, size_t len) const {
   } else {
     std::snprintf(out, len, "--:--");
   }
+}
+
+FontFamily App::launcherFont() const {
+  const uint32_t choice = launcherPrefs_ < 0 ? fonts::kAppFontDefault : appPrefs_.get(launcherPrefs_, kLauncherPrefFont);
+  return fonts::appFont(choice, settings_.fontFamily);
+}
+
+LabelSpacing App::launcherSpacing() const {
+  return launcherPrefs_ < 0 ? LabelSpacing::Normal
+                            : static_cast<LabelSpacing>(appPrefs_.get(launcherPrefs_, kLauncherPrefSpacing));
+}
+
+bool App::moveOldSpacing(Settings& s, AppPrefs& p, const char* why) const {
+  if (s.labels.spacing != LabelSpacing::Wide) return false;
+  s.labels = LabelStyle::defaults();
+  const int a = p.find(kLauncherPrefs.app);
+  if (a < 0) return false;
+  p.set(a, kLauncherPrefSpacing, static_cast<uint32_t>(LabelSpacing::Wide));
+  log("ui: label spacing moved to=launcher spacing=Wide why=%s", why);
+  return true;
 }
 
 void App::useFontFamily(const char* why) {
@@ -1109,7 +1145,7 @@ int App::prefsPanelBottom() const {
       return buttons + 72 + 56 + 8;
     }
     case PrefsPanel::Text:
-      return kPreviewTop + kCellH + 8;
+      return kTextRowTop[kTextOptionCount - 1] + 56;
     case PrefsPanel::Buttons: {
       int controls[kControlCount + 1];
       return buttonRowTop(buttonRows(controls));
@@ -1591,6 +1627,9 @@ Refresh App::menuItem(int menu, int item) {
   } else if (std::strcmp(name, "Preferences…") == 0) {
     // The app's own Preferences dialog, over the screen as it is.
     openAppPrefs(screenAppPrefs());
+  } else if (std::strcmp(name, "Display Options…") == 0) {
+    // The launcher's own preferences, the same kind of dialog.
+    openAppPrefs(launcherPrefs_);
   } else if (std::strcmp(name, "New Memo") == 0) {
     leaveMemo();
     newMemo();
@@ -2738,7 +2777,8 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
     if (cell >= static_cast<int>(shown.size())) break;
     const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(cell)])];
     const int cx = (i % cols) * cellW, cy = kGridTop + (i / cols) * kCellH;
-    drawLauncherCell(s, a.id, cx, cy, settings_.labels, cellW, a.name);
+    drawLauncherCell(s, a.id, cx, cy, *fonts::family(launcherFont()).standard, labelTracking(launcherSpacing()), cellW,
+                     a.name);
     if (cell == pressedCell_) s.invertRoundRect(cx + 4 + (cellW - kCellW) / 2.0f, cy + 8, 106, 127, 8);
   }
 }
@@ -2784,9 +2824,6 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
       chrome::pickerRow(s, kLabelRight, kTextRowTop[o], textOptionLabel(opt),
                         textOptionChoiceName(opt, textOptionValue(settings_, opt)));
     }
-    s.fill({16, kPreviewRuleY, kScreenW - 32, 2}, kBlack);
-    for (int i = 0; i < 4; ++i)
-      drawLauncherCell(s, kPreviewApps[i], kPreviewLeft + i * kCellW, kPreviewTop, settings_.labels);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
@@ -4424,6 +4461,9 @@ Refresh App::opAlert(const store::Backups& b) {
         // Each app's preferences come back with the settings (app_prefs.h).
         AppPrefs prefs = appPrefs_;
         applyAppPrefsText(o.settingsText.data(), o.settingsText.size(), prefs);
+        // A snapshot from before Display Options has the labels' spacing
+        // among the settings: the launcher's now.
+        if (moveOldSpacing(settings_, prefs, "restore")) settingsChanged_ = true;
         const bool prefsChanged = changeAppPrefs(prefs, "restore");
         turn = turnTo(held, "restore");
         body += " Settings too.";

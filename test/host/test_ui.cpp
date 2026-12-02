@@ -1751,47 +1751,18 @@ void test_prefs_text() {
   CHECK(fonts::familyInUse() == testFamily && r.app.settings().fontFamily == testFamily);
   CHECK(r.app.takeSettingsChanged());
 
-  // Spacing, the second row (top 178): its popup opens with Normal over
-  // the row; Wide is the next item down.
-  CHECK(r.tap(320, 190) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=text control=1"));
-  renderBoth(r.app, r.t, "text-spacing-popup");
-  CHECK(r.tap(320, 190 + 60) == Refresh::Fast);
-  CHECK(logged("ui: popup choose=\"Wide\""));
-  const LabelStyle want = {LabelSpacing::Wide};
-  CHECK(r.app.settings().labels == want);
-  CHECK(r.app.takeSettingsChanged());
-  // Choosing the current value again changes nothing.
-  CHECK(r.tap(320, 190) == Refresh::Fast);
-  CHECK(r.tap(320, 190) != Refresh::None);
-  CHECK(!r.app.takeSettingsChanged());
-  renderBoth(r.app, r.t, "prefs-text-edited");
-
-  // The launcher draws its labels in the chosen style.
-  CHECK(r.key(Key::BottomButton) == Refresh::Full);
-  renderBoth(r.app, r.t, "launcher-labels-wide");
-  Screen a, b;
-  Surface sa = a.surface(RenderMode::Mono);
-  r.app.draw(sa, r.t);
-  Rig plain;
-  Surface sb = b.surface(RenderMode::Mono);
-  plain.app.draw(sb, plain.t);
-  CHECK(a.px != b.px);
-
-  // Default restores Classic and v0.1's labels; again, it changes nothing.
-  r.tap(kCell(0), kRow(1));
-  r.after();
-  r.panel("Text");
-  if (testFamily != FontFamily::Classic) {
-    CHECK(r.tap(237, 676) == Refresh::Fast);
-    CHECK(logged("ui: default font font=Classic why=default"));
-    CHECK(fonts::familyInUse() == FontFamily::Classic);
-  } else {
-    CHECK(r.tap(237, 676) == Refresh::Fast);
-    CHECK(!logged("why=default"));
+  // Default restores Classic; again, it changes nothing. In Classic, Thin
+  // first, so it has something to restore.
+  if (testFamily == FontFamily::Classic) {
+    r.tap(320, 108);
+    r.tap(320, itemY(FontFamily::Classic, FontFamily::Thin));
+    CHECK(r.app.settings().fontFamily == FontFamily::Thin);
   }
+  logLines.clear();
+  CHECK(r.tap(237, 676) == Refresh::Fast);
+  CHECK(logged("ui: default font font=Classic why=default"));
+  CHECK(fonts::familyInUse() == FontFamily::Classic);
   CHECK(logged("ui: text default changed=1"));
-  CHECK(r.app.settings().labels == LabelStyle::defaults());
   CHECK(r.app.settings().fontFamily == FontFamily::Classic);
   CHECK(r.app.takeSettingsChanged());
   CHECK(r.tap(237, 676) == Refresh::None);
@@ -1800,11 +1771,11 @@ void test_prefs_text() {
   // The Panel menu switches panels too, in the index's order: General,
   // Light, Storage, Wi-Fi, Buttons, Keyboard, Text.
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(r.tap(100, 54 + 6 + 30) == Refresh::Fast);  // General
+  CHECK(r.tap(100, 54 + 6 + 30) != Refresh::None);  // General (fast, or full on a 5th close)
   CHECK(r.at("screen=prefs:general"));
   CHECK(logged("ui: prefs panel=general from=menu"));
   r.tap(kBarMenu, kBarY);
-  CHECK(r.tap(100, 54 + 6 + 360 + 30) == Refresh::Fast);  // Text
+  CHECK(r.tap(100, 54 + 6 + 360 + 30) != Refresh::None);  // Text
   CHECK(r.at("screen=prefs:text"));
 }
 
@@ -2027,8 +1998,8 @@ void test_text_and_fonts() {
     CHECK(s.at(10 + lg->left, 110) == kBlack && (lg->left > 0 || s.at(11, 110) == kWhite));
   }
 
-  // The launcher's labels: Standard, a pixel apart with Wide spacing.
-  CHECK(labelTracking(LabelStyle::defaults()) == 0 && labelTracking({LabelSpacing::Wide}) == 1);
+  // The launcher's labels: a pixel apart with Wide spacing.
+  CHECK(labelTracking(LabelSpacing::Normal) == 0 && labelTracking(LabelSpacing::Wide) == 1);
   for (AppId a : kApps)
     for (const char* c = appName(a); *c; ++c) CHECK(findGlyph(fonts::kStandard, *c) != nullptr);
 }
@@ -5892,10 +5863,12 @@ void test_app_prefs() {
 
   // The organizer's own list: Memos' preferences, then Memos' and
   // Preferences' state, then Tasks' preferences and state, then Calc's,
-  // Timer's, the launcher's, Fonts' and Sync's state. No app's lines can be taken for a device setting's, or
-  // the other way round.
+  // Timer's, the launcher's, Fonts' and Sync's state, then the launcher's
+  // Display Options. No app's lines can be taken for a device setting's,
+  // or the other way round.
   const AppPrefs org = organizerAppPrefs();
-  CHECK(org.apps() == 10 && org.find("memos") == 0);
+  CHECK(org.apps() == 11 && org.find("memos") == 0);
+  CHECK(org.find("launcher") == 10 && appPrefsKey(org.spec(10)) == "ap-launcher");
   CHECK(org.find("sync", AppPrefsKind::Unsaved) == 9 && appPrefsKey(org.spec(9)) == "as-sync");
   CHECK(org.find("fonts", AppPrefsKind::Unsaved) == 8 && appPrefsKey(org.spec(8)) == "as-fonts");
   CHECK(org.find("launcher", AppPrefsKind::Unsaved) == 7 && appPrefsKey(org.spec(7)) == "as-launcher");
@@ -6061,6 +6034,93 @@ void test_memos_preferences() {
   loaded.set(0, kMemosPrefFont, 0);
   b.app.setAppPrefs(loaded);
   CHECK(b.app.appPrefs() == loaded && b.app.takeAppPrefsChanged() == 0);
+}
+
+// The launcher's Options > Display Options…: its own preferences, as
+// Palm's launcher had, in the dialog every app's preferences use. Font
+// sets the labels' font, Default following the default font; Spacing,
+// which was Preferences > Text's, puts a pixel between their letters.
+void test_launcher_display_options() {
+  Rig r;
+  const int lp = r.app.appPrefs().find("launcher");
+  CHECK(lp >= 0 && r.app.appPrefs().get(lp, kLauncherPrefFont) == fonts::kAppFontDefault &&
+        r.app.appPrefs().get(lp, kLauncherPrefSpacing) == 0);
+  Screen plainScreen;
+  Surface plain = plainScreen.surface(RenderMode::Mono);
+  r.app.draw(plain, r.t);
+  r.tap(kBarMenu, kBarY);
+  CHECK(r.tap(150, 26) == Refresh::Fast);  // Options
+  renderBoth(r.app, r.t, "launcher-menu-options");
+  CHECK(r.tap(180, 54 + 6 + 60 + 30) == Refresh::Fast);  // Display Options…
+  CHECK(logged("ui: menu item=\"Display Options…\""));
+  CHECK(logged("ui: dialog open name=app_prefs app=launcher"));
+  CHECK(r.at("screen=launcher page=1/1 overlay=app_prefs"));
+  renderBoth(r.app, r.t, "launcher-display-options");
+  // Font: Default over the row, each font's name in that font.
+  CHECK(r.tap(260, kPrefsRowFont + 14) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=app_pref control=0"));
+  renderBoth(r.app, r.t, "launcher-display-options-font-popup");
+  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 4)) == Refresh::Fast);
+  CHECK(logged("ui: popup choose=\"Compact\""));
+  renderBoth(r.app, r.t, "launcher-display-options-compact");
+  logLines.clear();
+  CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
+  CHECK(logged("ui: app prefs app=launcher font=Compact spacing=Normal why=ok"));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none"));
+  CHECK(r.app.takeAppPrefsChanged() == 1u << lp);
+  // The labels in Compact; the title and the device bar in the default
+  // font, as before.
+  renderBoth(r.app, r.t, "launcher-compact");
+  Screen compactScreen;
+  Surface compact = compactScreen.surface(RenderMode::Mono);
+  r.app.draw(compact, r.t);
+  CHECK((plainScreen.px != compactScreen.px) == (testFamily != FontFamily::Compact));
+  // Spacing: Wide, the next item down.
+  r.tap(kBarMenu, kBarY);
+  r.tap(150, 26);
+  r.tap(180, 54 + 6 + 60 + 30);
+  CHECK(r.tap(260, kPrefsRowSort + 14) == Refresh::Fast);
+  CHECK(r.tap(300, kDialogItem(kPrefsRowSort, 0, 1, 2)) == Refresh::Fast);
+  CHECK(logged("ui: popup choose=\"Wide\""));
+  CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
+  CHECK(logged("ui: app prefs app=launcher font=Compact spacing=Wide why=ok"));
+  renderBoth(r.app, r.t, "launcher-compact-wide");
+  // In settings.txt as the launcher's lines; none among the settings.
+  const std::string file = r.app.settingsFileText();
+  CHECK(file.find("\nlauncher-font: Compact\nlauncher-spacing: Wide\n") != std::string::npos);
+  CHECK(settingsText(r.app.settings()).find("spacing") == std::string::npos);
+  // Default follows the default font: back to Default, then Thin as the
+  // default font draws the labels in Thin.
+  AppPrefs p = r.app.appPrefs();
+  p.set(lp, kLauncherPrefFont, fonts::kAppFontDefault);
+  p.set(lp, kLauncherPrefSpacing, 0);
+  r.app.setAppPrefs(p);
+  Screen backScreen;
+  Surface back = backScreen.surface(RenderMode::Mono);
+  r.app.draw(back, r.t);
+  CHECK(plainScreen.px == backScreen.px);
+
+  // An older settings record with Wide spacing (Preferences > Text's until
+  // 2026-12-01): the launcher's Spacing is Wide from the start, the
+  // record's byte Normal and to be saved, and the launcher's preferences
+  // saved when the firmware sets those it loaded.
+  Settings old = testDefaults();
+  old.labels.spacing = LabelSpacing::Wide;
+  Rig o(old);
+  const int olp = o.app.appPrefs().find("launcher");
+  CHECK(o.app.appPrefs().get(olp, kLauncherPrefSpacing) == 1);
+  CHECK(o.app.settings().labels == LabelStyle::defaults() && o.app.takeSettingsChanged());
+  AppPrefs stored = organizerAppPrefs();
+  stored.set(stored.find("launcher"), kLauncherPrefFont, 3);
+  o.app.setAppPrefs(stored);
+  CHECK(o.app.appPrefs().get(olp, kLauncherPrefSpacing) == 1 && o.app.appPrefs().get(olp, kLauncherPrefFont) == 3);
+  CHECK(o.app.takeAppPrefsChanged() == 1u << olp);
+  // Once moved, a later set of preferences is taken as it is.
+  o.app.setAppPrefs(organizerAppPrefs());
+  CHECK(o.app.appPrefs() == organizerAppPrefs() && o.app.takeAppPrefsChanged() == 0);
+  // A record of today's, Normal, moves nothing.
+  Rig n;
+  CHECK(!n.app.takeSettingsChanged() && n.app.appPrefs() == organizerAppPrefs());
 }
 
 // The Options menus of the launcher, Memos and an app with no preferences
@@ -7160,6 +7220,7 @@ int main(int argc, char** argv) {
   test_memo_sort();
   test_memos_preferences();
   test_options_menus();
+  test_launcher_display_options();
   test_memo_fonts();
   render_memo_families();
   test_memo_list_orders();

@@ -365,7 +365,7 @@ void test_menu_items_all_work() {
     std::vector<std::pair<const char*, std::vector<const char*>>> menus;
   };
   const std::vector<Case> cases = {
-      {"launcher", {{"App", {"Category…"}}, {"Options", {"Preferences", "About"}}}},
+      {"launcher", {{"App", {"Category…"}}, {"Options", {"Preferences", "Display Options…", "About"}}}},
       {"memos", {{"Record", {"New Memo"}}, {"Options", {"Preferences…", "About"}}}},
       {"memo", {{"Record", {"New Memo", "Delete Memo…"}}, {"Options", {"Preferences…", "About"}}}},
       {"tasks", {{"Record", {"New Task", "Purge…"}}, {"Options", {"Preferences…", "About"}}}},

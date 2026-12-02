@@ -303,7 +303,6 @@ void test_normalise() {
 void test_settings_text() {
   ui::Settings s = ui::Settings::defaults();
   s.autoSleepMinutes = 10;
-  ui::setTextOption(s, ui::TextOption::Spacing, 1);
   ui::setTextOption(s, ui::TextOption::DefaultFont, 1);
   s.keyboardLayout = ui::KeyboardLayout::Alphabetical;
   s.showLowercase = true;
@@ -313,7 +312,10 @@ void test_settings_text() {
   CHECK(t.find("auto-sleep: 10 minutes\n") != std::string::npos);
   CHECK(t.find("left-button: Page up\n") != std::string::npos);
   CHECK(t.find("bar-slot-6: Full refresh\n") != std::string::npos);
-  CHECK(t.find("default-font: Thin\nlabel-spacing: Wide\n") != std::string::npos);
+  CHECK(t.find("default-font: Thin\nkeyboard-layout: Alphabetical\n") != std::string::npos);
+  // The launcher labels' spacing is the launcher's own now (launcher-spacing,
+  // among the apps' lines): not a setting.
+  CHECK(t.find("spacing") == std::string::npos);
   CHECK(t.find("clock") == std::string::npos);
   ui::Settings back = ui::Settings::defaults();
   back.clockSeconds = 12345;
@@ -332,8 +334,9 @@ void test_settings_text() {
   CHECK(ui::settingsFirstLine("pxos settings") && ui::settingsFirstLine("x4-pro-organizer settings\r"));
   CHECK(t.rfind("pxos settings\n", 0) == 0);
   // A file from before the Text panel lost Size, Weight and Rendering
-  // (2026-12-01): those lines are skipped, Spacing still applies. Such a
-  // file also has the first line from before the rename to PxOS.
+  // (2026-12-01): those lines are skipped. Its Spacing is read, for the App
+  // to move into the launcher's Display Options, and not written again.
+  // Such a file also has the first line from before the rename to PxOS.
   const std::string old = std::string(ui::kOldSettingsFirstLine) +
                           "\nlabel-size: 16 px\nlabel-weight: Bold\nlabel-spacing: Wide\nlabel-rendering: Hinted\n";
   ui::Settings fromOld = ui::Settings::defaults();
@@ -342,7 +345,7 @@ void test_settings_text() {
   ui::Settings onlySpacing = ui::Settings::defaults();
   onlySpacing.labels.spacing = ui::LabelSpacing::Wide;
   CHECK(fromOld == onlySpacing);
-  CHECK(ui::settingsText(fromOld).find("label-spacing: Wide\n") != std::string::npos);
+  CHECK(ui::settingsText(fromOld).find("label-spacing") == std::string::npos);
   CHECK(ui::settingsText(fromOld).find("label-size") == std::string::npos);
   // A file from before the system font (2026-12-01) has no system-font
   // line: Classic, the only font then. One from before the default font
