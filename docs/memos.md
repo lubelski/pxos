@@ -28,7 +28,7 @@ simulator unchanged.
 ## What it does
 
 - **The list.** Each memo's first line is its title, cut with an ellipsis
-  to fit, numbered, 9 to a page at the Standard font (see
+  to fit, numbered, 9 to a page in every font (see
   [Preferences](#preferences)), in the order Sort by sets. New is under the rows. The title picker
   shows the category the list shows, All by default
   ([Categories](#categories)). With the keyboard open
@@ -36,8 +36,8 @@ simulator unchanged.
   [launcher.md](launcher.md#the-keyboard-on-every-screen)), the list shows
   5 rows a page with New where a memo's Done is, and **typing starts a new
   memo** with what was typed, as Palm's Memo Pad did.
-- **Reading.** A memo fills the screen on dotted rules, 11 lines at the
-  Standard font, with Done and Details… at the bottom. Up and Down (the device
+- **Reading.** A memo fills the screen on dotted rules, 11 lines in
+  every font, with Done and Details… at the bottom. Up and Down (the device
   bar's, the side buttons', or the scroll bar's arrows) turn a page of a
   line less (10), so the last line of a page shows again at the top of the
   next.
@@ -202,23 +202,26 @@ sleep. Until 2026-11-30 the item opened the device's Preferences app.
 
 ![](screens/memos-prefs.png)
 
-- **Font:** the memo text's style, and the list's with it: Palm's four,
-  Standard (the default), Bold, Large and Large Bold, as Palm's Memo Pad
-  offered (docs/fonts.md). Until 2026-12-01 it was Small, Medium or Large,
-  three sizes of Inter; a choice stored then loads as Standard (Small and
-  Medium) or Large ([fonts.md](fonts.md#memos-and-tasks-font)).
+- **Font:** the font of the memo text and the list: **Default** (the
+  default), which follows the default font set in Preferences > Text, or
+  one of the collection, Classic, Thin or Compact
+  ([fonts.md](fonts.md#each-apps-font)). The popup draws Default in the
+  default font and each font in itself. The list's titles are in the
+  font, its numbers in the font's bold; the title bar, Done and Details…
+  and the device bar stay in the default font. Until 2026-12-01 Font was
+  Small, Medium or Large, three sizes of Inter, and for part of that day
+  Palm's four styles, Standard, Bold, Large and Large Bold; a choice
+  stored as either loads as Default.
 
   | Font | Line pitch | Lines a page: upright, with the keyboard, turned | List rows: pitch, a page upright, with the keyboard or turned |
   |---|---|---|---|
-  | Standard, Bold | 52 px | 11, 6, 6 | 62 px, 9, 5 |
-  | Large, Large Bold | 64 px | 9, 5, 5 | 72 px, 8, 4 |
+  | Every font | 52 px | 11, 6, 6 | 62 px, 9, 5 |
 
-  Standard and Bold keep the layout Medium had, Large and Large Bold
-  Large's. The list's titles are in the text's style and its numbers in
-  Bold, or Large Bold at the large styles.
+  Every font keeps the layout Standard had. Compact is smaller and sits
+  in the same lines; tightening them for it is later work.
   The pitches keep a keypress a line refresh: every line's band
   (`cursorLineBand()`) is 56 px tall on a multiple of 8, holding the text,
-  the cursor and the dotted rule. The host tests check, in each style,
+  the cursor and the dotted rule. The host tests check, in each font,
   upright and turned, that every line draw equals a whole draw.
 - **Sort by:** the list's order. **Created**, the default, is the order
   the memos were made, as before. **Title** is by the first line, A to Z,
@@ -240,8 +243,8 @@ sleep. Until 2026-11-30 the item opened the device's Preferences app.
   brings back ([storage.md](storage.md#snapshots)). The mechanism is in
   `src/ui/app_prefs.h`: any app can declare its own the same way.
 
-Left out from Palm's Memo Pad: Manual sort. Its Font dialog's four styles
-are Font's four choices. Memo
+Left out from Palm's Memo Pad: Manual sort, and its Font dialog's styles:
+the font is a choice of the collection, not a style. Memo
 Pad's other Options (Phone Lookup, Beam, Security) have nothing to work
 with here yet.
 
@@ -425,8 +428,8 @@ format any more.
 ## Where it departs from the design
 
 - **Fonts.** The design drew Inter; every text is now one of the Palm-like
-  pixel fonts (docs/fonts.md): Standard for memo text and the keys, Large
-  Bold for the alert's question mark.
+  pixel fonts (docs/fonts.md): Memos' Font for memo text, the default
+  font for the keys, and its Large Bold for the alert's question mark.
 - **The keys' look.** The design draws each key as its own framed,
   rounded key. The owner found that busy, so the keys are one grid with
   single gray dividers, dotted in Mono (2026-11-29).
@@ -486,7 +489,7 @@ format any more.
   the category is still showing (`ui: app state written app=memos
   key=as-memos bytes=30 ok=1`).
 - Memos > Options > Preferences…: the dialog, upright, turned and with the
-  keyboard open. Font in each of the four styles: whether each reads well on
+  keyboard open. Font in each of the collection's fonts and Default: whether each reads well on
   the glass, and whether a
   keypress is still one line's refresh (`ui: shown ... refresh=line
   drawn=line` in the log). Sort by each order. OK logs `ui: app prefs

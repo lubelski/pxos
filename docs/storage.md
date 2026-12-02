@@ -371,17 +371,16 @@ right-button: Page down
 bar-slot-1: Menu
 ...
 bottom-button: Home
-system-font: Classic
-label-spacing: Normal
+default-font: Classic
 keyboard-layout: QWERTY
 lowercase-letters: Off
 orientation: Upright
 light: Off
 light-brightness: 3
 light-warmth: Neutral
-memos-font: Standard
+memos-font: Default
 memos-sort-by: Created
-tasks-font: Standard
+tasks-font: Default
 tasks-sort-by: Due date
 tasks-completed: In place
 tasks-show: All tasks
@@ -389,14 +388,18 @@ tasks-due-dates: Shown
 tasks-priorities: Shown
 tasks-date-done: Not recorded
 tasks-categories: Hidden
+launcher-font: Default
+launcher-spacing: Normal
 ```
 
 After the device's settings come each app's own preferences
 (`src/ui/app_prefs.h`), one `<app>-<key>: <choice>` line each, in the
-words its Preferences dialog shows: Memos' Font and Sort by, and Tasks'
-eight ([tasks.md](tasks.md#preferences)). A file from before 2026-12-01
-says `memos-font: Small` or `Medium` (and the same for Tasks); Restore
-reads both as Standard ([fonts.md](fonts.md#memos-and-tasks-font)). An app's
+words its Preferences dialog shows: Memos' Font and Sort by, Tasks'
+eight ([tasks.md](tasks.md#preferences)), and the launcher's Display
+Options ([launcher.md](launcher.md#display-options)). A file from before
+2026-12-01 says `memos-font: Small` or `Medium`, or `Standard`, `Bold`,
+`Large` or `Large Bold` (and the same for Tasks); Restore reads each as
+Default ([fonts.md](fonts.md#each-apps-font)). An app's
 state (an `Unsaved` spec, such as where Memos was left) is never
 written here. Since the file is part of
 the snapshot's state hash, a change of an app's preferences alone is
@@ -404,9 +407,12 @@ enough for a new snapshot.
 
 The clock is not in it: restoring settings never sets the clock back. A
 restored orientation turns the screen as choosing it in Preferences does,
-and a restored system font draws every screen in it at once. A file from
-before the system font (2026-12-01) has no `system-font` line, and Restore
-leaves the family as it is.
+and a restored default font draws every screen in it at once. A file
+from before the default font says `system-font:` instead (the same day),
+which Restore reads as the default font; one from before that has
+neither, and Restore leaves the font as it is. A file's
+`label-spacing: Wide`, from before the launcher's Display Options, sets
+the launcher's Spacing ([launcher.md](launcher.md#launcher-label-text)).
 
 **snapshot.txt** says what the snapshot holds, and is written only after
 every other file has been written and read back right:

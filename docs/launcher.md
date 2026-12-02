@@ -22,7 +22,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Device glue | `src/main.cpp` | Reads touch, the bottom button and the side buttons, draws, refreshes, keeps settings in NVS. |
 | Drawing layer | `src/ui/gfx.h` | The portrait screen as one byte of tone per pixel, anti-aliased shapes, text, and presenting to the panel. |
 | Render mode | `src/ui/config.h` | The one place Mono or Gray4 is chosen. |
-| Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: three families of the four styles (Classic, Thin and Compact) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the system font's four styles in use ([fonts.md](fonts.md)). |
+| Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: the collection (Classic, Thin and Compact) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the default font's styles in use and each app's Font choices ([fonts.md](fonts.md)). |
 | Shared parts | `src/ui/chrome.h` | Title tab, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
 | Icons | `src/ui/icons.h` | The eight apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
@@ -48,7 +48,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   (a later build's) pages as before: Up and Down in the device bar, the
   scroll bar's arrows, and the side buttons (by default) turn a whole
   page, and the scroll bar shows only when there is more than one. Tapping an icon shows its
-  cell inverted, then opens the app. With the keyboard open, see
+  cell inverted, then opens the app. Its labels' font and spacing are its
+  own, in Options > Display Options… ([below](#display-options)). With the keyboard open, see
   [The keyboard on every screen](#the-keyboard-on-every-screen).
   Until 2026-12-01 the launcher also showed 17 placeholder apps
   (Calendar, Card Game, Contacts, Converter, Expense, Files, Journal, Mail,
@@ -73,7 +74,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   Info…, and the Edit menu, Undo, Cut, Copy and Paste, in Memos, a memo,
   Tasks and a task's note, which comes back when there is a clipboard).
   The launcher's App menu holds Category…
-  ([below](#app--category)); its Options > Preferences opens Preferences, as Palm's launcher did. An
+  ([below](#app--category)); its Options > Preferences opens Preferences, as Palm's launcher did,
+  and Options > Display Options… its own dialog ([below](#display-options)). An
   app's Options menu has Preferences… only when the app has preferences of
   its own, and it opens that app's dialog (Memos: Font and Sort by, see
   [memos.md](memos.md#preferences); Tasks: seven, see
@@ -128,11 +130,11 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   button. Each control's row is a picker of the same eleven actions. The
   rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
   choices and five slots. See [The device bar](#the-device-bar).
-- **Preferences > Text.** The system font, the family every screen's
-  text is drawn in (Classic, Thin or Compact, [fonts.md](fonts.md#families-and-the-system-font)),
-  and the spacing of the labels under the launcher's icons, with four
-  launcher cells under the rows as a preview. Default restores Classic
-  and v0.1's spacing. See [Launcher label text](#launcher-label-text).
+- **Preferences > Text.** The default font, the font of the collection
+  the interface draws in and every app whose own Font is Default
+  (Classic, Thin or Compact, [fonts.md](fonts.md#the-collection-and-the-default-font)).
+  Default restores Classic. Until 2026-12-01 it also held the launcher
+  labels' spacing, now in the launcher's [Display Options](#display-options).
 - **Preferences > Storage.** Two pages. The card's: the microSD card as
   the boot check found it, Test card, which writes, reads back and
   deletes one file in the card's `/pxos/` folder, and Eject or
@@ -449,7 +451,7 @@ into the new controls:
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
 
 Format 8 (40 bytes) is format 7 with one byte at the end: the system
-font (0 Classic, 1 Thin, 2 Compact, named Medium and then Mini until 2026-12-01; [fonts.md](fonts.md#families-and-the-system-font)).
+font, now the default font (0 Classic, 1 Thin, 2 Compact, named Medium and then Mini until 2026-12-01; [fonts.md](fonts.md#the-collection-and-the-default-font)).
 A format 7 or older record loads with Classic, the only font it knew;
 firmware from before format 8 refuses a format 8 record and starts from
 the defaults, as it does for any record it cannot read. Compact came later
@@ -508,8 +510,9 @@ declaration gives it, with no change to the mechanism:
   Preferences… in its Options menu.
 
 The apps with preferences are listed once, in `src/ui/app.cpp`
-(`kAppPrefsSpecs`): Memos and Tasks today, a new app's specs going at
-the end so each app keeps its place. A second kind of spec, `Unsaved`, is for
+(`kAppPrefsSpecs`): Memos, Tasks and the launcher (Display Options…, its
+own menu item, [below](#display-options)) today, a new app's specs going
+at the end so each app keeps its place. A second kind of spec, `Unsaved`, is for
 an app's state, such as where the person was, as Palm's unsaved
 preferences were: kept under `as-<app>`, never in a snapshot or a dialog,
 and harmless to lose. Memos, Preferences, Tasks and Calc use it, below.
@@ -639,35 +642,48 @@ on the category it showed.
   member app=launcher member=timer number=1` for each app moved), `ui:
   dialog cancel name=app_category`.
 
-## Launcher label text
+## Display options
 
-The labels under the launcher's icons are in Standard
-([fonts.md](fonts.md)), in the system font's family. The Text panel has
-two rows, 82 px apart as the Light panel's:
+The launcher's own preferences, as Palm's launcher had them: Options >
+Display Options… opens a dialog with OK and Cancel, the same kind as
+Memos' Preferences ([App preferences](#app-preferences), kept as
+`ap-launcher`):
 
 | Row | Choices | Default |
 |---|---|---|
-| System font | Classic, Thin, Compact | Classic |
+| Font | Default, Classic, Thin, Compact | Default |
 | Spacing | Normal, Wide (1 px more between letters) | Normal |
 
-**System font** is the family of pixel fonts every screen's text is drawn
-in ([fonts.md](fonts.md#families-and-the-system-font)). A choice takes
-effect as the popup closes: the panel, its preview and every screen after
-draw in it. The popup draws each family's name in that family's
-Standard, as a font menu shows each font in itself. It is logged as `ui: system font family=Thin
-why=preferences` (`why=default` for Default, `why=restore` for Restore's
-settings).
+**Font** is the labels' font ([fonts.md](fonts.md#each-apps-font)):
+Default follows the default font, Preferences > Text; Compact, the small
+one, fits longer names. The popup draws Default in the default font and
+each font in itself. The title tab and the device bar stay in the default
+font. **Spacing** is applied when drawing (`Surface::text`'s `tracking`),
+so it costs no font data. Both show as the dialog closes with OK, and a
+snapshot's settings.txt holds them as `launcher-font` and
+`launcher-spacing`. The Options menu is Preferences, Display Options… and
+About, Palm's order.
 
-**Spacing** is applied when drawing (`Surface::text`'s `tracking`), so it
-costs no font data.
+![](screens/launcher-display-options.png)
+
+## Launcher label text
+
+The labels under the launcher's icons are in the Standard of the
+launcher's Font ([Display options](#display-options)), each under its
+icon.
 
 **Wrapping.** A label wraps at its last space when wider than the cell less
-6 px. None of today's seven labels has a space. The label's top stays 90 px
+6 px. None of today's eight labels has a space. The label's top stays 90 px
 into the cell; a second line sits one line lower.
 
-**The preview** under the rows draws Calc, Clock, Memos and Prefs as the
-launcher does, under a rule, where a third row would be (the rule at
-250 px, the cells from 260).
+**Where Spacing was.** Until 2026-12-01 Spacing was a row of
+Preferences > Text, stored in the settings record's label bytes and as
+`label-spacing` in settings.txt. It moved to Display Options with the
+font collection. The settings record keeps the byte: an older record
+with Wide loads with the launcher's Spacing Wide, its own byte then
+written Normal, once (`App::moveOldSpacing()`, logged `ui: label spacing
+moved to=launcher spacing=Wide why=boot`); a snapshot whose settings.txt
+says `label-spacing: Wide` does the same on Restore (`why=restore`).
 
 **What it was.** Until 2026-12-01 the panel also had Size (16, 18, 20 px),
 Weight (Medium, SemiBold, Bold) and Rendering (Standard, Hinted, Dark), 27
@@ -677,8 +693,7 @@ every text moved to the pixel fonts. A stored record still holds their
 three bytes and loads as before: they are written as v0.1's 20 px, Medium
 and Standard and ignored when read (`kLabelStyleBytes` in `settings.h`).
 A snapshot's settings.txt from before has `label-size`, `label-weight`
-and `label-rendering` lines; Restore skips them and applies
-`label-spacing`.
+and `label-rendering` lines; Restore skips them.
 
 ## Refresh policy
 
@@ -794,9 +809,11 @@ simulator only.
   a level not known, and Preferences > General's read-only Battery row
   are not in the design.
 - **The Text panel** is not in the design. It follows the Buttons panel:
-  labels on the left, pickers on the right, Default at the bottom. The
-  preview is four launcher cells drawn as the launcher draws them. Its
-  System font row came with the font families (2026-12-01).
+  labels on the left, pickers on the right, Default at the bottom. Its
+  one row, Default font, came with the font collection (2026-12-01); its
+  preview of launcher cells went with Spacing, to Display Options.
+- **Display Options** is not in the design. It is Palm's launcher's
+  dialog of that name, drawn as every app's preferences dialog.
 - **Kerning** is not applied, as Palm's fonts had none: each glyph's
   spacing is built into it ([fonts.md](fonts.md)).
 
