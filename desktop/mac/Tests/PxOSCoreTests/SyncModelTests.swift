@@ -7,10 +7,11 @@ import Testing
 @Suite struct SyncModelTests {
     @Test func theStateLineFollowsTheSessionsEvents() throws {
         let store = try temporaryStore()
-        let model = SyncModel(folder: store.folder, addresses: ["192.0.2.24"])
+        let model = SyncModel(folder: store.folder, advertise: false, computerName: "Placeholder Mac")
         #expect(model.stateLine == "Not listening" && model.progressLine == nil)
         model.handle(.listening(port: 7820))
         #expect(model.stateLine == "Listening for the device")
+        #expect(model.findLine == "The device finds this Mac as “Placeholder Mac” when you press Sync on it.")
         model.handle(.connected)
         #expect(model.stateLine == "Syncing…" && model.progressLine == "")
         model.handle(.received(changes: 3, categories: 2))
@@ -24,24 +25,36 @@ import Testing
         #expect(model.lastProblem == "the device closed the session")
         model.handle(.refused(store: "0a0a0a0a"))
         #expect(model.refusedAnother)
-        #expect(model.deviceCommand == "sync 192.0.2.24:7820")
     }
 
     @Test func theDeviceLines() throws {
         let store = try temporaryStore()
-        let model = SyncModel(folder: store.folder, addresses: [])
+        let model = SyncModel(folder: store.folder, advertise: false, computerName: "Placeholder Mac")
         #expect(model.device == nil && model.lastSyncText() == "Never" && model.waitingText == "Nothing waits for it")
-        #expect(model.deviceCommand == "sync <this Mac's address>:7820")
+        #expect(model.findLine == "Turn on Listen, and the device finds this Mac by itself.")
         let d = DeviceStatus(store: "5eed0001", sync: 1, firmware: "b57_1a2b3c4", lastSync: nil, since: 0, pending: 0)
         #expect(d.firmwareShown == "b57 1a2b3c4")
     }
 
     @Test func listeningStartsAndStops() throws {
         let store = try temporaryStore()
-        let model = SyncModel(folder: store.folder, port: 0, addresses: [])
+        let model = SyncModel(folder: store.folder, port: 0, computerName: "Placeholder Mac")
         model.setListening(true, allInterfaces: false)
         #expect(model.isListening && model.port != 0)
+        // Advertised while it listens: on this Mac only, as it listens on this Mac only.
+        #expect(model.isAdvertising && model.advertiseProblem == nil)
         model.setListening(false)
-        #expect(model.state == .off)
+        #expect(model.state == .off && !model.isAdvertising)
+    }
+}
+
+@Suite struct SyncAdvertiserTests {
+    /// Published on this Mac only, so the test is heard nowhere else, and withdrawn.
+    @Test func publishesAndWithdraws() throws {
+        let a = try SyncAdvertiser(port: 7820, name: "Placeholder Mac", localOnly: true)
+        #expect(a.isAdvertising)
+        a.stop()
+        #expect(!a.isAdvertising)
+        #expect(SyncAdvertiser.serviceType == "_pxos-sync._tcp")
     }
 }
