@@ -134,6 +134,18 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   line starting `wifi`: it may hold a password. `store compact` and the
   session step `device compact` force a compaction for the sync tests.
   A scenario's `#` comments must not hold `;`, which splits steps.
+- Preferences > Wi-Fi ([docs/wifi.md](docs/wifi.md)): the panel is
+  `src/ui/app_wifi.cpp` over the `ui::Wifi` interface (`src/ui/wifi.h`);
+  the device's service and worker are `src/net/wifi_service.*` and
+  `src/net/wifi_worker*`, the simulator's worker `sim/wifi_worker.cpp`.
+  `test/host/test_wifi.cpp` tests the service with a fake radio;
+  `test_wifi_panel` in `test_ui.cpp` the panel with a fake `ui::Wifi`.
+  Scenarios type on the keyboard by tapping key centres: upright, the
+  letter rows are at y 494, 556 and 618 and Space at 217,680 (QWERTY,
+  `keyboard::keyHit`); Shift (41,618) capitalizes one letter. Keys typed
+  in a password log `ui: kb key=*`. A scenario's taps that follow each
+  other without a WAIT need their own times (300, 600, 900…), since a
+  step's time counts from the last WAIT; equal times can drop taps.
 - The sync version is `kSyncProtocolVersion` (`src/store/sync.h`) and
   `SYNC_VERSION` (`desktop/.../protocol.rs`); change both together, with
   the golden session files. The desktop's answer names the library's

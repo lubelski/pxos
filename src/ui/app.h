@@ -51,6 +51,7 @@
 #include "tasks.h"
 #include "text.h"
 #include "timer.h"
+#include "wifi.h"
 
 namespace ui {
 
@@ -284,6 +285,14 @@ class App {
   // it, else None.
   Refresh toggleLight(const char* why, uint32_t nowMs);
 
+  // --- Preferences > Wi-Fi (app_wifi.cpp, docs/wifi.md) ---
+  // The radio the panel drives. None (the default): the panel shows the
+  // switch off and lists nothing. `w` must outlive the App.
+  void setWifi(Wifi* w) { wifi_ = w; }
+  // The radio's state moved on (a scan or a join started or finished).
+  // Fast when the panel is on screen with nothing over it, else None.
+  Refresh wifiChanged();
+
   // --- Sync with a desktop (docs/sync.md) ---
   // A session writes to the memos while a memo may be open. Before it: the
   // memo being typed is saved as Done saves it, so what was typed reaches
@@ -345,6 +354,9 @@ class App {
     CalcTape,   // Calc's Recent Calculations
     TimerDone,  // "Timer done", over whatever screen is on show
     AppCategory,  // the launcher's App > Category…: each app's category
+    // Preferences > Wi-Fi's text dialog: a network's password, or the name
+    // of one that does not announce it, with the keyboard below.
+    WifiText,
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
@@ -362,10 +374,11 @@ class App {
     // Fonts' two pickers: the family (each in itself, as the System font
     // picker's), and the style or display digits.
     FontFamily, FontStyle,
+    WifiOn,  // Preferences > Wi-Fi's switch
   };
   // The sleep record stores the panel's number: a new one goes at the end.
-  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light };
-  static constexpr int kPrefsPanelCount = 6;
+  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi };
+  static constexpr int kPrefsPanelCount = 7;
   // Preferences shows panel `p`, not its index.
   bool onPanel(PrefsPanel p) const { return screen_ == Screen::Prefs && !prefsIndex_ && prefsPanel_ == p; }
   // Opens a panel from the index or the Panel menu, or goes back to the
@@ -1152,6 +1165,30 @@ class App {
   int fontsPage_ = 0;
   uint32_t fontsGlyph_ = 'A';  // the glyph view's character, by its code point
   int fontsState_ = -1;
+
+  // --- Preferences > Wi-Fi (app_wifi.cpp) ---
+  enum class WifiDialog : uint8_t { Password, Name };
+  Wifi* wifi_ = nullptr;
+  WifiDialog wifiDialog_ = WifiDialog::Password;
+  std::string wifiText_;      // what the dialog's field holds: never logged
+  std::string wifiFor_;       // the network a password is for
+  bool wifiKbOpened_ = false;
+  Rect wifiButton(int i) const;  // Scan, Other…, Forget
+  Rect wifiRow(int i) const;     // a network's line in the list
+  int wifiPanelBottom() const;
+  bool wifiOn() const { return wifi_ && wifi_->enabled(); }
+  std::string wifiStatus(int line) const;
+  void drawWifi(Surface& s) const;
+  Refresh tapWifi(int x, int y);
+  Refresh openWifiDialog(WifiDialog d, const std::string& network);
+  Rect wifiDialogRect() const;
+  Rect wifiDialogField() const;
+  Rect wifiDialogButton(int i) const;  // Join (or Next), Cancel
+  Refresh tapWifiDialog(int x, int y);
+  Refresh wifiDialogKey(const keyboard::Key& k);
+  Refresh wifiDialogOk();
+  Refresh closeWifiDialog();
+  void drawWifiDialog(Surface& s) const;
 
   // Timer.
   Timer timer_;

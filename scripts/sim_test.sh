@@ -787,11 +787,28 @@ files_in bench/sd/pxos/memos 9
 # and a sync, and a sync that finds no network.
 rm -rf "$OUT/wifi"
 runin wifi x4sim ui-wifi --flash-dir "$OUT/wifi/flash"
-count wifi/ui-wifi.log "not-a-real-password" 0
+count wifi/ui-wifi.log "secret" 0
 count wifi/ui-wifi.log "Placeholder Net" 0
 count wifi/ui-wifi.log "^ui: wifi off " 2
 runin wifi x4sim ui-wifi-no-network --wifi no-network --flash-dir "$OUT/wifi/flash-2"
 count wifi/ui-wifi-no-network.log "^ui: store save app=memos mode=append" 0
+
+# Preferences > Wi-Fi: a scan, a wrong password and the right one, a network
+# by name, then after a restart the network remembered, Forget, and the panel
+# turned. No password, and no network's name, in any log.
+rm -rf "$OUT/wifi-prefs"
+runin wifi-prefs x4sim ui-wifi-prefs-1 --flash-dir "$OUT/wifi-prefs/flash" --keep-nvs
+runin wifi-prefs x4sim ui-wifi-prefs-2 --flash-dir "$OUT/wifi-prefs/flash" --keep-nvs
+runin wifi-prefs x4sim ui-wifi-no-network-prefs --wifi no-network --flash-dir "$OUT/wifi-prefs/flash-2"
+for f in ui-wifi-prefs-1 ui-wifi-prefs-2 ui-wifi-no-network-prefs; do
+  for secret in secre office upstairs Placeholder "Back Office" "Corner Cafe" Nowhere; do
+    count "wifi-prefs/$f.log" "$secret" 0
+  done
+done
+count wifi-prefs/ui-wifi-prefs-1.log "^ui: wifi join done ok=1 " 2
+count wifi-prefs/ui-wifi-prefs-1.log "^ui: wifi join done ok=0 reason=refused " 1
+count wifi-prefs/ui-wifi-prefs-2.log "^ui: wifi forgotten" 1
+count wifi-prefs/ui-wifi-no-network-prefs.log "^ui: wifi join done ok=0 reason=timeout disconnect_reason=201 " 1
 
 # --- Packaging ----------------------------------------------------------------
 

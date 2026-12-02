@@ -1,0 +1,34 @@
+# Preferences > Wi-Fi with no network in range (--wifi no-network): a scan
+# finds none, and a network typed by name is not found. Run by x4sim.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,247
+0:WAIT:^ui: shown screen=prefs:index
+200:TAP:300,159
+0:WAIT:^ui: prefs panel=wifi from=index
+0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
+# Scan turns Wi-Fi on and scans.
+700:TAP:76,336
+0:WAIT:^ui: wifi enabled=1
+0:WAIT:^ui: wifi scan done ok=1 networks=0 
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:wifi-none-in-range.png
+700:TAP:222,336
+0:WAIT:^ui: dialog open name=wifi_name
+0:WAIT:^ui: shown .*overlay=wifi_text 
+300:TAP:41,618
+600:TAP:334,618
+900:TAP:404,494
+1200:TAP:75,494
+1500:TAP:287,556
+1800:TAP:122,494
+2100:TAP:169,494
+2400:TAP:122,494
+3100:TAP:86,404
+0:WAIT:^ui: dialog open name=wifi_password
+700:TAP:86,404
+0:WAIT:^ui: wifi join start secured=0
+0:WAIT:^ui: wifi join done ok=0 reason=timeout disconnect_reason=201 
+0:WAIT:^ui: wifi changed
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:wifi-not-found.png
+0:QUIT

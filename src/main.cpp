@@ -69,6 +69,8 @@
 #include "store/memory.h"
 #include "store/sync.h"
 #include "net/wifi.h"
+#include "net/wifi_service.h"
+#include "net/wifi_worker.h"
 #include "ui/app.h"
 #include "ui/config.h"
 #include "ui/records.h"
@@ -947,6 +949,40 @@ net::Credentials wifiCredentials() {
   return c;
 }
 
+constexpr const char* kNvsWifiOn = "wifi-on";
+
+// Preferences > Wi-Fi's network, kept in NVS under the keys above: the
+// same the serial commands set.
+class NvsWifiStore : public net::CredentialStore {
+ public:
+  net::Credentials load() override { return wifiCredentials(); }
+  bool save(const net::Credentials& c) override {
+    if (c.network.empty() || c.network.size() > kWifiNetworkMax || c.password.size() > kWifiPasswordMax) return false;
+    bool ok = nvs.putBytes(kNvsWifiNetwork, c.network.data(), c.network.size()) == c.network.size();
+    if (c.password.empty()) {
+      nvs.remove(kNvsWifiPassword);
+    } else {
+      ok = nvs.putBytes(kNvsWifiPassword, c.password.data(), c.password.size()) == c.password.size() && ok;
+    }
+    return ok;
+  }
+  void clear() override {
+    nvs.remove(kNvsWifiNetwork);
+    nvs.remove(kNvsWifiPassword);
+  }
+  bool enabled() override {
+    uint8_t on = 0;
+    if (nvs.getBytes(kNvsWifiOn, &on, 1) == 1) return on != 0;
+    return wifiCredentials().set();
+  }
+  void setEnabled(bool on) override {
+    const uint8_t v = on ? 1 : 0;
+    nvs.putBytes(kNvsWifiOn, &v, 1);
+  }
+};
+NvsWifiStore wifiStore;
+net::WifiService wifiService({net::radioScan, net::radioJoin, net::radioOff, net::radioLastMs}, wifiStore, logLine);
+
 void logJoin(const char* what, const net::JoinReport& j) {
   Serial.printf("ui: wifi %s ok=%d reason=%s radio_ms=%lu joined_ms=%lu address_ms=%lu rssi=%d disconnect_reason=%d\n",
                 what, j.ok ? 1 : 0, j.reason, static_cast<unsigned long>(j.radioMs),
@@ -978,16 +1014,19 @@ void wifiCommand(std::string_view rest) {
     const bool good = !arg.empty() && arg.size() <= kWifiNetworkMax;
     const bool ok = good && nvs.putBytes(kNvsWifiNetwork, arg.data(), arg.size()) == arg.size();
     Serial.printf("ui: wifi network set=%d bytes=%u\n", ok ? 1 : 0, static_cast<unsigned>(arg.size()));
+    wifiService.load();
   } else if (verb == "password") {
     const bool good = arg.size() <= kWifiPasswordMax;
     bool ok = false;
     if (good) ok = arg.empty() ? (nvs.remove(kNvsWifiPassword), true)
                                : nvs.putBytes(kNvsWifiPassword, arg.data(), arg.size()) == arg.size();
     Serial.printf("ui: wifi password set=%d\n", ok ? 1 : 0);
+    wifiService.load();
   } else if (verb == "clear" && arg.empty()) {
     nvs.remove(kNvsWifiNetwork);
     nvs.remove(kNvsWifiPassword);
     Serial.printf("ui: wifi cleared\n");
+    wifiService.load();
   } else if (verb == "status" && arg.empty()) {
     const net::Credentials c = wifiCredentials();
     Serial.printf("ui: wifi status network=%s password=%s radio=%s\n", c.set() ? "set" : "unset",
@@ -1035,6 +1074,12 @@ void syncCommand(std::string_view rest) {
   const uint32_t storeId = storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0;
   if (storeId == 0) {
     Serial.printf("ui: sync failed step=0 reason=no_store\n");
+    return;
+  }
+  if (wifiService.busy()) {
+    // Preferences > Wi-Fi is scanning or joining: one user of the radio at
+    // a time.
+    Serial.printf("ui: sync failed step=0 reason=radio_busy\n");
     return;
   }
   app->beforeSync();
@@ -1564,6 +1609,11 @@ void setup() {
   logHeap("boot");
   if (resumed) cardCopy.woke();
   startCardWorker(cardCopy);
+  // Preferences > Wi-Fi: the network kept in NVS, and its radio work on a
+  // task of its own.
+  wifiService.load();
+  app->setWifi(&wifiService);
+  startWifiWorker(wifiService);
 
   Serial.printf("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
                 BoardConfig::ACTIVE.name, static_cast<unsigned>(BoardConfig::ACTIVE.displayController),
@@ -1761,6 +1811,12 @@ void loop() {
   cardCopy.service();
   backups.service();
   pollCardWorker(cardCopy);
+  // Preferences > Wi-Fi: a scan or a join finished, or the next began.
+  pollWifiWorker(wifiService);
+  if (wifiService.service(millis())) {
+    const ui::Refresh r = app->wifiChanged();
+    if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+  }
   readCommands();
 
   // The light follows Preferences at once: a choice in Light, the Light

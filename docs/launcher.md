@@ -146,7 +146,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   capitals). Layout's label ends where the other panels' labels do, since
   "Alphabetical" does not fit after the long label below it. Under
   Personal on the index. Each panel keeps its own number in the sleep
-  record (Storage 3, Keyboard 4), whatever order the index lists them in.
+  record (Storage 3, Keyboard 4, Wi-Fi 6), whatever order the index lists them in.
+- **Preferences > Wi-Fi.** The switch, the network, the networks in range,
+  and the password typed on the keyboard; the radio's work runs on a
+  worker. Under Device on the index. See [wifi.md](wifi.md).
 - **Settings persist** in NVS on the device (namespace `organizer`, one
   39-byte record with a CRC, format 7). Older records still load (see
   [Saved settings from v0.1](#saved-settings-from-v01)). In the simulator
@@ -170,7 +173,7 @@ the right of the title row.
   right edge, and under it the section's panels by name, alphabetical,
   filling each line left to right: two to a line upright, three turned.
   No icons and no descriptions ("I don't think we need icons at this
-  level"). Today's sections are Device (General, Light, Storage) and
+  level"). Today's sections are Device (General, Light, Storage, Wi-Fi) and
   Personal (Buttons, Keyboard, Text); a section with no panels is not
   shown.
 - **Layout** (`src/ui/prefs_index.h`). Headings in Bold, names in Standard
@@ -206,8 +209,8 @@ the right of the title row.
   index. The Buttons and Text panels' Default moved beside it. The panel
   shows through a window that ends 8 px above Done.
 - **The Panel menu** stays, as a shortcut from the index or any panel. It
-  lists the panels in the index's order: General, Light, Storage, Buttons,
-  Keyboard, Text.
+  lists the panels in the index's order: General, Light, Storage, Wi-Fi,
+  Buttons, Keyboard, Text.
 - **Adding a panel or a section** is a row in `kPrefsEntries` or
   `kPrefsSections` in `src/ui/app.cpp`, with the panel's number. The
   index, the Panel menu and the panel's title come from that table.

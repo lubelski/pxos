@@ -1,0 +1,98 @@
+# Preferences > Wi-Fi (docs/wifi.md), upright, over the simulator's model
+# radio (sim/wifi_model.cpp): placeholder networks only. Off at first, then
+# On, which scans: "Scanning…" for the scan's 2.4 s, then the networks in
+# range, strongest first, with their bars and locks. A wrong password,
+# then the right one, typed on the keyboard, and a network that does not
+# announce its name, by Other…. The password and the networks' names never
+# reach the log (sim_test.sh counts). Run by x4sim with --flash-dir and
+# --keep-nvs, before ui-wifi-prefs-2.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:57,247
+0:WAIT:^ui: shown screen=prefs:index
+200:TAP:300,159
+0:WAIT:^ui: prefs panel=wifi from=index
+0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
+0:SHOT:wifi-off.png
+# Wi-Fi: its list opens with Off over the row, On below it.
+700:TAP:260,108
+0:WAIT:^ui: popup open kind=wifi_on control=0
+700:TAP:260,171
+0:WAIT:^ui: wifi enabled=1
+0:WAIT:^ui: wifi scan start
+0:WAIT:^ui: shown screen=prefs:wifi .*overlay=none 
+0:SHOT:wifi-scanning.png
+0:WAIT:^ui: wifi scan done ok=1 networks=3 
+0:WAIT:^ui: wifi changed
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:wifi-networks.png
+# Placeholder Net, the first line: it asks for its password.
+700:TAP:240,420
+0:WAIT:^ui: wifi tap network=0 secured=1
+0:WAIT:^ui: dialog open name=wifi_password
+0:WAIT:^ui: shown screen=prefs:wifi .*overlay=wifi_text 
+0:SHOT:wifi-password-empty.png
+300:TAP:99,556
+600:TAP:122,494
+900:TAP:193,618
+1200:TAP:169,494
+1500:TAP:122,494
+1800:TAP:146,618
+2300:SHOT:wifi-password-typed.png
+# Join.
+3000:TAP:86,404
+0:WAIT:^ui: dialog ok name=wifi_password
+0:WAIT:^ui: wifi join start secured=1
+0:WAIT:^ui: wifi join done ok=0 reason=refused disconnect_reason=15
+0:WAIT:^ui: wifi changed
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:wifi-wrong-password.png
+# Again, with the right one.
+700:TAP:240,420
+0:WAIT:^ui: dialog open name=wifi_password
+300:TAP:99,556
+600:TAP:122,494
+900:TAP:193,618
+1200:TAP:169,494
+1500:TAP:122,494
+1800:TAP:216,494
+2300:SHOT:wifi-password-right.png
+3000:TAP:86,404
+0:WAIT:^ui: wifi join start secured=1
+0:SHOT:wifi-joining.png
+0:WAIT:^ui: wifi join done ok=1 
+0:WAIT:^ui: wifi changed
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:wifi-joined.png
+# Other…: Back Office, which a scan does not list.
+700:TAP:222,336
+0:WAIT:^ui: dialog open name=wifi_name
+0:WAIT:^ui: shown .*overlay=wifi_text 
+300:TAP:41,618
+600:TAP:287,618
+900:TAP:52,556
+1200:TAP:193,618
+1500:TAP:381,556
+1800:TAP:217,680
+2100:TAP:41,618
+2400:TAP:404,494
+2700:TAP:193,556
+3000:TAP:193,556
+3300:TAP:357,494
+3600:TAP:193,618
+3900:TAP:122,494
+4400:SHOT:wifi-other-name.png
+5100:TAP:86,404
+0:WAIT:^ui: dialog ok name=wifi_name bytes=11
+0:WAIT:^ui: dialog open name=wifi_password
+300:TAP:404,494
+600:TAP:193,556
+900:TAP:193,556
+1200:TAP:357,494
+1500:TAP:193,618
+1800:TAP:122,494
+2500:TAP:86,404
+0:WAIT:^ui: wifi join done ok=1 
+0:WAIT:^ui: wifi changed
+0:WAIT:^ui: shown screen=prefs:wifi 
+0:SHOT:wifi-other-joined.png
+0:QUIT
