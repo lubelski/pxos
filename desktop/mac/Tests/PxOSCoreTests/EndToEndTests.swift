@@ -99,7 +99,7 @@ import Testing
         try "pxos store\nid: 0a0a0a0a\n".write(to: other.appendingPathComponent("store/store.txt"),
                                                atomically: true, encoding: .utf8)
         let refused = try await runSimulator(flash: other, commands: sync)
-        #expect(refused.contains("ui: sync failed step=1 reason=error"))
+        #expect(refused.contains("ui: sync failed step=1 reason=other_device"))
         try await Task.sleep(for: .milliseconds(300))
         #expect(model.refusedAnother)
         #expect(try store.memos().count == memos, "nothing changed")

@@ -59,4 +59,29 @@ uint32_t radioLastMs();
 void radioOff();
 bool radioIsOn();
 
+// Called every few milliseconds while the radio waits on the main loop (a
+// join, the lookup of a Mac, a connection, a read): the Sync app reads its
+// Stop button there, so a tap is seen while a session waits. True ends the
+// wait as a failure ("stopped"). Null: nothing is called.
+using WaitHook = bool (*)();
+void setWaitHook(WaitHook hook);
+// True when the hook says stop (and the hook was set).
+bool waitStopped();
+
+// PxOS Sync on a Mac, found on the network joined (DNS-SD over mDNS, the
+// service kSyncService): its name as the Mac shows it ("Placeholder Mac"),
+// the address to connect to, and the port.
+constexpr const char* kSyncService = "_pxos-sync";
+constexpr const char* kSyncProto = "_tcp";
+constexpr uint32_t kFindMacsMs = 3000;  // how long the lookup listens for answers
+struct FoundMac {
+  std::string name;
+  std::string host;  // a numeric IPv4 address
+  uint16_t port = 0;
+};
+// With the radio joined: every Mac that answers within kFindMacsMs, each
+// once, in the order they answered. `ok` false when the lookup could not
+// run; `stopped` true when the wait hook ended it.
+std::vector<FoundMac> findMacs(bool& ok, bool& stopped);
+
 }  // namespace net

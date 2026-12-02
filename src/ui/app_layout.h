@@ -65,6 +65,8 @@ extern const AppPrefsSpec kTimerState;
 // Where Fonts was left (app_fonts.cpp), "as-fonts": the family, the style,
 // the view, its page, and the glyph view's character.
 extern const AppPrefsSpec kFontsState;
+// The Sync app's last sync and its log (app_sync.cpp), "as-sync".
+extern const AppPrefsSpec kSyncState;
 // Fonts' styles, as its style picker lists them: the four text styles,
 // then the two sizes of display digits.
 inline constexpr int kFontsStyleCount = 6;

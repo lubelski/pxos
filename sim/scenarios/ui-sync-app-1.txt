@@ -1,0 +1,27 @@
+# The Sync app (docs/sync-app.md), upright: never synced, then a session
+# with PxOS Sync's model Mac (--mac, the desktop that run_sync_app.py
+# starts), each step on screen as it happens, and how it went. Run by
+# sync-tests/run_sync_app.py, before ui-sync-app-2 on the same flash.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1
+200:SERIAL:wifi password secret
+0:WAIT:^ui: wifi password set=1
+200:TAP:171,247
+0:WAIT:^ui: sync app open
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:sync-never.png
+700:TAP:240,128
+0:WAIT:^ui: sync app press
+0:WAIT:^ui: sync app step n=1$
+0:SHOT:sync-joining.png
+0:WAIT:^ui: sync app step n=2$
+0:SHOT:sync-looking.png
+0:WAIT:^ui: sync app step n=4$
+0:SHOT:sync-sending.png
+0:WAIT:^ui: sync app step n=6$
+0:SHOT:sync-finishing.png
+0:WAIT:^ui: sync app outcome=done 
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:sync-done.png
+0:QUIT

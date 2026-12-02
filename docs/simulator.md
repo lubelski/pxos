@@ -86,10 +86,19 @@ outside its folder, 5 when it formatted a data partition that was not
 blank, 6 at `QUIT` when the firmware left the radio on.
 
 `--wifi joins` (the default) or `--wifi no-network` sets the radio's
-model for sync ([sync.md](sync.md#over-wi-fi)): a join that works with
-made-up times and a -55 dBm signal, whatever the credentials, or one that
-finds nothing and times out after 20 s of virtual time. The sync link
-itself is a real TCP socket on this computer (`sim/sync_link.cpp`).
+model ([wifi.md](wifi.md), [sync.md](sync.md#over-wi-fi)): placeholder
+networks in range, each with its password (a join with no network named
+works, for the sync tests), or none, and a join that times out after 20 s
+of virtual time. `--mac NAME=HOST:PORT`, repeated, names the Macs the
+Sync app's lookup finds ([sync-app.md](sync-app.md)); none by default. The
+sync link itself is a real TCP socket on this computer
+(`sim/sync_link.cpp`). The model's waits pass in 20 ms ticks while the
+Sync app's wait hook is set, so a tap meanwhile is read.
+
+Script steps that are due run before each `loop()` and also inside the
+firmware's `InputManager::update()`, so a scenario can WAIT, SHOT and TAP
+while one long `loop()` runs, as the Sync app's session does. At the top
+of `loop()` nothing new is due, so other scenarios run as before.
 
 Firmware log lines go to stdout exactly as the device prints them. The
 simulator's own lines (`sim: ...`) go to stderr.

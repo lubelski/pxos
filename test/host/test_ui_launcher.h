@@ -29,10 +29,10 @@ uint32_t launcherState(const App& app) {
   return p.get(p.find("launcher", AppPrefsKind::Unsaved), 0);
 }
 
-// App > Category…, upright with the keyboard closed. Seven apps: the dialog
-// from y 86 to 694, rows' text from 154, 64 px apart. A long list: eight
-// rows from y 90, the dialog from 22. OK and Cancel at 614 either way.
-constexpr int appCatRowTop(int k, bool longList) { return (longList ? 90 : 154) + 64 * k; }
+// App > Category…, upright with the keyboard closed. Eight apps (since
+// Sync, 2026-12-01) fill the dialog as a long list's page does: rows' text
+// from y 90, 64 px apart, the dialog from 22. OK and Cancel at 614.
+constexpr int appCatRowTop(int k, bool) { return 90 + 64 * k; }
 constexpr Point appCatRowAt(int k, bool longList = false) { return {100, appCatRowTop(k, longList) + 15}; }
 constexpr Point kAppCatOk = {94, 614 + 28}, kAppCatCancel = {250, 614 + 28};
 // The scroll bar's arrows, inside the dialog's right edge (a long list).
@@ -76,7 +76,7 @@ void test_launcher_categories() {
   r.tap(240, 650);  // outside: closed
   // Each category's apps, A to Z, from the grid's top left.
   const char* const names[3] = {"Main", "System", "Utilities"};
-  const char* const shown[3][4] = {{"Memos", "Tasks", nullptr, nullptr}, {"Prefs", nullptr, nullptr, nullptr},
+  const char* const shown[3][4] = {{"Memos", "Sync", "Tasks", nullptr}, {"Prefs", nullptr, nullptr, nullptr},
                                    {"Calc", "Clock", "Fonts", "Timer"}};
   for (int c = 0; c < 3; ++c) {
     const char* from = c == 0 ? "All" : names[c - 1];
@@ -234,16 +234,16 @@ void test_app_category_dialog() {
   // Showing Main: Memos and Tasks.
   chooseLauncherCategory(r, "All", 0, 1);
   openAppCategory(r);
-  CHECK(logged("ui: dialog open name=app_category apps=7 rows=7 pages=1"));
+  CHECK(logged("ui: dialog open name=app_category apps=8 rows=8 pages=1"));
   renderBoth(a, r.t, "app-category");
   // Timer's picker: Main, System, Utilities, Unfiled, Edit Categories….
-  CHECK(r.tap(appCatRowAt(6).x, appCatRowAt(6).y) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=app_category control=6"));
+  CHECK(r.tap(appCatRowAt(7).x, appCatRowAt(7).y) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=app_category control=7"));
   renderBoth(a, r.t, "app-category-picker");
-  const Point mainItem = appCatItem(6, false, 2, 0);
+  const Point mainItem = appCatItem(7, false, 2, 0);
   CHECK(r.tap(mainItem.x, mainItem.y) == Refresh::Fast);
   CHECK(over(r, "app_category"));
-  CHECK(logged("ui: app category row=6 category=\"Main\""));
+  CHECK(logged("ui: app category row=7 category=\"Main\""));
   // Nothing applied before OK.
   CHECK(a.categories().memberOf(kCatLauncher, "timer") != main);
   // Cancel drops it.
@@ -252,7 +252,7 @@ void test_app_category_dialog() {
   CHECK(a.categories().memberOf(kCatLauncher, "timer") != main);
   // Again, and OK: Main holds Timer too, and the launcher stays on Main.
   openAppCategory(r);
-  r.tap(appCatRowAt(6).x, appCatRowAt(6).y);
+  r.tap(appCatRowAt(7).x, appCatRowAt(7).y);
   r.tap(mainItem.x, mainItem.y);
   CHECK(r.tap(kAppCatOk.x, kAppCatOk.y) != Refresh::None);
   CHECK(logged("ui: dialog ok name=app_category changed=1 stored=1"));
@@ -271,7 +271,7 @@ void test_app_category_dialog() {
     CHECK(over(t, "menu"));
     tapSeen(t, 80, 54 + 6 + 30);
     CHECK(over(t, "app_category"));
-    CHECK(logged("ui: dialog open name=app_category apps=7 rows=5 pages=2"));
+    CHECK(logged("ui: dialog open name=app_category apps=8 rows=5 pages=2"));
     renderBoth(t.app, t.t, "turned-app-category");
   }
 
@@ -372,6 +372,7 @@ void test_menu_items_all_work() {
       {"calc", {{"Options", {"Recent Calculations…", "About"}}}},
       {"clock", {{"Options", {"Set Time…", "Set Date…", "About"}}}},
       {"timer", {{"Options", {"About"}}}},
+      {"sync", {{"Options", {"Forget This Mac", "About"}}}},
       {"fonts", {{"Options", {"Test Card", "About"}}}},
       {"prefs", {{"Panel", {"General", "Light", "Storage", "Wi-Fi", "Buttons", "Keyboard", "Text"}}}},
   };
@@ -383,10 +384,11 @@ void test_menu_items_all_work() {
         const std::string n = c.name;
         if (n == "memos" || n == "memo") r.tap(kCell(3), kRow(0));
         if (n == "prefs") r.tap(kCell(0), kRow(1));
-        if (n == "tasks") r.tap(kCell(1), kRow(1));
+        if (n == "tasks") r.tap(kCell(2), kRow(1));
+        if (n == "sync") r.tap(kCell(1), kRow(1));
         if (n == "calc") r.tap(kCell(0), kRow(0));
         if (n == "clock") r.tap(kCell(1), kRow(0));
-        if (n == "timer") r.tap(kCell(2), kRow(1));
+        if (n == "timer") r.tap(kCell(3), kRow(1));
         if (n == "fonts") r.tap(kCell(2), kRow(0));
         r.after();
         if (n == "memo") r.tap(200, 94);

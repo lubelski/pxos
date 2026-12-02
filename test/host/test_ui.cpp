@@ -19,6 +19,7 @@
 #include "../../src/store/collection.h"
 #include "../../src/store/files.h"
 #include "../../src/ui/app.h"
+#include "../../src/ui/text_fit.h"
 #include "../../src/ui/fonts.h"
 #include "fake_card.h"
 #include "portrait_png.h"
@@ -883,8 +884,8 @@ void test_launcher_paging_and_open() {
   CHECK(r.tap(kBarUp, kBarY) == Refresh::None);
   CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
   // An empty cell opens nothing.
-  CHECK(r.tap(kCell(3), kRow(1)) == Refresh::None);
   CHECK(r.tap(kCell(0), kRow(2)) == Refresh::None);
+  CHECK(r.tap(kCell(3), kRow(2)) == Refresh::None);
 
   // Tapping Memos: one fast refresh with the cell inverted, then the app.
   CHECK(r.tap(kCell(3), kRow(0)) == Refresh::Fast);
@@ -901,10 +902,10 @@ void test_launcher_paging_and_open() {
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.at("screen=launcher page=1/1 overlay=none"));
 
-  // Every app opens, and only the seven are there.
-  CHECK(kAppCount == 7 && organizerLauncherApps().size() == 7);
-  const char* const kScreens[7] = {"screen=calc",        "screen=clock", "screen=fonts:characters", "screen=memos",
-                                   "screen=prefs:index", "screen=tasks", "screen=timer"};
+  // Every app opens, and only the eight are there.
+  CHECK(kAppCount == 8 && organizerLauncherApps().size() == 8);
+  const char* const kScreens[8] = {"screen=calc",        "screen=clock",     "screen=fonts:characters", "screen=memos",
+                                   "screen=prefs:index", "screen=sync:idle", "screen=tasks",            "screen=timer"};
   for (int i = 0; i < kAppCount; ++i) {
     Rig q;
     CHECK(q.tap(kCell(i % 4), kRow(i / 4)) == Refresh::Fast);
@@ -5471,6 +5472,111 @@ class FakeWifi : public Wifi {
   std::string joinedName, joinedPassword;
 };
 
+// The Sync app (app_sync.cpp, docs/sync-app.md): the button asks main.cpp
+// for a session, the steps and the end are drawn as main.cpp reports them,
+// Stop is read during a session and every other tap ignored, the Macs to
+// choose from, the way to Preferences > Wi-Fi, Forget This Mac, and the
+// last sync and the log kept (as-sync) across a restart.
+void test_sync_app() {
+  constexpr Point kSyncIcon = {171, 247}, kSyncButton = {240, 128}, kWifiButton = {91, 676};
+  Rig r;
+  r.tap(kSyncIcon.x, kSyncIcon.y);
+  r.after();
+  CHECK(r.at("screen=sync:idle page=1/1 overlay=none"));
+  renderBoth(r.app, r.t, "sync-never");
+  std::string mac = "x";
+  CHECK(!r.app.takeSyncRequest(mac));
+  CHECK(r.tap(kSyncButton.x, kSyncButton.y) == Refresh::None);
+  CHECK(r.app.takeSyncRequest(mac) && mac.empty());
+  CHECK(!r.app.takeSyncRequest(mac));  // taken once
+  // A session: its steps as main.cpp reports them.
+  CHECK(r.app.syncBegan(r.t) == Refresh::Fast);
+  CHECK(r.at("screen=sync:session"));
+  r.app.syncStep("Joining Placeholder Net…", "");
+  r.app.syncStep("Looking for a Mac…", "Joined Placeholder Net");
+  CHECK(r.app.syncStep("Connecting…", "Found Placeholder Mac") == Refresh::Fast);
+  renderBoth(r.app, r.t, "sync-session");
+  // Anything but Stop is ignored, and says so; Stop reads Stopping….
+  logLines.clear();
+  CHECK(!r.app.syncTapDuringSession(240, 600));
+  CHECK(logged("ui: tap ignored reason=syncing x=240 y=600"));
+  CHECK(r.app.syncTapDuringSession(kSyncButton.x, kSyncButton.y) && r.app.syncStopping());
+  CHECK(!r.app.syncTapDuringSession(kSyncButton.x, kSyncButton.y));  // once
+  renderBoth(r.app, r.t, "sync-stopping");
+  SyncEnd e;
+  e.outcome = SyncOutcome::Stopped;
+  CHECK(r.app.syncEnded(e, r.t) == Refresh::Fast);
+  CHECK(!r.app.syncRunning() && !r.app.syncStopping() && r.at("screen=sync:idle"));
+  // Done: the Mac named and kept on screen, the last sync, the log.
+  r.app.syncBegan(r.t);
+  e = {};
+  e.outcome = SyncOutcome::Done;
+  e.mac = "Placeholder Mac";
+  e.sent = 9;
+  r.app.syncEnded(e, r.t);
+  CHECK(logged("ui: sync app end outcome=done sent=9 received=0 macs=0"));
+  renderBoth(r.app, r.t, "sync-done");
+  // Every end has its sentence, in three lines at most however it is held.
+  for (int o = 0; o < kSyncOutcomeCount; ++o) {
+    SyncEnd x;
+    x.outcome = static_cast<SyncOutcome>(o);
+    x.network = "Placeholder Net";
+    x.mac = "Placeholder Mac";
+    x.joinReason = "refused";
+    x.macs = 2;
+    const std::string words = syncSentence(x);
+    CHECK(!words.empty() && words.find("…") == std::string::npos);
+    CHECK(wrapLines(fonts::kStandard, words, 448, 4).size() <= 3);
+    CHECK(wrapLines(fonts::kStandard, words, 348, 4).size() <= 3);
+    CHECK(std::strlen(syncOutcomeName(x.outcome)) > 0);
+  }
+  // Wi-Fi off: the way to the panel, at the lower left.
+  e = {};
+  e.outcome = SyncOutcome::WifiOff;
+  r.app.syncEnded(e, r.t);
+  renderBoth(r.app, r.t, "sync-wifi-off");
+  CHECK(r.tap(kWifiButton.x, kWifiButton.y) == Refresh::Full);
+  CHECK(r.at("screen=prefs:wifi"));
+  r.key(Key::BottomButton);
+  r.tap(kSyncIcon.x, kSyncIcon.y);
+  r.after();
+  // Several Macs: the list; a tap chooses one, and asks for a session with it.
+  e = {};
+  e.outcome = SyncOutcome::Choose;
+  e.macs = 2;
+  r.app.syncEnded(e, r.t, {"Placeholder Mac", "Spare Mac"});
+  CHECK(r.at("screen=sync:choose"));
+  renderBoth(r.app, r.t, "sync-choose");
+  r.tap(240, 478 + 48 + 24);
+  CHECK(r.app.takeSyncRequest(mac) && mac == "Spare Mac");
+  // Options > Forget This Mac.
+  r.tap(kBarMenu, kBarY);
+  CHECK(logged("ui: menu open title=Options"));
+  r.tap(100, 54 + 6 + 30);
+  CHECK(logged("ui: menu item=\"Forget This Mac\""));
+  CHECK(r.app.takeForgetMac() && !r.app.takeForgetMac());
+  // Kept across a restart: the last sync and the log.
+  Rig b;
+  b.app.setAppPrefs(r.app.appPrefs());
+  b.tap(kSyncIcon.x, kSyncIcon.y);
+  b.after();
+  CHECK(logged("ui: sync app open mac=none last="));
+  CHECK(!logged("ui: sync app open mac=none last=0"));
+  renderBoth(b.app, b.t, "sync-after-restart");
+  // Turned: the steps and the log beside the button.
+  Rig t(heldAs(Orientation::RightEdgeUp));
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 5 * 115 + 57, 56 + 60);
+  t.tap(icon.x, icon.y);
+  t.after();
+  CHECK(t.at("screen=sync:idle"));
+  t.app.syncBegan(t.t);
+  t.app.syncStep("Joining Placeholder Net…", "");
+  t.app.syncStep("Sending changes…", "Joined Placeholder Net");
+  renderBoth(t.app, t.t, "turned-sync-session");
+  const Point stop = screenToPortrait(Orientation::RightEdgeUp, 190, 122);
+  CHECK(t.app.syncTapDuringSession(stop.x, stop.y));
+}
+
 void test_wifi_panel() {
   Rig r;
   FakeWifi w;
@@ -5781,10 +5887,11 @@ void test_app_prefs() {
 
   // The organizer's own list: Memos' preferences, then Memos' and
   // Preferences' state, then Tasks' preferences and state, then Calc's,
-  // Timer's, the launcher's and Fonts' state. No app's lines can be taken for a device setting's, or the
-  // other way round.
+  // Timer's, the launcher's, Fonts' and Sync's state. No app's lines can be taken for a device setting's, or
+  // the other way round.
   const AppPrefs org = organizerAppPrefs();
-  CHECK(org.apps() == 9 && org.find("memos") == 0);
+  CHECK(org.apps() == 10 && org.find("memos") == 0);
+  CHECK(org.find("sync", AppPrefsKind::Unsaved) == 9 && appPrefsKey(org.spec(9)) == "as-sync");
   CHECK(org.find("fonts", AppPrefsKind::Unsaved) == 8 && appPrefsKey(org.spec(8)) == "as-fonts");
   CHECK(org.find("launcher", AppPrefsKind::Unsaved) == 7 && appPrefsKey(org.spec(7)) == "as-launcher");
   CHECK(org.find("timer", AppPrefsKind::Unsaved) == 6 && appPrefsKey(org.spec(6)) == "as-timer");
@@ -5969,7 +6076,7 @@ void test_options_menus() {
   CHECK(m.tap(kPrefsCancel.x, kPrefsCancel.y) == Refresh::Fast);
   // Timer has no preferences of its own: its Options holds About only.
   Rig p;
-  p.tap(kCell(2), kRow(1));  // Timer
+  p.tap(kCell(3), kRow(1));  // Timer
   p.after();
   CHECK(p.at("screen=timer"));
   p.tap(kBarMenu, kBarY);
@@ -7046,6 +7153,7 @@ int main(int argc, char** argv) {
   test_low_battery();
   test_light();
   test_wifi_panel();
+  test_sync_app();
   test_app_prefs();
   test_memo_sort();
   test_memos_preferences();

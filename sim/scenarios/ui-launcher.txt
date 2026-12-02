@@ -37,7 +37,7 @@
 # Home on the launcher steps to the next category, a fast refresh each,
 # and keeps it (as-launcher, and sim_test.sh counts the writes).
 1700:HOME
-0:WAIT:^ui: launcher category="Main" apps=2 why=home
+0:WAIT:^ui: launcher category="Main" apps=3 why=home
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" refresh=fast n=8
 0:SHOT:launcher-Main.png
 1700:HOME
@@ -47,7 +47,7 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Utilities" refresh=fast n=10
 0:SHOT:launcher-Utilities.png
 1700:HOME
-0:WAIT:^ui: launcher category="All" apps=7 why=home
+0:WAIT:^ui: launcher category="All" apps=8 why=home
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=11
 # The picker at the title row's right: All, Main, System, Utilities,
 # Unfiled, Edit Categories..., then Main.
@@ -56,22 +56,22 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=popup refresh=fast n=12
 0:SHOT:launcher-picker.png
 700:TAP:323,100
-0:WAIT:^ui: launcher category="Main" apps=2 why=picker
+0:WAIT:^ui: launcher category="Main" apps=3 why=picker
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" refresh=fast n=13
 # App > Category...: the menu's App, its one item.
 1700:TAP:48,760
 0:WAIT:^ui: menu open title=App
 700:TAP:80,90
 0:WAIT:^ui: menu item="Category…"
-0:WAIT:^ui: dialog open name=app_category apps=7 rows=7 pages=1
+0:WAIT:^ui: dialog open name=app_category apps=8 rows=8 pages=1
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_category category="Main" refresh=fast n=15
 0:SHOT:app-category.png
 # Timer's picker, then Main, then OK: the launcher stays on Main, which
 # now holds Timer too.
 700:TAP:100,553
-0:WAIT:^ui: popup open kind=app_category control=6
+0:WAIT:^ui: popup open kind=app_category control=7
 700:TAP:323,433
-0:WAIT:^ui: app category row=6 category="Main"
+0:WAIT:^ui: app category row=7 category="Main"
 700:TAP:94,642
 0:WAIT:^ui: category member app=launcher member=timer number=1
 0:WAIT:^ui: dialog ok name=app_category changed=1 stored=1

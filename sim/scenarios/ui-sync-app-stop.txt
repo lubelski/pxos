@@ -1,0 +1,19 @@
+# The Sync app: Stop pressed while it looks for the Mac. The session ends
+# there, and says nothing is lost. Run by sync-tests/run_sync_app.py.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1
+200:SERIAL:wifi password secret
+0:WAIT:^ui: wifi password set=1
+200:TAP:171,247
+0:WAIT:^ui: sync app open
+0:WAIT:^ui: shown screen=sync:
+700:TAP:240,128
+0:WAIT:^ui: sync app press
+0:WAIT:^ui: sync app step n=2$
+300:TAP:240,128
+0:WAIT:^ui: sync app stop
+0:WAIT:^ui: sync app outcome=stopped 
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:sync-stopped.png
+0:QUIT

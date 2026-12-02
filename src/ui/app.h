@@ -51,6 +51,7 @@
 #include "tasks.h"
 #include "text.h"
 #include "timer.h"
+#include "sync_app.h"
 #include "wifi.h"
 
 namespace ui {
@@ -305,6 +306,30 @@ class App {
   // to the list. A redraw when Memos is on screen, None elsewhere.
   Refresh afterSync();
 
+  // --- The Sync app (app_sync.cpp, docs/sync-app.md) ---
+  // The session runs in main.cpp, on the main loop. The App asks for one
+  // when Sync is pressed, or a Mac is chosen from the list (`mac` is then
+  // its name; else empty), and main.cpp takes the request once.
+  bool takeSyncRequest(std::string& mac);
+  // Options > Forget This Mac was chosen: main.cpp forgets the Mac kept.
+  bool takeForgetMac();
+  // The Mac kept (NVS), shown on the screen; empty when none is.
+  void setSyncMac(const std::string& name) { syncMac_ = name; }
+  // A session began: the button reads Stop, and the steps replace the log.
+  Refresh syncBegan(uint32_t nowMs);
+  // The next step: `doing` becomes the current line ("Looking for a
+  // Mac…"), and the line before it reads `did` ("Joined Placeholder
+  // Net"; empty leaves it). Fast while Sync is on screen.
+  Refresh syncStep(const std::string& doing, const std::string& did);
+  // A tap while a session runs: Stop, which answers true and reads
+  // Stopping…, or anything else, which is ignored (and logged).
+  bool syncTapDuringSession(int x, int y);
+  bool syncStopping() const { return syncStopping_; }
+  bool syncRunning() const { return syncRunning_; }
+  // The session ended: the sentence, the last sync and the log (as-sync).
+  // With Choose, `names` lists the Macs to choose from.
+  Refresh syncEnded(const SyncEnd& e, uint32_t nowMs, const std::vector<std::string>& names = {});
+
   // --- Sleep (docs/power.md) ---
   // The organizer's clock, in ms since 2000-01-01.
   int64_t clockMs(uint32_t nowMs) const;
@@ -340,7 +365,7 @@ class App {
   // holding it restores to the launcher.
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
-    Timer = 10, Fonts = 11,
+    Timer = 10, Fonts = 11, Sync = 12,
   };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
@@ -1165,6 +1190,44 @@ class App {
   int fontsPage_ = 0;
   uint32_t fontsGlyph_ = 'A';  // the glyph view's character, by its code point
   int fontsState_ = -1;
+
+  // --- The Sync app (app_sync.cpp) ---
+  // Where things are, upright and turned (the steps and the log beside
+  // the button then).
+  struct SyncLayout {
+    int dx = 0;            // the left column's left edge
+    Rect button;           // the big Sync button
+    int labelRight = 0;    // Mac:, Last sync:, Memos:
+    int rowTop[3] = {};
+    int statusX = 0, statusW = 0, statusTop = 0, statusLineH = 32;
+    int listX = 0, listW = 0, headingTop = 0, ruleY = 0, listTop = 0;
+    int logTextX = 112;    // a log line's words, after its time
+    int stepH = 30, choiceH = 48;
+    Rect wifi;             // Wi-Fi…, lower left, only with an end that needs it
+  };
+  SyncLayout syncLayout() const;
+  Refresh openSync();
+  Refresh tapSync(int x, int y);
+  void drawSync(Surface& s) const;
+  void saveSyncState();
+  void loadSyncState();
+  std::string syncStatusText() const;
+  static constexpr int kSyncLogLines = 3;
+  struct SyncLogEntry {
+    uint32_t when = 0;  // the organizer's clock, in seconds since 2000
+    SyncOutcome outcome = SyncOutcome::None;
+    int sent = 0, received = 0;
+  };
+  std::string syncMac_;
+  bool syncRequest_ = false, syncForgetMac_ = false;
+  std::string syncRequestMac_;
+  bool syncRunning_ = false, syncStopping_ = false;
+  std::vector<std::string> syncSteps_;  // this session's: the last is current
+  std::vector<std::string> syncChoices_;  // the Macs to choose from
+  SyncEnd syncEnd_;                       // how the last session here ended
+  SyncLogEntry syncLast_;                 // the last that synced
+  SyncLogEntry syncLog_[kSyncLogLines];   // the latest first
+  int syncState_ = -1;
 
   // --- Preferences > Wi-Fi (app_wifi.cpp) ---
   enum class WifiDialog : uint8_t { Password, Name };

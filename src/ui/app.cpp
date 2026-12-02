@@ -100,7 +100,7 @@ const std::vector<LauncherApp> kLauncherApps = [] {
 const std::vector<std::string> kLauncherSeeds = {"Main", "System", "Utilities"};
 const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
     {"calc", "Utilities"}, {"clock", "Utilities"}, {"fonts", "Utilities"}, {"memos", "Main"},
-    {"prefs", "System"},   {"tasks", "Main"},      {"timer", "Utilities"},
+    {"prefs", "System"},   {"sync", "Main"},       {"tasks", "Main"},      {"timer", "Utilities"},
 };
 
 // The apps with preferences of their own (app_prefs.h), then the apps'
@@ -108,7 +108,8 @@ const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
 // New apps go at the end, so an app's place (its bit in
 // takeAppPrefsChanged()) stays the same.
 const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
-                                              &kCalcState, &kTimerState, &kLauncherState, &kFontsState};
+                                              &kCalcState, &kTimerState, &kLauncherState, &kFontsState,
+                                              &kSyncState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -279,6 +280,10 @@ constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 1}};
 // Fonts (docs/fonts-app.md): the test card of round 2's questions.
 constexpr const char* kFontsOptions[] = {"Test Card", "About"};
 constexpr chrome::Menu kFontsMenus[] = {{"Options", kFontsOptions, 2}};
+// Sync (docs/sync-app.md): the Mac kept can be forgotten, so the next sync
+// finds one again (and asks, when several answer).
+constexpr const char* kSyncOptions[] = {"Forget This Mac", "About"};
+constexpr chrome::Menu kSyncMenus[] = {{"Options", kSyncOptions, 2}};
 
 // Popup choices.
 constexpr const char* kOffOn[] = {"Off", "On"};
@@ -555,6 +560,7 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   timerState_ = appPrefs_.find(kTimerState.app, AppPrefsKind::Unsaved);
   launcherState_ = appPrefs_.find(kLauncherState.app, AppPrefsKind::Unsaved);
   fontsState_ = appPrefs_.find(kFontsState.app, AppPrefsKind::Unsaved);
+  syncState_ = appPrefs_.find(kSyncState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   launcherApps_ = &kLauncherApps;
   // Categories first: the collections' card forms name each record's
@@ -671,6 +677,7 @@ void App::setAppPrefs(const AppPrefs& p) {
   appPrefsChanged_ = 0;
   // The timer runs wherever the person is: it is taken up at once.
   loadTimerState();
+  loadSyncState();
   // The category the launcher showed.
   loadLauncherState();
 }
@@ -953,6 +960,11 @@ void App::describe(char* out, size_t len) const {
       std::snprintf(screen, sizeof(screen), "fonts:%s", kViews[static_cast<int>(fontsView_)]);
       break;
     }
+    case Screen::Sync: {
+      std::snprintf(screen, sizeof(screen), "sync:%s",
+                    syncRunning_ ? "session" : !syncChoices_.empty() ? "choose" : "idle");
+      break;
+    }
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
@@ -1187,6 +1199,8 @@ const char* App::screenTitle() const {
       return "Timer";
     case Screen::Fonts:
       return "Fonts";
+    case Screen::Sync:
+      return "Sync";
   }
   return "";
 }
@@ -1226,6 +1240,9 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Fonts:
       count = 1;
       return kFontsMenus;
+    case Screen::Sync:
+      count = 1;
+      return kSyncMenus;
   }
   count = 0;
   return nullptr;
@@ -1379,6 +1396,8 @@ Refresh App::openApp(AppId id) {
       return openTimer();
     case AppId::Fonts:
       return openFonts();
+    case AppId::Sync:
+      return openSync();
     case AppId::Prefs:
       // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
@@ -1603,6 +1622,10 @@ Refresh App::menuItem(int menu, int item) {
     openSetTime("menu");
   } else if (std::strcmp(name, "Set Date…") == 0) {
     openSetDate("menu");
+  } else if (std::strcmp(name, "Forget This Mac") == 0) {
+    syncForgetMac_ = true;
+    syncMac_.clear();
+    syncChoices_.clear();
   } else if (std::strcmp(name, "Test Card") == 0) {
     fontsShowView(FontsView::Card, "menu");
   } else if (screen_ == Screen::Prefs && menu == 0) {
@@ -2092,6 +2115,8 @@ Refresh App::tapScreen(int x, int y) {
       return tapTimer(x, y);
     case Screen::Fonts:
       return tapFonts(x, y);
+    case Screen::Sync:
+      return tapSync(x, y);
   }
   return Refresh::None;
 }
@@ -2628,6 +2653,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Fonts:
       drawFonts(s);
       break;
+    case Screen::Sync:
+      drawSync(s);
+      break;
   }
   if (pageCount() > 1 && !inEditor())
     chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w);
@@ -2668,7 +2696,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       chrome::titleValue(s, d.c_str(), sz);
     }
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
-             screen_ != Screen::Timer && screen_ != Screen::Fonts) {
+             screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -4069,6 +4097,9 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
     case Screen::Fonts:
       // Where Fonts was left, saved as it went to sleep (as-fonts).
       openFonts();
+      break;
+    case Screen::Sync:
+      openSync();
       break;
   }
   closesSinceFull_ = 0;

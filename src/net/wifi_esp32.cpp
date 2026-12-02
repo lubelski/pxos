@@ -6,7 +6,9 @@
 // password in its own NVS; the organizer's NVS keys are the only copy.
 
 #include <WiFi.h>
+#include <mdns.h>
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -24,6 +26,7 @@ volatile int lastDisconnect = 0;
 bool on = false;
 bool handlerAdded = false;
 uint32_t lastMs = 0;
+WaitHook waitHook = nullptr;
 
 void onEvent(arduino_event_id_t event, arduino_event_info_t info) {
   switch (event) {
@@ -44,6 +47,10 @@ void onEvent(arduino_event_id_t event, arduino_event_info_t info) {
 }  // namespace
 
 bool radioIsOn() { return on; }
+
+void setWaitHook(WaitHook hook) { waitHook = hook; }
+
+bool waitStopped() { return waitHook && waitHook(); }
 
 void radioOff() {
   WiFi.disconnect(true, false);
@@ -110,6 +117,11 @@ static JoinReport joinNow(const Credentials& c) {
     // A disconnect before joining is the access point saying no; give it a
     // moment in case the driver retries, then stop.
     if (lastDisconnect != 0 && joinedAt == 0 && millis() - t1 > 3000) break;
+    if (waitStopped()) {
+      r.reason = "stopped";
+      radioOff();
+      return r;
+    }
     delay(10);
   }
   if (joinedAt) r.joinedMs = joinedAt - t1;
@@ -123,6 +135,60 @@ static JoinReport joinNow(const Credentials& c) {
   r.rssi = WiFi.RSSI();
   r.ok = true;
   return r;
+}
+
+std::vector<FoundMac> findMacs(bool& ok, bool& stopped) {
+  std::vector<FoundMac> out;
+  ok = false;
+  stopped = false;
+  if (!on || mdns_init() != ESP_OK) return out;
+  // One PTR query for the service, listened to for kFindMacsMs; Bonjour
+  // answers with the SRV, TXT and address records alongside, so one
+  // query is enough. Polled, so the Sync app's Stop is read meanwhile.
+  mdns_search_once_t* search =
+      mdns_query_async_new(nullptr, kSyncService, kSyncProto, MDNS_TYPE_PTR, kFindMacsMs, 8, nullptr);
+  if (!search) {
+    mdns_free();
+    return out;
+  }
+  mdns_result_t* results = nullptr;
+  while (!mdns_query_async_get_results(search, 20, &results, nullptr)) {
+    if (waitStopped()) {
+      stopped = true;
+      break;
+    }
+  }
+  if (!stopped) {
+    ok = true;
+    for (mdns_result_t* r = results; r; r = r->next) {
+      if (!r->instance_name || r->port == 0) continue;
+      std::string host;
+      for (mdns_ip_addr_t* a = r->addr; a && host.empty(); a = a->next) {
+        if (a->addr.type != ESP_IPADDR_TYPE_V4) continue;
+        char b[16];
+        std::snprintf(b, sizeof(b), IPSTR, IP2STR(&a->addr.u_addr.ip4));
+        host = b;
+      }
+      if (host.empty() && r->hostname) {
+        // No address alongside: ask for the host's own.
+        esp_ip4_addr_t a{};
+        if (mdns_query_a(r->hostname, 1000, &a) == ESP_OK) {
+          char b[16];
+          std::snprintf(b, sizeof(b), IPSTR, IP2STR(&a));
+          host = b;
+        }
+      }
+      if (host.empty()) continue;
+      bool seen = false;
+      for (const FoundMac& m : out) seen = seen || m.name == r->instance_name;
+      if (!seen) out.push_back({r->instance_name, host, r->port});
+    }
+  }
+  if (results) mdns_query_results_free(results);
+  // A search is deleted only once it has finished.
+  while (mdns_query_async_delete(search) == ESP_ERR_INVALID_STATE) delay(10);
+  mdns_free();
+  return out;
 }
 
 }  // namespace net
@@ -145,7 +211,7 @@ class WifiLink : public SyncLink {
       if (!client_.connected()) return false;
       const size_t n = client_.write(data, len);
       if (n == 0) {
-        if (millis() - t0 > net::kReadTimeoutMs) return false;
+        if (millis() - t0 > net::kReadTimeoutMs || net::waitStopped()) return false;
         delay(2);
         continue;
       }
@@ -163,7 +229,7 @@ class WifiLink : public SyncLink {
         return n < 0 ? -1 : n;
       }
       if (!client_.connected()) return 0;
-      if (millis() - t0 > net::kReadTimeoutMs) return -1;
+      if (millis() - t0 > net::kReadTimeoutMs || net::waitStopped()) return -1;
       delay(2);
     }
   }

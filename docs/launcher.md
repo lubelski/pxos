@@ -25,7 +25,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: three families of the four styles (Classic, Thin and Mini) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the system font's four styles in use ([fonts.md](fonts.md)). |
 | Shared parts | `src/ui/chrome.h` | Title tab, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
-| Icons | `src/ui/icons.h` | The seven apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
+| Icons | `src/ui/icons.h` | The eight apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
 | The shell | `src/ui/app.h` | Screens, overlays, what each tap and key does, and which refresh it needs. |
 | Settings | `src/ui/settings.h`, `clock.h` | What Preferences stores, its byte format, the controls and their actions, the label style, and the clock. |
 | Build id | `scripts/build_id.sh`, `scripts/pio_build_id.py` | The id the launcher shows, from git at each firmware build. |
@@ -35,15 +35,15 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 
 ## What it does
 
-- **Launcher.** The seven apps, A to Z: Calc, Clock, Fonts, Memos, Prefs,
-  Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
+- **Launcher.** The eight apps, A to Z: Calc, Clock, Fonts, Memos, Prefs,
+  Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
   filed under the launcher's categories
   ([below](#the-launchers-categories)). The title tab shows
   the time, then the battery, then the build id, then the category picker
   ("All"). The battery icon fills in quarters to the level the gauge
   reads, with a lightning bolt after it while charging and a question
   mark in an empty outline when the level is not known
-  ([power.md](power.md#the-battery)). The seven fit one page every way,
+  ([power.md](power.md#the-battery)). The eight fit one page every way,
   with the keyboard open too, so there is no scroll bar; a longer list
   (a later build's) pages as before: Up and Down in the device bar, the
   scroll bar's arrows, and the side buttons (by default) turn a whole
@@ -78,7 +78,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   its own, and it opens that app's dialog (Memos: Font and Sort by, see
   [memos.md](memos.md#preferences); Tasks: seven, see
   [tasks.md](tasks.md#preferences)); Timer, Fonts and Restore's
-  list have none, so their Options menu holds About only, and Calc's
+  list have none, so their Options menu holds About only; Sync's holds
+  Forget This Mac and About, and Calc's
   holds Recent Calculations… and About ([calc.md](calc.md#menus)), and
   Clock's Set Time…, Set Date… and About ([clock.md](clock.md)). Until
   2026-11-30 every app's Options > Preferences opened the Preferences app.
@@ -94,6 +95,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 - **Timer** is a real app: a countdown that runs through sleep and goes
   off wherever the person is, blinking the screen and pulsing the light.
   See [timer.md](timer.md).
+- **Sync** syncs the memos with PxOS Sync on a Mac, after Palm's HotSync:
+  one large button, the Mac found on the network by itself, the steps as
+  they happen, and a sentence for every way a session ends. Filed under
+  Main. See [sync-app.md](sync-app.md).
 - **Fonts** is a viewer of the pixel fonts: every glyph of a font at the
   panel's pixels, one enlarged with its metrics, sample text, and the
   sizes side by side. See [fonts-app.md](fonts-app.md).

@@ -1,0 +1,170 @@
+# Sync, the app
+
+Sync is how a person syncs the device's memos with PxOS Sync on a Mac
+([mac-programs.md](mac-programs.md)): open Sync from the launcher, press the
+large button, and the device joins its Wi-Fi network, finds the Mac by
+itself, runs one session ([sync.md](sync.md)), and turns the radio off.
+Nothing is typed. It follows Palm's HotSync application: one button, the
+computer it syncs with, how the last sync went, a short log.
+
+**The radio and the lookup have not run on the device yet.** The
+simulator models the radio, the networks in range and the Macs that answer
+(`sim/wifi_model.cpp`, `--mac`); the session itself is the one the sync
+tests already run. What to try on the device is at the end.
+
+## The screen
+
+Upright, from the top (turned, the button and its lines on the left and
+the steps or log on the right):
+
+- **The button,** 220 x 120: two arrows chasing round a circle and Sync.
+  While a session runs it reads Stop, with a square, at the same size, so
+  nothing moves (design axiom 3). After Stop it reads Stopping… until the
+  radio's wait in hand returns, within a few tens of ms.
+- **Mac:** the Mac kept (its computer name, as it advertises itself), or
+  "Not found yet". **Last sync:** "Today, 9:41", "Yesterday, 9:41",
+  "29 Nov, 9:41" or Never. **Memos:** how many went each way the last time
+  it synced: "9 sent, 0 received", or "Nothing to sync".
+- **A sentence,** three lines kept whatever it says: what to do first
+  ("Press Sync to sync your memos with PxOS Sync on your Mac."), "Syncing
+  with Placeholder Mac…" while a session runs, or how the last one ended.
+- **The log,** under a rule: the last three sessions, the latest first,
+  each with its time and what happened ("0 sent, 1 received", "No Mac
+  found"). While a session runs, the same place shows **This sync**: its
+  steps as they happen, the done ones ticked and the current one marked.
+- **Wi-Fi…** at the lower left, only after an end that needs Preferences
+  > Wi-Fi (Wi-Fi off, no network, could not join). It opens the panel.
+- **Options:** Forget This Mac (the next sync finds a Mac again, and asks
+  when several answer) and About.
+
+No room is taken for a setting to sync before sleep or while charging: it
+belongs in an app's Preferences… dialog, which Sync can gain without moving
+anything on this screen.
+
+### The steps
+
+| Step | While it runs | When it is done |
+|---|---|---|
+| Join the network | Joining Placeholder Net… | Joined Placeholder Net |
+| Find the Mac (up to 3 s) | Looking for a Mac… | Found Placeholder Mac |
+| Connect, and the hello | Connecting… | Connected |
+| The device's changes | Sending changes… | Sent 9 memos, or Nothing to send |
+| The Mac's changes | Receiving changes… | Received 1 memo, or Nothing received |
+| Results and the Mac's acknowledgement | Finishing… | (the end) |
+
+### How it ends
+
+Each end has a sentence (`syncSentence()` in `src/ui/app_sync.cpp`) and a
+log word:
+
+| End | Sentence |
+|---|---|
+| Synced | Synced with Placeholder Mac. |
+| Stopped | Stopped. Nothing is lost: sync again to finish. |
+| No network set | No Wi-Fi network is set. Choose one in Preferences > Wi-Fi. (Wi-Fi…) |
+| Wi-Fi off | Wi-Fi is off. Turn it on in Preferences > Wi-Fi. (Wi-Fi…) |
+| Could not join | Could not join Placeholder Net: wrong password. (or: it did not answer; the radio did not start) (Wi-Fi…) |
+| No Mac found | No Mac found on Placeholder Net. Turn on PxOS Sync on a Mac there. |
+| Several Macs | 2 Macs answered. Choose the one to sync with. (the list) |
+| The Mac did not answer | Placeholder Mac did not answer. Is PxOS Sync still on? |
+| Refused | Placeholder Mac syncs with another device. Forget it in PxOS Sync first. |
+| The device is older | PxOS Sync on Placeholder Mac is newer. Update this device. |
+| PxOS Sync is older | PxOS Sync on Placeholder Mac is older. Update PxOS Sync. |
+| Connection lost | The connection to Placeholder Mac was lost. Sync again. |
+| Anything else | The sync did not finish. Sync again. |
+| Wi-Fi busy | Wi-Fi is busy in Preferences. Sync again in a moment. |
+
+**Wi-Fi off means off.** With Preferences > Wi-Fi set Off, Sync does not
+turn the radio on: it says so and gives the way to the panel. A network
+must be set first; with none, that is what it says, before the switch.
+
+## Finding the Mac
+
+PxOS Sync advertises a DNS-SD service, `_pxos-sync._tcp`, on the port it
+listens on, through Bonjour, for as long as it listens. Its name is the
+Mac's computer name. The device, joined, sends one mDNS query for the
+service and listens for 3 s (ESP-IDF's `mdns` component, `findMacs()` in
+`src/net/wifi_esp32.cpp`); Bonjour answers with the service's port and the
+Mac's address alongside. No address is typed or kept: the device keeps
+only the chosen Mac's name (NVS `sync-mac`, 64 bytes at most), and finds
+its address again at each sync.
+
+- **One Mac answers:** it is synced with, and kept.
+- **Several answer:** the one kept, if it is among them. Else the session
+  ends with the list; a tap on a name keeps it and syncs at once.
+- **The Mac kept does not answer, another does:** the other is synced with
+  and kept instead (one answering is the usual case; a choice appears only
+  when there is one to make).
+
+What another computer would use to advertise the same service: on Linux,
+Avahi (`avahi-daemon`, through its D-Bus interface or `avahi-publish -s`);
+on Windows 10 1809 and later, `DnsServiceRegister` in `dnsapi`, or Bonjour
+for Windows. The device needs nothing else: any responder that answers the
+PTR query with SRV and A records works.
+
+## On the main loop, with Stop
+
+The session runs on the main loop, as the serial `sync` command's does:
+nothing else touches the record store meanwhile, and the screen shows
+each step with one fast refresh as it starts. Taps are read between steps
+and while the radio waits, every 30 ms or so: `net::setWaitHook()` is
+called from the join's wait, the lookup's poll and each read and write on
+the link. A tap on Stop stops the session at the next wait or step; any
+other tap, and the side and bottom buttons, are logged as ignored
+(`ui: tap ignored reason=syncing`), not lost silently. Stopping mid-session
+is what a cut-off session is to the protocol: nothing is half-applied
+([sync.md](sync.md)). Auto-sleep and idle compaction wait for the session.
+
+A session asked for while Preferences > Wi-Fi scans or joins ends "Wi-Fi
+busy"; the panel's worker and a session never use the radio together.
+
+## State
+
+`as-sync`, one app state record of eight numbers (`kSyncState`): the last
+sync that synced (when, and its counts), then the last three sessions
+(when, and one number holding the end and both counts). Written when a
+session ends. A record from before Sync existed reads as never synced.
+
+## Logs
+
+| Line | When |
+|---|---|
+| `ui: sync app open mac=kept\|none last=N` | Sync opens |
+| `ui: sync app press`, `ui: sync app choose index=N` | a session asked for |
+| `ui: sync app session start`, `ui: sync app step n=N` | each step drawn |
+| `ui: sync app found ok= macs= ms=` | the lookup |
+| `ui: sync app mac kept bytes=N`, `ui: sync app mac forgotten` | the Mac kept, or forgotten |
+| `ui: sync app stop`, `ui: tap ignored reason=syncing`, `ui: input ignored reason=syncing` | taps during a session |
+| `ui: sync done\|failed ...` | the session, as the serial command logs it ([sync.md](sync.md)) |
+| `ui: sync app outcome=... ms=`, `ui: sync app end outcome= sent= received= macs=` | the end |
+
+Neither the network's password nor its name is logged; a Mac's name is
+logged only by its length.
+
+## Testing
+
+`sync-tests/run_sync_app.py` (run by `scripts/sync_test.sh`) starts
+pxos-desktop listening, gives the simulator the Mac with
+`--mac "Placeholder Mac=127.0.0.1:PORT"`, and runs
+`sim/scenarios/ui-sync-app-*.txt`: a first sync and its steps, a second
+that brings the Mac's new memo, the log, Forget This Mac, two Macs and the
+choice, turned; Wi-Fi off, no network, a wrong password, no Mac, the Mac's
+refusal, both version mismatches, a dropped connection, and Stop. The
+refusal and the versions come from a small stand-in in the script that
+answers the hello with the error a desktop would send. Screenshots go to
+`dist/sync-app/`. `test_sync_app` in `test/host/test_ui.cpp` covers the
+screen with no radio at all.
+
+## What to try on the device
+
+1. With PxOS Sync listening on a Mac on the same network, and the network
+   joined once in Preferences > Wi-Fi: Sync, then the button. The steps
+   should run through in a few seconds, and the memos be on the Mac.
+2. Press Sync again after adding a memo in PxOS Desktop: "1 received".
+3. Stop while it looks for the Mac: "Stopped", and the next sync finishes.
+4. Quit PxOS Sync: "No Mac found" after about 3 s.
+5. Set Wi-Fi Off in Preferences: Sync says so and does not turn the radio
+   on (no `wifi join` line in the log).
+6. Watch for `ui: sync app found ok=1 macs=1`; if the lookup finds nothing
+   with PxOS Sync listening, check that the Mac allowed PxOS Sync on the
+   local network (System Settings, Privacy & Security, Local Network).

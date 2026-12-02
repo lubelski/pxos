@@ -1,0 +1,50 @@
+# The Sync app after ui-sync-app-1, on its flash and NVS: the Mac kept, a
+# second sync that brings the Mac's new memo, the log. Then Options >
+# Forget This Mac, the screen turned, and a sync that finds two Macs: the
+# choice, and the one chosen synced with. Run by sync-tests/run_sync_app.py.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:171,247
+0:WAIT:^ui: sync app open
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:sync-kept.png
+700:TAP:240,128
+0:WAIT:^ui: sync app press
+0:WAIT:^ui: sync app outcome=done 
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:sync-received.png
+700:TAP:48,760
+0:WAIT:^ui: menu open
+700:TAP:100,90
+0:WAIT:^ui: sync app mac forgotten
+700:HOME
+0:WAIT:^ui: shown screen=launcher
+200:TAP:57,247
+0:WAIT:^ui: shown screen=prefs
+200:TAP:80,111
+0:WAIT:^ui: shown screen=prefs:general
+700:TAP:320,342
+0:WAIT:^ui: popup open kind=orientation
+700:TAP:320,405
+0:WAIT:^ui: orientation=right_edge_up
+0:WAIT:^ui: shown
+700:HOME
+0:WAIT:^ui: shown screen=launcher
+200:TAP:359,627
+0:WAIT:^ui: sync app open
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:turned-sync-idle.png
+700:TAP:357,190
+0:WAIT:^ui: sync app press
+0:WAIT:^ui: sync app step n=2$
+0:SHOT:turned-sync-looking.png
+0:WAIT:^ui: sync app outcome=choose 
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:turned-sync-choose.png
+700:TAP:347,546
+0:WAIT:^ui: sync app choose index=0
+0:WAIT:^ui: sync app step n=5$
+0:SHOT:turned-sync-receiving.png
+0:WAIT:^ui: sync app outcome=done 
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:turned-sync-done.png
+0:QUIT

@@ -1049,6 +1049,34 @@ void wifiCommand(std::string_view rest) {
   }
 }
 
+// A session's one line: how far it got and what it moved, with each part's
+// time. The sync tests read it (sync-tests/run_sessions.py).
+void logSyncReport(const store::DeviceSyncReport& r, uint32_t storeId, uint32_t joinMs, uint32_t connectMs,
+                   uint32_t sessionMs, uint32_t offMs, uint32_t totalMs) {
+  Serial.printf("ui: sync %s step=%d reason=%s store=%08lx desktop=%08lx since=%lu top=%lu through=%lu records=%d "
+                "deletions=%d writes=%d applied=%d refused=%d category_writes=%d category_applied=%d desktop_sync=%d "
+                "sync=%d join_ms=%lu connect_ms=%lu session_ms=%lu off_ms=%lu "
+                "ms=%lu\n",
+                r.ok ? "done" : "failed", r.step, r.reason, static_cast<unsigned long>(storeId),
+                static_cast<unsigned long>(r.desktop), static_cast<unsigned long>(r.since),
+                static_cast<unsigned long>(r.top), static_cast<unsigned long>(r.through), r.records, r.deletions,
+                r.writes, r.applied, r.refused, r.categoryWrites, r.categoryApplied, r.desktopVersion,
+                store::kSyncProtocolVersion, static_cast<unsigned long>(joinMs),
+                static_cast<unsigned long>(connectMs), static_cast<unsigned long>(sessionMs),
+                static_cast<unsigned long>(offMs), static_cast<unsigned long>(totalMs));
+}
+
+store::DeviceSyncOptions memosSyncOptions() {
+  store::DeviceSyncOptions o;
+  o.app = "memos";
+  o.title = ui::memoTitle;
+  o.maxBody = ui::kMemoMaxBytes;
+  o.categories = &app->categories();
+  o.categoryApp = app->categories().find("memos");
+  o.firmware = X4_BUILD_ID;
+  return o;
+}
+
 // One sync session with a desktop at "host:port" (store/sync.h): the
 // memo being typed saved first (App::beforeSync), the radio on and
 // joined, one TCP connection, the session, the radio off, the memo on
@@ -1059,13 +1087,7 @@ void wifiCommand(std::string_view rest) {
 void syncCommand(std::string_view rest) {
   const size_t sp = rest.find(' ');
   const std::string address(rest.substr(0, sp));
-  store::DeviceSyncOptions o;
-  o.app = "memos";
-  o.title = ui::memoTitle;
-  o.maxBody = ui::kMemoMaxBytes;
-  o.categories = &app->categories();
-  o.categoryApp = app->categories().find("memos");
-  o.firmware = X4_BUILD_ID;
+  store::DeviceSyncOptions o = memosSyncOptions();
   if (sp != std::string_view::npos) {
     int cut = 0;
     if (std::sscanf(std::string(rest.substr(sp + 1)).c_str(), "cut=%d", &cut) == 1) o.cutAfter = cut;
@@ -1105,19 +1127,207 @@ void syncCommand(std::string_view rest) {
     }
   }
   const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
-  Serial.printf("ui: sync %s step=%d reason=%s store=%08lx desktop=%08lx since=%lu top=%lu through=%lu records=%d "
-                "deletions=%d writes=%d applied=%d refused=%d category_writes=%d category_applied=%d desktop_sync=%d "
-                "sync=%d join_ms=%lu connect_ms=%lu session_ms=%lu off_ms=%lu "
-                "ms=%lu\n",
-                r.ok ? "done" : "failed", r.step, r.reason, static_cast<unsigned long>(storeId),
-                static_cast<unsigned long>(r.desktop), static_cast<unsigned long>(r.since),
-                static_cast<unsigned long>(r.top), static_cast<unsigned long>(r.through), r.records, r.deletions,
-                r.writes, r.applied, r.refused, r.categoryWrites, r.categoryApplied, r.desktopVersion,
-                store::kSyncProtocolVersion, static_cast<unsigned long>(joinMs),
-                static_cast<unsigned long>(connectMs), static_cast<unsigned long>(sessionMs),
-                static_cast<unsigned long>(offMs), static_cast<unsigned long>(millis() - t0));
+  logSyncReport(r, storeId, joinMs, connectMs, sessionMs, offMs, millis() - t0);
   const ui::Refresh redraw = app->afterSync();
   if (redraw != ui::Refresh::None && !app->hasPendingStep()) drawFrame(redraw, refreshing());
+}
+
+// --- The Sync app's session (docs/sync-app.md) ---------------------------------------------
+// Pressed in the Sync app: Wi-Fi checked, the network joined, the Mac
+// found (DNS-SD), the session run, the radio off. On the main loop, as the
+// serial command's: nothing else touches the store meanwhile. Each step is
+// drawn as it starts; taps are read between steps and while the radio
+// waits (net::setWaitHook), so Stop is seen within a few tens of ms and any
+// other tap is logged as ignored, not lost.
+
+// The Mac chosen, by its name as it advertises itself.
+constexpr const char* kNvsSyncMac = "sync-mac";
+constexpr size_t kSyncMacMax = 64;
+
+uint32_t syncPolledMs = 0;
+
+// Reads input while a session runs. True once Stop has been pressed.
+bool syncPollInput() {
+  const uint32_t now = millis();
+  if (now - syncPolledMs < 30) return app->syncStopping();
+  syncPolledMs = now;
+  input.update();
+  if (input.wasTouchPressed()) {
+    ++pressSeq;
+    const InputManager::TouchPoint p = input.getTouchPoint();
+    const probe::Point at = probe::panelToPortrait({p.x, p.y});
+    Serial.printf("ui: tap seq=%lu x=%d y=%d t=%lu\n", static_cast<unsigned long>(pressSeq), at.x, at.y,
+                  static_cast<unsigned long>(now));
+    if (app->syncTapDuringSession(at.x, at.y)) show(ui::Refresh::Fast);
+  }
+  if (input.wasHomeKeyTapped() || input.wasPressed(InputManager::BTN_UP) ||
+      input.wasPressed(InputManager::BTN_DOWN))
+    Serial.printf("ui: input ignored reason=syncing t=%lu\n", static_cast<unsigned long>(now));
+  return app->syncStopping();
+}
+
+bool syncWaitHook() { return syncPollInput(); }
+
+// The next step on screen: `doing` now, the line before it reading `did`.
+void syncShowStep(const std::string& doing, const std::string& did) {
+  if (app->syncStep(doing, did) != ui::Refresh::None) show(ui::Refresh::Fast);
+  syncPollInput();
+}
+
+// The connecting line's words once the hello is answered.
+std::string syncStepContext;
+
+// The store's steps 2 to 5 (store::DeviceSyncOptions::onStep).
+bool syncOnStep(void* context, int step, const store::DeviceSyncReport& soFar) {
+  (void)context;
+  if (syncPollInput()) return false;
+  const int sent = soFar.records + soFar.deletions;
+  switch (step) {
+    case 2:
+      // The hello answered: connected.
+      syncShowStep("Sending changes…", syncStepContext);
+      break;
+    case 3:
+      syncShowStep("Receiving changes…",
+                   sent == 0 ? "Nothing to send" : "Sent " + std::to_string(sent) + (sent == 1 ? " memo" : " memos"));
+      break;
+    case 4:
+      syncShowStep("Finishing…", soFar.applied == 0
+                                     ? "Nothing received"
+                                     : "Received " + std::to_string(soFar.applied) +
+                                           (soFar.applied == 1 ? " memo" : " memos"));
+      break;
+    default:
+      break;
+  }
+  return !app->syncStopping();
+}
+
+void syncAppSession(const std::string& chosen) {
+  ui::SyncEnd end;
+  const uint32_t t0 = millis();
+  std::vector<std::string> choices;
+  auto finish = [&]() {
+    if (net::radioIsOn()) wifiOff();
+    net::setWaitHook(nullptr);
+    Serial.printf("ui: sync app outcome=%s ms=%lu\n", ui::syncOutcomeName(end.outcome),
+                  static_cast<unsigned long>(millis() - t0));
+    const ui::Refresh r = app->syncEnded(end, millis(), choices);
+    // The log and the last sync (as-sync) reach NVS now, not at the
+    // loop's next save.
+    saveChanged();
+    if (r != ui::Refresh::None) show(ui::Refresh::Fast);
+  };
+  const net::Credentials creds = wifiCredentials();
+  end.network = creds.network;
+  // No network chosen: the way to choose one. Then Preferences > Wi-Fi's
+  // switch is the one word on the radio: Off, and Sync does not turn it
+  // on.
+  if (!creds.set()) {
+    end.outcome = ui::SyncOutcome::NoNetwork;
+    return finish();
+  }
+  if (!wifiService.enabled()) {
+    end.outcome = ui::SyncOutcome::WifiOff;
+    return finish();
+  }
+  if (wifiService.busy()) {
+    end.outcome = ui::SyncOutcome::Busy;
+    return finish();
+  }
+  const uint32_t storeId = storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0;
+  if (storeId == 0) {
+    end.outcome = ui::SyncOutcome::Failed;
+    return finish();
+  }
+  std::string kept = chosen.empty() ? nvsText(kNvsSyncMac, kSyncMacMax) : chosen;
+  app->beforeSync();
+  if (app->syncBegan(millis()) != ui::Refresh::None) show(ui::Refresh::Fast);
+  net::setWaitHook(syncWaitHook);
+  syncPolledMs = 0;
+
+  syncShowStep("Joining " + creds.network + "…", "");
+  const net::JoinReport j = net::radioJoin(creds);
+  logJoin("join", j);
+  const uint32_t joinMs = millis() - t0;
+  if (!j.ok) {
+    end.outcome = app->syncStopping() ? ui::SyncOutcome::Stopped : ui::SyncOutcome::JoinFailed;
+    end.joinReason = j.reason;
+    return finish();
+  }
+
+  syncShowStep("Looking for a Mac…", "Joined " + creds.network);
+  bool found = false, stopped = false;
+  const std::vector<net::FoundMac> macs = net::findMacs(found, stopped);
+  Serial.printf("ui: sync app found ok=%d macs=%d ms=%lu\n", found ? 1 : 0, static_cast<int>(macs.size()),
+                static_cast<unsigned long>(net::radioLastMs()));
+  if (stopped || app->syncStopping()) {
+    end.outcome = ui::SyncOutcome::Stopped;
+    return finish();
+  }
+  if (macs.empty()) {
+    end.outcome = ui::SyncOutcome::NoMac;
+    return finish();
+  }
+  // The Mac kept, if it answered; the only one, if one did; else a choice.
+  const net::FoundMac* mac = nullptr;
+  for (const net::FoundMac& m : macs)
+    if (m.name == kept) mac = &m;
+  if (!mac && macs.size() == 1) mac = &macs[0];
+  if (!mac) {
+    end.outcome = ui::SyncOutcome::Choose;
+    end.macs = static_cast<int>(macs.size());
+    for (const net::FoundMac& m : macs) choices.push_back(m.name);
+    return finish();
+  }
+  end.mac = mac->name;
+  if (mac->name != nvsText(kNvsSyncMac, kSyncMacMax)) {
+    nvs.putBytes(kNvsSyncMac, mac->name.data(), std::min(mac->name.size(), kSyncMacMax));
+    app->setSyncMac(mac->name);
+    Serial.printf("ui: sync app mac kept bytes=%d\n", static_cast<int>(mac->name.size()));
+  }
+
+  syncShowStep("Connecting…", "Found " + mac->name);
+  const uint32_t t1 = millis();
+  const std::string address = mac->host + ":" + std::to_string(mac->port);
+  store::SyncLink* link = store::openSyncLink(address.c_str());
+  const uint32_t connectMs = millis() - t1;
+  store::DeviceSyncReport r;
+  uint32_t sessionMs = 0;
+  if (!link) {
+    r.reason = "connect";
+    end.outcome = app->syncStopping() ? ui::SyncOutcome::Stopped : ui::SyncOutcome::Unreachable;
+  } else {
+    store::DeviceSyncOptions o = memosSyncOptions();
+    o.onStep = syncOnStep;
+    syncStepContext = "Connected";
+    const uint32_t t2 = millis();
+    r = store::runDeviceSync(memos, storeId, syncMarks, *link, o);
+    store::closeSyncLink(link);
+    sessionMs = millis() - t2;
+    const std::string why = r.reason;
+    if (r.ok) {
+      end.outcome = ui::SyncOutcome::Done;
+    } else if (why == "stopped" || app->syncStopping()) {
+      end.outcome = ui::SyncOutcome::Stopped;
+    } else if (why == "other_device") {
+      end.outcome = ui::SyncOutcome::Refused;
+    } else if (why == "version") {
+      end.outcome = r.desktopVersion > store::kSyncProtocolVersion ? ui::SyncOutcome::DeviceOlder
+                                                                    : ui::SyncOutcome::MacOlder;
+    } else if (why == "closed" || why == "link") {
+      end.outcome = ui::SyncOutcome::Lost;
+    } else {
+      end.outcome = ui::SyncOutcome::Failed;
+    }
+    end.sent = r.records + r.deletions;
+    end.received = r.applied;
+  }
+  const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
+  logSyncReport(r, storeId, joinMs, connectMs, sessionMs, offMs, millis() - t0);
+  const ui::Refresh redraw = app->afterSync();
+  (void)redraw;  // Sync is on screen: its end redraws it
+  finish();
 }
 
 void runCommand(const char* line) {
@@ -1613,6 +1823,7 @@ void setup() {
   // task of its own.
   wifiService.load();
   app->setWifi(&wifiService);
+  app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
   startWifiWorker(wifiService);
 
   Serial.printf("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
@@ -1818,6 +2029,21 @@ void loop() {
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
   }
   readCommands();
+
+  // The Sync app: a session asked for, or the Mac kept forgotten.
+  {
+    std::string mac;
+    if (app->takeSyncRequest(mac)) {
+      syncAppSession(mac);
+      // A session is activity: auto-sleep and idle compaction wait again.
+      autoSleep.activity(millis());
+      quietCompaction.activity(millis());
+    }
+    if (app->takeForgetMac()) {
+      nvs.remove(kNvsSyncMac);
+      Serial.printf("ui: sync app mac forgotten\n");
+    }
+  }
 
   // The light follows Preferences at once: a choice in Light, the Light
   // action, the power button's hold.

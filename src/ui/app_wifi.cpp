@@ -13,6 +13,7 @@
 
 #include "app.h"
 #include "fonts.h"
+#include "text_fit.h"
 
 namespace ui {
 
@@ -32,49 +33,6 @@ constexpr int kLabelRightWifi = 228;  // as the other panels' labels
 // The dialog: a title, a line naming the network, the field, two buttons.
 constexpr int kWifiDialogW = 464, kWifiDialogH = 288, kWifiDialogBottom = 712;
 constexpr int kWifiDialogLabelTop = 72, kWifiDialogFieldTop = 112;
-
-// `text` cut to `width` with an ellipsis.
-std::string fitted(const Font& f, std::string text, int width) {
-  if (Surface::textWidth(f, text.c_str()) <= width) return text;
-  while (!text.empty() && Surface::textWidth(f, (text + "…").c_str()) > width) {
-    text.pop_back();
-    while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) text.pop_back();
-  }
-  return text + "…";
-}
-
-// The end of `text` that fits `width`: a field shows what was typed last.
-std::string tail(const Font& f, const std::string& text, int width) {
-  size_t start = 0;
-  while (start < text.size() && Surface::textWidth(f, text.c_str() + start) > width) {
-    ++start;
-    while (start < text.size() && (static_cast<unsigned char>(text[start]) & 0xC0) == 0x80) ++start;
-  }
-  return text.substr(start);
-}
-
-// `text` in at most two lines of `width`, broken at spaces; the second
-// cut with an ellipsis when it is longer still.
-void wrapTwo(const Font& f, const std::string& text, int width, std::string& a, std::string& b) {
-  a.clear();
-  b.clear();
-  if (Surface::textWidth(f, text.c_str()) <= width) {
-    a = text;
-    return;
-  }
-  size_t cut = 0;
-  for (size_t i = 0; i < text.size(); ++i) {
-    if (text[i] != ' ') continue;
-    if (Surface::textWidth(f, text.substr(0, i).c_str()) > width) break;
-    cut = i;
-  }
-  if (cut == 0) {
-    a = fitted(f, text, width);
-    return;
-  }
-  a = text.substr(0, cut);
-  b = fitted(f, text.substr(cut + 1), width);
-}
 
 // Signal bars: four, rising, filled up to the network's.
 void drawBars(Surface& s, int x, int y, int bars) {

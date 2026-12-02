@@ -9,6 +9,7 @@
 //              [--flash-unreadable] [--sd-card MODE] [--card-dir DIR]
 //              [--battery N|none] [--charging] [--gauge-profile none]
 //              [--clock-chip none|unset] [--slept-ms N] [--keep-nvs] [--wifi joins|no-network]
+//              [--mac NAME=HOST:PORT]...
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
@@ -148,6 +149,7 @@ ClockChipModel clockChipKind = ClockChipModel::Set;
 uint32_t sleptMsOption = 0;
 bool keepNvsOption = false;
 WifiModel wifiModel = WifiModel::Joins;
+std::vector<ModelMac> modelMacs;
 // What the script has typed at the serial console, not yet read.
 std::string serialIn;
 // esp_random()'s count.
@@ -189,6 +191,7 @@ ClockChipModel clockChip() { return clockChipKind; }
 uint32_t sleptMs() { return sleptMsOption; }
 bool keepNvs() { return keepNvsOption; }
 WifiModel wifi() { return wifiModel; }
+const std::vector<ModelMac>& macs() { return modelMacs; }
 void advance(uint32_t ms) { clockMs += ms; }
 
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
@@ -342,6 +345,16 @@ uint16_t mapTouchAxis(uint16_t raw, uint16_t rawMin, uint16_t rawMax, uint16_t o
 }  // namespace
 
 void InputManager::update() {
+  // The script's due steps run here too, not only between two loop()
+  // calls: the Sync app's session reads input while it runs, inside one
+  // loop(), and a scenario taps Stop, waits on its steps and takes
+  // screenshots meanwhile. At the top of loop() nothing new is due.
+  static bool pumping = false;
+  if (!pumping) {
+    pumping = true;
+    sim::pumpScript();
+    pumping = false;
+  }
   const unsigned long now = millis();
   pressedEvent_ = releasedEvent_ = homeTapEvent_ = false;
 
@@ -757,6 +770,13 @@ int main(int argc, char** argv) {
       } else {
         fail(2, "--wifi takes joins or no-network");
       }
+    } else if (a == "--mac") {
+      // A Mac the lookup finds: "Placeholder Mac=127.0.0.1:7820".
+      const std::string v = next();
+      const size_t eq = v.rfind('='), colon = v.rfind(':');
+      if (eq == std::string::npos || colon == std::string::npos || colon < eq) fail(2, "--mac takes NAME=HOST:PORT");
+      sim::modelMacs.push_back({v.substr(0, eq), v.substr(eq + 1, colon - eq - 1),
+                                static_cast<uint16_t>(std::atoi(v.c_str() + colon + 1))});
     } else if (a == "--keep-nvs") {
       sim::keepNvsOption = true;
     } else if (a == "--slept-ms") {
