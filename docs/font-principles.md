@@ -1,64 +1,103 @@
 # Font principles
 
-What the second round of PxOS's pixel fonts aims for, written before any of
-it is drawn. There are four families: Classic, Thin, Mini and Nouveau. The
-first part holds for all of them. The second gives each family its
-character. [fonts.md](fonts.md) describes the fonts as they are today.
+What the second round of PxOS's pixel fonts aims for. There are five
+families: Classic, Thin, Mini, Block and Nouveau. The first part holds for
+all of them. The second gives each family its character.
+[fonts.md](fonts.md) describes the fonts as they are today.
 
 Round 2 goes in three steps:
 
 1. These principles.
 2. Lowercase, uppercase and common symbols in each family's default
-   weight, drawn in Figma and talked through.
+   weight, drawn in Figma and talked through. The drafts go on the device
+   to be judged there.
 3. The full fonts: every glyph, every style.
 
 Each line says whose it is. "Owner" means the owner decided it, with the
-date. "Proposed" means it's the session's reading and still open.
+date. "Proposed" means it's still open. "From the drafts" means it came
+from drawing the round 2 basics and studying them, and the owner asked for
+it to be written in (2026-12-01).
+
+## What native means here
+
+A bitmap face feels native when nothing in it is a reduced copy of
+something finer. Every mark is one the grid can make outright. At about
+219 pixels to the inch, one pixel is 0.116 mm, near the limit of what the
+eye resolves when reading. So a one-pixel feature is seen, but not as a
+shape. It reads as a nick.
+
+The first Nouveau draft showed it. Its weight worked, but its 1 px notches
+where bowls meet stems, borrowed from how outline fonts thin a join, read
+as "trying to be cute". The owner's verdict: "we have helvetica at home".
+His question for every family since: with this device's particulars, 1 bit
+but 3×, "what is going to feel native and elegant-for-what-it-is?" (Owner,
+2026-12-01.)
 
 ## Shared principles
 
 1. **Drawn for this panel.** Every glyph is placed pixel by pixel for a
-   1-bit panel of about 219 pixels to the inch, with no gray and no
-   smoothing. A drawing is finished when it looks right on the device. An
-   enlarged view in Figma only helps find the problem. (Owner, when the
-   pixel fonts replaced Inter; see fonts.md.)
+   1-bit panel, with no gray and no smoothing. A drawing is finished when
+   it looks right on the device. An enlarged view in Figma only helps find
+   the problem. (Owner, when the pixel fonts replaced Inter; see fonts.md.)
 2. **Our own drawing.** A family can take its feel and proportions from
-   Palm OS, the Sony Clié, San Francisco or Helvetica. It never takes their
-   outlines or bitmaps: nothing is traced, and no other font's files are
-   opened. (Owner: "these do not use the original files but are instead a
-   fresh derivation", quoted in fonts.md.)
-3. **Even steps.** A straight diagonal stroke moves 1 px across every *n*
+   Palm OS, the Sony Clié, the HandEra 330, San Francisco or Helvetica. It
+   never takes their outlines or bitmaps: nothing is traced, and no other
+   font's files are opened. (Owner: "these do not use the original files
+   but are instead a fresh derivation", quoted in fonts.md.)
+3. **Native, not reduced.** A family may follow another pixel font at a
+   whole multiple of its size. From an outline font it takes only purpose
+   and proportions, never a detail of its contour, such as a thinned join, an
+   ink trap or a tapered stroke. The test: is there a finer version of this
+   glyph somewhere that this one is trying to be? (From the drafts.)
+4. **Even steps.** A straight diagonal stroke moves 1 px across every *n*
    rows, with the same *n* along its whole length, and every row is the
-   stem's width. Two things looked janky in round 1: steps of 3 and 4 rows
-   mixed in one stroke, and the two edges of a stroke stepping on different
-   rows. A family may also add one row 1 px wider at every step, as long as
-   it does so at every step. (Proposed, from the round 1 audit. The owner
-   agreed `/` looked janky, 2026-12-01.)
-4. **Shape the small things.** At three pixels to one of Palm's, a dot, a
-   corner or the end of a stroke has room to be shaped. A corner can lose a
+   stem's width. A family may instead add one row 1 px wider at every
+   step, as long as it does so at every step. Round 1 mixed steps of 3 and
+   4 rows in one stroke, and that is what looked janky. (Owner agreed `/`
+   looked janky, 2026-12-01. The rule came from the round 1 audit.)
+5. **A single pixel moves an edge, never more.** At three pixels to one of
+   Palm's, a corner or a dot has room to be shaped: a corner can lose a
    pixel so it reads as a curve, and a dot can lose its corners so it reads
-   round. The weight stays that of the stem. (Proposed. The owner asked
-   whether a dot could be a plus in its 3 × 3 square, 2026-12-01.)
-5. **Optical, not literal.** Strokes should look equal, not measure equal.
-   A 45° stroke gets one more pixel than a vertical, because it otherwise
-   looks thinner. Round letters can reach a pixel past the baseline and the
-   x-height so they look as tall as flat ones. (Proposed.)
-6. **Judge words, not letters.** Spacing and shape are checked in words and
+   round, at the weight of the stem. But one pixel is never a stroke, a gap
+   or a notch on its own. The exception is the tip of a wedge between two
+   strokes. (From the drafts. The owner asked whether a dot could be a plus
+   in its 3 × 3 square, 2026-12-01.)
+6. **A correction is worth a pixel only if it fixes half a pixel.**
+   Strokes should look equal, not measure equal, but here the smallest
+   correction is a third of a stem. A 45° stroke gets one more pixel than a
+   vertical, because without it the stroke looks a pixel thinner. Round
+   letters don't reach past the baseline or the x-height: at this size that
+   correction is less than half a pixel, and a whole pixel reads as a bump.
+   (From the drafts. The four first drafts all left overshoot out, each
+   on its own.)
+7. **Strokes meet over at least two rows.** Where strokes join or cross,
+   the join is solid and at least two rows deep. Where a glyph can't keep
+   its stems and 2 px openings at once, change how it is built, or draw it
+   with a lighter pen. Don't squeeze it. (From the drafts. Every drafter
+   listed `&` among the glyphs they were least sure of. It packs two loops
+   and a crossing into one cap height, and it is the glyph this rule is for.)
+8. **A kit of parts.** Each family states its kit in a few lines: its pens,
+   its corner, its slopes, its dot and its join. A glyph that needs a part
+   outside the kit is redrawn. It doesn't get a part of its own. A fix found
+   on one glyph becomes a change to the kit, applied to every glyph it
+   touches. (Owner agreed for the diagonals, 2026-12-01. Strengthened from
+   the drafts.)
+9. **Judge words, not letters.** Spacing and shape are checked in words and
    sentences at real size. A letter that looks right alone but breaks the
    rhythm of a word is redrawn. (Proposed.)
-7. **One rule, many glyphs.** A fix found on one glyph becomes a rule for
-   its family, applied to every glyph it touches, rather than a patch on
-   one letter. (Proposed for the diagonals, and the owner agreed,
-   2026-12-01.)
 
 ## The families
 
-| Family | After | Stems | Line, capitals, x-height |
+The width in the second column is the owner's shorthand for a family's
+stroke and colour.
+
+| Family | Width | After | Line, capitals, x-height |
 |---|---|---|---|
-| Classic | Palm OS 5, PalmOne | 3 px | 33, 21, 15 (Palm × 3) |
-| Thin | The Sony Clié's thin font | 2 px | Classic's |
-| Mini | Classic, smaller | 2 px | 22, 14, 10 (Palm × 2), proposed |
-| Nouveau | San Francisco, Helvetica | up to 3 px | its own |
+| Classic | 3 | Palm OS 5, PalmOne | 33, 21, 15 (Palm × 3) |
+| Thin | 2 | The Sony Clié's thin font | Classic's |
+| Mini | 2, at 2/3 scale | Classic, smaller | 22, 14, 10 (Palm × 2) |
+| Block | 3 | What the HandEra 330's bold captured | 33, 21, 16 |
+| Nouveau | about 2.5 | No other font: this panel's own | 33, 21, 16 |
 
 ### Classic
 
@@ -80,6 +119,8 @@ Clié's didn't. (Owner, 2026-12-01.)
 
 - Stems are 2 px, on Classic's metrics, so switching between Classic and
   Thin moves nothing on screen. (Fonts.md, from round 1.)
+- Its counters are already as open as Classic's new ones, so the two
+  differ only in stem weight. (From the drafts.)
 
 ### Mini
 
@@ -89,32 +130,51 @@ scale-down: it refines its own shapes where it needs to. (Owner,
 2026-12-01.)
 
 - Two-thirds of Classic's Palm × 3 is Palm × 2, the density Palm OS 5 drew
-  at: a 22 px line, capitals 14, x-height 10. Round 1's Mini is 30, 16 and
-  12, so v2 would be noticeably smaller. (Proposed.)
-- Round 1's Mini is drawn on 2 × 2 blocks. Its diagonals are blocks
-  touching only at their corners, so they pinch at every joint. A hybrid
-  keeps the blocks where strokes are straight and steps 1 px through
-  diagonals and curves. (Proposed, with candidates in Figma.)
+  at: a 22 px line, capitals 14, x-height 10. (From the drafts.)
+- Straight strokes are 2 × 2 blocks, and curves and diagonals step 1 px at
+  a time, so nothing pinches where two blocks meet only at a corner. (From
+  the drafts.)
+
+### Block
+
+The owner asked for a "mostly 3-width" family carrying what the HandEra
+330's bold system font captured, in whatever is native to this screen.
+Named Block for its vibe. (Owner, 2026-12-01.)
+
+- A built font, not a written one: one 3 px pen both ways, one small round
+  on the outside of each turn, square insides and square ends, solid
+  joins. Diagonals appear only where a letter is one, so `m` and `w` are
+  stems on a bar. (From the drafts.)
+- It is sturdy without being dark, because its letters are wide and
+  loosely spaced. It sets about 4% wider than Classic. (From the drafts.)
+- Its `a` is two-storey, with the roof 2 px shorter than the bowl's width.
+  (Owner, 2026-12-01, after trying a foot, a box, a shorter roof and a
+  curl.)
 
 ### Nouveau
 
-A refined font built on 3 px, after San Francisco or Helvetica: the
-nicest reading this panel can give. (Owner, 2026-12-01.)
+First drafted after San Francisco and Helvetica, Nouveau found its way
+back to this panel: the face the device would have shipped with if it had
+a type designer on staff. The owner enjoys it, but finds it has "a kind of
+'museum' quality", and keeps it for "when that's the right vibe". (Owner,
+2026-12-01.)
 
+- 3 px verticals, 2 px horizontals, solid joins. (From the drafts. The
+  owner liked this weight in the first draft.)
 - It sets its own metrics as it needs to, so layout may shift when it is
   chosen. (Owner, 2026-12-01.)
-- It kerns: pairs like `To`, `AV` and `ry` get their own spacing. This
+- It kerns: pairs like `To`, `AV` and `Ty` get their own spacing. This
   needs a change in how text is drawn, and it stays unless it costs speed.
   (Owner, 2026-12-01: "yes it should (unless we get perf problems".)
-- Stems may vary within the 3 px, for example 3 px verticals with lighter
-  joins, where that reads better. (Proposed.)
 
 ## Still open
 
-- How each family applies principle 3: no wider rows, or one at every
+- What the device shows. The drafts and a test card go on the device next:
+  notched, solid and cut joins, 1 px against 2 px lines, three dots,
+  ascenders 0 to 2 px over the capitals, and an `o` with and without
+  overshoot.
+- Each family's `&`, under principle 7.
+- How each family applies principle 4: no wider rows, or one at every
   step.
-- Whether Mini keeps its 2 × 2 blocks, moves to single pixels, or takes the
-  hybrid.
-- Nouveau's metrics, and how kerning is stored and drawn.
 - What Bold, Large and Large Bold become in each family. That comes after
   the default weights.
