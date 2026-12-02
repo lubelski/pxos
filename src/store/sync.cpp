@@ -120,8 +120,21 @@ std::string idText(uint32_t id) {
   return s;
 }
 
-// One write the desktop sent, as read in step 3.
+// The rest of a line after " name=": a category's name, which may hold
+// spaces, is always a line's last word.
+bool nameValue(const std::string& line, std::string& out) {
+  const size_t at = line.find(" name=");
+  if (at == std::string::npos) return false;
+  out = line.substr(at + 6);
+  return true;
+}
+
+// One write the desktop sent, as read in step 3: a memo's, or a change to
+// the category names.
 struct Write {
+  enum class Category : uint8_t { None, Add, Rename, Delete } category = Category::None;
+  std::string name;
+  uint32_t number = 0;
   bool remove = false;
   uint32_t id = 0;
   uint32_t expect = 0;
@@ -225,17 +238,31 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
 
   // 1. Which store this is; the desktop says who it is and how far it has.
   rep.step = 1;
-  std::snprintf(buf, sizeof(buf), "pxos-sync %d hello store=%s app=%s\n", kSyncProtocolVersion,
-                idText(storeId).c_str(), o.app);
+  // The firmware's build, one word: its spaces as '_'.
+  std::string firmware = o.firmware ? o.firmware : "";
+  for (char& ch : firmware)
+    if (ch == ' ' || ch < 0x21) ch = '_';
+  if (firmware.empty()) firmware = "-";
+  std::snprintf(buf, sizeof(buf), "pxos-sync %d hello store=%s app=%s firmware=%.40s\n", kSyncProtocolVersion,
+                idText(storeId).c_str(), o.app, firmware.c_str());
   if (!sendText(link, buf)) return fail("link");
   if (o.cutAfter == 1) return fail("cut");
   Line l;
   if (!readLine(l)) return lost();
-  if (l.is("error")) return fail("error");
+  uint32_t version = 0;
+  if (l.is("error")) {
+    // A desktop of another sync version says its own: nothing changed.
+    if (l.number("sync", version)) {
+      rep.desktopVersion = static_cast<int>(version);
+      return fail("version");
+    }
+    return fail("error");
+  }
   uint32_t desktopSince = 0;
-  if (l.words.size() < 2 || l.words[0] != "pxos-sync" || l.words[1] != "1" || !l.id("desktop", rep.desktop) ||
-      !l.number("since", desktopSince))
-    return fail("bad_reply");
+  if (l.words.size() < 2 || l.words[0] != "pxos-sync" || !parseDec(l.words[1], version)) return fail("bad_reply");
+  rep.desktopVersion = static_cast<int>(version);
+  if (version != static_cast<uint32_t>(kSyncProtocolVersion)) return fail("version");
+  if (!l.id("desktop", rep.desktop) || !l.number("since", desktopSince)) return fail("bad_reply");
 
   // 2. Every change after the lower of the two marks: the device's own for
   // this desktop, and the desktop's (lower when it lost its state).
@@ -255,13 +282,28 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
         out += buf;
         ++rep.deletions;
       } else {
-        const Text card = cardText(*r);
+        // The card's form: a category by its name.
+        const Text card = c.cardTextOf(*r);
         std::snprintf(buf, sizeof(buf), "record bytes=%u\n", static_cast<unsigned>(card.size()));
         out += buf;
         out.append(card.data(), card.size());
         out += "\n";
         ++rep.records;
       }
+    }
+    // The category names, every one, each with its number, which never
+    // changes: how the desktop tells a rename from a new name.
+    if (o.categories) {
+      const CategoryList& list = o.categories->list(o.categoryApp);
+      std::snprintf(buf, sizeof(buf), "categories count=%d\n", list.count());
+      out += buf;
+      for (int i = 0; i < list.count(); ++i) {
+        std::snprintf(buf, sizeof(buf), "category number=%" PRIu32 " name=%s\n", list.at(i).number,
+                      list.at(i).name.c_str());
+        out += buf;
+      }
+    } else {
+      out += "categories count=0\n";
     }
     out += "end\n";
     if (!sendText(link, out)) return fail("link");
@@ -283,6 +325,13 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
     uint32_t bytes = 0;
     if (l.is("delete") && l.id("id", w.id) && l.number("rev", w.expect)) {
       w.remove = true;
+    } else if (l.is("category") && l.words.size() >= 2 && l.words[1] == "add" && nameValue(line, w.name)) {
+      w.category = Write::Category::Add;
+    } else if (l.is("category") && l.words.size() >= 2 && l.words[1] == "rename" && l.number("number", w.number) &&
+               nameValue(line, w.name)) {
+      w.category = Write::Category::Rename;
+    } else if (l.is("category") && l.words.size() >= 2 && l.words[1] == "delete" && l.number("number", w.number)) {
+      w.category = Write::Category::Delete;
     } else if (l.is("write") && l.number("bytes", bytes) && bytes <= kSyncMaxRecordBytes) {
       std::string text;
       if (!in.bytes(bytes, text)) return lost();
@@ -305,7 +354,55 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
 
   const uint32_t seqBefore = c.seq();
   std::string results;
+  CardForm* form = c.cardForm();
   for (const Write& w : writes) {
+    if (w.category != Write::Category::None) {
+      // A change to the names: applied to the list, saved at once.
+      ++rep.categoryWrites;
+      const char* refused = nullptr;
+      uint32_t number = w.number;
+      bool stored = true;
+      Categories* cats = o.categories;
+      const int app = o.categoryApp;
+      if (!cats) {
+        refused = "no_categories";
+      } else if (w.category == Write::Category::Add) {
+        // A name held already is that category: both sides added it.
+        const Category* have = cats->list(app).findName(trimName(w.name));
+        number = have ? have->number : cats->add(app, w.name, stored);
+        if (!number) refused = cats->list(app).full() ? "full" : "name";
+      } else if (w.category == Write::Category::Rename) {
+        const Category* cur = cats->list(app).find(number);
+        if (!cur) {
+          refused = "unknown";
+        } else if (cur->name != trimName(w.name) && !cats->rename(app, number, w.name, stored)) {
+          refused = "name";
+        } else {
+          // The card files name it: written again in the background.
+          std::vector<uint32_t> ids;
+          for (int i = 0; i < c.count(); ++i)
+            if (categoryOf(c.at(i).fields) == number) ids.push_back(c.at(i).id);
+          c.recopy(ids);
+        }
+      } else {
+        bool used = false;
+        for (int i = 0; i < c.count() && !used; ++i) used = categoryOf(c.at(i).fields) == number;
+        if (used) {
+          refused = "in_use";
+        } else if (cats->list(app).holds(number) && !cats->remove(app, number, stored)) {
+          refused = "unknown";
+        }
+      }
+      if (!refused && !stored) refused = "not_stored";
+      if (refused) {
+        std::snprintf(buf, sizeof(buf), "category refused number=%" PRIu32 " reason=%s\n", number, refused);
+      } else {
+        ++rep.categoryApplied;
+        std::snprintf(buf, sizeof(buf), "category applied number=%" PRIu32 "\n", number);
+      }
+      results += buf;
+      continue;
+    }
     Collection::SyncWrite r;
     if (w.remove) {
       r = c.applySyncDelete(w.id, w.expect);
@@ -315,7 +412,16 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
       r.rev = i >= 0 ? c.at(i).rev : 0;
     } else {
       const std::string title = o.title ? o.title(w.record.body) : std::string();
-      r = c.applySyncWrite(w.id, w.expect, w.record.v, title, w.record.fields, w.record.body);
+      // From the card's form: a category's name to its number, a name the
+      // device does not hold made now (as Import does), or Unfiled when the
+      // list is full.
+      Fields fields = w.record.fields;
+      if (form) {
+        CardResolve made;
+        form->fromCard(fields);
+        form->resolve(fields, made);
+      }
+      r = c.applySyncWrite(w.id, w.expect, w.record.v, title, fields, w.record.body);
     }
     if (r.applied) {
       ++rep.applied;

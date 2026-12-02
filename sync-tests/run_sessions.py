@@ -19,11 +19,20 @@ A script is one step per line ("#" starts a comment):
   sync [device-cut=N] [desktop-cut=N]
                              one session; with a cut, that side stops after
                              step N and the session must fail
+  device category add NAME | rename OLD = NEW | delete NAME
+                             Memos' category names on the device (a delete
+                             moves its memos to Unfiled first)
+  desktop category add NAME | rename OLD NEW | delete NAME
+  device file NAME CATEGORY  memo NAME filed under CATEGORY, or Unfiled
+  desktop file NAME CATEGORY
   device compact            the device's memos compacted now (after the
                              card copy's catch-up), as before sleep
   device new-store ID        the device's flash erased and its store id
                              made ID (8 hex digits), as a device reset
-  expect same                both sides hold the same memos (id and text)
+  expect same                both sides hold the same memos (id, text and
+                             category) and the same category names
+  expect device categories A,B,...  its names, exactly (and desktop)
+  expect device category NAME CATEGORY  memo NAME's ("" for Unfiled)
   expect device count N      (and desktop)
   expect device has TEXT     some memo holds exactly TEXT (and desktop)
   expect device text NAME TEXT
@@ -100,8 +109,9 @@ class Session:
     def device_memos(self):
         out = self.run_sim(["100:SERIAL:memo list", "0:WAIT:^ui: memo list end"])
         memos = {}
-        for m in re.finditer(r'^ui: memo id=([0-9a-f]{8}) rev=\d+ text="(.*)"$', out, re.M):
-            memos[m.group(1)] = unescape(m.group(2))
+        for m in re.finditer(r'^ui: memo id=([0-9a-f]{8}) rev=\d+ category="((?:[^"\\]|\\.)*)" text="(.*)"$', out, re.M):
+            cat = unescape(m.group(2))
+            memos[m.group(1)] = (unescape(m.group(3)), "" if cat == "Unfiled" else cat)
         return memos
 
     def device_command(self, line, expect):
@@ -122,10 +132,17 @@ class Session:
     def desktop_memos(self):
         memos = {}
         for line in self.run_desktop("list").splitlines():
-            m = re.match(r'^([0-9a-f]{8}) "(.*)"$', line)
+            m = re.match(r'^([0-9a-f]{8}) category="((?:[^"\\]|\\.)*)" text="(.*)"$', line)
             if m:
-                memos[m.group(1)] = unescape(m.group(2))
+                memos[m.group(1)] = (unescape(m.group(3)), unescape(m.group(2)))
         return memos
+
+    def device_categories(self):
+        out = self.run_sim(["100:SERIAL:category list", "0:WAIT:^ui: category list end"])
+        return sorted(m.group(1) for m in re.finditer(r'^ui: category number=\d+ name="(.*)"$', out, re.M))
+
+    def desktop_categories(self):
+        return sorted(l.split(" ", 1)[1] for l in self.run_desktop("categories").splitlines() if " " in l)
 
     # --- steps ---
 
@@ -192,6 +209,17 @@ class Session:
             self.device_command(f"memo delete {self.id_of(words[2])}", r"^ui: command memo delete id=\w+ stored=1")
         elif side == "desktop" and verb == "delete":
             self.run_desktop("delete", self.id_of(words[2]))
+        elif side == "device" and verb == "category":
+            # device category add NAME | rename OLD = NEW | delete NAME
+            self.device_command("category " + " ".join(words[2:]), r"^ui: command category \w+ ok=1|^ui: command category add number=[1-9]")
+        elif side == "desktop" and verb == "category":
+            # desktop category add NAME | rename OLD NEW | delete NAME
+            self.run_desktop("category", *words[2:])
+        elif side == "device" and verb == "file":
+            self.device_command(f"memo file {self.id_of(words[2])} " + " ".join(words[3:]),
+                                r"^ui: command memo file id=\w+ rev=\d+ category=\d+ stored=1")
+        elif side == "desktop" and verb == "file":
+            self.run_desktop("file", self.id_of(words[2]), " ".join(words[3:]))
         elif side == "device" and verb == "compact":
             out = self.run_sim(["0:WAIT:^ui: card catchup app=memos ", "100:SERIAL:store compact",
                                 "0:WAIT:^ui: command store compact "])
@@ -210,6 +238,15 @@ class Session:
                 only_dev = {k: v for k, v in dev.items() if desk.get(k) != v}
                 only_desk = {k: v for k, v in desk.items() if dev.get(k) != v}
                 raise Failed(f"not the same: device has {only_dev}, desktop has {only_desk}")
+            dc, kc = self.device_categories(), self.desktop_categories()
+            if dc != kc:
+                raise Failed(f"not the same names: device {dc}, desktop {kc}")
+            return
+        if w[1] == "categories":
+            got = self.device_categories() if w[0] == "device" else self.desktop_categories()
+            want = sorted(n for n in " ".join(w[2:]).split(",") if n)
+            if got != want:
+                raise Failed(f"{w[0]} names are {got}, not {want}")
             return
         if w[0] in ("sync", "desktop-session", "compact"):
             line = {"sync": self.last_sync, "desktop-session": self.last_desktop_session,
@@ -225,13 +262,18 @@ class Session:
                 raise Failed(f"{w[0]} holds {len(memos)} memos, not {w[2]}")
         elif what == "has":
             text = unescape(" ".join(w[2:]))
-            if text not in memos.values():
+            if text not in [t for t, _ in memos.values()]:
                 raise Failed(f"{w[0]} has no memo {text!r}")
         elif what == "text":
             text = unescape(" ".join(w[3:]))
-            got = memos.get(self.id_of(w[2]))
+            got = memos.get(self.id_of(w[2]), (None, None))[0]
             if got != text:
                 raise Failed(f"{w[0]} memo {w[2]} is {got!r}, not {text!r}")
+        elif what == "category":
+            want = " ".join(w[3:])
+            got = memos.get(self.id_of(w[2]), (None, None))[1]
+            if got != want:
+                raise Failed(f"{w[0]} memo {w[2]} is filed {got!r}, not {want!r}")
         elif what == "lacks":
             if self.id_of(w[2]) in memos:
                 raise Failed(f"{w[0]} still holds {w[2]}")

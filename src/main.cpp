@@ -789,7 +789,8 @@ std::string unescapedText(std::string_view t) {
 //   memo add <text>         a new memo
 //   memo edit <id> <text>   memo <id>'s text, its category kept
 //   memo delete <id>
-//   memo list               one "ui: memo id=... rev=... text=..." line each
+//   memo file <id> <name>   memo <id> into a category, or Unfiled
+//   memo list               one "ui: memo id=... rev=... category=... text=..." each
 void memoCommand(std::string_view rest) {
   const size_t sp = rest.find(' ');
   const std::string_view verb = rest.substr(0, sp);
@@ -810,8 +811,10 @@ void memoCommand(std::string_view rest) {
     Serial.printf("ui: memo list count=%d\n", memos.count());
     for (int i = 0; i < memos.count(); ++i) {
       const store::Record& r = memos.at(i);
-      Serial.printf("ui: memo id=%08lx rev=%lu text=\"%s\"\n", static_cast<unsigned long>(r.id),
-                    static_cast<unsigned long>(r.rev), escapedText(r.body).c_str());
+      const store::Categories& cats = app->categories();
+      const std::string cat = cats.list(cats.find("memos")).nameOf(store::categoryOf(r.fields));
+      Serial.printf("ui: memo id=%08lx rev=%lu category=\"%s\" text=\"%s\"\n", static_cast<unsigned long>(r.id),
+                    static_cast<unsigned long>(r.rev), escapedText(cat).c_str(), escapedText(r.body).c_str());
     }
     Serial.printf("ui: memo list end\n");
     return;
@@ -819,6 +822,25 @@ void memoCommand(std::string_view rest) {
   uint32_t id = 0;
   const std::string_view idText = args.substr(0, args.find(' '));
   const int i = store::parseId(idText.data(), idText.size(), id) ? memos.indexOf(id) : -1;
+  if (verb == "file" && i >= 0) {
+    // memo file <id> <category name, or Unfiled>
+    store::Categories& cats = app->categories();
+    const int ci = cats.find("memos");
+    const std::string name = args.size() > idText.size() ? std::string(args.substr(idText.size() + 1)) : "";
+    const store::Category* c = cats.list(ci).findName(store::trimName(name));
+    if (!c && !store::builtInName(store::trimName(name))) {
+      Serial.printf("ui: command memo refused reason=no_category\n");
+      return;
+    }
+    store::Fields fields = memos.at(i).fields;
+    store::setCategory(fields, c ? c->number : store::kUnfiled);
+    const std::string text(memos.at(i).body);
+    const int j = memos.put(id, ui::kMemoRecordVersion, ui::memoTitle(text), fields, text, stored);
+    Serial.printf("ui: command memo file id=%08lx rev=%lu category=%lu stored=%d\n", static_cast<unsigned long>(id),
+                  static_cast<unsigned long>(j >= 0 ? memos.at(j).rev : 0),
+                  static_cast<unsigned long>(c ? c->number : 0), stored ? 1 : 0);
+    return;
+  }
   if ((verb != "edit" && verb != "delete") || i < 0) {
     Serial.printf("ui: command memo refused reason=%s\n", i < 0 ? "unknown" : "verb");
     return;
@@ -833,6 +855,70 @@ void memoCommand(std::string_view rest) {
   const int j = memos.put(id, ui::kMemoRecordVersion, ui::memoTitle(text), fields, text, stored);
   Serial.printf("ui: command memo edit id=%08lx rev=%lu stored=%d\n", static_cast<unsigned long>(id),
                 static_cast<unsigned long>(j >= 0 ? memos.at(j).rev : 0), stored ? 1 : 0);
+}
+
+// Memos' categories, for scripted sync tests, as Memos > Category… edits
+// them: a delete moves the memos in it to Unfiled first.
+//   category add <name>
+//   category rename <old name> = <new name>
+//   category delete <name>
+//   category list            one "ui: category number=... name=..." each
+void categoryCommand(std::string_view rest) {
+  store::Categories& cats = app->categories();
+  const int ci = cats.find("memos");
+  const size_t sp = rest.find(' ');
+  const std::string_view verb = rest.substr(0, sp);
+  const std::string arg = sp == std::string_view::npos ? std::string() : std::string(rest.substr(sp + 1));
+  bool stored = true;
+  if (verb == "list") {
+    const store::CategoryList& l = cats.list(ci);
+    Serial.printf("ui: category list count=%d\n", l.count());
+    for (int i = 0; i < l.count(); ++i)
+      Serial.printf("ui: category number=%lu name=\"%s\"\n", static_cast<unsigned long>(l.at(i).number),
+                    l.at(i).name.c_str());
+    Serial.printf("ui: category list end\n");
+    return;
+  }
+  if (verb == "add") {
+    const uint32_t n = cats.add(ci, arg, stored);
+    Serial.printf("ui: command category add number=%lu stored=%d\n", static_cast<unsigned long>(n), stored ? 1 : 0);
+    return;
+  }
+  if (verb == "rename") {
+    const size_t eq = arg.find(" = ");
+    const store::Category* c = eq == std::string::npos ? nullptr : cats.list(ci).findName(arg.substr(0, eq));
+    const bool ok = c && cats.rename(ci, c->number, arg.substr(eq + 3), stored);
+    if (ok) {
+      std::vector<uint32_t> ids;
+      for (int i = 0; i < memos.count(); ++i)
+        if (store::categoryOf(memos.at(i).fields) == c->number) ids.push_back(memos.at(i).id);
+      memos.recopy(ids);
+    }
+    Serial.printf("ui: command category rename ok=%d stored=%d\n", ok ? 1 : 0, stored ? 1 : 0);
+    return;
+  }
+  if (verb == "delete") {
+    const store::Category* c = cats.list(ci).findName(arg);
+    if (!c) {
+      Serial.printf("ui: command category delete ok=0\n");
+      return;
+    }
+    const uint32_t number = c->number;
+    int moved = 0;
+    for (int i = 0; i < memos.count(); ++i) {
+      if (store::categoryOf(memos.at(i).fields) != number) continue;
+      store::Fields fields = memos.at(i).fields;
+      store::setCategory(fields, store::kUnfiled);
+      const std::string text(memos.at(i).body);
+      bool s2 = true;
+      memos.put(memos.at(i).id, ui::kMemoRecordVersion, ui::memoTitle(text), fields, text, s2);
+      ++moved;
+    }
+    const bool ok = cats.remove(ci, number, stored);
+    Serial.printf("ui: command category delete ok=%d moved=%d stored=%d\n", ok ? 1 : 0, moved, stored ? 1 : 0);
+    return;
+  }
+  Serial.printf("ui: command category refused reason=verb\n");
 }
 
 power::Battery readBattery(const char* why, uint32_t now);
@@ -938,6 +1024,9 @@ void syncCommand(std::string_view rest) {
   o.app = "memos";
   o.title = ui::memoTitle;
   o.maxBody = ui::kMemoMaxBytes;
+  o.categories = &app->categories();
+  o.categoryApp = app->categories().find("memos");
+  o.firmware = X4_BUILD_ID;
   if (sp != std::string_view::npos) {
     int cut = 0;
     if (std::sscanf(std::string(rest.substr(sp + 1)).c_str(), "cut=%d", &cut) == 1) o.cutAfter = cut;
@@ -972,12 +1061,14 @@ void syncCommand(std::string_view rest) {
   }
   const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
   Serial.printf("ui: sync %s step=%d reason=%s store=%08lx desktop=%08lx since=%lu top=%lu through=%lu records=%d "
-                "deletions=%d writes=%d applied=%d refused=%d join_ms=%lu connect_ms=%lu session_ms=%lu off_ms=%lu "
+                "deletions=%d writes=%d applied=%d refused=%d category_writes=%d category_applied=%d desktop_sync=%d "
+                "sync=%d join_ms=%lu connect_ms=%lu session_ms=%lu off_ms=%lu "
                 "ms=%lu\n",
                 r.ok ? "done" : "failed", r.step, r.reason, static_cast<unsigned long>(storeId),
                 static_cast<unsigned long>(r.desktop), static_cast<unsigned long>(r.since),
                 static_cast<unsigned long>(r.top), static_cast<unsigned long>(r.through), r.records, r.deletions,
-                r.writes, r.applied, r.refused, static_cast<unsigned long>(joinMs),
+                r.writes, r.applied, r.refused, r.categoryWrites, r.categoryApplied, r.desktopVersion,
+                store::kSyncProtocolVersion, static_cast<unsigned long>(joinMs),
                 static_cast<unsigned long>(connectMs), static_cast<unsigned long>(sessionMs),
                 static_cast<unsigned long>(offMs), static_cast<unsigned long>(millis() - t0));
   const ui::Refresh redraw = app->afterSync();
@@ -991,6 +1082,10 @@ void runCommand(const char* line) {
   }
   if (std::strncmp(line, "sync ", 5) == 0) {
     syncCommand(line + 5);
+    return;
+  }
+  if (std::strncmp(line, "category ", 9) == 0) {
+    categoryCommand(line + 9);
     return;
   }
   if (std::strcmp(line, "store compact") == 0) {

@@ -16,16 +16,22 @@
 // desktop decides everything else.
 //
 // One session, each message a few text lines (docs/sync.md):
-//   1. device:  pxos-sync 1 hello store=<id> app=<app>
-//      desktop: pxos-sync 1 desktop=<id> since=<seq>
+//   1. device:  pxos-sync 2 hello store=<id> app=<app> firmware=<build>
+//      desktop: pxos-sync 2 desktop=<id> since=<seq> library=<version>,
+//               or error reason=version sync=<its version>: the session
+//               stops there, nothing changed
 //   2. device:  changes since=<seq> top=<seq> count=<n>, then each change
-//               (record bytes=<n> and its card text, or deleted id= rev=),
-//               then end
-//   3. desktop: writes count=<n>, then each write (write bytes=<n> and its
-//               card text, whose rev is the revision it expects to
-//               replace; or delete id= rev=), then end
-//   4. device:  results count=<n> through=<seq>, then each result
-//               (applied id= rev= or refused id= rev= reason=), then end
+//               (record bytes=<n> and its card text, its category by name;
+//               or deleted id= rev=), then categories count=<n> and each
+//               name (category number= name=), then end
+//   3. desktop: writes count=<n>: names added and renamed (category add
+//               name=, category rename number= name=), then memos (write
+//               bytes=<n> and its card text, whose rev is the revision it
+//               expects to replace; or delete id= rev=), then names
+//               deleted (category delete number=), then end
+//   4. device:  results count=<n> through=<seq>, then each result (applied
+//               id= rev=, refused id= rev= reason=, category applied
+//               number=, category refused number= reason=), then end
 //   5. desktop: ack through=<seq>
 #pragma once
 
@@ -35,12 +41,17 @@
 #include <string_view>
 #include <vector>
 
+#include "categories.h"
 #include "collection.h"
 #include "files.h"
 
 namespace store {
 
-constexpr int kSyncProtocolVersion = 1;
+// The sync version: what the two sides must share to sync. Both say it
+// first in every session, and a session between two versions stops before
+// anything changes (docs/sync.md, "Versions"). 2: memos carry their
+// category by name, and the category names sync.
+constexpr int kSyncProtocolVersion = 2;
 // The mark file in the store's folder.
 constexpr const char* kSyncMarksFile = "sync.txt";
 // The longest line either side sends, and the largest record.
@@ -101,6 +112,12 @@ struct DeviceSyncOptions {
   std::string (*title)(std::string_view body) = nullptr;
   // The longest body the app takes: a longer write is refused.
   size_t maxBody = 4000;
+  // The app's category names (categories.h), synced with its records:
+  // null for an app without. `categoryApp` is its index there.
+  Categories* categories = nullptr;
+  int categoryApp = -1;
+  // The firmware's build, said in the hello for the desktop to show.
+  const char* firmware = "";
   // For tests: the device stops after this step (1 to 4), closing the
   // link as a session cut off would. After 3 the writes are applied and
   // stored but not reported. 0: none.
@@ -115,6 +132,10 @@ struct DeviceSyncReport {
   uint32_t since = 0, top = 0, through = 0;
   int records = 0, deletions = 0;  // sent
   int writes = 0, applied = 0, refused = 0;
+  int categoryWrites = 0, categoryApplied = 0;
+  // The desktop's sync version, when it said one (0: it did not). With
+  // reason "version" it is not ours: the larger one is newer.
+  int desktopVersion = 0;
 };
 
 // One session over `link`, for one collection. Logs nothing itself; the

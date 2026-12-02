@@ -1,20 +1,29 @@
-//! The desktop's own copy of the memos, and for each device store the last
-//! agreed state: what both sides held after the last sync. Kept as plain
-//! text in one folder:
+//! The desktop's own copy of the memos and their category names, and for
+//! each device store the last agreed state: what both sides held after the
+//! last sync. Kept as plain text in one folder:
 //!
 //! ```text
-//! desktop.txt           pxos desktop / id: 0d0d0d0d
+//! desktop.txt           pxos desktop / format: 2 / id: 0d0d0d0d
 //! memos.txt             every memo, each as its card text (the desktop's
-//!                       own revision in its rev line), in list order
+//!                       own revision in its rev line, its category by
+//!                       name), in list order
+//! categories.txt        the category names: "<number> <name>" each, the
+//!                       device's number, or 0 for a name the device has
+//!                       not had yet
 //! agreed-5eed0001.txt   one per device store: how far the desktop has
-//!                       caught up (since), then "<id> <rev> <hash>" for each
-//!                       record both sides held, rev being the device's
+//!                       caught up (since), "memo <id> <rev> <hash>
+//!                       <category>" for each memo both sides held (rev the
+//!                       device's, hash its content without the category),
+//!                       and "category <number> <name>" for each name
+//! device-5eed0001.txt   what that device said in its last hello: its sync
+//!                       version and its firmware, kept even when the
+//!                       versions differ, for a front end to show
 //! ```
 //!
 //! Each file is written whole to a temp file and renamed over the old one.
-//! A session saves memos.txt first and the store's agreed file second;
-//! a cut between the two leaves records newer than the agreed state, which
-//! the next session settles by comparing content (docs/sync.md).
+//! A session saves memos.txt, categories.txt, then the store's agreed file;
+//! a cut between them leaves records newer than the agreed state, which the
+//! next session settles by comparing content (docs/sync.md).
 //!
 //! Keeping every past version of a record later would add a folder beside
 //! these (one file per id and desktop revision) without changing them.
@@ -26,13 +35,25 @@ use std::path::{Path, PathBuf};
 
 use crate::record::{fnv64, format_id, parse_id, Record};
 
-/// What both sides held for one record after the last sync: the device's
-/// revision and the content hash. A hash of 0 means the desktop knows the
-/// device's revision but not what it holds (a write it refused).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The folder's format. A folder of another format is refused, not read:
+/// 1 was the first sync probe's, whose memos named categories by the
+/// device's number.
+pub const FOLDER_FORMAT: u32 = 2;
+
+/// At most this many category names, as on the device.
+pub const MAX_CATEGORIES: usize = 15;
+/// Characters in a category's name.
+pub const MAX_CATEGORY_NAME: usize = 15;
+
+/// What both sides held for one memo after the last sync: the device's
+/// revision, the hash of its content without the category, and the
+/// category's name ("" for Unfiled). A hash of 0 means the desktop knows
+/// the device's revision but not what it holds (a write it refused).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Agreed {
     pub rev: u32,
     pub hash: u64,
+    pub category: String,
 }
 
 /// The last agreed state with one device store.
@@ -41,6 +62,23 @@ pub struct Agreement {
     /// The device's sequence number the desktop has acknowledged.
     pub since: u32,
     pub records: BTreeMap<u32, Agreed>,
+    /// The category names both sides held, by the device's number.
+    pub categories: BTreeMap<u32, String>,
+}
+
+/// A category name on the desktop, with the device's number for it, or 0
+/// for one the device has not had yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DesktopCategory {
+    pub number: u32,
+    pub name: String,
+}
+
+/// What a device said of itself in its last hello.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeviceInfo {
+    pub sync_version: u32,
+    pub firmware: String,
 }
 
 #[derive(Debug)]
@@ -49,12 +87,32 @@ pub struct DesktopStore {
     pub desktop_id: u32,
     /// In list order: the order they were added here.
     pub records: Vec<Record>,
+    /// A to Z, ignoring case.
+    pub categories: Vec<DesktopCategory>,
     /// By device store id.
     pub agreements: BTreeMap<u32, Agreement>,
+    /// By device store id.
+    pub devices: BTreeMap<u32, DeviceInfo>,
 }
 
 fn invalid(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why.to_string())
+}
+
+/// Equal ignoring ASCII case, as the device compares names.
+pub fn same_name(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+}
+
+/// A name a person may give: not empty once trimmed, at most 15
+/// characters, no control characters, not All or Unfiled.
+pub fn valid_category_name(name: &str) -> bool {
+    let n = name.trim();
+    !n.is_empty()
+        && n.chars().count() <= MAX_CATEGORY_NAME
+        && !n.chars().any(|c| c.is_control())
+        && !same_name(n, "All")
+        && !same_name(n, "Unfiled")
 }
 
 /// A new id that is none of `taken`, from the clock and the process's
@@ -89,7 +147,11 @@ pub fn copy_id(store: u32, id: u32, hash: u64) -> u32 {
     bytes.extend_from_slice(&hash.to_le_bytes());
     let h = fnv64(&bytes);
     let v = (h as u32) ^ ((h >> 32) as u32);
-    if v == 0 { 1 } else { v }
+    if v == 0 {
+        1
+    } else {
+        v
+    }
 }
 
 fn write_whole(path: &Path, text: &str) -> io::Result<()> {
@@ -99,17 +161,21 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
 }
 
 const RECORDS_FILE: &str = "memos.txt";
+const CATEGORIES_FILE: &str = "categories.txt";
 const DESKTOP_FILE: &str = "desktop.txt";
 
 impl DesktopStore {
-    /// Opens the folder, making it and a desktop id on first use.
+    /// Opens the folder, making it and a desktop id on first use. A folder
+    /// of another format is refused with an error that says so.
     pub fn open(dir: &Path) -> io::Result<DesktopStore> {
         fs::create_dir_all(dir)?;
         let mut store = DesktopStore {
             dir: dir.to_path_buf(),
             desktop_id: 0,
             records: Vec::new(),
+            categories: Vec::new(),
             agreements: BTreeMap::new(),
+            devices: BTreeMap::new(),
         };
         let desktop = dir.join(DESKTOP_FILE);
         if desktop.exists() {
@@ -118,24 +184,48 @@ impl DesktopStore {
             if lines.next() != Some("pxos desktop") {
                 return Err(invalid("desktop.txt is not ours"));
             }
-            store.desktop_id = lines
-                .next()
-                .and_then(|l| l.strip_prefix("id: "))
-                .and_then(parse_id)
-                .ok_or_else(|| invalid("desktop.txt has no id"))?;
+            let mut format = 1;
+            for line in lines {
+                if let Some(f) = line.strip_prefix("format: ") {
+                    format = f.parse().map_err(|_| invalid("desktop.txt has a bad format line"))?;
+                } else if let Some(id) = line.strip_prefix("id: ") {
+                    store.desktop_id = parse_id(id).ok_or_else(|| invalid("desktop.txt has a bad id"))?;
+                }
+            }
+            if format != FOLDER_FORMAT {
+                return Err(invalid(&format!(
+                    "this folder is format {format}, made by {} pxos-desktop; this one reads format {FOLDER_FORMAT}. \
+                     Move the folder aside and sync again: the device holds every memo",
+                    if format < FOLDER_FORMAT { "an older" } else { "a newer" }
+                )));
+            }
+            if store.desktop_id == 0 {
+                return Err(invalid("desktop.txt has no id"));
+            }
         } else {
             store.desktop_id = random_id(|_| false);
-            write_whole(&desktop, &format!("pxos desktop\nid: {}\n", format_id(store.desktop_id)))?;
+            write_whole(
+                &desktop,
+                &format!("pxos desktop\nformat: {FOLDER_FORMAT}\nid: {}\n", format_id(store.desktop_id)),
+            )?;
         }
         let records = dir.join(RECORDS_FILE);
         if records.exists() {
             store.records = parse_records(&fs::read_to_string(&records)?)?;
+        }
+        let cats = dir.join(CATEGORIES_FILE);
+        if cats.exists() {
+            store.categories = parse_categories(&fs::read_to_string(&cats)?)?;
         }
         for entry in fs::read_dir(dir)? {
             let name = entry?.file_name().to_string_lossy().to_string();
             if let Some(id) = name.strip_prefix("agreed-").and_then(|n| n.strip_suffix(".txt")).and_then(parse_id) {
                 let text = fs::read_to_string(dir.join(&name))?;
                 store.agreements.insert(id, parse_agreement(&text, id)?);
+            } else if let Some(id) = name.strip_prefix("device-").and_then(|n| n.strip_suffix(".txt")).and_then(parse_id)
+            {
+                let text = fs::read_to_string(dir.join(&name))?;
+                store.devices.insert(id, parse_device(&text));
             }
         }
         Ok(store)
@@ -195,13 +285,97 @@ impl DesktopStore {
         self.records.len() != before
     }
 
+    // --- Categories ---
+
+    pub fn find_category(&self, name: &str) -> Option<&DesktopCategory> {
+        self.categories.iter().find(|c| same_name(&c.name, name.trim()))
+    }
+
+    fn sort_categories(&mut self) {
+        self.categories.sort_by_key(|c| c.name.to_ascii_lowercase());
+    }
+
+    /// A new name. False when it is not valid, is held already (ignoring
+    /// case), or there are 15.
+    pub fn add_category(&mut self, name: &str) -> bool {
+        if !valid_category_name(name) || self.find_category(name).is_some() || self.categories.len() >= MAX_CATEGORIES {
+            return false;
+        }
+        self.categories.push(DesktopCategory { number: 0, name: name.trim().to_string() });
+        self.sort_categories();
+        true
+    }
+
+    /// Renames `old` to `new`, and the memos filed under it with it. A
+    /// change of case alone is a rename.
+    pub fn rename_category(&mut self, old: &str, new: &str) -> bool {
+        let new = new.trim();
+        let Some(i) = self.categories.iter().position(|c| same_name(&c.name, old.trim())) else {
+            return false;
+        };
+        if !valid_category_name(new) || self.categories.iter().enumerate().any(|(j, c)| j != i && same_name(&c.name, new)) {
+            return false;
+        }
+        let from = std::mem::replace(&mut self.categories[i].name, new.to_string());
+        for r in self.records.iter_mut().filter(|r| r.category() == from) {
+            r.set_category(new);
+        }
+        self.sort_categories();
+        true
+    }
+
+    /// Deletes a name, as the device does: its memos move to Unfiled first
+    /// (a change to each, which the next sync sends).
+    pub fn delete_category(&mut self, name: &str) -> bool {
+        let Some(i) = self.categories.iter().position(|c| same_name(&c.name, name.trim())) else {
+            return false;
+        };
+        let gone = self.categories.remove(i).name;
+        for r in self.records.iter_mut().filter(|r| r.category() == gone) {
+            r.set_category("");
+            r.rev += 1;
+        }
+        true
+    }
+
+    /// Files memo `id` under `name`, or Unfiled for "" or "Unfiled". False
+    /// when there is no such memo or name.
+    pub fn file(&mut self, id: u32, name: &str) -> bool {
+        let to = if name.trim().is_empty() || same_name(name.trim(), "Unfiled") {
+            String::new()
+        } else {
+            match self.find_category(name) {
+                Some(c) => c.name.clone(),
+                None => return false,
+            }
+        };
+        match self.records.iter_mut().find(|r| r.id == id) {
+            Some(r) => {
+                if r.category() != to {
+                    r.set_category(&to);
+                    r.rev += 1;
+                }
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn records_text(&self) -> String {
         records_text(&self.records)
     }
 
-    /// Writes the memos, then every store's agreed state.
+    /// Records what a device said in its hello.
+    pub fn save_device(&mut self, store: u32, info: DeviceInfo) -> io::Result<()> {
+        write_whole(&self.dir.join(format!("device-{}.txt", format_id(store))), &device_text(store, &info))?;
+        self.devices.insert(store, info);
+        Ok(())
+    }
+
+    /// Writes the memos, the names, then every store's agreed state.
     pub fn save(&self) -> io::Result<()> {
         write_whole(&self.dir.join(RECORDS_FILE), &self.records_text())?;
+        write_whole(&self.dir.join(CATEGORIES_FILE), &categories_text(&self.categories))?;
         for (store, a) in &self.agreements {
             write_whole(&self.dir.join(format!("agreed-{}.txt", format_id(*store))), &agreement_text(*store, a))?;
         }
@@ -250,59 +424,145 @@ pub fn parse_records(text: &str) -> io::Result<Vec<Record>> {
     }
 }
 
+pub fn categories_text(cats: &[DesktopCategory]) -> String {
+    let mut out = String::from("pxos desktop categories\n");
+    for c in cats {
+        out.push_str(&format!("{} {}\n", c.number, c.name));
+    }
+    out
+}
+
+pub fn parse_categories(text: &str) -> io::Result<Vec<DesktopCategory>> {
+    let mut lines = text.lines();
+    if lines.next() != Some("pxos desktop categories") {
+        return Err(invalid("categories.txt is not ours"));
+    }
+    lines
+        .map(|l| {
+            let (n, name) = l.split_once(' ').ok_or_else(|| invalid("a categories.txt line"))?;
+            Ok(DesktopCategory { number: n.parse().map_err(|_| invalid("a category's number"))?, name: name.to_string() })
+        })
+        .collect()
+}
+
 pub fn agreement_text(store: u32, a: &Agreement) -> String {
-    let mut out = format!("pxos agreed\nstore: {}\nsince: {}\n", format_id(store), a.since);
+    let mut out = format!("pxos agreed 2\nstore: {}\nsince: {}\n", format_id(store), a.since);
     for (id, s) in &a.records {
-        out.push_str(&format!("{} {} {:016x}\n", format_id(*id), s.rev, s.hash));
+        out.push_str(&format!("memo {} {} {:016x} {}\n", format_id(*id), s.rev, s.hash, s.category));
+    }
+    for (n, name) in &a.categories {
+        out.push_str(&format!("category {n} {name}\n"));
     }
     out
 }
 
 pub fn parse_agreement(text: &str, store: u32) -> io::Result<Agreement> {
     let mut lines = text.lines();
-    if lines.next() != Some("pxos agreed") || lines.next() != Some(format!("store: {}", format_id(store)).as_str()) {
-        return Err(invalid("an agreed file is not ours"));
+    if lines.next() != Some("pxos agreed 2") || lines.next() != Some(format!("store: {}", format_id(store)).as_str()) {
+        return Err(invalid("an agreed file is not ours, or of another format"));
     }
     let since = lines
         .next()
         .and_then(|l| l.strip_prefix("since: "))
         .and_then(|n| n.parse().ok())
         .ok_or_else(|| invalid("an agreed file has no since line"))?;
-    let mut a = Agreement { since, records: BTreeMap::new() };
+    let mut a = Agreement { since, ..Default::default() };
     for line in lines {
-        let mut w = line.split(' ');
-        let (Some(id), Some(rev), Some(hash), None) = (w.next(), w.next(), w.next(), w.next()) else {
-            return Err(invalid("an agreed line is not \"id rev hash\""));
-        };
-        let id = parse_id(id).ok_or_else(|| invalid("an agreed line's id"))?;
-        let rev = rev.parse().map_err(|_| invalid("an agreed line's rev"))?;
-        let hash = u64::from_str_radix(hash, 16).map_err(|_| invalid("an agreed line's hash"))?;
-        a.records.insert(id, Agreed { rev, hash });
+        if let Some(rest) = line.strip_prefix("memo ") {
+            let mut w = rest.splitn(4, ' ');
+            let (Some(id), Some(rev), Some(hash)) = (w.next(), w.next(), w.next()) else {
+                return Err(invalid("an agreed memo line"));
+            };
+            let category = w.next().unwrap_or("").to_string();
+            let id = parse_id(id).ok_or_else(|| invalid("an agreed line's id"))?;
+            let rev = rev.parse().map_err(|_| invalid("an agreed line's rev"))?;
+            let hash = u64::from_str_radix(hash, 16).map_err(|_| invalid("an agreed line's hash"))?;
+            a.records.insert(id, Agreed { rev, hash, category });
+        } else if let Some(rest) = line.strip_prefix("category ") {
+            let (n, name) = rest.split_once(' ').ok_or_else(|| invalid("an agreed category line"))?;
+            a.categories.insert(n.parse().map_err(|_| invalid("an agreed category's number"))?, name.to_string());
+        } else {
+            return Err(invalid("an agreed line that is neither memo nor category"));
+        }
     }
     Ok(a)
+}
+
+pub fn device_text(store: u32, d: &DeviceInfo) -> String {
+    format!("pxos device\nstore: {}\nsync: {}\nfirmware: {}\n", format_id(store), d.sync_version, d.firmware)
+}
+
+fn parse_device(text: &str) -> DeviceInfo {
+    let mut d = DeviceInfo::default();
+    for line in text.lines() {
+        if let Some(v) = line.strip_prefix("sync: ") {
+            d.sync_version = v.parse().unwrap_or(0);
+        } else if let Some(v) = line.strip_prefix("firmware: ") {
+            d.firmware = v.to_string();
+        }
+    }
+    d
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("pxos-desktop-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
     #[test]
     fn files_round_trip() {
-        let dir = std::env::temp_dir().join(format!("pxos-desktop-store-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let dir = temp("round-trip");
         let mut s = DesktopStore::open(&dir).unwrap();
         let a = s.add("Alpha\n--- end ---\nmore");
         let b = s.add("");
         assert!(s.edit(a, "Alpha\n--- end ---\nmore, edited"));
+        assert!(s.add_category("Garden plot"));
+        assert!(!s.add_category("garden PLOT"));
+        assert!(s.file(a, "Garden plot"));
         let mut ag = Agreement { since: 12, ..Default::default() };
-        ag.records.insert(b, Agreed { rev: 3, hash: 0x1234 });
+        ag.records.insert(b, Agreed { rev: 3, hash: 0x1234, category: "Garden plot".into() });
+        ag.categories.insert(3, "Garden plot".into());
         s.agreements.insert(0x5eed0001, ag.clone());
         s.save().unwrap();
+        s.save_device(0x5eed0001, DeviceInfo { sync_version: 2, firmware: "b58_0dde9f2".into() }).unwrap();
         let again = DesktopStore::open(&dir).unwrap();
         assert_eq!(again.desktop_id, s.desktop_id);
         assert_eq!(again.records, s.records);
+        assert_eq!(again.categories, s.categories);
         assert_eq!(again.agreement(0x5eed0001), ag);
+        assert_eq!(again.devices[&0x5eed0001].firmware, "b58_0dde9f2");
         assert_eq!(again.agreement(0x0000_0002), Agreement::default());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_older_folder_is_refused() {
+        let dir = temp("old");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("desktop.txt"), "pxos desktop\nid: 0d0d0d0d\n").unwrap();
+        let e = DesktopStore::open(&dir).unwrap_err();
+        assert!(e.to_string().contains("format 1"), "{e}");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn categories_rename_and_delete_carry_the_memos() {
+        let dir = temp("categories");
+        let mut s = DesktopStore::open(&dir).unwrap();
+        let a = s.add("a");
+        assert!(s.add_category("Work"));
+        assert!(s.file(a, "work"));
+        assert_eq!(s.find(a).unwrap().category(), "Work");
+        assert!(s.rename_category("Work", "Job"));
+        assert_eq!(s.find(a).unwrap().category(), "Job");
+        assert!(s.delete_category("job"));
+        assert_eq!(s.find(a).unwrap().category(), "");
+        assert!(!s.file(a, "Nope"));
         fs::remove_dir_all(&dir).unwrap();
     }
 }

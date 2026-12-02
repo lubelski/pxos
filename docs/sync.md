@@ -56,10 +56,10 @@ is one text form everywhere:
 id: 00000005
 v: 1
 rev: 1
-hash: 2134c9db26c45227
+hash: 40ec76b498452274
 created: 2026-11-29T22:32:05
 modified: 2026-11-29T22:32:05
-category-number: 2
+category: Work
 
 Delta
 ```
@@ -78,8 +78,15 @@ Delta
   leaves them out of its writes (the device stamps its own).
 - Any other `key: value` line is an app field, kept in order. Keys are 1 to
   32 of `a-z`, `0-9`, `-`, and not one of the six above; values are one
-  line of at most 1000 bytes. Memos have `category-number`, the device's
-  number for the memo's category, sent as stored (see Limits).
+  line of at most 1000 bytes.
+- `category`: a memo's category **by name**, as the card file has it
+  (absent for Unfiled). The device keeps a number in flash
+  (`category-number`) and turns one into the other with the card form it
+  already uses for the card, Import and Restore
+  ([storage.md](storage.md#categories)). A write naming a category the
+  device does not hold makes it, as Import does, or files the memo Unfiled
+  when the device has 15 already. Sync version 1 sent `category-number`
+  as stored.
 - A blank line, then the body exactly, UTF-8, LF line breaks, no line break
   added at the end.
 
@@ -97,20 +104,28 @@ desktop), then exactly n bytes of card text, then a LF. Numbers are
 decimal, ids 8 hex digits. Either side may send `error reason=<word>` in
 place of a message and close. Records are at most 64 KB.
 
-1. **Which store.** The device sends
+1. **Which store, and which version.** The device sends
 
    ```
-   pxos-sync 1 hello store=5eed0001 app=memos
+   pxos-sync 2 hello store=5eed0001 app=memos firmware=b58_0dde9f2
    ```
 
-   `1` is the protocol version, `store` the device's store id (`/store/store.txt`,
-   [storage.md](storage.md#whose-card-it-is-storetxt)). The desktop answers
-   with its own id and how far it has caught up with that store (0 when it
-   has no agreed state for it):
+   `2` is the sync version ([Versions](#versions)), `store` the device's
+   store id (`/store/store.txt`,
+   [storage.md](storage.md#whose-card-it-is-storetxt)), `firmware` its
+   build with spaces as `_`, for display only. The desktop keeps what the
+   hello said (`device-<store>.txt`), even when it goes no further. If the
+   versions match it answers with its own id, how far it has caught up
+   with that store (0 when it has no agreed state for it), and its
+   library's version, for display only:
 
    ```
-   pxos-sync 1 desktop=0d0d0d0d since=4
+   pxos-sync 2 desktop=0d0d0d0d since=4 library=0.2.0
    ```
+
+   If they do not, it answers `error reason=version sync=2` (its own
+   version) and closes; the device, given a version that is not its own in
+   either line, stops too. Nothing has changed on either side.
 
 2. **The device's changes.** The device takes the lower of its own mark for
    this desktop and the desktop's `since` (lower when the desktop lost its
@@ -123,27 +138,39 @@ place of a message and close. Records are at most 64 KB.
    record bytes=133
    <card text>
    deleted id=00000003 rev=2
-   record bytes=132
+   record bytes=128
    <card text>
+   categories count=2
+   category number=1 name=Home
+   category number=2 name=Work
    end
    ```
 
    `top` is the device's sequence number now. `since=0` is a full listing:
    every record the device holds, and every deletion it still remembers.
+   Then every category name the app holds, each with its number, which
+   never changes and is never given again: how the desktop tells a rename
+   from a new name. `name=` is always last, and runs to the end of the
+   line, since a name may hold spaces.
 
-3. **The desktop's writes,** sorted by id:
+3. **The desktop's writes:** names added and renamed first, then the
+   memos sorted by id, then names deleted, the order the device applies
+   them in:
 
    ```
-   writes count=3
-   write bytes=72
+   writes count=4
+   category add name=Garden
+   write bytes=87
    <card text whose rev is the revision expected>
    delete id=00000004 rev=1
-   write bytes=56
+   write bytes=73
    <card text with rev 0: a record new to the device>
    end
    ```
 
-   `delete`'s `rev` is the revision it expects to replace too.
+   `delete`'s `rev` is the revision it expects to replace too. The name
+   writes are `category add name=<name>`, `category rename number=<n>
+   name=<name>` and `category delete number=<n>`.
 
 4. **Which applied.** The device applies each write only when the record is
    at the revision expected: a live record gets the next revision; a
@@ -153,14 +180,20 @@ place of a message and close. Records are at most 64 KB.
    applied. All of a session's writes reach flash in one write. Then:
 
    ```
-   results count=3 through=10
+   results count=4 through=10
+   category applied number=3
    applied id=00000001 rev=2
    applied id=00000004 rev=2
    refused id=0e0e0e0e rev=1 reason=changed
    end
    ```
 
-   One line per write, in order. `rev` is the record's revision after an
+   One line per write, in order. A name's line is `category applied
+   number=<n>` (an added name's new number, or the number of one the device
+   held already by that name, ignoring case) or `category refused
+   number=<n> reason=<word>`: `full` (15 names already), `name` (not a
+   valid name, or another holds it), `unknown` (no such number),
+   `in_use` (a delete of a name a memo is still filed under). `rev` is the record's revision after an
    applied write, or the one the device holds after a refused one (0: none).
    Reasons: `changed` (another revision), `damaged` (the text does not
    parse, or its hash does not match), `too_large` (over the app's limit,
@@ -186,13 +219,37 @@ byte; the desktop's Rust test does the reverse.
 
 ## What the desktop decides
 
-For each record the device sent, and each the desktop changed:
+**Category names first.** The device's list, with its numbers, against the
+agreed list and the desktop's own:
+
+| Device since agreed | Desktop since agreed | Outcome |
+|---|---|---|
+| renamed | unchanged | the desktop takes the device's name |
+| unchanged | renamed | the rename is written to the device |
+| renamed | renamed, differently | the device's name (counted as `category_conflicts`) |
+| added | added the same name (ignoring case) | one name, the device's number |
+| | added | added on the device, before the memos |
+| deleted | any | gone on the desktop too, unless a desktop memo is still filed under it: then the name stays, and the device makes it again when that memo is written |
+| any | deleted | deleted on the device after the memos, unless a memo is still filed under it on either side (one the device changed, or one the desktop has): then the name comes back on the desktop |
+
+A rename carries every memo filed under the name, on both sides and in
+the agreed state, so it is never a change to a memo and sends none. The
+two deletion rows follow what the device does when a category is deleted
+(its memos go to Unfiled, each a change) and Palm's habit of keeping
+rather than losing: a memo filed under a name the other side deleted keeps
+its category, and the name comes back. A memo the deleting side moved to
+Unfiled stays there. With 15 names on the device, a name new on the
+desktop cannot be added: its memos go to Unfiled (`unfiled_full`).
+
+**Then each memo.** For each record the device sent, and each the desktop
+changed, its content (every field but `category`, and the body) and its
+category are compared with the agreed state apart:
 
 | Device | Desktop since agreed | Outcome |
 |---|---|---|
-| the same content as the desktop | any | agreed; nothing sent |
-| changed | unchanged | the desktop takes the device's |
-| changed | changed | both kept: the device's under the id, the desktop's as a new memo written to the device |
+| the same content and category as the desktop | any | agreed; nothing sent |
+| content changed | content changed, differently | both kept: the device's under the id, the desktop's as a new memo written to the device |
+| changed | changed, but not both the content | one memo: the content from the side that changed it, the category from the side that changed it; if both changed the category, a named one beats Unfiled, else the device's |
 | changed | deleted | the edit wins: the desktop takes the device's |
 | deleted | unchanged | deleted on the desktop |
 | deleted | changed | the edit wins: the desktop's written back, expecting the deletion's revision |
@@ -201,8 +258,8 @@ For each record the device sent, and each the desktop changed:
 | not sent (unchanged) | deleted | deleted on the device |
 | not in a full listing, agreed before | any | the device lost it: written back with rev 0 |
 
-"Changed" means the content hash differs from the agreed one; "new" means
-no agreed state. A write expects the revision the device just sent, else
+"Changed" means the content hash or the category differs from the agreed
+one; "new" means no agreed state. A write expects the revision the device just sent, else
 the agreed one, else 0.
 
 Results settle the rest: an applied write's record is agreed at the
@@ -220,8 +277,45 @@ off after the device applied the copy and retried picks the same id, finds
 the device sending it back with the same content, and makes no second
 copy. A random id there left a duplicate memo in the cut tests.
 
+## Versions
+
+**The sync version** is one number, what the two sides must share to sync:
+2 since memos carry their category by name and the names sync, 1 for the
+first probe. Each side says it first in every session (the device in its
+hello, the desktop in its answer, or in its `error reason=version`), and a
+session between two versions stops there, before step 2: nothing is sent,
+applied, saved or acknowledged on either side. The side with the smaller
+number needs updating. Both sides log it: the device's `ui: sync failed
+step=1 reason=version ... desktop_sync=<n> sync=2`, the desktop's "the
+device's sync version is 1, this desktop's 2: the device needs updating".
+
+**With a build from before versions were checked** (sync version 1):
+
+- A version-1 device meeting a version-2 desktop: the desktop answers
+  `error reason=version sync=2`; the old device reads any `error` line as
+  the end of the session (`ui: sync failed step=1 reason=error`). The
+  desktop keeps the hello as version 1.
+- A version-2 device meeting a version-1 desktop: the old desktop does not
+  take the hello (its version is not 1) and closes without a word; the
+  device logs `reason=closed` at step 1. That is the one case where the
+  newer side cannot say which is newer: a close at step 1 from a desktop
+  is what a version-1 desktop does.
+
+Either way nothing changes before the session stops. A version-2 desktop
+also refuses a format-1 folder (above), so an old desktop's files are
+never read as new ones.
+
+**The firmware's build and the library's version** travel in the hello
+and its answer for display only. They are never compared.
+
 ## How the device keeps its side
 
+- **Category names** are the categories collection's, as before
+  (`/store/categories.db`, [storage.md](storage.md#categories)): sync
+  adds, renames and deletes them through `store::Categories` as Memos >
+  Category… does, and nothing about their storage changed. A rename from
+  the desktop marks the card files of its memos for rewriting, as a rename
+  on the device does.
 - **The marks:** `/store/sync.txt`, written whole on each ack:
 
   ```
@@ -253,9 +347,18 @@ copy. A random id there left a duplicate memo in the cut tests.
 
 | File | What |
 |---|---|
-| `desktop.txt` | `pxos desktop`, then `id: <8 hex digits>`, made at first use |
-| `memos.txt` | `pxos desktop memos, N records`, a blank line, then each memo as `--- <id>, <n> bytes ---` and its card text (its `rev` the desktop's own counter), then `--- end ---`: the device's snapshot layout ([storage.md](storage.md#snapshots)) |
-| `agreed-<store id>.txt` | `pxos agreed`, `store: <id>`, `since: <seq>`, then `<id> <device rev> <hash>` per record |
+| `desktop.txt` | `pxos desktop`, `format: 2`, then `id: <8 hex digits>`, made at first use |
+| `memos.txt` | `pxos desktop memos, N records`, a blank line, then each memo as `--- <id>, <n> bytes ---` and its card text (its `rev` the desktop's own counter, its category by name), then `--- end ---`: the device's snapshot layout ([storage.md](storage.md#snapshots)) |
+| `categories.txt` | `pxos desktop categories`, then `<number> <name>` per name: the device's number, or 0 for one the device has not had yet |
+| `agreed-<store id>.txt` | `pxos agreed 2`, `store: <id>`, `since: <seq>`, then `memo <id> <device rev> <content hash> <category name>` per memo (the hash leaves the category out; an empty name is Unfiled) and `category <number> <name>` per name |
+| `device-<store id>.txt` | `pxos device`, `store:`, `sync:` and `firmware:`: what that device's last hello said, written at every hello, matching or not, so a front end can show it without a session |
+
+**Folder format.** `desktop.txt`'s `format:` line is 2 since the sync
+version went to 2; a folder without one is format 1. A folder of another
+format is refused when opened, with an error that says which is newer and
+to move the folder aside and sync again (the device holds every memo): a
+format-1 folder's memos named categories by number, and its agreed hashes
+included them, so it cannot be read as format 2 without a device to ask.
 
 Each is written to a temp file and renamed. A session saves only after the
 device's results, memos first, then the agreed state, and acknowledges
@@ -286,18 +389,27 @@ desktop/target/debug/pxos-desktop --data /tmp/desk listen --port 7820
 desktop/target/debug/pxos-desktop --data /tmp/desk list
 ```
 
+The desktop's commands: `list` (each memo's id, `category="..."` and
+`text="..."`), `add TEXT`, `edit ID TEXT`, `delete ID`, `file ID
+CATEGORY` (or `Unfiled`), `categories`, `category add NAME`, `category
+rename OLD NEW`, `category delete NAME` (its memos go to Unfiled, as on
+the device), and `status` (the agreed state per store, what each device
+last said in its hello, and the library's and sync versions).
+
 The firmware's serial commands, for scripts (the simulator's `SERIAL:`
 step):
 
 | Command | Does | Logs |
 |---|---|---|
-| `sync <host:port> [cut=N]` | radio on and joined, one session, radio off; `cut` stops the device after step N | `ui: wifi join ...`, `ui: wifi off ...`, then `ui: sync done ...` or `ui: sync failed step=N reason=...`, with `since top through records deletions writes applied refused join_ms connect_ms session_ms off_ms ms` |
+| `sync <host:port> [cut=N]` | radio on and joined, one session, radio off; `cut` stops the device after step N | `ui: wifi join ...`, `ui: wifi off ...`, then `ui: sync done ...` or `ui: sync failed step=N reason=...`, with `since top through records deletions writes applied refused category_writes category_applied desktop_sync sync join_ms connect_ms session_ms off_ms ms` |
 | `wifi network <name>`, `wifi password <password>`, `wifi clear`, `wifi status`, `wifi probe` | see [Over Wi-Fi](#over-wi-fi) | `ui: wifi ...` |
 | `store compact` | the memos' file compacted now, as before sleep | `ui: command store compact ... deleted_before=N deleted_after=N hold=N` |
 | `memo add <text>` | a new memo; `\n` is a line break | `ui: command memo add id=... rev=... stored=1` |
 | `memo edit <id> <text>` | its text, its category kept | `ui: command memo edit ...` |
 | `memo delete <id>` | | `ui: command memo delete ...` |
-| `memo list` | | `ui: memo id=... rev=... text="..."` per memo, then `ui: memo list end` |
+| `memo file <id> <name>` | memo `<id>` filed under a name, or `Unfiled` | `ui: command memo file id=... rev=... category=<number> stored=1` |
+| `memo list` | | `ui: memo id=... rev=... category="..." text="..."` per memo (`Unfiled` for none), then `ui: memo list end` |
+| `category add <name>`, `category rename <old> = <new>`, `category delete <name>`, `category list` | Memos' names, as Memos > Category… edits them (a delete moves its memos to Unfiled first) | `ui: command category ...`; `ui: category number=... name="..."` per name |
 
 In the simulator the radio is a model (`--wifi joins`, the default, or
 `--wifi no-network`): see [Over Wi-Fi](#over-wi-fi).
@@ -486,19 +598,26 @@ flash folder; each desktop step one run of `pxos-desktop`. They cover new,
 edit and delete each way, an edit on both sides, a deletion against an
 edit both ways, a sync with nothing to do and a second right after one,
 a session cut off after each step by either side and then retried, a
-device whose flash was erased and got a new store id, and a deletion held
-through compaction until the desktop has had it
-(`held-through-compaction.txt`; with the hold or the seq mark taken out,
-it fails).
+device whose flash was erased and got a new store id, category names
+added, renamed and deleted on each side and against each other
+(`categories.txt`, `category-deleted-against-filed.txt`, and a new name
+and a rename in every cut-off script), and a deletion held through
+compaction until the desktop has had it (`held-through-compaction.txt`;
+with the hold or the seq mark taken out, it fails). The sync version
+check is in both sides' unit tests (`test_versions` in test_sync,
+`another_sync_version_stops_the_session` in the Rust tests): the suite
+runs one version of each.
 
 ## Limits
 
 - Nothing has run on the device. The session blocks the main loop while
   it runs: the screen waits.
-- **Categories:** a memo's `category-number` is sent as the device stores
-  it. The desktop keeps it but has no category names, and a second device
-  would read the numbers differently. Syncing the category lists is not
-  built.
+- **Categories** sync for Memos only; Tasks are not synced. The desktop's
+  names carry the device's numbers for one device store; a second device
+  would have numbers of its own, and the desktop keeps only one number per
+  name (a second device's sync would treat the first's numbers as names
+  it has not had, and add them there by name). A rename on both sides
+  loses the desktop's name, which the session line counts.
 - **Store id changed:** the desktop treats the erased device as a new
   store: it takes everything the device holds and writes back everything
   it has. Placeholder memos the new store seeds come over as new memos,

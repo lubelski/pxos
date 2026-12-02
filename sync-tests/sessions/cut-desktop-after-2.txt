@@ -1,7 +1,7 @@
 # A session the desktop cuts off after step 2, then retried: the retry
 # ends with both sides the same, no memo twice, and a sync after it has
 # nothing to do. Every kind of change is waiting: new, edited and deleted
-# on each side, and a memo edited on both.
+# on each side, a memo edited on both, a new name and a renamed one.
 sync
 device add a Device's own
 desktop add b Desktop's own
@@ -17,6 +17,9 @@ desktop delete e
 desktop edit f Desktop edits this: edited
 device add g Device's second
 desktop add h Desktop's second
+desktop category add Garden
+desktop file h Garden
+device category rename Personal = Home
 sync desktop-cut=2
 sync
 expect same
@@ -26,5 +29,7 @@ expect device has Both edit this: the desktop
 expect device has Desktop edits this: edited
 expect device lacks d
 expect device lacks e
+expect device category h Garden
+expect device categories Garden,Home,Work
 sync
 expect sync records=0 deletions=0 writes=0
