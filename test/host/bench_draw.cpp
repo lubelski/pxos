@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "../../src/ui/app.h"
+#include "../../src/ui/fonts.h"
+#include "../../src/ui/text.h"
 
 using namespace ui;
 
@@ -146,6 +148,41 @@ int main() {
                const Rect drawn = m.app.draw(s, m.t, true);
                presentMono(s, frame.data(), kWidthBytes, drawn);
              }));
+    }
+  }
+
+  // Kerning (docs/fonts.md): text set in Nouveau, the one font with pairs,
+  // with its pairs and with them off (the same font, no pairs), and a
+  // font with none, which pays one test a character.
+  std::printf("text with and without kerning:\n");
+  {
+    const char* para =
+        "The quick brown fox jumps over the lazy dog. AVATAR Fa LT To Wave. Call Dana about the move on Thursday.";
+    const std::string text = para;
+    Font unkerned = fonts::drafts::kNouveau;
+    unkerned.kerns = nullptr;
+    unkerned.kernCount = 0;
+    const struct {
+      const Font* f;
+      const char* name;
+    } kText[] = {{&fonts::drafts::kNouveau, "nouveau, kerned"},
+                 {&unkerned, "nouveau, kerning off"},
+                 {&fonts::drafts::kBlock, "block (no pairs)"},
+                 {&fonts::classic::kStandard, "classic standard (no pairs)"}};
+    for (const auto& k : kText) {
+      char what[64];
+      std::snprintf(what, sizeof(what), "%s: draw a line x10", k.name);
+      report(what, usPer([&] {
+               for (int i = 0; i < 10; ++i) s.text(*k.f, 0, 40 * i, para, kBlack);
+             }));
+      std::snprintf(what, sizeof(what), "%s: measure x10", k.name);
+      volatile int sink = 0;
+      report(what, usPer([&] {
+               for (int i = 0; i < 10; ++i) sink = sink + Surface::textWidth(*k.f, para);
+             }));
+      std::snprintf(what, sizeof(what), "%s: wrap to 428 px", k.name);
+      std::vector<TextLine> lines;
+      report(what, usPer([&] { wrapText(*k.f, text, 428, lines); }));
     }
   }
 

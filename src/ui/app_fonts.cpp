@@ -3,7 +3,9 @@
 // and one of six styles, chosen in two pickers under the title row, apart
 // from the System font; four views show it at the panel's pixels: every
 // glyph in a grid, one glyph enlarged with its metrics, sample text, and the
-// sizes side by side. The screen's own text stays in the System font. It
+// sizes side by side; and a test card of round 2's questions (Options >
+// Test Card). The family picker lists round 2's draft families after the
+// System font's, Standard only. The screen's own text stays in the System font. It
 // changes no settings and writes no records; where it was left is kept as
 // its state (as-fonts), as the other apps keep theirs.
 #include <algorithm>
@@ -65,11 +67,36 @@ constexpr SampleBlock kTextSamples[] = {
     {"Figures and punctuation", "0123456789 $12.50 3:45 pm 98.6% (a+b) #4 @home \"quoted\" 'single' a–b a—b… ¿¡ ?! "
                                 "* & / \\ [ ] { } < > | ~ ^ _ ; ="},
 };
+// For a font with kerning pairs, a text full of them, set with its pairs
+// and again with them off.
+constexpr const char* kKerningSample = "To Yves: Wave at Tara, Pay Fay. AVATAR, TAKEOVER, LYNX, PLAY.";
+
 constexpr SampleBlock kDigitsMediumSamples[] = {
     {"Calc", "1,234.56 12 × 3 = 36 100 ÷ 8 = 12.5 −7.25"},
     {"Set Date", "29 Nov 2026"},
     {"Figures", "0123456789"},
 };
+// The test card (docs/fonts-app.md): round 2's questions only the glass
+// settles, each item's versions side by side at the panel's pixels, a
+// label over each. The glyphs are fonts::drafts::kTestCard's
+// (fonts/drafts/test-card.txt); the lines and gaps are drawn.
+struct CardItem {
+  int count;
+  const char* labels[3];
+  const char* texts[3];  // in kTestCard; nullptr: lines or gaps, drawn
+};
+constexpr CardItem kCardItems[] = {
+    {3, {"notched", "solid", "cut"}, {"\uE000 \uE001 \uE002", "n b q", "\uE003 \uE004 \uE005"}},
+    {2, {"1 px lines", "2 px lines", nullptr}, {nullptr, nullptr, nullptr}},
+    {2, {"1 px gaps", "2 px gaps", nullptr}, {nullptr, nullptr, nullptr}},
+    {3, {"square", "cut 4 x 4", "plus"}, {"\uE010", "\uE011", "\uE012"}},
+    {3, {"0 px over", "1 px over", "2 px over"}, {"The hill", "The \uE020i\uE021\uE021", "The \uE022i\uE023\uE023"}},
+    {2, {"o level", "o 1 px past", nullptr}, {"non", "n\uE030n", nullptr}},
+};
+constexpr int kCardItemCount = sizeof(kCardItems) / sizeof(kCardItems[0]);
+constexpr int kCardGaps = 2;  // the gaps item: drawn, as the lines item is
+constexpr int kCardGap = 14;                  // under each item
+
 constexpr SampleBlock kDigitsLargeSamples[] = {
     {"Clock", "9:41"},
     {"Timer", "4:59"},
@@ -127,6 +154,24 @@ void dashedLine(Surface& s, int x0, int x1, int y, int t) {
   for (int x = x0; x < x1; x += 10) s.fill({x, y, std::min(6, x1 - x), t}, kBlack);
 }
 
+// The test card's lines (`gap` false) or gaps, `t` px, in a 40 x 26 box at
+// (x, y): lines are a box's outline, gaps a cross of paper through a
+// black box, so each shows across and down.
+void cardLinesOrGaps(Surface& s, int x, int y, bool gap, int t) {
+  constexpr int w = 40, h = 26;
+  if (gap) {
+    s.fill({x, y, w, h}, kBlack);
+    s.fill({x + (w - t) / 2, y, t, h}, kWhite);
+    s.fill({x, y + (h - t) / 2, w, t}, kWhite);
+  } else {
+    s.fill({x, y, w, t}, kBlack);
+    s.fill({x, y + h - t, w, t}, kBlack);
+    s.fill({x, y, t, h}, kBlack);
+    s.fill({x + w - t, y, t, h}, kBlack);
+    s.fill({x + (w - t) / 2, y, t, h}, kBlack);
+  }
+}
+
 void pushButtons(Surface& s, const Rect* r, const char* const* names, int count, int selected) {
   for (int i = 0; i < count; ++i) {
     const Rect& b = r[i];
@@ -149,7 +194,8 @@ const AppPrefsSpec kFontsState = {"fonts", nullptr, 1, kFontsStateList, kFontsSt
 // --- The font shown -----------------------------------------------------------------
 
 const Font& App::fontsFont() const {
-  const fonts::Family& f = fonts::family(fontsFamily_);
+  const fonts::Family& f = fonts::shownFamily(fontsFamily_);
+  if (fonts::isDraftFamily(fontsFamily_)) return *f.standard;
   switch (fontsStyle_) {
     case 1:
       return *f.bold;
@@ -169,8 +215,10 @@ const Font& App::fontsFont() const {
 std::string App::fontsFontName() const {
   // The digits are one set for every family: their name is their own.
   if (fontsStyle_ >= 4) return kFontsStyleNames[fontsStyle_];
-  return std::string(fontFamilyName(fontsFamily_)) + " " + kFontsStyleNames[fontsStyle_];
+  return std::string(fonts::shownFamilyName(fontsFamily_)) + " " + kFontsStyleNames[fontsStyle_];
 }
+
+int App::fontsStyleCount() const { return fonts::isDraftFamily(fontsFamily_) ? 1 : kFontsStyleCount; }
 
 int App::fontsGlyphIndex() const {
   const Font& f = fontsFont();
@@ -181,7 +229,7 @@ int App::fontsGlyphIndex() const {
 
 namespace {
 const char* fontsViewLogName(int v) {
-  static const char* const kNames[] = {"characters", "glyph", "samples", "sizes"};
+  static const char* const kNames[] = {"characters", "glyph", "samples", "sizes", "card"};
   return kNames[v];
 }
 }  // namespace
@@ -193,9 +241,9 @@ Refresh App::openFonts() {
     const uint32_t style = appPrefs_.get(fontsState_, kFontsStateStyle);
     const uint32_t view = appPrefs_.get(fontsState_, kFontsStateView);
     const uint32_t glyph = appPrefs_.get(fontsState_, kFontsStateGlyph);
-    fontsFamily_ = fam < static_cast<uint32_t>(kFontFamilyCount) ? static_cast<FontFamily>(fam) : FontFamily::Classic;
-    fontsStyle_ = style < static_cast<uint32_t>(kFontsStyleCount) ? static_cast<int>(style) : 0;
-    fontsView_ = view <= static_cast<uint32_t>(FontsView::Sizes) ? static_cast<FontsView>(view) : FontsView::Characters;
+    fontsFamily_ = fam < static_cast<uint32_t>(fonts::kShownFamilyCount) ? static_cast<int>(fam) : 0;
+    fontsStyle_ = style < static_cast<uint32_t>(fontsStyleCount()) ? static_cast<int>(style) : 0;
+    fontsView_ = view <= static_cast<uint32_t>(FontsView::Card) ? static_cast<FontsView>(view) : FontsView::Characters;
     fontsPage_ = static_cast<int>(std::min<uint32_t>(appPrefs_.get(fontsState_, kFontsStatePage), 1000));
     fontsGlyph_ = glyph ? glyph : 'A';
   }
@@ -220,7 +268,9 @@ void App::saveFontsState(const char* why) {
       fontsViewLogName(static_cast<int>(fontsView_)), fontsPage_ + 1, changed ? 1 : 0, why);
 }
 
-Refresh App::fontsChoose(FontFamily family, int style, const char* why) {
+Refresh App::fontsChoose(int family, int style, const char* why) {
+  // A draft has Standard only.
+  if (fonts::isDraftFamily(family)) style = 0;
   if (family == fontsFamily_ && style == fontsStyle_) return Refresh::None;
   // The grid keeps its first glyph on screen, by its character, where the
   // new font has it; the other views keep their page, as far as there is
@@ -293,15 +343,15 @@ Refresh App::fontsKey(const keyboard::Key& k) {
 int App::fontsSpecimenBottom() const { return buttonsTop() - kSpecimenGap; }
 
 Rect App::fontsFamilyPicker() const {
-  return chrome::pickerRowRect(kLeft - 19, kPickerTop, fontFamilyName(fontsFamily_));
+  return chrome::pickerRowRect(kLeft - 19, kPickerTop, fonts::shownFamilyName(fontsFamily_));
 }
 
 Rect App::fontsStylePicker() const {
   // After the widest family's name in the System font, so it keeps its
   // place whichever family is chosen.
   int widest = 0;
-  for (int i = 0; i < kFontFamilyCount; ++i)
-    widest = std::max(widest, Surface::textWidth(fonts::kStandard, fontFamilyName(static_cast<FontFamily>(i))));
+  for (int i = 0; i < fonts::kShownFamilyCount; ++i)
+    widest = std::max(widest, Surface::textWidth(fonts::kStandard, fonts::shownFamilyName(i)));
   const int chevronX = kLeft + 29 + widest + 24;
   return chrome::pickerRowRect(chevronX - 19, kPickerTop, kFontsStyleNames[fontsStyle_]);
 }
@@ -335,13 +385,24 @@ void App::fontsRows(std::vector<FontsRow>& out) const {
   out.clear();
   const Font& sys = fonts::kStandard;
   const int width = area().w - kLeft - kScrollRoom;
+  if (fontsView_ == FontsView::Card) {
+    // Each item: its labels in the System font, its versions under them.
+    for (int i = 0; i < kCardItemCount; ++i) {
+      FontsRow r;
+      r.card = i;
+      r.h = sys.lineHeight + 4 + fonts::drafts::kTestCard.lineHeight + kCardGap;
+      out.push_back(r);
+    }
+    return;
+  }
   if (fontsView_ == FontsView::Sizes) {
     // The family's four styles, then the two sizes of digits: a label of
-    // two lines (the name, the line's height), the sample beside it.
-    const fonts::Family& fam = fonts::family(fontsFamily_);
+    // two lines (the name, the line's height), the sample beside it. A
+    // draft's Standard alone.
+    const fonts::Family& fam = fonts::shownFamily(fontsFamily_);
     const Font* const styles[kFontsStyleCount] = {fam.standard, fam.bold,           fam.large,
                                                   fam.largeBold, &fonts::kDigitsMedium, &fonts::kDigitsLarge};
-    for (int i = 0; i < kFontsStyleCount; ++i) {
+    for (int i = 0; i < fontsStyleCount(); ++i) {
       FontsRow r;
       r.font = styles[i];
       r.style = i;
@@ -376,6 +437,21 @@ void App::fontsRows(std::vector<FontsRow>& out) const {
     blocks.push_back({"Accented letters", nullptr});
     texts.push_back(accents);
   }
+  // The font without its pairs, for the comparison: the one font shown at
+  // a time, so one copy serves.
+  static Font unkerned;
+  std::vector<const Font*> setIn(blocks.size(), &f);
+  if (f.kernCount) {
+    unkerned = f;
+    unkerned.kerns = nullptr;
+    unkerned.kernCount = 0;
+    blocks.push_back({"Kerning on", nullptr});
+    texts.push_back(kKerningSample);
+    setIn.push_back(&f);
+    blocks.push_back({"Kerning off", nullptr});
+    texts.push_back(kKerningSample);
+    setIn.push_back(&unkerned);
+  }
   for (size_t b = 0; b < blocks.size(); ++b) {
     FontsRow cap;
     cap.text = blocks[b].caption;
@@ -383,10 +459,10 @@ void App::fontsRows(std::vector<FontsRow>& out) const {
     cap.keep = true;
     out.push_back(cap);
     std::vector<TextLine> lines;
-    wrapText(f, texts[b], width, lines);
+    wrapText(*setIn[b], texts[b], width, lines);
     for (size_t i = 0; i < lines.size(); ++i) {
       FontsRow r;
-      r.font = &f;
+      r.font = setIn[b];
       r.text = texts[b].substr(static_cast<size_t>(lines[i].start), static_cast<size_t>(lines[i].end - lines[i].start));
       while (!r.text.empty() && r.text.back() == ' ') r.text.pop_back();
       r.h = f.lineHeight + (i + 1 == lines.size() ? 10 : 0);
@@ -505,7 +581,7 @@ Refresh App::tapFonts(int x, int y) {
     int top = kSpecimenTop;
     for (int i = starts[static_cast<size_t>(page)]; i < end; ++i) {
       const FontsRow& r = rows[static_cast<size_t>(i)];
-      if (y >= top && y < top + r.h) return fontsChoose(fontsFamily_, r.style, "sizes");
+      if (y >= top && y < top + r.h && r.font) return fontsChoose(fontsFamily_, r.style, "sizes");
       top += r.h;
     }
   }
@@ -520,7 +596,7 @@ void App::drawFonts(Surface& s) const {
   {
     const Rect fr = fontsFamilyPicker(), sr = fontsStylePicker();
     chrome::chevronDown(s, fr.x + 12, kPickerTop + 13);
-    s.text(fonts::kStandard, fr.x + 41, kPickerTop, fontFamilyName(fontsFamily_), kBlack);
+    s.text(fonts::kStandard, fr.x + 41, kPickerTop, fonts::shownFamilyName(fontsFamily_), kBlack);
     chrome::chevronDown(s, sr.x + 12, kPickerTop + 13);
     s.text(fonts::kStandard, sr.x + 41, kPickerTop, kFontsStyleNames[fontsStyle_], kBlack);
     s.fill({0, kRuleY, a.w, 2}, kBlack);
@@ -610,7 +686,8 @@ void App::drawFonts(Surface& s) const {
       break;
     }
     case FontsView::Samples:
-    case FontsView::Sizes: {
+    case FontsView::Sizes:
+    case FontsView::Card: {
       std::vector<FontsRow> rows;
       fontsRows(rows);
       std::vector<int> starts;
@@ -622,7 +699,21 @@ void App::drawFonts(Surface& s) const {
       int top = kSpecimenTop;
       for (int i = starts[static_cast<size_t>(page)]; i < end && top < bottom; ++i) {
         const FontsRow& r = rows[static_cast<size_t>(i)];
-        if (!r.font) {
+        if (r.card >= 0) {
+          // The versions in columns, each under its label.
+          const CardItem& it = kCardItems[r.card];
+          const int colW = (a.w - kLeft - kScrollRoom) / 3;
+          const int specimenTop = top + fonts::kStandard.lineHeight + 4;
+          for (int k = 0; k < it.count; ++k) {
+            const int x = kLeft + k * colW;
+            s.text(fonts::kStandard, x, top, it.labels[k], kBlack);
+            if (it.texts[k]) {
+              s.text(fonts::drafts::kTestCard, x, specimenTop, it.texts[k], kBlack);
+            } else {
+              cardLinesOrGaps(s, x, specimenTop + 4, r.card == kCardGaps, k + 1);
+            }
+          }
+        } else if (!r.font) {
           s.text(fonts::kBold, kLeft, top, r.text.c_str(), kBlack);
         } else if (fontsView_ == FontsView::Samples) {
           s.text(*r.font, kLeft, top, r.text.c_str(), kBlack);
@@ -652,7 +743,12 @@ void App::drawFonts(Surface& s) const {
   } else {
     Rect r[3];
     for (int i = 0; i < 3; ++i) r[i] = fontsViewButton(i);
-    pushButtons(s, r, kViewNames, 3, fontsView_ == FontsView::Characters ? 0 : fontsView_ == FontsView::Samples ? 1 : 2);
+    // The test card is none of the three.
+    pushButtons(s, r, kViewNames, 3,
+                fontsView_ == FontsView::Characters ? 0
+                : fontsView_ == FontsView::Samples  ? 1
+                : fontsView_ == FontsView::Sizes    ? 2
+                                                    : -1);
   }
 }
 

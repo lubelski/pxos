@@ -71,7 +71,7 @@ void test_good() {
   const fontc::FontSet set = {"tiny", "tiny", "A tiny family.", {{"standard", "kStandard"}}};
   const std::string src = fontc::emitSource(set, fonts);
   CHECK(src.find("{0x006c, 0, 1, 3, 0, -3, 192}") != std::string::npos);
-  CHECK(src.find("&kStandardGlyphs[1]}") != std::string::npos);
+  CHECK(src.find("&kStandardGlyphs[1], nullptr, 0};") != std::string::npos);
   CHECK(src.find("namespace ui::fonts::tiny {") != std::string::npos);
   const std::string h = fontc::emitHeader({set}, {fonts});
   CHECK(h.find("namespace ui::fonts::tiny {\n\nextern const Font kStandard;  // Tiny: 4 px line") != std::string::npos);
@@ -84,11 +84,52 @@ void test_good() {
   int families = 0;
   for (const fontc::FontSet& fs : sets) {
     if (fs.ns[0] == 0) continue;
+    // Round 2's drafts: a Standard each, and the test card.
+    if (std::string(fs.folder) == "drafts") {
+      CHECK(fs.files.size() == 6 && std::string(fs.files[4].cppName) == "kNouveau");
+      continue;
+    }
     ++families;
     CHECK(fs.files.size() == 4 && std::string(fs.files[0].stem) == "standard" &&
           std::string(fs.files[3].cppName) == "kLargeBold");
   }
   CHECK(families == 3);
+}
+
+// Kerning pairs: "kern A B n" among the header's lines, sorted and emitted
+// with the font; and "spacing: both", which lets a glyph's ink fill it.
+void test_kerning_and_spacing() {
+  const std::string g = replace(kGood, "fallback: U+FFFD\n",
+                                "fallback: U+FFFD\nkern U+FFFD U+006C -1\nkern U+006C U+FFFD -3\n");
+  fontc::ParsedFont f;
+  std::string error;
+  CHECK(fontc::parseFont(g, f, error));
+  CHECK(f.kerns.size() == 2 && f.kerns[0].left == 'l' && f.kerns[0].px == -3 && f.kerns[1].left == 0xFFFD);
+  const fontc::FontSet set = {"tiny", "tiny", "A tiny family.", {{"standard", "kStandard"}}};
+  const std::string src = fontc::emitSource(set, {f});
+  CHECK(src.find("const KernPair kStandardKerns[] = {\n    {0x006c, 0xfffd, -3}, {0xfffd, 0x006c, -1},\n};") !=
+        std::string::npos);
+  CHECK(src.find("&kStandardGlyphs[1], kStandardKerns, 2};") != std::string::npos);
+  CHECK(fontc::emitHeader({set}, {{f}}).find("2 glyphs, 2 kerning pairs") != std::string::npos);
+  // Without pairs, none.
+  fontc::ParsedFont plain;
+  CHECK(fontc::parseFont(kGood, plain, error));
+  CHECK(fontc::emitSource(set, {plain}).find("&kStandardGlyphs[1], nullptr, 0};") != std::string::npos);
+  // Malformed pairs: a bad number, 0, too far, a pair twice, a character
+  // the font lacks.
+  CHECK(failsAt(replace(kGood, "fallback: U+FFFD\n", "fallback: U+FFFD\nkern U+006C U+FFFD x\n"), 9));
+  CHECK(failsAt(replace(kGood, "fallback: U+FFFD\n", "fallback: U+FFFD\nkern U+006C U+FFFD 0\n"), 9));
+  CHECK(failsAt(replace(kGood, "fallback: U+FFFD\n", "fallback: U+FFFD\nkern U+006C U+FFFD -200\n"), 9));
+  CHECK(failsAt(replace(kGood, "fallback: U+FFFD\n", "fallback: U+FFFD\nkern U+006C U+FFFD\n"), 9));
+  CHECK(failsAt(replace(kGood, "fallback: U+FFFD\n",
+                        "fallback: U+FFFD\nkern U+006C U+FFFD -1\nkern U+006C U+FFFD -2\n"),
+                10));
+  CHECK(failsAt(replace(kGood, "fallback: U+FFFD\n", "fallback: U+FFFD\nkern U+006C U+0041 -1\n"), 9));
+  // Ink in the last column passes with "spacing: both", not without.
+  const std::string full = replace(kGood, "#..\n#..\n#..\n", "###\n#..\n#..\n");
+  CHECK(failsAt(full, 10));
+  CHECK(fontc::parseFont(replace(full, "descent: 1\n", "descent: 1\nspacing: both\n"), f, error));
+  CHECK(failsAt(replace(kGood, "descent: 1\n", "descent: 1\nspacing: left\n"), 8));
 }
 
 void test_malformed() {
@@ -123,6 +164,7 @@ void test_malformed() {
 int main() {
   test_good();
   test_malformed();
+  test_kerning_and_spacing();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

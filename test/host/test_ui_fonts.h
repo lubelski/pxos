@@ -22,11 +22,12 @@ Point fontsViewButton(int i) {
 constexpr Point kFontsDone = {81, 676}, kFontsPrevious = {198, 676}, kFontsNext = {286, 676};
 
 // The pickers' values: the family's text at x 45, the style's after the
-// widest family's name and 24 px, a chevron and 29 px.
+// widest family's name (the drafts' included) and 24 px, a chevron and
+// 29 px.
 int fontsStyleTextX() {
   int widest = 0;
-  for (int i = 0; i < kFontFamilyCount; ++i)
-    widest = std::max(widest, Surface::textWidth(fonts::kStandard, fontFamilyName(static_cast<FontFamily>(i))));
+  for (int i = 0; i < fonts::kShownFamilyCount; ++i)
+    widest = std::max(widest, Surface::textWidth(fonts::kStandard, fonts::shownFamilyName(i)));
   return 16 + 29 + widest + 24 + 29;
 }
 const char* const kFontsStyles[6] = {"Standard", "Bold", "Large", "Large Bold", "Digits Medium", "Digits Large"};
@@ -65,8 +66,8 @@ void chooseFontsStyle(Rig& r, int now, int style) {
 void chooseFontsFamily(Rig& r, int now, int family) {
   CHECK(r.tap(60, kFontsPickerTop + 15) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=font_family"));
-  const Point p = popupItemAt(45, kFontsPickerTop, textOptionChoiceNames(TextOption::SystemFont), kFontFamilyCount,
-                              now, {480, 720}, family);
+  const Point p = popupItemAt(45, kFontsPickerTop, fonts::shownFamilyNames(), fonts::kShownFamilyCount, now,
+                              {480, 720}, family);
   r.tap(p.x, p.y);
   CHECK(r.at("screen=fonts:") && r.where().find("overlay=none") != std::string::npos);
 }
@@ -256,6 +257,176 @@ void test_fonts_app() {
     t.after();
     CHECK(t.at("screen=fonts:glyph page=1/1 overlay=none held=right_edge_up"));
     renderBoth(t.app, t.t, "turned-fonts-glyph");
+  }
+}
+
+// Kerning: a font's pairs move the second character, in every way text is
+// measured and drawn; a font without pairs is unchanged.
+void test_kerning() {
+  const Font& n = fonts::drafts::kNouveau;
+  CHECK(n.kernCount == 128);
+  for (int i = 1; i < n.kernCount; ++i)
+    CHECK((static_cast<uint32_t>(n.kerns[i - 1].left) << 16 | n.kerns[i - 1].right) <
+          (static_cast<uint32_t>(n.kerns[i].left) << 16 | n.kerns[i].right));
+  CHECK(kerning(n, 'A', 'T') == -2);
+  CHECK(kerning(n, 'F', 'a') == -4);
+  CHECK(kerning(n, 'T', 'A') != 0);
+  CHECK(kerning(n, 'a', 'b') == 0);
+  CHECK(kerning(fonts::classic::kStandard, 'A', 'T') == 0);
+  CHECK(fonts::classic::kStandard.kernCount == 0 && fonts::drafts::kBlock.kernCount == 0);
+  auto adv = [&](uint32_t c) { return findGlyph(n, c)->advance / 64; };
+  CHECK(Surface::textWidth(n, "AT") == adv('A') + adv('T') - 2);
+  CHECK(Surface::textWidth(n, "AT", 1) == adv('A') + adv('T') - 2 + 1);
+  CHECK(Surface::textWidth(n, "TA") < adv('T') + adv('A'));
+  // Drawing moves the T as measuring does: its ink starts 2 px sooner.
+  {
+    Screen sc;
+    Surface s = sc.surface(RenderMode::Mono);
+    s.clear(kWhite);
+    CHECK(s.text(n, 10, 10, "AT", kBlack) == 10 + Surface::textWidth(n, "AT"));
+    Screen sc2;
+    Surface s2 = sc2.surface(RenderMode::Mono);
+    s2.clear(kWhite);
+    s2.text(n, 10, 10, "A", kBlack);
+    s2.text(n, 10 + adv('A') - 2, 10, "T", kBlack);
+    bool same = true;
+    for (int y = 0; y < 60; ++y)
+      for (int x = 0; x < 80; ++x) same = same && s.at(x, y) == s2.at(x, y);
+    CHECK(same);
+  }
+  // The memo editor's measures agree with the drawing: a span's width, and
+  // wrapping, kern within a line.
+  const std::string text = "AVATAR Fa LT \"Yes\" To Wave";
+  CHECK(textSpanWidth(n, text, 0, static_cast<int>(text.size())) == Surface::textWidth(n, text.c_str()));
+  std::vector<TextLine> lines;
+  wrapText(n, text, Surface::textWidth(n, "AVATAR Fa LT"), lines);
+  CHECK(lines.size() >= 2 && lines[0].end == 13);
+  // The cursor's place by x: past the kerned pair's middle is after it.
+  const TextLine whole = {0, static_cast<int>(text.size())};
+  CHECK(offsetAtX(n, text, whole, Surface::textWidth(n, "AV") - 1) == 2);
+}
+
+// Round 2's drafts (fonts/drafts/): their own families in Fonts' family
+// picker after the System font's, Standard only, never the System font;
+// and the test card (Options > Test Card).
+void test_fonts_drafts() {
+  // The System font picker is unchanged: three families.
+  CHECK(textOptionChoiceCount(TextOption::SystemFont) == kFontFamilyCount);
+  CHECK(fonts::kShownFamilyCount == 8 && std::string(fonts::shownFamilyName(6)) == "Block (draft)");
+  // Every draft has the basic set and the empty box, in code order.
+  for (int i = kFontFamilyCount; i < fonts::kShownFamilyCount; ++i) {
+    const fonts::Family& fam = fonts::shownFamily(i);
+    CHECK(fam.standard && !fam.bold && !fam.large && !fam.largeBold);
+    const Font& f = *fam.standard;
+    CHECK(f.count == 84 && f.fallback && f.fallback->codepoint == 0xFFFD);
+    for (int k = 1; k < f.count; ++k) CHECK(f.glyphs[k - 1].codepoint < f.glyphs[k].codepoint);
+    for (uint32_t c = 'a'; c <= 'z'; ++c) CHECK(findGlyph(f, c) && findGlyph(f, c - 32) != nullptr);
+    for (uint32_t c = '0'; c <= '9'; ++c) CHECK(findGlyph(f, c) != nullptr);
+    // A character outside the basic set draws as the box.
+    CHECK(!findGlyph(f, 0xE9) && drawnGlyph(f, 0xE9) == f.fallback);
+  }
+  CHECK(fonts::drafts::kMiniV2.lineHeight == 22);
+
+  TestStore store;
+  MemoRig r(&store);
+  openFontsApp(r);
+  // The family picker: the System font's three, then the five drafts.
+  CHECK(r.tap(60, kFontsPickerTop + 15) == Refresh::Fast);
+  renderBoth(r.app, r.t, "fonts-family-picker-drafts");
+  r.tap(240, 700);
+  CHECK(r.at("screen=fonts:characters page=1/2 overlay=none"));
+  // Block: its own family, its grid of 84 on one page.
+  chooseFontsStyle(r, 0, 3);
+  chooseFontsFamily(r, 0, 6);
+  CHECK(logged("ui: fonts font=\"Block (draft) Standard\" why=picker"));
+  CHECK(r.at("screen=fonts:characters page=1/1 overlay=none"));
+  renderBoth(r.app, r.t, "fonts-characters-block");
+  // Standard is its only style: the style picker lists it alone.
+  CHECK(r.tap(fontsStyleTextX() + 10, kFontsPickerTop + 15) == Refresh::Fast);
+  renderBoth(r.app, r.t, "fonts-style-picker-draft");
+  {
+    // One item: a tap where a second would be closes the list, unchanged.
+    const Point second = popupItemAt(fontsStyleTextX(), kFontsPickerTop, kFontsStyles, 6, 0, {480, 720}, 1);
+    logLines.clear();
+    r.tap(second.x, second.y);
+    CHECK(!logged("ui: fonts font="));
+    CHECK(r.where().find("overlay=none") != std::string::npos);
+  }
+  // Samples and Sizes.
+  const Point samples = fontsViewButton(1), sizes = fontsViewButton(2), chars = fontsViewButton(0);
+  CHECK(r.tap(samples.x, samples.y) == Refresh::Fast);
+  CHECK(r.at("screen=fonts:samples page=1/1 overlay=none"));
+  renderBoth(r.app, r.t, "fonts-samples-block");
+  CHECK(r.tap(sizes.x, sizes.y) == Refresh::Fast);
+  renderBoth(r.app, r.t, "fonts-sizes-block");
+  // One row: a tap under it chooses nothing.
+  CHECK(r.tap(240, kFontsSpecimenTop + 200) == Refresh::None);
+  // One character: a typed letter, enlarged.
+  CHECK(r.tap(chars.x, chars.y) == Refresh::Fast);
+  const Point g = fontsCell(fonts::drafts::kBlock, fontsIndex(fonts::drafts::kBlock, 'g'));
+  CHECK(r.tap(g.x, g.y) == Refresh::Fast);
+  CHECK(logged("glyph=U+0067 why=tap"));
+  renderBoth(r.app, r.t, "fonts-glyph-block");
+  r.tap(kFontsDone.x, kFontsDone.y);
+  // Nouveau, kerned.
+  chooseFontsFamily(r, 6, 7);
+  CHECK(logged("ui: fonts font=\"Nouveau (draft) Standard\" why=picker"));
+  CHECK(r.tap(samples.x, samples.y) == Refresh::Fast);
+  CHECK(r.at("screen=fonts:samples page=1/2 overlay=none"));
+  renderBoth(r.app, r.t, "fonts-samples-nouveau");
+  // Its last page: a text of kerned pairs, with them and without.
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  renderBoth(r.app, r.t, "fonts-samples-nouveau-kerning");
+  // Back to a System font family: Standard, as the draft was.
+  chooseFontsFamily(r, 7, 1);
+  CHECK(logged("ui: fonts font=\"Thin Standard\" why=picker"));
+
+  // The test card, from Options.
+  r.tap(kBarMenu, kBarY);
+  CHECK(logged("ui: menu open title=Options"));
+  CHECK(r.tap(150, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(logged("ui: menu item=\"Test Card\""));
+  CHECK(logged("ui: fonts view=card page=1/1 why=menu"));
+  CHECK(r.at("screen=fonts:card page=1/1 overlay=none"));
+  renderBoth(r.app, r.t, "fonts-test-card");
+  // Another family leaves it as it is (the simulator's ui-fonts case
+  // shows it with Mini chosen).
+  {
+    const std::vector<uint8_t> before = fontsPixels(r.app, r.t);
+    chooseFontsFamily(r, 1, 2);
+    CHECK(r.at("screen=fonts:card page=1/1 overlay=none"));
+    CHECK(!fontsDiffer(before, fontsPixels(r.app, r.t), {0, 120, 480, 520}));
+    renderBoth(r.app, r.t, "fonts-test-card-mini");
+    chooseFontsFamily(r, 2, 7);
+  }
+  // It keeps to the specimen's room, above the buttons.
+  {
+    Screen sc;
+    Surface s = sc.surface(RenderMode::Mono);
+    r.app.draw(s, r.t);
+    bool clear = true;
+    for (int y = 638; y < 648; ++y)
+      for (int x = 0; x < 480; ++x) clear = clear && s.at(x, y) == kWhite;
+    CHECK(clear);
+  }
+  // Home and back: it reopens on the card, Nouveau chosen.
+  r.key(Key::BottomButton);
+  CHECK(logged("ui: app state save app=fonts font=\"Nouveau (draft) Standard\" view=card"));
+  const AppPrefs onCard = r.app.appPrefs();
+  openFontsApp(r);
+  CHECK(r.at("screen=fonts:card page=1/1 overlay=none"));
+  // A view's button leaves it.
+  CHECK(r.tap(chars.x, chars.y) == Refresh::Fast);
+  CHECK(r.at("screen=fonts:characters page=1/1"));
+
+  // Turned: two pages.
+  {
+    Rig t(heldAs(Orientation::RightEdgeUp));
+    t.app.setAppPrefs(onCard);
+    tapSeen(t, 2 * 115 + 57, 56 + 60);
+    t.after();
+    CHECK(t.at("screen=fonts:card page=1/2 overlay=none held=right_edge_up"));
+    renderBoth(t.app, t.t, "turned-fonts-test-card");
   }
 }
 

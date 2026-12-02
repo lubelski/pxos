@@ -89,6 +89,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   --preview out.png` draws a set at 4x ([docs/fonts.md](docs/fonts.md)).
   Mini's glyphs are drawn by hand in blocks in `tools/fonts/mini_hand.py`;
   to change one there, rerun the tool with `--set mini --redraw <chars>`.
+  Round 2's drafts are in `fonts/drafts/<name>/standard.txt` (Standard
+  only, shown in the Fonts app, never the System font) with the test
+  card's glyphs in `fonts/drafts/test-card.txt`; the compiler's set list
+  is `fontSets()` in `tools/fonts/fontc.cpp`, and a new set's
+  `font_data_<set>.cpp` goes in the source lists of `host_test.sh`,
+  `sim_build.sh` and `draw_bench.sh`. A grid may carry `kern U+XXXX
+  U+YYYY n` lines and `spacing: both` ([docs/fonts.md](docs/fonts.md#kerning)).
+  `./scripts/draw_bench.sh` times text with kerning on and off.
   A test that taps a popup item by its place must allow for the list being
   kept 4 px below the screen's top when its chosen item is far down.
 - The card's folder is `storage::kCardFolder` (`/pxos`). The folder

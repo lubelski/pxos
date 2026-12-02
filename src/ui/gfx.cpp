@@ -23,6 +23,24 @@ const Glyph* findGlyph(const Font& f, uint32_t cp) {
   return nullptr;
 }
 
+int kerning(const Font& f, uint32_t left, uint32_t right) {
+  // A binary search on the pair, as one 32-bit key.
+  const uint32_t key = left << 16 | right;
+  int lo = 0, hi = f.kernCount - 1;
+  while (lo <= hi) {
+    const int mid = (lo + hi) / 2;
+    const KernPair& k = f.kerns[mid];
+    const uint32_t c = static_cast<uint32_t>(k.left) << 16 | k.right;
+    if (c == key) return k.px;
+    if (c < key) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return 0;
+}
+
 namespace {
 
 float clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
@@ -349,11 +367,17 @@ void Surface::softShadow(float x, float y, float w, float h, float r, float dx, 
 int Surface::textWidth(const Font& f, const char* s, int tracking) {
   int pen = 0;  // 1/64 px
   bool first = true;
+  uint32_t prev = 0;
   while (*s) {
-    const Glyph* g = drawnGlyph(f, nextCodepoint(s));
+    const uint32_t cp = nextCodepoint(s);
+    const Glyph* g = drawnGlyph(f, cp);
     if (!g) continue;
-    if (!first) pen += tracking * 64;
+    if (!first) {
+      pen += tracking * 64;
+      if (f.kernCount) pen += kerning(f, prev, cp) * 64;
+    }
     pen += g->advance;
+    prev = cp;
     first = false;
   }
   return (pen + 32) / 64;
@@ -363,10 +387,17 @@ int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone, in
   const int baseline = top + f.ascent;
   int pen = x * 64;
   bool first = true;
+  uint32_t prev = 0;
   while (*s) {
-    const Glyph* g = drawnGlyph(f, nextCodepoint(s));
+    const uint32_t cp = nextCodepoint(s);
+    const Glyph* g = drawnGlyph(f, cp);
     if (!g) continue;
-    if (!first) pen += tracking * 64;
+    if (!first) {
+      pen += tracking * 64;
+      // Kerning, for a font that has pairs: one test for any other font.
+      if (f.kernCount) pen += kerning(f, prev, cp) * 64;
+    }
+    prev = cp;
     first = false;
     const int gx = (pen + 32) / 64 + g->left, gy = baseline + g->top;
     pen += g->advance;

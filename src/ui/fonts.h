@@ -30,6 +30,17 @@ struct Family {
 };
 const Family& family(FontFamily f);
 
+// The families the Fonts app shows (docs/fonts-app.md): the System font's
+// three, in its order, then round 2's drafts. A draft has a Standard only
+// (its other styles are nullptr) and is never the System font.
+constexpr int kDraftFamilyCount = 5;
+constexpr int kShownFamilyCount = kFontFamilyCount + kDraftFamilyCount;
+const Family& shownFamily(int i);
+const char* shownFamilyName(int i);  // "Classic", ..., "Block (draft)"
+// The names in order, for a picker's list.
+const char* const* shownFamilyNames();
+inline bool isDraftFamily(int i) { return i >= kFontFamilyCount; }
+
 // Draws every screen's text in family `f` from now on.
 void useFamily(FontFamily f);
 // The family in use.

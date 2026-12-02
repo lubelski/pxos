@@ -1,6 +1,7 @@
 # Fonts (docs/fonts-app.md): its icon opens the grid of Classic Standard,
 # Down turns to its second page, a tap on é opens it enlarged, and the
-# family picker shows it in Mini, the controls where they were. Home
+# family picker shows it in Mini, the controls where they were, and
+# Options > Test Card opens the test card (still in Mini). Home
 # writes where it was left (as-fonts). Run by x4sim and x4sim-gray, for the
 # comparison with the host test's renders.
 0:WAIT:^ui: shown screen=launcher .*n=1
@@ -25,7 +26,13 @@
 0:WAIT:^ui: fonts font="Mini Standard" why=picker
 0:WAIT:^ui: shown screen=fonts:glyph page=1/1 overlay=none .*n=7
 0:SHOT:fonts-glyph-mini.png
+200:TAP:48,760
+0:WAIT:^ui: menu open title=Options
+200:TAP:150,90
+0:WAIT:^ui: fonts view=card page=1/1 why=menu
+0:WAIT:^ui: shown screen=fonts:card page=1/1 overlay=none 
+0:SHOT:fonts-test-card-mini.png
 200:HOME
-0:WAIT:^ui: app state save app=fonts font="Mini Standard" view=glyph page=1 changed=1 why=home
+0:WAIT:^ui: app state save app=fonts font="Mini Standard" view=card page=1 changed=1 why=home
 0:WAIT:^ui: shown screen=launcher
 0:QUIT

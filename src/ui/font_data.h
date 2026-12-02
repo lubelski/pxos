@@ -42,3 +42,15 @@ extern const Font kDigitsMedium;  // Digits Medium: 58 px line, caps 36, x-heigh
 extern const Font kDigitsLarge;  // Digits Large: 145 px line, caps 87, x-height 60, 16 glyphs
 
 }  // namespace ui::fonts
+
+// Round 2's draft families, Standard only, and the Fonts app's test card.
+namespace ui::fonts::drafts {
+
+extern const Font kClassicV2;  // Standard: 33 px line, caps 21, x-height 15, 84 glyphs
+extern const Font kThinV2;  // Standard: 33 px line, caps 21, x-height 15, 84 glyphs
+extern const Font kMiniV2;  // Standard: 22 px line, caps 14, x-height 10, 84 glyphs
+extern const Font kBlock;  // Standard: 33 px line, caps 21, x-height 16, 84 glyphs
+extern const Font kNouveau;  // Standard: 33 px line, caps 21, x-height 16, 84 glyphs, 128 kerning pairs
+extern const Font kTestCard;  // Test card: 33 px line, caps 21, x-height 16, 25 glyphs
+
+}  // namespace ui::fonts::drafts

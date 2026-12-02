@@ -2181,9 +2181,9 @@ const Glyph kLargeBoldGlyphs[] = {
 
 }  // namespace
 
-const Font kStandard = {kStandardGlyphs, 215, kStandardBits, 27, 33, &kStandardGlyphs[214]};
-const Font kBold = {kBoldGlyphs, 215, kBoldBits, 27, 33, &kBoldGlyphs[214]};
-const Font kLarge = {kLargeGlyphs, 215, kLargeBits, 33, 42, &kLargeGlyphs[214]};
-const Font kLargeBold = {kLargeBoldGlyphs, 215, kLargeBoldBits, 33, 42, &kLargeBoldGlyphs[214]};
+const Font kStandard = {kStandardGlyphs, 215, kStandardBits, 27, 33, &kStandardGlyphs[214], nullptr, 0};
+const Font kBold = {kBoldGlyphs, 215, kBoldBits, 27, 33, &kBoldGlyphs[214], nullptr, 0};
+const Font kLarge = {kLargeGlyphs, 215, kLargeBits, 33, 42, &kLargeGlyphs[214], nullptr, 0};
+const Font kLargeBold = {kLargeBoldGlyphs, 215, kLargeBoldBits, 33, 42, &kLargeBoldGlyphs[214], nullptr, 0};
 
 }  // namespace ui::fonts::thin
