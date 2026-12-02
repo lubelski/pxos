@@ -19,4 +19,9 @@ fi
 (cd desktop && cargo test --quiet && cargo build --quiet)
 # The C interface called from C and from Swift (desktop/pxos-desktop-c).
 ./desktop/pxos-desktop-c/check/check.sh
+# The Mac programs' Swift tests, and the simulator's device syncing through their core.
+if command -v xcodebuild >/dev/null 2>&1; then
+  ./desktop/mac/scripts/test.sh
+  ./desktop/mac/scripts/e2e.sh
+fi
 python3 sync-tests/run_sessions.py .pio/sim/x4sim desktop/target/debug/pxos-desktop "$@"

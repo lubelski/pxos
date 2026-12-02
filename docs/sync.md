@@ -429,6 +429,8 @@ layout would cut the first if it ever matters.
 
 ## For front ends: the C interface
 
+The Mac programs built on it are described in [mac-programs.md](mac-programs.md).
+
 `desktop/pxos-desktop-c` is a C interface to the library, for the Swift
 front ends now and Linux and Windows ones later. Its header,
 `desktop/pxos-desktop-c/include/pxos_desktop.h`, says every call. Written

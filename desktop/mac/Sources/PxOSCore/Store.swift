@@ -1,0 +1,163 @@
+import Foundation
+import PxOSDesktopC
+
+/// A memo as the library lists it. `category` is "" for Unfiled.
+public struct Memo: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let rev: Int
+    public let category: String
+    public let text: String
+
+    public init(id: String, rev: Int, category: String, text: String) {
+        self.id = id
+        self.rev = rev
+        self.category = category
+        self.text = text
+    }
+
+    /// What lists show: the first line.
+    public var title: String {
+        let first = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        return first
+    }
+}
+
+/// A category name. `onDevice` is false for one the device has not had yet.
+public struct CategoryName: Codable, Equatable, Identifiable, Sendable {
+    public let name: String
+    public let onDevice: Bool
+    public var id: String { name }
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case onDevice = "on_device"
+    }
+}
+
+/// A memo kept twice: `device` holds the device's version, `desktop` this Mac's.
+public struct MemoPair: Codable, Equatable, Sendable {
+    public let device: String
+    public let desktop: String
+}
+
+/// What a device last said, and how this Mac stands with it.
+public struct DeviceStatus: Codable, Equatable, Sendable {
+    public let store: String
+    public let sync: Int
+    public let firmware: String
+    /// Seconds since 1970, by this Mac's clock, when a session with it last finished.
+    public let lastSync: Int?
+    public let since: Int
+    /// Changes waiting for the device's next sync.
+    public let pending: Int
+
+    public init(store: String, sync: Int, firmware: String, lastSync: Int?, since: Int, pending: Int) {
+        self.store = store
+        self.sync = sync
+        self.firmware = firmware
+        self.lastSync = lastSync
+        self.since = since
+        self.pending = pending
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case store, sync, firmware, since, pending
+        case lastSync = "last_sync"
+    }
+}
+
+public struct StoreStatus: Codable, Equatable, Sendable {
+    public let desktop: String
+    public let library: String
+    public let sync: Int
+    public let generation: Int
+    public let memos: Int
+    public let pairs: Int
+    public let devices: [DeviceStatus]
+}
+
+public enum StoreError: Error, Equatable, CustomStringConvertible {
+    /// No such memo, category or pair.
+    case notFound(String)
+    /// A name not valid, taken, or past 15.
+    case refused(String)
+    /// A sync session held the folder past the store's wait: try again.
+    case busy(String)
+    case failed(String)
+
+    public var description: String {
+        switch self {
+        case .notFound(let s), .refused(let s), .busy(let s), .failed(let s): s
+        }
+    }
+}
+
+/// The library's store: the shared folder, through the C interface. Every call goes through
+/// the folder's lock, so PxOS Sync and PxOS Desktop can use one folder at once. One instance
+/// is used from one thread at a time (the C interface's rule); the view models keep theirs on
+/// the main actor.
+public final class Store: @unchecked Sendable {
+    private let handle: OpaquePointer
+    public let folder: URL
+
+    public static var libraryVersion: String { String(cString: pxos_library_version()) }
+    public static var syncVersion: Int { Int(pxos_sync_version()) }
+
+    public init(folder: URL) throws {
+        guard let h = pxos_store_open(folder.path) else { throw StoreError.failed(Store.lastError) }
+        handle = h
+        self.folder = folder
+    }
+
+    deinit { pxos_store_close(handle) }
+
+    static var lastError: String { String(cString: pxos_last_error()) }
+
+    /// How long a change waits for a sync session before `.busy`.
+    public func setWait(milliseconds: UInt32) { pxos_store_set_wait(handle, milliseconds) }
+
+    private func check(_ code: Int32) throws {
+        switch code {
+        case Int32(PXOS_OK): return
+        case Int32(PXOS_NOT_FOUND): throw StoreError.notFound(Store.lastError)
+        case Int32(PXOS_REFUSED): throw StoreError.refused(Store.lastError)
+        case Int32(PXOS_BUSY): throw StoreError.busy(Store.lastError)
+        default: throw StoreError.failed(Store.lastError)
+        }
+    }
+
+    private func decode<T: Decodable>(_ p: UnsafeMutablePointer<CChar>?, as: T.Type) throws -> T {
+        guard let p else { throw StoreError.failed(Store.lastError) }
+        defer { pxos_string_free(p) }
+        return try JSONDecoder().decode(T.self, from: Data(String(cString: p).utf8))
+    }
+
+    public func memos() throws -> [Memo] { try decode(pxos_memos_json(handle), as: [Memo].self) }
+    public func categories() throws -> [CategoryName] { try decode(pxos_categories_json(handle), as: [CategoryName].self) }
+    public func pairs() throws -> [MemoPair] { try decode(pxos_pairs_json(handle), as: [MemoPair].self) }
+    public func status() throws -> StoreStatus { try decode(pxos_status_json(handle), as: StoreStatus.self) }
+
+    @discardableResult
+    public func addMemo(_ text: String) throws -> String {
+        var id = [CChar](repeating: 0, count: 9)
+        try check(pxos_memo_add(handle, text, &id))
+        return String(decoding: id.prefix(8).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+    public func editMemo(_ id: String, text: String) throws { try check(pxos_memo_edit(handle, id, text)) }
+    public func deleteMemo(_ id: String) throws { try check(pxos_memo_delete(handle, id)) }
+    /// Files a memo under a category, or Unfiled for "".
+    public func fileMemo(_ id: String, category: String) throws { try check(pxos_memo_file(handle, id, category)) }
+
+    public func addCategory(_ name: String) throws { try check(pxos_category_add(handle, name)) }
+    public func renameCategory(_ old: String, to new: String) throws { try check(pxos_category_rename(handle, old, new)) }
+    public func mergeCategory(_ from: String, into: String) throws { try check(pxos_category_merge(handle, from, into)) }
+    public func deleteCategory(_ name: String) throws { try check(pxos_category_delete(handle, name)) }
+
+    /// Keeps memo `id` of its pair, deleting the other.
+    public func keepVersion(_ id: String) throws { try check(pxos_pair_keep(handle, id)) }
+    /// Keeps both memos of the pair `id` is in.
+    public func keepBoth(_ id: String) throws { try check(pxos_pair_keep_both(handle, id)) }
+
+    /// Moves on every save, by either program.
+    public var generation: UInt64 { pxos_generation(handle) }
+}

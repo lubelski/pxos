@@ -58,7 +58,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 - Headless simulator, scripted taps and screenshots with no device:
   `./scripts/sim_test.sh`. See [docs/simulator.md](docs/simulator.md).
 - Sync with a desktop, a probe in the simulator: `./scripts/sync_test.sh`.
-  See [docs/sync.md](docs/sync.md).
+  See [docs/sync.md](docs/sync.md). The Mac programs:
+  [docs/mac-programs.md](docs/mac-programs.md).
 - Decisions and offline findings: [docs/dev-journal.md](docs/dev-journal.md).
   Hardware observations: [docs/hardware-journal.md](docs/hardware-journal.md).
 - Hardware assumptions and the flashing procedure:
@@ -142,6 +143,17 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   builds the static library and calls it from C and from Swift (needs
   `swift` and `xcodebuild`, else the Swift half is skipped); the
   XCFramework it makes in `desktop/swift-check/` is ignored by git.
+- The Mac programs are the Swift package `desktop/mac/` ([docs/mac-programs.md](docs/mac-programs.md)).
+  Run its scripts, not bare `swift`: `scripts/build-rust.sh` must first make
+  `build/PxOSDesktopC.xcframework`, the binary target `Package.swift` names.
+  `scripts/test.sh`, `scripts/e2e.sh` (the simulator's device syncing through the
+  Swift core), `scripts/render.sh` (PNGs in `desktop/mac/build/renders/`, sample
+  memos, no window) and `scripts/bundle.sh` (`build/PxOS Desktop.app`, launches
+  nothing). Never launch the programs or open a window on this Mac: the owner works
+  on it. In Swift the C interface's `PXOS_` codes import as `Int`, the functions
+  return `Int32`. An offscreen render does not draw a list's selected row: the
+  sidebar's is drawn by hand there (`drawsSidebarSelection`). A test's static that a
+  `@Test(.enabled(if:))` reads must be `nonisolated` in a `@MainActor` suite.
 
 ## Hardware
 

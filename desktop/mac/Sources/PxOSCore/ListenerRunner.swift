@@ -1,0 +1,128 @@
+import Foundation
+import PxOSDesktopC
+
+/// One event from the listener, as the library reports it.
+public enum ListenerEvent: Equatable, Sendable {
+    case listening(port: Int)
+    case connected
+    case hello(store: String, sync: Int, firmware: String)
+    case received(changes: Int, categories: Int)
+    case writesSent(writes: Int)
+    case results(applied: Int, refused: Int)
+    case saved
+    case acknowledged
+    case done(received: Int, writes: Int, applied: Int, conflicts: Int, cut: Bool)
+    case failed(reason: String)
+
+    /// Decodes the library's JSON event.
+    public init?(json: String) {
+        guard let data = json.data(using: .utf8),
+              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let kind = o["event"] as? String
+        else { return nil }
+        func int(_ k: String) -> Int { o[k] as? Int ?? 0 }
+        func str(_ k: String) -> String { o[k] as? String ?? "" }
+        switch kind {
+        case "listening": self = .listening(port: int("port"))
+        case "connected": self = .connected
+        case "hello": self = .hello(store: str("store"), sync: int("sync"), firmware: str("firmware"))
+        case "received": self = .received(changes: int("changes"), categories: int("categories"))
+        case "writes_sent": self = .writesSent(writes: int("writes"))
+        case "results": self = .results(applied: int("applied"), refused: int("refused"))
+        case "saved": self = .saved
+        case "acknowledged": self = .acknowledged
+        case "done": self = .done(received: int("received"), writes: int("writes"), applied: int("applied"),
+                                  conflicts: int("conflicts"), cut: o["cut"] as? Bool ?? false)
+        case "failed": self = .failed(reason: str("reason"))
+        default: return nil
+        }
+    }
+}
+
+/// The library's listener on a thread of its own: it waits for the device, runs each
+/// session through the shared folder's lock, and sends each event to `onEvent` on the main
+/// actor. What PxOS Sync runs, and what the end-to-end check drives.
+public final class ListenerRunner: @unchecked Sendable {
+    private let handle: OpaquePointer
+    private let thread: Thread
+    private let finished = Finished()
+    public let port: Int
+
+    /// Starts listening on `port` (0: any free one), on this Mac only unless `allInterfaces`.
+    /// `maxSessions` 0 runs until `stop()`.
+    public init(folder: URL, port: UInt16, allInterfaces: Bool, maxSessions: UInt32 = 0,
+                onEvent: @escaping @MainActor @Sendable (ListenerEvent) -> Void) throws {
+        guard let h = pxos_listener_open(folder.path, port, allInterfaces ? 1 : 0) else {
+            throw StoreError.failed(String(cString: pxos_last_error()))
+        }
+        handle = h
+        self.port = Int(pxos_listener_port(h))
+        let box = EventBox(onEvent)
+        let done = finished
+        let sendable = UnsafeHandle(h)
+        thread = Thread {
+            let context = Unmanaged.passRetained(box).toOpaque()
+            pxos_listener_run(sendable.pointer, maxSessions, { context, json in
+                guard let context, let json else { return }
+                let box = Unmanaged<EventBox>.fromOpaque(context).takeUnretainedValue()
+                if let event = ListenerEvent(json: String(cString: json)) { box.send(event) }
+            }, context)
+            Unmanaged<EventBox>.fromOpaque(context).release()
+            done.mark()
+        }
+        thread.name = "PxOS listener"
+        thread.start()
+    }
+
+    /// Ends listening after the session in hand.
+    public func stop() { pxos_listener_stop(handle) }
+
+    /// Waits for the listener's thread to end, at most `timeout` seconds.
+    @discardableResult
+    public func wait(timeout: TimeInterval) -> Bool {
+        finished.wait(timeout: timeout)
+    }
+
+    deinit {
+        pxos_listener_stop(handle)
+        finished.wait(timeout: .infinity)
+        pxos_listener_free(handle)
+    }
+}
+
+private struct UnsafeHandle: @unchecked Sendable {
+    let pointer: OpaquePointer
+    init(_ p: OpaquePointer) { pointer = p }
+}
+
+private final class EventBox: @unchecked Sendable {
+    let onEvent: @MainActor @Sendable (ListenerEvent) -> Void
+    init(_ f: @escaping @MainActor @Sendable (ListenerEvent) -> Void) { onEvent = f }
+    func send(_ e: ListenerEvent) {
+        let f = onEvent
+        Task { @MainActor in f(e) }
+    }
+}
+
+/// Whether the listener's thread has ended; waiting for it as often as wanted.
+private final class Finished: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var done = false
+
+    func mark() {
+        condition.lock()
+        done = true
+        condition.broadcast()
+        condition.unlock()
+    }
+
+    func wait(timeout: TimeInterval) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        let deadline = timeout.isInfinite ? Date.distantFuture : Date(timeIntervalSinceNow: timeout)
+        while !done {
+            if !condition.wait(until: deadline) { return done }
+        }
+        return true
+    }
+}
