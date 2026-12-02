@@ -43,6 +43,8 @@ implementation can be written from it.
 | The serial commands that run a session and change memos | `src/main.cpp` (`syncCommand`, `memoCommand`) |
 | The desktop: records, its store, the reconciler, the protocol | `desktop/pxos-desktop-sync/src/` |
 | The desktop's command-line program | `desktop/pxos-desktop/src/main.rs` |
+| The folder shared by two processes; listening with progress | `desktop/pxos-desktop-sync/src/shared_store.rs`, `listener.rs` |
+| The C interface for front ends, and its C and Swift checks | `desktop/pxos-desktop-c/` (header in `include/`), `desktop/swift-check/` |
 | Shared format files and session scripts | `sync-tests/` |
 | Tests | `test/host/test_sync.cpp`, `desktop/pxos-desktop-sync/tests/`, `scripts/sync_test.sh` |
 
@@ -351,7 +353,10 @@ and its answer for display only. They are never compared.
 | `memos.txt` | `pxos desktop memos, N records`, a blank line, then each memo as `--- <id>, <n> bytes ---` and its card text (its `rev` the desktop's own counter, its category by name), then `--- end ---`: the device's snapshot layout ([storage.md](storage.md#snapshots)) |
 | `categories.txt` | `pxos desktop categories`, then `<number> <name>` per name: the device's number, or 0 for one the device has not had yet |
 | `agreed-<store id>.txt` | `pxos agreed 2`, `store: <id>`, `since: <seq>`, then `memo <id> <device rev> <content hash> <category name>` per memo (the hash leaves the category out; an empty name is Unfiled) and `category <number> <name>` per name |
-| `device-<store id>.txt` | `pxos device`, `store:`, `sync:` and `firmware:`: what that device's last hello said, written at every hello, matching or not, so a front end can show it without a session |
+| `device-<store id>.txt` | `pxos device`, `store:`, `sync:` and `firmware:`: what that device's last hello said, written at every hello, matching or not, so a front end can show it without a session; `last-sync: <seconds since 1970>` once a session with it finished, by this computer's clock, for display only |
+| `pairs.txt` | `pxos desktop pairs`, then `<device memo id> <desktop memo id>` per memo kept twice and not yet resolved |
+| `lock` | empty: the lock two processes take ([Two processes](#two-processes-one-folder)) |
+| `generation.txt` | a number, the next at every save by either process |
 
 **Folder format.** `desktop.txt`'s `format:` line is 2 since the sync
 version went to 2; a folder without one is format 1. A folder of another
@@ -373,6 +378,107 @@ line stays, which is how the next session knows to delete it on the
 device. Keeping every past version later would add a folder beside these,
 one file per id and revision, without changing them.
 
+### Memos kept twice: pairs
+
+When both sides changed a memo's content, both are kept: the device's
+version under the id, the desktop's as a new memo written to the device
+(above). The device shows two memos. The desktop remembers them as a pair,
+which memo holds the device's version and which the desktop's, so a front
+end can show them side by side to compare and reconcile. A pair is
+resolved by:
+
+- **keep one** (either memo): the other is deleted on the desktop, and the
+  next sync deletes it on the device;
+- **keep both**: the pair is forgotten and both memos stay.
+
+A pair also ends by itself when either memo is deleted (on either side)
+or the two become the same, content and category, which is checked at
+every save. A session cut off and retried finds the copy it made and
+remembers the pair once.
+
+### Two processes, one folder
+
+PxOS Sync (listening, syncing) and PxOS Desktop (reading, editing) will
+use one folder at once. The library (`shared_store.rs`) keeps them from
+losing each other's work:
+
+- **One writer at a time.** Every change takes an exclusive lock on the
+  folder's `lock` file (`File::lock`: an advisory lock, flock on macOS and
+  Linux, LockFileEx on Windows), reads the folder again, makes the change,
+  saves and lets go. A change is always made to what is on disk now, never
+  to a copy read earlier, so neither process's edit is lost.
+- **Readers see whole saves.** Reading takes a shared lock, so it never
+  sees one file of a save and not the next; each file is also written to a
+  temp file and renamed, so none is ever torn.
+- **A session holds the lock from its hello to its acknowledgement.** An
+  edit made meanwhile waits for it: on one computer, a fraction of a
+  second; at worst, the session's 10 s read timeouts. A front end that
+  must not wait gives up after its own limit (`update_within`, the C
+  interface's `PXOS_BUSY` after 2 s by default) with the edit still in
+  hand, and tries again.
+- **Learning the other changed something:** every save writes the next
+  number to `generation.txt`. Reading that one small file costs a file
+  read; a front end polls it (`wait_for_change`, `pxos_wait_for_change`)
+  or watches the folder with the platform's file events, and reloads when
+  the number moved.
+
+The cost: each change reads the whole folder again and writes it whole
+(at hundreds of memos, a few hundred KB), and an edit can wait for a
+session. Both are small at the sizes this is for; a per-record file
+layout would cut the first if it ever matters.
+
+## For front ends: the C interface
+
+`desktop/pxos-desktop-c` is a C interface to the library, for the Swift
+front ends now and Linux and Windows ones later. Its header,
+`desktop/pxos-desktop-c/include/pxos_desktop.h`, says every call. Written
+by hand, not generated: about thirty functions of strings and numbers, no
+dependency and no build-time tool, callable from any language with a C
+foreign function interface. Lists come back as JSON (`pxos_memos_json`,
+`pxos_categories_json`, `pxos_pairs_json`, `pxos_status_json`), which
+Swift's `Codable` reads in a line, rather than as C structs whose memory
+each language would manage. A generated binding (UniFFI, which writes
+Swift and Kotlin) is the alternative if the surface grows; it brings its
+own runtime and build step.
+
+What it covers:
+
+| Need | Calls |
+|---|---|
+| Open the store | `pxos_store_open`, `pxos_store_close`, `pxos_store_set_wait` |
+| Memos with their category | `pxos_memos_json`, `pxos_memo_add`, `pxos_memo_edit`, `pxos_memo_delete`, `pxos_memo_file` |
+| Category names | `pxos_categories_json`, `pxos_category_add`, `pxos_category_rename`, `pxos_category_delete` |
+| Memos kept twice | `pxos_pairs_json`, `pxos_pair_keep`, `pxos_pair_keep_both` |
+| What the device last said: sync version, firmware, when it last synced, changes waiting for it | `pxos_status_json` |
+| The other process changed the store | `pxos_generation`, `pxos_wait_for_change` |
+| Listen for one session or until stopped, with progress | `pxos_listener_open`, `pxos_listener_port`, `pxos_listener_run` (events as JSON to a callback), `pxos_listener_stop` (any thread), `pxos_listener_free` |
+| Versions | `pxos_library_version`, `pxos_sync_version` |
+| Errors | `PXOS_` codes, `pxos_last_error`, `pxos_string_free` |
+
+**Linking it from Swift** (what `desktop/pxos-desktop-c/check/check.sh`
+does, and `desktop/swift-check/` shows):
+
+```sh
+cd desktop
+cargo build --release -p pxos-desktop-c        # target/release/libpxos_desktop_c.a
+xcodebuild -create-xcframework \
+  -library target/release/libpxos_desktop_c.a \
+  -headers pxos-desktop-c/include \
+  -output PxOSDesktopC.xcframework             # the library, the header, module.modulemap
+```
+
+In the Swift package, `.binaryTarget(name: "PxOSDesktopC", path:
+"PxOSDesktopC.xcframework")`, a dependency of the app's target, and
+`import PxOSDesktopC` in Swift. The module map (`include/module.modulemap`)
+names the module and the library. The static library carries Rust's
+standard library and needs nothing else at run time (`-lSystem -lc -lm`,
+which every Mac program has). For an Intel and Apple-silicon app, build
+both targets (`--target x86_64-apple-darwin` and `aarch64-apple-darwin`),
+join them with `lipo -create`, and make the XCFramework from that. In
+Swift, the `PXOS_` codes import as `Int` and the functions return `Int32`:
+compare with `Int32(PXOS_OK)`. `pxos_listener_run` blocks: run it on a
+`Thread` of its own, and stop it with `pxos_listener_stop`.
+
 ## Running it
 
 ```sh
@@ -393,8 +499,11 @@ The desktop's commands: `list` (each memo's id, `category="..."` and
 `text="..."`), `add TEXT`, `edit ID TEXT`, `delete ID`, `file ID
 CATEGORY` (or `Unfiled`), `categories`, `category add NAME`, `category
 rename OLD NEW`, `category delete NAME` (its memos go to Unfiled, as on
-the device), and `status` (the agreed state per store, what each device
-last said in its hello, and the library's and sync versions).
+the device), `pairs`, `pair keep ID`, `pair keep-both ID`, `generation`, and `status`
+(the agreed state and changes waiting per store, what each device last
+said in its hello and when it last synced, and the library's and sync
+versions). Every command goes through the folder's lock, so it is safe
+beside a listener on the same folder.
 
 The firmware's serial commands, for scripts (the simulator's `SERIAL:`
 step):
@@ -603,7 +712,16 @@ added, renamed and deleted on each side and against each other
 (`categories.txt`, `category-deleted-against-filed.txt`, and a new name
 and a rename in every cut-off script), and a deletion held through
 compaction until the desktop has had it (`held-through-compaction.txt`;
-with the hold or the seq mark taken out, it fails). The sync version
+with the hold or the seq mark taken out, it fails), and memos kept twice
+as pairs: kept one way, the other, both, and ending by themselves
+(`kept-twice-pairs.txt`). Two processes on one folder are tested in
+`desktop/pxos-desktop/tests/two_processes.rs`: three processes adding at
+once lose nothing (without the lock they do), an edit from another
+process waits for a session and lands after it, and the generation moves.
+`desktop/pxos-desktop-c/check/check.sh` calls the C interface from C (a
+whole session through the listener, with a device played by the C
+program) and from Swift (through an XCFramework, as the Mac programs
+will). The sync version
 check is in both sides' unit tests (`test_versions` in test_sync,
 `another_sync_version_stops_the_session` in the Rust tests): the suite
 runs one version of each.

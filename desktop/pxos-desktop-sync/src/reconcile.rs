@@ -127,6 +127,9 @@ pub struct Plan {
     /// deletes: the order the device applies them in.
     pub writes: Vec<Write>,
     pub counts: Counts,
+    /// Memos kept twice this session: the device's version's id, then the
+    /// desktop's copy's.
+    pub pairs: Vec<(u32, u32)>,
 }
 
 /// Decides a session. `device_categories` is every name the device holds,
@@ -272,7 +275,7 @@ pub fn reconcile(
                 let Some(i) = here else {
                     // Deleted here, or never here. Changed there: the edit wins,
                     // and it is taken. Not changed: the delete is written below.
-                    if a.as_ref().map_or(true, |a| a.hash != dh || a.category != dc) {
+                    if a.as_ref().is_none_or(|a| a.hash != dh || a.category != dc) {
                         let mut taken = d.clone();
                         taken.rev = 1;
                         records.push(taken);
@@ -349,13 +352,20 @@ pub fn reconcile(
         }
     }
 
-    // The desktop's side of each conflict, as a new memo.
+    // The desktop's side of each conflict, as a new memo, remembered as a
+    // pair with the device's.
+    let mut pairs = Vec::new();
     for mut copy in copies {
         let h = copy.hash();
+        let original = copy.id;
         let mut id = copy_id(store, copy.id, h);
         loop {
             match index(&records, id) {
-                Some(i) if records[i].hash() == h => break, // made already: a retried session
+                Some(i) if records[i].hash() == h => {
+                    // Made already: a retried session.
+                    pairs.push((original, id));
+                    break;
+                }
                 Some(_) => id = id.wrapping_add(1).max(1),
                 None if agreed.contains_key(&id) => id = id.wrapping_add(1).max(1),
                 None => {
@@ -364,6 +374,7 @@ pub fn reconcile(
                     copy.created = None;
                     copy.modified = None;
                     records.push(copy);
+                    pairs.push((original, id));
                     break;
                 }
             }
@@ -440,6 +451,7 @@ pub fn reconcile(
         agreement: Agreement { since: agreement.since, records: agreed, categories: agreed_cats },
         writes,
         counts,
+        pairs,
     }
 }
 

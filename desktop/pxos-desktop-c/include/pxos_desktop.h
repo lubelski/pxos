@@ -1,0 +1,139 @@
+/*
+ * pxos_desktop.h: a C interface to the PxOS desktop library
+ * (desktop/pxos-desktop-sync), for front ends in other languages. Written
+ * by hand, and kept in step with src/lib.rs in the same crate. Plain C:
+ * nothing in it is Mac-only.
+ *
+ * Conventions:
+ *   - Text in and out is UTF-8, NUL-terminated.
+ *   - A function returning char* gives JSON the caller owns: free it with
+ *     pxos_string_free. NULL means it failed: pxos_last_error says why.
+ *   - A function returning int gives one of the PXOS_ codes below.
+ *   - Ids are memo ids as 8 lowercase hex digits, "0000000a".
+ *   - Every change goes through the shared folder's lock, so two processes
+ *     (PxOS Sync and PxOS Desktop) may use one folder at once. A change
+ *     waits for a sync session in progress, up to the store's wait
+ *     (pxos_store_set_wait, 2000 ms by default), then gives PXOS_BUSY.
+ *   - A store handle may be used from one thread at a time. A listener's
+ *     pxos_listener_stop may be called from any thread.
+ */
+#ifndef PXOS_DESKTOP_H
+#define PXOS_DESKTOP_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+  PXOS_OK = 0,
+  PXOS_NOT_FOUND = 1, /* no such memo, category or pair */
+  PXOS_REFUSED = 2,   /* a name not valid, taken, or past 15 */
+  PXOS_BUSY = 3,      /* a sync session held the folder past the wait */
+  PXOS_ERROR = -1     /* anything else: pxos_last_error */
+};
+
+/* Why the last call on this thread failed. Valid until the next call. */
+const char* pxos_last_error(void);
+void pxos_string_free(char* s);
+
+/* This library's version ("0.2.0") and the sync version it speaks. */
+const char* pxos_library_version(void);
+uint32_t pxos_sync_version(void);
+
+/* --- The store: a folder of plain text --- */
+
+typedef struct PxosStore PxosStore;
+
+/* Opens the folder, making it on first use. NULL when it cannot, such as a
+ * folder of another format: pxos_last_error says which is newer. */
+PxosStore* pxos_store_open(const char* dir);
+void pxos_store_close(PxosStore* store);
+/* How long a change waits for a sync session before PXOS_BUSY. */
+void pxos_store_set_wait(PxosStore* store, uint32_t ms);
+
+/* Every memo, in list order:
+ *   [{"id":"0000000a","rev":3,"category":"Work","text":"..."}, ...]
+ * "category" is "" for Unfiled. */
+char* pxos_memos_json(PxosStore* store);
+/* A new memo; its id goes in out_id (9 bytes). */
+int pxos_memo_add(PxosStore* store, const char* text, char out_id[9]);
+int pxos_memo_edit(PxosStore* store, const char* id, const char* text);
+int pxos_memo_delete(PxosStore* store, const char* id);
+/* Files a memo under a category's name, or Unfiled for "" or "Unfiled". */
+int pxos_memo_file(PxosStore* store, const char* id, const char* category);
+
+/* The category names, A to Z:
+ *   [{"name":"Work","on_device":true}, ...]
+ * "on_device" is false for a name the device has not had yet. */
+char* pxos_categories_json(PxosStore* store);
+int pxos_category_add(PxosStore* store, const char* name);
+/* Renames, carrying its memos. A change of case alone is a rename. */
+int pxos_category_rename(PxosStore* store, const char* old_name, const char* new_name);
+/* Deletes, moving its memos to Unfiled first, as the device does. */
+int pxos_category_delete(PxosStore* store, const char* name);
+
+/* Memos kept twice (both sides changed one in a sync), not yet resolved:
+ *   [{"device":"0000000a","desktop":"1b2c3d4e"}, ...]
+ * "device" holds the device's version, "desktop" the desktop's. */
+char* pxos_pairs_json(PxosStore* store);
+/* Keeps memo `id`, deleting the other of its pair; the next sync deletes
+ * it on the device too. */
+int pxos_pair_keep(PxosStore* store, const char* id);
+/* Keeps both memos of the pair `id` is in: the pair is forgotten. */
+int pxos_pair_keep_both(PxosStore* store, const char* id);
+
+/* The desktop and what each device last said:
+ *   {"desktop":"0d0d0d0d","library":"0.2.0","sync":2,"generation":12,
+ *    "memos":10,"pairs":0,
+ *    "devices":[{"store":"5eed0001","sync":2,"firmware":"b58_0dde9f2",
+ *                "last_sync":1764590000,"since":22,"pending":1}]}
+ * "last_sync" is seconds since 1970 by this computer's clock, or null;
+ * "pending" counts changes waiting for that device's next sync; "sync" is
+ * the version the device said, which may differ from this library's. */
+char* pxos_status_json(PxosStore* store);
+
+/* Moves on every save, by either process. Read it cheaply and reload when
+ * it moved, or wait for it to move (at most timeout_ms). */
+uint64_t pxos_generation(PxosStore* store);
+uint64_t pxos_wait_for_change(PxosStore* store, uint64_t seen, uint32_t timeout_ms);
+
+/* --- Listening for a device --- */
+
+typedef struct PxosListener PxosListener;
+
+/* Listens on `port` (0: any free one), on this computer only unless
+ * all_interfaces is nonzero. Sessions are not authenticated: listen on all
+ * interfaces only on a network you trust. NULL when it cannot. */
+PxosListener* pxos_listener_open(const char* dir, uint16_t port, int all_interfaces);
+uint16_t pxos_listener_port(PxosListener* listener);
+
+/* Called on the listening thread with one event as JSON, owned by the
+ * library (copy it to keep it):
+ *   {"event":"listening","port":7820}
+ *   {"event":"connected"}
+ *   {"event":"hello","store":"5eed0001","sync":2,"firmware":"b58_0dde9f2"}
+ *   {"event":"received","changes":3,"categories":2}
+ *   {"event":"writes_sent","writes":4}
+ *   {"event":"results","applied":4,"refused":0}
+ *   {"event":"saved"}
+ *   {"event":"acknowledged"}
+ *   {"event":"done","store":"5eed0001","received":3,"writes":4,"applied":4,
+ *    "refused":0,"conflicts":0,"cut":false}
+ *   {"event":"failed","reason":"..."} */
+typedef void (*PxosEventFn)(void* context, const char* event_json);
+
+/* Runs sessions, one at a time, until max_sessions have ended (0: no
+ * limit) or pxos_listener_stop. Blocks: call it on a thread of its own. */
+int pxos_listener_run(PxosListener* listener, uint32_t max_sessions, PxosEventFn on_event, void* context);
+/* Ends pxos_listener_run after the session in hand. Any thread. */
+void pxos_listener_stop(PxosListener* listener);
+/* After pxos_listener_run has returned. */
+void pxos_listener_free(PxosListener* listener);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* PXOS_DESKTOP_H */

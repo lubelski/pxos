@@ -273,6 +273,22 @@ pub struct SessionReport {
     pub cut: bool,
 }
 
+/// A session's steps as they happen, for a front end to show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Progress {
+    /// Step 1: the device said which store, its sync version and firmware.
+    Hello { store: u32, sync_version: u32, firmware: String },
+    /// Step 2: its changes and category names arrived.
+    Received { changes: usize, categories: usize },
+    /// Step 3: the desktop's writes went.
+    WritesSent { writes: usize },
+    /// Step 4: the device said which applied.
+    Results { applied: usize, refused: usize },
+    /// The desktop saved; 5, the acknowledgement, follows.
+    Saved,
+    Acknowledged,
+}
+
 /// One session with a device on `r` and `w`, saving into `store` before
 /// the acknowledgement. On an error or a cut nothing is saved.
 pub fn run_session(
@@ -280,6 +296,17 @@ pub fn run_session(
     r: &mut impl BufRead,
     w: &mut impl IoWrite,
     options: SessionOptions,
+) -> io::Result<SessionReport> {
+    run_session_with_progress(store, r, w, options, &mut |_| {})
+}
+
+/// As `run_session`, telling `progress` of each step.
+pub fn run_session_with_progress(
+    store: &mut DesktopStore,
+    r: &mut impl BufRead,
+    w: &mut impl IoWrite,
+    options: SessionOptions,
+    progress: &mut dyn FnMut(&Progress),
 ) -> io::Result<SessionReport> {
     let mut rep = SessionReport::default();
     let cut = |rep: &mut SessionReport, step: u32| {
@@ -293,7 +320,12 @@ pub fn run_session(
     rep.device_sync_version = hello.sync_version;
     rep.firmware = hello.firmware.clone();
     // What the device said, kept for a front end, whatever comes next.
-    store.save_device(device_store, DeviceInfo { sync_version: hello.sync_version, firmware: hello.firmware })?;
+    let last_sync = store.devices.get(&device_store).and_then(|d| d.last_sync);
+    store.save_device(
+        device_store,
+        DeviceInfo { sync_version: hello.sync_version, firmware: hello.firmware.clone(), last_sync },
+    )?;
+    progress(&Progress::Hello { store: device_store, sync_version: rep.device_sync_version, firmware: rep.firmware.clone() });
     if cut(&mut rep, 1) {
         return Ok(rep);
     }
@@ -325,6 +357,7 @@ pub fn run_session(
     let changes = read_changes(r)?;
     rep.since = changes.since;
     rep.received = changes.changes.len();
+    progress(&Progress::Received { changes: changes.changes.len(), categories: changes.categories.len() });
     if cut(&mut rep, 2) {
         return Ok(rep);
     }
@@ -341,6 +374,7 @@ pub fn run_session(
     rep.writes = plan.writes.len();
     w.write_all(writes_text(&plan.writes).as_bytes())?;
     w.flush()?;
+    progress(&Progress::WritesSent { writes: plan.writes.len() });
     if cut(&mut rep, 3) {
         return Ok(rep);
     }
@@ -349,19 +383,28 @@ pub fn run_session(
     rep.applied = results.iter().filter(|x| x.applied).count();
     rep.refused = results.len() - rep.applied;
     rep.through = through;
+    progress(&Progress::Results { applied: rep.applied, refused: rep.refused });
     if cut(&mut rep, 4) {
         return Ok(rep);
     }
     let (records, categories, agreement) = finish(&plan, &results, through);
     store.records = records;
     store.categories = categories;
+    store.add_pairs(&plan.pairs);
+    store.prune_pairs();
     store.agreements.insert(device_store, agreement);
     store.save()?;
+    progress(&Progress::Saved);
     if cut(&mut rep, 5) {
         return Ok(rep);
     }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).ok();
+    let mut info = store.devices.get(&device_store).cloned().unwrap_or_default();
+    info.last_sync = now;
+    store.save_device(device_store, info)?;
     w.write_all(format!("ack through={through}\n").as_bytes())?;
     w.flush()?;
+    progress(&Progress::Acknowledged);
     Ok(rep)
 }
 

@@ -13,3 +13,5 @@ backups/
 /dist/
 __pycache__/
 /desktop/target/
+/desktop/swift-check/PxOSDesktopC.xcframework/
+/desktop/swift-check/.build/

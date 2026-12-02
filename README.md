@@ -133,6 +133,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   folder has its own format number (`FOLDER_FORMAT`), refused when it
   differs. In wire lines a category's `name=` is last and runs to the
   end of the line.
+- The desktop's folder is shared by two processes through
+  `SharedStore` (`desktop/pxos-desktop-sync/src/shared_store.rs`): change
+  it with `update`, never by saving a `DesktopStore` read earlier, or an
+  edit from the other process is lost. The C interface is
+  `desktop/pxos-desktop-c`, its header written by hand in `include/`:
+  a new function goes in both. `desktop/pxos-desktop-c/check/check.sh`
+  builds the static library and calls it from C and from Swift (needs
+  `swift` and `xcodebuild`, else the Swift half is skipped); the
+  XCFramework it makes in `desktop/swift-check/` is ignored by git.
 
 ## Hardware
 

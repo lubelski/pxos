@@ -79,6 +79,21 @@ pub struct DesktopCategory {
 pub struct DeviceInfo {
     pub sync_version: u32,
     pub firmware: String,
+    /// When a session with it last finished, by this computer's clock, in
+    /// seconds since 1970. For display only: no clock is ever compared.
+    pub last_sync: Option<u64>,
+}
+
+/// A memo kept twice: both sides changed it in one sync. The device's
+/// version kept the id; the desktop's became a new memo. The device shows
+/// two memos; the desktop remembers that they belong together until a
+/// person resolves it, or either is deleted, or the two become the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Pair {
+    /// The memo with the device's version.
+    pub device: u32,
+    /// The memo with the desktop's version.
+    pub desktop: u32,
 }
 
 #[derive(Debug)]
@@ -93,6 +108,8 @@ pub struct DesktopStore {
     pub agreements: BTreeMap<u32, Agreement>,
     /// By device store id.
     pub devices: BTreeMap<u32, DeviceInfo>,
+    /// Memos kept twice, not yet resolved.
+    pub pairs: Vec<Pair>,
 }
 
 fn invalid(why: &str) -> io::Error {
@@ -163,6 +180,7 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
 const RECORDS_FILE: &str = "memos.txt";
 const CATEGORIES_FILE: &str = "categories.txt";
 const DESKTOP_FILE: &str = "desktop.txt";
+const PAIRS_FILE: &str = "pairs.txt";
 
 impl DesktopStore {
     /// Opens the folder, making it and a desktop id on first use. A folder
@@ -176,6 +194,7 @@ impl DesktopStore {
             categories: Vec::new(),
             agreements: BTreeMap::new(),
             devices: BTreeMap::new(),
+            pairs: Vec::new(),
         };
         let desktop = dir.join(DESKTOP_FILE);
         if desktop.exists() {
@@ -216,6 +235,10 @@ impl DesktopStore {
         let cats = dir.join(CATEGORIES_FILE);
         if cats.exists() {
             store.categories = parse_categories(&fs::read_to_string(&cats)?)?;
+        }
+        let pairs = dir.join(PAIRS_FILE);
+        if pairs.exists() {
+            store.pairs = parse_pairs(&fs::read_to_string(&pairs)?)?;
         }
         for entry in fs::read_dir(dir)? {
             let name = entry?.file_name().to_string_lossy().to_string();
@@ -361,6 +384,76 @@ impl DesktopStore {
         }
     }
 
+    /// How many changes wait for device store `store`'s next sync: memos
+    /// new or changed here since the last agreed state, memos deleted here,
+    /// and names the device has not had or holds under another name.
+    pub fn pending(&self, store: u32) -> usize {
+        let a = self.agreements.get(&store).cloned().unwrap_or_default();
+        let memos = self
+            .records
+            .iter()
+            .filter(|r| a.records.get(&r.id).map(|x| (x.hash, x.category.as_str())) != Some((r.content_hash(), r.category())))
+            .count();
+        let deleted = a.records.keys().filter(|id| self.find(**id).is_none()).count();
+        let names = self
+            .categories
+            .iter()
+            .filter(|c| c.number == 0 || a.categories.get(&c.number) != Some(&c.name))
+            .count();
+        let names_deleted = a.categories.keys().filter(|n| !self.categories.iter().any(|c| c.number == **n)).count();
+        memos + deleted + names + names_deleted
+    }
+
+    // --- Pairs ---
+
+    /// Ends the pairs that ended by themselves: either memo deleted, or the
+    /// two the same again (content and category).
+    pub fn prune_pairs(&mut self) {
+        let records = &self.records;
+        let same = |a: &Record, b: &Record| a.content_hash() == b.content_hash() && a.category() == b.category();
+        self.pairs.retain(|p| match (records.iter().find(|r| r.id == p.device), records.iter().find(|r| r.id == p.desktop)) {
+            (Some(a), Some(b)) => !same(a, b),
+            _ => false,
+        });
+    }
+
+    /// Records pairs made by a session, once each.
+    pub fn add_pairs(&mut self, pairs: &[(u32, u32)]) {
+        for &(device, desktop) in pairs {
+            let p = Pair { device, desktop };
+            if !self.pairs.contains(&p) {
+                self.pairs.push(p);
+            }
+        }
+    }
+
+    /// The pair `id` is in (either memo's id).
+    pub fn find_pair(&self, id: u32) -> Option<Pair> {
+        self.pairs.iter().copied().find(|p| p.device == id || p.desktop == id)
+    }
+
+    /// Resolves a pair by keeping memo `keep` (either of the two): the
+    /// other is deleted, which the next sync carries to the device. False
+    /// when `keep` is in no pair.
+    pub fn keep_one(&mut self, keep: u32) -> bool {
+        let Some(p) = self.find_pair(keep) else {
+            return false;
+        };
+        let other = if p.device == keep { p.desktop } else { p.device };
+        self.delete(other);
+        self.pairs.retain(|x| *x != p);
+        true
+    }
+
+    /// Resolves a pair by keeping both memos: the pair is forgotten.
+    pub fn keep_both(&mut self, id: u32) -> bool {
+        let Some(p) = self.find_pair(id) else {
+            return false;
+        };
+        self.pairs.retain(|x| *x != p);
+        true
+    }
+
     pub fn records_text(&self) -> String {
         records_text(&self.records)
     }
@@ -376,6 +469,7 @@ impl DesktopStore {
     pub fn save(&self) -> io::Result<()> {
         write_whole(&self.dir.join(RECORDS_FILE), &self.records_text())?;
         write_whole(&self.dir.join(CATEGORIES_FILE), &categories_text(&self.categories))?;
+        write_whole(&self.dir.join(PAIRS_FILE), &pairs_text(&self.pairs))?;
         for (store, a) in &self.agreements {
             write_whole(&self.dir.join(format!("agreed-{}.txt", format_id(*store))), &agreement_text(*store, a))?;
         }
@@ -445,6 +539,30 @@ pub fn parse_categories(text: &str) -> io::Result<Vec<DesktopCategory>> {
         .collect()
 }
 
+pub fn pairs_text(pairs: &[Pair]) -> String {
+    let mut out = String::from("pxos desktop pairs\n");
+    for p in pairs {
+        out.push_str(&format!("{} {}\n", format_id(p.device), format_id(p.desktop)));
+    }
+    out
+}
+
+pub fn parse_pairs(text: &str) -> io::Result<Vec<Pair>> {
+    let mut lines = text.lines();
+    if lines.next() != Some("pxos desktop pairs") {
+        return Err(invalid("pairs.txt is not ours"));
+    }
+    lines
+        .map(|l| {
+            let (a, b) = l.split_once(' ').ok_or_else(|| invalid("a pairs.txt line"))?;
+            Ok(Pair {
+                device: parse_id(a).ok_or_else(|| invalid("a pair's id"))?,
+                desktop: parse_id(b).ok_or_else(|| invalid("a pair's id"))?,
+            })
+        })
+        .collect()
+}
+
 pub fn agreement_text(store: u32, a: &Agreement) -> String {
     let mut out = format!("pxos agreed 2\nstore: {}\nsince: {}\n", format_id(store), a.since);
     for (id, s) in &a.records {
@@ -489,7 +607,11 @@ pub fn parse_agreement(text: &str, store: u32) -> io::Result<Agreement> {
 }
 
 pub fn device_text(store: u32, d: &DeviceInfo) -> String {
-    format!("pxos device\nstore: {}\nsync: {}\nfirmware: {}\n", format_id(store), d.sync_version, d.firmware)
+    let mut out = format!("pxos device\nstore: {}\nsync: {}\nfirmware: {}\n", format_id(store), d.sync_version, d.firmware);
+    if let Some(t) = d.last_sync {
+        out.push_str(&format!("last-sync: {t}\n"));
+    }
+    out
 }
 
 fn parse_device(text: &str) -> DeviceInfo {
@@ -499,6 +621,8 @@ fn parse_device(text: &str) -> DeviceInfo {
             d.sync_version = v.parse().unwrap_or(0);
         } else if let Some(v) = line.strip_prefix("firmware: ") {
             d.firmware = v.to_string();
+        } else if let Some(v) = line.strip_prefix("last-sync: ") {
+            d.last_sync = v.parse().ok();
         }
     }
     d
@@ -529,7 +653,7 @@ mod tests {
         ag.categories.insert(3, "Garden plot".into());
         s.agreements.insert(0x5eed0001, ag.clone());
         s.save().unwrap();
-        s.save_device(0x5eed0001, DeviceInfo { sync_version: 2, firmware: "b58_0dde9f2".into() }).unwrap();
+        s.save_device(0x5eed0001, DeviceInfo { sync_version: 2, firmware: "b58_0dde9f2".into(), last_sync: Some(1) }).unwrap();
         let again = DesktopStore::open(&dir).unwrap();
         assert_eq!(again.desktop_id, s.desktop_id);
         assert_eq!(again.records, s.records);

@@ -1,0 +1,15 @@
+[package]
+name = "pxos-desktop-c"
+description = "A C interface to the PxOS desktop library, for front ends in other languages: Swift first, Linux and Windows ones later."
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[lib]
+name = "pxos_desktop_c"
+# A static library for a Swift package or an app to link whole; a shared
+# one for anything that prefers it.
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+pxos-desktop-sync = { path = "../pxos-desktop-sync" }
