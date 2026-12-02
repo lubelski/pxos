@@ -25,12 +25,18 @@ A script is one step per line ("#" starts a comment):
   desktop category add NAME | rename OLD NEW | delete NAME
   device file NAME CATEGORY  memo NAME filed under CATEGORY, or Unfiled
   desktop file NAME CATEGORY
+  desktop pair keep NAME | keep-both NAME
+                             resolve the pair memo NAME is in: keep NAME
+                             (the other is deleted), or keep both
+  desktop pair copy NAME AS  the desktop's memo of the pair whose device
+                             memo is NAME, kept as AS
   device compact            the device's memos compacted now (after the
                              card copy's catch-up), as before sleep
   device new-store ID        the device's flash erased and its store id
                              made ID (8 hex digits), as a device reset
   expect same                both sides hold the same memos (id, text and
                              category) and the same category names
+  expect desktop pairs N      the desktop holds N pairs kept twice
   expect device categories A,B,...  its names, exactly (and desktop)
   expect device category NAME CATEGORY  memo NAME's ("" for Unfiled)
   expect device count N      (and desktop)
@@ -220,6 +226,16 @@ class Session:
                                 r"^ui: command memo file id=\w+ rev=\d+ category=\d+ stored=1")
         elif side == "desktop" and verb == "file":
             self.run_desktop("file", self.id_of(words[2]), " ".join(words[3:]))
+        elif side == "desktop" and verb == "pair":
+            # desktop pair keep NAME | keep-both NAME | copy NAME AS
+            pairs = dict(l.split(" ") for l in self.run_desktop("pairs").splitlines())
+            if words[2] == "copy":
+                device_id = self.id_of(words[3])
+                if device_id not in pairs:
+                    raise Failed(f"{words[3]} is in no pair: {pairs}")
+                self.names[words[4]] = pairs[device_id]
+            else:
+                self.run_desktop("pair", words[2], self.id_of(words[3]))
         elif side == "device" and verb == "compact":
             out = self.run_sim(["0:WAIT:^ui: card catchup app=memos ", "100:SERIAL:store compact",
                                 "0:WAIT:^ui: command store compact "])
@@ -241,6 +257,11 @@ class Session:
             dc, kc = self.device_categories(), self.desktop_categories()
             if dc != kc:
                 raise Failed(f"not the same names: device {dc}, desktop {kc}")
+            return
+        if w == ["desktop", "pairs"] or (w[0] == "desktop" and w[1] == "pairs"):
+            n = len(self.run_desktop("pairs").splitlines())
+            if n != int(w[2]):
+                raise Failed(f"the desktop holds {n} pairs, not {w[2]}")
             return
         if w[1] == "categories":
             got = self.device_categories() if w[0] == "device" else self.desktop_categories()

@@ -3,7 +3,7 @@
 # command-line program on top of it. No dependencies outside the standard
 # library. See docs/sync.md.
 [workspace]
-members = ["pxos-desktop-sync", "pxos-desktop"]
+members = ["pxos-desktop-sync", "pxos-desktop", "pxos-desktop-c"]
 resolver = "2"
 
 [workspace.package]

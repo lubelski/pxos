@@ -85,6 +85,7 @@ fn edited_on_both_sides_keeps_both() {
     assert_eq!(p.records[1].id, copy);
     assert_eq!(p.writes, [Write::Put { record: memo(copy, 0, "desktop's"), expect: 0 }]);
     assert_eq!(p.counts.conflicts, 1);
+    assert_eq!(p.pairs, [(1, copy)], "remembered as a pair: the device's, then the desktop's");
     // The same edit both sides is no conflict.
     let p = reconcile(STORE, &[memo(1, 2, "same")], &a, &[DeviceChange::Record(memo(1, 2, "same"))], false);
     assert!(p.writes.is_empty() && p.records.len() == 1 && p.counts.conflicts == 0);
@@ -100,6 +101,7 @@ fn a_conflict_retried_makes_one_copy() {
     let p = reconcile(STORE, &[memo(1, 2, "desktop's")], &a, &changes, false);
     assert_eq!(bodies(&p.records), ["device's", "desktop's"]);
     assert!(p.writes.is_empty());
+    assert_eq!(p.pairs, [(1, copy)], "the retry remembers the pair too");
 }
 
 #[test]
@@ -314,4 +316,24 @@ fn past_fifteen_names_a_new_one_files_its_memos_unfiled() {
     let p = reconcile_all(STORE, &[filed(9, 1, "x", "Sixteen")], &cats, &a, &[], &names, false);
     assert_eq!(p.counts.unfiled_full, 1);
     assert!(matches!(&p.writes[0], Write::Put { record, .. } if record.category().is_empty()));
+}
+
+#[test]
+fn a_pair_ends_by_itself_or_when_resolved() {
+    use pxos_desktop_sync::desktop_store::{DesktopStore, Pair};
+    let dir = std::env::temp_dir().join(format!("pxos-pairs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut s = DesktopStore::open(&dir).unwrap();
+    s.records = vec![memo(1, 1, "device's"), memo(2, 1, "desktop's"), memo(3, 1, "x"), memo(4, 1, "y")];
+    s.add_pairs(&[(1, 2), (3, 4), (1, 2)]);
+    assert_eq!(s.pairs.len(), 2);
+    // The two the same again: it ends.
+    s.edit(4, "x");
+    s.prune_pairs();
+    assert_eq!(s.pairs, [Pair { device: 1, desktop: 2 }]);
+    // Keep the desktop's: the device's memo goes.
+    assert!(s.keep_one(2));
+    assert!(s.find(1).is_none() && s.find(2).is_some() && s.pairs.is_empty());
+    assert!(!s.keep_both(2));
+    std::fs::remove_dir_all(&dir).unwrap();
 }

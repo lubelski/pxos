@@ -1,0 +1,5 @@
+module PxOSDesktopC {
+  header "pxos_desktop.h"
+  link "pxos_desktop_c"
+  export *
+}

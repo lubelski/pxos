@@ -1,0 +1,57 @@
+# A memo edited on both sides is kept twice: the device shows two memos,
+# and the desktop remembers them as a pair until it is resolved.
+sync
+device add a Plan
+device add b Notes
+sync
+device edit a Plan: the device
+desktop edit a Plan: the desktop
+sync
+expect desktop pairs 1
+expect device count 12
+expect same
+# Keep the device's version: the desktop's copy is deleted, on both sides.
+desktop pair keep a
+expect desktop pairs 0
+sync
+expect same
+expect device count 11
+expect device text a Plan: the device
+# Again, keeping the desktop's this time: the device's goes.
+device edit a Plan, round two: the device
+desktop edit a Plan, round two: the desktop
+sync
+desktop pair copy a c
+desktop pair keep c
+sync
+expect same
+expect device lacks a
+expect device text c Plan, round two: the desktop
+expect device count 11
+# Keep both: the pair is forgotten, both memos stay.
+device edit b Notes: the device
+desktop edit b Notes: the desktop
+sync
+desktop pair copy b d
+desktop pair keep-both b
+expect desktop pairs 0
+sync
+expect same
+expect device count 12
+# A pair ends by itself when the two become the same, or one is deleted.
+device edit b Notes, again: the device
+desktop edit b Notes, again: the desktop
+sync
+desktop pair copy b e
+expect desktop pairs 1
+desktop edit e Notes, again: the device
+expect desktop pairs 0
+device edit d Notes: kept on both
+desktop edit d Notes: kept on the desktop
+sync
+desktop pair copy d f
+expect desktop pairs 1
+device delete f
+sync
+expect desktop pairs 0
+expect same

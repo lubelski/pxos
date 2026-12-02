@@ -10,5 +10,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "pxos-desktop-c"
+version = "0.2.0"
+dependencies = [
+ "pxos-desktop-sync",
+]
+
+[[package]]
 name = "pxos-desktop-sync"
 version = "0.2.0"

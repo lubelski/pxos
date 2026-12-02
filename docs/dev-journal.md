@@ -3778,3 +3778,34 @@ as Memos > Category… does. The desktop's folder went to format 2, and a
 format-1 folder is refused, not read.
 
 Not run: the device.
+
+## 2026-12-01: Pairs, one folder for two processes, and a C interface (branch `opus/desktop-pairs-shared-store-and-swift-surface`)
+
+The second half of readying the sync code for the two Mac programs (the
+first was sync version 2). Details in [sync.md](sync.md).
+
+**Pairs.** A memo kept twice is remembered on the desktop as a pair,
+device's memo and desktop's, in `pairs.txt`. Keep one deletes the other
+(the next sync deletes it on the device); keep both forgets the pair; a
+pair ends by itself when either memo goes or the two become the same.
+The reconciler reports pairs it made, and a retried session reports the
+copy it finds, so a pair is never lost to a cut.
+
+**Decision: a lock and a reload, not a database.** Two processes share
+plain files with an advisory lock (`File::lock`, in Rust's standard
+library, on every platform). Every change reloads the folder under the
+lock, so an edit is made to what is on disk; a session holds the lock
+throughout, so an edit waits for it or, through `update_within`, gives
+up and tries again. A generation number in a file is how the other
+process learns of a change. The test with three processes adding at once
+loses edits without the lock.
+
+**Decision: a C interface by hand, not a generated binding.** About thirty
+functions of strings and numbers, lists as JSON. No dependency or
+build-time tool; any language with a C foreign function interface can
+call it. UniFFI would write the Swift for us, at the cost of its runtime
+and build step; worth it only if the surface grows. Checked from C (a
+whole session through the listener) and from Swift (an XCFramework as a
+binary target, the route the Mac programs will take).
+
+Not run: the device, and the Mac programs, which do not exist yet.

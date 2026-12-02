@@ -1,5 +1,7 @@
 //! A command-line desktop for PxOS: keeps memos in a folder, and syncs them
-//! with a device that connects to it (the simulator, for now).
+//! with a device that connects to it. Every change goes through the shared
+//! folder's lock (pxos_desktop_sync::shared_store), so it is safe beside
+//! another process using the same folder, such as a listener.
 //!
 //! ```text
 //! pxos-desktop --data DIR listen [--port 7820] [--once] [--cut-after N] [--all-interfaces]
@@ -10,6 +12,10 @@
 //! pxos-desktop --data DIR file ID CATEGORY       (or Unfiled)
 //! pxos-desktop --data DIR categories
 //! pxos-desktop --data DIR category add NAME | rename OLD NEW | delete NAME
+//! pxos-desktop --data DIR pairs
+//! pxos-desktop --data DIR pair keep ID           (deletes the other memo of its pair)
+//! pxos-desktop --data DIR pair keep-both ID
+//! pxos-desktop --data DIR generation
 //! pxos-desktop --data DIR status
 //! ```
 //!
@@ -19,17 +25,20 @@
 //! it, on a network you trust.
 //!
 //! In TEXT, `\n` is a line break and `\\` a backslash. `list` prints one
-//! line per memo: its id and its text, with line breaks, backslashes and
-//! quotes escaped the same way.
+//! line per memo: its id, `category="..."` ("" for Unfiled) and
+//! `text="..."`, with line breaks, backslashes and quotes escaped the same
+//! way. `pairs` prints one line per memo kept twice: the device's memo's
+//! id, then the desktop's.
 
-use std::io::{BufReader, BufWriter};
-use std::net::TcpListener;
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use pxos_desktop_sync::desktop_store::DesktopStore;
-use pxos_desktop_sync::protocol::{agreements_summary, run_session, SessionOptions, LIBRARY_VERSION, SYNC_VERSION};
+use pxos_desktop_sync::listener::{Event, Listener};
+use pxos_desktop_sync::protocol::{agreements_summary, SessionOptions, LIBRARY_VERSION, SYNC_VERSION};
 use pxos_desktop_sync::record::{format_id, parse_id};
+use pxos_desktop_sync::shared_store::SharedStore;
 
 fn unescape(s: &str) -> String {
     let mut out = String::new();
@@ -63,9 +72,16 @@ fn escape(s: &str) -> String {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: pxos-desktop --data DIR (listen [--port N] [--once] [--cut-after N] [--all-interfaces] | list | add TEXT | edit ID TEXT | delete ID | file ID CATEGORY | categories | category add NAME | category rename OLD NEW | category delete NAME | status)"
+        "usage: pxos-desktop --data DIR (listen [--port N] [--once] [--cut-after N] [--all-interfaces] | list | add TEXT \
+         | edit ID TEXT | delete ID | file ID CATEGORY | categories | category add NAME | category rename OLD NEW \
+         | category delete NAME | pairs | pair keep ID | pair keep-both ID | generation | status)"
     );
     ExitCode::from(2)
+}
+
+fn fail(msg: String) -> ExitCode {
+    eprintln!("pxos-desktop: {msg}");
+    ExitCode::FAILURE
 }
 
 fn main() -> ExitCode {
@@ -85,89 +101,115 @@ fn main() -> ExitCode {
     let (Some(data), Some(command)) = (data, rest.first().cloned()) else {
         return usage();
     };
-    let mut store = match DesktopStore::open(&data) {
+    let shared = match SharedStore::open(&data) {
         Ok(s) => s,
-        Err(e) => {
-            eprintln!("pxos-desktop: {}: {e}", data.display());
-            return ExitCode::FAILURE;
+        Err(e) => return fail(format!("{}: {e}", data.display())),
+    };
+    // A change: applied to the folder as it is now, under its lock. `f`
+    // says whether it found what it was asked to change.
+    let change = |f: &dyn Fn(&mut DesktopStore) -> bool, what: &str| -> ExitCode {
+        match shared.update(|s| f(s)) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => fail(format!("{what}: refused, or not found")),
+            Err(e) => fail(e.to_string()),
         }
     };
-    let result = match (command.as_str(), &rest[1..]) {
-        ("list", []) => {
-            for r in &store.records {
-                println!("{} category=\"{}\" text=\"{}\"", format_id(r.id), escape(r.category()), escape(&r.body));
+    let read = || shared.read();
+    match (command.as_str(), &rest[1..]) {
+        ("list", []) => match read() {
+            Ok(store) => {
+                for r in &store.records {
+                    println!("{} category=\"{}\" text=\"{}\"", format_id(r.id), escape(r.category()), escape(&r.body));
+                }
+                ExitCode::SUCCESS
             }
-            Ok(())
-        }
-        ("status", []) => {
-            println!("desktop {} memos {}", format_id(store.desktop_id), store.records.len());
-            for (id, (since, n)) in agreements_summary(&store) {
-                println!("store {id} since {since} agreed {n}");
-            }
-            for (id, d) in &store.devices {
-                println!("device {} sync {} firmware {}", format_id(*id), d.sync_version, d.firmware);
-            }
-            println!("library {LIBRARY_VERSION} sync {SYNC_VERSION}");
-            Ok(())
-        }
-        ("categories", []) => {
-            for c in &store.categories {
-                println!("{} {}", c.number, c.name);
-            }
-            Ok(())
-        }
-        ("category", [verb, args @ ..]) => {
-            let ok = match (verb.as_str(), args) {
-                ("add", [name]) => store.add_category(name),
-                ("rename", [old, new]) => store.rename_category(old, new),
-                ("delete", [name]) => store.delete_category(name),
-                _ => return usage(),
-            };
-            if !ok {
-                eprintln!("pxos-desktop: category {verb} refused");
-                return ExitCode::FAILURE;
-            }
-            store.save()
-        }
-        ("file", [id, name]) => match parse_id(id) {
-            Some(id) if store.file(id, name) => store.save(),
-            _ => {
-                eprintln!("pxos-desktop: no memo {id}, or no category {name}");
-                return ExitCode::FAILURE;
-            }
+            Err(e) => fail(e.to_string()),
         },
-        ("add", [text]) => {
-            let id = store.add(&unescape(text));
-            println!("{}", format_id(id));
-            store.save()
-        }
-        ("edit", [id, text]) => match parse_id(id) {
-            Some(id) if store.edit(id, &unescape(text)) => store.save(),
-            _ => {
-                eprintln!("pxos-desktop: no memo {id}");
-                return ExitCode::FAILURE;
+        ("categories", []) => match read() {
+            Ok(store) => {
+                for c in &store.categories {
+                    println!("{} {}", c.number, c.name);
+                }
+                ExitCode::SUCCESS
             }
+            Err(e) => fail(e.to_string()),
         },
-        ("delete", [id]) => match parse_id(id) {
-            Some(id) if store.delete(id) => store.save(),
-            _ => {
-                eprintln!("pxos-desktop: no memo {id}");
-                return ExitCode::FAILURE;
+        ("pairs", []) => match read() {
+            Ok(store) => {
+                for p in &store.pairs {
+                    println!("{} {}", format_id(p.device), format_id(p.desktop));
+                }
+                ExitCode::SUCCESS
             }
+            Err(e) => fail(e.to_string()),
         },
-        ("listen", opts) => listen(&mut store, opts),
-        _ => return usage(),
-    };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("pxos-desktop: {e}");
-            ExitCode::FAILURE
+        ("generation", []) => {
+            println!("{}", shared.generation());
+            ExitCode::SUCCESS
         }
+        ("status", []) => match read() {
+            Ok(store) => {
+                println!("desktop {} memos {} pairs {}", format_id(store.desktop_id), store.records.len(), store.pairs.len());
+                for (id, (since, n)) in agreements_summary(&store) {
+                    let pending = parse_id(&id).map(|s| store.pending(s)).unwrap_or(0);
+                    println!("store {id} since {since} agreed {n} pending {pending}");
+                }
+                for (id, d) in &store.devices {
+                    println!(
+                        "device {} sync {} firmware {} last-sync {}",
+                        format_id(*id),
+                        d.sync_version,
+                        d.firmware,
+                        d.last_sync.map(|t| t.to_string()).unwrap_or_else(|| "never".into())
+                    );
+                }
+                println!("library {LIBRARY_VERSION} sync {SYNC_VERSION} generation {}", shared.generation());
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e.to_string()),
+        },
+        ("add", [text]) => match shared.update(|s| s.add(&unescape(text))) {
+            Ok(id) => {
+                println!("{}", format_id(id));
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e.to_string()),
+        },
+        ("edit", [id, text]) => {
+            let Some(id) = parse_id(id) else { return usage() };
+            change(&|s| s.edit(id, &unescape(text)), "edit")
+        }
+        ("delete", [id]) => {
+            let Some(id) = parse_id(id) else { return usage() };
+            change(&|s| s.delete(id), "delete")
+        }
+        ("file", [id, name]) => {
+            let Some(id) = parse_id(id) else { return usage() };
+            change(&|s| s.file(id, name), "file")
+        }
+        ("category", [verb, args @ ..]) => match (verb.as_str(), args) {
+            ("add", [name]) => change(&|s| s.add_category(name), "category add"),
+            ("rename", [old, new]) => change(&|s| s.rename_category(old, new), "category rename"),
+            ("delete", [name]) => change(&|s| s.delete_category(name), "category delete"),
+            _ => usage(),
+        },
+        ("pair", [verb, id]) => {
+            let Some(id) = parse_id(id) else { return usage() };
+            match verb.as_str() {
+                "keep" => change(&|s| s.keep_one(id), "pair keep"),
+                "keep-both" => change(&|s| s.keep_both(id), "pair keep-both"),
+                _ => usage(),
+            }
+        }
+        ("listen", opts) => match listen(shared.clone(), opts) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => fail(e.to_string()),
+        },
+        _ => usage(),
     }
 }
 
-fn listen(store: &mut DesktopStore, opts: &[String]) -> std::io::Result<()> {
+fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
     let mut port = 7820u16;
     let mut once = false;
     let mut all_interfaces = false;
@@ -184,22 +226,14 @@ fn listen(store: &mut DesktopStore, opts: &[String]) -> std::io::Result<()> {
             }
         }
     }
-    // This computer only, unless asked: sessions are not authenticated.
-    let listener = TcpListener::bind((if all_interfaces { "0.0.0.0" } else { "127.0.0.1" }, port))?;
-    println!("listening port={}", listener.local_addr()?.port());
-    use std::io::Write;
-    std::io::stdout().flush()?;
-    for conn in listener.incoming() {
-        let conn = conn?;
-        // The folder is the truth: read it again, so a memo added with
-        // another command while this one listened is not written over.
-        *store = DesktopStore::open(store.dir())?;
-        conn.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
-        let mut r = BufReader::new(conn.try_clone()?);
-        let mut w = BufWriter::new(conn);
-        match run_session(store, &mut r, &mut w, options) {
-            Ok(rep) => println!(
-                "session {} store={} sync={} firmware={} since={} through={} received={} taken={} merged={} deleted_here={} conflicts={} agreed={} category_conflicts={} categories_kept={} unfiled_full={} writes={} applied={} refused={}",
+    let mut listener = Listener::bind(shared, port, all_interfaces)?;
+    listener.options = options;
+    listener.run(if once { 1 } else { 0 }, &mut |e| {
+        match e {
+            Event::Listening { port } => println!("listening port={port}"),
+            Event::Done(rep) => println!(
+                "session {} store={} sync={} firmware={} since={} through={} received={} taken={} merged={} deleted_here={} \
+                 conflicts={} agreed={} category_conflicts={} categories_kept={} unfiled_full={} writes={} applied={} refused={}",
                 if rep.cut { "cut" } else { "done" },
                 format_id(rep.store),
                 rep.device_sync_version,
@@ -219,12 +253,10 @@ fn listen(store: &mut DesktopStore, opts: &[String]) -> std::io::Result<()> {
                 rep.applied,
                 rep.refused
             ),
-            Err(e) => println!("session failed reason=\"{e}\""),
+            Event::Failed(reason) => println!("session failed reason=\"{reason}\""),
+            Event::Connected | Event::Session(_) => {}
         }
-        std::io::stdout().flush()?;
-        if once {
-            break;
-        }
-    }
+        let _ = std::io::stdout().flush();
+    })?;
     Ok(())
 }
