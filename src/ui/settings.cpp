@@ -31,7 +31,7 @@ constexpr int kOldAutoOffThree = 3;
 constexpr int kOldAutoOffThreeBecomes = 5;
 
 constexpr const char* kSpacingNames[] = {"Normal", "Wide"};
-constexpr const char* kFontFamilyNames[kFontFamilyCount] = {"Classic", "Thin", "Medium"};
+constexpr const char* kFontFamilyNames[kFontFamilyCount] = {"Classic", "Thin", "Mini"};
 // The retired label options' bytes (settings.h, kLabelStyleBytes): how
 // many choices each had, and what is written for it.
 constexpr uint8_t kOldSizeCount = 3, kOldWeightCount = 3, kOldRenderingCount = 3;
@@ -413,6 +413,8 @@ constexpr const char* kControlKeys[kControlCount] = {"left-button", "right-butto
 // A settings.txt from before 2026-12-01 also has label-size, label-weight
 // and label-rendering lines; they name nothing now and are skipped.
 constexpr const char* kTextKeys[kTextOptionCount] = {"system-font", "label-spacing"};
+// The Mini family's name until 2026-12-01, still read from settings.txt.
+constexpr const char* kOldMiniName = "Medium";
 
 }  // namespace
 
@@ -506,6 +508,9 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
         for (int k = 0; k < textOptionChoiceCount(opt); ++k)
           if (value == textOptionChoiceName(opt, k)) setTextOption(out, opt, k);
       }
+      // Mini was named Medium until 2026-12-01; a settings.txt from then says so.
+      if (key == kTextKeys[static_cast<int>(TextOption::SystemFont)] && value == kOldMiniName)
+        out.fontFamily = FontFamily::Mini;
     }
   }
   // The buttons and the bar's slots only as a whole that keeps Home on a

@@ -22,7 +22,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Device glue | `src/main.cpp` | Reads touch, the bottom button and the side buttons, draws, refreshes, keeps settings in NVS. |
 | Drawing layer | `src/ui/gfx.h` | The portrait screen as one byte of tone per pixel, anti-aliased shapes, text, and presenting to the panel. |
 | Render mode | `src/ui/config.h` | The one place Mono or Gray4 is chosen. |
-| Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: three families of the four styles (Classic, Thin and Medium) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the system font's four styles in use ([fonts.md](fonts.md)). |
+| Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: three families of the four styles (Classic, Thin and Mini) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the system font's four styles in use ([fonts.md](fonts.md)). |
 | Shared parts | `src/ui/chrome.h` | Title tab, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
 | Icons | `src/ui/icons.h` | The seven apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
@@ -124,7 +124,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
   choices and five slots. See [The device bar](#the-device-bar).
 - **Preferences > Text.** The system font, the family every screen's
-  text is drawn in (Classic, Thin or Medium, [fonts.md](fonts.md#families-and-the-system-font)),
+  text is drawn in (Classic, Thin or Mini, [fonts.md](fonts.md#families-and-the-system-font)),
   and the spacing of the labels under the launcher's icons, with four
   launcher cells under the rows as a preview. Default restores Classic
   and v0.1's spacing. See [Launcher label text](#launcher-label-text).
@@ -441,12 +441,12 @@ into the new controls:
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
 
 Format 8 (40 bytes) is format 7 with one byte at the end: the system
-font (0 Classic, 1 Thin, 2 Medium; [fonts.md](fonts.md#families-and-the-system-font)).
+font (0 Classic, 1 Thin, 2 Mini, named Medium until 2026-12-01; [fonts.md](fonts.md#families-and-the-system-font)).
 A format 7 or older record loads with Classic, the only font it knew;
 firmware from before format 8 refuses a format 8 record and starts from
-the defaults, as it does for any record it cannot read. Medium came later
+the defaults, as it does for any record it cannot read. Mini came later
 in format 8 without changing its bytes: a record that chose it is refused
-by format 8 firmware from before Medium (Classic and Thin only), which
+by format 8 firmware from before Mini (Classic and Thin only), which
 then starts from the defaults, as it did for Full refresh in format 5.
 
 Format 7 (39 bytes) is format 6 with three bytes at the end: the light
@@ -639,7 +639,7 @@ two rows, 82 px apart as the Light panel's:
 
 | Row | Choices | Default |
 |---|---|---|
-| System font | Classic, Thin, Medium | Classic |
+| System font | Classic, Thin, Mini | Classic |
 | Spacing | Normal, Wide (1 px more between letters) | Normal |
 
 **System font** is the family of pixel fonts every screen's text is drawn

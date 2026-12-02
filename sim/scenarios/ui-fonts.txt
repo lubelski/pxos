@@ -1,6 +1,6 @@
 # Fonts (docs/fonts-app.md): its icon opens the grid of Classic Standard,
 # Down turns to its second page, a tap on é opens it enlarged, and the
-# family picker shows it in Medium, the controls where they were. Home
+# family picker shows it in Mini, the controls where they were. Home
 # writes where it was left (as-fonts). Run by x4sim and x4sim-gray, for the
 # comparison with the host test's renders.
 0:WAIT:^ui: shown screen=launcher .*n=1
@@ -17,15 +17,15 @@
 0:WAIT:^ui: fonts view=glyph page=1/1 glyph=U\+00E9 why=tap
 0:WAIT:^ui: shown screen=fonts:glyph page=1/1 overlay=none .*n=5
 0:SHOT:fonts-glyph.png
-# The family picker, Classic over its value, and Medium two rows down.
+# The family picker, Classic over its value, and Mini two rows down.
 200:TAP:60,83
 0:WAIT:^ui: popup open kind=font_family
 0:WAIT:^ui: shown screen=fonts:glyph page=1/1 overlay=popup .*n=6
 200:TAP:100,203
-0:WAIT:^ui: fonts font="Medium Standard" why=picker
+0:WAIT:^ui: fonts font="Mini Standard" why=picker
 0:WAIT:^ui: shown screen=fonts:glyph page=1/1 overlay=none .*n=7
-0:SHOT:fonts-glyph-medium.png
+0:SHOT:fonts-glyph-mini.png
 200:HOME
-0:WAIT:^ui: app state save app=fonts font="Medium Standard" view=glyph page=1 changed=1 why=home
+0:WAIT:^ui: app state save app=fonts font="Mini Standard" view=glyph page=1 changed=1 why=home
 0:WAIT:^ui: shown screen=launcher
 0:QUIT

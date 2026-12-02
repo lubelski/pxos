@@ -353,6 +353,12 @@ void test_settings_text() {
   // An unknown family name is left as it was.
   const std::string odd = std::string(ui::kSettingsFirstLine) + "\nsystem-font: Gothic\n";
   CHECK(ui::applySettingsText(odd.data(), odd.size(), thin) && thin.fontFamily == ui::FontFamily::Thin);
+  // Mini was named Medium until 2026-12-01: a file from then reads as Mini,
+  // and is written back as Mini.
+  const std::string medium = std::string(ui::kSettingsFirstLine) + "\nsystem-font: Medium\n";
+  CHECK(ui::applySettingsText(medium.data(), medium.size(), thin) && thin.fontFamily == ui::FontFamily::Mini);
+  CHECK(ui::settingsText(thin).find("system-font: Mini\n") != std::string::npos);
+  CHECK(ui::settingsText(thin).find("Medium") == std::string::npos);
 }
 
 // --- Snapshots --------------------------------------------------------------------
