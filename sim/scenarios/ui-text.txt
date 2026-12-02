@@ -1,6 +1,6 @@
-# Preferences > Text: set the launcher labels' spacing, see the launcher draw
-# its labels that way, then Default brings back v0.1's labels. Then the
-# default font: Thin, drawn at once, then Default brings back Classic. Each
+# Preferences > Text: the default font. Thin, drawn at once, on the panel
+# and on every screen after it, then Default brings back Classic. Then the
+# launcher's own Options > Display Options…: its labels in Compact. Each
 # change is saved to (simulated) NVS. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,247
@@ -10,56 +10,58 @@
 0:WAIT:^ui: prefs panel=text from=index
 0:WAIT:^ui: shown screen=prefs:text page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-text.png
-# Spacing, the panel's second row: the list opens with Normal over the row.
-200:TAP:320,190
-0:WAIT:^ui: popup open kind=text control=1
+# Default font, the panel's row: Classic over the row, Thin under it.
+200:TAP:320,108
+0:WAIT:^ui: popup open kind=text control=0
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=5 
-0:SHOT:text-spacing-popup.png
-200:TAP:320,250
-0:WAIT:^ui: popup choose="Wide"
+0:SHOT:text-default-font-popup.png
+200:TAP:320,168
+0:WAIT:^ui: popup choose="Thin"
+0:WAIT:^ui: default font font=Thin why=preferences
 0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=6 
 0:WAIT:^ui: settings saved bytes=40 ok=1
-0:SHOT:prefs-text-edited.png
-# The launcher draws its labels in the chosen style.
+0:SHOT:prefs-text-thin.png
+# Every screen is in Thin: the launcher's labels too, their Font Default.
 1700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=7 
-0:SHOT:launcher-labels-wide.png
+0:SHOT:launcher-thin.png
 # Back to Preferences, which reopens on the Text panel, where it was
-# left, then Default.
+# left. Default brings back Classic.
 200:TAP:57,247
 0:WAIT:^ui: app state load app=prefs panel=text index=0
 0:WAIT:^ui: shown screen=prefs:text .*n=9 
 700:TAP:237,676
 0:WAIT:^ui: text default changed=1
+0:WAIT:^ui: default font font=Classic why=default
 0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=10 
 0:WAIT:^ui: settings saved bytes=40 ok=1
-700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=11 
-0:SHOT:text-default-launcher.png
-# Default font, the first row: Classic over the row, Thin under it. The
-# panel and its preview draw in Thin as the list closes.
-200:TAP:57,247
-0:WAIT:^ui: shown screen=prefs:text .*n=13 
-700:TAP:320,108
-0:WAIT:^ui: popup open kind=text control=0
-0:WAIT:^ui: shown .*overlay=popup refresh=fast n=14 
-0:SHOT:text-default-font-popup.png
-200:TAP:320,168
-0:WAIT:^ui: popup choose="Thin"
-0:WAIT:^ui: default font font=Thin why=preferences
-0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=15 
-0:WAIT:^ui: settings saved bytes=40 ok=1
-0:SHOT:prefs-text-thin.png
-# Every screen is in Thin: the launcher's labels too.
-1700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=16 
-0:SHOT:launcher-thin.png
-# Default brings back Classic.
-200:TAP:57,247
-0:WAIT:^ui: shown screen=prefs:text .*n=18 
-700:TAP:237,676
-0:WAIT:^ui: default font font=Classic why=default
-0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=19 
-0:WAIT:^ui: settings saved bytes=40 ok=1
 0:SHOT:text-default-classic.png
+# The launcher's Options > Display Options…, the second item.
+1700:HOME
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=11 
+200:TAP:48,760
+0:WAIT:^ui: shown screen=launcher .*overlay=menu .*n=12 
+200:TAP:150,26
+0:WAIT:^ui: menu open title=Options
+0:WAIT:^ui: shown screen=launcher .*overlay=menu .*n=13 
+0:SHOT:launcher-menu-options.png
+200:TAP:180,150
+0:WAIT:^ui: menu item="Display Options…"
+0:WAIT:^ui: dialog open name=app_prefs app=launcher
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_prefs .*n=14 
+0:SHOT:launcher-display-options.png
+# Font: Default over the row, Compact the last.
+200:TAP:260,494
+0:WAIT:^ui: popup open kind=app_pref control=0
+0:WAIT:^ui: shown .*overlay=popup .*n=15 
+0:SHOT:launcher-display-options-font-popup.png
+200:TAP:300,676
+0:WAIT:^ui: popup choose="Compact"
+0:WAIT:^ui: shown .*overlay=app_prefs .*n=16 
+0:SHOT:launcher-display-options-compact.png
+200:TAP:110,660
+0:WAIT:^ui: app prefs app=launcher font=Compact spacing=Normal why=ok
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none .*n=17 
+0:WAIT:^ui: app prefs saved app=launcher key=ap-launcher bytes=12 ok=1
+0:SHOT:launcher-compact.png
 0:QUIT

@@ -65,12 +65,15 @@ constexpr int kAutoSleepChoices[] = {1, 2, 5, 10, 0};
 constexpr int kAutoSleepChoiceCount = 5;
 void formatAutoSleep(int minutes, char* out, size_t len);  // "2 minutes", "Never"
 
-// How the launcher draws the labels under its icons, set in the Text panel:
-// in Standard (docs/fonts.md), with normal spacing or a pixel more between
-// letters. Until 2026-12-01 the panel also chose the size, weight and
-// rendering of Inter's cuts; those went with Inter. The stored record keeps
-// their bytes (kLabelStyleBytes): they are written as v0.1's choices and
-// read only to check them, so a record from either side loads.
+// The launcher labels' spacing, normal or a pixel more between letters.
+// Until 2026-12-01 it was a row of Preferences > Text; it is now the
+// launcher's own, Options > Display Options (app.h, kLauncherPrefs). The
+// settings record still holds its byte (LabelStyle): a Wide read from an
+// older record or settings.txt is moved to the launcher's preferences
+// once, and the byte is written Normal after. The panel also chose the
+// size, weight and rendering of Inter's cuts until the same day; those
+// went with Inter, and their bytes are kept too (kLabelStyleBytes),
+// written as v0.1's choices and read only to check them.
 enum class LabelSpacing : uint8_t { Normal, Wide };  // Wide: 1 px more between letters
 
 // The default font, Preferences > Text > Default font: the font of the
@@ -82,15 +85,18 @@ enum class FontFamily : uint8_t { Classic, Thin, Compact };
 constexpr int kFontFamilyCount = 3;
 const char* fontFamilyName(FontFamily f);  // "Classic", "Thin", "Compact"
 
-// The Text panel's rows, in order: the default font, then the launcher
-// labels' spacing (LabelStyle).
-enum class TextOption : uint8_t { DefaultFont, Spacing };
-constexpr int kTextOptionCount = 2;
-const char* textOptionLabel(TextOption o);               // "Default font:", "Spacing:"
+// The Text panel's rows: the default font (until 2026-12-01 also the
+// launcher labels' spacing, now in the launcher's Display Options).
+enum class TextOption : uint8_t { DefaultFont };
+constexpr int kTextOptionCount = 1;
+const char* textOptionLabel(TextOption o);               // "Default font:"
 int textOptionChoiceCount(TextOption o);
-const char* const* textOptionChoiceNames(TextOption o);  // {"Classic", "Thin", "Compact"}, {"Normal", "Wide"}
-const char* textOptionChoiceName(TextOption o, int i);   // "Wide"
+const char* const* textOptionChoiceNames(TextOption o);  // {"Classic", "Thin", "Compact"}
+const char* textOptionChoiceName(TextOption o, int i);   // "Thin"
 
+// The launcher labels' spacing as an older record or settings.txt held it
+// (LabelSpacing): read, moved to the launcher's preferences, and written
+// Normal.
 struct LabelStyle {
   LabelSpacing spacing;
 
@@ -125,7 +131,7 @@ struct Settings {
   int64_t clockSeconds;     // the clock when it was last set (see clock.h)
   uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
   ButtonAction buttons[kControlCount];
-  LabelStyle labels;
+  LabelStyle labels;  // an older spacing, until the App moves it to the launcher (LabelStyle)
   bool showLowercase;  // Preferences > Keyboard: letter keys in lower case while shift is off
   uint8_t barSlots;    // Preferences > Buttons: the device bar's slots, 4 to 6
   KeyboardLayout keyboardLayout;
@@ -153,7 +159,7 @@ struct Settings {
 // textOptionChoiceCount(o)).
 int textOptionValue(const Settings& s, TextOption o);
 void setTextOption(Settings& s, TextOption o, int choice);
-// The Text panel's Default: Classic, normal spacing.
+// The Text panel's Default: Classic.
 void setTextDefaults(Settings& s);
 
 // Any control may take any action, and two controls may share one. The one
@@ -233,8 +239,9 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //   left-button: Page up  (then right-button, bar-slot-1 to bar-slot-6,
 //                          bottom-button)
 //   default-font: Classic (system-font until 2026-12-01: read as this)
-//   label-spacing: Normal (label-size, label-weight and label-rendering until
-//                          2026-12-01: skipped when read)
+//   (label-spacing until 2026-12-01, now the launcher's own: a Wide read
+//    into LabelStyle, which the App moves to the launcher's preferences;
+//    label-size, label-weight and label-rendering: skipped when read)
 //   keyboard-layout: QWERTY
 //   lowercase-letters: Off
 //   orientation: Upright

@@ -31,6 +31,7 @@ constexpr int kOldAutoOffThree = 3;
 constexpr int kOldAutoOffThreeBecomes = 5;
 
 constexpr const char* kSpacingNames[] = {"Normal", "Wide"};
+constexpr uint8_t kSpacingCount = 2;
 constexpr const char* kFontFamilyNames[kFontFamilyCount] = {"Classic", "Thin", "Compact"};
 // The retired label options' bytes (settings.h, kLabelStyleBytes): how
 // many choices each had, and what is written for it.
@@ -46,35 +47,11 @@ const char* fontFamilyName(FontFamily f) {
   return i < kFontFamilyCount ? kFontFamilyNames[i] : "?";
 }
 
-const char* textOptionLabel(TextOption o) {
-  switch (o) {
-    case TextOption::DefaultFont:
-      return "Default font:";
-    case TextOption::Spacing:
-      return "Spacing:";
-  }
-  return "?";
-}
+const char* textOptionLabel(TextOption) { return "Default font:"; }
 
-int textOptionChoiceCount(TextOption o) {
-  switch (o) {
-    case TextOption::DefaultFont:
-      return kFontFamilyCount;
-    case TextOption::Spacing:
-      return 2;
-  }
-  return 0;
-}
+int textOptionChoiceCount(TextOption) { return kFontFamilyCount; }
 
-const char* const* textOptionChoiceNames(TextOption o) {
-  switch (o) {
-    case TextOption::DefaultFont:
-      return kFontFamilyNames;
-    case TextOption::Spacing:
-      return kSpacingNames;
-  }
-  return kSpacingNames;
-}
+const char* const* textOptionChoiceNames(TextOption) { return kFontFamilyNames; }
 
 const char* textOptionChoiceName(TextOption o, int i) {
   if (i < 0 || i >= textOptionChoiceCount(o)) return "?";
@@ -83,31 +60,11 @@ const char* textOptionChoiceName(TextOption o, int i) {
 
 LabelStyle LabelStyle::defaults() { return {LabelSpacing::Normal}; }
 
-int textOptionValue(const Settings& s, TextOption o) {
-  switch (o) {
-    case TextOption::DefaultFont:
-      return static_cast<int>(s.fontFamily);
-    case TextOption::Spacing:
-      return static_cast<int>(s.labels.spacing);
-  }
-  return 0;
-}
+int textOptionValue(const Settings& s, TextOption) { return static_cast<int>(s.fontFamily); }
 
-void setTextOption(Settings& s, TextOption o, int choice) {
-  switch (o) {
-    case TextOption::DefaultFont:
-      s.fontFamily = static_cast<FontFamily>(choice);
-      break;
-    case TextOption::Spacing:
-      s.labels.spacing = static_cast<LabelSpacing>(choice);
-      break;
-  }
-}
+void setTextOption(Settings& s, TextOption, int choice) { s.fontFamily = static_cast<FontFamily>(choice); }
 
-void setTextDefaults(Settings& s) {
-  s.labels = LabelStyle::defaults();
-  s.fontFamily = FontFamily::Classic;
-}
+void setTextDefaults(Settings& s) { s.fontFamily = FontFamily::Classic; }
 
 bool LabelStyle::operator==(const LabelStyle& o) const { return spacing == o.spacing; }
 
@@ -365,7 +322,7 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   if (!v1) {
     // Size, weight, spacing, rendering: only spacing is kept.
     if (in[i] >= kOldSizeCount || in[i + 1] >= kOldWeightCount ||
-        in[i + 2] >= textOptionChoiceCount(TextOption::Spacing) || in[i + 3] >= kOldRenderingCount)
+        in[i + 2] >= kSpacingCount || in[i + 3] >= kOldRenderingCount)
       return false;
     s.labels.spacing = static_cast<LabelSpacing>(in[i + 2]);
     i += kLabelStyleBytes;
@@ -412,7 +369,10 @@ constexpr const char* kControlKeys[kControlCount] = {"left-button", "right-butto
                                                      "bar-slot-5",  "bar-slot-6",   "bottom-button"};
 // A settings.txt from before 2026-12-01 also has label-size, label-weight
 // and label-rendering lines; they name nothing now and are skipped.
-constexpr const char* kTextKeys[kTextOptionCount] = {"default-font", "label-spacing"};
+constexpr const char* kTextKeys[kTextOptionCount] = {"default-font"};
+// The launcher labels' spacing until 2026-12-01, now the launcher's own
+// (launcher-spacing, app_prefs.h): read into LabelStyle, never written.
+constexpr const char* kOldSpacingKey = "label-spacing";
 // The default font's key until 2026-12-01, when it was the system font.
 constexpr const char* kOldDefaultFontKey = "system-font";
 // The Compact family's earlier names, Medium and then Mini (both 2026-12-01),
@@ -505,6 +465,9 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
             buttons[c] = act;
         }
       }
+      if (key == kOldSpacingKey)
+        for (uint8_t k = 0; k < kSpacingCount; ++k)
+          if (value == kSpacingNames[k]) out.labels.spacing = static_cast<LabelSpacing>(k);
       for (int o = 0; o < kTextOptionCount; ++o) {
         const bool oldKey = o == static_cast<int>(TextOption::DefaultFont) && key == kOldDefaultFontKey;
         if (key != kTextKeys[o] && !oldKey) continue;

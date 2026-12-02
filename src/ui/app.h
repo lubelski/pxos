@@ -76,13 +76,12 @@ const char* refreshName(Refresh r);
 // Receives one log line at a time, without a newline.
 using LogFn = void (*)(const char* line);
 
-// The letter spacing (whole pixels) a label style adds. Labels are in
-// Standard (docs/fonts.md).
-int labelTracking(const LabelStyle& style);
-// A launcher cell: the app's icon and its label in `style` (appName(), or
-// `label`), wrapped at a space when wider than the cell. The cell's
-// top-left corner is (cellX, cellY).
-void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const LabelStyle& style, int cellW = 114,
+// The letter spacing (whole pixels) the launcher's Spacing adds.
+int labelTracking(LabelSpacing spacing);
+// A launcher cell: the app's icon and its label (appName(), or `label`) in
+// `font` with `tracking`, wrapped at a space when wider than the cell. The
+// cell's top-left corner is (cellX, cellY).
+void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const Font& font, int tracking, int cellW = 114,
                       const char* label = nullptr);
 
 // An app on the launcher: the app it opens, its label, its key in the
@@ -97,10 +96,19 @@ struct LauncherApp {
 const std::vector<LauncherApp>& organizerLauncherApps();
 
 // Every app with preferences of its own (app_prefs.h), at their defaults:
-// Memos and Tasks. An app adds its spec to the list behind this; its Options menu
-// then has Preferences… (opening a dialog built from the spec), and the
-// firmware keeps its record in NVS and puts its lines in snapshots.
+// Memos, Tasks and the launcher. An app adds its spec to the list behind
+// this; its Options menu then has Preferences… (opening a dialog built from
+// the spec; the launcher's is Display Options…), and the firmware keeps its
+// record in NVS and puts its lines in snapshots.
 AppPrefs organizerAppPrefs();
+
+// The launcher's Display Options (Options > Display Options…): its labels'
+// Font, Default (0) or a font of the collection (fonts::kAppFontChoices),
+// and their Spacing (LabelSpacing). "launcher-font" and "launcher-spacing"
+// in settings.txt.
+enum LauncherPref : int { kLauncherPrefFont = 0, kLauncherPrefSpacing = 1 };
+constexpr int kLauncherPrefCount = 2;
+extern const AppPrefsSpec kLauncherPrefs;
 
 // Preferences' panels and their sections (prefs_index.h): Device (General,
 // Light, Storage) and Personal (Buttons, Keyboard, Text). A panel or a
@@ -452,6 +460,15 @@ class App {
   void logLight(const char* why) const;
   // Draws the screens in settings_.fontFamily from now on, and logs it.
   void useFontFamily(const char* why);
+  // The font the launcher's labels draw in: Display Options' Font, or the
+  // default font.
+  FontFamily launcherFont() const;
+  // The launcher labels' spacing: Display Options' Spacing.
+  LabelSpacing launcherSpacing() const;
+  // Moves a Wide spacing in `s` (an older record's or settings.txt's) into
+  // the launcher's Display Options in `p`, leaving `s` Normal. True when
+  // it moved one; logs it.
+  bool moveOldSpacing(Settings& s, AppPrefs& p, const char* why) const;
   // The refresh for an overlay closing: fast, or full on every
   // kFullRefreshEveryNthClose-th close.
   Refresh closeRefresh();
@@ -1027,6 +1044,10 @@ class App {
   const std::vector<LauncherApp>* launcherApps_ = nullptr;
   uint32_t launcherShowing_ = kAllCategories;
   int launcherState_ = -1;
+  int launcherPrefs_ = -1;  // its Display Options, in appPrefs_
+  // A Wide spacing an older settings record held, moved into the
+  // launcher's Display Options when its preferences are set (setAppPrefs).
+  bool movedSpacing_ = false;
   // App > Category…: each app's category until OK, the page shown, and the
   // row whose picker is open.
   std::vector<uint32_t> appCatDraft_;
