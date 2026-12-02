@@ -79,8 +79,9 @@ controls:
   ago", by this Mac's clock, for display only), and how many changes wait for it. When its
   sync version differs, which side is older and that nothing was synced or changed. Before
   any device has synced, it says so.
-- **The command for the device:** "To sync, type on the device's serial console:" and
-  `sync <this Mac's address>:7820`, with the Mac's local network address filled in.
+- **How the device finds it:** "The device finds this Mac as “Placeholder Mac” when you
+  press Sync on it." while listening, else "Turn on Listen, and the device finds this Mac
+  by itself." Nothing is typed on the device.
 - **Forget This Device…**, and a note when another device tried to sync and was turned away.
 - **Open PxOS Desktop**, **Animate the icon during a sync**, **Start at login**,
   **Versions…** (both programs, the library and the device), and **Quit PxOS Sync**.
@@ -112,15 +113,18 @@ this as a probe until pairing and encryption exist.
 changed only by that switch, never prompted for and never registered by anything else; it
 reads its state back after each change and says when System Settings must allow it.
 
-**The port and the Mac's address:** 7820, fixed. The device does not find the Mac by itself
-yet, so the panel shows the command to type on the device's serial console, with this
-Mac's first IPv4 address on its Wi-Fi or Ethernet interfaces (`LocalAddresses`). The
-address can change when the Mac joins another network; the panel shows the current one
-each time it opens.
+**The port and finding the Mac:** 7820, fixed. While it listens, PxOS Sync advertises a
+DNS-SD service, `_pxos-sync._tcp`, on that port through Bonjour (`SyncAdvertiser`, the
+`dnssd` API), named with the Mac's computer name; the device's Sync app looks it up and
+shows that name ([sync-app.md](sync-app.md)). Listening on this Mac only (the tests), it
+advertises on this Mac only. Turning Listen off withdraws it. A Linux front end would
+advertise through Avahi, a Windows one through `DnsServiceRegister` or Bonjour for
+Windows. `Info.plist` lists the service under `NSBonjourServices`.
 
 **The local network prompt.** `Info.plist` carries a local network usage string: "PxOS
-Sync listens on your local network for your PxOS device, so the device can sync its memos
-with this Mac." See [What the owner sees the first time](#what-the-owner-sees-the-first-time).
+Sync listens on your local network for your PxOS device, and announces itself there, so
+the device can find this Mac and sync its memos with it." Advertising with Bonjour may count
+as local network use, so macOS may ask the first time PxOS Sync listens. See [What the owner sees the first time](#what-the-owner-sees-the-first-time).
 
 **The icons:** drawn in code (`AppIconDrawing`): a memo page for PxOS Desktop, two
 chasing arrows for PxOS Sync, which the menu bar icon reuses.
@@ -194,14 +198,14 @@ has synced with this Mac yet", and the command to type on the device. What macOS
 - **The firewall:** if the Mac's firewall is on, "Do you want the application "PxOS
   Sync.app" to accept incoming network connections?" when it starts listening. Allow.
 - **Local Network:** macOS's local network privacy may ask "Allow "PxOS Sync" to find
-  devices on local networks?" with the usage string above, the first time the device
-  connects or PxOS Sync answers it. Allow. If it was denied, System Settings, Privacy &
+  devices on local networks?" with the usage string above, the first time PxOS Sync
+  listens and advertises itself, or the device connects. Allow. If it was denied, System Settings, Privacy &
   Security, Local Network turns it on. Whether macOS asks for a program that only accepts
   connections is not settled here; the string is there so the prompt says why if it does.
 - **Start at login** is off; nothing is registered until the switch is turned on.
 
-Then on the device, `sync <address>:7820` as the panel shows it. The first device that
-syncs is the one PxOS Sync accepts.
+Then on the device, Sync and its button: the device finds this Mac by itself. The first
+device that syncs is the one PxOS Sync accepts.
 
 **PxOS Desktop** opens with an empty list and "No Memo Selected", no categories, and
 makes `~/Library/Application Support/pxos/` (with a desktop id) if PxOS Sync has not. It

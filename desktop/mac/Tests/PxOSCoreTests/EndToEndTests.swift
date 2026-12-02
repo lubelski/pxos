@@ -82,7 +82,7 @@ import Testing
     @Test(.enabled(if: EndToEndTests.sim != nil))
     func pxosSyncAcceptsOneDeviceUntilForgotten() async throws {
         let store = try temporaryStore()
-        let model = SyncModel(folder: store.folder, port: 0, addresses: [])
+        let model = SyncModel(folder: store.folder, port: 0, advertise: false)
         model.setListening(true, allInterfaces: false)
         #expect(model.isListening)
         let sync = ["100:SERIAL:sync 127.0.0.1:\(model.port)", "0:WAIT:^ui: sync (done|failed)"]

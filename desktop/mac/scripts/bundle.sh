@@ -82,6 +82,7 @@ PLIST
 }
 
 bundle pxos-desktop "PxOS Desktop" dev.lubelski.pxos-desktop pxos-desktop false
-# PxOS Sync: in the menu bar only, and it listens on the local network for the device.
+# PxOS Sync: in the menu bar only, and it listens on the local network for the device and
+# advertises itself there (Bonjour, _pxos-sync._tcp) so the device finds it.
 bundle pxos-sync "PxOS Sync" dev.lubelski.pxos-sync pxos-sync true \
-  "<key>NSLocalNetworkUsageDescription</key><string>PxOS Sync listens on your local network for your PxOS device, so the device can sync its memos with this Mac.</string>"
+  "<key>NSLocalNetworkUsageDescription</key><string>PxOS Sync listens on your local network for your PxOS device, and announces itself there, so the device can find this Mac and sync its memos with it.</string><key>NSBonjourServices</key><array><string>_pxos-sync._tcp</string></array>"

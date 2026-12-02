@@ -96,11 +96,9 @@ public struct SyncPanel: View {
             } else {
                 Text("No device has synced with this Mac yet.").foregroundStyle(.secondary)
             }
-            Text("To sync, type on the device's serial console:")
+            Text(model.findLine)
                 .font(.callout).foregroundStyle(.secondary)
-            Text(model.deviceCommand)
-                .font(.callout.monospaced())
-                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
             if model.refusedAnother {
                 Label("Another device tried to sync and was turned away.", systemImage: "hand.raised")
                     .font(.callout)

@@ -143,8 +143,8 @@ let renderNow = Date(timeIntervalSince1970: 1_764_590_400)
         try "pxos agreed 2\nstore: 5eed0001\nsince: 12\n"
             .write(to: dir.appendingPathComponent("agreed-5eed0001.txt"), atomically: true, encoding: .utf8)
     }
-    // A documentation address (RFC 5737), never this Mac's.
-    return SyncModel(folder: dir, addresses: ["192.0.2.24"])
+    // A placeholder name, never this Mac's, and nothing published.
+    return SyncModel(folder: dir, advertise: false, computerName: "Placeholder Mac")
 }
 
 @MainActor

@@ -67,10 +67,7 @@ struct SyncPanelHost: View {
             },
             quit: { NSApp.terminate(nil) })
             .onChange(of: model.isListening) { _, on in listening = on }
-            .onAppear {
-                model.refreshStatus()
-                model.addresses = LocalAddresses.current()
-            }
+            .onAppear { model.refreshStatus() }
     }
 }
 

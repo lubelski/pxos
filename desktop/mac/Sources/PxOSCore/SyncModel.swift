@@ -4,7 +4,7 @@ import Observation
 /// PxOS Sync without the menu bar: whether it listens, what a session in progress has done,
 /// and what the device last said. The listener accepts only the device it first met
 /// (until Forget This Device), on all of this Mac's networks, since the device comes over
-/// Wi-Fi.
+/// Wi-Fi. While it listens it advertises itself (SyncAdvertiser), so the device finds it.
 @MainActor
 @Observable
 public final class SyncModel {
@@ -18,7 +18,7 @@ public final class SyncModel {
         case cannotListen(String)
     }
 
-    /// The port the device syncs to: `sync <address>:7820`.
+    /// The port the device syncs to. The device learns it from the advertisement.
     public static let defaultPort: UInt16 = 7820
 
     public private(set) var state: State = .off
@@ -30,16 +30,26 @@ public final class SyncModel {
     public private(set) var lastProblem: String?
     /// The port listened on (the one asked for, or the one given for 0).
     public private(set) var port: UInt16
-    /// This Mac's addresses, for the device's sync command.
-    public var addresses: [String]
+    /// The name the device shows for this Mac: the computer name, as Bonjour advertises it.
+    public let computerName: String
+    /// Whether the advertisement is up: while listening, unless it could not be published.
+    public private(set) var isAdvertising = false
+    /// Why the advertisement could not be published, if it could not.
+    public private(set) var advertiseProblem: String?
 
     public let folder: URL
     private var runner: ListenerRunner?
+    private var advertiser: SyncAdvertiser?
+    private let advertise: Bool
 
-    public init(folder: URL, port: UInt16 = SyncModel.defaultPort, addresses: [String] = LocalAddresses.current()) {
+    /// `advertise` false publishes nothing (the renders); `computerName` is what the panel
+    /// names this Mac (the computer name by default).
+    public init(folder: URL, port: UInt16 = SyncModel.defaultPort, advertise: Bool = true,
+                computerName: String = SyncAdvertiser.computerName()) {
         self.folder = folder
         self.port = port
-        self.addresses = addresses
+        self.advertise = advertise
+        self.computerName = computerName
         refreshStatus()
     }
 
@@ -66,13 +76,31 @@ public final class SyncModel {
                 runner = r
                 port = UInt16(r.port)
                 state = .listening
+                startAdvertising(localOnly: !allInterfaces)
             } catch {
                 state = .cannotListen("\(error)")
             }
         } else {
+            advertiser?.stop()
+            advertiser = nil
+            isAdvertising = false
             runner?.stop()
             runner = nil
             state = .off
+        }
+    }
+
+    /// Publishes the service on the port listened on: on every network when the listener
+    /// takes connections from them, else on this Mac only.
+    private func startAdvertising(localOnly: Bool) {
+        guard advertise else { return }
+        do {
+            advertiser = try SyncAdvertiser(port: port, localOnly: localOnly)
+            isAdvertising = true
+            advertiseProblem = nil
+        } catch {
+            isAdvertising = false
+            advertiseProblem = "\(error)"
         }
     }
 
@@ -139,9 +167,13 @@ public final class SyncModel {
         }
     }
 
-    /// What the device runs to sync with this Mac.
-    public var deviceCommand: String {
-        "sync \(addresses.first ?? "<this Mac's address>"):\(port)"
+    /// How the device finds this Mac: "The device finds this Mac as “Placeholder Mac”."
+    /// while listening, else how to let it.
+    public var findLine: String {
+        if let advertiseProblem { return "The device cannot find this Mac: \(advertiseProblem)." }
+        return isListening
+            ? "The device finds this Mac as “\(computerName)” when you press Sync on it."
+            : "Turn on Listen, and the device finds this Mac by itself."
     }
 
     /// "Today, 14:02", "3 days ago", or "Never".
