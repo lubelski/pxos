@@ -16,6 +16,13 @@ struct Glyph {
   uint16_t advance;  // pen advance in 1/64 px
 };
 
+// A kerning pair: `right` drawn `px` px from where it would be after
+// `left` (negative is closer), on top of the advance and any tracking.
+struct KernPair {
+  uint16_t left, right;
+  int8_t px;
+};
+
 struct Font {
   const Glyph* glyphs;  // sorted by codepoint
   uint16_t count;
@@ -23,6 +30,8 @@ struct Font {
   uint8_t ascent;       // from a text box's top to the baseline
   uint8_t lineHeight;   // the font's line
   const Glyph* fallback;  // what a character the font lacks draws as: the empty box
+  const KernPair* kerns;  // sorted by left, then right; nullptr when kernCount is 0
+  uint16_t kernCount;
 };
 
 // The glyph for a codepoint, or nullptr when the font lacks it.
@@ -32,5 +41,9 @@ inline const Glyph* drawnGlyph(const Font& f, uint32_t codepoint) {
   const Glyph* g = findGlyph(f, codepoint);
   return g ? g : f.fallback;
 }
+
+// The kerning between two characters, in pixels: 0 for a pair the font
+// does not kern, and for any font without pairs.
+int kerning(const Font& f, uint32_t left, uint32_t right);
 
 }  // namespace ui

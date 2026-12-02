@@ -337,8 +337,12 @@ glyph U+0069 i
   `line` rows, the whole line from its top: `#` is ink, `.` is paper.
 - The baseline is under row `ascent`. A row's width is the glyph's
   advance, its blank columns on the right included; the last column must
-  be blank.
+  be blank, unless the header says `spacing: both` (a font spaced on both
+  sides of each glyph, as the Block and Nouveau drafts are, may have a
+  `T` or a `/` whose ink fills its advance).
 - Glyphs are in code order. `#` lines before the first glyph are comments.
+- `kern U+XXXX U+YYYY n` lines among the header's set kerning pairs
+  ([below](#kerning)).
 
 **Editing a glyph.** Change its rows in the grid file, then
 
@@ -390,6 +394,57 @@ own work, under its MIT License (LICENSE); every grid file says so in its
 header. No Palm, Sony or HandEra font data or screenshot of their fonts was
 opened, traced or copied.
 
+## Round 2's drafts
+
+`fonts/drafts/` holds round 2's draft families, the basic set in
+Standard only, each in a folder (`classic-v2`, `thin-v2`, `mini-v2`,
+`block`, `nouveau`, each `standard.txt`), and `test-card.txt`, the Fonts
+app's test card's glyphs. They compile like any other set, into
+`ui::fonts::drafts` and `src/ui/font_data_drafts.cpp`, and are shown
+only in the Fonts app ([fonts-app.md](fonts-app.md#round-2s-drafts)):
+never the System font, so no screen but Fonts draws in them, and the
+host tests' glyph rules for the System font's families do not apply to
+them. A draft's grid file is as it was drawn, with a fallback box added
+where it had none; editing a draft is editing its file and running
+`./scripts/generate_fonts.sh`.
+
+## Kerning
+
+A font may carry kerning pairs: `kern U+0041 U+0054 -2` in its header
+draws a `T` after an `A` 2 px closer than the advance alone would. Only
+Nouveau's draft has any (128 pairs). The compiler checks each (a whole
+number from -127 to 127 and not 0, each pair once, both characters in the
+font), sorts them and emits them as the font's `kerns`, `kernCount`
+(`KernPair` in `font.h`: two 16-bit characters and a signed byte, 6 bytes
+a pair).
+
+Every way text is measured and drawn applies them the same: `Surface::text`
+and `textWidth`, and the memo editor's wrapping, span widths and cursor
+placing in `text.cpp`, so wrapping, centering and drawing always agree.
+A pair is looked up by binary search on the two characters, between each
+character and the one before it in the same line; tracking is added on
+top. A font without pairs pays one test of `kernCount` a character, and
+the System font's families have none.
+
+**What it costs.** `./scripts/draw_bench.sh` times a 101-character line
+in Nouveau with its pairs and with them off (the same font, no pairs), on
+this host, built `-Os` as the firmware is (2026-12-01, one run; host times
+are not device times, the ratios are what carry over):
+
+| Ten lines | Kerned | Kerning off | Block, no pairs | Classic, no pairs |
+|---|---|---|---|---|
+| Drawn | 85.9 us | 77.2 us | 73.1 us | 73.4 us |
+| Measured | 16.3 us | 6.3 us | 6.1 us | 7.8 us |
+| Wrapped to 428 px (one) | 1.8 us | 0.7 us | 0.7 us | 0.9 us |
+
+Drawing a kerned line takes about 11% longer, measuring it about two and
+a half times as long, the lookup being most of a measure's work. A
+screen of text is a few dozen lines, a few microseconds here, against a
+panel refresh of hundreds of milliseconds, so kerning stays on for any
+font that has pairs. The screens in the System font draw as fast as
+before (the bench's memo and launcher times are within run-to-run
+noise of the build without kerning).
+
 ## Seeing them
 
 On the device, the Fonts app shows every font at the panel's pixels: each
@@ -430,6 +485,14 @@ sizes in `firmware.elf` (`xtensa-esp32s3-elf-nm -S`). Measured with `./scripts/b
 | Inter, the 4-bit format and the retired label options removed | 950,795 | 44,436 |
 | Font families, the System font row and Thin | 996,131 | 44,524 |
 | Mini, and the System font picker in each family's own font | 1,028,399 | 44,532 |
+| Before round 2's drafts (the app as it had grown, sync included) | 1,648,602 | 68,588 |
+| Round 2's five drafts, the test card and kerning | 1,671,126 | 68,668 |
+
+The drafts and the test card's glyphs are 19,827 bytes of it (their
+symbols in `ui::fonts::drafts`), Nouveau's 128 pairs 768 of those. The
+rest is the Fonts app's new views and the kerning code. The 80 bytes of
+RAM are the Fonts app's copy of a font with its pairs left out, for
+"Kerning off".
 
 The 4 KB of RAM the third step saved is the table the 4-bit text drawing
 kept, a tone for each of 16 coverage levels over each of 256 tones. The

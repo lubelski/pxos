@@ -275,6 +275,9 @@ constexpr chrome::Menu kCalcMenus[] = {{"Options", kCalcOptions, 2}};
 constexpr const char* kClockOptions[] = {"Set Time…", "Set Date…", "About"};
 constexpr chrome::Menu kClockMenus[] = {{"Options", kClockOptions, 3}};
 constexpr chrome::Menu kAppMenus[] = {{"Options", kAppOptions, 1}};
+// Fonts (docs/fonts-app.md): the test card of round 2's questions.
+constexpr const char* kFontsOptions[] = {"Test Card", "About"};
+constexpr chrome::Menu kFontsMenus[] = {{"Options", kFontsOptions, 2}};
 
 // Popup choices.
 constexpr const char* kOffOn[] = {"Off", "On"};
@@ -945,7 +948,7 @@ void App::describe(char* out, size_t len) const {
       std::snprintf(screen, sizeof(screen), "timer");
       break;
     case Screen::Fonts: {
-      static const char* const kViews[] = {"characters", "glyph", "samples", "sizes"};
+      static const char* const kViews[] = {"characters", "glyph", "samples", "sizes", "card"};
       std::snprintf(screen, sizeof(screen), "fonts:%s", kViews[static_cast<int>(fontsView_)]);
       break;
     }
@@ -1215,9 +1218,11 @@ const chrome::Menu* App::menus(int& count) const {
       count = 1;
       return kClockMenus;
     case Screen::Timer:
-    case Screen::Fonts:
       count = 1;
       return kAppMenus;
+    case Screen::Fonts:
+      count = 1;
+      return kFontsMenus;
   }
   count = 0;
   return nullptr;
@@ -1595,6 +1600,8 @@ Refresh App::menuItem(int menu, int item) {
     openSetTime("menu");
   } else if (std::strcmp(name, "Set Date…") == 0) {
     openSetDate("menu");
+  } else if (std::strcmp(name, "Test Card") == 0) {
+    fontsShowView(FontsView::Card, "menu");
   } else if (screen_ == Screen::Prefs && menu == 0) {
     openPrefsPanel(prefsMenuPanels_[static_cast<size_t>(item)], "menu");
   } else if (std::strcmp(name, "Category…") == 0) {
@@ -1611,13 +1618,14 @@ Refresh App::menuItem(int menu, int item) {
 }
 
 const Font* const* App::popupItemFonts() const {
-  static const Font* kFamilyStandards[kFontFamilyCount];
-  // Fonts' family picker is the System font picker's list, drawn the same.
+  static const Font* kFamilyStandards[fonts::kShownFamilyCount];
+  // Fonts' family picker is the System font picker's list, drawn the same,
+  // and the drafts after it.
   const bool families = popupKind_ == PopupKind::FontFamily ||
                         (popupKind_ == PopupKind::TextOption &&
                          static_cast<TextOption>(popupControl_) == TextOption::SystemFont);
   if (!families) return nullptr;
-  for (int i = 0; i < kFontFamilyCount; ++i) kFamilyStandards[i] = fonts::family(static_cast<FontFamily>(i)).standard;
+  for (int i = 0; i < fonts::kShownFamilyCount; ++i) kFamilyStandards[i] = fonts::shownFamily(i).standard;
   return kFamilyStandards;
 }
 
@@ -1675,11 +1683,11 @@ int App::popupItems(const char* const** items) const {
       return n;
     }
     case PopupKind::FontFamily:
-      *items = textOptionChoiceNames(TextOption::SystemFont);
-      return kFontFamilyCount;
+      *items = fonts::shownFamilyNames();
+      return fonts::kShownFamilyCount;
     case PopupKind::FontStyle:
       *items = kFontsStyleNames;
-      return kFontsStyleCount;
+      return fontsStyleCount();
   }
   return 0;
 }
@@ -1745,7 +1753,7 @@ int App::popupSelected() const {
       return l.count() + (all ? 1 : 0);  // Unfiled, and a number gone, which shows as Unfiled
     }
     case PopupKind::FontFamily:
-      return static_cast<int>(fontsFamily_);
+      return fontsFamily_;
     case PopupKind::FontStyle:
       return fontsStyle_;
   }
@@ -1825,7 +1833,7 @@ Refresh App::popupChosen(int index) {
     case PopupKind::TaskDue:
       return chooseDue(index);
     case PopupKind::FontFamily:
-      fontsChoose(static_cast<FontFamily>(index), fontsStyle_, "picker");
+      fontsChoose(index, fontsStyle_, "picker");
       break;
     case PopupKind::FontStyle:
       fontsChoose(fontsFamily_, index, "picker");

@@ -372,6 +372,7 @@ void test_menu_items_all_work() {
       {"calc", {{"Options", {"Recent Calculations…", "About"}}}},
       {"clock", {{"Options", {"Set Time…", "Set Date…", "About"}}}},
       {"timer", {{"Options", {"About"}}}},
+      {"fonts", {{"Options", {"Test Card", "About"}}}},
       {"prefs", {{"Panel", {"General", "Light", "Storage", "Buttons", "Keyboard", "Text"}}}},
   };
   for (const Case& c : cases) {
@@ -386,6 +387,7 @@ void test_menu_items_all_work() {
         if (n == "calc") r.tap(kCell(0), kRow(0));
         if (n == "clock") r.tap(kCell(1), kRow(0));
         if (n == "timer") r.tap(kCell(2), kRow(1));
+        if (n == "fonts") r.tap(kCell(2), kRow(0));
         r.after();
         if (n == "memo") r.tap(200, 94);
         // The menus' titles and items, as the screen lays them out.

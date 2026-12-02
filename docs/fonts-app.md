@@ -25,7 +25,8 @@ case.
 |---|---|---|
 | The app | `src/ui/app_fonts.cpp` | The pickers, the four views, their layout and taps, and where it was left (`kFontsState`). |
 | Its icon | `src/ui/icons.cpp` | "Aa": a capital A and a small a on one baseline, in the icons' 4 px strokes. |
-| The fonts | `src/ui/fonts.h`, `src/ui/font_data.h` | `fonts::family()` gives a family's four compiled styles, whatever the System font is; the digits are `fonts::kDigitsMedium` and `kDigitsLarge`. |
+| The fonts | `src/ui/fonts.h`, `src/ui/font_data.h` | `fonts::family()` gives a family's four compiled styles, whatever the System font is; the digits are `fonts::kDigitsMedium` and `kDigitsLarge`. `fonts::shownFamily()` is the picker's list: those three, then the drafts. |
+| The drafts and the test card's glyphs | `fonts/drafts/`, `fonts::drafts` | Round 2's draft families, Standard only, and `test-card.txt` ([below](#round-2s-drafts)). |
 | Filing it in Utilities | `src/store/categories.cpp` | A launcher member new since the device was seeded is filed by its seed's name ([below](#where-it-lands-on-the-launcher)). |
 | Tests | `test/host/test_ui_fonts.h` (part of `test_ui.cpp`), `test/host/test_categories.cpp` (`test_launcher_new_member`), `sim/scenarios/ui-fonts.txt` | |
 
@@ -35,8 +36,9 @@ Under the title row (the tab "Fonts", which opens its menu, Options >
 About), one row of two pickers, then a rule, the specimen, and a row of
 buttons in the lower left.
 
-- **The font: two pickers.** The family's (Classic, Thin, Mini) at the
-  left, and the style's after it: Standard, Bold, Large, Large Bold,
+- **The font: two pickers.** The family's (Classic, Thin, Mini, then
+  round 2's drafts, [below](#round-2s-drafts)) at the left, and the
+  style's after it: Standard, Bold, Large, Large Bold,
   Digits Medium, Digits Large. The display digits are one set for every
   family ([fonts.md](fonts.md#the-display-digits)), so they are styles
   here, the same whichever family is chosen; the font's name in the log is
@@ -135,11 +137,61 @@ The keyboard opens over Fonts as on any screen. A character typed on it
 (Shift for a capital) opens that character enlarged, from any view, when
 the font has it; a character it lacks is logged and nothing changes.
 
+### Round 2's drafts
+
+The second round of the fonts ([font-principles.md](font-principles.md))
+is drawn as drafts of the basic set, 83 characters (space, a to z, A to
+Z, 0 to 9 and 20 marks), Standard only, to be judged on the glass before
+any is finished. The family picker lists them after the System font's
+three, each marked as a draft: Classic v2 (draft), Thin v2 (draft), Mini
+v2 (draft), Block (draft) and Nouveau (draft). They are never the System
+font: Preferences > Text lists the three it always did.
+
+- **Standard is a draft's only style.** Its style picker lists Standard
+  alone, Sizes shows the one row, and choosing a draft shows its
+  Standard whatever style was chosen before. Choosing a System font
+  family after it keeps Standard.
+- **Missing characters draw as the box.** Each draft ends with the empty
+  box in its own pen (H's stems, bar and side bearings around 6 px of
+  paper, cap height tall), added when it came into the repo; Mini v2 had
+  its own. So Samples shows a box for every dash, accented letter and
+  bracket the basic set lacks, and the accented letters' block is
+  absent.
+- **Kerning.** Nouveau is the one font with kerning pairs (128). Its
+  Samples end with a text full of them, "Kerning on" and again "Kerning
+  off", the same font with its pairs left out, so the difference shows
+  side by side ([fonts.md](fonts.md#kerning)).
+- Mini v2 has its own metrics, a 22 px line with 14 px capitals, smaller
+  than Mini's 30 and 16.
+
+### The test card
+
+Options > Test Card opens a fifth view: round 2's questions that only the
+device settles, as T-19.7's notes listed them, each item's versions side
+by side at the panel's pixels with a label over each:
+
+| Row | Versions, left to right | From |
+|---|---|---|
+| Joins | `n b q` notched, solid, cut | Nouveau's first draft; Nouveau; Nouveau with joins cut a stem wide |
+| Lines | a box of 1 px lines, of 2 px | drawn |
+| Gaps | a black box crossed by 1 px of paper, by 2 px | drawn |
+| Dot | Classic Standard's `i`: square dot (today), cut 4 x 4 dot, plus | the diagonal audit's candidates |
+| Ascenders | "The hill", ascenders 0, 1 and 2 px over the capitals | Nouveau's `h` and `l`, raised |
+| Round | `non` with `o` level with `n`, then `o` reaching 1 px past top and bottom | Nouveau's `o`, its sides 2 px longer |
+
+The glyphs are the test card font's, `fonts/drafts/test-card.txt`, at
+private-use code points (its header lists them); the lines and gaps are
+drawn. Upright it is one page; turned, two. The pickers stay, and
+choosing another family leaves the card as it is. A view's button leaves
+it, none of them chosen while it shows; it is stored as the view 4, so
+the app reopens on it.
+
 ## Where it was left (as-fonts)
 
 As the other apps do ([launcher.md](launcher.md#where-each-app-was-left)),
 Fonts keeps its state as an `Unsaved` record, `as-fonts`, 30 bytes: the
-family, the style, the view, its page, and the glyph view's character by
+family (0 to 7, the drafts from 3), the style, the view (4 is the test
+card), its page, and the glyph view's character by
 its code point. It is written when the person leaves the app (Home,
 another app, sleep, Restart), only when something changed, and read when
 the app opens, so it reopens on the same font, view, page and character.
@@ -183,6 +235,13 @@ the name suggests.
   and builds as firmware.
 
 ## What to try on the device
+
+- The test card, upright, at arm's length: the joins, the dots, the
+  ascenders and the round `o`. The 1 px and 2 px lines and gaps after a
+  full refresh, and again after a few fast refreshes (turn the pages of
+  Characters and come back), to see how each holds up.
+- Each draft's Samples beside its System font cousin, and Nouveau's
+  kerning on and off.
 
 - Open Fonts from Utilities (or All) on a device that had the launcher's
   categories before: it should be in Utilities.

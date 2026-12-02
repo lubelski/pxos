@@ -3853,3 +3853,31 @@ device. One rule in Rust, for every front end, rather than a deferred create in 
 **Expected, not seen:** the firewall's question when the firewall is on, and possibly
 macOS's local network prompt; the program carries a local network usage string in case.
 Nothing was launched.
+
+## 2026-12-01: Round 2's draft fonts and a test card in Fonts (branch `opus/round-2-draft-fonts`)
+
+The five round 2 drafts (Classic v2, Thin v2, Mini v2, Block, Nouveau), Standard only and
+the basic set, are in `fonts/drafts/` and in the Fonts app's family picker, marked as
+drafts, never the System font. Options > Test Card sets round 2's open questions side by
+side. Details in [fonts-app.md](fonts-app.md#round-2s-drafts) and
+[fonts.md](fonts.md#kerning).
+
+**Decision: each draft carries its own fallback box,** drawn in its pen from its H (stems,
+bar, side bearings around 6 px of paper), rather than the compiler supplying one: the box
+is a glyph like any other and should look like the family.
+
+**Decision: kerning in the font, applied everywhere text is measured.** `kern` lines in a
+grid, a sorted table in the compiled font, a binary search per pair. `Surface::text`,
+`textWidth` and the memo editor's wrapping and cursor all apply it, so they agree. A font
+without pairs pays one test a character. Measured on the host: drawing a kerned line
+about 11% slower, measuring it about 2.6 times; see fonts.md. Kept on.
+
+**Decision: `spacing: both`.** Block and Nouveau space each glyph on both sides, and
+Nouveau's `T`, `L` and `/` fill their advance; the compiler's rule that the last column is
+blank now holds unless a font says so.
+
+**Decision: the test card is a view from the Options menu,** not a fourth push button: a
+fourth does not fit upright. Its glyphs are a small font of their own at private-use code
+points (`fonts/drafts/test-card.txt`); the lines and gaps are drawn.
+
+Not run: the device. Host tests, the simulator and the firmware build only.

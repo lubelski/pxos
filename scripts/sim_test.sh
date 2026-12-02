@@ -157,6 +157,7 @@ for mode in mono gray4; do
   same "$mode/fonts.png" "ui-$mode-fonts-characters.png"
   same "$mode/fonts-glyph.png" "ui-$mode-fonts-glyph.png"
   same "$mode/fonts-glyph-mini.png" "ui-$mode-fonts-glyph-mini.png"
+  same "$mode/fonts-test-card-mini.png" "ui-$mode-fonts-test-card-mini.png"
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Timer memos memo-long-page2 memos-menu-record \

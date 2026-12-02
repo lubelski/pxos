@@ -10,6 +10,15 @@ const Family kFamilies[kFontFamilyCount] = {
     {&mini::kStandard, &mini::kBold, &mini::kLarge, &mini::kLargeBold},
 };
 
+const Family kDrafts[kDraftFamilyCount] = {
+    {&drafts::kClassicV2, nullptr, nullptr, nullptr}, {&drafts::kThinV2, nullptr, nullptr, nullptr},
+    {&drafts::kMiniV2, nullptr, nullptr, nullptr},    {&drafts::kBlock, nullptr, nullptr, nullptr},
+    {&drafts::kNouveau, nullptr, nullptr, nullptr},
+};
+constexpr const char* kShownNames[kShownFamilyCount] = {
+    "Classic",         "Thin",          "Mini", "Classic v2 (draft)", "Thin v2 (draft)", "Mini v2 (draft)",
+    "Block (draft)", "Nouveau (draft)"};
+
 FontFamily inUse = FontFamily::Classic;
 
 }  // namespace
@@ -25,6 +34,15 @@ const Family& family(FontFamily f) {
   const int i = static_cast<int>(f);
   return kFamilies[i < kFontFamilyCount ? i : 0];
 }
+
+const Family& shownFamily(int i) {
+  if (i >= kFontFamilyCount && i < kShownFamilyCount) return kDrafts[i - kFontFamilyCount];
+  return family(static_cast<FontFamily>(i >= 0 ? i : 0));
+}
+
+const char* shownFamilyName(int i) { return kShownNames[i >= 0 && i < kShownFamilyCount ? i : 0]; }
+
+const char* const* shownFamilyNames() { return kShownNames; }
 
 void useFamily(FontFamily f) {
   const Family& fam = family(f);

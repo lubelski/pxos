@@ -6970,6 +6970,8 @@ int main(int argc, char** argv) {
   test_timer_screen();
   test_fonts_metrics();
   test_fonts_app();
+  test_kerning();
+  test_fonts_drafts();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

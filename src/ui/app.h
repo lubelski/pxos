@@ -871,12 +871,14 @@ class App {
   Refresh dismissTimer(const char* why);
 
   // --- Fonts (app_fonts.cpp, docs/fonts-app.md) ---
-  // The four views: every glyph in a grid, one glyph enlarged, sample
-  // text, and the sizes side by side. The state (as-fonts) stores the
-  // number: new ones go at the end.
-  enum class FontsView : uint8_t { Characters, Glyph, Samples, Sizes };
-  // The font shown: its family and one of six styles, the four text
-  // styles then Digits Medium and Digits Large (the same in every family).
+  // The views: every glyph in a grid, one glyph enlarged, sample text,
+  // the sizes side by side, and the test card (Options > Test Card). The
+  // state (as-fonts) stores the number: new ones go at the end.
+  enum class FontsView : uint8_t { Characters, Glyph, Samples, Sizes, Card };
+  // The font shown: its family (fonts::shownFamily(): the System font's
+  // three, then the drafts) and one of six styles, the four text styles
+  // then Digits Medium and Digits Large (the same in every family). A
+  // draft has Standard only.
   const Font& fontsFont() const;
   std::string fontsFontName() const;  // "Classic Standard", "Digits Large"
   Refresh openFonts();
@@ -889,7 +891,8 @@ class App {
   Refresh fontsStep(int delta, const char* from);
   // A character typed on the keyboard opens it in the glyph view.
   Refresh fontsKey(const keyboard::Key& k);
-  Refresh fontsChoose(FontFamily family, int style, const char* why);
+  Refresh fontsChoose(int family, int style, const char* why);
+  int fontsStyleCount() const;  // the style picker's: 1 for a draft
   Refresh fontsShowView(FontsView v, const char* why);
   // Where things are, in the area's coordinates.
   int fontsSpecimenBottom() const;
@@ -902,13 +905,15 @@ class App {
     int perPage() const { return cols * rows; }
   };
   FontsGrid fontsGrid() const;
-  // Samples and Sizes: rows of the view, each kept whole on one page.
+  // Samples, Sizes and the test card: rows of the view, each kept whole on
+  // one page.
   struct FontsRow {
     int h = 0;
     const Font* font = nullptr;  // the specimen's line, or nullptr for a caption
     std::string text;
     int style = -1;      // Sizes: the style the row shows
     bool keep = false;   // a caption, kept on the page with the row after it
+    int card = -1;       // the test card: its item
   };
   void fontsRows(std::vector<FontsRow>& out) const;
   // Each page's first row.
@@ -1141,7 +1146,7 @@ class App {
   int calcState_ = -1;  // where Calc was left, in appPrefs_
 
   // Fonts: what is shown, and where it was left (as-fonts).
-  FontFamily fontsFamily_ = FontFamily::Classic;
+  int fontsFamily_ = 0;  // fonts::shownFamily()'s number
   int fontsStyle_ = 0;
   FontsView fontsView_ = FontsView::Characters;
   int fontsPage_ = 0;

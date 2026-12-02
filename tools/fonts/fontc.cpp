@@ -14,6 +14,7 @@
 // on good and bad grids.
 //
 // MIT License, this project's own work.
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -29,10 +30,20 @@ struct ParsedGlyph {
   std::vector<std::string> rows;  // `line` rows of '#' and '.', top first
 };
 
+// A kerning pair: `right` drawn `px` px from where it would be after `left`
+// (negative is closer).
+struct ParsedKern {
+  uint32_t left = 0, right = 0;
+  int px = 0;
+  int lineNo = 0;  // in its file, for an error
+};
+
 struct ParsedFont {
   std::string name;  // "Large Bold"
   int line = 0, ascent = 0, caps = 0, xheight = 0, descent = 0;
   uint32_t fallback = 0;
+  bool spacingBoth = false;         // "spacing: both": a glyph's ink may reach its last column
+  std::vector<ParsedKern> kerns;    // sorted by left, then right
   std::vector<ParsedGlyph> glyphs;  // in code order
 };
 
@@ -60,6 +71,15 @@ inline const std::vector<FontSet>& fontSets() {
       {"mini", "mini", "The Mini family: smaller, drawn on a grid of 2 x 2 blocks.", kStyles},
       {"digits", "", "The display digits, the same in every family.",
        {{"digits-medium", "kDigitsMedium"}, {"digits-large", "kDigitsLarge"}}},
+      // Drafts are shown only in the Fonts app, never the System font; each
+      // is a family's Standard alone (docs/fonts-app.md).
+      {"drafts", "drafts", "Round 2's draft families, Standard only, and the Fonts app's test card.",
+       {{"classic-v2/standard", "kClassicV2"},
+        {"thin-v2/standard", "kThinV2"},
+        {"mini-v2/standard", "kMiniV2"},
+        {"block/standard", "kBlock"},
+        {"nouveau/standard", "kNouveau"},
+        {"test-card", "kTestCard"}}},
   };
   return kSets;
 }
@@ -79,6 +99,15 @@ inline bool parseInt(const std::string& s, int& out) {
     v = v * 10 + (c - '0');
   }
   out = v;
+  return true;
+}
+
+// "-12" -> -12: a kerning pair's pixels, -127 to 127.
+inline bool parseSignedPx(const std::string& s, int& out) {
+  const bool neg = !s.empty() && s[0] == '-';
+  int v = 0;
+  if (!parseInt(neg ? s.substr(1) : s, v) || v > 127) return false;
+  out = neg ? -v : v;
   return true;
 }
 
@@ -116,6 +145,11 @@ inline std::string trim(const std::string& s) {
 // repeated, a row of another length or with a character other than '#' and
 // '.', the wrong number of rows, ink in a glyph's last column (every glyph
 // ends in at least one blank column, its spacing), or no fallback glyph.
+// "kern U+XXXX U+YYYY n" lines, among the header's, set kerning pairs:
+// each pair once, n not 0, both characters in the font. An optional
+// "spacing: both" says a glyph's blank columns are on both sides of it, so
+// a glyph whose ink fills its advance (a T, a /) is allowed; without it,
+// the last column must be blank.
 inline bool parseFont(const std::string& text, ParsedFont& out, std::string& error) {
   using namespace detail;
   out = ParsedFont{};
@@ -135,7 +169,7 @@ inline bool parseFont(const std::string& text, ParsedFont& out, std::string& err
                   "the glyph has " + std::to_string(cur->rows.size()) + " rows; the font's line is " +
                       std::to_string(out.line));
     for (const std::string& r : cur->rows)
-      if (r.back() == '#')
+      if (r.back() == '#' && !out.spacingBoth)
         return fail(error, curStart, "a glyph's last column must be blank (its spacing)");
     (void)atLine;
     cur = nullptr;
@@ -147,6 +181,20 @@ inline bool parseFont(const std::string& text, ParsedFont& out, std::string& err
     const std::string line = trim(raw);
     if (!inGlyphs) {
       if (line.empty() || line[0] == '#') continue;
+      if (line.rfind("kern ", 0) == 0) {
+        std::istringstream words(line.substr(5));
+        std::string a, b, n, extra;
+        words >> a >> b >> n >> extra;
+        ParsedKern k;
+        k.lineNo = lineNo;
+        if (!parseCodepoint(a, k.left) || !parseCodepoint(b, k.right) || !parseSignedPx(n, k.px) || k.px == 0 ||
+            !extra.empty())
+          return fail(error, lineNo, "expected \"kern U+XXXX U+YYYY n\", n from -127 to 127 and not 0");
+        for (const ParsedKern& o : out.kerns)
+          if (o.left == k.left && o.right == k.right) return fail(error, lineNo, "a kerning pair given twice");
+        out.kerns.push_back(k);
+        continue;
+      }
       if (line.rfind("glyph ", 0) != 0) {
         const size_t colon = line.find(':');
         if (colon == std::string::npos) return fail(error, lineNo, "expected \"key: value\" or a glyph");
@@ -154,6 +202,11 @@ inline bool parseFont(const std::string& text, ParsedFont& out, std::string& err
         int k = -1;
         for (int i = 0; i < 7; ++i)
           if (key == keys[i]) k = i;
+        if (key == "spacing") {
+          if (value != "both" && value != "right") return fail(error, lineNo, "spacing is \"both\" or \"right\"");
+          out.spacingBoth = value == "both";
+          continue;
+        }
         if (k < 0) return fail(error, lineNo, "unknown header key \"" + key + "\"");
         if (have[k]) return fail(error, lineNo, "header key \"" + key + "\" given twice");
         have[k] = true;
@@ -228,6 +281,16 @@ inline bool parseFont(const std::string& text, ParsedFont& out, std::string& err
   bool fallback = false;
   for (const ParsedGlyph& g : out.glyphs) fallback |= g.codepoint == out.fallback;
   if (!fallback) return fail(error, lineNo, "the fallback glyph is not in the font");
+  auto has = [&](uint32_t cp) {
+    for (const ParsedGlyph& g : out.glyphs)
+      if (g.codepoint == cp) return true;
+    return false;
+  };
+  for (const ParsedKern& k : out.kerns)
+    if (!has(k.left) || !has(k.right)) return fail(error, k.lineNo, "a kerning pair names a character the font lacks");
+  std::sort(out.kerns.begin(), out.kerns.end(), [](const ParsedKern& a, const ParsedKern& b) {
+    return a.left != b.left ? a.left < b.left : a.right < b.right;
+  });
   return true;
 }
 
@@ -272,7 +335,8 @@ inline const char* kGeneratedNote =
 inline std::string declare(const ParsedFont& f, const FontFile& file) {
   return "extern const Font " + std::string(file.cppName) + ";  // " + f.name + ": " + std::to_string(f.line) +
          " px line, caps " + std::to_string(f.caps) + ", x-height " + std::to_string(f.xheight) + ", " +
-         std::to_string(f.glyphs.size()) + " glyphs\n";
+         std::to_string(f.glyphs.size()) + " glyphs" +
+         (f.kerns.empty() ? std::string() : ", " + std::to_string(f.kerns.size()) + " kerning pairs") + "\n";
 }
 
 inline std::string nsOpen(const FontSet& set) {
@@ -331,10 +395,21 @@ inline std::string emitSource(const FontSet& set, const std::vector<ParsedFont>&
       s += buf;
     }
     s += "};\n\n";
-    std::snprintf(buf, sizeof(buf), "const Font %s = {%sGlyphs, %zu, %sBits, %d, %d, &%sGlyphs[%zu]};\n",
-                  name.c_str(), name.c_str(), f.glyphs.size(), name.c_str(), f.ascent, f.line, name.c_str(),
-                  fallbackIndex);
-    fontsOut += buf;
+    std::string kerns = "nullptr, 0";
+    if (!f.kerns.empty()) {
+      s += "const KernPair " + name + "Kerns[] = {\n";
+      for (size_t k = 0; k < f.kerns.size(); ++k) {
+        if (k % 4 == 0) s += "   ";
+        std::snprintf(buf, sizeof(buf), " {0x%04x, 0x%04x, %d},", f.kerns[k].left, f.kerns[k].right, f.kerns[k].px);
+        s += buf;
+        if (k % 4 == 3 || k + 1 == f.kerns.size()) s += "\n";
+      }
+      s += "};\n\n";
+      kerns = name + "Kerns, " + std::to_string(f.kerns.size());
+    }
+    std::snprintf(buf, sizeof(buf), "const Font %s = {%sGlyphs, %zu, %sBits, %d, %d, &%sGlyphs[%zu], ", name.c_str(),
+                  name.c_str(), f.glyphs.size(), name.c_str(), f.ascent, f.line, name.c_str(), fallbackIndex);
+    fontsOut += buf + kerns + "};\n";
   }
   s += "}  // namespace\n\n" + fontsOut + "\n" + nsClose(set);
   return s;
