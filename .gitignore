@@ -15,3 +15,6 @@ __pycache__/
 /desktop/target/
 /desktop/swift-check/PxOSDesktopC.xcframework/
 /desktop/swift-check/.build/
+/desktop/mac/build/
+/desktop/mac/.build/
+/desktop/mac/.swiftpm/

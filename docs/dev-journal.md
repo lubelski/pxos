@@ -3809,3 +3809,28 @@ whole session through the listener) and from Swift (an XCFramework as a
 binary target, the route the Mac programs will take).
 
 Not run: the device, and the Mac programs, which do not exist yet.
+
+## 2026-12-01: PxOS Desktop, the first Mac program (branch `opus/mac-programs-pxos-sync-and-pxos-desktop`)
+
+The owner decided the Mac side is two programs on the Rust library: PxOS Sync in the menu
+bar, PxOS Desktop a window. This first pull request is the Swift package, its core, PxOS
+Desktop and the Versions window; PxOS Sync is the next. Details in
+[mac-programs.md](mac-programs.md).
+
+**Decision: view models in Swift over the C interface, logic in Rust.** `PxOSCore` holds
+what the window needs (the list as it shows, the open memo's typing, the device's words
+for categories) and calls the library for every change. The device's category rules that
+the library did not have yet (Rename onto a name that exists merges) went into the
+library, `merge_category`, so a Linux or Windows front end gets them too.
+
+**Decision: the window polls the folder's generation, twice a second.** One small file
+read; a reload only when it moved, assigning only what changed, so rows do not move and
+the open memo's typing is never replaced. A file-system watch would be quicker to notice,
+and Mac-only.
+
+**Decision: a memo kept twice is one row.** The library's pair: the row is the device's
+memo, the desktop's copy is hidden from the list and shown on the pair's "From this Mac"
+tab.
+
+Not run: the program itself (the owner works on this Mac). Windowless renders, the Swift
+tests and an end-to-end check with the simulator only.
