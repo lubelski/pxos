@@ -51,6 +51,11 @@ public struct DeviceStatus: Codable, Equatable, Sendable {
     /// Changes waiting for the device's next sync.
     public let pending: Int
 
+    /// The firmware's build as people read it: the device sends it with its spaces as `_`.
+    public var firmwareShown: String {
+        firmware.isEmpty ? "Not said" : firmware.replacingOccurrences(of: "_", with: " ")
+    }
+
     public init(store: String, sync: Int, firmware: String, lastSync: Int?, since: Int, pending: Int) {
         self.store = store
         self.sync = sync
@@ -68,12 +73,25 @@ public struct DeviceStatus: Codable, Equatable, Sendable {
 
 public struct StoreStatus: Codable, Equatable, Sendable {
     public let desktop: String
+    /// The device store PxOS Sync accepts, or nil before it has met one (or after Forget).
+    public let acceptedStore: String?
     public let library: String
     public let sync: Int
     public let generation: Int
     public let memos: Int
     public let pairs: Int
     public let devices: [DeviceStatus]
+
+    enum CodingKeys: String, CodingKey {
+        case desktop, library, sync, generation, memos, pairs, devices
+        case acceptedStore = "accepted_store"
+    }
+
+    /// The device that matters: the one accepted, else the only one heard from.
+    public var device: DeviceStatus? {
+        if let accepted = acceptedStore { return devices.first { $0.store == accepted } }
+        return devices.count == 1 ? devices[0] : nil
+    }
 }
 
 public enum StoreError: Error, Equatable, CustomStringConvertible {
@@ -157,6 +175,9 @@ public final class Store: @unchecked Sendable {
     public func keepVersion(_ id: String) throws { try check(pxos_pair_keep(handle, id)) }
     /// Keeps both memos of the pair `id` is in.
     public func keepBoth(_ id: String) throws { try check(pxos_pair_keep_both(handle, id)) }
+
+    /// Forgets the device PxOS Sync accepts: the next device it meets is accepted.
+    public func forgetDevice() throws { try check(pxos_forget_device(handle)) }
 
     /// Moves on every save, by either program.
     public var generation: UInt64 { pxos_generation(handle) }

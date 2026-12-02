@@ -11,6 +11,8 @@ public enum ListenerEvent: Equatable, Sendable {
     case results(applied: Int, refused: Int)
     case saved
     case acknowledged
+    /// Another device store than the one accepted; turned away before anything changed.
+    case refused(store: String)
     case done(received: Int, writes: Int, applied: Int, conflicts: Int, cut: Bool)
     case failed(reason: String)
 
@@ -31,6 +33,7 @@ public enum ListenerEvent: Equatable, Sendable {
         case "results": self = .results(applied: int("applied"), refused: int("refused"))
         case "saved": self = .saved
         case "acknowledged": self = .acknowledged
+        case "refused": self = .refused(store: str("store"))
         case "done": self = .done(received: int("received"), writes: int("writes"), applied: int("applied"),
                                   conflicts: int("conflicts"), cut: o["cut"] as? Bool ?? false)
         case "failed": self = .failed(reason: str("reason"))
@@ -50,12 +53,14 @@ public final class ListenerRunner: @unchecked Sendable {
 
     /// Starts listening on `port` (0: any free one), on this Mac only unless `allInterfaces`.
     /// `maxSessions` 0 runs until `stop()`.
-    public init(folder: URL, port: UInt16, allInterfaces: Bool, maxSessions: UInt32 = 0,
+    /// `oneDevice`: accept only the device store first met, until it is forgotten.
+    public init(folder: URL, port: UInt16, allInterfaces: Bool, oneDevice: Bool = false, maxSessions: UInt32 = 0,
                 onEvent: @escaping @MainActor @Sendable (ListenerEvent) -> Void) throws {
         guard let h = pxos_listener_open(folder.path, port, allInterfaces ? 1 : 0) else {
             throw StoreError.failed(String(cString: pxos_last_error()))
         }
         handle = h
+        pxos_listener_set_one_device(h, oneDevice ? 1 : 0)
         self.port = Int(pxos_listener_port(h))
         let box = EventBox(onEvent)
         let done = finished

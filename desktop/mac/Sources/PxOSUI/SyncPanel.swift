@@ -1,0 +1,113 @@
+import PxOSCore
+import SwiftUI
+
+/// What clicking PxOS Sync's menu bar icon shows: its name and state, the device, and the
+/// controls. One panel, made of the system's own controls (axiom 2); its lines keep their
+/// room in every state, so nothing jumps when a session starts or ends (axiom 3).
+public struct SyncPanel: View {
+    @Bindable var model: SyncModel
+    @Binding var animate: Bool
+    @Binding var startAtLogin: Bool
+    let loginNote: String?
+    let now: Date
+    let openDesktop: () -> Void
+    let openVersions: () -> Void
+    let quit: () -> Void
+    @State private var confirmingForget = false
+
+    public init(model: SyncModel, animate: Binding<Bool>, startAtLogin: Binding<Bool>, loginNote: String? = nil,
+                now: Date = Date(), openDesktop: @escaping () -> Void, openVersions: @escaping () -> Void,
+                quit: @escaping () -> Void) {
+        self.model = model
+        _animate = animate
+        _startAtLogin = startAtLogin
+        self.loginNote = loginNote
+        self.now = now
+        self.openDesktop = openDesktop
+        self.openVersions = openVersions
+        self.quit = quit
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("PxOS Sync").font(.headline)
+                    Text(model.stateLine).foregroundStyle(.secondary)
+                    // Room kept for the counts in every state.
+                    Text(model.progressLine ?? " ").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Toggle("Listen", isOn: Binding(get: { model.isListening }, set: { model.setListening($0) }))
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .help("Listen for the device")
+            }
+            Divider()
+            device
+            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                Button("Open PxOS Desktop", action: openDesktop)
+                Toggle("Animate the icon during a sync", isOn: $animate)
+                Toggle("Start at login", isOn: $startAtLogin)
+                if let loginNote {
+                    Text(loginNote).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            HStack {
+                Button("Versions…", action: openVersions)
+                Spacer()
+                Button("Quit PxOS Sync", action: quit)
+            }
+        }
+        .padding(16)
+        .frame(width: 340)
+        .confirmationDialog("Forget this device?", isPresented: $confirmingForget) {
+            Button("Forget") { try? model.forgetDevice() }
+        } message: {
+            Text("PxOS Sync then accepts the next device that syncs with it. Its memos here stay.")
+        }
+    }
+
+    @ViewBuilder private var device: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("The device").font(.subheadline.weight(.semibold))
+            if let d = model.device {
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
+                    GridRow {
+                        Text("Firmware").foregroundStyle(.secondary)
+                        Text(d.firmwareShown).textSelection(.enabled)
+                    }
+                    GridRow {
+                        Text("Last synced").foregroundStyle(.secondary)
+                        Text(model.lastSyncText(now: now))
+                    }
+                    GridRow {
+                        Text("Waiting").foregroundStyle(.secondary)
+                        Text(model.waitingText)
+                    }
+                }
+                if let mismatch = model.versionMismatch {
+                    Label(mismatch, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text("No device has synced with this Mac yet.").foregroundStyle(.secondary)
+            }
+            Text("To sync, type on the device's serial console:")
+                .font(.callout).foregroundStyle(.secondary)
+            Text(model.deviceCommand)
+                .font(.callout.monospaced())
+                .textSelection(.enabled)
+            if model.refusedAnother {
+                Label("Another device tried to sync and was turned away.", systemImage: "hand.raised")
+                    .font(.callout)
+            }
+            if model.device != nil {
+                Button("Forget This Device…") { confirmingForget = true }
+            }
+        }
+    }
+}

@@ -154,6 +154,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   return `Int32`. An offscreen render does not draw a list's selected row: the
   sidebar's is drawn by hand there (`drawsSidebarSelection`). A test's static that a
   `@Test(.enabled(if:))` reads must be `nonisolated` in a `@MainActor` suite.
+  PxOS Sync's menu bar icon cannot be shown either: `render.sh` draws its states to
+  `menu-bar-icon.png`, and `render-icon.sh` copies it to `desktop/mac/docs/`. The
+  sync panel takes its switches as bindings, so renders pass constants and never touch
+  `SMAppService`; `SyncModel(addresses:)` takes the address shown, so renders use a
+  documentation address (192.0.2.x), never this Mac's.
 
 ## Hardware
 

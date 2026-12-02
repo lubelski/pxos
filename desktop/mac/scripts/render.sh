@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Draws PxOS Desktop's window and the Versions window to PNG files with sample memos, without
+# Draws PxOS Desktop's window, PxOS Sync's panel and menu bar icon, and the Versions window
+# to PNG files with sample memos, without
 # opening a window or taking focus: build/renders/ (and the sample store in
 # build/render-data/, made fresh each run). Never reads the real data folder.
 set -euo pipefail

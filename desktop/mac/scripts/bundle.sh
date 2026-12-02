@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds and signs the Mac programs into build/: build/PxOS Desktop.app. Installs nothing and
-# launches nothing. Releases are by hand from the repo for now: no updater, no notarization.
+# Builds and signs the Mac programs into build/: build/PxOS Desktop.app and build/PxOS Sync.app.
+# Installs nothing and launches nothing. Releases are by hand from the repo for now: no updater, no notarization.
 #
 # Environment, all optional:
 #   PXOS_MAC_VERSION           The version to show. Defaults to 0.1.
@@ -28,9 +28,9 @@ IDENTITY="${PXOS_MAC_SIGNING_IDENTITY:-${DEVELOPER_ID:--}}"
 SIGN=(codesign --force --sign "$IDENTITY")
 if [[ "$IDENTITY" != "-" ]]; then SIGN+=(--options runtime --timestamp); fi
 
-# bundle <executable> <display name> <bundle id> <icon> <LSUIElement true|false>
+# bundle <executable> <display name> <bundle id> <icon> <LSUIElement true|false> [extra plist keys]
 bundle() {
-  local exe="$1" name="$2" id="$3" icon="$4" agent="$5"
+  local exe="$1" name="$2" id="$3" icon="$4" agent="$5" extra="${6:-}"
   local app="build/$name.app"
   rm -rf "$app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -72,6 +72,7 @@ bundle() {
   <key>LSMinimumSystemVersion</key><string>$MIN_OS</string>
   <key>LSUIElement</key><$agent/>
   <key>NSHighResolutionCapable</key><true/>
+  $extra
 </dict>
 </plist>
 PLIST
@@ -81,3 +82,6 @@ PLIST
 }
 
 bundle pxos-desktop "PxOS Desktop" dev.lubelski.pxos-desktop pxos-desktop false
+# PxOS Sync: in the menu bar only, and it listens on the local network for the device.
+bundle pxos-sync "PxOS Sync" dev.lubelski.pxos-sync pxos-sync true \
+  "<key>NSLocalNetworkUsageDescription</key><string>PxOS Sync listens on your local network for your PxOS device, so the device can sync its memos with this Mac.</string>"

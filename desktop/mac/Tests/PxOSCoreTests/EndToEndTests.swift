@@ -68,5 +68,47 @@ import Testing
         let list = try await runSimulator(flash: flash, commands: ["100:SERIAL:memo list", "0:WAIT:^ui: memo list end"])
         #expect(list.contains(#"category="Work" text="From this Mac""#))
         #expect(try store.status().devices.first?.pending == 0)
+
+        // A New Memo not typed in yet stays on this Mac: a sync then does not carry it.
+        model.newMemo()
+        let third = try await sync(store: store, flash: flash)
+        #expect(third.log.contains("ui: sync done step=5"))
+        let after = try await runSimulator(flash: flash, commands: ["100:SERIAL:memo list", "0:WAIT:^ui: memo list end"])
+        #expect(after.contains("ui: memo list count=10"), "nine placeholders and the one typed, not the empty one")
+    }
+
+    /// PxOS Sync accepts the device it first met, turns another away before anything changes,
+    /// and accepts it once the first is forgotten: through SyncModel, as the program runs it.
+    @Test(.enabled(if: EndToEndTests.sim != nil))
+    func pxosSyncAcceptsOneDeviceUntilForgotten() async throws {
+        let store = try temporaryStore()
+        let model = SyncModel(folder: store.folder, port: 0, addresses: [])
+        model.setListening(true, allInterfaces: false)
+        #expect(model.isListening)
+        let sync = ["100:SERIAL:sync 127.0.0.1:\(model.port)", "0:WAIT:^ui: sync (done|failed)"]
+        let first = store.folder.appendingPathComponent("first-device")
+        let firstLog = try await runSimulator(flash: first, commands: sync)
+        #expect(firstLog.contains("ui: sync done step=5"))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.device?.store == "5eed0001")
+        let memos = try store.memos().count
+
+        // Another device: a fresh store, given another store id.
+        let other = store.folder.appendingPathComponent("other-device")
+        _ = try await runSimulator(flash: other, commands: [])
+        try "pxos store\nid: 0a0a0a0a\n".write(to: other.appendingPathComponent("store/store.txt"),
+                                               atomically: true, encoding: .utf8)
+        let refused = try await runSimulator(flash: other, commands: sync)
+        #expect(refused.contains("ui: sync failed step=1 reason=error"))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.refusedAnother)
+        #expect(try store.memos().count == memos, "nothing changed")
+
+        try model.forgetDevice()
+        let accepted = try await runSimulator(flash: other, commands: sync)
+        #expect(accepted.contains("ui: sync done step=5"))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(model.device?.store == "0a0a0a0a")
+        model.setListening(false)
     }
 }

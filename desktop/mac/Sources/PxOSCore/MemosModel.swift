@@ -139,7 +139,8 @@ public final class MemosModel {
         pairTab = .thisMac
     }
 
-    /// A new memo in the category showing (Unfiled under All), open and empty.
+    /// A new memo in the category showing (Unfiled under All), open and empty. It is in the
+    /// store at once; while it is empty the library does not send it to the device.
     public func newMemo() {
         leaveMemo()
         do {

@@ -3834,3 +3834,22 @@ tab.
 
 Not run: the program itself (the owner works on this Mac). Windowless renders, the Swift
 tests and an end-to-end check with the simulator only.
+
+## 2026-12-01: PxOS Sync, the menu bar program (branch `opus/pxos-sync-menu-bar-program`)
+
+The second Mac program, which listens for the device and syncs. Details in
+[mac-programs.md](mac-programs.md#pxos-sync).
+
+**Decision: one device until forgotten, and a switch.** Sessions are not authenticated and
+PxOS Sync listens all the time. The library records the first device store it meets and
+turns any other away at its hello, before anything changes; Forget This Device… lets the
+next one in. It is no defence against someone who copies the accepted store id off the
+network, and the docs say so.
+
+**Decision: the empty new memo is held back in the library.** New Memo makes the memo in
+the store at once; a memo made on the desktop and still empty is now never written to the
+device. One rule in Rust, for every front end, rather than a deferred create in each.
+
+**Expected, not seen:** the firewall's question when the firewall is on, and possibly
+macOS's local network prompt; the program carries a local network usage string in case.
+Nothing was launched.
