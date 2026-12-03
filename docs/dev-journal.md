@@ -4000,3 +4000,51 @@ record's label spacing byte is read once: Wide moves into the launcher's
 Display Options and the byte is written Normal after; a snapshot's
 `label-spacing: Wide` does the same on Restore. The host tests cover each
 (`test_app_prefs`, `test_settings_text`, `test_launcher_display_options`).
+
+## 2026-12-02: Compact v2 finished, and the launcher's labels in it
+
+The owner split the v2 fonts into finishing them and, later, redoing how
+the OS does fonts; this is the first font finished, and the launcher's
+labels its first use ("a sort of small first deployment").
+
+**What was drawn.** The draft's 84 glyphs were kept as drawn. The 131 the
+collection holds beyond them were added in its kit: the rest of ASCII's
+marks, Latin-1's symbols, the 53 accented letters, the dashes, quotes,
+bullet, ellipsis, euro, trade mark, arrows and triangles. Bold was drawn
+for all 215. `tools/fonts/compact_v2.py` holds the new drawings, the
+accent kit and the bold rule, and adds only glyphs a grid lacks.
+
+**Decision: accents are a kit part.** Two rows tall with two of paper
+under them, over capitals in the line's top rows and over small letters
+where i's dot is, centered on the letter's ink. The tilde needs 9 px for a
+wave of 2 px strokes in two rows, so ñ, ã and õ are 1 px wider than their
+bases. Å's ring rests on the A, its lower half the A's own top: four rows
+over the capitals hold no 6-row ring with a gap. The cedilla is j's tail.
+
+**Decision: Bold's stems are 3 px, not round 1's 4.** The regular widened
+1 px to the right keeps the 1:2 and 1:1 slopes even and every corner's
+single step; 4 px would close the draft's 4 px counters to 2 and its 2 px
+openings entirely. It is Thin's ratio (2 to 3). Where even 1 px closes a
+2 px opening, the stroke widens away from it, or the glyph is drawn by
+hand. Bold's accents are the same shapes a pixel heavier. Open for the
+owner: whether 3 px reads bold enough for titles on the glass.
+
+**Decision: the launcher's Font starts as Compact.** Its initial value is
+Compact; Default and the other fonts stay in Display Options. A record
+saved before keeps its saved Font (Default for any device that saved
+Display Options with the Font untouched), since the record cannot tell an
+untouched Default from a chosen one.
+
+**Layout.** Compact's line is 22 px, its ascent 18: text placed by its
+top sits about 5 px higher in its row than round 1's Compact did. The
+host tests run every screen with Compact as the default font and pass;
+about twenty of those renders (launcher, Memos, a memo, Tasks and its
+dialogs, Preferences, Fonts, menus, an alert, the keyboard, Calc, Clock,
+Sync) were looked at, and nothing clips or overlaps, so nothing was
+changed. Rows are not tightened.
+
+**Departures from the principles:** ø and Ø's slash leaves 1 px gaps
+beside it for two rows at a time (their counters are 4 and 6 px); ð is a
+d with a bar; the fractions are 20 px wide, figures side by side; ™'s M
+keeps a 2 px middle stem in Bold. The owner's round 1 Figma notes name no
+glyph; none was applied to the draft's own glyphs.
