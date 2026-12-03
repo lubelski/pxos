@@ -361,7 +361,7 @@ date's. "am" and "pm" beside the time are in Bold.
 | Menu and popup items, picker values, command buttons, alert text, the keyboard's keys, Preferences' index names, Clock's date, Timer's captions, the build id, the device bar's time ("12:59" in Bold is wider than an 80 px slot) | The default font's Standard |
 | Calc's keys, the question mark in alerts, the sleep screen's weekday | The default font's Large Bold (Bold on a key too narrow) |
 | A memo's text, Memos' list, Tasks' list and a task's note | Memos' or Tasks' Font, Standard; its list numbers and priorities in that font's Bold |
-| The launcher's labels | The launcher's Font (Display Options), Standard |
+| The launcher's labels | The launcher's Font (Display Options, Compact at first), Standard |
 | Big numbers | Digits Large or Digits Medium (above) |
 
 ## Preferences > Text
