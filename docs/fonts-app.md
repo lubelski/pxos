@@ -143,11 +143,12 @@ The second round of the fonts ([font-principles.md](font-principles.md))
 is drawn as drafts of the basic set, 83 characters (space, a to z, A to
 Z, 0 to 9 and 20 marks), Standard only, to be judged on the glass before
 any is finished. The family picker lists them after the collection's
-three, each marked as a draft: Classic v2 (draft), Thin v2 (draft), Compact
-v2 (draft), Block (draft) and Nouveau (draft). They are not in the
-collection: Preferences > Text and the apps' Font lists offer the three
-full fonts. A draft replaces its cousin there once drawn in full, with a
-bold and accents ([fonts.md](fonts.md#the-collection-and-the-default-font)).
+three, each marked as a draft: Classic v2 (draft), Thin v2 (draft), Block
+(draft) and Nouveau (draft). They are not in the collection: Preferences >
+Text and the apps' Font lists offer the three full fonts. A draft replaces
+its cousin there once drawn in full, with a bold and accents
+([fonts.md](fonts.md#the-collection-and-the-default-font)), as Compact v2
+did on 2026-12-02: it is Compact now, and no longer a draft.
 
 - **Standard is a draft's only style.** Its style picker lists Standard
   alone, Sizes shows the one row, and choosing a draft shows its
@@ -155,16 +156,13 @@ bold and accents ([fonts.md](fonts.md#the-collection-and-the-default-font)).
   collection's families after it keeps Standard.
 - **Missing characters draw as the box.** Each draft ends with the empty
   box in its own pen (H's stems, bar and side bearings around 6 px of
-  paper, cap height tall), added when it came into the repo; Compact v2 had
-  its own. So Samples shows a box for every dash, accented letter and
+  paper, cap height tall), added when it came into the repo. So Samples shows a box for every dash, accented letter and
   bracket the basic set lacks, and the accented letters' block is
   absent.
 - **Kerning.** Nouveau is the one font with kerning pairs (128). Its
   Samples end with a text full of them, "Kerning on" and again "Kerning
   off", the same font with its pairs left out, so the difference shows
   side by side ([fonts.md](fonts.md#kerning)).
-- Compact v2 has its own metrics, a 22 px line with 14 px capitals, smaller
-  than Compact's 30 and 16.
 
 ### The test card
 

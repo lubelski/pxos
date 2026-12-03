@@ -1806,7 +1806,7 @@ std::vector<NamedFont> allFonts() {
 struct FamilyStems {
   int regular, bold;
 };
-constexpr FamilyStems kFamilyStems[kFontFamilyCount] = {{3, 5}, {2, 3}, {2, 4}};
+constexpr FamilyStems kFamilyStems[kFontFamilyCount] = {{3, 5}, {2, 3}, {2, 3}};
 
 // A glyph's ink: its bitmap's box, from the baseline (negative up).
 struct Ink {
@@ -1838,13 +1838,14 @@ void test_text_and_fonts() {
   }
   // The metrics. Classic and Thin: Palm's system fonts tripled. Standard
   // and Bold: a 33 px line, the baseline 27 px down, capitals 21 px,
-  // x-height 15. Large and Large Bold: 42 px, 33, 27 and 21. Compact, on its
-  // grid of 2 x 2 blocks: 30, 24, 16 and 12, and 38, 30, 20 and 14.
+  // x-height 15. Large and Large Bold: 42 px, 33, 27 and 21. Compact,
+  // Palm's doubled: 22, 18, 14 and 10; its Large and Large Bold, still
+  // round 1's on a grid of 2 x 2 blocks: 38, 30, 20 and 14.
   struct Metrics {
     int line, ascent, caps, xheight, descent;
   };
   const Metrics kText[] = {{33, 27, 21, 15, 6}, {42, 33, 27, 21, 8}};
-  const Metrics kCompact[] = {{30, 24, 16, 12, 6}, {38, 30, 20, 14, 8}};
+  const Metrics kCompact[] = {{22, 18, 14, 10, 4}, {38, 30, 20, 14, 8}};
   for (int fam = 0; fam < kFontFamilyCount; ++fam) {
     const std::vector<NamedFont> styles = familyFonts(static_cast<FontFamily>(fam));
     const Metrics* metrics = static_cast<FontFamily>(fam) == FontFamily::Compact ? kCompact : kText;
@@ -1875,9 +1876,11 @@ void test_text_and_fonts() {
       }
       for (const char* c = "gjpqy"; *c; ++c) CHECK(inkOf(f, static_cast<unsigned char>(*c)).bottom == m.descent);
       // Stems: Classic's regular styles 3 px across, its bold 5; Thin's 2
-      // and 3; Compact's 2 and 4, one block and two ("l").
+      // and 3; Compact's 2 and 3, and its round 1 Large Bold 4, two
+      // blocks ("l").
       const Glyph* l = findGlyph(f, 'l');
-      CHECK(l->w == (k % 2 == 1 ? kFamilyStems[fam].bold : kFamilyStems[fam].regular));
+      const bool roundOneLargeBold = static_cast<FontFamily>(fam) == FontFamily::Compact && k == 3;
+      CHECK(l->w == (roundOneLargeBold ? 4 : k % 2 == 1 ? kFamilyStems[fam].bold : kFamilyStems[fam].regular));
       // The text styles hold printable ASCII, Latin-1 and every other
       // character the firmware draws.
       for (uint32_t c = 0x20; c < 0x7F; ++c) CHECK(findGlyph(f, c) != nullptr);
@@ -1903,11 +1906,13 @@ void test_text_and_fonts() {
     CHECK(ink(*familyFonts(FontFamily::Thin)[static_cast<size_t>(k)].font) <
           ink(*familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font));
   }
-  // Compact is drawn on a grid of 2 x 2 blocks: every glyph's ink box and
-  // advance fall on block edges, every block is all ink or all paper, and
-  // the line and ascent are whole blocks.
-  for (const NamedFont& n : familyFonts(FontFamily::Compact)) {
-    const Font& f = *n.font;
+  // Compact's Large and Large Bold, round 1's, are drawn on a grid of 2 x 2
+  // blocks: every glyph's ink box and advance fall on block edges, every
+  // block is all ink or all paper, and the line and ascent are whole
+  // blocks. Its Standard and Bold (v2) step 1 px at round corners and
+  // diagonals, so they leave the grid.
+  for (int k = 2; k < 4; ++k) {
+    const Font& f = *familyFonts(FontFamily::Compact)[static_cast<size_t>(k)].font;
     CHECK(f.lineHeight % 2 == 0 && f.ascent % 2 == 0);
     for (int i = 0; i < f.count; ++i) {
       const Glyph& g = f.glyphs[i];
@@ -1972,12 +1977,12 @@ void test_text_and_fonts() {
   CHECK(Surface::textWidth(fonts::kStandard, "N", 2) == Surface::textWidth(fonts::kStandard, "N"));
 
   // Drawn as whole pixels: "l" in Standard is a block of the stem's width
-  // (3 px in Classic, 2 in Thin and Compact) and the cap height (21 px, 16
+  // (3 px in Classic, 2 in Thin and Compact) and the cap height (21 px, 14
   // in Compact) on the baseline, in Mono and Gray4 alike.
   const int stem = kFamilyStems[static_cast<int>(testFamily)].regular;
   const Glyph* lg = findGlyph(fonts::kStandard, 'l');
   const int base = fonts::kStandard.ascent, caps = -lg->top;
-  CHECK(caps == (testFamily == FontFamily::Compact ? 16 : 21));
+  CHECK(caps == (testFamily == FontFamily::Compact ? 14 : 21));
   for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
     Screen sc;
     Surface s = sc.surface(m);

@@ -2,8 +2,8 @@
 
 PxOS's text is drawn in a **collection of pixel fonts** made for this
 panel: **Classic** (at three times Palm's density, the first), **Thin**
-(Classic's metrics with lighter strokes) and **Compact** (smaller, drawn
-on a grid of 2 x 2 blocks), and two sizes of display digits for the big
+(Classic's metrics with lighter strokes) and **Compact** (smaller, at
+twice Palm's density), and two sizes of display digits for the big
 numbers, the same for every font. They are 1 bit a pixel: no gray, no
 anti-aliasing, every stem a whole number of pixels. There are no point
 sizes: size is a choice of font, and Compact is the small one.
@@ -49,7 +49,7 @@ configuration in preferences". So there are three fonts, and
 |---|---|---|---|
 | Classic | Palm's chunky system font, tripled | Palm's, tripled (below) | 3 / 5 px across |
 | Thin | Lighter: thin strokes, a little narrower | Classic's | 2 / 3 px across |
-| Compact | Smaller and blocky, a pixel font on a coarser grid; more text fits | Smaller, its own (below) | 2 / 4 px across |
+| Compact | Smaller and chunky, Palm's density doubled; more text fits | Palm's, doubled (below) | 2 / 3 px across |
 
 - **Every interface role keeps its weight** ([Where each is
   used](#where-each-is-used)): the default font decides which drawing
@@ -88,21 +88,25 @@ configuration in preferences". So there are three fonts, and
 - **Swapping a font in.** The collection is the table in
   `src/ui/fonts.cpp` (`kFamilies`) and its names
   (`fonts::kAppFontChoices`, `fontFamilyName()`). Round 2's drafts
-  (Classic v2, Thin v2, Compact v2 and Block, [below](#round-2s-drafts))
-  have no bold or accents yet; when one is drawn in full, it replaces
-  its cousin by a change to that cousin's entry in the table, and Block
-  joins as a new font (a `FontFamily` value at the end, an entry, a
-  name). The stored choices are places in that order, so they stay.
+  (Classic v2, Thin v2 and Block, [below](#round-2s-drafts)) have no
+  bold or accents yet; when one is drawn in full, it replaces its cousin,
+  and Block joins as a new font (a `FontFamily` value at the end, an
+  entry, a name). The stored choices are places in that order, so they
+  stay. Compact v2 was the first (2026-12-02): its Standard and Bold
+  replaced the grids in `fonts/compact/`, so its entry did not change.
 - **Layout.** Thin has Classic's metrics, so every screen keeps its places
-  in both. Compact's are smaller, set so that its capitals' middle is where
-  Classic's is, 16 px below a text's top (Classic's 16.5). Every screen
-  places its text by its top, so in Compact the same text sits in the same
-  rows, centered as before, smaller and shorter. Nothing moves, nothing
-  clips, and the title band and the device bar stay put. The rows keep
-  their heights in Compact too, a decision: the memo rows' dotted rules,
-  the line-refresh bands (56 px) and the list rows all stay as they are,
-  and Compact's gain is a line holding about a quarter more text. Tighter
-  rows for Compact are possible later if the glass shows them sparse.
+  in both. Compact's are smaller. Every screen places its text by its
+  top, so in Compact the same text starts in the same place, smaller and
+  shorter: its capitals' middle is 11 px below a text's top, Classic's
+  16.5, so Compact's text sits about 5 px higher in a row. Until
+  2026-12-02 round 1's Compact (a 30 px line) set its ascent to put that
+  middle at 16; Compact v2 keeps Palm's doubled metrics instead. Nothing
+  clips or overlaps, and the title band and the device bar stay put
+  (the host tests run every screen with Compact the default font). The
+  rows keep their heights in Compact too, a decision: the memo rows'
+  dotted rules, the line-refresh bands (56 px) and the list rows all stay
+  as they are, and Compact's gain is a line holding about half as much
+  text again. Tightening the rows for Compact is later work.
 
 ## Each app's font
 
@@ -267,61 +271,74 @@ is the small, compact font. A settings.txt from before says
 `system-font: Medium` or `system-font: Mini`, which loads as Compact; the
 settings record stores the font as a byte (2), so it is unchanged.
 
-Compact is after the fonts of HandEra's 330, a Palm OS handheld of 2001
-known for its higher-resolution screen and its choice of fonts, drawn
-fresh here. The owner remembers them as "medium chunky but still thin
-and small variants available".
+Compact is "2 px wide, about 2/3 the scale of Classic" (the owner,
+2026-12-01, [font-principles.md](font-principles.md#compact)): small and
+chunky like Classic, refined on its own grid, not a literal scale-down.
+Its Standard and Bold are round 2's Compact v2, since 2026-12-02; its
+Large and Large Bold are still round 1's (below), until the interface
+stops using Large.
 
-**The source device's density.** The HandEra 330's screen was 240 x 320
-pixels, 1.5 times Palm's density. Where each number came from:
-
-- 240 x 320 on an active area of 2.2 x 2.9 in (55 x 73 mm): the
-  specification in a review of the 330 at the-gadgeteer.com (2001). That
-  is about 109 and 110 pixels to the inch (computed here).
-- "a 1.5x higher density LCD screen" than Palm's: Wikipedia's HandEra
-  article.
-- That its built-in applications offered "8 different fonts": the same
-  review. That they were Palm's four styles at two sizes (the regular
-  ones at 1.5x and Palm's own at 1x, the "small variants") is a belief,
-  not checked.
-- This panel's 219 ppi: [Why three times Palm](#why-three-times-palm).
-
-So one HandEra pixel is about 219 / 109.5 = 2.0 of this panel's, and
-Compact is drawn on a grid of 2 x 2 blocks, each block one of the 330's
-pixels: every stem, every edge, the line and the ascent fall on a block's
-edge, and the host tests check that every block is all ink or all paper.
-
-**The metrics are my choice**, in blocks (one block is 2 px):
+**The metrics** are Palm's doubled, the density Palm OS 5 drew at: two
+thirds of Classic's Palm tripled.
 
 | Style | Line | Baseline from the line's top | Capitals | x-height | Descender | Stems (across x down) |
 |---|---|---|---|---|---|---|
-| Standard | 30 px (15) | 24 (12) | 16 (8) | 12 (6) | 6 (3) | 2 x 2 (one block) |
-| Bold | 30 px | 24 | 16 | 12 | 6 | 4 x 2 |
-| Large | 38 px (19) | 30 (15) | 20 (10) | 14 (7) | 8 (4) | 2 x 2 |
-| Large Bold | 38 px | 30 | 20 | 14 | 8 | 4 x 2 |
+| Standard | 22 px | 18 | 14 | 10 | 4 | 2 x 2 |
+| Bold | 22 px | 18 | 14 | 10 | 4 | 3 x 2 |
+| Large (round 1) | 38 px | 30 | 20 | 14 | 8 | 2 x 2 |
+| Large Bold (round 1) | 38 px | 30 | 20 | 14 | 8 | 4 x 2 |
 
-- **Smaller than Classic**, so more text fits: capitals of 8 blocks are a
-  little larger than Palm's own 7 px font at the 330's 1.5x size,
-  between the 330's small and regular fonts. A line of Compact Standard is
-  about 20% narrower than Classic's, Large about 28%.
-- **The capitals' middle is Classic's** (see Layout above): the ascent is
-  chosen for it, which leaves 4 blocks above the capitals for accents.
-- **A large x-height** (6 of 8 blocks; Classic's is 15 of 21) keeps small
-  letters open at this size, as pixel fonts at low resolution do.
+- A line of Compact Standard is about a third narrower than Classic's.
+- The ascent leaves 4 rows over the capitals for their accents.
 
-**The pens.** A regular stroke is one block, 2 px each way. The bold
-styles are the regular widened by a block to the right, so verticals are
-two blocks (4 px) and horizontals stay one, the way Palm's bold fonts were
-made from the regular; a gap of one block between two strokes is kept
-open, and the double quote is drawn bold by hand.
+**The kit** (principle 8). Stems 2 px, bars 2 rows, 2 px of space after
+every glyph. Every round corner is one 1 px step on the outside, the
+inside left square. Diagonals have two slopes: 1 px across every 2 rows
+with 2 px rows (V, N, M, W, X, Y, v, x, /, <), or 1 px every row with 3 px
+rows (K, k, Z, z, 2, the arrows' heads, ×). Dots are 2 x 2. No overshoot.
 
-**Its own drawing.** Compact is not Classic with another pen. Its Standard
-is drawn by hand, block by block, every character but the accented
-letters (`tools/fonts/compact_hand.py`, 160 glyphs); the 53 accented
-letters are composed from a base and one of seven accents drawn there
-too. Its Large has the figures and about 60 characters drawn by hand and
-takes the rest from the skeletons, stroked on the block grid. Compact's
-grids in `fonts/compact/` are the source, as every family's are.
+- **Accents** are 2 rows tall with 2 rows of paper under them: over a
+  capital in the line's top 2 rows, over a small letter where i's dot is,
+  each centered on its letter's ink. Acute and grave are a 1:1 stroke of
+  3 px rows; circumflex and caron an arch, the o's corner on a 2 px gap;
+  the dieresis two dots 2 px apart; the tilde a wave 9 px wide (so ñ, ã
+  and õ are 1 px wider than n, a and o). The ring is a 6 x 6 o, over a
+  small letter in the line's top 6 rows; on Å its lower half is the A's
+  own top. The cedilla is j's tail, under the letter's middle. ì, í, î and
+  ï are a dotless i, the accent over it, and as wide as the accent.
+- **Bold** is the regular with every row 1 px wider to the right: stems
+  3 px, bars still 2 rows, each glyph 1 px wider. Where that would close a
+  2 px opening to 1 px (the double quote, ©, ®, ß, $, the ordinals, ¤,
+  …) the glyph is drawn so the stroke widens away from the opening, or by
+  hand. The 1 px gaps left are the tips of wedges (V, X, Y, v, x, ×).
+  Bold's accents are the same shapes a pixel heavier: dots 3 x 2, a 10 px
+  tilde, an 8 px ring.
+- **Departures.** ø and Ø's slash crosses a counter only 4 and 6 px wide,
+  so it leaves 1 px gaps beside it for two rows at a time; ð is drawn as
+  d with a bar; the fractions ¼, ½ and ¾ set their figures side by side
+  with a 1:2 slash between, 20 px wide, since the cap height has no room
+  to stack them.
+
+`tools/fonts/compact_v2.py` drew every glyph the basic set lacked, the
+accented letters and the Bold, and never overwrites a glyph already in a
+grid; the grids in `fonts/compact/` are the source.
+
+**Round 1** (Large and Large Bold, and Standard and Bold until
+2026-12-02) is after the fonts of HandEra's 330, a Palm OS handheld of
+2001 known for its higher-resolution screen and its choice of fonts,
+drawn fresh here. The owner remembers them as "medium chunky but still
+thin and small variants available". The 330's screen was 240 x 320
+pixels, about 110 to the inch ("a 1.5x higher density LCD screen" than
+Palm's, Wikipedia's HandEra article; 2.2 x 2.9 in, a review at
+the-gadgeteer.com, 2001), so one HandEra pixel is about two of this
+panel's, and round 1 is drawn on a grid of 2 x 2 blocks, each block one
+of the 330's pixels: every stem, every edge, the line and the ascent
+fall on a block's edge, and the host tests check that every block of
+Large and Large Bold is all ink or all paper. Its bold styles are the
+regular widened by a block to the right, so verticals are two blocks
+(4 px). Its glyphs were drawn by hand, block by block
+(`tools/fonts/compact_hand.py`), the rest from the skeletons stroked on
+the block grid.
 
 ## The display digits
 
@@ -446,8 +463,8 @@ opened, traced or copied.
 ## Round 2's drafts
 
 `fonts/drafts/` holds round 2's draft families, the basic set in
-Standard only, each in a folder (`classic-v2`, `thin-v2`, `compact-v2`,
-`block`, `nouveau`, each `standard.txt`), and `test-card.txt`, the Fonts
+Standard only, each in a folder (`classic-v2`, `thin-v2`, `block`,
+`nouveau`, each `standard.txt`; Compact v2's left when it became Compact), and `test-card.txt`, the Fonts
 app's test card's glyphs. They compile like any other set, into
 `ui::fonts::drafts` and `src/ui/font_data_drafts.cpp`, and are shown
 only in the Fonts app ([fonts-app.md](fonts-app.md#round-2s-drafts)):
@@ -539,6 +556,10 @@ sizes in `firmware.elf` (`xtensa-esp32s3-elf-nm -S`). Measured with `./scripts/b
 | Compact, and the System font picker in each family's own font | 1,028,399 | 44,532 |
 | Before round 2's drafts (the app as it had grown, sync included) | 1,648,602 | 68,588 |
 | Round 2's five drafts, the test card and kerning | 1,671,126 | 68,668 |
+| Compact v2 as Compact's Standard and Bold (the app as it had grown since) | 1,731,734 | 71,748 |
+
+Compact v2's bitmaps are 2,801 bytes (Standard) and 3,198 (Bold), with
+215 glyphs each, on 2026-12-02.
 
 The drafts and the test card's glyphs are 19,827 bytes of it (their
 symbols in `ui::fonts::drafts`), Nouveau's 128 pairs 768 of those. The

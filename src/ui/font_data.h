@@ -25,11 +25,11 @@ extern const Font kLargeBold;  // Large Bold: 42 px line, caps 27, x-height 21, 
 
 }  // namespace ui::fonts::thin
 
-// The Compact family: smaller, drawn on a grid of 2 x 2 blocks.
+// The Compact family: smaller, a 22 px line (Palm x 2).
 namespace ui::fonts::compact {
 
-extern const Font kStandard;  // Standard: 30 px line, caps 16, x-height 12, 215 glyphs
-extern const Font kBold;  // Bold: 30 px line, caps 16, x-height 12, 215 glyphs
+extern const Font kStandard;  // Standard: 22 px line, caps 14, x-height 10, 215 glyphs
+extern const Font kBold;  // Bold: 22 px line, caps 14, x-height 10, 215 glyphs
 extern const Font kLarge;  // Large: 38 px line, caps 20, x-height 14, 215 glyphs
 extern const Font kLargeBold;  // Large Bold: 38 px line, caps 20, x-height 14, 215 glyphs
 
@@ -48,7 +48,6 @@ namespace ui::fonts::drafts {
 
 extern const Font kClassicV2;  // Standard: 33 px line, caps 21, x-height 15, 84 glyphs
 extern const Font kThinV2;  // Standard: 33 px line, caps 21, x-height 15, 84 glyphs
-extern const Font kCompactV2;  // Standard: 22 px line, caps 14, x-height 10, 84 glyphs
 extern const Font kBlock;  // Standard: 33 px line, caps 21, x-height 16, 84 glyphs
 extern const Font kNouveau;  // Standard: 33 px line, caps 21, x-height 16, 84 glyphs, 128 kerning pairs
 extern const Font kTestCard;  // Test card: 33 px line, caps 21, x-height 16, 25 glyphs
