@@ -87,8 +87,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `./scripts/generate_fonts.sh` and commit the generated
   `src/ui/font_data*`. `python3 tools/fonts/draw_glyphs.py --set thin
   --preview out.png` draws a set at 4x ([docs/fonts.md](docs/fonts.md)).
-  Compact's glyphs are drawn by hand in blocks in `tools/fonts/compact_hand.py`;
-  to change one there, rerun the tool with `--set compact --redraw <chars>`.
+  Compact's Standard and Bold (Compact v2, a 22 px line) are edited in
+  their grids; `python3 tools/fonts/compact_v2.py` adds any glyph they lack
+  (its drawings, the accent kit, Bold built from Standard) and
+  `--redraw <chars>` rebuilds some in both. Compact's Large styles are
+  still round 1's, drawn by hand in blocks in `tools/fonts/compact_hand.py`
+  (`draw_glyphs.py --set compact --redraw <chars>`; it no longer touches
+  Standard and Bold). The launcher's labels start in Compact
+  (`kLauncherFontInitial` in `app.cpp`); the sim's `ui-text` case and
+  `test_launcher_display_options` choose Default and back.
   Round 2's drafts are in `fonts/drafts/<name>/standard.txt` (Standard
   only, shown in the Fonts app, never in the collection) with the test
   card's glyphs in `fonts/drafts/test-card.txt`; the compiler's set list
