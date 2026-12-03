@@ -1,6 +1,7 @@
 # Preferences > Text: the default font. Thin, drawn at once, on the panel
 # and on every screen after it, then Default brings back Classic. Then the
-# launcher's own Options > Display Options…: its labels in Compact. Each
+# launcher's own Options > Display Options…: its labels, Compact at first,
+# in the default font. Each
 # change is saved to (simulated) NVS. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,247
@@ -21,7 +22,8 @@
 0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=6 
 0:WAIT:^ui: settings saved bytes=40 ok=1
 0:SHOT:prefs-text-thin.png
-# Every screen is in Thin: the launcher's labels too, their Font Default.
+# Every screen is in Thin, but the launcher's labels stay in their Font,
+# Compact.
 1700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=7 
 0:SHOT:launcher-thin.png
@@ -50,18 +52,18 @@
 0:WAIT:^ui: dialog open name=app_prefs app=launcher
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_prefs .*n=14 
 0:SHOT:launcher-display-options.png
-# Font: Default over the row, Compact the last.
+# Font: Compact over the row, the last, and Default the first.
 200:TAP:260,494
 0:WAIT:^ui: popup open kind=app_pref control=0
 0:WAIT:^ui: shown .*overlay=popup .*n=15 
 0:SHOT:launcher-display-options-font-popup.png
-200:TAP:300,676
-0:WAIT:^ui: popup choose="Compact"
+200:TAP:300,315
+0:WAIT:^ui: popup choose="Default"
 0:WAIT:^ui: shown .*overlay=app_prefs .*n=16 
-0:SHOT:launcher-display-options-compact.png
+0:SHOT:launcher-display-options-default.png
 200:TAP:110,660
-0:WAIT:^ui: app prefs app=launcher font=Compact spacing=Normal why=ok
+0:WAIT:^ui: app prefs app=launcher font=Default spacing=Normal why=ok
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none .*n=17 
 0:WAIT:^ui: app prefs saved app=launcher key=ap-launcher bytes=12 ok=1
-0:SHOT:launcher-compact.png
+0:SHOT:launcher-default.png
 0:QUIT

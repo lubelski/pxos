@@ -104,7 +104,7 @@ AppPrefs organizerAppPrefs();
 
 // The launcher's Display Options (Options > Display Options…): its labels'
 // Font, Default (0) or a font of the collection (fonts::kAppFontChoices),
-// and their Spacing (LabelSpacing). "launcher-font" and "launcher-spacing"
+// Compact at first, and their Spacing (LabelSpacing). "launcher-font" and "launcher-spacing"
 // in settings.txt.
 enum LauncherPref : int { kLauncherPrefFont = 0, kLauncherPrefSpacing = 1 };
 constexpr int kLauncherPrefCount = 2;

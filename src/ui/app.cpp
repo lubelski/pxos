@@ -88,10 +88,12 @@ const AppPrefsSpec kLauncherState = {"launcher", nullptr, 1, kLauncherStateList,
 // The launcher's own preferences, Options > Display Options… (as Palm's
 // launcher had): the labels' Font, Default or a font of the collection
 // (fonts.h), and their Spacing, which was Preferences > Text's until
-// 2026-12-01 (settings.h, LabelSpacing).
+// 2026-12-01 (settings.h, LabelSpacing). The Font starts as Compact, the
+// small one (2026-12-02); a record saved before keeps the Font it holds.
 constexpr const char* kSpacingChoices[] = {"Normal", "Wide"};
+constexpr uint8_t kLauncherFontInitial = static_cast<uint8_t>(FontFamily::Compact) + 1;
 constexpr AppPref kLauncherPrefList[] = {
-    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontDefault},
+    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, kLauncherFontInitial},
     {"spacing", "Spacing:", kSpacingChoices, 2, static_cast<uint8_t>(LabelSpacing::Normal)},
 };
 
@@ -886,7 +888,7 @@ void App::shownTime(const DateTime& t, char* out, size_t len) const {
 }
 
 FontFamily App::launcherFont() const {
-  const uint32_t choice = launcherPrefs_ < 0 ? fonts::kAppFontDefault : appPrefs_.get(launcherPrefs_, kLauncherPrefFont);
+  const uint32_t choice = launcherPrefs_ < 0 ? kLauncherFontInitial : appPrefs_.get(launcherPrefs_, kLauncherPrefFont);
   return fonts::appFont(choice, settings_.fontFamily);
 }
 

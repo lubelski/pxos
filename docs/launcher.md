@@ -651,12 +651,15 @@ Memos' Preferences ([App preferences](#app-preferences), kept as
 
 | Row | Choices | Default |
 |---|---|---|
-| Font | Default, Classic, Thin, Compact | Default |
+| Font | Default, Classic, Thin, Compact | Compact |
 | Spacing | Normal, Wide (1 px more between letters) | Normal |
 
 **Font** is the labels' font ([fonts.md](fonts.md#each-apps-font)):
 Default follows the default font, Preferences > Text; Compact, the small
-one, fits longer names. The popup draws Default in the default font and
+one, fits longer names, and is where the Font starts (2026-12-02, the
+first place Compact v2 is used). A launcher whose Display Options were
+saved before keeps the Font it saved, Default included: the record holds
+the choice, and only a launcher that never saved one starts in Compact. The popup draws Default in the default font and
 each font in itself. The title tab and the device bar stay in the default
 font. **Spacing** is applied when drawing (`Surface::text`'s `tracking`),
 so it costs no font data. Both show as the dialog closes with OK, and a
