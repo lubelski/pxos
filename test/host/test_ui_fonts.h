@@ -99,7 +99,7 @@ void test_fonts_metrics() {
   };
   const Want want[] = {
       {&fonts::classic::kStandard, 21, 15}, {&fonts::classic::kLargeBold, 27, 21}, {&fonts::thin::kBold, 21, 15},
-      {&fonts::thin::kLarge, 27, 21},       {&fonts::compact::kStandard, 16, 12},  {&fonts::compact::kLarge, 20, 14},
+      {&fonts::thin::kLarge, 27, 21},       {&fonts::compact::kStandard, 14, 10},  {&fonts::compact::kLarge, 20, 14},
       {&fonts::kDigitsMedium, 36, 27},      {&fonts::kDigitsLarge, 87, -1},
   };
   for (const Want& w : want) {
@@ -312,7 +312,7 @@ void test_kerning() {
 void test_fonts_drafts() {
   // The System font picker is unchanged: three families.
   CHECK(textOptionChoiceCount(TextOption::DefaultFont) == kFontFamilyCount);
-  CHECK(fonts::kShownFamilyCount == 8 && std::string(fonts::shownFamilyName(6)) == "Block (draft)");
+  CHECK(fonts::kShownFamilyCount == 7 && std::string(fonts::shownFamilyName(5)) == "Block (draft)");
   // Every draft has the basic set and the empty box, in code order.
   for (int i = kFontFamilyCount; i < fonts::kShownFamilyCount; ++i) {
     const fonts::Family& fam = fonts::shownFamily(i);
@@ -325,19 +325,18 @@ void test_fonts_drafts() {
     // A character outside the basic set draws as the box.
     CHECK(!findGlyph(f, 0xE9) && drawnGlyph(f, 0xE9) == f.fallback);
   }
-  CHECK(fonts::drafts::kCompactV2.lineHeight == 22);
 
   TestStore store;
   MemoRig r(&store);
   openFontsApp(r);
-  // The family picker: the System font's three, then the five drafts.
+  // The family picker: the System font's three, then the four drafts.
   CHECK(r.tap(60, kFontsPickerTop + 15) == Refresh::Fast);
   renderBoth(r.app, r.t, "fonts-family-picker-drafts");
   r.tap(240, 700);
   CHECK(r.at("screen=fonts:characters page=1/2 overlay=none"));
   // Block: its own family, its grid of 84 on one page.
   chooseFontsStyle(r, 0, 3);
-  chooseFontsFamily(r, 0, 6);
+  chooseFontsFamily(r, 0, 5);
   CHECK(logged("ui: fonts font=\"Block (draft) Standard\" why=picker"));
   CHECK(r.at("screen=fonts:characters page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "fonts-characters-block");
@@ -369,7 +368,7 @@ void test_fonts_drafts() {
   renderBoth(r.app, r.t, "fonts-glyph-block");
   r.tap(kFontsDone.x, kFontsDone.y);
   // Nouveau, kerned.
-  chooseFontsFamily(r, 6, 7);
+  chooseFontsFamily(r, 5, 6);
   CHECK(logged("ui: fonts font=\"Nouveau (draft) Standard\" why=picker"));
   CHECK(r.tap(samples.x, samples.y) == Refresh::Fast);
   CHECK(r.at("screen=fonts:samples page=1/2 overlay=none"));
@@ -378,7 +377,7 @@ void test_fonts_drafts() {
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
   renderBoth(r.app, r.t, "fonts-samples-nouveau-kerning");
   // Back to a System font family: Standard, as the draft was.
-  chooseFontsFamily(r, 7, 1);
+  chooseFontsFamily(r, 6, 1);
   CHECK(logged("ui: fonts font=\"Thin Standard\" why=picker"));
 
   // The test card, from Options.
@@ -397,7 +396,7 @@ void test_fonts_drafts() {
     CHECK(r.at("screen=fonts:card page=1/1 overlay=none"));
     CHECK(!fontsDiffer(before, fontsPixels(r.app, r.t), {0, 120, 480, 520}));
     renderBoth(r.app, r.t, "fonts-test-card-compact");
-    chooseFontsFamily(r, 2, 7);
+    chooseFontsFamily(r, 2, 6);
   }
   // It keeps to the specimen's room, above the buttons.
   {

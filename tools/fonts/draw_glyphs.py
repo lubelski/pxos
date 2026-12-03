@@ -87,9 +87,10 @@ STYLES = [
           family="thin"),
     Style("large-bold", "Large Bold", 42, 33, 27, 21, 8, THIN_BOLD_PEN, 3, 1.34 * THIN_WSCALE, 12,
           dot=THIN_BOLD_DOT, family="thin"),
-    # Compact: smaller metrics drawn on a grid of 2 x 2 blocks, one block a
-    # pixel of a 1.5x-density handheld screen (docs/fonts.md, "Compact").
-    # Stems are one block; the bold styles' verticals two.
+    # Compact, round 1: smaller metrics drawn on a grid of 2 x 2 blocks, one
+    # block a pixel of a 1.5x-density handheld screen (docs/fonts.md,
+    # "Compact"). Stems are one block; the bold styles' verticals two. Its
+    # Standard and Bold are no longer written here (main()).
     Style("standard", "Standard", 30, 24, 16, 12, 6, (2, 2), 2, COMPACT_WSCALE, 8, dot=(2, 2),
           family="compact", grid=2),
     Style("bold", "Bold", 30, 24, 16, 12, 6, (4, 2), 2, COMPACT_WSCALE, 8, dot=(4, 2),
@@ -2088,6 +2089,10 @@ def main(argv):
         return 0
     redraw = parse_redraw(argv[argv.index("--redraw") + 1]) if "--redraw" in argv else set()
     for st in STYLES:
+        # Compact's Standard and Bold are Compact v2, drawn on a 22 px line by
+        # tools/fonts/compact_v2.py; this draws only round 1's Large styles.
+        if st.family == "compact" and st.key in ("standard", "bold"):
+            continue
         if st.family in sets:
             write_style(st, redraw, "--redraw-all" in argv)
     return 0
