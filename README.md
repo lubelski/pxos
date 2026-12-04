@@ -92,7 +92,9 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (its drawings, the accent kit, Bold built from Standard) and
   `--redraw <chars>` rebuilds some in both. Classic's Standard and Bold
   (Classic v2) work the same way with `tools/fonts/classic_v2.py`, whose
-  `--check` lists the bold glyphs whose openings narrowed; Classic's grid
+  `--check` lists the bold glyphs whose openings narrowed, and Thin's
+  with `tools/fonts/thin_v2.py`, which imports Classic's helpers (the two
+  share their metrics, so the grids line up row for row); Classic's grid
   in the Fonts app is three pages, and a test or scenario that taps a
   glyph there taps by place. A wider Standard can push a sentence held to
   three lines (Sync's, at 348 px turned) to four: `test_sync_app` checks
