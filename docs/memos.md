@@ -207,21 +207,24 @@ sleep. Until 2026-11-30 the item opened the device's Preferences app.
   one of the collection, Classic, Thin, Compact or Block
   ([fonts.md](fonts.md#each-apps-font)). The popup draws Default in the
   default font and each font in itself. The list's titles are in the
-  font, its numbers in the font's bold; the title bar, Done and Details…
-  and the device bar stay in the default font. Until 2026-12-01 Font was
+  font, its numbers in the font's bold, and the title row in the font's
+  bold; Done and Details… and the device bar stay in the default font.
+  Until 2026-12-01 Font was
   Small, Medium or Large, three sizes of Inter, and for part of that day
   Palm's four styles, Standard, Bold, Large and Large Bold; a choice
   stored as either loads as Default.
 
-  | Font | Line pitch | Lines a page: upright, with the keyboard, turned | List rows: pitch, a page upright, with the keyboard or turned |
+  | Font | Line pitch | Lines a page: upright, with the keyboard, turned | List rows: pitch, a page upright, with the keyboard |
   |---|---|---|---|
-  | Every font | 52 px | 11, 6, 6 | 62 px, 9, 5 |
+  | Classic, Thin, Block | 52 px | 11, 6, 6 | 62 px, 9, 5 |
+  | Compact | 35 px | 17, 9, 10 | 44 px, 13, 7 |
 
-  Every font keeps the layout Standard had. Compact is smaller and sits
-  in the same lines; tightening them for it is later work.
+  Each font lays the list and the memo out for its line
+  ([layout.md](layout.md)); until 2026-12-04 every font kept Classic's.
   The pitches keep a keypress a line refresh: every line's band
-  (`cursorLineBand()`) is 56 px tall on a multiple of 8, holding the text,
-  the cursor and the dotted rule. The host tests check, in each font,
+  (`cursorLineBand()`) is on a multiple of 8 and holds the text, the
+  cursor and the dotted rule, 56 px tall at Classic's line and 40 at
+  Compact's. The host tests check, in each font,
   upright and turned, that every line draw equals a whole draw.
 - **Sort by:** the list's order. **Created**, the default, is the order
   the memos were made, as before. **Title** is by the first line, A to Z,

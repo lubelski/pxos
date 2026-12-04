@@ -4198,3 +4198,28 @@ counts, which build up while no program reads. `log blocking` brings back
 the core's own behaviour on the same build, so before and after are
 measured on one flash. Not measured yet: whether the log was what
 slowed touch.
+
+## 2026-12-04: Layout follows the font's line
+
+Every screen was sized for Classic's 33 px line, so Compact's 22 px line
+left most of its room unused. The owner asked for the top bar, the rows
+and prose of Memos, Tasks, Preferences and the launcher to follow a line
+height set per font ([layout.md](layout.md)).
+
+**Decision: Classic's sizes, scaled by the line, under a 44 px touch
+floor.** Each font gives a line for layout (its own line height), and
+`LineLayout` scales Classic's numbers by it, so Classic, Thin and Block
+lay out as before and a new font needs no table of its own. Anything
+tapped keeps 44 px. A screen follows the font it draws in: an app's own
+Font, the default font for Preferences, the launcher's Font for the
+launcher, and its title row draws in that font's bold so the text fits
+the row. Dialogs, popups, the lower-left buttons and the device bar are
+unchanged, and so are Calc, Clock, Timer, Fonts, Sync and the Wi-Fi panel.
+
+**Checked:** the host tests in all four fonts, with the tests that tap
+by place taking their places from the tests' font, and the simulator's
+cases. Rendered against main, every screen of the Classic, Thin and
+Block runs is byte for byte the same except those that show the launcher
+(its Font starts as Compact), and in the Classic run those that set
+Memos' or Tasks' Font to another font (their title rows and Tasks'
+headings drawn in that font's bold).

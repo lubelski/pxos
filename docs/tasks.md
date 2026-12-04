@@ -129,7 +129,7 @@ each snapshot's settings.txt as `tasks-<key>: <choice>`.
 
 | Preference | Choices (default first) | What it does |
 |---|---|---|
-| Font | Default, Classic, Thin, Compact | The list's and the note's text, its priorities in the font's bold; Default follows the default font, as Memos' does ([fonts.md](fonts.md#each-apps-font)). The headings and the title bar stay in the default font. Until 2026-12-01: Small, Medium, Large, then Palm's four styles; a stored choice of either loads as Default. |
+| Font | Default, Classic, Thin, Compact | The list's and the note's text, its priorities in the font's bold; Default follows the default font, as Memos' does ([fonts.md](fonts.md#each-apps-font)). The list lays out for the font's line, and its title row and headings draw in the font's bold ([layout.md](layout.md)); until 2026-12-04 they stayed in the default font, at Classic's sizes. Until 2026-12-01: Small, Medium, Large, then Palm's four styles; a stored choice of either loads as Default. |
 | Sort by | Due date, Priority | Due date: the headings above. Priority: one list by priority, then due date (none last), with no headings, as Palm's default. |
 | Completed | In place, At the bottom, Hidden | In place: a ticked task stays where it is. At the bottom: under a Done heading, last. Hidden: not shown. |
 | Show | All tasks, Due only | Due only: due today or before. A new task stays shown while it is typed. |

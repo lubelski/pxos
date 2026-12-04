@@ -660,8 +660,11 @@ one, fits longer names, and is where the Font starts (2026-12-02, the
 first place Compact v2 is used). A launcher whose Display Options were
 saved before keeps the Font it saved, Default included: the record holds
 the choice, and only a launcher that never saved one starts in Compact. The popup draws Default in the default font and
-each font in itself. The title tab and the device bar stay in the default
-font. **Spacing** is applied when drawing (`Surface::text`'s `tracking`),
+each font in itself. The launcher lays out for the Font's line, its title
+row in the Font's bold and its cells one line of label under the icon
+([layout.md](layout.md)); the device bar stays in the default font. Until
+2026-12-04 the title tab stayed in the default font and the cells were
+131 px whatever the Font. **Spacing** is applied when drawing (`Surface::text`'s `tracking`),
 so it costs no font data. Both show as the dialog closes with OK, and a
 snapshot's settings.txt holds them as `launcher-font` and
 `launcher-spacing`. The Options menu is Preferences, Display Options… and

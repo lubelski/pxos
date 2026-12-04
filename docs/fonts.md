@@ -95,6 +95,7 @@ configuration in preferences". So there are four fonts, and
   the end, an entry and a name. The stored choices are places in that
   order, so they stay. Compact v2 was the first (2026-12-02): its Standard and Bold
   replaced the grids in `fonts/compact/`, so its entry did not change.
+  A font also gives its line for layout in its entry ([layout.md](layout.md#a-new-font)).
   Classic v2 was the second (2026-12-03), the same way, in
   `fonts/classic/` ([Classic v2](#classic-v2)), and Thin v2 the third,
   in `fonts/thin/` ([Thin v2](#thin-v2)). Block joined the same day as
@@ -133,14 +134,13 @@ the default font, and choosing it is how an app's font is set back.
 | Tasks | Options > Preferences… > Font | The descriptions, the dates, a task's note; the priorities in the font's bold |
 | The launcher | Options > Display Options… > Font | The labels under the icons ([launcher.md](launcher.md#display-options)) |
 
-- **An app's font changes that app's text, not its chrome**, a belief
-  from the session that set this up, not yet confirmed with the owner:
-  the title bar, the menus, the dialogs, the buttons, the device bar and
-  Tasks' headings stay in the default font.
-- **One layout for every font.** Memos and Tasks keep the layout their
-  Standard had: 52 px between a memo's lines, 62 px list rows, 56 px
-  line-refresh bands ([memos.md](memos.md#preferences)). Compact sits in
-  them smaller; tightening them for it is later work.
+- **An app's font sets its layout and its title row.** The app lays out
+  for its font's line ([layout.md](layout.md)), and its title row (and the
+  menu bar in its place) and Tasks' headings draw in the font's bold. The
+  dialogs, the buttons in its lower left and the device bar stay in the
+  default font. Until 2026-12-04 every font kept the layout Standard had
+  (52 px between a memo's lines, 62 px list rows) and the title row was
+  the default font's.
 - **The picker shows each in itself:** Default in the default font, each
   font in that font, as the Default font picker does.
 - **Stored** as each app's preferences ([launcher.md](launcher.md#app-preferences)):
