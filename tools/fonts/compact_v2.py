@@ -578,7 +578,17 @@ BOLD_ACCENTS = {
 BOLD_A_RING = [".#####.", "#######", "##...##", "##...##"]
 
 
+# Over i, acute and grave are narrowed to one 1:1 step of the stem's pen
+# (owner, 2026-12-03: "let's reduce the accent"), so ì and í take about a
+# plain i's advance. The circumflex and dieresis are already as narrow as
+# they can be and still read; Compact's I has serifs as wide as its accents.
+I_ACCENTS = {"grave": ["##.", ".##"], "acute": [".##", "##."]}
+BOLD_I_ACCENTS = {"grave": ["###.", ".###"], "acute": [".###", "###."]}
+
+
 def accented(S, base_ch, accent, kit=ACCENTS):
+    if base_ch == "ı" and accent in I_ACCENTS:
+        kit = dict(kit, **(BOLD_I_ACCENTS if kit is BOLD_ACCENTS else I_ACCENTS))
     if base_ch == "ı":  # i without its dot
         base = [r if y >= X else "." * width(S[ord("i")]) for y, r in enumerate(S[ord("i")])]
     else:

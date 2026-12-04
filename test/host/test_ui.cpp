@@ -1928,6 +1928,14 @@ void test_text_and_fonts() {
       CHECK(Surface::textFiguresWidth(f, "1:11") == Surface::textFiguresWidth(f, "8:08"));
       CHECK(proportional ? Surface::textWidth(f, "1:11") < Surface::textFiguresWidth(f, "1:11")
                          : Surface::textWidth(f, "1:11") == Surface::textFiguresWidth(f, "1:11"));
+      // Over i the accents are narrowed to the letter: ì and í take at most
+      // 1 px more than i, î and ï at most 5; Ì and Í at most 1 px more than I.
+      if (k < 2) {
+        const int i = findGlyph(f, 'i')->advance / 64, I = findGlyph(f, 'I')->advance / 64;
+        for (uint32_t c : {0xECu, 0xEDu}) CHECK(findGlyph(f, c)->advance / 64 <= i + 1);
+        for (uint32_t c : {0xEEu, 0xEFu}) CHECK(findGlyph(f, c)->advance / 64 <= i + 5);
+        for (uint32_t c : {0xCCu, 0xCDu}) CHECK(findGlyph(f, c)->advance / 64 <= I + 1);
+      }
       for (const char* c = "acemnorsuvwxz"; *c; ++c) {
         const Ink ink = inkOf(f, static_cast<unsigned char>(*c));
         CHECK(ink.top == -m.xheight && ink.bottom == 0);
@@ -2175,6 +2183,26 @@ void render_font_specimen() {
     sheetOf(familyFonts(static_cast<FontFamily>(k)), name);
   }
   sheetOf({kDigitFonts[0], kDigitFonts[1]}, "digits");
+  // The accents over i, narrowed to the letter: a line in each font's
+  // Standard and Bold at the panel's pixels (ui-mono-accents-over-i.png),
+  // and the same at 2x (ui-mono-accents-over-i-2x.png).
+  {
+    const char* line = "naïve, Ísland, ìtem, ímpar";
+    constexpr int kLineH = 40, kZ = 2;
+    const int n = kFontFamilyCount * 2;
+    Sheet one(kW, n * kLineH), two(kW * kZ, n * kLineH * kZ);
+    for (int k = 0; k < kFontFamilyCount; ++k)
+      for (int b = 0; b < 2; ++b) {
+        const Font& f = *familyFonts(static_cast<FontFamily>(k))[static_cast<size_t>(b)].font;
+        sc.clear(kWhite);
+        sc.text(f, kPad, 0, line, kBlack);
+        const int y = (k * 2 + b) * kLineH;
+        one.blit(sc, 0, 0, kW, kLineH, 0, y);
+        two.blitZoom(sc, 0, 0, kW, kLineH, 0, y * kZ, kZ);
+      }
+    CHECK(one.writeTo("accents-over-i", RenderMode::Mono));
+    CHECK(two.writeTo("accents-over-i-2x", RenderMode::Mono));
+  }
 }
 
 void test_keys_and_remapped_controls() {

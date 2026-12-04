@@ -688,8 +688,29 @@ ACCENTED = {
 }
 
 
+# Over i and I the kit's accents are narrowed to the letter (owner,
+# 2026-12-03: "let's reduce the accent"), so ì í î ï take about a plain i's
+# advance: acute and grave one 1:2 step of the stem's pen, the circumflex
+# and caron an arch of 2 px rows, the dieresis two 2 px dots 2 px apart.
+# They end on the row the kit's accents end on.
+I_ACCENTS = {
+    "grave": ["###.", "###.", ".###", ".###"],
+    "acute": [".###", ".###", "###.", "###."],
+    "circumflex": ["..##..", ".####.", "##..##"],
+    "dieresis": ["##..##", "##..##", "##..##"],
+}
+BOLD_I_ACCENTS = {
+    "grave": ["#####.", "#####.", ".#####", ".#####"],
+    "acute": [".#####", ".#####", "#####.", "#####."],
+    "circumflex": ["..####..", ".######.", "###..###"],
+    "dieresis": ["###..###", "###..###", "###..###"],
+}
+
+
 def accented(S, base_ch, accent, kit=None):
     kit = kit or ACCENTS
+    if base_ch in ("ı", "I") and accent in I_ACCENTS:
+        kit = BOLD_I_ACCENTS if kit is BOLD_ACCENTS else I_ACCENTS
     if base_ch == "ı":  # i without its dot
         base = [r if y >= X else "." * width(S[ord("i")]) for y, r in enumerate(S[ord("i")])]
         a, b = ink_cols(base)
@@ -712,6 +733,7 @@ def accented(S, base_ch, accent, kit=None):
         x = a + (bw - pw) // 2
         return overlay(base, top, x, 0)
     y = 0 if capital else CAP
+    y += 4 - len(part)  # a shorter part ends where the kit's 4 rows do
     if accent == "ring":
         y = 1  # over a small letter: rows 1-9, 2 rows of paper above x-height
     if pw > bw:

@@ -454,7 +454,25 @@ BOLD_ACCENTS = {
 ACCENTED = classic_v2.ACCENTED
 
 
+# Over i and I the accents are narrowed to the letter, as Classic's are
+# (classic_v2.py, I_ACCENTS), with Thin's pen.
+I_ACCENTS = {
+    "grave": ["##.", "##.", ".##", ".##"],
+    "acute": [".##", ".##", "##.", "##."],
+    "circumflex": ["..##..", ".####.", "##..##"],
+    "dieresis": ["##..##", "##..##"],
+}
+BOLD_I_ACCENTS = {
+    "grave": ["###.", "###.", ".###", ".###"],
+    "acute": [".###", ".###", "###.", "###."],
+    "circumflex": ["..####..", ".######.", "###..###"],
+    "dieresis": ["###..###", "###..###"],
+}
+
+
 def accented(S, base_ch, accent, kit=ACCENTS, stem_w=2):
+    if base_ch in ("ı", "I") and accent in I_ACCENTS:
+        kit = dict(kit, **(BOLD_I_ACCENTS if kit is BOLD_ACCENTS else I_ACCENTS))
     if base_ch == "ı":  # i without its dot
         base = [r if y >= X else "." * width(S[ord("i")]) for y, r in enumerate(S[ord("i")])]
         a, b = ink_cols(base)
