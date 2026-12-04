@@ -4100,3 +4100,33 @@ slash; the fractions are 29 px wide (32 in Bold), figures side by side;
 Bold's @ keeps a 3 px ring. The owner's round 1 Figma notes name no
 glyph; "a regular rise/run" holds for every new diagonal (all on the
 kit's two slopes), and no other note was matched to a glyph.
+
+## 2026-12-03: Thin v2 becomes Thin
+
+Thin v2's draft held the basic set, 84 glyphs, on Classic's metrics with
+2 px stems. It now holds the collection's 215 characters in Standard and
+in a Bold, and they replace round 1's Thin Standard and Bold; Large and
+Large Bold stay round 1's. `tools/fonts/thin_v2.py` draws what the draft
+lacked, built on `classic_v2.py`'s helpers, since the two fonts share
+their metrics.
+
+**Decision: Classic v2's accents, a pixel thinner.** The same shapes in
+the same places, ending where i's dot ends, so a word with accents reads
+alike in both fonts. The dieresis is two of Thin's 2 x 2 dots, so it is
+2 rows tall where Classic's is 4.
+
+**Decision: Bold stays 3 px**, round 1's weight and the 2-to-3 ratio
+Compact uses: the regular widened 1 px to the right, with Classic v2's
+rules where that would close an opening. M, W and w mirror about a line
+between two columns in Thin, so their halves are mirrored whole.
+
+**Layout.** The draft kept round 1's counters, so text sets as wide as
+before. Every host test passes with Thin as the default font; about 18
+Thin renders, upright and turned, were set beside main's and nothing
+moved or clipped. Thin's grid in the Fonts app is two pages now, ten
+across, its widest glyph being 28 px.
+
+**The diagonal audit:** Standard 38 glyphs measured, 5 flagged (Y, Ý
+and ¥ at the arms' junction, the draft's own flag; ▶ and ◀, the
+triangles' fill); Bold 37 measured, 7 flagged (those, Q's tail, and W,
+where the mirrored halves meet). Round 1's Thin Standard had 32 of 47.
