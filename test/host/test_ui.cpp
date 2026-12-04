@@ -1048,9 +1048,11 @@ void test_launcher_paging_and_open() {
   Screen sc;
   Surface s = sc.surface(RenderMode::Mono);
   longId.draw(s, 1000);
-  const int pickerX = chrome::titlePickerRect("All").x;
+  // The launcher's title row, in its Font: Compact at first.
+  const chrome::TitleRow row = chrome::titleRow(lay(FontFamily::Compact), fonts::family(FontFamily::Compact).bold);
+  const int pickerX = chrome::titlePickerRect("All", chrome::kUprightArea, row).x;
   bool clear = true, inked = false;
-  for (int y = 0; y < 50; ++y) {
+  for (int y = 0; y < row.h - 6; ++y) {
     for (int x = pickerX - 12; x < pickerX; ++x) clear &= s.at(x, y) == kWhite;
     for (int x = pickerX - 30; x < pickerX - 12; ++x) inked |= s.at(x, y) == kBlack;
   }
@@ -6327,8 +6329,9 @@ void test_launcher_display_options() {
   CHECK(logged("ui: app prefs app=launcher font=Default spacing=Normal why=ok"));
   CHECK(r.at("screen=launcher page=1/1 overlay=none"));
   CHECK(r.app.takeAppPrefsChanged() == 1u << lp);
-  // The labels in the default font; the title and the device bar in the
-  // default font, as before.
+  // The labels and the title row in the default font, laid out for its
+  // line (in Classic, the launcher as it was before its Font started as
+  // Compact); the device bar in the default font, as before.
   renderBoth(r.app, r.t, "launcher-default");
   Screen defaultScreen;
   Surface deflt = defaultScreen.surface(RenderMode::Mono);

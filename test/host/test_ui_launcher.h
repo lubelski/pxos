@@ -395,13 +395,21 @@ void test_menu_items_all_work() {
         // The menus' titles and items, as the screen lays them out.
         std::vector<chrome::Menu> menus;
         for (const auto& [title, items] : c.menus) menus.push_back({title, items.data(), static_cast<int>(items.size())});
+        // The menu bar is the screen's title row: the launcher's in its
+        // Font (Compact at first), Memos', Tasks' and Preferences' in the
+        // default font, the other apps' Classic's row.
+        const bool follows = n != "calc" && n != "clock" && n != "timer" && n != "sync" && n != "fonts";
+        const FontFamily rowFont = n == "launcher" ? FontFamily::Compact : testFamily;
+        const chrome::TitleRow row =
+            follows ? chrome::titleRow(lay(rowFont), fonts::family(rowFont).bold) : chrome::TitleRow{};
         logLines.clear();
         r.tap(kBarMenu, kBarY);
-        const Rect t = chrome::menuTitleRect(menus.data(), static_cast<int>(menus.size()), static_cast<int>(m));
+        const Rect t = chrome::menuTitleRect(menus.data(), static_cast<int>(menus.size()), static_cast<int>(m), row);
         r.tap(t.x + t.w / 2, 26);
         CHECK(logged((std::string("ui: menu open title=") + c.menus[m].first).c_str()));
-        const Rect d = chrome::dropdownRect(menus.data(), static_cast<int>(menus.size()), static_cast<int>(m));
-        r.tap(d.x + 40, 54 + 6 + 30 + 60 * static_cast<int>(i));
+        const Rect d = chrome::dropdownRect(menus.data(), static_cast<int>(menus.size()), static_cast<int>(m),
+                                            chrome::kUprightArea, row);
+        r.tap(d.x + 40, row.h - 2 + 6 + 30 + 60 * static_cast<int>(i));
         const std::string item = std::string("ui: menu item=\"") + c.menus[m].second[i] + "\"";
         CHECK(logged(item.c_str()));
         CHECK(!logged("ui: menu item unhandled"));
