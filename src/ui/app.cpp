@@ -770,6 +770,25 @@ LineLayout App::layout() const {
   }
 }
 
+FontFamily App::screenFont() const {
+  switch (screen_) {
+    case Screen::Memos:
+    case Screen::MemoView:
+      return memosFont();
+    case Screen::Tasks:
+    case Screen::TaskNote:
+      return tasksFont();
+    default:
+      return settings_.fontFamily;
+  }
+}
+
+App::UseFont::UseFont(const App& app, FontFamily f, bool backToScreen) : app_(app), backToScreen_(backToScreen) {
+  fonts::useFamily(f);
+}
+
+App::UseFont::~UseFont() { fonts::useFamily(backToScreen_ ? app_.screenFont() : app_.settings_.fontFamily); }
+
 chrome::TitleRow App::titleRow() const {
   switch (screen_) {
     case Screen::Memos:
@@ -2100,19 +2119,25 @@ Refresh App::storageChanged() {
   return noteRefresh(Refresh::Fast);
 }
 
+// A key, a tap or a release is taken in the screen's font, as the screen
+// is drawn in it: what it measures (a picker's width, a popup's) is what
+// was drawn.
 Refresh App::key(Key k, uint32_t nowMs) {
   nowMs_ = nowMs;
+  const UseFont use(*this, screenFont());
   return noteRefresh(keyAny(k));
 }
 
 Refresh App::tap(int x, int y, uint32_t nowMs) {
   nowMs_ = nowMs;
+  const UseFont use(*this, screenFont());
   const Point p = portraitToScreen(orientation(), x, y);
   return noteRefresh(tapAny(p.x, p.y));
 }
 
 Refresh App::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   nowMs_ = nowMs;
+  const UseFont use(*this, screenFont());
   if (!flickActive_) return Refresh::None;
   flickActive_ = false;
   // Up and down as the reader sees them: the flick is classified on the
@@ -2686,10 +2711,14 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   std::memcpy(drawnTime_, time, sizeof(drawnTime_));
   drawScreen(s, t);
   // Overlays draw in the area's coordinates; a dialog shifted on from there.
+  // In the screen's font, as the screen.
   const Point d = overlayShift();
   s.setShiftX(areaRect().x + d.x);
   s.setShiftY(areaRect().y + d.y);
-  drawOverlay(s);
+  {
+    const UseFont use(*this, screenFont());
+    drawOverlay(s);
+  }
   s.setShiftX(0);
   s.setShiftY(0);
   s.clearClip();
@@ -2713,6 +2742,8 @@ Rect intersect(const Rect& a, const Rect& b) {
 
 // The keyboard, drawn as upright and moved to the area's bottom.
 void App::drawKeyboard(Surface& s) const {
+  // In the default font, whatever the screen's.
+  const UseFont use(*this, settings_.fontFamily, true);
   const int shiftY = s.shiftY();
   s.setShiftY(shiftY + kbShiftY());
   keyboard::draw(s, kbLayout_, kbShift_, settings_.showLowercase);
@@ -2734,6 +2765,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   if (aboveKeyboard) s.setClip(intersect(whole, {ar.x, ar.y, sz.w, kbRuleY()}));
   const Rect above = s.clip();  // in drawing coordinates, the area's
   const Rect aboveOnScreen = {above.x + ar.x, above.y + ar.y, above.w, above.h};
+  // The screen in its font; the strip and the bar after it in the default
+  // font.
+  const UseFont use(*this, screenFont());
   switch (screen_) {
     case Screen::Launcher:
       drawLauncher(s, now);
@@ -2835,7 +2869,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
-  // screen.
+  // screen, in the default font.
+  const UseFont system(*this, settings_.fontFamily);
   s.setClip(whole);
   if (stripOpen()) {
     const Rect k = stripKeysRect();

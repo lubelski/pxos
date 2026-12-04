@@ -554,6 +554,25 @@ class App {
   // The screen's title row: its height from layout(), its text in the bold
   // of the font the screen follows.
   chrome::TitleRow titleRow() const;
+  // The font the screen shown draws in, everything in it: Memos' and Tasks'
+  // own Font, and the default font on every other screen. Its menus,
+  // popups, dialogs and buttons draw in it too; the device bar and the
+  // keyboard stay in the default font.
+  FontFamily screenFont() const;
+  // While one lives, fonts::kStandard and kBold are `f`'s; when it ends
+  // they are the screen's font again (`backToScreen`, inside a screen's
+  // drawing), or the default font's, as chosen by then.
+  class UseFont {
+   public:
+    UseFont(const App& app, FontFamily f, bool backToScreen = false);
+    ~UseFont();
+    UseFont(const UseFont&) = delete;
+    UseFont& operator=(const UseFont&) = delete;
+
+   private:
+    const App& app_;
+    bool backToScreen_;
+  };
 
   // Holds the screen as `o` (Preferences or the Rotation action), keeping
   // the screen as it was: the same app and page contents, the first item,
