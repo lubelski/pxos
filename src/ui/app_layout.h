@@ -36,10 +36,8 @@ struct MemoType {
 inline constexpr int kListTop = 64;
 inline constexpr int kRowH = 62;
 
-// The Delete and Restart alerts. kConfirmAction is Delete or Restart.
+// The Delete and Restart alerts, at Classic's line (App::alertBox()).
 inline constexpr Rect kConfirm = {8, 230, 464, 330};
-inline constexpr Rect kConfirmAction = {32, 474, 150, 56};
-inline constexpr Rect kConfirmCancel = {198, 474, 150, 56};
 
 // Set Time and Set Date dialogs share a frame, spinners and buttons.
 inline constexpr Rect kDialog = {8, 300, 464, 412};

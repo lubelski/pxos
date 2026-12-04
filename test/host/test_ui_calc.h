@@ -271,7 +271,7 @@ void test_calc_screen() {
   r.tap(kBarMenu, kBarY);
   CHECK(logged("ui: menu open title=Options"));
   renderBoth(r.app, r.t, "calc-menu");
-  CHECK(r.tap(150, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(tapMenu(r, 0) == Refresh::Fast);
   CHECK(logged("ui: menu item=\"Recent Calculations…\""));
   CHECK(r.at("screen=calc page=1/1 overlay=calc_tape"));
   CHECK(logged("ui: dialog open name=calc_tape lines=3"));

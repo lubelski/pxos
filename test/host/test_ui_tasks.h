@@ -100,7 +100,13 @@ int tasksOnFlash(TestStore& st) {
 // The middle of item `item` of a popup opened with `sel` chosen over a
 // value whose text starts at (ax, ay), as App::openPopup lays it out in an
 // area of `fit`.
+// A popup's item `item` on the screen: the open popup's, as the app laid it
+// out for its font, or else where Classic's would be.
 Point popupItemAt(int ax, int ay, const char* const* items, int n, int sel, Size fit, int item) {
+  if (gApp) {
+    const Rect r = gApp->popupItemRect(item);
+    if (r.h > 0) return gApp->screenPoint(r);
+  }
   const int rows = chrome::popupColumnRows(n, fit);
   const Rect box0 = chrome::popupRect(0, 0, items, n, fit);
   const int colW = box0.w / ((n + rows - 1) / rows);
@@ -539,8 +545,8 @@ void test_tasks_details_and_note() {
   CHECK(logged("ui: dialog open name=task_details id=0000000a"));
   renderBoth(r.app, r.t, "tasks-details");
   // Priority 1; the due date's pick list over the dialog: Tomorrow.
-  CHECK(r.tap(detailsPriority(1).x, detailsPriority(1).y) == Refresh::Fast);
-  CHECK(r.tap(kDetailsDue.x, kDetailsDue.y) == Refresh::Fast);
+  CHECK(tapRow(r, 2 + (1)) == Refresh::Fast);
+  CHECK(tapRow(r, 0) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=popup"));
   renderBoth(r.app, r.t, "tasks-details-due-list");
   const Point tomorrow = popupItemAt(8 + 176 + 48, kDetailsTop + 152, kDueNames, 5, 4, {480, 720}, 1);
@@ -548,11 +554,11 @@ void test_tasks_details_and_note() {
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
   // Nothing is stored until OK; Cancel drops it.
   CHECK(storedTask(st, id).priority == 3);
-  CHECK(r.tap(kDetailsCancel.x, kDetailsCancel.y) != Refresh::None);
+  CHECK(tapButton(r, 1) != Refresh::None);
   CHECK(storedTask(st, id).priority == 3);
   tapLowerLeft(r, 1);
-  r.tap(detailsPriority(1).x, detailsPriority(1).y);
-  r.tap(kDetailsDue.x, kDetailsDue.y);
+  tapRow(r, 2 + (1));
+  tapRow(r, 0);
   // Choose date…: Due Date over Details, and back to it.
   const Point choose = popupItemAt(8 + 176 + 48, kDetailsTop + 152, kDueNames, 5, 4, {480, 720}, 4);
   CHECK(r.tap(choose.x, choose.y) == Refresh::Fast);
@@ -561,14 +567,14 @@ void test_tasks_details_and_note() {
   r.tap(110, 660);  // OK
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
   renderBoth(r.app, r.t, "tasks-details-edited");
-  CHECK(r.tap(kDetailsOk.x, kDetailsOk.y) != Refresh::None);
+  CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(logged("ui: dialog ok name=task_details id=0000000a changed=1"));
   CHECK(storedTask(st, id).priority == 1 && storedTask(st, id).due == dayOf(2026, 12, 6));
 
   // The note, from Details' Note field: the memo editor, Done back to
   // Details.
   tapLowerLeft(r, 1);
-  CHECK(r.tap(kDetailsNote.x, kDetailsNote.y) == Refresh::Fast);
+  CHECK(tapRow(r, 2) == Refresh::Fast);
   CHECK(r.at("screen=note page=1/1 overlay=none kb=off"));
   CHECK(logged("ui: note open id=0000000a bytes=56 from=details"));
   renderBoth(r.app, r.t, "tasks-note");
@@ -581,7 +587,7 @@ void test_tasks_details_and_note() {
   CHECK(logged("ui: note saved id=0000000a"));
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
   CHECK(storedTask(st, id).note.find(" ok") != std::string::npos);
-  r.tap(kDetailsCancel.x, kDetailsCancel.y);
+  tapButton(r, 1);
   // The note mark in the list opens it too; Delete… removes the note only.
   const int noteX = 480 - 36 - std::max(Surface::textWidth(fonts::kStandard, "30 Nov!"),
                                          Surface::textWidth(fonts::kStandard, "Sun")) - 8 - 9;
@@ -601,12 +607,12 @@ void test_tasks_details_and_note() {
   // Details' Delete…: asks, Cancel back to Details, Delete removes it.
   r.openTasks();
   tapLowerLeft(r, 1);
-  CHECK(r.tap(kDetailsDelete.x, kDetailsDelete.y) == Refresh::Fast);
+  CHECK(tapButton(r, 2) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=confirm_delete"));
   renderBoth(r.app, r.t, "tasks-delete-alert");
   r.tap(273, 502);  // Cancel
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
-  r.tap(kDetailsDelete.x, kDetailsDelete.y);
+  tapButton(r, 2);
   r.tap(107, 502);
   CHECK(logged("ui: task deleted id=0000000a stored=1 count=0"));
   CHECK(st.tasks.count() == 0 && tasksOnFlash(st) == 0);
@@ -618,7 +624,7 @@ void test_tasks_details_and_note() {
   r.tap(kBarMenu, kBarY);
   CHECK(r.at("screen=tasks page=1/1 overlay=menu"));
   renderBoth(r.app, r.t, "tasks-menu-record");
-  r.tap(100, 150);  // Delete Task…
+  tapMenu(r, 1);  // Delete Task…
   CHECK(r.at("screen=tasks page=1/1 overlay=confirm_delete"));
   r.tap(107, 502);
   CHECK(st.tasks.indexOf(two) < 0);
@@ -632,7 +638,7 @@ void test_tasks_preferences() {
   r.tap(kBarMenu, kBarY);
   r.tap(200, 30);  // Options
   CHECK(logged("ui: menu open title=Options"));
-  r.tap(330, 90);  // Preferences…
+  tapMenu(r, 0);  // Preferences…
   CHECK(r.at("screen=tasks page=1/") && r.where().find("overlay=app_prefs") != std::string::npos);
   CHECK(logged("ui: dialog open name=app_prefs app=tasks"));
   renderBoth(r.app, r.t, "tasks-prefs");
@@ -666,7 +672,7 @@ void test_tasks_preferences() {
   r.tap(kBarKeyboard, kBarY);
   r.tap(kBarMenu, kBarY);
   r.tap(200, 30);
-  r.tap(330, 90);
+  tapMenu(r, 0);
   CHECK(r.at("screen=tasks page=1/") && logged("ui: dialog open name=app_prefs app=tasks"));
   renderBoth(r.app, r.t, "tasks-prefs-keyboard");
   r.tap(110, 712 - 68 + 28);  // OK
@@ -678,18 +684,18 @@ void test_tasks_preferences() {
   tapSeen(t, 760, 432);                             // slot 1, Menu, at the bottom turned
   CHECK(t.at("screen=tasks page=1/") && t.where().find("overlay=menu") != std::string::npos);
   tapSeen(t, 200, 26);
-  CHECK(tapSeen(t, 338, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(tapMenu(t, 0) == Refresh::Fast);
   CHECK(t.where().find("overlay=app_prefs held=right_edge_up") != std::string::npos);
   // Eight rows in 480 px: compact at 40 px apart, 468 px tall from y 6,
   // centered across.
   renderBoth(t.app, t.t, "turned-tasks-prefs");
-  CHECK(tapSeen(t, 128 + 102, 6 + 468 - 68 + 28) != Refresh::None);  // OK
+  CHECK(tapButton(t, 0) != Refresh::None);  // OK
   CHECK(t.where().find("overlay=none") != std::string::npos);
   // Details, centered turned.
   CHECK(tapLowerLeft(t, 1) == Refresh::Fast);
   CHECK(t.where().find("overlay=task_details") != std::string::npos);
   renderBoth(t.app, t.t, "turned-tasks-details");
-  CHECK(tapSeen(t, 128 + 156 + 70, 16 + 448 - 80 + 28) != Refresh::None);  // Cancel
+  CHECK(tapButton(t, 1) != Refresh::None);  // Cancel
   CHECK(t.where().find("overlay=none") != std::string::npos);
 }
 
@@ -704,7 +710,7 @@ void test_tasks_purge() {
   // Nothing done: says so.
   // The question.
   r.tap(kBarMenu, kBarY);
-  r.tap(100, 150);  // Purge… (no task tapped yet: New Task, Purge…)
+  tapMenu(r, 1);  // Purge… (no task tapped yet: New Task, Purge…)
   CHECK(r.at("screen=tasks page=1/") && r.where().find("overlay=confirm_purge") != std::string::npos);
   CHECK(logged("ui: alert open title=\"Purge\" done=3"));
   renderBoth(r.app, r.t, "tasks-purge");
@@ -729,7 +735,7 @@ void test_tasks_purge() {
   r.tap(110, 660);
   // Again: nothing done, nothing to purge.
   r.tap(kBarMenu, kBarY);
-  r.tap(100, 150);
+  tapMenu(r, 1);
   CHECK(logged("ui: alert open title=\"Purge\""));
   CHECK(r.where().find("overlay=alert") != std::string::npos);
   r.tap(110, 660);
@@ -746,7 +752,7 @@ void test_tasks_purge() {
   none.boot();
   n.openTasks();
   n.tap(kBarMenu, kBarY);
-  n.tap(100, 150);
+  tapMenu(n, 1);
   n.tap(107, 502);
   n.pump(none);
   CHECK(logged("ui: purge failed=not_ready"));
@@ -829,7 +835,7 @@ void test_tasks_reopen() {
   // The note, read, then Home: the note again.
   r.tap(kBarKeyboard, kBarY);
   tapLowerLeft(r, 1);
-  r.tap(kDetailsNote.x, kDetailsNote.y);  // empty: opens to be typed in
+  tapRow(r, 2);  // empty: opens to be typed in
   r.showEach = false;
   r.type("ferns");
   r.tap(kBarKeyboard, kBarY);

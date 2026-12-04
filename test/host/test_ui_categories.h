@@ -139,14 +139,14 @@ void test_categories_edit() {
   renderBoth(r.app, r.t, "categories-edit");
 
   // New: the name dialog with the keyboard open below it.
-  CHECK(r.tap(kEditNew.x, kEditNew.y) == Refresh::Fast);
+  CHECK(tapButton(r, 1) == Refresh::Fast);
   CHECK(over(r, "name_category") && r.where().find("kb=letters-shift") != std::string::npos);
   // OK with nothing, or only spaces, does nothing.
-  CHECK(r.tap(kNameOk.x, kNameOk.y) == Refresh::None);
+  CHECK(tapButton(r, 0) == Refresh::None);
   r.showEach = false;
   r.press(kSpace);
   r.press(kSpace);
-  CHECK(r.tap(kNameOk.x, kNameOk.y) == Refresh::None);
+  CHECK(tapButton(r, 0) == Refresh::None);
   CHECK(logged("ui: dialog ok name=name_category result=empty"));
   r.press(kDel);
   r.press(kDel);
@@ -156,7 +156,7 @@ void test_categories_edit() {
   r.type("ling and more");
   CHECK(logged("ui: kb full name_chars=15"));
   for (int i = 0; i < 9; ++i) r.press(kDel);
-  CHECK(r.tap(kNameOk.x, kNameOk.y) == Refresh::Fast);
+  CHECK(tapButton(r, 0) == Refresh::Fast);
   CHECK(logged("ui: category new app=memos number=3 name=\"Travel\" stored=1"));
   // Back to Edit Categories, the keyboard closed again, Travel chosen.
   CHECK(over(r, "edit_categories") && !kbShown(r));
@@ -165,28 +165,28 @@ void test_categories_edit() {
 
   // New with a name that exists, in another case: an alert, back to the
   // name to change it.
-  r.tap(kEditNew.x, kEditNew.y);
+  tapButton(r, 1);
   r.type("work");
-  CHECK(r.tap(kNameOk.x, kNameOk.y) == Refresh::Fast);
+  CHECK(tapButton(r, 0) == Refresh::Fast);
   CHECK(over(r, "category_question"));
   CHECK(logged("ui: alert open name=category_taken"));
   renderBoth(r.app, r.t, "categories-name-taken");
-  CHECK(r.tap(kAskOkAboveKeys.x, kAskOkAboveKeys.y) == Refresh::Fast);
+  CHECK(tapButton(r, 0) == Refresh::Fast);
   CHECK(over(r, "name_category") && kbShown(r));
   // And a built-in name.
   for (int i = 0; i < 4; ++i) r.press(kDel);
   r.press(kShift);
   r.type("unfiled");
-  r.tap(kNameOk.x, kNameOk.y);
+  tapButton(r, 0);
   CHECK(over(r, "category_question"));
-  r.tap(kAskOkAboveKeys.x, kAskOkAboveKeys.y);
-  CHECK(r.tap(kNameCancel.x, kNameCancel.y) == Refresh::Fast);
+  tapButton(r, 0);
+  CHECK(tapButton(r, 1) == Refresh::Fast);
   CHECK(over(r, "edit_categories") && l.count() == 3);
 
   // Rename: Travel (the line chosen) to Trips. The records are not
   // touched; their card files are written again.
-  CHECK(r.tap(editLine(1).x, editLine(1).y) == Refresh::None);  // already chosen
-  CHECK(r.tap(kEditRename.x, kEditRename.y) == Refresh::Fast);
+  CHECK(tapRow(r, 1) == Refresh::None);  // already chosen
+  CHECK(tapButton(r, 2) == Refresh::Fast);
   CHECK(over(r, "name_category"));
   renderBoth(r.app, r.t, "categories-name-rename");
   for (int i = 0; i < 4; ++i) r.press(kDel);
@@ -197,7 +197,7 @@ void test_categories_edit() {
     b.setCategory(3, 3, stored);  // a memo in Travel
   }
   const uint32_t revBefore = st.memos.at(st.memos.indexOf(3)).rev;
-  r.tap(kNameOk.x, kNameOk.y);
+  tapButton(r, 0);
   CHECK(logged("ui: category renamed app=memos number=3 name=\"Trips\" stored=1"));
   CHECK(l.findName("Trips") && !l.findName("Travel"));
   CHECK(st.memos.at(st.memos.indexOf(3)).rev == revBefore && st.memos.at(st.memos.indexOf(3)).cardPending);
@@ -205,54 +205,54 @@ void test_categories_edit() {
         std::string::npos);
 
   // Rename onto a name that exists: asked, then merged (row 2b).
-  r.tap(kEditRename.x, kEditRename.y);
+  tapButton(r, 2);
   for (int i = 0; i < 5; ++i) r.press(kDel);
   r.press(kShift);
   r.type("personal");
-  r.tap(kNameOk.x, kNameOk.y);
+  tapButton(r, 0);
   CHECK(over(r, "category_question"));
   CHECK(logged("ui: alert open name=category_merge from=3 to=1"));
   renderBoth(r.app, r.t, "categories-merge");
   // Cancel: nothing changed.
-  r.tap(kAskCancel.x, kAskCancel.y);
+  tapButton(r, 1);
   CHECK(over(r, "edit_categories") && l.findName("Trips"));
-  r.tap(kEditRename.x, kEditRename.y);
+  tapButton(r, 2);
   for (int i = 0; i < 5; ++i) r.press(kDel);
   r.press(kShift);
   r.type("personal");
-  r.tap(kNameOk.x, kNameOk.y);
-  CHECK(r.tap(kAskAction.x, kAskAction.y) == Refresh::Fast);
+  tapButton(r, 0);
+  CHECK(tapButton(r, 0) == Refresh::Fast);
   CHECK(logged("ui: category moved app=memos from=3 to=1 records=1 stored=1"));
   CHECK(!l.findName("Trips") && memoCategory(st, 3) == 1);
 
   // Delete…: asks with the count, then the memos go to Unfiled.
-  CHECK(r.tap(editLine(1).x, editLine(1).y) == Refresh::Fast);  // Work
-  CHECK(r.tap(kEditDelete.x, kEditDelete.y) == Refresh::Fast);
+  CHECK(tapRow(r, 1) == Refresh::Fast);  // Work
+  CHECK(tapButton(r, 3) == Refresh::Fast);
   CHECK(over(r, "category_question"));
   renderBoth(r.app, r.t, "categories-delete");
-  CHECK(r.tap(kAskAction.x, kAskAction.y) == Refresh::Fast);
+  CHECK(tapButton(r, 0) == Refresh::Fast);
   CHECK(logged("ui: category moved app=memos from=2 to=0 records=2 stored=1"));
   CHECK(memoCategory(st, 1) == store::kUnfiled && memoCategory(st, 2) == store::kUnfiled && l.count() == 1);
   // A category with none asks too, saying so.
-  r.tap(kEditDelete.x, kEditDelete.y);
+  tapButton(r, 3);
   CHECK(over(r, "category_question"));
-  r.tap(kAskCancel.x, kAskCancel.y);
+  tapButton(r, 1);
 
   // The limit: New at 15 says why; New is not greyed.
   bool stored;
   for (int i = l.count(); i < store::kMaxCategories; ++i)
     r.app.categories().add(kCatMemos, "Cat " + std::to_string(i), stored);
   CHECK(l.full());
-  CHECK(r.tap(kEditNew.x, kEditNew.y) == Refresh::Fast);
+  CHECK(tapButton(r, 1) == Refresh::Fast);
   CHECK(over(r, "category_question") && logged("ui: alert open name=category_limit"));
   renderBoth(r.app, r.t, "categories-limit");
-  r.tap(kAskAction.x, kAskAction.y);  // OK
+  tapButton(r, 0);  // OK
   CHECK(over(r, "edit_categories"));
   // Fifteen lines: Down pages the list.
   // Personal, chosen, is last: in view at the foot. Up pages back.
   CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast && logged("ui: categories page top=1"));
   renderBoth(r.app, r.t, "categories-edit-full");
-  CHECK(r.tap(kEditOk.x, kEditOk.y) != Refresh::None);
+  CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(r.at("screen=memos page=1/1 overlay=none"));
   // All of it kept: a restart reads it back.
   store::Collection again("categories", &st.files, categoriesEnv());
@@ -297,30 +297,30 @@ void test_categories_memo_own() {
   CHECK(tapLowerLeft(r, 1) == Refresh::Fast);
   CHECK(r.at("screen=memo:1/1 page=1/1 overlay=memo_details"));
   renderBoth(r.app, r.t, "categories-memo-details");
-  CHECK(r.tap(kMemoDetailsCategory.x, kMemoDetailsCategory.y) == Refresh::Fast);
+  CHECK(tapRow(r, 0) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=details_category"));
   renderBoth(r.app, r.t, "categories-memo-details-list");
   const Point toWork = popupItemAt(8 + 176 + 48, 448 + 96, kPickerOwn, 4, 0, {480, 720}, 1);
   CHECK(r.tap(toWork.x, toWork.y) == Refresh::Fast);
   CHECK(r.at("screen=memo:1/1 page=1/1 overlay=memo_details"));
   // Cancel drops it.
-  r.tap(kMemoDetailsCancel.x, kMemoDetailsCancel.y);
+  tapButton(r, 1);
   CHECK(memoCategory(st, 5) == 1);
   tapLowerLeft(r, 1);
-  r.tap(kMemoDetailsCategory.x, kMemoDetailsCategory.y);
+  tapRow(r, 0);
   r.tap(toWork.x, toWork.y);
-  CHECK(r.tap(kMemoDetailsOk.x, kMemoDetailsOk.y) != Refresh::None);
+  CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(logged("ui: dialog ok name=memo_details id=00000005 changed=1"));
   CHECK(memoCategory(st, 5) == 2);
   // Numbered in its new category now: Work holds memos 1 and 5.
   CHECK(r.at("screen=memo:2/2"));
   // Delete… asks; Cancel goes back to Details.
   tapLowerLeft(r, 1);
-  CHECK(r.tap(kMemoDetailsDelete.x, kMemoDetailsDelete.y) == Refresh::Fast);
+  CHECK(tapButton(r, 2) == Refresh::Fast);
   CHECK(r.at("screen=memo:2/2 page=1/1 overlay=confirm_delete"));
   r.tap(273, 502);  // Cancel
   CHECK(r.at("screen=memo:2/2 page=1/1 overlay=memo_details"));
-  r.tap(kMemoDetailsCancel.x, kMemoDetailsCancel.y);
+  tapButton(r, 1);
   // Done: the list still shows Personal, now empty.
   tapLowerLeft(r, 0);
   CHECK(r.at("screen=memos page=1/1 overlay=none category=\"Personal\""));
@@ -330,11 +330,11 @@ void test_categories_memo_own() {
   r.tap(all.x, all.y);
   r.tap(200, kMemoRowY(0));
   tapLowerLeft(r, 1);
-  r.tap(kMemoDetailsCategory.x, kMemoDetailsCategory.y);
+  tapRow(r, 0);
   const Point edit = popupItemAt(8 + 176 + 48, 448 + 96, kPickerOwn, 4, 1, {480, 720}, 3);
   r.tap(edit.x, edit.y);
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=edit_categories"));
-  r.tap(kEditOk.x, kEditOk.y);
+  tapButton(r, 0);
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=memo_details"));
 }
 
@@ -378,13 +378,13 @@ void test_categories_tasks() {
   tapLowerLeft(r, 1);
   CHECK(over(r, "task_details"));
   renderBoth(r.app, r.t, "categories-task-details");
-  CHECK(r.tap(kDetailsCategory.x, kDetailsCategory.y) == Refresh::Fast);
+  CHECK(tapRow(r, 1) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=details_category"));
   renderBoth(r.app, r.t, "categories-task-details-list");
   const Point personal = popupItemAt(8 + 176 + 48, kDetailsTop + 220, kPickerOwn, 4, 1, {480, 720}, 0);
   CHECK(r.tap(personal.x, personal.y) == Refresh::Fast);
   CHECK(over(r, "task_details"));
-  r.tap(kDetailsOk.x, kDetailsOk.y);
+  tapButton(r, 0);
   char okLine[80];
   std::snprintf(okLine, sizeof(okLine), "ui: dialog ok name=task_details id=%08lx changed=1",
                 static_cast<unsigned long>(made.id));
@@ -409,13 +409,13 @@ void test_categories_tasks() {
   const Point edit = pickerItem("Work", kPickerAll, 5, 2, 4);
   r.tap(edit.x, edit.y);
   CHECK(r.at("screen=tasks page=1/1 overlay=edit_categories category=\"Work\""));
-  r.tap(editLine(1).x, editLine(1).y);
-  r.tap(kEditDelete.x, kEditDelete.y);
+  tapRow(r, 1);
+  tapButton(r, 3);
   CHECK(logged("ui: alert open name=category_delete from=2"));
-  r.tap(kAskAction.x, kAskAction.y);
+  tapButton(r, 0);
   CHECK(logged("ui: category moved app=tasks from=2 to=0 records=2 stored=1"));
   CHECK(storedTask(st, ids[9]).category == store::kUnfiled);
-  r.tap(kEditOk.x, kEditOk.y);
+  tapButton(r, 0);
   CHECK(r.at("screen=tasks page=1/") && over(r, "none category=\"Unfiled\""));
 }
 
@@ -436,14 +436,13 @@ void test_categories_turned() {
   CHECK(r.where().find("overlay=edit_categories") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-edit");
   // New: the strip opens beside it, the dialog centered in what is left.
-  const int editH = 168 + 6 * 50, editTop = (480 - editH) / 2;
-  tapSeen(r, 128 + 24 + 110 + 51, editTop + editH - 72 + 28);
+  tapButton(r, 1);  // New
   CHECK(r.where().find("overlay=name_category") != std::string::npos && r.where().find("kb=") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-name");
   // Cancel (the dialog 232 px tall, centered beside the strip), then OK.
-  tapSeen(r, 2 + 156 + 70, (480 - 232) / 2 + 232 - 72 + 28);
+  tapButton(r, 1);
   CHECK(r.where().find("overlay=edit_categories") != std::string::npos && r.where().find(" kb=") == std::string::npos);
-  tapSeen(r, 128 + 24 + 51, editTop + editH - 72 + 28);
+  tapButton(r, 0);  // OK
   CHECK(r.where().find("overlay=none") != std::string::npos);
   // Show Categories turned: the column costs little of the 720 px.
   AppPrefs prefs = r.app.appPrefs();
@@ -466,7 +465,10 @@ void test_categories_turned() {
   CHECK(chrome::popupItemHeight(18, {720, 480}) == 48 && chrome::popupColumnRows(18, {720, 480}, 48) == 9);
   const Rect box = chrome::popupRect(textX - 24, 11 - 21, items.data(), 18, {720, 480}, 48);
   CHECK(box.y >= 4 && box.bottom() <= 480 - 8 && box.right() <= 720 - 8);
-  CHECK(tapSeen(r, box.x + box.w * 3 / 4, box.y + 6 + 48 * 8 + 24) != Refresh::None);  // Edit Categories…
+  {
+    const Point last = r.app.screenPoint(r.app.popupItemRect(17));
+    CHECK(tapSeen(r, last.x, last.y) != Refresh::None);  // Edit Categories…
+  }
   CHECK(r.where().find("overlay=edit_categories") != std::string::npos);
 }
 
@@ -497,20 +499,19 @@ void test_categories_turned_memos() {
   const Point edit = popupItemAt(textXWork, 11, kPickerAll, 5, 2, {720, 480}, 4);
   tapSeen(r, edit.x, edit.y);
   CHECK(r.where().find("overlay=edit_categories") != std::string::npos);
-  const int buttonY = 6 + 468 - 72 + 28;
-  tapSeen(r, 128 + 16 + 330 + 51, buttonY);  // Delete…, on Work
+  tapButton(r, 3);  // Delete…, on Work
   CHECK(r.where().find("overlay=category_question") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-delete");
   // 296 px tall, centered: Cancel.
-  tapSeen(r, 128 + 16 + 156 + 70, (480 - 296) / 2 + 296 - 72 + 28);
+  tapButton(r, 1);
   CHECK(r.where().find("overlay=edit_categories") != std::string::npos);
   bool stored;
   for (int i = 2; i < store::kMaxCategories; ++i) r.app.categories().add(kCatMemos, "Cat " + std::to_string(i), stored);
-  tapSeen(r, 128 + 16 + 110 + 51, buttonY);  // New
+  tapButton(r, 1);  // New
   CHECK(r.where().find("overlay=category_question") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-limit");
-  tapSeen(r, 128 + 16 + 70, (480 - 296) / 2 + 296 - 72 + 28);  // OK
-  tapSeen(r, 128 + 16 + 51, buttonY);  // OK
+  tapButton(r, 0);  // OK
+  tapButton(r, 0);  // OK
   CHECK(r.where().find("overlay=none") != std::string::npos);
   // Memo Details, from a memo of Work's.
   tapSeen(r, 200, listRowY(0));

@@ -187,22 +187,27 @@ Refresh App::openWifiDialog(WifiDialog d, const std::string& network) {
   return Refresh::Fast;
 }
 
+// Laid out for the default font's line (chrome::DialogBox), as the
+// category name dialog is: its buttons 16 px above its foot.
 Rect App::wifiDialogRect() const {
   const Size a = area();
-  const int x = (a.w - kWifiDialogW) / 2;
-  if (turned(orientation())) return {x, std::max(4, (a.h - kWifiDialogH) / 2), kWifiDialogW, kWifiDialogH};
+  const LineLayout l = layout();
+  const int w = l.px(kWifiDialogW), h = l.dialogH(kWifiDialogH, 16);
+  const int x = (a.w - w) / 2;
+  if (turned(orientation())) return {x, std::max(4, (a.h - h) / 2), w, h};
   const int bottom = kbBelow() ? kbRuleY() - 8 : kWifiDialogBottom;
-  return {x, std::max(4, bottom - kWifiDialogH), kWifiDialogW, kWifiDialogH};
+  return {x, std::max(4, bottom - h), w, h};
 }
 
 Rect App::wifiDialogField() const {
-  const Rect r = wifiDialogRect();
-  return {r.x + 16, r.y + kWifiDialogFieldTop, r.w - 32, 56};
+  const chrome::DialogBox d = {wifiDialogRect(), layout()};
+  return {d.x(16), d.y(kWifiDialogFieldTop), d.r.w - 2 * d.type.px(16), d.type.tapH(56)};
 }
 
 Rect App::wifiDialogButton(int i) const {
-  const Rect r = wifiDialogRect();
-  return i == 0 ? Rect{r.x + 16, r.bottom() - 72, 124, 56} : Rect{r.x + 156, r.bottom() - 72, 140, 56};
+  static constexpr int kW[2] = {124, 140};
+  const char* const labels[2] = {wifiDialog_ == WifiDialog::Password ? "Join" : "Next", "Cancel"};
+  return chrome::DialogBox{wifiDialogRect(), layout()}.button(kW, labels, i, 16, 16);
 }
 
 Refresh App::tapWifiDialog(int x, int y) {
@@ -292,10 +297,11 @@ Refresh App::closeWifiDialog() {
 void App::drawWifiDialog(Surface& s) const {
   const Rect r = wifiDialogRect();
   const bool password = wifiDialog_ == WifiDialog::Password;
-  chrome::dialogFrame(s, r, password ? "Password" : "Other Network");
+  const chrome::DialogBox d = {r, layout()};
+  chrome::dialogFrame(s, r, password ? "Password" : "Other Network", d.type);
   const std::string label = password ? "For " + wifiFor_ : std::string("The network's name:");
-  s.text(fonts::kStandard, r.x + 16, r.y + kWifiDialogLabelTop, fitted(fonts::kStandard, label, r.w - 32).c_str(),
-         kBlack);
+  s.text(fonts::kStandard, d.x(16), d.y(kWifiDialogLabelTop),
+         fitted(fonts::kStandard, label, r.w - 2 * d.type.px(16)).c_str(), kBlack);
   const Rect f = wifiDialogField();
   s.strokeRoundRect(f.x, f.y, f.w, f.h, Corners::all(6), 3, s.gray() ? kDark : kBlack);
   // Shown as typed: on a keyboard on glass, a password typed blind is a
@@ -304,8 +310,8 @@ void App::drawWifiDialog(Surface& s) const {
   const int top = f.y + (f.h - fonts::kStandard.lineHeight) / 2;
   const int end = s.text(fonts::kStandard, f.x + 16, top, shown.c_str(), kBlack);
   s.fill({end + 2, top + 2, 2, fonts::kStandard.lineHeight - 4}, kBlack);
-  chrome::commandButton(s, wifiDialogButton(0), password ? "Join" : "Next", true);
-  chrome::commandButton(s, wifiDialogButton(1), "Cancel", false);
+  chrome::commandButton(s, wifiDialogButton(0), password ? "Join" : "Next", true, d.type);
+  chrome::commandButton(s, wifiDialogButton(1), "Cancel", false, d.type);
 }
 
 }  // namespace ui

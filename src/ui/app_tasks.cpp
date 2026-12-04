@@ -644,40 +644,47 @@ Refresh App::openTaskDetails(uint32_t id) {
   return Refresh::Fast;
 }
 
+// Laid out for Tasks' line (chrome::DialogBox): Classic's places scaled.
 Rect App::taskDetailsRect() const {
-  const int x = (area().w - kDetailsW) / 2;
-  if (turned(orientation())) return {x, std::max(4, (area().h - kDetailsH) / 2), kDetailsW, kDetailsH};
+  const LineLayout l = layout();
+  const int w = l.px(kDetailsW), h = l.dialogH(kDetailsH);
+  const int x = (area().w - w) / 2;
+  if (turned(orientation())) return {x, std::max(4, (area().h - h) / 2), w, h};
   const int bottom = kbBelow() ? kbRuleY() - 8 : kDialog.bottom();
-  return {x, std::max(4, bottom - kDetailsH), kDetailsW, kDetailsH};
+  return {x, std::max(4, bottom - h), w, h};
 }
 
+// Each priority's box: 52 px square at Classic's line, at least as tall as
+// the touch floor, its middle where Classic's is.
 Rect App::taskDetailsPriority(int p) const {
-  const Rect r = taskDetailsRect();
-  return {r.x + kDetailsLabelRight + 16 + p * kDetailsBoxW, r.y + kDetailsPriorityTop - 12, kDetailsBoxW, 52};
+  const chrome::DialogBox d = {taskDetailsRect(), layout()};
+  const LineLayout& l = d.type;
+  return {d.x(kDetailsLabelRight + 16) + p * l.px(kDetailsBoxW), d.y(kDetailsPriorityTop - 12) - l.tapPad(52),
+          l.px(kDetailsBoxW), l.tapH(52)};
 }
 
 Rect App::taskDetailsDue() const {
-  const Rect r = taskDetailsRect();
+  const chrome::DialogBox d = {taskDetailsRect(), layout()};
   const char* value = detailsDraft_.due == kNoDate ? "No date" : "00 Mmm 00";
-  return chrome::pickerRowRect(r.x + kDetailsLabelRight, r.y + kDetailsDueTop, value);
+  return chrome::pickerRowRect(d.x(kDetailsLabelRight), d.y(kDetailsDueTop), value, d.type);
 }
 
 Rect App::taskDetailsCategory() const {
-  const Rect r = taskDetailsRect();
+  const chrome::DialogBox d = {taskDetailsRect(), layout()};
   const std::string value = cats_.list(kCatTasks).nameOf(detailsDraft_.category);
-  return chrome::pickerRowRect(r.x + kDetailsLabelRight, r.y + kDetailsCategoryTop, value.c_str());
+  return chrome::pickerRowRect(d.x(kDetailsLabelRight), d.y(kDetailsCategoryTop), value.c_str(), d.type);
 }
 
 Rect App::taskDetailsNote() const {
-  const Rect r = taskDetailsRect();
-  const int x = r.x + kDetailsLabelRight + 12;
-  return {x, r.y + kDetailsNoteTop - 12, r.right() - 16 - x, 56};
+  const chrome::DialogBox d = {taskDetailsRect(), layout()};
+  const int x = d.x(kDetailsLabelRight + 12);
+  return chrome::fieldRect(x, d.y(kDetailsNoteTop), d.r.right() - d.type.px(16) - x, d.type);
 }
 
 Rect App::taskDetailsButton(int i) const {
-  const Rect r = taskDetailsRect();
-  static const int kX[3] = {16, 156, 312}, kW[3] = {124, 140, 136};
-  return {r.x + kX[i], r.bottom() - 80, kW[i], 56};
+  static constexpr int kW[3] = {124, 140, 136};
+  static constexpr const char* kLabels[3] = {"OK", "Cancel", "Delete…"};
+  return chrome::DialogBox{taskDetailsRect(), layout()}.button(kW, kLabels, i);
 }
 
 Refresh App::tapTaskDetails(int x, int y) {
@@ -690,14 +697,14 @@ Refresh App::tapTaskDetails(int x, int y) {
   if (taskDetailsDue().contains(x, y)) {
     taskPopupId_ = detailsDraft_.id;
     popupInDetails_ = true;
-    const Rect r = taskDetailsRect();
-    return openPopup(PopupKind::TaskDue, 0, {r.x + kDetailsLabelRight + 48, r.y + kDetailsDueTop, 0, 0});
+    const chrome::DialogBox d = {taskDetailsRect(), layout()};
+    return openPopup(PopupKind::TaskDue, 0, {d.x(kDetailsLabelRight) + 48, d.y(kDetailsDueTop), 0, 0});
   }
   if (taskDetailsCategory().contains(x, y)) {
     // The task's own choices: the categories, Unfiled, Edit Categories….
     popupInDetails_ = false;
-    const Rect r = taskDetailsRect();
-    return openPopup(PopupKind::DetailsCategory, 0, {r.x + kDetailsLabelRight + 48, r.y + kDetailsCategoryTop, 0, 0});
+    const chrome::DialogBox d = {taskDetailsRect(), layout()};
+    return openPopup(PopupKind::DetailsCategory, 0, {d.x(kDetailsLabelRight) + 48, d.y(kDetailsCategoryTop), 0, 0});
   }
   Task stored;
   const bool exists = tasks_.find(detailsDraft_.id, stored);
@@ -735,10 +742,11 @@ Refresh App::tapTaskDetails(int x, int y) {
 }
 
 void App::drawTaskDetails(Surface& s) const {
-  const Rect r = taskDetailsRect();
-  chrome::dialogFrame(s, r, "Task Details");
-  const int labelRight = r.x + kDetailsLabelRight;
-  s.textRight(fonts::kBold, labelRight, r.y + kDetailsPriorityTop, "Priority:", kBlack);
+  const chrome::DialogBox d = {taskDetailsRect(), layout()};
+  const LineLayout& l = d.type;
+  chrome::dialogFrame(s, d.r, "Task Details", l);
+  const int labelRight = d.x(kDetailsLabelRight);
+  s.textRight(fonts::kBold, labelRight, d.y(kDetailsPriorityTop), "Priority:", kBlack);
   for (int p = 0; p < kTaskPriorities; ++p) {
     const Rect b = taskDetailsPriority(p);
     const bool sel = detailsDraft_.priority == p + 1;
@@ -752,16 +760,16 @@ void App::drawTaskDetails(Surface& s) const {
   }
   char due[24] = "No date";
   if (detailsDraft_.due != kNoDate) formatDate(fromSeconds(static_cast<int64_t>(detailsDraft_.due) * 86400), due, sizeof(due));
-  chrome::pickerRow(s, labelRight, r.y + kDetailsDueTop, "Due date:", due);
-  chrome::pickerRow(s, labelRight, r.y + kDetailsCategoryTop, "Category:",
-                    cats_.list(kCatTasks).nameOf(detailsDraft_.category).c_str());
+  chrome::pickerRow(s, labelRight, d.y(kDetailsDueTop), "Due date:", due, l);
+  chrome::pickerRow(s, labelRight, d.y(kDetailsCategoryTop), "Category:",
+                    cats_.list(kCatTasks).nameOf(detailsDraft_.category).c_str(), l);
   const Rect note = taskDetailsNote();
   const std::string first = detailsDraft_.note.substr(0, detailsDraft_.note.find('\n'));
-  chrome::fieldRow(s, labelRight, r.y + kDetailsNoteTop, "Note:", note,
+  chrome::fieldRow(s, labelRight, d.y(kDetailsNoteTop), "Note:", note,
                    fitLine(fonts::kStandard, first, note.w - 28).c_str());
-  chrome::commandButton(s, taskDetailsButton(0), "OK", true);
-  chrome::commandButton(s, taskDetailsButton(1), "Cancel", false);
-  chrome::commandButton(s, taskDetailsButton(2), "Delete…", false);
+  chrome::commandButton(s, taskDetailsButton(0), "OK", true, l);
+  chrome::commandButton(s, taskDetailsButton(1), "Cancel", false, l);
+  chrome::commandButton(s, taskDetailsButton(2), "Delete…", false, l);
 }
 
 // --- The note -------------------------------------------------------------------------

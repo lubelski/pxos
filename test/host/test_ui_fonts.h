@@ -419,7 +419,7 @@ void test_fonts_drafts() {
   // The test card, from Options.
   r.tap(kBarMenu, kBarY);
   CHECK(logged("ui: menu open title=Options"));
-  CHECK(r.tap(150, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(tapMenu(r, 0) == Refresh::Fast);
   CHECK(logged("ui: menu item=\"Test Card\""));
   CHECK(logged("ui: fonts view=card page=1/1 why=menu"));
   CHECK(r.at("screen=fonts:card page=1/1 overlay=none"));
