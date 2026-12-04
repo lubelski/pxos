@@ -1,0 +1,70 @@
+// Layout that follows a font's line (docs/layout.md). Each font of the
+// collection has a line for layout (fonts::Family::layoutLine, its own line
+// height to start with): Classic, Thin and Block 33 px, Compact 22. The
+// screens that follow it (Memos, Tasks, Preferences and the launcher) take
+// their sizes from it through LineLayout, in the font they draw in: an
+// app's own Font, or the default font where the app has none.
+//
+// The rules, all here:
+//   - A size is Classic's, scaled by the line: px(c) is c * line / 33,
+//     rounded. Classic's sizes are the design, so at a 33 px line every size
+//     is what it was before the line set it.
+//   - Anything tapped keeps kTouchMin, whatever the font: tapH(c) is px(c)
+//     raised to the floor, and what the floor adds is shared above and below
+//     what the row holds (tapPad(c)), so the row's text stays in its middle.
+//   - The title row: its tapped band (52 px at Classic) and its 4 px rule.
+//   - A place under the title row keeps Classic's distance from it, scaled:
+//     below(y).
+//   - A list's rows start at listTop(), each rowH() tall; prose lines are
+//     pitch() apart.
+// Pure C++.
+#pragma once
+
+namespace ui {
+
+// The least height of anything tapped: a row, a picker, a field. There is no
+// stylus, and today's rows were 56 px (about 6.5 mm at 219 ppi); 44 px is
+// about 5.1 mm.
+inline constexpr int kTouchMin = 44;
+
+// Classic's line: the line every size in the code was drawn for.
+inline constexpr int kClassicLine = 33;
+
+struct LineLayout {
+  int line = kClassicLine;  // the font's line, for layout
+
+  // Classic's size `c` at this line, rounded.
+  constexpr int px(int c) const { return (c * line + kClassicLine / 2) / kClassicLine; }
+  // A tapped height: Classic's `c` at this line, at least kTouchMin.
+  constexpr int tapH(int c) const { return px(c) > kTouchMin ? px(c) : kTouchMin; }
+  // What the touch floor adds above a tapped row's contents.
+  constexpr int tapPad(int c) const { return (tapH(c) - px(c)) / 2; }
+
+  // The title row: a tapped band (the tab opens the menus, the picker its
+  // list) and the 4 px rule under it. 56 at Classic.
+  constexpr int titleBandH() const { return tapH(52); }
+  constexpr int titleH() const { return titleBandH() + 4; }
+  // The title's text top, 11 px down at Classic.
+  constexpr int titleTextTop() const { return px(11) + tapPad(52); }
+  // The band's middle, for what sits on it (the battery, the chevron).
+  constexpr int titleMid() const { return titleBandH() / 2 + 2; }
+
+  // A place under the title row: Classic's `y` (from the area's top), its
+  // distance from the title row scaled.
+  constexpr int below(int y) const { return titleH() + px(y - 56); }
+
+  // A list's first row (64 at Classic), and its rows (62).
+  constexpr int listTop() const { return below(64); }
+  constexpr int rowH() const { return tapH(62); }
+  // A row's text: a pixel above its middle.
+  constexpr int rowTextTop() const { return (rowH() - line) / 2 - 1; }
+
+  // Prose (a memo's text, a task's note): lines pitch() apart (52 at
+  // Classic), each on a dotted rule ruleBelow() under its top.
+  constexpr int pitch() const { return px(52); }
+  constexpr int ruleBelow() const { return px(38); }
+};
+
+inline constexpr LineLayout kClassicLayout = {};
+
+}  // namespace ui
