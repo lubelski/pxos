@@ -30,7 +30,7 @@ int fontsStyleTextX() {
     widest = std::max(widest, Surface::textWidth(fonts::kStandard, fonts::shownFamilyName(i)));
   return 16 + 29 + widest + 24 + 29;
 }
-const char* const kFontsStyles[6] = {"Standard", "Bold", "Large", "Large Bold", "Digits Medium", "Digits Large"};
+const char* const kFontsStyles[4] = {"Standard", "Bold", "Digits Medium", "Digits Large"};
 
 // The grid upright: cells the widest glyph and 14 px across, spread over
 // the 428 px from x 16, and the line and 12 px down, from y 120 to 10 px
@@ -58,7 +58,7 @@ void openFontsApp(Rig& r) {
 void chooseFontsStyle(Rig& r, int now, int style) {
   CHECK(r.tap(fontsStyleTextX() + 10, kFontsPickerTop + 15) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=font_style"));
-  const Point p = popupItemAt(fontsStyleTextX(), kFontsPickerTop, kFontsStyles, 6, now, {480, 720}, style);
+  const Point p = popupItemAt(fontsStyleTextX(), kFontsPickerTop, kFontsStyles, 4, now, {480, 720}, style);
   r.tap(p.x, p.y);
   CHECK(r.at("screen=fonts:") && r.where().find("overlay=none") != std::string::npos);
 }
@@ -90,6 +90,42 @@ bool fontsDiffer(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b, c
   return false;
 }
 
+// Where Fonts was left, as a build before 2026-12-03 stored it (as-fonts
+// version 1, whose styles were Standard, Bold, Large, Large Bold, Digits
+// Medium and Digits Large): Large loads as Standard, Large Bold as Bold,
+// and the digits as the digits.
+void test_fonts_state_from_large() {
+  const AppPrefsSpec* const specs[] = {&kFontsState};
+  const uint32_t want[6] = {0, 1, 0, 1, 2, 3};
+  for (uint32_t old = 0; old < 6; ++old) {
+    AppPrefs p(specs, 1);
+    CHECK(p.set(0, 1, old) || old == 0);
+    std::vector<uint8_t> rec;
+    p.encode(0, rec);
+    CHECK(rec[4] == 2);
+    rec[4] = 1;
+    rec.resize(rec.size() - 4);
+    ui::putU32(rec, ui::crc32(rec.data(), rec.size()));
+    AppPrefs back(specs, 1);
+    CHECK(back.decode(0, rec.data(), rec.size()) == AppPrefsLoad::Loaded);
+    CHECK(back.get(0, 1) == want[old]);
+  }
+  // Opened with a version 1 record of Large Bold: Classic Bold.
+  Rig r;
+  AppPrefs ap = r.app.appPrefs();
+  const int at = ap.find("fonts", AppPrefsKind::Unsaved);
+  std::vector<uint8_t> rec;
+  ap.set(at, 1, 3);
+  ap.encode(at, rec);
+  rec[4] = 1;
+  rec.resize(rec.size() - 4);
+  ui::putU32(rec, ui::crc32(rec.data(), rec.size()));
+  CHECK(ap.decode(at, rec.data(), rec.size()) == AppPrefsLoad::Loaded);
+  r.app.setAppPrefs(ap);
+  openFontsApp(r);
+  CHECK(logged("ui: app state load app=fonts font=\"Classic Bold\""));
+}
+
 // Each font's cap height and x-height, as the glyph view reads them off
 // its H (or 0) and x, are the metrics docs/fonts.md gives.
 void test_fonts_metrics() {
@@ -98,9 +134,8 @@ void test_fonts_metrics() {
     int caps, x;
   };
   const Want want[] = {
-      {&fonts::classic::kStandard, 21, 15}, {&fonts::classic::kLargeBold, 27, 21}, {&fonts::thin::kBold, 21, 15},
-      {&fonts::thin::kLarge, 27, 21},       {&fonts::compact::kStandard, 14, 10},  {&fonts::compact::kLarge, 20, 14},
-      {&fonts::kDigitsMedium, 36, 27},      {&fonts::kDigitsLarge, 87, -1},
+      {&fonts::classic::kStandard, 21, 15}, {&fonts::thin::kBold, 21, 15},     {&fonts::compact::kStandard, 14, 10},
+      {&fonts::block::kStandard, 21, 16},   {&fonts::kDigitsMedium, 36, 27}, {&fonts::kDigitsLarge, 87, -1},
   };
   for (const Want& w : want) {
     const Glyph* h = findGlyph(*w.f, 'H') ? findGlyph(*w.f, 'H') : findGlyph(*w.f, '0');
@@ -178,7 +213,7 @@ void test_fonts_app() {
   CHECK(r.tap(fontsStyleTextX() + 10, kFontsPickerTop + 15) == Refresh::Fast);
   renderBoth(r.app, r.t, "fonts-style-picker");
   r.tap(240, 600);
-  chooseFontsStyle(r, 0, 5);
+  chooseFontsStyle(r, 0, 3);
   CHECK(logged("ui: fonts font=\"Digits Large\" why=picker"));
   CHECK(r.at("screen=fonts:characters page=1/2 overlay=none"));
   renderBoth(r.app, r.t, "fonts-digits-large");
@@ -194,14 +229,14 @@ void test_fonts_app() {
   CHECK(r.tap(samples.x, samples.y) == Refresh::Fast);
   CHECK(r.at("screen=fonts:samples page=1/2 overlay=none"));
   renderBoth(r.app, r.t, "fonts-samples-digits-large");
-  chooseFontsStyle(r, 5, 0);
+  chooseFontsStyle(r, 3, 0);
   CHECK(r.at("screen=fonts:samples page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "fonts-samples");
   chooseFontsFamily(r, 2, 0);
-  chooseFontsStyle(r, 0, 3);
-  CHECK(logged("ui: fonts font=\"Classic Large Bold\" why=picker"));
-  renderBoth(r.app, r.t, "fonts-samples-classic-large-bold");
-  // Sizes: the family's four styles and the two digit sets, each with its
+  chooseFontsStyle(r, 0, 1);
+  CHECK(logged("ui: fonts font=\"Classic Bold\" why=picker"));
+  renderBoth(r.app, r.t, "fonts-samples-classic-bold");
+  // Sizes: the family's two styles and the two digit sets, each with its
   // line's height; a row chooses its style.
   CHECK(r.tap(sizes.x, sizes.y) == Refresh::Fast);
   CHECK(r.at("screen=fonts:sizes page=1/1 overlay=none"));
@@ -320,7 +355,7 @@ void test_fonts_drafts() {
   // Every draft has the basic set and the empty box, in code order.
   for (int i = kFontFamilyCount; i < fonts::kShownFamilyCount; ++i) {
     const fonts::Family& fam = fonts::shownFamily(i);
-    CHECK(fam.standard && !fam.bold && !fam.large && !fam.largeBold);
+    CHECK(fam.standard && !fam.bold);
     const Font& f = *fam.standard;
     CHECK(f.count == 84 && f.fallback && f.fallback->codepoint == 0xFFFD);
     for (int k = 1; k < f.count; ++k) CHECK(f.glyphs[k - 1].codepoint < f.glyphs[k].codepoint);
@@ -342,8 +377,7 @@ void test_fonts_drafts() {
   chooseFontsStyle(r, 0, 1);
   chooseFontsFamily(r, 0, 3);
   CHECK(logged("ui: fonts font=\"Block Bold\" why=picker"));
-  // Nouveau: a draft, its grid of 84 on one page.
-  chooseFontsStyle(r, 1, 3);
+  // Nouveau: a draft, its grid of 84 on one page, in Standard.
   chooseFontsFamily(r, 3, 4);
   CHECK(logged("ui: fonts font=\"Nouveau (draft) Standard\" why=picker"));
   CHECK(r.at("screen=fonts:characters page=1/1 overlay=none"));
@@ -353,7 +387,7 @@ void test_fonts_drafts() {
   renderBoth(r.app, r.t, "fonts-style-picker-draft");
   {
     // One item: a tap where a second would be closes the list, unchanged.
-    const Point second = popupItemAt(fontsStyleTextX(), kFontsPickerTop, kFontsStyles, 6, 0, {480, 720}, 1);
+    const Point second = popupItemAt(fontsStyleTextX(), kFontsPickerTop, kFontsStyles, 4, 0, {480, 720}, 1);
     logLines.clear();
     r.tap(second.x, second.y);
     CHECK(!logged("ui: fonts font="));

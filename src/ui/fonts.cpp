@@ -5,16 +5,14 @@ namespace ui::fonts {
 namespace {
 
 const Family kFamilies[kFontFamilyCount] = {
-    {&classic::kStandard, &classic::kBold, &classic::kLarge, &classic::kLargeBold},
-    {&thin::kStandard, &thin::kBold, &thin::kLarge, &thin::kLargeBold},
-    {&compact::kStandard, &compact::kBold, &compact::kLarge, &compact::kLargeBold},
-    // Block has no Large styles of its own: the interface's few large texts
-    // draw in Classic's until the interface stops using Large.
-    {&block::kStandard, &block::kBold, &classic::kLarge, &classic::kLargeBold},
+    {&classic::kStandard, &classic::kBold},
+    {&thin::kStandard, &thin::kBold},
+    {&compact::kStandard, &compact::kBold},
+    {&block::kStandard, &block::kBold},
 };
 
 const Family kDrafts[kDraftFamilyCount] = {
-    {&drafts::kNouveau, nullptr, nullptr, nullptr},
+    {&drafts::kNouveau, nullptr},
 };
 constexpr const char* kShownNames[kShownFamilyCount] = {"Classic", "Thin", "Compact", "Block", "Nouveau (draft)"};
 
@@ -36,8 +34,6 @@ FontFamily appFont(uint32_t choice, FontFamily defaultFont) {
 // good before any other code runs.
 Font kStandard = classic::kStandard;
 Font kBold = classic::kBold;
-Font kLarge = classic::kLarge;
-Font kLargeBold = classic::kLargeBold;
 
 const Family& family(FontFamily f) {
   const int i = static_cast<int>(f);
@@ -57,8 +53,6 @@ void useFamily(FontFamily f) {
   const Family& fam = family(f);
   kStandard = *fam.standard;
   kBold = *fam.bold;
-  kLarge = *fam.large;
-  kLargeBold = *fam.largeBold;
   inUse = static_cast<int>(f) < kFontFamilyCount ? f : FontFamily::Classic;
 }
 

@@ -19,6 +19,7 @@
 #include "../../src/store/collection.h"
 #include "../../src/store/files.h"
 #include "../../src/ui/app.h"
+#include "../../src/ui/app_layout.h"
 #include "../../src/ui/text_fit.h"
 #include "../../src/ui/fonts.h"
 #include "fake_card.h"
@@ -1747,7 +1748,7 @@ void test_prefs_text() {
   CHECK(logged((std::string("ui: default font font=") + fontFamilyName(other) + " why=preferences").c_str()));
   CHECK(r.app.settings().fontFamily == other && fonts::familyInUse() == other);
   CHECK(fonts::kStandard.glyphs == fonts::family(other).standard->glyphs);
-  CHECK(fonts::kLargeBold.glyphs == fonts::family(other).largeBold->glyphs);
+  CHECK(fonts::kBold.glyphs == fonts::family(other).bold->glyphs);
   CHECK(r.app.takeSettingsChanged());
   Screen after;
   Surface safter = after.surface(RenderMode::Mono);
@@ -1808,8 +1809,7 @@ struct NamedFont {
 };
 std::vector<NamedFont> familyFonts(FontFamily fam) {
   const fonts::Family& f = fonts::family(fam);
-  return {{f.standard, "Standard", true}, {f.bold, "Bold", true}, {f.large, "Large", true},
-          {f.largeBold, "Large Bold", true}};
+  return {{f.standard, "Standard", true}, {f.bold, "Bold", true}};
 }
 const NamedFont kDigitFonts[] = {
     {&fonts::kDigitsMedium, "Digits Medium", false},
@@ -1858,23 +1858,22 @@ void test_text_and_fonts() {
   }
   // The metrics. Classic and Thin: Palm's system fonts tripled. Standard
   // and Bold: a 33 px line, the baseline 27 px down, capitals 21 px,
-  // x-height 15. Large and Large Bold: 42 px, 33, 27 and 21. Compact,
-  // Palm's doubled: 22, 18, 14 and 10; its Large and Large Bold, still
-  // round 1's on a grid of 2 x 2 blocks: 38, 30, 20 and 14. Block: Classic's
-  // line, baseline and capitals with an x-height of 16; its Large and Large
-  // Bold are Classic's.
+  // x-height 15. Compact, Palm's doubled: 22, 18, 14 and 10. Block:
+  // Classic's line, baseline and capitals with an x-height of 16. A family
+  // is those two styles: Palm's Large and Large Bold were dropped
+  // (2026-12-03).
   struct Metrics {
     int line, ascent, caps, xheight, descent;
   };
-  const Metrics kText[] = {{33, 27, 21, 15, 6}, {42, 33, 27, 21, 8}};
-  const Metrics kCompact[] = {{22, 18, 14, 10, 4}, {38, 30, 20, 14, 8}};
-  const Metrics kBlock[] = {{33, 27, 21, 16, 6}, {42, 33, 27, 21, 8}};
+  const Metrics kText = {33, 27, 21, 15, 6};
+  const Metrics kCompact = {22, 18, 14, 10, 4};
+  const Metrics kBlock = {33, 27, 21, 16, 6};
   for (int fam = 0; fam < kFontFamilyCount; ++fam) {
     const std::vector<NamedFont> styles = familyFonts(static_cast<FontFamily>(fam));
     const FontFamily family = static_cast<FontFamily>(fam);
-    const Metrics* metrics = family == FontFamily::Compact ? kCompact : family == FontFamily::Block ? kBlock : kText;
-    for (int k = 0; k < 4; ++k) {
-      const Metrics& m = metrics[k / 2];
+    CHECK(styles.size() == 2);
+    const Metrics& m = family == FontFamily::Compact ? kCompact : family == FontFamily::Block ? kBlock : kText;
+    for (int k = 0; k < 2; ++k) {
       const Font& f = *styles[static_cast<size_t>(k)].font;
       CHECK(f.lineHeight == m.line && f.ascent == m.ascent);
       // Every family holds the same characters as Classic, and the same
@@ -1899,12 +1898,10 @@ void test_text_and_fonts() {
         CHECK(ink.top == -m.caps && ink.bottom == 0);
       }
       for (const char* c = "gjpqy"; *c; ++c) CHECK(inkOf(f, static_cast<unsigned char>(*c)).bottom == m.descent);
-      // Stems: Classic's regular styles 3 px across, its bold 5; Thin's 2
-      // and 3; Compact's 2 and 3, and its round 1 Large Bold 4, two
-      // blocks ("l"); Block's 3 and 5 ("I", since its "l" has a foot).
-      const Glyph* l = findGlyph(f, family == FontFamily::Block && k < 2 ? 'I' : 'l');
-      const bool roundOneLargeBold = static_cast<FontFamily>(fam) == FontFamily::Compact && k == 3;
-      CHECK(l->w == (roundOneLargeBold ? 4 : k % 2 == 1 ? kFamilyStems[fam].bold : kFamilyStems[fam].regular));
+      // Stems: Classic's Standard 3 px across, its Bold 5; Thin's 2 and 3;
+      // Compact's 2 and 3; Block's 3 and 5 ("I", since its "l" has a foot).
+      const Glyph* l = findGlyph(f, family == FontFamily::Block ? 'I' : 'l');
+      CHECK(l->w == (k == 1 ? kFamilyStems[fam].bold : kFamilyStems[fam].regular));
       // The text styles hold printable ASCII, Latin-1 and every other
       // character the firmware draws.
       for (uint32_t c = 0x20; c < 0x7F; ++c) CHECK(findGlyph(f, c) != nullptr);
@@ -1913,15 +1910,12 @@ void test_text_and_fonts() {
                          0x2190u, 0x2191u, 0x2192u, 0x2193u, 0x2212u, 0x25B2u, 0x25BCu})
         CHECK(findGlyph(f, c) != nullptr);
     }
-    // The bold styles are wider by their stems, never narrower.
+    // The bold is wider by its stems, never narrower.
     CHECK(Surface::textWidth(*styles[1].font, "Memos") > Surface::textWidth(*styles[0].font, "Memos"));
-    // (Block's Large is Classic's, a stand-in, narrower than Block.)
-    if (static_cast<FontFamily>(fam) != FontFamily::Block)
-      CHECK(Surface::textWidth(*styles[2].font, "Memos") > Surface::textWidth(*styles[0].font, "Memos"));
   }
-  // Thin is lighter than Classic: less ink in every style, on the same
+  // Thin is lighter than Classic: less ink in both styles, on the same
   // metrics.
-  for (int k = 0; k < 4; ++k) {
+  for (int k = 0; k < 2; ++k) {
     auto ink = [](const Font& f) {
       long n = 0;
       for (int i = 0; i < f.count; ++i)
@@ -1932,31 +1926,7 @@ void test_text_and_fonts() {
     CHECK(ink(*familyFonts(FontFamily::Thin)[static_cast<size_t>(k)].font) <
           ink(*familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font));
   }
-  // Compact's Large and Large Bold, round 1's, are drawn on a grid of 2 x 2
-  // blocks: every glyph's ink box and advance fall on block edges, every
-  // block is all ink or all paper, and the line and ascent are whole
-  // blocks. Its Standard and Bold (v2) step 1 px at round corners and
-  // diagonals, so they leave the grid.
-  for (int k = 2; k < 4; ++k) {
-    const Font& f = *familyFonts(FontFamily::Compact)[static_cast<size_t>(k)].font;
-    CHECK(f.lineHeight % 2 == 0 && f.ascent % 2 == 0);
-    for (int i = 0; i < f.count; ++i) {
-      const Glyph& g = f.glyphs[i];
-      CHECK(g.advance % 128 == 0 && g.left % 2 == 0 && g.top % 2 == 0 && g.w % 2 == 0 && g.h % 2 == 0);
-      auto bit = [&](int x, int y) {
-        const int b = y * g.w + x;
-        return (f.bits[g.offset + b / 8] >> (7 - b % 8)) & 1;
-      };
-      for (int y = 0; y < g.h; y += 2)
-        for (int x = 0; x < g.w; x += 2)
-          CHECK(bit(x, y) == bit(x + 1, y) && bit(x, y) == bit(x, y + 1) && bit(x, y) == bit(x + 1, y + 1));
-    }
-  }
-  // Block's Large and Large Bold are Classic's, a stand-in until the
-  // interface stops using Large; its Standard and Bold are its own, and set
-  // wider than Classic's.
-  CHECK(fonts::family(FontFamily::Block).large == &fonts::classic::kLarge);
-  CHECK(fonts::family(FontFamily::Block).largeBold == &fonts::classic::kLargeBold);
+  // Block's Standard and Bold are its own, and set wider than Classic's.
   CHECK(fonts::family(FontFamily::Block).standard == &fonts::block::kStandard);
   CHECK(fonts::family(FontFamily::Block).bold == &fonts::block::kBold);
   for (int k = 0; k < 2; ++k) {
@@ -1968,7 +1938,7 @@ void test_text_and_fonts() {
 
   // Compact is the small family: a line of it is shorter and narrower than
   // Classic's, so more text fits.
-  for (int k = 0; k < 4; ++k) {
+  for (int k = 0; k < 2; ++k) {
     const Font& m = *familyFonts(FontFamily::Compact)[static_cast<size_t>(k)].font;
     const Font& c = *familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font;
     CHECK(m.lineHeight < c.lineHeight);
@@ -1976,14 +1946,12 @@ void test_text_and_fonts() {
           Surface::textWidth(c, "The quick brown fox jumps over the lazy dog"));
   }
 
-  // The family in use is the tests' (testFamily), and its four styles are
+  // The family in use is the tests' (testFamily), and its two styles are
   // the fonts every screen draws in.
   CHECK(fonts::familyInUse() == testFamily);
   CHECK(fonts::kStandard.glyphs == fonts::family(testFamily).standard->glyphs);
   CHECK(fonts::kBold.glyphs == fonts::family(testFamily).bold->glyphs);
-  CHECK(fonts::kLarge.glyphs == fonts::family(testFamily).large->glyphs);
-  CHECK(fonts::kLargeBold.glyphs == fonts::family(testFamily).largeBold->glyphs);
-  CHECK(fonts::kLarge.lineHeight == fonts::family(testFamily).large->lineHeight);
+  CHECK(fonts::kBold.lineHeight == fonts::family(testFamily).bold->lineHeight);
   // useFamily rewrites them in place: a pointer held across a change
   // draws in the new family.
   {
@@ -2458,7 +2426,7 @@ void test_keyboard_layout() {
       CHECK(findGlyph(fonts::kStandard, static_cast<unsigned char>(keyboard::keyChar(k, keyboard::Shift::Once))));
     }
   // The fonts' glyphs are in code order, as findGlyph's search needs.
-  for (const Font* f : {&fonts::kStandard, &fonts::kStandard, &fonts::kStandard, &fonts::kLargeBold})
+  for (const Font* f : {&fonts::kStandard, &fonts::kBold})
     for (int i = 1; i < f->count; ++i) CHECK(f->glyphs[i - 1].codepoint < f->glyphs[i].codepoint);
   // The layout keys' labels are in their font. Shift, delete, space and
   // return have no label: they draw icons.
@@ -5292,12 +5260,12 @@ void test_sleep_screens() {
         tallest = std::max(tallest, run);
       }
     }
-    CHECK(tallest > fonts::kLargeBold.lineHeight && tallest <= -findGlyph(fonts::kDigitsLarge, '8')->top);
+    CHECK(tallest > fonts::kBold.lineHeight && tallest <= -findGlyph(fonts::kDigitsLarge, '8')->top);
   }
   // The longest names fit across the column with a margin, in the family
   // the tests run in.
-  CHECK(Surface::textWidth(fonts::kLargeBold, "Wednesday") <= kScreenW - 40);
-  CHECK(Surface::textWidth(fonts::kLarge, "September 2027") <= kScreenW - 40);
+  CHECK(Surface::textWidth(fonts::kBold, "Wednesday") <= kScreenW - 40);
+  CHECK(Surface::textWidth(fonts::kStandard, "September 2027") <= kScreenW - 40);
   CHECK(Surface::textWidth(fonts::kStandard, "Asleep since 12:59 pm") <= kScreenW - 40);
 }
 
@@ -7342,6 +7310,7 @@ int main(int argc, char** argv) {
   test_timer_model();
   test_timer_screen();
   test_fonts_metrics();
+  test_fonts_state_from_large();
   test_fonts_app();
   test_kerning();
   test_fonts_drafts();

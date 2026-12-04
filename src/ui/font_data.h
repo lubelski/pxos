@@ -10,8 +10,6 @@ namespace ui::fonts::classic {
 
 extern const Font kStandard;  // Standard: 33 px line, caps 21, x-height 15, 215 glyphs
 extern const Font kBold;  // Bold: 33 px line, caps 21, x-height 15, 215 glyphs
-extern const Font kLarge;  // Large: 42 px line, caps 27, x-height 21, 215 glyphs
-extern const Font kLargeBold;  // Large Bold: 42 px line, caps 27, x-height 21, 215 glyphs
 
 }  // namespace ui::fonts::classic
 
@@ -20,8 +18,6 @@ namespace ui::fonts::thin {
 
 extern const Font kStandard;  // Standard: 33 px line, caps 21, x-height 15, 215 glyphs
 extern const Font kBold;  // Bold: 33 px line, caps 21, x-height 15, 215 glyphs
-extern const Font kLarge;  // Large: 42 px line, caps 27, x-height 21, 215 glyphs
-extern const Font kLargeBold;  // Large Bold: 42 px line, caps 27, x-height 21, 215 glyphs
 
 }  // namespace ui::fonts::thin
 
@@ -30,12 +26,10 @@ namespace ui::fonts::compact {
 
 extern const Font kStandard;  // Standard: 22 px line, caps 14, x-height 10, 215 glyphs
 extern const Font kBold;  // Bold: 22 px line, caps 14, x-height 10, 215 glyphs
-extern const Font kLarge;  // Large: 38 px line, caps 20, x-height 14, 215 glyphs
-extern const Font kLargeBold;  // Large Bold: 38 px line, caps 20, x-height 14, 215 glyphs
 
 }  // namespace ui::fonts::compact
 
-// The Block family: one 3 px pen, wide and square. Standard and Bold.
+// The Block family: one 3 px pen, wide and square.
 namespace ui::fonts::block {
 
 extern const Font kStandard;  // Standard: 33 px line, caps 21, x-height 16, 215 glyphs

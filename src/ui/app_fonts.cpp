@@ -1,6 +1,7 @@
 // Fonts: a viewer of the pixel fonts every screen draws in (docs/fonts.md),
 // to judge them on the panel itself (docs/fonts-app.md). A font is a family
-// and one of six styles, chosen in two pickers under the title row, apart
+// and one of four styles (its Standard and Bold, and the two sizes of
+// display digits), chosen in two pickers under the title row, apart
 // from the default font; four views show it at the panel's pixels: every
 // glyph in a grid, one glyph enlarged with its metrics, sample text, and the
 // sizes side by side; and a test card of round 2's questions (Options >
@@ -18,8 +19,7 @@
 
 namespace ui {
 
-const char* const kFontsStyleNames[kFontsStyleCount] = {"Standard", "Bold",          "Large",
-                                                        "Large Bold", "Digits Medium", "Digits Large"};
+const char* const kFontsStyleNames[kFontsStyleCount] = {"Standard", "Bold", "Digits Medium", "Digits Large"};
 
 namespace {
 
@@ -51,8 +51,7 @@ constexpr int kDoneW = 130, kStepW = 72, kButtonGap = 16;
 // The grid's cells: the font's widest glyph and line, and this much room.
 constexpr int kCellPadW = 14, kCellPadH = 12;
 // The Sizes view's sample for each style.
-constexpr const char* kSizeSamples[kFontsStyleCount] = {"Handgloves", "Handgloves", "Handgloves",
-                                                        "Handgloves", "1,234.5",    "9:41"};
+constexpr const char* kSizeSamples[kFontsStyleCount] = {"Handgloves", "Handgloves", "1,234.5", "9:41"};
 
 // Samples (docs/fonts-app.md): what Memos and Tasks hold, in a few kinds.
 struct SampleBlock {
@@ -189,7 +188,18 @@ void pushButtons(Surface& s, const Rect* r, const char* const* names, int count,
 
 }  // namespace
 
-const AppPrefsSpec kFontsState = {"fonts", nullptr, 1, kFontsStateList, kFontsStateWords, AppPrefsKind::Unsaved};
+// Version 2 (2026-12-03): the styles are Standard, Bold and the two sizes of
+// digits. Version 1 had Large and Large Bold between Bold and the digits: a
+// record of it loads with Large as Standard, Large Bold as Bold, and the
+// digits where they are now.
+static bool upgradeFontsState(uint8_t fromVersion, uint32_t* values, int count) {
+  if (fromVersion != 1 || count <= kFontsStateStyle) return false;
+  const uint32_t was = values[kFontsStateStyle];
+  values[kFontsStateStyle] = was == 2 ? 0 : was == 3 ? 1 : was >= 4 ? was - 2 : was;
+  return true;
+}
+const AppPrefsSpec kFontsState = {"fonts",          nullptr, 2, kFontsStateList, kFontsStateWords, AppPrefsKind::Unsaved,
+                                  upgradeFontsState};
 
 // --- The font shown -----------------------------------------------------------------
 
@@ -200,12 +210,8 @@ const Font& App::fontsFont() const {
     case 1:
       return *f.bold;
     case 2:
-      return *f.large;
-    case 3:
-      return *f.largeBold;
-    case 4:
       return fonts::kDigitsMedium;
-    case 5:
+    case 3:
       return fonts::kDigitsLarge;
     default:
       return *f.standard;
@@ -214,7 +220,7 @@ const Font& App::fontsFont() const {
 
 std::string App::fontsFontName() const {
   // The digits are one set for every family: their name is their own.
-  if (fontsStyle_ >= 4) return kFontsStyleNames[fontsStyle_];
+  if (fontsStyle_ >= 2) return kFontsStyleNames[fontsStyle_];
   return std::string(fonts::shownFamilyName(fontsFamily_)) + " " + kFontsStyleNames[fontsStyle_];
 }
 
@@ -396,12 +402,12 @@ void App::fontsRows(std::vector<FontsRow>& out) const {
     return;
   }
   if (fontsView_ == FontsView::Sizes) {
-    // The family's four styles, then the two sizes of digits: a label of
+    // The family's two styles, then the two sizes of digits: a label of
     // two lines (the name, the line's height), the sample beside it. A
     // draft's Standard alone.
     const fonts::Family& fam = fonts::shownFamily(fontsFamily_);
-    const Font* const styles[kFontsStyleCount] = {fam.standard, fam.bold,           fam.large,
-                                                  fam.largeBold, &fonts::kDigitsMedium, &fonts::kDigitsLarge};
+    const Font* const styles[kFontsStyleCount] = {fam.standard, fam.bold, &fonts::kDigitsMedium,
+                                                  &fonts::kDigitsLarge};
     for (int i = 0; i < fontsStyleCount(); ++i) {
       FontsRow r;
       r.font = styles[i];
@@ -417,9 +423,9 @@ void App::fontsRows(std::vector<FontsRow>& out) const {
   const Font& f = fontsFont();
   std::vector<SampleBlock> blocks;
   std::string accents;
-  if (fontsStyle_ == 4) {
+  if (fontsStyle_ == 2) {
     blocks.assign(std::begin(kDigitsMediumSamples), std::end(kDigitsMediumSamples));
-  } else if (fontsStyle_ == 5) {
+  } else if (fontsStyle_ == 3) {
     blocks.assign(std::begin(kDigitsLargeSamples), std::end(kDigitsLargeSamples));
   } else {
     blocks.assign(std::begin(kTextSamples), std::end(kTextSamples));
