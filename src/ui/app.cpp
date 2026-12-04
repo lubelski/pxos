@@ -31,31 +31,40 @@ constexpr int kRowTextInset = 36;  // the text ends this far in from the area's 
 constexpr int kButtonsAboveBottom = 72, kButtonsAboveKeyboard = 56;
 
 // A memo on screen (design page "Keyboard and Memos"): lines of text on
-// dotted rules, as many as fit above Done; at Medium 52 px apart, 11 when
-// reading upright, 6 turned or above the keyboard. Down pages one line
-// less, so the last line shows again at the top. Lines run to 44 px from
-// the area's right edge, past which the scroll bar sits.
+// dotted rules, as many as fit above Done; in Classic 52 px apart, 11 when
+// reading upright, 6 turned or above the keyboard (MemoType). Down pages
+// one line less, so the last line shows again at the top. Lines run to
+// 44 px from the area's right edge, past which the scroll bar sits.
 constexpr int kTextLeft = 16, kTextInset = 44;
-constexpr int kLineTop = 80;
-constexpr int kTextAreaTop = 64;
-constexpr int kMaxEditRows = 8;  // EditorView keeps this many rows
+constexpr int kMaxEditRows = 12;  // EditorView keeps this many rows
 
 }  // namespace
 
 // Memos' Font sizes: MemoType, in app_layout.h.
 namespace {
 
-// Every font keeps the layout Palm-style Standard had: a 52 px pitch, the
-// dotted rule 38 px under the line's top, the band 56 px tall from the
-// multiple of 8 at or above 4 px over the line, and 62 px list rows. The
-// fonts are filled in from the app's Font (memoType()).
-constexpr MemoType kMemoLayout = {nullptr, 52, 38, 31, 56, nullptr, nullptr, 62, 60, 72};
-
+// The sizes follow the font's line (line_layout.h): at Classic's, a 52 px
+// pitch, the dotted rule 38 px under the line's top, the cursor 31 px tall,
+// 62 px list rows from y 64, and the first line at y 80. A line's band
+// starts at the multiple of 8 at or above 4 px over the line, so up to
+// 11 px over it, and is the multiple of 8 that reaches past its rule (56 px
+// at Classic's line). The numbers end 60 px in, the titles start at 72.
 MemoType memoTypeIn(FontFamily f) {
-  MemoType t = kMemoLayout;
   const fonts::Family& fam = fonts::family(f);
+  const LineLayout l = fonts::lineLayout(f);
+  MemoType t;
   t.text = t.list = fam.standard;
   t.number = fam.bold;
+  t.pitch = l.pitch();
+  t.ruleBelow = l.ruleBelow();
+  t.cursorH = l.px(31);
+  t.bandH = (t.ruleBelow + 13 + 7) / 8 * 8;
+  t.rowH = l.rowH();
+  t.numberRight = 60;
+  t.titleLeft = 72;
+  t.listTop = l.listTop();
+  t.textTop = l.below(64);
+  t.lineTop = l.below(80);
   return t;
 }
 
@@ -736,7 +745,33 @@ size_t App::draftLimit() const {
 }
 
 // The Memos list's rows, at Memos' Font whatever screen asks.
-int App::memoRowH() const { return kMemoLayout.rowH; }
+int App::memoRowH() const { return memoTypeIn(memosFont()).rowH; }
+
+LineLayout App::layout() const {
+  switch (screen_) {
+    case Screen::Memos:
+    case Screen::MemoView:
+      return fonts::lineLayout(memosFont());
+    case Screen::Tasks:
+    case Screen::TaskNote:
+      return fonts::lineLayout(tasksFont());
+    default:
+      return kClassicLayout;
+  }
+}
+
+chrome::TitleRow App::titleRow() const {
+  switch (screen_) {
+    case Screen::Memos:
+    case Screen::MemoView:
+      return chrome::titleRow(layout(), fonts::family(memosFont()).bold);
+    case Screen::Tasks:
+    case Screen::TaskNote:
+      return chrome::titleRow(layout(), fonts::family(tasksFont()).bold);
+    default:
+      return {};
+  }
+}
 
 bool App::changeAppPrefs(const AppPrefs& next, const char* why) {
   // Only the organizer's own list of apps (organizerAppPrefs()).
@@ -1107,14 +1142,14 @@ int App::buttonsTop() const {
 
 Rect App::lowerLeftButton(int x, int w) const { return {x, buttonsTop(), w, kbBelow() ? 52 : 56}; }
 
-int App::listRowsPerPage() const { return std::max(1, (buttonsTop() - kListTop) / memoRowH()); }
+int App::listRowsPerPage() const { return std::max(1, (buttonsTop() - memoTypeIn(memosFont()).listTop) / memoRowH()); }
 
-int App::readRows() const { return (area().h - kButtonsAboveBottom - kTextAreaTop) / memoType().pitch; }
+int App::readRows() const { return (area().h - kButtonsAboveBottom - memoType().textTop) / memoType().pitch; }
 
 int App::editRows() const {
   // Beside the strip the text keeps the full height, as when reading.
   if (!kbBelow()) return std::min(kMaxEditRows, readRows());
-  return std::max(1, std::min(kMaxEditRows, (kbRuleY() - kButtonsAboveKeyboard - kTextAreaTop) / memoType().pitch));
+  return std::max(1, std::min(kMaxEditRows, (kbRuleY() - kButtonsAboveKeyboard - memoType().textTop) / memoType().pitch));
 }
 
 int App::textWidth() const { return area().w - kTextInset; }
@@ -2117,14 +2152,15 @@ Refresh App::tapScreen(int x, int y) {
   const char* title = screenTitle();
   char time[8];
   formatShortTime(now(nowMs_), time, sizeof(time));
-  const Rect tab = {0, 0, chrome::titleTabWidth(title ? title : time, !title), chrome::kTitleH};
+  const chrome::TitleRow row = titleRow();
+  const Rect tab = {0, 0, chrome::titleTabWidth(title ? title : time, !title, row), row.h};
   if (tab.contains(x, y)) return toggleMenu();
 
   // The category picker. Preferences shows its panel's name there, which
   // takes no tap.
   if (titlePickerTaps()) {
     const std::string value = titlePickerValue();
-    const Rect picker = chrome::titlePickerRect(value.c_str(), area());
+    const Rect picker = chrome::titlePickerRect(value.c_str(), area(), row);
     if (picker.contains(x, y)) return tapTitlePicker();
   }
   if (inEditor()) return tapMemoView(x, y);
@@ -2133,7 +2169,7 @@ Refresh App::tapScreen(int x, int y) {
     return k ? keyOnScreen(*k) : Refresh::None;
   }
   if (pageCount() > 1) {
-    if (chrome::scrollUpArrow(area().w).contains(x, y)) return page(-1);
+    if (chrome::scrollUpArrow(area().w, row.h).contains(x, y)) return page(-1);
     if (chrome::scrollDownArrow(scrollBottom(), area().w).contains(x, y)) return page(+1);
   }
   switch (screen_) {
@@ -2266,8 +2302,9 @@ Refresh App::homeStep() {
 
 Refresh App::tapMemos(int x, int y) {
   if (newButton().contains(x, y)) return newMemo();
-  if (y >= kListTop && y < kListTop + listRowsPerPage() * memoRowH() && x < area().w - 28) {
-    const int i = memosPage_ * listRowsPerPage() + (y - kListTop) / memoRowH();
+  const int listTop = memoTypeIn(memosFont()).listTop;
+  if (y >= listTop && y < listTop + listRowsPerPage() * memoRowH() && x < area().w - 28) {
+    const int i = memosPage_ * listRowsPerPage() + (y - listTop) / memoRowH();
     if (i < book_.count()) {
       log("ui: memo tap index=%d", i + 1);
       return openMemo(i);
@@ -2384,13 +2421,13 @@ Refresh App::tapOverlay(int x, int y) {
       int n;
       const chrome::Menu* m = menus(n);
       for (int i = 0; i < n; ++i) {
-        if (!chrome::menuTitleRect(m, n, i).contains(x, y)) continue;
+        if (!chrome::menuTitleRect(m, n, i, titleRow()).contains(x, y)) continue;
         if (i == openMenu_) return Refresh::None;
         openMenu_ = i;
         log("ui: menu open title=%s", m[i].title);
         return Refresh::Fast;
       }
-      const int item = chrome::dropdownItemAt(m, n, openMenu_, x, y, area());
+      const int item = chrome::dropdownItemAt(m, n, openMenu_, x, y, area(), titleRow());
       if (item >= 0) return menuItem(openMenu_, item);
       return closeOverlay("tap_outside");
     }
@@ -2711,8 +2748,10 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       drawSync(s);
       break;
   }
+  const chrome::TitleRow row = titleRow();
+  const Font& titleBold = row.bold ? *row.bold : fonts::kBold;
   if (pageCount() > 1 && !inEditor())
-    chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w);
+    chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w, row.h);
   if (aboveKeyboard) {
     s.setClip(intersect(whole, ar));
     drawKeyboard(s);
@@ -2720,21 +2759,21 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   char time[8];
   shownTime(now, time, sizeof(time));
   const char* title = screenTitle();
-  const Rect tab = chrome::titleTab(s, title ? title : time, sz, !title);
+  const Rect tab = chrome::titleTab(s, title ? title : time, sz, !title, row);
   if (screen_ == Screen::Launcher) {
-    const int batteryRight = drawBattery(s, tab.right() + 18, batteryPercent_, batteryCharging_);
+    const int batteryRight = drawBattery(s, tab.right() + 18, batteryPercent_, batteryCharging_, row.mid);
     // The build id 14 px after the battery (or its charging bolt), centered
-    // on its middle at y 28, cut with an ellipsis to end 12 px before the
-    // category picker.
+    // on the band's middle (y 28 in Classic's row), cut with an ellipsis to
+    // end 12 px before the category picker.
     const int left = batteryRight + 14;
-    const int room = chrome::titlePickerRect(titlePickerValue().c_str(), sz).x - 12 - left;
-    s.text(fonts::kStandard, left, 28 - fonts::kStandard.lineHeight / 2,
+    const int room = chrome::titlePickerRect(titlePickerValue().c_str(), sz, row).x - 12 - left;
+    s.text(fonts::kStandard, left, row.mid - fonts::kStandard.lineHeight / 2,
            titleLine(fonts::kStandard, buildId_, room).c_str(), kBlack);
   }
   if (screen_ == Screen::Prefs) {
     // A panel's name at the right of the title row, where a picker's value
     // sits; the tab keeps "Preferences" (owner's direction, 2026-11-30).
-    if (!prefsIndex_) chrome::titleValue(s, prefsPanelName(prefsPanel_), sz);
+    if (!prefsIndex_) chrome::titleValue(s, prefsPanelName(prefsPanel_), sz, row);
   } else if (screen_ == Screen::TaskNote) {
     // The note's task, where Memos has its picker (design page "Tasks",
     // row 4), cut to fit beside the tab.
@@ -2742,16 +2781,16 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     if (tasks_.find(noteTask_, t)) {
       std::string d = t.description;
       const int room = sz.w - tab.right() - 15 - 24;
-      if (Surface::textWidth(fonts::kBold, d.c_str()) > room) {
-        while (!d.empty() && Surface::textWidth(fonts::kBold, (d + "…").c_str()) > room) d.pop_back();
+      if (Surface::textWidth(titleBold, d.c_str()) > room) {
+        while (!d.empty() && Surface::textWidth(titleBold, (d + "…").c_str()) > room) d.pop_back();
         while (!d.empty() && d.back() == ' ') d.pop_back();
         d += "…";
       }
-      chrome::titleValue(s, d.c_str(), sz);
+      chrome::titleValue(s, d.c_str(), sz, row);
     }
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync) {
-    chrome::titlePicker(s, titlePickerValue().c_str(), sz);
+    chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
   // screen.
@@ -2790,9 +2829,9 @@ void App::drawMemos(Surface& s) const {
   for (int r = 0; r < rows; ++r) {
     const int i = memosPage_ * rows + r;
     if (i >= book_.count()) break;
-    // The text sits a pixel above the row's middle: 14 px down at Medium.
+    // The text sits a pixel above the row's middle: 13 px down in Classic.
     const MemoType& t = memoType();
-    const int top = kListTop + (t.rowH - t.list->lineHeight) / 2 - 1 + r * t.rowH;
+    const int top = t.listTop + (t.rowH - t.list->lineHeight) / 2 - 1 + r * t.rowH;
     char num[8];
     std::snprintf(num, sizeof(num), "%d.", i + 1);
     s.textRight(*t.number, t.numberRight, top, num, kBlack);
@@ -3018,7 +3057,7 @@ void App::drawOverlay(Surface& s) const {
     case Overlay::Menu: {
       int n;
       const chrome::Menu* m = menus(n);
-      chrome::menuBar(s, m, n, openMenu_, area());
+      chrome::menuBar(s, m, n, openMenu_, area(), titleRow());
       return;
     }
     case Overlay::Popup: {
@@ -3823,12 +3862,12 @@ Refresh App::tapMemoView(int x, int y) {
     if (lowerLeftButton(162, 150).contains(x, y)) return memoSecondButton();
     wrapDraft();
     if (static_cast<int>(lines_.size()) > editRows()) {
-      if (chrome::scrollUpArrow(area().w).contains(x, y)) return page(-1);
+      if (chrome::scrollUpArrow(area().w, titleRow().h).contains(x, y)) return page(-1);
       if (chrome::scrollDownArrow(buttonsTop() + 2, area().w).contains(x, y)) return page(+1);
     }
-    if (x < scrollX && y >= kTextAreaTop && y < kTextAreaTop + editRows() * memoType().pitch) {
+    if (x < scrollX && y >= memoType().textTop && y < memoType().textTop + editRows() * memoType().pitch) {
       const EditorView before = editorView();
-      placeCursor((y - kTextAreaTop) / memoType().pitch, x, editTop_);
+      placeCursor((y - memoType().textTop) / memoType().pitch, x, editTop_);
       log("ui: cursor at=%d", cursor_);
       return editorRefresh(before);
     }
@@ -3837,12 +3876,12 @@ Refresh App::tapMemoView(int x, int y) {
   if (lowerLeftButton(16, 130).contains(x, y)) return closeMemo();
   if (lowerLeftButton(162, 150).contains(x, y)) return memoSecondButton();
   if (memoPages() > 1) {
-    if (chrome::scrollUpArrow(area().w).contains(x, y)) return page(-1);
+    if (chrome::scrollUpArrow(area().w, titleRow().h).contains(x, y)) return page(-1);
     if (chrome::scrollDownArrow(buttonsTop(), area().w).contains(x, y)) return page(+1);
   }
-  if (x < scrollX && y >= kTextAreaTop && y < kTextAreaTop + readRows() * memoType().pitch) {
+  if (x < scrollX && y >= memoType().textTop && y < memoType().textTop + readRows() * memoType().pitch) {
     // Tapping the text opens the keyboard with the cursor where the tap was.
-    placeCursor((y - kTextAreaTop) / memoType().pitch, x, viewPage_ * readStep());
+    placeCursor((y - memoType().textTop) / memoType().pitch, x, viewPage_ * readStep());
     return openKeyboard(cursor_);
   }
   return Refresh::None;
@@ -3919,7 +3958,7 @@ Refresh App::confirmDelete() {
 Rect App::cursorLineBand() const {
   const int row = std::max(0, std::min(editRows() - 1, cursorRow()));
   const MemoType& t = memoType();
-  const int top = areaRect().y + (kLineTop + row * t.pitch - 4) / 8 * 8;
+  const int top = areaRect().y + (t.lineTop + row * t.pitch - 4) / 8 * 8;
   if (!stripOpen()) return {0, top, screenWidth(orientation()), t.bandH};
   // Turned, the text beside the strip and the strip's rule: 472 px, whole
   // bytes of the panel's x axis from its edge (0 right edge up; right edge
@@ -3937,7 +3976,7 @@ void App::drawMemoView(Surface& s) const {
   const int total = static_cast<int>(lines_.size());
   const MemoType& type = memoType();
   for (int r = 0; r < rows; ++r) {
-    const int top = kLineTop + r * type.pitch;
+    const int top = type.lineTop + r * type.pitch;
     chrome::dottedRule(s, kTextLeft, top + type.ruleBelow, textWidth());
     const int l = first + r;
     if (l >= total) continue;
@@ -3950,11 +3989,11 @@ void App::drawMemoView(Surface& s) const {
     const int row = line - editTop_;
     if (row >= 0 && row < editRows()) {
       const int x = kTextLeft + textSpanWidth(*type.text, draft_, lines_[static_cast<size_t>(line)].start, cursor_);
-      s.fill({x, kLineTop + row * type.pitch + 2, 2, type.cursorH}, kBlack);
+      s.fill({x, type.lineTop + row * type.pitch + 2, 2, type.cursorH}, kBlack);
     }
     if (total > editRows())
       chrome::scrollBarSpan(s, static_cast<float>(editTop_) / total, static_cast<float>(editRows()) / total,
-                            buttonsTop() + 2, area().w);
+                            buttonsTop() + 2, area().w, titleRow().h);
     chrome::commandButton(s, lowerLeftButton(16, 130), "Done", true);
     chrome::commandButton(s, lowerLeftButton(162, 150), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false);
     if (kbBelow()) drawKeyboard(s);
@@ -3962,7 +4001,8 @@ void App::drawMemoView(Surface& s) const {
   }
   const int pages = memoPages();
   if (pages > 1)
-    chrome::scrollBarSpan(s, static_cast<float>(viewPage_) / pages, 1.0f / pages, buttonsTop(), area().w);
+    chrome::scrollBarSpan(s, static_cast<float>(viewPage_) / pages, 1.0f / pages, buttonsTop(), area().w,
+                          titleRow().h);
   chrome::commandButton(s, lowerLeftButton(16, 130), "Done", true);
   chrome::commandButton(s, lowerLeftButton(162, 150), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false);
 }

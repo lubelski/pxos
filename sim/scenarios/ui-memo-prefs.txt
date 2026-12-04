@@ -4,7 +4,7 @@
 # Classic chosen with the keyboard open (the dialog above the keys), typed
 # in again: each keypress a line refresh. Run by x4sim, x4sim-gray and
 # x4sim-window (where each line refresh is a windowed refresh of the line's
-# band, 56 px at every style).
+# band: 40 px at Compact's line, 56 at Classic's).
 0:WAIT:^ui: app prefs load app=memos key=ap-memos bytes=0 result=none
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:399,116
@@ -41,8 +41,9 @@
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none
 0:WAIT:^ui: app prefs saved app=memos key=ap-memos bytes=12 ok=1
 0:SHOT:memos-compact.png
-# The first row is Book ideas. Past its last line, the keyboard.
-200:TAP:200,100
+# The first row is Book ideas, laid out for Compact's line: rows 44 px
+# from y 53. Past its last line, the keyboard.
+200:TAP:200,89
 0:WAIT:^ui: memo open id=00000002 index=1 
 0:WAIT:^ui: shown screen=memo:1/9
 0:SHOT:memo-compact.png

@@ -546,6 +546,13 @@ class App {
   MemoSort memoSort() const;
   MemoType memoType() const;
   int memoRowH() const;
+  // The layout the screen shown follows (line_layout.h, docs/layout.md):
+  // the line of the font it draws in. Memos, Tasks and the launcher take
+  // their own Font's; the other screens keep Classic's sizes for now.
+  LineLayout layout() const;
+  // The screen's title row: its height from layout(), its text in the bold
+  // of the font the screen follows.
+  chrome::TitleRow titleRow() const;
 
   // Holds the screen as `o` (Preferences or the Rotation action), keeping
   // the screen as it was: the same app and page contents, the first item,
@@ -782,7 +789,7 @@ class App {
   // row changed since the last draw, else Fast; None when nothing changed.
   struct EditorView {
     int top, total, cursorRow, cursor;
-    std::string rows[8];
+    std::string rows[12];
   };
   EditorView editorView() const;
   // The line shown at the top of a memo, as a byte offset, so it survives a

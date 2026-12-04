@@ -126,7 +126,9 @@ std::string App::titlePickerValue() const {
 
 Refresh App::tapTitlePicker() {
   const std::string value = titlePickerValue();
-  const Rect anchor = {area().w - 15 - Surface::textWidth(fonts::kBold, value.c_str()), 11, 0, 0};
+  const chrome::TitleRow row = titleRow();
+  const Font& bold = row.bold ? *row.bold : fonts::kBold;
+  const Rect anchor = {area().w - 15 - Surface::textWidth(bold, value.c_str()), row.textTop, 0, 0};
   switch (screen_) {
     case Screen::Launcher:
     case Screen::Memos:
