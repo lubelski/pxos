@@ -90,7 +90,13 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   Compact's Standard and Bold (Compact v2, a 22 px line) are edited in
   their grids; `python3 tools/fonts/compact_v2.py` adds any glyph they lack
   (its drawings, the accent kit, Bold built from Standard) and
-  `--redraw <chars>` rebuilds some in both. Compact's Large styles are
+  `--redraw <chars>` rebuilds some in both. Classic's Standard and Bold
+  (Classic v2) work the same way with `tools/fonts/classic_v2.py`, whose
+  `--check` lists the bold glyphs whose openings narrowed; Classic's grid
+  in the Fonts app is three pages, and a test or scenario that taps a
+  glyph there taps by place. A wider Standard can push a sentence held to
+  three lines (Sync's, at 348 px turned) to four: `test_sync_app` checks
+  them. Compact's Large styles are
   still round 1's, drawn by hand in blocks in `tools/fonts/compact_hand.py`
   (`draw_glyphs.py --set compact --redraw <chars>`; it no longer touches
   Standard and Bold). The launcher's labels start in Compact
