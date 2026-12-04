@@ -74,8 +74,7 @@ inline const std::vector<FontSet>& fontSets() {
       // Drafts are shown only in the Fonts app, never the System font; each
       // is a family's Standard alone (docs/fonts-app.md).
       {"drafts", "drafts", "Round 2's draft families, Standard only, and the Fonts app's test card.",
-       {{"thin-v2/standard", "kThinV2"},
-        {"block/standard", "kBlock"},
+       {{"block/standard", "kBlock"},
         {"nouveau/standard", "kNouveau"},
         {"test-card", "kTestCard"}}},
   };

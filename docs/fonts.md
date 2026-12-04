@@ -88,14 +88,15 @@ configuration in preferences". So there are three fonts, and
 - **Swapping a font in.** The collection is the table in
   `src/ui/fonts.cpp` (`kFamilies`) and its names
   (`fonts::kAppFontChoices`, `fontFamilyName()`). Round 2's drafts
-  (Thin v2 and Block, [below](#round-2s-drafts)) have no
+  (Block, [below](#round-2s-drafts)) have no
   bold or accents yet; when one is drawn in full, it replaces its cousin,
   and Block joins as a new font (a `FontFamily` value at the end, an
   entry, a name). The stored choices are places in that order, so they
   stay. Compact v2 was the first (2026-12-02): its Standard and Bold
   replaced the grids in `fonts/compact/`, so its entry did not change.
   Classic v2 was the second (2026-12-03), the same way, in
-  `fonts/classic/` ([Classic v2](#classic-v2)).
+  `fonts/classic/` ([Classic v2](#classic-v2)), and Thin v2 the third,
+  in `fonts/thin/` ([Thin v2](#thin-v2)).
 - **Layout.** Thin has Classic's metrics, so every screen keeps its places
   in both. Compact's are smaller. Every screen places its text by its
   top, so in Compact the same text starts in the same place, smaller and
@@ -310,7 +311,41 @@ stroked blob; the ordinal ª in Standard and Bold has an open bowl and
 apart instead of 1, so they do not read as a bar. The % sign and the
 superscript figures were left as drawn. Two skeletons, the up and down arrows and the currency sign, were
 kept inside their columns for the thin pen; Classic's grids are unchanged
-by it.
+by it. That was round 1; Thin's Standard and Bold are now Thin v2 (below),
+and only its Large and Large Bold are still drawn from the skeletons.
+
+### Thin v2
+
+Thin's Standard and Bold are round 2's Thin v2, since 2026-12-03
+([font-principles.md](font-principles.md#thin)); Large and Large Bold are
+still round 1's. The draft kept round 1's counters, already as open as
+Classic v2's, and redrew the glyphs with diagonals and the cap-height
+bowls, so a line of Thin sets as wide as before and no screen moves.
+
+**The kit.** Stems 2 px, bars 2 rows, 3 px after every glyph. Bowls step
+2, 1, 0 at the x-height and 3, 2, 1, 0 at the cap height. Diagonals at
+1:1 with 3 px rows, or 1:2 and 1:3 with 2 px rows. Dots 2 x 2. No
+overshoot.
+
+- **Accents** are Classic v2's, each stroke a pixel thinner, in the same
+  places: 4 rows tall at most, ending on row 3 over a capital and on
+  row 9, the bottom of i's dot, over a small letter, centered on the
+  letter. Acute and grave are 1:1 with 3 px rows; circumflex and caron an
+  arch on a 2 px gap; the dieresis two 2 x 2 dots 3 px apart, i's dot's
+  rows; the tilde 11 px wide; the ring a 6 x 7 o, on Å resting on the
+  A's top; the cedilla a stem turning left at 1:1.
+- **Bold** is round 1's weight, 3 px stems: the regular with every row
+  1 px wider to the right, a 1 px opening this leaves filled, and Classic
+  v2's rules where that would close what must stay open: separate marks
+  widen apart (quotes, guillemets, ordinals, superscripts, ¶, £, ¤);
+  N, K and k thicken their stems in place; M, W and w are made bold by
+  halves and mirrored (theirs mirror about the line between two middle
+  columns); ©, ®, %, ™, ß, the ellipsis, the fractions, Ø and ø are
+  built for it. Bold's accents are the regular's a pixel heavier.
+
+`tools/fonts/thin_v2.py` drew them. It is built on `classic_v2.py`'s
+helpers, the two fonts sharing their metrics, and like it never
+overwrites a glyph already in a grid.
 
 ## Compact
 
@@ -511,9 +546,9 @@ opened, traced or copied.
 ## Round 2's drafts
 
 `fonts/drafts/` holds round 2's draft families, the basic set in
-Standard only, each in a folder (`thin-v2`, `block`, `nouveau`, each
-`standard.txt`; Compact v2's and Classic v2's left when they became Compact
-and Classic), and `test-card.txt`, the Fonts
+Standard only, each in a folder (`block`, `nouveau`, each
+`standard.txt`; Compact v2's, Classic v2's and Thin v2's left when they
+became Compact, Classic and Thin), and `test-card.txt`, the Fonts
 app's test card's glyphs. They compile like any other set, into
 `ui::fonts::drafts` and `src/ui/font_data_drafts.cpp`, and are shown
 only in the Fonts app ([fonts-app.md](fonts-app.md#round-2s-drafts)):
