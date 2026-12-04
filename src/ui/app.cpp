@@ -725,7 +725,7 @@ uint32_t App::takeAppPrefsChanged() {
 std::string App::settingsFileText() const { return settingsText(settings_) + appPrefsText(appPrefs_); }
 
 FontFamily App::memosFont() const {
-  const uint32_t choice = memosPrefs_ < 0 ? fonts::kAppFontDefault : appPrefs_.get(memosPrefs_, kMemosPrefFont);
+  const uint32_t choice = memosPrefs_ < 0 ? fonts::kAppFontSystem : appPrefs_.get(memosPrefs_, kMemosPrefFont);
   return fonts::appFont(choice, settings_.fontFamily);
 }
 

@@ -26,10 +26,10 @@ FontFamily inUse = FontFamily::Classic;
 // The collection is kFamilies above and these names: swapping a font for
 // a redrawn one is a change to its entry in kFamilies, and a new font is a
 // FontFamily value, an entry there and a name here and in fontFamilyName().
-const char* const kAppFontChoices[kAppFontChoiceCount] = {"Default", "Classic", "Thin", "Compact", "Block"};
+const char* const kAppFontChoices[kAppFontChoiceCount] = {"System", "Classic", "Thin", "Compact", "Block"};
 
 FontFamily appFont(uint32_t choice, FontFamily defaultFont) {
-  if (choice == kAppFontDefault || choice >= static_cast<uint32_t>(kAppFontChoiceCount)) return defaultFont;
+  if (choice == kAppFontSystem || choice >= static_cast<uint32_t>(kAppFontChoiceCount)) return defaultFont;
   return static_cast<FontFamily>(choice - 1);
 }
 

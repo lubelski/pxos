@@ -19,7 +19,7 @@ constexpr const char* kShownHidden[2] = {"Shown", "Hidden"};
 constexpr const char* kDateDoneNames[2] = {"Not recorded", "Recorded"};
 constexpr const char* kHiddenShown[2] = {"Hidden", "Shown"};
 constexpr AppPref kTasksPrefList[kTasksPrefCount] = {
-    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontDefault, kOldFontWords,
+    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontSystem, kOldFontWords,
      kOldFontWordCount},
     {"sort-by", "Sort by:", kSortNames, 2, 0},
     {"completed", "Completed:", kCompletedNames, 3, 0},
