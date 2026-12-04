@@ -239,6 +239,22 @@ void fieldRow(Surface& s, int labelRight, int top, const char* label, const Rect
   s.text(fonts::kStandard, field.x + 16, top, value, kBlack);
 }
 
+void alertMark(Surface& s, int x, int y, int d, bool question) {
+  s.strokeEllipse(x, y, d, d, 4, kBlack);
+  // A 20 x 32 mark, its stem and dot on the circle's middle.
+  const int gx = x + d / 2 - 10, gy = y + (d - 32) / 2;
+  if (question) {
+    s.fill({gx + 3, gy, 14, 6}, kBlack);       // the top
+    s.fill({gx, gy + 3, 6, 6}, kBlack);        // its left end
+    s.fill({gx + 14, gy + 3, 6, 10}, kBlack);  // the right side
+    s.fill({gx + 7, gy + 11, 10, 6}, kBlack);  // turning in
+    s.fill({gx + 7, gy + 14, 6, 8}, kBlack);   // the stem
+  } else {
+    s.fill({gx + 7, gy, 6, 22}, kBlack);
+  }
+  s.fill({gx + 7, gy + 26, 6, 6}, kBlack);  // the dot
+}
+
 void dialogFrame(Surface& s, const Rect& r, const char* title) {
   s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), kWhite);
   s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), 4, kBlack);

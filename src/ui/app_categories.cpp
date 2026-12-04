@@ -615,13 +615,7 @@ void App::drawCategoryQuestion(Surface& s) const {
   // A question mark for a question, an exclamation mark for an alert, in a
   // circle as the Delete alert's.
   const int ix = r.x + 24, iy = r.y + 80;
-  s.strokeEllipse(ix, iy, 56, 56, 4, kBlack);
-  if (question) {
-    s.textCentered(fonts::kLargeBold, ix, 56, iy + 6, "?", kBlack);
-  } else {
-    s.fill({ix + 25, iy + 12, 6, 22}, kBlack);
-    s.fill({ix + 25, iy + 38, 6, 6}, kBlack);
-  }
+  chrome::alertMark(s, ix, iy, 56, question);
   const std::string msg = catAskText();
   std::vector<TextLine> lines;
   const int textX = ix + 56 + 20, textW = r.right() - 20 - textX;
