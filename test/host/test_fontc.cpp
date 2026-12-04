@@ -78,22 +78,28 @@ void test_good() {
   // A set with no namespace of its own goes in ui::fonts.
   const fontc::FontSet shared = {"tiny", "", "Shared.", {{"standard", "kTiny"}}};
   CHECK(fontc::emitSource(shared, fonts).find("namespace ui::fonts {") != std::string::npos);
-  // The sets: every family has the same four styles, and the digits are
-  // one set of their own.
+  // The sets: every family has the same four styles but Block, which has
+  // a Standard and a Bold (its Large styles are Classic's), and the digits
+  // are one set of their own.
   const std::vector<fontc::FontSet>& sets = fontc::fontSets();
   int families = 0;
   for (const fontc::FontSet& fs : sets) {
     if (fs.ns[0] == 0) continue;
     // Round 2's drafts: a Standard each, and the test card.
     if (std::string(fs.folder) == "drafts") {
-      CHECK(fs.files.size() == 3 && std::string(fs.files[1].cppName) == "kNouveau");
+      CHECK(fs.files.size() == 2 && std::string(fs.files[0].cppName) == "kNouveau");
       continue;
     }
     ++families;
+    if (std::string(fs.folder) == "block") {
+      CHECK(fs.files.size() == 2 && std::string(fs.files[0].stem) == "standard" &&
+            std::string(fs.files[1].cppName) == "kBold");
+      continue;
+    }
     CHECK(fs.files.size() == 4 && std::string(fs.files[0].stem) == "standard" &&
           std::string(fs.files[3].cppName) == "kLargeBold");
   }
-  CHECK(families == 3);
+  CHECK(families == 4);
 }
 
 // Kerning pairs: "kern A B n" among the header's lines, sorted and emitted

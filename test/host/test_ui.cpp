@@ -439,6 +439,26 @@ void test_settings_format() {
     CHECK(std::strcmp(fontFamilyName(FontFamily::Classic), "Classic") == 0);
     CHECK(std::strcmp(fontFamilyName(FontFamily::Thin), "Thin") == 0);
     CHECK(std::strcmp(fontFamilyName(FontFamily::Compact), "Compact") == 0);
+    CHECK(std::strcmp(fontFamilyName(FontFamily::Block), "Block") == 0);
+    // Block, the fourth font, is the byte 3; the bytes the first three
+    // were stored as still load as them, so a record from before Block
+    // loads unchanged.
+    Settings bl = s;
+    bl.fontFamily = FontFamily::Block;
+    uint8_t bb[kSettingsBytes];
+    encodeSettings(bl, bb);
+    CHECK(bb[kSettingsBytes - 5] == 3);
+    back = d;
+    CHECK(decodeSettings(bb, sizeof(bb), back) && back == bl);
+    for (uint8_t k = 0; k < 3; ++k) {
+      Settings was = s;
+      was.fontFamily = static_cast<FontFamily>(k);
+      uint8_t wb[kSettingsBytes];
+      encodeSettings(was, wb);
+      CHECK(wb[kSettingsBytes - 5] == k);
+      back = d;
+      CHECK(decodeSettings(wb, sizeof(wb), back) && back == was);
+    }
   }
   // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
   // upright, turning to Right edge up. It knew Full refresh, not Rotation.
@@ -1806,7 +1826,7 @@ std::vector<NamedFont> allFonts() {
 struct FamilyStems {
   int regular, bold;
 };
-constexpr FamilyStems kFamilyStems[kFontFamilyCount] = {{3, 5}, {2, 3}, {2, 3}};
+constexpr FamilyStems kFamilyStems[kFontFamilyCount] = {{3, 5}, {2, 3}, {2, 3}, {3, 5}};
 
 // A glyph's ink: its bitmap's box, from the baseline (negative up).
 struct Ink {
@@ -1840,15 +1860,19 @@ void test_text_and_fonts() {
   // and Bold: a 33 px line, the baseline 27 px down, capitals 21 px,
   // x-height 15. Large and Large Bold: 42 px, 33, 27 and 21. Compact,
   // Palm's doubled: 22, 18, 14 and 10; its Large and Large Bold, still
-  // round 1's on a grid of 2 x 2 blocks: 38, 30, 20 and 14.
+  // round 1's on a grid of 2 x 2 blocks: 38, 30, 20 and 14. Block: Classic's
+  // line, baseline and capitals with an x-height of 16; its Large and Large
+  // Bold are Classic's.
   struct Metrics {
     int line, ascent, caps, xheight, descent;
   };
   const Metrics kText[] = {{33, 27, 21, 15, 6}, {42, 33, 27, 21, 8}};
   const Metrics kCompact[] = {{22, 18, 14, 10, 4}, {38, 30, 20, 14, 8}};
+  const Metrics kBlock[] = {{33, 27, 21, 16, 6}, {42, 33, 27, 21, 8}};
   for (int fam = 0; fam < kFontFamilyCount; ++fam) {
     const std::vector<NamedFont> styles = familyFonts(static_cast<FontFamily>(fam));
-    const Metrics* metrics = static_cast<FontFamily>(fam) == FontFamily::Compact ? kCompact : kText;
+    const FontFamily family = static_cast<FontFamily>(fam);
+    const Metrics* metrics = family == FontFamily::Compact ? kCompact : family == FontFamily::Block ? kBlock : kText;
     for (int k = 0; k < 4; ++k) {
       const Metrics& m = metrics[k / 2];
       const Font& f = *styles[static_cast<size_t>(k)].font;
@@ -1877,8 +1901,8 @@ void test_text_and_fonts() {
       for (const char* c = "gjpqy"; *c; ++c) CHECK(inkOf(f, static_cast<unsigned char>(*c)).bottom == m.descent);
       // Stems: Classic's regular styles 3 px across, its bold 5; Thin's 2
       // and 3; Compact's 2 and 3, and its round 1 Large Bold 4, two
-      // blocks ("l").
-      const Glyph* l = findGlyph(f, 'l');
+      // blocks ("l"); Block's 3 and 5 ("I", since its "l" has a foot).
+      const Glyph* l = findGlyph(f, family == FontFamily::Block && k < 2 ? 'I' : 'l');
       const bool roundOneLargeBold = static_cast<FontFamily>(fam) == FontFamily::Compact && k == 3;
       CHECK(l->w == (roundOneLargeBold ? 4 : k % 2 == 1 ? kFamilyStems[fam].bold : kFamilyStems[fam].regular));
       // The text styles hold printable ASCII, Latin-1 and every other
@@ -1891,7 +1915,9 @@ void test_text_and_fonts() {
     }
     // The bold styles are wider by their stems, never narrower.
     CHECK(Surface::textWidth(*styles[1].font, "Memos") > Surface::textWidth(*styles[0].font, "Memos"));
-    CHECK(Surface::textWidth(*styles[2].font, "Memos") > Surface::textWidth(*styles[0].font, "Memos"));
+    // (Block's Large is Classic's, a stand-in, narrower than Block.)
+    if (static_cast<FontFamily>(fam) != FontFamily::Block)
+      CHECK(Surface::textWidth(*styles[2].font, "Memos") > Surface::textWidth(*styles[0].font, "Memos"));
   }
   // Thin is lighter than Classic: less ink in every style, on the same
   // metrics.
@@ -1926,6 +1952,20 @@ void test_text_and_fonts() {
           CHECK(bit(x, y) == bit(x + 1, y) && bit(x, y) == bit(x, y + 1) && bit(x, y) == bit(x + 1, y + 1));
     }
   }
+  // Block's Large and Large Bold are Classic's, a stand-in until the
+  // interface stops using Large; its Standard and Bold are its own, and set
+  // wider than Classic's.
+  CHECK(fonts::family(FontFamily::Block).large == &fonts::classic::kLarge);
+  CHECK(fonts::family(FontFamily::Block).largeBold == &fonts::classic::kLargeBold);
+  CHECK(fonts::family(FontFamily::Block).standard == &fonts::block::kStandard);
+  CHECK(fonts::family(FontFamily::Block).bold == &fonts::block::kBold);
+  for (int k = 0; k < 2; ++k) {
+    const Font& b = *familyFonts(FontFamily::Block)[static_cast<size_t>(k)].font;
+    const Font& c = *familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font;
+    CHECK(Surface::textWidth(b, "The quick brown fox jumps over the lazy dog") >
+          Surface::textWidth(c, "The quick brown fox jumps over the lazy dog"));
+  }
+
   // Compact is the small family: a line of it is shorter and narrower than
   // Classic's, so more text fits.
   for (int k = 0; k < 4; ++k) {
@@ -1977,17 +2017,20 @@ void test_text_and_fonts() {
   CHECK(Surface::textWidth(fonts::kStandard, "N", 2) == Surface::textWidth(fonts::kStandard, "N"));
 
   // Drawn as whole pixels: "l" in Standard is a block of the stem's width
-  // (3 px in Classic, 2 in Thin and Compact) and the cap height (21 px, 14
-  // in Compact) on the baseline, in Mono and Gray4 alike.
+  // (3 px in Classic and Block, 2 in Thin and Compact) and the cap height
+  // (21 px, 14 in Compact) on the baseline, in Mono and Gray4 alike. In
+  // Block, whose "l" has a foot, "I".
   const int stem = kFamilyStems[static_cast<int>(testFamily)].regular;
-  const Glyph* lg = findGlyph(fonts::kStandard, 'l');
+  const char stemChar = testFamily == FontFamily::Block ? 'I' : 'l';
+  const char stemText[2] = {stemChar, 0};
+  const Glyph* lg = findGlyph(fonts::kStandard, static_cast<unsigned char>(stemChar));
   const int base = fonts::kStandard.ascent, caps = -lg->top;
   CHECK(caps == (testFamily == FontFamily::Compact ? 14 : 21));
   for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
     Screen sc;
     Surface s = sc.surface(m);
     s.clear(kWhite);
-    CHECK(s.text(fonts::kStandard, 10, 100, "l", kBlack) == 10 + lg->advance / 64);
+    CHECK(s.text(fonts::kStandard, 10, 100, stemText, kBlack) == 10 + lg->advance / 64);
     int ink = 0;
     for (int y = 90; y < 140; ++y)
       for (int x = 5; x < 20; ++x) {
@@ -1998,9 +2041,9 @@ void test_text_and_fonts() {
     CHECK(ink == stem * caps);
     // A clip cuts a glyph at whole pixels.
     s.clear(kWhite);
-    s.setClip({0, 0, 11, 800});
-    s.text(fonts::kStandard, 10, 100, "l", kBlack);
-    CHECK(s.at(10 + lg->left, 110) == kBlack && (lg->left > 0 || s.at(11, 110) == kWhite));
+    s.setClip({0, 0, 11 + lg->left, 800});
+    s.text(fonts::kStandard, 10, 100, stemText, kBlack);
+    CHECK(s.at(10 + lg->left, 110) == kBlack && s.at(11 + lg->left, 110) == kWhite);
   }
 
   // The launcher's labels: a pixel apart with Wide spacing.
@@ -2196,9 +2239,12 @@ void test_text_wrap() {
   // A long line wraps after its last space that fits; the space hangs.
   const std::string t = "Keys to leave with a neighbour and a note for the plants";
   wrapText(f, t, 436, l);
-  CHECK(l.size() == 2);
-  CHECK(t[static_cast<size_t>(l[0].end - 1)] == ' ' && l[1].start == l[0].end);
-  CHECK(textSpanWidth(f, t, l[0].start, l[0].end - 1) <= 436);
+  // Two lines in Classic, Thin and Compact; three in Block, which is wider.
+  CHECK(l.size() == (testFamily == FontFamily::Block ? 3u : 2u));
+  for (size_t i = 0; i + 1 < l.size(); ++i) {
+    CHECK(t[static_cast<size_t>(l[i].end - 1)] == ' ' && l[i + 1].start == l[i].end);
+    CHECK(textSpanWidth(f, t, l[i].start, l[i].end - 1) <= 436);
+  }
   // A word wider than the line breaks where it stops fitting.
   const std::string w(60, 'm');
   wrapText(f, w, 436, l);
@@ -5492,7 +5538,8 @@ void test_sync_app() {
   r.app.syncEnded(e, r.t);
   CHECK(logged("ui: sync app end outcome=done sent=9 received=0 macs=0"));
   renderBoth(r.app, r.t, "sync-done");
-  // Every end has its sentence, in three lines at most however it is held.
+  // Every end has its sentence, in three lines at most however it is held;
+  // turned, four in Block where Wi-Fi… is not shown under it.
   for (int o = 0; o < kSyncOutcomeCount; ++o) {
     SyncEnd x;
     x.outcome = static_cast<SyncOutcome>(o);
@@ -5503,7 +5550,8 @@ void test_sync_app() {
     const std::string words = syncSentence(x);
     CHECK(!words.empty() && words.find("…") == std::string::npos);
     CHECK(wrapLines(fonts::kStandard, words, 448, 4).size() <= 3);
-    CHECK(wrapLines(fonts::kStandard, words, 348, 4).size() <= 3);
+    const size_t turnedLines = testFamily == FontFamily::Block && !syncOutcomeNeedsWifi(x.outcome) ? 4 : 3;
+    CHECK(wrapLines(fonts::kStandard, words, 348, 5).size() <= turnedLines);
     CHECK(std::strlen(syncOutcomeName(x.outcome)) > 0);
   }
   // Wi-Fi off: the way to the panel, at the lower left.
@@ -5757,7 +5805,7 @@ void test_app_prefs() {
   CHECK(appPrefsKey(kMemosPrefs) == "ap-memos" && appPrefsKey(kTodoPrefs) == "ap-todo" &&
         appPrefsKey(kTodoState) == "as-todo");
   // A choice out of range, or the one already set, changes nothing.
-  CHECK(!p.set(0, kMemosPrefFont, 4) && !p.set(0, kMemosPrefFont, 0));
+  CHECK(!p.set(0, kMemosPrefFont, 5) && !p.set(0, kMemosPrefFont, 0));
   CHECK(p.set(0, kMemosPrefFont, 2) && p.set(0, kMemosPrefSortBy, 1));
   CHECK(p.set(1, 0, 0) && p.set(1, 1, 2));
   CHECK(p.set(2, 0, 0x3f9a0c12u) && p.set(2, 1, 4));
@@ -5857,6 +5905,19 @@ void test_app_prefs() {
     now.set(0, kMemosPrefFont, i == 0 ? 1 : 0);
     const std::string f = std::string(kSettingsFirstLine) + "\nmemos-font: " + fonts::kAppFontChoices[i] + "\n";
     CHECK(applyAppPrefsText(f.data(), f.size(), now) && now.get(0, kMemosPrefFont) == static_cast<uint32_t>(i));
+  }
+  // Block, the fourth font, is choice 4, after the places the first three
+  // were stored in: written as its name, and kept in the record.
+  {
+    CHECK(fonts::kAppFontChoiceCount == 5 && std::string(fonts::kAppFontChoices[4]) == "Block");
+    CHECK(fonts::appFont(4, FontFamily::Classic) == FontFamily::Block);
+    AppPrefs b(kTwoApps, 3);
+    CHECK(b.set(0, kMemosPrefFont, 4));
+    CHECK(appPrefsText(b).find("memos-font: Block\n") != std::string::npos);
+    std::vector<uint8_t> rec;
+    b.encode(0, rec);
+    AppPrefs bb(kTwoApps, 3);
+    CHECK(bb.decode(0, rec.data(), rec.size()) == AppPrefsLoad::Loaded && bb.get(0, kMemosPrefFont) == 4);
   }
   CHECK(back.get(1, 0) == 0 && back.get(1, 1) == 2);
   CHECK(back.get(2, 0) == 0 && back.get(2, 1) == 0);  // state is not restored
@@ -5981,7 +6042,7 @@ void test_memos_preferences() {
   CHECK(r.tap(260, kPrefsRowFont + 14) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/1 overlay=popup") && logged("ui: popup open kind=app_pref control=0"));
   renderBoth(r.app, r.t, "memos-prefs-font-popup");
-  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 4)) == Refresh::Fast);  // Compact
+  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 5)) == Refresh::Fast);  // Compact
   CHECK(r.at("screen=memos page=1/1 overlay=app_prefs") && logged("ui: popup choose=\"Compact\""));
   // Nothing shows until OK: Cancel drops the change.
   CHECK(r.tap(kPrefsCancel.x, kPrefsCancel.y) == Refresh::Fast);
@@ -6000,7 +6061,7 @@ void test_memos_preferences() {
   r.tap(260, kPrefsRowSort + 14);
   CHECK(r.tap(300, kDialogItem(kPrefsRowSort, 0, 1, 3)) == Refresh::Fast);
   r.tap(260, kPrefsRowFont + 14);
-  r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 4));
+  r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 5));
   renderBoth(r.app, r.t, "memos-prefs-edited");
   logLines.clear();
   CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
@@ -6029,7 +6090,7 @@ void test_memos_preferences() {
   // Home closes the dialog and drops what it held.
   openMemosPrefs(r);
   r.tap(260, kPrefsRowFont + 14);
-  r.tap(300, kDialogItem(kPrefsRowFont, 3, 0, 4));
+  r.tap(300, kDialogItem(kPrefsRowFont, 3, 0, 5));
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.at("screen=launcher") && r.app.appPrefs().get(memos, kMemosPrefFont) == 3);
 
@@ -6068,7 +6129,7 @@ void test_launcher_display_options() {
   CHECK(r.tap(260, kPrefsRowFont + 14) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=app_pref control=0"));
   renderBoth(r.app, r.t, "launcher-display-options-font-popup");
-  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 3, 0, 4)) == Refresh::Fast);
+  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 3, 0, 5)) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"Default\""));
   renderBoth(r.app, r.t, "launcher-display-options-default");
   logLines.clear();
@@ -6083,12 +6144,12 @@ void test_launcher_display_options() {
   Surface deflt = defaultScreen.surface(RenderMode::Mono);
   r.app.draw(deflt, r.t);
   CHECK((plainScreen.px != defaultScreen.px) == (testFamily != FontFamily::Compact));
-  // Compact again, the last item, as it began.
+  // Compact again, the fourth item, as it began.
   r.tap(kBarMenu, kBarY);
   r.tap(150, 26);
   r.tap(180, 54 + 6 + 60 + 30);
   CHECK(r.tap(260, kPrefsRowFont + 14) == Refresh::Fast);
-  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 4)) == Refresh::Fast);
+  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 5)) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"Compact\""));
   renderBoth(r.app, r.t, "launcher-display-options-compact");
   CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
@@ -6345,7 +6406,7 @@ void test_memo_fonts() {
     CHECK(r.at("screen=memo:3/9 page=1/1 overlay=app_prefs kb=letters"));
     r.tap(260, 216 + 14);  // Font, in the dialog above the keyboard
     const int sel = static_cast<int>(r.app.appPrefs().get(0, kMemosPrefFont));
-    CHECK(r.tap(300, kDialogItem(216, sel, static_cast<int>(f), 4, 456)) == Refresh::Fast);
+    CHECK(r.tap(300, kDialogItem(216, sel, static_cast<int>(f), 5, 456)) == Refresh::Fast);
     if (f == 3) renderBoth(r.app, r.t, "memo-prefs-keyboard");
     CHECK(r.tap(110, 396) != Refresh::None);  // OK
     CHECK(r.at("screen=memo:3/9 page=1/1 overlay=none kb=letters"));
@@ -6452,7 +6513,7 @@ void test_memos_preferences_turned() {
   t.after();
   openMemosPrefs(t);
   t.tap(260, kPrefsRowFont + 14);
-  t.tap(300, kDialogItem(kPrefsRowFont, 0, 1, 4));  // Classic, in the dialog's copy
+  t.tap(300, kDialogItem(kPrefsRowFont, 0, 1, 5));  // Classic, in the dialog's copy
   t.tap(260, kPrefsRowSort + 14);
   CHECK(t.at("screen=memos page=1/1 overlay=popup"));
   CHECK(t.tap(kBarTime, kBarY) == Refresh::Full);  // slot 3: Rotation
@@ -6472,7 +6533,7 @@ void test_memos_preferences_turned() {
   // Centered in 720 x 480: x 128, y 76; rows at 172 and 244.
   CHECK(tapSeen(r, 128 + 260, 172 + 14) == Refresh::Fast);
   renderBoth(r.app, r.t, "turned-memos-prefs-font-popup");
-  CHECK(tapSeen(r, 128 + 300, kDialogItem(172, 0, 1, 4, 480)) == Refresh::Fast);  // Classic
+  CHECK(tapSeen(r, 128 + 300, kDialogItem(172, 0, 1, 5, 480)) == Refresh::Fast);  // Classic
   // Modal: Down in the bar does nothing; Home closes it.
   CHECK(tapSeen(r, 760, 48) == Refresh::None);
   r.app.key(Key::BottomButton, r.t += 1000);

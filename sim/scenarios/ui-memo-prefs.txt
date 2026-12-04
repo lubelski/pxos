@@ -25,7 +25,7 @@
 0:WAIT:^ui: popup open kind=app_pref control=0
 0:WAIT:^ui: shown .*overlay=popup .*n=7 
 0:SHOT:memos-prefs-font-popup.png
-200:TAP:300,676
+200:TAP:300,616
 0:WAIT:^ui: popup choose="Compact"
 0:WAIT:^ui: shown .*overlay=app_prefs .*n=8 
 # Sort by: Title.

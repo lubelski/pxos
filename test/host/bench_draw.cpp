@@ -165,7 +165,7 @@ int main() {
       const char* name;
     } kText[] = {{&fonts::drafts::kNouveau, "nouveau, kerned"},
                  {&unkerned, "nouveau, kerning off"},
-                 {&fonts::drafts::kBlock, "block (no pairs)"},
+                 {&fonts::block::kStandard, "block (no pairs)"},
                  {&fonts::classic::kStandard, "classic standard (no pairs)"}};
     for (const auto& k : kText) {
       char what[64];

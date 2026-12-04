@@ -81,9 +81,9 @@ enum class LabelSpacing : uint8_t { Normal, Wide };  // Wide: 1 px more between 
 // Default (fonts.h, docs/fonts.md). Until 2026-12-01 it was the "system
 // font", a family of Palm's four styles. The values are stored, so a new
 // font goes at the end.
-enum class FontFamily : uint8_t { Classic, Thin, Compact };
-constexpr int kFontFamilyCount = 3;
-const char* fontFamilyName(FontFamily f);  // "Classic", "Thin", "Compact"
+enum class FontFamily : uint8_t { Classic, Thin, Compact, Block };
+constexpr int kFontFamilyCount = 4;
+const char* fontFamilyName(FontFamily f);  // "Classic", "Thin", "Compact", "Block"
 
 // The Text panel's rows: the default font (until 2026-12-01 also the
 // launcher labels' spacing, now in the launcher's Display Options).
@@ -91,7 +91,7 @@ enum class TextOption : uint8_t { DefaultFont };
 constexpr int kTextOptionCount = 1;
 const char* textOptionLabel(TextOption o);               // "Default font:"
 int textOptionChoiceCount(TextOption o);
-const char* const* textOptionChoiceNames(TextOption o);  // {"Classic", "Thin", "Compact"}
+const char* const* textOptionChoiceNames(TextOption o);  // {"Classic", "Thin", "Compact", "Block"}
 const char* textOptionChoiceName(TextOption o, int i);   // "Thin"
 
 // The launcher labels' spacing as an older record or settings.txt held it

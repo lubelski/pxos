@@ -35,6 +35,14 @@ extern const Font kLargeBold;  // Large Bold: 38 px line, caps 20, x-height 14, 
 
 }  // namespace ui::fonts::compact
 
+// The Block family: one 3 px pen, wide and square. Standard and Bold.
+namespace ui::fonts::block {
+
+extern const Font kStandard;  // Standard: 33 px line, caps 21, x-height 16, 215 glyphs
+extern const Font kBold;  // Bold: 33 px line, caps 21, x-height 16, 215 glyphs
+
+}  // namespace ui::fonts::block
+
 // The display digits, the same in every family.
 namespace ui::fonts {
 
@@ -46,7 +54,6 @@ extern const Font kDigitsLarge;  // Digits Large: 145 px line, caps 87, x-height
 // Round 2's draft families, Standard only, and the Fonts app's test card.
 namespace ui::fonts::drafts {
 
-extern const Font kBlock;  // Standard: 33 px line, caps 21, x-height 16, 84 glyphs
 extern const Font kNouveau;  // Standard: 33 px line, caps 21, x-height 16, 84 glyphs, 128 kerning pairs
 extern const Font kTestCard;  // Test card: 33 px line, caps 21, x-height 16, 25 glyphs
 

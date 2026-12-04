@@ -69,13 +69,16 @@ inline const std::vector<FontSet>& fontSets() {
       {"classic", "classic", "The Classic family: the default font, Palm's metrics tripled.", kStyles},
       {"thin", "thin", "The Thin family: lighter strokes on Classic's metrics.", kStyles},
       {"compact", "compact", "The Compact family: smaller, a 22 px line (Palm x 2).", kStyles},
+      // Block has a Standard and a Bold of its own; its Large and Large
+      // Bold are Classic's (fonts.cpp, docs/fonts.md).
+      {"block", "block", "The Block family: one 3 px pen, wide and square. Standard and Bold.",
+       {{"standard", "kStandard"}, {"bold", "kBold"}}},
       {"digits", "", "The display digits, the same in every family.",
        {{"digits-medium", "kDigitsMedium"}, {"digits-large", "kDigitsLarge"}}},
       // Drafts are shown only in the Fonts app, never the System font; each
       // is a family's Standard alone (docs/fonts-app.md).
       {"drafts", "drafts", "Round 2's draft families, Standard only, and the Fonts app's test card.",
-       {{"block/standard", "kBlock"},
-        {"nouveau/standard", "kNouveau"},
+       {{"nouveau/standard", "kNouveau"},
         {"test-card", "kTestCard"}}},
   };
   return kSets;

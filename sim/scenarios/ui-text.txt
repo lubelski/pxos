@@ -52,7 +52,7 @@
 0:WAIT:^ui: dialog open name=app_prefs app=launcher
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_prefs .*n=14 
 0:SHOT:launcher-display-options.png
-# Font: Compact over the row, the last, and Default the first.
+# Font: Compact over the row, the fourth, and Default the first.
 200:TAP:260,494
 0:WAIT:^ui: popup open kind=app_pref control=0
 0:WAIT:^ui: shown .*overlay=popup .*n=15 
