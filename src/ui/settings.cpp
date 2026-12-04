@@ -32,7 +32,7 @@ constexpr int kOldAutoOffThreeBecomes = 5;
 
 constexpr const char* kSpacingNames[] = {"Normal", "Wide"};
 constexpr uint8_t kSpacingCount = 2;
-constexpr const char* kFontFamilyNames[kFontFamilyCount] = {"Classic", "Thin", "Compact"};
+constexpr const char* kFontFamilyNames[kFontFamilyCount] = {"Classic", "Thin", "Compact", "Block"};
 // The retired label options' bytes (settings.h, kLabelStyleBytes): how
 // many choices each had, and what is written for it.
 constexpr uint8_t kOldSizeCount = 3, kOldWeightCount = 3, kOldRenderingCount = 3;

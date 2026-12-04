@@ -371,6 +371,24 @@ void test_settings_text() {
     CHECK(ui::settingsText(thin).find("default-font: Compact\n") != std::string::npos);
     CHECK(ui::settingsText(thin).find(old) == std::string::npos);
   }
+  // Block, the fourth font: written and read as "default-font: Block", and
+  // a file naming each earlier font still reads as it did.
+  {
+    ui::Settings b = ui::Settings::defaults();
+    ui::setTextOption(b, ui::TextOption::DefaultFont, 3);
+    CHECK(b.fontFamily == ui::FontFamily::Block);
+    const std::string bt = ui::settingsText(b);
+    CHECK(bt.find("default-font: Block\n") != std::string::npos);
+    ui::Settings bb = ui::Settings::defaults();
+    CHECK(ui::applySettingsText(bt.data(), bt.size(), bb) && bb.fontFamily == ui::FontFamily::Block && bb == b);
+    for (const char* name : {"Classic", "Thin", "Compact"}) {
+      const std::string text = std::string(ui::kSettingsFirstLine) + "\ndefault-font: " + name + "\n";
+      ui::Settings f = ui::Settings::defaults();
+      f.fontFamily = ui::FontFamily::Block;
+      CHECK(ui::applySettingsText(text.data(), text.size(), f) &&
+            std::strcmp(ui::fontFamilyName(f.fontFamily), name) == 0);
+    }
+  }
 }
 
 // --- Snapshots --------------------------------------------------------------------

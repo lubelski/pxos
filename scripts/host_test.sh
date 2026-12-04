@@ -3,8 +3,8 @@
 # compiler's (test_fontc), with a check that src/ui/font_data* are what
 # fonts/ compiles to, the touch probe's
 # (test_probe), the refresh probe's (test_refresh_probe), the organizer
-# shell's (test_ui, once with each font as the default: Classic, then Thin and
-# Compact, whose screens go in thin/ and compact/ folders), the microSD card checks' and the data partition's mount
+# shell's (test_ui, once with each font as the default: Classic, then Thin,
+# Compact and Block, whose screens go in thin/, compact/ and block/ folders), the microSD card checks' and the data partition's mount
 # policy (test_storage), the record store's and its card copy's
 # (test_store), snapshots, Import, Restore and Eject (test_backups), record
 # categories in the store (test_categories), the device's side of sync
@@ -26,7 +26,7 @@ c++ $FLAGS -o "$OUT/test_probe" test/host/test_probe.cpp src/probe/render.cpp
 c++ $FLAGS -o "$OUT/test_refresh_probe" test/host/test_refresh_probe.cpp src/refresh_probe/refresh_probe.cpp \
   src/probe/render.cpp
 c++ $FLAGS -o "$OUT/test_ui" test/host/test_ui.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
-  src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
+  src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
   src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_sync.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE
 c++ $FLAGS -o "$OUT/test_wifi" test/host/test_wifi.cpp src/net/wifi_service.cpp src/ui/wifi.cpp
 c++ $FLAGS -o "$OUT/test_storage" test/host/test_storage.cpp src/storage/card.cpp src/storage/data_mount.cpp
@@ -41,7 +41,7 @@ c++ $FLAGS -o "$OUT/test_power" test/host/test_power.cpp src/power/power.cpp
 c++ $FLAGS -o "$OUT/test_storage_probe" test/host/test_storage_probe.cpp src/storage_probe/records.cpp \
   src/storage_probe/store_tests.cpp src/storage_probe/fat_check.cpp src/storage_probe/rtc.cpp \
   src/storage_probe/probe_app.cpp src/storage/card.cpp src/probe/render.cpp
-if [ $# -gt 0 ]; then mkdir -p "$1" "$1/thin" "$1/compact"; fi
+if [ $# -gt 0 ]; then mkdir -p "$1" "$1/thin" "$1/compact" "$1/block"; fi
 echo "test_fontc:"
 "$OUT/test_fontc"
 echo "fonts current:"
@@ -52,7 +52,7 @@ echo "test_refresh_probe:"
 "$OUT/test_refresh_probe" "$@"
 echo "test_ui:"
 "$OUT/test_ui" "$@"
-for family in thin compact; do
+for family in thin compact block; do
   echo "test_ui ($family):"
   if [ $# -gt 0 ]; then
     "$OUT/test_ui" --family $family "$1/$family"

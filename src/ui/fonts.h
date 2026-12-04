@@ -1,4 +1,4 @@
-// The font collection (docs/fonts.md): Classic, Thin and Compact, each a
+// The font collection (docs/fonts.md): Classic, Thin, Compact and Block, each a
 // reading font with a bold the interface uses. The default font,
 // Preferences > Text > Default font, is the one the interface draws in;
 // an app with a Font choice of its own (Memos, Tasks, the launcher's
@@ -7,6 +7,7 @@
 // FontFamily: its Standard is the reading font, its Bold the interface's,
 // and its Large and Large Bold are kept for the interface's few large
 // texts (Calc's keys, an alert's question mark); they are never offered.
+// Block's Large and Large Bold are Classic's.
 // The display digits are one set for every font. Pure C++.
 #pragma once
 
@@ -39,10 +40,10 @@ const Family& family(FontFamily f);
 // The families the Fonts app shows (docs/fonts-app.md): the default font's
 // three, in its order, then round 2's drafts. A draft has a Standard only
 // (its other styles are nullptr) and is never the default font.
-constexpr int kDraftFamilyCount = 2;
+constexpr int kDraftFamilyCount = 1;
 constexpr int kShownFamilyCount = kFontFamilyCount + kDraftFamilyCount;
 const Family& shownFamily(int i);
-const char* shownFamilyName(int i);  // "Classic", ..., "Block (draft)"
+const char* shownFamilyName(int i);  // "Classic", ..., "Nouveau (draft)"
 // The names in order, for a picker's list.
 const char* const* shownFamilyNames();
 inline bool isDraftFamily(int i) { return i >= kFontFamilyCount; }

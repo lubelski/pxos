@@ -8,14 +8,15 @@ const Family kFamilies[kFontFamilyCount] = {
     {&classic::kStandard, &classic::kBold, &classic::kLarge, &classic::kLargeBold},
     {&thin::kStandard, &thin::kBold, &thin::kLarge, &thin::kLargeBold},
     {&compact::kStandard, &compact::kBold, &compact::kLarge, &compact::kLargeBold},
+    // Block has no Large styles of its own: the interface's few large texts
+    // draw in Classic's until the interface stops using Large.
+    {&block::kStandard, &block::kBold, &classic::kLarge, &classic::kLargeBold},
 };
 
 const Family kDrafts[kDraftFamilyCount] = {
-    {&drafts::kBlock, nullptr, nullptr, nullptr},
     {&drafts::kNouveau, nullptr, nullptr, nullptr},
 };
-constexpr const char* kShownNames[kShownFamilyCount] = {
-    "Classic", "Thin", "Compact", "Block (draft)", "Nouveau (draft)"};
+constexpr const char* kShownNames[kShownFamilyCount] = {"Classic", "Thin", "Compact", "Block", "Nouveau (draft)"};
 
 FontFamily inUse = FontFamily::Classic;
 
@@ -24,7 +25,7 @@ FontFamily inUse = FontFamily::Classic;
 // The collection is kFamilies above and these names: swapping a font for
 // a redrawn one is a change to its entry in kFamilies, and a new font is a
 // FontFamily value, an entry there and a name here and in fontFamilyName().
-const char* const kAppFontChoices[kAppFontChoiceCount] = {"Default", "Classic", "Thin", "Compact"};
+const char* const kAppFontChoices[kAppFontChoiceCount] = {"Default", "Classic", "Thin", "Compact", "Block"};
 
 FontFamily appFont(uint32_t choice, FontFamily defaultFont) {
   if (choice == kAppFontDefault || choice >= static_cast<uint32_t>(kAppFontChoiceCount)) return defaultFont;
