@@ -2,8 +2,9 @@
 
 PxOS's text is drawn in a **collection of pixel fonts** made for this
 panel: **Classic** (at three times Palm's density, the first), **Thin**
-(Classic's metrics with lighter strokes) and **Compact** (smaller, at
-twice Palm's density), and two sizes of display digits for the big
+(Classic's metrics with lighter strokes), **Compact** (smaller, at
+twice Palm's density) and **Block** (one 3 px pen, wide and square,
+after what the HandEra 330's bold captured), and two sizes of display digits for the big
 numbers, the same for every font. They are 1 bit a pixel: no gray, no
 anti-aliasing, every stem a whole number of pixels. There are no point
 sizes: size is a choice of font, and Compact is the small one.
@@ -42,7 +43,7 @@ Fonts4OS5, a shareware utility. The owner: "I remember the clies famously
 had a thin font, and then the Palms had a nice chunky one, and I mostly
 used the Handera font (medium chunky but still thin and small variants
 available) via Fonts4OS5", and "we should even have a fonts4OS4 style
-configuration in preferences". So there are three fonts, and
+configuration in preferences". So there are four fonts, and
 **Preferences > Text > Default font** picks the interface's:
 
 | Font | What it looks like | Metrics | Stems, regular / bold |
@@ -50,6 +51,7 @@ configuration in preferences". So there are three fonts, and
 | Classic | Palm's chunky system font, tripled | Palm's, tripled (below) | 3 / 5 px across |
 | Thin | Lighter: thin strokes, a little narrower | Classic's | 2 / 3 px across |
 | Compact | Smaller and chunky, Palm's density doubled; more text fits | Palm's, doubled (below) | 2 / 3 px across |
+| Block | Built, not written: square and wide, sturdy without being dark; sets about 6% wider than Classic | Classic's, with an x-height of 16 ([Block](#block)) | 3 / 5 px across |
 
 - **Every interface role keeps its weight** ([Where each is
   used](#where-each-is-used)): the default font decides which drawing
@@ -87,16 +89,16 @@ configuration in preferences". So there are three fonts, and
   font.
 - **Swapping a font in.** The collection is the table in
   `src/ui/fonts.cpp` (`kFamilies`) and its names
-  (`fonts::kAppFontChoices`, `fontFamilyName()`). Round 2's drafts
-  (Block, [below](#round-2s-drafts)) have no
-  bold or accents yet; when one is drawn in full, it replaces its cousin,
-  and Block joins as a new font (a `FontFamily` value at the end, an
-  entry, a name). The stored choices are places in that order, so they
-  stay. Compact v2 was the first (2026-12-02): its Standard and Bold
+  (`fonts::kAppFontChoices`, `fontFamilyName()`). A redrawn font
+  replaces its cousin's grids; a new one joins as a `FontFamily` value at
+  the end, an entry and a name. The stored choices are places in that
+  order, so they stay. Compact v2 was the first (2026-12-02): its Standard and Bold
   replaced the grids in `fonts/compact/`, so its entry did not change.
   Classic v2 was the second (2026-12-03), the same way, in
   `fonts/classic/` ([Classic v2](#classic-v2)), and Thin v2 the third,
-  in `fonts/thin/` ([Thin v2](#thin-v2)).
+  in `fonts/thin/` ([Thin v2](#thin-v2)). Block joined the same day as
+  the fourth font, the first new one: `FontFamily::Block`, stored as 3,
+  after the places Classic, Thin and Compact keep ([Block](#block)).
 - **Layout.** Thin has Classic's metrics, so every screen keeps its places
   in both. Compact's are smaller. Every screen places its text by its
   top, so in Compact the same text starts in the same place, smaller and
@@ -109,13 +111,20 @@ configuration in preferences". So there are three fonts, and
   rows keep their heights in Compact too, a decision: the memo rows'
   dotted rules, the line-refresh bands (56 px) and the list rows all stay
   as they are, and Compact's gain is a line holding about half as much
-  text again. Tightening the rows for Compact is later work.
+  text again. Tightening the rows for Compact is later work. Block has
+  Classic's line, baseline and capitals, so its text sits where
+  Classic's does; it is wider, and two places make room for it: the
+  sleep screen sets "Press the power button to wake." on two lines where
+  one would come within 12 px of the screen's sides, and Sync's sentence,
+  turned, may take a fourth line where Wi-Fi… would be when that button
+  is not shown. Nothing else clips or overlaps (the host tests run every
+  screen with Block the default font too).
 
 ## Each app's font
 
 An app that shows text to read has a **Font** of its own in its own
 options, as Palm's Memo Pad had: **Default**, the first choice, then
-each font of the collection, Classic, Thin and Compact. Default follows
+each font of the collection, Classic, Thin, Compact and Block. Default follows
 the default font, and choosing it is how an app's font is set back.
 
 | App | Where | What it sets |
@@ -135,8 +144,8 @@ the default font, and choosing it is how an app's font is set back.
 - **The picker shows each in itself:** Default in the default font, each
   font in that font, as the Default font picker does.
 - **Stored** as each app's preferences ([launcher.md](launcher.md#app-preferences)):
-  the choice's place, 0 for Default, then 1, 2 and 3 for Classic, Thin
-  and Compact, and `memos-font: Compact`, `tasks-font: Default` and
+  the choice's place, 0 for Default, then 1, 2, 3 and 4 for Classic, Thin,
+  Compact and Block, and `memos-font: Compact`, `tasks-font: Default` and
   `launcher-font: Compact` lines in a snapshot's settings.txt.
 - **Older choices load as Default.** Memos' and Tasks' records are
   version 3. Version 2 (2026-12-01) stored Palm's four styles, Standard,
@@ -347,6 +356,72 @@ overshoot.
 helpers, the two fonts sharing their metrics, and like it never
 overwrites a glyph already in a grid.
 
+## Block
+
+Block is the fourth font, after what the HandEra 330's bold system font
+captured, drawn fresh on this panel ([font-principles.md](font-principles.md#block)).
+It was round 2's Block draft, the basic set, until 2026-12-03, when it
+was drawn in full and joined the collection.
+
+**The metrics** are Classic's line, baseline and capitals, with an
+x-height of 16 (rows 11 to 26), a row taller than Classic's. Ascenders
+stand at the cap height. It is spaced on both sides of each glyph
+(`spacing: both`), 2 px each side, 1 px beside an open or slanting side.
+A line of Standard sets about 4% wider than Classic's in a pangram, and
+more in some sentences (about 10% in "Press the power button to wake.").
+
+| Style | Line | Baseline from the line's top | Capitals | x-height | Descender | Stems (across x down) |
+|---|---|---|---|---|---|---|
+| Standard | 33 px | 27 | 21 | 16 | 6 | 3 x 3 |
+| Bold | 33 px | 27 | 21 | 16 | 6 | 5 x 3 |
+| Large, Large Bold | Classic's ([The styles](#the-styles)) | | | | | |
+
+**The kit** (principle 8). One 3 px pen both ways; one small round on
+the outside of each turn, 3 px off its first row and 1 px off the next
+two; square insides, square ends and solid joins. Diagonals only where a
+letter is one, at 1:3 and 1:2 with 3 px rows or 1:1 with 4 px rows, so
+`m` and `w` are stems on a bar. Dots are 3 x 3. Small marks (rings,
+superscripts, fractions, ordinals, ©, ®, ™, @ and %) drop to a 2 px pen.
+The `a` is two-storey, its roof 2 px shorter than its bowl (the owner's,
+2026-12-01). No overshoot.
+
+- **Accents** end where Classic's and Thin's do, with 2 rows of paper
+  under them: over a capital on row 3 of the line, over a small letter on
+  i's dot's last row (row 8). Acute and grave are a 1:1 stroke of 4 px
+  rows, 4 rows tall; the circumflex two of them meeting; the tilde a wave
+  of 2-row bars, 4 rows tall; the dieresis two of Block's 3 x 3 dots, 3 px
+  apart. The ring is the small pen's 7 x 7 o, over a small letter in rows 2
+  to 8, and on Å sitting on the apex, its bottom row the apex's top. The
+  cedilla is j's tail, small, under the letter's middle. ì, í, î and ï are
+  a dotless i, the accent over it, and as wide as the accent.
+- **Bold** has Classic's Bold's pen, 5 px across and 3 down, and keeps
+  every counter as Classic's Bold does: each vertical stroke is 2 px
+  wider, so a glyph grows 2 px for each stem in it (an `o` 4, an `m` 6),
+  and its small rounds grow with the pen, 5 px off a turn's first row. A
+  diagonal's steps are 2 px wider; a glyph of diagonals alone (A, V, X,
+  Y, v, x, y, ^, ×) grows outward from its middle, so its wedges keep
+  their openings. The small marks' 2 px pen becomes 3. Drawn by hand:
+  the `a`'s roof (kept 2 px shorter than the bowl), Æ, the curly quotes
+  in pairs, and the figures, all set to one width, the widest's. Bold's
+  accents are the same rule applied to the kit's parts.
+- **Large and Large Bold are Classic's**, a stand-in (`fonts.cpp`): no
+  Large is drawn for Block, since dropping Large from the interface is
+  later work. With Block the default font, Calc's keys, the question mark
+  in alerts and the sleep screen's weekday draw in Classic's Large Bold,
+  and the Fonts app's Large and Large Bold for Block show Classic's.
+- **Departures.** Q's tail ends on the baseline (the draft's dipped a row
+  below it); Ø and ø's 1:2 slash leaves 1 px wedge tips where it meets
+  the ring; the fractions set their figures side by side with a 1:3 slash
+  between, since the cap height has no room to stack them; î and the
+  other accented i's are as wide as the accent.
+
+`tools/fonts/block.py` drew every glyph the basic set lacked, the
+accented letters and the Bold, and never overwrites a glyph already in a
+grid; the grids in `fonts/block/` are the source (`--redraw <chars>`
+rebuilds some, `--redraw-bold` the whole Bold, `--check` lists 1 px
+openings for review). `fonts/block/` holds `standard.txt` and `bold.txt`
+only; the compiler's set for it has those two styles.
+
 ## Compact
 
 Compact was named Medium, then Mini, until 2026-12-01, renamed because it
@@ -449,7 +524,7 @@ date's. "am" and "pm" beside the time are in Bold.
 
 ## Preferences > Text
 
-One row, **Default font** (Classic, Thin or Compact, [above](#the-collection-and-the-default-font)),
+One row, **Default font** (Classic, Thin, Compact or Block, [above](#the-collection-and-the-default-font)),
 and Default, which brings back Classic. Until 2026-12-01 the panel also
 had Spacing, the launcher labels' letter spacing, which is now the
 launcher's own ([launcher.md](launcher.md#display-options)), and Size,
@@ -485,7 +560,7 @@ glyph U+0069 i
 - The baseline is under row `ascent`. A row's width is the glyph's
   advance, its blank columns on the right included; the last column must
   be blank, unless the header says `spacing: both` (a font spaced on both
-  sides of each glyph, as the Block and Nouveau drafts are, may have a
+  sides of each glyph, as Block and the Nouveau draft are, may have a
   `T` or a `/` whose ink fills its advance).
 - Glyphs are in code order. `#` lines before the first glyph are comments.
 - `kern U+XXXX U+YYYY n` lines among the header's set kerning pairs
@@ -546,9 +621,9 @@ opened, traced or copied.
 ## Round 2's drafts
 
 `fonts/drafts/` holds round 2's draft families, the basic set in
-Standard only, each in a folder (`block`, `nouveau`, each
-`standard.txt`; Compact v2's, Classic v2's and Thin v2's left when they
-became Compact, Classic and Thin), and `test-card.txt`, the Fonts
+Standard only, each in a folder (`nouveau/standard.txt`; Compact v2's,
+Classic v2's and Thin v2's left when they became Compact, Classic and
+Thin, and Block's when it became a font of the collection), and `test-card.txt`, the Fonts
 app's test card's glyphs. They compile like any other set, into
 `ui::fonts::drafts` and `src/ui/font_data_drafts.cpp`, and are shown
 only in the Fonts app ([fonts-app.md](fonts-app.md#round-2s-drafts)):
@@ -603,12 +678,14 @@ side ([fonts-app.md](fonts-app.md)).
 
 The host tests write the specimens: every glyph of each family's four
 styles at the panel's pixels (`ui-mono-font-specimen-classic.png`,
-`ui-mono-font-specimen-thin.png`, `ui-mono-font-specimen-compact.png`) and
+`ui-mono-font-specimen-thin.png`, `ui-mono-font-specimen-compact.png`,
+`ui-mono-font-specimen-block.png`) and
 the digits' (`ui-mono-font-specimen-digits.png`), and each font at 4x
 (`ui-mono-font-specimen-<family>-<style>-4x.png`,
 `ui-mono-font-specimen-digits-large-4x.png`), with Gray4 versions. They
-also run every screen test again with Thin and with Compact as the
-default font, and write those screens to `thin/` and `compact/` folders.
+also run every screen test again with Thin, with Compact and with Block
+as the default font, and write those screens to `thin/`, `compact/` and
+`block/` folders.
 `ui-mono-memo-families.png` shows a memo with each font as the default,
 `ui-mono-memo-families-own.png` with each as Memos' own and Classic the
 default:
@@ -645,7 +722,10 @@ sizes in `firmware.elf` (`xtensa-esp32s3-elf-nm -S`). Measured with `./scripts/b
 Compact v2's bitmaps are 2,801 bytes (Standard) and 3,198 (Bold), with
 215 glyphs each, on 2026-12-02. Classic v2's are 6,501 (Standard) and
 7,634 (Bold), against round 1's 6,060 and 7,901, on 2026-12-03; the app
-was then 1,727,910 bytes.
+was then 1,727,910 bytes. Block's are 6,697 (Standard) and 8,402 (Bold),
+and with their glyph tables and font records it takes 22,035 bytes (its
+Large styles are Classic's, so nothing more); the app was then 1,741,994
+bytes, with the Block draft's grid gone from the drafts, on 2026-12-03.
 
 The drafts and the test card's glyphs are 19,827 bytes of it (their
 symbols in `ui::fonts::drafts`), Nouveau's 128 pairs 768 of those. The

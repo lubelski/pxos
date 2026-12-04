@@ -71,11 +71,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 ## Working in this repo
 
 - `./scripts/host_test.sh dist/screens` runs every host test (about a
-  minute) and writes the screens as PNGs; the UI tests run three times,
-  with Classic, Thin and Compact as the default font, the last two sets in
-  `dist/screens/thin/` and `dist/screens/compact/`.
-  `.pio/host/test_ui [--family thin|compact] [out-dir]` reruns the UI tests
-  alone.
+  minute) and writes the screens as PNGs; the UI tests run four times,
+  with Classic, Thin, Compact and Block as the default font, the last
+  three sets in `dist/screens/thin/`, `compact/` and `block/`.
+  `.pio/host/test_ui [--family thin|compact|block] [out-dir]` reruns the
+  UI tests alone.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
   checks many simulator screenshots against the host renders byte for
@@ -98,7 +98,16 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   in the Fonts app is three pages, and a test or scenario that taps a
   glyph there taps by place. A wider Standard can push a sentence held to
   three lines (Sync's, at 348 px turned) to four: `test_sync_app` checks
-  them. Compact's Large styles are
+  them (turned, Block may take a fourth line where Wi-Fi… is not shown).
+  Block's grids are `fonts/block/standard.txt` and `bold.txt` only, spaced
+  on both sides; `python3 tools/fonts/block.py` adds any glyph they lack,
+  `--redraw <chars>` rebuilds some (only ones it draws) and
+  `--redraw-bold` rebuilds the whole Bold from Standard, so a glyph
+  edited by hand in Standard reaches Bold that way. Its Large styles are
+  Classic's (`kFamilies` in `fonts.cpp`), and its "l" has a foot, so the
+  tests check its stem on "I". A new font of the collection is a fifth
+  item in every Font popup: a test that taps a popup item by place passes
+  the item count (`kDialogItem(row, chosen, item, count)`). Compact's Large styles are
   still round 1's, drawn by hand in blocks in `tools/fonts/compact_hand.py`
   (`draw_glyphs.py --set compact --redraw <chars>`; it no longer touches
   Standard and Bold). The launcher's labels start in Compact
