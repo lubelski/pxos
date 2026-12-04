@@ -11,12 +11,11 @@ const Family kFamilies[kFontFamilyCount] = {
 };
 
 const Family kDrafts[kDraftFamilyCount] = {
-    {&drafts::kThinV2, nullptr, nullptr, nullptr},
     {&drafts::kBlock, nullptr, nullptr, nullptr},
     {&drafts::kNouveau, nullptr, nullptr, nullptr},
 };
 constexpr const char* kShownNames[kShownFamilyCount] = {
-    "Classic", "Thin", "Compact", "Thin v2 (draft)", "Block (draft)", "Nouveau (draft)"};
+    "Classic", "Thin", "Compact", "Block (draft)", "Nouveau (draft)"};
 
 FontFamily inUse = FontFamily::Classic;
 
