@@ -2089,9 +2089,10 @@ def main(argv):
         return 0
     redraw = parse_redraw(argv[argv.index("--redraw") + 1]) if "--redraw" in argv else set()
     for st in STYLES:
-        # Compact's Standard and Bold are Compact v2, drawn on a 22 px line by
-        # tools/fonts/compact_v2.py; this draws only round 1's Large styles.
-        if st.family == "compact" and st.key in ("standard", "bold"):
+        # Compact's and Classic's Standard and Bold are round 2's, drawn by
+        # tools/fonts/compact_v2.py and classic_v2.py; this draws only their
+        # round 1 Large styles.
+        if st.family in ("compact", "classic") and st.key in ("standard", "bold"):
             continue
         if st.family in sets:
             write_style(st, redraw, "--redraw-all" in argv)
