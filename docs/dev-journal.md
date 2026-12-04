@@ -4130,3 +4130,27 @@ across, its widest glyph being 28 px.
 and ¥ at the arms' junction, the draft's own flag; ▶ and ◀, the
 triangles' fill); Bold 37 measured, 7 flagged (those, Q's tail, and W,
 where the mirrored halves meet). Round 1's Thin Standard had 32 of 47.
+
+## 2026-12-03: Block's figures have their own widths
+
+Block's figures were one width, the widest's, as the other fonts' are,
+so 1 and 7 sat in wide boxes (17 px in Standard, 21 in Bold). The owner:
+Block is "block-y, not monospaced". Each figure now takes its shape's
+width and the letters' side bearings: 1 is 9 px (Bold 11), 7 is 15 (17),
+the rest unchanged. The shapes did not change, so the diagonal audit's
+result for the figures is as before (Bold's 2 scores 2, as it did).
+
+**Decision: figure cells where a number changes in place.** A clock in
+proportional figures would shift sideways every minute (design axiom 3,
+minimize jumpiness). `Surface::textFigures` sets each figure in a cell as
+wide as the font's widest, centered, and is used where a number changes
+while on screen with something beside it: the bar's clock (centered in
+its slot) and the launcher's title tab when it shows the time (its width
+moves the battery and the build id). In a font of one-width figures the
+cell is the figure, so Classic, Thin and Compact draw byte for byte as
+before: every render of the host tests in those fonts is unchanged but
+the ones that show Block's text. Looked at and left as plain text: Calc's
+display (the display digits), Timer and Clock (the display digits; their
+captions change only when the timer starts), task dates, memo numbers,
+Sync's values (left-aligned, changed when a sync ends), Preferences'
+battery value (left-aligned, nothing after it).

@@ -104,7 +104,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `--redraw <chars>` rebuilds some (only ones it draws) and
   `--redraw-bold` rebuilds the whole Bold from Standard, so a glyph
   edited by hand in Standard reaches Bold that way. Its "l" has a foot, so
-  the tests check its stem on "I". A new font of the collection is a fifth
+  the tests check its stem on "I". Block's figures are proportional (Bold's
+  set from Standard's side bearings in `block.py`), so a number that
+  changes while on screen with something beside it is drawn with
+  `Surface::textFigures` (the bar's clock, the launcher's time tab);
+  `test_bar_clock_keeps_still` checks it. A new font of the collection is a fifth
   item in every Font popup: a test that taps a popup item by place passes
   the item count (`kDialogItem(row, chosen, item, count)`). A font is its
   Standard and Bold only (`fonts/<set>/standard.txt`, `bold.txt`); Large

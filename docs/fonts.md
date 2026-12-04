@@ -403,9 +403,23 @@ The `a` is two-storey, its roof 2 px shorter than its bowl (the owner's,
   diagonal's steps are 2 px wider; a glyph of diagonals alone (A, V, X,
   Y, v, x, y, ^, ×) grows outward from its middle, so its wedges keep
   their openings. The small marks' 2 px pen becomes 3. Drawn by hand:
-  the `a`'s roof (kept 2 px shorter than the bowl), Æ, the curly quotes
-  in pairs, and the figures, all set to one width, the widest's. Bold's
-  accents are the same rule applied to the kit's parts.
+  the `a`'s roof (kept 2 px shorter than the bowl), Æ and the curly quotes
+  in pairs. Bold's accents are the same rule applied to the kit's parts.
+- **Figures have their own widths**, as the letters do, in Standard and
+  Bold: the owner's, 2026-12-03, Block being "block-y, not monospaced".
+  Each takes its shape's width and the letters' side bearings, 2 px, 1 px
+  beside an open side, so 1 (Standard 9 px, Bold 11) and 7 (15, 17) are
+  narrower than the rest (17, 21). The other fonts keep one width for
+  their figures.
+- **Numbers that change in place keep still.** The bar's clock and the
+  launcher's title tab when it shows the time set their figures in
+  cells as wide as the widest figure, each centered in its cell
+  (`Surface::textFigures`), so in Block "1:11" and "8:08" take the same
+  room and nothing beside them moves from minute to minute. In a font
+  whose figures are one width this draws exactly as plain text: Classic,
+  Thin and Compact draw as before. Numbers that change only as a whole
+  screen changes (a task's date, a memo's number, Sync's counts at the
+  end of a sync, a left-aligned value) are set as plain text.
 - **No Large styles.** When Block joined, its Large and Large Bold were
   Classic's, a stand-in until the interface stopped using Large; Large was
   dropped from every font the same day ([The styles](#the-styles)).
