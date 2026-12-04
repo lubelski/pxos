@@ -431,22 +431,22 @@ void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
   s.line(cx + 14, cy - 9, cx + 14, cy + 9, kKeyStroke, tone);
 }
 
-int drawBattery(Surface& s, int x, int percent, bool charging) {
-  s.strokeRoundRect(x, 16, 44, 24, Corners::all(4), 3, kBlack);
-  s.fill({x + 44, 22, 5, 12}, kBlack);
+int drawBattery(Surface& s, int x, int percent, bool charging, int mid) {
+  s.strokeRoundRect(x, mid - 12, 44, 24, Corners::all(4), 3, kBlack);
+  s.fill({x + 44, mid - 6, 5, 12}, kBlack);
   const int bars = batteryBars(percent);
   if (bars < 0) {
     // Not known: an empty outline with a question mark, never a level.
-    s.textCentered(fonts::kBold, x + 3, 38, 28 - fonts::kBold.lineHeight / 2, "?", kBlack);
+    s.textCentered(fonts::kBold, x + 3, 38, mid - fonts::kBold.lineHeight / 2, "?", kBlack);
   } else if (bars > 0) {
     // The fill, a quarter at a time across the 32 px inside the outline's
     // 3 px gap: three quarters is the design's drawing.
-    s.fill({x + 6, 22, 8 * bars, 12}, kBlack);
+    s.fill({x + 6, mid - 6, 8 * bars, 12}, kBlack);
   }
   if (!charging) return x + 49;
   // Charging: a lightning bolt after the tip, 14 x 22, apart from the
   // fill so it reads at any level.
-  const float cx = x + 61, cy = 28;
+  const float cx = x + 61, cy = static_cast<float>(mid);
   const float p[12] = {cx + 4, cy - 11, cx - 7, cy + 2, cx, cy + 2, cx - 4, cy + 11, cx + 7, cy - 2, cx, cy - 2};
   s.fillTriangle(p[0], p[1], p[2], p[3], p[4], p[5], kBlack);
   s.fillTriangle(p[0], p[1], p[4], p[5], p[10], p[11], kBlack);

@@ -127,7 +127,7 @@ void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone);     // an arr
 // bolt after the tip while charging, and a question mark in an empty
 // outline when the level is not known (`percent` -1). Returns the right
 // edge of what it drew: the tip's, or the bolt's.
-int drawBattery(Surface& s, int x, int percent, bool charging);
+int drawBattery(Surface& s, int x, int percent, bool charging, int mid = 28);
 // The icon's fill for a level: 0 to 4 quarters, the nearest quarter
 // (0-12% empty, 13-37% one, ..., 88-100% full), or -1 when not known.
 constexpr int batteryBars(int percent) { return percent < 0 ? -1 : ((percent > 100 ? 100 : percent) + 12) / 25; }

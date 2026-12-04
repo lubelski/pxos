@@ -22,9 +22,8 @@ constexpr AppPref kTasksStateList[] = {{"task", nullptr, nullptr, 0, 0},
                                        {"category", nullptr, nullptr, 0, 0}};
 
 // A heading: its name 4 px down, a 2 px rule 34 px down (design page
-// "Tasks", row 1d), 40 px in all.
-constexpr int kHeadingH = 40;
-constexpr int kHeadingRule = 34;
+// "Tasks", row 1d), 40 px in all, at Classic's line; Tasks' font's line
+// scales them (TaskType).
 // The list's right edge: the date ends here, 36 px in from the area's
 // right, clear of the scroll bar.
 constexpr int kListRightInset = 36;
@@ -65,20 +64,24 @@ std::string snippet(const std::string& text) {
 const AppPrefsSpec kTasksState = {"tasks", nullptr, 1, kTasksStateList, 6, AppPrefsKind::Unsaved};
 
 // A row's parts in Tasks' font (docs/fonts.md): the description and the
-// date in its reading style, the priority in its bold. A
+// date in its reading style, the priority and the headings in its bold. A
 // row is rowH tall for one line of description, and linePitch (the font's
-// line) more for each line it wraps to.
+// line) more for each line it wraps to. The sizes follow the font's line
+// (line_layout.h): at Classic's, 62 px rows from y 64, a 28 px box, and
+// 40 px headings.
 struct App::TaskType {
   const Font* text;
   const Font* number;
   const Font* date;
   int rowH, linePitch, box, priorityX, descX;
+  int listTop, headingH, headingText, headingRule;
 };
 
 App::TaskType App::taskType() const {
-  // Every font keeps the layout Palm-style Standard had (MemoType).
   const fonts::Family& fam = fonts::family(tasksFont());
-  return {fam.standard, fam.bold, fam.standard, 62, 33, 28, 56, 90};
+  const LineLayout l = fonts::lineLayout(tasksFont());
+  return {fam.standard, fam.bold, fam.standard, l.rowH(), l.line, l.px(28), 56, 90,
+          l.listTop(), l.px(40), l.px(4), l.px(34)};
 }
 
 uint32_t App::taskPref(int pref) const { return tasksPrefs_ < 0 ? kTasksPrefs.prefs[pref].initial : appPrefs_.get(tasksPrefs_, pref); }
@@ -161,7 +164,7 @@ App::TaskRowGeom App::taskRowGeom(const TaskRow& r, int top) const {
   return g;
 }
 
-int App::taskRowHeight(const TaskRow& r) const { return r.heading ? kHeadingH : taskRowGeom(r, 0).h; }
+int App::taskRowHeight(const TaskRow& r) const { return r.heading ? taskType().headingH : taskRowGeom(r, 0).h; }
 
 const App::TaskLayout& App::taskLayout() const {
   // Everything the rows and the pages depend on.
@@ -183,7 +186,7 @@ const App::TaskLayout& App::taskLayout() const {
   TaskLayout& l = taskLayout_;
   l.rows = buildTaskList(tasks_.all(), pendingTask(), o);
   l.pageStarts.assign(1, 0);
-  const int top = kListTop, bottom = taskListBottom();
+  const int top = taskType().listTop, bottom = taskListBottom();
   int y = top, placed = 0;
   const int n = static_cast<int>(l.rows.size());
   for (int i = 0; i < n; ++i) {
@@ -196,7 +199,7 @@ const App::TaskLayout& App::taskLayout() const {
       y = top;
       placed = 0;
       // A page that starts inside a heading's tasks shows the heading again.
-      if (!r.heading && r.group != TaskHeading::None) y += kHeadingH;
+      if (!r.heading && r.group != TaskHeading::None) y += taskType().headingH;
     }
     y += h;
     ++placed;
@@ -213,12 +216,12 @@ void App::placeTaskPage(int page, std::vector<std::pair<int, int>>& out) const {
   page = std::max(0, std::min(page, pages - 1));
   const int start = l.pageStarts[static_cast<size_t>(page)];
   const int end = page + 1 < pages ? l.pageStarts[static_cast<size_t>(page + 1)] : static_cast<int>(l.rows.size());
-  int y = kListTop;
+  int y = taskType().listTop;
   if (start < end) {
     const TaskRow& first = l.rows[static_cast<size_t>(start)];
     if (!first.heading && first.group != TaskHeading::None) {
       out.push_back({-1 - static_cast<int>(first.group), y});
-      y += kHeadingH;
+      y += taskType().headingH;
     }
   }
   for (int i = start; i < end; ++i) {
@@ -270,8 +273,8 @@ void App::drawTasks(Surface& s) const {
   for (const auto& [row, top] : placed) {
     if (row < 0 || l.rows[static_cast<size_t>(row)].heading) {
       const TaskHeading h = row < 0 ? static_cast<TaskHeading>(-1 - row) : l.rows[static_cast<size_t>(row)].group;
-      s.text(fonts::kBold, 16, top + 4, taskHeadingName(h), kBlack);
-      s.fill({16, top + kHeadingRule, ruleW, 2}, kBlack);
+      s.text(*tt.number, 16, top + tt.headingText, taskHeadingName(h), kBlack);
+      s.fill({16, top + tt.headingRule, ruleW, 2}, kBlack);
       continue;
     }
     const TaskRow& r = l.rows[static_cast<size_t>(row)];
@@ -345,7 +348,7 @@ Refresh App::tapTasks(int x, int y) {
     }
     return id ? openTaskDetails(id) : Refresh::Fast;
   }
-  if (x >= area().w - 28 || y < kListTop || y >= taskListBottom()) return Refresh::None;
+  if (x >= area().w - 28 || y < taskType().listTop || y >= taskListBottom()) return Refresh::None;
   std::vector<std::pair<int, int>> placed;
   placeTaskPage(tasksPage_, placed);
   const TaskLayout& l = taskLayout();

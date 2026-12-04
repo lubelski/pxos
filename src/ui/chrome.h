@@ -6,6 +6,7 @@
 #pragma once
 
 #include "gfx.h"
+#include "line_layout.h"
 #include "settings.h"
 
 namespace ui::chrome {
@@ -29,18 +30,32 @@ constexpr Rect areaRect(Orientation o) {
 
 // --- Title row ------------------------------------------------------------
 
+// The title row's size and type: its height with its 4 px rule, its text's
+// top, its band's middle, and the bold its text draws in (nullptr: the
+// default font's). A screen that follows its font's line (line_layout.h)
+// takes them from it; the others keep Classic's 56 px row.
+struct TitleRow {
+  int h = kTitleH;
+  int textTop = 11;
+  int mid = 28;
+  const Font* bold = nullptr;
+};
+constexpr TitleRow titleRow(const LineLayout& l, const Font* bold) {
+  return {l.titleH(), l.titleTextTop(), l.titleMid(), bold};
+}
+
 // The black tab at top-left and the rule under the row, across the area.
 // Returns the tab.
 // `figures`: the title is the time, its figures set in cells
 // (Surface::textFigures), so the tab keeps its width from minute to minute.
-Rect titleTab(Surface& s, const char* title, Size area = kUprightArea, bool figures = false);
-int titleTabWidth(const char* title, bool figures = false);
+Rect titleTab(Surface& s, const char* title, Size area = kUprightArea, bool figures = false, const TitleRow& row = {});
+int titleTabWidth(const char* title, bool figures = false, const TitleRow& row = {});
 // The picker at the right of the title row ("▾ All"). Returns its hit area.
-Rect titlePicker(Surface& s, const char* value, Size area = kUprightArea);
-Rect titlePickerRect(const char* value, Size area = kUprightArea);
+Rect titlePicker(Surface& s, const char* value, Size area = kUprightArea, const TitleRow& row = {});
+Rect titlePickerRect(const char* value, Size area = kUprightArea, const TitleRow& row = {});
 // A value alone at the right of the title row, where a picker's value sits,
 // with no chevron and no tap: Preferences' panel name.
-void titleValue(Surface& s, const char* value, Size area = kUprightArea);
+void titleValue(Surface& s, const char* value, Size area = kUprightArea, const TitleRow& row = {});
 
 // --- Device bar -------------------------------------------------------------
 
@@ -77,14 +92,14 @@ int deviceBarSlotAt(int x, int y, int count, Orientation o = Orientation::Uprigh
 // --- Content ----------------------------------------------------------------
 
 // The scroll bar at the area's right edge, `areaW` wide: arrows, track, and
-// a thumb for `page` of `pages`, ending above `bottom` (the area's bottom,
-// or the keyboard's top when it is open).
-void scrollBar(Surface& s, int page, int pages, int bottom, int areaW = kScreenW);
-constexpr Rect scrollUpArrow(int areaW = kScreenW) { return {areaW - 28, kTitleH, 28, 28}; }
+// a thumb for `page` of `pages`, from the title row's foot (`top`) to above
+// `bottom` (the area's bottom, or the keyboard's top when it is open).
+void scrollBar(Surface& s, int page, int pages, int bottom, int areaW = kScreenW, int top = kTitleH);
+constexpr Rect scrollUpArrow(int areaW = kScreenW, int top = kTitleH) { return {areaW - 28, top, 28, 28}; }
 constexpr Rect kScrollUpArrow = scrollUpArrow();
 // A scroll bar ending above `bottom`, whose thumb covers `size` of the
 // track from `start` (fractions of 1).
-void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW = kScreenW);
+void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW = kScreenW, int top = kTitleH);
 // The same bar between `top` and `bottom` with its middle at x `cx`, for a
 // list inside a dialog (App > Category…); the screen's bar is this from the
 // title row's bottom, 12 px in from the area's edge. Its arrows' tap
@@ -132,13 +147,15 @@ struct Menu {
 
 // The menu bar across the area with menu `open` shown and its dropdown
 // under it. The dropdown hangs from the bar's 4 px rule with no top border
-// of its own, so the two meet in one line.
-void menuBar(Surface& s, const Menu* menus, int count, int open, Size area = kUprightArea);
-Rect menuTitleRect(const Menu* menus, int count, int i);
-// The dropdown's box, from the rule's lower edge (y 56) down.
-Rect dropdownRect(const Menu* menus, int count, int open, Size area = kUprightArea);
+// of its own, so the two meet in one line. The bar is the title row of the
+// screen under it (`row`), so its rule stays where the title row's is.
+void menuBar(Surface& s, const Menu* menus, int count, int open, Size area = kUprightArea, const TitleRow& row = {});
+Rect menuTitleRect(const Menu* menus, int count, int i, const TitleRow& row = {});
+// The dropdown's box, from the rule's lower edge (y 56 in Classic's row) down.
+Rect dropdownRect(const Menu* menus, int count, int open, Size area = kUprightArea, const TitleRow& row = {});
 // Index of the dropdown item under (x, y), or -1.
-int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size area = kUprightArea);
+int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size area = kUprightArea,
+                   const TitleRow& row = {});
 
 // A popup list (a picker's choices) whose box is `box`, with item
 // `selected` highlighted. Item rows are 60 px. A list too tall for the area

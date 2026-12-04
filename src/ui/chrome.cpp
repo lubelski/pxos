@@ -52,45 +52,53 @@ void listItems(Surface& s, const Rect& box, int top, const char* const* items, i
 
 // A dropdown's items sit where v0.1 put them, in a box from y 54: the box
 // now starts 2 px lower, under the rule, and its rows keep their places.
-constexpr int kDropdownTop = kTitleH;
-constexpr int kDropdownItemsTop = kTitleH - 2;
+// Both follow the title row's height.
+int dropdownTop(const TitleRow& row) { return row.h; }
+int dropdownItemsTop(const TitleRow& row) { return row.h - 2; }
+
+const Font& titleBold(const TitleRow& row) { return row.bold ? *row.bold : fonts::kBold; }
 
 }  // namespace
 
-int titleTabWidth(const char* title, bool figures) {
-  const int w = figures ? Surface::textFiguresWidth(fonts::kBold, title) : Surface::textWidth(fonts::kBold, title);
+int titleTabWidth(const char* title, bool figures, const TitleRow& row) {
+  const Font& f = titleBold(row);
+  const int w = figures ? Surface::textFiguresWidth(f, title) : Surface::textWidth(f, title);
   return 18 + w + 18;
 }
 
-Rect titleTab(Surface& s, const char* title, Size area, bool figures) {
-  const int w = titleTabWidth(title, figures);
-  s.fillRoundRect(0, 0, w, kTitleH, {0, 16, 0, 0}, kBlack);
+Rect titleTab(Surface& s, const char* title, Size area, bool figures, const TitleRow& row) {
+  const Font& f = titleBold(row);
+  const int w = titleTabWidth(title, figures, row);
+  s.fillRoundRect(0, 0, w, row.h, {0, 16, 0, 0}, kBlack);
   if (figures) {
-    s.textFigures(fonts::kBold, 18, 11, title, kWhite);
+    s.textFigures(f, 18, row.textTop, title, kWhite);
   } else {
-    s.text(fonts::kBold, 18, 11, title, kWhite);
+    s.text(f, 18, row.textTop, title, kWhite);
   }
-  s.fill({0, 52, area.w, 4}, kBlack);
-  return {0, 0, w, kTitleH};
+  s.fill({0, row.h - 4, area.w, 4}, kBlack);
+  return {0, 0, w, row.h};
 }
 
 void chevronDown(Surface& s, float x, float y) { s.fillTriangle(x, y, x + 16, y, x + 8, y + 9, kBlack); }
 
-Rect titlePickerRect(const char* value, Size area) {
-  const int textX = area.w - kPickerInset - Surface::textWidth(fonts::kBold, value);
+Rect titlePickerRect(const char* value, Size area, const TitleRow& row) {
+  const int textX = area.w - kPickerInset - Surface::textWidth(titleBold(row), value);
   const int left = textX - 29 - 12;
-  return {left, 0, area.w - left, 52};
+  return {left, 0, area.w - left, row.h - 4};
 }
 
-Rect titlePicker(Surface& s, const char* value, Size area) {
-  const int textX = area.w - kPickerInset - Surface::textWidth(fonts::kBold, value);
-  chevronDown(s, textX - 29, 25);
-  s.text(fonts::kBold, textX, 11, value, kBlack);
-  return titlePickerRect(value, area);
+Rect titlePicker(Surface& s, const char* value, Size area, const TitleRow& row) {
+  const Font& f = titleBold(row);
+  const int textX = area.w - kPickerInset - Surface::textWidth(f, value);
+  // The chevron 3 px below the band's middle: y 25 in Classic's row.
+  chevronDown(s, textX - 29, row.mid - 3);
+  s.text(f, textX, row.textTop, value, kBlack);
+  return titlePickerRect(value, area, row);
 }
 
-void titleValue(Surface& s, const char* value, Size area) {
-  s.text(fonts::kBold, area.w - kPickerInset - Surface::textWidth(fonts::kBold, value), 11, value, kBlack);
+void titleValue(Surface& s, const char* value, Size area, const TitleRow& row) {
+  const Font& f = titleBold(row);
+  s.text(f, area.w - kPickerInset - Surface::textWidth(f, value), row.textTop, value, kBlack);
 }
 
 Rect deviceBarSlot(int i, int count, Orientation o) {
@@ -155,9 +163,9 @@ int deviceBarSlotAt(int x, int y, int count, Orientation o) {
   return std::min(p.x / deviceBarSlotW(count), count - 1);
 }
 
-void scrollBar(Surface& s, int page, int pages, int bottom, int areaW) {
+void scrollBar(Surface& s, int page, int pages, int bottom, int areaW, int top) {
   pages = std::max(pages, 1);
-  scrollBarSpan(s, static_cast<float>(page) / pages, 1.0f / pages, bottom, areaW);
+  scrollBarSpan(s, static_cast<float>(page) / pages, 1.0f / pages, bottom, areaW, top);
 }
 
 namespace {
@@ -186,9 +194,9 @@ void scrollBarAt(Surface& s, float start, float size, int top, int bottom, int c
 }
 }  // namespace
 
-void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW) {
+void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW, int top) {
   // Upright the bar's middle is x 468, 12 px in from the area's edge.
-  scrollBarAt(s, start, size, kTitleH, bottom, areaW - 12);
+  scrollBarAt(s, start, size, top, bottom, areaW - 12);
 }
 
 void scrollBarIn(Surface& s, int page, int pages, int top, int bottom, int cx) {
@@ -271,48 +279,48 @@ void dialogFrame(Surface& s, const Rect& r, const char* title) {
   s.textCentered(fonts::kBold, r.x, r.w, r.y + 12, title, kWhite);
 }
 
-Rect menuTitleRect(const Menu* menus, int count, int i) {
+Rect menuTitleRect(const Menu* menus, int count, int i, const TitleRow& row) {
   int x = 12;
   for (int k = 0; k < count; ++k) {
-    const int w = Surface::textWidth(fonts::kBold, menus[k].title) + 40;
-    if (k == i) return {x, 0, w, 52};
+    const int w = Surface::textWidth(titleBold(row), menus[k].title) + 40;
+    if (k == i) return {x, 0, w, row.h - 4};
     x += w;
   }
   return {0, 0, 0, 0};
 }
 
-Rect dropdownRect(const Menu* menus, int count, int open, Size area) {
-  const Rect t = menuTitleRect(menus, count, open);
+Rect dropdownRect(const Menu* menus, int count, int open, Size area, const TitleRow& row) {
+  const Rect t = menuTitleRect(menus, count, open, row);
   const Menu& m = menus[open];
   const int w = std::max(270, widestItem(fonts::kStandard, m.items, m.count) + 68);
   const int x = std::min(t.x, area.w - 8 - w);
-  return {x, kDropdownTop, w, kDropdownItemsTop + 12 + kItemH * m.count - kDropdownTop};
+  return {x, dropdownTop(row), w, dropdownItemsTop(row) + 12 + kItemH * m.count - dropdownTop(row)};
 }
 
-void menuBar(Surface& s, const Menu* menus, int count, int open, Size area) {
-  s.fill({0, 0, area.w, kTitleH}, kWhite);
-  s.fill({0, 52, area.w, 4}, kBlack);
+void menuBar(Surface& s, const Menu* menus, int count, int open, Size area, const TitleRow& row) {
+  s.fill({0, 0, area.w, row.h}, kWhite);
+  s.fill({0, row.h - 4, area.w, 4}, kBlack);
   for (int i = 0; i < count; ++i) {
-    const Rect t = menuTitleRect(menus, count, i);
+    const Rect t = menuTitleRect(menus, count, i, row);
     if (i == open) s.fill(t, kBlack);
-    s.text(fonts::kBold, t.x + 20, 11, menus[i].title, i == open ? kWhite : kBlack);
+    s.text(titleBold(row), t.x + 20, row.textTop, menus[i].title, i == open ? kWhite : kBlack);
   }
   if (open < 0 || open >= count) return;
-  const Rect d = dropdownRect(menus, count, open, area);
+  const Rect d = dropdownRect(menus, count, open, area, row);
   boxShadow(s, d);
   s.fill(d, kWhite);
   // Left, right and bottom borders; the bar's rule is the top.
   s.fill({d.x, d.y, 3, d.h}, kBlack);
   s.fill({d.right() - 3, d.y, 3, d.h}, kBlack);
   s.fill({d.x, d.bottom() - 3, d.w, 3}, kBlack);
-  listItems(s, d, kDropdownItemsTop, menus[open].items, menus[open].count, -1, menus[open].count);
+  listItems(s, d, dropdownItemsTop(row), menus[open].items, menus[open].count, -1, menus[open].count);
 }
 
-int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size area) {
+int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size area, const TitleRow& row) {
   if (open < 0 || open >= count) return -1;
-  const Rect d = dropdownRect(menus, count, open, area);
+  const Rect d = dropdownRect(menus, count, open, area, row);
   if (!d.contains(x, y)) return -1;
-  return popupItemAt({d.x, kDropdownItemsTop, d.w, d.bottom() - kDropdownItemsTop}, menus[open].count, x, y);
+  return popupItemAt({d.x, dropdownItemsTop(row), d.w, d.bottom() - dropdownItemsTop(row)}, menus[open].count, x, y);
 }
 
 int popupColumnRows(int count, Size area, int itemH) {

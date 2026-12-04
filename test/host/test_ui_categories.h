@@ -95,7 +95,9 @@ void test_categories_memos_picker() {
   r.tap(pickerAt("Work").x, 28);
   const Point all = pickerItem("Work", kPickerAll, 5, 2, 0);
   r.tap(all.x, all.y);
-  CHECK(r.at("screen=memos page=1/2 overlay=none") && r.where().find("category=") == std::string::npos);
+  // Ten memos: two pages at Classic's line, one at Compact's.
+  CHECK(r.at(lay().line < kClassicLine ? "screen=memos page=1/1 overlay=none" : "screen=memos page=1/2 overlay=none") &&
+        r.where().find("category=") == std::string::npos);
   // Unfiled: the nine.
   r.tap(pickerAt("All").x, 28);
   const Point unfiled = pickerItem("All", kPickerAll, 5, 0, 3);
@@ -511,7 +513,7 @@ void test_categories_turned_memos() {
   tapSeen(r, 128 + 16 + 51, buttonY);  // OK
   CHECK(r.where().find("overlay=none") != std::string::npos);
   // Memo Details, from a memo of Work's.
-  tapSeen(r, 200, 64 + 31);
+  tapSeen(r, 200, listRowY(0));
   CHECK(r.at("screen=memo:1/2"));
   tapSeen(r, 162 + 75, 480 - 72 + 28);  // Details…
   CHECK(r.where().find("overlay=memo_details") != std::string::npos);
