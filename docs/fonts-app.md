@@ -25,7 +25,7 @@ case.
 |---|---|---|
 | The app | `src/ui/app_fonts.cpp` | The pickers, the four views, their layout and taps, and where it was left (`kFontsState`). |
 | Its icon | `src/ui/icons.cpp` | "Aa": a capital A and a small a on one baseline, in the icons' 4 px strokes. |
-| The fonts | `src/ui/fonts.h`, `src/ui/font_data.h` | `fonts::family()` gives a family's four compiled styles, whatever the default font is; the digits are `fonts::kDigitsMedium` and `kDigitsLarge`. `fonts::shownFamily()` is the picker's list: those three, then the drafts. |
+| The fonts | `src/ui/fonts.h`, `src/ui/font_data.h` | `fonts::family()` gives a family's four compiled styles, whatever the default font is; the digits are `fonts::kDigitsMedium` and `kDigitsLarge`. `fonts::shownFamily()` is the picker's list: the collection's four, then the drafts. |
 | The drafts and the test card's glyphs | `fonts/drafts/`, `fonts::drafts` | Round 2's draft families, Standard only, and `test-card.txt` ([below](#round-2s-drafts)). |
 | Filing it in Utilities | `src/store/categories.cpp` | A launcher member new since the device was seeded is filed by its seed's name ([below](#where-it-lands-on-the-launcher)). |
 | Tests | `test/host/test_ui_fonts.h` (part of `test_ui.cpp`), `test/host/test_categories.cpp` (`test_launcher_new_member`), `sim/scenarios/ui-fonts.txt` | |
@@ -143,12 +143,15 @@ The second round of the fonts ([font-principles.md](font-principles.md))
 is drawn as drafts of the basic set, 83 characters (space, a to z, A to
 Z, 0 to 9 and 20 marks), Standard only, to be judged on the glass before
 any is finished. The family picker lists them after the collection's
-three, each marked as a draft: Block (draft) and Nouveau (draft). They are not in the collection: Preferences > Text and
-the apps' Font lists offer the three full fonts. A draft replaces its
+four, each marked as a draft: Nouveau (draft) is the one left. It is not in the collection: Preferences > Text and
+the apps' Font lists offer the four full fonts. A draft replaces its
 cousin there once drawn in full, with a bold and accents
 ([fonts.md](fonts.md#the-collection-and-the-default-font)), as Compact v2
 did on 2026-12-02 and Classic v2 and Thin v2 on 2026-12-03: they are
-Compact, Classic and Thin now, and no longer drafts. Classic's grid is three pages since,
+Compact, Classic and Thin now, and no longer drafts. Block, which had no
+cousin, joined the collection as its fourth font the same day
+([fonts.md](fonts.md#block)); its Large and Large Bold, shown here, are
+Classic's. Classic's grid is three pages since,
 nine glyphs across, its widest glyphs (the em dash, the fractions) being
 32 px.
 
@@ -192,7 +195,7 @@ the app reopens on it.
 
 As the other apps do ([launcher.md](launcher.md#where-each-app-was-left)),
 Fonts keeps its state as an `Unsaved` record, `as-fonts`, 30 bytes: the
-family (0 to 7, the drafts from 3), the style, the view (4 is the test
+family (0 to 4, the draft at 4), the style, the view (4 is the test
 card), its page, and the glyph view's character by
 its code point. It is written when the person leaves the app (Home,
 another app, sleep, Restart), only when something changed, and read when

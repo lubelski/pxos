@@ -22,7 +22,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Device glue | `src/main.cpp` | Reads touch, the bottom button and the side buttons, draws, refreshes, keeps settings in NVS. |
 | Drawing layer | `src/ui/gfx.h` | The portrait screen as one byte of tone per pixel, anti-aliased shapes, text, and presenting to the panel. |
 | Render mode | `src/ui/config.h` | The one place Mono or Gray4 is chosen. |
-| Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: the collection (Classic, Thin and Compact) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the default font's styles in use and each app's Font choices ([fonts.md](fonts.md)). |
+| Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: the collection (Classic, Thin, Compact and Block) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the default font's styles in use and each app's Font choices ([fonts.md](fonts.md)). |
 | Shared parts | `src/ui/chrome.h` | Title tab, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
 | Icons | `src/ui/icons.h` | The eight apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
@@ -132,7 +132,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   choices and five slots. See [The device bar](#the-device-bar).
 - **Preferences > Text.** The default font, the font of the collection
   the interface draws in and every app whose own Font is Default
-  (Classic, Thin or Compact, [fonts.md](fonts.md#the-collection-and-the-default-font)).
+  (Classic, Thin, Compact or Block, [fonts.md](fonts.md#the-collection-and-the-default-font)).
   Default restores Classic. Until 2026-12-01 it also held the launcher
   labels' spacing, now in the launcher's [Display Options](#display-options).
 - **Preferences > Storage.** Two pages. The card's: the microSD card as

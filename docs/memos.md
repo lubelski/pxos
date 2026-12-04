@@ -204,7 +204,7 @@ sleep. Until 2026-11-30 the item opened the device's Preferences app.
 
 - **Font:** the font of the memo text and the list: **Default** (the
   default), which follows the default font set in Preferences > Text, or
-  one of the collection, Classic, Thin or Compact
+  one of the collection, Classic, Thin, Compact or Block
   ([fonts.md](fonts.md#each-apps-font)). The popup draws Default in the
   default font and each font in itself. The list's titles are in the
   font, its numbers in the font's bold; the title bar, Done and Details…
