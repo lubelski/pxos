@@ -162,8 +162,7 @@ for mode in mono gray4; do
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Timer memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-index prefs-general set-time prefs-text text-default-font-popup \
-              launcher-menu-options launcher-display-options launcher-display-options-font-popup \
-              launcher-display-options-default launcher-default \
+              launcher-menu-options launcher-display-options launcher-wide \
               button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \
               memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new \
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
