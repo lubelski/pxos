@@ -4,6 +4,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "../log/serial_log.h"
 #include "wifi_worker.h"
 
 namespace {
@@ -26,8 +27,8 @@ void run(void* arg) {
 
 void startWifiWorker(net::WifiService& wifi) {
   const BaseType_t ok = xTaskCreatePinnedToCore(run, "wifi", kStackBytes, &wifi, kPriority, nullptr, kCore);
-  Serial.printf("ui: wifi worker started=%d core=%d stack=%lu\n", ok == pdPASS ? 1 : 0, static_cast<int>(kCore),
-                static_cast<unsigned long>(kStackBytes));
+  serial_log::print("ui: wifi worker started=%d core=%d stack=%lu\n", ok == pdPASS ? 1 : 0, static_cast<int>(kCore),
+                    static_cast<unsigned long>(kStackBytes));
 }
 
 void pollWifiWorker(net::WifiService&) {}

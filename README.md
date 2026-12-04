@@ -66,6 +66,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   [docs/x4-pro-bringup.md](docs/x4-pro-bringup.md).
 - The power button, sleep and wake, and flashing a sleeping device:
   [docs/power.md](docs/power.md).
+- The serial log, which never waits on the USB port, and the `log`
+  command that measures it: [docs/serial-log.md](docs/serial-log.md).
 - Licenses of bundled code: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Working in this repo
@@ -141,6 +143,13 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `kAppFontChoices` gets its popup drawn in each font by itself
   (`popupItemFonts()`). The launcher's Display Options is the
   `kLauncherPrefs` spec, opened by name from its Options menu.
+- Log with `serial_log::print()` (`src/log/serial_log.h`), not
+  `Serial.printf()`: it never waits on the USB port, counts what it drops
+  and times its writes ([docs/serial-log.md](docs/serial-log.md)).
+  `test_serial_log` tests it; the board's sink is
+  `power::board::serialWrite()` (`sim/power_board.cpp` in the simulator).
+  `Serial.flush()` with the log's 0 ms timeout throws the pending text
+  away, so drain with `power::board::flushLog()`.
 - The card's folder is `storage::kCardFolder` (`/pxos`). The folder
   builds before the rename used, `/x4-pro-organizer`, is renamed at the
   card check; files those builds wrote begin `x4-pro-organizer ` and are

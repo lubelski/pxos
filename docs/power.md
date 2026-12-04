@@ -186,7 +186,9 @@ to draw or refresh:
 7. `railsOff()`: stops driving the touch controller's reset and INT lines,
    turns GPIO2 and GPIO5 to their off level (HIGH) and holds them.
    `flushLog()` then sends the log so far to the host, waiting up to
-   100 ms for the host to read the last packet (below).
+   100 ms for the host to read the last packet (below). It is the one
+   place the log waits; elsewhere a write the port cannot take is dropped
+   ([serial-log.md](serial-log.md)).
 8. Light sleep for up to an hour: a low level on GPIO3, or the timer. On
    the timer it logs `ui: sleep stage=deep` and goes on to 9. The
    battery's sleep (`cause=battery`) skips this and goes on to 9 at once.

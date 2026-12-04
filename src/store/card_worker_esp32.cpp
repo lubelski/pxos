@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 
+#include "../log/serial_log.h"
 #include "card_worker.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -28,8 +29,8 @@ void run(void* arg) {
 
 void startCardWorker(store::CardCopy& copy) {
   const BaseType_t ok = xTaskCreatePinnedToCore(run, "card_copy", kStackBytes, &copy, kPriority, nullptr, kCore);
-  Serial.printf("ui: card worker started=%d core=%d stack=%lu\n", ok == pdPASS ? 1 : 0, static_cast<int>(kCore),
-                static_cast<unsigned long>(kStackBytes));
+  serial_log::print("ui: card worker started=%d core=%d stack=%lu\n", ok == pdPASS ? 1 : 0, static_cast<int>(kCore),
+                    static_cast<unsigned long>(kStackBytes));
 }
 
 void pollCardWorker(store::CardCopy&) {}

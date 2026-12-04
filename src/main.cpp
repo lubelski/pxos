@@ -53,6 +53,7 @@
 #include "esp_partition.h"
 #include "esp_system.h"
 
+#include "log/serial_log.h"
 #include "power/board.h"
 #include "power/power.h"
 #include "probe/geometry.h"
@@ -172,11 +173,11 @@ constexpr int kQueueSize = 64;
 Input inputQueue[kQueueSize];
 int queueHead = 0, queueCount = 0;
 
-void logLine(const char* line) { Serial.printf("%s\n", line); }
+void logLine(const char* line) { serial_log::print("%s\n", line); }
 
 void enqueue(Input in) {
   if (queueCount == kQueueSize) {
-    Serial.printf("ui: input dropped reason=queue_full\n");
+    serial_log::print("ui: input dropped reason=queue_full\n");
     return;
   }
   inputQueue[(queueHead + queueCount) % kQueueSize] = in;
@@ -377,8 +378,8 @@ void loadSyncMarks() {
   const bool ok = syncMarks.load();
   memos.holdDeletionsAfter(syncMarks.holdFor("memos"));
   if (!ok || syncMarks.holdFor("memos") != store::Collection::kHoldNothing)
-    Serial.printf("ui: sync marks ok=%d memos_hold=%lu\n", ok ? 1 : 0,
-                  static_cast<unsigned long>(syncMarks.holdFor("memos")));
+    serial_log::print("ui: sync marks ok=%d memos_hold=%lu\n", ok ? 1 : 0,
+                      static_cast<unsigned long>(syncMarks.holdFor("memos")));
 }
 
 // Mounts the data partition under the policy in storage/data_mount.h: as it
@@ -393,12 +394,12 @@ void mountStorage() {
   legacyMemos.mounted = ok;
   loadSyncMarks();
   const esp_partition_t* p = dataPartition.partition();
-  Serial.printf("ui: storage mount=%s formatted=%d store_dir=%d total=%u used=%u reason=%s partition=%s offset=0x%lx "
-                "size=0x%lx\n",
-                ok ? "ok" : "failed", dataMount.formatted ? 1 : 0, dir ? 1 : 0,
-                ok ? static_cast<unsigned>(LittleFS.totalBytes()) : 0u,
-                ok ? static_cast<unsigned>(LittleFS.usedBytes()) : 0u, dataMount.reason, kFsPartition,
-                static_cast<unsigned long>(p ? p->address : 0), static_cast<unsigned long>(p ? p->size : 0));
+  serial_log::print("ui: storage mount=%s formatted=%d store_dir=%d total=%u used=%u reason=%s partition=%s offset=0x%lx "
+                    "size=0x%lx\n",
+                    ok ? "ok" : "failed", dataMount.formatted ? 1 : 0, dir ? 1 : 0,
+                    ok ? static_cast<unsigned>(LittleFS.totalBytes()) : 0u,
+                    ok ? static_cast<unsigned>(LittleFS.usedBytes()) : 0u, dataMount.reason, kFsPartition,
+                    static_cast<unsigned long>(p ? p->address : 0), static_cast<unsigned long>(p ? p->size : 0));
 }
 
 // The microSD card, checked once at boot and again by Test card in
@@ -419,7 +420,7 @@ std::string settingsTextNow() { return app ? app->settingsFileText() : std::stri
 // what the store holds only in memory, waits for the card file in hand,
 // unmounts the data partition and closes NVS, then resets the chip.
 [[noreturn]] void restartDevice() {
-  Serial.printf("ui: restart\n");
+  serial_log::print("ui: restart\n");
   if (kAsyncRefresh) display.waitRefreshComplete();
   memos.flush();
   tasks.flush();
@@ -427,7 +428,7 @@ std::string settingsTextNow() { return app ? app->settingsFileText() : std::stri
   cardCopy.pause();
   LittleFS.end();
   nvs.end();
-  Serial.flush();
+  power::board::flushLog();
   delay(100);
   esp_restart();
 }
@@ -485,7 +486,7 @@ void saveSettings(const ui::Settings& s) {
   uint8_t buf[ui::kSettingsBytes];
   ui::encodeSettings(s, buf);
   const size_t n = nvs.putBytes(kNvsSettingsKey, buf, sizeof(buf));
-  Serial.printf("ui: settings saved bytes=%u ok=%d\n", static_cast<unsigned>(n), n == sizeof(buf) ? 1 : 0);
+  serial_log::print("ui: settings saved bytes=%u ok=%d\n", static_cast<unsigned>(n), n == sizeof(buf) ? 1 : 0);
 }
 
 // Each app's own preferences (ui/app_prefs.h): one NVS record per app,
@@ -505,8 +506,8 @@ ui::AppPrefs loadAppPrefs() {
     // A record too long for this build is read as damaged.
     const ui::AppPrefsLoad l = len > sizeof(buf) ? p.decode(a, buf, 1) : p.decode(a, buf, got);
     const bool state = p.spec(a).kind == ui::AppPrefsKind::Unsaved;
-    Serial.printf("ui: %s app=%s key=%s bytes=%u result=%s\n", state ? "app state read" : "app prefs load", p.spec(a).app,
-                  key.c_str(), static_cast<unsigned>(len), ui::appPrefsLoadName(l));
+    serial_log::print("ui: %s app=%s key=%s bytes=%u result=%s\n", state ? "app state read" : "app prefs load", p.spec(a).app,
+                      key.c_str(), static_cast<unsigned>(len), ui::appPrefsLoadName(l));
   }
   return p;
 }
@@ -520,8 +521,8 @@ void saveAppPrefs(const ui::AppPrefs& p, uint32_t changed) {
     const std::string key = ui::appPrefsKey(p.spec(a));
     const size_t n = nvs.putBytes(key.c_str(), buf.data(), buf.size());
     const bool state = p.spec(a).kind == ui::AppPrefsKind::Unsaved;
-    Serial.printf("ui: %s app=%s key=%s bytes=%u ok=%d\n", state ? "app state written" : "app prefs saved", p.spec(a).app,
-                  key.c_str(), static_cast<unsigned>(n), n == buf.size() ? 1 : 0);
+    serial_log::print("ui: %s app=%s key=%s bytes=%u ok=%d\n", state ? "app state written" : "app prefs saved", p.spec(a).app,
+                      key.c_str(), static_cast<unsigned>(n), n == buf.size() ? 1 : 0);
   }
 }
 
@@ -613,7 +614,7 @@ void refreshPanel(bool sleepScreen = false) {
       display.displayGrayBuffer();
       display.cleanupGrayscaleBuffers(grayBase);
     } else {
-      Serial.printf("ui: gray unavailable, showing the 1-bit base\n");
+      serial_log::print("ui: gray unavailable, showing the 1-bit base\n");
       display.displayBuffer(mode);
     }
   }
@@ -622,14 +623,14 @@ void refreshPanel(bool sleepScreen = false) {
   // Blocking: a contact that began during the refresh is not taken (see
   // docs/simulator.md). Async: touch was read all along, so nothing to drop.
   if (!kAsyncRefresh) armed = false;
-  if (drawn.inputs > 1) Serial.printf("ui: batch inputs=%d refresh=%s\n", drawn.inputs, ui::refreshName(shown));
+  if (drawn.inputs > 1) serial_log::print("ui: batch inputs=%d refresh=%s\n", drawn.inputs, ui::refreshName(shown));
   char where[128];
   app->describe(where, sizeof(where));
-  Serial.printf("ui: shown %s refresh=%s n=%lu draw_ms=%lu call_ms=%lu drawn=%s ahead_ms=%lu sync_ms=%lu\n", where,
-                ui::refreshName(shown), static_cast<unsigned long>(refreshCount),
-                static_cast<unsigned long>(drawn.drawMs), static_cast<unsigned long>(callMs),
-                drawn.oneBand ? "line" : "screen", static_cast<unsigned long>(drawn.aheadMs),
-                static_cast<unsigned long>(start - syncStart));
+  serial_log::print("ui: shown %s refresh=%s n=%lu draw_ms=%lu call_ms=%lu drawn=%s ahead_ms=%lu sync_ms=%lu\n", where,
+                    ui::refreshName(shown), static_cast<unsigned long>(refreshCount),
+                    static_cast<unsigned long>(drawn.drawMs), static_cast<unsigned long>(callMs),
+                    drawn.oneBand ? "line" : "screen", static_cast<unsigned long>(drawn.aheadMs),
+                    static_cast<unsigned long>(start - syncStart));
   drawn = Drawn{};
 }
 
@@ -683,7 +684,7 @@ void applyQueued(uint32_t now, bool ahead) {
   drawn.inputs += n;
   if (r == ui::Refresh::None) return;
   drawFrame(r, ahead);
-  if (ahead) Serial.printf("ui: drawn ahead inputs=%d refresh=%s\n", n, ui::refreshName(r));
+  if (ahead) serial_log::print("ui: drawn ahead inputs=%d refresh=%s\n", n, ui::refreshName(r));
 }
 
 // Commands typed at the serial console, one per line. They are:
@@ -709,9 +710,9 @@ uint64_t shownStorageState = ~0ull;
 // boot. Device only: the simulator has no such numbers.
 void logHeap(const char* when) {
 #ifdef ESP_PLATFORM
-  Serial.printf("ui: heap when=%s free=%lu min_free=%lu psram_free=%lu\n", when,
-                static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMinFreeHeap()),
-                static_cast<unsigned long>(ESP.getFreePsram()));
+  serial_log::print("ui: heap when=%s free=%lu min_free=%lu psram_free=%lu\n", when,
+                    static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMinFreeHeap()),
+                    static_cast<unsigned long>(ESP.getFreePsram()));
 #else
   (void)when;
 #endif
@@ -741,9 +742,9 @@ void benchHeap(const char* when) {
   if (end) {
     const uint32_t low = ESP.getMinFreeHeap();
     heap_caps_monitor_local_minimum_free_size_stop();
-    Serial.printf("ui: bench heap start_free=%lu low_free=%lu most_used=%lu\n",
-                  static_cast<unsigned long>(benchStartFree), static_cast<unsigned long>(low),
-                  static_cast<unsigned long>(benchStartFree > low ? benchStartFree - low : 0));
+    serial_log::print("ui: bench heap start_free=%lu low_free=%lu most_used=%lu\n",
+                      static_cast<unsigned long>(benchStartFree), static_cast<unsigned long>(low),
+                      static_cast<unsigned long>(benchStartFree > low ? benchStartFree - low : 0));
   }
 #else
   (void)start;
@@ -802,23 +803,23 @@ void memoCommand(std::string_view rest) {
     const std::string text = unescapedText(args);
     const int i = memos.put(0, ui::kMemoRecordVersion, ui::memoTitle(text), {}, text, stored);
     if (i < 0) {
-      Serial.printf("ui: command memo refused reason=fields\n");
+      serial_log::print("ui: command memo refused reason=fields\n");
       return;
     }
-    Serial.printf("ui: command memo add id=%08lx rev=%lu stored=%d\n", static_cast<unsigned long>(memos.at(i).id),
-                  static_cast<unsigned long>(memos.at(i).rev), stored ? 1 : 0);
+    serial_log::print("ui: command memo add id=%08lx rev=%lu stored=%d\n", static_cast<unsigned long>(memos.at(i).id),
+                      static_cast<unsigned long>(memos.at(i).rev), stored ? 1 : 0);
     return;
   }
   if (verb == "list") {
-    Serial.printf("ui: memo list count=%d\n", memos.count());
+    serial_log::print("ui: memo list count=%d\n", memos.count());
     for (int i = 0; i < memos.count(); ++i) {
       const store::Record& r = memos.at(i);
       const store::Categories& cats = app->categories();
       const std::string cat = cats.list(cats.find("memos")).nameOf(store::categoryOf(r.fields));
-      Serial.printf("ui: memo id=%08lx rev=%lu category=\"%s\" text=\"%s\"\n", static_cast<unsigned long>(r.id),
-                    static_cast<unsigned long>(r.rev), escapedText(cat).c_str(), escapedText(r.body).c_str());
+      serial_log::print("ui: memo id=%08lx rev=%lu category=\"%s\" text=\"%s\"\n", static_cast<unsigned long>(r.id),
+                        static_cast<unsigned long>(r.rev), escapedText(cat).c_str(), escapedText(r.body).c_str());
     }
-    Serial.printf("ui: memo list end\n");
+    serial_log::print("ui: memo list end\n");
     return;
   }
   uint32_t id = 0;
@@ -831,32 +832,32 @@ void memoCommand(std::string_view rest) {
     const std::string name = args.size() > idText.size() ? std::string(args.substr(idText.size() + 1)) : "";
     const store::Category* c = cats.list(ci).findName(store::trimName(name));
     if (!c && !store::builtInName(store::trimName(name))) {
-      Serial.printf("ui: command memo refused reason=no_category\n");
+      serial_log::print("ui: command memo refused reason=no_category\n");
       return;
     }
     store::Fields fields = memos.at(i).fields;
     store::setCategory(fields, c ? c->number : store::kUnfiled);
     const std::string text(memos.at(i).body);
     const int j = memos.put(id, ui::kMemoRecordVersion, ui::memoTitle(text), fields, text, stored);
-    Serial.printf("ui: command memo file id=%08lx rev=%lu category=%lu stored=%d\n", static_cast<unsigned long>(id),
-                  static_cast<unsigned long>(j >= 0 ? memos.at(j).rev : 0),
-                  static_cast<unsigned long>(c ? c->number : 0), stored ? 1 : 0);
+    serial_log::print("ui: command memo file id=%08lx rev=%lu category=%lu stored=%d\n", static_cast<unsigned long>(id),
+                      static_cast<unsigned long>(j >= 0 ? memos.at(j).rev : 0),
+                      static_cast<unsigned long>(c ? c->number : 0), stored ? 1 : 0);
     return;
   }
   if ((verb != "edit" && verb != "delete") || i < 0) {
-    Serial.printf("ui: command memo refused reason=%s\n", i < 0 ? "unknown" : "verb");
+    serial_log::print("ui: command memo refused reason=%s\n", i < 0 ? "unknown" : "verb");
     return;
   }
   if (verb == "delete") {
     stored = memos.remove(id);
-    Serial.printf("ui: command memo delete id=%08lx stored=%d\n", static_cast<unsigned long>(id), stored ? 1 : 0);
+    serial_log::print("ui: command memo delete id=%08lx stored=%d\n", static_cast<unsigned long>(id), stored ? 1 : 0);
     return;
   }
   const std::string text = unescapedText(args.size() > idText.size() ? args.substr(idText.size() + 1) : "");
   const store::Fields fields = memos.at(i).fields;
   const int j = memos.put(id, ui::kMemoRecordVersion, ui::memoTitle(text), fields, text, stored);
-  Serial.printf("ui: command memo edit id=%08lx rev=%lu stored=%d\n", static_cast<unsigned long>(id),
-                static_cast<unsigned long>(j >= 0 ? memos.at(j).rev : 0), stored ? 1 : 0);
+  serial_log::print("ui: command memo edit id=%08lx rev=%lu stored=%d\n", static_cast<unsigned long>(id),
+                    static_cast<unsigned long>(j >= 0 ? memos.at(j).rev : 0), stored ? 1 : 0);
 }
 
 // Memos' categories, for scripted sync tests, as Memos > Category… edits
@@ -874,16 +875,16 @@ void categoryCommand(std::string_view rest) {
   bool stored = true;
   if (verb == "list") {
     const store::CategoryList& l = cats.list(ci);
-    Serial.printf("ui: category list count=%d\n", l.count());
+    serial_log::print("ui: category list count=%d\n", l.count());
     for (int i = 0; i < l.count(); ++i)
-      Serial.printf("ui: category number=%lu name=\"%s\"\n", static_cast<unsigned long>(l.at(i).number),
-                    l.at(i).name.c_str());
-    Serial.printf("ui: category list end\n");
+      serial_log::print("ui: category number=%lu name=\"%s\"\n", static_cast<unsigned long>(l.at(i).number),
+                        l.at(i).name.c_str());
+    serial_log::print("ui: category list end\n");
     return;
   }
   if (verb == "add") {
     const uint32_t n = cats.add(ci, arg, stored);
-    Serial.printf("ui: command category add number=%lu stored=%d\n", static_cast<unsigned long>(n), stored ? 1 : 0);
+    serial_log::print("ui: command category add number=%lu stored=%d\n", static_cast<unsigned long>(n), stored ? 1 : 0);
     return;
   }
   if (verb == "rename") {
@@ -896,13 +897,13 @@ void categoryCommand(std::string_view rest) {
         if (store::categoryOf(memos.at(i).fields) == c->number) ids.push_back(memos.at(i).id);
       memos.recopy(ids);
     }
-    Serial.printf("ui: command category rename ok=%d stored=%d\n", ok ? 1 : 0, stored ? 1 : 0);
+    serial_log::print("ui: command category rename ok=%d stored=%d\n", ok ? 1 : 0, stored ? 1 : 0);
     return;
   }
   if (verb == "delete") {
     const store::Category* c = cats.list(ci).findName(arg);
     if (!c) {
-      Serial.printf("ui: command category delete ok=0\n");
+      serial_log::print("ui: command category delete ok=0\n");
       return;
     }
     const uint32_t number = c->number;
@@ -917,10 +918,10 @@ void categoryCommand(std::string_view rest) {
       ++moved;
     }
     const bool ok = cats.remove(ci, number, stored);
-    Serial.printf("ui: command category delete ok=%d moved=%d stored=%d\n", ok ? 1 : 0, moved, stored ? 1 : 0);
+    serial_log::print("ui: command category delete ok=%d moved=%d stored=%d\n", ok ? 1 : 0, moved, stored ? 1 : 0);
     return;
   }
-  Serial.printf("ui: command category refused reason=verb\n");
+  serial_log::print("ui: command category refused reason=verb\n");
 }
 
 power::Battery readBattery(const char* why, uint32_t now);
@@ -984,10 +985,10 @@ NvsWifiStore wifiStore;
 net::WifiService wifiService({net::radioScan, net::radioJoin, net::radioOff, net::radioLastMs}, wifiStore, logLine);
 
 void logJoin(const char* what, const net::JoinReport& j) {
-  Serial.printf("ui: wifi %s ok=%d reason=%s radio_ms=%lu joined_ms=%lu address_ms=%lu rssi=%d disconnect_reason=%d\n",
-                what, j.ok ? 1 : 0, j.reason, static_cast<unsigned long>(j.radioMs),
-                static_cast<unsigned long>(j.joinedMs), static_cast<unsigned long>(j.addressMs), j.rssi,
-                j.disconnectReason);
+  serial_log::print("ui: wifi %s ok=%d reason=%s radio_ms=%lu joined_ms=%lu address_ms=%lu rssi=%d disconnect_reason=%d\n",
+                    what, j.ok ? 1 : 0, j.reason, static_cast<unsigned long>(j.radioMs),
+                    static_cast<unsigned long>(j.joinedMs), static_cast<unsigned long>(j.addressMs), j.rssi,
+                    j.disconnectReason);
 }
 
 // Radio off, timed.
@@ -995,7 +996,7 @@ uint32_t wifiOff() {
   const uint32_t t0 = millis();
   net::radioOff();
   const uint32_t ms = millis() - t0;
-  Serial.printf("ui: wifi off ms=%lu\n", static_cast<unsigned long>(ms));
+  serial_log::print("ui: wifi off ms=%lu\n", static_cast<unsigned long>(ms));
   return ms;
 }
 
@@ -1013,24 +1014,24 @@ void wifiCommand(std::string_view rest) {
   if (verb == "network") {
     const bool good = !arg.empty() && arg.size() <= kWifiNetworkMax;
     const bool ok = good && nvs.putBytes(kNvsWifiNetwork, arg.data(), arg.size()) == arg.size();
-    Serial.printf("ui: wifi network set=%d bytes=%u\n", ok ? 1 : 0, static_cast<unsigned>(arg.size()));
+    serial_log::print("ui: wifi network set=%d bytes=%u\n", ok ? 1 : 0, static_cast<unsigned>(arg.size()));
     wifiService.load();
   } else if (verb == "password") {
     const bool good = arg.size() <= kWifiPasswordMax;
     bool ok = false;
     if (good) ok = arg.empty() ? (nvs.remove(kNvsWifiPassword), true)
                                : nvs.putBytes(kNvsWifiPassword, arg.data(), arg.size()) == arg.size();
-    Serial.printf("ui: wifi password set=%d\n", ok ? 1 : 0);
+    serial_log::print("ui: wifi password set=%d\n", ok ? 1 : 0);
     wifiService.load();
   } else if (verb == "clear" && arg.empty()) {
     nvs.remove(kNvsWifiNetwork);
     nvs.remove(kNvsWifiPassword);
-    Serial.printf("ui: wifi cleared\n");
+    serial_log::print("ui: wifi cleared\n");
     wifiService.load();
   } else if (verb == "status" && arg.empty()) {
     const net::Credentials c = wifiCredentials();
-    Serial.printf("ui: wifi status network=%s password=%s radio=%s\n", c.set() ? "set" : "unset",
-                  c.password.empty() ? "unset" : "set", net::radioIsOn() ? "on" : "off");
+    serial_log::print("ui: wifi status network=%s password=%s radio=%s\n", c.set() ? "set" : "unset",
+                      c.password.empty() ? "unset" : "set", net::radioIsOn() ? "on" : "off");
   } else if (verb == "probe" && arg.empty()) {
     const power::Battery before = readBattery("wifi_before", millis());
     logHeap("wifi_before");
@@ -1040,12 +1041,12 @@ void wifiCommand(std::string_view rest) {
     if (j.ok) logHeap("wifi_joined");
     const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
     const power::Battery after = readBattery("wifi_after", millis());
-    Serial.printf("ui: wifi probe done ok=%d total_ms=%lu off_ms=%lu battery_before=%d battery_after=%d\n",
-                  j.ok ? 1 : 0, static_cast<unsigned long>(millis() - t0), static_cast<unsigned long>(offMs),
-                  before.percent, after.percent);
+    serial_log::print("ui: wifi probe done ok=%d total_ms=%lu off_ms=%lu battery_before=%d battery_after=%d\n",
+                      j.ok ? 1 : 0, static_cast<unsigned long>(millis() - t0), static_cast<unsigned long>(offMs),
+                      before.percent, after.percent);
   } else {
     // Not the line: it may hold a password.
-    Serial.printf("ui: command wifi refused reason=unknown\n");
+    serial_log::print("ui: command wifi refused reason=unknown\n");
   }
 }
 
@@ -1053,17 +1054,17 @@ void wifiCommand(std::string_view rest) {
 // time. The sync tests read it (sync-tests/run_sessions.py).
 void logSyncReport(const store::DeviceSyncReport& r, uint32_t storeId, uint32_t joinMs, uint32_t connectMs,
                    uint32_t sessionMs, uint32_t offMs, uint32_t totalMs) {
-  Serial.printf("ui: sync %s step=%d reason=%s store=%08lx desktop=%08lx since=%lu top=%lu through=%lu records=%d "
-                "deletions=%d writes=%d applied=%d refused=%d category_writes=%d category_applied=%d desktop_sync=%d "
-                "sync=%d join_ms=%lu connect_ms=%lu session_ms=%lu off_ms=%lu "
-                "ms=%lu\n",
-                r.ok ? "done" : "failed", r.step, r.reason, static_cast<unsigned long>(storeId),
-                static_cast<unsigned long>(r.desktop), static_cast<unsigned long>(r.since),
-                static_cast<unsigned long>(r.top), static_cast<unsigned long>(r.through), r.records, r.deletions,
-                r.writes, r.applied, r.refused, r.categoryWrites, r.categoryApplied, r.desktopVersion,
-                store::kSyncProtocolVersion, static_cast<unsigned long>(joinMs),
-                static_cast<unsigned long>(connectMs), static_cast<unsigned long>(sessionMs),
-                static_cast<unsigned long>(offMs), static_cast<unsigned long>(totalMs));
+  serial_log::print("ui: sync %s step=%d reason=%s store=%08lx desktop=%08lx since=%lu top=%lu through=%lu records=%d "
+                    "deletions=%d writes=%d applied=%d refused=%d category_writes=%d category_applied=%d desktop_sync=%d "
+                    "sync=%d join_ms=%lu connect_ms=%lu session_ms=%lu off_ms=%lu "
+                    "ms=%lu\n",
+                    r.ok ? "done" : "failed", r.step, r.reason, static_cast<unsigned long>(storeId),
+                    static_cast<unsigned long>(r.desktop), static_cast<unsigned long>(r.since),
+                    static_cast<unsigned long>(r.top), static_cast<unsigned long>(r.through), r.records, r.deletions,
+                    r.writes, r.applied, r.refused, r.categoryWrites, r.categoryApplied, r.desktopVersion,
+                    store::kSyncProtocolVersion, static_cast<unsigned long>(joinMs),
+                    static_cast<unsigned long>(connectMs), static_cast<unsigned long>(sessionMs),
+                    static_cast<unsigned long>(offMs), static_cast<unsigned long>(totalMs));
 }
 
 store::DeviceSyncOptions memosSyncOptions() {
@@ -1092,16 +1093,16 @@ void syncCommand(std::string_view rest) {
     int cut = 0;
     if (std::sscanf(std::string(rest.substr(sp + 1)).c_str(), "cut=%d", &cut) == 1) o.cutAfter = cut;
   }
-  Serial.printf("ui: sync start address=%s app=memos cut=%d\n", address.c_str(), o.cutAfter);
+  serial_log::print("ui: sync start address=%s app=memos cut=%d\n", address.c_str(), o.cutAfter);
   const uint32_t storeId = storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0;
   if (storeId == 0) {
-    Serial.printf("ui: sync failed step=0 reason=no_store\n");
+    serial_log::print("ui: sync failed step=0 reason=no_store\n");
     return;
   }
   if (wifiService.busy()) {
     // Preferences > Wi-Fi is scanning or joining: one user of the radio at
     // a time.
-    Serial.printf("ui: sync failed step=0 reason=radio_busy\n");
+    serial_log::print("ui: sync failed step=0 reason=radio_busy\n");
     return;
   }
   app->beforeSync();
@@ -1156,13 +1157,13 @@ bool syncPollInput() {
     ++pressSeq;
     const InputManager::TouchPoint p = input.getTouchPoint();
     const probe::Point at = probe::panelToPortrait({p.x, p.y});
-    Serial.printf("ui: tap seq=%lu x=%d y=%d t=%lu\n", static_cast<unsigned long>(pressSeq), at.x, at.y,
-                  static_cast<unsigned long>(now));
+    serial_log::print("ui: tap seq=%lu x=%d y=%d t=%lu\n", static_cast<unsigned long>(pressSeq), at.x, at.y,
+                      static_cast<unsigned long>(now));
     if (app->syncTapDuringSession(at.x, at.y)) show(ui::Refresh::Fast);
   }
   if (input.wasHomeKeyTapped() || input.wasPressed(InputManager::BTN_UP) ||
       input.wasPressed(InputManager::BTN_DOWN))
-    Serial.printf("ui: input ignored reason=syncing t=%lu\n", static_cast<unsigned long>(now));
+    serial_log::print("ui: input ignored reason=syncing t=%lu\n", static_cast<unsigned long>(now));
   return app->syncStopping();
 }
 
@@ -1210,8 +1211,8 @@ void syncAppSession(const std::string& chosen) {
   auto finish = [&]() {
     if (net::radioIsOn()) wifiOff();
     net::setWaitHook(nullptr);
-    Serial.printf("ui: sync app outcome=%s ms=%lu\n", ui::syncOutcomeName(end.outcome),
-                  static_cast<unsigned long>(millis() - t0));
+    serial_log::print("ui: sync app outcome=%s ms=%lu\n", ui::syncOutcomeName(end.outcome),
+                      static_cast<unsigned long>(millis() - t0));
     const ui::Refresh r = app->syncEnded(end, millis(), choices);
     // The log and the last sync (as-sync) reach NVS now, not at the
     // loop's next save.
@@ -1259,8 +1260,8 @@ void syncAppSession(const std::string& chosen) {
   syncShowStep("Looking for a Mac…", "Joined " + creds.network);
   bool found = false, stopped = false;
   const std::vector<net::FoundMac> macs = net::findMacs(found, stopped);
-  Serial.printf("ui: sync app found ok=%d macs=%d ms=%lu\n", found ? 1 : 0, static_cast<int>(macs.size()),
-                static_cast<unsigned long>(net::radioLastMs()));
+  serial_log::print("ui: sync app found ok=%d macs=%d ms=%lu\n", found ? 1 : 0, static_cast<int>(macs.size()),
+                    static_cast<unsigned long>(net::radioLastMs()));
   if (stopped || app->syncStopping()) {
     end.outcome = ui::SyncOutcome::Stopped;
     return finish();
@@ -1284,7 +1285,7 @@ void syncAppSession(const std::string& chosen) {
   if (mac->name != nvsText(kNvsSyncMac, kSyncMacMax)) {
     nvs.putBytes(kNvsSyncMac, mac->name.data(), std::min(mac->name.size(), kSyncMacMax));
     app->setSyncMac(mac->name);
-    Serial.printf("ui: sync app mac kept bytes=%d\n", static_cast<int>(mac->name.size()));
+    serial_log::print("ui: sync app mac kept bytes=%d\n", static_cast<int>(mac->name.size()));
   }
 
   syncShowStep("Connecting…", "Found " + mac->name);
@@ -1330,6 +1331,29 @@ void syncAppSession(const std::string& chosen) {
   finish();
 }
 
+// `log`: the serial log's counters since boot or the last reset
+// (docs/serial-log.md). `log reset` zeroes them; `log blocking` and
+// `log nonblocking` choose how a write that finds the port's buffer full
+// behaves, and zero them too, so a measurement starts clean.
+void logCommand(const char* arg) {
+  if (std::strcmp(arg, "blocking") == 0 || std::strcmp(arg, "nonblocking") == 0) {
+    power::board::setSerialBlocking(arg[0] == 'b');
+    serial_log::resetStats();
+  } else if (std::strcmp(arg, "reset") == 0) {
+    serial_log::resetStats();
+  } else if (arg[0] != '\0') {
+    serial_log::print("ui: command log refused reason=unknown\n");
+    return;
+  }
+  const serial_log::Stats s = serial_log::stats();
+  serial_log::print("ui: log mode=%s lines=%lu dropped_lines=%lu dropped_bytes=%lu notes=%lu write_ms=%lu "
+                    "write_max_us=%lu slow_writes=%lu\n",
+                    power::board::serialBlocking() ? "blocking" : "nonblocking", static_cast<unsigned long>(s.lines),
+                    static_cast<unsigned long>(s.droppedLines), static_cast<unsigned long>(s.droppedBytes),
+                    static_cast<unsigned long>(s.notes), static_cast<unsigned long>(s.writeUs / 1000),
+                    static_cast<unsigned long>(s.writeMaxUs), static_cast<unsigned long>(s.slowWrites));
+}
+
 void runCommand(const char* line) {
   if (std::strncmp(line, "memo ", 5) == 0) {
     memoCommand(line + 5);
@@ -1348,25 +1372,29 @@ void runCommand(const char* line) {
     // the sync tests: deletions a desktop has not had are kept.
     const int before = static_cast<int>(memos.tombstones().size());
     const bool ok = memos.compact();
-    Serial.printf("ui: command store compact app=memos ok=%d records=%d deleted_before=%d deleted_after=%d hold=%lu\n",
-                  ok ? 1 : 0, memos.count(), before, static_cast<int>(memos.tombstones().size()),
-                  static_cast<unsigned long>(memos.heldAfter()));
+    serial_log::print("ui: command store compact app=memos ok=%d records=%d deleted_before=%d deleted_after=%d hold=%lu\n",
+                      ok ? 1 : 0, memos.count(), before, static_cast<int>(memos.tombstones().size()),
+                      static_cast<unsigned long>(memos.heldAfter()));
     return;
   }
   if (std::strncmp(line, "wifi", 4) == 0) {
     wifiCommand(line[4] == ' ' ? line + 5 : "");
     return;
   }
+  if (std::strcmp(line, "log") == 0 || std::strncmp(line, "log ", 4) == 0) {
+    logCommand(line[3] == ' ' ? line + 4 : "");
+    return;
+  }
   int n = 0;
   char extra = 0;
   if (std::sscanf(line, "bench %d %c", &n, &extra) == 1) {
-    Serial.printf("ui: command bench n=%d\n", n);
+    serial_log::print("ui: command bench n=%d\n", n);
     if (!storeFiles.mounted) {
-      Serial.printf("ui: bench refused reason=no_storage\n");
+      serial_log::print("ui: bench refused reason=no_storage\n");
       return;
     }
     if (benchRunning) {
-      Serial.printf("ui: bench refused reason=busy\n");
+      serial_log::print("ui: bench refused reason=busy\n");
       return;
     }
     benchRunning = true;
@@ -1377,15 +1405,15 @@ void runCommand(const char* line) {
   int seconds = 0;
   if (std::strncmp(line, "timer", 5) == 0) {
     if (!ui::parseTimerCommand(line, seconds)) {
-      Serial.printf("ui: command timer refused line=\"%s\"\n", line);
+      serial_log::print("ui: command timer refused line=\"%s\"\n", line);
       return;
     }
-    Serial.printf("ui: command timer seconds=%d\n", seconds);
+    serial_log::print("ui: command timer seconds=%d\n", seconds);
     const ui::Refresh r = app->startTimer(seconds, millis(), "serial");
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
     return;
   }
-  Serial.printf("ui: command unknown line=\"%s\"\n", line);
+  serial_log::print("ui: command unknown line=\"%s\"\n", line);
 }
 
 void readCommands() {
@@ -1404,7 +1432,7 @@ void readCommands() {
 
 uint8_t* allocate(size_t n) {
   auto* p = static_cast<uint8_t*>(ps_malloc(n));
-  if (!p) Serial.printf("ui: out of memory bytes=%u\n", static_cast<unsigned>(n));
+  if (!p) serial_log::print("ui: out of memory bytes=%u\n", static_cast<unsigned>(n));
   return p;
 }
 
@@ -1470,11 +1498,11 @@ void applyLight(const char* why, bool force = false) {
   } else if (ok) {
     ok = power::board::setFrontlight(d.cool, d.warm);
   }
-  Serial.printf("ui: light on=%d brightness=%d warmth=%d cool_duty=%lu warm_duty=%lu full=%lu permille=%lu ok=%d "
-                "why=%s\n",
-                s.lightOn ? 1 : 0, s.lightBrightness + 1, s.lightWarmth + 1, static_cast<unsigned long>(d.cool),
-                static_cast<unsigned long>(d.warm), static_cast<unsigned long>(d.full),
-                static_cast<unsigned long>(power::lightPermille(d)), ok ? 1 : 0, why);
+  serial_log::print("ui: light on=%d brightness=%d warmth=%d cool_duty=%lu warm_duty=%lu full=%lu permille=%lu ok=%d "
+                    "why=%s\n",
+                    s.lightOn ? 1 : 0, s.lightBrightness + 1, s.lightWarmth + 1, static_cast<unsigned long>(d.cool),
+                    static_cast<unsigned long>(d.warm), static_cast<unsigned long>(d.full),
+                    static_cast<unsigned long>(power::lightPermille(d)), ok ? 1 : 0, why);
 }
 
 // The organizer's clock, for the log: "none" while it is not set.
@@ -1489,16 +1517,16 @@ void formatAppClock(uint32_t now, char* out, size_t len) {
 void logGauge() {
   power::GaugeRegisters g;
   if (!power::board::readGauge(g)) {
-    Serial.printf("ui: gauge answered=0\n");
+    serial_log::print("ui: gauge answered=0\n");
     return;
   }
   uint32_t crc = 0;
   int nonZero = -1;
   if (!power::board::readGaugeProfileSummary(crc, nonZero)) nonZero = -1;
-  Serial.printf("ui: gauge answered=1 version=0x%02x mode=0x%02x config=0x%02x update_flag=%d soc=%u vcell_mv=%d "
-                "has_profile=%d profile_nonzero=%d profile_crc=0x%08lx\n",
-                g.version, g.mode, g.config, (g.config & 0x80) ? 1 : 0, g.soc, power::gaugeMillivolts(g),
-                power::gaugeHasProfile(g) ? 1 : 0, nonZero, static_cast<unsigned long>(crc));
+  serial_log::print("ui: gauge answered=1 version=0x%02x mode=0x%02x config=0x%02x update_flag=%d soc=%u vcell_mv=%d "
+                    "has_profile=%d profile_nonzero=%d profile_crc=0x%08lx\n",
+                    g.version, g.mode, g.config, (g.config & 0x80) ? 1 : 0, g.soc, power::gaugeMillivolts(g),
+                    power::gaugeHasProfile(g) ? 1 : 0, nonZero, static_cast<unsigned long>(crc));
 }
 
 // Reads the battery (power.h, judgeBattery) and logs it.
@@ -1506,9 +1534,9 @@ power::Battery readBattery(const char* why, uint32_t now) {
   power::GaugeRegisters g;
   const bool answered = power::board::readGauge(g);
   const power::Battery b = power::judgeBattery(answered, g);
-  Serial.printf("ui: battery percent=%d source=%s soc=%d mv=%d volt_percent=%d charging=%d why=%s t=%lu\n", b.percent,
-                power::batterySourceName(b.source), answered ? g.soc : -1, b.millivolts, b.voltagePercent,
-                charging ? 1 : 0, why, static_cast<unsigned long>(now));
+  serial_log::print("ui: battery percent=%d source=%s soc=%d mv=%d volt_percent=%d charging=%d why=%s t=%lu\n", b.percent,
+                    power::batterySourceName(b.source), answered ? g.soc : -1, b.millivolts, b.voltagePercent,
+                    charging ? 1 : 0, why, static_cast<unsigned long>(now));
   lastBatteryReadMs = now;
   return b;
 }
@@ -1521,8 +1549,8 @@ void takeBattery(const power::Battery& b, uint32_t now, bool draw) {
   ui::Refresh r = app->setBattery(b.percent, charging);
   const power::BatteryWatch::Event ev = batteryWatch.update(b.percent, charging);
   if (ev != power::BatteryWatch::Event::None)
-    Serial.printf("ui: battery %s percent=%d source=%s t=%lu\n", power::batteryEventName(ev), b.percent,
-                  power::batterySourceName(b.source), static_cast<unsigned long>(now));
+    serial_log::print("ui: battery %s percent=%d source=%s t=%lu\n", power::batteryEventName(ev), b.percent,
+                      power::batterySourceName(b.source), static_cast<unsigned long>(now));
   if (ev == power::BatteryWatch::Event::Low) r = ui::moreRefresh(r, app->lowBattery());
   if (ev == power::BatteryWatch::Event::Critical) {
     sleepPending = true;
@@ -1541,15 +1569,15 @@ void logWake(uint32_t now) {
   std::snprintf(fields, sizeof(fields), "%s ms_to_screen=%lu t=%lu", wakeLine,
                 static_cast<unsigned long>(now - wakeStartMs), static_cast<unsigned long>(now));
   power::board::lastLines().woke(fields);
-  Serial.printf("ui: wake %s\n", fields);
+  serial_log::print("ui: wake %s\n", fields);
 }
 
 // `ui: last_sleep` and `ui: last_wake`: the fields of the last `ui: sleep`
 // and `ui: wake` lines, as they were, when there are any.
 void logLastLines() {
   const power::LastLines& last = power::board::lastLines();
-  if (last.sleep[0] != '\0') Serial.printf("ui: last_sleep %s\n", last.sleep);
-  if (last.wake[0] != '\0') Serial.printf("ui: last_wake %s\n", last.wake);
+  if (last.sleep[0] != '\0') serial_log::print("ui: last_sleep %s\n", last.sleep);
+  if (last.wake[0] != '\0') serial_log::print("ui: last_wake %s\n", last.wake);
 }
 
 // Deep sleep: the record is in RTC memory already. Unmounts the data
@@ -1571,8 +1599,8 @@ uint64_t armTimerForDeepSleep(uint32_t now) {
   if (left < 0) return 0;
   // At least 1 ms: 0 would arm nothing.
   const uint64_t wake = std::max<uint64_t>(1, power::timerWakeInMs(left));
-  Serial.printf("ui: timer sleep_arm stage=deep left_ms=%lld wake_in_ms=%llu\n", static_cast<long long>(left),
-                static_cast<unsigned long long>(wake));
+  serial_log::print("ui: timer sleep_arm stage=deep left_ms=%lld wake_in_ms=%llu\n", static_cast<long long>(left),
+                    static_cast<unsigned long long>(wake));
   return wake;
 }
 
@@ -1674,7 +1702,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   // Kept in RTC memory, to be printed again as `ui: last_sleep` after the
   // wake: the USB goes down with the sleep, and this line can be lost.
   power::board::lastLines().slept(fields);
-  Serial.printf("ui: sleep %s\n", fields);
+  serial_log::print("ui: sleep %s\n", fields);
 
   // The sleep screen, full and blocking; the panel idles after it.
   drawFrame(ui::Refresh::Full, false);
@@ -1692,7 +1720,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   // The light off through the sleep, its pins held low. The wake sets it
   // again from Preferences.
   power::board::frontlightOff(true);
-  if (shownLight.valid && shownLight.on) Serial.printf("ui: light off why=sleep\n");
+  if (shownLight.valid && shownLight.on) serial_log::print("ui: light off why=sleep\n");
   shownLight.valid = false;
   power::board::railsOff();
   power::board::flushLog();
@@ -1703,8 +1731,8 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
     const int64_t timerLeft = app->timerMsLeft(t0);
     const power::LightSleepPlan plan = power::planLightSleep(timerLeft);
     if (plan.forTimer)
-      Serial.printf("ui: timer sleep_arm stage=light left_ms=%lld wake_in_ms=%lu\n", static_cast<long long>(timerLeft),
-                    static_cast<unsigned long>(plan.ms));
+      serial_log::print("ui: timer sleep_arm stage=light left_ms=%lld wake_in_ms=%lu\n", static_cast<long long>(timerLeft),
+                        static_cast<unsigned long>(plan.ms));
     power::board::flushLog();
     const power::board::Wake w = power::board::lightSleep(plan.ms);
     if (w == power::board::Wake::Button) {
@@ -1712,16 +1740,16 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
       return;
     }
     if (w == power::board::Wake::Timer && plan.forTimer) {
-      Serial.printf("ui: timer wake stage=light after_ms=%lu\n", static_cast<unsigned long>(millis() - asleepAt));
+      serial_log::print("ui: timer wake stage=light after_ms=%lu\n", static_cast<unsigned long>(millis() - asleepAt));
       wakeFromLight(rec, asleepAt, "timer");
       return;
     }
-    Serial.printf("ui: sleep stage=deep after_ms=%lu wake=%s t=%lu\n", static_cast<unsigned long>(millis() - asleepAt),
-                  power::board::wakeName(w), static_cast<unsigned long>(millis()));
+    serial_log::print("ui: sleep stage=deep after_ms=%lu wake=%s t=%lu\n", static_cast<unsigned long>(millis() - asleepAt),
+                      power::board::wakeName(w), static_cast<unsigned long>(millis()));
   }
   // The battery's sleep arms nothing: it wakes only on the charger's
   // press.
-  if (lowBattery && app->timerMsLeft(millis()) >= 0) Serial.printf("ui: timer sleep_arm skipped reason=battery\n");
+  if (lowBattery && app->timerMsLeft(millis()) >= 0) serial_log::print("ui: timer sleep_arm skipped reason=battery\n");
   deepSleepNow(lowBattery ? 0 : armTimerForDeepSleep(millis()));
 }
 
@@ -1730,6 +1758,9 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
 void setup() {
   BoardConfig::holdPowerRails();
   Serial.begin(115200);
+  // Logging never waits on the USB port (src/log/serial_log.h).
+  power::board::setSerialBlocking(false);
+  serial_log::install(power::board::serialWrite, power::board::microsNow);
 #ifdef ESP_PLATFORM
   // Before any record is loaded (store/memory.h).
   store::setBulkMemory(storeAlloc, free);
@@ -1754,7 +1785,7 @@ void setup() {
   display.begin();
   input.begin();
   charging = power::board::charging();
-  if (charging) Serial.printf("ui: charging=1 t=%lu\n", static_cast<unsigned long>(millis()));
+  if (charging) serial_log::print("ui: charging=1 t=%lu\n", static_cast<unsigned long>(millis()));
 
   // Asleep because the battery ran down, and still down and not charging:
   // back to sleep at once, as it was, the low-battery screen still on the
@@ -1762,7 +1793,7 @@ void setup() {
   if (resumed && rec.cause == power::Cause::Battery) {
     const power::Battery b = readBattery("wake", millis());
     if (!charging && b.percent >= 0 && b.percent <= power::kCriticalBatteryPercent) {
-      Serial.printf("ui: wake refused reason=battery battery=%d charging=0\n", b.percent);
+      serial_log::print("ui: wake refused reason=battery battery=%d charging=0\n", b.percent);
       uint8_t bytes[power::kSleepRecordBytes];
       power::encodeSleepRecord(rec, bytes);
       power::board::saveRecord(bytes, sizeof(bytes));
@@ -1826,19 +1857,19 @@ void setup() {
   app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
   startWifiWorker(wifiService);
 
-  Serial.printf("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
-                BoardConfig::ACTIVE.name, static_cast<unsigned>(BoardConfig::ACTIVE.displayController),
-                promoted ? 1 : 0, display.getDisplayWidth(), display.getDisplayHeight(),
-                ui::renderModeName(ui::kRenderMode), loaded ? "loaded" : "defaults", X4_BUILD_ID);
-  Serial.printf("ui: refresh async=%d driver_async=%d line_window=%d\n", kAsyncRefresh ? 1 : 0,
-                display.supportsAsyncRefresh() ? 1 : 0, kLineRefreshWindow ? 1 : 0);
+  serial_log::print("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
+                    BoardConfig::ACTIVE.name, static_cast<unsigned>(BoardConfig::ACTIVE.displayController),
+                    promoted ? 1 : 0, display.getDisplayWidth(), display.getDisplayHeight(),
+                    ui::renderModeName(ui::kRenderMode), loaded ? "loaded" : "defaults", X4_BUILD_ID);
+  serial_log::print("ui: refresh async=%d driver_async=%d line_window=%d\n", kAsyncRefresh ? 1 : 0,
+                    display.supportsAsyncRefresh() ? 1 : 0, kLineRefreshWindow ? 1 : 0);
   // Which slot the bootloader started, for checking a flash.
   const esp_partition_t* running = esp_ota_get_running_partition();
-  Serial.printf("ui: flash app=%s app_offset=0x%lx\n", running ? running->label : "unknown",
-                static_cast<unsigned long>(running ? running->address : 0));
-  Serial.printf("ui: power reset=%s resumed=%d auto_sleep_min=%d light_sleep_min=%lu\n",
-                power::board::resetReason(), resumed ? 1 : 0, app->settings().autoSleepMinutes,
-                static_cast<unsigned long>(kLightSleep ? power::kLightSleepMs / 60000 : 0));
+  serial_log::print("ui: flash app=%s app_offset=0x%lx\n", running ? running->label : "unknown",
+                    static_cast<unsigned long>(running ? running->address : 0));
+  serial_log::print("ui: power reset=%s resumed=%d auto_sleep_min=%d light_sleep_min=%lu\n",
+                    power::board::resetReason(), resumed ? 1 : 0, app->settings().autoSleepMinutes,
+                    static_cast<unsigned long>(kLightSleep ? power::kLightSleepMs / 60000 : 0));
 
   const power::Battery booted = readBattery(resumed ? "wake" : "boot", millis());
   if (resumed) {
@@ -1853,7 +1884,7 @@ void setup() {
     power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
     formatAppClock(millis(), clockText, sizeof(clockText));
     const bool byTimer = power::board::wokeByTimer();
-    if (byTimer) Serial.printf("ui: timer wake stage=deep slept_ms=%lld\n", static_cast<long long>(slept.ms));
+    if (byTimer) serial_log::print("ui: timer wake stage=deep slept_ms=%lld\n", static_cast<long long>(slept.ms));
     std::snprintf(wakeLine, sizeof(wakeLine),
                   "stage=deep cause=%s reset=%s slept_ms=%lld slept_from=%s battery=%d clock_chip=%s "
                   "clock=%s",
@@ -1887,8 +1918,8 @@ void loop() {
   uint32_t heldMs = 0;
   const power::Press press = powerButton.update(power::board::powerButtonDown(), now, heldMs);
   if (press != power::Press::None) {
-    Serial.printf("ui: input power press=%s held_ms=%lu t=%lu\n", power::pressName(press),
-                  static_cast<unsigned long>(heldMs), static_cast<unsigned long>(now));
+    serial_log::print("ui: input power press=%s held_ms=%lu t=%lu\n", power::pressName(press),
+                      static_cast<unsigned long>(heldMs), static_cast<unsigned long>(now));
     if (press == power::Press::Long) {
       // Held 2 s: the light on or off, as Palm's backlight was. No sleep.
       const ui::Refresh r = app->toggleLight("power_button", now);
@@ -1912,7 +1943,7 @@ void loop() {
   const bool nowCharging = power::board::charging();
   if (nowCharging != charging) {
     charging = nowCharging;
-    Serial.printf("ui: charging=%d t=%lu\n", charging ? 1 : 0, static_cast<unsigned long>(now));
+    serial_log::print("ui: charging=%d t=%lu\n", charging ? 1 : 0, static_cast<unsigned long>(now));
     // The charging mark at once, with the last level read.
     const ui::Refresh r = app->setBattery(battery.percent, charging);
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
@@ -1931,16 +1962,16 @@ void loop() {
 
   // FreeInk calls the bottom button the Home key.
   if (input.wasHomeKeyTapped()) {
-    Serial.printf("ui: input bottom t=%lu\n", static_cast<unsigned long>(now));
+    serial_log::print("ui: input bottom t=%lu\n", static_cast<unsigned long>(now));
     enqueue({Input::Bottom, 0, 0, 0});
   }
   // The X4 Pro's two side keys: FreeInk maps Left to BTN_UP, Right to BTN_DOWN.
   if (input.wasPressed(InputManager::BTN_UP)) {
-    Serial.printf("ui: input left t=%lu\n", static_cast<unsigned long>(now));
+    serial_log::print("ui: input left t=%lu\n", static_cast<unsigned long>(now));
     enqueue({Input::Left, 0, 0, 0});
   }
   if (input.wasPressed(InputManager::BTN_DOWN)) {
-    Serial.printf("ui: input right t=%lu\n", static_cast<unsigned long>(now));
+    serial_log::print("ui: input right t=%lu\n", static_cast<unsigned long>(now));
     enqueue({Input::Right, 0, 0, 0});
   }
 
@@ -1950,19 +1981,19 @@ void loop() {
     const probe::Point at = probe::panelToPortrait({p.x, p.y});
     contactTaken = armed || kAsyncRefresh;
     if (contactTaken) {
-      Serial.printf("ui: tap seq=%lu x=%d y=%d t=%lu%s\n", static_cast<unsigned long>(pressSeq), at.x, at.y,
-                    static_cast<unsigned long>(now), refreshing() ? " during_refresh=1" : "");
+      serial_log::print("ui: tap seq=%lu x=%d y=%d t=%lu%s\n", static_cast<unsigned long>(pressSeq), at.x, at.y,
+                        static_cast<unsigned long>(now), refreshing() ? " during_refresh=1" : "");
       enqueue({Input::Tap, static_cast<int16_t>(at.x), static_cast<int16_t>(at.y), 0});
     } else {
-      Serial.printf("ui: ignored seq=%lu reason=not_released_since_refresh x=%d y=%d t=%lu\n",
-                    static_cast<unsigned long>(pressSeq), at.x, at.y, static_cast<unsigned long>(now));
+      serial_log::print("ui: ignored seq=%lu reason=not_released_since_refresh x=%d y=%d t=%lu\n",
+                        static_cast<unsigned long>(pressSeq), at.x, at.y, static_cast<unsigned long>(now));
     }
   }
   if (input.wasTouchReleased()) {
     const InputManager::TouchPoint last = input.getTouchPoint();
     const probe::Point at = probe::panelToPortrait({last.x, last.y});
-    Serial.printf("ui: up seq=%lu held_ms=%lu last=%d,%d\n", static_cast<unsigned long>(pressSeq),
-                  input.lastTouchHeldMs(), at.x, at.y);
+    serial_log::print("ui: up seq=%lu held_ms=%lu last=%d,%d\n", static_cast<unsigned long>(pressSeq),
+                      input.lastTouchHeldMs(), at.x, at.y);
     if (contactTaken)
       enqueue({Input::Up, static_cast<int16_t>(at.x), static_cast<int16_t>(at.y),
                static_cast<uint32_t>(input.lastTouchHeldMs())});
@@ -1993,8 +2024,8 @@ void loop() {
   if (!refreshing()) {
     if (refreshInFlight) {
       refreshInFlight = false;
-      Serial.printf("ui: refresh done n=%lu busy_ms=%lu\n", static_cast<unsigned long>(refreshCount),
-                    static_cast<unsigned long>(now - refreshStartMs));
+      serial_log::print("ui: refresh done n=%lu busy_ms=%lu\n", static_cast<unsigned long>(refreshCount),
+                        static_cast<unsigned long>(now - refreshStartMs));
       if (wakePending) logWake(now);
     }
     if (stepPending) {
@@ -2041,7 +2072,7 @@ void loop() {
     }
     if (app->takeForgetMac()) {
       nvs.remove(kNvsSyncMac);
-      Serial.printf("ui: sync app mac forgotten\n");
+      serial_log::print("ui: sync app mac forgotten\n");
     }
   }
 
@@ -2073,8 +2104,8 @@ void loop() {
 
   if (now - lastHeartbeatMs >= kHeartbeatMs) {
     lastHeartbeatMs = now;
-    Serial.printf("ui: alive t=%lu presses=%lu refreshes=%lu\n", static_cast<unsigned long>(now),
-                  static_cast<unsigned long>(pressSeq), static_cast<unsigned long>(refreshCount));
+    serial_log::print("ui: alive t=%lu presses=%lu refreshes=%lu\n", static_cast<unsigned long>(now),
+                      static_cast<unsigned long>(pressSeq), static_cast<unsigned long>(refreshCount));
     if (repeatingLastLines && now - lastLinesSince >= power::kRepeatLastLinesMs) repeatingLastLines = false;
     if (repeatingLastLines) logLastLines();
   }

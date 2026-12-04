@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "../src/power/board.h"
+#include "Arduino.h"
 #include "../src/power/power.h"
 #include "../src/ui/clock.h"
 #include "InputManager.h"
@@ -205,6 +206,22 @@ void clearRecord() {
 }
 
 LastLines& lastLines() { return retained().lines; }
+
+// The simulator's port always takes every byte: each line goes to stdout
+// and the script's log (HostSerial). Blocking is only remembered.
+size_t serialWrite(const char* text, size_t len) {
+  Serial.printf("%.*s", static_cast<int>(len), text);
+  return len;
+}
+
+uint32_t microsNow() { return static_cast<uint32_t>(sim::now() * 1000u); }
+
+namespace {
+bool logBlocking = false;
+}
+
+void setSerialBlocking(bool blocking) { logBlocking = blocking; }
+bool serialBlocking() { return logBlocking; }
 
 void flushLog() {}
 
