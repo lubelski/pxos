@@ -364,7 +364,26 @@ void Surface::softShadow(float x, float y, float w, float h, float r, float dx, 
   });
 }
 
-int Surface::textWidth(const Font& f, const char* s, int tracking) {
+namespace {
+
+// The advance of the widest figure, in 1/64 px, or 0 to set figures as
+// they are.
+int figureCell(const Font& f) {
+  int cell = 0;
+  for (uint32_t c = '0'; c <= '9'; ++c)
+    if (const Glyph* g = findGlyph(f, c)) cell = std::max(cell, static_cast<int>(g->advance));
+  return cell;
+}
+
+bool isFigure(uint32_t cp) { return cp >= '0' && cp <= '9'; }
+
+}  // namespace
+
+int Surface::textWidth(const Font& f, const char* s, int tracking) { return measure(f, s, tracking, 0); }
+
+int Surface::textFiguresWidth(const Font& f, const char* s) { return measure(f, s, 0, figureCell(f)); }
+
+int Surface::measure(const Font& f, const char* s, int tracking, int cell) {
   int pen = 0;  // 1/64 px
   bool first = true;
   uint32_t prev = 0;
@@ -376,7 +395,7 @@ int Surface::textWidth(const Font& f, const char* s, int tracking) {
       pen += tracking * 64;
       if (f.kernCount) pen += kerning(f, prev, cp) * 64;
     }
-    pen += g->advance;
+    pen += cell && isFigure(cp) ? cell : g->advance;
     prev = cp;
     first = false;
   }
@@ -384,6 +403,18 @@ int Surface::textWidth(const Font& f, const char* s, int tracking) {
 }
 
 int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone, int tracking) {
+  return draw(f, x, top, s, tone, tracking, 0);
+}
+
+int Surface::textFigures(const Font& f, int x, int top, const char* s, uint8_t tone) {
+  return draw(f, x, top, s, tone, 0, figureCell(f));
+}
+
+void Surface::textFiguresCentered(const Font& f, int boxX, int boxW, int top, const char* s, uint8_t tone) {
+  textFigures(f, boxX + (boxW - textFiguresWidth(f, s)) / 2, top, s, tone);
+}
+
+int Surface::draw(const Font& f, int x, int top, const char* s, uint8_t tone, int tracking, int cell) {
   const int baseline = top + f.ascent;
   int pen = x * 64;
   bool first = true;
@@ -399,8 +430,11 @@ int Surface::text(const Font& f, int x, int top, const char* s, uint8_t tone, in
     }
     prev = cp;
     first = false;
-    const int gx = (pen + 32) / 64 + g->left, gy = baseline + g->top;
-    pen += g->advance;
+    // A figure set in a cell sits in its middle.
+    const bool celled = cell && isFigure(cp);
+    const int inset = celled ? (cell - static_cast<int>(g->advance)) / 2 : 0;
+    const int gx = (pen + inset + 32) / 64 + g->left, gy = baseline + g->top;
+    pen += celled ? cell : g->advance;
     // A glyph wholly outside the clip draws nothing.
     if (gx >= clip_.right() || gy >= clip_.bottom() || gx + g->w <= clip_.x || gy + g->h <= clip_.y) continue;
     // Whole pixels of ink, no coverage: the fonts are drawn for 1 bit.

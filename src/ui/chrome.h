@@ -31,8 +31,10 @@ constexpr Rect areaRect(Orientation o) {
 
 // The black tab at top-left and the rule under the row, across the area.
 // Returns the tab.
-Rect titleTab(Surface& s, const char* title, Size area = kUprightArea);
-int titleTabWidth(const char* title);
+// `figures`: the title is the time, its figures set in cells
+// (Surface::textFigures), so the tab keeps its width from minute to minute.
+Rect titleTab(Surface& s, const char* title, Size area = kUprightArea, bool figures = false);
+int titleTabWidth(const char* title, bool figures = false);
 // The picker at the right of the title row ("▾ All"). Returns its hit area.
 Rect titlePicker(Surface& s, const char* value, Size area = kUprightArea);
 Rect titlePickerRect(const char* value, Size area = kUprightArea);

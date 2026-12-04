@@ -57,12 +57,19 @@ constexpr int kDropdownItemsTop = kTitleH - 2;
 
 }  // namespace
 
-int titleTabWidth(const char* title) { return 18 + Surface::textWidth(fonts::kBold, title) + 18; }
+int titleTabWidth(const char* title, bool figures) {
+  const int w = figures ? Surface::textFiguresWidth(fonts::kBold, title) : Surface::textWidth(fonts::kBold, title);
+  return 18 + w + 18;
+}
 
-Rect titleTab(Surface& s, const char* title, Size area) {
-  const int w = titleTabWidth(title);
+Rect titleTab(Surface& s, const char* title, Size area, bool figures) {
+  const int w = titleTabWidth(title, figures);
   s.fillRoundRect(0, 0, w, kTitleH, {0, 16, 0, 0}, kBlack);
-  s.text(fonts::kBold, 18, 11, title, kWhite);
+  if (figures) {
+    s.textFigures(fonts::kBold, 18, 11, title, kWhite);
+  } else {
+    s.text(fonts::kBold, 18, 11, title, kWhite);
+  }
   s.fill({0, 52, area.w, 4}, kBlack);
   return {0, 0, w, kTitleH};
 }
@@ -113,7 +120,9 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
         break;
       case ButtonAction::Time:
         // Standard: "12:59" in Bold (84 px) would not fit an 80 px slot.
-        s.textCentered(fonts::kStandard, r.x, r.w, static_cast<int>(cy) - 17, time, kWhite);
+        // Its figures in cells, so it keeps its width from minute to minute
+        // in a font whose figures differ in width (Block).
+        s.textFiguresCentered(fonts::kStandard, r.x, r.w, static_cast<int>(cy) - 17, time, kWhite);
         break;
       case ButtonAction::Up:
         drawUpIcon(s, cx, cy);

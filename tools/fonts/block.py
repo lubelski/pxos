@@ -931,16 +931,11 @@ def bold_drawings(B, S):
     put("Æ", ae_cap(5, 12, 28))
     # ^: two 1:1 strokes of 6 px rows, so its outer edges step 1 px a row.
     put("^", g(CAP, "\n".join(chevron(6, 6, 2))))
-    # The figures all one width, the widest's, each where Standard puts it
-    # in its advance.
-    figs = "0123456789"
-    adv = max(width(B[ord(c)]) for c in figs)
-    for c in figs:
-        sl, sr = bearings(S[ord(c)])
-        a0, b0 = ink_cols(B[ord(c)])
-        inkw = b0 - a0 + 1
-        left = (adv - inkw + sl - sr) // 2
-        put(c, fit(B[ord(c)], left, adv - inkw - left))
+    # The figures each as wide as their shape, as the letters are (owner,
+    # 2026-12-03: Block is "block-y, not monospaced"), with Standard's side
+    # bearings: 2 px, 1 px beside an open side (1's flag, 7's bar and slant).
+    for c in "0123456789":
+        put(c, fit(B[ord(c)], *bearings(S[ord(c)])))
     # The curly quotes in pairs: each of the pair made bold, 2 px apart.
     for pair, one in ((0x201C, 0x2018), (0x201D, 0x2019), (0x201E, 0x201A)):
         q = B[one]
