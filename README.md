@@ -139,9 +139,9 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   and Large Bold were dropped, and `draw_glyphs.py` now writes only the
   display digits (`tools/fonts/compact_hand.py`'s blocks are round 1's,
   kept for reference). An alert's question or exclamation mark is
-  `chrome::alertMark`, drawn, not a glyph. The launcher's labels start in Compact
-  (`kLauncherFontInitial` in `app.cpp`); the sim's `ui-text` case and
-  `test_launcher_display_options` choose Default and back.
+  `chrome::alertMark`, drawn, not a glyph. The launcher's labels are always
+  Compact (`kLauncherLabelFont` in `app.cpp`); its retired Font keeps its
+  place in the `ap-launcher` record (`AppPref::retired`).
   Round 2's drafts are in `fonts/drafts/<name>/standard.txt` (Standard
   only, shown in the Fonts app, never in the collection) with the test
   card's glyphs in `fonts/drafts/test-card.txt`; the compiler's set list
@@ -161,17 +161,29 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   helpers in `test/host/test_ui.cpp`, `taskRowY()` in `test_ui_tasks.h`.
   At Compact's line lists and memos fit more a page (the long memo is two
   pages, not three), so a test of paging computes its page counts
-  (`longMemoPages()`, `memosAt()`, `storagePages()`). The launcher starts
-  in Compact, so its title row and cells move in every font's renders.
-  To prove a change leaves Classic as it was, run
+  (`longMemoPages()`, `memosAt()`, `storagePages()`). Buttons, dialogs,
+  popups and menus follow the line too (`buttonH()`, `chrome::DialogBox`,
+  `popupItemH()`), so a test taps them where the App says they are:
+  `tapLowerLeft(r, i)`, `tapButton(r, i)` (the open dialog's OK, Cancel…),
+  `tapRow(r, i)` (its pickers, fields, list lines) and `tapMenu(r, k)`,
+  from `App::lowerLeftButtonAt()`, `overlayButtonAt()`, `overlayRowAt()`
+  and `menuItemRect()`; `kDialogItem()`, `kPopupItem()`, `popupItemAt()`
+  and `lightItem()` ask the App last tapped (`gApp`) for the open popup's
+  item. A tap's coordinates are upright (`App::tapPoint()`); `tapSeen()`
+  takes the screen's as held (`App::screenPoint()`). A sim scenario
+  needs the numbers themselves: print them from a host test with those
+  accessors. While a screen draws and while a tap or key is taken,
+  `fonts::kStandard` and `kBold` are the screen's font (`App::UseFont`,
+  `screenFont()`); the keyboard and the device bar switch back to the
+  default font. To prove a change leaves Classic as it was, run
   `./scripts/render_diff.sh main --family classic`.
 - The fonts are a collection (`kFamilies` in `src/ui/fonts.cpp`,
   [docs/fonts.md](docs/fonts.md)): the default font (`Settings::fontFamily`,
   Preferences > Text) is what `fonts::kStandard` and the other styles in
   use draw; an app's own Font is an app preference whose choices are
-  `fonts::kAppFontChoices` (Default first), resolved with
-  `fonts::appFont()` (Memos' `memosFont()`, Tasks' `tasksFont()`, the
-  launcher's `launcherFont()`). A new choice list made of
+  `fonts::kAppFontChoices` (System first; "Default" before, which
+  settings.txt still loads), resolved with `fonts::appFont()` (Memos'
+  `memosFont()`, Tasks' `tasksFont()`). A new choice list made of
   `kAppFontChoices` gets its popup drawn in each font by itself
   (`popupItemFonts()`). The launcher's Display Options is the
   `kLauncherPrefs` spec, opened by name from its Options menu.
@@ -209,8 +221,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (`x4pro-*` environments, `docs/x4-pro-bringup.md`) keep X4.
   `sim_test.sh` makes an old card from the card case's output for the
   `rename` case, so it runs after that case.
-- A popup opens with the chosen item over its row; the items are 60 px
-  apart, which is how the tests tap the next one.
+- A popup opens with the chosen item over its row; its items are
+  `popupItemH()` apart (60 px at Classic's line, 44 at Compact's).
 - The launcher's icons are in A to Z order on All, four across upright
   and six turned, and tests and scenarios tap them by place
   (`kCell(col), kRow(row)` in `test/host/test_ui.cpp`, `TAP:x,y` in

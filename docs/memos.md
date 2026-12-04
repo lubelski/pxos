@@ -202,22 +202,24 @@ sleep. Until 2026-11-30 the item opened the device's Preferences app.
 
 ![](screens/memos-prefs.png)
 
-- **Font:** the font of the memo text and the list: **Default** (the
-  default), which follows the default font set in Preferences > Text, or
-  one of the collection, Classic, Thin, Compact or Block
-  ([fonts.md](fonts.md#each-apps-font)). The popup draws Default in the
+- **Font:** the font of everything in Memos: **System** (the default),
+  which follows the default font set in Preferences > Text, or one of the
+  collection, Classic, Thin, Compact or Block
+  ([fonts.md](fonts.md#each-apps-font)). The popup draws System in the
   default font and each font in itself. The list's titles are in the
-  font, its numbers in the font's bold, and the title row in the font's
-  bold; Done and Details… and the device bar stay in the default font.
-  Until 2026-12-01 Font was
-  Small, Medium or Large, three sizes of Inter, and for part of that day
-  Palm's four styles, Standard, Bold, Large and Large Bold; a choice
-  stored as either loads as Default.
+  font, its numbers in the font's bold, the title row in the font's bold,
+  and New, Done, Details…, the menus, popups and dialogs in the font and
+  laid out for its line; the device bar and the keyboard stay in the
+  default font. System was named Default until 2026-12-04, and until
+  then the buttons and dialogs stayed in the default font. Until
+  2026-12-01 Font was Small, Medium or Large, three sizes of Inter, and
+  for part of that day Palm's four styles, Standard, Bold, Large and
+  Large Bold; a choice stored as either loads as System.
 
   | Font | Line pitch | Lines a page: upright, with the keyboard, turned | List rows: pitch, a page upright, with the keyboard |
   |---|---|---|---|
   | Classic, Thin, Block | 52 px | 11, 6, 6 | 62 px, 9, 5 |
-  | Compact | 35 px | 17, 9, 10 | 44 px, 13, 7 |
+  | Compact | 35 px | 17, 10, 10 | 44 px, 13, 8 |
 
   Each font lays the list and the memo out for its line
   ([layout.md](layout.md)); until 2026-12-04 every font kept Classic's.

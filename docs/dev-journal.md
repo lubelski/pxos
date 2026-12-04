@@ -4240,3 +4240,49 @@ since=M`. Disabling the reset (`USB_RESET_DISABLE`) was left out: esptool
 flashes over the same reset. Opening with DTR kept set and only RTS
 cleared is believed to avoid it ([serial-log.md](serial-log.md)); not
 tried on the device.
+
+## 2026-12-04: Layout round 2: an app's font throughout, dialogs, buttons
+
+The owner answered round 1's questions: an app "should by default use
+it's font preference throughout", with "one of the options 'system'";
+"the launcher icons should use compact for now without customization, but
+the rest of the launcher should use the selected font"; "dialog should
+respect line height as well"; and the buttons get "2px border, a 4px
+chamfer at the corner, and scale the padding/gap to fit well with the
+font size (limited to your touch target min". Preferences waits for a
+pass of its own.
+
+**Decision: a screen's font is in use while it draws and while it takes
+a tap.** `App::UseFont` makes `fonts::kStandard` and `kBold` the screen's
+font (`screenFont()`) for its drawing, its overlays and its taps and
+keys, and puts the default font back for the keyboard and the device bar.
+Every chrome part that draws in the styles in use follows without being
+told, and what a tap measures is what was drawn. A dialog belongs to the
+screen it opens over.
+
+**Decision: a dialog is Classic's scaled, all of it,** its width too, with
+its buttons and tapped parts as the rules make them and its anchor kept.
+Scaling only the heights left Compact dialogs a third empty across. The
+alert marks stay one size: they are drawn strokes, the same in every
+font. Set Time and Set Date keep Classic's sizes, as their display digits
+and spinners do not scale.
+
+**Decision: a button keeps Classic's width, scaled,** widened only where
+its label would leave less than 4 px either side. A rule of label plus
+16 px either side moved Classic's Edit Categories buttons past the
+dialog's edge (Rename and Delete… leave under 8 px in Classic). The
+chamfer's stroke is drawn row by row, two pixels a row along the cut, so
+it reads as the sides do at 1x.
+
+**Decision: the launcher's retired Font keeps its place in the record**
+(`AppPref::retired`), so Spacing, after it, keeps its own, and a stored
+Font is ignored rather than moved.
+
+**Checked:** the host tests in all four fonts, with the tests that tap a
+button, a dialog's row, a popup's item or a menu's item asking the App
+where it is; the simulator's cases. Rendered against main with the old
+round buttons put back for the check, the Classic, Thin and Block runs
+change only where the launcher shows (its title row is now the default
+font's, 56 px in Classic, not Compact's 48), where Memos' or Tasks' Font
+is another font (their buttons, menus and dialogs now in it), and where
+the System label or the launcher's one-row Display Options shows.
