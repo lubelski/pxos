@@ -162,7 +162,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `test_serial_log` tests it; the board's sink is
   `power::board::serialWrite()` (`sim/power_board.cpp` in the simulator).
   `Serial.flush()` with the log's 0 ms timeout throws the pending text
-  away, so drain with `power::board::flushLog()`.
+  away, so drain with `power::board::flushLog()`. Its counters and mode
+  live in `power::board::logRecord()` (RTC memory no boot sets), so they
+  outlive a reset. Opening the port with DTR cleared while RTS is set
+  resets the chip; keep DTR set ([docs/serial-log.md](docs/serial-log.md)).
 - The card's folder is `storage::kCardFolder` (`/pxos`). The folder
   builds before the rename used, `/x4-pro-organizer`, is renamed at the
   card check; files those builds wrote begin `x4-pro-organizer ` and are

@@ -233,6 +233,17 @@ void setSerialBlocking(bool blocking) {
 
 bool serialBlocking() { return logBlocking; }
 
+namespace {
+// Raw bytes, not a serial_log::Carried, so no constructor runs over them at
+// boot. RTC_NOINIT_ATTR memory is not set by any boot, and is lost only
+// when the RTC domain loses power.
+RTC_NOINIT_ATTR alignas(8) uint8_t logRecordBytes[sizeof(serial_log::Carried)];
+}  // namespace
+
+serial_log::Carried& logRecord() { return *reinterpret_cast<serial_log::Carried*>(logRecordBytes); }
+
+bool poweredOn() { return esp_reset_reason() == ESP_RST_POWERON; }
+
 void flushLog() {
   // Serial is the USB Serial/JTAG port (ARDUINO_USB_MODE=1). Its flush()
   // waits until its ring buffer is empty, which leaves the last packet in

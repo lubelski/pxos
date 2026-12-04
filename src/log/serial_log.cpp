@@ -5,6 +5,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <mutex>
 
 namespace serial_log {
@@ -52,6 +53,57 @@ void Log::write(const char* text, size_t len) {
 
 namespace {
 
+uint32_t fnv(uint32_t h, uint32_t v) {
+  for (int i = 0; i < 4; ++i) {
+    h ^= (v >> (8 * i)) & 0xffu;
+    h *= 16777619u;
+  }
+  return h;
+}
+
+}  // namespace
+
+uint32_t buildHash(const char* buildId) {
+  uint32_t h = 2166136261u;
+  for (const char* p = buildId; p && *p; ++p) {
+    h ^= static_cast<uint8_t>(*p);
+    h *= 16777619u;
+  }
+  return h;
+}
+
+uint32_t carriedCheck(const Carried& r) {
+  uint32_t h = 2166136261u;
+  for (uint32_t v : {r.magic, r.build, r.boot, r.since, r.blocking, r.stats.lines, r.stats.droppedLines,
+                     r.stats.droppedBytes, static_cast<uint32_t>(r.stats.writeUs),
+                     static_cast<uint32_t>(r.stats.writeUs >> 32), r.stats.writeMaxUs, r.stats.slowWrites,
+                     r.stats.notes, r.unreportedBytes, r.unreportedLines})
+    h = fnv(h, v);
+  return h;
+}
+
+bool carriedValid(const Carried& r, uint32_t build) {
+  return r.magic == kCarriedMagic && r.build == build && r.boot >= 1 && r.since >= 1 && r.since <= r.boot &&
+         r.blocking <= 1 && r.check == carriedCheck(r);
+}
+
+bool resumeCarried(Carried& r, uint32_t build, bool poweredOn) {
+  if (!poweredOn && carriedValid(r, build) && r.boot < 0xffffffffu) {
+    ++r.boot;
+    r.check = carriedCheck(r);
+    return true;
+  }
+  r = Carried();
+  r.magic = kCarriedMagic;
+  r.build = build;
+  r.boot = 1;
+  r.since = 1;
+  r.check = carriedCheck(r);
+  return false;
+}
+
+namespace {
+
 size_t dropAll(const char*, size_t) { return 0; }
 uint32_t noClock() { return 0; }
 
@@ -66,12 +118,24 @@ Log& global() {
 }
 
 bool installed = false;
+Carried* record = nullptr;
+
+// Under the lock: the log's counters into the record.
+void keep() {
+  if (!record) return;
+  record->stats = global().stats();
+  record->unreportedBytes = global().unreportedBytes();
+  record->unreportedLines = global().unreportedLines();
+  record->check = carriedCheck(*record);
+}
 
 }  // namespace
 
-void install(Sink sink, Clock clock) {
+void install(Sink sink, Clock clock, Carried* rec) {
   std::lock_guard<std::mutex> g(lock());
   global() = Log(sink, clock);
+  record = rec;
+  if (record) global().restore(record->stats, record->unreportedBytes, record->unreportedLines);
   installed = true;
 }
 
@@ -102,7 +166,10 @@ void print(const char* fmt, ...) {
   }
   {
     std::lock_guard<std::mutex> g(lock());
-    if (installed) global().write(text, len);
+    if (installed) {
+      global().write(text, len);
+      keep();
+    }
   }
   if (text != local) std::free(text);
 }
@@ -112,9 +179,29 @@ Stats stats() {
   return global().stats();
 }
 
+namespace {
+// Under the lock.
+void zero() {
+  global().resetStats();
+  if (record) record->since = record->boot;
+  keep();
+}
+}  // namespace
+
 void resetStats() {
   std::lock_guard<std::mutex> g(lock());
-  global().resetStats();
+  zero();
+}
+
+Carried carried() {
+  std::lock_guard<std::mutex> g(lock());
+  return record ? *record : Carried();
+}
+
+void setBlocking(bool blocking) {
+  std::lock_guard<std::mutex> g(lock());
+  if (record) record->blocking = blocking ? 1 : 0;
+  zero();
 }
 
 }  // namespace serial_log

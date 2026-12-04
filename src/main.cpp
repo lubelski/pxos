@@ -1335,23 +1335,38 @@ void syncAppSession(const std::string& chosen) {
 // (docs/serial-log.md). `log reset` zeroes them; `log blocking` and
 // `log nonblocking` choose how a write that finds the port's buffer full
 // behaves, and zero them too, so a measurement starts clean.
+// The serial log's counters as one line (docs/serial-log.md): `ui: log`
+// then `label`, if any. boot= is this boot's number since the last
+// power-on, since= the boot the counters started in.
+void printLogStats(const char* label) {
+  const serial_log::Carried c = serial_log::carried();
+  const serial_log::Stats s = serial_log::stats();
+  serial_log::print("ui: log %smode=%s lines=%lu dropped_lines=%lu dropped_bytes=%lu notes=%lu write_ms=%lu "
+                    "write_max_us=%lu slow_writes=%lu boot=%lu since=%lu\n",
+                    label, power::board::serialBlocking() ? "blocking" : "nonblocking",
+                    static_cast<unsigned long>(s.lines), static_cast<unsigned long>(s.droppedLines),
+                    static_cast<unsigned long>(s.droppedBytes), static_cast<unsigned long>(s.notes),
+                    static_cast<unsigned long>(s.writeUs / 1000), static_cast<unsigned long>(s.writeMaxUs),
+                    static_cast<unsigned long>(s.slowWrites), static_cast<unsigned long>(c.boot),
+                    static_cast<unsigned long>(c.since));
+}
+
+// `log`: the serial log's counters since they last started (a power-on,
+// `log reset`, or a mode chosen), kept through resets other than a
+// power-on. `log reset` zeroes them; `log blocking` and `log nonblocking`
+// choose how a write that finds the port's buffer full behaves, kept
+// through those resets too, and zero them, so a measurement starts clean.
 void logCommand(const char* arg) {
   if (std::strcmp(arg, "blocking") == 0 || std::strcmp(arg, "nonblocking") == 0) {
     power::board::setSerialBlocking(arg[0] == 'b');
-    serial_log::resetStats();
+    serial_log::setBlocking(arg[0] == 'b');
   } else if (std::strcmp(arg, "reset") == 0) {
     serial_log::resetStats();
   } else if (arg[0] != '\0') {
     serial_log::print("ui: command log refused reason=unknown\n");
     return;
   }
-  const serial_log::Stats s = serial_log::stats();
-  serial_log::print("ui: log mode=%s lines=%lu dropped_lines=%lu dropped_bytes=%lu notes=%lu write_ms=%lu "
-                    "write_max_us=%lu slow_writes=%lu\n",
-                    power::board::serialBlocking() ? "blocking" : "nonblocking", static_cast<unsigned long>(s.lines),
-                    static_cast<unsigned long>(s.droppedLines), static_cast<unsigned long>(s.droppedBytes),
-                    static_cast<unsigned long>(s.notes), static_cast<unsigned long>(s.writeUs / 1000),
-                    static_cast<unsigned long>(s.writeMaxUs), static_cast<unsigned long>(s.slowWrites));
+  printLogStats("");
 }
 
 void runCommand(const char* line) {
@@ -1759,8 +1774,13 @@ void setup() {
   BoardConfig::holdPowerRails();
   Serial.begin(115200);
   // Logging never waits on the USB port (src/log/serial_log.h).
-  power::board::setSerialBlocking(false);
-  serial_log::install(power::board::serialWrite, power::board::microsNow);
+  // The counters and mode go on from the last boot unless this is a
+  // power-on: opening the port can reset the chip (docs/serial-log.md).
+  serial_log::Carried& logRecord = power::board::logRecord();
+  serial_log::resumeCarried(logRecord, serial_log::buildHash(X4_BUILD_ID), power::board::poweredOn());
+  power::board::setSerialBlocking(logRecord.blocking != 0);
+  serial_log::install(power::board::serialWrite, power::board::microsNow, &logRecord);
+  printLogStats("at_boot ");
 #ifdef ESP_PLATFORM
   // Before any record is loaded (store/memory.h).
   store::setBulkMemory(storeAlloc, free);

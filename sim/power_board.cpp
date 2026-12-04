@@ -223,6 +223,13 @@ bool logBlocking = false;
 void setSerialBlocking(bool blocking) { logBlocking = blocking; }
 bool serialBlocking() { return logBlocking; }
 
+serial_log::Carried& logRecord() {
+  static serial_log::Carried record;
+  return record;
+}
+
+bool poweredOn() { return true; }
+
 void flushLog() {}
 
 int frontlightBits() { return 10; }

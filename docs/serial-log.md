@@ -90,45 +90,101 @@ port. The measurement below answers both for this device and computer.
 
 | Command | Does |
 |---|---|
-| `log` | prints the counters since boot or the last reset |
+| `log` | prints the counters |
 | `log reset` | zeroes them, then prints them |
 | `log blocking` | the core's own behaviour (timeout 100 ms), counters zeroed |
 | `log nonblocking` | the default (timeout 0), counters zeroed |
 
-It answers:
+It answers, and every boot prints the same line with `at_boot`:
 
 ```
-ui: log mode=nonblocking lines=812 dropped_lines=40 dropped_bytes=2950 notes=1 write_ms=3 write_max_us=410 slow_writes=0
+ui: log mode=nonblocking lines=812 dropped_lines=40 dropped_bytes=2950 notes=1 write_ms=3 write_max_us=410 slow_writes=0 boot=3 since=2
 ```
 
 - `lines`: log writes offered; `dropped_lines`, `dropped_bytes`: what the
   port did not take; `notes`: `ui: log dropped` lines sent.
 - `write_ms`: total time inside log writes; `write_max_us`: the longest
   one; `slow_writes`: writes of 10 ms or more.
+- `boot`: this boot's number since the last power-on (1 after a power-on);
+  `since`: the boot the counters started in. `since` lower than `boot`
+  means the counters came through one or more resets.
 
-The counters are in RAM. They are kept through light sleep and lost on a
-restart or deep sleep, which also brings the mode back to nonblocking.
-Reading them needs a program reading the port, but they count what happened
-while none was.
+The counters, the mode and any drops not yet reported are kept in RTC
+memory that no boot sets (`RTC_NOINIT_ATTR`, `power::board::logRecord()`),
+with a check value and the build id's hash. They survive a reset from the
+USB port, a software restart, a panic and deep sleep, and start afresh on
+a power-on, a new build, or a record that fails its check. They start in a
+new boot (`since`) on `log reset` or when a mode is chosen. The boot line
+prints them before this boot adds to them, so after a reset it says what
+the last boot left.
+
+## Opening the port resets the chip
+
+On this Mac, opening the port from pyserial with `dtr=False` and
+`rts=False` reset the device each time (a fresh `ui: boot`). That is the
+USB Serial/JTAG controller's own reset, worked by the port's DTR and RTS
+lines, not anything the firmware does:
+
+- esptool resets an ESP32-S3 on this port by setting RTS with DTR clear
+  (`USBJTAGSerialReset` in the toolchain's `esptool/reset.py`: "Reset" at
+  RTS=1, DTR=0, then both clear to run). DTR set with RTS clear is the
+  boot-mode strap, which does not reset by itself.
+- The reset should show in the boot's `ui: power reset=usb` line:
+  ESP-IDF's `ESP_RST_USB` ("Reset by USB peripheral"), believed to come from
+  the chip's `RESET_REASON_CORE_USB_UART` (0x15, "USB UART resets the
+  digital core") or `..._USB_JTAG` (0x16) in `soc/reset_reasons.h`. Being a
+  reset of the digital core, it should keep RTC memory, which is what lets
+  the log's record through (believed; the device's `since` shows it).
+- Believed, not checked: macOS raises DTR and RTS together when a program
+  opens the port. pyserial then applies `dtr` before `rts`, so `dtr=False`
+  passes through DTR clear with RTS still set, which is the reset. Closing
+  can do the same if DTR drops first while RTS is set.
+- The chip can refuse this reset: `RTC_CNTL_USB_CONF_REG` has
+  `USB_RESET_DISABLE` (bit 17, `soc/rtc_cntl_reg.h`). The firmware does not
+  set it, because esptool flashes over this port by the same reset, and
+  setting it would mean putting the device in download mode by hand.
+
+To open the port without a reset, keep DTR set and clear only RTS, so the
+lines never stand at RTS set with DTR clear:
+
+```python
+import serial
+s = serial.Serial()
+s.port = "/dev/cu.usbmodemXXXX"   # the device's port
+s.baudrate = 115200
+s.dtr = True    # applied first: stays set
+s.rts = False   # then RTS clears: DTR=1, RTS=0, no reset
+s.open()
+```
+
+Whether a reset happened shows anyway: `boot` goes up by one for each, and
+the `ui: power` line at boot says `reset=usb`.
 
 ## Checking on the device
 
-To compare before and after on one build:
+A reset of the chip also starts the core's USB driver afresh with its
+`connected` flag clear, and a stall needs it set. So the check notes the
+resets, and the counters say what happened between them.
 
-1. Flash, and open a serial terminal on the port.
-2. Send `log blocking`. Close the terminal and leave the cable in.
-3. Use the device for a minute: tap through the launcher and a few apps.
-   Note how touch feels. Do not let it sleep.
-4. Open the terminal again and send `log`. A stall shows as a large
-   `write_ms`, `write_max_us` near 2,000,000 and `slow_writes` above 0.
-5. Send `log nonblocking`. Close the terminal, and repeat 3 with the same
-   taps.
-6. Open the terminal and send `log`. Expect `write_max_us` in the hundreds
-   at most, `slow_writes=0`, and, if the port was full, `dropped_lines`
-   above 0 and a `ui: log dropped ...` line just before the answer.
+1. Open the port as above and send `log blocking`. Note `boot`.
+2. Close the port and leave the cable in. Use the device for a minute: tap
+   through the launcher and a few apps, and note how touch feels. Do not
+   let it sleep.
+3. Open the port as above and send `log`. If the open reset the chip,
+   read the `ui: log at_boot ...` line instead: it holds what the last boot
+   left. A stall shows as a large `write_ms`, `write_max_us` near 2,000,000
+   and `slow_writes` above 0. `mode=blocking` should still show.
+4. Send `log nonblocking` and repeat 2 with the same taps.
+5. Open the port and send `log` (or read the boot line). Expect
+   `write_max_us` in the hundreds at most and `slow_writes=0`, and, if the
+   port filled, `dropped_lines` above 0 and a `ui: log dropped ...` line
+   before the answer.
 
-If step 4 shows no slow writes either, the log was not the cause, and the
-slowdown on the cable is elsewhere. A sleep between steps 2 and 4 can end
+If `boot` went up between 1 and 3, the closing or opening reset the chip;
+the counters still hold, but a reset in the middle of the taps would have
+cleared the stall's condition, so repeat with the lines handled as above.
+If step 3 shows no slow writes either, the log was not the cause, and the
+slowdown on the cable is elsewhere. A sleep between steps 1 and 3 can end
 the stall on its own: the sleep's `flush()` gives up and clears the core's
 `connected` flag, and the core then stops waiting until the host reads
 again.

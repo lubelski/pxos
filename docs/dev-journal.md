@@ -4223,3 +4223,20 @@ Block runs is byte for byte the same except those that show the launcher
 (its Font starts as Compact), and in the Classic run those that set
 Memos' or Tasks' Font to another font (their title rows and Tasks'
 headings drawn in that font's bold).
+
+## 2026-12-04: The serial log's counters outlive a reset
+
+On the device, opening the port from the Mac reset the chip, so `log`
+always answered with a fresh boot's counters and the nonblocking default,
+and the check could not be read. The reset is the USB Serial/JTAG
+controller's own, worked by DTR and RTS (esptool resets this port at RTS
+set with DTR clear), not the firmware's.
+
+**Decision: keep the counters in RTC memory no boot sets.** The counters,
+the mode and unreported drops are kept in a record in `RTC_NOINIT_ATTR`
+memory with a check value and the build id's hash, taken up at every boot
+but a power-on, and printed at boot as `ui: log at_boot ... boot=N
+since=M`. Disabling the reset (`USB_RESET_DISABLE`) was left out: esptool
+flashes over the same reset. Opening with DTR kept set and only RTS
+cleared is believed to avoid it ([serial-log.md](serial-log.md)); not
+tried on the device.

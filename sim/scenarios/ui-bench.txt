@@ -4,6 +4,7 @@
 # second bench typed while one runs is refused. The serial log's `log`
 # command answers with its counters at the end. Run by
 # x4sim with --flash-dir and --card-dir.
+0:WAIT:^ui: log at_boot mode=nonblocking lines=0 dropped_lines=0 .* boot=1 since=1$
 0:WAIT:^ui: shown screen=launcher .*n=1 
 0:WAIT:^ui: card catchup app=memos records=9 
 200:SERIAL:bench 100
@@ -27,7 +28,7 @@
 # every line, so nothing is dropped, and its writes take no virtual time.
 # Choosing a mode zeroes them, and a word it does not know is refused.
 200:SERIAL:log
-0:WAIT:^ui: log mode=nonblocking lines=[0-9]+ dropped_lines=0 dropped_bytes=0 notes=0 write_ms=0 write_max_us=0 slow_writes=0$
+0:WAIT:^ui: log mode=nonblocking lines=[0-9]+ dropped_lines=0 dropped_bytes=0 notes=0 write_ms=0 write_max_us=0 slow_writes=0 boot=1 since=1$
 200:SERIAL:log blocking
 0:WAIT:^ui: log mode=blocking lines=0 dropped_lines=0 
 200:SERIAL:log nonblocking
