@@ -396,8 +396,10 @@ Rect popupRect(int left, int top, const char* const* items, int count, Size area
     for (int i = 0; i < count; ++i) widest = std::max(widest, Surface::textWidth(*itemFonts[i], items[i]));
   const int w = std::max(type.px(160), widest + type.px(68)) * columns;
   const int h = 12 + itemH * rows;
+  // The same 8 px margin to the border on every side, so a popup opened
+  // in a corner sits as far from the top as from the side.
   const int x = std::max(8, std::min(left, area.w - 8 - w));
-  const int y = std::max(4, std::min(top, area.h - 8 - h));
+  const int y = std::max(8, std::min(top, area.h - 8 - h));
   return {x, y, w, h};
 }
 

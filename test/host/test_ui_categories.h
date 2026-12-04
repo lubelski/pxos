@@ -464,7 +464,7 @@ void test_categories_turned() {
   for (const std::string& n : names) items.push_back(n.c_str());
   CHECK(chrome::popupItemHeight(18, {720, 480}) == 48 && chrome::popupColumnRows(18, {720, 480}, 48) == 9);
   const Rect box = chrome::popupRect(textX - 24, 11 - 21, items.data(), 18, {720, 480}, 48);
-  CHECK(box.y >= 4 && box.bottom() <= 480 - 8 && box.right() <= 720 - 8);
+  CHECK(box.y >= 8 && box.bottom() <= 480 - 8 && box.right() <= 720 - 8);
   {
     const Point last = r.app.screenPoint(r.app.popupItemRect(17));
     CHECK(tapSeen(r, last.x, last.y) != Refresh::None);  // Edit Categories…
