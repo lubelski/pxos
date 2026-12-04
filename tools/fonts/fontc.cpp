@@ -66,7 +66,7 @@ inline const std::vector<FontSet>& fontSets() {
   static const std::vector<FontFile> kStyles = {
       {"standard", "kStandard"}, {"bold", "kBold"}, {"large", "kLarge"}, {"large-bold", "kLargeBold"}};
   static const std::vector<FontSet> kSets = {
-      {"classic", "classic", "The Classic family: the system font until 2026-12-01.", kStyles},
+      {"classic", "classic", "The Classic family: the default font, Palm's metrics tripled.", kStyles},
       {"thin", "thin", "The Thin family: lighter strokes on Classic's metrics.", kStyles},
       {"compact", "compact", "The Compact family: smaller, a 22 px line (Palm x 2).", kStyles},
       {"digits", "", "The display digits, the same in every family.",
@@ -74,8 +74,7 @@ inline const std::vector<FontSet>& fontSets() {
       // Drafts are shown only in the Fonts app, never the System font; each
       // is a family's Standard alone (docs/fonts-app.md).
       {"drafts", "drafts", "Round 2's draft families, Standard only, and the Fonts app's test card.",
-       {{"classic-v2/standard", "kClassicV2"},
-        {"thin-v2/standard", "kThinV2"},
+       {{"thin-v2/standard", "kThinV2"},
         {"block/standard", "kBlock"},
         {"nouveau/standard", "kNouveau"},
         {"test-card", "kTestCard"}}},

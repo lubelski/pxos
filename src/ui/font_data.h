@@ -5,7 +5,7 @@
 
 #include "font.h"
 
-// The Classic family: the system font until 2026-12-01.
+// The Classic family: the default font, Palm's metrics tripled.
 namespace ui::fonts::classic {
 
 extern const Font kStandard;  // Standard: 33 px line, caps 21, x-height 15, 215 glyphs
@@ -46,7 +46,6 @@ extern const Font kDigitsLarge;  // Digits Large: 145 px line, caps 87, x-height
 // Round 2's draft families, Standard only, and the Fonts app's test card.
 namespace ui::fonts::drafts {
 
-extern const Font kClassicV2;  // Standard: 33 px line, caps 21, x-height 15, 84 glyphs
 extern const Font kThinV2;  // Standard: 33 px line, caps 21, x-height 15, 84 glyphs
 extern const Font kBlock;  // Standard: 33 px line, caps 21, x-height 16, 84 glyphs
 extern const Font kNouveau;  // Standard: 33 px line, caps 21, x-height 16, 84 glyphs, 128 kerning pairs

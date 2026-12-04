@@ -7,14 +7,14 @@
 0:WAIT:^ui: shown screen=launcher .*n=1
 200:TAP:285,116
 0:WAIT:^ui: press app=Fonts
-0:WAIT:^ui: app state load app=fonts font="Classic Standard" view=characters page=1/2 glyph=U\+0041
-0:WAIT:^ui: shown screen=fonts:characters page=1/2 overlay=none .*n=3
+0:WAIT:^ui: app state load app=fonts font="Classic Standard" view=characters page=1/3 glyph=U\+0041
+0:WAIT:^ui: shown screen=fonts:characters page=1/3 overlay=none .*n=3
 0:SHOT:fonts.png
 200:TAP:432,760
-0:WAIT:^ui: page to=2/2
-0:WAIT:^ui: shown screen=fonts:characters page=2/2 overlay=none .*n=4
-# é, the 169th glyph: the second page's row 6, column 9.
-200:TAP:373,367
+0:WAIT:^ui: page to=2/3
+0:WAIT:^ui: shown screen=fonts:characters page=2/3 overlay=none .*n=4
+# é, the 169th glyph: the second page's row 8, column 7.
+200:TAP:321,457
 0:WAIT:^ui: fonts view=glyph page=1/1 glyph=U\+00E9 why=tap
 0:WAIT:^ui: shown screen=fonts:glyph page=1/1 overlay=none .*n=5
 0:SHOT:fonts-glyph.png

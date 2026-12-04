@@ -88,12 +88,14 @@ configuration in preferences". So there are three fonts, and
 - **Swapping a font in.** The collection is the table in
   `src/ui/fonts.cpp` (`kFamilies`) and its names
   (`fonts::kAppFontChoices`, `fontFamilyName()`). Round 2's drafts
-  (Classic v2, Thin v2 and Block, [below](#round-2s-drafts)) have no
+  (Thin v2 and Block, [below](#round-2s-drafts)) have no
   bold or accents yet; when one is drawn in full, it replaces its cousin,
   and Block joins as a new font (a `FontFamily` value at the end, an
   entry, a name). The stored choices are places in that order, so they
   stay. Compact v2 was the first (2026-12-02): its Standard and Bold
   replaced the grids in `fonts/compact/`, so its entry did not change.
+  Classic v2 was the second (2026-12-03), the same way, in
+  `fonts/classic/` ([Classic v2](#classic-v2)).
 - **Layout.** Thin has Classic's metrics, so every screen keeps its places
   in both. Compact's are smaller. Every screen places its text by its
   top, so in Compact the same text starts in the same place, smaller and
@@ -197,6 +199,52 @@ metrics are the same, with its own pens ([Thin](#thin)).
 - **Anything else** draws as an empty box, Palm's missing-character glyph
   (U+FFFD in the files), and is measured as one, so the editor's caret
   stays where the text is drawn.
+
+## Classic v2
+
+Classic's Standard and Bold are round 2's Classic v2, since 2026-12-03
+([font-principles.md](font-principles.md#classic)); its Large and Large
+Bold are still round 1's, until the interface stops using Large. The
+metrics are round 1's, so no screen moves. Letters are 1 px wider inside
+than round 1's, so a line of Standard is about 7% wider, and a line of
+Bold a little narrower than round 1's Bold.
+
+**The kit** (principle 8). Stems 3 px, bars 3 rows, 3 px of space after
+every glyph. Round corners take the o's chamfer (outer steps of 3, 2 and
+1 px, one inner pixel); full-height round capitals a larger round.
+Diagonals have two slopes: 1 px across every 2 rows with 3 px rows, or
+1 px every row with 4 px rows (the 45° stroke gets its extra pixel). Dots
+are 4 x 4 with their corners cut. No overshoot.
+
+- **Accents** are 4 rows tall with 2 rows of paper under them, as i's dot
+  is: over a capital in the line's top 4 rows, over a small letter where
+  i's dot is, each centered on its letter's ink. Acute and grave are a 1:1
+  stroke of 4 px rows; circumflex and caron an arch, 1:1 with 3 px rows on
+  a 2 px gap; the dieresis two dots 3 px apart; the tilde a wave 13 px
+  wide. The ring is an 8 x 9 o in rows 1 to 9 over a small letter; on Å
+  its lower half is the A's own top. The cedilla is a stem that turns left
+  at 1:1, under the letter's middle. ì, í, î and ï are a dotless i, the
+  accent over it, and as wide as the accent.
+- **Bold** is the regular with every row 2 px wider to the right: stems
+  5 px, bars still 3 rows, each glyph 2 px wider. A 1 px opening this
+  leaves (a bowl's inner corner, a wedge's tip) is filled. Where widening
+  would close what must stay open, the glyph is built otherwise:
+  separate marks (quotes, guillemets, £, ¤) widen away from each other;
+  N, K and k thicken their stems in place, so the diagonal keeps its
+  wedge; M, W and w are made bold by halves and mirrored; the small
+  marks (ª, º, °, superscripts, fractions) are 1 px wider, not 2, so their
+  3 px counters keep 2; ©, ®, %, &, *, ¶, @, ß, ™, the ellipsis and ø are
+  drawn for it. Bold's accents are the same shapes, each stroke 2 px wider
+  and outward (6 x 4 dots, a 16 px tilde, a 10 px ring with 4 px sides).
+- **Departures.** The slash of Ø and ø leaves 1 px wedge tips where it
+  meets the ring; the fractions set their figures side by side with a 1:2
+  slash between, 29 px wide (32 in Bold), since the cap height has no
+  room to stack them; @ in Bold keeps its 3 px ring around a 5 px a.
+
+`tools/fonts/classic_v2.py` drew every glyph the basic set lacked, the
+accented letters and the Bold, and never overwrites a glyph already in a
+grid; the grids in `fonts/classic/` are the source. Its `--check` lists
+the bold glyphs whose openings narrowed, for review.
 
 ## Thin
 
@@ -463,8 +511,9 @@ opened, traced or copied.
 ## Round 2's drafts
 
 `fonts/drafts/` holds round 2's draft families, the basic set in
-Standard only, each in a folder (`classic-v2`, `thin-v2`, `block`,
-`nouveau`, each `standard.txt`; Compact v2's left when it became Compact), and `test-card.txt`, the Fonts
+Standard only, each in a folder (`thin-v2`, `block`, `nouveau`, each
+`standard.txt`; Compact v2's and Classic v2's left when they became Compact
+and Classic), and `test-card.txt`, the Fonts
 app's test card's glyphs. They compile like any other set, into
 `ui::fonts::drafts` and `src/ui/font_data_drafts.cpp`, and are shown
 only in the Fonts app ([fonts-app.md](fonts-app.md#round-2s-drafts)):
@@ -559,7 +608,9 @@ sizes in `firmware.elf` (`xtensa-esp32s3-elf-nm -S`). Measured with `./scripts/b
 | Compact v2 as Compact's Standard and Bold (the app as it had grown since) | 1,731,734 | 71,748 |
 
 Compact v2's bitmaps are 2,801 bytes (Standard) and 3,198 (Bold), with
-215 glyphs each, on 2026-12-02.
+215 glyphs each, on 2026-12-02. Classic v2's are 6,501 (Standard) and
+7,634 (Bold), against round 1's 6,060 and 7,901, on 2026-12-03; the app
+was then 1,727,910 bytes.
 
 The drafts and the test card's glyphs are 19,827 bytes of it (their
 symbols in `ui::fonts::drafts`), Nouveau's 128 pairs 768 of those. The

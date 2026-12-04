@@ -143,12 +143,15 @@ The second round of the fonts ([font-principles.md](font-principles.md))
 is drawn as drafts of the basic set, 83 characters (space, a to z, A to
 Z, 0 to 9 and 20 marks), Standard only, to be judged on the glass before
 any is finished. The family picker lists them after the collection's
-three, each marked as a draft: Classic v2 (draft), Thin v2 (draft), Block
-(draft) and Nouveau (draft). They are not in the collection: Preferences >
-Text and the apps' Font lists offer the three full fonts. A draft replaces
-its cousin there once drawn in full, with a bold and accents
+three, each marked as a draft: Thin v2 (draft), Block (draft) and
+Nouveau (draft). They are not in the collection: Preferences > Text and
+the apps' Font lists offer the three full fonts. A draft replaces its
+cousin there once drawn in full, with a bold and accents
 ([fonts.md](fonts.md#the-collection-and-the-default-font)), as Compact v2
-did on 2026-12-02: it is Compact now, and no longer a draft.
+did on 2026-12-02 and Classic v2 on 2026-12-03: they are Compact and
+Classic now, and no longer drafts. Classic's grid is three pages since,
+nine glyphs across, its widest glyphs (the em dash, the fractions) being
+32 px.
 
 - **Standard is a draft's only style.** Its style picker lists Standard
   alone, Sizes shows the one row, and choosing a draft shows its
