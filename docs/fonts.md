@@ -240,8 +240,11 @@ are 4 x 4 with their corners cut. No overshoot.
   a 2 px gap; the dieresis two dots 3 px apart; the tilde a wave 13 px
   wide. The ring is an 8 x 9 o in rows 1 to 9 over a small letter; on Å
   its lower half is the A's own top. The cedilla is a stem that turns left
-  at 1:1, under the letter's middle. ì, í, î and ï are a dotless i, the
-  accent over it, and as wide as the accent.
+  at 1:1, under the letter's middle. Over i and I the accents are
+  narrowed to the letter (the owner chose this over kerning, 2026-12-03):
+  acute and grave one 1:2 step of 3 px rows, 4 px wide; the circumflex an
+  arch of 2 px rows; the dieresis two 2 x 3 dots 2 px apart. So ì and í
+  are 1 px wider than i, î and ï 3 px.
 - **Bold** is the regular with every row 2 px wider to the right: stems
   5 px, bars still 3 rows, each glyph 2 px wider. A 1 px opening this
   leaves (a bowl's inner corner, a wedge's tip) is filled. Where widening
@@ -345,7 +348,9 @@ overshoot.
   letter. Acute and grave are 1:1 with 3 px rows; circumflex and caron an
   arch on a 2 px gap; the dieresis two 2 x 2 dots 3 px apart, i's dot's
   rows; the tilde 11 px wide; the ring a 6 x 7 o, on Å resting on the
-  A's top; the cedilla a stem turning left at 1:1.
+  A's top; the cedilla a stem turning left at 1:1. Over i and I they are
+  narrowed to the letter, as Classic's are: acute and grave one 1:2 step
+  of 2 px rows, so ì and í are 1 px wider than i, and î and ï 4 px.
 - **Bold** is round 1's weight, 3 px stems: the regular with every row
   1 px wider to the right, a 1 px opening this leaves filled, and Classic
   v2's rules where that would close what must stay open: separate marks
@@ -394,8 +399,11 @@ The `a` is two-storey, its roof 2 px shorter than its bowl (the owner's,
   of 2-row bars, 4 rows tall; the dieresis two of Block's 3 x 3 dots, 3 px
   apart. The ring is the small pen's 7 x 7 o, over a small letter in rows 2
   to 8, and on Å sitting on the apex, its bottom row the apex's top. The
-  cedilla is j's tail, small, under the letter's middle. ì, í, î and ï are
-  a dotless i, the accent over it, and as wide as the accent.
+  cedilla is j's tail, small, under the letter's middle. Over i and I the
+  accents are narrowed to the letter (the owner's choice over kerning,
+  2026-12-03): acute and grave one 1:2 step of 3 px rows, the circumflex
+  and dieresis in the small marks' 2 px pen, so ì and í are 1 px wider
+  than i, î and ï 3 px.
 - **Bold** has Classic's Bold's pen, 5 px across and 3 down, and keeps
   every counter as Classic's Bold does: each vertical stroke is 2 px
   wider, so a glyph grows 2 px for each stem in it (an `o` 4, an `m` 6),
@@ -426,8 +434,7 @@ The `a` is two-storey, its roof 2 px shorter than its bowl (the owner's,
 - **Departures.** Q's tail ends on the baseline (the draft's dipped a row
   below it); Ø and ø's 1:2 slash leaves 1 px wedge tips where it meets
   the ring; the fractions set their figures side by side with a 1:3 slash
-  between, since the cap height has no room to stack them; î and the
-  other accented i's are as wide as the accent.
+  between, since the cap height has no room to stack them.
 
 `tools/fonts/block.py` drew every glyph the basic set lacked, the
 accented letters and the Bold, and never overwrites a glyph already in a
@@ -473,7 +480,11 @@ rows (K, k, Z, z, 2, the arrows' heads, ×). Dots are 2 x 2. No overshoot.
   and õ are 1 px wider than n, a and o). The ring is a 6 x 6 o, over a
   small letter in the line's top 6 rows; on Å its lower half is the A's
   own top. The cedilla is j's tail, under the letter's middle. ì, í, î and
-  ï are a dotless i, the accent over it, and as wide as the accent.
+  ï are a dotless i with the accent over it. Over i, acute and grave are
+  narrowed to one 1:1 step of 2 px rows (the owner's choice over kerning,
+  2026-12-03), so ì and í are 1 px wider than i; the circumflex and
+  dieresis are as narrow as they can be and still read, so î and ï are as
+  wide as them. Compact's I is as wide as its accents.
 - **Bold** is the regular with every row 1 px wider to the right: stems
   3 px, bars still 2 rows, each glyph 1 px wider. Where that would close a
   2 px opening to 1 px (the double quote, ©, ®, ß, $, the ordinals, ¤,

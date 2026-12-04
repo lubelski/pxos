@@ -103,7 +103,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   on both sides; `python3 tools/fonts/block.py` adds any glyph they lack,
   `--redraw <chars>` rebuilds some (only ones it draws) and
   `--redraw-bold` rebuilds the whole Bold from Standard, so a glyph
-  edited by hand in Standard reaches Bold that way. Its "l" has a foot, so
+  edited by hand in Standard reaches Bold that way. Every font tool gives i
+  and I narrower accents of their own (`I_ACCENTS`); `--redraw
+  U+00EC,U+00ED,U+00EE,U+00EF,U+00CC,U+00CD,U+00CE,U+00CF` rebuilds them.
+  Its "l" has a foot, so
   the tests check its stem on "I". Block's figures are proportional (Bold's
   set from Standard's side bearings in `block.py`), so a number that
   changes while on screen with something beside it is drawn with
