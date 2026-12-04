@@ -160,6 +160,24 @@ s.open()
 Whether a reset happened shows anyway: `boot` goes up by one for each, and
 the `ui: power` line at boot says `reset=usb`.
 
+`scripts/serial_command.py` opens the port this way and sends commands, so
+nothing needs typing in a terminal program. Run it with the toolchain's
+Python, which has pyserial:
+
+```
+.pio-core/penv/bin/python scripts/serial_command.py log
+.pio-core/penv/bin/python scripts/serial_command.py --grep '^ui: log' "log reset" log
+.pio-core/penv/bin/python scripts/serial_command.py --wait 10   # listen only
+```
+
+The port is `--port` or else the one `/dev/cu.usbmodem*`; it stops if
+there are none or several. Each command's answer is read for `--wait`
+seconds (1.5 by default), or until a line matches `--until`. Whatever the
+port held before the first command is read and dropped. A `wifi` command,
+and any line read that starts with `wifi`, prints as `wifi ...`.
+`scripts/flash.sh` uses it with `--boot-summary` to read the boot after a
+flash ([x4-pro-bringup.md](x4-pro-bringup.md#updating-the-organizer)).
+
 ## Checking on the device
 
 A reset of the chip also starts the core's USB driver afresh with its

@@ -380,6 +380,41 @@ Nothing in the procedure writes eFuses, security settings or the
 bootloader, the only things whose damage download mode could not undo.
 A crash of the new app writes `coredump` (0xFE4000), as before.
 
+## Updating the organizer
+
+On a device already on the organizer's layout, an update writes the app
+alone, `dist/firmware.bin` at `app0` (0x10000); `dist/MANIFEST.txt` says
+the same. `scripts/flash.sh` does it with checks around the write:
+
+```
+./scripts/flash.sh --backup-dir ~/somewhere-outside-the-repo
+./scripts/flash.sh --dry-run --port PORT --no-backup   # the commands only
+```
+
+1. `./scripts/build.sh`, which packages `dist/` and runs the host tests.
+2. Reads the device's partition table (0x8000, 0xC00 bytes) and stops
+   unless it is `dist/partitions.bin` byte for byte, so a device still on
+   the OEM layout, or a layout change not yet moved to, is refused before
+   anything is written.
+3. Backs up the data partition (0x410000, 0xBD4000 bytes) to
+   `pxos-data-<UTC time>.bin` in the folder given by `--backup-dir` or
+   `PXOS_BACKUP_DIR`, which must exist and be outside the repository (and
+   outside the main checkout, for a worktree), and checks its size. It
+   holds the owner's memos and tasks: never commit or publish it.
+   `--no-backup` skips it.
+4. `esptool --no-stub write-flash 0x10000 dist/firmware.bin`; esptool's
+   reset afterwards starts the new build.
+5. Opens the port without a reset ([serial-log.md](serial-log.md)) and
+   reads the boot until its `ui: power reset=` line, then prints the
+   build id, slot, reset reason, memo and task counts and damaged records,
+   beside the build id `dist/MANIFEST.txt` expects.
+
+Each esptool step resets the chip into the ROM loader and back, so the
+device restarts three times. The boot's first lines can be gone before the
+port opens (believed: the core keeps only the last 256 bytes while no
+program reads), which the summary shows as "not seen"; the `log`
+command's `boot=` still counts the restarts.
+
 ## Risk: Arduino can erase NVS on first boot
 
 Arduino-ESP32's `initArduino()` erases the whole `nvs` partition if
