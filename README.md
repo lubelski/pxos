@@ -72,12 +72,31 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 
 ## Working in this repo
 
-- `./scripts/host_test.sh dist/screens` runs every host test (about a
-  minute) and writes the screens as PNGs; the UI tests run four times,
+- `./scripts/host_test.sh dist/screens` runs every host test (about 20 s
+  on 12 cores) and writes the screens as PNGs; the UI tests run four times,
   with Classic, Thin, Compact and Block as the default font, the last
-  three sets in `dist/screens/thin/`, `compact/` and `block/`.
-  `.pio/host/test_ui [--family thin|compact|block] [out-dir]` reruns the
-  UI tests alone.
+  three sets in `dist/screens/thin/`, `compact/` and `block/`. Sources
+  compile once each, a job a core (`HOST_TEST_JOBS`), and the tests run
+  side by side; each test's output is printed whole, a failing one marked
+  `FAILED`, and its log stays in `.pio/host/logs/`. `--family NAME`
+  (repeatable) runs only those fonts' UI passes, `--renders` only the
+  tests that write screens. `.pio/host/test_ui [--family
+  thin|compact|block] [out-dir]` reruns the UI tests alone. Most of a
+  run's time is compiling; of the rest, writing the PNGs (uncompressed,
+  under the sanitizers) is most of test_ui's 9 s a pass, and gray4's
+  8-bit renders are 83% of the bytes.
+- `./scripts/render_diff.sh <base-ref>` renders the screens at a commit
+  (unpacked with `git archive` under `.pio/render-diff/`) and in the
+  working tree, and writes `dist/render-diff/`: `report.txt` (changed,
+  new and gone PNGs, each change's pixel count and box), and `before/`,
+  `after/` and `diff/` with only the files that differ, ready to attach
+  to a pull request. In a diff image changed pixels are red (darker) or
+  blue (lighter) over the faded new render, boxed in orange. `--family
+  thin` renders one font, `--glob 'ui-mono-memo*'` compares only some;
+  byte-equal files are unchanged. `scripts/compare_renders.py BEFORE
+  AFTER OUT` compares any two folders of renders. Both are Python's
+  standard library only. `build.sh` (through `package.sh`) empties
+  `dist/`, so a report there does not outlive the next build.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
   checks many simulator screenshots against the host renders byte for
@@ -144,8 +163,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   pages, not three), so a test of paging computes its page counts
   (`longMemoPages()`, `memosAt()`, `storagePages()`). The launcher starts
   in Compact, so its title row and cells move in every font's renders.
-  To prove a change leaves Classic as it was, render main's screens in a
-  second worktree and `cmp` the PNGs.
+  To prove a change leaves Classic as it was, run
+  `./scripts/render_diff.sh main --family classic`.
 - The fonts are a collection (`kFamilies` in `src/ui/fonts.cpp`,
   [docs/fonts.md](docs/fonts.md)): the default font (`Settings::fontFamily`,
   Preferences > Text) is what `fonts::kStandard` and the other styles in
@@ -166,6 +185,23 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   live in `power::board::logRecord()` (RTC memory no boot sets), so they
   outlive a reset. Opening the port with DTR cleared while RTS is set
   resets the chip; keep DTR set ([docs/serial-log.md](docs/serial-log.md)).
+  `.pio-core/penv/bin/python scripts/serial_command.py log "memo list"`
+  opens it that way and prints the answers (`--grep`, `--until`; with no
+  command it listens for `--wait` seconds). Its `--port loop://` echoes
+  back with no device, and `--from-file LOG --boot-summary` reads a
+  simulator log, which is how it is checked off the device.
+- `./scripts/flash.sh --backup-dir DIR` updates a device already on the
+  organizer's layout: build, check the device's partition table, back up
+  the data partition to DIR (refused inside the repository), write
+  `dist/firmware.bin` at 0x10000, and summarize the boot's lines.
+  `--dry-run` prints the commands without a device. Only with the device
+  claimed: it resets the chip several times (each esptool step does).
+- `python3 tools/fonts/sample_text.py out.png thin classic` sets sample
+  lines in each font from the grids, no build (`--scale 4`, `--sheet`,
+  `--grid`, `--text`, `--check` for corner-only contacts and advances);
+  `python3 tools/fonts/diagonal_audit.py [FONT]` scores how evenly each
+  straight diagonal steps (`--tsv`, `--dump classic /`). Both read grids
+  through `tools/fonts/grid_font.py`.
 - The card's folder is `storage::kCardFolder` (`/pxos`). The folder
   builds before the rename used, `/x4-pro-organizer`, is renamed at the
   card check; files those builds wrote begin `x4-pro-organizer ` and are

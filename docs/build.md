@@ -65,7 +65,8 @@ probe's and the organizer shell's. They need the system C++ compiler (Apple
 clang here), and write `dist/host-tests.txt` and the rendered screens in
 `dist/screens/`: the probe's, and each organizer screen in both render modes
 (`ui-mono-*.png`, `ui-gray4-*.png`). To run them alone:
-`./scripts/host_test.sh [png-dir]`.
+`./scripts/host_test.sh [png-dir]`. They compile in parallel, one job a
+core (`HOST_TEST_JOBS` sets how many), and then run side by side.
 
 `package.sh` also checks that `firmware.factory.bin` contains the current
 bootloader, partition table, otadata, and app, and fails if not. An
