@@ -548,7 +548,8 @@ class App {
   int memoRowH() const;
   // The layout the screen shown follows (line_layout.h, docs/layout.md):
   // the line of the font it draws in. Memos, Tasks and the launcher take
-  // their own Font's; the other screens keep Classic's sizes for now.
+  // their own Font's, Preferences and its Restore list the default font's;
+  // the other screens keep Classic's sizes for now.
   LineLayout layout() const;
   // The screen's title row: its height from layout(), its text in the bold
   // of the font the screen follows.
@@ -601,6 +602,18 @@ class App {
   // keyboard, or the area's bottom.
   int prefsWindowBottom() const { return prefsIndex_ ? contentBottom() : buttonsTop() - 8; }
   int prefsPanelBottom() const;
+  // A place on a Preferences panel: Classic's `y`, laid out for the
+  // default font's line (LineLayout::below()).
+  int prefsY(int y) const { return layout().below(y); }
+  // The Buttons panel's row `row`: its pickers kept the touch floor apart.
+  int buttonRowTop(int row) const;
+  // The Storage panel's parts, for the default font's line.
+  Rect storageButton(int i) const;  // 0 Test card, 1 Eject
+  int storageRuleY() const;
+  int storeTop() const;             // the store's first row
+  int storeStep() const;            // its rows' pitch
+  int storeButtonsTop() const;      // Import and Restore; Restart under them
+  int storeRestartTop() const;
 
   int pageCount() const;
   int currentPage() const;

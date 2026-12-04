@@ -18,7 +18,8 @@ bool nameBefore(const char* a, const char* b) {
   }
 }
 
-// From the line's top: the heading's text, its rule, and a name's text.
+// From the line's top, at Classic's line: the heading's text, its rule, and
+// a name's text.
 constexpr int kHeadingTextTop = 5, kRuleTop = 16, kRuleH = 2, kNameTextTop = 10;
 // The names' type: one step bolder than the design's Regular, after the
 // owner tried it on the device ("the font a little bolder", 2026-11-30).
@@ -61,8 +62,8 @@ int PrefsIndexLayout::pageOfLine(int line) const {
 }
 
 int PrefsIndexLayout::lineTop(int line) const {
-  int y = windowTop + kIndexFirstGap;
-  for (int i = pageStarts[static_cast<size_t>(pageOfLine(line))]; i < line; ++i) y += lines[static_cast<size_t>(i)].height();
+  int y = windowTop + firstGap();
+  for (int i = pageStarts[static_cast<size_t>(pageOfLine(line))]; i < line; ++i) y += height(lines[static_cast<size_t>(i)]);
   return y;
 }
 
@@ -72,7 +73,7 @@ Rect PrefsIndexLayout::nameRect(int line, int slot) const {
   // to the scroll bar.
   const int x0 = slot == 0 ? 0 : nameLeft - kNameTargetInset + slot * pitch;
   const int x1 = slot == cols - 1 ? cellsRight : nameLeft - kNameTargetInset + (slot + 1) * pitch;
-  return {x0, lineTop(line), x1 - x0, kIndexNamesH};
+  return {x0, lineTop(line), x1 - x0, namesH()};
 }
 
 int PrefsIndexLayout::entryAt(int page, int x, int y) const {
@@ -85,8 +86,10 @@ int PrefsIndexLayout::entryAt(int page, int x, int y) const {
   return -1;
 }
 
-PrefsIndexLayout layoutPrefsIndex(const PrefsCatalog& c, int areaW, int cols, int windowTop, int windowBottom) {
+PrefsIndexLayout layoutPrefsIndex(const PrefsCatalog& c, int areaW, int cols, int windowTop, int windowBottom,
+                                  const LineLayout& type) {
   PrefsIndexLayout l;
+  l.type = type;
   l.cols = std::max(1, cols);
   // Full width, 232 px columns from 24 px in (upright 480, turned 720);
   // narrower beside the keyboard strip, the names then in line with the
@@ -110,15 +113,15 @@ PrefsIndexLayout layoutPrefsIndex(const PrefsCatalog& c, int areaW, int cols, in
   // Pages: as many whole lines as fit from the window's top, at least one.
   // A heading that would end a page starts the next one with its names.
   l.pageStarts.push_back(0);
-  int y = windowTop + kIndexFirstGap;
+  int y = windowTop + l.firstGap();
   for (size_t i = 0; i < l.lines.size(); ++i) {
-    const int h = l.lines[i].height();
+    const int h = l.height(l.lines[i]);
     if (y + h > windowBottom && static_cast<int>(i) > l.pageStarts.back()) {
       int start = static_cast<int>(i);
       if (l.lines[i - 1].heading && start - 1 > l.pageStarts.back()) --start;
       l.pageStarts.push_back(start);
-      y = windowTop + kIndexFirstGap;
-      for (int k = start; k < static_cast<int>(i); ++k) y += l.lines[static_cast<size_t>(k)].height();
+      y = windowTop + l.firstGap();
+      for (int k = start; k < static_cast<int>(i); ++k) y += l.height(l.lines[static_cast<size_t>(k)]);
     }
     y += h;
   }
@@ -134,15 +137,16 @@ void drawPrefsIndex(Surface& s, const PrefsCatalog& c, const PrefsIndexLayout& l
     const int top = l.lineTop(i);
     if (line.heading) {
       const char* h = c.sections[line.section];
-      const int right = s.text(fonts::kBold, l.headingLeft, top + kHeadingTextTop, h, kBlack);
+      const int right = s.text(fonts::kBold, l.headingLeft, top + l.type.px(kHeadingTextTop), h, kBlack);
       const int x = right + kRuleGap;
-      if (x < l.ruleRight) s.fill({x, top + kRuleTop, l.ruleRight - x, kRuleH}, kBlack);
+      if (x < l.ruleRight) s.fill({x, top + l.type.px(kRuleTop), l.ruleRight - x, kRuleH}, kBlack);
       continue;
     }
     for (int k = 0; k < line.count; ++k) {
       const PrefsEntry& e = c.entries[l.order[static_cast<size_t>(line.first + k)]];
       const std::string name = fitted(nameFont(), e.name, l.pitch - kNameGap);
-      s.text(nameFont(), l.nameLeft + k * l.pitch, top + kNameTextTop, name.c_str(), kBlack);
+      s.text(nameFont(), l.nameLeft + k * l.pitch, top + l.type.px(kNameTextTop) + l.type.tapPad(kIndexNamesH), name.c_str(),
+             kBlack);
     }
   }
 }

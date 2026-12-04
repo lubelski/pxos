@@ -776,7 +776,7 @@ void test_tasks_import_restore() {
   storage.fake.files[folder + "stamps.txt"].assign(mine.begin(), mine.end());
   openStoragePanel(r);
   r.tap(kScrollDownX, kScrollDownY);
-  r.tap(kStoreImport.x, kStoreImport.y);
+  r.tap(storeImport().x, storeImport().y);
   CHECK(r.pump(storage) == Refresh::Fast);
   CHECK(logged("ui: alert open title=\"Import\" changed=1 new=1 skipped=0"));
   renderBoth(r.app, r.t, "tasks-import-question");
@@ -801,7 +801,7 @@ void test_tasks_import_restore() {
   CHECK(found && b.count() == 3);
   r.tap(110, 660);
   // Restore snapshot 1: the first task as it was, the new one removed.
-  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.tap(storeRestore().x, storeRestore().y);
   r.pump(storage);
   CHECK(r.at("screen=restore"));
   // Snapshot 1 is the only one: it held the store as it was before Import.
