@@ -4154,3 +4154,20 @@ display (the display digits), Timer and Clock (the display digits; their
 captions change only when the timer starts), task dates, memo numbers,
 Sync's values (left-aligned, changed when a sync ends), Preferences'
 battery value (left-aligned, nothing after it).
+
+## 2026-12-03: Narrower accents over i
+
+ì, í, î and ï (and Ì, Í, Î, Ï where the accent was wider than the I) were
+as wide as their accent, so "naïve" had a loose i, most of all in Block.
+The owner chose to reduce the accent over kerning, which would need a
+pair for every neighbour of every accented i.
+
+**Decision: a narrow accent for i and I, as a rule in each font tool.**
+Acute and grave become one 1:2 step of the stem's pen (Compact's one 1:1
+step), the circumflex an arch of 2 px rows, the dieresis two small dots
+2 px apart, each ending where the kit's accents end. ì and í now take at
+most 1 px more than i, î and ï at most 5 (they were up to 11 px wider, in
+Block's Bold). Compact keeps its circumflex and dieresis, already as
+narrow as they read, and its serifed I is as wide as its accents. Other
+letters keep the kit's accents. The host tests check those widths and
+write a sample line in every font (`ui-mono-accents-over-i.png`).
