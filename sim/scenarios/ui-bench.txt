@@ -1,7 +1,8 @@
 # The store's bench over serial: "bench 100" fills a scratch collection,
 # times its saves, a rewrite and a cold load, copies its files to the card
 # in the background, and deletes it all. The memos are not touched. A
-# second bench typed while one runs is refused. Run by
+# second bench typed while one runs is refused. The serial log's `log`
+# command answers with its counters at the end. Run by
 # x4sim with --flash-dir and --card-dir.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 0:WAIT:^ui: card catchup app=memos records=9 
@@ -22,4 +23,17 @@
 0:WAIT:^ui: bench card cleanup removed=5 left=0 folder_removed=1 
 200:SERIAL:hello
 0:WAIT:^ui: command unknown line="hello"
+# The serial log's counters (docs/serial-log.md): the simulator's port takes
+# every line, so nothing is dropped, and its writes take no virtual time.
+# Choosing a mode zeroes them, and a word it does not know is refused.
+200:SERIAL:log
+0:WAIT:^ui: log mode=nonblocking lines=[0-9]+ dropped_lines=0 dropped_bytes=0 notes=0 write_ms=0 write_max_us=0 slow_writes=0$
+200:SERIAL:log blocking
+0:WAIT:^ui: log mode=blocking lines=0 dropped_lines=0 
+200:SERIAL:log nonblocking
+0:WAIT:^ui: log mode=nonblocking lines=0 
+200:SERIAL:log reset
+0:WAIT:^ui: log mode=nonblocking lines=0 
+200:SERIAL:log loud
+0:WAIT:^ui: command log refused reason=unknown
 0:QUIT

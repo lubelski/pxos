@@ -4171,3 +4171,30 @@ Block's Bold). Compact keeps its circumflex and dieresis, already as
 narrow as they read, and its serifed I is as wide as its accents. Other
 letters keep the kit's accents. The host tests check those widths and
 write a sample line in every font (`ui-mono-accents-over-i.png`).
+
+## 2026-12-04: The serial log never waits on the USB port
+
+The owner found touch much slower on the USB cable than on battery. The
+suspect: the log. Reading the Arduino core's USB Serial/JTAG driver
+(`HWCDC.cpp`, core 3.3.11; [serial-log.md](serial-log.md) cites the lines)
+supports it in part. On the cable the port counts as plugged in whether or
+not a program has it open (SOF packets). Once the driver has seen the host
+read, a write into its full 256-byte buffer retries up to 20 times with a
+100 ms timeout each, so each log line on the UI loop can wait about 2 s
+while the host is not reading. Whether the computer stops reading when no
+program has the port open is not in the code; the device answers that.
+
+**Decision: drop, never wait, and count.** The core's transmit timeout is
+set to 0, so a write that finds no room returns at once. Every line goes
+through `serial_log::print()`, which counts what the port did not take and
+sends `ui: log dropped bytes=N lines=N` before the next line that gets
+through. `flushLog()`, before sleep and now before a restart, is the one
+deliberate wait: it raises the timeout to 100 ms for its flush, since the
+core's flush at 0 throws the pending text away.
+
+**Measured by the device, not here.** Every log write is timed (total,
+longest, writes of 10 ms or more) and the `log` serial command prints the
+counts, which build up while no program reads. `log blocking` brings back
+the core's own behaviour on the same build, so before and after are
+measured on one flash. Not measured yet: whether the log was what
+slowed touch.

@@ -214,6 +214,25 @@ void clearRecord() {
 
 LastLines& lastLines() { return retainedLines; }
 
+namespace {
+// The core's own transmit timeout (HWCDC.cpp, tx_timeout_ms).
+constexpr uint32_t kCoreTxTimeoutMs = 100;
+bool logBlocking = false;
+}  // namespace
+
+size_t serialWrite(const char* text, size_t len) {
+  return Serial.write(reinterpret_cast<const uint8_t*>(text), len);
+}
+
+uint32_t microsNow() { return static_cast<uint32_t>(micros()); }
+
+void setSerialBlocking(bool blocking) {
+  logBlocking = blocking;
+  Serial.setTxTimeoutMs(blocking ? kCoreTxTimeoutMs : 0);
+}
+
+bool serialBlocking() { return logBlocking; }
+
 void flushLog() {
   // Serial is the USB Serial/JTAG port (ARDUINO_USB_MODE=1). Its flush()
   // waits until its ring buffer is empty, which leaves the last packet in
@@ -227,7 +246,9 @@ void flushLog() {
     if (millis() - start >= kLogDrainMs) return;
     delay(1);
   }
+  Serial.setTxTimeoutMs(kLogDrainMs);
   Serial.flush();
+  Serial.setTxTimeoutMs(logBlocking ? kCoreTxTimeoutMs : 0);
   // The FIFO's "free" bit is 0 from the packet's WR_DONE until the host has
   // read it (the ESP32-S3's register description).
   while (!usb_serial_jtag_ll_txfifo_writable() && millis() - start < kLogDrainMs) delay(1);

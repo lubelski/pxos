@@ -70,6 +70,22 @@ void clearRecord();
 // Unlike the record, a wake does not clear them.
 LastLines& lastLines();
 
+// The serial log's sink and clock (src/log/serial_log.h). serialWrite()
+// hands bytes to the USB port and returns how many it took. Unless the
+// log is set to blocking it never waits: on the cable with nothing on the
+// computer reading, a write that finds the core's 256-byte transmit
+// buffer full returns short at once (docs/serial-log.md). microsNow() is
+// the chip's microsecond clock.
+size_t serialWrite(const char* text, size_t len);
+uint32_t microsNow();
+// Blocking is the core's own behaviour, its transmit timeout at 100 ms,
+// kept as a choice so the stall can be measured before and after on one
+// build (the `log blocking` serial command). Not blocking (the default
+// and what each boot starts with) sets that timeout to 0. Call after
+// Serial.begin().
+void setSerialBlocking(bool blocking);
+bool serialBlocking();
+
 // Sends what is logged so far to the host before the USB goes down, as
 // far as it can, in about kLogDrainMs (Serial.flush() adds up to 100 ms
 // of its own when the host stops reading): waits for the port to count as
@@ -77,7 +93,10 @@ LastLines& lastLines();
 // text away, so it is not called then), flushes, and waits for the host
 // to read the last packet out of the USB FIFO, which Serial.flush() does
 // not wait for. Sleep turns the USB off at once. Returns at once with no
-// USB host.
+// USB host. It is the one place the log waits on purpose: the transmit
+// timeout is kLogDrainMs for its flush and goes back to the log's setting
+// after, since the core's flush counts its wait in that timeout and, at 0,
+// would throw the pending text away at once.
 constexpr uint32_t kLogDrainMs = 100;
 void flushLog();
 
