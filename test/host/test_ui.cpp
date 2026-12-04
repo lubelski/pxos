@@ -1851,6 +1851,29 @@ std::vector<NamedFont> allFonts() {
   for (const NamedFont& n : kDigitFonts) out.push_back(n);
   return out;
 }
+// The line each font lays out for (line_layout.h, docs/layout.md): its own
+// line height; Classic's sizes at a 33 px line, and the touch floor under
+// anything tapped at a shorter one.
+void test_line_layout() {
+  for (int k = 0; k < kFontFamilyCount; ++k) {
+    const fonts::Family& f = fonts::family(static_cast<FontFamily>(k));
+    CHECK(f.layoutLine == f.standard->lineHeight);
+    CHECK(f.layoutLine == f.bold->lineHeight);
+  }
+  const LineLayout c = fonts::lineLayout(FontFamily::Classic);
+  CHECK(c.titleH() == chrome::kTitleH && c.titleTextTop() == 11 && c.titleMid() == 28);
+  CHECK(c.listTop() == 64 && c.rowH() == 62 && c.pitch() == 52 && c.ruleBelow() == 38);
+  for (int v = 0; v < 800; ++v) CHECK(c.px(v) == v && c.below(v + 56) == v + 56);
+  for (FontFamily f : {FontFamily::Thin, FontFamily::Block})
+    CHECK(fonts::lineLayout(f).line == c.line);
+  const LineLayout k = fonts::lineLayout(FontFamily::Compact);
+  CHECK(k.line == 22);
+  CHECK(k.titleH() == 48 && k.titleTextTop() == 11 && k.titleMid() == 24);
+  CHECK(k.listTop() == 53 && k.rowH() == kTouchMin && k.pitch() == 35 && k.ruleBelow() == 25);
+  // The floor binds a list's row (41 px by the line) and the title's band (35).
+  CHECK(k.px(62) == 41 && k.px(52) == 35 && k.tapPad(62) == 1);
+}
+
 // Each family's stems, across, in its regular and its bold styles ("l").
 struct FamilyStems {
   int regular, bold;
@@ -7287,6 +7310,7 @@ int main(int argc, char** argv) {
   test_bar_slots_rule();
   test_present();
   test_text_and_fonts();
+  test_line_layout();
   test_text_utf8();
   test_launcher_paging_and_open();
   test_launcher_categories();

@@ -4,15 +4,18 @@ namespace ui::fonts {
 
 namespace {
 
+// Each font's line for layout (line_layout.h) is its own line height, a
+// number here so the table stays constant-initialized; the host tests
+// check it against the font's.
 const Family kFamilies[kFontFamilyCount] = {
-    {&classic::kStandard, &classic::kBold},
-    {&thin::kStandard, &thin::kBold},
-    {&compact::kStandard, &compact::kBold},
-    {&block::kStandard, &block::kBold},
+    {&classic::kStandard, &classic::kBold, 33},
+    {&thin::kStandard, &thin::kBold, 33},
+    {&compact::kStandard, &compact::kBold, 22},
+    {&block::kStandard, &block::kBold, 33},
 };
 
 const Family kDrafts[kDraftFamilyCount] = {
-    {&drafts::kNouveau, nullptr},
+    {&drafts::kNouveau, nullptr, 33},
 };
 constexpr const char* kShownNames[kShownFamilyCount] = {"Classic", "Thin", "Compact", "Block", "Nouveau (draft)"};
 

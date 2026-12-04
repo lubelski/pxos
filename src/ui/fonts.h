@@ -10,6 +10,7 @@
 #pragma once
 
 #include "font_data.h"
+#include "line_layout.h"
 #include "settings.h"
 
 namespace ui::fonts {
@@ -24,12 +25,18 @@ namespace ui::fonts {
 extern Font kStandard;
 extern Font kBold;
 
-// One family's two styles, as compiled.
+// One family's two styles, as compiled, and its line for layout
+// (line_layout.h, docs/layout.md): the line the screens that follow the font
+// lay out for. A font sets it with its entry in kFamilies; each starts from
+// its own line height.
 struct Family {
   const Font* standard;
   const Font* bold;
+  int layoutLine;
 };
 const Family& family(FontFamily f);
+// The layout for family `f`'s line.
+inline LineLayout lineLayout(FontFamily f) { return LineLayout{family(f).layoutLine}; }
 
 // The families the Fonts app shows (docs/fonts-app.md): the collection's
 // fonts, in its order, then round 2's drafts. A draft has a Standard only
