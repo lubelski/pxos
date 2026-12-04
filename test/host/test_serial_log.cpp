@@ -198,6 +198,65 @@ void test_global_print() {
   CHECK(stats().droppedLines == 0);
 }
 
+void test_carried_record() {
+  const uint32_t build = buildHash("build-a");
+  CHECK(build != buildHash("build-b"));
+  // Power-on: whatever was there, a fresh record.
+  Carried rec;
+  rec.boot = 7;
+  rec.stats.lines = 99;
+  CHECK(!resumeCarried(rec, build, true));
+  CHECK(carriedValid(rec, build));
+  CHECK(rec.boot == 1 && rec.since == 1 && rec.blocking == 0 && rec.stats.lines == 0);
+  // Garbage (memory after a power-on, read on a reset that is not one).
+  Carried junk;
+  std::memset(&junk, 0xa5, sizeof(junk));
+  CHECK(!resumeCarried(junk, build, false));
+  CHECK(junk.boot == 1 && junk.stats.lines == 0);
+
+  // The log writes its counters back to the record after every line.
+  reset(1000);
+  install(sink, fakeClock, &rec);
+  setBlocking(true);
+  CHECK(rec.blocking == 1);
+  callUs = 2000000;
+  print("ui: a\n");
+  print("ui: b\n");
+  room = 0;
+  print("ui: lost\n");
+  CHECK(carriedValid(rec, build));
+  CHECK(rec.stats.lines == 3);
+  CHECK(rec.stats.slowWrites == 3);
+  CHECK(rec.stats.writeUs == 6000000u);
+  CHECK(rec.unreportedLines == 1);
+
+  // A reset that is not a power-on: the same build goes on.
+  CHECK(resumeCarried(rec, build, false));
+  CHECK(rec.boot == 2 && rec.since == 1 && rec.blocking == 1);
+  reset(1000);
+  install(sink, fakeClock, &rec);
+  CHECK(stats().lines == 3);
+  print("ui: after\n");
+  CHECK(out == "ui: log dropped bytes=9 lines=1\nui: after\n");
+  CHECK(rec.stats.lines == 4);
+  CHECK(carried().boot == 2);
+
+  // `log reset` starts the counters in this boot and keeps the mode.
+  resetStats();
+  CHECK(rec.since == 2 && rec.stats.lines == 0 && rec.blocking == 1);
+  setBlocking(false);
+  CHECK(rec.blocking == 0 && rec.since == 2);
+
+  // A changed field, or another build, is not taken up.
+  Carried bad = rec;
+  bad.stats.lines += 1;
+  CHECK(!carriedValid(bad, build));
+  Carried other = rec;
+  CHECK(!resumeCarried(other, buildHash("build-b"), false));
+  CHECK(other.boot == 1);
+  install(sink, fakeClock);
+}
+
 }  // namespace
 
 int main() {
@@ -209,6 +268,7 @@ int main() {
   test_clock_wraps();
   test_reset_keeps_unreported();
   test_global_print();
+  test_carried_record();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

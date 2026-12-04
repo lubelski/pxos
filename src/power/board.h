@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../log/serial_log.h"
 #include "../ui/clock_chip.h"
 
 namespace power {
@@ -85,6 +86,14 @@ uint32_t microsNow();
 // Serial.begin().
 void setSerialBlocking(bool blocking);
 bool serialBlocking();
+// The serial log's record (serial_log::Carried): in RTC memory the boot
+// leaves alone, so it outlives a reset, such as the one opening the USB
+// port can cause, and deep sleep. Garbage after a power-on, which
+// serial_log::resumeCarried() finds and starts afresh. The simulator's is
+// plain memory, fresh each run.
+serial_log::Carried& logRecord();
+// True when this boot is a power-on, which ends the log's record.
+bool poweredOn();
 
 // Sends what is logged so far to the host before the USB goes down, as
 // far as it can, in about kLogDrainMs (Serial.flush() adds up to 100 ms
