@@ -106,6 +106,10 @@ std::string memosAt(int index, int count, bool keyboard = false) {
 // Compact's.
 int memoEditRows() { return std::min(12, (456 - 56 - memoSizes().textTop) / memoSizes().pitch); }
 
+// A place on a Preferences panel (or Restore's list): Classic's `y`, laid
+// out for the tests' font's line, as App::prefsY().
+int prefsY(int y) { return lay().below(y); }
+
 constexpr int kWidthBytes = probe::kPanelW / 8;
 constexpr size_t kFrameBytes = static_cast<size_t>(kWidthBytes) * probe::kPanelH;
 
@@ -919,7 +923,7 @@ const std::vector<LauncherApp>& longLauncher() {
 // by default upright with the keyboard closed. In the area's coordinates.
 Point indexName(const char* name, int areaW = 480, int cols = 2, int bottom = 720,
                 const PrefsCatalog& c = organizerPrefsCatalog()) {
-  const PrefsIndexLayout l = layoutPrefsIndex(c, areaW, cols, 56, bottom);
+  const PrefsIndexLayout l = layoutPrefsIndex(c, areaW, cols, lay().titleH(), bottom, lay());
   for (int i = 0; i < static_cast<int>(l.lines.size()); ++i)
     for (int k = 0; k < l.lines[static_cast<size_t>(i)].count; ++k) {
       const int e = l.order[static_cast<size_t>(l.lines[static_cast<size_t>(i)].first + k)];
@@ -944,10 +948,48 @@ constexpr int kBarY = 760;
 // The scroll bar's down arrow, above the device bar.
 constexpr int kScrollDownX = 466, kScrollDownY = 706;
 // Preferences > Storage's second page (the store), with Memos and Tasks:
-// the centers of Import…, Restore… and Restart….
-constexpr Point kStoreImport = {91, 384}, kStoreRestore = {262, 384}, kStoreRestart = {91, 456};
+// the centers of Import…, Restore… and Restart… ((91, 384), (262, 384)
+// and (91, 456) at Classic's line). The page shows the panel from the
+// store's first row, as the first page shows it from the card's.
+int storeShift() { return prefsY(544) - prefsY(76); }
+int storeButtonsTop() { return prefsY(544) + 5 * lay().px(52) + lay().px(20) - storeShift(); }
+Point storeImport() { return {91, storeButtonsTop() + lay().tapH(56) / 2}; }
+Point storeRestore() { return {262, storeButtonsTop() + lay().tapH(56) / 2}; }
+Point storeRestart() { return {91, storeButtonsTop() + lay().tapH(56) + lay().px(16) + lay().tapH(56) / 2}; }
+// The Storage panel scrolled through a window ending at `windowBottom`
+// (8 px above Done): its pages, and Import…'s middle on the last.
+int storagePanelBottom() {
+  return prefsY(544) + 5 * lay().px(52) + lay().px(20) + 2 * lay().tapH(56) + lay().px(16) + lay().px(8);
+}
+// A panel's pages, as App::prefsPages().
+int panelPages(int panelBottom, int windowBottom) {
+  const int over = panelBottom - windowBottom, step = windowBottom - lay().titleH() - lay().px(52);
+  return over <= 0 ? 1 : 1 + (over + step - 1) / step;
+}
+// Paged by its parts, the card and the store, where the window holds each
+// whole (as App::storagePaged()); else scrolled.
+bool storagePaged(int windowBottom) {
+  return prefsY(528) <= windowBottom && storagePanelBottom() - storeShift() <= windowBottom;
+}
+int storagePages(int windowBottom) {
+  return storagePaged(windowBottom) ? 2 : panelPages(storagePanelBottom(), windowBottom);
+}
+// General's pages: two turned or above the keyboard at Classic's line, one
+// at Compact's.
+int generalPages(int windowBottom) { return panelPages(prefsY(400) + lay().tapH(56), windowBottom); }
+std::string generalAt(int windowBottom, const char* rest) {
+  return "screen=prefs:general page=1/" + std::to_string(generalPages(windowBottom)) + rest;
+}
+int storageLastImportY(int windowBottom) {
+  const int shift = storagePaged(windowBottom) ? storeShift() : storagePanelBottom() - windowBottom;
+  return prefsY(544) + 5 * lay().px(52) + lay().px(20) - shift + lay().tapH(56) / 2;
+}
+std::string storageAt(int page, int pages, const char* rest) {
+  return "screen=prefs:storage page=" + std::to_string(page) + "/" + std::to_string(pages) + rest;
+}
 // Test card and Eject (or Use card), on the first page.
-constexpr Point kTestCard = {101, 476}, kEject = {277, 476};
+Point testCard() { return {101, prefsY(448) + lay().tapH(56) / 2}; }
+Point eject() { return {277, prefsY(448) + lay().tapH(56) / 2}; }
 constexpr int kBarMenu = 48, kBarKeyboard = 144, kBarTime = 240, kBarUp = 336, kBarDown = 432;
 
 void test_launcher_paging_and_open() {
@@ -1088,7 +1130,7 @@ void test_prefs_general() {
   renderBoth(r.app, r.t, "prefs-general");
 
   // Set Time: minutes start selected; up, switch to hour, down, pm, OK.
-  CHECK(r.tap(330, 112) == Refresh::Fast);
+  CHECK(r.tap(330, prefsY(112)) == Refresh::Fast);
   CHECK(r.at("screen=prefs:general page=1/1 overlay=set_time"));
   renderBoth(r.app, r.t, "set-time");
   CHECK(r.tap(420, 400) == Refresh::Fast);  // up: 9:42
@@ -1107,14 +1149,14 @@ void test_prefs_general() {
   CHECK(r.app.now(r.t + 60000).minute == 43);
 
   // Cancel leaves the clock alone.
-  CHECK(r.tap(330, 112) == Refresh::Fast);
+  CHECK(r.tap(330, prefsY(112)) == Refresh::Fast);
   r.tap(420, 400);
   CHECK(r.tap(276, 660) == Refresh::Fast);  // Cancel: close 2
   CHECK(r.app.now(r.t).minute == 42);
   CHECK(!r.app.takeSettingsChanged());
 
   // 12 o'clock wraps within am/pm.
-  CHECK(r.tap(330, 112) == Refresh::Fast);
+  CHECK(r.tap(330, prefsY(112)) == Refresh::Fast);
   r.tap(90, 450);
   for (int i = 0; i < 4; ++i) r.tap(420, 400);  // 8 -> 12 pm
   renderBoth(r.app, r.t, "set-time-twelve");
@@ -1122,7 +1164,7 @@ void test_prefs_general() {
   CHECK(r.app.now(r.t).hour == 12);
 
   // Set Date: day selected first; month up across a short month clamps the day.
-  CHECK(r.tap(330, 194) == Refresh::Fast);
+  CHECK(r.tap(330, prefsY(194)) == Refresh::Fast);
   CHECK(r.at("screen=prefs:general page=1/1 overlay=set_date"));
   renderBoth(r.app, r.t, "set-date");
   r.tap(420, 400);                          // day 30
@@ -1140,24 +1182,25 @@ void test_prefs_general() {
 
   // Auto-sleep popup, opening over its value; pick Never.
   r.app.takeSettingsChanged();
-  CHECK(r.tap(320, 272) == Refresh::Fast);
+  CHECK(r.tap(320, prefsY(272)) == Refresh::Fast);
   CHECK(r.at("screen=prefs:general page=1/1 overlay=popup"));
   renderBoth(r.app, r.t, "auto-sleep-popup");
   // The current choice (2 minutes, index 1) sits over the row: Never is 3
   // rows below. Close 5: a full refresh.
-  CHECK(r.tap(320, 272 + 15 + 60 * 3) == Refresh::Full);
+  CHECK(r.tap(320, prefsY(260) + 27 + 60 * 3) == Refresh::Full);
   CHECK(r.app.settings().autoSleepMinutes == 0);
   CHECK(r.app.takeSettingsChanged());
   // A tap outside a popup closes it and changes nothing.
-  CHECK(r.tap(320, 272) == Refresh::Fast);
+  CHECK(r.tap(320, prefsY(272)) == Refresh::Fast);
   CHECK(r.tap(40, 600) == Refresh::Fast);  // close 1 after the full one
   CHECK(r.app.settings().autoSleepMinutes == 0);
 }
 
-// Row tops in the Buttons panel, 56 px apart: Bar slots, Left button,
-// Right button, the bar's slots, the bottom button. A picker's hit area
-// runs from 12 px above.
-constexpr int kButtonRow(int row) { return 80 + 56 * row; }
+// Row tops in the Buttons panel, 56 px apart at Classic's line (44 at
+// Compact's, the touch floor): Bar slots, Left button, Right button, the
+// bar's slots, the bottom button. A picker's hit area runs from 12 px above
+// (11 at Compact's).
+int kButtonRow(int row) { return prefsY(80) + lay().tapH(56) * row; }
 constexpr int kBarSlotsRow = 0, kLeftRow = 1;
 constexpr int kSlotRow(int slot) { return 2 + slot; }  // slot 1 to 6
 constexpr int kBottomRow(int slots) { return 3 + slots; }
@@ -1497,7 +1540,7 @@ void test_prefs_storage() {
     renderBoth(r.app, r.t, name.c_str());
     // Only the buttons take a tap.
     CHECK(r.tap(300, 100) == Refresh::None);
-    CHECK(r.tap(kTestCard.x, kTestCard.y) == Refresh::Fast);  // Test card
+    CHECK(r.tap(testCard().x, testCard().y) == Refresh::Fast);  // Test card
     CHECK(logged("ui: storage test_card"));
     CHECK(logged(c.testLine));
     renderBoth(r.app, r.t, (name + "-tested").c_str());
@@ -1541,7 +1584,7 @@ void test_prefs_restart() {
   CHECK(!r.app.restartRequested());
   CHECK(r.tap(kScrollDownX, kScrollDownY) == Refresh::Fast);  // the store's page
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=none"));
-  CHECK(r.tap(kStoreRestart.x, kStoreRestart.y) == Refresh::Fast);  // Restart…
+  CHECK(r.tap(storeRestart().x, storeRestart().y) == Refresh::Fast);  // Restart…
   CHECK(logged("ui: alert open title=\"Restart\""));
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_restart"));
   renderBoth(r.app, r.t, "storage-restart-alert");
@@ -1556,7 +1599,7 @@ void test_prefs_restart() {
   Rig bare;
   openStoragePanel(bare);
   bare.tap(kScrollDownX, kScrollDownY);
-  CHECK(bare.tap(kStoreRestart.x, kStoreRestart.y) == Refresh::Fast);
+  CHECK(bare.tap(storeRestart().x, storeRestart().y) == Refresh::Fast);
   CHECK(bare.tap(107, 502) != Refresh::None);  // Restart
   CHECK(logged("ui: restart requested"));
   CHECK(logged("ui: close overlay=confirm_restart why=restart"));
@@ -1612,13 +1655,13 @@ void test_storage_eject_and_pages() {
   CHECK(r.key(Key::LeftButton) == Refresh::Fast);  // Page up
   CHECK(r.at("screen=prefs:storage page=1/2 overlay=none"));
   // Eject: the card is powered down, safe to remove.
-  CHECK(r.tap(kEject.x, kEject.y) == Refresh::Fast);
+  CHECK(r.tap(eject().x, eject().y) == Refresh::Fast);
   CHECK(logged("ui: storage eject") && logged("ui: card eject waiting=0 flushed=2"));
   CHECK(st.ejected() && !st.fake.mounted);
   renderBoth(r.app, r.t, "storage-ejected");
   // Nothing on the store's page can use it.
   r.tap(kScrollDownX, kScrollDownY);
-  r.tap(kStoreImport.x, kStoreImport.y);
+  r.tap(storeImport().x, storeImport().y);
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=alert"));
   CHECK(logged("ui: import failed=not_ready"));
   renderBoth(r.app, r.t, "import-no-card");
@@ -1626,17 +1669,18 @@ void test_storage_eject_and_pages() {
   r.key(Key::LeftButton);
   // Use card: it is checked again and is Ready.
   logLines.clear();
-  CHECK(r.tap(kEject.x, kEject.y) == Refresh::Fast);
+  CHECK(r.tap(eject().x, eject().y) == Refresh::Fast);
   CHECK(logged("ui: storage use_card") && logged("ui: card use"));
   CHECK(!st.ejected() && st.copy.mounted());
   CHECK(logged("ui: card catchup app=memos records=9 ok=9 "));
   r.pump(st);
-  // With the keyboard open, the panel scrolls through the space above it.
+  // With the keyboard open, the panel scrolls through the space above it:
+  // three pages at Classic's line, two at Compact's.
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
-  CHECK(r.at("screen=prefs:storage page=1/3 overlay=none"));
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
-  CHECK(r.at("screen=prefs:storage page=3/3 overlay=none"));
+  const int kbPages = storagePages(456 - 56 - 8);
+  CHECK(r.at(storageAt(1, kbPages, " overlay=none").c_str()));
+  for (int p = 2; p <= kbPages; ++p) CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at(storageAt(kbPages, kbPages, " overlay=none").c_str()));
   renderBoth(r.app, r.t, "storage-keyboard-page3");
   settingsApp = nullptr;
   CHECK(st.fake.outsideCalls == 0);
@@ -1662,7 +1706,7 @@ void test_storage_import() {
   openStoragePanel(r);
   r.tap(kScrollDownX, kScrollDownY);
   logLines.clear();
-  CHECK(r.tap(kStoreImport.x, kStoreImport.y) == Refresh::Fast);
+  CHECK(r.tap(storeImport().x, storeImport().y) == Refresh::Fast);
   CHECK(logged("ui: storage import"));
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=busy"));
   renderBoth(r.app, r.t, "import-busy");
@@ -1690,14 +1734,14 @@ void test_storage_import() {
   CHECK(st.fake.files.count("/pxos/memos/weekend.txt") == 0);
   CHECK(st.memoFiles() == 11 && st.copy.waiting() == 0);  // ten memos and photo.jpg
   // Again: nothing to import.
-  r.tap(kStoreImport.x, kStoreImport.y);
+  r.tap(storeImport().x, storeImport().y);
   CHECK(r.pump(st) == Refresh::Fast);
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=alert"));
   renderBoth(r.app, r.t, "import-nothing");
   r.tap(110, 660);
   // A question cancelled changes nothing.
   st.fake.files["/pxos/memos/later.txt"].assign(mine.begin(), mine.end());
-  r.tap(kStoreImport.x, kStoreImport.y);
+  r.tap(storeImport().x, storeImport().y);
   r.pump(st);
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_import"));
   CHECK(r.tap(273, 572) != Refresh::None);  // Cancel
@@ -1729,7 +1773,7 @@ void test_storage_restore() {
   r.tap(kScrollDownX, kScrollDownY);
   renderBoth(r.app, r.t, "storage-store-two");
   logLines.clear();
-  CHECK(r.tap(kStoreRestore.x, kStoreRestore.y) == Refresh::Fast);
+  CHECK(r.tap(storeRestore().x, storeRestore().y) == Refresh::Fast);
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=busy"));
   CHECK(r.pump(st) == Refresh::Fast);
   CHECK(r.at("screen=restore page=1/1 overlay=none"));
@@ -1739,10 +1783,10 @@ void test_storage_restore() {
   CHECK(r.tap(91, 676) == Refresh::Fast);
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=none"));
   CHECK(st.snapshots.op() == store::Backups::Op::None);
-  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.tap(storeRestore().x, storeRestore().y);
   r.pump(st);
   // The older one, snapshot 1, is the second row.
-  CHECK(r.tap(200, 64 + 62 + 31) == Refresh::Fast);
+  CHECK(r.tap(200, listRowY(1)) == Refresh::Fast);
   CHECK(r.at("screen=restore page=1/1 overlay=confirm_restore"));
   CHECK(logged("ui: alert open title=\"Restore\" number=1"));
   renderBoth(r.app, r.t, "restore-question");
@@ -1763,7 +1807,7 @@ void test_storage_restore() {
   st.settle();
   CHECK(st.copy.waiting() == 0 && st.memoFiles() == 9);
   // Home from the list leaves it.
-  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.tap(storeRestore().x, storeRestore().y);
   r.pump(st);
   CHECK(r.at("screen=restore"));
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
@@ -1788,9 +1832,11 @@ void test_prefs_text() {
   // below the one in use.
   const FontFamily other = testFamily == FontFamily::Thin ? FontFamily::Classic : FontFamily::Thin;
   // The list opens with the family in use over the row (its middle at
-  // 108), kept 4 px below the screen's top; its items are 60 px apart.
+  // 108 at Classic's line; the row is laid out for the family in use),
+  // kept 4 px below the screen's top; its items are 60 px apart.
+  auto rowY = [](FontFamily inUse) { return fonts::lineLayout(inUse).below(108); };
   auto itemY = [](FontFamily selected, FontFamily item) {
-    const int top = std::max(4, 72 - 60 * static_cast<int>(selected));
+    const int top = std::max(4, fonts::lineLayout(selected).below(96) - 24 - 60 * static_cast<int>(selected));
     return top + 36 + 60 * static_cast<int>(item);
   };
   const int otherY = itemY(testFamily, other);
@@ -1798,7 +1844,7 @@ void test_prefs_text() {
   Screen before;
   Surface sbefore = before.surface(RenderMode::Mono);
   r.app.draw(sbefore, r.t);
-  CHECK(r.tap(320, 108) == Refresh::Fast);
+  CHECK(r.tap(320, rowY(testFamily)) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=text control=0"));
   renderBoth(r.app, r.t, "text-default-font-popup");
   // Each family's name is drawn in that family's Standard, as a font menu
@@ -1839,7 +1885,7 @@ void test_prefs_text() {
   CHECK(before.px != after.px);
   renderBoth(r.app, r.t, "prefs-text-other-font");
   // Choosing it again changes nothing.
-  CHECK(r.tap(320, 108) == Refresh::Fast);
+  CHECK(r.tap(320, rowY(other)) == Refresh::Fast);
   CHECK(r.tap(320, itemY(other, other)) != Refresh::None);
   CHECK(!r.app.takeSettingsChanged());
   // An App started from settings that hold a family draws in it.
@@ -1850,7 +1896,7 @@ void test_prefs_text() {
     CHECK(fonts::familyInUse() == other);
   }
   // Back to the family the tests run in.
-  CHECK(r.tap(320, 108) == Refresh::Fast);
+  CHECK(r.tap(320, rowY(other)) == Refresh::Fast);
   CHECK(r.tap(320, itemY(other, testFamily)) == Refresh::Fast);
   CHECK(fonts::familyInUse() == testFamily && r.app.settings().fontFamily == testFamily);
   CHECK(r.app.takeSettingsChanged());
@@ -2921,17 +2967,17 @@ void test_prefs_keyboard() {
   // row; On is next.
   const int x = 228 + 60;
   CHECK(r.tap(200, 300) == Refresh::None);  // below the rows: nothing
-  CHECK(r.tap(x, 206) == Refresh::Fast);
+  CHECK(r.tap(x, prefsY(206)) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=lowercase control=0"));
   renderBoth(r.app, r.t, "lowercase-popup");
-  CHECK(r.tap(x, 206 + 60) == Refresh::Fast);
+  CHECK(r.tap(x, prefsY(206) + 60) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"On\""));
   CHECK(r.app.settings().showLowercase);
   CHECK(r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "prefs-keyboard-on");
   // On again, now over the row: nothing to save.
-  CHECK(r.tap(x, 206) == Refresh::Fast);
-  CHECK(r.tap(x, 206) == Refresh::Fast);
+  CHECK(r.tap(x, prefsY(206)) == Refresh::Fast);
+  CHECK(r.tap(x, prefsY(206)) == Refresh::Fast);
   CHECK(r.app.settings().showLowercase);
   CHECK(!r.app.takeSettingsChanged());
 
@@ -3222,11 +3268,11 @@ void test_sleep() {
     r.tap(kCell(0), kRow(1));
     r.after();
     r.panel("General");
-    CHECK(r.tap(320, 272) == Refresh::Fast);
+    CHECK(r.tap(320, prefsY(272)) == Refresh::Fast);
     CHECK(logged("ui: popup open kind=auto_sleep control=0"));
     renderBoth(r.app, r.t, "auto-sleep-picker");
     // 10 minutes: two rows below 2 minutes.
-    r.tap(320, 272 + 15 + 60 * 2);
+    r.tap(320, prefsY(260) + 27 + 60 * 2);
     CHECK(r.app.settings().autoSleepMinutes == 10);
     renderBoth(r.app, r.t, "prefs-general-10-minutes");
   }
@@ -3486,7 +3532,7 @@ void test_keyboard_anywhere() {
   CHECK(logged("ui: kb ignored screen=prefs"));
   CHECK(r.press(kShift) == Refresh::None);
   CHECK(r.panel("General") == Refresh::Fast);
-  CHECK(r.where() == "screen=prefs:general page=1/2 overlay=none kb=letters");
+  CHECK(r.where() == generalAt(456 - 56 - 8, " overlay=none kb=letters"));
   renderBoth(r.app, r.t, "prefs-keyboard-open");
   // The Buttons panel is taller than the space: two pages.
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
@@ -3496,9 +3542,11 @@ void test_keyboard_anywhere() {
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
   CHECK(r.at("screen=prefs:buttons page=2/2"));
   renderBoth(r.app, r.t, "prefs-buttons-keyboard-page2");
-  // Scrolled to its bottom (196 px: its window ends 8 px above Done), the
-  // bottom button's row is at 528 - 196; its list opens over it there.
-  CHECK(r.tap(320, kButtonRow(kBottomRow(5)) - 196 + 12) == Refresh::Fast);
+  // Scrolled to its bottom (196 px at Classic's line: its window ends 8 px
+  // above Done), the bottom button's row is at 528 - 196; its list opens
+  // over it there. The panel ends at the row after the bottom button's.
+  const int scrolled = 196 + kButtonRow(kBottomRow(5) + 1) - (80 + 56 * (kBottomRow(5) + 1));
+  CHECK(r.tap(320, kButtonRow(kBottomRow(5)) - scrolled + 12) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=8"));
   renderBoth(r.app, r.t, "prefs-buttons-keyboard-popup");
   CHECK(r.tap(40, 600) != Refresh::None);  // outside
@@ -3569,12 +3617,12 @@ void test_keyboard_alphabetical() {
   r.tap(kCell(0), kRow(1));  // Prefs
   r.after();
   CHECK(r.panel("Keyboard") == Refresh::Fast);
-  CHECK(r.tap(300, 108) == Refresh::Fast);
+  CHECK(r.tap(300, prefsY(108)) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=keyboard_layout control=0"));
   renderBoth(r.app, r.t, "keyboard-layout-popup");
   // QWERTY (index 0) over the row at 96: the list from 75, Alphabetical at
   // 75 + 6 + 60.
-  CHECK(r.tap(300, 75 + 6 + 60 + 30) == Refresh::Fast);
+  CHECK(r.tap(300, prefsY(96) - 21 + 6 + 60 + 30) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"Alphabetical\""));
   CHECK(r.app.settings().keyboardLayout == KeyboardLayout::Alphabetical);
   CHECK(r.app.takeSettingsChanged());
@@ -4061,24 +4109,26 @@ void test_turned_storage() {
   at.prefsPanel = 3;  // Storage
   at.clockMs = kDefaultClockSeconds * 1000;
   r.app.restore(at, r.t, at.clockMs);
-  CHECK(r.at("screen=prefs:storage page=1/3 overlay=none held=right_edge_up"));
+  // Three pages at Classic's line, two at Compact's.
+  const int pages = storagePages(480 - 72 - 8);
+  CHECK(r.at(storageAt(1, pages, " overlay=none held=right_edge_up").c_str()));
   renderBoth(r.app, r.t, "turned-storage-page1");
-  CHECK(tapSeen(r, 760, 48) == Refresh::Fast);  // slot 5, at the top: Down
-  CHECK(tapSeen(r, 760, 48) == Refresh::Fast);
-  CHECK(r.at("screen=prefs:storage page=3/3 overlay=none"));
+  for (int p = 2; p <= pages; ++p) CHECK(tapSeen(r, 760, 48) == Refresh::Fast);  // slot 5, at the top: Down
+  CHECK(r.at(storageAt(pages, pages, " overlay=none").c_str()));
   renderBoth(r.app, r.t, "turned-storage-page3");
   // Import…: the panel is 120 px across, and 508 px up on its last page
-  // (its window ends above Done).
-  CHECK(tapSeen(r, 120 + 91, 772 - 508 + 28) == Refresh::Fast);
+  // (its window ends above Done) at Classic's line.
+  const int importY = storageLastImportY(480 - 72 - 8);
+  CHECK(tapSeen(r, 120 + 91, importY) == Refresh::Fast);
   CHECK(logged("ui: storage import"));
   CHECK(r.pump(st) == Refresh::Fast);
-  CHECK(r.at("screen=prefs:storage page=3/3 overlay=confirm_import"));
+  CHECK(r.at(storageAt(pages, pages, " overlay=confirm_import").c_str()));
   renderBoth(r.app, r.t, "turned-import-question");
   // Cancel, where the centered question puts it.
   CHECK(tapSeen(r, 120 + 273, 572 - 170) != Refresh::None);
-  CHECK(r.at("screen=prefs:storage page=3/3 overlay=none"));
+  CHECK(r.at(storageAt(pages, pages, " overlay=none").c_str()));
   // Restore…: the list.
-  CHECK(tapSeen(r, 120 + 262, 772 - 508 + 28) == Refresh::Fast);
+  CHECK(tapSeen(r, 120 + 262, importY) == Refresh::Fast);
   CHECK(r.pump(st) == Refresh::Fast);
   CHECK(r.at("screen=restore page=1/1 overlay=none held=right_edge_up"));
   renderBoth(r.app, r.t, "turned-restore-list");
@@ -5021,31 +5071,31 @@ void test_turned_prefs() {
   CHECK(r.at("screen=prefs:general"));
   renderBoth(r.app, r.t, "prefs-general-orientation");
   // The Orientation row at y 330: its list opens with Upright over it.
-  CHECK(r.tap(320, 342) == Refresh::Fast);
+  CHECK(r.tap(320, prefsY(342)) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=orientation control=0"));
   renderBoth(r.app, r.t, "orientation-popup");
   // Right edge up, the second item: the screen turns, still on Preferences.
-  CHECK(r.tap(320, 330 - 21 + 6 + 60 + 30) == Refresh::Full);
+  CHECK(r.tap(320, prefsY(330) - 21 + 6 + 60 + 30) == Refresh::Full);
   CHECK(logged("ui: popup choose=\"Right edge up\""));
   CHECK(logged("ui: orientation=right_edge_up why=preferences"));
-  // Two pages now, its window ending above Done.
-  CHECK(r.at("screen=prefs:general page=1/2 overlay=none held=right_edge_up"));
+  // Two pages now, its window ending above Done (one at Compact's line).
+  CHECK(r.at(generalAt(480 - 72 - 8, " overlay=none held=right_edge_up").c_str()));
   CHECK(r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "turned-prefs-general");
   // Its list, turned: the panel is 120 px across.
-  CHECK(tapSeen(r, 440, 342) == Refresh::Fast);
+  CHECK(tapSeen(r, 440, prefsY(342)) == Refresh::Fast);
   renderBoth(r.app, r.t, "turned-orientation-popup");
   // The one held already closes the list as any choice does.
-  CHECK(tapSeen(r, 440, 342) == Refresh::Fast);
-  CHECK(r.at("screen=prefs:general page=1/2 overlay=none"));
+  CHECK(tapSeen(r, 440, prefsY(342)) == Refresh::Fast);
+  CHECK(r.at(generalAt(480 - 72 - 8, " overlay=none").c_str()));
   // Set Time, centered.
-  CHECK(tapSeen(r, 400, 110) == Refresh::Fast);
+  CHECK(tapSeen(r, 400, prefsY(110)) == Refresh::Fast);
   CHECK(r.where().find("overlay=set_time") != std::string::npos);
   renderBoth(r.app, r.t, "turned-set-time");
   // Cancel: upright (196, 632, 160 x 56), here 120 across and
   // (480 - 412) / 2 - 300 = -266 down.
   CHECK(tapSeen(r, 196 + 120 + 40, 632 - 266 + 20) != Refresh::None);
-  CHECK(r.at("screen=prefs:general page=1/2 overlay=none"));
+  CHECK(r.at(generalAt(480 - 72 - 8, " overlay=none").c_str()));
   // Buttons, from the Panel menu: two pages, the side buttons named by
   // where they are.
   CHECK(tapSeen(r, 30, 26) == Refresh::Fast);
@@ -5112,7 +5162,9 @@ struct FakeChip : ClockChip {
   }
 };
 
-constexpr Point kTimeFieldAt = {330, 112}, kDateFieldAt = {330, 194};
+// Set Time's and Set Date's fields on Preferences > General.
+Point timeFieldAt() { return {330, prefsY(112)}; }
+Point dateFieldAt() { return {330, prefsY(194)}; }
 constexpr Point kDialogOk = {110, 660}, kDialogCancel = {276, 660}, kSpinUpAt = {420, 400};
 
 // Preferences > General, from the launcher and the index.
@@ -5140,7 +5192,7 @@ void test_clock_from_chip() {
 
     // Set Time writes the chip: 3:05 pm, from its minute.
     openPrefs(r);
-    CHECK(r.tap(kTimeFieldAt.x, kTimeFieldAt.y) == Refresh::Fast);
+    CHECK(r.tap(timeFieldAt().x, timeFieldAt().y) == Refresh::Fast);
     CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // minute 5
     CHECK(r.tap(kDialogOk.x, kDialogOk.y) != Refresh::None);
     CHECK(chip.writes == 1 && chip.written == toSeconds({2026, 11, 29, 15, 5, 0}));
@@ -5152,7 +5204,7 @@ void test_clock_from_chip() {
 
     // Set Date writes the chip, the time of day kept to the second.
     r.t += 7000;
-    CHECK(r.tap(kDateFieldAt.x, kDateFieldAt.y) == Refresh::Fast);
+    CHECK(r.tap(dateFieldAt().x, dateFieldAt().y) == Refresh::Fast);
     CHECK(r.tap(kSpinUpAt.x, kSpinUpAt.y) == Refresh::Fast);  // day 30
     CHECK(r.tap(kDialogOk.x, kDialogOk.y) != Refresh::None);
     CHECK(chip.writes == 2);
@@ -5227,7 +5279,7 @@ void test_clock_from_chip() {
     CHECK(r.at("screen=launcher page=1/1 overlay=none"));
     // Set Time still saves the time, and says the chip took none of it.
     openPrefs(r);
-    r.tap(kTimeFieldAt.x, kTimeFieldAt.y);
+    r.tap(timeFieldAt().x, timeFieldAt().y);
     r.tap(kDialogOk.x, kDialogOk.y);
     CHECK(logged("ui: clock chip_write ok=0 "));
     CHECK(r.app.takeSettingsChanged());
@@ -5289,7 +5341,7 @@ void test_clock_not_set() {
     openPrefs(r);
     renderBoth(r.app, r.t, "clock-not-set-prefs");
     logLines.clear();
-    CHECK(r.tap(kDateFieldAt.x, kDateFieldAt.y) == Refresh::Fast);
+    CHECK(r.tap(dateFieldAt().x, dateFieldAt().y) == Refresh::Fast);
     CHECK(logged("ui: dialog open name=set_time why=prefs"));
     // Cancel again, then sleep: no time to show.
     r.tap(kDialogCancel.x, kDialogCancel.y);
@@ -5556,7 +5608,7 @@ void test_low_battery() {
     // Over a dialog: it opens when the dialog closes.
     Rig r;
     openPrefs(r);
-    r.tap(kTimeFieldAt.x, kTimeFieldAt.y);
+    r.tap(timeFieldAt().x, timeFieldAt().y);
     CHECK(r.app.lowBattery() == Refresh::None);
     CHECK(r.app.setBattery(9, false) == Refresh::None);
     r.tap(kDialogCancel.x, kDialogCancel.y);
@@ -5589,8 +5641,8 @@ void test_low_battery() {
 namespace {
 // Preferences > Light's rows, and where a popup's item is when it opened
 // over a row at `rowTop` with `sel` chosen (kept 4 px from the top).
-constexpr int kLightRow[3] = {96, 178, 260};
-constexpr int lightItem(int rowTop, int sel, int item) {
+int lightRow(int row) { return prefsY(96 + 82 * row); }
+int lightItem(int rowTop, int sel, int item) {
   return std::max(4, rowTop - 21 - 60 * sel) + 6 + 60 * item + 30;
 }
 }  // namespace
@@ -5820,22 +5872,22 @@ void test_light() {
     CHECK(!r.app.settings().lightOn);
     renderBoth(r.app, r.t, "prefs-light");
     // Light: On.
-    CHECK(r.tap(260, kLightRow[0] + 12) == Refresh::Fast);
+    CHECK(r.tap(260, lightRow(0) + 12) == Refresh::Fast);
     CHECK(logged("ui: popup open kind=light_on control=0"));
     renderBoth(r.app, r.t, "light-on-popup");
-    r.tap(260, lightItem(kLightRow[0], 0, 1));
+    r.tap(260, lightItem(lightRow(0), 0, 1));
     CHECK(r.app.settings().lightOn);
     CHECK(logged("ui: light set on=1 brightness=3 warmth=Neutral why=preferences"));
     CHECK(r.app.takeSettingsChanged());
     // Brightness: 5, the brightest.
-    CHECK(r.tap(260, kLightRow[1] + 12) == Refresh::Fast);
+    CHECK(r.tap(260, lightRow(1) + 12) == Refresh::Fast);
     renderBoth(r.app, r.t, "light-brightness-popup");
-    r.tap(260, lightItem(kLightRow[1], 2, 4));
+    r.tap(260, lightItem(lightRow(1), 2, 4));
     CHECK(r.app.settings().lightBrightness == 4);
     // Warmth: Warmest.
-    CHECK(r.tap(260, kLightRow[2] + 12) == Refresh::Fast);
+    CHECK(r.tap(260, lightRow(2) + 12) == Refresh::Fast);
     renderBoth(r.app, r.t, "light-warmth-popup");
-    r.tap(260, lightItem(kLightRow[2], 2, 4));
+    r.tap(260, lightItem(lightRow(2), 2, 4));
     CHECK(r.app.settings().lightWarmth == 4);
     CHECK(logged("ui: light set on=1 brightness=5 warmth=Warmest why=preferences"));
     renderBoth(r.app, r.t, "prefs-light-on");
@@ -5844,13 +5896,13 @@ void test_light() {
     CHECK(!r.app.settings().lightOn);
     CHECK(logged("ui: light set on=0 brightness=5 warmth=Warmest why=power_button"));
     // With the light off, a warmth turns it on, so the choice is seen.
-    r.tap(260, kLightRow[2] + 12);
-    r.tap(260, lightItem(kLightRow[2], 4, 0));  // Coolest
+    r.tap(260, lightRow(2) + 12);
+    r.tap(260, lightItem(lightRow(2), 4, 0));  // Coolest
     CHECK(r.app.settings().lightOn && r.app.settings().lightWarmth == 0);
     // The one already chosen changes nothing.
     r.app.takeSettingsChanged();
-    r.tap(260, kLightRow[2] + 12);
-    r.tap(260, lightItem(kLightRow[2], 0, 0));
+    r.tap(260, lightRow(2) + 12);
+    r.tap(260, lightItem(lightRow(2), 0, 0));
     CHECK(!r.app.takeSettingsChanged());
     // After a deep sleep on this panel, back to it.
     ResumeState st = r.app.resumeState(r.t);
@@ -6621,7 +6673,7 @@ void test_app_prefs_restore() {
   r.app.setAppPrefs(organizerAppPrefs());
   openStoragePanel(r);
   r.tap(kScrollDownX, kScrollDownY);
-  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.tap(storeRestore().x, storeRestore().y);
   r.pump(st);
   CHECK(r.at("screen=restore"));
   // Snapshot 1, with its settings: the only one so far.
@@ -6637,10 +6689,10 @@ void test_app_prefs_restore() {
   // Without the checkbox, they stay.
   r.app.setAppPrefs(organizerAppPrefs());
   r.tap(110, 660);
-  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.tap(storeRestore().x, storeRestore().y);
   r.pump(st);
   logLines.clear();
-  r.tap(200, 64 + 62 + 31);  // snapshot 1
+  r.tap(200, listRowY(1));  // snapshot 1
   CHECK(logged("ui: alert open title=\"Restore\" number=1"));
   r.tap(107, 572);
   r.pump(st);
@@ -6820,7 +6872,7 @@ void test_prefs_index() {
   CHECK(r.after() == Refresh::Fast);
   CHECK(r.at("screen=prefs:index page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "prefs-index");
-  const Rect titleRight = {300, 4, 170, 46};
+  const Rect titleRight = {300, 4, 170, lay().titleBandH() - 6};
   CHECK(blackIn(r.app, r.t, titleRight) == 0);
   CHECK(r.tap(81, 676) == Refresh::None);  // where a panel's Done is
   CHECK(r.tap(420, 26) == Refresh::None);  // where the picker was
@@ -6936,7 +6988,8 @@ void test_prefs_index() {
     CHECK(l.at("screen=prefs:index page=2/2"));
     renderBoth(l.app, l.t, "prefs-index-18-keyboard-page2");
     // Wi-Fi is on page 2.
-    const PrefsIndexLayout k = layoutPrefsIndex(kLongCatalog, 480, 2, 56, 452);
+    const PrefsIndexLayout k = layoutPrefsIndex(kLongCatalog, 480, 2, lay().titleH(), 452, lay());
+    CHECK(k.pageOfLine(10) == 1);
     const Rect wifi = k.nameRect(10, 0);
     CHECK(l.tap(wifi.x + 40, wifi.y + 20) == Refresh::Fast);
     CHECK(l.at("screen=prefs:storage"));
@@ -6956,8 +7009,11 @@ void test_prefs_index() {
     t.app.setPrefsCatalog(*cat);
     tapSeen(t, 4 * 115 + 57, kRow(0));  // Prefs: the fifth app, 6 across
     t.after();
-    CHECK(t.at(six ? "screen=prefs:index page=1/1 overlay=none held=right_edge_up"
-                   : "screen=prefs:index page=1/2 overlay=none held=right_edge_up"));
+    // The 18 take two pages at Classic's line, one at Compact's.
+    const int pages = layoutPrefsIndex(*cat, 720, 3, lay().titleH(), 480, lay()).pages();
+    const int stripPages = layoutPrefsIndex(*cat, 468, 3, lay().titleH(), 480, lay()).pages();
+    CHECK(pages == (six || lay().line < kClassicLine ? 1 : 2));
+    CHECK(t.at(("screen=prefs:index page=1/" + std::to_string(pages) + " overlay=none held=right_edge_up").c_str()));
     renderBoth(t.app, t.t, six ? "turned-prefs-index" : "turned-prefs-index-18");
     const Point general = indexName("General", 720, 3, 480, *cat);
     CHECK(tapSeen(t, general.x, general.y) == Refresh::Fast);
@@ -6967,7 +7023,7 @@ void test_prefs_index() {
     CHECK(tapSeen(t, 120 + 81, 480 - 72 + 28) == Refresh::Fast);
     CHECK(t.at("screen=prefs:index"));
     CHECK(tapSeen(t, 760, 336) == Refresh::Fast);  // the Keyboard: the strip
-    CHECK(t.at(six ? "screen=prefs:index page=1/1 overlay=none kb=abc" : "screen=prefs:index page=1/2 overlay=none kb=abc"));
+    CHECK(t.at(("screen=prefs:index page=1/" + std::to_string(stripPages) + " overlay=none kb=abc").c_str()));
     renderBoth(t.app, t.t, six ? "strip-prefs-index" : "strip-prefs-index-18");
     const Point light = indexName("Light", 468, 3, 480, *cat);
     CHECK(tapSeen(t, light.x, light.y) == Refresh::Fast);
@@ -7256,7 +7312,7 @@ void test_apps_reopen_after_import_and_restore() {
   st.fake.files[first].assign(file.begin(), file.end());
   openStorageWhereLeft(r);
   r.tap(kScrollDownX, kScrollDownY);
-  r.tap(kStoreImport.x, kStoreImport.y);
+  r.tap(storeImport().x, storeImport().y);
   r.pump(st);
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_import"));
   r.tap(107, 572);
@@ -7280,7 +7336,7 @@ void test_apps_reopen_after_import_and_restore() {
   openStorageWhereLeft(r);
   CHECK(r.at("screen=prefs:storage page=1/2"));  // the panel it was left on
   r.tap(kScrollDownX, kScrollDownY);
-  r.tap(kStoreRestore.x, kStoreRestore.y);
+  r.tap(storeRestore().x, storeRestore().y);
   r.pump(st);
   CHECK(r.at("screen=restore"));
   // The boot's, the only one: Import found the store as the boot left it

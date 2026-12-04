@@ -216,7 +216,7 @@ void dottedRule(Surface& s, int x, int y, int w) {
   }
 }
 
-void commandButton(Surface& s, const Rect& r, const char* label, bool primary) {
+void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type) {
   constexpr float kR = 12, kBorder = 3;
   if (s.gray()) {
     s.softShadow(r.x, r.y, r.w, r.h, kR, 0, 2, 4, 0.3f);
@@ -231,18 +231,18 @@ void commandButton(Surface& s, const Rect& r, const char* label, bool primary) {
     s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kWhite);
   }
   s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kBorder, kBlack);
-  s.textCentered(fonts::kStandard, r.x, r.w, r.y + 14, label, kBlack);
+  s.textCentered(fonts::kStandard, r.x, r.w, r.y + type.px(14) + type.tapPad(56), label, kBlack);
 }
 
-Rect pickerRowRect(int labelRight, int top, const char* value) {
-  return {labelRight + 7, top - 12, 48 + Surface::textWidth(fonts::kStandard, value) + 12, 56};
+Rect pickerRowRect(int labelRight, int top, const char* value, const LineLayout& type) {
+  return fieldRect(labelRight + 7, top, 48 + Surface::textWidth(fonts::kStandard, value) + 12, type);
 }
 
-Rect pickerRow(Surface& s, int labelRight, int top, const char* label, const char* value) {
+Rect pickerRow(Surface& s, int labelRight, int top, const char* label, const char* value, const LineLayout& type) {
   s.textRight(fonts::kBold, labelRight, top, label, kBlack);
-  chevronDown(s, labelRight + 19, top + 13);
+  chevronDown(s, labelRight + 19, top + type.px(13));
   s.text(fonts::kStandard, labelRight + 48, top, value, kBlack);
-  return pickerRowRect(labelRight, top, value);
+  return pickerRowRect(labelRight, top, value, type);
 }
 
 void valueRow(Surface& s, int labelRight, int top, const char* label, const char* value) {

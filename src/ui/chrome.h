@@ -116,13 +116,21 @@ void dottedRule(Surface& s, int x, int y, int w);
 // A Palm command button: a rounded rectangle with a small radius. The
 // default (primary) button comes first. Gray4: tight soft shadow, slight gray
 // fill, primary one level darker (design option F). Mono: hard 1-pixel
-// shadow and no fill.
-void commandButton(Surface& s, const Rect& r, const char* label, bool primary);
+// shadow and no fill. Its label sits 14 px down at Classic's line, and in
+// the middle of a button the touch floor raised (`type`, line_layout.h).
+void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type = kClassicLayout);
 
 // A form row: label right-aligned at labelRight, then a picker ("▾ value").
-// Returns the picker's hit area.
-Rect pickerRow(Surface& s, int labelRight, int top, const char* label, const char* value);
-Rect pickerRowRect(int labelRight, int top, const char* value);
+// Returns the picker's hit area: 56 px tall at Classic's line, from 12 px
+// above the row's top, and never under the touch floor (`type`).
+Rect pickerRow(Surface& s, int labelRight, int top, const char* label, const char* value,
+               const LineLayout& type = kClassicLayout);
+Rect pickerRowRect(int labelRight, int top, const char* value, const LineLayout& type = kClassicLayout);
+// A framed field's box for a row at `top`, from `x`, `w` wide: as a
+// picker's hit area (Set Time:, Set Date:).
+constexpr Rect fieldRect(int x, int top, int w, const LineLayout& type = kClassicLayout) {
+  return {x, top - type.px(12) - type.tapPad(56), w, type.tapH(56)};
+}
 // A form row that only shows a value: label right-aligned at labelRight,
 // then the value (Storage's rows).
 void valueRow(Surface& s, int labelRight, int top, const char* label, const char* value);

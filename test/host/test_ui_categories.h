@@ -586,7 +586,7 @@ void test_categories_import_summary() {
   storage.fake.files["/pxos/memos/garden.txt"] = std::vector<uint8_t>(t.begin(), t.end());
   openStoragePanel(r);
   r.tap(kScrollDownX, kScrollDownY);
-  r.tap(kStoreImport.x, kStoreImport.y);
+  r.tap(storeImport().x, storeImport().y);
   r.pump(storage);
   CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_import"));
   r.tap(107, 572);  // Import
