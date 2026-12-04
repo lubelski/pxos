@@ -4162,55 +4162,88 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   openWaiting();
 }
 
-// Plain and calm, white on black: the date large, since that is what a
-// glance at a sleeping device wants, and under it when it went to sleep,
-// the battery and how to wake it, small. No title tab and no device bar,
-// since nothing on the screen answers a tap. The lines are a column 480 px
-// wide, centered down the screen (and across it, turned: App::draw).
+namespace {
+
+// The sleep screen's fonts, fixed whatever the default font is (the owner,
+// 2026-12-03): the date in Classic, the rest in Compact. The date is Classic
+// Bold if the widest date there can be fits across the screen with 12 px
+// each side, else Classic Standard; decided by the widest, not today's, so
+// the style never changes from one day to the next.
+const Font& sleepDateFont() {
+  static const Font* chosen = [] {
+    auto widest = [](const Font& f, const char* const* words, int n) {
+      int w = 0;
+      for (int i = 0; i < n; ++i) w = std::max(w, Surface::textWidth(f, words[i]));
+      return w;
+    };
+    auto widestNumber = [](const Font& f, int from, int to) {
+      int w = 0;
+      char b[8];
+      for (int i = from; i <= to; ++i) {
+        std::snprintf(b, sizeof(b), "%d", i);
+        w = std::max(w, Surface::textWidth(f, b));
+      }
+      return w;
+    };
+    const Font& bold = fonts::classic::kBold;
+    const int space = Surface::textWidth(bold, " ");
+    const int date = widest(bold, kWeekdays, 7) + space + widestNumber(bold, 1, 31) + space +
+                     widest(bold, kMonths, 12) + space + widestNumber(bold, 2000, 2099);
+    return date <= kScreenW - 24 ? &fonts::classic::kBold : &fonts::classic::kStandard;
+  }();
+  return *chosen;
+}
+
+}  // namespace
+
+// Plain and calm, white on black (docs/power.md): the date first, on one
+// line in Classic, and under it when it went to sleep, the battery and how
+// to wake it, small, in Compact Standard, whatever the default font is. No
+// title tab and no device bar, since nothing on the screen answers a tap.
+// The lines are a column 480 px wide, centered down the screen (and across
+// it, turned: App::draw).
 void App::drawSleep(Surface& s) const {
   // One line of the column: its text, its font, and the space above it.
   struct Line {
     const Font* font;
     std::string text;
     int above;
-    bool digits = false;  // the day: placed by its figures' ink, not its line
-    bool rule = false;    // a rule across the column, not text
+    bool rule = false;  // a rule across the column, not text
   };
+  const Font& date = sleepDateFont();
+  const Font& text = fonts::compact::kStandard;
   const bool upright = !turned(orientation());
   // Upright there is room to spare; turned (480 px tall) the column is
   // tighter.
-  const int infoGap = upright ? 64 : 24, ruleGap = upright ? 28 : 18, lineGap = 8;
+  const int infoGap = upright ? 48 : 24, ruleGap = upright ? 24 : 16, lineGap = 8;
   std::vector<Line> lines;
   if (sleepClockKnown_) {
     const DateTime t = fromSeconds(sleepClock_);
     const int weekday = static_cast<int>((daysFromCivil(t.year, t.month, t.day) % 7 + 13) % 7);  // 2000-01-01 was a Saturday
-    char day[4], month[32], time[16];
-    std::snprintf(day, sizeof(day), "%d", t.day);
-    std::snprintf(month, sizeof(month), "%s %d", kMonths[t.month - 1], t.year);
+    char day[64], time[16];
+    std::snprintf(day, sizeof(day), "%s %d %s %d", kWeekdays[weekday], t.day, kMonths[t.month - 1], t.year);
     formatTime(t, time, sizeof(time));
-    lines.push_back({&fonts::kBold, kWeekdays[weekday], 0});
-    lines.push_back({&fonts::kDigitsLarge, day, 12, true});
-    lines.push_back({&fonts::kStandard, month, 16});
-    lines.push_back({&fonts::kStandard, std::string("Asleep since ") + time, infoGap});
+    lines.push_back({&date, day, 0});
+    lines.push_back({&text, std::string("Asleep since ") + time, infoGap});
   } else {
     // No date to show: the clock was not set.
-    lines.push_back({&fonts::kBold, "Asleep", 0});
+    lines.push_back({&date, "Asleep", 0});
   }
   const int firstInfo = sleepClockKnown_ ? lineGap : infoGap;
   if (sleepLowBattery_) {
     char low[48];
     std::snprintf(low, sizeof(low), "The battery is low (%d%%).", std::max(0, sleepBattery_));
-    lines.push_back({&fonts::kStandard, low, firstInfo});
-    lines.push_back({&fonts::kStandard, "Memos are saved.", lineGap});
-    lines.push_back({nullptr, "", ruleGap, false, true});
-    lines.push_back({&fonts::kStandard, "Plug in the charger,", ruleGap});
-    lines.push_back({&fonts::kStandard, "then press the power button.", lineGap});
+    lines.push_back({&text, low, firstInfo});
+    lines.push_back({&text, "Memos are saved.", lineGap});
+    lines.push_back({nullptr, "", ruleGap, true});
+    lines.push_back({&text, "Plug in the charger,", ruleGap});
+    lines.push_back({&text, "then press the power button.", lineGap});
   } else {
     int above = firstInfo;
     if (sleepBattery_ >= 0) {
       char battery[24];
       std::snprintf(battery, sizeof(battery), "Battery %d%%", sleepBattery_);
-      lines.push_back({&fonts::kStandard, battery, above});
+      lines.push_back({&text, battery, above});
       above = lineGap;
     }
     // A timer running wakes the device at its end; one that went off is
@@ -4220,25 +4253,12 @@ void App::drawSleep(Surface& s) const {
       formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
       std::snprintf(line, sizeof(line),
                     timer_.state() == TimerState::Running ? "Timer ends at %s" : "Timer went off at %s", at);
-      lines.push_back({&fonts::kStandard, line, above});
+      lines.push_back({&text, line, above});
     }
-    lines.push_back({nullptr, "", ruleGap, false, true});
-    // In one line where it fits with 12 px to spare each side, as in
-    // Classic; in a wider font (Block), in two.
-    const char* wake = "Press the power button to wake.";
-    if (Surface::textWidth(fonts::kStandard, wake) <= kScreenW - 24) {
-      lines.push_back({&fonts::kStandard, wake, ruleGap});
-    } else {
-      lines.push_back({&fonts::kStandard, "Press the power button", ruleGap});
-      lines.push_back({&fonts::kStandard, "to wake.", lineGap});
-    }
+    lines.push_back({nullptr, "", ruleGap, true});
+    lines.push_back({&text, "Press the power button to wake.", ruleGap});
   }
-  // The day's figures stand 87 px tall in a 145 px line; it is spaced by
-  // its ink.
-  const Glyph* zero = findGlyph(fonts::kDigitsLarge, '0');
-  const int digitsInkTop = fonts::kDigitsLarge.ascent + zero->top;  // from the line's top
-  const int digitsInkH = -zero->top;
-  auto height = [&](const Line& l) { return l.rule ? 2 : l.digits ? digitsInkH : l.font->lineHeight; };
+  auto height = [&](const Line& l) { return l.rule ? 2 : l.font->lineHeight; };
   int total = 0;
   for (const Line& l : lines) total += l.above + height(l);
   int y = (s.height() - total) / 2;
@@ -4247,7 +4267,7 @@ void App::drawSleep(Surface& s) const {
     if (l.rule) {
       s.fill({120, y, kScreenW - 240, 2}, kWhite);
     } else {
-      s.textCentered(*l.font, 0, kScreenW, l.digits ? y - digitsInkTop : y, l.text.c_str(), kWhite);
+      s.textCentered(*l.font, 0, kScreenW, y, l.text.c_str(), kWhite);
     }
     y += height(l);
   }

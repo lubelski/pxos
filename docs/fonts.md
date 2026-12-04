@@ -114,11 +114,10 @@ configuration in preferences". So there are four fonts, and
   as they are, and Compact's gain is a line holding about half as much
   text again. Tightening the rows for Compact is later work. Block has
   Classic's line, baseline and capitals, so its text sits where
-  Classic's does; it is wider, and two places make room for it: the
-  sleep screen sets "Press the power button to wake." on two lines where
-  one would come within 12 px of the screen's sides, and Sync's sentence,
-  turned, may take a fourth line where Wi-Fi… would be when that button
-  is not shown. Nothing else clips or overlaps (the host tests run every
+  Classic's does; it is wider, and Sync's sentence, turned, may take a
+  fourth line where Wi-Fi… would be when that button is not shown. (The
+  sleep screen also split its last line in Block until 2026-12-03, when
+  its fonts became fixed, Classic and Compact, whatever the default.) Nothing else clips or overlaps (the host tests run every
   screen with Block the default font too).
 
 ## Each app's font
@@ -511,7 +510,7 @@ the block grid.
 
 | Font | Line | Baseline | Figures | Stems | Where | Glyphs |
 |---|---|---|---|---|---|---|
-| Digits Large | 145 px | 116 | 87 px tall, 68 px apart | 15 x 12 | Clock's time, the sleep screen's day of the month, Set Time's fields, Timer's countdown | 16: the figures, `:`, `.`, `-`, `−`, space, the box |
+| Digits Large | 145 px | 116 | 87 px tall, 68 px apart | 15 x 12 | Clock's time, Set Time's fields, Timer's countdown | 16: the figures, `:`, `.`, `-`, `−`, space, the box |
 | Digits Medium | 58 px | 47 | 36 px tall | 7 x 5 | Calc's display, Set Date's fields (with the months' names) | 100: printable ASCII, `×`, `÷`, `−`, `…`, the box |
 
 They are the same skeletons as the text styles, drawn at those sizes with
@@ -526,8 +525,9 @@ date's. "am" and "pm" beside the time are in Bold.
 |---|---|
 | Title tab, dialog and alert titles, menu bar titles, the title row's picker and value, form labels ("Font:"), Tasks' headings, Preferences' index headings | The default font's Bold |
 | Menu and popup items, picker values, command buttons, alert text, the keyboard's keys, Preferences' index names, Clock's date, Timer's captions, the build id, the device bar's time ("12:59" in Bold is wider than an 80 px slot) | The default font's Standard |
-| Calc's keys and its pending operation, Sync's button, the sleep screen's weekday and "Asleep" | The default font's Bold (Large Bold until 2026-12-03) |
-| The sleep screen's month | The default font's Standard (Large until 2026-12-03) |
+| Calc's keys and its pending operation, Sync's button | The default font's Bold (Large Bold until 2026-12-03) |
+| The sleep screen's date, or "Asleep" | Classic Standard, whatever the default font is ([power.md](power.md)) |
+| The rest of the sleep screen | Compact Standard, whatever the default font is |
 | An alert's question mark or exclamation mark | Drawn, 6 px strokes in a circle, the same in every font (`chrome::alertMark`) |
 | A memo's text, Memos' list, Tasks' list and a task's note | Memos' or Tasks' Font, Standard; its list numbers and priorities in that font's Bold |
 | The launcher's labels | The launcher's Font (Display Options, Compact at first), Standard |
