@@ -131,11 +131,11 @@ std::string syncSentence(const SyncEnd& e) {
     case SyncOutcome::JoinFailed:
       return "Could not join " + e.network + ": " + joinWords(e.joinReason) + ".";
     case SyncOutcome::NoMac:
-      return "No Mac found on " + e.network + ". Turn on PxOS Sync on a Mac there.";
+      return "No Mac found on " + e.network + ". Turn on PxOS Sync on a Mac.";
     case SyncOutcome::Unreachable:
       return mac + " did not answer. Is PxOS Sync still on?";
     case SyncOutcome::Refused:
-      return mac + " syncs with another device. Forget it in PxOS Sync first.";
+      return mac + " syncs with another device. Forget it in PxOS Sync.";
     case SyncOutcome::DeviceOlder:
       return "PxOS Sync on " + mac + " is newer. Update this device.";
     case SyncOutcome::MacOlder:
@@ -355,7 +355,9 @@ void App::drawSync(Surface& s) const {
   const char* label = syncRunning_ ? (syncStopping_ ? "Stopping…" : "Stop") : "Sync";
   s.textCentered(big, b.x, b.w, b.y + b.h - big.lineHeight - 10, label, kBlack);
 
-  const int valueW = l.dx + (l.statusX - l.dx) + l.statusW - l.labelRight - 16;
+  // The value may run to 8 px short of the sentence's right edge, so "Not
+  // found yet" fits in the turned layout's narrower column.
+  const int valueW = l.dx + (l.statusX - l.dx) + l.statusW - l.labelRight - 8;
   const std::string mac = syncMac_.empty() ? "Not found yet" : syncMac_;
   chrome::valueRow(s, l.labelRight, l.rowTop[0], "Mac:", fitted(fonts::kStandard, mac, valueW).c_str());
   chrome::valueRow(s, l.labelRight, l.rowTop[1], "Last sync:", lastSyncText(syncLast_.when, clockMs(nowMs_)).c_str());
