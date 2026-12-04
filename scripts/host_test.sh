@@ -10,74 +10,172 @@
 # categories in the store (test_categories), the device's side of sync
 # with a desktop and the shared format files in sync-tests/ (test_sync), where the store's memory goes (test_store_memory, built
 # without the sanitizers since it counts operator new), the power button's and sleep's (test_power), the serial log's drops and timing (test_serial_log) and the storage
-# and clock probe's (test_storage_probe). With an argument, also
+# and clock probe's (test_storage_probe). With an out-dir, also
 # writes their screens as portrait PNGs into that folder. Never talks to a
 # device.
+#
+# Usage: host_test.sh [--renders] [--family NAME]... [out-dir]
+#   --renders      build and run only the tests that write screens (the
+#                  probes' and test_ui), as scripts/render_diff.sh does
+#   --family NAME  run test_ui in this font only (classic, thin, compact or
+#                  block); repeat for more. Default: all four.
+# Every source file is compiled once and the tests linked, HOST_TEST_JOBS
+# at a time (default: the number of cores), then the tests all run at once. Each test's output is kept apart and printed whole, in the order
+# below, so the output reads as if they ran one after another. Exits
+# non-zero if any test fails, after printing every test's output.
 set -eu
 cd "$(dirname "$0")/.."
 
+RENDERS=0
+FAMILIES=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --renders) RENDERS=1; shift ;;
+    --family)
+      case "${2:-}" in
+        classic|thin|compact|block) FAMILIES="$FAMILIES $2" ;;
+        *) echo "host_test.sh: --family takes classic, thin, compact or block" >&2; exit 2 ;;
+      esac
+      shift 2 ;;
+    -*) echo "host_test.sh: unknown option $1" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+[ -n "$FAMILIES" ] || FAMILIES="classic thin compact block"
+SHOTS=${1:-}
+
 OUT=.pio/host
-mkdir -p "$OUT"
+OBJ=$OUT/obj
+LOGS=$OUT/logs
+rm -rf "$OBJ" "$LOGS"
+mkdir -p "$OBJ/nosan" "$LOGS"
+JOBS=${HOST_TEST_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
 FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined"
-STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp
+NOSAN="-std=c++20 -O1 -Wall -Wextra -Werror"
+export FLAGS NOSAN
+
+STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp \
   src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/sync.cpp"
-c++ $FLAGS -o "$OUT/test_fontc" test/host/test_fontc.cpp
-c++ $FLAGS -o "$OUT/test_probe" test/host/test_probe.cpp src/probe/render.cpp
-c++ $FLAGS -o "$OUT/test_refresh_probe" test/host/test_refresh_probe.cpp src/refresh_probe/refresh_probe.cpp \
-  src/probe/render.cpp
-c++ $FLAGS -o "$OUT/test_ui" test/host/test_ui.cpp src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
+UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
-  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_sync.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE
-c++ $FLAGS -o "$OUT/test_wifi" test/host/test_wifi.cpp src/net/wifi_service.cpp src/ui/wifi.cpp
-c++ $FLAGS -o "$OUT/test_storage" test/host/test_storage.cpp src/storage/card.cpp src/storage/data_mount.cpp
-c++ $FLAGS -o "$OUT/test_store" test/host/test_store.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE
-c++ $FLAGS -o "$OUT/test_backups" test/host/test_backups.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp \
-  $STORE
-c++ $FLAGS -o "$OUT/test_sync" test/host/test_sync.cpp src/storage/card.cpp src/ui/records.cpp $STORE
-c++ $FLAGS -o "$OUT/test_categories" test/host/test_categories.cpp src/storage/card.cpp src/ui/records.cpp $STORE
-c++ -std=c++20 -O1 -Wall -Wextra -Werror -o "$OUT/test_store_memory" test/host/test_store_memory.cpp \
-  src/storage/card.cpp src/ui/records.cpp $STORE
-c++ $FLAGS -o "$OUT/test_power" test/host/test_power.cpp src/power/power.cpp
-c++ $FLAGS -o "$OUT/test_serial_log" test/host/test_serial_log.cpp src/log/serial_log.cpp
-c++ $FLAGS -o "$OUT/test_storage_probe" test/host/test_storage_probe.cpp src/storage_probe/records.cpp \
-  src/storage_probe/store_tests.cpp src/storage_probe/fat_check.cpp src/storage_probe/rtc.cpp \
-  src/storage_probe/probe_app.cpp src/storage/card.cpp src/probe/render.cpp
-if [ $# -gt 0 ]; then mkdir -p "$1" "$1/thin" "$1/compact" "$1/block"; fi
-echo "test_fontc:"
-"$OUT/test_fontc"
-echo "fonts current:"
-./scripts/generate_fonts.sh --check
-echo "test_probe:"
-"$OUT/test_probe" "$@"
-echo "test_refresh_probe:"
-"$OUT/test_refresh_probe" "$@"
-echo "test_ui:"
-"$OUT/test_ui" "$@"
-for family in thin compact block; do
-  echo "test_ui ($family):"
-  if [ $# -gt 0 ]; then
-    "$OUT/test_ui" --family $family "$1/$family"
+  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_sync.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE"
+
+# Each test binary, one a line: "name: sources". test_store_memory is built
+# without the sanitizers, since it counts operator new.
+{
+  echo "test_probe: test/host/test_probe.cpp src/probe/render.cpp"
+  echo "test_refresh_probe: test/host/test_refresh_probe.cpp src/refresh_probe/refresh_probe.cpp src/probe/render.cpp"
+  echo "test_ui: test/host/test_ui.cpp $UI"
+  echo "test_storage_probe: test/host/test_storage_probe.cpp src/storage_probe/records.cpp \
+    src/storage_probe/store_tests.cpp src/storage_probe/fat_check.cpp src/storage_probe/rtc.cpp \
+    src/storage_probe/probe_app.cpp src/storage/card.cpp src/probe/render.cpp"
+  if [ "$RENDERS" -eq 0 ]; then
+    echo "test_fontc: test/host/test_fontc.cpp"
+    echo "test_wifi: test/host/test_wifi.cpp src/net/wifi_service.cpp src/ui/wifi.cpp"
+    echo "test_storage: test/host/test_storage.cpp src/storage/card.cpp src/storage/data_mount.cpp"
+    echo "test_store: test/host/test_store.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE"
+    echo "test_backups: test/host/test_backups.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE"
+    echo "test_sync: test/host/test_sync.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
+    echo "test_categories: test/host/test_categories.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
+    echo "test_store_memory: test/host/test_store_memory.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
+    echo "test_power: test/host/test_power.cpp src/power/power.cpp"
+    echo "test_serial_log: test/host/test_serial_log.cpp src/log/serial_log.cpp"
+  fi
+} > "$OUT/binaries.txt"
+
+# obj SOURCE FLAVOUR: the object file a source compiles to, FLAVOUR san or
+# nosan.
+obj() { echo "$OBJ/$([ "$2" = nosan ] && echo nosan/)$(echo "$1" | tr / _).o"; }
+flavour() { if [ "$1" = test_store_memory ]; then echo nosan; else echo san; fi; }
+
+# Compile every source once, in parallel, the tests' own first (test_ui.cpp
+# takes longest). A failing compile prints its errors whole.
+while IFS=: read -r name srcs; do
+  f=$(flavour "$name")
+  for s in $srcs; do echo "$f $s $(obj "$s" "$f")"; done
+done < "$OUT/binaries.txt" | sort -r -u > "$OUT/objects.txt"
+# shellcheck disable=SC2016
+if ! xargs -P "$JOBS" -n 3 sh -c '
+  if [ "$1" = nosan ]; then f=$NOSAN; else f=$FLAGS; fi
+  c++ $f -c -o "$3" "$2" 2>"$3.log" || { cat "$3.log" >&2; exit 1; }
+' sh < "$OUT/objects.txt"; then
+  echo "host_test.sh: compile failed" >&2
+  exit 1
+fi
+
+# Link each test, in parallel.
+while IFS=: read -r name srcs; do
+  f=$(flavour "$name")
+  objs=""
+  for s in $srcs; do objs="$objs $(obj "$s" "$f")"; done
+  echo "$f $OUT/$name$objs"
+done < "$OUT/binaries.txt" > "$OUT/links.txt"
+# shellcheck disable=SC2016
+if ! xargs -P "$JOBS" -L 1 sh -c '
+  if [ "$1" = nosan ]; then f=$NOSAN; else f=$FLAGS; fi
+  bin=$2
+  shift 2
+  c++ $f -o "$bin" "$@" 2>"$bin.log" || { cat "$bin.log" >&2; exit 1; }
+' sh < "$OUT/links.txt"; then
+  echo "host_test.sh: link failed" >&2
+  exit 1
+fi
+
+if [ -n "$SHOTS" ]; then
+  mkdir -p "$SHOTS"
+  for family in $FAMILIES; do [ "$family" = classic ] || mkdir -p "$SHOTS/$family"; done
+fi
+
+# Run the tests in parallel. Each one's output (stdout and stderr) goes to
+# its own log, and its exit status to a file beside it.
+ORDER=""
+start() {  # start LABEL COMMAND...: run COMMAND in the background as LABEL
+  label=$1
+  shift
+  key=$(printf '%s' "$label" | tr -c 'a-z0-9_' '_')
+  ORDER="$ORDER $key"
+  echo "$label" > "$LOGS/$key.label"
+  (
+    set +e
+    "$@" > "$LOGS/$key.txt" 2>&1
+    echo $? > "$LOGS/$key.status"
+  ) &
+}
+if [ "$RENDERS" -eq 0 ]; then
+  start "test_fontc" "$OUT/test_fontc"
+  start "fonts current" ./scripts/generate_fonts.sh --check
+fi
+start "test_probe" "$OUT/test_probe" ${SHOTS:+"$SHOTS"}
+start "test_refresh_probe" "$OUT/test_refresh_probe" ${SHOTS:+"$SHOTS"}
+for family in $FAMILIES; do
+  if [ "$family" = classic ]; then
+    start "test_ui" "$OUT/test_ui" ${SHOTS:+"$SHOTS"}
   else
-    "$OUT/test_ui" --family $family
+    start "test_ui ($family)" "$OUT/test_ui" --family "$family" ${SHOTS:+"$SHOTS/$family"}
   fi
 done
-echo "test_wifi:"
-"$OUT/test_wifi"
-echo "test_storage:"
-"$OUT/test_storage"
-echo "test_store:"
-"$OUT/test_store"
-echo "test_backups:"
-"$OUT/test_backups"
-echo "test_sync:"
-"$OUT/test_sync"
-echo "test_categories:"
-"$OUT/test_categories"
-echo "test_store_memory:"
-"$OUT/test_store_memory"
-echo "test_power:"
-"$OUT/test_power"
-echo "test_serial_log:"
-"$OUT/test_serial_log"
-echo "test_storage_probe:"
-"$OUT/test_storage_probe" "$@"
+if [ "$RENDERS" -eq 0 ]; then
+  for t in test_wifi test_storage test_store test_backups test_sync test_categories test_store_memory test_power \
+           test_serial_log; do
+    start "$t" "$OUT/$t"
+  done
+fi
+start "test_storage_probe" "$OUT/test_storage_probe" ${SHOTS:+"$SHOTS"}
+wait
+
+failed=""
+for key in $ORDER; do
+  label=$(cat "$LOGS/$key.label")
+  status=$(cat "$LOGS/$key.status" 2>/dev/null || echo 1)
+  if [ "$status" -eq 0 ]; then
+    echo "$label:"
+  else
+    echo "$label: FAILED (exit $status)"
+    failed="$failed, $label"
+  fi
+  cat "$LOGS/$key.txt"
+done
+if [ -n "$failed" ]; then
+  echo "host_test.sh: failed: ${failed#, }" >&2
+  exit 1
+fi
