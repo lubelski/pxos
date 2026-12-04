@@ -25,7 +25,7 @@ case.
 |---|---|---|
 | The app | `src/ui/app_fonts.cpp` | The pickers, the four views, their layout and taps, and where it was left (`kFontsState`). |
 | Its icon | `src/ui/icons.cpp` | "Aa": a capital A and a small a on one baseline, in the icons' 4 px strokes. |
-| The fonts | `src/ui/fonts.h`, `src/ui/font_data.h` | `fonts::family()` gives a family's four compiled styles, whatever the default font is; the digits are `fonts::kDigitsMedium` and `kDigitsLarge`. `fonts::shownFamily()` is the picker's list: the collection's four, then the drafts. |
+| The fonts | `src/ui/fonts.h`, `src/ui/font_data.h` | `fonts::family()` gives a family's two compiled styles, whatever the default font is; the digits are `fonts::kDigitsMedium` and `kDigitsLarge`. `fonts::shownFamily()` is the picker's list: the collection's four, then the drafts. |
 | The drafts and the test card's glyphs | `fonts/drafts/`, `fonts::drafts` | Round 2's draft families, Standard only, and `test-card.txt` ([below](#round-2s-drafts)). |
 | Filing it in Utilities | `src/store/categories.cpp` | A launcher member new since the device was seeded is filed by its seed's name ([below](#where-it-lands-on-the-launcher)). |
 | Tests | `test/host/test_ui_fonts.h` (part of `test_ui.cpp`), `test/host/test_categories.cpp` (`test_launcher_new_member`), `sim/scenarios/ui-fonts.txt` | |
@@ -38,8 +38,8 @@ buttons in the lower left.
 
 - **The font: two pickers.** The family's (Classic, Thin, Compact, then
   round 2's drafts, [below](#round-2s-drafts)) at the left, and the
-  style's after it: Standard, Bold, Large, Large Bold,
-  Digits Medium, Digits Large. The display digits are one set for every
+  style's after it: Standard, Bold, Digits Medium, Digits Large (Large
+  and Large Bold were between Bold and the digits until 2026-12-03). The display digits are one set for every
   family ([fonts.md](fonts.md#the-display-digits)), so they are styles
   here, the same whichever family is chosen; the font's name in the log is
   then theirs alone ("Digits Large"). The family's list shows each family
@@ -124,12 +124,12 @@ Digits Large takes two.
 
 ### Sizes
 
-The family's four styles and the two digit sets, a row each: the style's
-name and its line height ("Line: 42") in the default font at the left, and
+The family's two styles and the two digit sets, a row each: the style's
+name and its line height ("Line: 33") in the default font at the left, and
 a sample in that font beside it ("Handgloves", "1,234.5", "9:41"), cut to
 the room. The chosen style is marked by a bar at its row's left, and a tap
-on a row chooses that style, as the style picker does. Upright all six fit
-one page; turned they take two.
+on a row chooses that style, as the style picker does. Upright all four fit
+one page (six did, with Large and Large Bold, until 2026-12-03).
 
 ### The keyboard
 
@@ -150,8 +150,7 @@ cousin there once drawn in full, with a bold and accents
 did on 2026-12-02 and Classic v2 and Thin v2 on 2026-12-03: they are
 Compact, Classic and Thin now, and no longer drafts. Block, which had no
 cousin, joined the collection as its fourth font the same day
-([fonts.md](fonts.md#block)); its Large and Large Bold, shown here, are
-Classic's. Classic's grid is three pages since,
+([fonts.md](fonts.md#block)). Classic's grid is three pages since,
 nine glyphs across, its widest glyphs (the em dash, the fractions) being
 32 px.
 
@@ -195,7 +194,10 @@ the app reopens on it.
 
 As the other apps do ([launcher.md](launcher.md#where-each-app-was-left)),
 Fonts keeps its state as an `Unsaved` record, `as-fonts`, 30 bytes: the
-family (0 to 4, the draft at 4), the style, the view (4 is the test
+family (0 to 4, the draft at 4), the style (0 to 3: Standard, Bold,
+Digits Medium, Digits Large; version 2 of the record, since 2026-12-03, as
+version 1 had Large and Large Bold at 2 and 3, and loads them as Standard
+and Bold), the view (4 is the test
 card), its page, and the glyph view's character by
 its code point. It is written when the person leaves the app (Home,
 another app, sleep, Restart), only when something changed, and read when

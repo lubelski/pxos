@@ -103,14 +103,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   on both sides; `python3 tools/fonts/block.py` adds any glyph they lack,
   `--redraw <chars>` rebuilds some (only ones it draws) and
   `--redraw-bold` rebuilds the whole Bold from Standard, so a glyph
-  edited by hand in Standard reaches Bold that way. Its Large styles are
-  Classic's (`kFamilies` in `fonts.cpp`), and its "l" has a foot, so the
-  tests check its stem on "I". A new font of the collection is a fifth
+  edited by hand in Standard reaches Bold that way. Its "l" has a foot, so
+  the tests check its stem on "I". A new font of the collection is a fifth
   item in every Font popup: a test that taps a popup item by place passes
-  the item count (`kDialogItem(row, chosen, item, count)`). Compact's Large styles are
-  still round 1's, drawn by hand in blocks in `tools/fonts/compact_hand.py`
-  (`draw_glyphs.py --set compact --redraw <chars>`; it no longer touches
-  Standard and Bold). The launcher's labels start in Compact
+  the item count (`kDialogItem(row, chosen, item, count)`). A font is its
+  Standard and Bold only (`fonts/<set>/standard.txt`, `bold.txt`); Large
+  and Large Bold were dropped, and `draw_glyphs.py` now writes only the
+  display digits (`tools/fonts/compact_hand.py`'s blocks are round 1's,
+  kept for reference). An alert's question or exclamation mark is
+  `chrome::alertMark`, drawn, not a glyph. The launcher's labels start in Compact
   (`kLauncherFontInitial` in `app.cpp`); the sim's `ui-text` case and
   `test_launcher_display_options` choose Default and back.
   Round 2's drafts are in `fonts/drafts/<name>/standard.txt` (Standard
