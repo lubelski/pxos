@@ -8,6 +8,15 @@ some kind of line height paramer. for right now that'll be set per
 font." Calc, Clock, Timer, Fonts and Sync, which do not scale with a
 line, keep Classic's sizes for now.
 
+Round 2 (2026-12-04) carried it through each screen. The owner's answers
+to round 1's questions: an app "should by default use it's font
+preference throughout"; "the launcher icons should use compact for now
+without customization, but the rest of the launcher should use the
+selected font"; "dialog should respect line height as well"; and the
+buttons get "2px border, a 4px chamfer at the corner, and scale the
+padding/gap to fit well with the font size (limited to your touch target
+min".
+
 ## The parameter
 
 Each font of the collection has a **line for layout**,
@@ -23,15 +32,24 @@ A screen takes the line of the font it draws in:
 
 | Screen | Font |
 |---|---|
-| Memos (list and memo) | Memos' Font, or the default font for Default |
+| Memos (list and memo) | Memos' Font, or the default font for System |
 | Tasks (list and note) | Tasks' Font, or the default font |
-| The launcher | Its Display Options > Font (Compact to start with) |
+| The launcher | The default font; its icons' labels always Compact |
 | Preferences, and its Restore list | The default font |
 
-The screen's title row draws in that font's Bold, and so does the menu bar
-that takes its place when a menu opens. The device bar, the dialogs and
-popups, and the buttons in a screen's lower left (New, Done, Details…)
-stay as they were.
+**Everything on a screen is in its font** (`App::screenFont()`): the title
+row and the menu bar in the font's Bold, the rows and prose, the buttons,
+the menus, the popups and the dialogs and alerts opened over it, each laid
+out for the font's line. A dialog takes the font of the screen it opens
+over, so Delete Memo over a memo in Compact is in Compact, and Preferences'
+Wi-Fi password dialog is in the default font. While a screen draws, and
+while a tap or a key is taken, `fonts::kStandard` and `kBold` are the
+screen's font (`App::UseFont`), so what a tap measures is what was drawn.
+Two things stay in the default font on every screen: the device bar and
+the keyboard. Calc, Clock, Timer, Fonts and Sync draw in the default font
+at Classic's sizes, dialogs included; Set Time and Set Date keep Classic's
+sizes too, since their display digits and spinners are one size in every
+font.
 
 ## What scales
 
@@ -55,8 +73,52 @@ The rules are in one place, `LineLayout` in `src/ui/line_layout.h`:
 
 - **What follows from them:** a memo's line-refresh band is the multiple
   of 8 that reaches past its rule (56 px at Classic's line, 40 at
-  Compact's); a launcher cell is its icon's 98 px band and one line of its
-  label (131, 120); a task's extra wrapped line is one line.
+  Compact's); a task's extra wrapped line is one line.
+
+## Buttons, dialogs, popups and the launcher's cells
+
+The same rules, named in `LineLayout`:
+
+| Part | Rule | Classic | Compact |
+|---|---|---|---|
+| Command button height (`buttonH`) | `tapH(56)` | 56 | 44 |
+| Over the keyboard (`buttonKeyboardH`) | `tapH(52)` | 52 | 44 |
+| Its label's top (`buttonTextTop`) | `px(14)` and half what the floor adds | 14 | 12 |
+| Its width (`buttonW`) | Classic's width scaled, widened to keep `buttonPad()` either side of its label | as before | OK 93, Cancel 107 |
+| Least room beside the label (`buttonPad`) | `px(4)` | 4 | 3 |
+| Gap between buttons (`buttonGap`) | `px(16)` (Edit Categories' `px(8)`) | 16 | 11 |
+| Dialog title band (`dialogTitleH`) | `px(56)`, the title `px(12)` down | 56 | 37 |
+| Dialog height (`dialogH`) | what is above its buttons scaled, a button, the room under it scaled | as before | Task Details 305, Delete Memo 227 |
+| Popup and menu item (`popupItemH`) | `tapH(60)` | 60 | 44 |
+| A compact list's item (`popupCompactItemH`) | `tapH(48)` | 48 | 44 |
+| An item's text (`popupTextTop`) | in the item's middle | 15 | 12 |
+| Launcher cell | the icon's 98 px band and one line of Compact | 120 | 120 |
+
+- **Buttons** (`chrome::commandButton`) are rectangles with a 2 px border
+  and each corner cut by a 4 px chamfer at 45 degrees. Along the cut the
+  stroke is two pixels in every row, as down the sides, so it reads as one
+  2 px line at 1x. Gray4 tells the primary button by its solid light fill
+  against the others' checkered one, as before; Mono, which has no gray,
+  draws them alike, as before. A row of buttons is `chrome::rowButton()`:
+  each Classic width scaled and widened for its label, `buttonGap()`
+  apart. The lower-left buttons sit Classic's 16 px (scaled) above the
+  area's foot, or 4 px above the keyboard's rule.
+- **A dialog is Classic's scaled** (`chrome::DialogBox`, `dialogRect()`):
+  its width, every place in it from its top and left edges, and its title
+  band; tapped parts in it (pickers, fields, list lines, the priority
+  boxes, App > Category…'s rows) at least the floor; its buttons along its
+  foot as buttons are. It keeps its anchor: its foot where Classic's was
+  (or above the keyboard), centered across, and turned, centered as
+  before. An alert's question or exclamation mark stays 64 (or 56) px in
+  every font, and its text starts 20 px (scaled) after the mark.
+- **Popups and menus** have items `popupItemH()` apart; the chosen item's
+  text still sits over the picker's, and a popup's width and the menus'
+  are Classic's insets scaled.
+- **The launcher's cells** are 120 px in every font, since their labels
+  are always Compact; the grid starts under the title row, which is the
+  default font's (56 px at Classic's line, 48 at Compact's). Until round 2
+  the launcher had a Font of its own, Compact to start with, and laid out
+  for it, so in Classic its title row was 48 px and is now 56.
 
 ## The touch floor
 
@@ -71,7 +133,12 @@ so its text stays in the middle. At Compact's line the floor sets:
 - a picker's and a field's hit area (37, 44), and so the Buttons panel's
   rows, 56 px apart at Classic's line, are 44 apart, not 37, so their
   pickers never overlap;
-- the Storage panel's buttons (37, 44).
+- the Storage panel's buttons (37, 44);
+- every command button (37, 44; over the keyboard 35, 44);
+- popup and menu items (40, 44; a compact list's 32, 44);
+- Edit Categories' list lines (33, 44), App > Category…'s rows (43, 44),
+  Task Details' priority boxes (35, 44), and the name and Wi-Fi fields
+  (37, 44).
 
 Classic's sizes are all above the floor, so it changes nothing there.
 

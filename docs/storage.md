@@ -378,9 +378,9 @@ orientation: Upright
 light: Off
 light-brightness: 3
 light-warmth: Neutral
-memos-font: Default
+memos-font: System
 memos-sort-by: Created
-tasks-font: Default
+tasks-font: System
 tasks-sort-by: Due date
 tasks-completed: In place
 tasks-show: All tasks
@@ -388,7 +388,6 @@ tasks-due-dates: Shown
 tasks-priorities: Shown
 tasks-date-done: Not recorded
 tasks-categories: Hidden
-launcher-font: Default
 launcher-spacing: Normal
 ```
 

@@ -131,7 +131,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
   choices and five slots. See [The device bar](#the-device-bar).
 - **Preferences > Text.** The default font, the font of the collection
-  the interface draws in and every app whose own Font is Default
+  the interface draws in and every app whose own Font is System
   (Classic, Thin, Compact or Block, [fonts.md](fonts.md#the-collection-and-the-default-font)).
   Default restores Classic. Until 2026-12-01 it also held the launcher
   labels' spacing, now in the launcher's [Display Options](#display-options).
@@ -651,22 +651,21 @@ Memos' Preferences ([App preferences](#app-preferences), kept as
 
 | Row | Choices | Default |
 |---|---|---|
-| Font | Default, Classic, Thin, Compact | Compact |
 | Spacing | Normal, Wide (1 px more between letters) | Normal |
 
-**Font** is the labels' font ([fonts.md](fonts.md#each-apps-font)):
-Default follows the default font, Preferences > Text; Compact, the small
-one, fits longer names, and is where the Font starts (2026-12-02, the
-first place Compact v2 is used). A launcher whose Display Options were
-saved before keeps the Font it saved, Default included: the record holds
-the choice, and only a launcher that never saved one starts in Compact. The popup draws Default in the default font and
-each font in itself. The launcher lays out for the Font's line, its title
-row in the Font's bold and its cells one line of label under the icon
-([layout.md](layout.md)); the device bar stays in the default font. Until
-2026-12-04 the title tab stayed in the default font and the cells were
-131 px whatever the Font. **Spacing** is applied when drawing (`Surface::text`'s `tracking`),
-so it costs no font data. Both show as the dialog closes with OK, and a
-snapshot's settings.txt holds them as `launcher-font` and
+**The labels are always Compact** (owner, 2026-12-04: "the launcher icons
+should use compact for now without customization, but the rest of the
+launcher should use the selected font"). The rest of the launcher, its
+title row, menus and dialogs, is in the default font and laid out for its
+line ([layout.md](layout.md)); a cell is the icon's 98 px band and one line
+of Compact, 120 px, in every font. From 2026-12-01 to 2026-12-04 the
+dialog had a **Font** row, Compact to start with, and the launcher laid
+out for it. The Font is retired (`AppPref::retired`): it keeps its place
+in the `ap-launcher` record, so Spacing keeps its own, but no dialog shows
+it, settings.txt has no `launcher-font` line (one in an older file is
+ignored) and nothing reads a stored one. **Spacing** is applied when
+drawing (`Surface::text`'s `tracking`), so it costs no font data. It shows
+as the dialog closes with OK, and a snapshot's settings.txt holds it as
 `launcher-spacing`. The Options menu is Preferences, Display Options… and
 About, Palm's order.
 
@@ -674,9 +673,8 @@ About, Palm's order.
 
 ## Launcher label text
 
-The labels under the launcher's icons are in the Standard of the
-launcher's Font ([Display options](#display-options)), each under its
-icon.
+The labels under the launcher's icons are in Compact's Standard
+([Display options](#display-options)), each under its icon.
 
 **Wrapping.** A label wraps at its last space when wider than the cell less
 6 px. None of today's eight labels has a space. The label's top stays 90 px

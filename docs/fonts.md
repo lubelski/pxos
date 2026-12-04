@@ -12,9 +12,9 @@ sizes: size is a choice of font, and Compact is the small one.
 People choose a font, never a style. Each font has one reading weight
 and a bold the interface uses for titles, labels and headings; the bold
 is not offered for reading. The **default font**, chosen in
-Preferences > Text, is the one the interface draws in. Memos, Tasks and
-the launcher's labels each have a Font of their own, System or a font
-of the collection ([Each app's font](#each-apps-font)).
+Preferences > Text, is the one the interface draws in. Memos and Tasks
+each have a Font of their own, System or a font of the collection, and
+the launcher's labels are always Compact ([Each app's font](#each-apps-font)).
 
 The second round of these fonts starts from [font-principles.md](font-principles.md).
 
@@ -135,21 +135,25 @@ Default.
 |---|---|---|
 | Memos | Options > Preferences… > Font | The memo text and the list's titles; the list's numbers in the font's bold |
 | Tasks | Options > Preferences… > Font | The descriptions, the dates, a task's note; the priorities in the font's bold |
-| The launcher | Options > Display Options… > Font | The labels under the icons ([launcher.md](launcher.md#display-options)) |
 
-- **An app's font sets its layout and its title row.** The app lays out
-  for its font's line ([layout.md](layout.md)), and its title row (and the
-  menu bar in its place) and Tasks' headings draw in the font's bold. The
-  dialogs, the buttons in its lower left and the device bar stay in the
-  default font. Until 2026-12-04 every font kept the layout Standard had
-  (52 px between a memo's lines, 62 px list rows) and the title row was
-  the default font's.
+- **An app's font is used throughout.** The app lays out for its font's
+  line ([layout.md](layout.md)), its title row (and the menu bar in its
+  place) and Tasks' headings draw in the font's bold, and its buttons,
+  menus, popups and dialogs draw in the font and lay out for its line
+  (owner, 2026-12-04: an app "should by default use it's font preference
+  throughout"). The device bar and the keyboard stay in the default font.
+  Until round 1 of 2026-12-04 every font kept the layout Standard had
+  (52 px between a memo's lines, 62 px list rows); until round 2 the
+  dialogs and buttons stayed in the default font.
+- **The launcher's labels are always Compact.** Its Display Options had a
+  Font from 2026-12-01 to 2026-12-04; it is retired
+  ([launcher.md](launcher.md#display-options)).
 - **The picker shows each in itself:** System in the default font, each
   font in that font, as the Default font picker does.
 - **Stored** as each app's preferences ([launcher.md](launcher.md#app-preferences)):
   the choice's place, 0 for System, then 1, 2, 3 and 4 for Classic, Thin,
-  Compact and Block, and `memos-font: Compact`, `tasks-font: System` and
-  `launcher-font: Compact` lines in a snapshot's settings.txt.
+  Compact and Block, and `memos-font: Compact` and `tasks-font: System`
+  lines in a snapshot's settings.txt.
 - **Older choices load as System.** Memos' and Tasks' records are
   version 3. Version 2 (2026-12-01) stored Palm's four styles, Standard,
   Bold, Large and Large Bold; version 1 (until 2026-12-01) Small, Medium
@@ -194,7 +198,7 @@ draw in Standard and Bold now ([Where each is used](#where-each-is-used)),
 the question mark is drawn, and big numbers have the display digits. The
 grids (`large.txt`, `large-bold.txt`) went with them. A stored setting or
 state that named a Large style loads as the font's Standard, or its Bold
-where that was the role (Memos' and Tasks' Font: Default, as below; the
+where that was the role (Memos' and Tasks' Font: System, as below; the
 Fonts app's place: Large as Standard, Large Bold as Bold).
 
 - **Standard** is Palm's stdFont tripled: an 11 px line, capitals 7,
@@ -538,8 +542,10 @@ date's. "am" and "pm" beside the time are in Bold.
 
 | Text | Drawn in |
 |---|---|
-| Title tab, dialog and alert titles, menu bar titles, the title row's picker and value, form labels ("Font:"), Tasks' headings, Preferences' index headings | The default font's Bold |
-| Menu and popup items, picker values, command buttons, alert text, the keyboard's keys, Preferences' index names, Clock's date, Timer's captions, the build id, the device bar's time ("12:59" in Bold is wider than an 80 px slot) | The default font's Standard |
+| Title tab, dialog and alert titles, menu bar titles, the title row's picker and value, form labels ("Font:"), Tasks' headings, Preferences' index headings | The screen's font's Bold: Memos' and Tasks' own Font, else the default font |
+| Menu and popup items, picker values, command buttons, alert text, Preferences' index names, Clock's date, Timer's captions, the build id | The screen's font's Standard |
+| The keyboard's keys, the device bar's time ("12:59" in Bold is wider than an 80 px slot) | The default font's Standard |
+| The launcher's labels | Compact's Standard, whatever the default font is |
 | Calc's keys and its pending operation, Sync's button | The default font's Bold (Large Bold until 2026-12-03) |
 | The sleep screen's date, or "Asleep" | Classic Standard, whatever the default font is ([power.md](power.md)) |
 | The rest of the sleep screen | Compact Standard, whatever the default font is |
