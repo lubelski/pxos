@@ -176,5 +176,7 @@ a type designer on staff. The owner enjoys it, but finds it has "a kind of
 - Each family's `&`, under principle 7.
 - How each family applies principle 4: no wider rows, or one at every
   step.
-- What Bold, Large and Large Bold become in each family. That comes after
-  the default weights.
+- What Bold becomes in each family. That comes after the default
+  weights. (Large and Large Bold were dropped on 2026-12-03: every place
+  that used them was "reformulated to use standard fonts", the owner's
+  words.)

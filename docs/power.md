@@ -26,15 +26,16 @@ in the SDK and the framework, and the text says which.
   through both stages, and comes back on at the wake if it was on.
 - **The sleep screen** is white on black, the whole screen, and drawn
   with a full refresh. The date is the large element, since it is what a
-  glance at a sleeping device wants: the weekday in Large Bold, the day of
-  the month in Digits Large and the month and year in Large, stacked and
-  centered. Under it, small in Standard: "Asleep since 9:41 am", the
+  glance at a sleeping device wants: the weekday in Bold, the day of
+  the month in Digits Large and the month and year in Standard, stacked
+  and centered (the weekday and month were in Large Bold and Large until
+  those styles were dropped, 2026-12-03). Under it, small in Standard: "Asleep since 9:41 am", the
   battery level when the gauge answers, a running timer's end or a timer
   gone off, a rule and "Press the power button to wake." The sleep at 3%
   says "The battery is low (3%). Memos are saved." and "Plug in the
   charger, then press the power button." instead. No title tab and no
   device bar, since nothing on it answers a tap. While the clock is not set
-  it shows "Asleep" in Large Bold and no date or time. The column is
+  it shows "Asleep" in Bold and no date or time. The column is
   centered down the screen, turned too, where Digits Large still fits (the
   tightest, the sleep at 3% turned, is about 450 px of the 480, its ink
   about 18 px from the top and bottom).

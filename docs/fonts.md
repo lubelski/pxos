@@ -31,10 +31,11 @@ system font styles, Standard, Bold, Large and Large Bold, one family the
 "system font", with Memos and Tasks offering the four styles for reading.
 The owner then chose a plain collection instead (2026-12-01): a font a
 reading weight, a bold for the interface, Large and Large Bold no longer
-offered. The fonts are still compiled as those four styles
-([The styles](#the-styles)); the interface keeps Large Bold where it
-used it (Calc's keys, the question mark in alerts, the sleep screen's
-weekday).
+offered. The fonts were still compiled as those four styles, and the
+interface kept Large and Large Bold in a few places, until 2026-12-03.
+Then the owner had those places "reformulated to use standard fonts"
+and Large went: a font is now compiled as its Standard and its Bold
+([The styles](#the-styles)).
 
 ## The collection and the default font
 
@@ -77,8 +78,8 @@ configuration in preferences". So there are four fonts, and
 - **How it works.** In code a font of the collection is a `FontFamily`,
   and `fonts::family()` gives its compiled styles: its Standard is the
   reading font, its Bold the interface's bold. `src/ui/fonts.h` holds
-  the default font's styles in use, `fonts::kStandard`, `kBold`,
-  `kLarge` and `kLargeBold`. Each is a copy of that font's compiled
+  the default font's styles in use, `fonts::kStandard` and `kBold`.
+  Each is a copy of that font's compiled
   style, rewritten in place by `fonts::useFamily()`, so every screen's
   code and every layout table that names a style draws in the default
   font, with no change of its own. The App applies the stored font when
@@ -172,22 +173,29 @@ curve or a diagonal uses the finer grid instead of being a staircase of
 
 ## The styles
 
-Each font is compiled as four styles, Palm's: Standard (its reading
-weight), Bold (the interface's bold), and Large and Large Bold, which only
-the interface's few large texts use ([Where each is used](#where-each-is-used));
-none of the last two is offered for reading. Classic's, below. Thin's
-metrics are the same, with its own pens ([Thin](#thin)).
+Each font is compiled as two styles: Standard (its reading weight) and
+Bold (the interface's bold). Classic's, below. Thin's metrics are the
+same, with its own pens ([Thin](#thin)).
 
 | Style | Line | Baseline from the line's top | Capitals | x-height | Descender | Stems (across x down) |
 |---|---|---|---|---|---|---|
 | Standard | 33 px | 27 | 21 | 15 | 6 | 3 x 3 |
 | Bold | 33 px | 27 | 21 | 15 | 6 | 5 x 3 |
-| Large | 42 px | 33 | 27 | 21 | 8 (in a 9 px descent) | 3 x 3 |
-| Large Bold | 42 px | 33 | 27 | 21 | 8 | 5 x 3 |
+
+Until 2026-12-03 each font also had Palm's **Large** and **Large Bold**
+(a 42 px line, baseline 33, capitals 27, x-height 21; Palm's largeFont,
+a 14 px line, tripled), for Calc's keys, an alert's question mark and the
+sleep screen's date. The owner judged that every place using them "can be
+reformulated to use standard fonts", and they were dropped: those places
+draw in Standard and Bold now ([Where each is used](#where-each-is-used)),
+the question mark is drawn, and big numbers have the display digits. The
+grids (`large.txt`, `large-bold.txt`) went with them. A stored setting or
+state that named a Large style loads as the font's Standard, or its Bold
+where that was the role (Memos' and Tasks' Font: Default, as below; the
+Fonts app's place: Large as Standard, Large Bold as Bold).
 
 - **Standard** is Palm's stdFont tripled: an 11 px line, capitals 7,
-  x-height 5, 1 px stems. **Large** is its largeFont: a 14 px line,
-  capitals 9, x-height 7. Ascenders (b, d, h, k, l) reach the cap height,
+  x-height 5, 1 px stems. Ascenders (b, d, h, k, l) reach the cap height,
   as Palm's did. Accents sit in the six rows above the capitals, inside
   the line.
 - **Bold.** Palm's boldFont at 1x has 2 px stems, double the regular's.
@@ -213,8 +221,7 @@ metrics are the same, with its own pens ([Thin](#thin)).
 ## Classic v2
 
 Classic's Standard and Bold are round 2's Classic v2, since 2026-12-03
-([font-principles.md](font-principles.md#classic)); its Large and Large
-Bold are still round 1's, until the interface stops using Large. The
+([font-principles.md](font-principles.md#classic)). The
 metrics are round 1's, so no screen moves. Letters are 1 px wider inside
 than round 1's, so a line of Standard is about 7% wider, and a line of
 Bold a little narrower than round 1's Bold.
@@ -294,20 +301,18 @@ the font's reputation. No Sony font data or screenshot of it was opened.
 
 Twice Palm at 1.44 panel pixels each is three times Palm here, so Thin's
 metrics are Classic's: a 33 px line, capitals 21, x-height 15 and a 6 px
-descender for Standard and Bold, and 42, 27, 21 and 8 for Large and Large
-Bold. That is also why every screen fits in Thin without a change.
+descender. That is also why every screen fits in Thin without a change.
 
 **The pens.**
 
 | Style | Pen (across x down) | Why |
 |---|---|---|
-| Standard, Large | 2 x 2 | One Clié pixel is 1.44 here. 1 px strokes would be 0.7 of one, too faint to hold up through e-paper's fast refresh; 2 px is the nearest whole width. |
-| Bold, Large Bold | 3 x 2 | Palm's bold doubled the verticals and kept the horizontals; two Clié pixels are 2.9 here. The horizontals stay at the regular 2, as Classic's bold keeps its at 3. |
+| Standard | 2 x 2 | One Clié pixel is 1.44 here. 1 px strokes would be 0.7 of one, too faint to hold up through e-paper's fast refresh; 2 px is the nearest whole width. |
+| Bold | 3 x 2 | Palm's bold doubled the verticals and kept the horizontals; two Clié pixels are 2.9 here. The horizontals stay at the regular 2, as Classic's bold keeps its at 3. |
 
 No stroke is 1 px. **The counters** (the space inside and between
 strokes) are 1.17 times Classic's, so a line of Thin is a little narrower
-than Classic's (about 5% in Standard and Large, about 12% in the bold
-styles) instead of a third narrower, as thinner stems alone would make
+than Classic's (about 5% in Standard, about 12% in Bold) instead of a third narrower, as thinner stems alone would make
 it; spacing after each glyph is Classic's 3 px. The dot of an i, a period
 and the like is 2 x 2 in the regular styles and 3 x 3 in the bold.
 
@@ -320,14 +325,12 @@ stroked blob; the ordinal ª in Standard and Bold has an open bowl and
 apart instead of 1, so they do not read as a bar. The % sign and the
 superscript figures were left as drawn. Two skeletons, the up and down arrows and the currency sign, were
 kept inside their columns for the thin pen; Classic's grids are unchanged
-by it. That was round 1; Thin's Standard and Bold are now Thin v2 (below),
-and only its Large and Large Bold are still drawn from the skeletons.
+by it. That was round 1; Thin's Standard and Bold are now Thin v2 (below).
 
 ### Thin v2
 
 Thin's Standard and Bold are round 2's Thin v2, since 2026-12-03
-([font-principles.md](font-principles.md#thin)); Large and Large Bold are
-still round 1's. The draft kept round 1's counters, already as open as
+([font-principles.md](font-principles.md#thin)). The draft kept round 1's counters, already as open as
 Classic v2's, and redrew the glyphs with diagonals and the cap-height
 bowls, so a line of Thin sets as wide as before and no screen moves.
 
@@ -374,7 +377,6 @@ more in some sentences (about 10% in "Press the power button to wake.").
 |---|---|---|---|---|---|---|
 | Standard | 33 px | 27 | 21 | 16 | 6 | 3 x 3 |
 | Bold | 33 px | 27 | 21 | 16 | 6 | 5 x 3 |
-| Large, Large Bold | Classic's ([The styles](#the-styles)) | | | | | |
 
 **The kit** (principle 8). One 3 px pen both ways; one small round on
 the outside of each turn, 3 px off its first row and 1 px off the next
@@ -404,11 +406,9 @@ The `a` is two-storey, its roof 2 px shorter than its bowl (the owner's,
   the `a`'s roof (kept 2 px shorter than the bowl), Æ, the curly quotes
   in pairs, and the figures, all set to one width, the widest's. Bold's
   accents are the same rule applied to the kit's parts.
-- **Large and Large Bold are Classic's**, a stand-in (`fonts.cpp`): no
-  Large is drawn for Block, since dropping Large from the interface is
-  later work. With Block the default font, Calc's keys, the question mark
-  in alerts and the sleep screen's weekday draw in Classic's Large Bold,
-  and the Fonts app's Large and Large Bold for Block show Classic's.
+- **No Large styles.** When Block joined, its Large and Large Bold were
+  Classic's, a stand-in until the interface stopped using Large; Large was
+  dropped from every font the same day ([The styles](#the-styles)).
 - **Departures.** Q's tail ends on the baseline (the draft's dipped a row
   below it); Ø and ø's 1:2 slash leaves 1 px wedge tips where it meets
   the ring; the fractions set their figures side by side with a 1:3 slash
@@ -432,9 +432,7 @@ settings record stores the font as a byte (2), so it is unchanged.
 Compact is "2 px wide, about 2/3 the scale of Classic" (the owner,
 2026-12-01, [font-principles.md](font-principles.md#compact)): small and
 chunky like Classic, refined on its own grid, not a literal scale-down.
-Its Standard and Bold are round 2's Compact v2, since 2026-12-02; its
-Large and Large Bold are still round 1's (below), until the interface
-stops using Large.
+Its Standard and Bold are round 2's Compact v2, since 2026-12-02.
 
 **The metrics** are Palm's doubled, the density Palm OS 5 drew at: two
 thirds of Classic's Palm tripled.
@@ -443,8 +441,6 @@ thirds of Classic's Palm tripled.
 |---|---|---|---|---|---|---|
 | Standard | 22 px | 18 | 14 | 10 | 4 | 2 x 2 |
 | Bold | 22 px | 18 | 14 | 10 | 4 | 3 x 2 |
-| Large (round 1) | 38 px | 30 | 20 | 14 | 8 | 2 x 2 |
-| Large Bold (round 1) | 38 px | 30 | 20 | 14 | 8 | 4 x 2 |
 
 - A line of Compact Standard is about a third narrower than Classic's.
 - The ascent leaves 4 rows over the capitals for their accents.
@@ -481,8 +477,8 @@ rows (K, k, Z, z, 2, the arrows' heads, ×). Dots are 2 x 2. No overshoot.
 accented letters and the Bold, and never overwrites a glyph already in a
 grid; the grids in `fonts/compact/` are the source.
 
-**Round 1** (Large and Large Bold, and Standard and Bold until
-2026-12-02) is after the fonts of HandEra's 330, a Palm OS handheld of
+**Round 1** (Standard and Bold until 2026-12-02, and Large and Large
+Bold until they were dropped on 2026-12-03) was after the fonts of HandEra's 330, a Palm OS handheld of
 2001 known for its higher-resolution screen and its choice of fonts,
 drawn fresh here. The owner remembers them as "medium chunky but still
 thin and small variants available". The 330's screen was 240 x 320
@@ -491,9 +487,8 @@ Palm's, Wikipedia's HandEra article; 2.2 x 2.9 in, a review at
 the-gadgeteer.com, 2001), so one HandEra pixel is about two of this
 panel's, and round 1 is drawn on a grid of 2 x 2 blocks, each block one
 of the 330's pixels: every stem, every edge, the line and the ascent
-fall on a block's edge, and the host tests check that every block of
-Large and Large Bold is all ink or all paper. Its bold styles are the
-regular widened by a block to the right, so verticals are two blocks
+fall on a block's edge. Its bold styles were the
+regular widened by a block to the right, so verticals were two blocks
 (4 px). Its glyphs were drawn by hand, block by block
 (`tools/fonts/compact_hand.py`), the rest from the skeletons stroked on
 the block grid.
@@ -517,7 +512,9 @@ date's. "am" and "pm" beside the time are in Bold.
 |---|---|
 | Title tab, dialog and alert titles, menu bar titles, the title row's picker and value, form labels ("Font:"), Tasks' headings, Preferences' index headings | The default font's Bold |
 | Menu and popup items, picker values, command buttons, alert text, the keyboard's keys, Preferences' index names, Clock's date, Timer's captions, the build id, the device bar's time ("12:59" in Bold is wider than an 80 px slot) | The default font's Standard |
-| Calc's keys, the question mark in alerts, the sleep screen's weekday | The default font's Large Bold (Bold on a key too narrow) |
+| Calc's keys and its pending operation, Sync's button, the sleep screen's weekday and "Asleep" | The default font's Bold (Large Bold until 2026-12-03) |
+| The sleep screen's month | The default font's Standard (Large until 2026-12-03) |
+| An alert's question mark or exclamation mark | Drawn, 6 px strokes in a circle, the same in every font (`chrome::alertMark`) |
 | A memo's text, Memos' list, Tasks' list and a task's note | Memos' or Tasks' Font, Standard; its list numbers and priorities in that font's Bold |
 | The launcher's labels | The launcher's Font (Display Options, Compact at first), Standard |
 | Big numbers | Digits Large or Digits Medium (above) |
@@ -534,8 +531,8 @@ Inter; stored settings that named them still load
 
 ## The source: grids in `fonts/`
 
-A folder a set: `fonts/classic/`, `fonts/thin/` and `fonts/compact/` each hold a family's
-four styles, `standard.txt`, `bold.txt`, `large.txt` and `large-bold.txt`,
+A folder a set: `fonts/classic/`, `fonts/thin/`, `fonts/compact/` and `fonts/block/` each hold a
+family's two styles, `standard.txt` and `bold.txt`,
 and `fonts/digits/` the display digits, `digits-medium.txt` and
 `digits-large.txt`. Each file is a font's glyph grids. A header gives the
 metrics, then each glyph is a block:
@@ -603,8 +600,9 @@ tone, in Mono and in Gray4 alike.
 **How the first draft was drawn.** `tools/fonts/draw_glyphs.py` drew every
 grid. Each glyph is a skeleton of stroke centre lines, set out against a
 style's metrics, with corners rounded on the 3x grid, and stroked with the
-style's pen; the same skeleton makes all four styles of Classic and Thin
-and both digit sizes. For Compact it draws on the block grid (`grid=2`),
+style's pen; the same skeleton made all four of Palm's styles of Classic
+and Thin (two of them dropped since, the other two redrawn in round 2) and
+both digit sizes, which are all it writes now. For Compact it draws on the block grid (`grid=2`),
 from the hand-drawn blocks in `tools/fonts/compact_hand.py` where they
 exist and the skeletons where not. It is an authoring aid, not part of the build: the grids
 are the source. It never overwrites a glyph already in a file unless told
@@ -723,9 +721,9 @@ Compact v2's bitmaps are 2,801 bytes (Standard) and 3,198 (Bold), with
 215 glyphs each, on 2026-12-02. Classic v2's are 6,501 (Standard) and
 7,634 (Bold), against round 1's 6,060 and 7,901, on 2026-12-03; the app
 was then 1,727,910 bytes. Block's are 6,697 (Standard) and 8,402 (Bold),
-and with their glyph tables and font records it takes 22,035 bytes (its
-Large styles are Classic's, so nothing more); the app was then 1,741,994
-bytes, with the Block draft's grid gone from the drafts, on 2026-12-03.
+and with their glyph tables and font records it takes 22,035 bytes; the
+app was then 1,741,994 bytes, with the Block draft's grid gone from the
+drafts, on 2026-12-03. Dropping Large and Large Bold (the same day) took the app to 1,671,766 bytes, 70,228 fewer, and its static RAM to 71,684, 56 bytes less.
 
 The drafts and the test card's glyphs are 19,827 bytes of it (their
 symbols in `ui::fonts::drafts`), Nouveau's 128 pairs 768 of those. The
@@ -735,6 +733,7 @@ RAM are the Fonts app's copy of a font with its pairs left out, for
 
 The 4 KB of RAM the third step saved is the table the 4-bit text drawing
 kept, a tone for each of 16 coverage levels over each of 256 tones. The
-88 bytes of RAM the families add are the four styles in use, copies of the
-chosen family's fonts (20 bytes each), and the family's byte. The app
+88 bytes of RAM the families added were the four styles in use, copies of
+the chosen family's fonts (20 bytes each), and the family's byte; with
+Large gone, two styles are in use. The app
 slot is 2,097,152 bytes, so a family of this size is about 2% of it.

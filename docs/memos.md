@@ -429,7 +429,8 @@ format any more.
 
 - **Fonts.** The design drew Inter; every text is now one of the Palm-like
   pixel fonts (docs/fonts.md): Memos' Font for memo text, the default
-  font for the keys, and its Large Bold for the alert's question mark.
+  font for the keys, and a drawn mark for the alert's question mark
+  (`chrome::alertMark`; Large Bold until 2026-12-03).
 - **The keys' look.** The design draws each key as its own framed,
   rounded key. The owner found that busy, so the keys are one grid with
   single gray dividers, dotted in Mono (2026-11-29).
