@@ -67,9 +67,10 @@ constexpr int kMemoSortCount = 3;
 enum MemosPref : int { kMemosPrefFont = 0, kMemosPrefSortBy = 1 };
 extern const AppPrefsSpec kMemosPrefs;
 // The words an older settings.txt may hold for Font, each loading as
-// Default: "Small", "Medium" (version 1), "Standard", "Bold", "Large" and
-// "Large Bold" (version 2).
-constexpr int kOldFontWordCount = 6;
+// System: "Small", "Medium" (version 1), "Standard", "Bold", "Large" and
+// "Large Bold" (version 2), and "Default", System's name until round 2 of
+// the layout that follows the font.
+constexpr int kOldFontWordCount = 7;
 extern const AppPrefAlias kOldFontWords[kOldFontWordCount];
 // Brings a version 1 or 2 record of Memos' or Tasks' preferences to
 // version 3: its Font (the first value), a size or a style, to Default.

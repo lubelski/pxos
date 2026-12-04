@@ -5990,7 +5990,7 @@ void test_app_prefs() {
   AppPrefs p(kTwoApps, 3);
   CHECK(p.apps() == 3 && p.find("memos") == 0 && p.find("todo") == 1 && p.find("nothing") == -1);
   // The defaults.
-  CHECK(p.get(0, kMemosPrefFont) == fonts::kAppFontDefault);
+  CHECK(p.get(0, kMemosPrefFont) == fonts::kAppFontSystem);
   CHECK(p.get(0, kMemosPrefSortBy) == static_cast<uint32_t>(MemoSort::Created));
   CHECK(p.get(1, 0) == 1 && p.get(1, 1) == 0 && p.get(2, 0) == 0);
   CHECK(appPrefsKey(kMemosPrefs) == "ap-memos" && appPrefsKey(kTodoPrefs) == "ap-todo" &&
@@ -6060,7 +6060,7 @@ void test_app_prefs() {
       const std::vector<uint8_t> older = record({old, 2}, version);
       q.set(0, kMemosPrefFont, 3);
       CHECK(q.decode(0, older.data(), older.size()) == AppPrefsLoad::Loaded);
-      CHECK(q.get(0, kMemosPrefFont) == fonts::kAppFontDefault && q.get(0, kMemosPrefSortBy) == 2);
+      CHECK(q.get(0, kMemosPrefFont) == fonts::kAppFontSystem && q.get(0, kMemosPrefSortBy) == 2);
     }
   }
   // A version 1 record of To Do's, which has no upgrade, is a version it
@@ -6082,15 +6082,16 @@ void test_app_prefs() {
                            "todo-record: 5\nmemos-font: Huge\nmemos-other: Small\n";
   CHECK(applyAppPrefsText(file.data(), file.size(), back));
   CHECK(back.get(0, kMemosPrefFont) == 2 && back.get(0, kMemosPrefSortBy) == 1);
-  // An older settings.txt's Font words, sizes and styles, are Default.
-  for (const char* word : {"Small", "Medium", "Standard", "Bold", "Large", "Large Bold"}) {
+  // An older settings.txt's Font words, sizes and styles, are System, and
+  // so is "Default", System's name before it.
+  for (const char* word : {"Small", "Medium", "Standard", "Bold", "Large", "Large Bold", "Default"}) {
     AppPrefs old(kTwoApps, 3);
     old.set(0, kMemosPrefFont, 3);
     // Such a file has the first line from before the rename to PxOS.
     const std::string f = std::string(kOldSettingsFirstLine) + "\nmemos-font: " + word + "\n";
     CHECK(applyAppPrefsText(f.data(), f.size(), old) && old.get(0, kMemosPrefFont) == 0);
   }
-  // Each font of the collection, and Default, by name.
+  // Each font of the collection, and System, by name.
   for (int i = 0; i < fonts::kAppFontChoiceCount; ++i) {
     AppPrefs now(kTwoApps, 3);
     now.set(0, kMemosPrefFont, i == 0 ? 1 : 0);
@@ -6322,11 +6323,11 @@ void test_launcher_display_options() {
   CHECK(logged("ui: popup open kind=app_pref control=0"));
   renderBoth(r.app, r.t, "launcher-display-options-font-popup");
   CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 3, 0, 5)) == Refresh::Fast);
-  CHECK(logged("ui: popup choose=\"Default\""));
+  CHECK(logged("ui: popup choose=\"System\""));
   renderBoth(r.app, r.t, "launcher-display-options-default");
   logLines.clear();
   CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
-  CHECK(logged("ui: app prefs app=launcher font=Default spacing=Normal why=ok"));
+  CHECK(logged("ui: app prefs app=launcher font=System spacing=Normal why=ok"));
   CHECK(r.at("screen=launcher page=1/1 overlay=none"));
   CHECK(r.app.takeAppPrefsChanged() == 1u << lp);
   // The labels and the title row in the default font, laid out for its
@@ -6376,7 +6377,7 @@ void test_launcher_display_options() {
   CHECK(plainScreen.px == backScreen.px);
   // A record saved with Default keeps it: the labels follow the default
   // font, not Compact.
-  p.set(lp, kLauncherPrefFont, fonts::kAppFontDefault);
+  p.set(lp, kLauncherPrefFont, fonts::kAppFontSystem);
   r.app.setAppPrefs(p);
   Screen keptScreen;
   Surface kept = keptScreen.surface(RenderMode::Mono);
@@ -6477,7 +6478,7 @@ void render_memo_families() {
       TestStore store;
       MemoRig r(set, &store, nullptr);
       CHECK(fonts::familyInUse() == set.fontFamily);
-      setMemoFont(r, asOwn ? static_cast<uint32_t>(k + 1) : fonts::kAppFontDefault);
+      setMemoFont(r, asOwn ? static_cast<uint32_t>(k + 1) : fonts::kAppFontSystem);
       r.openMemos();
       r.tap(200, listRowY(2, static_cast<FontFamily>(k)));
       CHECK(r.at("screen=memo:3/9"));

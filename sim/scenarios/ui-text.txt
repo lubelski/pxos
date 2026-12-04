@@ -58,11 +58,11 @@
 0:WAIT:^ui: shown .*overlay=popup .*n=15 
 0:SHOT:launcher-display-options-font-popup.png
 200:TAP:300,315
-0:WAIT:^ui: popup choose="Default"
+0:WAIT:^ui: popup choose="System"
 0:WAIT:^ui: shown .*overlay=app_prefs .*n=16 
 0:SHOT:launcher-display-options-default.png
 200:TAP:110,660
-0:WAIT:^ui: app prefs app=launcher font=Default spacing=Normal why=ok
+0:WAIT:^ui: app prefs app=launcher font=System spacing=Normal why=ok
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none .*n=17 
 0:WAIT:^ui: app prefs saved app=launcher key=ap-launcher bytes=12 ok=1
 0:SHOT:launcher-default.png

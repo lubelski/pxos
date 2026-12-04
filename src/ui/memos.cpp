@@ -105,11 +105,11 @@ MemoBook::MemoBook(store::Collection* memos, RecordStore* legacy, store::LogFn l
     : own_("memos", nullptr), memos_(memos ? memos : &own_), legacy_(legacy), log_(log) {}
 
 const AppPrefAlias kOldFontWords[kOldFontWordCount] = {
-    {"Small", 0}, {"Medium", 0}, {"Standard", 0}, {"Bold", 0}, {"Large", 0}, {"Large Bold", 0}};
+    {"Small", 0}, {"Medium", 0}, {"Standard", 0}, {"Bold", 0}, {"Large", 0}, {"Large Bold", 0}, {"Default", 0}};
 
 bool upgradeFontPref(uint8_t fromVersion, uint32_t* values, int count) {
   if ((fromVersion != 1 && fromVersion != 2) || count < 1) return false;
-  values[0] = fonts::kAppFontDefault;
+  values[0] = fonts::kAppFontSystem;
   return true;
 }
 
@@ -117,7 +117,7 @@ namespace {
 
 constexpr const char* kMemoSortNames[kMemoSortCount] = {"Created", "Title", "Last edited"};
 constexpr AppPref kMemosPrefList[] = {
-    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontDefault, kOldFontWords,
+    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontSystem, kOldFontWords,
      kOldFontWordCount},
     {"sort-by", "Sort by:", kMemoSortNames, kMemoSortCount, static_cast<uint8_t>(MemoSort::Created)},
 };

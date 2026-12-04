@@ -13,7 +13,7 @@ People choose a font, never a style. Each font has one reading weight
 and a bold the interface uses for titles, labels and headings; the bold
 is not offered for reading. The **default font**, chosen in
 Preferences > Text, is the one the interface draws in. Memos, Tasks and
-the launcher's labels each have a Font of their own, Default or a font
+the launcher's labels each have a Font of their own, System or a font
 of the collection ([Each app's font](#each-apps-font)).
 
 The second round of these fonts starts from [font-principles.md](font-principles.md).
@@ -63,7 +63,7 @@ configuration in preferences". So there are four fonts, and
 - **The change is at once.** Choosing a font in the popup redraws the
   Text panel and every screen after it in that font; the popup closes
   with the usual fast refresh. Default on the Text panel brings back
-  Classic. An app whose Font is Default follows it.
+  Classic. An app whose Font is System follows it.
 - **Stored.** The default font is a byte of the settings record (format
   8, see [launcher.md](launcher.md#saved-settings-from-v01)) and a
   `default-font: Classic` line in a snapshot's settings.txt. Until
@@ -124,9 +124,12 @@ configuration in preferences". So there are four fonts, and
 ## Each app's font
 
 An app that shows text to read has a **Font** of its own in its own
-options, as Palm's Memo Pad had: **Default**, the first choice, then
-each font of the collection, Classic, Thin, Compact and Block. Default follows
-the default font, and choosing it is how an app's font is set back.
+options, as Palm's Memo Pad had: **System**, the first choice, then
+each font of the collection, Classic, Thin, Compact and Block. System follows
+the default font, and choosing it is how an app's font is set back. The
+owner, 2026-12-04: "we should make one of the options 'system' which
+means just take the systems default." Until then System was named
+Default.
 
 | App | Where | What it sets |
 |---|---|---|
@@ -141,18 +144,19 @@ the default font, and choosing it is how an app's font is set back.
   default font. Until 2026-12-04 every font kept the layout Standard had
   (52 px between a memo's lines, 62 px list rows) and the title row was
   the default font's.
-- **The picker shows each in itself:** Default in the default font, each
+- **The picker shows each in itself:** System in the default font, each
   font in that font, as the Default font picker does.
 - **Stored** as each app's preferences ([launcher.md](launcher.md#app-preferences)):
-  the choice's place, 0 for Default, then 1, 2, 3 and 4 for Classic, Thin,
-  Compact and Block, and `memos-font: Compact`, `tasks-font: Default` and
+  the choice's place, 0 for System, then 1, 2, 3 and 4 for Classic, Thin,
+  Compact and Block, and `memos-font: Compact`, `tasks-font: System` and
   `launcher-font: Compact` lines in a snapshot's settings.txt.
-- **Older choices load as Default.** Memos' and Tasks' records are
+- **Older choices load as System.** Memos' and Tasks' records are
   version 3. Version 2 (2026-12-01) stored Palm's four styles, Standard,
   Bold, Large and Large Bold; version 1 (until 2026-12-01) Small, Medium
   or Large, three sizes of Inter. A record of either loads its Font as
-  Default and keeps its other preferences, and a settings.txt naming any
-  of those words does the same (`upgradeFontPref()` and `kOldFontWords`
+  System and keeps its other preferences, and a settings.txt naming any
+  of those words, or "Default", System's name before 2026-12-04, does the
+  same (`upgradeFontPref()` and `kOldFontWords`
   in `src/ui/memos.cpp`). The record is the same size; only its version
   byte and the Font value's meaning changed.
 

@@ -49,13 +49,14 @@ const char* shownFamilyName(int i);  // "Classic", ..., "Nouveau (draft)"
 const char* const* shownFamilyNames();
 inline bool isDraftFamily(int i) { return i >= kFontFamilyCount; }
 
-// An app's Font choice (app_prefs.h): "Default", then each font of the
-// collection in FontFamily's order. Choice 0 follows the default font;
+// An app's Font choice (app_prefs.h): "System", then each font of the
+// collection in FontFamily's order. Choice 0, System, follows the default
+// font (its name was "Default", which settings.txt still loads as System);
 // choice k is FontFamily k - 1. Stored, so a new font goes at the end.
 constexpr int kAppFontChoiceCount = kFontFamilyCount + 1;
-constexpr uint32_t kAppFontDefault = 0;
+constexpr uint32_t kAppFontSystem = 0;
 extern const char* const kAppFontChoices[kAppFontChoiceCount];
-// The font an app's Font choice draws in, `defaultFont` for Default (or a
+// The font an app's Font choice draws in, `defaultFont` for System (or a
 // choice out of range).
 FontFamily appFont(uint32_t choice, FontFamily defaultFont);
 
