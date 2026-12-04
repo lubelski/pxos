@@ -3969,8 +3969,7 @@ void App::drawMemoView(Surface& s) const {
 
 void App::drawConfirm(Surface& s, const char* title, const char* question, const char* action) const {
   chrome::dialogFrame(s, kConfirm, title);
-  s.strokeEllipse(32, 318, 64, 64, 4, kBlack);
-  s.textCentered(fonts::kLargeBold, 32, 64, 328, "?", kBlack);
+  chrome::alertMark(s, 32, 318, 64, true);
   const std::string msg = question;
   std::vector<TextLine> lines;
   wrapText(fonts::kStandard, msg, 330, lines);
@@ -4189,13 +4188,13 @@ void App::drawSleep(Surface& s) const {
     std::snprintf(day, sizeof(day), "%d", t.day);
     std::snprintf(month, sizeof(month), "%s %d", kMonths[t.month - 1], t.year);
     formatTime(t, time, sizeof(time));
-    lines.push_back({&fonts::kLargeBold, kWeekdays[weekday], 0});
+    lines.push_back({&fonts::kBold, kWeekdays[weekday], 0});
     lines.push_back({&fonts::kDigitsLarge, day, 12, true});
-    lines.push_back({&fonts::kLarge, month, 16});
+    lines.push_back({&fonts::kStandard, month, 16});
     lines.push_back({&fonts::kStandard, std::string("Asleep since ") + time, infoGap});
   } else {
     // No date to show: the clock was not set.
-    lines.push_back({&fonts::kLargeBold, "Asleep", 0});
+    lines.push_back({&fonts::kBold, "Asleep", 0});
   }
   const int firstInfo = sleepClockKnown_ ? lineGap : infoGap;
   if (sleepLowBattery_) {
@@ -4594,8 +4593,7 @@ void App::drawBusy(Surface& s) const {
 void App::drawQuestion(Surface& s, const char* title, const std::string& question, const char* action,
                        const char* checkbox, bool checked) const {
   chrome::dialogFrame(s, kQuestion, title);
-  s.strokeEllipse(32, kQuestion.y + 88, 64, 64, 4, kBlack);
-  s.textCentered(fonts::kLargeBold, 32, 64, kQuestion.y + 98, "?", kBlack);
+  chrome::alertMark(s, 32, kQuestion.y + 88, 64, true);
   std::vector<TextLine> lines;
   wrapText(fonts::kStandard, question, 330, lines);
   for (size_t i = 0; i < lines.size() && i < 5; ++i) {

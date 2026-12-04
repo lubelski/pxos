@@ -347,7 +347,7 @@ void App::drawSync(Surface& s) const {
   // runs, at the same size so nothing moves.
   s.fillRoundRect(b.x, b.y, b.w, b.h, Corners::all(16), kWhite);
   s.strokeRoundRect(b.x, b.y, b.w, b.h, Corners::all(16), 3, kBlack);
-  const Font& big = fonts::kLargeBold;
+  const Font& big = fonts::kBold;
   const float cx = b.x + b.w / 2.0f, iconY = b.y + b.h * 0.33f;
   const float r = std::min(b.h * 0.2f, 28.0f);
   if (syncRunning_) {

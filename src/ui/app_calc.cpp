@@ -212,11 +212,11 @@ void App::drawCalc(Surface& s) const {
   const int signW = 44;  // the left part, kept for the marks
   const int room = d.w - 20 - signW;
   const Font* f = &fonts::kDigitsMedium;
-  if (Surface::textWidth(*f, text.c_str()) > room) f = &fonts::kLargeBold;
+  if (Surface::textWidth(*f, text.c_str()) > room) f = &fonts::kBold;
   s.textRight(*f, d.right() - 18, d.y + (d.h - f->lineHeight) / 2, text.c_str(), kBlack);
   if (calc_.memory() != 0) s.text(fonts::kBold, d.x + 14, d.y + 6, "M", kBlack);
   if (calc_.pending() != CalcOp::None) {
-    const Font& kf = fonts::kLargeBold;
+    const Font& kf = fonts::kBold;
     s.text(kf, d.x + 12, d.bottom() - kf.lineHeight - 2, calcOpSign(calc_.pending()), kBlack);
   }
   // The keys: outlined, = filled as the main key.
@@ -230,10 +230,7 @@ void App::drawCalc(Surface& s) const {
       } else {
         s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), 3, kBlack);
       }
-      // MC, CE, +/− on a narrow key (six across beside the keyboard's
-      // strip) in the smaller cut.
-      const Font& kf = Surface::textWidth(fonts::kLargeBold, keyLabel(k)) <= r.w - 16 ? fonts::kLargeBold
-                                                                                     : fonts::kBold;
+      const Font& kf = fonts::kBold;
       s.textCentered(kf, r.x, r.w, r.y + (r.h - kf.lineHeight) / 2, keyLabel(k), main ? kWhite : kBlack);
     }
 }

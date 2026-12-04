@@ -116,6 +116,9 @@ void chevronDown(Surface& s, float x, float y);  // 16 x 9
 
 // A dialog: rounded frame with a black title band.
 void dialogFrame(Surface& s, const Rect& r, const char* title);
+// An alert's mark in a circle `d` px across at (x, y): a question mark, or an
+// exclamation mark, drawn in 6 px strokes, the same in every font.
+void alertMark(Surface& s, int x, int y, int d, bool question);
 
 // --- Menus and popups -------------------------------------------------------
 
