@@ -268,6 +268,9 @@ App::SyncLayout App::syncLayout() const {
     l.statusW = kLeftW - 32;
     l.statusTop = 302;
     l.statusLineH = 30;
+    // A fourth line in the room Wi-Fi… takes when it is shown: a wider font
+    // (Block) needs it for the longer sentences.
+    l.statusLines = 4;
     l.listX = kLeftW + 8;
     l.logTextX = 72;
     l.listW = a.w - kLeftW - 24;
@@ -364,8 +367,11 @@ void App::drawSync(Surface& s) const {
   chrome::valueRow(s, l.labelRight, l.rowTop[2], "Memos:",
                    syncLast_.when ? countsText(syncLast_.sent, syncLast_.received).c_str() : "None yet");
 
-  // The sentence: three lines kept whatever it says.
-  std::vector<std::string> lines = wrapLines(fonts::kStandard, syncStatusText(), l.statusW, 3);
+  // The sentence: three lines kept whatever it says (four turned, when
+  // Wi-Fi… is not shown under it).
+  const bool wifiShown = !syncRunning_ && syncOutcomeNeedsWifi(syncEnd_.outcome);
+  std::vector<std::string> lines =
+      wrapLines(fonts::kStandard, syncStatusText(), l.statusW, wifiShown ? 3 : l.statusLines);
   for (size_t i = 0; i < lines.size(); ++i)
     s.text(fonts::kStandard, l.statusX, l.statusTop + static_cast<int>(i) * l.statusLineH, lines[i].c_str(), kBlack);
   if (!syncRunning_ && syncOutcomeNeedsWifi(syncEnd_.outcome)) chrome::commandButton(s, l.wifi, "Wi-Fi…", false);

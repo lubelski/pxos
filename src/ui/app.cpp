@@ -4224,7 +4224,15 @@ void App::drawSleep(Surface& s) const {
       lines.push_back({&fonts::kStandard, line, above});
     }
     lines.push_back({nullptr, "", ruleGap, false, true});
-    lines.push_back({&fonts::kStandard, "Press the power button to wake.", ruleGap});
+    // In one line where it fits with 12 px to spare each side, as in
+    // Classic; in a wider font (Block), in two.
+    const char* wake = "Press the power button to wake.";
+    if (Surface::textWidth(fonts::kStandard, wake) <= kScreenW - 24) {
+      lines.push_back({&fonts::kStandard, wake, ruleGap});
+    } else {
+      lines.push_back({&fonts::kStandard, "Press the power button", ruleGap});
+      lines.push_back({&fonts::kStandard, "to wake.", lineGap});
+    }
   }
   // The day's figures stand 87 px tall in a 145 px line; it is spaced by
   // its ink.

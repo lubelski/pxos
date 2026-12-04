@@ -1225,6 +1225,7 @@ class App {
     int labelRight = 0;    // Mac:, Last sync:, Memos:
     int rowTop[3] = {};
     int statusX = 0, statusW = 0, statusTop = 0, statusLineH = 32;
+    int statusLines = 3;   // turned, 4 where the Wi-Fi… button is not shown
     int listX = 0, listW = 0, headingTop = 0, ruleY = 0, listTop = 0;
     int logTextX = 112;    // a log line's words, after its time
     int stepH = 30, choiceH = 48;
