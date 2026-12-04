@@ -13,13 +13,14 @@ namespace ui {
 
 namespace {
 
-// Launcher grid: cells 131 px tall under the title row, as many rows as
-// fit above the area's bottom or the keyboard: upright 4 across of 114 px,
-// 5 rows (3 above the keyboard); turned 6 across of 115 px, 3 rows
-// (design page "Rotation", row 2).
-constexpr int kCellW = 114, kCellH = 131;
+// Launcher grid: cells under the title row, as many rows as fit above the
+// area's bottom or the keyboard: upright 4 across of 114 px, 5 rows (3
+// above the keyboard); turned 6 across of 115 px, 3 rows (design page
+// "Rotation", row 2). A cell is its icon's 98 px band and a line of its
+// label in the launcher's Font: 131 px at Classic's line, 120 at Compact's.
+constexpr int kCellW = 114, kCellIconH = 98;
 constexpr int kTurnedCols = 6, kTurnedCellW = 115;
-constexpr int kGridTop = chrome::kTitleH;
+int launcherCellH(const LineLayout& l) { return kCellIconH + l.line; }
 
 // Memos list: rows as many as fit above the New button, their height set
 // by Memos' Font (MemoType): at Medium 62 px, 9 upright, 5 turned or above
@@ -762,6 +763,8 @@ LineLayout App::layout() const {
     case Screen::Prefs:
     case Screen::Snapshots:
       return fonts::lineLayout(settings_.fontFamily);
+    case Screen::Launcher:
+      return fonts::lineLayout(launcherFont());
     default:
       return kClassicLayout;
   }
@@ -778,6 +781,8 @@ chrome::TitleRow App::titleRow() const {
     case Screen::Prefs:
     case Screen::Snapshots:
       return chrome::titleRow(layout(), nullptr);
+    case Screen::Launcher:
+      return chrome::titleRow(layout(), fonts::family(launcherFont()).bold);
     default:
       return {};
   }
@@ -1167,7 +1172,8 @@ int App::launcherCols() const { return area().w >= kTurnedCols * kTurnedCellW ? 
 int App::launcherCellW() const { return launcherCols() == kTurnedCols ? kTurnedCellW : kCellW; }
 
 int App::launcherPerPage() const {
-  return launcherCols() * std::max(1, (contentBottom() - kGridTop) / kCellH);
+  const LineLayout l = fonts::lineLayout(launcherFont());
+  return launcherCols() * std::max(1, (contentBottom() - l.titleH()) / launcherCellH(l));
 }
 
 int App::buttonsTop() const {
@@ -2244,8 +2250,10 @@ Refresh App::tapScreen(int x, int y) {
 Refresh App::tapLauncher(int x, int y) {
   const int cols = launcherCols(), cellW = launcherCellW();
   const int rows = launcherPerPage() / cols;
-  if (x < 0 || x >= cols * cellW || y < kGridTop || y >= kGridTop + rows * kCellH) return Refresh::None;
-  const int cell = launcherPage_ * launcherPerPage() + (y - kGridTop) / kCellH * cols + x / cellW;
+  const LineLayout l = layout();
+  const int gridTop = l.titleH(), cellH = launcherCellH(l);
+  if (x < 0 || x >= cols * cellW || y < gridTop || y >= gridTop + rows * cellH) return Refresh::None;
+  const int cell = launcherPage_ * launcherPerPage() + (y - gridTop) / cellH * cols + x / cellW;
   const std::vector<int> shown = launcherShown();
   if (cell >= static_cast<int>(shown.size())) return Refresh::None;
   // The cell on screen, which afterRefresh() opens.
@@ -2798,10 +2806,11 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     // The build id 14 px after the battery (or its charging bolt), centered
     // on the band's middle (y 28 in Classic's row), cut with an ellipsis to
     // end 12 px before the category picker.
+    // In the launcher's Font, as the rest of its title row.
+    const Font& f = *fonts::family(launcherFont()).standard;
     const int left = batteryRight + 14;
     const int room = chrome::titlePickerRect(titlePickerValue().c_str(), sz, row).x - 12 - left;
-    s.text(fonts::kStandard, left, row.mid - fonts::kStandard.lineHeight / 2,
-           titleLine(fonts::kStandard, buildId_, room).c_str(), kBlack);
+    s.text(f, left, row.mid - f.lineHeight / 2, titleLine(f, buildId_, room).c_str(), kBlack);
   }
   if (screen_ == Screen::Prefs) {
     // A panel's name at the right of the title row, where a picker's value
@@ -2850,10 +2859,12 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
     const int cell = launcherPage_ * perPage + i;
     if (cell >= static_cast<int>(shown.size())) break;
     const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(cell)])];
-    const int cx = (i % cols) * cellW, cy = kGridTop + (i / cols) * kCellH;
+    const LineLayout l = layout();
+    const int cellH = launcherCellH(l);
+    const int cx = (i % cols) * cellW, cy = l.titleH() + (i / cols) * cellH;
     drawLauncherCell(s, a.id, cx, cy, *fonts::family(launcherFont()).standard, labelTracking(launcherSpacing()), cellW,
                      a.name);
-    if (cell == pressedCell_) s.invertRoundRect(cx + 4 + (cellW - kCellW) / 2.0f, cy + 8, 106, 127, 8);
+    if (cell == pressedCell_) s.invertRoundRect(cx + 4 + (cellW - kCellW) / 2.0f, cy + 8, 106, cellH - 4, 8);
   }
 }
 
