@@ -5281,31 +5281,36 @@ void test_sleep_screens() {
       shoot(r, r.t, "clock-not-set");
     }
   }
-  // The date is the large element: the day in Digits Large, the time it
-  // fell asleep in a line of Standard ("Asleep since 9:41 am").
-  {
-    Rig r;
-    r.app.sleep(r.t, 87);
-    Screen sc;
-    Surface f = sc.surface(RenderMode::Mono);
-    r.app.draw(f, r.t);
-    // The tallest run of white in one column is in a figure of the day:
-    // far taller than any line of text, and no taller than the figures.
-    int tallest = 0;
-    for (int x = 0; x < kScreenW; ++x) {
-      int run = 0;
-      for (int y = 0; y < kScreenH; ++y) {
-        run = f.at(x, y) == kWhite ? run + 1 : 0;
-        tallest = std::max(tallest, run);
+  // The sleep screen's fonts are fixed: the date in Classic, the rest in
+  // Compact, so it draws the same whatever the default font is (the
+  // owner, 2026-12-03). Each variant, upright and turned, in every family.
+  for (Orientation o : {Orientation::Upright, Orientation::RightEdgeUp}) {
+    for (int variant = 0; variant < 3; ++variant) {
+      Rig r(heldAs(o));
+      if (variant == 1) {
+        FakeChip chip(&r.t);
+        chip.state = ChipTime::NotSet;
+        r.app.useClockChip(&chip, r.t);
       }
+      r.app.sleep(r.t, variant == 2 ? 3 : 87, variant == 2);
+      std::vector<uint8_t> first;
+      for (int fam = 0; fam < kFontFamilyCount; ++fam) {
+        fonts::useFamily(static_cast<FontFamily>(fam));
+        Screen sc;
+        Surface f = sc.surface(RenderMode::Mono);
+        r.app.draw(f, r.t);
+        if (fam == 0) first = sc.px;
+        CHECK(sc.px == first);
+      }
+      fonts::useFamily(testFamily);
     }
-    CHECK(tallest > fonts::kBold.lineHeight && tallest <= -findGlyph(fonts::kDigitsLarge, '8')->top);
   }
-  // The longest names fit across the column with a margin, in the family
-  // the tests run in.
-  CHECK(Surface::textWidth(fonts::kBold, "Wednesday") <= kScreenW - 40);
-  CHECK(Surface::textWidth(fonts::kStandard, "September 2027") <= kScreenW - 40);
-  CHECK(Surface::textWidth(fonts::kStandard, "Asleep since 12:59 pm") <= kScreenW - 40);
+  // The date is on one line in Classic: in Bold if the widest date there can
+  // be fits with 12 px to spare each side, which it does not (Wednesday,
+  // September, the widest figures), so in Standard, where it does.
+  CHECK(Surface::textWidth(fonts::classic::kBold, "Wednesday 28 September 2028") > kScreenW - 24);
+  CHECK(Surface::textWidth(fonts::classic::kStandard, "Wednesday 28 September 2028") <= kScreenW - 24);
+  CHECK(Surface::textWidth(fonts::compact::kStandard, "then press the power button.") <= kScreenW - 40);
 }
 
 // The launcher's title row for each battery state, one under another, in
