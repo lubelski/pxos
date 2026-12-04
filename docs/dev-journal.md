@@ -4048,3 +4048,55 @@ beside it for two rows at a time (their counters are 4 and 6 px); ð is a
 d with a bar; the fractions are 20 px wide, figures side by side; ™'s M
 keeps a 2 px middle stem in Bold. The owner's round 1 Figma notes name no
 glyph; none was applied to the draft's own glyphs.
+
+## 2026-12-03: Classic v2 becomes Classic
+
+Classic v2's draft held the basic set, 84 glyphs, on round 1's metrics
+(a 33 px line, capitals 21, x-height 15). It now holds the collection's
+215 characters in Standard and in a Bold, and they replace round 1's
+Classic Standard and Bold; Large and Large Bold stay round 1's.
+`tools/fonts/classic_v2.py` holds the new drawings, the accent kit and
+the bold rules, and adds only glyphs a grid lacks, as Compact's does.
+
+**Decision: accents are 4 rows over 2 of paper**, the height of i's dot
+and its gap, so over a capital they fill the six rows above it and over
+a small letter they sit where the dot is. Acute and grave take the kit's
+45° stroke (4 px rows); the dieresis is two of i's dots 3 px apart; Å's
+ring rests on the A, as Compact's does.
+
+**Decision: Bold's stems are 5 px, round 1's weight**, the regular
+widened 2 px to the right, so its counters are 2 px narrower than the
+regular's and a line of Bold is a little narrower than round 1's Bold.
+A 1 px opening that leaves (a bowl's inner corner, a wedge's tip) is
+filled. Where plain widening closes what must stay open, the glyph is
+built another way, each a rule over several glyphs: separate marks widen
+away from each other; N, K and k thicken their stems in place, keeping
+the diagonal's wedge; M, W and w are made bold by halves and mirrored;
+small marks with 3 px counters widen 1 px. A few are drawn for Bold
+(©, ®, %, &, *, ¶, ß, ™, the ellipsis, ø). Open for the owner: whether
+5 px with 5 px counters reads well in titles, against a 4 px stem.
+
+**Layout.** Standard's counters are 1 px wider, so its text is about 7%
+wider. Every host test passes with Classic as the default font after
+three changes: two of Sync's sentences ("Turn on PxOS Sync on a Mac
+there.", "Forget it in PxOS Sync first.") lost their last word to stay
+three lines at 348 px turned; Sync's Mac value may run 8 px further, so
+"Not found yet" is not cut in the turned layout; and the Fonts app's
+grid of Classic is three pages, nine across, its widest glyphs being
+32 px. About thirty renders, upright and turned, were set beside main's
+and looked at; Edit Categories' "Rename" now nearly fills its 120 px
+button, and a turned Sync session cuts "Joined Placeholder Net" with an
+ellipsis, as it does any long network name.
+
+**The diagonal audit** (round 2's measure of uneven steps): Standard 38
+glyphs measured, 4 flagged; Bold 37 measured, 3 flagged. Each flag is
+`1`'s flag (the draft's own), the filled triangles ▶ and ◀ (whose fill
+the thickness measure reads as uneven), or ç (the c's curve read on into
+the cedilla). Round 1's Standard had 35 of 47 flagged.
+
+**Departures:** Ø's and ø's slash leaves 1 px wedge tips for two rows
+where it meets the ring; Bold's ø is 2 px wider than o to hold its
+slash; the fractions are 29 px wide (32 in Bold), figures side by side;
+Bold's @ keeps a 3 px ring. The owner's round 1 Figma notes name no
+glyph; "a regular rise/run" holds for every new diagonal (all on the
+kit's two slopes), and no other note was matched to a glyph.
