@@ -93,9 +93,12 @@ std::string longAt(int page, const char* rest = "") {
 
 // The Memos list's rows a page, upright: 9 at Classic's line, 5 with the
 // keyboard open; 13 and 7 at Compact's.
-int memoListRows(bool keyboard = false) {
-  return ((keyboard ? 456 - 56 : 720 - 72) - lay().listTop()) / lay().rowH();
+// The lower-left buttons' top: 16 px above the area's foot, or 4 px above
+// the keyboard's rule, at Classic's line, each as tall as a button there.
+int buttonsTop(bool keyboard = false, int areaH = 720, const LineLayout& l = lay()) {
+  return keyboard ? 456 - l.px(4) - l.buttonKeyboardH() : areaH - l.px(16) - l.buttonH();
 }
+int memoListRows(bool keyboard = false) { return (buttonsTop(keyboard) - lay().listTop()) / lay().rowH(); }
 // "screen=memos page=P/N" for a list of `count` memos showing the one at
 // `index`.
 std::string memosAt(int index, int count, bool keyboard = false) {
@@ -104,7 +107,15 @@ std::string memosAt(int index, int count, bool keyboard = false) {
 }
 // A memo's rows with the keyboard open, upright: 6 at Classic's line, 9 at
 // Compact's.
-int memoEditRows() { return std::min(12, (456 - 56 - memoSizes().textTop) / memoSizes().pitch); }
+int memoEditRows() { return std::min(12, (buttonsTop(true) - memoSizes().textTop) / memoSizes().pitch); }
+
+// Taps the screen's lower-left button `i` (New, Details…; Done, Details…;
+// Done, Default; Cancel) where the app lays it out for its font.
+template <class Rig>
+Refresh tapLowerLeft(Rig& r, int i) {
+  const Point p = r.app.tapPoint(r.app.lowerLeftButtonAt(i));
+  return r.tap(p.x, p.y);
+}
 
 // A place on a Preferences panel (or Restore's list): Classic's `y`, laid
 // out for the tests' font's line, as App::prefsY().
@@ -1254,10 +1265,10 @@ void test_prefs_buttons() {
   r.after();
   r.panel("Buttons");
   // Default, beside Done.
-  CHECK(r.tap(237, 676) == Refresh::Fast);
+  CHECK(tapLowerLeft(r, 1) == Refresh::Fast);
   CHECK(r.app.settings().buttons[0] == A::Up);
   CHECK(r.app.takeSettingsChanged());
-  CHECK(r.tap(237, 676) == Refresh::None);  // already default
+  CHECK(tapLowerLeft(r, 1) == Refresh::None);  // already default
 }
 
 // The Up-centered arrangement, set from the Buttons panel as ordinary
@@ -1911,13 +1922,13 @@ void test_prefs_text() {
     CHECK(r.app.settings().fontFamily == FontFamily::Thin);
   }
   logLines.clear();
-  CHECK(r.tap(237, 676) == Refresh::Fast);
+  CHECK(tapLowerLeft(r, 1) == Refresh::Fast);
   CHECK(logged("ui: default font font=Classic why=default"));
   CHECK(fonts::familyInUse() == FontFamily::Classic);
   CHECK(logged("ui: text default changed=1"));
   CHECK(r.app.settings().fontFamily == FontFamily::Classic);
   CHECK(r.app.takeSettingsChanged());
-  CHECK(r.tap(237, 676) == Refresh::None);
+  CHECK(tapLowerLeft(r, 1) == Refresh::None);
   fonts::useFamily(testFamily);
 
   // The Panel menu switches panels too, in the index's order: General,
@@ -2843,7 +2854,7 @@ void test_memo_reading_and_paging() {
   // The scroll bar's arrows page too: the down arrow sits above the buttons.
   CHECK(r.tap(466, lay().titleH() + 14) == Refresh::Fast);
   CHECK(r.at(longAt(last - 1).c_str()));
-  CHECK(r.tap(466, 630) == Refresh::Fast);
+  CHECK(r.tap(466, buttonsTop() - 14) == Refresh::Fast);
   CHECK(r.at(longAt(last).c_str()));
   // Reading changes nothing: no write.
   CHECK(r.tap(80, 676) == Refresh::Fast);
@@ -3362,6 +3373,75 @@ void test_queued_keypresses() {
   CHECK(moreRefresh(Refresh::Full, Refresh::CursorLine) == Refresh::Full);
 }
 
+// The command button (owner, 2026-12-04): a 2 px border with each corner
+// cut by a 4 px chamfer, the stroke two pixels in every row of the cut, as
+// down the sides. Drawn at Classic's line and at Compact's, primary and
+// not, in both modes; written at 1x and as a 4x crop of the corners.
+void test_command_buttons() {
+  struct Case {
+    FontFamily family;
+    const char* label;
+    bool primary;
+  };
+  const Case cases[] = {{FontFamily::Classic, "OK", true},
+                        {FontFamily::Classic, "Cancel", false},
+                        {FontFamily::Compact, "OK", true},
+                        {FontFamily::Compact, "Cancel", false}};
+  constexpr int kGap = 16;
+  for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
+    Screen sc;
+    Surface s = sc.surface(mode);
+    s.clear(kWhite);
+    // Classic's pair above Compact's, OK and Cancel at a dialog's widths.
+    Rect drawn[4];
+    int x = kGap, sheetW = 0;
+    for (int i = 0; i < 4; ++i) {
+      const Case& c = cases[i];
+      const LineLayout l = fonts::lineLayout(c.family);
+      fonts::useFamily(c.family);
+      if (i == 2) x = kGap;
+      const int w = l.buttonW(i % 2 == 0 ? 140 : 160, Surface::textWidth(fonts::kStandard, c.label));
+      drawn[i] = {x, i < 2 ? kGap : 56 + 2 * kGap, w, l.buttonH()};
+      chrome::commandButton(s, drawn[i], c.label, c.primary, l);
+      x += w + l.buttonGap();
+      sheetW = std::max(sheetW, x + kGap);
+    }
+    fonts::useFamily(testFamily);
+    for (const Rect& b : drawn) {
+      // Each row's black pixels in the left eight columns: the whole row
+      // past the cut in the top and bottom two rows, else exactly two.
+      for (int j = 0; j < b.h; ++j) {
+        const int k = std::min(j, b.h - 1 - j);
+        const int inset = k < chrome::kButtonChamfer ? chrome::kButtonChamfer - k : 0;
+        int black = 0, first = -1;
+        for (int dx = 0; dx < 8; ++dx)
+          if (s.at(b.x + dx, b.y + j) == kBlack) {
+            ++black;
+            if (first < 0) first = dx;
+          }
+        CHECK(first == inset);
+        CHECK(black == (k < chrome::kButtonBorder ? 8 - inset : chrome::kButtonBorder));
+      }
+      // Nothing in the cut corner: white in Mono, at most the shadow's
+      // faint gray in Gray4.
+      CHECK(s.at(b.x, b.y) >= 0xC0 && s.at(b.x + 1, b.y + 1) >= 0xC0);
+    }
+    // Classic's button is 56 px tall, Compact's raised to the touch floor.
+    CHECK(drawn[0].h == 56 && drawn[2].h == kTouchMin);
+    const int sheetH = drawn[2].bottom() + kGap;
+    Sheet one(sheetW, sheetH);
+    one.blit(s, 0, 0, sheetW, sheetH, 0, 0);
+    CHECK(one.writeTo("command-buttons", mode));
+    // The top-left 24 x 16 px of each button, at 4x, side by side.
+    constexpr int kZ = 4, kCropW = 24, kCropH = 16;
+    Sheet zoom(4 * (kCropW * kZ + kGap) + kGap, kCropH * kZ + 2 * kGap);
+    zoom.fill(0, 0, zoom.w, zoom.h, kWhite);
+    for (int i = 0; i < 4; ++i)
+      zoom.blitZoom(s, drawn[i].x - 4, drawn[i].y - 4, kCropW, kCropH, kGap + i * (kCropW * kZ + kGap), kGap, kZ);
+    CHECK(zoom.writeTo("command-buttons-4x", mode));
+  }
+}
+
 void test_render_modes() {
   // Mono has no gray: the New button's face is white and its shadow is one
   // hard pixel. Gray4 fills the face with the slight-gray checkerboard.
@@ -3380,8 +3460,9 @@ void test_render_modes() {
   CHECK(gs.at(40, 690) == kLight || gs.at(40, 690) == kWhite);
   CHECK(gs.at(40, 690) != gs.at(41, 690));  // checkerboard
   // Hard shadow: one pixel right of the button's right edge, mid-height.
-  CHECK(ms.at(16 + 130, 676) < 0x80);
-  CHECK(ms.at(16 + 131, 676) >= 0x80);
+  const Rect newButton = r.app.lowerLeftButtonAt(0);
+  CHECK(ms.at(newButton.right(), newButton.y + newButton.h / 2) < 0x80);
+  CHECK(ms.at(newButton.right() + 1, newButton.y + newButton.h / 2) >= 0x80);
   // Gray4's scroll track is light gray; Mono's is a dotted line (the
   // launcher's, which has two pages).
   Rig l;
@@ -3739,7 +3820,7 @@ void test_bar_slots_panel() {
   r.tap(110, 660);
   // Default: five slots and the shipped buttons.
   r.app.takeSettingsChanged();
-  CHECK(r.tap(237, 676) == Refresh::Fast);
+  CHECK(tapLowerLeft(r, 1) == Refresh::Fast);
   CHECK(r.app.settings() == testDefaults());
 
   // Every action's icon fits a slot of 80 px: nothing white on or beside
@@ -6521,9 +6602,13 @@ void test_memo_fonts() {
     const Font& text = *fonts::family(fam).standard;
     const MemoSizes m = memoSizes(fam);
     const int kPitch = m.pitch, kBandH = m.bandH;
-    const int kRows = (720 - 72 - m.textTop) / kPitch, kTurnedRows = (480 - 72 - m.textTop) / kPitch;
-    const int kEditRows = (456 - 56 - m.textTop) / kPitch;
-    CHECK(fam == FontFamily::Compact ? kRows == 17 && kTurnedRows == 10 && kEditRows == 9 && kBandH == 40
+    // The text ends above the lower-left buttons, which are as tall as the
+    // font's line makes a button.
+    const LineLayout L = fonts::lineLayout(fam);
+    const int above = L.px(16) + L.buttonH(), aboveKeyboard = L.px(4) + L.buttonKeyboardH();
+    const int kRows = (720 - above - m.textTop) / kPitch, kTurnedRows = (480 - above - m.textTop) / kPitch;
+    const int kEditRows = (456 - aboveKeyboard - m.textTop) / kPitch;
+    CHECK(fam == FontFamily::Compact ? kRows == 17 && kTurnedRows == 10 && kEditRows == 10 && kBandH == 40
                                      : kRows == 11 && kTurnedRows == 6 && kEditRows == 6 && kBandH == 56);
     // Upright: the list, and the long memo paged by its lines.
     {
@@ -7491,6 +7576,7 @@ int main(int argc, char** argv) {
   test_queued_keypresses();
   test_line_redraw();
   test_render_modes();
+  test_command_buttons();
   test_scroll_bar_style();
   test_keyboard_anywhere();
   test_keyboard_alphabetical();

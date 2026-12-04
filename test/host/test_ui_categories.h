@@ -281,7 +281,7 @@ void test_categories_memo_own() {
   CHECK(logged("ui: memo category id=00000001 category=\"Work\" stored=1"));
   CHECK(memoCategory(st, 1) == 2 && st.memos.at(0).rev == rev + 1);
   // Back in the list, the picker shows what the list showed.
-  r.tap(80, 660);  // Done
+  tapLowerLeft(r, 0);  // Done
   CHECK(r.at("screen=memos page=1/1 overlay=none"));
   // Under Personal, a memo moved out from inside is gone from the list.
   r.tap(pickerAt("All").x, 28);
@@ -294,7 +294,7 @@ void test_categories_memo_own() {
   r.tap(200, kMemoRowY(0));
   CHECK(r.at("screen=memo:1/1"));
   // Details…: Category, OK, Cancel, Delete….
-  CHECK(r.tap(236, 660) == Refresh::Fast);
+  CHECK(tapLowerLeft(r, 1) == Refresh::Fast);
   CHECK(r.at("screen=memo:1/1 page=1/1 overlay=memo_details"));
   renderBoth(r.app, r.t, "categories-memo-details");
   CHECK(r.tap(kMemoDetailsCategory.x, kMemoDetailsCategory.y) == Refresh::Fast);
@@ -306,7 +306,7 @@ void test_categories_memo_own() {
   // Cancel drops it.
   r.tap(kMemoDetailsCancel.x, kMemoDetailsCancel.y);
   CHECK(memoCategory(st, 5) == 1);
-  r.tap(236, 660);
+  tapLowerLeft(r, 1);
   r.tap(kMemoDetailsCategory.x, kMemoDetailsCategory.y);
   r.tap(toWork.x, toWork.y);
   CHECK(r.tap(kMemoDetailsOk.x, kMemoDetailsOk.y) != Refresh::None);
@@ -315,21 +315,21 @@ void test_categories_memo_own() {
   // Numbered in its new category now: Work holds memos 1 and 5.
   CHECK(r.at("screen=memo:2/2"));
   // Delete… asks; Cancel goes back to Details.
-  r.tap(236, 660);
+  tapLowerLeft(r, 1);
   CHECK(r.tap(kMemoDetailsDelete.x, kMemoDetailsDelete.y) == Refresh::Fast);
   CHECK(r.at("screen=memo:2/2 page=1/1 overlay=confirm_delete"));
   r.tap(273, 502);  // Cancel
   CHECK(r.at("screen=memo:2/2 page=1/1 overlay=memo_details"));
   r.tap(kMemoDetailsCancel.x, kMemoDetailsCancel.y);
   // Done: the list still shows Personal, now empty.
-  r.tap(80, 660);
+  tapLowerLeft(r, 0);
   CHECK(r.at("screen=memos page=1/1 overlay=none category=\"Personal\""));
   // Edit Categories… from Details' list, and back to Details.
   r.tap(pickerAt("Personal").x, 28);
   const Point all = pickerItem("Personal", kPickerAll, 5, 1, 0);
   r.tap(all.x, all.y);
   r.tap(200, kMemoRowY(0));
-  r.tap(236, 660);
+  tapLowerLeft(r, 1);
   r.tap(kMemoDetailsCategory.x, kMemoDetailsCategory.y);
   const Point edit = popupItemAt(8 + 176 + 48, 448 + 96, kPickerOwn, 4, 1, {480, 720}, 3);
   r.tap(edit.x, edit.y);
@@ -358,7 +358,7 @@ void test_categories_tasks() {
   CHECK(r.at("screen=tasks page=1/1 overlay=none category=\"Work\""));
   renderBoth(r.app, r.t, "categories-tasks-filtered");
   // New while Work shows makes the task in Work.
-  r.tap(kTasksNew.x, kTasksNew.y);
+  tapLowerLeft(r, 0);
   r.showEach = false;
   r.type("order printer paper");
   renderBoth(r.app, r.t, "categories-tasks-new");
@@ -375,7 +375,7 @@ void test_categories_tasks() {
   r.tap(pickerAt("Work").x, 28);
   const Point all = pickerItem("Work", kPickerAll, 5, 2, 0);
   r.tap(all.x, all.y);
-  r.tap(kTasksDetails.x, kTasksDetails.y);
+  tapLowerLeft(r, 1);
   CHECK(over(r, "task_details"));
   renderBoth(r.app, r.t, "categories-task-details");
   CHECK(r.tap(kDetailsCategory.x, kDetailsCategory.y) == Refresh::Fast);
@@ -515,7 +515,7 @@ void test_categories_turned_memos() {
   // Memo Details, from a memo of Work's.
   tapSeen(r, 200, listRowY(0));
   CHECK(r.at("screen=memo:1/2"));
-  tapSeen(r, 162 + 75, 480 - 72 + 28);  // Details…
+  tapLowerLeft(r, 1);  // Details…
   CHECK(r.where().find("overlay=memo_details") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-memo-details");
 }

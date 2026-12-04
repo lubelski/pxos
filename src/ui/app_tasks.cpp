@@ -323,16 +323,16 @@ void App::drawTasks(Surface& s) const {
     }
   }
   s.setClip(clip);
-  chrome::commandButton(s, newButton(), "New", false);
+  chrome::commandButton(s, newButton(), "New", false, layout());
   // Details… once there is a task to show.
-  if (tasks_.count() > 0 || pendingTask()) chrome::commandButton(s, lowerLeftButton(162, 150), "Details…", false);
+  if (tasks_.count() > 0 || pendingTask()) chrome::commandButton(s, tasksDetailsButton(), "Details…", false, layout());
 }
 
 // --- Taps on the list ------------------------------------------------------------
 
 Refresh App::tapTasks(int x, int y) {
   if (newButton().contains(x, y)) return newTask();
-  if ((tasks_.count() > 0 || pendingTask()) && lowerLeftButton(162, 150).contains(x, y)) {
+  if ((tasks_.count() > 0 || pendingTask()) && tasksDetailsButton().contains(x, y)) {
     commitTaskEdit("details");
     uint32_t id = taskSel_ && tasks_.indexOf(taskSel_) >= 0 ? taskSel_ : 0;
     if (!id) {

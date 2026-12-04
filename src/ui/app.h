@@ -177,6 +177,12 @@ class App {
   // native x axis); turned, the text and the strip's rule, 472 px from the
   // panel's x 0 (whole bytes).
   Rect cursorLineBand() const;
+  // Where the tests and the simulator's scripts tap a command button, as
+  // laid out for the screen's font: the middle of `r` (in the app area) in
+  // the upright coordinates tap() takes, and the screen's lower-left
+  // button `i` (New, Details…; Done, Details…; Done, Default; Cancel).
+  Point tapPoint(const Rect& r) const;
+  Rect lowerLeftButtonAt(int i) const;
   // How the screen is held (Preferences > General > Orientation).
   Orientation orientation() const { return settings_.orientation; }
   // What the device bar's icons show: how the screen is held, where
@@ -602,6 +608,16 @@ class App {
   // The top of the buttons at a screen's lower left (New, Done, Details).
   int buttonsTop() const;
   Rect lowerLeftButton(int x, int w) const;
+  // Button `i` of the row of buttons in the lower left, as laid out for
+  // the screen's line (LineLayout::buttonW()): `labels`, of Classic widths
+  // `widths`, from Classic's x 16, scaled, and `dx` across.
+  Rect lowerLeftRow(int i, const int* widths, const char* const* labels, int dx = 0) const;
+  // The memo's Done and Details… (a task's note: Done and Delete…).
+  Rect memoButton(int i) const;
+  // Tasks' Details…, beside New.
+  Rect tasksDetailsButton() const;
+  // Restore's Cancel.
+  Rect snapshotsCancel() const;
   // A memo's rows: shown while reading, and the step Down pages by.
   int readRows() const;
   int readStep() const { return readRows() - 1; }

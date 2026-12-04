@@ -216,22 +216,71 @@ void dottedRule(Surface& s, int x, int y, int w) {
   }
 }
 
-void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type) {
-  constexpr float kR = 12, kBorder = 3;
-  if (s.gray()) {
-    s.softShadow(r.x, r.y, r.w, r.h, kR, 0, 2, 4, 0.3f);
-    if (primary) {
-      s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kLight);
+namespace {
+
+// How far a chamfer cuts into row `j` of a corner, counted from the edge
+// it sits on: kButtonChamfer at the edge, nothing from that far in.
+int chamferInset(int j) { return j < kButtonChamfer ? kButtonChamfer - j : 0; }
+
+// The chamfered shape filled with `tone`, or checkered (a, b), row by row.
+void fillChamfered(Surface& s, const Rect& r, uint8_t tone, bool checkered = false, uint8_t a = 0, uint8_t b = 0) {
+  for (int j = 0; j < r.h; ++j) {
+    const int in = chamferInset(std::min(j, r.h - 1 - j));
+    const Rect row = {r.x + in, r.y + j, r.w - 2 * in, 1};
+    if (checkered) {
+      s.checker(row, a, b);
     } else {
-      s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kWhite);
-      s.checkerRoundRect(r.x, r.y, r.w, r.h, kR, kLight, kWhite);
+      s.fill(row, tone);
+    }
+  }
+}
+
+// The 2 px border: the top and bottom two rows whole between the cuts;
+// down the sides, from the cut's edge to kButtonBorder past where the cut
+// would be, so each row of a cut holds two pixels, as the sides do.
+void strokeChamfered(Surface& s, const Rect& r, uint8_t tone) {
+  constexpr int t = kButtonBorder, c = kButtonChamfer;
+  for (int j = 0; j < r.h; ++j) {
+    const int k = std::min(j, r.h - 1 - j);
+    const int in = chamferInset(k);
+    if (k < t) {
+      s.fill({r.x + in, r.y + j, r.w - 2 * in, 1}, tone);
+      continue;
+    }
+    const int w = std::max(t, c + t - k) - in;
+    s.fill({r.x + in, r.y + j, w, 1}, tone);
+    s.fill({r.right() - in - w, r.y + j, w, 1}, tone);
+  }
+}
+
+}  // namespace
+
+void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type) {
+  if (s.gray()) {
+    // A soft shadow as round as the cut corners: a 7 px radius meets the
+    // 4 px chamfer's diagonal.
+    s.softShadow(r.x, r.y, r.w, r.h, 7, 0, 2, 4, 0.3f);
+    if (primary) {
+      fillChamfered(s, r, kLight);
+    } else {
+      fillChamfered(s, r, kWhite, true, kLight, kWhite);
     }
   } else {
-    s.fillRoundRect(r.x + 1, r.y + 1, r.w, r.h, Corners::all(kR), kBlack);
-    s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kWhite);
+    fillChamfered(s, {r.x + 1, r.y + 1, r.w, r.h}, kBlack);
+    fillChamfered(s, r, kWhite);
   }
-  s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(kR), kBorder, kBlack);
-  s.textCentered(fonts::kStandard, r.x, r.w, r.y + type.px(14) + type.tapPad(56), label, kBlack);
+  strokeChamfered(s, r, kBlack);
+  s.textCentered(fonts::kStandard, r.x, r.w, r.y + type.buttonTextTop(), label, kBlack);
+}
+
+Rect rowButton(const LineLayout& type, int x, int top, int h, const int* widths, const char* const* labels, int i,
+               int gap) {
+  int left = x;
+  for (int k = 0;; ++k) {
+    const int w = type.buttonW(widths[k], Surface::textWidth(fonts::kStandard, labels[k]));
+    if (k == i) return {left, top, w, h};
+    left += w + type.buttonGap(gap);
+  }
 }
 
 Rect pickerRowRect(int labelRight, int top, const char* value, const LineLayout& type) {

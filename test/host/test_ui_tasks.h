@@ -119,7 +119,6 @@ int taskTextTop() { return taskRowTop() + lay().rowTextTop(); }
 // Compact's.
 int designPages() { return lay().line < kClassicLine ? 2 : 3; }
 constexpr int kTaskBoxX = 30, kTaskPriorityX = 62, kTaskTextX = 150, kTaskDateX = 430;
-constexpr Point kTasksNew = {80, 676}, kTasksDetails = {236, 676};
 // Details, upright with the keyboard closed: the dialog from y 328.
 // Details: 448 px tall, its rows 68 px apart (Priority, Due date,
 // Category, Note), its buttons 80 px above its foot.
@@ -328,7 +327,7 @@ void test_tasks_list_screens() {
     CHECK(logged("ui: app state load app=tasks task=00000000 offset=0 typing=0 note=0 list_page=1 result=list"));
     renderBoth(r.app, r.t, "tasks-empty");
     // Details… is not there to tap.
-    CHECK(r.tap(kTasksDetails.x, kTasksDetails.y) == Refresh::None);
+    CHECK(tapLowerLeft(r, 1) == Refresh::None);
   }
   // The design's list: three pages at Classic's line, two at Compact's,
   // headings repeated where a page starts inside one.
@@ -489,7 +488,7 @@ void test_tasks_typing_in_place() {
   CHECK(r.at("screen=tasks page=1/1 overlay=none"));
 
   // New: priority 1, no date, under No date, the keyboard open.
-  CHECK(r.tap(kTasksNew.x, kTasksNew.y) == Refresh::Fast);
+  CHECK(tapLowerLeft(r, 0) == Refresh::Fast);
   CHECK(logged("ui: task new"));
   CHECK(r.at("screen=tasks page=1/1 overlay=none kb=letters"));
   r.press(kShift);
@@ -522,7 +521,7 @@ void test_tasks_typing_in_place() {
   CHECK(st.tasks.count() == 3);
   r.openTasks();
   // The new task left empty by Home is dropped. (New sits above the keys.)
-  r.tap(kTasksNew.x, 426);
+  tapLowerLeft(r, 0);
   r.key(Key::BottomButton);
   CHECK(logged("ui: task discarded id=new reason=empty why=leave"));
   CHECK(st.tasks.count() == 3);
@@ -535,7 +534,7 @@ void test_tasks_details_and_note() {
                                                "Two for the neighbours, one for the school fair helpers.")})[0];
   r.openTasks();
   // Details… acts on the task last tapped, or the first on the page.
-  CHECK(r.tap(kTasksDetails.x, kTasksDetails.y) == Refresh::Fast);
+  CHECK(tapLowerLeft(r, 1) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
   CHECK(logged("ui: dialog open name=task_details id=0000000a"));
   renderBoth(r.app, r.t, "tasks-details");
@@ -551,7 +550,7 @@ void test_tasks_details_and_note() {
   CHECK(storedTask(st, id).priority == 3);
   CHECK(r.tap(kDetailsCancel.x, kDetailsCancel.y) != Refresh::None);
   CHECK(storedTask(st, id).priority == 3);
-  r.tap(kTasksDetails.x, kTasksDetails.y);
+  tapLowerLeft(r, 1);
   r.tap(detailsPriority(1).x, detailsPriority(1).y);
   r.tap(kDetailsDue.x, kDetailsDue.y);
   // Choose date…: Due Date over Details, and back to it.
@@ -568,7 +567,7 @@ void test_tasks_details_and_note() {
 
   // The note, from Details' Note field: the memo editor, Done back to
   // Details.
-  r.tap(kTasksDetails.x, kTasksDetails.y);
+  tapLowerLeft(r, 1);
   CHECK(r.tap(kDetailsNote.x, kDetailsNote.y) == Refresh::Fast);
   CHECK(r.at("screen=note page=1/1 overlay=none kb=off"));
   CHECK(logged("ui: note open id=0000000a bytes=56 from=details"));
@@ -578,7 +577,7 @@ void test_tasks_details_and_note() {
   r.showEach = false;
   r.type(" ok");
   renderBoth(r.app, r.t, "tasks-note-typing");
-  CHECK(r.tap(80, 426) == Refresh::Fast);  // Done, above the keys
+  CHECK(tapLowerLeft(r, 0) == Refresh::Fast);  // Done, above the keys
   CHECK(logged("ui: note saved id=0000000a"));
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
   CHECK(storedTask(st, id).note.find(" ok") != std::string::npos);
@@ -589,7 +588,7 @@ void test_tasks_details_and_note() {
   CHECK(r.tap(noteX, taskRowY()) == Refresh::Fast);
   CHECK(r.at("screen=note"));
   CHECK(logged("from=list"));
-  CHECK(r.tap(236, 676) == Refresh::Fast);  // Delete…
+  CHECK(tapLowerLeft(r, 1) == Refresh::Fast);  // Delete…
   CHECK(r.at("screen=note page=1/1 overlay=confirm_delete"));
   renderBoth(r.app, r.t, "tasks-note-delete");
   r.tap(107, 502);  // Delete
@@ -601,7 +600,7 @@ void test_tasks_details_and_note() {
 
   // Details' Delete…: asks, Cancel back to Details, Delete removes it.
   r.openTasks();
-  r.tap(kTasksDetails.x, kTasksDetails.y);
+  tapLowerLeft(r, 1);
   CHECK(r.tap(kDetailsDelete.x, kDetailsDelete.y) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=confirm_delete"));
   renderBoth(r.app, r.t, "tasks-delete-alert");
@@ -687,7 +686,7 @@ void test_tasks_preferences() {
   CHECK(tapSeen(t, 128 + 102, 6 + 468 - 68 + 28) != Refresh::None);  // OK
   CHECK(t.where().find("overlay=none") != std::string::npos);
   // Details, centered turned.
-  CHECK(tapSeen(t, 236, 480 - 72 + 28) == Refresh::Fast);
+  CHECK(tapLowerLeft(t, 1) == Refresh::Fast);
   CHECK(t.where().find("overlay=task_details") != std::string::npos);
   renderBoth(t.app, t.t, "turned-tasks-details");
   CHECK(tapSeen(t, 128 + 156 + 70, 16 + 448 - 80 + 28) != Refresh::None);  // Cancel
@@ -829,7 +828,7 @@ void test_tasks_reopen() {
   CHECK(r.at("screen=tasks page=1/1 overlay=none kb=letters"));
   // The note, read, then Home: the note again.
   r.tap(kBarKeyboard, kBarY);
-  r.tap(kTasksDetails.x, kTasksDetails.y);
+  tapLowerLeft(r, 1);
   r.tap(kDetailsNote.x, kDetailsNote.y);  // empty: opens to be typed in
   r.showEach = false;
   r.type("ferns");
