@@ -113,12 +113,20 @@ constexpr Rect scrollDownArrow(int bottom, int areaW = kScreenW) { return {areaW
 // A dotted rule under a line of text, as Palm's memo editor drew them.
 void dottedRule(Surface& s, int x, int y, int w);
 
-// A Palm command button: a rounded rectangle with a small radius. The
-// default (primary) button comes first. Gray4: tight soft shadow, slight gray
-// fill, primary one level darker (design option F). Mono: hard 1-pixel
-// shadow and no fill. Its label sits 14 px down at Classic's line, and in
-// the middle of a button the touch floor raised (`type`, line_layout.h).
+// A command button: a rectangle with a 2 px border and each corner cut by
+// a 4 px chamfer, at 45 degrees, its stroke 2 px across in every row along
+// the cut (owner, 2026-12-04: "2px border, a 4px chamfer at the corner").
+// The default (primary) button comes first. Gray4: tight soft shadow, a
+// checkered light fill, the primary's solid light gray (design option F).
+// Mono: hard 1-pixel shadow and no fill. Its label sits at
+// LineLayout::buttonTextTop() of `type`, the line of the font it draws in.
+constexpr int kButtonBorder = 2, kButtonChamfer = 4;
 void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type = kClassicLayout);
+// Button `i` of a row from `x`, at `top`, `h` tall: each its Classic
+// width `widths[i]` scaled and widened to fit its label in the font in
+// use (LineLayout::buttonW()), the row's buttons `gap` (Classic's) apart.
+Rect rowButton(const LineLayout& type, int x, int top, int h, const int* widths, const char* const* labels, int i,
+               int gap = 16);
 
 // A form row: label right-aligned at labelRight, then a picker ("▾ value").
 // Returns the picker's hit area: 56 px tall at Classic's line, from 12 px

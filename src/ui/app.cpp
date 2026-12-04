@@ -185,9 +185,9 @@ constexpr int kLowercaseTop = 194;
 constexpr const char* kLowercaseLabel = "Show lowercase letters:";
 int lowercaseLabelRight() { return kLabelRight; }
 // A panel's buttons in its lower left, as a memo's Done and Details are:
-// Done, 130 px, and the Buttons and Text panels' Default beside it.
-constexpr int kPrefsDoneX = 16, kPrefsDoneW = 130;
-constexpr int kPrefsDefaultX = 162, kPrefsDefaultW = 150;
+// Done, 130 px at Classic's line, and the Buttons and Text panels' Default
+// beside it, 150 px (LineLayout::buttonW()).
+constexpr int kPrefsDoneW = 130, kPrefsDefaultW = 150;
 // A panel shows through a window from the title row (its foot, the
 // layout's titleH()) to 8 px above its Done, scrolled when it is taller
 // (above the keyboard, turned).
@@ -681,8 +681,17 @@ int App::prefsIndexFirstLine() const {
 
 void App::showPrefsIndexLine(int line) { prefsPage_ = prefsIndexLayout().pageOfLine(line); }
 
-Rect App::prefsDoneButton() const { return lowerLeftButton(prefsDx() + kPrefsDoneX, kPrefsDoneW); }
-Rect App::prefsDefaultButton() const { return lowerLeftButton(prefsDx() + kPrefsDefaultX, kPrefsDefaultW); }
+// Done and Default, a row of lower-left buttons from the panel's left.
+Rect App::prefsDoneButton() const {
+  static constexpr int kW[2] = {kPrefsDoneW, kPrefsDefaultW};
+  static constexpr const char* kLabels[2] = {"Done", "Default"};
+  return lowerLeftRow(0, kW, kLabels, prefsDx());
+}
+Rect App::prefsDefaultButton() const {
+  static constexpr int kW[2] = {kPrefsDoneW, kPrefsDefaultW};
+  static constexpr const char* kLabels[2] = {"Done", "Default"};
+  return lowerLeftRow(1, kW, kLabels, prefsDx());
+}
 
 Refresh App::openPrefsPanel(int panel, const char* from) {
   if (panel < 0 || panel >= kPrefsPanelCount) return Refresh::None;
@@ -1195,25 +1204,84 @@ int App::launcherPerPage() const {
   return launcherCols() * std::max(1, (contentBottom() - l.titleH()) / launcherCellH(l));
 }
 
+// The lower-left buttons sit 16 px above the area's bottom, or 4 px above
+// the keyboard's rule (Classic's, scaled), as tall as the screen's line
+// makes a button.
 int App::buttonsTop() const {
-  return kbBelow() ? kbRuleY() - kButtonsAboveKeyboard : area().h - kButtonsAboveBottom;
+  const LineLayout l = layout();
+  return kbBelow() ? kbRuleY() - l.px(kButtonsAboveKeyboard - 52) - l.buttonKeyboardH()
+                   : area().h - l.px(kButtonsAboveBottom - 56) - l.buttonH();
 }
 
-Rect App::lowerLeftButton(int x, int w) const { return {x, buttonsTop(), w, kbBelow() ? 52 : 56}; }
+Rect App::lowerLeftButton(int x, int w) const {
+  return {x, buttonsTop(), w, kbBelow() ? layout().buttonKeyboardH() : layout().buttonH()};
+}
+
+Rect App::lowerLeftRow(int i, const int* widths, const char* const* labels, int dx) const {
+  const LineLayout l = layout();
+  return chrome::rowButton(l, dx + l.px(16), buttonsTop(), kbBelow() ? l.buttonKeyboardH() : l.buttonH(), widths,
+                           labels, i);
+}
+
+namespace {
+constexpr int kLowerLeftW[2] = {130, 150};  // New or Done, then Details…, Delete… or Default
+constexpr const char* kNewDetails[2] = {"New", "Details…"};
+}  // namespace
+
+Rect App::memoButton(int i) const {
+  const char* const labels[2] = {"Done", screen_ == Screen::TaskNote ? "Delete…" : "Details…"};
+  return lowerLeftRow(i, kLowerLeftW, labels);
+}
+
+Rect App::tasksDetailsButton() const { return lowerLeftRow(1, kLowerLeftW, kNewDetails); }
+
+Point App::tapPoint(const Rect& r) const {
+  const Rect a = areaRect();
+  return screenToPortrait(orientation(), a.x + r.x + r.w / 2, a.y + r.y + r.h / 2);
+}
+
+Rect App::lowerLeftButtonAt(int i) const {
+  const UseFont use(*this, screenFont());
+  switch (screen_) {
+    case Screen::Memos:
+      return newButton();
+    case Screen::Tasks:
+      return i == 0 ? newButton() : tasksDetailsButton();
+    case Screen::MemoView:
+    case Screen::TaskNote:
+      return memoButton(i);
+    case Screen::Prefs:
+      return i == 0 ? prefsDoneButton() : prefsDefaultButton();
+    case Screen::Snapshots:
+      return snapshotsCancel();
+    default:
+      return {};
+  }
+}
+
+Rect App::snapshotsCancel() const {
+  static constexpr int kW[1] = {kSnapshotsCancelW};
+  static constexpr const char* kLabels[1] = {"Cancel"};
+  return lowerLeftRow(0, kW, kLabels);
+}
 
 int App::listRowsPerPage() const { return std::max(1, (buttonsTop() - memoTypeIn(memosFont()).listTop) / memoRowH()); }
 
-int App::readRows() const { return (area().h - kButtonsAboveBottom - memoType().textTop) / memoType().pitch; }
+int App::readRows() const {
+  const LineLayout l = layout();
+  const int buttonsTop = area().h - l.px(kButtonsAboveBottom - 56) - l.buttonH();
+  return (buttonsTop - memoType().textTop) / memoType().pitch;
+}
 
 int App::editRows() const {
   // Beside the strip the text keeps the full height, as when reading.
   if (!kbBelow()) return std::min(kMaxEditRows, readRows());
-  return std::max(1, std::min(kMaxEditRows, (kbRuleY() - kButtonsAboveKeyboard - memoType().textTop) / memoType().pitch));
+  return std::max(1, std::min(kMaxEditRows, (buttonsTop() - memoType().textTop) / memoType().pitch));
 }
 
 int App::textWidth() const { return area().w - kTextInset; }
 
-Rect App::newButton() const { return lowerLeftButton(16, 130); }
+Rect App::newButton() const { return lowerLeftRow(0, kLowerLeftW, kNewDetails); }
 
 int App::scrollBottom() const {
   if (!kbBelow()) return area().h;
@@ -2800,8 +2868,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       s.setShiftX(ar.x);
       s.setShiftY(ar.y);
       s.setClip(aboveOnScreen);
-      chrome::commandButton(s, prefsDoneButton(), "Done", true);
-      if (prefsHasDefault()) chrome::commandButton(s, prefsDefaultButton(), "Default", false);
+      chrome::commandButton(s, prefsDoneButton(), "Done", true, layout());
+      if (prefsHasDefault()) chrome::commandButton(s, prefsDefaultButton(), "Default", false, layout());
       break;
     }
     case Screen::Snapshots:
@@ -2917,7 +2985,7 @@ void App::drawMemos(Surface& s) const {
     const std::string title = titleLine(*t.list, book_.at(i).text, area().w - kRowTextInset - t.titleLeft);
     s.text(*t.list, t.titleLeft, top, title.c_str(), kBlack);
   }
-  chrome::commandButton(s, newButton(), "New", false);
+  chrome::commandButton(s, newButton(), "New", false, layout());
 }
 
 void App::drawPrefs(Surface& s, const DateTime& now) const {
@@ -3944,8 +4012,8 @@ Refresh App::tapMemoView(int x, int y) {
   if (kbOpen_) {
     if (kbBelow())
       if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY())) return pressKey(*k);
-    if (lowerLeftButton(16, 130).contains(x, y)) return closeMemo();
-    if (lowerLeftButton(162, 150).contains(x, y)) return memoSecondButton();
+    if (memoButton(0).contains(x, y)) return closeMemo();
+    if (memoButton(1).contains(x, y)) return memoSecondButton();
     wrapDraft();
     if (static_cast<int>(lines_.size()) > editRows()) {
       if (chrome::scrollUpArrow(area().w, titleRow().h).contains(x, y)) return page(-1);
@@ -3959,8 +4027,8 @@ Refresh App::tapMemoView(int x, int y) {
     }
     return Refresh::None;
   }
-  if (lowerLeftButton(16, 130).contains(x, y)) return closeMemo();
-  if (lowerLeftButton(162, 150).contains(x, y)) return memoSecondButton();
+  if (memoButton(0).contains(x, y)) return closeMemo();
+  if (memoButton(1).contains(x, y)) return memoSecondButton();
   if (memoPages() > 1) {
     if (chrome::scrollUpArrow(area().w, titleRow().h).contains(x, y)) return page(-1);
     if (chrome::scrollDownArrow(buttonsTop(), area().w).contains(x, y)) return page(+1);
@@ -4080,8 +4148,8 @@ void App::drawMemoView(Surface& s) const {
     if (total > editRows())
       chrome::scrollBarSpan(s, static_cast<float>(editTop_) / total, static_cast<float>(editRows()) / total,
                             buttonsTop() + 2, area().w, titleRow().h);
-    chrome::commandButton(s, lowerLeftButton(16, 130), "Done", true);
-    chrome::commandButton(s, lowerLeftButton(162, 150), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false);
+    chrome::commandButton(s, memoButton(0), "Done", true, layout());
+    chrome::commandButton(s, memoButton(1), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false, layout());
     if (kbBelow()) drawKeyboard(s);
     return;
   }
@@ -4089,8 +4157,8 @@ void App::drawMemoView(Surface& s) const {
   if (pages > 1)
     chrome::scrollBarSpan(s, static_cast<float>(viewPage_) / pages, 1.0f / pages, buttonsTop(), area().w,
                           titleRow().h);
-  chrome::commandButton(s, lowerLeftButton(16, 130), "Done", true);
-  chrome::commandButton(s, lowerLeftButton(162, 150), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false);
+  chrome::commandButton(s, memoButton(0), "Done", true, layout());
+  chrome::commandButton(s, memoButton(1), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false, layout());
 }
 
 void App::drawConfirm(Surface& s, const char* title, const char* question, const char* action) const {
@@ -4686,7 +4754,7 @@ Refresh App::tapConfirmRestore(int x, int y) {
 
 Refresh App::tapSnapshots(int x, int y) {
   const store::Backups* b = storage_ ? storage_->backups() : nullptr;
-  if (lowerLeftButton(16, kSnapshotsCancelW).contains(x, y)) {
+  if (snapshotsCancel().contains(x, y)) {
     leaveSnapshots();
     screen_ = Screen::Prefs;
     prefsPanel_ = PrefsPanel::Storage;
@@ -4727,7 +4795,7 @@ void App::drawSnapshots(Surface& s) const {
     const std::string count = std::to_string(records) + " " + recordsWord(*b, records, snapshotApp(*b, info));
     s.textRight(fonts::kStandard, area().w - kSnapshotCountInset, top, count.c_str(), kBlack);
   }
-  chrome::commandButton(s, lowerLeftButton(16, kSnapshotsCancelW), "Cancel", false);
+  chrome::commandButton(s, snapshotsCancel(), "Cancel", false, layout());
 }
 
 void App::drawBusy(Surface& s) const {

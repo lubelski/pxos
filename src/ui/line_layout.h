@@ -17,6 +17,10 @@
 //     below(y).
 //   - A list's rows start at listTop(), each rowH() tall; prose lines are
 //     pitch() apart.
+//   - A command button is buttonH() tall (56 at Classic, never under the
+//     floor), its label buttonTextTop() down; it is its Classic width
+//     scaled, widened where its label needs it to keep buttonPad() each
+//     side; buttons in a row are buttonGap() apart (buttonW(), buttonX()).
 // Pure C++.
 #pragma once
 
@@ -63,6 +67,23 @@ struct LineLayout {
   // Classic), each on a dotted rule ruleBelow() under its top.
   constexpr int pitch() const { return px(52); }
   constexpr int ruleBelow() const { return px(38); }
+
+  // A command button (chrome::commandButton): 56 px tall at Classic's
+  // line, 52 over the keyboard, each at least kTouchMin; its label 14 px
+  // down at Classic, and in the middle of what the floor adds.
+  constexpr int buttonH() const { return tapH(56); }
+  constexpr int buttonKeyboardH() const { return tapH(52); }
+  constexpr int buttonTextTop() const { return px(14) + tapPad(56); }
+  // The least room either side of a button's label (4 px at Classic's
+  // line: Edit Categories' Rename and Delete… leave less than 8), and the
+  // gap between buttons side by side (Classic's `c`, 16 px for most).
+  constexpr int buttonPad() const { return px(4); }
+  constexpr int buttonGap(int c = 16) const { return px(c); }
+  // A button whose Classic width is `c` and whose label is `labelW` wide:
+  // `c` scaled, widened to keep buttonPad() either side of the label.
+  constexpr int buttonW(int c, int labelW) const {
+    return px(c) > labelW + 2 * buttonPad() ? px(c) : labelW + 2 * buttonPad();
+  }
 };
 
 inline constexpr LineLayout kClassicLayout = {};
