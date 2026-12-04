@@ -62,6 +62,11 @@ struct AppPref {
   uint8_t initial;              // the default
   const AppPrefAlias* aliases = nullptr;  // older words settings.txt may hold
   uint8_t aliasCount = 0;
+  // A preference no longer offered: it keeps its place in the stored
+  // record, so the ones after it keep theirs, but no dialog shows it, no
+  // settings.txt has its line, and nothing reads it (the launcher's Font,
+  // 2026-12-04).
+  bool retired = false;
 };
 constexpr bool isNumber(const AppPref& p) { return p.choices == nullptr; }
 

@@ -103,9 +103,9 @@ const std::vector<LauncherApp>& organizerLauncherApps();
 AppPrefs organizerAppPrefs();
 
 // The launcher's Display Options (Options > Display Options…): its labels'
-// Font, Default (0) or a font of the collection (fonts::kAppFontChoices),
-// Compact at first, and their Spacing (LabelSpacing). "launcher-font" and "launcher-spacing"
-// in settings.txt.
+// Spacing (LabelSpacing), "launcher-spacing" in settings.txt. The first
+// value, the labels' Font until 2026-12-04, is retired (AppPref::retired):
+// the labels are always Compact.
 enum LauncherPref : int { kLauncherPrefFont = 0, kLauncherPrefSpacing = 1 };
 constexpr int kLauncherPrefCount = 2;
 extern const AppPrefsSpec kLauncherPrefs;
@@ -466,9 +466,6 @@ class App {
   void logLight(const char* why) const;
   // Draws the screens in settings_.fontFamily from now on, and logs it.
   void useFontFamily(const char* why);
-  // The font the launcher's labels draw in: Display Options' Font, or the
-  // default font.
-  FontFamily launcherFont() const;
   // The launcher labels' spacing: Display Options' Spacing.
   LabelSpacing launcherSpacing() const;
   // Moves a Wide spacing in `s` (an older record's or settings.txt's) into

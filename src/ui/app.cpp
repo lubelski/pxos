@@ -20,7 +20,10 @@ namespace {
 // label in the launcher's Font: 131 px at Classic's line, 120 at Compact's.
 constexpr int kCellW = 114, kCellIconH = 98;
 constexpr int kTurnedCols = 6, kTurnedCellW = 115;
-int launcherCellH(const LineLayout& l) { return kCellIconH + l.line; }
+// A launcher cell: its icon's band and one line of its label, which is
+// always Compact, whatever the default font: 120 px.
+constexpr FontFamily kLauncherLabelFont = FontFamily::Compact;
+int launcherCellH() { return kCellIconH + fonts::family(kLauncherLabelFont).layoutLine; }
 
 // Memos list: rows as many as fit above the New button, their height set
 // by Memos' Font (MemoType): at Medium 62 px, 9 upright, 5 turned or above
@@ -96,14 +99,16 @@ enum LauncherState : int { kLauncherStateCategory };
 constexpr AppPref kLauncherStateList[] = {{"category", nullptr, nullptr, 0, 0}};
 const AppPrefsSpec kLauncherState = {"launcher", nullptr, 1, kLauncherStateList, 1, AppPrefsKind::Unsaved};
 // The launcher's own preferences, Options > Display Options… (as Palm's
-// launcher had): the labels' Font, Default or a font of the collection
-// (fonts.h), and their Spacing, which was Preferences > Text's until
-// 2026-12-01 (settings.h, LabelSpacing). The Font starts as Compact, the
-// small one (2026-12-02); a record saved before keeps the Font it holds.
+// launcher had): the labels' Spacing, which was Preferences > Text's until
+// 2026-12-01 (settings.h, LabelSpacing). Its Font (2026-12-01 to
+// 2026-12-04) is retired: the labels are always Compact (owner,
+// 2026-12-04: "the launcher icons should use compact for now without
+// customization"). It keeps its place in the record, so Spacing keeps its
+// own, and a stored Font is ignored.
 constexpr const char* kSpacingChoices[] = {"Normal", "Wide"};
 constexpr uint8_t kLauncherFontInitial = static_cast<uint8_t>(FontFamily::Compact) + 1;
 constexpr AppPref kLauncherPrefList[] = {
-    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, kLauncherFontInitial},
+    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, kLauncherFontInitial, nullptr, 0, true},
     {"spacing", "Spacing:", kSpacingChoices, 2, static_cast<uint8_t>(LabelSpacing::Normal)},
 };
 
@@ -773,7 +778,7 @@ LineLayout App::layout() const {
     case Screen::Snapshots:
       return fonts::lineLayout(settings_.fontFamily);
     case Screen::Launcher:
-      return fonts::lineLayout(launcherFont());
+      return fonts::lineLayout(settings_.fontFamily);
     default:
       return kClassicLayout;
   }
@@ -810,7 +815,7 @@ chrome::TitleRow App::titleRow() const {
     case Screen::Snapshots:
       return chrome::titleRow(layout(), nullptr);
     case Screen::Launcher:
-      return chrome::titleRow(layout(), fonts::family(launcherFont()).bold);
+      return chrome::titleRow(layout(), nullptr);
     default:
       return {};
   }
@@ -858,6 +863,7 @@ bool App::changeAppPrefs(const AppPrefs& next, const char* why) {
     std::string line = std::string("ui: app prefs app=") + next.spec(a).app;
     for (int i = 0; i < next.spec(a).count; ++i) {
       const AppPref& p = next.spec(a).prefs[i];
+      if (p.retired) continue;
       line += std::string(" ") + p.key + "=";
       const std::string v = isNumber(p) ? std::to_string(next.get(a, i)) : std::string(p.choices[next.get(a, i)]);
       line += v.find(' ') == std::string::npos ? v : "\"" + v + "\"";
@@ -987,11 +993,6 @@ void App::shownTime(const DateTime& t, char* out, size_t len) const {
   } else {
     std::snprintf(out, len, "--:--");
   }
-}
-
-FontFamily App::launcherFont() const {
-  const uint32_t choice = launcherPrefs_ < 0 ? kLauncherFontInitial : appPrefs_.get(launcherPrefs_, kLauncherPrefFont);
-  return fonts::appFont(choice, settings_.fontFamily);
 }
 
 LabelSpacing App::launcherSpacing() const {
@@ -1200,8 +1201,8 @@ int App::launcherCols() const { return area().w >= kTurnedCols * kTurnedCellW ? 
 int App::launcherCellW() const { return launcherCols() == kTurnedCols ? kTurnedCellW : kCellW; }
 
 int App::launcherPerPage() const {
-  const LineLayout l = fonts::lineLayout(launcherFont());
-  return launcherCols() * std::max(1, (contentBottom() - l.titleH()) / launcherCellH(l));
+  const LineLayout l = layout();
+  return launcherCols() * std::max(1, (contentBottom() - l.titleH()) / launcherCellH());
 }
 
 // The lower-left buttons sit 16 px above the area's bottom, or 4 px above
@@ -2344,7 +2345,7 @@ Refresh App::tapLauncher(int x, int y) {
   const int cols = launcherCols(), cellW = launcherCellW();
   const int rows = launcherPerPage() / cols;
   const LineLayout l = layout();
-  const int gridTop = l.titleH(), cellH = launcherCellH(l);
+  const int gridTop = l.titleH(), cellH = launcherCellH();
   if (x < 0 || x >= cols * cellW || y < gridTop || y >= gridTop + rows * cellH) return Refresh::None;
   const int cell = launcherPage_ * launcherPerPage() + (y - gridTop) / cellH * cols + x / cellW;
   const std::vector<int> shown = launcherShown();
@@ -2908,8 +2909,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     // The build id 14 px after the battery (or its charging bolt), centered
     // on the band's middle (y 28 in Classic's row), cut with an ellipsis to
     // end 12 px before the category picker.
-    // In the launcher's Font, as the rest of its title row.
-    const Font& f = *fonts::family(launcherFont()).standard;
+    // In the default font, as the rest of its title row.
+    const Font& f = fonts::kStandard;
     const int left = batteryRight + 14;
     const int room = chrome::titlePickerRect(titlePickerValue().c_str(), sz, row).x - 12 - left;
     s.text(f, left, row.mid - f.lineHeight / 2, titleLine(f, buildId_, room).c_str(), kBlack);
@@ -2963,9 +2964,9 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
     if (cell >= static_cast<int>(shown.size())) break;
     const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(cell)])];
     const LineLayout l = layout();
-    const int cellH = launcherCellH(l);
+    const int cellH = launcherCellH();
     const int cx = (i % cols) * cellW, cy = l.titleH() + (i / cols) * cellH;
-    drawLauncherCell(s, a.id, cx, cy, *fonts::family(launcherFont()).standard, labelTracking(launcherSpacing()), cellW,
+    drawLauncherCell(s, a.id, cx, cy, *fonts::family(kLauncherLabelFont).standard, labelTracking(launcherSpacing()), cellW,
                      a.name);
     if (cell == pressedCell_) s.invertRoundRect(cx + 4 + (cellW - kCellW) / 2.0f, cy + 8, 106, cellH - 4, 8);
   }
@@ -3333,7 +3334,7 @@ int App::appPrefsRows(int rows[kMaxAppPrefs]) const {
   int n = 0;
   const AppPrefsSpec& spec = appPrefs_.spec(prefsApp_);
   for (int i = 0; i < spec.count; ++i)
-    if (!isNumber(spec.prefs[i])) rows[n++] = i;
+    if (!isNumber(spec.prefs[i]) && !spec.prefs[i].retired) rows[n++] = i;
   return n;
 }
 

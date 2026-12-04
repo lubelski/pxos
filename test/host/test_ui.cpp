@@ -1059,8 +1059,8 @@ void test_launcher_paging_and_open() {
   Screen sc;
   Surface s = sc.surface(RenderMode::Mono);
   longId.draw(s, 1000);
-  // The launcher's title row, in its Font: Compact at first.
-  const chrome::TitleRow row = chrome::titleRow(lay(FontFamily::Compact), fonts::family(FontFamily::Compact).bold);
+  // The launcher's title row, in the default font.
+  const chrome::TitleRow row = chrome::titleRow(lay(), nullptr);
   const int pickerX = chrome::titlePickerRect("All", chrome::kUprightArea, row).x;
   bool clear = true, inked = false;
   for (int y = 0; y < row.h - 6; ++y) {
@@ -6377,16 +6377,15 @@ void test_memos_preferences() {
 }
 
 // The launcher's Options > Display Options…: its own preferences, as
-// Palm's launcher had, in the dialog every app's preferences use. Font
-// sets the labels' font, Compact at first, Default following the default
-// font; Spacing, which was Preferences > Text's, puts a pixel between
-// their letters.
+// Palm's launcher had, in the dialog every app's preferences use. Spacing,
+// which was Preferences > Text's, puts a pixel between the labels'
+// letters. The labels are always Compact (owner, 2026-12-04); the Font the
+// dialog had until then is retired: kept in the record, never shown,
+// never read.
 void test_launcher_display_options() {
   Rig r;
   const int lp = r.app.appPrefs().find("launcher");
-  const uint32_t kCompactChoice = static_cast<uint32_t>(FontFamily::Compact) + 1;
-  CHECK(lp >= 0 && r.app.appPrefs().get(lp, kLauncherPrefFont) == kCompactChoice &&
-        r.app.appPrefs().get(lp, kLauncherPrefSpacing) == 0);
+  CHECK(lp >= 0 && r.app.appPrefs().get(lp, kLauncherPrefSpacing) == 0);
   Screen plainScreen;
   Surface plain = plainScreen.surface(RenderMode::Mono);
   r.app.draw(plain, r.t);
@@ -6398,56 +6397,28 @@ void test_launcher_display_options() {
   CHECK(logged("ui: dialog open name=app_prefs app=launcher"));
   CHECK(r.at("screen=launcher page=1/1 overlay=app_prefs"));
   renderBoth(r.app, r.t, "launcher-display-options");
-  // Font: Compact over the row, each font's name in that font; Default,
-  // the first, follows the default font.
-  CHECK(r.tap(260, kPrefsRowFont + 14) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=app_pref control=0"));
-  renderBoth(r.app, r.t, "launcher-display-options-font-popup");
-  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 3, 0, 5)) == Refresh::Fast);
-  CHECK(logged("ui: popup choose=\"System\""));
-  renderBoth(r.app, r.t, "launcher-display-options-default");
-  logLines.clear();
-  CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
-  CHECK(logged("ui: app prefs app=launcher font=System spacing=Normal why=ok"));
-  CHECK(r.at("screen=launcher page=1/1 overlay=none"));
-  CHECK(r.app.takeAppPrefsChanged() == 1u << lp);
-  // The labels and the title row in the default font, laid out for its
-  // line (in Classic, the launcher as it was before its Font started as
-  // Compact); the device bar in the default font, as before.
-  renderBoth(r.app, r.t, "launcher-default");
-  Screen defaultScreen;
-  Surface deflt = defaultScreen.surface(RenderMode::Mono);
-  r.app.draw(deflt, r.t);
-  CHECK((plainScreen.px != defaultScreen.px) == (testFamily != FontFamily::Compact));
-  // Compact again, the fourth item, as it began.
-  r.tap(kBarMenu, kBarY);
-  r.tap(150, 26);
-  r.tap(180, 54 + 6 + 60 + 30);
-  CHECK(r.tap(260, kPrefsRowFont + 14) == Refresh::Fast);
-  CHECK(r.tap(300, kDialogItem(kPrefsRowFont, 0, 3, 5)) == Refresh::Fast);
-  CHECK(logged("ui: popup choose=\"Compact\""));
-  renderBoth(r.app, r.t, "launcher-display-options-compact");
-  CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
-  CHECK(logged("ui: app prefs app=launcher font=Compact spacing=Normal why=ok"));
-  renderBoth(r.app, r.t, "launcher-compact");
-  Screen compactScreen;
-  Surface compact = compactScreen.surface(RenderMode::Mono);
-  r.app.draw(compact, r.t);
-  CHECK(plainScreen.px == compactScreen.px);
-  // Spacing: Wide, the next item down.
-  r.tap(kBarMenu, kBarY);
-  r.tap(150, 26);
-  r.tap(180, 54 + 6 + 60 + 30);
+  // One row, Spacing, where a one-row dialog has it: Wide, the next item
+  // down.
   CHECK(r.tap(260, kPrefsRowSort + 14) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=app_pref control=1"));
   CHECK(r.tap(300, kDialogItem(kPrefsRowSort, 0, 1, 2)) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"Wide\""));
   CHECK(r.tap(kPrefsOk.x, kPrefsOk.y) != Refresh::None);
-  CHECK(logged("ui: app prefs app=launcher font=Compact spacing=Wide why=ok"));
-  renderBoth(r.app, r.t, "launcher-compact-wide");
-  // In settings.txt as the launcher's lines; none among the settings.
+  CHECK(logged("ui: app prefs app=launcher spacing=Wide why=ok"));
+  CHECK(r.app.takeAppPrefsChanged() == 1u << lp);
+  renderBoth(r.app, r.t, "launcher-wide");
+  // In settings.txt as the launcher's line, with no Font; none among the
+  // settings.
   const std::string file = r.app.settingsFileText();
-  CHECK(file.find("\nlauncher-font: Compact\nlauncher-spacing: Wide\n") != std::string::npos);
+  CHECK(file.find("\nlauncher-spacing: Wide\n") != std::string::npos);
+  CHECK(file.find("launcher-font") == std::string::npos);
   CHECK(settingsText(r.app.settings()).find("spacing") == std::string::npos);
+  // A settings.txt naming a Font changes nothing.
+  {
+    AppPrefs q = r.app.appPrefs();
+    const std::string f = std::string(kSettingsFirstLine) + "\nlauncher-font: Classic\n";
+    CHECK(applyAppPrefsText(f.data(), f.size(), q) && q == r.app.appPrefs());
+  }
   // Back to Normal: as it began.
   AppPrefs p = r.app.appPrefs();
   p.set(lp, kLauncherPrefSpacing, 0);
@@ -6456,14 +6427,16 @@ void test_launcher_display_options() {
   Surface back = backScreen.surface(RenderMode::Mono);
   r.app.draw(back, r.t);
   CHECK(plainScreen.px == backScreen.px);
-  // A record saved with Default keeps it: the labels follow the default
-  // font, not Compact.
-  p.set(lp, kLauncherPrefFont, fonts::kAppFontSystem);
-  r.app.setAppPrefs(p);
-  Screen keptScreen;
-  Surface kept = keptScreen.surface(RenderMode::Mono);
-  r.app.draw(kept, r.t);
-  CHECK(keptScreen.px == defaultScreen.px);
+  // A record saved with another Font, System or Classic, draws the same:
+  // the labels are Compact, the rest in the default font.
+  for (uint32_t font : {fonts::kAppFontSystem, static_cast<uint32_t>(FontFamily::Classic) + 1}) {
+    p.set(lp, kLauncherPrefFont, font);
+    r.app.setAppPrefs(p);
+    Screen keptScreen;
+    Surface kept = keptScreen.surface(RenderMode::Mono);
+    r.app.draw(kept, r.t);
+    CHECK(keptScreen.px == plainScreen.px);
+  }
 
   // An older settings record with Wide spacing (Preferences > Text's until
   // 2026-12-01): the launcher's Spacing is Wide from the start, the

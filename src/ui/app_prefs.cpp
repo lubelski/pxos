@@ -116,6 +116,7 @@ std::string appPrefsText(const AppPrefs& p) {
     const AppPrefsSpec& s = p.spec(a);
     if (s.kind != AppPrefsKind::Saved) continue;
     for (int i = 0; i < s.count; ++i) {
+      if (s.prefs[i].retired) continue;
       out += s.app;
       out += '-';
       out += s.prefs[i].key;
@@ -154,7 +155,7 @@ bool applyAppPrefsText(const char* text, size_t n, AppPrefs& p) {
       const std::string_view k = key.substr(an + 1);
       for (int i = 0; i < s.count; ++i) {
         const AppPref& pref = s.prefs[i];
-        if (k != pref.key) continue;
+        if (k != pref.key || pref.retired) continue;
         if (isNumber(pref)) {
           // Decimal digits only, up to 2^32 - 1.
           uint64_t v = 0;
