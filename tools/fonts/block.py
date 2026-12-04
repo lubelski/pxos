@@ -708,7 +708,27 @@ ACCENTED = {
 CAP_ACCENT_BOTTOM, SMALL_ACCENT_BOTTOM = 3, CAP + 2
 
 
+# Over i and I the kit's accents are narrowed to the letter (owner,
+# 2026-12-03: "let's reduce the accent"), so ì í î ï take about a plain i's
+# advance: acute and grave one 1:2 step of the stem's pen, the circumflex an
+# arch and the dieresis two dots in the small marks' pen, 2 px apart.
+I_ACCENTS = {
+    "grave": ["###.", "###.", ".###", ".###"],
+    "acute": [".###", ".###", "###.", "###."],
+    "circumflex": ["..##..", ".####.", "##..##"],
+    "dieresis": ["##..##"] * 3,
+}
+BOLD_I_ACCENTS = {
+    "grave": ["#####.", "#####.", ".#####", ".#####"],
+    "acute": [".#####", ".#####", "#####.", "#####."],
+    "circumflex": ["..####..", ".######.", "###..###"],
+    "dieresis": ["###..###"] * 3,
+}
+
+
 def accented(S, base_ch, accent, kit, ring):
+    if base_ch in ("ı", "I") and accent in I_ACCENTS:
+        kit = dict(kit, **(I_ACCENTS if kit is ACCENTS else BOLD_I_ACCENTS))
     if base_ch == "ı":  # i without its dot
         i = S[ord("i")]
         base = [r if y >= X else "." * width(i) for y, r in enumerate(i)]
