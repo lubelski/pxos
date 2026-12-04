@@ -1251,6 +1251,35 @@ void test_device_bar_nothing() {
   CHECK(white == 0);
 }
 
+// The bar's clock stays still from minute to minute in Block, whose
+// figures differ in width: its figures are set in cells (axiom 3, minimize
+// jumpiness), so "1:11" and "8:08" start and end on the same columns, and
+// so does the launcher's title tab when it shows the time.
+void test_bar_clock_keeps_still() {
+  const FontFamily was = fonts::familyInUse();
+  fonts::useFamily(FontFamily::Block);
+  const ButtonAction slots[1] = {ButtonAction::Time};
+  auto span = [&](const char* time) {
+    Screen sc;
+    Surface m = sc.surface(RenderMode::Mono);
+    chrome::deviceBar(m, slots, 1, time);
+    int lo = 480, hi = -1;
+    for (int y = 722; y < 800; ++y)
+      for (int x = 0; x < 480; ++x)
+        if (m.at(x, y) >= 0x80) lo = std::min(lo, x), hi = std::max(hi, x);
+    return std::make_pair(lo, hi);
+  };
+  const auto a = span("1:11"), b = span("8:08");
+  // The ink differs inside the cells; the cells' span, from the 1's or 8's
+  // cell to the last, is what must not move: their centres agree.
+  CHECK(a.first + a.second == b.first + b.second || std::abs((a.first + a.second) - (b.first + b.second)) <= 1);
+  CHECK(Surface::textFiguresWidth(fonts::kStandard, "1:11") == Surface::textFiguresWidth(fonts::kStandard, "8:08"));
+  CHECK(chrome::titleTabWidth("1:11", true) == chrome::titleTabWidth("8:08", true));
+  CHECK(chrome::titleTabWidth("1:11") < chrome::titleTabWidth("1:11", true));
+  fonts::useFamily(was);
+  CHECK(chrome::titleTabWidth("1:11", true) == chrome::titleTabWidth("1:11") || was == FontFamily::Block);
+}
+
 // Closing an overlay is a fast refresh, and every kFullRefreshEveryNthClose-th
 // close since the last full refresh is full. Leaving an app is full too.
 void test_refresh_policy() {
@@ -1882,13 +1911,23 @@ void test_text_and_fonts() {
       CHECK(f.count == classic.count);
       for (int i = 0; i < f.count && i < classic.count; ++i) CHECK(f.glyphs[i].codepoint == classic.glyphs[i].codepoint);
       // Capitals and figures stand on the baseline at the cap height, and
-      // the figures are all one width, so numbers line up.
+      // the figures are all one width, so numbers line up; Block's
+      // Standard and Bold give each figure its own width (owner,
+      // 2026-12-03: "block-y, not monospaced"), its 1 narrower than its 0.
       for (const char* c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; *c; ++c) {
         const Ink ink = inkOf(f, static_cast<unsigned char>(*c));
         CHECK(ink.top == -m.caps && ink.bottom == 0);
       }
+      const bool proportional = family == FontFamily::Block && k < 2;
       for (const char* c = "0123456789"; *c; ++c)
-        CHECK(findGlyph(f, static_cast<unsigned char>(*c))->advance == findGlyph(f, '0')->advance);
+        CHECK(proportional || findGlyph(f, static_cast<unsigned char>(*c))->advance == findGlyph(f, '0')->advance);
+      if (proportional) CHECK(findGlyph(f, '1')->advance < findGlyph(f, '0')->advance);
+      // A number set in figure cells keeps its width whatever its figures
+      // (the bar's clock), and in a font of one-width figures that is its
+      // plain width.
+      CHECK(Surface::textFiguresWidth(f, "1:11") == Surface::textFiguresWidth(f, "8:08"));
+      CHECK(proportional ? Surface::textWidth(f, "1:11") < Surface::textFiguresWidth(f, "1:11")
+                         : Surface::textWidth(f, "1:11") == Surface::textFiguresWidth(f, "1:11"));
       for (const char* c = "acemnorsuvwxz"; *c; ++c) {
         const Ink ink = inkOf(f, static_cast<unsigned char>(*c));
         CHECK(ink.top == -m.xheight && ink.bottom == 0);
@@ -7226,6 +7265,7 @@ int main(int argc, char** argv) {
   test_prefs_index();
   test_device_bar_up_centered();
   test_device_bar_nothing();
+  test_bar_clock_keeps_still();
   test_refresh_policy();
   test_prefs_text();
   test_prefs_storage();

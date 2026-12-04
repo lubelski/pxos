@@ -2117,7 +2117,7 @@ Refresh App::tapScreen(int x, int y) {
   const char* title = screenTitle();
   char time[8];
   formatShortTime(now(nowMs_), time, sizeof(time));
-  const Rect tab = {0, 0, chrome::titleTabWidth(title ? title : time), chrome::kTitleH};
+  const Rect tab = {0, 0, chrome::titleTabWidth(title ? title : time, !title), chrome::kTitleH};
   if (tab.contains(x, y)) return toggleMenu();
 
   // The category picker. Preferences shows its panel's name there, which
@@ -2720,7 +2720,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   char time[8];
   shownTime(now, time, sizeof(time));
   const char* title = screenTitle();
-  const Rect tab = chrome::titleTab(s, title ? title : time, sz);
+  const Rect tab = chrome::titleTab(s, title ? title : time, sz, !title);
   if (screen_ == Screen::Launcher) {
     const int batteryRight = drawBattery(s, tab.right() + 18, batteryPercent_, batteryCharging_);
     // The build id 14 px after the battery (or its charging bolt), centered

@@ -131,6 +131,18 @@ class Surface {
   void textCentered(const Font& f, int boxX, int boxW, int top, const char* utf8, uint8_t tone, int tracking = 0);
   void textRight(const Font& f, int right, int top, const char* utf8, uint8_t tone, int tracking = 0);
   static int textWidth(const Font& f, const char* utf8, int tracking = 0);
+  // The same with the figures 0-9 set in cells as wide as the font's
+  // widest figure, each centered in its cell: a number that changes in
+  // place (the bar's clock) keeps its width in a font whose figures differ
+  // in width (Block). A font whose figures are all one width draws exactly
+  // as text() does.
+  int textFigures(const Font& f, int x, int top, const char* utf8, uint8_t tone);
+  void textFiguresCentered(const Font& f, int boxX, int boxW, int top, const char* utf8, uint8_t tone);
+  static int textFiguresWidth(const Font& f, const char* utf8);
+
+ private:
+  static int measure(const Font& f, const char* utf8, int tracking, int figureCell);
+  int draw(const Font& f, int x, int top, const char* utf8, uint8_t tone, int tracking, int figureCell);
 
  public:
   // Whole pixels inside a shape that paint() need not evaluate: Solid is
