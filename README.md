@@ -133,6 +133,19 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `./scripts/draw_bench.sh` times text with kerning on and off.
   A test that taps a popup item by its place must allow for the list being
   kept 4 px below the screen's top when its chosen item is far down.
+- Memos, Tasks, Preferences and the launcher lay out for their font's
+  line ([docs/layout.md](docs/layout.md)): `LineLayout` in
+  `src/ui/line_layout.h` (Classic's sizes scaled, `kTouchMin` under
+  anything tapped), `App::layout()` and `App::titleRow()` for the screen
+  shown. A test that taps by place takes it from the tests' font:
+  `lay()`, `listRowY()`, `memoLineY()`, `prefsY()` and the Storage
+  helpers in `test/host/test_ui.cpp`, `taskRowY()` in `test_ui_tasks.h`.
+  At Compact's line lists and memos fit more a page (the long memo is two
+  pages, not three), so a test of paging computes its page counts
+  (`longMemoPages()`, `memosAt()`, `storagePages()`). The launcher starts
+  in Compact, so its title row and cells move in every font's renders.
+  To prove a change leaves Classic as it was, render main's screens in a
+  second worktree and `cmp` the PNGs.
 - The fonts are a collection (`kFamilies` in `src/ui/fonts.cpp`,
   [docs/fonts.md](docs/fonts.md)): the default font (`Settings::fontFamily`,
   Preferences > Text) is what `fonts::kStandard` and the other styles in
