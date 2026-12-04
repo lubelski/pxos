@@ -20,7 +20,13 @@
 //   - A command button is buttonH() tall (56 at Classic, never under the
 //     floor), its label buttonTextTop() down; it is its Classic width
 //     scaled, widened where its label needs it to keep buttonPad() each
-//     side; buttons in a row are buttonGap() apart (buttonW(), buttonX()).
+//     side; buttons in a row are buttonGap() apart (buttonW()).
+//   - A dialog is Classic's scaled, all of it: its title band, every place
+//     in it from its top, its width; its buttons are buttons as above,
+//     along its foot, so its height is Classic's above them scaled, then
+//     the buttons, then the room under them (dialogH()).
+//   - A popup's or a menu's items are popupItemH() apart (60 px at
+//     Classic, never under the floor), each one's text in its middle.
 // Pure C++.
 #pragma once
 
@@ -84,6 +90,23 @@ struct LineLayout {
   constexpr int buttonW(int c, int labelW) const {
     return px(c) > labelW + 2 * buttonPad() ? px(c) : labelW + 2 * buttonPad();
   }
+
+  // A dialog (chrome::dialogFrame, chrome::DialogBox): its title band, 56
+  // px at Classic's line, the title 12 px down in it.
+  constexpr int dialogTitleH() const { return px(56); }
+  constexpr int dialogTitleTop() const { return px(12); }
+  // A dialog Classic's `c` tall whose buttons sit `below` px above its
+  // foot (24 for most, 16 for the category dialogs): what is above the
+  // buttons scaled, then a button, then `below` scaled.
+  constexpr int dialogH(int c, int below = 24) const { return px(c - below - 56) + buttonH() + px(below); }
+
+  // A popup's and a menu's items (chrome::popupList, menuBar): 60 px
+  // apart at Classic's line, or 48 where a list must be compact to fit;
+  // both at least kTouchMin. An item's text sits in its middle, 15 px down
+  // in a 60 px item.
+  constexpr int popupItemH() const { return tapH(60); }
+  constexpr int popupCompactItemH() const { return tapH(48); }
+  constexpr int popupTextTop(int itemH) const { return (itemH - line + 3) / 2; }
 };
 
 inline constexpr LineLayout kClassicLayout = {};

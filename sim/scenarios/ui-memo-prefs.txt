@@ -55,19 +55,21 @@
 200:TAP:440,618
 0:WAIT:^ui: shown .*kb=letters refresh=line
 0:SHOT:memo-compact-keyboard.png
-# Classic, with the keyboard open: the dialog sits above the keys.
+# Classic, with the keyboard open: the dialog sits above the keys. The
+# menu, the dialog and its popup are Memos', in Compact and laid out for
+# its line.
 200:TAP:48,760
 0:WAIT:^ui: shown .*overlay=menu
 200:TAP:200,26
 0:WAIT:^ui: menu open title=Options
-200:TAP:338,90
+200:TAP:209,74
 0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=app_prefs kb=letters
 0:SHOT:memo-prefs-keyboard.png
-200:TAP:260,230
+200:TAP:276,298
 0:WAIT:^ui: popup open kind=app_pref control=0
-200:TAP:300,111
+200:TAP:307,209
 0:WAIT:^ui: popup choose="Classic"
-200:TAP:110,396
+200:TAP:152,410
 0:WAIT:^ui: app prefs app=memos font=Classic sort-by=Title why=ok
 0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=letters
 0:SHOT:memo-classic-keyboard.png

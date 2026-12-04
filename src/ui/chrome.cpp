@@ -11,7 +11,6 @@ namespace ui::chrome {
 namespace {
 
 constexpr int kPickerInset = 15;  // the title row's picker text ends this far in from the area's right edge
-constexpr int kItemH = 60;        // menu and popup rows
 
 // Shadow under a dropdown or popup, the command buttons' own (v0.2 design):
 // Gray4 is the tight soft shadow (0 2 4, 30%); Mono is a hard 1-pixel
@@ -33,12 +32,11 @@ int widestItem(const Font& f, const char* const* items, int count) {
 // Items in rows of `itemH` (kItemH, or a compact list's) from 6 px below
 // `top`, in columns of `rows` items, each column `box.w / columns` wide.
 void listItems(Surface& s, const Rect& box, int top, const char* const* items, int count, int selected,
-               int rows, int itemH = kItemH, const Font* const* itemFonts = nullptr) {
+               int rows, int itemH, const Font* const* itemFonts, const LineLayout& type) {
   const int columns = (count + rows - 1) / rows;
   const int colW = box.w / columns;
-  // The text 15 px into a 60 px row, as before; centered the same in a
-  // shorter one.
-  const int textDown = 21 - (kItemH - itemH) / 2;
+  // The text in the row's middle: 15 px into a 60 px row at Classic's line.
+  const int textDown = 6 + type.popupTextTop(itemH);
   for (int i = 0; i < count; ++i) {
     const bool sel = i == selected;
     const int x = box.x + colW * (i / rows), r = i % rows;
@@ -46,7 +44,7 @@ void listItems(Surface& s, const Rect& box, int top, const char* const* items, i
     // Every family's caps sit at the same height from a text's top, so an
     // item in another family's font keeps its place in the row.
     const Font& f = itemFonts ? *itemFonts[i] : fonts::kStandard;
-    s.text(f, x + 24, top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
+    s.text(f, x + type.px(24), top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
   }
 }
 
@@ -321,11 +319,15 @@ void alertMark(Surface& s, int x, int y, int d, bool question) {
   s.fill({gx + 7, gy + 26, 6, 6}, kBlack);  // the dot
 }
 
-void dialogFrame(Surface& s, const Rect& r, const char* title) {
+void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type) {
   s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), kWhite);
   s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), 4, kBlack);
-  s.fillRoundRect(r.x, r.y, r.w, 56, {10, 10, 0, 0}, kBlack);
-  s.textCentered(fonts::kBold, r.x, r.w, r.y + 12, title, kWhite);
+  s.fillRoundRect(r.x, r.y, r.w, type.dialogTitleH(), {10, 10, 0, 0}, kBlack);
+  s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kWhite);
+}
+
+Rect DialogBox::button(const int* widths, const char* const* labels, int i, int left, int below, int gap) const {
+  return rowButton(type, x(left), buttonTop(below), type.buttonH(), widths, labels, i, gap);
 }
 
 Rect menuTitleRect(const Menu* menus, int count, int i, const TitleRow& row) {
@@ -341,9 +343,9 @@ Rect menuTitleRect(const Menu* menus, int count, int i, const TitleRow& row) {
 Rect dropdownRect(const Menu* menus, int count, int open, Size area, const TitleRow& row) {
   const Rect t = menuTitleRect(menus, count, open, row);
   const Menu& m = menus[open];
-  const int w = std::max(270, widestItem(fonts::kStandard, m.items, m.count) + 68);
+  const int w = std::max(row.type.px(270), widestItem(fonts::kStandard, m.items, m.count) + row.type.px(68));
   const int x = std::min(t.x, area.w - 8 - w);
-  return {x, dropdownTop(row), w, dropdownItemsTop(row) + 12 + kItemH * m.count - dropdownTop(row)};
+  return {x, dropdownTop(row), w, dropdownItemsTop(row) + 12 + row.type.popupItemH() * m.count - dropdownTop(row)};
 }
 
 void menuBar(Surface& s, const Menu* menus, int count, int open, Size area, const TitleRow& row) {
@@ -362,14 +364,16 @@ void menuBar(Surface& s, const Menu* menus, int count, int open, Size area, cons
   s.fill({d.x, d.y, 3, d.h}, kBlack);
   s.fill({d.right() - 3, d.y, 3, d.h}, kBlack);
   s.fill({d.x, d.bottom() - 3, d.w, 3}, kBlack);
-  listItems(s, d, dropdownItemsTop(row), menus[open].items, menus[open].count, -1, menus[open].count);
+  listItems(s, d, dropdownItemsTop(row), menus[open].items, menus[open].count, -1, menus[open].count,
+            row.type.popupItemH(), nullptr, row.type);
 }
 
 int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size area, const TitleRow& row) {
   if (open < 0 || open >= count) return -1;
   const Rect d = dropdownRect(menus, count, open, area, row);
   if (!d.contains(x, y)) return -1;
-  return popupItemAt({d.x, dropdownItemsTop(row), d.w, d.bottom() - dropdownItemsTop(row)}, menus[open].count, x, y);
+  return popupItemAt({d.x, dropdownItemsTop(row), d.w, d.bottom() - dropdownItemsTop(row)}, menus[open].count, x, y,
+                     row.type.popupItemH());
 }
 
 int popupColumnRows(int count, Size area, int itemH) {
@@ -378,18 +382,19 @@ int popupColumnRows(int count, Size area, int itemH) {
   return count <= fit ? count : (count + 1) / 2;
 }
 
-int popupItemHeight(int count, Size area) {
-  return 12 + kItemH * popupColumnRows(count, area) <= area.h - 12 ? kItemH : kCompactItemH;
+int popupItemHeight(int count, Size area, const LineLayout& type) {
+  const int itemH = type.popupItemH();
+  return 12 + itemH * popupColumnRows(count, area, itemH) <= area.h - 12 ? itemH : type.popupCompactItemH();
 }
 
 Rect popupRect(int left, int top, const char* const* items, int count, Size area, int itemH,
-               const Font* const* itemFonts) {
+               const Font* const* itemFonts, const LineLayout& type) {
   const int rows = popupColumnRows(count, area, itemH);
   const int columns = (count + rows - 1) / rows;
   int widest = widestItem(fonts::kStandard, items, count);
   if (itemFonts)
     for (int i = 0; i < count; ++i) widest = std::max(widest, Surface::textWidth(*itemFonts[i], items[i]));
-  const int w = std::max(160, widest + 68) * columns;
+  const int w = std::max(type.px(160), widest + type.px(68)) * columns;
   const int h = 12 + itemH * rows;
   const int x = std::max(8, std::min(left, area.w - 8 - w));
   const int y = std::max(4, std::min(top, area.h - 8 - h));
@@ -397,12 +402,12 @@ Rect popupRect(int left, int top, const char* const* items, int count, Size area
 }
 
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore,
-               int itemH, const Font* const* itemFonts) {
+               int itemH, const Font* const* itemFonts, const LineLayout& type) {
   boxShadow(s, box);
   s.fill(box, kWhite);
   s.strokeRoundRect(box.x, box.y, box.w, box.h, Corners::all(0), 3, kBlack);
   const int rows = (box.h - 12) / itemH;
-  listItems(s, box, box.y, items, count, selected, rows, itemH, itemFonts);
+  listItems(s, box, box.y, items, count, selected, rows, itemH, itemFonts, type);
   if (ruleBefore > 0 && ruleBefore < count) {
     // On the line between the rows, in the item's column, clear of a
     // highlighted row on either side.

@@ -73,21 +73,21 @@ void test_clock_app() {
   renderBoth(r.app, r.t, "clock-menu");
   CHECK(r.app.tick(ten + 60000) == Refresh::None);
   // Options > Set Time…: Preferences' dialog, which sets the clock.
-  CHECK(r.tap(150, 54 + 6 + 30) == Refresh::Fast);
+  CHECK(tapMenu(r, 0) == Refresh::Fast);
   CHECK(r.at("screen=clock page=1/1 overlay=set_time"));
   CHECK(logged("ui: dialog open name=set_time from=menu"));
   r.tap(kSpinUpAt.x, kSpinUpAt.y);  // the minute, one on
-  r.tap(kDialogOk.x, kDialogOk.y);
+  tapButton(r, 0);
   CHECK(r.at("screen=clock page=1/1 overlay=none"));
   CHECK(logged("ui: set_time 10:01 am"));
   r.app.draw(s, r.t);
   CHECK(r.app.tick(r.t + 10) == Refresh::None);
   // Options > Set Date….
   r.tap(kBarMenu, kBarY);
-  CHECK(r.tap(150, 54 + 6 + 60 + 30) == Refresh::Fast);
+  CHECK(tapMenu(r, 1) == Refresh::Fast);
   CHECK(r.at("screen=clock page=1/1 overlay=set_date"));
   CHECK(logged("ui: dialog open name=set_date from=menu"));
-  r.tap(kDialogCancel.x, kDialogCancel.y);
+  tapButton(r, 1);
   CHECK(r.at("screen=clock page=1/1 overlay=none"));
   // Another screen: no ticks.
   r.key(Key::BottomButton);
@@ -126,14 +126,14 @@ void test_clock_app() {
     FakeChip chip(&u.t);
     chip.state = ChipTime::NotSet;
     u.app.useClockChip(&chip, u.t);
-    u.tap(kDialogCancel.x, kDialogCancel.y);  // the boot's question, put off
+    tapButton(u, 1);  // the boot's question, put off
     u.tap(kCell(1), kRow(0));
     u.after();
     CHECK(u.at("screen=clock page=1/1 overlay=none"));
     renderBoth(u.app, u.t, "clock-not-set");
     CHECK(u.app.tick(u.t + 600000) == Refresh::None);
     u.tap(kBarMenu, kBarY);
-    u.tap(150, 54 + 6 + 30);
+    tapMenu(u, 0);
     CHECK(u.at("screen=clock page=1/1 overlay=set_time"));
     CHECK(logged("ui: dialog open name=set_time why=menu"));
   }

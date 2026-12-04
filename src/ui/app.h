@@ -183,6 +183,22 @@ class App {
   // button `i` (New, Details…; Done, Details…; Done, Default; Cancel).
   Point tapPoint(const Rect& r) const;
   Rect lowerLeftButtonAt(int i) const;
+  // What is open over the screen, as laid out (in the app area; empty when
+  // there is none): the open dialog's or alert's command button `i` (OK
+  // or the action first); its tapped row `i` (an app's Preferences: its
+  // pickers; Memo Details: Category; Task Details: Due date, Category,
+  // Note, then the five priorities; Edit Categories: the list's lines;
+  // App > Category…: the rows shown; Restore's question: its checkbox); the open popup's item `i`; the open
+  // menu's item `i`.
+  Rect overlayButtonAt(int i) const;
+  Rect overlayRowAt(int i) const;
+  Rect popupItemRect(int i) const;
+  Rect menuItemRect(int i) const;
+  Rect overlayButtonIn(int i) const;  // before overlayShift()
+  Rect overlayRowIn(int i) const;
+  // The middle of `r`, a rect in the app area, on the screen as it is held
+  // (as tapSeen() in the tests takes it).
+  Point screenPoint(const Rect& r) const;
   // How the screen is held (Preferences > General > Orientation).
   Orientation orientation() const { return settings_.orientation; }
   // What the device bar's icons show: how the screen is held, where
@@ -533,6 +549,7 @@ class App {
   Rect appPrefsRect() const;
   bool appPrefsCompact() const;
   int appPrefsLabelRight() const;
+  Rect appPrefsButton(int i) const;  // OK, Cancel
   int appPrefsRowTop(int row) const;
   Rect appPrefsOk() const;
   Rect appPrefsCancel() const;
@@ -624,6 +641,18 @@ class App {
   // A dialog drawn at `r` upright is drawn this far across and down: turned,
   // centered in the area, as the design draws the alert.
   Point dialogShift(const Rect& r) const;
+  // An alert drawn at Classic's `c` (kConfirm, kAlert, kQuestion), laid
+  // out for the screen's line, its buttons `below` above its foot
+  // (chrome::dialogRect()).
+  chrome::DialogBox alertBox(const Rect& c, int below) const;
+  // The Delete, Restart and Purge alerts' action (0) and Cancel (1), and
+  // the action's label; About's and the other alerts' Done; Import's and
+  // Restore's action and Cancel, and Restore's settings checkbox row.
+  Rect confirmButton(int i) const;
+  const char* confirmAction() const;
+  Rect alertDone() const;
+  Rect questionButton(int i) const;
+  Rect questionCheckRow() const;
   Point overlayShift() const;
   // Preferences' panels keep their upright layout, 480 px wide, drawn this
   // far across: centered in the area. Taller than the area, they show

@@ -39,9 +39,10 @@ struct TitleRow {
   int textTop = 11;
   int mid = 28;
   const Font* bold = nullptr;
+  LineLayout type = kClassicLayout;  // the line, for the menus' items
 };
 constexpr TitleRow titleRow(const LineLayout& l, const Font* bold) {
-  return {l.titleH(), l.titleTextTop(), l.titleMid(), bold};
+  return {l.titleH(), l.titleTextTop(), l.titleMid(), bold, l};
 }
 
 // The black tab at top-left and the rule under the row, across the area.
@@ -147,8 +148,29 @@ void fieldRow(Surface& s, int labelRight, int top, const char* label, const Rect
 
 void chevronDown(Surface& s, float x, float y);  // 16 x 9
 
-// A dialog: rounded frame with a black title band.
-void dialogFrame(Surface& s, const Rect& r, const char* title);
+// A dialog: rounded frame with a black title band, LineLayout::
+// dialogTitleH() tall for `type`, the line of the font it draws in.
+void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type = kClassicLayout);
+// A dialog laid out for `type` (line_layout.h): where its parts go, each
+// given as Classic's place in it (from its left and top edges).
+struct DialogBox {
+  Rect r;
+  LineLayout type;
+  constexpr int x(int c) const { return r.x + type.px(c); }
+  constexpr int y(int c) const { return r.y + type.px(c); }
+  // The top of its buttons, `below` (Classic's) above its foot.
+  constexpr int buttonTop(int below = 24) const { return r.bottom() - type.px(below) - type.buttonH(); }
+  // Button `i` of its row of buttons from Classic's x `left`, each of
+  // Classic's width `widths[i]` (rowButton()).
+  Rect button(const int* widths, const char* const* labels, int i, int left = 16, int below = 24, int gap = 16) const;
+};
+// The place of a dialog drawn at `c` at Classic's line, laid out for
+// `type`: Classic's width and height scaled (LineLayout::dialogH(), its
+// buttons `below` above its foot), centered across where `c` was, its foot
+// where `c`'s was.
+constexpr Rect dialogRect(const Rect& c, const LineLayout& type, int below = 24) {
+  return {c.x + (c.w - type.px(c.w)) / 2, c.bottom() - type.dialogH(c.h, below), type.px(c.w), type.dialogH(c.h, below)};
+}
 // An alert's mark in a circle `d` px across at (x, y): a question mark, or an
 // exclamation mark, drawn in 6 px strokes, the same in every font.
 void alertMark(Surface& s, int x, int y, int d, bool question);
@@ -174,7 +196,8 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
                    const TitleRow& row = {});
 
 // A popup list (a picker's choices) whose box is `box`, with item
-// `selected` highlighted. Item rows are 60 px. A list too tall for the area
+// `selected` highlighted. Item rows are `itemH` apart (60 px at Classic's
+// line: LineLayout::popupItemH() of `type`, the line it draws for). A list too tall for the area
 // is laid out in two columns, filled down the first, so it never runs off
 // the screen (the Buttons panel's ten actions, turned); one too tall for
 // two columns of those has rows of kCompactItemH (a category picker of 18,
@@ -185,18 +208,20 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
 // shows each font in itself (the default font picker); else in Standard.
 constexpr int kPopupItemH = 60, kCompactItemH = 48;
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore = -1,
-               int itemH = kPopupItemH, const Font* const* itemFonts = nullptr);
+               int itemH = kPopupItemH, const Font* const* itemFonts = nullptr,
+               const LineLayout& type = kClassicLayout);
 // The box for a list whose first row would be at `top`, kept 4 px from the
 // area's top, 8 px above its bottom and 8 px from its sides; as wide as its
 // widest item in its font (`itemFonts`, as popupList's).
 Rect popupRect(int left, int top, const char* const* items, int count, Size area = kUprightArea,
-               int itemH = kPopupItemH, const Font* const* itemFonts = nullptr);
+               int itemH = kPopupItemH, const Font* const* itemFonts = nullptr,
+               const LineLayout& type = kClassicLayout);
 // The rows in each column of a list of `count` items: count, or half of
 // it rounded up when one column would not fit the area.
 int popupColumnRows(int count, Size area = kUprightArea, int itemH = kPopupItemH);
 // The rows' height for a list of `count` items in `area`: 60 px, or
 // kCompactItemH when two columns of 60 px rows would not fit.
-int popupItemHeight(int count, Size area = kUprightArea);
+int popupItemHeight(int count, Size area = kUprightArea, const LineLayout& type = kClassicLayout);
 int popupItemAt(const Rect& box, int count, int x, int y, int itemH = kPopupItemH);
 
 }  // namespace ui::chrome

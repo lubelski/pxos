@@ -207,7 +207,7 @@ void test_timer_screen() {
   // Other taps do nothing; OK: back to its duration, a full refresh.
   r.t = go + 125000;
   CHECK(r.tap(240, 200) == Refresh::None);
-  CHECK(r.tap(kTimerOk.x, kTimerOk.y) == Refresh::Full);
+  CHECK(tapButton(r, 0) == Refresh::Full);
   CHECK(logged("ui: timer dismissed why=ok"));
   CHECK(r.at("screen=launcher page=1/1 overlay=none"));
   CHECK(r.app.timer().state() == TimerState::Idle && r.app.timer().duration() == 60);
@@ -230,14 +230,14 @@ void test_timer_screen() {
     d.tap(kCell(1), kRow(0));  // Clock
     d.after();
     d.tap(kBarMenu, kBarY);
-    d.tap(150, 54 + 6 + 30);  // Set Time…
+    tapMenu(d, 0);  // Set Time…
     CHECK(d.at("screen=clock page=1/1 overlay=set_time"));
     d.app.startTimer(3, d.t, "serial");
     CHECK(d.app.tick(d.t + 3000) == Refresh::Fast);
     CHECK(logged("ui: timer alert waits overlay=open"));
     CHECK(d.at("screen=clock page=1/1 overlay=set_time") && d.app.timerAlerting());
     d.t += 3000;
-    d.tap(kDialogCancel.x, kDialogCancel.y);
+    tapButton(d, 1);
     CHECK(d.at("screen=clock page=1/1 overlay=timer_done"));
   }
 
@@ -301,7 +301,7 @@ void test_timer_screen() {
     c.app.setAppPrefs(b.app.appPrefs());
     c.app.restore(b.app.resumeState(b.t + 100), c.t, b.app.clockMs(b.t + 100));
     CHECK(c.at("screen=timer page=1/1 overlay=timer_done") && !c.app.timerAlerting());
-    CHECK(c.tap(kTimerOk.x, kTimerOk.y) == Refresh::Full);
+    CHECK(tapButton(c, 0) == Refresh::Full);
     CHECK(c.app.timer().state() == TimerState::Idle && c.app.timer().duration() == 120);
   }
 
