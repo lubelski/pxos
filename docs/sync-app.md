@@ -64,10 +64,10 @@ log word:
 | No network set | No Wi-Fi network is set. Choose one in Preferences > Wi-Fi. (Wi-Fi…) |
 | Wi-Fi off | Wi-Fi is off. Turn it on in Preferences > Wi-Fi. (Wi-Fi…) |
 | Could not join | Could not join Placeholder Net: wrong password. (or: it did not answer; the radio did not start) (Wi-Fi…) |
-| No Mac found | No Mac found on Placeholder Net. Turn on PxOS Sync on a Mac there. |
+| No Mac found | No Mac found on Placeholder Net. Turn on PxOS Sync on a Mac. |
 | Several Macs | 2 Macs answered. Choose the one to sync with. (the list) |
 | The Mac did not answer | Placeholder Mac did not answer. Is PxOS Sync still on? |
-| Refused | Placeholder Mac syncs with another device. Forget it in PxOS Sync first. |
+| Refused | Placeholder Mac syncs with another device. Forget it in PxOS Sync. |
 | The device is older | PxOS Sync on Placeholder Mac is newer. Update this device. |
 | PxOS Sync is older | PxOS Sync on Placeholder Mac is older. Update PxOS Sync. |
 | Connection lost | The connection to Placeholder Mac was lost. Sync again. |
