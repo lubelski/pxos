@@ -69,7 +69,7 @@ extern const AppPrefsSpec kFontsState;
 extern const AppPrefsSpec kSyncState;
 // Fonts' styles, as its style picker lists them: the four text styles,
 // then the two sizes of display digits.
-inline constexpr int kFontsStyleCount = 6;
+inline constexpr int kFontsStyleCount = 4;
 extern const char* const kFontsStyleNames[kFontsStyleCount];
 
 }  // namespace ui

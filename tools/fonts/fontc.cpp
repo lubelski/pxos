@@ -63,16 +63,15 @@ struct FontSet {
   std::vector<FontFile> files;
 };
 inline const std::vector<FontSet>& fontSets() {
-  static const std::vector<FontFile> kStyles = {
-      {"standard", "kStandard"}, {"bold", "kBold"}, {"large", "kLarge"}, {"large-bold", "kLargeBold"}};
+  // A font of the collection is its reading weight and the interface's
+  // bold (docs/fonts.md); Palm's Large and Large Bold were dropped on
+  // 2026-12-03.
+  static const std::vector<FontFile> kStyles = {{"standard", "kStandard"}, {"bold", "kBold"}};
   static const std::vector<FontSet> kSets = {
       {"classic", "classic", "The Classic family: the default font, Palm's metrics tripled.", kStyles},
       {"thin", "thin", "The Thin family: lighter strokes on Classic's metrics.", kStyles},
       {"compact", "compact", "The Compact family: smaller, a 22 px line (Palm x 2).", kStyles},
-      // Block has a Standard and a Bold of its own; its Large and Large
-      // Bold are Classic's (fonts.cpp, docs/fonts.md).
-      {"block", "block", "The Block family: one 3 px pen, wide and square. Standard and Bold.",
-       {{"standard", "kStandard"}, {"bold", "kBold"}}},
+      {"block", "block", "The Block family: one 3 px pen, wide and square.", kStyles},
       {"digits", "", "The display digits, the same in every family.",
        {{"digits-medium", "kDigitsMedium"}, {"digits-large", "kDigitsLarge"}}},
       // Drafts are shown only in the Fonts app, never the System font; each

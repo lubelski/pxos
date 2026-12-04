@@ -10,13 +10,14 @@ never overwrites a glyph already in a grid file unless told to with
 How a glyph is drawn: each one is a skeleton, centre lines of strokes (lines,
 and corners rounded on the 3x grid), set out against the style's metrics
 (baseline, x-height, cap height, descender) and stroked with the style's pen.
-The same skeleton makes Standard and Large (other metrics) and Bold and Large
-Bold (a wider pen, the counters kept), and the same skeletons make the Thin
-family with thinner pens. Nothing here is traced from or measured off any
+The same skeleton made Standard and Bold (a wider pen, the counters kept),
+and Palm's Large and Large Bold until they were dropped (2026-12-03), and
+the same skeletons made the Thin family with thinner pens. Nothing here is traced from or measured off any
 other font's glyphs; the metrics follow published sizes (docs/fonts.md).
 
-A set is a family's four text styles (classic, thin) or the display digits
-(digits). --set limits a run to one set; without it every set is drawn.
+A set is a family's text styles (classic, thin) or the display digits
+(digits). The families' Standard and Bold are round 2's now, drawn by
+tools/fonts/*_v2.py, so a run writes only the display digits. --set limits a run to one set; without it every set is drawn.
 
   python3 tools/fonts/draw_glyphs.py            # draw what is missing
   python3 tools/fonts/draw_glyphs.py --set thin --redraw a,b,U+00E9
@@ -73,8 +74,6 @@ class Style:
 STYLES = [
     Style("standard", "Standard", 33, 27, 21, 15, 6, (3, 3), 3, 1.0, 9),
     Style("bold", "Bold", 33, 27, 21, 15, 6, (5, 3), 3, 1.0, 9, dot=(5, 4)),
-    Style("large", "Large", 42, 33, 27, 21, 8, (3, 3), 3, 1.34, 12),
-    Style("large-bold", "Large Bold", 42, 33, 27, 21, 8, (5, 3), 3, 1.34, 12, dot=(5, 4)),
     # Thin: Classic's metrics and skeletons with lighter pens (docs/fonts.md,
     # "Thin"). The regular styles' pen is 2 px each way; the bold styles'
     # verticals are 3 px, their horizontals 2. Its counters are a little
@@ -83,10 +82,6 @@ STYLES = [
           family="thin"),
     Style("bold", "Bold", 33, 27, 21, 15, 6, THIN_BOLD_PEN, 3, THIN_WSCALE, 9, dot=THIN_BOLD_DOT,
           family="thin"),
-    Style("large", "Large", 42, 33, 27, 21, 8, THIN_PEN, 3, 1.34 * THIN_WSCALE, 12, dot=THIN_DOT,
-          family="thin"),
-    Style("large-bold", "Large Bold", 42, 33, 27, 21, 8, THIN_BOLD_PEN, 3, 1.34 * THIN_WSCALE, 12,
-          dot=THIN_BOLD_DOT, family="thin"),
     # Compact, round 1: smaller metrics drawn on a grid of 2 x 2 blocks, one
     # block a pixel of a 1.5x-density handheld screen (docs/fonts.md,
     # "Compact"). Stems are one block; the bold styles' verticals two. Its
@@ -94,10 +89,6 @@ STYLES = [
     Style("standard", "Standard", 30, 24, 16, 12, 6, (2, 2), 2, COMPACT_WSCALE, 8, dot=(2, 2),
           family="compact", grid=2),
     Style("bold", "Bold", 30, 24, 16, 12, 6, (4, 2), 2, COMPACT_WSCALE, 8, dot=(4, 2),
-          family="compact", grid=2),
-    Style("large", "Large", 38, 30, 20, 14, 8, (2, 2), 2, 1.25 * COMPACT_WSCALE, 10, dot=(2, 2),
-          family="compact", grid=2),
-    Style("large-bold", "Large Bold", 38, 30, 20, 14, 8, (4, 2), 2, 1.25 * COMPACT_WSCALE, 10, dot=(4, 2),
           family="compact", grid=2),
     # The display digits, one set for every family. Digits Medium: Calc's display
     # and Set Date's fields (with the letters of the months' short names).
@@ -2090,8 +2081,7 @@ def main(argv):
     redraw = parse_redraw(argv[argv.index("--redraw") + 1]) if "--redraw" in argv else set()
     for st in STYLES:
         # Compact's, Classic's and Thin's Standard and Bold are round 2's,
-        # drawn by tools/fonts/compact_v2.py, classic_v2.py and thin_v2.py;
-        # this draws only their round 1 Large styles.
+        # drawn by tools/fonts/compact_v2.py, classic_v2.py and thin_v2.py.
         if st.family in ("compact", "classic", "thin") and st.key in ("standard", "bold"):
             continue
         if st.family in sets:

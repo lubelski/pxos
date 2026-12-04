@@ -4,11 +4,9 @@
 // an app with a Font choice of its own (Memos, Tasks, the launcher's
 // labels) draws its text in the font chosen there, or in the default font
 // when that choice is Default. In code a font of the collection is a
-// FontFamily: its Standard is the reading font, its Bold the interface's,
-// and its Large and Large Bold are kept for the interface's few large
-// texts (Calc's keys, an alert's question mark); they are never offered.
-// Block's Large and Large Bold are Classic's.
-// The display digits are one set for every font. Pure C++.
+// FontFamily: its Standard is the reading font, its Bold the interface's.
+// (Palm's Large and Large Bold went on 2026-12-03: the screens that used
+// them draw in Standard, Bold or the display digits.) The display digits are one set for every font. Pure C++.
 #pragma once
 
 #include "font_data.h"
@@ -16,7 +14,7 @@
 
 namespace ui::fonts {
 
-// The four styles of the family in use. Each is a copy of that family's
+// The two styles of the family in use. Each is a copy of that family's
 // font, rewritten in place by useFamily(), so a reference or a pointer to
 // one held anywhere (a layout table, a cached choice) draws in the family
 // chosen since. They start as Classic's. Every text role keeps its style
@@ -25,21 +23,17 @@ namespace ui::fonts {
 // families apart, for a cache that must notice a change.
 extern Font kStandard;
 extern Font kBold;
-extern Font kLarge;
-extern Font kLargeBold;
 
-// One family's four styles, as compiled.
+// One family's two styles, as compiled.
 struct Family {
   const Font* standard;
   const Font* bold;
-  const Font* large;
-  const Font* largeBold;
 };
 const Family& family(FontFamily f);
 
-// The families the Fonts app shows (docs/fonts-app.md): the default font's
-// three, in its order, then round 2's drafts. A draft has a Standard only
-// (its other styles are nullptr) and is never the default font.
+// The families the Fonts app shows (docs/fonts-app.md): the collection's
+// fonts, in its order, then round 2's drafts. A draft has a Standard only
+// (its Bold is nullptr) and is never the default font.
 constexpr int kDraftFamilyCount = 1;
 constexpr int kShownFamilyCount = kFontFamilyCount + kDraftFamilyCount;
 const Family& shownFamily(int i);

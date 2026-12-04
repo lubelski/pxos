@@ -78,9 +78,9 @@ void test_good() {
   // A set with no namespace of its own goes in ui::fonts.
   const fontc::FontSet shared = {"tiny", "", "Shared.", {{"standard", "kTiny"}}};
   CHECK(fontc::emitSource(shared, fonts).find("namespace ui::fonts {") != std::string::npos);
-  // The sets: every family has the same four styles but Block, which has
-  // a Standard and a Bold (its Large styles are Classic's), and the digits
-  // are one set of their own.
+  // The sets: every family has the same two styles, Standard and Bold
+  // (Palm's Large and Large Bold were dropped on 2026-12-03), and the
+  // digits are one set of their own.
   const std::vector<fontc::FontSet>& sets = fontc::fontSets();
   int families = 0;
   for (const fontc::FontSet& fs : sets) {
@@ -91,13 +91,8 @@ void test_good() {
       continue;
     }
     ++families;
-    if (std::string(fs.folder) == "block") {
-      CHECK(fs.files.size() == 2 && std::string(fs.files[0].stem) == "standard" &&
-            std::string(fs.files[1].cppName) == "kBold");
-      continue;
-    }
-    CHECK(fs.files.size() == 4 && std::string(fs.files[0].stem) == "standard" &&
-          std::string(fs.files[3].cppName) == "kLargeBold");
+    CHECK(fs.files.size() == 2 && std::string(fs.files[0].stem) == "standard" &&
+          std::string(fs.files[1].cppName) == "kBold");
   }
   CHECK(families == 4);
 }
