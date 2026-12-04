@@ -292,6 +292,18 @@ struct Sheet {
 
 // --- Clock and settings -------------------------------------------------------
 
+// A popup opened in the top right corner keeps the same gap to the top as
+// to the side, upright and turned; one opened clear of the edges stays put.
+void test_popup_corner_gap() {
+  const char* items[] = {"All", "Unfiled", "Edit Categories\xE2\x80\xA6"};
+  for (const Size area : {chrome::kUprightArea, chrome::kTurnedArea}) {
+    const Rect box = chrome::popupRect(area.w, -20, items, 3, area);
+    CHECK(box.y == 8 && area.w - box.right() == 8);
+    const Rect free = chrome::popupRect(40, 100, items, 3, area);
+    CHECK(free.x == 40 && free.y == 100);
+  }
+}
+
 void test_clock() {
   CHECK(daysFromCivil(2000, 1, 1) == 0);
   CHECK(daysFromCivil(2000, 3, 1) == 60);  // 2000 is a leap year
@@ -1280,12 +1292,12 @@ void test_prefs_buttons() {
   CHECK(!r.app.takeSettingsChanged());
 
   // Left button: Page up -> Home. The list would open with Page up over the
-  // row, but that puts its top off the screen, so it stops at y 4: Home is
-  // the first row, from y 10. A side button may repeat a slot's action.
+  // row, but that puts its top off the screen, so it stops at y 8: Home is
+  // the first row, from y 14. A side button may repeat a slot's action.
   CHECK(r.tap(320, kButtonRow(kLeftRow) + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-side");
-  CHECK(kPopupItem(kButtonRow(kLeftRow), 4, 0, kActions) == 4 + 6 + lay().popupItemH() / 2);
-  CHECK(r.tap(320, 10 + 30) == Refresh::Fast);
+  CHECK(kPopupItem(kButtonRow(kLeftRow), 8, 0, kActions) == 8 + 6 + lay().popupItemH() / 2);
+  CHECK(r.tap(320, 14 + 30) == Refresh::Fast);
   CHECK(r.app.settings().buttons[0] == A::Home);
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Home);
   CHECK(r.app.takeSettingsChanged());
@@ -7552,6 +7564,7 @@ int main(int argc, char** argv) {
   fonts::useFamily(testFamily);
   std::printf("system font: %s\n", fontFamilyName(testFamily));
   test_clock();
+  test_popup_corner_gap();
   test_settings_format();
   test_home_rule();
   test_bar_slots_rule();
