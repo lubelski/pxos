@@ -142,11 +142,11 @@ constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpec
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
 // apart from 96 px down, and OK and Cancel 80 px above its bottom, as Set
-// Time's. Upright with the keyboard closed its bottom is Set Time's (712);
+// Time's. Upright with the keyboard closed its bottom is Set Time's
+// (dialogFoot(), 712 without the black border);
 // with the keyboard open, 8 px above the keyboard's rule.
 constexpr int kAppPrefsW = 464;
 constexpr int kAppPrefsFirstRow = 96, kAppPrefsRowPitch = 72;
-constexpr int kAppPrefsBottomUpright = 712;
 constexpr int kAppPrefsLabelRight = 176;  // from the dialog's left
 constexpr int kAppPrefsCompactFirstRow = 72, kAppPrefsCompactPitch = 46;
 
@@ -181,6 +181,12 @@ constexpr int kTextRowTop[kTextOptionCount] = {96};
 // The Light panel's rows: Light, Brightness, Warmth, as the Text panel's.
 constexpr int kLightRowTop[3] = {96, 178, 260};
 constexpr const char* kLightRowLabels[3] = {"Light:", "Brightness:", "Warmth:"};
+// The Display panel's row, where the Light panel's first is: Black border,
+// Off or On (chrome::kBorderW). Its label ends where the Buttons panel's
+// do (kButtonsLabelRight), so "Black border:" in Block's Bold starts clear
+// of the frame.
+constexpr int kBlackBorderTop = 96;
+constexpr const char* kBlackBorderLabel = "Black border:";
 // The Keyboard panel's rows. Layout's label ends where the other panels'
 // do, leaving room for "Alphabetical". "Show lowercase letters:" is too
 // long in Bold to end there, so it has a line of its own from the left
@@ -280,17 +286,19 @@ constexpr const char* kTaskDueNames[5] = {"Today", "Tomorrow", "One week later",
 // Preferences' index (prefs_index.h): its sections, and each panel by its
 // number (App::PrefsPanel, which the sleep record stores) with its
 // section. The index and the Panel menu list them section by section,
-// alphabetical in each: Device (General, Light, Storage), then Personal
-// (Buttons, Keyboard, Text). Device is the device itself, Personal how it
-// is used, as Palm grouped its own.
+// alphabetical in each: Device (Display, General, Light, Storage, Wi-Fi),
+// then Personal (Buttons, Keyboard, Text). Device is the device itself,
+// Personal how it is used, as Palm grouped its own; Display, the screen's
+// black border, sits with Light, the screen's other panel.
 constexpr const char* kPrefsSections[] = {"Device", "Personal"};
 constexpr PrefsEntry kPrefsEntries[] = {
     {"General", 0, 0}, {"Buttons", 1, 1}, {"Text", 1, 2}, {"Storage", 0, 3}, {"Keyboard", 1, 4}, {"Light", 0, 5},
-    {"Wi-Fi", 0, 6},
+    {"Wi-Fi", 0, 6}, {"Display", 0, 7},
 };
-constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 7};
+constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 8};
 // The log's names for the panels, by number.
-constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text", "storage", "keyboard", "light", "wifi"};
+constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text",  "storage",
+                                               "keyboard", "light", "wifi", "display"};
 // Restore's list, Timer and Fonts have no preferences of their own, so no
 // Preferences item: one would open somewhere unexpected (design axiom 1).
 // The launcher's Options > Preferences opens the Preferences app.
@@ -1174,13 +1182,17 @@ int App::currentPage() const {
   }
 }
 
+Rect App::wholeAreaRect() const {
+  return settings_.blackBorder ? chrome::borderedAreaRect(orientation()) : chrome::areaRect(orientation());
+}
+
 Size App::area() const {
-  const Size a = chrome::areaSize(orientation());
-  return stripOpen() ? Size{a.w - keyboard::kStripW, a.h} : a;
+  const Rect r = wholeAreaRect();
+  return stripOpen() ? Size{r.w - keyboard::kStripW, r.h} : Size{r.w, r.h};
 }
 
 Rect App::areaRect() const {
-  const Rect r = chrome::areaRect(orientation());
+  const Rect r = wholeAreaRect();
   if (!stripOpen()) return r;
   // Right edge down the strip is next to the bar, at the area's left.
   const int x = orientation() == Orientation::RightEdgeDown ? r.x + keyboard::kStripW : r.x;
@@ -1188,9 +1200,11 @@ Rect App::areaRect() const {
 }
 
 Rect App::stripKeysRect() const {
-  const Rect r = chrome::areaRect(orientation());
+  // Its keys are the screen's height, 480 px; inside the black border they
+  // are centered down the area and their ends' blank parts go under it.
+  const Rect r = wholeAreaRect();
   const int x = orientation() == Orientation::RightEdgeDown ? r.x : r.right() - keyboard::kStripKeysW;
-  return {x, r.y, keyboard::kStripKeysW, r.h};
+  return {x, r.y + (r.h - kScreenW) / 2, keyboard::kStripKeysW, kScreenW};
 }
 
 // Six across where the turned area is whole; four upright, and beside the
@@ -1407,6 +1421,8 @@ int App::prefsPanelBottom() const {
       return prefsY(kLowercaseTop) + layout().tapH(56);
     case PrefsPanel::Light:
       return prefsY(kLightRowTop[2]) + layout().tapH(56);
+    case PrefsPanel::Display:
+      return prefsY(kBlackBorderTop) + layout().tapH(56);
     case PrefsPanel::Wifi:
       return wifiPanelBottom();
     case PrefsPanel::Storage:
@@ -1448,7 +1464,10 @@ int App::prefsShift() const {
 }
 
 Point App::dialogShift(const Rect& r) const {
-  if (!turned(orientation())) return {0, 0};
+  // Upright these dialogs keep their place on the screen: inside the black
+  // border, as far across and up as the area moved (they were drawn 8 px
+  // from the screen's edges, the border's width).
+  if (!turned(orientation())) return {(area().w - kScreenW) / 2, area().h - chrome::kBarY};
   return {(area().w - kScreenW) / 2, (area().h - r.h) / 2 - r.y};
 }
 
@@ -2044,6 +2063,7 @@ int App::popupItems(const char* const** items) const {
       return kOrientationCount;
     case PopupKind::LightOn:
     case PopupKind::WifiOn:
+    case PopupKind::BlackBorder:
       *items = kOffOn;
       return 2;
     case PopupKind::LightBrightness:
@@ -2103,6 +2123,8 @@ int App::popupSelected() const {
       return settings_.lightOn ? 1 : 0;
     case PopupKind::WifiOn:
       return wifiOn() ? 1 : 0;
+    case PopupKind::BlackBorder:
+      return settings_.blackBorder ? 1 : 0;
     case PopupKind::LightBrightness:
       return settings_.lightBrightness;
     case PopupKind::LightWarmth:
@@ -2195,7 +2217,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "orientation",   "light_on",        "light_brightness", "light_warmth",
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
-                                       "font_style",    "wifi_on"};
+                                       "font_style",    "wifi_on",       "black_border"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -2290,6 +2312,13 @@ Refresh App::popupChosen(int index) {
       // A new orientation closes the popup and turns the screen, with one
       // full refresh; the one already held closes it as any choice does.
       const Refresh r = turnTo(static_cast<Orientation>(index), "preferences");
+      if (r != Refresh::None) return r;
+      break;
+    }
+    case PopupKind::BlackBorder: {
+      // On or off closes the popup and lays the screen out again, with one
+      // full refresh; the one already set closes it as any choice does.
+      const Refresh r = setBlackBorder(index == 1, "preferences");
       if (r != Refresh::None) return r;
       break;
     }
@@ -2412,6 +2441,13 @@ Refresh App::tapAny(int x, int y) {
     }
     return runAction(a, true);
   }
+  // A tap on the black border is taken where the area meets it, so what
+  // is drawn along the area's edge keeps the border's reach as well.
+  if (settings_.blackBorder) {
+    const Rect a = wholeAreaRect();
+    x = std::clamp(x, a.x, a.right() - 1);
+    y = std::clamp(y, a.y, a.bottom() - 1);
+  }
   // The keyboard strip, turned: a key, wherever the screen is.
   // With anything open over the screen, it is a tap outside that.
   if (stripOpen() &&
@@ -2448,7 +2484,7 @@ Refresh App::tapScreen(int x, int y) {
   }
   if (inEditor()) return tapMemoView(x, y);
   if (kbBelow() && y >= kbRuleY()) {
-    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY());
+    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY());
     return k ? keyOnScreen(*k) : Refresh::None;
   }
   if (pageCount() > 1) {
@@ -2643,6 +2679,12 @@ Refresh App::tapPrefs(int x, int y) {
     for (int row = 0; row < 3; ++row)
       if (chrome::pickerRowRect(kLabelRight, prefsY(kLightRowTop[row]), values[row], l).contains(x, y))
         return openPopup(kinds[row], 0, formAnchor(kLabelRight + 48, prefsY(kLightRowTop[row])));
+    return Refresh::None;
+  }
+  if (prefsPanel_ == PrefsPanel::Display) {
+    if (chrome::pickerRowRect(kButtonsLabelRight, prefsY(kBlackBorderTop), kOffOn[settings_.blackBorder ? 1 : 0], l)
+            .contains(x, y))
+      return openPopup(PopupKind::BlackBorder, 0, formAnchor(kButtonsLabelRight + 48, prefsY(kBlackBorderTop)));
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
@@ -2943,10 +2985,14 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   }
   s.setShiftX(0);
   s.setShiftY(0);
+  // The black border over everything, inside what was drawn.
+  if (settings_.blackBorder) chrome::blackBorder(s);
   s.clearClip();
   // The timer's blink: the whole screen inverted (docs/timer.md).
   if (blinkInverted_) {
     s.invert(screen);
+    // The black border stays black.
+    if (settings_.blackBorder) chrome::blackBorder(s);
     redrawAll_ = true;  // the next draw is of the whole screen, the right way round
   }
   return drawn;
@@ -2966,9 +3012,11 @@ Rect intersect(const Rect& a, const Rect& b) {
 void App::drawKeyboard(Surface& s) const {
   // In the default font, whatever the screen's.
   const UseFont use(*this, settings_.fontFamily, true);
-  const int shiftY = s.shiftY();
+  const int shiftX = s.shiftX(), shiftY = s.shiftY();
+  s.setShiftX(shiftX + kbShiftX());
   s.setShiftY(shiftY + kbShiftY());
   keyboard::draw(s, kbLayout_, kbShift_, settings_.showLowercase);
+  s.setShiftX(shiftX);
   s.setShiftY(shiftY);
 }
 
@@ -3192,6 +3240,11 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
                              kLightWarmthNames[settings_.lightWarmth]};
     for (int row = 0; row < 3; ++row)
       chrome::pickerRow(s, kLabelRight, prefsY(kLightRowTop[row]), kLightRowLabels[row], values[row], layout());
+    return;
+  }
+  if (prefsPanel_ == PrefsPanel::Display) {
+    chrome::pickerRow(s, kButtonsLabelRight, prefsY(kBlackBorderTop), kBlackBorderLabel, kOffOn[settings_.blackBorder ? 1 : 0],
+                      layout());
     return;
   }
   int controls[kControlCount + 1];
@@ -3495,12 +3548,13 @@ int App::appPrefsRows(int rows[kMaxAppPrefs]) const {
 // A dialog of many rows (Tasks' eight) is compact where the area is too
 // short for 72 px rows: rows 46 px apart from 72 px down, or closer, down to
 // 40 px, where 46 does not fit either (eight rows turned), and OK 68 px
-// above its foot. Those are Classic's; the dialog is laid out for the
+// above its foot. Turned inside the black border, 16 px shorter, eight
+// rows need 38 px. Those are Classic's; the dialog is laid out for the
 // screen's line (LineLayout::dialogH()), so its pitch is found in pixels.
 namespace {
-constexpr int kAppPrefsCompactMinPitch = 40;
+constexpr int kAppPrefsCompactMinPitch = 38;
 constexpr int kAppPrefsBelow = 24, kAppPrefsCompactBelow = 12;
-int appPrefsRoom(bool turnedHeld, int areaH) { return turnedHeld ? areaH - 8 : kAppPrefsBottomUpright - 4; }
+int appPrefsRoom(bool turnedHeld, int areaH) { return turnedHeld ? areaH - 8 : areaH - 8 - 4; }
 // Classic's height of the dialog with its rows `pitch` apart.
 int appPrefsClassicH(int n, bool compact, int pitch) {
   return compact ? kAppPrefsCompactFirstRow + pitch * std::max(0, n - 1) + 44 + 4 + 68
@@ -3538,8 +3592,8 @@ Rect App::appPrefsRect() const {
   if (turned(orientation())) return {x, std::max(4, (area().h - h) / 2), w, h};
   // Above the keyboard when it fits there; else over the keys, as with the
   // keyboard closed.
-  int bottom = kbBelow() ? kbRuleY() - 8 : kAppPrefsBottomUpright;
-  if (bottom - h < 4) bottom = kAppPrefsBottomUpright;
+  int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
+  if (bottom - h < 4) bottom = dialogFoot();
   return {x, std::max(4, bottom - h), w, h};
 }
 
@@ -3911,17 +3965,49 @@ void App::showFromOffset(int offset) {
   }
 }
 
+App::Places App::places() const {
+  return {launcherPage_ * launcherPerPage(), memosPage_ * listRowsPerPage(), snapshotsPage_ * snapshotRowsPerPage(),
+          inEditor() ? firstShownOffset() : 0, prefsIndex_ ? prefsIndexFirstLine() : 0, tasksFirstRow()};
+}
+
+void App::keepPlaces(const Places& p) {
+  launcherPage_ = p.firstApp / launcherPerPage();
+  memosPage_ = p.firstMemo / listRowsPerPage();
+  snapshotsPage_ = p.firstSnapshot / snapshotRowsPerPage();
+  prefsPage_ = 0;
+  if (prefsIndex_) showPrefsIndexLine(p.firstIndexLine);
+  if (inEditor()) showFromOffset(p.firstText);
+  showTasksRow(p.firstTaskRow);
+  // The task being typed stays on screen.
+  if (taskEditing_) {
+    const int page = taskPageOf(taskEdit_.id);
+    if (page >= 0) tasksPage_ = page;
+  }
+  pressedCell_ = -1;
+}
+
+Refresh App::setBlackBorder(bool on, const char* why) {
+  if (settings_.blackBorder == on) return Refresh::None;
+  // The area changes size, so each list keeps its first item on screen,
+  // as when the screen turns.
+  const Places p = places();
+  if (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup) {
+    log("ui: close overlay=%s why=%s", kOverlayNames[static_cast<int>(overlay_)], why);
+    overlay_ = overlay_ == Overlay::Popup ? popupDialog() : Overlay::None;
+  }
+  settings_.blackBorder = on;
+  settingsChanged_ = true;
+  keepPlaces(p);
+  log("ui: black_border=%s why=%s", on ? "on" : "off", why);
+  return fullRefresh();
+}
+
 Refresh App::turnTo(Orientation o, const char* why) {
   if (o == orientation()) return Refresh::None;
   // Each list keeps its first item on screen, and a memo its first line
   // (by its place in the text, since the lines wrap again to the new
   // width), as setKeyboardOpen() does.
-  const int firstApp = launcherPage_ * launcherPerPage();
-  const int firstMemo = memosPage_ * listRowsPerPage();
-  const int firstSnapshot = snapshotsPage_ * snapshotRowsPerPage();
-  const int firstText = inEditor() ? firstShownOffset() : 0;
-  const int firstIndexLine = prefsIndex_ ? prefsIndexFirstLine() : 0;
-  const int firstTaskRow = tasksFirstRow();
+  const Places p = places();
   if (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup) {
     log("ui: close overlay=%s why=%s", kOverlayNames[static_cast<int>(overlay_)], why);
     // A dialog's list closes; the dialog stays, as every dialog does.
@@ -3931,19 +4017,7 @@ Refresh App::turnTo(Orientation o, const char* why) {
   settingsChanged_ = true;
   // Turned, the letters are the alphabetical strip; upright, as Layout says.
   if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
-  launcherPage_ = firstApp / launcherPerPage();
-  memosPage_ = firstMemo / listRowsPerPage();
-  snapshotsPage_ = firstSnapshot / snapshotRowsPerPage();
-  prefsPage_ = 0;
-  if (prefsIndex_) showPrefsIndexLine(firstIndexLine);
-  if (inEditor()) showFromOffset(firstText);
-  showTasksRow(firstTaskRow);
-  // The task being typed stays on screen.
-  if (taskEditing_) {
-    const int page = taskPageOf(taskEdit_.id);
-    if (page >= 0) tasksPage_ = page;
-  }
-  pressedCell_ = -1;
+  keepPlaces(p);
   log("ui: orientation=%s why=%s", orientationLogName(o), why);
   return fullRefresh();
 }
@@ -4188,7 +4262,7 @@ Refresh App::tapMemoView(int x, int y) {
   const int scrollX = area().w - 28;  // the scroll bar, right of the text
   if (kbOpen_) {
     if (kbBelow())
-      if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY())) return pressKey(*k);
+      if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY())) return pressKey(*k);
     if (memoButton(0).contains(x, y)) return closeMemo();
     if (memoButton(1).contains(x, y)) return memoSecondButton();
     wrapDraft();
@@ -4856,6 +4930,9 @@ Refresh App::opAlert(const store::Backups& b) {
         // The orientation turns the screen as choosing it does.
         const Orientation held = next.orientation;
         next.orientation = settings_.orientation;
+        // So does the black border, as choosing it does.
+        const bool border = next.blackBorder;
+        next.blackBorder = settings_.blackBorder;
         const FontFamily family = settings_.fontFamily;
         settings_ = next;
         settingsChanged_ = settingsChanged_ || changed;
@@ -4868,7 +4945,7 @@ Refresh App::opAlert(const store::Backups& b) {
         // among the settings: the launcher's now.
         if (moveOldSpacing(settings_, prefs, "restore")) settingsChanged_ = true;
         const bool prefsChanged = changeAppPrefs(prefs, "restore");
-        turn = turnTo(held, "restore");
+        turn = moreRefresh(setBlackBorder(border, "restore"), turnTo(held, "restore"));
         body += " Settings too.";
         log("ui: restore settings changed=%d app_prefs_changed=%d", changed ? 1 : 0, prefsChanged ? 1 : 0);
       }

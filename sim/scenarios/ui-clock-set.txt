@@ -7,7 +7,7 @@
 200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index: General.
-200:TAP:80,111
+200:TAP:300,111
 0:WAIT:^ui: prefs panel=general from=index
 0:WAIT:^ui: shown screen=prefs:general .*n=4 
 200:TAP:330,112

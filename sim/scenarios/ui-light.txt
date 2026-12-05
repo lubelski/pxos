@@ -6,7 +6,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-200:TAP:300,111
+200:TAP:80,159
 0:WAIT:^ui: prefs panel=light from=index
 0:WAIT:^ui: shown screen=prefs:light page=1/1 overlay=none 
 0:SHOT:prefs-light.png

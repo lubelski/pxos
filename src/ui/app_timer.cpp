@@ -333,14 +333,14 @@ void App::drawTimer(Surface& s) const {
 }
 
 // The alert is the house alert, as Categories' are (app_categories.cpp):
-// 464 px wide, standing where Set Time ends (712) upright, or 8 px above
+// 464 px wide, standing where Set Time ends (dialogFoot()) upright, or 8 px above
 // the keyboard's rule, centered turned; an icon in a circle at its left,
 // the message beside it, and OK.
 Rect App::timerDoneRect() const {
   const Size a = area();
   const int x = (a.w - kTimerDoneW) / 2;
   if (turned(orientation())) return {x, std::max(4, (a.h - kTimerDoneH) / 2), kTimerDoneW, kTimerDoneH};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : 712;
+  const int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
   return {x, std::max(4, bottom - kTimerDoneH), kTimerDoneW, kTimerDoneH};
 }
 

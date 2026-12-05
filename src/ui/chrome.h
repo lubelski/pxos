@@ -28,6 +28,22 @@ constexpr Rect areaRect(Orientation o) {
                                          : Rect{0, 0, areaSize(o).w, areaSize(o).h};
 }
 
+// Preferences > Display > Black border: an 8 px black frame around the
+// whole screen. The app area is laid out inside it, so nothing is drawn
+// under it, and taps go where the area's drawing is. The device bar keeps
+// its place over the device's touch zones, and the frame is drawn over its
+// outer pixels, which are black already.
+constexpr int kBorderW = 8;
+// The app area inside the frame: kBorderW less on each of its sides that
+// meets the screen's edge (not the side against the bar).
+constexpr Rect borderedAreaRect(Orientation o) {
+  return o == Orientation::Upright       ? Rect{kBorderW, kBorderW, kScreenW - 2 * kBorderW, kBarY - kBorderW}
+         : o == Orientation::RightEdgeUp ? Rect{kBorderW, kBorderW, kTurnedArea.w - kBorderW, kScreenW - 2 * kBorderW}
+                                         : Rect{kBarW, kBorderW, kTurnedArea.w - kBorderW, kScreenW - 2 * kBorderW};
+}
+// Draws the frame: kBorderW px of black along each edge of the screen.
+void blackBorder(Surface& s);
+
 // --- Title row ------------------------------------------------------------
 
 // The title row's size and type: its height with its 4 px rule, its text's

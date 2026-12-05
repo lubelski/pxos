@@ -31,7 +31,7 @@ constexpr size_t kMaxNetworkName = 32, kMaxPassword = 64;
 constexpr int kLabelRightWifi = 228;  // as the other panels' labels
 
 // The dialog: a title, a line naming the network, the field, two buttons.
-constexpr int kWifiDialogW = 464, kWifiDialogH = 288, kWifiDialogBottom = 712;
+constexpr int kWifiDialogW = 464, kWifiDialogH = 288;  // its foot: App::dialogFoot()
 constexpr int kWifiDialogLabelTop = 72, kWifiDialogFieldTop = 112;
 
 // Signal bars: four, rising, filled up to the network's.
@@ -195,7 +195,7 @@ Rect App::wifiDialogRect() const {
   const int w = l.px(kWifiDialogW), h = l.dialogH(kWifiDialogH, 16);
   const int x = (a.w - w) / 2;
   if (turned(orientation())) return {x, std::max(4, (a.h - h) / 2), w, h};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : kWifiDialogBottom;
+  const int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
   return {x, std::max(4, bottom - h), w, h};
 }
 
@@ -212,7 +212,7 @@ Rect App::wifiDialogButton(int i) const {
 
 Refresh App::tapWifiDialog(int x, int y) {
   if (kbBelow() && y >= kbRuleY()) {
-    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY());
+    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY());
     return k ? wifiDialogKey(*k) : Refresh::None;
   }
   if (wifiDialogButton(0).contains(x, y)) return wifiDialogOk();

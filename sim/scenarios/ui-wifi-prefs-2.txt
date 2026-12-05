@@ -6,7 +6,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:index
-200:TAP:300,159
+200:TAP:80,207
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
 0:SHOT:wifi-remembered.png
@@ -20,7 +20,7 @@
 700:TAP:80,679
 0:WAIT:^ui: prefs done panel=wifi
 0:WAIT:^ui: shown screen=prefs:index
-700:TAP:80,111
+700:TAP:300,111
 0:WAIT:^ui: prefs panel=general
 0:WAIT:^ui: shown screen=prefs:general
 700:TAP:320,342
@@ -31,7 +31,7 @@
 700:TAP:43,200
 0:WAIT:^ui: prefs done
 0:WAIT:^ui: shown screen=prefs:index
-700:TAP:316,100
+700:TAP:316,300
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi 
 # Scan.
