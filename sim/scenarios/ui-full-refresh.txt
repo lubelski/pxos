@@ -16,7 +16,7 @@
 700:TAP:320,556
 0:WAIT:^ui: popup choose="Full refresh"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=6 
-0:WAIT:^ui: settings saved bytes=40 ok=1
+0:WAIT:^ui: settings saved bytes=41 ok=1
 # The left button, the second row (top 136): Page up over it would put the
 # list above the screen, so it starts at 4. Full refresh is at 10 + 480.
 700:TAP:320,148
@@ -24,7 +24,7 @@
 700:TAP:320,520
 0:WAIT:^ui: popup choose="Full refresh"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=8 
-0:WAIT:^ui: settings saved bytes=40 ok=1
+0:WAIT:^ui: settings saved bytes=41 ok=1
 0:SHOT:prefs-buttons-full-refresh.png
 # The long memo, three pages.
 700:HOME

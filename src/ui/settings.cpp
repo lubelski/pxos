@@ -9,7 +9,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 8;
+constexpr uint8_t kFormatVersion = 9;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -206,6 +206,7 @@ Settings Settings::defaults() {
   s.lightBrightness = kDefaultLightStep;
   s.lightWarmth = kDefaultLightStep;
   s.fontFamily = FontFamily::Classic;
+  s.blackBorder = false;
   return s;
 }
 
@@ -216,7 +217,7 @@ bool Settings::operator==(const Settings& o) const {
   return labels == o.labels && showLowercase == o.showLowercase && barSlots == o.barSlots &&
          keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned &&
          lightOn == o.lightOn && lightBrightness == o.lightBrightness && lightWarmth == o.lightWarmth &&
-         fontFamily == o.fontFamily;
+         fontFamily == o.fontFamily && blackBorder == o.blackBorder;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -241,6 +242,7 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = s.lightBrightness;
   out[i++] = s.lightWarmth;
   out[i++] = static_cast<uint8_t>(s.fontFamily);
+  out[i++] = s.blackBorder ? 1 : 0;
   const uint32_t crc = crc32(out, i);
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
@@ -273,7 +275,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const bool v2 = version == 2 && len == kSettingsBytesV2;
   const bool v3 = version == 3 && len == kSettingsBytesV3;
   const bool v4 = version == 4 && len == kSettingsBytesV4;
-  const bool v8 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v9 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v8 = (version == 8 && len == kSettingsBytesV8) || v9;  // v9 is v8 and one byte
   const bool v7 = (version == 7 && len == kSettingsBytesV7) || v8;  // v8 is v7 and one byte
   const bool v6 = (version == 6 && len == kSettingsBytesV6) || v7;  // v7 is v6 and three bytes
   const bool v5 = (version == 5 && len == kSettingsBytesV5) || v6;  // v6 is v5 and two bytes
@@ -353,6 +356,10 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     if (in[i] >= kFontFamilyCount) return false;
     s.fontFamily = static_cast<FontFamily>(in[i++]);
   }
+  if (v9) {
+    if (in[i] > 1) return false;
+    s.blackBorder = in[i++] == 1;
+  }
   // v0.2 let Home be dropped. Home now stays on at least one control the
   // device shows.
   if (!hasHome(s.buttons, s.barSlots)) s.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Home;
@@ -406,6 +413,7 @@ std::string settingsText(const Settings& s) {
   line("light", s.lightOn ? "On" : "Off");
   line("light-brightness", lightBrightnessName(s.lightBrightness));
   line("light-warmth", lightWarmthName(s.lightWarmth));
+  line("black-border", s.blackBorder ? "On" : "Off");
   return out;
 }
 
@@ -446,6 +454,8 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
         if (value == keyboardLayoutName(static_cast<KeyboardLayout>(k))) out.keyboardLayout = static_cast<KeyboardLayout>(k);
     } else if (key == "lowercase-letters") {
       if (value == "On" || value == "Off") out.showLowercase = value == "On";
+    } else if (key == "black-border") {
+      if (value == "On" || value == "Off") out.blackBorder = value == "On";
     } else if (key == "light") {
       if (value == "On" || value == "Off") out.lightOn = value == "On";
     } else if (key == "light-brightness" || key == "light-warmth") {
