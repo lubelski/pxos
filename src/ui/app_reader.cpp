@@ -169,6 +169,7 @@ void App::leaveReader() {
   r.pages.firstLine.clear();
   r.chapterSpine = -1;
   r.pagesSpine = -1;
+  if (heapProbe_) heapProbe_("reader_leave");
 }
 
 // --- Opening --------------------------------------------------------------------
@@ -300,6 +301,7 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
   readerContentsPage_ = 0;
   log("ui: reader open book=%08lx title=\"%s\" spine=%d/%d place=%lu why=%s", static_cast<unsigned long>(book.key),
       book.title.substr(0, 40).c_str(), r.spine + 1, r.book.spineCount(), static_cast<unsigned long>(r.offset), why);
+  if (heapProbe_) heapProbe_("reader_open");
   return true;
 }
 
@@ -318,6 +320,7 @@ void App::readerLoadChapter() const {
   log("ui: reader chapter spine=%d/%d bytes=%u blocks=%u result=%s", r.spine + 1, r.book.spineCount(),
       static_cast<unsigned>(r.chapter.text.size()), static_cast<unsigned>(r.chapter.blocks.size()),
       r.chapterError.empty() ? "ok" : r.book.errorCode());
+  if (heapProbe_) heapProbe_("reader_chapter");
 }
 
 Rect App::readerTextRect() const {
@@ -398,6 +401,7 @@ Refresh App::readerShowView(ReaderView v, const char* why) {
     readerView_ = v;
     readerListPage_ = 0;
     readerList();
+    if (heapProbe_) heapProbe_("reader_library");
   } else if (v == ReaderView::Contents) {
     readerView_ = v;
     // The page with the entry for where the reader is: the last at or
