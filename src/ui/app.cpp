@@ -128,7 +128,8 @@ const std::vector<LauncherApp> kLauncherApps = [] {
 const std::vector<std::string> kLauncherSeeds = {"Main", "System", "Utilities"};
 const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
     {"calc", "Utilities"}, {"clock", "Utilities"}, {"fonts", "Utilities"}, {"memos", "Main"},
-    {"prefs", "System"},   {"sync", "Main"},       {"tasks", "Main"},      {"timer", "Utilities"},
+    {"prefs", "System"},   {"reader", "Main"},     {"sync", "Main"},       {"tasks", "Main"},
+    {"timer", "Utilities"},
 };
 
 // The apps with preferences of their own (app_prefs.h), then the apps'
@@ -137,7 +138,7 @@ const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
 // takeAppPrefsChanged()) stays the same.
 const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
                                               &kCalcState, &kTimerState, &kLauncherState, &kFontsState,
-                                              &kSyncState, &kLauncherPrefs};
+                                              &kSyncState, &kLauncherPrefs, &kReaderPrefs, &kReaderState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -318,6 +319,12 @@ constexpr chrome::Menu kFontsMenus[] = {{"Options", kFontsOptions, 2}};
 // finds one again (and asks, when several answer).
 constexpr const char* kSyncOptions[] = {"Forget This Mac", "About"};
 constexpr chrome::Menu kSyncMenus[] = {{"Options", kSyncOptions, 2}};
+// The Reader (docs/reader.md): its Font in Preferences…, as Memos'; the
+// library and the book's contents from a book.
+constexpr const char* kReaderBook[] = {"Library", "Contents"};
+constexpr const char* kReaderOptions[] = {"Preferences…", "About"};
+constexpr chrome::Menu kReaderMenus[] = {{"Book", kReaderBook, 2}, {"Options", kReaderOptions, 2}};
+constexpr chrome::Menu kReaderLibraryMenus[] = {{"Options", kReaderOptions, 2}};
 
 // Popup choices.
 constexpr const char* kOffOn[] = {"Off", "On"};
@@ -598,6 +605,8 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   if (movedSpacing_) settingsChanged_ = true;
   fontsState_ = appPrefs_.find(kFontsState.app, AppPrefsKind::Unsaved);
   syncState_ = appPrefs_.find(kSyncState.app, AppPrefsKind::Unsaved);
+  readerPrefs_ = appPrefs_.find(kReaderPrefs.app);
+  readerState_ = appPrefs_.find(kReaderState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   launcherApps_ = &kLauncherApps;
   // Categories first: the collections' card forms name each record's
@@ -785,6 +794,8 @@ LineLayout App::layout() const {
       return fonts::lineLayout(settings_.fontFamily);
     case Screen::Launcher:
       return fonts::lineLayout(settings_.fontFamily);
+    case Screen::Reader:
+      return fonts::lineLayout(readerFont());
     default:
       return kClassicLayout;
   }
@@ -798,6 +809,8 @@ FontFamily App::screenFont() const {
     case Screen::Tasks:
     case Screen::TaskNote:
       return tasksFont();
+    case Screen::Reader:
+      return readerFont();
     default:
       return settings_.fontFamily;
   }
@@ -822,6 +835,8 @@ chrome::TitleRow App::titleRow() const {
       return chrome::titleRow(layout(), nullptr);
     case Screen::Launcher:
       return chrome::titleRow(layout(), nullptr);
+    case Screen::Reader:
+      return chrome::titleRow(layout(), fonts::family(readerFont()).bold);
     default:
       return {};
   }
@@ -1116,6 +1131,11 @@ void App::describe(char* out, size_t len) const {
                     syncRunning_ ? "session" : !syncChoices_.empty() ? "choose" : "idle");
       break;
     }
+    case Screen::Reader: {
+      static const char* const kViews[] = {"library", "page", "contents"};
+      std::snprintf(screen, sizeof(screen), "reader:%s", kViews[static_cast<int>(readerView_)]);
+      break;
+    }
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
@@ -1155,6 +1175,8 @@ int App::pageCount() const {
     }
     case Screen::Fonts:
       return fontsPages();
+    case Screen::Reader:
+      return readerPageCount();
     default:
       return 1;
   }
@@ -1177,6 +1199,8 @@ int App::currentPage() const {
       return snapshotsPage_;
     case Screen::Fonts:
       return fontsView_ == FontsView::Glyph ? 0 : std::min(fontsPage_, fontsPages() - 1);
+    case Screen::Reader:
+      return readerCurrentPage();
     default:
       return 0;
   }
@@ -1267,6 +1291,8 @@ Rect App::lowerLeftButtonAt(int i) const {
       return i == 0 ? prefsDoneButton() : prefsDefaultButton();
     case Screen::Snapshots:
       return snapshotsCancel();
+    case Screen::Reader:
+      return readerView_ == ReaderView::Contents ? readerDoneButton() : Rect{0, 0, 0, 0};
     default:
       return {};
   }
@@ -1570,6 +1596,8 @@ const char* App::screenTitle() const {
       return "Fonts";
     case Screen::Sync:
       return "Sync";
+    case Screen::Reader:
+      return readerTitle();
   }
   return "";
 }
@@ -1612,6 +1640,10 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Sync:
       count = 1;
       return kSyncMenus;
+    case Screen::Reader:
+      // The library has no book to go about in.
+      count = readerView_ == ReaderView::Library ? 1 : 2;
+      return readerView_ == ReaderView::Library ? kReaderLibraryMenus : kReaderMenus;
   }
   count = 0;
   return nullptr;
@@ -1633,6 +1665,7 @@ Refresh App::goHome() {
   if (timerDismissed) dismissTimer("home");
   leaveMemo();
   if (leavingApp) saveAppState("home");
+  if (leavingApp && screen_ == Screen::Reader) leaveReader();
   leaveSnapshots();
   dropImportQuestion();
   if (catKbOpened_) {
@@ -1675,6 +1708,8 @@ Refresh App::page(int delta) {
   }
   // Fonts' glyph view: the previous or next glyph.
   if (screen_ == Screen::Fonts && fontsView_ == FontsView::Glyph) return fontsStep(delta, "key");
+  // The Reader's page: the next or previous page, across chapters.
+  if (screen_ == Screen::Reader && readerView_ == ReaderView::Page) return readerTurn(delta, "key");
   const int next = currentPage() + delta;
   if (next < 0 || next >= pageCount()) {
     log("ui: page unchanged at=%d/%d", currentPage() + 1, pageCount());
@@ -1687,6 +1722,8 @@ Refresh App::page(int delta) {
   if (screen_ == Screen::Prefs) prefsPage_ = next;
   if (screen_ == Screen::Snapshots) snapshotsPage_ = next;
   if (screen_ == Screen::Fonts) fontsPage_ = next;
+  if (screen_ == Screen::Reader && readerView_ == ReaderView::Library) readerListPage_ = next;
+  if (screen_ == Screen::Reader && readerView_ == ReaderView::Contents) readerContentsPage_ = next;
   log("ui: page to=%d/%d", next + 1, pageCount());
   return Refresh::Fast;
 }
@@ -1767,6 +1804,8 @@ Refresh App::openApp(AppId id) {
       return openFonts();
     case AppId::Sync:
       return openSync();
+    case AppId::Reader:
+      return openReader("launcher");
     case AppId::Prefs:
       // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
@@ -1893,6 +1932,9 @@ void App::saveAppState(const char* why) {
     case Screen::Fonts:
       saveFontsState(why);
       return;
+    case Screen::Reader:
+      saveReaderState(why);
+      return;
     default:
       return;  // the launcher keeps its page in memory, and its category at every change
   }
@@ -1950,6 +1992,7 @@ Refresh App::menuItem(int menu, int item) {
     const bool leavingApp = screen_ != Screen::Launcher && screen_ != Screen::Prefs && screen_ != Screen::Snapshots;
     leaveMemo();
     if (leavingApp) saveAppState("app");
+    if (leavingApp && screen_ == Screen::Reader) leaveReader();
     leaveSnapshots();
     openApp(AppId::Prefs);
     if (leavingApp) return fullRefresh();
@@ -2000,6 +2043,10 @@ Refresh App::menuItem(int menu, int item) {
     syncChoices_.clear();
   } else if (std::strcmp(name, "Test Card") == 0) {
     fontsShowView(FontsView::Card, "menu");
+  } else if (std::strcmp(name, "Library") == 0) {
+    readerShowView(ReaderView::Library, "menu");
+  } else if (std::strcmp(name, "Contents") == 0) {
+    readerShowView(ReaderView::Contents, "menu");
   } else if (screen_ == Screen::Prefs && menu == 0) {
     openPrefsPanel(prefsMenuPanels_[static_cast<size_t>(item)], "menu");
   } else if (std::strcmp(name, "Category…") == 0) {
@@ -2487,7 +2534,7 @@ Refresh App::tapScreen(int x, int y) {
     const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY());
     return k ? keyOnScreen(*k) : Refresh::None;
   }
-  if (pageCount() > 1) {
+  if (pageCount() > 1 && !(screen_ == Screen::Reader && readerView_ == ReaderView::Page)) {
     if (chrome::scrollUpArrow(area().w, row.h).contains(x, y)) return page(-1);
     if (chrome::scrollDownArrow(scrollBottom(), area().w).contains(x, y)) return page(+1);
   }
@@ -2526,6 +2573,8 @@ Refresh App::tapScreen(int x, int y) {
       return tapFonts(x, y);
     case Screen::Sync:
       return tapSync(x, y);
+    case Screen::Reader:
+      return tapReader(x, y);
   }
   return Refresh::None;
 }
@@ -3092,10 +3141,14 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Sync:
       drawSync(s);
       break;
+    case Screen::Reader:
+      drawReader(s);
+      break;
   }
   const chrome::TitleRow row = titleRow();
   const Font& titleBold = row.bold ? *row.bold : fonts::kBold;
-  if (pageCount() > 1 && !inEditor())
+  // A book's page shows its number at its foot, not a scroll bar.
+  if (pageCount() > 1 && !inEditor() && !(screen_ == Screen::Reader && readerView_ == ReaderView::Page))
     chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w, row.h);
   if (aboveKeyboard) {
     s.setClip(intersect(whole, ar));
@@ -3135,7 +3188,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       chrome::titleValue(s, d.c_str(), sz, row);
     }
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
-             screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync) {
+             screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
+             screen_ != Screen::Reader) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -3522,6 +3576,8 @@ int App::screenAppPrefs() const {
     case Screen::Tasks:
     case Screen::TaskNote:
       return tasksPrefs_;
+    case Screen::Reader:
+      return readerPrefs_;
     default:
       return -1;
   }
@@ -4601,6 +4657,11 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       break;
     case Screen::Sync:
       openSync();
+      break;
+    case Screen::Reader:
+      // The book and place kept as it went to sleep (as-reader), once the
+      // card is ready.
+      openReader("restore");
       break;
   }
   closesSinceFull_ = 0;

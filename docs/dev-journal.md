@@ -4323,3 +4323,38 @@ text, the panel, and the frame on the launcher, Memos' top-right picker,
 Task Details, the keyboard, the launcher turned both ways and the sleep
 screen); `render_diff.sh main`, where with the frame off only Preferences'
 index changes; the simulator's cases. Not on the device.
+## 2026-12-04: a barebones EPUB reader
+
+The owner asked for "a barebones epub reader ... we just need to lay out
+the fonts we have. we use bold for headings", with real typography left to
+a later reader. Reading a book (`src/book/`) and setting its pages
+(`src/ui/reader_layout.cpp`) are kept apart for that later reader.
+
+**Decision: inflate, ZIP and XML are written here,** not vendored.
+CrossPoint Reader (MIT) uses miniz's tinfl and expat; its note that the
+ESP32's mask ROM exports `tinfl_*` at fixed addresses, which capture a
+vendored miniz's symbols unless renamed, is a fact about this chip worth
+keeping. Our own inflate decodes into a buffer of the ZIP directory's size
+(the window), so it needs no 32 KB ring and no ROM symbol; it is about 250
+lines and checked against zlib's output and against damage.
+
+**Decision: a place is (spine item, byte offset in the chapter's text),**
+packed in one number (10 bits and 22), never a page number, so a change of
+font or a turn opens the page that holds it. The layout is deterministic for
+a chapter, area and font.
+
+**Decision: places live in the Reader's app state** (`as-reader`, seven
+books, 70 bytes), the repo's model for where an app was left, written on
+leaving and never on a page turn. Its 15 numbers needed `kMaxAppPrefs`
+raised from 8 to 16; the stored format already allowed it.
+
+**Decision: paragraphs are half a line apart, with no indent,** and lines
+the font's own line apart; a heading has a line above it and stays with the
+line after it. Every heading is the same Bold.
+
+**Decision: page turns are fast refreshes,** as every other change; no
+periodic full refresh was added. To judge on the device.
+
+**Checked:** the host tests (`test_book`, `test_reader_layout`, the Reader's
+part of `test_ui` in all four fonts) and the simulator's `ui-reader` and
+`ui-reader-restart`. Not on the device.

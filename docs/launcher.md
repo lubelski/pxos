@@ -35,15 +35,15 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 
 ## What it does
 
-- **Launcher.** The eight apps, A to Z: Calc, Clock, Fonts, Memos, Prefs,
-  Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
+- **Launcher.** The nine apps, A to Z: Calc, Clock, Fonts, Memos, Prefs,
+  Reader, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
   filed under the launcher's categories
   ([below](#the-launchers-categories)). The title tab shows
   the time, then the battery, then the build id, then the category picker
   ("All"). The battery icon fills in quarters to the level the gauge
   reads, with a lightning bolt after it while charging and a question
   mark in an empty outline when the level is not known
-  ([power.md](power.md#the-battery)). The eight fit one page every way,
+  ([power.md](power.md#the-battery)). The nine fit one page every way,
   with the keyboard open too, so there is no scroll bar; a longer list
   (a later build's) pages as before: Up and Down in the device bar, the
   scroll bar's arrows, and the side buttons (by default) turn a whole
@@ -79,7 +79,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   app's Options menu has Preferences… only when the app has preferences of
   its own, and it opens that app's dialog (Memos: Font and Sort by, see
   [memos.md](memos.md#preferences); Tasks: seven, see
-  [tasks.md](tasks.md#preferences)); Timer, Fonts and Restore's
+  [tasks.md](tasks.md#preferences); Reader: Font, see
+  [reader.md](reader.md#menus-and-preferences)); Timer, Fonts and Restore's
   list have none, so their Options menu holds About only; Sync's holds
   Forget This Mac and About, and Calc's
   holds Recent Calculations… and About ([calc.md](calc.md#menus)), and
@@ -101,6 +102,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   one large button, the Mac found on the network by itself, the steps as
   they happen, and a sentence for every way a session ends. Filed under
   Main. See [sync-app.md](sync-app.md).
+- **Reader** is a barebones EPUB reader: the books in `pxos/books` on
+  the card, a page at a time in the organizer's fonts, each opening where
+  it was left. Filed under Main. Not the placeholder Reader of before
+  2026-12-01: a new app, number 24. See [reader.md](reader.md).
 - **Fonts** is a viewer of the pixel fonts: every glyph of a font at the
   panel's pixels, one enlarged with its metrics, sample text, and the
   sizes side by side. See [fonts-app.md](fonts-app.md).
@@ -525,7 +530,8 @@ app, not only after a sleep. Each keeps an `Unsaved` record
 ([App preferences](#app-preferences)), declared in `src/ui/app.cpp`
 (`kMemosState`, `kPrefsState`), `src/ui/app_tasks.cpp` (`kTasksState`)
 `src/ui/app_calc.cpp` (`kCalcState`), `src/ui/app_timer.cpp` (`kTimerState`)
-and `src/ui/app_fonts.cpp` (`kFontsState`):
+`src/ui/app_fonts.cpp` (`kFontsState`) and `src/ui/app_reader.cpp`
+(`kReaderState`):
 
 | App | Keeps | NVS key |
 |---|---|---|
@@ -536,6 +542,7 @@ and `src/ui/app_fonts.cpp` (`kFontsState`):
 | Calc | The number shown, the operation waiting, the memory, and what = repeats ([calc.md](calc.md#where-calc-was-left)) | `as-calc`, 38 bytes |
 | Timer | The countdown: its state, duration, end and what was left when paused. Written at every change, not only on leaving, since it runs wherever the person is ([timer.md](timer.md#where-it-is-kept-as-timer)) | `as-timer`, 30 bytes |
 | Fonts | The font shown (its family and style), the view, its page, and the glyph view's character ([fonts-app.md](fonts-app.md#where-it-was-left-as-fonts)) | `as-fonts`, 30 bytes |
+| Reader | The view, and seven books, the most recently opened first, each its key and its place (the chapter and a byte offset in its text) ([reader.md](reader.md#where-it-is-left-as-reader)) | `as-reader`, 70 bytes |
 
 - **Written when the person leaves the app:** Home, another app (the
   launcher's Options > Preferences from Memos), sleep, and Restart in
@@ -575,7 +582,7 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
 
 - **The categories.** All and Unfiled built in, and the launcher starts
   with three of its own, seeded once as ordinary categories: Main (Memos,
-  Tasks), System (Preferences) and Utilities (Calc, Clock, Fonts, Timer).
+  Reader, Sync, Tasks), System (Preferences) and Utilities (Calc, Clock, Fonts, Timer).
   They are renamed, deleted and added to with the same Edit Categories
   dialog the apps use, up to 15. Deleting one moves its apps to Unfiled,
   as Palm did; merging moves them to the other.

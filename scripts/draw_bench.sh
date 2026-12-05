@@ -10,7 +10,7 @@ OUT=.pio/host
 mkdir -p "$OUT"
 c++ -std=c++20 -Os -Wall -Wextra -Werror -o "$OUT/bench_draw" test/host/bench_draw.cpp src/ui/app.cpp \
   src/ui/chrome.cpp src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp \
-  src/ui/memos.cpp src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_sync.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp \
+  src/ui/memos.cpp src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp src/ui/app_sync.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp \
   src/storage/card.cpp src/store/record.cpp \
   src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp src/store/import.cpp \
   src/store/backups.cpp src/store/categories.cpp

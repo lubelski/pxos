@@ -72,7 +72,7 @@ constexpr bool isNumber(const AppPref& p) { return p.choices == nullptr; }
 
 enum class AppPrefsKind : uint8_t { Saved, Unsaved };
 
-constexpr int kMaxAppPrefs = 8;          // preferences in one app
+constexpr int kMaxAppPrefs = 16;         // preferences in one app (the Reader's state has 15)
 constexpr int kMaxAppPrefChoices = 16;   // choices in one preference
 
 // Brings the values of an older version's record to this version's

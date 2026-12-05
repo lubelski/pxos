@@ -3,7 +3,7 @@
 # Forget This Mac, the screen turned, and a sync that finds two Macs: the
 # choice, and the one chosen synced with. Run by sync-tests/run_sync_app.py.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: sync app open
 0:WAIT:^ui: shown screen=sync:
 0:SHOT:sync-kept.png

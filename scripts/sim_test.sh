@@ -158,9 +158,28 @@ for mode in mono gray4; do
   same "$mode/fonts-glyph.png" "ui-$mode-fonts-glyph.png"
   same "$mode/fonts-glyph-compact.png" "ui-$mode-fonts-glyph-compact.png"
   same "$mode/fonts-test-card-compact.png" "ui-$mode-fonts-test-card-compact.png"
+  # The Reader (docs/reader.md): the sample book on the model card, then a
+  # restart that opens it where it was left (NVS kept beside the flash).
+  rm -rf "$OUT/$mode/reader-card" "$OUT/$mode/reader-flash" "$OUT/$mode/reader-flash.nvs"
+  mkdir -p "$OUT/$mode/reader-card/pxos/books"
+  python3 tools/books/make_sample_epub.py "$OUT/$mode/reader-card/pxos/books/the-keepers-year.epub"
+  READER="--card-dir $OUT/$mode/reader-card --flash-dir $OUT/$mode/reader-flash --keep-nvs"
+  # shellcheck disable=SC2086
+  runin $mode $bin ui-reader $READER
+  # shellcheck disable=SC2086
+  runin $mode $bin ui-reader-restart $READER
+  # The book's file is as it was: the Reader only reads.
+  if python3 tools/books/make_sample_epub.py "$OUT/$mode/reader-sample.epub" &&
+     cmp -s "$OUT/$mode/reader-sample.epub" "$OUT/$mode/reader-card/pxos/books/the-keepers-year.epub"; then
+    echo "pass  $mode/reader-card's book unchanged"
+  else
+    echo "FAIL  $mode/reader-card's book changed"
+    failures=$((failures + 1))
+  fi
+  count "$mode/ui-reader.log" '^ui: reader chapter spine=[0-9]+/3 .* result=ok$' 5
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
-              launcher-Main-with-Timer memos memo-long-page2 memos-menu-record \
+              launcher-Main-with-Fonts memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-index prefs-general set-time prefs-text text-default-font-popup \
               launcher-menu-options launcher-display-options launcher-wide \
               button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \

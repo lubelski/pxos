@@ -1,0 +1,580 @@
+// The Reader: a barebones EPUB reader (docs/reader.md). The library lists
+// the .epub files in /pxos/books/ on the card, the most recently opened
+// first; a book opens where it was left, a page at a time in the fonts the
+// organizer has (book/epub.h reads it, reader_layout.h sets it); Contents
+// jumps to a chapter. Up and Down (the bar's slots, the side buttons as
+// Page up and Page down) and a tap on the page turn it. It writes nothing
+// to the card: where each book was left is kept in its state (as-reader).
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstring>
+
+#include "app.h"
+#include "app_layout.h"
+#include "fonts.h"
+#include "text.h"
+
+namespace ui {
+
+namespace {
+
+enum ReaderPref : int { kReaderPrefFont = 0 };
+constexpr AppPref kReaderPrefList[] = {
+    {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontSystem},
+};
+
+// The state: the view, then kReaderPlaces books, the most recent first,
+// each its key (readerBookKey) and its place (readerPlace), 0 for none.
+constexpr int kReaderStateView = 0;
+constexpr int stateBook(int k) { return 1 + 2 * k; }
+constexpr int statePlace(int k) { return 2 + 2 * k; }
+constexpr AppPref kReaderStateList[] = {
+    {"view", nullptr, nullptr, 0, 0},    {"book-1", nullptr, nullptr, 0, 0}, {"place-1", nullptr, nullptr, 0, 0},
+    {"book-2", nullptr, nullptr, 0, 0},  {"place-2", nullptr, nullptr, 0, 0}, {"book-3", nullptr, nullptr, 0, 0},
+    {"place-3", nullptr, nullptr, 0, 0}, {"book-4", nullptr, nullptr, 0, 0}, {"place-4", nullptr, nullptr, 0, 0},
+    {"book-5", nullptr, nullptr, 0, 0},  {"place-5", nullptr, nullptr, 0, 0}, {"book-6", nullptr, nullptr, 0, 0},
+    {"place-6", nullptr, nullptr, 0, 0}, {"book-7", nullptr, nullptr, 0, 0}, {"place-7", nullptr, nullptr, 0, 0},
+};
+constexpr int kReaderStateWords = sizeof(kReaderStateList) / sizeof(kReaderStateList[0]);
+static_assert(kReaderStateWords == 1 + 2 * kReaderPlaces, "a key and a place for each book");
+static_assert(kReaderStateWords <= kMaxAppPrefs, "the state fits one record");
+
+// The page's side margins, and the gaps above the text and around the
+// page's number, at Classic's line (LineLayout::px()).
+constexpr int kMargin = 16;
+constexpr int kTextGap = 12;
+constexpr int kNumberGap = 8;
+// Contents' Done.
+constexpr int kDoneW[1] = {130};
+constexpr const char* kDoneLabel[1] = {"Done"};
+// A Contents row's indent a level, at Classic's line; deeper levels keep
+// the third's.
+constexpr int kContentsIndent = 24;
+constexpr int kContentsMaxDepth = 3;
+
+constexpr const char* kNoCard = "No microSD card. Put books in the folder pxos/books on a card, then put the card in.";
+constexpr const char* kNoBooks = "No books yet. Put .epub files in the folder pxos/books on the microSD card.";
+constexpr const char* kViewNames[] = {"library", "page", "contents"};
+
+// `text` cut with an ellipsis to fit `width` in `f`.
+std::string fitLine(const Font& f, std::string text, int width) {
+  if (Surface::textWidth(f, text.c_str()) <= width) return text;
+  while (!text.empty() && Surface::textWidth(f, (text + "…").c_str()) > width) {
+    size_t n = text.size() - 1;
+    while (n > 0 && (static_cast<unsigned char>(text[n]) & 0xC0) == 0x80) --n;
+    text.resize(n);
+  }
+  while (!text.empty() && text.back() == ' ') text.pop_back();
+  return text + "…";
+}
+
+// A before b, A to Z, ignoring case (ASCII).
+bool titleBefore(const std::string& a, const std::string& b) {
+  const size_t n = std::min(a.size(), b.size());
+  for (size_t i = 0; i < n; ++i) {
+    const int ca = std::tolower(static_cast<unsigned char>(a[i]));
+    const int cb = std::tolower(static_cast<unsigned char>(b[i]));
+    if (ca != cb) return ca < cb;
+  }
+  return a.size() < b.size();
+}
+
+// Sentences wrapped to `width` and drawn from `top`, a line apart.
+void drawWrapped(Surface& s, const Font& f, int x, int top, int width, int pitch, const std::string& text) {
+  std::vector<TextLine> lines;
+  wrapText(f, text, width, lines);
+  for (size_t i = 0; i < lines.size(); ++i) {
+    std::string line = text.substr(static_cast<size_t>(lines[i].start),
+                                   static_cast<size_t>(lines[i].end - lines[i].start));
+    while (!line.empty() && (line.back() == ' ' || line.back() == '\n')) line.pop_back();
+    s.text(f, x, top + static_cast<int>(i) * pitch, line.c_str(), kBlack);
+  }
+}
+
+}  // namespace
+
+const AppPrefsSpec kReaderPrefs = {"reader", "Reader Preferences", 1, kReaderPrefList, 1};
+const AppPrefsSpec kReaderState = {"reader", nullptr, 1, kReaderStateList, kReaderStateWords, AppPrefsKind::Unsaved};
+
+uint32_t readerBookKey(const std::string& file, uint64_t size) {
+  uint32_t h = 2166136261u;
+  for (char c : file) h = (h ^ static_cast<unsigned char>(c)) * 16777619u;
+  for (int i = 0; i < 8; ++i) h = (h ^ static_cast<uint8_t>(size >> (8 * i))) * 16777619u;
+  return h ? h : 1;
+}
+
+// --- The state ------------------------------------------------------------------
+
+FontFamily App::readerFont() const {
+  const uint32_t choice = readerPrefs_ < 0 ? fonts::kAppFontSystem : appPrefs_.get(readerPrefs_, kReaderPrefFont);
+  return fonts::appFont(choice, settings_.fontFamily);
+}
+
+ReaderData& App::reader() const {
+  if (!rd_) rd_ = std::make_unique<ReaderData>();
+  return *rd_;
+}
+
+bool App::readerPlaceOf(uint32_t key, uint32_t& place) const {
+  if (readerState_ < 0 || key == 0) return false;
+  for (int k = 0; k < kReaderPlaces; ++k)
+    if (appPrefs_.get(readerState_, stateBook(k)) == key) {
+      place = appPrefs_.get(readerState_, statePlace(k));
+      return true;
+    }
+  return false;
+}
+
+void App::saveReaderState(const char* why) {
+  if (readerState_ < 0) return;
+  ReaderData& r = reader();
+  uint32_t v[kReaderStateWords];
+  for (int i = 0; i < kReaderStateWords; ++i) v[i] = appPrefs_.get(readerState_, i);
+  const ReaderView view = r.open ? readerView_ : ReaderView::Library;
+  v[kReaderStateView] = static_cast<uint32_t>(view);
+  uint32_t place = 0;
+  if (r.open) {
+    // The book open first; the others after it as they were, without it.
+    place = readerPlace(r.spine, r.offset);
+    int n = 1;
+    uint32_t books[kReaderPlaces] = {r.current.key}, places[kReaderPlaces] = {place};
+    for (int k = 0; k < kReaderPlaces && n < kReaderPlaces; ++k) {
+      const uint32_t key = appPrefs_.get(readerState_, stateBook(k));
+      if (key == 0 || key == r.current.key) continue;
+      books[n] = key;
+      places[n++] = appPrefs_.get(readerState_, statePlace(k));
+    }
+    for (int k = 0; k < kReaderPlaces; ++k) {
+      v[stateBook(k)] = k < n ? books[k] : 0;
+      v[statePlace(k)] = k < n ? places[k] : 0;
+    }
+  }
+  const bool changed = setAppState(readerState_, v);
+  log("ui: app state save app=reader view=%s book=%08lx place=%d:%lu changed=%d why=%s",
+      kViewNames[static_cast<int>(view)], static_cast<unsigned long>(r.open ? r.current.key : 0),
+      r.open ? r.spine : 0, static_cast<unsigned long>(r.open ? r.offset : 0), changed ? 1 : 0, why);
+}
+
+void App::leaveReader() {
+  if (!rd_) return;
+  // The chapter and its pages go; the book stays open, small, for coming
+  // back from Preferences or the launcher.
+  ReaderData& r = *rd_;
+  r.chapter.clear();
+  r.chapter.text.shrink_to_fit();
+  r.chapter.blocks.shrink_to_fit();
+  r.pages.lines.clear();
+  r.pages.lines.shrink_to_fit();
+  r.pages.firstLine.clear();
+  r.chapterSpine = -1;
+  r.pagesSpine = -1;
+}
+
+// --- Opening --------------------------------------------------------------------
+
+Refresh App::openReader(const char* why) {
+  screen_ = Screen::Reader;
+  ReaderData& r = reader();
+  const uint32_t view = readerState_ < 0 ? 0 : appPrefs_.get(readerState_, kReaderStateView);
+  const uint32_t key = readerState_ < 0 ? 0 : appPrefs_.get(readerState_, stateBook(0));
+  const uint32_t place = readerState_ < 0 ? 0 : appPrefs_.get(readerState_, statePlace(0));
+  readerListPage_ = 0;
+  readerContentsPage_ = 0;
+  log("ui: app state load app=reader view=%s book=%08lx place=%d:%lu why=%s",
+      kViewNames[std::min<uint32_t>(view, 2)], static_cast<unsigned long>(key), readerPlaceSpine(place),
+      static_cast<unsigned long>(readerPlaceOffset(place)), why);
+  // The book still open (back from Preferences, or a wake), as it was.
+  if (view != 0 && r.open && r.current.key == key) {
+    readerView_ = view == 2 ? ReaderView::Contents : ReaderView::Page;
+    readerWaiting_ = false;
+    readerReopen_ = false;
+    return Refresh::Fast;
+  }
+  r.open = false;
+  r.source.reset();
+  readerView_ = ReaderView::Library;
+  readerReopen_ = view != 0 && key != 0;
+  readerReopenKey_ = key;
+  readerReopenPlace_ = place;
+  // The card may not be ready yet (just after a wake): the library says
+  // so, and readerTick() lists it, and reopens the book, once it is.
+  readerWaiting_ = true;
+  r.listed = false;
+  r.cardReady = false;
+  r.shelf.clear();
+  readerTick();
+  return Refresh::Fast;
+}
+
+Refresh App::readerTick() {
+  if (screen_ != Screen::Reader || !readerWaiting_ || !books_ || !books_->ready()) return Refresh::None;
+  readerWaiting_ = false;
+  readerList();
+  if (readerReopen_) {
+    readerReopen_ = false;
+    ReaderData& r = reader();
+    bool found = false;
+    for (const ReaderShelfBook& b : r.shelf)
+      if (b.key == readerReopenKey_) {
+        found = true;
+        readerOpenBook(b, readerReopenPlace_, "reopen");
+        break;
+      }
+    if (!found) log("ui: reader reopen book=%08lx missing", static_cast<unsigned long>(readerReopenKey_));
+  }
+  return Refresh::Fast;
+}
+
+void App::readerList() {
+  ReaderData& r = reader();
+  r.shelf.clear();
+  r.listed = true;
+  r.cardReady = false;
+  std::vector<book::BookFile> files;
+  if (!books_ || !books_->list(files)) {
+    log("ui: reader list card=not_ready");
+    return;
+  }
+  r.cardReady = true;
+  int read = 0;
+  for (const book::BookFile& f : files) {
+    ReaderShelfBook b;
+    b.file = f.name;
+    b.size = f.size;
+    b.key = readerBookKey(f.name, f.size);
+    auto known = r.titles.find(b.key);
+    if (known == r.titles.end()) {
+      // Opened once a session for its title: the directory, the container
+      // and the package, not a chapter.
+      std::pair<std::string, std::string> t;
+      std::unique_ptr<book::Source> src = books_->open(f.name);
+      book::Book bk;
+      if (src && bk.open(*src)) {
+        t = {bk.title(), bk.author()};
+      }
+      known = r.titles.emplace(b.key, t).first;
+      ++read;
+    }
+    b.title = known->second.first;
+    b.author = known->second.second;
+    if (b.title.empty()) b.title = f.name.substr(0, f.name.size() - 5);  // the name without ".epub"
+    r.shelf.push_back(b);
+  }
+  // The books opened most recently first, as the places keep them; then
+  // the rest A to Z by title.
+  auto rank = [&](uint32_t key) {
+    for (int k = 0; k < kReaderPlaces && readerState_ >= 0; ++k)
+      if (appPrefs_.get(readerState_, stateBook(k)) == key) return k;
+    return kReaderPlaces;
+  };
+  std::stable_sort(r.shelf.begin(), r.shelf.end(), [&](const ReaderShelfBook& a, const ReaderShelfBook& b) {
+    const int ra = rank(a.key), rb = rank(b.key);
+    if (ra != rb) return ra < rb;
+    return titleBefore(a.title, b.title);
+  });
+  log("ui: reader list books=%d read=%d", static_cast<int>(r.shelf.size()), read);
+}
+
+bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* why) {
+  ReaderData& r = reader();
+  const ReaderShelfBook book = b;  // `b` may be an element of the shelf
+  r.open = false;
+  r.chapter.clear();
+  r.chapterSpine = -1;
+  r.pagesSpine = -1;
+  r.source = books_ ? books_->open(book.file) : nullptr;
+  if (!r.source || !r.book.open(*r.source)) {
+    const std::string why2 = r.source ? r.book.error() : "The card could not be read.";
+    log("ui: reader open book=%08lx result=%s why=%s", static_cast<unsigned long>(book.key),
+        r.source ? r.book.errorCode() : "no_file", why);
+    r.source.reset();
+    openAlert("Reader", fitLine(fonts::kBold, book.title, 360).c_str(), why2.c_str());
+    return false;
+  }
+  r.open = true;
+  r.current = book;
+  r.spine = std::min(readerPlaceSpine(place), r.book.spineCount() - 1);
+  r.offset = readerPlaceOffset(place);
+  readerView_ = ReaderView::Page;
+  readerContentsPage_ = 0;
+  log("ui: reader open book=%08lx title=\"%s\" spine=%d/%d place=%lu why=%s", static_cast<unsigned long>(book.key),
+      book.title.substr(0, 40).c_str(), r.spine + 1, r.book.spineCount(), static_cast<unsigned long>(r.offset), why);
+  return true;
+}
+
+// --- The page -------------------------------------------------------------------
+
+void App::readerLoadChapter() const {
+  ReaderData& r = reader();
+  if (!r.open || r.chapterSpine == r.spine) return;
+  r.chapterError.clear();
+  if (!r.book.loadChapter(r.spine, r.chapter)) {
+    r.chapterError = r.book.error();
+    r.chapter.clear();
+  }
+  r.chapterSpine = r.spine;
+  r.pagesSpine = -1;
+  log("ui: reader chapter spine=%d/%d bytes=%u blocks=%u result=%s", r.spine + 1, r.book.spineCount(),
+      static_cast<unsigned>(r.chapter.text.size()), static_cast<unsigned>(r.chapter.blocks.size()),
+      r.chapterError.empty() ? "ok" : r.book.errorCode());
+}
+
+Rect App::readerTextRect() const {
+  const LineLayout l = layout();
+  const int top = l.titleH() + l.px(kTextGap);
+  const int bottom = readerIndicatorTop() - l.px(kNumberGap);
+  return {kMargin, top, area().w - 2 * kMargin, std::max(l.line, bottom - top)};
+}
+
+int App::readerIndicatorTop() const {
+  return contentBottom() - layout().px(kNumberGap) - fonts::family(readerFont()).standard->lineHeight;
+}
+
+const ReaderPages& App::readerPages() const {
+  ReaderData& r = reader();
+  readerLoadChapter();
+  const fonts::Family& f = fonts::family(readerFont());
+  const Rect tr = readerTextRect();
+  const int line = f.layoutLine;
+  if (r.pagesSpine != r.spine || r.pagesGlyphs != f.standard->glyphs || r.pagesW != tr.w || r.pagesH != tr.h ||
+      r.pagesLine != line) {
+    layoutChapter(r.chapter, ReaderType{f.standard, f.bold, line}, tr.w, tr.h, r.pages);
+    r.pagesSpine = r.spine;
+    r.pagesGlyphs = f.standard->glyphs;
+    r.pagesW = tr.w;
+    r.pagesH = tr.h;
+    r.pagesLine = line;
+    log("ui: reader layout spine=%d pages=%d lines=%u w=%d h=%d line=%d", r.spine + 1, r.pages.pages(),
+        static_cast<unsigned>(r.pages.lines.size()), tr.w, tr.h, line);
+  }
+  return r.pages;
+}
+
+Refresh App::readerTurn(int delta, const char* from) {
+  ReaderData& r = reader();
+  if (!r.open) return Refresh::None;
+  const ReaderPages& p = readerPages();
+  const int page = p.pageOf(r.offset);
+  const int next = page + delta;
+  if (next >= 0 && next < p.pages()) {
+    r.offset = p.pageStart(next);
+    log("ui: reader page to=%d/%d spine=%d/%d from=%s", next + 1, p.pages(), r.spine + 1, r.book.spineCount(), from);
+    return Refresh::Fast;
+  }
+  const int spine = r.spine + (delta > 0 ? 1 : -1);
+  if (spine < 0 || spine >= r.book.spineCount()) {
+    log("ui: reader page unchanged at=%d/%d spine=%d/%d from=%s", page + 1, p.pages(), r.spine + 1,
+        r.book.spineCount(), from);
+    return Refresh::None;
+  }
+  // Into the next chapter at its start, or back into the last page of the
+  // one before.
+  r.spine = spine;
+  r.offset = 0;
+  const ReaderPages& q = readerPages();
+  if (delta < 0) r.offset = q.pageStart(q.pages() - 1);
+  log("ui: reader page to=%d/%d spine=%d/%d from=%s", q.pageOf(r.offset) + 1, q.pages(), r.spine + 1,
+      r.book.spineCount(), from);
+  return Refresh::Fast;
+}
+
+Refresh App::readerGoTo(int spine, const char* why) {
+  ReaderData& r = reader();
+  if (!r.open || spine < 0 || spine >= r.book.spineCount()) return Refresh::None;
+  r.spine = spine;
+  r.offset = 0;
+  readerView_ = ReaderView::Page;
+  log("ui: reader goto spine=%d/%d why=%s", spine + 1, r.book.spineCount(), why);
+  return Refresh::Fast;
+}
+
+Refresh App::readerShowView(ReaderView v, const char* why) {
+  ReaderData& r = reader();
+  if (v != ReaderView::Library && !r.open) return Refresh::None;
+  if (v == ReaderView::Library) {
+    // The place kept first, so the book heads the list.
+    saveReaderState("library");
+    readerView_ = v;
+    readerListPage_ = 0;
+    readerList();
+  } else if (v == ReaderView::Contents) {
+    readerView_ = v;
+    // The page with the entry for where the reader is: the last at or
+    // before its chapter.
+    std::vector<ReaderContentsRow> rows;
+    readerContents(rows);
+    int at = 0;
+    for (size_t i = 0; i < rows.size(); ++i)
+      if (rows[i].spine <= r.spine) at = static_cast<int>(i);
+    readerContentsPage_ = at / readerRowsPerPage();
+  } else {
+    readerView_ = v;
+  }
+  log("ui: reader view=%s why=%s", kViewNames[static_cast<int>(v)], why);
+  return Refresh::Fast;
+}
+
+// --- Lists ------------------------------------------------------------------------
+
+int App::readerListTop() const { return layout().listTop(); }
+int App::readerRowH() const { return layout().rowH(); }
+
+int App::readerRowsPerPage() const {
+  const int bottom = readerView_ == ReaderView::Contents ? buttonsTop() - layout().px(8) : contentBottom();
+  return std::max(1, (bottom - readerListTop()) / readerRowH());
+}
+
+void App::readerContents(std::vector<ReaderContentsRow>& out) const {
+  out.clear();
+  ReaderData& r = reader();
+  if (!r.open) return;
+  for (const book::ContentsEntry& e : r.book.contents()) out.push_back({e.title, e.spine, e.depth});
+  if (!out.empty()) return;
+  for (int i = 0; i < r.book.spineCount(); ++i) out.push_back({"Section " + std::to_string(i + 1), i, 0});
+}
+
+int App::readerRows() const {
+  if (readerView_ == ReaderView::Library) return static_cast<int>(reader().shelf.size());
+  std::vector<ReaderContentsRow> rows;
+  readerContents(rows);
+  return static_cast<int>(rows.size());
+}
+
+Rect App::readerDoneButton() const { return lowerLeftRow(0, kDoneW, kDoneLabel); }
+
+int App::readerPageCount() const {
+  if (readerView_ == ReaderView::Page) {
+    if (!reader().open) return 1;
+    return readerPages().pages();
+  }
+  return std::max(1, (readerRows() + readerRowsPerPage() - 1) / readerRowsPerPage());
+}
+
+int App::readerCurrentPage() const {
+  switch (readerView_) {
+    case ReaderView::Page:
+      return reader().open ? readerPages().pageOf(reader().offset) : 0;
+    case ReaderView::Library:
+      return std::min(readerListPage_, readerPageCount() - 1);
+    case ReaderView::Contents:
+      return std::min(readerContentsPage_, readerPageCount() - 1);
+  }
+  return 0;
+}
+
+const char* App::readerTitle() const {
+  ReaderData& r = reader();
+  if (readerView_ == ReaderView::Contents) return "Contents";
+  if (readerView_ == ReaderView::Library || !r.open) return "Reader";
+  // The book's title, cut to leave the tab's ends and a margin.
+  const chrome::TitleRow row = titleRow();
+  const Font& bold = row.bold ? *row.bold : fonts::kBold;
+  const std::string t = fitLine(bold, r.current.title, area().w - 36 - 40);
+  std::snprintf(readerTitle_, sizeof(readerTitle_), "%s", t.c_str());
+  return readerTitle_;
+}
+
+// --- Taps -------------------------------------------------------------------------
+
+Refresh App::tapReader(int x, int y) {
+  ReaderData& r = reader();
+  switch (readerView_) {
+    case ReaderView::Page:
+      // The left third of the page goes back; the rest goes on.
+      if (y < layout().titleH()) return Refresh::None;
+      return readerTurn(x < area().w / 3 ? -1 : +1, "tap");
+    case ReaderView::Library: {
+      if (y < readerListTop()) return Refresh::None;
+      const int row = (y - readerListTop()) / readerRowH();
+      if (row >= readerRowsPerPage()) return Refresh::None;
+      const int i = readerCurrentPage() * readerRowsPerPage() + row;
+      if (i >= static_cast<int>(r.shelf.size())) return Refresh::None;
+      const ReaderShelfBook b = r.shelf[static_cast<size_t>(i)];
+      uint32_t place = 0;
+      readerPlaceOf(b.key, place);
+      readerOpenBook(b, place, "library");
+      return Refresh::Fast;
+    }
+    case ReaderView::Contents: {
+      if (readerDoneButton().contains(x, y)) return readerShowView(ReaderView::Page, "done");
+      if (y < readerListTop()) return Refresh::None;
+      const int row = (y - readerListTop()) / readerRowH();
+      if (row >= readerRowsPerPage()) return Refresh::None;
+      std::vector<ReaderContentsRow> rows;
+      readerContents(rows);
+      const int i = readerCurrentPage() * readerRowsPerPage() + row;
+      if (i >= static_cast<int>(rows.size())) return Refresh::None;
+      return readerGoTo(rows[static_cast<size_t>(i)].spine, "contents");
+    }
+  }
+  return Refresh::None;
+}
+
+// --- Drawing ----------------------------------------------------------------------
+
+void App::drawReader(Surface& s) const {
+  ReaderData& r = reader();
+  const LineLayout l = layout();
+  const fonts::Family& fam = fonts::family(readerFont());
+  const Font& body = *fam.standard;
+  const Font& bold = *fam.bold;
+  const int rowH = readerRowH();
+  const int textInset = (rowH - body.lineHeight) / 2 - 1;  // a row's text, a pixel above its middle
+  const int width = area().w - 2 * kMargin;
+  if (readerView_ == ReaderView::Library) {
+    if (r.shelf.empty()) {
+      drawWrapped(s, body, kMargin, readerListTop() + textInset, width - 28, l.line,
+                  r.cardReady ? kNoBooks : kNoCard);
+      return;
+    }
+    const int rows = readerRowsPerPage();
+    const int first = readerCurrentPage() * rows;
+    for (int k = 0; k < rows && first + k < static_cast<int>(r.shelf.size()); ++k) {
+      const ReaderShelfBook& b = r.shelf[static_cast<size_t>(first + k)];
+      const std::string t = fitLine(body, b.title, width - 28);
+      s.text(body, kMargin, readerListTop() + k * rowH + textInset, t.c_str(), kBlack);
+    }
+    return;
+  }
+  if (readerView_ == ReaderView::Contents) {
+    std::vector<ReaderContentsRow> rows;
+    readerContents(rows);
+    int current = 0;
+    for (size_t i = 0; i < rows.size(); ++i)
+      if (rows[i].spine <= r.spine) current = static_cast<int>(i);
+    const int per = readerRowsPerPage();
+    const int first = readerCurrentPage() * per;
+    for (int k = 0; k < per && first + k < static_cast<int>(rows.size()); ++k) {
+      const ReaderContentsRow& row = rows[static_cast<size_t>(first + k)];
+      // Where the reader is, in Bold.
+      const Font& f = first + k == current ? bold : body;
+      const int x = kMargin + l.px(kContentsIndent) * std::min(row.depth, kContentsMaxDepth);
+      const std::string t = fitLine(f, row.title, area().w - x - kMargin - 28);
+      s.text(f, x, readerListTop() + k * rowH + textInset, t.c_str(), kBlack);
+    }
+    chrome::commandButton(s, readerDoneButton(), "Done", true, l);
+    return;
+  }
+  // A page.
+  if (!r.open) return;
+  const Rect tr = readerTextRect();
+  const ReaderPages& p = readerPages();
+  if (!r.chapterError.empty()) {
+    drawWrapped(s, body, tr.x, tr.y, tr.w, l.line, r.chapterError);
+  } else {
+    const int page = p.pageOf(r.offset);
+    std::string line;
+    for (uint32_t i = p.begin(page); i < p.end(page); ++i) {
+      const ReaderLine& ln = p.lines[i];
+      line.assign(r.chapter.text.data() + ln.start, ln.end - ln.start);
+      s.text(ln.bold ? bold : body, tr.x, tr.y + ln.y, line.c_str(), kBlack);
+    }
+  }
+  // The page's number in its chapter, quietly at the foot.
+  char n[32];
+  std::snprintf(n, sizeof(n), "%d of %d", p.pageOf(r.offset) + 1, p.pages());
+  s.textCentered(body, 0, area().w, readerIndicatorTop(), n, kBlack);
+}
+
+}  // namespace ui

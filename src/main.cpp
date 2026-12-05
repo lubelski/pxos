@@ -53,6 +53,7 @@
 #include "esp_partition.h"
 #include "esp_system.h"
 
+#include "book/card_books.h"
 #include "log/serial_log.h"
 #include "power/board.h"
 #include "power/power.h"
@@ -468,6 +469,10 @@ class DeviceStorage : public ui::Storage {
   bool internalUnreadable() const override { return dataMount.unreadable(); }
 };
 DeviceStorage deviceStorage;
+// The Reader's books (docs/reader.md): the .epub files in /pxos/books/,
+// read under the card's lock while the card is mounted and not ejected.
+// Another device's card is fine to read books from.
+book::CardBooks cardBooks(card.driver(), cardCopy.lock(), [] { return cardCopy.mounted() && !cardCopy.ejected(); });
 
 ui::Settings loadSettings(bool& loaded) {
   ui::Settings s = ui::Settings::defaults();
@@ -1874,6 +1879,7 @@ void setup() {
   // task of its own.
   wifiService.load();
   app->setWifi(&wifiService);
+  app->setBooks(&cardBooks);
   app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
   startWifiWorker(wifiService);
 
