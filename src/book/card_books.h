@@ -1,0 +1,69 @@
+// The books on the microSD card, as the Reader finds and reads them
+// (docs/reader.md): the .epub files in /pxos/books/, each read a piece at
+// a time (CardDriver::readAt), never written. Pure C++.
+//
+// The card has one user at a time: the card copy's worker holds its lock
+// for a file at a time (store/card_copy.h), and every call here takes the
+// same lock, so a read waits at most for the file the worker has in hand.
+// Nothing here creates the folder: the Reader says where books go.
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "../storage/card.h"
+#include "zip.h"
+
+namespace book {
+
+// Where books go on the card, inside the project's own folder.
+constexpr const char* kBooksFolder = "/pxos/books";
+// The most books the library lists.
+constexpr int kMaxBooks = 200;
+
+struct BookFile {
+  std::string name;  // "the-lamp-keeper.epub", no folder
+  uint64_t size = 0;
+};
+
+// What the Reader asks of the card. The firmware's is CardBooks; the host
+// tests use it over a model card.
+class Books {
+ public:
+  virtual ~Books() = default;
+  // The card is mounted and in use (not ejected): books can be read.
+  virtual bool ready() const = 0;
+  // The .epub files in kBooksFolder (any case; not ones whose name starts
+  // with a dot, as a Mac's "._" copies do), A to Z by name, at most
+  // kMaxBooks. False when the card is not ready; a folder that is not
+  // there lists no books.
+  virtual bool list(std::vector<BookFile>& out) = 0;
+  // A Source for the book named `name` in kBooksFolder, or null when it
+  // is not there.
+  virtual std::unique_ptr<Source> open(const std::string& name) = 0;
+};
+
+// Books over a CardDriver, under the card's lock, while `ready` says the
+// card can be used.
+class CardBooks : public Books {
+ public:
+  CardBooks(storage::CardDriver& driver, std::mutex& lock, std::function<bool()> ready)
+      : d_(driver), lock_(lock), ready_(std::move(ready)) {}
+  bool ready() const override { return ready_(); }
+  bool list(std::vector<BookFile>& out) override;
+  std::unique_ptr<Source> open(const std::string& name) override;
+
+ private:
+  storage::CardDriver& d_;
+  std::mutex& lock_;
+  std::function<bool()> ready_;
+};
+
+// True for a name the library lists: "*.epub", any case, not ".*".
+bool isBookName(const std::string& name);
+
+}  // namespace book

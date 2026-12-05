@@ -211,6 +211,15 @@ class FakeCard : public storage::CardDriver {
     out.assign(it->second.begin(), it->second.begin() + static_cast<long>(std::min(max, it->second.size())));
     return true;
   }
+  bool readAt(const char* path, uint64_t offset, uint8_t* out, size_t len) override {
+    if (!storage::insideCardFolder(path) || !mounted || mode == Mode::None) return false;
+    const auto it = files.find(path);
+    if (it == files.end() || offset > it->second.size() || len > it->second.size() - offset) return false;
+    ++readAtCalls;
+    clock += static_cast<uint32_t>(len * 1000 / (1200 * 1024)) + 2;
+    std::memcpy(out, it->second.data() + offset, len);
+    return true;
+  }
   bool fileSize(const char* path, size_t& bytes) override {
     clock += 2;
     if (!storage::insideCardFolder(path) || !mounted || mode == Mode::None) return false;
@@ -321,6 +330,7 @@ class FakeCard : public storage::CardDriver {
   uint32_t deadline = 0;
   int begins = 0, powerCycles = 0, fileWrites = 0, folderRenames = 0;
   int outsideCalls = 0;  // folders, writes or deletes asked for outside kCardFolder
+  int readAtCalls = 0;   // readAt()s that read
   std::set<std::string> folders;
   std::map<std::string, std::vector<uint8_t>> files;
   std::string hostDir;

@@ -1,0 +1,450 @@
+#include "epub.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "xml.h"
+
+namespace book {
+
+namespace {
+
+using Kind = XmlToken::Kind;
+
+bool is(std::string_view name, const char* what) { return sameName(localName(name), what); }
+
+bool oneOf(std::string_view name, const char* const* list) {
+  for (const char* const* p = list; *p; ++p)
+    if (sameName(name, *p)) return true;
+  return false;
+}
+
+// Elements whose start and end each end a block.
+constexpr const char* kBlockTags[] = {
+    "p",       "div",     "h1",     "h2",      "h3",         "h4",   "h5",     "h6",     "li",      "ul",
+    "ol",      "dl",      "dt",     "dd",      "blockquote", "pre",  "hr",     "table",  "tr",      "thead",
+    "tbody",   "tfoot",   "caption", "section", "article",   "header", "footer", "aside", "nav",     "figure",
+    "figcaption", "address", "main", "body",   "html",       "center", "details", "summary", "hgroup", nullptr};
+// Elements whose content is not text to read.
+constexpr const char* kSkipTags[] = {"head", "script", "style", "svg", "math", "title", "noscript", "rp", nullptr};
+
+int headingLevel(std::string_view name) {
+  if (name.size() == 2 && (name[0] == 'h' || name[0] == 'H') && name[1] >= '1' && name[1] <= '6') return name[1] - '0';
+  return 0;
+}
+
+constexpr const char* kNoText = "(This part of the book has no text.)";
+
+}  // namespace
+
+void parseChapter(std::string_view xhtml, Chapter& out) {
+  out.clear();
+  XmlReader r(xhtml);
+  size_t blockStart = 0;
+  int heading = 0;       // the open heading's level
+  bool item = false;     // the block began with a list item's marker
+  std::string marker;    // a list item's marker, waiting for its first text
+  int pre = 0;           // open <pre> elements
+  std::string skipName;  // the element being skipped, and how deep
+  int skipDepth = 0;
+  struct List {
+    bool ordered;
+    int next;
+  };
+  std::vector<List> lists;
+  std::string piece;
+
+  auto flush = [&]() {
+    while (out.text.size() > blockStart && (out.text.back() == ' ' || out.text.back() == '\n')) out.text.pop_back();
+    if (out.text.size() > blockStart) {
+      Block b;
+      b.kind = heading ? BlockKind::Heading : item ? BlockKind::ListItem : BlockKind::Paragraph;
+      b.level = static_cast<uint8_t>(heading);
+      b.start = static_cast<uint32_t>(blockStart);
+      b.len = static_cast<uint32_t>(out.text.size() - blockStart);
+      out.blocks.push_back(b);
+    }
+    blockStart = out.text.size();
+    item = false;
+  };
+
+  for (XmlToken t = r.next(); t.kind != Kind::End; t = r.next()) {
+    if (skipDepth > 0) {
+      if (t.kind == Kind::StartTag && !t.selfClosing && sameName(localName(t.name), skipName)) ++skipDepth;
+      if (t.kind == Kind::EndTag && sameName(localName(t.name), skipName)) --skipDepth;
+      continue;
+    }
+    if (t.kind == Kind::Text) {
+      piece.assign("x");  // so a leading space is kept, then dropped below
+      if (pre > 0) {
+        appendText(piece, t.text, false, !t.cdata);
+      } else {
+        appendText(piece, t.text, true, !t.cdata);
+      }
+      piece.erase(0, 1);
+      for (char& c : piece)
+        if (c == '\t') c = ' ';
+      const bool empty = out.text.size() == blockStart;
+      size_t from = 0;
+      // A block starts with its first letter; a space after a space or a
+      // line break is one too many.
+      if (empty || out.text.back() == ' ' || out.text.back() == '\n')
+        while (from < piece.size() && piece[from] == ' ') ++from;
+      if (from >= piece.size()) continue;
+      if (empty && !marker.empty()) {
+        out.text.append(marker);
+        marker.clear();
+        item = true;
+      }
+      out.text.append(piece, from, std::string::npos);
+      continue;
+    }
+    const std::string_view name = localName(t.name);
+    if (t.kind == Kind::StartTag && oneOf(name, kSkipTags)) {
+      if (!t.selfClosing) {
+        skipName.assign(name);
+        skipDepth = 1;
+      }
+      continue;
+    }
+    if (sameName(name, "br")) {
+      if (t.kind == Kind::StartTag && out.text.size() > blockStart) {
+        while (out.text.size() > blockStart && out.text.back() == ' ') out.text.pop_back();
+        out.text.push_back('\n');
+      }
+      continue;
+    }
+    if (sameName(name, "td") || sameName(name, "th")) {
+      // Cells side by side, a space apart.
+      if (out.text.size() > blockStart && out.text.back() != ' ' && out.text.back() != '\n') out.text.push_back(' ');
+      continue;
+    }
+    if (!oneOf(name, kBlockTags)) continue;  // inline: its text flows on
+    flush();
+    const bool start = t.kind == Kind::StartTag;
+    const int level = headingLevel(name);
+    if (level) heading = start && !t.selfClosing ? level : 0;
+    if (sameName(name, "pre") && !t.selfClosing) pre = start ? pre + 1 : (pre > 0 ? pre - 1 : 0);
+    if (sameName(name, "ul") || sameName(name, "ol")) {
+      if (start && !t.selfClosing) {
+        lists.push_back({sameName(name, "ol"), 1});
+        std::string v;
+        if (lists.back().ordered && attr(t.attrs, "start", v)) lists.back().next = std::atoi(v.c_str());
+      } else if (!start && !lists.empty()) {
+        lists.pop_back();
+      }
+    }
+    if (sameName(name, "li")) {
+      if (start && !t.selfClosing) {
+        if (!lists.empty() && lists.back().ordered) {
+          marker = std::to_string(lists.back().next++) + ". ";
+        } else {
+          marker = "• ";
+        }
+      } else {
+        marker.clear();
+      }
+    }
+  }
+  flush();
+  if (out.blocks.empty()) {
+    out.text.assign(kNoText);
+    Block b;
+    b.len = static_cast<uint32_t>(out.text.size());
+    out.blocks.push_back(b);
+  }
+}
+
+std::string resolvePath(const std::string& base, const std::string& href) {
+  std::string h = href.substr(0, href.find_first_of("#?"));
+  // %XX, as a URL writes a space or a letter outside ASCII.
+  std::string decoded;
+  for (size_t i = 0; i < h.size(); ++i) {
+    if (h[i] == '%' && i + 2 < h.size()) {
+      auto hex = [](char c) {
+        return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+      };
+      const int a = hex(h[i + 1]), b = hex(h[i + 2]);
+      if (a >= 0 && b >= 0) {
+        decoded.push_back(static_cast<char>(a * 16 + b));
+        i += 2;
+        continue;
+      }
+    }
+    decoded.push_back(h[i]);
+  }
+  std::string joined;
+  if (!decoded.empty() && decoded[0] == '/') {
+    joined = decoded.substr(1);
+  } else {
+    const size_t slash = base.rfind('/');
+    joined = (slash == std::string::npos ? std::string() : base.substr(0, slash + 1)) + decoded;
+  }
+  std::vector<std::string> parts;
+  size_t at = 0;
+  while (at <= joined.size()) {
+    size_t e = joined.find('/', at);
+    if (e == std::string::npos) e = joined.size();
+    const std::string part = joined.substr(at, e - at);
+    if (part == "..") {
+      if (!parts.empty()) parts.pop_back();
+    } else if (!part.empty() && part != ".") {
+      parts.push_back(part);
+    }
+    at = e + 1;
+  }
+  std::string out;
+  for (size_t i = 0; i < parts.size(); ++i) {
+    if (i) out += '/';
+    out += parts[i];
+  }
+  return out;
+}
+
+bool Book::fail(const char* code, const char* sentence) {
+  errorCode_ = code;
+  error_ = sentence;
+  return false;
+}
+
+bool Book::open(Source& src) {
+  title_.clear();
+  author_.clear();
+  spine_.clear();
+  navPath_.clear();
+  ncxPath_.clear();
+  contents_.clear();
+  contentsRead_ = false;
+  errorCode_ = "none";
+  error_.clear();
+  if (!zip_.open(src)) {
+    switch (zip_.error()) {
+      case ZipError::ReadFailed:
+        return fail("read_failed", "The card could not be read.");
+      case ZipError::NotZip:
+        return fail("not_zip", "This file is not an EPUB book.");
+      case ZipError::Zip64:
+      case ZipError::TooMany:
+        return fail("too_large", "This book is too large to open.");
+      default:
+        return fail("damaged", "This book is damaged.");
+    }
+  }
+  store::Text buf;
+  if (!zip_.extract("META-INF/container.xml", buf, 64 * 1024))
+    return fail(zip_.error() == ZipError::ReadFailed ? "read_failed" : "no_container",
+                zip_.error() == ZipError::ReadFailed ? "The card could not be read."
+                                                     : "This file is not an EPUB book: it has no container.");
+  std::string opfPath;
+  {
+    XmlReader r(buf.data(), buf.size());
+    for (XmlToken t = r.next(); t.kind != Kind::End && opfPath.empty(); t = r.next())
+      if (t.kind == Kind::StartTag && is(t.name, "rootfile")) attr(t.attrs, "full-path", opfPath);
+  }
+  if (opfPath.empty()) return fail("no_package", "This book is damaged: it names no package.");
+  opfPath = resolvePath("", opfPath);
+  if (!zip_.extract(opfPath, buf, kMaxPackageBytes)) {
+    if (zip_.error() == ZipError::TooLarge) return fail("too_large", "This book is too large to open.");
+    if (zip_.error() == ZipError::ReadFailed) return fail("read_failed", "The card could not be read.");
+    return fail("no_package", "This book is damaged: its package is missing.");
+  }
+  struct Item {
+    std::string id, href, type, props;
+  };
+  std::vector<Item> items;
+  std::vector<std::string> idrefs;
+  std::string tocId;
+  {
+    XmlReader r(buf.data(), buf.size());
+    std::string* capture = nullptr;
+    std::string_view captureEnd;
+    std::string raw;
+    for (XmlToken t = r.next(); t.kind != Kind::End; t = r.next()) {
+      if (capture) {
+        if (t.kind == Kind::Text) raw.append(t.text);
+        if (t.kind == Kind::EndTag && sameName(localName(t.name), captureEnd)) {
+          *capture = plainText(raw);
+          capture = nullptr;
+        }
+        continue;
+      }
+      if (t.kind != Kind::StartTag) continue;
+      const std::string_view name = localName(t.name);
+      if ((sameName(name, "title") && title_.empty()) || (sameName(name, "creator") && author_.empty())) {
+        if (t.selfClosing) continue;
+        capture = sameName(name, "title") ? &title_ : &author_;
+        captureEnd = sameName(name, "title") ? "title" : "creator";
+        raw.clear();
+      } else if (sameName(name, "item")) {
+        Item it;
+        attr(t.attrs, "id", it.id);
+        std::string href;
+        attr(t.attrs, "href", href);
+        it.href = resolvePath(opfPath, href);
+        attr(t.attrs, "media-type", it.type);
+        attr(t.attrs, "properties", it.props);
+        items.push_back(it);
+      } else if (sameName(name, "spine")) {
+        attr(t.attrs, "toc", tocId);
+      } else if (sameName(name, "itemref")) {
+        std::string id;
+        if (attr(t.attrs, "idref", id)) idrefs.push_back(id);
+      }
+    }
+  }
+  buf.clear();
+  buf.shrink_to_fit();
+  for (const std::string& id : idrefs) {
+    for (const Item& it : items) {
+      if (it.id != id) continue;
+      // The reading order's documents; anything else (a picture) is passed over.
+      if (it.type.find("html") != std::string::npos || it.type.find("xml") != std::string::npos || it.type.empty())
+        spine_.push_back(it.href);
+      break;
+    }
+    if (static_cast<int>(spine_.size()) >= kMaxSpine) break;
+  }
+  for (const Item& it : items) {
+    if (navPath_.empty() && (" " + it.props + " ").find(" nav ") != std::string::npos) navPath_ = it.href;
+    if (!tocId.empty() && it.id == tocId) ncxPath_ = it.href;
+  }
+  if (ncxPath_.empty())
+    for (const Item& it : items)
+      if (it.type == "application/x-dtbncx+xml") {
+        ncxPath_ = it.href;
+        break;
+      }
+  if (spine_.empty()) return fail("no_spine", "This book has no chapters to read.");
+  // Protected: a chapter listed as encrypted (fonts alone may be, to
+  // obfuscate them, and do not matter here).
+  if (zip_.find("META-INF/encryption.xml") >= 0 && zip_.extract("META-INF/encryption.xml", buf, kMaxPackageBytes)) {
+    XmlReader r(buf.data(), buf.size());
+    for (XmlToken t = r.next(); t.kind != Kind::End; t = r.next()) {
+      std::string uri;
+      if (t.kind == Kind::StartTag && is(t.name, "CipherReference") && attr(t.attrs, "URI", uri) &&
+          spineIndexOf(resolvePath("", uri)) >= 0)
+        return fail("protected", "This book is protected (DRM) and can't be read here.");
+    }
+  }
+  return true;
+}
+
+int Book::spineIndexOf(const std::string& path) const {
+  for (size_t i = 0; i < spine_.size(); ++i)
+    if (spine_[i] == path) return static_cast<int>(i);
+  return -1;
+}
+
+const std::vector<ContentsEntry>& Book::contents() {
+  if (contentsRead_) return contents_;
+  contentsRead_ = true;
+  if (!navPath_.empty()) readNav(navPath_);
+  if (contents_.empty() && !ncxPath_.empty()) readNcx(ncxPath_);
+  return contents_;
+}
+
+void Book::readNav(const std::string& path) {
+  store::Text buf;
+  if (!zip_.extract(path, buf, kMaxPackageBytes)) return;
+  // The nav whose epub:type is toc; failing one, the first nav.
+  for (int pass = 0; pass < 2 && contents_.empty(); ++pass) {
+    XmlReader r(buf.data(), buf.size());
+    int navDepth = 0, ol = 0;
+    bool inLink = false;
+    std::string href, raw;
+    for (XmlToken t = r.next(); t.kind != Kind::End; t = r.next()) {
+      const std::string_view name = localName(t.name);
+      if (navDepth == 0) {
+        if (t.kind == Kind::StartTag && sameName(name, "nav") && !t.selfClosing) {
+          std::string type;
+          attr(t.attrs, "epub:type", type);
+          if (pass == 1 || (" " + type + " ").find(" toc ") != std::string::npos) navDepth = 1;
+        }
+        continue;
+      }
+      if (t.kind == Kind::StartTag && sameName(name, "nav") && !t.selfClosing) ++navDepth;
+      if (t.kind == Kind::EndTag && sameName(name, "nav") && --navDepth == 0) break;
+      if (sameName(name, "ol") && !t.selfClosing) ol += t.kind == Kind::StartTag ? 1 : (ol > 0 ? -1 : 0);
+      if (t.kind == Kind::StartTag && sameName(name, "a") && !t.selfClosing) {
+        inLink = true;
+        href.clear();
+        raw.clear();
+        attr(t.attrs, "href", href);
+      } else if (t.kind == Kind::Text && inLink) {
+        raw.append(t.text);
+      } else if (t.kind == Kind::EndTag && sameName(name, "a") && inLink) {
+        inLink = false;
+        const int spine = spineIndexOf(resolvePath(path, href));
+        std::string title = plainText(raw);
+        if (spine >= 0 && !title.empty() && static_cast<int>(contents_.size()) < kMaxContents)
+          contents_.push_back({title, spine, ol > 0 ? ol - 1 : 0});
+      }
+    }
+  }
+}
+
+void Book::readNcx(const std::string& path) {
+  store::Text buf;
+  if (!zip_.extract(path, buf, kMaxPackageBytes)) return;
+  XmlReader r(buf.data(), buf.size());
+  int depth = 0;
+  bool inLabel = false, inText = false;
+  std::string raw, title;
+  for (XmlToken t = r.next(); t.kind != Kind::End; t = r.next()) {
+    const std::string_view name = localName(t.name);
+    if (sameName(name, "navPoint") && !t.selfClosing) {
+      depth += t.kind == Kind::StartTag ? 1 : (depth > 0 ? -1 : 0);
+      title.clear();
+      continue;
+    }
+    if (depth == 0) continue;
+    if (sameName(name, "navLabel") && !t.selfClosing) inLabel = t.kind == Kind::StartTag;
+    if (inLabel && sameName(name, "text") && !t.selfClosing) {
+      inText = t.kind == Kind::StartTag;
+      if (inText) raw.clear();
+      if (!inText) title = plainText(raw);
+      continue;
+    }
+    if (t.kind == Kind::Text && inText) raw.append(t.text);
+    if (t.kind == Kind::StartTag && sameName(name, "content")) {
+      std::string src;
+      attr(t.attrs, "src", src);
+      const int spine = spineIndexOf(resolvePath(path, src));
+      if (spine >= 0 && !title.empty() && static_cast<int>(contents_.size()) < kMaxContents)
+        contents_.push_back({title, spine, depth - 1});
+    }
+  }
+}
+
+bool Book::loadChapter(int i, Chapter& out) {
+  out.clear();
+  if (i < 0 || i >= spineCount()) return fail("no_chapter", "This book has no such chapter.");
+  store::Text xhtml;
+  if (!zip_.extract(spine_[static_cast<size_t>(i)], xhtml, kMaxChapterBytes)) {
+    switch (zip_.error()) {
+      case ZipError::TooLarge: {
+        const int z = zip_.find(spine_[static_cast<size_t>(i)]);
+        char s[120];
+        std::snprintf(s, sizeof(s), "This chapter is too large to open: %u KB, and the most is %u KB.",
+                      static_cast<unsigned>((zip_.entry(z).size + 1023) / 1024),
+                      static_cast<unsigned>(kMaxChapterBytes / 1024));
+        errorCode_ = "chapter_too_large";
+        error_ = s;
+        return false;
+      }
+      case ZipError::ReadFailed:
+        return fail("read_failed", "The card could not be read.");
+      case ZipError::Missing:
+        return fail("chapter_missing", "This book is damaged: a chapter is missing.");
+      case ZipError::Encrypted:
+        return fail("protected", "This book is protected (DRM) and can't be read here.");
+      default:
+        return fail("chapter_damaged", "This book is damaged: a chapter does not read.");
+    }
+  }
+  parseChapter(std::string_view(xhtml.data(), xhtml.size()), out);
+  return true;
+}
+
+}  // namespace book

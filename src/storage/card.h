@@ -102,6 +102,10 @@ class CardDriver {
   // The first `max` bytes of a file (`max` at most 4096), or all of it
   // when it is shorter. False when it is missing or does not read.
   virtual bool readStart(const char* path, std::vector<uint8_t>& out, size_t max) = 0;
+  // `len` bytes of a file from `offset` (the Reader's books, read a piece
+  // at a time: book/card_books.h). False when the file is missing, ends
+  // before them, or does not read. Inside kCardFolder only.
+  virtual bool readAt(const char* path, uint64_t offset, uint8_t* out, size_t len) = 0;
   // Renames a file to a name that is not taken. Both paths inside
   // kCardFolder.
   virtual bool renameFile(const char* from, const char* to) = 0;
