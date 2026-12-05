@@ -365,6 +365,33 @@ class SdmmcCard : public CardDriver {
     return ok;
   }
 
+  bool readAt(const char* path, uint64_t offset, uint8_t* out, size_t len) override {
+    // A book's name may be long: room for FatFs's 255-character names.
+    char full[300];
+    if (!cardPath(path, full, sizeof(full)) || !dma_) return false;
+    FRESULT r = f_open(&file_, full, FA_READ);
+    if (r != FR_OK) {
+      if (r != FR_NO_FILE && r != FR_NO_PATH) err_ = kFatFsError + r;
+      return false;
+    }
+    bool ok = offset <= f_size(&file_) && len <= f_size(&file_) - offset;
+    if (ok) {
+      r = f_lseek(&file_, static_cast<FSIZE_t>(offset));
+      ok = r == FR_OK;
+    }
+    for (size_t off = 0; ok && off < len;) {
+      const size_t n = len - off < kChunk ? len - off : kChunk;
+      UINT got = 0;
+      r = f_read(&file_, dma_, static_cast<UINT>(n), &got);
+      ok = r == FR_OK && got == n;
+      if (ok) std::memcpy(out + off, dma_, n);
+      off += n;
+    }
+    f_close(&file_);
+    if (r != FR_OK) err_ = kFatFsError + r;
+    return ok;
+  }
+
   bool fileSize(const char* path, size_t& bytes) override {
     char full[96];
     if (!cardPath(path, full, sizeof(full))) return false;
