@@ -417,6 +417,12 @@ void Book::readNcx(const std::string& path) {
   }
 }
 
+uint32_t Book::chapterBytes(int i) const {
+  if (i < 0 || i >= spineCount()) return 0;
+  const int z = zip_.find(spine_[static_cast<size_t>(i)]);
+  return z < 0 ? 0 : zip_.entry(z).size;
+}
+
 bool Book::loadChapter(int i, Chapter& out) {
   out.clear();
   if (i < 0 || i >= spineCount()) return fail("no_chapter", "This book has no such chapter.");

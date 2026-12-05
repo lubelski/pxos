@@ -258,7 +258,12 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   with `tools/books/make_sample_epub.py` and passes `--card-dir`. No book
   text that is not this project's own goes in tests or renders. Reading a
   card file at an offset is `CardDriver::readAt` (the model card counts
-  them, `readAtCalls`). The Reader takes the launcher's sixth cell, so
+  them, `readAtCalls`). `./scripts/book_check.sh [--quiet-names]
+  [--chapters] DIR-OR-FILE...` builds `tools/books/book_check.cpp` with
+  the sanitizers into `.pio/host/book_check` and runs the book code and
+  the layout over EPUB files on this computer, a line a book
+  ([docs/reader.md](docs/reader.md#checking-real-books)). The Reader takes the
+  launcher's sixth cell, so
   Sync, Tasks and Timer moved one cell on (Timer to `TAP:57,385`).
 - Sync with a desktop ([docs/sync.md](docs/sync.md)) is a probe: the
   firmware's side in `src/store/sync.*`, a Rust desktop in `desktop/`
