@@ -147,6 +147,10 @@ struct Settings {
   uint8_t lightWarmth;
   // Preferences > Text > Default font. Classic by default.
   FontFamily fontFamily;
+  // Preferences > Display > Black border: a black frame around the whole
+  // screen, the interface laid out inside it (chrome::kBorderW). Off by
+  // default.
+  bool blackBorder;
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
@@ -186,6 +190,8 @@ bool hasHome(const ButtonAction buttons[kControlCount], int barSlots);
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 9 adds one byte at the end: the black border on (1) or off (0).
+// Older records load with it off.
 // Version 8 adds one byte at the end: the system font, now the default
 // font (0 Classic, 1 Thin,
 // 2 Compact; Compact came later in format 8 without changing its bytes, and was
@@ -225,7 +231,8 @@ constexpr size_t kSettingsBytesV4 = kSettingsBytesV3 + 1;
 constexpr size_t kSettingsBytesV5 = 4 + 1 + 8 + 1 + kControlCount + kLabelStyleBytes + 1 + 1 + 1 + 4;
 constexpr size_t kSettingsBytesV6 = kSettingsBytesV5 + 2;
 constexpr size_t kSettingsBytesV7 = kSettingsBytesV6 + 3;
-constexpr size_t kSettingsBytes = kSettingsBytesV7 + 1;
+constexpr size_t kSettingsBytesV8 = kSettingsBytesV7 + 1;
+constexpr size_t kSettingsBytes = kSettingsBytesV8 + 1;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
@@ -248,6 +255,7 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //   light: Off
 //   light-brightness: 3
 //   light-warmth: Neutral
+//   black-border: Off
 // The clock is left out: a restore does not set it back.
 // Each app's own preferences follow, one "<app>-<key>: <choice>" line each
 // (app_prefs.h, appPrefsText).
