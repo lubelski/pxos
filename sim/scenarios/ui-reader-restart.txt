@@ -1,0 +1,15 @@
+# The Reader after a restart (part 2 of ui-reader, with the same
+# --flash-dir, --keep-nvs and --card-dir): its state in NVS (as-reader)
+# opens the book at the chapter it was left in, and the page turns on.
+# Run by x4sim and x4sim-gray.
+0:WAIT:^ui: app state read app=reader key=as-reader bytes=70 result=loaded
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:171,247
+0:WAIT:^ui: app state load app=reader view=page book=[0-9a-f]{8} place=2:0 why=launcher
+0:WAIT:^ui: reader list books=1 read=1
+0:WAIT:^ui: reader open book=[0-9a-f]{8} title="The Keeper's Year" spine=3/3 place=0 why=reopen
+0:WAIT:^ui: shown screen=reader:page page=1/6 overlay=none
+0:SHOT:reader-after-restart.png
+200:TAP:432,760
+0:WAIT:^ui: reader page to=2/6 spine=3/3 from=key
+0:QUIT

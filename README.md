@@ -43,8 +43,9 @@ moves on each minute ([docs/clock.md](docs/clock.md)), and Timer counts
 down through sleep and blinks the screen when it ends
 ([docs/timer.md](docs/timer.md)), and Fonts shows every character of
 each pixel font at the panel's own pixels, one enlarged, sample text and
-the sizes side by side ([docs/fonts-app.md](docs/fonts-app.md)). Those
-seven are the launcher's apps,
+the sizes side by side ([docs/fonts-app.md](docs/fonts-app.md)), and
+Reader is a barebones EPUB reader for the books in `pxos/books` on the
+card ([docs/reader.md](docs/reader.md)). These are the launcher's apps,
 filed under its own categories (Main, System and Utilities to start),
 which Home steps through as Palm's did; the placeholder apps of earlier
 builds are gone ([docs/launcher.md](docs/launcher.md#the-launchers-categories)). The portrait touch probe from bring-up
@@ -246,6 +247,19 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `src/power/power.cpp`), the launcher's member seeds in `app.cpp`, and
   the source lists in `scripts/host_test.sh`, `sim_build.sh` and
   `draw_bench.sh`.
+- The Reader ([docs/reader.md](docs/reader.md)): the book side is
+  `src/book/` (inflate, ZIP, XML, EPUB, the card's books), tested by
+  `test_book` with EPUBs built from strings in `test/host/epub_builder.h`;
+  the pages are `src/ui/reader_layout.cpp` (`test_reader_layout`); the app
+  is `src/ui/app_reader.cpp` (`test_ui_reader.h`, whose books and card are
+  a `ReaderCard` over the model card). Its source files are in the lists
+  of `host_test.sh`, `sim_build.sh` and `draw_bench.sh`. The sim's
+  `ui-reader` cases need a book on the model card: `sim_test.sh` makes one
+  with `tools/books/make_sample_epub.py` and passes `--card-dir`. No book
+  text that is not this project's own goes in tests or renders. Reading a
+  card file at an offset is `CardDriver::readAt` (the model card counts
+  them, `readAtCalls`). The Reader takes the launcher's sixth cell, so
+  Sync, Tasks and Timer moved one cell on (Timer to `TAP:57,385`).
 - Sync with a desktop ([docs/sync.md](docs/sync.md)) is a probe: the
   firmware's side in `src/store/sync.*`, a Rust desktop in `desktop/`
   (a cargo workspace, standard library only; Homebrew's rustup is at

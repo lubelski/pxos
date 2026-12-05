@@ -1,0 +1,64 @@
+# The Reader (docs/reader.md), with tools/books/make_sample_epub.py's book
+# on the model card (sim_test.sh makes it in --card-dir): its icon opens
+# the library, a tap opens the book at its first page, Down on the bar, the
+# right side button (Page down) and a tap on the page's right part turn
+# it on, a tap on its left third back, on into the next chapter and back
+# to the last page of the one before, Book > Contents jumps to the last
+# chapter, Home keeps the place and the Reader opens there again. Run by
+# x4sim and x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:171,247
+0:WAIT:^ui: press app=Reader
+0:WAIT:^ui: app state load app=reader view=library book=00000000 place=0:0 why=launcher
+0:WAIT:^ui: reader list books=1 read=1
+0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
+0:SHOT:reader-library.png
+200:TAP:200,95
+0:WAIT:^ui: reader open book=[0-9a-f]{8} title="The Keeper's Year" spine=1/3 place=0 why=library
+0:WAIT:^ui: reader chapter spine=1/3 bytes=[0-9]+ blocks=10 result=ok
+0:WAIT:^ui: shown screen=reader:page page=1/6 overlay=none
+0:SHOT:reader-page-1.png
+200:TAP:432,760
+0:WAIT:^ui: reader page to=2/6 spine=1/3 from=key
+0:WAIT:^ui: shown screen=reader:page page=2/6 overlay=none
+0:SHOT:reader-page-2.png
+200:KEY:RIGHT
+0:WAIT:^ui: reader page to=3/6 spine=1/3 from=key
+200:TAP:400,400
+0:WAIT:^ui: reader page to=4/6 spine=1/3 from=tap
+200:TAP:40,400
+0:WAIT:^ui: reader page to=3/6 spine=1/3 from=tap
+200:TAP:432,760
+0:WAIT:^ui: reader page to=4/6 spine=1/3 from=key
+0:WAIT:^ui: shown screen=reader:page page=4/6
+200:TAP:432,760
+0:WAIT:^ui: reader page to=5/6 spine=1/3 from=key
+0:WAIT:^ui: shown screen=reader:page page=5/6
+200:TAP:432,760
+0:WAIT:^ui: reader page to=6/6 spine=1/3 from=key
+0:WAIT:^ui: shown screen=reader:page page=6/6
+200:TAP:432,760
+0:WAIT:^ui: reader chapter spine=2/3 .*result=ok
+0:WAIT:^ui: reader page to=1/[0-9]+ spine=2/3 from=key
+0:WAIT:^ui: shown screen=reader:page page=1/
+0:SHOT:reader-chapter-2.png
+200:TAP:336,760
+0:WAIT:^ui: reader page to=6/6 spine=1/3 from=key
+200:TAP:48,760
+0:WAIT:^ui: menu open title=Book
+200:TAP:100,150
+0:WAIT:^ui: reader view=contents why=menu
+0:WAIT:^ui: shown screen=reader:contents page=1/1 overlay=none
+0:SHOT:reader-contents.png
+200:TAP:200,219
+0:WAIT:^ui: reader goto spine=3/3 why=contents
+0:WAIT:^ui: shown screen=reader:page page=1/
+200:HOME
+0:WAIT:^ui: app state save app=reader view=page book=[0-9a-f]{8} place=2:0 changed=1 why=home
+0:WAIT:^ui: shown screen=launcher
+1700:TAP:171,247
+0:WAIT:^ui: app state load app=reader view=page book=[0-9a-f]{8} place=2:0 why=launcher
+0:WAIT:^ui: reader chapter spine=3/3
+0:WAIT:^ui: shown screen=reader:page page=1/
+0:SHOT:reader-reopened.png
+0:QUIT

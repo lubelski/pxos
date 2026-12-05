@@ -31,6 +31,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,7 @@
 #include "keyboard.h"
 #include "memos.h"
 #include "prefs_index.h"
+#include "reader.h"
 #include "resume.h"
 #include "settings.h"
 #include "storage.h"
@@ -360,6 +362,11 @@ class App {
   // With Choose, `names` lists the Macs to choose from.
   Refresh syncEnded(const SyncEnd& e, uint32_t nowMs, const std::vector<std::string>& names = {});
 
+  // --- The Reader (app_reader.cpp, docs/reader.md) ---
+  // The books on the card that the Reader lists and reads. None (the
+  // default): its library says there is no card. `b` must outlive the App.
+  void setBooks(book::Books* b) { books_ = b; }
+
   // --- Sleep (docs/power.md) ---
   // The organizer's clock, in ms since 2000-01-01.
   int64_t clockMs(uint32_t nowMs) const;
@@ -395,7 +402,7 @@ class App {
   // holding it restores to the launcher.
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
-    Timer = 10, Fonts = 11, Sync = 12,
+    Timer = 10, Fonts = 11, Sync = 12, Reader = 13,
   };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
@@ -1092,6 +1099,64 @@ class App {
   FontsGlyphLayout fontsGlyphLayout() const;
   int fontsGlyphIndex() const;  // the glyph shown, in fontsFont()'s table
 
+  // --- The Reader (app_reader.cpp, docs/reader.md) ---
+  // Its three views: the library of books on the card, a page of the book
+  // open, and that book's contents. The state (as-reader) stores the
+  // number: new ones go at the end.
+  enum class ReaderView : uint8_t { Library, Page, Contents };
+  // The font the Reader draws in: its Font choice, or the default font.
+  FontFamily readerFont() const;
+  ReaderData& reader() const;
+  // Opens the Reader where it was left (as-reader): the book last read, at
+  // its place, or the library.
+  Refresh openReader(const char* why);
+  // Writes where it is (as-reader): the view, and the book open's place
+  // first among the places kept.
+  void saveReaderState(const char* why);
+  // Leaving the Reader: its place saved (saveAppState), its chapter let go.
+  void leaveReader();
+  // Lists the books on the card (rd_->shelf), reading each new one's title.
+  void readerList();
+  // The place kept for book `key` (readerPlace()), and whether there is one.
+  bool readerPlaceOf(uint32_t key, uint32_t& place) const;
+  // Opens a book of the shelf at `place`: false, with an alert, when it
+  // does not open.
+  bool readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* why);
+  // The chapter at the place in hand, loaded if it is not, and its pages
+  // laid out for the area and font as they are now.
+  void readerLoadChapter() const;
+  const ReaderPages& readerPages() const;
+  // The page's text, in the area's coordinates.
+  Rect readerTextRect() const;
+  int readerIndicatorTop() const;
+  // The previous or next page, across chapters. None at either end.
+  Refresh readerTurn(int delta, const char* from);
+  // Spine item `spine` from its start.
+  Refresh readerGoTo(int spine, const char* why);
+  Refresh readerShowView(ReaderView v, const char* why);
+  // The card became ready while the Reader waited for it: the library
+  // listed, and the book reopened. None when nothing waited.
+  Refresh readerTick();
+  Refresh tapReader(int x, int y);
+  void drawReader(Surface& s) const;
+  // The library's and Contents' rows: their first row's top, height, and
+  // how many a page holds.
+  int readerListTop() const;
+  int readerRowH() const;
+  int readerRowsPerPage() const;
+  int readerRows() const;  // in the view shown
+  Rect readerDoneButton() const;  // Contents' Done
+  // Contents' rows: the table of contents, or one row a spine item when
+  // the book has none.
+  struct ReaderContentsRow {
+    std::string title;
+    int spine = 0, depth = 0;
+  };
+  void readerContents(std::vector<ReaderContentsRow>& out) const;
+  int readerPageCount() const;
+  int readerCurrentPage() const;
+  const char* readerTitle() const;
+
   // --- Clock (app_clock.cpp, docs/clock.md) ---
   void drawClock(Surface& s, const DateTime& now) const;
   // Set Time and Set Date, as Preferences > General opens them; while the
@@ -1381,6 +1446,18 @@ class App {
   Refresh wifiDialogOk();
   Refresh closeWifiDialog();
   void drawWifiDialog(Surface& s) const;
+
+  // The Reader.
+  book::Books* books_ = nullptr;
+  mutable std::unique_ptr<ReaderData> rd_;  // made at its first use
+  ReaderView readerView_ = ReaderView::Library;
+  int readerListPage_ = 0, readerContentsPage_ = 0;
+  int readerPrefs_ = -1, readerState_ = -1;
+  // Waiting for the card: to list the books, and to reopen the book last
+  // read when readerReopen_ (at its place readerReopenPlace_).
+  bool readerWaiting_ = false, readerReopen_ = false;
+  uint32_t readerReopenKey_ = 0, readerReopenPlace_ = 0;
+  mutable char readerTitle_[64] = "";
 
   // Timer.
   Timer timer_;

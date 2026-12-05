@@ -1,0 +1,234 @@
+# Reader
+
+Reader is a barebones EPUB reader. The owner asked for it on 2026-12-04:
+"what if we build a barebones epub reader? I don't need font support or
+anyting, we just need to lay out the fonts we have. we use bold for
+headings. voila. you can read. later we can build a fancy reader that does
+the real typogrpahy stuff". So it sets a book's text in the organizer's own
+pixel fonts, Bold for headings, and nothing more. Reading the book and
+laying out its pages are kept apart (`src/book/` and
+`src/ui/reader_layout.cpp`), so a later reader can keep the first and
+replace the second.
+
+There was no design round. The screens follow the conventions the other
+apps use, and the renders in its pull request are the review.
+
+The screens are written by the host tests as `ui-mono-reader-*.png`,
+`ui-mono-turned-...` and their Gray4 versions (`./scripts/host_test.sh
+dist/screens`), and by the simulator's `ui-reader` and `ui-reader-restart`
+cases.
+
+## Where the code is
+
+| Piece | Where | What it is |
+|---|---|---|
+| Inflate | `src/book/inflate.cpp` | RFC 1951: stored, fixed and dynamic blocks, into a buffer of the size the ZIP directory gives. |
+| ZIP | `src/book/zip.cpp` | The central directory, and one entry at a time, checked against its CRC-32. |
+| XML | `src/book/xml.cpp`, `xml_text.h` | A forgiving reader of XML and XHTML, and the text decoding (entities, UTF-8, Latin-1). |
+| The book | `src/book/epub.cpp` | The container, the package (title, author, spine), the table of contents, and a chapter as blocks. |
+| The card | `src/book/card_books.cpp` | The `.epub` files in `/pxos/books/`, read a piece at a time (`CardDriver::readAt`) under the card's lock. |
+| The pages | `src/ui/reader_layout.cpp` | A chapter's blocks set into pages for the area and the font. |
+| The app | `src/ui/app_reader.cpp`, `reader.h` | The library, the page, Contents, the taps, and where each book was left (`kReaderState`). |
+| Its icon | `src/ui/icons.cpp` | An open book from above, two lines of text on each page, in the icons' 4 px strokes. |
+| A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's. |
+| Tests | `test/host/test_book.cpp`, `test_reader_layout.cpp`, `test_ui_reader.h` (part of `test_ui.cpp`), `epub_builder.h`; `sim/scenarios/ui-reader.txt`, `ui-reader-restart.txt` | |
+
+All of it is original code for this project. No third-party code is used:
+inflate, ZIP and XML are written here, not taken from miniz, uzlib or expat.
+
+## Putting books on the card
+
+Copy `.epub` files into the folder `pxos/books` on the microSD card, the
+project's own folder ([sd-card.md](sd-card.md)). The Reader makes nothing
+and writes nothing on the card: when the folder is not there, the library
+says where books go. A file whose name starts with a dot (a Mac's `._`
+copies) is not listed. The library lists at most 200 books.
+
+To try it with no book of your own:
+
+```
+python3 tools/books/make_sample_epub.py the-keepers-year.epub
+```
+
+## What it reads
+
+- **The book:** `META-INF/container.xml`, the package document it names,
+  its `dc:title` and first `dc:creator`, the manifest and the spine (the
+  reading order). A spine item that is not HTML (a picture) is passed
+  over.
+- **Contents:** EPUB 3's navigation document (`nav epub:type="toc"`), else
+  EPUB 2's NCX. An entry that points into the middle of a chapter opens
+  that chapter at its start. A book with neither lists its spine items as
+  Section 1, Section 2, and so on.
+- **A chapter,** one at a time, into blocks: headings (`h1` to `h6`),
+  paragraphs, and list items (a bullet, or the number for an `ol`, with
+  its `start`). Line breaks (`br`) are kept. Every other element's text
+  flows into the block it is in: `div`, `blockquote`, `section` and the
+  like end a block; `em`, `b`, `span`, `a` and the like are plain text; a
+  table's cells are set side by side, a space apart, a row a block; `pre`
+  keeps its spaces and line ends.
+- **Skipped:** images (and their alt text), CSS, scripts, `svg`, `math`,
+  `noscript`, and the `head`. A chapter with no text at all (a cover)
+  shows "(This part of the book has no text.)".
+- **Text:** UTF-8, with XML's and HTML 4's named entities (`&eacute;`,
+  `&mdash;`, ...) and numeric ones. A byte that is not UTF-8 is read as
+  Latin-1, and the C1 range as Windows-1252, which is what a book that is
+  not UTF-8 nearly always is. Soft hyphens, zero-width spaces and joiners
+  are dropped.
+- **Characters the fonts lack** draw as the empty box, the fonts'
+  missing-character glyph ([fonts.md](fonts.md)), as everywhere else on
+  the device, and take its width in the layout. Characters past U+FFFF
+  (most emoji) are among them.
+
+Not read: ZIP64 archives, encrypted entries, compression other than
+stored and deflate, and books protected by DRM (a chapter listed in
+`META-INF/encryption.xml`; fonts listed there alone, as font obfuscation
+does, are fine). Each fails with a sentence on screen.
+
+## Limits and memory
+
+A huge or broken file fails with a sentence, never a crash:
+
+- A ZIP's central directory: at most 8,192 entries and 1 MB. Its end
+  record is found with a 1 KB read, or 64 KB when the archive has a
+  comment.
+- The package, the navigation document and the NCX: at most 512 KB each.
+- A chapter: at most 1 MB of XHTML. A larger one shows "This chapter is
+  too large to open: N KB, and the most is 1024 KB." on its page, and the
+  next page turn goes on to the chapter after it.
+- At most 1,000 spine items and 2,000 contents entries.
+
+One chapter is held at a time: while it is read, its compressed bytes,
+its XHTML and its text; after, its text, its blocks (12 bytes each) and
+its lines (12 bytes each). All of it is in bulk memory, PSRAM on the device
+(`store/memory.h`). A chapter at the 1 MB limit peaks at about 2.5 MB
+while it is read (an estimate, not measured on the device); a typical
+chapter of 20 to 60 KB of XHTML at well under 200 KB. Leaving the Reader
+lets the chapter and its pages go.
+
+## The library
+
+The tab says "Reader". The books are listed by title, the file's name when
+a book has none: those opened most recently first, as the places kept
+order them, then the rest A to Z. A tap opens one where it was left, or at
+its start. A book that does not open says why in an alert ("This file is
+not an EPUB book.", "This book is protected (DRM) and can't be read
+here.", ...).
+
+Each book is opened once a session for its title (its directory, container
+and package, not a chapter), and the title kept in memory.
+
+With no books it says "No books yet. Put .epub files in the folder
+pxos/books on the microSD card."; with no card, or one not ready, "No
+microSD card. Put books in the folder pxos/books on a card, then put the
+card in." A card that becomes ready while the library shows (just after a
+wake, when the card is checked again in the background) is listed then,
+and the book last read reopens.
+
+## A page
+
+The tab shows the book's title, cut with an ellipsis to fit. Under it the
+page's text, and at the foot, quietly, the page's number in its chapter:
+"3 of 12". The page has no scroll bar.
+
+The layout (`src/ui/reader_layout.h`):
+
+- The Reader's Font (below), its Standard for text and its Bold for
+  headings. Every heading is the same Bold, whatever its level.
+- Lines are the font's line apart (`LineLayout::line`, 33 px at Classic,
+  22 at Compact), which already holds the font's leading.
+- Words wrap at spaces; a word wider than the line breaks where it stops
+  fitting.
+- Paragraphs and list items are half a line apart, with no first-line
+  indent: the plainer of the two, and one that needs no measure of an em.
+- A heading has a whole line above it and half a line below, and goes to
+  the next page rather than end one.
+- 16 px margins at each side; the text starts 12 px (at Classic's line)
+  under the title row.
+
+**The place** is kept as the chapter (its spine item) and a byte offset in
+that chapter's text, never a page number. The same chapter, area and font
+always give the same pages, so the same place opens on the same page. After
+a change of Font, a turn of the device or the keyboard opening, it opens on
+the page that holds that offset.
+
+**Turning pages:**
+
+- Up and Down on the device bar (as Memos and the lists page), and the
+  side buttons when they are set to Page up and Page down (the default).
+- A tap on the page: its left third goes back a page, the rest goes on.
+  The split favours going on, the common case, and leaves a clear target
+  for going back.
+- On past a chapter's last page is the next chapter's first; back from a
+  chapter's first is the last page of the one before. At the book's first
+  and last page a turn does nothing.
+
+## Contents
+
+Book > Contents lists the table of contents, indented by level (three
+levels at most), the entry for where the reader is in Bold, on the page
+that holds it. A tap opens that chapter at its start; Done goes back to the
+page as it was. Up and Down page through a long list.
+
+## Menus and Preferences
+
+- In a book: **Book** (Library, Contents) and **Options** (Preferences…,
+  About).
+- In the library: Options only.
+- **Preferences…** opens the Reader's own dialog, as Memos' does: Font,
+  System by default (the default font, Preferences > Text), or any font of
+  the collection. Its line in a snapshot's settings.txt is `reader-font:`.
+  The library, the page and Contents all draw in it.
+
+## Where it is left (as-reader)
+
+The Reader keeps an `Unsaved` record, `as-reader`, 70 bytes
+([launcher.md](launcher.md#where-each-app-was-left)): the view (the
+library, a page, or Contents), and **seven books**, the most recently
+opened first, each its key and its place. A book's key is a hash of its
+file's name and size, so a book renamed or replaced starts again from its
+beginning. A place is one number: the spine item in its top 10 bits, the
+offset in the low 22. An eighth book pushes the oldest out.
+
+It is written when the Reader is left (Home, the launcher's Options >
+Preferences from it, sleep, Restart), and when the library is opened from a
+book, never on a page turn. Reopening the Reader opens the book it was left
+in, at its place, after a restart or a deep sleep too (the sleep record
+names the Reader's screen, 13). The record holds up to 15 numbers, so this
+build raised the most values a spec may have (`kMaxAppPrefs`) from 8 to 16;
+the stored format already allowed it.
+
+Logs: `ui: app state load app=reader view=page book=1e75ef4a place=2:0
+why=launcher`, `ui: reader list books=4 read=4`, `ui: reader open
+book=1e75ef4a title="The Keeper's Year" spine=3/3 place=0 why=reopen`,
+`ui: reader chapter spine=3/3 bytes=2602 blocks=10 result=ok`, `ui: reader
+layout spine=3 pages=6 lines=87 w=448 h=603 line=33`, `ui: reader page
+to=2/6 spine=3/3 from=key` (or `from=tap`), and `ui: app state save
+app=reader ... why=home`.
+
+## Refresh
+
+A page turn is one fast refresh, as any change on screen is; leaving the
+Reader is a full one, and every fifth menu or dialog closed is full, as
+everywhere ([launcher.md](launcher.md)). There is no full refresh after a
+number of page turns: the Full refresh action (Preferences > Buttons) clears
+ghosts by hand. Whether reading wants one every so many turns is to be
+judged on the device.
+
+## The card
+
+Books are read on the main loop, a piece at a time, under the card's lock:
+the card copy's worker holds it for one file at a time, so a read waits at
+most for the file the worker has in hand. Books are read while the card is
+mounted and not ejected; another device's card is fine to read books from.
+On the device the reads go through FatFs (`f_lseek` and `f_read` through
+the driver's DMA buffer).
+
+## Not checked on the device
+
+Everything above runs in the host tests and the simulator; the firmware
+builds. Not yet seen on the device: how long a library of many books takes
+to list (each book's directory, container and package are read once a
+session), a chapter's load and layout time, PSRAM use at a large chapter,
+ghosting over many fast page turns, and books from the wild beyond the
+ones built in the tests.

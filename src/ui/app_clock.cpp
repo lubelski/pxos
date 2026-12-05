@@ -70,6 +70,11 @@ Refresh App::tick(uint32_t nowMs) {
       return noteRefresh(r);
     }
   }
+  // The Reader waiting for the card: the library listed, the book reopened.
+  if (overlay_ == Overlay::None) {
+    const Refresh r = readerTick();
+    if (r != Refresh::None) return noteRefresh(moreRefresh(r, tickTimer()));
+  }
   return noteRefresh(tickTimer());
 }
 

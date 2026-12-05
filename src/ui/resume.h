@@ -13,8 +13,9 @@ struct ResumeState {
   // Preferences, 4 retired (a placeholder app until 2026-12-01, restored
   // as the launcher), 5 Restore's list (restored as
   // Preferences > Storage), 6 Tasks' list, 7 a task's note, 8 Calc, 9
-  // Clock, 10 Timer, 11 Fonts. Tasks, Calc and Fonts reopen from their own
-  // state (as-tasks, as-calc, as-fonts), saved as they went to sleep.
+  // Clock, 10 Timer, 11 Fonts, 12 Sync, 13 the Reader. Tasks, Calc, Fonts
+  // and the Reader reopen from their own state (as-tasks, as-calc,
+  // as-fonts, as-reader), saved as they went to sleep.
   uint8_t screen = 0;
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;

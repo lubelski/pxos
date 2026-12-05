@@ -57,6 +57,8 @@ const char* appName(AppId id) {
       return "Fonts";
     case AppId::Sync:
       return "Sync";
+    case AppId::Reader:
+      return "Reader";
   }
   return "";
 }
@@ -81,6 +83,8 @@ const char* appKey(AppId id) {
       return "fonts";
     case AppId::Sync:
       return "sync";
+    case AppId::Reader:
+      return "reader";
   }
   return "";
 }
@@ -127,6 +131,16 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       break;
     case AppId::Sync:
       drawSyncArrows(s, cellX + 57.0f, cellY + 47.0f, 23.0f, kT, kBlack);
+      break;
+    case AppId::Reader:
+      // An open book seen from above: two pages from the spine, each a
+      // little lower at its outer edge, with two lines of text on each.
+      p.path({57, 29, 47.5f, 24, 31, 24, 31, 67, 47.5f, 67, 57, 72, 57, 29});
+      p.path({57, 29, 66.5f, 24, 83, 24, 83, 67, 66.5f, 67, 57, 72});
+      p.path({37.5f, 37, 50.5f, 37});
+      p.path({37.5f, 48, 50.5f, 48});
+      p.path({63.5f, 37, 76.5f, 37});
+      p.path({63.5f, 48, 76.5f, 48});
       break;
   }
 }

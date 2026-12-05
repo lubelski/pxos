@@ -75,7 +75,7 @@ void test_launcher_categories() {
   r.tap(240, 650);  // outside: closed
   // Each category's apps, A to Z, from the grid's top left.
   const char* const names[3] = {"Main", "System", "Utilities"};
-  const char* const shown[3][4] = {{"Memos", "Sync", "Tasks", nullptr}, {"Prefs", nullptr, nullptr, nullptr},
+  const char* const shown[3][4] = {{"Memos", "Reader", "Sync", "Tasks"}, {"Prefs", nullptr, nullptr, nullptr},
                                    {"Calc", "Clock", "Fonts", "Timer"}};
   for (int c = 0; c < 3; ++c) {
     const char* from = c == 0 ? "All" : names[c - 1];
@@ -233,46 +233,48 @@ void test_app_category_dialog() {
   // Showing Main: Memos and Tasks.
   chooseLauncherCategory(r, "All", 0, 1);
   openAppCategory(r);
-  CHECK(logged("ui: dialog open name=app_category apps=8 rows=8 pages=1"));
+  // At Compact's line all nine fit a page.
+  CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=9 rows=8 pages=2"
+                                          : "ui: dialog open name=app_category apps=9 rows=9 pages=1"));
   renderBoth(a, r.t, "app-category");
-  // Timer's picker: Main, System, Utilities, Unfiled, Edit Categories….
-  CHECK(tapRow(r, 7) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=app_category control=7"));
+  // Fonts' picker: Main, System, Utilities, Unfiled, Edit Categories….
+  CHECK(tapRow(r, 2) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=app_category control=2"));
   renderBoth(a, r.t, "app-category-picker");
-  const Point mainItem = appCatItem(7, false, 2, 0);
+  const Point mainItem = appCatItem(2, false, 2, 0);
   CHECK(r.tap(mainItem.x, mainItem.y) == Refresh::Fast);
   CHECK(over(r, "app_category"));
-  CHECK(logged("ui: app category row=7 category=\"Main\""));
+  CHECK(logged("ui: app category row=2 category=\"Main\""));
   // Nothing applied before OK.
-  CHECK(a.categories().memberOf(kCatLauncher, "timer") != main);
+  CHECK(a.categories().memberOf(kCatLauncher, "fonts") != main);
   // Cancel drops it.
   CHECK(tapButton(r, 1) == Refresh::Fast);
   CHECK(logged("ui: dialog cancel name=app_category"));
-  CHECK(a.categories().memberOf(kCatLauncher, "timer") != main);
-  // Again, and OK: Main holds Timer too, and the launcher stays on Main.
+  CHECK(a.categories().memberOf(kCatLauncher, "fonts") != main);
+  // Again, and OK: Main holds Fonts too, and the launcher stays on Main.
   openAppCategory(r);
-  tapRow(r, 7);
+  tapRow(r, 2);
   r.tap(mainItem.x, mainItem.y);
   CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(logged("ui: dialog ok name=app_category changed=1 stored=1"));
-  CHECK(a.categories().memberOf(kCatLauncher, "timer") == main);
+  CHECK(a.categories().memberOf(kCatLauncher, "fonts") == main);
   CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
-  renderBoth(a, r.t, "launcher-Main-with-Timer");
+  renderBoth(a, r.t, "launcher-Main-with-Fonts");
   // Kept: a restart reads it.
   {
     Rig boot(&store);
-    CHECK(boot.app.categories().memberOf(kCatLauncher, "timer") == main);
+    CHECK(boot.app.categories().memberOf(kCatLauncher, "fonts") == main);
   }
-  // Turned, the eight apps take two pages of five.
+  // Turned, the nine apps take two pages of five.
   {
     Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
     tapSeen(t, 30, 20);  // the title tab opens the menus
     CHECK(over(t, "menu"));
     tapMenu(t, 0);
     CHECK(over(t, "app_category"));
-    // At Compact's line, 44 px rows: all eight on one page.
-    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=8 rows=5 pages=2"
-                                            : "ui: dialog open name=app_category apps=8 rows=8 pages=1"));
+    // At Compact's line, 44 px rows: eight a page.
+    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=9 rows=5 pages=2"
+                                            : "ui: dialog open name=app_category apps=9 rows=8 pages=2"));
     renderBoth(t.app, t.t, "turned-app-category");
   }
 
@@ -382,6 +384,7 @@ void test_menu_items_all_work() {
       {"calc", {{"Options", {"Recent Calculations…", "About"}}}},
       {"clock", {{"Options", {"Set Time…", "Set Date…", "About"}}}},
       {"timer", {{"Options", {"About"}}}},
+      {"reader", {{"Options", {"Preferences…", "About"}}}},
       {"sync", {{"Options", {"Forget This Mac", "About"}}}},
       {"fonts", {{"Options", {"Test Card", "About"}}}},
       {"prefs", {{"Panel", {"Display", "General", "Light", "Storage", "Wi-Fi", "Buttons", "Keyboard", "Text"}}}},
@@ -394,11 +397,12 @@ void test_menu_items_all_work() {
         const std::string n = c.name;
         if (n == "memos" || n == "memo") r.tap(kCell(3), kRow(0));
         if (n == "prefs") r.tap(kCell(0), kRow(1));
-        if (n == "tasks") r.tap(kCell(2), kRow(1));
-        if (n == "sync") r.tap(kCell(1), kRow(1));
+        if (n == "tasks") r.tap(kCell(3), kRow(1));
+        if (n == "sync") r.tap(kCell(2), kRow(1));
+        if (n == "reader") r.tap(kCell(1), kRow(1));
         if (n == "calc") r.tap(kCell(0), kRow(0));
         if (n == "clock") r.tap(kCell(1), kRow(0));
-        if (n == "timer") r.tap(kCell(3), kRow(1));
+        if (n == "timer") r.tap(kCell(0), kRow(2));
         if (n == "fonts") r.tap(kCell(2), kRow(0));
         r.after();
         if (n == "memo") r.tap(200, 94);

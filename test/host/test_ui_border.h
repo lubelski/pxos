@@ -226,12 +226,12 @@ void test_black_border() {
     if (o == O::RightEdgeUp) renderBoth(r.app, r.t, "border-turned-launcher");
     const Rect a = chrome::borderedAreaRect(o);
     // The last of the six on the first line opens from just inside the
-    // frame's edge: Sync, sixth A to Z.
+    // frame's edge: Reader, sixth A to Z.
     const int y = a.y + lay().titleH() + 40;
     const int x = o == O::RightEdgeUp ? a.x + 6 * 115 - 4 : a.x + 6 * 115 - 4;
     CHECK(tapSeen(r, x, y) == Refresh::Fast);
     CHECK(r.after() == Refresh::Fast);
-    CHECK(r.at("screen=sync"));
+    CHECK(r.at("screen=reader"));
   }
 
   // The sleep screen is black to its edges already: the frame changes

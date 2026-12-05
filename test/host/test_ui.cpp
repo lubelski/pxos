@@ -1111,7 +1111,7 @@ void test_launcher_paging_and_open() {
   CHECK(r.tap(kBarUp, kBarY) == Refresh::None);
   CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
   // An empty cell opens nothing.
-  CHECK(r.tap(kCell(0), kRow(2)) == Refresh::None);
+  CHECK(r.tap(kCell(1), kRow(2)) == Refresh::None);
   CHECK(r.tap(kCell(3), kRow(2)) == Refresh::None);
 
   // Tapping Memos: one fast refresh with the cell inverted, then the app.
@@ -1129,10 +1129,11 @@ void test_launcher_paging_and_open() {
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.at("screen=launcher page=1/1 overlay=none"));
 
-  // Every app opens, and only the eight are there.
-  CHECK(kAppCount == 8 && organizerLauncherApps().size() == 8);
-  const char* const kScreens[8] = {"screen=calc",        "screen=clock",     "screen=fonts:characters", "screen=memos",
-                                   "screen=prefs:index", "screen=sync:idle", "screen=tasks",            "screen=timer"};
+  // Every app opens, and only the nine are there.
+  CHECK(kAppCount == 9 && organizerLauncherApps().size() == 9);
+  const char* const kScreens[9] = {"screen=calc",        "screen=clock",          "screen=fonts:characters",
+                                   "screen=memos",       "screen=prefs:index",    "screen=reader:library",
+                                   "screen=sync:idle",   "screen=tasks",          "screen=timer"};
   for (int i = 0; i < kAppCount; ++i) {
     Rig q;
     CHECK(q.tap(kCell(i % 4), kRow(i / 4)) == Refresh::Fast);
@@ -1146,7 +1147,7 @@ void test_launcher_paging_and_open() {
   CHECK(static_cast<int>(AppId::Calc) == 0 && static_cast<int>(AppId::Clock) == 3 &&
         static_cast<int>(AppId::Memos) == 10 && static_cast<int>(AppId::Prefs) == 12 &&
         static_cast<int>(AppId::Tasks) == 18 && static_cast<int>(AppId::Timer) == 19 &&
-        static_cast<int>(AppId::Fonts) == 23);
+        static_cast<int>(AppId::Fonts) == 23 && static_cast<int>(AppId::Reader) == 24);
   CHECK(std::strcmp(appKey(AppId::Prefs), "prefs") == 0 && std::strcmp(appTitle(AppId::Prefs), "Preferences") == 0);
 
   // The firmware's build id sits after the battery. A long one is cut
@@ -5863,7 +5864,7 @@ class FakeWifi : public Wifi {
 // choose from, the way to Preferences > Wi-Fi, Forget This Mac, and the
 // last sync and the log kept (as-sync) across a restart.
 void test_sync_app() {
-  constexpr Point kSyncIcon = {171, 247}, kSyncButton = {240, 128}, kWifiButton = {91, 676};
+  constexpr Point kSyncIcon = {285, 247}, kSyncButton = {240, 128}, kWifiButton = {91, 676};
   Rig r;
   r.tap(kSyncIcon.x, kSyncIcon.y);
   r.after();
@@ -5952,7 +5953,7 @@ void test_sync_app() {
   renderBoth(b.app, b.t, "sync-after-restart");
   // Turned: the steps and the log beside the button.
   Rig t(heldAs(Orientation::RightEdgeUp));
-  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 5 * 115 + 57, 56 + 60);
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 0 * 115 + 57, 56 + 131 + 60);
   t.tap(icon.x, icon.y);
   t.after();
   CHECK(t.at("screen=sync:idle"));
@@ -6297,7 +6298,9 @@ void test_app_prefs() {
   // Display Options. No app's lines can be taken for a device setting's,
   // or the other way round.
   const AppPrefs org = organizerAppPrefs();
-  CHECK(org.apps() == 11 && org.find("memos") == 0);
+  CHECK(org.apps() == 13 && org.find("memos") == 0);
+  CHECK(org.find("reader") == 11 && appPrefsKey(org.spec(11)) == "ap-reader");
+  CHECK(org.find("reader", AppPrefsKind::Unsaved) == 12 && appPrefsKey(org.spec(12)) == "as-reader");
   CHECK(org.find("launcher") == 10 && appPrefsKey(org.spec(10)) == "ap-launcher");
   CHECK(org.find("sync", AppPrefsKind::Unsaved) == 9 && appPrefsKey(org.spec(9)) == "as-sync");
   CHECK(org.find("fonts", AppPrefsKind::Unsaved) == 8 && appPrefsKey(org.spec(8)) == "as-fonts");
@@ -6577,7 +6580,7 @@ void test_options_menus() {
   CHECK(tapButton(m, 1) == Refresh::Fast);
   // Timer has no preferences of its own: its Options holds About only.
   Rig p;
-  p.tap(kCell(3), kRow(1));  // Timer
+  p.tap(kCell(0), kRow(2));  // Timer
   p.after();
   CHECK(p.at("screen=timer"));
   p.tap(kBarMenu, kBarY);
@@ -7585,6 +7588,7 @@ void test_scroll_bar_style() {
 #include "test_ui_fonts.h"
 #include "test_ui_launcher.h"
 #include "test_ui_border.h"
+#include "test_ui_reader.h"
 
 int main(int argc, char** argv) {
   // [--family NAME] [out-dir]: the system font the tests run in, Classic
@@ -7716,6 +7720,10 @@ int main(int argc, char** argv) {
   test_fonts_metrics();
   test_fonts_state_from_large();
   test_fonts_app();
+  test_reader_library_and_pages();
+  test_reader_font_turned_and_sleep();
+  test_reader_empty_and_broken();
+  test_reader_black_border();
   test_kerning();
   test_fonts_drafts();
   test_black_border();

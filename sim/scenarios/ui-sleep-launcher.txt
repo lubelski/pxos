@@ -5,7 +5,7 @@
 0:WAIT:^ui: power reset=poweron resumed=0 auto_sleep_min=2 light_sleep_min=60$
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:HOME
-0:WAIT:^ui: launcher category="Main" apps=3 why=home
+0:WAIT:^ui: launcher category="Main" apps=4 why=home
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" 
 # A short press: the sleep starts once the button is up.
 700:POWER
