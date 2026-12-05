@@ -24,7 +24,9 @@ Core that platform accepts.
 organizer, `src/main.cpp` and `src/ui/`), and runs `scripts/package.sh`. The first run downloads the toolchain into `.pio-core/`
 (about 5.4 GB once unpacked).
 
-`package.sh` copies the images to `dist/` and writes `dist/MANIFEST.txt`
+`package.sh` checks the stack frames of the Reader's code in the built
+image (`scripts/stack_frames.py`, [reader.md](reader.md#limits-and-memory))
+and stops when one takes more than 1 KB. It copies the images to `dist/` and writes `dist/MANIFEST.txt`
 (the build id, flash offsets, source and SDK commits, decoded partition
 table) and `dist/SHA256SUMS`.
 

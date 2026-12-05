@@ -60,6 +60,15 @@ if [ "$APP_BYTES" -gt "$APP_MAX" ]; then
   exit 1
 fi
 
+# The Reader's code runs on the UI's task, 8 KB of stack, from deep inside a
+# draw: no function of it may take more than 1 KB of that
+# (docs/reader.md, "The stack"). Checked in the built image, since the
+# host's stacks are too large to show it.
+"$PY" -I scripts/test_stack_frames.py > /dev/null 2>&1 || { "$PY" -I scripts/test_stack_frames.py; exit 1; }
+"$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
+  "$OUT/firmware.elf" --limit 1024 'book::' --limit 1024 'ui::layoutChapter' --limit 1024 'ui::wrapText' \
+  --limit 1024 'ui::App::(reader|drawReader|tapReader)'
+
 # otadata for the move: both sectors written at once, seq 1 (boots app0,
 # ota_0) in the first and the second erased. The same state the stock
 # device was found in, so nothing left in otadata from the OEM layout
