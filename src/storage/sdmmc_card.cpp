@@ -50,6 +50,11 @@ namespace storage {
 namespace {
 
 constexpr size_t kChunk = 4096;  // one transfer: 8 sectors through the DMA buffer
+// A path to a book: its name may be long, up to FatFs's 255 characters, in
+// /pxos/books. The Reader lists a book by its size (fileSize) and reads it
+// with readAt, so both take one this long; a name past the 96 the other
+// paths take was left out of the library.
+constexpr size_t kBookPath = 300;
 constexpr int kFatFsError = 0xF000;
 
 // The check's deadline (CardDriver::setDeadline). Every SD command, from
@@ -366,8 +371,7 @@ class SdmmcCard : public CardDriver {
   }
 
   bool readAt(const char* path, uint64_t offset, uint8_t* out, size_t len) override {
-    // A book's name may be long: room for FatFs's 255-character names.
-    char full[300];
+    char full[kBookPath];
     if (!cardPath(path, full, sizeof(full)) || !dma_) return false;
     FRESULT r = f_open(&file_, full, FA_READ);
     if (r != FR_OK) {
@@ -393,7 +397,7 @@ class SdmmcCard : public CardDriver {
   }
 
   bool fileSize(const char* path, size_t& bytes) override {
-    char full[96];
+    char full[kBookPath];
     if (!cardPath(path, full, sizeof(full))) return false;
     FILINFO info;
     const FRESULT r = f_stat(full, &info);

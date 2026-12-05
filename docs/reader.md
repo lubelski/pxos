@@ -42,7 +42,9 @@ Copy `.epub` files into the folder `pxos/books` on the microSD card, the
 project's own folder ([sd-card.md](sd-card.md)). The Reader makes nothing
 and writes nothing on the card: when the folder is not there, the library
 says where books go. A file whose name starts with a dot (a Mac's `._`
-copies) is not listed. The library lists at most 200 books.
+copies) is not listed. The library lists at most 200 books. A name may be
+as long as the card allows, 255 characters (before 2026-12-05 a name of
+more than 81 was silently left out).
 
 To try it with no book of your own:
 
