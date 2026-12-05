@@ -21,12 +21,12 @@ namespace {
 constexpr uint32_t kEditCategoriesChoice = 0xFFFFFFFEu;
 
 // The dialogs here are 464 px wide, centered across the area; upright they
-// end where Set Time's does (712), or 8 px above the keyboard's rule when
-// it is open; turned, centered in the area.
+// end where Set Time's does (App::dialogFoot(), 8 px above the area's
+// bottom), or 8 px above the keyboard's rule when it is open; turned,
+// centered in the area.
 // Each is laid out for the screen's line (chrome::DialogBox): Classic's
 // width scaled, and `h` tall as laid out.
 constexpr int kCatDialogW = 464;
-constexpr int kCatDialogBottom = 712;
 // The category dialogs' buttons sit 16 px above their foot.
 constexpr int kCatBelow = 16;
 
@@ -34,7 +34,7 @@ Rect placeDialog(Size area, bool turnedHeld, bool kbBelow, int kbRuleY, int h, c
   const int w = l.px(kCatDialogW);
   const int x = (area.w - w) / 2;
   if (turnedHeld) return {x, std::max(4, (area.h - h) / 2), w, h};
-  const int bottom = kbBelow ? kbRuleY - 8 : kCatDialogBottom;
+  const int bottom = kbBelow ? kbRuleY - 8 : area.h - 8;
   return {x, std::max(4, bottom - h), w, h};
 }
 
@@ -264,7 +264,7 @@ Refresh App::closeEditCategories() {
 }
 
 int App::editCatsRows() const {
-  const int room = turned(orientation()) ? area().h - 8 : (kbBelow() ? kbRuleY() - 8 : kCatDialogBottom) - 4;
+  const int room = turned(orientation()) ? area().h - 8 : (kbBelow() ? kbRuleY() - 8 : dialogFoot()) - 4;
   const LineLayout l = layout();
   return std::max(kCatMinRows, std::min(kCatMaxRows, (room - catChrome(l)) / catRowH(l)));
 }
@@ -399,7 +399,7 @@ Rect App::nameCatButton(int i) const {
 
 Refresh App::tapNameCategory(int x, int y) {
   if (kbBelow() && y >= kbRuleY()) {
-    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x, y - kbShiftY());
+    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY());
     return k ? nameCategoryKey(*k) : Refresh::None;
   }
   if (nameCatButton(0).contains(x, y)) return nameCategoryOk();

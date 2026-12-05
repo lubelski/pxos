@@ -5,7 +5,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,247
 0:WAIT:^ui: open app=Prefs
-700:TAP:80,151
+700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none
 700:TAP:466,706

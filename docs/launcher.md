@@ -180,9 +180,10 @@ the right of the title row.
   right edge, and under it the section's panels by name, alphabetical,
   filling each line left to right: two to a line upright, three turned.
   No icons and no descriptions ("I don't think we need icons at this
-  level"). Today's sections are Device (General, Light, Storage, Wi-Fi) and
-  Personal (Buttons, Keyboard, Text); a section with no panels is not
-  shown.
+  level"). Today's sections are Device (Display, General, Light, Storage,
+  Wi-Fi) and Personal (Buttons, Keyboard, Text); a section with no panels
+  is not shown. Display ([display.md](display.md)) joined Device on
+  2026-12-04, beside Light, the screen's other panel.
 - **Layout** (`src/ui/prefs_index.h`). Headings in Bold, names in Standard
   ([fonts.md](fonts.md); until 2026-12-01 Inter Bold 20 and Medium 24). A heading's line is 32 px and a line of names 48 px,
   the first from y 59: upright the Device heading's text is at y 64 and
@@ -204,10 +205,10 @@ the right of the title row.
   the rules and the last column's targets end clear of the scroll bar,
   and Down or the scroll bar shows the rest, a page starting with the
   first line the last did not show whole, or with a heading that would
-  have ended the last page. Six names fit every way. Eighteen fit one page
+  have ended the last page. Eight names fit every way. Eighteen fit one page
   upright; above the keyboard upright, turned, and beside the strip they
   take two pages. The host tests lay out and render an 18-name list to
-  check this; only six panels exist.
+  check this; eight panels exist.
 - **A panel opened from it** keeps its layout. The title tab still reads
   Preferences, and the panel's name sits at the right of the title row,
   where the Panel pop-up's value was, in the same type; it takes no tap.
@@ -216,8 +217,8 @@ the right of the title row.
   index. The Buttons and Text panels' Default moved beside it. The panel
   shows through a window that ends 8 px above Done.
 - **The Panel menu** stays, as a shortcut from the index or any panel. It
-  lists the panels in the index's order: General, Light, Storage, Wi-Fi,
-  Buttons, Keyboard, Text.
+  lists the panels in the index's order: Display, General, Light, Storage,
+  Wi-Fi, Buttons, Keyboard, Text.
 - **Adding a panel or a section** is a row in `kPrefsEntries` or
   `kPrefsSections` in `src/ui/app.cpp`, with the panel's number. The
   index, the Panel menu and the panel's title come from that table.
@@ -799,8 +800,8 @@ simulator only.
   only General opened from the index. With Done always on screen, panels
   show through a window above it, so General now takes two pages above the
   keyboard and turned, where it fitted before.
-- **The Panel menu's order** is the index's (General, Light, Storage,
-  Buttons, Keyboard, Text); it was the old picker's.
+- **The Panel menu's order** is the index's (Display, General, Light,
+  Storage, Wi-Fi, Buttons, Keyboard, Text); it was the old picker's.
 - **Full refresh** and its icon, a circular arrow, are not in the design.
 - **Menus** for screens the design does not draw are this build's choice:
   launcher App and Options, Memos Record and Options, Preferences Panel,

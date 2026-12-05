@@ -187,6 +187,20 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `kAppFontChoices` gets its popup drawn in each font by itself
   (`popupItemFonts()`). The launcher's Display Options is the
   `kLauncherPrefs` spec, opened by name from its Options menu.
+- Screens lay out in the app area (`App::area()`, `App::areaRect()`), which
+  the black border (Preferences > Display, [docs/display.md](docs/display.md))
+  makes 8 px smaller on each side away from the bar: lay out for
+  `area()`, not `kScreenW` or `chrome::kBarY`, and place an upright dialog's
+  foot at `App::dialogFoot()`. A test that taps by place gets it from the
+  App (`tapPoint()`, `screenPoint()`), which counts the border; the border
+  tests are in `test/host/test_ui_border.h`. To see whether anything is
+  drawn under the border, run the renders with the border on by default
+  and with `drawScreen()`'s clip to the area lifted, and look for dark
+  pixels in the outer 8 px.
+- Adding a Preferences panel moves the index's names, and so the
+  simulator's taps on them (`sim/scenarios/*.txt`, `TAP` before each
+  `prefs panel=... from=index`) and the tests' Panel menu taps
+  (`tapMenu()`), which follow the index's order.
 - Log with `serial_log::print()` (`src/log/serial_log.h`), not
   `Serial.printf()`: it never waits on the USB port, counts what it drops
   and times its writes ([docs/serial-log.md](docs/serial-log.md)).
@@ -353,7 +367,9 @@ launcher's battery icon fills to the level the CW2017 gauge reads (only
 read, never written), with a low-battery alert at 10% and a sleep at 3%
 ([docs/power.md](docs/power.md)). The frontlight has a Preferences >
 Light panel, a Light action for any control, and a 2 s hold of the power
-button that turns it on or off ([docs/light.md](docs/light.md)). They
+button that turns it on or off ([docs/light.md](docs/light.md)).
+Preferences > Display can draw an 8 px black border around the screen,
+the interface laid out inside it ([docs/display.md](docs/display.md)). They
 run in the simulator and the host tests and build as firmware; they have
 not run on the device.
 

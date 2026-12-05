@@ -149,3 +149,52 @@ A font that joins the collection gives its line for layout in its
 out tighter or looser than its letters. Nothing else needs a number of its
 own: every screen that follows the line takes its sizes from the rules
 above.
+
+## The black border
+
+Preferences > Display > Black border ([display.md](display.md)) lays the
+interface out inside an 8 px black frame (`chrome::kBorderW`). It works
+through the app area, which every screen already lays out in:
+
+| | Without | With the frame |
+|---|---|---|
+| Upright area (`App::areaRect()`) | 0, 0, 480 x 720 | 8, 8, 464 x 712 |
+| Right edge up | 0, 0, 720 x 480 | 8, 8, 712 x 464 |
+| Right edge down | 80, 0, 720 x 480 | 80, 8, 712 x 464 |
+| Beside the strip, turned | 468 x 480 | 460 x 464 |
+
+`chrome::borderedAreaRect()` gives the area inside the frame and
+`App::wholeAreaRect()` picks it when the setting is on; `App::area()`,
+`areaRect()` and `stripKeysRect()` start from it. Since drawing
+(`App::draw()` shifts each screen to the area's corner and clips it there)
+and taps (`App::tapAny()` takes a tap into the area's coordinates) both go
+through the area, they stay matched, and a screen that lays out for the
+area's size needs nothing of its own. The frame is drawn last, over
+everything, and only where the area does not reach: the screen's outer
+8 px, which upright includes the device bar's outer edge.
+
+What needed a change, and why:
+
+- **Upright dialogs drawn at fixed places** (Set Time, Set Date, the
+  alerts): `App::dialogShift()` moves them back by the area's offset,
+  `(area().w - 480) / 2` across and `area().h - 720` down, so they stay
+  where they are on the screen, inside the frame.
+- **Dialogs placed in the area** (Task Details, the category dialogs,
+  Wi-Fi's, the timer's alert, an app's Preferences): their foot upright was
+  712, Set Time's, and is now `App::dialogFoot()`, 8 px above the area's
+  bottom, so it stays at 712 on the screen.
+- **The keyboard**, 480 px wide, is drawn centered across the area
+  (`App::kbShiftX()`), and taken there; the strip, 480 px tall, is
+  centered down it (`stripKeysRect()`). Both stay where they are on the
+  screen.
+- **An app's Preferences dialog turned** has 16 px less height: eight rows
+  need a 38 px pitch there, where 40 was the least before
+  (`kAppPrefsCompactMinPitch`); 40 still fits without the frame.
+- **A tap on the frame** is clamped into the area (`App::tapAny()`).
+- **Turning the setting** lays everything out again as turning the screen
+  does (`App::places()`, `keepPlaces()`), with one full refresh.
+
+The launcher's cells are 114 px upright and 115 turned, so four and six
+still fit across 464 and 712 px. A screen laid out for 480 px (Preferences'
+panels, Timer) is centered across the area as it is turned, and upright
+gives up 8 px of blank margin on each side.

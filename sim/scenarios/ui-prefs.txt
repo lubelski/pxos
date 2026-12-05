@@ -7,7 +7,7 @@
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=3 
 0:SHOT:prefs-index.png
 # The index: General opens.
-200:TAP:80,111
+200:TAP:300,111
 0:WAIT:^ui: prefs panel=general from=index
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-general.png
@@ -42,7 +42,7 @@
 700:TAP:81,676
 0:WAIT:^ui: prefs done panel=general
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=12 
-200:TAP:80,223
+200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=13 
 0:SHOT:prefs-buttons.png

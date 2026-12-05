@@ -2018,14 +2018,14 @@ void test_prefs_text() {
   CHECK(tapLowerLeft(r, 1) == Refresh::None);
   fonts::useFamily(testFamily);
 
-  // The Panel menu switches panels too, in the index's order: General,
-  // Light, Storage, Wi-Fi, Buttons, Keyboard, Text.
+  // The Panel menu switches panels too, in the index's order: Display,
+  // General, Light, Storage, Wi-Fi, Buttons, Keyboard, Text.
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(tapMenu(r, 0) != Refresh::None);  // General (fast, or full on a 5th close)
+  CHECK(tapMenu(r, 1) != Refresh::None);  // General (fast, or full on a 5th close)
   CHECK(r.at("screen=prefs:general"));
   CHECK(logged("ui: prefs panel=general from=menu"));
   r.tap(kBarMenu, kBarY);
-  CHECK(tapMenu(r, 6) != Refresh::None);  // Text
+  CHECK(tapMenu(r, 7) != Refresh::None);  // Text
   CHECK(r.at("screen=prefs:text"));
 }
 
@@ -3706,7 +3706,7 @@ void test_keyboard_anywhere() {
   renderBoth(r.app, r.t, "prefs-keyboard-open");
   // The Buttons panel is taller than the space: two pages.
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(tapMenu(r, 4) != Refresh::None);  // Panel > Buttons, the fifth
+  CHECK(tapMenu(r, 5) != Refresh::None);  // Panel > Buttons, the sixth
   CHECK(r.where() == "screen=prefs:buttons page=1/2 overlay=none kb=letters");
   renderBoth(r.app, r.t, "prefs-buttons-keyboard");
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
@@ -3836,7 +3836,7 @@ void test_keyboard_alphabetical() {
   m.tap(kCell(0), kRow(1));
   m.after();
   m.tap(kBarMenu, kBarY);
-  CHECK(tapMenu(m, 5) != Refresh::None);
+  CHECK(tapMenu(m, 6) != Refresh::None);
   CHECK(logged("ui: menu item=\"Keyboard\""));
   CHECK(m.at("screen=prefs:keyboard"));
   ResumeState rs = m.app.resumeState(m.t);
@@ -5269,7 +5269,7 @@ void test_turned_prefs() {
   // Buttons, from the Panel menu: two pages, the side buttons named by
   // where they are.
   CHECK(tapSeen(r, 30, 26) == Refresh::Fast);
-  CHECK(tapMenu(r, 4) == Refresh::Fast);
+  CHECK(tapMenu(r, 5) == Refresh::Fast);
   CHECK(r.at("screen=prefs:buttons page=1/2 overlay=none"));
   renderBoth(r.app, r.t, "turned-prefs-buttons");
   // Bar slot 1's list of ten, in two columns.
@@ -6966,25 +6966,26 @@ void test_prefs_index() {
   // made bigger to tap), 32 px a heading.
   {
     const PrefsIndexLayout l = layoutPrefsIndex(c, 480, 2, 56, 720);
-    CHECK(indexLines(c, l) == "#Device|General Light|Storage Wi-Fi|#Personal|Buttons Keyboard|Text");
+    CHECK(indexLines(c, l) == "#Device|Display General|Light Storage|Wi-Fi|#Personal|Buttons Keyboard|Text");
     CHECK(l.pages() == 1 && l.pitch == 232 && l.nameLeft == 24 && l.headingLeft == 16 && l.ruleRight == 464);
     CHECK(l.lineTop(0) == 59 && l.lineTop(1) == 91 && l.lineTop(2) == 139 && l.lineTop(3) == 187 &&
-          l.lineTop(4) == 219 && l.lineTop(5) == 267);
+          l.lineTop(4) == 235 && l.lineTop(5) == 267 && l.lineTop(6) == 315);
     // Each name's target is its whole cell, the outer columns reaching the
     // area's edges.
-    const Rect light = l.nameRect(1, 1), general = l.nameRect(1, 0);
-    CHECK(light.x == 248 && light.y == 91 && light.w == 232 && light.h == 48);
-    CHECK(general.x == 0 && general.w == 248 && general.h == 48);
-    CHECK(l.entryAt(0, 0, 91) == 0 && l.entryAt(0, 479, 138) == 5 && l.entryAt(0, 479, 139) == 6);
-    CHECK(l.entryAt(0, 100, 100) == 0 && l.entryAt(0, 300, 100) == 5 && l.entryAt(0, 300, 150) == 6);
-    CHECK(l.entryAt(0, 300, 190) == -1);  // the Personal heading
+    const Rect general = l.nameRect(1, 1), display = l.nameRect(1, 0);
+    CHECK(general.x == 248 && general.y == 91 && general.w == 232 && general.h == 48);
+    CHECK(display.x == 0 && display.w == 248 && display.h == 48);
+    CHECK(l.entryAt(0, 0, 91) == 7 && l.entryAt(0, 479, 138) == 0 && l.entryAt(0, 479, 139) == 3);
+    CHECK(l.entryAt(0, 100, 100) == 7 && l.entryAt(0, 300, 100) == 0 && l.entryAt(0, 300, 150) == 3);
+    CHECK(l.entryAt(0, 300, 190) == -1);  // beside Wi-Fi, alone on its line
+    CHECK(l.entryAt(0, 100, 240) == -1);  // the Personal heading
     CHECK(l.entryAt(0, 100, 70) == -1);  // a heading takes no tap
   }
   // Turned, three to a line, the same sections; beside the keyboard strip
   // (468 px) the columns close up to 152 px and every name keeps its line.
   {
     const PrefsIndexLayout l = layoutPrefsIndex(c, 720, 3, 56, 480);
-    CHECK(indexLines(c, l) == "#Device|General Light Storage|Wi-Fi|#Personal|Buttons Keyboard Text");
+    CHECK(indexLines(c, l) == "#Device|Display General Light|Storage Wi-Fi|#Personal|Buttons Keyboard Text");
     CHECK(l.pitch == 232 && l.ruleRight == 704 && l.lineTop(3) == 187);
     const PrefsIndexLayout k = layoutPrefsIndex(c, 468, 3, 56, 480);
     CHECK(indexLines(c, k) == indexLines(c, l));
@@ -6993,9 +6994,9 @@ void test_prefs_index() {
   // The Panel menu lists them in the index's order.
   {
     const std::vector<int> order = prefsIndexOrder(c);
-    const char* const want[] = {"General", "Light", "Storage", "Wi-Fi", "Buttons", "Keyboard", "Text"};
-    CHECK(order.size() == 7);
-    for (size_t i = 0; i < order.size() && i < 7; ++i) CHECK(std::strcmp(c.entries[order[i]].name, want[i]) == 0);
+    const char* const want[] = {"Display", "General", "Light", "Storage", "Wi-Fi", "Buttons", "Keyboard", "Text"};
+    CHECK(order.size() == 8);
+    for (size_t i = 0; i < order.size() && i < 8; ++i) CHECK(std::strcmp(c.entries[order[i]].name, want[i]) == 0);
   }
   // 18 names: 656 px upright, one page; above the keyboard (396 px) the
   // list stops at its last whole line, Text, carrying the Connection
@@ -7078,12 +7079,12 @@ void test_prefs_index() {
   // The Panel menu, from the index too.
   CHECK(r.tap(81, 676) == Refresh::Fast);
   CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(tapMenu(r, 2) == Refresh::Fast);  // Storage
+  CHECK(tapMenu(r, 3) == Refresh::Fast);  // Storage
   CHECK(r.at("screen=prefs:storage"));
   CHECK(logged("ui: prefs panel=storage from=menu"));
   r.tap(81, 676);
 
-  // The keyboard over the index: the six fit above it, and nothing moves.
+  // The keyboard over the index: the seven fit above it, and nothing moves.
   {
     const Rect list = {0, 56, 480, 452 - 56};
     const int closed = blackIn(r.app, r.t, list);
@@ -7583,6 +7584,7 @@ void test_scroll_bar_style() {
 #include "test_ui_timer.h"
 #include "test_ui_fonts.h"
 #include "test_ui_launcher.h"
+#include "test_ui_border.h"
 
 int main(int argc, char** argv) {
   // [--family NAME] [out-dir]: the system font the tests run in, Classic
@@ -7716,6 +7718,7 @@ int main(int argc, char** argv) {
   test_fonts_app();
   test_kerning();
   test_fonts_drafts();
+  test_black_border();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

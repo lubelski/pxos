@@ -650,7 +650,7 @@ Rect App::taskDetailsRect() const {
   const int w = l.px(kDetailsW), h = l.dialogH(kDetailsH);
   const int x = (area().w - w) / 2;
   if (turned(orientation())) return {x, std::max(4, (area().h - h) / 2), w, h};
-  const int bottom = kbBelow() ? kbRuleY() - 8 : kDialog.bottom();
+  const int bottom = kbBelow() ? kbRuleY() - 8 : dialogFoot();
   return {x, std::max(4, bottom - h), w, h};
 }
 

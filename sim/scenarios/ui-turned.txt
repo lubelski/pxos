@@ -8,7 +8,7 @@
 200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index: General.
-200:TAP:80,111
+200:TAP:300,111
 0:WAIT:^ui: prefs panel=general from=index
 0:WAIT:^ui: shown screen=prefs:general .*n=4 
 # Orientation, the fourth row (top 330): its list opens with Upright over

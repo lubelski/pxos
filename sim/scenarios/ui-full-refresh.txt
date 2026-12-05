@@ -4,7 +4,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-200:TAP:80,223
+200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
 # Slot 3: the list from 40, 8 px above the bar. Full refresh, the ninth

@@ -28,7 +28,7 @@
 1700:TAP:57,247
 0:WAIT:^ui: app state load app=prefs panel=general index=1
 0:WAIT:^ui: shown screen=prefs:index .*n=11 
-200:TAP:300,115
+200:TAP:80,159
 0:WAIT:^ui: prefs panel=light from=index
 0:WAIT:^ui: shown screen=prefs:light .*n=12 
 700:HOME

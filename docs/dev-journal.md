@@ -4286,3 +4286,40 @@ change only where the launcher shows (its title row is now the default
 font's, 56 px in Classic, not Compact's 48), where Memos' or Tasks' Font
 is another font (their buttons, menus and dialogs now in it), and where
 the System label or the launcher's one-row Display Options shows.
+
+## 2026-12-04: A black border around the interface
+
+Preferences > Display > Black border draws an 8 px black frame around the
+whole screen and lays the interface out inside it ([display.md](display.md),
+[layout.md](layout.md#the-black-border)). The owner asked for the toggle
+after noticing that a popup 8 px from the top looked flush with the bezel.
+
+**Decision: inset through the app area.** Every screen already lays out in
+`App::area()` and is drawn and tapped through `App::areaRect()`, and copes
+with 480 x 720, 720 x 480 and 468 x 480. Making the area 8 px smaller on
+each side away from the bar gave an inset with drawing and taps matched,
+without making `kScreenW`, `kBarY` or the other constants variable. What
+had to change was the few places that assumed the area's corner was the
+screen's: upright dialogs at fixed places, the 712 px dialog foot, the
+480 px keyboard and the 480 px strip.
+
+**Decision: the device bar keeps its place, and the frame is drawn over its
+outer pixels.** The slots sit over touch zones; shrinking the bar would
+move what stays the same (design axiom 3). The bar is black, so it looks
+the same.
+
+**Decision: upright dialogs keep their place on the screen.** They were
+drawn 8 px from the screen's edges, the frame's width, so their sides now
+meet the frame. Narrowing them to keep a gap would have meant moving every
+dialog's right-hand parts.
+
+**Found, not changed:** in Block, the widest font, Tasks Preferences'
+longer labels ("Completed:", "Categories:") and the Fonts app's style
+picker and Sizes view reach past their dialog or the screen's edge with or
+without the frame; with it, their first or last pixels go under it.
+
+**Checked:** the host tests in all four fonts (the setting's record and
+text, the panel, and the frame on the launcher, Memos' top-right picker,
+Task Details, the keyboard, the launcher turned both ways and the sleep
+screen); `render_diff.sh main`, where with the frame off only Preferences'
+index changes; the simulator's cases. Not on the device.
