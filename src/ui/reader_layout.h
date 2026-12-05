@@ -1,0 +1,65 @@
+// The Reader's page layout (docs/reader.md): a chapter's blocks
+// (book/epub.h) set into pages for the area and the font. Barebones on
+// purpose: the font's Standard for text, its Bold for headings, and
+// nothing a typesetter would add (no hyphens, no justification, no
+// widows kept). Pure C++.
+//
+// The rules, all here:
+//   - Lines are the font's line apart (LineLayout::line, 33 px at Classic,
+//     22 at Compact): the font's own line, which already holds its
+//     leading.
+//   - Words wrap at spaces; a word wider than the line breaks where it
+//     stops fitting (wrapText, text.h). A line break in the book is kept.
+//   - Paragraphs and list items are half a line apart, with no indent.
+//   - A heading has a whole line above it and half a line below, and goes
+//     to the next page rather than end one: it needs room for itself and
+//     the first line after it.
+//   - Space above a block is dropped at a page's top.
+// The same chapter, area and font always give the same pages, so a place
+// kept as a byte offset in the chapter's text (not a page number) opens on
+// the same page, and on the nearest one after a change of font or turn.
+#pragma once
+
+#include <cstdint>
+
+#include "../book/epub.h"
+#include "../store/memory.h"
+#include "font.h"
+
+namespace ui {
+
+struct ReaderType {
+  const Font* body = nullptr;  // the font's Standard
+  const Font* bold = nullptr;  // its Bold, for headings
+  int line = 33;               // the line pitch
+};
+
+// One line of a page: bytes [start, end) of the chapter's text, with no
+// trailing space or line break, `y` px under the page's top.
+struct ReaderLine {
+  uint32_t start = 0, end = 0;
+  uint16_t y = 0;
+  bool bold = false;
+};
+
+struct ReaderPages {
+  store::List<ReaderLine> lines;     // every page's, in order
+  store::List<uint32_t> firstLine;   // each page's first line, in `lines`
+  int pages() const { return static_cast<int>(firstLine.size()); }
+  // Page `p`'s lines: [begin, end) of `lines`.
+  uint32_t begin(int p) const { return firstLine[static_cast<size_t>(p)]; }
+  uint32_t end(int p) const {
+    return p + 1 < pages() ? firstLine[static_cast<size_t>(p) + 1] : static_cast<uint32_t>(lines.size());
+  }
+  // Where page `p` starts in the chapter's text: its first line's start.
+  uint32_t pageStart(int p) const;
+  // The page holding the place `offset`: the last page that starts at or
+  // before it (0 for any offset before the first).
+  int pageOf(uint32_t offset) const;
+};
+
+// Sets chapter `c` into pages of `height` px, lines `width` px wide.
+// There is always at least one page.
+void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int height, ReaderPages& out);
+
+}  // namespace ui
