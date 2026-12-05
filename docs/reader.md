@@ -224,6 +224,22 @@ mounted and not ejected; another device's card is fine to read books from.
 On the device the reads go through FatFs (`f_lseek` and `f_read` through
 the driver's DMA buffer).
 
+## Checking real books
+
+The host tests build their books from strings. `./scripts/book_check.sh
+DIR-OR-FILE...` runs the same book code over EPUB files on a computer,
+under the address and undefined-behaviour sanitizers: each book opened,
+its contents read, and every chapter read and set into pages at Classic
+and Compact, upright. It prints a line a book, `ok`, `refused` (a reason
+the Reader states, such as `protected` or `chapter_too_large`) or
+`failed`, with the chapter count, pages in each font, the largest
+chapter's XHTML and text, the text in all, the peak of bulk memory
+(everything the book code allocates by the book's size), and the time on
+the computer, which says little about the device's. `--chapters` adds a
+line a chapter; `--quiet-names` numbers the books instead of naming them.
+It writes nothing. Results for books that are not public stay out of the
+repository.
+
 ## Not checked on the device
 
 Everything above runs in the host tests and the simulator; the firmware

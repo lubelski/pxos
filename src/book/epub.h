@@ -91,6 +91,10 @@ class Book {
   // the book has neither, or neither reads.
   const std::vector<ContentsEntry>& contents();
 
+  // Spine item `i`'s XHTML size, as the ZIP directory gives it (0 when it
+  // is not in the archive).
+  uint32_t chapterBytes(int i) const;
+
   // Spine item `i` into `out`. False, with error(), when it cannot be read
   // or is larger than kMaxChapterBytes.
   bool loadChapter(int i, Chapter& out);
