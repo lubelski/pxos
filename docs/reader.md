@@ -120,6 +120,13 @@ later, depended on what each block wrote. The tables are now taken from
 bulk memory, once per entry inflated, and the same chain is about 3 KB
 deep.
 
+`scripts/package.sh`, which every build runs, checks this in the built
+image: no function of the book code (`book::`), the layout, or the Reader's
+part of the App may take more than 1 KB of stack
+(`scripts/stack_frames.py`, which reads each function's `entry`
+instruction from the disassembly). The host tests cannot: their stacks are
+megabytes.
+
 ## The library
 
 The tab says "Reader". The books are listed by title, the file's name when
