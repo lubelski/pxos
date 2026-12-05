@@ -106,6 +106,20 @@ while it is read (an estimate, not measured on the device); a typical
 chapter of 20 to 60 KB of XHTML at well under 200 KB. Leaving the Reader
 lets the chapter and its pages go.
 
+**The stack.** A chapter is read on the UI's task (Arduino's loop task),
+which has 8 KB of stack on the device, often from deep inside a draw: the
+first draw of a page loads its chapter. So nothing in the book code keeps
+much on the stack. Inflate's tables for a dynamic Huffman block, about 5
+KB, were on it at first, and on the device a book's first page took the
+task past the end of its stack, from 8,320 bytes deep (the frames, from
+the firmware's disassembly: `loop()` 1,104, the draw 704, the Reader's
+reading 400, inflate 416, its dynamic block 5,280, building a code 96).
+That is past the end of the stack, by a little: whether the stack's
+guard caught it at once or memory below the stack was overwritten, to fail
+later, depended on what each block wrote. The tables are now taken from
+bulk memory, once per entry inflated, and the same chain is about 3 KB
+deep.
+
 ## The library
 
 The tab says "Reader". The books are listed by title, the file's name when

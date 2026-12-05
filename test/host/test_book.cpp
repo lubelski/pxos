@@ -5,8 +5,10 @@
 //
 // Build and run: scripts/host_test.sh
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -18,6 +20,7 @@
 #include "../../src/book/inflate.h"
 #include "../../src/book/xml.h"
 #include "../../src/book/zip.h"
+#include "../../src/store/memory.h"
 #include "epub_builder.h"
 #include "fake_card.h"
 
@@ -53,6 +56,26 @@ std::string inflateString(const std::vector<uint8_t>& in, size_t outLen, Inflate
   out.resize(produced);
   return out;
 }
+
+// Bulk memory (store/memory.h), counted, or refused.
+int bulkCount = 0;
+size_t bulkLive = 0, bulkLargest = 0;
+void* countingAlloc(size_t bytes) {
+  auto* p = static_cast<size_t*>(std::malloc(bytes + 16));
+  if (!p) return nullptr;
+  *p = bytes;
+  ++bulkCount;
+  bulkLive += bytes;
+  bulkLargest = std::max(bulkLargest, bytes);
+  return reinterpret_cast<char*>(p) + 16;
+}
+void countingFree(void* block) {
+  if (!block) return;
+  auto* p = reinterpret_cast<size_t*>(static_cast<char*>(block) - 16);
+  bulkLive -= *p;
+  std::free(p);
+}
+void* failingAlloc(size_t) { return nullptr; }
 
 // --- Inflate --------------------------------------------------------------------
 
@@ -115,6 +138,26 @@ void test_inflate_dynamic() {
     bad[at] ^= 0x5A;
     inflateString(bad, text.size(), r);
   }
+  // The block's tables are taken from bulk memory, once, and given back:
+  // never the stack, which on the device is 8 KB for the whole UI.
+  bulkCount = bulkLive = bulkLargest = 0;
+  store::setBulkMemory(countingAlloc, countingFree);
+  CHECK(inflateString(packed, text.size(), r) == text);
+  CHECK(r == InflateResult::Ok);
+  CHECK(bulkCount == 1);
+  CHECK(bulkLargest > 4096);  // the three codes and their lengths
+  CHECK(bulkLive == 0);
+  // A fixed block needs none.
+  bulkCount = 0;
+  inflateString(epub_builder::deflateFixed("The tide came in."), 17, r);
+  CHECK(r == InflateResult::Ok);
+  CHECK(bulkCount == 0);
+  // None to be had: a result, never a crash.
+  store::setBulkMemory(failingAlloc, countingFree);
+  inflateString(packed, text.size(), r);
+  CHECK(r == InflateResult::NoMemory);
+  CHECK(std::strcmp(inflateResultName(r), "no_memory") == 0);
+  store::setBulkMemory(nullptr, nullptr);
 }
 
 void test_inflate_stored() {

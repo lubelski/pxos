@@ -35,6 +35,7 @@ int headingLevel(std::string_view name) {
 }
 
 constexpr const char* kNoText = "(This part of the book has no text.)";
+constexpr const char* kNoMemory = "There is not enough memory to open this book.";
 
 }  // namespace
 
@@ -232,10 +233,12 @@ bool Book::open(Source& src) {
     }
   }
   store::Text buf;
-  if (!zip_.extract("META-INF/container.xml", buf, 64 * 1024))
+  if (!zip_.extract("META-INF/container.xml", buf, 64 * 1024)) {
+    if (zip_.error() == ZipError::NoMemory) return fail("no_memory", kNoMemory);
     return fail(zip_.error() == ZipError::ReadFailed ? "read_failed" : "no_container",
                 zip_.error() == ZipError::ReadFailed ? "The card could not be read."
                                                      : "This file is not an EPUB book: it has no container.");
+  }
   std::string opfPath;
   {
     XmlReader r(buf.data(), buf.size());
@@ -247,6 +250,7 @@ bool Book::open(Source& src) {
   if (!zip_.extract(opfPath, buf, kMaxPackageBytes)) {
     if (zip_.error() == ZipError::TooLarge) return fail("too_large", "This book is too large to open.");
     if (zip_.error() == ZipError::ReadFailed) return fail("read_failed", "The card could not be read.");
+    if (zip_.error() == ZipError::NoMemory) return fail("no_memory", kNoMemory);
     return fail("no_package", "This book is damaged: its package is missing.");
   }
   struct Item {
@@ -441,6 +445,8 @@ bool Book::loadChapter(int i, Chapter& out) {
       }
       case ZipError::ReadFailed:
         return fail("read_failed", "The card could not be read.");
+      case ZipError::NoMemory:
+        return fail("no_memory", kNoMemory);
       case ZipError::Missing:
         return fail("chapter_missing", "This book is damaged: a chapter is missing.");
       case ZipError::Encrypted:

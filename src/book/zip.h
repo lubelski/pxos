@@ -65,6 +65,7 @@ enum class ZipError : uint8_t {
   Encrypted,
   Method,       // a compression method other than stored and deflate
   BadData,      // the deflate stream is damaged, or its CRC-32 does not match
+  NoMemory,     // inflate's tables could not be allocated
 };
 const char* zipErrorName(ZipError e);  // "none", "read_failed", "not_zip", ...
 

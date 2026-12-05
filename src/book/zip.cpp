@@ -53,6 +53,8 @@ const char* zipErrorName(ZipError e) {
       return "method";
     case ZipError::BadData:
       return "bad_data";
+    case ZipError::NoMemory:
+      return "no_memory";
   }
   return "?";
 }
@@ -220,7 +222,9 @@ bool Zip::extract(int i, store::Text& out, size_t maxBytes) {
     uint8_t* in = reinterpret_cast<uint8_t*>(packed.data());
     if (z.compressedSize && !src_->read(dataAt, in, z.compressedSize)) return fail(ZipError::ReadFailed);
     size_t produced = 0;
-    if (inflate(in, z.compressedSize, o, z.size, produced) != InflateResult::Ok) return fail(ZipError::BadData);
+    const InflateResult res = inflate(in, z.compressedSize, o, z.size, produced);
+    if (res == InflateResult::NoMemory) return fail(ZipError::NoMemory);
+    if (res != InflateResult::Ok) return fail(ZipError::BadData);
   }
   if (crc32(o, z.size) != z.crc) return fail(ZipError::BadData);
   return true;

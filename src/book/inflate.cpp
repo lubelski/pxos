@@ -1,6 +1,9 @@
 #include "inflate.h"
 
 #include <cstring>
+#include <new>
+
+#include "../store/memory.h"
 
 namespace book {
 
@@ -14,6 +17,8 @@ const char* inflateResultName(InflateResult r) {
       return "too_long";
     case InflateResult::Short:
       return "short";
+    case InflateResult::NoMemory:
+      return "no_memory";
   }
   return "?";
 }
@@ -31,6 +36,16 @@ struct Huffman {
   uint16_t count[kMaxBits + 1];
   uint16_t symbol[288];
   uint16_t fast[1 << kFastBits];  // (length << 12) | symbol, or 0: decode bit by bit
+};
+
+// A dynamic block's three codes and its code lengths: about 5 KB, too much
+// for the stack. The UI's task, which loads a chapter from deep inside a
+// draw, has 8 KB of stack on the device, and these on it took it past its
+// end (docs/reader.md, "Limits and memory"). So they are allocated once per
+// inflate(), in bulk memory, at the first dynamic block.
+struct Tables {
+  Huffman lencode, lit, dist;
+  uint8_t lengths[320];
 };
 
 // Builds `h` from each symbol's code length (0: unused). False for a code
@@ -79,6 +94,7 @@ struct Reader {
   uint8_t* out = nullptr;
   size_t outLen = 0;
   size_t outPos = 0;
+  Tables* tables = nullptr;  // made at the first dynamic block
 
   void fill(int need) {
     while (bits < need) {
@@ -204,13 +220,19 @@ InflateResult dynamic(Reader& r) {
   const int ndist = static_cast<int>(r.take(5)) + 1;
   const int ncode = static_cast<int>(r.take(4)) + 4;
   if (nlen > 286 || ndist > 30 || r.overrun()) return InflateResult::Damaged;
-  uint8_t lengths[320] = {};
+  if (!r.tables) {
+    void* p = store::bulkAlloc(sizeof(Tables));
+    if (!p) return InflateResult::NoMemory;
+    r.tables = new (p) Tables;
+  }
+  Tables& t = *r.tables;
+  uint8_t* lengths = t.lengths;
+  std::memset(lengths, 0, sizeof(t.lengths));
   for (int i = 0; i < ncode; ++i) lengths[kOrder[i]] = static_cast<uint8_t>(r.take(3));
-  Huffman lencode;
-  if (r.overrun() || !build(lencode, lengths, 19)) return InflateResult::Damaged;
+  if (r.overrun() || !build(t.lencode, lengths, 19)) return InflateResult::Damaged;
   int at = 0;
   while (at < nlen + ndist) {
-    const int sym = r.decode(lencode);
+    const int sym = r.decode(t.lencode);
     if (sym < 0 || r.overrun()) return InflateResult::Damaged;
     if (sym < 16) {
       lengths[at++] = static_cast<uint8_t>(sym);
@@ -232,9 +254,8 @@ InflateResult dynamic(Reader& r) {
   }
   // A block must be able to end.
   if (lengths[256] == 0) return InflateResult::Damaged;
-  Huffman lit, dist;
-  if (!build(lit, lengths, nlen) || !build(dist, lengths + nlen, ndist)) return InflateResult::Damaged;
-  return codes(r, lit, dist);
+  if (!build(t.lit, lengths, nlen) || !build(t.dist, lengths + nlen, ndist)) return InflateResult::Damaged;
+  return codes(r, t.lit, t.dist);
 }
 
 }  // namespace
@@ -263,6 +284,10 @@ InflateResult inflate(const uint8_t* in, size_t inLen, uint8_t* out, size_t outL
     } else {
       res = InflateResult::Damaged;
     }
+  }
+  if (r.tables) {
+    r.tables->~Tables();
+    store::bulkFree(r.tables);
   }
   produced = r.outPos;
   if (res == InflateResult::Ok && r.outPos != outLen) res = InflateResult::Short;
