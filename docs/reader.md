@@ -127,6 +127,14 @@ part of the App may take more than 1 KB of stack
 instruction from the disassembly). The host tests cannot: their stacks are
 megabytes.
 
+On the device the Reader logs its memory and the UI task's stack when it
+opens a book, reads a chapter, goes back to its library, and is left:
+`ui: heap when=reader_chapter free=... min_free=... largest=...
+psram_free=... stack_min_free=... task=loopTask`. `stack_min_free` is the
+least of the 8 KB the task has had free since it started, so a value that
+falls toward 0 is the warning; `free` and `largest` are internal RAM,
+`psram_free` where the chapters go.
+
 ## The library
 
 The tab says "Reader". The books are listed by title, the file's name when

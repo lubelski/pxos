@@ -709,15 +709,21 @@ void applyQueued(uint32_t now, bool ahead) {
 // backups (loop()).
 uint64_t shownStorageState = ~0ull;
 
-// Free memory, for the bench and the boot: internal RAM (where malloc puts
-// every block of 4 KB or less), its low-water mark, and PSRAM. During a
-// bench, min_free is the lowest since the bench started; otherwise since
-// boot. Device only: the simulator has no such numbers.
+// Free memory, for the bench, the boot and the Reader: internal RAM (where
+// malloc puts every block of 4 KB or less), its low-water mark, its largest
+// free block, and PSRAM; then the calling task's stack, the least that has
+// been left free on it since it started, and the task's name (the UI's is
+// loopTask, 8 KB). During a bench, min_free is the lowest since the bench
+// started; otherwise since boot. Device only: the simulator has no such
+// numbers.
 void logHeap(const char* when) {
 #ifdef ESP_PLATFORM
-  serial_log::print("ui: heap when=%s free=%lu min_free=%lu psram_free=%lu\n", when,
-                    static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMinFreeHeap()),
-                    static_cast<unsigned long>(ESP.getFreePsram()));
+  serial_log::print(
+      "ui: heap when=%s free=%lu min_free=%lu largest=%lu psram_free=%lu stack_min_free=%lu task=%s\n", when,
+      static_cast<unsigned long>(ESP.getFreeHeap()), static_cast<unsigned long>(ESP.getMinFreeHeap()),
+      static_cast<unsigned long>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+      static_cast<unsigned long>(ESP.getFreePsram()),
+      static_cast<unsigned long>(uxTaskGetStackHighWaterMark(nullptr)), pcTaskGetName(nullptr));
 #else
   (void)when;
 #endif
@@ -1880,6 +1886,7 @@ void setup() {
   wifiService.load();
   app->setWifi(&wifiService);
   app->setBooks(&cardBooks);
+  app->setHeapProbe(logHeap);
   app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
   startWifiWorker(wifiService);
 

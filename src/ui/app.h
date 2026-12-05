@@ -366,6 +366,12 @@ class App {
   // The books on the card that the Reader lists and reads. None (the
   // default): its library says there is no card. `b` must outlive the App.
   void setBooks(book::Books* b) { books_ = b; }
+  // Called with a word for the moment ("reader_open", "reader_chapter",
+  // "reader_library", "reader_leave") when the Reader opens a book, reads
+  // a chapter, goes back to its library and is left: the device logs its
+  // memory and the UI task's stack then (`ui: heap when=...`). None (the
+  // default): nothing.
+  void setHeapProbe(void (*probe)(const char* when)) { heapProbe_ = probe; }
 
   // --- Sleep (docs/power.md) ---
   // The organizer's clock, in ms since 2000-01-01.
@@ -1449,6 +1455,7 @@ class App {
 
   // The Reader.
   book::Books* books_ = nullptr;
+  void (*heapProbe_)(const char* when) = nullptr;
   mutable std::unique_ptr<ReaderData> rd_;  // made at its first use
   ReaderView readerView_ = ReaderView::Library;
   int readerListPage_ = 0, readerContentsPage_ = 0;
