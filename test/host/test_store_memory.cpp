@@ -241,9 +241,30 @@ void boot(bool useSeam) {
   if (seam) CHECK(internal.live - base < 8 * 1024);
 }
 
+// A container that gets no block: with exceptions on, as here, the
+// allocator throws std::bad_alloc as the standard one does, and the hook
+// for the firmware's logged abort (built without exceptions) is not called.
+void* noBlock(size_t) { return nullptr; }
+int exhaustedCalls = 0;
+void countExhausted(size_t) { ++exhaustedCalls; }
+void outOfMemory() {
+  setBulkMemory(noBlock, give);
+  setBulkExhausted(countExhausted);
+  bool threw = false;
+  try {
+    Text t(100, 'x');
+  } catch (const std::bad_alloc&) {
+    threw = true;
+  }
+  CHECK(threw);
+  CHECK(exhaustedCalls == 0);
+  setBulkExhausted(nullptr);
+}
+
 }  // namespace
 
 int main() {
+  outOfMemory();
   setBulkMemory(storeAlloc, give);
   bench(100, false);
   const size_t before = bench(500, false);

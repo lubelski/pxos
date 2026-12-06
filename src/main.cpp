@@ -43,7 +43,9 @@
 #include <x4_build_id.h>  // X4_BUILD_ID: generated at build time, "sim" in the simulator
 
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
+#include <new>
 
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
@@ -347,6 +349,22 @@ void* storeAlloc(size_t bytes) {
   void* p = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   return p ? p : malloc(bytes);
 }
+
+// Out of memory, in the store's containers (store/memory.h) or in any
+// operator new. The firmware builds without exceptions, and no caller has
+// a way on without the block it asked for, so this logs a line and aborts:
+// the reset reason and this line say why. The line fits print()'s stack
+// buffer, so logging it asks for no memory. `bytes` is 0 from operator
+// new, which does not say how much it wanted.
+[[noreturn]] void outOfMemory(size_t bytes) {
+  serial_log::print("ui: out_of_memory bytes=%lu free=%lu largest=%lu psram_free=%lu task=%s\n",
+                    static_cast<unsigned long>(bytes), static_cast<unsigned long>(ESP.getFreeHeap()),
+                    static_cast<unsigned long>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                    static_cast<unsigned long>(ESP.getFreePsram()), pcTaskGetName(nullptr));
+  std::abort();
+}
+void storeOutOfMemory(size_t bytes) { outOfMemory(bytes); }
+void newOutOfMemory() { outOfMemory(0); }
 #endif
 
 // The data partition as the mount policy sees it: found through the
@@ -1554,6 +1572,9 @@ void syncAppSession(const std::string& chosen) {
     code.assign(code.size(), '0');
     store::closeSyncLink(link);
     sessionMs = millis() - t2;
+    // The UI task's stack low-water mark once a session has run: the
+    // deepest it goes is in here (runDeviceSync's frame is about 1.9 KB).
+    logHeap("sync_end");
     const std::string why = r.reason;
     if (r.ok) {
       end.outcome = ui::SyncOutcome::Done;
@@ -2321,6 +2342,8 @@ void setup() {
 #ifdef ESP_PLATFORM
   // Before any record is loaded (store/memory.h).
   store::setBulkMemory(storeAlloc, free);
+  store::setBulkExhausted(storeOutOfMemory);
+  std::set_new_handler(newOutOfMemory);
 #endif
 
   // A wake from deep sleep goes back to where the organizer was, from the

@@ -51,6 +51,32 @@ inline void* bulkAlloc(size_t bytes) {
   if (bytes == 0) bytes = 1;
   return detail::bulkAlloc ? detail::bulkAlloc(bytes) : std::malloc(bytes);
 }
+// What happens when a BulkAllocator gets no block: the containers built on
+// it cannot take a null one back, and nothing in the store catches an
+// exception. With exceptions on (the host tests, the simulator) it throws
+// std::bad_alloc, as the standard allocator does. The firmware builds with
+// -fno-exceptions: there it calls the function set with
+// setBulkExhausted(), which logs, and then aborts, so the reset reason and
+// the log line say why. Code that can live without the block asks
+// bulkAlloc() itself and checks for null (book/inflate.cpp does).
+using BulkExhaustedFn = void (*)(size_t bytes);
+namespace detail {
+inline BulkExhaustedFn bulkExhausted = nullptr;
+}  // namespace detail
+inline void setBulkExhausted(BulkExhaustedFn fn) { detail::bulkExhausted = fn; }
+
+// `bytes` is what was asked for, or SIZE_MAX for a count too large to
+// size at all.
+[[noreturn]] inline void bulkOutOfMemory(size_t bytes) {
+#if defined(__cpp_exceptions)
+  if (bytes == std::numeric_limits<size_t>::max()) throw std::bad_array_new_length();
+  throw std::bad_alloc();
+#else
+  if (detail::bulkExhausted) detail::bulkExhausted(bytes);
+  std::abort();
+#endif
+}
+
 inline void bulkFree(void* block) {
   if (detail::bulkFree) {
     detail::bulkFree(block);
@@ -66,9 +92,9 @@ struct BulkAllocator {
   template <class U>
   BulkAllocator(const BulkAllocator<U>&) noexcept {}
   T* allocate(size_t n) {
-    if (n > std::numeric_limits<size_t>::max() / sizeof(T)) throw std::bad_array_new_length();
+    if (n > std::numeric_limits<size_t>::max() / sizeof(T)) bulkOutOfMemory(std::numeric_limits<size_t>::max());
     void* p = bulkAlloc(n * sizeof(T));
-    if (!p) throw std::bad_alloc();
+    if (!p) bulkOutOfMemory(n * sizeof(T));
     return static_cast<T*>(p);
   }
   void deallocate(T* p, size_t) noexcept { bulkFree(p); }
