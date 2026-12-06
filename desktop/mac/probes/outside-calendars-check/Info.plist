@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>dev.lubelski.pxos.outside-calendars-check</string>
+  <key>CFBundleName</key><string>outside-calendars-check</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>The probe counts the events in your calendars. It prints no titles or names.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>The probe counts your reminder lists. It prints no names.</string>
+  <key>NSContactsUsageDescription</key><string>The probe counts your contacts. It prints no names.</string>
+</dict>
+</plist>
