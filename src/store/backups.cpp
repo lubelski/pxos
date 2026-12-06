@@ -620,18 +620,61 @@ uint32_t Backups::totalChanges() const {
   return n;
 }
 
-uint64_t Backups::state() const {
+uint64_t snapshotStateOf(const std::vector<const Collection*>& apps, const std::string* settings,
+                         const std::string* categories) {
   StateHash h;
-  for (const App& a : apps_) {
-    h.app(a.c->name());
+  for (const Collection* c : apps) {
+    h.app(c->name());
     std::vector<std::pair<uint32_t, uint64_t>> recs;
-    for (int i = 0; i < a.c->count(); ++i) recs.push_back({a.c->at(i).id, a.c->cardHash(a.c->at(i))});
+    for (int i = 0; i < c->count(); ++i) recs.push_back({c->at(i).id, c->cardHash(c->at(i))});
     std::sort(recs.begin(), recs.end());
     for (const auto& r : recs) h.record(r.first, r.second);
   }
-  if (settings_) h.text(settings_());
-  if (categories_) h.text(categories_->text());
+  if (settings) h.text(*settings);
+  if (categories) h.text(*categories);
   return h.value();
+}
+
+SnapshotFiles snapshotFilesOf(const std::vector<const Collection*>& apps, const std::string* settings,
+                              const std::string* categories, uint32_t storeId, int64_t taken, bool manifest) {
+  SnapshotFiles f;
+  f.state = snapshotStateOf(apps, settings, categories);
+  for (const Collection* c : apps) {
+    List<Text> cards;
+    for (int i = 0; i < c->count(); ++i) cards.push_back(c->cardTextOf(c->at(i)));
+    Text text;
+    snapshotAppText(c->name(), cards, taken, text);
+    f.files.push_back({appFile(c->name()), std::move(text)});
+    f.apps.push_back({c->name(), c->count()});
+  }
+  if (settings) {
+    f.files.push_back({kSettingsName, Text(*settings)});
+    f.settings = true;
+  }
+  if (categories) {
+    f.files.push_back({kCategoriesName, Text(*categories)});
+    f.categories = true;
+  }
+  if (manifest) {
+    Manifest m;
+    m.number = 0;
+    m.taken = taken;
+    m.store = storeId;
+    m.state = f.state;
+    m.apps = f.apps;
+    m.settings = f.settings;
+    m.categories = f.categories;
+    f.files.push_back({kManifestName, Text(manifestText(m))});
+  }
+  return f;
+}
+
+uint64_t Backups::state() const {
+  std::vector<const Collection*> apps;
+  for (const App& a : apps_) apps.push_back(a.c);
+  const std::string settings = settings_ ? settings_() : std::string();
+  const std::string categories = categories_ ? categories_->text() : std::string();
+  return snapshotStateOf(apps, settings_ ? &settings : nullptr, categories_ ? &categories : nullptr);
 }
 
 int Backups::importChanged() const {
@@ -694,6 +737,15 @@ void Backups::service() {
   sendSnapshot(bootDue_ ? "boot" : cardDue_ ? "card" : "saves", Next::Nothing);
 }
 
+SnapshotFiles Backups::snapshotFiles(uint32_t storeId, int64_t taken, bool manifest) const {
+  std::vector<const Collection*> apps;
+  for (const App& a : apps_) apps.push_back(a.c);
+  const std::string settings = settings_ ? settings_() : std::string();
+  const std::string categories = categories_ ? categories_->text() : std::string();
+  return snapshotFilesOf(apps, settings_ ? &settings : nullptr, categories_ ? &categories : nullptr, storeId, taken,
+                         manifest);
+}
+
 void Backups::sendSnapshot(const char* reason, Next next) {
   auto j = std::make_shared<SnapshotJob>();
   j->b = this;
@@ -702,23 +754,12 @@ void Backups::sendSnapshot(const char* reason, Next next) {
   j->storeId = copy_.storeId();
   int64_t now = kNoTime;
   if (env_.clock && env_.clock(now)) j->taken = now;
-  j->state = state();
-  for (const App& a : apps_) {
-    List<Text> cards;
-    for (int i = 0; i < a.c->count(); ++i) cards.push_back(a.c->cardTextOf(a.c->at(i)));
-    Text text;
-    snapshotAppText(a.c->name(), cards, j->taken, text);
-    j->files.push_back({appFile(a.c->name()), std::move(text)});
-    j->apps.push_back({a.c->name(), a.c->count()});
-  }
-  if (settings_) {
-    j->files.push_back({kSettingsName, Text(settings_())});
-    j->settings = true;
-  }
-  if (categories_) {
-    j->files.push_back({kCategoriesName, Text(categories_->text())});
-    j->categories = true;
-  }
+  SnapshotFiles f = snapshotFiles(j->storeId, j->taken, false);
+  j->state = f.state;
+  j->files = std::move(f.files);
+  j->apps = std::move(f.apps);
+  j->settings = f.settings;
+  j->categories = f.categories;
   j->changesAtSend = totalChanges();
   ++inFlight_;
   copy_.submit(j);

@@ -33,6 +33,11 @@
 //               id= rev=, refused id= rev= reason=, category applied
 //               number=, category refused number= reason=), then end
 //   5. desktop: ack through=<seq>
+//   6. device:  backup unchanged state=<hash>, when the desktop's newest
+//               backup of this store (its answer's backup=) holds the
+//               device as it is; else backup state=<hash> files=<n>, each
+//               file (file name=<name> bytes=<n> and its bytes), then end
+//      desktop: backup saved state=<hash>, or error reason=<word>
 // Since version 3 this runs inside a sealed link (sync_secure.h), after a
 // cleartext hello line and the Noise handshake.
 #pragma once
@@ -46,6 +51,7 @@
 #include "categories.h"
 #include "collection.h"
 #include "files.h"
+#include "snapshot.h"
 
 namespace store {
 
@@ -53,8 +59,9 @@ namespace store {
 // first in every session, and a session between two versions stops before
 // anything changes (docs/sync.md, "Versions"). 2: memos carry their
 // category by name, and the category names sync. 3: a device pairs with a
-// Mac once, and every session is sealed (sync_secure.h).
-constexpr int kSyncProtocolVersion = 3;
+// Mac once, and every session is sealed (sync_secure.h). 4: after the
+// memos, the session carries a backup of the whole device (step 6).
+constexpr int kSyncProtocolVersion = 4;
 // The mark file in the store's folder.
 constexpr const char* kSyncMarksFile = "sync.txt";
 // The longest line either side sends, and the largest record.
@@ -140,6 +147,14 @@ struct DeviceSyncOptions {
   // Null: nothing is called.
   bool (*onStep)(void* context, int step, const struct DeviceSyncReport& soFar) = nullptr;
   void* stepContext = nullptr;
+  // Step 6, the whole device's backup: what it holds now (Backups::state())
+  // and, only when the desktop's newest backup holds something else, its
+  // files (Backups::snapshotFiles, snapshot.txt last). Null: "backup none",
+  // nothing sent. A cut after 6 sends the backup's first line and first
+  // file, then closes.
+  uint64_t (*backupState)(void* context) = nullptr;
+  SnapshotFiles (*backupFiles)(void* context) = nullptr;
+  void* backupContext = nullptr;
 };
 
 struct DeviceSyncReport {
@@ -157,6 +172,16 @@ struct DeviceSyncReport {
   // The desktop's sync version, when it said one (0: it did not). With
   // reason "version" it is not ours: the larger one is newer.
   int desktopVersion = 0;
+  // Step 6, once the memos are acknowledged (ok is true by then, whatever
+  // happens to the backup): "none" (not reached, or no backup to send),
+  // "unchanged" (the desktop holds it already), "saved" (sent, and the
+  // desktop said it kept it), "refused" (the desktop's error), "closed",
+  // "link", "bad_reply", "stopped", "cut".
+  const char* backup = "none";
+  uint64_t desktopBackup = 0;  // the state of the desktop's newest backup (0: none)
+  uint64_t backupState = 0;    // the device's
+  int backupFiles = 0;
+  uint32_t backupBytes = 0;    // the files' bytes sent
 };
 
 // One session over `link`, for one collection. Logs nothing itself; the

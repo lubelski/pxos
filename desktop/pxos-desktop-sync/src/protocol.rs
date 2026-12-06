@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write as IoWrite};
 
+use crate::backups;
 use crate::desktop_store::{DesktopStore, DeviceInfo};
 use crate::reconcile::{finish, reconcile, Counts, DeviceChange, Write, WriteResult};
 use crate::record::{format_id, parse_id, Record};
@@ -17,8 +18,9 @@ use crate::record::{format_id, parse_id, Record};
 /// anything changes (docs/sync.md, "Versions"). 2: memos carry their
 /// category by name, and the category names sync. 3: a device pairs once,
 /// and every session is sealed (pairing.rs, secure.rs); this module's
-/// session runs inside.
-pub const SYNC_VERSION: u32 = 3;
+/// session runs inside. 4: after the acknowledgement the device sends a
+/// backup of the whole device when it changed (backups.rs).
+pub const SYNC_VERSION: u32 = 4;
 /// This library's own version, said in the hello for display only.
 pub const LIBRARY_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_LINE: usize = 200;
@@ -280,6 +282,14 @@ pub struct SessionReport {
     pub refused: usize,
     pub counts: Counts,
     pub cut: bool,
+    /// Step 6, the device's backup: "none" (not reached, or the device had
+    /// none to send), "unchanged" (the newest kept holds it), "saved",
+    /// "failed" (`backup_error` says why: nothing of it was kept), "cut".
+    pub backup: String,
+    pub backup_error: String,
+    pub backup_bytes: usize,
+    /// The folder it was kept in, in `backups/<store>/`.
+    pub backup_folder: String,
 }
 
 /// A session's steps as they happen, for a front end to show.
@@ -296,6 +306,9 @@ pub enum Progress {
     /// The desktop saved; 5, the acknowledgement, follows.
     Saved,
     Acknowledged,
+    /// Step 6: the device's backup kept (`saved`), or the newest kept
+    /// holds the device as it is.
+    Backup { saved: bool, bytes: usize },
 }
 
 /// One session with a device on `r` and `w`, saving into `store` before
@@ -317,7 +330,7 @@ pub fn run_session_with_progress(
     options: SessionOptions,
     progress: &mut dyn FnMut(&Progress),
 ) -> io::Result<SessionReport> {
-    let mut rep = SessionReport::default();
+    let mut rep = SessionReport { backup: "none".into(), ..SessionReport::default() };
     let cut = |rep: &mut SessionReport, step: u32| {
         rep.cut = options.cut_after == step;
         rep.cut
@@ -348,9 +361,10 @@ pub fn run_session_with_progress(
     let agreement = store.agreement(device_store);
     w.write_all(
         format!(
-            "pxos-sync {SYNC_VERSION} desktop={} since={} library={LIBRARY_VERSION}\n",
+            "pxos-sync {SYNC_VERSION} desktop={} since={} library={LIBRARY_VERSION} backup={:016x}\n",
             format_id(store.desktop_id),
-            agreement.since
+            agreement.since,
+            backups::newest_state(store.dir(), device_store)
         )
         .as_bytes(),
     )?;
@@ -407,7 +421,95 @@ pub fn run_session_with_progress(
     w.write_all(format!("ack through={through}\n").as_bytes())?;
     w.flush()?;
     progress(&Progress::Acknowledged);
+
+    // 6. The device's backup. The memos are settled: whatever happens here
+    // is reported in `backup`, and the session still succeeded.
+    match receive_backup(store, r, w, device_store, options, now.unwrap_or(0), &mut rep) {
+        Ok(()) => {}
+        Err(e) => {
+            rep.backup = "failed".into();
+            rep.backup_error = e.to_string();
+            if e.kind() == io::ErrorKind::InvalidData {
+                let _ = w.write_all(b"error reason=backup\n");
+                let _ = w.flush();
+            }
+        }
+    }
+    match rep.backup.as_str() {
+        "saved" => progress(&Progress::Backup { saved: true, bytes: rep.backup_bytes }),
+        "unchanged" => progress(&Progress::Backup { saved: false, bytes: 0 }),
+        _ => {}
+    }
     Ok(rep)
+}
+
+/// Step 6: `backup none`, `backup unchanged state=<hash>`, or `backup
+/// state=<hash> files=<n>`, each file (`file name=<name> bytes=<n>`, its
+/// bytes, a LF), then `end`; checked whole, kept, and answered `backup
+/// saved state=<hash>`. Nothing is kept unless every file checks.
+fn receive_backup(
+    store: &DesktopStore,
+    r: &mut impl BufRead,
+    w: &mut impl IoWrite,
+    device_store: u32,
+    options: SessionOptions,
+    now: u64,
+    rep: &mut SessionReport,
+) -> io::Result<()> {
+    let l = read_line(r)?;
+    if !l.is("backup") {
+        return Err(protocol("expected backup"));
+    }
+    match l.words.get(1).map(String::as_str) {
+        Some("none") => return Ok(()),
+        Some("unchanged") => {
+            rep.backup = "unchanged".into();
+            return Ok(());
+        }
+        _ => {}
+    }
+    let state = l.value("state").and_then(backups::parse_hex64).ok_or_else(|| protocol("no state= in the backup"))?;
+    let count = l.number("files")? as usize;
+    if count == 0 || count > backups::MAX_FILES {
+        return Err(protocol("a backup of no files, or too many"));
+    }
+    let mut files: Vec<(String, Vec<u8>)> = Vec::with_capacity(count);
+    for _ in 0..count {
+        let l = read_line(r)?;
+        if !l.is("file") {
+            return Err(protocol("expected file"));
+        }
+        let name = l.value("name").unwrap_or("").to_string();
+        let n = l.number("bytes")? as usize;
+        if !backups::valid_file_name(&name) || files.iter().any(|(f, _)| *f == name) {
+            return Err(protocol(format!("a backup file named {name:?}")));
+        }
+        if n > backups::MAX_FILE_BYTES {
+            return Err(protocol(format!("{name} is over {} bytes", backups::MAX_FILE_BYTES)));
+        }
+        let mut buf = vec![0u8; n + 1];
+        r.read_exact(&mut buf)?;
+        if buf.pop() != Some(b'\n') {
+            return Err(protocol("a backup file not followed by a line break"));
+        }
+        rep.backup_bytes += n;
+        files.push((name, buf));
+    }
+    if !read_line(r)?.is("end") {
+        return Err(protocol("expected end after the backup"));
+    }
+    if options.cut_after == 6 {
+        rep.backup = "cut".into();
+        rep.cut = true;
+        return Ok(());
+    }
+    backups::verify(&files, device_store, state)?;
+    let (folder, _removed) = backups::save(store.dir(), device_store, &files, now)?;
+    rep.backup = "saved".into();
+    rep.backup_folder = folder;
+    w.write_all(format!("backup saved state={state:016x}\n").as_bytes())?;
+    w.flush()?;
+    Ok(())
 }
 
 /// Keeps what a device's hello said, for a front end, whatever comes next.

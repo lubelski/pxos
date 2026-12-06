@@ -1,0 +1,30 @@
+# Every sync carries a backup of the whole device when it changed since
+# the newest the desktop keeps, and one line when it did not. A change on
+# either side (a memo the desktop wrote to the device changes the device
+# too) makes the next backup.
+sync
+expect sync backup=saved backup_files=6
+expect desktop-session backup=saved
+expect desktop backups 1
+expect desktop backup memos=9 tasks=0 events=0 settings=yes categories=yes
+sync
+expect sync backup=unchanged backup_files=0
+expect desktop-session backup=unchanged
+expect desktop backups 1
+device add a Made on the device
+sync
+expect sync backup=saved
+expect desktop backups 2
+expect desktop backup memos=10
+desktop add b Made on the desktop
+sync
+expect sync applied=1 backup=saved
+expect desktop backups 3
+expect desktop backup memos=11
+device category add Garden
+sync
+expect sync backup=saved
+expect desktop backups 4
+sync
+expect sync backup=unchanged
+expect same

@@ -13,7 +13,9 @@ button and finds PxOS Sync on the network by itself (DNS-SD). A device
 pairs with a Mac once, by a six-digit code it shows that a person types on
 the Mac; every session after is authenticated both ways and encrypted
 ([Pairing and sealed sessions](#pairing-and-sealed-sessions)). Tasks are
-not synced.
+not synced. Since sync version 4 every sync also carries a backup of the
+whole device to the Mac when anything on it changed, and the Mac keeps
+dated versions of it ([The backup](#the-backup)).
 
 This page describes the protocol and the formats as built, so a third
 implementation can be written from it.
@@ -53,6 +55,7 @@ implementation can be written from it.
 | The desktop's command-line program | `desktop/pxos-desktop/src/main.rs` |
 | The folder shared by two processes; listening with progress | `desktop/pxos-desktop-sync/src/shared_store.rs`, `listener.rs` |
 | The C interface for front ends, and its C and Swift checks | `desktop/pxos-desktop-c/` (header in `include/`), `desktop/swift-check/` |
+| The whole device's backup: the device's files (a card snapshot's), the Mac's checks and folders | `src/store/backups.h` (`snapshotFilesOf`, `snapshotStateOf`), `sync.cpp` (step 6); `desktop/pxos-desktop-sync/src/backups.rs` |
 | Shared format files and session scripts | `sync-tests/` |
 | Tests | `test/host/test_sync.cpp`, `test_sync_secure.cpp`, `desktop/pxos-desktop-sync/tests/`, `scripts/sync_test.sh` |
 
@@ -122,25 +125,27 @@ place of a message and close. Records are at most 64 KB.
 1. **Which store, and which version.** The device sends
 
    ```
-   pxos-sync 3 hello store=5eed0001 app=memos firmware=b58_0dde9f2
+   pxos-sync 4 hello store=5eed0001 app=memos firmware=b58_0dde9f2
    ```
 
-   `3` is the sync version ([Versions](#versions)), `store` the device's
+   `4` is the sync version ([Versions](#versions)), `store` the device's
    store id (`/store/store.txt`,
    [storage.md](storage.md#whose-card-it-is-storetxt)), `firmware` its
    build with spaces as `_`, for display only. The desktop keeps what the
    hello said (`device-<store>.txt`), even when it goes no further. If the
    versions match it answers with its own id, how far it has caught up
-   with that store (0 when it has no agreed state for it), and its
-   library's version, for display only:
+   with that store (0 when it has no agreed state for it), its library's
+   version, for display only, and the state of the newest backup of the
+   whole device it keeps for that store (16 hex digits, 0 for none; step
+   6):
 
    ```
-   pxos-sync 3 desktop=0d0d0d0d since=4 library=0.3.0
+   pxos-sync 4 desktop=0d0d0d0d since=4 library=0.4.0 backup=0000000000000000
    ```
 
    Inside a sealed session the store must be the one the cleartext hello
    named, else `error reason=bad_hello`. If the versions do not match, it
-   answers `error reason=version sync=3` (its own version) and closes; the device, given a version that is not its own in
+   answers `error reason=version sync=4` (its own version) and closes; the device, given a version that is not its own in
    either line, stops too. Nothing has changed on either side.
 
 2. **The device's changes.** The device takes the lower of its own mark for
@@ -228,10 +233,85 @@ place of a message and close. Records are at most 64 KB.
    The device sets this desktop's mark to `through` and from then on may
    forget, at its next compaction, deletions the desktop has had.
 
+6. **The backup** of the whole device, since version 4. The memos are
+   settled by now; what happens here is reported apart, and a backup that
+   fails leaves the sync done. The device compares what it holds now with
+   the state the desktop named in step 1. The same: one line, and the
+   device closes without waiting.
+
+   ```
+   backup unchanged state=299b8b23c525fc19
+   ```
+
+   Otherwise, every file of a card snapshot ([The backup](#the-backup)),
+   each counted, `snapshot.txt` last:
+
+   ```
+   backup state=299b8b23c525fc19 files=6
+   file name=memos.txt bytes=727
+   <the file's bytes>
+   file name=tasks.txt bytes=...
+   ...
+   file name=snapshot.txt bytes=130
+   <the file's bytes>
+   end
+   ```
+
+   The desktop checks every file and keeps the backup, then answers
+   `backup saved state=<hash>`; or keeps nothing and answers `error
+   reason=backup`. A device with nothing to send says `backup none`.
+
 `sync-tests/formats/session-device.txt` and `session-desktop.txt` are one
-whole session's bytes, each side's. The firmware's host test runs the
+whole session's bytes, each side's, a backup included. The firmware's host test runs the
 device against the desktop's file and must send the device's file byte for
 byte; the desktop's Rust test does the reverse.
+
+## The backup
+
+A backup is what a card snapshot holds ([storage.md](storage.md#snapshots)),
+in the same files and text: `memos.txt`, `tasks.txt` and `events.txt`
+(every record, each its card text), `settings.txt` (Preferences, each
+app's preferences, the Reader's places among them), `categories.txt`
+(every app's categories) and `snapshot.txt`, whose `state:` is the
+snapshot's state hash and whose number is 0, since it is no snapshot on
+the card. Books are not in it, nor the Wi-Fi password or the pairing key,
+which live in NVS.
+
+- **When:** after every sync's acknowledgement, when the device's state
+  (`Backups::state()`: every record's id and content hash, the settings and
+  the categories texts) differs from the newest the desktop keeps for its
+  store. A sync with nothing changed sends one line more than version 3
+  did, and waits for nothing. A sync that wrote memos to the device
+  changes the device too, so a backup follows it.
+- **The device** makes the files from the store in memory (`snapshotFilesOf`,
+  the code card snapshots use) and sends one file at a time, freeing each
+  as it goes, so the most it holds at once is the store's largest app
+  file. It needs no card.
+- **The desktop checks before it keeps anything:** `snapshot.txt` names
+  this store and the state the device announced; each app's file reads
+  whole, with the count `snapshot.txt` gives; every record's hash matches
+  its text; the state recomputed from the files (the device's `StateHash`,
+  `backups::state_of`) is the manifest's; and no file is there that the
+  manifest does not name. Names are 1 to 32 of `a-z`, `0-9`, `-`, then
+  `.txt`; at most 16 files of 16 MB each.
+- **Kept where:** `backups/<store id>/<received>/` in the data folder,
+  `<received>` the Mac's clock in UTC (`2026-12-05-183000Z`). The files go
+  to `backups/<store id>/.incoming/`, are flushed, and the folder is
+  renamed into place: a backup cut off, or a crash, leaves the others as
+  they were, and the next backup clears `.incoming` away. The device's
+  own clock, when it had one, is in `snapshot.txt`'s `taken:`.
+- **Kept how long:** every backup received in the last 7 days, then the
+  oldest of each calendar week before that (Monday to Sunday, UTC), with
+  no limit on weeks, and the newest whatever its age. Pruned after every
+  backup kept, by the backups' own folder dates, so pruning again keeps
+  the same ones. Pruning removes only files of ours (their first line
+  starts `pxos `), then the folder if nothing else is in it. Each store's
+  backups are kept apart, so an erased device's new store id starts a
+  folder of its own and the old store's stay.
+- **Sizes:** the files are the card snapshot's, so a backup is about the
+  store's size in card text: about 4 KB for a dozen memos and a few
+  tasks, about 250 KB at 500 memos of 300 bytes. It goes in Noise frames
+  of at most 4 KB. No time on the device has been measured.
 
 ## What the desktop decides
 
@@ -469,15 +549,24 @@ session frame that does not authenticate for tampering.
 ## Versions
 
 **The sync version** is one number, what the two sides must share to sync:
-3 since devices pair and sessions are sealed, 2 since memos carry their
+4 since a sync carries a backup of the whole device (step 6), 3 since
+devices pair and sessions are sealed, 2 since memos carry their
 category by name and the names sync, 1 for the first probe. Each side says
 it first in every session (the device in its hello, the desktop in its
 answer, or in its `error reason=version`), and a session between two
 versions stops there: nothing is sent, applied, saved or acknowledged on
 either side. The side with the smaller number needs updating. Both sides
 log it: the device's `ui: sync failed step=1 reason=version ...
-desktop_sync=<n> sync=3`, the desktop's "the device's sync version is 2,
-this desktop's 3: the device needs updating".
+desktop_sync=<n> sync=4`, the desktop's "the device's sync version is 3,
+this desktop's 4: the device needs updating".
+
+**With a version-3 build:** the version check is unchanged, so a
+version-3 device meeting a version-4 Mac is answered `error reason=version
+sync=4` before pairing or anything else, and says PxOS Sync is newer; a
+version-4 device meeting a version-3 Mac is answered `sync=3` and says
+PxOS Sync is older. The pairing is kept either way: nothing about it
+changed. The folder format stays 2: `backups/` is a new folder, which a
+version-3 desktop does not read.
 
 **With a version-2 build:** the cleartext hello keeps version 2's shape for
 this.
@@ -550,6 +639,7 @@ and its answer for display only. They are never compared.
 | `pairing.txt` | `pxos pairing`, `id: <16 hex>`, `store: <id>`, `key: <64 hex>`, `paired: <seconds since 1970>`: the device this desktop is paired with ([Keys at rest](#keys-at-rest)); its owner's only (0600); absent before pairing, or after Forget |
 | `accepted-device.txt` | from before pairing (sync version 2): the one device store PxOS Sync accepted. No longer read; a pairing or Forget removes it |
 | `pairs.txt` | `pxos desktop pairs`, then `<device memo id> <desktop memo id>` per memo kept twice and not yet resolved |
+| `backups/<store id>/<received>/` | a backup of the whole device: a card snapshot's files ([The backup](#the-backup)) |
 | `lock` | empty: the lock two processes take ([Two processes](#two-processes-one-folder)) |
 | `generation.txt` | a number, the next at every save by either process |
 
@@ -648,6 +738,7 @@ What it covers:
 | Category names | `pxos_categories_json`, `pxos_category_add`, `pxos_category_rename`, `pxos_category_delete` |
 | Memos kept twice | `pxos_pairs_json`, `pxos_pair_keep`, `pxos_pair_keep_both` |
 | What the device last said: sync version, firmware, when it last synced, changes waiting for it; the device paired | `pxos_status_json` |
+| The whole device's backups kept, newest first | `pxos_backups_json` |
 | Pairing: the code a person typed, or cancel; forget the paired device | `pxos_listener_pair_code`, `pxos_listener_pair_cancel` (after a `pair_requested` event, any thread), `pxos_forget_device` |
 | The other process changed the store | `pxos_generation`, `pxos_wait_for_change` |
 | Listen for one session or until stopped, with progress | `pxos_listener_open`, `pxos_listener_port`, `pxos_listener_run` (events as JSON to a callback), `pxos_listener_stop` (any thread), `pxos_listener_free` |
@@ -950,7 +1041,14 @@ and a rename in every cut-off script), and a deletion held through
 compaction until the desktop has had it (`held-through-compaction.txt`;
 with the hold or the seq mark taken out, it fails), and memos kept twice
 as pairs: kept one way, the other, both, and ending by themselves
-(`kept-twice-pairs.txt`). Two processes on one folder are tested in
+(`kept-twice-pairs.txt`), and the backup: sent at the first sync, one
+line when nothing changed, sent again after a change on either side
+(`backup-sent-and-unchanged.txt`), cut off by either side with the
+previous one kept (`backup-cut-off.txt`), and kept apart per store
+(`store-id-changed.txt`). `desktop/pxos-desktop-sync/tests/whole_device_backups.rs`
+refuses damaged backups (a body against its hash, a wrong state, a file
+not named, another store's manifest) and keeps nothing of them, and
+`backups.rs`'s unit tests the retention rule and the folder names. Two processes on one folder are tested in
 `desktop/pxos-desktop/tests/two_processes.rs`: three processes adding at
 once lose nothing (without the lock they do), an edit from another
 process waits for a session and lands after it, and the generation moves.
@@ -987,8 +1085,9 @@ runs one version of each.
 
 ## Limits
 
-- Nothing has run on the device. The session blocks the main loop while
-  it runs: the screen waits.
+- Paired, sealed memo sync has run on the device both ways (2026-12-05);
+  the backup has not. The session blocks the main loop while it runs: the
+  screen waits.
 - **Categories** sync for Memos only; Tasks are not synced. The desktop's
   names carry the device's numbers for one device store; a second device
   would have numbers of its own, and the desktop keeps only one number per
@@ -1005,8 +1104,11 @@ runs one version of each.
   Mac forgets the pairing, not the desktop's mark.
 - The desktop reads records as UTF-8 text: a record from the device that
   is not fails the session.
-- No timing on the device has been measured, pairing's and the
-  handshake's included.
+- No timing on the device has been measured, pairing's, the handshake's
+  and a backup's included.
+- **Backups** cannot be restored from the Mac in this build; that is the
+  next step. A backup whose save fails on the Mac (a full disk) keeps
+  nothing, and the next sync sends it again.
 - **What someone on the network can and cannot do now.** They can see
   that a device and a Mac sync, when, and roughly how much; the cleartext
   hello (the device's store id, its firmware build, the pairing's id) and

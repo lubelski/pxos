@@ -1,4 +1,4 @@
-pxos-sync 3 hello store=5eed0001 app=memos firmware=b58_0dde9f2
+pxos-sync 4 hello store=5eed0001 app=memos firmware=b58_0dde9f2
 changes since=4 top=7 count=3
 record bytes=133
 id: 00000002
@@ -30,4 +30,72 @@ category applied number=3
 applied id=00000001 rev=2
 applied id=00000004 rev=2
 applied id=0e0e0e0e rev=1
+end
+backup state=299b8b23c525fc19 files=4
+file name=memos.txt bytes=727
+pxos snapshot: memos, 4 records
+taken: 2026-11-29T22:32:05
+
+--- 00000001, 146 bytes ---
+id: 00000001
+v: 1
+rev: 2
+hash: 42f4137caa04c10c
+created: 2026-11-29T22:32:05
+modified: 2026-11-29T22:32:05
+category: Home
+
+Alpha
+edited on desktop
+--- 00000002, 133 bytes ---
+id: 00000002
+v: 1
+rev: 2
+hash: e0010a5c7894b666
+created: 2026-11-29T22:32:05
+modified: 2026-11-29T22:32:05
+
+Beta
+edited on the device
+--- 00000005, 128 bytes ---
+id: 00000005
+v: 1
+rev: 1
+hash: 40ec76b498452274
+created: 2026-11-29T22:32:05
+modified: 2026-11-29T22:32:05
+category: Work
+
+Delta
+--- 0e0e0e0e, 132 bytes ---
+id: 0e0e0e0e
+v: 1
+rev: 1
+hash: b1bef2b9e6e2dd54
+created: 2026-11-29T22:32:05
+modified: 2026-11-29T22:32:05
+category: Garden
+
+Epsilon
+--- end ---
+
+file name=settings.txt bytes=36
+pxos settings
+auto-sleep: 2 minutes
+
+file name=categories.txt bytes=54
+pxos categories
+memos: Garden
+memos: Home
+memos: Work
+
+file name=snapshot.txt bytes=130
+pxos snapshot 0
+taken: 2026-11-29T22:32:05
+store: 5eed0001
+state: 299b8b23c525fc19
+memos: 4 records
+settings: yes
+categories: yes
+
 end

@@ -336,6 +336,45 @@ pub extern "C" fn pxos_status_json(s: *mut PxosStore) -> *mut c_char {
     })
 }
 
+/// Every backup of the whole device kept (docs/sync.md, "The backup"), newest first.
+#[no_mangle]
+pub extern "C" fn pxos_backups_json(s: *mut PxosStore) -> *mut c_char {
+    let Some(st) = store(s) else { return std::ptr::null_mut() };
+    match pxos_desktop_sync::backups::list(st.shared.dir(), None) {
+        Ok(list) => {
+            let items: Vec<String> = list
+                .iter()
+                .map(|b| {
+                    let apps: Vec<String> = b
+                        .manifest
+                        .apps
+                        .iter()
+                        .map(|(name, n)| Obj::new().str("name", name).num("records", *n as u64).done())
+                        .collect();
+                    let path = pxos_desktop_sync::backups::path_of(st.shared.dir(), b.store, &b.folder);
+                    Obj::new()
+                        .str("store", &format_id(b.store))
+                        .str("folder", &b.folder)
+                        .num("received", b.received)
+                        .str("taken", b.manifest.taken.as_deref().unwrap_or(""))
+                        .str("state", &format!("{:016x}", b.manifest.state))
+                        .raw("apps", &format!("[{}]", apps.join(",")))
+                        .bool("settings", b.manifest.settings)
+                        .bool("categories", b.manifest.categories)
+                        .num("bytes", b.bytes)
+                        .str("path", &path.to_string_lossy())
+                        .done()
+                })
+                .collect();
+            owned(format!("[{}]", items.join(",")))
+        }
+        Err(e) => {
+            set_error(e.to_string());
+            std::ptr::null_mut()
+        }
+    }
+}
+
 /// Forgets the paired device: it syncs again only after pairing again.
 #[no_mangle]
 pub extern "C" fn pxos_forget_device(s: *mut PxosStore) -> c_int {
@@ -439,6 +478,9 @@ fn event_json(e: &Event) -> String {
                 .done(),
             Progress::Saved => Obj::new().str("event", "saved").done(),
             Progress::Acknowledged => Obj::new().str("event", "acknowledged").done(),
+            Progress::Backup { saved, bytes } => {
+                Obj::new().str("event", "backup").bool("saved", *saved).num("bytes", *bytes as u64).done()
+            }
         },
         Event::Done(r) => Obj::new()
             .str("event", "done")
@@ -449,6 +491,7 @@ fn event_json(e: &Event) -> String {
             .num("refused", r.refused as u64)
             .num("conflicts", r.counts.conflicts as u64)
             .bool("cut", r.cut)
+            .str("backup", &r.backup)
             .done(),
         Event::Failed(reason) => Obj::new().str("event", "failed").str("reason", reason).done(),
         Event::PairRequested { store, firmware, replaces } => Obj::new()

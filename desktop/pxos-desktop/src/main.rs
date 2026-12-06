@@ -18,6 +18,7 @@
 //! pxos-desktop --data DIR generation
 //! pxos-desktop --data DIR status
 //! pxos-desktop --data DIR pairing [forget]
+//! pxos-desktop --data DIR backups
 //! ```
 //!
 //! `listen` takes connections from this computer only, unless given
@@ -32,7 +33,10 @@
 //! line per memo: its id, `category="..."` ("" for Unfiled) and
 //! `text="..."`, with line breaks, backslashes and quotes escaped the same
 //! way. `pairs` prints one line per memo kept twice: the device's memo's
-//! id, then the desktop's.
+//! id, then the desktop's. `backups` prints one line per backup of the
+//! whole device kept (docs/sync.md, "The backup"), newest first: its store,
+//! its folder, `state=`, a count per app, `settings=`, `categories=` and
+//! `bytes=`.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -143,6 +147,25 @@ fn main() -> ExitCode {
             Ok(store) => {
                 for p in &store.pairs {
                     println!("{} {}", format_id(p.device), format_id(p.desktop));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e.to_string()),
+        },
+        ("backups", []) => match pxos_desktop_sync::backups::list(shared.dir(), None) {
+            Ok(list) => {
+                for b in list {
+                    let apps: Vec<String> = b.manifest.apps.iter().map(|(a, n)| format!("{a}={n}")).collect();
+                    println!(
+                        "{} {} state={:016x} {} settings={} categories={} bytes={}",
+                        format_id(b.store),
+                        b.folder,
+                        b.manifest.state,
+                        apps.join(" "),
+                        if b.manifest.settings { "yes" } else { "no" },
+                        if b.manifest.categories { "yes" } else { "no" },
+                        b.bytes
+                    );
                 }
                 ExitCode::SUCCESS
             }
@@ -265,7 +288,8 @@ fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
             Event::Listening { port } => println!("listening port={port}"),
             Event::Done(rep) => println!(
                 "session {} store={} sync={} firmware={} since={} through={} received={} taken={} merged={} deleted_here={} \
-                 conflicts={} agreed={} category_conflicts={} categories_kept={} unfiled_full={} writes={} applied={} refused={}",
+                 conflicts={} agreed={} category_conflicts={} categories_kept={} unfiled_full={} writes={} applied={} refused={} \
+                 backup={} backup_bytes={}{}",
                 if rep.cut { "cut" } else { "done" },
                 format_id(rep.store),
                 rep.device_sync_version,
@@ -283,7 +307,10 @@ fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
                 rep.counts.unfiled_full,
                 rep.writes,
                 rep.applied,
-                rep.refused
+                rep.refused,
+                rep.backup,
+                rep.backup_bytes,
+                if rep.backup_error.is_empty() { String::new() } else { format!(" backup_error=\"{}\"", rep.backup_error) }
             ),
             Event::Failed(reason) => println!("session failed reason=\"{reason}\""),
             Event::PairRequested { store, firmware, replaces } => {

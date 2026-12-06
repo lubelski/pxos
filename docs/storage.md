@@ -943,12 +943,15 @@ block larger than 4 KB went to PSRAM before and still does.
 
 ## What comes next
 
-Sync, over USB or Wi-Fi, builds on the same revisions, hashes and store
-id. A first probe runs in the simulator against a desktop program on the
-same computer ([sync.md](sync.md)); it holds deletions through compaction
-until a desktop has them, and adds `/store/sync.txt`. Until it runs on the
-device, losing the device loses what was saved since the card was
-last copied to a computer, and losing the card loses the snapshots.
+Sync builds on the same revisions, hashes and store id ([sync.md](sync.md)):
+it holds deletions through compaction until a desktop has them, and adds
+`/store/sync.txt`. Since sync version 4 each sync also sends the Mac a
+backup of the whole device, the files a snapshot holds, made in memory
+from the same code (`snapshotFilesOf`), whenever the store's state differs
+from the newest backup the Mac keeps ([sync.md](sync.md#the-backup)). So
+losing the device, or the card, loses only what changed since the last
+sync. Restoring one of those backups onto a device from the Mac comes
+next.
 
 ## Limits
 
@@ -976,6 +979,7 @@ last copied to a computer, and losing the card loses the snapshots.
   which snapshots are kept for their week, are wrong, but the numbers still
   order them.
 - Snapshots are on the card only: a dead card loses them, not the store.
+  The Mac keeps backups of its own, made at each sync ([sync.md](sync.md#the-backup)).
 - Import and Restore read and write every memo's file and the whole
   snapshot. At hundreds of memos that is seconds, with the busy alert up.
 - A memo brought back by Import or Restore that the device had forgotten

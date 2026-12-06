@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -20,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "../../src/store/backups.h"
 #include "../../src/store/collection.h"
 #include "../../src/store/files.h"
 #include "../../src/store/record.h"
@@ -238,6 +240,33 @@ void test_record_format_files() {
   CHECK(n >= 8);
 }
 
+// What a backup is made from in these tests: the collections, a settings
+// text and a categories text, as Backups gives them on the device.
+struct BackupSource {
+  std::vector<const Collection*> apps;
+  std::string settings, categories;
+  uint32_t store = 0;
+  int made = 0;  // how many times its files were made
+  const Categories* cats = nullptr;  // when set, the categories text is read from it as it is now
+};
+uint64_t backupState(void* p) {
+  auto* s = static_cast<BackupSource*>(p);
+  if (s->cats) s->categories = s->cats->text();
+  return snapshotStateOf(s->apps, &s->settings, &s->categories);
+}
+SnapshotFiles backupFiles(void* p) {
+  auto* s = static_cast<BackupSource*>(p);
+  ++s->made;
+  if (s->cats) s->categories = s->cats->text();
+  return snapshotFilesOf(s->apps, &s->settings, &s->categories, s->store, kTime, true);
+}
+
+std::string hex16(uint64_t v) {
+  char h[17];
+  std::snprintf(h, sizeof(h), "%016llx", static_cast<unsigned long long>(v));
+  return h;
+}
+
 // A whole session: the device's store as below, the desktop's bytes from
 // session-desktop.txt, and the device's bytes must be session-device.txt.
 // The desktop's Rust tests run the other half against the same two files.
@@ -278,10 +307,19 @@ void test_session_files() {
   o.categories = &cats;
   o.categoryApp = app;
   o.firmware = "b58 0dde9f2";
+  // Step 6: the desktop holds no backup of this store, so the device sends
+  // one (memos, settings and categories, as a snapshot's files), and the
+  // desktop checks it and says it kept it.
+  BackupSource src{{&c}, "pxos settings\nauto-sleep: 2 minutes\n", "", 0x5eed0001};
+  src.cats = &cats;
+  o.backupState = backupState;
+  o.backupFiles = backupFiles;
+  o.backupContext = &src;
   const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(std::string(r.backup) == "saved" && r.backupFiles == 4 && r.desktopBackup == 0);
   CHECK(r.ok && r.since == 4 && r.top == 7 && r.through == 10 && r.records == 2 && r.deletions == 1);
   CHECK(r.writes == 4 && r.applied == 3 && r.refused == 0 && r.categoryWrites == 1 && r.categoryApplied == 1);
-  CHECK(r.desktopVersion == 3);
+  CHECK(r.desktopVersion == 4);
   // The desktop's new name, made, and its memo filed under it; the edited
   // memo still under Home (1).
   const Category* garden = cats.list(app).findName("Garden");
@@ -290,18 +328,121 @@ void test_session_files() {
   CHECK(categoryOf(c.at(c.indexOf(1)).fields) == 1);
   const std::string expected = readFile("sync-tests/formats/session-device.txt");
   CHECK(link.output == expected);
-  if (link.output != expected) std::fprintf(stderr, "device sent:\n%s---\n", link.output.c_str());
+  if (link.output != expected) {
+    std::fprintf(stderr, "device sent:\n%s---\n", link.output.c_str());
+    if (std::getenv("PXOS_WRITE_FORMATS")) {
+      std::ofstream("sync-tests/formats/session-device.txt", std::ios::binary) << link.output;
+    }
+  }
   CHECK(marks.mark(0x0d0d0d0d, "memos") == 10);
   CHECK(c.indexOf(1) == 0 && c.at(0).body == std::string_view("Alpha\nedited on desktop") && c.at(0).rev == 2);
   CHECK(c.indexOf(4) < 0 && c.knows(4));
   CHECK(c.indexOf(0x0e0e0e0e) >= 0 && c.at(c.indexOf(0x0e0e0e0e)).title == std::string_view("Epsilon"));
 }
 
+// --- The backup (step 6) ----------------------------------------------------------
+
+// A quiet session whose desktop holds a backup of state `backup`, then
+// says `after` once the device's backup is in.
+std::string quietDesktopWithBackup(uint64_t backup, const std::string& after) {
+  return "pxos-sync 4 desktop=0d0d0d0d since=0 backup=" + hex16(backup) + "\nwrites count=0\nend\nack through=1\n" +
+         after;
+}
+
+void test_backup() {
+  idCount = 0;
+  MemoryFiles f;
+  Collection c("memos", &f, env());
+  c.load();
+  put(c, 0, "a");  // seq 1
+  BackupSource src{{&c}, "pxos settings\n", "pxos categories\n", 0x5eed0001};
+  DeviceSyncOptions o = options();
+  o.backupState = backupState;
+  o.backupFiles = backupFiles;
+  o.backupContext = &src;
+  const uint64_t now = backupState(&src);
+
+  // The desktop holds this state already: one line, nothing made, and no
+  // answer waited for.
+  SyncMarks marks(&f);
+  MemorySyncLink link;
+  link.input = quietDesktopWithBackup(now, "");
+  DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(r.ok && std::string(r.backup) == "unchanged" && src.made == 0 && r.desktopBackup == now);
+  CHECK(link.output.size() > 0 &&
+        link.output.substr(link.output.size() - 40) == "backup unchanged state=" + hex16(now) + "\n");
+
+  // Another state: every file, snapshot.txt last, then the desktop's word.
+  link = MemorySyncLink();
+  link.input = quietDesktopWithBackup(1, "backup saved state=" + hex16(now) + "\n");
+  r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(r.ok && std::string(r.backup) == "saved" && src.made == 1 && r.backupFiles == 4 && r.backupState == now);
+  const size_t at = link.output.find("backup state=" + hex16(now) + " files=4\n");
+  CHECK(at != std::string::npos);
+  const std::string sent = link.output.substr(at);
+  CHECK(sent.find("file name=memos.txt bytes=") != std::string::npos);
+  CHECK(sent.find("file name=settings.txt bytes=14\npxos settings\n\n") != std::string::npos);
+  CHECK(sent.find("file name=categories.txt bytes=") != std::string::npos);
+  const size_t manifest = sent.find("file name=snapshot.txt bytes=");
+  CHECK(manifest != std::string::npos && sent.find("pxos snapshot 0\n", manifest) != std::string::npos);
+  CHECK(sent.find("state: " + hex16(now) + "\n") != std::string::npos);
+  CHECK(sent.substr(sent.size() - 4) == "end\n");
+  uint32_t bytes = 0;
+  for (const char* name : {"memos.txt", "settings.txt", "categories.txt", "snapshot.txt"}) {
+    const size_t p = sent.find(std::string("file name=") + name + " bytes=");
+    bytes += static_cast<uint32_t>(std::stoul(sent.substr(sent.find("bytes=", p) + 6)));
+  }
+  CHECK(r.backupBytes == bytes);
+
+  // The desktop refuses it, closes, or says something else: the memos are
+  // settled all the same.
+  for (const auto& [after, want] : std::vector<std::pair<std::string, std::string>>{
+           {"error reason=backup\n", "refused"},
+           {"", "closed"},
+           {"backup saved state=0000000000000001\n", "bad_reply"}}) {
+    link = MemorySyncLink();
+    link.input = quietDesktopWithBackup(1, after);
+    r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+    CHECK(r.ok && r.backup == want);
+  }
+
+  // Cut after step 6: the first line and the first file, then nothing.
+  link = MemorySyncLink();
+  link.input = quietDesktopWithBackup(1, "");
+  DeviceSyncOptions cut = o;
+  cut.cutAfter = 6;
+  r = runDeviceSync(c, 0x5eed0001, marks, link, cut);
+  CHECK(r.ok && std::string(r.backup) == "cut" && r.backupFiles == 1);
+  CHECK(link.output.find("file name=settings.txt") == std::string::npos);
+  CHECK(link.output.find("\nend\n", link.output.find("backup state=")) == std::string::npos);
+
+  // No backup to give: "backup none".
+  link = MemorySyncLink();
+  link.input = quietDesktopWithBackup(0, "");
+  r = runDeviceSync(c, 0x5eed0001, marks, link, options());
+  CHECK(r.ok && std::string(r.backup) == "none" && link.output.substr(link.output.size() - 12) == "backup none\n");
+
+  // A hello answer without backup= is not a version-4 desktop's.
+  link = MemorySyncLink();
+  link.input = "pxos-sync 4 desktop=0d0d0d0d since=0\n";
+  r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(!r.ok && r.step == 1 && std::string(r.reason) == "bad_reply");
+
+  // A change of the settings alone, or of the categories, is a new state.
+  BackupSource other = src;
+  other.settings = "pxos settings\nauto-sleep: 5 minutes\n";
+  CHECK(backupState(&other) != now);
+  other = src;
+  other.categories = "pxos categories\nmemos 1 Home\n";
+  CHECK(backupState(&other) != now);
+}
+
 // --- The session's edges ------------------------------------------------------------
 
 // A desktop reply as text: the hello answer, no writes, and the ack.
 std::string quietDesktop(uint32_t since, uint32_t through) {
-  return "pxos-sync 3 desktop=0d0d0d0d since=" + std::to_string(since) + "\nwrites count=0\nend\nack through=" +
+  return "pxos-sync 4 desktop=0d0d0d0d since=" + std::to_string(since) +
+         " backup=0000000000000000\nwrites count=0\nend\nack through=" +
          std::to_string(through) + "\n";
 }
 
@@ -343,7 +484,7 @@ void test_session_edges() {
   }
   // The desktop closing early, or answering with an error.
   link = MemorySyncLink();
-  link.input = "pxos-sync 3 desktop=0d0d0d0d since=2\n";
+  link.input = "pxos-sync 4 desktop=0d0d0d0d since=2 backup=0000000000000000\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(!r.ok && r.step == 3 && std::string(r.reason) == "closed");
   link = MemorySyncLink();
@@ -365,7 +506,7 @@ void test_session_edges() {
     return std::string(h);
   }() + "\n\n" + std::string(5000, 'x');
   link = MemorySyncLink();
-  link.input = "pxos-sync 3 desktop=0d0d0d0d since=2\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
+  link.input = "pxos-sync 4 desktop=0d0d0d0d since=2 backup=0000000000000000\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
                "\n" + bad + "\nwrite bytes=" + std::to_string(big.size()) + "\n" + big + "\nend\nack through=3\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(r.ok && r.refused == 2 && r.applied == 0);
@@ -383,15 +524,15 @@ void test_versions() {
   c.load();
   put(c, 0, "a");
   SyncMarks marks(&f);
-  for (const char* reply : {"error reason=version sync=4\n", "pxos-sync 2 desktop=0d0d0d0d since=0\n",
-                            "pxos-sync 4 desktop=0d0d0d0d since=0\n", ""}) {
+  for (const char* reply : {"error reason=version sync=5\n", "pxos-sync 3 desktop=0d0d0d0d since=0\n",
+                            "pxos-sync 5 desktop=0d0d0d0d since=0\n", ""}) {
     MemorySyncLink link;
     link.input = reply;
     const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, options());
     CHECK(!r.ok && r.step == 1);
-    CHECK(link.output == "pxos-sync 3 hello store=5eed0001 app=memos firmware=-\n");
+    CHECK(link.output == "pxos-sync 4 hello store=5eed0001 app=memos firmware=-\n");
     if (*reply) {
-      CHECK(std::string(r.reason) == "version" && (r.desktopVersion == 4 || r.desktopVersion == 2));
+      CHECK(std::string(r.reason) == "version" && (r.desktopVersion == 5 || r.desktopVersion == 3));
     } else {
       CHECK(std::string(r.reason) == "closed");
     }
@@ -410,6 +551,7 @@ int main() {
   test_session_files();
   test_session_edges();
   test_versions();
+  test_backup();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
