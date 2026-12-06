@@ -443,7 +443,7 @@ class App {
     // picker's), and the style or display digits.
     FontFamily, FontStyle,
     WifiOn,  // Preferences > Wi-Fi's switch
-    BlackBorder,  // Preferences > Display's
+    BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display };
@@ -613,10 +613,10 @@ class App {
   // line or the cursor's line in view, the keyboard open. A menu or popup
   // closes; a dialog stays, centered again. One full refresh.
   Refresh turnTo(ui::Orientation o, const char* why);
-  // Preferences > Display > Black border: the area inside the border or
-  // the whole of it, each list keeping its first item. One full refresh.
-  Refresh setBlackBorder(bool on, const char* why);
-  // What turnTo() and setBlackBorder() keep on screen while the area
+  // Preferences > Display: the black border's widths, the area laid out
+  // inside them, each list keeping its first item. One full refresh.
+  Refresh setBorder(const Border& b, const char* why);
+  // What turnTo() and setBorder() keep on screen while the area
   // changes size: each list's first item, a memo's first line.
   struct Places {
     int firstApp, firstMemo, firstSnapshot, firstText, firstIndexLine, firstTaskRow;
@@ -641,10 +641,10 @@ class App {
   Rect stripKeysRect() const;
   // Upright the keyboard is drawn at its own place: its rule at kbRuleY().
   int kbShiftY() const { return area().h - chrome::kBarY; }
-  // and centered across the area: inside the black border, 8 px of its
-  // edge keys' blank sides go under the border (a tap there still reaches
-  // them, tapAny()).
-  int kbShiftX() const { return kbBelow() ? (area().w - kScreenW) / 2 : 0; }
+  // and across: it keeps its place on the screen, and inside the black
+  // border its edge keys' blank sides go under the border (a tap there
+  // still reaches them, tapAny()).
+  int kbShiftX() const { return kbBelow() ? -wholeAreaRect().x : 0; }
   int kbRuleY() const { return keyboard::kRuleY + kbShiftY(); }
   // Where a screen's content ends: the keyboard's rule, or the area's bottom.
   int contentBottom() const { return kbBelow() ? kbRuleY() : area().h; }
@@ -673,8 +673,8 @@ class App {
   // centered in the area, as the design draws the alert.
   Point dialogShift(const Rect& r) const;
   // Upright, with the keyboard closed, where a dialog placed in the area
-  // stands: Set Time's foot, 8 px above the area's bottom (712 without the
-  // black border).
+  // stands: Set Time's foot, 8 px above the area's bottom (712 on the
+  // screen, the bar's side of the area having no border).
   int dialogFoot() const { return area().h - 8; }
   // An alert drawn at Classic's `c` (kConfirm, kAlert, kQuestion), laid
   // out for the screen's line, its buttons `below` above its foot

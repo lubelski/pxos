@@ -197,14 +197,22 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `kLauncherPrefs` spec, opened by name from its Options menu.
 - Screens lay out in the app area (`App::area()`, `App::areaRect()`), which
   the black border (Preferences > Display, [docs/display.md](docs/display.md))
-  makes 8 px smaller on each side away from the bar: lay out for
+  makes smaller on each side away from the bar, by that edge's width (0,
+  4, 8 or 12 px, `Settings::border`); the edges are the device's, so turned
+  `chrome::heldBorder()` says which width is on which side. Lay out for
   `area()`, not `kScreenW` or `chrome::kBarY`, and place an upright dialog's
   foot at `App::dialogFoot()`. A test that taps by place gets it from the
   App (`tapPoint()`, `screenPoint()`), which counts the border; the border
-  tests are in `test/host/test_ui_border.h`. To see whether anything is
-  drawn under the border, run the renders with the border on by default
-  and with `drawScreen()`'s clip to the area lifted, and look for dark
-  pixels in the outer 8 px.
+  tests are in `test/host/test_ui_border.h` (`withBorder()` is 8 px on
+  every edge, `withBorder(Border{{top, bottom, left, right}})` any other).
+  To see whether anything is drawn under the border, copy the tree
+  elsewhere (`git archive HEAD | tar -x -C <dir>`), make
+  `Settings::defaults()` 12 px on every edge, lift `drawScreen()`'s clip to
+  the area and skip drawing the border, run `./scripts/host_test.sh
+  --renders`, and look for dark pixels in the outer 12 px away from the bar;
+  renders a test gives its own border show its width, not 12. Settings
+  format changes show in `test_settings_format`'s byte offsets, which
+  count back from the end.
 - Adding a Preferences panel moves the index's names, and so the
   simulator's taps on them (`sim/scenarios/*.txt`, `TAP` before each
   `prefs panel=... from=index`) and the tests' Panel menu taps
@@ -394,8 +402,8 @@ read, never written), with a low-battery alert at 10% and a sleep at 3%
 ([docs/power.md](docs/power.md)). The frontlight has a Preferences >
 Light panel, a Light action for any control, and a 2 s hold of the power
 button that turns it on or off ([docs/light.md](docs/light.md)).
-Preferences > Display can draw an 8 px black border around the screen,
-the interface laid out inside it ([docs/display.md](docs/display.md)). They
+Preferences > Display can draw a black border along each of the screen's
+edges, Off, 4, 8 or 12 px each, the interface laid out inside it ([docs/display.md](docs/display.md)). They
 run in the simulator and the host tests and build as firmware; they have
 not run on the device.
 

@@ -27,7 +27,7 @@
 200:TAP:110,660
 0:WAIT:^ui: set_time 10:41 pm
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=9 
-0:WAIT:^ui: settings saved bytes=41 ok=1
+0:WAIT:^ui: settings saved bytes=44 ok=1
 # Auto-sleep: the popup opens with 2 minutes over the row, pick 5 minutes.
 700:TAP:320,272
 0:WAIT:^ui: popup open kind=auto_sleep
@@ -36,7 +36,7 @@
 200:TAP:320,347
 0:WAIT:^ui: popup choose="5 minutes"
 0:WAIT:^ui: shown .*overlay=none refresh=fast n=11 
-0:WAIT:^ui: settings saved bytes=41 ok=1
+0:WAIT:^ui: settings saved bytes=44 ok=1
 0:SHOT:prefs-general-edited.png
 # Done goes back to the index, which opens the Buttons panel.
 700:TAP:81,676
@@ -54,7 +54,7 @@
 0:SHOT:button-popup-side.png
 200:TAP:320,40
 0:WAIT:^ui: popup choose="Home"
-0:WAIT:^ui: settings saved bytes=41 ok=1
+0:WAIT:^ui: settings saved bytes=44 ok=1
 # The Left key now goes to the launcher, leaving Preferences: a full refresh.
 700:KEY:LEFT
 0:WAIT:^ui: key left action="Home"

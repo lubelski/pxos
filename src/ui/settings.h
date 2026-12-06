@@ -127,6 +127,34 @@ constexpr uint8_t kDefaultLightStep = 2;  // the middle of each
 const char* lightBrightnessName(int step);  // "1" to "5"
 const char* lightWarmthName(int step);      // "Coolest", "Cool", "Neutral", "Warm", "Warmest"
 
+// Preferences > Display: a black border along each of the panel's four
+// edges, each Off, 4, 8 or 12 px wide. The edges are the device's own,
+// named as it is held upright, since the bezel that covers them is
+// physical: when the screen turns, each edge keeps its width
+// (docs/display.md). The values are stored, so the order stays.
+enum class Edge : uint8_t { Top, Bottom, Left, Right };
+constexpr int kEdgeCount = 4;
+constexpr int kBorderChoiceCount = 4;
+constexpr uint8_t kBorderWidths[kBorderChoiceCount] = {0, 4, 8, 12};
+// The Display panel's choices and the settings text's values.
+constexpr const char* kBorderWidthNames[kBorderChoiceCount] = {"Off", "4 px", "8 px", "12 px"};
+// The choice that is `px` wide, or -1 for a width not offered.
+constexpr int borderChoice(int px) {
+  for (int k = 0; k < kBorderChoiceCount; ++k)
+    if (kBorderWidths[k] == px) return k;
+  return -1;
+}
+struct Border {
+  uint8_t px[kEdgeCount];  // by Edge, each one of kBorderWidths
+  constexpr int width(Edge e) const { return px[static_cast<int>(e)]; }
+  constexpr bool any() const { return px[0] || px[1] || px[2] || px[3]; }
+  constexpr bool operator==(const Border& o) const {
+    return px[0] == o.px[0] && px[1] == o.px[1] && px[2] == o.px[2] && px[3] == o.px[3];
+  }
+  // Every edge `w` wide: the one width format 9's single switch gave.
+  static constexpr Border all(uint8_t w) { return {{w, w, w, w}}; }
+};
+
 struct Settings {
   int64_t clockSeconds;     // the clock when it was last set (see clock.h)
   uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
@@ -147,10 +175,10 @@ struct Settings {
   uint8_t lightWarmth;
   // Preferences > Text > Default font. Classic by default.
   FontFamily fontFamily;
-  // Preferences > Display > Black border: a black frame around the whole
-  // screen, the interface laid out inside it (chrome::kBorderW). Off by
-  // default.
-  bool blackBorder;
+  // Preferences > Display: the black border's width at each of the
+  // panel's edges, the interface laid out inside it (chrome.h). Off on
+  // every edge by default.
+  Border border;
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
@@ -190,6 +218,10 @@ bool hasHome(const ButtonAction buttons[kControlCount], int barSlots);
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 10 puts four bytes in place of version 9's last: the black
+// border's width in pixels at the top, bottom, left and right edges (0, 4,
+// 8 or 12). A version 9 record with the border on loads 8 px on every
+// edge, the frame it drew; off loads off.
 // Version 9 adds one byte at the end: the black border on (1) or off (0).
 // Older records load with it off.
 // Version 8 adds one byte at the end: the system font, now the default
@@ -232,7 +264,8 @@ constexpr size_t kSettingsBytesV5 = 4 + 1 + 8 + 1 + kControlCount + kLabelStyleB
 constexpr size_t kSettingsBytesV6 = kSettingsBytesV5 + 2;
 constexpr size_t kSettingsBytesV7 = kSettingsBytesV6 + 3;
 constexpr size_t kSettingsBytesV8 = kSettingsBytesV7 + 1;
-constexpr size_t kSettingsBytes = kSettingsBytesV8 + 1;
+constexpr size_t kSettingsBytesV9 = kSettingsBytesV8 + 1;
+constexpr size_t kSettingsBytes = kSettingsBytesV8 + kEdgeCount;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
@@ -255,7 +288,9 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //   light: Off
 //   light-brightness: 3
 //   light-warmth: Neutral
-//   black-border: Off
+//   black-border-top: Off  (then -bottom, -left, -right: Off, 4 px, 8 px,
+//                           12 px; a "black-border: On" from before them
+//                           reads as 8 px on every edge, Off as off)
 // The clock is left out: a restore does not set it back.
 // Each app's own preferences follow, one "<app>-<key>: <choice>" line each
 // (app_prefs.h, appPrefsText).

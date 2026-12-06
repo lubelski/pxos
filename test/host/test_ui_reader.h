@@ -361,7 +361,7 @@ void test_reader_empty_and_broken() {
 }
 
 void test_reader_black_border() {
-  // Preferences > Display > Black border: the page is laid out inside the
+  // Preferences > Display, an 8 px black border: the page is laid out inside the
   // frame, which stays black, and taps go where the page is drawn.
   ReaderCard rc;
   rc.add("lamp-keeper.epub", epub_builder::makeEpub(keeperBook()));
@@ -369,7 +369,7 @@ void test_reader_black_border() {
   r.app.setBooks(&rc.books);
   openReaderApp(r);
   CHECK(r.at("screen=reader:library"));
-  r.tap(200, readerRowY(0) + chrome::kBorderW);
+  r.tap(200, readerRowY(0) + 8);
   CHECK(r.at("screen=reader:page page=1/"));
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
   CHECK(r.at("screen=reader:page page=2/"));
@@ -383,7 +383,7 @@ void test_reader_black_border() {
     Rig t(withBorder(heldAs(Orientation::RightEdgeUp)));
     t.app.setBooks(&rc.books);
     t.app.setAppPrefs(r.app.appPrefs());
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 5 * 115 + 57 + chrome::kBorderW, 56 + 60 + chrome::kBorderW);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 5 * 115 + 57 + 8, 56 + 60 + 8);
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=reader:page"));
