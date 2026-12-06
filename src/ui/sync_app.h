@@ -46,6 +46,15 @@ const char* syncOutcomeShort(SyncOutcome o);
 // Whether the way to Preferences > Wi-Fi goes with it.
 bool syncOutcomeNeedsWifi(SyncOutcome o);
 
+// A backup a Mac offers to restore onto this device (docs/sync.md, step 7).
+struct SyncOffer {
+  uint64_t state = 0;     // 0: none
+  uint32_t store = 0;     // the store it came from
+  std::string taken;      // the device's clock when it was made ("2026-12-05T10:29:51"), or ""
+  bool settings = false;  // it holds the settings
+  int memos = -1, tasks = -1, events = -1;  // -1: none of that app in it
+};
+
 // What main.cpp reports at the end of a session.
 struct SyncEnd {
   SyncOutcome outcome = SyncOutcome::None;
@@ -54,6 +63,16 @@ struct SyncEnd {
   std::string mac;             // the Mac's
   std::string joinReason;      // net::JoinReport::reason, for JoinFailed
   int macs = 0;                // Choose: how many answered
+  // A restore (step 7): "none", "offered" (`offer` holds it, for the person
+  // to confirm), "applied", "refused" (`restoreFailed` says why: "battery",
+  // "newer", "read", "state", "busy"), "no_backup", "gone", "withdrawn",
+  // or how the link ended ("closed", "link", "bad_reply", "stopped").
+  std::string restore = "none";
+  std::string restoreFailed;
+  int restoreChanged = 0, restoreAdded = 0, restoreRemoved = 0;
+  bool restoreSettings = false;
+  SyncOffer offer;
+  uint32_t store = 0;  // this device's store id, to tell an offer from another store
 };
 
 // The sentence under the button for an end: "No Mac found on Placeholder

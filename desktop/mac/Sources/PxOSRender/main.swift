@@ -174,6 +174,14 @@ for dark in [true, false] {
     backups.selection = backups.backups.first?.id
     try await render("desktop-backups", DesktopWindow(model: MemosModel(store: backupStore), backups: backups, section: .backups,
                                                       watchesStore: false, drawsSidebarSelection: true), size: windowSize, dark: dark)
+    // One chosen to restore onto the device, waiting for its next sync.
+    let chosen = backups.backups[1]
+    try backupStore.requestRestore(chosen)
+    let restoring = BackupsModel(store: backupStore)
+    restoring.selection = chosen.id
+    try await render("desktop-backups-restore-chosen", DesktopWindow(model: MemosModel(store: backupStore), backups: restoring,
+                                                                     section: .backups, watchesStore: false,
+                                                                     drawsSidebarSelection: true), size: windowSize, dark: dark)
     let noBackups = try sampleStore("no-backups-\(suffix)")
     try await render("desktop-backups-none", DesktopWindow(model: MemosModel(store: noBackups), section: .backups,
                                                            watchesStore: false, drawsSidebarSelection: true), size: windowSize, dark: dark)

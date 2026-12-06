@@ -1101,8 +1101,53 @@ store::SnapshotFiles syncBackupFiles(void*) {
   return backups.snapshotFiles(storeId, now, true);
 }
 
+// A restore from the Mac (step 7, docs/sync.md): the settings too or not, as
+// the person chose, and what it took. Nothing is applied with the battery
+// low (under kRestoreMinBattery and not charging), nor unless every file
+// checks (Backups::restoreFrom).
+constexpr int kRestoreMinBattery = 20;
+bool syncRestoreSettings = false;
+uint32_t syncRestoreMs = 0;
+bool syncRestoreApply(void*, const std::vector<std::pair<std::string, store::Text>>& files, uint64_t state,
+                      store::SyncRestoreCounts& counts) {
+  const uint32_t t0 = millis();
+  if (app->batteryPercent() >= 0 && app->batteryPercent() < kRestoreMinBattery && !app->batteryCharging()) {
+    counts.failed = "battery";
+    syncRestoreMs = millis() - t0;
+    return false;
+  }
+  const store::Backups::Outcome o = backups.restoreFrom(files, state, syncRestoreSettings);
+  if (!o.ok) {
+    counts.failed = o.failed;
+    syncRestoreMs = millis() - t0;
+    return false;
+  }
+  counts.changed = o.changed;
+  counts.added = o.added;
+  counts.removed = o.removed;
+  counts.unchanged = o.unchanged;
+  if (syncRestoreSettings && !o.settingsText.empty()) {
+    ui::Refresh r = ui::Refresh::None;
+    counts.settings = app->applyRestoredSettings(o.settingsText, "sync restore", r);
+  }
+  syncRestoreMs = millis() - t0;
+  return true;
+}
+
+// What a sync's restore did, for the log: `ui: sync restore`.
+void logSyncRestore(const store::DeviceSyncReport& r) {
+  if (std::strcmp(r.restore, "none") == 0) return;
+  serial_log::print("ui: sync restore result=%s state=%016llx store=%08lx failed=%s changed=%d added=%d removed=%d "
+                    "unchanged=%d settings=%d bytes=%lu ms=%lu\n",
+                    r.restore, static_cast<unsigned long long>(r.offer.state ? r.offer.state : 0),
+                    static_cast<unsigned long>(r.offer.store), r.restored.failed, r.restored.changed,
+                    r.restored.added, r.restored.removed, r.restored.unchanged, r.restored.settings ? 1 : 0,
+                    static_cast<unsigned long>(r.restoreBytes), static_cast<unsigned long>(syncRestoreMs));
+}
+
 store::DeviceSyncOptions memosSyncOptions() {
   store::DeviceSyncOptions o;
+  o.restoreApply = syncRestoreApply;
   o.backupState = syncBackupState;
   o.backupFiles = syncBackupFiles;
   o.app = "memos";
@@ -1257,9 +1302,16 @@ void syncCommand(std::string_view rest) {
   const size_t sp = rest.find(' ');
   const std::string address(rest.substr(0, sp));
   store::DeviceSyncOptions o = memosSyncOptions();
+  syncRestoreSettings = false;
+  syncRestoreMs = 0;
   if (sp != std::string_view::npos) {
+    // "cut=N", "restore" (whatever the Mac offers), "restore=settings".
+    const std::string opts(rest.substr(sp + 1));
     int cut = 0;
-    if (std::sscanf(std::string(rest.substr(sp + 1)).c_str(), "cut=%d", &cut) == 1) o.cutAfter = cut;
+    const size_t c = opts.find("cut=");
+    if (c != std::string::npos && std::sscanf(opts.c_str() + c, "cut=%d", &cut) == 1) o.cutAfter = cut;
+    if (opts.find("restore") != std::string::npos) o.restoreWant = store::kSyncRestoreAny;
+    if (opts.find("restore=settings") != std::string::npos) syncRestoreSettings = true;
   }
   serial_log::print("ui: sync start address=%s app=memos cut=%d\n", address.c_str(), o.cutAfter);
   const uint32_t storeId = storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0;
@@ -1297,6 +1349,7 @@ void syncCommand(std::string_view rest) {
   }
   const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
   logSyncReport(r, storeId, joinMs, connectMs, sessionMs, offMs, millis() - t0);
+  logSyncRestore(r);
   const ui::Refresh redraw = app->afterSync();
   if (redraw != ui::Refresh::None && !app->hasPendingStep()) drawFrame(redraw, refreshing());
 }
@@ -1367,6 +1420,10 @@ bool syncOnStep(void* context, int step, const store::DeviceSyncReport& soFar) {
       syncShowStep("Receiving changes…",
                    sent == 0 ? "Nothing to send" : "Sent " + std::to_string(sent) + (sent == 1 ? " memo" : " memos"));
       break;
+    case 7:
+      // Only when the Mac offers a restore; shown when one was confirmed.
+      if (context) syncShowStep("Restoring…", "Finished");
+      break;
     case 4:
       syncShowStep("Finishing…", soFar.applied == 0
                                      ? "Nothing received"
@@ -1417,6 +1474,11 @@ void syncAppSession(const std::string& chosen) {
     return finish();
   }
   std::string kept = chosen.empty() ? nvsText(kNvsSyncMac, kSyncMacMax) : chosen;
+  // A restore the person confirmed in Sync's question: asked for in this
+  // session, after the memos and the backup.
+  syncRestoreSettings = false;
+  syncRestoreMs = 0;
+  const uint64_t restoreWant = app->takeSyncRestore(syncRestoreSettings);
   app->beforeSync();
   if (app->syncBegan(millis()) != ui::Refresh::None) show(ui::Refresh::Fast);
   net::setWaitHook(syncWaitHook);
@@ -1476,6 +1538,9 @@ void syncAppSession(const std::string& chosen) {
   } else {
     store::DeviceSyncOptions o = memosSyncOptions();
     o.onStep = syncOnStep;
+    o.restoreWant = restoreWant;
+    // syncOnStep's context: non-null when a restore was confirmed.
+    o.stepContext = restoreWant ? &syncRestoreSettings : nullptr;
     syncStepContext = "Connected";
     const uint32_t t2 = millis();
     std::string code;
@@ -1521,8 +1586,26 @@ void syncAppSession(const std::string& chosen) {
     end.sent = r.records + r.deletions;
     end.received = r.applied;
   }
+  // The restore: offered for the person to confirm, or how the one they
+  // confirmed went.
+  end.store = storeId;
+  end.restore = r.restore;
+  if (restoreWant && end.restore == "none") end.restore = "not_reached";
+  end.restoreFailed = r.restored.failed;
+  end.restoreChanged = r.restored.changed;
+  end.restoreAdded = r.restored.added;
+  end.restoreRemoved = r.restored.removed;
+  end.restoreSettings = r.restored.settings;
+  end.offer.state = r.offer.state;
+  end.offer.store = r.offer.store;
+  end.offer.taken = r.offer.taken;
+  end.offer.settings = r.offer.settings;
+  end.offer.memos = r.offer.memos;
+  end.offer.tasks = r.offer.tasks;
+  end.offer.events = r.offer.events;
   const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
   logSyncReport(r, storeId, joinMs, connectMs, sessionMs, offMs, millis() - t0);
+  logSyncRestore(r);
   const ui::Refresh redraw = app->afterSync();
   (void)redraw;  // Sync is on screen: its end redraws it
   finish();

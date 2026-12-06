@@ -15,7 +15,9 @@ the Mac; every session after is authenticated both ways and encrypted
 ([Pairing and sealed sessions](#pairing-and-sealed-sessions)). Tasks are
 not synced. Since sync version 4 every sync also carries a backup of the
 whole device to the Mac when anything on it changed, and the Mac keeps
-dated versions of it ([The backup](#the-backup)).
+dated versions of it ([The backup](#the-backup)); since version 5 one of
+them chosen on the Mac can be restored onto the device ([Restore from the
+Mac](#restore-from-the-mac)).
 
 This page describes the protocol and the formats as built, so a third
 implementation can be written from it.
@@ -125,10 +127,10 @@ place of a message and close. Records are at most 64 KB.
 1. **Which store, and which version.** The device sends
 
    ```
-   pxos-sync 4 hello store=5eed0001 app=memos firmware=b58_0dde9f2
+   pxos-sync 5 hello store=5eed0001 app=memos firmware=b58_0dde9f2
    ```
 
-   `4` is the sync version ([Versions](#versions)), `store` the device's
+   `5` is the sync version ([Versions](#versions)), `store` the device's
    store id (`/store/store.txt`,
    [storage.md](storage.md#whose-card-it-is-storetxt)), `firmware` its
    build with spaces as `_`, for display only. The desktop keeps what the
@@ -137,15 +139,16 @@ place of a message and close. Records are at most 64 KB.
    with that store (0 when it has no agreed state for it), its library's
    version, for display only, and the state of the newest backup of the
    whole device it keeps for that store (16 hex digits, 0 for none; step
-   6):
+   6), and the state of the backup a person chose to restore onto the
+   device (0 for none; step 7):
 
    ```
-   pxos-sync 4 desktop=0d0d0d0d since=4 library=0.4.0 backup=0000000000000000
+   pxos-sync 5 desktop=0d0d0d0d since=4 library=0.5.0 backup=0000000000000000 restore=0000000000000000
    ```
 
    Inside a sealed session the store must be the one the cleartext hello
    named, else `error reason=bad_hello`. If the versions do not match, it
-   answers `error reason=version sync=4` (its own version) and closes; the device, given a version that is not its own in
+   answers `error reason=version sync=5` (its own version) and closes; the device, given a version that is not its own in
    either line, stops too. Nothing has changed on either side.
 
 2. **The device's changes.** The device takes the lower of its own mark for
@@ -259,7 +262,40 @@ place of a message and close. Records are at most 64 KB.
 
    The desktop checks every file and keeps the backup, then answers
    `backup saved state=<hash>`; or keeps nothing and answers `error
-   reason=backup`. A device with nothing to send says `backup none`.
+   reason=backup`, and the session goes on. A device with nothing to
+   send says `backup none`.
+
+7. **A restore,** since version 5, only when step 1's answer named one
+   (`restore=` not 0). The device asks what it is, unless the person
+   confirmed that very backup on the device and step 6 left the Mac
+   holding the device as it is (`saved` or `unchanged`):
+
+   ```
+   restore describe
+   restore offer state=00000000000abcde store=5eed0001 received=1796495400 settings=yes memos=14 tasks=3 events=2 taken=2026-12-05T10:29:51
+   ```
+
+   `store` is the store the backup came from (another when the device was
+   erased since), `received` when the Mac got it (its clock), `taken` the
+   device's clock then (`-` for none), and a count for each app it holds.
+   The device asks the person ([sync-app.md](sync-app.md#restore-from-the-mac))
+   and changes nothing. Once they confirm, the next session asks for it:
+
+   ```
+   restore want state=00000000000abcde
+   restore state=00000000000abcde files=6
+   file name=categories.txt bytes=54
+   <the file's bytes>
+   ...
+   file name=snapshot.txt bytes=141
+   <the file's bytes>
+   end
+   restore applied changed=1 added=2 removed=1 unchanged=10 settings=no
+   ```
+
+   or `restore refused reason=<word>` (`battery`, `newer`, `read`,
+   `state`, `busy`). The Mac forgets the choice only on `applied`. A
+   backup no longer there is answered `error reason=restore_gone`.
 
 `sync-tests/formats/session-device.txt` and `session-desktop.txt` are one
 whole session's bytes, each side's, a backup included. The firmware's host test runs the
@@ -312,6 +348,46 @@ which live in NVS.
   store's size in card text: about 4 KB for a dozen memos and a few
   tasks, about 250 KB at 500 memos of 300 bytes. It goes in Noise frames
   of at most 4 KB. No time on the device has been measured.
+
+## Restore from the Mac
+
+A person picks a backup in PxOS Desktop's Backups and **Restore to
+Device…**; the Mac keeps the choice in `restore.txt` (`pxos restore`,
+`store:`, `folder:`, `state:`, `asked:`) until the device applies it or the
+person cancels it. It goes to the paired device, whatever its store id: a
+sealed session runs only with the paired device, and an erased device has
+a new store id.
+
+1. **The next sync offers it** (step 7, `restore describe`). The device
+   changes nothing and asks the person, at the end of that sync, whether to
+   restore it ([sync-app.md](sync-app.md#restore-from-the-mac)). Cancel
+   leaves it chosen on the Mac, so the next sync asks again.
+2. **Restore starts a sync** that asks for it (`restore want`). Before
+   step 7 that sync has run the memos and step 6, so the Mac holds a backup
+   of the device as it is just before the restore: that backup is what
+   makes the restore undoable, and restoring it undoes it. If step 6 did
+   not leave it so (the Mac refused or lost the backup), the device does
+   not ask for the files (`no_backup`).
+3. **The device reads every file whole, then checks** before anything
+   changes (`Backups::restoreFrom`): `snapshot.txt` of a format this
+   firmware reads (`format:`, [storage.md](storage.md#snapshots); a newer
+   one is refused whole), each app's file whole with the count it gives,
+   every record against its hash, and the whole hashing to the state the
+   Mac offered. With the battery under 20% and not charging it applies
+   nothing (`battery`).
+4. **It applies as Restore snapshot does:** the categories, then each
+   app's records in one write each, put back as new revisions, those not
+   in it removed, apps it holds no file for left alone. The settings only
+   with the box ticked, as "Restore settings too" applies them; older
+   words read as they always have. The clock is not touched.
+5. **The sync after** carries the restored memos to the Mac as the
+   device's changes, as any edit on the device.
+
+On an erased device the memos the Mac keeps come over first in the same
+sync, with their ids, so the restore puts back the same records and makes
+no second copy; tasks and events come back only through the restore. The
+device logs `ui: sync restore result=<word> state= store= failed= changed=
+added= removed= unchanged= settings= bytes= ms=`.
 
 ## What the desktop decides
 
@@ -549,7 +625,8 @@ session frame that does not authenticate for tampering.
 ## Versions
 
 **The sync version** is one number, what the two sides must share to sync:
-4 since a sync carries a backup of the whole device (step 6), 3 since
+5 since a backup can be restored from the Mac (step 7), 4 since a sync
+carries a backup of the whole device (step 6), 3 since
 devices pair and sessions are sealed, 2 since memos carry their
 category by name and the names sync, 1 for the first probe. Each side says
 it first in every session (the device in its hello, the desktop in its
@@ -557,8 +634,13 @@ answer, or in its `error reason=version`), and a session between two
 versions stops there: nothing is sent, applied, saved or acknowledged on
 either side. The side with the smaller number needs updating. Both sides
 log it: the device's `ui: sync failed step=1 reason=version ...
-desktop_sync=<n> sync=4`, the desktop's "the device's sync version is 3,
-this desktop's 4: the device needs updating".
+desktop_sync=<n> sync=5`, the desktop's "the device's sync version is 4,
+this desktop's 5: the device needs updating".
+
+**With a version-4 build:** as with version 3 below: a version-4 device
+and a version-5 Mac, either way round, stop at the hello, say which side
+is newer, and keep the pairing. The folder format stays 2: `restore.txt`
+is a new file, which a version-4 desktop does not read.
 
 **With a version-3 build:** the version check is unchanged, so a
 version-3 device meeting a version-4 Mac is answered `error reason=version
@@ -1045,7 +1127,10 @@ as pairs: kept one way, the other, both, and ending by themselves
 line when nothing changed, sent again after a change on either side
 (`backup-sent-and-unchanged.txt`), cut off by either side with the
 previous one kept (`backup-cut-off.txt`), and kept apart per store
-(`store-id-changed.txt`). `desktop/pxos-desktop-sync/tests/whole_device_backups.rs`
+(`store-id-changed.txt`); and a restore: offered, cut off mid-transfer,
+refused with the battery low, applied, and carried to the Mac after
+(`restore-from-the-mac.txt`), and onto an erased device with the settings
+(`restore-onto-an-erased-device.txt`). `desktop/pxos-desktop-sync/tests/whole_device_backups.rs`
 refuses damaged backups (a body against its hash, a wrong state, a file
 not named, another store's manifest) and keeps nothing of them, and
 `backups.rs`'s unit tests the retention rule and the folder names. Two processes on one folder are tested in
@@ -1106,9 +1191,10 @@ runs one version of each.
   is not fails the session.
 - No timing on the device has been measured, pairing's, the handshake's
   and a backup's included.
-- **Backups** cannot be restored from the Mac in this build; that is the
-  next step. A backup whose save fails on the Mac (a full disk) keeps
-  nothing, and the next sync sends it again.
+- A backup whose save fails on the Mac (a full disk) keeps nothing, and
+  the next sync sends it again. A restore has not run on the device: its
+  time, and its memory for a large store (every file is held at once while
+  it is checked, in PSRAM), are unmeasured.
 - **What someone on the network can and cannot do now.** They can see
   that a device and a Mac sync, when, and roughly how much; the cleartext
   hello (the device's store id, its firmware build, the pairing's id) and

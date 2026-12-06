@@ -6119,6 +6119,79 @@ void test_sync_app() {
   r.app.syncEnded(e, r.t);
   CHECK(logged("ui: sync app end outcome=device_crypto "));
   renderBoth(r.app, r.t, "sync-device-crypto");
+  // A restore the Mac offers (docs/sync.md, step 7): asked here, at the end
+  // of the sync that found it. The settings box is off for this store's
+  // backup, ticked for another store's (an erased device).
+  e = {};
+  e.outcome = SyncOutcome::Done;
+  e.mac = "Placeholder Mac";
+  e.store = 0x5eed0001;
+  e.restore = "offered";
+  e.offer.state = 0x00000000000abcdeull;
+  e.offer.store = 0x5eed0001;
+  e.offer.taken = "2026-12-05T10:29:51";
+  e.offer.settings = true;
+  e.offer.memos = 14;
+  e.offer.tasks = 3;
+  e.offer.events = 2;
+  r.app.setSyncMac("Placeholder Mac");
+  logLines.clear();
+  CHECK(r.app.syncEnded(e, r.t) == Refresh::Fast);
+  CHECK(r.at("screen=sync:idle page=1/1 overlay=confirm_mac_restore"));
+  CHECK(logged("ui: alert open title=\"Restore\" from=mac store=same settings=0"));
+  renderBoth(r.app, r.t, "sync-restore-question");
+  bool settings = true;
+  CHECK(r.app.takeSyncRestore(settings) == 0);
+  // Cancel: nothing asked for; the Mac goes on offering it.
+  tapButton(r, 1);
+  CHECK(r.at("screen=sync:idle page=1/1 overlay=none") && r.app.takeSyncRestore(settings) == 0);
+  // Another store's: ticked, and the question says why.
+  e.offer.store = 0x0a0a0a0a;
+  r.app.syncEnded(e, r.t);
+  CHECK(logged("ui: alert open title=\"Restore\" from=mac store=other settings=1"));
+  renderBoth(r.app, r.t, "sync-restore-question-erased");
+  // The box untick, then Restore: a sync is asked for, with the restore.
+  tapRow(r, 0);
+  CHECK(logged("ui: sync restore settings=0"));
+  tapButton(r, 0);
+  CHECK(r.at("screen=sync:idle page=1/1 overlay=none") && r.app.takeSyncRequest(mac));
+  CHECK(r.app.takeSyncRestore(settings) == 0x00000000000abcdeull && !settings);
+  CHECK(r.app.takeSyncRestore(settings) == 0);  // taken once
+  // How it ended: applied, or refused with nothing changed.
+  e.restore = "applied";
+  e.restoreChanged = 1;
+  e.restoreAdded = 2;
+  e.restoreRemoved = 1;
+  r.app.syncEnded(e, r.t);
+  CHECK(r.at("screen=sync:idle page=1/1 overlay=alert") && logged("ui: sync app end outcome=done sent=0 received=0 macs=0 restore=applied"));
+  renderBoth(r.app, r.t, "sync-restored");
+  tapButton(r, 0);
+  for (const char* why : {"battery", "newer"}) {
+    e.restore = "refused";
+    e.restoreFailed = why;
+    r.app.syncEnded(e, r.t);
+    CHECK(r.at("screen=sync:idle page=1/1 overlay=alert"));
+    renderBoth(r.app, r.t, (std::string("sync-restore-refused-") + why).c_str());
+    tapButton(r, 0);
+  }
+  // A restore's settings from an older build read through the old words
+  // (its first line, Compact's old name under the old key), as Restore
+  // snapshot reads them.
+  Refresh turn = Refresh::None;
+  CHECK(r.app.applyRestoredSettings("x4-pro-organizer settings\nsystem-font: Mini\nlowercase-letters: On\n",
+                                    "sync restore", turn));
+  CHECK(r.app.settings().fontFamily == FontFamily::Compact && r.app.settings().showLowercase);
+  CHECK(!r.app.applyRestoredSettings("not settings\n", "sync restore", turn));
+  // Every question and alert fits: five lines of question.
+  for (const uint32_t store : {0x5eed0001u, 0x0a0a0a0au}) {
+    e.restore = "offered";
+    e.offer.store = store;
+    e.mac = "A Rather Long Mac Name Here";
+    r.app.setSyncMac(e.mac);
+    r.app.syncEnded(e, r.t);
+    CHECK(r.at("screen=sync:idle page=1/1 overlay=confirm_mac_restore"));
+    tapButton(r, 1);
+  }
   // Kept across a restart: the last sync and the log.
   Rig b;
   b.app.setAppPrefs(r.app.appPrefs());

@@ -76,7 +76,7 @@ fn the_shared_session() {
     let rep = run_session(&mut store, &mut &device[..], &mut out, SessionOptions::default()).unwrap();
     assert_eq!(String::from_utf8(out).unwrap(), fs::read_to_string(formats().join("session-desktop.txt")).unwrap());
     assert_eq!((rep.since, rep.through, rep.received, rep.writes, rep.applied), (4, 10, 3, 4, 4));
-    assert_eq!((rep.device_sync_version, rep.firmware.as_str()), (4, "b58_0dde9f2"));
+    assert_eq!((rep.device_sync_version, rep.firmware.as_str()), (5, "b58_0dde9f2"));
     // Step 6: the whole device's backup, checked and kept by store and date.
     assert_eq!(rep.backup, "saved", "{}", rep.backup_error);
     let kept = pxos_desktop_sync::backups::list(&dir, Some(0x5eed0001)).unwrap();
@@ -122,19 +122,19 @@ fn another_sync_version_stops_the_session() {
     let id = store.add("kept");
     store.save().unwrap();
     for (hello, newer) in [
-        ("pxos-sync 3 hello store=5eed0001 app=memos firmware=b70\n", "device"),
-        ("pxos-sync 5 hello store=5eed0001 app=memos firmware=b99_1234567\n", "desktop"),
+        ("pxos-sync 4 hello store=5eed0001 app=memos firmware=b70\n", "device"),
+        ("pxos-sync 6 hello store=5eed0001 app=memos firmware=b99_1234567\n", "desktop"),
     ] {
         let mut out = Vec::new();
         let e = run_session(&mut store, &mut hello.as_bytes(), &mut out, SessionOptions::default()).unwrap_err();
-        assert_eq!(String::from_utf8(out).unwrap(), "error reason=version sync=4\n");
+        assert_eq!(String::from_utf8(out).unwrap(), "error reason=version sync=5\n");
         assert!(e.to_string().contains(&format!("the {newer} needs updating")), "{e}");
     }
     let again = DesktopStore::open(&dir).unwrap();
     assert_eq!(again.records.len(), 1);
     assert_eq!(again.find(id).unwrap().body, "kept");
     assert!(again.agreements.is_empty());
-    assert_eq!(again.devices[&0x5eed0001].sync_version, 5);
+    assert_eq!(again.devices[&0x5eed0001].sync_version, 6);
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -146,7 +146,7 @@ fn the_hello_inside_names_the_same_store() {
     let mut store = DesktopStore::open(&dir).unwrap();
     let options = SessionOptions { expect_store: 0x5eed0001, ..Default::default() };
     let quiet = |store_id: &str| {
-        format!("pxos-sync 4 hello store={store_id} app=memos firmware=x\nchanges since=0 top=0 count=0\ncategories count=0\nend\nresults count=0 through=0\nend\nbackup none\n")
+        format!("pxos-sync 5 hello store={store_id} app=memos firmware=x\nchanges since=0 top=0 count=0\ncategories count=0\nend\nresults count=0 through=0\nend\nbackup none\n")
     };
     let mut out = Vec::new();
     run_session(&mut store, &mut quiet("0a0a0a0a").as_bytes(), &mut out, options).unwrap_err();

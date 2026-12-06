@@ -372,6 +372,17 @@ class App {
   // The session ended: the sentence, the last sync and the log (as-sync).
   // With Choose, `names` lists the Macs to choose from.
   Refresh syncEnded(const SyncEnd& e, uint32_t nowMs, const std::vector<std::string>& names = {});
+  // A restore the person confirmed (the question after a sync that found
+  // one offered): the backup's state, and whether the settings come back
+  // too. main.cpp takes it with the sync request it comes with; 0 when
+  // none is wanted.
+  uint64_t takeSyncRestore(bool& settings);
+  // A restore's settings text (settings.txt, each app's preferences after
+  // it), applied as Restore snapshot's "Restore settings too" applies it:
+  // saved as any change to Preferences is, the orientation turned and the
+  // font changed as choosing them does, the clock untouched. Older words
+  // read as they always have. False when the text is not a settings file.
+  bool applyRestoredSettings(const std::string& text, const char* why, Refresh& refresh);
 
   // --- The Reader (app_reader.cpp, docs/reader.md) ---
   // The books on the card that the Reader lists and reads. None (the
@@ -453,6 +464,7 @@ class App {
     // Datebook: an event's Details (Date, Time, Note), and Event Time, its
     // start and end or its days.
     EventDetails, EventTime,
+    ConfirmMacRestore,  // Sync: restore the backup the Mac offers?
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
@@ -1573,6 +1585,12 @@ class App {
   std::string syncCode_;
   bool syncRequest_ = false, syncForgetMac_ = false;
   std::string syncRequestMac_;
+  SyncOffer syncOffer_;           // the backup the Mac offers, while its question waits
+  uint64_t syncRestoreWant_ = 0;  // confirmed: asked for at the sync it starts
+  bool syncRestoreSettings_ = false;
+  std::string syncRestoreQuestion() const;
+  Refresh tapConfirmMacRestore(int x, int y);
+  Refresh restoreEndAlert(const SyncEnd& e);
   bool syncRunning_ = false, syncStopping_ = false;
   std::vector<std::string> syncSteps_;  // this session's: the last is current
   std::vector<std::string> syncChoices_;  // the Macs to choose from

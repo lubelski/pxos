@@ -319,7 +319,7 @@ void test_session_files() {
   CHECK(std::string(r.backup) == "saved" && r.backupFiles == 4 && r.desktopBackup == 0);
   CHECK(r.ok && r.since == 4 && r.top == 7 && r.through == 10 && r.records == 2 && r.deletions == 1);
   CHECK(r.writes == 4 && r.applied == 3 && r.refused == 0 && r.categoryWrites == 1 && r.categoryApplied == 1);
-  CHECK(r.desktopVersion == 4);
+  CHECK(r.desktopVersion == 5);
   // The desktop's new name, made, and its memo filed under it; the edited
   // memo still under Home (1).
   const Category* garden = cats.list(app).findName("Garden");
@@ -345,7 +345,7 @@ void test_session_files() {
 // A quiet session whose desktop holds a backup of state `backup`, then
 // says `after` once the device's backup is in.
 std::string quietDesktopWithBackup(uint64_t backup, const std::string& after) {
-  return "pxos-sync 4 desktop=0d0d0d0d since=0 backup=" + hex16(backup) + "\nwrites count=0\nend\nack through=1\n" +
+  return "pxos-sync 5 desktop=0d0d0d0d since=0 backup=" + hex16(backup) + " restore=0000000000000000\nwrites count=0\nend\nack through=1\n" +
          after;
 }
 
@@ -424,7 +424,7 @@ void test_backup() {
 
   // A hello answer without backup= is not a version-4 desktop's.
   link = MemorySyncLink();
-  link.input = "pxos-sync 4 desktop=0d0d0d0d since=0\n";
+  link.input = "pxos-sync 5 desktop=0d0d0d0d since=0 backup=0000000000000000\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, o);
   CHECK(!r.ok && r.step == 1 && std::string(r.reason) == "bad_reply");
 
@@ -437,12 +437,140 @@ void test_backup() {
   CHECK(backupState(&other) != now);
 }
 
+bool endsWith(const std::string& s, const std::string& end) {
+  return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
+}
+
+// --- The restore (step 7) -------------------------------------------------------------
+
+struct FakeApply {
+  int calls = 0;
+  std::vector<std::pair<std::string, std::string>> files;
+  uint64_t state = 0;
+  const char* fail = nullptr;  // refuse with this
+};
+bool fakeApply(void* p, const std::vector<std::pair<std::string, Text>>& files, uint64_t state,
+               SyncRestoreCounts& counts) {
+  auto* f = static_cast<FakeApply*>(p);
+  ++f->calls;
+  f->state = state;
+  f->files.clear();
+  for (const auto& x : files) f->files.push_back({x.first, std::string(x.second)});
+  if (f->fail) {
+    counts.failed = f->fail;
+    return false;
+  }
+  counts.changed = 1;
+  counts.added = 2;
+  counts.removed = 3;
+  counts.unchanged = 4;
+  counts.settings = true;
+  return true;
+}
+
+void test_restore() {
+  idCount = 0;
+  MemoryFiles f;
+  Collection c("memos", &f, env());
+  c.load();
+  put(c, 0, "a");
+  BackupSource src{{&c}, "pxos settings\n", "pxos categories\n", 0x5eed0001};
+  const uint64_t now = backupState(&src);
+  const uint64_t offered = 0x00000000000abcdeull;
+  FakeApply fake;
+  DeviceSyncOptions o = options();
+  o.backupState = backupState;
+  o.backupFiles = backupFiles;
+  o.backupContext = &src;
+  o.restoreApply = fakeApply;
+  o.restoreContext = &fake;
+  // The Mac holds the device as it is (backup unchanged) and offers a
+  // backup to restore.
+  auto desktop = [&](uint64_t backup, uint64_t restore, const std::string& after) {
+    return "pxos-sync 5 desktop=0d0d0d0d since=0 backup=" + hex16(backup) + " restore=" + hex16(restore) +
+           "\nwrites count=0\nend\nack through=1\n" + after;
+  };
+  const std::string offer = "restore offer state=" + hex16(offered) +
+                            " store=5eed0002 received=1796495400 settings=yes memos=2 tasks=1 taken=2026-12-05T10:29:51\n";
+
+  // Not confirmed here: the device asks what it is, and changes nothing.
+  SyncMarks marks(&f);
+  MemorySyncLink link;
+  link.input = desktop(now, offered, offer);
+  DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(r.ok && std::string(r.restore) == "offered" && fake.calls == 0);
+  CHECK(link.output.substr(link.output.size() - 17) == "restore describe\n");
+  CHECK(r.offer.state == offered && r.offer.store == 0x5eed0002 && r.offer.received == 1796495400 && r.offer.settings);
+  CHECK(r.offer.memos == 2 && r.offer.tasks == 1 && r.offer.events == -1 && r.offer.taken == "2026-12-05T10:29:51");
+
+  // Confirmed: the device asks for it, reads every file, then applies.
+  const std::string files = "restore state=" + hex16(offered) +
+                            " files=2\nfile name=memos.txt bytes=5\nhello\nfile name=snapshot.txt bytes=3\nabc\nend\n";
+  DeviceSyncOptions want = o;
+  want.restoreWant = offered;
+  link = MemorySyncLink();
+  link.input = desktop(now, offered, files);
+  r = runDeviceSync(c, 0x5eed0001, marks, link, want);
+  CHECK(r.ok && std::string(r.restore) == "applied" && fake.calls == 1 && fake.state == offered);
+  CHECK(fake.files.size() == 2 && fake.files[0].first == "memos.txt" && fake.files[0].second == "hello" &&
+        fake.files[1].second == "abc" && r.restoreBytes == 8);
+  CHECK(link.output.find("restore want state=" + hex16(offered) + "\n") != std::string::npos);
+  CHECK(endsWith(link.output, "restore applied changed=1 added=2 removed=3 unchanged=4 settings=yes\n"));
+
+  // Refused here (the battery low): said so, nothing applied.
+  fake.fail = "battery";
+  link = MemorySyncLink();
+  link.input = desktop(now, offered, files);
+  r = runDeviceSync(c, 0x5eed0001, marks, link, want);
+  CHECK(r.ok && std::string(r.restore) == "refused" && std::string(r.restored.failed) == "battery");
+  CHECK(endsWith(link.output, "restore refused reason=battery\n"));
+  fake.fail = nullptr;
+
+  // Cut off mid-file, or the Mac stopping after the files (a desktop cut
+  // after 7): nothing applied.
+  const int before = fake.calls;
+  link = MemorySyncLink();
+  link.input = desktop(now, offered, files.substr(0, files.size() / 2));
+  r = runDeviceSync(c, 0x5eed0001, marks, link, want);
+  CHECK(r.ok && std::string(r.restore) == "closed" && fake.calls == before);
+  DeviceSyncOptions cut = want;
+  cut.cutAfter = 7;
+  link = MemorySyncLink();
+  link.input = desktop(now, offered, files);
+  r = runDeviceSync(c, 0x5eed0001, marks, link, cut);
+  CHECK(r.ok && std::string(r.restore) == "cut" && fake.calls == before);
+
+  // Wanted, but the Mac does not hold the device as it is (it refused the
+  // backup): not asked for, only described.
+  link = MemorySyncLink();
+  link.input = desktop(1, offered, "error reason=backup\n" + offer);
+  r = runDeviceSync(c, 0x5eed0001, marks, link, want);
+  CHECK(r.ok && std::string(r.backup) == "refused" && std::string(r.restore) == "no_backup" && fake.calls == before);
+  CHECK(link.output.substr(link.output.size() - 17) == "restore describe\n");
+
+  // The Mac offers another, none, or has lost it.
+  DeviceSyncOptions other = o;
+  other.restoreWant = 0x1234;
+  link = MemorySyncLink();
+  link.input = desktop(now, offered, offer);
+  r = runDeviceSync(c, 0x5eed0001, marks, link, other);
+  CHECK(std::string(r.restore) == "offered" && fake.calls == before);
+  link = MemorySyncLink();
+  link.input = desktop(now, 0, "");
+  r = runDeviceSync(c, 0x5eed0001, marks, link, want);
+  CHECK(r.ok && std::string(r.restore) == "withdrawn");
+  link = MemorySyncLink();
+  link.input = desktop(now, offered, "error reason=restore_gone\n");
+  r = runDeviceSync(c, 0x5eed0001, marks, link, want);
+  CHECK(r.ok && std::string(r.restore) == "gone" && fake.calls == before);
+}
+
 // --- The session's edges ------------------------------------------------------------
 
 // A desktop reply as text: the hello answer, no writes, and the ack.
 std::string quietDesktop(uint32_t since, uint32_t through) {
-  return "pxos-sync 4 desktop=0d0d0d0d since=" + std::to_string(since) +
-         " backup=0000000000000000\nwrites count=0\nend\nack through=" +
+  return "pxos-sync 5 desktop=0d0d0d0d since=" + std::to_string(since) +
+         " backup=0000000000000000 restore=0000000000000000\nwrites count=0\nend\nack through=" +
          std::to_string(through) + "\n";
 }
 
@@ -484,7 +612,7 @@ void test_session_edges() {
   }
   // The desktop closing early, or answering with an error.
   link = MemorySyncLink();
-  link.input = "pxos-sync 4 desktop=0d0d0d0d since=2 backup=0000000000000000\n";
+  link.input = "pxos-sync 5 desktop=0d0d0d0d since=2 backup=0000000000000000 restore=0000000000000000\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(!r.ok && r.step == 3 && std::string(r.reason) == "closed");
   link = MemorySyncLink();
@@ -506,7 +634,7 @@ void test_session_edges() {
     return std::string(h);
   }() + "\n\n" + std::string(5000, 'x');
   link = MemorySyncLink();
-  link.input = "pxos-sync 4 desktop=0d0d0d0d since=2 backup=0000000000000000\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
+  link.input = "pxos-sync 5 desktop=0d0d0d0d since=2 backup=0000000000000000 restore=0000000000000000\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
                "\n" + bad + "\nwrite bytes=" + std::to_string(big.size()) + "\n" + big + "\nend\nack through=3\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(r.ok && r.refused == 2 && r.applied == 0);
@@ -524,15 +652,15 @@ void test_versions() {
   c.load();
   put(c, 0, "a");
   SyncMarks marks(&f);
-  for (const char* reply : {"error reason=version sync=5\n", "pxos-sync 3 desktop=0d0d0d0d since=0\n",
-                            "pxos-sync 5 desktop=0d0d0d0d since=0\n", ""}) {
+  for (const char* reply : {"error reason=version sync=6\n", "pxos-sync 4 desktop=0d0d0d0d since=0\n",
+                            "pxos-sync 6 desktop=0d0d0d0d since=0\n", ""}) {
     MemorySyncLink link;
     link.input = reply;
     const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, options());
     CHECK(!r.ok && r.step == 1);
-    CHECK(link.output == "pxos-sync 4 hello store=5eed0001 app=memos firmware=-\n");
+    CHECK(link.output == "pxos-sync 5 hello store=5eed0001 app=memos firmware=-\n");
     if (*reply) {
-      CHECK(std::string(r.reason) == "version" && (r.desktopVersion == 5 || r.desktopVersion == 3));
+      CHECK(std::string(r.reason) == "version" && (r.desktopVersion == 6 || r.desktopVersion == 4));
     } else {
       CHECK(std::string(r.reason) == "closed");
     }
@@ -552,6 +680,7 @@ int main() {
   test_session_edges();
   test_versions();
   test_backup();
+  test_restore();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

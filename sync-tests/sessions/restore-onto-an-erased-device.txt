@@ -1,0 +1,18 @@
+# A device erased (a new store id) and paired again gets back what its old
+# store's backup holds, the settings too: the memos the Mac kept come over
+# first, with their ids, so the restore makes no second copy.
+device add a Made before the erase
+sync
+expect desktop backups 1
+device new-store 0a0a0a0a
+desktop restore newest
+sync
+expect restore result=offered
+expect device count 10
+sync restore=settings
+expect restore result=applied settings=1
+expect device count 10
+expect device has Made before the erase
+sync
+expect same
+expect desktop count 10

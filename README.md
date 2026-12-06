@@ -397,7 +397,16 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   see it as `backup=` on the device's `ui: sync` line and the desktop's
   `session` line, and `pxos-desktop backups` lists what is kept; `sync
   device-cut=6` and `desktop-cut=6` cut a backup, and leave the memos
-  synced. The desktop's answer names the library's
+  synced. A restore from the Mac (step 7, [docs/sync.md](docs/sync.md#restore-from-the-mac))
+  is `Backups::restoreFrom` on the device, applied in the session through
+  `DeviceSyncOptions::restoreApply` (`syncRestoreApply` in `main.cpp`, which
+  checks the battery and applies the settings through
+  `App::applyRestoredSettings`); the Mac's choice is `restore.txt`
+  (`backups.rs`). In session scripts, `desktop restore newest` chooses one,
+  `sync restore[=settings]` has the device take whatever is offered (the
+  serial command's `restore`), `battery=N` runs the simulator at N
+  percent, `desktop-cut=7` cuts the transfer, and `expect restore` reads
+  the device's `ui: sync restore result=` line. The desktop's answer names the library's
   version (the workspace `version` in `desktop/Cargo.toml`), so bumping
   it changes `sync-tests/formats/session-desktop.txt` too. The desktop's
   folder has its own format number (`FOLDER_FORMAT`), refused when it

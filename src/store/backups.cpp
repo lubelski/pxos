@@ -383,6 +383,11 @@ struct Backups::ReadJob : CardTask {
       failed = notOurs ? "other_store" : "not_found";
       return true;
     }
+    if (f->m.format > kSnapshotFormat) {
+      // Written by newer firmware: not read in part.
+      failed = "newer";
+      return true;
+    }
     info = infoOf(*f);
     const std::string path = snapshotPath(f->name);
     std::vector<std::string> wanted = appNames;
@@ -1028,6 +1033,79 @@ void Backups::readDone(ReadJob& j) {
 }
 
 void Backups::applyRestore() {
+  applyRestoring(outcome_);
+  restoring_ = Restoring();
+  finishOp(true, "none");
+}
+
+Backups::Outcome Backups::restoreFrom(const std::vector<std::pair<std::string, Text>>& files, uint64_t state,
+                                      bool settings) {
+  Outcome out;
+  outcome_ = Outcome();
+  out.settingsAsked = settings;
+  auto fail = [&](const char* why) {
+    out.failed = why;
+    log("ui: restore from=mac failed=%s", why);
+    return out;
+  };
+  if (op_ != Op::None && op_ != Op::Done && op_ != Op::Listed) return fail("busy");
+  auto file = [&](const std::string& name) -> const Text* {
+    for (const auto& f : files)
+      if (f.first == name) return &f.second;
+    return nullptr;
+  };
+  const Text* mt = file(kManifestName);
+  Manifest m;
+  if (!mt || !parseManifest(reinterpret_cast<const uint8_t*>(mt->data()), mt->size(), m)) return fail("read");
+  if (m.format > kSnapshotFormat) return fail("newer");
+  if (m.state != state) return fail("state");
+  Restoring r;
+  r.settings = settings;
+  StateHash h;
+  for (const Manifest::App& a : m.apps) {
+    const Text* t = file(appFile(a.name));
+    if (!t) return fail("read");
+    List<CardRecord> recs;
+    int damaged = 0;
+    if (!parseSnapshotApp(reinterpret_cast<const uint8_t*>(t->data()), t->size(), recs, damaged) || damaged > 0 ||
+        static_cast<int>(recs.size()) != a.records)
+      return fail("read");
+    h.app(a.name);
+    std::vector<std::pair<uint32_t, uint64_t>> ids;
+    for (const CardRecord& c : recs) {
+      if (c.hash != c.contentHash) return fail("read");
+      ids.push_back({c.id, c.hash});
+    }
+    std::sort(ids.begin(), ids.end());
+    for (const auto& x : ids) h.record(x.first, x.second);
+    r.apps.push_back({a.name, std::move(recs)});
+  }
+  if (m.settings) {
+    const Text* t = file(kSettingsName);
+    if (!t) return fail("read");
+    h.text(*t);
+    r.settingsFound = true;
+    r.settingsText = std::string(*t);
+  }
+  if (m.categories) {
+    const Text* t = file(kCategoriesName);
+    if (!t) return fail("read");
+    h.text(*t);
+    r.categoriesFound = true;
+    r.categoriesText = std::string(*t);
+  }
+  // Every file is read and the whole hashes to what the Mac offered: only
+  // now is anything changed.
+  if (h.value() != m.state) return fail("state");
+  restoring_ = std::move(r);
+  applyRestoring(out);
+  restoring_ = Restoring();
+  out.ok = true;
+  ++revision_;
+  return out;
+}
+
+void Backups::applyRestoring(Outcome& outcome_) {
   // The categories first, so the records' names find them.
   if (categories_ && restoring_.categoriesFound) {
     int changed = 0;
@@ -1074,8 +1152,6 @@ void Backups::applyRestore() {
   outcome_.categoriesUnfiled = made.unfiled;
   outcome_.settingsFound = restoring_.settingsFound;
   if (restoring_.settings && restoring_.settingsFound) outcome_.settingsText = restoring_.settingsText;
-  restoring_ = Restoring();
-  finishOp(true, "none");
 }
 
 }  // namespace store

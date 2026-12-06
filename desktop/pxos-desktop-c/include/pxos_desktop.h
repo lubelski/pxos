@@ -111,6 +111,16 @@ char* pxos_status_json(PxosStore* store);
  * backup moves the generation, as any save does. */
 char* pxos_backups_json(PxosStore* store);
 
+/* Chooses a backup (its "store" and "folder" in pxos_backups_json) to
+ * restore onto the paired device: its next sync asks the person there, and
+ * the sync after a yes restores it. PXOS_NOT_FOUND when there is no such
+ * backup. One at a time: a new choice replaces the last. pxos_status_json's
+ * "restore" says which waits ({"store","folder","state","asked"} or null);
+ * it goes once the device has applied it. */
+int pxos_restore_request(PxosStore* store, const char* backup_store, const char* folder);
+/* Cancels the restore chosen, if one waits. */
+int pxos_restore_cancel(PxosStore* store);
+
 /* Moves on every save, by either process. Read it cheaply and reload when
  * it moved, or wait for it to move (at most timeout_ms). */
 uint64_t pxos_generation(PxosStore* store);

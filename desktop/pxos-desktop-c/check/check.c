@@ -86,7 +86,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   printf("library %s, sync version %u\n", pxos_library_version(), pxos_sync_version());
-  CHECK(pxos_sync_version() == 4);
+  CHECK(pxos_sync_version() == 5);
 
   PxosStore* s = pxos_store_open(argv[1]);
   CHECK(s != NULL);
@@ -119,12 +119,12 @@ int main(int argc, char** argv) {
   char line[512];
   /* Not paired: turned away at the hello, before anything else. */
   CHECK(connect_to(port));
-  say("pxos-sync 4 hello store=5eed0001 app=memos firmware=c-check pair=0123456789abcdef\n");
+  say("pxos-sync 5 hello store=5eed0001 app=memos firmware=c-check pair=0123456789abcdef\n");
   CHECK(read_line(line, sizeof(line)) && strcmp(line, "error reason=not_paired") == 0);
   close(fd);
   /* Asks to pair; the front end (here) cancels. */
   CHECK(connect_to(port));
-  say("pxos-sync 4 hello store=5eed0001 app=memos firmware=c-check pair=new\npake bytes=4\nxxxx\n");
+  say("pxos-sync 5 hello store=5eed0001 app=memos firmware=c-check pair=new\npake bytes=4\nxxxx\n");
   for (int i = 0; i < 500 && !events_requested; i++) usleep(10000);
   CHECK(events_requested == 1);
   CHECK(pxos_listener_pair_code(l, "12345") == PXOS_ERROR); /* not six digits */
@@ -137,6 +137,9 @@ int main(int argc, char** argv) {
 
   CHECK(contains(pxos_status_json(s), "\"paired\":null"));
   CHECK(contains(pxos_backups_json(s), "[]")); /* none kept yet */
+  CHECK(pxos_restore_request(s, "5eed0001", "2026-12-05-183000Z") == PXOS_NOT_FOUND); /* no such backup */
+  CHECK(pxos_restore_cancel(s) == PXOS_OK);
+  CHECK(contains(pxos_status_json(s), "\"restore\":null"));
   CHECK(pxos_forget_device(s) == PXOS_OK);
   CHECK(pxos_memo_delete(s, id) == PXOS_OK);
   pxos_store_close(s);

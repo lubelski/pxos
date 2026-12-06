@@ -19,7 +19,7 @@ struct BackupListPane: View {
                 ForEach(model.groups) { group in
                     Section(group.current || model.groups.count == 1 ? "This Device" : "Store \(group.store)") {
                         ForEach(group.backups) { b in
-                            BackupRow(backup: b).tag(b.id)
+                            BackupRow(backup: b, chosen: model.isChosen(b)).tag(b.id)
                         }
                     }
                 }
@@ -31,8 +31,10 @@ struct BackupListPane: View {
 
 struct BackupRow: View {
     let backup: Backup
+    var chosen = false
 
     var body: some View {
+        HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading, spacing: 2) {
             Text(backup.receivedDate, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated).year().hour().minute())
                 .lineLimit(1)
@@ -40,6 +42,15 @@ struct BackupRow: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+        }
+            Spacer(minLength: 8)
+            if chosen {
+                Text("To restore")
+                    .font(.caption)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.quaternary, in: Capsule())
+            }
         }
         .padding(.vertical, 3)
     }
@@ -54,6 +65,7 @@ enum BackupSize {
 /// One backup, on the right: when it came, what it holds, and where it is on this Mac.
 struct BackupDetailPane: View {
     @Bindable var model: BackupsModel
+    @State private var confirming = false
 
     var body: some View {
         if let b = model.selected {
@@ -92,12 +104,33 @@ struct BackupDetailPane: View {
                     }
                     Text("Plain text files, readable in any editor.")
                         .foregroundStyle(.secondary)
-                    Button("Show in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: b.path)])
+                    HStack {
+                        Button("Show in Finder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: b.path)])
+                        }
+                        if model.isChosen(b) {
+                            Button("Cancel Restore") { model.cancelRestore() }
+                        } else {
+                            Button("Restore to Device…") { confirming = true }
+                        }
+                    }
+                    if model.isChosen(b) {
+                        // Where the restore stands: the device asks first, at its next sync.
+                        Label("To restore: at the device's next sync it asks to restore this backup. "
+                              + "Records on the device that are not in it are removed; the backup that sync "
+                              + "brings keeps them, so restoring that one undoes it.",
+                              systemImage: "clock.arrow.circlepath")
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .confirmationDialog("Restore this backup to the device?", isPresented: $confirming) {
+                Button("Restore to Device") { model.chooseToRestore(b) }
+            } message: {
+                Text("The device asks to confirm at its next sync, then restores it at the sync after. "
+                     + "Records on it that are not in this backup are removed there.")
             }
         } else {
             Text(model.backups.isEmpty ? "" : "No Backup Selected")

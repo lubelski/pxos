@@ -97,8 +97,10 @@ class Reader {
       out.push_back(c);
     }
   }
-  // Exactly `n` bytes, then the LF that ends a record.
-  bool bytes(size_t n, std::string& out) {
+  // Exactly `n` bytes, then the LF that ends a record. Into a Text for
+  // what may be large (a restore's files, in PSRAM on the device).
+  template <class S>
+  bool bytes(size_t n, S& out) {
     out.clear();
     out.reserve(n);
     while (out.size() < n) {
@@ -250,6 +252,181 @@ std::string syncHelloLine(uint32_t storeId, const char* app, const char* firmwar
   return buf;
 }
 
+namespace {
+
+// Step 6. False when the link can carry nothing more (it failed, or was
+// cut or stopped): the session ends there.
+bool sendBackup(SyncLink& link, Reader& in, const DeviceSyncOptions& o, DeviceSyncReport& rep) {
+  char buf[kSyncMaxLine];
+  if (o.onStep && !o.onStep(o.stepContext, 6, rep)) {
+    rep.backup = "stopped";
+    return false;
+  }
+  if (!o.backupState || !o.backupFiles) {
+    if (!sendText(link, "backup none\n")) {
+      rep.backup = "link";
+      return false;
+    }
+    return true;
+  }
+  rep.backupState = o.backupState(o.backupContext);
+  if (rep.backupState == rep.desktopBackup) {
+    std::snprintf(buf, sizeof(buf), "backup unchanged state=%016" PRIx64 "\n", rep.backupState);
+    rep.backup = sendText(link, buf) ? "unchanged" : "link";
+    return rep.backup[0] == 'u';
+  }
+  {
+    SnapshotFiles f = o.backupFiles(o.backupContext);
+    rep.backupState = f.state;
+    std::snprintf(buf, sizeof(buf), "backup state=%016" PRIx64 " files=%u\n", f.state,
+                  static_cast<unsigned>(f.files.size()));
+    if (!sendText(link, buf)) {
+      rep.backup = "link";
+      return false;
+    }
+    for (auto& [name, text] : f.files) {
+      std::snprintf(buf, sizeof(buf), "file name=%s bytes=%u\n", name.c_str(), static_cast<unsigned>(text.size()));
+      if (!sendText(link, buf) || !sendText(link, std::string_view(text.data(), text.size())) ||
+          !sendText(link, "\n")) {
+        rep.backup = "link";
+        return false;
+      }
+      ++rep.backupFiles;
+      rep.backupBytes += static_cast<uint32_t>(text.size());
+      Text().swap(text);  // each file's memory back as soon as it is sent
+      if (o.cutAfter == 6) {
+        rep.backup = "cut";
+        return false;
+      }
+    }
+    if (!sendText(link, "end\n")) {
+      rep.backup = "link";
+      return false;
+    }
+  }
+  std::string line;
+  if (!in.line(line)) {
+    rep.backup = in.closed() ? "closed" : "link";
+    return false;
+  }
+  const Line l = splitLine(line);
+  uint64_t saved = 0;
+  std::string_view v;
+  if (l.is("error")) {
+    // The Mac kept nothing; the session goes on.
+    rep.backup = "refused";
+  } else if (l.is("backup") && l.words.size() >= 2 && l.words[1] == "saved" && l.value("state", v) &&
+             parseHex64(v, saved) && saved == rep.backupState) {
+    rep.backup = "saved";
+  } else {
+    rep.backup = "bad_reply";
+    return false;
+  }
+  return true;
+}
+
+// Step 7.
+void runRestore(SyncLink& link, Reader& in, const DeviceSyncOptions& o, uint64_t offered, DeviceSyncReport& rep) {
+  char buf[kSyncMaxLine];
+  if (o.onStep && !o.onStep(o.stepContext, 7, rep)) {
+    rep.restore = "stopped";
+    return;
+  }
+  // The Mac holds the device as it is only when step 6 left it so: the
+  // backup that makes the restore undoable.
+  const bool macHoldsUs = std::strcmp(rep.backup, "saved") == 0 || std::strcmp(rep.backup, "unchanged") == 0;
+  const bool wanted = o.restoreWant == offered || o.restoreWant == kSyncRestoreAny;
+  const bool want = wanted && macHoldsUs && o.restoreApply;
+  if (want) {
+    std::snprintf(buf, sizeof(buf), "restore want state=%016" PRIx64 "\n", offered);
+  } else {
+    std::snprintf(buf, sizeof(buf), "restore describe\n");
+  }
+  if (!sendText(link, buf)) {
+    rep.restore = "link";
+    return;
+  }
+  std::string line;
+  if (!in.line(line)) {
+    rep.restore = in.closed() ? "closed" : "link";
+    return;
+  }
+  Line l = splitLine(line);
+  if (l.is("error")) {
+    std::string_view why;
+    rep.restore = l.value("reason", why) && why == "restore_gone" ? "gone" : "bad_reply";
+    return;
+  }
+  if (!want) {
+    // What the Mac offers, for the person to see and confirm.
+    SyncRestoreOffer& f = rep.offer;
+    std::string_view v;
+    uint32_t n = 0;
+    if (!l.is("restore") || l.words.size() < 2 || l.words[1] != "offer" || !l.value("state", v) ||
+        !parseHex64(v, f.state) || f.state != offered || !l.id("store", f.store) || !l.number("received", f.received)) {
+      rep.restore = "bad_reply";
+      return;
+    }
+    f.settings = l.value("settings", v) && v == "yes";
+    if (l.number("memos", n)) f.memos = static_cast<int>(n);
+    if (l.number("tasks", n)) f.tasks = static_cast<int>(n);
+    if (l.number("events", n)) f.events = static_cast<int>(n);
+    if (l.value("taken", v) && v != "-") f.taken = std::string(v);
+    rep.restore = wanted && o.restoreApply && !macHoldsUs ? "no_backup" : "offered";
+    return;
+  }
+  // The files, read whole before anything is checked or applied.
+  uint64_t state = 0;
+  uint32_t count = 0;
+  std::string_view v;
+  if (!l.is("restore") || !l.value("state", v) || !parseHex64(v, state) || state != offered ||
+      !l.number("files", count) || count == 0 || count > 16) {
+    rep.restore = "bad_reply";
+    return;
+  }
+  std::vector<std::pair<std::string, Text>> files;
+  for (uint32_t i = 0; i < count; ++i) {
+    uint32_t bytes = 0;
+    std::string_view name;
+    if (!in.line(line)) {
+      rep.restore = in.closed() ? "closed" : "link";
+      return;
+    }
+    l = splitLine(line);
+    if (!l.is("file") || !l.value("name", name) || !l.number("bytes", bytes) || bytes > kSyncMaxRestoreFile) {
+      rep.restore = "bad_reply";
+      return;
+    }
+    Text text;
+    if (!in.bytes(bytes, text)) {
+      rep.restore = in.closed() ? "closed" : "link";
+      return;
+    }
+    rep.restoreBytes += bytes;
+    files.push_back({std::string(name), std::move(text)});
+  }
+  if (!in.line(line) || !splitLine(line).is("end")) {
+    rep.restore = in.closed() ? "closed" : "bad_reply";
+    return;
+  }
+  if (o.cutAfter == 7) {
+    rep.restore = "cut";
+    return;
+  }
+  const bool ok = o.restoreApply(o.restoreContext, files, state, rep.restored);
+  if (ok) {
+    std::snprintf(buf, sizeof(buf), "restore applied changed=%d added=%d removed=%d unchanged=%d settings=%s\n",
+                  rep.restored.changed, rep.restored.added, rep.restored.removed, rep.restored.unchanged,
+                  rep.restored.settings ? "yes" : "no");
+  } else {
+    std::snprintf(buf, sizeof(buf), "restore refused reason=%s\n", rep.restored.failed);
+  }
+  rep.restore = ok ? "applied" : "refused";
+  sendText(link, buf);
+}
+
+}  // namespace
+
 DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks, SyncLink& link,
                                const DeviceSyncOptions& o) {
   DeviceSyncReport rep;
@@ -290,9 +467,11 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
   rep.desktopVersion = static_cast<int>(version);
   if (version != static_cast<uint32_t>(kSyncProtocolVersion)) return fail("version");
   if (!l.id("desktop", rep.desktop) || !l.number("since", desktopSince)) return fail("bad_reply");
+  uint64_t restoreOffered = 0;
   {
     std::string_view b;
     if (!l.value("backup", b) || !parseHex64(b, rep.desktopBackup)) return fail("bad_reply");
+    if (!l.value("restore", b) || !parseHex64(b, restoreOffered)) return fail("bad_reply");
   }
 
   // 2. Every change after the lower of the two marks: the device's own for
@@ -503,63 +682,15 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
   // something else. The memos are settled by now: what happens to the
   // backup is reported apart (rep.backup).
   rep.step = 6;
-  if (o.onStep && !o.onStep(o.stepContext, 6, rep)) {
-    rep.backup = "stopped";
+  if (!sendBackup(link, in, o, rep)) return rep;
+
+  // 7. A restore, only when the Mac offers one.
+  if (restoreOffered == 0) {
+    if (o.restoreWant) rep.restore = "withdrawn";
     return rep;
   }
-  if (!o.backupState || !o.backupFiles) {
-    if (!sendText(link, "backup none\n")) rep.backup = "link";
-    return rep;
-  }
-  rep.backupState = o.backupState(o.backupContext);
-  if (rep.backupState == rep.desktopBackup) {
-    std::snprintf(buf, sizeof(buf), "backup unchanged state=%016" PRIx64 "\n", rep.backupState);
-    rep.backup = sendText(link, buf) ? "unchanged" : "link";
-    return rep;
-  }
-  {
-    SnapshotFiles f = o.backupFiles(o.backupContext);
-    rep.backupState = f.state;
-    std::snprintf(buf, sizeof(buf), "backup state=%016" PRIx64 " files=%u\n", f.state,
-                  static_cast<unsigned>(f.files.size()));
-    if (!sendText(link, buf)) {
-      rep.backup = "link";
-      return rep;
-    }
-    for (auto& [name, text] : f.files) {
-      std::snprintf(buf, sizeof(buf), "file name=%s bytes=%u\n", name.c_str(), static_cast<unsigned>(text.size()));
-      if (!sendText(link, buf) || !sendText(link, std::string_view(text.data(), text.size())) ||
-          !sendText(link, "\n")) {
-        rep.backup = "link";
-        return rep;
-      }
-      ++rep.backupFiles;
-      rep.backupBytes += static_cast<uint32_t>(text.size());
-      Text().swap(text);  // each file's memory back as soon as it is sent
-      if (o.cutAfter == 6) {
-        rep.backup = "cut";
-        return rep;
-      }
-    }
-    if (!sendText(link, "end\n")) {
-      rep.backup = "link";
-      return rep;
-    }
-  }
-  if (!readLine(l)) {
-    rep.backup = in.closed() ? "closed" : "link";
-    return rep;
-  }
-  uint64_t saved = 0;
-  std::string_view v;
-  if (l.is("error")) {
-    rep.backup = "refused";
-  } else if (l.is("backup") && l.words.size() >= 2 && l.words[1] == "saved" && l.value("state", v) &&
-             parseHex64(v, saved) && saved == rep.backupState) {
-    rep.backup = "saved";
-  } else {
-    rep.backup = "bad_reply";
-  }
+  rep.step = 7;
+  runRestore(link, in, o, restoreOffered, rep);
   return rep;
 }
 

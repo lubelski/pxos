@@ -254,6 +254,110 @@ bool App::syncTapDuringSession(int x, int y) {
   return false;
 }
 
+// "5 Dec, 10:30" from the device's clock text ("2026-12-05T10:29:51"); ""
+// when it had none.
+static std::string offerWhen(const std::string& taken) {
+  int y = 0, mo = 0, d = 0, h = 0, mi = 0;
+  if (std::sscanf(taken.c_str(), "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) != 5 || mo < 1 || mo > 12) return "";
+  DateTime t{};
+  t.year = y;
+  t.month = mo;
+  t.day = d;
+  t.hour = h;
+  t.minute = mi;
+  char time[12];
+  formatShortTime(t, time, sizeof(time));
+  return std::to_string(d) + " " + monthAbbrev(mo) + ", " + time;
+}
+
+// "14 memos, 3 tasks, 2 events".
+static std::string offerCounts(const SyncOffer& o) {
+  std::string out;
+  // Tasks and events only when it holds some: memos always.
+  auto add = [&](int n, const char* one, const char* many) {
+    if (n < 0 || (n == 0 && std::strcmp(one, "memo") != 0)) return;
+    if (!out.empty()) out += ", ";
+    out += std::to_string(n) + " " + (n == 1 ? one : many);
+  };
+  add(o.memos, "memo", "memos");
+  add(o.tasks, "task", "tasks");
+  add(o.events, "event", "events");
+  return out;
+}
+
+std::string App::syncRestoreQuestion() const {
+  // Five lines at most: the Mac is named on the screen behind it, and how
+  // to undo it is said when it is done.
+  const std::string when = offerWhen(syncOffer_.taken);
+  std::string q = "Restore the backup" + (when.empty() ? std::string() : " of " + when);
+  // Another store's: this device was erased since, and its settings box
+  // is ticked.
+  if (syncOffer_.store != syncEnd_.store) q += ", from before this device was erased";
+  q += "? " + offerCounts(syncOffer_) + ".";
+  if (syncOffer_.store == syncEnd_.store) q += " Records not in it are removed.";
+  return q;
+}
+
+uint64_t App::takeSyncRestore(bool& settings) {
+  const uint64_t s = syncRestoreWant_;
+  settings = syncRestoreSettings_;
+  syncRestoreWant_ = 0;
+  return s;
+}
+
+Refresh App::tapConfirmMacRestore(int x, int y) {
+  if (questionCheckRow().contains(x, y)) {
+    syncRestoreSettings_ = !syncRestoreSettings_;
+    log("ui: sync restore settings=%d", syncRestoreSettings_ ? 1 : 0);
+    return Refresh::Fast;
+  }
+  if (questionButton(1).contains(x, y)) {
+    // Not now: the Mac keeps offering it, and asks again at the next sync.
+    syncOffer_ = SyncOffer();
+    return closeOverlay("cancel");
+  }
+  if (!questionButton(0).contains(x, y)) return Refresh::None;
+  // A sync now, which asks the Mac for the backup and restores it.
+  syncRestoreWant_ = syncOffer_.state;
+  syncRequest_ = true;
+  syncRequestMac_.clear();
+  log("ui: sync restore confirmed settings=%d", syncRestoreSettings_ ? 1 : 0);
+  syncOffer_ = SyncOffer();
+  return closeOverlay("restore");
+}
+
+// The alert a restore ends with, when one was asked for or applied: three
+// lines of body at most. How to undo one is in docs/sync.md: restore the
+// backup the Mac kept just before it.
+Refresh App::restoreEndAlert(const SyncEnd& e) {
+  if (e.restore == "applied") {
+    std::string body;
+    std::vector<std::string> parts;
+    if (e.restoreChanged) parts.push_back(std::to_string(e.restoreChanged) + " changed");
+    if (e.restoreAdded) parts.push_back(std::to_string(e.restoreAdded) + " back");
+    if (e.restoreRemoved) parts.push_back(std::to_string(e.restoreRemoved) + " removed");
+    for (size_t i = 0; i < parts.size(); ++i) body += (i ? ", " : "") + parts[i];
+    body += parts.empty() ? "Nothing was different." : ".";
+    if (e.restoreSettings) body += " Settings too.";
+    return openAlert("Restore", "Restored", body.c_str());
+  }
+  const char* why;
+  if (e.restore == "refused") {
+    why = e.restoreFailed == "battery" ? "The battery is low. Charge it, then sync again."
+          : e.restoreFailed == "newer" ? "That backup is from newer firmware. Update this device first."
+          : e.restoreFailed == "busy"  ? "Storage is busy. Sync again in a moment."
+                                       : "That backup did not check out.";
+  } else if (e.restore == "no_backup") {
+    why = "The Mac could not keep a backup first. Sync again.";
+  } else if (e.restore == "gone" || e.restore == "withdrawn") {
+    why = "The Mac no longer offers that backup.";
+  } else {
+    why = "The sync ended first. Sync again.";
+  }
+  log("ui: sync restore alert result=%s failed=%s", e.restore.c_str(), e.restoreFailed.c_str());
+  return openAlert("Restore", "Nothing restored", why);
+}
+
 Refresh App::syncEnded(const SyncEnd& e, uint32_t nowMs, const std::vector<std::string>& names) {
   nowMs_ = nowMs;
   syncRunning_ = false;
@@ -267,10 +371,21 @@ Refresh App::syncEnded(const SyncEnd& e, uint32_t nowMs, const std::vector<std::
   for (int i = kSyncLogLines - 1; i > 0; --i) syncLog_[i] = syncLog_[i - 1];
   syncLog_[0] = {when, e.outcome, e.sent, e.received};
   saveSyncState();
-  log("ui: sync app end outcome=%s sent=%d received=%d macs=%d", syncOutcomeName(e.outcome), e.sent, e.received,
-      e.macs);
-  return screen_ == Screen::Sync && overlay_ == Overlay::None && !asleep_ ? noteRefresh(Refresh::Fast)
-                                                                         : Refresh::None;
+  log("ui: sync app end outcome=%s sent=%d received=%d macs=%d restore=%s", syncOutcomeName(e.outcome), e.sent,
+      e.received, e.macs, e.restore.c_str());
+  const bool shown = screen_ == Screen::Sync && overlay_ == Overlay::None && !asleep_;
+  if (e.restore == "offered" && e.offer.state != 0 && shown) {
+    // The Mac offers a backup to restore: asked here. Settings are ticked
+    // when it is another store's (an erased device wants everything back).
+    syncOffer_ = e.offer;
+    syncRestoreSettings_ = e.offer.settings && e.offer.store != e.store;
+    overlay_ = Overlay::ConfirmMacRestore;
+    log("ui: alert open title=\"Restore\" from=mac store=%s settings=%d",
+        e.offer.store == e.store ? "same" : "other", syncRestoreSettings_ ? 1 : 0);
+    return noteRefresh(Refresh::Fast);
+  }
+  if (e.restore != "none" && e.restore != "offered" && shown) return noteRefresh(restoreEndAlert(e));
+  return shown ? noteRefresh(Refresh::Fast) : Refresh::None;
 }
 
 // --- The screen --------------------------------------------------------------------------------

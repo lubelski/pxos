@@ -19,6 +19,7 @@
 //! pxos-desktop --data DIR status
 //! pxos-desktop --data DIR pairing [forget]
 //! pxos-desktop --data DIR backups
+//! pxos-desktop --data DIR restore [STORE FOLDER | cancel]
 //! ```
 //!
 //! `listen` takes connections from this computer only, unless given
@@ -36,7 +37,9 @@
 //! id, then the desktop's. `backups` prints one line per backup of the
 //! whole device kept (docs/sync.md, "The backup"), newest first: its store,
 //! its folder, `state=`, a count per app, `settings=`, `categories=` and
-//! `bytes=`.
+//! `bytes=`. `restore STORE FOLDER` chooses one of them to restore onto
+//! the paired device at its next syncs; `restore cancel` takes the choice
+//! back; `restore` says which waits.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -171,6 +174,30 @@ fn main() -> ExitCode {
             }
             Err(e) => fail(e.to_string()),
         },
+        ("restore", []) => {
+            match pxos_desktop_sync::backups::pending_restore(shared.dir()) {
+                Some(r) => println!("{} {} state={:016x}", format_id(r.store), r.folder, r.state),
+                None => println!("none"),
+            }
+            ExitCode::SUCCESS
+        }
+        ("restore", [verb]) if verb == "cancel" => {
+            match shared.update(|d| pxos_desktop_sync::backups::clear_restore(d.dir())) {
+                Ok(Ok(())) => ExitCode::SUCCESS,
+                Ok(Err(e)) | Err(e) => fail(e.to_string()),
+            }
+        }
+        ("restore", [s, folder]) => {
+            let Some(id) = parse_id(s) else { return fail(format!("{s}: not a store id")) };
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            match shared.update(|d| pxos_desktop_sync::backups::request_restore(d.dir(), id, folder, now)) {
+                Ok(Ok(r)) => {
+                    println!("restore {} {} state={:016x}", format_id(r.store), r.folder, r.state);
+                    ExitCode::SUCCESS
+                }
+                Ok(Err(e)) | Err(e) => fail(e.to_string()),
+            }
+        }
         ("generation", []) => {
             println!("{}", shared.generation());
             ExitCode::SUCCESS
@@ -289,7 +316,7 @@ fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
             Event::Done(rep) => println!(
                 "session {} store={} sync={} firmware={} since={} through={} received={} taken={} merged={} deleted_here={} \
                  conflicts={} agreed={} category_conflicts={} categories_kept={} unfiled_full={} writes={} applied={} refused={} \
-                 backup={} backup_bytes={}{}",
+                 backup={} backup_bytes={}{} restore={}{}",
                 if rep.cut { "cut" } else { "done" },
                 format_id(rep.store),
                 rep.device_sync_version,
@@ -310,7 +337,9 @@ fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
                 rep.refused,
                 rep.backup,
                 rep.backup_bytes,
-                if rep.backup_error.is_empty() { String::new() } else { format!(" backup_error=\"{}\"", rep.backup_error) }
+                if rep.backup_error.is_empty() { String::new() } else { format!(" backup_error=\"{}\"", rep.backup_error) },
+                rep.restore,
+                if rep.restore_reason.is_empty() { String::new() } else { format!(" restore_reason=\"{}\"", rep.restore_reason) }
             ),
             Event::Failed(reason) => println!("session failed reason=\"{reason}\""),
             Event::PairRequested { store, firmware, replaces } => {

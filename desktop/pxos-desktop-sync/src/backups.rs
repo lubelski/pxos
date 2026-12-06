@@ -22,7 +22,13 @@
 //!
 //! Kept: every backup received in the last 7 days, and before that the
 //! oldest of each calendar week (Monday to Sunday, UTC), with no limit on
-//! weeks. The newest is always kept.
+//! weeks. The newest is always kept, and so is one chosen to restore.
+//!
+//! A restore (sync version 5): a person picks a backup on the Mac, which
+//! writes `restore.txt` (which backup, and its state). The paired device's
+//! next sync is offered it, whatever its store id; the person confirms on
+//! the device, and the sync after that sends the files. Once the device
+//! says it applied them, `restore.txt` goes.
 
 use std::fs;
 use std::io;
@@ -406,14 +412,91 @@ pub fn prune(data: &Path, store: u32, now: u64) -> io::Result<usize> {
     let all = list(data, Some(store))?;
     let kept = keep(&all.iter().map(|b| b.received).collect::<Vec<_>>(), now);
     let dir = store_dir(data, store);
+    let chosen = pending_restore(data).filter(|r| r.store == store).map(|r| r.folder);
     let mut removed = 0;
     for (b, k) in all.iter().zip(kept) {
-        if !k {
+        if !k && chosen.as_deref() != Some(b.folder.as_str()) {
             remove_backup(&dir.join(&b.folder))?;
             removed += 1;
         }
     }
     Ok(removed)
+}
+
+const RESTORE_FILE: &str = "restore.txt";
+
+/// A backup a person chose on the Mac to restore onto the device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestoreRequest {
+    /// The store it came from, and its folder in `backups/<store>/`.
+    pub store: u32,
+    pub folder: String,
+    pub state: u64,
+    /// When it was chosen, seconds since 1970 by this computer's clock.
+    pub asked: u64,
+}
+
+/// The restore waiting for the device, if one is.
+pub fn pending_restore(data: &Path) -> Option<RestoreRequest> {
+    let text = fs::read_to_string(data.join(RESTORE_FILE)).ok()?;
+    let mut lines = text.lines();
+    if lines.next() != Some("pxos restore") {
+        return None;
+    }
+    let (mut store, mut folder, mut state, mut asked) = (None, None, None, 0);
+    for l in lines {
+        match l.split_once(": ") {
+            Some(("store", v)) => store = parse_id(v),
+            Some(("folder", v)) if parse_folder_name(v).is_some() => folder = Some(v.to_string()),
+            Some(("state", v)) => state = parse_hex64(v),
+            Some(("asked", v)) => asked = v.parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    Some(RestoreRequest { store: store?, folder: folder?, state: state?, asked })
+}
+
+/// Chooses a backup to restore onto the device at its next syncs: the
+/// state its manifest names. Replaces one chosen before.
+pub fn request_restore(data: &Path, store: u32, folder: &str, now: u64) -> io::Result<RestoreRequest> {
+    let info = read_info(&store_dir(data, store), store, folder)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no backup {folder} of store {}", format_id(store))))?;
+    let r = RestoreRequest { store, folder: folder.to_string(), state: info.manifest.state, asked: now };
+    let text = format!(
+        "pxos restore\nstore: {}\nfolder: {}\nstate: {:016x}\nasked: {}\n",
+        format_id(store),
+        r.folder,
+        r.state,
+        r.asked
+    );
+    let tmp = data.join("restore.tmp");
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, data.join(RESTORE_FILE))?;
+    Ok(r)
+}
+
+/// No restore waits any more: cancelled on the Mac, or done.
+pub fn clear_restore(data: &Path) -> io::Result<()> {
+    match fs::remove_file(data.join(RESTORE_FILE)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// A backup's files, `snapshot.txt` last, for a restore: only the files of
+/// ours by name.
+pub fn read_files(data: &Path, store: u32, folder: &str) -> io::Result<Vec<(String, Vec<u8>)>> {
+    let dir = store_dir(data, store).join(folder);
+    let mut out = Vec::new();
+    for e in fs::read_dir(&dir)? {
+        let name = e?.file_name().to_string_lossy().to_string();
+        if valid_file_name(&name) && name != MANIFEST {
+            out.push((name.clone(), fs::read(dir.join(&name))?));
+        }
+    }
+    out.sort();
+    out.push((MANIFEST.to_string(), fs::read(dir.join(MANIFEST))?));
+    Ok(out)
 }
 
 /// The path of a backup's folder, for a front end to show in Finder.

@@ -429,9 +429,12 @@ tasks: 12 records
 events: 3 records
 settings: yes
 categories: yes
+format: 1
 ```
 
-`store` is the id of the store that took it; Restore lists only this
+`format` is the snapshot's files' format (`kSnapshotFormat`; a manifest
+without the line is 1): Restore refuses a snapshot of a format newer than
+the firmware reads, whole. `store` is the id of the store that took it; Restore lists only this
 store's. `state` is a hash of every record's id and content hash (of its
 card file's form, so a category renamed changes it) and of the settings
 and categories files: two snapshots with the same state hold the same.
@@ -679,7 +682,14 @@ Preferences > Storage, Restore….
    that would leave no control with Home are not applied. The clock is
    not touched.
 7. **It says what happened:** "1 changed, 1 back, 1 removed. Snapshot 0013
-   has the memos as they were." The card copy then writes the memos'
+   has the memos as they were."
+
+The snapshot taken just before a restore is what makes it undoable: to
+undo one, restore that snapshot. A snapshot of a newer format than this
+firmware reads (`format:` in its snapshot.txt) is refused whole. A
+restore from a backup on the Mac works the same way, the Mac's backup
+from the same sync standing for the snapshot taken first
+([sync.md](sync.md#restore-from-the-mac)). The card copy then writes the memos'
    files and removes the removed ones' in the background.
 
 ## Eject and Use card
@@ -950,8 +960,8 @@ backup of the whole device, the files a snapshot holds, made in memory
 from the same code (`snapshotFilesOf`), whenever the store's state differs
 from the newest backup the Mac keeps ([sync.md](sync.md#the-backup)). So
 losing the device, or the card, loses only what changed since the last
-sync. Restoring one of those backups onto a device from the Mac comes
-next.
+sync, and one of those backups can be restored onto the device from
+the Mac ([sync.md](sync.md#restore-from-the-mac)).
 
 ## Limits
 
