@@ -141,13 +141,23 @@ falls toward 0 is the warning; `free` and `largest` are internal RAM,
 
 The tab says "Reader". The books are listed by title, the file's name when
 a book has none: those opened most recently first, as the places kept
-order them, then the rest A to Z. A tap opens one where it was left, or at
-its start. A book that does not open says why in an alert ("This file is
+order them, then the rest A to Z. Each row is the title, and the author (the
+package's first `dc:creator`) on the line under it, in gray where there is
+gray, as Tasks' category is; a book with no author leaves that line blank,
+so every row is the same height (`LineLayout::rowTwoLinesH()`, 95 px at
+Classic's line, 63 at Compact's, at least the touch floor). A title or
+author longer than the line is cut with an ellipsis to fit. A 1 px gray
+divider runs between rows (`chrome::divider`, the keyboard's: light gray in
+Gray4, every other pixel black in Mono), from the text's left edge to 36 px
+from the area's right, clear of the scroll bar, as Tasks' headings' rules
+run. A tap opens one where it was left, or at its start. A book that does not open says why in an alert ("This file is
 not an EPUB book.", "This book is protected (DRM) and can't be read
 here.", ...).
 
-Each book is opened once a session for its title (its directory, container
-and package, not a chapter), and the title kept in memory.
+Each book is opened once a session for its title and author (its
+directory, container and package, not a chapter), and the two kept in
+memory. The author comes from the same read as the title, so showing it
+reads nothing more from the card.
 
 With no books it says "No books yet. Put .epub files in the folder
 pxos/books on the microSD card."; with no card, or one not ready, "No
