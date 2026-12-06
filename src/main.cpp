@@ -75,6 +75,7 @@
 #include "net/wifi_worker.h"
 #include "ui/app.h"
 #include "ui/config.h"
+#include "ui/datebook.h"
 #include "ui/records.h"
 #include "ui/storage.h"
 
@@ -292,6 +293,10 @@ store::Env storeEnv() {
 store::Collection memos("memos", &storeFiles, storeEnv());
 // Tasks (ui/tasks.h): the same store, its own file, /store/tasks.db.
 store::Collection tasks("tasks", &storeFiles, storeEnv());
+// Datebook's events (ui/datebook.h): /store/events.db, created at the first
+// save. No screen shows them yet; the store, its card copy, snapshots,
+// Import and Restore keep them as they keep the others.
+store::Collection events("events", &storeFiles, storeEnv());
 // Memos' and Tasks' categories (store/categories.h): /store/categories.db,
 // one record per app. Its ids come from the collection's own sequence, not
 // the chip's: two records that never leave the device, and the
@@ -425,6 +430,7 @@ std::string settingsTextNow() { return app ? app->settingsFileText() : std::stri
   if (kAsyncRefresh) display.waitRefreshComplete();
   memos.flush();
   tasks.flush();
+  events.flush();
   categories.flush();
   cardCopy.pause();
   LittleFS.end();
@@ -1741,6 +1747,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   quietCompaction.now("sleep");
   memos.flush();
   tasks.flush();
+  events.flush();
   categories.flush();
   cardCopy.pause();
   // The light off through the sleep, its pins held low. The wake sets it
@@ -1867,15 +1874,20 @@ void setup() {
   cardCopy.setStoreId(storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0);
   cardCopy.add(&memos, "Memos");
   cardCopy.add(&tasks, "Tasks");
+  // Events are loaded here, not by the App, until Datebook has a screen.
+  events.load();
+  cardCopy.add(&events, "Events");
   cardCopy.booted();
   backups.add(&memos, ui::memoRules());
   backups.add(&tasks, ui::taskRules());
+  backups.add(&events, ui::eventRules());
   backups.setSettings(settingsTextNow);
   backups.setCategories(&app->categories());
   backups.booted();
   cardCopy.setHeapProbe(benchHeap);
   quietCompaction.add(&memos);
   quietCompaction.add(&tasks);
+  quietCompaction.add(&events);
   quietCompaction.add(&categories);
   quietCompaction.activity(millis());
   logHeap("boot");
