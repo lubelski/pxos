@@ -318,9 +318,11 @@ const std::vector<DaySlot>& App::daySlotsShown() const {
   const int first = kDayStartFirst + static_cast<int>(datebookPref(kDatebookPrefDayStarts));
   const int last = kDayEndFirst + static_cast<int>(datebookPref(kDatebookPrefDayEnds));
   const bool pending = evEditing_ && evEdit_.id == 0;
+  events_.focus(dbDay_);
   char key[128];
-  std::snprintf(key, sizeof(key), "%u/%d/%ld/%d/%d/%d/%ld/%d/%ld/%d",
-                static_cast<unsigned>(events_.collection().changes()), events_.count(), static_cast<long>(dbDay_),
+  std::snprintf(key, sizeof(key), "%u/%u/%d/%ld/%d/%d/%d/%ld/%d/%ld/%d",
+                static_cast<unsigned>(events_.collection().changes()), static_cast<unsigned>(events_.outsideVersion()),
+                events_.count(), static_cast<long>(dbDay_),
                 first, last, pending ? 1 : 0, static_cast<long>(evEdit_.day), evEdit_.start,
                 static_cast<long>(evEdit_.endDay), evEdit_.end);
   if (daySlotsKey_ == key) return daySlots_;
@@ -464,6 +466,7 @@ App::WeekGeom App::weekGeom() const {
   g.firstHour = kDayStartFirst + static_cast<int>(datebookPref(kDatebookPrefDayStarts));
   g.lastHour = kDayEndFirst + static_cast<int>(datebookPref(kDatebookPrefDayEnds));
   const int32_t first = weekStartOf(dbDay_);
+  events_.focus(dbDay_);
   const std::vector<Event>& all = events_.all();
   for (const EventOnDay& h : events_.inDays(first, first + 6)) {
     int from, to;
@@ -555,6 +558,7 @@ Rect App::monthCell(int col, int row) const {
 // --- Drawing ----------------------------------------------------------------------
 
 void App::drawDatebook(Surface& s) const {
+  events_.focus(dbDay_);
   switch (dbView_) {
     case DateView::Day:
       drawDayView(s);
@@ -657,7 +661,13 @@ void App::drawDayView(Surface& s) const {
     // The title, and its note mark.
     const bool typing = evEditing_ && (slot.event == kPendingEvent || (evEdit_.id && e == &evEdit_));
     int right = g.titleRight;
-    if (!e->note.empty()) {
+    if (e->outside()) {
+      // The Mac's calendar's name at the right, where a note mark would be.
+      const Font& f = smallFont();
+      const std::string name = fitText(f, events_.calendarName(*e), (g.titleRight - g.titleX) / 3);
+      s.textRight(f, g.titleRight - 4, top + (g.rowH - f.lineHeight) / 2, name.c_str(), s.gray() ? kDark : kBlack);
+      right = g.titleRight - 4 - Surface::textWidth(f, name.c_str()) - 12;
+    } else if (!e->note.empty()) {
       const Rect n = {g.titleRight - kNoteW - 4, top + (g.rowH - kNoteH) / 2, kNoteW, kNoteH};
       noteMark(s, n);
       right = n.x - 12;
@@ -712,7 +722,13 @@ void App::drawDayView(Surface& s) const {
     const int endTop = slot.lastRow <= lastRow ? rowTop(slot.lastRow) : -1;
     const int y1 = endTop >= 0 ? endTop + g.rowH - 4 : pageBottom;
     const int x = g.barX + std::min(slot.lane, 2) * kBarStep;
-    s.fill({x, y0, kBarW, std::max(4, y1 - y0)}, kBlack);
+    const Rect bar = {x, y0, kBarW, std::max(4, y1 - y0)};
+    const Event* e = slotEvent(slot);
+    if (e && e->outside()) {
+      outsideFill(s, bar);
+    } else {
+      s.fill(bar, kBlack);
+    }
   }
 }
 
@@ -758,11 +774,15 @@ void App::drawWeekView(Surface& s) const {
   weekMarks(g, marks, more);
   const std::vector<Event>& all = events_.all();
   for (const WeekMark& m : marks) {
+    const bool theirs = all[static_cast<size_t>(m.event)].outside();
     if (m.allDay) {
+      if (theirs) outsideFill(s, {m.r.x, m.r.y + 2, m.r.w, m.r.h - 4});
       s.fill({m.r.x, m.r.y, m.r.w, 2}, kBlack);
       s.fill({m.r.x, m.r.bottom() - 2, m.r.w, 2}, kBlack);
       if (m.startsHere) s.fill({m.r.x, m.r.y, 2, m.r.h}, kBlack);
       if (m.endsHere) s.fill({m.r.right() - 2, m.r.y, 2, m.r.h}, kBlack);
+    } else if (theirs) {
+      outsideFill(s, m.r);
     } else {
       s.fill(m.r, kBlack);
     }
@@ -781,7 +801,7 @@ void App::drawWeekView(Surface& s) const {
   // The event tapped: its day, time and title over the headings, until
   // the next tap (row 2b).
   Event e;
-  if (weekShown_ && events_.find(weekShown_, e)) {
+  if (weekShown_ && shownEvent(weekShown_, e)) {
     const Rect band = {4, g.headTop, std::max(g.x0 + 7 * g.colW, area().w - 8) - 4, g.ruleY - g.headTop};
     s.fill(band, kWhite);
     s.strokeRoundRect(band.x, band.y, band.w, band.h, Corners::all(4), 2, kBlack);
@@ -792,6 +812,7 @@ void App::drawWeekView(Surface& s) const {
     } else if (eventSpanOn(e, weekShownDay_, from, to)) {
       when += clockText(e.start) + "–" + clockText(e.end);
     }
+    if (e.outside()) when += " · " + events_.calendarName(e);
     const int pad = l.px(12);
     const int lines = band.h >= small.lineHeight + text.lineHeight + 4 ? 2 : 1;
     const int y = band.y + (band.h - (lines == 2 ? small.lineHeight + text.lineHeight : text.lineHeight)) / 2;
@@ -855,10 +876,13 @@ void App::drawMonthView(Surface& s) const {
       if (e.allDay()) {
         const int x0 = e.day == day ? c.x + 6 : c.x + 1;
         const int x1 = e.endDay == day ? c.right() - 6 : c.right();
+        if (e.outside()) outsideFill(s, {x0, y + 2, x1 - x0, 2});
         s.fill({x0, y, x1 - x0, 2}, kBlack);
         s.fill({x0, y + 4, x1 - x0, 2}, kBlack);
         if (e.day == day) s.fill({x0, y, 2, 6}, kBlack);
         if (e.endDay == day) s.fill({x1 - 2, y, 2, 6}, kBlack);
+      } else if (e.outside()) {
+        outsideFill(s, {c.x + 8, y, std::min(30, c.w - 16), 5});
       } else {
         s.fill({c.x + 8, y, std::min(30, c.w - 16), 5}, kBlack);
       }
@@ -881,6 +905,7 @@ void App::drawMonthView(Surface& s) const {
 // --- Taps ---------------------------------------------------------------------------
 
 Refresh App::tapDatebook(int x, int y) {
+  events_.focus(dbDay_);
   // Previous and next: a day, a week or a month, whatever the page.
   for (int i = 0; i < 2; ++i)
     if (datebookArrow(i).contains(x, y)) return datebookStep(i == 0 ? -1 : 1, "arrow");
@@ -985,6 +1010,9 @@ Refresh App::tapDayView(int x, int y) {
       return Refresh::Fast;
     }
     const int minute = slot.minute;
+    // The Mac's event: kept as it is now, since ending the typing below may
+    // read the events again.
+    const Event theirs = e && e->outside() && !typedRow ? *e : Event();
     uint32_t id = typedRow ? evEdit_.id : slotEventId(slot);
     std::string title = e ? e->title : std::string();
     const bool hasNote = e && !e->note.empty();
@@ -997,6 +1025,7 @@ Refresh App::tapDayView(int x, int y) {
     }
     // An empty hour: a new event there, an hour long (row 4).
     if (slot.event == -1) return newEventAt(dbDay_, minute, "tap");
+    if (theirs.outside()) return openOutsideEvent(theirs);
     if (!id) return Refresh::Fast;
     dbSel_ = id;
     if (!onTitle) return openEventDetails(id);
@@ -1189,6 +1218,45 @@ std::string App::eventTimeText(const Event& e) const {
   std::string out = clockText(e.start) + " – " + clockText(e.end);
   if (e.endDay > e.day) out += std::string(" ") + kWeekNames[mondayIndex(e.endDay)];
   return out;
+}
+
+bool App::shownEvent(uint32_t id, Event& out) const {
+  if (events_.find(id, out)) return true;
+  for (const Event& e : events_.all())
+    if (e.id == id && e.outside()) {
+      out = e;
+      return true;
+    }
+  return false;
+}
+
+void App::outsideFill(Surface& s, const Rect& r) {
+  if (s.gray()) {
+    s.fill(r, kDark);
+  } else {
+    s.checker(r, kBlack, kWhite);
+  }
+}
+
+Refresh App::openOutsideEvent(const Event& e) {
+  const DateTime t = dateOf(e.day);
+  char date[24];
+  std::snprintf(date, sizeof(date), "%s %d %s", kWeekNames[mondayIndex(e.day)], t.day, monthAbbrev(t.month));
+  std::string when = date;
+  if (e.allDay()) {
+    when += e.endDay > e.day ? " – " + shortDay(e.endDay) + ", all day" : ", all day";
+  } else {
+    when += ", " + eventTimeText(e);
+  }
+  std::string where = events_.calendarName(e);
+  const std::string place = EventBook::location(e);
+  if (!place.empty()) where += " · " + place;
+  const std::string body = when + "\n" + where + "\nChange it on the Mac.";
+  // Counts and ids only in the log: never a title, a name or a place.
+  log("ui: datebook outside event id=%08lx calendar=%d", static_cast<unsigned long>(e.id), e.calendar);
+  const LineLayout l = layout();
+  const std::string headline = fitText(fonts::kBold, e.title, l.px(392));
+  return openAlert("From the Mac", headline.c_str(), body.c_str());
 }
 
 Refresh App::openEventDetails(uint32_t id) {

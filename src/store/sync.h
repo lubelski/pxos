@@ -47,6 +47,17 @@
 //               files=<n>, each file, end
 //      device:  restore applied changed= added= removed= unchanged=
 //               settings=, or restore refused reason=<word>
+//   8. the Mac's own calendars, read-only here (outside.h):
+//      device:  outside unchanged state=<hash>, when it holds what the
+//               answer's outside= names, and the session ends; else
+//               outside have state=<hash> count=<n>, calendar id= state=
+//               per calendar held, end
+//      desktop: outside state=<hash> count=<n>, then per calendar either
+//               calendar same id=<id> or calendar id= state= events=<n>
+//               name=<name> and each event (event bytes=<n>, its card
+//               text), then end
+//      device:  outside applied calendars=<n> events=<n>, or outside
+//               refused reason=<word>
 // Since version 3 this runs inside a sealed link (sync_secure.h), after a
 // cleartext hello line and the Noise handshake.
 #pragma once
@@ -60,6 +71,7 @@
 #include "categories.h"
 #include "collection.h"
 #include "files.h"
+#include "outside.h"
 #include "snapshot.h"
 
 namespace store {
@@ -71,8 +83,9 @@ namespace store {
 // Mac once, and every session is sealed (sync_secure.h). 4: after the
 // memos, the session carries a backup of the whole device (step 6). 5: a
 // backup the person chose on the Mac can be restored onto the device
-// (step 7).
-constexpr int kSyncProtocolVersion = 5;
+// (step 7). 6: the events of the Mac's own calendars the person chose come
+// to the device, read-only (step 8, outside.h).
+constexpr int kSyncProtocolVersion = 6;
 // The mark file in the store's folder.
 constexpr const char* kSyncMarksFile = "sync.txt";
 // The longest line either side sends, and the largest record.
@@ -181,6 +194,11 @@ struct DeviceSyncOptions {
   bool (*restoreApply)(void* context, const std::vector<std::pair<std::string, Text>>& files, uint64_t state,
                        struct SyncRestoreCounts& counts) = nullptr;
   void* restoreContext = nullptr;
+  // Step 8, the Mac's own calendars, replaced whole when the Mac's differ.
+  // Null: the device holds none and takes none (refused, reason
+  // "unavailable"). A cut after 8 reads them, then closes without keeping
+  // them.
+  OutsideStore* outside = nullptr;
 };
 
 // What a restore changed, or why it changed nothing.
@@ -234,6 +252,18 @@ struct DeviceSyncReport {
   SyncRestoreOffer offer;
   SyncRestoreCounts restored;
   uint32_t restoreBytes = 0;
+  // Step 8: "none" (not reached), "unchanged" (the device holds the Mac's
+  // calendars as they are), "applied", "refused" (`outsideWhy`: "damaged",
+  // "state", "full", "unavailable"), "closed", "link", "bad_reply",
+  // "stopped", "cut".
+  const char* outside = "none";
+  const char* outsideWhy = "none";
+  uint64_t desktopOutside = 0;  // the answer's outside=
+  int outsideCalendars = 0;     // held after it
+  int outsideEvents = 0;
+  int outsideSent = 0;          // calendars the Mac sent whole
+  uint32_t outsideBytes = 0;
+  bool outsideStored = true;    // false: kept in memory, not in flash
 };
 
 // One session over `link`, for one collection. Logs nothing itself; the

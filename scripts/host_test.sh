@@ -63,7 +63,7 @@ NOSAN="-std=c++20 -O1 -Wall -Wextra -Werror $MBEDTLS"
 export FLAGS NOSAN MBEDTLS_LIB
 
 STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp \
-  src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/sync.cpp"
+  src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/sync.cpp src/store/outside.cpp"
 FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp \
   src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp"
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"

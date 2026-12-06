@@ -19,6 +19,7 @@ and next arrows at the title row's right.
 | Events | `src/ui/datebook.h` | An event, its fields and body in the store, what Import and Restore make of a file (`normaliseEvent`, `eventRules`), which events touch a day (`eventsOnDay`, `eventsInDays`), the Day view's rows (`daySlots`), and `EventBook`. |
 | The screens | `src/ui/app_datebook.cpp` | The Day, Week and Month views, typing a title in place, Event Details, Event Time, Go to Date, the note, Datebook Preferences and where Datebook was left (`kDatebookPrefs`, `kDatebookState`). |
 | Shared layout | `src/ui/app_layout.h` | Event Time's and Go to Date's places, at Classic's sizes as Set Time's are. |
+| The Mac's own calendars | `src/store/outside.h`, `src/ui/datebook.h` (`EventBook::setOutside`, `focus`), `src/ui/app_datebook.cpp` (`outsideFill`, `openOutsideEvent`) | Kept by the sync's step 8; shown after Datebook's own events, read-only (`test_datebook_outside`). |
 | The note's editor | `src/ui/app.cpp` | The memo editor, used for an event's note (`Screen::EventNote`), as Tasks uses it. |
 | The collection | `src/main.cpp` | `events`, the file `/store/events.db`: loaded by the App at boot, whether Datebook is opened or not, so the card copy, every snapshot and the whole-device backup a sync sends hold them (`test_datebook_backup_without_opening`); brought back by Import and Restore. |
 | Tests | `test/host/test_datebook.cpp` (the record), `test/host/test_ui_datebook.h` (part of `test_ui.cpp`), `sim/scenarios/ui-datebook.txt` | |
@@ -116,6 +117,34 @@ any day of the week with a tap on its heading.
 - **Options > Go to Today** shows today in the view shown; **Go to
   Date…** opens Set Date, titled Go to Date, with a Today button that
   goes straight there.
+
+## The Mac's own calendars
+
+Events from the Mac's calendars (iCloud, Google, Exchange: whatever its
+accounts hold), which the person chose in PxOS Sync and a sync brought
+([sync.md](sync.md#outside-calendars)), show beside Datebook's own,
+read-only:
+
+- **Gray where the screen has gray,** a checkerboard in black and white:
+  the Day view's bar, the Week view's bars, the Month view's marks, and the
+  inside of an all-day mark. Datebook's own stay black, so the two read
+  apart at a glance. In the Day view the calendar's name sits at the row's
+  right, small, where a note mark would be (they have no notes).
+- **A tap shows it,** title, day and time, calendar and place, in an alert
+  titled "From the Mac" whose last line is "Change it on the Mac.", and
+  Done. Its title is not typed into, Event Details does not open, and
+  Delete Event… never acts on it. The Week view's title over the headings
+  names its calendar after the time.
+- **They are kept apart** from Datebook's own events: not in the store's
+  `events` collection, the card copy, snapshots, the whole device's backup,
+  Import, Restore or Preferences > Storage's count. The next sync replaces
+  them, a calendar at a time, and one the person unticks on the Mac goes.
+- **Times** are the Mac's wall clock when it read them: an event at 9:30 in
+  Paris shows at 9:30 if the Mac was in Paris then. Repeats come expanded,
+  each occurrence an event of its own.
+- **Memory:** Datebook reads the events of the nine weeks around the day
+  shown (`EventBook::focus`), so a calendar of thousands costs a few
+  months of them; the rest stay as the card text in PSRAM.
 
 ## Adding and editing
 
@@ -278,9 +307,10 @@ Night train
   restored (`ui: restore ... failed=read app=events damaged=1`), so no
   event is removed for want of reading it. A snapshot from before
   Datebook has no `events.txt` and leaves the events as they are.
-- **Sync** of events is not built (Tasks are not synced yet either). The
-  card file is the form sync would carry: the store's lines, Datebook's
-  fields, the body.
+- **Sync** of Datebook's own events is not built (Tasks are not synced
+  yet either). The card file is the form sync would carry: the store's
+  lines, Datebook's fields, the body. The Mac's own calendars come the
+  other way, read-only, in the same form ([above](#the-macs-own-calendars)).
 
 ## Times: the organizer's wall clock
 
@@ -386,7 +416,9 @@ shows otherwise.
 - An undated event (a start that does not read) is kept but shown on no
   day; it is fixed on a computer and Imported again.
 - Preferences > Storage lists Memos', Tasks' and Events' counts.
-- Sync of events is not built.
+- Sync of Datebook's own events is not built; the Mac's calendars come
+  read-only ([above](#the-macs-own-calendars)), and have not run on the
+  device.
 
 ## What to try on the device
 

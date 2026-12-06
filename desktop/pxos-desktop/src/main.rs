@@ -20,6 +20,7 @@
 //! pxos-desktop --data DIR pairing [forget]
 //! pxos-desktop --data DIR backups
 //! pxos-desktop --data DIR restore [STORE FOLDER | cancel]
+//! pxos-desktop --data DIR outside [set FILE | clear]
 //! ```
 //!
 //! `listen` takes connections from this computer only, unless given
@@ -40,6 +41,15 @@
 //! `bytes=`. `restore STORE FOLDER` chooses one of them to restore onto
 //! the paired device at its next syncs; `restore cancel` takes the choice
 //! back; `restore` says which waits.
+//!
+//! `outside` says what the Mac's own calendars hold for the device (docs/sync.md,
+//! "Outside calendars"): `outside state= calendars= events= trimmed=`, then
+//! `calendar id= events= state=` per calendar, never a name or a title.
+//! `outside set FILE` keeps the calendars a file lists, as a front end that
+//! read them would: a line `calendar KEY<TAB>NAME`, then its events, a line
+//! each, `event KEY<TAB>START<TAB>END<TAB>TITLE[<TAB>LOCATION]`, the times as
+//! Datebook's (`2026-12-08 09:30`, or a day alone for all day). `outside
+//! clear` removes them, and the next sync removes them from the device.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -174,6 +184,51 @@ fn main() -> ExitCode {
             }
             Err(e) => fail(e.to_string()),
         },
+        ("outside", []) => match pxos_desktop_sync::outside::load(shared.dir()) {
+            Ok(o) => {
+                println!("outside state={:016x} calendars={} events={} trimmed={}", o.state(), o.calendars.len(), o.event_count(), o.trimmed);
+                for c in &o.calendars {
+                    println!("calendar id={} events={} state={:016x}", format_id(c.id), c.events.len(), c.state());
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e.to_string()),
+        },
+        ("outside", [verb]) if verb == "clear" => {
+            match shared.change_file_within(std::time::Duration::from_secs(30), |dir| {
+                pxos_desktop_sync::outside::save(dir, &Default::default())
+            }) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(e) => fail(e.to_string()),
+            }
+        }
+        ("outside", [verb, file]) if verb == "set" => {
+            let text = match std::fs::read_to_string(file) {
+                Ok(t) => t,
+                Err(e) => return fail(format!("{file}: {e}")),
+            };
+            let mut b = pxos_desktop_sync::outside::Builder::new();
+            for line in text.lines().filter(|l| !l.trim().is_empty()) {
+                let parts: Vec<&str> = line.split('\t').collect();
+                let ok = match parts.as_slice() {
+                    [c, key, name] if c.starts_with("calendar") => b.calendar(key, name),
+                    [e, key, start, end, title] if e.starts_with("event") => b.event(key, start, end, title, ""),
+                    [e, key, start, end, title, place] if e.starts_with("event") => b.event(key, start, end, title, place),
+                    _ => false,
+                };
+                if !ok {
+                    return fail(format!("{file}: a line not taken: {}", parts.first().unwrap_or(&"")));
+                }
+            }
+            let o = b.finish();
+            match shared.change_file_within(std::time::Duration::from_secs(30), |dir| pxos_desktop_sync::outside::save(dir, &o)) {
+                Ok(_) => {
+                    println!("outside state={:016x} calendars={} events={} trimmed={}", o.state(), o.calendars.len(), o.event_count(), o.trimmed);
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(e.to_string()),
+            }
+        }
         ("restore", []) => {
             match pxos_desktop_sync::backups::pending_restore(shared.dir()) {
                 Some(r) => println!("{} {} state={:016x}", format_id(r.store), r.folder, r.state),
@@ -316,7 +371,7 @@ fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
             Event::Done(rep) => println!(
                 "session {} store={} sync={} firmware={} since={} through={} received={} taken={} merged={} deleted_here={} \
                  conflicts={} agreed={} category_conflicts={} categories_kept={} unfiled_full={} writes={} applied={} refused={} \
-                 backup={} backup_bytes={}{} restore={}{}",
+                 backup={} backup_bytes={}{} restore={}{} outside={} outside_events={}{}",
                 if rep.cut { "cut" } else { "done" },
                 format_id(rep.store),
                 rep.device_sync_version,
@@ -339,7 +394,10 @@ fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
                 rep.backup_bytes,
                 if rep.backup_error.is_empty() { String::new() } else { format!(" backup_error=\"{}\"", rep.backup_error) },
                 rep.restore,
-                if rep.restore_reason.is_empty() { String::new() } else { format!(" restore_reason=\"{}\"", rep.restore_reason) }
+                if rep.restore_reason.is_empty() { String::new() } else { format!(" restore_reason=\"{}\"", rep.restore_reason) },
+                rep.outside,
+                rep.outside_events,
+                if rep.outside_reason.is_empty() { String::new() } else { format!(" outside_reason=\"{}\"", rep.outside_reason) }
             ),
             Event::Failed(reason) => println!("session failed reason=\"{reason}\""),
             Event::PairRequested { store, firmware, replaces } => {

@@ -17,7 +17,9 @@ not synced. Since sync version 4 every sync also carries a backup of the
 whole device to the Mac when anything on it changed, and the Mac keeps
 dated versions of it ([The backup](#the-backup)); since version 5 one of
 them chosen on the Mac can be restored onto the device ([Restore from the
-Mac](#restore-from-the-mac)).
+Mac](#restore-from-the-mac)); since version 6 the events of the Mac's own
+calendars the person chose come to the device, for Datebook to show
+read-only ([Outside calendars](#outside-calendars)).
 
 This page describes the protocol and the formats as built, so a third
 implementation can be written from it.
@@ -58,6 +60,7 @@ implementation can be written from it.
 | The folder shared by two processes; listening with progress | `desktop/pxos-desktop-sync/src/shared_store.rs`, `listener.rs` |
 | The C interface for front ends, and its C and Swift checks | `desktop/pxos-desktop-c/` (header in `include/`), `desktop/swift-check/` |
 | The whole device's backup: the device's files (a card snapshot's), the Mac's checks and folders | `src/store/backups.h` (`snapshotFilesOf`, `snapshotStateOf`), `sync.cpp` (step 6); `desktop/pxos-desktop-sync/src/backups.rs` |
+| The Mac's own calendars: the device's copy, step 8 | `src/store/outside.h`, `outside.cpp`, `sync.cpp` (`runOutside`); the desktop's `desktop/pxos-desktop-sync/src/outside.rs`, `protocol.rs` (`send_outside`) |
 | Shared format files and session scripts | `sync-tests/` |
 | Tests | `test/host/test_sync.cpp`, `test_sync_secure.cpp`, `desktop/pxos-desktop-sync/tests/`, `scripts/sync_test.sh` |
 
@@ -127,7 +130,7 @@ place of a message and close. Records are at most 64 KB.
 1. **Which store, and which version.** The device sends
 
    ```
-   pxos-sync 5 hello store=5eed0001 app=memos firmware=b58_0dde9f2
+   pxos-sync 6 hello store=5eed0001 app=memos firmware=b58_0dde9f2
    ```
 
    `5` is the sync version ([Versions](#versions)), `store` the device's
@@ -139,16 +142,17 @@ place of a message and close. Records are at most 64 KB.
    with that store (0 when it has no agreed state for it), its library's
    version, for display only, and the state of the newest backup of the
    whole device it keeps for that store (16 hex digits, 0 for none; step
-   6), and the state of the backup a person chose to restore onto the
-   device (0 for none; step 7):
+   6), the state of the backup a person chose to restore onto the
+   device (0 for none; step 7), and the state of the Mac's own calendars it
+   keeps for the device (0 for none; step 8):
 
    ```
-   pxos-sync 5 desktop=0d0d0d0d since=4 library=0.5.0 backup=0000000000000000 restore=0000000000000000
+   pxos-sync 6 desktop=0d0d0d0d since=4 library=0.5.0 backup=0000000000000000 restore=0000000000000000 outside=186d7220e3c6ee4e
    ```
 
    Inside a sealed session the store must be the one the cleartext hello
    named, else `error reason=bad_hello`. If the versions do not match, it
-   answers `error reason=version sync=5` (its own version) and closes; the device, given a version that is not its own in
+   answers `error reason=version sync=6` (its own version) and closes; the device, given a version that is not its own in
    either line, stops too. Nothing has changed on either side.
 
 2. **The device's changes.** The device takes the lower of its own mark for
@@ -297,6 +301,42 @@ place of a message and close. Records are at most 64 KB.
    `state`, `busy`). The Mac forgets the choice only on `applied`. A
    backup no longer there is answered `error reason=restore_gone`.
 
+8. **The Mac's own calendars,** since version 6 ([Outside
+   calendars](#outside-calendars)). Whatever happened in steps 6 and 7,
+   unless the link can carry nothing more. When the device holds the state
+   step 1's answer named, one line, and the device closes:
+
+   ```
+   outside unchanged state=186d7220e3c6ee4e
+   ```
+
+   Otherwise it says what it holds, a calendar a line:
+
+   ```
+   outside have state=0000000000000000 count=0
+   end
+   ```
+
+   and the Mac answers with every calendar it keeps, in its order: one the
+   device holds as it is as `calendar same id=<id>`, any other whole, its
+   events counted, each its card text:
+
+   ```
+   outside state=186d7220e3c6ee4e count=1
+   calendar id=87f4b1aa state=80918e21d5fe9956 events=2 name=Work
+   event bytes=119
+   <card text>
+   event bytes=90
+   <card text>
+   end
+   ```
+
+   The device checks every event's hash, every calendar's state and the
+   whole's, then replaces what it held in one write: `outside applied
+   calendars=1 events=2`. Or it keeps what it held and says `outside
+   refused reason=<word>` (`damaged`, `state`, `full`, `unavailable`). A
+   calendar the Mac does not name is gone.
+
 `sync-tests/formats/session-device.txt` and `session-desktop.txt` are one
 whole session's bytes, each side's, a backup included. The firmware's host test runs the
 device against the desktop's file and must send the device's file byte for
@@ -388,6 +428,54 @@ sync, with their ids, so the restore puts back the same records and makes
 no second copy; tasks and events come back only through the restore. The
 device logs `ui: sync restore result=<word> state= store= failed= changed=
 added= removed= unchanged= settings= bytes= ms=`.
+
+## Outside calendars
+
+The Mac's own calendars (iCloud, Google and Exchange accounts in Internet
+Accounts, subscribed calendars, On My Mac), which PxOS Sync reads through
+EventKit when the person has chosen some ([mac-programs.md](mac-programs.md#calendars-on-the-device)),
+shown in Datebook on the device, read-only ([datebook.md](datebook.md#the-macs-own-calendars)).
+The device never talks to Google or Apple; the Mac reads, the sync
+carries.
+
+- **They are the Mac's.** The device never edits them, never sends them
+  back, and keeps them apart from its own records: not in step 2's changes,
+  the card copy, snapshots, the whole device's backup, Import or Restore.
+  The Mac can always send them again.
+- **What goes:** each occurrence from 30 days before the Mac's day to 180
+  after, repeats expanded by the Mac (the device's events do not repeat),
+  as an event's card text ([datebook.md](datebook.md#an-event)): `start:`
+  and `end:` in the Mac's wall clock at the time it read them (Datebook has
+  no time zones), a day alone for one all day, then `location:` when it has
+  one, and the title as the body. No notes, no attendees. Titles and places
+  are one line of at most 200 bytes, names 64. `rev` is always 1.
+- **Ids stay put:** an event's is FNV-1a of its calendar's key, the
+  event's and the occurrence's start (EventKit's identifiers), folded to 32
+  bits; a calendar's the same from its key. So an unchanged calendar hashes
+  the same at every read.
+- **States:** a calendar's is FNV-1a of its name, a LF, then each event's
+  card text and a LF; the whole set's is 0 for none, else FNV-1a of
+  `<id> <state>\n` per calendar, in order. The hello's answer names the
+  whole; a sync where nothing changed costs one line.
+- **Limits:** 32 calendars, 4,000 events, 1 MB. Past them the Mac leaves
+  out the events farthest ahead and says how many.
+- **On the device:** `/store/outside.txt`, the same text as step 8's with
+  a first line `pxos outside 1`, written whole (temp and rename) when a sync
+  changes it, removed when there is none, read at boot (`ui: outside loaded
+  ok= calendars= events=`, only when there are some, or it did not read).
+  One that does not read is left as it is and not shown; the device then
+  says it holds none, and the next sync replaces it. Datebook reads the
+  events of the nine weeks around the day shown, not all of them, so a big
+  calendar costs little memory.
+- **On the Mac:** `outside.txt` in the data folder, its owner's only
+  (0600), the same calendars with `state:`, `calendars:`, `events:` and
+  `trimmed:` lines, kept through the folder's lock; the generation moves
+  only when it changed. The Mac keeps no state about what the device holds:
+  the device says it at every sync.
+- **Never logged:** a calendar's name, an event's title or place, on either
+  side. The device logs `ui: sync outside result= why= calendars= events=
+  sent= bytes= stored=`; the desktop's session line `outside=` and
+  `outside_events=`.
 
 ## What the desktop decides
 
@@ -625,6 +713,7 @@ session frame that does not authenticate for tampering.
 ## Versions
 
 **The sync version** is one number, what the two sides must share to sync:
+6 since the Mac's own calendars go to the device (step 8),
 5 since a backup can be restored from the Mac (step 7), 4 since a sync
 carries a backup of the whole device (step 6), 3 since
 devices pair and sessions are sealed, 2 since memos carry their
@@ -636,6 +725,12 @@ either side. The side with the smaller number needs updating. Both sides
 log it: the device's `ui: sync failed step=1 reason=version ...
 desktop_sync=<n> sync=5`, the desktop's "the device's sync version is 4,
 this desktop's 5: the device needs updating".
+
+**With a version-5 build:** a version-5 device and a version-6 Mac, either
+way round, stop at the hello, say which side is newer, and keep the
+pairing. The folder format stays 2: `outside.txt` is a new file, which a
+version-5 desktop does not read; on the device `/store/outside.txt` is a
+new file, which version-5 firmware does not read.
 
 **With a version-4 build:** as with version 3 below: a version-4 device
 and a version-5 Mac, either way round, stop at the hello, say which side
@@ -724,6 +819,7 @@ and its answer for display only. They are never compared.
 | `backups/<store id>/<received>/` | a backup of the whole device: a card snapshot's files ([The backup](#the-backup)) |
 | `lock` | empty: the lock two processes take ([Two processes](#two-processes-one-folder)) |
 | `generation.txt` | a number, the next at every save by either process |
+| `outside.txt` | the Mac's own calendars kept for the device ([Outside calendars](#outside-calendars)); its owner's only (0600); absent when none are chosen |
 
 **Folder format.** `desktop.txt`'s `format:` line is 2 since the sync
 version went to 2; a folder without one is format 1. A folder of another
@@ -824,6 +920,7 @@ What it covers:
 | Pairing: the code a person typed, or cancel; forget the paired device | `pxos_listener_pair_code`, `pxos_listener_pair_cancel` (after a `pair_requested` event, any thread), `pxos_forget_device` |
 | The other process changed the store | `pxos_generation`, `pxos_wait_for_change` |
 | Listen for one session or until stopped, with progress | `pxos_listener_open`, `pxos_listener_port`, `pxos_listener_run` (events as JSON to a callback), `pxos_listener_stop` (any thread), `pxos_listener_free` |
+| The Mac's own calendars for the device: built a calendar and an event at a time, kept, and what is kept | `pxos_outside_new`, `pxos_outside_add_calendar`, `pxos_outside_add_event`, `pxos_outside_save`, `pxos_outside_free`, `pxos_outside_json` |
 | Versions | `pxos_library_version`, `pxos_sync_version` |
 | Errors | `PXOS_` codes, `pxos_last_error`, `pxos_string_free` |
 
@@ -878,7 +975,11 @@ twice, not pairing), `generation`, `status` (the agreed state and changes
 waiting per store, what each device last said in its hello and when it
 last synced, the library's and sync versions, and the pairing), and
 `pairing` (`paired id=... store=... since=...` or `not paired`, never the
-key) and `pairing forget`. `listen` prints `pair requested ...` when a
+key) and `pairing forget`, and `outside` (what the Mac's calendars hold
+for the device, counts and states only), `outside set FILE` (calendars from
+a file of tab-separated lines, `calendar KEY NAME` then `event KEY START
+END TITLE [LOCATION]`, as a front end that read them would keep them) and
+`outside clear`. `listen` prints `pair requested ...` when a
 device asks to pair and reads the code from standard input, then `pair
 ended paired=1|0 reason=...`, and `refused store=... reason=not_paired`
 for a device it is not paired with. Every command goes through the folder's lock, so it is safe
@@ -1130,7 +1231,10 @@ previous one kept (`backup-cut-off.txt`), and kept apart per store
 (`store-id-changed.txt`); and a restore: offered, cut off mid-transfer,
 refused with the battery low, applied, and carried to the Mac after
 (`restore-from-the-mac.txt`), and onto an erased device with the settings
-(`restore-onto-an-erased-device.txt`). `desktop/pxos-desktop-sync/tests/whole_device_backups.rs`
+(`restore-onto-an-erased-device.txt`), and the Mac's own calendars: none,
+two kept in flash, the same again in one line, one changed (only it sent),
+then none (`outside-calendars.txt`, the placeholder files in
+`sync-tests/outside/`). `desktop/pxos-desktop-sync/tests/whole_device_backups.rs`
 refuses damaged backups (a body against its hash, a wrong state, a file
 not named, another store's manifest) and keeps nothing of them, and
 `backups.rs`'s unit tests the retention rule and the folder names. Two processes on one folder are tested in
@@ -1171,7 +1275,9 @@ runs one version of each.
 ## Limits
 
 - Paired, sealed memo sync has run on the device both ways (2026-12-05);
-  the backup has not. The session blocks the main loop while it runs: the
+  the backup has not. Nor have the Mac's own calendars (step 8): their
+  time and memory on the device, and a calendar of thousands of events, are
+  unmeasured; the host tests and the simulator run the same code. The session blocks the main loop while it runs: the
   screen waits.
 - **Categories** sync for Memos only; Tasks are not synced. The desktop's
   names carry the device's numbers for one device store; a second device

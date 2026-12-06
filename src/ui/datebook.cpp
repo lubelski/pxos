@@ -440,14 +440,80 @@ EventBook::LoadReport EventBook::load() {
 }
 
 const std::vector<Event>& EventBook::all() const {
-  if (allValid_ && allChanges_ == events_->changes() && allCount_ == events_->count()) return all_;
+  if (outside_ && outside_->generation() != outsideGeneration_) indexOutside();
+  if (allValid_ && allChanges_ == events_->changes() && allCount_ == events_->count() &&
+      allOutsideVersion_ == outsideVersion_)
+    return all_;
   all_.clear();
   all_.reserve(static_cast<size_t>(events_->count()));
   for (int i = 0; i < events_->count(); ++i) all_.push_back(eventFromRecord(events_->at(i)));
+  // The Mac's, after Datebook's own: those touching the days in focus.
+  if (outside_) {
+    for (const OutsideEntry& x : outsideIndex_) {
+      if (x.endDay < focusFirst_ || x.day > focusLast_) continue;
+      const store::Text& card = outside_->calendars()[x.calendar].events[x.event];
+      store::CardRecord r;
+      if (!store::parseCardRecord(reinterpret_cast<const uint8_t*>(card.data()), card.size(), r)) continue;
+      Event e;
+      e.id = r.id;
+      parseEventFields(r.fields, e);
+      e.title = eventTitle(std::string_view(r.body));
+      e.calendar = static_cast<int16_t>(x.calendar);
+      all_.push_back(std::move(e));
+    }
+  }
   allValid_ = true;
   allChanges_ = events_->changes();
   allCount_ = events_->count();
+  allOutsideVersion_ = outsideVersion_;
   return all_;
+}
+
+void EventBook::setOutside(const store::OutsideStore* outside) {
+  outside_ = outside;
+  outsideGeneration_ = outside ? outside->generation() - 1 : 0;
+  ++outsideVersion_;
+}
+
+void EventBook::indexOutside() const {
+  outsideIndex_.clear();
+  outsideGeneration_ = outside_->generation();
+  ++outsideVersion_;
+  const std::vector<store::OutsideCalendar>& cals = outside_->calendars();
+  for (size_t c = 0; c < cals.size(); ++c) {
+    for (size_t k = 0; k < cals[c].events.size(); ++k) {
+      const store::Text& card = cals[c].events[k];
+      store::CardRecord r;
+      if (!store::parseCardRecord(reinterpret_cast<const uint8_t*>(card.data()), card.size(), r)) continue;
+      Event e;
+      parseEventFields(r.fields, e);
+      int32_t first, last;
+      if (!eventDays(e, first, last)) continue;
+      outsideIndex_.push_back({first, last, static_cast<uint16_t>(c), static_cast<uint16_t>(k)});
+    }
+  }
+}
+
+void EventBook::focus(int32_t day) const {
+  if (!outside_ || day == kUndated) return;
+  // The views read up to six weeks either side of the day shown (the
+  // month's grid); the span is nine, and moves once the day is within
+  // three of its ends.
+  if (day - 42 >= focusFirst_ && day + 42 <= focusLast_) return;
+  focusFirst_ = day - 63;
+  focusLast_ = day + 63;
+  ++outsideVersion_;
+}
+
+std::string EventBook::calendarName(const Event& e) const {
+  if (!outside_ || e.calendar < 0 || static_cast<size_t>(e.calendar) >= outside_->calendars().size()) return "";
+  return outside_->calendars()[static_cast<size_t>(e.calendar)].name;
+}
+
+std::string EventBook::location(const Event& e) {
+  for (const auto& [k, v] : e.extra)
+    if (k == store::kOutsideLocationKey) return v;
+  return "";
 }
 
 bool EventBook::find(uint32_t id, Event& out) const {

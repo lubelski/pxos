@@ -59,7 +59,7 @@ fn backup_files(memos: &[Record]) -> (Vec<(String, Vec<u8>)>, u64) {
 /// What the device sends: a quiet session, then `tail` after the ack.
 fn device_bytes(tail: &[u8]) -> Vec<u8> {
     let mut b = format!(
-        "pxos-sync 5 hello store={STORE:08x} app=memos firmware=x\nchanges since=0 top=0 count=0\ncategories count=0\nend\n\
+        "pxos-sync 6 hello store={STORE:08x} app=memos firmware=x\nchanges since=0 top=0 count=0\ncategories count=0\nend\n\
          results count=0 through=0\nend\n"
     )
     .into_bytes();
@@ -91,8 +91,8 @@ fn a_backup_is_kept_then_unchanged_is_one_line() {
     let (files, state) = backup_files(&[memo(1, "Alpha"), memo(2, "Beta")]);
     let (rep, out) = session(&dir, &backup_message(&files, state), SessionOptions::default());
     assert_eq!(rep.backup, "saved", "{}", rep.backup_error);
-    assert!(out.starts_with("pxos-sync 5 desktop="));
-    assert!(out.contains(" backup=0000000000000000 restore=0000000000000000\n"), "no backup held yet: {out}");
+    assert!(out.starts_with("pxos-sync 6 desktop="));
+    assert!(out.contains(" backup=0000000000000000 restore=0000000000000000 outside=0000000000000000\n"), "no backup held yet: {out}");
     assert!(out.ends_with(&format!("ack through=0\nbackup saved state={state:016x}\n")));
     let kept = backups::list(&dir, None).unwrap();
     assert_eq!(kept.len(), 1);
@@ -104,7 +104,7 @@ fn a_backup_is_kept_then_unchanged_is_one_line() {
     // The next session's answer names it; the device says unchanged.
     let (rep, out) = session(&dir, format!("backup unchanged state={state:016x}\n").as_bytes(), SessionOptions::default());
     assert_eq!(rep.backup, "unchanged");
-    assert!(out.contains(&format!(" backup={state:016x} restore=0000000000000000\n")));
+    assert!(out.contains(&format!(" backup={state:016x} restore=0000000000000000 outside=0000000000000000\n")));
     assert_eq!(backups::list(&dir, None).unwrap().len(), 1);
     fs::remove_dir_all(&dir).unwrap();
 }
@@ -199,7 +199,7 @@ fn a_backup_chosen_is_offered_then_sent() {
     // Nothing chosen: restore=0, and no step 7.
     let (rep, out) = session(&dir, unchanged.as_bytes(), SessionOptions::default());
     assert_eq!(rep.restore, "none");
-    assert!(out.contains(" restore=0000000000000000\n"));
+    assert!(out.contains(" restore=0000000000000000 outside=0000000000000000\n"));
 
     let req = backups::request_restore(&dir, STORE, &folder, 1_796_500_000).unwrap();
     assert_eq!(req.state, state);
@@ -207,7 +207,7 @@ fn a_backup_chosen_is_offered_then_sent() {
     // The device asks what it is.
     let (rep, out) = session(&dir, format!("{unchanged}restore describe\n").as_bytes(), SessionOptions::default());
     assert_eq!(rep.restore, "offered");
-    assert!(out.contains(&format!(" restore={state:016x}\n")));
+    assert!(out.contains(&format!(" restore={state:016x} outside=0000000000000000\n")));
     let offer = out.lines().last().unwrap();
     assert!(offer.starts_with(&format!("restore offer state={state:016x} store=5eed0001 received=")), "{offer}");
     assert!(offer.ends_with(" settings=yes memos=2 tasks=1 taken=-"), "{offer}");

@@ -420,6 +420,115 @@ pub extern "C" fn pxos_restore_cancel(s: *mut PxosStore) -> c_int {
     }
 }
 
+// --- Outside calendars (docs/sync.md, "Outside calendars") ------------------------------
+
+/// The calendars and events a front end read from the Mac's own calendars, given one at a
+/// time, then kept with pxos_outside_save.
+pub struct PxosOutside {
+    builder: pxos_desktop_sync::outside::Builder,
+}
+
+#[no_mangle]
+pub extern "C" fn pxos_outside_new() -> *mut PxosOutside {
+    Box::into_raw(Box::new(PxosOutside { builder: pxos_desktop_sync::outside::Builder::new() }))
+}
+
+/// # Safety
+/// `o` must come from pxos_outside_new, and not be used after pxos_outside_save or this.
+#[no_mangle]
+pub unsafe extern "C" fn pxos_outside_free(o: *mut PxosOutside) {
+    if !o.is_null() {
+        drop(Box::from_raw(o));
+    }
+}
+
+/// A calendar: `key` stays the same from one read to the next (EventKit's calendar
+/// identifier), `name` is shown on the device. Its events follow. PXOS_REFUSED past 32
+/// calendars, or a key given twice.
+///
+/// # Safety
+/// `o` must come from pxos_outside_new; the strings must be C strings or null.
+#[no_mangle]
+pub unsafe extern "C" fn pxos_outside_add_calendar(o: *mut PxosOutside, key: *const c_char, name: *const c_char) -> c_int {
+    let (Some(o), Some(key), Some(name)) = (o.as_mut(), text(key), text(name)) else { return PXOS_ERROR };
+    refused(o.builder.calendar(&key, &name), "calendar")
+}
+
+/// An occurrence in the last calendar added: `key` stays the same from one read to the next
+/// (the event's identifier and the occurrence's start); `start` and `end` as Datebook's
+/// ("2026-12-08 09:30", the Mac's wall clock; or both a day alone, "2026-12-08", the end
+/// the last day, for one all day); `location` may be empty. PXOS_REFUSED for times not in
+/// that form, or an end before the start.
+///
+/// # Safety
+/// `o` must come from pxos_outside_new; the strings must be C strings or null.
+#[no_mangle]
+pub unsafe extern "C" fn pxos_outside_add_event(
+    o: *mut PxosOutside,
+    key: *const c_char,
+    start: *const c_char,
+    end: *const c_char,
+    title: *const c_char,
+    location: *const c_char,
+) -> c_int {
+    let (Some(o), Some(key), Some(start), Some(end), Some(title), Some(location)) =
+        (o.as_mut(), text(key), text(start), text(end), text(title), text(location))
+    else {
+        return PXOS_ERROR;
+    };
+    refused(o.builder.event(&key, &start, &end, &title, &location), "event")
+}
+
+/// Keeps what `o` holds as the calendars the device shows, and frees `o`. Under the folder's
+/// lock; the generation moves only when it changed something. PXOS_BUSY while a session
+/// holds the folder (try again later). No calendars clears them, and the next sync clears
+/// them from the device.
+///
+/// # Safety
+/// `o` must come from pxos_outside_new; it is freed whatever happens.
+#[no_mangle]
+pub unsafe extern "C" fn pxos_outside_save(s: *mut PxosStore, o: *mut PxosOutside) -> c_int {
+    if o.is_null() {
+        set_error("a null outside");
+        return PXOS_ERROR;
+    }
+    let built = Box::from_raw(o).builder.finish();
+    let Some(st) = store(s) else { return PXOS_ERROR };
+    match st.shared.change_file_within(st.wait, |dir| pxos_desktop_sync::outside::save(dir, &built)) {
+        Ok(_) => PXOS_OK,
+        Err(e) => io_code(&e),
+    }
+}
+
+/// What the Mac's calendars hold for the device: `{"state", "events", "trimmed",
+/// "calendars": [{"id", "name", "events"}]}`, or null with the error set when outside.txt
+/// does not read.
+#[no_mangle]
+pub extern "C" fn pxos_outside_json(s: *mut PxosStore) -> *mut c_char {
+    let Some(st) = store(s) else { return std::ptr::null_mut() };
+    match pxos_desktop_sync::outside::load(st.shared.dir()) {
+        Ok(o) => {
+            let cals: Vec<String> = o
+                .calendars
+                .iter()
+                .map(|c| Obj::new().str("id", &format_id(c.id)).str("name", &c.name).num("events", c.events.len() as u64).done())
+                .collect();
+            owned(
+                Obj::new()
+                    .str("state", &format!("{:016x}", o.state()))
+                    .num("events", o.event_count() as u64)
+                    .num("trimmed", o.trimmed as u64)
+                    .raw("calendars", &format!("[{}]", cals.join(",")))
+                    .done(),
+            )
+        }
+        Err(e) => {
+            set_error(e.to_string());
+            std::ptr::null_mut()
+        }
+    }
+}
+
 /// Forgets the paired device: it syncs again only after pairing again.
 #[no_mangle]
 pub extern "C" fn pxos_forget_device(s: *mut PxosStore) -> c_int {
@@ -529,6 +638,12 @@ fn event_json(e: &Event) -> String {
             Progress::Restore { applied, reason } => {
                 Obj::new().str("event", "restore").bool("applied", *applied).str("reason", reason).done()
             }
+            Progress::Outside { applied, events, reason } => Obj::new()
+                .str("event", "outside")
+                .bool("applied", *applied)
+                .num("events", *events as u64)
+                .str("reason", reason)
+                .done(),
         },
         Event::Done(r) => Obj::new()
             .str("event", "done")
@@ -541,6 +656,8 @@ fn event_json(e: &Event) -> String {
             .bool("cut", r.cut)
             .str("backup", &r.backup)
             .str("restore", &r.restore)
+            .str("outside", &r.outside)
+            .num("outside_events", r.outside_events as u64)
             .done(),
         Event::Failed(reason) => Obj::new().str("event", "failed").str("reason", reason).done(),
         Event::PairRequested { store, firmware, replaces } => Obj::new()

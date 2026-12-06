@@ -10,6 +10,7 @@ use std::io::{self, BufRead, Write as IoWrite};
 
 use crate::backups;
 use crate::desktop_store::{DesktopStore, DeviceInfo};
+use crate::outside::{self, Outside};
 use crate::reconcile::{finish, reconcile, Counts, DeviceChange, Write, WriteResult};
 use crate::record::{format_id, parse_id, Record};
 
@@ -21,8 +22,9 @@ use crate::record::{format_id, parse_id, Record};
 /// session runs inside. 4: after the acknowledgement the device sends a
 /// backup of the whole device when it changed (backups.rs). 5: a backup a
 /// person chose on the Mac is offered to the device, and restored on it
-/// once confirmed there (step 7).
-pub const SYNC_VERSION: u32 = 5;
+/// once confirmed there (step 7). 6: the events of the Mac's own calendars
+/// the person chose go to the device, read-only (step 8, outside.rs).
+pub const SYNC_VERSION: u32 = 6;
 /// This library's own version, said in the hello for display only.
 pub const LIBRARY_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_LINE: usize = 200;
@@ -300,6 +302,16 @@ pub struct SessionReport {
     /// backup chosen is no longer here), "failed", "cut".
     pub restore: String,
     pub restore_reason: String,
+    /// Step 8, the Mac's own calendars: "none" (not reached), "unchanged"
+    /// (the device holds them as they are), "applied", "refused"
+    /// (`outside_reason` says why), "failed".
+    pub outside: String,
+    pub outside_reason: String,
+    /// The calendars and events sent whole (a calendar the device held as it
+    /// is goes as one line).
+    pub outside_calendars: usize,
+    pub outside_events: usize,
+    pub outside_bytes: usize,
 }
 
 /// A session's steps as they happen, for a front end to show.
@@ -322,6 +334,9 @@ pub enum Progress {
     /// Step 7: the device restored the backup chosen (`applied`), or would
     /// not (`reason`).
     Restore { applied: bool, reason: String },
+    /// Step 8: the device took the Mac's calendars (`applied`, `events` sent
+    /// whole), or would not (`reason`), or held them already.
+    Outside { applied: bool, events: usize, reason: String },
 }
 
 /// One session with a device on `r` and `w`, saving into `store` before
@@ -343,7 +358,12 @@ pub fn run_session_with_progress(
     options: SessionOptions,
     progress: &mut dyn FnMut(&Progress),
 ) -> io::Result<SessionReport> {
-    let mut rep = SessionReport { backup: "none".into(), restore: "none".into(), ..SessionReport::default() };
+    let mut rep = SessionReport {
+        backup: "none".into(),
+        restore: "none".into(),
+        outside: "none".into(),
+        ..SessionReport::default()
+    };
     let cut = |rep: &mut SessionReport, step: u32| {
         rep.cut = options.cut_after == step;
         rep.cut
@@ -376,13 +396,17 @@ pub fn run_session_with_progress(
     // store id now: a session runs only with the paired device (sealed by
     // the pairing's key), and an erased device has a new store id.
     let restore = backups::pending_restore(store.dir());
+    // The Mac's own calendars as the front end last read them (step 8). A
+    // file that does not read leaves the device's as they are (send_outside).
+    let outside = outside::load(store.dir()).ok();
     w.write_all(
         format!(
-            "pxos-sync {SYNC_VERSION} desktop={} since={} library={LIBRARY_VERSION} backup={:016x} restore={:016x}\n",
+            "pxos-sync {SYNC_VERSION} desktop={} since={} library={LIBRARY_VERSION} backup={:016x} restore={:016x} outside={:016x}\n",
             format_id(store.desktop_id),
             agreement.since,
             backups::newest_state(store.dir(), device_store),
-            restore.as_ref().map(|r| r.state).unwrap_or(0)
+            restore.as_ref().map(|r| r.state).unwrap_or(0),
+            outside.as_ref().map(Outside::state).unwrap_or(0)
         )
         .as_bytes(),
     )?;
@@ -464,6 +488,7 @@ pub fn run_session_with_progress(
     }
 
     // 7. A restore, only when the answer offered one.
+    let restoring = restore.is_some();
     if let (true, Some(req)) = (goes_on, restore) {
         if let Err(e) = offer_restore(store, r, w, &req, options, &mut rep) {
             rep.restore = "failed".into();
@@ -475,7 +500,102 @@ pub fn run_session_with_progress(
             _ => {}
         }
     }
+
+    // 8. The Mac's own calendars, read-only on the device. A restore that
+    // failed or was cut off leaves the stream where nothing more can be read.
+    if goes_on && !(restoring && matches!(rep.restore.as_str(), "failed" | "cut")) {
+        if let Err(e) = send_outside(r, w, outside.as_ref(), &mut rep) {
+            rep.outside = "failed".into();
+            rep.outside_reason = e.to_string();
+        }
+        match rep.outside.as_str() {
+            "applied" => progress(&Progress::Outside { applied: true, events: rep.outside_events, reason: String::new() }),
+            "refused" => progress(&Progress::Outside { applied: false, events: 0, reason: rep.outside_reason.clone() }),
+            _ => {}
+        }
+    }
     Ok(rep)
+}
+
+/// Step 8: the device says `outside unchanged state=<hash>` when it holds
+/// the state the hello's answer named, and the session ends; otherwise
+/// `outside have state=<hash> count=<n>`, a `calendar id= state=` line for
+/// each calendar it holds, and `end`. The Mac answers `outside state=<hash>
+/// count=<n>`, then for each of its calendars in order either `calendar same
+/// id=<id>` (the device holds it as it is) or the calendar whole
+/// (outside::calendar_text), then `end`; the device checks it all and
+/// answers `outside applied calendars=<n> events=<n>` or `outside refused
+/// reason=<word>`. `ours` is None when outside.txt did not read: the device
+/// is then told the state it holds, so it keeps it.
+fn send_outside(r: &mut impl BufRead, w: &mut impl IoWrite, ours: Option<&Outside>, rep: &mut SessionReport) -> io::Result<()> {
+    let l = read_line(r)?;
+    if !l.is("outside") {
+        return Err(protocol("expected outside"));
+    }
+    match l.words.get(1).map(String::as_str) {
+        Some("unchanged") => {
+            rep.outside = "unchanged".into();
+            return Ok(());
+        }
+        Some("have") => {}
+        _ => return Err(protocol("expected outside unchanged or have")),
+    }
+    let count = l.number("count")? as usize;
+    if count > outside::MAX_CALENDARS {
+        return Err(protocol("the device holds too many calendars"));
+    }
+    let mut have = BTreeMap::new();
+    let mut order = Vec::new();
+    for _ in 0..count {
+        let c = read_line(r)?;
+        if !c.is("calendar") {
+            return Err(protocol("expected a calendar the device holds"));
+        }
+        let state = c.value("state").and_then(backups::parse_hex64).ok_or_else(|| protocol("no state="))?;
+        let id = c.id("id")?;
+        have.insert(id, state);
+        order.push((id, state));
+    }
+    if !read_line(r)?.is("end") {
+        return Err(protocol("expected end after the calendars the device holds"));
+    }
+    let mut out = String::new();
+    match ours {
+        Some(o) => {
+            out.push_str(&format!("outside state={:016x} count={}\n", o.state(), o.calendars.len()));
+            for c in &o.calendars {
+                if have.get(&c.id) == Some(&c.state()) {
+                    out.push_str(&format!("calendar same id={}\n", format_id(c.id)));
+                } else {
+                    let text = outside::calendar_text(c);
+                    rep.outside_calendars += 1;
+                    rep.outside_events += c.events.len();
+                    rep.outside_bytes += text.len();
+                    out.push_str(&text);
+                }
+            }
+        }
+        None => {
+            // outside.txt does not read here: the device keeps what it holds.
+            out.push_str(&format!("outside state={:016x} count={}\n", outside::state_of_states(order.iter().copied()), order.len()));
+            for (id, _) in &order {
+                out.push_str(&format!("calendar same id={}\n", format_id(*id)));
+            }
+        }
+    }
+    out.push_str("end\n");
+    w.write_all(out.as_bytes())?;
+    w.flush()?;
+    let l = read_line(r)?;
+    match (l.is("outside"), l.words.get(1).map(String::as_str)) {
+        (true, Some("applied")) => rep.outside = "applied".into(),
+        (true, Some("refused")) => {
+            rep.outside = "refused".into();
+            rep.outside_reason = l.value("reason").unwrap_or("").to_string();
+        }
+        _ => return Err(protocol("expected outside applied or refused")),
+    }
+    Ok(())
 }
 
 /// Step 7: the device asks what the backup chosen is (`restore describe`),

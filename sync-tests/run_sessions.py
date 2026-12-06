@@ -79,6 +79,18 @@ A script is one step per line ("#" starts a comment):
                              each ("none" when the sync had none)
   expect desktop-session KEY=VALUE ...
                              the desktop's last "session" line holds each
+  desktop outside FILE | clear
+                             the Mac's own calendars, as a front end that
+                             read them keeps them (pxos-desktop outside
+                             set): FILE in sync-tests/outside/, placeholder
+                             events; or none
+  expect outside KEY=VALUE ...
+                             the device's last "ui: sync outside" line
+                             holds each ("result=none" when the sync had
+                             none)
+  expect device outside KEY=VALUE ...
+                             the device's "ui: outside loaded" line at its
+                             next boot holds each (what flash kept)
   expect paired-now yes|no   whether the last sync paired first (the
                              device's "ui: sync pair ok=1")
   expect desktop paired yes|no
@@ -137,6 +149,7 @@ class Session:
         self.last_compact = ""
         self.last_pair = ""
         self.last_restore = ""
+        self.last_outside = ""
         self.recorded = b""
 
     # --- the device: one simulator run per step ---
@@ -231,6 +244,8 @@ class Session:
         pair = re.search(r"^ui: sync pair .*$", out, re.M)
         restored = re.search(r"^ui: sync restore result=.*$", out, re.M)
         self.last_restore = restored.group(0) if restored else "ui: sync restore result=none"
+        outside = re.search(r"^ui: sync outside result=.*$", out, re.M)
+        self.last_outside = outside.group(0) if outside else "ui: sync outside result=none"
         self.last_pair = pair.group(0) if pair else ""
         sessions = [l for l in rest.splitlines() if l.startswith("session ")]
         self.last_desktop_session = sessions[-1] if sessions else rest.strip()
@@ -323,6 +338,11 @@ class Session:
                 store = re.search(r" store=([0-9a-f]{8}) ", self.last_sync).group(1)
                 newest = [l.split(" ") for l in self.run_desktop("backups").splitlines() if l.startswith(store)][0]
                 self.run_desktop("restore", newest[0], newest[1])
+        elif side == "desktop" and verb == "outside":
+            if words[2] == "clear":
+                self.run_desktop("outside", "clear")
+            else:
+                self.run_desktop("outside", "set", os.path.join(HERE, "outside", words[2]))
         elif side == "desktop" and verb == "category":
             # desktop category add NAME | rename OLD NEW | delete NAME
             self.run_desktop("category", *words[2:])
@@ -396,9 +416,17 @@ class Session:
             if got != w[2]:
                 raise Failed(f"the desktop is paired: {got}")
             return
-        if w[0] in ("sync", "desktop-session", "compact", "restore"):
+        if w[:2] == ["device", "outside"]:
+            out = self.run_sim([])
+            m = re.search(r"^ui: outside loaded .*$", out, re.M)
+            line = m.group(0) if m else "ui: outside loaded none"
+            for pair in w[2:]:
+                if f" {pair}" not in f" {line} ":
+                    raise Failed(f"the device's outside calendars at boot: no {pair}: {line}")
+            return
+        if w[0] in ("sync", "desktop-session", "compact", "restore", "outside"):
             line = {"sync": self.last_sync, "desktop-session": self.last_desktop_session,
-                    "compact": self.last_compact, "restore": self.last_restore}[w[0]]
+                    "compact": self.last_compact, "restore": self.last_restore, "outside": self.last_outside}[w[0]]
             for pair in w[1:]:
                 if f" {pair}" not in f" {line} ":
                     raise Failed(f"the last {w[0]} line has no {pair}: {line}")

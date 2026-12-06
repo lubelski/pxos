@@ -425,6 +425,133 @@ void runRestore(SyncLink& link, Reader& in, const DeviceSyncOptions& o, uint64_t
   sendText(link, buf);
 }
 
+// Step 8.
+void runOutside(SyncLink& link, Reader& in, const DeviceSyncOptions& o, DeviceSyncReport& rep) {
+  char buf[kSyncMaxLine];
+  if (o.onStep && !o.onStep(o.stepContext, 8, rep)) {
+    rep.outside = "stopped";
+    return;
+  }
+  static const std::vector<OutsideCalendar> kNone;
+  const std::vector<OutsideCalendar>& held = o.outside ? o.outside->calendars() : kNone;
+  const uint64_t mine = o.outside ? o.outside->state() : 0;
+  rep.outsideCalendars = static_cast<int>(held.size());
+  rep.outsideEvents = o.outside ? o.outside->eventCount() : 0;
+  if (mine == rep.desktopOutside) {
+    std::snprintf(buf, sizeof(buf), "outside unchanged state=%016" PRIx64 "\n", mine);
+    rep.outside = sendText(link, buf) ? "unchanged" : "link";
+    return;
+  }
+  {
+    std::snprintf(buf, sizeof(buf), "outside have state=%016" PRIx64 " count=%u\n", mine,
+                  static_cast<unsigned>(held.size()));
+    std::string out = buf;
+    for (const OutsideCalendar& c : held) {
+      std::snprintf(buf, sizeof(buf), "calendar id=%s state=%016" PRIx64 "\n", idText(c.id).c_str(), c.state);
+      out += buf;
+    }
+    out += "end\n";
+    if (!sendText(link, out)) {
+      rep.outside = "link";
+      return;
+    }
+  }
+  // The Mac's calendars, read whole before anything is kept.
+  std::string line;
+  auto lost = [&]() { rep.outside = in.closed() ? "closed" : "link"; };
+  if (!in.line(line)) return lost();
+  Line l = splitLine(line);
+  uint64_t total = 0;
+  uint32_t count = 0;
+  std::string_view v;
+  if (!l.is("outside") || !l.value("state", v) || !parseHex64(v, total) || !l.number("count", count)) {
+    rep.outside = "bad_reply";
+    return;
+  }
+  const char* why = nullptr;
+  if (count > static_cast<uint32_t>(kOutsideMaxCalendars)) why = "full";
+  std::vector<OutsideCalendar> next;
+  int events = 0;
+  for (uint32_t i = 0; i < count; ++i) {
+    if (!in.line(line)) return lost();
+    l = splitLine(line);
+    OutsideCalendar c;
+    if (!l.is("calendar") || !l.id("id", c.id)) {
+      rep.outside = "bad_reply";
+      return;
+    }
+    if (l.words.size() >= 2 && l.words[1] == "same") {
+      // Held as it is: kept.
+      const OutsideCalendar* have = nullptr;
+      for (const OutsideCalendar& h : held)
+        if (h.id == c.id) have = &h;
+      if (!have) {
+        why = why ? why : "state";
+      } else {
+        c = *have;
+        events += static_cast<int>(c.events.size());
+      }
+      if (!why) next.push_back(std::move(c));
+      continue;
+    }
+    uint32_t n = 0;
+    if (!l.value("state", v) || !parseHex64(v, c.state) || !l.number("events", n) || !nameValue(line, c.name)) {
+      rep.outside = "bad_reply";
+      return;
+    }
+    events += static_cast<int>(n);
+    if (events > kOutsideMaxEvents) why = "full";
+    for (uint32_t k = 0; k < n; ++k) {
+      uint32_t bytes = 0;
+      if (!in.line(line)) return lost();
+      l = splitLine(line);
+      if (!l.is("event") || !l.number("bytes", bytes) || bytes > kSyncMaxRecordBytes) {
+        rep.outside = "bad_reply";
+        return;
+      }
+      if (rep.outsideBytes + bytes > kOutsideMaxBytes) {
+        // More than the device takes: read no further; the session ends.
+        rep.outside = "refused";
+        rep.outsideWhy = "full";
+        sendText(link, "outside refused reason=full\n");
+        return;
+      }
+      Text text;
+      if (!in.bytes(bytes, text)) return lost();
+      rep.outsideBytes += bytes;
+      CardRecord r;
+      if (!why && !readOutsideEvent(text.data(), text.size(), r)) why = "damaged";
+      if (!why) c.events.push_back(std::move(text));
+    }
+    ++rep.outsideSent;
+    if (!why && outsideCalendarState(c) != c.state) why = "damaged";
+    if (!why) next.push_back(std::move(c));
+  }
+  if (!in.line(line) || !splitLine(line).is("end")) {
+    rep.outside = in.closed() ? "closed" : "bad_reply";
+    return;
+  }
+  if (!why && outsideState(next) != total) why = "state";
+  if (o.cutAfter == 8) {
+    rep.outside = "cut";
+    return;
+  }
+  if (!why && !o.outside) why = "unavailable";
+  if (why) {
+    rep.outside = "refused";
+    rep.outsideWhy = why;
+    std::snprintf(buf, sizeof(buf), "outside refused reason=%s\n", why);
+    sendText(link, buf);
+    return;
+  }
+  rep.outsideCalendars = static_cast<int>(next.size());
+  rep.outsideEvents = events;
+  rep.outsideStored = o.outside->replace(std::move(next));
+  rep.outside = "applied";
+  std::snprintf(buf, sizeof(buf), "outside applied calendars=%d events=%d\n", rep.outsideCalendars, events);
+  sendText(link, buf);
+}
+
 }  // namespace
 
 DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks, SyncLink& link,
@@ -472,6 +599,7 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
     std::string_view b;
     if (!l.value("backup", b) || !parseHex64(b, rep.desktopBackup)) return fail("bad_reply");
     if (!l.value("restore", b) || !parseHex64(b, restoreOffered)) return fail("bad_reply");
+    if (!l.value("outside", b) || !parseHex64(b, rep.desktopOutside)) return fail("bad_reply");
   }
 
   // 2. Every change after the lower of the two marks: the device's own for
@@ -687,10 +815,17 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
   // 7. A restore, only when the Mac offers one.
   if (restoreOffered == 0) {
     if (o.restoreWant) rep.restore = "withdrawn";
-    return rep;
+  } else {
+    rep.step = 7;
+    runRestore(link, in, o, restoreOffered, rep);
+    // Ended where the link can carry nothing more.
+    for (const char* stop : {"stopped", "link", "closed", "bad_reply", "cut"})
+      if (std::strcmp(rep.restore, stop) == 0) return rep;
   }
-  rep.step = 7;
-  runRestore(link, in, o, restoreOffered, rep);
+
+  // 8. The Mac's own calendars, when its differ from the device's.
+  rep.step = 8;
+  runOutside(link, in, o, rep);
   return rep;
 }
 

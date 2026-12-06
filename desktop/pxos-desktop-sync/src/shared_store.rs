@@ -89,6 +89,30 @@ impl SharedStore {
         }
     }
 
+    /// A file of its own in the folder (outside.txt) changed under the
+    /// exclusive lock, without reading or saving the memos: `f` says whether
+    /// it changed anything, and only then does the generation move. Gives up
+    /// after `wait` as `update_within` does.
+    pub fn change_file_within(&self, wait: Duration, f: impl FnOnce(&Path) -> io::Result<bool>) -> io::Result<bool> {
+        let lock = self.lock_file()?;
+        let start = Instant::now();
+        loop {
+            match lock.try_lock() {
+                Ok(()) => break,
+                Err(fs::TryLockError::WouldBlock) if start.elapsed() < wait => std::thread::sleep(Duration::from_millis(20)),
+                Err(fs::TryLockError::WouldBlock) => {
+                    return Err(io::Error::new(io::ErrorKind::WouldBlock, "the store is busy: a sync session is running"))
+                }
+                Err(fs::TryLockError::Error(e)) => return Err(e),
+            }
+        }
+        let changed = f(&self.dir)?;
+        if changed {
+            self.bump()?;
+        }
+        Ok(changed)
+    }
+
     fn change_locked<R>(&self, f: impl FnOnce(&mut DesktopStore) -> R) -> io::Result<R> {
         let mut store = DesktopStore::open(&self.dir)?;
         let r = f(&mut store);
