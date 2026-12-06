@@ -40,6 +40,7 @@
 #include "chrome.h"
 #include "clock.h"
 #include "clock_chip.h"
+#include "datebook.h"
 #include "flick.h"
 #include "gfx.h"
 #include "icons.h"
@@ -136,10 +137,13 @@ class App {
   // without one they live in memory, starting with none. Memos' and
   // Tasks' categories are kept in the collection `categories`
   // (store/categories.h), whose card forms the App sets on `memos` and
-  // `tasks`; without one they live in memory, seeded.
+  // `tasks`; without one they live in memory, seeded. Datebook's events
+  // are kept in the collection `events` (datebook.h); without one they
+  // live in memory, starting with none.
   App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim",
       store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr,
-      store::Collection* tasks = nullptr, store::Collection* categories = nullptr);
+      store::Collection* tasks = nullptr, store::Collection* categories = nullptr,
+      store::Collection* events = nullptr);
 
   // Takes its card forms off the collections, which may outlive it.
   ~App();
@@ -420,13 +424,15 @@ class App {
   // Snapshots: Restore's list, from Preferences > Storage. Tasks: the
   // list, its descriptions edited in place; TaskNote: a task's note, in
   // the memo editor. Calc, Clock, Timer and Fonts: docs/calc.md,
-  // docs/clock.md, docs/timer.md, docs/fonts-app.md. The sleep record
+  // docs/clock.md, docs/timer.md, docs/fonts-app.md. Datebook: its Day,
+  // Week and Month views; EventNote: an event's note, in the memo editor
+  // (docs/datebook.md). The sleep record
   // stores the number: new ones go at the end. 4 was the placeholder apps'
   // screen until 2026-12-01; it is never given again, and a sleep record
   // holding it restores to the launcher.
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
-    Timer = 10, Fonts = 11, Sync = 12, Reader = 13,
+    Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15,
   };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
@@ -444,6 +450,9 @@ class App {
     // of one that does not announce it, with the keyboard below.
     WifiText,
     ConfirmForgetMac,  // Sync's Options > Forget This Mac…
+    // Datebook: an event's Details (Date, Time, Note), and Event Time, its
+    // start and end or its days.
+    EventDetails, EventTime,
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
@@ -895,7 +904,9 @@ class App {
   void startEditing(int cursor);
   keyboard::Layout lettersLayout() const;
   // The memo editor is on screen: a memo, or a task's note.
-  bool inEditor() const { return screen_ == Screen::MemoView || screen_ == Screen::TaskNote; }
+  bool inEditor() const {
+    return screen_ == Screen::MemoView || screen_ == Screen::TaskNote || screen_ == Screen::EventNote;
+  }
   bool editing() const { return kbOpen_ && inEditor(); }
   // The most bytes the editor's text may hold: a memo's, or what a task's
   // note may have beside its description.
@@ -1009,6 +1020,84 @@ class App {
   // Where a description being typed was when the list was left (Home,
   // sleep), for saveAppState() just after.
   void setAppStateTasks(uint32_t task, uint32_t offset, bool typing);
+
+  // --- Datebook (app_datebook.cpp, docs/datebook.md) ---
+  // The views, as the state (as-datebook) stores them: new ones go at the end.
+  enum class DateView : uint8_t { Day, Week, Month };
+  // The font Datebook draws in: its Font choice, or the default font.
+  FontFamily datebookFont() const;
+  uint32_t datebookPref(int pref) const;
+  // Opens Datebook on today, in the view it was left in.
+  Refresh openDatebook(const char* why);
+  void saveDatebookState(const char* why);
+  // Shows `day` in view `v`, from its first page.
+  Refresh datebookShow(DateView v, int32_t day, const char* why);
+  // Up and Down: the next or previous page of a day, then the next or
+  // previous day; a week; a month.
+  Refresh datebookPage(int delta, const char* from);
+  // The Day view laid out: its rows, where each page starts, and the
+  // rows' places.
+  struct DayGeom {
+    int top = 0, rowH = 44, bottom = 0;   // the rows' room
+    int timeRight = 0, barX = 0, titleX = 0, titleRight = 0;
+    int lines = 1;                        // a row's lines of text (Compact: two)
+  };
+  DayGeom dayGeom() const;
+  const std::vector<DaySlot>& daySlotsShown() const;
+  // Each page's first row; a page after the first repeats the last row of
+  // the one before.
+  void dayPages(std::vector<int>& starts) const;
+  // The rows on page `page`, each its index and its top.
+  void placeDayPage(int page, std::vector<std::pair<int, int>>& out) const;
+  int dayPageCount() const;
+  // The event a row shows: stored, the one being typed, or null.
+  const Event* slotEvent(const DaySlot& s) const;
+  uint32_t slotEventId(const DaySlot& s) const;
+  int32_t weekStartOf(int32_t day) const;
+  // The strip of the week's days beside the title tab: day `i`'s letter.
+  Rect stripCell(int i) const;
+  // The foot: New, and Day, Week and Month as push buttons.
+  Rect datebookNewButton() const;
+  Rect datebookViewButton(int v) const;
+  // The Week view's band for day `i` (0 Monday) and the Month view's cell.
+  Rect weekBand(int i) const;
+  int monthTop() const;  // the grid's first row, under the letters
+  Rect monthCell(int col, int row) const;
+  void drawDatebook(Surface& s) const;
+  void drawDayView(Surface& s) const;
+  void drawWeekView(Surface& s) const;
+  void drawMonthView(Surface& s) const;
+  void drawDatebookFoot(Surface& s) const;
+  Refresh tapDatebook(int x, int y);
+  Refresh tapDayView(int x, int y);
+  std::string datebookTitle() const;
+  // Typing an event's title in place.
+  Refresh newEventAt(int32_t day, int minute, const char* why);
+  Refresh newEvent(const char* why);  // New: the next free hour
+  Refresh editEventTitle(uint32_t id, int cursor);
+  bool commitEventEdit(const char* why);
+  Refresh eventKey(const keyboard::Key& k);
+  // The page that holds the row of event `id` (0: the one being typed).
+  int dayPageOfEvent(uint32_t id) const;
+  Refresh saveEvent(const Event& e, const char* why);
+  // Details and Event Time.
+  Refresh openEventDetails(uint32_t id);
+  Rect eventDetailsRect() const;
+  Rect eventDetailsDate() const;
+  Rect eventDetailsTime() const;
+  Rect eventDetailsNote() const;
+  Rect eventDetailsButton(int i) const;  // OK, Cancel, Delete…
+  Refresh tapEventDetails(int x, int y);
+  void drawEventDetails(Surface& s) const;
+  std::string eventTimeText(const Event& e) const;
+  Refresh openEventTime();
+  Refresh tapEventTime(int x, int y);
+  void drawEventTime(Surface& s) const;
+  Refresh openEventNote(uint32_t id, bool fromDetails);
+  Refresh closeEventNote();
+  // Set Date for Datebook: Go to Date, or the event's date in Details.
+  Refresh openDatebookDate(bool goTo);
+  Refresh tapDatebookDate(int x, int y);
 
   // --- Calc (app_calc.cpp, docs/calc.md) ---
   // The display and the keys, in the area's coordinates: four keys across
@@ -1357,7 +1446,7 @@ class App {
   uint32_t noteTask_ = 0;
   bool noteFromDetails_ = false;
   // The Delete alert: which thing, and where Cancel goes back to.
-  enum class Deleting : uint8_t { Memo, Task, Note };
+  enum class Deleting : uint8_t { Memo, Task, Note, Event, EventNote };
   Deleting deleting_ = Deleting::Memo;
   Overlay deleteReturn_ = Overlay::None;
   uint32_t deleteId_ = 0;
@@ -1397,6 +1486,30 @@ class App {
   Overlay catAskBack_ = Overlay::EditCategories;
   // Memo Details' copy of the category, until OK.
   uint32_t memoDetailsCat_ = 0;
+
+  // Datebook.
+  EventBook events_;
+  bool eventsStoreOk_ = false;
+  int datebookPrefs_ = -1, datebookState_ = -1;
+  DateView dbView_ = DateView::Day;
+  int32_t dbDay_ = 0;   // the day shown (Day), or last shown (Week, Month)
+  int dbPage_ = 0;      // the Day view's page
+  uint32_t dbSel_ = 0;  // the event last tapped: Delete Event… acts on it
+  bool evEditing_ = false;  // a title typed in place
+  Event evEdit_;            // its event as typed (id 0: new, not stored yet)
+  bool evEditChanged_ = false;
+  int evCursor_ = 0;
+  Event evDraft_;           // Details' copy, until OK
+  Event evTimeDraft_;       // Event Time's copy, until OK
+  int evTimeField_ = 0;     // Start (0) or End (1)
+  int evTimeDigit_ = 0;     // the hour (0) or minutes (1); the day, month or year (0 to 2)
+  uint32_t evNote_ = 0;     // the note's event
+  bool evNoteFromDetails_ = false;
+  // Set Date open for Datebook: Go to Date, or Details' Date.
+  enum class DateFor : uint8_t { None, GoTo, Event };
+  DateFor dateFor_ = DateFor::None;
+  mutable std::vector<DaySlot> daySlots_;
+  mutable std::string daySlotsKey_;
 
   // Calc.
   Calc calc_;

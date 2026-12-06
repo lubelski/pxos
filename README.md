@@ -272,8 +272,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `store::AppRules`: label, words, body limit, title, `normalise`),
   `quietCompaction` and the two `flush()` lists (restart, sleep); the
   store, the card copy, snapshots, Import and Restore then need nothing
-  else. Datebook's events are done this way with no App part yet
-  (`src/ui/datebook.h`, [docs/datebook.md](docs/datebook.md)), tested by
+  else. Datebook's events are done this way (`src/ui/datebook.h`,
+  [docs/datebook.md](docs/datebook.md)), the record tested by
   `test_datebook` over memory files and the model card, without the UI.
   Each collection adds a file to every snapshot (`files_in rename/sd/pxos/backups`
   in `sim_test.sh`) and one to `ui: card eject ... flushed=N`
@@ -297,6 +297,24 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `src/power/power.cpp`), the launcher's member seeds in `app.cpp`, and
   the source lists in `scripts/host_test.sh`, `sim_build.sh` and
   `draw_bench.sh`.
+- Datebook ([docs/datebook.md](docs/datebook.md)): the screens are
+  `src/ui/app_datebook.cpp`, the Day view's rows the pure `daySlots()` in
+  `src/ui/datebook.h` (tested in `test_datebook_day_slots`), the UI tests
+  `test/host/test_ui_datebook.h` over the design's placeholder week
+  (`designEvents()`, Saturday 5 December 2026 as today, `onSaturday()`).
+  A test taps a Day view row with `dayRowY(row, allDayRows)` from the
+  slots `daySlots()` gives (rows are `tapH(44)` from `titleH() + px(5)`,
+  4 px more after the all-day rule), and the foot with `tapLowerLeft(r,
+  i)`: New, then Day, Week and Month. Event Details' and Event Time's
+  parts are `tapRow(r, i)` (Details: Date, Time, Note; Event Time: Start,
+  End, hour or day, minutes or month, year, Up, Down, All day) and
+  `tapButton(r, i)`. Event Time and Go to Date draw at Classic's sizes in
+  every font, at the places in `src/ui/app_layout.h`, as Set Time does.
+  The App loads the events (`ui: events loaded=...`); `main.cpp` no longer
+  does. Datebook takes the launcher's third cell: Memos is `TAP:57,247`
+  upright, Prefs `171,247`, Tasks `57,378`, Timer `171,385`, and turned
+  Memos is the fifth cell of the first row, Prefs the sixth, Reader the
+  first of the second.
 - The Reader ([docs/reader.md](docs/reader.md)): the book side is
   `src/book/` (inflate, ZIP, XML, EPUB, the card's books), tested by
   `test_book` with EPUBs built from strings in `test/host/epub_builder.h`;
@@ -314,7 +332,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   the layout over EPUB files on this computer, a line a book
   ([docs/reader.md](docs/reader.md#checking-real-books)). The Reader takes the
   launcher's sixth cell, so
-  Sync, Tasks and Timer moved one cell on (Timer to `TAP:57,385`).
+  Sync, Tasks and Timer moved one cell on; Datebook later moved them
+  again (Timer to `TAP:171,385`).
 - Sync with a desktop ([docs/sync.md](docs/sync.md)) is a probe: the
   firmware's side in `src/store/sync.*`, a Rust desktop in `desktop/`
   (a cargo workspace; Homebrew's rustup is at
@@ -353,7 +372,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   real pxos-desktop and writes `dist/sync-app/`. The simulator's
   `InputManager::update()` also runs the script's due steps, so a scenario
   can WAIT, SHOT and TAP inside one long `loop()` (a session). Opening
-  Sync on the launcher is `TAP:171,247` upright; Tasks and Timer moved one
+  Sync on the launcher is `TAP:399,247` upright (after Datebook); Tasks and Timer moved one
   cell for it. A new app also moves the App > Category dialog's rows
   (`appCatRowTop` in `test_ui_launcher.h`).
 - The sync version is `kSyncProtocolVersion` (`src/store/sync.h`) and
@@ -404,7 +423,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   cargo test -p pxos-desktop-sync --test pairing_and_sealed_sessions`.
   The Sync app scenarios tap Preferences' index by place (General at
   `TAP:305,118`, Wi-Fi at `TAP:55,213` upright) and Sync turned at
-  `TAP:232,57`; `run_sync_app.py` checks that the code never reaches the log.
+  `TAP:232,172` (after Datebook); `run_sync_app.py` checks that the code never reaches the log.
 - The desktop's folder is shared by two processes through
   `SharedStore` (`desktop/pxos-desktop-sync/src/shared_store.rs`): change
   it with `update`, never by saving a `DesktopStore` read earlier, or an

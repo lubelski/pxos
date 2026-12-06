@@ -5,7 +5,7 @@
 # chosen paired with again and synced with. Run by
 # sync-tests/run_sync_app.py.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,247
+200:TAP:399,247
 0:WAIT:^ui: sync app open
 0:WAIT:^ui: shown screen=sync:
 0:SHOT:sync-kept.png
@@ -24,7 +24,7 @@
 0:WAIT:^ui: sync app mac forgotten
 700:HOME
 0:WAIT:^ui: shown screen=launcher
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: shown screen=prefs
 200:TAP:305,118
 0:WAIT:^ui: shown screen=prefs:general
@@ -35,7 +35,7 @@
 0:WAIT:^ui: shown
 700:HOME
 0:WAIT:^ui: shown screen=launcher
-200:TAP:232,57
+200:TAP:232,172
 0:WAIT:^ui: sync app open
 0:WAIT:^ui: shown screen=sync:
 0:SHOT:turned-sync-idle.png

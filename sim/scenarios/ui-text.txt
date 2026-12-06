@@ -3,7 +3,7 @@
 # launcher's own Options > Display Options…: its labels' Spacing, Wide.
 # Each change is saved to (simulated) NVS. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index opens the Text panel.
 200:TAP:80,339
@@ -27,7 +27,7 @@
 0:SHOT:launcher-thin.png
 # Back to Preferences, which reopens on the Text panel, where it was
 # left. Default brings back Classic.
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: app state load app=prefs panel=text index=0
 0:WAIT:^ui: shown screen=prefs:text .*n=9 
 700:TAP:237,676

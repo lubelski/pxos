@@ -1,20 +1,168 @@
 # Datebook
 
-Datebook will be PxOS's calendar, in the spirit of Palm OS's Date Book:
-events with a title, a date, a start and end time or all day, and a note.
-Repeats and alarms are for a second version. The screens are being
-designed; this page is about the part that does not depend on them: the
-event as a record in the record store, kept the way memos and tasks are
-([storage.md](storage.md)). There is no Datebook screen and no launcher
-entry yet.
+Datebook is PxOS's calendar, in the spirit of Palm OS's Date Book: events
+with a title, a date, a start and end time or all day, and a note, seen a
+day, a week or a month at a time. Repeats and alarms are for a second
+version. The design is page "Datebook" of the PxOS Figma file
+(52wsaxxVcZibSB6XjRVV3g, node 249:2), approved by the owner on
+2026-12-05 with the four proposed options A: time slots for the day, the
+week as seven bands, Up and Down turning the page, and the views as push
+buttons at the foot.
 
 ## Where the code is
 
 | Piece | Where | What it is |
 |---|---|---|
-| Events | `src/ui/datebook.h` | An event, its fields and body in the store, what Import and Restore make of a file (`normaliseEvent`, `eventRules`), which events touch a day (`eventsOnDay`, `eventsInDays`), and `EventBook`. |
-| The collection | `src/main.cpp` | `events`, the file `/store/events.db`: loaded at boot, copied to the card, in every snapshot, brought back by Import and Restore. |
-| Tests | `test/host/test_datebook.cpp` (`test_datebook` in `scripts/host_test.sh`) | |
+| Events | `src/ui/datebook.h` | An event, its fields and body in the store, what Import and Restore make of a file (`normaliseEvent`, `eventRules`), which events touch a day (`eventsOnDay`, `eventsInDays`), the Day view's rows (`daySlots`), and `EventBook`. |
+| The screens | `src/ui/app_datebook.cpp` | The Day, Week and Month views, typing a title in place, Event Details, Event Time, Go to Date, the note, Datebook Preferences and where Datebook was left (`kDatebookPrefs`, `kDatebookState`). |
+| Shared layout | `src/ui/app_layout.h` | Event Time's and Go to Date's places, at Classic's sizes as Set Time's are. |
+| The note's editor | `src/ui/app.cpp` | The memo editor, used for an event's note (`Screen::EventNote`), as Tasks uses it. |
+| The collection | `src/main.cpp` | `events`, the file `/store/events.db`: loaded by the App at boot, whether Datebook is opened or not, so the card copy, every snapshot and the whole-device backup a sync sends hold them (`test_datebook_backup_without_opening`); brought back by Import and Restore. |
+| Tests | `test/host/test_datebook.cpp` (the record), `test/host/test_ui_datebook.h` (part of `test_ui.cpp`), `sim/scenarios/ui-datebook.txt` | |
+
+## The Day view
+
+The title tab is the day shown, "5 Dec". Beside it, the week as seven
+letters, Monday first, 44 px each (the touch floor) in every font: the
+day shown is black, and today has a short bar under its letter when
+another day is shown. A letter tapped shows that day.
+
+- **A row an hour,** 44 px, from Day starts (8:00) to Day ends (20:00),
+  earlier or later when an event is (`daySlots`). An empty hour is a
+  dotted rule; tapping it starts an event there.
+- **All-day events** sit above the hours, a row each, "All day" where a
+  time would be, a 2 px rule under them.
+- **A timed event** takes the row of its start time: an hour on which an
+  event starts shows the event, not an empty slot, and one off the hour
+  (12:30) gets a row of its own, which stands in the place of the next
+  hour when it runs across it (12:30 to 13:30 hides 13:00). Two at the
+  same time take two rows, the longer first. A bar beside the time runs
+  for the event's length, into the rows it covers; overlapping events'
+  bars stand side by side (up to three lanes are drawn apart). A note
+  mark at the right says there is a note; tapping it opens the note.
+- **Compact** keeps the 44 px rows (the touch floor), so each row holds
+  two of its lines: the end time under the start ("9:00", "–10:00"), and
+  a title of two lines before it is cut with an ellipsis. Classic, Thin
+  and Block show one line, cut to the row.
+- **Pages.** A day taller than the page shows the scroll bar; a page after
+  the first repeats the last row of the one before. Below a day's last row
+  the page stays blank.
+- An event across midnight shows on its second day from 0:00.
+
+## The Week and Month views
+
+- **Week:** the week shown, Monday to Sunday, as seven bands across the
+  screen ("30 Nov – 6 Dec" in the tab). Each band has the day's name and
+  date at the left (today in black), then its events a line each, the
+  time then the title (an all-day event has no time). When they do not
+  fit, the first and "+N more" in bold: two lines a band in Classic, three
+  in Compact. Tapping a band opens that day.
+- **Month:** "December 2026", the days' letters, and always six weeks of
+  cells, so the grid keeps its place from month to month (design axiom
+  3). A cell has its number, today's in black, and a mark per event: a
+  black bar for a timed one, an outlined bar for one all day, which runs
+  across the cells of a multi-day event. Up to three marks, then "+N",
+  under them or, where the cell has no room, at its top right. The day
+  last shown is outlined. Other months' days are blank and take no tap.
+  Tapping a day opens it.
+
+## Moving around
+
+- **Up and Down** (the device bar, the side buttons, the scroll bar's
+  arrows) turn the page, as in every PxOS app: a busy day's next page,
+  then the next day; before a day's first page, the previous day's last.
+  In the Week view a week, in the Month view a month.
+- **Day, Week and Month** are push buttons at the foot beside New, the
+  view shown black. Each shows the day last shown in that view.
+- **Options > Go to Today** shows today in the view shown; **Go to
+  Date…** opens Set Date, titled Go to Date, with a Today button that
+  goes straight there.
+
+## Adding and editing
+
+- **Typing in place.** An empty hour tapped starts an event there, an
+  hour long, its title typed in place with the keyboard open, as a task's
+  description is typed in Tasks; the day turns to the page with the row
+  above the keys. A title tapped is typed into, the cursor where the tap
+  was. Return ends the title; the Keyboard control closes the keys and
+  saves; a tap elsewhere saves. A title left empty throws the event away,
+  as an empty task is (unless it has a note).
+- **New** starts one the same way at the next free hour: after the
+  clock's on today, from Day starts on another day. In the Week or Month
+  view it opens the day last shown. A letter typed with the keyboard open
+  and no title being typed starts one too, as Tasks' list does.
+- **Event Details** opens from an event's time (or "All day"): Date (Set
+  Date, titled Event Date: the event moves, its days with it), Time (Event
+  Time, below), Note (the note's first line; tapping it opens the note),
+  and OK, Cancel and Delete…. OK keeps the changes, Cancel drops them.
+- **Event Time:** Start and End as two fields, the chosen one black, and
+  Set Time's digits with Up and Down under them, in 24-hour time. Tapping
+  the hour or the minutes chooses which Up and Down step: the hour by one,
+  the minutes by five. Start moves End with it, keeping the length; an End
+  before Start ends the next day, and the field says so ("9:00 Sun").
+  **All day** turns the fields into days, Starts and Ends, with Set Date's
+  digits where the time's were: Starts moves Ends with it, and Ends is
+  never before Starts. Unticked, the event is an hour from Day starts.
+- **Delete…** (Details, or Record > Delete Event…, which acts on the
+  event last tapped) asks "Delete this event? It cannot be undone." The
+  note goes with the event.
+- **The note** is the memo editor, as Tasks' note: Note in the tab, the
+  event's title at the right of the title row, Done and Delete…. Done goes
+  back to Details when it came from there, else to the day. Delete… asks,
+  then removes the note and keeps the event. Record > Delete Note… does the
+  same.
+
+## Menus and Preferences
+
+Record: New Event, and Delete Event… once an event has been tapped. In a
+note, Record holds New Event and Delete Note…. Options: Go to Today, Go to
+Date…, Preferences… and About.
+
+Options > Preferences… opens Datebook Preferences, built as Memos' is,
+kept in NVS as `ap-datebook` (13 bytes) and in each snapshot's
+settings.txt as `datebook-<key>: <choice>`:
+
+| Preference | Choices (default first where it is first) | What it does |
+|---|---|---|
+| Font | System, Classic, Thin, Compact, Block | Everything in Datebook, its dialogs and the note too, as Tasks' Font. Datebook lays out for the font's line ([layout.md](layout.md)). |
+| Day starts | 4:00 to 12:00, 8:00 by default | The first hour the Day view shows when no event is earlier. |
+| Day ends | 16:00 to 23:00, 20:00 by default | The last hour it shows when no event is later. |
+
+## Turned
+
+Turned (800 x 480), the Week view is a two-page spread: Monday to
+Wednesday on the left page, over New and the views, which close up to fit
+it; Thursday to Sunday on the right. The Day view shows fewer hours a
+page, and the Month view's cells are shorter, their "+N" beside the
+number.
+
+## Where Datebook was left
+
+`as-datebook` (22 bytes): the view, the day shown plus one, and the event
+whose note was open (0 for none). From the launcher Datebook opens on
+today in the view it was left in, as Palm's opened on today; after a deep
+sleep it comes back to the day it was on, and to the note when one was
+open.
+
+## Choices made in building it
+
+The design's own choices stand, with these, each the plainest that
+worked:
+
+- **The title tab opens the menus,** as in every PxOS app, not Go to
+  Date: the tab is where the menus are on every screen, and a tab that
+  did something else here would be the one exception. Go to Date… is in
+  the Options menu instead, beside Go to Today.
+- **Minutes step by five** in Event Time (Set Time steps by one), so an
+  event at 9:30 is six presses, not thirty. An imported time off the five
+  minutes steps from the five below it.
+- **Event Time's all-day digits** are Set Date's three fields, the day,
+  the month and the year, where the design drew the day and "Dec 2026".
+- **An hour row is shown** unless an event starts on it or an event off
+  the hour runs across it; the design drew the busy Thursday's 15:00 after
+  a 14:30 event, which this rule hides when the event runs past 15:00.
+- **The note's buttons** are Done and Delete…, as Tasks' note has; the
+  design drew Done only.
 
 ## An event
 
@@ -118,9 +266,8 @@ A file read in by Import or Restore is put into Datebook's form
 - **A start that does not read** leaves the event **undated**: it is
   kept, title, note and all, with its `start:` and `end:` lines exactly
   as they were, so the file on the card still says what the person
-  typed. An undated event touches no day. A person fixes the line on a
-  computer and Imports again. Giving it a date on the device (when there
-  are screens) replaces the old lines. `EventBook::load()` counts them
+  typed. An undated event touches no day, so no view shows it. A person
+  fixes the line on a computer and Imports again. `EventBook::load()` counts them
   (`undated`).
 - **A file with no header** whose first lines are fields with a `start:`
   among them, then a blank line, takes those lines as its fields. So an
@@ -188,21 +335,28 @@ shows otherwise.
 ## Limits
 
 - None of this has run on the device. The host tests and the simulator
-  run the same code; the simulator loads the empty collection at boot,
-  copies it to its card and writes `events.txt` in each snapshot.
-- No screen: events can be made only by Import (or Restore) until
-  Datebook has one.
-- Preferences > Storage shows Memos' and Tasks' counts only; events'
-  copies are counted in its "waiting" row.
-- The first boot of this build takes a new snapshot even when nothing
-  changed, since the store's state now names the events collection.
+  run the same code.
+- Datebook shows the 24-hour clock only; a 12-hour choice is not built.
+- Week starts on Monday; a Week starts on preference is not built.
+- Repeats and alarms are v2's ([below](#room-for-repeats-and-alarms-v2)).
+- An undated event (a start that does not read) is kept but shown on no
+  day; it is fixed on a computer and Imported again.
+- Preferences > Storage lists Memos', Tasks' and Events' counts.
+- Sync of events is not built.
 
 ## What to try on the device
 
-- Boot with a card: `ui: store load app=events records=0 ... reason=new`,
+- Boot with a card: `ui: events loaded=0 damaged=0 undated=0 store=ok`,
   `ui: card catchup app=events records=0 ...`, and the next snapshot's
   folder holds `events.txt`, readable.
+- Datebook on the launcher's third cell: today's Day view. Tap an empty
+  hour, type a title, Return: `ui: event saved`. Down through a busy day,
+  on to the next; Week and Month; a month's day opens it.
+- Event Details from the event's time: Time, End up an hour, OK, OK. All
+  day, Ends a day on: the Month view's outlined bar runs across both days.
 - On a computer, put the concert file above in `/pxos/events/` as
   `concert.txt`; Preferences > Storage, Import…: "Import 1 new event?".
   After it, the file is `<id>.txt` with our header and
-  `end: 2027-01-15 22:00`.
+  `end: 2027-01-15 22:00`, and Datebook shows it on the 15th of January.
+- Refresh: each change is a fast refresh, as elsewhere; turning a page
+  of a day or a month leaves the ghosting a fast refresh leaves.

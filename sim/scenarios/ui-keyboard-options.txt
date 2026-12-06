@@ -4,7 +4,7 @@
 # of the second row, which type the end keys (a and l). Run by x4sim and
 # x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=3 
 # The index opens the Keyboard panel.
@@ -27,7 +27,7 @@
 # Home, Memos, the first memo, and the keyboard at the end of its text.
 700:HOME
 0:WAIT:^ui: shown screen=launcher 
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: shown screen=memos 
 200:TAP:200,94
 0:WAIT:^ui: memo open id=00000001 index=1 bytes=98

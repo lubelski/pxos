@@ -44,6 +44,33 @@ inline constexpr Rect kDialog = {8, 300, 464, 412};
 inline constexpr Rect kOk = {40, 632, 140, 56};
 inline constexpr Rect kCancel = {196, 632, 160, 56};
 
+// Datebook's Go to Date: Set Date with Today beside OK and Cancel.
+inline constexpr Rect kGoToOk = {24, 632, 124, 56};
+inline constexpr Rect kGoToCancel = {160, 632, 140, 56};
+inline constexpr Rect kGoToToday = {312, 632, 144, 56};
+
+// Datebook's Event Time (design page "Datebook", row 4): Start and End as
+// two fields, Set Time's digits and spinners under them (Set Date's when
+// All day is ticked, in the same place), All day, OK and Cancel. Drawn at
+// Classic's sizes in every font, as Set Time and Set Date are, its foot
+// where theirs is.
+inline constexpr Rect kEventTimeDialog = {8, 180, 464, 532};
+inline constexpr Rect kEventTimeField[2] = {{24, 250, 208, 76}, {248, 250, 208, 76}};
+inline constexpr Rect kEventTimeHour = {12, 342, 146, 140};    // hit area; drawn to fit the hour
+inline constexpr Rect kEventTimeMinute = {198, 342, 172, 140};
+inline constexpr Rect kEventTimeDate[3] = {{24, 360, 96, 104}, {128, 360, 104, 104}, {240, 360, 132, 104}};
+inline constexpr Rect kEventTimeUp = {384, 342, 72, 66};
+inline constexpr Rect kEventTimeDown = {384, 416, 72, 66};
+inline constexpr Rect kEventTimeAllDay = {24, 498, 220, 56};  // the box and its label
+inline constexpr Rect kEventTimeOk = {40, 632, 140, 56};
+inline constexpr Rect kEventTimeCancel = {196, 632, 160, 56};
+// Its tapped parts, for the tests: Start, End, the hour (or day), the
+// minutes (or month), the year, Up, Down, All day.
+inline constexpr int kEventTimeRows = 8;
+inline constexpr Rect kEventTimeRowRects[kEventTimeRows] = {
+    kEventTimeField[0], kEventTimeField[1], kEventTimeHour, kEventTimeMinute, kEventTimeDate[2],
+    kEventTimeUp,       kEventTimeDown,     kEventTimeAllDay};
+
 }  // namespace ui
 
 #include "app_prefs.h"
@@ -59,6 +86,14 @@ enum TasksState : int {
   kTasksStateTask, kTasksStateOffset, kTasksStateTyping, kTasksStateListPage, kTasksStateNote, kTasksStateCategory
 };
 extern const AppPrefsSpec kTasksState;
+
+// Datebook's preferences and where it was left (app_datebook.cpp):
+// "ap-datebook" (Font, Day starts, Day ends) and "as-datebook" (the view,
+// the day shown plus one, 0 for today, and the note's event).
+enum DatebookPref : int { kDatebookPrefFont, kDatebookPrefDayStarts, kDatebookPrefDayEnds };
+extern const AppPrefsSpec kDatebookPrefs;
+enum DatebookState : int { kDatebookStateView, kDatebookStateDay, kDatebookStateNote };
+extern const AppPrefsSpec kDatebookState;
 
 // Where Calc was left (app_calc.cpp), "as-calc": Calc::save()'s words.
 extern const AppPrefsSpec kCalcState;

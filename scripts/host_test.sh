@@ -69,7 +69,7 @@ FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_da
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"
 UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
-  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/ui/app_sync.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
+  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
 
 # Each test binary, one a line: "name: sources". test_store_memory is built
 # without the sanitizers, since it counts operator new.

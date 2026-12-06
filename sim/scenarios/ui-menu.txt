@@ -3,7 +3,7 @@
 # with a fast refresh. Run by x4sim and x4sim-gray. ui-refresh counts the
 # closes that end in a full refresh.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 200:TAP:48,760
 0:WAIT:^ui: bar slot=1 action="Menu"

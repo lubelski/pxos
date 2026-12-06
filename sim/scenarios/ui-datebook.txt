@@ -1,0 +1,75 @@
+# Datebook (docs/datebook.md): an empty Sunday, an empty hour tapped and a
+# title typed in place, Return, the Keyboard control, the event's Details
+# and Event Time (End an hour later), the Week and Month views, Down to the
+# next month, a day opened from the month, and Home and back, on today in
+# the view it was left in. The simulator's clock is Sunday 29 November
+# 2026. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: events loaded=0 damaged=0 undated=0 store=ok
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:285,116
+0:WAIT:^ui: app state load app=datebook view=day day=2026-11-29 note=00000000 why=launcher
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none .*n=3
+0:SHOT:datebook-empty.png
+# 10:00, the third row: a new event there, the keyboard open. "Gym".
+200:TAP:300,171
+0:WAIT:^ui: event new day=2026-11-29 time=10:00 page=1/2 why=tap
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 .*kb=letters
+700:TAP:41,618
+0:WAIT:^ui: kb shift=letters-shift
+700:TAP:240,556
+0:WAIT:^ui: kb key=G
+700:TAP:263,494
+0:WAIT:^ui: kb key=y
+700:TAP:381,618
+0:WAIT:^ui: kb key=m
+0:SHOT:datebook-typing.png
+# Return: saved, the keyboard still open. The Keyboard control closes it.
+700:TAP:430,680
+0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=return title="Gym"
+700:TAP:144,760
+0:WAIT:^ui: keyboard close why=keyboard_button
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none refresh=fast
+0:SHOT:datebook-day.png
+# The time tapped: Details. Time: Event Time, End, its hour up, OK, OK.
+700:TAP:40,171
+0:WAIT:^ui: dialog open name=event_details
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_details
+0:SHOT:datebook-details.png
+700:TAP:320,466
+0:WAIT:^ui: dialog open name=event_time all_day=0
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_time
+700:TAP:352,288
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_time
+700:TAP:420,375
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_time
+0:SHOT:datebook-event-time.png
+700:TAP:110,660
+0:WAIT:^ui: event time 10:00 – 12:00
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_details
+700:TAP:86,660
+0:WAIT:^ui: dialog ok name=event_details id=[0-9a-f]{8} changed=1
+0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=details title="Gym"
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none
+# Week, then Month. Down to December, and the 7th opened from the grid.
+700:TAP:292,676
+0:WAIT:^ui: datebook show view=week day=2026-11-29 why=button
+0:WAIT:^ui: shown screen=datebook:week:2026-11-29 page=1/1 overlay=none
+0:SHOT:datebook-week.png
+700:TAP:397,676
+0:WAIT:^ui: shown screen=datebook:month:2026-11-29 page=1/1 overlay=none
+0:SHOT:datebook-month.png
+700:TAP:432,760
+0:WAIT:^ui: datebook page view=month day=2026-12-29 page=1/1 from=key
+0:WAIT:^ui: shown screen=datebook:month:2026-12-29
+700:TAP:36,226
+0:WAIT:^ui: datebook show view=day day=2026-12-07 why=month
+0:WAIT:^ui: shown screen=datebook:day:2026-12-07 page=1/1 overlay=none
+# Home, and back: today, in the Day view it was left in.
+700:HOME
+0:WAIT:^ui: app state save app=datebook view=day day=2026-12-07 note=00000000 changed=1 why=home
+0:WAIT:^ui: shown screen=launcher .*refresh=full
+1700:TAP:285,116
+0:WAIT:^ui: app state load app=datebook view=day day=2026-11-29 note=00000000 why=launcher
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none
+0:SHOT:datebook-back.png
+0:QUIT

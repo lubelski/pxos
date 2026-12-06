@@ -4527,3 +4527,26 @@ auto-sleep off entirely;** on battery its commands only count as activity.
 "On the cable" is a computer the USB port sees (`HWCDC::isPlugged()`), not
 a charger, which already holds auto-sleep off while it charges.
 
+## 2026-12-05: Datebook, the app
+
+Built from the owner-approved Figma page "Datebook" (the four proposed
+options A), on the event record already merged. Simulator and host tests
+only; not run on the device.
+
+**Decision: the title tab opens the menus in Datebook too,** not Go to
+Date as the design drew it: every PxOS screen opens its menus from the
+tab, and an exception here would need explaining (design axiom 1). Go to
+Date… is in Options beside Go to Today.
+
+**Decision: an hour row is left out when an event off the hour runs
+across it** (12:30 to 13:30 stands in 13:00's place), as the design's
+Saturday drew it; the design's busy Thursday kept a 15:00 row after a
+14:30 event, which this one rule cannot do both ways.
+
+**Decision: Event Time's minutes step by five,** Set Time's by one.
+
+Found on the way: Preferences > Storage listed only the first two apps'
+counts (`kStoreAppRows`), so Events' count needed the panel's store page a
+row taller, and the tests' TestStorage now copies events as the firmware
+does. Datebook's launcher cell moved every app after Clock one cell on in
+the host tests and the scenarios.

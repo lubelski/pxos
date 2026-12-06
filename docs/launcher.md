@@ -35,15 +35,15 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 
 ## What it does
 
-- **Launcher.** The nine apps, A to Z: Calc, Clock, Fonts, Memos, Prefs,
-  Reader, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
+- **Launcher.** The ten apps, A to Z: Calc, Clock, Datebook, Fonts, Memos,
+  Prefs, Reader, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
   filed under the launcher's categories
   ([below](#the-launchers-categories)). The title tab shows
   the time, then the battery, then the build id, then the category picker
   ("All"). The battery icon fills in quarters to the level the gauge
   reads, with a lightning bolt after it while charging and a question
   mark in an empty outline when the level is not known
-  ([power.md](power.md#the-battery)). The nine fit one page every way,
+  ([power.md](power.md#the-battery)). The ten fit one page every way,
   with the keyboard open too, so there is no scroll bar; a longer list
   (a later build's) pages as before: Up and Down in the device bar, the
   scroll bar's arrows, and the side buttons (by default) turn a whole
@@ -80,7 +80,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   its own, and it opens that app's dialog (Memos: Font and Sort by, see
   [memos.md](memos.md#preferences); Tasks: seven, see
   [tasks.md](tasks.md#preferences); Reader: Font, see
-  [reader.md](reader.md#menus-and-preferences)); Timer, Fonts and Restore's
+  [reader.md](reader.md#menus-and-preferences); Datebook: Font, Day starts
+  and Day ends, see [datebook.md](datebook.md#preferences)); Timer, Fonts and Restore's
   list have none, so their Options menu holds About only; Sync's holds
   Forget This Mac and About, and Calc's
   holds Recent Calculations… and About ([calc.md](calc.md#menus)), and
@@ -90,6 +91,14 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   flash. See [memos.md](memos.md).
 - **Tasks** is a real app: a to-do list grouped by due date, with
   priorities, ticks and notes. See [tasks.md](tasks.md).
+- **Datebook** is a real app: a calendar of events with a Day, a Week and
+  a Month view, titles typed in place on the day, and Details for the
+  date, the time and the note. Filed under Main. Its icon is a page of a
+  desk calendar, its rings at the top and one day marked, in the icons'
+  4 px strokes. Not the placeholder Calendar of before 2026-12-01: a new
+  app, number 25. It takes the third cell, so Fonts and every app after it
+  moved one cell on (Memos to `TAP:57,247` upright, Prefs to `171,247`,
+  Tasks to `57,378`, Timer to `171,385`). See [datebook.md](datebook.md).
 - **Calc** is a real app: a pocket calculator with a memory and Recent
   Calculations. See [calc.md](calc.md).
 - **Clock** is a real app: the time large, the weekday and the date,
@@ -536,8 +545,8 @@ app, not only after a sleep. Each keeps an `Unsaved` record
 ([App preferences](#app-preferences)), declared in `src/ui/app.cpp`
 (`kMemosState`, `kPrefsState`), `src/ui/app_tasks.cpp` (`kTasksState`)
 `src/ui/app_calc.cpp` (`kCalcState`), `src/ui/app_timer.cpp` (`kTimerState`)
-`src/ui/app_fonts.cpp` (`kFontsState`) and `src/ui/app_reader.cpp`
-(`kReaderState`):
+`src/ui/app_fonts.cpp` (`kFontsState`), `src/ui/app_reader.cpp`
+(`kReaderState`) and `src/ui/app_datebook.cpp` (`kDatebookState`):
 
 | App | Keeps | NVS key |
 |---|---|---|
@@ -549,6 +558,7 @@ app, not only after a sleep. Each keeps an `Unsaved` record
 | Timer | The countdown: its state, duration, end and what was left when paused. Written at every change, not only on leaving, since it runs wherever the person is ([timer.md](timer.md#where-it-is-kept-as-timer)) | `as-timer`, 30 bytes |
 | Fonts | The font shown (its family and style), the view, its page, and the glyph view's character ([fonts-app.md](fonts-app.md#where-it-was-left-as-fonts)) | `as-fonts`, 30 bytes |
 | Reader | The view, and seven books, the most recently opened first, each its key and its place (the chapter and a byte offset in its text) ([reader.md](reader.md#where-it-is-left-as-reader)) | `as-reader`, 70 bytes |
+| Datebook | The view (Day, Week or Month), the day shown plus one, and the event whose note was open, or 0. From the launcher it opens on today in that view; after a deep sleep, on the day it was left on ([datebook.md](datebook.md#where-datebook-was-left)) | `as-datebook`, 22 bytes |
 
 - **Written when the person leaves the app:** Home, another app (the
   launcher's Options > Preferences from Memos), sleep, and Restart in
@@ -587,8 +597,8 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
 [storage.md](storage.md#categories)).
 
 - **The categories.** All and Unfiled built in, and the launcher starts
-  with three of its own, seeded once as ordinary categories: Main (Memos,
-  Reader, Sync, Tasks), System (Preferences) and Utilities (Calc, Clock, Fonts, Timer).
+  with three of its own, seeded once as ordinary categories: Main (Datebook,
+  Memos, Reader, Sync, Tasks), System (Preferences) and Utilities (Calc, Clock, Fonts, Timer).
   They are renamed, deleted and added to with the same Edit Categories
   dialog the apps use, up to 15. Deleting one moves its apps to Unfiled,
   as Palm did; merging moves them to the other.

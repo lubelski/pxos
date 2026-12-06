@@ -4,7 +4,7 @@
 # Up and slot 4 Time. Up then sits over the bottom button, which pages
 # down. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
@@ -59,7 +59,7 @@
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=16 
 # The long memo, three pages: the bottom button pages down, slot 3
 # (centered over it) pages up.
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: shown screen=memos .*n=18 
 200:TAP:200,218
 0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=19 

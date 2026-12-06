@@ -141,6 +141,9 @@ for mode in mono gray4; do
   runin $mode $bin ui-tasks
   # Tasks' empty list is the host test's, byte for byte.
   same "$mode/tasks-empty.png" "ui-$mode-tasks-empty.png"
+  runin $mode $bin ui-datebook
+  # Datebook's empty Sunday is the host test's, byte for byte.
+  same "$mode/datebook-empty.png" "ui-$mode-datebook-empty.png"
   runin $mode $bin ui-calc
   # Calc as it first opens is the host test's, byte for byte.
   same "$mode/calc.png" "ui-$mode-calc.png"
@@ -252,6 +255,11 @@ count mono/ui-tasks.log '^ui: note saved id=0000000a bytes=4 ok=1$' 1
 count mono/ui-tasks.log '^ui: app prefs saved app=tasks ' 1
 count mono/ui-tasks.log '^ui: app state written app=tasks ' 0
 count mono/ui-tasks.log '^ui: store save app=tasks ' 4
+# Datebook: the event saved on Return and on Details' OK; the event store
+# written for each; its place written once, on Home.
+count mono/ui-datebook.log '^ui: event saved id=[0-9a-f]{8} ' 2
+count mono/ui-datebook.log '^ui: store save app=events ' 2
+count mono/ui-datebook.log '^ui: app state written app=datebook ' 1
 # Calc: where it was left written once, on Home.
 count mono/ui-calc.log '^ui: app state written app=calc key=as-calc bytes=38 ok=1$' 1
 # Clock: one minute turned, one fast refresh for it, no full one.
