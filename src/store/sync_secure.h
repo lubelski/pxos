@@ -72,17 +72,33 @@ struct SecureReport {
   // (the code did not match), "cancelled" (on the Mac), "timeout" (nobody
   // typed it), "busy" (the Mac is pairing with another, or refused pairing
   // for a few seconds after one failed), "confirm" (the Mac's confirmation
-  // did not match: not the Mac the code was typed into), "error"
-  // (any other error line).
+  // did not match: not the Mac the code was typed into), "crypto" (mbedTLS
+  // refused a call of this device's own: its error, not the Mac's;
+  // lastSyncCryptoError() says which), "error" (any other error line).
   const char* reason = "none";
   int desktopVersion = 0;  // when the Mac said its version
   uint32_t ms = 0;         // the exchange's time, by the device's clock
 };
 
+// The last time mbedTLS refused one of this device's own calls (a reason
+// "crypto"): where ("gcm_seal", "gcm_open", "hkdf", "sha256", "hmac",
+// "x25519_public", "x25519_key", "x25519_shared", "jpake_setup",
+// "jpake_round_one", "jpake_round_two", "jpake_secret") and mbedTLS's code
+// (negative). Kept until the next one; "none" and 0 before any.
+struct SyncCryptoError {
+  const char* where = "none";
+  int code = 0;
+};
+SyncCryptoError lastSyncCryptoError();
+// For tests: every GCM call of that kind ("gcm_seal" or "gcm_open") is
+// refused as the device's port would refuse one; null stops it.
+void failSyncCryptoForTests(const char* where);
+
 // The session inside AES-256-GCM frames: each a 2-byte big-endian length,
 // then the ciphertext and its tag, nonces counting from 0 each way. A frame
 // that does not authenticate ends the link: receive() returns -1 and
-// tampered() is true.
+// tampered() is true. mbedTLS refusing this device's own call ends it too,
+// with cryptoFailed() true (lastSyncCryptoError()).
 class SecureLink : public SyncLink {
  public:
   SecureLink(SyncLink& inner, const uint8_t sendKey[32], const uint8_t receiveKey[32]);
@@ -90,6 +106,7 @@ class SecureLink : public SyncLink {
   bool send(const uint8_t* data, size_t len) override;
   int receive(uint8_t* buf, size_t max) override;
   bool tampered() const { return tampered_; }
+  bool cryptoFailed() const { return cryptoFailed_; }
 
  private:
   SyncLink& inner_;
@@ -98,6 +115,7 @@ class SecureLink : public SyncLink {
   std::vector<uint8_t> plain_;
   size_t pos_ = 0;
   bool tampered_ = false;
+  bool cryptoFailed_ = false;
 };
 
 // Starts a sealed session on `link`: sends `helloLine` (syncHelloLine()

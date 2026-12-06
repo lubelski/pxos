@@ -40,7 +40,7 @@ uint32_t syncWord(SyncOutcome o, int sent, int received) {
 const char* const kOutcomeNames[kSyncOutcomeCount] = {
     "none",    "done", "stopped",      "wifi_off",     "no_network", "join_failed", "no_mac", "unreachable",
     "refused", "device_older", "mac_older", "lost", "failed", "busy", "choose", "not_paired", "code_wrong",
-    "pair_cancelled", "pair_timeout", "mac_busy", "unproven"};
+    "pair_cancelled", "pair_timeout", "mac_busy", "unproven", "device_crypto"};
 const char* const kOutcomeShort[kSyncOutcomeCount] = {
     "",
     "Synced",
@@ -63,6 +63,7 @@ const char* const kOutcomeShort[kSyncOutcomeCount] = {
     "No code was typed",
     "The Mac was busy",
     "Not the paired Mac",
+    "Encryption failed here",
 };
 
 // "2 sent, 1 received", "Nothing to sync".
@@ -168,6 +169,8 @@ std::string syncSentence(const SyncEnd& e, bool paired) {
       return mac + " is busy pairing. Sync again in a moment.";
     case SyncOutcome::Unproven:
       return mac + " did not prove it is the paired Mac. Nothing was synced.";
+    case SyncOutcome::DeviceCrypto:
+      return "Encryption failed on this device. Nothing was synced. Sync again.";
   }
   return "";
 }

@@ -412,6 +412,29 @@ frames both ways: the device's host test must send its bytes exactly and
 read the Mac's from them, and the shared suite runs the two live against
 each other in every session script.
 
+**Zero-length GCM on the device.** The device's mbedTLS does GCM in
+ESP-IDF's hardware port (`MBEDTLS_GCM_ALT`; ESP-IDF 5.5.5,
+`components/mbedtls/port/aes/esp_aes_gcm.c`), whose `esp_aes_gcm_update()`
+refuses a null input or output whatever the length ("No input supplied",
+`MBEDTLS_ERR_GCM_BAD_INPUT`), and every zero-length message goes that way.
+mbedTLS's own GCM, on a computer, takes a null with length 0. Noise's two
+handshake messages carry empty payloads, so the first build failed every
+session on the device after pairing (pairing uses no GCM). The GCM calls
+now never pass a null; and on a computer `sync_secure.cpp` refuses a null
+the way the device's port does, so the host tests, the simulator and the
+shared suite fail where the device would. HKDF, HMAC, SHA-256 and J-PAKE
+are never given an empty buffer by a null pointer either (ESP-IDF's
+SHA-256 returns before looking at a zero-length input).
+
+**The device's own failures.** When mbedTLS refuses one of the device's own
+calls (as above), the reason is `crypto`, not `handshake`: the device logs
+`ui: sync crypto failed where=<call> code=-0x<mbedTLS's code>` (`gcm_seal`,
+`gcm_open`, `hkdf`, `sha256`, `hmac`, `x25519_public`, `x25519_key`,
+`x25519_shared`, `jpake_*`) and the Sync app says "Encryption failed on
+this device. Nothing was synced. Sync again." `handshake` stays for the
+Mac's answer not authenticating (another key, or tampered with), and a
+session frame that does not authenticate for tampering.
+
 ### Keys at rest
 
 - **The device:** NVS key `sync-pair` (53 bytes: a version, the pairing's

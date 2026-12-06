@@ -6022,6 +6022,11 @@ void test_sync_app() {
   e.mac = "Placeholder Mac";
   r.app.syncEnded(e, r.t);
   renderBoth(r.app, r.t, "sync-code-wrong");
+  // This device's own encryption failing is said as its own, not the Mac's.
+  e.outcome = SyncOutcome::DeviceCrypto;
+  r.app.syncEnded(e, r.t);
+  CHECK(logged("ui: sync app end outcome=device_crypto "));
+  renderBoth(r.app, r.t, "sync-device-crypto");
   // Kept across a restart: the last sync and the log.
   Rig b;
   b.app.setAppPrefs(r.app.appPrefs());

@@ -90,6 +90,7 @@ log word:
 | Nobody typed the code | No code was typed on Placeholder Mac in 2 minutes. Sync again. |
 | The Mac is busy pairing | Placeholder Mac is busy pairing. Sync again in a moment. |
 | Not the paired Mac (another key, or its answer tampered with) | Placeholder Mac did not prove it is the paired Mac. Nothing was synced. |
+| This device's own encryption failed (mbedTLS refused one of its calls) | Encryption failed on this device. Nothing was synced. Sync again. |
 
 A session whose frames were tampered with ends as "lost": to the person it
 is a dropped connection, and nothing was half-applied
@@ -163,6 +164,7 @@ session ends. A record from before Sync existed reads as never synced.
 | `ui: sync app mac kept bytes=N`, `ui: sync app mac forgotten pairing=1` | the Mac kept, or forgotten with the pairing |
 | `ui: sync app pairing code=shown\|hidden` | the code on screen, and off it (never the code) |
 | `ui: sync pair ok= reason= desktop_sync= ms=`, `ui: sync secure ok= reason= handshake_ms=` | pairing, when it pairs, and the sealed session's handshake ([sync.md](sync.md)) |
+| `ui: sync crypto failed where= code=` | mbedTLS refused one of the device's own calls: which, and its code ([sync.md](sync.md#sealed-sessions-noise)) |
 | `ui: sync app stop`, `ui: tap ignored reason=syncing`, `ui: input ignored reason=syncing` | taps during a session |
 | `ui: sync done\|failed ...` | the session, as the serial command logs it ([sync.md](sync.md)) |
 | `ui: sync app outcome=... ms=`, `ui: sync app end outcome= sent= received= macs=` | the end |

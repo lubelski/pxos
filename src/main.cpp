@@ -1145,6 +1145,13 @@ std::string pairCodeForTests() {
 #endif
 }
 
+// mbedTLS refused one of this device's own calls (reason "crypto"): which,
+// and its code, so the device's error is not taken for the Mac's.
+void logSyncCrypto() {
+  const store::SyncCryptoError e = store::lastSyncCryptoError();
+  serial_log::print("ui: sync crypto failed where=%s code=-0x%04x\n", e.where, static_cast<unsigned>(-e.code));
+}
+
 // What a sync did before and around its session: whether it paired first,
 // and how long pairing and the handshake took.
 struct SealedSync {
@@ -1176,6 +1183,7 @@ SealedSync sealedSync(store::SyncLink& link, uint32_t storeId, const store::Devi
     serial_log::print("ui: sync pair ok=%d reason=%s desktop_sync=%d ms=%lu\n", p.ok ? 1 : 0, p.reason,
                       p.desktopVersion, static_cast<unsigned long>(millis() - t));
     if (!p.ok) {
+      if (std::strcmp(p.reason, "crypto") == 0) logSyncCrypto();
       s.r.reason = p.reason;
       s.r.desktopVersion = p.desktopVersion;
       return s;
@@ -1195,6 +1203,7 @@ SealedSync sealedSync(store::SyncLink& link, uint32_t storeId, const store::Devi
   serial_log::print("ui: sync secure ok=%d reason=%s handshake_ms=%lu\n", h.ok ? 1 : 0, h.reason,
                     static_cast<unsigned long>(millis() - t));
   if (!secure) {
+    if (std::strcmp(h.reason, "crypto") == 0) logSyncCrypto();
     s.r.reason = h.reason;
     s.r.desktopVersion = h.desktopVersion;
     if (std::strcmp(h.reason, "not_paired") == 0) {
@@ -1206,6 +1215,10 @@ SealedSync sealedSync(store::SyncLink& link, uint32_t storeId, const store::Devi
   }
   s.r = store::runDeviceSync(memos, storeId, syncMarks, *secure, o);
   if (secure->tampered()) s.r.reason = "tampered";
+  if (secure->cryptoFailed()) {
+    logSyncCrypto();
+    s.r.reason = "crypto";
+  }
   return s;
 }
 
@@ -1479,6 +1492,8 @@ void syncAppSession(const std::string& chosen) {
       end.outcome = ui::SyncOutcome::MacBusy;
     } else if (why == "handshake" || why == "confirm") {
       end.outcome = ui::SyncOutcome::Unproven;
+    } else if (why == "crypto") {
+      end.outcome = ui::SyncOutcome::DeviceCrypto;
     } else if (why == "version") {
       end.outcome = r.desktopVersion > store::kSyncProtocolVersion ? ui::SyncOutcome::DeviceOlder
                                                                     : ui::SyncOutcome::MacOlder;

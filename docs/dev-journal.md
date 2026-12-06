@@ -4467,3 +4467,26 @@ programs are Developer ID signed.
 Found on the way: the Sync app scenarios' taps on Preferences' index and on
 the turned launcher had gone stale when Display and the Reader moved those
 places; `run_sync_app.py` is run by `sync_test.sh`, not `sim_test.sh`.
+
+## 2026-12-05: Zero-length GCM on the device
+
+On the device (b129) pairing worked and every session after it failed:
+`esp-aes-gcm: No input supplied`, then `ui: sync secure ok=0
+reason=handshake`. **Cause, from ESP-IDF 5.5.5's source**
+(`components/mbedtls/port/aes/esp_aes_gcm.c`, the version the prebuilt
+libs are; their `esp_config.h` defines `MBEDTLS_GCM_ALT`):
+`esp_aes_gcm_crypt_and_tag()` sends every zero-length message to
+`esp_aes_gcm_update()`, which returns `MBEDTLS_ERR_GCM_BAD_INPUT` for a
+null input or output, whatever the length. Noise's first message seals an
+empty payload, and `sync_secure.cpp` passed null for it (and a null output
+when opening the Mac's empty payload, and for an empty session frame).
+mbedTLS's portable GCM, which every build on a computer used, takes a null
+with length 0, so no test saw it.
+
+**Fix:** the GCM calls never pass a null. **Decision: the builds on a
+computer refuse a null at the same call,** so the host tests, the
+simulator and the shared suite run under the device port's rule; with the
+fix taken out, `test_sync_secure` fails 18 checks. The device's own
+crypto failures now have their own reason (`crypto`), log line and
+ending, apart from the Mac's answer not authenticating (`handshake`).
+
