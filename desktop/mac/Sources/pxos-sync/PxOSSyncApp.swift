@@ -12,6 +12,8 @@ import SwiftUI
 struct PxOSSyncApp: App {
     static let name = "PxOS Sync"
     @State private var model: SyncModel
+    @State private var calendars: OutsideCalendarsModel
+    @State private var calendarWatch: CalendarWatch
     @State private var animator = IconAnimator()
     @State private var login = LoginItem()
     @AppStorage("animateIcon") private var animate = true
@@ -22,11 +24,17 @@ struct PxOSSyncApp: App {
         // Listening is on unless the person turned it off.
         if UserDefaults.standard.object(forKey: "listening") as? Bool ?? true { model.setListening(true) }
         _model = State(initialValue: model)
+        // This Mac's calendars for the device: nothing is asked for at launch; read again only
+        // once the person has given access and chosen a calendar.
+        let source = EventKitSource()
+        let calendars = OutsideCalendarsModel(source: source, store: try? Store(folder: model.folder))
+        _calendars = State(initialValue: calendars)
+        _calendarWatch = State(initialValue: CalendarWatch(source: source, model: calendars))
     }
 
     var body: some Scene {
         MenuBarExtra {
-            SyncPanelHost(model: model, animate: $animate, listening: $listening, login: login)
+            SyncPanelHost(model: model, calendars: calendars, animate: $animate, listening: $listening, login: login)
         } label: {
             MenuBarLabel(model: model, animator: animator, animate: animate)
         }
@@ -34,6 +42,17 @@ struct PxOSSyncApp: App {
         Window("Pair a Device", id: "pair") {
             PairingHost(model: model)
                 .standardTitleBar("Pair a Device")
+        }
+        .windowResizability(.contentSize)
+        .standardTitleBarStyle()
+        Window("Choose Calendars", id: "calendars") {
+            CalendarsView(model: calendars) {
+                if let u = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Calendars") {
+                    NSWorkspace.shared.open(u)
+                }
+            }
+            .standardTitleBar("Choose Calendars")
+            .onAppear { calendars.refresh() }
         }
         .windowResizability(.contentSize)
         .standardTitleBarStyle()
@@ -87,6 +106,7 @@ struct PairingHost: View {
 /// and remembering the listen switch.
 struct SyncPanelHost: View {
     @Bindable var model: SyncModel
+    let calendars: OutsideCalendarsModel
     @Binding var animate: Bool
     @Binding var listening: Bool
     let login: LoginItem
@@ -102,9 +122,34 @@ struct SyncPanelHost: View {
                 NSApp.activate()
                 openWindow(id: "versions")
             },
-            quit: { NSApp.terminate(nil) })
+            quit: { NSApp.terminate(nil) },
+            calendars: calendars,
+            openCalendars: {
+                NSApp.activate()
+                openWindow(id: "calendars")
+            })
             .onChange(of: model.isListening) { _, on in listening = on }
             .onAppear { model.refreshStatus() }
+    }
+}
+
+/// Reads the chosen calendars again when they change, at midnight, and every 15 minutes, so
+/// the device's next sync carries what the Mac's calendars hold now.
+@MainActor
+final class CalendarWatch {
+    private var observer: NSObjectProtocol?
+    private var dayObserver: NSObjectProtocol?
+    private var timer: Timer?
+
+    init(source: EventKitSource, model: OutsideCalendarsModel) {
+        model.refresh()
+        observer = source.observe { model.refresh() }
+        dayObserver = NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { model.refresh() }
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 15 * 60, repeats: true) { _ in
+            MainActor.assumeIsolated { model.refresh() }
+        }
     }
 }
 

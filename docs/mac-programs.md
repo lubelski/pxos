@@ -108,6 +108,10 @@ controls:
 - **Forget This Device…** (when one is paired; it asks first: the device syncs with this
   Mac again only after pairing again, with a new code), and a note when a device that is
   not paired tried to sync and was turned away.
+- **Calendars on the device:** how many of this Mac's calendars Datebook on
+  the device shows and their events in the window ("2 of 5 calendars, 412
+  events", or "None chosen"), and **Choose Calendars…**
+  ([below](#calendars-on-the-device)).
 - **Open PxOS Desktop**, **Animate the icon during a sync**, **Start at login**,
   **Versions…** (both programs, the library and the device), and **Quit PxOS Sync**.
 
@@ -132,6 +136,51 @@ A device asking while the window is open is refused at once, not queued; so is o
 10 s after a pairing that failed or was cancelled ([sync.md](sync.md#pairing-ec-j-pake)).
 The window can be raised by any host on the network that asks to pair: that is the cost of
 opening it by itself, which is what a person who just pressed Sync on the device expects.
+
+### Calendars on the device
+
+**Choose Calendars…** opens a small window, made of the system's own
+controls, its size the same in every state: "The calendars you choose show
+in Datebook on the device, read-only. They are changed here, on this Mac."
+Then:
+
+- **Before access:** "PxOS Sync needs access to your calendars to read
+  them. macOS asks you first." and **Allow Access to Calendars…**, which is
+  what shows macOS's prompt. Nothing asks at launch.
+- **Turned down:** where to turn it on (System Settings, Privacy &
+  Security, Calendars), and **Open Privacy & Security**.
+- **With access:** every calendar this Mac has, by account (iCloud,
+  Google, Exchange, subscribed, On My Mac), a checkbox and its color each,
+  all off until ticked; under them how many events go ("412 events, from
+  30 days ago to 180 days ahead, go to the device at its next sync."), and
+  how many farther ahead were left out past the device's 4,000.
+
+PxOS Sync reads the ticked calendars through EventKit
+(`EventKitSource`), puts each occurrence in the device's form in this Mac's
+time zone (`OutsideCalendarsModel`), and keeps them through the library
+(`outside.txt`, [sync.md](sync.md#outside-calendars)) at launch, when the
+calendars change (`EKEventStoreChanged`), at midnight and every 15
+minutes; the device's next sync takes what changed. Unticking every
+calendar clears them from the device at its next sync. The choice is kept
+in PxOS Sync's defaults (`outsideCalendars`), by calendar identifier.
+Nothing logs a calendar's name or an event's title.
+
+**Why PxOS Sync holds the access:** it is always running and runs the
+sessions, so what it reads is current when the device syncs; PxOS Desktop
+is open only sometimes, and macOS asks per program, so one program asking
+is one prompt. **Why EventKit and not Google's API:** the Mac's accounts
+already bring Google, iCloud and Exchange calendars through it, with no
+Google Cloud project, OAuth client or tokens to keep; the cost is one
+privacy prompt and that it is the Mac's only (a Linux or Windows front end
+would need CalDAV or Google's API). macOS has no read-only grant: write-only
+access cannot read, so PxOS Sync asks for full access and never writes.
+
+**Signing:** `Info.plist` carries `NSCalendarsFullAccessUsageDescription`
+("PxOS Sync reads the calendars you choose and shows them in Datebook on
+your PxOS device. It never changes them."), and `bundle.sh` signs PxOS
+Sync with `Resources/pxos-sync.entitlements`
+(`com.apple.security.personal-information.calendars`), which the hardened
+runtime of a Developer ID signature needs for calendar access.
 
 ### Decisions
 
@@ -205,6 +254,7 @@ any device has synced it says so.
 | Tests, the end-to-end check with the simulator | `desktop/mac/Tests/PxOSCoreTests/` |
 | The icons (Icon Composer files) and their pictures | `desktop/mac/Resources/`, `desktop/mac/docs/` |
 | The data folder's one name | `desktop/mac/Sources/PxOSCore/DataFolder.swift` |
+| Calendars on the device: the model, EventKit, the window, the entitlements | `desktop/mac/Sources/PxOSCore/OutsideCalendars.swift`, `EventKitSource.swift`, `PxOSUI/CalendarsView.swift`, `Resources/pxos-sync.entitlements` |
 
 **The data folder** is `~/Library/Application Support/pxos/`, for both programs, named in
 `DataFolder` and nowhere else. A `--data-folder <path>` launch argument points elsewhere.
@@ -255,6 +305,25 @@ Then on the device, Sync and its button: the device finds this Mac by itself and
 digits, and PxOS Sync's Pair a Device window opens. Type the digits there and press Pair:
 the device syncs at once, and every sync after needs no code.
 
+**Calendars on the device, the first time** (the privacy prompt is the
+owner's to answer; nothing here was launched, so the prompt's wording is
+macOS's and expected, not seen):
+
+1. Open PxOS Sync (it must be the build with this change: `scripts/bundle.sh`,
+   then copy `build/PxOS Sync.app` over the one in use and open it).
+2. Click its menu bar icon, then **Choose Calendars…** under "Calendars on
+   the device". The window says PxOS Sync needs access.
+3. Press **Allow Access to Calendars…**. macOS asks: ""PxOS Sync" Would
+   Like Full Access to Your Calendar", with the usage string above. Press
+   **Allow Full Access**. (Denied by mistake: System Settings, Privacy &
+   Security, Calendars, turn PxOS Sync on, and open the window again.)
+4. The window lists this Mac's calendars by account. Tick the ones the
+   device should show; the line under them counts the events.
+5. On the device, Sync. Datebook shows them in gray, the calendar's name
+   at the right in the Day view; a tap shows one, read-only. The device
+   needs firmware of sync version 6 too: an older one stops at the hello,
+   and PxOS Sync's panel says which side is older.
+
 **PxOS Desktop** opens with an empty list and "No Memo Selected", no categories, and
 makes `~/Library/Application Support/pxos/` (with a desktop id) if PxOS Sync has not. It
 asks for nothing. After the first sync the device's memos and its categories appear by
@@ -282,3 +351,7 @@ The renders draw each state; these need the programs running:
 - The popups and the Edit Categories sheet's dialogs (New, Rename, merge, Delete).
 - The split view's column widths and resizing, and the sidebar's selection.
 - The Versions window from the app menu.
+- Calendars: macOS's prompt on **Allow Access to Calendars…** and its
+  wording, the list of this Mac's real accounts and calendars, the line's
+  count after ticking, a change in Calendar reaching the device at the next
+  sync, and how long a read of a busy calendar takes.
