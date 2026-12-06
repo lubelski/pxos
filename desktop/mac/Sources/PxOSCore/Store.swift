@@ -82,6 +82,55 @@ public struct PairedStatus: Codable, Equatable, Sendable {
     }
 }
 
+/// A backup of the whole device that this Mac keeps (docs/sync.md, "The backup").
+public struct Backup: Codable, Equatable, Identifiable, Sendable {
+    /// One app's records in it.
+    public struct App: Codable, Equatable, Sendable {
+        public let name: String
+        public let records: Int
+
+        public init(name: String, records: Int) {
+            self.name = name
+            self.records = records
+        }
+    }
+
+    /// The device store it came from.
+    public let store: String
+    /// Its folder's name in `backups/<store>/`.
+    public let folder: String
+    /// When this Mac received it, seconds since 1970.
+    public let received: Int
+    /// The device's clock when it made it, as the device wrote it; "" when it had no good time.
+    public let taken: String
+    public let state: String
+    public let apps: [App]
+    public let settings: Bool
+    public let categories: Bool
+    public let bytes: Int
+    public let path: String
+
+    public var id: String { "\(store)/\(folder)" }
+    public var receivedDate: Date { Date(timeIntervalSince1970: TimeInterval(received)) }
+
+    /// Records held for an app, or nil when the backup has no file for it.
+    public func records(_ app: String) -> Int? { apps.first { $0.name == app }?.records }
+
+    public init(store: String, folder: String, received: Int, taken: String, state: String, apps: [App],
+                settings: Bool, categories: Bool, bytes: Int, path: String) {
+        self.store = store
+        self.folder = folder
+        self.received = received
+        self.taken = taken
+        self.state = state
+        self.apps = apps
+        self.settings = settings
+        self.categories = categories
+        self.bytes = bytes
+        self.path = path
+    }
+}
+
 public struct StoreStatus: Codable, Equatable, Sendable {
     public let desktop: String
     /// The device this Mac is paired with, or nil (never paired, or forgotten).
@@ -160,6 +209,8 @@ public final class Store: @unchecked Sendable {
     public func categories() throws -> [CategoryName] { try decode(pxos_categories_json(handle), as: [CategoryName].self) }
     public func pairs() throws -> [MemoPair] { try decode(pxos_pairs_json(handle), as: [MemoPair].self) }
     public func status() throws -> StoreStatus { try decode(pxos_status_json(handle), as: StoreStatus.self) }
+    /// Every backup of the whole device kept, newest first.
+    public func backups() throws -> [Backup] { try decode(pxos_backups_json(handle), as: [Backup].self) }
 
     @discardableResult
     public func addMemo(_ text: String) throws -> String {

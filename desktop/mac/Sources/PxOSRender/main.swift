@@ -103,6 +103,56 @@ func addPair(_ store: Store) throws -> String {
     return device
 }
 
+/// Backups of the whole device as PxOS Sync keeps them, written straight into the sample
+/// folder (backups/<store>/<received, UTC>/): placeholder records, the counts in the
+/// manifest, a state of zeros' kin. Four of this device's over a week, one of an earlier
+/// store's (a device erased since).
+func addBackups(_ store: Store) throws {
+    let utc = DateFormatter()
+    utc.locale = Locale(identifier: "en_US_POSIX")
+    utc.timeZone = TimeZone(secondsFromGMT: 0)
+    utc.dateFormat = "yyyy-MM-dd-HHmmss'Z'"
+    let base = 1_796_495_400  // 2026-12-05 18:30 UTC
+    let samples: [(String, Int, Int, Int, Int, String)] = [
+        ("5eed0001", base, 14, 3, 2, "2026-12-05T10:29:51"),
+        ("5eed0001", base - 26 * 3600, 13, 3, 1, "2026-12-04T08:31:02"),
+        ("5eed0001", base - 3 * 86400, 12, 3, 0, "2026-12-02T19:12:40"),
+        ("5eed0001", base - 6 * 86400, 11, 2, 0, "2026-11-29T21:04:13"),
+        ("0a0a0a0a", base - 9 * 86400, 9, 0, 0, ""),
+    ]
+    for (i, (storeId, received, memos, tasks, events, taken)) in samples.enumerated() {
+        let dir = store.folder.appendingPathComponent("backups/\(storeId)/\(utc.string(from: Date(timeIntervalSince1970: TimeInterval(received))))")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func app(_ name: String, _ n: Int) throws {
+            var t = "pxos snapshot: \(name), \(n) records\n\n"
+            for k in 0..<n {
+                let card = "id: \(String(format: "%08x", 0x100 + k))\nv: 1\nrev: 1\nhash: 0000000000000000\n\n\(name) \(k + 1)"
+                t += "--- \(String(format: "%08x", 0x100 + k)), \(card.utf8.count) bytes ---\n\(card)\n"
+            }
+            t += "--- end ---\n"
+            try t.write(to: dir.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
+        }
+        try app("memos", memos)
+        try app("tasks", tasks)
+        try app("events", events)
+        try "pxos settings\nauto-sleep: 2 minutes\n".write(to: dir.appendingPathComponent("settings.txt"), atomically: true, encoding: .utf8)
+        try "pxos categories\nmemos: Personal\nmemos: Work\n".write(to: dir.appendingPathComponent("categories.txt"), atomically: true, encoding: .utf8)
+        var m = "pxos snapshot 0\n"
+        if !taken.isEmpty { m += "taken: \(taken)\n" }
+        m += "store: \(storeId)\nstate: \(String(format: "%016x", 0x1000 + i))\n"
+        m += "memos: \(memos) records\ntasks: \(tasks) records\nevents: \(events) records\nsettings: yes\ncategories: yes\n"
+        try m.write(to: dir.appendingPathComponent("snapshot.txt"), atomically: true, encoding: .utf8)
+    }
+    // The device paired now is the first store.
+    try "pxos device\nstore: 5eed0001\nsync: \(Store.syncVersion)\nfirmware: b140_1a2b3c4\nlast-sync: \(base)\n"
+        .write(to: store.folder.appendingPathComponent("device-5eed0001.txt"), atomically: true, encoding: .utf8)
+    try "pxos device\nstore: 0a0a0a0a\nsync: 3\nfirmware: b120_1a2b3c4\n"
+        .write(to: store.folder.appendingPathComponent("device-0a0a0a0a.txt"), atomically: true, encoding: .utf8)
+    let key = String(repeating: "0", count: 64)
+    try "pxos pairing\nid: 0123456789abcdef\nstore: 5eed0001\nkey: \(key)\npaired: \(base)\n"
+        .write(to: store.folder.appendingPathComponent("pairing.txt"), atomically: true, encoding: .utf8)
+}
+
 let windowSize = CGSize(width: 1040, height: 640)
 
 for dark in [true, false] {
@@ -116,6 +166,17 @@ for dark in [true, false] {
     // The same, as the window: its title bar with the name centered, and SwiftUI's toolbar.
     try await renderWindow("desktop-window", DesktopWindow(model: model, watchesStore: false, drawsSidebarSelection: true)
         .standardTitleBar("PxOS Desktop"), size: windowSize, dark: dark)
+
+    // Backups: the list with one open, and none yet.
+    let backupStore = try sampleStore("backups-\(suffix)")
+    try addBackups(backupStore)
+    let backups = BackupsModel(store: backupStore)
+    backups.selection = backups.backups.first?.id
+    try await render("desktop-backups", DesktopWindow(model: MemosModel(store: backupStore), backups: backups, section: .backups,
+                                                      watchesStore: false, drawsSidebarSelection: true), size: windowSize, dark: dark)
+    let noBackups = try sampleStore("no-backups-\(suffix)")
+    try await render("desktop-backups-none", DesktopWindow(model: MemosModel(store: noBackups), section: .backups,
+                                                           watchesStore: false, drawsSidebarSelection: true), size: windowSize, dark: dark)
 
     // A memo kept twice, on each tab.
     let pairStore = try sampleStore("pair-\(suffix)")

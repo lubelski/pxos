@@ -1,0 +1,92 @@
+import Foundation
+import Observation
+
+/// PxOS Desktop's Backups, without the window: every backup of the whole device this Mac
+/// keeps, newest first, grouped by the device store they came from, and the one chosen. PxOS
+/// Sync adds them as devices sync (docs/sync.md, "The backup"); `refreshIfChanged` picks them
+/// up when the folder's generation moves.
+@MainActor
+@Observable
+public final class BackupsModel {
+    /// The backups of one device store.
+    public struct Group: Identifiable, Equatable, Sendable {
+        public let store: String
+        /// The store the paired device has now.
+        public let current: Bool
+        public let backups: [Backup]
+        public var id: String { store }
+    }
+
+    public private(set) var backups: [Backup] = []
+    public var selection: Backup.ID?
+    public var problem: String?
+    /// The store of the device this Mac is paired with, or the only one heard from.
+    public private(set) var currentStore: String?
+
+    private let store: Store?
+    private var seenGeneration: UInt64 = .max
+
+    public init(store: Store) {
+        self.store = store
+        reload()
+    }
+
+    /// For renders and tests: a fixed list, no store.
+    public init(backups: [Backup], currentStore: String?) {
+        store = nil
+        self.backups = backups
+        self.currentStore = currentStore
+    }
+
+    public func refreshIfChanged() {
+        if let store, store.generation != seenGeneration { reload() }
+    }
+
+    public func reload() {
+        guard let store else { return }
+        seenGeneration = store.generation
+        do {
+            let b = try store.backups()
+            if b != backups { backups = b }
+            let s = try store.status().device?.store
+            if s != currentStore { currentStore = s }
+        } catch {
+            problem = "\(error)"
+        }
+        if let s = selection, !backups.contains(where: { $0.id == s }) { selection = nil }
+    }
+
+    /// The current device's backups first, then any other store's, each newest first.
+    public var groups: [Group] {
+        var order: [String] = []
+        for b in backups where !order.contains(b.store) { order.append(b.store) }
+        order.sort { a, b in (a == currentStore) && (b != currentStore) }
+        return order.map { s in Group(store: s, current: s == currentStore, backups: backups.filter { $0.store == s }) }
+    }
+
+    public var selected: Backup? { backups.first { $0.id == selection } }
+
+    /// "11 memos, 3 tasks, 0 events": each app the backup holds, in the device's words.
+    public static func counts(_ b: Backup) -> String {
+        b.apps.map { a in
+            let noun: String
+            switch a.name {
+            case "memos": noun = a.records == 1 ? "memo" : "memos"
+            case "tasks": noun = a.records == 1 ? "task" : "tasks"
+            case "events": noun = a.records == 1 ? "event" : "events"
+            default: noun = a.name
+            }
+            return "\(a.records) \(noun)"
+        }.joined(separator: ", ")
+    }
+
+    /// An app's name as the device shows it.
+    public static func appName(_ app: String) -> String {
+        switch app {
+        case "memos": "Memos"
+        case "tasks": "Tasks"
+        case "events": "Datebook"
+        default: app.prefix(1).uppercased() + app.dropFirst()
+        }
+    }
+}
