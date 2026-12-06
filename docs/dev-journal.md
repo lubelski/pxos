@@ -4550,3 +4550,32 @@ counts (`kStoreAppRows`), so Events' count needed the panel's store page a
 row taller, and the tests' TestStorage now copies events as the firmware
 does. Datebook's launcher cell moved every app after Clock one cell on in
 the host tests and the scenarios.
+
+## 2026-12-06: Stack frames read from the image's bytes
+
+`scripts/stack_frames.py` counted frames from objdump's disassembly. That
+disassembly prints about half of the image's functions as blank lines:
+4,430 of 9,056 function symbols had an `entry` it could see, and
+`runDeviceSync`, the largest frame in the image, was not among them. A
+`--limit` on such a function passed without looking at it. None of the
+Reader's 74 limited functions was among the unseen, so no limit was
+broken unnoticed.
+
+**Decision: read `entry a1, N` from the ELF's bytes** at each function
+symbol's address (Python's standard library, no objdump), not from the
+disassembly and not from `-fstack-usage`, which covers only what this
+project compiles and not the prebuilt ESP-IDF and libc code on the same
+stack. The two readings agree on every function both see. 9,024 functions
+read; the 32 that do not start with `entry` are FreeRTOS's and the
+interrupt vectors' assembly. A `--limit` that matches a function it cannot
+read, or matches nothing, now fails.
+
+`--path FUNCTION` follows direct calls and calls through a literal
+address (not virtual calls or callbacks) and prints the deepest chain.
+From `loopTask`, after builds without exceptions: 6,304 bytes, through
+`loop()` 1,312, `sealedSync` 368, `runDeviceSync` 1,856, a record's card
+text, `snprintf` and `_svfprintf_r` 800, down to a lock and an assert in
+the heap. Not every link of such a chain can happen together, and calls
+through pointers are not in it, so it is a guide, not a bound. The device's
+`stack_min_free` lines (`when=sync_end`, `when=reader_chapter`) say what
+happens.

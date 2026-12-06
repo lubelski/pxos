@@ -76,11 +76,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 
 - The UI runs on Arduino's loop task, 8 KB of stack on the device, which
   the host tests and the simulator cannot show. Each function's frame is
-  the `entry a1, N` at its start in the disassembly (objdump writes N in
-  hex from 256 up): `.pio-core/penv/bin/python scripts/stack_frames.py
+  the `entry a1, N` at its start, which `scripts/stack_frames.py` reads
+  from the ELF's bytes (objdump's disassembly leaves thousands of
+  functions blank, so do not count frames from it):
+  `.pio-core/penv/bin/python scripts/stack_frames.py
   .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump
-  dist/firmware.elf --top 20` lists the largest, and `package.sh` holds
-  the Reader's code to 1 KB a function.
+  dist/firmware.elf --top 20` lists the largest, `--path loopTask` the
+  deepest chain of calls it can follow, and `package.sh` holds the
+  Reader's code to 1 KB a function.
 - `./scripts/host_test.sh dist/screens` runs every host test (about 20 s
   on 12 cores) and writes the screens as PNGs; the UI tests run four times,
   with Classic, Thin, Compact and Block as the default font, the last

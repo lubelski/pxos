@@ -126,8 +126,9 @@ deep.
 image: no function of the book code (`book::`), the layout, or the Reader's
 part of the App may take more than 1 KB of stack
 (`scripts/stack_frames.py`, which reads each function's `entry`
-instruction from the disassembly). The host tests cannot: their stacks are
-megabytes.
+instruction from the ELF's bytes). A function of those whose frame it
+cannot read fails the check, as does a pattern that matches no function.
+The host tests cannot: their stacks are megabytes.
 
 On the device the Reader logs its memory and the UI task's stack when it
 opens a book, reads a chapter, goes back to its library, and is left:
