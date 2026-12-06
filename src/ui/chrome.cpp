@@ -10,7 +10,7 @@ namespace ui::chrome {
 
 namespace {
 
-constexpr int kPickerInset = 15;  // the title row's picker text ends this far in from the area's right edge
+constexpr int kPickerInset = kTitleValueInset;  // the title row's picker text ends this far in from the area's right edge
 
 // Shadow under a dropdown or popup, the command buttons' own (v0.2 design):
 // Gray4 is the tight soft shadow (0 2 4, 30%); Mono is a hard 1-pixel

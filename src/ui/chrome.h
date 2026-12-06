@@ -62,6 +62,14 @@ constexpr Rect borderedAreaRect(Orientation o, const Border& b) {
   const int right = o == Orientation::RightEdgeUp ? 0 : in.right;
   return {a.x + left, a.y + top, a.w - left - right, a.h - top - bottom};
 }
+// The whole screen as held, device bar's place included, inside the
+// border: what an app that goes full screen (the Reader's page) lays out
+// in. Upright 480 x 800 with no border, turned 800 x 480.
+constexpr Rect borderedScreenRect(Orientation o, const Border& b) {
+  const Insets in = heldBorder(b, o);
+  const int w = turned(o) ? kScreenH : kScreenW, h = turned(o) ? kScreenW : kScreenH;
+  return {in.left, in.top, w - in.left - in.right, h - in.top - in.bottom};
+}
 // Draws the border: each side of the screen as held its width of black.
 void blackBorder(Surface& s, const Insets& in);
 
@@ -91,6 +99,9 @@ int titleTabWidth(const char* title, bool figures = false, const TitleRow& row =
 // The picker at the right of the title row ("▾ All"). Returns its hit area.
 Rect titlePicker(Surface& s, const char* value, Size area = kUprightArea, const TitleRow& row = {});
 Rect titlePickerRect(const char* value, Size area = kUprightArea, const TitleRow& row = {});
+// A title row value's (or picker's) text ends this far in from the area's
+// right edge.
+constexpr int kTitleValueInset = 15;
 // A value alone at the right of the title row, where a picker's value sits,
 // with no chevron and no tap: Preferences' panel name.
 void titleValue(Surface& s, const char* value, Size area = kUprightArea, const TitleRow& row = {});

@@ -19,10 +19,16 @@ namespace ui {
 
 namespace {
 
-enum ReaderPref : int { kReaderPrefFont = 0 };
+enum ReaderPref : int { kReaderPrefFont = 0, kReaderPrefFullScreen = 1 };
+constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr AppPref kReaderPrefList[] = {
     {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontSystem},
+    // Full screen while reading, on by default (owner's direction,
+    // 2026-12-05). Added at the end, so a record saved before it loads
+    // with it On, and needs no new version.
+    {"full-screen", "Full screen:", kOffOn, 2, 1},
 };
+constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
 
 // The state: the view, then kReaderPlaces books, the most recent first,
 // each its key (readerBookKey) and its place (readerPlace), 0 for none.
@@ -40,11 +46,16 @@ constexpr int kReaderStateWords = sizeof(kReaderStateList) / sizeof(kReaderState
 static_assert(kReaderStateWords == 1 + 2 * kReaderPlaces, "a key and a place for each book");
 static_assert(kReaderStateWords <= kMaxAppPrefs, "the state fits one record");
 
-// The page's side margins, and the gaps above the text and around the
-// page's number, at Classic's line (LineLayout::px()).
+// The page's side margins, and the gaps above and below the text under
+// the title row, at Classic's line (LineLayout::px()). Full screen the
+// margin is on all four sides, inside the black border.
 constexpr int kMargin = 16;
 constexpr int kTextGap = 12;
-constexpr int kNumberGap = 8;
+// Full screen, a tap this near the screen's bottom shows the bars: the
+// device bar's own thickness. Near the top, the title row's height.
+constexpr int kBottomBand = chrome::kBarW;
+// Between the book's title and the page's place in the title row.
+constexpr int kTitleCountGap = 24;
 // The library's dividers end here, 36 px in from the area's right, clear
 // of the scroll bar, as Tasks' headings' rules do.
 constexpr int kListRightInset = 36;
@@ -97,7 +108,7 @@ void drawWrapped(Surface& s, const Font& f, int x, int top, int width, int pitch
 
 }  // namespace
 
-const AppPrefsSpec kReaderPrefs = {"reader", "Reader Preferences", 1, kReaderPrefList, 1};
+const AppPrefsSpec kReaderPrefs = {"reader", "Reader Preferences", 1, kReaderPrefList, kReaderPrefCount};
 const AppPrefsSpec kReaderState = {"reader", nullptr, 1, kReaderStateList, kReaderStateWords, AppPrefsKind::Unsaved};
 
 uint32_t readerBookKey(const std::string& file, uint64_t size) {
@@ -112,6 +123,18 @@ uint32_t readerBookKey(const std::string& file, uint64_t size) {
 FontFamily App::readerFont() const {
   const uint32_t choice = readerPrefs_ < 0 ? fonts::kAppFontSystem : appPrefs_.get(readerPrefs_, kReaderPrefFont);
   return fonts::appFont(choice, settings_.fontFamily);
+}
+
+bool App::readerFullScreen() const {
+  if (screen_ != Screen::Reader || readerView_ != ReaderView::Page || !rd_ || !rd_->open) return false;
+  return readerPrefs_ < 0 || appPrefs_.get(readerPrefs_, kReaderPrefFullScreen) != 0;
+}
+
+Refresh App::readerShowBars(bool shown, const char* why) {
+  if (fullScreenBars_ == shown) return Refresh::None;
+  fullScreenBars_ = shown;
+  log("ui: reader bars=%s why=%s", shown ? "shown" : "hidden", why);
+  return Refresh::Fast;
 }
 
 ReaderData& App::reader() const {
@@ -185,6 +208,7 @@ Refresh App::openReader(const char* why) {
   const uint32_t place = readerState_ < 0 ? 0 : appPrefs_.get(readerState_, statePlace(0));
   readerListPage_ = 0;
   readerContentsPage_ = 0;
+  fullScreenBars_ = false;
   log("ui: app state load app=reader view=%s book=%08lx place=%d:%lu why=%s",
       kViewNames[std::min<uint32_t>(view, 2)], static_cast<unsigned long>(key), readerPlaceSpine(place),
       static_cast<unsigned long>(readerPlaceOffset(place)), why);
@@ -302,6 +326,7 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
   r.offset = readerPlaceOffset(place);
   readerView_ = ReaderView::Page;
   readerContentsPage_ = 0;
+  fullScreenBars_ = false;
   log("ui: reader open book=%08lx title=\"%s\" spine=%d/%d place=%lu why=%s", static_cast<unsigned long>(book.key),
       book.title.substr(0, 40).c_str(), r.spine + 1, r.book.spineCount(), static_cast<unsigned long>(r.offset), why);
   if (heapProbe_) heapProbe_("reader_open");
@@ -328,13 +353,24 @@ void App::readerLoadChapter() const {
 
 Rect App::readerTextRect() const {
   const LineLayout l = layout();
+  if (fullScreen()) {
+    // The whole screen inside the border, the margin on every side. The
+    // bars, shown, cover its top and bottom; it does not move for them.
+    const Rect f = fullScreenRect();
+    return {f.x + kMargin, f.y + kMargin, f.w - 2 * kMargin, std::max(l.line, f.h - 2 * kMargin)};
+  }
   const int top = l.titleH() + l.px(kTextGap);
-  const int bottom = readerIndicatorTop() - l.px(kNumberGap);
+  const int bottom = contentBottom() - l.px(kTextGap);
   return {kMargin, top, area().w - 2 * kMargin, std::max(l.line, bottom - top)};
 }
 
-int App::readerIndicatorTop() const {
-  return contentBottom() - layout().px(kNumberGap) - fonts::family(readerFont()).standard->lineHeight;
+std::string App::readerPageText() const {
+  ReaderData& r = reader();
+  if (!r.open || readerView_ != ReaderView::Page) return {};
+  const ReaderPages& p = readerPages();
+  char n[32];
+  std::snprintf(n, sizeof(n), "%d of %d", p.pageOf(r.offset) + 1, p.pages());
+  return n;
 }
 
 const ReaderPages& App::readerPages() const {
@@ -360,6 +396,9 @@ const ReaderPages& App::readerPages() const {
 Refresh App::readerTurn(int delta, const char* from) {
   ReaderData& r = reader();
   if (!r.open) return Refresh::None;
+  // A page turned, by a key or the bar's Up or Down, hides full screen's
+  // bars; at the book's ends that is all it changes.
+  const Refresh hid = readerShowBars(false, from);
   const ReaderPages& p = readerPages();
   const int page = p.pageOf(r.offset);
   const int next = page + delta;
@@ -372,7 +411,7 @@ Refresh App::readerTurn(int delta, const char* from) {
   if (spine < 0 || spine >= r.book.spineCount()) {
     log("ui: reader page unchanged at=%d/%d spine=%d/%d from=%s", page + 1, p.pages(), r.spine + 1,
         r.book.spineCount(), from);
-    return Refresh::None;
+    return hid;
   }
   // Into the next chapter at its start, or back into the last page of the
   // one before.
@@ -391,6 +430,7 @@ Refresh App::readerGoTo(int spine, const char* why) {
   r.spine = spine;
   r.offset = 0;
   readerView_ = ReaderView::Page;
+  fullScreenBars_ = false;
   log("ui: reader goto spine=%d/%d why=%s", spine + 1, r.book.spineCount(), why);
   return Refresh::Fast;
 }
@@ -398,6 +438,8 @@ Refresh App::readerGoTo(int spine, const char* why) {
 Refresh App::readerShowView(ReaderView v, const char* why) {
   ReaderData& r = reader();
   if (v != ReaderView::Library && !r.open) return Refresh::None;
+  // A page comes back full screen, its bars hidden.
+  fullScreenBars_ = false;
   if (v == ReaderView::Library) {
     // The place kept first, so the book heads the list.
     saveReaderState("library");
@@ -478,10 +520,12 @@ const char* App::readerTitle() const {
   ReaderData& r = reader();
   if (readerView_ == ReaderView::Contents) return "Contents";
   if (readerView_ == ReaderView::Library || !r.open) return "Reader";
-  // The book's title, cut to leave the tab's ends and a margin.
+  // The book's title, cut to leave the tab's ends, and the page's place
+  // at the row's right with a gap before it.
   const chrome::TitleRow row = titleRow();
   const Font& bold = row.bold ? *row.bold : fonts::kBold;
-  const std::string t = fitLine(bold, r.current.title, area().w - 36 - 40);
+  const int count = Surface::textWidth(bold, readerPageText().c_str()) + chrome::kTitleValueInset;
+  const std::string t = fitLine(bold, r.current.title, area().w - 36 - count - kTitleCountGap);
   std::snprintf(readerTitle_, sizeof(readerTitle_), "%s", t.c_str());
   return readerTitle_;
 }
@@ -491,10 +535,22 @@ const char* App::readerTitle() const {
 Refresh App::tapReader(int x, int y) {
   ReaderData& r = reader();
   switch (readerView_) {
-    case ReaderView::Page:
+    case ReaderView::Page: {
+      if (fullScreen()) {
+        // Full screen (docs/reader.md#full-screen): with the bars shown, a
+        // tap on the page hides them and turns nothing (the title row's
+        // tab and the bar's slots took theirs before here). Hidden, a tap
+        // near the top or the bottom shows them; elsewhere the left third
+        // goes back and the rest on, as without.
+        const Rect f = fullScreenRect();
+        if (fullScreenBars_) return y < layout().titleH() ? Refresh::None : readerShowBars(false, "tap");
+        if (y < layout().titleH() || y >= f.bottom() - kBottomBand) return readerShowBars(true, "tap");
+        return readerTurn(x < f.x + f.w / 3 ? -1 : +1, "tap");
+      }
       // The left third of the page goes back; the rest goes on.
       if (y < layout().titleH()) return Refresh::None;
       return readerTurn(x < area().w / 3 ? -1 : +1, "tap");
+    }
     case ReaderView::Library: {
       if (y < readerListTop()) return Refresh::None;
       const int row = (y - readerListTop()) / readerRowH();
@@ -597,10 +653,7 @@ void App::drawReader(Surface& s) const {
       s.text(ln.bold ? bold : body, tr.x, tr.y + ln.y, line.c_str(), kBlack);
     }
   }
-  // The page's number in its chapter, quietly at the foot.
-  char n[32];
-  std::snprintf(n, sizeof(n), "%d of %d", p.pageOf(r.offset) + 1, p.pages());
-  s.textCentered(body, 0, area().w, readerIndicatorTop(), n, kBlack);
+  // The page's number in its chapter is in the title row (drawScreen()).
 }
 
 }  // namespace ui

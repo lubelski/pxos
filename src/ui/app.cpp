@@ -150,6 +150,7 @@ constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpec
 constexpr int kAppPrefsW = 464;
 constexpr int kAppPrefsFirstRow = 96, kAppPrefsRowPitch = 72;
 constexpr int kAppPrefsLabelRight = 176;  // from the dialog's left
+constexpr int kAppPrefsLabelLeft = 16;    // the least room left of the widest label
 constexpr int kAppPrefsCompactFirstRow = 72, kAppPrefsCompactPitch = 46;
 
 // The Delete and Restart alerts (kConfirm): app_layout.h.
@@ -1199,6 +1200,9 @@ void App::describe(char* out, size_t len) const {
       showing(catApp()) != kAllCategories && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " category=\"%s\"",
                        catList().nameOf(showing(catApp())).c_str());
+  // Full screen, whether its bars are shown over it.
+  if (fullScreen() && m > 0 && static_cast<size_t>(m) < len)
+    m += std::snprintf(out + m, len - static_cast<size_t>(m), " bars=%s", fullScreenBars_ ? "shown" : "hidden");
   if ((inEditor() || kbOpen_) && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " kb=%s",
                        kbOpen_ ? keyboard::layoutName(kbLayout_, kbShift_) : "off");
@@ -1268,6 +1272,12 @@ int App::currentPage() const {
 
 Rect App::wholeAreaRect() const {
   return chrome::borderedAreaRect(orientation(), settings_.border);
+}
+
+Rect App::fullScreenRect() const {
+  const Rect f = chrome::borderedScreenRect(orientation(), settings_.border);
+  const Rect a = areaRect();
+  return {f.x - a.x, f.y - a.y, f.w, f.h};
 }
 
 Size App::area() const {
@@ -1829,6 +1839,8 @@ Refresh App::page(int delta) {
 Refresh App::toggleMenu() {
   if (overlay_ == Overlay::Menu) return closeOverlay("menu_button");
   if (overlay_ != Overlay::None) return Refresh::None;
+  // Full screen, the menus open from the title row: the bars show first.
+  if (barsHidden()) readerShowBars(true, "menu");
   overlay_ = Overlay::Menu;
   openMenu_ = 0;
   int n;
@@ -2617,7 +2629,8 @@ Refresh App::keyAny(Key k) {
 
 Refresh App::tapAny(int x, int y) {
   flickActive_ = false;  // a new contact: the last one has ended
-  const int slot = chrome::deviceBarSlotAt(x, y, settings_.barSlots, orientation());
+  // Full screen with its bars hidden, the bar's place is the screen's.
+  const int slot = barsHidden() ? -1 : chrome::deviceBarSlotAt(x, y, settings_.barSlots, orientation());
   if (slot >= 0) {
     const ButtonAction a = settings_.buttons[static_cast<int>(barSlot(slot))];
     log("ui: bar slot=%d action=\"%s\"", slot + 1, buttonActionName(a));
@@ -2634,7 +2647,7 @@ Refresh App::tapAny(int x, int y) {
   // A tap on the black border is taken where the area meets it, so what
   // is drawn along the area's edge keeps the border's reach as well.
   if (settings_.border.any()) {
-    const Rect a = wholeAreaRect();
+    const Rect a = fullScreen() ? chrome::borderedScreenRect(orientation(), settings_.border) : wholeAreaRect();
     x = std::clamp(x, a.x, a.right() - 1);
     y = std::clamp(y, a.y, a.bottom() - 1);
   }
@@ -2658,6 +2671,8 @@ Refresh App::tapAny(int x, int y) {
 }
 
 Refresh App::tapScreen(int x, int y) {
+  // Full screen with its bars hidden: the whole screen is the page's.
+  if (barsHidden()) return tapReader(x, y);
   const char* title = screenTitle();
   char time[8];
   formatShortTime(now(nowMs_), time, sizeof(time));
@@ -3239,7 +3254,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   const Size sz = area();
   s.setShiftX(ar.x);
   s.setShiftY(ar.y);
-  s.setClip(intersect(whole, ar));
+  // Full screen, the screen draws over the device bar's place as well.
+  const bool full = fullScreen();
+  s.setClip(intersect(whole, full ? chrome::borderedScreenRect(orientation(), settings_.border) : ar));
   // With the keyboard open, a screen other than a memo (which lays itself
   // out around the keyboard) draws nothing below the keyboard's rule.
   const bool aboveKeyboard = kbBelow() && !inEditor();
@@ -3313,6 +3330,20 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   }
   const chrome::TitleRow row = titleRow();
   const Font& titleBold = row.bold ? *row.bold : fonts::kBold;
+  char time[8];
+  shownTime(now, time, sizeof(time));
+  if (full) {
+    // Full screen: nothing over the page, or the bars over it where they
+    // always are, the title row on a white band of its own height.
+    if (!fullScreenBars_) {
+      s.setClip(whole);
+      s.setShiftX(0);
+      s.setShiftY(0);
+      return;
+    }
+    s.setClip(intersect(whole, ar));
+    s.fill({0, 0, sz.w, row.h}, kWhite);
+  }
   // A book's page shows its number at its foot, not a scroll bar.
   if (pageCount() > 1 && !inEditor() && !(screen_ == Screen::Reader && readerView_ == ReaderView::Page))
     chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w, row.h);
@@ -3320,8 +3351,6 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     s.setClip(intersect(whole, ar));
     drawKeyboard(s);
   }
-  char time[8];
-  shownTime(now, time, sizeof(time));
   const char* title = screenTitle();
   const Rect tab = chrome::titleTab(s, title ? title : time, sz, !title, row);
   if (screen_ == Screen::Launcher) {
@@ -3355,9 +3384,13 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       }
       chrome::titleValue(s, d.c_str(), sz, row);
     }
+  } else if (screen_ == Screen::Reader) {
+    // A book's page: its place in its chapter, "3 of 12", at the right.
+    const std::string n = readerPageText();
+    if (!n.empty()) chrome::titleValue(s, n.c_str(), sz, row);
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
-             screen_ != Screen::Reader && screen_ != Screen::Datebook) {
+             screen_ != Screen::Datebook) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -3845,7 +3878,18 @@ Rect App::appPrefsRect() const {
   return {x, std::max(4, bottom - h), w, h};
 }
 
-int App::appPrefsLabelRight() const { return appPrefsRect().x + layout().px(kAppPrefsLabelRight); }
+// The labels' right edge: Classic's, scaled, or further right for a label
+// that would not fit in from the dialog's left ("Full screen:", the
+// Reader's), so the column of labels stays one column.
+int App::appPrefsLabelRight() const {
+  const LineLayout l = layout();
+  const AppPrefsSpec& spec = appPrefs_.spec(prefsApp_);
+  int widest = 0;
+  int rows[kMaxAppPrefs];
+  const int n = appPrefsRows(rows);
+  for (int r = 0; r < n; ++r) widest = std::max(widest, Surface::textWidth(fonts::kBold, spec.prefs[rows[r]].label));
+  return appPrefsRect().x + std::max(l.px(kAppPrefsLabelRight), l.px(kAppPrefsLabelLeft) + widest);
+}
 
 int App::appPrefsRowTop(int row) const {
   const LineLayout l = layout();

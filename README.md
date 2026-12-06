@@ -218,7 +218,13 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   Contents' one (`rowH()`): a test taps a book with `readerBookY(k)` and a
   Contents row with `readerRowY(k)` (`test/host/test_ui_reader.h`).
   `toneAt()` (`test_ui_border.h`) reads one pixel of a Gray4 render, for
-  checking where a rule or divider is drawn.
+  checking where a rule or divider is drawn. A book's page is full screen
+  by default (no title row, no device bar, [docs/reader.md](docs/reader.md#full-screen)):
+  a test turns it with the side buttons (`Key::RightButton`) or a tap on
+  the page, opens the menus with `readerMenu()` (a tap near the top first),
+  and sets the Reader's Font or Full screen with `setReaderPref()`; a
+  scenario's tap on the bar's place shows the bars first. The App's
+  description ends ` bars=hidden` or ` bars=shown` on a full-screen page.
 - Adding a Preferences panel moves the index's names, and so the
   simulator's taps on them (`sim/scenarios/*.txt`, `TAP` before each
   `prefs panel=... from=index`) and the tests' Panel menu taps
