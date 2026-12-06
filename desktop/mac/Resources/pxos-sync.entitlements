@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- PxOS Sync reads the calendars the person chooses, to show them on the device read-only
+     (docs/mac-programs.md, "Calendars on the device"). Under the hardened runtime, which a
+     Developer ID signature turns on, calendar access needs this entitlement as well as the
+     usage string in Info.plist. Not sandboxed. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.personal-information.calendars</key><true/>
+</dict>
+</plist>

@@ -25,6 +25,9 @@ public enum ListenerEvent: Equatable, Sendable {
     case backup(saved: Bool, bytes: Int)
     /// Step 7: the device restored the backup chosen, or would not (`reason`).
     case restore(applied: Bool, reason: String)
+    /// Step 8: the device took this Mac's calendars (`applied`, `events` sent whole), or would
+    /// not (`reason`).
+    case outside(applied: Bool, events: Int, reason: String)
     case done(received: Int, writes: Int, applied: Int, conflicts: Int, cut: Bool)
     case failed(reason: String)
 
@@ -47,6 +50,7 @@ public enum ListenerEvent: Equatable, Sendable {
         case "acknowledged": self = .acknowledged
         case "backup": self = .backup(saved: o["saved"] as? Bool ?? false, bytes: int("bytes"))
         case "restore": self = .restore(applied: o["applied"] as? Bool ?? false, reason: str("reason"))
+        case "outside": self = .outside(applied: o["applied"] as? Bool ?? false, events: int("events"), reason: str("reason"))
         case "refused": self = .refused(store: str("store"), reason: str("reason"))
         case "pair_requested": self = .pairRequested(store: str("store"), firmware: str("firmware"),
                                                      replaces: o["replaces"] as? Bool ?? false)

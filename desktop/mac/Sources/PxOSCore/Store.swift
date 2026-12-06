@@ -259,6 +259,24 @@ public final class Store: @unchecked Sendable {
     /// Forgets the paired device: it syncs with this Mac again only after pairing again.
     public func forgetDevice() throws { try check(pxos_forget_device(handle)) }
 
+    /// What this Mac's own calendars hold for the device (docs/sync.md, "Outside calendars").
+    public func outside() throws -> OutsideSummary { try decode(pxos_outside_json(handle), as: OutsideSummary.self) }
+
+    /// Keeps `calendars` as what the device shows of this Mac's calendars, read-only: its next
+    /// sync sends what changed. None clears them, on the device too. The generation moves only
+    /// when something changed. `.busy` while a session holds the folder.
+    public func saveOutside(_ calendars: [OutsideCalendarRead]) throws {
+        guard let o = pxos_outside_new() else { throw StoreError.failed(Store.lastError) }
+        for c in calendars {
+            if pxos_outside_add_calendar(o, c.key, c.name) != Int32(PXOS_OK) { continue }
+            for e in c.events {
+                // An occurrence the device cannot hold (outside 2000 to 2099) is left out.
+                _ = pxos_outside_add_event(o, e.key, e.start, e.end, e.title, e.location)
+            }
+        }
+        try check(pxos_outside_save(handle, o))
+    }
+
     /// Moves on every save, by either program.
     public var generation: UInt64 { pxos_generation(handle) }
 }

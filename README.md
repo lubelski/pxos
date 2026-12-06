@@ -357,6 +357,21 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   and `sync host:port` are how scripts drive the device without taps. A
   change to what either side sends shows in `sync-tests/formats/session-*.txt`,
   which both implementations' tests compare byte for byte.
+  The two files depend on each other: after a deliberate change, edit
+  `session-device.txt` by hand (or with `PXOS_WRITE_FORMATS=1` on
+  `test_sync`), then `PXOS_WRITE_FORMATS=1 cargo test` in `desktop/`
+  rewrites `session-desktop.txt` and `noise-session.txt`, and the host
+  test must then pass unchanged. A new file in `src/store/` goes in three
+  lists: `STORE` in `scripts/host_test.sh`, and both the compile loop and
+  the link list in `scripts/sim_build.sh` (and `scripts/draw_bench.sh`).
+- The Mac's own calendars ([docs/sync.md](docs/sync.md#outside-calendars)):
+  `src/store/outside.*` on the device, `outside.rs` in the desktop,
+  `OutsideCalendars.swift` and `EventKitSource.swift` on the Mac.
+  `pxos-desktop --data DIR outside set FILE` stands in for EventKit in
+  scripts (`sync-tests/outside/`); the Swift tests and renders use
+  `FakeCalendarSource`. Never run anything that reads the Mac's real
+  calendars headless: the first read needs the owner to answer macOS's
+  prompt.
 - Wi-Fi (`src/net/`) is only in the device build: the simulator links
   `sim/wifi_model.cpp` and `sim/sync_link.cpp` instead (listed in every
   runner's objects in `scripts/sim_build.sh`, since `sim.cpp` checks the

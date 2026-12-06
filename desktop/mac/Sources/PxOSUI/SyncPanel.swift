@@ -13,11 +13,14 @@ public struct SyncPanel: View {
     let openDesktop: () -> Void
     let openVersions: () -> Void
     let quit: () -> Void
+    let calendars: OutsideCalendarsModel?
+    let openCalendars: () -> Void
     @State private var confirmingForget = false
 
     public init(model: SyncModel, animate: Binding<Bool>, startAtLogin: Binding<Bool>, loginNote: String? = nil,
                 now: Date = Date(), openDesktop: @escaping () -> Void, openVersions: @escaping () -> Void,
-                quit: @escaping () -> Void) {
+                quit: @escaping () -> Void, calendars: OutsideCalendarsModel? = nil,
+                openCalendars: @escaping () -> Void = {}) {
         self.model = model
         _animate = animate
         _startAtLogin = startAtLogin
@@ -26,6 +29,8 @@ public struct SyncPanel: View {
         self.openDesktop = openDesktop
         self.openVersions = openVersions
         self.quit = quit
+        self.calendars = calendars
+        self.openCalendars = openCalendars
     }
 
     public var body: some View {
@@ -45,6 +50,12 @@ public struct SyncPanel: View {
             }
             Divider()
             device
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Calendars on the device").font(.subheadline.weight(.semibold))
+                Text(calendars?.line ?? "None chosen").foregroundStyle(.secondary)
+                Button("Choose Calendars…", action: openCalendars)
+            }
             Divider()
             VStack(alignment: .leading, spacing: 8) {
                 Button("Open PxOS Desktop", action: openDesktop)

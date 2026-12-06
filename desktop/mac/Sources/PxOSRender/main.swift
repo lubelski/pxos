@@ -291,6 +291,43 @@ for dark in [true, false] {
     unpaired.handle(.listening(port: 7820))
     try await render("sync-not-paired", panel(unpaired), dark: dark)
 
+    // Calendars on the device: the window before access, turned down, and with two
+    // calendars chosen; and the panel's line for them. Placeholder calendars and events.
+    let calSource = FakeCalendarSource(
+        access: .granted,
+        choices: [
+            CalendarChoice(id: "work", title: "Work", account: "Google", color: [0.2, 0.5, 0.9]),
+            CalendarChoice(id: "team", title: "Team rota", account: "Google", color: [0.9, 0.6, 0.1]),
+            CalendarChoice(id: "home", title: "Home", account: "iCloud", color: [0.3, 0.7, 0.3]),
+            CalendarChoice(id: "birthdays", title: "Birthdays", account: "Other", color: [0.6, 0.4, 0.8]),
+        ],
+        events: (0..<40).map { i in
+            let start = renderNow.addingTimeInterval(Double(i) * 86400 + 9 * 3600)
+            return CalendarOccurrence(calendarID: i % 3 == 0 ? "home" : "work", key: "e\(i)", start: start,
+                                      end: start.addingTimeInterval(1800), allDay: false, title: "Placeholder \(i)", location: "")
+        })
+    let calDefaults = UserDefaults(suiteName: "pxos-render-calendars-\(suffix)")!
+    calDefaults.removePersistentDomain(forName: "pxos-render-calendars-\(suffix)")
+    let calStore = try Store(folder: folder("calendars-\(suffix)"))
+    let chosen = OutsideCalendarsModel(source: calSource, store: calStore, defaults: calDefaults, now: { renderNow })
+    chosen.setChosen("work", true)
+    chosen.setChosen("home", true)
+    try await renderWindow("calendars-chosen", CalendarsView(model: chosen).standardTitleBar("Choose Calendars"),
+                           size: CGSize(width: 380, height: 420), dark: dark)
+    let askDefaults = UserDefaults(suiteName: "pxos-render-calendars-ask-\(suffix)")!
+    askDefaults.removePersistentDomain(forName: "pxos-render-calendars-ask-\(suffix)")
+    let ask = OutsideCalendarsModel(source: FakeCalendarSource(access: .notDetermined), store: nil, defaults: askDefaults)
+    try await renderWindow("calendars-ask", CalendarsView(model: ask).standardTitleBar("Choose Calendars"),
+                           size: CGSize(width: 380, height: 420), dark: dark)
+    let denied = OutsideCalendarsModel(source: FakeCalendarSource(access: .denied), store: nil, defaults: askDefaults)
+    try await renderWindow("calendars-denied", CalendarsView(model: denied).standardTitleBar("Choose Calendars"),
+                           size: CGSize(width: 380, height: 420), dark: dark)
+    let withCalendars = try syncSample("sync-calendars-\(suffix)", deviceSync: Store.syncVersion)
+    withCalendars.handle(.listening(port: 7820))
+    try await render("sync-calendars", SyncPanel(model: withCalendars, animate: .constant(true), startAtLogin: .constant(false),
+                                                  now: renderNow, openDesktop: {}, openVersions: {}, quit: {}, calendars: chosen),
+                     dark: dark)
+
     // Pair a Device: a device asks (the first, then one that replaces another), the code
     // being typed, the exchange running, and how it ends.
     let asks = try syncSample("pair-asks-\(suffix)", deviceSync: nil, paired: false)

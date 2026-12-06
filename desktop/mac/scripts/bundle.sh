@@ -28,9 +28,9 @@ IDENTITY="${PXOS_MAC_SIGNING_IDENTITY:-${DEVELOPER_ID:--}}"
 SIGN=(codesign --force --sign "$IDENTITY")
 if [[ "$IDENTITY" != "-" ]]; then SIGN+=(--options runtime --timestamp); fi
 
-# bundle <executable> <display name> <bundle id> <icon> <LSUIElement true|false> [extra plist keys]
+# bundle <executable> <display name> <bundle id> <icon> <LSUIElement true|false> [extra plist keys] [entitlements]
 bundle() {
-  local exe="$1" name="$2" id="$3" icon="$4" agent="$5" extra="${6:-}"
+  local exe="$1" name="$2" id="$3" icon="$4" agent="$5" extra="${6:-}" entitlements="${7:-}"
   local app="build/$name.app"
   rm -rf "$app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -76,13 +76,20 @@ bundle() {
 </dict>
 </plist>
 PLIST
-  "${SIGN[@]}" "$app"
+  if [[ -n "$entitlements" ]]; then
+    "${SIGN[@]}" --entitlements "$PWD/Resources/$entitlements" "$app"
+  else
+    "${SIGN[@]}" "$app"
+  fi
   codesign --verify --deep --strict "$app"
   echo "built $app ($VERSION, build $BUILD_NUMBER, signed ${IDENTITY:0:20})"
 }
 
 bundle pxos-desktop "PxOS Desktop" dev.lubelski.pxos-desktop pxos-desktop false
 # PxOS Sync: in the menu bar only, and it listens on the local network for the device and
-# advertises itself there (Bonjour, _pxos-sync._tcp) so the device finds it.
+# advertises itself there (Bonjour, _pxos-sync._tcp) so the device finds it. It reads the
+# calendars the person chooses, for Datebook on the device (the usage string macOS's prompt
+# shows, and the entitlement the hardened runtime needs).
 bundle pxos-sync "PxOS Sync" dev.lubelski.pxos-sync pxos-sync true \
-  "<key>NSLocalNetworkUsageDescription</key><string>PxOS Sync listens on your local network for your PxOS device, and announces itself there, so the device can find this Mac and sync its memos with it.</string><key>NSBonjourServices</key><array><string>_pxos-sync._tcp</string></array>"
+  "<key>NSLocalNetworkUsageDescription</key><string>PxOS Sync listens on your local network for your PxOS device, and announces itself there, so the device can find this Mac and sync its memos with it.</string><key>NSBonjourServices</key><array><string>_pxos-sync._tcp</string></array><key>NSCalendarsFullAccessUsageDescription</key><string>PxOS Sync reads the calendars you choose and shows them in Datebook on your PxOS device. It never changes them.</string>" \
+  pxos-sync.entitlements
