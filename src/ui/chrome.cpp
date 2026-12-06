@@ -270,17 +270,17 @@ void strokeChamfered(Surface& s, const Rect& r, uint8_t tone) {
 }  // namespace
 
 void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type) {
+  // No shadow: the border is the same weight on every side (owner,
+  // 2026-12-05). Until then Mono drew a hard 1 px shadow below and to the
+  // right, and Gray4 a soft one, which read as a heavier bottom and right
+  // edge.
   if (s.gray()) {
-    // A soft shadow as round as the cut corners: a 7 px radius meets the
-    // 4 px chamfer's diagonal.
-    s.softShadow(r.x, r.y, r.w, r.h, 7, 0, 2, 4, 0.3f);
     if (primary) {
       fillChamfered(s, r, kLight);
     } else {
       fillChamfered(s, r, kWhite, true, kLight, kWhite);
     }
   } else {
-    fillChamfered(s, {r.x + 1, r.y + 1, r.w, r.h}, kBlack);
     fillChamfered(s, r, kWhite);
   }
   strokeChamfered(s, r, kBlack);
