@@ -101,6 +101,26 @@ class AutoSleep {
   uint32_t last_ = 0;
 };
 
+// Developer mode's hold on auto-sleep (docs/developer-mode.md): while
+// developer mode is on and a computer is on the USB cable, auto-sleep is
+// held off entirely, so a script driving the device over the cable never
+// finds it asleep. On battery, developer mode's commands only count as
+// activity, as a touch does. update() is called on every pass of the loop
+// and says when the hold starts or ends, and why: "boot" (the first call),
+// "switch" (developer mode turned on or off, which wins when both change
+// at once), "usb" (the computer came) or "battery" (it went).
+class DevSleepHold {
+ public:
+  enum class Change : uint8_t { None, On, Off };
+  Change update(bool developerMode, bool usbHost, const char*& why);
+  bool held() const { return held_; }
+
+ private:
+  bool started_ = false;
+  bool held_ = false;
+  bool mode_ = false;
+};
+
 // The BM8563 clock chip (PCF8563 registers) at I2C 0x51: registers 0x00
 // to 0x08. Seconds since 2000-01-01, or false when the chip says its time
 // is not good (STOP set, or VL: its supply dropped) or a field is not a

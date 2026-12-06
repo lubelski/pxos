@@ -321,21 +321,21 @@ count mono/ui-launcher.log '^ui: app state written app=launcher key=as-launcher 
 # Three settings changes saved in ui-prefs, two in ui-text (Default font,
 # Default), five in ui-buttons, four in ui-up-centered, nothing
 # elsewhere. The refused change to the last Home saves nothing.
-count mono/ui-prefs.log '^ui: settings saved bytes=44 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=44 ok=1$' 2
+count mono/ui-prefs.log '^ui: settings saved bytes=45 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=45 ok=1$' 2
 # The launcher's Display Options saved once, under its own key.
 count mono/ui-text.log '^ui: app prefs saved app=launcher key=ap-launcher ' 1
-count mono/ui-buttons.log '^ui: settings saved bytes=44 ok=1$' 5
-count mono/ui-up-centered.log '^ui: settings saved bytes=44 ok=1$' 4
-count mono/ui-keyboard-options.log '^ui: settings saved bytes=44 ok=1$' 1
+count mono/ui-buttons.log '^ui: settings saved bytes=45 ok=1$' 5
+count mono/ui-up-centered.log '^ui: settings saved bytes=45 ok=1$' 4
+count mono/ui-keyboard-options.log '^ui: settings saved bytes=45 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
 count mono/ui-buttons.log '^ui: buttons keep_home control=8$' 1
 # Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
-count mono/ui-bar-slots.log '^ui: settings saved bytes=44 ok=1$' 3
+count mono/ui-bar-slots.log '^ui: settings saved bytes=45 ok=1$' 3
 # Full refresh on slot 3 and the left button: two changes saved, and one
 # line for each time it was asked for.
-count mono/ui-full-refresh.log '^ui: settings saved bytes=44 ok=1$' 2
+count mono/ui-full-refresh.log '^ui: settings saved bytes=45 ok=1$' 2
 count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # Scroll on slot 6: every contact that starts on it is logged, flick or
 # not; a short flick down and a flick up page, a tap on the upper half is
@@ -484,7 +484,7 @@ count mono/ui-auto-sleep.log '^ui: sleep ' 1
 # The picker's 1 minute is acted on, and Never holds through 11 minutes.
 count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
 count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
-count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=44 ok=1$' 2
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=45 ok=1$' 2
 # Charging holds auto-sleep off.
 runin charging x4sim ui-auto-sleep-charging --charging
 count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1
@@ -829,6 +829,47 @@ count wifi-prefs/ui-wifi-prefs-1.log "^ui: wifi join done ok=1 " 2
 count wifi-prefs/ui-wifi-prefs-1.log "^ui: wifi join done ok=0 reason=refused " 1
 count wifi-prefs/ui-wifi-prefs-2.log "^ui: wifi forgotten" 1
 count wifi-prefs/ui-wifi-no-network-prefs.log "^ui: wifi join done ok=0 reason=timeout disconnect_reason=201 " 1
+
+# --- Developer mode (docs/developer-mode.md) ----------------------------------
+
+# Off, every command but status is refused. On, they drive the interface,
+# and each screenshot sent over serial, read back by scripts/device.py, is
+# the simulator's own SHOT of the same moment pixel for pixel, upright and
+# turned, in both render modes. The panel's screens are the host tests'.
+# device.py refuses a folder inside the repository, so it writes to one
+# made for the check and removed after.
+for mode in mono gray4; do
+  bin=x4sim
+  [ "$mode" = gray4 ] && bin=x4sim-gray
+  rm -rf "$OUT/dev-$mode"
+  runin "dev-$mode" $bin ui-developer-mode
+  same "dev-$mode/prefs-general-developer-mode.png" "ui-$mode-prefs-general.png"
+  same "dev-$mode/prefs-general-developer-mode-on.png" "ui-$mode-prefs-general-developer-mode-on.png"
+  count "dev-$mode/ui-developer-mode.log" '^ui: dev shot end ' 2
+  count "dev-$mode/ui-developer-mode.log" '^ui: dev shot aborted ' 0
+  # A computer on the cable held auto-sleep off past its 2 minutes.
+  count "dev-$mode/ui-developer-mode.log" '^ui: developer_mode sleep_hold (on why=usb|off why=battery)$' 2
+  count "dev-$mode/ui-developer-mode.log" '^ui: sleep cause=auto ' 0
+  shots=$(mktemp -d)
+  if python3 -I scripts/device.py --from-log "$OUT/dev-$mode/ui-developer-mode.log" --out "$shots" >/dev/null &&
+     python3 -I - "$shots" "$OUT/dev-$mode" <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+from compare_renders import read_png
+shots, sim = sys.argv[1:]
+for got, want in (("shot-1.png", "dev-sync.png"), ("shot-2.png", "dev-sync-turned.png")):
+    if read_png(shots + "/" + got) != read_png(sim + "/" + want):
+        sys.exit("%s differs from %s" % (got, want))
+PY
+  then
+    echo "pass  dev-$mode screenshots over serial match the simulator's"
+  else
+    echo "FAIL  dev-$mode screenshots over serial differ from the simulator's"
+    failures=$((failures + 1))
+  fi
+  rm -rf "$shots"
+done
+python3 -I scripts/test_device.py -q || failures=$((failures + 1))
 
 # --- Packaging ----------------------------------------------------------------
 

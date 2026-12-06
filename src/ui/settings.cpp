@@ -10,7 +10,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 10;
+constexpr uint8_t kFormatVersion = 11;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -208,6 +208,7 @@ Settings Settings::defaults() {
   s.lightWarmth = kDefaultLightStep;
   s.fontFamily = FontFamily::Classic;
   s.border = Border::all(0);
+  s.developerMode = false;
   return s;
 }
 
@@ -218,7 +219,7 @@ bool Settings::operator==(const Settings& o) const {
   return labels == o.labels && showLowercase == o.showLowercase && barSlots == o.barSlots &&
          keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned &&
          lightOn == o.lightOn && lightBrightness == o.lightBrightness && lightWarmth == o.lightWarmth &&
-         fontFamily == o.fontFamily && border == o.border;
+         fontFamily == o.fontFamily && border == o.border && developerMode == o.developerMode;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -244,6 +245,7 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = s.lightWarmth;
   out[i++] = static_cast<uint8_t>(s.fontFamily);
   for (int e = 0; e < kEdgeCount; ++e) out[i++] = s.border.px[e];
+  out[i++] = s.developerMode ? 1 : 0;
   const uint32_t crc = crc32(out, i);
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
@@ -276,7 +278,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const bool v2 = version == 2 && len == kSettingsBytesV2;
   const bool v3 = version == 3 && len == kSettingsBytesV3;
   const bool v4 = version == 4 && len == kSettingsBytesV4;
-  const bool v10 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v11 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v10 = (version == 10 && len == kSettingsBytesV10) || v11;  // v11 is v10 and one byte
   const bool v9 = version == 9 && len == kSettingsBytesV9;
   const bool v8 = (version == 8 && len == kSettingsBytesV8) || v9 || v10;  // v9 is v8 and one byte, v10 four
   const bool v7 = (version == 7 && len == kSettingsBytesV7) || v8;  // v8 is v7 and one byte
@@ -368,6 +371,10 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
       if (borderChoice(in[i]) < 0) return false;
       s.border.px[e] = in[i++];
     }
+  }
+  if (v11) {
+    if (in[i] > 1) return false;
+    s.developerMode = in[i++] == 1;
   }
   // v0.2 let Home be dropped. Home now stays on at least one control the
   // device shows.

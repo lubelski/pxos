@@ -166,6 +166,13 @@ constexpr int kAutoSleepTop = 260;
 constexpr int kOrientationTop = 330;
 // Battery, read-only, 70 px under Orientation.
 constexpr int kBatteryTop = 400;
+// Developer mode (docs/developer-mode.md): "Developer mode:" on a line of
+// its own from the left margin, as the Keyboard panel's "Show lowercase
+// letters:", since it is too long in Bold to end where the labels do; its
+// Off/On picker under it, as far below Battery as Show lowercase letters'
+// is below Layout.
+constexpr const char* kDeveloperModeLabel = "Developer mode:";
+constexpr int kDeveloperModeTop = 498;
 // The Buttons panel's rows, 56 px apart: Bar slots, then up to nine
 // controls (v0.2's design had eight, 68 px apart). These and the other
 // panels' places are Classic's; App::prefsY() lays them out for the default
@@ -1447,7 +1454,7 @@ int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - layout
 int App::prefsPanelBottom() const {
   switch (prefsPanel_) {
     case PrefsPanel::General:
-      return prefsY(kBatteryTop) + layout().tapH(56);
+      return prefsY(kDeveloperModeTop) + layout().tapH(56);
     case PrefsPanel::Keyboard:
       return prefsY(kLowercaseTop) + layout().tapH(56);
     case PrefsPanel::Light:
@@ -2119,6 +2126,7 @@ int App::popupItems(const char* const** items) const {
       return kOrientationCount;
     case PopupKind::LightOn:
     case PopupKind::WifiOn:
+    case PopupKind::DeveloperMode:
       *items = kOffOn;
       return 2;
     case PopupKind::BlackBorder:
@@ -2181,6 +2189,8 @@ int App::popupSelected() const {
       return settings_.lightOn ? 1 : 0;
     case PopupKind::WifiOn:
       return wifiOn() ? 1 : 0;
+    case PopupKind::DeveloperMode:
+      return settings_.developerMode ? 1 : 0;
     case PopupKind::BlackBorder:
       return std::max(0, borderChoice(settings_.border.px[popupControl_]));
     case PopupKind::LightBrightness:
@@ -2275,7 +2285,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "orientation",   "light_on",        "light_brightness", "light_warmth",
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
-                                       "font_style",    "wifi_on",       "black_border"};
+                                       "font_style",    "wifi_on",       "black_border",    "developer_mode"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -2382,6 +2392,13 @@ Refresh App::popupChosen(int index) {
       if (r != Refresh::None) return r;
       break;
     }
+    case PopupKind::DeveloperMode:
+      if (settings_.developerMode != (index == 1)) {
+        settings_.developerMode = index == 1;
+        settingsChanged_ = true;
+        log("ui: developer_mode %s why=preferences", settings_.developerMode ? "on" : "off");
+      }
+      break;
     case PopupKind::KeyboardLayout: {
       const auto l = static_cast<KeyboardLayout>(index);
       if (settings_.keyboardLayout != l) {
@@ -2730,6 +2747,9 @@ Refresh App::tapPrefs(int x, int y) {
       return openPopup(PopupKind::AutoSleep, 0, formAnchor(kLabelRight + 48, prefsY(kAutoSleepTop)));
     if (chrome::pickerRowRect(kLabelRight, prefsY(kOrientationTop), orientationName(orientation()), l).contains(x, y))
       return openPopup(PopupKind::Orientation, 0, formAnchor(kLabelRight + 48, prefsY(kOrientationTop)));
+    if (chrome::pickerRowRect(kLabelRight, prefsY(kDeveloperModeTop), kOffOn[settings_.developerMode ? 1 : 0], l)
+            .contains(x, y))
+      return openPopup(PopupKind::DeveloperMode, 0, formAnchor(kLabelRight + 48, prefsY(kDeveloperModeTop)));
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Storage) return tapStorage(x, y);
@@ -3284,6 +3304,8 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     chrome::pickerRow(s, kLabelRight, prefsY(kOrientationTop), "Orientation:", orientationName(orientation()), l);
     formatBattery(batteryPercent_, batteryCharging_, buf, sizeof(buf));
     chrome::valueRow(s, kLabelRight, prefsY(kBatteryTop), "Battery:", buf);
+    s.text(fonts::kBold, 16, prefsY(kDeveloperModeTop) - fonts::kBold.lineHeight - l.px(4), kDeveloperModeLabel, kBlack);
+    chrome::pickerRow(s, kLabelRight, prefsY(kDeveloperModeTop), "", kOffOn[settings_.developerMode ? 1 : 0], l);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Text) {

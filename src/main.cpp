@@ -56,6 +56,7 @@
 #include "esp_system.h"
 
 #include "book/card_books.h"
+#include "dev/dev_command.h"
 #include "log/serial_log.h"
 #include "power/board.h"
 #include "power/power.h"
@@ -714,6 +715,8 @@ void applyQueued(uint32_t now, bool ahead) {
 //   wifi ...  the network to join, and a probe of joining it (wifiCommand)
 //   store compact
 //             the memos' file compacted now, for the sync tests
+//   dev ...   developer mode's: taps, buttons, apps, settle, screenshot
+//             (devCommand below, docs/developer-mode.md)
 // What Preferences > Storage last showed of the card copy and the
 // backups (loop()).
 uint64_t shownStorageState = ~0ull;
@@ -1550,7 +1553,15 @@ void logCommand(const char* arg) {
   printLogStats("");
 }
 
+// Developer mode's `dev ...` commands (docs/developer-mode.md), below with
+// the sleep's state they use.
+void devCommand(const char* rest, uint32_t now);
+
 void runCommand(const char* line) {
+  if (std::strcmp(line, "dev") == 0 || std::strncmp(line, "dev ", 4) == 0) {
+    devCommand(line[3] == ' ' ? line + 4 : "", millis());
+    return;
+  }
   if (std::strncmp(line, "memo ", 5) == 0) {
     memoCommand(line + 5);
     return;
@@ -1636,6 +1647,8 @@ uint8_t* allocate(size_t n) {
 
 power::PowerButton powerButton;
 power::AutoSleep autoSleep;
+// Developer mode's hold on auto-sleep while a computer is on the cable.
+power::DevSleepHold devSleepHold;
 bool charging = false;
 // The battery: the last reading, when it was taken, and the low-battery
 // rules (power::BatteryWatch). The clock's last read from the chip.
@@ -1950,6 +1963,252 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   deepSleepNow(lowBattery ? 0 : armTimerForDeepSleep(millis()));
 }
 
+// --- Developer mode (dev/dev_command.h, docs/developer-mode.md) ---------------
+
+// A touch a `dev tap` or `dev hold` put down: its release is queued once
+// `upAt` comes, with how long it was held, as the touch controller's
+// release is.
+struct DevContact {
+  bool down = false;
+  int16_t x = 0, y = 0;  // portrait, as the touch controller reports
+  uint32_t downAt = 0, ms = 0;
+};
+DevContact devContact;
+// A `dev settle` or `dev shot` waiting for the screen to settle.
+struct DevWait {
+  bool waiting = false;
+  dev::Kind kind = dev::Kind::Settle;
+  uint32_t since = 0, timeoutMs = 0;
+};
+DevWait devWait;
+uint32_t devShotCount = 0;
+
+// Nothing is left to draw or refresh, and no input or second step waits:
+// what is on the panel is what the App last drew.
+bool devSettled() {
+  return !refreshing() && !drawn.any && !stepPending && queueCount == 0 && !devContact.down &&
+         !app->hasPendingStep() && !sleepPending;
+}
+
+// What `dev status` and `dev screen` say of the screen: App::describe(),
+// then how it is held and its size, as a screenshot of it would be.
+void devDescribe(const char* what) {
+  char where[128];
+  app->describe(where, sizeof(where));
+  const ui::Orientation o = app->orientation();
+  serial_log::print("ui: dev %s %s orientation=%s w=%d h=%d\n", what, where, ui::orientationLogName(o),
+                    ui::screenWidth(o), ui::screenHeight(o));
+}
+
+// The screen as held, from the tone buffer the App draws into (drawFrame),
+// as framed log lines (dev_command.h). The port waits for the computer
+// while it goes out, as the core's own writes do, and gives up at the
+// first line the computer does not take.
+void devSendShot(bool settled) {
+  const ui::Orientation o = app->orientation();
+  const int w = ui::screenWidth(o), h = ui::screenHeight(o);
+  const int bits = ui::kRenderMode == ui::RenderMode::Mono ? 1 : 2;
+  const size_t bytes = dev::shotBytes(w, h, bits);
+  uint8_t* packed = allocate(bytes);
+  const unsigned long id = ++devShotCount;
+  if (!packed) {
+    serial_log::print("ui: dev shot refused id=%lu reason=memory\n", id);
+    return;
+  }
+  dev::packShotInto(tones, w, h, bits, packed);
+  const size_t lines = dev::shotLines(bytes);
+  const bool wasBlocking = power::board::serialBlocking();
+  power::board::setSerialBlocking(true);
+  const uint32_t droppedBefore = serial_log::stats().droppedLines;
+  const uint32_t start = millis();
+  serial_log::print("ui: dev shot begin id=%lu w=%d h=%d bits=%d orientation=%s bytes=%u lines=%u crc32=%08lx settled=%d\n",
+                    id, w, h, bits, ui::orientationLogName(o), static_cast<unsigned>(bytes),
+                    static_cast<unsigned>(lines), static_cast<unsigned long>(dev::crc32(packed, bytes)), settled ? 1 : 0);
+  bool whole = true;
+  for (size_t i = 0; i < lines && whole; ++i) {
+    const size_t at = i * dev::kShotLineBytes;
+    const std::string text = dev::base64(packed + at, std::min(dev::kShotLineBytes, bytes - at));
+    serial_log::print("ui: dev shot data id=%lu i=%u %s\n", id, static_cast<unsigned>(i), text.c_str());
+    whole = serial_log::stats().droppedLines == droppedBefore;
+  }
+  power::board::setSerialBlocking(wasBlocking);
+  free(packed);
+  if (whole) {
+    serial_log::print("ui: dev shot end id=%lu ms=%lu\n", id, static_cast<unsigned long>(millis() - start));
+  } else {
+    serial_log::print("ui: dev shot aborted id=%lu reason=port\n", id);
+  }
+}
+
+// Each pass of the loop: a held touch lifts when its time comes, and a
+// settle or a screenshot waiting answers once the screen has settled, or
+// its time is up.
+void serviceDev(uint32_t now) {
+  if (devContact.down && now - devContact.downAt >= devContact.ms) {
+    devContact.down = false;
+    enqueue({Input::Up, devContact.x, devContact.y, now - devContact.downAt});
+  }
+  if (!devWait.waiting) return;
+  const bool settled = devSettled();
+  const uint32_t waited = now - devWait.since;
+  if (!settled && waited < devWait.timeoutMs) return;
+  devWait.waiting = false;
+  if (devWait.kind == dev::Kind::Shot) {
+    if (!settled) serial_log::print("ui: dev settle timeout ms=%lu\n", static_cast<unsigned long>(waited));
+    devSendShot(settled);
+    return;
+  }
+  if (settled) {
+    serial_log::print("ui: dev settled ms=%lu refreshes=%lu\n", static_cast<unsigned long>(waited),
+                      static_cast<unsigned long>(refreshCount));
+  } else {
+    serial_log::print("ui: dev settle timeout ms=%lu\n", static_cast<unsigned long>(waited));
+  }
+}
+
+// A touch at screen point (x, y), as held, put through the same queue as
+// the touch controller's: down now, up after `ms`.
+void devTouch(const dev::Command& c, uint32_t now) {
+  const ui::Orientation o = app->orientation();
+  if (c.x >= ui::screenWidth(o) || c.y >= ui::screenHeight(o)) {
+    serial_log::print("ui: dev refused reason=off_screen x=%d y=%d w=%d h=%d\n", c.x, c.y, ui::screenWidth(o),
+                      ui::screenHeight(o));
+    return;
+  }
+  if (devContact.down) {
+    serial_log::print("ui: dev refused reason=touch_down command=%s\n", dev::kindName(c.kind));
+    return;
+  }
+  const ui::Point p = ui::screenToPortrait(o, c.x, c.y);
+  serial_log::print("ui: dev %s x=%d y=%d portrait=%d,%d ms=%lu\n", dev::kindName(c.kind), c.x, c.y, p.x, p.y,
+                    static_cast<unsigned long>(c.ms));
+  devContact = {true, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), now, c.ms};
+  enqueue({Input::Tap, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), 0});
+}
+
+void devPress(const dev::Command& c, uint32_t now) {
+  switch (c.button) {
+    case dev::Button::Left:
+      serial_log::print("ui: dev press button=left\n");
+      enqueue({Input::Left, 0, 0, 0});
+      return;
+    case dev::Button::Right:
+      serial_log::print("ui: dev press button=right\n");
+      enqueue({Input::Right, 0, 0, 0});
+      return;
+    case dev::Button::Bottom:
+      serial_log::print("ui: dev press button=bottom\n");
+      enqueue({Input::Bottom, 0, 0, 0});
+      return;
+    case dev::Button::Slot: {
+      // A tap at the middle of the slot, where it is on the device however
+      // it is held.
+      const int count = app->settings().barSlots;
+      if (c.slot > count) {
+        serial_log::print("ui: dev refused reason=no_slot slot=%d bar_slots=%d\n", c.slot, count);
+        return;
+      }
+      const ui::Rect r = ui::chrome::deviceBarSlot(c.slot - 1, count, app->orientation());
+      dev::Command tap = c;
+      tap.kind = dev::Kind::Tap;
+      tap.x = r.x + r.w / 2;
+      tap.y = r.y + r.h / 2;
+      tap.ms = dev::kTapMs;
+      serial_log::print("ui: dev press button=slot slot=%d\n", c.slot);
+      devTouch(tap, now);
+      return;
+    }
+    case dev::Button::Power:
+      // A short press: the device sleeps once nothing is left to draw, as
+      // after the button's release. Nothing over the cable wakes it.
+      serial_log::print("ui: dev press button=power\n");
+      sleepPending = true;
+      sleepCause = power::Cause::Button;
+      sleepPress = power::Press::Short;
+      sleepHeldMs = dev::kTapMs;
+      return;
+    case dev::Button::PowerLong: {
+      // Held 2 s: the light on or off, no sleep.
+      serial_log::print("ui: dev press button=power-long\n");
+      const ui::Refresh r = app->toggleLight("dev", now);
+      if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+      return;
+    }
+  }
+}
+
+void devCommand(const char* rest, uint32_t now) {
+  dev::Command c;
+  const char* why = "";
+  if (!dev::parse(rest, c, why)) {
+    serial_log::print("ui: dev refused reason=%s line=\"%s\"\n", why, rest);
+    return;
+  }
+  const bool on = app->settings().developerMode;
+  if (c.kind == dev::Kind::Status) {
+    char where[128];
+    app->describe(where, sizeof(where));
+    const ui::Orientation o = app->orientation();
+    serial_log::print("ui: dev status mode=%s %s orientation=%s w=%d h=%d bits=%d bar_slots=%d settled=%d\n",
+                      on ? "on" : "off", where, ui::orientationLogName(o), ui::screenWidth(o), ui::screenHeight(o),
+                      ui::kRenderMode == ui::RenderMode::Mono ? 1 : 2, app->settings().barSlots,
+                      devSettled() ? 1 : 0);
+    return;
+  }
+  if (!on) {
+    serial_log::print("ui: dev refused reason=off command=%s\n", dev::kindName(c.kind));
+    return;
+  }
+  switch (c.kind) {
+    case dev::Kind::Status:
+      return;
+    case dev::Kind::Screen:
+      devDescribe("screen");
+      return;
+    case dev::Kind::Settle:
+    case dev::Kind::Shot:
+      if (devWait.waiting) {
+        serial_log::print("ui: dev refused reason=waiting command=%s\n", dev::kindName(c.kind));
+        return;
+      }
+      devWait = {true, c.kind, now, c.ms};
+      serviceDev(now);
+      return;
+    default:
+      break;
+  }
+  // The rest act on the interface: activity, as a touch is.
+  autoSleep.activity(now);
+  quietCompaction.activity(now);
+  switch (c.kind) {
+    case dev::Kind::Tap:
+    case dev::Kind::Hold:
+      devTouch(c, now);
+      return;
+    case dev::Kind::Press:
+      devPress(c, now);
+      return;
+    case dev::Kind::Open: {
+      bool found = false;
+      const ui::Refresh r = app->devOpenApp(c.name, now, found);
+      if (!found) {
+        serial_log::print("ui: dev refused reason=no_app name=\"%s\"\n", c.name.c_str());
+        return;
+      }
+      if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+      return;
+    }
+    case dev::Kind::Home: {
+      serial_log::print("ui: dev home\n");
+      const ui::Refresh r = app->devHome(now);
+      if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+      return;
+    }
+    default:
+      return;
+  }
+}
+
 }  // namespace
 
 void setup() {
@@ -2026,6 +2285,7 @@ void setup() {
                         &categories);
   app = &theApp;
   app->setAppPrefs(loadAppPrefs());
+  if (app->settings().developerMode) serial_log::print("ui: developer_mode on why=boot\n");
   // The clock from the clock chip (logs "ui: clock boot"), and the
   // battery, before the first screen is drawn.
   app->useClockChip(&clockChip, millis());
@@ -2159,6 +2419,18 @@ void loop() {
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
   }
   if (charging) autoSleep.activity(now);
+  // Developer mode with a computer on the cable holds auto-sleep off
+  // (docs/developer-mode.md): a script driving the device never finds it
+  // asleep. On battery its commands only count as activity.
+  {
+    const char* why = "";
+    const power::DevSleepHold::Change c = devSleepHold.update(app->settings().developerMode,
+                                                              power::board::usbHost(), why);
+    if (c != power::DevSleepHold::Change::None)
+      serial_log::print("ui: developer_mode sleep_hold %s why=%s\n",
+                        c == power::DevSleepHold::Change::On ? "on" : "off", why);
+    if (devSleepHold.held()) autoSleep.activity(now);
+  }
   // So does the timer's alert while it blinks, for its minute.
   if (app->timerAlerting()) autoSleep.activity(now);
 
@@ -2270,6 +2542,8 @@ void loop() {
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
   }
   readCommands();
+  // Developer mode: a held touch lifting, a settle or screenshot answering.
+  serviceDev(millis());
 
   // The Sync app: a session asked for, or the Mac kept forgotten.
   {

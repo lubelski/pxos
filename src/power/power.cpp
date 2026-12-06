@@ -134,6 +134,19 @@ bool AutoSleep::due(uint32_t nowMs, int minutes, bool held) const {
   return idleMs(nowMs) >= static_cast<uint32_t>(minutes) * 60000u;
 }
 
+DevSleepHold::Change DevSleepHold::update(bool developerMode, bool usbHost, const char*& why) {
+  const bool first = !started_;
+  const bool modeChanged = developerMode != mode_;
+  started_ = true;
+  mode_ = developerMode;
+  const bool held = developerMode && usbHost;
+  why = "";
+  if (held == held_) return Change::None;
+  held_ = held;
+  why = first ? "boot" : modeChanged ? "switch" : usbHost ? "usb" : "battery";
+  return held ? Change::On : Change::Off;
+}
+
 bool decodeClockChip(const uint8_t regs[kClockChipRegisters], int64_t& seconds) {
   return decodeClockChipTime(regs, seconds) == ui::ChipTime::Good;
 }

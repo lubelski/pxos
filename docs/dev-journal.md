@@ -4490,3 +4490,40 @@ fix taken out, `test_sync_secure` fails 18 checks. The device's own
 crypto failures now have their own reason (`crypto`), log line and
 ending, apart from the Mac's answer not authenticating (`handshake`).
 
+
+## 2026-12-05: Developer mode over the cable
+
+The owner: "what if we had a 'dev mode' we could enable on the device and
+you could control it remotely ?" Trying a change on the device needed his
+hands for every tap while the log was recorded, and the timing kept
+missing. Built in the host tests and the simulator; not yet on the device
+([developer-mode.md](developer-mode.md)).
+
+**Decision: a Preferences switch gates serial `dev ...` commands,** over
+the cable only for now. Anyone with the cable can flash the device, so the
+switch guards against accidents, not people. Wi-Fi through the sync pairing
+is left for later; the commands are text lines with a line's answer, so a
+sealed session could carry them.
+
+**Decision: coordinates as held, the screenshot's frame,** not the touch
+controller's portrait frame, so a point read off a screenshot is the point
+to tap however the device is held. The answer prints both.
+
+**Decision: the screenshot is the tone buffer, packed as a grayscale PNG
+packs it, in base64 log lines with a CRC-32,** sent with the port's flow
+control on and given up at the first dropped line. Through the log, so other
+tasks' lines can come between its lines without breaking it; no compression,
+since 48 KB (96 KB gray) is small for the cable. In the simulator each one
+read back by `device.py` is the simulator's own `SHOT` pixel for pixel,
+upright and turned, mono and gray. Gray first came out 179 pixels off: the
+packing took a tone's top two bits, the panel's planes `quantize4()`'s
+thresholds, which differ for antialiased tones; it now uses the thresholds.
+
+**Decision: developer mode is not in settings.txt,** so a restore neither
+turns it on nor off.
+
+**Decision (coordinator's review): on the cable, developer mode holds
+auto-sleep off entirely;** on battery its commands only count as activity.
+"On the cable" is a computer the USB port sees (`HWCDC::isPlugged()`), not
+a charger, which already holds auto-sleep off while it charges.
+

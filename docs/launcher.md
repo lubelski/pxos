@@ -129,7 +129,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   Auto-sleep is a popup list: 1, 2, 5 and 10 minutes, and Never
   ([power.md](power.md)). Orientation is another: Upright (the default),
   Right edge up and Right edge down; choosing one turns the screen at once
-  ([orientation.md](orientation.md)).
+  ([orientation.md](orientation.md)). Developer mode, last, Off or On, lets
+  serial commands drive the interface ([developer-mode.md](developer-mode.md)).
 - **Preferences > Buttons.** Bar slots (4, 5 or 6), then one row per
   control: Left button, Right button, a row for each bar slot shown, Bottom
   button. Each control's row is a picker of the same eleven actions. The
@@ -455,6 +456,11 @@ into the new controls:
   slot 1).
 - The clock, auto-sleep (then called auto-off) and label style load as
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
+
+Format 11 (45 bytes) is format 10 with one byte at the end: developer
+mode on (1) or off (0) ([developer-mode.md](developer-mode.md)). A format
+10 or older record loads with it off; firmware from before format 11
+refuses a format 11 record and starts from the defaults.
 
 Format 8 (40 bytes) is format 7 with one byte at the end: the system
 font, now the default font (0 Classic, 1 Thin, 2 Compact, named Medium and then Mini until 2026-12-01; [fonts.md](fonts.md#the-collection-and-the-default-font)).

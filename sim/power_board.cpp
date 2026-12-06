@@ -135,6 +135,7 @@ void releaseSleepPins() {}
 
 bool powerButtonDown() { return (sim::buttonsAt(sim::now()) & (1u << InputManager::BTN_POWER)) != 0; }
 bool charging() { return sim::charging(); }
+bool usbHost() { return sim::usbHost(); }
 bool readGauge(GaugeRegisters& out) {
   const int level = sim::battery();
   if (level < 0) return false;
