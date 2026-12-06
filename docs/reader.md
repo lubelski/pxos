@@ -219,8 +219,11 @@ device bar and a top bar back overlaying (not shifting down) the text."
 
 - **The page is the whole screen** inside the black border: no title row,
   no device bar. Upright that is 480 x 800 (the text 448 x 768 at no
-  border), turned 800 x 480. The library and Contents keep their title row
-  and the bar.
+  border), turned 800 x 480, where the lines are held to the upright
+  page's 448 px and centered (a 768 px line is long to read; the
+  coordinator's call, 2026-12-05). The thirds that turn pages are still
+  the whole screen's. The library and Contents keep their title row and
+  the bar.
 - **A tap near the top or the bottom shows both bars** over the text:
   near the top is the title row's height (56 px at Classic's line, 48 at
   Compact's), near the bottom the device bar's thickness, 80 px, as the
