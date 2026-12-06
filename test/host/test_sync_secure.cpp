@@ -11,6 +11,12 @@
 //   J-PAKE server: the same code pairs, another does not, and a Mac whose
 //   confirmation does not match is not kept.
 // - The pairing's NVS form and the code's shape.
+// - Zero-length GCM, which the device's mbedTLS (ESP-IDF's hardware port)
+//   refuses when given a null pointer: on a computer sync_secure.cpp refuses
+//   a null the same way, so the handshake (two empty payloads) and an empty
+//   frame here fail as they would on the device if one slipped through.
+// - This device's own crypto failing (forced): reason "crypto", not
+//   "handshake" or tampering.
 //
 // The live tests against the desktop's own Noise and J-PAKE (snow, and
 // mbedTLS through Rust) are the shared suite's: scripts/sync_test.sh.
@@ -18,6 +24,7 @@
 // Build and run: scripts/host_test.sh (from the repo's root).
 
 #include <mbedtls/ecjpake.h>
+#include <mbedtls/gcm.h>
 #include <mbedtls/hkdf.h>
 #include <mbedtls/md.h>
 #include <mbedtls/sha256.h>
@@ -178,6 +185,78 @@ void test_sealed_link_refuses() {
   // A length the device does not take.
   r = readChanged([](std::string& s) { s = std::string("\xff\xff", 2) + s.substr(2); });
   CHECK(r.plain.empty() && r.last == -1 && r.tampered);
+}
+
+// A sealed frame by hand, as a Mac would send it: AES-256-GCM of `plain`
+// under `key` at nonce `n`, with its length before it.
+std::string frame(const uint8_t key[32], uint64_t n, const std::string& plain) {
+  uint8_t iv[12] = {};
+  for (int i = 0; i < 8; ++i) iv[4 + i] = static_cast<uint8_t>(n >> (56 - 8 * i));
+  std::string out(2 + plain.size() + 16, '\0');
+  out[0] = static_cast<char>((plain.size() + 16) >> 8);
+  out[1] = static_cast<char>(plain.size() + 16);
+  uint8_t none[1] = {0}, sink[1];
+  mbedtls_gcm_context g;
+  mbedtls_gcm_init(&g);
+  mbedtls_gcm_setkey(&g, MBEDTLS_CIPHER_ID_AES, key, 256);
+  uint8_t* o = reinterpret_cast<uint8_t*>(&out[2]);
+  mbedtls_gcm_crypt_and_tag(&g, MBEDTLS_GCM_ENCRYPT, plain.size(), iv, 12, nullptr, 0,
+                            plain.empty() ? none : u8(plain), plain.empty() ? sink : o, 16, o + plain.size());
+  mbedtls_gcm_free(&g);
+  return out;
+}
+
+// Empty frames: taken and skipped, the next one read, in the build that
+// refuses a null as the device's GCM does.
+void test_empty_frames() {
+  uint8_t mine[32], theirs[32];
+  for (int i = 0; i < 32; ++i) {
+    mine[i] = static_cast<uint8_t>(i);
+    theirs[i] = static_cast<uint8_t>(100 + i);
+  }
+  MemorySyncLink link;
+  link.input = frame(theirs, 0, "") + frame(theirs, 1, "") + frame(theirs, 2, "hi") + frame(theirs, 3, "");
+  SecureLink s(link, mine, theirs);
+  int last = 0;
+  CHECK(readAll(s, last) == "hi");
+  CHECK(last == 0 && !s.tampered() && !s.cryptoFailed());
+  // Nothing sent for nothing.
+  CHECK(s.send(u8(std::string("x")), 0) && link.output.empty());
+}
+
+// This device's own GCM refusing a call (forced, as ESP-IDF's would refuse a
+// null): reason "crypto" with where and mbedTLS's code, not the Mac's fault.
+void test_local_crypto_failures() {
+  const auto f = readFormat("sync-tests/formats/noise-session.txt");
+  const std::string e = unhex(f.at("device-ephemeral"));
+  const std::string hello = f.at("hello") + "\n";
+  // Sealing the first message's empty payload: nothing is sent.
+  failSyncCryptoForTests("gcm_seal");
+  MemorySyncLink link;
+  link.input = unhex(f.at("mac-sends"));
+  SecureReport rep;
+  CHECK(!openSecureSession(link, hello, filePairing(f), rep, u8(e)) && std::string(rep.reason) == "crypto");
+  CHECK(link.output.empty());
+  CHECK(std::string(lastSyncCryptoError().where) == "gcm_seal" && lastSyncCryptoError().code == MBEDTLS_ERR_GCM_BAD_INPUT);
+  // Opening the Mac's answer: "crypto", not "handshake".
+  failSyncCryptoForTests("gcm_open");
+  link = MemorySyncLink();
+  link.input = unhex(f.at("mac-sends"));
+  CHECK(!openSecureSession(link, hello, filePairing(f), rep, u8(e)) && std::string(rep.reason) == "crypto");
+  CHECK(std::string(lastSyncCryptoError().where) == "gcm_open");
+  failSyncCryptoForTests(nullptr);
+  // In the session: a frame this device cannot open is its failure, not tampering.
+  link = MemorySyncLink();
+  link.input = unhex(f.at("mac-sends"));
+  auto secure = openSecureSession(link, hello, filePairing(f), rep, u8(e));
+  CHECK(secure && rep.ok);
+  if (!secure) return;
+  failSyncCryptoForTests("gcm_open");
+  int last = 0;
+  CHECK(readAll(*secure, last).empty() && last == -1 && secure->cryptoFailed() && !secure->tampered());
+  failSyncCryptoForTests("gcm_seal");
+  CHECK(!secure->send(u8(std::string("x")), 1));
+  failSyncCryptoForTests(nullptr);
 }
 
 void test_handshake_ends() {
@@ -382,6 +461,8 @@ void test_pairing_kept_and_code() {
 int main() {
   test_noise_session_file();
   test_sealed_link_refuses();
+  test_empty_frames();
+  test_local_crypto_failures();
   test_handshake_ends();
   test_pairing();
   test_pairing_kept_and_code();

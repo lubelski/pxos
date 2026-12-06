@@ -358,7 +358,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   -DMBEDTLS_CONFIG_FILE="pxos_mbedtls_config.h"`; `build.rs` compiles the
   same files for the Rust library; the firmware uses ESP-IDF's.
   mbedTLS 3.6's `constant_time.h` needs an `extern "C"` around it from
-  C++. A module not in `pxos_mbedtls_config.h` is not built; add it there
+  C++. The device's GCM is ESP-IDF's hardware port, which refuses a
+  null input or output even for zero bytes; `sync_secure.cpp`'s GCM
+  wrappers refuse a null on a computer too, so pass a real buffer for an
+  empty message (`kNoBytes`). `failSyncCryptoForTests()` makes them fail as
+  the device would, for the `crypto` reason's tests. A module not in `pxos_mbedtls_config.h` is not built; add it there
   and to `update-vendored-mbedtls.sh`'s list. Every session pairs first:
   the simulator takes `--pair-code NNNNNN` (and `--keep-nvs` to keep the
   pairing between runs), the desktop `listen --pair-code NNNNNN`

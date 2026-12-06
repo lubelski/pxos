@@ -35,8 +35,9 @@ enum class SyncOutcome : uint8_t {
   PairTimeout,  // nobody typed the code on the Mac in time
   MacBusy,      // the Mac is pairing with another device, or paused after one failed
   Unproven,     // the Mac did not prove it is the paired Mac (another key, or tampered)
+  DeviceCrypto,  // this device's own encryption failed (mbedTLS refused a call): its error, not the Mac's
 };
-constexpr int kSyncOutcomeCount = 21;
+constexpr int kSyncOutcomeCount = 22;
 
 // The log's word for it: "done", "no_mac", ...
 const char* syncOutcomeName(SyncOutcome o);
