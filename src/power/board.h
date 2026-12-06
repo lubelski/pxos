@@ -36,6 +36,11 @@ void releaseSleepPins();
 bool powerButtonDown();
 // The charger's STAT line says it is charging.
 bool charging();
+// A computer is on the USB cable: the port sees its start-of-frame packets
+// (the core's HWCDC::isPlugged()). A charger with no computer does not
+// count. Developer mode holds auto-sleep off while it is true
+// (power::DevSleepHold).
+bool usbHost();
 // The battery gauge's registers (power.h, GaugeRegisters), read only.
 // False when it does not answer. power::judgeBattery() says what they are
 // worth.

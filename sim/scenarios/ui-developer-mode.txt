@@ -1,0 +1,135 @@
+# Developer mode (docs/developer-mode.md): off, every `dev` command but
+# status is refused. Preferences > General turns it on, then the serial
+# commands drive the interface: home, open an app by name, settle, a
+# screenshot (compared with SHOT's by sim_test.sh through
+# scripts/device.py), taps and a hold on the screen as held, the buttons
+# and a bar slot, turned too, and the power button press, which sleeps.
+# Run by x4sim and x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:SERIAL:dev status
+0:WAIT:^ui: dev status mode=off screen=launcher page=1/1 overlay=none.* orientation=upright w=480 h=800 bits=[12] bar_slots=5 settled=[01]$
+200:SERIAL:dev tap 57 247
+0:WAIT:^ui: dev refused reason=off command=tap$
+200:SERIAL:dev shot
+0:WAIT:^ui: dev refused reason=off command=shot$
+200:SERIAL:dev open Sync
+0:WAIT:^ui: dev refused reason=off command=open$
+200:SERIAL:dev jump
+0:WAIT:^ui: dev refused reason=unknown line="jump"$
+# On, in Preferences > General.
+200:TAP:57,247
+0:WAIT:^ui: open app=Prefs
+0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none
+200:TAP:300,111
+0:WAIT:^ui: prefs panel=general from=index
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+0:SHOT:prefs-general-developer-mode.png
+700:TAP:320,510
+0:WAIT:^ui: popup open kind=developer_mode control=0$
+0:WAIT:^ui: shown .*overlay=popup
+200:TAP:320,570
+0:WAIT:^ui: popup choose="On"
+0:WAIT:^ui: developer_mode on why=preferences$
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+0:WAIT:^ui: settings saved bytes=45 ok=1
+0:SHOT:prefs-general-developer-mode-on.png
+# A computer on the cable holds auto-sleep off: more than its 2 minutes
+# pass untouched, and the device is still awake.
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled 
+200:USB:on
+0:WAIT:^ui: developer_mode sleep_hold on why=usb$
+130000:SERIAL:dev status
+0:WAIT:^ui: dev status mode=on screen=prefs:general 
+# Home, then Sync by name, settled, and its screen sent over serial.
+200:SERIAL:dev home
+0:WAIT:^ui: dev home$
+0:WAIT:^ui: home$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled ms=[0-9]+ refreshes=[0-9]+$
+0:SERIAL:dev home
+0:WAIT:^ui: dev home$
+0:SERIAL:dev open sync
+0:WAIT:^ui: dev open app=Sync$
+0:WAIT:^ui: open app=Sync$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+0:SHOT:dev-sync.png
+0:SERIAL:dev shot
+0:WAIT:^ui: dev shot begin id=1 w=480 h=800 bits=[12] orientation=upright bytes=(48000|96000) lines=(334|667) crc32=[0-9a-f]{8} settled=1$
+0:WAIT:^ui: dev shot end id=1 ms=[0-9]+$
+0:SERIAL:dev screen
+0:WAIT:^ui: dev screen screen=sync:idle page=1/1 overlay=none orientation=upright w=480 h=800$
+0:SERIAL:dev open Placeholder
+0:WAIT:^ui: dev refused reason=no_app name="Placeholder"$
+# The bottom button is Home, and a tap on Preferences' icon opens it, as a
+# finger's would.
+200:SERIAL:dev press bottom
+0:WAIT:^ui: dev press button=bottom$
+0:WAIT:^ui: home$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+0:SERIAL:dev tap 57 247
+0:WAIT:^ui: dev tap x=57 y=247 portrait=57,247 ms=80$
+0:WAIT:^ui: open app=Prefs$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+0:SERIAL:dev screen
+0:WAIT:^ui: dev screen screen=prefs:general page=1/1 overlay=none
+# Bar slot 1 is Menu, and its second press closes it.
+0:SERIAL:dev press slot 1
+0:WAIT:^ui: dev press button=slot slot=1$
+0:WAIT:^ui: dev tap x=48 y=760 portrait=48,760 ms=80$
+0:WAIT:^ui: menu open
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+0:SERIAL:dev press slot 6
+0:WAIT:^ui: dev refused reason=no_slot slot=6 bar_slots=5$
+0:SERIAL:dev press slot 1
+0:WAIT:^ui: dev settled|^ui: dev press button=slot slot=1$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+# A touch off the screen, a second one while one is down, a hold.
+0:SERIAL:dev tap 480 10
+0:WAIT:^ui: dev refused reason=off_screen x=480 y=10 w=480 h=800$
+0:SERIAL:dev hold 470 440 1500
+0:WAIT:^ui: dev hold x=470 y=440 portrait=470,440 ms=1500$
+0:SERIAL:dev tap 470 440
+0:WAIT:^ui: dev refused reason=touch_down command=tap$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+# The power button held: the light on, no sleep.
+0:SERIAL:dev press power-long
+0:WAIT:^ui: dev press button=power-long$
+0:WAIT:^ui: light set on=1
+# Turned right edge up: the orientation picker, then Sync by name, settled
+# and sent, 800 x 480.
+200:TAP:320,342
+0:WAIT:^ui: popup open kind=orientation
+0:WAIT:^ui: shown .*overlay=popup
+200:TAP:320,402
+0:WAIT:^ui: orientation=right_edge_up why=preferences
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+0:SERIAL:dev open Sync
+0:WAIT:^ui: open app=Sync$
+0:SERIAL:dev settle 5000
+0:WAIT:^ui: dev settled
+0:SHOT:dev-sync-turned.png
+0:SERIAL:dev shot
+0:WAIT:^ui: dev shot begin id=2 w=800 h=480 bits=[12] orientation=right_edge_up
+0:WAIT:^ui: dev shot end id=2
+# Bar slot 1 turned is at the bottom of the strip at the reader's right.
+0:SERIAL:dev press slot 1
+0:WAIT:^ui: dev tap x=760 y=432 portrait=47,760 ms=80$
+0:WAIT:^ui: menu open
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+# Unplugged: the hold ends.
+0:USB:off
+0:WAIT:^ui: developer_mode sleep_hold off why=battery$
+# The power button's press: the device sleeps.
+0:SERIAL:dev press power
+0:WAIT:^ui: dev press button=power$
+0:WAIT:^ui: sleep cause=button press=short held_ms=80
+0:QUIT

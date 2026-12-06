@@ -129,6 +129,8 @@ bool powerButtonDown() {
   return digitalRead(in.power) == (in.powerActiveHigh ? HIGH : LOW);
 }
 
+bool usbHost() { return HWCDC::isPlugged(); }
+
 bool charging() {
   const int8_t pin = BoardConfig::ACTIVE.batteryChargeStatus;
   if (pin < 0) return false;

@@ -11,7 +11,7 @@
 # store (test_datebook), the device's side of sync
 # with a desktop and the shared format files in sync-tests/ (test_sync), its
 # pairing and sealed sessions (test_sync_secure), where the store's memory goes (test_store_memory, built
-# without the sanitizers since it counts operator new), the power button's and sleep's (test_power), the serial log's drops and timing (test_serial_log) and the storage
+# without the sanitizers since it counts operator new), the power button's and sleep's (test_power), the serial log's drops and timing (test_serial_log), developer mode's commands and screenshot framing (test_dev) and the storage
 # and clock probe's (test_storage_probe). With an out-dir, also
 # writes their screens as portrait PNGs into that folder. Never talks to a
 # device.
@@ -69,7 +69,7 @@ FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_da
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"
 UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
-  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/ui/app_sync.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
+  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/ui/app_sync.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
 
 # Each test binary, one a line: "name: sources". test_store_memory is built
 # without the sanitizers, since it counts operator new.
@@ -93,6 +93,7 @@ UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
     echo "test_store_memory: test/host/test_store_memory.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_power: test/host/test_power.cpp src/power/power.cpp"
     echo "test_serial_log: test/host/test_serial_log.cpp src/log/serial_log.cpp"
+    echo "test_dev: test/host/test_dev.cpp src/dev/dev_command.cpp"
     echo "test_book: test/host/test_book.cpp $BOOK src/storage/card.cpp"
     echo "test_reader_layout: test/host/test_reader_layout.cpp src/ui/reader_layout.cpp src/ui/text.cpp src/ui/fonts.cpp \
       src/ui/gfx.cpp $FONT_DATA $BOOK"
@@ -172,7 +173,7 @@ for family in $FAMILIES; do
 done
 if [ "$RENDERS" -eq 0 ]; then
   for t in test_wifi test_storage test_store test_backups test_sync test_sync_secure test_categories test_datebook test_store_memory test_power \
-           test_serial_log test_book test_reader_layout; do
+           test_serial_log test_dev test_book test_reader_layout; do
     start "$t" "$OUT/$t"
   done
 fi

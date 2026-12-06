@@ -7,7 +7,7 @@
 // Usage: x4sim [--script STEPS | --script-file FILE] [--touch-truth CODE]
 //              [--wait-timeout-ms N] [--max-ms N] [--flash-dir DIR]
 //              [--flash-unreadable] [--sd-card MODE] [--card-dir DIR]
-//              [--battery N|none] [--charging] [--gauge-profile none]
+//              [--battery N|none] [--charging] [--usb] [--gauge-profile none]
 //              [--clock-chip none|unset] [--slept-ms N] [--keep-nvs] [--wifi joins|no-network]
 //              [--mac NAME=HOST:PORT]... [--pair-code NNNNNN]
 //
@@ -22,7 +22,8 @@
 //
 // The power side (sim/power_board.cpp): --battery sets what the gauge
 // reads (87 by default, "none" for no answer), --charging holds the
-// charger's STAT line high from the start, --gauge-profile none makes a
+// charger's STAT line high from the start, --usb puts a computer on the
+// USB cable from the start (power::board::usbHost()), --gauge-profile none makes a
 // gauge that holds no battery profile (the firmware then goes by the
 // cell's voltage), --clock-chip none takes the clock chip off the bus and
 // --clock-chip unset makes it answer without a good time until it is set.
@@ -56,6 +57,7 @@
 //   SERIAL:text      text typed at the serial console, then a newline
 //   BATTERY:n|none   the gauge reads n percent from now on, or stops answering
 //   CHARGING:on|off  the charger's STAT line from now on
+//   USB:on|off       a computer on the USB cable from now on, or not
 //   WAIT:regex       wait until a firmware log line matches (ECMAScript)
 //   SHOT:path        save the glass as a PNG, as the reader holds it
 //   QUIT             exit 0
@@ -144,6 +146,7 @@ bool flashIsUnreadable = false;
 // The power side's options (sim/power_board.cpp).
 int batteryLevel = 87;
 bool chargingNow = false;
+bool usbHostNow = false;
 bool gaugeHasProfile = true;
 ClockChipModel clockChipKind = ClockChipModel::Set;
 uint32_t sleptMsOption = 0;
@@ -187,6 +190,7 @@ const std::string& flashDir() { return flashFolder; }
 bool flashUnreadable() { return flashIsUnreadable; }
 int battery() { return batteryLevel; }
 bool charging() { return chargingNow; }
+bool usbHost() { return usbHostNow; }
 bool gaugeProfile() { return gaugeHasProfile; }
 ClockChipModel clockChip() { return clockChipKind; }
 uint32_t sleptMs() { return sleptMsOption; }
@@ -408,7 +412,7 @@ void InputManager::update() {
 
 namespace {
 
-enum class Action { Tap, Flick, Home, Key, Power, Wait, Shot, Quit, Card, Serial, Battery, Charging };
+enum class Action { Tap, Flick, Home, Key, Power, Wait, Shot, Quit, Card, Serial, Battery, Charging, Usb };
 
 struct Step {
   uint32_t atMs;
@@ -575,6 +579,10 @@ std::vector<Step> parseScript(const std::string& text) {
       st.action = Action::Charging;
       if (arg != "on" && arg != "off") fail(2, "bad CHARGING: " + item);
       st.x = arg == "on" ? 1 : 0;
+    } else if (key == "USB") {
+      st.action = Action::Usb;
+      if (arg != "on" && arg != "off") fail(2, "bad USB: " + item);
+      st.x = arg == "on" ? 1 : 0;
     } else {
       fail(2, "unknown action: " + item);
     }
@@ -695,6 +703,11 @@ void runDueSteps() {
         std::fflush(stdout);
         std::fprintf(stderr, "sim: t=%u charging %d\n", sim::clockMs, st.x);
         break;
+      case Action::Usb:
+        sim::usbHostNow = st.x == 1;
+        std::fflush(stdout);
+        std::fprintf(stderr, "sim: t=%u usb %d\n", sim::clockMs, st.x);
+        break;
       case Action::Quit:
         finishRun("quit");
       case Action::Wait:
@@ -751,6 +764,8 @@ int main(int argc, char** argv) {
       }
     } else if (a == "--charging") {
       sim::chargingNow = true;
+    } else if (a == "--usb") {
+      sim::usbHostNow = true;
     } else if (a == "--gauge-profile") {
       if (next() != "none") fail(2, "--gauge-profile takes only none");
       sim::gaugeHasProfile = false;

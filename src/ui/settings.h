@@ -179,6 +179,10 @@ struct Settings {
   // panel's edges, the interface laid out inside it (chrome.h). Off on
   // every edge by default.
   Border border;
+  // Preferences > General > Developer mode: serial commands may drive the
+  // interface (docs/developer-mode.md). Off by default. Not in a
+  // snapshot's settings.txt, so a restore never turns it on.
+  bool developerMode;
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
@@ -218,6 +222,8 @@ bool hasHome(const ButtonAction buttons[kControlCount], int barSlots);
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 11 adds one byte at the end: developer mode on (1) or off (0).
+// Older records load with it off.
 // Version 10 puts four bytes in place of version 9's last: the black
 // border's width in pixels at the top, bottom, left and right edges (0, 4,
 // 8 or 12). A version 9 record with the border on loads 8 px on every
@@ -265,7 +271,8 @@ constexpr size_t kSettingsBytesV6 = kSettingsBytesV5 + 2;
 constexpr size_t kSettingsBytesV7 = kSettingsBytesV6 + 3;
 constexpr size_t kSettingsBytesV8 = kSettingsBytesV7 + 1;
 constexpr size_t kSettingsBytesV9 = kSettingsBytesV8 + 1;
-constexpr size_t kSettingsBytes = kSettingsBytesV8 + kEdgeCount;
+constexpr size_t kSettingsBytesV10 = kSettingsBytesV8 + kEdgeCount;
+constexpr size_t kSettingsBytes = kSettingsBytesV10 + 1;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.

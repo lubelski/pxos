@@ -380,6 +380,17 @@ class App {
   // default): nothing.
   void setHeapProbe(void (*probe)(const char* when)) { heapProbe_ = probe; }
 
+  // --- Developer mode (app_dev.cpp, docs/developer-mode.md) ---
+  // The serial commands `dev open` and `dev home`. Opens the app whose
+  // launcher label or whole name is `name` (any case: "prefs",
+  // "Preferences"), leaving what is on screen as Home does first; `found`
+  // says whether an app has that name. Logs "ui: dev open app=...". None
+  // when no app has it, while Import or Restore is at work, or asleep.
+  Refresh devOpenApp(const std::string& name, uint32_t nowMs, bool& found);
+  // Back to the launcher as Home does; None when it is there already with
+  // nothing open (where Home would step through its categories).
+  Refresh devHome(uint32_t nowMs);
+
   // --- Sleep (docs/power.md) ---
   // The organizer's clock, in ms since 2000-01-01.
   int64_t clockMs(uint32_t nowMs) const;
@@ -452,6 +463,7 @@ class App {
     FontFamily, FontStyle,
     WifiOn,  // Preferences > Wi-Fi's switch
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
+    DeveloperMode,  // Preferences > General's Developer mode, Off or On
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display };

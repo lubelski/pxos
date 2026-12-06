@@ -579,6 +579,44 @@ void test_timer_wake() {
   CHECK(p.forTimer && p.ms == kLightSleepMs - 10000);
 }
 
+// Developer mode holds auto-sleep off while a computer is on the cable,
+// and says once when the hold starts or ends, and why.
+void test_dev_sleep_hold() {
+  using C = DevSleepHold::Change;
+  const char* why = "x";
+  {
+    DevSleepHold h;
+    CHECK(h.update(false, true, why) == C::None && !h.held());
+    CHECK(h.update(false, true, why) == C::None);
+    // The switch turned on with the cable in.
+    CHECK(h.update(true, true, why) == C::On && h.held() && std::strcmp(why, "switch") == 0);
+    CHECK(h.update(true, true, why) == C::None && h.held() && why[0] == '\0');
+    // Unplugged: back to battery.
+    CHECK(h.update(true, false, why) == C::Off && !h.held() && std::strcmp(why, "battery") == 0);
+    CHECK(h.update(true, false, why) == C::None && !h.held());
+    // Plugged in again.
+    CHECK(h.update(true, true, why) == C::On && std::strcmp(why, "usb") == 0);
+    // The switch turned off.
+    CHECK(h.update(false, true, why) == C::Off && std::strcmp(why, "switch") == 0);
+    // On battery the switch alone holds nothing.
+    CHECK(h.update(false, false, why) == C::None);
+    CHECK(h.update(true, false, why) == C::None && !h.held());
+    // Both at once: the switch is the reason.
+    DevSleepHold k;
+    k.update(false, false, why);
+    CHECK(k.update(true, true, why) == C::On && std::strcmp(why, "switch") == 0);
+  }
+  {
+    // On at the first call: the boot.
+    DevSleepHold h;
+    CHECK(h.update(true, true, why) == C::On && h.held() && std::strcmp(why, "boot") == 0);
+  }
+  {
+    DevSleepHold h;
+    CHECK(h.update(true, false, why) == C::None && !h.held());
+  }
+}
+
 int main() {
   test_timer_wake();
   test_power_button();
@@ -590,6 +628,7 @@ int main() {
   test_slept_for();
   test_sleep_record();
   test_last_lines();
+  test_dev_sleep_hold();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

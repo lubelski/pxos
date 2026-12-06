@@ -118,6 +118,19 @@ new boot (`since`) on `log reset` or when a mode is chosen. The boot line
 prints them before this boot adds to them, so after a reset it says what
 the last boot left.
 
+## Developer mode's commands
+
+With Preferences > General > Developer mode on, `dev ...` commands tap,
+press the buttons, open apps, wait for the screen to settle and send a
+screenshot ([developer-mode.md](developer-mode.md)); `scripts/device.py`
+sends them from the Mac. The screenshot is the one time the log waits on
+the port by design besides `flushLog()`: while its frame goes out the core's
+timeout is set to 100 ms, as `log blocking` sets it, so the computer reading
+paces it, and it goes back after. The frame stops at the first line the
+port still does not take, so a computer that stopped reading costs the
+loop a few seconds at most (the core's 20 tries of 100 ms for each of the
+first two lines). The counters count its lines as any others.
+
 ## Opening the port resets the chip
 
 On this Mac, opening the port from pyserial with `dtr=False` and

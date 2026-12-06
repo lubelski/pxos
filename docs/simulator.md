@@ -121,6 +121,7 @@ starting with `#` is a comment.
 | `SERIAL:text` | `text` and a newline typed at the serial console, as for the store's bench (`SERIAL:bench 100`). This project's addition. |
 | `BATTERY:n` or `BATTERY:none` | The gauge reads n percent from now on, or stops answering. This project's addition. |
 | `CHARGING:on` or `CHARGING:off` | The charger's STAT line from now on. This project's addition. |
+| `USB:on` or `USB:off` | A computer on the USB cable from now on, or not (`--usb` from the start): developer mode holds auto-sleep off while one is ([developer-mode.md](developer-mode.md)). This project's addition. |
 | `WAIT:regex` | Wait until a firmware log line matches (ECMAScript) |
 | `SHOT:path` | Save the panel as a PNG as the reader holds the device: 480x800 upright, 800x480 turned. The simulator takes the orientation from the firmware's last `ui: orientation=...` line, which it logs at boot and on every turn ([orientation.md](orientation.md)) |
 | `QUIT` | Exit 0 |

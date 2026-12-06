@@ -238,6 +238,23 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   command it listens for `--wait` seconds). Its `--port loop://` echoes
   back with no device, and `--from-file LOG --boot-summary` reads a
   simulator log, which is how it is checked off the device.
+- Developer mode ([docs/developer-mode.md](docs/developer-mode.md)):
+  Preferences > General > Developer mode (settings format 11) lets
+  `dev ...` serial commands tap, press, open apps, settle and send a
+  screenshot. They are parsed in `src/dev/dev_command.*` (`test_dev`) and
+  carried out in `devCommand()` in `src/main.cpp`, through the same input
+  queue as touch; `dev open` and `dev home` are `src/ui/app_dev.cpp`.
+  Coordinates are the screen's as held, the screenshot's frame, not the
+  portrait frame `TAP` and `ui: tap` use. The simulator's `SERIAL:` steps
+  take them (`sim/scenarios/ui-developer-mode.txt`). With a computer on
+  the cable (`power::board::usbHost()`; the simulator's `USB:on|off` step
+  or `--usb`) developer mode holds auto-sleep off (`power::DevSleepHold`,
+  `test_power`). On the Mac,
+  `.pio-core/penv/bin/python scripts/device.py [--out DIR] STEP...` or
+  `--steps FILE` drives a device, and `--from-log LOG --out DIR` reads the
+  screenshots out of a simulator log; `--out` must be outside the repo
+  (screenshots carry the owner's records), so checks write to a `mktemp -d`
+  folder. `python3 scripts/test_device.py` tests it offline.
 - `./scripts/flash.sh --backup-dir DIR` updates a device already on the
   organizer's layout: build, check the device's partition table, back up
   the data partition to DIR (refused inside the repository), write

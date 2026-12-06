@@ -19,7 +19,7 @@
 0:WAIT:^ui: popup choose="Thin"
 0:WAIT:^ui: default font font=Thin why=preferences
 0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=6 
-0:WAIT:^ui: settings saved bytes=44 ok=1
+0:WAIT:^ui: settings saved bytes=45 ok=1
 0:SHOT:prefs-text-thin.png
 # Every screen is in Thin, but the launcher's labels stay Compact.
 1700:HOME
@@ -34,7 +34,7 @@
 0:WAIT:^ui: text default changed=1
 0:WAIT:^ui: default font font=Classic why=default
 0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=10 
-0:WAIT:^ui: settings saved bytes=44 ok=1
+0:WAIT:^ui: settings saved bytes=45 ok=1
 0:SHOT:text-default-classic.png
 # The launcher's Options > Display Options…, the second item.
 1700:HOME

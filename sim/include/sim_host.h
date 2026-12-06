@@ -37,6 +37,8 @@ bool keepNvs();
 int battery();
 bool gaugeProfile();
 bool charging();
+// A computer on the USB cable (--usb, USB:on|off), off by default.
+bool usbHost();
 // The clock chip at the start of the run: answering with a good time, not
 // answering, or answering without a good time until it is set.
 enum class ClockChipModel : uint8_t { Set, None, Unset };

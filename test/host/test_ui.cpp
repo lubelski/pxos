@@ -351,7 +351,8 @@ void test_settings_format() {
   setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Down);
   s.buttons[0] = ButtonAction::Nothing;
   CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
-  CHECK(kSettingsBytesV7 == 39 && kSettingsBytesV8 == 40 && kSettingsBytesV9 == 41 && kSettingsBytes == 44);
+  CHECK(kSettingsBytesV7 == 39 && kSettingsBytesV8 == 40 && kSettingsBytesV9 == 41 && kSettingsBytesV10 == 44);
+  CHECK(kSettingsBytes == 45);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -380,7 +381,7 @@ void test_settings_format() {
   CHECK(d.labels == LabelStyle::defaults() && d.labels.spacing == LabelSpacing::Normal);
   s.labels = {LabelSpacing::Wide};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 10);
+  CHECK(bytes[4] == 11);
   CHECK(bytes[kLabelByte] == 2 && bytes[kLabelByte + 1] == 0 && bytes[kLabelByte + 2] == 1 &&
         bytes[kLabelByte + 3] == 0);
   back = d;
@@ -445,15 +446,15 @@ void test_settings_format() {
     f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 10 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 11 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 9);
-    CHECK(fb[kSettingsBytes - 14] == 2 && fb[kSettingsBytes - 13] == 2);
+    CHECK(fb[kSettingsBytes - 15] == 2 && fb[kSettingsBytes - 14] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
     for (const auto& [at, value] :
          {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
-          {kSettingsBytes - 14, 3}, {kSettingsBytes - 13, 3}, {kSettingsBytes - 13, 0}}) {
+          {kSettingsBytes - 15, 3}, {kSettingsBytes - 14, 3}, {kSettingsBytes - 14, 0}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -474,12 +475,12 @@ void test_settings_format() {
     f.buttons[static_cast<int>(Control::BarSlot6)] = A::Light;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 12] == 1 && fb[kSettingsBytes - 11] == 4 && fb[kSettingsBytes - 10] == 0);
+    CHECK(fb[kSettingsBytes - 13] == 1 && fb[kSettingsBytes - 12] == 4 && fb[kSettingsBytes - 11] == 0);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 10);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     for (const auto& [at, value] :
-         {std::pair<size_t, uint8_t>{kSettingsBytes - 12, 2}, {kSettingsBytes - 11, 5}, {kSettingsBytes - 10, 5}}) {
+         {std::pair<size_t, uint8_t>{kSettingsBytes - 13, 2}, {kSettingsBytes - 12, 5}, {kSettingsBytes - 11, 5}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -522,12 +523,12 @@ void test_settings_format() {
     f.fontFamily = FontFamily::Thin;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 9] == 1);
+    CHECK(fb[kSettingsBytes - 10] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 9] = kFontFamilyCount;
+    bad[kSettingsBytes - 10] = kFontFamilyCount;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -543,14 +544,14 @@ void test_settings_format() {
     Settings want = f;
     want.fontFamily = FontFamily::Classic;
     CHECK(back == want);
-    // A version 7 record of 44 bytes, or a version 10 one of 39, is refused.
+    // A version 7 record of 45 bytes, or a version 11 one of 39, is refused.
     uint8_t v7long[kSettingsBytes];
     std::memcpy(v7long, fb, sizeof(v7long));
     v7long[4] = 7;
     const uint32_t c2 = crc32(v7long, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) v7long[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
     CHECK(!decodeSettings(v7long, sizeof(v7long), back));
-    v7[4] = 10;
+    v7[4] = 11;
     const uint32_t c3 = crc32(v7, kSettingsBytesV7 - 4);
     for (int b = 0; b < 4; ++b) v7[kSettingsBytesV7 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
     CHECK(!decodeSettings(v7, sizeof(v7), back));
@@ -565,7 +566,7 @@ void test_settings_format() {
     bl.fontFamily = FontFamily::Block;
     uint8_t bb[kSettingsBytes];
     encodeSettings(bl, bb);
-    CHECK(bb[kSettingsBytes - 9] == 3);
+    CHECK(bb[kSettingsBytes - 10] == 3);
     back = d;
     CHECK(decodeSettings(bb, sizeof(bb), back) && back == bl);
     for (uint8_t k = 0; k < 3; ++k) {
@@ -573,12 +574,13 @@ void test_settings_format() {
       was.fontFamily = static_cast<FontFamily>(k);
       uint8_t wb[kSettingsBytes];
       encodeSettings(was, wb);
-      CHECK(wb[kSettingsBytes - 9] == k);
+      CHECK(wb[kSettingsBytes - 10] == k);
       back = d;
       CHECK(decodeSettings(wb, sizeof(wb), back) && back == was);
     }
   }
-  // The black border (Preferences > Display): the last four bytes, each
+  // The black border (Preferences > Display): the four bytes before
+  // developer mode's, each
   // edge's width in pixels (top, bottom, left, right), off by default; a
   // width not offered is refused.
   {
@@ -587,15 +589,15 @@ void test_settings_format() {
     f.border = {{8, 12, 4, 0}};
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(kSettingsBytes == 44 && fb[4] == 10);
-    CHECK(fb[kSettingsBytes - 8] == 8 && fb[kSettingsBytes - 7] == 12 && fb[kSettingsBytes - 6] == 4 &&
-          fb[kSettingsBytes - 5] == 0);
+    CHECK(kSettingsBytes == 45 && fb[4] == 11);
+    CHECK(fb[kSettingsBytes - 9] == 8 && fb[kSettingsBytes - 8] == 12 && fb[kSettingsBytes - 7] == 4 &&
+          fb[kSettingsBytes - 6] == 0);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.border.width(Edge::Bottom) == 12);
     for (const uint8_t w : {1, 2, 6, 16, 255}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
-      bad[kSettingsBytes - 6] = w;
+      bad[kSettingsBytes - 7] = w;
       const uint32_t cb = crc32(bad, kSettingsBytes - 4);
       for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
       out = d;
@@ -633,18 +635,18 @@ void test_settings_format() {
     Settings want = f;
     want.border = Border::all(0);
     CHECK(back == want);
-    // A version 9 record of 44 bytes, or a version 10 one of 41, is refused.
+    // A version 9 record of 45 bytes, or a version 11 one of 41, is refused.
     uint8_t v9long[kSettingsBytes];
     std::memcpy(v9long, fb, sizeof(v9long));
     v9long[4] = 9;
     const uint32_t c2 = crc32(v9long, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) v9long[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
     CHECK(!decodeSettings(v9long, sizeof(v9long), back));
-    uint8_t v10short[kSettingsBytesV9];
-    std::memcpy(v10short, fb, kSettingsBytesV9 - 4);
-    const uint32_t c3 = crc32(v10short, kSettingsBytesV9 - 4);
-    for (int b = 0; b < 4; ++b) v10short[kSettingsBytesV9 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
-    CHECK(!decodeSettings(v10short, sizeof(v10short), back));
+    uint8_t v11short[kSettingsBytesV9];
+    std::memcpy(v11short, fb, kSettingsBytesV9 - 4);
+    const uint32_t c3 = crc32(v11short, kSettingsBytesV9 - 4);
+    for (int b = 0; b < 4; ++b) v11short[kSettingsBytesV9 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
+    CHECK(!decodeSettings(v11short, sizeof(v11short), back));
     // The settings file carries each edge, and a restore takes them.
     const std::string text = settingsText(f);
     CHECK(text.find("black-border-top: 8 px\nblack-border-bottom: 12 px\nblack-border-left: 4 px\n"
@@ -664,6 +666,56 @@ void test_settings_format() {
       applied = f;
       CHECK(applySettingsText(old.data(), old.size(), applied) && applied.border == Border::all(on ? 8 : 0));
     }
+  }
+  // Developer mode (Preferences > General, docs/developer-mode.md): the
+  // last byte, off by default; a value past 1 is refused. Format 10 (44
+  // bytes) is format 11 without it, and loads with it off. It is not in
+  // the settings file, so a restore leaves it as it was.
+  {
+    CHECK(!d.developerMode);
+    Settings f = s;
+    f.developerMode = true;
+    uint8_t fb[kSettingsBytes];
+    encodeSettings(f, fb);
+    CHECK(fb[4] == 11 && fb[kSettingsBytes - 5] == 1);
+    back = d;
+    CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.developerMode);
+    uint8_t bad[kSettingsBytes];
+    std::memcpy(bad, fb, sizeof(bad));
+    bad[kSettingsBytes - 5] = 2;
+    const uint32_t cb = crc32(bad, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
+    out = d;
+    CHECK(!decodeSettings(bad, sizeof(bad), out) && out == d);
+    uint8_t v10[kSettingsBytesV10];
+    std::memcpy(v10, fb, kSettingsBytesV10 - 4);
+    v10[4] = 10;
+    const uint32_t c = crc32(v10, kSettingsBytesV10 - 4);
+    for (int b = 0; b < 4; ++b) v10[kSettingsBytesV10 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    back = d;
+    back.developerMode = true;
+    CHECK(decodeSettings(v10, sizeof(v10), back));
+    Settings want = f;
+    want.developerMode = false;
+    CHECK(back == want);
+    // A version 10 record of 45 bytes, or a version 11 one of 44, is refused.
+    uint8_t v10long[kSettingsBytes];
+    std::memcpy(v10long, fb, sizeof(v10long));
+    v10long[4] = 10;
+    const uint32_t c2 = crc32(v10long, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) v10long[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
+    CHECK(!decodeSettings(v10long, sizeof(v10long), back));
+    v10[4] = 11;
+    const uint32_t c3 = crc32(v10, kSettingsBytesV10 - 4);
+    for (int b = 0; b < 4; ++b) v10[kSettingsBytesV10 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
+    CHECK(!decodeSettings(v10, sizeof(v10), back));
+    const std::string text = settingsText(f);
+    CHECK(text.find("developer") == std::string::npos);
+    const std::string on = std::string(kSettingsFirstLine) + "\ndeveloper-mode: On\n";
+    Settings applied = d;
+    CHECK(applySettingsText(on.data(), on.size(), applied) && !applied.developerMode);
+    applied = f;
+    CHECK(applySettingsText(text.data(), text.size(), applied) && applied.developerMode);
   }
   // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
   // upright, turning to Right edge up. It knew Full refresh, not Rotation.
@@ -3419,6 +3471,39 @@ void test_sleep() {
     r.tap(320, kPopupItem(prefsY(260), 1, 3, 8));
     CHECK(r.app.settings().autoSleepMinutes == 10);
     renderBoth(r.app, r.t, "prefs-general-10-minutes");
+  }
+  {
+    // Developer mode (docs/developer-mode.md): Off by default, its label on
+    // a line of its own under Battery and its picker under that. On is
+    // saved and logged; choosing it again changes nothing.
+    Rig r;
+    r.tap(kCell(0), kRow(1));
+    r.after();
+    r.panel("General");
+    CHECK(r.at("screen=prefs:general page=1/1 overlay=none"));
+    CHECK(!r.app.settings().developerMode);
+    r.app.takeSettingsChanged();
+    CHECK(r.tap(320, prefsY(510)) == Refresh::Fast);
+    CHECK(logged("ui: popup open kind=developer_mode control=0"));
+    renderBoth(r.app, r.t, "developer-mode-picker");
+    r.tap(320, kPopupItem(prefsY(498), 0, 1, 2));
+    CHECK(r.app.settings().developerMode);
+    CHECK(logged("ui: developer_mode on why=preferences"));
+    CHECK(r.app.takeSettingsChanged());
+    CHECK(r.at("screen=prefs:general page=1/1 overlay=none"));
+    renderBoth(r.app, r.t, "prefs-general-developer-mode-on");
+    logLines.clear();
+    // The picker is as wide as its value: "On" is narrower than "Off".
+    r.tap(250, prefsY(510));
+    CHECK(logged("ui: popup open kind=developer_mode control=0"));
+    r.tap(320, kPopupItem(prefsY(498), 1, 1, 2));
+    CHECK(r.app.settings().developerMode && !r.app.takeSettingsChanged());
+    CHECK(!logged("ui: developer_mode"));
+    // Off again.
+    r.tap(250, prefsY(510));
+    r.tap(320, kPopupItem(prefsY(498), 1, 0, 2));
+    CHECK(!r.app.settings().developerMode && r.app.takeSettingsChanged());
+    CHECK(logged("ui: developer_mode off why=preferences"));
   }
 }
 
