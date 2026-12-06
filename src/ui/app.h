@@ -662,6 +662,17 @@ class App {
   // The app area on the screen before the strip takes its part: the whole
   // area, or inside the black border (chrome::borderedAreaRect()).
   Rect wholeAreaRect() const;
+  // Full screen: the screen drawn over the whole screen inside the black
+  // border, with no title row and no device bar (the Reader's page while
+  // reading, docs/reader.md). The keyboard open puts the bars back. While
+  // fullScreenBars_, the title row and the device bar are drawn over the
+  // screen where they always are, and work as always; the screen under
+  // them does not move.
+  bool fullScreen() const { return !kbOpen_ && readerFullScreen(); }
+  bool barsHidden() const { return fullScreen() && !fullScreenBars_; }
+  // The whole screen inside the border, in the area's coordinates (it
+  // reaches past the area, over the device bar's place).
+  Rect fullScreenRect() const;
   // The keyboard is open below the screen (upright), or as the strip
   // beside it (turned).
   bool kbBelow() const { return kbOpen_ && !turned(orientation()); }
@@ -1243,7 +1254,13 @@ class App {
   const ReaderPages& readerPages() const;
   // The page's text, in the area's coordinates.
   Rect readerTextRect() const;
-  int readerIndicatorTop() const;
+  // The page's place in its chapter, "3 of 12", at the title row's right.
+  std::string readerPageText() const;
+  // Its Full screen preference: on, a book's page has no title row and no
+  // device bar until a tap near the top or bottom shows them over it.
+  bool readerFullScreen() const;
+  // Shows or hides the bars over a full-screen page; Fast when it changed.
+  Refresh readerShowBars(bool shown, const char* why);
   // The previous or next page, across chapters. None at either end.
   Refresh readerTurn(int delta, const char* from);
   // Spine item `spine` from its start.
@@ -1598,6 +1615,8 @@ class App {
   // Waiting for the card: to list the books, and to reopen the book last
   // read when readerReopen_ (at its place readerReopenPlace_).
   bool readerWaiting_ = false, readerReopen_ = false;
+  // Full screen's bars shown over the page (fullScreen()).
+  bool fullScreenBars_ = false;
   uint32_t readerReopenKey_ = 0, readerReopenPlace_ = 0;
   mutable char readerTitle_[64] = "";
 

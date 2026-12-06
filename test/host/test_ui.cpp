@@ -7912,6 +7912,7 @@ int main(int argc, char** argv) {
   test_reader_library_rows();
   test_reader_empty_and_broken();
   test_reader_black_border();
+  test_reader_full_screen();
   test_kerning();
   test_fonts_drafts();
   test_black_border();

@@ -168,9 +168,11 @@ and the book last read reopens.
 
 ## A page
 
-The tab shows the book's title, cut with an ellipsis to fit. Under it the
-page's text, and at the foot, quietly, the page's number in its chapter:
-"3 of 12". The page has no scroll bar.
+A book's page is full screen by default (see [Full screen](#full-screen)).
+When the title row shows, its tab shows the book's title, cut with an
+ellipsis to fit, and its right side the page's number in its chapter,
+"3 of 12", where another app's picker sits (owner's direction, 2026-12-05:
+"I say we move N of M to the top right"). The page has no scroll bar.
 
 The layout (`src/ui/reader_layout.h`):
 
@@ -184,8 +186,9 @@ The layout (`src/ui/reader_layout.h`):
   indent: the plainer of the two, and one that needs no measure of an em.
 - A heading has a whole line above it and half a line below, and goes to
   the next page rather than end one.
-- 16 px margins at each side; the text starts 12 px (at Classic's line)
-  under the title row.
+- Full screen, 16 px margins on all four sides, inside the black border.
+  With Full screen Off, 16 px at each side, and the text 12 px (at
+  Classic's line) under the title row and above the area's foot.
 
 **The place** is kept as the chapter (its spine item) and a byte offset in
 that chapter's text, never a page number. The same chapter, area and font
@@ -195,14 +198,76 @@ the page that holds that offset.
 
 **Turning pages:**
 
-- Up and Down on the device bar (as Memos and the lists page), and the
-  side buttons when they are set to Page up and Page down (the default).
+- Up and Down on the device bar (as Memos and the lists page), when it
+  shows, and the side buttons when they are set to Page up and Page down
+  (the default).
 - A tap on the page: its left third goes back a page, the rest goes on.
   The split favours going on, the common case, and leaves a clear target
-  for going back.
+  for going back. Full screen, the thirds are of the whole screen, and the
+  bands near the top and bottom are not page turns (below).
 - On past a chapter's last page is the next chapter's first; back from a
   chapter's first is the last page of the one before. At the book's first
   and last page a turn does nothing.
+
+## Full screen
+
+The owner, after reading on the device (2026-12-05): "this feels like the
+first app that should be able to do a 'fullscreen mode' when reading. this
+would mean we don't show a menubar or the device bar. a tap right is
+forward, a tap left goes back. a tap near the top or bottom brings the
+device bar and a top bar back overlaying (not shifting down) the text."
+
+- **The page is the whole screen** inside the black border: no title row,
+  no device bar. Upright that is 480 x 800 (the text 448 x 768 at no
+  border), turned 800 x 480. The library and Contents keep their title row
+  and the bar.
+- **A tap near the top or the bottom shows both bars** over the text:
+  near the top is the title row's height (56 px at Classic's line, 48 at
+  Compact's), near the bottom the device bar's thickness, 80 px, as the
+  screen is held. So upright a tap on the bar's place shows the bars; turned,
+  the bar's place at the side is the page's, its left or right part.
+  Elsewhere the left third goes back and the rest on.
+- **The bars are drawn where they always are**, over the text, which does
+  not move or lay out again (design axiom 3): the title row on a white band
+  of its own height, with the book's title and "3 of 12", and the device
+  bar with its slots. Both work as always: the tab opens Book and Options,
+  a slot does its action.
+- **They hide** on a tap on the text (which turns nothing), or on a page
+  turned by a key or the bar's Up or Down. At the book's first or last
+  page, where a turn does nothing, it still hides them. There is no
+  timeout. A Menu control (a side button set to Menu) shows them with its
+  menu. A dialog opened from them (Preferences…, About) leaves them shown.
+  Opening the book, Contents' Done or a row, and the Reader opened again
+  start with them hidden.
+- **The keyboard** opened from the bar's Keyboard slot puts the page back
+  in the title row and bar, laid out above the keyboard, until it closes.
+- **Sleep, the turned screen and the black border** work as on any page:
+  the border is drawn over the page's edges as everywhere, the page laid
+  out inside it; a wake opens the page full screen with the bars hidden.
+- **Preferences…** has **Full screen:** On (the default) or Off. Off, the
+  page has its title row and device bar as before, the page's number in the
+  title row. Its line in a snapshot's settings.txt is
+  `reader-full-screen: On`. It is the Reader's app preferences' second
+  value, added at the end, so a record saved before it loads with it On.
+- **Refresh:** showing or hiding the bars is one fast refresh, as a page
+  turn is: about 0.6 s on the device, no flash. The panel's fast waveform
+  drives only the pixels that change, so in effect it repaints the two
+  bars' places. It is not counted as a close, so it does not bring the
+  every-fifth full refresh nearer. Whether the black bar leaves a ghost
+  over the text after it hides is to be seen on the device; the Full
+  refresh action clears it.
+- **Logs:** `ui: reader bars=shown why=tap` (or `why=menu`),
+  `ui: reader bars=hidden why=tap` (or `why=key` with a page turn), and
+  the description `ui: shown screen=reader:page page=3/12 overlay=none
+  bars=hidden`.
+
+The App's side is small and general: `App::fullScreen()` (the Reader's
+page while reading, with the keyboard closed), `fullScreenRect()` (the
+whole screen inside the border, `chrome::borderedScreenRect()`, in the
+area's coordinates), and `fullScreenBars_`. `drawScreen()` clips the screen
+to that rect and skips the title row and the bar while they are hidden;
+`tapAny()` passes the bar's slots by and `tapScreen()` gives the whole
+screen to the Reader.
 
 ## Contents
 
@@ -218,8 +283,13 @@ page as it was. Up and Down page through a long list.
 - In the library: Options only.
 - **Preferences…** opens the Reader's own dialog, as Memos' does: Font,
   System by default (the default font, Preferences > Text), or any font of
-  the collection. Its line in a snapshot's settings.txt is `reader-font:`.
-  The library, the page and Contents all draw in it.
+  the collection, and Full screen, On by default
+  ([Full screen](#full-screen)). Their lines in a snapshot's settings.txt
+  are `reader-font:` and `reader-full-screen:`. The library, the page and
+  Contents all draw in its Font. An app's Preferences dialog moves its
+  column of labels right as far as its widest label needs ("Full screen:",
+  and Tasks' "Categories:", which went under the dialog's left edge
+  before), 16 px (scaled) clear of the dialog's left.
 
 ## Where it is left (as-reader)
 
@@ -249,7 +319,8 @@ app=reader ... why=home`.
 
 ## Refresh
 
-A page turn is one fast refresh, as any change on screen is; leaving the
+A page turn is one fast refresh, as any change on screen is, and so is
+showing or hiding full screen's bars; leaving the
 Reader is a full one, and every fifth menu or dialog closed is full, as
 everywhere ([launcher.md](launcher.md)). There is no full refresh after a
 number of page turns: the Full refresh action (Preferences > Buttons) clears
@@ -288,4 +359,7 @@ builds. Not yet seen on the device: how long a library of many books takes
 to list (each book's directory, container and package are read once a
 session), a chapter's load and layout time, PSRAM use at a large chapter,
 ghosting over many fast page turns, and books from the wild beyond the
-ones built in the tests.
+ones built in the tests. Full screen: whether the bands near the top and
+bottom are easy to hit and hard to hit by mistake, whether the bezel
+hides the text's outer pixels at 16 px margins without a border, and the
+ghost the device bar leaves when it hides.
