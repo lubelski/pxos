@@ -1,6 +1,7 @@
 #include "settings.h"
 
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
 #include <string_view>
 
@@ -9,7 +10,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 9;
+constexpr uint8_t kFormatVersion = 10;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -206,7 +207,7 @@ Settings Settings::defaults() {
   s.lightBrightness = kDefaultLightStep;
   s.lightWarmth = kDefaultLightStep;
   s.fontFamily = FontFamily::Classic;
-  s.blackBorder = false;
+  s.border = Border::all(0);
   return s;
 }
 
@@ -217,7 +218,7 @@ bool Settings::operator==(const Settings& o) const {
   return labels == o.labels && showLowercase == o.showLowercase && barSlots == o.barSlots &&
          keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned &&
          lightOn == o.lightOn && lightBrightness == o.lightBrightness && lightWarmth == o.lightWarmth &&
-         fontFamily == o.fontFamily && blackBorder == o.blackBorder;
+         fontFamily == o.fontFamily && border == o.border;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -242,7 +243,7 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = s.lightBrightness;
   out[i++] = s.lightWarmth;
   out[i++] = static_cast<uint8_t>(s.fontFamily);
-  out[i++] = s.blackBorder ? 1 : 0;
+  for (int e = 0; e < kEdgeCount; ++e) out[i++] = s.border.px[e];
   const uint32_t crc = crc32(out, i);
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
@@ -275,8 +276,9 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const bool v2 = version == 2 && len == kSettingsBytesV2;
   const bool v3 = version == 3 && len == kSettingsBytesV3;
   const bool v4 = version == 4 && len == kSettingsBytesV4;
-  const bool v9 = version == kFormatVersion && len == kSettingsBytes;
-  const bool v8 = (version == 8 && len == kSettingsBytesV8) || v9;  // v9 is v8 and one byte
+  const bool v10 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v9 = version == 9 && len == kSettingsBytesV9;
+  const bool v8 = (version == 8 && len == kSettingsBytesV8) || v9 || v10;  // v9 is v8 and one byte, v10 four
   const bool v7 = (version == 7 && len == kSettingsBytesV7) || v8;  // v8 is v7 and one byte
   const bool v6 = (version == 6 && len == kSettingsBytesV6) || v7;  // v7 is v6 and three bytes
   const bool v5 = (version == 5 && len == kSettingsBytesV5) || v6;  // v6 is v5 and two bytes
@@ -357,8 +359,15 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     s.fontFamily = static_cast<FontFamily>(in[i++]);
   }
   if (v9) {
+    // The single switch: on was an 8 px frame on every edge.
     if (in[i] > 1) return false;
-    s.blackBorder = in[i++] == 1;
+    s.border = Border::all(in[i++] == 1 ? 8 : 0);
+  }
+  if (v10) {
+    for (int e = 0; e < kEdgeCount; ++e) {
+      if (borderChoice(in[i]) < 0) return false;
+      s.border.px[e] = in[i++];
+    }
   }
   // v0.2 let Home be dropped. Home now stays on at least one control the
   // device shows.
@@ -385,6 +394,14 @@ constexpr const char* kOldDefaultFontKey = "system-font";
 // The Compact family's earlier names, Medium and then Mini (both 2026-12-01),
 // still read from settings.txt.
 constexpr const char* kOldCompactNames[] = {"Medium", "Mini"};
+// The black border's width at each edge, by Edge.
+constexpr const char* kBorderKeys[kEdgeCount] = {"black-border-top", "black-border-bottom", "black-border-left",
+                                                 "black-border-right"};
+int borderKey(std::string_view key) {
+  for (int e = 0; e < kEdgeCount; ++e)
+    if (key == kBorderKeys[e]) return e;
+  return -1;
+}
 
 }  // namespace
 
@@ -413,7 +430,8 @@ std::string settingsText(const Settings& s) {
   line("light", s.lightOn ? "On" : "Off");
   line("light-brightness", lightBrightnessName(s.lightBrightness));
   line("light-warmth", lightWarmthName(s.lightWarmth));
-  line("black-border", s.blackBorder ? "On" : "Off");
+  for (int e = 0; e < kEdgeCount; ++e)
+    line(kBorderKeys[e], kBorderWidthNames[std::max(0, borderChoice(s.border.px[e]))]);
   return out;
 }
 
@@ -455,7 +473,11 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
     } else if (key == "lowercase-letters") {
       if (value == "On" || value == "Off") out.showLowercase = value == "On";
     } else if (key == "black-border") {
-      if (value == "On" || value == "Off") out.blackBorder = value == "On";
+      // The single switch, before each edge had its own width.
+      if (value == "On" || value == "Off") out.border = Border::all(value == "On" ? 8 : 0);
+    } else if (const int e = borderKey(key); e >= 0) {
+      for (int k = 0; k < kBorderChoiceCount; ++k)
+        if (value == kBorderWidthNames[k]) out.border.px[e] = kBorderWidths[k];
     } else if (key == "light") {
       if (value == "On" || value == "Off") out.lightOn = value == "On";
     } else if (key == "light-brightness" || key == "light-warmth") {

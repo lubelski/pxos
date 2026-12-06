@@ -4358,3 +4358,41 @@ periodic full refresh was added. To judge on the device.
 **Checked:** the host tests (`test_book`, `test_reader_layout`, the Reader's
 part of `test_ui` in all four fonts) and the simulator's `ui-reader` and
 `ui-reader-restart`. Not on the device.
+
+## 2026-12-05: The black border's width at each edge
+
+After using the 8 px border on the device the owner found the top right
+at 8 px and the sides wanting about 4: the bezel covers a different amount
+at each edge. Preferences > Display now has a width for each of the four
+edges, Off, 4, 8 or 12 px ([display.md](display.md),
+[layout.md](layout.md#the-black-border)).
+
+**Decision: the edges are the device's, not the screen's as held.** The
+bezel is physical, so turned each edge keeps its width and the inset
+follows it (`chrome::heldBorder()`). The rows are named as the device is
+held upright.
+
+**Decision: settings format 10 stores each edge's width in pixels,** four
+bytes in place of format 9's switch. A format 9 record with the switch on
+loads as 8 px on every edge, so a device shows what it showed; off loads
+off. `black-border: On` in an older snapshot restores the same way.
+
+**Decision: the keyboard and the strip keep their place on the screen,**
+rather than being centered in the area, which with uneven sides would
+move them (design axiom 3). Upright dialogs stay centered across the area,
+which with uneven sides keeps the gap to the border even and, with the
+sides adding to 16 px or less, keeps them whole.
+
+**Decision: "Black border:" on its own line, the rows Top, Bottom, Left
+and Right.** "Bottom border:" in Block's Bold, 258 px, would not end at any
+panel's label column.
+
+**Found, not changed:** at 12 px on both sides, upright dialogs (464 px)
+lose their outer 4 px to the border, Timer and, in Compact, a Preferences
+panel's Done button a 1 px column; at 12 px on both of the turned area's
+long sides, an app's Preferences dialog loses its foot's last 2 px; turned
+at 12 px on the bar's edge, the open keyboard icon's tip loses 3 px.
+
+**Checked:** the host tests in all four fonts, the simulator's cases, the
+firmware build, and renders against main (with every edge Off and with
+8 px on every edge, only the Display panel changes). Not on the device.

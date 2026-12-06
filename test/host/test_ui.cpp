@@ -351,7 +351,7 @@ void test_settings_format() {
   setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Down);
   s.buttons[0] = ButtonAction::Nothing;
   CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
-  CHECK(kSettingsBytesV7 == 39 && kSettingsBytesV8 == 40 && kSettingsBytes == 41);
+  CHECK(kSettingsBytesV7 == 39 && kSettingsBytesV8 == 40 && kSettingsBytesV9 == 41 && kSettingsBytes == 44);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -380,7 +380,7 @@ void test_settings_format() {
   CHECK(d.labels == LabelStyle::defaults() && d.labels.spacing == LabelSpacing::Normal);
   s.labels = {LabelSpacing::Wide};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 9);
+  CHECK(bytes[4] == 10);
   CHECK(bytes[kLabelByte] == 2 && bytes[kLabelByte + 1] == 0 && bytes[kLabelByte + 2] == 1 &&
         bytes[kLabelByte + 3] == 0);
   back = d;
@@ -445,15 +445,15 @@ void test_settings_format() {
     f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 9 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 10 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 9);
-    CHECK(fb[kSettingsBytes - 11] == 2 && fb[kSettingsBytes - 10] == 2);
+    CHECK(fb[kSettingsBytes - 14] == 2 && fb[kSettingsBytes - 13] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
     for (const auto& [at, value] :
          {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
-          {kSettingsBytes - 11, 3}, {kSettingsBytes - 10, 3}, {kSettingsBytes - 10, 0}}) {
+          {kSettingsBytes - 14, 3}, {kSettingsBytes - 13, 3}, {kSettingsBytes - 13, 0}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -474,12 +474,12 @@ void test_settings_format() {
     f.buttons[static_cast<int>(Control::BarSlot6)] = A::Light;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 9] == 1 && fb[kSettingsBytes - 8] == 4 && fb[kSettingsBytes - 7] == 0);
+    CHECK(fb[kSettingsBytes - 12] == 1 && fb[kSettingsBytes - 11] == 4 && fb[kSettingsBytes - 10] == 0);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 10);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     for (const auto& [at, value] :
-         {std::pair<size_t, uint8_t>{kSettingsBytes - 9, 2}, {kSettingsBytes - 8, 5}, {kSettingsBytes - 7, 5}}) {
+         {std::pair<size_t, uint8_t>{kSettingsBytes - 12, 2}, {kSettingsBytes - 11, 5}, {kSettingsBytes - 10, 5}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -513,7 +513,7 @@ void test_settings_format() {
     CHECK(applySettingsText(text.data(), text.size(), applied));
     CHECK(applied.lightOn && applied.lightBrightness == 4 && applied.lightWarmth == 0);
   }
-  // The system font: the byte before the border's, Classic by default. A family past
+  // The system font: the byte before the border's four, Classic by default. A family past
   // the last is rejected. Format 7 (39 bytes) is format 8 without it, and
   // loads Classic, the only font it knew.
   {
@@ -522,12 +522,12 @@ void test_settings_format() {
     f.fontFamily = FontFamily::Thin;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 6] == 1);
+    CHECK(fb[kSettingsBytes - 9] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 6] = kFontFamilyCount;
+    bad[kSettingsBytes - 9] = kFontFamilyCount;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -543,14 +543,14 @@ void test_settings_format() {
     Settings want = f;
     want.fontFamily = FontFamily::Classic;
     CHECK(back == want);
-    // A version 7 record of 41 bytes, or a version 9 one of 39, is refused.
+    // A version 7 record of 44 bytes, or a version 10 one of 39, is refused.
     uint8_t v7long[kSettingsBytes];
     std::memcpy(v7long, fb, sizeof(v7long));
     v7long[4] = 7;
     const uint32_t c2 = crc32(v7long, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) v7long[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
     CHECK(!decodeSettings(v7long, sizeof(v7long), back));
-    v7[4] = 9;
+    v7[4] = 10;
     const uint32_t c3 = crc32(v7, kSettingsBytesV7 - 4);
     for (int b = 0; b < 4; ++b) v7[kSettingsBytesV7 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
     CHECK(!decodeSettings(v7, sizeof(v7), back));
@@ -565,7 +565,7 @@ void test_settings_format() {
     bl.fontFamily = FontFamily::Block;
     uint8_t bb[kSettingsBytes];
     encodeSettings(bl, bb);
-    CHECK(bb[kSettingsBytes - 6] == 3);
+    CHECK(bb[kSettingsBytes - 9] == 3);
     back = d;
     CHECK(decodeSettings(bb, sizeof(bb), back) && back == bl);
     for (uint8_t k = 0; k < 3; ++k) {
@@ -573,54 +573,97 @@ void test_settings_format() {
       was.fontFamily = static_cast<FontFamily>(k);
       uint8_t wb[kSettingsBytes];
       encodeSettings(was, wb);
-      CHECK(wb[kSettingsBytes - 6] == k);
+      CHECK(wb[kSettingsBytes - 9] == k);
       back = d;
       CHECK(decodeSettings(wb, sizeof(wb), back) && back == was);
     }
   }
-  // The black border (Preferences > Display): the last byte, off by
-  // default; a value past 1 is refused. Format 8 (40 bytes) is format 9
-  // without it, and loads with it off.
+  // The black border (Preferences > Display): the last four bytes, each
+  // edge's width in pixels (top, bottom, left, right), off by default; a
+  // width not offered is refused.
   {
-    CHECK(!d.blackBorder);
+    CHECK(d.border == Border::all(0) && !d.border.any());
     Settings f = s;
-    f.blackBorder = true;
+    f.border = {{8, 12, 4, 0}};
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 9 && fb[kSettingsBytes - 5] == 1);
+    CHECK(kSettingsBytes == 44 && fb[4] == 10);
+    CHECK(fb[kSettingsBytes - 8] == 8 && fb[kSettingsBytes - 7] == 12 && fb[kSettingsBytes - 6] == 4 &&
+          fb[kSettingsBytes - 5] == 0);
     back = d;
-    CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.blackBorder);
-    uint8_t bad[kSettingsBytes];
-    std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 5] = 2;
-    const uint32_t cb = crc32(bad, kSettingsBytes - 4);
-    for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
-    out = d;
-    CHECK(!decodeSettings(bad, sizeof(bad), out) && out == d);
+    CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.border.width(Edge::Bottom) == 12);
+    for (const uint8_t w : {1, 2, 6, 16, 255}) {
+      uint8_t bad[kSettingsBytes];
+      std::memcpy(bad, fb, sizeof(bad));
+      bad[kSettingsBytes - 6] = w;
+      const uint32_t cb = crc32(bad, kSettingsBytes - 4);
+      for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
+      out = d;
+      CHECK(!decodeSettings(bad, sizeof(bad), out) && out == d);
+    }
+    // Format 9 (41 bytes) had one switch in the last byte: on was an 8 px
+    // frame on every edge, so it loads as 8 px on every edge, and off as
+    // off. A value past 1 is refused, as format 9 refused it.
+    for (const uint8_t on : {0, 1, 2}) {
+      uint8_t v9[kSettingsBytesV9];
+      std::memcpy(v9, fb, kSettingsBytesV9 - 5);
+      v9[4] = 9;
+      v9[kSettingsBytesV9 - 5] = on;
+      const uint32_t c = crc32(v9, kSettingsBytesV9 - 4);
+      for (int b = 0; b < 4; ++b) v9[kSettingsBytesV9 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+      back = d;
+      back.border = {{4, 4, 4, 4}};
+      Settings want = f;
+      want.border = Border::all(on == 1 ? 8 : 0);
+      if (on > 1) {
+        CHECK(!decodeSettings(v9, sizeof(v9), back));
+      } else {
+        CHECK(decodeSettings(v9, sizeof(v9), back) && back == want);
+      }
+    }
+    // Format 8 (40 bytes) is format 9 without the switch: off.
     uint8_t v8[kSettingsBytesV8];
     std::memcpy(v8, fb, kSettingsBytesV8 - 4);
     v8[4] = 8;
     const uint32_t c = crc32(v8, kSettingsBytesV8 - 4);
     for (int b = 0; b < 4; ++b) v8[kSettingsBytesV8 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
     back = d;
-    back.blackBorder = true;
+    back.border = Border::all(8);
     CHECK(decodeSettings(v8, sizeof(v8), back));
     Settings want = f;
-    want.blackBorder = false;
+    want.border = Border::all(0);
     CHECK(back == want);
-    // A version 8 record of 41 bytes is refused.
-    uint8_t v8long[kSettingsBytes];
-    std::memcpy(v8long, fb, sizeof(v8long));
-    v8long[4] = 8;
-    const uint32_t c2 = crc32(v8long, kSettingsBytes - 4);
-    for (int b = 0; b < 4; ++b) v8long[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
-    CHECK(!decodeSettings(v8long, sizeof(v8long), back));
-    // The settings file carries it, and a restore takes it.
+    // A version 9 record of 44 bytes, or a version 10 one of 41, is refused.
+    uint8_t v9long[kSettingsBytes];
+    std::memcpy(v9long, fb, sizeof(v9long));
+    v9long[4] = 9;
+    const uint32_t c2 = crc32(v9long, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) v9long[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
+    CHECK(!decodeSettings(v9long, sizeof(v9long), back));
+    uint8_t v10short[kSettingsBytesV9];
+    std::memcpy(v10short, fb, kSettingsBytesV9 - 4);
+    const uint32_t c3 = crc32(v10short, kSettingsBytesV9 - 4);
+    for (int b = 0; b < 4; ++b) v10short[kSettingsBytesV9 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
+    CHECK(!decodeSettings(v10short, sizeof(v10short), back));
+    // The settings file carries each edge, and a restore takes them.
     const std::string text = settingsText(f);
-    CHECK(text.find("black-border: On\n") != std::string::npos);
-    CHECK(settingsText(d).find("black-border: Off\n") != std::string::npos);
+    CHECK(text.find("black-border-top: 8 px\nblack-border-bottom: 12 px\nblack-border-left: 4 px\n"
+                    "black-border-right: Off\n") != std::string::npos);
+    CHECK(text.find("black-border:") == std::string::npos);
+    CHECK(settingsText(d).find("black-border-top: Off\n") != std::string::npos);
     Settings applied = d;
-    CHECK(applySettingsText(text.data(), text.size(), applied) && applied.blackBorder);
+    CHECK(applySettingsText(text.data(), text.size(), applied) && applied.border == f.border);
+    // A width not offered leaves that edge as it was.
+    const std::string odd = std::string(kSettingsFirstLine) + "\nblack-border-left: 6 px\nblack-border-top: 12 px\n";
+    applied = f;
+    CHECK(applySettingsText(odd.data(), odd.size(), applied) && (applied.border == Border{{12, 12, 4, 0}}));
+    // A snapshot from before the edges had their own widths: On is 8 px on
+    // every edge, Off is off.
+    for (const bool on : {true, false}) {
+      const std::string old = std::string(kSettingsFirstLine) + "\nblack-border: " + (on ? "On" : "Off") + "\n";
+      applied = f;
+      CHECK(applySettingsText(old.data(), old.size(), applied) && applied.border == Border::all(on ? 8 : 0));
+    }
   }
   // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
   // upright, turning to Right edge up. It knew Full refresh, not Rotation.

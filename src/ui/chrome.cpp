@@ -99,12 +99,12 @@ void titleValue(Surface& s, const char* value, Size area, const TitleRow& row) {
   s.text(f, area.w - kPickerInset - Surface::textWidth(f, value), row.textTop, value, kBlack);
 }
 
-void blackBorder(Surface& s) {
+void blackBorder(Surface& s, const Insets& in) {
   const int w = s.width(), h = s.height();
-  s.fill({0, 0, w, kBorderW}, kBlack);
-  s.fill({0, h - kBorderW, w, kBorderW}, kBlack);
-  s.fill({0, 0, kBorderW, h}, kBlack);
-  s.fill({w - kBorderW, 0, kBorderW, h}, kBlack);
+  if (in.top) s.fill({0, 0, w, in.top}, kBlack);
+  if (in.bottom) s.fill({0, h - in.bottom, w, in.bottom}, kBlack);
+  if (in.left) s.fill({0, 0, in.left, h}, kBlack);
+  if (in.right) s.fill({w - in.right, 0, in.right, h}, kBlack);
 }
 
 Rect deviceBarSlot(int i, int count, Orientation o) {
