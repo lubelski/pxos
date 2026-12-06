@@ -33,7 +33,6 @@ constexpr AppPref kDatebookStateList[] = {{"view", nullptr, nullptr, 0, 0},
                                           {"note", nullptr, nullptr, 0, 0}};
 
 constexpr const char* kViewLogNames[3] = {"day", "week", "month"};
-constexpr const char* kViewLabels[3] = {"Day", "Week", "Month"};
 constexpr const char* kWeekLetters[7] = {"M", "T", "W", "T", "F", "S", "S"};
 constexpr const char* kWeekNames[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
 
@@ -44,9 +43,12 @@ constexpr const char* kWeekNames[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
 constexpr int kDayRowH = 44;
 constexpr int kBarW = 5, kBarStep = 8, kBarRoom = 21;
 constexpr int kNoteW = 18, kNoteH = 22;
-// The strip of the week's days beside the title tab: 44 px each, the touch
-// floor, in every font.
-constexpr int kStripCellW = 44;
+// The arrows at the title row's right end, previous and next, 44 px each,
+// the touch floor, in every font.
+constexpr int kArrowW = 44;
+// The views' picture buttons at the foot: as tall as a button, square, and
+// each picture 27 px in whole pixels, its lines 3 px as the device bar's.
+constexpr int kPictureSize = 27;
 // The scroll bar's column at the right.
 constexpr int kScrollRoom = 28;
 
@@ -206,29 +208,42 @@ Refresh App::datebookShow(DateView v, int32_t day, const char* why) {
   dbView_ = v;
   dbDay_ = day;
   dbPage_ = 0;
+  weekShown_ = 0;
   log("ui: datebook show view=%s day=%s why=%s", kViewLogNames[static_cast<int>(v)], eventDayText(day).c_str(), why);
   return Refresh::Fast;
 }
 
 Refresh App::datebookPage(int delta, const char* from) {
   if (!commitEventEdit("page")) return openAlert("Event", "Not saved", "The event store is full or not available.");
+  weekShown_ = 0;
+  if (dbView_ == DateView::Day) {
+    const int pages = dayPageCount();
+    // A busy day's pages first; past its last, the next day; before its
+    // first, the previous day's last (design page "Datebook", row 3a).
+    if ((delta > 0 && dbPage_ + 1 < pages) || (delta < 0 && dbPage_ > 0)) {
+      dbPage_ += delta;
+      log("ui: datebook page view=day day=%s page=%d/%d from=%s", eventDayText(dbDay_).c_str(), dbPage_ + 1, pages,
+          from);
+      return Refresh::Fast;
+    }
+  }
+  return datebookStep(delta, from);
+}
+
+Refresh App::datebookStep(int delta, const char* from) {
+  if (!commitEventEdit("page")) return openAlert("Event", "Not saved", "The event store is full or not available.");
+  weekShown_ = 0;
   const int32_t before = dbDay_;
   switch (dbView_) {
     case DateView::Day: {
-      const int pages = dayPageCount();
-      if (delta > 0 && dbPage_ + 1 < pages) {
-        ++dbPage_;
-      } else if (delta < 0 && dbPage_ > 0) {
-        --dbPage_;
-      } else {
-        // Past a day's last page, the next day; before its first, the
-        // previous day's last (design page "Datebook", row 3a).
-        const int32_t next = clampDay(dbDay_ + delta);
-        if (next == dbDay_) return Refresh::None;
-        dbDay_ = next;
-        dbPage_ = 0;
-        if (delta < 0) dbPage_ = dayPageCount() - 1;
-      }
+      const int32_t next = clampDay(dbDay_ + delta);
+      if (next == dbDay_) return Refresh::None;
+      // The day before opens on its last page when Up turned back to it;
+      // the arrows always open a day on its first.
+      const bool upToLast = delta < 0 && std::strcmp(from, "key") == 0;
+      dbDay_ = next;
+      dbPage_ = 0;
+      if (upToLast) dbPage_ = dayPageCount() - 1;
       break;
     }
     case DateView::Week:
@@ -245,7 +260,7 @@ Refresh App::datebookPage(int delta, const char* from) {
       break;
     }
   }
-  if (dbView_ != DateView::Day && dbDay_ == before) return Refresh::None;
+  if (dbDay_ == before) return Refresh::None;
   log("ui: datebook page view=%s day=%s page=%d/%d from=%s", kViewLogNames[static_cast<int>(dbView_)],
       eventDayText(dbDay_).c_str(), currentPage() + 1, pageCount(), from);
   return Refresh::Fast;
@@ -403,59 +418,124 @@ int App::dayPageOfEvent(uint32_t id) const {
 
 // --- Places on screen ----------------------------------------------------------------
 
-Rect App::stripCell(int i) const {
+Rect App::datebookArrow(int i) const {
   const LineLayout l = layout();
-  return {area().w - 7 * kStripCellW + i * kStripCellW, 0, kStripCellW, l.titleBandH()};
+  return {area().w - (2 - i) * kArrowW, 0, kArrowW, l.titleBandH()};
 }
 
 Rect App::datebookNewButton() const {
-  // Turned, as narrow as its label allows, so New and the views fit the
-  // spread's left page (row 5).
-  static constexpr int kW[1] = {104}, kSpreadW[1] = {72};
+  static constexpr int kW[1] = {104};
   static constexpr const char* kLabels[1] = {"New"};
-  return lowerLeftRow(0, area().w >= 640 ? kSpreadW : kW, kLabels);
+  return lowerLeftRow(0, kW, kLabels);
 }
 
-// Day, Week and Month as push buttons side by side, their borders shared
-// (design page "Datebook", row 3c), from Classic's x 158.
+// The views as picture buttons in a row after New, their borders shared,
+// each square and as tall as a button (never under the touch floor). At
+// Classic's line six fit across an upright screen, at Compact's eight.
 Rect App::datebookViewButton(int v) const {
-  static constexpr int kW[3] = {86, 100, 114};
   const LineLayout l = layout();
   const int h = kbBelow() ? l.buttonKeyboardH() : l.buttonH();
-  // Turned, the foot is the left page's (row 5): the buttons close up to
-  // New and fit their labels.
-  const bool spread = area().w >= 640;
-  int x = spread ? datebookNewButton().right() + l.px(12) : l.px(158);
-  for (int i = 0; i < 3; ++i) {
-    const int labelW = Surface::textWidth(fonts::kStandard, kViewLabels[i]);
-    const int w = spread ? labelW + 2 * l.px(10) : l.buttonW(kW[i], labelW);
-    if (i == v) return {x, buttonsTop(), w, h};
-    x += w - 2;
-  }
-  return {};
+  const int x = datebookNewButton().right() + l.buttonGap();
+  return {x + v * (h - 2), buttonsTop(), h, h};
 }
 
-Rect App::weekBand(int i) const {
+int App::datebookViewButtonsRoom() const {
   const LineLayout l = layout();
-  const int top = l.titleH() + l.px(4);
-  if (area().w >= 640) {
-    // Turned: a two-page spread, Monday to Wednesday on the left over New
-    // and the views, Thursday to Sunday on the right (row 5).
-    // The left page holds the foot: at least half, and wider when the
-    // foot needs it.
-    const int half = std::max(area().w / 2, datebookViewButton(2).right() + l.px(8));
-    if (i < 3) {
-      const int bottom = buttonsTop() - l.px(8);
-      const int h = (bottom - top) / 3;
-      return {0, top + i * h, half, h};
-    }
-    const int bottom = contentBottom() - l.px(8);
-    const int h = (bottom - top) / 4;
-    return {half, top + (i - 3) * h, area().w - half, h};
+  const int h = kbBelow() ? l.buttonKeyboardH() : l.buttonH();
+  const int x = datebookNewButton().right() + l.buttonGap();
+  return (area().w - l.px(16) - x - 2) / (h - 2);
+}
+
+App::WeekGeom App::weekGeom() const {
+  const LineLayout l = layout();
+  const fonts::Family& fam = fonts::family(datebookFont());
+  WeekGeom g;
+  g.timeRight = Surface::textWidth(smallFont(), "20:00") + l.px(4);
+  g.x0 = g.timeRight + l.px(6);
+  g.colW = (area().w - l.px(8) - g.x0) / 7;
+  g.headTop = l.titleH() + 2;
+  g.headH = std::max(kTouchMin, fam.bold->lineHeight + 8);
+  g.markTop = g.headTop + g.headH + 2;
+  g.ruleY = g.markTop + g.markRows * g.markPitch + 2;
+  g.gridTop = g.ruleY + 6;
+  g.gridBottom = buttonsTop() - l.px(8);
+  // The scale: Day starts to Day ends, earlier or later when an event of
+  // the week is.
+  g.firstHour = kDayStartFirst + static_cast<int>(datebookPref(kDatebookPrefDayStarts));
+  g.lastHour = kDayEndFirst + static_cast<int>(datebookPref(kDatebookPrefDayEnds));
+  const int32_t first = weekStartOf(dbDay_);
+  const std::vector<Event>& all = events_.all();
+  for (const EventOnDay& h : events_.inDays(first, first + 6)) {
+    int from, to;
+    if (!eventSpanOn(all[static_cast<size_t>(h.event)], h.day, from, to)) continue;
+    g.firstHour = std::min(g.firstHour, from / 60);
+    g.lastHour = std::max(g.lastHour, (std::max(to, from + 1) + 59) / 60);
   }
-  const int bottom = buttonsTop() - l.px(4);
-  const int h = (bottom - top) / 7;
-  return {0, top + i * h, area().w, h};
+  g.lastHour = std::min(24, std::max(g.lastHour, g.firstHour + 1));
+  return g;
+}
+
+void App::weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<int>& more) const {
+  out.clear();
+  more.assign(7, 0);
+  const int32_t first = weekStartOf(dbDay_);
+  const std::vector<Event>& all = events_.all();
+  const std::vector<EventOnDay> hits = events_.inDays(first, first + 6);
+  for (int i = 0; i < 7; ++i) {
+    const int32_t day = first + i;
+    const Rect c = g.column(i);
+    std::vector<int> allDay;
+    struct Span {
+      int event, from, to, lane;
+    };
+    std::vector<Span> spans;
+    for (const EventOnDay& h : hits) {
+      if (h.day != day) continue;
+      const Event& e = all[static_cast<size_t>(h.event)];
+      int from, to;
+      if (e.allDay()) {
+        allDay.push_back(h.event);
+      } else if (eventSpanOn(e, day, from, to)) {
+        spans.push_back({h.event, from, std::max(to, from + 1), 0});
+      }
+    }
+    // All day: a mark a row, two rows; with more, the first and "+N".
+    const int rows = static_cast<int>(allDay.size()) <= g.markRows ? static_cast<int>(allDay.size()) : g.markRows - 1;
+    for (int k = 0; k < rows; ++k) {
+      const Event& e = all[static_cast<size_t>(allDay[static_cast<size_t>(k)])];
+      WeekMark m;
+      m.day = i;
+      m.event = allDay[static_cast<size_t>(k)];
+      m.allDay = true;
+      m.startsHere = e.day >= day;
+      m.endsHere = e.endDay <= day;
+      const int x0 = m.startsHere ? c.x + 4 : c.x;
+      const int x1 = m.endsHere ? c.right() - 4 : c.right();
+      m.r = {x0, g.markTop + k * g.markPitch, x1 - x0, g.markH};
+      out.push_back(m);
+    }
+    more[static_cast<size_t>(i)] = static_cast<int>(allDay.size()) - rows;
+    // Timed: a bar from start to end, side by side where events overlap.
+    std::vector<int> laneEnds;
+    for (Span& sp : spans) {
+      size_t lane = 0;
+      while (lane < laneEnds.size() && laneEnds[lane] > sp.from) ++lane;
+      if (lane == laneEnds.size()) laneEnds.push_back(0);
+      laneEnds[lane] = sp.to;
+      sp.lane = static_cast<int>(lane);
+    }
+    const int lanes = std::max<int>(1, static_cast<int>(laneEnds.size()));
+    const int inner = c.w - 12, w = std::max(3, (inner - (lanes - 1) * 2) / lanes);
+    for (const Span& sp : spans) {
+      WeekMark m;
+      m.day = i;
+      m.event = sp.event;
+      const int y0 = g.yOf(std::max(sp.from, g.firstHour * 60)) + 1;
+      const int y1 = g.yOf(std::min(sp.to, g.lastHour * 60)) - 1;
+      m.r = {c.x + 6 + sp.lane * (w + 2), y0, w, std::max(4, y1 - y0)};
+      out.push_back(m);
+    }
+  }
 }
 
 int App::monthTop() const {
@@ -495,6 +575,7 @@ void App::drawDatebookFoot(Surface& s) const {
   for (int v = 0; v < 3; ++v) {
     const Rect r = datebookViewButton(v);
     const bool chosen = static_cast<int>(dbView_) == v;
+    // The view shown is pressed: black, its picture white.
     if (chosen) {
       s.fill(r, kBlack);
     } else {
@@ -503,8 +584,41 @@ void App::drawDatebookFoot(Surface& s) const {
       s.fill({r.x, r.y, 2, r.h}, kBlack);
       s.fill({r.right() - 2, r.y, 2, r.h}, kBlack);
     }
-    s.textCentered(fonts::kStandard, r.x, r.w, r.y + l.buttonTextTop() - (kbBelow() ? (l.buttonH() - l.buttonKeyboardH()) / 2 : 0),
-                   kViewLabels[v], chosen ? kWhite : kBlack);
+    drawViewPicture(s, static_cast<DateView>(v), r.x + (r.w - kPictureSize) / 2, r.y + (r.h - kPictureSize) / 2,
+                    chosen ? kWhite : kBlack);
+  }
+  // Previous and next, at the title row's right end.
+  const Rect a = datebookArrow(0), b = datebookArrow(1);
+  const float cy = a.y + a.h / 2.0f;
+  const float left[] = {a.x + 26.0f, cy - 10, a.x + 16.0f, cy, a.x + 26.0f, cy + 10};
+  const float right[] = {b.x + 18.0f, cy - 10, b.x + 28.0f, cy, b.x + 18.0f, cy + 10};
+  s.polyline(left, 3, 3, kBlack);
+  s.polyline(right, 3, 3, kBlack);
+}
+
+// A view's picture, 27 px square at (x, y), in whole pixels: a page's
+// frame 3 px, and inside it the day's rows (Day), the week's columns
+// (Week) or the month's grid (Month).
+void App::drawViewPicture(Surface& s, DateView v, int x, int y, uint8_t tone) {
+  constexpr int n = kPictureSize, t = 3;
+  s.fill({x, y, n, t}, tone);
+  s.fill({x, y + n - t, n, t}, tone);
+  s.fill({x, y, t, n}, tone);
+  s.fill({x + n - t, y, t, n}, tone);
+  s.fill({x, y + 7, n, 2}, tone);  // the page's head
+  switch (v) {
+    case DateView::Day:
+      for (int k = 0; k < 3; ++k) s.fill({x + 7, y + 12 + k * 4, n - 14, 2}, tone);
+      break;
+    case DateView::Week:
+      for (int k = 0; k < 3; ++k) s.fill({x + 8 + k * 5, y + 9, 2, n - 12}, tone);
+      break;
+    case DateView::Month:
+      for (int k = 0; k < 2; ++k) {
+        s.fill({x + 9 + k * 6, y + 9, 2, n - 12}, tone);
+        s.fill({x + t, y + 14 + k * 5, n - 2 * t, 2}, tone);
+      }
+      break;
   }
 }
 
@@ -513,19 +627,6 @@ void App::drawDayView(Surface& s) const {
   const fonts::Family& fam = fonts::family(datebookFont());
   const Font& text = *fam.standard;
   const DayGeom g = dayGeom();
-  const int32_t now = today();
-  // The week's strip beside the title tab: the day shown black, today
-  // underlined when another day is shown.
-  const int32_t week = weekStartOf(dbDay_);
-  for (int i = 0; i < 7; ++i) {
-    const Rect c = stripCell(i);
-    const bool chosen = week + i == dbDay_;
-    if (chosen) s.fillRoundRect(c.x + 2, c.y + 4, c.w - 4, c.h - 8, Corners::all(2), kBlack);
-    s.textCentered(*fam.bold, c.x, c.w, c.y + (c.h - fam.bold->lineHeight) / 2, kWeekLetters[i],
-                   chosen ? kWhite : kBlack);
-    if (!chosen && week + i == now) s.fill({c.x + 12, c.bottom() - 10, 20, 3}, kBlack);
-  }
-
   const std::vector<DaySlot>& slots = daySlotsShown();
   std::vector<std::pair<int, int>> placed;
   placeDayPage(dbPage_, placed);
@@ -626,51 +727,83 @@ void App::drawWeekView(Surface& s) const {
   const fonts::Family& fam = fonts::family(datebookFont());
   const Font& text = *fam.standard;
   const Font& bold = *fam.bold;
-  const int lh = text.lineHeight;
+  const Font& small = smallFont();
+  const WeekGeom g = weekGeom();
   const int32_t first = weekStartOf(dbDay_), now = today();
-  const std::vector<EventOnDay> hits = events_.inDays(first, first + 6);
-  const std::vector<Event>& all = events_.all();
-  const int labelW = std::max(Surface::textWidth(bold, "Wed"), Surface::textWidth(text, "30")) + l.px(16);
-  const int timeW = Surface::textWidth(text, "00:00") + l.px(14);
+  // The days' headings, "M 30"; today's in black. In the font's bold where
+  // the widest fits a column, else in Compact's.
+  const Font& headFont =
+      Surface::textWidth(bold, "W 30") <= g.colW - 6 ? bold : *fonts::family(FontFamily::Compact).bold;
   for (int i = 0; i < 7; ++i) {
-    const Rect b = weekBand(i);
-    const int32_t day = first + i;
-    const int x = b.x + l.px(8);
-    // The day's name and date; today in black.
-    const Rect label = {x, b.y + 2, labelW - l.px(8), std::min(b.h - 4, 2 * lh + 4)};
-    const bool isToday = day == now;
-    if (isToday) s.fill(label, kBlack);
-    char date[4];
-    std::snprintf(date, sizeof(date), "%d", dateOf(day).day);
-    s.textCentered(bold, label.x, label.w, b.y + 4, kWeekNames[i], isToday ? kWhite : kBlack);
-    s.textCentered(text, label.x, label.w, b.y + 4 + lh, date, isToday ? kWhite : kBlack);
-    // Its events, a line each; when they do not fit, the first and how
-    // many more (row 2a).
-    std::vector<int> evs;
-    for (const EventOnDay& h : hits)
-      if (h.day == day) evs.push_back(h.event);
-    const int lines = std::max(1, (b.h - 6) / lh);
-    const int shown = static_cast<int>(evs.size()) <= lines ? static_cast<int>(evs.size()) : lines - 1;
-    const int timeX = x + labelW, titleX = timeX + timeW, right = b.right() - l.px(16);
-    for (int k = 0; k < shown; ++k) {
-      const Event& e = all[static_cast<size_t>(evs[static_cast<size_t>(k)])];
-      const int y = b.y + 4 + k * lh;
-      int from = 0, to = 0;
-      if (eventSpanOn(e, day, from, to)) s.text(text, timeX, y, clockText(from).c_str(), kBlack);
-      s.text(text, titleX, y, fitText(text, e.title, right - titleX).c_str(), kBlack);
-    }
-    if (shown < static_cast<int>(evs.size())) {
-      char more[24];
-      std::snprintf(more, sizeof(more), "+%d more", static_cast<int>(evs.size()) - shown);
-      s.text(bold, titleX, b.y + 4 + shown * lh, more, kBlack);
-    }
-    // The band's foot.
-    s.fill({b.x + l.px(8), b.bottom() - 1, b.w - l.px(24), 1}, kBlack);
+    const Rect c = g.column(i);
+    char head[12];
+    std::snprintf(head, sizeof(head), "%s %d", kWeekLetters[i], dateOf(first + i).day);
+    const bool isToday = first + i == now;
+    if (isToday) s.fill({c.x + 2, g.headTop + 2, c.w - 4, g.headH - 4}, kBlack);
+    s.textCentered(headFont, c.x, c.w, g.headTop + (g.headH - headFont.lineHeight) / 2, head, isToday ? kWhite : kBlack);
   }
-  // Turned, the spread's fold.
-  if (area().w >= 640) {
-    const Rect r = weekBand(3);
-    s.fill({r.x - 1, r.y, 2, weekBand(6).bottom() - r.y}, kBlack);
+  s.fill({0, g.ruleY, g.x0 + 7 * g.colW, 2}, kBlack);
+  // The hours: a line each, its time at the left; every other one where
+  // the hours are closer than a line of the time's font.
+  const int hours = g.lastHour - g.firstHour;
+  const int step = (g.gridBottom - g.gridTop) / hours < small.lineHeight ? 2 : 1;
+  for (int h = g.firstHour; h <= g.lastHour; ++h) {
+    const int y = g.yOf(h * 60);
+    chrome::divider(s, {g.x0, y, 7 * g.colW, 1});
+    // 24:00 is the day's end, not a time to label.
+    if ((h - g.firstHour) % step != 0 || h >= 24) continue;
+    char label[8];
+    std::snprintf(label, sizeof(label), "%d:00", h % 24);
+    s.textRight(small, g.timeRight, std::min(y - small.lineHeight / 2, g.gridBottom - small.lineHeight), label, kBlack);
+  }
+  for (int i = 1; i < 7; ++i) chrome::divider(s, {g.x0 + i * g.colW, g.gridTop, 1, g.gridBottom - g.gridTop});
+  // The events: black bars, outlined marks for all day; "+N" for all-day
+  // events past the marks' rows.
+  std::vector<WeekMark> marks;
+  std::vector<int> more;
+  weekMarks(g, marks, more);
+  const std::vector<Event>& all = events_.all();
+  for (const WeekMark& m : marks) {
+    if (m.allDay) {
+      s.fill({m.r.x, m.r.y, m.r.w, 2}, kBlack);
+      s.fill({m.r.x, m.r.bottom() - 2, m.r.w, 2}, kBlack);
+      if (m.startsHere) s.fill({m.r.x, m.r.y, 2, m.r.h}, kBlack);
+      if (m.endsHere) s.fill({m.r.right() - 2, m.r.y, 2, m.r.h}, kBlack);
+    } else {
+      s.fill(m.r, kBlack);
+    }
+    // The bar shown over the headings, outlined.
+    if (weekShown_ && all[static_cast<size_t>(m.event)].id == weekShown_ && m.day + first == weekShownDay_)
+      s.strokeRoundRect(m.r.x - 4, m.r.y - 4, m.r.w + 8, m.r.h + 8, Corners::all(2), 2, kBlack);
+  }
+  for (int i = 0; i < 7; ++i) {
+    if (more[static_cast<size_t>(i)] <= 0) continue;
+    char n[8];
+    std::snprintf(n, sizeof(n), "+%d", more[static_cast<size_t>(i)]);
+    const Rect c = g.column(i);
+    s.textCentered(small, c.x, c.w, g.markTop + (g.markRows - 1) * g.markPitch - (small.lineHeight - g.markH) / 2 - 2, n,
+                   kBlack);
+  }
+  // The event tapped: its day, time and title over the headings, until
+  // the next tap (row 2b).
+  Event e;
+  if (weekShown_ && events_.find(weekShown_, e)) {
+    const Rect band = {4, g.headTop, std::max(g.x0 + 7 * g.colW, area().w - 8) - 4, g.ruleY - g.headTop};
+    s.fill(band, kWhite);
+    s.strokeRoundRect(band.x, band.y, band.w, band.h, Corners::all(4), 2, kBlack);
+    std::string when = shortDay(weekShownDay_) + ", ";
+    int from, to;
+    if (e.allDay()) {
+      when = e.endDay > e.day ? shortDay(e.day) + " – " + shortDay(e.endDay) + ", all day" : when + "all day";
+    } else if (eventSpanOn(e, weekShownDay_, from, to)) {
+      when += clockText(e.start) + "–" + clockText(e.end);
+    }
+    const int pad = l.px(12);
+    const int lines = band.h >= small.lineHeight + text.lineHeight + 4 ? 2 : 1;
+    const int y = band.y + (band.h - (lines == 2 ? small.lineHeight + text.lineHeight : text.lineHeight)) / 2;
+    if (lines == 2) s.text(small, band.x + pad, y, fitText(small, when, band.w - 2 * pad).c_str(), kBlack);
+    s.text(text, band.x + pad, lines == 2 ? y + small.lineHeight : y, fitText(text, e.title, band.w - 2 * pad).c_str(),
+           kBlack);
   }
 }
 
@@ -754,6 +887,9 @@ void App::drawMonthView(Surface& s) const {
 // --- Taps ---------------------------------------------------------------------------
 
 Refresh App::tapDatebook(int x, int y) {
+  // Previous and next: a day, a week or a month, whatever the page.
+  for (int i = 0; i < 2; ++i)
+    if (datebookArrow(i).contains(x, y)) return datebookStep(i == 0 ? -1 : 1, "arrow");
   if (datebookNewButton().contains(x, y)) return newEvent("new");
   for (int v = 0; v < 3; ++v)
     if (datebookViewButton(v).contains(x, y)) {
@@ -764,9 +900,7 @@ Refresh App::tapDatebook(int x, int y) {
     case DateView::Day:
       return tapDayView(x, y);
     case DateView::Week:
-      for (int i = 0; i < 7; ++i)
-        if (weekBand(i).contains(x, y)) return datebookShow(DateView::Day, weekStartOf(dbDay_) + i, "week");
-      return Refresh::None;
+      return tapWeekView(x, y);
     case DateView::Month: {
       const DateTime t = dateOf(dbDay_);
       const int32_t firstOfMonth = static_cast<int32_t>(daysFromCivil(t.year, t.month, 1));
@@ -783,10 +917,61 @@ Refresh App::tapDatebook(int x, int y) {
   return Refresh::None;
 }
 
+Refresh App::tapWeekView(int x, int y) {
+  const WeekGeom g = weekGeom();
+  const int32_t first = weekStartOf(dbDay_);
+  std::vector<WeekMark> marks;
+  std::vector<int> more;
+  weekMarks(g, marks, more);
+  const std::vector<Event>& all = events_.all();
+  // The event shown: a second tap on its bar, or a tap on its title over
+  // the headings, opens its day, on the page that holds it (row 2b: "A
+  // second tap on it opens the day").
+  const auto openShown = [&](const char* why) {
+    const uint32_t id = weekShown_;
+    const int32_t day = weekShownDay_;
+    datebookShow(DateView::Day, day, why);
+    dbSel_ = id;
+    const int page = dayPageOfEvent(id);
+    if (page >= 0) dbPage_ = page;
+    return Refresh::Fast;
+  };
+  if (weekShown_ && y >= g.headTop && y < g.ruleY) return openShown("week_title");
+  // A bar or a mark: the nearest in its column, its middle within reach of
+  // a finger (a short bar's hit area grows to the touch floor).
+  const int col = x < g.x0 ? -1 : (x - g.x0) / g.colW;
+  int hit = -1, best = 1 << 30;
+  for (size_t k = 0; k < marks.size(); ++k) {
+    const WeekMark& m = marks[k];
+    if (m.day != col) continue;
+    const int reach = std::max(0, (kTouchMin - m.r.h) / 2);
+    if (y < m.r.y - reach || y >= m.r.bottom() + reach) continue;
+    const int d = std::abs(y - (m.r.y + m.r.h / 2));
+    if (d < best) {
+      best = d;
+      hit = static_cast<int>(k);
+    }
+  }
+  if (hit >= 0) {
+    const WeekMark& m = marks[static_cast<size_t>(hit)];
+    const uint32_t id = all[static_cast<size_t>(m.event)].id;
+    if (weekShown_ == id && weekShownDay_ == first + m.day) return openShown("week_bar");
+    weekShown_ = id;
+    weekShownDay_ = first + m.day;
+    log("ui: datebook week shows id=%08lx day=%s", static_cast<unsigned long>(id), eventDayText(weekShownDay_).c_str());
+    return Refresh::Fast;
+  }
+  // Anything else puts the title away; with none shown, a day's heading or
+  // its empty column opens that day.
+  if (weekShown_) {
+    weekShown_ = 0;
+    return Refresh::Fast;
+  }
+  if (col >= 0 && col < 7 && y >= g.headTop && y < g.gridBottom) return datebookShow(DateView::Day, first + col, "week");
+  return Refresh::None;
+}
+
 Refresh App::tapDayView(int x, int y) {
-  // The strip: that day of the week.
-  for (int i = 0; i < 7; ++i)
-    if (stripCell(i).contains(x, y)) return datebookShow(DateView::Day, weekStartOf(dbDay_) + i, "strip");
   const DayGeom g = dayGeom();
   if (x >= area().w - kScrollRoom || y < g.top || y >= g.bottom) return Refresh::None;
   std::vector<std::pair<int, int>> placed;

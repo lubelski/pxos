@@ -311,7 +311,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   A test taps a Day view row with `dayRowY(row, allDayRows)` from the
   slots `daySlots()` gives (rows are `tapH(44)` from `titleH() + px(5)`,
   4 px more after the all-day rule), and the foot with `tapLowerLeft(r,
-  i)`: New, then Day, Week and Month. Event Details' and Event Time's
+  i)`: New, then the Day, Week and Month picture buttons (square,
+  `buttonH()`, after New and `buttonGap()`; upright Classic centers 218 and
+  272 for Week and Month at y 676). Previous and next are `tapArrow(r, 0|1)`
+  (44 px each at the title row's right: upright `TAP:414,26` and
+  `458,26`). The Week view's grid is `weekPoint(r, col, minute, first,
+  last)`, its scale's hours `first` to `last` worked out as `weekGeom()`
+  does (the design week runs 7:00 to 22:00), and a heading
+  `weekHeading(r, col)`. Event Details' and Event Time's
   parts are `tapRow(r, i)` (Details: Date, Time, Note; Event Time: Start,
   End, hour or day, minutes or month, year, Up, Down, All day) and
   `tapButton(r, i)`. Event Time and Go to Date draw at Classic's sizes in

@@ -1077,13 +1077,42 @@ class App {
   const Event* slotEvent(const DaySlot& s) const;
   uint32_t slotEventId(const DaySlot& s) const;
   int32_t weekStartOf(int32_t day) const;
-  // The strip of the week's days beside the title tab: day `i`'s letter.
-  Rect stripCell(int i) const;
+  // Previous (0) and next (1), at the title row's right end: a day, a week
+  // or a month.
+  Rect datebookArrow(int i) const;
+  Refresh datebookStep(int delta, const char* from);
+  // How many views' picture buttons fit after New.
+  int datebookViewButtonsRoom() const;
+  static void drawViewPicture(Surface& s, DateView v, int x, int y, uint8_t tone);
+  Refresh tapWeekView(int x, int y);
   // The foot: New, and Day, Week and Month as push buttons.
   Rect datebookNewButton() const;
   Rect datebookViewButton(int v) const;
-  // The Week view's band for day `i` (0 Monday) and the Month view's cell.
-  Rect weekBand(int i) const;
+  // The Week view (design page "Datebook", row 2b): a column a day, each
+  // timed event a bar from its start to its end on an hour scale, all-day
+  // events as outlined marks under the days' headings.
+  struct WeekGeom {
+    int timeRight = 0, x0 = 0, colW = 0;       // the hours' labels, the first column, a column's width
+    int headTop = 0, headH = 0;                // the days' headings
+    int markTop = 0, markRows = 2, markPitch = 12, markH = 9;  // the all-day marks
+    int ruleY = 0, gridTop = 0, gridBottom = 0;
+    int firstHour = 8, lastHour = 20;          // the scale: firstHour at gridTop, lastHour at gridBottom
+    Rect column(int i) const { return {x0 + i * colW, gridTop, colW, gridBottom - gridTop}; }
+    int yOf(int minute) const {
+      return gridTop + (minute - firstHour * 60) * (gridBottom - gridTop) / ((lastHour - firstHour) * 60);
+    }
+  };
+  WeekGeom weekGeom() const;
+  // What the week shows: each timed event's bar and each all-day event's
+  // mark, by day (0 Monday), with its event.
+  struct WeekMark {
+    int day = 0, event = 0;
+    Rect r{0, 0, 0, 0};
+    bool allDay = false;
+    bool startsHere = true, endsHere = true;  // an all-day mark's ends, across days
+  };
+  void weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<int>& more) const;
+  // The Month view's cell.
   int monthTop() const;  // the grid's first row, under the letters
   Rect monthCell(int col, int row) const;
   void drawDatebook(Surface& s) const;
@@ -1524,6 +1553,10 @@ class App {
   int32_t dbDay_ = 0;   // the day shown (Day), or last shown (Week, Month)
   int dbPage_ = 0;      // the Day view's page
   uint32_t dbSel_ = 0;  // the event last tapped: Delete Event… acts on it
+  // The Week view's event shown over the headings, after a tap on its bar
+  // (0: none), and the day of the bar tapped.
+  uint32_t weekShown_ = 0;
+  int32_t weekShownDay_ = 0;
   bool evEditing_ = false;  // a title typed in place
   Event evEdit_;            // its event as typed (id 0: new, not stored yet)
   bool evEditChanged_ = false;

@@ -93,8 +93,24 @@ void openDatebookApp(Rig& r) {
 }
 // The top of the lower-left buttons (New, the views), in the area.
 int buttonTopY(Rig& r) { return r.app.lowerLeftButtonAt(0).y; }
-// The strip's letter for weekday `i` (0 Monday), upright.
-Point stripLetter(int i) { return {480 - 7 * 44 + i * 44 + 22, lay().titleBandH() / 2}; }
+// Previous (0) and next (1) at the title row's right end, upright.
+Point arrowAt(int i) { return {480 - (2 - i) * 44 + 22, lay().titleBandH() / 2}; }
+Refresh tapArrow(Rig& r, int i) { return r.tap(arrowAt(i).x, arrowAt(i).y); }
+// The Week view's grid, as App::weekGeom() lays it out upright for the
+// hours `first` to `last`: the middle of day `col`'s column at `minute`.
+Point weekPoint(Rig& r, int col, int minute, int first, int last) {
+  const LineLayout l = lay();
+  const int timeRight = Surface::textWidth(*fonts::family(FontFamily::Compact).standard, "20:00") + l.px(4);
+  const int x0 = timeRight + l.px(6), colW = (480 - l.px(8) - x0) / 7;
+  const int headH = std::max(kTouchMin, fonts::family(testFamily).bold->lineHeight + 8);
+  const int gridTop = l.titleH() + 2 + headH + 2 + 2 * 12 + 2 + 6;
+  const int gridBottom = buttonTopY(r) - l.px(8);
+  return {x0 + col * colW + colW / 2, gridTop + (minute - first * 60) * (gridBottom - gridTop) / ((last - first) * 60)};
+}
+// A day's heading in the Week view.
+Point weekHeading(Rig& r, int col) {
+  return {weekPoint(r, col, 8 * 60, 8, 20).x, lay().titleH() + 2 + std::max(kTouchMin, fonts::family(testFamily).bold->lineHeight + 8) / 2};
+}
 
 }  // namespace
 
@@ -165,17 +181,26 @@ void test_datebook_views() {
   // Two pages: an all-day event and 8:00 to 21:00 are more rows than a page.
   CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
   renderBoth(r.app, r.t, "datebook-day");
-  // Sunday from the strip: nothing planned, its empty hours.
-  CHECK(r.tap(stripLetter(6).x, stripLetter(6).y) == Refresh::Fast);
+  // Next, at the title row's right: Sunday, nothing planned, its empty
+  // hours.
+  CHECK(tapArrow(r, 1) == Refresh::Fast);
+  CHECK(logged("ui: datebook page view=day day=2026-12-06 page=1/1 from=arrow"));
   CHECK(r.at("screen=datebook:day:2026-12-06 page=1/1"));
   renderBoth(r.app, r.t, "datebook-day-empty");
-  // Friday: overlaps.
-  r.tap(stripLetter(4).x, stripLetter(4).y);
+  // Previous twice: Friday, overlaps.
+  tapArrow(r, 0);
+  tapArrow(r, 0);
   CHECK(r.at("screen=datebook:day:2026-12-04 page=1/2"));
   renderBoth(r.app, r.t, "datebook-day-overlaps");
   // Thursday is taller than a page: Down turns to its second page, then
-  // to Friday; Up from Friday goes back to Thursday's last page.
-  r.tap(stripLetter(3).x, stripLetter(3).y);
+  // to Friday; Up from Friday goes back to Thursday's last page. The
+  // arrows move a day whatever the page: from Thursday's first page,
+  // Next is Friday's first.
+  tapArrow(r, 0);
+  CHECK(r.at("screen=datebook:day:2026-12-03 page=1/2"));
+  CHECK(tapArrow(r, 1) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-04 page=1/2"));
+  tapArrow(r, 0);
   CHECK(r.at("screen=datebook:day:2026-12-03 page=1/2"));
   renderBoth(r.app, r.t, "datebook-day-busy-1");
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
@@ -198,11 +223,26 @@ void test_datebook_views() {
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
   CHECK(r.at("screen=datebook:week:2026-12-11"));
   renderBoth(r.app, r.t, "datebook-week-next");
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
-  // A band opens its day.
-  const int bandTop = lay().titleH() + lay().px(4);
-  const int bandH = (buttonTopY(r) - lay().px(4) - bandTop) / 7;
-  CHECK(r.tap(300, bandTop + 1 * bandH + bandH / 2) == Refresh::Fast);
+  CHECK(tapArrow(r, 0) == Refresh::Fast);  // previous: a week back
+  CHECK(r.at("screen=datebook:week:2026-12-04"));
+  // The week runs 7:00 (Thursday's Gym) to 22:00 (Dinner guests). A bar
+  // tapped shows its day, time and title over the headings: Swim, Saturday
+  // 9:00; a second tap opens its day, on the page that holds it.
+  const Point swim = weekPoint(r, 5, 9 * 60 + 30, 7, 22);
+  CHECK(r.tap(swim.x, swim.y) == Refresh::Fast);
+  CHECK(logged("ui: datebook week shows id=") && logged(" day=2026-12-05"));
+  CHECK(r.at("screen=datebook:week:2026-12-04"));
+  renderBoth(r.app, r.t, "datebook-week-shown");
+  // Another tap elsewhere puts it away; the first tap again shows it.
+  CHECK(r.tap(swim.x, weekPoint(r, 5, 17 * 60, 7, 22).y) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:week:2026-12-04"));
+  r.tap(swim.x, swim.y);
+  CHECK(r.tap(swim.x, swim.y) == Refresh::Fast);
+  CHECK(logged("ui: datebook show view=day day=2026-12-05 why=week_bar"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2"));
+  // A day's heading opens that day.
+  tapLowerLeft(r, 2);
+  CHECK(r.tap(weekHeading(r, 1).x, weekHeading(r, 1).y) == Refresh::Fast);
   CHECK(r.at("screen=datebook:day:2026-12-01"));
 
   // The month: six weeks, marks, today and the day last shown.
@@ -210,7 +250,8 @@ void test_datebook_views() {
   CHECK(r.at("screen=datebook:month:2026-12-01"));
   r.tap(kBarDown, kBarY);
   CHECK(r.at("screen=datebook:month:2027-01-01"));
-  r.tap(kBarUp, kBarY);
+  CHECK(tapArrow(r, 0) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:month:2026-12-01"));
   renderBoth(r.app, r.t, "datebook-month");
   // The 17th, a Thursday, in the grid's third week: its Day view.
   const int cellW = (480 - 4) / 7, gridTop = lay().titleH() + lay().px(34);
@@ -406,7 +447,7 @@ void test_datebook_go_to_and_prefs() {
   CHECK(logged("ui: go_to_date 2026-12-05 why=today"));
   CHECK(r.at("screen=datebook:day:2026-12-05"));
   // Go to Today from another day.
-  r.tap(stripLetter(0).x, stripLetter(0).y);
+  tapArrow(r, 0);
   r.tap(30, 20);
   r.tap(200, 30);
   CHECK(tapMenu(r, 0) != Refresh::None);
@@ -421,12 +462,12 @@ void test_datebook_go_to_and_prefs() {
   AppPrefs p = r.app.appPrefs();
   p.set(p.find("datebook"), kDatebookPrefDayStarts, 2);  // 6:00
   r.app.setAppPrefs(p);
-  r.tap(stripLetter(6).x, stripLetter(6).y);  // Sunday: 6:00 to 20:00, two pages
+  tapArrow(r, 1);  // Sunday: 6:00 to 20:00, two pages
   CHECK(r.at("screen=datebook:day:2026-12-06 page=1/2"));
   CHECK(appPrefsText(r.app.appPrefs()).find("datebook-day-starts: 6:00") != std::string::npos);
 }
 
-// Turned, the week as a two-page spread (row 5); Day and Month turned; and
+// Turned: the Week view's grid wider and shorter; Day and Month turned; and
 // where Datebook was left, through a deep sleep.
 void test_datebook_turned_and_state() {
   TestStore store;
@@ -489,5 +530,101 @@ void test_datebook_backup_without_opening() {
   for (const auto& a : f.apps)
     if (a.name == "events") counted = a.records == 32;
   CHECK(counted);
+}
+
+// A busy week in the grid: three at once (narrower bars side by side), an
+// early start and a late end that stretch the scale, a night across
+// midnight, a multi-day all-day event marked across its days, and three
+// all-day events on a day (a mark and "+2"). Upright and turned.
+void test_datebook_week_busy() {
+  const int32_t mon = dayOf(2026, 12, 14);
+  std::vector<Event> ev = {
+      timedAt("Early train", mon, 5, 30, 7, 0),
+      timedAt("Review", mon, 9, 0, 11, 0),
+      timedAt("Call", mon, 9, 30, 10, 0),
+      timedAt("Standup", mon, 9, 45, 10, 15),
+      timedEvent("Night shift", mon + 2, 22 * 60, mon + 3, 6 * 60),
+      allDayEvent("Conference", mon + 1, mon + 3),
+      allDayEvent("Bins out", mon + 4, mon + 4),
+      allDayEvent("Market", mon + 4, mon + 4),
+      allDayEvent("Jo away", mon + 4, mon + 4),
+      timedAt("Dinner", mon + 4, 19, 0, 23, 30),
+      timedAt("Swim", mon + 5, 8, 0, 9, 0),
+      timedAt("Gym", mon + 6, 12, 0, 13, 0),
+  };
+  TestStore store;
+  seedEvents(store, ev);
+  Settings s = onSaturday();
+  Rig r(s, &store, nullptr);
+  openDatebookApp(r);
+  tapLowerLeft(r, 2);
+  tapArrow(r, 1);
+  tapArrow(r, 1);
+  CHECK(r.at("screen=datebook:week:2026-12-19"));
+  renderBoth(r.app, r.t, "datebook-week-busy");
+  // The all-day mark across Tuesday to Thursday shows the conference.
+  const Point mark = {weekPoint(r, 2, 0, 0, 24).x, lay().titleH() + 2 +
+                                                       std::max(kTouchMin, fonts::family(testFamily).bold->lineHeight + 8) +
+                                                       2 + 4};
+  CHECK(r.tap(mark.x, mark.y) == Refresh::Fast);
+  CHECK(logged(" day=2026-12-16"));
+  renderBoth(r.app, r.t, "datebook-week-busy-shown");
+  s.orientation = Orientation::RightEdgeUp;
+  Rig t(s, &store, nullptr);
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+  t.tap(icon.x, icon.y);
+  t.after();
+  tapLowerLeft(t, 2);
+  for (int i = 0; i < 2; ++i) {
+    const Point p = screenToPortrait(Orientation::RightEdgeUp, 720 - 22, 26);
+    t.tap(p.x, p.y);
+  }
+  CHECK(t.at("screen=datebook:week:2026-12-19"));
+  renderBoth(t.app, t.t, "turned-datebook-week-busy");
+}
+
+// The views' pictures, alone at 4x, each as it is and pressed; and the
+// title row of each view, with previous and next at its right.
+void test_datebook_pictures_and_title_rows() {
+  TestStore store;
+  seedEvents(store, designEvents());
+  Rig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  // Six fit after New at Classic's line upright: room for three views more.
+  for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
+    constexpr int kZ = 4, kGap = 16;
+    const Rect b0 = r.app.lowerLeftButtonAt(1), b2 = r.app.lowerLeftButtonAt(3);
+    const int w = b2.right() - b0.x, h = b0.h;
+    Sheet zoom(w * kZ + 2 * kGap, 3 * (h * kZ + kGap) + kGap);
+    Sheet rows(480, 3 * (lay().titleH() + 8));
+    for (int v = 0; v < 3; ++v) {
+      tapLowerLeft(r, v + 1);
+      Screen sc;
+      Surface sf = sc.surface(mode);
+      r.app.draw(sf, r.t);
+      zoom.blitZoom(sf, b0.x, b0.y, w, h, kGap, kGap + v * (h * kZ + kGap), kZ);
+      rows.blit(sf, 0, 0, 480, lay().titleH(), 0, v * (lay().titleH() + 8));
+    }
+    CHECK(zoom.writeTo("datebook-view-pictures-4x", mode));
+    CHECK(rows.writeTo("datebook-title-rows", mode));
+  }
+  // Turned, the title rows too: wider, the arrows by the bar.
+  Settings s = onSaturday();
+  s.orientation = Orientation::RightEdgeUp;
+  Rig t(s, &store, nullptr);
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+  t.tap(icon.x, icon.y);
+  t.after();
+  for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
+    Sheet rows(720, 3 * (lay().titleH() + 8));
+    for (int v = 0; v < 3; ++v) {
+      tapLowerLeft(t, v + 1);
+      Screen sc;
+      Surface sf = sc.surface(mode);
+      t.app.draw(sf, t.t);
+      rows.blit(sf, 0, 0, 720, lay().titleH(), 0, v * (lay().titleH() + 8));
+    }
+    CHECK(rows.writeTo("turned-datebook-title-rows", mode));
+  }
 }
 

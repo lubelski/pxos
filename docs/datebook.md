@@ -7,7 +7,10 @@ version. The design is page "Datebook" of the PxOS Figma file
 (52wsaxxVcZibSB6XjRVV3g, node 249:2), approved by the owner on
 2026-12-05 with the four proposed options A: time slots for the day, the
 week as seven bands, Up and Down turning the page, and the views as push
-buttons at the foot.
+buttons at the foot. The owner had misread the stacked options: the week
+is option B, Palm's grid of bars (row 2b), since 2026-12-05; the views are
+picture buttons, so more views can join them; and each view has previous
+and next arrows at the title row's right.
 
 ## Where the code is
 
@@ -22,10 +25,18 @@ buttons at the foot.
 
 ## The Day view
 
-The title tab is the day shown, "5 Dec". Beside it, the week as seven
-letters, Monday first, 44 px each (the touch floor) in every font: the
-day shown is black, and today has a short bar under its letter when
-another day is shown. A letter tapped shows that day.
+The title tab is the day shown, "5 Dec". At the title row's right, in
+every view, previous and next: "<" and ">", 44 px each (the touch floor),
+in 3 px strokes as the device bar's arrows. They move by the view's unit
+(a day, a week, a month) whatever page a busy day shows, and open a day
+on its first page.
+
+The week's seven letters that sat beside the tab until then went: with
+the arrows, Classic's "30 Dec" tab, seven 44 px letters and two 44 px
+arrows need 506 px of an upright 480, so they fit in Compact and turned
+only. One rule for every font and way of holding it seemed plainer than a
+strip that comes and goes; the arrows step a day, and the Week view opens
+any day of the week with a tap on its heading.
 
 - **A row an hour,** 44 px, from Day starts (8:00) to Day ends (20:00),
   earlier or later when an event is (`daySlots`). An empty hour is a
@@ -51,12 +62,29 @@ another day is shown. A letter tapped shows that day.
 
 ## The Week and Month views
 
-- **Week:** the week shown, Monday to Sunday, as seven bands across the
-  screen ("30 Nov – 6 Dec" in the tab). Each band has the day's name and
-  date at the left (today in black), then its events a line each, the
-  time then the title (an all-day event has no time). When they do not
-  fit, the first and "+N more" in bold: two lines a band in Classic, three
-  in Compact. Tapping a band opens that day.
+- **Week:** Palm's grid of bars (row 2b). The week shown, Monday to
+  Sunday ("30 Nov – 6 Dec" in the tab), a column a day under its heading
+  ("M 30", today's black; in the font's bold where "W 30" fits a column,
+  else Compact's bold). The hours down the left on one scale for the
+  whole week, Day starts to Day ends, earlier or later when an event of
+  the week is (42 px an hour for 8:00 to 20:00 in Classic upright; a
+  label every other hour where the hours are closer than a line of the
+  labels' font). Each timed event is a black bar from its start to its
+  end; events that overlap on a day stand side by side in narrower bars.
+  A night across midnight is a bar to the day's foot, then one from the
+  next day's top. All-day events are outlined marks under the headings,
+  two rows; a multi-day one runs across its days as one mark; with more
+  than two on a day, the first and "+N".
+  - **A tap on a bar** (or a mark; a short bar is reached within the
+    touch floor) shows its day, time and title over the headings, the bar
+    outlined, until the next tap. **A second tap on that bar, or a tap on
+    the title shown, opens its day** in the Day view, on the page that
+    holds the event, the event chosen (Delete Event… acts on it). This is
+    the design's own caption ("A second tap on it opens the day"); the
+    title being a target too means a finger that lands a little off the
+    thin bar still gets there. Any other tap puts the title away.
+  - With no title shown, a day's heading or its empty column opens that
+    day.
 - **Month:** "December 2026", the days' letters, and always six weeks of
   cells, so the grid keeps its place from month to month (design axiom
   3). A cell has its number, today's in black, and a mark per event: a
@@ -72,8 +100,17 @@ another day is shown. A letter tapped shows that day.
   arrows) turn the page, as in every PxOS app: a busy day's next page,
   then the next day; before a day's first page, the previous day's last.
   In the Week view a week, in the Month view a month.
-- **Day, Week and Month** are push buttons at the foot beside New, the
-  view shown black. Each shows the day last shown in that view.
+- **Previous and next** at the title row's right move a day, a week or a
+  month, whatever the page.
+- **The views are picture buttons** in a row after New, their borders
+  shared, the view shown pressed (black, its picture white). Each is
+  square, as tall as a button (56 px in Classic, the 44 px floor in
+  Compact), its picture 27 px in whole pixels with 3 px lines, as the
+  device bar's icons: a page with the day's rows (Day), the week's columns
+  (Week) or the month's grid (Month). No Palm artwork. Six fit after New
+  on an upright screen in Classic (room for three views more; five with a
+  12 px black border on both sides), eight in Compact, more turned
+  (`datebookViewButtonsRoom()`). Each shows the day last shown.
 - **Options > Go to Today** shows today in the view shown; **Go to
   Date…** opens Set Date, titled Go to Date, with a Today button that
   goes straight there.
@@ -130,11 +167,12 @@ settings.txt as `datebook-<key>: <choice>`:
 
 ## Turned
 
-Turned (800 x 480), the Week view is a two-page spread: Monday to
-Wednesday on the left page, over New and the views, which close up to fit
-it; Thursday to Sunday on the right. The Day view shows fewer hours a
-page, and the Month view's cells are shorter, their "+N" beside the
-number.
+Turned (800 x 480), the Week view is the same grid, plainly fitted: its
+columns wider (94 px in Classic) and its hours closer (22 px an hour for
+8:00 to 20:00), New and the views at the lower left as upright. The
+two-page spread drawn for option A went with it. The Day view shows fewer
+hours a page, and the Month view's cells are shorter, their "+N" beside
+the number.
 
 ## Where Datebook was left
 
@@ -163,6 +201,10 @@ worked:
   a 14:30 event, which this rule hides when the event runs past 15:00.
 - **The note's buttons** are Done and Delete…, as Tasks' note has; the
   design drew Done only.
+- **The views' picture buttons and the arrows** are the owner's change
+  of 2026-12-05 ("something more like palm's pictographic selector so we
+  have room to add additional views"; "upper right of each view should be
+  a `<` `>` kind of control"); the pictures are this project's own.
 
 ## An event
 
