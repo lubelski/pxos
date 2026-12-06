@@ -139,7 +139,7 @@ void test_inflate_dynamic() {
     inflateString(bad, text.size(), r);
   }
   // The block's tables are taken from bulk memory, once, and given back:
-  // never the stack, which on the device is 8 KB for the whole UI.
+  // never the stack, which on the device is 16 KB for the whole UI.
   bulkCount = bulkLive = bulkLargest = 0;
   store::setBulkMemory(countingAlloc, countingFree);
   CHECK(inflateString(packed, text.size(), r) == text);

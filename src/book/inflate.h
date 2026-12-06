@@ -6,7 +6,7 @@
 // directory's uncompressed size), which doubles as the 32 KB window. The
 // only other memory it takes is a dynamic block's Huffman tables, about
 // 5 KB, allocated once per call in bulk memory (store/memory.h), never on
-// the stack: the device's UI task has 8 KB of it. Its own frames are a few
+// the stack: the device's UI task has 16 KB of it. Its own frames are a few
 // hundred bytes. Every read and write is bounds-checked: damaged input
 // fails, it never reads or writes past either buffer.
 #pragma once
