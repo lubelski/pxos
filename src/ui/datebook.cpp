@@ -1,0 +1,389 @@
+#include "datebook.h"
+
+#include <algorithm>
+#include <cstdio>
+
+#include "clock.h"
+
+namespace ui {
+
+namespace {
+
+constexpr const char* kStartKey = "start";
+constexpr const char* kEndKey = "end";
+
+store::Field field(const char* key, const std::string& value) {
+  store::Field f;
+  f.key = store::Text(key);
+  f.value = store::Text(value);
+  return f;
+}
+
+bool digits(std::string_view s, size_t at, size_t n, int& out) {
+  out = 0;
+  for (size_t i = 0; i < n; ++i) {
+    const char c = s[at + i];
+    if (c < '0' || c > '9') return false;
+    out = out * 10 + (c - '0');
+  }
+  return true;
+}
+
+// "09:30": 570.
+bool parseClock(std::string_view s, int& minute) {
+  int h, m;
+  if (s.size() != 5 || s[2] != ':' || !digits(s, 0, 2, h) || !digits(s, 3, 2, m) || h > 23 || m > 59) return false;
+  minute = h * 60 + m;
+  return true;
+}
+
+// Minutes since 2000-01-01 00:00.
+int64_t instant(int32_t day, int minute) { return static_cast<int64_t>(day) * kMinutesPerDay + minute; }
+
+// Puts a dated event's end into the stored form: never before its start,
+// and of its kind.
+void settleEnd(Event& e) {
+  if (!e.dated()) return;
+  if (e.allDay()) {
+    e.end = kAllDay;
+    if (e.endDay == kUndated || e.endDay < e.day) e.endDay = e.day;
+    return;
+  }
+  if (e.endDay == kUndated || e.end < 0 || e.end >= kMinutesPerDay ||
+      instant(e.endDay, e.end) < instant(e.day, e.start)) {
+    e.endDay = e.day;
+    e.end = e.start;
+  }
+}
+
+}  // namespace
+
+Event allDayEvent(const std::string& title, int32_t first, int32_t last) {
+  Event e;
+  e.title = title;
+  e.day = first;
+  e.endDay = last;
+  settleEnd(e);
+  return e;
+}
+
+Event timedEvent(const std::string& title, int32_t day, int minute, int32_t endDay, int endMinute) {
+  Event e;
+  e.title = title;
+  e.day = day;
+  e.start = static_cast<int16_t>(minute);
+  e.endDay = endDay;
+  e.end = static_cast<int16_t>(endMinute);
+  settleEnd(e);
+  return e;
+}
+
+std::string eventDayText(int32_t day) {
+  const DateTime t = fromSeconds(static_cast<int64_t>(day) * 86400);
+  char buf[16];
+  std::snprintf(buf, sizeof(buf), "%04d-%02d-%02d", t.year, t.month, t.day);
+  return buf;
+}
+
+std::string eventTimeText(int32_t day, int minute) {
+  char buf[8];
+  std::snprintf(buf, sizeof(buf), " %02d:%02d", minute / 60, minute % 60);
+  return eventDayText(day) + buf;
+}
+
+bool parseEventDay(std::string_view s, int32_t& day) {
+  int y, m, d;
+  if (s.size() != 10 || s[4] != '-' || s[7] != '-' || !digits(s, 0, 4, y) || !digits(s, 5, 2, m) ||
+      !digits(s, 8, 2, d))
+    return false;
+  if (y < kMinYear || y > kMaxYear || m < 1 || m > 12 || d < 1 || d > daysInMonth(y, m)) return false;
+  day = static_cast<int32_t>(daysFromCivil(y, m, d));
+  return true;
+}
+
+bool parseEventTime(std::string_view s, int32_t& day, int& minute) {
+  if (s.size() != 16 || (s[10] != ' ' && s[10] != 'T')) return false;
+  return parseEventDay(s.substr(0, 10), day) && parseClock(s.substr(11), minute);
+}
+
+store::Fields eventFields(const Event& e) {
+  store::Fields f;
+  if (e.dated()) {
+    Event s = e;
+    settleEnd(s);
+    if (s.allDay()) {
+      f.push_back(field(kStartKey, eventDayText(s.day)));
+      f.push_back(field(kEndKey, eventDayText(s.endDay)));
+    } else {
+      f.push_back(field(kStartKey, eventTimeText(s.day, s.start)));
+      f.push_back(field(kEndKey, eventTimeText(s.endDay, s.end)));
+    }
+  }
+  for (const auto& x : e.extra) {
+    // A dated event writes its own start and end: an old line of either
+    // (kept while it was undated) would be a second one.
+    if (e.dated() && (x.first == kStartKey || x.first == kEndKey)) continue;
+    store::Field y;
+    y.key = store::Text(x.first);
+    y.value = store::Text(x.second);
+    f.push_back(y);
+  }
+  return f;
+}
+
+std::string eventBody(const Event& e) { return e.note.empty() ? e.title : e.title + "\n\n" + e.note; }
+
+void parseEventBody(std::string_view body, Event& e) {
+  const size_t nl = body.find('\n');
+  if (nl == std::string_view::npos) {
+    e.title = std::string(body);
+    e.note.clear();
+    return;
+  }
+  e.title = std::string(body.substr(0, nl));
+  std::string_view rest = body.substr(nl + 1);
+  if (!rest.empty() && rest[0] == '\n') rest.remove_prefix(1);
+  e.note = std::string(rest);
+}
+
+void parseEventFields(const store::Fields& fields, Event& e) {
+  e.day = kUndated;
+  e.start = kAllDay;
+  e.endDay = kUndated;
+  e.end = kAllDay;
+  e.extra.clear();
+  // The last start and end lines count, as the last of any field does.
+  std::string_view start, end;
+  bool hasStart = false, hasEnd = false;
+  for (const store::Field& f : fields) {
+    const std::string_view k(f.key);
+    if (k == kStartKey) {
+      start = std::string_view(f.value);
+      hasStart = true;
+    } else if (k == kEndKey) {
+      end = std::string_view(f.value);
+      hasEnd = true;
+    }
+  }
+  int minute = 0;
+  if (hasStart && parseEventDay(start, e.day)) {
+    e.start = kAllDay;
+  } else if (hasStart && parseEventTime(start, e.day, minute)) {
+    e.start = static_cast<int16_t>(minute);
+  } else {
+    e.day = kUndated;
+  }
+  if (e.dated() && hasEnd) {
+    int32_t d = kUndated;
+    int m = 0;
+    if (e.allDay()) {
+      // A day, or a time whose day is taken.
+      if (parseEventDay(end, d) || parseEventTime(end, d, m)) e.endDay = d;
+    } else if (parseEventTime(end, d, m)) {
+      e.endDay = d;
+      e.end = static_cast<int16_t>(m);
+    } else if (parseClock(end, m)) {
+      // "end: 10:15": on the day it starts, or, at or before the start
+      // ("22:00" to "01:00"), the next day.
+      e.endDay = m <= e.start ? e.day + 1 : e.day;
+      e.end = static_cast<int16_t>(m);
+    }
+  }
+  settleEnd(e);
+  for (const store::Field& f : fields) {
+    const std::string_view k(f.key);
+    if (e.dated() && (k == kStartKey || k == kEndKey)) continue;
+    e.extra.push_back({std::string(k), std::string(std::string_view(f.value))});
+  }
+}
+
+Event eventFromRecord(const store::Record& r) {
+  Event e;
+  e.id = r.id;
+  parseEventFields(r.fields, e);
+  parseEventBody(std::string_view(r.body), e);
+  return e;
+}
+
+std::string eventTitle(std::string_view body) { return std::string(body.substr(0, body.find('\n'))); }
+
+namespace {
+
+// A file with no header whose first lines are "key: value" lines, one of
+// them a start, then a blank line: those lines are its fields, so an
+// event can be typed on a computer without our header. True when it
+// moved them.
+bool takeLeadingFields(store::Incoming& in) {
+  const std::string_view body(in.body);
+  store::Fields fields;
+  bool start = false;
+  size_t at = 0;
+  while (at < body.size()) {
+    const size_t nl = body.find('\n', at);
+    const std::string_view line = body.substr(at, nl == std::string_view::npos ? std::string_view::npos : nl - at);
+    at = nl == std::string_view::npos ? body.size() : nl + 1;
+    if (line.empty()) break;
+    const size_t colon = line.find(": ");
+    if (colon == std::string_view::npos) return false;
+    const std::string_view k = line.substr(0, colon), v = line.substr(colon + 2);
+    if (!store::validFieldKey(k) || !store::validFieldValue(v)) return false;
+    start = start || k == kStartKey;
+    store::Field f;
+    f.key = store::Text(k);
+    f.value = store::Text(v);
+    fields.push_back(f);
+  }
+  if (!start) return false;
+  in.fields = fields;
+  in.body = store::Text(body.substr(at));
+  return true;
+}
+
+}  // namespace
+
+void normaliseEvent(store::Incoming& in) {
+  if (in.fields.empty()) takeLeadingFields(in);
+  Event e;
+  parseEventFields(in.fields, e);
+  parseEventBody(std::string_view(in.body), e);
+  in.fields = eventFields(e);
+  in.body = store::Text(eventBody(e));
+  in.title = store::Text(e.title);
+}
+
+store::AppRules eventRules() {
+  store::AppRules r;
+  r.label = "Events";
+  r.one = "event";
+  r.many = "events";
+  r.v = kEventRecordVersion;
+  r.maxBody = kEventMaxBytes;
+  r.title = eventTitle;
+  r.normalise = normaliseEvent;
+  return r;
+}
+
+// --- Which events touch a day -------------------------------------------------
+
+bool eventDays(const Event& e, int32_t& first, int32_t& last) {
+  if (!e.dated()) return false;
+  Event s = e;
+  settleEnd(s);
+  first = s.day;
+  if (s.allDay()) {
+    last = s.endDay;
+  } else {
+    const int64_t from = instant(s.day, s.start), to = instant(s.endDay, s.end);
+    last = to > from ? static_cast<int32_t>((to - 1) / kMinutesPerDay) : s.day;
+  }
+  return true;
+}
+
+namespace {
+
+// Where an event sorts on a day it touches (see eventsOnDay).
+struct DayKey {
+  bool allDay;
+  int64_t from, to;  // all day: first and last day; timed: minutes
+  int made;
+};
+
+DayKey dayKey(const Event& e, int index) {
+  Event s = e;
+  settleEnd(s);
+  if (s.allDay()) return {true, s.day, s.endDay, index};
+  return {false, instant(s.day, s.start), instant(s.endDay, s.end), index};
+}
+
+bool before(const DayKey& a, const DayKey& b) {
+  if (a.allDay != b.allDay) return a.allDay;
+  if (a.from != b.from) return a.from < b.from;
+  if (!a.allDay && a.to != b.to) return a.to < b.to;
+  return a.made < b.made;
+}
+
+}  // namespace
+
+std::vector<int> eventsOnDay(const std::vector<Event>& events, int32_t day) {
+  std::vector<DayKey> hits;
+  for (size_t i = 0; i < events.size(); ++i) {
+    int32_t first, last;
+    if (eventDays(events[i], first, last) && first <= day && day <= last)
+      hits.push_back(dayKey(events[i], static_cast<int>(i)));
+  }
+  std::sort(hits.begin(), hits.end(), before);
+  std::vector<int> out;
+  out.reserve(hits.size());
+  for (const DayKey& k : hits) out.push_back(k.made);
+  return out;
+}
+
+std::vector<EventOnDay> eventsInDays(const std::vector<Event>& events, int32_t first, int32_t last) {
+  struct Hit {
+    int32_t day;
+    DayKey key;
+  };
+  std::vector<Hit> hits;
+  for (size_t i = 0; i < events.size(); ++i) {
+    int32_t a, b;
+    if (!eventDays(events[i], a, b) || b < first || a > last) continue;
+    const DayKey k = dayKey(events[i], static_cast<int>(i));
+    for (int32_t d = std::max(a, first); d <= std::min(b, last); ++d) hits.push_back({d, k});
+  }
+  std::sort(hits.begin(), hits.end(), [](const Hit& x, const Hit& y) {
+    if (x.day != y.day) return x.day < y.day;
+    return before(x.key, y.key);
+  });
+  std::vector<EventOnDay> out;
+  out.reserve(hits.size());
+  for (const Hit& h : hits) out.push_back({h.day, h.key.made});
+  return out;
+}
+
+// --- EventBook ------------------------------------------------------------------
+
+EventBook::EventBook(store::Collection* events) : own_("events", nullptr), events_(events ? events : &own_) {}
+
+EventBook::LoadReport EventBook::load() {
+  LoadReport r;
+  const store::LoadReport lr = events_->load();
+  r.storeOk = lr.usable;
+  r.damaged = lr.damaged;
+  r.loaded = events_->count();
+  allValid_ = false;
+  r.undated = undatedCount();
+  return r;
+}
+
+const std::vector<Event>& EventBook::all() const {
+  if (allValid_ && allChanges_ == events_->changes() && allCount_ == events_->count()) return all_;
+  all_.clear();
+  all_.reserve(static_cast<size_t>(events_->count()));
+  for (int i = 0; i < events_->count(); ++i) all_.push_back(eventFromRecord(events_->at(i)));
+  allValid_ = true;
+  allChanges_ = events_->changes();
+  allCount_ = events_->count();
+  return all_;
+}
+
+bool EventBook::find(uint32_t id, Event& out) const {
+  const int i = id ? events_->indexOf(id) : -1;
+  if (i < 0) return false;
+  out = all()[static_cast<size_t>(i)];
+  return true;
+}
+
+uint32_t EventBook::save(const Event& e, bool& stored) {
+  const int ci = events_->put(e.id, kEventRecordVersion, e.title, eventFields(e), eventBody(e), stored);
+  return ci < 0 ? 0 : events_->at(ci).id;
+}
+
+bool EventBook::remove(uint32_t id) { return events_->remove(id); }
+
+int EventBook::undatedCount() const {
+  int n = 0;
+  for (const Event& e : all()) n += e.dated() ? 0 : 1;
+  return n;
+}
+
+}  // namespace ui
