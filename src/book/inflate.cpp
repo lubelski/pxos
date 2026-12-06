@@ -40,7 +40,7 @@ struct Huffman {
 
 // A dynamic block's three codes and its code lengths: about 5 KB, too much
 // for the stack. The UI's task, which loads a chapter from deep inside a
-// draw, has 8 KB of stack on the device, and these on it took it past its
+// draw, had 8 KB of stack on the device (16 KB now), and these on it took it past its
 // end (docs/reader.md, "Limits and memory"). So they are allocated once per
 // inflate(), in bulk memory, at the first dynamic block.
 struct Tables {

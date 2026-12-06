@@ -109,7 +109,8 @@ chapter of 20 to 60 KB of XHTML at well under 200 KB. Leaving the Reader
 lets the chapter and its pages go.
 
 **The stack.** A chapter is read on the UI's task (Arduino's loop task),
-which has 8 KB of stack on the device, often from deep inside a draw: the
+which has 16 KB of stack on the device (8 KB until 2026-12-06, when this
+was written), often from deep inside a draw: the
 first draw of a page loads its chapter. So nothing in the book code keeps
 much on the stack. Inflate's tables for a dynamic Huffman block, about 5
 KB, were on it at first, and on the device a book's first page took the
@@ -134,7 +135,7 @@ On the device the Reader logs its memory and the UI task's stack when it
 opens a book, reads a chapter, goes back to its library, and is left:
 `ui: heap when=reader_chapter free=... min_free=... largest=...
 psram_free=... stack_min_free=... task=loopTask`. `stack_min_free` is the
-least of the 8 KB the task has had free since it started, so a value that
+least of the 16 KB the task has had free since it started, so a value that
 falls toward 0 is the warning; `free` and `largest` are internal RAM,
 `psram_free` where the chapters go.
 

@@ -152,6 +152,23 @@ class Tests(unittest.TestCase):
         self.assertEqual([self.table[a][0] for a in chain], ["loop()", "ui::App::readerList()", "book::dynamic()"])
         self.assertTrue(unknown)
 
+    def test_path_limit(self):
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".elf", delete=False) as f:
+            f.write(sample())
+        try:
+            total = 0x450 + 0x1F0 + 0x14A0
+            quiet = io.StringIO()
+            with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
+                self.assertEqual(s.main(["no-objdump", f.name, "--path", "loop", "--path-limit", str(total)]), 0)
+                self.assertEqual(s.main(["no-objdump", f.name, "--path", "loop", "--path-limit", str(total - 1)]), 1)
+                self.assertEqual(s.main(["no-objdump", f.name, "--path-limit", "100"]), 1)
+                self.assertEqual(s.main(["no-objdump", f.name, "--path", "nothing", "--path-limit", "100"]), 1)
+        finally:
+            os.unlink(f.name)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -68,14 +68,17 @@ if [ "$APP_BYTES" -gt "$APP_WARN" ]; then
     "$((APP_MAX - APP_BYTES)) bytes left (docs/build.md, \"Room in the app slot\")" >&2
 fi
 
-# The Reader's code runs on the UI's task, 8 KB of stack, from deep inside a
+# The Reader's code runs on the UI's task, 16 KB of stack, from deep inside a
 # draw: no function of it may take more than 1 KB of that
-# (docs/reader.md, "The stack"). Checked in the built image, since the
-# host's stacks are too large to show it.
+# (docs/reader.md, "The stack"). And the deepest chain of calls the image
+# shows from the task's start (loopTask) may take at most 12 KB of the 16:
+# calls through pointers are not in that count, so it keeps 4 KB for
+# them. Checked in the built image, since the host's stacks are too large
+# to show it.
 "$PY" -I scripts/test_stack_frames.py > /dev/null 2>&1 || { "$PY" -I scripts/test_stack_frames.py; exit 1; }
 "$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
   "$OUT/firmware.elf" --limit 1024 'book::' --limit 1024 'ui::layoutChapter' --limit 1024 'ui::wrapText' \
-  --limit 1024 'ui::App::(reader|drawReader|tapReader)'
+  --limit 1024 'ui::App::(reader|drawReader|tapReader)' --path loopTask --path-limit 12288 > /dev/null
 
 # otadata for the move: both sectors written at once, seq 1 (boots app0,
 # ota_0) in the first and the second erased. The same state the stock

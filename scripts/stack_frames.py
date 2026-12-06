@@ -4,11 +4,11 @@
 On the ESP32-S3 (Xtensa, windowed calls) every C and C++ function starts
 with `entry a1, N`: N is the bytes it takes from the stack, its locals and
 its register save area. The UI runs on Arduino's loop task, whose stack is
-8 KB, and the Reader loads a chapter from deep inside a draw, so a large
+16 KB (8 KB until 2026-12-06), and the Reader loads a chapter from deep inside a draw, so a large
 frame anywhere on that path overflows it (docs/reader.md, "The stack").
 The host tests cannot see this: their stacks are megabytes.
 
-  stack_frames.py OBJDUMP ELF [--top N] [--limit BYTES PATTERN]... [--path FUNCTION]
+  stack_frames.py OBJDUMP ELF [--top N] [--limit BYTES PATTERN]... [--path FUNCTION [--path-limit BYTES]]
 
 N is read from the three bytes of that instruction at each function
 symbol's address, so every function in the image is seen. (Until
@@ -27,6 +27,7 @@ on those passed unseen.)
                      shows: direct calls and calls through a literal
                      address. Calls through a pointer (virtual functions,
                      callbacks) are not followed, and recursion counts once.
+  --path-limit B     fail when that chain takes more than B bytes.
 
 Exits 1, listing them, when a limit fails. OBJDUMP is the toolchain's
 objdump; the c++filt beside it demangles the names. Reads the ELF only.
@@ -234,6 +235,7 @@ def main(argv):
     p.add_argument("--top", type=int, default=0)
     p.add_argument("--limit", nargs=2, action="append", default=[], metavar=("BYTES", "PATTERN"))
     p.add_argument("--path", metavar="FUNCTION")
+    p.add_argument("--path-limit", type=int, metavar="BYTES")
     a = p.parse_args(argv)
     table, elf = load(a.objdump, a.elf)
     readable = sorted((v for v in table.values() if v[1] is not None), key=lambda v: -v[1])
@@ -242,6 +244,10 @@ def main(argv):
         return 1
     for name, frame, _ in readable[: a.top]:
         print("%6d  %s" % (frame, name[:120]))
+    path_over = False
+    if a.path_limit is not None and not a.path:
+        print("stack_frames: --path-limit needs --path", file=sys.stderr)
+        return 1
     if a.path:
         roots = [addr for addr, v in table.items() if v[0] == a.path or v[0].startswith(a.path + "(")]
         if not roots:
@@ -254,6 +260,10 @@ def main(argv):
             print("%6s  %s" % ("?" if frame is None else frame, table[addr][0][:120]))
         if unknown:
             print("  (it meets calls through pointers, which are not followed)")
+        if a.path_limit is not None and total > a.path_limit:
+            print("stack_frames: the deepest known chain from %s takes %d bytes, more than %d"
+                  % (a.path, total, a.path_limit), file=sys.stderr)
+            path_over = True
     bad, unmatched = over(table, [(int(n), pat) for n, pat in a.limit])
     for name, frame, limit in bad:
         if frame is None:
@@ -264,7 +274,7 @@ def main(argv):
                   file=sys.stderr)
     for pattern in unmatched:
         print("stack_frames: --limit %s matches no function" % pattern, file=sys.stderr)
-    return 1 if bad or unmatched else 0
+    return 1 if bad or unmatched or path_over else 0
 
 
 if __name__ == "__main__":

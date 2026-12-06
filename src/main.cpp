@@ -108,6 +108,17 @@
 #define X4_POWER_LIGHT_SLEEP 1
 #endif
 
+#ifdef ESP_PLATFORM
+// The UI runs on Arduino's loop task, which gets this much stack: 16 KB,
+// not the core's 8 KB. The deepest chain of calls the image shows from it
+// was 6.3 KB, 1.9 KB short of 8 KB, before the calls through pointers
+// (the sync step's screen, drawn from inside runDeviceSync), which that
+// count leaves out. CrossPoint uses 24 KB on this board for the same
+// reason. The stack is internal RAM, taken once at boot. package.sh fails
+// the build when that chain passes 12 KB (scripts/stack_frames.py).
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+#endif
+
 namespace {
 
 // Gray4 always refreshes the blocking way: its passes cannot overlap input.
@@ -743,7 +754,7 @@ uint64_t shownStorageState = ~0ull;
 // malloc puts every block of 4 KB or less), its low-water mark, its largest
 // free block, and PSRAM; then the calling task's stack, the least that has
 // been left free on it since it started, and the task's name (the UI's is
-// loopTask, 8 KB). During a bench, min_free is the lowest since the bench
+// loopTask, 16 KB). During a bench, min_free is the lowest since the bench
 // started; otherwise since boot. Device only: the simulator has no such
 // numbers.
 void logHeap(const char* when) {

@@ -27,7 +27,9 @@ organizer, `src/main.cpp` and `src/ui/`), and runs `scripts/package.sh`. The fir
 `package.sh` checks the stack frames of the Reader's code in the built
 image (`scripts/stack_frames.py`, [reader.md](reader.md#limits-and-memory))
 and stops when one takes more than 1 KB, or when one's frame cannot be
-read. It copies the images to `dist/` and writes `dist/MANIFEST.txt`
+read. It also stops when the deepest chain of calls the image shows from
+the UI task's start (`--path loopTask`) takes more than 12 KB of that
+task's 16 KB stack. It copies the images to `dist/` and writes `dist/MANIFEST.txt`
 (the build id, flash offsets, source and SDK commits, decoded partition
 table) and `dist/SHA256SUMS`.
 
