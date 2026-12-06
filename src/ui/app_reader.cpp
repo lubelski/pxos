@@ -45,6 +45,9 @@ static_assert(kReaderStateWords <= kMaxAppPrefs, "the state fits one record");
 constexpr int kMargin = 16;
 constexpr int kTextGap = 12;
 constexpr int kNumberGap = 8;
+// The library's dividers end here, 36 px in from the area's right, clear
+// of the scroll bar, as Tasks' headings' rules do.
+constexpr int kListRightInset = 36;
 // Contents' Done.
 constexpr int kDoneW[1] = {130};
 constexpr const char* kDoneLabel[1] = {"Done"};
@@ -422,7 +425,11 @@ Refresh App::readerShowView(ReaderView v, const char* why) {
 // --- Lists ------------------------------------------------------------------------
 
 int App::readerListTop() const { return layout().listTop(); }
-int App::readerRowH() const { return layout().rowH(); }
+// The library's rows hold a title and its author, two lines; Contents'
+// one.
+int App::readerRowH() const {
+  return readerView_ == ReaderView::Library ? layout().rowTwoLinesH() : layout().rowH();
+}
 
 int App::readerRowsPerPage() const {
   const int bottom = readerView_ == ReaderView::Contents ? buttonsTop() - layout().px(8) : contentBottom();
@@ -528,16 +535,31 @@ void App::drawReader(Surface& s) const {
   const int width = area().w - 2 * kMargin;
   if (readerView_ == ReaderView::Library) {
     if (r.shelf.empty()) {
-      drawWrapped(s, body, kMargin, readerListTop() + textInset, width - 28, l.line,
+      // Where a one-line row's text would be, as before rows held two.
+      drawWrapped(s, body, kMargin, readerListTop() + (l.rowH() - body.lineHeight) / 2 - 1, width - 28, l.line,
                   r.cardReady ? kNoBooks : kNoCard);
       return;
     }
+    // Each book: its title, and its author on the line under it, each cut
+    // with an ellipsis to fit; with no author the line is left blank, so
+    // every row is the same height. The two lines sit a pixel above the
+    // row's middle. The author is gray where there is gray, as Tasks'
+    // category is. A divider between rows, across the text's column to
+    // the scroll bar's edge, as Tasks' headings' rules run.
     const int rows = readerRowsPerPage();
     const int first = readerCurrentPage() * rows;
+    const int titleInset = (rowH - l.line - body.lineHeight) / 2 - 1;
+    const uint8_t authorTone = s.gray() ? kDark : kBlack;
     for (int k = 0; k < rows && first + k < static_cast<int>(r.shelf.size()); ++k) {
       const ReaderShelfBook& b = r.shelf[static_cast<size_t>(first + k)];
+      const int top = readerListTop() + k * rowH;
+      if (k > 0) chrome::divider(s, {kMargin, top, area().w - kMargin - kListRightInset, 1});
       const std::string t = fitLine(body, b.title, width - 28);
-      s.text(body, kMargin, readerListTop() + k * rowH + textInset, t.c_str(), kBlack);
+      s.text(body, kMargin, top + titleInset, t.c_str(), kBlack);
+      if (!b.author.empty()) {
+        const std::string a = fitLine(body, b.author, width - 28);
+        s.text(body, kMargin, top + titleInset + l.line, a.c_str(), authorTone);
+      }
     }
     return;
   }

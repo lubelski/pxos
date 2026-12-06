@@ -15,8 +15,8 @@
 //   - The title row: its tapped band (52 px at Classic) and its 4 px rule.
 //   - A place under the title row keeps Classic's distance from it, scaled:
 //     below(y).
-//   - A list's rows start at listTop(), each rowH() tall; prose lines are
-//     pitch() apart.
+//   - A list's rows start at listTop(), each rowH() tall (rowTwoLinesH()
+//     for a row of two lines); prose lines are pitch() apart.
 //   - A command button is buttonH() tall (56 at Classic, never under the
 //     floor), its label buttonTextTop() down; it is its Classic width
 //     scaled, widened where its label needs it to keep buttonPad() each
@@ -68,6 +68,9 @@ struct LineLayout {
   constexpr int rowH() const { return tapH(62); }
   // A row's text: a pixel above its middle.
   constexpr int rowTextTop() const { return (rowH() - line) / 2 - 1; }
+  // A row of two lines (the Reader's library: a title, its author under
+  // it): a row's room around its line and a second line, 95 at Classic.
+  constexpr int rowTwoLinesH() const { return tapH(95); }
 
   // Prose (a memo's text, a task's note): lines pitch() apart (52 at
   // Classic), each on a dotted rule ruleBelow() under its top.

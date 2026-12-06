@@ -68,6 +68,7 @@ The rules are in one place, `LineLayout` in `src/ui/line_layout.h`:
 | Title row (`titleH`) | its tapped band, `tapH(52)`, and a 4 px rule | 56 | 48 |
 | A list's first row (`listTop`) | `below(64)` | 64 | 53 |
 | A list row (`rowH`) | `tapH(62)` | 62 | 44 |
+| A row of two lines (`rowTwoLinesH`, the Reader's library) | `tapH(95)` | 95 | 63 |
 | Prose line pitch (`pitch`) | `px(52)` | 52 | 35 |
 | A prose line's dotted rule (`ruleBelow`) | `px(38)` | 38 | 25 |
 

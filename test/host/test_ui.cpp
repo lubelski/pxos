@@ -7765,6 +7765,7 @@ int main(int argc, char** argv) {
   test_fonts_app();
   test_reader_library_and_pages();
   test_reader_font_turned_and_sleep();
+  test_reader_library_rows();
   test_reader_empty_and_broken();
   test_reader_black_border();
   test_kerning();

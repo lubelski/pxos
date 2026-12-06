@@ -213,6 +213,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   renders a test gives its own border show its width, not 12. Settings
   format changes show in `test_settings_format`'s byte offsets, which
   count back from the end.
+- The Reader's library rows are two lines tall (`rowTwoLinesH()`), its
+  Contents' one (`rowH()`): a test taps a book with `readerBookY(k)` and a
+  Contents row with `readerRowY(k)` (`test/host/test_ui_reader.h`).
+  `toneAt()` (`test_ui_border.h`) reads one pixel of a Gray4 render, for
+  checking where a rule or divider is drawn.
 - Adding a Preferences panel moves the index's names, and so the
   simulator's taps on them (`sim/scenarios/*.txt`, `TAP` before each
   `prefs panel=... from=index`) and the tests' Panel menu taps
