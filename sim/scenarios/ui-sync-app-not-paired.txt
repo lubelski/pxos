@@ -1,0 +1,18 @@
+# The Sync app on a paired device (a copy of ui-sync-app-1's flash and
+# NVS): a Mac that no longer knows the pairing. Ends "not_paired". Run by
+# sync-tests/run_sync_app.py, which gives the simulator the Mac (or none)
+# this case needs.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1
+200:SERIAL:wifi password secret
+0:WAIT:^ui: wifi password set=1
+200:TAP:285,247
+0:WAIT:^ui: sync app open
+0:WAIT:^ui: shown screen=sync:
+700:TAP:240,128
+0:WAIT:^ui: sync app press
+0:WAIT:^ui: sync app outcome=not_paired 
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:sync-not-paired.png
+0:QUIT

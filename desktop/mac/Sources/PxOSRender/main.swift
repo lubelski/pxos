@@ -159,10 +159,11 @@ for dark in [true, false] {
 // --- PxOS Sync: the panel in each state, and the menu bar icon ------------------------
 
 /// A sample folder with a device that synced two hours before `renderNow`, as the library
-/// leaves it after a session: what the device said, the device accepted, and the agreed state.
+/// leaves it after a session: what the device said, the pairing, and the agreed state. The
+/// pairing's key is a placeholder of zeros.
 let renderNow = Date(timeIntervalSince1970: 1_764_590_400)
 
-@MainActor func syncSample(_ name: String, deviceSync: Int?) throws -> SyncModel {
+@MainActor func syncSample(_ name: String, deviceSync: Int?, paired: Bool = true) throws -> SyncModel {
     let dir = folder(name)
     let store = try Store(folder: dir)
     _ = try store.addMemo("Shopping\nMilk, eggs")
@@ -170,8 +171,11 @@ let renderNow = Date(timeIntervalSince1970: 1_764_590_400)
         let last = Int(renderNow.timeIntervalSince1970) - 7200
         try "pxos device\nstore: 5eed0001\nsync: \(deviceSync)\nfirmware: b57_1a2b3c4\nlast-sync: \(last)\n"
             .write(to: dir.appendingPathComponent("device-5eed0001.txt"), atomically: true, encoding: .utf8)
-        try "pxos accepted device\nstore: 5eed0001\n"
-            .write(to: dir.appendingPathComponent("accepted-device.txt"), atomically: true, encoding: .utf8)
+        if paired {
+            let key = String(repeating: "0", count: 64)
+            try "pxos pairing\nid: 0123456789abcdef\nstore: 5eed0001\nkey: \(key)\npaired: \(last)\n"
+                .write(to: dir.appendingPathComponent("pairing.txt"), atomically: true, encoding: .utf8)
+        }
         try "pxos agreed 2\nstore: 5eed0001\nsince: 12\n"
             .write(to: dir.appendingPathComponent("agreed-5eed0001.txt"), atomically: true, encoding: .utf8)
     }
@@ -210,8 +214,35 @@ for dark in [true, false] {
 
     let refused = try syncSample("sync-other-device-\(suffix)", deviceSync: Store.syncVersion)
     refused.handle(.listening(port: 7820))
-    refused.handle(.refused(store: "0a0a0a0a"))
+    refused.handle(.refused(store: "0a0a0a0a", reason: "not_paired"))
     try await render("sync-other-device", panel(refused, startAtLogin: true), dark: dark)
+
+    // A device synced before, then forgotten: not paired.
+    let unpaired = try syncSample("sync-not-paired-\(suffix)", deviceSync: Store.syncVersion, paired: false)
+    unpaired.handle(.listening(port: 7820))
+    try await render("sync-not-paired", panel(unpaired), dark: dark)
+
+    // Pair a Device: a device asks (the first, then one that replaces another), the code
+    // being typed, the exchange running, and how it ends.
+    let asks = try syncSample("pair-asks-\(suffix)", deviceSync: nil, paired: false)
+    asks.handle(.listening(port: 7820))
+    asks.handle(.connected)
+    asks.handle(.pairRequested(store: "5eed0001", firmware: "b80_1a2b3c4", replaces: false))
+    try await render("pair-asking", PairingView(model: asks) {}, dark: dark)
+    try await renderWindow("pair-window", PairingView(model: asks, code: "482913") {}
+        .standardTitleBar("Pair a Device"), size: CGSize(width: 380, height: 230), dark: dark)
+    try await render("sync-pairing-panel", panel(asks), dark: dark)
+    let replaces = try syncSample("pair-replaces-\(suffix)", deviceSync: Store.syncVersion)
+    replaces.handle(.pairRequested(store: "0a0a0a0a", firmware: "b80_1a2b3c4", replaces: true))
+    try await render("pair-asking-replaces", PairingView(model: replaces, code: "4829") {}, dark: dark)
+    let wrong = try syncSample("pair-wrong-\(suffix)", deviceSync: nil, paired: false)
+    wrong.handle(.pairRequested(store: "5eed0001", firmware: "b80_1a2b3c4", replaces: false))
+    wrong.handle(.pairEnded(paired: false, reason: "code"))
+    try await render("pair-code-wrong", PairingView(model: wrong) {}, dark: dark)
+    let done = try syncSample("pair-done-\(suffix)", deviceSync: Store.syncVersion)
+    done.handle(.pairRequested(store: "5eed0001", firmware: "b80_1a2b3c4", replaces: false))
+    done.handle(.pairEnded(paired: true, reason: "paired"))
+    try await render("pair-paired", PairingView(model: done) {}, dark: dark)
 
     // Versions from PxOS Sync: both programs.
     let device = DeviceStatus(store: "5eed0001", sync: Store.syncVersion, firmware: "b57 1a2b3c4",

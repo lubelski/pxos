@@ -47,6 +47,8 @@
 
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
+#else
+#include "sim_host.h"  // the simulator's options: a fixed pairing code for the tests
 #endif
 
 #include "esp_ota_ops.h"
@@ -70,6 +72,7 @@
 #include "store/files.h"
 #include "store/memory.h"
 #include "store/sync.h"
+#include "store/sync_secure.h"
 #include "net/wifi.h"
 #include "net/wifi_service.h"
 #include "net/wifi_worker.h"
@@ -1095,14 +1098,133 @@ store::DeviceSyncOptions memosSyncOptions() {
   return o;
 }
 
+// --- Pairing and sealed sessions (store/sync_secure.h, docs/sync.md) --------------------------
+// The pairing with a Mac, kept in NVS (sync-pair): the Mac's id for it, its
+// desktop id and the 32-byte key. Never printed or logged, nor the code.
+// sync-repair is set when the Mac said it does not know this device: the
+// next sync pairs again, and the old pairing is kept until a new one
+// completes, so a forged "not paired" cannot take it away.
+constexpr const char* kNvsSyncPair = "sync-pair";
+constexpr const char* kNvsSyncRepair = "sync-repair";
+
+store::Pairing loadPairing() {
+  store::Pairing p;
+  uint8_t b[64];
+  const size_t n = nvs.getBytesLength(kNvsSyncPair);
+  if (n > 0 && n <= sizeof(b) && nvs.getBytes(kNvsSyncPair, b, n) == n) store::Pairing::parse(b, n, p);
+  std::fill(std::begin(b), std::end(b), 0);
+  return p;
+}
+
+bool syncNeedsPairing() {
+  uint8_t repair = 0;
+  return !loadPairing().set() || (nvs.getBytes(kNvsSyncRepair, &repair, 1) == 1 && repair != 0);
+}
+
+bool savePairing(const store::Pairing& p) {
+  std::vector<uint8_t> b = p.bytes();
+  const bool ok = nvs.putBytes(kNvsSyncPair, b.data(), b.size()) == b.size();
+  std::fill(b.begin(), b.end(), 0);
+  if (ok) nvs.remove(kNvsSyncRepair);
+  return ok;
+}
+
+void forgetPairing() {
+  nvs.remove(kNvsSyncPair);
+  nvs.remove(kNvsSyncRepair);
+  app->setSyncPaired(false);
+}
+
+// The code the tests pair with (the simulator's --pair-code); empty on the
+// device, which makes one at random for each pairing.
+std::string pairCodeForTests() {
+#ifdef ESP_PLATFORM
+  return std::string();
+#else
+  return sim::pairCode();
+#endif
+}
+
+// What a sync did before and around its session: whether it paired first,
+// and how long pairing and the handshake took.
+struct SealedSync {
+  store::DeviceSyncReport r;
+  bool paired = false;
+};
+
+// The sync over an open link: pairs first when the device needs to, with
+// `code` (empty: it may not, and stops with reason=not_paired), which
+// `showCode` puts on screen and takes off again (empty); then the session,
+// sealed (store/sync_secure.h). Logs `ui: sync pair ...` and `ui: sync
+// secure ...`, with their times.
+SealedSync sealedSync(store::SyncLink& link, uint32_t storeId, const store::DeviceSyncOptions& o,
+                      const std::string& code, void (*showCode)(const std::string&)) {
+  SealedSync s;
+  s.r.step = 1;
+  store::Pairing pairing = loadPairing();
+  if (syncNeedsPairing()) {
+    if (code.empty()) {
+      s.r.reason = "not_paired";
+      return s;
+    }
+    if (showCode) showCode(code);
+    const uint32_t t = millis();
+    store::Pairing fresh;
+    const store::SecureReport p =
+        store::runDevicePairing(link, store::syncHelloLine(storeId, o.app, o.firmware, "new"), code, fresh);
+    if (showCode) showCode(std::string());
+    serial_log::print("ui: sync pair ok=%d reason=%s desktop_sync=%d ms=%lu\n", p.ok ? 1 : 0, p.reason,
+                      p.desktopVersion, static_cast<unsigned long>(millis() - t));
+    if (!p.ok) {
+      s.r.reason = p.reason;
+      s.r.desktopVersion = p.desktopVersion;
+      return s;
+    }
+    if (!savePairing(fresh)) {
+      s.r.reason = "pair_not_stored";
+      return s;
+    }
+    pairing = fresh;
+    s.paired = true;
+    app->setSyncPaired(true);
+  }
+  const uint32_t t = millis();
+  store::SecureReport h;
+  std::unique_ptr<store::SecureLink> secure = store::openSecureSession(
+      link, store::syncHelloLine(storeId, o.app, o.firmware, pairing.id.c_str()), pairing, h);
+  serial_log::print("ui: sync secure ok=%d reason=%s handshake_ms=%lu\n", h.ok ? 1 : 0, h.reason,
+                    static_cast<unsigned long>(millis() - t));
+  if (!secure) {
+    s.r.reason = h.reason;
+    s.r.desktopVersion = h.desktopVersion;
+    if (std::strcmp(h.reason, "not_paired") == 0) {
+      const uint8_t one = 1;
+      nvs.putBytes(kNvsSyncRepair, &one, 1);
+      app->setSyncPaired(false);
+    }
+    return s;
+  }
+  s.r = store::runDeviceSync(memos, storeId, syncMarks, *secure, o);
+  if (secure->tampered()) s.r.reason = "tampered";
+  return s;
+}
+
 // One sync session with a desktop at "host:port" (store/sync.h): the
 // memo being typed saved first (App::beforeSync), the radio on and
 // joined, one TCP connection, the session, the radio off, the memo on
 // screen reloaded (App::afterSync). All on the main loop: the screen
 // waits, as it does for Import. A failed join or a dropped connection
 // leaves the store as a session cut off at that step does (docs/sync.md).
-// "cut=N" stops the device's side after step N, for the sync tests.
+// "cut=N" stops the device's side after step N, for the sync tests. The
+// device pairs first when it needs to, only with the simulator's
+// --pair-code: on the device, pair from the Sync app, which shows the code.
+// "sync forget" forgets the pairing.
 void syncCommand(std::string_view rest) {
+  if (rest == "forget") {
+    forgetPairing();
+    serial_log::print("ui: sync pairing forgotten\n");
+    return;
+  }
   const size_t sp = rest.find(' ');
   const std::string address(rest.substr(0, sp));
   store::DeviceSyncOptions o = memosSyncOptions();
@@ -1139,7 +1261,7 @@ void syncCommand(std::string_view rest) {
       r.reason = "connect";
     } else {
       const uint32_t t2 = millis();
-      r = store::runDeviceSync(memos, storeId, syncMarks, *link, o);
+      r = sealedSync(*link, storeId, o, pairCodeForTests(), nullptr).r;
       store::closeSyncLink(link);
       sessionMs = millis() - t2;
     }
@@ -1192,8 +1314,15 @@ void syncShowStep(const std::string& doing, const std::string& did) {
   syncPollInput();
 }
 
-// The connecting line's words once the hello is answered.
+// The connecting line's words once the hello is answered: "Connected", or
+// "Paired" after pairing.
 std::string syncStepContext;
+
+// The code on screen while the device pairs, and off again (empty).
+void syncShowCode(const std::string& code) {
+  if (app->syncPairing(code) != ui::Refresh::None) show(ui::Refresh::Fast);
+  syncPollInput();
+}
 
 // The store's steps 2 to 5 (store::DeviceSyncOptions::onStep).
 bool syncOnStep(void* context, int step, const store::DeviceSyncReport& soFar) {
@@ -1320,7 +1449,15 @@ void syncAppSession(const std::string& chosen) {
     o.onStep = syncOnStep;
     syncStepContext = "Connected";
     const uint32_t t2 = millis();
-    r = store::runDeviceSync(memos, storeId, syncMarks, *link, o);
+    std::string code;
+    if (syncNeedsPairing()) {
+      code = pairCodeForTests();
+      if (code.empty()) code = store::makePairCode();
+      syncShowStep("Pairing…", "Connected");
+      syncStepContext = "Paired";
+    }
+    r = sealedSync(*link, storeId, o, code, syncShowCode).r;
+    code.assign(code.size(), '0');
     store::closeSyncLink(link);
     sessionMs = millis() - t2;
     const std::string why = r.reason;
@@ -1330,10 +1467,22 @@ void syncAppSession(const std::string& chosen) {
       end.outcome = ui::SyncOutcome::Stopped;
     } else if (why == "other_device") {
       end.outcome = ui::SyncOutcome::Refused;
+    } else if (why == "not_paired") {
+      end.outcome = ui::SyncOutcome::NotPaired;
+    } else if (why == "code") {
+      end.outcome = ui::SyncOutcome::CodeWrong;
+    } else if (why == "cancelled") {
+      end.outcome = ui::SyncOutcome::PairCancelled;
+    } else if (why == "timeout") {
+      end.outcome = ui::SyncOutcome::PairTimeout;
+    } else if (why == "busy") {
+      end.outcome = ui::SyncOutcome::MacBusy;
+    } else if (why == "handshake" || why == "confirm") {
+      end.outcome = ui::SyncOutcome::Unproven;
     } else if (why == "version") {
       end.outcome = r.desktopVersion > store::kSyncProtocolVersion ? ui::SyncOutcome::DeviceOlder
                                                                     : ui::SyncOutcome::MacOlder;
-    } else if (why == "closed" || why == "link") {
+    } else if (why == "closed" || why == "link" || why == "tampered") {
       end.outcome = ui::SyncOutcome::Lost;
     } else {
       end.outcome = ui::SyncOutcome::Failed;
@@ -1900,6 +2049,7 @@ void setup() {
   app->setBooks(&cardBooks);
   app->setHeapProbe(logHeap);
   app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
+  app->setSyncPaired(!syncNeedsPairing());
   startWifiWorker(wifiService);
 
   serial_log::print("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
@@ -2117,7 +2267,8 @@ void loop() {
     }
     if (app->takeForgetMac()) {
       nvs.remove(kNvsSyncMac);
-      serial_log::print("ui: sync app mac forgotten\n");
+      forgetPairing();
+      serial_log::print("ui: sync app mac forgotten pairing=1\n");
     }
   }
 

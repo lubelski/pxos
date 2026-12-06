@@ -1,4 +1,4 @@
-pxos-sync 2 desktop=0d0d0d0d since=4 library=0.2.0
+pxos-sync 3 desktop=0d0d0d0d since=4 library=0.3.0
 writes count=4
 category add name=Garden
 write bytes=87

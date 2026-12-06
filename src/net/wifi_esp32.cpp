@@ -198,7 +198,8 @@ namespace store {
 namespace {
 
 // One TCP connection to the desktop. Reads wait at most
-// net::kReadTimeoutMs, so a desktop that stops answering ends the session
+// net::kReadTimeoutMs (or what setReadTimeoutMs() says, while a person
+// types a pairing code), so a desktop that stops answering ends the session
 // as a cut-off one would.
 class WifiLink : public SyncLink {
  public:
@@ -229,14 +230,16 @@ class WifiLink : public SyncLink {
         return n < 0 ? -1 : n;
       }
       if (!client_.connected()) return 0;
-      if (millis() - t0 > net::kReadTimeoutMs || net::waitStopped()) return -1;
+      if (millis() - t0 > timeoutMs_ || net::waitStopped()) return -1;
       delay(2);
     }
   }
+  void setReadTimeoutMs(uint32_t ms) override { timeoutMs_ = ms ? ms : net::kReadTimeoutMs; }
   void close() { client_.stop(); }
 
  private:
   WiFiClient client_;
+  uint32_t timeoutMs_ = net::kReadTimeoutMs;
 };
 
 }  // namespace

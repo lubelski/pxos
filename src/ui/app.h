@@ -343,8 +343,15 @@ class App {
   // when Sync is pressed, or a Mac is chosen from the list (`mac` is then
   // its name; else empty), and main.cpp takes the request once.
   bool takeSyncRequest(std::string& mac);
-  // Options > Forget This Mac was chosen: main.cpp forgets the Mac kept.
+  // Options > Forget This Mac… was confirmed: main.cpp forgets the Mac kept
+  // and the pairing with it.
   bool takeForgetMac();
+  // Whether the device keeps a pairing with a Mac (main.cpp says, from
+  // NVS): the Mac's row and the first sentence say so when it does not.
+  void setSyncPaired(bool paired) { syncPaired_ = paired; }
+  // While the device pairs, the code to show in the steps' place, with the
+  // sentence saying to type it on the Mac; empty when pairing is over.
+  Refresh syncPairing(const std::string& code);
   // The Mac kept (NVS), shown on the screen; empty when none is.
   void setSyncMac(const std::string& name) { syncMac_ = name; }
   // A session began: the button reads Stop, and the steps replace the log.
@@ -425,6 +432,7 @@ class App {
     // Preferences > Wi-Fi's text dialog: a network's password, or the name
     // of one that does not announce it, with the keyboard below.
     WifiText,
+    ConfirmForgetMac,  // Sync's Options > Forget This Mac…
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
@@ -1419,6 +1427,8 @@ class App {
     int sent = 0, received = 0;
   };
   std::string syncMac_;
+  bool syncPaired_ = false;
+  std::string syncCode_;
   bool syncRequest_ = false, syncForgetMac_ = false;
   std::string syncRequestMac_;
   bool syncRunning_ = false, syncStopping_ = false;

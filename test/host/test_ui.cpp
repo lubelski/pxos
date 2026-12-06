@@ -5904,14 +5904,18 @@ class FakeWifi : public Wifi {
 // The Sync app (app_sync.cpp, docs/sync-app.md): the button asks main.cpp
 // for a session, the steps and the end are drawn as main.cpp reports them,
 // Stop is read during a session and every other tap ignored, the Macs to
-// choose from, the way to Preferences > Wi-Fi, Forget This Mac, and the
-// last sync and the log kept (as-sync) across a restart.
+// choose from, the way to Preferences > Wi-Fi, Forget This Mac… and its
+// question, the last sync and the log kept (as-sync) across a restart, and
+// pairing: not paired, the code shown while it pairs, and its ends.
 void test_sync_app() {
   constexpr Point kSyncIcon = {285, 247}, kSyncButton = {240, 128}, kWifiButton = {91, 676};
   Rig r;
   r.tap(kSyncIcon.x, kSyncIcon.y);
   r.after();
   CHECK(r.at("screen=sync:idle page=1/1 overlay=none"));
+  // Before any pairing: the Mac's row and the sentence say so.
+  renderBoth(r.app, r.t, "sync-not-paired");
+  r.app.setSyncPaired(true);
   renderBoth(r.app, r.t, "sync-never");
   std::string mac = "x";
   CHECK(!r.app.takeSyncRequest(mac));
@@ -5980,12 +5984,44 @@ void test_sync_app() {
   renderBoth(r.app, r.t, "sync-choose");
   r.tap(240, 478 + 48 + 24);
   CHECK(r.app.takeSyncRequest(mac) && mac == "Spare Mac");
-  // Options > Forget This Mac.
+  // Options > Forget This Mac…: a question first; Cancel keeps it.
   r.tap(kBarMenu, kBarY);
   CHECK(logged("ui: menu open title=Options"));
   tapMenu(r, 0);
-  CHECK(logged("ui: menu item=\"Forget This Mac\""));
+  CHECK(logged("ui: menu item=\"Forget This Mac…\""));
+  CHECK(r.at("screen=sync:choose page=1/1 overlay=confirm_forget_mac") && logged("ui: alert open title=\"Forget This Mac\""));
+  CHECK(!r.app.takeForgetMac());
+  renderBoth(r.app, r.t, "sync-forget-question");
+  tapButton(r, 1);
+  CHECK(!r.app.takeForgetMac());
+  r.tap(kBarMenu, kBarY);
+  tapMenu(r, 0);
+  tapButton(r, 0);
   CHECK(r.app.takeForgetMac() && !r.app.takeForgetMac());
+  // Forgotten: not paired.
+  renderBoth(r.app, r.t, "sync-forgotten");
+  // Pairing: the code in the steps' place while the Mac waits for it, then
+  // the steps again.
+  r.app.syncBegan(r.t);
+  r.app.syncStep("Joining Placeholder Net…", "");
+  r.app.syncStep("Looking for a Mac…", "Joined Placeholder Net");
+  r.app.syncStep("Connecting…", "Found Placeholder Mac");
+  r.app.setSyncMac("Placeholder Mac");
+  r.app.syncStep("Pairing…", "Connected");
+  logLines.clear();
+  CHECK(r.app.syncPairing("482913") == Refresh::Fast);
+  CHECK(logged("ui: sync app pairing code=shown"));
+  CHECK(!logged("482913"));
+  renderBoth(r.app, r.t, "sync-pairing-code");
+  CHECK(r.app.syncPairing("") == Refresh::Fast);
+  r.app.setSyncPaired(true);
+  r.app.syncStep("Sending changes…", "Paired");
+  renderBoth(r.app, r.t, "sync-paired-session");
+  e = {};
+  e.outcome = SyncOutcome::CodeWrong;
+  e.mac = "Placeholder Mac";
+  r.app.syncEnded(e, r.t);
+  renderBoth(r.app, r.t, "sync-code-wrong");
   // Kept across a restart: the last sync and the log.
   Rig b;
   b.app.setAppPrefs(r.app.appPrefs());
@@ -6004,6 +6040,10 @@ void test_sync_app() {
   t.app.syncStep("Joining Placeholder Net…", "");
   t.app.syncStep("Sending changes…", "Joined Placeholder Net");
   renderBoth(t.app, t.t, "turned-sync-session");
+  t.app.syncStep("Pairing…", "Connected");
+  t.app.syncPairing("482913");
+  renderBoth(t.app, t.t, "turned-sync-pairing-code");
+  t.app.syncPairing("");
   const Point stop = screenToPortrait(Orientation::RightEdgeUp, 190, 122);
   CHECK(t.app.syncTapDuringSession(stop.x, stop.y));
 }

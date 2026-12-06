@@ -16,8 +16,8 @@
 // desktop decides everything else.
 //
 // One session, each message a few text lines (docs/sync.md):
-//   1. device:  pxos-sync 2 hello store=<id> app=<app> firmware=<build>
-//      desktop: pxos-sync 2 desktop=<id> since=<seq> library=<version>,
+//   1. device:  pxos-sync 3 hello store=<id> app=<app> firmware=<build>
+//      desktop: pxos-sync 3 desktop=<id> since=<seq> library=<version>,
 //               or error reason=version sync=<its version>: the session
 //               stops there, nothing changed
 //   2. device:  changes since=<seq> top=<seq> count=<n>, then each change
@@ -33,6 +33,8 @@
 //               id= rev=, refused id= rev= reason=, category applied
 //               number=, category refused number= reason=), then end
 //   5. desktop: ack through=<seq>
+// Since version 3 this runs inside a sealed link (sync_secure.h), after a
+// cleartext hello line and the Noise handshake.
 #pragma once
 
 #include <cstddef>
@@ -50,8 +52,9 @@ namespace store {
 // The sync version: what the two sides must share to sync. Both say it
 // first in every session, and a session between two versions stops before
 // anything changes (docs/sync.md, "Versions"). 2: memos carry their
-// category by name, and the category names sync.
-constexpr int kSyncProtocolVersion = 2;
+// category by name, and the category names sync. 3: a device pairs with a
+// Mac once, and every session is sealed (sync_secure.h).
+constexpr int kSyncProtocolVersion = 3;
 // The mark file in the store's folder.
 constexpr const char* kSyncMarksFile = "sync.txt";
 // The longest line either side sends, and the largest record.
@@ -68,7 +71,16 @@ class SyncLink {
   // Up to `max` bytes: how many, 0 when the other side closed, -1 for an
   // error or a timeout.
   virtual int receive(uint8_t* buf, size_t max) = 0;
+  // How long a receive() may wait from now on; 0 puts the link's own limit
+  // (net::kReadTimeoutMs) back. Pairing waits for a person to type.
+  virtual void setReadTimeoutMs(uint32_t ms) { (void)ms; }
 };
+
+// The line that starts every session, from the device, in the clear:
+//   pxos-sync 3 hello store=<id> app=<app> firmware=<build>[ pair=<id>|new]
+// The firmware's build is one word, its spaces as '_'. Version 2's shape,
+// so a desktop of another version can answer with its own.
+std::string syncHelloLine(uint32_t storeId, const char* app, const char* firmware, const char* pair = nullptr);
 
 // One connection to the desktop at `address` ("host:port"), over the
 // radio, which must be joined first (net/wifi.h): Wi-Fi and TCP on the

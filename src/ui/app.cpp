@@ -321,7 +321,7 @@ constexpr const char* kFontsOptions[] = {"Test Card", "About"};
 constexpr chrome::Menu kFontsMenus[] = {{"Options", kFontsOptions, 2}};
 // Sync (docs/sync-app.md): the Mac kept can be forgotten, so the next sync
 // finds one again (and asks, when several answer).
-constexpr const char* kSyncOptions[] = {"Forget This Mac", "About"};
+constexpr const char* kSyncOptions[] = {"Forget This Mac…", "About"};
 constexpr chrome::Menu kSyncMenus[] = {{"Options", kSyncOptions, 2}};
 // The Reader (docs/reader.md): its Font in Preferences…, as Memos'; the
 // library and the book's contents from a book.
@@ -361,7 +361,7 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "busy",          "confirm_import", "confirm_restore", "app_prefs",
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
-                                         "app_category",  "wifi_text"};
+                                         "app_category",  "wifi_text",      "confirm_forget_mac"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -1334,6 +1334,7 @@ Rect App::overlayButtonIn(int i) const {
     case Overlay::ConfirmDelete:
     case Overlay::ConfirmRestart:
     case Overlay::ConfirmPurge:
+    case Overlay::ConfirmForgetMac:
       return i < 2 ? confirmButton(i) : Rect{};
     case Overlay::ConfirmImport:
     case Overlay::ConfirmRestore:
@@ -1519,7 +1520,10 @@ chrome::DialogBox App::alertBox(const Rect& c, int below) const {
 }
 
 const char* App::confirmAction() const {
-  return overlay_ == Overlay::ConfirmRestart ? "Restart" : overlay_ == Overlay::ConfirmPurge ? "Purge" : "Delete";
+  return overlay_ == Overlay::ConfirmRestart     ? "Restart"
+         : overlay_ == Overlay::ConfirmPurge     ? "Purge"
+         : overlay_ == Overlay::ConfirmForgetMac ? "Forget"
+                                                 : "Delete";
 }
 
 Rect App::confirmButton(int i) const {
@@ -1555,6 +1559,7 @@ Point App::overlayShift() const {
     case Overlay::ConfirmDelete:
     case Overlay::ConfirmRestart:
     case Overlay::ConfirmPurge:
+    case Overlay::ConfirmForgetMac:
       return dialogShift(alertBox(kConfirm, kConfirmBelow).r);
     case Overlay::Busy:
       return dialogShift(busyRect(layout()));
@@ -2042,10 +2047,9 @@ Refresh App::menuItem(int menu, int item) {
     openSetTime("menu");
   } else if (std::strcmp(name, "Set Date…") == 0) {
     openSetDate("menu");
-  } else if (std::strcmp(name, "Forget This Mac") == 0) {
-    syncForgetMac_ = true;
-    syncMac_.clear();
-    syncChoices_.clear();
+  } else if (std::strcmp(name, "Forget This Mac…") == 0) {
+    overlay_ = Overlay::ConfirmForgetMac;
+    log("ui: alert open title=\"Forget This Mac\"");
   } else if (std::strcmp(name, "Test Card") == 0) {
     fontsShowView(FontsView::Card, "menu");
   } else if (std::strcmp(name, "Library") == 0) {
@@ -2879,6 +2883,14 @@ Refresh App::tapOverlay(int x, int y) {
       return tapConfirmDelete(x, y);
     case Overlay::ConfirmRestart:
       return tapConfirmRestart(x, y);
+    case Overlay::ConfirmForgetMac:
+      if (confirmButton(1).contains(x, y)) return closeOverlay("cancel");
+      if (!confirmButton(0).contains(x, y)) return Refresh::None;
+      syncForgetMac_ = true;
+      syncPaired_ = false;
+      syncMac_.clear();
+      syncChoices_.clear();
+      return closeOverlay("forget");
     case Overlay::ConfirmImport:
       return tapConfirmImport(x, y);
     case Overlay::ConfirmRestore:
@@ -3559,6 +3571,12 @@ void App::drawOverlay(Surface& s) const {
     case Overlay::ConfirmRestart:
       drawConfirm(s, "Restart", "Restart the device? Memos and settings are kept.", "Restart");
       return;
+    case Overlay::ConfirmForgetMac: {
+      const std::string q = "Forget " + (syncMac_.empty() ? std::string("the Mac") : syncMac_) +
+                            "? This device pairs again, with a new code, at its next sync.";
+      drawConfirm(s, "Forget This Mac", q.c_str(), "Forget");
+      return;
+    }
     case Overlay::Busy:
       drawBusy(s);
       return;

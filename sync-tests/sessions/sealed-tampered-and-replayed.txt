@@ -1,0 +1,17 @@
+# A bit flipped in the device's first sealed frame: the desktop refuses
+# the session at that frame, and nothing changes on either side. A whole
+# session the device sent, replayed to the desktop later: refused at its
+# first frame (the desktop's new ephemeral key makes new session keys).
+sync
+device add a Shopping
+sync tamper
+expect desktop lacks a
+expect desktop-session failed
+sync record
+expect desktop has Shopping
+desktop edit a Changed on the Mac
+replay
+expect desktop text a Changed on the Mac
+sync
+expect same
+expect device text a Changed on the Mac

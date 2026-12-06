@@ -11,8 +11,15 @@ public enum ListenerEvent: Equatable, Sendable {
     case results(applied: Int, refused: Int)
     case saved
     case acknowledged
-    /// Another device store than the one accepted; turned away before anything changed.
-    case refused(store: String)
+    /// A device turned away at its hello, before anything changed: "not_paired", or "busy"
+    /// (pairing paused for a few seconds after one that did not finish).
+    case refused(store: String, reason: String)
+    /// A device asks to pair: a person should type the code it shows (`pairCode`), or cancel.
+    /// `replaces`: this Mac is paired with a device already, which a new pairing replaces.
+    case pairRequested(store: String, firmware: String, replaces: Bool)
+    /// A pairing ended: "paired", or "code", "cancelled", "timeout", "device_closed", "stopped",
+    /// "error".
+    case pairEnded(paired: Bool, reason: String)
     case done(received: Int, writes: Int, applied: Int, conflicts: Int, cut: Bool)
     case failed(reason: String)
 
@@ -33,7 +40,10 @@ public enum ListenerEvent: Equatable, Sendable {
         case "results": self = .results(applied: int("applied"), refused: int("refused"))
         case "saved": self = .saved
         case "acknowledged": self = .acknowledged
-        case "refused": self = .refused(store: str("store"))
+        case "refused": self = .refused(store: str("store"), reason: str("reason"))
+        case "pair_requested": self = .pairRequested(store: str("store"), firmware: str("firmware"),
+                                                     replaces: o["replaces"] as? Bool ?? false)
+        case "pair_ended": self = .pairEnded(paired: o["paired"] as? Bool ?? false, reason: str("reason"))
         case "done": self = .done(received: int("received"), writes: int("writes"), applied: int("applied"),
                                   conflicts: int("conflicts"), cut: o["cut"] as? Bool ?? false)
         case "failed": self = .failed(reason: str("reason"))
@@ -52,15 +62,14 @@ public final class ListenerRunner: @unchecked Sendable {
     public let port: Int
 
     /// Starts listening on `port` (0: any free one), on this Mac only unless `allInterfaces`.
-    /// `maxSessions` 0 runs until `stop()`.
-    /// `oneDevice`: accept only the device store first met, until it is forgotten.
-    public init(folder: URL, port: UInt16, allInterfaces: Bool, oneDevice: Bool = false, maxSessions: UInt32 = 0,
+    /// `maxSessions` 0 runs until `stop()`; a pairing and the session after it on one
+    /// connection count as one. Only the paired device syncs.
+    public init(folder: URL, port: UInt16, allInterfaces: Bool, maxSessions: UInt32 = 0,
                 onEvent: @escaping @MainActor @Sendable (ListenerEvent) -> Void) throws {
         guard let h = pxos_listener_open(folder.path, port, allInterfaces ? 1 : 0) else {
             throw StoreError.failed(String(cString: pxos_last_error()))
         }
         handle = h
-        pxos_listener_set_one_device(h, oneDevice ? 1 : 0)
         self.port = Int(pxos_listener_port(h))
         let box = EventBox(onEvent)
         let done = finished
@@ -81,6 +90,13 @@ public final class ListenerRunner: @unchecked Sendable {
 
     /// Ends listening after the session in hand.
     public func stop() { pxos_listener_stop(handle) }
+
+    /// The code a person typed for the device asking to pair (spaces ignored). False when no
+    /// device is waiting, or it is not six digits.
+    public func pairCode(_ code: String) -> Bool { pxos_listener_pair_code(handle, code) == Int32(PXOS_OK) }
+
+    /// The person cancelled the pairing request.
+    public func cancelPairing() { pxos_listener_pair_cancel(handle) }
 
     /// Waits for the listener's thread to end, at most `timeout` seconds.
     @discardableResult

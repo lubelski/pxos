@@ -33,6 +33,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::pairing::Pairing;
 use crate::record::{fnv64, format_id, parse_id, Record};
 
 /// The folder's format. A folder of another format is refused, not read:
@@ -110,9 +111,9 @@ pub struct DesktopStore {
     pub devices: BTreeMap<u32, DeviceInfo>,
     /// Memos kept twice, not yet resolved.
     pub pairs: Vec<Pair>,
-    /// The one device store a listener that takes only one accepts: the first it met, until
-    /// a person forgets it (`accepted-device.txt`).
-    pub accepted_store: Option<u32>,
+    /// The device this desktop is paired with, if any (`pairing.txt`, its owner's only):
+    /// the one device it syncs with (docs/sync.md, "Pairing and sealed sessions").
+    pub pairing: Option<Pairing>,
 }
 
 fn invalid(why: &str) -> io::Error {
@@ -180,10 +181,28 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(&tmp, path)
 }
 
+/// As write_whole, the file made readable and writable by its owner only before anything
+/// is written to it (on Unix; elsewhere the folder's own permissions hold).
+fn write_private(path: &Path, text: &str) -> io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let _ = fs::remove_file(&tmp);
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    let mut f = o.open(&tmp)?;
+    std::io::Write::write_all(&mut f, text.as_bytes())?;
+    f.sync_all()?;
+    fs::rename(&tmp, path)
+}
+
 const RECORDS_FILE: &str = "memos.txt";
 const CATEGORIES_FILE: &str = "categories.txt";
 const DESKTOP_FILE: &str = "desktop.txt";
 const PAIRS_FILE: &str = "pairs.txt";
+const PAIRING_FILE: &str = "pairing.txt";
+/// Before pairing, PxOS Sync accepted the first device store it met, recorded here. A
+/// pairing replaces it; forgetting removes it.
 const ACCEPTED_FILE: &str = "accepted-device.txt";
 
 impl DesktopStore {
@@ -199,7 +218,7 @@ impl DesktopStore {
             agreements: BTreeMap::new(),
             devices: BTreeMap::new(),
             pairs: Vec::new(),
-            accepted_store: None,
+            pairing: None,
         };
         let desktop = dir.join(DESKTOP_FILE);
         if desktop.exists() {
@@ -241,12 +260,9 @@ impl DesktopStore {
         if cats.exists() {
             store.categories = parse_categories(&fs::read_to_string(&cats)?)?;
         }
-        let accepted = dir.join(ACCEPTED_FILE);
-        if accepted.exists() {
-            store.accepted_store = fs::read_to_string(&accepted)?
-                .lines()
-                .find_map(|l| l.strip_prefix("store: "))
-                .and_then(parse_id);
+        let pairing = dir.join(PAIRING_FILE);
+        if pairing.exists() {
+            store.pairing = Some(Pairing::parse(&fs::read_to_string(&pairing)?)?);
         }
         let pairs = dir.join(PAIRS_FILE);
         if pairs.exists() {
@@ -490,19 +506,23 @@ impl DesktopStore {
         records_text(&self.records)
     }
 
-    /// Accepts device store `store` from now on, or none (`None`: the next device met is
-    /// accepted). Written at once.
-    pub fn set_accepted_store(&mut self, store: Option<u32>) -> io::Result<()> {
-        let path = self.dir.join(ACCEPTED_FILE);
-        match store {
-            Some(id) => write_whole(&path, &format!("pxos accepted device\nstore: {}\n", format_id(id)))?,
+    /// Keeps `pairing` as the one device this desktop syncs with, replacing any other, or
+    /// forgets it (`None`). Written at once, readable by this computer's user only.
+    pub fn set_pairing(&mut self, pairing: Option<Pairing>) -> io::Result<()> {
+        let path = self.dir.join(PAIRING_FILE);
+        match &pairing {
+            Some(p) => write_private(&path, &p.text())?,
             None => {
                 if path.exists() {
                     fs::remove_file(&path)?;
                 }
             }
         }
-        self.accepted_store = store;
+        let accepted = self.dir.join(ACCEPTED_FILE);
+        if accepted.exists() {
+            fs::remove_file(&accepted)?;
+        }
+        self.pairing = pairing;
         Ok(())
     }
 

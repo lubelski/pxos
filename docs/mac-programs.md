@@ -8,7 +8,8 @@ interface:
 - **PxOS Sync**, in the menu bar, which listens for the device and does the syncing. It has
   to be running for the device to sync.
 
-Both open a **Versions** window. The design is the Figma page "Desktop app", round 2.
+Both open a **Versions** window. PxOS Sync also opens **Pair a Device** by itself when a
+device asks to pair. The design is the Figma page "Desktop app", round 2.
 
 They are one Swift package, `desktop/mac/`: a core library of view models over the C
 interface (`PxOSCore`, tested without a window), the SwiftUI views (`PxOSUI`), the programs,
@@ -79,36 +80,59 @@ controls:
 - **The device:** what it last said (its firmware build), when it last synced ("2 hours
   ago", by this Mac's clock, for display only), and how many changes wait for it. When its
   sync version differs, which side is older and that nothing was synced or changed. Before
-  any device has synced, it says so.
+  any device has synced, it says so. Then whether a device is paired ("Paired with the
+  device.", or "No device is paired. Press Sync on the device to pair it.").
 - **How the device finds it:** "The device finds this Mac as “Placeholder Mac” when you
   press Sync on it." while listening, else "Turn on Listen, and the device finds this Mac
   by itself." Nothing is typed on the device.
-- **Forget This Device…**, and a note when another device tried to sync and was turned away.
+- **Forget This Device…** (when one is paired; it asks first: the device syncs with this
+  Mac again only after pairing again, with a new code), and a note when a device that is
+  not paired tried to sync and was turned away.
 - **Open PxOS Desktop**, **Animate the icon during a sync**, **Start at login**,
   **Versions…** (both programs, the library and the device), and **Quit PxOS Sync**.
 
+### Pair a Device
+
+A small window with a plain title bar ("Pair a Device"), made of the system's own
+controls, that opens by itself and comes to the front when a device asks to pair (the
+device shows six digits when its Sync button is pressed and it is not paired):
+
+- "A PxOS device asks to sync with this Mac." and "Type the code its Sync screen shows.",
+  a field for the six digits (it takes digits only, spaces ignored), the device's firmware
+  build, and, when this Mac is paired with a device already, "This replaces the pairing
+  with the device that synced before." in a line whose room is kept either way.
+- **Pair** (Return) once six digits are typed, **Cancel** (Escape). Closing the window
+  while the device waits cancels too.
+- Then how it ended, and OK: "Paired. The device syncs with this Mac now." (the device
+  goes on to sync at once), "The code did not match. Press Sync on the device for a new
+  code.", "Pairing was cancelled.", "No code was typed in 2 minutes…", or "The device
+  stopped pairing."
+
+A device asking while the window is open is refused at once, not queued; so is one in the
+10 s after a pairing that failed or was cancelled ([sync.md](sync.md#pairing-ec-j-pake)).
+The window can be raised by any host on the network that asks to pair: that is the cost of
+opening it by itself, which is what a person who just pressed Sync on the device expects.
+
 ### Decisions
 
-**The listener's safety, until pairing exists.** A session is not authenticated or
-encrypted, and PxOS Sync listens all the time, which is new. What it does:
+**The listener's safety.** PxOS Sync listens all the time. Only the device it is paired
+with syncs, and every session is authenticated both ways and encrypted
+([sync.md](sync.md#pairing-and-sealed-sessions)). What else it does:
 
 - It can be stopped: the switch at the top of the panel, remembered.
-- It accepts one device. The first device store that syncs with it is recorded
-  (`accepted-device.txt` in the data folder); any other is answered `error
-  reason=other_device` at its hello, before anything is read or changed on either side,
-  and the panel notes that another device was turned away. **Forget This Device…** clears
-  it, and the next device that syncs is accepted. The command-line listener does not do
-  this; the library's `one_device` option is PxOS Sync's ([sync.md](sync.md#versions)).
+- It keeps one pairing. A device that is not paired is answered `error
+  reason=not_paired` at its hello, before anything is read or changed, and the panel
+  notes it. **Forget This Device…** forgets the pairing. Pairing replaced the first-device
+  rule of before (`accepted-device.txt`, which a pairing or Forget removes).
 - It listens on port 7820 on all of this Mac's networks, since the device comes over
   Wi-Fi.
+- The pairing key is `pairing.txt` in the data folder, readable by this Mac's user only.
+  The Keychain is the later step, once the programs are Developer ID signed (an ad hoc
+  signed build would ask for Keychain access after every rebuild).
 
-What this does **not** protect against: anyone on the same network can connect to port
-7820. One who claims the accepted device's store id (which crosses the network in the
-clear in every session) is taken as that device: it can read every memo, and change or
-delete them, and so can anyone who can watch the network during a session. A device that
-is not the accepted one learns only that PxOS Sync is there. Nothing is encrypted. So:
-run PxOS Sync on a network you trust, turn listening off when you are elsewhere, and treat
-this as a probe until pairing and encryption exist.
+What someone on the network can and cannot do is in [sync.md](sync.md#limits): in short,
+they can see that a sync happens and stop it, and raise the pairing window, but not read
+or change memos, replay a session, or pose as the paired device or Mac.
 
 **Starting at login:** a switch in the panel, off by default, through `SMAppService`. It is
 changed only by that switch, never prompted for and never registered by anything else; it
@@ -155,7 +179,7 @@ any device has synced it says so.
 | The view models: the store, memos and categories, pairs, the listener, versions | `desktop/mac/Sources/PxOSCore/` |
 | The views, the title bar, the icons' drawing | `desktop/mac/Sources/PxOSUI/` |
 | PxOS Desktop | `desktop/mac/Sources/pxos-desktop/` |
-| PxOS Sync: the panel's model, the panel, the menu bar icon, the program | `desktop/mac/Sources/PxOSCore/SyncModel.swift`, `PxOSUI/SyncPanel.swift`, `PxOSUI/MenuBarIcon.swift`, `desktop/mac/Sources/pxos-sync/` |
+| PxOS Sync: the panel's model (pairing too), the panel, the Pair a Device window, the menu bar icon, the program | `desktop/mac/Sources/PxOSCore/SyncModel.swift`, `PxOSUI/SyncPanel.swift`, `PxOSUI/PairingView.swift`, `PxOSUI/MenuBarIcon.swift`, `desktop/mac/Sources/pxos-sync/` |
 | The render tool | `desktop/mac/Sources/PxOSRender/` |
 | Tests, the end-to-end check with the simulator | `desktop/mac/Tests/PxOSCoreTests/` |
 | The icons (Icon Composer files) and their pictures | `desktop/mac/Resources/`, `desktop/mac/docs/` |
@@ -193,7 +217,8 @@ an un-notarized copy needs Open in the Finder's menu the first time.
 
 **PxOS Sync** puts its two-arrow icon in the menu bar, with no Dock icon and no window,
 and starts listening on port 7820. Its panel says "Listening for the device", "No device
-has synced with this Mac yet", and the command to type on the device. What macOS may show
+has synced with this Mac yet", "No device is paired", and how the device finds this Mac.
+What macOS may show
 (expected, not seen: nothing here was launched):
 
 - **The firewall:** if the Mac's firewall is on, "Do you want the application "PxOS
@@ -205,8 +230,9 @@ has synced with this Mac yet", and the command to type on the device. What macOS
   connections is not settled here; the string is there so the prompt says why if it does.
 - **Start at login** is off; nothing is registered until the switch is turned on.
 
-Then on the device, Sync and its button: the device finds this Mac by itself. The first
-device that syncs is the one PxOS Sync accepts.
+Then on the device, Sync and its button: the device finds this Mac by itself and shows six
+digits, and PxOS Sync's Pair a Device window opens. Type the digits there and press Pair:
+the device syncs at once, and every sync after needs no code.
 
 **PxOS Desktop** opens with an empty list and "No Memo Selected", no categories, and
 makes `~/Library/Application Support/pxos/` (with a desktop id) if PxOS Sync has not. It
@@ -224,7 +250,9 @@ The renders draw each state; these need the programs running:
 - The firewall and local network prompts, if any, and a sync from the device over Wi-Fi.
 - Start at login: the switch registering and unregistering, and the System Settings note.
 - Open PxOS Desktop finding the other program, and the Versions window from the panel.
-- Forget This Device… and a second device being turned away, on real devices.
+- Forget This Device… and a device that is not paired being turned away, on real devices.
+- The Pair a Device window opening by itself and coming to the front when the device asks,
+  typing the code into it, and its end; Escape and closing it cancelling.
 - The title bar with "PxOS Desktop" centered on screen (the `*-window-*` renders draw it
   in a window never shown), and that the window lives through use: PxOS Desktop's first
   run ended twice in an exception from layout, when the title bar code took away the

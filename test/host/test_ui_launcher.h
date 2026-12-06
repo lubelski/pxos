@@ -385,7 +385,7 @@ void test_menu_items_all_work() {
       {"clock", {{"Options", {"Set Time…", "Set Date…", "About"}}}},
       {"timer", {{"Options", {"About"}}}},
       {"reader", {{"Options", {"Preferences…", "About"}}}},
-      {"sync", {{"Options", {"Forget This Mac", "About"}}}},
+      {"sync", {{"Options", {"Forget This Mac…", "About"}}}},
       {"fonts", {{"Options", {"Test Card", "About"}}}},
       {"prefs", {{"Panel", {"Display", "General", "Light", "Storage", "Wi-Fi", "Buttons", "Keyboard", "Text"}}}},
   };

@@ -54,6 +54,10 @@ struct ModelMac {
   uint16_t port = 0;
 };
 const std::vector<ModelMac>& macs();
+// --pair-code NNNNNN: the code the device pairs with, for the tests (the
+// serial "sync" command pairs only with it; the Sync app shows it instead of
+// a random one). Empty when not given.
+const std::string& pairCode();
 // Runs the script's steps that are due, as between two loop() calls. The
 // light-sleep model calls it while the firmware sleeps.
 void pumpScript();

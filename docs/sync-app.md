@@ -4,8 +4,11 @@ Sync is how a person syncs the device's memos with PxOS Sync on a Mac
 ([mac-programs.md](mac-programs.md)): open Sync from the launcher, press the
 large button, and the device joins its Wi-Fi network, finds the Mac by
 itself, runs one session ([sync.md](sync.md)), and turns the radio off.
-Nothing is typed. It follows Palm's HotSync application: one button, the
-computer it syncs with, how the last sync went, a short log.
+Nothing is typed on the device. The first time, the device pairs with the
+Mac: it shows six digits, which a person types into PxOS Sync's window
+([sync.md](sync.md#pairing-and-sealed-sessions)). It follows Palm's
+HotSync application: one button, the computer it syncs with, how the last
+sync went, a short log.
 
 **The radio and the lookup have not run on the device yet.** The
 simulator models the radio, the networks in range and the Macs that answer
@@ -22,20 +25,27 @@ the steps or log on the right):
   nothing moves (design axiom 3). After Stop it reads Stopping… until the
   radio's wait in hand returns, within a few tens of ms.
 - **Mac:** the Mac kept (its computer name, as it advertises itself), or
-  "Not found yet". **Last sync:** "Today, 9:41", "Yesterday, 9:41",
+  "Not found yet", or "Not paired" when the device keeps no pairing (or
+  the Mac said it no longer knows it). **Last sync:** "Today, 9:41", "Yesterday, 9:41",
   "29 Nov, 9:41" or Never. **Memos:** how many went each way the last time
   it synced: "9 sent, 0 received", or "Nothing to sync".
 - **A sentence,** three lines kept whatever it says: what to do first
-  ("Press Sync to sync your memos with PxOS Sync on your Mac."), "Syncing
-  with Placeholder Mac…" while a session runs, or how the last one ended.
+  ("Press Sync to sync your memos with PxOS Sync on your Mac.", or "Press
+  Sync to pair with PxOS Sync on your Mac." before pairing), "Syncing with
+  Placeholder Mac…" while a session runs, "Type this code into PxOS Sync
+  on Placeholder Mac." while it pairs, or how the last one ended.
 - **The log,** under a rule: the last three sessions, the latest first,
   each with its time and what happened ("0 sent, 1 received", "No Mac
   found"). While a session runs, the same place shows **This sync**: its
   steps as they happen, the done ones ticked and the current one marked.
+  While the device pairs, it shows **Pairing code**: the six digits in the
+  display digits, three and three, until the Mac has checked them.
 - **Wi-Fi…** at the lower left, only after an end that needs Preferences
   > Wi-Fi (Wi-Fi off, no network, could not join). It opens the panel.
-- **Options:** Forget This Mac (the next sync finds a Mac again, and asks
-  when several answer) and About.
+- **Options:** Forget This Mac… (after a question: "Forget Placeholder
+  Mac? This device pairs again, with a new code, at its next sync." The
+  Mac kept and the pairing are forgotten; the next sync finds a Mac again,
+  asks when several answer, and pairs) and About.
 
 No room is taken for a setting to sync before sleep or while charging: it
 belongs in an app's Preferences… dialog, which Sync can gain without moving
@@ -48,6 +58,7 @@ anything on this screen.
 | Join the network | Joining Placeholder Net… | Joined Placeholder Net |
 | Find the Mac (up to 3 s) | Looking for a Mac… | Found Placeholder Mac |
 | Connect, and the hello | Connecting… | Connected |
+| Pair (the first time, or after either side forgot), the code shown | Pairing… | Paired |
 | The device's changes | Sending changes… | Sent 9 memos, or Nothing to send |
 | The Mac's changes | Receiving changes… | Received 1 memo, or Nothing received |
 | Results and the Mac's acknowledgement | Finishing… | (the end) |
@@ -73,6 +84,22 @@ log word:
 | Connection lost | The connection to Placeholder Mac was lost. Sync again. |
 | Anything else | The sync did not finish. Sync again. |
 | Wi-Fi busy | Wi-Fi is busy in Preferences. Sync again in a moment. |
+| The Mac forgot this device | Placeholder Mac no longer knows this device. Sync to pair again. |
+| The code did not match | The code did not match. Sync again for a new code. |
+| Pairing cancelled on the Mac | Pairing was cancelled on Placeholder Mac. |
+| Nobody typed the code | No code was typed on Placeholder Mac in 2 minutes. Sync again. |
+| The Mac is busy pairing | Placeholder Mac is busy pairing. Sync again in a moment. |
+| Not the paired Mac (another key, or its answer tampered with) | Placeholder Mac did not prove it is the paired Mac. Nothing was synced. |
+
+A session whose frames were tampered with ends as "lost": to the person it
+is a dropped connection, and nothing was half-applied
+([sync.md](sync.md#sealed-sessions-noise)). "Refused" ("syncs with another
+device") came from PxOS Sync before pairing; a paired Mac no longer says it.
+
+**Pairing on screen.** The code is made at random for each pairing (six
+digits, each of the million equally likely), shown until the Mac has
+checked it, and never kept or logged. Stop works while it is shown: the
+device then keeps nothing, and the Mac's window says the device stopped.
 
 **Wi-Fi off means off.** With Preferences > Wi-Fi set Off, Sync does not
 turn the radio on: it says so and gives the way to the panel. A network
@@ -133,7 +160,9 @@ session ends. A record from before Sync existed reads as never synced.
 | `ui: sync app press`, `ui: sync app choose index=N` | a session asked for |
 | `ui: sync app session start`, `ui: sync app step n=N` | each step drawn |
 | `ui: sync app found ok= macs= ms=` | the lookup |
-| `ui: sync app mac kept bytes=N`, `ui: sync app mac forgotten` | the Mac kept, or forgotten |
+| `ui: sync app mac kept bytes=N`, `ui: sync app mac forgotten pairing=1` | the Mac kept, or forgotten with the pairing |
+| `ui: sync app pairing code=shown\|hidden` | the code on screen, and off it (never the code) |
+| `ui: sync pair ok= reason= desktop_sync= ms=`, `ui: sync secure ok= reason= handshake_ms=` | pairing, when it pairs, and the sealed session's handshake ([sync.md](sync.md)) |
 | `ui: sync app stop`, `ui: tap ignored reason=syncing`, `ui: input ignored reason=syncing` | taps during a session |
 | `ui: sync done\|failed ...` | the session, as the serial command logs it ([sync.md](sync.md)) |
 | `ui: sync app outcome=... ms=`, `ui: sync app end outcome= sent= received= macs=` | the end |
@@ -146,25 +175,37 @@ logged only by its length.
 `sync-tests/run_sync_app.py` (run by `scripts/sync_test.sh`) starts
 pxos-desktop listening, gives the simulator the Mac with
 `--mac "Placeholder Mac=127.0.0.1:PORT"`, and runs
-`sim/scenarios/ui-sync-app-*.txt`: a first sync and its steps, a second
-that brings the Mac's new memo, the log, Forget This Mac, two Macs and the
-choice, turned; Wi-Fi off, no network, a wrong password, no Mac, the Mac's
-refusal, both version mismatches, a dropped connection, and Stop. The
-refusal and the versions come from a small stand-in in the script that
-answers the hello with the error a desktop would send. Screenshots go to
+`sim/scenarios/ui-sync-app-*.txt`: a first sync that pairs (the code on
+screen) and its steps, a second that brings the Mac's new memo without
+pairing, the log, Forget This Mac… and its question, two Macs and the
+choice and pairing again, turned; Wi-Fi off, no network, a wrong password,
+no Mac, the Mac's refusal, both version mismatches, a dropped connection,
+Stop, a wrong code, a Mac that forgot the device, and Stop while the code
+is shown. The simulator and the desktop are given the same code
+(`--pair-code`), as a person would type it; the log must not hold it. The
+refusal, the versions, the wrong code, the forgotten pairing and the Mac
+that waits come from a small stand-in in the script that answers the hello
+with the error a desktop would send, or nothing. Screenshots go to
 `dist/sync-app/`. `test_sync_app` in `test/host/test_ui.cpp` covers the
 screen with no radio at all.
 
 ## What to try on the device
 
 1. With PxOS Sync listening on a Mac on the same network, and the network
-   joined once in Preferences > Wi-Fi: Sync, then the button. The steps
-   should run through in a few seconds, and the memos be on the Mac.
+   joined once in Preferences > Wi-Fi: Sync, then the button. The device
+   shows six digits and PxOS Sync opens its Pair a Device window; type
+   them there and press Pair. The steps should then run through in a few
+   seconds, and the memos be on the Mac. Note the log's `ui: sync pair ...
+   ms=` and `ui: sync secure ... handshake_ms=`.
 2. Press Sync again after adding a memo in PxOS Desktop: "1 received".
 3. Stop while it looks for the Mac: "Stopped", and the next sync finishes.
 4. Quit PxOS Sync: "No Mac found" after about 3 s.
 5. Set Wi-Fi Off in Preferences: Sync says so and does not turn the radio
    on (no `wifi join` line in the log).
-6. Watch for `ui: sync app found ok=1 macs=1`; if the lookup finds nothing
+6. Press Sync again: no code this time. Then a wrong code (type other
+   digits on the Mac): "The code did not match", and nothing synced. Forget
+   This Device… in PxOS Sync, then Sync: "no longer knows this device";
+   Sync again pairs.
+7. Watch for `ui: sync app found ok=1 macs=1`; if the lookup finds nothing
    with PxOS Sync listening, check that the Mac allowed PxOS Sync on the
    local network (System Settings, Privacy & Security, Local Network).

@@ -123,4 +123,22 @@ import Testing
         #expect(w.title == "PxOS Sync")
         w.close()
     }
+
+    /// Pair a Device through a request, the code, and its end: the window's content changes
+    /// under SwiftUI's bar, which stays.
+    @Test func thePairingWindowKeepsItsBar() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pxos-pair-window-\(UUID())")
+        let model = SyncModel(folder: folder, advertise: false, computerName: "Placeholder Mac")
+        model.handle(.pairRequested(store: "5eed0001", firmware: "b80", replaces: false))
+        let (w, c) = window(PairingView(model: model, code: "482913") {}.standardTitleBar("Pair a Device"))
+        settle(w, c.view)
+        model.handle(.pairEnded(paired: false, reason: "code"))
+        settle(w, c.view)
+        model.dismissPairing()
+        settle(w, c.view)
+        expectToolbarLeftAlone(w, "Pair a Device")
+        #expect(w.title == "Pair a Device")
+        w.close()
+        try? FileManager.default.removeItem(at: folder)
+    }
 }

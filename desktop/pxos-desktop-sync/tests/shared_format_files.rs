@@ -76,7 +76,7 @@ fn the_shared_session() {
     let rep = run_session(&mut store, &mut &device[..], &mut out, SessionOptions::default()).unwrap();
     assert_eq!(String::from_utf8(out).unwrap(), fs::read_to_string(formats().join("session-desktop.txt")).unwrap());
     assert_eq!((rep.since, rep.through, rep.received, rep.writes, rep.applied), (4, 10, 3, 4, 4));
-    assert_eq!((rep.device_sync_version, rep.firmware.as_str()), (2, "b58_0dde9f2"));
+    assert_eq!((rep.device_sync_version, rep.firmware.as_str()), (3, "b58_0dde9f2"));
     // Beta taken from the device, Gamma deleted, Delta added under Work;
     // Personal is Home now, the device's rename, on the desktop's Alpha too.
     let got: Vec<(&str, &str)> = store.records.iter().map(|r| (r.body.as_str(), r.category())).collect();
@@ -111,45 +111,37 @@ fn another_sync_version_stops_the_session() {
     let id = store.add("kept");
     store.save().unwrap();
     for (hello, newer) in [
-        ("pxos-sync 1 hello store=5eed0001 app=memos\n", "device"),
-        ("pxos-sync 3 hello store=5eed0001 app=memos firmware=b99_1234567\n", "desktop"),
+        ("pxos-sync 2 hello store=5eed0001 app=memos firmware=b70\n", "device"),
+        ("pxos-sync 4 hello store=5eed0001 app=memos firmware=b99_1234567\n", "desktop"),
     ] {
         let mut out = Vec::new();
         let e = run_session(&mut store, &mut hello.as_bytes(), &mut out, SessionOptions::default()).unwrap_err();
-        assert_eq!(String::from_utf8(out).unwrap(), "error reason=version sync=2\n");
+        assert_eq!(String::from_utf8(out).unwrap(), "error reason=version sync=3\n");
         assert!(e.to_string().contains(&format!("the {newer} needs updating")), "{e}");
     }
     let again = DesktopStore::open(&dir).unwrap();
     assert_eq!(again.records.len(), 1);
     assert_eq!(again.find(id).unwrap().body, "kept");
     assert!(again.agreements.is_empty());
-    assert_eq!(again.devices[&0x5eed0001].sync_version, 3);
+    assert_eq!(again.devices[&0x5eed0001].sync_version, 4);
     fs::remove_dir_all(&dir).unwrap();
 }
 
-/// A one-device listener accepts the first device store it meets, then refuses any other
-/// before anything changes, until that device is forgotten.
+/// Inside a sealed session the hello must name the store the cleartext hello named.
 #[test]
-fn one_device_until_forgotten() {
-    let dir = std::env::temp_dir().join(format!("pxos-one-device-{}", std::process::id()));
+fn the_hello_inside_names_the_same_store() {
+    let dir = std::env::temp_dir().join(format!("pxos-expect-store-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let mut store = DesktopStore::open(&dir).unwrap();
-    let options = SessionOptions { one_device: true, ..Default::default() };
+    let options = SessionOptions { expect_store: 0x5eed0001, ..Default::default() };
     let quiet = |store_id: &str| {
-        format!("pxos-sync 2 hello store={store_id} app=memos firmware=x\nchanges since=0 top=0 count=0\ncategories count=0\nend\nresults count=0 through=0\nend\n")
+        format!("pxos-sync 3 hello store={store_id} app=memos firmware=x\nchanges since=0 top=0 count=0\ncategories count=0\nend\nresults count=0 through=0\nend\n")
     };
-    let first = quiet("5eed0001");
-    run_session(&mut store, &mut first.as_bytes(), &mut Vec::new(), options).unwrap();
-    assert_eq!(store.accepted_store, Some(0x5eed0001));
-    let other = quiet("0a0a0a0a");
     let mut out = Vec::new();
-    let e = run_session(&mut store, &mut other.as_bytes(), &mut out, options).unwrap_err();
-    assert_eq!(String::from_utf8(out).unwrap(), "error reason=other_device\n");
-    assert!(e.to_string().starts_with("refused"), "{e}");
+    run_session(&mut store, &mut quiet("0a0a0a0a").as_bytes(), &mut out, options).unwrap_err();
+    assert_eq!(String::from_utf8(out).unwrap(), "error reason=bad_hello\n");
     assert!(!store.agreements.contains_key(&0x0a0a0a0a));
-    // Forgotten: the next device met is accepted, and it survives a reopen.
-    store.set_accepted_store(None).unwrap();
-    run_session(&mut store, &mut other.as_bytes(), &mut Vec::new(), options).unwrap();
-    assert_eq!(DesktopStore::open(&dir).unwrap().accepted_store, Some(0x0a0a0a0a));
+    run_session(&mut store, &mut quiet("5eed0001").as_bytes(), &mut Vec::new(), options).unwrap();
+    assert!(store.agreements.contains_key(&0x5eed0001));
     fs::remove_dir_all(&dir).unwrap();
 }

@@ -27,8 +27,16 @@ enum class SyncOutcome : uint8_t {
   Failed,       // any other end: a bad reply, the store not written
   Busy,         // Preferences > Wi-Fi was using the radio
   Choose,       // several Macs answered and none was chosen yet
+  // Pairing (docs/sync.md, "Pairing and sealed sessions"). Each is new at
+  // the end, since the log keeps outcomes by number.
+  NotPaired,    // the Mac does not know this device (it forgot it): the next sync pairs
+  CodeWrong,    // the code typed on the Mac did not match
+  PairCancelled,  // cancelled on the Mac
+  PairTimeout,  // nobody typed the code on the Mac in time
+  MacBusy,      // the Mac is pairing with another device, or paused after one failed
+  Unproven,     // the Mac did not prove it is the paired Mac (another key, or tampered)
 };
-constexpr int kSyncOutcomeCount = 15;
+constexpr int kSyncOutcomeCount = 21;
 
 // The log's word for it: "done", "no_mac", ...
 const char* syncOutcomeName(SyncOutcome o);
@@ -49,6 +57,7 @@ struct SyncEnd {
 
 // The sentence under the button for an end: "No Mac found on Placeholder
 // Net. Is PxOS Sync on, on a Mac on this network?"
-std::string syncSentence(const SyncEnd& e);
+// `paired`: the device keeps a pairing (what to say before any sync).
+std::string syncSentence(const SyncEnd& e, bool paired = true);
 
 }  // namespace ui

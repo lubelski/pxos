@@ -1,0 +1,11 @@
+# A code that does not match: the desktop says so, neither side keeps a
+# pairing, nothing is synced, and the next sync pairs with a new code.
+device add a Shopping
+sync fails desktop-code=654321
+expect sync step=1 reason=code
+expect desktop paired no
+expect desktop count 0
+sync
+expect paired-now yes
+expect same
+expect desktop has Shopping

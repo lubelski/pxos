@@ -39,7 +39,8 @@ uint32_t syncWord(SyncOutcome o, int sent, int received) {
 
 const char* const kOutcomeNames[kSyncOutcomeCount] = {
     "none",    "done", "stopped",      "wifi_off",     "no_network", "join_failed", "no_mac", "unreachable",
-    "refused", "device_older", "mac_older", "lost", "failed", "busy", "choose"};
+    "refused", "device_older", "mac_older", "lost", "failed", "busy", "choose", "not_paired", "code_wrong",
+    "pair_cancelled", "pair_timeout", "mac_busy", "unproven"};
 const char* const kOutcomeShort[kSyncOutcomeCount] = {
     "",
     "Synced",
@@ -56,6 +57,12 @@ const char* const kOutcomeShort[kSyncOutcomeCount] = {
     "Did not finish",
     "Wi-Fi was busy",
     "Macs to choose from",
+    "Not paired",
+    "The code did not match",
+    "Pairing cancelled",
+    "No code was typed",
+    "The Mac was busy",
+    "Not the paired Mac",
 };
 
 // "2 sent, 1 received", "Nothing to sync".
@@ -115,11 +122,12 @@ bool syncOutcomeNeedsWifi(SyncOutcome o) {
   return o == SyncOutcome::WifiOff || o == SyncOutcome::NoNetwork || o == SyncOutcome::JoinFailed;
 }
 
-std::string syncSentence(const SyncEnd& e) {
+std::string syncSentence(const SyncEnd& e, bool paired) {
   const std::string mac = e.mac.empty() ? "the Mac" : e.mac;
   switch (e.outcome) {
     case SyncOutcome::None:
-      return "Press Sync to sync your memos with PxOS Sync on your Mac.";
+      return paired ? "Press Sync to sync your memos with PxOS Sync on your Mac."
+                    : "Press Sync to pair with PxOS Sync on your Mac.";
     case SyncOutcome::Done:
       return "Synced with " + mac + ".";
     case SyncOutcome::Stopped:
@@ -148,6 +156,18 @@ std::string syncSentence(const SyncEnd& e) {
       return "Wi-Fi is busy in Preferences. Sync again in a moment.";
     case SyncOutcome::Choose:
       return std::to_string(e.macs) + " Macs answered. Choose the one to sync with.";
+    case SyncOutcome::NotPaired:
+      return mac + " no longer knows this device. Sync to pair again.";
+    case SyncOutcome::CodeWrong:
+      return "The code did not match. Sync again for a new code.";
+    case SyncOutcome::PairCancelled:
+      return "Pairing was cancelled on " + mac + ".";
+    case SyncOutcome::PairTimeout:
+      return "No code was typed on " + mac + " in 2 minutes. Sync again.";
+    case SyncOutcome::MacBusy:
+      return mac + " is busy pairing. Sync again in a moment.";
+    case SyncOutcome::Unproven:
+      return mac + " did not prove it is the paired Mac. Nothing was synced.";
   }
   return "";
 }
@@ -235,6 +255,7 @@ Refresh App::syncEnded(const SyncEnd& e, uint32_t nowMs, const std::vector<std::
   nowMs_ = nowMs;
   syncRunning_ = false;
   syncStopping_ = false;
+  syncCode_.clear();
   syncEnd_ = e;
   syncChoices_ = e.outcome == SyncOutcome::Choose ? names : std::vector<std::string>{};
   if (e.outcome == SyncOutcome::Done && !e.mac.empty()) syncMac_ = e.mac;
@@ -308,9 +329,18 @@ Refresh App::openSync() {
 std::string App::syncStatusText() const {
   if (syncRunning_) {
     if (syncStopping_) return "Stopping…";
+    if (!syncCode_.empty())
+      return "Type this code into PxOS Sync on " + (syncMac_.empty() ? std::string("your Mac") : syncMac_) + ".";
     return syncMac_.empty() ? "Syncing…" : "Syncing with " + syncMac_ + "…";
   }
-  return syncSentence(syncEnd_);
+  return syncSentence(syncEnd_, syncPaired_);
+}
+
+Refresh App::syncPairing(const std::string& code) {
+  syncCode_ = code;
+  log("ui: sync app pairing code=%s", code.empty() ? "hidden" : "shown");
+  return screen_ == Screen::Sync && overlay_ == Overlay::None && !asleep_ ? noteRefresh(Refresh::Fast)
+                                                                         : Refresh::None;
 }
 
 Refresh App::tapSync(int x, int y) {
@@ -361,7 +391,7 @@ void App::drawSync(Surface& s) const {
   // The value may run to 8 px short of the sentence's right edge, so "Not
   // found yet" fits in the turned layout's narrower column.
   const int valueW = l.dx + (l.statusX - l.dx) + l.statusW - l.labelRight - 8;
-  const std::string mac = syncMac_.empty() ? "Not found yet" : syncMac_;
+  const std::string mac = !syncPaired_ && !syncRunning_ ? "Not paired" : syncMac_.empty() ? "Not found yet" : syncMac_;
   chrome::valueRow(s, l.labelRight, l.rowTop[0], "Mac:", fitted(fonts::kStandard, mac, valueW).c_str());
   chrome::valueRow(s, l.labelRight, l.rowTop[1], "Last sync:", lastSyncText(syncLast_.when, clockMs(nowMs_)).c_str());
   chrome::valueRow(s, l.labelRight, l.rowTop[2], "Memos:",
@@ -376,8 +406,10 @@ void App::drawSync(Surface& s) const {
     s.text(fonts::kStandard, l.statusX, l.statusTop + static_cast<int>(i) * l.statusLineH, lines[i].c_str(), kBlack);
   if (!syncRunning_ && syncOutcomeNeedsWifi(syncEnd_.outcome)) chrome::commandButton(s, l.wifi, "Wi-Fi…", false);
 
-  // The steps while a session runs; the Macs to choose from; else the log.
-  const char* heading = syncRunning_ ? "This sync" : !syncChoices_.empty() ? "Choose a Mac" : "Log";
+  // The steps while a session runs (the code, while it pairs); the Macs to
+  // choose from; else the log.
+  const bool code = syncRunning_ && !syncCode_.empty();
+  const char* heading = code ? "Pairing code" : syncRunning_ ? "This sync" : !syncChoices_.empty() ? "Choose a Mac" : "Log";
   if (l.ruleY < l.headingTop) {
     s.fill({l.listX, l.ruleY, l.listW, 2}, kBlack);
     s.text(fonts::kBold, l.listX, l.headingTop, heading, kBlack);
@@ -386,6 +418,23 @@ void App::drawSync(Surface& s) const {
     s.fill({l.listX, l.ruleY, l.listW, 2}, kBlack);
   }
   const Font& f = fonts::kStandard;
+  if (code) {
+    // The six digits in the display digits, three and three, centered in
+    // the steps' place.
+    // The large digits where they fit (upright), else the medium (turned).
+    const std::string a = syncCode_.substr(0, 3), b2 = syncCode_.substr(3);
+    auto width = [&](const Font& d) {
+      return Surface::textWidth(d, a.c_str()) + d.lineHeight / 3 + Surface::textWidth(d, b2.c_str());
+    };
+    const Font& d = width(fonts::kDigitsLarge) <= l.listW ? fonts::kDigitsLarge : fonts::kDigitsMedium;
+    const int gap = d.lineHeight / 3;
+    const int w = width(d);
+    const int x = l.listX + (l.listW - w) / 2;
+    const int y = l.listTop + 24;
+    s.text(d, x, y, a.c_str(), kBlack);
+    s.text(d, x + Surface::textWidth(d, a.c_str()) + gap, y, b2.c_str(), kBlack);
+    return;
+  }
   if (syncRunning_) {
     for (size_t i = 0; i < syncSteps_.size(); ++i) {
       const int y = l.listTop + static_cast<int>(i) * l.stepH;
