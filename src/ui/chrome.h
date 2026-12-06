@@ -151,6 +151,11 @@ constexpr Rect scrollDownArrow(int bottom, int areaW = kScreenW) { return {areaW
 // A dotted rule under a line of text, as Palm's memo editor drew them.
 void dottedRule(Surface& s, int x, int y, int w);
 
+// A divider: 1 px of gray, as between the keyboard's keys and the
+// library's books. Mono has no gray, so there it is every other pixel
+// black, which reads as gray at the panel's density.
+void divider(Surface& s, const Rect& r);
+
 // A command button: a rectangle with a 2 px border and each corner cut by
 // a 4 px chamfer, at 45 degrees, its stroke 2 px across in every row along
 // the cut (owner, 2026-12-04: "2px border, a 4px chamfer at the corner").

@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 
+#include "chrome.h"
 #include "fonts.h"
 #include "icons.h"
 
@@ -120,15 +121,8 @@ char keyChar(const Key& k, Shift shift) {
   return k.ch;
 }
 
-// A divider between keys: 1 px of gray. Mono has no gray, so there it is
-// every other pixel black, which reads as gray at the panel's density.
-void divider(Surface& s, const Rect& r) {
-  if (s.gray()) {
-    s.fill(r, kLight);
-  } else {
-    s.checker(r, kBlack, kWhite);
-  }
-}
+// A divider between keys (chrome::divider): 1 px of gray.
+using chrome::divider;
 
 void draw(Surface& s, Layout l, Shift shift, bool lowercase) {
   // The rule between the text and the keys stays black: it is the dock's
