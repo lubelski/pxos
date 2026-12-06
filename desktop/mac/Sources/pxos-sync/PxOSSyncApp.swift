@@ -6,7 +6,8 @@ import SwiftUI
 
 /// PxOS Sync, in the menu bar: it listens for the device and syncs, and has to be running for
 /// the device to sync. No Dock icon (LSUIElement). Its panel shows its state, the device and
-/// the controls; Versions… opens the Versions window.
+/// the controls; Versions… opens the Versions window. When a device asks to pair, the Pair a
+/// Device window opens by itself for the code the device shows.
 @main
 struct PxOSSyncApp: App {
     static let name = "PxOS Sync"
@@ -27,11 +28,15 @@ struct PxOSSyncApp: App {
         MenuBarExtra {
             SyncPanelHost(model: model, animate: $animate, listening: $listening, login: login)
         } label: {
-            Image(nsImage: MenuBarIcon.image(angle: animator.angle, dimmed: !model.isListening))
-                .onChange(of: model.isSyncing && animate, initial: true) { _, on in animator.run(on) }
-                .help(model.stateLine)
+            MenuBarLabel(model: model, animator: animator, animate: animate)
         }
         .menuBarExtraStyle(.window)
+        Window("Pair a Device", id: "pair") {
+            PairingHost(model: model)
+                .standardTitleBar("Pair a Device")
+        }
+        .windowResizability(.contentSize)
+        .standardTitleBarStyle()
         Window("Versions", id: "versions") {
             VersionsView(report: versions())
                 .standardTitleBar(Self.name)
@@ -44,6 +49,37 @@ struct PxOSSyncApp: App {
         VersionsReport(
             programs: [(Self.name, VersionsReport.bundleVersion()), ("PxOS Desktop", DesktopApp.version())],
             libraryVersion: Store.libraryVersion, syncVersion: Store.syncVersion, device: model.device)
+    }
+}
+
+/// The menu bar icon, which also opens the Pair a Device window when a device asks to pair:
+/// the label is always there, so it hears the model when the panel is closed.
+struct MenuBarLabel: View {
+    @Bindable var model: SyncModel
+    let animator: IconAnimator
+    let animate: Bool
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Image(nsImage: MenuBarIcon.image(angle: animator.angle, dimmed: !model.isListening))
+            .onChange(of: model.isSyncing && animate, initial: true) { _, on in animator.run(on) }
+            .onChange(of: model.pairing.isShown) { _, shown in
+                if shown {
+                    NSApp.activate()
+                    openWindow(id: "pair")
+                }
+            }
+            .help(model.stateLine)
+    }
+}
+
+/// The pairing window's content, closing its window when the person is done.
+struct PairingHost: View {
+    @Bindable var model: SyncModel
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    var body: some View {
+        PairingView(model: model) { dismissWindow(id: "pair") }
     }
 }
 

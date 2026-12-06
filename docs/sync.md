@@ -9,8 +9,11 @@ commands or the Sync app. **The Wi-Fi side has not run on the device
 yet** ("[Over Wi-Fi](#over-wi-fi)" says what is built and how to try it).
 The network is chosen in Preferences > Wi-Fi ([wifi.md](wifi.md)) or by
 serial; the Sync app ([sync-app.md](sync-app.md)) starts a session with a
-button and finds PxOS Sync on the network by itself (DNS-SD). There is no
-pairing and no signing or encryption. Tasks are not synced.
+button and finds PxOS Sync on the network by itself (DNS-SD). A device
+pairs with a Mac once, by a six-digit code it shows that a person types on
+the Mac; every session after is authenticated both ways and encrypted
+([Pairing and sealed sessions](#pairing-and-sealed-sessions)). Tasks are
+not synced.
 
 This page describes the protocol and the formats as built, so a third
 implementation can be written from it.
@@ -39,6 +42,9 @@ implementation can be written from it.
 | Piece | Where |
 |---|---|
 | The device's side of a session, the per-desktop marks | `src/store/sync.h`, `sync.cpp` |
+| The device's pairing and sealed sessions (EC J-PAKE, Noise) | `src/store/sync_secure.h`, `sync_secure.cpp`; the pairing kept in NVS in `src/main.cpp` (`sealedSync`) |
+| The desktop's pairing and sealed sessions | `desktop/pxos-desktop-sync/src/pairing.rs`, `secure.rs`, `jpake.rs` (with `jpake_shim.c` and `build.rs`) |
+| mbedTLS for the builds on a computer (host tests, simulator, the desktop) | `third_party/mbedtls/` ([VENDORED.md](../third_party/mbedtls/VENDORED.md)), `scripts/build_mbedtls_host.sh` |
 | What the store gives it: changes after a sequence number, writes at a revision, deletions held, the seq mark | `src/store/collection.h` (`changedAfter`, `applySyncWrite`, `applySyncDelete`, `holdDeletionsAfter`) |
 | The link: Wi-Fi and TCP on the device, a TCP socket and a model radio in the simulator | `src/net/wifi.h`, `src/net/wifi_esp32.cpp`, `sim/sync_link.cpp`, `sim/wifi_model.cpp` |
 | The editor guard: the open memo saved before a session, reloaded after | `src/ui/app.h` (`App::beforeSync`, `afterSync`) |
@@ -48,7 +54,7 @@ implementation can be written from it.
 | The folder shared by two processes; listening with progress | `desktop/pxos-desktop-sync/src/shared_store.rs`, `listener.rs` |
 | The C interface for front ends, and its C and Swift checks | `desktop/pxos-desktop-c/` (header in `include/`), `desktop/swift-check/` |
 | Shared format files and session scripts | `sync-tests/` |
-| Tests | `test/host/test_sync.cpp`, `desktop/pxos-desktop-sync/tests/`, `scripts/sync_test.sh` |
+| Tests | `test/host/test_sync.cpp`, `test_sync_secure.cpp`, `desktop/pxos-desktop-sync/tests/`, `scripts/sync_test.sh` |
 
 ## A record on the wire: the card text
 
@@ -101,6 +107,11 @@ implementations' tests read them.
 
 ## A session
 
+Since sync version 3 a session runs inside a sealed link, after a
+cleartext hello and a handshake ([Pairing and sealed
+sessions](#pairing-and-sealed-sessions)). What follows is the session
+inside it, unchanged but for the version.
+
 Every message is lines of space-separated words ending in LF: a verb, then
 `key=value` words in any order. A line is at most 200 bytes. A record is a
 line `record bytes=<n>` (from the device) or `write bytes=<n>` (from the
@@ -111,10 +122,10 @@ place of a message and close. Records are at most 64 KB.
 1. **Which store, and which version.** The device sends
 
    ```
-   pxos-sync 2 hello store=5eed0001 app=memos firmware=b58_0dde9f2
+   pxos-sync 3 hello store=5eed0001 app=memos firmware=b58_0dde9f2
    ```
 
-   `2` is the sync version ([Versions](#versions)), `store` the device's
+   `3` is the sync version ([Versions](#versions)), `store` the device's
    store id (`/store/store.txt`,
    [storage.md](storage.md#whose-card-it-is-storetxt)), `firmware` its
    build with spaces as `_`, for display only. The desktop keeps what the
@@ -124,11 +135,12 @@ place of a message and close. Records are at most 64 KB.
    library's version, for display only:
 
    ```
-   pxos-sync 2 desktop=0d0d0d0d since=4 library=0.2.0
+   pxos-sync 3 desktop=0d0d0d0d since=4 library=0.3.0
    ```
 
-   If they do not, it answers `error reason=version sync=2` (its own
-   version) and closes; the device, given a version that is not its own in
+   Inside a sealed session the store must be the one the cleartext hello
+   named, else `error reason=bad_hello`. If the versions do not match, it
+   answers `error reason=version sync=3` (its own version) and closes; the device, given a version that is not its own in
    either line, stops too. Nothing has changed on either side.
 
 2. **The device's changes.** The device takes the lower of its own mark for
@@ -282,40 +294,188 @@ off after the device applied the copy and retried picks the same id, finds
 the device sending it back with the same content, and makes no second
 copy. A random id there left a duplicate memo in the cut tests.
 
+## Pairing and sealed sessions
+
+A device syncs only with a Mac it has paired with, and every session
+between them is authenticated both ways and encrypted. Pairing is once per
+Mac: the device shows six digits, a person types them into PxOS Sync, and
+the two agree a 32-byte key that each keeps. Nothing is home-made below the
+protocol: the cryptography is mbedTLS's on the device (ESP-IDF's build,
+3.6.6) and, on the Mac, snow and RustCrypto's crates, with mbedTLS's own
+EC J-PAKE for pairing.
+
+### The hello, in the clear
+
+Every connection starts with the device's line, version 2's shape so that
+a desktop of another version can answer with its own (below):
+
+```
+pxos-sync 3 hello store=5eed0001 app=memos firmware=b80 pair=new
+pxos-sync 3 hello store=5eed0001 app=memos firmware=b80 pair=0123456789abcdef
+```
+
+`pair=new` asks to pair; `pair=<16 hex digits>` names the pairing a sealed
+session uses. The desktop answers an id it does not hold with `error
+reason=not_paired`, and a hello of another version with `error
+reason=version sync=3`, before anything else.
+
+### Pairing: EC J-PAKE
+
+EC J-PAKE (RFC 8236) on P-256 with SHA-256, the code the password, the
+device the client and the Mac the server, as mbedTLS implements it
+(`mbedtls_ecjpake_*`; the format of its rounds is TLS's for EC J-PAKE, what
+Thread uses to commission a device from a typed passphrase). After the
+hello, counted messages (`<verb> bytes=<n>`, n bytes, a LF) and lines:
+
+```
+device: pake bytes=<n>   its round one
+        (the Mac asks a person for the code, for up to 120 s)
+mac:    pake bytes=<n>   its round one
+        pake bytes=<n>   its round two
+device: pake bytes=<n>   its round two
+        confirm hmac=<64 hex>
+mac:    paired id=<16 hex> desktop=<8 hex> hmac=<64 hex>
+        or error reason=code (or cancelled, timeout, busy)
+```
+
+T is SHA-256 of every byte before the `confirm` line, both ways, in order,
+the hello line with its LF included. From the J-PAKE secret S (SHA-256 of
+the shared point's x coordinate, `mbedtls_ecjpake_derive_secret`),
+HKDF-SHA256 with T as the salt gives three keys, by the info `pxos pairing
+device`, `pxos pairing mac` and `pxos pairing key`. The device's
+confirmation is HMAC-SHA256(device key, T); the Mac's is HMAC-SHA256(mac
+key, T || `id=<id> desktop=<desktop>`), so the id and desktop it names are
+covered. The third key is the pairing key.
+
+- **A wrong code** makes another S on each side. The Mac finds the
+  device's confirmation wrong and says `error reason=code`, without
+  sending its own; neither keeps anything.
+- **Offline guessing:** someone who recorded the exchange cannot test codes
+  against it: every message is a J-PAKE value or an HMAC under a key that
+  needs S, and S needs a code and a secret exponent of one side. That is
+  what a PAKE is for.
+- **Online guessing:** someone who talks to one side gets one guess at the
+  code per run. A code is used for one run on each side: the device makes a
+  new one each time it pairs (`makePairCode`, six digits from the hardware
+  generator, each of the million equally likely), and the Mac's person
+  types it for one run. After a pairing that failed, was cancelled or timed
+  out, the Mac refuses `pair=new` for 10 s (`error reason=busy`), and while
+  a person is asked, any other connection is answered `error reason=busy`
+  at once, not queued.
+- **The Mac's confirmation** proves to the device that the Mac the code was
+  typed into is the one it talks to; a mismatch ends the pairing on the
+  device (`reason=confirm`), which keeps nothing.
+
+The Mac keeps the pairing before it answers `paired`. The device, once it
+has checked that answer, keeps it too and goes on at once, on the same
+connection, with a sealed session (the next hello). The desktop keeps one
+pairing: a new one replaces it (which needs a person to type a code from
+the new device's screen).
+
+### Sealed sessions: Noise
+
+`Noise_NNpsk0_25519_AESGCM_SHA256` ([the Noise spec, revision
+34](https://noiseprotocol.org/noise.html)), the pairing key as the PSK, the
+cleartext hello line with its LF as the prologue (so the hello is
+authenticated too), the device the initiator:
+
+```
+device: <hello line> noise bytes=48   its ephemeral key and an empty payload's tag  (-> psk, e)
+mac:    noise bytes=48                its ephemeral key and an empty payload's tag  (<- e, ee)
+```
+
+Then, both ways, frames: a 2-byte big-endian length, then a Noise transport
+message (AES-256-GCM, nonces counting from 0 each way, no associated data).
+A frame carries at most 4,096 bytes of the session; the device takes frames
+up to 16 KB. The session of [A session](#a-session) runs inside unchanged.
+
+- **Mutual authentication:** only a holder of the pairing key can make the
+  device's first message (the Mac's check fails otherwise) or the Mac's
+  answer (the device's). The device's first message alone can be replayed
+  (it has nothing of the Mac's in it), but the replayer cannot finish:
+  the session keys need its ephemeral secret.
+- **Forward secrecy:** the keys come from both ephemeral X25519 keys as
+  well as the pairing key, so a pairing key taken later does not open a
+  recorded session.
+- **Replay, reordering, tampering:** each session has new keys, so frames
+  from another session fail their tag; a frame changed, dropped, repeated
+  or reordered fails its tag. A frame that fails ends the session at once,
+  as a dropped connection does: nothing is half-applied, since the device
+  applies the desktop's writes only after reading all of step 3, and
+  moves its mark only on the acknowledgement.
+
+The device's Noise is written here to the spec (`src/store/sync_secure.cpp`,
+about 300 lines over mbedTLS's X25519, HKDF, SHA-256 and AES-GCM); the
+Mac's is the snow crate. `sync-tests/formats/noise-session.txt`, which
+snow writes with fixed ephemeral keys, holds one session's opening and
+frames both ways: the device's host test must send its bytes exactly and
+read the Mac's from them, and the shared suite runs the two live against
+each other in every session script.
+
+### Keys at rest
+
+- **The device:** NVS key `sync-pair` (53 bytes: a version, the pairing's
+  id, the Mac's desktop id, the key), and `sync-repair` when the Mac said it
+  does not know the device. **NVS is not encrypted in this build, nor is
+  the flash** (`CONFIG_NVS_ENCRYPTION` and flash encryption are off in
+  ESP-IDF's prebuilt configuration): anyone holding the device can read the
+  key over USB (`esptool read_flash`), as they can read the Wi-Fi password
+  beside it and the memos on its card. Turning flash encryption on burns
+  eFuses for good, so it is left for a decision of its own. Neither the key
+  nor the code is ever printed or logged.
+- **The Mac:** `pairing.txt` in the data folder, made readable and
+  writable by its owner only (mode 0600) before anything is written to it,
+  beside the memos it protects, which have the folder's protection. The
+  Keychain is the later step, once the Mac programs are Developer ID
+  signed: an ad hoc signed build gets a Keychain access prompt after every
+  rebuild, and the command-line program and the tests use the same library
+  on folders of their own.
+
+### Forgetting
+
+- **On the device:** Sync's Options > Forget This Mac… (and the serial
+  command `sync forget`) removes the pairing; the next sync pairs again,
+  with a new code.
+- **On the Mac:** Forget This Device… in PxOS Sync (`pxos_forget_device`,
+  `pxos-desktop pairing forget`) removes `pairing.txt`; the device is then
+  answered `error reason=not_paired`, says "Placeholder Mac no longer knows
+  this device. Sync to pair again.", and its next sync pairs again. It keeps
+  its old pairing until a new one completes, so a forged `not_paired`
+  cannot take it away.
+
 ## Versions
 
 **The sync version** is one number, what the two sides must share to sync:
-2 since memos carry their category by name and the names sync, 1 for the
-first probe. Each side says it first in every session (the device in its
-hello, the desktop in its answer, or in its `error reason=version`), and a
-session between two versions stops there, before step 2: nothing is sent,
-applied, saved or acknowledged on either side. The side with the smaller
-number needs updating. Both sides log it: the device's `ui: sync failed
-step=1 reason=version ... desktop_sync=<n> sync=2`, the desktop's "the
-device's sync version is 1, this desktop's 2: the device needs updating".
+3 since devices pair and sessions are sealed, 2 since memos carry their
+category by name and the names sync, 1 for the first probe. Each side says
+it first in every session (the device in its hello, the desktop in its
+answer, or in its `error reason=version`), and a session between two
+versions stops there: nothing is sent, applied, saved or acknowledged on
+either side. The side with the smaller number needs updating. Both sides
+log it: the device's `ui: sync failed step=1 reason=version ...
+desktop_sync=<n> sync=3`, the desktop's "the device's sync version is 2,
+this desktop's 3: the device needs updating".
 
-**With a build from before versions were checked** (sync version 1):
+**With a version-2 build:** the cleartext hello keeps version 2's shape for
+this.
 
-- A version-1 device meeting a version-2 desktop: the desktop answers
-  `error reason=version sync=2`; the old device reads any `error` line as
-  the end of the session (`ui: sync failed step=1 reason=error`). The
-  desktop keeps the hello as version 1.
-- A version-2 device meeting a version-1 desktop: the old desktop does not
-  take the hello (its version is not 1) and closes without a word; the
-  device logs `reason=closed` at step 1. That is the one case where the
-  newer side cannot say which is newer: a close at step 1 from a desktop
-  is what a version-1 desktop does.
+- A version-2 device meeting a version-3 desktop: the desktop answers
+  `error reason=version sync=3` before any pairing; the old device says
+  PxOS Sync is newer. The desktop keeps the hello as version 2.
+- A version-3 device meeting a version-2 desktop: the old desktop answers
+  `error reason=version sync=2`; the device says PxOS Sync is older, before
+  pairing or anything else.
 
-Either way nothing changes before the session stops. A version-2 desktop
-also refuses a format-1 folder (above), so an old desktop's files are
-never read as new ones.
+A version-1 build (before versions were checked) reads any `error` line as
+the end of the session. A version-3 desktop never runs a session that is
+not sealed, the command-line listener included. Its folder format stays 2:
+`pairing.txt` is a new file, which a version-2 desktop does not read.
 
-**One device.** A listener with the library's `one_device` option (PxOS Sync's) accepts
-the first device store it meets and records it (`accepted-device.txt`). Any other is
-answered `error reason=other_device` right after its hello, before anything is sent,
-applied or saved on either side; the device ends with `reason=other_device`. Forgetting the
-device (`pxos_forget_device`) lets the next one in. This is not authentication: the store
-id crosses the network in the clear ([mac-programs.md](mac-programs.md#decisions)).
+**One device:** before pairing, PxOS Sync accepted the first device store
+it met (`accepted-device.txt`) and answered any other `error
+reason=other_device`. Pairing replaces that: forgetting or a new pairing
+removes the file, and the device still understands `other_device` from an
+old Mac.
 
 **The firmware's build and the library's version** travel in the hello
 and its answer for display only. They are never compared.
@@ -364,7 +524,8 @@ and its answer for display only. They are never compared.
 | `categories.txt` | `pxos desktop categories`, then `<number> <name>` per name: the device's number, or 0 for one the device has not had yet |
 | `agreed-<store id>.txt` | `pxos agreed 2`, `store: <id>`, `since: <seq>`, then `memo <id> <device rev> <content hash> <category name>` per memo (the hash leaves the category out; an empty name is Unfiled) and `category <number> <name>` per name |
 | `device-<store id>.txt` | `pxos device`, `store:`, `sync:` and `firmware:`: what that device's last hello said, written at every hello, matching or not, so a front end can show it without a session; `last-sync: <seconds since 1970>` once a session with it finished, by this computer's clock, for display only |
-| `accepted-device.txt` | `pxos accepted device`, `store: <id>`: the one device store a one-device listener (PxOS Sync) accepts; absent before it met one, or after Forget |
+| `pairing.txt` | `pxos pairing`, `id: <16 hex>`, `store: <id>`, `key: <64 hex>`, `paired: <seconds since 1970>`: the device this desktop is paired with ([Keys at rest](#keys-at-rest)); its owner's only (0600); absent before pairing, or after Forget |
+| `accepted-device.txt` | from before pairing (sync version 2): the one device store PxOS Sync accepted. No longer read; a pairing or Forget removes it |
 | `pairs.txt` | `pxos desktop pairs`, then `<device memo id> <desktop memo id>` per memo kept twice and not yet resolved |
 | `lock` | empty: the lock two processes take ([Two processes](#two-processes-one-folder)) |
 | `generation.txt` | a number, the next at every save by either process |
@@ -445,8 +606,9 @@ The Mac programs built on it are described in [mac-programs.md](mac-programs.md)
 `desktop/pxos-desktop-c` is a C interface to the library, for the Swift
 front ends now and Linux and Windows ones later. Its header,
 `desktop/pxos-desktop-c/include/pxos_desktop.h`, says every call. Written
-by hand, not generated: about thirty functions of strings and numbers, no
-dependency and no build-time tool, callable from any language with a C
+by hand, not generated: about thirty functions of strings and numbers,
+no binding generator (the static library carries the vendored mbedTLS and
+the crates it is built with), callable from any language with a C
 foreign function interface. Lists come back as JSON (`pxos_memos_json`,
 `pxos_categories_json`, `pxos_pairs_json`, `pxos_status_json`), which
 Swift's `Codable` reads in a line, rather than as C structs whose memory
@@ -462,7 +624,8 @@ What it covers:
 | Memos with their category | `pxos_memos_json`, `pxos_memo_add`, `pxos_memo_edit`, `pxos_memo_delete`, `pxos_memo_file` |
 | Category names | `pxos_categories_json`, `pxos_category_add`, `pxos_category_rename`, `pxos_category_delete` |
 | Memos kept twice | `pxos_pairs_json`, `pxos_pair_keep`, `pxos_pair_keep_both` |
-| What the device last said: sync version, firmware, when it last synced, changes waiting for it | `pxos_status_json` |
+| What the device last said: sync version, firmware, when it last synced, changes waiting for it; the device paired | `pxos_status_json` |
+| Pairing: the code a person typed, or cancel; forget the paired device | `pxos_listener_pair_code`, `pxos_listener_pair_cancel` (after a `pair_requested` event, any thread), `pxos_forget_device` |
 | The other process changed the store | `pxos_generation`, `pxos_wait_for_change` |
 | Listen for one session or until stopped, with progress | `pxos_listener_open`, `pxos_listener_port`, `pxos_listener_run` (events as JSON to a callback), `pxos_listener_stop` (any thread), `pxos_listener_free` |
 | Versions | `pxos_library_version`, `pxos_sync_version` |
@@ -500,11 +663,13 @@ cd desktop && cargo test          # the desktop's tests alone
 ./scripts/host_test.sh            # includes test_sync, the device's side
 ```
 
-By hand, in two terminals:
+By hand, in two terminals (the simulator pairs with the code it is given,
+and keeps the pairing in NVS beside its flash with `--keep-nvs`; the
+desktop asks for the code on its standard input, or takes `--pair-code`):
 
 ```sh
-desktop/target/debug/pxos-desktop --data /tmp/desk listen --port 7820
-.pio/sim/x4sim --flash-dir /tmp/flash --script '0:WAIT:^ui: shown;100:SERIAL:sync 127.0.0.1:7820;0:WAIT:^ui: sync;0:QUIT'
+desktop/target/debug/pxos-desktop --data /tmp/desk listen --port 7820 --pair-code 123456
+.pio/sim/x4sim --flash-dir /tmp/flash --keep-nvs --pair-code 123456 --script '0:WAIT:^ui: shown;100:SERIAL:sync 127.0.0.1:7820;0:WAIT:^ui: sync (done|failed);0:QUIT'
 desktop/target/debug/pxos-desktop --data /tmp/desk list
 ```
 
@@ -512,10 +677,15 @@ The desktop's commands: `list` (each memo's id, `category="..."` and
 `text="..."`), `add TEXT`, `edit ID TEXT`, `delete ID`, `file ID
 CATEGORY` (or `Unfiled`), `categories`, `category add NAME`, `category
 rename OLD NEW`, `category delete NAME` (its memos go to Unfiled, as on
-the device), `pairs`, `pair keep ID`, `pair keep-both ID`, `generation`, and `status`
-(the agreed state and changes waiting per store, what each device last
-said in its hello and when it last synced, and the library's and sync
-versions). Every command goes through the folder's lock, so it is safe
+the device), `pairs`, `pair keep ID`, `pair keep-both ID` (memos kept
+twice, not pairing), `generation`, `status` (the agreed state and changes
+waiting per store, what each device last said in its hello and when it
+last synced, the library's and sync versions, and the pairing), and
+`pairing` (`paired id=... store=... since=...` or `not paired`, never the
+key) and `pairing forget`. `listen` prints `pair requested ...` when a
+device asks to pair and reads the code from standard input, then `pair
+ended paired=1|0 reason=...`, and `refused store=... reason=not_paired`
+for a device it is not paired with. Every command goes through the folder's lock, so it is safe
 beside a listener on the same folder.
 
 The firmware's serial commands, for scripts (the simulator's `SERIAL:`
@@ -523,7 +693,8 @@ step):
 
 | Command | Does | Logs |
 |---|---|---|
-| `sync <host:port> [cut=N]` | radio on and joined, one session, radio off; `cut` stops the device after step N | `ui: wifi join ...`, `ui: wifi off ...`, then `ui: sync done ...` or `ui: sync failed step=N reason=...`, with `since top through records deletions writes applied refused category_writes category_applied desktop_sync sync join_ms connect_ms session_ms off_ms ms` |
+| `sync <host:port> [cut=N]` | radio on and joined, one session, radio off; `cut` stops the device after step N. A device not paired pairs first only in the simulator, with its `--pair-code`; on the device, pair from the Sync app, which shows the code (else `reason=not_paired`) | `ui: wifi join ...`, `ui: sync pair ok= reason= desktop_sync= ms=` (when it pairs), `ui: sync secure ok= reason= handshake_ms=`, `ui: wifi off ...`, then `ui: sync done ...` or `ui: sync failed step=N reason=...`, with `since top through records deletions writes applied refused category_writes category_applied desktop_sync sync join_ms connect_ms session_ms off_ms ms` |
+| `sync forget` | the pairing forgotten: the next sync pairs again | `ui: sync pairing forgotten` |
 | `wifi network <name>`, `wifi password <password>`, `wifi clear`, `wifi status`, `wifi probe` | see [Over Wi-Fi](#over-wi-fi) | `ui: wifi ...` |
 | `store compact` | the memos' file compacted now, as before sleep | `ui: command store compact ... deleted_before=N deleted_after=N hold=N` |
 | `memo add <text>` | a new memo; `\n` is a line break | `ui: command memo add id=... rev=... stored=1` |
@@ -579,7 +750,9 @@ turns the radio off, logging `join_ms`, `connect_ms`, `session_ms` and
 at step 0 with nothing changed.
 
 **Timeouts.** Join: 20 s to an address. Connect: 5 s. Each read in a
-session: 10 s, the same as the desktop's. A dropped connection or a
+session: 10 s, the same as the desktop's. While pairing, the read that
+waits for a person to type the code on the Mac: 130 s (the Mac gives them
+120 s and says so), with Stop read throughout. A dropped connection or a
 desktop that stops answering ends the session at the step it reached,
 exactly as a session cut off there (the cut tests above): nothing is
 acknowledged, so the device's mark does not move, and writes it already
@@ -618,6 +791,22 @@ are not touched: sync does not change tasks.
 It fits: the image leaves about 420 KB of the 2 MB slot free. What the radio takes from the
 heap while it is on is not known until the device runs it: the
 `ui: heap when=wifi_before` and `when=wifi_joined` lines will say.
+
+**Pairing and sealed sessions** (sync version 3) added, against the build
+before them (the same commit's main): `firmware.bin` 1,780,544 B to
+1,803,312 B (+22,768 B; about 290 KB of the slot left), code +20,216 B,
+static RAM +2,600 B. ESP-IDF's mbedTLS was linked already for Wi-Fi; the
+new code is EC J-PAKE, GCM and HKDF from it, and the Noise and pairing
+code here. Time on the device is not measured yet; the log says it
+(`ui: sync pair ... ms=`, `ui: sync secure ... handshake_ms=`). Estimates:
+a sealed session's handshake is two X25519 multiplications and a few
+hashes (tens of ms with the S3's hardware bignum, against a join of
+seconds); its frames are AES-256-GCM, AES in hardware and GHASH in
+software (several MB/s, so neither memos nor a whole-device backup are
+held back by it). Pairing, once, is about fifteen P-256 multiplications
+on each side: on this computer both sides take 9 ms together; on the S3,
+perhaps 0.3 to 1 s. Memory: a frame's buffer (16 KB at most, 4 KB as
+sent) and mbedTLS's contexts, freed when the session ends.
 
 ### Trying it on the device
 
@@ -675,20 +864,27 @@ copy of them.
    It prints `listening port=7820`. macOS may ask whether to accept
    incoming connections: allow it while testing. The Mac's address on the
    network: `ipconfig getifaddr en0` (or System Settings > Wi-Fi >
-   Details).
-7. **Sync,** with that address:
+   Details). (PxOS Sync does all of this by itself, and opens a window for
+   the code: [sync-app.md](sync-app.md).)
+7. **Pair, from the Sync app** (the serial `sync` command does not pair on
+   the device, since only the screen shows the code): open Sync, press
+   Sync. The device shows six digits; the desktop prints `pair requested
+   ...`. Type the digits into the desktop's terminal and press Return:
+   `pair ended paired=1 reason=paired`, then the first session, which
+   brings every memo: on the device `ui: sync pair ok=1 ... ms=`,
+   `ui: sync secure ok=1 ... handshake_ms=` and `ui: sync done step=5
+   reason=none ... since=0 records=N ... join_ms= connect_ms= session_ms=
+   off_ms= ms=`, N being every memo; on the Mac `session done ...
+   received=N taken=N`. In another terminal, `./target/release/pxos-desktop
+   --data ~/pxos-desktop-test list` shows every memo.
+8. **Sync again, by serial,** with the Mac's address:
 
    ```
    sync <the Mac's address>:7820
    ```
 
-   On the device: `ui: wifi join ok=1 ...`, `ui: wifi off ms=`, and
-   `ui: sync done step=5 reason=none ... since=0 records=N ... join_ms=
-   connect_ms= session_ms= off_ms= ms=`, N being every memo. On the Mac:
-   `session done ... received=N taken=N`. In another terminal,
-   `./target/release/pxos-desktop --data ~/pxos-desktop-test list` shows
-   every memo.
-8. **Sync again** right away: `records=0 deletions=0 writes=0`.
+   No pairing this time (no `ui: sync pair` line): `ui: sync secure ok=1`,
+   then `records=0 deletions=0 writes=0`.
 9. **A change each way.** In the Mac's other terminal,
    `./target/release/pxos-desktop --data ~/pxos-desktop-test add "From the Mac"`
    (the listener reads the folder again for each session), and on the
@@ -708,8 +904,9 @@ copy of them.
 12. **After.** Stop the listener. `wifi clear` if you do not want the
     network kept. The test folder `~/pxos-desktop-test` can be deleted.
 
-What to bring back: the lines from steps 5, 7 and 11 (without the
-network's name or the Mac's address, if they are to be published), how
+What to bring back: the lines from steps 5, 7, 8 and 11, with pairing's
+`ms=` and the handshake's `handshake_ms=` (without the network's name or
+the Mac's address, if they are to be published), how
 long the screen stayed still during a sync, and anything that did not
 match. If the memos ever look wrong, the copy from step 1 has them.
 
@@ -734,10 +931,33 @@ as pairs: kept one way, the other, both, and ending by themselves
 `desktop/pxos-desktop/tests/two_processes.rs`: three processes adding at
 once lose nothing (without the lock they do), an edit from another
 process waits for a session and lands after it, and the generation moves.
-`desktop/pxos-desktop-c/check/check.sh` calls the C interface from C (a
-whole session through the listener, with a device played by the C
-program) and from Swift (through an XCFramework, as the Mac programs
-will). The sync version
+`desktop/pxos-desktop-c/check/check.sh` calls the C interface from C (the
+listener turning away a device that is not paired, and a pairing request
+cancelled from C, with a device played by the C program) and from Swift
+(through an XCFramework, as the Mac programs will).
+
+**Pairing and sealed sessions.** Every script pairs at its first sync: the
+runner gives the simulator and the desktop the same code (`PAIR_CODE`),
+keeps the simulator's NVS beside its flash, and so runs the device's Noise
+and J-PAKE, built on this computer from the same source as the firmware,
+live against the desktop's (snow, and mbedTLS through Rust) in every
+session. `pairing.txt`: pairing, then sessions on the pairing kept.
+`pairing-wrong-code.txt`: another code, nothing kept or synced, then a
+pairing. `pairing-forgotten.txt`: forgotten on the desktop (turned away,
+nothing synced, paired again) and on the device (paired again).
+`sealed-tampered-and-replayed.txt`: a proxy in the runner flips a bit in
+the device's first sealed frame (the desktop refuses it, nothing changes),
+and replays a whole recorded session to the desktop (refused at its first
+frame). The Rust tests (`pairing_and_sealed_sessions.rs`) run the
+listener over TCP with the library's own device halves: pairing and the
+pairing file's permissions, a wrong code and the pause after it, a request
+while one waits, cancel, a tampered frame, a replay, another key, another
+version, forgetting, and `noise-session.txt`, the shared format file snow
+writes. The device's host test (`test_sync_secure`) sends that file's bytes
+exactly, refuses tampered, repeated, cut and oversized frames, reads the
+Mac's error lines, and pairs over a socket pair with a Mac played by
+mbedTLS's J-PAKE server: the same code, another code, and a Mac whose
+confirmation is wrong. The sync version
 check is in both sides' unit tests (`test_versions` in test_sync,
 `another_sync_version_stops_the_session` in the Rust tests): the suite
 runs one version of each.
@@ -758,12 +978,29 @@ runs one version of each.
   unless their ids and content match what the desktop has (the simulator's
   do, as its ids count from 1).
 - A desktop that has synced once holds deletions on the device until it
-  syncs again; one that never comes back holds them for good. Forgetting a
-  desktop is not built.
+  syncs again; one that never comes back holds them for good. Forget This
+  Mac forgets the pairing, not the desktop's mark.
 - The desktop reads records as UTF-8 text: a record from the device that
   is not fails the session.
-- No timing on the device has been measured.
-- A session is not authenticated or encrypted: anyone on the network who
-  can reach the desktop's port can sync with it, and see the memos go by.
-  Run the listener with `--all-interfaces` only while trying it, on a
-  network you trust, and stop it after.
+- No timing on the device has been measured, pairing's and the
+  handshake's included.
+- **What someone on the network can and cannot do now.** They can see
+  that a device and a Mac sync, when, and roughly how much; the cleartext
+  hello (the device's store id, its firmware build, the pairing's id) and
+  the Mac's DNS-SD name. They can stop a sync (drop or corrupt the
+  traffic), make PxOS Sync's pairing window open (any host can ask to
+  pair; it is refused for 10 s after one fails, and while one waits), and
+  guess a pairing code once per pairing a person starts (one in a
+  million). They cannot read or change memos in a session, replay a
+  session or any part of one, sync with a Mac as a device it is not paired
+  with, pose as the paired Mac to the device, or test codes offline from a
+  recorded pairing. A person typing the code into the wrong prompt (one an
+  attacker raised at the same moment) still gives nothing away: the
+  attacker would have to have guessed the code.
+- **Someone holding the device** can read the pairing key from NVS over
+  USB (NVS and flash are not encrypted in this build), and with it sync
+  with the Mac as the device, until the Mac forgets it. They can read the
+  memos on its card already. A key taken this way does not open sessions
+  recorded before (forward secrecy).
+- **Someone who can read the Mac's data folder** can read the pairing key
+  as well as the memos beside it.

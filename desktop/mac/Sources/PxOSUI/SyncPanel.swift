@@ -66,7 +66,7 @@ public struct SyncPanel: View {
         .confirmationDialog("Forget this device?", isPresented: $confirmingForget) {
             Button("Forget") { try? model.forgetDevice() }
         } message: {
-            Text("PxOS Sync then accepts the next device that syncs with it. Its memos here stay.")
+            Text("It syncs with this Mac again only after pairing again, with a new code. Its memos here stay.")
         }
     }
 
@@ -96,14 +96,18 @@ public struct SyncPanel: View {
             } else {
                 Text("No device has synced with this Mac yet.").foregroundStyle(.secondary)
             }
+            Label(model.pairedLine, systemImage: model.paired != nil ? "lock" : "lock.open")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
             Text(model.findLine)
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if model.refusedAnother {
-                Label("Another device tried to sync and was turned away.", systemImage: "hand.raised")
+                Label("A device that is not paired tried to sync and was turned away.", systemImage: "hand.raised")
                     .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if model.device != nil {
+            if model.paired != nil {
                 Button("Forget This Device…") { confirmingForget = true }
             }
         }

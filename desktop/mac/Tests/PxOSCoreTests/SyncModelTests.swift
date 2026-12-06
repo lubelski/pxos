@@ -23,8 +23,31 @@ import Testing
         #expect(!model.isSyncing && model.lastProblem == nil)
         model.handle(.failed(reason: "the device closed the session"))
         #expect(model.lastProblem == "the device closed the session")
-        model.handle(.refused(store: "0a0a0a0a"))
+        model.handle(.refused(store: "0a0a0a0a", reason: "busy"))
+        #expect(!model.refusedAnother)
+        model.handle(.refused(store: "0a0a0a0a", reason: "not_paired"))
         #expect(model.refusedAnother)
+    }
+
+    @Test func pairingFollowsTheListenersEvents() throws {
+        let store = try temporaryStore()
+        let model = SyncModel(folder: store.folder, advertise: false, computerName: "Placeholder Mac")
+        #expect(model.pairing == .none && !model.pairing.isShown && model.paired == nil)
+        #expect(model.pairedLine == "No device is paired. Press Sync on the device to pair it.")
+        let request = SyncModel.PairingRequest(store: "5eed0001", firmware: "b80_1a2b3c4", replaces: false)
+        model.handle(.pairRequested(store: "5eed0001", firmware: "b80_1a2b3c4", replaces: false))
+        #expect(model.pairing == .asking(request) && model.pairing.isShown)
+        #expect(model.stateLine == "Pairing with a device…")
+        #expect(request.firmwareShown == "b80 1a2b3c4")
+        // Not listening: nobody to hand the code to.
+        #expect(!model.submitCode("482913"))
+        model.handle(.pairEnded(paired: false, reason: "code"))
+        #expect(model.pairing == .ended(paired: false,
+                                        message: "The code did not match. Press Sync on the device for a new code."))
+        model.dismissPairing()
+        #expect(model.pairing == .none)
+        #expect(SyncModel.pairingMessage(paired: true, reason: "paired") == "Paired. The device syncs with this Mac now.")
+        #expect(SyncModel.pairingMessage(paired: false, reason: "timeout").hasPrefix("No code was typed"))
     }
 
     @Test func theDeviceLines() throws {

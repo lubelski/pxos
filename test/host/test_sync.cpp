@@ -281,7 +281,7 @@ void test_session_files() {
   const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, o);
   CHECK(r.ok && r.since == 4 && r.top == 7 && r.through == 10 && r.records == 2 && r.deletions == 1);
   CHECK(r.writes == 4 && r.applied == 3 && r.refused == 0 && r.categoryWrites == 1 && r.categoryApplied == 1);
-  CHECK(r.desktopVersion == 2);
+  CHECK(r.desktopVersion == 3);
   // The desktop's new name, made, and its memo filed under it; the edited
   // memo still under Home (1).
   const Category* garden = cats.list(app).findName("Garden");
@@ -301,7 +301,7 @@ void test_session_files() {
 
 // A desktop reply as text: the hello answer, no writes, and the ack.
 std::string quietDesktop(uint32_t since, uint32_t through) {
-  return "pxos-sync 2 desktop=0d0d0d0d since=" + std::to_string(since) + "\nwrites count=0\nend\nack through=" +
+  return "pxos-sync 3 desktop=0d0d0d0d since=" + std::to_string(since) + "\nwrites count=0\nend\nack through=" +
          std::to_string(through) + "\n";
 }
 
@@ -343,7 +343,7 @@ void test_session_edges() {
   }
   // The desktop closing early, or answering with an error.
   link = MemorySyncLink();
-  link.input = "pxos-sync 2 desktop=0d0d0d0d since=2\n";
+  link.input = "pxos-sync 3 desktop=0d0d0d0d since=2\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(!r.ok && r.step == 3 && std::string(r.reason) == "closed");
   link = MemorySyncLink();
@@ -365,7 +365,7 @@ void test_session_edges() {
     return std::string(h);
   }() + "\n\n" + std::string(5000, 'x');
   link = MemorySyncLink();
-  link.input = "pxos-sync 2 desktop=0d0d0d0d since=2\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
+  link.input = "pxos-sync 3 desktop=0d0d0d0d since=2\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
                "\n" + bad + "\nwrite bytes=" + std::to_string(big.size()) + "\n" + big + "\nend\nack through=3\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(r.ok && r.refused == 2 && r.applied == 0);
@@ -383,15 +383,15 @@ void test_versions() {
   c.load();
   put(c, 0, "a");
   SyncMarks marks(&f);
-  for (const char* reply : {"error reason=version sync=3\n", "pxos-sync 1 desktop=0d0d0d0d since=0\n",
-                            "pxos-sync 3 desktop=0d0d0d0d since=0\n", ""}) {
+  for (const char* reply : {"error reason=version sync=4\n", "pxos-sync 2 desktop=0d0d0d0d since=0\n",
+                            "pxos-sync 4 desktop=0d0d0d0d since=0\n", ""}) {
     MemorySyncLink link;
     link.input = reply;
     const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, options());
     CHECK(!r.ok && r.step == 1);
-    CHECK(link.output == "pxos-sync 2 hello store=5eed0001 app=memos firmware=-\n");
+    CHECK(link.output == "pxos-sync 3 hello store=5eed0001 app=memos firmware=-\n");
     if (*reply) {
-      CHECK(std::string(r.reason) == "version" && (r.desktopVersion == 3 || r.desktopVersion == 1));
+      CHECK(std::string(r.reason) == "version" && (r.desktopVersion == 4 || r.desktopVersion == 2));
     } else {
       CHECK(std::string(r.reason) == "closed");
     }

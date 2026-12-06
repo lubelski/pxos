@@ -4,7 +4,7 @@
 //! another process using the same folder, such as a listener.
 //!
 //! ```text
-//! pxos-desktop --data DIR listen [--port 7820] [--once] [--cut-after N] [--all-interfaces]
+//! pxos-desktop --data DIR listen [--port 7820] [--once] [--cut-after N] [--all-interfaces] [--pair-code CODE]
 //! pxos-desktop --data DIR list
 //! pxos-desktop --data DIR add TEXT
 //! pxos-desktop --data DIR edit ID TEXT
@@ -17,12 +17,16 @@
 //! pxos-desktop --data DIR pair keep-both ID
 //! pxos-desktop --data DIR generation
 //! pxos-desktop --data DIR status
+//! pxos-desktop --data DIR pairing [forget]
 //! ```
 //!
 //! `listen` takes connections from this computer only, unless given
-//! `--all-interfaces`, which a device on Wi-Fi needs. A session is not
-//! authenticated or encrypted: listen on all interfaces only while trying
-//! it, on a network you trust.
+//! `--all-interfaces`, which a device on Wi-Fi needs. A device syncs only
+//! once paired (docs/sync.md, "Pairing and sealed sessions"): when one asks,
+//! `listen` reads the code it shows from standard input, a line, or uses
+//! `--pair-code` at once if given. `--once` ends after one connection (a
+//! pairing and the session after it on the same connection count as one).
+//! `pairing` says whether a device is paired; `pairing forget` forgets it.
 //!
 //! In TEXT, `\n` is a line break and `\\` a backslash. `list` prints one
 //! line per memo: its id, `category="..."` ("" for Unfiled) and
@@ -72,9 +76,10 @@ fn escape(s: &str) -> String {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: pxos-desktop --data DIR (listen [--port N] [--once] [--cut-after N] [--all-interfaces] | list | add TEXT \
-         | edit ID TEXT | delete ID | file ID CATEGORY | categories | category add NAME | category rename OLD NEW \
-         | category delete NAME | pairs | pair keep ID | pair keep-both ID | generation | status)"
+        "usage: pxos-desktop --data DIR (listen [--port N] [--once] [--cut-after N] [--all-interfaces] \
+         [--pair-code CODE] | list | add TEXT | edit ID TEXT | delete ID | file ID CATEGORY | categories \
+         | category add NAME | category rename OLD NEW | category delete NAME | pairs | pair keep ID \
+         | pair keep-both ID | generation | status | pairing | pairing forget)"
     );
     ExitCode::from(2)
 }
@@ -164,9 +169,24 @@ fn main() -> ExitCode {
                     );
                 }
                 println!("library {LIBRARY_VERSION} sync {SYNC_VERSION} generation {}", shared.generation());
+                println!("{}", pairing_line(&store));
                 ExitCode::SUCCESS
             }
             Err(e) => fail(e.to_string()),
+        },
+        ("pairing", []) => match read() {
+            Ok(store) => {
+                println!("{}", pairing_line(&store));
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e.to_string()),
+        },
+        ("pairing", [verb]) if verb == "forget" => match shared.update(|s| s.set_pairing(None)) {
+            Ok(Ok(())) => {
+                println!("pairing forgotten");
+                ExitCode::SUCCESS
+            }
+            Ok(Err(e)) | Err(e) => fail(e.to_string()),
         },
         ("add", [text]) => match shared.update(|s| s.add(&unescape(text))) {
             Ok(id) => {
@@ -209,11 +229,20 @@ fn main() -> ExitCode {
     }
 }
 
+/// "paired id=<id> store=<store> since=<seconds>", or "not paired". Never the key.
+fn pairing_line(store: &pxos_desktop_sync::desktop_store::DesktopStore) -> String {
+    match &store.pairing {
+        Some(p) => format!("paired id={} store={} since={}", p.id, format_id(p.store), p.paired),
+        None => "not paired".to_string(),
+    }
+}
+
 fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
     let mut port = 7820u16;
     let mut once = false;
     let mut all_interfaces = false;
     let mut options = SessionOptions::default();
+    let mut pair_code = None;
     let mut it = opts.iter();
     while let Some(o) = it.next() {
         match o.as_str() {
@@ -221,6 +250,7 @@ fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
             "--all-interfaces" => all_interfaces = true,
             "--port" => port = it.next().and_then(|p| p.parse().ok()).unwrap_or(port),
             "--cut-after" => options.cut_after = it.next().and_then(|p| p.parse().ok()).unwrap_or(0),
+            "--pair-code" => pair_code = it.next().cloned(),
             _ => {
                 return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("unknown option {o}")));
             }
@@ -228,6 +258,8 @@ fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
     }
     let mut listener = Listener::bind(shared, port, all_interfaces)?;
     listener.options = options;
+    listener.pair_code = pair_code;
+    let desk = listener.pairing();
     listener.run(if once { 1 } else { 0 }, &mut |e| {
         match e {
             Event::Listening { port } => println!("listening port={port}"),
@@ -254,6 +286,22 @@ fn listen(shared: SharedStore, opts: &[String]) -> std::io::Result<()> {
                 rep.refused
             ),
             Event::Failed(reason) => println!("session failed reason=\"{reason}\""),
+            Event::PairRequested { store, firmware, replaces } => {
+                println!(
+                    "pair requested store={} firmware={firmware} replaces={}: type the code the device shows",
+                    format_id(*store),
+                    *replaces as u8
+                );
+                let desk = desk.clone();
+                std::thread::spawn(move || {
+                    let mut line = String::new();
+                    if std::io::stdin().read_line(&mut line).is_ok() && !desk.answer(line.trim()) {
+                        desk.cancel();
+                    }
+                });
+            }
+            Event::PairEnded { paired, reason } => println!("pair ended paired={} reason={reason}", *paired as u8),
+            Event::Refused { store, reason } => println!("refused store={} reason={reason}", format_id(*store)),
             Event::Connected | Event::Session(_) => {}
         }
         let _ = std::io::stdout().flush();

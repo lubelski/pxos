@@ -8,7 +8,7 @@
 0:WAIT:^ui: wifi password set=1
 200:TAP:57,247
 0:WAIT:^ui: shown screen=prefs:index
-200:TAP:300,159
+200:TAP:55,213
 0:WAIT:^ui: shown screen=prefs:wifi
 700:TAP:260,108
 0:WAIT:^ui: popup open kind=wifi_on

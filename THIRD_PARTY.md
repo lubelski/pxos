@@ -5,12 +5,19 @@
 | FreeInk SDK, four libraries at `de19f15` | `third_party/freeink-sdk/` (vendored, unmodified; `VENDORED.md` lists the paths and any local patches) | MIT. See its `LICENSE` and `NOTICE`, which also carry the upstream MIT notice it derives from. |
 | Arduino-ESP32 core 3.3.11 | downloaded into `.pio-core/` | LGPL-2.1-or-later (package metadata) |
 | ESP-IDF 5.5.5 prebuilt libs | downloaded into `.pio-core/` | The package metadata says LGPL-2.1-or-later. Upstream ESP-IDF is Apache-2.0. Not checked file by file. |
+| mbedTLS 3.6.6, the files sync's pairing and sealed sessions compile | `third_party/mbedtls/` (vendored, unmodified; `VENDORED.md` lists them, `pxos_mbedtls_config.h` is this project's) | Apache-2.0 (mbedTLS is dual-licensed Apache-2.0 or GPL-2.0-or-later; used here under Apache-2.0). See its `LICENSE`. Built into the host tests, the simulator and the desktop library; the firmware uses ESP-IDF's own build of the same version. |
 
 The firmware binary links FreeInk, Arduino-ESP32, and ESP-IDF code. Anyone
 distributing a binary needs to ship their notices with it.
 
-The desktop program in `desktop/` (Rust) uses only Rust's standard library:
-no crates from outside this project.
+The desktop programs in `desktop/` (Rust) use crates from outside this
+project for pairing and sealed sessions only (`desktop/Cargo.lock` pins
+them): snow (the Noise framework) and the RustCrypto crates it and the
+library use (aes, aes-gcm, ghash, polyval, sha2, hkdf, hmac, digest and
+their helpers), curve25519-dalek, subtle and getrandom, all MIT or
+Apache-2.0 except curve25519-dalek and subtle (BSD-3-Clause); and, to
+build the vendored mbedTLS, cc (MIT or Apache-2.0). A binary of the
+desktop programs carries their notices with mbedTLS's.
 
 The 5x7 glyphs in `src/probe/render.cpp` are original to this project.
 

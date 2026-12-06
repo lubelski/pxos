@@ -16,9 +16,21 @@ A script is one step per line ("#" starts a comment):
   desktop edit NAME TEXT
   device delete NAME
   desktop delete NAME
-  sync [device-cut=N] [desktop-cut=N]
+  sync [device-cut=N] [desktop-cut=N] [fails] [desktop-code=NNNNNN]
                              one session; with a cut, that side stops after
-                             step N and the session must fail
+                             step N and the session must fail; with fails,
+                             it must fail. The first sync of a device pairs,
+                             each side given the code PAIR_CODE (the
+                             desktop another with desktop-code)
+  sync record                a sync through a proxy that keeps what the
+                             device sent
+  sync tamper                a sync through a proxy that flips one bit of
+                             the device's first sealed frame: it must fail
+  replay                     the bytes kept by "sync record" sent to the
+                             desktop again, by this script: the desktop
+                             must refuse them
+  device forget-pairing      the device forgets its pairing (sync forget)
+  desktop forget-pairing     the desktop forgets its pairing
   device category add NAME | rename OLD = NEW | delete NAME
                              Memos' category names on the device (a delete
                              moves its memos to Unfiled first)
@@ -48,6 +60,10 @@ A script is one step per line ("#" starts a comment):
   expect sync KEY=VALUE ...   the device's last "ui: sync" line holds each
   expect desktop-session KEY=VALUE ...
                              the desktop's last "session" line holds each
+  expect paired-now yes|no   whether the last sync paired first (the
+                             device's "ui: sync pair ok=1")
+  expect desktop paired yes|no
+                             whether the desktop holds a pairing
 
 With SYNC_TEST_VERBOSE=1 in the environment, each sync's lines from both
 sides are printed. TEXT is the rest of the line; "\\n" in it is a line break. A step that fails
@@ -62,11 +78,16 @@ docs/sync.md, "Testing".
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The code both sides pair with in these scripts (the simulator's
+# --pair-code, the desktop's), unless a step says otherwise.
+PAIR_CODE = "123456"
 
 
 class Failed(Exception):
@@ -95,6 +116,8 @@ class Session:
         self.last_desktop_session = ""
         self.last_sync = ""
         self.last_compact = ""
+        self.last_pair = ""
+        self.recorded = b""
 
     # --- the device: one simulator run per step ---
 
@@ -105,8 +128,9 @@ class Session:
         path = os.path.join(os.path.dirname(self.flash), "script.txt")
         with open(path, "w") as f:
             f.write(script)
-        p = subprocess.run([self.sim, "--flash-dir", self.flash, "--script-file", path],
-                           capture_output=True, text=True, timeout=timeout)
+        # NVS kept between runs, as the device's: the pairing lives there.
+        p = subprocess.run([self.sim, "--flash-dir", self.flash, "--keep-nvs", "--pair-code", PAIR_CODE,
+                            "--script-file", path], capture_output=True, text=True, timeout=timeout)
         self.log.append(p.stdout)
         if p.returncode != 0:
             raise Failed(f"simulator exit {p.returncode}: {p.stderr.strip()[-300:]}")
@@ -157,35 +181,67 @@ class Session:
             raise Failed(f"no memo named {name}")
         return self.names[name]
 
-    def sync(self, device_cut, desktop_cut):
-        args = [self.desktop, "--data", self.data, "listen", "--once", "--port", "0"]
+    def listen(self, desktop_cut=0, code=PAIR_CODE):
+        args = [self.desktop, "--data", self.data, "listen", "--once", "--port", "0", "--pair-code", code]
         if desktop_cut:
             args += ["--cut-after", str(desktop_cut)]
         d = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        first = d.stdout.readline()
+        m = re.match(r"listening port=(\d+)", first)
+        if not m:
+            d.kill()
+            raise Failed(f"desktop did not listen: {first!r} {d.stderr.read()}")
+        return d, int(m.group(1))
+
+    def sync(self, device_cut, desktop_cut, fails=False, desktop_code=PAIR_CODE, proxy=None):
+        d, port = self.listen(desktop_cut, desktop_code)
         try:
-            first = d.stdout.readline()
-            m = re.match(r"listening port=(\d+)", first)
-            if not m:
-                raise Failed(f"desktop did not listen: {first!r} {d.stderr.read()}")
-            line = f"sync 127.0.0.1:{m.group(1)}" + (f" cut={device_cut}" if device_cut else "")
+            if proxy:
+                port = proxy.start(port)
+            line = f"sync 127.0.0.1:{port}" + (f" cut={device_cut}" if device_cut else "")
             out = self.run_sim([f"100:SERIAL:{line}", "0:WAIT:^ui: sync (done|failed)"])
             rest, err = d.communicate(timeout=30)
         finally:
             if d.poll() is None:
                 d.kill()
+        if proxy:
+            proxy.join()
         result = re.search(r"^ui: sync (done|failed) .*$", out, re.M).group(0)
-        self.last_desktop_session = rest.strip()
+        pair = re.search(r"^ui: sync pair .*$", out, re.M)
+        self.last_pair = pair.group(0) if pair else ""
+        sessions = [l for l in rest.splitlines() if l.startswith("session ")]
+        self.last_desktop_session = sessions[-1] if sessions else rest.strip()
         self.last_sync = result
         if os.environ.get("SYNC_TEST_VERBOSE"):
-            print(f"  {result}\n  desktop: {self.last_desktop_session} {err.strip()}")
+            print(f"  {self.last_pair}\n  {result}\n  desktop: {rest.strip()} {err.strip()}")
         cut = device_cut or desktop_cut
-        if not cut and not result.startswith("ui: sync done"):
+        if fails or cut:
+            if not result.startswith("ui: sync failed"):
+                raise Failed(f"a session that must fail did not, on the device: {result}")
+            return result
+        if not result.startswith("ui: sync done"):
             raise Failed(f"sync failed: {result} / desktop: {rest.strip()} {err.strip()}")
-        if not cut and not rest.startswith("session done"):
+        if not self.last_desktop_session.startswith("session done"):
             raise Failed(f"desktop: {rest.strip()} {err.strip()}")
-        if cut and not result.startswith("ui: sync failed"):
-            raise Failed(f"a cut session did not fail on the device: {result}")
         return result
+
+    def replay(self):
+        if not self.recorded:
+            raise Failed("nothing recorded to replay")
+        d, port = self.listen()
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+                s.sendall(self.recorded)
+                s.shutdown(socket.SHUT_WR)
+                while s.recv(4096):
+                    pass
+            rest, err = d.communicate(timeout=30)
+        finally:
+            if d.poll() is None:
+                d.kill()
+        self.last_desktop_session = rest.strip().splitlines()[-1] if rest.strip() else ""
+        if not self.last_desktop_session.startswith("session failed"):
+            raise Failed(f"the desktop took a replayed session: {rest.strip()} {err.strip()}")
 
     def new_store(self, store_id):
         shutil.rmtree(self.flash, ignore_errors=True)
@@ -198,9 +254,21 @@ class Session:
     def step(self, line):
         words = line.split(" ")
         side, verb = words[0], words[1] if len(words) > 1 else ""
-        if side == "sync":
-            opts = dict(w.split("=", 1) for w in words[1:])
-            self.sync(int(opts.get("device-cut", 0)), int(opts.get("desktop-cut", 0)))
+        if side == "sync" and verb in ("record", "tamper"):
+            proxy = Proxy(tamper=verb == "tamper")
+            self.sync(0, 0, fails=verb == "tamper", proxy=proxy)
+            if verb == "record":
+                self.recorded = proxy.recorded
+        elif side == "sync":
+            opts = dict(w.split("=", 1) for w in words[1:] if "=" in w)
+            self.sync(int(opts.get("device-cut", 0)), int(opts.get("desktop-cut", 0)), fails="fails" in words,
+                      desktop_code=opts.get("desktop-code", PAIR_CODE))
+        elif side == "replay":
+            self.replay()
+        elif side == "device" and verb == "forget-pairing":
+            self.device_command("sync forget", r"^ui: sync pairing forgotten")
+        elif side == "desktop" and verb == "forget-pairing":
+            self.run_desktop("pairing", "forget")
         elif side == "device" and verb == "add":
             m = self.device_command("memo add " + " ".join(words[3:]), r"^ui: command memo add id=([0-9a-f]{8}) ")
             self.names[words[2]] = m.group(1)
@@ -269,6 +337,16 @@ class Session:
             if got != want:
                 raise Failed(f"{w[0]} names are {got}, not {want}")
             return
+        if w[0] == "paired-now":
+            got = "yes" if " ok=1 " in f"{self.last_pair} " else "no"
+            if got != w[1]:
+                raise Failed(f"the last sync paired: {got} ({self.last_pair or 'no pair line'})")
+            return
+        if w[:2] == ["desktop", "paired"]:
+            got = "no" if self.run_desktop("pairing").strip() == "not paired" else "yes"
+            if got != w[2]:
+                raise Failed(f"the desktop is paired: {got}")
+            return
         if w[0] in ("sync", "desktop-session", "compact"):
             line = {"sync": self.last_sync, "desktop-session": self.last_desktop_session,
                     "compact": self.last_compact}[w[0]]
@@ -300,6 +378,82 @@ class Session:
                 raise Failed(f"{w[0]} still holds {w[2]}")
         else:
             raise Failed(f"unknown expectation: {' '.join(w)}")
+
+
+class Proxy:
+    """Between the device and the desktop, on this computer: keeps what the
+    device sends, and with tamper flips one bit in its first sealed frame
+    (after the hello line and Noise's first message)."""
+
+    def __init__(self, tamper=False):
+        self.tamper = tamper
+        self.recorded = b""
+        self.server = socket.socket()
+        self.server.bind(("127.0.0.1", 0))
+        self.server.listen(1)
+        self.thread = None
+
+    def start(self, desktop_port):
+        self.thread = threading.Thread(target=self.run, args=(desktop_port,), daemon=True)
+        self.thread.start()
+        return self.server.getsockname()[1]
+
+    def run(self, desktop_port):
+        self.server.settimeout(30)
+        try:
+            device, _ = self.server.accept()
+        except OSError:
+            return
+        desktop = socket.create_connection(("127.0.0.1", desktop_port))
+
+        def back():
+            try:
+                while True:
+                    b = desktop.recv(4096)
+                    if not b:
+                        break
+                    device.sendall(b)
+            except OSError:
+                pass
+            try:
+                device.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+
+        t = threading.Thread(target=back, daemon=True)
+        t.start()
+        flipped = False
+        try:
+            while True:
+                b = device.recv(4096)
+                if not b:
+                    break
+                start = len(self.recorded)
+                self.recorded += b
+                if self.tamper and not flipped:
+                    nl = self.recorded.find(b"\n")
+                    # The first frame: after the hello line, "noise bytes=48\n", 48 bytes and a LF.
+                    at = nl + 1 + len(b"noise bytes=48\n") + 49 + 2 + 3 if nl >= 0 else -1
+                    if 0 <= at - start < len(b):
+                        b = bytearray(b)
+                        b[at - start] ^= 0x10
+                        b = bytes(b)
+                        flipped = True
+                desktop.sendall(b)
+        except OSError:
+            pass
+        try:
+            desktop.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+        t.join(timeout=30)
+        device.close()
+        desktop.close()
+
+    def join(self):
+        if self.thread:
+            self.thread.join(timeout=30)
+        self.server.close()
 
 
 def run_script(sim, desktop, path):

@@ -1,14 +1,17 @@
 // The simulator's sync link (store/sync.h): a TCP connection to a desktop
 // listening on this computer, made when the serial command "sync" asks,
 // after the radio's model has "joined" (sim/wifi_model.cpp).
-// Blocking, with a 10 s limit on each read, so a desktop that stops
-// answering ends the session instead of the run. The firmware's own code
+// Each read waits at most 10 s (or what setReadTimeoutMs() says, while a
+// person types a pairing code), so a desktop that stops answering ends the
+// session instead of the run, and checks the wait hook every 30 ms, as the
+// device's link does, so Stop is seen. The firmware's own code
 // never opens a socket; this file stands where a Wi-Fi link would.
 
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -18,6 +21,7 @@
 #include <string>
 
 #include "net/wifi.h"
+#include "sim_host.h"
 #include "store/sync.h"
 
 namespace store {
@@ -38,12 +42,24 @@ class SocketLink : public SyncLink {
     return true;
   }
   int receive(uint8_t* buf, size_t max) override {
+    for (uint32_t waited = 0;; waited += 30) {
+      pollfd p{fd_, POLLIN, 0};
+      const int ready = ::poll(&p, 1, 30);
+      if (ready < 0) return -1;
+      if (ready > 0) break;
+      // The wait moves the virtual clock, as the device's would, so the
+      // Sync app's poll of Stop runs meanwhile.
+      sim::advance(30);
+      if (waited >= timeoutMs_ || net::waitStopped()) return -1;
+    }
     const ssize_t n = ::recv(fd_, buf, max, 0);
     return n < 0 ? -1 : static_cast<int>(n);
   }
+  void setReadTimeoutMs(uint32_t ms) override { timeoutMs_ = ms ? ms : net::kReadTimeoutMs; }
 
  private:
   int fd_;
+  uint32_t timeoutMs_ = net::kReadTimeoutMs;
 };
 
 }  // namespace

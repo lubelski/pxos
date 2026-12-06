@@ -5,4 +5,16 @@ edition.workspace = true
 license.workspace = true
 version.workspace = true
 
+# Pairing and session protection (docs/sync.md, "Pairing"): the Noise
+# framework (snow, over RustCrypto's aes-gcm, sha2 and curve25519-dalek),
+# RustCrypto's HKDF and HMAC, and the system's random numbers. EC J-PAKE is
+# mbedTLS's own, compiled from third_party/mbedtls by build.rs.
 [dependencies]
+getrandom = "0.4"
+hkdf = "0.13.0"
+hmac = "0.13.0"
+sha2 = "0.11.3"
+snow = { version = "0.10", default-features = false, features = ["default-resolver", "use-aes-gcm", "use-sha2", "use-curve25519", "use-getrandom", "std"] }
+
+[build-dependencies]
+cc = "1.13.0"

@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pxos_desktop_sync::desktop_store::DesktopStore;
-use pxos_desktop_sync::listener::{Event, Listener};
+use pxos_desktop_sync::listener::{Event, Listener, PairingDesk};
 use pxos_desktop_sync::protocol::{Progress, LIBRARY_VERSION, SYNC_VERSION};
 use pxos_desktop_sync::record::{format_id, parse_id};
 use pxos_desktop_sync::shared_store::SharedStore;
@@ -319,13 +319,13 @@ pub extern "C" fn pxos_status_json(s: *mut PxosStore) -> *mut c_char {
                     .done()
             })
             .collect();
-        let accepted = match d.accepted_store {
-            Some(id) => quote_id(id),
+        let paired = match &d.pairing {
+            Some(p) => Obj::new().str("store", &format_id(p.store)).num("since", p.paired).done(),
             None => "null".to_string(),
         };
         Obj::new()
             .str("desktop", &format_id(d.desktop_id))
-            .raw("accepted_store", &accepted)
+            .raw("paired", &paired)
             .str("library", LIBRARY_VERSION)
             .num("sync", SYNC_VERSION as u64)
             .num("generation", shared.generation())
@@ -336,15 +336,11 @@ pub extern "C" fn pxos_status_json(s: *mut PxosStore) -> *mut c_char {
     })
 }
 
-fn quote_id(id: u32) -> String {
-    format!("\"{}\"", format_id(id))
-}
-
-/// Forgets the device store the listener accepts: the next device met is accepted.
+/// Forgets the paired device: it syncs again only after pairing again.
 #[no_mangle]
 pub extern "C" fn pxos_forget_device(s: *mut PxosStore) -> c_int {
     let Some(s) = store(s) else { return PXOS_ERROR };
-    match s.shared.update_within(s.wait, |d| d.set_accepted_store(None)) {
+    match s.shared.update_within(s.wait, |d| d.set_pairing(None)) {
         Ok(Ok(())) => PXOS_OK,
         Ok(Err(e)) | Err(e) => io_code(&e),
     }
@@ -365,6 +361,7 @@ pub extern "C" fn pxos_wait_for_change(s: *mut PxosStore, seen: u64, timeout_ms:
 pub struct PxosListener {
     listener: Listener,
     stop: Arc<AtomicBool>,
+    pairing: Arc<PairingDesk>,
 }
 
 #[no_mangle]
@@ -374,7 +371,8 @@ pub extern "C" fn pxos_listener_open(dir: *const c_char, port: u16, all_interfac
     match made {
         Ok(listener) => {
             let stop = listener.stopper();
-            Box::into_raw(Box::new(PxosListener { listener, stop }))
+            let pairing = listener.pairing();
+            Box::into_raw(Box::new(PxosListener { listener, stop, pairing }))
         }
         Err(e) => {
             set_error(e.to_string());
@@ -383,12 +381,30 @@ pub extern "C" fn pxos_listener_open(dir: *const c_char, port: u16, all_interfac
     }
 }
 
+/// The code a person typed for the device asking to pair. PXOS_ERROR when no device is
+/// waiting, or the code is not six digits.
+///
 /// # Safety
-/// `l` must come from pxos_listener_open, before pxos_listener_run.
+/// `l` must come from pxos_listener_open, not yet freed. Any thread.
 #[no_mangle]
-pub unsafe extern "C" fn pxos_listener_set_one_device(l: *mut PxosListener, on: c_int) {
-    if let Some(l) = l.as_mut() {
-        l.listener.options.one_device = on != 0;
+pub unsafe extern "C" fn pxos_listener_pair_code(l: *mut PxosListener, code: *const c_char) -> c_int {
+    let (Some(l), Some(code)) = (l.as_ref(), text(code)) else { return PXOS_ERROR };
+    if l.pairing.answer(&code) {
+        PXOS_OK
+    } else {
+        set_error("no device is waiting to pair, or the code is not six digits");
+        PXOS_ERROR
+    }
+}
+
+/// The person cancelled the pairing request.
+///
+/// # Safety
+/// `l` must come from pxos_listener_open, not yet freed. Any thread.
+#[no_mangle]
+pub unsafe extern "C" fn pxos_listener_pair_cancel(l: *mut PxosListener) {
+    if let Some(l) = l.as_ref() {
+        l.pairing.cancel();
     }
 }
 
@@ -422,9 +438,6 @@ fn event_json(e: &Event) -> String {
                 .num("refused", *refused as u64)
                 .done(),
             Progress::Saved => Obj::new().str("event", "saved").done(),
-            Progress::RefusedOtherDevice { store } => {
-                Obj::new().str("event", "refused").str("store", &format_id(*store)).done()
-            }
             Progress::Acknowledged => Obj::new().str("event", "acknowledged").done(),
         },
         Event::Done(r) => Obj::new()
@@ -438,6 +451,18 @@ fn event_json(e: &Event) -> String {
             .bool("cut", r.cut)
             .done(),
         Event::Failed(reason) => Obj::new().str("event", "failed").str("reason", reason).done(),
+        Event::PairRequested { store, firmware, replaces } => Obj::new()
+            .str("event", "pair_requested")
+            .str("store", &format_id(*store))
+            .str("firmware", firmware)
+            .bool("replaces", *replaces)
+            .done(),
+        Event::PairEnded { paired, reason } => {
+            Obj::new().str("event", "pair_ended").bool("paired", *paired).str("reason", reason).done()
+        }
+        Event::Refused { store, reason } => {
+            Obj::new().str("event", "refused").str("store", &format_id(*store)).str("reason", reason).done()
+        }
     }
 }
 

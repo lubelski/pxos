@@ -1,0 +1,13 @@
+# The first sync pairs (the device shows a code, the desktop is given the
+# same), then syncs sealed on the same connection; later syncs use the
+# pairing kept on both sides and do not pair again.
+expect desktop paired no
+sync
+expect paired-now yes
+expect desktop paired yes
+expect same
+device add a Shopping\nMilk
+sync
+expect paired-now no
+expect sync records=1
+expect same

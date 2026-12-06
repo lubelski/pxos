@@ -9,7 +9,7 @@
 //              [--flash-unreadable] [--sd-card MODE] [--card-dir DIR]
 //              [--battery N|none] [--charging] [--gauge-profile none]
 //              [--clock-chip none|unset] [--slept-ms N] [--keep-nvs] [--wifi joins|no-network]
-//              [--mac NAME=HOST:PORT]...
+//              [--mac NAME=HOST:PORT]... [--pair-code NNNNNN]
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
@@ -150,6 +150,7 @@ uint32_t sleptMsOption = 0;
 bool keepNvsOption = false;
 WifiModel wifiModel = WifiModel::Joins;
 std::vector<ModelMac> modelMacs;
+std::string pairCodeOption;
 // What the script has typed at the serial console, not yet read.
 std::string serialIn;
 // esp_random()'s count.
@@ -192,6 +193,7 @@ uint32_t sleptMs() { return sleptMsOption; }
 bool keepNvs() { return keepNvsOption; }
 WifiModel wifi() { return wifiModel; }
 const std::vector<ModelMac>& macs() { return modelMacs; }
+const std::string& pairCode() { return pairCodeOption; }
 void advance(uint32_t ms) { clockMs += ms; }
 
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
@@ -777,6 +779,10 @@ int main(int argc, char** argv) {
       if (eq == std::string::npos || colon == std::string::npos || colon < eq) fail(2, "--mac takes NAME=HOST:PORT");
       sim::modelMacs.push_back({v.substr(0, eq), v.substr(eq + 1, colon - eq - 1),
                                 static_cast<uint16_t>(std::atoi(v.c_str() + colon + 1))});
+    } else if (a == "--pair-code") {
+      sim::pairCodeOption = next();
+      if (sim::pairCodeOption.size() != 6 || sim::pairCodeOption.find_first_not_of("0123456789") != std::string::npos)
+        fail(2, "--pair-code takes six digits");
     } else if (a == "--keep-nvs") {
       sim::keepNvsOption = true;
     } else if (a == "--slept-ms") {

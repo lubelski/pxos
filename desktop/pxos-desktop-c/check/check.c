@@ -1,6 +1,9 @@
 /* Calls the PxOS desktop library from C, as a front end would: the store,
  * categories, memos and pairs, the status, the generation, and the
- * listener for one whole session with a device played by this program.
+ * listener with a device played by this program: one that is not paired,
+ * and one that asks to pair and is cancelled from here, as a person would
+ * from a front end. A whole sealed session needs the cryptography, which
+ * the Rust tests and the shared suite run (docs/sync.md).
  * Run by check.sh; exits non-zero on the first thing that is wrong. */
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -31,19 +34,20 @@ static int contains(char* json, const char* needle) {
 }
 
 /* --- The listener, on a thread of its own --- */
-static int events_done = 0, events_hello = 0;
+static volatile int events_refused = 0, events_requested = 0, events_cancelled = 0;
 static void on_event(void* context, const char* json) {
   (void)context;
   printf("  event %s\n", json);
-  if (strstr(json, "\"event\":\"done\"")) events_done++;
-  if (strstr(json, "\"event\":\"hello\"")) events_hello++;
+  if (strstr(json, "\"event\":\"refused\"") && strstr(json, "\"reason\":\"not_paired\"")) events_refused++;
+  if (strstr(json, "\"event\":\"pair_requested\"") && strstr(json, "\"replaces\":false")) events_requested++;
+  if (strstr(json, "\"event\":\"pair_ended\",\"paired\":false,\"reason\":\"cancelled\"")) events_cancelled++;
 }
 static void* run(void* l) {
-  pxos_listener_run((PxosListener*)l, 1, on_event, NULL);
+  pxos_listener_run((PxosListener*)l, 2, on_event, NULL);
   return NULL;
 }
 
-/* --- A device, as little as plays one session --- */
+/* --- A device, as little as says hello --- */
 static int fd;
 static char buf[8192];
 static size_t have = 0;
@@ -64,16 +68,15 @@ static int read_line(char* out, size_t max) {
     have += (size_t)got;
   }
 }
-static void skip(size_t n) { /* n bytes and a line feed */
-  char line[8192];
-  while (have < n + 1) {
-    ssize_t got = recv(fd, buf + have, sizeof(buf) - have, 0);
-    if (got <= 0) return;
-    have += (size_t)got;
-  }
-  memcpy(line, buf, n);
-  memmove(buf, buf + n + 1, have - n - 1);
-  have -= n + 1;
+static int connect_to(uint16_t port) {
+  have = 0;
+  fd = socket(AF_INET, SOCK_STREAM, 0);
+  struct sockaddr_in a;
+  memset(&a, 0, sizeof(a));
+  a.sin_family = AF_INET;
+  a.sin_port = htons(port);
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  return connect(fd, (struct sockaddr*)&a, sizeof(a)) == 0;
 }
 static void say(const char* s) { send(fd, s, strlen(s), 0); }
 
@@ -83,7 +86,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   printf("library %s, sync version %u\n", pxos_library_version(), pxos_sync_version());
-  CHECK(pxos_sync_version() == 2);
+  CHECK(pxos_sync_version() == 3);
 
   PxosStore* s = pxos_store_open(argv[1]);
   CHECK(s != NULL);
@@ -105,57 +108,36 @@ int main(int argc, char** argv) {
   CHECK(pxos_pair_keep(s, id) == PXOS_NOT_FOUND);
   CHECK(pxos_generation(s) > g0);
 
-  /* One session: the listener on a thread, this program the device. */
+  /* The listener on a thread, this program the device. */
   PxosListener* l = pxos_listener_open(argv[1], 0, 0);
   CHECK(l != NULL);
   if (!l) return 1;
   uint16_t port = pxos_listener_port(l);
+  CHECK(pxos_listener_pair_code(l, "123456") == PXOS_ERROR); /* nobody waiting */
   pthread_t t;
   pthread_create(&t, NULL, run, l);
-  fd = socket(AF_INET, SOCK_STREAM, 0);
-  struct sockaddr_in a;
-  memset(&a, 0, sizeof(a));
-  a.sin_family = AF_INET;
-  a.sin_port = htons(port);
-  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  CHECK(connect(fd, (struct sockaddr*)&a, sizeof(a)) == 0);
   char line[512];
-  say("pxos-sync 2 hello store=5eed0001 app=memos firmware=c-check\n");
-  CHECK(read_line(line, sizeof(line)) && strncmp(line, "pxos-sync 2 desktop=", 20) == 0);
-  say("changes since=0 top=0 count=0\ncategories count=0\nend\n");
-  CHECK(read_line(line, sizeof(line)) && strncmp(line, "writes count=", 13) == 0);
-  int count = atoi(line + 13);
-  char results[4096] = "";
-  for (int i = 0; i < count; i++) {
-    CHECK(read_line(line, sizeof(line)));
-    if (strncmp(line, "category add", 12) == 0) {
-      strcat(results, "category applied number=3\n");
-    } else if (strncmp(line, "write bytes=", 12) == 0) {
-      skip((size_t)atoi(line + 12));
-      strcat(results, "applied id=");
-      strcat(results, id);
-      strcat(results, " rev=1\n");
-    }
-  }
-  CHECK(count == 2);
-  CHECK(read_line(line, sizeof(line)) && strcmp(line, "end") == 0);
-  char head[64];
-  snprintf(head, sizeof(head), "results count=%d through=2\n", count);
-  say(head);
-  say(results);
-  say("end\n");
-  CHECK(read_line(line, sizeof(line)) && strcmp(line, "ack through=2") == 0);
+  /* Not paired: turned away at the hello, before anything else. */
+  CHECK(connect_to(port));
+  say("pxos-sync 3 hello store=5eed0001 app=memos firmware=c-check pair=0123456789abcdef\n");
+  CHECK(read_line(line, sizeof(line)) && strcmp(line, "error reason=not_paired") == 0);
+  close(fd);
+  /* Asks to pair; the front end (here) cancels. */
+  CHECK(connect_to(port));
+  say("pxos-sync 3 hello store=5eed0001 app=memos firmware=c-check pair=new\npake bytes=4\nxxxx\n");
+  for (int i = 0; i < 500 && !events_requested; i++) usleep(10000);
+  CHECK(events_requested == 1);
+  CHECK(pxos_listener_pair_code(l, "12345") == PXOS_ERROR); /* not six digits */
+  pxos_listener_pair_cancel(l);
+  CHECK(read_line(line, sizeof(line)) && strcmp(line, "error reason=cancelled") == 0);
   close(fd);
   pthread_join(t, NULL);
   pxos_listener_free(l);
-  CHECK(events_hello == 1 && events_done == 1);
+  CHECK(events_refused == 1 && events_cancelled == 1);
 
-  /* What the device said, and nothing waiting for it now. */
-  CHECK(contains(pxos_status_json(s), "\"store\":\"5eed0001\",\"sync\":2,\"firmware\":\"c-check\""));
-  CHECK(contains(pxos_status_json(s), "\"since\":2,\"pending\":0"));
-  CHECK(contains(pxos_categories_json(s), "{\"name\":\"Errands\",\"on_device\":true}"));
+  CHECK(contains(pxos_status_json(s), "\"paired\":null"));
+  CHECK(pxos_forget_device(s) == PXOS_OK);
   CHECK(pxos_memo_delete(s, id) == PXOS_OK);
-  CHECK(contains(pxos_status_json(s), "\"pending\":1"));
   pxos_store_close(s);
   printf("%s\n", failures ? "FAILED" : "c check passed");
   return failures ? 1 : 0;

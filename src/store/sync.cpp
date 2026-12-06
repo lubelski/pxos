@@ -219,6 +219,18 @@ uint32_t SyncMarks::holdFor(std::string_view app) const {
 
 // --- The session ----------------------------------------------------------------
 
+std::string syncHelloLine(uint32_t storeId, const char* app, const char* firmware, const char* pair) {
+  // The firmware's build, one word: its spaces as '_'.
+  std::string fw = firmware ? firmware : "";
+  for (char& ch : fw)
+    if (ch == ' ' || ch < 0x21) ch = '_';
+  if (fw.empty()) fw = "-";
+  char buf[kSyncMaxLine];
+  std::snprintf(buf, sizeof(buf), "pxos-sync %d hello store=%s app=%s firmware=%.40s%s%s\n", kSyncProtocolVersion,
+                idText(storeId).c_str(), app, fw.c_str(), pair ? " pair=" : "", pair ? pair : "");
+  return buf;
+}
+
 DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks, SyncLink& link,
                                const DeviceSyncOptions& o) {
   DeviceSyncReport rep;
@@ -238,14 +250,7 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
 
   // 1. Which store this is; the desktop says who it is and how far it has.
   rep.step = 1;
-  // The firmware's build, one word: its spaces as '_'.
-  std::string firmware = o.firmware ? o.firmware : "";
-  for (char& ch : firmware)
-    if (ch == ' ' || ch < 0x21) ch = '_';
-  if (firmware.empty()) firmware = "-";
-  std::snprintf(buf, sizeof(buf), "pxos-sync %d hello store=%s app=%s firmware=%.40s\n", kSyncProtocolVersion,
-                idText(storeId).c_str(), o.app, firmware.c_str());
-  if (!sendText(link, buf)) return fail("link");
+  if (!sendText(link, syncHelloLine(storeId, o.app, o.firmware))) return fail("link");
   if (o.cutAfter == 1) return fail("cut");
   Line l;
   if (!readLine(l)) return lost();

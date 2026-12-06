@@ -38,7 +38,7 @@ enum {
 const char* pxos_last_error(void);
 void pxos_string_free(char* s);
 
-/* This library's version ("0.2.0") and the sync version it speaks. */
+/* This library's version ("0.3.0") and the sync version it speaks. */
 const char* pxos_library_version(void);
 uint32_t pxos_sync_version(void);
 
@@ -88,22 +88,24 @@ int pxos_pair_keep(PxosStore* store, const char* id);
 int pxos_pair_keep_both(PxosStore* store, const char* id);
 
 /* The desktop and what each device last said:
- *   {"desktop":"0d0d0d0d","accepted_store":"5eed0001","library":"0.2.0","sync":2,"generation":12,
+ *   {"desktop":"0d0d0d0d","paired":{"store":"5eed0001","since":1764590000},
+ *    "library":"0.3.0","sync":3,"generation":12,
  *    "memos":10,"pairs":0,
  *    "devices":[{"store":"5eed0001","sync":2,"firmware":"b58_0dde9f2",
  *                "last_sync":1764590000,"since":22,"pending":1}]}
  * "last_sync" is seconds since 1970 by this computer's clock, or null;
  * "pending" counts changes waiting for that device's next sync; "sync" is
- * the version the device said, which may differ from this library's. */
+ * the version the device said, which may differ from this library's;
+ * "paired" is the device this desktop is paired with (its store when it
+ * paired, and when, by this computer's clock), or null. */
 char* pxos_status_json(PxosStore* store);
 
 /* Moves on every save, by either process. Read it cheaply and reload when
  * it moved, or wait for it to move (at most timeout_ms). */
 uint64_t pxos_generation(PxosStore* store);
 
-/* Forgets the device store a one-device listener accepts (pxos_listener_set_one_device):
- * the next device it meets is accepted. "accepted_store" in pxos_status_json says which it
- * is, or null. */
+/* Forgets the paired device ("paired" in pxos_status_json): it syncs again
+ * only after pairing again, with a new code. */
 int pxos_forget_device(PxosStore* store);
 uint64_t pxos_wait_for_change(PxosStore* store, uint64_t seen, uint32_t timeout_ms);
 
@@ -112,23 +114,30 @@ uint64_t pxos_wait_for_change(PxosStore* store, uint64_t seen, uint32_t timeout_
 typedef struct PxosListener PxosListener;
 
 /* Listens on `port` (0: any free one), on this computer only unless
- * all_interfaces is nonzero. Sessions are not authenticated: listen on all
- * interfaces only on a network you trust. NULL when it cannot. */
+ * all_interfaces is nonzero. Only the paired device syncs, inside a sealed
+ * session (docs/sync.md, "Pairing and sealed sessions"). NULL when it
+ * cannot. */
 PxosListener* pxos_listener_open(const char* dir, uint16_t port, int all_interfaces);
 uint16_t pxos_listener_port(PxosListener* listener);
-/* Accepts only one device store: the first met, until pxos_forget_device. Any other is
- * refused at its hello, before anything changes ({"event":"refused"}). Before run. */
-void pxos_listener_set_one_device(PxosListener* listener, int on);
+/* After {"event":"pair_requested"}: the six digits a person typed from the
+ * device's screen (spaces ignored), or cancel. Any thread. PXOS_ERROR when
+ * no device is waiting or the code is not six digits. A request waits 120 s
+ * for one or the other. */
+int pxos_listener_pair_code(PxosListener* listener, const char* code);
+void pxos_listener_pair_cancel(PxosListener* listener);
 
 /* Called on the listening thread with one event as JSON, owned by the
  * library (copy it to keep it):
  *   {"event":"listening","port":7820}
  *   {"event":"connected"}
- *   {"event":"hello","store":"5eed0001","sync":2,"firmware":"b58_0dde9f2"}
+ *   {"event":"pair_requested","store":"5eed0001","firmware":"b80","replaces":false}
+ *   {"event":"pair_ended","paired":true,"reason":"paired"}
+ *       (or false: "code", "cancelled", "timeout", "device_closed", "stopped", "error")
+ *   {"event":"refused","store":"0a0a0a0a","reason":"not_paired"}   (or "busy")
+ *   {"event":"hello","store":"5eed0001","sync":3,"firmware":"b58_0dde9f2"}
  *   {"event":"received","changes":3,"categories":2}
  *   {"event":"writes_sent","writes":4}
  *   {"event":"results","applied":4,"refused":0}
- *   {"event":"refused","store":"0a0a0a0a"}   (a one-device listener: another device)
  *   {"event":"saved"}
  *   {"event":"acknowledged"}
  *   {"event":"done","store":"5eed0001","received":3,"writes":4,"applied":4,
@@ -136,8 +145,9 @@ void pxos_listener_set_one_device(PxosListener* listener, int on);
  *   {"event":"failed","reason":"..."} */
 typedef void (*PxosEventFn)(void* context, const char* event_json);
 
-/* Runs sessions, one at a time, until max_sessions have ended (0: no
- * limit) or pxos_listener_stop. Blocks: call it on a thread of its own. */
+/* Serves connections, one at a time, until max_sessions have ended (0: no
+ * limit; a pairing and the session after it on one connection count as
+ * one) or pxos_listener_stop. Blocks: call it on a thread of its own. */
 int pxos_listener_run(PxosListener* listener, uint32_t max_sessions, PxosEventFn on_event, void* context);
 /* Ends pxos_listener_run after the session in hand. Any thread. */
 void pxos_listener_stop(PxosListener* listener);

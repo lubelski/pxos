@@ -1,0 +1,20 @@
+# The Sync app: Stop pressed while the code is on screen and the Mac waits
+# for a person to type it. Run by sync-tests/run_sync_app.py, whose
+# stand-in Mac reads the hello and never answers.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1
+200:SERIAL:wifi password secret
+0:WAIT:^ui: wifi password set=1
+200:TAP:285,247
+0:WAIT:^ui: sync app open
+0:WAIT:^ui: shown screen=sync:
+700:TAP:240,128
+0:WAIT:^ui: sync app press
+0:WAIT:^ui: sync app pairing code=shown
+300:TAP:240,128
+0:WAIT:^ui: sync app stop
+0:WAIT:^ui: sync app outcome=stopped 
+0:WAIT:^ui: shown screen=sync:
+0:SHOT:sync-pair-stopped.png
+0:QUIT

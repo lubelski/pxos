@@ -15,8 +15,10 @@ use crate::record::{format_id, parse_id, Record};
 /// The sync version: what the two sides must share to sync. Both say it
 /// first in every session; a session between two versions stops before
 /// anything changes (docs/sync.md, "Versions"). 2: memos carry their
-/// category by name, and the category names sync.
-pub const SYNC_VERSION: u32 = 2;
+/// category by name, and the category names sync. 3: a device pairs once,
+/// and every session is sealed (pairing.rs, secure.rs); this module's
+/// session runs inside.
+pub const SYNC_VERSION: u32 = 3;
 /// This library's own version, said in the hello for display only.
 pub const LIBRARY_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_LINE: usize = 200;
@@ -105,7 +107,11 @@ pub struct Hello {
 }
 
 pub fn read_hello(r: &mut impl BufRead) -> io::Result<Hello> {
-    let l = read_line(r)?;
+    parse_hello(&read_line(r)?)
+}
+
+/// A hello line already read.
+pub fn parse_hello(l: &Line) -> io::Result<Hello> {
     let version = l.words.get(1).and_then(|v| v.parse::<u32>().ok());
     if !l.is("pxos-sync") || l.words.get(2).map(String::as_str) != Some("hello") || version.is_none() {
         return Err(protocol("not a PxOS sync hello"));
@@ -255,11 +261,9 @@ pub fn read_results(r: &mut impl BufRead, writes: &[Write]) -> io::Result<(Vec<W
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SessionOptions {
     pub cut_after: u32,
-    /// Accept only one device store: the first met, until it is forgotten
-    /// (DesktopStore::set_accepted_store). Any other is answered `error reason=other_device`
-    /// before anything changes. PxOS Sync turns it on; the command-line listener and the
-    /// tests leave it off.
-    pub one_device: bool,
+    /// The device store the sealed session's cleartext hello named (0: any): the hello
+    /// inside must name the same.
+    pub expect_store: u32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -289,8 +293,6 @@ pub enum Progress {
     WritesSent { writes: usize },
     /// Step 4: the device said which applied.
     Results { applied: usize, refused: usize },
-    /// Step 1: a device store other than the one accepted; the session stops there.
-    RefusedOtherDevice { store: u32 },
     /// The desktop saved; 5, the acknowledgement, follows.
     Saved,
     Acknowledged,
@@ -326,40 +328,18 @@ pub fn run_session_with_progress(
     rep.store = device_store;
     rep.device_sync_version = hello.sync_version;
     rep.firmware = hello.firmware.clone();
-    // What the device said, kept for a front end, whatever comes next.
-    let last_sync = store.devices.get(&device_store).and_then(|d| d.last_sync);
-    store.save_device(
-        device_store,
-        DeviceInfo { sync_version: hello.sync_version, firmware: hello.firmware.clone(), last_sync },
-    )?;
+    note_hello(store, &hello)?;
     progress(&Progress::Hello { store: device_store, sync_version: rep.device_sync_version, firmware: rep.firmware.clone() });
     if cut(&mut rep, 1) {
         return Ok(rep);
     }
     if hello.sync_version != SYNC_VERSION {
-        // Before anything changes, on either side: each says its version.
-        w.write_all(format!("error reason=version sync={SYNC_VERSION}\n").as_bytes())?;
-        w.flush()?;
-        return Err(protocol(format!(
-            "the device's sync version is {}, this desktop's {SYNC_VERSION}: the {} needs updating",
-            hello.sync_version,
-            if hello.sync_version < SYNC_VERSION { "device" } else { "desktop" }
-        )));
+        return Err(refuse_version(w, hello.sync_version)?);
     }
-    if options.one_device {
-        match store.accepted_store {
-            Some(id) if id != device_store => {
-                progress(&Progress::RefusedOtherDevice { store: device_store });
-                w.write_all(b"error reason=other_device\n")?;
-                w.flush()?;
-                return Err(protocol(format!(
-                    "refused: store {} is not the device this Mac syncs with; forget that device to accept another",
-                    format_id(device_store)
-                )));
-            }
-            Some(_) => {}
-            None => store.set_accepted_store(Some(device_store))?,
-        }
+    if options.expect_store != 0 && options.expect_store != device_store {
+        w.write_all(b"error reason=bad_hello\n")?;
+        w.flush()?;
+        return Err(protocol("the hello inside the sealed session names another store"));
     }
     if hello.app != "memos" {
         w.write_all(b"error reason=unknown_app\n")?;
@@ -428,6 +408,26 @@ pub fn run_session_with_progress(
     w.flush()?;
     progress(&Progress::Acknowledged);
     Ok(rep)
+}
+
+/// Keeps what a device's hello said, for a front end, whatever comes next.
+pub fn note_hello(store: &mut DesktopStore, hello: &Hello) -> io::Result<()> {
+    let last_sync = store.devices.get(&hello.store).and_then(|d| d.last_sync);
+    store.save_device(
+        hello.store,
+        DeviceInfo { sync_version: hello.sync_version, firmware: hello.firmware.clone(), last_sync },
+    )
+}
+
+/// Answers a device of another sync version with this one's, before anything changes on
+/// either side, and gives the error to report.
+pub fn refuse_version(w: &mut impl IoWrite, device_version: u32) -> io::Result<io::Error> {
+    w.write_all(format!("error reason=version sync={SYNC_VERSION}\n").as_bytes())?;
+    w.flush()?;
+    Ok(protocol(format!(
+        "the device's sync version is {device_version}, this desktop's {SYNC_VERSION}: the {} needs updating",
+        if device_version < SYNC_VERSION { "device" } else { "desktop" }
+    )))
 }
 
 /// The agreed state of every store, by store id, as text: for listing.

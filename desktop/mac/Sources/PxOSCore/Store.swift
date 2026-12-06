@@ -71,10 +71,21 @@ public struct DeviceStatus: Codable, Equatable, Sendable {
     }
 }
 
+/// The device this Mac is paired with: its store when it paired, and when (seconds since 1970).
+public struct PairedStatus: Codable, Equatable, Sendable {
+    public let store: String
+    public let since: Int
+
+    public init(store: String, since: Int) {
+        self.store = store
+        self.since = since
+    }
+}
+
 public struct StoreStatus: Codable, Equatable, Sendable {
     public let desktop: String
-    /// The device store PxOS Sync accepts, or nil before it has met one (or after Forget).
-    public let acceptedStore: String?
+    /// The device this Mac is paired with, or nil (never paired, or forgotten).
+    public let paired: PairedStatus?
     public let library: String
     public let sync: Int
     public let generation: Int
@@ -82,14 +93,9 @@ public struct StoreStatus: Codable, Equatable, Sendable {
     public let pairs: Int
     public let devices: [DeviceStatus]
 
-    enum CodingKeys: String, CodingKey {
-        case desktop, library, sync, generation, memos, pairs, devices
-        case acceptedStore = "accepted_store"
-    }
-
-    /// The device that matters: the one accepted, else the only one heard from.
+    /// The device that matters: the one paired, else the only one heard from.
     public var device: DeviceStatus? {
-        if let accepted = acceptedStore { return devices.first { $0.store == accepted } }
+        if let p = paired, let d = devices.first(where: { $0.store == p.store }) { return d }
         return devices.count == 1 ? devices[0] : nil
     }
 }
@@ -176,7 +182,7 @@ public final class Store: @unchecked Sendable {
     /// Keeps both memos of the pair `id` is in.
     public func keepBoth(_ id: String) throws { try check(pxos_pair_keep_both(handle, id)) }
 
-    /// Forgets the device PxOS Sync accepts: the next device it meets is accepted.
+    /// Forgets the paired device: it syncs with this Mac again only after pairing again.
     public func forgetDevice() throws { try check(pxos_forget_device(handle)) }
 
     /// Moves on every save, by either program.

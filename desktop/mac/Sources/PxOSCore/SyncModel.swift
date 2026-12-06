@@ -2,9 +2,10 @@ import Foundation
 import Observation
 
 /// PxOS Sync without the menu bar: whether it listens, what a session in progress has done,
-/// and what the device last said. The listener accepts only the device it first met
-/// (until Forget This Device), on all of this Mac's networks, since the device comes over
-/// Wi-Fi. While it listens it advertises itself (SyncAdvertiser), so the device finds it.
+/// what the device last said, and pairing. Only the paired device syncs; a device that asks
+/// to pair is answered with the code a person types (`pairing`, `submitCode`). The listener
+/// listens on all of this Mac's networks, since the device comes over Wi-Fi. While it listens
+/// it advertises itself (SyncAdvertiser), so the device finds it.
 @MainActor
 @Observable
 public final class SyncModel {
@@ -21,10 +22,42 @@ public final class SyncModel {
     /// The port the device syncs to. The device learns it from the advertisement.
     public static let defaultPort: UInt16 = 7820
 
+    /// A device asking to pair, and how it went: what the pairing window shows.
+    public struct PairingRequest: Equatable, Sendable {
+        public let store: String
+        public let firmware: String
+        /// This Mac is paired with a device already: pairing replaces it.
+        public let replaces: Bool
+
+        public init(store: String, firmware: String, replaces: Bool) {
+            self.store = store
+            self.firmware = firmware
+            self.replaces = replaces
+        }
+
+        public var firmwareShown: String { firmware.replacingOccurrences(of: "_", with: " ") }
+    }
+
+    public enum Pairing: Equatable, Sendable {
+        case none
+        /// A person should type the code the device shows.
+        case asking(PairingRequest)
+        /// The code went to the listener; the exchange runs.
+        case checking(PairingRequest)
+        /// It ended: paired or not, in words for the window.
+        case ended(paired: Bool, message: String)
+
+        /// The pairing window is up.
+        public var isShown: Bool { self != .none }
+    }
+
     public private(set) var state: State = .off
+    public private(set) var pairing: Pairing = .none
+    /// The device this Mac is paired with, or nil.
+    public private(set) var paired: PairedStatus?
     /// What the device that matters last said, and how this Mac stands with it.
     public private(set) var device: DeviceStatus?
-    /// A device other than the one accepted tried to sync since PxOS Sync started.
+    /// A device that is not paired tried to sync since PxOS Sync started, and was turned away.
     public private(set) var refusedAnother = false
     /// Why the last session did not finish, in the library's words; nil after one that did.
     public private(set) var lastProblem: String?
@@ -70,7 +103,7 @@ public final class SyncModel {
         if on {
             guard runner == nil else { return }
             do {
-                let r = try ListenerRunner(folder: folder, port: port, allInterfaces: allInterfaces, oneDevice: true) {
+                let r = try ListenerRunner(folder: folder, port: port, allInterfaces: allInterfaces) {
                     [weak self] event in self?.handle(event)
                 }
                 runner = r
@@ -117,8 +150,14 @@ public final class SyncModel {
             if case .syncing(let from, _) = state { state = .syncing(fromDevice: from, toDevice: writes) }
         case .results, .saved, .acknowledged:
             break
-        case .refused:
-            refusedAnother = true
+        case .refused(_, let reason):
+            if reason == "not_paired" { refusedAnother = true }
+        case .pairRequested(let store, let firmware, let replaces):
+            pairing = .asking(PairingRequest(store: store, firmware: firmware, replaces: replaces))
+        case .pairEnded(let paired, let reason):
+            pairing = .ended(paired: paired, message: Self.pairingMessage(paired: paired, reason: reason))
+            if paired { refusedAnother = false }
+            refreshStatus()
         case .done:
             lastProblem = nil
             finishSession()
@@ -134,21 +173,67 @@ public final class SyncModel {
     }
 
     public func refreshStatus() {
-        device = (try? Store(folder: folder).status())?.device
+        let status = try? Store(folder: folder).status()
+        device = status?.device
+        paired = status?.paired
     }
 
-    /// Forgets the accepted device: the next device that syncs is accepted.
+    /// Forgets the paired device: it syncs with this Mac again only after pairing again.
     public func forgetDevice() throws {
         try Store(folder: folder).forgetDevice()
         refusedAnother = false
         refreshStatus()
     }
 
+    // MARK: - Pairing
+
+    /// The code a person typed. False when no device is waiting, or it is not six digits.
+    @discardableResult
+    public func submitCode(_ code: String) -> Bool {
+        guard case .asking(let request) = pairing, let runner, runner.pairCode(code) else { return false }
+        pairing = .checking(request)
+        return true
+    }
+
+    /// The person cancelled, or closed the window while the device waited.
+    public func cancelPairing() {
+        switch pairing {
+        case .asking, .checking: runner?.cancelPairing()
+        case .none, .ended: pairing = .none
+        }
+    }
+
+    /// The window's OK after a pairing ended.
+    public func dismissPairing() {
+        if case .ended = pairing { pairing = .none }
+    }
+
+    /// What the window says when a pairing ends.
+    public static func pairingMessage(paired: Bool, reason: String) -> String {
+        if paired { return "Paired. The device syncs with this Mac now." }
+        switch reason {
+        case "code": return "The code did not match. Press Sync on the device for a new code."
+        case "cancelled": return "Pairing was cancelled. Nothing was kept."
+        case "timeout": return "No code was typed in 2 minutes. Press Sync on the device to try again."
+        case "device_closed": return "The device stopped pairing."
+        default: return "Pairing did not finish. Press Sync on the device to try again."
+        }
+    }
+
+    /// "Paired with the device", or how to pair one.
+    public var pairedLine: String {
+        paired != nil ? "Paired with the device." : "No device is paired. Press Sync on the device to pair it."
+    }
+
     // MARK: - Words for the panel
 
     /// "Listening for the device", "Syncing…", "Not listening".
     public var stateLine: String {
-        switch state {
+        switch pairing {
+        case .asking, .checking: return "Pairing with a device…"
+        case .none, .ended: break
+        }
+        return switch state {
         case .off: "Not listening"
         case .listening: "Listening for the device"
         case .syncing: "Syncing…"

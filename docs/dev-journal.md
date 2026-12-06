@@ -4428,3 +4428,42 @@ collection and hands it to the card copy, the backups and compaction.
 **Checked:** `test_datebook`, the other host tests, the simulator's cases
 (two counts moved: a sixth file in each snapshot, `flushed=3` on Eject),
 and the firmware build. Not on the device.
+
+## 2026-12-05: Pairing and sealed sessions for sync (sync version 3)
+
+Goal: a device syncs only with a Mac it paired with by a code, and every
+session is authenticated and encrypted. Design in
+[sync.md](sync.md#pairing-and-sealed-sessions); the owner agreed
+code-on-device pairing for v1.
+
+**Finding: the one PAKE both sides can run from a reviewed library is EC
+J-PAKE.** ESP-IDF 5.5's prebuilt mbedTLS (3.6.6) has EC J-PAKE, X25519,
+HKDF and AES-GCM, no ChaCha20-Poly1305, no SPAKE2 or CPace. RustCrypto's
+SPAKE2 is on Ed25519 (an older draft) and the CPace crates on
+Ristretto255, neither of which mbedTLS offers the group operations for; no
+widely used Rust crate does EC J-PAKE.
+
+**Decision: mbedTLS's own J-PAKE on the Mac too,** from the vendored source
+(`third_party/mbedtls`, the device's version) compiled into the Rust
+library, rather than SPAKE2 written by hand on both sides from group
+operations. The host tests and the simulator needed mbedTLS on the Mac
+anyway. HKDF and HMAC on the Mac are RustCrypto's, independent of it.
+
+**Decision: Noise NNpsk0 for sessions,** the pairing key as the PSK: mutual
+authentication, forward secrecy and replay protection from one small,
+specified handshake; snow on the Mac, written to the spec on the device
+over mbedTLS's primitives, pinned byte for byte to snow's output by a
+shared format file and run live against it by the shared suite. It matched
+snow's bytes on the first run.
+
+**Decision: encrypt in v1.** Estimated cost on the device: two X25519
+multiplications a session and AES-GCM with AES in hardware; +22.8 KB of
+firmware. Not measured on the device yet.
+
+**Decision: keys in NVS on the device (not encrypted in this build) and in
+the data folder (0600) on the Mac,** the Keychain later, once the Mac
+programs are Developer ID signed.
+
+Found on the way: the Sync app scenarios' taps on Preferences' index and on
+the turned launcher had gone stale when Display and the Reader moved those
+places; `run_sync_app.py` is run by `sync_test.sh`, not `sim_test.sh`.

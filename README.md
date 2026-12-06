@@ -300,7 +300,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   Sync, Tasks and Timer moved one cell on (Timer to `TAP:57,385`).
 - Sync with a desktop ([docs/sync.md](docs/sync.md)) is a probe: the
   firmware's side in `src/store/sync.*`, a Rust desktop in `desktop/`
-  (a cargo workspace, standard library only; Homebrew's rustup is at
+  (a cargo workspace; Homebrew's rustup is at
   `/opt/homebrew/opt/rustup/bin` if `cargo` is not on PATH), and a shared
   suite in `sync-tests/`. `./scripts/sync_test.sh` (under a minute,
   most of it building) runs the Rust tests and every session script, with
@@ -347,6 +347,29 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   folder has its own format number (`FOLDER_FORMAT`), refused when it
   differs. In wire lines a category's `name=` is last and runs to the
   end of the line.
+- Pairing and sealed sessions ([docs/sync.md](docs/sync.md#pairing-and-sealed-sessions)):
+  the device's side is `src/store/sync_secure.*` (EC J-PAKE and Noise over
+  mbedTLS), the desktop's `pairing.rs`, `secure.rs` and `jpake.rs` (snow,
+  RustCrypto, and mbedTLS's J-PAKE through `jpake_shim.c`). Builds on this
+  computer take mbedTLS from `third_party/mbedtls/` (3.6.6, the device's
+  version): `scripts/build_mbedtls_host.sh` makes
+  `.pio/mbedtls/libpxos_mbedtls.a` for `host_test.sh` and `sim_build.sh`,
+  whose compiles get `-Ithird_party/mbedtls/include -Ithird_party/mbedtls
+  -DMBEDTLS_CONFIG_FILE="pxos_mbedtls_config.h"`; `build.rs` compiles the
+  same files for the Rust library; the firmware uses ESP-IDF's.
+  mbedTLS 3.6's `constant_time.h` needs an `extern "C"` around it from
+  C++. A module not in `pxos_mbedtls_config.h` is not built; add it there
+  and to `update-vendored-mbedtls.sh`'s list. Every session pairs first:
+  the simulator takes `--pair-code NNNNNN` (and `--keep-nvs` to keep the
+  pairing between runs), the desktop `listen --pair-code NNNNNN`
+  (without it, it reads the code from standard input); the serial `sync`
+  command pairs only with the simulator's code, and `sync forget` forgets.
+  `sync-tests/formats/noise-session.txt` is written by the Rust test
+  `the_shared_noise_session`: after a deliberate change, `PXOS_WRITE_FORMATS=1
+  cargo test -p pxos-desktop-sync --test pairing_and_sealed_sessions`.
+  The Sync app scenarios tap Preferences' index by place (General at
+  `TAP:305,118`, Wi-Fi at `TAP:55,213` upright) and Sync turned at
+  `TAP:232,57`; `run_sync_app.py` checks that the code never reaches the log.
 - The desktop's folder is shared by two processes through
   `SharedStore` (`desktop/pxos-desktop-sync/src/shared_store.rs`): change
   it with `update`, never by saving a `DesktopStore` read earlier, or an

@@ -1,7 +1,9 @@
 # The desktop side of PxOS sync: a library with the desktop's store of
 # memos, the last agreed state, the reconciler and the protocol, and a
-# command-line program on top of it. No dependencies outside the standard
-# library. See docs/sync.md.
+# command-line program on top of it. Its crates from outside this project are
+# for pairing and sealed sessions only: snow and RustCrypto's (hkdf, hmac,
+# sha2), getrandom, and cc to build the vendored mbedTLS (THIRD_PARTY.md).
+# See docs/sync.md.
 [workspace]
 members = ["pxos-desktop-sync", "pxos-desktop", "pxos-desktop-c"]
 resolver = "2"
@@ -9,4 +11,4 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 license = "MIT"
-version = "0.2.0"
+version = "0.3.0"

@@ -1,0 +1,18 @@
+# Forgotten on the desktop: the device is turned away (not paired), syncs
+# nothing, and its next sync pairs again. Forgotten on the device: its next
+# sync pairs again, and the desktop keeps the new pairing.
+sync
+desktop forget-pairing
+device add a From the device
+sync fails
+expect sync step=1 reason=not_paired
+expect desktop lacks a
+sync
+expect paired-now yes
+expect same
+device forget-pairing
+device add b Again from the device
+sync
+expect paired-now yes
+expect desktop paired yes
+expect same
