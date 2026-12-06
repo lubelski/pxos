@@ -7,7 +7,8 @@
 # Compact and Block, whose screens go in thin/, compact/ and block/ folders), the microSD card checks' and the data partition's mount
 # policy (test_storage), the record store's and its card copy's
 # (test_store), snapshots, Import, Restore and Eject (test_backups), record
-# categories in the store (test_categories), the device's side of sync
+# categories in the store (test_categories), Datebook's events in the
+# store (test_datebook), the device's side of sync
 # with a desktop and the shared format files in sync-tests/ (test_sync), where the store's memory goes (test_store_memory, built
 # without the sanitizers since it counts operator new), the power button's and sleep's (test_power), the serial log's drops and timing (test_serial_log) and the storage
 # and clock probe's (test_storage_probe). With an out-dir, also
@@ -80,6 +81,7 @@ UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
     echo "test_backups: test/host/test_backups.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE"
     echo "test_sync: test/host/test_sync.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_categories: test/host/test_categories.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
+    echo "test_datebook: test/host/test_datebook.cpp src/ui/datebook.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_store_memory: test/host/test_store_memory.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_power: test/host/test_power.cpp src/power/power.cpp"
     echo "test_serial_log: test/host/test_serial_log.cpp src/log/serial_log.cpp"
@@ -161,7 +163,7 @@ for family in $FAMILIES; do
   fi
 done
 if [ "$RENDERS" -eq 0 ]; then
-  for t in test_wifi test_storage test_store test_backups test_sync test_categories test_store_memory test_power \
+  for t in test_wifi test_storage test_store test_backups test_sync test_categories test_datebook test_store_memory test_power \
            test_serial_log test_book test_reader_layout; do
     start "$t" "$OUT/$t"
   done

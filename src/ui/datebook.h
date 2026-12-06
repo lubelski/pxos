@@ -1,0 +1,178 @@
+// Datebook's events, kept in the record store's "events" collection
+// (src/store/collection.h), as memos and tasks are. Pure C++: what an event
+// is, how it is stored and read back, and which events touch a day. There
+// are no screens yet. docs/datebook.md says it for people.
+//
+// An event is one record. Its own fields, after the store's lines:
+//   start: 2026-12-08 09:30   the first day, and the time it starts; an
+//                             all-day event is the day alone
+//                             ("start: 2026-12-08")
+//   end:   2026-12-08 10:15   when it ends (may be a later day); for an
+//                             all-day event, its last day ("end:
+//                             2026-12-10" for three days), the day itself
+//                             for one
+// Fields this build does not know are kept as they are, after these: v2's
+// repeat rule and alarm will be new keys ("repeat:", "alarm:"), which this
+// build keeps untouched through its own saves. The body is the title, one
+// line, then, when there is a note, a blank line and the note:
+//
+//   Dentist
+//
+//   Bring the insurance card.
+//
+// Times are the organizer's local wall clock, with no time zone: what the
+// clock chip says, as the store's created and modified lines are. 09:30 is
+// 09:30 wherever the device is.
+//
+// A file read in by Import or Restore is put into this form
+// (normaliseEvent). A start that does not read leaves the event undated:
+// it is kept, with its start and end lines as they were, and touches no
+// day, so a person can fix the file and Import it again. An end that does
+// not read, or comes before the start, is the start's: the same day for an
+// all-day event, no length for a timed one. An end of a time alone is on
+// the start's day, or the next day when it is at or before the start. A
+// file with no header whose
+// first lines are fields with a start, then a blank line, takes those
+// lines as its fields (an event typed on a computer); any other file with
+// no header is an undated event, its first line the title and the rest
+// the note.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "../store/collection.h"
+#include "../store/import.h"
+
+namespace ui {
+
+// A day is days since 2000-01-01 (clock.h's daysFromCivil), as Tasks'
+// due dates are. kUndated: none.
+constexpr int32_t kUndated = -1;
+// A time is minutes into its day, 0 to 1439. kAllDay: none.
+constexpr int16_t kAllDay = -1;
+constexpr int kMinutesPerDay = 1440;
+
+struct Event {
+  uint32_t id = 0;            // 0: not stored yet
+  int32_t day = kUndated;     // the first day
+  int16_t start = kAllDay;    // the minute it starts on `day`, or all day
+  int32_t endDay = kUndated;  // all day: the last day; timed: the day it ends
+  int16_t end = kAllDay;      // timed: the minute it ends on `endDay`
+  std::string title;
+  std::string note;
+  // Fields this build does not know, kept in their order (and an undated
+  // event's start and end lines, as they were).
+  std::vector<std::pair<std::string, std::string>> extra;
+
+  bool dated() const { return day != kUndated; }
+  bool allDay() const { return start == kAllDay; }
+  bool operator==(const Event& o) const {
+    return id == o.id && day == o.day && start == o.start && endDay == o.endDay && end == o.end && title == o.title &&
+           note == o.note && extra == o.extra;
+  }
+};
+
+// The most bytes an event holds, its title and note together (and the
+// blank line between): as a memo.
+constexpr size_t kEventMaxBytes = 4000;
+constexpr uint16_t kEventRecordVersion = 1;
+
+// An all-day event over days `first` to `last`, or a timed one from
+// `minute` of `first` to `endMinute` of `last`.
+Event allDayEvent(const std::string& title, int32_t first, int32_t last);
+Event timedEvent(const std::string& title, int32_t day, int minute, int32_t endDay, int endMinute);
+
+// "2026-12-08" and "2026-12-08 09:30", and back. Reading takes "T" for
+// the space too (ISO 8601's form). False for anything that is not a real
+// day from 2000 to 2099, or a time from 00:00 to 23:59.
+std::string eventDayText(int32_t day);
+std::string eventTimeText(int32_t day, int minute);
+bool parseEventDay(std::string_view s, int32_t& day);
+bool parseEventTime(std::string_view s, int32_t& day, int& minute);
+
+// An event's fields and body as the store keeps them, and back.
+store::Fields eventFields(const Event& e);
+std::string eventBody(const Event& e);
+void parseEventFields(const store::Fields& fields, Event& e);
+void parseEventBody(std::string_view body, Event& e);
+Event eventFromRecord(const store::Record& r);
+// The title: the body's first line.
+std::string eventTitle(std::string_view body);
+// An Import or a Restore's record in the stored form (above).
+void normaliseEvent(store::Incoming& in);
+// What snapshots, Import and Restore need to know of events.
+store::AppRules eventRules();
+
+// --- Which events touch a day -----------------------------------------------
+
+// The days an event touches, first to last. A timed event touches the
+// day it starts on and every day up to the one holding its last minute:
+// one that ends at 00:00 does not touch that day, one of no length touches
+// its own. False for an undated event.
+bool eventDays(const Event& e, int32_t& first, int32_t& last);
+
+// The order on one day: all-day events first (the one that began earliest
+// first, then the order made), then timed ones by when they start (one
+// that began on an earlier day first), then when they end, then the order
+// made. The order made is the index in `events`, which is the
+// collection's.
+//
+// The events touching `day`, as indexes in `events`.
+std::vector<int> eventsOnDay(const std::vector<Event>& events, int32_t day);
+// Every day from `first` to `last` an event touches, with the event: by
+// day, then in the day's order. A day nothing touches has no entry.
+struct EventOnDay {
+  int32_t day;
+  int event;  // index in `events`
+  bool operator==(const EventOnDay& o) const { return day == o.day && event == o.event; }
+};
+std::vector<EventOnDay> eventsInDays(const std::vector<Event>& events, int32_t first, int32_t last);
+
+// --- The events in the store ------------------------------------------------
+
+class EventBook {
+ public:
+  // Without a collection, events live in memory only.
+  explicit EventBook(store::Collection* events);
+
+  struct LoadReport {
+    bool storeOk = false;
+    int loaded = 0;
+    int damaged = 0;  // the store's entries skipped (collection.h)
+    int undated = 0;  // events whose start does not read
+  };
+  LoadReport load();
+
+  int count() const { return events_->count(); }
+  // The events in the order they were made (the collection's), parsed
+  // once per change of the collection.
+  const std::vector<Event>& all() const;
+  int indexOf(uint32_t id) const { return events_->indexOf(id); }
+  bool find(uint32_t id, Event& out) const;
+  // Stores `e` (a new event when its id is 0) and returns its id, 0 when
+  // the store refused its fields. `stored` is false when the write did not
+  // reach flash: the event is kept in memory.
+  uint32_t save(const Event& e, bool& stored);
+  bool remove(uint32_t id);
+  int undatedCount() const;
+
+  std::vector<int> onDay(int32_t day) const { return eventsOnDay(all(), day); }
+  std::vector<EventOnDay> inDays(int32_t first, int32_t last) const { return eventsInDays(all(), first, last); }
+
+  const store::Collection& collection() const { return *events_; }
+
+ private:
+  store::Collection own_;
+  store::Collection* events_;
+  mutable std::vector<Event> all_;
+  mutable bool allValid_ = false;
+  mutable uint32_t allChanges_ = 0;
+  mutable int allCount_ = -1;
+};
+
+}  // namespace ui
