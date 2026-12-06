@@ -47,6 +47,7 @@
 
 #include "../store/collection.h"
 #include "../store/import.h"
+#include "../store/outside.h"
 
 namespace ui {
 
@@ -68,12 +69,17 @@ struct Event {
   // Fields this build does not know, kept in their order (and an undated
   // event's start and end lines, as they were).
   std::vector<std::pair<std::string, std::string>> extra;
+  // An event of the Mac's own calendars (store/outside.h): the calendar's
+  // index there. Read-only: Datebook shows it and never changes it. -1:
+  // Datebook's own.
+  int16_t calendar = -1;
 
   bool dated() const { return day != kUndated; }
+  bool outside() const { return calendar >= 0; }
   bool allDay() const { return start == kAllDay; }
   bool operator==(const Event& o) const {
     return id == o.id && day == o.day && start == o.start && endDay == o.endDay && end == o.end && title == o.title &&
-           note == o.note && extra == o.extra;
+           note == o.note && extra == o.extra && calendar == o.calendar;
   }
 };
 
@@ -197,6 +203,19 @@ class EventBook {
   bool remove(uint32_t id);
   int undatedCount() const;
 
+  // The Mac's own calendars, shown after Datebook's own events in all(),
+  // read-only: find, save and remove never reach them. Only those touching
+  // the days around the one `focus` names are in all(), so a calendar of
+  // thousands of events costs memory for a few months of them; the views
+  // call focus(the day shown) before they read all(). Null: none.
+  void setOutside(const store::OutsideStore* outside);
+  void focus(int32_t day) const;
+  // Moves whenever all()'s outside events may have changed.
+  uint32_t outsideVersion() const { return outsideVersion_; }
+  // An outside event's calendar's name, and its place ("" for none).
+  std::string calendarName(const Event& e) const;
+  static std::string location(const Event& e);
+
   std::vector<int> onDay(int32_t day) const { return eventsOnDay(all(), day); }
   std::vector<EventOnDay> inDays(int32_t first, int32_t last) const { return eventsInDays(all(), first, last); }
 
@@ -209,6 +228,20 @@ class EventBook {
   mutable bool allValid_ = false;
   mutable uint32_t allChanges_ = 0;
   mutable int allCount_ = -1;
+
+  // Every outside event's days and place in the store, made once per change
+  // of the store; all() takes those touching [focusFirst_, focusLast_].
+  struct OutsideEntry {
+    int32_t day, endDay;
+    uint16_t calendar, event;
+  };
+  const store::OutsideStore* outside_ = nullptr;
+  mutable std::vector<OutsideEntry> outsideIndex_;
+  mutable uint32_t outsideGeneration_ = 0;
+  mutable int32_t focusFirst_ = 0, focusLast_ = -1;
+  mutable uint32_t outsideVersion_ = 0;
+  mutable uint32_t allOutsideVersion_ = ~0u;
+  void indexOutside() const;
 };
 
 }  // namespace ui

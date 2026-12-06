@@ -183,7 +183,7 @@ fn write_whole(path: &Path, text: &str) -> io::Result<()> {
 
 /// As write_whole, the file made readable and writable by its owner only before anything
 /// is written to it (on Unix; elsewhere the folder's own permissions hold).
-fn write_private(path: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_private(path: &Path, text: &str) -> io::Result<()> {
     let tmp = path.with_extension("tmp");
     let _ = fs::remove_file(&tmp);
     let mut o = fs::OpenOptions::new();

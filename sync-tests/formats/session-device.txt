@@ -1,4 +1,4 @@
-pxos-sync 5 hello store=5eed0001 app=memos firmware=b58_0dde9f2
+pxos-sync 6 hello store=5eed0001 app=memos firmware=b58_0dde9f2
 changes since=4 top=7 count=3
 record bytes=133
 id: 00000002
@@ -100,3 +100,6 @@ categories: yes
 format: 1
 
 end
+outside have state=0000000000000000 count=0
+end
+outside applied calendars=1 events=2

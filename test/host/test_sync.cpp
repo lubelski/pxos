@@ -79,6 +79,10 @@ int put(Collection& c, uint32_t id, const std::string& body, const Fields& field
   return i;
 }
 
+bool endsWith(const std::string& s, const std::string& end) {
+  return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
+}
+
 // --- The store's part -----------------------------------------------------------
 
 void test_changed_after() {
@@ -315,11 +319,17 @@ void test_session_files() {
   o.backupState = backupState;
   o.backupFiles = backupFiles;
   o.backupContext = &src;
+  // Step 8: the Mac sends one of its own calendars, which the device does
+  // not hold yet.
+  OutsideStore outside(&f);
+  o.outside = &outside;
   const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(std::string(r.outside) == "applied" && outside.calendars().size() == 1 && outside.eventCount() == 2);
+  CHECK(outside.calendars()[0].name == "Work" && r.desktopOutside == outside.state());
   CHECK(std::string(r.backup) == "saved" && r.backupFiles == 4 && r.desktopBackup == 0);
   CHECK(r.ok && r.since == 4 && r.top == 7 && r.through == 10 && r.records == 2 && r.deletions == 1);
   CHECK(r.writes == 4 && r.applied == 3 && r.refused == 0 && r.categoryWrites == 1 && r.categoryApplied == 1);
-  CHECK(r.desktopVersion == 5);
+  CHECK(r.desktopVersion == 6);
   // The desktop's new name, made, and its memo filed under it; the edited
   // memo still under Home (1).
   const Category* garden = cats.list(app).findName("Garden");
@@ -345,7 +355,7 @@ void test_session_files() {
 // A quiet session whose desktop holds a backup of state `backup`, then
 // says `after` once the device's backup is in.
 std::string quietDesktopWithBackup(uint64_t backup, const std::string& after) {
-  return "pxos-sync 5 desktop=0d0d0d0d since=0 backup=" + hex16(backup) + " restore=0000000000000000\nwrites count=0\nend\nack through=1\n" +
+  return "pxos-sync 6 desktop=0d0d0d0d since=0 backup=" + hex16(backup) + " restore=0000000000000000 outside=0000000000000000\nwrites count=0\nend\nack through=1\n" +
          after;
 }
 
@@ -370,7 +380,7 @@ void test_backup() {
   DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, o);
   CHECK(r.ok && std::string(r.backup) == "unchanged" && src.made == 0 && r.desktopBackup == now);
   CHECK(link.output.size() > 0 &&
-        link.output.substr(link.output.size() - 40) == "backup unchanged state=" + hex16(now) + "\n");
+        endsWith(link.output, "backup unchanged state=" + hex16(now) + "\n" + "outside unchanged state=0000000000000000\n"));
 
   // Another state: every file, snapshot.txt last, then the desktop's word.
   link = MemorySyncLink();
@@ -386,7 +396,7 @@ void test_backup() {
   const size_t manifest = sent.find("file name=snapshot.txt bytes=");
   CHECK(manifest != std::string::npos && sent.find("pxos snapshot 0\n", manifest) != std::string::npos);
   CHECK(sent.find("state: " + hex16(now) + "\n") != std::string::npos);
-  CHECK(sent.substr(sent.size() - 4) == "end\n");
+  CHECK(endsWith(sent, "end\n" "outside unchanged state=0000000000000000\n"));
   uint32_t bytes = 0;
   for (const char* name : {"memos.txt", "settings.txt", "categories.txt", "snapshot.txt"}) {
     const size_t p = sent.find(std::string("file name=") + name + " bytes=");
@@ -420,11 +430,11 @@ void test_backup() {
   link = MemorySyncLink();
   link.input = quietDesktopWithBackup(0, "");
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
-  CHECK(r.ok && std::string(r.backup) == "none" && link.output.substr(link.output.size() - 12) == "backup none\n");
+  CHECK(r.ok && std::string(r.backup) == "none" && link.output.find("backup none\noutside unchanged state=0000000000000000\n") != std::string::npos);
 
   // A hello answer without backup= is not a version-4 desktop's.
   link = MemorySyncLink();
-  link.input = "pxos-sync 5 desktop=0d0d0d0d since=0 backup=0000000000000000\n";
+  link.input = "pxos-sync 6 desktop=0d0d0d0d since=0 backup=0000000000000000\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, o);
   CHECK(!r.ok && r.step == 1 && std::string(r.reason) == "bad_reply");
 
@@ -437,9 +447,6 @@ void test_backup() {
   CHECK(backupState(&other) != now);
 }
 
-bool endsWith(const std::string& s, const std::string& end) {
-  return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
-}
 
 // --- The restore (step 7) -------------------------------------------------------------
 
@@ -487,8 +494,8 @@ void test_restore() {
   // The Mac holds the device as it is (backup unchanged) and offers a
   // backup to restore.
   auto desktop = [&](uint64_t backup, uint64_t restore, const std::string& after) {
-    return "pxos-sync 5 desktop=0d0d0d0d since=0 backup=" + hex16(backup) + " restore=" + hex16(restore) +
-           "\nwrites count=0\nend\nack through=1\n" + after;
+    return "pxos-sync 6 desktop=0d0d0d0d since=0 backup=" + hex16(backup) + " restore=" + hex16(restore) +
+           " outside=0000000000000000\nwrites count=0\nend\nack through=1\n" + after;
   };
   const std::string offer = "restore offer state=" + hex16(offered) +
                             " store=5eed0002 received=1796495400 settings=yes memos=2 tasks=1 taken=2026-12-05T10:29:51\n";
@@ -499,7 +506,7 @@ void test_restore() {
   link.input = desktop(now, offered, offer);
   DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, o);
   CHECK(r.ok && std::string(r.restore) == "offered" && fake.calls == 0);
-  CHECK(link.output.substr(link.output.size() - 17) == "restore describe\n");
+  CHECK(endsWith(link.output, "restore describe\n" "outside unchanged state=0000000000000000\n"));
   CHECK(r.offer.state == offered && r.offer.store == 0x5eed0002 && r.offer.received == 1796495400 && r.offer.settings);
   CHECK(r.offer.memos == 2 && r.offer.tasks == 1 && r.offer.events == -1 && r.offer.taken == "2026-12-05T10:29:51");
 
@@ -515,7 +522,7 @@ void test_restore() {
   CHECK(fake.files.size() == 2 && fake.files[0].first == "memos.txt" && fake.files[0].second == "hello" &&
         fake.files[1].second == "abc" && r.restoreBytes == 8);
   CHECK(link.output.find("restore want state=" + hex16(offered) + "\n") != std::string::npos);
-  CHECK(endsWith(link.output, "restore applied changed=1 added=2 removed=3 unchanged=4 settings=yes\n"));
+  CHECK(endsWith(link.output, "restore applied changed=1 added=2 removed=3 unchanged=4 settings=yes\n" "outside unchanged state=0000000000000000\n"));
 
   // Refused here (the battery low): said so, nothing applied.
   fake.fail = "battery";
@@ -523,7 +530,7 @@ void test_restore() {
   link.input = desktop(now, offered, files);
   r = runDeviceSync(c, 0x5eed0001, marks, link, want);
   CHECK(r.ok && std::string(r.restore) == "refused" && std::string(r.restored.failed) == "battery");
-  CHECK(endsWith(link.output, "restore refused reason=battery\n"));
+  CHECK(endsWith(link.output, "restore refused reason=battery\n" "outside unchanged state=0000000000000000\n"));
   fake.fail = nullptr;
 
   // Cut off mid-file, or the Mac stopping after the files (a desktop cut
@@ -546,7 +553,7 @@ void test_restore() {
   link.input = desktop(1, offered, "error reason=backup\n" + offer);
   r = runDeviceSync(c, 0x5eed0001, marks, link, want);
   CHECK(r.ok && std::string(r.backup) == "refused" && std::string(r.restore) == "no_backup" && fake.calls == before);
-  CHECK(link.output.substr(link.output.size() - 17) == "restore describe\n");
+  CHECK(endsWith(link.output, "restore describe\n" "outside unchanged state=0000000000000000\n"));
 
   // The Mac offers another, none, or has lost it.
   DeviceSyncOptions other = o;
@@ -569,8 +576,8 @@ void test_restore() {
 
 // A desktop reply as text: the hello answer, no writes, and the ack.
 std::string quietDesktop(uint32_t since, uint32_t through) {
-  return "pxos-sync 5 desktop=0d0d0d0d since=" + std::to_string(since) +
-         " backup=0000000000000000 restore=0000000000000000\nwrites count=0\nend\nack through=" +
+  return "pxos-sync 6 desktop=0d0d0d0d since=" + std::to_string(since) +
+         " backup=0000000000000000 restore=0000000000000000 outside=0000000000000000\nwrites count=0\nend\nack through=" +
          std::to_string(through) + "\n";
 }
 
@@ -612,7 +619,7 @@ void test_session_edges() {
   }
   // The desktop closing early, or answering with an error.
   link = MemorySyncLink();
-  link.input = "pxos-sync 5 desktop=0d0d0d0d since=2 backup=0000000000000000 restore=0000000000000000\n";
+  link.input = "pxos-sync 6 desktop=0d0d0d0d since=2 backup=0000000000000000 restore=0000000000000000 outside=0000000000000000\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(!r.ok && r.step == 3 && std::string(r.reason) == "closed");
   link = MemorySyncLink();
@@ -634,12 +641,171 @@ void test_session_edges() {
     return std::string(h);
   }() + "\n\n" + std::string(5000, 'x');
   link = MemorySyncLink();
-  link.input = "pxos-sync 5 desktop=0d0d0d0d since=2 backup=0000000000000000 restore=0000000000000000\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
+  link.input = "pxos-sync 6 desktop=0d0d0d0d since=2 backup=0000000000000000 restore=0000000000000000 outside=0000000000000000\nwrites count=2\nwrite bytes=" + std::to_string(bad.size()) +
                "\n" + bad + "\nwrite bytes=" + std::to_string(big.size()) + "\n" + big + "\nend\nack through=3\n";
   r = runDeviceSync(c, 0x5eed0001, marks, link, options());
   CHECK(r.ok && r.refused == 2 && r.applied == 0);
   CHECK(link.output.find("refused id=00000002 rev=1 reason=damaged\n") != std::string::npos);
   CHECK(link.output.find("refused id=00000002 rev=1 reason=too_large\n") != std::string::npos);
+}
+
+// --- Outside calendars (step 8) ------------------------------------------------------------
+
+// An event's card text as the Mac sends it (outside.rs): placeholder data.
+Text outsideEvent(uint32_t id, const std::string& start, const std::string& end, const std::string& title,
+                  const std::string& location = "") {
+  Fields fields;
+  fields.push_back({Text("start"), Text(start)});
+  fields.push_back({Text("end"), Text(end)});
+  if (!location.empty()) fields.push_back({Text("location"), Text(location)});
+  char head[80];
+  std::snprintf(head, sizeof(head), "id: %08lx\nv: 1\nrev: 1\nhash: %016llx\n", static_cast<unsigned long>(id),
+                static_cast<unsigned long long>(contentHash(fields, title)));
+  Text t(head);
+  for (const Field& f : fields) {
+    t += f.key;
+    t += ": ";
+    t += f.value;
+    t += "\n";
+  }
+  t += "\n";
+  t += title;
+  return t;
+}
+
+OutsideCalendar outsideCalendar(uint32_t id, const std::string& name, std::vector<Text> events) {
+  OutsideCalendar c;
+  c.id = id;
+  c.name = name;
+  c.events = std::move(events);
+  c.state = outsideCalendarState(c);
+  return c;
+}
+
+// The Mac's step 8 answer: each calendar whole, or "same" for those listed.
+std::string outsideAnswer(const std::vector<OutsideCalendar>& cals, const std::vector<uint32_t>& same = {},
+                          uint64_t total = 1) {
+  if (total == 1) total = outsideState(cals);
+  std::string out = "outside state=" + hex16(total) + " count=" + std::to_string(cals.size()) + "\n";
+  for (const OutsideCalendar& c : cals) {
+    char id[9];
+    formatId(c.id, id);
+    if (std::find(same.begin(), same.end(), c.id) != same.end()) {
+      out += std::string("calendar same id=") + id + "\n";
+      continue;
+    }
+    out += std::string("calendar id=") + id + " state=" + hex16(c.state) + " events=" + std::to_string(c.events.size()) +
+           " name=" + c.name + "\n";
+    for (const Text& e : c.events) {
+      out += "event bytes=" + std::to_string(e.size()) + "\n";
+      out.append(e.data(), e.size());
+      out += "\n";
+    }
+  }
+  return out + "end\n";
+}
+
+std::string desktopWithOutside(uint64_t outside, const std::string& after) {
+  return "pxos-sync 6 desktop=0d0d0d0d since=0 backup=0000000000000000 restore=0000000000000000 outside=" +
+         hex16(outside) + "\nwrites count=0\nend\nack through=1\n" + after;
+}
+
+void test_outside() {
+  idCount = 0;
+  MemoryFiles f;
+  Collection c("memos", &f, env());
+  c.load();
+  put(c, 0, "a");
+  SyncMarks marks(&f);
+  OutsideStore outside(&f);
+  CHECK(outside.load().ok && outside.state() == 0 && outsideState({}) == 0);
+  DeviceSyncOptions o = options();
+  o.outside = &outside;
+  const OutsideCalendar work = outsideCalendar(0x1a2b3c4d, "Work",
+                                               {outsideEvent(0x11, "2026-12-08 09:30", "2026-12-08 09:45", "Standup", "Room 4"),
+                                                outsideEvent(0x12, "2026-12-10", "2026-12-11", "Offsite")});
+  const OutsideCalendar home =
+      outsideCalendar(0x2b3c4d5e, "Home and family", {outsideEvent(0x21, "2026-12-09 19:00", "2026-12-09 21:00", "Dinner")});
+  const std::vector<OutsideCalendar> both = {work, home};
+
+  // None held: the device says so, takes both and keeps them in flash.
+  MemorySyncLink link;
+  link.input = desktopWithOutside(outsideState(both), outsideAnswer(both));
+  DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(r.ok && std::string(r.outside) == "applied" && r.outsideCalendars == 2 && r.outsideEvents == 3 && r.outsideSent == 2);
+  CHECK(link.output.find("outside have state=0000000000000000 count=0\nend\n") != std::string::npos);
+  CHECK(link.output.substr(link.output.size() - 37) == "outside applied calendars=2 events=3\n");
+  CHECK(outside.state() == outsideState(both) && outside.eventCount() == 3 && outside.calendars()[1].name == "Home and family");
+  CHECK(f.files.count(kOutsideFile));
+  {
+    OutsideStore again(&f);
+    const OutsideStore::LoadReport lr = again.load();
+    CHECK(lr.ok && lr.calendars == 2 && lr.events == 3 && again.state() == outside.state());
+  }
+
+  // The same again: one line, nothing read.
+  link = MemorySyncLink();
+  link.input = desktopWithOutside(outsideState(both), "");
+  r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(r.ok && std::string(r.outside) == "unchanged");
+  CHECK(link.output.substr(link.output.size() - 41) == "outside unchanged state=" + hex16(outsideState(both)) + "\n");
+
+  // Home changed, Work held as it is: Work goes as one line.
+  const OutsideCalendar home2 =
+      outsideCalendar(0x2b3c4d5e, "Home and family", {outsideEvent(0x22, "2026-12-12", "2026-12-12", "Market")});
+  const std::vector<OutsideCalendar> next = {work, home2};
+  link = MemorySyncLink();
+  link.input = desktopWithOutside(outsideState(next), outsideAnswer(next, {work.id}));
+  const uint32_t gen = outside.generation();
+  r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(r.ok && std::string(r.outside) == "applied" && r.outsideSent == 1 && r.outsideEvents == 3);
+  CHECK(outside.state() == outsideState(next) && outside.generation() != gen);
+
+  // A title changed without its hash, or a whole that does not hash to
+  // what the Mac named: refused, and what is held stays.
+  OutsideCalendar damaged = home;
+  damaged.events[0] = outsideEvent(0x21, "2026-12-09 19:00", "2026-12-09 21:00", "Dinner");
+  damaged.events[0].replace(damaged.events[0].size() - 6, 6, "Dinnex");
+  damaged.state = outsideCalendarState(damaged);
+  for (const std::string& answer : {outsideAnswer({work, damaged}, {work.id}), outsideAnswer(both, {}, 0x1234)}) {
+    link = MemorySyncLink();
+    link.input = desktopWithOutside(0x77, answer);
+    r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+    CHECK(r.ok && std::string(r.outside) == "refused" && outside.state() == outsideState(next));
+  }
+  CHECK(std::string(r.outsideWhy) == "state");
+  // "same" for a calendar the device does not hold.
+  link = MemorySyncLink();
+  link.input = desktopWithOutside(0x77, "outside state=0000000000000077 count=1\ncalendar same id=0badcafe\nend\n");
+  r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(r.ok && std::string(r.outside) == "refused" && std::string(r.outsideWhy) == "state");
+  CHECK(outside.state() == outsideState(next));
+
+  // Cut after reading: nothing kept.
+  link = MemorySyncLink();
+  link.input = desktopWithOutside(outsideState(both), outsideAnswer(both));
+  o.cutAfter = 8;
+  r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  o.cutAfter = 0;
+  CHECK(std::string(r.outside) == "cut" && outside.state() == outsideState(next));
+
+  // The Mac has none now: they go, and so does the file.
+  link = MemorySyncLink();
+  link.input = desktopWithOutside(0, outsideAnswer({}));
+  r = runDeviceSync(c, 0x5eed0001, marks, link, o);
+  CHECK(r.ok && std::string(r.outside) == "applied" && outside.calendars().empty() && outside.state() == 0);
+  CHECK(!f.files.count(kOutsideFile));
+
+  // Without a store for them, the device holds none and takes none.
+  link = MemorySyncLink();
+  link.input = desktopWithOutside(outsideState(both), outsideAnswer(both));
+  r = runDeviceSync(c, 0x5eed0001, marks, link, options());
+  CHECK(r.ok && std::string(r.outside) == "refused" && std::string(r.outsideWhy) == "unavailable");
+
+  // A file that does not read is left as it is and not shown.
+  f.files[kOutsideFile] = {'x', '\n'};
+  OutsideStore broken(&f);
+  CHECK(!broken.load().ok && broken.calendars().empty() && f.files.count(kOutsideFile));
 }
 
 // Versions: a desktop of another sync version, said in its error or its
@@ -652,15 +818,15 @@ void test_versions() {
   c.load();
   put(c, 0, "a");
   SyncMarks marks(&f);
-  for (const char* reply : {"error reason=version sync=6\n", "pxos-sync 4 desktop=0d0d0d0d since=0\n",
-                            "pxos-sync 6 desktop=0d0d0d0d since=0\n", ""}) {
+  for (const char* reply : {"error reason=version sync=7\n", "pxos-sync 4 desktop=0d0d0d0d since=0\n",
+                            "pxos-sync 7 desktop=0d0d0d0d since=0\n", ""}) {
     MemorySyncLink link;
     link.input = reply;
     const DeviceSyncReport r = runDeviceSync(c, 0x5eed0001, marks, link, options());
     CHECK(!r.ok && r.step == 1);
-    CHECK(link.output == "pxos-sync 5 hello store=5eed0001 app=memos firmware=-\n");
+    CHECK(link.output == "pxos-sync 6 hello store=5eed0001 app=memos firmware=-\n");
     if (*reply) {
-      CHECK(std::string(r.reason) == "version" && (r.desktopVersion == 6 || r.desktopVersion == 4));
+      CHECK(std::string(r.reason) == "version" && (r.desktopVersion == 7 || r.desktopVersion == 4));
     } else {
       CHECK(std::string(r.reason) == "closed");
     }
@@ -681,6 +847,7 @@ int main() {
   test_versions();
   test_backup();
   test_restore();
+  test_outside();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

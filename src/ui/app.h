@@ -353,6 +353,8 @@ class App {
   // Whether the device keeps a pairing with a Mac (main.cpp says, from
   // NVS): the Mac's row and the first sentence say so when it does not.
   void setSyncPaired(bool paired) { syncPaired_ = paired; }
+  // The Mac's own calendars (store/outside.h), which Datebook shows read-only.
+  void setOutsideCalendars(const store::OutsideStore* outside) { events_.setOutside(outside); }
   // While the device pairs, the code to show in the steps' place, with the
   // sentence saying to type it on the Mac; empty when pairing is over.
   Refresh syncPairing(const std::string& code);
@@ -1134,6 +1136,14 @@ class App {
   Refresh saveEvent(const Event& e, const char* why);
   // Details and Event Time.
   Refresh openEventDetails(uint32_t id);
+  // An event of the Mac's own calendars: what it is, and that it is changed
+  // on the Mac (an alert: nothing here edits it).
+  Refresh openOutsideEvent(const Event& e);
+  // Any event shown, Datebook's own or the Mac's, by id.
+  bool shownEvent(uint32_t id, Event& out) const;
+  // A bar or mark of the Mac's: gray where the screen has it, else a
+  // checkerboard, so it stands apart from Datebook's own black ones.
+  static void outsideFill(Surface& s, const Rect& r);
   Rect eventDetailsRect() const;
   Rect eventDetailsDate() const;
   Rect eventDetailsTime() const;

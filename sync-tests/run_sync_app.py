@@ -124,7 +124,7 @@ def main():
                 print(f"pass  {name}")
 
         run("ui-sync-app-1", "--flash-dir", flash, "--keep-nvs", "--mac", mac,
-            expect_log=[r"^ui: sync pair ok=1 ", r"^ui: sync secure ok=1 ", r"^ui: sync done step=6 .*records=9 ",
+            expect_log=[r"^ui: sync pair ok=1 ", r"^ui: sync secure ok=1 ", r"^ui: sync done step=8 .*records=9 ",
                         r"^ui: sync app end outcome=done sent=9 received=0"])
         # A copy of the paired device, for a Mac that forgot the pairing.
         shutil.copytree(flash, os.path.join(out, "flash-forgot"))

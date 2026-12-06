@@ -427,7 +427,7 @@ void test_pairing() {
     link.input = std::string("error reason=") + why + "\n";
     rep = runDevicePairing(link, syncHelloLine(1, "memos", "b80", "new"), "123456", q);
     CHECK(!rep.ok && std::string(rep.reason) == why && !q.set());
-    CHECK(link.output.rfind("pxos-sync 5 hello store=00000001 app=memos firmware=b80 pair=new\npake bytes=", 0) == 0);
+    CHECK(link.output.rfind("pxos-sync 6 hello store=00000001 app=memos firmware=b80 pair=new\npake bytes=", 0) == 0);
   }
 }
 
@@ -453,7 +453,7 @@ void test_pairing_kept_and_code() {
   }
   CHECK(codes.size() > 190);
   CHECK(syncHelloLine(0x5eed0001, "memos", "b80 x", "new") ==
-        "pxos-sync 5 hello store=5eed0001 app=memos firmware=b80_x pair=new\n");
+        "pxos-sync 6 hello store=5eed0001 app=memos firmware=b80_x pair=new\n");
 }
 
 }  // namespace

@@ -68,7 +68,10 @@ Each collection is the file `/store/<app>.db` in the data partition
 build that added Tasks: created at its first save, and nothing else in the
 partition changes; `/store/events.db` for Datebook's events, new in the
 build that added them, the same way; `/store/categories.db` for the categories, new in the
-build that added them, written at its first boot). Boot reads one file per app. That is the
+build that added them, written at its first boot). `/store/outside.txt` holds the Mac's own
+calendars, read-only, which a sync replaces whole: not a collection, and in
+none of the card copy, snapshots, Import or Restore
+([sync.md](sync.md#outside-calendars)). Boot reads one file per app. That is the
 reason for the design: on this device's littlefs, opening many small files
 is what is slow. The storage probe measured 0.8 s to scan 100 files, 15 s
 for 500 and 57 s for 1,000, while listing them alone is fast.

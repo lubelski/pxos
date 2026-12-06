@@ -13,6 +13,8 @@
 //! - [`secure`]: the sealed session every sync runs inside (Noise, by snow).
 //! - [`backups`]: the whole device's backups a session brings, kept by
 //!   store and date, older ones thinned out.
+//! - [`outside`]: events from the Mac's own calendars, read-only, kept for
+//!   the device's Datebook and sent in a session's step 8.
 //! - [`listener`]: listening for a device, one connection at a time, with
 //!   progress, until a count or a stop.
 //!
@@ -25,6 +27,7 @@ pub mod backups;
 pub mod desktop_store;
 pub mod jpake;
 pub mod listener;
+pub mod outside;
 pub mod pairing;
 pub mod protocol;
 pub mod reconcile;

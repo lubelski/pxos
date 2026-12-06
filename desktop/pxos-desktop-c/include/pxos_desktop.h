@@ -130,6 +130,37 @@ uint64_t pxos_generation(PxosStore* store);
 int pxos_forget_device(PxosStore* store);
 uint64_t pxos_wait_for_change(PxosStore* store, uint64_t seen, uint32_t timeout_ms);
 
+/* --- Outside calendars: the Mac's own, shown read-only on the device --- */
+
+/* The front end reads the calendars the person chose (EventKit on the Mac)
+ * and gives them here one at a time, then keeps them with
+ * pxos_outside_save; each sync sends the device what changed (docs/sync.md,
+ * "Outside calendars"). Nothing here logs a name, a title or a place. */
+typedef struct PxosOutside PxosOutside;
+PxosOutside* pxos_outside_new(void);
+/* A calendar: `key` stays the same from one read to the next (EventKit's
+ * calendarIdentifier); `name` is shown on the device. Its events follow.
+ * PXOS_REFUSED past 32 calendars, or a key given twice. */
+int pxos_outside_add_calendar(PxosOutside* outside, const char* key, const char* name);
+/* An occurrence in the last calendar added. `key` stays the same from one
+ * read to the next (the event's identifier and the occurrence's start).
+ * `start` and `end` are the Mac's wall clock as Datebook writes them,
+ * "2026-12-08 09:30"; or, for one all day, both a day alone, "2026-12-08",
+ * the end its last day. `location` may be "". PXOS_REFUSED for times not in
+ * that form or an end before the start. A title or place is cut to one line
+ * of 200 bytes; past 4,000 events or 1 MB the farthest are left out. */
+int pxos_outside_add_event(PxosOutside* outside, const char* key, const char* start, const char* end,
+                           const char* title, const char* location);
+/* Keeps them, and frees `outside` whatever happens. No calendar clears them
+ * (from the device too, at its next sync). The generation moves only when
+ * something changed. PXOS_BUSY while a session holds the folder. */
+int pxos_outside_save(PxosStore* store, PxosOutside* outside);
+/* Frees one not saved. */
+void pxos_outside_free(PxosOutside* outside);
+/* What is kept: {"state": "<16 hex>", "events": n, "trimmed": n,
+ * "calendars": [{"id": "<8 hex>", "name": "...", "events": n}]}. */
+char* pxos_outside_json(PxosStore* store);
+
 /* --- Listening for a device --- */
 
 typedef struct PxosListener PxosListener;

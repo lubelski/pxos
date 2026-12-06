@@ -112,6 +112,48 @@ Point weekHeading(Rig& r, int col) {
   return {weekPoint(r, col, 8 * 60, 8, 20).x, lay().titleH() + 2 + std::max(kTouchMin, fonts::family(testFamily).bold->lineHeight + 8) / 2};
 }
 
+// An event of the Mac's own calendars, as the Mac sends it (outside.rs):
+// its card text. Placeholder data only.
+store::Text outsideCard(uint32_t id, const std::string& start, const std::string& end, const std::string& title,
+                        const std::string& place = "") {
+  store::Fields fields;
+  fields.push_back({store::Text("start"), store::Text(start)});
+  fields.push_back({store::Text("end"), store::Text(end)});
+  if (!place.empty()) fields.push_back({store::Text("location"), store::Text(place)});
+  char head[80];
+  std::snprintf(head, sizeof(head), "id: %08lx\nv: 1\nrev: 1\nhash: %016llx\n", static_cast<unsigned long>(id),
+                static_cast<unsigned long long>(store::contentHash(fields, title)));
+  store::Text t(head);
+  for (const store::Field& f : fields) {
+    t += f.key;
+    t += ": ";
+    t += f.value;
+    t += "\n";
+  }
+  t += "\n";
+  t += title;
+  return t;
+}
+
+store::OutsideCalendar outsideCal(uint32_t id, const char* name, std::vector<store::Text> events) {
+  store::OutsideCalendar c;
+  c.id = id;
+  c.name = name;
+  c.events = std::move(events);
+  c.state = store::outsideCalendarState(c);
+  return c;
+}
+
+// Two of the Mac's calendars over the design's week, and one far ahead.
+void seedOutside(store::OutsideStore& o) {
+  o.replace({outsideCal(0x1a2b3c4d, "Work",
+                        {outsideCard(0x101, "2026-12-04 07:30", "2026-12-04 09:00", "Flight to Lyon"),
+                         outsideCard(0x102, "2026-12-05 11:00", "2026-12-05 11:30", "Design review", "Room 4"),
+                         outsideCard(0x103, "2026-12-07", "2026-12-08", "Conference"),
+                         outsideCard(0x104, "2027-05-20 10:00", "2027-05-20 11:00", "Quarterly review")}),
+             outsideCal(0x2b3c4d5e, "Home", {outsideCard(0x201, "2026-12-05 17:00", "2026-12-05 18:30", "Football")})});
+}
+
 }  // namespace
 
 // The Day view's rows (datebook.h): hours from Day starts to Day ends,
@@ -628,3 +670,77 @@ void test_datebook_pictures_and_title_rows() {
   }
 }
 
+// The Mac's own calendars (store/outside.h) in Datebook: after its own
+// events, gray (a checkerboard in black and white), the calendar's name at
+// the row's right; a tap shows the event and that it is changed on the Mac;
+// nothing here edits it.
+void test_datebook_outside() {
+  // EventBook: only the days around the one in focus are read; find,
+  // count and remove never reach the Mac's.
+  {
+    store::OutsideStore o(nullptr);
+    seedOutside(o);
+    EventBook b(nullptr);
+    b.setOutside(&o);
+    const int32_t sat = dayOf(2026, 12, 5);
+    b.focus(sat);
+    CHECK(b.count() == 0 && b.all().size() == 4);
+    CHECK(b.onDay(sat).size() == 2 && b.all()[b.onDay(sat)[0]].outside());
+    Event e;
+    CHECK(!b.find(0x102, e) && b.indexOf(0x102) < 0);
+    const Event& review = b.all()[b.onDay(sat)[0]];
+    CHECK(review.title == "Design review" && b.calendarName(review) == "Work" && EventBook::location(review) == "Room 4");
+    const uint32_t v = b.outsideVersion();
+    b.focus(sat + 20);  // still inside the span: nothing read again
+    CHECK(b.outsideVersion() == v);
+    b.focus(dayOf(2027, 5, 20));
+    CHECK(b.outsideVersion() != v && b.all().size() == 1 && b.all()[0].title == "Quarterly review");
+    // A new set from the next sync is read again.
+    o.replace({});
+    CHECK(b.all().empty());
+  }
+  TestStore store;
+  seedEvents(store, designEvents());
+  store::OutsideStore outside(nullptr);
+  seedOutside(outside);
+  MemoRig r(onSaturday(), &store, nullptr);
+  r.app.setOutsideCalendars(&outside);
+  openDatebookApp(r);
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
+  renderBoth(r.app, r.t, "datebook-outside-day");
+  const int32_t sat = dayOf(2026, 12, 5);
+  EventBook book(&store.events);
+  book.load();
+  book.setOutside(&outside);
+  book.focus(sat);
+  const std::vector<Event>& all = book.all();
+  std::vector<DaySlot> slots = daySlots(all, sat, 8, 20);
+  const int row = slotRow(slots, 11 * 60);
+  CHECK(row >= 0 && all[static_cast<size_t>(slots[static_cast<size_t>(row)].event)].outside());
+  // Its title tapped: no typing, the event shown in an alert instead.
+  CHECK(r.tap(300, dayRowY(row, 1)) == Refresh::Fast);
+  CHECK(logged("ui: datebook outside event id=00000102 calendar=0"));
+  CHECK(!logged("ui: event edit"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=alert"));
+  renderBoth(r.app, r.t, "datebook-outside-event");
+  // Its time tapped: the same, not Event Details.
+  tapButton(r, 0);
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
+  logLines.clear();
+  CHECK(r.tap(40, dayRowY(row, 1)) == Refresh::Fast);
+  CHECK(!logged("ui: dialog open name=event_details") && logged("ui: datebook outside event"));
+  tapButton(r, 0);
+  // The week and the month: gray bars and marks beside the black ones.
+  CHECK(tapLowerLeft(r, 2) == Refresh::Fast);
+  renderBoth(r.app, r.t, "datebook-outside-week");
+  r.tap(kBarDown, kBarY);
+  CHECK(r.at("screen=datebook:week:2026-12-12"));
+  renderBoth(r.app, r.t, "datebook-outside-week-next");
+  CHECK(tapLowerLeft(r, 3) == Refresh::Fast);
+  renderBoth(r.app, r.t, "datebook-outside-month");
+  // Months on, the span moves: May's review is there.
+  for (int i = 0; i < 5; ++i) r.tap(kBarDown, kBarY);
+  CHECK(r.at("screen=datebook:month:2027-05-12"));
+  // Nothing of the Mac's was stored as Datebook's own.
+  CHECK(store.events.count() == static_cast<int>(designEvents().size()));
+}

@@ -1,4 +1,4 @@
-pxos-sync 5 desktop=0d0d0d0d since=4 library=0.5.0 backup=0000000000000000 restore=0000000000000000
+pxos-sync 6 desktop=0d0d0d0d since=4 library=0.5.0 backup=0000000000000000 restore=0000000000000000 outside=186d7220e3c6ee4e
 writes count=4
 category add name=Garden
 write bytes=87
@@ -22,3 +22,25 @@ Epsilon
 end
 ack through=10
 backup saved state=299b8b23c525fc19
+outside state=186d7220e3c6ee4e count=1
+calendar id=87f4b1aa state=80918e21d5fe9956 events=2 name=Work
+event bytes=119
+id: 7ef76e53
+v: 1
+rev: 1
+hash: 94e52991c37f5969
+start: 2026-12-08 09:30
+end: 2026-12-08 09:45
+location: Room 4
+
+Standup
+event bytes=90
+id: 4c78b58a
+v: 1
+rev: 1
+hash: a09763625c5815f7
+start: 2026-12-10
+end: 2026-12-11
+
+Offsite
+end

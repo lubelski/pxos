@@ -401,8 +401,15 @@ storage::DataMountResult dataMount;
 // before anything can compact the memos, so deletions a desktop has not
 // had are held from the start.
 store::SyncMarks syncMarks(&storeFiles);
+// The Mac's own calendars (store/outside.h, /store/outside.txt): read-only,
+// shown in Datebook, replaced by a sync's step 8.
+store::OutsideStore outsideCalendars(&storeFiles);
 void loadSyncMarks() {
   if (!storeFiles.mounted) return;
+  const store::OutsideStore::LoadReport outside = outsideCalendars.load();
+  if (!outside.ok || outside.calendars > 0)
+    serial_log::print("ui: outside loaded ok=%d calendars=%d events=%d\n", outside.ok ? 1 : 0, outside.calendars,
+                      outside.events);
   const bool ok = syncMarks.load();
   memos.holdDeletionsAfter(syncMarks.holdFor("memos"));
   if (!ok || syncMarks.holdFor("memos") != store::Collection::kHoldNothing)
@@ -1174,7 +1181,17 @@ store::DeviceSyncOptions memosSyncOptions() {
   o.categories = &app->categories();
   o.categoryApp = app->categories().find("memos");
   o.firmware = X4_BUILD_ID;
+  o.outside = storeFiles.mounted ? &outsideCalendars : nullptr;
   return o;
+}
+
+// What a sync's step 8 did with the Mac's own calendars: `ui: sync
+// outside`. Counts only, never a name or a title.
+void logSyncOutside(const store::DeviceSyncReport& r) {
+  if (std::strcmp(r.outside, "none") == 0) return;
+  serial_log::print("ui: sync outside result=%s why=%s calendars=%d events=%d sent=%d bytes=%lu stored=%d\n", r.outside,
+                    r.outsideWhy, r.outsideCalendars, r.outsideEvents, r.outsideSent,
+                    static_cast<unsigned long>(r.outsideBytes), r.outsideStored ? 1 : 0);
 }
 
 // --- Pairing and sealed sessions (store/sync_secure.h, docs/sync.md) --------------------------
@@ -1368,6 +1385,7 @@ void syncCommand(std::string_view rest) {
   const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
   logSyncReport(r, storeId, joinMs, connectMs, sessionMs, offMs, millis() - t0);
   logSyncRestore(r);
+  logSyncOutside(r);
   const ui::Refresh redraw = app->afterSync();
   if (redraw != ui::Refresh::None && !app->hasPendingStep()) drawFrame(redraw, refreshing());
 }
@@ -1627,6 +1645,7 @@ void syncAppSession(const std::string& chosen) {
   const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
   logSyncReport(r, storeId, joinMs, connectMs, sessionMs, offMs, millis() - t0);
   logSyncRestore(r);
+  logSyncOutside(r);
   const ui::Refresh redraw = app->afterSync();
   (void)redraw;  // Sync is on screen: its end redraws it
   finish();
@@ -2403,6 +2422,7 @@ void setup() {
   static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos, &tasks,
                         &categories, &events);
   app = &theApp;
+  app->setOutsideCalendars(&outsideCalendars);
   app->setAppPrefs(loadAppPrefs());
   if (app->settings().developerMode) serial_log::print("ui: developer_mode on why=boot\n");
   // The clock from the clock chip (logs "ui: clock boot"), and the

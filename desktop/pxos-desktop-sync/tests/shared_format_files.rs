@@ -6,6 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use pxos_desktop_sync::desktop_store::{Agreed, Agreement, DesktopCategory, DesktopStore};
+use pxos_desktop_sync::outside;
 use pxos_desktop_sync::protocol::{run_session, SessionOptions};
 use pxos_desktop_sync::record::{content_hash, Record};
 
@@ -71,12 +72,25 @@ fn the_shared_session() {
         memo(3, 1, "Gamma", ""),
         memo(0x0e0e0e0e, 1, "Epsilon", "Garden"),
     ];
+    // Step 8: one of the Mac's own calendars, placeholder events, which the
+    // device does not hold yet.
+    let mut b = outside::Builder::new();
+    assert!(b.calendar("placeholder-work", "Work"));
+    assert!(b.event("standup@2026-12-08", "2026-12-08 09:30", "2026-12-08 09:45", "Standup", "Room 4"));
+    assert!(b.event("offsite@2026-12-10", "2026-12-10", "2026-12-11", "Offsite", ""));
+    assert!(outside::save(&dir, &b.finish()).unwrap());
     let device = fs::read(formats().join("session-device.txt")).unwrap();
     let mut out = Vec::new();
     let rep = run_session(&mut store, &mut &device[..], &mut out, SessionOptions::default()).unwrap();
-    assert_eq!(String::from_utf8(out).unwrap(), fs::read_to_string(formats().join("session-desktop.txt")).unwrap());
+    let path = formats().join("session-desktop.txt");
+    let out = String::from_utf8(out).unwrap();
+    if std::env::var_os("PXOS_WRITE_FORMATS").is_some() {
+        fs::write(&path, &out).unwrap();
+    }
+    assert_eq!(out, fs::read_to_string(&path).unwrap(), "run with PXOS_WRITE_FORMATS=1 after a deliberate change");
     assert_eq!((rep.since, rep.through, rep.received, rep.writes, rep.applied), (4, 10, 3, 4, 4));
-    assert_eq!((rep.device_sync_version, rep.firmware.as_str()), (5, "b58_0dde9f2"));
+    assert_eq!((rep.device_sync_version, rep.firmware.as_str()), (6, "b58_0dde9f2"));
+    assert_eq!((rep.outside.as_str(), rep.outside_calendars, rep.outside_events), ("applied", 1, 2), "{}", rep.outside_reason);
     // Step 6: the whole device's backup, checked and kept by store and date.
     assert_eq!(rep.backup, "saved", "{}", rep.backup_error);
     let kept = pxos_desktop_sync::backups::list(&dir, Some(0x5eed0001)).unwrap();
@@ -122,19 +136,19 @@ fn another_sync_version_stops_the_session() {
     let id = store.add("kept");
     store.save().unwrap();
     for (hello, newer) in [
-        ("pxos-sync 4 hello store=5eed0001 app=memos firmware=b70\n", "device"),
-        ("pxos-sync 6 hello store=5eed0001 app=memos firmware=b99_1234567\n", "desktop"),
+        ("pxos-sync 5 hello store=5eed0001 app=memos firmware=b70\n", "device"),
+        ("pxos-sync 7 hello store=5eed0001 app=memos firmware=b99_1234567\n", "desktop"),
     ] {
         let mut out = Vec::new();
         let e = run_session(&mut store, &mut hello.as_bytes(), &mut out, SessionOptions::default()).unwrap_err();
-        assert_eq!(String::from_utf8(out).unwrap(), "error reason=version sync=5\n");
+        assert_eq!(String::from_utf8(out).unwrap(), "error reason=version sync=6\n");
         assert!(e.to_string().contains(&format!("the {newer} needs updating")), "{e}");
     }
     let again = DesktopStore::open(&dir).unwrap();
     assert_eq!(again.records.len(), 1);
     assert_eq!(again.find(id).unwrap().body, "kept");
     assert!(again.agreements.is_empty());
-    assert_eq!(again.devices[&0x5eed0001].sync_version, 6);
+    assert_eq!(again.devices[&0x5eed0001].sync_version, 7);
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -146,7 +160,7 @@ fn the_hello_inside_names_the_same_store() {
     let mut store = DesktopStore::open(&dir).unwrap();
     let options = SessionOptions { expect_store: 0x5eed0001, ..Default::default() };
     let quiet = |store_id: &str| {
-        format!("pxos-sync 5 hello store={store_id} app=memos firmware=x\nchanges since=0 top=0 count=0\ncategories count=0\nend\nresults count=0 through=0\nend\nbackup none\n")
+        format!("pxos-sync 6 hello store={store_id} app=memos firmware=x\nchanges since=0 top=0 count=0\ncategories count=0\nend\nresults count=0 through=0\nend\nbackup none\noutside unchanged state=0000000000000000\n")
     };
     let mut out = Vec::new();
     run_session(&mut store, &mut quiet("0a0a0a0a").as_bytes(), &mut out, options).unwrap_err();
