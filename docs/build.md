@@ -93,6 +93,14 @@ symbols. In the map, string literals merged across files are listed once
 at their merged size and then again, at the same address, at each file's
 own size, so a plain sum counts them twice.
 
+The firmware builds without C++ exceptions (`-fno-exceptions` in
+`platformio.ini`): nothing in it catches one, and their unwind tables and
+handlers took about 130 KB. Out of memory, which threw `std::bad_alloc`
+into nothing and ended in `std::terminate`, is now a logged abort
+(`ui: out_of_memory`, [storage.md](storage.md)). The host tests and the
+simulator still build with exceptions. Turning them off changes stack
+frames a little (`runDeviceSync`'s went from 1,728 to 1,856 bytes).
+
 ## Other builds
 
 The organizer draws in 1-bit (Mono) by default. To build it in the panel's 4
