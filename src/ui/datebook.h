@@ -133,6 +133,42 @@ struct EventOnDay {
 };
 std::vector<EventOnDay> eventsInDays(const std::vector<Event>& events, int32_t first, int32_t last);
 
+// --- A day's rows: the Day view ------------------------------------------------
+
+// The Day view's rows for one day (docs/datebook.md, "The Day view"):
+// all-day events first, one row each in the day's order; then a row for
+// every hour from the day's first to its last, and a row for each timed
+// event at its own time, so an event not on the hour gets a row of its
+// own and two at the same time get two rows (the longer first). An hour
+// at which an event starts shows that event, not an empty slot, and so
+// does an hour an event off the hour runs across: 12:30 to 13:30 takes
+// 13:00's place.
+//
+// The first hour is `firstHour` (Datebook's Day starts), or earlier when an
+// event starts earlier; the last is `lastHour` (Day ends), or later when
+// an event runs later. A timed event that began on an earlier day takes
+// its row at 00:00, one that ends on a later day runs to the day's end.
+//
+// `pending` is an event being typed that is not stored yet: it takes the
+// rows an event would, with the index kPendingEvent.
+constexpr int kPendingEvent = -2;
+struct DaySlot {
+  int minute = 0;      // the row's time on the day; -1 for an all-day row
+  int event = -1;      // the event's index in `events`, kPendingEvent, or -1: an empty hour
+  int lane = 0;        // a timed event's bar: 0 the first, then side by side
+  int lastRow = 0;     // the last row the bar reaches (its own row at least)
+  bool allDay() const { return minute < 0; }
+  bool operator==(const DaySlot& o) const {
+    return minute == o.minute && event == o.event && lane == o.lane && lastRow == o.lastRow;
+  }
+};
+std::vector<DaySlot> daySlots(const std::vector<Event>& events, int32_t day, int firstHour, int lastHour,
+                              const Event* pending = nullptr);
+// An event's start and end as minutes into `day`: 0 when it began on an
+// earlier day, 1440 when it ends on a later one. False for an all-day or
+// undated event, or one that does not touch the day.
+bool eventSpanOn(const Event& e, int32_t day, int& from, int& to);
+
 // --- The events in the store ------------------------------------------------
 
 class EventBook {

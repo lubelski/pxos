@@ -13,12 +13,12 @@ namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'S', 'L'};
 constexpr uint8_t kVersion = 2;
-// App screens (ui::ResumeState, 0 to 13; 4 retired, read as the launcher)
+// App screens (ui::ResumeState, 0 to 15; 4 retired, read as the launcher)
 // and Preferences panels (ui::App's enums: General, Buttons, Text,
 // Storage, Keyboard, Light, Wi-Fi), and the numbers ui::AppId had used when the
 // placeholder byte was retired (0 to 22): that byte holds one of them in a
 // record from before 2026-12-01, and 0 since.
-constexpr uint8_t kScreenCount = 14;
+constexpr uint8_t kScreenCount = 16;
 constexpr uint8_t kPanelCount = 7;
 // The panel byte's top bit: Preferences showed its index (ui::ResumeState).
 constexpr uint8_t kPrefsIndexBit = 0x80;

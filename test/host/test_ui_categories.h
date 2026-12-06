@@ -537,7 +537,7 @@ void test_categories_reopen() {
   CHECK(r.at("screen=memos page=1/1 overlay=none category=\"Work\""));
   // Tasks the same way.
   r.key(Key::BottomButton);
-  r.tap(kCell(3), kRow(1));
+  r.tap(kCell(0), kRow(2));
   r.after();
   r.tap(pickerAt("All").x, 28);
   const Point personal = pickerItem("All", kPickerAll, 5, 0, 1);

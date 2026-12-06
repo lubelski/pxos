@@ -6,7 +6,7 @@
 0:WAIT:^ui: storage mount=ok formatted=1 store_dir=1 total=12402688 
 0:WAIT:^ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 200:TAP:80,676
 0:WAIT:^ui: shown screen=memo:10/10 .*n=4 

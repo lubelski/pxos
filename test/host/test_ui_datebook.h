@@ -1,0 +1,493 @@
+// Datebook's host tests (src/ui/app_datebook.cpp, the Day view's rows in
+// src/ui/datebook.h), a part of test_ui.cpp kept in a file of its own:
+// included there, after the helpers it uses (Rig, MemoRig, TestStore,
+// keyOf, and dayOf from test_ui_tasks.h). Placeholder events only, from the
+// design's illustration week (page "Datebook": 30 November to 6 December
+// 2026, today Saturday the 5th).
+#pragma once
+
+namespace {
+
+// Saturday 5 December 2026, 9:41, as the design is drawn.
+Settings onSaturday() {
+  Settings s = testDefaults();
+  s.clockSeconds = toSeconds({2026, 12, 5, 9, 41, 0});
+  return s;
+}
+
+Event timedAt(const char* title, int32_t day, int h, int m, int eh, int em, const char* note = "") {
+  Event e = timedEvent(title, day, h * 60 + m, eh * 60 + em >= h * 60 + m ? day : day + 1, eh * 60 + em);
+  e.note = note;
+  return e;
+}
+
+// The design's week, and a few more for the week after and the month.
+std::vector<Event> designEvents() {
+  const int32_t mon = dayOf(2026, 11, 30), thu = dayOf(2026, 12, 3), fri = dayOf(2026, 12, 4),
+                sat = dayOf(2026, 12, 5);
+  return {
+      timedAt("Team stand-up", mon, 9, 0, 9, 15),
+      timedAt("Yoga", mon, 18, 30, 19, 30),
+      timedAt("Lunch with Jo", mon + 1, 13, 0, 14, 0),
+      allDayEvent("Office closed for training", thu, thu),
+      allDayEvent("Jo's birthday", thu, thu),
+      timedAt("Gym", thu, 7, 0, 8, 0),
+      timedAt("Call the plumber", thu, 8, 30, 9, 0),
+      timedAt("Dentist check-up", thu, 9, 0, 9, 45),
+      timedAt("Write the report", thu, 10, 0, 12, 0),
+      timedAt("Lunch with Sam", thu, 12, 0, 13, 0),
+      timedAt("Pick up the dry cleaning on the way home", thu, 14, 0, 14, 30),
+      timedAt("Book club call", thu, 14, 30, 15, 30),
+      timedAt("Piano lesson", thu, 16, 0, 17, 0),
+      timedAt("Cook for six", thu, 17, 30, 19, 0),
+      timedAt("Dinner guests", thu, 19, 0, 22, 0),
+      timedAt("Call home", thu, 22, 0, 22, 30),
+      timedAt("Team planning", fri, 10, 0, 12, 0),
+      timedAt("Call with the bank", fri, 11, 0, 12, 0),
+      timedAt("Parents' evening at the primary school, hall B", fri, 14, 0, 16, 0),
+      timedAt("Collect the parcel", fri, 14, 0, 14, 30),
+      allDayEvent("Library books due", sat, sat),
+      timedAt("Swim at the leisure centre", sat, 9, 0, 10, 0),
+      timedAt("Lunch with Alex", sat, 12, 30, 13, 30, "Ask about the trip in March.\nBring the book back."),
+      timedAt("Haircut", sat, 15, 0, 16, 0),
+      timedAt("Film club", sat, 19, 0, 21, 30),
+      timedAt("Team stand-up", sat + 2, 9, 0, 9, 15),
+      timedAt("Choir practice", sat + 3, 18, 0, 19, 30),
+      timedAt("Dentist follow-up", dayOf(2026, 12, 17), 9, 0, 9, 30),
+      timedAt("Lunch with Jo", dayOf(2026, 12, 17), 13, 0, 14, 0),
+      timedAt("Carol concert", dayOf(2026, 12, 17), 18, 0, 20, 0),
+      allDayEvent("Holidays", dayOf(2026, 12, 24), dayOf(2026, 12, 26)),
+      allDayEvent("Trip to the coast", dayOf(2026, 12, 28), dayOf(2026, 12, 30)),
+  };
+}
+
+void seedEvents(TestStore& store, const std::vector<Event>& events) {
+  EventBook b(&store.events);
+  b.load();
+  for (const Event& e : events) {
+    bool stored = true;
+    b.save(e, stored);
+  }
+}
+
+// The Day view's rows, as App::dayGeom() lays them out.
+int dayTop() { return lay().titleH() + lay().px(5); }
+int dayRowH() { return lay().tapH(44); }
+// Row `row` of the first page, after `allDay` all-day rows and their rule.
+int dayRowY(int row, int allDay) { return dayTop() + row * dayRowH() + (allDay > 0 && row >= allDay ? 4 : 0) + dayRowH() / 2; }
+// The row of the slot at `minute` (an empty hour, or an event's), on the
+// first page.
+int slotRow(const std::vector<DaySlot>& slots, int minute, int event = -3) {
+  for (size_t i = 0; i < slots.size(); ++i)
+    if (slots[i].minute == minute && (event == -3 || slots[i].event == event)) return static_cast<int>(i);
+  return -1;
+}
+int allDayRows(const std::vector<DaySlot>& slots) {
+  int n = 0;
+  while (n < static_cast<int>(slots.size()) && slots[static_cast<size_t>(n)].allDay()) ++n;
+  return n;
+}
+void openDatebookApp(Rig& r) {
+  r.tap(kCell(2), kRow(0));
+  r.after();
+}
+// The top of the lower-left buttons (New, the views), in the area.
+int buttonTopY(Rig& r) { return r.app.lowerLeftButtonAt(0).y; }
+// The strip's letter for weekday `i` (0 Monday), upright.
+Point stripLetter(int i) { return {480 - 7 * 44 + i * 44 + 22, lay().titleBandH() / 2}; }
+
+}  // namespace
+
+// The Day view's rows (datebook.h): hours from Day starts to Day ends,
+// earlier and later when an event is; an event at its own time; the longer
+// first at the same time; bars side by side where events overlap.
+void test_datebook_day_slots() {
+  const std::vector<Event> ev = designEvents();
+  const int32_t thu = dayOf(2026, 12, 3), fri = dayOf(2026, 12, 4), sat = dayOf(2026, 12, 5),
+                sun = dayOf(2026, 12, 6);
+  // An empty day: 8:00 to 20:00, thirteen rows.
+  std::vector<DaySlot> s = daySlots(ev, sun, 8, 20);
+  CHECK(s.size() == 13 && s.front().minute == 8 * 60 && s.back().minute == 20 * 60 && s.front().event == -1);
+  // Saturday: the all-day event first; 12:30 has a row of its own after
+  // 12:00 and stands in 13:00's place, which it runs across; 9:00 shows
+  // Swim, not an empty hour; Film club runs to 21:30, so the day ends at
+  // 21:00.
+  s = daySlots(ev, sat, 8, 20);
+  CHECK(allDayRows(s) == 1 && s.front().minute == -1);
+  CHECK(slotRow(s, 9 * 60, -1) < 0 && slotRow(s, 9 * 60) >= 0 && s[static_cast<size_t>(slotRow(s, 9 * 60))].event >= 0);
+  const int lunch = slotRow(s, 12 * 60 + 30);
+  CHECK(lunch == slotRow(s, 12 * 60) + 1 && slotRow(s, 13 * 60) < 0 && slotRow(s, 14 * 60) == lunch + 1);
+  CHECK(s[static_cast<size_t>(lunch)].lastRow == lunch);
+  CHECK(s.back().minute == 21 * 60);
+  // Thursday: Gym at 7:00 starts the day early; Dinner guests to 22:00
+  // and Call home at 22:00 end it at 22:00.
+  s = daySlots(ev, thu, 8, 20);
+  CHECK(allDayRows(s) == 2 && s[2].minute == 7 * 60 && s.back().minute == 22 * 60);
+  // Friday: two at 14:00, the longer first, side by side.
+  s = daySlots(ev, fri, 8, 20);
+  const int two = slotRow(s, 14 * 60);
+  CHECK(s[static_cast<size_t>(two)].minute == s[static_cast<size_t>(two + 1)].minute);
+  CHECK(ev[static_cast<size_t>(s[static_cast<size_t>(two)].event)].title.rfind("Parents", 0) == 0);
+  CHECK(s[static_cast<size_t>(two)].lane == 0 && s[static_cast<size_t>(two + 1)].lane == 1);
+  // Team planning 10 to 12 and the bank 11 to 12 overlap: lanes 0 and 1;
+  // the first reaches the 11:00 row.
+  const int planning = slotRow(s, 10 * 60), bank = slotRow(s, 11 * 60);
+  CHECK(s[static_cast<size_t>(planning)].lane == 0 && s[static_cast<size_t>(bank)].lane == 1);
+  CHECK(s[static_cast<size_t>(planning)].lastRow == bank);
+  // A night across midnight: on its second day from 0:00.
+  std::vector<Event> night = {timedEvent("Night train", sun, 22 * 60, sun + 1, 6 * 60 + 45)};
+  s = daySlots(night, sun + 1, 8, 20);
+  CHECK(s.front().minute == 0 && s.front().event == 0 && s[static_cast<size_t>(s.front().lastRow)].minute == 6 * 60);
+  // The event being typed takes a row as an event would.
+  const Event pending = timedEvent("", sun, 10 * 60 + 15, sun, 11 * 60 + 15);
+  s = daySlots(ev, sun, 8, 20, &pending);
+  CHECK(slotRow(s, 10 * 60 + 15, kPendingEvent) == slotRow(s, 10 * 60) + 1);
+}
+
+// Day, Week and Month (design page "Datebook", rows 1a, 1b, 2a, 2c, 3a and
+// 3c): the views, the strip, Up and Down across pages, days, weeks and
+// months, and a day opened from the week and the month.
+void test_datebook_views() {
+  test_datebook_day_slots();
+  // With no events, on the tests' Sunday 29 November: the simulator's
+  // first screen of ui-datebook, byte for byte (sim_test.sh).
+  {
+    Rig e;
+    openDatebookApp(e);
+    CHECK(e.at("screen=datebook:day:2026-11-29 page=1/1 overlay=none"));
+    renderBoth(e.app, e.t, "datebook-empty");
+  }
+  TestStore store;
+  seedEvents(store, designEvents());
+  Rig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  CHECK(logged("ui: open app=Datebook"));
+  // Two pages: an all-day event and 8:00 to 21:00 are more rows than a page.
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
+  renderBoth(r.app, r.t, "datebook-day");
+  // Sunday from the strip: nothing planned, its empty hours.
+  CHECK(r.tap(stripLetter(6).x, stripLetter(6).y) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-06 page=1/1"));
+  renderBoth(r.app, r.t, "datebook-day-empty");
+  // Friday: overlaps.
+  r.tap(stripLetter(4).x, stripLetter(4).y);
+  CHECK(r.at("screen=datebook:day:2026-12-04 page=1/2"));
+  renderBoth(r.app, r.t, "datebook-day-overlaps");
+  // Thursday is taller than a page: Down turns to its second page, then
+  // to Friday; Up from Friday goes back to Thursday's last page.
+  r.tap(stripLetter(3).x, stripLetter(3).y);
+  CHECK(r.at("screen=datebook:day:2026-12-03 page=1/2"));
+  renderBoth(r.app, r.t, "datebook-day-busy-1");
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-03 page=2/2"));
+  CHECK(logged("ui: datebook page view=day day=2026-12-03 page=2/2 from=key"));
+  renderBoth(r.app, r.t, "datebook-day-busy-2");
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-04 page=1/2"));
+  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-03 page=2/2"));
+  // The scroll bar's arrow does what Down does.
+  CHECK(r.tap(kScrollDownX, kScrollDownY) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-04"));
+
+  // The week, from the view buttons.
+  CHECK(tapLowerLeft(r, 2) == Refresh::Fast);
+  CHECK(logged("ui: datebook view=week"));
+  CHECK(r.at("screen=datebook:week:2026-12-04 page=1/1"));  // the day last shown
+  renderBoth(r.app, r.t, "datebook-week");
+  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:week:2026-12-11"));
+  renderBoth(r.app, r.t, "datebook-week-next");
+  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+  // A band opens its day.
+  const int bandTop = lay().titleH() + lay().px(4);
+  const int bandH = (buttonTopY(r) - lay().px(4) - bandTop) / 7;
+  CHECK(r.tap(300, bandTop + 1 * bandH + bandH / 2) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-01"));
+
+  // The month: six weeks, marks, today and the day last shown.
+  CHECK(tapLowerLeft(r, 3) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:month:2026-12-01"));
+  r.tap(kBarDown, kBarY);
+  CHECK(r.at("screen=datebook:month:2027-01-01"));
+  r.tap(kBarUp, kBarY);
+  renderBoth(r.app, r.t, "datebook-month");
+  // The 17th, a Thursday, in the grid's third week: its Day view.
+  const int cellW = (480 - 4) / 7, gridTop = lay().titleH() + lay().px(34);
+  const int cellH = (buttonTopY(r) - lay().px(8) - gridTop) / 6;
+  CHECK(r.tap(2 + 3 * cellW + cellW / 2, gridTop + 2 * cellH + cellH / 2) == Refresh::Fast);
+  CHECK(logged("ui: datebook show view=day day=2026-12-17 why=month"));
+  renderBoth(r.app, r.t, "datebook-day-from-month");
+  // Another month's day is blank and takes no tap: 30 November.
+  tapLowerLeft(r, 3);
+  CHECK(r.tap(2 + cellW / 2, gridTop + cellH / 2) == Refresh::None);
+}
+
+// Typing a title in place (row 4): an empty hour tapped starts an event
+// there, an hour long, with the keyboard; Return saves it; an empty title
+// throws it away; New starts one at the next free hour.
+void test_datebook_typing() {
+  TestStore store;
+  seedEvents(store, designEvents());
+  MemoRig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  const int32_t sat = dayOf(2026, 12, 5);
+  EventBook book(&store.events);
+  book.load();
+  const std::vector<DaySlot> slots = daySlots(book.all(), sat, 8, 20);
+  const int row = slotRow(slots, 10 * 60);
+  CHECK(r.tap(300, dayRowY(row, allDayRows(slots))) == Refresh::Fast);
+  CHECK(logged("ui: event new day=2026-12-05 time=10:00"));
+  CHECK(r.at("screen=datebook:day:2026-12-05") && r.where().find("kb=") != std::string::npos);
+  r.type("coffee with pat");
+  renderBoth(r.app, r.t, "datebook-typing");
+  CHECK(r.press(kReturn) == Refresh::Fast);
+  CHECK(logged("ui: event saved") && logged("why=return title=\"coffee with pat\""));
+  book.load();
+  bool found = false;
+  for (const Event& e : book.all())
+    if (e.title == "coffee with pat") {
+      found = true;
+      CHECK(e.day == sat && e.start == 10 * 60 && e.endDay == sat && e.end == 11 * 60);
+    }
+  CHECK(found);
+  // A new one left empty is thrown away.
+  const int count = book.count();
+  r.tap(300, dayRowY(slotRow(daySlots(book.all(), sat, 8, 20), 11 * 60), 1));
+  CHECK(logged("ui: event new day=2026-12-05 time=11:00"));
+  r.tap(kBarKeyboard, kBarY);
+  CHECK(logged("ui: event discarded id=new reason=empty why=keyboard"));
+  book.load();
+  CHECK(book.count() == count);
+  // New: the next free hour after the clock (9:41) on today: 11:00.
+  CHECK(tapLowerLeft(r, 0) == Refresh::Fast);
+  CHECK(logged("ui: event new day=2026-12-05 time=11:00 page=") && logged(" why=new"));
+  r.type("call mum");
+  r.tap(kBarKeyboard, kBarY);
+  CHECK(logged("why=keyboard title=\"call mum\""));
+  // Typing into an event's title: the tap puts the cursor in it.
+  book.load();
+  const std::vector<DaySlot> again = daySlots(book.all(), sat, 8, 20);
+  const int haircut = slotRow(again, 15 * 60);
+  CHECK(r.tap(480 - 40, dayRowY(haircut, 1)) == Refresh::Fast);
+  CHECK(logged("ui: event edit id="));
+  r.type("s");
+  r.press(kReturn);
+  book.load();
+  bool edited = false;
+  for (const Event& e : book.all()) edited |= e.title == "Haircuts";
+  CHECK(edited);
+}
+
+// Event Details, Event Time, the note and Delete (row 4).
+void test_datebook_details() {
+  TestStore store;
+  seedEvents(store, designEvents());
+  MemoRig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  const int32_t sat = dayOf(2026, 12, 5);
+  EventBook book(&store.events);
+  book.load();
+  std::vector<DaySlot> slots = daySlots(book.all(), sat, 8, 20);
+  // The 9:00 time tapped: Details for Swim.
+  CHECK(r.tap(40, dayRowY(slotRow(slots, 9 * 60), 1)) == Refresh::Fast);
+  CHECK(logged("ui: dialog open name=event_details"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=event_details"));
+  renderBoth(r.app, r.t, "datebook-details");
+  // Time: Event Time, Start chosen. End, then its hour up twice: 9:00 to
+  // 12:00. Start's hour up: the length is kept, 10:00 to 13:00.
+  CHECK(tapRow(r, 1) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=event_time"));
+  renderBoth(r.app, r.t, "datebook-event-time");
+  tapRow(r, 1);  // End
+  tapRow(r, 5);  // Up
+  tapRow(r, 5);
+  tapRow(r, 0);  // Start
+  tapRow(r, 5);
+  renderBoth(r.app, r.t, "datebook-event-time-moved");
+  // End before Start ends the next day: End's hour down to 9:00.
+  tapRow(r, 1);
+  for (int i = 0; i < 4; ++i) tapRow(r, 6);
+  renderBoth(r.app, r.t, "datebook-event-time-next-day");
+  CHECK(tapButton(r, 0) == Refresh::Fast);
+  CHECK(logged("ui: event time 10:00 – 9:00 Sun"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=event_details"));
+  // All day: the fields hold days. Ends three days on: Saturday to Tuesday.
+  tapRow(r, 1);
+  tapRow(r, 7);
+  CHECK(logged("ui: event time all_day=1"));
+  tapRow(r, 1);
+  for (int i = 0; i < 3; ++i) tapRow(r, 5);
+  renderBoth(r.app, r.t, "datebook-event-time-all-day");
+  tapButton(r, 0);
+  CHECK(tapButton(r, 0) == Refresh::Fast);  // Details' OK
+  CHECK(logged("ui: dialog ok name=event_details") && logged("changed=1"));
+  book.load();
+  bool swim = false;
+  for (const Event& e : book.all())
+    if (e.title == "Swim at the leisure centre") swim = e.allDay() && e.day == sat && e.endDay == sat + 3;
+  CHECK(swim);
+  renderBoth(r.app, r.t, "datebook-day-after-details");
+  // The date: Set Date as Event Date; the event moves, days and all.
+  slots = daySlots(book.all(), sat, 8, 20);
+  r.tap(40, dayRowY(1, 2));  // Swim, now the second all-day row
+  CHECK(over(r, "event_details"));
+  tapRow(r, 0);
+  CHECK(logged("ui: dialog open name=event_date"));
+  renderBoth(r.app, r.t, "datebook-event-date");
+  tapButton(r, 1);  // Cancel: back to Details
+  CHECK(over(r, "event_details"));
+  // The note: the memo editor, its event's title in the title row.
+  CHECK(tapRow(r, 2) == Refresh::Fast);
+  CHECK(r.at("screen=event_note"));
+  r.type("towel");
+  renderBoth(r.app, r.t, "datebook-note-typing");
+  CHECK(tapLowerLeft(r, 0) == Refresh::Fast);  // Done: back to Details
+  CHECK(over(r, "event_details"));
+  tapButton(r, 1);
+  book.load();
+  bool noted = false;
+  for (const Event& e : book.all()) noted |= e.note == "Towel" || e.note == "towel";
+  CHECK(noted);
+  // Lunch with Alex's note mark opens its note.
+  slots = daySlots(book.all(), sat, 8, 20);
+  r.tap(480 - 40, dayRowY(slotRow(slots, 12 * 60 + 30), allDayRows(slots)));
+  CHECK(r.at("screen=event_note page=1/1 overlay=none"));
+  renderBoth(r.app, r.t, "datebook-note");
+  tapLowerLeft(r, 0);
+  CHECK(r.at("screen=datebook:day:2026-12-05"));
+  // Delete…: asked, and gone.
+  r.tap(40, dayRowY(slotRow(slots, 15 * 60), allDayRows(slots)));
+  CHECK(tapButton(r, 2) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=confirm_delete"));
+  renderBoth(r.app, r.t, "datebook-delete");
+  const int before = book.count();
+  CHECK(tapButton(r, 0) != Refresh::None);
+  CHECK(logged("ui: event deleted"));
+  book.load();
+  CHECK(book.count() == before - 1);
+  // The Record menu names Delete Event… once one is chosen.
+  r.tap(30, 20);
+  CHECK(over(r, "menu"));
+  renderBoth(r.app, r.t, "datebook-menu");
+  CHECK(tapMenu(r, 0) != Refresh::None);  // New Event
+  CHECK(logged("ui: menu item=\"New Event\""));
+}
+
+// Go to Date with Today (row 3c), Go to Today, and Datebook Preferences'
+// Day starts.
+void test_datebook_go_to_and_prefs() {
+  TestStore store;
+  seedEvents(store, designEvents());
+  Rig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  r.tap(30, 20);
+  r.tap(200, 30);  // Options
+  CHECK(logged("ui: menu open title=Options") || over(r, "menu"));
+  CHECK(tapMenu(r, 1) != Refresh::None);  // Go to Date…
+  CHECK(logged("ui: dialog open name=go_to_date"));
+  renderBoth(r.app, r.t, "datebook-go-to-date");
+  tapButton(r, 0);  // OK on the day shown: nothing moves
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
+  // Up on the month, then OK: 5 January, the year as it was, as Set
+  // Date steps each field on its own.
+  r.tap(30, 20);
+  r.tap(200, 30);
+  tapMenu(r, 1);
+  r.tap(128 + 52, 452);  // the month
+  r.tap(420, 415);       // Up
+  CHECK(tapButton(r, 0) != Refresh::None);
+  CHECK(r.at("screen=datebook:day:2026-01-05"));
+  // Today goes straight there.
+  r.tap(30, 20);
+  r.tap(200, 30);
+  tapMenu(r, 1);
+  CHECK(tapButton(r, 2) != Refresh::None);
+  CHECK(logged("ui: go_to_date 2026-12-05 why=today"));
+  CHECK(r.at("screen=datebook:day:2026-12-05"));
+  // Go to Today from another day.
+  r.tap(stripLetter(0).x, stripLetter(0).y);
+  r.tap(30, 20);
+  r.tap(200, 30);
+  CHECK(tapMenu(r, 0) != Refresh::None);
+  CHECK(r.at("screen=datebook:day:2026-12-05"));
+  // Preferences: Font, Day starts, Day ends.
+  r.tap(30, 20);
+  r.tap(200, 30);
+  CHECK(tapMenu(r, 2) != Refresh::None);
+  CHECK(over(r, "app_prefs"));
+  renderBoth(r.app, r.t, "datebook-prefs");
+  tapButton(r, 1);
+  AppPrefs p = r.app.appPrefs();
+  p.set(p.find("datebook"), kDatebookPrefDayStarts, 2);  // 6:00
+  r.app.setAppPrefs(p);
+  r.tap(stripLetter(6).x, stripLetter(6).y);  // Sunday: 6:00 to 20:00, two pages
+  CHECK(r.at("screen=datebook:day:2026-12-06 page=1/2"));
+  CHECK(appPrefsText(r.app.appPrefs()).find("datebook-day-starts: 6:00") != std::string::npos);
+}
+
+// Turned, the week as a two-page spread (row 5); Day and Month turned; and
+// where Datebook was left, through a deep sleep.
+void test_datebook_turned_and_state() {
+  TestStore store;
+  seedEvents(store, designEvents());
+  {
+    Settings turnedSat = onSaturday();
+    turnedSat.orientation = Orientation::RightEdgeUp;
+    Rig t(turnedSat, &store, nullptr);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+    t.tap(icon.x, icon.y);
+    t.after();
+    CHECK(t.at("screen=datebook:day:2026-12-05"));
+    renderBoth(t.app, t.t, "turned-datebook-day");
+    tapLowerLeft(t, 2);
+    CHECK(t.at("screen=datebook:week:2026-12-05"));
+    renderBoth(t.app, t.t, "turned-datebook-week");
+    tapLowerLeft(t, 3);
+    renderBoth(t.app, t.t, "turned-datebook-month");
+  }
+  Rig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  tapLowerLeft(r, 2);
+  r.tap(kBarDown, kBarY);
+  CHECK(r.at("screen=datebook:week:2026-12-12"));
+  r.app.sleep(r.t, 80);
+  CHECK(logged("ui: app state save app=datebook view=week day=2026-12-12 note=00000000"));
+  const ResumeState rs = r.app.resumeState(r.t);
+  CHECK(rs.screen == 14);
+  Rig b(onSaturday(), &store, nullptr);
+  b.app.setAppPrefs(r.app.appPrefs());
+  b.app.restore(rs, b.t, rs.clockMs);
+  CHECK(b.at("screen=datebook:week:2026-12-12"));
+  // From the launcher it opens on today, in the view it was left in.
+  b.key(Key::BottomButton);
+  openDatebookApp(b);
+  CHECK(b.at("screen=datebook:week:2026-12-05"));
+}
+
+// The events are the App's from boot, whether Datebook is opened or not:
+// the whole-device backup a sync sends (Backups::snapshotFiles, as
+// main.cpp's syncBackupFiles makes it) holds them when Datebook has not
+// been opened since the boot.
+void test_datebook_backup_without_opening() {
+  TestStore store;
+  seedEvents(store, designEvents());
+  // A fresh collection over the same flash, as a restart reads it.
+  TestStore booted;
+  booted.files.files = store.files.files;
+  TestStorage st(fake_card::Mode::Fat32, &booted);
+  Rig r(onSaturday(), &booted, &st);
+  st.boot();
+  CHECK(r.at("screen=launcher"));
+  CHECK(booted.events.count() == 32);
+  const store::SnapshotFiles f = st.snapshots.snapshotFiles(0x5eed0001, 0, true);
+  bool found = false;
+  for (const auto& [name, text] : f.files)
+    if (name == "events.txt") found = text.find("Swim at the leisure centre") != store::Text::npos;
+  CHECK(found);
+  bool counted = false;
+  for (const auto& a : f.apps)
+    if (a.name == "events") counted = a.records == 32;
+  CHECK(counted);
+}
+

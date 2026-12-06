@@ -3,7 +3,7 @@
 # last minute's refresh each second leaves Gray4's blocking refreshes no
 # gap for the Home press).
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:57,385
+200:TAP:171,385
 0:WAIT:^ui: timer open state=idle duration=300
 0:WAIT:^ui: shown screen=timer page=1/1 overlay=none .*n=3
 0:SHOT:timer.png

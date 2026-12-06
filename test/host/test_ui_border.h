@@ -97,7 +97,7 @@ void test_black_border() {
   // again with one full refresh, and is stored.
   {
     Rig r;
-    r.tap(kCell(0), kRow(1));
+    r.tap(kCell(1), kRow(1));
     r.after();
     CHECK(r.panel("Display") == Refresh::Fast);
     CHECK(r.at("screen=prefs:display page=1/1 overlay=none"));
@@ -283,12 +283,12 @@ void test_black_border() {
     if (o == O::RightEdgeUp) renderBoth(r.app, r.t, "border-turned-launcher");
     const Rect a = chrome::borderedAreaRect(o, eight);
     // The last of the six on the first line opens from just inside the
-    // frame's edge: Reader, sixth A to Z.
+    // frame's edge: Prefs, sixth A to Z.
     const int y = a.y + lay().titleH() + 40;
     const int x = o == O::RightEdgeUp ? a.x + 6 * 115 - 4 : a.x + 6 * 115 - 4;
     CHECK(tapSeen(r, x, y) == Refresh::Fast);
     CHECK(r.after() == Refresh::Fast);
-    CHECK(r.at("screen=reader"));
+    CHECK(r.at("screen=prefs"));
   }
 
   // Uneven: top 8, bottom 12, the sides 4. The area is inside each edge's
@@ -365,12 +365,12 @@ void test_black_border() {
     const Point corner = r.app.screenPoint({0, 0, 0, 0});
     CHECK(corner.x == a.x && corner.y == a.y && a.y == 4 && a.h == 472);
     CHECK(o == O::RightEdgeUp ? a.x == 8 : a.right() == 800 - 8);
-    // The last of the six on the first line opens: Reader.
+    // The last of the six on the first line opens: Prefs.
     const int y = a.y + lay().titleH() + 40;
     const int x = a.x + 6 * 115 - 4;
     CHECK(tapSeen(r, x, y) == Refresh::Fast);
     CHECK(r.after() == Refresh::Fast);
-    CHECK(r.at("screen=reader"));
+    CHECK(r.at("screen=prefs"));
   }
 
   // The sleep screen is black to its edges already: the frame changes

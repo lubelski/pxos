@@ -5,7 +5,7 @@
 # refresh are merged or lost (see docs/simulator.md). sim_test.sh checks
 # the saved text from each.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 200:TAP:80,676
 0:WAIT:^ui: keyboard open cursor=0

@@ -128,7 +128,7 @@ const std::vector<LauncherApp> kLauncherApps = [] {
 const std::vector<std::string> kLauncherSeeds = {"Main", "System", "Utilities"};
 const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
     {"calc", "Utilities"}, {"clock", "Utilities"}, {"fonts", "Utilities"}, {"memos", "Main"},
-    {"prefs", "System"},   {"reader", "Main"},     {"sync", "Main"},       {"tasks", "Main"},
+    {"prefs", "System"},   {"reader", "Main"},     {"datebook", "Main"},     {"sync", "Main"},       {"tasks", "Main"},
     {"timer", "Utilities"},
 };
 
@@ -138,7 +138,8 @@ const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
 // takeAppPrefsChanged()) stays the same.
 const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
                                               &kCalcState, &kTimerState, &kLauncherState, &kFontsState,
-                                              &kSyncState, &kLauncherPrefs, &kReaderPrefs, &kReaderState};
+                                              &kSyncState, &kLauncherPrefs, &kReaderPrefs, &kReaderState,
+                                              &kDatebookPrefs, &kDatebookState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -228,7 +229,7 @@ constexpr Rect kEjectButton = {202, 448, 150, 56};
 constexpr int kStorageRuleY = 528;
 constexpr int kStoreRowTop = 544;
 constexpr int kStoreRowStep = 52;
-constexpr int kStoreAppRows = 2;  // apps with records shown: Memos and Tasks
+constexpr int kStoreAppRows = 3;  // apps with records shown: Memos, Tasks and Datebook's events
 // The store's page, with the keyboard closed, shows the panel from its
 // first row as the card's page shows its own (App::prefsShift()).
 // Under the store's rows: Import and Restore, then Restart.
@@ -336,6 +337,15 @@ constexpr const char* kReaderBook[] = {"Library", "Contents"};
 constexpr const char* kReaderOptions[] = {"Preferences…", "About"};
 constexpr chrome::Menu kReaderMenus[] = {{"Book", kReaderBook, 2}, {"Options", kReaderOptions, 2}};
 constexpr chrome::Menu kReaderLibraryMenus[] = {{"Options", kReaderOptions, 2}};
+// Datebook (design page "Datebook", row 3c): Delete Event… acts on the
+// event last tapped, so it is offered once there is one; the note's
+// Record menu deletes the note. Options goes to today or to a date.
+constexpr const char* kDatebookRecord[] = {"New Event", "Delete Event…"};
+constexpr const char* kDatebookOptions[] = {"Go to Today", "Go to Date…", "Preferences…", "About"};
+constexpr const char* kEventNoteRecord[] = {"New Event", "Delete Note…"};
+constexpr chrome::Menu kDatebookMenus[] = {{"Record", kDatebookRecord, 2}, {"Options", kDatebookOptions, 4}};
+constexpr chrome::Menu kDatebookMenusNoEvent[] = {{"Record", kDatebookRecord, 1}, {"Options", kDatebookOptions, 4}};
+constexpr chrome::Menu kEventNoteMenus[] = {{"Record", kEventNoteRecord, 2}, {"Options", kMemosOptions, 2}};
 
 // Popup choices.
 constexpr const char* kOffOn[] = {"Off", "On"};
@@ -368,7 +378,8 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "busy",          "confirm_import", "confirm_restore", "app_prefs",
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
-                                         "app_category",  "wifi_text",      "confirm_forget_mac"};
+                                         "app_category",  "wifi_text",      "confirm_forget_mac", "event_details",
+                                         "event_time"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -587,7 +598,8 @@ const char* refreshName(Refresh r) {
 }
 
 App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId, store::Collection* store,
-         Storage* storage, RecordStore* legacyMemos, store::Collection* tasks, store::Collection* categories)
+         Storage* storage, RecordStore* legacyMemos, store::Collection* tasks, store::Collection* categories,
+         store::Collection* events)
     : settings_(settings),
       log_(log),
       buildId_(buildId),
@@ -598,7 +610,8 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
       storage_(storage),
       book_(store, legacyMemos, log),
       tasks_(tasks),
-      cats_(categories, log) {
+      cats_(categories, log),
+      events_(events) {
   // The default font is the screens' from the first draw.
   fonts::useFamily(settings_.fontFamily);
   memosPrefs_ = appPrefs_.find(kMemosPrefs.app);
@@ -618,6 +631,8 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   syncState_ = appPrefs_.find(kSyncState.app, AppPrefsKind::Unsaved);
   readerPrefs_ = appPrefs_.find(kReaderPrefs.app);
   readerState_ = appPrefs_.find(kReaderState.app, AppPrefsKind::Unsaved);
+  datebookPrefs_ = appPrefs_.find(kDatebookPrefs.app);
+  datebookState_ = appPrefs_.find(kDatebookState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   launcherApps_ = &kLauncherApps;
   // Categories first: the collections' card forms name each record's
@@ -639,6 +654,10 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   tasksStoreOk_ = tr.storeOk || !tasks;
   this->log("ui: tasks loaded=%d damaged=%d store=%s", tr.loaded, tr.damaged,
             tasks ? (tr.storeOk ? "ok" : "unavailable") : "memory");
+  const EventBook::LoadReport er = events_.load();
+  eventsStoreOk_ = er.storeOk || !events;
+  this->log("ui: events loaded=%d damaged=%d undated=%d store=%s", er.loaded, er.damaged, er.undated,
+            events ? (er.storeOk ? "ok" : "unavailable") : "memory");
   // The data partition did not mount and the firmware left it as it was
   // (src/storage/data_mount.h). Memos then live in memory until a restart.
   if (storage_ && storage_->internalUnreadable()) openAlert("Storage", "Storage can't be read.", "Nothing was erased.");
@@ -779,10 +798,16 @@ MemoSort App::memoSort() const {
 // note, Memos' elsewhere.
 MemoType App::memoType() const {
   if (screen_ == Screen::Tasks || screen_ == Screen::TaskNote) return memoTypeIn(tasksFont());
+  if (screen_ == Screen::EventNote) return memoTypeIn(datebookFont());
   return memoTypeIn(memosFont());
 }
 
 size_t App::draftLimit() const {
+  if (screen_ == Screen::EventNote) {
+    Event e;
+    const size_t title = events_.find(evNote_, e) ? e.title.size() + 2 : 2;
+    return title >= kEventMaxBytes ? 0 : kEventMaxBytes - title;
+  }
   if (screen_ != Screen::TaskNote) return kMemoMaxBytes;
   Task t;
   const size_t desc = tasks_.find(noteTask_, t) ? t.description.size() + 2 : 2;
@@ -807,6 +832,9 @@ LineLayout App::layout() const {
       return fonts::lineLayout(settings_.fontFamily);
     case Screen::Reader:
       return fonts::lineLayout(readerFont());
+    case Screen::Datebook:
+    case Screen::EventNote:
+      return fonts::lineLayout(datebookFont());
     default:
       return kClassicLayout;
   }
@@ -822,6 +850,9 @@ FontFamily App::screenFont() const {
       return tasksFont();
     case Screen::Reader:
       return readerFont();
+    case Screen::Datebook:
+    case Screen::EventNote:
+      return datebookFont();
     default:
       return settings_.fontFamily;
   }
@@ -848,6 +879,9 @@ chrome::TitleRow App::titleRow() const {
       return chrome::titleRow(layout(), nullptr);
     case Screen::Reader:
       return chrome::titleRow(layout(), fonts::family(readerFont()).bold);
+    case Screen::Datebook:
+    case Screen::EventNote:
+      return chrome::titleRow(layout(), fonts::family(datebookFont()).bold);
     default:
       return {};
   }
@@ -1147,6 +1181,15 @@ void App::describe(char* out, size_t len) const {
       std::snprintf(screen, sizeof(screen), "reader:%s", kViews[static_cast<int>(readerView_)]);
       break;
     }
+    case Screen::Datebook: {
+      static const char* const kViews[] = {"day", "week", "month"};
+      std::snprintf(screen, sizeof(screen), "datebook:%s:%s", kViews[static_cast<int>(dbView_)],
+                    eventDayText(dbDay_).c_str());
+      break;
+    }
+    case Screen::EventNote:
+      std::snprintf(screen, sizeof(screen), "event_note");
+      break;
   }
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
@@ -1174,9 +1217,12 @@ int App::pageCount() const {
       return std::max(1, (book_.count() + listRowsPerPage() - 1) / listRowsPerPage());
     case Screen::MemoView:
     case Screen::TaskNote:
+    case Screen::EventNote:
       return kbOpen_ ? 1 : memoPages();
     case Screen::Tasks:
       return taskPages();
+    case Screen::Datebook:
+      return dbView_ == DateView::Day ? dayPageCount() : 1;
     case Screen::Prefs:
       return prefsPages();
     case Screen::Snapshots: {
@@ -1201,9 +1247,12 @@ int App::currentPage() const {
       return memosPage_;
     case Screen::MemoView:
     case Screen::TaskNote:
+    case Screen::EventNote:
       return kbOpen_ ? 0 : viewPage_;
     case Screen::Tasks:
       return tasksPage_;
+    case Screen::Datebook:
+      return dbView_ == DateView::Day ? std::min(dbPage_, dayPageCount() - 1) : 0;
     case Screen::Prefs:
       return prefsPage_;
     case Screen::Snapshots:
@@ -1277,7 +1326,7 @@ constexpr const char* kNewDetails[2] = {"New", "Details…"};
 }  // namespace
 
 Rect App::memoButton(int i) const {
-  const char* const labels[2] = {"Done", screen_ == Screen::TaskNote ? "Delete…" : "Details…"};
+  const char* const labels[2] = {"Done", screen_ == Screen::TaskNote || screen_ == Screen::EventNote ? "Delete…" : "Details…"};
   return lowerLeftRow(i, kLowerLeftW, labels);
 }
 
@@ -1297,7 +1346,10 @@ Rect App::lowerLeftButtonAt(int i) const {
       return i == 0 ? newButton() : tasksDetailsButton();
     case Screen::MemoView:
     case Screen::TaskNote:
+    case Screen::EventNote:
       return memoButton(i);
+    case Screen::Datebook:
+      return i == 0 ? datebookNewButton() : datebookViewButton(i - 1);
     case Screen::Prefs:
       return i == 0 ? prefsDoneButton() : prefsDefaultButton();
     case Screen::Snapshots:
@@ -1326,6 +1378,10 @@ Rect App::overlayButtonIn(int i) const {
       return i < 2 ? appPrefsButton(i) : Rect{};
     case Overlay::TaskDetails:
       return i < 3 ? taskDetailsButton(i) : Rect{};
+    case Overlay::EventDetails:
+      return i < 3 ? eventDetailsButton(i) : Rect{};
+    case Overlay::EventTime:
+      return i == 0 ? kEventTimeOk : i == 1 ? kEventTimeCancel : Rect{};
     case Overlay::MemoDetails:
       return i < 3 ? memoDetailsButton(i) : Rect{};
     case Overlay::EditCategories:
@@ -1349,7 +1405,9 @@ Rect App::overlayButtonIn(int i) const {
     case Overlay::Alert:
       return i == 0 ? alertDone() : Rect{};
     case Overlay::SetTime:
+      return i == 0 ? kOk : i == 1 ? kCancel : Rect{};
     case Overlay::SetDate:
+      if (dateFor_ == DateFor::GoTo) return i == 0 ? kGoToOk : i == 1 ? kGoToCancel : i == 2 ? kGoToToday : Rect{};
       return i == 0 ? kOk : i == 1 ? kCancel : Rect{};
     case Overlay::CalcTape:
       return i == 0 ? calcTapeOk() : Rect{};
@@ -1377,6 +1435,10 @@ Rect App::overlayRowIn(int i) const {
     case Overlay::TaskDetails:
       return i == 0 ? taskDetailsDue() : i == 1 ? taskDetailsCategory() : i == 2 ? taskDetailsNote()
                                                                          : taskDetailsPriority(i - 3);
+    case Overlay::EventDetails:
+      return i == 0 ? eventDetailsDate() : i == 1 ? eventDetailsTime() : i == 2 ? eventDetailsNote() : Rect{};
+    case Overlay::EventTime:
+      return i >= 0 && i < kEventTimeRows ? kEventTimeRowRects[i] : Rect{};
     case Overlay::EditCategories: {
       const Rect box = editCatsListRect();
       const int rowH = (box.h - 8) / std::max(1, editCatsRows());
@@ -1446,7 +1508,8 @@ int App::scrollBottom() const {
   if (!kbBelow()) return area().h;
   // The list's New button sits where a memo's Done is: its scroll bar ends
   // where the memo's does.
-  return screen_ == Screen::Memos || screen_ == Screen::Tasks ? buttonsTop() + 2 : kbRuleY();
+  return screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Datebook ? buttonsTop() + 2
+                                                                                             : kbRuleY();
 }
 
 int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - layout().listTop()) / layout().rowH()); }
@@ -1561,6 +1624,8 @@ Point App::overlayShift() const {
     case Overlay::SetTime:
     case Overlay::SetDate:
       return dialogShift(kDialog);
+    case Overlay::EventTime:
+      return dialogShift(kEventTimeDialog);
     case Overlay::Alert:
       return dialogShift(alertBox(kAlert, kAlertBelow).r);
     case Overlay::ConfirmDelete:
@@ -1615,6 +1680,13 @@ const char* App::screenTitle() const {
       return "Sync";
     case Screen::Reader:
       return readerTitle();
+    case Screen::Datebook: {
+      static char title[32];
+      std::snprintf(title, sizeof(title), "%s", datebookTitle().c_str());
+      return title;
+    }
+    case Screen::EventNote:
+      return "Note";
   }
   return "";
 }
@@ -1657,6 +1729,12 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Sync:
       count = 1;
       return kSyncMenus;
+    case Screen::Datebook:
+      count = 2;
+      return dbSel_ && events_.indexOf(dbSel_) >= 0 ? kDatebookMenus : kDatebookMenusNoEvent;
+    case Screen::EventNote:
+      count = 2;
+      return kEventNoteMenus;
     case Screen::Reader:
       // The library has no book to go about in.
       count = readerView_ == ReaderView::Library ? 1 : 2;
@@ -1692,6 +1770,7 @@ Refresh App::goHome() {
   }
   overlay_ = Overlay::None;
   dueFor_ = DueFor::None;
+  dateFor_ = DateFor::None;
   screen_ = Screen::Launcher;
   pressedCell_ = -1;
   log("ui: home");
@@ -1727,6 +1806,8 @@ Refresh App::page(int delta) {
   if (screen_ == Screen::Fonts && fontsView_ == FontsView::Glyph) return fontsStep(delta, "key");
   // The Reader's page: the next or previous page, across chapters.
   if (screen_ == Screen::Reader && readerView_ == ReaderView::Page) return readerTurn(delta, "key");
+  // Datebook: a day's pages, then the next or previous day; a week; a month.
+  if (screen_ == Screen::Datebook) return datebookPage(delta, "key");
   const int next = currentPage() + delta;
   if (next < 0 || next >= pageCount()) {
     log("ui: page unchanged at=%d/%d", currentPage() + 1, pageCount());
@@ -1823,6 +1904,8 @@ Refresh App::openApp(AppId id) {
       return openSync();
     case AppId::Reader:
       return openReader("launcher");
+    case AppId::Datebook:
+      return openDatebook("launcher");
     case AppId::Prefs:
       // Where it was left: the panel last open, or the index.
       screen_ = Screen::Prefs;
@@ -1952,6 +2035,10 @@ void App::saveAppState(const char* why) {
     case Screen::Reader:
       saveReaderState(why);
       return;
+    case Screen::Datebook:
+    case Screen::EventNote:
+      saveDatebookState(why);
+      return;
     default:
       return;  // the launcher keeps its page in memory, and its category at every change
   }
@@ -1982,6 +2069,7 @@ Refresh App::closeOverlay(const char* why) {
   }
   overlay_ = Overlay::None;
   dueFor_ = DueFor::None;
+  dateFor_ = DateFor::None;
   const Refresh close = closeRefresh();
   // What waited for the screen: not while going to sleep.
   if (std::strcmp(why, "sleep") == 0) return close;
@@ -2040,6 +2128,12 @@ Refresh App::menuItem(int menu, int item) {
       overlay_ = Overlay::ConfirmDelete;
       log("ui: alert open title=\"Delete Task\"");
     }
+  } else if (std::strcmp(name, "Delete Note…") == 0 && screen_ == Screen::EventNote) {
+    deleting_ = Deleting::EventNote;
+    deleteId_ = evNote_;
+    deleteReturn_ = Overlay::None;
+    overlay_ = Overlay::ConfirmDelete;
+    log("ui: alert open title=\"Delete Note\"");
   } else if (std::strcmp(name, "Delete Note…") == 0) {
     deleting_ = Deleting::Note;
     deleteId_ = noteTask_;
@@ -2048,6 +2142,25 @@ Refresh App::menuItem(int menu, int item) {
     log("ui: alert open title=\"Delete Note\"");
   } else if (std::strcmp(name, "Purge…") == 0) {
     askPurge();
+  } else if (std::strcmp(name, "New Event") == 0) {
+    leaveMemo();
+    screen_ = Screen::Datebook;
+    newEvent("menu");
+  } else if (std::strcmp(name, "Delete Event…") == 0) {
+    commitEventEdit("menu");
+    deleting_ = Deleting::Event;
+    deleteId_ = dbSel_;
+    deleteReturn_ = Overlay::None;
+    if (deleteId_ && events_.indexOf(deleteId_) >= 0) {
+      overlay_ = Overlay::ConfirmDelete;
+      log("ui: alert open title=\"Delete Event\"");
+    }
+  } else if (std::strcmp(name, "Go to Today") == 0) {
+    commitEventEdit("menu");
+    datebookShow(dbView_, today(), "menu");
+  } else if (std::strcmp(name, "Go to Date…") == 0) {
+    commitEventEdit("menu");
+    openDatebookDate(true);
   } else if (std::strcmp(name, "Recent Calculations…") == 0) {
     openCalcTape();
   } else if (std::strcmp(name, "Set Time…") == 0) {
@@ -2575,9 +2688,12 @@ Refresh App::tapScreen(int x, int y) {
       return tapMemos(x, y);
     case Screen::MemoView:
     case Screen::TaskNote:
+    case Screen::EventNote:
       return tapMemoView(x, y);
     case Screen::Tasks:
       return tapTasks(x, y);
+    case Screen::Datebook:
+      return tapDatebook(x, y);
     case Screen::Prefs: {
       if (prefsIndex_) {
         const int e = prefsIndexLayout().entryAt(prefsPage_, x, y);
@@ -2872,6 +2988,10 @@ Refresh App::tapOverlay(int x, int y) {
       return tapAppPrefs(x, y);
     case Overlay::TaskDetails:
       return tapTaskDetails(x, y);
+    case Overlay::EventDetails:
+      return tapEventDetails(x, y);
+    case Overlay::EventTime:
+      return tapEventTime(x, y);
     case Overlay::CalcTape:
       return tapCalcTape(x, y);
     case Overlay::TimerDone:
@@ -2993,6 +3113,7 @@ Refresh App::tapSetDate(int x, int y) {
     editDay_ = std::min(editDay_, daysInMonth(editYear_, editMonth_));
     return Refresh::Fast;
   }
+  if (dateFor_ != DateFor::None) return tapDatebookDate(x, y);
   if (dueFor_ != DueFor::None && (kOk.contains(x, y) || kCancel.contains(x, y))) {
     // Due Date: the task's due date, not the clock.
     const bool ok = kOk.contains(x, y);
@@ -3137,10 +3258,14 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       break;
     case Screen::MemoView:
     case Screen::TaskNote:
+    case Screen::EventNote:
       drawMemoView(s);
       break;
     case Screen::Tasks:
       drawTasks(s);
+      break;
+    case Screen::Datebook:
+      drawDatebook(s);
       break;
     case Screen::Prefs: {
       if (prefsIndex_) {
@@ -3214,12 +3339,14 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     // A panel's name at the right of the title row, where a picker's value
     // sits; the tab keeps "Preferences" (owner's direction, 2026-11-30).
     if (!prefsIndex_) chrome::titleValue(s, prefsPanelName(prefsPanel_), sz, row);
-  } else if (screen_ == Screen::TaskNote) {
-    // The note's task, where Memos has its picker (design page "Tasks",
-    // row 4), cut to fit beside the tab.
+  } else if (screen_ == Screen::TaskNote || screen_ == Screen::EventNote) {
+    // The note's task or event, where Memos has its picker (design page
+    // "Tasks", row 4; "Datebook", row 4), cut to fit beside the tab.
     Task t;
-    if (tasks_.find(noteTask_, t)) {
-      std::string d = t.description;
+    Event e;
+    const bool found = screen_ == Screen::TaskNote ? tasks_.find(noteTask_, t) : events_.find(evNote_, e);
+    if (found) {
+      std::string d = screen_ == Screen::TaskNote ? t.description : e.title;
       const int room = sz.w - tab.right() - 15 - 24;
       if (Surface::textWidth(titleBold, d.c_str()) > room) {
         while (!d.empty() && Surface::textWidth(titleBold, (d + "…").c_str()) > room) d.pop_back();
@@ -3230,7 +3357,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     }
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
-             screen_ != Screen::Reader) {
+             screen_ != Screen::Reader && screen_ != Screen::Datebook) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -3367,7 +3494,8 @@ int App::storeAppRows(Storage::AppRecords* apps) const {
   if (n > 0) return n;
   apps[0] = {"Memos", book_.total()};
   apps[1] = {"Tasks", tasks_.count()};
-  return 2;
+  apps[2] = {"Events", events_.count()};
+  return 3;
 }
 
 // Preferences > Storage. Rows that do not apply are left out: with no card
@@ -3559,6 +3687,12 @@ void App::drawOverlay(Surface& s) const {
     case Overlay::TaskDetails:
       drawTaskDetails(s);
       return;
+    case Overlay::EventDetails:
+      drawEventDetails(s);
+      return;
+    case Overlay::EventTime:
+      drawEventTime(s);
+      return;
     case Overlay::CalcTape:
       drawCalcTape(s);
       return;
@@ -3582,7 +3716,11 @@ void App::drawOverlay(Surface& s) const {
       drawAlert(s);
       return;
     case Overlay::ConfirmDelete:
-      if (deleting_ == Deleting::Task) {
+      if (deleting_ == Deleting::Event) {
+        drawConfirm(s, "Delete Event", "Delete this event? It cannot be undone.", "Delete");
+      } else if (deleting_ == Deleting::EventNote) {
+        drawConfirm(s, "Delete Note", "Delete this note? The event stays. It cannot be undone.", "Delete");
+      } else if (deleting_ == Deleting::Task) {
         drawConfirm(s, "Delete Task", "Delete this task? It cannot be undone.", "Delete");
       } else if (deleting_ == Deleting::Note) {
         drawConfirm(s, "Delete Note", "Delete this note? The task stays. It cannot be undone.", "Delete");
@@ -3627,6 +3765,9 @@ int App::screenAppPrefs() const {
     case Screen::Tasks:
     case Screen::TaskNote:
       return tasksPrefs_;
+    case Screen::Datebook:
+    case Screen::EventNote:
+      return datebookPrefs_;
     case Screen::Reader:
       return readerPrefs_;
     default:
@@ -3799,7 +3940,11 @@ void App::drawSetTime(Surface& s) const {
 }
 
 void App::drawSetDate(Surface& s) const {
-  chrome::dialogFrame(s, kDialog, dueFor_ != DueFor::None ? "Due Date" : "Set Date");
+  chrome::dialogFrame(s, kDialog,
+                      dateFor_ == DateFor::GoTo    ? "Go to Date"
+                      : dateFor_ == DateFor::Event ? "Event Date"
+                      : dueFor_ != DueFor::None    ? "Due Date"
+                                                   : "Set Date");
   char v[3][8];
   std::snprintf(v[0], sizeof(v[0]), "%d", editDay_);
   std::snprintf(v[1], sizeof(v[1]), "%s", monthAbbrev(editMonth_));
@@ -3809,6 +3954,13 @@ void App::drawSetDate(Surface& s) const {
     valueBox(s, r, fonts::kDigitsMedium, r.y + (r.h - fonts::kDigitsMedium.lineHeight) / 2, v[f], editField_ == f);
   }
   spinners(s);
+  if (dateFor_ == DateFor::GoTo) {
+    // Go to Date: Today goes straight there (design page "Datebook", row 3c).
+    chrome::commandButton(s, kGoToOk, "OK", true);
+    chrome::commandButton(s, kGoToCancel, "Cancel", false);
+    chrome::commandButton(s, kGoToToday, "Today", false);
+    return;
+  }
   chrome::commandButton(s, kOk, "OK", true);
   chrome::commandButton(s, kCancel, "Cancel", false);
 }
@@ -3957,6 +4109,21 @@ Refresh App::newMemo() {
 }
 
 App::Commit App::commitDraft() {
+  if (screen_ == Screen::EventNote) {
+    // The note: saved into its event. Emptied, the note is removed and the
+    // event stays.
+    Event e;
+    if (!events_.find(evNote_, e)) return Commit::Discarded;
+    if (e.note == draft_) return draft_.empty() ? Commit::Discarded : Commit::Unchanged;
+    e.note = draft_;
+    bool stored = true;
+    events_.save(e, stored);
+    draftChanged_ = false;
+    log("ui: event note saved id=%08lx bytes=%u ok=%d", static_cast<unsigned long>(e.id),
+        static_cast<unsigned>(draft_.size()), stored ? 1 : 0);
+    if (!stored && eventsStoreOk_) return Commit::NotSaved;
+    return draft_.empty() ? Commit::Discarded : Commit::Saved;
+  }
   if (screen_ == Screen::TaskNote) {
     // The note: saved into its task. Emptied, the note is removed and the
     // task stays.
@@ -3995,6 +4162,14 @@ App::Commit App::commitDraft() {
 
 // Details… in a memo; Delete… in a note, which deletes the note only.
 Refresh App::memoSecondButton() {
+  if (screen_ == Screen::EventNote) {
+    deleting_ = Deleting::EventNote;
+    deleteId_ = evNote_;
+    deleteReturn_ = Overlay::None;
+    overlay_ = Overlay::ConfirmDelete;
+    log("ui: alert open title=\"Delete Note\"");
+    return Refresh::Fast;
+  }
   if (screen_ != Screen::TaskNote) return openMemoDetails();
   deleting_ = Deleting::Note;
   deleteId_ = noteTask_;
@@ -4007,6 +4182,7 @@ Refresh App::memoSecondButton() {
 // Done closes the keyboard too: the list takes the full height.
 Refresh App::closeMemo() {
   if (screen_ == Screen::TaskNote) return closeTaskNote();
+  if (screen_ == Screen::EventNote) return closeEventNote();
   if (kbOpen_) log("ui: keyboard close why=done");
   setKeyboardOpen(false);
   const Commit c = commitDraft();
@@ -4024,6 +4200,7 @@ Refresh App::closeMemo() {
 // a memo is; a task's description typed in place is saved too.
 void App::leaveMemo() {
   if (screen_ == Screen::Tasks) commitTaskEdit("leave");
+  if (screen_ == Screen::Datebook) commitEventEdit("leave");
   if (!inEditor()) return;
   commitDraft();
 }
@@ -4170,6 +4347,14 @@ Refresh App::closeKeyboard(const char* why) {
     if (!ok) return openAlert("Task", "Not saved", "The task store is full or not available.");
     return Refresh::Fast;
   }
+  // Datebook: the title typed in place is saved, and the day takes its
+  // full height back.
+  if (screen_ == Screen::Datebook) {
+    const bool ok = commitEventEdit(std::strcmp(why, "sleep") == 0 ? "sleep" : "keyboard");
+    dbPage_ = std::min(dbPage_, dayPageCount() - 1);
+    if (!ok) return openAlert("Event", "Not saved", "The event store is full or not available.");
+    return Refresh::Fast;
+  }
   // Anywhere but a memo or a note, the screen just takes its full height
   // back.
   if (!inEditor()) return Refresh::Fast;
@@ -4179,6 +4364,9 @@ Refresh App::closeKeyboard(const char* why) {
     if (screen_ == Screen::TaskNote) {
       screen_ = Screen::Tasks;
       tasksPage_ = std::min(tasksPage_, taskPages() - 1);
+    } else if (screen_ == Screen::EventNote) {
+      screen_ = Screen::Datebook;
+      dbPage_ = std::min(dbPage_, dayPageCount() - 1);
     } else {
       screen_ = Screen::Memos;
       memosPage_ = std::min(memosPage_, pageCount() - 1);
@@ -4190,8 +4378,9 @@ Refresh App::closeKeyboard(const char* why) {
   viewPage_ = line < readRows() ? 0 : (line - readRows() + readStep()) / readStep();
   viewPage_ = std::min(viewPage_, memoPages() - 1);
   if (c == Commit::NotSaved)
-    return screen_ == Screen::TaskNote ? openAlert("Note", "Not saved", "The task store is full or not available.")
-                                       : openAlert("Memo", "Not saved", "The memo store is full or not available.");
+    return screen_ == Screen::TaskNote    ? openAlert("Note", "Not saved", "The task store is full or not available.")
+           : screen_ == Screen::EventNote ? openAlert("Note", "Not saved", "The event store is full or not available.")
+                                          : openAlert("Memo", "Not saved", "The memo store is full or not available.");
   return Refresh::Fast;
 }
 
@@ -4267,6 +4456,7 @@ Refresh App::keyOnScreen(const keyboard::Key& k) {
   const bool types = k.kind == KeyKind::Char || k.kind == KeyKind::Space || k.kind == KeyKind::Return ||
                      k.kind == KeyKind::Tab;
   if (screen_ == Screen::Tasks) return taskKey(k);
+  if (screen_ == Screen::Datebook) return eventKey(k);
   if (screen_ == Screen::Calc) return calcKeyboard(k);
   if (screen_ == Screen::Fonts) return fontsKey(k);
   if (screen_ == Screen::Memos) {
@@ -4426,6 +4616,33 @@ Refresh App::tapConfirmRestart(int x, int y) {
 
 Refresh App::confirmDelete() {
   deleteReturn_ = Overlay::None;
+  if (deleting_ == Deleting::Event) {
+    const bool ok = events_.remove(deleteId_);
+    log("ui: event deleted id=%08lx stored=%d count=%d", static_cast<unsigned long>(deleteId_), ok ? 1 : 0,
+        events_.count());
+    if (dbSel_ == deleteId_) dbSel_ = 0;
+    if (screen_ == Screen::EventNote) {
+      setKeyboardOpen(false);
+      screen_ = Screen::Datebook;
+    }
+    dbPage_ = std::min(dbPage_, dayPageCount() - 1);
+    return closeOverlay("delete");
+  }
+  if (deleting_ == Deleting::EventNote) {
+    Event e;
+    if (events_.find(deleteId_, e)) {
+      e.note.clear();
+      bool stored = true;
+      events_.save(e, stored);
+      log("ui: event note deleted id=%08lx stored=%d", static_cast<unsigned long>(e.id), stored ? 1 : 0);
+    }
+    draft_.clear();
+    draftChanged_ = false;
+    setKeyboardOpen(false);
+    screen_ = Screen::Datebook;
+    dbPage_ = std::min(dbPage_, dayPageCount() - 1);
+    return closeOverlay("delete");
+  }
   if (deleting_ == Deleting::Task) {
     const bool ok = tasks_.remove(deleteId_);
     log("ui: task deleted id=%08lx stored=%d count=%d", static_cast<unsigned long>(deleteId_), ok ? 1 : 0, tasks_.count());
@@ -4508,7 +4725,7 @@ void App::drawMemoView(Surface& s) const {
       chrome::scrollBarSpan(s, static_cast<float>(editTop_) / total, static_cast<float>(editRows()) / total,
                             buttonsTop() + 2, area().w, titleRow().h);
     chrome::commandButton(s, memoButton(0), "Done", true, layout());
-    chrome::commandButton(s, memoButton(1), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false, layout());
+    chrome::commandButton(s, memoButton(1), screen_ == Screen::TaskNote || screen_ == Screen::EventNote ? "Delete…" : "Details…", false, layout());
     if (kbBelow()) drawKeyboard(s);
     return;
   }
@@ -4629,7 +4846,10 @@ ResumeState App::resumeState(uint32_t nowMs) const {
   r.prefsPanel = static_cast<uint8_t>(prefsPanel_);
   r.prefsIndex = screen_ == Screen::Prefs && prefsIndex_;
   r.placeholder = 0;  // retired: was the placeholder app's number (resume.h)
-  r.memoId = screen_ == Screen::MemoView ? draftId_ : screen_ == Screen::TaskNote ? noteTask_ : 0;
+  r.memoId = screen_ == Screen::MemoView    ? draftId_
+             : screen_ == Screen::TaskNote  ? noteTask_
+             : screen_ == Screen::EventNote ? evNote_
+                                            : 0;
   r.memoPage = static_cast<uint16_t>(viewPage_);
   r.clockMs = clockMs(nowMs);
   return r;
@@ -4714,6 +4934,11 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       // The book and place kept as it went to sleep (as-reader), once the
       // card is ready.
       openReader("restore");
+      break;
+    case Screen::Datebook:
+    case Screen::EventNote:
+      // The view and day kept as it went to sleep (as-datebook).
+      openDatebook("restore");
       break;
   }
   closesSinceFull_ = 0;

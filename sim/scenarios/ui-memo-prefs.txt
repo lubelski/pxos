@@ -7,7 +7,7 @@
 # band: 40 px at Compact's line, 56 at Classic's).
 0:WAIT:^ui: app prefs load app=memos key=ap-memos bytes=0 result=none
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 200:TAP:48,760
 0:WAIT:^ui: shown screen=memos .*overlay=menu .*n=4 

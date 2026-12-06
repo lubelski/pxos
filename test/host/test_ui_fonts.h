@@ -6,7 +6,7 @@
 namespace {
 
 // Fonts is the launcher's third icon on All.
-constexpr Point kFontsIcon = {kCell(2), kRow(0)};
+constexpr Point kFontsIcon = {kCell(3), kRow(0)};
 constexpr int kFontsPickerTop = 68, kFontsSpecimenTop = 120;
 
 // Upright with the keyboard closed. The buttons' row is at y 648, 56 px
@@ -285,13 +285,13 @@ void test_fonts_app() {
   // Turned: the grid six columns wider, the glyph with its facts beside it.
   {
     Rig t(heldAs(Orientation::RightEdgeUp));
-    tapSeen(t, 2 * 115 + 57, 56 + 60);
+    tapSeen(t, 3 * 115 + 57, 56 + 60);
     t.after();
     CHECK(t.at("screen=fonts:characters page=1/3 overlay=none held=right_edge_up"));
     renderBoth(t.app, t.t, "turned-fonts-characters");
     t.key(Key::BottomButton);
     t.app.setAppPrefs(r.app.appPrefs());
-    tapSeen(t, 2 * 115 + 57, 56 + 60);
+    tapSeen(t, 3 * 115 + 57, 56 + 60);
     t.after();
     CHECK(t.at("screen=fonts:glyph page=1/1 overlay=none held=right_edge_up"));
     renderBoth(t.app, t.t, "turned-fonts-glyph");
@@ -458,7 +458,7 @@ void test_fonts_drafts() {
   {
     Rig t(heldAs(Orientation::RightEdgeUp));
     t.app.setAppPrefs(onCard);
-    tapSeen(t, 2 * 115 + 57, 56 + 60);
+    tapSeen(t, 3 * 115 + 57, 56 + 60);
     t.after();
     CHECK(t.at("screen=fonts:card page=1/2 overlay=none held=right_edge_up"));
     renderBoth(t.app, t.t, "turned-fonts-test-card");

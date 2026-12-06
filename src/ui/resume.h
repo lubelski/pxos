@@ -13,9 +13,10 @@ struct ResumeState {
   // Preferences, 4 retired (a placeholder app until 2026-12-01, restored
   // as the launcher), 5 Restore's list (restored as
   // Preferences > Storage), 6 Tasks' list, 7 a task's note, 8 Calc, 9
-  // Clock, 10 Timer, 11 Fonts, 12 Sync, 13 the Reader. Tasks, Calc, Fonts
-  // and the Reader reopen from their own state (as-tasks, as-calc,
-  // as-fonts, as-reader), saved as they went to sleep.
+  // Clock, 10 Timer, 11 Fonts, 12 Sync, 13 the Reader, 14 Datebook, 15 an
+  // event's note. Tasks, Calc, Fonts, the Reader and Datebook reopen from
+  // their own state (as-tasks, as-calc, as-fonts, as-reader, as-datebook),
+  // saved as they went to sleep.
   uint8_t screen = 0;
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;
@@ -26,7 +27,7 @@ struct ResumeState {
   // Retired with the placeholder apps (2026-12-01): written 0, read and
   // ignored. A record from before holds the placeholder's AppId, 0 to 22.
   uint8_t placeholder = 0;
-  uint32_t memoId = 0;      // the memo on screen, or the note's task; 0 for none
+  uint32_t memoId = 0;      // the memo on screen, or the note's task or event; 0 for none
   uint16_t memoPage = 0;    // the memo's page when reading
   // The organizer's clock when it went to sleep, in ms since 2000-01-01:
   // to the ms, so that the parts of a second do not add up over many sleeps.

@@ -298,8 +298,8 @@ store::Collection memos("memos", &storeFiles, storeEnv());
 // Tasks (ui/tasks.h): the same store, its own file, /store/tasks.db.
 store::Collection tasks("tasks", &storeFiles, storeEnv());
 // Datebook's events (ui/datebook.h): /store/events.db, created at the first
-// save. No screen shows them yet; the store, its card copy, snapshots,
-// Import and Restore keep them as they keep the others.
+// save. The App loads them and Datebook shows them; the store, its card
+// copy, snapshots, Import and Restore keep them as they keep the others.
 store::Collection events("events", &storeFiles, storeEnv());
 // Memos' and Tasks' categories (store/categories.h): /store/categories.db,
 // one record per app. Its ids come from the collection's own sequence, not
@@ -2295,7 +2295,7 @@ void setup() {
   bool loaded;
   const ui::Settings settings = loadSettings(loaded);
   static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos, &tasks,
-                        &categories);
+                        &categories, &events);
   app = &theApp;
   app->setAppPrefs(loadAppPrefs());
   if (app->settings().developerMode) serial_log::print("ui: developer_mode on why=boot\n");
@@ -2311,8 +2311,6 @@ void setup() {
   cardCopy.setStoreId(storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0);
   cardCopy.add(&memos, "Memos");
   cardCopy.add(&tasks, "Tasks");
-  // Events are loaded here, not by the App, until Datebook has a screen.
-  events.load();
   cardCopy.add(&events, "Events");
   cardCopy.booted();
   backups.add(&memos, ui::memoRules());

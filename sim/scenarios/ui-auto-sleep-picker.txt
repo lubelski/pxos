@@ -3,7 +3,7 @@
 # eleven idle minutes pass with no sleep. Run with --wait-timeout-ms 200000
 # and --max-ms 1200000. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none 
 # The index: General.

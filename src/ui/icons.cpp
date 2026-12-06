@@ -59,6 +59,8 @@ const char* appName(AppId id) {
       return "Sync";
     case AppId::Reader:
       return "Reader";
+    case AppId::Datebook:
+      return "Datebook";
   }
   return "";
 }
@@ -85,6 +87,8 @@ const char* appKey(AppId id) {
       return "sync";
     case AppId::Reader:
       return "reader";
+    case AppId::Datebook:
+      return "datebook";
   }
   return "";
 }
@@ -141,6 +145,15 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       p.path({37.5f, 48, 50.5f, 48});
       p.path({63.5f, 37, 76.5f, 37});
       p.path({63.5f, 48, 76.5f, 48});
+      break;
+    case AppId::Datebook:
+      // A page of a desk calendar: its two rings at the top, the band under
+      // them, and one day marked, in the icons' 4 px strokes.
+      p.rr(32.25f, 25.25f, 49.5f, 46.5f, 6.19f);
+      p.path({32.25f, 37.5f, 81.75f, 37.5f});
+      p.path({45, 19, 45, 31});
+      p.path({69, 19, 69, 31});
+      p.frr(60.5f, 50, 11, 11, 1.03f);
       break;
   }
 }

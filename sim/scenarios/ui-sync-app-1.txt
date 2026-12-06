@@ -9,7 +9,7 @@
 0:WAIT:^ui: wifi network set=1
 200:SERIAL:wifi password secret
 0:WAIT:^ui: wifi password set=1
-200:TAP:285,247
+200:TAP:399,247
 0:WAIT:^ui: sync app open
 0:WAIT:^ui: shown screen=sync:
 0:SHOT:sync-never.png
