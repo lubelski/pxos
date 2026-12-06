@@ -56,6 +56,8 @@ constexpr int kTextGap = 12;
 constexpr int kBottomBand = chrome::kBarW;
 // Between the book's title and the page's place in the title row.
 constexpr int kTitleCountGap = 24;
+// Full screen, the longest line: the upright page's, inside its margins.
+constexpr int kMaxLineW = kScreenW - 2 * kMargin;
 // The library's dividers end here, 36 px in from the area's right, clear
 // of the scroll bar, as Tasks' headings' rules do.
 constexpr int kListRightInset = 36;
@@ -356,8 +358,11 @@ Rect App::readerTextRect() const {
   if (fullScreen()) {
     // The whole screen inside the border, the margin on every side. The
     // bars, shown, cover its top and bottom; it does not move for them.
+    // Turned, the line is held to the upright page's width, 448 px, and
+    // centered: 768 px is a long line to read.
     const Rect f = fullScreenRect();
-    return {f.x + kMargin, f.y + kMargin, f.w - 2 * kMargin, std::max(l.line, f.h - 2 * kMargin)};
+    const int w = std::min(f.w - 2 * kMargin, kMaxLineW);
+    return {f.x + (f.w - w) / 2, f.y + kMargin, w, std::max(l.line, f.h - 2 * kMargin)};
   }
   const int top = l.titleH() + l.px(kTextGap);
   const int bottom = contentBottom() - l.px(kTextGap);
