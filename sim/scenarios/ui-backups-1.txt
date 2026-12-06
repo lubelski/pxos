@@ -21,7 +21,7 @@
 700:TAP:277,476
 0:WAIT:^ui: storage eject
 0:WAIT:^ui: sd off was_mounted=1
-0:WAIT:^ui: card eject waiting=0 flushed=2
+0:WAIT:^ui: card eject waiting=0 flushed=3
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
 0:SHOT:storage-ejected.png
 # Use card: checked again, a catch-up, and its snapshots looked at.

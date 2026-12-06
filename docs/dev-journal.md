@@ -4396,3 +4396,35 @@ at 12 px on the bar's edge, the open keyboard icon's tip loses 3 px.
 **Checked:** the host tests in all four fonts, the simulator's cases, the
 firmware build, and renders against main (with every edge Off and with
 8 px on every edge, only the Display panel changes). Not on the device.
+
+## 2026-12-05: Datebook's event record
+
+Datebook's screens are being designed; the event as a record went first
+([datebook.md](datebook.md)): the collection `events`, its card file,
+snapshots, Import and Restore, and which events touch a day. No screen
+and no launcher entry.
+
+**Decision: `start:` and `end:` only, each a day or a day and a time.**
+All day is the start's form, not a field of its own, so a file cannot say
+two things at once. An all-day end is its last day, inclusive, as a person
+reads "the 28th to the 30th". Times are `YYYY-MM-DD HH:MM` with a space;
+`T` reads too.
+
+**Decision: times are the wall clock, with no zone,** as the clock chip
+and the store's `created:` lines are.
+
+**Decision: a start that does not read keeps the event, undated, with its
+lines as typed,** rather than dropping the line (Tasks' way with a bad
+due date) or skipping the file (which would need a hook in Import). An
+end that does not read is the start's.
+
+**Decision: a file with no header may begin with field lines,** a start
+among them, then a blank line; otherwise an event could not be typed on a
+computer, since Import reads a header-less file as all body.
+
+**Decision: the App does not hold the events yet;** `main.cpp` loads the
+collection and hands it to the card copy, the backups and compaction.
+
+**Checked:** `test_datebook`, the other host tests, the simulator's cases
+(two counts moved: a sixth file in each snapshot, `flushed=3` on Eject),
+and the firmware build. Not on the device.

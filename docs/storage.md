@@ -1,7 +1,7 @@
 # The record store and its card copy
 
-Every app keeps its items as records in one store: Memos and Tasks now,
-contacts and events later. Internal flash holds the one authoritative copy,
+Every app keeps its items as records in one store: Memos, Tasks and
+Datebook's events now, contacts later. Internal flash holds the one authoritative copy,
 one file per app. The microSD card holds a plain-text copy of every record,
 one file each, that any computer can read, and snapshots of the whole
 store, which a computer can read too. The card is read back into the store
@@ -27,6 +27,7 @@ person has seen what they will do and said yes.
 | Memos on it | `src/ui/memos.h` | `MemoBook`, and moving the old memo files in. |
 | Categories | `src/store/categories.h` | Memos', Tasks' and the launcher's categories, and which launcher category each app is in, kept in `/store/categories.db`; the card form that names a record's category on the card; categories.txt. |
 | Tasks on it | `src/ui/tasks.h` | `TaskBook`: a task's fields and body, and what Import and Restore make of a task's file (`normaliseTask`, [tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)). |
+| Events on it | `src/ui/datebook.h` | `EventBook`: an event's fields and body, what Import and Restore make of an event's file (`normaliseEvent`), and which events touch a day ([datebook.md](datebook.md)). |
 | Preferences > Storage | `src/ui/app.cpp` (`drawStorage`, `drawSnapshots`, `followOp`), `src/ui/storage.h` | Each app's records, the card copy's state, the newest snapshot; Import, Restore, Eject and Use card. |
 | The settings file | `src/ui/settings.h` (`settingsText`, `applySettingsText`), `src/ui/app_prefs.h` (`appPrefsText`, `applyAppPrefsText`), `App::settingsFileText()` | The device's settings, then each app's own preferences. |
 | Tests | `test/host/test_store.cpp`, `test_backups.cpp`, `test_store_memory.cpp`, `test_ui.cpp`, `sim/scenarios/ui-card-copy-*.txt`, `ui-backups-*.txt`, `ui-migrate.txt`, `ui-bench.txt` | |
@@ -46,7 +47,7 @@ A record is what an app gives the store, plus what the store keeps about it:
 | hash | A 64-bit FNV-1a hash of the app's fields and the body, exactly as the card file holds them after its store lines. |
 | created, modified | From the clock chip, seconds since 2000-01-01 in its local time. None when the chip says its time is not good. |
 | title | What lists show. For a memo, its first line. |
-| fields | The app's own `key: value` lines, in its order. Keys are 1 to 32 of `a-z`, `0-9` and `-`; values are one line. Fields the store does not know about are kept as they are. Memos has `category-number`; Tasks has `priority`, `due`, `done`, `done-on` and `category-number` ([tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)). On the card a category is its name ([Categories](#categories)). |
+| fields | The app's own `key: value` lines, in its order. Keys are 1 to 32 of `a-z`, `0-9` and `-`; values are one line. Fields the store does not know about are kept as they are. Memos has `category-number`; Tasks has `priority`, `due`, `done`, `done-on` and `category-number` ([tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)); an event has `start` and `end` ([datebook.md](datebook.md#an-event)). On the card a category is its name ([Categories](#categories)). |
 | body | The text. |
 
 The store does not know what a memo is. Lists keep the order records were
@@ -65,7 +66,8 @@ does not come from the chip yet.
 Each collection is the file `/store/<app>.db` in the data partition
 (`/store/memos.db` for Memos, `/store/tasks.db` for Tasks, new in the
 build that added Tasks: created at its first save, and nothing else in the
-partition changes; `/store/categories.db` for the categories, new in the
+partition changes; `/store/events.db` for Datebook's events, new in the
+build that added them, the same way; `/store/categories.db` for the categories, new in the
 build that added them, written at its first boot). Boot reads one file per app. That is the
 reason for the design: on this device's littlefs, opening many small files
 is what is slow. The storage probe measured 0.8 s to scan 100 files, 15 s
@@ -321,6 +323,7 @@ of its own on the card:
 /pxos/backups/0007-2026-11-30/
     memos.txt      every memo
     tasks.txt      every task
+    events.txt     every event
     settings.txt   Preferences
     categories.txt every app's categories
     snapshot.txt   written last
@@ -423,6 +426,7 @@ store: 3f9a0c12
 state: 5d02a7c3e1f04b96
 memos: 9 records
 tasks: 12 records
+events: 3 records
 settings: yes
 categories: yes
 ```
@@ -588,12 +592,15 @@ launcher's as they are.
 ## Import changes from card
 
 Preferences > Storage, Import…. For edits made on a computer: a person
-takes the card out, changes files in `/pxos/memos/` or
-`/pxos/tasks/`, or adds new ones, and puts it back. Each app's
-folder is read the same way; below, a memo stands for either. A task's
-file is then put in Tasks' own form (its fields' bad values the defaults;
-a file with no header a description on its first line and a note in the
-rest, [tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)).
+takes the card out, changes files in `/pxos/memos/`,
+`/pxos/tasks/` or `/pxos/events/`, or adds new ones, and puts it back.
+Each app's folder is read the same way; below, a memo stands for any. A
+task's file is then put in Tasks' own form (its fields' bad values the
+defaults; a file with no header a description on its first line and a
+note in the rest, [tasks.md](tasks.md#on-the-card-a-task-as-a-plain-text-file)),
+and an event's in Datebook's (an end settled against its start; a start
+that does not read leaves it undated, its lines kept;
+[datebook.md](datebook.md#what-import-and-restore-make-of-a-file)).
 
 1. **It reads every file in the app's folder.** A file is looked at when
    its name ends in `.txt`, in any case. Files whose names start with `.`
@@ -661,8 +668,9 @@ Preferences > Storage, Restore….
    snapshot holds it. A memo deleted since comes back with its id and its
    place in the list. Memos not in the snapshot are removed; the snapshot
    just taken holds them. All in one write, per app. Tasks the same way,
-   from `tasks.txt`; a snapshot from before Tasks has none, and leaves
-   the tasks as they are.
+   from `tasks.txt`, and events from `events.txt`; a snapshot from
+   before Tasks (or Datebook) has none, and leaves the tasks (or events)
+   as they are.
 6. **The settings,** only with the checkbox ticked: each line of the
    snapshot's settings.txt is applied, and saved as any change to
    Preferences is, each app's preferences included (saved under their
@@ -765,7 +773,8 @@ rows, then Test card and Eject (or Use card). The store's page:
 
 - **Memos** and **Tasks:** how many records each holds ("9 records"). One
   row per app that keeps records; Tasks' row moved the buttons under it
-  52 px down.
+  52 px down. Events have no row yet (the page shows two apps,
+  `kStoreAppRows`); their copies count in Card copy's.
 - **Card copy:** "Up to date", or how many records' files are waiting ("2
   waiting"): saved in flash and not yet on the card, or deleted with their
   file still there. "Other device's card" for a card of another store's.
@@ -825,7 +834,7 @@ dates are made up.
 | `ui: restore list snapshots=3` | Restore's list read. |
 | `ui: restore number=5 app=memos changed=1 added=1 removed=1 unchanged=6 refused=0 stored=1 snapshot=8` | A restore applied. `added`: memos brought back. |
 | `ui: import failed=not_ready`, `ui: restore failed=read` | The end of one that changed nothing. |
-| `ui: card eject waiting=2 flushed=2`, `ui: card use` | Eject and Use card. `flushed`: the apps whose files were written to flash (Memos and Tasks). |
+| `ui: card eject waiting=2 flushed=2`, `ui: card use` | Eject and Use card. `flushed`: the apps whose files were written to flash (Memos, Tasks and Events). |
 | `ui: heap when=boot free=... min_free=... largest=... psram_free=... stack_min_free=... task=...` | Boot, the bench's steps (below), Wi-Fi's probe and the Reader ([reader.md](reader.md#limits-and-memory)). `largest` is internal RAM's largest free block; `stack_min_free` the least stack the calling task has had free since it started, in bytes. Device only. |
 | `ui: bench heap start_free=... low_free=... most_used=...` | The end of a bench: free internal RAM at its start, the lowest during it, and the difference. Device only. |
 | `ui: bench refused reason=busy` | A bench typed while one runs (its card part included). |

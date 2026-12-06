@@ -693,7 +693,8 @@ runin rename x4sim ui-card-folder-move --flash-dir "$OUT/rename/flash" --card-di
 no_file rename/sd/x4-pro-organizer
 files_in rename/sd/pxos/memos 9
 check_card rename/sd
-files_in rename/sd/pxos/backups 10
+# Two snapshots of memos, tasks, events, settings and categories, and each one's manifest.
+files_in rename/sd/pxos/backups 12
 has_file rename/sd/pxos/store.txt 'x4-pro-organizer store'
 has_file rename/sd/pxos/backups/0001-2026-11-29/memos.txt 'x4-pro-organizer snapshot: memos, 9 records'
 # categories.txt is written again, with the new first line.

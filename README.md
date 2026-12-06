@@ -30,7 +30,8 @@ and both kept in the record store every app will use: one file per app in the
 device's flash, and a plain-text copy of every record on the microSD card
 that any computer can read, with snapshots of the store on the card,
 Import of edits made on a computer, and Restore
-([docs/storage.md](docs/storage.md)). Preferences > Storage takes a first,
+([docs/storage.md](docs/storage.md)). Datebook's events are kept there
+too, ahead of Datebook's screens ([docs/datebook.md](docs/datebook.md)). Preferences > Storage takes a first,
 careful look at the microSD card: the boot check only reads, Test card
 writes one file in the project's own folder and deletes it, and nothing
 formats the card
@@ -249,6 +250,18 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `python3 tools/fonts/diagonal_audit.py [FONT]` scores how evenly each
   straight diagonal steps (`--tsv`, `--dump classic /`). Both read grids
   through `tools/fonts/grid_font.py`.
+- A record type is a collection in `src/main.cpp` (its file
+  `/store/<name>.db`), added to `cardCopy`, `backups` (with its
+  `store::AppRules`: label, words, body limit, title, `normalise`),
+  `quietCompaction` and the two `flush()` lists (restart, sleep); the
+  store, the card copy, snapshots, Import and Restore then need nothing
+  else. Datebook's events are done this way with no App part yet
+  (`src/ui/datebook.h`, [docs/datebook.md](docs/datebook.md)), tested by
+  `test_datebook` over memory files and the model card, without the UI.
+  Each collection adds a file to every snapshot (`files_in rename/sd/pxos/backups`
+  in `sim_test.sh`) and one to `ui: card eject ... flushed=N`
+  (`ui-backups-1`); Preferences > Storage shows only the first
+  `kStoreAppRows` apps' counts.
 - The card's folder is `storage::kCardFolder` (`/pxos`). The folder
   builds before the rename used, `/x4-pro-organizer`, is renamed at the
   card check; files those builds wrote begin `x4-pro-organizer ` and are
