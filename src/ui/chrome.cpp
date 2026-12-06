@@ -222,6 +222,14 @@ void dottedRule(Surface& s, int x, int y, int w) {
   }
 }
 
+void divider(Surface& s, const Rect& r) {
+  if (s.gray()) {
+    s.fill(r, kLight);
+  } else {
+    s.checker(r, kBlack, kWhite);
+  }
+}
+
 namespace {
 
 // How far a chamfer cuts into row `j` of a corner, counted from the edge
