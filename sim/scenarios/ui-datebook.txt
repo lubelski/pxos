@@ -50,12 +50,29 @@
 0:WAIT:^ui: dialog ok name=event_details id=[0-9a-f]{8} changed=1
 0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=details title="Gym"
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none
-# Week, then Month. Down to December, and the 7th opened from the grid.
-700:TAP:292,676
+# Week: the grid of bars. Gym's bar on Sunday tapped shows its title over
+# the headings, and a second tap opens its day. Previous and next, at the
+# title row's right, move a week. Then Month, Down to December, and the
+# 7th opened from the grid.
+700:TAP:218,676
 0:WAIT:^ui: datebook show view=week day=2026-11-29 why=button
 0:WAIT:^ui: shown screen=datebook:week:2026-11-29 page=1/1 overlay=none
 0:SHOT:datebook-week.png
-700:TAP:397,676
+700:TAP:436,262
+0:WAIT:^ui: datebook week shows id=[0-9a-f]{8} day=2026-11-29
+0:WAIT:^ui: shown screen=datebook:week:2026-11-29 page=1/1 overlay=none
+0:SHOT:datebook-week-shown.png
+700:TAP:436,262
+0:WAIT:^ui: datebook show view=day day=2026-11-29 why=week_bar
+0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none
+700:TAP:218,676
+0:WAIT:^ui: shown screen=datebook:week:2026-11-29 page=1/1 overlay=none
+700:TAP:458,26
+0:WAIT:^ui: datebook page view=week day=2026-12-06 page=1/1 from=arrow
+700:TAP:414,26
+0:WAIT:^ui: datebook page view=week day=2026-11-29 page=1/1 from=arrow
+0:WAIT:^ui: shown screen=datebook:week:2026-11-29 page=1/1 overlay=none
+700:TAP:272,676
 0:WAIT:^ui: shown screen=datebook:month:2026-11-29 page=1/1 overlay=none
 0:SHOT:datebook-month.png
 700:TAP:432,760

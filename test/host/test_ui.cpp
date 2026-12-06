@@ -7964,6 +7964,8 @@ int main(int argc, char** argv) {
   test_datebook_go_to_and_prefs();
   test_datebook_turned_and_state();
   test_datebook_backup_without_opening();
+  test_datebook_week_busy();
+  test_datebook_pictures_and_title_rows();
   test_categories_memos_picker();
   test_categories_edit();
   test_categories_memo_own();
