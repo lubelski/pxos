@@ -20,6 +20,9 @@ public enum ListenerEvent: Equatable, Sendable {
     /// A pairing ended: "paired", or "code", "cancelled", "timeout", "device_closed", "stopped",
     /// "error".
     case pairEnded(paired: Bool, reason: String)
+    /// Step 6: the device's backup of itself kept (`saved`), or the newest kept holds it
+    /// already.
+    case backup(saved: Bool, bytes: Int)
     case done(received: Int, writes: Int, applied: Int, conflicts: Int, cut: Bool)
     case failed(reason: String)
 
@@ -40,6 +43,7 @@ public enum ListenerEvent: Equatable, Sendable {
         case "results": self = .results(applied: int("applied"), refused: int("refused"))
         case "saved": self = .saved
         case "acknowledged": self = .acknowledged
+        case "backup": self = .backup(saved: o["saved"] as? Bool ?? false, bytes: int("bytes"))
         case "refused": self = .refused(store: str("store"), reason: str("reason"))
         case "pair_requested": self = .pairRequested(store: str("store"), firmware: str("firmware"),
                                                      replaces: o["replaces"] as? Bool ?? false)

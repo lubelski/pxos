@@ -148,7 +148,7 @@ public final class SyncModel {
             if case .syncing(_, let to) = state { state = .syncing(fromDevice: changes, toDevice: to) }
         case .writesSent(let writes):
             if case .syncing(let from, _) = state { state = .syncing(fromDevice: from, toDevice: writes) }
-        case .results, .saved, .acknowledged:
+        case .results, .saved, .acknowledged, .backup:
             break
         case .refused(_, let reason):
             if reason == "not_paired" { refusedAnother = true }

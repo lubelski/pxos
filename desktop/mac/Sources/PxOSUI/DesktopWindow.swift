@@ -1,10 +1,17 @@
 import PxOSCore
 import SwiftUI
 
-/// PxOS Desktop's window: the apps on the left (Memos, the only one built), the memo list in
-/// the middle, the memo on the right. It reads and edits; it says nothing about sync.
+/// PxOS Desktop's window: Memos and Backups on the left, Memos' list or the backups in the
+/// middle, the memo or the backup on the right. It reads and edits; it says nothing about sync.
 public struct DesktopWindow: View {
+    /// What the sidebar shows.
+    public enum Section: Hashable, Sendable {
+        case memos, backups
+    }
+
     @Bindable var model: MemosModel
+    @State private var backups: BackupsModel
+    @State private var section: Section
     @State private var editingCategories = false
     /// For renders: poll the store, or not.
     let watchesStore: Bool
@@ -12,8 +19,11 @@ public struct DesktopWindow: View {
     /// by hand (the recipes' "Selection" pitfall).
     let drawsSidebarSelection: Bool
 
-    public init(model: MemosModel, watchesStore: Bool = true, drawsSidebarSelection: Bool = false) {
+    public init(model: MemosModel, backups: BackupsModel? = nil, section: Section = .memos, watchesStore: Bool = true,
+                drawsSidebarSelection: Bool = false) {
         self.model = model
+        _backups = State(initialValue: backups ?? BackupsModel(store: model.store))
+        _section = State(initialValue: section)
         self.watchesStore = watchesStore
         self.drawsSidebarSelection = drawsSidebarSelection
     }
@@ -23,22 +33,38 @@ public struct DesktopWindow: View {
             Group {
             if drawsSidebarSelection {
                 List {
-                    Label("Memos", systemImage: "note.text")
-                        .foregroundStyle(Color(nsColor: .labelColor))
-                        .listRowBackground(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor)).padding(.horizontal, 10))
+                    sidebarRow("Memos", "note.text", .memos)
+                    SwiftUI.Section {
+                        sidebarRow("Backups", "externaldrive.badge.timemachine", .backups)
+                    } header: {
+                        // Offscreen, a sidebar's own colors draw as in light mode: set them.
+                        Text("Device").foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    }
                 }
             } else {
-                List(selection: .constant("memos")) {
-                    Label("Memos", systemImage: "note.text").tag("memos")
+                List(selection: Binding(get: { section }, set: { if let s = $0 { section = s } })) {
+                    Label("Memos", systemImage: "note.text").tag(Section.memos)
+                    SwiftUI.Section("Device") {
+                        Label("Backups", systemImage: "externaldrive.badge.timemachine").tag(Section.backups)
+                    }
                 }
             }
             }
             .navigationSplitViewColumnWidth(min: 150, ideal: 170, max: 220)
         } content: {
-            MemoListPane(model: model, editingCategories: $editingCategories)
-                .navigationSplitViewColumnWidth(min: 240, ideal: 290, max: 420)
+            switch section {
+            case .memos:
+                MemoListPane(model: model, editingCategories: $editingCategories)
+                    .navigationSplitViewColumnWidth(min: 240, ideal: 290, max: 420)
+            case .backups:
+                BackupListPane(model: backups)
+                    .navigationSplitViewColumnWidth(min: 240, ideal: 290, max: 420)
+            }
         } detail: {
-            MemoDetailPane(model: model, editingCategories: $editingCategories)
+            switch section {
+            case .memos: MemoDetailPane(model: model, editingCategories: $editingCategories)
+            case .backups: BackupDetailPane(model: backups)
+            }
         }
         .sheet(isPresented: $editingCategories) { CategoriesEditor(model: model) }
         .alert("Something went wrong", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) {
@@ -52,8 +78,24 @@ public struct DesktopWindow: View {
             guard watchesStore else { return }
             while !Task.isCancelled {
                 model.refreshIfChanged()
+                backups.refreshIfChanged()
                 try? await Task.sleep(for: .milliseconds(500))
             }
+        }
+    }
+}
+
+extension DesktopWindow {
+    /// A sidebar row drawn for renders, its selection by hand.
+    @ViewBuilder
+    func sidebarRow(_ title: String, _ image: String, _ s: Section) -> some View {
+        if s == section {
+            Label(title, systemImage: image)
+                .foregroundStyle(Color(nsColor: .labelColor))
+                .listRowBackground(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .unemphasizedSelectedContentBackgroundColor)).padding(.horizontal, 10))
+        } else {
+            Label(title, systemImage: image)
+                .foregroundStyle(Color(nsColor: .labelColor))
         }
     }
 }

@@ -67,6 +67,10 @@ import Testing
         #expect(try store.status().paired?.store == "5eed0001")
         #expect(first.events.contains(.hello(store: "5eed0001", sync: Store.syncVersion, firmware: "sim")))
         #expect(first.events.contains { if case .done(received: 9, _, _, _, cut: false) = $0 { true } else { false } })
+        // And a backup of the whole device, kept by the library in the folder.
+        #expect(first.log.contains(" backup=saved "))
+        #expect(first.events.contains { if case .backup(saved: true, _) = $0 { true } else { false } })
+        #expect(try store.backups().first?.store == "5eed0001")
         let model = MemosModel(store: store)
         #expect(model.memos.count == 9)
         #expect(model.categories.map(\.name) == ["Personal", "Work"])

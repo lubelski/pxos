@@ -3,8 +3,8 @@
 Two programs on the Mac sit on the desktop library ([sync.md](sync.md)) through its C
 interface:
 
-- **PxOS Desktop**, a window that reads and edits the memos the device syncs. It says
-  nothing about sync.
+- **PxOS Desktop**, a window that reads and edits the memos the device syncs, and lists
+  the backups of the whole device that syncs bring. It says nothing about sync itself.
 - **PxOS Sync**, in the menu bar, which listens for the device and does the syncing. It has
   to be running for the device to sync.
 
@@ -25,7 +25,8 @@ Linux and Windows front ends later are ports of the views.
 Three panes, in a window with a plain title bar and "PxOS Desktop" centered in it, the
 sidebar's button at its left (SwiftUI's own toolbar, the name its middle item):
 
-- **Left: the apps.** Memos is the only one built, so it is the only one shown.
+- **Left: the apps, and the device.** Memos, the only app built, then Backups under
+  Device.
 - **Middle: the memo list.** Above it, the category popup: All, the categories A to Z,
   Unfiled, and Edit Categories… under a rule, as the device's title picker has them; and
   a New Memo button (Command-N). Each row is a memo's first line and the start of the
@@ -59,6 +60,18 @@ moves. Text being typed is kept: the open memo's typing is not replaced by what 
 synced, and is saved a moment after typing stops. If the save lands while a sync session
 holds the folder, it waits up to 2 s, then tries again at the next keystroke or on leaving
 the memo, with the text still in hand.
+
+**Backups** (Device > Backups in the sidebar) lists every backup of the whole device this
+Mac keeps ([sync.md](sync.md#the-backup)), newest first: the paired device's under "This
+Device", and an earlier store's (a device erased since) under "Store <id>" after it. A row
+is when the Mac received it, then its counts per app and its size ("14 memos, 3 tasks, 2
+events · 2 KB"). The backup chosen shows on the right: its records per app (Memos, Tasks,
+Datebook), whether it holds the preferences and the categories, when the device made it
+by its own clock ("Its clock was not set" when it had none), its size, its store, and
+**Show in Finder**, since the files are plain text a person can read. With none yet, the
+list says "No Backups Yet" and that each sync brings one when something on the device has
+changed. It updates by itself, as Memos does, when PxOS Sync keeps a new one. Restoring a
+backup onto the device is not built yet.
 
 `desktop/mac/scripts/render.sh` draws each state into `desktop/mac/build/renders/` (not
 committed); the pull requests carry them.
@@ -178,6 +191,7 @@ any device has synced it says so.
 | The package | `desktop/mac/Package.swift` |
 | The view models: the store, memos and categories, pairs, the listener, versions | `desktop/mac/Sources/PxOSCore/` |
 | The views, the title bar, the icons' drawing | `desktop/mac/Sources/PxOSUI/` |
+| Backups: the model, the list and the pane | `desktop/mac/Sources/PxOSCore/BackupsModel.swift`, `PxOSUI/BackupsView.swift` |
 | PxOS Desktop | `desktop/mac/Sources/pxos-desktop/` |
 | PxOS Sync: the panel's model (pairing too), the panel, the Pair a Device window, the menu bar icon, the program | `desktop/mac/Sources/PxOSCore/SyncModel.swift`, `PxOSUI/SyncPanel.swift`, `PxOSUI/PairingView.swift`, `PxOSUI/MenuBarIcon.swift`, `desktop/mac/Sources/pxos-sync/` |
 | The render tool | `desktop/mac/Sources/PxOSRender/` |
