@@ -524,11 +524,16 @@ class SdmmcCard : public CardDriver {
   uint8_t* dma_ = nullptr;
   int err_ = 0;
   // Static storage: each holds a 4 KB sector buffer, too much for the stack.
-  FATFS fs_ = {};
-  FIL file_ = {};
+  // Static members, zeroed, so they sit in .bss: as members of theCard,
+  // whose other fields have non-zero initialisers, they made all of it
+  // (8.6 KB) initialised data carried in the firmware image.
+  static FATFS fs_;
+  static FIL file_;
 };
 
-SdmmcCard theCard;
+FATFS SdmmcCard::fs_;
+FIL SdmmcCard::file_;
+SdmmcCard theCard;  // the one instance, so the static members are its own
 
 }  // namespace
 
