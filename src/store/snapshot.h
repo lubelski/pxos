@@ -106,6 +106,18 @@ struct Manifest {
   bool categories = false;  // it holds categories.txt (categories.h)
 };
 std::string manifestText(const Manifest& m);
+
+// A whole snapshot's files in memory, before they are written: each app's
+// file, settings.txt, categories.txt, then snapshot.txt when it is made
+// for a backup sent to a Mac (sync.h). `state` is what they hold
+// (StateHash), the same number the manifest carries.
+struct SnapshotFiles {
+  uint64_t state = 0;
+  std::vector<std::pair<std::string, Text>> files;
+  std::vector<Manifest::App> apps;
+  bool settings = false;
+  bool categories = false;
+};
 bool parseManifest(const uint8_t* p, size_t n, Manifest& out);
 
 // A whole snapshot as the pruning rule sees it.

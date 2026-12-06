@@ -1079,19 +1079,32 @@ void logSyncReport(const store::DeviceSyncReport& r, uint32_t storeId, uint32_t 
                    uint32_t sessionMs, uint32_t offMs, uint32_t totalMs) {
   serial_log::print("ui: sync %s step=%d reason=%s store=%08lx desktop=%08lx since=%lu top=%lu through=%lu records=%d "
                     "deletions=%d writes=%d applied=%d refused=%d category_writes=%d category_applied=%d desktop_sync=%d "
-                    "sync=%d join_ms=%lu connect_ms=%lu session_ms=%lu off_ms=%lu "
-                    "ms=%lu\n",
+                    "sync=%d backup=%s backup_files=%d backup_bytes=%lu join_ms=%lu connect_ms=%lu session_ms=%lu "
+                    "off_ms=%lu ms=%lu\n",
                     r.ok ? "done" : "failed", r.step, r.reason, static_cast<unsigned long>(storeId),
                     static_cast<unsigned long>(r.desktop), static_cast<unsigned long>(r.since),
                     static_cast<unsigned long>(r.top), static_cast<unsigned long>(r.through), r.records, r.deletions,
                     r.writes, r.applied, r.refused, r.categoryWrites, r.categoryApplied, r.desktopVersion,
-                    store::kSyncProtocolVersion, static_cast<unsigned long>(joinMs),
+                    store::kSyncProtocolVersion, r.backup, r.backupFiles,
+                    static_cast<unsigned long>(r.backupBytes), static_cast<unsigned long>(joinMs),
                     static_cast<unsigned long>(connectMs), static_cast<unsigned long>(sessionMs),
                     static_cast<unsigned long>(offMs), static_cast<unsigned long>(totalMs));
 }
 
+// The whole device's backup a sync sends the Mac (step 6, docs/sync.md):
+// the card snapshot's files, made from the store in memory.
+uint64_t syncBackupState(void*) { return backups.state(); }
+store::SnapshotFiles syncBackupFiles(void*) {
+  int64_t now = store::kNoTime;
+  if (!power::board::readClockChip(now)) now = store::kNoTime;
+  const uint32_t storeId = storeFiles.mounted ? store::loadStoreId(storeFiles, storeIdEnv()) : 0;
+  return backups.snapshotFiles(storeId, now, true);
+}
+
 store::DeviceSyncOptions memosSyncOptions() {
   store::DeviceSyncOptions o;
+  o.backupState = syncBackupState;
+  o.backupFiles = syncBackupFiles;
   o.app = "memos";
   o.title = ui::memoTitle;
   o.maxBody = ui::kMemoMaxBytes;

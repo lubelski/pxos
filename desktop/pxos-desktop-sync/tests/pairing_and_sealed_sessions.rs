@@ -25,7 +25,7 @@ use pxos_desktop_sync::shared_store::SharedStore;
 const STORE: &str = "5eed0001";
 
 fn hello(pair: &str) -> String {
-    format!("pxos-sync 3 hello store={STORE} app=memos firmware=b80 pair={pair}")
+    format!("pxos-sync 4 hello store={STORE} app=memos firmware=b80 pair={pair}")
 }
 
 /// A listener on a thread, its events on a channel, its pairing desk at hand.
@@ -110,9 +110,9 @@ impl Drop for Mac {
 }
 
 /// The device's side of one quiet session (nothing to send) inside a sealed link: its
-/// hello, no changes, the writes read, no results, the ack read.
+/// hello, no changes, the writes read, no results, the ack read, no backup.
 fn quiet_session(r: &mut impl BufRead, w: &mut impl Write) -> String {
-    w.write_all(format!("pxos-sync 3 hello store={STORE} app=memos firmware=b80\n").as_bytes()).unwrap();
+    w.write_all(format!("pxos-sync 4 hello store={STORE} app=memos firmware=b80\n").as_bytes()).unwrap();
     w.flush().unwrap();
     let answer = read_line(r).unwrap();
     assert!(answer.is("pxos-sync"), "{}", answer.raw);
@@ -122,7 +122,10 @@ fn quiet_session(r: &mut impl BufRead, w: &mut impl Write) -> String {
     assert_eq!(read_line(r).unwrap().raw, "end");
     w.write_all(b"results count=0 through=0\nend\n").unwrap();
     w.flush().unwrap();
-    read_line(r).unwrap().raw
+    let ack = read_line(r).unwrap().raw;
+    w.write_all(b"backup none\n").unwrap();
+    w.flush().unwrap();
+    ack
 }
 
 /// Bytes written, kept as well as sent: to replay a session later.
@@ -230,7 +233,7 @@ fn a_tampered_frame_ends_the_session_with_nothing_changed() {
     let (mac, p) = paired_mac("tamper");
     let (mut r, mut w) = mac.connect();
     let mut t = secure::connect(&mut r, &mut w, &hello(&p.id), &p.key, None).unwrap().unwrap();
-    let mut frame = seal_frame(&mut t, format!("pxos-sync 3 hello store={STORE} app=memos firmware=b80\n").as_bytes()).unwrap();
+    let mut frame = seal_frame(&mut t, format!("pxos-sync 4 hello store={STORE} app=memos firmware=b80\n").as_bytes()).unwrap();
     let last = frame.len() - 1;
     frame[last] ^= 1;
     w.write_all(&frame).unwrap();
@@ -282,7 +285,7 @@ fn another_version_is_answered_with_ours_before_pairing() {
     let mac = Mac::start("version");
     let (mut r, mut w) = mac.connect();
     w.write_all(b"pxos-sync 2 hello store=5eed0001 app=memos firmware=b70\n").unwrap();
-    assert_eq!(read_line(&mut r).unwrap().raw, "error reason=version sync=3");
+    assert_eq!(read_line(&mut r).unwrap().raw, "error reason=version sync=4");
     assert!(mac.expect("failed").contains("the device needs updating"));
 }
 
@@ -302,7 +305,7 @@ fn bytes(seed: u8) -> [u8; 32] {
 fn noise_session_text() -> String {
     let psk = bytes(1);
     let (de, me) = (bytes(2), bytes(3));
-    let line = format!("pxos-sync 3 hello store={STORE} app=memos firmware=b58_0dde9f2 pair=00112233445566ff");
+    let line = format!("pxos-sync 4 hello store={STORE} app=memos firmware=b58_0dde9f2 pair=00112233445566ff");
     let prologue = format!("{line}\n");
     let builder = |e: &'static [u8; 32]| {
         snow::Builder::new(NOISE_PATTERN.parse().unwrap())
@@ -325,8 +328,8 @@ fn noise_session_text() -> String {
     let mut device = device.into_transport_mode().unwrap();
     let mut mac = mac.into_transport_mode().unwrap();
 
-    let device_1 = format!("pxos-sync 3 hello store={STORE} app=memos firmware=b58_0dde9f2\n").into_bytes();
-    let mac_1 = b"pxos-sync 3 desktop=0d0d0d0d since=4 library=0.3.0\n".to_vec();
+    let device_1 = format!("pxos-sync 4 hello store={STORE} app=memos firmware=b58_0dde9f2\n").into_bytes();
+    let mac_1 = b"pxos-sync 4 desktop=0d0d0d0d since=4 library=0.4.0 backup=0000000000000000\n".to_vec();
     let device_2: Vec<u8> = (0..FRAME_PLAIN + 904).map(|i| b'a' + (i % 26) as u8).collect();
     let frames = |state: &mut snow::TransportState, plain: &[u8]| -> Vec<u8> {
         plain.chunks(FRAME_PLAIN).flat_map(|c| seal_frame(state, c).unwrap()).collect()

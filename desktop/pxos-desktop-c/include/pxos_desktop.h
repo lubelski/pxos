@@ -100,6 +100,17 @@ int pxos_pair_keep_both(PxosStore* store, const char* id);
  * paired, and when, by this computer's clock), or null. */
 char* pxos_status_json(PxosStore* store);
 
+/* Every backup of the whole device this desktop keeps (docs/sync.md, "The
+ * backup"), newest first, as JSON:
+ *   [{"store":"5eed0001","folder":"2026-12-05-183000Z","received":1796495400,
+ *     "taken":"2026-12-05T10:30:00","state":"299b8b23c525fc19",
+ *     "apps":[{"name":"memos","records":11},{"name":"tasks","records":3}],
+ *     "settings":true,"categories":true,"bytes":4096,"path":"/…/backups/5eed0001/2026-12-05-183000Z"}]
+ * "received" is seconds since 1970 by this computer's clock; "taken" the
+ * device's clock as it wrote it, or "" when it had no good time. A new
+ * backup moves the generation, as any save does. */
+char* pxos_backups_json(PxosStore* store);
+
 /* Moves on every save, by either process. Read it cheaply and reload when
  * it moved, or wait for it to move (at most timeout_ms). */
 uint64_t pxos_generation(PxosStore* store);

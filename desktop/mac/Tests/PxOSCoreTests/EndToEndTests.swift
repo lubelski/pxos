@@ -61,7 +61,7 @@ import Testing
         // First sync: the device's nine placeholder memos and its two categories come over.
         let first = try await sync(store: store, flash: flash)
         #expect(first.log.contains("ui: sync pair ok=1"))
-        #expect(first.log.contains("ui: sync done step=5"))
+        #expect(first.log.contains("ui: sync done step=6"))
         #expect(first.events.contains(.pairRequested(store: "5eed0001", firmware: "sim", replaces: false)))
         #expect(first.events.contains(.pairEnded(paired: true, reason: "paired")))
         #expect(try store.status().paired?.store == "5eed0001")
@@ -77,7 +77,7 @@ import Testing
         model.edit("From this Mac")
         model.setCategory("Work")
         let second = try await sync(store: store, flash: flash)
-        #expect(second.log.contains("ui: sync done step=5"))
+        #expect(second.log.contains("ui: sync done step=6"))
         #expect(!second.log.contains("ui: sync pair "), "paired already: no code this time")
         let list = try await runSimulator(flash: flash, commands: ["100:SERIAL:memo list", "0:WAIT:^ui: memo list end"])
         #expect(list.contains(#"category="Work" text="From this Mac""#))
@@ -86,7 +86,7 @@ import Testing
         // A New Memo not typed in yet stays on this Mac: a sync then does not carry it.
         model.newMemo()
         let third = try await sync(store: store, flash: flash)
-        #expect(third.log.contains("ui: sync done step=5"))
+        #expect(third.log.contains("ui: sync done step=6"))
         let after = try await runSimulator(flash: flash, commands: ["100:SERIAL:memo list", "0:WAIT:^ui: memo list end"])
         #expect(after.contains("ui: memo list count=10"), "nine placeholders and the one typed, not the empty one")
     }
@@ -115,7 +115,7 @@ import Testing
         #expect(try await until { if case .asking = model.pairing { true } else { false } })
         #expect(model.submitCode("123 456"))
         let firstLog = try await run.value
-        #expect(firstLog.contains("ui: sync done step=5"))
+        #expect(firstLog.contains("ui: sync done step=6"))
         #expect(try await until { model.pairing == .ended(paired: true, message: SyncModel.pairingMessage(paired: true, reason: "paired")) })
         model.dismissPairing()
         #expect(try await until { model.device?.store == "5eed0001" && model.paired != nil })

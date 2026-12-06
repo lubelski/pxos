@@ -18,8 +18,10 @@ A script is one step per line ("#" starts a comment):
   desktop delete NAME
   sync [device-cut=N] [desktop-cut=N] [fails] [desktop-code=NNNNNN]
                              one session; with a cut, that side stops after
-                             step N and the session must fail; with fails,
-                             it must fail. The first sync of a device pairs,
+                             step N and the session must fail (a cut after
+                             6, the backup, leaves the memos synced: the
+                             device's line says done, with backup=cut or
+                             backup=closed); with fails, it must fail. The first sync of a device pairs,
                              each side given the code PAIR_CODE (the
                              desktop another with desktop-code)
   sync record                a sync through a proxy that keeps what the
@@ -49,6 +51,11 @@ A script is one step per line ("#" starts a comment):
   expect same                both sides hold the same memos (id, text and
                              category) and the same category names
   expect desktop pairs N      the desktop holds N pairs kept twice
+  expect desktop backups N    the desktop keeps N backups of the whole
+                             device, of every store
+  expect desktop backup KEY=VALUE ...
+                             its newest backup's line (pxos-desktop
+                             backups) holds each
   expect device categories A,B,...  its names, exactly (and desktop)
   expect device category NAME CATEGORY  memo NAME's ("" for Unfiled)
   expect device count N      (and desktop)
@@ -214,6 +221,11 @@ class Session:
         self.last_sync = result
         if os.environ.get("SYNC_TEST_VERBOSE"):
             print(f"  {self.last_pair}\n  {result}\n  desktop: {rest.strip()} {err.strip()}")
+        if device_cut == 6 or desktop_cut == 6:
+            # The memos settle before the backup: only the backup is cut.
+            if not result.startswith("ui: sync done"):
+                raise Failed(f"a session cut in its backup must still sync the memos: {result}")
+            return result
         cut = device_cut or desktop_cut
         if fails or cut:
             if not result.startswith("ui: sync failed"):
@@ -330,6 +342,18 @@ class Session:
             n = len(self.run_desktop("pairs").splitlines())
             if n != int(w[2]):
                 raise Failed(f"the desktop holds {n} pairs, not {w[2]}")
+            return
+        if w[:2] == ["desktop", "backups"]:
+            n = len(self.run_desktop("backups").splitlines())
+            if n != int(w[2]):
+                raise Failed(f"the desktop keeps {n} backups, not {w[2]}")
+            return
+        if w[:2] == ["desktop", "backup"]:
+            lines = self.run_desktop("backups").splitlines()
+            line = lines[0] if lines else ""
+            for pair in w[2:]:
+                if f" {pair}" not in f" {line} ":
+                    raise Failed(f"the newest backup has no {pair}: {line!r}")
             return
         if w[1] == "categories":
             got = self.device_categories() if w[0] == "device" else self.desktop_categories()

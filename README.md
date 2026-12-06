@@ -358,7 +358,21 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (`appCatRowTop` in `test_ui_launcher.h`).
 - The sync version is `kSyncProtocolVersion` (`src/store/sync.h`) and
   `SYNC_VERSION` (`desktop/.../protocol.rs`); change both together, with
-  the golden session files. The desktop's answer names the library's
+  the golden session files. Hello lines in `test_sync_secure.cpp`,
+  `pairing_and_sealed_sessions.rs`, `shared_format_files.rs` and
+  `pxos-desktop-c/check/check.c` say the version too, and
+  `noise-session.txt` is rewritten from them (below). After a change to
+  what the device sends, `PXOS_WRITE_FORMATS=1` on `test_sync` (from the
+  repo's root) rewrites `session-device.txt`; `session-desktop.txt` is
+  edited by hand, and the Rust test `the_shared_session` checks it.
+- The whole device's backup (step 6 of a session, [docs/sync.md](docs/sync.md#the-backup))
+  is a card snapshot's files made in memory (`snapshotFilesOf` in
+  `src/store/backups.h`); the Mac checks them and keeps them in
+  `backups/<store>/<received UTC>/` (`desktop/.../backups.rs`). Session scripts
+  see it as `backup=` on the device's `ui: sync` line and the desktop's
+  `session` line, and `pxos-desktop backups` lists what is kept; `sync
+  device-cut=6` and `desktop-cut=6` cut a backup, and leave the memos
+  synced. The desktop's answer names the library's
   version (the workspace `version` in `desktop/Cargo.toml`), so bumping
   it changes `sync-tests/formats/session-desktop.txt` too. The desktop's
   folder has its own format number (`FOLDER_FORMAT`), refused when it

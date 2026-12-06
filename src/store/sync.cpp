@@ -24,6 +24,25 @@ bool parseDec(std::string_view s, uint32_t& out) {
   return true;
 }
 
+// 16 hex digits, lowercase.
+bool parseHex64(std::string_view s, uint64_t& out) {
+  if (s.size() != 16) return false;
+  uint64_t v = 0;
+  for (char c : s) {
+    int d;
+    if (c >= '0' && c <= '9') {
+      d = c - '0';
+    } else if (c >= 'a' && c <= 'f') {
+      d = c - 'a' + 10;
+    } else {
+      return false;
+    }
+    v = v << 4 | static_cast<uint64_t>(d);
+  }
+  out = v;
+  return true;
+}
+
 // The words of a line: "changes since=3 top=9" is the verb "changes" and
 // the pairs since=3, top=9.
 struct Line {
@@ -271,6 +290,10 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
   rep.desktopVersion = static_cast<int>(version);
   if (version != static_cast<uint32_t>(kSyncProtocolVersion)) return fail("version");
   if (!l.id("desktop", rep.desktop) || !l.number("since", desktopSince)) return fail("bad_reply");
+  {
+    std::string_view b;
+    if (!l.value("backup", b) || !parseHex64(b, rep.desktopBackup)) return fail("bad_reply");
+  }
 
   // 2. Every change after the lower of the two marks: the device's own for
   // this desktop, and the desktop's (lower when it lost its state).
@@ -475,6 +498,68 @@ DeviceSyncReport runDeviceSync(Collection& c, uint32_t storeId, SyncMarks& marks
   c.holdDeletionsAfter(marks.holdFor(o.app));
   if (!markStored) return fail("mark_not_stored");
   rep.ok = true;
+
+  // 6. The whole device's backup, when the desktop's newest holds
+  // something else. The memos are settled by now: what happens to the
+  // backup is reported apart (rep.backup).
+  rep.step = 6;
+  if (o.onStep && !o.onStep(o.stepContext, 6, rep)) {
+    rep.backup = "stopped";
+    return rep;
+  }
+  if (!o.backupState || !o.backupFiles) {
+    if (!sendText(link, "backup none\n")) rep.backup = "link";
+    return rep;
+  }
+  rep.backupState = o.backupState(o.backupContext);
+  if (rep.backupState == rep.desktopBackup) {
+    std::snprintf(buf, sizeof(buf), "backup unchanged state=%016" PRIx64 "\n", rep.backupState);
+    rep.backup = sendText(link, buf) ? "unchanged" : "link";
+    return rep;
+  }
+  {
+    SnapshotFiles f = o.backupFiles(o.backupContext);
+    rep.backupState = f.state;
+    std::snprintf(buf, sizeof(buf), "backup state=%016" PRIx64 " files=%u\n", f.state,
+                  static_cast<unsigned>(f.files.size()));
+    if (!sendText(link, buf)) {
+      rep.backup = "link";
+      return rep;
+    }
+    for (auto& [name, text] : f.files) {
+      std::snprintf(buf, sizeof(buf), "file name=%s bytes=%u\n", name.c_str(), static_cast<unsigned>(text.size()));
+      if (!sendText(link, buf) || !sendText(link, std::string_view(text.data(), text.size())) ||
+          !sendText(link, "\n")) {
+        rep.backup = "link";
+        return rep;
+      }
+      ++rep.backupFiles;
+      rep.backupBytes += static_cast<uint32_t>(text.size());
+      Text().swap(text);  // each file's memory back as soon as it is sent
+      if (o.cutAfter == 6) {
+        rep.backup = "cut";
+        return rep;
+      }
+    }
+    if (!sendText(link, "end\n")) {
+      rep.backup = "link";
+      return rep;
+    }
+  }
+  if (!readLine(l)) {
+    rep.backup = in.closed() ? "closed" : "link";
+    return rep;
+  }
+  uint64_t saved = 0;
+  std::string_view v;
+  if (l.is("error")) {
+    rep.backup = "refused";
+  } else if (l.is("backup") && l.words.size() >= 2 && l.words[1] == "saved" && l.value("state", v) &&
+             parseHex64(v, saved) && saved == rep.backupState) {
+    rep.backup = "saved";
+  } else {
+    rep.backup = "bad_reply";
+  }
   return rep;
 }
 

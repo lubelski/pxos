@@ -11,6 +11,8 @@
 //! - [`pairing`]: pairing with a device once, by a code a person types
 //!   ([`jpake`]: mbedTLS's EC J-PAKE, compiled from third_party/mbedtls).
 //! - [`secure`]: the sealed session every sync runs inside (Noise, by snow).
+//! - [`backups`]: the whole device's backups a session brings, kept by
+//!   store and date, older ones thinned out.
 //! - [`listener`]: listening for a device, one connection at a time, with
 //!   progress, until a count or a stop.
 //!
@@ -19,6 +21,7 @@
 //!
 //! The protocol and the formats are described for a person in docs/sync.md.
 
+pub mod backups;
 pub mod desktop_store;
 pub mod jpake;
 pub mod listener;

@@ -1,0 +1,21 @@
+# A backup cut off, by either side, keeps nothing of it: the desktop's
+# newest is still the one before, the memos synced all the same, and the
+# next sync sends the backup again whole.
+sync
+expect desktop backups 1
+device add a Made on the device
+sync device-cut=6
+expect sync backup=cut backup_files=1
+expect desktop-session backup=failed
+expect desktop backups 1
+expect desktop backup memos=9
+expect same
+sync desktop-cut=6
+expect sync backup=closed
+expect desktop backups 1
+sync
+expect sync backup=saved
+expect desktop backups 2
+expect desktop backup memos=10
+sync
+expect sync backup=unchanged

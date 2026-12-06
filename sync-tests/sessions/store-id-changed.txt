@@ -17,3 +17,6 @@ expect device has Made on the device
 expect device count 11
 sync
 expect sync records=0 writes=0
+# Each store's backups are kept apart: the old store's stay.
+expect desktop backups 3
+expect desktop backup memos=11

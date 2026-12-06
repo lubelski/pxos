@@ -59,6 +59,15 @@ using SettingsTextFn = std::string (*)();
 // snapshots.
 uint32_t loadStoreId(Files& files, const Env& env);
 
+// What a snapshot of these collections, settings and categories would
+// hold (StateHash), and its files: every app's file, settings.txt and
+// categories.txt (each only when given), and with `manifest` snapshot.txt
+// last, its number 0. Backups uses them; so do the tests.
+uint64_t snapshotStateOf(const std::vector<const Collection*>& apps, const std::string* settings,
+                         const std::string* categories);
+SnapshotFiles snapshotFilesOf(const std::vector<const Collection*>& apps, const std::string* settings,
+                              const std::string* categories, uint32_t storeId, int64_t taken, bool manifest);
+
 struct SnapshotInfo {
   uint32_t number = 0;
   int64_t taken = kNoTime;
@@ -155,6 +164,11 @@ class Backups {
 
   // What the store and the settings hash to now (snapshot.h, StateHash).
   uint64_t state() const;
+  // The store and the settings as a snapshot's files (snapshot.h), in
+  // memory: every app's file, settings.txt and categories.txt. With
+  // `manifest`, snapshot.txt last, its number 0 since it is no snapshot on
+  // the card: the backup a sync sends a Mac (sync.h, docs/sync.md).
+  SnapshotFiles snapshotFiles(uint32_t storeId, int64_t taken, bool manifest) const;
 
   // The tasks' ends, on the main loop (backups.cpp).
   struct SnapshotJob;
