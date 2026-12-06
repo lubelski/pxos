@@ -105,9 +105,11 @@ any day of the week with a tap on its heading.
 - **The views are picture buttons** in a row after New, their borders
   shared, the view shown pressed (black, its picture white). Each is
   square, as tall as a button (56 px in Classic, the 44 px floor in
-  Compact), its picture 27 px in whole pixels with 3 px lines, as the
-  device bar's icons: a page with the day's rows (Day), the week's columns
-  (Week) or the month's grid (Month). No Palm artwork. Six fit after New
+  Compact), its picture 27 px in whole pixels, each a shape of its own
+  that reads at a glance: Day, a 4 px bar down the left and four 3 px
+  rows beside it; Week, seven 2 px columns; Month, a grid of sixteen 5 px
+  cells. No Palm artwork. Until 2026-12-06 each was a page's frame with
+  rows, columns or a grid inside, which the owner found too alike. Six fit after New
   on an upright screen in Classic (room for three views more; five with a
   12 px black border on both sides), eight in Compact, more turned
   (`datebookViewButtonsRoom()`). Each shows the day last shown.

@@ -596,28 +596,22 @@ void App::drawDatebookFoot(Surface& s) const {
   s.polyline(right, 3, 3, kBlack);
 }
 
-// A view's picture, 27 px square at (x, y), in whole pixels: a page's
-// frame 3 px, and inside it the day's rows (Day), the week's columns
-// (Week) or the month's grid (Month).
+// A view's picture, 27 px square at (x, y), in whole pixels, each a shape
+// of its own that reads at a glance (owner, 2026-12-05: the shared page
+// frame made them look alike): Day, a bar down the left and the day's rows
+// beside it; Week, seven narrow columns; Month, a grid of small cells.
 void App::drawViewPicture(Surface& s, DateView v, int x, int y, uint8_t tone) {
-  constexpr int n = kPictureSize, t = 3;
-  s.fill({x, y, n, t}, tone);
-  s.fill({x, y + n - t, n, t}, tone);
-  s.fill({x, y, t, n}, tone);
-  s.fill({x + n - t, y, t, n}, tone);
-  s.fill({x, y + 7, n, 2}, tone);  // the page's head
   switch (v) {
     case DateView::Day:
-      for (int k = 0; k < 3; ++k) s.fill({x + 7, y + 12 + k * 4, n - 14, 2}, tone);
+      s.fill({x + 1, y, 4, kPictureSize}, tone);
+      for (int k = 0; k < 4; ++k) s.fill({x + 9, y + 1 + k * 7, kPictureSize - 10, 3}, tone);
       break;
     case DateView::Week:
-      for (int k = 0; k < 3; ++k) s.fill({x + 8 + k * 5, y + 9, 2, n - 12}, tone);
+      for (int k = 0; k < 7; ++k) s.fill({x + 1 + k * 4, y, 2, kPictureSize}, tone);
       break;
     case DateView::Month:
-      for (int k = 0; k < 2; ++k) {
-        s.fill({x + 9 + k * 6, y + 9, 2, n - 12}, tone);
-        s.fill({x + t, y + 14 + k * 5, n - 2 * t, 2}, tone);
-      }
+      for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c) s.fill({x + 1 + c * 7, y + 1 + r * 7, 5, 5}, tone);
       break;
   }
 }
