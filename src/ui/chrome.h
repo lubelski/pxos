@@ -170,9 +170,10 @@ void divider(Surface& s, const Rect& r);
 // A command button: a rectangle with a 2 px border and each corner cut by
 // a 4 px chamfer, at 45 degrees, its stroke 2 px across in every row along
 // the cut (owner, 2026-12-04: "2px border, a 4px chamfer at the corner").
-// The default (primary) button comes first. Gray4: tight soft shadow, a
-// checkered light fill, the primary's solid light gray (design option F).
-// Mono: hard 1-pixel shadow and no fill. Its label sits at
+// The default (primary) button comes first. No shadow: the border is the
+// same weight all round (owner, 2026-12-05). Gray4: a checkered light fill,
+// the primary's solid light gray (design option F). Mono: no fill. Its
+// label sits at
 // LineLayout::buttonTextTop() of `type`, the line of the font it draws in.
 constexpr int kButtonBorder = 2, kButtonChamfer = 4;
 void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type = kClassicLayout);

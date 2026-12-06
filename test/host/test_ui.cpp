@@ -3645,9 +3645,10 @@ void test_command_buttons() {
         CHECK(first == inset);
         CHECK(black == (k < chrome::kButtonBorder ? 8 - inset : chrome::kButtonBorder));
       }
-      // Nothing in the cut corner: white in Mono, at most the shadow's
-      // faint gray in Gray4.
+      // Nothing in the cut corner, and no shadow past the bottom right one.
       CHECK(s.at(b.x, b.y) >= 0xC0 && s.at(b.x + 1, b.y + 1) >= 0xC0);
+      CHECK(s.at(b.right(), b.bottom()) == kWhite && s.at(b.right() - 1, b.bottom()) == kWhite &&
+            s.at(b.right(), b.bottom() - 1) == kWhite);
     }
     // Classic's button is 56 px tall, Compact's raised to the touch floor.
     CHECK(drawn[0].h == 56 && drawn[2].h == kTouchMin);
@@ -3666,8 +3667,8 @@ void test_command_buttons() {
 }
 
 void test_render_modes() {
-  // Mono has no gray: the New button's face is white and its shadow is one
-  // hard pixel. Gray4 fills the face with the slight-gray checkerboard.
+  // Mono has no gray: the New button's face is white. Gray4 fills the face
+  // with the slight-gray checkerboard. Neither draws a shadow.
   Rig r;
   r.tap(kCell(0), kRow(1));
   r.after();
@@ -3682,10 +3683,17 @@ void test_render_modes() {
   CHECK(ms.at(40, 690) == kWhite);
   CHECK(gs.at(40, 690) == kLight || gs.at(40, 690) == kWhite);
   CHECK(gs.at(40, 690) != gs.at(41, 690));  // checkerboard
-  // Hard shadow: one pixel right of the button's right edge, mid-height.
+  // No shadow (owner, 2026-12-05): the border is 2 px on every side, and
+  // the pixel past the right edge and the one under the bottom are white,
+  // in both modes.
   const Rect newButton = r.app.lowerLeftButtonAt(0);
-  CHECK(ms.at(newButton.right(), newButton.y + newButton.h / 2) < 0x80);
-  CHECK(ms.at(newButton.right() + 1, newButton.y + newButton.h / 2) >= 0x80);
+  const int midY = newButton.y + newButton.h / 2, midX = newButton.x + newButton.w / 2;
+  for (const Surface* sf : {&ms, &gs}) {
+    CHECK(sf->at(newButton.right() - 1, midY) < 0x80 && sf->at(newButton.right() - 2, midY) < 0x80);
+    CHECK(sf->at(newButton.right(), midY) >= 0xE0 && sf->at(newButton.right() + 1, midY) >= 0xE0);
+    CHECK(sf->at(midX, newButton.bottom() - 1) < 0x80 && sf->at(midX, newButton.bottom() - 2) < 0x80);
+    CHECK(sf->at(midX, newButton.bottom()) >= 0xE0 && sf->at(midX, newButton.bottom() + 1) >= 0xE0);
+  }
   // Gray4's scroll track is light gray; Mono's is a dotted line (the
   // launcher's, which has two pages).
   Rig l;

@@ -756,8 +756,8 @@ firmware draws in **Mono** by default. Gray4 is one build flag away
 |---|---|---|
 | Output | 1 bit: tone < 128 is black | Nearest of black, dark, light, white |
 | Command button fill | None | Slight gray (normal) or light gray (primary) |
-| Command button shadow | Hard, 1 px right and down | Soft, 2 px down, 4 px blur, 30% |
-| Dropdown and popup shadow | Hard, 1 px right and down, as the buttons | Tight, 2 px down, 4 px blur, 30%, as the buttons |
+| Command button shadow | None: a 2 px border the same weight all round (owner, 2026-12-05; until then hard, 1 px right and down) | None (until 2026-12-05 soft, 2 px down, 4 px blur, 30%) |
+| Dropdown and popup shadow | Hard, 1 px right and down | Tight, 2 px down, 4 px blur, 30% |
 | Scroll track | 1 px solid line | Light gray, 2 px |
 | Scroll thumb | Black, 4 px | Dark gray, 4 px |
 | Text and shape edges | Thresholded | Anti-aliased to the nearest level |
