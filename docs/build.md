@@ -61,6 +61,8 @@ booting `app1`, for a probe build there; and
 partition. It runs `scripts/test_make_otadata.py` first, checks every
 partition's offset and size in the built `partitions.bin` against the ones
 the manifest names, and fails if the app is larger than its 2 MB slot.
+It warns, and goes on, once the app passes 92% of the slot (see "Room in
+the app slot" below).
 
 `package.sh` also runs the host tests (`scripts/host_test.sh`): the touch
 probe's and the organizer shell's. They need the system C++ compiler (Apple
@@ -75,6 +77,21 @@ bootloader, partition table, otadata, and app, and fails if not. An
 incremental build that changes only `partitions.csv` leaves the merged image
 stale. Build images for a device from a clean tree:
 `rm -rf .pio/build && ./scripts/build.sh`.
+
+## Room in the app slot
+
+The organizer runs from `app0`, 2 MB (`partitions.csv`). `MANIFEST.txt`
+gives the app's size (`app: N bytes of app0's 2097152`). `package.sh`
+stops when the app is larger than the slot, and warns, without stopping,
+once it passes 92% of it: about 168 KB left, roughly four apps at 40 KB
+each. With Datebook the app was 1,883,488 bytes, 89.8% of the slot.
+
+`.pio/build/x4pro/firmware.map` says where the bytes go, and
+`.pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-nm
+--size-sort -r -C -S .pio/build/x4pro/firmware.elf` lists the largest
+symbols. In the map, string literals merged across files are listed once
+at their merged size and then again, at the same address, at each file's
+own size, so a plain sum counts them twice.
 
 ## Other builds
 

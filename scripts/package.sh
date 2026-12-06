@@ -59,6 +59,14 @@ if [ "$APP_BYTES" -gt "$APP_MAX" ]; then
   echo "firmware.bin is $APP_BYTES bytes, more than app0's $APP_MAX" >&2
   exit 1
 fi
+# A warning, not a stop, once the app passes 92% of its slot (about 168 KB
+# left, four apps' worth at roughly 40 KB each), so the room runs short in
+# plain sight before a build fails.
+APP_WARN=$((APP_MAX * 92 / 100))
+if [ "$APP_BYTES" -gt "$APP_WARN" ]; then
+  echo "warning: firmware.bin is $APP_BYTES bytes, $((APP_BYTES * 100 / APP_MAX))% of app0's $APP_MAX;" \
+    "$((APP_MAX - APP_BYTES)) bytes left (docs/build.md, \"Room in the app slot\")" >&2
+fi
 
 # The Reader's code runs on the UI's task, 8 KB of stack, from deep inside a
 # draw: no function of it may take more than 1 KB of that
