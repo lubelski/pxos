@@ -22,6 +22,8 @@ public final class BackupsModel {
     public var problem: String?
     /// The store of the device this Mac is paired with, or the only one heard from.
     public private(set) var currentStore: String?
+    /// The backup chosen to restore onto the device, waiting for it.
+    public private(set) var restoreChoice: RestoreChoice?
 
     private let store: Store?
     private var seenGeneration: UInt64 = .max
@@ -32,10 +34,11 @@ public final class BackupsModel {
     }
 
     /// For renders and tests: a fixed list, no store.
-    public init(backups: [Backup], currentStore: String?) {
+    public init(backups: [Backup], currentStore: String?, restoreChoice: RestoreChoice? = nil) {
         store = nil
         self.backups = backups
         self.currentStore = currentStore
+        self.restoreChoice = restoreChoice
     }
 
     public func refreshIfChanged() {
@@ -48,8 +51,10 @@ public final class BackupsModel {
         do {
             let b = try store.backups()
             if b != backups { backups = b }
-            let s = try store.status().device?.store
+            let status = try store.status()
+            let s = status.device?.store
             if s != currentStore { currentStore = s }
+            if status.restore != restoreChoice { restoreChoice = status.restore }
         } catch {
             problem = "\(error)"
         }
@@ -65,6 +70,30 @@ public final class BackupsModel {
     }
 
     public var selected: Backup? { backups.first { $0.id == selection } }
+
+    /// Whether `b` is the backup chosen to restore.
+    public func isChosen(_ b: Backup) -> Bool {
+        restoreChoice.map { $0.store == b.store && $0.folder == b.folder } ?? false
+    }
+
+    /// Chooses `b` to restore onto the device at its next syncs (it asks there first).
+    public func chooseToRestore(_ b: Backup) {
+        do {
+            try store?.requestRestore(b)
+            reload()
+        } catch {
+            problem = "\(error)"
+        }
+    }
+
+    public func cancelRestore() {
+        do {
+            try store?.cancelRestore()
+            reload()
+        } catch {
+            problem = "\(error)"
+        }
+    }
 
     /// "11 memos, 3 tasks, 0 events": each app the backup holds, in the device's words.
     public static func counts(_ b: Backup) -> String {

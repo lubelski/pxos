@@ -63,6 +63,12 @@ constexpr const char* kOldLinePrefix = "x4-pro-organizer ";
 // 4 latest weeks before them (keepSnapshots).
 constexpr int kKeepNewest = 7;
 constexpr int kKeepWeekly = 4;
+// The format of a snapshot's files, said in snapshot.txt's "format:" line
+// (absent: 1). Restore refuses a snapshot or a backup of a later format
+// whole rather than read part of it: a firmware that changes a file in a
+// way older ones would misread raises it. Older formats are read as they
+// always were (settings.txt's old words among them).
+constexpr int kSnapshotFormat = 1;
 // After this many saves since the last snapshot, another is taken.
 constexpr int kSnapshotEverySaves = 20;
 
@@ -104,6 +110,7 @@ struct Manifest {
   std::vector<App> apps;
   bool settings = false;
   bool categories = false;  // it holds categories.txt (categories.h)
+  int format = 1;           // kSnapshotFormat when written
 };
 std::string manifestText(const Manifest& m);
 

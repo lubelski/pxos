@@ -319,6 +319,15 @@ pub extern "C" fn pxos_status_json(s: *mut PxosStore) -> *mut c_char {
                     .done()
             })
             .collect();
+        let restore = match pxos_desktop_sync::backups::pending_restore(shared.dir()) {
+            Some(r) => Obj::new()
+                .str("store", &format_id(r.store))
+                .str("folder", &r.folder)
+                .str("state", &format!("{:016x}", r.state))
+                .num("asked", r.asked)
+                .done(),
+            None => "null".to_string(),
+        };
         let paired = match &d.pairing {
             Some(p) => Obj::new().str("store", &format_id(p.store)).num("since", p.paired).done(),
             None => "null".to_string(),
@@ -326,6 +335,7 @@ pub extern "C" fn pxos_status_json(s: *mut PxosStore) -> *mut c_char {
         Obj::new()
             .str("desktop", &format_id(d.desktop_id))
             .raw("paired", &paired)
+            .raw("restore", &restore)
             .str("library", LIBRARY_VERSION)
             .num("sync", SYNC_VERSION as u64)
             .num("generation", shared.generation())
@@ -372,6 +382,41 @@ pub extern "C" fn pxos_backups_json(s: *mut PxosStore) -> *mut c_char {
             set_error(e.to_string());
             std::ptr::null_mut()
         }
+    }
+}
+
+/// Chooses a backup (its store and folder, as pxos_backups_json lists them) to restore onto
+/// the paired device: its next sync asks there, and the sync after a yes restores it.
+/// PXOS_NOT_FOUND when there is no such backup.
+///
+/// # Safety
+/// `backup_store` and `folder` must be C strings or null.
+#[no_mangle]
+pub unsafe extern "C" fn pxos_restore_request(s: *mut PxosStore, backup_store: *const c_char, folder: *const c_char) -> c_int {
+    let (Some(st), Some(b), Some(folder)) = (store(s), text(backup_store), text(folder)) else { return PXOS_ERROR };
+    let Some(b) = parse_id(&b) else {
+        set_error("not a store id");
+        return PXOS_ERROR;
+    };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    // Under the folder's lock, so a session sees the choice whole, and the generation moves.
+    match st.shared.update_within(st.wait, |d| pxos_desktop_sync::backups::request_restore(d.dir(), b, &folder, now)) {
+        Ok(Ok(_)) => PXOS_OK,
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+            set_error(e.to_string());
+            PXOS_NOT_FOUND
+        }
+        Ok(Err(e)) | Err(e) => io_code(&e),
+    }
+}
+
+/// Cancels the restore chosen, if one waits.
+#[no_mangle]
+pub extern "C" fn pxos_restore_cancel(s: *mut PxosStore) -> c_int {
+    let Some(st) = store(s) else { return PXOS_ERROR };
+    match st.shared.update_within(st.wait, |d| pxos_desktop_sync::backups::clear_restore(d.dir())) {
+        Ok(Ok(())) => PXOS_OK,
+        Ok(Err(e)) | Err(e) => io_code(&e),
     }
 }
 
@@ -481,6 +526,9 @@ fn event_json(e: &Event) -> String {
             Progress::Backup { saved, bytes } => {
                 Obj::new().str("event", "backup").bool("saved", *saved).num("bytes", *bytes as u64).done()
             }
+            Progress::Restore { applied, reason } => {
+                Obj::new().str("event", "restore").bool("applied", *applied).str("reason", reason).done()
+            }
         },
         Event::Done(r) => Obj::new()
             .str("event", "done")
@@ -492,6 +540,7 @@ fn event_json(e: &Event) -> String {
             .num("conflicts", r.counts.conflicts as u64)
             .bool("cut", r.cut)
             .str("backup", &r.backup)
+            .str("restore", &r.restore)
             .done(),
         Event::Failed(reason) => Obj::new().str("event", "failed").str("reason", reason).done(),
         Event::PairRequested { store, firmware, replaces } => Obj::new()

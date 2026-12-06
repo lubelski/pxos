@@ -70,8 +70,15 @@ Datebook), whether it holds the preferences and the categories, when the device 
 by its own clock ("Its clock was not set" when it had none), its size, its store, and
 **Show in Finder**, since the files are plain text a person can read. With none yet, the
 list says "No Backups Yet" and that each sync brings one when something on the device has
-changed. It updates by itself, as Memos does, when PxOS Sync keeps a new one. Restoring a
-backup onto the device is not built yet.
+changed. It updates by itself, as Memos does, when PxOS Sync keeps a new one.
+
+**Restore to Device…** on a backup asks first ("Restore this backup to the device? The
+device asks to confirm at its next sync, then restores it at the sync after. Records on it
+that are not in this backup are removed there."), then marks it "To restore" in the list
+and says in its pane what happens next, with **Cancel Restore** in place of the button. One
+backup is chosen at a time; choosing another replaces it. The mark goes once the device
+has applied it ([sync.md](sync.md#restore-from-the-mac)). The backup chosen is kept
+whatever the retention rule says.
 
 `desktop/mac/scripts/render.sh` draws each state into `desktop/mac/build/renders/` (not
 committed); the pull requests carry them.

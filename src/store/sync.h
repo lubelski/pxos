@@ -38,6 +38,15 @@
 //               device as it is; else backup state=<hash> files=<n>, each
 //               file (file name=<name> bytes=<n> and its bytes), then end
 //      desktop: backup saved state=<hash>, or error reason=<word>
+//   7. only when the desktop's answer named a backup to restore (restore=):
+//      device:  restore want state=<hash> (the person confirmed that one
+//               here, and step 6 left the Mac holding the device as it is),
+//               else restore describe
+//      desktop: restore offer state= store= received= settings= <app>=<n>
+//               ... taken=<time>; or, to want, restore state=<hash>
+//               files=<n>, each file, end
+//      device:  restore applied changed= added= removed= unchanged=
+//               settings=, or restore refused reason=<word>
 // Since version 3 this runs inside a sealed link (sync_secure.h), after a
 // cleartext hello line and the Noise handshake.
 #pragma once
@@ -60,14 +69,20 @@ namespace store {
 // anything changes (docs/sync.md, "Versions"). 2: memos carry their
 // category by name, and the category names sync. 3: a device pairs with a
 // Mac once, and every session is sealed (sync_secure.h). 4: after the
-// memos, the session carries a backup of the whole device (step 6).
-constexpr int kSyncProtocolVersion = 4;
+// memos, the session carries a backup of the whole device (step 6). 5: a
+// backup the person chose on the Mac can be restored onto the device
+// (step 7).
+constexpr int kSyncProtocolVersion = 5;
 // The mark file in the store's folder.
 constexpr const char* kSyncMarksFile = "sync.txt";
 // The longest line either side sends, and the largest record.
 constexpr size_t kSyncMaxLine = 200;
 constexpr size_t kSyncMaxRecordBytes = 64 * 1024;
 constexpr int kSyncMaxWrites = 1000;
+// restoreWant for the serial command and the tests: whatever the Mac offers.
+constexpr uint64_t kSyncRestoreAny = ~0ull;
+// The largest file of a restore the device takes (step 7).
+constexpr size_t kSyncMaxRestoreFile = 8 * 1024 * 1024;
 
 // The bytes of one session, both ways. A socket in the simulator.
 class SyncLink {
@@ -155,6 +170,34 @@ struct DeviceSyncOptions {
   uint64_t (*backupState)(void* context) = nullptr;
   SnapshotFiles (*backupFiles)(void* context) = nullptr;
   void* backupContext = nullptr;
+  // Step 7, a restore from the Mac. `restoreWant`: the state of the backup
+  // the person confirmed on this device (0: none). When the Mac offers that
+  // one, and step 6 left it holding the device as it is (saved or
+  // unchanged), the device asks for its files and `restoreApply` checks
+  // and applies them (Backups::restoreFrom): false changes nothing, with
+  // `counts.failed` saying why. Otherwise the device asks only what the
+  // Mac offers (DeviceSyncReport::offer), for the person to confirm.
+  uint64_t restoreWant = 0;
+  bool (*restoreApply)(void* context, const std::vector<std::pair<std::string, Text>>& files, uint64_t state,
+                       struct SyncRestoreCounts& counts) = nullptr;
+  void* restoreContext = nullptr;
+};
+
+// What a restore changed, or why it changed nothing.
+struct SyncRestoreCounts {
+  const char* failed = "none";  // "read", "state", "newer", "battery", "busy", ...
+  int changed = 0, added = 0, removed = 0, unchanged = 0;
+  bool settings = false;  // the settings came back too
+};
+
+// A backup the Mac offers to restore (step 7).
+struct SyncRestoreOffer {
+  uint64_t state = 0;     // 0: none offered
+  uint32_t store = 0;     // the store it came from: another when the device was erased since
+  uint32_t received = 0;  // when the Mac received it, seconds since 1970 by its clock
+  std::string taken;      // the device's clock when it was made, "" when it had none
+  bool settings = false;
+  int memos = -1, tasks = -1, events = -1;  // -1: it holds none of that app
 };
 
 struct DeviceSyncReport {
@@ -182,6 +225,15 @@ struct DeviceSyncReport {
   uint64_t backupState = 0;    // the device's
   int backupFiles = 0;
   uint32_t backupBytes = 0;    // the files' bytes sent
+  // Step 7: "none" (the Mac offers nothing), "offered" (described, in
+  // `offer`, for the person to confirm), "applied", "refused" (this device
+  // would not: restored.failed), "no_backup" (wanted, but the Mac does not
+  // hold the device as it is: not asked for), "gone" (the Mac no longer
+  // has it), "closed", "link", "bad_reply", "cut".
+  const char* restore = "none";
+  SyncRestoreOffer offer;
+  SyncRestoreCounts restored;
+  uint32_t restoreBytes = 0;
 };
 
 // One session over `link`, for one collection. Logs nothing itself; the

@@ -23,6 +23,8 @@ public enum ListenerEvent: Equatable, Sendable {
     /// Step 6: the device's backup of itself kept (`saved`), or the newest kept holds it
     /// already.
     case backup(saved: Bool, bytes: Int)
+    /// Step 7: the device restored the backup chosen, or would not (`reason`).
+    case restore(applied: Bool, reason: String)
     case done(received: Int, writes: Int, applied: Int, conflicts: Int, cut: Bool)
     case failed(reason: String)
 
@@ -44,6 +46,7 @@ public enum ListenerEvent: Equatable, Sendable {
         case "saved": self = .saved
         case "acknowledged": self = .acknowledged
         case "backup": self = .backup(saved: o["saved"] as? Bool ?? false, bytes: int("bytes"))
+        case "restore": self = .restore(applied: o["applied"] as? Bool ?? false, reason: str("reason"))
         case "refused": self = .refused(store: str("store"), reason: str("reason"))
         case "pair_requested": self = .pairRequested(store: str("store"), firmware: str("firmware"),
                                                      replaces: o["replaces"] as? Bool ?? false)

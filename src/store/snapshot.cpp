@@ -255,6 +255,8 @@ std::string manifestText(const Manifest& m) {
   }
   out += m.settings ? "settings: yes\n" : "settings: no\n";
   if (m.categories) out += "categories: yes\n";
+  std::snprintf(line, sizeof(line), "format: %d\n", m.format);
+  out += line;
   return out;
 }
 
@@ -281,6 +283,8 @@ bool parseManifest(const uint8_t* p, size_t n, Manifest& out) {
       m.settings = v == "yes";
     } else if (k == "categories") {
       m.categories = v == "yes";
+    } else if (k == "format") {
+      if (digits(v) && !v.empty() && v.size() < 6) m.format = static_cast<int>(dec(v));
     } else {
       const size_t sp = v.find(' ');
       const std::string_view count = v.substr(0, sp);

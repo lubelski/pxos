@@ -254,7 +254,7 @@ void test_formats() {
   const std::string mt = manifestText(m);
   CHECK(mt ==
         "pxos snapshot 7\ntaken: 2026-11-29T15:04:05\nstore: 5eed0001\nstate: 0123456789abcdef\n"
-        "memos: 9 records\nsettings: yes\n");
+        "memos: 9 records\nsettings: yes\nformat: 1\n");
   Manifest back;
   CHECK(parseManifest(reinterpret_cast<const uint8_t*>(mt.data()), mt.size(), back));
   CHECK(back.number == 7 && back.taken == kTime && back.store == kStoreId && back.state == m.state &&
@@ -750,6 +750,95 @@ void test_restore() {
   CHECK(fake.outsideCalls == 0);
 }
 
+// A restore from a backup a Mac sent (sync's step 7): the files in memory,
+// every one checked before anything changes.
+void test_restore_from_mac() {
+  reset();
+  MemoryFiles files;
+  FakeCard fake;
+  Rig r(files, fake);
+  r.boot();
+  const uint32_t a = r.put(0, "Alpha");
+  const uint32_t b = r.put(0, "Bravo");
+  settings.showLowercase = true;
+  // The backup, as the device made it then (snapshotFiles, snapshot.txt
+  // last): Alpha and Bravo, lowercase on.
+  const SnapshotFiles made = r.backups.snapshotFiles(kStoreId, kTime, true);
+  std::vector<std::pair<std::string, Text>> backup;
+  for (const auto& f : made.files) backup.push_back({f.first, f.second});
+  settings.showLowercase = false;
+  r.put(a, "Alpha, edited");
+  CHECK(r.memos.remove(b));
+  const uint32_t c = r.put(0, "Charlie, made since");
+  const std::vector<std::string> before = rows(r.memos);
+  auto with = [&](const std::string& name, const std::string& t) {
+    auto out = backup;
+    for (auto& f : out)
+      if (f.first == name) f.second = Text(t);
+    return out;
+  };
+  auto fileOf = [&](const std::string& name) {
+    for (const auto& f : backup)
+      if (f.first == name) return std::string(f.second);
+    return std::string();
+  };
+
+  // Refused whole, nothing changed: a manifest of a newer format, a state
+  // that is not the one offered, a record changed under its hash, a file
+  // missing, a count that does not match.
+  std::string manifest = fileOf(kManifestName);
+  const std::string newer = manifest.substr(0, manifest.find("format: ")) + "format: 2\n";
+  std::string memosFile = fileOf("memos.txt");
+  std::string bent = memosFile;
+  bent.replace(bent.find("Bravo"), 5, "Brava");
+  std::string fewer = manifest;
+  fewer.replace(fewer.find("memos: 2 records"), 16, "memos: 3 records");
+  auto missing = backup;
+  missing.erase(missing.begin());
+  struct Case {
+    std::vector<std::pair<std::string, Text>> files;
+    uint64_t state;
+    const char* failed;
+  } cases[] = {
+      {with(kManifestName, newer), made.state, "newer"},
+      {backup, made.state ^ 1, "state"},
+      {with("memos.txt", bent), made.state, "read"},
+      {missing, made.state, "read"},
+      {with(kManifestName, fewer), made.state, "read"},
+  };
+  for (const Case& k : cases) {
+    const Backups::Outcome o = r.backups.restoreFrom(k.files, k.state, true);
+    CHECK(!o.ok && std::strcmp(o.failed, k.failed) == 0);
+    CHECK(rows(r.memos) == before);
+  }
+  // Whole: the records come back as Restore snapshot puts them back, in
+  // one write, and the settings text for the App when asked.
+  const Backups::Outcome o = r.backups.restoreFrom(backup, made.state, true);
+  CHECK(o.ok && o.changed == 1 && o.added == 1 && o.removed == 1);
+  CHECK(r.memos.at(r.memos.indexOf(a)).body == "Alpha" && r.memos.indexOf(b) >= 0 && r.memos.indexOf(c) < 0);
+  CHECK(o.settingsText == fileOf(kSettingsName));
+  ui::Settings back = ui::Settings::defaults();
+  CHECK(ui::applySettingsText(o.settingsText.data(), o.settingsText.size(), back) && back.showLowercase);
+  CHECK(reload(files) == rows(r.memos));
+  // Without the settings.
+  CHECK(r.backups.restoreFrom(backup, made.state, false).settingsText.empty());
+  // A backup from before the format line (an older one) reads as format 1.
+  const std::string old = manifest.substr(0, manifest.find("format: "));
+  CHECK(r.backups.restoreFrom(with(kManifestName, old), made.state, false).ok);
+  // A card snapshot of a newer format is refused by Restore snapshot too.
+  r.settle();
+  const std::string folder = r.backups.newest().folder;
+  const std::string mp = std::string(kBackupsFolder) + "/" + folder + "/" + kManifestName;
+  std::string m = text(fake.files[mp]);
+  fake.files[mp] = bytes(m.substr(0, m.find("format: ")) + "format: 9\n");
+  r.backups.listSnapshots();
+  r.run();
+  r.backups.restore(r.backups.newest().number, false);
+  r.run();
+  CHECK(std::strcmp(r.backups.outcome().failed, "newer") == 0);
+  r.backups.dismiss();
+}
+
 // --- Eject and Use card ---------------------------------------------------------------
 
 void test_eject_and_use_card() {
@@ -1012,6 +1101,7 @@ int main() {
   test_import();
   test_other_device();
   test_restore();
+  test_restore_from_mac();
   test_eject_and_use_card();
   test_task_waits_for_resume();
   test_card_pulled();

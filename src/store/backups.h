@@ -157,6 +157,18 @@ class Backups {
     std::vector<std::pair<std::string, Skip>> skipped;
   };
   const Outcome& outcome() const { return outcome_; }
+  // A restore from a backup a Mac sent at a sync (sync.h, step 7), in
+  // memory, at once: every file is read and checked first (snapshot.txt
+  // of a format this firmware reads, each app's file whole with its count,
+  // every record against its hash, the whole hashing to `state`), and only
+  // then is anything changed, as applyRestore does for a snapshot: the
+  // categories, then each app's records in one write. Nothing is taken
+  // first: the backup the same sync sent the Mac holds the store as it
+  // was. Settings come back in the outcome's settingsText when asked, for
+  // the App to apply. failed: "read", "state", "newer", "busy" (Import or
+  // Restore in hand).
+  Outcome restoreFrom(const std::vector<std::pair<std::string, Text>>& files, uint64_t state, bool settings);
+
   // Back to None, from Listed, Scanned or Done.
   void dismiss();
   // Bumped whenever op(), the outcome or the newest snapshot changes.
@@ -195,6 +207,7 @@ class Backups {
   void sendSnapshot(const char* reason, Next next);
   void applyImport();
   void applyRestore();
+  void applyRestoring(Outcome& outcome);
   void finishOp(bool ok, const char* failed);
   uint32_t totalChanges() const;
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));

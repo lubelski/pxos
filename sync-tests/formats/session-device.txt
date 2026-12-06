@@ -1,4 +1,4 @@
-pxos-sync 4 hello store=5eed0001 app=memos firmware=b58_0dde9f2
+pxos-sync 5 hello store=5eed0001 app=memos firmware=b58_0dde9f2
 changes since=4 top=7 count=3
 record bytes=133
 id: 00000002
@@ -89,7 +89,7 @@ memos: Garden
 memos: Home
 memos: Work
 
-file name=snapshot.txt bytes=130
+file name=snapshot.txt bytes=140
 pxos snapshot 0
 taken: 2026-11-29T22:32:05
 store: 5eed0001
@@ -97,5 +97,6 @@ state: 299b8b23c525fc19
 memos: 4 records
 settings: yes
 categories: yes
+format: 1
 
 end

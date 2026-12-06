@@ -19,8 +19,10 @@ use crate::record::{format_id, parse_id, Record};
 /// category by name, and the category names sync. 3: a device pairs once,
 /// and every session is sealed (pairing.rs, secure.rs); this module's
 /// session runs inside. 4: after the acknowledgement the device sends a
-/// backup of the whole device when it changed (backups.rs).
-pub const SYNC_VERSION: u32 = 4;
+/// backup of the whole device when it changed (backups.rs). 5: a backup a
+/// person chose on the Mac is offered to the device, and restored on it
+/// once confirmed there (step 7).
+pub const SYNC_VERSION: u32 = 5;
 /// This library's own version, said in the hello for display only.
 pub const LIBRARY_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_LINE: usize = 200;
@@ -259,7 +261,9 @@ pub fn read_results(r: &mut impl BufRead, writes: &[Write]) -> io::Result<(Vec<W
 /// For tests: the desktop stops after this step (1 to 5), closing the
 /// connection as a session cut off would. 1: after the hello, no answer.
 /// 2: after the changes, no writes. 3: after the writes, before the
-/// results. 4: after the results, nothing saved. 5: saved, no ack.
+/// results. 4: after the results, nothing saved. 5: saved, no ack. 6:
+/// the device's backup read whole, then closed without keeping it. 7: a
+/// restore's first file sent, then closed.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SessionOptions {
     pub cut_after: u32,
@@ -290,6 +294,12 @@ pub struct SessionReport {
     pub backup_bytes: usize,
     /// The folder it was kept in, in `backups/<store>/`.
     pub backup_folder: String,
+    /// Step 7: "none" (none waits), "offered" (the device asked what it
+    /// is, for the person to confirm there), "applied", "refused"
+    /// (`restore_reason` says why: "battery", "newer", ...), "gone" (the
+    /// backup chosen is no longer here), "failed", "cut".
+    pub restore: String,
+    pub restore_reason: String,
 }
 
 /// A session's steps as they happen, for a front end to show.
@@ -309,6 +319,9 @@ pub enum Progress {
     /// Step 6: the device's backup kept (`saved`), or the newest kept
     /// holds the device as it is.
     Backup { saved: bool, bytes: usize },
+    /// Step 7: the device restored the backup chosen (`applied`), or would
+    /// not (`reason`).
+    Restore { applied: bool, reason: String },
 }
 
 /// One session with a device on `r` and `w`, saving into `store` before
@@ -330,7 +343,7 @@ pub fn run_session_with_progress(
     options: SessionOptions,
     progress: &mut dyn FnMut(&Progress),
 ) -> io::Result<SessionReport> {
-    let mut rep = SessionReport { backup: "none".into(), ..SessionReport::default() };
+    let mut rep = SessionReport { backup: "none".into(), restore: "none".into(), ..SessionReport::default() };
     let cut = |rep: &mut SessionReport, step: u32| {
         rep.cut = options.cut_after == step;
         rep.cut
@@ -359,12 +372,17 @@ pub fn run_session_with_progress(
         return Err(protocol(format!("app {} is not synced", hello.app)));
     }
     let agreement = store.agreement(device_store);
+    // A restore waits for the device this Mac is paired with, whatever its
+    // store id now: a session runs only with the paired device (sealed by
+    // the pairing's key), and an erased device has a new store id.
+    let restore = backups::pending_restore(store.dir());
     w.write_all(
         format!(
-            "pxos-sync {SYNC_VERSION} desktop={} since={} library={LIBRARY_VERSION} backup={:016x}\n",
+            "pxos-sync {SYNC_VERSION} desktop={} since={} library={LIBRARY_VERSION} backup={:016x} restore={:016x}\n",
             format_id(store.desktop_id),
             agreement.since,
-            backups::newest_state(store.dir(), device_store)
+            backups::newest_state(store.dir(), device_store),
+            restore.as_ref().map(|r| r.state).unwrap_or(0)
         )
         .as_bytes(),
     )?;
@@ -424,23 +442,125 @@ pub fn run_session_with_progress(
 
     // 6. The device's backup. The memos are settled: whatever happens here
     // is reported in `backup`, and the session still succeeded.
-    match receive_backup(store, r, w, device_store, options, now.unwrap_or(0), &mut rep) {
-        Ok(()) => {}
+    let goes_on = match receive_backup(store, r, w, device_store, options, now.unwrap_or(0), &mut rep) {
+        Ok(()) => rep.backup != "cut",
         Err(e) => {
             rep.backup = "failed".into();
             rep.backup_error = e.to_string();
-            if e.kind() == io::ErrorKind::InvalidData {
+            // A backup that did not check is refused and the session goes
+            // on; one cut off ends it.
+            let refused = e.kind() == io::ErrorKind::InvalidData;
+            if refused {
                 let _ = w.write_all(b"error reason=backup\n");
                 let _ = w.flush();
             }
+            refused
         }
-    }
+    };
     match rep.backup.as_str() {
         "saved" => progress(&Progress::Backup { saved: true, bytes: rep.backup_bytes }),
         "unchanged" => progress(&Progress::Backup { saved: false, bytes: 0 }),
         _ => {}
     }
+
+    // 7. A restore, only when the answer offered one.
+    if let (true, Some(req)) = (goes_on, restore) {
+        if let Err(e) = offer_restore(store, r, w, &req, options, &mut rep) {
+            rep.restore = "failed".into();
+            rep.restore_reason = e.to_string();
+        }
+        match rep.restore.as_str() {
+            "applied" => progress(&Progress::Restore { applied: true, reason: String::new() }),
+            "refused" | "gone" => progress(&Progress::Restore { applied: false, reason: rep.restore_reason.clone() }),
+            _ => {}
+        }
+    }
     Ok(rep)
+}
+
+/// Step 7: the device asks what the backup chosen is (`restore describe`),
+/// answered `restore offer ...`; or asks for it (`restore want
+/// state=<hash>`), answered with its files, `snapshot.txt` last, and says
+/// whether it applied them. Once applied, the choice is forgotten.
+fn offer_restore(
+    store: &DesktopStore,
+    r: &mut impl BufRead,
+    w: &mut impl IoWrite,
+    req: &backups::RestoreRequest,
+    options: SessionOptions,
+    rep: &mut SessionReport,
+) -> io::Result<()> {
+    let l = read_line(r)?;
+    if !l.is("restore") {
+        return Err(protocol("expected restore"));
+    }
+    let info = backups::list(store.dir(), Some(req.store))?.into_iter().find(|b| b.folder == req.folder);
+    let Some(info) = info.filter(|b| b.manifest.state == req.state) else {
+        // Gone since it was chosen (removed by hand): no longer offered.
+        backups::clear_restore(store.dir())?;
+        w.write_all(b"error reason=restore_gone\n")?;
+        w.flush()?;
+        rep.restore = "gone".into();
+        return Ok(());
+    };
+    match l.words.get(1).map(String::as_str) {
+        Some("describe") => {
+            let mut line = format!(
+                "restore offer state={:016x} store={} received={} settings={}",
+                req.state,
+                format_id(req.store),
+                info.received,
+                if info.manifest.settings { "yes" } else { "no" }
+            );
+            for (app, n) in &info.manifest.apps {
+                if matches!(app.as_str(), "memos" | "tasks" | "events") {
+                    line.push_str(&format!(" {app}={n}"));
+                }
+            }
+            line.push_str(&format!(" taken={}\n", info.manifest.taken.as_deref().unwrap_or("-")));
+            w.write_all(line.as_bytes())?;
+            w.flush()?;
+            rep.restore = "offered".into();
+            Ok(())
+        }
+        Some("want") => {
+            if l.value("state").and_then(backups::parse_hex64) != Some(req.state) {
+                w.write_all(b"error reason=restore_gone\n")?;
+                w.flush()?;
+                rep.restore = "gone".into();
+                return Ok(());
+            }
+            let files = backups::read_files(store.dir(), req.store, &req.folder)?;
+            w.write_all(format!("restore state={:016x} files={}\n", req.state, files.len()).as_bytes())?;
+            for (name, bytes) in &files {
+                w.write_all(format!("file name={name} bytes={}\n", bytes.len()).as_bytes())?;
+                w.write_all(bytes)?;
+                w.write_all(b"\n")?;
+                if options.cut_after == 7 {
+                    w.flush()?;
+                    rep.restore = "cut".into();
+                    rep.cut = true;
+                    return Ok(());
+                }
+            }
+            w.write_all(b"end\n")?;
+            w.flush()?;
+            let l = read_line(r)?;
+            match (l.is("restore"), l.words.get(1).map(String::as_str)) {
+                (true, Some("applied")) => {
+                    backups::clear_restore(store.dir())?;
+                    rep.restore = "applied".into();
+                }
+                (true, Some("refused")) => {
+                    rep.restore = "refused".into();
+                    rep.restore_reason = l.value("reason").unwrap_or("").to_string();
+                }
+                _ => return Err(protocol("expected restore applied or refused")),
+            }
+            Ok(())
+        }
+        _ => Err(protocol("expected restore describe or want")),
+    }
 }
 
 /// Step 6: `backup none`, `backup unchanged state=<hash>`, or `backup

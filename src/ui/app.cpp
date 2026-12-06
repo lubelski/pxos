@@ -380,7 +380,7 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
                                          "app_category",  "wifi_text",      "confirm_forget_mac", "event_details",
-                                         "event_time"};
+                                         "event_time",    "confirm_mac_restore"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -1411,6 +1411,7 @@ Rect App::overlayButtonIn(int i) const {
       return i < 2 ? confirmButton(i) : Rect{};
     case Overlay::ConfirmImport:
     case Overlay::ConfirmRestore:
+    case Overlay::ConfirmMacRestore:
       return i < 2 ? questionButton(i) : Rect{};
     case Overlay::Alert:
       return i == 0 ? alertDone() : Rect{};
@@ -1457,6 +1458,7 @@ Rect App::overlayRowIn(int i) const {
     case Overlay::AppCategory:
       return appCatRow(i);
     case Overlay::ConfirmRestore:
+    case Overlay::ConfirmMacRestore:
       return i == 0 ? questionCheckRow() : Rect{};
     default:
       return {};
@@ -1647,6 +1649,7 @@ Point App::overlayShift() const {
       return dialogShift(busyRect(layout()));
     case Overlay::ConfirmImport:
     case Overlay::ConfirmRestore:
+    case Overlay::ConfirmMacRestore:
       return dialogShift(alertBox(kQuestion, kConfirmBelow).r);
     default:
       return {0, 0};
@@ -3050,6 +3053,8 @@ Refresh App::tapOverlay(int x, int y) {
       return tapConfirmImport(x, y);
     case Overlay::ConfirmRestore:
       return tapConfirmRestore(x, y);
+    case Overlay::ConfirmMacRestore:
+      return tapConfirmMacRestore(x, y);
     case Overlay::Busy:
       return Refresh::None;  // no button: it ends with its own alert
     case Overlay::None:
@@ -3772,6 +3777,9 @@ void App::drawOverlay(Surface& s) const {
     }
     case Overlay::Busy:
       drawBusy(s);
+      return;
+    case Overlay::ConfirmMacRestore:
+      drawQuestion(s, "Restore", syncRestoreQuestion(), "Restore", "Restore settings too", syncRestoreSettings_);
       return;
     case Overlay::ConfirmImport:
     case Overlay::ConfirmRestore: {
@@ -5283,6 +5291,7 @@ Refresh App::opAlert(const store::Backups& b) {
         {"read", "The snapshot did not read whole. Nothing was changed."},
         {"not_found", "That snapshot is no longer on the card."},
         {"other_store", "That snapshot is another device's. Nothing was changed."},
+        {"newer", "That snapshot is from newer firmware. Update this device first. Nothing was changed."},
     };
     const char* why = "Nothing was changed.";
     for (const auto& w : kWhy)
@@ -5306,31 +5315,7 @@ Refresh App::opAlert(const store::Backups& b) {
     if (!cats.empty()) body += " " + cats;
     Refresh turn = Refresh::None;
     if (o.settingsAsked && !o.settingsText.empty()) {
-      Settings next = settings_;
-      if (applySettingsText(o.settingsText.data(), o.settingsText.size(), next)) {
-        const bool changed = !(next == settings_);
-        // The orientation turns the screen as choosing it does.
-        const Orientation held = next.orientation;
-        next.orientation = settings_.orientation;
-        // So does the black border, as choosing it does.
-        const Border border = next.border;
-        next.border = settings_.border;
-        const FontFamily family = settings_.fontFamily;
-        settings_ = next;
-        settingsChanged_ = settingsChanged_ || changed;
-        if (settings_.fontFamily != family) useFontFamily("restore");
-        if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
-        // Each app's preferences come back with the settings (app_prefs.h).
-        AppPrefs prefs = appPrefs_;
-        applyAppPrefsText(o.settingsText.data(), o.settingsText.size(), prefs);
-        // A snapshot from before Display Options has the labels' spacing
-        // among the settings: the launcher's now.
-        if (moveOldSpacing(settings_, prefs, "restore")) settingsChanged_ = true;
-        const bool prefsChanged = changeAppPrefs(prefs, "restore");
-        turn = moreRefresh(setBorder(border, "restore"), turnTo(held, "restore"));
-        body += " Settings too.";
-        log("ui: restore settings changed=%d app_prefs_changed=%d", changed ? 1 : 0, prefsChanged ? 1 : 0);
-      }
+      if (applyRestoredSettings(o.settingsText, "restore", turn)) body += " Settings too.";
     } else if (o.settingsAsked) {
       body += " It holds no settings.";
     }
@@ -5352,6 +5337,33 @@ Refresh App::opAlert(const store::Backups& b) {
   body += snap;
   if (!o.stored) body += " Not all of it was saved.";
   return openAlert("Import", "Import done", body.c_str());
+}
+
+bool App::applyRestoredSettings(const std::string& text, const char* why, Refresh& turn) {
+  Settings next = settings_;
+  if (!applySettingsText(text.data(), text.size(), next)) return false;
+  const bool changed = !(next == settings_);
+  // The orientation turns the screen as choosing it does.
+  const Orientation held = next.orientation;
+  next.orientation = settings_.orientation;
+  // So does the black border, as choosing it does.
+  const Border border = next.border;
+  next.border = settings_.border;
+  const FontFamily family = settings_.fontFamily;
+  settings_ = next;
+  settingsChanged_ = settingsChanged_ || changed;
+  if (settings_.fontFamily != family) useFontFamily(why);
+  if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
+  // Each app's preferences come back with the settings (app_prefs.h).
+  AppPrefs prefs = appPrefs_;
+  applyAppPrefsText(text.data(), text.size(), prefs);
+  // A snapshot from before Display Options has the labels' spacing
+  // among the settings: the launcher's now.
+  if (moveOldSpacing(settings_, prefs, why)) settingsChanged_ = true;
+  const bool prefsChanged = changeAppPrefs(prefs, why);
+  turn = moreRefresh(turn, moreRefresh(setBorder(border, why), turnTo(held, why)));
+  log("ui: %s settings changed=%d app_prefs_changed=%d", why, changed ? 1 : 0, prefsChanged ? 1 : 0);
+  return true;
 }
 
 // Import's question closed without an answer (Home, sleep): its plan goes.

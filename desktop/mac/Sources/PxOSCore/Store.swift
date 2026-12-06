@@ -131,8 +131,26 @@ public struct Backup: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A backup chosen to restore onto the device, waiting for its next syncs.
+public struct RestoreChoice: Codable, Equatable, Sendable {
+    public let store: String
+    public let folder: String
+    public let state: String
+    /// When it was chosen, seconds since 1970.
+    public let asked: Int
+
+    public init(store: String, folder: String, state: String, asked: Int) {
+        self.store = store
+        self.folder = folder
+        self.state = state
+        self.asked = asked
+    }
+}
+
 public struct StoreStatus: Codable, Equatable, Sendable {
     public let desktop: String
+    /// The backup chosen to restore onto the device, or nil.
+    public let restore: RestoreChoice?
     /// The device this Mac is paired with, or nil (never paired, or forgotten).
     public let paired: PairedStatus?
     public let library: String
@@ -211,6 +229,11 @@ public final class Store: @unchecked Sendable {
     public func status() throws -> StoreStatus { try decode(pxos_status_json(handle), as: StoreStatus.self) }
     /// Every backup of the whole device kept, newest first.
     public func backups() throws -> [Backup] { try decode(pxos_backups_json(handle), as: [Backup].self) }
+    /// Chooses a backup to restore onto the paired device: its next sync asks there, and the
+    /// sync after a yes restores it.
+    public func requestRestore(_ b: Backup) throws { try check(pxos_restore_request(handle, b.store, b.folder)) }
+    /// Takes the choice back.
+    public func cancelRestore() throws { try check(pxos_restore_cancel(handle)) }
 
     @discardableResult
     public func addMemo(_ text: String) throws -> String {

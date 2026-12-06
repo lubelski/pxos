@@ -62,6 +62,35 @@ anything on this screen.
 | The device's changes | Sending changes… | Sent 9 memos, or Nothing to send |
 | The Mac's changes | Receiving changes… | Received 1 memo, or Nothing received |
 | Results and the Mac's acknowledgement | Finishing… | (the end) |
+| A restore confirmed here (below) | Restoring… | (the end) |
+
+### Restore from the Mac
+
+When a person has chosen a backup to restore in PxOS Desktop
+([sync.md](sync.md#restore-from-the-mac)), the next sync ends with a
+question over the screen, **Restore**: "Restore the backup of 5 Dec,
+10:29? 14 memos, 3 tasks, 2 events. Records not in it are removed.", a
+box, **Restore settings too**, then Restore or Cancel. Nothing has
+changed yet. The box is off for this device's own backup, and ticked for
+one from before the device was erased (another store id), which the
+question says ("…from before this device was erased?"): an erased device
+wants everything back. The time is the device's own clock when it made
+the backup.
+
+- **Restore** starts a sync at once that asks for the backup and restores
+  it (the step "Restoring…"), then says "Restored" with what changed: "1
+  changed, 2 back, 1 removed." ("Settings too." when they came back).
+- **Cancel** changes nothing; the Mac still offers it, and the next sync
+  asks again. Cancel Restore in PxOS Desktop takes the choice back.
+- **Nothing restored**, with why, and nothing changed: "The battery is
+  low. Charge it, then sync again." (under 20% and not charging); "That
+  backup is from newer firmware. Update this device first."; "That backup
+  did not check out."; "The Mac could not keep a backup first. Sync
+  again."; "The Mac no longer offers that backup."; "The sync ended first.
+  Sync again."
+
+To undo a restore, restore the backup the Mac received in the same sync,
+just before it.
 
 ### How it ends
 
@@ -208,6 +237,12 @@ screen with no radio at all.
    digits on the Mac): "The code did not match", and nothing synced. Forget
    This Device… in PxOS Sync, then Sync: "no longer knows this device";
    Sync again pairs.
-7. Watch for `ui: sync app found ok=1 macs=1`; if the lookup finds nothing
+7. Restore: in PxOS Desktop, Backups, choose yesterday's backup, Restore
+   to Device…. Sync on the device: the question. Cancel, sync again: it
+   asks again. Restore: "Restored" with its counts, and `ui: sync restore
+   result=applied ... ms=` in the log (note `ms` and `bytes`). Sync once
+   more: the Mac's memos match, and Backups no longer marks one "To
+   restore". Undo it by restoring the backup received just before.
+8. Watch for `ui: sync app found ok=1 macs=1`; if the lookup finds nothing
    with PxOS Sync listening, check that the Mac allowed PxOS Sync on the
    local network (System Settings, Privacy & Security, Local Network).

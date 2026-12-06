@@ -24,6 +24,15 @@ A script is one step per line ("#" starts a comment):
                              backup=closed); with fails, it must fail. The first sync of a device pairs,
                              each side given the code PAIR_CODE (the
                              desktop another with desktop-code)
+  sync ... restore[=settings] [battery=N]
+                             the device asks for the backup the desktop
+                             offers to restore, and applies it (the
+                             settings too with =settings), the simulator's
+                             battery at N percent
+  desktop restore newest | cancel
+                             the desktop chooses its newest backup of the
+                             store the device last synced as, to restore
+                             onto the device; or takes the choice back
   sync record                a sync through a proxy that keeps what the
                              device sent
   sync tamper                a sync through a proxy that flips one bit of
@@ -65,6 +74,9 @@ A script is one step per line ("#" starts a comment):
   expect compact KEY=VALUE ...
                              the device's last compaction line holds each
   expect sync KEY=VALUE ...   the device's last "ui: sync" line holds each
+  expect restore KEY=VALUE ...
+                             the device's last "ui: sync restore" line holds
+                             each ("none" when the sync had none)
   expect desktop-session KEY=VALUE ...
                              the desktop's last "session" line holds each
   expect paired-now yes|no   whether the last sync paired first (the
@@ -124,11 +136,12 @@ class Session:
         self.last_sync = ""
         self.last_compact = ""
         self.last_pair = ""
+        self.last_restore = ""
         self.recorded = b""
 
     # --- the device: one simulator run per step ---
 
-    def run_sim(self, steps, timeout=60):
+    def run_sim(self, steps, timeout=60, extra=()):
         script = "0:WAIT:^ui: shown screen=launcher\n" + "\n".join(steps) + "\n0:QUIT\n"
         if ";" in script:
             raise Failed("a step holds ';', which the simulator's script reads as a separator")
@@ -137,7 +150,7 @@ class Session:
             f.write(script)
         # NVS kept between runs, as the device's: the pairing lives there.
         p = subprocess.run([self.sim, "--flash-dir", self.flash, "--keep-nvs", "--pair-code", PAIR_CODE,
-                            "--script-file", path], capture_output=True, text=True, timeout=timeout)
+                            *extra, "--script-file", path], capture_output=True, text=True, timeout=timeout)
         self.log.append(p.stdout)
         if p.returncode != 0:
             raise Failed(f"simulator exit {p.returncode}: {p.stderr.strip()[-300:]}")
@@ -200,13 +213,14 @@ class Session:
             raise Failed(f"desktop did not listen: {first!r} {d.stderr.read()}")
         return d, int(m.group(1))
 
-    def sync(self, device_cut, desktop_cut, fails=False, desktop_code=PAIR_CODE, proxy=None):
+    def sync(self, device_cut, desktop_cut, fails=False, desktop_code=PAIR_CODE, proxy=None, restore="", battery=None):
         d, port = self.listen(desktop_cut, desktop_code)
         try:
             if proxy:
                 port = proxy.start(port)
-            line = f"sync 127.0.0.1:{port}" + (f" cut={device_cut}" if device_cut else "")
-            out = self.run_sim([f"100:SERIAL:{line}", "0:WAIT:^ui: sync (done|failed)"])
+            line = f"sync 127.0.0.1:{port}" + (f" cut={device_cut}" if device_cut else "") + (f" {restore}" if restore else "")
+            extra = ("--battery", str(battery)) if battery is not None else ()
+            out = self.run_sim([f"100:SERIAL:{line}", "0:WAIT:^ui: sync (done|failed)"], extra=extra)
             rest, err = d.communicate(timeout=30)
         finally:
             if d.poll() is None:
@@ -215,13 +229,15 @@ class Session:
             proxy.join()
         result = re.search(r"^ui: sync (done|failed) .*$", out, re.M).group(0)
         pair = re.search(r"^ui: sync pair .*$", out, re.M)
+        restored = re.search(r"^ui: sync restore result=.*$", out, re.M)
+        self.last_restore = restored.group(0) if restored else "ui: sync restore result=none"
         self.last_pair = pair.group(0) if pair else ""
         sessions = [l for l in rest.splitlines() if l.startswith("session ")]
         self.last_desktop_session = sessions[-1] if sessions else rest.strip()
         self.last_sync = result
         if os.environ.get("SYNC_TEST_VERBOSE"):
             print(f"  {self.last_pair}\n  {result}\n  desktop: {rest.strip()} {err.strip()}")
-        if device_cut == 6 or desktop_cut == 6:
+        if device_cut in (6, 7) or desktop_cut in (6, 7):
             # The memos settle before the backup: only the backup is cut.
             if not result.startswith("ui: sync done"):
                 raise Failed(f"a session cut in its backup must still sync the memos: {result}")
@@ -273,8 +289,10 @@ class Session:
                 self.recorded = proxy.recorded
         elif side == "sync":
             opts = dict(w.split("=", 1) for w in words[1:] if "=" in w)
+            restore = next((w for w in words[1:] if w.startswith("restore")), "")
+            battery = int(opts["battery"]) if "battery" in opts else None
             self.sync(int(opts.get("device-cut", 0)), int(opts.get("desktop-cut", 0)), fails="fails" in words,
-                      desktop_code=opts.get("desktop-code", PAIR_CODE))
+                      desktop_code=opts.get("desktop-code", PAIR_CODE), restore=restore, battery=battery)
         elif side == "replay":
             self.replay()
         elif side == "device" and verb == "forget-pairing":
@@ -298,6 +316,13 @@ class Session:
         elif side == "device" and verb == "category":
             # device category add NAME | rename OLD = NEW | delete NAME
             self.device_command("category " + " ".join(words[2:]), r"^ui: command category \w+ ok=1|^ui: command category add number=[1-9]")
+        elif side == "desktop" and verb == "restore":
+            if words[2] == "cancel":
+                self.run_desktop("restore", "cancel")
+            else:
+                store = re.search(r" store=([0-9a-f]{8}) ", self.last_sync).group(1)
+                newest = [l.split(" ") for l in self.run_desktop("backups").splitlines() if l.startswith(store)][0]
+                self.run_desktop("restore", newest[0], newest[1])
         elif side == "desktop" and verb == "category":
             # desktop category add NAME | rename OLD NEW | delete NAME
             self.run_desktop("category", *words[2:])
@@ -371,9 +396,9 @@ class Session:
             if got != w[2]:
                 raise Failed(f"the desktop is paired: {got}")
             return
-        if w[0] in ("sync", "desktop-session", "compact"):
+        if w[0] in ("sync", "desktop-session", "compact", "restore"):
             line = {"sync": self.last_sync, "desktop-session": self.last_desktop_session,
-                    "compact": self.last_compact}[w[0]]
+                    "compact": self.last_compact, "restore": self.last_restore}[w[0]]
             for pair in w[1:]:
                 if f" {pair}" not in f" {line} ":
                     raise Failed(f"the last {w[0]} line has no {pair}: {line}")

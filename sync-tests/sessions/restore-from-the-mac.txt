@@ -1,0 +1,36 @@
+# A backup chosen on the Mac comes back onto the device: offered at the
+# next sync, applied at the one the device asks for it in, and the sync
+# after carries the restored memos to the Mac. A restore cut off, or with
+# the battery low, changes nothing and stays chosen.
+device add a Kept in the backup
+sync
+expect desktop backups 1
+desktop restore newest
+device add b Made after the backup
+device delete a
+sync
+expect restore result=offered
+expect device count 10
+expect device lacks a
+# Cut off mid-transfer, then the battery low: nothing changes.
+sync restore desktop-cut=7
+expect restore result=closed changed=0
+expect device count 10
+expect device lacks a
+sync restore battery=10
+expect restore result=refused failed=battery
+expect desktop-session restore=refused
+expect device lacks a
+# Applied: the memo back, the one made since removed.
+sync restore
+expect restore result=applied changed=0 added=1 removed=1 settings=0
+expect desktop-session restore=applied
+expect device has Kept in the backup
+expect device count 10
+# The next sync takes the restore to the Mac, which no longer offers it.
+sync
+expect restore result=none
+expect same
+expect desktop has Kept in the backup
+sync
+expect sync records=0 writes=0 backup=unchanged

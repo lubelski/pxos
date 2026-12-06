@@ -56,3 +56,25 @@ func writeBackup(_ store: Store, storeId: String, folder: String, memos: Int, ta
         #expect(BackupsModel.counts(model.backups[0]) == "1 memo, 0 tasks")
     }
 }
+
+@MainActor
+@Suite struct RestoreChoiceTests {
+    @Test func aBackupChosenToRestoreIsMarkedAndCanBeTakenBack() throws {
+        let store = try temporaryStore()
+        try writeBackup(store, storeId: "5eed0001", folder: "2026-12-05-183000Z", memos: 2, tasks: 0)
+        try writeBackup(store, storeId: "5eed0001", folder: "2026-12-04-090000Z", memos: 1, tasks: 0)
+        let model = BackupsModel(store: store)
+        #expect(model.restoreChoice == nil)
+        let older = model.backups[1]
+        model.chooseToRestore(older)
+        #expect(model.restoreChoice?.folder == "2026-12-04-090000Z" && model.restoreChoice?.state == "0000000000000001")
+        #expect(model.isChosen(older) && !model.isChosen(model.backups[0]))
+        #expect(try store.status().restore?.store == "5eed0001")
+        model.cancelRestore()
+        #expect(model.restoreChoice == nil && model.problem == nil)
+        // A backup that is not there cannot be chosen.
+        model.chooseToRestore(Backup(store: "5eed0001", folder: "2026-01-01-000000Z", received: 0, taken: "", state: "0",
+                                     apps: [], settings: false, categories: false, bytes: 0, path: ""))
+        #expect(model.problem != nil && model.restoreChoice == nil)
+    }
+}
