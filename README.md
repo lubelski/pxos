@@ -37,7 +37,9 @@ writes one file in the project's own folder and deletes it, and nothing
 formats the card
 ([docs/sd-card.md](docs/sd-card.md)), and has Eject, Use card and Restart. The screen can be held
 upright or turned a quarter either way, with the device bar down the side
-([docs/orientation.md](docs/orientation.md)). Calc is a pocket
+([docs/orientation.md](docs/orientation.md)), and the bar can be laid
+out as a Palm-style 5-way navigator that moves a focus on the launcher and
+the Memos and Tasks lists ([docs/navigator.md](docs/navigator.md)). Calc is a pocket
 calculator with a memory and Recent Calculations
 ([docs/calc.md](docs/calc.md)), and Clock shows the time large and
 moves on each minute ([docs/clock.md](docs/clock.md)), and Timer counts
@@ -229,6 +231,35 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   and sets the Reader's Font or Full screen with `setReaderPref()`; a
   scenario's tap on the bar's place shows the bars first. The App's
   description ends ` bars=hidden` or ` bars=shown` on a full-screen page.
+- The 5-way navigator ([docs/navigator.md](docs/navigator.md)): the
+  bar's layout is `chrome::BarShape` (`App::barShape()`), and its
+  thickness (80 or 96 px) is a parameter of `chrome::areaRect()`,
+  `borderedAreaRect()`, `deviceBarRect()` and `areaSize()`, which default
+  to the Slots bar's 80 so code that names no layout is unchanged;
+  `kBarY` is still the Slots bar's top. The Navigator's four slots are
+  `Control::NavSlot1` to `NavSlot4`, after the bottom button: `kControlCount`
+  (9) is the controls format 11 stored in its place, and
+  `Settings::buttons` holds `kAllControlCount` (13), so an array for
+  `defaultButtons()` or `setControlAction()` must be that long. The
+  contact's rule is `classifyNav()` (`flick.h`), the moves `focusStep()`
+  (`focus.h`, pure), the App's side `src/ui/app_navigator.cpp` (in the
+  source lists of `host_test.sh`, `sim_build.sh` and `draw_bench.sh`) and
+  `App::focusPage()` in `app.cpp`. Tests are `test/host/test_ui_navigator.h`:
+  `navigatorAs()` for settings, `nav(r, NavMove::Right)` for a contact on
+  the control as the reader sees it, `focusOf(r)` for the ` focus=N` the
+  App's description ends with. The Buttons panel's first row is Bar layout
+  (`kBarLayoutRow` in the tests, the other rows one lower than before),
+  and its twelve actions are two columns of six upright at Classic's line:
+  a test taps an item with `kPopupItemX(item)` and `kPopupItem(...)`. A
+  scenario needs the numbers themselves; the quickest way to get them was a
+  throwaway host test printing `screenPoint(popupItemRect(i))` for each
+  row and chosen action.
+- `stack_frames.py --path loopTask` can report a chain through a call that
+  is not in the source: after the navigator, `drawFonts()` "calls"
+  `Backups::ReadJob::run`, which objdump shows as a `call0` in
+  `drawFonts()`'s bytes (most likely data or padding read as code; the
+  windowed ABI calls with `call8`). Check a surprising jump against each
+  function's own frame with `--top` before chasing it.
 - Adding a Preferences panel moves the index's names, and so the
   simulator's taps on them (`sim/scenarios/*.txt`, `TAP` before each
   `prefs panel=... from=index`) and the tests' Panel menu taps
