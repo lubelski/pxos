@@ -40,12 +40,13 @@ line="..."` (`unknown`, `bad_number`, `bad_button`, `too_long`, `no_name`).
 
 | Command | Does | Answers |
 |---|---|---|
-| `dev status` | whether developer mode is on, and what is on screen. Works with it off. | `ui: dev status mode=on screen=... page=... overlay=... orientation=upright w=480 h=800 bits=1 bar_slots=5 settled=1` |
+| `dev status` | whether developer mode is on, and what is on screen. Works with it off. | `ui: dev status mode=on screen=... page=... overlay=... orientation=upright w=480 h=800 bits=1 bar_slots=5 bar_layout=slots settled=1` (`bar_slots=4 bar_layout=navigator` with the Navigator) |
 | `dev screen` | what is on screen: the app and screen, page, overlay, keyboard, as the `ui: shown` lines say it | `ui: dev screen screen=sync:idle page=1/1 overlay=none orientation=upright w=480 h=800` |
 | `dev tap X Y` | a touch at X, Y, lifted after 80 ms | `ui: dev tap x=X y=Y portrait=PX,PY ms=80` |
 | `dev hold X Y MS` | the same, lifted after MS ms (1 to 10000) | `ui: dev hold x=X y=Y portrait=PX,PY ms=MS` |
+| `dev flick X Y X2 Y2 [MS]` | a touch at X, Y lifted at X2, Y2 after MS ms (150 by default): a flick on the 5-way navigator ([navigator.md](navigator.md)) or a Scroll slot. The touch controller's points between are not made; the App reads only the first and the last | `ui: dev flick x=X y=Y to=X2,Y2 portrait=PX,PY to=PX2,PY2 ms=MS` |
 | `dev press left`, `right`, `bottom` | a side button, or the pad below the screen | `ui: dev press button=left` |
-| `dev press slot N` | a tap at the middle of device bar slot N (1 to the bar's count) | `ui: dev press button=slot slot=N`, then its `dev tap` line |
+| `dev press slot N` | a tap at the middle of device bar slot N (1 to the bar's count; the Navigator's four, 1 and 2 left of the control) | `ui: dev press button=slot slot=N`, then its `dev tap` line |
 | `dev press power` | the power button's press: the device sleeps | `ui: dev press button=power` |
 | `dev press power-long` | the power button held 2 s: the frontlight on or off | `ui: dev press button=power-long` |
 | `dev open NAME` | an app by its launcher name or whole name, any case (`sync`, `Prefs`, `Preferences`), leaving the screen shown as Home does | `ui: dev open app=Sync` |

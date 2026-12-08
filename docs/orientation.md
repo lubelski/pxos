@@ -41,7 +41,10 @@ starts after it; the area is drawn as right edge up, 80 px across.
   top; held right edge down, slot 1 is at the top. Slots are 120, 96 or
   80 px for 4, 5 or 6 slots. Up and Down point up and down and still page
   back and on, and a flick on a Scroll slot is up or down as the reader
-  sees it. Preferences > Buttons lists the slots by number, 1 first, held
+  sees it. The Navigator layout's bar is a 96 px strip, its 5-way control
+  in the middle and its four slots in their places on the device; up on the
+  control is the reader's up ([navigator.md](navigator.md)).
+  Preferences > Buttons lists the slots by number, 1 first, held
   any way: the number names a place on the device, and a list that ran 5
   to 1 would need explaining.
 - **The Keyboard and Rotation icons** show what the slot will do, as the

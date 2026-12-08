@@ -305,6 +305,11 @@ scrolled list's would be.
 
 ## The device bar
 
+The bar's other layout, Navigator (Preferences > Buttons > Bar layout), is
+a 96 px bar with a 5-way control in its middle and four slots of its own:
+see [navigator.md](navigator.md). The rest of this section is the Slots
+layout, the default.
+
 The bar along the bottom of every screen has 4, 5 or 6 equal slots
 (Preferences > Buttons > Bar slots; 5 by default), 120, 96 or 80 px each,
 numbered from 1 on the left (owner's direction, 2026-11-29: "add options
@@ -327,6 +332,7 @@ Home key; the code and the logs call it the bottom button
 | Full refresh | a screen caught mid-flash: a page, its top-left half solid, the rest showing three lines | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
 | Rotation | the screen it will become: the next orientation's outline, solid, with its bar edge a thick band, over a faint outline of the screen as it is held now ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
 | Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. Nothing on the screen changes, and an open menu stays. No control has it by default. See [light.md](light.md) |
+| Esc | an arrow going up and to the left, its head open | Lets go of the 5-way navigator's focus; nothing when nothing is focused. The Navigator layout's slot 3 by default. See [navigator.md](navigator.md) |
 
 | Control | Default |
 |---|---|
@@ -465,6 +471,13 @@ into the new controls:
   slot 1).
 - The clock, auto-sleep (then called auto-off) and label style load as
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
+
+Format 12 (50 bytes) is format 11 with five bytes at the end: the bar
+layout (0 Slots, 1 Navigator) and the Navigator's four slots' actions, and
+allows Esc, the twelfth action ([navigator.md](navigator.md)). A format 11
+or older record loads as Slots with the Navigator's default slots;
+firmware from before format 12 refuses a format 12 record and starts from
+the defaults.
 
 Format 11 (45 bytes) is format 10 with one byte at the end: developer
 mode on (1) or off (0) ([developer-mode.md](developer-mode.md)). A format
