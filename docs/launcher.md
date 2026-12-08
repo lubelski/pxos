@@ -140,11 +140,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   Right edge up and Right edge down; choosing one turns the screen at once
   ([orientation.md](orientation.md)). Developer mode, last, Off or On, lets
   serial commands drive the interface ([developer-mode.md](developer-mode.md)).
-- **Preferences > Buttons.** Bar slots (4, 5 or 6), then one row per
-  control: Left button, Right button, a row for each bar slot shown, Bottom
-  button. Each control's row is a picker of the same eleven actions. The
-  rows are 56 px apart (v0.2's eight were 68). Default restores the shipped
-  choices and five slots. See [The device bar](#the-device-bar).
+- **Preferences > Buttons.** See [The Buttons panel](#the-buttons-panel)
+  and [The device bar](#the-device-bar).
 - **Preferences > Text.** The default font, the font of the collection
   the interface draws in and every app whose own Font is System
   (Classic, Thin, Compact or Block, [fonts.md](fonts.md#the-collection-and-the-default-font)).
@@ -303,15 +300,58 @@ possible: closing it goes back to the panel's top. The Buttons panel's
 rows above the space are cut by the title row when it is scrolled, as a
 scrolled list's would be.
 
+### The Buttons panel
+
+Regrouped on 2026-12-07 from one list of pickers (owner: "a giant list of
+dropdowns", "pretty wonky") to the design page "Buttons panel" (rows 2 B,
+3 B, 4a A and 4b A2), in `src/ui/app_buttons.cpp`:
+
+- **Bar:** the bar's layout, first and apart from the controls, as push
+  buttons: **Button Bar** (4, 5 or 6 equal slots) or **5-way Nav** (the
+  navigator, [navigator.md](navigator.md)). The owner's names: "slots was
+  always a wonky way to say this". With Button Bar, **Slots:** 4, 5 or 6
+  follows, as push buttons; with 5-way Nav it is not shown.
+- Three groups under headings with a rule: **Bar**, the bar's slots in
+  order as a row of tiles, each its action's icon as the bar draws it with
+  its name under it (with 5-way Nav the control sits between slots 2 and 3,
+  and takes no tap); **Side buttons**, a row each, its tile and "Left: Page
+  up" (turned, "Upper:" and "Lower:"); **Bottom button**, a row.
+- A tap on a tile or a row opens the **action list**: the twelve actions,
+  each its icon on a black tile and its name (owner: "quite sharp. self
+  explanatory"), two columns of six upright at Classic's line, one column
+  where two would not fit across (Block's wider names).
+- **One line says where Home is**, always: "Home is on the bottom
+  button." Nothing is refused. Taking Home off the last control, or a
+  layout or count that hides it, goes through, and Home moves: to the
+  bottom button, or to bar slot 1 when the bottom button is what gave it
+  up. The line then says "Home moved to bar slot 1." until the next
+  change on the panel (row 4b A2; owner: "ooh this is nice"). The design
+  drew bar slot 1 for every case; the build's rule, the bottom button
+  first, is the one that holds. The log says `ui: buttons home_given
+  control=bar_slot_1 why=action` (`why=bar_layout`, `bar_slots`).
+- Every part keeps the 44 px touch floor ([layout.md](layout.md)): push
+  buttons 44 tall (4, 5 and 6 are 44 wide), tiles 60 tall and at least
+  65 wide, rows 52.
+- Turned, the panel is the same 480 px column centered in the area, as
+  every panel is, and pages with the scroll bar, Up and Down.
+- Default restores the shipped choices: Button Bar, five slots.
+- The bar's layout is in the panel, not a picker in the title row: the
+  title row's upper right is for getting around, not for settings whose
+  effect reaches elsewhere ([design-notes.md](design-notes.md)).
+
+The names in `settings.txt` and the log keep the words they had, so files
+already written read the same: `bar-layout: Slots` or `Navigator`,
+`ui: bar layout=Slots`. Only what the screen shows changed.
+
 ## The device bar
 
-The bar's other layout, Navigator (Preferences > Buttons > Bar layout), is
-a 96 px bar with a 5-way control in its middle and four slots of its own:
-see [navigator.md](navigator.md). The rest of this section is the Slots
+The bar's other layout, 5-way Nav (Preferences > Buttons > Bar), is a 96
+px bar with a 5-way control in its middle and four slots of its own: see
+[navigator.md](navigator.md). The rest of this section is the Button Bar
 layout, the default.
 
 The bar along the bottom of every screen has 4, 5 or 6 equal slots
-(Preferences > Buttons > Bar slots; 5 by default), 120, 96 or 80 px each,
+(Preferences > Buttons > Slots; 5 by default), 120, 96 or 80 px each,
 numbered from 1 on the left (owner's direction, 2026-11-29: "add options
 for device bar for it to have 4, 5, or 6 slots"). Turned, each slot stays
 where it is on the device ([orientation.md](orientation.md)). The bottom button, the
@@ -332,7 +372,7 @@ Home key; the code and the logs call it the bottom button
 | Full refresh | a screen caught mid-flash: a page, its top-left half solid, the rest showing three lines | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
 | Rotation | the screen it will become: the next orientation's outline, solid, with its bar edge a thick band, over a faint outline of the screen as it is held now ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
 | Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. Nothing on the screen changes, and an open menu stays. No control has it by default. See [light.md](light.md) |
-| Esc | an arrow going up and to the left, its head open | Lets go of the 5-way navigator's focus; nothing when nothing is focused. The Navigator layout's slot 3 by default. See [navigator.md](navigator.md) |
+| Esc | an arrow going up and to the left, its head open | Lets go of the 5-way navigator's focus; nothing when nothing is focused. The 5-way Nav layout's slot 3 by default. See [navigator.md](navigator.md) |
 
 | Control | Default |
 |---|---|
@@ -346,18 +386,18 @@ two controls may share one (owner's direction, 2026-11-29: "don't block two
 slots having the same action"). Choosing an action changes only that
 control. The one rule: Home stays on at least one control the device shows
 ("require a home control, yes"). A bar slot past the bar's count is not
-shown and does not count. Choosing another action for the last
-control with Home is refused: the popup closes onto a one-line alert,
-"Home is needed. Give Home to another control first.", and nothing
-changes. An alert was chosen over leaving Home out of that control's list,
-because a list that silently lacks the other choices does not say why.
+shown and does not count. Nothing is refused for it (2026-12-07): choosing
+another action for the last control with Home moves Home, and the panel
+says where ([The Buttons panel](#the-buttons-panel)). Until then that
+choice was refused with a "Home is needed" alert, which the owner got
+stuck on.
 On the side buttons' rows Up and Down read "Page up" and "Page down", as in
 v0.1; they are the same actions. v0.2's swap rule is gone.
 
 **Up centered.** Slot 5 to Home, the bottom button to Down, slot 3 to Up
 and slot 4 to Time puts Up right above the bottom button, which pages down.
-They are ordinary choices, not a mode; Home goes on slot 5 first, since the
-bottom button cannot give up the only Home. The design assumes the bottom
+They are ordinary choices, not a mode. Giving the bottom button Down first
+moves Home to bar slot 1; give slot 5 Home and slot 1 Menu again. The design assumes the bottom
 button is centered under the screen (x = 240, the middle of slot 3). That
 is not measured.
 
@@ -371,15 +411,15 @@ whatever is open, from a slot or a button, and leaves it open. Rotation
 works whatever is open too: a menu or popup closes, and a dialog turns
 with the screen.
 
-**Nothing** may sit on any number of controls, except that the last Home
-cannot become Nothing.
+**Nothing** may sit on any number of controls; the last Home becoming
+Nothing moves Home, as any other action does.
 
 **Fewer slots, more slots.** Going down from 6 to 4 hides the last slots
 and their rows; their actions stay saved, so going back up brings them
 back as they were. A count is never refused (owner, 2026-12-07: "it
 should not be possible to get blocked"): one that would hide the only Home
-gives Home to the bottom button as well, with no alert, as a change of Bar
-layout does ([navigator.md](navigator.md#the-setting)); the log says `ui:
+gives Home to the bottom button as well, with no alert, as a change of the
+bar's layout does ([navigator.md](navigator.md#the-setting)); the log says `ui:
 buttons home_given control=bottom_button why=bar_slots`. Every action's icon
 fits a slot of 80 px: the host tests check that nothing of it touches the
 slot's edges. Settings saved by older firmware load with 5 slots.
@@ -476,9 +516,9 @@ into the new controls:
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
 
 Format 12 (50 bytes) is format 11 with five bytes at the end: the bar
-layout (0 Slots, 1 Navigator) and the Navigator's four slots' actions, and
+layout (0 Button Bar, 1 5-way Nav) and the 5-way Nav's four slots' actions, and
 allows Esc, the twelfth action ([navigator.md](navigator.md)). A format 11
-or older record loads as Slots with the Navigator's default slots;
+or older record loads as Button Bar with the 5-way Nav's default slots;
 firmware from before format 12 refuses a format 12 record and starts from
 the defaults.
 

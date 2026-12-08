@@ -247,13 +247,21 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `App::focusPage()` in `app.cpp`. Tests are `test/host/test_ui_navigator.h`:
   `navigatorAs()` for settings, `nav(r, NavMove::Right)` for a contact on
   the control as the reader sees it, `focusOf(r)` for the ` focus=N` the
-  App's description ends with. The Buttons panel's first row is Bar layout
-  (`kBarLayoutRow` in the tests, the other rows one lower than before),
-  and its twelve actions are two columns of six upright at Classic's line:
-  a test taps an item with `kPopupItemX(item)` and `kPopupItem(...)`. A
-  scenario needs the numbers themselves; the quickest way to get them was a
-  throwaway host test printing `screenPoint(popupItemRect(i))` for each
-  row and chosen action.
+  App's description ends with. The layouts are `BarLayout::Slots` and
+  `Navigator` in the code, the settings file and the log, and "Button Bar"
+  and "5-way Nav" on screen.
+- Preferences > Buttons is `src/ui/app_buttons.cpp`: `App::buttonsLayout()`
+  places every part, and draw, tap and the tests all read it. A test taps
+  a part with `tapControl(r, Control::BarSlot3)`, `tapBarLayout(r, 1)`,
+  `tapBarSlots(r, 6)` and an action in the open list with `tapAction(r,
+  ButtonAction::Home)` (the list holds every action in its order), from
+  `App::buttonsControlAt()`, `buttonsLayoutButtonAt()`,
+  `buttonsSlotsButtonAt()` and `popupItemRect()`. A sim scenario needs
+  the numbers themselves: the quickest way is a throwaway host test that
+  prints `tapPoint()` of those rects in the state the scenario reaches.
+  The action list draws each icon with `chrome::actionIcon()`, the bar's
+  own drawing, at the bar's size (about 50 x 44 px at most), so its tiles
+  and rows have a size of their own, not the font's line.
 - `stack_frames.py --path loopTask` can report a chain through a call that
   is not in the source: after the navigator, `drawFonts()` "calls"
   `Backups::ReadJob::run`, which objdump shows as a `call0` in

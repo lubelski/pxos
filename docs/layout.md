@@ -131,9 +131,9 @@ so its text stays in the middle. At Compact's line the floor sets:
 - the title row's band (35 by the line, 44), so the title row is 48 px;
 - a list row in Memos, Tasks and Restore (41, 44);
 - the Preferences index's lines of names (32, 44);
-- a picker's and a field's hit area (37, 44), and so the Buttons panel's
-  rows, 56 px apart at Classic's line, are 44 apart, not 37, so their
-  pickers never overlap;
+- a picker's and a field's hit area (37, 44);
+- the Buttons panel's push buttons (44 at every line) and its rows (52 at
+  Classic's line, 48 at least for their tiles);
 - the Storage panel's buttons (37, 44);
 - every command button (37, 44; over the keyboard 35, 44);
 - popup and menu items (40, 44; a compact list's 32, 44);

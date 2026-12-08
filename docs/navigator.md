@@ -4,7 +4,8 @@ Some Palm devices had a 5-way navigator: up, down, left, right, and a
 centre press to select. The owner asked to try one on PxOS's device bar
 (2026-12-06): "this should probably be a setting that branches it into two
 modes rather than trying to shoehorn it into the original mode." This is
-that second mode, Navigator, and the focus cursor it moves. It was designed
+that second mode, **5-way Nav** (called Navigator in the code and until
+the Buttons panel was regrouped), and the focus cursor it moves. It was designed
 in three rounds on the Figma page "5-way navigator" of the
 [PxOS design file](https://www.figma.com/design/52wsaxxVcZibSB6XjRVV3g);
 the owner's comments there decided what is below unless it says otherwise.
@@ -15,18 +16,19 @@ come later (below).
 
 ## The setting
 
-Preferences > Buttons > **Bar layout**, the panel's first row:
+Preferences > Buttons > **Bar**, the panel's first row, push buttons
+([launcher.md](launcher.md#the-buttons-panel)):
 
-- **Slots** (the default): the bar as it has always been, 80 px tall with
-  4, 5 or 6 equal slots ([launcher.md](launcher.md#the-device-bar)).
-- **Navigator**: a 96 px bar with the 5-way control, a square 96 px on a
+- **Button Bar** (the default): the bar as it has always been, 80 px tall
+  with 4, 5 or 6 equal slots ([launcher.md](launcher.md#the-device-bar)).
+- **5-way Nav**: a 96 px bar with the 5-way control, a square 96 px on a
   side, in its middle, and four slots of 96 px, two each side. The app area
   becomes 480 x 704 upright, 704 x 480 turned.
 
-With Navigator the panel hides Bar slots (the Navigator always has four)
-and lists the Navigator's four slots as Bar slot 1 to 4. They are slots of
-their own: each layout keeps its slots' actions, so going back to Slots
-brings that bar back as it was. Their defaults are **Menu, Keyboard |
+With 5-way Nav the panel hides the slot count (it always has four) and its
+Bar group shows its four slots, the control between the second and third.
+They are slots of their own: each layout keeps its slots' actions, so going
+back to Button Bar brings that bar back as it was. Their defaults are **Menu, Keyboard |
 control | Esc, Time**. Up and Down leave the default bar, since the control
 moves up and down, and Home stays on the bottom button. The rule that Home
 stays on a control the device shows holds across the layouts, but a
@@ -34,16 +36,17 @@ change of layout is never refused (owner, 2026-12-07: "bar layout can be a
 top level choice and it should not be possible to get blocked"). When the
 controls the new layout shows would have no Home, the bottom button takes
 it: it is on the device in every layout, and has Home by default, where
-Palm's Home key sat. Its row on the panel shows the change, and the log
-says `ui: buttons home_given control=bottom_button why=bar_layout`. The
-hidden slots keep their Home, so the other layout comes back as it was.
-Default on the panel goes back to Slots. A change of layout lays the screen
+Palm's Home key sat. The panel's Home line says "Home moved to the bottom
+button.", and the log `ui: buttons home_given control=bottom_button
+why=bar_layout`. The hidden slots keep their Home, so the other layout
+comes back as it was. Default on the panel goes back to Button Bar. A change of layout lays the screen
 out again for the new area, each list keeping its first item, with one full
 refresh, as the black border does.
 
-Settings format 12 stores the layout and the Navigator's four actions at
-the record's end; older records load as Slots with the default four.
-`settings.txt` has `bar-layout: Slots` and `nav-slot-1` to `nav-slot-4`.
+Settings format 12 stores the layout and the 5-way Nav's four actions at
+the record's end; older records load as Button Bar with the default four.
+`settings.txt` keeps the words it had: `bar-layout: Slots` (Button Bar) or
+`Navigator` (5-way Nav), and `nav-slot-1` to `nav-slot-4`.
 
 ## The control
 
@@ -80,7 +83,7 @@ device's log:
 
     ui: nav start=240,752 end=240,712 dx=0 dy=-40 ms=120 result=up reason=flick
 
-Turned, the bar is a 96 px strip as the Slots bar is, the square in its
+Turned, the bar is a 96 px strip as the Button Bar is, the square in its
 middle, and each slot keeps its place on the device
 ([orientation.md](orientation.md)): right edge up, Menu at the strip's
 bottom and Time at its top. Up on the control is the reader's up.
@@ -88,7 +91,7 @@ bottom and Time at its top. Up on the control is the reader's up.
 ## Esc
 
 A new action, **Esc**, that any control can take (it is in every Buttons
-picker, upright two columns of six now). It lets go of the focus: nothing
+action list, upright two columns of six). It lets go of the focus: nothing
 focused, the screen as it was before the first move (owner, round 1:
 "blur/esc goes to nil focus for v1"). With nothing focused it does nothing
 (`ui: esc nothing_focused`).
@@ -176,7 +179,7 @@ a grid would bring its own step function beside `focusStep()`.
 
 The simulator's `FLICK:x,y,x2,y2[,ms]` step and developer mode's
 `dev flick X Y X2 Y2 [MS]` ([developer-mode.md](developer-mode.md)) make a
-contact that lifts somewhere else. Upright with Navigator, the control's
+contact that lifts somewhere else. Upright with 5-way Nav, the control's
 middle is (240, 752): `dev flick 240 752 240 712` is up, `dev flick 240
 752 240 764` down, `dev flick 240 752 280 752` right, `dev tap 240 752`
 Go.
