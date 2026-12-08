@@ -11,7 +11,7 @@
 # store (test_datebook), the device's side of sync
 # with a desktop and the shared format files in sync-tests/ (test_sync), its
 # pairing and sealed sessions (test_sync_secure), where the store's memory goes (test_store_memory, built
-# without the sanitizers since it counts operator new), the power button's and sleep's (test_power), the serial log's drops and timing (test_serial_log), developer mode's commands and screenshot framing (test_dev) and the storage
+# without the sanitizers since it counts operator new), the power button's and sleep's (test_power), when a drive mode session ends (test_drive_session), the serial log's drops and timing (test_serial_log), developer mode's commands and screenshot framing (test_dev) and the storage
 # and clock probe's (test_storage_probe). With an out-dir, also
 # writes their screens as portrait PNGs into that folder. Never talks to a
 # device.
@@ -92,6 +92,7 @@ UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
     echo "test_datebook: test/host/test_datebook.cpp src/ui/datebook.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_store_memory: test/host/test_store_memory.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_power: test/host/test_power.cpp src/power/power.cpp"
+    echo "test_drive_session: test/host/test_drive_session.cpp src/drive/drive_session.cpp"
     echo "test_serial_log: test/host/test_serial_log.cpp src/log/serial_log.cpp"
     echo "test_dev: test/host/test_dev.cpp src/dev/dev_command.cpp"
     echo "test_book: test/host/test_book.cpp $BOOK src/storage/card.cpp"
@@ -173,7 +174,7 @@ for family in $FAMILIES; do
 done
 if [ "$RENDERS" -eq 0 ]; then
   for t in test_wifi test_storage test_store test_backups test_sync test_sync_secure test_categories test_datebook test_store_memory test_power \
-           test_serial_log test_dev test_book test_reader_layout; do
+           test_drive_session test_serial_log test_dev test_book test_reader_layout; do
     start "$t" "$OUT/$t"
   done
 fi

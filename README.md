@@ -281,9 +281,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   command it listens for `--wait` seconds). Its `--port loop://` echoes
   back with no device, and `--from-file LOG --boot-summary` reads a
   simulator log, which is how it is checked off the device.
-- Drive mode ([docs/drive-mode.md](docs/drive-mode.md)) is device only:
-  `src/drive/usb_drive.*` and `storage::sdmmcRaw*` are not in the host
-  tests' or the simulator's source lists, and `driveCommand()` in
+- Drive mode ([docs/drive-mode.md](docs/drive-mode.md)) is device only,
+  except when a session ends: `src/drive/drive_session.*`, pure C++, is
+  tested by `test_drive_session`. `src/drive/usb_drive.*` and
+  `storage::sdmmcRaw*` are not in the host tests' or the simulator's
+  source lists, and `driveCommand()` in
   `src/main.cpp` answers `refused reason=simulator` there. To check it
   offline, read `.pio-core/packages/framework-arduinoespressif32/cores/esp32/`
   (`esp32-hal-tinyusb.c`, `USBMSC.cpp`) and the esp32s3 `sdkconfig` in

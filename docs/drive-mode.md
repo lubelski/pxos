@@ -5,6 +5,11 @@ USB drive, as a Kobo's does, so books can be copied without taking the card
 out. This page is the probe: whether the firmware can do it, how, and what
 it costs. It has no screen yet. A serial command starts it.
 
+On the device (2026-12-07,
+[hardware-journal.md](hardware-journal.md#2026-12-07--drive-mode-first-session)):
+the card mounted on a Mac. The first session ended by itself during a
+write, from a bug in the timing. See [The first session](#the-first-session).
+
 ## The answer
 
 Yes, at run time, with no change to how the firmware is built, and a
@@ -83,7 +88,9 @@ so that a Drive app can draw its screen between them:
    "PxOS Drive", serial number "0" (not the chip's MAC). The computer reads
    and writes 512-byte sectors, at most 4 KB a call, straight to the card
    through the driver's DMA buffer.
-5. **Poll** every 20 ms (`usb_drive::poll()`), until one of these ends it:
+5. **Poll** every 20 ms (`usb_drive::poll()`). The decision is
+   `usb_drive::Session` (`src/drive/drive_session.h`), pure C++, with host
+   tests (`test_drive_session`). These end the session:
 
    | End | When |
    |---|---|
@@ -94,10 +101,24 @@ so that a Drive app can draw its screen between them:
    | `button` | the power button held 0.2 s |
    | `error` | TinyUSB did not start, or a card read or write failed |
 
-6. **Finish** (`usb_drive::finish()`): no more card I/O (one in progress is
-   waited for), media not present, a USB soft disconnect, the card powered
-   off, the session's record written to RTC memory, the PHY handed back,
-   and a restart. The organizer boots as after Restart.
+   While a read or write is running, only `error` and `button` can end the
+   session. The eject's grace, idle and unplugged wait for it to finish.
+
+6. **Finish** (`usb_drive::finish()`). The steps, in order:
+   - Card I/O closes. A new read or write is refused, and the computer gets
+     an error for it, as for a pulled cable.
+   - Taking the I/O lock waits for the read or write in progress, if any,
+     to finish on the card. That is at most one 4 KB transfer, so no write
+     is cut partway.
+   - The medium is marked not present, and a USB soft disconnect follows.
+   - The card is powered off.
+   - The session's record is written to RTC memory.
+   - The PHY is handed back, and the chip restarts. The organizer boots as
+     after Restart.
+
+   A file the computer was still writing when the session ended for
+   `button` (or a pulled cable) is cut between transfers. Only the Mac's
+   eject is a clean end.
 
 The next boot logs the session, and `drive last` prints it again until
 the next power-on:
@@ -111,8 +132,43 @@ writes, so `card_*_kbps` is the card's speed, apart from USB's; the Mac's
 own timing is the speed a person sees. `ejects` counts the computer's eject
 commands, `suspends` the times the bus was suspended.
 
+## The first session
+
+The first session on the device (2026-12-07) ended as `idle` 17 s in, in
+the middle of a 10 MB write, with `idle_min` at 5.
+
+The cause was in the timing:
+- `poll(millis(), ...)` took the time before the call.
+- The mass storage callbacks, on TinyUSB's task, wrote `lastIoMs = millis()`
+  after each transfer.
+- So `lastIoMs` could be a millisecond or two later than the poll's `now`.
+  The unsigned `now - lastIoMs` then wrapped to about 4.29 billion, and the
+  idle rule fired.
+- The unplug rule's `quietSinceMs` and the eject's time were taken on the
+  polling task, so they could not wrap this way. They now go through the
+  same code anyway.
+
+The fix has three parts:
+- The callbacks keep no times. They count the reads and writes they start
+  and finish (`ioStarted`, `ioFinished`).
+- `usb_drive::Session` turns a change in those counts, or a transfer
+  running, into activity at the poll's own time.
+- Every difference of times goes through `elapsedMs()`, which reads a time
+  later than `now` as 0, not as a long wait.
+
+`test_drive_session` covers:
+- `elapsedMs()` itself: wrap, and a time later than now. The old plain
+  subtraction fails these.
+- An 11 s write polled every 20 ms, which must not end the session.
+- A session across `millis()` wrapping.
+- Every way a session ends, and that a running transfer holds off eject,
+  idle and unplug.
+
 ## Safeguards in the probe
 
+- No timer ends a session while a read or write is running, and the end
+  waits for the one in progress (step 6). The idle rule counts from the
+  last transfer the poll saw, on the poll's own clock.
 - PxOS's own card use stops before the computer gets the card, and never
   resumes in the same boot: the card copy is ejected, its lock held, and
   the end is a restart, so the card's file system is mounted afresh.
@@ -160,8 +216,8 @@ From `./scripts/build.sh`, before (main at `e6fa812`) and after:
 
 | | Before | After |
 |---|---|---|
-| App image | 1,761,216 bytes (84.0% of the 2 MB slot) | 1,820,560 bytes (86.8%) |
-| Internal RAM, `.bss` | 52,888 bytes | 85,328 bytes |
+| App image | 1,761,216 bytes (84.0% of the 2 MB slot) | 1,820,800 bytes (86.8%) |
+| Internal RAM, `.bss` | 52,888 bytes | 85,360 bytes |
 | Internal RAM, `.data` | 24,531 bytes | 25,267 bytes |
 | RTC `.rtc_noinit` | 80 bytes | 136 bytes |
 | Deepest chain from `loopTask` | 7,952 bytes | 7,200 bytes |
@@ -225,9 +281,10 @@ card first, not the owner's):
 
 - Whether the Mac sends the eject as START STOP UNIT (the `ejects` count
   says), and whether it suspends a mounted, idle drive (step 8).
-- The speeds. USB here is full speed, 12 Mbit/s, so about 1 MB/s at best
-  before the card; the card's 1-bit SDMMC bus at 40 MHz is faster than
-  that.
+- The speeds the Mac sees. USB here is full speed, 12 Mbit/s, so about
+  1 MB/s at best. On the device, inside the card's own writes, the first
+  session wrote 3.9 MB at 539 KB/s and read 337 KB at 1678 KB/s, so the
+  card's writes, not USB, may set the pace. Test card wrote at 780 KB/s.
 - Whether `sdmmc_write_sectors()` returns only once the card has finished
   programming (believed; ESP-IDF's source was not read), which is what makes
   a write's acknowledgement safe.

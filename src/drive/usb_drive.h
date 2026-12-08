@@ -25,6 +25,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "drive_session.h"  // End, endName(), and when a session ends
+
 namespace usb_drive {
 
 // First thing in setup(), before Serial.begin(): gives the USB PHY back to
@@ -35,10 +37,6 @@ bool restoreSerialJtag();
 // and later ones, as one "ui: drive last ..." line (no newline) written to
 // `out`. False when there is none since the last power-on.
 bool lastLine(char* out, size_t len);
-
-// Why a drive mode ended. None while it goes on.
-enum class End : uint8_t { None, Eject, Unplugged, NoHost, Idle, Button, Error };
-const char* endName(End e);
 
 struct Options {
   // End after this long with no read or write from the computer, once it

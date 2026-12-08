@@ -51,17 +51,12 @@ namespace usb_drive {
 namespace {
 
 constexpr uint32_t kSector = storage::kSectorBytes;
-// The computer's eject has its answer sent before the device goes.
-constexpr uint32_t kEjectGraceMs = 500;
-// A computer that set the drive up and then suspends the bus this long: the
-// cable is taken to be out. Arduino starts the OTG core with no VBUS pin, so
+// When the session ends is drive_session.h's. On the unplug rule
+// (SessionTiming::goneMs): Arduino starts the OTG core with no VBUS pin, so
 // ESP-IDF holds the session valid and TinyUSB never sees a disconnect; a
 // pulled cable shows only as a suspend (FreeInk's UsbMassStorage.h says the
 // same). A computer suspending an idle drive looks the same, which is why
-// this waits; CrossPoint ends after 2 s.
-constexpr uint32_t kGoneMs = 3000;
-// The power button counts once held this long, so a bounce does not end it.
-constexpr uint32_t kButtonMs = 200;
+// it waits 3 s; CrossPoint ends after 2 s.
 
 // The session's record, kept through the restart in RTC memory that no
 // boot sets. Raw words with a check, so a power-on's leftovers read as
@@ -94,13 +89,16 @@ uint32_t checkOf(const Record& r) {
   return c ^ r.magic;
 }
 
-// The session, shared with TinyUSB's task, which runs the callbacks.
-Options opts;
+// The session, shared with TinyUSB's task, which runs the callbacks. The
+// callbacks keep no times of their own clock for the poll to compare: they
+// count (ioStarted, ioFinished), and Session turns a change into activity
+// on the polling task's clock (drive_session.h).
+Session session;
 uint32_t cardSectors = 0;
 uint32_t startedMs = 0;
 std::atomic<uint32_t> readSectors{0}, writtenSectors{0}, readUs{0}, writeUs{0}, errors{0}, ejects{0};
+std::atomic<uint32_t> ioStarted{0}, ioFinished{0};
 std::atomic<int32_t> lastError{0};
-std::atomic<uint32_t> lastIoMs{0};
 std::atomic<bool> ejected{false};
 // Card I/O is allowed: false after the eject, the first failed read or
 // write, and in finish(). Every read and write holds `io`, so finish()
@@ -108,15 +106,16 @@ std::atomic<bool> ejected{false};
 std::atomic<bool> accepting{false};
 std::atomic<bool> failed{false};
 std::mutex io;
-uint32_t ejectSeenMs = 0;
-bool hostSetUp = false;
 bool started = false;
-uint32_t suspends = 0;
-bool wasSuspended = false;
-uint32_t quietSinceMs = 0;  // since the bus was suspended or unconfigured
-uint32_t buttonSinceMs = 0;
-bool buttonWasDown = false;
+bool mediaHidden = false;
 USBMSC* msc = nullptr;
+
+// Counts a read or write as running from its first line, before it waits
+// for `io`, to its return, whatever it returns.
+struct Counted {
+  Counted() { ++ioStarted; }
+  ~Counted() { ++ioFinished; }
+};
 
 // A failed read or write stops all card I/O until the restart, as
 // CrossPoint's does: a card that refuses one may be going, and the
@@ -129,6 +128,7 @@ int32_t refuse() {
 }
 
 int32_t onRead(uint32_t lba, uint32_t offset, void* buffer, uint32_t bufsize) {
+  const Counted counted;
   std::lock_guard<std::mutex> g(io);
   if (!accepting) return -1;
   // TinyUSB asks for whole sectors from offset 0 when its buffer (4 KB) is
@@ -139,7 +139,6 @@ int32_t onRead(uint32_t lba, uint32_t offset, void* buffer, uint32_t bufsize) {
   const int64_t t0 = esp_timer_get_time();
   const bool ok = storage::sdmmcRawRead(lba, static_cast<uint8_t*>(buffer), count);
   readUs += static_cast<uint32_t>(esp_timer_get_time() - t0);
-  lastIoMs = millis();
   if (!ok) {
     lastError = storage::sdmmcCard().lastError();
     return refuse();
@@ -149,6 +148,7 @@ int32_t onRead(uint32_t lba, uint32_t offset, void* buffer, uint32_t bufsize) {
 }
 
 int32_t onWrite(uint32_t lba, uint32_t offset, uint8_t* buffer, uint32_t bufsize) {
+  const Counted counted;
   std::lock_guard<std::mutex> g(io);
   if (!accepting) return -1;
   if (offset != 0 || bufsize % kSector != 0 || bufsize == 0) return refuse();
@@ -157,7 +157,6 @@ int32_t onWrite(uint32_t lba, uint32_t offset, uint8_t* buffer, uint32_t bufsize
   const int64_t t0 = esp_timer_get_time();
   const bool ok = storage::sdmmcRawWrite(lba, buffer, count);
   writeUs += static_cast<uint32_t>(esp_timer_get_time() - t0);
-  lastIoMs = millis();
   if (!ok) {
     lastError = storage::sdmmcCard().lastError();
     return refuse();
@@ -201,10 +200,10 @@ void handBack() {
 
 void saveRecord(End why) {
   record.end = static_cast<uint8_t>(why);
-  record.hostSetUp = hostSetUp ? 1 : 0;
+  record.hostSetUp = session.hostSetUp() ? 1 : 0;
   record.started = started ? 1 : 0;
   record.pad = 0;
-  record.seconds = (millis() - startedMs) / 1000u;
+  record.seconds = elapsedMs(millis(), startedMs) / 1000u;
   record.sectors = cardSectors;
   record.readSectors = readSectors;
   record.writtenSectors = writtenSectors;
@@ -213,7 +212,7 @@ void saveRecord(End why) {
   record.errors = errors;
   record.lastError = lastError;
   record.ejects = ejects;
-  record.suspends = suspends;
+  record.suspends = session.suspends();
   record.magic = kMagic;
   record.check = checkOf(record);
 }
@@ -255,26 +254,6 @@ bool lastLine(char* out, size_t len) {
   return true;
 }
 
-const char* endName(End e) {
-  switch (e) {
-    case End::None:
-      return "none";
-    case End::Eject:
-      return "eject";
-    case End::Unplugged:
-      return "unplugged";
-    case End::NoHost:
-      return "no_host";
-    case End::Idle:
-      return "idle";
-    case End::Button:
-      return "button";
-    case End::Error:
-      return "error";
-  }
-  return "unknown";
-}
-
 bool openCard(const char*& reason, uint32_t& sectors) {
   sectors = 0;
   if (!storage::sdmmcRawOpen(sectors)) {
@@ -287,11 +266,13 @@ bool openCard(const char*& reason, uint32_t& sectors) {
 }
 
 bool start(const Options& options, uint32_t sectors) {
-  opts = options;
+  SessionTiming timing;
+  timing.idleMs = options.idleMs;
+  timing.noHostMs = options.noHostMs;
+  session = Session(timing);
   cardSectors = sectors;
   startedMs = millis();
-  lastIoMs = startedMs;
-  quietSinceMs = startedMs;
+  session.start(startedMs);
   static USBMSC theMsc;  // made here, so nothing of it runs at boot
   msc = &theMsc;
   msc->vendorID("PxOS");
@@ -330,7 +311,7 @@ bool start(const Options& options, uint32_t sectors) {
 
 Progress progress() {
   Progress p;
-  p.hostSetUp = hostSetUp;
+  p.hostSetUp = session.hostSetUp();
   p.ejected = ejected;
   p.readBytes = static_cast<uint64_t>(readSectors.load()) * kSector;
   p.writtenBytes = static_cast<uint64_t>(writtenSectors.load()) * kSector;
@@ -340,39 +321,33 @@ Progress progress() {
 
 End poll(uint32_t nowMs, bool buttonDown) {
   esp_task_wdt_reset();
-  if (!started || failed) return End::Error;
-  const bool mounted = tud_mounted();
-  const bool suspended = tud_suspended();
-  if (mounted && !hostSetUp) {
-    hostSetUp = true;
-    lastIoMs = nowMs;
+  if (!started) return End::Error;
+  SessionInputs in;
+  in.mounted = tud_mounted();
+  in.suspended = tud_suspended();
+  in.buttonDown = buttonDown;
+  in.ejected = ejected;
+  in.failed = failed;
+  // Finished before started: a read or write that starts between the two
+  // loads then counts as running, never as missed.
+  in.ioFinished = ioFinished;
+  in.ioStarted = ioStarted;
+  const End why = session.step(nowMs, in);
+  if (session.ejectSeen() && !mediaHidden) {
+    mediaHidden = true;
+    msc->mediaPresent(false);
   }
-  if (suspended && !wasSuspended) ++suspends;
-  wasSuspended = suspended;
-  if (!hostSetUp || (mounted && !suspended)) quietSinceMs = nowMs;
-
-  if (ejected) {
-    if (ejectSeenMs == 0) {
-      ejectSeenMs = nowMs ? nowMs : 1;
-      msc->mediaPresent(false);
-    }
-    if (nowMs - ejectSeenMs >= kEjectGraceMs) return End::Eject;
-  }
-  if (buttonDown) {
-    if (!buttonWasDown) buttonSinceMs = nowMs;
-    if (nowMs - buttonSinceMs >= kButtonMs) return End::Button;
-  }
-  buttonWasDown = buttonDown;
-  if (!hostSetUp) return nowMs - startedMs >= opts.noHostMs ? End::NoHost : End::None;
-  if (nowMs - quietSinceMs >= kGoneMs) return End::Unplugged;
-  if (nowMs - lastIoMs.load() >= opts.idleMs) return End::Idle;
-  return End::None;
+  return why;
 }
 
 [[noreturn]] void finish(End why) {
+  // No read or write is cut. From here a new one is refused (the computer
+  // gets an error for it, as for a pulled cable), and taking `io` waits for
+  // the one in progress, if any, to finish on the card: at most one 4 KB
+  // transfer. Session::step() ends a session while one runs only on a card
+  // error or the power button; eject, idle and unplug wait for it.
   accepting = false;
   {
-    // Waits for a read or write in progress; none starts after this.
     std::lock_guard<std::mutex> g(io);
     if (msc) msc->mediaPresent(false);
   }

@@ -59,3 +59,26 @@ Recorded by the coordinator with the organizer's boot check and Test card
 - Test card wrote 64 KB at 780 KB/s and read it at 1488 KB/s.
 - The "16 GB" card bundled with the device first timed out, then returned
   an unknown CSD version. It was replaced with the 2 GB card.
+
+## 2026-12-07 — Drive mode, first session
+
+The coordinator's notes from the drive mode probe's first build
+([drive-mode.md](drive-mode.md)) on one X4 Pro, with the 2 GB FAT16 card,
+on a Mac:
+
+- `drive start` moved the USB PHY to OTG at run time. The serial port went
+  away, and the card mounted on the Mac as a 2 GB FAT16 volume.
+- A 10 MB `dd` and `sync` onto the card was cut short. The session ended by
+  itself 17 s in, before the eject, and the disk vanished from the Mac.
+  The `dd` and `sync` returned after 10.9 s. The restart brought the port
+  back, and `drive last` read:
+  `end=idle started=1 host=1 seconds=17 card_mb=1886 read_kb=337 write_kb=3916 card_read_ms=201 card_write_ms=7256 card_read_kbps=1678 card_write_kbps=539 errors=0 err=0x0 ejects=0 suspends=0`.
+- The cause was the poll comparing its own `millis()` with a later one
+  taken by the USB task, so an unsigned difference wrapped. This was found
+  offline and is fixed in the same pull request (drive-mode.md, "The first
+  session").
+- What this session shows: enumeration, the mount, raw reads and writes,
+  and the restart and log record work on the device. Inside the card's
+  writes, 3.9 MB went at 539 KB/s.
+- The card may now hold a partial `drive-speed.bin` at its top level and a
+  dirty FAT. The coordinator is checking it.
