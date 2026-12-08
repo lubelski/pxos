@@ -171,20 +171,6 @@ void cardLinesOrGaps(Surface& s, int x, int y, bool gap, int t) {
   }
 }
 
-void pushButtons(Surface& s, const Rect* r, const char* const* names, int count, int selected) {
-  for (int i = 0; i < count; ++i) {
-    const Rect& b = r[i];
-    const bool sel = i == selected;
-    if (sel) {
-      s.fill(b, kBlack);
-    } else {
-      // Neighbours share their 2 px edge, as Task Details' priorities do.
-      s.strokeRoundRect(b.x, b.y, b.w + (i < count - 1 ? 2 : 0), b.h, Corners::all(0), 2, kBlack);
-    }
-    s.textCentered(fonts::kStandard, b.x, b.w, b.y + (b.h - fonts::kStandard.lineHeight) / 2, names[i],
-                   sel ? kWhite : kBlack);
-  }
-}
 
 }  // namespace
 
@@ -750,11 +736,12 @@ void App::drawFonts(Surface& s) const {
     Rect r[3];
     for (int i = 0; i < 3; ++i) r[i] = fontsViewButton(i);
     // The test card is none of the three.
-    pushButtons(s, r, kViewNames, 3,
-                fontsView_ == FontsView::Characters ? 0
-                : fontsView_ == FontsView::Samples  ? 1
-                : fontsView_ == FontsView::Sizes    ? 2
-                                                    : -1);
+    chrome::pushButtons(s, r, kViewNames, 3,
+                        fontsView_ == FontsView::Characters ? 0
+                        : fontsView_ == FontsView::Samples  ? 1
+                        : fontsView_ == FontsView::Sizes    ? 2
+                                                            : -1,
+                        fonts::kStandard);
   }
 }
 

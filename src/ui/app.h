@@ -217,6 +217,13 @@ class App {
   // cell, the memo's, the Tasks list's row), or -1 when nothing is focused
   // (docs/navigator.md).
   int focusedItem() const;
+  // Preferences > Buttons' parts as laid out, in the app area (where
+  // tapPoint() takes them): push button `i` of the bar's layout (0 Button
+  // Bar, 1 5-way Nav) or of the Button Bar's count (0 for 4 slots), and
+  // control `c`'s tile or row. Empty when not shown.
+  Rect buttonsLayoutButtonAt(int i) const;
+  Rect buttonsSlotsButtonAt(int i) const;
+  Rect buttonsControlAt(Control c) const;
   // The focus block on the screen as held, as drawn; empty when none.
   Rect focusRectOnScreen() const;
   // The app area on the screen as held: beside the device bar, less the
@@ -481,7 +488,7 @@ class App {
     ConfirmMacRestore,  // Sync: restore the backup the Mac offers?
   };
   enum class PopupKind : uint8_t {
-    AutoSleep, Button, TextOption, Lowercase, BarSlots, KeyboardLayout, Orientation,
+    AutoSleep, Button, TextOption, Lowercase, KeyboardLayout, Orientation,
     LightOn, LightBrightness, LightWarmth,
     AppPref,  // a picker in an app's Preferences dialog: the dialog stays under it
     TaskPriority,  // a task's 1 to 5, from the list
@@ -499,7 +506,6 @@ class App {
     WifiOn,  // Preferences > Wi-Fi's switch
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
     DeveloperMode,  // Preferences > General's Developer mode, Off or On
-    BarLayout,      // Preferences > Buttons' Bar layout, Slots or Navigator
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display };
@@ -793,8 +799,6 @@ class App {
   // A place on a Preferences panel: Classic's `y`, laid out for the
   // default font's line (LineLayout::below()).
   int prefsY(int y) const { return layout().below(y); }
-  // The Buttons panel's row `row`: its pickers kept the touch floor apart.
-  int buttonRowTop(int row) const;
   // The Storage panel's parts, for the default font's line.
   Rect storageButton(int i) const;  // 0 Test card, 1 Eject
   int storageRuleY() const;
@@ -820,12 +824,40 @@ class App {
   bool storagePaged() const;
   int storeAppRows(Storage::AppRecords* apps) const;
   int snapshotRowsPerPage() const;
-  // The Buttons panel's rows: Bar layout, Bar slots (the Slots layout
-  // only), then each control shown. Returns the count; `controls` gets -2
-  // for the Bar layout row and -1 for the Bar slots row.
-  static constexpr int kBarLayoutRow = -2, kBarSlotsRow = -1;
-  int buttonRows(int controls[kAllControlCount + 2]) const;
-  const char* buttonRowValue(int control) const;  // a row's value, by buttonRows()' entry
+  // --- Preferences > Buttons (app_buttons.cpp, docs/launcher.md) ---
+  // The panel in its form's coordinates (before prefsDx() and
+  // prefsShift()): the bar's layout as push buttons, the Button Bar's
+  // slot count as push buttons, then three groups under headings: Bar
+  // (its slots as a row of icon tiles), Side buttons and Bottom button,
+  // and a line saying where Home is.
+  struct ButtonsLayout {
+    int labelRight = 0;               // "Bar:" and "Slots:" end here
+    Rect layoutButton[kBarLayoutCount];
+    bool slotsRow = false;            // the Button Bar's count
+    Rect slotsButton[kMaxBarSlots - kMinBarSlots + 1];
+    int barHeading = 0;               // a heading's text top; its rule under it
+    int tiles = 0;                    // the bar's slots, in order
+    Rect tile[kMaxBarSlots];
+    Control tileControl[kMaxBarSlots];
+    Rect navTile;                     // 5-way Nav: the control, among the tiles (no tap)
+    int sideHeading = 0;
+    Rect sideRow[2];                  // the whole row taps; its tile at its left
+    int bottomHeading = 0;
+    Rect bottomRow;
+    int homeLine = 0;                 // the Home line's text top
+    int bottom = 0;
+  };
+  ButtonsLayout buttonsLayout() const;
+  void drawButtonsPanel(Surface& s) const;
+  Refresh tapButtonsPanel(int x, int y);
+  // The Home line: where Home moved, after a change moved it, until the
+  // next change; else which controls have it.
+  std::string homeLine() const;
+  // Home moved to `c` after a change in the panel (`why`): the Home line
+  // says so until the next change. Logs "ui: buttons home_given".
+  void homeGiven(Control c, const char* why);
+  Refresh chooseBarLayout(BarLayout l);
+  Refresh chooseBarSlots(int count);
   const char* screenTitle() const;
   const chrome::Menu* menus(int& count) const;
   int popupItems(const char* const** items) const;
@@ -1518,6 +1550,9 @@ class App {
   // A contact on a Scroll slot, from its press until release().
   bool flickActive_ = false;
   int flickSlot_ = 0, flickX_ = 0, flickY_ = 0;
+  // Preferences > Buttons: the control Home last moved to, shown in the
+  // Home line until the next change there, or -1.
+  int homeMovedTo_ = -1;
   // A contact on the Navigator's control, from its press until release().
   bool navActive_ = false;
   // The focus (focus.h, docs/navigator.md): the screen it is on and its

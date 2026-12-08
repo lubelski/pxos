@@ -14,7 +14,7 @@ namespace ui::chrome {
 constexpr int kTitleH = 56;  // title tab height; a 4 px rule sits at y 52
 constexpr int kBarY = 720;   // upright, the device bar's top: 80 px tall
 constexpr int kBarW = 80;    // the bar's thickness, held either way
-// The Navigator layout's bar (Preferences > Buttons > Bar layout,
+// The Navigator layout's bar ("5-way Nav", Preferences > Buttons > Bar,
 // docs/navigator.md): 96 px thick, its 5-way control a square as wide as
 // the bar is thick in its middle, and four equal slots (96 px) sharing the
 // rest, two each side.
@@ -171,6 +171,14 @@ int deviceBarSlotAt(int x, int y, const BarShape& bar, Orientation o);
 inline int deviceBarSlotAt(int x, int y, int count, Orientation o = Orientation::Upright) {
   return deviceBarSlotAt(x, y, slotsBar(count), o);
 }
+// Action `a`'s icon, white, centered in `r`, as the bar draws it (Time: the
+// time `time`; Nothing: nothing). The icons are drawn at the bar's size,
+// about 50 x 44 px at most, whatever `r`.
+void actionIcon(Surface& s, ButtonAction a, const Rect& r, const char* time, const BarState& state);
+// Palm's push buttons: rectangles side by side sharing their 2 px edges,
+// the chosen one filled black with its name in white, each name centered
+// in the font `f`.
+void pushButtons(Surface& s, const Rect* r, const char* const* names, int count, int selected, const Font& f);
 // The 5-way control at rest, in `r` (navigatorRect()): four triangles at
 // equal reach and a ring in the middle, white on the bar's black. It never
 // shows a move (owner, round 2: not for the first round).
@@ -299,15 +307,24 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
 // With `itemFonts`, each item is drawn in its own font, as a font menu
 // shows each font in itself (the default font picker); else in Standard.
 constexpr int kPopupItemH = 60, kCompactItemH = 48;
+// With `icons`, each item has its action's icon on a black tile of
+// kIconTileW x kIconTileH before its name (Preferences > Buttons' action
+// list), drawn as `iconState` says (the bar's).
+constexpr int kIconTileW = 54, kIconTileH = 48;
+struct PopupIcons {
+  const ButtonAction* actions = nullptr;
+  const char* time = "";
+  BarState state = {};
+};
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore = -1,
                int itemH = kPopupItemH, const Font* const* itemFonts = nullptr,
-               const LineLayout& type = kClassicLayout);
+               const LineLayout& type = kClassicLayout, const PopupIcons& icons = {});
 // The box for a list whose first row would be at `top`, kept 4 px from the
 // area's top, 8 px above its bottom and 8 px from its sides; as wide as its
 // widest item in its font (`itemFonts`, as popupList's).
 Rect popupRect(int left, int top, const char* const* items, int count, Size area = kUprightArea,
                int itemH = kPopupItemH, const Font* const* itemFonts = nullptr,
-               const LineLayout& type = kClassicLayout);
+               const LineLayout& type = kClassicLayout, bool icons = false);
 // The rows in each column of a list of `count` items: count, or half of
 // it rounded up when one column would not fit the area.
 int popupColumnRows(int count, Size area = kUprightArea, int itemH = kPopupItemH);

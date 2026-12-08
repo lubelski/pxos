@@ -32,7 +32,8 @@ int widestItem(const Font& f, const char* const* items, int count) {
 // Items in rows of `itemH` (kItemH, or a compact list's) from 6 px below
 // `top`, in columns of `rows` items, each column `box.w / columns` wide.
 void listItems(Surface& s, const Rect& box, int top, const char* const* items, int count, int selected,
-               int rows, int itemH, const Font* const* itemFonts, const LineLayout& type) {
+               int rows, int itemH, const Font* const* itemFonts, const LineLayout& type,
+               const PopupIcons& icons = {}) {
   const int columns = (count + rows - 1) / rows;
   const int colW = box.w / columns;
   // The text in the row's middle: 15 px into a 60 px row at Classic's line.
@@ -40,11 +41,22 @@ void listItems(Surface& s, const Rect& box, int top, const char* const* items, i
   for (int i = 0; i < count; ++i) {
     const bool sel = i == selected;
     const int x = box.x + colW * (i / rows), r = i % rows;
-    if (sel) s.fill({x + 6, top + 6 + itemH * r, colW - 12, itemH}, kBlack);
+    const int rowTop = top + 6 + itemH * r;
+    if (sel) s.fill({x + 6, rowTop, colW - 12, itemH}, kBlack);
+    int textX = x + type.px(24);
+    if (icons.actions) {
+      // The action's tile, as the bar shows it; on the chosen row, whose
+      // black it shares, outlined in white.
+      const Rect t = {x + 8, rowTop + (itemH - kIconTileH) / 2, kIconTileW, kIconTileH};
+      s.fillRoundRect(t.x, t.y, t.w, t.h, Corners::all(3), kBlack);
+      if (sel) s.strokeRoundRect(t.x + 2, t.y + 2, t.w - 4, t.h - 4, Corners::all(2), 2, kWhite);
+      actionIcon(s, icons.actions[i], t, icons.time, icons.state);
+      textX = t.right() + 6;
+    }
     // Every family's caps sit at the same height from a text's top, so an
     // item in another family's font keeps its place in the row.
     const Font& f = itemFonts ? *itemFonts[i] : fonts::kStandard;
-    s.text(f, x + type.px(24), top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
+    s.text(f, textX, top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
   }
 }
 
@@ -141,6 +153,20 @@ Rect navigatorRect(Orientation o) {
   return portraitRectOnScreen(o, 2 * kNavSlotW, kScreenH - kNavBarW, kNavControlW, kNavBarW);
 }
 
+void pushButtons(Surface& s, const Rect* r, const char* const* names, int count, int selected, const Font& f) {
+  for (int i = 0; i < count; ++i) {
+    const Rect& b = r[i];
+    const bool sel = i == selected;
+    if (sel) {
+      s.fill(b, kBlack);
+    } else {
+      // Neighbours share their 2 px edge, as Task Details' priorities do.
+      s.strokeRoundRect(b.x, b.y, b.w + (i < count - 1 ? 2 : 0), b.h, Corners::all(0), 2, kBlack);
+    }
+    s.textCentered(f, b.x, b.w, b.y + (b.h - f.lineHeight) / 2, names[i], sel ? kWhite : kBlack);
+  }
+}
+
 void navigatorControl(Surface& s, const Rect& r) {
   drawNavigatorIcon(s, r.x + r.w / 2.0f, r.y + r.h / 2.0f);
 }
@@ -150,50 +176,52 @@ void deviceBar(Surface& s, const ButtonAction* slots, const BarShape& bar, const
   s.fill(deviceBarRect(o, bar.thickness()), kBlack);
   if (bar.navigator()) navigatorControl(s, navigatorRect(o));
   const int count = bar.count();
-  for (int i = 0; i < count; ++i) {
-    const Rect r = deviceBarSlot(i, bar, o);
-    // Upright, the icons were drawn around y 760, the bar's middle.
-    const float cx = r.x + r.w / 2.0f, cy = r.y + r.h / 2.0f;
-    switch (slots[i]) {
-      case ButtonAction::Home:
-        drawHomeIcon(s, cx, cy);
-        break;
-      case ButtonAction::Menu:
-        drawMenuIcon(s, cx, cy);
-        break;
-      case ButtonAction::Keyboard:
-        drawKeyboardIcon(s, cx, cy, o, state.keyboardOpen);
-        break;
-      case ButtonAction::Time:
-        // Standard: "12:59" in Bold (84 px) would not fit an 80 px slot.
-        // Its figures in cells, so it keeps its width from minute to minute
-        // in a font whose figures differ in width (Block).
-        s.textFiguresCentered(fonts::kStandard, r.x, r.w, static_cast<int>(cy) - 17, time, kWhite);
-        break;
-      case ButtonAction::Up:
-        drawUpIcon(s, cx, cy);
-        break;
-      case ButtonAction::Down:
-        drawDownIcon(s, cx, cy);
-        break;
-      case ButtonAction::Scroll:
-        drawScrollIcon(s, cx, cy);
-        break;
-      case ButtonAction::FullRefresh:
-        drawFullRefreshIcon(s, cx, cy);
-        break;
-      case ButtonAction::Rotation:
-        drawRotationIcon(s, cx, cy, o, state.rotatesTo);
-        break;
-      case ButtonAction::Light:
-        drawLightIcon(s, cx, cy);
-        break;
-      case ButtonAction::Esc:
-        drawEscIcon(s, cx, cy);
-        break;
-      case ButtonAction::Nothing:
-        break;
-    }
+  for (int i = 0; i < count; ++i) actionIcon(s, slots[i], deviceBarSlot(i, bar, o), time, state);
+}
+
+void actionIcon(Surface& s, ButtonAction a, const Rect& r, const char* time, const BarState& state) {
+  const Orientation o = state.held;
+  // Upright, the bar's icons were drawn around y 760, the bar's middle.
+  const float cx = r.x + r.w / 2.0f, cy = r.y + r.h / 2.0f;
+  switch (a) {
+    case ButtonAction::Home:
+      drawHomeIcon(s, cx, cy);
+      break;
+    case ButtonAction::Menu:
+      drawMenuIcon(s, cx, cy);
+      break;
+    case ButtonAction::Keyboard:
+      drawKeyboardIcon(s, cx, cy, o, state.keyboardOpen);
+      break;
+    case ButtonAction::Time:
+      // Standard: "12:59" in Bold (84 px) would not fit an 80 px slot.
+      // Its figures in cells, so it keeps its width from minute to minute
+      // in a font whose figures differ in width (Block).
+      s.textFiguresCentered(fonts::kStandard, r.x, r.w, static_cast<int>(cy) - 17, time, kWhite);
+      break;
+    case ButtonAction::Up:
+      drawUpIcon(s, cx, cy);
+      break;
+    case ButtonAction::Down:
+      drawDownIcon(s, cx, cy);
+      break;
+    case ButtonAction::Scroll:
+      drawScrollIcon(s, cx, cy);
+      break;
+    case ButtonAction::FullRefresh:
+      drawFullRefreshIcon(s, cx, cy);
+      break;
+    case ButtonAction::Rotation:
+      drawRotationIcon(s, cx, cy, o, state.rotatesTo);
+      break;
+    case ButtonAction::Light:
+      drawLightIcon(s, cx, cy);
+      break;
+    case ButtonAction::Esc:
+      drawEscIcon(s, cx, cy);
+      break;
+    case ButtonAction::Nothing:
+      break;
   }
 }
 
@@ -445,13 +473,17 @@ int popupItemHeight(int count, Size area, const LineLayout& type) {
 }
 
 Rect popupRect(int left, int top, const char* const* items, int count, Size area, int itemH,
-               const Font* const* itemFonts, const LineLayout& type) {
+               const Font* const* itemFonts, const LineLayout& type, bool icons) {
   const int rows = popupColumnRows(count, area, itemH);
   const int columns = (count + rows - 1) / rows;
   int widest = widestItem(fonts::kStandard, items, count);
   if (itemFonts)
     for (int i = 0; i < count; ++i) widest = std::max(widest, Surface::textWidth(*itemFonts[i], items[i]));
-  const int w = std::max(type.px(160), widest + type.px(68)) * columns;
+  // With icons, a column is the tile 8 px in, the name 6 px after it,
+  // and 6 px to spare, so Preferences > Buttons' twelve fit two columns
+  // across the upright screen at Classic's line.
+  const int colW = icons ? 8 + kIconTileW + 6 + widest + 6 : std::max(type.px(160), widest + type.px(68));
+  const int w = colW * columns;
   const int h = 12 + itemH * rows;
   // The same 8 px margin to the border on every side, so a popup opened
   // in a corner sits as far from the top as from the side.
@@ -461,12 +493,12 @@ Rect popupRect(int left, int top, const char* const* items, int count, Size area
 }
 
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore,
-               int itemH, const Font* const* itemFonts, const LineLayout& type) {
+               int itemH, const Font* const* itemFonts, const LineLayout& type, const PopupIcons& icons) {
   boxShadow(s, box);
   s.fill(box, kWhite);
   s.strokeRoundRect(box.x, box.y, box.w, box.h, Corners::all(0), 3, kBlack);
   const int rows = (box.h - 12) / itemH;
-  listItems(s, box, box.y, items, count, selected, rows, itemH, itemFonts, type);
+  listItems(s, box, box.y, items, count, selected, rows, itemH, itemFonts, type, icons);
   if (ruleBefore > 0 && ruleBefore < count) {
     // On the line between the rows, in the item's column, clear of a
     // highlighted row on either side.

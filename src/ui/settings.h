@@ -31,10 +31,12 @@ enum class ButtonAction : uint8_t {
 constexpr int kButtonActionCount = 12;
 const char* buttonActionName(ButtonAction a);  // "Home", "Up", "Full refresh"
 
-// The device bar's two layouts, Preferences > Buttons > Bar layout
+// The device bar's two layouts, Preferences > Buttons > Bar
 // (docs/navigator.md): Slots, 4 to 6 equal slots in an 80 px bar (the
 // default); or Navigator, a 96 px bar with a square 5-way control in its
 // middle and four slots of its own, two each side. The values are stored.
+// The screen calls them "Button Bar" and "5-way Nav" (app_buttons.cpp);
+// the settings file and the log keep these names.
 enum class BarLayout : uint8_t { Slots, Navigator };
 constexpr int kBarLayoutCount = 2;
 const char* barLayoutName(BarLayout l);  // "Slots", "Navigator"
@@ -205,7 +207,7 @@ struct Settings {
   // interface (docs/developer-mode.md). Off by default. Not in a
   // snapshot's settings.txt, so a restore never turns it on.
   bool developerMode;
-  // Preferences > Buttons > Bar layout: Slots by default.
+  // Preferences > Buttons > Bar: Slots ("Button Bar" on screen) by default.
   BarLayout barLayout;
 
   static Settings defaults();
@@ -228,19 +230,29 @@ void setTextDefaults(Settings& s);
 // always a way back to the launcher (owner's direction, 2026-11-29). A bar
 // slot past the bar's count, or of the layout not in use, is not on the
 // device and does not count.
-// HomeGiven: changed, and the bottom button took Home, since the controls
-// now shown had none (setBarSlots, setBarLayout).
-enum class SetResult : uint8_t { Changed, Unchanged, KeepsHome, HomeGiven };
-// Gives control `c` action `a`. Returns KeepsHome, changing nothing, when
-// that would take Home off the last shown control that has it.
+// Nothing is refused for it (owner, 2026-12-07: "it should not be possible
+// to get blocked"): a change that would leave no Home shown gives Home to
+// the bottom button, which is on the device in every layout and has Home
+// by default, where Palm's Home key sat; when the bottom button is what
+// gave up Home, to the bar's first slot instead.
+// HomeGiven: changed, and Home moved to another control (homeTarget()).
+enum class SetResult : uint8_t { Changed, Unchanged, HomeGiven };
+// Where Home goes when a change leaves no shown control with it, `changed`
+// being the control just changed (or Control::LeftButton for none): the
+// bottom button, or bar slot 1 of layout `l` when the bottom button is
+// the one that changed.
+constexpr Control homeTarget(Control changed, BarLayout l) {
+  return changed == Control::BottomButton ? layoutSlot(l, 0) : Control::BottomButton;
+}
+// Gives control `c` action `a`. Never refused: when that takes Home off
+// the last shown control with it, Home goes to homeTarget(c, l), and it
+// returns HomeGiven.
 SetResult setControlAction(ButtonAction buttons[kAllControlCount], int barSlots, Control c, ButtonAction a,
                            BarLayout l = BarLayout::Slots);
 // Shows `count` slots in the bar (kMinBarSlots to kMaxBarSlots). The
-// slots it hides keep their actions. Never refused (owner, 2026-12-07:
-// "it should not be possible to get blocked"): when the slots it hides
-// held the only Home, the bottom button takes Home, and it returns
-// HomeGiven. The bottom button is on the device in every layout, and has
-// Home by default, where Palm's Home key sat.
+// slots it hides keep their actions. Never refused: when the slots it
+// hides held the only Home, the bottom button takes Home, and it returns
+// HomeGiven.
 SetResult setBarSlots(Settings& s, int count);
 // Lays the bar out as `l`. The other layout's slots keep their actions.
 // Never refused: as setBarSlots, the bottom button takes Home when the

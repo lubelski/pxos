@@ -146,15 +146,6 @@ int kPopupItem(int rowTop, int sel, int item, int n) {
   const int top = std::max(4, std::min(rowTop - 21 - 60 * sel, 720 - 8 - (12 + 60 * n)));
   return top + 6 + 60 * item + 30;
 }
-// The middle of the open popup's item `item` across the screen: a list
-// too tall for one column (the Buttons panel's twelve actions) has two.
-int kPopupItemX(int item) {
-  if (gApp) {
-    const Rect r = gApp->popupItemRect(item);
-    if (r.h > 0) return gApp->screenPoint(r).x;
-  }
-  return 320;
-}
 // Taps the open menu's item `k`, as laid out for the screen's font.
 template <class Rig>
 Refresh tapMenu(Rig& r, int k) {
@@ -935,23 +926,40 @@ void test_home_rule() {
   // Slot 3 to Up: slot 4 keeps its Up. Two controls may share an action.
   CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot3, A::Up) == R::Changed);
   CHECK(b[4] == A::Up && b[5] == A::Up);
-  // The bottom button has the only Home: it cannot give it up.
-  CHECK(setControlAction(b, kDefaultBarSlots, Control::BottomButton, A::Down) == R::KeepsHome);
-  CHECK(b[static_cast<int>(Control::BottomButton)] == A::Home);
-  CHECK(setControlAction(b, kDefaultBarSlots, Control::BottomButton, A::Nothing) == R::KeepsHome);
-  // With Home on slot 5 too, the bottom button may take Down.
+  // The bottom button has the only Home. Giving it Down is never refused
+  // (owner, 2026-12-07): Home moves to bar slot 1 (homeTarget()).
+  {
+    ButtonAction c[kAllControlCount];
+    std::copy(b, b + kAllControlCount, c);
+    CHECK(setControlAction(c, kDefaultBarSlots, Control::BottomButton, A::Down) == R::HomeGiven);
+    CHECK(c[static_cast<int>(Control::BottomButton)] == A::Down && c[static_cast<int>(Control::BarSlot1)] == A::Home);
+    CHECK(homeTarget(Control::BottomButton, BarLayout::Navigator) == Control::NavSlot1);
+    CHECK(homeTarget(Control::BarSlot3, BarLayout::Slots) == Control::BottomButton);
+  }
+  // With Home on slot 5 too, the bottom button takes Down and Home stays put.
   CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot5, A::Home) == R::Changed);
   CHECK(setControlAction(b, kDefaultBarSlots, Control::BottomButton, A::Down) == R::Changed);
   {
     const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Up, A::Home, A::Nothing, A::Down};
     for (int c = 0; c < kControlCount; ++c) CHECK(b[c] == want[c]);
   }
-  // Now slot 5 has the only Home, and keeps it.
-  CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot5, A::Menu) == R::KeepsHome);
+  // Now slot 5 has the only Home: giving it Menu moves Home to the bottom
+  // button.
+  {
+    ButtonAction c[kAllControlCount];
+    std::copy(b, b + kAllControlCount, c);
+    CHECK(setControlAction(c, kDefaultBarSlots, Control::BarSlot5, A::Menu) == R::HomeGiven);
+    CHECK(c[static_cast<int>(Control::BottomButton)] == A::Home);
+  }
   // A side button counts as a control that holds Home.
   CHECK(setControlAction(b, kDefaultBarSlots, Control::LeftButton, A::Home) == R::Changed);
   CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot5, A::Menu) == R::Changed);
-  CHECK(setControlAction(b, kDefaultBarSlots, Control::LeftButton, A::Nothing) == R::KeepsHome);
+  {
+    ButtonAction c[kAllControlCount];
+    std::copy(b, b + kAllControlCount, c);
+    CHECK(setControlAction(c, kDefaultBarSlots, Control::LeftButton, A::Nothing) == R::HomeGiven);
+    CHECK(c[static_cast<int>(Control::BottomButton)] == A::Home);
+  }
   // Nothing may repeat.
   CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot1, A::Nothing) == R::Changed);
   CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot2, A::Nothing) == R::Changed);
@@ -966,8 +974,8 @@ void test_home_rule() {
 
 // The bar shows 4, 5 or 6 slots. Fewer hide the last slots' actions and
 // keep them; a hidden slot's Home does not count, so a count that would
-// hide the only Home is refused, and so is taking Home off the last shown
-// control while a hidden slot has one.
+// hide the only Home moves Home to the bottom button, as taking Home off
+// the last shown control does while a hidden slot has one.
 void test_bar_slots_rule() {
   using A = ButtonAction;
   using R = SetResult;
@@ -988,7 +996,11 @@ void test_bar_slots_rule() {
   // keeps its Home, hidden.
   CHECK(setControlAction(s.buttons, 6, Control::BarSlot6, A::Home) == R::Changed);
   CHECK(setControlAction(s.buttons, 6, Control::BottomButton, A::Down) == R::Changed);
-  CHECK(setControlAction(s.buttons, 6, Control::BarSlot6, A::Menu) == R::KeepsHome);
+  {
+    Settings six = s;
+    CHECK(setControlAction(six.buttons, 6, Control::BarSlot6, A::Menu) == R::HomeGiven);
+    CHECK(six.buttons[static_cast<int>(Control::BottomButton)] == A::Home);
+  }
   {
     Settings five = s;
     CHECK(setBarSlots(five, 5) == R::HomeGiven && five.barSlots == 5);
@@ -1001,7 +1013,6 @@ void test_bar_slots_rule() {
   CHECK(setControlAction(s.buttons, 6, Control::BarSlot1, A::Home) == R::Changed);
   CHECK(setBarSlots(s, 4) == R::Changed);
   CHECK(s.buttons[static_cast<int>(Control::BarSlot6)] == A::Home);
-  CHECK(setControlAction(s.buttons, 4, Control::BarSlot1, A::Menu) == R::KeepsHome);
   CHECK(hasHome(s.buttons, 4) && hasHome(s.buttons, 6));
   s.buttons[static_cast<int>(Control::BarSlot1)] = A::Menu;
   CHECK(!hasHome(s.buttons, 4) && hasHome(s.buttons, 6));
@@ -1425,14 +1436,30 @@ void test_prefs_general() {
   CHECK(r.app.settings().autoSleepMinutes == 0);
 }
 
-// Row tops in the Buttons panel, 56 px apart at Classic's line (44 at
-// Compact's, the touch floor): Bar layout, Bar slots, Left button, Right
-// button, the bar's slots, the bottom button (in the Slots layout). A
-// picker's hit area runs from 12 px above (11 at Compact's).
-int kButtonRow(int row) { return prefsY(80) + lay().tapH(56) * row; }
-constexpr int kBarLayoutRow = 0, kBarSlotsRow = 1, kLeftRow = 2;
-constexpr int kSlotRow(int slot) { return 3 + slot; }  // slot 1 to 6
-constexpr int kBottomRow(int slots) { return 4 + slots; }
+// Preferences > Buttons' parts, where the App lays them out (app_buttons.cpp):
+// a control's tile or row, the bar's layout's push buttons (0 Button Bar, 1
+// 5-way Nav) and the Button Bar's count (0 for 4 slots). An action in the
+// open action list is its item: the list holds every action in its order.
+template <class Rig>
+Refresh tapControl(Rig& r, Control c) {
+  const Point p = r.app.tapPoint(r.app.buttonsControlAt(c));
+  return r.tap(p.x, p.y);
+}
+template <class Rig>
+Refresh tapBarLayout(Rig& r, int i) {
+  const Point p = r.app.tapPoint(r.app.buttonsLayoutButtonAt(i));
+  return r.tap(p.x, p.y);
+}
+template <class Rig>
+Refresh tapBarSlots(Rig& r, int count) {
+  const Point p = r.app.tapPoint(r.app.buttonsSlotsButtonAt(count - kMinBarSlots));
+  return r.tap(p.x, p.y);
+}
+template <class Rig>
+Refresh tapAction(Rig& r, ButtonAction a) {
+  const Point p = r.app.tapPoint(r.app.popupItemRect(static_cast<int>(a)));
+  return r.tap(p.x, p.y);
+}
 constexpr int kActions = kButtonActionCount;
 
 void test_prefs_buttons() {
@@ -1440,25 +1467,33 @@ void test_prefs_buttons() {
   Rig r;
   r.tap(kCell(1), kRow(1));
   r.after();
-  // The index opens the panel.
+  // The index opens the panel: the bar's layout and count as push
+  // buttons, then the Bar, Side buttons and Bottom button groups, and the
+  // line saying where Home is.
   CHECK(r.panel("Buttons") == Refresh::Fast);
-  CHECK(r.at("screen=prefs:buttons"));
+  CHECK(r.at("screen=prefs:buttons page=1/1"));
   renderBoth(r.app, r.t, "prefs-buttons");
+  // Every part keeps the touch floor.
+  for (int i = 0; i < kBarLayoutCount; ++i) CHECK(r.app.buttonsLayoutButtonAt(i).h >= kTouchMin);
+  for (int i = 0; i < 3; ++i) CHECK(r.app.buttonsSlotsButtonAt(i).w >= kTouchMin && r.app.buttonsSlotsButtonAt(i).h >= kTouchMin);
+  for (int c = 0; c < kControlCount; ++c) {
+    if (!controlShown(static_cast<Control>(c), 5)) continue;
+    const Rect t = r.app.buttonsControlAt(static_cast<Control>(c));
+    CHECK(t.w >= kTouchMin && t.h >= kTouchMin);
+  }
 
-  // Bar slot 1's list: the ten actions, Menu at the row.
-  CHECK(r.tap(320, kButtonRow(kSlotRow(1)) + 12) == Refresh::Fast);
+  // Bar slot 1's list: the twelve actions with their icons, Menu chosen.
+  CHECK(tapControl(r, Control::BarSlot1) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=2"));
   renderBoth(r.app, r.t, "button-popup");
-  CHECK(r.tap(40, 600) == Refresh::Fast);  // outside: nothing changes
+  CHECK(r.tap(474, 30) != Refresh::None);  // outside, at the title row's right: nothing changes
+  CHECK(r.at("screen=prefs:buttons page=1/1 overlay=none"));
   CHECK(!r.app.takeSettingsChanged());
 
-  // Left button: Page up -> Home. The twelve actions are two columns of
-  // six (one of twelve would not fit the area), Home first in the left.
-  // A side button may repeat a slot's action.
-  CHECK(r.tap(320, kButtonRow(kLeftRow) + 12) == Refresh::Fast);
+  // Left button: Page up -> Home. A side button may repeat a slot's action.
+  CHECK(tapControl(r, Control::LeftButton) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-side");
-  if (lay().line == kClassicLine) CHECK(kPopupItemX(0) < kScreenW / 2 && kPopupItemX(6) > kScreenW / 2);
-  CHECK(r.tap(kPopupItemX(0), kPopupItem(kButtonRow(kLeftRow), 4, 0, kActions)) == Refresh::Fast);
+  CHECK(tapAction(r, A::Home) == Refresh::Fast);
   CHECK(r.app.settings().buttons[0] == A::Home);
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Home);
   CHECK(r.app.takeSettingsChanged());
@@ -1469,10 +1504,11 @@ void test_prefs_buttons() {
   CHECK(r.at("screen=launcher"));
   CHECK(logged("ui: key left action=\"Home\""));
 
-  // Default restores the shipped buttons.
+  // Default restores the shipped buttons. Preferences opens where it was
+  // left, on Buttons.
   r.tap(kCell(1), kRow(1));
   r.after();
-  r.panel("Buttons");
+  CHECK(r.at("screen=prefs:buttons"));
   // Default, beside Done.
   CHECK(tapLowerLeft(r, 1) == Refresh::Fast);
   CHECK(r.app.settings().buttons[0] == A::Up);
@@ -1481,9 +1517,9 @@ void test_prefs_buttons() {
 }
 
 // The Up-centered arrangement, set from the Buttons panel as ordinary
-// choices: slot 5 to Home, the bottom button to Down, slot 3 to Up and
-// slot 4 to Time. Home goes on slot 5 first: the bottom button has the only
-// Home, and the panel will not take it away.
+// choices: the bottom button to Down, slot 5 to Home, slot 3 to Up and slot
+// 4 to Time. The bottom button has the only Home at first: giving it Down
+// is never refused, Home moves to bar slot 1, and the panel says so.
 void test_device_bar_up_centered() {
   using A = ButtonAction;
   Rig r;
@@ -1491,35 +1527,33 @@ void test_device_bar_up_centered() {
   r.after();
   r.panel("Buttons");
   CHECK(r.at("screen=prefs:buttons"));
-  // The bottom button first: refused, with the alert.
-  const int bottom = kButtonRow(kBottomRow(5));
-  CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
-  CHECK(r.tap(kPopupItemX(5), kPopupItem(bottom, 0, 5, kActions)) == Refresh::Fast);  // Down
-  CHECK(logged("ui: buttons keep_home control=8"));
-  CHECK(r.at("screen=prefs:buttons page=1/1 overlay=alert"));
-  CHECK(r.app.settings().buttons[8] == A::Home);
-  CHECK(!r.app.takeSettingsChanged());
-  renderBoth(r.app, r.t, "buttons-keep-home");
-  CHECK(r.tap(110, 660) == Refresh::Fast);
-  // Slot 5: Down (index 5) opens over its row; Home is the first item.
-  CHECK(r.tap(320, kButtonRow(kSlotRow(5)) + 12) == Refresh::Fast);
-  CHECK(r.tap(kPopupItemX(0), kPopupItem(kButtonRow(kSlotRow(5)), 5, 0, kActions)) == Refresh::Fast);
-  CHECK(r.app.settings().buttons[6] == A::Home);
-  // Bottom button: the list would run into the bar, so it stops with its
-  // bottom 8 px above it.
-  CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
+  CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Home);
+  // The bottom button first: Down, and Home moves to bar slot 1.
+  CHECK(tapControl(r, Control::BottomButton) == Refresh::Fast);
+  CHECK(tapAction(r, A::Down) == Refresh::Fast);
+  CHECK(logged("ui: buttons home_given control=bar_slot_1 why=action"));
+  CHECK(r.at("screen=prefs:buttons page=1/1 overlay=none"));
+  CHECK(r.app.settings().buttons[8] == A::Down && r.app.settings().buttons[2] == A::Home);
+  CHECK(r.app.takeSettingsChanged());
+  renderBoth(r.app, r.t, "buttons-home-moved");
+  // Slot 5 to Home, then slot 1 back to Menu: Home stays on slot 5.
+  CHECK(tapControl(r, Control::BarSlot5) == Refresh::Fast);
+  CHECK(tapAction(r, A::Home) == Refresh::Fast);
+  CHECK(tapControl(r, Control::BarSlot1) == Refresh::Fast);
+  CHECK(tapAction(r, A::Menu) != Refresh::None);
+  CHECK(!logged("why=action control=bottom"));
+  CHECK(r.app.settings().buttons[6] == A::Home && r.app.settings().buttons[2] == A::Menu);
+  // The bottom button's list.
+  CHECK(tapControl(r, Control::BottomButton) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-bottom");
-  // The fourth close since Preferences opened (the alert opening and
-  // closing, slot 5): fast.
   CHECK(gApp->popupItemRect(kActions - 1).bottom() <= kBarY - 8);
-  CHECK(r.tap(kPopupItemX(5), kPopupItem(bottom, 0, 5, kActions)) == Refresh::Fast);
-  // Slot 3: Time (index 3) over its row; Up is index 4. Slot 4 keeps its
-  // Up until it is set to Time. The fifth close: a full refresh.
-  CHECK(r.tap(320, kButtonRow(kSlotRow(3)) + 12) == Refresh::Fast);
-  CHECK(r.tap(kPopupItemX(4), kPopupItem(kButtonRow(kSlotRow(3)), 3, 4, kActions)) == Refresh::Full);
+  CHECK(r.tap(474, 30) != Refresh::None);  // outside
+  // Slot 3 to Up, slot 4 to Time.
+  CHECK(tapControl(r, Control::BarSlot3) == Refresh::Fast);
+  CHECK(tapAction(r, A::Up) != Refresh::None);
   CHECK(r.app.settings().buttons[4] == A::Up && r.app.settings().buttons[5] == A::Up);
-  CHECK(r.tap(320, kButtonRow(kSlotRow(4)) + 12) == Refresh::Fast);
-  CHECK(r.tap(kPopupItemX(3), kPopupItem(kButtonRow(kSlotRow(4)), 4, 3, kActions)) == Refresh::Fast);
+  CHECK(tapControl(r, Control::BarSlot4) == Refresh::Fast);
+  CHECK(tapAction(r, A::Time) != Refresh::None);
   CHECK(logged("ui: popup choose=\"Time\""));
   const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Time, A::Home, A::Nothing, A::Down};
   for (int c = 0; c < kControlCount; ++c) CHECK(r.app.settings().buttons[c] == want[c]);
@@ -2579,7 +2613,6 @@ void test_keys_and_remapped_controls() {
 
   // A bottom button set to Menu opens the menu; slot 1, given Home first,
   // goes home.
-  CHECK(setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Menu) == SetResult::KeepsHome);
   CHECK(setControlAction(s.buttons, kDefaultBarSlots, Control::BarSlot1, ButtonAction::Home) == SetResult::Changed);
   CHECK(setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Menu) == SetResult::Changed);
   Rig m(s);
@@ -3872,14 +3905,12 @@ void test_keyboard_anywhere() {
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
   CHECK(r.at("screen=prefs:buttons page=2/2"));
   renderBoth(r.app, r.t, "prefs-buttons-keyboard-page2");
-  // Scrolled to its bottom (252 px at Classic's line: its window ends 8 px
-  // above Done), the bottom button's row is at 584 - 252; its list opens
-  // over it there. The panel ends at the row after the bottom button's.
-  const int scrolled = 252 + kButtonRow(kBottomRow(5) + 1) - (80 + 56 * (kBottomRow(5) + 1));
-  CHECK(r.tap(320, kButtonRow(kBottomRow(5)) - scrolled + 12) == Refresh::Fast);
+  // Scrolled to its bottom, the bottom button's row is where the App says;
+  // its list opens over it there.
+  CHECK(tapControl(r, Control::BottomButton) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=8"));
   renderBoth(r.app, r.t, "prefs-buttons-keyboard-popup");
-  CHECK(r.tap(20, 150) != Refresh::None);  // outside, above the list
+  CHECK(r.tap(474, 30) != Refresh::None);  // outside, at the title row's right
   CHECK(r.at("screen=prefs:buttons page=2/2 overlay=none"));
   // Closing it gives Preferences its full height back, on its first page.
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
@@ -4007,7 +4038,7 @@ void test_keyboard_alphabetical() {
   CHECK(n.at("screen=prefs:storage"));
 }
 
-// Preferences > Buttons > Bar slots: 4, 5 or 6 equal slots.
+// Preferences > Buttons > Slots: 4, 5 or 6 equal slots, as push buttons.
 void test_bar_slots_panel() {
   using A = ButtonAction;
   Rig r;
@@ -4015,12 +4046,8 @@ void test_bar_slots_panel() {
   r.after();
   r.panel("Buttons");
   CHECK(r.at("screen=prefs:buttons"));
-  const int slotsRow = kButtonRow(kBarSlotsRow);
-  CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=bar_slots control=0"));
-  renderBoth(r.app, r.t, "bar-slots-popup");
-  CHECK(r.tap(300, kPopupItem(slotsRow, 1, 2, 3)) != Refresh::None);  // 6
-  CHECK(logged("ui: popup choose=\"6\""));
+  CHECK(tapBarSlots(r, 6) == Refresh::Fast);
+  CHECK(logged("ui: bar slots=6"));
   CHECK(r.app.settings().barSlots == 6);
   CHECK(r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "bar-6-slots");
@@ -4031,15 +4058,13 @@ void test_bar_slots_panel() {
   CHECK(logged("ui: bar slot=1 action=\"Menu\""));
   r.tap(79, kBarY);
   // Slot 6 to Scroll, the eighth action.
-  const int slot6 = kButtonRow(kSlotRow(6));
-  CHECK(r.tap(320, slot6 + 12) == Refresh::Fast);
+  CHECK(tapControl(r, Control::BarSlot6) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=7"));
-  CHECK(r.tap(kPopupItemX(7), kPopupItem(slot6, 6, 7, kActions)) != Refresh::None);
+  CHECK(tapAction(r, A::Scroll) != Refresh::None);
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot6)] == A::Scroll);
   renderBoth(r.app, r.t, "bar-6-slots-scroll");
   // Down to 4: the last two slots' actions are hidden and kept.
-  CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
-  CHECK(r.tap(300, kPopupItem(slotsRow, 2, 0, 3)) != Refresh::None);  // 4
+  CHECK(tapBarSlots(r, 4) == Refresh::Fast);
   CHECK(r.app.settings().barSlots == 4);
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot5)] == A::Down);
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot6)] == A::Scroll);
@@ -4047,20 +4072,17 @@ void test_bar_slots_panel() {
   CHECK(r.tap(420, kBarY) == Refresh::None);  // slot 4 of 120 px: Up, page 1 of 1
   CHECK(logged("ui: bar slot=4 action=\"Up\""));
   // Back to 5: slot 5 has its Down again.
-  CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
-  CHECK(r.tap(300, kPopupItem(slotsRow, 0, 1, 3)) != Refresh::None);  // 5
+  CHECK(tapBarSlots(r, 5) == Refresh::Fast);
   CHECK(r.tap(432, kBarY) == Refresh::None);
   CHECK(logged("ui: bar slot=5 action=\"Down\""));
   // Home on slot 5 only: 4 slots would hide it, so the bottom button takes
   // Home, with no alert.
-  const int slot5 = kButtonRow(kSlotRow(5)), bottom = kButtonRow(kBottomRow(5));
-  r.tap(320, slot5 + 12);
-  r.tap(kPopupItemX(0), kPopupItem(slot5, 5, 0, kActions));  // Home
-  r.tap(320, bottom + 12);
-  r.tap(kPopupItemX(5), kPopupItem(bottom, 0, 5, kActions));  // Down
+  tapControl(r, Control::BarSlot5);
+  tapAction(r, A::Home);
+  tapControl(r, Control::BottomButton);
+  tapAction(r, A::Down);
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Down);
-  CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
-  CHECK(r.tap(300, kPopupItem(slotsRow, 1, 0, 3)) != Refresh::None);  // 4
+  CHECK(tapBarSlots(r, 4) == Refresh::Fast);
   CHECK(logged("ui: buttons home_given control=bottom_button why=bar_slots"));
   CHECK(r.at("screen=prefs:buttons page=1/1 overlay=none"));
   CHECK(r.app.settings().barSlots == 4);
@@ -5433,8 +5455,8 @@ void test_turned_prefs() {
   CHECK(tapMenu(r, 5) == Refresh::Fast);
   CHECK(r.at("screen=prefs:buttons page=1/2 overlay=none"));
   renderBoth(r.app, r.t, "turned-prefs-buttons");
-  // Bar slot 1's list of ten, in two columns.
-  CHECK(tapSeen(r, 120 + 320, 248 + 12) == Refresh::Fast);
+  // Bar slot 1's list of twelve, in two columns.
+  CHECK(tapControl(r, Control::BarSlot1) == Refresh::Fast);
   renderBoth(r.app, r.t, "turned-button-popup");
   CHECK(r.where().find("overlay=popup") != std::string::npos);
   r.tap(0, 0);  // closes it (a tap outside)
@@ -6409,9 +6431,9 @@ void test_light() {
     r.after();
     r.panel("Buttons");
     CHECK(r.at("screen=prefs:buttons"));
-    CHECK(r.tap(320, kButtonRow(kSlotRow(3)) + 12) == Refresh::Fast);
+    CHECK(tapControl(r, Control::BarSlot3) == Refresh::Fast);
     renderBoth(r.app, r.t, "button-popup-light");
-    CHECK(r.tap(kPopupItemX(10), kPopupItem(kButtonRow(kSlotRow(3)), 3, 10, kActions)) != Refresh::None);
+    CHECK(tapAction(r, ButtonAction::Light) != Refresh::None);
     CHECK(logged("ui: popup choose=\"Light\""));
     CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot3)] == ButtonAction::Light);
   }

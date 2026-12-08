@@ -208,18 +208,34 @@ void test_nav_setting() {
   r.tap(kCell(1), kRow(1));
   r.after();
   r.panel("Buttons");
-  CHECK(r.tap(320, kButtonRow(kBarLayoutRow) + 12) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=bar_layout control=0"));
-  CHECK(r.tap(kPopupItemX(1), kPopupItem(kButtonRow(kBarLayoutRow), 0, 1, 2)) == Refresh::Full);
+  CHECK(tapBarLayout(r, 1) == Refresh::Full);
   CHECK(logged("ui: bar layout=Navigator"));
   CHECK(r.app.settings().barLayout == BarLayout::Navigator && r.app.takeSettingsChanged());
   CHECK(r.app.barShape().count() == 4 && r.app.barShape().thickness() == 96);
   CHECK(r.app.screenAreaRect().h == 704 && chrome::navigatorRect(Orientation::Upright).x == 192);
   renderBoth(r.app, r.t, "prefs-buttons-navigator");
-  // The third slot's row is the Navigator's third: Esc.
-  CHECK(r.tap(320, kButtonRow(kSlotRow(3) - 1) + 12) == Refresh::Fast);
+  // The third slot's tile is the Navigator's third: Esc. The Button Bar's
+  // count is not shown.
+  CHECK(r.app.buttonsSlotsButtonAt(0).w == 0);
+  CHECK(r.app.buttonsControlAt(Control::BarSlot1).w == 0 && r.app.buttonsControlAt(Control::NavSlot1).w > 0);
+  CHECK(tapControl(r, Control::NavSlot3) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=11"));
-  CHECK(r.tap(20, 150) != Refresh::None);  // outside
+  renderBoth(r.app, r.t, "button-popup-navigator");
+  CHECK(r.tap(474, 30) != Refresh::None);  // outside
+  // Turned, the panel with 5-way Nav: Rotation on its fourth slot turns
+  // the screen from the panel.
+  {
+    Settings t = navigatorAs();
+    t.buttons[static_cast<int>(Control::NavSlot4)] = A::Rotation;
+    Rig q(t);
+    q.tap(kCell(1), kRow(1));
+    q.after();
+    q.panel("Buttons");
+    CHECK(tapNavSlot(q, 3) == Refresh::Full);
+    CHECK(q.at("screen=prefs:buttons page=1/") && q.app.orientation() == Orientation::RightEdgeUp);
+    renderBoth(q.app, q.t, "turned-prefs-buttons-navigator");
+    CHECK(q.app.buttonsControlAt(Control::NavSlot1).w >= kTouchMin);
+  }
   // Default goes back to Slots.
   CHECK(tapLowerLeft(r, 1) == Refresh::Full);
   CHECK(r.app.settings().barLayout == BarLayout::Slots && r.app.screenAreaRect().h == 720);
@@ -240,8 +256,7 @@ void test_nav_layout_never_blocks() {
   r.tap(kCell(1), kRow(1));
   r.after();
   r.panel("Buttons");
-  CHECK(r.tap(320, kButtonRow(kBarLayoutRow) + 12) == Refresh::Fast);
-  CHECK(r.tap(kPopupItemX(1), kPopupItem(kButtonRow(kBarLayoutRow), 0, 1, 2)) == Refresh::Full);
+  CHECK(tapBarLayout(r, 1) == Refresh::Full);
   CHECK(!logged("Home is needed") && !logged("keep_home"));
   CHECK(logged("ui: bar layout=Navigator"));
   CHECK(logged("ui: buttons home_given control=bottom_button why=bar_layout"));
@@ -253,8 +268,7 @@ void test_nav_layout_never_blocks() {
   renderBoth(r.app, r.t, "prefs-buttons-navigator-home-given");
   // Back to Slots: never refused either, nothing more to give.
   logLines.clear();
-  CHECK(r.tap(320, kButtonRow(kBarLayoutRow) + 12) == Refresh::Fast);
-  CHECK(r.tap(kPopupItemX(0), kPopupItem(kButtonRow(kBarLayoutRow), 1, 0, 2)) == Refresh::Full);
+  CHECK(tapBarLayout(r, 0) == Refresh::Full);
   CHECK(logged("ui: bar layout=Slots") && !logged("home_given"));
   CHECK(r.app.settings().barLayout == BarLayout::Slots && r.app.screenAreaRect().h == 720);
   // And the reverse: Home only on a Navigator slot, back to Slots.
@@ -265,8 +279,7 @@ void test_nav_layout_never_blocks() {
   q.tap(kCell(1), kRow(1));
   q.after();
   q.panel("Buttons");
-  CHECK(q.tap(320, kButtonRow(kBarLayoutRow) + 12) == Refresh::Fast);
-  CHECK(q.tap(kPopupItemX(0), kPopupItem(kButtonRow(kBarLayoutRow), 1, 0, 2)) == Refresh::Full);
+  CHECK(tapBarLayout(q, 0) == Refresh::Full);
   CHECK(logged("ui: buttons home_given control=bottom_button why=bar_layout"));
   CHECK(q.app.settings().barLayout == BarLayout::Slots);
   CHECK(q.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Home);

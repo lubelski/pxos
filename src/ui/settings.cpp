@@ -178,8 +178,8 @@ SetResult setControlAction(ButtonAction buttons[kAllControlCount], int barSlots,
   const ButtonAction old = buttons[ci];
   buttons[ci] = a;
   if (old == ButtonAction::Home && !hasHome(buttons, barSlots, l)) {
-    buttons[ci] = old;
-    return SetResult::KeepsHome;
+    buttons[static_cast<int>(homeTarget(c, l))] = ButtonAction::Home;
+    return SetResult::HomeGiven;
   }
   return SetResult::Changed;
 }

@@ -1,4 +1,4 @@
-# Preferences > Buttons > Bar slots: six slots of 80 px, the sixth set to
+# Preferences > Buttons > Slots: six slots of 80 px, the sixth set to
 # Scroll. In the long memo a short flick down that starts on it pages
 # down, a flick up that runs off the bar pages up, a tap on its upper half
 # is Up (on the first page, so nothing moves), and a slow drag does
@@ -12,43 +12,38 @@
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
-# Bar slots, the second row (top 136, under Bar layout): 5 over it, so
-# the list starts at 55. "6" is the third item, 181 to 241.
-200:TAP:260,148
-0:WAIT:^ui: popup open kind=bar_slots control=0
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=popup refresh=fast n=5 
-0:SHOT:bar-slots-popup.png
-700:TAP:300,211
-0:WAIT:^ui: popup choose="6"
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=6 
+# Slots, the push buttons under Bar: 6.
+200:TAP:224,146
+0:WAIT:^ui: bar slots=6
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=5 
 0:WAIT:^ui: settings saved bytes=50 ok=1
-# Slot 6, the tenth row (top 584): Nothing over it, in the second column
-# of two. Scroll, the eighth action, is below it.
-200:TAP:320,596
+# Slot 6's tile, the Bar group's last: Nothing chosen, in the second
+# column of two. Scroll, the eighth action, is below it.
+200:TAP:430,261
 0:WAIT:^ui: popup open kind=button control=7
-700:TAP:360,436
+700:TAP:357,321
 0:WAIT:^ui: popup choose="Scroll"
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=8 
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=7 
 0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:bar-6-slots-scroll.png
 # The long memo, three pages.
 700:HOME
-0:WAIT:^ui: shown screen=launcher .*refresh=full n=9 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=8 
 200:TAP:57,247
-0:WAIT:^ui: shown screen=memos .*n=11 
+0:WAIT:^ui: shown screen=memos .*n=10 
 200:TAP:200,218
-0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=12 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=11 
 0:SHOT:memo-bar-scroll-6.png
 # A short flick down from slot 6, 760 to 772, as on the device, where the
 # screen's edge leaves a flick down little room: Down.
 200:FLICK:440,760,440,772,90
 0:WAIT:^ui: bar slot=6 action="Scroll"
 0:WAIT:^ui: flick slot=6 start=440,760 end=440,7[67][0-9] dy=[0-9]+ ms=[0-9]+ result=down reason=flick
-0:WAIT:^ui: shown screen=memo:3/9 page=2/3 .*n=13 
+0:WAIT:^ui: shown screen=memo:3/9 page=2/3 .*n=12 
 # A flick up that runs off the bar: it started on the slot, so Up.
 200:FLICK:440,775,440,600,150
 0:WAIT:^ui: flick slot=6 start=440,775 end=440,6[0-9][0-9] dy=-[0-9]+ ms=1[0-9][0-9] result=up reason=flick
-0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=14 
+0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=13 
 # A tap on the upper half: Up, which on the first page moves nothing. A
 # slow drag does nothing.
 200:TAP:440,745
@@ -56,7 +51,7 @@
 200:FLICK:440,780,440,700,900
 0:WAIT:^ui: flick slot=6 .* result=none reason=slow
 # Four slots: Preferences from the launcher's Options menu (a memo's
-# Options > Preferences… opens Memos' own dialog), then Bar slots, "4".
+# Options > Preferences… opens Memos' own dialog), then Slots, "4".
 200:HOME
 0:WAIT:^ui: shown screen=launcher .*refresh=full 
 200:TAP:30,20
@@ -66,11 +61,9 @@
 200:TAP:180,90
 # Preferences reopens on the Buttons panel, where it was left.
 0:WAIT:^ui: app state load app=prefs panel=buttons index=0
-0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none 
-200:TAP:260,148
-0:WAIT:^ui: popup open kind=bar_slots control=0
-700:TAP:300,44
-0:WAIT:^ui: popup choose="4"
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none 
+200:TAP:136,146
+0:WAIT:^ui: bar slots=4
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none 
 0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:bar-4-slots.png
