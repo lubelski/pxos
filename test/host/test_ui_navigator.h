@@ -187,14 +187,18 @@ void test_nav_setting() {
   CHECK(text.find("nav-slot-3: Esc\nnav-slot-4: Rotation\n") != std::string::npos);
   Settings applied = d;
   CHECK(applySettingsText(text.data(), text.size(), applied) && applied == s);
-  // Home stays: a layout that would hide the only Home is refused.
+  // A layout is never refused (owner, 2026-12-07: "it should not be
+  // possible to get blocked"): when the controls it shows have no Home,
+  // the bottom button takes it. The other layout keeps its own actions.
   Settings h = d;
   CHECK(setControlAction(h.buttons, 5, Control::BarSlot1, A::Home) == SetResult::Changed);
   CHECK(setControlAction(h.buttons, 5, Control::BottomButton, A::Down) == SetResult::Changed);
-  CHECK(setBarLayout(h, BarLayout::Navigator) == SetResult::KeepsHome && h.barLayout == BarLayout::Slots);
+  CHECK(setBarLayout(h, BarLayout::Navigator) == SetResult::HomeGiven && h.barLayout == BarLayout::Navigator);
+  CHECK(h.buttons[static_cast<int>(Control::BottomButton)] == A::Home);
+  CHECK(h.buttons[static_cast<int>(Control::BarSlot1)] == A::Home);
+  CHECK(setBarLayout(h, BarLayout::Slots) == SetResult::Changed);  // two Homes now, nothing to give
   CHECK(setControlAction(h.buttons, 5, Control::NavSlot2, A::Home, BarLayout::Slots) == SetResult::Changed);
   CHECK(setBarLayout(h, BarLayout::Navigator) == SetResult::Changed);
-  CHECK(setControlAction(h.buttons, 5, Control::NavSlot2, A::Menu, BarLayout::Navigator) == SetResult::KeepsHome);
   CHECK(setBarLayout(h, BarLayout::Navigator) == SetResult::Unchanged);
 
   // The Buttons panel: Bar layout first; Navigator hides Bar slots and
@@ -219,6 +223,54 @@ void test_nav_setting() {
   // Default goes back to Slots.
   CHECK(tapLowerLeft(r, 1) == Refresh::Full);
   CHECK(r.app.settings().barLayout == BarLayout::Slots && r.app.screenAreaRect().h == 720);
+}
+
+// The owner's state on the device (2026-12-07): Home on two of the Slots
+// layout's slots and not on the bottom button. Choosing Navigator hid both
+// and was refused with "Home is needed", with no way out. Now the switch is
+// made, the bottom button takes Home, and back to Slots both slots still
+// have theirs.
+void test_nav_layout_never_blocks() {
+  using A = ButtonAction;
+  Settings s = testDefaults();
+  s.buttons[static_cast<int>(Control::BarSlot1)] = A::Home;
+  s.buttons[static_cast<int>(Control::BarSlot5)] = A::Home;
+  s.buttons[static_cast<int>(Control::BottomButton)] = A::Down;
+  Rig r(s);
+  r.tap(kCell(1), kRow(1));
+  r.after();
+  r.panel("Buttons");
+  CHECK(r.tap(320, kButtonRow(kBarLayoutRow) + 12) == Refresh::Fast);
+  CHECK(r.tap(kPopupItemX(1), kPopupItem(kButtonRow(kBarLayoutRow), 0, 1, 2)) == Refresh::Full);
+  CHECK(!logged("Home is needed") && !logged("keep_home"));
+  CHECK(logged("ui: bar layout=Navigator"));
+  CHECK(logged("ui: buttons home_given control=bottom_button why=bar_layout"));
+  CHECK(r.at("screen=prefs:buttons page=1/1 overlay=none"));
+  const Settings& n = r.app.settings();
+  CHECK(n.barLayout == BarLayout::Navigator && n.buttons[static_cast<int>(Control::BottomButton)] == A::Home);
+  CHECK(n.buttons[static_cast<int>(Control::BarSlot1)] == A::Home && n.buttons[static_cast<int>(Control::BarSlot5)] == A::Home);
+  CHECK(r.app.takeSettingsChanged());
+  renderBoth(r.app, r.t, "prefs-buttons-navigator-home-given");
+  // Back to Slots: never refused either, nothing more to give.
+  logLines.clear();
+  CHECK(r.tap(320, kButtonRow(kBarLayoutRow) + 12) == Refresh::Fast);
+  CHECK(r.tap(kPopupItemX(0), kPopupItem(kButtonRow(kBarLayoutRow), 1, 0, 2)) == Refresh::Full);
+  CHECK(logged("ui: bar layout=Slots") && !logged("home_given"));
+  CHECK(r.app.settings().barLayout == BarLayout::Slots && r.app.screenAreaRect().h == 720);
+  // And the reverse: Home only on a Navigator slot, back to Slots.
+  Settings v = navigatorAs();
+  v.buttons[static_cast<int>(Control::NavSlot1)] = A::Home;
+  v.buttons[static_cast<int>(Control::BottomButton)] = A::Down;
+  Rig q(v);
+  q.tap(kCell(1), kRow(1));
+  q.after();
+  q.panel("Buttons");
+  CHECK(q.tap(320, kButtonRow(kBarLayoutRow) + 12) == Refresh::Fast);
+  CHECK(q.tap(kPopupItemX(0), kPopupItem(kButtonRow(kBarLayoutRow), 1, 0, 2)) == Refresh::Full);
+  CHECK(logged("ui: buttons home_given control=bottom_button why=bar_layout"));
+  CHECK(q.app.settings().barLayout == BarLayout::Slots);
+  CHECK(q.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Home);
+  CHECK(q.app.settings().buttons[static_cast<int>(Control::NavSlot1)] == A::Home);
 }
 
 void test_nav_launcher() {

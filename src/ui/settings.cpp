@@ -184,18 +184,26 @@ SetResult setControlAction(ButtonAction buttons[kAllControlCount], int barSlots,
   return SetResult::Changed;
 }
 
+namespace {
+// After the bar changed shape: Home on the bottom button when no control
+// shown has it.
+SetResult keepHomeShown(Settings& s) {
+  if (hasHome(s.buttons, s.barSlots, s.barLayout)) return SetResult::Changed;
+  s.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Home;
+  return SetResult::HomeGiven;
+}
+}  // namespace
+
 SetResult setBarSlots(Settings& s, int count) {
   if (count < kMinBarSlots || count > kMaxBarSlots || count == s.barSlots) return SetResult::Unchanged;
-  if (!hasHome(s.buttons, count, s.barLayout)) return SetResult::KeepsHome;
   s.barSlots = static_cast<uint8_t>(count);
-  return SetResult::Changed;
+  return keepHomeShown(s);
 }
 
 SetResult setBarLayout(Settings& s, BarLayout l) {
   if (l == s.barLayout) return SetResult::Unchanged;
-  if (!hasHome(s.buttons, s.barSlots, l)) return SetResult::KeepsHome;
   s.barLayout = l;
-  return SetResult::Changed;
+  return keepHomeShown(s);
 }
 
 void formatAutoSleep(int minutes, char* out, size_t len) {

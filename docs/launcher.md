@@ -376,8 +376,11 @@ cannot become Nothing.
 
 **Fewer slots, more slots.** Going down from 6 to 4 hides the last slots
 and their rows; their actions stay saved, so going back up brings them
-back as they were. A count that would hide the only Home is refused with
-the same alert as taking Home off the last control. Every action's icon
+back as they were. A count is never refused (owner, 2026-12-07: "it
+should not be possible to get blocked"): one that would hide the only Home
+gives Home to the bottom button as well, with no alert, as a change of Bar
+layout does ([navigator.md](navigator.md#the-setting)); the log says `ui:
+buttons home_given control=bottom_button why=bar_slots`. Every action's icon
 fits a slot of 80 px: the host tests check that nothing of it touches the
 slot's edges. Settings saved by older firmware load with 5 slots.
 

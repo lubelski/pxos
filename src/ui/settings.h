@@ -228,18 +228,23 @@ void setTextDefaults(Settings& s);
 // always a way back to the launcher (owner's direction, 2026-11-29). A bar
 // slot past the bar's count, or of the layout not in use, is not on the
 // device and does not count.
-enum class SetResult : uint8_t { Changed, Unchanged, KeepsHome };
+// HomeGiven: changed, and the bottom button took Home, since the controls
+// now shown had none (setBarSlots, setBarLayout).
+enum class SetResult : uint8_t { Changed, Unchanged, KeepsHome, HomeGiven };
 // Gives control `c` action `a`. Returns KeepsHome, changing nothing, when
 // that would take Home off the last shown control that has it.
 SetResult setControlAction(ButtonAction buttons[kAllControlCount], int barSlots, Control c, ButtonAction a,
                            BarLayout l = BarLayout::Slots);
 // Shows `count` slots in the bar (kMinBarSlots to kMaxBarSlots). The
-// slots it hides keep their actions. Returns KeepsHome, changing nothing,
-// when the slots it would hide hold the only Home.
+// slots it hides keep their actions. Never refused (owner, 2026-12-07:
+// "it should not be possible to get blocked"): when the slots it hides
+// held the only Home, the bottom button takes Home, and it returns
+// HomeGiven. The bottom button is on the device in every layout, and has
+// Home by default, where Palm's Home key sat.
 SetResult setBarSlots(Settings& s, int count);
 // Lays the bar out as `l`. The other layout's slots keep their actions.
-// Returns KeepsHome, changing nothing, when the slots it would hide hold
-// the only Home.
+// Never refused: as setBarSlots, the bottom button takes Home when the
+// controls `l` shows would have none (HomeGiven).
 SetResult setBarLayout(Settings& s, BarLayout l);
 // Holds the screen as `o`; a turned one becomes the one Rotation turns to.
 // Returns Unchanged when it already was.

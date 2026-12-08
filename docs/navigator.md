@@ -29,8 +29,14 @@ their own: each layout keeps its slots' actions, so going back to Slots
 brings that bar back as it was. Their defaults are **Menu, Keyboard |
 control | Esc, Time**. Up and Down leave the default bar, since the control
 moves up and down, and Home stays on the bottom button. The rule that Home
-stays on a control the device shows holds across the layouts: a layout that
-would hide the only Home is refused with the "Home is needed" alert.
+stays on a control the device shows holds across the layouts, but a
+change of layout is never refused (owner, 2026-12-07: "bar layout can be a
+top level choice and it should not be possible to get blocked"). When the
+controls the new layout shows would have no Home, the bottom button takes
+it: it is on the device in every layout, and has Home by default, where
+Palm's Home key sat. Its row on the panel shows the change, and the log
+says `ui: buttons home_given control=bottom_button why=bar_layout`. The
+hidden slots keep their Home, so the other layout comes back as it was.
 Default on the panel goes back to Slots. A change of layout lays the screen
 out again for the new area, each list keeping its first item, with one full
 refresh, as the black border does.
