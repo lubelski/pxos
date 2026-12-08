@@ -32,6 +32,9 @@ int launcherCellH() { return kCellIconH + fonts::family(kLauncherLabelFont).layo
 // screen's lower left (New, Done, Details) sit 72 px above the area's
 // bottom, or 56 px above the keyboard's rule and 4 px shorter.
 constexpr int kRowTextInset = 36;  // the text ends this far in from the area's right edge
+// A list row's focus block runs from this far in from the area's left to
+// this far in from its right, clear of the scroll bar.
+constexpr int kListFocusLeft = 8, kListFocusRight = 32;
 constexpr int kButtonsAboveBottom = 72, kButtonsAboveKeyboard = 56;
 
 // A memo on screen (design page "Keyboard and Memos"): lines of text on
@@ -352,14 +355,15 @@ constexpr chrome::Menu kEventNoteMenus[] = {{"Record", kEventNoteRecord, 2}, {"O
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
-// The Buttons panel's choices: the same eleven actions on every row, with
+// The Buttons panel's choices: the same twelve actions on every row, with
 // the side buttons' names for Up and Down (see controlActionName).
 constexpr const char* kActionNames[kButtonActionCount] = {"Home",    "Menu",         "Keyboard", "Time",
                                                           "Up",      "Down",         "Nothing",  "Scroll",
-                                                          "Full refresh", "Rotation", "Light"};
+                                                          "Full refresh", "Rotation", "Light", "Esc"};
 constexpr const char* kSideActionNames[kButtonActionCount] = {"Home",      "Menu",    "Keyboard", "Time",
                                                               "Page up",   "Page down", "Nothing", "Scroll",
-                                                              "Full refresh", "Rotation", "Light"};
+                                                              "Full refresh", "Rotation", "Light", "Esc"};
+constexpr const char* kBarLayoutNames[kBarLayoutCount] = {"Slots", "Navigator"};
 // The Light panel's choices.
 constexpr const char* kLightBrightnessNames[kLightSteps] = {"1", "2", "3", "4", "5"};
 constexpr const char* kLightWarmthNames[kLightSteps] = {"Coolest", "Cool", "Neutral", "Warm", "Warmest"};
@@ -1206,6 +1210,10 @@ void App::describe(char* out, size_t len) const {
   if ((inEditor() || kbOpen_) && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " kb=%s",
                        kbOpen_ ? keyboard::layoutName(kbLayout_, kbShift_) : "off");
+  // The focused item, by its place in the screen's whole list from 1;
+  // nothing when none is.
+  if (const int f = focusedItem(); f >= 0 && m > 0 && static_cast<size_t>(m) < len)
+    m += std::snprintf(out + m, len - static_cast<size_t>(m), " focus=%d", f + 1);
   // Turned, the way it is held; upright says nothing, as before.
   if (turned(orientation()) && m > 0 && static_cast<size_t>(m) < len)
     std::snprintf(out + m, len - static_cast<size_t>(m), " held=%s", orientationLogName(orientation()));
@@ -1271,7 +1279,7 @@ int App::currentPage() const {
 }
 
 Rect App::wholeAreaRect() const {
-  return chrome::borderedAreaRect(orientation(), settings_.border);
+  return chrome::borderedAreaRect(orientation(), settings_.border, barShape().thickness());
 }
 
 Rect App::fullScreenRect() const {
@@ -1543,7 +1551,7 @@ int App::prefsPanelBottom() const {
     case PrefsPanel::Text:
       return prefsY(kTextRowTop[kTextOptionCount - 1]) + layout().tapH(56);
     case PrefsPanel::Buttons: {
-      int controls[kControlCount + 1];
+      int controls[kAllControlCount + 2];
       return buttonRowTop(buttonRows(controls));
     }
   }
@@ -1656,11 +1664,22 @@ Point App::overlayShift() const {
   }
 }
 
-int App::buttonRows(int controls[kControlCount + 1]) const {
+const char* App::buttonRowValue(int c) const {
+  if (c == kBarLayoutRow) return kBarLayoutNames[static_cast<int>(settings_.barLayout)];
+  if (c == kBarSlotsRow) return kBarSlotNames[settings_.barSlots - kMinBarSlots];
+  return controlActionName(static_cast<Control>(c), settings_.buttons[c]);
+}
+
+int App::buttonRows(int controls[kAllControlCount + 2]) const {
   int n = 0;
-  controls[n++] = -1;
-  for (int c = 0; c < kControlCount; ++c)
-    if (controlShown(static_cast<Control>(c), settings_.barSlots)) controls[n++] = c;
+  controls[n++] = kBarLayoutRow;
+  // The count is the Slots layout's: the Navigator always has four.
+  if (settings_.barLayout == BarLayout::Slots) controls[n++] = kBarSlotsRow;
+  controls[n++] = static_cast<int>(Control::LeftButton);
+  controls[n++] = static_cast<int>(Control::RightButton);
+  const chrome::BarShape bar = barShape();
+  for (int i = 0; i < bar.count(); ++i) controls[n++] = static_cast<int>(layoutSlot(bar.layout, i));
+  controls[n++] = static_cast<int>(Control::BottomButton);
   return n;
 }
 
@@ -1892,6 +1911,8 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
       return page(-1);
     case ButtonAction::Down:
       return page(+1);
+    case ButtonAction::Esc:
+      return escape(fromBar ? "bar" : "button");
     default:
       return Refresh::None;  // Time shows the clock and does nothing
   }
@@ -2246,6 +2267,9 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::BarSlots:
       *items = kBarSlotNames;
       return kMaxBarSlots - kMinBarSlots + 1;
+    case PopupKind::BarLayout:
+      *items = kBarLayoutNames;
+      return kBarLayoutCount;
     case PopupKind::KeyboardLayout:
       *items = kKeyboardLayoutNames;
       return kKeyboardLayoutCount;
@@ -2309,6 +2333,8 @@ int App::popupSelected() const {
       return settings_.showLowercase ? 1 : 0;
     case PopupKind::BarSlots:
       return settings_.barSlots - kMinBarSlots;
+    case PopupKind::BarLayout:
+      return static_cast<int>(settings_.barLayout);
     case PopupKind::KeyboardLayout:
       return static_cast<int>(settings_.keyboardLayout);
     case PopupKind::Orientation:
@@ -2413,7 +2439,8 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "orientation",   "light_on",        "light_brightness", "light_warmth",
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
-                                       "font_style",    "wifi_on",       "black_border",    "developer_mode"};
+                                       "font_style",    "wifi_on",       "black_border",    "developer_mode",
+                                       "bar_layout"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -2467,7 +2494,7 @@ Refresh App::popupChosen(int index) {
     case PopupKind::Button: {
       // Any control may take any action, but Home stays on at least one.
       const SetResult r = setControlAction(settings_.buttons, settings_.barSlots, static_cast<Control>(popupControl_),
-                                           static_cast<ButtonAction>(index));
+                                           static_cast<ButtonAction>(index), settings_.barLayout);
       if (r == SetResult::Changed) settingsChanged_ = true;
       if (r == SetResult::KeepsHome) {
         log("ui: buttons keep_home control=%d", popupControl_);
@@ -2501,6 +2528,27 @@ Refresh App::popupChosen(int index) {
         log("ui: buttons keep_home bar_slots=%d", kMinBarSlots + index);
         openAlert("Buttons", "Home is needed", "Give Home to another control first.");
         return closeRefresh();
+      }
+      break;
+    }
+    case PopupKind::BarLayout: {
+      // The bar changes thickness, so the area changes size: each list
+      // keeps its first item, as for the black border, with one full
+      // refresh. The other layout's slots keep their actions.
+      const auto l = static_cast<BarLayout>(index);
+      const Places p = places();
+      const SetResult r = setBarLayout(settings_, l);
+      if (r == SetResult::KeepsHome) {
+        log("ui: buttons keep_home bar_layout=%s", barLayoutName(l));
+        openAlert("Buttons", "Home is needed", "Give Home to another control first.");
+        return closeRefresh();
+      }
+      if (r == SetResult::Changed) {
+        settingsChanged_ = true;
+        keepPlaces(p);
+        overlay_ = Overlay::None;
+        log("ui: bar layout=%s", barLayoutName(l));
+        return fullRefresh();
       }
       break;
     }
@@ -2562,6 +2610,8 @@ Refresh App::popupChosen(int index) {
 // --- Input --------------------------------------------------------------------
 
 Refresh App::noteRefresh(Refresh r) {
+  // After every input: a focus left behind on another screen or page goes.
+  dropStaleFocus();
   if (r != Refresh::None && r != Refresh::CursorLine) redrawAll_ = true;
   return r;
 }
@@ -2594,6 +2644,17 @@ Refresh App::tap(int x, int y, uint32_t nowMs) {
 Refresh App::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
+  if (navActive_) {
+    // The Navigator's control: a flick moves the focus, a tap is Go
+    // (flick.h), as the reader holds the screen.
+    navActive_ = false;
+    const Point p = portraitToScreen(orientation(), x, y);
+    const NavResult r = classifyNav(flickX_, flickY_, p.x, p.y, heldMs, navShortWay());
+    log("ui: nav start=%d,%d end=%d,%d dx=%d dy=%d ms=%lu result=%s reason=%s", flickX_, flickY_, p.x, p.y,
+        p.x - flickX_, p.y - flickY_, static_cast<unsigned long>(heldMs), navMoveName(r.move), r.reason);
+    if (r.move == NavMove::None) return Refresh::None;
+    return noteRefresh(navigate(r.move));
+  }
   if (!flickActive_) return Refresh::None;
   flickActive_ = false;
   // Up and down as the reader sees them: the flick is classified on the
@@ -2601,7 +2662,7 @@ Refresh App::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   const Point p = portraitToScreen(orientation(), x, y);
   x = p.x;
   y = p.y;
-  const Rect slot = chrome::deviceBarSlot(flickSlot_, settings_.barSlots, orientation());
+  const Rect slot = chrome::deviceBarSlot(flickSlot_, barShape(), orientation());
   const FlickResult r = classifyFlick(flickX_, flickY_, x, y, heldMs, slot.y + slot.h / 2);
   log("ui: flick slot=%d start=%d,%d end=%d,%d dy=%d ms=%lu result=%s reason=%s", flickSlot_ + 1, flickX_, flickY_, x,
       y, y - flickY_, static_cast<unsigned long>(heldMs), flickName(r.flick), r.reason);
@@ -2632,10 +2693,19 @@ Refresh App::keyAny(Key k) {
 
 Refresh App::tapAny(int x, int y) {
   flickActive_ = false;  // a new contact: the last one has ended
+  navActive_ = false;
+  // The Navigator's control: nothing yet; release() decides what the
+  // contact was.
+  if (!barsHidden() && settings_.barLayout == BarLayout::Navigator && chrome::navigatorRect(orientation()).contains(x, y)) {
+    navActive_ = true;
+    flickX_ = x;
+    flickY_ = y;
+    return Refresh::None;
+  }
   // Full screen with its bars hidden, the bar's place is the screen's.
-  const int slot = barsHidden() ? -1 : chrome::deviceBarSlotAt(x, y, settings_.barSlots, orientation());
+  const int slot = barsHidden() ? -1 : chrome::deviceBarSlotAt(x, y, barShape(), orientation());
   if (slot >= 0) {
-    const ButtonAction a = settings_.buttons[static_cast<int>(barSlot(slot))];
+    const ButtonAction a = settings_.buttons[static_cast<int>(layoutSlot(settings_.barLayout, slot))];
     log("ui: bar slot=%d action=\"%s\"", slot + 1, buttonActionName(a));
     if (a == ButtonAction::Scroll) {
       // Nothing yet: release() decides whether it was a flick or a tap.
@@ -2670,7 +2740,11 @@ Refresh App::tapAny(int x, int y) {
   x -= areaRect().x;
   y -= areaRect().y;
   if (overlay_ != Overlay::None) return tapOverlay(x, y);
-  return tapScreen(x, y);
+  // A tap on the screen lets go of the focus, whatever it then does.
+  const bool hadFocus = focusedItem() >= 0;
+  focused_ = false;
+  const Refresh r = tapScreen(x, y);
+  return hadFocus ? moreRefresh(r, Refresh::Fast) : r;
 }
 
 Refresh App::tapScreen(int x, int y) {
@@ -2834,6 +2908,55 @@ Refresh App::homeStep() {
   return Refresh::None;
 }
 
+// The screens that take focus in v1, and their page's items: the
+// launcher's cells; the Memos list's rows and
+// the Tasks list's tasks, across the list to the scroll bar.
+App::FocusPage App::focusPage() const {
+  FocusPage f;
+  if (kbOpen_) return f;  // typing: the keys, not the focus
+  const LineLayout l = layout();
+  int first = 0;
+  if (screen_ == Screen::Launcher) {
+    const int cols = launcherCols(), cellW = launcherCellW(), cellH = launcherCellH(), perPage = launcherPerPage();
+    const int shown = static_cast<int>(launcherShown().size());
+    f.cols = cols;
+    first = launcherPage_ * perPage;
+    f.prev = launcherPage_ > 0;
+    f.next = first + perPage < shown;
+    for (int i = 0; i < perPage && first + i < shown; ++i) {
+      const int cx = (i % cols) * cellW, cy = l.titleH() + (i / cols) * cellH;
+      // As wide as a tapped cell's block, and as tall, but 4 px higher, so
+      // its margins above the icon and below the label are even (13 px).
+      f.items.push_back({cx + 4 + (cellW - kCellW) / 2, cy + 4, 106, cellH - 4});
+      f.keys.push_back(first + i);
+    }
+  } else if (screen_ == Screen::Memos) {
+    const int rows = listRowsPerPage(), rowH = memoRowH(), top = memoTypeIn(memosFont()).listTop;
+    first = memosPage_ * rows;
+    f.prev = memosPage_ > 0;
+    f.next = first + rows < book_.count();
+    for (int r = 0; r < rows && first + r < book_.count(); ++r) {
+      f.items.push_back({kListFocusLeft, top + r * rowH, area().w - kListFocusRight - kListFocusLeft, rowH});
+      f.keys.push_back(first + r);
+    }
+  } else if (screen_ == Screen::Tasks && !taskEditing_) {
+    std::vector<std::pair<int, int>> placed;
+    placeTaskPage(tasksPage_, placed);
+    const TaskLayout& tl = taskLayout();
+    const int bottom = taskListBottom();
+    f.prev = tasksPage_ > 0;
+    f.next = tasksPage_ + 1 < taskPages();
+    for (const auto& [row, top] : placed) {
+      if (row < 0 || tl.rows[static_cast<size_t>(row)].heading || tl.rows[static_cast<size_t>(row)].task < 0) continue;
+      // A task taller than the page is cut at its foot, and so is its block.
+      const int h = std::min(taskRowGeom(tl.rows[static_cast<size_t>(row)], top).h, bottom - top);
+      f.items.push_back({kListFocusLeft, top, area().w - kListFocusRight - kListFocusLeft, h});
+      f.keys.push_back(row);  // its row in the list: headings make the page's rows not consecutive
+    }
+  }
+  return f;
+}
+
 Refresh App::tapMemos(int x, int y) {
   if (newButton().contains(x, y)) return newMemo();
   const int listTop = memoTypeIn(memosFont()).listTop;
@@ -2921,15 +3044,13 @@ Refresh App::tapPrefs(int x, int y) {
     }
     return Refresh::None;
   }
-  int controls[kControlCount + 1];
+  int controls[kAllControlCount + 2];
   const int rows = buttonRows(controls);
   for (int r = 0; r < rows; ++r) {
     const int c = controls[r];
-    const char* value = c < 0 ? kBarSlotNames[settings_.barSlots - kMinBarSlots]
-                              : controlActionName(static_cast<Control>(c), settings_.buttons[c]);
-    if (chrome::pickerRowRect(kButtonsLabelRight, buttonRowTop(r), value, l).contains(x, y))
-      return openPopup(c < 0 ? PopupKind::BarSlots : PopupKind::Button, std::max(c, 0),
-                       formAnchor(kButtonsLabelRight + 48, buttonRowTop(r)));
+    if (chrome::pickerRowRect(kButtonsLabelRight, buttonRowTop(r), buttonRowValue(c), l).contains(x, y))
+      return openPopup(c == kBarLayoutRow ? PopupKind::BarLayout : c == kBarSlotsRow ? PopupKind::BarSlots : PopupKind::Button,
+                       std::max(c, 0), formAnchor(kButtonsLabelRight + 48, buttonRowTop(r)));
   }
   return Refresh::None;
 }
@@ -2944,16 +3065,23 @@ Refresh App::prefsDefault() {
     if (settings_.fontFamily != was.fontFamily) useFontFamily("default");
     return changed ? Refresh::Fast : Refresh::None;
   }
-  ButtonAction d[kControlCount];
+  ButtonAction d[kAllControlCount];
   Settings::defaultButtons(d);
   bool changed = settings_.barSlots != kDefaultBarSlots;
   settings_.barSlots = kDefaultBarSlots;
-  for (int c = 0; c < kControlCount; ++c) {
+  for (int c = 0; c < kAllControlCount; ++c) {
     changed |= settings_.buttons[c] != d[c];
     settings_.buttons[c] = d[c];
   }
+  // Back to the Slots layout: the area changes size, as for Bar layout.
+  const bool relaid = settings_.barLayout != BarLayout::Slots;
+  const Places p = places();
+  settings_.barLayout = BarLayout::Slots;
+  if (relaid) keepPlaces(p);
+  changed |= relaid;
   settingsChanged_ |= changed;
   log("ui: buttons default changed=%d", changed ? 1 : 0);
+  if (relaid) return fullRefresh();
   return changed ? Refresh::Fast : Refresh::None;
 }
 
@@ -3333,6 +3461,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       drawReader(s);
       break;
   }
+  drawFocus(s);
   const chrome::TitleRow row = titleRow();
   const Font& titleBold = row.bold ? *row.bold : fonts::kBold;
   char time[8];
@@ -3410,7 +3539,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   }
   s.setShiftX(0);
   s.setShiftY(0);
-  chrome::deviceBar(s, &settings_.buttons[static_cast<int>(Control::BarSlot1)], settings_.barSlots, time,
+  chrome::deviceBar(s, &settings_.buttons[static_cast<int>(layoutSlot(settings_.barLayout, 0))], barShape(), time,
                     barState());
 }
 
@@ -3511,17 +3640,14 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
       chrome::pickerRow(s, kLabelRight, prefsY(kBorderRowTop[e]), kBorderRowLabels[e], borderValue(settings_.border, e), l);
     return;
   }
-  int controls[kControlCount + 1];
+  int controls[kAllControlCount + 2];
   const int rows = buttonRows(controls);
   for (int r = 0; r < rows; ++r) {
     const int c = controls[r];
-    if (c < 0) {
-      chrome::pickerRow(s, kButtonsLabelRight, buttonRowTop(r), "Bar slots:", kBarSlotNames[settings_.barSlots - kMinBarSlots],
-                        layout());
-    } else {
-      chrome::pickerRow(s, kButtonsLabelRight, buttonRowTop(r), controlLabel(static_cast<Control>(c), orientation()),
-                        controlActionName(static_cast<Control>(c), settings_.buttons[c]), layout());
-    }
+    const char* label = c == kBarLayoutRow  ? "Bar layout:"
+                        : c == kBarSlotsRow ? "Bar slots:"
+                                            : controlLabel(static_cast<Control>(c), orientation());
+    chrome::pickerRow(s, kButtonsLabelRight, buttonRowTop(r), label, buttonRowValue(c), layout());
   }
 }
 

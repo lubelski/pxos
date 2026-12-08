@@ -2119,6 +2119,7 @@ struct DevContact {
   bool down = false;
   int16_t x = 0, y = 0;  // portrait, as the touch controller reports
   uint32_t downAt = 0, ms = 0;
+  int16_t endX = 0, endY = 0;  // where it lifts: (x, y), or a flick's end
 };
 DevContact devContact;
 // A `dev settle` or `dev shot` waiting for the screen to settle.
@@ -2193,7 +2194,7 @@ void devSendShot(bool settled) {
 void serviceDev(uint32_t now) {
   if (devContact.down && now - devContact.downAt >= devContact.ms) {
     devContact.down = false;
-    enqueue({Input::Up, devContact.x, devContact.y, now - devContact.downAt});
+    enqueue({Input::Up, devContact.endX, devContact.endY, now - devContact.downAt});
   }
   if (!devWait.waiting) return;
   const bool settled = devSettled();
@@ -2226,10 +2227,25 @@ void devTouch(const dev::Command& c, uint32_t now) {
     serial_log::print("ui: dev refused reason=touch_down command=%s\n", dev::kindName(c.kind));
     return;
   }
+  const bool flick = c.kind == dev::Kind::Flick;
+  if (flick && (c.x2 >= ui::screenWidth(o) || c.y2 >= ui::screenHeight(o))) {
+    serial_log::print("ui: dev refused reason=off_screen x=%d y=%d w=%d h=%d\n", c.x2, c.y2, ui::screenWidth(o),
+                      ui::screenHeight(o));
+    return;
+  }
   const ui::Point p = ui::screenToPortrait(o, c.x, c.y);
-  serial_log::print("ui: dev %s x=%d y=%d portrait=%d,%d ms=%lu\n", dev::kindName(c.kind), c.x, c.y, p.x, p.y,
-                    static_cast<unsigned long>(c.ms));
-  devContact = {true, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), now, c.ms};
+  // A flick lifts where it ends: the touch controller's last point, with
+  // nothing reported between (the App reads only the first and the last).
+  const ui::Point e = flick ? ui::screenToPortrait(o, c.x2, c.y2) : p;
+  if (flick) {
+    serial_log::print("ui: dev flick x=%d y=%d to=%d,%d portrait=%d,%d to=%d,%d ms=%lu\n", c.x, c.y, c.x2, c.y2, p.x,
+                      p.y, e.x, e.y, static_cast<unsigned long>(c.ms));
+  } else {
+    serial_log::print("ui: dev %s x=%d y=%d portrait=%d,%d ms=%lu\n", dev::kindName(c.kind), c.x, c.y, p.x, p.y,
+                      static_cast<unsigned long>(c.ms));
+  }
+  devContact = {true, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), now, c.ms,
+                static_cast<int16_t>(e.x), static_cast<int16_t>(e.y)};
   enqueue({Input::Tap, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), 0});
 }
 
@@ -2250,12 +2266,13 @@ void devPress(const dev::Command& c, uint32_t now) {
     case dev::Button::Slot: {
       // A tap at the middle of the slot, where it is on the device however
       // it is held.
-      const int count = app->settings().barSlots;
+      const ui::chrome::BarShape bar = app->barShape();
+      const int count = bar.count();
       if (c.slot > count) {
         serial_log::print("ui: dev refused reason=no_slot slot=%d bar_slots=%d\n", c.slot, count);
         return;
       }
-      const ui::Rect r = ui::chrome::deviceBarSlot(c.slot - 1, count, app->orientation());
+      const ui::Rect r = ui::chrome::deviceBarSlot(c.slot - 1, bar, app->orientation());
       dev::Command tap = c;
       tap.kind = dev::Kind::Tap;
       tap.x = r.x + r.w / 2;
@@ -2296,9 +2313,10 @@ void devCommand(const char* rest, uint32_t now) {
     char where[128];
     app->describe(where, sizeof(where));
     const ui::Orientation o = app->orientation();
-    serial_log::print("ui: dev status mode=%s %s orientation=%s w=%d h=%d bits=%d bar_slots=%d settled=%d\n",
+    serial_log::print("ui: dev status mode=%s %s orientation=%s w=%d h=%d bits=%d bar_slots=%d bar_layout=%s settled=%d\n",
                       on ? "on" : "off", where, ui::orientationLogName(o), ui::screenWidth(o), ui::screenHeight(o),
-                      ui::kRenderMode == ui::RenderMode::Mono ? 1 : 2, app->settings().barSlots,
+                      ui::kRenderMode == ui::RenderMode::Mono ? 1 : 2, app->barShape().count(),
+                      app->settings().barLayout == ui::BarLayout::Navigator ? "navigator" : "slots",
                       devSettled() ? 1 : 0);
     return;
   }
@@ -2330,6 +2348,7 @@ void devCommand(const char* rest, uint32_t now) {
   switch (c.kind) {
     case dev::Kind::Tap:
     case dev::Kind::Hold:
+    case dev::Kind::Flick:
       devTouch(c, now);
       return;
     case dev::Kind::Press:

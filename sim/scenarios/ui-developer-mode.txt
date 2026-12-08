@@ -7,7 +7,7 @@
 # Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1
 200:SERIAL:dev status
-0:WAIT:^ui: dev status mode=off screen=launcher page=1/1 overlay=none.* orientation=upright w=480 h=800 bits=[12] bar_slots=5 settled=[01]$
+0:WAIT:^ui: dev status mode=off screen=launcher page=1/1 overlay=none.* orientation=upright w=480 h=800 bits=[12] bar_slots=5 bar_layout=slots settled=[01]$
 200:SERIAL:dev tap 57 247
 0:WAIT:^ui: dev refused reason=off command=tap$
 200:SERIAL:dev shot
@@ -31,7 +31,7 @@
 0:WAIT:^ui: popup choose="On"
 0:WAIT:^ui: developer_mode on why=preferences$
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:prefs-general-developer-mode-on.png
 # A computer on the cable holds auto-sleep off: more than its 2 minutes
 # pass untouched, and the device is still awake.

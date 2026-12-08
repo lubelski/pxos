@@ -8,18 +8,18 @@
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
-# Bar slot 1's list: the ten actions, 612 px, stopping 8 px above the bar,
-# from 100.
-200:TAP:320,260
+# Bar slot 1's list: the twelve actions in two columns of six, Menu over
+# its row.
+200:TAP:320,316
 0:WAIT:^ui: popup open kind=button control=2
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=5 
 0:SHOT:button-popup.png
-# Slot 1 to Keyboard, the third row (40 + 6 + 120): slot 2 keeps its
-# Keyboard too. Nothing swaps.
-200:TAP:320,196
+# Slot 1 to Keyboard, the third item: slot 2 keeps its Keyboard too.
+# Nothing swaps.
+200:TAP:136,379
 0:WAIT:^ui: popup choose="Keyboard"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=6 
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:prefs-buttons-duplicate.png
 # The bar shows it at once: slot 1 is a second Keyboard, which opens the
 # keyboard and closes it again.
@@ -30,11 +30,11 @@
 200:TAP:48,760
 0:WAIT:^ui: keyboard close why=keyboard_button
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=8 
-# The bottom button has the only Home. Its list stops 8 px above the bar,
-# from 40: Menu is at 106 to 166. Choosing it is refused with an alert.
-200:TAP:320,540
+# The bottom button has the only Home. Its list stops 8 px above the bar:
+# Menu is the second item. Choosing it is refused with an alert.
+200:TAP:320,596
 0:WAIT:^ui: popup open kind=button control=8
-700:TAP:320,136
+700:TAP:136,436
 0:WAIT:^ui: popup choose="Menu"
 0:WAIT:^ui: buttons keep_home control=8
 0:WAIT:^ui: alert open title="Buttons"
@@ -43,31 +43,31 @@
 # The third close since Preferences opened: a fast refresh.
 200:TAP:110,660
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=11 
-# Home on slot 5 first (the list from 40: Home is at 46), then the bottom
-# button may take Menu.
-200:TAP:320,484
+# Home on slot 5 first (Home the first item, Down over the row), then the
+# bottom button may take Menu.
+200:TAP:320,540
 0:WAIT:^ui: popup open kind=button control=6
-1700:TAP:320,76
+1700:TAP:136,243
 0:WAIT:^ui: popup choose="Home"
 # The fourth close: fast.
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=13 
-0:WAIT:^ui: settings saved bytes=45 ok=1
-1700:TAP:320,540
+0:WAIT:^ui: settings saved bytes=50 ok=1
+1700:TAP:320,596
 0:WAIT:^ui: popup open kind=button control=8
-700:TAP:320,136
+700:TAP:136,436
 0:WAIT:^ui: popup choose="Menu"
 # The fifth close: a full refresh.
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=15 
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:prefs-buttons-home-on-slot-5.png
-# Slot 3 to Nothing (the list from 40: Nothing is at 46 + 360), after
-# the full refresh. A blank slot ignores taps: no refresh.
-1700:TAP:320,372
+# Slot 3 to Nothing (the second column's first), after the full refresh.
+# A blank slot ignores taps: no refresh.
+1700:TAP:320,428
 0:WAIT:^ui: popup open kind=button control=4
-700:TAP:320,436
+700:TAP:360,251
 0:WAIT:^ui: popup choose="Nothing"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=17 
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 700:TAP:240,760
 0:WAIT:^ui: bar slot=3 action="Nothing"
 # The bottom button now opens and closes the menu.
@@ -82,7 +82,7 @@
 200:TAP:237,676
 0:WAIT:^ui: buttons default changed=1
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=20 
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 700:HOME
 0:WAIT:^ui: key bottom action="Home"
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=21 

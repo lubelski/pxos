@@ -27,6 +27,7 @@ enum class Kind : uint8_t {
   Home,    // dev home: back to the launcher
   Settle,  // dev settle [MS]: answers once nothing is left to draw or refresh
   Shot,    // dev shot: once settled, the screen as held, framed and checksummed
+  Flick,   // dev flick X Y X2 Y2 [MS]: down at (X, Y), lifted at (X2, Y2) after MS (kFlickMs)
 };
 const char* kindName(Kind k);  // "status", "tap", ...
 
@@ -40,6 +41,9 @@ const char* buttonName(Button b);  // "left", "slot", "power-long"
 
 // A tap lasts as long as a quick finger's: the simulator's default.
 constexpr uint32_t kTapMs = 80;
+// A flick lasts this long unless it says (the 5-way navigator's contacts
+// are decided at most kFlickMaxMs after they start, ui/flick.h).
+constexpr uint32_t kFlickMs = 150;
 // A hold is at most this long.
 constexpr uint32_t kMaxHoldMs = 10000;
 // How long `dev settle` and `dev shot` wait by default, and at most.
@@ -48,7 +52,8 @@ constexpr uint32_t kMaxSettleMs = 120000;
 
 struct Command {
   Kind kind = Kind::Status;
-  int x = 0, y = 0;    // Tap, Hold: on the screen as held
+  int x = 0, y = 0;    // Tap, Hold, Flick: on the screen as held
+  int x2 = 0, y2 = 0;  // Flick: where it lifts, on the screen as held
   uint32_t ms = 0;     // Tap: kTapMs; Hold: how long; Settle, Shot: how long to wait at most
   Button button = Button::Left;
   int slot = 0;        // Press slot N: 1 to 6

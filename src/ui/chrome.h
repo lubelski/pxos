@@ -14,18 +14,30 @@ namespace ui::chrome {
 constexpr int kTitleH = 56;  // title tab height; a 4 px rule sits at y 52
 constexpr int kBarY = 720;   // upright, the device bar's top: 80 px tall
 constexpr int kBarW = 80;    // the bar's thickness, held either way
+// The Navigator layout's bar (Preferences > Buttons > Bar layout,
+// docs/navigator.md): 96 px thick, its 5-way control a square as wide as
+// the bar is thick in its middle, and four equal slots (96 px) sharing the
+// rest, two each side.
+constexpr int kNavBarW = 96;
+constexpr int kNavControlW = kNavBarW;
+constexpr int kNavSlotW = (kScreenW - kNavControlW) / 4;
+// The bar's thickness in layout `l`.
+constexpr int barThickness(BarLayout l) { return l == BarLayout::Navigator ? kNavBarW : kBarW; }
 // The app area: everything but the device bar, where screens draw in their
 // own coordinates (0, 0 at the area's top-left). Upright 480 x 720; turned
-// 720 x 480, beside the bar (orientation.h, docs/orientation.md). Layouts
+// 720 x 480, beside the bar (orientation.h, docs/orientation.md); with the
+// Navigator's bar (`bar` 96 px thick), 480 x 704 and 704 x 480. Layouts
 // below take its size where it changes them.
 constexpr Size kUprightArea = {kScreenW, kBarY};
 constexpr Size kTurnedArea = {kScreenH - kBarW, kScreenW};
-constexpr Size areaSize(Orientation o) { return turned(o) ? kTurnedArea : kUprightArea; }
+constexpr Size areaSize(Orientation o, int bar = kBarW) {
+  return turned(o) ? Size{kScreenH - bar, kScreenW} : Size{kScreenW, kScreenH - bar};
+}
 // The area's place on the screen: right edge down puts the bar at the
 // reader's left, so the area starts after it.
-constexpr Rect areaRect(Orientation o) {
-  return o == Orientation::RightEdgeDown ? Rect{kBarW, 0, kTurnedArea.w, kTurnedArea.h}
-                                         : Rect{0, 0, areaSize(o).w, areaSize(o).h};
+constexpr Rect areaRect(Orientation o, int bar = kBarW) {
+  return o == Orientation::RightEdgeDown ? Rect{bar, 0, areaSize(o, bar).w, areaSize(o, bar).h}
+                                         : Rect{0, 0, areaSize(o, bar).w, areaSize(o, bar).h};
 }
 
 // Preferences > Display: a black border along each of the panel's edges,
@@ -54,9 +66,9 @@ constexpr Insets heldBorder(const Border& b, Orientation o) {
 // The app area inside the border: each of its sides that meets the
 // screen's edge (not the side against the bar) moved in by that side's
 // width. With no border, areaRect().
-constexpr Rect borderedAreaRect(Orientation o, const Border& b) {
+constexpr Rect borderedAreaRect(Orientation o, const Border& b, int bar = kBarW) {
   const Insets in = heldBorder(b, o);
-  const Rect a = areaRect(o);
+  const Rect a = areaRect(o, bar);
   const int top = in.top, bottom = o == Orientation::Upright ? 0 : in.bottom;
   const int left = o == Orientation::RightEdgeDown ? 0 : in.left;
   const int right = o == Orientation::RightEdgeUp ? 0 : in.right;
@@ -117,15 +129,29 @@ void titleValue(Surface& s, const char* value, Size area = kUprightArea, const T
 // edge up), or at the reader's left, slot 1 at the top (right edge down).
 // Slots never draw a pressed state.
 constexpr int deviceBarSlotW(int count) { return kScreenW / count; }  // 120, 96, 80: the slot's length
-// The bar's place on the screen, held as `o`.
-constexpr Rect deviceBarRect(Orientation o) {
-  return o == Orientation::Upright         ? Rect{0, kBarY, kScreenW, kScreenH - kBarY}
-         : o == Orientation::RightEdgeUp   ? Rect{kTurnedArea.w, 0, kBarW, kScreenW}
-                                           : Rect{0, 0, kBarW, kScreenW};
+// The bar's shape: its layout, and the Slots layout's count. The Navigator
+// has four slots, whatever the count.
+struct BarShape {
+  BarLayout layout = BarLayout::Slots;
+  int slots = kDefaultBarSlots;
+  constexpr bool navigator() const { return layout == BarLayout::Navigator; }
+  constexpr int count() const { return navigator() ? kNavSlots : slots; }
+  constexpr int thickness() const { return barThickness(layout); }
+};
+constexpr BarShape slotsBar(int count) { return {BarLayout::Slots, count}; }
+// The bar's place on the screen, held as `o`, `bar` px thick.
+constexpr Rect deviceBarRect(Orientation o, int bar = kBarW) {
+  return o == Orientation::Upright         ? Rect{0, kScreenH - bar, kScreenW, bar}
+         : o == Orientation::RightEdgeUp   ? Rect{kScreenH - bar, 0, bar, kScreenW}
+                                           : Rect{0, 0, bar, kScreenW};
 }
 // Slot i's place on the screen (0 is slot 1): its place on the upright
 // bar, through the transform (orientation.h).
-Rect deviceBarSlot(int i, int count, Orientation o);
+Rect deviceBarSlot(int i, const BarShape& bar, Orientation o);
+inline Rect deviceBarSlot(int i, int count, Orientation o) { return deviceBarSlot(i, slotsBar(count), o); }
+// The Navigator's 5-way control on the screen: the square in the bar's
+// middle, the bar's whole thickness. Its whole square takes contacts.
+Rect navigatorRect(Orientation o);
 // What the bar's icons show besides their action: how the device is held,
 // where the Rotation action turns it, and whether the keyboard is open.
 // The bar is redrawn whole whenever one of these changes.
@@ -134,9 +160,21 @@ struct BarState {
   Orientation rotatesTo = Orientation::RightEdgeUp;
   bool keyboardOpen = false;
 };
-void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time, const BarState& state = {});
-// The slot under screen point (x, y), 0 to count - 1, or -1 off the bar.
-int deviceBarSlotAt(int x, int y, int count, Orientation o = Orientation::Upright);
+// `slots`: the actions of the bar's slots, 1 first (bar.count() of them).
+void deviceBar(Surface& s, const ButtonAction* slots, const BarShape& bar, const char* time, const BarState& state = {});
+inline void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time, const BarState& state = {}) {
+  deviceBar(s, slots, slotsBar(count), time, state);
+}
+// The slot under screen point (x, y), 0 to count - 1, or -1 off the bar
+// or on the Navigator's control (navigatorRect()).
+int deviceBarSlotAt(int x, int y, const BarShape& bar, Orientation o);
+inline int deviceBarSlotAt(int x, int y, int count, Orientation o = Orientation::Upright) {
+  return deviceBarSlotAt(x, y, slotsBar(count), o);
+}
+// The 5-way control at rest, in `r` (navigatorRect()): four triangles at
+// equal reach and a ring in the middle, white on the bar's black. It never
+// shows a move (owner, round 2: not for the first round).
+void navigatorControl(Surface& s, const Rect& r);
 
 // --- Content ----------------------------------------------------------------
 

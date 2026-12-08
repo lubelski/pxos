@@ -420,6 +420,27 @@ void drawLightIcon(Surface& s, float cx, float cy) {
   }
 }
 
+void drawEscIcon(Surface& s, float cx, float cy) {
+  // A 2 px shaft from lower right to upper left, 26 px across, and an open
+  // head of two 11 px strokes along the edges at the tip. Original drawing.
+  const float h = 10;  // half the shaft's run on each axis
+  const float tx = cx - h, ty = cy - h;
+  s.line(cx + h, cy + h, tx, ty, 2, kWhite);
+  const float head[] = {tx + 11, ty, tx, ty, tx, ty + 11};
+  s.polyline(head, 3, 2, kWhite);
+}
+
+void drawNavigatorIcon(Surface& s, float cx, float cy) {
+  // The triangles 9 px deep and 16 across, their points 33 px from the
+  // middle; the ring 20 px across in 3 px strokes (the round 2 drawing).
+  constexpr float kTip = 33, kDeep = 9, kHalf = 8;
+  s.fillTriangle(cx, cy - kTip, cx + kHalf, cy - kTip + kDeep, cx - kHalf, cy - kTip + kDeep, kWhite);
+  s.fillTriangle(cx - kHalf, cy + kTip - kDeep, cx + kHalf, cy + kTip - kDeep, cx, cy + kTip, kWhite);
+  s.fillTriangle(cx - kTip, cy, cx - kTip + kDeep, cy - kHalf, cx - kTip + kDeep, cy + kHalf, kWhite);
+  s.fillTriangle(cx + kTip, cy, cx + kTip - kDeep, cy + kHalf, cx + kTip - kDeep, cy - kHalf, kWhite);
+  s.strokeEllipse(cx - 10, cy - 10, 20, 20, 3, kWhite);
+}
+
 // The keyboard's icons. Original drawings, not taken from a font. Each is
 // a few 3 px strokes around (cx, cy); callers put (cx, cy) on a pixel's
 // center, so the straight strokes cover whole pixels and stay crisp in Mono.

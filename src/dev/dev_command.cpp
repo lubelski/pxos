@@ -55,6 +55,7 @@ const char* kindName(Kind k) {
     case Kind::Home: return "home";
     case Kind::Settle: return "settle";
     case Kind::Shot: return "shot";
+    case Kind::Flick: return "flick";
   }
   return "?";
 }
@@ -93,6 +94,20 @@ bool parse(std::string_view text, Command& out, const char*& why) {
     c.ms = kTapMs;
     if (hold) {
       if (!number(w[3], c.ms) || c.ms == 0) return false;
+      why = "too_long";
+      if (c.ms > kMaxHoldMs) return false;
+    }
+  } else if (verb == "flick") {
+    if (n != 5 && n != 6) return false;
+    why = "bad_number";
+    Command end;
+    if (!point(w[1], w[2], c) || !point(w[3], w[4], end)) return false;
+    c.x2 = end.x;
+    c.y2 = end.y;
+    c.kind = Kind::Flick;
+    c.ms = kFlickMs;
+    if (n == 6) {
+      if (!number(w[5], c.ms) || c.ms == 0) return false;
       why = "too_long";
       if (c.ms > kMaxHoldMs) return false;
     }

@@ -44,9 +44,9 @@ struct Size {
 
 struct Rect {
   int x, y, w, h;
-  bool contains(int px, int py) const { return px >= x && py >= y && px < x + w && py < y + h; }
-  int right() const { return x + w; }
-  int bottom() const { return y + h; }
+  constexpr bool contains(int px, int py) const { return px >= x && py >= y && px < x + w && py < y + h; }
+  constexpr int right() const { return x + w; }
+  constexpr int bottom() const { return y + h; }
 };
 
 // Corner radii, clockwise from top-left.

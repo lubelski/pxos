@@ -51,9 +51,6 @@ static_assert(kReaderStateWords <= kMaxAppPrefs, "the state fits one record");
 // margin is on all four sides, inside the black border.
 constexpr int kMargin = 16;
 constexpr int kTextGap = 12;
-// Full screen, a tap this near the screen's bottom shows the bars: the
-// device bar's own thickness. Near the top, the title row's height.
-constexpr int kBottomBand = chrome::kBarW;
 // Between the book's title and the page's place in the title row.
 constexpr int kTitleCountGap = 24;
 // Full screen, the longest line: the upright page's, inside its margins.
@@ -549,7 +546,8 @@ Refresh App::tapReader(int x, int y) {
         // goes back and the rest on, as without.
         const Rect f = fullScreenRect();
         if (fullScreenBars_) return y < layout().titleH() ? Refresh::None : readerShowBars(false, "tap");
-        if (y < layout().titleH() || y >= f.bottom() - kBottomBand) return readerShowBars(true, "tap");
+        // Near the bottom: within the device bar's own thickness.
+        if (y < layout().titleH() || y >= f.bottom() - barShape().thickness()) return readerShowBars(true, "tap");
         return readerTurn(x < f.x + f.w / 3 ? -1 : +1, "tap");
       }
       // The left third of the page goes back; the rest goes on.

@@ -9,49 +9,48 @@
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
-# Bottom button, the last row (top 528): the list stops 8 px above the bar,
-# from 40. Down is at 46 + 300. Refused: the bottom button has the only
-# Home.
-200:TAP:320,540
+# Bottom button, the last row (top 584): the list stops 8 px above the
+# bar. Down is the first column's last. Refused: the bottom button has the
+# only Home.
+200:TAP:320,596
 0:WAIT:^ui: popup open kind=button control=8
-700:TAP:320,376
+700:TAP:136,676
 0:WAIT:^ui: buttons keep_home control=8
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=alert refresh=fast n=6 
 0:SHOT:buttons-keep-home.png
 200:TAP:110,660
 0:WAIT:^ui: shown .*overlay=none refresh=fast n=7 
-# Slot 5: Down over the row at 472 would start the list at 151. It stops
-# at 40. Home is at 46.
-200:TAP:320,484
+# Slot 5: Down over the row at 528, and Home is the first item.
+200:TAP:320,540
 0:WAIT:^ui: popup open kind=button control=6
-700:TAP:320,76
+700:TAP:136,243
 0:WAIT:^ui: popup choose="Home"
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 # Now the bottom button may take Down: the fourth close, fast.
-700:TAP:320,540
+700:TAP:320,596
 0:WAIT:^ui: popup open kind=button control=8
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=10 
 0:SHOT:button-popup-bottom.png
-200:TAP:320,376
+200:TAP:136,676
 0:WAIT:^ui: popup choose="Down"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=11 
-0:WAIT:^ui: settings saved bytes=45 ok=1
-# Slot 3: Time over the row at 360, the list stopped at 40. Up is at 46 + 240.
+0:WAIT:^ui: settings saved bytes=50 ok=1
+# Slot 3: Time over the row at 416. Up is the item below it.
 # The fifth close: a full refresh.
-1700:TAP:320,372
+1700:TAP:320,428
 0:WAIT:^ui: popup open kind=button control=4
-1700:TAP:320,316
+1700:TAP:136,491
 0:WAIT:^ui: popup choose="Up"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=13 
-0:WAIT:^ui: settings saved bytes=45 ok=1
-# Slot 4 keeps its Up until set to Time: the list from 40. Time is at
-# 46 + 180.
-1700:TAP:320,428
+0:WAIT:^ui: settings saved bytes=50 ok=1
+# Slot 4 keeps its Up until set to Time: Up over the row at 472, Time the
+# item above it.
+1700:TAP:320,484
 0:WAIT:^ui: popup open kind=button control=5
-1700:TAP:320,256
+1700:TAP:136,427
 0:WAIT:^ui: popup choose="Time"
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=15 
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:prefs-buttons-up-centered.png
 # Slot 5 is Home now. Leaving Preferences is a full refresh.
 700:TAP:432,760

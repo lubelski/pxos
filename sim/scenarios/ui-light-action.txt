@@ -8,13 +8,13 @@
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
-200:TAP:320,372
+200:TAP:320,428
 0:WAIT:^ui: popup open kind=button control=4
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=5 
-700:TAP:320,676
+700:TAP:360,491
 0:WAIT:^ui: popup choose="Light"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=6 
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 # Home, the bottom button: the launcher, the slot showing the light's sun.
 200:HOME
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=7 

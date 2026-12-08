@@ -67,6 +67,14 @@ void test_tap_and_hold() {
   CHECK(ok("hold 10 20 10000", c) && c.ms == kMaxHoldMs);
   CHECK(refused("hold 10 20 10001", "too_long"));
   CHECK(refused("hold 10 20 0", "bad_number"));
+  // A flick: down at one point, lifted at another (the 5-way navigator).
+  CHECK(ok("flick 240 752 240 712", c) && c.kind == Kind::Flick && c.x == 240 && c.y == 752 && c.x2 == 240 &&
+        c.y2 == 712 && c.ms == kFlickMs);
+  CHECK(ok("flick 240 752 280 752 90", c) && c.x2 == 280 && c.ms == 90);
+  CHECK(refused("flick 240 752 240", "unknown"));
+  CHECK(refused("flick 240 752 240 x", "bad_number"));
+  CHECK(refused("flick 1 2 3 4 10001", "too_long"));
+  CHECK(std::strcmp(kindName(Kind::Flick), "flick") == 0);
   CHECK(refused("tap 240", "unknown"));
   CHECK(refused("tap 240 128 5", "unknown"));
   CHECK(refused("tap -1 5", "bad_number"));
@@ -118,7 +126,7 @@ void test_gating() {
   // is refused.
   CHECK(allowedWhenOff(Kind::Status));
   for (const Kind k : {Kind::Screen, Kind::Tap, Kind::Hold, Kind::Press, Kind::Open, Kind::Home, Kind::Settle,
-                       Kind::Shot})
+                       Kind::Shot, Kind::Flick})
     CHECK(!allowedWhenOff(k));
 }
 
