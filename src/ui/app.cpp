@@ -2520,15 +2520,12 @@ Refresh App::popupChosen(int index) {
       }
       break;
     case PopupKind::BarSlots: {
-      // Fewer slots hide the last ones' actions and keep them; the slots
-      // hidden may not hold the only Home.
+      // Fewer slots hide the last ones' actions and keep them. Never
+      // refused: when the slots hidden held the only Home, the bottom
+      // button takes it, and its row shows so.
       const SetResult r = setBarSlots(settings_, kMinBarSlots + index);
-      if (r == SetResult::Changed) settingsChanged_ = true;
-      if (r == SetResult::KeepsHome) {
-        log("ui: buttons keep_home bar_slots=%d", kMinBarSlots + index);
-        openAlert("Buttons", "Home is needed", "Give Home to another control first.");
-        return closeRefresh();
-      }
+      if (r == SetResult::Changed || r == SetResult::HomeGiven) settingsChanged_ = true;
+      if (r == SetResult::HomeGiven) log("ui: buttons home_given control=bottom_button why=bar_slots");
       break;
     }
     case PopupKind::BarLayout: {
@@ -2537,17 +2534,15 @@ Refresh App::popupChosen(int index) {
       // refresh. The other layout's slots keep their actions.
       const auto l = static_cast<BarLayout>(index);
       const Places p = places();
+      // Never refused (owner, 2026-12-07): when the controls it shows
+      // would have no Home, the bottom button takes it.
       const SetResult r = setBarLayout(settings_, l);
-      if (r == SetResult::KeepsHome) {
-        log("ui: buttons keep_home bar_layout=%s", barLayoutName(l));
-        openAlert("Buttons", "Home is needed", "Give Home to another control first.");
-        return closeRefresh();
-      }
-      if (r == SetResult::Changed) {
+      if (r == SetResult::Changed || r == SetResult::HomeGiven) {
         settingsChanged_ = true;
         keepPlaces(p);
         overlay_ = Overlay::None;
         log("ui: bar layout=%s", barLayoutName(l));
+        if (r == SetResult::HomeGiven) log("ui: buttons home_given control=bottom_button why=bar_layout");
         return fullRefresh();
       }
       break;

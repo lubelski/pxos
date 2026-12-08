@@ -983,12 +983,19 @@ void test_bar_slots_rule() {
   CHECK(setBarSlots(s, 6) == R::Changed && s.barSlots == 6);
   CHECK(s.buttons[static_cast<int>(Control::BarSlot5)] == A::Down);
   CHECK(s.buttons[static_cast<int>(Control::BarSlot6)] == A::Nothing);
-  // Home on slot 6 only: 5 and 4 slots would hide it, and are refused.
+  // Home on slot 6 only: 5 slots would hide it, so the bottom button takes
+  // Home and the change is made, never refused (owner, 2026-12-07). Slot 6
+  // keeps its Home, hidden.
   CHECK(setControlAction(s.buttons, 6, Control::BarSlot6, A::Home) == R::Changed);
   CHECK(setControlAction(s.buttons, 6, Control::BottomButton, A::Down) == R::Changed);
-  CHECK(setBarSlots(s, 5) == R::KeepsHome && s.barSlots == 6);
-  CHECK(setBarSlots(s, 4) == R::KeepsHome && s.barSlots == 6);
   CHECK(setControlAction(s.buttons, 6, Control::BarSlot6, A::Menu) == R::KeepsHome);
+  {
+    Settings five = s;
+    CHECK(setBarSlots(five, 5) == R::HomeGiven && five.barSlots == 5);
+    CHECK(five.buttons[static_cast<int>(Control::BottomButton)] == A::Home);
+    CHECK(five.buttons[static_cast<int>(Control::BarSlot6)] == A::Home);
+    CHECK(setBarSlots(five, 6) == R::Changed);  // nothing more to give
+  }
   // Home on slot 1 too: down to 4 is allowed, and slot 6 keeps its Home,
   // which no longer counts: slot 1 cannot give up its own.
   CHECK(setControlAction(s.buttons, 6, Control::BarSlot1, A::Home) == R::Changed);
@@ -4044,7 +4051,8 @@ void test_bar_slots_panel() {
   CHECK(r.tap(300, kPopupItem(slotsRow, 0, 1, 3)) != Refresh::None);  // 5
   CHECK(r.tap(432, kBarY) == Refresh::None);
   CHECK(logged("ui: bar slot=5 action=\"Down\""));
-  // Home on slot 5 only: 4 slots would hide it, and is refused.
+  // Home on slot 5 only: 4 slots would hide it, so the bottom button takes
+  // Home, with no alert.
   const int slot5 = kButtonRow(kSlotRow(5)), bottom = kButtonRow(kBottomRow(5));
   r.tap(320, slot5 + 12);
   r.tap(kPopupItemX(0), kPopupItem(slot5, 5, 0, kActions));  // Home
@@ -4053,11 +4061,11 @@ void test_bar_slots_panel() {
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Down);
   CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
   CHECK(r.tap(300, kPopupItem(slotsRow, 1, 0, 3)) != Refresh::None);  // 4
-  CHECK(logged("ui: buttons keep_home bar_slots=4"));
-  CHECK(r.at("screen=prefs:buttons page=1/1 overlay=alert"));
-  CHECK(r.app.settings().barSlots == 5);
-  renderBoth(r.app, r.t, "bar-slots-keep-home");
-  r.tap(110, 660);
+  CHECK(logged("ui: buttons home_given control=bottom_button why=bar_slots"));
+  CHECK(r.at("screen=prefs:buttons page=1/1 overlay=none"));
+  CHECK(r.app.settings().barSlots == 4);
+  CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Home);
+  renderBoth(r.app, r.t, "bar-slots-home-given");
   // Default: five slots and the shipped buttons.
   r.app.takeSettingsChanged();
   CHECK(tapLowerLeft(r, 1) == Refresh::Fast);
@@ -7999,6 +8007,7 @@ int main(int argc, char** argv) {
   test_nav_classify();
   test_focus_step();
   test_nav_setting();
+  test_nav_layout_never_blocks();
   test_nav_launcher();
   test_nav_turned();
   test_nav_lists();
