@@ -107,19 +107,51 @@ void blackBorder(Surface& s, const Insets& in) {
   if (in.right) s.fill({w - in.right, 0, in.right, h}, kBlack);
 }
 
-Rect deviceBarSlot(int i, int count, Orientation o) {
-  // The slot upright, and its opposite corners on the screen held as `o`.
-  const int len = deviceBarSlotW(count);
-  const Point a = portraitToScreen(o, i * len, kBarY);
-  const Point b = portraitToScreen(o, (i + 1) * len - 1, kScreenH - 1);
+namespace {
+
+// Where along the upright bar slot i starts, and its length: equal slots
+// across the bar, or the Navigator's, two each side of its control.
+void slotSpan(int i, const BarShape& bar, int& x, int& len) {
+  if (bar.navigator()) {
+    len = kNavSlotW;
+    x = i < 2 ? i * kNavSlotW : 2 * kNavSlotW + kNavControlW + (i - 2) * kNavSlotW;
+    return;
+  }
+  len = deviceBarSlotW(bar.slots);
+  x = i * len;
+}
+
+// A rectangle on the upright portrait frame, on the screen held as `o`.
+Rect portraitRectOnScreen(Orientation o, int x, int y, int w, int h) {
+  const Point a = portraitToScreen(o, x, y);
+  const Point b = portraitToScreen(o, x + w - 1, y + h - 1);
   return {std::min(a.x, b.x), std::min(a.y, b.y), std::abs(a.x - b.x) + 1, std::abs(a.y - b.y) + 1};
 }
 
-void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time, const BarState& state) {
+}  // namespace
+
+Rect deviceBarSlot(int i, const BarShape& bar, Orientation o) {
+  // The slot upright, then on the screen held as `o`.
+  int x = 0, len = 0;
+  slotSpan(i, bar, x, len);
+  return portraitRectOnScreen(o, x, kScreenH - bar.thickness(), len, bar.thickness());
+}
+
+Rect navigatorRect(Orientation o) {
+  return portraitRectOnScreen(o, 2 * kNavSlotW, kScreenH - kNavBarW, kNavControlW, kNavBarW);
+}
+
+void navigatorControl(Surface& s, const Rect& r) {
+  drawNavigatorIcon(s, r.x + r.w / 2.0f, r.y + r.h / 2.0f);
+}
+
+void deviceBar(Surface& s, const ButtonAction* slots, const BarShape& bar, const char* time, const BarState& state) {
   const Orientation o = state.held;
-  s.fill(deviceBarRect(o), kBlack);
+  s.fill(deviceBarRect(o, bar.thickness()), kBlack);
+  if (bar.navigator()) navigatorControl(s, navigatorRect(o));
+  const int count = bar.count();
   for (int i = 0; i < count; ++i) {
-    const Rect r = deviceBarSlot(i, count, o);
+    const Rect r = deviceBarSlot(i, bar, o);
     // Upright, the icons were drawn around y 760, the bar's middle.
     const float cx = r.x + r.w / 2.0f, cy = r.y + r.h / 2.0f;
     switch (slots[i]) {
@@ -156,17 +188,26 @@ void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* tim
       case ButtonAction::Light:
         drawLightIcon(s, cx, cy);
         break;
+      case ButtonAction::Esc:
+        drawEscIcon(s, cx, cy);
+        break;
       case ButtonAction::Nothing:
         break;
     }
   }
 }
 
-int deviceBarSlotAt(int x, int y, int count, Orientation o) {
-  if (!deviceBarRect(o).contains(x, y)) return -1;
+int deviceBarSlotAt(int x, int y, const BarShape& bar, Orientation o) {
+  if (!deviceBarRect(o, bar.thickness()).contains(x, y)) return -1;
   // The point's place along the upright bar.
   const Point p = screenToPortrait(o, x, y);
-  return std::min(p.x / deviceBarSlotW(count), count - 1);
+  if (!bar.navigator()) return std::min(p.x / deviceBarSlotW(bar.slots), bar.slots - 1);
+  for (int i = 0; i < kNavSlots; ++i) {
+    int sx = 0, len = 0;
+    slotSpan(i, bar, sx, len);
+    if (p.x >= sx && p.x < sx + len) return i;
+  }
+  return -1;  // the control
 }
 
 void scrollBar(Surface& s, int page, int pages, int bottom, int areaW, int top) {

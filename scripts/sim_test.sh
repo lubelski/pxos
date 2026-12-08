@@ -329,21 +329,21 @@ count mono/ui-launcher.log '^ui: app state written app=launcher key=as-launcher 
 # Three settings changes saved in ui-prefs, two in ui-text (Default font,
 # Default), five in ui-buttons, four in ui-up-centered, nothing
 # elsewhere. The refused change to the last Home saves nothing.
-count mono/ui-prefs.log '^ui: settings saved bytes=45 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=45 ok=1$' 2
+count mono/ui-prefs.log '^ui: settings saved bytes=50 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=50 ok=1$' 2
 # The launcher's Display Options saved once, under its own key.
 count mono/ui-text.log '^ui: app prefs saved app=launcher key=ap-launcher ' 1
-count mono/ui-buttons.log '^ui: settings saved bytes=45 ok=1$' 5
-count mono/ui-up-centered.log '^ui: settings saved bytes=45 ok=1$' 4
-count mono/ui-keyboard-options.log '^ui: settings saved bytes=45 ok=1$' 1
+count mono/ui-buttons.log '^ui: settings saved bytes=50 ok=1$' 5
+count mono/ui-up-centered.log '^ui: settings saved bytes=50 ok=1$' 4
+count mono/ui-keyboard-options.log '^ui: settings saved bytes=50 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
 count mono/ui-buttons.log '^ui: buttons keep_home control=8$' 1
 # Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
-count mono/ui-bar-slots.log '^ui: settings saved bytes=45 ok=1$' 3
+count mono/ui-bar-slots.log '^ui: settings saved bytes=50 ok=1$' 3
 # Full refresh on slot 3 and the left button: two changes saved, and one
 # line for each time it was asked for.
-count mono/ui-full-refresh.log '^ui: settings saved bytes=45 ok=1$' 2
+count mono/ui-full-refresh.log '^ui: settings saved bytes=50 ok=1$' 2
 count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # Scroll on slot 6: every contact that starts on it is logged, flick or
 # not; a short flick down and a flick up page, a tap on the upper half is
@@ -355,6 +355,15 @@ for mode in mono gray4; do
   count $mode/ui-bar-slots.log '^ui: flick slot=6 start=440,745 end=440,745 dy=0 ms=80 result=up reason=tap_upper$' 1
   count $mode/ui-bar-slots.log '^ui: flick .* result=none reason=slow$' 1
 done
+# The 5-way navigator: the owner's launcher example, every contact on the
+# control logged, the focus drawn as the host test's.
+runin mono x4sim ui-navigator
+count mono/ui-navigator.log '^ui: nav start=' 6
+count mono/ui-navigator.log '^ui: nav start=240,760 end=240,7[67][0-9] dx=0 dy=[0-9]+ ms=[0-9]+ result=down reason=flick$' 1
+count mono/ui-navigator.log '^ui: nav .* result=right reason=flick$' 2
+count mono/ui-navigator.log '^ui: nav .* result=go reason=tap$' 3
+same mono/launcher-navigator-focus.png ui-mono-launcher-navigator-focus.png
+same mono/prefs-buttons-navigator.png ui-mono-prefs-buttons-navigator.png
 # A blank slot ignores taps: a bar tap on Nothing, no refresh after it.
 count mono/ui-buttons.log '^ui: bar slot=3 action="Nothing"$' 1
 # Reading saves nothing; each edit is one memo record written: Done after
@@ -492,7 +501,7 @@ count mono/ui-auto-sleep.log '^ui: sleep ' 1
 # The picker's 1 minute is acted on, and Never holds through 11 minutes.
 count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
 count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
-count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=45 ok=1$' 2
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=50 ok=1$' 2
 # Charging holds auto-sleep off.
 runin charging x4sim ui-auto-sleep-charging --charging
 count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1

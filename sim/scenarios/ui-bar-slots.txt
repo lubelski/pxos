@@ -12,24 +12,24 @@
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
-# Bar slots, the first row: 5 over it would put the list above the screen,
-# so it starts at 4. "6" is the third item, 130 to 190.
-200:TAP:260,92
+# Bar slots, the second row (top 136, under Bar layout): 5 over it, so
+# the list starts at 55. "6" is the third item, 181 to 241.
+200:TAP:260,148
 0:WAIT:^ui: popup open kind=bar_slots control=0
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=popup refresh=fast n=5 
 0:SHOT:bar-slots-popup.png
-700:TAP:300,160
+700:TAP:300,211
 0:WAIT:^ui: popup choose="6"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=6 
-0:WAIT:^ui: settings saved bytes=45 ok=1
-# Slot 6, the ninth row (top 528): the list from 40. Scroll, the eighth
-# action, is at 46 + 420.
-200:TAP:320,540
+0:WAIT:^ui: settings saved bytes=50 ok=1
+# Slot 6, the tenth row (top 584): Nothing over it, in the second column
+# of two. Scroll, the eighth action, is below it.
+200:TAP:320,596
 0:WAIT:^ui: popup open kind=button control=7
-700:TAP:320,496
+700:TAP:360,436
 0:WAIT:^ui: popup choose="Scroll"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=8 
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:bar-6-slots-scroll.png
 # The long memo, three pages.
 700:HOME
@@ -66,12 +66,12 @@
 200:TAP:180,90
 # Preferences reopens on the Buttons panel, where it was left.
 0:WAIT:^ui: app state load app=prefs panel=buttons index=0
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none 
-200:TAP:260,92
+0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none 
+200:TAP:260,148
 0:WAIT:^ui: popup open kind=bar_slots control=0
-700:TAP:300,40
+700:TAP:300,44
 0:WAIT:^ui: popup choose="4"
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none 
-0:WAIT:^ui: settings saved bytes=45 ok=1
+0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:bar-4-slots.png
 0:QUIT

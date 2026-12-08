@@ -146,6 +146,15 @@ int kPopupItem(int rowTop, int sel, int item, int n) {
   const int top = std::max(4, std::min(rowTop - 21 - 60 * sel, 720 - 8 - (12 + 60 * n)));
   return top + 6 + 60 * item + 30;
 }
+// The middle of the open popup's item `item` across the screen: a list
+// too tall for one column (the Buttons panel's twelve actions) has two.
+int kPopupItemX(int item) {
+  if (gApp) {
+    const Rect r = gApp->popupItemRect(item);
+    if (r.h > 0) return gApp->screenPoint(r).x;
+  }
+  return 320;
+}
 // Taps the open menu's item `k`, as laid out for the screen's font.
 template <class Rig>
 Refresh tapMenu(Rig& r, int k) {
@@ -353,7 +362,7 @@ void test_settings_format() {
   s.buttons[0] = ButtonAction::Nothing;
   CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
   CHECK(kSettingsBytesV7 == 39 && kSettingsBytesV8 == 40 && kSettingsBytesV9 == 41 && kSettingsBytesV10 == 44);
-  CHECK(kSettingsBytes == 45);
+  CHECK(kSettingsBytes == 50);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -382,7 +391,7 @@ void test_settings_format() {
   CHECK(d.labels == LabelStyle::defaults() && d.labels.spacing == LabelSpacing::Normal);
   s.labels = {LabelSpacing::Wide};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 11);
+  CHECK(bytes[4] == 12);
   CHECK(bytes[kLabelByte] == 2 && bytes[kLabelByte + 1] == 0 && bytes[kLabelByte + 2] == 1 &&
         bytes[kLabelByte + 3] == 0);
   back = d;
@@ -447,15 +456,15 @@ void test_settings_format() {
     f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 11 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 12 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 9);
-    CHECK(fb[kSettingsBytes - 15] == 2 && fb[kSettingsBytes - 14] == 2);
+    CHECK(fb[kSettingsBytes - 20] == 2 && fb[kSettingsBytes - 19] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
     for (const auto& [at, value] :
          {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
-          {kSettingsBytes - 15, 3}, {kSettingsBytes - 14, 3}, {kSettingsBytes - 14, 0}}) {
+          {kSettingsBytes - 20, 3}, {kSettingsBytes - 19, 3}, {kSettingsBytes - 19, 0}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -476,12 +485,12 @@ void test_settings_format() {
     f.buttons[static_cast<int>(Control::BarSlot6)] = A::Light;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 13] == 1 && fb[kSettingsBytes - 12] == 4 && fb[kSettingsBytes - 11] == 0);
+    CHECK(fb[kSettingsBytes - 18] == 1 && fb[kSettingsBytes - 17] == 4 && fb[kSettingsBytes - 16] == 0);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 10);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     for (const auto& [at, value] :
-         {std::pair<size_t, uint8_t>{kSettingsBytes - 13, 2}, {kSettingsBytes - 12, 5}, {kSettingsBytes - 11, 5}}) {
+         {std::pair<size_t, uint8_t>{kSettingsBytes - 18, 2}, {kSettingsBytes - 17, 5}, {kSettingsBytes - 16, 5}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -524,12 +533,12 @@ void test_settings_format() {
     f.fontFamily = FontFamily::Thin;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 10] == 1);
+    CHECK(fb[kSettingsBytes - 15] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 10] = kFontFamilyCount;
+    bad[kSettingsBytes - 15] = kFontFamilyCount;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -567,7 +576,7 @@ void test_settings_format() {
     bl.fontFamily = FontFamily::Block;
     uint8_t bb[kSettingsBytes];
     encodeSettings(bl, bb);
-    CHECK(bb[kSettingsBytes - 10] == 3);
+    CHECK(bb[kSettingsBytes - 15] == 3);
     back = d;
     CHECK(decodeSettings(bb, sizeof(bb), back) && back == bl);
     for (uint8_t k = 0; k < 3; ++k) {
@@ -575,7 +584,7 @@ void test_settings_format() {
       was.fontFamily = static_cast<FontFamily>(k);
       uint8_t wb[kSettingsBytes];
       encodeSettings(was, wb);
-      CHECK(wb[kSettingsBytes - 10] == k);
+      CHECK(wb[kSettingsBytes - 15] == k);
       back = d;
       CHECK(decodeSettings(wb, sizeof(wb), back) && back == was);
     }
@@ -590,15 +599,15 @@ void test_settings_format() {
     f.border = {{8, 12, 4, 0}};
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(kSettingsBytes == 45 && fb[4] == 11);
-    CHECK(fb[kSettingsBytes - 9] == 8 && fb[kSettingsBytes - 8] == 12 && fb[kSettingsBytes - 7] == 4 &&
-          fb[kSettingsBytes - 6] == 0);
+    CHECK(kSettingsBytes == 50 && fb[4] == 12);
+    CHECK(fb[kSettingsBytes - 14] == 8 && fb[kSettingsBytes - 13] == 12 && fb[kSettingsBytes - 12] == 4 &&
+          fb[kSettingsBytes - 11] == 0);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.border.width(Edge::Bottom) == 12);
     for (const uint8_t w : {1, 2, 6, 16, 255}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
-      bad[kSettingsBytes - 7] = w;
+      bad[kSettingsBytes - 12] = w;
       const uint32_t cb = crc32(bad, kSettingsBytes - 4);
       for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
       out = d;
@@ -678,12 +687,12 @@ void test_settings_format() {
     f.developerMode = true;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 11 && fb[kSettingsBytes - 5] == 1);
+    CHECK(fb[4] == 12 && fb[kSettingsBytes - 10] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.developerMode);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 5] = 2;
+    bad[kSettingsBytes - 10] = 2;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -919,7 +928,7 @@ void test_settings_format() {
 void test_home_rule() {
   using A = ButtonAction;
   using R = SetResult;
-  ButtonAction b[kControlCount];
+  ButtonAction b[kAllControlCount];
   Settings::defaultButtons(b);
   // Choosing what a control already has changes nothing.
   CHECK(setControlAction(b, kDefaultBarSlots, Control::BarSlot3, A::Time) == R::Unchanged);
@@ -1410,13 +1419,13 @@ void test_prefs_general() {
 }
 
 // Row tops in the Buttons panel, 56 px apart at Classic's line (44 at
-// Compact's, the touch floor): Bar slots, Left button, Right button, the
-// bar's slots, the bottom button. A picker's hit area runs from 12 px above
-// (11 at Compact's).
+// Compact's, the touch floor): Bar layout, Bar slots, Left button, Right
+// button, the bar's slots, the bottom button (in the Slots layout). A
+// picker's hit area runs from 12 px above (11 at Compact's).
 int kButtonRow(int row) { return prefsY(80) + lay().tapH(56) * row; }
-constexpr int kBarSlotsRow = 0, kLeftRow = 1;
-constexpr int kSlotRow(int slot) { return 2 + slot; }  // slot 1 to 6
-constexpr int kBottomRow(int slots) { return 3 + slots; }
+constexpr int kBarLayoutRow = 0, kBarSlotsRow = 1, kLeftRow = 2;
+constexpr int kSlotRow(int slot) { return 3 + slot; }  // slot 1 to 6
+constexpr int kBottomRow(int slots) { return 4 + slots; }
 constexpr int kActions = kButtonActionCount;
 
 void test_prefs_buttons() {
@@ -1436,13 +1445,13 @@ void test_prefs_buttons() {
   CHECK(r.tap(40, 600) == Refresh::Fast);  // outside: nothing changes
   CHECK(!r.app.takeSettingsChanged());
 
-  // Left button: Page up -> Home. The list would open with Page up over the
-  // row, but that puts its top off the screen, so it stops at y 8: Home is
-  // the first row, from y 14. A side button may repeat a slot's action.
+  // Left button: Page up -> Home. The twelve actions are two columns of
+  // six (one of twelve would not fit the area), Home first in the left.
+  // A side button may repeat a slot's action.
   CHECK(r.tap(320, kButtonRow(kLeftRow) + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-side");
-  CHECK(kPopupItem(kButtonRow(kLeftRow), 8, 0, kActions) == 8 + 6 + lay().popupItemH() / 2);
-  CHECK(r.tap(320, 14 + 30) == Refresh::Fast);
+  if (lay().line == kClassicLine) CHECK(kPopupItemX(0) < kScreenW / 2 && kPopupItemX(6) > kScreenW / 2);
+  CHECK(r.tap(kPopupItemX(0), kPopupItem(kButtonRow(kLeftRow), 4, 0, kActions)) == Refresh::Fast);
   CHECK(r.app.settings().buttons[0] == A::Home);
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Home);
   CHECK(r.app.takeSettingsChanged());
@@ -1478,7 +1487,7 @@ void test_device_bar_up_centered() {
   // The bottom button first: refused, with the alert.
   const int bottom = kButtonRow(kBottomRow(5));
   CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
-  CHECK(r.tap(320, kPopupItem(bottom, 0, 5, kActions)) == Refresh::Fast);  // Down
+  CHECK(r.tap(kPopupItemX(5), kPopupItem(bottom, 0, 5, kActions)) == Refresh::Fast);  // Down
   CHECK(logged("ui: buttons keep_home control=8"));
   CHECK(r.at("screen=prefs:buttons page=1/1 overlay=alert"));
   CHECK(r.app.settings().buttons[8] == A::Home);
@@ -1487,23 +1496,23 @@ void test_device_bar_up_centered() {
   CHECK(r.tap(110, 660) == Refresh::Fast);
   // Slot 5: Down (index 5) opens over its row; Home is the first item.
   CHECK(r.tap(320, kButtonRow(kSlotRow(5)) + 12) == Refresh::Fast);
-  CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(5)), 5, 0, kActions)) == Refresh::Fast);
+  CHECK(r.tap(kPopupItemX(0), kPopupItem(kButtonRow(kSlotRow(5)), 5, 0, kActions)) == Refresh::Fast);
   CHECK(r.app.settings().buttons[6] == A::Home);
-  // Bottom button: the list (672 px) would run into the bar, so it stops
-  // with its bottom 8 px above it, at y 40.
+  // Bottom button: the list would run into the bar, so it stops with its
+  // bottom 8 px above it.
   CHECK(r.tap(320, bottom + 12) == Refresh::Fast);
   renderBoth(r.app, r.t, "button-popup-bottom");
   // The fourth close since Preferences opened (the alert opening and
   // closing, slot 5): fast.
-  if (lay().line == kClassicLine) CHECK(kPopupItem(bottom, 0, 5, kActions) == 40 + 6 + 300 + 30);
-  CHECK(r.tap(320, kPopupItem(bottom, 0, 5, kActions)) == Refresh::Fast);
+  CHECK(gApp->popupItemRect(kActions - 1).bottom() <= kBarY - 8);
+  CHECK(r.tap(kPopupItemX(5), kPopupItem(bottom, 0, 5, kActions)) == Refresh::Fast);
   // Slot 3: Time (index 3) over its row; Up is index 4. Slot 4 keeps its
   // Up until it is set to Time. The fifth close: a full refresh.
   CHECK(r.tap(320, kButtonRow(kSlotRow(3)) + 12) == Refresh::Fast);
-  CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(3)), 3, 4, kActions)) == Refresh::Full);
+  CHECK(r.tap(kPopupItemX(4), kPopupItem(kButtonRow(kSlotRow(3)), 3, 4, kActions)) == Refresh::Full);
   CHECK(r.app.settings().buttons[4] == A::Up && r.app.settings().buttons[5] == A::Up);
   CHECK(r.tap(320, kButtonRow(kSlotRow(4)) + 12) == Refresh::Fast);
-  CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(4)), 4, 3, kActions)) == Refresh::Fast);
+  CHECK(r.tap(kPopupItemX(3), kPopupItem(kButtonRow(kSlotRow(4)), 4, 3, kActions)) == Refresh::Fast);
   CHECK(logged("ui: popup choose=\"Time\""));
   const A want[kControlCount] = {A::Up, A::Down, A::Menu, A::Keyboard, A::Up, A::Time, A::Home, A::Nothing, A::Down};
   for (int c = 0; c < kControlCount; ++c) CHECK(r.app.settings().buttons[c] == want[c]);
@@ -3856,14 +3865,14 @@ void test_keyboard_anywhere() {
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
   CHECK(r.at("screen=prefs:buttons page=2/2"));
   renderBoth(r.app, r.t, "prefs-buttons-keyboard-page2");
-  // Scrolled to its bottom (196 px at Classic's line: its window ends 8 px
-  // above Done), the bottom button's row is at 528 - 196; its list opens
+  // Scrolled to its bottom (252 px at Classic's line: its window ends 8 px
+  // above Done), the bottom button's row is at 584 - 252; its list opens
   // over it there. The panel ends at the row after the bottom button's.
-  const int scrolled = 196 + kButtonRow(kBottomRow(5) + 1) - (80 + 56 * (kBottomRow(5) + 1));
+  const int scrolled = 252 + kButtonRow(kBottomRow(5) + 1) - (80 + 56 * (kBottomRow(5) + 1));
   CHECK(r.tap(320, kButtonRow(kBottomRow(5)) - scrolled + 12) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=8"));
   renderBoth(r.app, r.t, "prefs-buttons-keyboard-popup");
-  CHECK(r.tap(40, 600) != Refresh::None);  // outside
+  CHECK(r.tap(20, 150) != Refresh::None);  // outside, above the list
   CHECK(r.at("screen=prefs:buttons page=2/2 overlay=none"));
   // Closing it gives Preferences its full height back, on its first page.
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
@@ -4018,7 +4027,7 @@ void test_bar_slots_panel() {
   const int slot6 = kButtonRow(kSlotRow(6));
   CHECK(r.tap(320, slot6 + 12) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=button control=7"));
-  CHECK(r.tap(320, kPopupItem(slot6, 6, 7, kActions)) != Refresh::None);
+  CHECK(r.tap(kPopupItemX(7), kPopupItem(slot6, 6, 7, kActions)) != Refresh::None);
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot6)] == A::Scroll);
   renderBoth(r.app, r.t, "bar-6-slots-scroll");
   // Down to 4: the last two slots' actions are hidden and kept.
@@ -4038,9 +4047,9 @@ void test_bar_slots_panel() {
   // Home on slot 5 only: 4 slots would hide it, and is refused.
   const int slot5 = kButtonRow(kSlotRow(5)), bottom = kButtonRow(kBottomRow(5));
   r.tap(320, slot5 + 12);
-  r.tap(320, kPopupItem(slot5, 5, 0, kActions));  // Home
+  r.tap(kPopupItemX(0), kPopupItem(slot5, 5, 0, kActions));  // Home
   r.tap(320, bottom + 12);
-  r.tap(320, kPopupItem(bottom, 0, 5, kActions));  // Down
+  r.tap(kPopupItemX(5), kPopupItem(bottom, 0, 5, kActions));  // Down
   CHECK(r.app.settings().buttons[static_cast<int>(Control::BottomButton)] == A::Down);
   CHECK(r.tap(260, slotsRow + 12) == Refresh::Fast);
   CHECK(r.tap(300, kPopupItem(slotsRow, 1, 0, 3)) != Refresh::None);  // 4
@@ -6394,7 +6403,7 @@ void test_light() {
     CHECK(r.at("screen=prefs:buttons"));
     CHECK(r.tap(320, kButtonRow(kSlotRow(3)) + 12) == Refresh::Fast);
     renderBoth(r.app, r.t, "button-popup-light");
-    CHECK(r.tap(320, kPopupItem(kButtonRow(kSlotRow(3)), 3, 10, kActions)) != Refresh::None);
+    CHECK(r.tap(kPopupItemX(10), kPopupItem(kButtonRow(kSlotRow(3)), 3, 10, kActions)) != Refresh::None);
     CHECK(logged("ui: popup choose=\"Light\""));
     CHECK(r.app.settings().buttons[static_cast<int>(Control::BarSlot3)] == ButtonAction::Light);
   }
@@ -7851,6 +7860,7 @@ void test_scroll_bar_style() {
 #include "test_ui_border.h"
 #include "test_ui_reader.h"
 #include "test_ui_datebook.h"
+#include "test_ui_navigator.h"
 
 int main(int argc, char** argv) {
   // [--family NAME] [out-dir]: the system font the tests run in, Classic
@@ -7986,6 +7996,12 @@ int main(int argc, char** argv) {
   test_calc_arithmetic();
   test_calc_screen();
   test_clock_app();
+  test_nav_classify();
+  test_focus_step();
+  test_nav_setting();
+  test_nav_launcher();
+  test_nav_turned();
+  test_nav_lists();
   test_timer_model();
   test_timer_screen();
   test_fonts_metrics();

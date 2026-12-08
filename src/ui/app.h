@@ -42,6 +42,7 @@
 #include "clock_chip.h"
 #include "datebook.h"
 #include "flick.h"
+#include "focus.h"
 #include "gfx.h"
 #include "icons.h"
 #include "keyboard.h"
@@ -210,6 +211,17 @@ class App {
   // What the device bar's icons show: how the screen is held, where
   // Rotation turns it, and whether the keyboard is open.
   chrome::BarState barState() const { return {orientation(), rotated(settings_), kbOpen_}; }
+  // The device bar's layout and slot count (Preferences > Buttons).
+  chrome::BarShape barShape() const { return {settings_.barLayout, settings_.barSlots}; }
+  // The focused item's index in its screen's whole list (the launcher's
+  // cell, the memo's, the Tasks list's row), or -1 when nothing is focused
+  // (docs/navigator.md).
+  int focusedItem() const;
+  // The focus block on the screen as held, as drawn; empty when none.
+  Rect focusRectOnScreen() const;
+  // The app area on the screen as held: beside the device bar, less the
+  // black border and the keyboard strip (areaRect()).
+  Rect screenAreaRect() const { return areaRect(); }
   // True while a launcher icon shows inverted and its app opens after the
   // next refresh: input waits until afterRefresh() has run.
   bool hasPendingStep() const { return pressedCell_ >= 0; }
@@ -487,6 +499,7 @@ class App {
     WifiOn,  // Preferences > Wi-Fi's switch
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
     DeveloperMode,  // Preferences > General's Developer mode, Off or On
+    BarLayout,      // Preferences > Buttons' Bar layout, Slots or Navigator
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display };
@@ -554,6 +567,31 @@ class App {
   Refresh openPopup(PopupKind kind, int control, const Rect& anchor);
   Refresh popupChosen(int index);
 
+  // --- The 5-way navigator and focus (docs/navigator.md) ---
+  // The screen's page as the focus sees it: its items' blocks in the
+  // area's coordinates, in reading order, `cols` across; each item's key,
+  // its place in the screen's whole list; and whether a page comes before
+  // and after. Empty when the screen shown takes no focus now (another
+  // screen, a task being typed, the keyboard open).
+  struct FocusPage {
+    std::vector<Rect> items;
+    std::vector<int> keys;
+    int cols = 1;
+    bool prev = false, next = false;
+  };
+  FocusPage focusPage() const;
+  // Turns the screen's page by `delta`, as Up and Down do; false at an end.
+  bool focusTurnPage(int delta);
+  // A move, Go or Esc from the control or a slot.
+  Refresh navigate(NavMove m);
+  Refresh goFocused(int item);
+  Refresh escape(const char* why);
+  // Lets go of a focus whose item is no longer on the screen's page (the
+  // screen changed, or the page turned by other means). True when it did.
+  bool dropStaleFocus();
+  // The control's direction toward the screen's edge the bar sits on.
+  NavMove navShortWay() const;
+  void drawFocus(Surface& s) const;
   Refresh tapAny(int x, int y);
   Refresh keyAny(Key k);
   // Notes what an input asked to redraw, for draw(): anything but a line
@@ -782,9 +820,12 @@ class App {
   bool storagePaged() const;
   int storeAppRows(Storage::AppRecords* apps) const;
   int snapshotRowsPerPage() const;
-  // The Buttons panel's rows: Bar slots, then each control shown.
-  // Returns the count; `controls` gets -1 for the Bar slots row.
-  int buttonRows(int controls[kControlCount + 1]) const;
+  // The Buttons panel's rows: Bar layout, Bar slots (the Slots layout
+  // only), then each control shown. Returns the count; `controls` gets -2
+  // for the Bar layout row and -1 for the Bar slots row.
+  static constexpr int kBarLayoutRow = -2, kBarSlotsRow = -1;
+  int buttonRows(int controls[kAllControlCount + 2]) const;
+  const char* buttonRowValue(int control) const;  // a row's value, by buttonRows()' entry
   const char* screenTitle() const;
   const chrome::Menu* menus(int& count) const;
   int popupItems(const char* const** items) const;
@@ -1477,6 +1518,14 @@ class App {
   // A contact on a Scroll slot, from its press until release().
   bool flickActive_ = false;
   int flickSlot_ = 0, flickX_ = 0, flickY_ = 0;
+  // A contact on the Navigator's control, from its press until release().
+  bool navActive_ = false;
+  // The focus (focus.h, docs/navigator.md): the screen it is on and its
+  // item's place in that screen's whole list (the launcher's cell, the
+  // memo's or the task row's index), or none.
+  bool focused_ = false;
+  Screen focusScreen_ = Screen::Launcher;
+  int focusItem_ = 0;
   keyboard::Shift kbShift_ = keyboard::Shift::Off;
   mutable std::vector<TextLine> lines_;  // draft_ wrapped, by wrapDraft()
   mutable std::string wrapped_;          // the text lines_ was wrapped from
