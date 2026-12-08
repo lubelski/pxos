@@ -185,11 +185,11 @@ for mode in mono gray4; do
               launcher-Main-with-Fonts memos memo-long-page2 memos-menu-record \
               launcher-menu-app prefs-index prefs-general set-time prefs-text text-default-font-popup \
               launcher-menu-options launcher-display-options launcher-wide \
-              button-popup button-popup-bottom buttons-keep-home prefs-buttons-up-centered \
+              button-popup button-popup-bottom buttons-home-moved prefs-buttons-up-centered \
               memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new \
               prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
               memo-keyboard-lowercase-shift launcher-keyboard memos-keyboard \
-              prefs-index-keyboard prefs-buttons-keyboard prefs-buttons-keyboard-page2 bar-slots-popup \
+              prefs-index-keyboard prefs-buttons-keyboard prefs-buttons-keyboard-page2 \
               bar-6-slots-scroll memo-bar-full-refresh memos-menu-options memos-prefs \
               memos-prefs-font-popup memos-prefs-edited memos-compact memo-compact; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
@@ -307,8 +307,8 @@ count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=12 async_refres
 count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
 count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=14 async_refreshes=17$' 1
 count mono/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1
-count mono/ui-buttons.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1
-count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=18 async_refreshes=21$' 1
+count mono/ui-buttons.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
+count mono/ui-up-centered.err 'quit full_refreshes=3 fast_refreshes=19 async_refreshes=22$' 1
 count mono/ui-memo-edit.err 'quit full_refreshes=1 fast_refreshes=23 async_refreshes=24$' 1
 count mono/ui-memo-new-delete.err 'quit full_refreshes=2 fast_refreshes=29 async_refreshes=31$' 1
 # Full refresh: at boot, on leaving Preferences, then once from bar slot 3
@@ -327,18 +327,19 @@ count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="
 # the picker's Main.
 count mono/ui-launcher.log '^ui: app state written app=launcher key=as-launcher bytes=14 ok=1$' 5
 # Three settings changes saved in ui-prefs, two in ui-text (Default font,
-# Default), five in ui-buttons, four in ui-up-centered, nothing
-# elsewhere. The refused change to the last Home saves nothing.
+# Default), four in ui-buttons, five in ui-up-centered, nothing
+# elsewhere. Taking Home off the last control is saved with Home moved.
 count mono/ui-prefs.log '^ui: settings saved bytes=50 ok=1$' 3
 count mono/ui-text.log '^ui: settings saved bytes=50 ok=1$' 2
 # The launcher's Display Options saved once, under its own key.
 count mono/ui-text.log '^ui: app prefs saved app=launcher key=ap-launcher ' 1
-count mono/ui-buttons.log '^ui: settings saved bytes=50 ok=1$' 5
-count mono/ui-up-centered.log '^ui: settings saved bytes=50 ok=1$' 4
+count mono/ui-buttons.log '^ui: settings saved bytes=50 ok=1$' 4
+count mono/ui-up-centered.log '^ui: settings saved bytes=50 ok=1$' 5
 count mono/ui-keyboard-options.log '^ui: settings saved bytes=50 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
-count mono/ui-buttons.log '^ui: buttons keep_home control=8$' 1
+count mono/ui-buttons.log '^ui: buttons home_given control=bar_slot_1 why=action$' 1
+count mono/ui-up-centered.log '^ui: buttons home_given control=bar_slot_1 why=action$' 1
 # Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
 count mono/ui-bar-slots.log '^ui: settings saved bytes=50 ok=1$' 3
 # Full refresh on slot 3 and the left button: two changes saved, and one

@@ -8,10 +8,10 @@
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
-200:TAP:320,428
+200:TAP:239,261
 0:WAIT:^ui: popup open kind=button control=4
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=5 
-700:TAP:360,491
+700:TAP:357,321
 0:WAIT:^ui: popup choose="Light"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=6 
 0:WAIT:^ui: settings saved bytes=50 ok=1

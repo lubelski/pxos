@@ -1,5 +1,5 @@
 # The 5-way navigator (docs/navigator.md): Preferences > Buttons > Bar
-# layout set to Navigator, then on the launcher the owner's example. Go
+# set to 5-way Nav, then on the launcher the owner's example. Go
 # (a tap on the control) focuses Calc. Right, right, down moves the focus
 # to Clock, Datebook, then Reader. Esc, the third slot, lets go. Go and Go
 # again opens Calc. Each contact on the control is logged. Run by x4sim.
@@ -9,43 +9,40 @@
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
-# Bar layout, the first row (top 80): Slots over it, Navigator below.
-200:TAP:300,92
-0:WAIT:^ui: popup open kind=bar_layout control=0
-700:TAP:300,155
-0:WAIT:^ui: popup choose="Navigator"
+# Bar: the 5-way Nav push button, the second of the first row.
+200:TAP:368,94
 0:WAIT:^ui: bar layout=Navigator
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=6 
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=5 
 0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:prefs-buttons-navigator.png
 # Home, the bottom button: the launcher, with the 96 px bar.
 700:HOME
-0:WAIT:^ui: shown screen=launcher .*refresh=full n=7 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=6 
 # Go: a tap on the control's middle (240, 752).
 700:FLICK:240,752,242,754,80
 0:WAIT:^ui: focus item=1 move=go from=none
-0:WAIT:^ui: shown screen=launcher .* focus=1 refresh=fast n=8 
+0:WAIT:^ui: shown screen=launcher .* focus=1 refresh=fast n=7 
 0:SHOT:launcher-navigator-focus.png
 700:FLICK:240,752,290,752,120
 0:WAIT:^ui: focus item=2 move=right
-0:WAIT:^ui: shown screen=launcher .* focus=2 refresh=fast n=9 
+0:WAIT:^ui: shown screen=launcher .* focus=2 refresh=fast n=8 
 700:FLICK:240,752,290,752,120
 0:WAIT:^ui: focus item=3 move=right
-0:WAIT:^ui: shown screen=launcher .* focus=3 refresh=fast n=10 
+0:WAIT:^ui: shown screen=launcher .* focus=3 refresh=fast n=9 
 # Down: toward the screen's edge, a short flick.
 700:FLICK:240,760,240,775,90
 0:WAIT:^ui: focus item=7 move=down
-0:WAIT:^ui: shown screen=launcher .* focus=7 refresh=fast n=11 
+0:WAIT:^ui: shown screen=launcher .* focus=7 refresh=fast n=10 
 # Esc, slot 3 (right of the control): the launcher as before.
 700:TAP:336,752
 0:WAIT:^ui: bar slot=3 action="Esc"
 0:WAIT:^ui: focus clear why=esc from=bar
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=12 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=11 
 # Go, then Go again opens Calc.
 700:FLICK:240,752,240,752,80
 0:WAIT:^ui: focus item=1 move=go from=none
 700:FLICK:240,752,240,752,80
 0:WAIT:^ui: focus go item=1
 0:WAIT:^ui: open app=Calc
-0:WAIT:^ui: shown screen=calc .*refresh=fast n=14 
+0:WAIT:^ui: shown screen=calc .*refresh=fast n=13 
 0:QUIT
