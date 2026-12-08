@@ -72,6 +72,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   [docs/power.md](docs/power.md).
 - The serial log, which never waits on the USB port, and the `log`
   command that measures it: [docs/serial-log.md](docs/serial-log.md).
+- Drive mode, a probe: the card shown to a computer as a USB drive,
+  started with the `drive start` serial command: [docs/drive-mode.md](docs/drive-mode.md).
 - Licenses of bundled code: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Working in this repo
@@ -279,6 +281,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   command it listens for `--wait` seconds). Its `--port loop://` echoes
   back with no device, and `--from-file LOG --boot-summary` reads a
   simulator log, which is how it is checked off the device.
+- Drive mode ([docs/drive-mode.md](docs/drive-mode.md)) is device only:
+  `src/drive/usb_drive.*` and `storage::sdmmcRaw*` are not in the host
+  tests' or the simulator's source lists, and `driveCommand()` in
+  `src/main.cpp` answers `refused reason=simulator` there. To check it
+  offline, read `.pio-core/packages/framework-arduinoespressif32/cores/esp32/`
+  (`esp32-hal-tinyusb.c`, `USBMSC.cpp`) and the esp32s3 `sdkconfig` in
+  `framework-arduinoespressif32-libs/`. Compare a build's sizes with
+  `xtensa-esp32s3-elf-nm -S -C` on two ELFs: `.bss` growth there is RAM
+  held at every boot.
 - Developer mode ([docs/developer-mode.md](docs/developer-mode.md)):
   Preferences > General > Developer mode (settings format 11) lets
   `dev ...` serial commands tap, press, open apps, settle and send a

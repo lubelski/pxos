@@ -48,6 +48,7 @@
 #include <new>
 
 #ifdef ESP_PLATFORM
+#include "drive/usb_drive.h"
 #include "esp_heap_caps.h"
 #else
 #include "sim_host.h"  // the simulator's options: a fixed pairing code for the tests
@@ -1703,6 +1704,8 @@ void logCommand(const char* arg) {
 // Developer mode's `dev ...` commands (docs/developer-mode.md), below with
 // the sleep's state they use.
 void devCommand(const char* rest, uint32_t now);
+// The drive mode probe's `drive start [idle_min]` (docs/drive-mode.md).
+void driveCommand(const char* arg);
 
 void runCommand(const char* line) {
   if (std::strcmp(line, "dev") == 0 || std::strncmp(line, "dev ", 4) == 0) {
@@ -1737,6 +1740,10 @@ void runCommand(const char* line) {
   }
   if (std::strcmp(line, "log") == 0 || std::strncmp(line, "log ", 4) == 0) {
     logCommand(line[3] == ' ' ? line + 4 : "");
+    return;
+  }
+  if (std::strncmp(line, "drive", 5) == 0 && (line[5] == '\0' || line[5] == ' ')) {
+    driveCommand(line[5] == ' ' ? line + 6 : "");
     return;
   }
   int n = 0;
@@ -2301,6 +2308,74 @@ void devPress(const dev::Command& c, uint32_t now) {
   }
 }
 
+// The drive mode probe (docs/drive-mode.md): `drive start [idle_min]`. Not
+// on any screen yet. Stops the card copy as Eject does, saves what Restart
+// saves, shows the card to the computer as a USB drive, and restarts when
+// the session ends. The serial port is gone until then; the next boot logs
+// "ui: drive last ...", and `drive last` prints it again.
+void driveCommand(const char* arg) {
+  if (std::strcmp(arg, "last") == 0) {
+#ifdef ESP_PLATFORM
+    static char line[320];
+    if (usb_drive::lastLine(line, sizeof(line))) {
+      serial_log::print("%s\n", line);
+      return;
+    }
+#endif
+    serial_log::print("ui: drive last none\n");
+    return;
+  }
+  int idleMin = 5;
+  char extra = 0;
+  if (std::strcmp(arg, "start") != 0 && (std::sscanf(arg, "start %d %c", &idleMin, &extra) != 1 || idleMin < 1 ||
+                                         idleMin > 120)) {
+    serial_log::print("ui: command drive refused reason=usage line=\"%s\"\n", arg);
+    return;
+  }
+#ifdef ESP_PLATFORM
+  serial_log::print("ui: command drive start idle_min=%d\n", idleMin);
+  if (kAsyncRefresh) display.waitRefreshComplete();
+  // As Eject: the card copy stops after the file in hand, its marks are
+  // written to flash, and the card is unmounted and powered off. The lock
+  // is then held for good, so nothing of PxOS touches the card again
+  // before the restart.
+  cardCopy.eject();
+  cardCopy.lock().lock();
+  const char* reason = "none";
+  uint32_t sectors = 0;
+  if (!usb_drive::openCard(reason, sectors)) {
+    cardCopy.lock().unlock();
+    serial_log::print("ui: drive refused reason=%s err=0x%x\n", reason,
+                      static_cast<unsigned>(storage::sdmmcCard().lastError()));
+    cardCopy.useCard();
+    return;
+  }
+  // As Restart: what the store holds only in memory, then the data
+  // partition and NVS closed, since the session ends in a restart.
+  memos.flush();
+  tasks.flush();
+  events.flush();
+  categories.flush();
+  LittleFS.end();
+  nvs.end();
+  usb_drive::Options options;
+  options.idleMs = static_cast<uint32_t>(idleMin) * 60u * 1000u;
+  serial_log::print("ui: drive start card_mb=%lu idle_min=%d no_host_s=%lu\n",
+                    static_cast<unsigned long>(static_cast<uint64_t>(sectors) * storage::kSectorBytes >> 20), idleMin,
+                    static_cast<unsigned long>(options.noHostMs / 1000u));
+  // The last lines the port carries: from here the PHY is the drive's.
+  power::board::flushLog();
+  delay(100);
+  usb_drive::End why = usb_drive::End::Error;
+  if (usb_drive::start(options, sectors)) {
+    while ((why = usb_drive::poll(millis(), power::board::powerButtonDown())) == usb_drive::End::None) delay(20);
+  }
+  usb_drive::finish(why);
+#else
+  serial_log::print("ui: drive refused reason=simulator\n");
+#endif
+}
+
 void devCommand(const char* rest, uint32_t now) {
   dev::Command c;
   const char* why = "";
@@ -2379,6 +2454,12 @@ void devCommand(const char* rest, uint32_t now) {
 
 void setup() {
   BoardConfig::holdPowerRails();
+#ifdef ESP_PLATFORM
+  // Before Serial: a drive mode that ended in anything but its own restart
+  // (a panic, a watchdog) left the USB PHY on OTG, and the RTC keeps that
+  // through the reset (drive/usb_drive.h).
+  const bool usbPhyRestored = usb_drive::restoreSerialJtag();
+#endif
   Serial.begin(115200);
   // Logging never waits on the USB port (src/log/serial_log.h).
   // The counters and mode go on from the last boot unless this is a
@@ -2389,6 +2470,12 @@ void setup() {
   serial_log::install(power::board::serialWrite, power::board::microsNow, &logRecord);
   printLogStats("at_boot ");
 #ifdef ESP_PLATFORM
+  // The last drive mode's summary, kept through its restart (docs/drive-mode.md).
+  {
+    static char driveLine[320];  // static: setup() is on the loop task's stack
+    if (usb_drive::lastLine(driveLine, sizeof(driveLine))) serial_log::print("%s\n", driveLine);
+    if (usbPhyRestored) serial_log::print("ui: drive usb_phy restored=1\n");
+  }
   // Before any record is loaded (store/memory.h).
   store::setBulkMemory(storeAlloc, free);
   store::setBulkExhausted(storeOutOfMemory);
