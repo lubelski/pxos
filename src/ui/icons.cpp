@@ -7,6 +7,10 @@
 
 #include "fonts.h"
 
+#ifndef X4_UI_STIPPLE_ICONS
+#define X4_UI_STIPPLE_ICONS 3
+#endif
+
 namespace ui {
 
 namespace {
@@ -29,15 +33,133 @@ struct Pen {
   void dot(float x, float y, float w, float h, uint8_t tone = kBlack) const {
     s.fillEllipse(ox + x, oy + y, w, h, tone);
   }
-  void path(std::initializer_list<float> pts) const {
+  void path(std::initializer_list<float> pts, float t = kT, uint8_t tone = kBlack) const {
     float xy[16];
     int n = 0;
     for (auto it = pts.begin(); it != pts.end() && n < 16; ++it, ++n) xy[n] = *it + ((n & 1) ? oy : ox);
-    s.polyline(xy, n / 2, kT, kBlack);
+    s.polyline(xy, n / 2, t, tone);
   }
+  // A solid mark drawn over a stippled part: first a white edge a pixel
+  // wide all round it, so the mark keeps its outline against the dots.
+  void haloPath(std::initializer_list<float> pts) const {
+    path(pts, kT + 2 * kHalo, kWhite);
+    path(pts);
+  }
+  void haloDot(float x, float y, float w, float h) const {
+    dot(x - kHalo, y - kHalo, w + 2 * kHalo, h + 2 * kHalo, kWhite);
+    dot(x, y, w, h);
+  }
+  void haloBox(float x, float y, float w, float h, float r) const {
+    frr(x - kHalo, y - kHalo, w + 2 * kHalo, h + 2 * kHalo, r + kHalo, kWhite);
+    frr(x, y, w, h, r);
+  }
+  // The stipple, whole pixels, the screen's phase (Surface::checker()).
+  void grayBox(float x, float y, float w, float h, float r) const {
+    uint8_t a, b;
+    stippleTones(s, a, b);
+    s.checkerRoundRect(ox + x, oy + y, w, h, r, a, b);
+  }
+  void grayOval(float x, float y, float w, float h) const {
+    uint8_t a, b;
+    stippleTones(s, a, b);
+    s.checkerEllipse(ox + x, oy + y, w, h, a, b);
+  }
+  void grayShape(std::initializer_list<float> pts) const {
+    float xy[32];
+    int n = 0;
+    for (auto it = pts.begin(); it != pts.end() && n < 32; ++it, ++n) xy[n] = *it + ((n & 1) ? oy : ox);
+    grayShape(xy, n / 2);
+  }
+  void grayShape(const float* xy, int n) const {  // xy already in the surface's coordinates
+    uint8_t a, b;
+    stippleTones(s, a, b);
+    s.checkerPolygon(xy, n, a, b);
+  }
+  // A stroked shape's inside, flush with its stroke: where an outline's
+  // stipple goes. For a box drawn with rr().
+  void grayInside(float x, float y, float w, float h, float r) const {
+    constexpr float in = kFlush;
+    grayBox(x + in, y + in, w - 2 * in, h - 2 * in, std::max(0.0f, r - in));
+  }
+  // A 4 px stroke of stipple, as path() draws a solid one: the line from
+  // (x0, y0) to (x1, y1), straight across or down, its ends square.
+  void grayBar(float x0, float y0, float x1, float y1) const {
+    const float h = kT / 2;
+    grayBox(std::min(x0, x1) - h, std::min(y0, y1) - h, std::fabs(x1 - x0) + kT, std::fabs(y1 - y0) + kT, 0);
+  }
+
+  static constexpr float kHalo = 1;
+  // How far a gray area starts inside a stroke's outer edge (a box's,
+  // kFlush) or its middle line (a path's, kFlushPath): half a pixel short
+  // of the stroke's inner edge, so the stroke, drawn after, covers the
+  // gray's edge and no white is left between them (owner's choice, round
+  // 2, "Flush": "clock #2 is a solid winner"). Round 1 left a pixel of
+  // white there (kT + kHalo).
+  static constexpr float kFlush = kT - 0.5f;
+  static constexpr float kFlushPath = kT / 2 - 0.5f;
 };
 
+// The polygon through `in`'s n points with every edge moved `d` px toward
+// its inside, the corners where the moved edges meet: the inside of a
+// shape outlined by a path() round those points, less the stroke's half
+// (flush, Pen::kFlushPath). Offsets by (ox, oy) as it goes. n at most 16.
+int insetPolygon(const float* in, int n, float d, float ox, float oy, float* out) {
+  float area = 0;
+  for (int i = 0; i < n; ++i) {
+    const int j = (i + 1) % n;
+    area += in[2 * i] * in[2 * j + 1] - in[2 * j] * in[2 * i + 1];
+  }
+  const float side = area > 0 ? 1.0f : -1.0f;  // which hand the inside is on
+  struct Line {
+    float px, py, dx, dy;
+  };
+  Line lines[16];
+  for (int i = 0; i < n; ++i) {
+    const int j = (i + 1) % n;
+    float dx = in[2 * j] - in[2 * i], dy = in[2 * j + 1] - in[2 * i + 1];
+    const float len = std::sqrt(dx * dx + dy * dy);
+    dx /= len;
+    dy /= len;
+    // The inward normal: left of the way round for a clockwise (on screen,
+    // y down, area > 0) outline.
+    const float nx = -dy * side, ny = dx * side;
+    lines[i] = {in[2 * i] + nx * d, in[2 * i + 1] + ny * d, dx, dy};
+  }
+  for (int i = 0; i < n; ++i) {
+    const Line& a = lines[(i + n - 1) % n];
+    const Line& b = lines[i];
+    const float den = a.dx * b.dy - a.dy * b.dx;
+    float x = b.px, y = b.py;
+    if (std::fabs(den) > 1e-4f) {
+      const float t = ((b.px - a.px) * b.dy - (b.py - a.py) * b.dx) / den;
+      x = a.px + a.dx * t;
+      y = a.py + a.dy * t;
+    }
+    out[2 * i] = x + ox;
+    out[2 * i + 1] = y + oy;
+  }
+  return n;
+}
+
+IconStyle gIconStyle = static_cast<IconStyle>(X4_UI_STIPPLE_ICONS);
+
 }  // namespace
+
+bool gStippleSampler = X4_UI_STIPPLE_SAMPLER != 0;
+bool stippleSampler() { return gStippleSampler; }
+void setStippleSampler(bool on) { gStippleSampler = on; }
+
+void setIconStyle(IconStyle style) { gIconStyle = style; }
+IconStyle iconStyle() { return gIconStyle; }
+
+void stippleTones(const Surface& s, uint8_t& a, uint8_t& b) {
+  if (s.gray()) {
+    a = b = kLight;
+  } else {
+    a = kBlack;
+    b = kWhite;
+  }
+}
 
 const char* appName(AppId id) {
   switch (id) {
@@ -93,8 +215,293 @@ const char* appKey(AppId id) {
   return "";
 }
 
+namespace {
+
+// The stippled icons, a design round (docs/launcher.md#stippled-icons).
+// Each draws its gray part first, then its strokes over it. The gray runs
+// flush to an outline (Pen::kFlush), and a solid mark that sits on the
+// gray gets a white edge a pixel wide (Pen::halo...). `b` is the second proposal.
+void drawStippledIcon(const Pen& p, AppId id, bool b) {
+  switch (id) {
+    case AppId::Calc:
+      p.rr(34.31f, 18.13f, 45.38f, 57.75f, 6.19f);
+      if (!b) {
+        // A: the display gray, the keys solid.
+        p.grayBox(41.53f, 25.34f, 30.94f, 12.38f, 2.06f);
+        for (float y : {44.94f, 57.31f})
+          for (float x : {41.53f, 52.88f, 64.22f}) p.frr(x, y, 8.25f, 8.25f, 1.03f);
+      } else {
+        // B: the case's face gray, the display and keys solid on it.
+        p.grayInside(34.31f, 18.13f, 45.38f, 57.75f, 6.19f);
+        p.haloBox(41.53f, 25.34f, 30.94f, 12.38f, 2.06f);
+        for (float y : {44.94f, 57.31f})
+          for (float x : {41.53f, 52.88f, 64.22f}) p.haloBox(x, y, 8.25f, 8.25f, 1.03f);
+      }
+      return;
+    case AppId::Clock: {
+      constexpr float kX = 30.19f, kY = 20.19f, kD = 53.63f, kIn = Pen::kFlush;
+      if (!b) {
+        // A: the face gray, the hands solid on it.
+        p.grayOval(kX + kIn, kY + kIn, kD - 2 * kIn, kD - 2 * kIn);
+      } else {
+        // B: the face white, the time from twelve round to the long hand
+        // gray, a wedge.
+        constexpr float kPi = 3.14159265f;
+        const float cx = p.ox + 57, cy = p.oy + 47, r = kD / 2 - kIn;
+        const float a0 = -kPi / 2, a1 = std::atan2(54.22f - 47, 68.34f - 57);
+        float xy[32];
+        xy[0] = cx;
+        xy[1] = cy;
+        constexpr int kSteps = 14;
+        for (int i = 0; i <= kSteps; ++i) {
+          const float a = a0 + (a1 - a0) * i / kSteps;
+          xy[2 + 2 * i] = cx + r * std::cos(a);
+          xy[3 + 2 * i] = cy + r * std::sin(a);
+        }
+        p.grayShape(xy, kSteps + 2);
+      }
+      p.ring(kX, kY, kD, kD);
+      p.haloPath({57, 30.5f, 57, 47, 68.34f, 54.22f});
+      return;
+    }
+    case AppId::Memos:
+      p.rr(34.31f, 18.13f, 45.38f, 57.75f, 4.13f);
+      if (!b) {
+        // A: the page gray, its lines solid.
+        p.grayInside(34.31f, 18.13f, 45.38f, 57.75f, 4.13f);
+        p.haloPath({43.59f, 34.63f, 70.4f, 34.63f});
+        p.haloPath({43.59f, 47, 70.4f, 47});
+        p.haloPath({43.59f, 59.38f, 61.12f, 59.38f});
+      } else {
+        // B: the page white, its lines gray, as pencil.
+        p.grayBar(43.59f, 34.63f, 70.4f, 34.63f);
+        p.grayBar(43.59f, 47, 70.4f, 47);
+        p.grayBar(43.59f, 59.38f, 61.12f, 59.38f);
+      }
+      return;
+    case AppId::Prefs: {
+      // The sliders' knobs, centers (x, y), 14.44 px across.
+      constexpr float kX[] = {40.5f, 57.0f, 73.5f}, kY[] = {55.25f, 32.56f, 61.44f}, kR = 7.22f;
+      for (int i = 0; i < 3; ++i) {
+        if (!b) {
+          // A: the tracks gray, the knobs solid.
+          p.grayBar(kX[i], 22.25f, kX[i], 71.75f);
+        } else {
+          // B: each track solid below its knob, gray above: a level.
+          p.grayBar(kX[i], 22.25f, kX[i], kY[i]);
+          p.path({kX[i], kY[i], kX[i], 71.75f});
+        }
+        p.haloDot(kX[i] - kR, kY[i] - kR, 2 * kR, 2 * kR);
+      }
+      return;
+    }
+    case AppId::Tasks:
+      // One proposal: the box gray, the tick solid on it.
+      p.grayInside(32.25f, 22.25f, 49.5f, 49.5f, 8.25f);
+      p.rr(32.25f, 22.25f, 49.5f, 49.5f, 8.25f);
+      p.haloPath({42.56f, 47, 52.87f, 58.35f, 72.47f, 35.66f});
+      return;
+    case AppId::Timer: {
+      // The sand: A in the upper bulb, still to run; B in the lower, run
+      // out. Each bulb is a triangle with its point at the waist.
+      const float upper[] = {38.44f, 20.19f, 75.57f, 20.19f, 57.0f, 47.0f};
+      const float lower[] = {57.0f, 47.0f, 75.57f, 73.82f, 38.44f, 73.82f};
+      float xy[6];
+      insetPolygon(b ? lower : upper, 3, Pen::kFlushPath, p.ox, p.oy, xy);
+      p.grayShape(xy, 3);
+      p.path({38.44f, 20.19f, 75.57f, 20.19f, 38.44f, 73.82f, 75.57f, 73.82f, 38.44f, 20.19f});
+      return;
+    }
+    case AppId::Reader: {
+      // A: the pages gray, the lines solid on them; B: the pages white,
+      // the lines gray.
+      if (!b) {
+        const float left[] = {57, 29, 47.5f, 24, 31, 24, 31, 67, 47.5f, 67, 57, 72};
+        const float right[] = {57, 29, 57, 72, 66.5f, 67, 83, 67, 83, 24, 66.5f, 24};
+        float xy[12];
+        insetPolygon(left, 6, Pen::kFlushPath, p.ox, p.oy, xy);
+        p.grayShape(xy, 6);
+        insetPolygon(right, 6, Pen::kFlushPath, p.ox, p.oy, xy);
+        p.grayShape(xy, 6);
+      }
+      p.path({57, 29, 47.5f, 24, 31, 24, 31, 67, 47.5f, 67, 57, 72, 57, 29});
+      p.path({57, 29, 66.5f, 24, 83, 24, 83, 67, 66.5f, 67, 57, 72});
+      for (float y : {37.0f, 48.0f})
+        for (float x : {37.5f, 63.5f}) {
+          if (!b) {
+            p.haloPath({x, y, x + 13, y});
+          } else {
+            p.grayBar(x, y, x + 13, y);
+          }
+        }
+      return;
+    }
+    case AppId::Datebook:
+      if (!b) {
+        // A: the band under the rings gray.
+        p.grayBox(32.25f + Pen::kFlush, 25.25f + Pen::kFlush, 49.5f - 2 * Pen::kFlush,
+                  37.5f - Pen::kFlushPath - (25.25f + Pen::kFlush), 0);
+      } else {
+        // B: the page under the band gray, the marked day solid on it.
+        p.grayInside(32.25f, 25.25f, 49.5f, 46.5f, 6.19f);
+        p.frr(32.25f + kT, 25.25f + kT, 49.5f - 2 * kT, 37.5f + Pen::kFlushPath - 25.25f - kT, 0, kWhite);
+      }
+      p.rr(32.25f, 25.25f, 49.5f, 46.5f, 6.19f);
+      p.path({32.25f, 37.5f, 81.75f, 37.5f});
+      for (float x : {45.0f, 69.0f}) {
+        if (!b) {
+          p.haloPath({x, 19, x, 31});
+        } else {
+          p.path({x, 19, x, 31});
+        }
+      }
+      if (!b) {
+        p.frr(60.5f, 50, 11, 11, 1.03f);
+      } else {
+        p.haloBox(60.5f, 50, 11, 11, 1.03f);
+      }
+      return;
+    case AppId::Fonts:
+    case AppId::Sync:
+      return;  // solid in every style: drawn by drawAppIcon
+  }
+}
+
+// A whole-pixel ellipse of stipple at the given density, in the screen's
+// phase: 50% is checkerEllipse(); 25% is black where x and y on the screen
+// are both even, 75% white only there.
+void stippleOval(Surface& s, float x, float y, float w, float h, int density, bool flip) {
+  if (density == 50 || s.gray()) {
+    uint8_t a, b;
+    stippleTones(s, a, b);
+    if (flip) std::swap(a, b);
+    s.checkerEllipse(x, y, w, h, a, b);
+    return;
+  }
+  const float cx = x + w / 2, cy = y + h / 2, rx = w / 2, ry = h / 2;
+  for (int py = static_cast<int>(std::floor(y)); py < static_cast<int>(std::ceil(y + h)); ++py)
+    for (int px = static_cast<int>(std::floor(x)); px < static_cast<int>(std::ceil(x + w)); ++px) {
+      const float u = (px + 0.5f - cx) / rx, v = (py + 0.5f - cy) / ry;
+      if (u * u + v * v > 1) continue;
+      const int sx = px + s.shiftX(), sy = py + s.shiftY();
+      const bool corner = ((sx & 1) == 0) && ((sy & 1) == 0);
+      const bool black = density < 50 ? corner : !corner;
+      s.fill({px, py, 1, 1}, black ? kBlack : kWhite);
+    }
+}
+
+bool hasStipple(AppId id) { return id != AppId::Fonts && id != AppId::Sync; }
+
+// A gray stroke `w` wide along the path through n points (xy pairs, the
+// icon's coordinates), its ends and joins round: a quad a segment and a
+// disc at each point, all in the one checkerboard.
+void grayStroke(const Pen& p, std::initializer_list<float> pts, float w) {
+  float xy[16];
+  int n = 0;
+  for (auto it = pts.begin(); it != pts.end() && n < 16; ++it, ++n) xy[n] = *it;
+  n /= 2;
+  const float h = w / 2;
+  for (int i = 0; i < n; ++i) p.grayOval(xy[2 * i] - h, xy[2 * i + 1] - h, w, w);
+  for (int i = 0; i + 1 < n; ++i) {
+    const float ax = xy[2 * i], ay = xy[2 * i + 1], bx = xy[2 * i + 2], by = xy[2 * i + 3];
+    const float len = std::sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+    const float nx = -(by - ay) / len * h, ny = (bx - ax) / len * h;
+    p.grayShape({ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny});
+  }
+}
+
+// Memos' lines, by `mix` (docs/launcher.md#the-picks): 0 the page white,
+// the first line solid as a heading and the two under it gray; 1 the page
+// gray, the first line solid and the others gray, each with a white edge;
+// 2 the page white, the lines solid, gray, solid.
+void drawMemosMix(const Pen& p, int mix) {
+  constexpr float kL = 43.59f, kR = 70.4f, kShort = 61.12f, kY[] = {34.63f, 47, 59.38f};
+  const float right[] = {kR, kR, kShort};
+  bool gray[3] = {false, true, true};
+  if (mix == 2) gray[2] = false;
+  p.rr(34.31f, 18.13f, 45.38f, 57.75f, 4.13f);
+  if (mix == 1) p.grayInside(34.31f, 18.13f, 45.38f, 57.75f, 4.13f);
+  for (int i = 0; i < 3; ++i) {
+    if (gray[i]) {
+      if (mix == 1) p.frr(kL - 2 - Pen::kHalo, kY[i] - 2 - Pen::kHalo, right[i] - kL + 4 + 2 * Pen::kHalo,
+                          4 + 2 * Pen::kHalo, 0, kWhite);
+      p.grayBar(kL, kY[i], right[i], kY[i]);
+    } else if (mix == 1) {
+      p.haloPath({kL, kY[i], right[i], kY[i]});
+    } else {
+      p.path({kL, kY[i], right[i], kY[i]});
+    }
+  }
+}
+
+// The icons as chosen (owner, 2026-12-08, design round 3's row): A for
+// Calc, Clock, Datebook and Timer; Memos' lines mixed; Prefs B with flat
+// ends; Reader B with its lines bent toward the spine; Tasks a gray tick
+// in a white box. Fonts and Sync stay solid.
+void drawPickedIcon(const Pen& p, AppId id) {
+  switch (id) {
+    case AppId::Memos:
+      drawMemosMix(p, 0);
+      return;
+    case AppId::Prefs: {
+      // B: each track gray above its knob and solid below, a level; the
+      // tracks end square, "stubby instead of pointy" (owner).
+      constexpr float kX[] = {40.5f, 57.0f, 73.5f}, kY[] = {55.25f, 32.56f, 61.44f}, kR = 7.22f;
+      for (int i = 0; i < 3; ++i) {
+        p.grayBar(kX[i], 22.25f, kX[i], kY[i]);
+        p.frr(kX[i] - kT / 2, kY[i], kT, 71.75f + kT / 2 - kY[i], 0);
+        p.haloDot(kX[i] - kR, kY[i] - kR, 2 * kR, 2 * kR);
+      }
+      return;
+    }
+    case AppId::Reader: {
+      // B: the pages white, the lines gray, their ends by the spine bent
+      // down along the pages' top edge as it curves toward the spine
+      // (owner: "bend the very edges of the lines to match the 'curve'").
+      constexpr float kSlope = 5.0f / 9.5f;  // the top edge's, from 47.5 to the spine
+      for (float y : {37.0f, 48.0f})
+        for (const int side : {-1, 1}) {
+          // Drawn for the left page; the right is its mirror about x 57.
+          const float bend = 52.5f - 47.5f;
+          const float pts[] = {35.5f, y - 2, 47.5f, y - 2, 52.5f, y - 2 + bend * kSlope,
+                               52.5f, y + 2 + bend * kSlope, 47.5f, y + 2, 35.5f, y + 2};
+          float xy[12];
+          for (int k = 0; k < 6; ++k) {
+            const float x = side < 0 ? pts[2 * k] : 114 - pts[2 * k];
+            xy[2 * k] = p.ox + x;
+            xy[2 * k + 1] = p.oy + pts[2 * k + 1];
+          }
+          p.grayShape(xy, 6);
+        }
+      p.path({57, 29, 47.5f, 24, 31, 24, 31, 67, 47.5f, 67, 57, 72, 57, 29});
+      p.path({57, 29, 66.5f, 24, 83, 24, 83, 67, 66.5f, 67, 57, 72});
+      return;
+    }
+    case AppId::Tasks:
+      // The box white and the tick gray, drawn 7 px wide so the stipple
+      // reads as a mark (owner: "white bg, dark gray check").
+      p.rr(32.25f, 22.25f, 49.5f, 49.5f, 8.25f);
+      grayStroke(p, {42.56f, 47, 52.87f, 58.35f, 72.47f, 35.66f}, 7);
+      return;
+    default:
+      drawStippledIcon(p, id, false);
+      return;
+  }
+}
+
+
+}  // namespace
+
 void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
   const Pen p{s, static_cast<float>(cellX), static_cast<float>(cellY)};
+  if (gIconStyle == IconStyle::Picks && hasStipple(id)) {
+    drawPickedIcon(p, id);
+    return;
+  }
+  if (gIconStyle != IconStyle::Solid && hasStipple(id)) {
+    drawStippledIcon(p, id, gIconStyle == IconStyle::StippleB);
+    return;
+  }
   switch (id) {
     case AppId::Calc:
       p.rr(34.31f, 18.13f, 45.38f, 57.75f, 6.19f);
@@ -155,6 +562,25 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       p.path({69, 19, 69, 31});
       p.frr(60.5f, 50, 11, 11, 1.03f);
       break;
+  }
+}
+
+void drawMemosMix(Surface& s, int mix, int cellX, int cellY) {
+  drawMemosMix(Pen{s, static_cast<float>(cellX), static_cast<float>(cellY)}, mix);
+}
+
+void drawClockVariant(Surface& s, const StippleVariant& v, int cellX, int cellY) {
+  const Pen p{s, static_cast<float>(cellX), static_cast<float>(cellY)};
+  constexpr float kX = 30.19f, kY = 20.19f, kD = 53.63f;
+  // Flush: the gray reaches into the ring's inner edge, which the ring then
+  // draws over, so no pixel of white is left between them.
+  const float in = v.gap ? kT + Pen::kHalo : Pen::kFlush;
+  stippleOval(s, p.ox + kX + in, p.oy + kY + in, kD - 2 * in, kD - 2 * in, v.density, v.flipPhase);
+  p.ring(kX, kY, kD, kD);
+  if (v.halo) {
+    p.haloPath({57, 30.5f, 57, 47, 68.34f, 54.22f});
+  } else {
+    p.path({57, 30.5f, 57, 47, 68.34f, 54.22f});
   }
 }
 

@@ -84,9 +84,10 @@ using LogFn = void (*)(const char* line);
 int labelTracking(LabelSpacing spacing);
 // A launcher cell: the app's icon and its label (appName(), or `label`) in
 // `font` with `tracking`, wrapped at a space when wider than the cell. The
-// cell's top-left corner is (cellX, cellY).
+// cell's top-left corner is (cellX, cellY). `icon` false draws the label
+// alone, under an icon the caller drew.
 void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const Font& font, int tracking, int cellW = 114,
-                      const char* label = nullptr);
+                      const char* label = nullptr, bool icon = true);
 
 // An app on the launcher: the app it opens, its label, its key in the
 // launcher's categories (store/categories.h, "app-calc"). The launcher's

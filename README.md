@@ -343,6 +343,22 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   last build, not before.
 - A popup opens with the chosen item over its row; its items are
   `popupItemH()` apart (60 px at Classic's line, 44 at Compact's).
+- The launcher's icons draw in `IconStyle` (`src/ui/icons.h`), Picks
+  (the shipped stippled icons) unless built with `-DX4_UI_STIPPLE_ICONS=0|1|2`
+  (the old solid icons, round 1's A or B) from the stippled design rounds
+  ([docs/launcher.md](docs/launcher.md#stippled-icons)); a host test sets it
+  with `setIconStyle()` and puts it back after. The stipple is
+  `Surface::checker*()`, phased by screen position. Enlarged renders of a
+  small part are `Sheet::blitZoom()` in `test_ui.cpp` (nearest neighbour,
+  cut to the panel's tones), so a checkerboard does not blur on a Mac's
+  screen; `test_icon_stipple` writes the icons only in Classic's pass.
+  `-DX4_UI_STIPPLE_SAMPLER=1` fills the launcher with Clock's fill
+  variants (`stippleSampler()`, which a test may set); a build with a
+  flag in `PLATFORMIO_BUILD_FLAGS` can go to its own
+  `PLATFORMIO_BUILD_DIR` to check it compiles, but `package.sh` then
+  calls the default build stale, so a build to flash runs `build.sh`
+  with the flag and no other build dir. `nm -C` on the ELF shows
+  `ui::gStippleSampler` as `D` (data, set) when the flag took.
 - The launcher's icons are in A to Z order on All, four across upright
   and six turned, and tests and scenarios tap them by place
   (`kCell(col), kRow(row)` in `test/host/test_ui.cpp`, `TAP:x,y` in

@@ -7891,6 +7891,7 @@ void test_scroll_bar_style() {
 #include "test_ui_reader.h"
 #include "test_ui_datebook.h"
 #include "test_ui_navigator.h"
+#include "test_ui_icon_stipple.h"
 
 int main(int argc, char** argv) {
   // [--family NAME] [out-dir]: the system font the tests run in, Classic
@@ -8032,6 +8033,10 @@ int main(int argc, char** argv) {
   test_nav_layout_never_blocks();
   test_nav_launcher();
   test_nav_turned();
+  test_stipple_phase();
+  test_icon_stipple();
+  test_clock_fill_variants();
+  test_icon_picks();
   test_nav_lists();
   test_timer_model();
   test_timer_screen();

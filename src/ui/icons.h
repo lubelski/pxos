@@ -37,8 +37,55 @@ const char* appTitle(AppId id);  // the whole name, "Preferences"
 const char* appKey(AppId id);
 
 // Draws an app's icon in black, in the launcher cell whose top-left corner is
-// (cellX, cellY).
+// (cellX, cellY), in the style iconStyle() gives.
 void drawAppIcon(Surface& s, AppId id, int cellX, int cellY);
+// The icons have a part gray, as a 1 px stipple, the checkerboard
+// Surface::checker() draws (Mono black and white; Gray4 the light gray, as
+// the dividers): Picks, the owner's choices from the design rounds
+// (docs/launcher.md#stippled-icons). The other styles stay for trying
+// again: Solid is the icons as they were before, StippleA and StippleB the
+// round's two proposals (an icon with one proposal draws it for both).
+// Fonts and Sync are solid in every style. Picks unless the build says
+// otherwise (-DX4_UI_STIPPLE_ICONS=0 Solid, 1 A, 2 B); the host tests set
+// it to render the others.
+enum class IconStyle : uint8_t { Solid, StippleA, StippleB, Picks };
+// Memos' line mixes (0 to 2, kMemosMixCount): 0 is the one Picks draws.
+constexpr int kMemosMixCount = 3;
+void drawMemosMix(Surface& s, int mix, int cellX, int cellY);
+void setIconStyle(IconStyle style);
+IconStyle iconStyle();
+// Round 2 of the trial: how the stipple meets the outline, with Clock as
+// the test case. Each variant is Clock's face filled one way
+// (docs/launcher.md#round-2-how-the-fill-meets-the-outline).
+struct StippleVariant {
+  const char* label;  // the launcher label the sampler gives it, "2 Flush"
+  bool gap;           // a pixel of white between the face's gray and the ring
+  bool flipPhase;     // the checkerboard's other phase: black where x + y is odd
+  bool halo;          // a pixel of white round the hands
+  int density;        // how much of the gray is black: 25, 50 or 75 (%)
+};
+constexpr StippleVariant kClockVariants[] = {
+    {"1 Ref", true, false, true, 50},       {"2 Flush", false, false, true, 50},
+    {"3 Flush odd", false, true, true, 50}, {"4 No halo", true, false, false, 50},
+    {"5 Bare", false, false, false, 50},    {"6 Light", true, false, true, 25},
+    {"7 Dark", true, false, true, 75},      {"8 Bare light", false, false, false, 25},
+};
+constexpr int kClockVariantCount = sizeof(kClockVariants) / sizeof(kClockVariants[0]);
+// Clock with its face gray as `v` says, in the launcher cell at (cellX, cellY).
+void drawClockVariant(Surface& s, const StippleVariant& v, int cellX, int cellY);
+// The sampler build (-DX4_UI_STIPPLE_SAMPLER=1): the launcher's cells show
+// the Clock variants, in order, each labelled, then Clock as it is
+// ("9 Solid"), in place of the apps. For judging the fill on the panel;
+// a tap on a cell still opens the app that would be there.
+#ifndef X4_UI_STIPPLE_SAMPLER
+#define X4_UI_STIPPLE_SAMPLER 0
+#endif
+bool stippleSampler();  // the build's choice unless a test sets it
+void setStippleSampler(bool on);
+
+// The tones an icon's gray part is drawn in: black and white checkered in
+// Mono, the light gray in Gray4.
+void stippleTones(const Surface& s, uint8_t& a, uint8_t& b);
 // Sync's mark: two arrows chasing each other round a circle of radius `r`
 // centred on (cx, cy), in strokes `t` wide, as HotSync's was.
 void drawSyncArrows(Surface& s, float cx, float cy, float r, float t, uint8_t tone);
