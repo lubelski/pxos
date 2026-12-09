@@ -448,7 +448,7 @@ count unreadable/ui-storage-unreadable.log '^ui: storage formatted' 0
 count unreadable/ui-storage-unreadable.log '^ui: memo saved' 0
 # Restart: the dialog's close is shown, then the device restarts.
 count mono/ui-restart.log '^ui: restart$' 1
-count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=8 async_refreshes=9$' 1
+count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=10 async_refreshes=11$' 1
 count persist/ui-restart.err ' restart ' 1
 
 # --- The power button, sleep and wake (docs/power.md) ------------------------

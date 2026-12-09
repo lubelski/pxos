@@ -145,7 +145,7 @@ void drawPrefsIndex(Surface& s, const PrefsCatalog& c, const PrefsIndexLayout& l
     for (int k = 0; k < line.count; ++k) {
       const PrefsEntry& e = c.entries[l.order[static_cast<size_t>(line.first + k)]];
       const std::string name = fitted(nameFont(), e.name, l.pitch - kNameGap);
-      s.text(nameFont(), l.nameLeft + k * l.pitch, top + l.type.px(kNameTextTop) + l.type.tapPad(kIndexNamesH), name.c_str(),
+      s.text(nameFont(), l.nameLeft + k * l.pitch, top + l.type.px(kNameTextTop) + l.namesPad(), name.c_str(),
              kBlack);
     }
   }

@@ -9,10 +9,10 @@
 # The index: General opens.
 200:TAP:300,111
 0:WAIT:^ui: prefs panel=general from=index
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=4 
+0:WAIT:^ui: shown screen=prefs:general page=1/2 overlay=none refresh=fast n=4 
 0:SHOT:prefs-general.png
 # Set Time opens with the minutes selected.
-200:TAP:330,112
+200:TAP:230,137
 0:WAIT:^ui: dialog open name=set_time
 0:WAIT:^ui: shown .*overlay=set_time refresh=fast n=5 
 0:SHOT:set-time.png
@@ -26,14 +26,14 @@
 0:SHOT:set-time-edited.png
 200:TAP:110,660
 0:WAIT:^ui: set_time 10:41 pm
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=9 
+0:WAIT:^ui: shown screen=prefs:general page=1/2 overlay=none refresh=fast n=9 
 0:WAIT:^ui: settings saved bytes=50 ok=1
 # Auto-sleep: the popup opens with 2 minutes over the row, pick 5 minutes.
-700:TAP:320,272
+700:TAP:230,351
 0:WAIT:^ui: popup open kind=auto_sleep
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=10 
 0:SHOT:auto-sleep-popup.png
-200:TAP:320,347
+200:TAP:115,410
 0:WAIT:^ui: popup choose="5 minutes"
 0:WAIT:^ui: shown .*overlay=none refresh=fast n=11 
 0:WAIT:^ui: settings saved bytes=50 ok=1
@@ -42,7 +42,7 @@
 700:TAP:81,676
 0:WAIT:^ui: prefs done panel=general
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=12 
-200:TAP:80,291
+200:TAP:80,319
 0:WAIT:^ui: prefs panel=buttons from=index
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=13 
 0:SHOT:prefs-buttons.png

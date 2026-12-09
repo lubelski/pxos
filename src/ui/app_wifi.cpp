@@ -19,16 +19,15 @@ namespace ui {
 
 namespace {
 
-constexpr int kWifiOnTop = 96;
-constexpr int kWifiNetworkTop = 166;
-constexpr int kWifiStatusTop = 226, kWifiStatusLineH = 32;
-constexpr int kWifiButtonsTop = 308;
-constexpr int kWifiRuleY = 380;
-constexpr int kWifiListTop = 392, kWifiRowH = 56;
-constexpr int kWifiButtonX[3] = {16, 152, 308}, kWifiButtonW[3] = {120, 140, 140};
+// On the form's rows (App::formTop()), as the other panels: Wi-Fi's
+// picker, the network, then two status lines 32 px apart (Classic's) from
+// the third row, the buttons a status line under the fourth row's place,
+// a rule 14 px under them and the list 12 px under the rule.
+constexpr int kWifiStatusLineH = 32;
+constexpr int kWifiRowH = 56;
+constexpr int kWifiButtonW[3] = {120, 140, 140};
 constexpr const char* kWifiButtons[3] = {"Scan", "Other…", "Forget"};
 constexpr size_t kMaxNetworkName = 32, kMaxPassword = 64;
-constexpr int kLabelRightWifi = 228;  // as the other panels' labels
 
 // The dialog: a title, a line naming the network, the field, two buttons.
 constexpr int kWifiDialogW = 464, kWifiDialogH = 288;  // its foot: App::dialogFoot()
@@ -57,13 +56,22 @@ void drawLock(Surface& s, int x, int y) {
 
 // --- The panel ---------------------------------------------------------------------------
 
-Rect App::wifiButton(int i) const { return {kWifiButtonX[i], kWifiButtonsTop, kWifiButtonW[i], 56}; }
+Rect App::wifiButton(int i) const {
+  const LineLayout l = layout();
+  return chrome::rowButton(l, l.px(16), formBox(formTop(3)).y + l.px(kWifiStatusLineH), l.tapH(56), kWifiButtonW,
+                           kWifiButtons, i);
+}
 
-Rect App::wifiRow(int i) const { return {0, kWifiListTop + i * kWifiRowH, kScreenW, kWifiRowH}; }
+int App::wifiRuleY() const { return wifiButton(0).bottom() + layout().px(14); }
+
+Rect App::wifiRow(int i) const {
+  const int h = layout().tapH(kWifiRowH);
+  return {0, wifiRuleY() + 2 + layout().px(10) + i * h, formW(), h};
+}
 
 int App::wifiPanelBottom() const {
   const int rows = wifiOn() ? static_cast<int>(wifi_->state().networks.size()) : 0;
-  return kWifiListTop + rows * kWifiRowH + 8;
+  return wifiRow(rows).y + layout().px(8);
 }
 
 // The status lines: what the radio is doing, or how its last work went.
@@ -95,41 +103,44 @@ std::string App::wifiStatus(int line) const {
     }
   }
   std::string a, b;
-  wrapTwo(fonts::kStandard, text, kScreenW - 32, a, b);
+  wrapTwo(fonts::kStandard, text, formW() - 2 * layout().px(16), a, b);
   return line == 0 ? a : b;
 }
 
 void App::drawWifi(Surface& s) const {
-  chrome::pickerRow(s, kLabelRightWifi, kWifiOnTop, "Wi-Fi:", wifiOn() ? "On" : "Off");
+  const LineLayout lay = layout();
+  formRowLabel(s, formTop(0), "Wi-Fi:");
+  chrome::formPickerRow(s, formTop(0), formBox(formTop(0)), wifiOn() ? "On" : "Off", lay);
   const std::string net = wifi_ && !wifi_->network().empty() ? wifi_->network() : "None";
-  chrome::valueRow(s, kLabelRightWifi, kWifiNetworkTop, "Network:",
-                   fitted(fonts::kStandard, net, kScreenW - kLabelRightWifi - 32).c_str());
+  formRowLabel(s, formTop(1), "Network:");
+  s.text(fonts::kStandard, formValueX(), formTop(1),
+         fitted(fonts::kStandard, net, formW() - formValueX() - lay.px(16)).c_str(), kBlack);
   // Two lines, kept whatever the status says, so nothing below moves.
   for (int l = 0; l < 2; ++l)
-    s.text(fonts::kStandard, 16, kWifiStatusTop + l * kWifiStatusLineH, wifiStatus(l).c_str(), kBlack);
+    s.text(fonts::kStandard, lay.px(16), formTop(2) + l * lay.px(kWifiStatusLineH), wifiStatus(l).c_str(), kBlack);
   const bool remembered = wifi_ && !wifi_->network().empty();
   for (int i = 0; i < 3; ++i) {
     if (i == 2 && !remembered) continue;  // Forget, the last, only with a network to forget
-    chrome::commandButton(s, wifiButton(i), kWifiButtons[i], false);
+    chrome::commandButton(s, wifiButton(i), kWifiButtons[i], false, lay);
   }
-  s.fill({16, kWifiRuleY, kScreenW - 32, 2}, kBlack);
+  s.fill({lay.px(16), wifiRuleY(), formW() - 2 * lay.px(16), 2}, kBlack);
   if (!wifiOn()) return;
   const std::vector<WifiNetwork>& nets = wifi_->state().networks;
   for (size_t i = 0; i < nets.size(); ++i) {
     const Rect r = wifiRow(static_cast<int>(i));
     const WifiNetwork& n = nets[i];
-    drawBars(s, 24, r.y + 14, signalBars(n.rssi));
+    drawBars(s, 24, r.y + (r.h - 28) / 2, signalBars(n.rssi));
     // The network remembered stands out, as a category chosen does.
     const Font& f = remembered && n.name == wifi_->network() ? fonts::kBold : fonts::kStandard;
-    s.text(f, 72, r.y + (kWifiRowH - f.lineHeight) / 2, fitted(f, n.name, kScreenW - 72 - 72).c_str(), kBlack);
-    if (n.secured) drawLock(s, kScreenW - 48, r.y + 15);
-    if (i + 1 < nets.size()) s.fill({72, r.bottom() - 1, kScreenW - 88, 1}, kBlack);
+    s.text(f, 72, r.y + (r.h - f.lineHeight) / 2, fitted(f, n.name, formW() - 72 - 72).c_str(), kBlack);
+    if (n.secured) drawLock(s, formW() - 48, r.y + (r.h - 26) / 2);
+    if (i + 1 < nets.size()) s.fill({72, r.bottom() - 1, formW() - 88, 1}, kBlack);
   }
 }
 
 Refresh App::tapWifi(int x, int y) {
-  if (chrome::pickerRowRect(kLabelRightWifi, kWifiOnTop, wifiOn() ? "On" : "Off").contains(x, y))
-    return openPopup(PopupKind::WifiOn, 0, Rect{kLabelRightWifi + 48 + prefsDx(), kWifiOnTop - prefsShift(), 0, 0});
+  if (formBox(formTop(0)).contains(x, y))
+    return openPopup(PopupKind::WifiOn, 0, Rect{formValueX() + prefsDx(), formTop(0) - prefsShift(), 0, 0});
   if (!wifi_) return Refresh::None;
   if (wifiButton(0).contains(x, y)) {
     log("ui: wifi tap scan");

@@ -6,16 +6,16 @@
 200:TAP:171,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index opens the Text panel.
-200:TAP:80,339
+200:TAP:80,375
 0:WAIT:^ui: prefs panel=text from=index
 0:WAIT:^ui: shown screen=prefs:text page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-text.png
 # Default font, the panel's row: Classic over the row, Thin under it.
-200:TAP:320,108
+200:TAP:230,137
 0:WAIT:^ui: popup open kind=text control=0
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=5 
 0:SHOT:text-default-font-popup.png
-200:TAP:320,168
+200:TAP:100,196
 0:WAIT:^ui: popup choose="Thin"
 0:WAIT:^ui: default font font=Thin why=preferences
 0:WAIT:^ui: shown screen=prefs:text .*overlay=none refresh=fast n=6 

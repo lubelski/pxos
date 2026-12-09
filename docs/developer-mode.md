@@ -13,10 +13,10 @@ Checked in the host tests and the simulator; not yet on the device.
 
 ## Turning it on
 
-**Preferences > General > Developer mode**, Off or On, the last row of the
-panel: "Developer mode:" on a line of its own under Battery, as the Keyboard
-panel's "Show lowercase letters:" is, since it is too long in Bold to end
-where the other labels do, and its picker under it. Off by default.
+**Preferences > General > Dev Mode**, Off or On, the last row of the
+panel, under Battery. The label is "Dev Mode:" on screen (owner,
+2026-12-08: "let's rename this to 'Dev Mode'"), which fits the label
+column; it was "Developer mode:" on a line of its own. Off by default.
 
 - **Stored** with the other settings: settings format 11 adds one byte at
   the end, 1 on and 0 off. A format 10 record (44 bytes) loads with it off.
