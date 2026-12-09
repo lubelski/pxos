@@ -26,7 +26,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:wifi-networks.png
 # Placeholder Net, the first line: it asks for its password.
-700:TAP:240,572
+700:TAP:240,421
 0:WAIT:^ui: wifi tap network=0 secured=1
 0:WAIT:^ui: dialog open name=wifi_password
 0:WAIT:^ui: shown screen=prefs:wifi .*overlay=wifi_text 
@@ -47,7 +47,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:wifi-wrong-password.png
 # Again, with the right one.
-700:TAP:240,572
+700:TAP:240,421
 0:WAIT:^ui: dialog open name=wifi_password
 300:TAP:99,556
 600:TAP:122,494
@@ -64,7 +64,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:wifi-joined.png
 # Other…: Back Office, which a scan does not list.
-700:TAP:222,490
+700:TAP:222,339
 0:WAIT:^ui: dialog open name=wifi_name
 0:WAIT:^ui: shown .*overlay=wifi_text 
 300:TAP:41,618

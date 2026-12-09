@@ -515,6 +515,7 @@ class App {
     WifiOn,  // Preferences > Wi-Fi's switch
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
     DeveloperMode,  // Preferences > General's Developer mode, Off or On
+    PrefsPanel,     // Preferences' title picker: every panel, in the index's order
   };
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display };
@@ -812,18 +813,32 @@ class App {
   // A place on a Preferences panel: Classic's `y`, laid out for the
   // default font's line (LineLayout::below()).
   int prefsY(int y) const { return layout().below(y); }
-  // The panels' stacked form (docs/layout.md, "Preferences' form"): each
-  // label over its control, one row pitch, each Classic's size scaled.
+  // The panels' form (docs/layout.md, "Preferences' form"), each size
+  // Classic's scaled. A row with a picker or a framed field is stacked: its
+  // label on its own line, the control under it, full width. A row that
+  // only shows a value is one line: its label, then the value at
+  // formValueColumn(), a prose line's pitch to the next.
   int formControlX() const;       // every label's and control's left edge
-  int formPitch() const;          // from one row to the next
-  int formTop(int row) const;     // row `row`'s text top, from the first
+  int formPitch() const;          // a stacked row, from its label to the next row
+  int formValueH() const;         // a value's row, from its line to the next row
+  // The first row's top; then the top of the row after `stacked` stacked
+  // rows and `values` value rows. A value row's text is at its top.
+  int formBlockTop(int stacked = 0, int values = 0) const;
+  // A stacked row whose label is at `blockTop`: its box's text top, which
+  // formBox() and formRowLabel() take.
+  int formBoxTop(int blockTop) const;
+  int formTop(int row) const { return formBoxTop(formBlockTop(row)); }  // the form's stacked row `row`
   int formLabelH() const;         // a label's line and the gap above its box
   void formRowLabel(Surface& s, int top, const char* label) const;
   int formHeadingH() const;       // what a group's heading and its rule add
   Rect formBox(int top) const;    // a field's or picker's box, for a row at `top`
-  int generalTop(int row) const;  // General's row `row`
-  // A plain value's text: where a field's or picker's text starts.
+  int generalTop(int row) const;  // General's row `row`: Battery's line, the others' box text
+  // A field's or picker's text: 16 px into its box.
   int formValueX() const { return formControlX() + 16; }
+  // A value row's value: one column on every panel, after the widest of
+  // the panels' value labels.
+  int formValueColumn() const;
+  void formValueRow(Surface& s, int top, const char* label, const char* value) const;
   // Storage's buttons: 0 Import, 1 Restore, 2 Restart.
   Rect storeButton(int i) const;
   int wifiRuleY() const;
@@ -1761,6 +1776,7 @@ class App {
   std::string wifiText_;      // what the dialog's field holds: never logged
   std::string wifiFor_;       // the network a password is for
   bool wifiKbOpened_ = false;
+  int wifiStatusTop() const;     // the status lines' first
   Rect wifiButton(int i) const;  // Scan, Other…, Forget
   Rect wifiRow(int i) const;     // a network's line in the list
   int wifiPanelBottom() const;

@@ -115,7 +115,7 @@ void App::setShowing(int app, uint32_t category) {
 
 bool App::titlePickerTaps() const {
   return screen_ == Screen::Launcher || screen_ == Screen::Memos || screen_ == Screen::MemoView ||
-         screen_ == Screen::Tasks;
+         screen_ == Screen::Tasks || (screen_ == Screen::Prefs && !prefsIndex_);
 }
 
 std::string App::titlePickerValue() const {
@@ -129,6 +129,9 @@ std::string App::titlePickerValue() const {
     case Screen::MemoView:
       // Inside a memo, the memo's own category (design row 3).
       return catList().nameOf(draftCategory_);
+    case Screen::Prefs:
+      // A panel's name: its picker lists every panel.
+      return prefsPanelName(prefsPanel_);
     default:
       return store::kAllName;
   }
@@ -150,6 +153,8 @@ Refresh App::tapTitlePicker() {
       return openPopup(PopupKind::ListCategory, 0, anchor);
     case Screen::MemoView:
       return openPopup(PopupKind::RecordCategory, 0, anchor);
+    case Screen::Prefs:
+      return openPopup(PopupKind::PrefsPanel, 0, anchor);
     default:
       return Refresh::None;
   }

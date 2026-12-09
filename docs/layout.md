@@ -130,28 +130,49 @@ The same rules, named in `LineLayout`:
 
 ## Preferences' form
 
-Every Preferences panel but Buttons is one stacked form (`App::formTop()`
-and the sizes beside it in `app.cpp`): each label on its own line from the
-left margin, its control under it from the same margin, each size
-Classic's scaled by the line. The owner chose stacked over a column of
-labels beside their controls, 2026-12-08: "let's try stacked forms for
-prefs. the columns just keeps being a pain."
+Every Preferences panel but Buttons is one form (`App::formTop()`,
+`formBlockTop()` and the sizes beside them in `app.cpp`), each size
+Classic's scaled by the line. A row is one of two kinds:
+
+- **A row with a control** (a picker, or a framed field that opens a
+  dialog, as Set Time's) is **stacked**: its label on its own line from
+  the left margin, its control under it, full width.
+- **A row that only shows a value** (most of Storage, Wi-Fi's network,
+  General's battery) is **one line**: its label from the margin, its value
+  on the same line in a column, the next row a prose line's pitch under it.
+
+The owner chose stacked forms over a column of labels beside their
+controls, 2026-12-08 ("let's try stacked forms for prefs. the columns just
+keeps being a pain"), then, the same day on the device, stacking as "an
+_option_. specifically for picker controls. Storage for example looks
+pretty rough right now." The rule for each kind of row is the session's
+reading of that: stacked for anything framed that a tap opens something
+from, one line for anything that is only read.
 
 | Part | Rule | Classic | Compact |
 |---|---|---|---|
 | A label | Bold, from the left margin, `px(16)` | x 16 | x 11 |
-| The first label | `px(16)` under the title row | y 72 | y 59 |
+| The first row | `px(16)` under the title row (`formBlockTop()`) | y 72 | y 59 |
 | Label to box (`formLabelH`) | the label's line and `px(4)` | 37 | 25 |
 | A control's box (`formBox`) | a field's (`fieldRect`), from the margin to `px(8)` short of the scroll bar's place | 428 x 56 | 436 x 44 |
-| A value's text (`formValueX`) | 16 px into the box: a field's, a picker's, a plain value's | x 32 | x 27 |
-| Row pitch (`formPitch`) | the label's line, `px(4)`, the box and `px(14)` | 107 | 78 |
+| A control's text (`formValueX`) | 16 px into the box | x 32 | x 27 |
+| A stacked row (`formPitch`) | the label's line, `px(4)`, the box and `px(14)` | 107 | 78 |
+| A value's row (`formValueH`) | a prose line's pitch, `pitch()` | 52 | 35 |
+| A value's text (`formValueColumn`) | after the widest of every panel's value labels and `px(16)` | x 195 | x 123 |
+| A row of buttons | the buttons' height and `px(16)` | 72 | 55 |
 | A group's heading (`formHeadingH`) | a Bold line, `px(4)`, a 2 px rule, `px(14)` | 53 | 39 |
 
 - **A picker** (`chrome::formPickerRow`) is framed with the one 1 px
   border buttons and fields share (`chrome::buttonBorder()`), a down
   chevron at its right end; its value starts where a field's text does.
-- **One pitch** for every row, a control's or a plain value's (chosen by
-  default; plain values could take a tighter one).
+- **A value's column** is one place on every panel, worked out from a
+  fixed list of the panels' value labels, so it does not move with the
+  rows a panel shows (Storage leaves out rows that do not apply). A label
+  wider than the list's pushes its value along, never under it. Values are
+  cut with an ellipsis where a control's box would end.
+- **Buttons in a panel** (Storage's, Wi-Fi's) are a row of buttons from
+  the left margin (`chrome::rowButton()`), with no label, the row's own
+  height (chosen by default).
 - **A group** (Display's Black border) is headed as the Buttons panel's
   groups are: Bold from the margin, a 2 px rule under it to the right
   margin (chosen by default; the index draws its rule beside the name).
@@ -159,17 +180,30 @@ prefs. the columns just keeps being a pain."
   as the index is (`formW()`); Done stays at the area's left margin. The
   Buttons panel keeps its 480 px layout, centered turned (`prefsDx()`)
   (chosen by default).
-- **Buttons in a panel** (Storage's, Wi-Fi's) are a row of buttons from
-  the left margin (`chrome::rowButton()`) on the form's rows.
 - **A panel taller than its window** pages by the window less 52 px
-  (Classic's), whatever its rows; Storage scrolls this way too, no longer
-  a page for the card and one for the store. General takes two pages at
-  Classic's line, Storage several.
+  (Classic's). Storage pages by its two parts, the card and the store,
+  where the window holds each whole (upright with the keyboard closed, in
+  Classic and Compact), and otherwise scrolls the same way with a rule
+  between the parts. General takes two pages at Classic's line upright.
 - **The index's lines of names** are at least 56 px in every font
   (`kIndexNamesMinH`): 56 at Classic's line (was 48) and Compact's (was 44)
   (chosen by default).
 - `App::prefsControlAt(i)` gives the open panel's control `i` as drawn,
   for the tests and scenarios to tap.
+
+### The picker of panels
+
+A panel's name at the right of its title row is a picker
+(`chrome::titlePicker()`, as Memos' category picker): a tap opens a popup
+of every panel, in the index's order and with its names, the panel shown
+chosen; a choice goes straight to that panel's first page, and the panel
+shown closes the popup and leaves the page as it was
+(`PopupKind::PrefsPanel`, logged `ui: prefs panel=<name> from=picker`).
+Until then the name was there as plain text that took no tap. The owner,
+2026-12-08: "the upper right should be a dropdown picker to allow
+switching between pref panes", which is what the title row's upper right
+is for ([design-notes.md](design-notes.md)). The index has no picker, and
+the Panel menu still lists the panels.
 
 ## The touch floor
 

@@ -132,7 +132,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 - **Preferences** opens on its index: the panels under section headings,
   names only, two to a line upright and three turned, as the Palm TX
   listed its preferences. See [Preferences' index](#preferences-index).
-  A name opens its panel; the panel's Done goes back to the index.
+  A name opens its panel; the panel's Done goes back to the index. A
+  panel's name at the right of its title row is a picker of every panel,
+  which goes straight to the one chosen
+  ([layout.md](layout.md#the-picker-of-panels)).
 - **Preferences > General.** Set Time and Set Date open dialogs with a
   selected field, up and down spinners, and (for time) am and pm.
   Auto-sleep is a popup list: 1, 2, 5 and 10 minutes, and Never
