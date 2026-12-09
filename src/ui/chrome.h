@@ -229,6 +229,25 @@ constexpr int kButtonBorder = 1, kButtonChamfer = 4;
 // form's pickers and fieldRow()'s fields share.
 void buttonBorder(Surface& s, const Rect& r);
 void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type = kClassicLayout);
+// A checkbox, `box` square: buttonBorder()'s frame, and while `on` its
+// mark, black. The marks are the candidates to choose from on the panel
+// (docs/layout.md#checkboxes): A a tick, B a solid square, C an X.
+// checkMark() is the one drawn: A unless built with -DX4_UI_CHECK_MARK=1
+// (B) or 2 (C). A -DX4_UI_CHECKBOX_SAMPLER=1 build draws all three, in
+// that order, on every checkbox row. The host tests set both.
+enum class CheckMark : uint8_t { Tick, Square, Cross };
+constexpr int kCheckMarkCount = 3;
+void checkBox(Surface& s, const Rect& box, bool on, CheckMark mark);
+#ifndef X4_UI_CHECK_MARK
+#define X4_UI_CHECK_MARK 0
+#endif
+#ifndef X4_UI_CHECKBOX_SAMPLER
+#define X4_UI_CHECKBOX_SAMPLER 0
+#endif
+CheckMark checkMark();  // the build's choice unless a test sets it
+void setCheckMark(CheckMark mark);
+bool checkboxSampler();
+void setCheckboxSampler(bool on);
 // Button `i` of a row from `x`, at `top`, `h` tall: each its Classic
 // width `widths[i]` scaled and widened to fit its label in the font in
 // use (LineLayout::buttonW()), the row's buttons `gap` (Classic's) apart.

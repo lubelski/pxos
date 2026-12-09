@@ -13,7 +13,7 @@
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none refresh=fast n=4 
 0:SHOT:storage.png
 # Test card: one fast refresh with the result.
-200:TAP:101,464
+200:TAP:101,520
 0:WAIT:^ui: storage test_card
 0:WAIT:^ui: sd test pass=
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none refresh=fast n=5 

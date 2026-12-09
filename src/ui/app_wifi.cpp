@@ -20,7 +20,7 @@ namespace ui {
 namespace {
 
 // On the form's rows (App::formBlockTop()), as the other panels: Wi-Fi's
-// picker (stacked), the network (a value's line), then two status lines
+// checkbox and the network (a line each), then two status lines
 // 32 px apart (Classic's), the buttons 16 px under them, a rule 14 px
 // under the buttons and the list 12 px under the rule.
 constexpr int kWifiStatusLineH = 32;
@@ -56,8 +56,8 @@ void drawLock(Surface& s, int x, int y) {
 
 // --- The panel ---------------------------------------------------------------------------
 
-// The status lines' first: under the picker and the network's line.
-int App::wifiStatusTop() const { return formBlockTop(1, 1); }
+// The status lines' first: under the checkbox's and the network's lines.
+int App::wifiStatusTop() const { return formBlockTop(0, 2); }
 
 Rect App::wifiButton(int i) const {
   const LineLayout l = layout();
@@ -113,10 +113,9 @@ std::string App::wifiStatus(int line) const {
 
 void App::drawWifi(Surface& s) const {
   const LineLayout lay = layout();
-  formRowLabel(s, formTop(0), "Wi-Fi:");
-  chrome::formPickerRow(s, formTop(0), formBox(formTop(0)), wifiOn() ? "On" : "Off", lay);
+  formCheckRow(s, formBlockTop(), "Wi-Fi", wifiOn());
   const std::string net = wifi_ && !wifi_->network().empty() ? wifi_->network() : "None";
-  formValueRow(s, formBlockTop(1, 0), "Network:", net.c_str());
+  formValueRow(s, formBlockTop(0, 1), "Network:", net.c_str());
   // Two lines, kept whatever the status says, so nothing below moves.
   for (int l = 0; l < 2; ++l)
     s.text(fonts::kStandard, lay.px(16), wifiStatusTop() + l * lay.px(kWifiStatusLineH), wifiStatus(l).c_str(),
@@ -142,9 +141,8 @@ void App::drawWifi(Surface& s) const {
 }
 
 Refresh App::tapWifi(int x, int y) {
-  if (formBox(formTop(0)).contains(x, y))
-    return openPopup(PopupKind::WifiOn, 0, Rect{formValueX() + prefsDx(), formTop(0) - prefsShift(), 0, 0});
   if (!wifi_) return Refresh::None;
+  if (formCheckRect(formBlockTop()).contains(x, y)) return tapCheckbox(Checkbox::Wifi);
   if (wifiButton(0).contains(x, y)) {
     log("ui: wifi tap scan");
     if (!wifi_->enabled()) wifi_->setEnabled(true);

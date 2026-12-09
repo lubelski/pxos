@@ -7,12 +7,12 @@
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
 # Scan turns Wi-Fi on and scans.
-700:TAP:76,339
+700:TAP:76,300
 0:WAIT:^ui: wifi enabled=1
 0:WAIT:^ui: wifi scan done ok=1 networks=0 
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:wifi-none-in-range.png
-700:TAP:222,339
+700:TAP:222,300
 0:WAIT:^ui: dialog open name=wifi_name
 0:WAIT:^ui: shown .*overlay=wifi_text 
 300:TAP:41,618
