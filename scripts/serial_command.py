@@ -9,8 +9,8 @@ Each COMMAND is sent as one line, and the lines that come back within --wait
 seconds (default 1.5) are printed; with no COMMAND it only listens for --wait
 seconds. --until stops reading early once a line matches; --grep prints only
 matching lines. --boot-summary reads the boot's lines (flash.sh uses it) and
-prints a short summary instead: build id, app slot, reset reason, memo and
-task counts, damaged records, the log's boot count. --from-file FILE reads
+prints a short summary instead: build id, app slot, the Drive image in app1,
+reset reason, memo and task counts, damaged records, the log's boot count. --from-file FILE reads
 saved lines (a simulator log) in place of a port, to check the summary.
 
 The port is --port or else the one /dev/cu.usbmodem* there is; with none or
@@ -90,7 +90,7 @@ def boot_summary(lines):
     first = {}
     store = []
     for line in lines:
-        for key in ("ui: boot ", "ui: power reset=", "ui: flash app=", "ui: memos loaded=",
+        for key in ("ui: boot ", "ui: power reset=", "ui: flash app=", "ui: drive image ", "ui: memos loaded=",
                     "ui: tasks loaded=", "ui: log at_boot "):
             if line.startswith(key) and key not in first:
                 first[key] = line
@@ -102,6 +102,13 @@ def boot_summary(lines):
     f = first.get("ui: flash app=")
     if f:
         out.append("app:     %s at %s" % (field(f, "app"), field(f, "app_offset")))
+    d = first.get("ui: drive image ")
+    if d:
+        # The Drive image in app1 (docs/drive.md): built with this PxOS when
+        # match is 1.
+        out.append("drive:   %s" % ("build %s, format %s, %s" % (
+            field(d, "build"), field(d, "format"), "matches" if field(d, "match") == "1" else "DOES NOT MATCH")
+            if field(d, "found") == "1" else "NOT INSTALLED in app1"))
     p = first.get("ui: power reset=")
     out.append("reset:   %s" % (field(p, "reset") if p else "no ui: power line seen"))
     m = first.get("ui: memos loaded=")

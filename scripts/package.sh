@@ -1,5 +1,6 @@
 #!/bin/sh
-# Copy the built images to dist/ with their flash offsets and SHA-256 sums,
+# Copy the built images, PxOS's (app0) and the Drive image (app1,
+# docs/drive.md), to dist/ with their flash offsets and SHA-256 sums,
 # and make the otadata and erase images the flashing procedure writes
 # (docs/x4-pro-bringup.md, "Moving to the organizer's layout").
 # Reads files only. Never talks to a device.
@@ -7,6 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BUILD=.pio/build/x4pro
+DRIVE_BUILD=.pio/build/x4pro-drive
 TOOLS=.pio-core/packages/framework-arduinoespressif32/tools
 OUT=dist
 
@@ -14,6 +16,7 @@ OUT=dist
 # comes from git and its build id from the build, so a build from before a
 # merge or an edit would otherwise be packaged under the new commit.
 ./scripts/check_build_is_current.sh "$BUILD/generated/x4_build_id.h"
+./scripts/check_build_is_current.sh "$DRIVE_BUILD/generated/x4_build_id.h"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -21,6 +24,8 @@ mkdir -p "$OUT"
 cp "$BUILD/bootloader.bin" "$BUILD/partitions.bin" "$BUILD/firmware.bin" \
    "$BUILD/firmware.factory.bin" "$BUILD/firmware.elf" "$OUT/"
 cp "$TOOLS/partitions/boot_app0.bin" "$OUT/"
+mkdir -p "$OUT/drive"
+cp "$DRIVE_BUILD/firmware.bin" "$DRIVE_BUILD/firmware.elf" "$OUT/drive/"
 
 # An incremental build can leave firmware.factory.bin from an older
 # partitions.bin or firmware.bin. Refuse to package a stale merged image.
@@ -67,6 +72,34 @@ if [ "$APP_BYTES" -gt "$APP_WARN" ]; then
   echo "warning: firmware.bin is $APP_BYTES bytes, $((APP_BYTES * 100 / APP_MAX))% of app0's $APP_MAX;" \
     "$((APP_MAX - APP_BYTES)) bytes left (docs/build.md, \"Room in the app slot\")" >&2
 fi
+# The Drive image fits app1 (the same 2 MB), and carries its id where PxOS
+# reads it, 0x120 into the image (src/drive/drive_records.h, kImageIdOffset):
+# "PXOSDRV", the record format, and this build's id. The linker places it
+# (section .rodata_custom_desc, after ESP-IDF's app description); a change
+# to the linker scripts that moved it would leave PxOS refusing to share.
+DRIVE_BYTES=$(($(wc -c < "$OUT/drive/firmware.bin")))
+if [ "$DRIVE_BYTES" -gt "$APP_MAX" ]; then
+  echo "drive/firmware.bin is $DRIVE_BYTES bytes, more than app1's $APP_MAX" >&2
+  exit 1
+fi
+DRIVE_ID=$("$PY" -I -c '
+import struct, sys
+b = open(sys.argv[1], "rb").read()[0x120:0x120 + 48]
+if b[:8] != b"PXOSDRV\0":
+    sys.exit("no Drive image id at 0x120")
+fmt = struct.unpack("<I", b[8:12])[0]
+build = b[12:36].split(b"\0")[0].decode()
+print(fmt, build)
+' "$OUT/drive/firmware.bin") || { echo "drive/firmware.bin: $DRIVE_ID" >&2; exit 1; }
+DRIVE_FORMAT=${DRIVE_ID%% *}
+DRIVE_ID_BUILD=${DRIVE_ID#* }
+WANT_FORMAT=$(sed -n 's/^constexpr uint32_t kRecordFormat = \([0-9]*\);.*/\1/p' src/drive/drive_records.h)
+BUILT_ID=$(sed -n 's/^#define X4_BUILD_ID "\(.*\)"$/\1/p' "$DRIVE_BUILD/generated/x4_build_id.h")
+if [ "$DRIVE_FORMAT" != "$WANT_FORMAT" ] || [ "$DRIVE_ID_BUILD" != "$BUILT_ID" ]; then
+  echo "drive/firmware.bin's id says format $DRIVE_FORMAT build \"$DRIVE_ID_BUILD\";" \
+    "expected format $WANT_FORMAT build \"$BUILT_ID\"" >&2
+  exit 1
+fi
 
 # The Reader's code runs on the UI's task, 16 KB of stack, from deep inside a
 # draw: no function of it may take more than 1 KB of that
@@ -106,12 +139,13 @@ ERASE_BYTES=$((0xfe4000 - 0x210000))
 ./scripts/host_test.sh "$OUT/screens" > "$OUT/host-tests.txt"
 
 {
-  echo "pxos firmware: the organizer (launcher and Preferences), env x4pro"
+  echo "pxos firmware: the organizer (launcher and Preferences), env x4pro; Drive, env x4pro-drive"
   echo "build id:      $(sed -n 's/^#define X4_BUILD_ID "\(.*\)"$/\1/p' "$BUILD/generated/x4_build_id.h") (shown on the launcher and in the boot line)"
   echo "source commit: $(git rev-parse HEAD)$(git diff --quiet HEAD -- . ':!dist' || echo ' (dirty)')"
   echo "freeink-sdk:   $(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' third_party/freeink-sdk/VENDORED.md) (vendored)"
   echo "chip: esp32s3, flash 16MB, mode dio"
   echo "app: $APP_BYTES bytes of app0's $APP_MAX"
+  echo "drive: $DRIVE_BYTES bytes of app1's $APP_MAX (the Drive image, record format $DRIVE_FORMAT)"
   echo "host tests: $(tail -n 1 "$OUT/host-tests.txt")"
   echo
   echo "The organizer's layout (partitions.csv). The procedure, with the backup"
@@ -124,10 +158,17 @@ ERASE_BYTES=$((0xfe4000 - 0x210000))
   echo "0x10000   firmware.bin               (app0 / ota_0)"
   echo "0x210000  erased-app1-and-data.bin   ($ERASE_BYTES bytes of 0xff: app1 and data)"
   echo
-  echo "On this layout already, an update of the organizer is the app alone:"
-  echo "0x10000   firmware.bin"
+  echo "Then Drive into the erased app1, a second write-flash (docs/drive.md):"
+  echo "0x210000  drive/firmware.bin         (app1 / ota_1: the Drive image)"
   echo
-  echo "A probe build (scripts/build_*_probe.sh) runs from app1, and back:"
+  echo "On this layout already, an update (scripts/flash.sh) is both images and"
+  echo "otadata, so the device starts PxOS whatever a share left:"
+  echo "0x10000   firmware.bin               (app0 / ota_0: PxOS)"
+  echo "0x210000  drive/firmware.bin         (app1 / ota_1: the Drive image)"
+  echo "0xe000    otadata-ota0.bin           (both sectors: boots app0)"
+  echo
+  echo "A probe build (scripts/build_*_probe.sh) runs from app1 in Drive's place,"
+  echo "and back (Drive comes back with the next scripts/flash.sh):"
   echo "0x210000  <probe>/firmware.bin"
   echo "0xf000    otadata-ota1-sector1.bin   (second otadata sector: boots app1)"
   echo "0xe000    otadata-ota0.bin           (both sectors: boots app0 again)"
@@ -146,5 +187,6 @@ ERASE_BYTES=$((0xfe4000 - 0x210000))
 } > "$OUT/MANIFEST.txt"
 
 (cd "$OUT" && shasum -a 256 bootloader.bin partitions.bin boot_app0.bin firmware.bin otadata-ota0.bin \
-  otadata-ota1-sector1.bin erased-app1-and-data.bin firmware.factory.bin firmware.elf > SHA256SUMS)
+  otadata-ota1-sector1.bin erased-app1-and-data.bin firmware.factory.bin firmware.elf \
+  drive/firmware.bin drive/firmware.elf > SHA256SUMS)
 cat "$OUT/MANIFEST.txt" "$OUT/SHA256SUMS"

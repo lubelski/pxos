@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build the organizer and flash it to a device already on the organizer's
-# layout (partitions.csv): the app alone, at app0. The update in
+# layout (partitions.csv): PxOS at app0, the Drive image at app1
+# (docs/drive.md), and otadata set to start app0. The update in
 # dist/MANIFEST.txt ("On this layout already"), with a check and a backup
 # first:
 #   1. ./scripts/build.sh, which packages dist/ (scripts/package.sh) and
@@ -9,11 +10,15 @@
 #      unless it is dist/partitions.bin byte for byte.
 #   3. Back up the data partition (0x410000, 0xBD4000 bytes: the memos and
 #      tasks) to BACKUP-DIR/pxos-data-<UTC time>.bin, and check its size.
-#   4. esptool --no-stub write-flash 0x10000 dist/firmware.bin. esptool's
-#      reset after the write starts the new build.
+#   4. esptool --no-stub write-flash 0x10000 dist/firmware.bin 0x210000
+#      dist/drive/firmware.bin 0xe000 dist/otadata-ota0.bin: both images,
+#      and otadata (both sectors) starting app0, whatever a Drive session or
+#      a probe in app1 left there. esptool's reset after the write starts
+#      the new build.
 #   5. Read the boot lines with the port opened safely
 #      (scripts/serial_command.py) and print a summary: build id, slot,
-#      reset reason, memo and task counts, damaged records.
+#      reset reason, the Drive image beside it, memo and task counts,
+#      damaged records.
 #
 # Usage: flash.sh [--port PORT] (--backup-dir DIR | --no-backup) [--dry-run]
 #   --port PORT       the device's port (default: the one /dev/cu.usbmodem*)
@@ -49,6 +54,8 @@ done
 ESPTOOL=.pio-core/penv/bin/esptool
 PY=.pio-core/penv/bin/python
 APP_OFFSET=0x10000
+DRIVE_OFFSET=0x210000
+OTADATA_OFFSET=0xe000
 DATA_OFFSET=0x410000
 DATA_SIZE=0xBD4000
 TABLE_OFFSET=0x8000
@@ -56,9 +63,11 @@ TABLE_SIZE=0xC00
 
 # The offsets above are partitions.csv's; stop if it has moved on.
 csv() { awk -F, -v n="$1" -v c="$2" '$1 == n { gsub(/ /, "", $c); print tolower($c) }' partitions.csv; }
-if [ "$(csv app0 4)" != "$(echo $APP_OFFSET | tr A-F a-f)" ] || [ "$(csv data 4)" != "$(echo $DATA_OFFSET | tr A-F a-f)" ] ||
-   [ "$(csv data 5)" != "$(echo $DATA_SIZE | tr A-F a-f)" ]; then
-  echo "flash.sh: partitions.csv's app0 or data is not at $APP_OFFSET / $DATA_OFFSET size $DATA_SIZE; update this script" >&2
+if [ "$(csv app0 4)" != "$(echo $APP_OFFSET | tr A-F a-f)" ] || [ "$(csv app1 4)" != "$(echo $DRIVE_OFFSET | tr A-F a-f)" ] ||
+   [ "$(csv otadata 4)" != "$(echo $OTADATA_OFFSET | tr A-F a-f)" ] ||
+   [ "$(csv data 4)" != "$(echo $DATA_OFFSET | tr A-F a-f)" ] || [ "$(csv data 5)" != "$(echo $DATA_SIZE | tr A-F a-f)" ]; then
+  echo "flash.sh: partitions.csv's app0, app1, otadata or data is not at $APP_OFFSET, $DRIVE_OFFSET, $OTADATA_OFFSET," \
+    "$DATA_OFFSET size $DATA_SIZE; update this script" >&2
   exit 1
 fi
 
@@ -137,11 +146,13 @@ else
   echo "== 3. no backup (--no-backup)"
 fi
 
-echo "== 4. write the app to app0"
-run "$ESPTOOL" --chip esp32s3 --port "$PORT" --no-stub write-flash "$APP_OFFSET" dist/firmware.bin
+echo "== 4. write PxOS to app0, Drive to app1, and otadata to start app0"
+run "$ESPTOOL" --chip esp32s3 --port "$PORT" --no-stub write-flash "$APP_OFFSET" dist/firmware.bin \
+  "$DRIVE_OFFSET" dist/drive/firmware.bin "$OTADATA_OFFSET" dist/otadata-ota0.bin
 
 echo "== 5. the boot"
 run "$PY" -I scripts/serial_command.py --port "$PORT" --wait 10 --until '^ui: power reset=' --boot-summary
 if [ "$DRY" -eq 0 ]; then
-  echo "expected build: $(sed -n 's/^build id: *\([^ ]*\).*/\1/p' dist/MANIFEST.txt)"
+  echo "expected build: $(sed -n 's/^build id: *\(.*\) (shown.*/\1/p' dist/MANIFEST.txt)" \
+    "(PxOS's boot line, and the Drive image's: \"ui: drive image found=1 ... match=1\")"
 fi

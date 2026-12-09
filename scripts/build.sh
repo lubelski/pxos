@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the firmware with the project-local toolchain. Writes nothing outside
+# Build the firmware, PxOS and the Drive image, with the project-local toolchain. Writes nothing outside
 # the repository: Python lives in .venv/, PlatformIO in .pio-core/.
 # A git worktree shares the main checkout's .pio-core/ (see docs/build.md).
 # Never flashes or opens a serial port.
@@ -27,5 +27,7 @@ if [ "$(basename "$COMMON")" = .git ] && [ "$MAIN" != "$(pwd -P)" ] &&
   export PLATFORMIO_CORE_DIR="$MAIN/.pio-core"
 fi
 
-.venv/bin/pio run -e x4pro
+# Both images: the organizer (app0) and the Drive image (app1,
+# docs/drive.md). package.sh checks and packages both.
+.venv/bin/pio run -e x4pro -e x4pro-drive
 ./scripts/package.sh
