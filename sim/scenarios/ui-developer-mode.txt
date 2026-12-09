@@ -17,7 +17,7 @@
 200:SERIAL:dev jump
 0:WAIT:^ui: dev refused reason=unknown line="jump"$
 # On, in Preferences > General.
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none
 200:TAP:300,111
@@ -72,8 +72,8 @@
 0:WAIT:^ui: home$
 0:SERIAL:dev settle
 0:WAIT:^ui: dev settled
-0:SERIAL:dev tap 171 247
-0:WAIT:^ui: dev tap x=171 y=247 portrait=171,247 ms=80$
+0:SERIAL:dev tap 285 247
+0:WAIT:^ui: dev tap x=285 y=247 portrait=285,247 ms=80$
 0:WAIT:^ui: open app=Prefs$
 0:SERIAL:dev settle
 0:WAIT:^ui: dev settled

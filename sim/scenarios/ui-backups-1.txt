@@ -6,7 +6,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 0:WAIT:^ui: card store id=5eed0001 card=adopted
 0:WAIT:^ui: snapshot reason=boot taken=1 number=1 folder=0001-2026-11-29 records=9 settings=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=prefs:index 
 700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index

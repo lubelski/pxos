@@ -133,7 +133,7 @@ const std::vector<std::string> kLauncherSeeds = {"Main", "System", "Utilities"};
 const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
     {"calc", "Utilities"}, {"clock", "Utilities"}, {"fonts", "Utilities"}, {"memos", "Main"},
     {"prefs", "System"},   {"reader", "Main"},     {"datebook", "Main"},     {"sync", "Main"},       {"tasks", "Main"},
-    {"timer", "Utilities"},
+    {"timer", "Utilities"}, {"drive", "System"},
 };
 
 // The apps with preferences of their own (app_prefs.h), then the apps'
@@ -1246,6 +1246,10 @@ void App::describe(char* out, size_t len) const {
                     syncRunning_ ? "session" : !syncChoices_.empty() ? "choose" : "idle");
       break;
     }
+    case Screen::Drive:
+      std::snprintf(screen, sizeof(screen), "drive:%s",
+                    driveStarting_ ? "starting" : driveHasResult_ ? "result" : "idle");
+      break;
     case Screen::Reader: {
       static const char* const kViews[] = {"library", "page", "contents"};
       std::snprintf(screen, sizeof(screen), "reader:%s", kViews[static_cast<int>(readerView_)]);
@@ -1756,6 +1760,8 @@ const char* App::screenTitle() const {
       return "Fonts";
     case Screen::Sync:
       return "Sync";
+    case Screen::Drive:
+      return "Drive";
     case Screen::Reader:
       return readerTitle();
     case Screen::Datebook: {
@@ -1807,6 +1813,9 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Sync:
       count = 1;
       return kSyncMenus;
+    case Screen::Drive:
+      count = 1;
+      return kAppMenus;
     case Screen::Datebook:
       count = 2;
       return dbSel_ && events_.indexOf(dbSel_) >= 0 ? kDatebookMenus : kDatebookMenusNoEvent;
@@ -1984,6 +1993,8 @@ Refresh App::openApp(AppId id) {
       return openFonts();
     case AppId::Sync:
       return openSync();
+    case AppId::Drive:
+      return openDrive();
     case AppId::Reader:
       return openReader("launcher");
     case AppId::Datebook:
@@ -2840,6 +2851,8 @@ Refresh App::tapScreen(int x, int y) {
       return tapFonts(x, y);
     case Screen::Sync:
       return tapSync(x, y);
+    case Screen::Drive:
+      return tapDrive(x, y);
     case Screen::Reader:
       return tapReader(x, y);
   }
@@ -3474,6 +3487,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Sync:
       drawSync(s);
       break;
+    case Screen::Drive:
+      drawDrive(s);
+      break;
     case Screen::Reader:
       drawReader(s);
       break;
@@ -3543,7 +3559,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     if (!n.empty()) chrome::titleValue(s, n.c_str(), sz, row);
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
-             screen_ != Screen::Datebook) {
+             screen_ != Screen::Drive && screen_ != Screen::Datebook) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -5165,6 +5181,9 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       break;
     case Screen::Sync:
       openSync();
+      break;
+    case Screen::Drive:
+      openDrive();
       break;
     case Screen::Reader:
       // The book and place kept as it went to sleep (as-reader), once the

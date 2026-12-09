@@ -161,6 +161,11 @@ for mode in mono gray4; do
   same "$mode/fonts-glyph.png" "ui-$mode-fonts-glyph.png"
   same "$mode/fonts-glyph-compact.png" "ui-$mode-fonts-glyph-compact.png"
   same "$mode/fonts-test-card-compact.png" "ui-$mode-fonts-test-card-compact.png"
+  # Drive: the app, and Share refused, since the simulator has no Drive
+  # image in app1 (docs/drive.md). Both are the host test's, byte for byte.
+  runin $mode $bin ui-drive
+  same "$mode/drive.png" "ui-$mode-drive.png"
+  same "$mode/drive-refused.png" "ui-$mode-drive-refused-no_image.png"
   # The Reader (docs/reader.md): the sample book on the model card, then a
   # restart that opens it where it was left (NVS kept beside the flash).
   rm -rf "$OUT/$mode/reader-card" "$OUT/$mode/reader-flash" "$OUT/$mode/reader-flash.nvs"

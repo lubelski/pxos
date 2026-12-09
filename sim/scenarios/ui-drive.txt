@@ -1,0 +1,21 @@
+# Drive (docs/drive.md): the boot says app1 holds no Drive image (the
+# simulator has no app1), its icon, the fourth, opens the app, and Share
+# runs main.cpp's checks, which refuse with an alert for that reason.
+# Nothing restarts, and `drive last` has no share to tell of. Run by x4sim
+# and x4sim-gray.
+0:WAIT:^ui: drive image found=0 format=0 build="" match=0$
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:399,116
+0:WAIT:^ui: press app=Drive
+0:WAIT:^ui: drive open result=0
+0:WAIT:^ui: shown screen=drive:idle page=1/1 overlay=none .*n=3
+0:SHOT:drive.png
+200:TAP:240,128
+0:WAIT:^ui: drive share press
+0:WAIT:^ui: drive checks image=0 format=0 image_build="" battery=
+0:WAIT:^ui: drive refused reason=no_image
+0:WAIT:^ui: shown screen=drive:idle page=1/1 overlay=alert
+0:SHOT:drive-refused.png
+0:SERIAL:drive last
+0:WAIT:^ui: drive result none$
+0:QUIT

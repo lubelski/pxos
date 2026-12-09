@@ -6,7 +6,7 @@
 0:WAIT:^ui: wifi network set=1
 200:SERIAL:wifi password secret
 0:WAIT:^ui: wifi password set=1
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=prefs
 200:TAP:305,118
 0:WAIT:^ui: shown screen=prefs:general
@@ -17,10 +17,10 @@
 0:WAIT:^ui: shown
 700:HOME
 0:WAIT:^ui: shown screen=launcher
-200:TAP:232,172
+200:TAP:232,287
 0:WAIT:^ui: sync app open
 0:WAIT:^ui: shown screen=sync:
-700:TAP:357,190
+700:TAP:15,321
 0:WAIT:^ui: sync app press
 0:WAIT:^ui: sync app outcome=mac_older 
 0:WAIT:^ui: shown screen=sync:

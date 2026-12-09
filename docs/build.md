@@ -104,6 +104,17 @@ into nothing and ended in `std::terminate`, is now a logged abort
 simulator still build with exceptions. Turning them off changes stack
 frames a little (`runDeviceSync`'s went from 1,728 to 1,856 bytes).
 
+## The Drive image
+
+`build.sh` builds two images: the organizer (env `x4pro`, `app0`) and the
+Drive image (env `x4pro-drive`, `app1`), which shares the card with a
+computer as a USB drive ([drive.md](drive.md)). `package.sh` copies the
+Drive image to `dist/drive/`, stops when it is larger than `app1` or
+lacks its id at `0x120`, and gives its size in `MANIFEST.txt` (`drive: N
+bytes of app1's 2097152`). The organizer links nothing of TinyUSB: its
+`build_src_filter` leaves out `src/drive_image/` and
+`src/drive/usb_drive.cpp`. `flash.sh` writes both, and otadata.
+
 ## Other builds
 
 The organizer draws in 1-bit (Mono) by default. To build it in the panel's 4
@@ -131,6 +142,9 @@ PLATFORMIO_BUILD_DIR=.pio/build-probe .venv/bin/pio run -e x4pro-probe
 
 In a worktree, set `PLATFORMIO_CORE_DIR` to the main checkout's `.pio-core`
 first, as `build.sh` does. Neither command packages images into `dist/`.
+
+A probe flashed to `app1` takes the Drive image's place until the next
+`flash.sh`.
 
 The refresh and tap probe, which times windowed refreshes and counts lost
 taps, is env `x4pro-refresh-probe`. After `build.sh`,

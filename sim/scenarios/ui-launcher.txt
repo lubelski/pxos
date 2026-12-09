@@ -12,7 +12,7 @@
 0:WAIT:^ui: page unchanged at=1/1
 # Memos: the cell shows inverted (one fast refresh), then the app opens (a
 # second fast refresh), within the same tap.
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: press app=Memos
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=2
 0:WAIT:^ui: open app=Memos
@@ -47,7 +47,7 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Utilities" refresh=fast n=10
 0:SHOT:launcher-Utilities.png
 1700:HOME
-0:WAIT:^ui: launcher category="All" apps=10 why=home
+0:WAIT:^ui: launcher category="All" apps=11 why=home
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=11
 # The picker at the title row's right: All, Main, System, Utilities,
 # Unfiled, Edit Categories..., then Main.
@@ -63,15 +63,15 @@
 0:WAIT:^ui: menu open title=App
 700:TAP:80,90
 0:WAIT:^ui: menu item="Category…"
-0:WAIT:^ui: dialog open name=app_category apps=10 rows=8 pages=2
+0:WAIT:^ui: dialog open name=app_category apps=11 rows=8 pages=2
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_category category="Main" refresh=fast n=15
 0:SHOT:app-category.png
 # Fonts' picker, then Main, then OK: the launcher stays on Main, which
 # now holds Fonts too.
-700:TAP:100,297
-0:WAIT:^ui: popup open kind=app_category control=3
-700:TAP:323,177
-0:WAIT:^ui: app category row=3 category="Main"
+700:TAP:100,361
+0:WAIT:^ui: popup open kind=app_category control=4
+700:TAP:323,241
+0:WAIT:^ui: app category row=4 category="Main"
 700:TAP:94,642
 0:WAIT:^ui: category member app=launcher member=fonts number=1
 0:WAIT:^ui: dialog ok name=app_category changed=1 stored=1

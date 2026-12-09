@@ -7,7 +7,7 @@
 # The catch-up leaves the person's edit for Import.
 0:WAIT:^ui: card catchup app=memos records=9 ok=8 .* edited=1 left=4 
 0:WAIT:^ui: snapshot reason=boot taken=0 why=unchanged newest=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=prefs:index 
 700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index

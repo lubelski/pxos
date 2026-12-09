@@ -4,7 +4,7 @@
 # wake lines carry the new hour. Run by x4sim.
 0:WAIT:^ui: clock boot read=good chip=2026-11-29T09:41:00 clock=2026-11-29T09:41:00 source=chip$
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index: General.
 200:TAP:300,111

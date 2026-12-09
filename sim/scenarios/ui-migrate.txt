@@ -10,7 +10,7 @@
 0:WAIT:^ui: memos loaded=3 damaged=0 seeded=0 store=ok count=3
 0:WAIT:^ui: shown screen=launcher .*n=1 
 0:WAIT:^ui: card catchup app=memos records=3 ok=0 written=3 
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 0:SHOT:memos-migrated.png
 200:TAP:200,218

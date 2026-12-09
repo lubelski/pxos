@@ -48,6 +48,7 @@
 #include <new>
 
 #ifdef ESP_PLATFORM
+#include "drive/usb_phy.h"
 #include "esp_heap_caps.h"
 #else
 #include "sim_host.h"  // the simulator's options: a fixed pairing code for the tests
@@ -59,6 +60,7 @@
 
 #include "book/card_books.h"
 #include "dev/dev_command.h"
+#include "drive/drive_records.h"
 #include "log/serial_log.h"
 #include "power/board.h"
 #include "power/power.h"
@@ -82,6 +84,7 @@
 #include "ui/app.h"
 #include "ui/config.h"
 #include "ui/datebook.h"
+#include "ui/drive_app.h"
 #include "ui/records.h"
 #include "ui/storage.h"
 
@@ -1703,6 +1706,9 @@ void logCommand(const char* arg) {
 // Developer mode's `dev ...` commands (docs/developer-mode.md), below with
 // the sleep's state they use.
 void devCommand(const char* rest, uint32_t now);
+// `drive last`: the last share's result line again (docs/drive.md), below
+// with the records it is read from.
+void driveLastCommand();
 
 void runCommand(const char* line) {
   if (std::strcmp(line, "dev") == 0 || std::strncmp(line, "dev ", 4) == 0) {
@@ -1737,6 +1743,10 @@ void runCommand(const char* line) {
   }
   if (std::strcmp(line, "log") == 0 || std::strncmp(line, "log ", 4) == 0) {
     logCommand(line[3] == ' ' ? line + 4 : "");
+    return;
+  }
+  if (std::strcmp(line, "drive last") == 0) {
+    driveLastCommand();
     return;
   }
   int n = 0;
@@ -2377,8 +2387,182 @@ void devCommand(const char* rest, uint32_t now) {
 
 }  // namespace
 
+namespace {
+
+// --- Drive (docs/drive.md) ---------------------------------------------------------------------
+// The card shared with a computer as a USB drive, by the Drive image in
+// app1: PxOS checks, saves, hands over through NVS (drive/drive_records.h)
+// and restarts into it; it restarts back, and the boot finds its result.
+
+// The Drive image's id in app1, read from its image file
+// (drive::kImageIdOffset). False when app1 holds anything else, or there
+// is no app1 (the simulator).
+bool readDriveImage(drive::ImageId& id) {
+  const esp_partition_t* p = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
+  uint8_t bytes[drive::kImageIdBytes];
+  return p && esp_partition_read(p, drive::kImageIdOffset, bytes, sizeof(bytes)) == ESP_OK &&
+         drive::parseImageId(bytes, sizeof(bytes), id);
+}
+
+// The share that ended in the restart that started this boot, if any,
+// from the handoff and result records. Both are removed once read, so the
+// result is shown once.
+bool driveReportAtBoot = false;
+drive::Report driveReport;
+uint32_t driveSession = 0;
+
+// The share's log line: at boot, and again for `drive last`.
+void printDriveResult() {
+  const drive::Result& x = driveReport.result;
+  serial_log::print("ui: drive result session=%lu outcome=%s end=%s found=%d host=%d forced=%d seconds=%lu "
+                    "read_kb=%llu write_kb=%llu card_read_ms=%lu card_write_ms=%lu errors=%lu err=0x%lx ejects=%u "
+                    "suspends=%u eject_after_ms=%ld fat_before=%s fat_after=%s unclean=%d image_build=\"%s\" "
+                    "build_match=%d\n",
+                    static_cast<unsigned long>(driveSession), drive::outcomeName(driveReport.outcome),
+                    drive::endName(x.end), driveReport.haveResult ? 1 : 0, x.hostSetUp ? 1 : 0, x.forced ? 1 : 0,
+                    static_cast<unsigned long>(x.seconds), static_cast<unsigned long long>(x.readBytes / 1024),
+                    static_cast<unsigned long long>(x.writtenBytes / 1024), static_cast<unsigned long>(x.readMs),
+                    static_cast<unsigned long>(x.writeMs), static_cast<unsigned long>(x.errors),
+                    static_cast<unsigned long>(static_cast<uint32_t>(x.lastError)), static_cast<unsigned>(x.ejects),
+                    static_cast<unsigned>(x.suspends),
+                    x.ejectAfterMs == UINT32_MAX ? -1L : static_cast<long>(x.ejectAfterMs),
+                    drive::fatStateName(x.fatBefore), drive::fatStateName(x.fatAfter), driveReport.unclean ? 1 : 0,
+                    x.build, driveReport.haveResult && !driveReport.buildDiffers ? 1 : 0);
+}
+void takeDriveRecords() {
+  Preferences d;
+  if (!d.begin(drive::kNvsNamespace, false)) return;
+  uint8_t hb[drive::kHandoffBytes], rb[drive::kResultBytes];
+  const size_t hl = d.getBytesLength(drive::kHandoffKey), rl = d.getBytesLength(drive::kResultKey);
+  drive::Handoff h;
+  drive::Result r;
+  const bool handed =
+      hl == sizeof(hb) && d.getBytes(drive::kHandoffKey, hb, hl) == hl && drive::decodeHandoff(hb, hl, h);
+  const bool result =
+      rl == sizeof(rb) && d.getBytes(drive::kResultKey, rb, rl) == rl && drive::decodeResult(rb, rl, r);
+  if (hl > 0) d.remove(drive::kHandoffKey);
+  if (rl > 0) d.remove(drive::kResultKey);
+  d.end();
+  if (!handed) {
+    if (hl > 0 || rl > 0) serial_log::print("ui: drive records dropped handoff_bytes=%u result_bytes=%u\n",
+                                            static_cast<unsigned>(hl), static_cast<unsigned>(rl));
+    return;
+  }
+  driveReport = drive::reportOf(h, result, r, X4_BUILD_ID);
+  driveReportAtBoot = true;
+  driveSession = h.session;
+  printDriveResult();
+}
+
+void driveLastCommand() {
+  if (driveReportAtBoot) {
+    printDriveResult();
+  } else {
+    serial_log::print("ui: drive result none\n");
+  }
+}
+
+// The Drive app's Share: the checks, then everything saved, the handoff
+// written, app1 made the boot partition, and a restart into the Drive
+// image. Any refusal leaves PxOS as it was, the card back in use.
+void driveShare() {
+  ui::DriveChecks c;
+  drive::ImageId image;
+  c.imageFound = readDriveImage(image);
+  c.imageFormat = image.format;
+  c.batteryPercent = battery.percent;
+  c.charging = charging;
+  c.wifiBusy = wifiService.busy();
+  const store::Backups::Op op = backups.op();
+  c.storageBusy = op == store::Backups::Op::Listing || op == store::Backups::Op::Scanning ||
+                  op == store::Backups::Op::Importing || op == store::Backups::Op::Restoring ||
+                  op == store::Backups::Op::Snapshotting;
+  serial_log::print("ui: drive checks image=%d format=%lu image_build=\"%s\" battery=%d charging=%d wifi_busy=%d "
+                    "storage_busy=%d\n",
+                    c.imageFound ? 1 : 0, static_cast<unsigned long>(c.imageFormat), image.build, c.batteryPercent,
+                    c.charging ? 1 : 0, c.wifiBusy ? 1 : 0, c.storageBusy ? 1 : 0);
+  auto refuse = [](ui::DriveRefusal r) {
+    const ui::Refresh x = app->driveRefused(r);
+    if (x != ui::Refresh::None) show(x);
+  };
+  ui::DriveRefusal why = ui::driveRefusal(c);
+  if (why != ui::DriveRefusal::None) return refuse(why);
+  {
+    const ui::Refresh x = app->driveStarting();
+    if (x != ui::Refresh::None) show(x);
+  }
+  if (kAsyncRefresh) display.waitRefreshComplete();
+  // As Eject: the card copy stops after the file in hand and writes its
+  // marks to flash, and the card is powered down. Then a check of its own:
+  // a card that does not answer stays here.
+  cardCopy.eject();
+  {
+    std::lock_guard<std::mutex> g(cardCopy.lock());
+    c.cardPresent = card.check().present;
+    c.cardChecked = true;
+  }
+  why = ui::driveRefusal(c);
+  if (why != ui::DriveRefusal::None) {
+    cardCopy.useCard();
+    return refuse(why);
+  }
+  // As Restart: what the store holds only in memory, and Preferences.
+  memos.flush();
+  tasks.flush();
+  events.flush();
+  categories.flush();
+  saveChanged();
+#ifdef ESP_PLATFORM
+  drive::Handoff h;
+  h.session = esp_random() | 1u;
+  h.orientation = static_cast<uint8_t>(app->orientation());
+  h.fontFamily = static_cast<uint8_t>(app->settings().fontFamily);
+  drive::copyBuild(h.build, X4_BUILD_ID);
+  uint8_t bytes[drive::kHandoffBytes];
+  drive::encodeHandoff(h, bytes);
+  Preferences d;
+  bool ok = d.begin(drive::kNvsNamespace, false);
+  if (ok) {
+    d.remove(drive::kResultKey);
+    ok = d.putBytes(drive::kHandoffKey, bytes, sizeof(bytes)) == sizeof(bytes);
+  }
+  // esp_ota_set_boot_partition() checks the whole image in app1 first.
+  const esp_partition_t* app1 =
+      esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, nullptr);
+  const esp_err_t err = ok && app1 ? esp_ota_set_boot_partition(app1) : ESP_FAIL;
+  if (err != ESP_OK) {
+    d.remove(drive::kHandoffKey);
+    d.end();
+    serial_log::print("ui: drive boot_partition err=0x%x handoff=%d\n", static_cast<unsigned>(err), ok ? 1 : 0);
+    cardCopy.useCard();
+    return refuse(ui::DriveRefusal::BootFailed);
+  }
+  d.end();
+  serial_log::print("ui: drive restart session=%lu image_build=\"%s\"\n", static_cast<unsigned long>(h.session),
+                    image.build);
+  cardCopy.pause();
+  LittleFS.end();
+  nvs.end();
+  power::board::flushLog();
+  delay(100);
+  esp_restart();
+#else
+  // The simulator has no Drive image: readDriveImage() refused above.
+  cardCopy.useCard();
+  refuse(ui::DriveRefusal::NoImage);
+#endif
+}
+
+}  // namespace
+
 void setup() {
   BoardConfig::holdPowerRails();
+#ifdef ESP_PLATFORM
+  // Before Serial: a Drive session that ended in anything but its own
+  // restart (a panic, the watchdog) left the USB PHY on OTG, and the RTC
+  // keeps that through the reset (drive/usb_phy.h).
+  const bool usbPhyRestored = usb_drive::restoreSerialJtag();
+#endif
   Serial.begin(115200);
   // Logging never waits on the USB port (src/log/serial_log.h).
   // The counters and mode go on from the last boot unless this is a
@@ -2389,6 +2573,7 @@ void setup() {
   serial_log::install(power::board::serialWrite, power::board::microsNow, &logRecord);
   printLogStats("at_boot ");
 #ifdef ESP_PLATFORM
+  if (usbPhyRestored) serial_log::print("ui: drive usb_phy restored=1\n");
   // Before any record is loaded (store/memory.h).
   store::setBulkMemory(storeAlloc, free);
   store::setBulkExhausted(storeOutOfMemory);
@@ -2434,6 +2619,8 @@ void setup() {
   }
 
   nvs.begin(kNvsNamespace, false);
+  // A share that just ended (docs/drive.md): its result screen opens below.
+  takeDriveRecords();
   mountStorage();
   // Before the App exists, so its clock does not count the check. Logs
   // the "ui: sd" line.
@@ -2506,10 +2693,18 @@ void setup() {
                       static_cast<int>(ui::iconStyle()), ui::kClockVariantCount);
   serial_log::print("ui: refresh async=%d driver_async=%d line_window=%d\n", kAsyncRefresh ? 1 : 0,
                     display.supportsAsyncRefresh() ? 1 : 0, kLineRefreshWindow ? 1 : 0);
-  // Which slot the bootloader started, for checking a flash.
+  // Which slot the bootloader started, for checking a flash, and the Drive
+  // image beside it in app1: built from the same commit when match=1.
   const esp_partition_t* running = esp_ota_get_running_partition();
   serial_log::print("ui: flash app=%s app_offset=0x%lx\n", running ? running->label : "unknown",
                     static_cast<unsigned long>(running ? running->address : 0));
+  {
+    drive::ImageId image;
+    const bool found = readDriveImage(image);
+    const bool match = found && image.format == drive::kRecordFormat && std::strcmp(image.build, X4_BUILD_ID) == 0;
+    serial_log::print("ui: drive image found=%d format=%lu build=\"%s\" match=%d\n", found ? 1 : 0,
+                      static_cast<unsigned long>(image.format), image.build, match ? 1 : 0);
+  }
   serial_log::print("ui: power reset=%s resumed=%d auto_sleep_min=%d light_sleep_min=%lu\n",
                     power::board::resetReason(), resumed ? 1 : 0, app->settings().autoSleepMinutes,
                     static_cast<unsigned long>(kLightSleep ? power::kLightSleepMs / 60000 : 0));
@@ -2541,6 +2736,10 @@ void setup() {
   // After restore(), which closes anything drawn over the screen: a
   // low-battery alert that is due opens on the first screen.
   takeBattery(booted, millis(), false);
+  // Back from a share: the Drive app's result, over whatever the boot
+  // opened. The card's check, the card copy's catch-up and its store.txt
+  // check ran or start as at any boot; the Reader lists the card afresh.
+  if (driveReportAtBoot) app->showDriveResult(driveReport);
   // The light as Preferences left it: on after a wake from deep sleep, or a
   // restart, when it was on before.
   applyLight(resumed ? "wake" : "boot", true);
@@ -2726,6 +2925,13 @@ void loop() {
       // A session is activity: auto-sleep and idle compaction wait again.
       autoSleep.activity(millis());
       quietCompaction.activity(millis());
+    }
+    if (app->takeDriveRequest()) {
+      driveShare();
+      // On this pass's clock: a later millis() would be ahead of `now`, and
+      // the sleep check below would read the unsigned difference as a long
+      // wait (a blocking refresh in Gray4 takes 2 s).
+      autoSleep.activity(now);
     }
     if (app->takeForgetMac()) {
       nvs.remove(kNvsSyncMac);

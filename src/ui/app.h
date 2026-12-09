@@ -41,6 +41,7 @@
 #include "clock.h"
 #include "clock_chip.h"
 #include "datebook.h"
+#include "drive_app.h"
 #include "flick.h"
 #include "focus.h"
 #include "gfx.h"
@@ -414,6 +415,26 @@ class App {
   // read as they always have. False when the text is not a settings file.
   bool applyRestoredSettings(const std::string& text, const char* why, Refresh& refresh);
 
+  // --- The Drive app (app_drive.cpp, docs/drive.md) ---
+  // Share was pressed. main.cpp takes the request once, runs the checks
+  // (driveRefusal()), and either answers with driveRefused() or calls
+  // driveStarting() and goes on to save everything and restart into the
+  // Drive image.
+  bool takeDriveRequest();
+  // Share will not start: an alert over the Drive app says why. The button
+  // reads Share again. Fast when Drive is on screen, else None.
+  Refresh driveRefused(DriveRefusal why);
+  // The cheap checks passed: the button reads Starting…, and the sentence
+  // says PxOS is checking the card, saving and restarting. Fast when Drive
+  // is on screen, else None.
+  Refresh driveStarting();
+  bool driveStartingShown() const { return driveStarting_; }
+  // The boot after a share: Drive opens on its result, `r` (from the
+  // handoff and result records, drive_records.h). Asks for a full refresh.
+  Refresh showDriveResult(const drive::Report& r);
+  // The words the result screen says for `r` (tested on their own).
+  static std::string driveResultText(const drive::Report& r);
+
   // --- The Reader (app_reader.cpp, docs/reader.md) ---
   // The books on the card that the Reader lists and reads. None (the
   // default): its library says there is no card. `b` must outlive the App.
@@ -467,13 +488,13 @@ class App {
   // the memo editor. Calc, Clock, Timer and Fonts: docs/calc.md,
   // docs/clock.md, docs/timer.md, docs/fonts-app.md. Datebook: its Day,
   // Week and Month views; EventNote: an event's note, in the memo editor
-  // (docs/datebook.md). The sleep record
+  // (docs/datebook.md). Drive: docs/drive.md. The sleep record
   // stores the number: new ones go at the end. 4 was the placeholder apps'
   // screen until 2026-12-01; it is never given again, and a sleep record
   // holding it restores to the launcher.
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
-    Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15,
+    Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15, Drive = 16,
   };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
@@ -1768,6 +1789,29 @@ class App {
   SyncLogEntry syncLast_;                 // the last that synced
   SyncLogEntry syncLog_[kSyncLogLines];   // the latest first
   int syncState_ = -1;
+
+  // --- The Drive app (app_drive.cpp) ---
+  // Where things are, upright and turned (the steps or the last share
+  // beside the button then), as the Sync app lays out.
+  struct DriveLayout {
+    int dx = 0;           // the left column's left edge
+    Rect button;          // the big Share button
+    int labelRight = 0;   // Card:, Battery:
+    int rowTop[2] = {};
+    int statusX = 0, statusW = 0, statusTop = 0, statusLineH = 32;
+    int statusLines = 4;
+    int listX = 0, listW = 0, headingTop = 0, ruleY = 0, listTop = 0;
+    int stepH = 34;
+  };
+  DriveLayout driveLayout() const;
+  Refresh openDrive();
+  Refresh tapDrive(int x, int y);
+  void drawDrive(Surface& s) const;
+  std::string driveStatusText() const;
+  bool driveRequest_ = false;
+  bool driveStarting_ = false;
+  bool driveHasResult_ = false;
+  drive::Report driveReport_;
 
   // --- Preferences > Wi-Fi (app_wifi.cpp) ---
   enum class WifiDialog : uint8_t { Password, Name };

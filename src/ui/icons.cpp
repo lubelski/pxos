@@ -183,6 +183,8 @@ const char* appName(AppId id) {
       return "Reader";
     case AppId::Datebook:
       return "Datebook";
+    case AppId::Drive:
+      return "Drive";
   }
   return "";
 }
@@ -211,8 +213,30 @@ const char* appKey(AppId id) {
       return "reader";
     case AppId::Datebook:
       return "datebook";
+    case AppId::Drive:
+      return "drive";
   }
   return "";
+}
+
+namespace {
+
+// Drive's card (drawDriveMark): a memory card 44 x 56 px with its top-right
+// corner cut, three contacts along its top, and the label below them gray
+// when `gray`, flush to the outline. In the cell's coordinates, centered on
+// (57, 47).
+void drawDriveCard(const Pen& p, bool gray) {
+  constexpr float kL = 35, kR = 79, kTop = 19, kBottom = 75, kCut = 14, kLabel = 45;
+  if (gray)
+    p.grayBox(kL + Pen::kFlushPath, kLabel, kR - kL - 2 * Pen::kFlushPath, kBottom - Pen::kFlushPath - kLabel, 0);
+  p.path({kL, kTop, kR - kCut, kTop, kR, kTop + kCut, kR, kBottom, kL, kBottom, kL, kTop});
+  for (float x : {42.0f, 50.0f, 58.0f}) p.frr(x, kTop + 7, 4, 12, 0);
+}
+
+}  // namespace
+
+void drawDriveMark(Surface& s, int cx, int cy, bool gray) {
+  drawDriveCard(Pen{s, static_cast<float>(cx - 57), static_cast<float>(cy - 47)}, gray);
 }
 
 namespace {
@@ -360,6 +384,10 @@ void drawStippledIcon(const Pen& p, AppId id, bool b) {
       } else {
         p.haloBox(60.5f, 50, 11, 11, 1.03f);
       }
+      return;
+    case AppId::Drive:
+      // One proposal: the label gray, the contacts solid.
+      drawDriveCard(p, true);
       return;
     case AppId::Fonts:
     case AppId::Sync:
@@ -542,6 +570,9 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       break;
     case AppId::Sync:
       drawSyncMark(s, cellX + 57, cellY + 47);
+      break;
+    case AppId::Drive:
+      drawDriveCard(p, false);
       break;
     case AppId::Reader:
       // An open book seen from above: two pages from the spine, each a

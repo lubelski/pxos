@@ -205,7 +205,7 @@ void test_nav_setting() {
   // shows four slot rows. The area is 704 px, so the screen is laid out
   // again, with one full refresh.
   Rig r;
-  r.tap(kCell(1), kRow(1));
+  r.tap(kCell(2), kRow(1));
   r.after();
   r.panel("Buttons");
   CHECK(tapBarLayout(r, 1) == Refresh::Full);
@@ -228,7 +228,7 @@ void test_nav_setting() {
     Settings t = navigatorAs();
     t.buttons[static_cast<int>(Control::NavSlot4)] = A::Rotation;
     Rig q(t);
-    q.tap(kCell(1), kRow(1));
+    q.tap(kCell(2), kRow(1));
     q.after();
     q.panel("Buttons");
     CHECK(tapNavSlot(q, 3) == Refresh::Full);
@@ -253,7 +253,7 @@ void test_nav_layout_never_blocks() {
   s.buttons[static_cast<int>(Control::BarSlot5)] = A::Home;
   s.buttons[static_cast<int>(Control::BottomButton)] = A::Down;
   Rig r(s);
-  r.tap(kCell(1), kRow(1));
+  r.tap(kCell(2), kRow(1));
   r.after();
   r.panel("Buttons");
   CHECK(tapBarLayout(r, 1) == Refresh::Full);
@@ -276,7 +276,7 @@ void test_nav_layout_never_blocks() {
   v.buttons[static_cast<int>(Control::NavSlot1)] = A::Home;
   v.buttons[static_cast<int>(Control::BottomButton)] = A::Down;
   Rig q(v);
-  q.tap(kCell(1), kRow(1));
+  q.tap(kCell(2), kRow(1));
   q.after();
   q.panel("Buttons");
   CHECK(tapBarLayout(q, 0) == Refresh::Full);
@@ -302,16 +302,16 @@ void test_nav_launcher() {
   CHECK(logged("ui: nav start=240,752 end=242,755 dx=2 dy=3 ms=120 result=go reason=tap"));
   CHECK(logged("ui: focus item=1 move=go from=none"));
   renderBoth(r.app, r.t, "launcher-navigator-focus");
-  // Right, right, down: Datebook, then Reader below it.
+  // Right three times, down: Drive, then Reader below it.
   CHECK(nav(r, NavMove::Right) == Refresh::Fast && focusOf(r) == "2");
   CHECK(nav(r, NavMove::Right) == Refresh::Fast && focusOf(r) == "3");
-  CHECK(nav(r, NavMove::Down) == Refresh::Fast && focusOf(r) == "7");
+  CHECK(nav(r, NavMove::Right) == Refresh::Fast && focusOf(r) == "4");
+  CHECK(nav(r, NavMove::Down) == Refresh::Fast && focusOf(r) == "8");
   CHECK(logged("result=down reason=flick"));
   renderBoth(r.app, r.t, "launcher-navigator-focus-reader");
   // Nothing below Reader (the last row is shorter): the move stops.
-  CHECK(nav(r, NavMove::Down) == Refresh::None && focusOf(r) == "7");
-  CHECK(logged("ui: focus stop item=7 move=down"));
-  CHECK(nav(r, NavMove::Right) == Refresh::Fast && focusOf(r) == "8");
+  CHECK(nav(r, NavMove::Down) == Refresh::None && focusOf(r) == "8");
+  CHECK(logged("ui: focus stop item=8 move=down"));
   CHECK(nav(r, NavMove::Right) == Refresh::None && focusOf(r) == "8");  // a row's end
   CHECK(nav(r, NavMove::Left) == Refresh::Fast && focusOf(r) == "7");
   // Esc lets go: the launcher as before, byte for byte.
@@ -329,9 +329,10 @@ void test_nav_launcher() {
   CHECK(nav(r, NavMove::Go) == Refresh::Fast);
   CHECK(nav(r, NavMove::Right) == Refresh::Fast);
   CHECK(nav(r, NavMove::Right) == Refresh::Fast);
+  CHECK(nav(r, NavMove::Right) == Refresh::Fast);
   CHECK(nav(r, NavMove::Down) == Refresh::Fast);
   CHECK(nav(r, NavMove::Go) != Refresh::None);
-  CHECK(logged("ui: focus go item=7") && logged("ui: open app=Reader"));
+  CHECK(logged("ui: focus go item=8") && logged("ui: open app=Reader"));
   CHECK(r.at("screen=reader") && focusOf(r).empty());
   // Home: back on the launcher, nothing is focused.
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
@@ -381,7 +382,7 @@ void test_nav_lists() {
   // Memos: Go focuses the first memo; down moves; Go opens it.
   {
     Rig r(navigatorAs());
-    r.tap(kCell(0), kRow(1));
+    r.tap(kCell(1), kRow(1));
     r.after();
     CHECK(r.at("screen=memos"));
     CHECK(nav(r, NavMove::Down) == Refresh::Fast && focusOf(r) == "1");
@@ -396,7 +397,7 @@ void test_nav_lists() {
   // Down do. The long memo is the third.
   {
     Rig r(navigatorAs());
-    r.tap(kCell(0), kRow(1));
+    r.tap(kCell(1), kRow(1));
     r.after();
     CHECK(r.tap(200, listRowY(2)) == Refresh::Fast);
     CHECK(r.at("screen=memo:3/9 page=1/"));

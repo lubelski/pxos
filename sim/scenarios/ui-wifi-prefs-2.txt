@@ -4,7 +4,7 @@
 # page, the list on its second, and the password dialog with the
 # keyboard strip beside it. Run by x4sim with --flash-dir and --keep-nvs.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=prefs:index
 200:TAP:80,207
 0:WAIT:^ui: prefs panel=wifi from=index
