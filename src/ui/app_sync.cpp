@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 
 #include "app.h"
@@ -501,7 +502,7 @@ void App::drawSync(Surface& s) const {
   if (syncRunning_) {
     s.fillRoundRect(cx - r * 0.8f, iconY - r * 0.8f, r * 1.6f, r * 1.6f, Corners::all(3), kBlack);
   } else {
-    drawSyncArrows(s, cx, iconY, r, 4, kBlack);
+    drawSyncMark(s, static_cast<int>(std::lround(cx)), static_cast<int>(std::lround(iconY)));
   }
   const char* label = syncRunning_ ? (syncStopping_ ? "Stopping…" : "Stop") : "Sync";
   s.textCentered(big, b.x, b.w, b.y + b.h - big.lineHeight - 10, label, kBlack);

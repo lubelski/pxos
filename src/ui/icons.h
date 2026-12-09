@@ -86,9 +86,10 @@ void setStippleSampler(bool on);
 // The tones an icon's gray part is drawn in: black and white checkered in
 // Mono, the light gray in Gray4.
 void stippleTones(const Surface& s, uint8_t& a, uint8_t& b);
-// Sync's mark: two arrows chasing each other round a circle of radius `r`
-// centred on (cx, cy), in strokes `t` wide, as HotSync's was.
-void drawSyncArrows(Surface& s, float cx, float cy, float r, float t, uint8_t tone);
+// Sync's mark: two arrows round a rounded square, about 44 x 44 px,
+// centered on (cx, cy), a pixel corner, in black: the launcher's Sync icon
+// and the Sync app's button.
+void drawSyncMark(Surface& s, int cx, int cy);
 
 // A direction on the screen as the reader sees it.
 enum class Arrow : uint8_t { Up, Down, Left, Right };
