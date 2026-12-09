@@ -7,6 +7,7 @@
 
 #include "app_layout.h"
 #include "fonts.h"
+#include "text_fit.h"
 #include "../storage/card.h"
 
 namespace ui {
@@ -158,51 +159,18 @@ constexpr int kAppPrefsCompactFirstRow = 72, kAppPrefsCompactPitch = 46;
 
 // The Delete and Restart alerts (kConfirm): app_layout.h.
 
-// Preferences.
-constexpr int kLabelRight = 228;
-// Set Time: and Set Date:, rows at 96 and 178 with their fields 12 px
-// above (chrome::fieldRect()).
-constexpr int kTimeRowTop = 96, kDateRowTop = 178;
-constexpr Rect kTimeField = {240, 84, 190, 56};
-constexpr Rect kDateField = {240, 166, 190, 56};
-constexpr int kAutoSleepTop = 260;
-// Orientation, 70 px under Auto-sleep, as the design draws it (page
-// "Rotation", row 6).
-constexpr int kOrientationTop = 330;
-// Battery, read-only, 70 px under Orientation.
-constexpr int kBatteryTop = 400;
-// Developer mode (docs/developer-mode.md): "Developer mode:" on a line of
-// its own from the left margin, as the Keyboard panel's "Show lowercase
-// letters:", since it is too long in Bold to end where the labels do; its
-// Off/On picker under it, as far below Battery as Show lowercase letters'
-// is below Layout.
-constexpr const char* kDeveloperModeLabel = "Developer mode:";
-constexpr int kDeveloperModeTop = 498;
-// The Text panel's row, Default font, where the Light panel's first is
-// (Size, Weight and Rendering went with Inter, and Spacing moved to the
-// launcher's Display Options, 2026-12-01).
-constexpr int kTextRowTop[kTextOptionCount] = {96};
-// The Light panel's rows: Light, Brightness, Warmth, as the Text panel's.
-constexpr int kLightRowTop[3] = {96, 178, 260};
+// Preferences. Every panel but Buttons is a stacked form laid out by
+// App::formTop() and the sizes beside it (docs/layout.md, "Preferences'
+// form"): each label over its control, both from the left margin, each
+// size Classic's scaled by the line; a group (the Display panel's Black
+// border) has a heading with a 2 px rule under it, as the Buttons panel's
+// groups do.
+constexpr const char* kDeveloperModeLabel = "Dev Mode:";
 constexpr const char* kLightRowLabels[3] = {"Light:", "Brightness:", "Warmth:"};
-// The Display panel: "Black border:" on a line of its own from the left
-// margin, as the Keyboard panel's "Show lowercase letters:", then a row
-// for each edge, Top, Bottom, Left and Right (Edge order), 82 px apart as
-// the Light panel's, each Off, 4 px, 8 px or 12 px. "Bottom border:" in
-// Block's Bold would not end at any panel's label edge, so the heading
-// names the border once.
-constexpr int kBorderRowTop[kEdgeCount] = {120, 202, 284, 366};
-constexpr const char* kBorderHeading = "Black border:";
+constexpr const char* kBorderHeading = "Black border";
 constexpr const char* kBorderRowLabels[kEdgeCount] = {"Top:", "Bottom:", "Left:", "Right:"};
 const char* borderValue(const Border& b, int e) { return kBorderWidthNames[std::max(0, borderChoice(b.px[e]))]; }
-// The Keyboard panel's rows. Layout's label ends where the other panels'
-// do, leaving room for "Alphabetical". "Show lowercase letters:" is too
-// long in Bold to end there, so it has a line of its own from the left
-// margin, and its picker sits under it where the other pickers do.
-constexpr int kKeyboardLayoutTop = 96;
-constexpr int kLowercaseTop = 194;
 constexpr const char* kLowercaseLabel = "Show lowercase letters:";
-int lowercaseLabelRight() { return kLabelRight; }
 // A panel's buttons in its lower left, as a memo's Done and Details are:
 // Done, 130 px at Classic's line, and the Buttons and Text panels' Default
 // beside it, 150 px (LineLayout::buttonW()).
@@ -210,25 +178,18 @@ constexpr int kPrefsDoneW = 130, kPrefsDefaultW = 150;
 // A panel shows through a window from the title row (its foot, the
 // layout's titleH()) to 8 px above its Done, scrolled when it is taller
 // (above the keyboard, turned).
-// The Storage panel, in two parts, a page each (rows of a label and a
-// value, 52 px apart). The card: its four rows (Card, Format, Size,
-// Free), the last Test card's three (Last test, Write, Read), and Test card
-// beside Eject (Use card when no card is in use). Under a rule, the store:
-// each app's records, the card copy, the internal flash's use and the
-// newest snapshot, then Import and Restore, and Restart. With the keyboard
-// open, the panel scrolls through its window as the others do.
-constexpr int kStorageRowTop[4] = {76, 128, 180, 232};
-constexpr int kTestRowTop[3] = {284, 336, 388};
-constexpr Rect kTestCardButton = {16, 448, 170, 56};
-constexpr Rect kEjectButton = {202, 448, 150, 56};
-constexpr int kStorageRuleY = 528;
-constexpr int kStoreRowTop = 544;
-constexpr int kStoreRowStep = 52;
+// The Storage panel, in two parts, a page each, on the form's rows. The
+// card: its four rows (Card, Format, Size, Free), the last Test card's
+// three (Last test, Write, Read), and Test card beside Eject (Use card when
+// no card is in use). Under a rule, the store: each app's records, the
+// card copy, the internal flash's use and the newest snapshot, then Import
+// and Restore, and Restart. With the keyboard open, the panel scrolls
+// through its window as the others do.
+constexpr int kTestCardW = 170, kEjectW = 150;
 constexpr int kStoreAppRows = 3;  // apps with records shown: Memos, Tasks and Datebook's events
 // The store's page, with the keyboard closed, shows the panel from its
 // first row as the card's page shows its own (App::prefsShift()).
 // Under the store's rows: Import and Restore, then Restart.
-constexpr int kStoreButtonsGap = 20;
 constexpr int kImportW = 150, kRestoreW = 160, kRestartW = 150;
 // Restore's list of snapshots: rows as the memo list's.
 constexpr int kSnapshotNumberRight = 92;
@@ -883,24 +844,110 @@ chrome::TitleRow App::titleRow() const {
   }
 }
 
-Rect App::storageButton(int i) const {
-  const Rect r = i == 0 ? kTestCardButton : kEjectButton;
-  return {r.x, prefsY(r.y), r.w, layout().tapH(r.h)};
+// The form, stacked: each label on its own line from the left margin, in
+// Bold, its control under it from the same margin, `px(4)` between, the
+// control running to 8 px short of the scroll bar's place. A row is the
+// label's line, that gap, the box and `px(14)`: 107 px at Classic's line
+// (33, 4, 56, 14), 78 at Compact's (22, 3, 44, 9). The first label is
+// `px(16)` under the title row. Stacked since the owner's choice of
+// 2026-12-08 ("let's try stacked forms for prefs. the columns just keeps
+// being a pain"); until then labels ended in a column at 228 with their
+// controls beside them.
+int App::formLabelH() const { return fonts::kBold.lineHeight + layout().px(4); }
+int App::formControlX() const { return layout().px(16); }
+int App::formPitch() const { return formLabelH() + layout().tapH(56) + layout().px(14); }
+int App::formTop(int row) const {
+  const LineLayout l = layout();
+  return l.titleH() + l.px(16) + formLabelH() + l.px(12) + l.tapPad(56) + row * formPitch();
+}
+// A row's label, on its own line above the row's box.
+void App::formRowLabel(Surface& s, int top, const char* label) const {
+  if (!*label) return;
+  s.text(fonts::kBold, layout().px(16), formBox(top).y - layout().px(4) - fonts::kBold.lineHeight, label, kBlack);
+}
+Rect App::prefsControlAt(int i) const {
+  if (screen_ != Screen::Prefs || prefsIndex_) return {};
+  Rect r{};
+  switch (prefsPanel_) {
+    case PrefsPanel::General: {
+      static constexpr int kRows[5] = {0, 1, 2, 3, 5};
+      if (i >= 0 && i < 5) r = formBox(generalTop(kRows[i]));
+      break;
+    }
+    case PrefsPanel::Text:
+      if (i >= 0 && i < kTextOptionCount) r = formBox(formTop(i));
+      break;
+    case PrefsPanel::Light:
+      if (i >= 0 && i < 3) r = formBox(formTop(i));
+      break;
+    case PrefsPanel::Keyboard:
+      if (i >= 0 && i < 2) r = formBox(formTop(i));
+      break;
+    case PrefsPanel::Display:
+      if (i >= 0 && i < kEdgeCount) r = formBox(formTop(i) + formHeadingH());
+      break;
+    case PrefsPanel::Storage:
+      if (i == 0 || i == 1) r = storageButton(i);
+      if (i >= 2 && i < 5) r = storeButton(i - 2);
+      break;
+    case PrefsPanel::Wifi:
+      if (i == 0) r = formBox(formTop(0));
+      if (i >= 1 && i < 4) r = wifiButton(i - 1);
+      if (i >= 4 && wifiOn() && i - 4 < static_cast<int>(wifi_->state().networks.size())) r = wifiRow(i - 4);
+      break;
+    case PrefsPanel::Buttons:
+      break;
+  }
+  if (r.w == 0) return r;
+  return {r.x + prefsDx(), r.y - prefsShift(), r.w, r.h};
 }
 
-int App::storageRuleY() const { return prefsY(kStorageRuleY); }
-int App::storeTop() const { return prefsY(kStoreRowTop); }
-int App::storeStep() const { return layout().px(kStoreRowStep); }
+int App::formHeadingH() const { return fonts::kBold.lineHeight + layout().px(4) + 2 + layout().px(14); }
+Rect App::formBox(int top) const {
+  // Controls end 8 px (Classic's) short of the scroll bar's place, which a
+  // panel taller than its window shows at the area's right.
+  return chrome::fieldRect(formControlX(), top, formW() - chrome::scrollUpArrow().w - layout().px(8) - formControlX(),
+                           layout());
+}
+
+// General's rows: Set Time, Set Date, Auto-sleep, Orientation, Battery,
+// Dev Mode.
+int App::generalTop(int row) const { return formTop(row); }
+
+// Storage: every row on the form's pitch. The card's seven (Write and Read
+// kept for, so Test card does not move when a test ends), Test card and
+// Eject on the eighth; the rule, then the store's six and its buttons.
+
+Rect App::storageButton(int i) const {
+  static constexpr int kW[2] = {kTestCardW, kEjectW};
+  static constexpr const char* kLabels[2] = {"Test card", "Use card"};
+  const LineLayout l = layout();
+  return chrome::rowButton(l, l.px(16), formBox(formTop(7)).y, l.tapH(56), kW, kLabels, i);
+}
+
+int App::storageRuleY() const { return storageButton(0).bottom() + layout().px(14); }
+int App::storeTop() const { return storageRuleY() + 2 + layout().px(14) + layout().px(12) + layout().tapPad(56); }
+int App::storeStep() const { return formPitch(); }
 
 int App::storeButtonsTop() const {
   Storage::AppRecords apps[kStoreAppRows];
   const int napps = storeAppRows(apps);
-  return storeTop() + (napps + 3) * storeStep() + layout().px(kStoreButtonsGap);
+  return formBox(storeTop() + (napps + 3) * storeStep()).y;
+}
+
+Rect App::storeButton(int i) const {
+  static constexpr int kW[2] = {kImportW, kRestoreW};
+  static constexpr const char* kLabels[2] = {"Import…", "Restore…"};
+  static constexpr int kRestart[1] = {kRestartW};
+  static constexpr const char* kRestartLabel[1] = {"Restart…"};
+  const LineLayout l = layout();
+  if (i == 2) return chrome::rowButton(l, l.px(16), storeRestartTop(), l.tapH(56), kRestart, kRestartLabel, 0);
+  return chrome::rowButton(l, l.px(16), storeButtonsTop(), l.tapH(56), kW, kLabels, i);
 }
 
 // Restart under Import and Restore: a button and 16 px (72 px at Classic's
 // line).
-int App::storeRestartTop() const { return storeButtonsTop() + layout().tapH(56) + layout().px(16); }
+int App::storeRestartTop() const { return storeButtonsTop() + formPitch(); }
 
 bool App::changeAppPrefs(const AppPrefs& next, const char* why) {
   // Only the organizer's own list of apps (organizerAppPrefs()).
@@ -1523,19 +1570,19 @@ int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - layout
 int App::prefsPanelBottom() const {
   switch (prefsPanel_) {
     case PrefsPanel::General:
-      return prefsY(kDeveloperModeTop) + layout().tapH(56);
+      return formBox(generalTop(5)).bottom() + layout().px(8);
     case PrefsPanel::Keyboard:
-      return prefsY(kLowercaseTop) + layout().tapH(56);
+      return formBox(formTop(1)).bottom() + layout().px(8);
     case PrefsPanel::Light:
-      return prefsY(kLightRowTop[2]) + layout().tapH(56);
+      return formBox(formTop(2)).bottom() + layout().px(8);
     case PrefsPanel::Display:
-      return prefsY(kBorderRowTop[kEdgeCount - 1]) + layout().tapH(56);
+      return formBox(formTop(kEdgeCount - 1) + formHeadingH()).bottom() + layout().px(8);
     case PrefsPanel::Wifi:
       return wifiPanelBottom();
     case PrefsPanel::Storage:
       return storeRestartTop() + layout().tapH(56) + layout().px(8);
     case PrefsPanel::Text:
-      return prefsY(kTextRowTop[kTextOptionCount - 1]) + layout().tapH(56);
+      return formBox(formTop(kTextOptionCount - 1)).bottom() + layout().px(8);
     case PrefsPanel::Buttons:
       return buttonsLayout().bottom;
   }
@@ -1546,7 +1593,7 @@ int App::prefsPanelBottom() const {
 // its window holds each one whole: upright, with the keyboard closed.
 bool App::storagePaged() const {
   return !prefsIndex_ && prefsPanel_ == PrefsPanel::Storage && storageRuleY() <= prefsWindowBottom() &&
-         prefsPanelBottom() - (storeTop() - prefsY(kStorageRowTop[0])) <= prefsWindowBottom();
+         prefsPanelBottom() - (storeTop() - formTop(0)) <= prefsWindowBottom();
 }
 
 // A panel taller than its window pages: each page moves it up by the
@@ -1556,15 +1603,15 @@ int App::prefsPages() const {
   if (storagePaged()) return 2;
   const int over = prefsPanelBottom() - prefsWindowBottom();
   if (over <= 0) return 1;
-  const int step = prefsWindowBottom() - layout().titleH() - storeStep();
+  const int step = prefsWindowBottom() - layout().titleH() - layout().px(52);  // a page keeps 52 px of the last
   return 1 + (over + step - 1) / step;
 }
 
 int App::prefsShift() const {
   if (screen_ != Screen::Prefs || prefsIndex_ || prefsPage_ == 0) return 0;
-  if (storagePaged()) return storeTop() - prefsY(kStorageRowTop[0]);
+  if (storagePaged()) return storeTop() - formTop(0);
   const int over = std::max(0, prefsPanelBottom() - prefsWindowBottom());
-  const int step = prefsWindowBottom() - layout().titleH() - storeStep();
+  const int step = prefsWindowBottom() - layout().titleH() - layout().px(52);  // a page keeps 52 px of the last
   return std::min(prefsPage_ * step, over);
 }
 
@@ -2907,11 +2954,10 @@ Refresh App::tapMemos(int x, int y) {
 Refresh App::tapPrefs(int x, int y) {
   // A popup's anchor, from where the panel lays it out to where it is drawn.
   const auto formAnchor = [this](int ax, int top) { return Rect{ax + prefsDx(), top - prefsShift(), 0, 0}; };
-  const LineLayout l = layout();
   if (prefsPanel_ == PrefsPanel::General) {
     const DateTime t = now(nowMs_);
-    const Rect timeField = chrome::fieldRect(kTimeField.x, prefsY(kTimeRowTop), kTimeField.w, l);
-    const Rect dateField = chrome::fieldRect(kDateField.x, prefsY(kDateRowTop), kDateField.w, l);
+    const Rect timeField = formBox(generalTop(0));
+    const Rect dateField = formBox(generalTop(1));
     // A clock that is not known is set whole: the time, then the date.
     if (!clockKnown_ && (timeField.contains(x, y) || dateField.contains(x, y))) return askForClock("prefs");
     if (timeField.contains(x, y)) {
@@ -2932,15 +2978,12 @@ Refresh App::tapPrefs(int x, int y) {
       log("ui: dialog open name=set_date");
       return Refresh::Fast;
     }
-    char value[16];
-    formatAutoSleep(settings_.autoSleepMinutes, value, sizeof(value));
-    if (chrome::pickerRowRect(kLabelRight, prefsY(kAutoSleepTop), value, l).contains(x, y))
-      return openPopup(PopupKind::AutoSleep, 0, formAnchor(kLabelRight + 48, prefsY(kAutoSleepTop)));
-    if (chrome::pickerRowRect(kLabelRight, prefsY(kOrientationTop), orientationName(orientation()), l).contains(x, y))
-      return openPopup(PopupKind::Orientation, 0, formAnchor(kLabelRight + 48, prefsY(kOrientationTop)));
-    if (chrome::pickerRowRect(kLabelRight, prefsY(kDeveloperModeTop), kOffOn[settings_.developerMode ? 1 : 0], l)
-            .contains(x, y))
-      return openPopup(PopupKind::DeveloperMode, 0, formAnchor(kLabelRight + 48, prefsY(kDeveloperModeTop)));
+    if (formBox(generalTop(2)).contains(x, y))
+      return openPopup(PopupKind::AutoSleep, 0, formAnchor(formValueX(), generalTop(2)));
+    if (formBox(generalTop(3)).contains(x, y))
+      return openPopup(PopupKind::Orientation, 0, formAnchor(formValueX(), generalTop(3)));
+    if (formBox(generalTop(5)).contains(x, y))
+      return openPopup(PopupKind::DeveloperMode, 0, formAnchor(formValueX(), generalTop(5)));
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Storage) return tapStorage(x, y);
@@ -2949,32 +2992,31 @@ Refresh App::tapPrefs(int x, int y) {
     const char* values[3] = {kOffOn[settings_.lightOn ? 1 : 0], kLightBrightnessNames[settings_.lightBrightness],
                              kLightWarmthNames[settings_.lightWarmth]};
     const PopupKind kinds[3] = {PopupKind::LightOn, PopupKind::LightBrightness, PopupKind::LightWarmth};
+    (void)values;
     for (int row = 0; row < 3; ++row)
-      if (chrome::pickerRowRect(kLabelRight, prefsY(kLightRowTop[row]), values[row], l).contains(x, y))
-        return openPopup(kinds[row], 0, formAnchor(kLabelRight + 48, prefsY(kLightRowTop[row])));
+      if (formBox(formTop(row)).contains(x, y)) return openPopup(kinds[row], 0, formAnchor(formValueX(), formTop(row)));
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Display) {
-    for (int e = 0; e < kEdgeCount; ++e)
-      if (chrome::pickerRowRect(kLabelRight, prefsY(kBorderRowTop[e]), borderValue(settings_.border, e), l).contains(x, y))
-        return openPopup(PopupKind::BlackBorder, e, formAnchor(kLabelRight + 48, prefsY(kBorderRowTop[e])));
+    for (int e = 0; e < kEdgeCount; ++e) {
+      const int top = formTop(e) + formHeadingH();
+      if (formBox(top).contains(x, y)) return openPopup(PopupKind::BlackBorder, e, formAnchor(formValueX(), top));
+    }
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
-    const int right = lowercaseLabelRight();
-    if (chrome::pickerRowRect(kLabelRight, prefsY(kKeyboardLayoutTop), keyboardLayoutName(settings_.keyboardLayout), l)
-            .contains(x, y))
-      return openPopup(PopupKind::KeyboardLayout, 0, formAnchor(kLabelRight + 48, prefsY(kKeyboardLayoutTop)));
-    if (chrome::pickerRowRect(right, prefsY(kLowercaseTop), kOffOn[settings_.showLowercase ? 1 : 0], l).contains(x, y))
-      return openPopup(PopupKind::Lowercase, 0, formAnchor(right + 48, prefsY(kLowercaseTop)));
+    const int lower = formTop(1);
+    if (formBox(formTop(0)).contains(x, y))
+      return openPopup(PopupKind::KeyboardLayout, 0, formAnchor(formValueX(), formTop(0)));
+    if (formBox(lower).contains(x, y)) return openPopup(PopupKind::Lowercase, 0, formAnchor(formValueX(), lower));
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Text) {
     for (int o = 0; o < kTextOptionCount; ++o) {
       const auto opt = static_cast<TextOption>(o);
-      const char* value = textOptionChoiceName(opt, textOptionValue(settings_, opt));
-      if (chrome::pickerRowRect(kLabelRight, prefsY(kTextRowTop[o]), value, l).contains(x, y))
-        return openPopup(PopupKind::TextOption, o, formAnchor(kLabelRight + 48, prefsY(kTextRowTop[o])));
+      (void)opt;
+      if (formBox(formTop(o)).contains(x, y))
+        return openPopup(PopupKind::TextOption, o, formAnchor(formValueX(), formTop(o)));
     }
     return Refresh::None;
   }
@@ -3530,34 +3572,42 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
       std::snprintf(buf, sizeof(buf), "Not set");
     }
     const LineLayout l = layout();
-    chrome::fieldRow(s, kLabelRight, prefsY(kTimeRowTop), "Set Time:",
-                     chrome::fieldRect(kTimeField.x, prefsY(kTimeRowTop), kTimeField.w, l), buf);
+    formRowLabel(s, generalTop(0), "Set Time:");
+    chrome::fieldRow(s, 0, generalTop(0), "", formBox(generalTop(0)), buf);
     if (clockKnown_) formatDate(now, buf, sizeof(buf));
-    chrome::fieldRow(s, kLabelRight, prefsY(kDateRowTop), "Set Date:",
-                     chrome::fieldRect(kDateField.x, prefsY(kDateRowTop), kDateField.w, l), buf);
+    formRowLabel(s, generalTop(1), "Set Date:");
+    chrome::fieldRow(s, 0, generalTop(1), "", formBox(generalTop(1)), buf);
     formatAutoSleep(settings_.autoSleepMinutes, buf, sizeof(buf));
-    chrome::pickerRow(s, kLabelRight, prefsY(kAutoSleepTop), "Auto-sleep:", buf, l);
-    chrome::pickerRow(s, kLabelRight, prefsY(kOrientationTop), "Orientation:", orientationName(orientation()), l);
+    formRowLabel(s, generalTop(2), "Auto-sleep:");
+    chrome::formPickerRow(s, generalTop(2), formBox(generalTop(2)), buf, l);
+    formRowLabel(s, generalTop(3), "Orientation:");
+    chrome::formPickerRow(s, generalTop(3), formBox(generalTop(3)), orientationName(orientation()), l);
     formatBattery(batteryPercent_, batteryCharging_, buf, sizeof(buf));
-    chrome::valueRow(s, kLabelRight, prefsY(kBatteryTop), "Battery:", buf);
-    s.text(fonts::kBold, 16, prefsY(kDeveloperModeTop) - fonts::kBold.lineHeight - l.px(4), kDeveloperModeLabel, kBlack);
-    chrome::pickerRow(s, kLabelRight, prefsY(kDeveloperModeTop), "", kOffOn[settings_.developerMode ? 1 : 0], l);
+    formRowLabel(s, generalTop(4), "Battery:");
+    s.text(fonts::kStandard, formValueX(), generalTop(4), buf, kBlack);
+    formRowLabel(s, generalTop(5), kDeveloperModeLabel);
+    chrome::formPickerRow(s, generalTop(5), formBox(generalTop(5)),
+                            kOffOn[settings_.developerMode ? 1 : 0], l);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Text) {
     for (int o = 0; o < kTextOptionCount; ++o) {
       const auto opt = static_cast<TextOption>(o);
-      chrome::pickerRow(s, kLabelRight, prefsY(kTextRowTop[o]), textOptionLabel(opt),
-                        textOptionChoiceName(opt, textOptionValue(settings_, opt)), layout());
+      formRowLabel(s, formTop(o), textOptionLabel(opt));
+      chrome::formPickerRow(s, formTop(o), formBox(formTop(o)),
+                              textOptionChoiceName(opt, textOptionValue(settings_, opt)), layout());
     }
     return;
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
-    const int right = lowercaseLabelRight();
     const LineLayout l = layout();
-    chrome::pickerRow(s, kLabelRight, prefsY(kKeyboardLayoutTop), "Layout:", keyboardLayoutName(settings_.keyboardLayout), l);
-    s.text(fonts::kBold, 16, prefsY(kLowercaseTop) - fonts::kBold.lineHeight - l.px(4), kLowercaseLabel, kBlack);
-    chrome::pickerRow(s, right, prefsY(kLowercaseTop), "", kOffOn[settings_.showLowercase ? 1 : 0], l);
+    const int lower = formTop(1);
+    formRowLabel(s, formTop(0), "Layout:");
+    chrome::formPickerRow(s, formTop(0), formBox(formTop(0)),
+                            keyboardLayoutName(settings_.keyboardLayout), l);
+    formRowLabel(s, lower, kLowercaseLabel);
+    chrome::formPickerRow(s, lower, formBox(lower),
+                            kOffOn[settings_.showLowercase ? 1 : 0], l);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Storage) {
@@ -3571,15 +3621,25 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   if (prefsPanel_ == PrefsPanel::Light) {
     const char* values[3] = {kOffOn[settings_.lightOn ? 1 : 0], kLightBrightnessNames[settings_.lightBrightness],
                              kLightWarmthNames[settings_.lightWarmth]};
-    for (int row = 0; row < 3; ++row)
-      chrome::pickerRow(s, kLabelRight, prefsY(kLightRowTop[row]), kLightRowLabels[row], values[row], layout());
+    for (int row = 0; row < 3; ++row) {
+      formRowLabel(s, formTop(row), kLightRowLabels[row]);
+      chrome::formPickerRow(s, formTop(row), formBox(formTop(row)), values[row],
+                            layout());
+    }
     return;
   }
   if (prefsPanel_ == PrefsPanel::Display) {
+    // A group's heading, as the Buttons panel's: Bold from the margin, a
+    // 2 px rule under it across the panel.
     const LineLayout l = layout();
-    s.text(fonts::kBold, 16, prefsY(kBorderRowTop[0]) - fonts::kBold.lineHeight - l.px(4), kBorderHeading, kBlack);
-    for (int e = 0; e < kEdgeCount; ++e)
-      chrome::pickerRow(s, kLabelRight, prefsY(kBorderRowTop[e]), kBorderRowLabels[e], borderValue(settings_.border, e), l);
+    const int headingTop = l.titleH() + l.px(16);
+    s.text(fonts::kBold, l.px(16), headingTop, kBorderHeading, kBlack);
+    s.fill({l.px(16), headingTop + fonts::kBold.lineHeight + l.px(4), formW() - 2 * l.px(16), 2}, kBlack);
+    for (int e = 0; e < kEdgeCount; ++e) {
+      const int top = formTop(e) + formHeadingH();
+      formRowLabel(s, top, kBorderRowLabels[e]);
+      chrome::formPickerRow(s, top, formBox(top), borderValue(settings_.border, e), l);
+    }
     return;
   }
   drawButtonsPanel(s);
@@ -3607,6 +3667,12 @@ void App::drawStorage(Surface& s) const {
   const bool other = storage_ && storage_->otherDevice();
   char buf[32];
 
+  // A row of a label and its value, the value where a field's text is.
+  const auto valueRow = [&](int top, const char* label, const char* value) {
+    formRowLabel(s, top, label);
+    s.text(fonts::kStandard, formValueX(), top,
+           fitted(fonts::kStandard, value, formBox(top).right() - formValueX()).c_str(), kBlack);
+  };
   // The card.
   const char* state = ejected                                     ? "Ejected"
                       : !c.checked                                ? "Not checked"
@@ -3616,24 +3682,24 @@ void App::drawStorage(Surface& s) const {
                                                                   : "Not usable";
   // The card's rows, one under another; rows that do not apply are left out.
   int row = 0;
-  chrome::valueRow(s, kLabelRight, prefsY(kStorageRowTop[row++]), "Card:", state);
+  valueRow(formTop(row++), "Card:", state);
   if (ejected) {
-    s.text(fonts::kStandard, 24, prefsY(kStorageRowTop[row]), "Safe to remove the card.", kBlack);
+    s.text(fonts::kStandard, layout().px(16), formTop(row), "Safe to remove the card.", kBlack);
   } else {
     if (c.present && c.fs != storage::FsType::None && c.fs != storage::FsType::Unknown)
-      chrome::valueRow(s, kLabelRight, prefsY(kStorageRowTop[row++]), "Format:", storage::fsTypeName(c.fs));
+      valueRow(formTop(row++), "Format:", storage::fsTypeName(c.fs));
     if (c.mounted) {
       // A check that ran out of time before the free-space count leaves both
       // at 0 (storage::kCheckLimitMs); Test card counts them again.
       const bool known = c.sizeBytes > 0;
       if (known) storage::formatBytes(c.sizeBytes, buf, sizeof(buf));
-      chrome::valueRow(s, kLabelRight, prefsY(kStorageRowTop[row++]), "Size:", known ? buf : "Not read");
+      valueRow(formTop(row++), "Size:", known ? buf : "Not read");
       if (known) storage::formatBytes(c.freeBytes, buf, sizeof(buf));
-      chrome::valueRow(s, kLabelRight, prefsY(kStorageRowTop[row++]), "Free:", known ? buf : "Not read");
+      valueRow(formTop(row++), "Free:", known ? buf : "Not read");
     } else if (c.present) {
       if (c.cardBytes) {
         storage::formatBytes(c.cardBytes, buf, sizeof(buf));
-        chrome::valueRow(s, kLabelRight, prefsY(kStorageRowTop[row++]), "Size:", buf);
+        valueRow(formTop(row++), "Size:", buf);
       }
       // Why the card cannot be used, in a line across the panel.
       static const struct {
@@ -3650,24 +3716,24 @@ void App::drawStorage(Surface& s) const {
           {"folder_move_failed", "Its old folder did not move."},
       };
       for (const auto& w : kWhy)
-        if (std::strcmp(c.reason, w.reason) == 0) s.text(fonts::kStandard, 24, prefsY(kStorageRowTop[row]), w.words, kBlack);
+        if (std::strcmp(c.reason, w.reason) == 0) s.text(fonts::kStandard, layout().px(16), formTop(row), w.words, kBlack);
     }
   }
   if (!t.ran) {
-    chrome::valueRow(s, kLabelRight, prefsY(kTestRowTop[0]), "Last test:", "Not run");
+    valueRow(formTop(4), "Last test:", "Not run");
   } else if (t.pass) {
-    chrome::valueRow(s, kLabelRight, prefsY(kTestRowTop[0]), "Last test:", "Passed");
+    valueRow(formTop(4), "Last test:", "Passed");
     storage::formatSpeed(t.writeKBps(), buf, sizeof(buf));
-    chrome::valueRow(s, kLabelRight, prefsY(kTestRowTop[1]), "Write:", buf);
+    valueRow(formTop(5), "Write:", buf);
     storage::formatSpeed(t.readKBps(), buf, sizeof(buf));
-    chrome::valueRow(s, kLabelRight, prefsY(kTestRowTop[2]), "Read:", buf);
+    valueRow(formTop(6), "Read:", buf);
   } else if (std::strcmp(t.reason, "no_card") == 0) {
-    chrome::valueRow(s, kLabelRight, prefsY(kTestRowTop[0]), "Last test:", "No card");
+    valueRow(formTop(4), "Last test:", "No card");
   } else if (std::strcmp(t.reason, "not_mounted") == 0) {
-    chrome::valueRow(s, kLabelRight, prefsY(kTestRowTop[0]), "Last test:", "Not usable");
+    valueRow(formTop(4), "Last test:", "Not usable");
   } else {
     std::snprintf(buf, sizeof(buf), "Failed: %s", t.reason);
-    chrome::valueRow(s, kLabelRight, prefsY(kTestRowTop[0]), "Last test:", buf);
+    valueRow(formTop(4), "Last test:", buf);
   }
   const LineLayout l = layout();
   chrome::commandButton(s, storageButton(0), "Test card", false, l);
@@ -3675,7 +3741,7 @@ void App::drawStorage(Surface& s) const {
 
   // The store. With the keyboard closed it is a page of its own; with it
   // open, the panel scrolls, and a rule parts the two.
-  if (kbOpen_) s.fill({16, storageRuleY(), kScreenW - 32, 2}, kBlack);
+  if (kbOpen_) s.fill({layout().px(16), storageRuleY(), formW() - 2 * layout().px(16), 2}, kBlack);
   const bool unreadable = storage_ && storage_->internalUnreadable();
   int top = storeTop();
   Storage::AppRecords apps[kStoreAppRows];
@@ -3684,7 +3750,7 @@ void App::drawStorage(Surface& s) const {
     char label[24];
     std::snprintf(label, sizeof(label), "%s:", apps[i].label);
     std::snprintf(buf, sizeof(buf), "%d record%s", apps[i].count, apps[i].count == 1 ? "" : "s");
-    chrome::valueRow(s, kLabelRight, top, label, buf);
+    valueRow(top, label, buf);
     top += storeStep();
   }
   const int waiting = storage_ ? storage_->cardCopyWaiting() : -1;
@@ -3697,7 +3763,7 @@ void App::drawStorage(Surface& s) const {
   } else {
     std::snprintf(buf, sizeof(buf), "%d waiting", waiting);
   }
-  chrome::valueRow(s, kLabelRight, top, "Card copy:", buf);
+  valueRow(top, "Card copy:", buf);
   top += storeStep();
   size_t used = 0, total = 0;
   if (storage_ && storage_->internalSpace(used, total)) {
@@ -3708,7 +3774,7 @@ void App::drawStorage(Surface& s) const {
   } else {
     std::snprintf(buf, sizeof(buf), "%s", unreadable ? "Can't be read" : "Not available");
   }
-  chrome::valueRow(s, kLabelRight, top, "Internal:", buf);
+  valueRow(top, "Internal:", buf);
   top += storeStep();
   // The newest snapshot on the card.
   const store::Backups* b = storage_ ? storage_->backups() : nullptr;
@@ -3729,11 +3795,10 @@ void App::drawStorage(Surface& s) const {
     formatDate(fromSeconds(b->newest().taken), date, sizeof(date));
     std::snprintf(buf, sizeof(buf), "%04u, %s", static_cast<unsigned>(b->newest().number), date);
   }
-  chrome::valueRow(s, kLabelRight, top, "Snapshot:", buf);
-  const int buttons = storeButtonsTop(), buttonH = l.tapH(56);
-  chrome::commandButton(s, {16, buttons, kImportW, buttonH}, "Import…", false, l);
-  chrome::commandButton(s, {16 + kImportW + 16, buttons, kRestoreW, buttonH}, "Restore…", false, l);
-  chrome::commandButton(s, {16, storeRestartTop(), kRestartW, buttonH}, "Restart…", false, l);
+  valueRow(top, "Snapshot:", buf);
+  chrome::commandButton(s, storeButton(0), "Import…", false, l);
+  chrome::commandButton(s, storeButton(1), "Restore…", false, l);
+  chrome::commandButton(s, storeButton(2), "Restart…", false, l);
 }
 
 void App::drawOverlay(Surface& s) const {
@@ -5205,21 +5270,20 @@ Refresh App::tapStorage(int x, int y) {
     }
     return Refresh::Fast;
   }
-  const int top = storeButtonsTop(), buttonH = layout().tapH(56);
-  if (Rect{16, storeRestartTop(), kRestartW, buttonH}.contains(x, y)) {
+  if (storeButton(2).contains(x, y)) {
     overlay_ = Overlay::ConfirmRestart;
     log("ui: alert open title=\"Restart\"");
     return Refresh::Fast;
   }
   store::Backups* b = storage_ ? storage_->backups() : nullptr;
   if (!b) return Refresh::None;
-  if (Rect{16, top, kImportW, buttonH}.contains(x, y)) {
+  if (storeButton(0).contains(x, y)) {
     log("ui: storage import");
     b->dismiss();
     b->scanImport();
     return startOp(Waiting::Scan);
   }
-  if (Rect{16 + kImportW + 16, top, kRestoreW, buttonH}.contains(x, y)) {
+  if (storeButton(1).contains(x, y)) {
     log("ui: storage restore");
     b->dismiss();
     b->listSnapshots();
@@ -5330,7 +5394,8 @@ Refresh App::opAlert(const store::Backups& b) {
     screen_ = Screen::Prefs;
     prefsPanel_ = PrefsPanel::Storage;
     prefsIndex_ = false;
-    prefsPage_ = kbOpen_ ? 0 : 1;
+    prefsPage_ = 0;
+    if (!kbOpen_) prefsPage_ = prefsPages() - 1;  // the page with Import… and Restore…
   }
   storage_->backups()->dismiss();
   const std::string many = recordsWord(b, 2, app);
@@ -5484,7 +5549,8 @@ Refresh App::tapSnapshots(int x, int y) {
     screen_ = Screen::Prefs;
     prefsPanel_ = PrefsPanel::Storage;
     prefsIndex_ = false;
-    prefsPage_ = kbOpen_ ? 0 : 1;
+    prefsPage_ = 0;
+    if (!kbOpen_) prefsPage_ = prefsPages() - 1;  // the page with Import… and Restore…
     log("ui: restore cancel");
     return Refresh::Fast;
   }

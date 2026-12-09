@@ -305,16 +305,11 @@ namespace {
 // it sits on: kButtonChamfer at the edge, nothing from that far in.
 int chamferInset(int j) { return j < kButtonChamfer ? kButtonChamfer - j : 0; }
 
-// The chamfered shape filled with `tone`, or checkered (a, b), row by row.
-void fillChamfered(Surface& s, const Rect& r, uint8_t tone, bool checkered = false, uint8_t a = 0, uint8_t b = 0) {
+// The chamfered shape filled with `tone`, row by row.
+void fillChamfered(Surface& s, const Rect& r, uint8_t tone) {
   for (int j = 0; j < r.h; ++j) {
     const int in = chamferInset(std::min(j, r.h - 1 - j));
-    const Rect row = {r.x + in, r.y + j, r.w - 2 * in, 1};
-    if (checkered) {
-      s.checker(row, a, b);
-    } else {
-      s.fill(row, tone);
-    }
+    s.fill({r.x + in, r.y + j, r.w - 2 * in, 1}, tone);
   }
 }
 
@@ -345,17 +340,16 @@ void commandButton(Surface& s, const Rect& r, const char* label, bool primary, c
   // 2026-12-05). Until then Mono drew a hard 1 px shadow below and to the
   // right, and Gray4 a soft one, which read as a heavier bottom and right
   // edge.
-  if (s.gray()) {
-    if (primary) {
-      fillChamfered(s, r, kLight);
-    } else {
-      fillChamfered(s, r, kWhite, true, kLight, kWhite);
-    }
-  } else {
-    fillChamfered(s, r, kWhite);
-  }
+  // Every button white, primary or not, with the one 1 px border pickers
+  // and fields share (owner, 2026-12-08: "pickers and buttons should all
+  // use the same 1px border"; fills punted). So a primary button looks as
+  // the others do for now. Until then the primary was stippled (round 2) or
+  // light gray in Gray4 with the others checkered.
+  (void)primary;
+  const int textTop = r.y + type.buttonTextTop();
+  fillChamfered(s, r, kWhite);
   buttonBorder(s, r);
-  s.textCentered(fonts::kStandard, r.x, r.w, r.y + type.buttonTextTop(), label, kBlack);
+  s.textCentered(fonts::kStandard, r.x, r.w, textTop, label, kBlack);
 }
 
 Rect rowButton(const LineLayout& type, int x, int top, int h, const int* widths, const char* const* labels, int i,
@@ -377,6 +371,14 @@ Rect pickerRow(Surface& s, int labelRight, int top, const char* label, const cha
   chevronDown(s, labelRight + 19, top + type.px(13));
   s.text(fonts::kStandard, labelRight + 48, top, value, kBlack);
   return pickerRowRect(labelRight, top, value, type);
+}
+
+void formPickerRow(Surface& s, int top, const Rect& box, const char* value, const LineLayout& type) {
+  s.text(fonts::kStandard, box.x + 16, top, value, kBlack);
+  // The one 1 px border buttons and fields share, the chevron at its
+  // right end.
+  buttonBorder(s, box);
+  chevronDown(s, box.right() - type.px(16) - 16, top + type.px(13));
 }
 
 void valueRow(Surface& s, int labelRight, int top, const char* label, const char* value) {

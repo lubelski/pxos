@@ -191,6 +191,14 @@ class App {
   // button `i` (New, Details…; Done, Details…; Done, Default; Cancel).
   Point tapPoint(const Rect& r) const;
   Rect lowerLeftButtonAt(int i) const;
+  // The open Preferences panel's control `i`, as drawn (in the app area,
+  // the panel's page and turned offset counted), or an empty rect: General's
+  // Set Time, Set Date, Auto-sleep, Orientation, Dev Mode; Text's Default
+  // font; Light's three; Keyboard's Layout and Show lowercase letters;
+  // Display's Top, Bottom, Left, Right; Storage's Test card, Eject, Import…,
+  // Restore…, Restart…; Wi-Fi's picker, Scan, Other…, Forget, then its
+  // networks' rows.
+  Rect prefsControlAt(int i) const;
   // What is open over the screen, as laid out (in the app area; empty when
   // there is none): the open dialog's or alert's command button `i` (OK
   // or the action first); its tapped row `i` (an app's Preferences: its
@@ -788,11 +796,15 @@ class App {
   Rect questionButton(int i) const;
   Rect questionCheckRow() const;
   Point overlayShift() const;
-  // Preferences' panels keep their upright layout, 480 px wide, drawn this
-  // far across: centered in the area. Taller than the area, they show
-  // through a window from the title row down, a page at a time, as above
-  // the keyboard.
-  int prefsDx() const { return (area().w - kScreenW) / 2; }
+  // Preferences' panels are forms as wide as the area, from its left, as
+  // the index is, in every orientation (formW()). The Buttons panel keeps
+  // its upright layout, 480 px wide, drawn this far across: centered in
+  // the area. Taller than the area, a panel shows through a window from the
+  // title row down, a page at a time, as above the keyboard.
+  int prefsDx() const {
+    return !prefsIndex_ && prefsPanel_ == PrefsPanel::Buttons ? (area().w - kScreenW) / 2 : 0;
+  }
+  int formW() const { return area().w; }
   // A panel's window ends 8 px above its Done; the index's at the
   // keyboard, or the area's bottom.
   int prefsWindowBottom() const { return prefsIndex_ ? contentBottom() : buttonsTop() - 8; }
@@ -800,6 +812,21 @@ class App {
   // A place on a Preferences panel: Classic's `y`, laid out for the
   // default font's line (LineLayout::below()).
   int prefsY(int y) const { return layout().below(y); }
+  // The panels' stacked form (docs/layout.md, "Preferences' form"): each
+  // label over its control, one row pitch, each Classic's size scaled.
+  int formControlX() const;       // every label's and control's left edge
+  int formPitch() const;          // from one row to the next
+  int formTop(int row) const;     // row `row`'s text top, from the first
+  int formLabelH() const;         // a label's line and the gap above its box
+  void formRowLabel(Surface& s, int top, const char* label) const;
+  int formHeadingH() const;       // what a group's heading and its rule add
+  Rect formBox(int top) const;    // a field's or picker's box, for a row at `top`
+  int generalTop(int row) const;  // General's row `row`
+  // A plain value's text: where a field's or picker's text starts.
+  int formValueX() const { return formControlX() + 16; }
+  // Storage's buttons: 0 Import, 1 Restore, 2 Restart.
+  Rect storeButton(int i) const;
+  int wifiRuleY() const;
   // The Storage panel's parts, for the default font's line.
   Rect storageButton(int i) const;  // 0 Test card, 1 Eject
   int storageRuleY() const;

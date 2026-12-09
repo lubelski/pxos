@@ -22,15 +22,18 @@
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none
 200:TAP:300,111
 0:WAIT:^ui: prefs panel=general from=index
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+0:WAIT:^ui: shown screen=prefs:general page=1/2 overlay=none
 0:SHOT:prefs-general-developer-mode.png
-700:TAP:320,510
+# Dev Mode is on the panel's second page.
+700:TAP:466,706
+0:WAIT:^ui: shown screen=prefs:general page=2/2 overlay=none
+700:TAP:230,604
 0:WAIT:^ui: popup open kind=developer_mode control=0$
 0:WAIT:^ui: shown .*overlay=popup
-200:TAP:320,570
+200:TAP:88,663
 0:WAIT:^ui: popup choose="On"
 0:WAIT:^ui: developer_mode on why=preferences$
-0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+0:WAIT:^ui: shown screen=prefs:general page=2/2 overlay=none
 0:WAIT:^ui: settings saved bytes=50 ok=1
 0:SHOT:prefs-general-developer-mode-on.png
 # A computer on the cable holds auto-sleep off: more than its 2 minutes
@@ -75,7 +78,7 @@
 0:SERIAL:dev settle
 0:WAIT:^ui: dev settled
 0:SERIAL:dev screen
-0:WAIT:^ui: dev screen screen=prefs:general page=1/1 overlay=none
+0:WAIT:^ui: dev screen screen=prefs:general page=1/2 overlay=none
 # Bar slot 1 is Menu, and its second press closes it.
 0:SERIAL:dev press slot 1
 0:WAIT:^ui: dev press button=slot slot=1$
@@ -104,10 +107,10 @@
 0:WAIT:^ui: light set on=1
 # Turned right edge up: the orientation picker, then Sync by name, settled
 # and sent, 800 x 480.
-200:TAP:320,342
+200:TAP:230,458
 0:WAIT:^ui: popup open kind=orientation
 0:WAIT:^ui: shown .*overlay=popup
-200:TAP:320,402
+200:TAP:154,517
 0:WAIT:^ui: orientation=right_edge_up why=preferences
 0:SERIAL:dev settle
 0:WAIT:^ui: dev settled

@@ -28,6 +28,8 @@
 #include <cstdint>
 #include <vector>
 
+#include <algorithm>
+
 #include "gfx.h"
 #include "line_layout.h"
 
@@ -56,6 +58,11 @@ std::vector<int> prefsIndexOrder(const PrefsCatalog& c);
 // At Classic's line.
 constexpr int kIndexHeadingH = 32;   // a heading's line
 constexpr int kIndexNamesH = 48;     // a line of names
+// A line of names is at least this tall in every font, above the touch
+// floor: the index is tapped more than anything else in Preferences
+// (owner, 2026-12-08, of Compact's 44 px lines: "these guys probably need
+// more touch target size").
+constexpr int kIndexNamesMinH = 56;
 constexpr int kIndexFirstGap = 3;    // the first line's top, below the window's top
 
 // One line of the index: a section's heading, or up to a line's worth of
@@ -84,7 +91,9 @@ struct PrefsIndexLayout {
   int pages() const { return static_cast<int>(pageStarts.size()); }
   // A line's height: a heading's, or a line of names' (tapped).
   int headingH() const { return type.px(kIndexHeadingH); }
-  int namesH() const { return type.tapH(kIndexNamesH); }
+  int namesH() const { return std::max(type.tapH(kIndexNamesH), kIndexNamesMinH); }
+  // What a line of names adds above its text, shared above and below.
+  int namesPad() const { return (namesH() - type.px(kIndexNamesH)) / 2; }
   int height(const IndexLine& l) const { return l.heading ? headingH() : namesH(); }
   int firstGap() const { return type.px(kIndexFirstGap); }
   // The lines page `page` shows: [first, end).

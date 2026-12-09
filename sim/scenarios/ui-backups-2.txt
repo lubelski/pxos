@@ -11,30 +11,32 @@
 0:WAIT:^ui: shown screen=prefs:index 
 700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index
-0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
+0:WAIT:^ui: shown screen=prefs:storage page=1/4 overlay=none 
 700:TAP:466,706
-0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 
+0:WAIT:^ui: shown screen=prefs:storage page=2/4 overlay=none 
+700:TAP:466,706
+0:WAIT:^ui: shown screen=prefs:storage page=3/4 overlay=none 
 # Import: the counts first. The dot files are passed over, and the photo
 # is skipped.
-700:TAP:91,436
+700:TAP:91,550
 0:WAIT:^ui: storage import
 0:WAIT:^ui: import scan app=memos files=13 changed=1 new=1 skipped=1 
 0:WAIT:^ui: import skipped app=memos file="photo.jpg" reason=not_txt
 0:WAIT:^ui: alert open title="Import" changed=1 new=1 skipped=1
-0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=confirm_import 
+0:WAIT:^ui: shown screen=prefs:storage page=3/4 overlay=confirm_import 
 0:SHOT:import-question.png
 700:TAP:107,572
 0:WAIT:^ui: import confirmed
 0:WAIT:^ui: snapshot reason=import taken=0 why=unchanged newest=1 
 0:WAIT:^ui: import done app=memos changed=1 new=1 unchanged=0 refused=0 skipped=1 stored=1 snapshot=1
 0:WAIT:^ui: import adopt app=memos file="shopping.txt" ok=1
-0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=alert 
+0:WAIT:^ui: shown screen=prefs:storage page=3/4 overlay=alert 
 0:SHOT:import-done.png
 700:TAP:110,660
 0:WAIT:^ui: close overlay=alert why=done
 # Restore: the list, newest first. The first snapshot, from before the
 # import, is the only one.
-700:TAP:262,436
+700:TAP:262,550
 0:WAIT:^ui: storage restore
 0:WAIT:^ui: restore list snapshots=1
 0:WAIT:^ui: shown screen=restore page=1/1 overlay=none 
@@ -51,7 +53,7 @@
 # The card copy writes the restored memo and removes the imported one.
 0:WAIT:^ui: card copy app=memos id=00000001 rev=3 written=1 verified=1 pending=0 
 0:WAIT:^ui: card copy app=memos removed=1 
-0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=alert 
+0:WAIT:^ui: shown screen=prefs:storage page=4/4 overlay=alert 
 0:SHOT:restore-done.png
 700:TAP:110,660
 0:WAIT:^ui: close overlay=alert why=done

@@ -95,21 +95,22 @@ The same rules, named in `LineLayout`:
 | An item's text (`popupTextTop`) | in the item's middle | 15 | 12 |
 | Launcher cell | the icon's 98 px band and one line of Compact | 120 | 120 |
 
-- **Buttons** (`chrome::commandButton`) are rectangles with a 2 px border
-  and each corner cut by a 4 px chamfer at 45 degrees. Along the cut the
-  stroke is two pixels in every row, as down the sides, so it reads as one
-  2 px line at 1x. Gray4 tells the primary button by its solid light fill
-  against the others' checkered one, as before; Mono, which has no gray,
-  draws them alike, as before. A row of buttons is `chrome::rowButton()`:
+- **Buttons** (`chrome::commandButton`) are rectangles with each corner
+  cut by a 4 px chamfer at 45 degrees and a 1 px border (`kButtonBorder`),
+  one pixel a row along the cut. Every button is white, so the primary
+  looks as the others do; a form's pickers and framed fields draw the same
+  border (owner, 2026-12-08: "pickers and buttons should all use the same
+  1px border"). Until then the border was 2 px, Gray4 filled the primary
+  light gray and the others checkered. A row of buttons is `chrome::rowButton()`:
   each Classic width scaled and widened for its label, `buttonGap()`
   apart. The lower-left buttons sit Classic's 16 px (scaled) above the
   area's foot, or 4 px above the keyboard's rule.
 - **A framed field** that a tap opens something from (`chrome::fieldRow`:
   Preferences > General's Set Time and Set Date, Event Details' Time and
-  Note, Task Details' Note) draws the buttons' border alone,
-  `chrome::buttonBorder()`, with no fill, so it is the same weight as the
-  buttons beside it (owner, 2026-12-08). Fields typed into (Wi-Fi's
-  password, a category's name) keep their 3 px rounded frame.
+  Note, Task Details' Note) draws the buttons' 1 px border alone,
+  `chrome::buttonBorder()`, with no fill (owner, 2026-12-08). Fields typed
+  into (Wi-Fi's password, a category's name) keep their 3 px rounded
+  frame.
 - **A dialog is Classic's scaled** (`chrome::DialogBox`, `dialogRect()`):
   its width, every place in it from its top and left edges, and its title
   band; tapped parts in it (pickers, fields, list lines, the priority
@@ -126,6 +127,49 @@ The same rules, named in `LineLayout`:
   default font's (56 px at Classic's line, 48 at Compact's). Until round 2
   the launcher had a Font of its own, Compact to start with, and laid out
   for it, so in Classic its title row was 48 px and is now 56.
+
+## Preferences' form
+
+Every Preferences panel but Buttons is one stacked form (`App::formTop()`
+and the sizes beside it in `app.cpp`): each label on its own line from the
+left margin, its control under it from the same margin, each size
+Classic's scaled by the line. The owner chose stacked over a column of
+labels beside their controls, 2026-12-08: "let's try stacked forms for
+prefs. the columns just keeps being a pain."
+
+| Part | Rule | Classic | Compact |
+|---|---|---|---|
+| A label | Bold, from the left margin, `px(16)` | x 16 | x 11 |
+| The first label | `px(16)` under the title row | y 72 | y 59 |
+| Label to box (`formLabelH`) | the label's line and `px(4)` | 37 | 25 |
+| A control's box (`formBox`) | a field's (`fieldRect`), from the margin to `px(8)` short of the scroll bar's place | 428 x 56 | 436 x 44 |
+| A value's text (`formValueX`) | 16 px into the box: a field's, a picker's, a plain value's | x 32 | x 27 |
+| Row pitch (`formPitch`) | the label's line, `px(4)`, the box and `px(14)` | 107 | 78 |
+| A group's heading (`formHeadingH`) | a Bold line, `px(4)`, a 2 px rule, `px(14)` | 53 | 39 |
+
+- **A picker** (`chrome::formPickerRow`) is framed with the one 1 px
+  border buttons and fields share (`chrome::buttonBorder()`), a down
+  chevron at its right end; its value starts where a field's text does.
+- **One pitch** for every row, a control's or a plain value's (chosen by
+  default; plain values could take a tighter one).
+- **A group** (Display's Black border) is headed as the Buttons panel's
+  groups are: Bold from the margin, a 2 px rule under it to the right
+  margin (chosen by default; the index draws its rule beside the name).
+- **The form is as wide as the area** in every orientation, from its left,
+  as the index is (`formW()`); Done stays at the area's left margin. The
+  Buttons panel keeps its 480 px layout, centered turned (`prefsDx()`)
+  (chosen by default).
+- **Buttons in a panel** (Storage's, Wi-Fi's) are a row of buttons from
+  the left margin (`chrome::rowButton()`) on the form's rows.
+- **A panel taller than its window** pages by the window less 52 px
+  (Classic's), whatever its rows; Storage scrolls this way too, no longer
+  a page for the card and one for the store. General takes two pages at
+  Classic's line, Storage several.
+- **The index's lines of names** are at least 56 px in every font
+  (`kIndexNamesMinH`): 56 at Classic's line (was 48) and Compact's (was 44)
+  (chosen by default).
+- `App::prefsControlAt(i)` gives the open panel's control `i` as drawn,
+  for the tests and scenarios to tap.
 
 ## The touch floor
 

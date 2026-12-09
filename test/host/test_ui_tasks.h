@@ -780,8 +780,7 @@ void test_tasks_import_restore() {
   const std::string mine = "Buy stamps\r\nAt the post office\r\nTwo books\r\n";
   storage.fake.files[folder + "stamps.txt"].assign(mine.begin(), mine.end());
   openStoragePanel(r);
-  r.tap(kScrollDownX, kScrollDownY);
-  r.tap(storeImport().x, storeImport().y);
+  tapCtl(r, 2);
   CHECK(r.pump(storage) == Refresh::Fast);
   CHECK(logged("ui: alert open title=\"Import\" changed=1 new=1 skipped=0"));
   renderBoth(r.app, r.t, "tasks-import-question");

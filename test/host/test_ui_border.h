@@ -103,35 +103,21 @@ void test_black_border() {
     CHECK(r.at("screen=prefs:display page=1/1 overlay=none"));
     CHECK(logged("ui: prefs panel=display from=index"));
     renderBoth(r.app, r.t, "prefs-display");
-    // "Black border:" on its own line, then the four rows, their labels
-    // ending where the other panels' do and starting clear of a 12 px
-    // border on both sides (the panel centered in the narrower area).
-    CHECK(Surface::textWidth(fonts::kBold, "Black border:") <= 480 - 32);
-    for (const char* label : {"Top:", "Bottom:", "Left:", "Right:"})
-      CHECK(Surface::textWidth(fonts::kBold, label) <= 228 - 16);
-    constexpr int kRowTop[kEdgeCount] = {120, 202, 284, 366};
-    // A row's picker, where it is drawn: the panel keeps its 480 px layout,
-    // centered across the area, so it moves by half the sides' difference,
-    // and down by the top's width.
-    const auto picker = [&](int e) {
-      const Border& b = r.app.settings().border;
-      const Rect pick = chrome::pickerRowRect(228, prefsY(kRowTop[e]), kBorderWidthNames[borderChoice(b.px[e])], lay());
-      return Point{pick.x + pick.w / 2 + (b.width(Edge::Left) - b.width(Edge::Right)) / 2,
-                   pick.y + pick.h / 2 + b.width(Edge::Top)};
-    };
+    // A row's picker, where it is drawn, the border counted.
+    const auto picker = [&](int e) { return r.app.tapPoint(r.app.prefsControlAt(e)); };
     const auto choose = [&](int e, int choice) {
       const Point p = picker(e);
       CHECK(r.tap(p.x, p.y) == Refresh::Fast);
       CHECK(r.where().find("overlay=popup") != std::string::npos);
       const int sel = borderChoice(r.app.settings().border.px[e]);
-      return r.tap(p.x, kPopupItem(prefsY(kRowTop[e]), sel, choice, kBorderChoiceCount));
+      return r.tap(kPopupX(), kPopupItem(0, sel, choice, kBorderChoiceCount));
     };
     {
       const Point p = picker(0);
       CHECK(r.tap(p.x, p.y) == Refresh::Fast);
       CHECK(logged("ui: popup open kind=black_border control=0"));
       renderBoth(r.app, r.t, "prefs-display-popup");
-      CHECK(r.tap(p.x, kPopupItem(prefsY(120), 0, 2, kBorderChoiceCount)) == Refresh::Full);
+      CHECK(r.tap(kPopupX(), kPopupItem(0, 0, 2, kBorderChoiceCount)) == Refresh::Full);
     }
     CHECK(logged("ui: black_border top=8 bottom=0 left=0 right=0 why=preferences"));
     CHECK((r.app.settings().border == Border{{8, 0, 0, 0}}) && r.app.takeSettingsChanged());

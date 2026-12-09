@@ -120,7 +120,7 @@ the last boot left.
 
 ## Developer mode's commands
 
-With Preferences > General > Developer mode on, `dev ...` commands tap,
+With Preferences > General > Dev Mode on, `dev ...` commands tap,
 press the buttons, open apps, wait for the screen to settle and send a
 screenshot ([developer-mode.md](developer-mode.md)); `scripts/device.py`
 sends them from the Mac. The screenshot is the one time the log waits on

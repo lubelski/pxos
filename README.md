@@ -288,7 +288,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   back with no device, and `--from-file LOG --boot-summary` reads a
   simulator log, which is how it is checked off the device.
 - Developer mode ([docs/developer-mode.md](docs/developer-mode.md)):
-  Preferences > General > Developer mode (settings format 11) lets
+  Preferences > General > Dev Mode (settings format 11) lets
   `dev ...` serial commands tap, press, open apps, settle and send a
   screenshot. They are parsed in `src/dev/dev_command.*` (`test_dev`) and
   carried out in `devCommand()` in `src/main.cpp`, through the same input
@@ -341,6 +341,23 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   3 px frame. `grep -n strokeRoundRect src/ui/*.cpp` finds every other
   frame. `build.sh` empties `dist/`, so run `render_diff.sh` after the
   last build, not before.
+- Preferences' panels are a stacked form ([docs/layout.md](docs/layout.md#preferences-form)).
+  A test taps a panel's control with `tapCtl(r, i)` (upright) or
+  `tapSeenCtl(r, i)` (turned), which page the panel until control `i` is
+  whole in its window and tap it where `App::prefsControlAt(i)` says
+  (`prefsCtl(i)` is the point); a popup's item with `kPopupX()` and
+  `kPopupItem()`. Page counts come from the App's description
+  (`pageOf()`, `toLastPage()`, `toFirstPage()`) or the form's model in
+  `test_ui.cpp` (`formTop()`, `storagePages()`, `generalPages()`), not
+  from fixed numbers. A sim scenario needs the numbers themselves: print
+  `tapPoint(prefsControlAt(i))` from a throwaway host test.
+- `test_prefs_survey` (`test/host/test_ui_prefs_survey.h`) renders every
+  Preferences panel page by page, upright and turned, as
+  `survey-<held>-<panel>-p<page>.png`. With `PXOS_UI_SURVEY=1` in the
+  environment `test_ui` runs only it, so a layout change that breaks the
+  tests' taps by place still renders: `PXOS_UI_SURVEY=1
+  ./scripts/host_test.sh --renders --family classic --family compact
+  dist/screens`.
 - A popup opens with the chosen item over its row; its items are
   `popupItemH()` apart (60 px at Classic's line, 44 at Compact's).
 - The launcher's icons draw in `IconStyle` (`src/ui/icons.h`), Picks

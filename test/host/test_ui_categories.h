@@ -586,14 +586,13 @@ void test_categories_import_summary() {
   const std::string t(store::cardText(g));
   storage.fake.files["/pxos/memos/garden.txt"] = std::vector<uint8_t>(t.begin(), t.end());
   openStoragePanel(r);
-  r.tap(kScrollDownX, kScrollDownY);
-  r.tap(storeImport().x, storeImport().y);
+  tapCtl(r, 2);
   r.pump(storage);
-  CHECK(r.at("screen=prefs:storage page=2/2 overlay=confirm_import"));
+  CHECK(storageOverlay(r, "confirm_import"));
   r.tap(107, 572);  // Import
   r.pump(storage);
   r.pump(storage);
-  CHECK(r.at("screen=prefs:storage page=2/2 overlay=alert"));
+  CHECK(storageOverlay(r, "alert"));
   CHECK(logged("ui: category new app=memos number=3 name=\"Garden\""));
   renderBoth(r.app, r.t, "categories-import-done");
   CHECK(r.app.categories().list(kCatMemos).findName("Garden"));

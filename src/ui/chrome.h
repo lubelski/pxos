@@ -221,9 +221,12 @@ void divider(Surface& s, const Rect& r);
 // the primary's solid light gray (design option F). Mono: no fill. Its
 // label sits at
 // LineLayout::buttonTextTop() of `type`, the line of the font it draws in.
-constexpr int kButtonBorder = 2, kButtonChamfer = 4;
-// A command button's border alone, in black: the frame every framed control
-// that is tapped to open something shares (fieldRow()'s fields).
+// The border is 1 px since round 3 of the Preferences pass (owner,
+// 2026-12-08: "pickers and buttons should all use the same 1px border"),
+// the chamfer still cut at 45 degrees, one pixel a row along the cut.
+constexpr int kButtonBorder = 1, kButtonChamfer = 4;
+// A command button's border alone, in black: the one frame buttons, a
+// form's pickers and fieldRow()'s fields share.
 void buttonBorder(Surface& s, const Rect& r);
 void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type = kClassicLayout);
 // Button `i` of a row from `x`, at `top`, `h` tall: each its Classic
@@ -243,6 +246,10 @@ Rect pickerRowRect(int labelRight, int top, const char* value, const LineLayout&
 constexpr Rect fieldRect(int x, int top, int w, const LineLayout& type = kClassicLayout) {
   return {x, top - type.px(12) - type.tapPad(56), w, type.tapH(56)};
 }
+// A form's picker: the box framed with buttonBorder(), its value 16 px in
+// from the box's left as a field's is, a down chevron at its right end.
+// `top` is the row's text top, as fieldRect()'s.
+void formPickerRow(Surface& s, int top, const Rect& box, const char* value, const LineLayout& type = kClassicLayout);
 // A form row that only shows a value: label right-aligned at labelRight,
 // then the value (Storage's rows).
 void valueRow(Surface& s, int labelRight, int top, const char* label, const char* value);

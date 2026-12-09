@@ -10,26 +10,32 @@
 0:WAIT:^ui: shown screen=prefs:index 
 700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index
-0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
-# The store's page: the newest snapshot.
+0:WAIT:^ui: shown screen=prefs:storage page=1/4 overlay=none 
+# The store's page, the last: the newest snapshot.
 700:TAP:466,706
-0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 
+0:WAIT:^ui: shown screen=prefs:storage page=2/4 overlay=none 
+700:TAP:466,706
+0:WAIT:^ui: shown screen=prefs:storage page=3/4 overlay=none 
+700:TAP:466,706
+0:WAIT:^ui: shown screen=prefs:storage page=4/4 overlay=none 
 0:SHOT:storage-store.png
-# Eject, on the card's page: the card is powered down, safe to remove.
+# Eject, on the second page: the card is powered down, safe to remove.
 700:KEY:LEFT
-0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
-700:TAP:277,476
+0:WAIT:^ui: shown screen=prefs:storage page=3/4 overlay=none 
+700:KEY:LEFT
+0:WAIT:^ui: shown screen=prefs:storage page=2/4 overlay=none 
+700:TAP:277,354
 0:WAIT:^ui: storage eject
 0:WAIT:^ui: sd off was_mounted=1
 0:WAIT:^ui: card eject waiting=0 flushed=3
-0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
+0:WAIT:^ui: shown screen=prefs:storage page=2/4 overlay=none 
 0:SHOT:storage-ejected.png
 # Use card: checked again, a catch-up, and its snapshots looked at.
-700:TAP:277,476
+700:TAP:277,354
 0:WAIT:^ui: storage use_card
 0:WAIT:^ui: card use
 0:WAIT:^ui: sd present=1 mount=ok 
 0:WAIT:^ui: card catchup app=memos records=9 ok=9 
 0:WAIT:^ui: snapshot reason=card taken=0 why=unchanged newest=1 
-0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
+0:WAIT:^ui: shown screen=prefs:storage page=2/4 overlay=none 
 0:QUIT

@@ -11,25 +11,25 @@
 0:WAIT:^ui: shown screen=prefs:light page=1/1 overlay=none 
 0:SHOT:prefs-light.png
 # Light: its list opens with Off over the row (top 75), On below it.
-700:TAP:260,108
+700:TAP:230,137
 0:WAIT:^ui: popup open kind=light_on control=0
 0:WAIT:^ui: shown .*overlay=popup 
-700:TAP:260,171
+700:TAP:88,196
 0:WAIT:^ui: light set on=1 brightness=3 warmth=Neutral why=preferences$
 0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
 0:WAIT:^ui: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184 full=1023 permille=360 ok=1 why=change$
 # Brightness: "3" over the row (top 37), "5" two rows below it.
-700:TAP:260,190
+700:TAP:230,244
 0:WAIT:^ui: popup open kind=light_brightness control=0
 0:WAIT:^ui: shown .*overlay=popup 
-700:TAP:260,313
+700:TAP:88,363
 0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
 0:WAIT:^ui: light on=1 brightness=5 warmth=3 cool_duty=511 warm_duty=512 full=1023 permille=1000 ok=1 why=change$
 # Warmth: Neutral over the row (top 119), Warmest two rows below it.
-700:TAP:260,272
+700:TAP:230,351
 0:WAIT:^ui: popup open kind=light_warmth control=0
 0:WAIT:^ui: shown .*overlay=popup 
-700:TAP:260,395
+700:TAP:101,470
 0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
 0:WAIT:^ui: settings saved bytes=50 ok=1
 0:WAIT:^ui: light on=1 brightness=5 warmth=5 cool_duty=0 warm_duty=1023 full=1023 permille=1000 ok=1 why=change$
