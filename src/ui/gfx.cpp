@@ -164,6 +164,52 @@ void Surface::checkerRoundRect(float x, float y, float w, float h, float r, uint
         row(py)[px] = ((px + py + shiftX_ + shiftY_) & 1) ? b : a;
 }
 
+void Surface::checkerEllipse(float x, float y, float w, float h, uint8_t a, uint8_t b) {
+  if (w <= 0 || h <= 0) return;
+  const float cx = x + w / 2, cy = y + h / 2, rx = w / 2, ry = h / 2;
+  const int x0 = std::max(static_cast<int>(std::floor(x)), clip_.x);
+  const int y0 = std::max(static_cast<int>(std::floor(y)), clip_.y);
+  const int x1 = std::min(static_cast<int>(std::ceil(x + w)), clip_.right());
+  const int y1 = std::min(static_cast<int>(std::ceil(y + h)), clip_.bottom());
+  for (int py = y0; py < y1; ++py)
+    for (int px = x0; px < x1; ++px) {
+      const float u = (px + 0.5f - cx) / rx, v = (py + 0.5f - cy) / ry;
+      if (u * u + v * v <= 1) row(py)[px] = ((px + py + shiftX_ + shiftY_) & 1) ? b : a;
+    }
+}
+
+void Surface::checkerPolygon(const float* xy, int n, uint8_t a, uint8_t b) {
+  constexpr int kMax = 16;
+  if (n < 3) return;
+  n = std::min(n, kMax);
+  float minY = xy[1], maxY = xy[1];
+  for (int i = 1; i < n; ++i) {
+    minY = std::min(minY, xy[2 * i + 1]);
+    maxY = std::max(maxY, xy[2 * i + 1]);
+  }
+  const int y0 = std::max(static_cast<int>(std::floor(minY)), clip_.y);
+  const int y1 = std::min(static_cast<int>(std::ceil(maxY)), clip_.bottom());
+  for (int py = y0; py < y1; ++py) {
+    // Where the row's center line crosses the edges, then the spans
+    // between each pair of crossings, by the pixels' centers.
+    const float cy = py + 0.5f;
+    float xs[kMax];
+    int k = 0;
+    for (int i = 0; i < n; ++i) {
+      const float ax = xy[2 * i], ay = xy[2 * i + 1];
+      const float bx = xy[2 * ((i + 1) % n)], by = xy[2 * ((i + 1) % n) + 1];
+      if ((ay <= cy) == (by <= cy)) continue;
+      xs[k++] = ax + (cy - ay) * (bx - ax) / (by - ay);
+    }
+    std::sort(xs, xs + k);
+    for (int j = 0; j + 1 < k; j += 2) {
+      const int sx = std::max(static_cast<int>(std::ceil(xs[j] - 0.5f)), clip_.x);
+      const int ex = std::min(static_cast<int>(std::ceil(xs[j + 1] - 0.5f)), clip_.right());
+      for (int px = sx; px < ex; ++px) row(py)[px] = ((px + py + shiftX_ + shiftY_) & 1) ? b : a;
+    }
+  }
+}
+
 namespace {
 
 // A pixel of tone p, covered `cov` (0 < cov < 1) by `tone`. Never inlined,

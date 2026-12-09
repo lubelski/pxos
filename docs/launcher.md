@@ -779,6 +779,117 @@ and Standard and ignored when read (`kLabelStyleBytes` in `settings.h`).
 A snapshot's settings.txt from before has `label-size`, `label-weight`
 and `label-rendering` lines; Restore skips them.
 
+## Stippled icons
+
+The launcher's icons have a part gray, drawn as a 1 px stipple, the
+checkerboard the dividers use in Mono (owner, 2026-12-08, after the
+Reader's thin stippled rules: "I bet a bunch of them would look pretty
+snazzy that way"). Three design rounds on the Figma page "Launcher
+icons" chose them; what ships is [the picks](#the-picks), and the
+rounds' other drawings stay behind build flags.
+
+### The picks
+
+| Icon | Gray | From |
+|---|---|---|
+| Calc | the display | A ("love it") |
+| Clock | the face, the hands solid with a white edge | A ("sublime") |
+| Datebook | the band under the rings | A ("A by a hair") |
+| Fonts | none | solid |
+| Memos | the two lower lines; the first line solid, as a heading, on a white page | a mix of A and B ("let's mix it up") |
+| Prefs | each track above its knob, solid below, ends square | B, "stubby instead of pointy" |
+| Reader | the lines, their ends by the spine bent down along the pages' top edge | B, "bend the very edges of the lines" |
+| Sync | none | solid |
+| Tasks | the tick, 7 px wide, in a white box | new ("white bg, dark gray check") |
+| Timer | sand in the upper bulb | A ("there's still time") |
+
+Every gray area runs flush to its outline, and a solid mark on gray keeps
+a white edge a pixel wide (round 2, "2 Flush"; the owner on the mix: "the
+tool of using the gap some places but not others is very cool"). Memos'
+other mixes (`drawMemosMix()`: 1 the page gray, the first line solid and
+the others gray with white edges; 2 the lines solid, gray, solid) are
+drawn for the design page only. `drawPickedIcon()` in `src/ui/icons.cpp`
+draws the picks; `IconStyle::Picks` is the default, and
+`-DX4_UI_STIPPLE_ICONS=0`, `1` or `2` builds the icons as they were, or
+round 1's A or B, which then log `ui: stipple ...` at boot.
+
+### Round 1: two proposals an icon
+
+| Icon | Proposed A | Proposed B |
+|---|---|---|
+| Calc | the display gray | the case's face gray, display and keys solid on it |
+| Clock | the face gray | the time from twelve to the long hand, a gray wedge |
+| Datebook | the band under the rings gray | the page under the band gray, the marked day solid |
+| Fonts | solid | solid |
+| Memos | the page gray, the lines solid | the lines gray, as pencil |
+| Prefs | the sliders' tracks gray | each track gray above its knob, solid below |
+| Reader | the pages gray, the lines solid | the lines gray |
+| Sync | solid | solid |
+| Tasks | the box gray, the tick solid | (A) |
+| Timer | sand in the upper bulb | sand in the lower bulb |
+
+Fonts' "Aa" and Sync's arrows are strokes with no area to fill; gray
+strokes would read as a lighter weight, not a part. Each icon's gray runs
+flush to its outline (`Pen::kFlush`, round 3: the owner's pick of round
+2's "2 Flush"), and a solid mark on the gray (a hand, a tick, a key) has
+a white edge a pixel wide. Round 1 stopped the gray a pixel short of the
+outline. The checkerboard's phase is the same everywhere; along a
+straight outline the other phase would only shift the dots one pixel
+along the edge, so it reads the same. The stipple is `Surface::checker()`, `checkerRoundRect()`,
+`checkerEllipse()` and `checkerPolygon()`: a pixel is black where its x + y
+on the screen is even, so fills side by side line up whatever the shift.
+Gray4 draws the light gray there instead, as `chrome::divider()` does.
+Inverted, as the 5-way navigator's focus draws a cell, the checkerboard
+stays a checkerboard (its phase flips).
+
+`IconStyle` in `src/ui/icons.h` picks Picks (the default), Solid,
+StippleA or StippleB; build with `-DX4_UI_STIPPLE_ICONS=1` (A) or `2` (B)
+to try one on the device. `test_icon_stipple` renders every icon in each style,
+enlarged 4x and 1:1, upright and inverted (`ui-mono-icon-<app>-<style>*`),
+a sheet of them all (`ui-*-icons-stipple-sheet`) and the launcher in each
+style, upright, turned and with Clock focused (`ui-*-launcher-stipple-*`,
+in every font's folder).
+
+### Round 2: how the fill meets the outline
+
+Proposed A on the device looked right as a whole (owner, 2026-12-08:
+"writ large, the on-device looks amazing already"); round 2 asks how the
+gray meets the outline, with Clock as the test case (`kClockVariants`,
+`drawClockVariant()` in `src/ui/icons.cpp`):
+
+| Variant | The face's gray | What it does to the ring |
+|---|---|---|
+| 1 Ref | 50%, a 1 px white gap at the ring, white edge on the hands (Proposed A) | the ring reads at its 4 px, clean on both sides |
+| 2 Flush | 50%, no gap | the ring's inner edge turns ragged and it reads about half a pixel heavier |
+| 3 Flush odd | as 2, the checkerboard's other phase | the same weight as 2; which pixels touch the ring differ, but on a circle both phases touch it in black about as often |
+| 4 No halo | 50%, the gap, no white edge on the hands | the ring as 1; the hands read a little heavier and softer at their edges |
+| 5 Bare | 50%, no gap, no white edge | the heaviest at 50%: ring and hands both lose their inner edges |
+| 6 Light | 25% (one pixel in four), the gap and the white edges | a lighter face; the ring reads lighter too, since less dark sits beside it |
+| 7 Dark | 75%, the gap and the white edges | a dark face; the gap and white edges stand out as white rings |
+| 8 Bare light | 25%, no gap, no white edge | at 25% the dots seldom touch the ring, so the gap matters little |
+
+25% and 75% are a 2 x 2 pattern in the screen's phase (black, or white,
+where x and y on the screen are both even). The phase flip and the other
+densities are drawn only here; the stipple primitive stays at 50%.
+
+**The sampler build.** `-DX4_UI_STIPPLE_SAMPLER=1` (with
+`PLATFORMIO_BUILD_FLAGS`) draws the eight variants in the launcher's
+cells in order, labelled "1 Ref" to "8 Bare light", then Clock as it is,
+"9 Solid", in place of the apps. A tap on a cell still opens the app that
+would be there. The boot log then has a line `ui: stipple sampler=1
+style=0 variants=8` after `ui: boot`; a build without the flag (and with
+the Solid style) does not print it. `test_clock_fill_variants` renders
+each variant (`ui-mono-icon-clock-v<n>*`), a sheet
+(`ui-mono-clock-fill-variants-sheet`) and the sampler's launcher
+(`ui-*-launcher-stipple-sampler*`).
+
+### Round 3: every icon flush
+
+The owner chose 2 Flush ("clock #2 is a solid winner"), so
+every stippled icon, A and B, now fills flush to its outline and keeps the
+white edge round solid marks on the gray; Proposed A's Clock is variant 2,
+pixel for pixel. The sampler still shows all eight variants.
+
 ## Refresh policy
 
 | Event | Refresh |

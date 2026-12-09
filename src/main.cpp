@@ -2498,6 +2498,12 @@ void setup() {
                     BoardConfig::ACTIVE.name, static_cast<unsigned>(BoardConfig::ACTIVE.displayController),
                     promoted ? 1 : 0, display.getDisplayWidth(), display.getDisplayHeight(),
                     ui::renderModeName(ui::kRenderMode), loaded ? "loaded" : "defaults", X4_BUILD_ID);
+  // The stipple trials (docs/launcher.md#stippled-icons): logged only in a
+  // build that asks for one, so a flash can be checked. The picks, the
+  // default, log nothing.
+  if (ui::stippleSampler() || ui::iconStyle() != ui::IconStyle::Picks)
+    serial_log::print("ui: stipple sampler=%d style=%d variants=%d\n", ui::stippleSampler() ? 1 : 0,
+                      static_cast<int>(ui::iconStyle()), ui::kClockVariantCount);
   serial_log::print("ui: refresh async=%d driver_async=%d line_window=%d\n", kAsyncRefresh ? 1 : 0,
                     display.supportsAsyncRefresh() ? 1 : 0, kLineRefreshWindow ? 1 : 0);
   // Which slot the bootloader started, for checking a flash.

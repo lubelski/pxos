@@ -104,6 +104,13 @@ class Surface {
   void checker(const Rect& r, uint8_t a, uint8_t b);
   // A checkerboard of tones a and b inside a rounded rectangle (whole pixels).
   void checkerRoundRect(float x, float y, float w, float h, float r, uint8_t a, uint8_t b);
+  // The same inside an ellipse in the box (x, y, w, h), and inside a
+  // polygon of n points (xy pairs, at most 16, even-odd). A pixel is inside
+  // when its center is. The checkerboard's phase is the screen's, as
+  // checker()'s: a pixel is `a` where its x + y on the screen is even, so
+  // checkered shapes side by side, or drawn in two calls, line up.
+  void checkerEllipse(float x, float y, float w, float h, uint8_t a, uint8_t b);
+  void checkerPolygon(const float* xy, int n, uint8_t a, uint8_t b);
 
   // Anti-aliased shapes in fractional pixels. Strokes lie inside the shape's
   // box, as Figma draws a frame's border.

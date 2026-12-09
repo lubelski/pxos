@@ -561,8 +561,9 @@ std::string restoreQuestion(const store::Backups& b, int index) {
 
 int labelTracking(LabelSpacing spacing) { return spacing == LabelSpacing::Wide ? 1 : 0; }
 
-void drawLauncherCell(Surface& s, AppId id, int cx, int cy, const Font& f, int tr, int cellW, const char* label) {
-  drawAppIcon(s, id, cx, cy);
+void drawLauncherCell(Surface& s, AppId id, int cx, int cy, const Font& f, int tr, int cellW, const char* label,
+                      bool icon) {
+  if (icon) drawAppIcon(s, id, cx, cy);
   const char* name = label ? label : appName(id);
   if (Surface::textWidth(f, name, tr) <= cellW - 6 || !std::strchr(name, ' ')) {
     s.textCentered(f, cx, cellW, cy + 90, name, kBlack, tr);
@@ -3475,6 +3476,21 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
   const int perPage = launcherPerPage();
   const int cols = launcherCols(), cellW = launcherCellW();
   const std::vector<int> shown = launcherShown();
+  if (stippleSampler()) {
+    // The sampler build: Clock's fill variants, then Clock as it is.
+    const LineLayout l = layout();
+    const Font& f = *fonts::family(kLauncherLabelFont).standard;
+    for (int i = 0; i <= kClockVariantCount && i < perPage; ++i) {
+      const int cx = (i % cols) * cellW, cy = l.titleH() + (i / cols) * launcherCellH();
+      if (i < kClockVariantCount) {
+        drawClockVariant(s, kClockVariants[i], cx, cy);
+        drawLauncherCell(s, AppId::Clock, cx, cy, f, 0, cellW, kClockVariants[i].label, false);
+      } else {
+        drawLauncherCell(s, AppId::Clock, cx, cy, f, 0, cellW, "9 Solid");
+      }
+    }
+    return;
+  }
   for (int i = 0; i < perPage; ++i) {
     const int cell = launcherPage_ * perPage + i;
     if (cell >= static_cast<int>(shown.size())) break;
