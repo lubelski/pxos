@@ -813,6 +813,19 @@ draws the picks; `IconStyle::Picks` is the default, and
 `-DX4_UI_STIPPLE_ICONS=0`, `1` or `2` builds the icons as they were, or
 round 1's A or B, which then log `ui: stipple ...` at boot.
 
+
+### Sync, redrawn
+
+Sync's icon was drawn again from scratch (owner, 2026-12-08: "those
+arrow heads are real jacked. riff away"; of seven options, "ship #3"):
+two arrows round a rounded square, its stroke 4 px and its middle 36 px
+across, corners of radius 6. Each head is a stair of whole pixels, a
+14 px row and then a pixel in on each side a row, 7 rows, so its sides
+are 45 degrees and the same both sides; the old heads were two stroked
+lines meeting in a mitre, which Mono cut into uneven steps. The Sync app's
+button draws the same mark, `drawSyncMark()` in `src/ui/icons.cpp`, at
+the same size (the old mark there was the launcher's size too, radius
+23 to 24). The other options are in the design page's "Round 5" row.
 ### Round 1: two proposals an icon
 
 | Icon | Proposed A | Proposed B |

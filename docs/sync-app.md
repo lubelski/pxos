@@ -20,7 +20,8 @@ tests already run. What to try on the device is at the end.
 Upright, from the top (turned, the button and its lines on the left and
 the steps or log on the right):
 
-- **The button,** 220 x 120: two arrows chasing round a circle and Sync.
+- **The button,** 220 x 120: Sync's mark (two arrows round a rounded
+  square, the launcher's icon, `drawSyncMark()`) and Sync.
   While a session runs it reads Stop, with a square, at the same size, so
   nothing moves (design axiom 3). After Stop it reads Stopping… until the
   radio's wait in hand returns, within a few tens of ms.

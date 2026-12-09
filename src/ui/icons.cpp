@@ -541,7 +541,7 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       p.path({80, 46, 80, 72});
       break;
     case AppId::Sync:
-      drawSyncArrows(s, cellX + 57.0f, cellY + 47.0f, 23.0f, kT, kBlack);
+      drawSyncMark(s, cellX + 57, cellY + 47);
       break;
     case AppId::Reader:
       // An open book seen from above: two pages from the spine, each a
@@ -584,30 +584,33 @@ void drawClockVariant(Surface& s, const StippleVariant& v, int cellX, int cellY)
   }
 }
 
-void drawSyncArrows(Surface& s, float cx, float cy, float r, float t, uint8_t tone) {
-  // Two arcs of 140 degrees, one over the top and one under, each ending
-  // in an open arrowhead pointing on round the circle.
-  constexpr float kPi = 3.14159265f;
-  for (int half = 0; half < 2; ++half) {
-    const float a0 = (half == 0 ? 200.0f : 20.0f) * kPi / 180, a1 = a0 + 140.0f * kPi / 180;
-    constexpr int kSteps = 24;
-    float pts[2 * (kSteps + 1)];
-    for (int i = 0; i <= kSteps; ++i) {
-      const float a = a0 + (a1 - a0) * i / kSteps;
-      pts[2 * i] = cx + r * std::cos(a);
-      pts[2 * i + 1] = cy + r * std::sin(a);
-    }
-    s.polyline(pts, kSteps + 1, t, tone);
-    // The head at the arc's end: two strokes back from the tip, either
-    // side of the way it travels.
-    const float tipX = pts[2 * kSteps], tipY = pts[2 * kSteps + 1];
-    const float dx = -std::sin(a1), dy = std::cos(a1);  // the way round, at the tip
-    const float nx = std::cos(a1), ny = std::sin(a1);   // outward
-    const float len = r * 0.45f;
-    const float head[] = {tipX - dx * len + nx * len * 0.7f, tipY - dy * len + ny * len * 0.7f, tipX, tipY,
-                          tipX - dx * len - nx * len * 0.7f, tipY - dy * len - ny * len * 0.7f};
-    s.polyline(head, 3, t, tone);
-  }
+void drawSyncMark(Surface& s, int cx, int cy) {
+  // Two arrows round a rounded square (owner's choice, design round 5,
+  // option 3, "Square"): the square's stroke 4 px, its middle 36 px across
+  // and corners of radius 6; the top arrow runs from the left side over
+  // to a head pointing down on the right side, the bottom one back under
+  // to a head pointing up on the left. Each head is a stair of whole
+  // pixels, a row 14 px wide and then each row a pixel in on both sides,
+  // 7 rows, so its sides are 45 degrees and the same both sides, crisp in
+  // Mono (the round's earlier heads were stroked mitres, which Mono cut
+  // into uneven steps).
+  auto line = [&](std::initializer_list<float> pts) {
+    float xy[16];
+    int n = 0;
+    for (auto it = pts.begin(); it != pts.end() && n < 16; ++it, ++n) xy[n] = *it + ((n & 1) ? cy : cx);
+    s.polyline(xy, n / 2, kT, kBlack);
+  };
+  // A head 14 px across its base row at y, centered on the line x = hx (a
+  // pixel edge), pointing down (`down`) or up.
+  auto head = [&](int hx, int y, bool down) {
+    constexpr int kBase = 14;
+    for (int k = 0; k < kBase / 2; ++k)
+      s.fill({cx + hx - kBase / 2 + k, cy + (down ? y + k : y - k), kBase - 2 * k, 1}, kBlack);
+  };
+  line({-18, -10, -18, -12, -16.24f, -16.24f, -12, -18, 12, -18, 16.24f, -16.24f, 18, -12, 18, -2});
+  head(18, -2, true);
+  line({18, 10, 18, 12, 16.24f, 16.24f, 12, 18, -12, 18, -16.24f, 16.24f, -18, 12, -18, 2});
+  head(-18, 1, false);
 }
 
 // The device bar's icons, from the design. They were drawn for v0.1's bar,
