@@ -338,6 +338,8 @@ void strokeChamfered(Surface& s, const Rect& r, uint8_t tone) {
 
 }  // namespace
 
+void buttonBorder(Surface& s, const Rect& r) { strokeChamfered(s, r, kBlack); }
+
 void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type) {
   // No shadow: the border is the same weight on every side (owner,
   // 2026-12-05). Until then Mono drew a hard 1 px shadow below and to the
@@ -352,7 +354,7 @@ void commandButton(Surface& s, const Rect& r, const char* label, bool primary, c
   } else {
     fillChamfered(s, r, kWhite);
   }
-  strokeChamfered(s, r, kBlack);
+  buttonBorder(s, r);
   s.textCentered(fonts::kStandard, r.x, r.w, r.y + type.buttonTextTop(), label, kBlack);
 }
 
@@ -384,7 +386,10 @@ void valueRow(Surface& s, int labelRight, int top, const char* label, const char
 
 void fieldRow(Surface& s, int labelRight, int top, const char* label, const Rect& field, const char* value) {
   s.textRight(fonts::kBold, labelRight, top, label, kBlack);
-  s.strokeRoundRect(field.x, field.y, field.w, field.h, Corners::all(6), 3, s.gray() ? kDark : kBlack);
+  // The buttons' border, so a field that opens a picker or a page reads as
+  // the same weight as the buttons beside it (owner, 2026-12-08). Until
+  // then it was a 3 px rounded frame, dark gray in Gray4.
+  buttonBorder(s, field);
   s.text(fonts::kStandard, field.x + 16, top, value, kBlack);
 }
 

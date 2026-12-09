@@ -335,6 +335,12 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (`x4pro-*` environments, `docs/x4-pro-bringup.md`) keep X4.
   `sim_test.sh` makes an old card from the card case's output for the
   `rename` case, so it runs after that case.
+- A framed control's border is drawn in one place: `chrome::buttonBorder()`
+  (`chrome.cpp`), which `commandButton()` and `fieldRow()` both call; a
+  field typed into (`app_wifi.cpp`, `app_categories.cpp`) draws its own
+  3 px frame. `grep -n strokeRoundRect src/ui/*.cpp` finds every other
+  frame. `build.sh` empties `dist/`, so run `render_diff.sh` after the
+  last build, not before.
 - A popup opens with the chosen item over its row; its items are
   `popupItemH()` apart (60 px at Classic's line, 44 at Compact's).
 - The launcher's icons are in A to Z order on All, four across upright

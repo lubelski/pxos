@@ -222,6 +222,9 @@ void divider(Surface& s, const Rect& r);
 // label sits at
 // LineLayout::buttonTextTop() of `type`, the line of the font it draws in.
 constexpr int kButtonBorder = 2, kButtonChamfer = 4;
+// A command button's border alone, in black: the frame every framed control
+// that is tapped to open something shares (fieldRow()'s fields).
+void buttonBorder(Surface& s, const Rect& r);
 void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type = kClassicLayout);
 // Button `i` of a row from `x`, at `top`, `h` tall: each its Classic
 // width `widths[i]` scaled and widened to fit its label in the font in
@@ -243,7 +246,8 @@ constexpr Rect fieldRect(int x, int top, int w, const LineLayout& type = kClassi
 // A form row that only shows a value: label right-aligned at labelRight,
 // then the value (Storage's rows).
 void valueRow(Surface& s, int labelRight, int top, const char* label, const char* value);
-// A form row whose value is a framed field (Set Time:, Set Date:).
+// A form row whose value is a framed field (Set Time:, Set Date:, a
+// dialog's Time: and Note:), framed with buttonBorder().
 void fieldRow(Surface& s, int labelRight, int top, const char* label, const Rect& field, const char* value);
 
 void chevronDown(Surface& s, float x, float y);  // 16 x 9

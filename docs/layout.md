@@ -104,6 +104,12 @@ The same rules, named in `LineLayout`:
   each Classic width scaled and widened for its label, `buttonGap()`
   apart. The lower-left buttons sit Classic's 16 px (scaled) above the
   area's foot, or 4 px above the keyboard's rule.
+- **A framed field** that a tap opens something from (`chrome::fieldRow`:
+  Preferences > General's Set Time and Set Date, Event Details' Time and
+  Note, Task Details' Note) draws the buttons' border alone,
+  `chrome::buttonBorder()`, with no fill, so it is the same weight as the
+  buttons beside it (owner, 2026-12-08). Fields typed into (Wi-Fi's
+  password, a category's name) keep their 3 px rounded frame.
 - **A dialog is Classic's scaled** (`chrome::DialogBox`, `dialogRect()`):
   its width, every place in it from its top and left edges, and its title
   band; tapped parts in it (pickers, fields, list lines, the priority
