@@ -482,6 +482,41 @@ class SdmmcCard : public CardDriver {
   bool fatPath(const char* path, char* out, size_t len) const { return cardPath(path, out, len); }
 #endif
 
+  // Drive (src/drive/usb_drive.h): the card as numbered sectors, with
+  // no FatFs mount, for a computer that mounts it over USB. Only the Drive
+  // image calls them, where nothing else uses the card.
+  bool rawOpen(uint32_t& sectors) {
+    end();
+    clearDeadline();
+    if (!begin()) return false;
+    for (int attempt = 0; attempt < kMountAttempts; ++attempt) {
+      powerCycle();
+      uint8_t sector[kSectorBytes];
+      if (initCard() && readSector(0, sector)) {
+        if (card_.csd.sector_size != static_cast<int>(kSectorBytes) || card_.csd.capacity <= 0) return false;
+        sectors = static_cast<uint32_t>(card_.csd.capacity);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // At most kChunk bytes a call, through the DMA buffer.
+  bool rawRead(uint32_t lba, uint8_t* out, uint32_t count) {
+    if (!hostUp_ || !dma_ || count == 0 || count * kSectorBytes > kChunk) return false;
+    err_ = sdmmc_read_sectors(&card_, dma_, lba, count);
+    if (err_ != ESP_OK) return false;
+    std::memcpy(out, dma_, count * kSectorBytes);
+    return true;
+  }
+
+  bool rawWrite(uint32_t lba, const uint8_t* in, uint32_t count) {
+    if (!hostUp_ || !dma_ || count == 0 || count * kSectorBytes > kChunk) return false;
+    std::memcpy(dma_, in, count * kSectorBytes);
+    err_ = sdmmc_write_sectors(&card_, dma_, lba, count);
+    return err_ == ESP_OK;
+  }
+
   void setDeadline(uint32_t atMs) override {
     deadlineMs = atMs;
     deadlineSet = true;
@@ -542,5 +577,9 @@ CardDriver& sdmmcCard() { return theCard; }
 #if X4_STORAGE_PROBE
 bool sdmmcFatPath(const char* path, char* out, size_t len) { return theCard.fatPath(path, out, len); }
 #endif
+
+bool sdmmcRawOpen(uint32_t& sectors) { return theCard.rawOpen(sectors); }
+bool sdmmcRawRead(uint32_t lba, uint8_t* out, uint32_t count) { return theCard.rawRead(lba, out, count); }
+bool sdmmcRawWrite(uint32_t lba, const uint8_t* in, uint32_t count) { return theCard.rawWrite(lba, in, count); }
 
 }  // namespace storage
