@@ -13,9 +13,9 @@
 0:WAIT:^ui: shown screen=prefs:general .*n=4 
 # Orientation, the fourth row (top 330): its list opens with Upright over
 # it, from 309. Right edge up is at 375 to 435.
-200:TAP:230,458
+200:TAP:230,482
 0:WAIT:^ui: popup open kind=orientation control=0
-700:TAP:154,517
+700:TAP:154,541
 0:WAIT:^ui: popup choose="Right edge up"
 0:WAIT:^ui: orientation=right_edge_up why=preferences
 0:WAIT:^ui: shown screen=prefs:general page=1/2 overlay=none held=right_edge_up refresh=full n=6 

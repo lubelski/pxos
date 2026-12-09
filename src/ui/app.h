@@ -518,8 +518,8 @@ class App {
     ConfirmMacRestore,  // Sync: restore the backup the Mac offers?
   };
   enum class PopupKind : uint8_t {
-    AutoSleep, Button, TextOption, Lowercase, KeyboardLayout, Orientation,
-    LightOn, LightBrightness, LightWarmth,
+    AutoSleep, Button, TextOption, KeyboardLayout, Orientation,
+    LightBrightness, LightWarmth,
     AppPref,  // a picker in an app's Preferences dialog: the dialog stays under it
     TaskPriority,  // a task's 1 to 5, from the list
     TaskDue,       // a task's due date: Palm's pick list, from the list or Details
@@ -533,11 +533,13 @@ class App {
     // Fonts' two pickers: the family (each in itself, as the default font
     // picker's), and the style or display digits.
     FontFamily, FontStyle,
-    WifiOn,  // Preferences > Wi-Fi's switch
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
-    DeveloperMode,  // Preferences > General's Developer mode, Off or On
     PrefsPanel,     // Preferences' title picker: every panel, in the index's order
   };
+  // Preferences' two-state settings, each a checkbox's row: General's Dev
+  // Mode, Keyboard's lower case, Light and Wi-Fi's switches.
+  enum class Checkbox : uint8_t { DeveloperMode, Lowercase, Light, Wifi };
+  Refresh tapCheckbox(Checkbox c);
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display };
   static constexpr int kPrefsPanelCount = 8;
@@ -838,12 +840,13 @@ class App {
   // Classic's scaled. A row with a picker or a framed field is stacked: its
   // label on its own line, the control under it, full width. A row that
   // only shows a value is one line: its label, then the value at
-  // formValueColumn(), a prose line's pitch to the next.
+  // formValueColumn(). So is a two-state setting's: a checkbox, then its
+  // label.
   int formControlX() const;       // every label's and control's left edge
   int formPitch() const;          // a stacked row, from its label to the next row
-  int formValueH() const;         // a value's row, from its line to the next row
+  int formValueH() const;         // a one-line row (a value's, a checkbox's), from its line to the next row
   // The first row's top; then the top of the row after `stacked` stacked
-  // rows and `values` value rows. A value row's text is at its top.
+  // rows and `values` one-line rows. A one-line row's text is at its top.
   int formBlockTop(int stacked = 0, int values = 0) const;
   // A stacked row whose label is at `blockTop`: its box's text top, which
   // formBox() and formRowLabel() take.
@@ -853,13 +856,21 @@ class App {
   void formRowLabel(Surface& s, int top, const char* label) const;
   int formHeadingH() const;       // what a group's heading and its rule add
   Rect formBox(int top) const;    // a field's or picker's box, for a row at `top`
-  int generalTop(int row) const;  // General's row `row`: Battery's line, the others' box text
+  int generalTop(int row) const;  // General's row `row`: Battery's and Dev Mode's line, the others' box text
+  int lightTop(int row) const;    // the Light panel's row `row`: Light's line, the others' box text
+  int lowercaseTop() const;       // the Keyboard panel's checkbox's line
   // A field's or picker's text: 16 px into its box.
   int formValueX() const { return formControlX() + 16; }
   // A value row's value: one column on every panel, after the widest of
   // the panels' value labels.
   int formValueColumn() const;
   void formValueRow(Surface& s, int top, const char* label, const char* value) const;
+  // A two-state setting's row: one line, a checkbox at the margin and its
+  // label beside it (chrome::checkBox()). `top` is the line's, as a value
+  // row's; formCheckRect() is the row's whole band, all of it tapped.
+  Rect formCheckRect(int top) const;
+  Rect formCheckBox(int top) const;  // the box itself
+  void formCheckRow(Surface& s, int top, const char* label, bool on) const;
   // Storage's buttons: 0 Import, 1 Restore, 2 Restart.
   Rect storeButton(int i) const;
   int wifiRuleY() const;

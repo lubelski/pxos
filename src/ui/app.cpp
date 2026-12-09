@@ -164,13 +164,18 @@ constexpr int kAppPrefsCompactFirstRow = 72, kAppPrefsCompactPitch = 46;
 // form"): each label over its control, both from the left margin, each
 // size Classic's scaled by the line; a group (the Display panel's Black
 // border) has a heading with a 2 px rule under it, as the Buttons panel's
-// groups do.
-constexpr const char* kDeveloperModeLabel = "Dev Mode:";
-constexpr const char* kLightRowLabels[3] = {"Light:", "Brightness:", "Warmth:"};
+// groups do. kFormRowGap is the room after a stacked row's box and
+// kFormLineH a one-line row's height, Classic's: 14 and 52 until the owner
+// asked, 2026-12-09, for "more space between form nodes". They are as large
+// as they can be with General still one page upright at Classic's line.
+constexpr int kFormRowGap = 22, kFormLineH = 60;
+constexpr const char* kDeveloperModeLabel = "Dev Mode";
+constexpr const char* kLightLabel = "Light";
+constexpr const char* kLightRowLabels[2] = {"Brightness:", "Warmth:"};
 constexpr const char* kBorderHeading = "Black border";
 constexpr const char* kBorderRowLabels[kEdgeCount] = {"Top:", "Bottom:", "Left:", "Right:"};
 const char* borderValue(const Border& b, int e) { return kBorderWidthNames[std::max(0, borderChoice(b.px[e]))]; }
-constexpr const char* kLowercaseLabel = "Show lowercase letters:";
+constexpr const char* kLowercaseLabel = "Show lowercase letters";
 // A panel's buttons in its lower left, as a memo's Done and Details are:
 // Done, 130 px at Classic's line, and the Buttons and Text panels' Default
 // beside it, 150 px (LineLayout::buttonW()).
@@ -304,7 +309,6 @@ constexpr chrome::Menu kDatebookMenusNoEvent[] = {{"Record", kDatebookRecord, 1}
 constexpr chrome::Menu kEventNoteMenus[] = {{"Record", kEventNoteRecord, 2}, {"Options", kMemosOptions, 2}};
 
 // Popup choices.
-constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
 // The Buttons panel's choices: the same twelve actions on every row, with
@@ -848,10 +852,11 @@ chrome::TitleRow App::titleRow() const {
 // its own line from the left margin, in Bold, its control under it from the
 // same margin, `px(4)` between, the control running to 8 px short of the
 // scroll bar's place. Such a row is the label's line, that gap, the box and
-// `px(14)`: 107 px at Classic's line (33, 4, 56, 14), 78 at Compact's (22,
-// 3, 44, 9). A row that only shows a value is one line, its label from the
-// margin and its value at formValueColumn(), and the next row a prose
-// line's pitch under it: 52 px at Classic's line, 35 at Compact's. The
+// kFormRowGap: 115 px at Classic's line (33, 4, 56, 22), 84 at Compact's
+// (22, 3, 44, 15). A row that only shows a value is one line, its label from
+// the margin and its value at formValueColumn(); so is a two-state
+// setting's, a checkbox and its label. The next row is kFormLineH under
+// either: 60 px at Classic's line, 44 (the touch floor) at Compact's. The
 // first row is `px(16)` under the title row. The owner chose stacked forms
 // on 2026-12-08 ("let's try stacked forms for prefs. the columns just keeps
 // being a pain"), then the same day asked for stacking "specifically for
@@ -860,8 +865,8 @@ chrome::TitleRow App::titleRow() const {
 // with their controls beside them.
 int App::formLabelH() const { return fonts::kBold.lineHeight + layout().px(4); }
 int App::formControlX() const { return layout().px(16); }
-int App::formPitch() const { return formLabelH() + layout().tapH(56) + layout().px(14); }
-int App::formValueH() const { return layout().pitch(); }
+int App::formPitch() const { return formLabelH() + layout().tapH(56) + layout().px(kFormRowGap); }
+int App::formValueH() const { return layout().tapH(kFormLineH); }
 int App::formBlockTop(int stacked, int values) const {
   return layout().titleH() + layout().px(16) + stacked * formPitch() + values * formValueH();
 }
@@ -887,6 +892,34 @@ void App::formValueRow(Surface& s, int top, const char* label, const char* value
   const int right = formBox(top).right();
   s.text(fonts::kStandard, x, top, fitted(fonts::kStandard, value, std::max(0, right - x)).c_str(), kBlack);
 }
+// A checkbox row's band, all of it tapped: the panel's width, a one-line
+// row tall, its line in the middle.
+Rect App::formCheckRect(int top) const {
+  const int h = formValueH();
+  return {0, top + fonts::kBold.lineHeight / 2 - h / 2, formBox(top).right(), h};
+}
+// The box: 28 px at Classic's line, never so small that the border's cut
+// corners make it a circle, its middle the label's capitals'.
+Rect App::formCheckBox(int top) const {
+  const int d = std::max(layout().px(28), 24);
+  const Glyph* cap = findGlyph(fonts::kBold, 'H');
+  const int middle = cap ? fonts::kBold.ascent + cap->top + cap->h / 2 : fonts::kBold.lineHeight / 2;
+  return {formControlX(), top + middle - d / 2, d, d};
+}
+void App::formCheckRow(Surface& s, int top, const char* label, bool on) const {
+  Rect box = formCheckBox(top);
+  const int step = box.w + layout().px(14);  // to the label, or the sampler's next box
+  if (chrome::checkboxSampler()) {
+    // The sampler: every candidate's box, in order, then the label.
+    for (int m = 0; m < chrome::kCheckMarkCount; ++m, box.x += step)
+      chrome::checkBox(s, box, on, static_cast<chrome::CheckMark>(m));
+  } else {
+    chrome::checkBox(s, box, on, chrome::checkMark());
+    box.x += step;
+  }
+  s.text(fonts::kBold, box.x, top, fitted(fonts::kBold, label, std::max(0, formBox(top).right() - box.x)).c_str(),
+         kBlack);
+}
 // A row's label, on its own line above the row's box.
 void App::formRowLabel(Surface& s, int top, const char* label) const {
   if (!*label) return;
@@ -897,18 +930,20 @@ Rect App::prefsControlAt(int i) const {
   Rect r{};
   switch (prefsPanel_) {
     case PrefsPanel::General: {
-      static constexpr int kRows[5] = {0, 1, 2, 3, 5};
-      if (i >= 0 && i < 5) r = formBox(generalTop(kRows[i]));
+      if (i >= 0 && i < 4) r = formBox(generalTop(i));
+      if (i == 4) r = formCheckRect(generalTop(5));
       break;
     }
     case PrefsPanel::Text:
       if (i >= 0 && i < kTextOptionCount) r = formBox(formTop(i));
       break;
     case PrefsPanel::Light:
-      if (i >= 0 && i < 3) r = formBox(formTop(i));
+      if (i == 0) r = formCheckRect(lightTop(0));
+      if (i == 1 || i == 2) r = formBox(lightTop(i));
       break;
     case PrefsPanel::Keyboard:
-      if (i >= 0 && i < 2) r = formBox(formTop(i));
+      if (i == 0) r = formBox(formTop(0));
+      if (i == 1) r = formCheckRect(lowercaseTop());
       break;
     case PrefsPanel::Display:
       if (i >= 0 && i < kEdgeCount) r = formBox(formTop(i) + formHeadingH());
@@ -918,7 +953,7 @@ Rect App::prefsControlAt(int i) const {
       if (i >= 2 && i < 5) r = storeButton(i - 2);
       break;
     case PrefsPanel::Wifi:
-      if (i == 0) r = formBox(formTop(0));
+      if (i == 0) r = formCheckRect(formBlockTop());
       if (i >= 1 && i < 4) r = wifiButton(i - 1);
       if (i >= 4 && wifiOn() && i - 4 < static_cast<int>(wifi_->state().networks.size())) r = wifiRow(i - 4);
       break;
@@ -938,12 +973,15 @@ Rect App::formBox(int top) const {
 }
 
 // General's rows: Set Time, Set Date, Auto-sleep, Orientation (stacked),
-// Battery (a value's line), Dev Mode (stacked).
+// Battery (a value's line), Dev Mode (a checkbox's line).
 int App::generalTop(int row) const {
   if (row < 4) return formTop(row);
-  if (row == 4) return formBlockTop(4, 0);
-  return formBoxTop(formBlockTop(4, 1));
+  return formBlockTop(4, row - 4);
 }
+// The Light panel's: Light (a checkbox's line), Brightness, Warmth.
+int App::lightTop(int row) const { return row == 0 ? formBlockTop() : formBoxTop(formBlockTop(row - 1, 1)); }
+// The Keyboard panel's Show lowercase letters, under Layout.
+int App::lowercaseTop() const { return formBlockTop(1); }
 
 // Storage: values' lines. The card's seven (Write and Read kept for, so
 // Test card does not move when a test ends), Test card and Eject on the
@@ -1606,11 +1644,11 @@ int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - layout
 int App::prefsPanelBottom() const {
   switch (prefsPanel_) {
     case PrefsPanel::General:
-      return formBox(generalTop(5)).bottom() + layout().px(8);
+      return formCheckRect(generalTop(5)).bottom();
     case PrefsPanel::Keyboard:
-      return formBox(formTop(1)).bottom() + layout().px(8);
+      return formCheckRect(lowercaseTop()).bottom();
     case PrefsPanel::Light:
-      return formBox(formTop(2)).bottom() + layout().px(8);
+      return formBox(lightTop(2)).bottom() + layout().px(8);
     case PrefsPanel::Display:
       return formBox(formTop(kEdgeCount - 1) + formHeadingH()).bottom() + layout().px(8);
     case PrefsPanel::Wifi:
@@ -2318,20 +2356,12 @@ int App::popupItems(const char* const** items) const {
       *items = textOptionChoiceNames(o);
       return textOptionChoiceCount(o);
     }
-    case PopupKind::Lowercase:
-      *items = kOffOn;
-      return 2;
     case PopupKind::KeyboardLayout:
       *items = kKeyboardLayoutNames;
       return kKeyboardLayoutCount;
     case PopupKind::Orientation:
       *items = kOrientationNames;
       return kOrientationCount;
-    case PopupKind::LightOn:
-    case PopupKind::WifiOn:
-    case PopupKind::DeveloperMode:
-      *items = kOffOn;
-      return 2;
     case PopupKind::BlackBorder:
       *items = kBorderWidthNames;
       return kBorderChoiceCount;
@@ -2383,18 +2413,10 @@ int App::popupSelected() const {
       return static_cast<int>(settings_.buttons[popupControl_]);
     case PopupKind::TextOption:
       return textOptionValue(settings_, static_cast<TextOption>(popupControl_));
-    case PopupKind::Lowercase:
-      return settings_.showLowercase ? 1 : 0;
     case PopupKind::KeyboardLayout:
       return static_cast<int>(settings_.keyboardLayout);
     case PopupKind::Orientation:
       return static_cast<int>(orientation());
-    case PopupKind::LightOn:
-      return settings_.lightOn ? 1 : 0;
-    case PopupKind::WifiOn:
-      return wifiOn() ? 1 : 0;
-    case PopupKind::DeveloperMode:
-      return settings_.developerMode ? 1 : 0;
     case PopupKind::BlackBorder:
       return std::max(0, borderChoice(settings_.border.px[popupControl_]));
     case PopupKind::LightBrightness:
@@ -2500,11 +2522,11 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                 popupItemH_, popupItemFonts(), l, icons);
   overlay_ = Overlay::Popup;
   static const char* const kKinds[] = {"auto_sleep",      "button",
-                                       "text",          "lowercase",       "keyboard_layout",
-                                       "orientation",   "light_on",        "light_brightness", "light_warmth",
+                                       "text",          "keyboard_layout",
+                                       "orientation",   "light_brightness", "light_warmth",
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
-                                       "font_style",    "wifi_on",       "black_border",    "developer_mode",
+                                       "font_style",    "black_border",
                                        "prefs_panel"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
@@ -2525,13 +2547,6 @@ Refresh App::popupChosen(int index) {
       prefsDraft_[static_cast<size_t>(popupControl_)] = static_cast<uint32_t>(index);
       overlay_ = Overlay::AppPrefs;
       return Refresh::Fast;
-    case PopupKind::WifiOn:
-      if (wifi_) {
-        wifi_->setEnabled(index == 1);
-        // On: the networks in range at once.
-        if (index == 1) wifi_->scan();
-      }
-      break;
     case PopupKind::TaskPriority: {
       Task t;
       if (tasks_.find(taskPopupId_, t) && t.priority != index + 1) {
@@ -2580,12 +2595,6 @@ Refresh App::popupChosen(int index) {
       }
       break;
     }
-    case PopupKind::Lowercase:
-      if (settings_.showLowercase != (index == 1)) {
-        settings_.showLowercase = index == 1;
-        settingsChanged_ = true;
-      }
-      break;
     case PopupKind::Orientation: {
       // A new orientation closes the popup and turns the screen, with one
       // full refresh; the one already held closes it as any choice does.
@@ -2609,13 +2618,6 @@ Refresh App::popupChosen(int index) {
       if (p != static_cast<int>(prefsPanel_)) openPrefsPanel(p, "picker");
       break;
     }
-    case PopupKind::DeveloperMode:
-      if (settings_.developerMode != (index == 1)) {
-        settings_.developerMode = index == 1;
-        settingsChanged_ = true;
-        log("ui: developer_mode %s why=preferences", settings_.developerMode ? "on" : "off");
-      }
-      break;
     case PopupKind::KeyboardLayout: {
       const auto l = static_cast<KeyboardLayout>(index);
       if (settings_.keyboardLayout != l) {
@@ -2625,19 +2627,14 @@ Refresh App::popupChosen(int index) {
       }
       break;
     }
-    case PopupKind::LightOn:
     case PopupKind::LightBrightness:
     case PopupKind::LightWarmth: {
       // A brightness or a warmth turns the light on too, so the choice is
       // seen at once.
       Settings was = settings_;
-      if (popupKind_ == PopupKind::LightOn) {
-        settings_.lightOn = index == 1;
-      } else {
-        (popupKind_ == PopupKind::LightBrightness ? settings_.lightBrightness : settings_.lightWarmth) =
-            static_cast<uint8_t>(index);
-        settings_.lightOn = true;
-      }
+      (popupKind_ == PopupKind::LightBrightness ? settings_.lightBrightness : settings_.lightWarmth) =
+          static_cast<uint8_t>(index);
+      settings_.lightOn = true;
       if (!(settings_ == was)) {
         settingsChanged_ = true;
         logLight("preferences");
@@ -3043,19 +3040,17 @@ Refresh App::tapPrefs(int x, int y) {
       return openPopup(PopupKind::AutoSleep, 0, formAnchor(formValueX(), generalTop(2)));
     if (formBox(generalTop(3)).contains(x, y))
       return openPopup(PopupKind::Orientation, 0, formAnchor(formValueX(), generalTop(3)));
-    if (formBox(generalTop(5)).contains(x, y))
-      return openPopup(PopupKind::DeveloperMode, 0, formAnchor(formValueX(), generalTop(5)));
+    if (formCheckRect(generalTop(5)).contains(x, y)) return tapCheckbox(Checkbox::DeveloperMode);
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Storage) return tapStorage(x, y);
   if (prefsPanel_ == PrefsPanel::Wifi) return tapWifi(x, y);
   if (prefsPanel_ == PrefsPanel::Light) {
-    const char* values[3] = {kOffOn[settings_.lightOn ? 1 : 0], kLightBrightnessNames[settings_.lightBrightness],
-                             kLightWarmthNames[settings_.lightWarmth]};
-    const PopupKind kinds[3] = {PopupKind::LightOn, PopupKind::LightBrightness, PopupKind::LightWarmth};
-    (void)values;
-    for (int row = 0; row < 3; ++row)
-      if (formBox(formTop(row)).contains(x, y)) return openPopup(kinds[row], 0, formAnchor(formValueX(), formTop(row)));
+    if (formCheckRect(lightTop(0)).contains(x, y)) return tapCheckbox(Checkbox::Light);
+    const PopupKind kinds[2] = {PopupKind::LightBrightness, PopupKind::LightWarmth};
+    for (int row = 1; row < 3; ++row)
+      if (formBox(lightTop(row)).contains(x, y))
+        return openPopup(kinds[row - 1], 0, formAnchor(formValueX(), lightTop(row)));
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Display) {
@@ -3066,10 +3061,9 @@ Refresh App::tapPrefs(int x, int y) {
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
-    const int lower = formTop(1);
     if (formBox(formTop(0)).contains(x, y))
       return openPopup(PopupKind::KeyboardLayout, 0, formAnchor(formValueX(), formTop(0)));
-    if (formBox(lower).contains(x, y)) return openPopup(PopupKind::Lowercase, 0, formAnchor(formValueX(), lower));
+    if (formCheckRect(lowercaseTop()).contains(x, y)) return tapCheckbox(Checkbox::Lowercase);
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Text) {
@@ -3082,6 +3076,43 @@ Refresh App::tapPrefs(int x, int y) {
     return Refresh::None;
   }
   return tapButtonsPanel(x, y);
+}
+
+// A checkbox's row, tapped anywhere: the other state, at once, with no
+// popup.
+Refresh App::tapCheckbox(Checkbox c) {
+  static constexpr const char* kNames[] = {"developer_mode", "lowercase", "light", "wifi"};
+  bool on = false;
+  switch (c) {
+    case Checkbox::DeveloperMode: on = !settings_.developerMode; break;
+    case Checkbox::Lowercase: on = !settings_.showLowercase; break;
+    case Checkbox::Light: on = !settings_.lightOn; break;
+    case Checkbox::Wifi: on = !wifiOn(); break;
+  }
+  log("ui: checkbox name=%s on=%d", kNames[static_cast<int>(c)], on ? 1 : 0);
+  switch (c) {
+    case Checkbox::DeveloperMode:
+      settings_.developerMode = on;
+      settingsChanged_ = true;
+      log("ui: developer_mode %s why=preferences", on ? "on" : "off");
+      break;
+    case Checkbox::Lowercase:
+      settings_.showLowercase = on;
+      settingsChanged_ = true;
+      break;
+    case Checkbox::Light:
+      settings_.lightOn = on;
+      settingsChanged_ = true;
+      logLight("preferences");
+      break;
+    case Checkbox::Wifi:
+      if (!wifi_) break;
+      wifi_->setEnabled(on);
+      // On: the networks in range at once.
+      if (on) wifi_->scan();
+      break;
+  }
+  return Refresh::Fast;
 }
 
 Refresh App::prefsDefault() {
@@ -3650,9 +3681,7 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     chrome::formPickerRow(s, generalTop(3), formBox(generalTop(3)), orientationName(orientation()), l);
     formatBattery(batteryPercent_, batteryCharging_, buf, sizeof(buf));
     formValueRow(s, generalTop(4), "Battery:", buf);
-    formRowLabel(s, generalTop(5), kDeveloperModeLabel);
-    chrome::formPickerRow(s, generalTop(5), formBox(generalTop(5)),
-                            kOffOn[settings_.developerMode ? 1 : 0], l);
+    formCheckRow(s, generalTop(5), kDeveloperModeLabel, settings_.developerMode);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Text) {
@@ -3666,13 +3695,10 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   }
   if (prefsPanel_ == PrefsPanel::Keyboard) {
     const LineLayout l = layout();
-    const int lower = formTop(1);
     formRowLabel(s, formTop(0), "Layout:");
     chrome::formPickerRow(s, formTop(0), formBox(formTop(0)),
                             keyboardLayoutName(settings_.keyboardLayout), l);
-    formRowLabel(s, lower, kLowercaseLabel);
-    chrome::formPickerRow(s, lower, formBox(lower),
-                            kOffOn[settings_.showLowercase ? 1 : 0], l);
+    formCheckRow(s, lowercaseTop(), kLowercaseLabel, settings_.showLowercase);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Storage) {
@@ -3684,12 +3710,11 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     return;
   }
   if (prefsPanel_ == PrefsPanel::Light) {
-    const char* values[3] = {kOffOn[settings_.lightOn ? 1 : 0], kLightBrightnessNames[settings_.lightBrightness],
-                             kLightWarmthNames[settings_.lightWarmth]};
-    for (int row = 0; row < 3; ++row) {
-      formRowLabel(s, formTop(row), kLightRowLabels[row]);
-      chrome::formPickerRow(s, formTop(row), formBox(formTop(row)), values[row],
-                            layout());
+    formCheckRow(s, lightTop(0), kLightLabel, settings_.lightOn);
+    const char* values[2] = {kLightBrightnessNames[settings_.lightBrightness], kLightWarmthNames[settings_.lightWarmth]};
+    for (int row = 1; row < 3; ++row) {
+      formRowLabel(s, lightTop(row), kLightRowLabels[row - 1]);
+      chrome::formPickerRow(s, lightTop(row), formBox(lightTop(row)), values[row - 1], layout());
     }
     return;
   }

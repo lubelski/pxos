@@ -14,9 +14,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
 0:SHOT:wifi-off.png
 # Wi-Fi: its list opens with Off over the row, On below it.
-700:TAP:230,137
-0:WAIT:^ui: popup open kind=wifi_on control=0
-700:TAP:88,197
+700:TAP:230,88
 0:WAIT:^ui: wifi enabled=1
 0:WAIT:^ui: wifi scan start
 0:WAIT:^ui: shown screen=prefs:wifi .*overlay=none 
@@ -26,7 +24,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:wifi-networks.png
 # Placeholder Net, the first line: it asks for its password.
-700:TAP:240,421
+700:TAP:240,382
 0:WAIT:^ui: wifi tap network=0 secured=1
 0:WAIT:^ui: dialog open name=wifi_password
 0:WAIT:^ui: shown screen=prefs:wifi .*overlay=wifi_text 
@@ -47,7 +45,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:wifi-wrong-password.png
 # Again, with the right one.
-700:TAP:240,421
+700:TAP:240,382
 0:WAIT:^ui: dialog open name=wifi_password
 300:TAP:99,556
 600:TAP:122,494
@@ -64,7 +62,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:wifi-joined.png
 # Other…: Back Office, which a scan does not list.
-700:TAP:222,339
+700:TAP:222,300
 0:WAIT:^ui: dialog open name=wifi_name
 0:WAIT:^ui: shown .*overlay=wifi_text 
 300:TAP:41,618

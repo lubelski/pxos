@@ -1,6 +1,7 @@
 #include "chrome.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 #include "fonts.h"
@@ -350,6 +351,57 @@ void commandButton(Surface& s, const Rect& r, const char* label, bool primary, c
   fillChamfered(s, r, kWhite);
   buttonBorder(s, r);
   s.textCentered(fonts::kStandard, r.x, r.w, textTop, label, kBlack);
+}
+
+namespace {
+
+CheckMark gCheckMark = static_cast<CheckMark>(X4_UI_CHECK_MARK);
+
+// A stroke from (x0, y0) down to (x1, y1), `w` pixels a row: whole pixels,
+// so a mark's edges step evenly on the 1-bit panel.
+void stepStroke(Surface& s, int x0, int y0, int x1, int y1, int w) {
+  for (int y = y0; y <= y1; ++y) {
+    const float at = y1 == y0 ? 0.0f : static_cast<float>(y - y0) / static_cast<float>(y1 - y0);
+    const int x = x0 + static_cast<int>(std::lround(at * static_cast<float>(x1 - x0)));
+    s.fill({x - w / 2, y, w, 1}, kBlack);
+  }
+}
+
+}  // namespace
+
+bool gCheckboxSampler = X4_UI_CHECKBOX_SAMPLER != 0;
+CheckMark checkMark() { return gCheckMark; }
+void setCheckMark(CheckMark mark) { gCheckMark = mark; }
+bool checkboxSampler() { return gCheckboxSampler; }
+void setCheckboxSampler(bool on) { gCheckboxSampler = on; }
+
+void checkBox(Surface& s, const Rect& box, bool on, CheckMark mark) {
+  fillChamfered(s, box, kWhite);
+  buttonBorder(s, box);
+  if (!on) return;
+  const int d = box.w;
+  switch (mark) {
+    case CheckMark::Tick: {
+      // A short stroke down to the elbow, a long one up from it, each 2 px
+      // thick: 3 px a row on the slant.
+      const int ex = box.x + d * 42 / 100, ey = box.y + d * 77 / 100;
+      stepStroke(s, box.x + d * 20 / 100, box.y + d * 50 / 100, ex, ey, 3);
+      stepStroke(s, box.x + d * 80 / 100, box.y + d * 20 / 100, ex, ey, 3);
+      break;
+    }
+    case CheckMark::Square: {
+      const int in = 4;  // the border and 3 px of white
+      s.fill({box.x + in, box.y + in, d - 2 * in, box.h - 2 * in}, kBlack);
+      break;
+    }
+    case CheckMark::Cross: {
+      // From cut corner to cut corner, just inside the border.
+      const int in = kButtonChamfer - 1;
+      stepStroke(s, box.x + in, box.y + in, box.right() - 1 - in, box.bottom() - 1 - in, 3);
+      stepStroke(s, box.right() - 1 - in, box.y + in, box.x + in, box.bottom() - 1 - in, 3);
+      break;
+    }
+  }
 }
 
 Rect rowButton(const LineLayout& type, int x, int top, int h, const int* widths, const char* const* labels, int i,

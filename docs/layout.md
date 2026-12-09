@@ -132,14 +132,16 @@ The same rules, named in `LineLayout`:
 
 Every Preferences panel but Buttons is one form (`App::formTop()`,
 `formBlockTop()` and the sizes beside them in `app.cpp`), each size
-Classic's scaled by the line. A row is one of two kinds:
+Classic's scaled by the line. A row is one of three kinds:
 
 - **A row with a control** (a picker, or a framed field that opens a
   dialog, as Set Time's) is **stacked**: its label on its own line from
   the left margin, its control under it, full width.
 - **A row that only shows a value** (most of Storage, Wi-Fi's network,
   General's battery) is **one line**: its label from the margin, its value
-  on the same line in a column, the next row a prose line's pitch under it.
+  on the same line in a column.
+- **A row for a two-state setting** is **one line** too: a checkbox at the
+  margin and its label beside it ([Checkboxes](#checkboxes)).
 
 The owner chose stacked forms over a column of labels beside their
 controls, 2026-12-08 ("let's try stacked forms for prefs. the columns just
@@ -156,8 +158,8 @@ from, one line for anything that is only read.
 | Label to box (`formLabelH`) | the label's line and `px(4)` | 37 | 25 |
 | A control's box (`formBox`) | a field's (`fieldRect`), from the margin to `px(8)` short of the scroll bar's place | 428 x 56 | 436 x 44 |
 | A control's text (`formValueX`) | 16 px into the box | x 32 | x 27 |
-| A stacked row (`formPitch`) | the label's line, `px(4)`, the box and `px(14)` | 107 | 78 |
-| A value's row (`formValueH`) | a prose line's pitch, `pitch()` | 52 | 35 |
+| A stacked row (`formPitch`) | the label's line, `px(4)`, the box and `px(22)` | 115 | 84 |
+| A one-line row (`formValueH`) | `tapH(60)` | 60 | 44 |
 | A value's text (`formValueColumn`) | after the widest of every panel's value labels and `px(16)` | x 195 | x 123 |
 | A row of buttons | the buttons' height and `px(16)` | 72 | 55 |
 | A group's heading (`formHeadingH`) | a Bold line, `px(4)`, a 2 px rule, `px(14)` | 53 | 39 |
@@ -184,12 +186,50 @@ from, one line for anything that is only read.
   (Classic's). Storage pages by its two parts, the card and the store,
   where the window holds each whole (upright with the keyboard closed, in
   Classic and Compact), and otherwise scrolls the same way with a rule
-  between the parts. General takes two pages at Classic's line upright.
+  between the parts. General is one page upright in every font.
+- **The space between rows** was 14 px after a box and 52 px a line (9 and
+  35 at Compact's) until 2026-12-09, when the owner asked for "more space
+  between form nodes". 22 and 60 are the most that keep General one page
+  upright at Classic's line.
 - **The index's lines of names** are at least 56 px in every font
   (`kIndexNamesMinH`): 56 at Classic's line (was 48) and Compact's (was 44)
   (chosen by default).
 - `App::prefsControlAt(i)` gives the open panel's control `i` as drawn,
   for the tests and scenarios to tap.
+
+### Checkboxes
+
+A setting that is only on or off is a checkbox: General's Dev Mode,
+Keyboard's Show lowercase letters, Light's Light and Wi-Fi's Wi-Fi. Until
+2026-12-09 each was a picker of Off and On, two taps and a popup; the owner
+asked to "invent a checkbox". The whole row, from the area's left edge to
+where a control's box ends, toggles it (`App::formCheckRect()`,
+`App::tapCheckbox()`), logged `ui: checkbox name=<name> on=<0|1>`. The box
+is `px(28)`, at least 24 px, in the border buttons and pickers share; a
+smaller one's cut corners would make it a circle. Its label is Bold, as
+every setting's is, with no colon. The Reader's Full screen, in its own
+Preferences dialog, is still a picker.
+
+Three marks to choose from, black in both modes (`chrome::CheckMark`):
+
+| Mark | | Build flag |
+|---|---|---|
+| A | a tick, 2 px strokes (the default) | none, or `-DX4_UI_CHECK_MARK=0` |
+| B | a solid square, 3 px inside the border | `-DX4_UI_CHECK_MARK=1` |
+| C | an X from corner to corner | `-DX4_UI_CHECK_MARK=2` |
+
+**The sampler build.** `-DX4_UI_CHECKBOX_SAMPLER=1` draws every checkbox
+row with three boxes, A, B and C from the left, then its label (cut short
+where it no longer fits); a tap turns all three on or off together:
+
+```sh
+PLATFORMIO_BUILD_FLAGS="-DX4_UI_CHECKBOX_SAMPLER=1" ./scripts/build.sh
+```
+
+A build with either flag logs `ui: checkbox sampler=<0|1> mark=<0-2>`
+after `ui: boot`. `test_checkboxes` renders each mark
+(`ui-mono-checkbox-<a|b|c>-on`), the sampler (`ui-mono-checkbox-sampler-on`)
+and the marks enlarged (`ui-mono-checkbox-marks-6x`).
 
 ### The picker of panels
 

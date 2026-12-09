@@ -11,7 +11,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
 0:SHOT:wifi-remembered.png
 # Forget, the third button.
-700:TAP:378,339
+700:TAP:378,300
 0:WAIT:^ui: wifi tap forget
 0:WAIT:^ui: wifi forgotten
 0:WAIT:^ui: shown screen=prefs:wifi 
@@ -23,9 +23,9 @@
 700:TAP:300,111
 0:WAIT:^ui: prefs panel=general
 0:WAIT:^ui: shown screen=prefs:general
-700:TAP:230,458
+700:TAP:230,482
 0:WAIT:^ui: popup open kind=orientation
-700:TAP:154,517
+700:TAP:154,541
 0:WAIT:^ui: orientation=right_edge_up
 0:WAIT:^ui: shown
 700:TAP:43,81
@@ -35,7 +35,7 @@
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi 
 # Scan, on the panel's first page.
-700:TAP:140,76
+700:TAP:179,76
 0:WAIT:^ui: wifi scan start
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-scanning.png
@@ -88,9 +88,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-joined.png
 # Wi-Fi: Off.
-700:TAP:342,350
-0:WAIT:^ui: popup open kind=wifi_on control=0
-700:TAP:402,88
+700:TAP:391,342
 0:WAIT:^ui: wifi enabled=0
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-off.png

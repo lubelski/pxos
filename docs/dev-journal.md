@@ -4649,3 +4649,29 @@ card itself, not from how the session ended.
 
 Not on the device yet: all of it. The probe's USB code is the part that
 ran there.
+
+## 2026-12-09: Preferences: more space between rows, and checkboxes
+
+The owner, after the stacked form on the device: "in prefs we should give
+more space between form nodes, and invent a checkbox, but the new layout
+ideas are working pretty well." The layout stays.
+
+**Decision: 22 px after a box and 60 px a line, at Classic's line** (14 and
+52 before; 15 and 44 at Compact's, 9 and 35 before). They are the most that
+keep General on one page upright with Dev Mode a line. 28 px was tried: it
+put Dev Mode 22 px past the window, on a second page that repeats the
+first. The space after a box is now well over the label's to its own box,
+so a label reads with the box under it. One-line rows are at the touch
+floor in every font, so a checkbox's row can be one. Pages, upright:
+General two to one in Classic, Thin and Block (Compact was one), Storage
+still two. Turned: Storage three to four (Compact two to three), Compact's
+Display one to two, Compact's Wi-Fi two to one, General still two.
+
+**Decision: a two-state setting is a checkbox.** One tap, no popup, its
+whole row tapped, in the buttons' border: Dev Mode, Show lowercase letters,
+Light and Wi-Fi. At Compact's line a box scaled from 28 px was 18 px, and
+the border's 4 px cut corners made it look like a radio button, so a box is
+never under 24 px. Three marks are in the build for the owner to choose
+from on the device (layout.md, "Checkboxes").
+
+Not on the device yet: all of it.

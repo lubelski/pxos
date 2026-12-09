@@ -10,9 +10,9 @@
 200:TAP:300,111
 0:WAIT:^ui: prefs panel=general from=index
 0:WAIT:^ui: shown screen=prefs:general .*n=4 
-200:TAP:230,458
+200:TAP:230,482
 0:WAIT:^ui: popup open kind=orientation control=0
-700:TAP:154,517
+700:TAP:154,541
 0:WAIT:^ui: orientation=right_edge_up why=preferences
 # Home, then Memos: screen (632, 116).
 1700:HOME

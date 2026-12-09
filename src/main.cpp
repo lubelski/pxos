@@ -2691,6 +2691,10 @@ void setup() {
   if (ui::stippleSampler() || ui::iconStyle() != ui::IconStyle::Picks)
     serial_log::print("ui: stipple sampler=%d style=%d variants=%d\n", ui::stippleSampler() ? 1 : 0,
                       static_cast<int>(ui::iconStyle()), ui::kClockVariantCount);
+  // The checkbox trial (docs/layout.md, "Checkboxes"), the same way.
+  if (ui::chrome::checkboxSampler() || ui::chrome::checkMark() != ui::chrome::CheckMark::Tick)
+    serial_log::print("ui: checkbox sampler=%d mark=%d\n", ui::chrome::checkboxSampler() ? 1 : 0,
+                      static_cast<int>(ui::chrome::checkMark()));
   serial_log::print("ui: refresh async=%d driver_async=%d line_window=%d\n", kAsyncRefresh ? 1 : 0,
                     display.supportsAsyncRefresh() ? 1 : 0, kLineRefreshWindow ? 1 : 0);
   // Which slot the bootloader started, for checking a flash, and the Drive

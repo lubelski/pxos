@@ -368,10 +368,13 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   frame. `build.sh` empties `dist/`, so run `render_diff.sh` after the
   last build, not before.
 - Preferences' panels are a form ([docs/layout.md](docs/layout.md#preferences-form))
-  of two kinds of row: a picker's or a framed field's is stacked (label
-  over its box, `formTop()`, `formBoxTop()`), a value's is one line
-  (`formValueRow()`, at `formBlockTop(stacked, values)`, the rows above it
-  counted by kind). A panel that mixes them (General's Battery, Wi-Fi's
+  of two heights of row: a picker's or a framed field's is stacked (label
+  over its box, `formTop()`, `formBoxTop()`), a value's or a checkbox's is
+  one line (`formValueRow()`, `formCheckRow()`, at `formBlockTop(stacked,
+  values)`, the rows above it counted by kind). The space between rows is
+  `kFormRowGap` and `kFormLineH` in `app.cpp`, and again in `test_ui.cpp`.
+  A two-state setting is a checkbox (`Checkbox`, `tapCheckbox()`): a tap on
+  its row toggles it, with no popup. A panel that mixes them (General's Battery, Wi-Fi's
   Network, Storage) places each row from the counts above it; the tests'
   model in `test_ui.cpp` (`formBlockTop()`, `storagePages()`,
   `generalPages()`) mirrors it and must change with it.
@@ -392,7 +395,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   environment `test_ui` runs only it, so a layout change that breaks the
   tests' taps by place still renders: `PXOS_UI_SURVEY=1
   ./scripts/host_test.sh --renders --family classic --family compact
-  dist/screens`.
+  dist/screens`. A run leaves old files in place, so count a panel's pages
+  in an emptied folder. Moving a panel's rows moves the taps in
+  `sim/scenarios/`; the Sync app's (`ui-sync-app-*.txt`) run only in
+  `sync_test.sh`, not `sim_test.sh`.
 - A popup opens with the chosen item over its row; its items are
   `popupItemH()` apart (60 px at Classic's line, 44 at Compact's).
 - The launcher's icons draw in `IconStyle` (`src/ui/icons.h`), Picks

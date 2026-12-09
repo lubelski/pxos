@@ -18,14 +18,14 @@
 # Eject, on the first page: the card is powered down, safe to remove.
 700:KEY:LEFT
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
-700:TAP:277,464
+700:TAP:277,520
 0:WAIT:^ui: storage eject
 0:WAIT:^ui: sd off was_mounted=1
 0:WAIT:^ui: card eject waiting=0 flushed=3
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
 0:SHOT:storage-ejected.png
 # Use card: checked again, a catch-up, and its snapshots looked at.
-700:TAP:277,464
+700:TAP:277,520
 0:WAIT:^ui: storage use_card
 0:WAIT:^ui: card use
 0:WAIT:^ui: sd present=1 mount=ok 
