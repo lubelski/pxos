@@ -839,7 +839,7 @@ class App {
     int tiles = 0;                    // the bar's slots, in order
     Rect tile[kMaxBarSlots];
     Control tileControl[kMaxBarSlots];
-    Rect navTile;                     // 5-way Nav: the control, among the tiles (no tap)
+    Rect navTile{};                   // 5-way Nav: the control, among the tiles (no tap)
     int sideHeading = 0;
     Rect sideRow[2];                  // the whole row taps; its tile at its left
     int bottomHeading = 0;
