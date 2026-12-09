@@ -98,6 +98,13 @@ the OEM offsets and sizes, so NVS (the organizer's settings and the OEM
 | data | data/littlefs | 0x410000 | 0xBD4000 (11.83 MiB) |
 | coredump | data/coredump | 0xFE4000 | 0x1C000 |
 
+Since 2026-12-08 `app1` holds the Drive image, which PxOS restarts into to
+share the card with a computer ([drive.md](drive.md)): PxOS sets the boot
+partition to `app1` (`esp_ota_set_boot_partition()`, which writes the next
+otadata sector), and the Drive image sets it back to `app0` first thing.
+Nothing in PxOS does OTA updates. `scripts/flash.sh` writes both images
+and `otadata-ota0.bin`.
+
 What it has to satisfy, and how each is checked:
 
 - **App slots on 64 KB boundaries** (the bootloader maps them through the

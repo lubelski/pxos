@@ -59,3 +59,32 @@ Recorded by the coordinator with the organizer's boot check and Test card
 - Test card wrote 64 KB at 780 KB/s and read it at 1488 KB/s.
 - The "16 GB" card bundled with the device first timed out, then returned
   an unknown CSD version. It was replaced with the 2 GB card.
+
+## 2026-12-07 — Drive mode, the probe's sessions
+
+The coordinator's notes from the drive mode probe (a serial `drive start`
+command in PxOS, since replaced by the Drive app and its own image,
+[drive.md](drive.md)) on one X4 Pro, with the 2 GB FAT16 card, on a Mac:
+
+- `drive start` moved the USB PHY to OTG at run time. The serial port went
+  away, and the card mounted on the Mac as a 2 GB FAT16 volume.
+- The first build's session ended by itself 17 s into a 10 MB `dd`, as
+  `idle`: the poll compared its own `millis()` with a later one taken by
+  the USB task, and an unsigned difference wrapped. Inside the card, 3.9 MB
+  went at 539 KB/s. Fixed offline; the later sessions ran on the fix.
+- With the Mac's screen locked (2026-12-08), three sessions each ended as
+  `eject` 2 s in, before a volume appeared: the Mac's log showed
+  loginwindow's mount approval answering no and ejecting the disk. macOS
+  refuses external mounts while its screen is locked.
+- With the Mac unlocked (2026-12-08): the volume mounted within seconds; a
+  10 MB copy wrote in 24.0 s (0.42 MB/s, with `sync`) and read back after
+  a remount in 15.3 s (0.65 MB/s), checksums matching; the session lived
+  through the write and ended `end=eject seconds=78 errors=0 ejects=1`.
+  Inside the card: reads 1843 KB/s, writes 706 KB/s.
+- Left mounted and untouched with a 1 minute idle limit, the session ended
+  `idle` at 62 s, after the Mac had written 128 KB of its own; the volume
+  vanished while mounted, which the Mac takes as an unsafe removal. The
+  Mac did not suspend the bus in that minute. `diskutil verifyVolume`
+  found the card clean after each session, and the partial file from the
+  first was 0 bytes.
+- Not done: a cable pull without an eject.

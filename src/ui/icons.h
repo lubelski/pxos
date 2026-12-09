@@ -21,15 +21,15 @@ namespace ui {
 // Datebook 25 (not the placeholder Calendar's 1).
 enum class AppId : uint8_t {
   Calc = 0, Clock = 3, Memos = 10, Prefs = 12, Sync = 17, Tasks = 18, Timer = 19, Fonts = 23, Reader = 24,
-  Datebook = 25,
+  Datebook = 25, Drive = 26,
 };
 // The apps, A to Z by their labels: the launcher's order.
-constexpr AppId kApps[] = {AppId::Calc,   AppId::Clock, AppId::Datebook, AppId::Fonts, AppId::Memos,
-                           AppId::Prefs,  AppId::Reader, AppId::Sync,   AppId::Tasks, AppId::Timer};
+constexpr AppId kApps[] = {AppId::Calc,  AppId::Clock,  AppId::Datebook, AppId::Drive, AppId::Fonts, AppId::Memos,
+                           AppId::Prefs, AppId::Reader, AppId::Sync,     AppId::Tasks, AppId::Timer};
 constexpr int kAppCount = sizeof(kApps) / sizeof(kApps[0]);
-// The numbers AppId has ever used (0 to 25). The sleep record's retired
+// The numbers AppId has ever used (0 to 26). The sleep record's retired
 // placeholder byte only ever held 0 to 22 (src/power/power.cpp).
-constexpr int kAppNumbersUsed = 26;
+constexpr int kAppNumbersUsed = 27;
 const char* appName(AppId id);   // the launcher label, "Prefs"
 const char* appTitle(AppId id);  // the whole name, "Preferences"
 // The app's short name in stored text ("calc", "prefs"): the launcher's
@@ -90,6 +90,11 @@ void stippleTones(const Surface& s, uint8_t& a, uint8_t& b);
 // centered on (cx, cy), a pixel corner, in black: the launcher's Sync icon
 // and the Sync app's button.
 void drawSyncMark(Surface& s, int cx, int cy);
+// Drive's mark: a memory card, its contacts at the top and its label part
+// gray (the stipple), about 44 x 56 px centered on (cx, cy): the launcher's
+// Drive icon and the Drive app's Share button. `gray` false draws it
+// without the gray part (the Solid style).
+void drawDriveMark(Surface& s, int cx, int cy, bool gray = true);
 
 // A direction on the screen as the reader sees it.
 enum class Arrow : uint8_t { Up, Down, Left, Right };

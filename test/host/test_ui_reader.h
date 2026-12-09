@@ -102,7 +102,7 @@ struct ReaderCard {
   }
 };
 
-constexpr Point kReaderIcon = {285, 247};  // the launcher's seventh cell
+constexpr Point kReaderIcon = {399, 247};  // the launcher's eighth cell
 
 void openReaderApp(Rig& r) {
   r.tap(kReaderIcon.x, kReaderIcon.y);
@@ -300,7 +300,7 @@ void test_reader_font_turned_and_sleep() {
     Rig t(heldAs(Orientation::RightEdgeUp));
     t.app.setBooks(&rc.books);
     t.app.setAppPrefs(r.app.appPrefs());
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 0 * 115 + 57, 56 + 131 + 60);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 1 * 115 + 57, 56 + 131 + 60);
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=reader:page page="));
@@ -405,7 +405,7 @@ void test_reader_library_rows() {
     AppPrefs tp = r.app.appPrefs();
     tp.set(tp.find("reader"), 0, static_cast<uint32_t>(choice));
     t.app.setAppPrefs(tp);
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 0 * 115 + 57, 56 + 131 + 60);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 1 * 115 + 57, 56 + 131 + 60);
     t.tap(icon.x, icon.y);
     t.after();
     // Four rows a page turned at Classic's line, so five books are two
@@ -485,7 +485,7 @@ void test_reader_black_border() {
     Rig t(withBorder(heldAs(Orientation::RightEdgeUp)));
     t.app.setBooks(&rc.books);
     t.app.setAppPrefs(r.app.appPrefs());
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 0 * 115 + 57 + 8, 56 + 131 + 60 + 8);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 1 * 115 + 57 + 8, 56 + 131 + 60 + 8);
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=reader:page"));
@@ -654,7 +654,7 @@ void test_reader_full_screen() {
     Rig t(heldAs(Orientation::RightEdgeUp));
     t.app.setBooks(&rc.books);
     t.app.setAppPrefs(r.app.appPrefs());
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 0 * 115 + 57, 56 + 131 + 60);  // the seventh cell, second row
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 1 * 115 + 57, 56 + 131 + 60);  // the seventh cell, second row
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=reader:page") && t.where().find(" bars=hidden") != std::string::npos);
@@ -680,7 +680,7 @@ void test_reader_full_screen() {
     Rig t(heldAs(Orientation::RightEdgeDown));
     t.app.setBooks(&rc.books);
     t.app.setAppPrefs(r.app.appPrefs());
-    const Point icon = screenToPortrait(Orientation::RightEdgeDown, 80 + 0 * 115 + 57, 56 + 131 + 60);  // the seventh cell
+    const Point icon = screenToPortrait(Orientation::RightEdgeDown, 80 + 1 * 115 + 57, 56 + 131 + 60);  // the seventh cell
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=reader:page") && t.where().find(" bars=hidden") != std::string::npos);

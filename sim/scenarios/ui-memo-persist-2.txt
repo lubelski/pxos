@@ -4,7 +4,7 @@
 0:WAIT:^ui: storage mount=ok formatted=0 store_dir=1 
 0:WAIT:^ui: memos loaded=10 damaged=0 seeded=0 store=ok count=10
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: shown screen=memos page=1/2 .*n=3 
 200:TAP:432,760
 0:WAIT:^ui: shown screen=memos page=2/2 .*n=4 

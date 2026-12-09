@@ -4608,3 +4608,44 @@ again where the window holds each whole; Wi-Fi 2 and 3 to 1 and 2
 (Classic); General turned 3 to 2 (Classic). General upright stays two
 pages in Classic: Dev Mode's box ends 14 px past the window. Every other
 panel's count is unchanged.
+
+## 2026-12-08: Drive, a firmware image of its own
+
+The drive mode probe showed the card can be a USB drive at run time
+([drive.md](drive.md#how-it-was-found-the-probe)), and what it costs built
+into PxOS: TinyUSB's buffers, 32 KB of internal RAM held at every boot,
+and 2.8 points of the app slot. The owner chose not to pay that in PxOS.
+
+**Decision: Drive is its own image, in `app1`.** PxOS's Drive app checks,
+saves, writes a handoff record in NVS, sets the boot partition to `app1`
+and restarts; the Drive image sets it back to `app0` first thing, shares
+the card, writes a result record and restarts. `app1` was unused: nothing
+in PxOS does OTA updates, and the probes that ran from it are bring-up
+tools. PxOS's `.bss` is back to main's (52,888 to 53,008 bytes, the 120
+being the Drive app's own state), and its image grew 12,064 bytes for the
+Drive app.
+
+**How the images talk.** NVS, namespace `drive`, two fixed-size records
+with a magic word, a record format and a CRC: RTC memory was the probe's
+way, but two images place their RTC variables differently, and NVS also
+survives a power loss, so a handoff with no result says the Drive image
+stopped without finishing. PxOS knows `app1` holds a Drive image of its
+record format before restarting into it from 48 bytes the linker puts
+right after ESP-IDF's app description (`.rodata_custom_desc`), since the
+precompiled framework's own description names "arduino-lib-builder" for
+every image.
+
+**The session's rules after the device runs.** No timer ends a session
+while the computer holds the drive (the probe's idle end was an unsafe
+removal to the Mac); the idle limit is a backstop after an eject or a
+suspend. An eject within 10 s with nothing written reads as a locked
+computer. While the computer holds the drive, the power button says to
+eject first, and a 5 s hold ends it anyway: the X4 Pro has no other way
+out.
+
+**The clean mark.** The Drive image reads the FAT volume's clean bit
+before and after a share, so PxOS can say "not closed cleanly" from the
+card itself, not from how the session ended.
+
+Not on the device yet: all of it. The probe's USB code is the part that
+ran there.

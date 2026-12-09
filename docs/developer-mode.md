@@ -179,7 +179,7 @@ another screenshot.
 ## In the simulator
 
 The simulator runs the same `src/main.cpp`, so its `SERIAL:` steps take the
-same commands: `SERIAL:dev tap 171 247`, `SERIAL:dev settle`. A scenario can
+same commands: `SERIAL:dev tap 285 247`, `SERIAL:dev settle`. A scenario can
 use them in place of `TAP` where coordinates as held read better.
 `sim/scenarios/ui-developer-mode.txt` runs them all, upright and turned, in
 both render modes; `sim_test.sh` checks that each screenshot sent over

@@ -35,7 +35,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 
 ## What it does
 
-- **Launcher.** The ten apps, A to Z: Calc, Clock, Datebook, Fonts, Memos,
+- **Launcher.** The eleven apps, A to Z: Calc, Clock, Datebook, Drive, Fonts, Memos,
   Prefs, Reader, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
   filed under the launcher's categories
   ([below](#the-launchers-categories)). The title tab shows
@@ -98,7 +98,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   4 px strokes. Not the placeholder Calendar of before 2026-12-01: a new
   app, number 25. It takes the third cell, so Fonts and every app after it
   moved one cell on (Memos to `TAP:57,247` upright, Prefs to `171,247`,
-  Tasks to `57,378`, Timer to `171,385`). See [datebook.md](datebook.md).
+  Tasks to `57,378`, Timer to `171,385`; Drive moved them on again). See [datebook.md](datebook.md).
 - **Calc** is a real app: a pocket calculator with a memory and Recent
   Calculations. See [calc.md](calc.md).
 - **Clock** is a real app: the time large, the weekday and the date,
@@ -111,6 +111,11 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   one large button, the Mac found on the network by itself, the steps as
   they happen, and a sentence for every way a session ends. Filed under
   Main. See [sync-app.md](sync-app.md).
+- **Drive** puts the microSD card on a computer as a USB drive: one large
+  button, Share, never on plug-in by itself. PxOS checks, saves and
+  restarts into the Drive image in `app1`, which restarts back, and Drive
+  then shows how the share went. Filed under System. App number 26. See
+  [drive.md](drive.md).
 - **Reader** is a barebones EPUB reader: the books in `pxos/books` on
   the card, a page at a time in the organizer's fonts, each opening where
   it was left. Filed under Main. Not the placeholder Reader of before
@@ -657,7 +662,7 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
 
 - **The categories.** All and Unfiled built in, and the launcher starts
   with three of its own, seeded once as ordinary categories: Main (Datebook,
-  Memos, Reader, Sync, Tasks), System (Preferences) and Utilities (Calc, Clock, Fonts, Timer).
+  Memos, Reader, Sync, Tasks), System (Drive, Preferences) and Utilities (Calc, Clock, Fonts, Timer).
   They are renamed, deleted and added to with the same Edit Categories
   dialog the apps use, up to 15. Deleting one moves its apps to Unfiled,
   as Palm did; merging moves them to the other.
@@ -798,6 +803,7 @@ rounds' other drawings stay behind build flags.
 | Calc | the display | A ("love it") |
 | Clock | the face, the hands solid with a white edge | A ("sublime") |
 | Datebook | the band under the rings | A ("A by a hair") |
+| Drive | a memory card's label, under its three contacts | the one proposal, for the owner's review (2026-12-08) |
 | Fonts | none | solid |
 | Memos | the two lower lines; the first line solid, as a heading, on a white page | a mix of A and B ("let's mix it up") |
 | Prefs | each track above its knob, solid below, ends square | B, "stubby instead of pointy" |

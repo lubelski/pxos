@@ -4,7 +4,7 @@
 # Home line says where. A blank slot ignores taps. Run by x4sim and
 # x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index

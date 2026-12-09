@@ -6,7 +6,7 @@
 # x4sim-gray. The same steps as the host test test_device_bar_up_centered,
 # whose renders the shots match.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index
@@ -64,7 +64,7 @@
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=17 
 # The long memo, three pages: the bottom button pages down, slot 3
 # (centered over it) pages up.
-200:TAP:57,247
+200:TAP:171,247
 0:WAIT:^ui: shown screen=memos .*n=19 
 200:TAP:200,218
 0:WAIT:^ui: shown screen=memo:3/9 page=1/3 .*n=20 

@@ -3,7 +3,7 @@
 # the restart (exit 0, "sim: ... restart" on stderr). A later run on the
 # same --flash-dir is the boot after it. Run by x4sim.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: open app=Prefs
 700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index

@@ -5,7 +5,7 @@
 # writes where it was left (as-fonts). Run by x4sim and x4sim-gray, for the
 # comparison with the host test's renders.
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:399,116
+200:TAP:57,247
 0:WAIT:^ui: press app=Fonts
 0:WAIT:^ui: app state load app=fonts font="Classic Standard" view=characters page=1/3 glyph=U\+0041
 0:WAIT:^ui: shown screen=fonts:characters page=1/3 overlay=none .*n=3
