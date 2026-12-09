@@ -19,10 +19,10 @@ namespace ui {
 
 namespace {
 
-// On the form's rows (App::formTop()), as the other panels: Wi-Fi's
-// picker, the network, then two status lines 32 px apart (Classic's) from
-// the third row, the buttons a status line under the fourth row's place,
-// a rule 14 px under them and the list 12 px under the rule.
+// On the form's rows (App::formBlockTop()), as the other panels: Wi-Fi's
+// picker (stacked), the network (a value's line), then two status lines
+// 32 px apart (Classic's), the buttons 16 px under them, a rule 14 px
+// under the buttons and the list 12 px under the rule.
 constexpr int kWifiStatusLineH = 32;
 constexpr int kWifiRowH = 56;
 constexpr int kWifiButtonW[3] = {120, 140, 140};
@@ -56,10 +56,13 @@ void drawLock(Surface& s, int x, int y) {
 
 // --- The panel ---------------------------------------------------------------------------
 
+// The status lines' first: under the picker and the network's line.
+int App::wifiStatusTop() const { return formBlockTop(1, 1); }
+
 Rect App::wifiButton(int i) const {
   const LineLayout l = layout();
-  return chrome::rowButton(l, l.px(16), formBox(formTop(3)).y + l.px(kWifiStatusLineH), l.tapH(56), kWifiButtonW,
-                           kWifiButtons, i);
+  return chrome::rowButton(l, l.px(16), wifiStatusTop() + 2 * l.px(kWifiStatusLineH) + l.px(16), l.tapH(56),
+                           kWifiButtonW, kWifiButtons, i);
 }
 
 int App::wifiRuleY() const { return wifiButton(0).bottom() + layout().px(14); }
@@ -103,7 +106,8 @@ std::string App::wifiStatus(int line) const {
     }
   }
   std::string a, b;
-  wrapTwo(fonts::kStandard, text, formW() - 2 * layout().px(16), a, b);
+  // To where the form's controls end, short of the scroll bar.
+  wrapTwo(fonts::kStandard, text, formBox(0).right() - layout().px(16), a, b);
   return line == 0 ? a : b;
 }
 
@@ -112,12 +116,11 @@ void App::drawWifi(Surface& s) const {
   formRowLabel(s, formTop(0), "Wi-Fi:");
   chrome::formPickerRow(s, formTop(0), formBox(formTop(0)), wifiOn() ? "On" : "Off", lay);
   const std::string net = wifi_ && !wifi_->network().empty() ? wifi_->network() : "None";
-  formRowLabel(s, formTop(1), "Network:");
-  s.text(fonts::kStandard, formValueX(), formTop(1),
-         fitted(fonts::kStandard, net, formW() - formValueX() - lay.px(16)).c_str(), kBlack);
+  formValueRow(s, formBlockTop(1, 0), "Network:", net.c_str());
   // Two lines, kept whatever the status says, so nothing below moves.
   for (int l = 0; l < 2; ++l)
-    s.text(fonts::kStandard, lay.px(16), formTop(2) + l * lay.px(kWifiStatusLineH), wifiStatus(l).c_str(), kBlack);
+    s.text(fonts::kStandard, lay.px(16), wifiStatusTop() + l * lay.px(kWifiStatusLineH), wifiStatus(l).c_str(),
+           kBlack);
   const bool remembered = wifi_ && !wifi_->network().empty();
   for (int i = 0; i < 3; ++i) {
     if (i == 2 && !remembered) continue;  // Forget, the last, only with a network to forget

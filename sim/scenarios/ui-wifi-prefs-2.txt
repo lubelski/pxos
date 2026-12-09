@@ -1,7 +1,7 @@
 # Preferences > Wi-Fi after a restart, on ui-wifi-prefs-1's flash and NVS:
 # the network joined last is remembered, and Forget forgets it. Then turned
-# right edge up: the panel across the turned area, a scan from its second
-# page, the list on its third, and the password dialog with the
+# right edge up: the panel across the turned area, a scan from its first
+# page, the list on its second, and the password dialog with the
 # keyboard strip beside it. Run by x4sim with --flash-dir and --keep-nvs.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:171,247
@@ -11,7 +11,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
 0:SHOT:wifi-remembered.png
 # Forget, the third button.
-700:TAP:378,490
+700:TAP:378,339
 0:WAIT:^ui: wifi tap forget
 0:WAIT:^ui: wifi forgotten
 0:WAIT:^ui: shown screen=prefs:wifi 
@@ -34,20 +34,18 @@
 700:TAP:316,300
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi 
-# Scan, on the panel's second page.
-700:KEY:LEFT
-0:WAIT:^ui: shown screen=prefs:wifi page=2/
-700:TAP:141,76
+# Scan, on the panel's first page.
+700:TAP:140,76
 0:WAIT:^ui: wifi scan start
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-scanning.png
 0:WAIT:^ui: wifi scan done ok=1 networks=3 
 0:WAIT:^ui: wifi changed
-0:WAIT:^ui: shown screen=prefs:wifi page=2/3 
+0:WAIT:^ui: shown screen=prefs:wifi page=1/2 
 0:SHOT:turned-wifi-page1.png
 # The Left button, below when turned, pages down: the list.
 700:KEY:LEFT
-0:WAIT:^ui: shown screen=prefs:wifi page=3/3 
+0:WAIT:^ui: shown screen=prefs:wifi page=2/2 
 0:SHOT:turned-wifi-networks.png
 # Upstairs, the third line: its password, with the strip beside the dialog.
 700:TAP:115,360
@@ -72,9 +70,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-wrong-password.png
 700:KEY:LEFT
-0:WAIT:^ui: shown screen=prefs:wifi page=2/3 
-700:KEY:LEFT
-0:WAIT:^ui: shown screen=prefs:wifi page=3/3 
+0:WAIT:^ui: shown screen=prefs:wifi page=2/2 
 700:TAP:115,360
 0:WAIT:^ui: dialog open name=wifi_password
 0:WAIT:^ui: shown .*overlay=wifi_text 

@@ -341,16 +341,25 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   3 px frame. `grep -n strokeRoundRect src/ui/*.cpp` finds every other
   frame. `build.sh` empties `dist/`, so run `render_diff.sh` after the
   last build, not before.
-- Preferences' panels are a stacked form ([docs/layout.md](docs/layout.md#preferences-form)).
+- Preferences' panels are a form ([docs/layout.md](docs/layout.md#preferences-form))
+  of two kinds of row: a picker's or a framed field's is stacked (label
+  over its box, `formTop()`, `formBoxTop()`), a value's is one line
+  (`formValueRow()`, at `formBlockTop(stacked, values)`, the rows above it
+  counted by kind). A panel that mixes them (General's Battery, Wi-Fi's
+  Network, Storage) places each row from the counts above it; the tests'
+  model in `test_ui.cpp` (`formBlockTop()`, `storagePages()`,
+  `generalPages()`) mirrors it and must change with it.
   A test taps a panel's control with `tapCtl(r, i)` (upright) or
   `tapSeenCtl(r, i)` (turned), which page the panel until control `i` is
   whole in its window and tap it where `App::prefsControlAt(i)` says
   (`prefsCtl(i)` is the point); a popup's item with `kPopupX()` and
-  `kPopupItem()`. Page counts come from the App's description
-  (`pageOf()`, `toLastPage()`, `toFirstPage()`) or the form's model in
-  `test_ui.cpp` (`formTop()`, `storagePages()`, `generalPages()`), not
-  from fixed numbers. A sim scenario needs the numbers themselves: print
-  `tapPoint(prefsControlAt(i))` from a throwaway host test.
+  `kPopupItem()`, or `tapPoint(popupItemRect(k))`. Page counts come from
+  the App's description (`pageOf()`, `toLastPage()`, `toFirstPage()`) or
+  the form's model, not from fixed numbers. A sim scenario needs the
+  numbers themselves: print `tapPoint(prefsControlAt(i))` from a throwaway
+  host test. A panel's title picker (`PopupKind::PrefsPanel`) is tapped at
+  the title row's right, `TAP:420,26` upright; its items are the Panel
+  menu's (`prefsMenuItems_`, the index's order).
 - `test_prefs_survey` (`test/host/test_ui_prefs_survey.h`) renders every
   Preferences panel page by page, upright and turned, as
   `survey-<held>-<panel>-p<page>.png`. With `PXOS_UI_SURVEY=1` in the

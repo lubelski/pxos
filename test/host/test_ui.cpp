@@ -1191,13 +1191,17 @@ constexpr int kRow(int row) { return 56 + row * 131 + 60; }
 constexpr int kBarY = 760;
 // The scroll bar's down arrow, above the device bar.
 constexpr int kScrollDownX = 466, kScrollDownY = 706;
-// Preferences' stacked form, as App::formTop() lays it out for the tests'
-// font: each label on its own line, its control's box under it.
+// Preferences' form, as App::formTop() lays it out for the tests' font: a
+// picker's row stacked, its label on its own line and its box under it; a
+// value's row one line, a prose line's pitch to the next.
 int formLabelH() { return fonts::kBold.lineHeight + lay().px(4); }
 int formPitch() { return formLabelH() + lay().tapH(56) + lay().px(14); }
-int formTop(int row) {
-  return lay().titleH() + lay().px(16) + formLabelH() + lay().px(12) + lay().tapPad(56) + row * formPitch();
+int formValueH() { return lay().pitch(); }
+int formBlockTop(int stacked = 0, int values = 0) {
+  return lay().titleH() + lay().px(16) + stacked * formPitch() + values * formValueH();
 }
+int formBoxTop(int blockTop) { return blockTop + formLabelH() + lay().px(12) + lay().tapPad(56); }
+int formTop(int row) { return formBoxTop(formBlockTop(row)); }
 int formBoxY(int top) { return top - lay().px(12) - lay().tapPad(56); }
 [[maybe_unused]] int formHeadingH() { return fonts::kBold.lineHeight + lay().px(4) + 2 + lay().px(14); }
 // The middle of the open panel's control `i` (App::prefsControlAt()), in
@@ -1216,19 +1220,19 @@ Point prefsCtlShown(Rig& r, int i) {
   }
   return prefsCtl(i);
 }
-// Preferences > Storage: Test card and Eject on the form's eighth row, the
-// rule, then the store's six rows and its buttons. Its second page (the
-// store) shows the panel from the store's first row, as the first page
-// shows it from the card's.
-int storageButtonsY() { return formBoxY(formTop(7)); }
+// Preferences > Storage: its values' lines, Test card and Eject on the
+// eighth, the rule, then the store's six lines and its buttons. Its second
+// page (the store) shows the panel from the store's first line, as the
+// first page shows it from the card's.
+int storageButtonsY() { return formBlockTop(0, 7); }
 int storageRuleY() { return storageButtonsY() + lay().tapH(56) + lay().px(14); }
-int storeTop() { return storageRuleY() + 2 + lay().px(14) + lay().px(12) + lay().tapPad(56); }
-int storeShift() { return storeTop() - formTop(0); }
-int storeButtonsY() { return formBoxY(storeTop() + 6 * formPitch()); }
+int storeTop() { return storageRuleY() + 2 + lay().px(14); }
+int storeShift() { return storeTop() - formBlockTop(); }
+int storeButtonsY() { return storeTop() + 6 * formValueH(); }
 Point storeRestore() { return prefsCtl(3); }
 // The Storage panel scrolled through a window ending at `windowBottom`
 // (8 px above Done): its pages, and Import…'s middle on the last.
-int storagePanelBottom() { return storeButtonsY() + formPitch() + lay().tapH(56) + lay().px(8); }
+int storagePanelBottom() { return storeButtonsY() + 2 * lay().tapH(56) + lay().px(16) + lay().px(8); }
 // A panel's pages, as App::prefsPages().
 int panelPages(int panelBottom, int windowBottom) {
   const int over = panelBottom - windowBottom, step = windowBottom - lay().titleH() - lay().px(52);
@@ -1237,14 +1241,16 @@ int panelPages(int panelBottom, int windowBottom) {
 // Paged by its parts, the card and the store, where the window holds each
 // whole (as App::storagePaged()); else scrolled.
 bool storagePaged(int windowBottom) {
-  return storageRuleY() <= windowBottom && storagePanelBottom() - storeShift() <= windowBottom;
+  return storagePanelBottom() > windowBottom && storageRuleY() <= windowBottom &&
+         storagePanelBottom() - storeShift() <= windowBottom;
 }
 int storagePages(int windowBottom) {
   return storagePaged(windowBottom) ? 2 : panelPages(storagePanelBottom(), windowBottom);
 }
-// General's pages, its last row Dev Mode.
+// General's pages, its last row Dev Mode, after four stacked rows and
+// Battery's line.
 int generalPages(int windowBottom) {
-  return panelPages(formBoxY(formTop(5)) + lay().tapH(56) + lay().px(8), windowBottom);
+  return panelPages(formBoxY(formBoxTop(formBlockTop(4, 1))) + lay().tapH(56) + lay().px(8), windowBottom);
 }
 // A panel's window upright with the keyboard closed: from the title row to
 // 8 px above Done.
@@ -4516,6 +4522,78 @@ Settings heldAs(Orientation o) {
   return s;
 }
 
+// A panel's name at the right of its title row is a picker of panels: its
+// list holds every panel, in the index's order, the one shown chosen, and a
+// choice goes straight to that panel's first page.
+void test_prefs_panel_picker() {
+  using O = Orientation;
+  const PrefsCatalog& c = organizerPrefsCatalog();
+  const std::vector<int> order = prefsIndexOrder(c);
+  const auto itemOf = [&](const char* name) {
+    for (size_t k = 0; k < order.size(); ++k)
+      if (std::strcmp(c.entries[order[k]].name, name) == 0) return static_cast<int>(k);
+    return -1;
+  };
+  const int n = static_cast<int>(order.size());
+  const auto choose = [&](Rig& r, const char* name) {
+    const Point p = r.app.tapPoint(r.app.popupItemRect(itemOf(name)));
+    return r.tap(p.x, p.y);
+  };
+  TestStore store;
+  TestStorage st(fake_card::Mode::Fat32, &store);
+  Rig r(testDefaults(), &store, &st);
+  settingsApp = &r.app;
+  st.boot();
+  ResumeState at;
+  at.screen = 3;  // Preferences
+  at.prefsIndex = true;
+  at.clockMs = kDefaultClockSeconds * 1000;
+  r.app.restore(at, r.t, at.clockMs);
+  CHECK(r.at("screen=prefs:index"));
+  CHECK(r.panel("Storage") == Refresh::Fast);
+  // Storage's last page: the picker opens over it.
+  toLastPage(r);
+  CHECK(pageOf(r).first == pageOf(r).second && pageOf(r).second > 1);
+  CHECK(r.tap(420, 26) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=prefs_panel control=0"));
+  CHECK(r.where().find(" overlay=popup") != std::string::npos);
+  // Every panel, the one shown chosen; the list kept on the screen.
+  for (int k = 0; k < n; ++k) CHECK(r.app.popupItemRect(k).h > 0 && r.app.popupItemRect(k).y >= 4);
+  renderBoth(r.app, r.t, "prefs-panel-picker");
+  // The panel shown: the list closes and the page stays.
+  CHECK(choose(r, "Storage") != Refresh::None);
+  CHECK(logged("ui: popup choose=\"Storage\""));
+  CHECK(r.at(storageAt(uprightStoragePages(), uprightStoragePages(), " overlay=none").c_str()));
+  // Another: straight there, on its first page.
+  CHECK(r.tap(420, 26) == Refresh::Fast);
+  CHECK(choose(r, "Display") != Refresh::None);
+  CHECK(logged("ui: prefs panel=display from=picker"));
+  CHECK(r.at("screen=prefs:display page=1/1 overlay=none"));
+  renderBoth(r.app, r.t, "prefs-panel-picker-chosen");
+  // Done still goes back to the index, which has no picker.
+  CHECK(tapLowerLeft(r, 0) == Refresh::Fast);
+  CHECK(r.at("screen=prefs:index page=1/1 overlay=none"));
+  CHECK(r.tap(420, 26) == Refresh::None);
+  settingsApp = nullptr;
+
+  // Turned: the list fits the area beside the bar.
+  Rig t(heldAs(O::RightEdgeUp));
+  at.prefsIndex = false;
+  at.prefsPanel = 0;  // General
+  t.app.restore(at, t.t, at.clockMs);
+  CHECK(t.at("screen=prefs:general"));
+  const Point name = t.app.tapPoint({720 - 60, 10, 20, 20});
+  CHECK(t.tap(name.x, name.y) == Refresh::Fast);
+  CHECK(t.where().find(" overlay=popup") != std::string::npos);
+  for (int k = 0; k < n; ++k) {
+    const Point p = t.app.screenPoint(t.app.popupItemRect(k));
+    CHECK(p.x > 0 && p.x < 720 && p.y > 0 && p.y < 480);
+  }
+  renderBoth(t.app, t.t, "turned-prefs-panel-picker");
+  CHECK(choose(t, "Wi-Fi") != Refresh::None);
+  CHECK(t.at("screen=prefs:wifi page=1/"));
+}
+
 // Preferences > Storage held turned: too tall for the area, it scrolls in
 // three pages, and Import's question and Restore's list fit it.
 void test_turned_storage() {
@@ -7431,7 +7509,8 @@ void test_prefs_index() {
   CHECK(r.tap(81, 676) == Refresh::None);  // where a panel's Done is
   CHECK(r.tap(420, 26) == Refresh::None);  // where the picker was
   // Each name opens its panel, with "Preferences" kept in the tab and the
-  // panel's name at the right of the title row; Done goes back.
+  // panel's name at the right of the title row, a picker of panels; Done
+  // goes back.
   for (int i = 0; i < c.count; ++i) {
     CHECK(r.panel(c.entries[i].name) == Refresh::Fast);
     char want[32];
@@ -7442,7 +7521,11 @@ void test_prefs_index() {
       if (*p == '-') std::memmove(p, p + 1, std::strlen(p));
     CHECK(r.at(want));
     CHECK(blackIn(r.app, r.t, titleRight) > 0);
-    CHECK(r.tap(420, 26) == Refresh::None);  // the name takes no tap
+    CHECK(r.tap(420, 26) == Refresh::Fast);  // the name opens the panels' list
+    CHECK(r.where().find(" overlay=popup") != std::string::npos);
+    CHECK(r.tap(4, 400) != Refresh::None);  // a tap outside it closes it
+    CHECK(r.at(want));
+    CHECK(r.where().find(" overlay=none") != std::string::npos);
     CHECK(r.tap(81, 676) == Refresh::Fast);  // Done
     CHECK(r.at("screen=prefs:index page=1/1 overlay=none"));
   }
@@ -8048,6 +8131,7 @@ int main(int argc, char** argv) {
   test_storage_import();
   test_storage_restore();
   test_turned_storage();
+  test_prefs_panel_picker();
   render_font_specimen();
   test_keys_and_remapped_controls();
   test_text_wrap();

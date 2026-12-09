@@ -4579,3 +4579,32 @@ the heap. Not every link of such a chain can happen together, and calls
 through pointers are not in it, so it is a guide, not a bound. The device's
 `stack_min_free` lines (`when=sync_end`, `when=reader_chapter`) say what
 happens.
+
+## 2026-12-08: Preferences' panel picker, and stacked rows only for controls
+
+On the device, after stacked Preferences shipped, the owner asked for two
+things: "the upper right should be a dropdown picker to allow switching
+between pref panes", and "the vertically stacked item should be an
+_option_. specifically for picker controls. Storage for example looks
+pretty rough right now."
+
+**Decision: a panel's name in the title row is a picker of panels.** It
+opens a popup of every panel in the index's order, the one shown chosen;
+a choice opens that panel on its first page. The plain name that took no
+tap is gone; the Panel menu stays. The index has no picker.
+
+**Decision: a row stacks only when it has a control.** A picker, or a
+framed field that opens a dialog (Set Time, Set Date), keeps its label
+on its own line and its box under it. A row that only shows a value is
+one line: Bold label from the margin, the value in one column on every
+panel (after the widest of the panels' value labels), a prose line's
+pitch (52 px at Classic's line) to the next row. Rows of buttons have no
+label and their own height. No panel has a field typed into; such fields
+are in dialogs and are unchanged.
+
+Pages, Classic then Compact, upright and turned: Storage 4 and 6 to 2
+and 3 (Classic), 3 and 4 to 2 and 2 (Compact), paging by its two parts
+again where the window holds each whole; Wi-Fi 2 and 3 to 1 and 2
+(Classic); General turned 3 to 2 (Classic). General upright stays two
+pages in Classic: Dev Mode's box ends 14 px past the window. Every other
+panel's count is unchanged.

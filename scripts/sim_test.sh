@@ -446,9 +446,10 @@ count mono/ui-memo-persist-2.log '^ui: storage mount=ok formatted=0 store_dir=1 
 # alert, memos in memory only.
 count unreadable/ui-storage-unreadable.log '^ui: storage formatted' 0
 count unreadable/ui-storage-unreadable.log '^ui: memo saved' 0
-# Restart: the dialog's close is shown, then the device restarts.
+# Restart: the dialog's close is shown, then the device restarts (Restart… on
+# Storage's second page, one page down).
 count mono/ui-restart.log '^ui: restart$' 1
-count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=10 async_refreshes=11$' 1
+count mono/ui-restart.err 'restart full_refreshes=1 fast_refreshes=8 async_refreshes=9$' 1
 count persist/ui-restart.err ' restart ' 1
 
 # --- The power button, sleep and wake (docs/power.md) ------------------------
