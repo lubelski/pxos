@@ -10,9 +10,9 @@
 0:WAIT:^ui: shown screen=prefs
 200:TAP:305,118
 0:WAIT:^ui: shown screen=prefs:general
-700:TAP:320,342
+700:TAP:230,482
 0:WAIT:^ui: popup open kind=orientation
-700:TAP:320,405
+700:TAP:154,541
 0:WAIT:^ui: orientation=right_edge_up
 0:WAIT:^ui: shown
 700:HOME
@@ -20,7 +20,7 @@
 200:TAP:232,287
 0:WAIT:^ui: sync app open
 0:WAIT:^ui: shown screen=sync:
-700:TAP:15,321
+700:TAP:357,190
 0:WAIT:^ui: sync app press
 0:WAIT:^ui: sync app outcome=mac_older 
 0:WAIT:^ui: shown screen=sync:

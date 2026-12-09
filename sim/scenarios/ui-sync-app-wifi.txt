@@ -10,9 +10,7 @@
 0:WAIT:^ui: shown screen=prefs:index
 200:TAP:55,213
 0:WAIT:^ui: shown screen=prefs:wifi
-700:TAP:260,108
-0:WAIT:^ui: popup open kind=wifi_on
-700:TAP:260,51
+700:TAP:260,88
 0:WAIT:^ui: wifi enabled=0
 0:WAIT:^ui: shown screen=prefs:wifi
 700:HOME
@@ -29,7 +27,7 @@
 0:WAIT:^ui: sync app wifi
 0:WAIT:^ui: shown screen=prefs:wifi
 0:SHOT:sync-to-wifi.png
-700:TAP:378,336
+700:TAP:378,300
 0:WAIT:^ui: wifi forgotten
 700:HOME
 0:WAIT:^ui: shown screen=launcher
