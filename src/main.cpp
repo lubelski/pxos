@@ -1715,6 +1715,7 @@ void syncAppSession(const std::string& chosen) {
   end.offer.memos = r.offer.memos;
   end.offer.tasks = r.offer.tasks;
   end.offer.events = r.offer.events;
+  end.offer.cardRecords = r.offer.cardRecords;
   const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
   logSyncReport(r, storeId, joinMs, connectMs, sessionMs, offMs, millis() - t0);
   logSyncRestore(r);

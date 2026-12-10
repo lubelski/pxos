@@ -498,7 +498,7 @@ void test_restore() {
            " outside=0000000000000000\nwrites count=0\nend\nack through=1\n" + after;
   };
   const std::string offer = "restore offer state=" + hex16(offered) +
-                            " store=5eed0002 received=1796495400 settings=yes memos=2 tasks=1 taken=2026-12-05T10:29:51\n";
+                            " store=5eed0002 received=1796495400 settings=yes memos=2 tasks=1 card-records=12 taken=2026-12-05T10:29:51\n";
 
   // Not confirmed here: the device asks what it is, and changes nothing.
   SyncMarks marks(&f);
@@ -508,7 +508,7 @@ void test_restore() {
   CHECK(r.ok && std::string(r.restore) == "offered" && fake.calls == 0);
   CHECK(endsWith(link.output, "restore describe\n" "outside unchanged state=0000000000000000\n"));
   CHECK(r.offer.state == offered && r.offer.store == 0x5eed0002 && r.offer.received == 1796495400 && r.offer.settings);
-  CHECK(r.offer.memos == 2 && r.offer.tasks == 1 && r.offer.events == -1 && r.offer.taken == "2026-12-05T10:29:51");
+  CHECK(r.offer.memos == 2 && r.offer.tasks == 1 && r.offer.events == -1 && r.offer.cardRecords == 12 && r.offer.taken == "2026-12-05T10:29:51");
 
   // Confirmed: the device asks for it, reads every file, then applies.
   const std::string files = "restore state=" + hex16(offered) +

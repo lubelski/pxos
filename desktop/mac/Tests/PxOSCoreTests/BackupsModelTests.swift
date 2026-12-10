@@ -42,6 +42,15 @@ func writeBackup(_ store: Store, storeId: String, folder: String, memos: Int, ta
         #expect(newest.path.hasSuffix("backups/5eed0001/2026-12-05-183000Z"))
     }
 
+    @Test func cardAppsGoByTheirFolders() {
+        let b = Backup(store: "5eed0001", folder: "2026-12-05-183000Z", received: 0, taken: "", state: "0",
+                       apps: [.init(name: "memos", records: 2), .init(name: "app-state", records: 1),
+                              .init(name: "card-contacts", records: 12), .init(name: "card-dog-walks", records: 1)],
+                       settings: false, categories: false, bytes: 0, path: "")
+        #expect(BackupsModel.counts(b) == "2 memos, 1 card app, 12 in Contacts, 1 in Dog walks")
+        #expect(BackupsModel.appName("card-dog-walks") == "Dog walks" && BackupsModel.appName("card-state") == "State")
+    }
+
     @Test func aNewBackupShowsOnceTheFolderMoves() throws {
         let store = try temporaryStore()
         let model = BackupsModel(store: store)

@@ -4,7 +4,8 @@
 //! thinned out.
 //!
 //! A backup is a card snapshot's files (docs/storage.md, "Snapshots"):
-//! each app's records (`memos.txt`, `tasks.txt`, `events.txt`),
+//! each app's records (`memos.txt`, `tasks.txt`, `events.txt`, and a file
+//! for each card app that has any, `card-contacts.txt`),
 //! `settings.txt`, `categories.txt` and `snapshot.txt`, whose `state:` is a
 //! hash of all of them. The desktop checks every file before it keeps any:
 //! each record's hash against its text, the counts against the manifest,
@@ -41,8 +42,9 @@ const INCOMING: &str = ".incoming";
 const MANIFEST: &str = "snapshot.txt";
 const SETTINGS: &str = "settings.txt";
 const CATEGORIES: &str = "categories.txt";
-/// At most this many files in a backup, and bytes in one file.
-pub const MAX_FILES: usize = 16;
+/// At most this many files in a backup, and bytes in one file. Each card
+/// app that has records is a file (`card-contacts.txt`).
+pub const MAX_FILES: usize = 128;
 pub const MAX_FILE_BYTES: usize = 16 * 1024 * 1024;
 /// Every backup from this many days is kept.
 pub const KEEP_ALL_DAYS: u64 = 7;
@@ -56,6 +58,12 @@ pub fn valid_file_name(name: &str) -> bool {
     name.strip_suffix(".txt").is_some_and(|stem| {
         !stem.is_empty() && stem.len() <= 32 && stem.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
     })
+}
+
+/// Whether an app in a backup is one on the device's card
+/// (src/store/card_records.h).
+pub fn is_card_app(app: &str) -> bool {
+    app.starts_with("card-")
 }
 
 /// snapshot.txt: what the backup holds.

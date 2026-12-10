@@ -55,6 +55,12 @@ A script is one step per line ("#" starts a comment):
                              memo is NAME, kept as AS
   device compact            the device's memos compacted now (after the
                              card copy's catch-up), as before sleep
+  device card-app KEY TEXT   a record on the device of the card app in folder
+                             KEY, TEXT its name field: its collection's file,
+                             made afresh in flash (docs/storage.md)
+  device card-app KEY lose   that file gone from flash
+  expect device card-app KEY N  the device holds N records of that app at
+                             its next boot (0 when it has no file)
   device new-store ID        the device's flash erased and its store id
                              made ID (8 hex digits), as a device reset
   expect same                both sides hold the same memos (id, text and
@@ -110,10 +116,12 @@ import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The code both sides pair with in these scripts (the simulator's
@@ -294,6 +302,22 @@ class Session:
         with open(os.path.join(self.flash, "store", "store.txt"), "w") as f:
             f.write(f"pxos store\nid: {store_id}\n")
 
+    def card_app(self, key, text):
+        path = os.path.join(self.flash, "store", f"card-{key}.db")
+        if text == "lose":
+            os.remove(path)
+            return
+        # src/store/collection.h: a header, and an entry that is a record.
+        fields = f"name: {text}\n".encode()
+        h = 0xcbf29ce484222325
+        for b in fields + b"\n":
+            h = (h ^ b) * 0x100000001b3 % 2**64
+        entry = struct.pack("<4sBBHIIIIqqQHHII", b"X4RE", 1, 1, 1, 1, 0xca4d0001, 1, 1, -1, -1, h, 0, 0, len(fields), 0) + fields
+        if not os.path.exists(self.flash):
+            self.run_sim([])
+        with open(path, "wb") as f:
+            f.write(b"X4ST\x01\0\0\0" + entry + struct.pack("<I", zlib.crc32(entry)))
+
     def step(self, line):
         words = line.split(" ")
         side, verb = words[0], words[1] if len(words) > 1 else ""
@@ -365,6 +389,8 @@ class Session:
             out = self.run_sim(["0:WAIT:^ui: card catchup app=memos ", "100:SERIAL:store compact",
                                 "0:WAIT:^ui: command store compact "])
             self.last_compact = re.search(r"^ui: command store compact .*$", out, re.M).group(0)
+        elif side == "device" and verb == "card-app":
+            self.card_app(words[2], " ".join(words[3:]))
         elif side == "device" and verb == "new-store":
             self.new_store(words[2])
         elif side == "expect":
@@ -423,6 +449,12 @@ class Session:
             for pair in w[2:]:
                 if f" {pair}" not in f" {line} ":
                     raise Failed(f"the device's outside calendars at boot: no {pair}: {line}")
+            return
+        if w[:2] == ["device", "card-app"]:
+            m = re.search(rf"^ui: store load app=card-{w[2]} records=(\d+) ", self.run_sim([]), re.M)
+            got = int(m.group(1)) if m else 0
+            if got != int(w[3]):
+                raise Failed(f"the device holds {got} records of {w[2]}, not {w[3]}")
             return
         if w[0] in ("sync", "desktop-session", "compact", "restore", "outside"):
             line = {"sync": self.last_sync, "desktop-session": self.last_desktop_session,
