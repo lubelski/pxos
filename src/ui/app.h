@@ -312,8 +312,17 @@ class App {
   // The list to keep, and true once after it changed.
   std::string cardAppsKnown() const { return cardAppsText(cardApps_); }
   bool takeCardAppsChanged() { return std::exchange(cardAppsChanged_, false); }
-  // What they keep.
+  // What they keep, and their records. Without a place for records, an app
+  // that has them does not open.
   CardStateBook& cardStates() { return cardStates_; }
+  void setCardRecords(store::CardRecords* r) { cardRecords_ = r; }
+  // For the tests, in the app area, as on the page shown: the list's row
+  // `i` and its column `c` there, field `i` of the record's page or form,
+  // and a yes-no field's two words. Empty when it is not there.
+  Rect recordListRowAt(int i) const;
+  Rect recordColumnAt(int i, int c) const;
+  Rect recordFieldAt(int i) const;
+  Rect recordToggleWordAt(int i, int word) const;
 
   // --- Timer (app_timer.cpp, docs/timer.md) ---
   // Sets the timer to `seconds` and starts it, wherever the screen is
@@ -515,14 +524,16 @@ class App {
   // docs/clock.md, docs/timer.md, docs/fonts-app.md. Datebook: its Day,
   // Week and Month views; EventNote: an event's note, in the memo editor
   // (docs/datebook.md). Drive: docs/drive.md. Script: a card app's, as its
-  // script says (docs/card-apps.md). The sleep record
+  // script says (docs/card-apps.md); Records, RecordPage, RecordEdit and
+  // RecordNote: one's list of records, and a record's page, its form, and
+  // its note in the memo editor. The sleep record
   // stores the number: new ones go at the end. 4 was the placeholder apps'
   // screen until 2026-12-01; it is never given again, and a sleep record
   // holding it restores to the launcher.
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
     Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15, Drive = 16,
-    Script = 17,
+    Script = 17, Records = 18, RecordPage = 19, RecordEdit = 20, RecordNote = 21,
     Count,  // not a screen: a new one goes before it
   };
   // Busy: Import or Restore at work, with no button.
@@ -564,6 +575,7 @@ class App {
     FontFamily, FontStyle,
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
     PrefsPanel,     // Preferences' title picker: every panel, in the index's order
+    RecordField,    // a card app's record: a field's choice, or its date (control: the field)
   };
   // Preferences' settings with a toggle: General's Dev Mode, Light's and
   // Wi-Fi's switches.
@@ -797,7 +809,7 @@ class App {
   // What turnTo() and setBorder() keep on screen while the area
   // changes size: each list's first item, a memo's first line.
   struct Places {
-    int firstApp, firstMemo, firstSnapshot, firstText, firstIndexLine, firstTaskRow;
+    int firstApp, firstMemo, firstSnapshot, firstText, firstIndexLine, firstTaskRow, firstRecord;
   };
   Places places() const;
   void keepPlaces(const Places& p);
@@ -1132,7 +1144,11 @@ class App {
   keyboard::Layout lettersLayout() const;
   // The memo editor is on screen: a memo, or a task's note.
   bool inEditor() const {
-    return screen_ == Screen::MemoView || screen_ == Screen::TaskNote || screen_ == Screen::EventNote;
+    return screen_ == Screen::MemoView || inNote();
+  }
+  // The same of a note.
+  bool inNote() const {
+    return screen_ == Screen::TaskNote || screen_ == Screen::EventNote || screen_ == Screen::RecordNote;
   }
   bool editing() const { return kbOpen_ && inEditor(); }
   // The most bytes the editor's text may hold: a memo's, or what a task's
@@ -1544,16 +1560,45 @@ class App {
 
   // --- Card apps (app_cards.cpp, docs/card-apps.md) ---
   // The card's apps being read, one a pass of the loop.
+  struct RecordColumn {
+    int column = 0, x = 0, w = 0;
+    bool right = false, box = false;
+  };
   struct CardListing {
     std::vector<std::string> keys;
     size_t next = 0;
     std::vector<CardApp> found;
+  };
+  // The records of the one open, and the one of them on show.
+  struct CardAppRecords {
+    CardAppRecords(CardFields f, store::CardRecords& records, const std::string& name)
+        : fields(std::move(f)), book(fields, records, name) {}
+    const CardFields fields;
+    RecordBook book;
+    int cat = -1;  // its place among the categories, or -1
+    uint32_t showing = kAllCategories;
+    int page = 0;  // the list's
+    RecordItem draft, kept;  // the record on show: as changed, and as stored
+    int rowsPage = 0;        // its page's, or its form's
+    int field = -1, cursor = 0;  // the field typed in, or -1
+    Screen noteFrom = Screen::RecordPage;
+    // The script's line at the list's foot, and what it was made for.
+    bool script = false, footMade = false;
+    std::string foot;
+    uint32_t footChanges = 0, footShowing = 0;
+    // What is drawn, and what menus and popups point to.
+    mutable std::string columnsKey, title, menuNames[2];
+    mutable std::vector<RecordColumn> columns;
+    mutable std::vector<const char*> items, options;
+    mutable const char* menuItems[2] = {};
+    mutable chrome::Menu menus[2] = {};
   };
   // The card app open: all that is held of it, let go when it is left.
   struct CardAppOpen {
     explicit CardAppOpen(const CardApp& a) : app(a), vm(a.key) {}
     CardApp app;
     ScriptVm vm;
+    std::unique_ptr<CardAppRecords> records;  // null for one that is a script
     CardAppState kept;    // as the store has it
     std::string state;    // its `state` as of its last view
     ScriptView view;
@@ -1600,6 +1645,62 @@ class App {
   Rect scriptButton(int i) const;
   void drawScript(Surface& s) const;
 
+  // --- A card app's records (app_records.cpp) ---
+  CardAppRecords* records() const { return card_ ? card_->records.get() : nullptr; }
+  bool onRecords() const { return screen_ >= Screen::Records && screen_ <= Screen::RecordNote; }
+  bool onRecord() const { return screen_ == Screen::RecordPage || screen_ == Screen::RecordEdit; }
+  Refresh openRecords(CardFields fields, const std::string& script);
+  // The script's line at the list's foot, asked for again when what the
+  // list shows has changed. False after the script failed: an alert says so.
+  bool updateFoot();
+  Refresh recordScriptFailed();
+  const store::List<int>& recordList() const;
+  int recordRowsPerPage() const;
+  const std::vector<RecordColumn>& recordColumns() const;
+  // The list, at record `id`'s page.
+  void showRecordList(uint32_t id);
+  Refresh openRecord(const RecordItem& it);
+  Refresh newRecord();
+  // The form, `field` typed in (-1: none), the keyboard opened for it.
+  Refresh editRecord(int field, int cursor);
+  // Stores the record on show as it is now, if that has changed. False
+  // when it did not reach flash.
+  bool commitRecord(const char* why);
+  Refresh closeRecord(const char* why);
+  Refresh recordNotSaved();
+  Refresh askDeleteRecord();
+  Refresh deleteRecord();
+  Refresh openRecordNote();
+  Refresh closeRecordNote();
+  // The rows of the record's page or form, page by page.
+  struct RecordRow {
+    enum class Kind : uint8_t { Title, Value, Line, Typed, Box, Toggle } kind;
+    int field = -1;
+    int page = 0, top = 0, h = 0;
+    std::vector<std::string> text;
+  };
+  std::vector<RecordRow> recordRows() const;
+  int recordPages() const { return recordRows().back().page + 1; }
+  int recordValueX() const;  // where values start, beside their labels
+  ToggleRow recordToggle(const RecordRow& r) const;
+  int nextTyped(int after) const;
+  void keepFieldInView();
+  // Where a typed field's text starts, for the cursor to be in view.
+  int fieldStart(int field) const;
+  Refresh openFieldPopup(int field);
+  Refresh recordKey(const keyboard::Key& k);
+  Refresh fieldChosen(int index);
+  Refresh tapFieldDate(int x, int y);
+  Refresh tapRecords(int x, int y);
+  Refresh tapRecord(int x, int y);
+  void drawRecords(Surface& s) const;
+  void drawRecord(Surface& s) const;
+  Rect recordButton(int i) const;
+  std::string recordWord() const;  // "Expense"
+  const chrome::Menu* recordMenus(int& count) const;
+  Refresh recordMenuItem(int item);
+
+  store::CardRecords* cardRecords_ = nullptr;
   CardAppSource* cards_ = nullptr;
   CardAt cardAt_ = CardAt::Checking;
   std::vector<CardApp> cardApps_;  // the launcher's, A to Z by their folders
@@ -1794,7 +1895,7 @@ class App {
   uint32_t noteTask_ = 0;
   bool noteFromDetails_ = false;
   // The Delete alert: which thing, and where Cancel goes back to.
-  enum class Deleting : uint8_t { Memo, Task, Note, Event, EventNote };
+  enum class Deleting : uint8_t { Memo, Task, Note, Event, EventNote, Record, RecordNote };
   Deleting deleting_ = Deleting::Memo;
   Overlay deleteReturn_ = Overlay::None;
   uint32_t deleteId_ = 0;
@@ -1859,7 +1960,7 @@ class App {
   uint32_t evNote_ = 0;     // the note's event
   bool evNoteFromDetails_ = false;
   // Set Date open for Datebook: Go to Date, or Details' Date.
-  enum class DateFor : uint8_t { None, GoTo, Event };
+  enum class DateFor : uint8_t { None, GoTo, Event, RecordField };
   DateFor dateFor_ = DateFor::None;
   mutable std::vector<DaySlot> daySlots_;
   mutable std::string daySlotsKey_;

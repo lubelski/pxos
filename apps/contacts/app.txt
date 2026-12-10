@@ -1,0 +1,22 @@
+pxos-app: 1
+# Contacts: people, and how to reach them.
+name: Contacts
+category: Main
+
+one: contact
+categories: Personal, Work
+
+field: first text "First name"
+field: last text "Last name"
+field: company text
+field: mobile phone
+field: work phone
+field: home phone
+field: email text
+field: street text
+field: city text
+field: note note
+
+title: last, first or company
+list: title, mobile or work or home
+sort: title

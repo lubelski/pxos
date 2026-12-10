@@ -110,7 +110,7 @@ Refresh App::openCardApp(int i) {
   const char* file = "";
   const CardRead got = cards_->read(app.key, text, script, file);
   const std::string path = app.key + "/" + file;
-  const AppText t = parseAppText(text);
+  AppText t = parseAppText(text);
   // What app.txt says is wrong comes first: an app for a newer PxOS need
   // not have a main.lua.
   const bool haveText = got == CardRead::Read || std::strcmp(file, kCardAppScript) == 0;
@@ -135,6 +135,7 @@ Refresh App::openCardApp(int i) {
   giveCardAppPrefs();
   if (settings_.developerMode) card_->vm.allowStuck();
   card_->vm.setClock(clockKnown_, now(nowMs_));
+  if (t.fields.any()) return openRecords(std::move(t.fields), script);
   screen_ = Screen::Script;
   if (!card_->vm.start(script, card_->state)) return scriptFailed();
   updateScript();
@@ -154,11 +155,14 @@ Refresh App::cardAppFailed(std::string where, std::string what) {
 
 void App::closeCardApp(const char* why) {
   if (!card_) return;
+  const std::string name = card_->app.name;
+  const bool stored = !records() || commitRecord(why);
   saveCardAppState(why);
   log("ui: card app=%s closed why=%s longest_ms=%lu lua_peak=%lu stack_free=%lu", card_->app.key.c_str(), why,
       static_cast<unsigned long>(card_->vm.longestMs()), static_cast<unsigned long>(card_->vm.peakBytes()),
       static_cast<unsigned long>(card_->vm.stackFree()));
   card_.reset();
+  if (!stored && overlay_ == Overlay::None) openAlert(name.c_str(), "Not saved", "The store is full or not available.");
 }
 
 // --- What it keeps ------------------------------------------------------------------
@@ -210,6 +214,7 @@ bool App::setCardAppPrefs(const std::vector<uint32_t>& values) {
   if (values == card_->prefValues) return false;
   card_->prefValues = values;
   giveCardAppPrefs();
+  if (records()) records()->footMade = false;
   saveCardAppState("preferences");
   return true;
 }

@@ -373,6 +373,16 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   pass. `launcherApps_` holds PxOS's apps and the card's together, so a
   scenario that taps the launcher by place runs with no apps on its card.
   A new script limit or part goes in docs/card-apps.md.
+- A card app that is a list of records is `src/ui/card_fields.*` (what
+  app.txt says, and a record as the app shows it) and
+  `src/ui/app_records.cpp` (its screens). Its tests are
+  `test/host/test_ui_records.h`, over the samples in `apps/`;
+  `PXOS_UI_RECORDS=1 .pio/host/test_ui` runs them alone, in a few seconds.
+  `RecordsRig` taps by the App's own places (`row()`, `field()`,
+  `toggle()`, `item()`), and `at("contacts", 0)` is a record as its file on
+  a computer reads. They go up by way of `App::records()`, which is null in
+  an app that is a script. A screen added to `App::Screen` is counted in
+  `resume.h` and in `test_power`'s bad record.
 - A record type is a collection in `src/main.cpp` (its file
   `/store/<name>.db`), added to `cardCopy`, `backups` (with its
   `store::AppRules`: label, words, body limit, title, `normalise`),

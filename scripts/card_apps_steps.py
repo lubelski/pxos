@@ -34,7 +34,10 @@ def main(args):
             print(f"wait-line dev apps removed app={key} ok=1 15")
             continue
         for name in ("app.txt", "main.lua"):
-            with open(os.path.join(folder, name), "rb") as f:
+            path = os.path.join(folder, name)
+            if name == "main.lua" and not os.path.exists(path):
+                continue  # a list of records need not have one
+            with open(path, "rb") as f:
                 data = f.read()
             put = f"send dev apps put {key} {name}"
             print(f"{put} start")

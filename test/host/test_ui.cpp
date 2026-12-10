@@ -8094,6 +8094,7 @@ void test_scroll_bar_style() {
 #include "test_ui_icon_stipple.h"
 #include "test_ui_splash.h"
 #include "test_ui_cards.h"
+#include "test_ui_records.h"
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
 #include "test_ui_prefs_survey.h"
@@ -8126,6 +8127,12 @@ int main(int argc, char** argv) {
   if (const char* only = std::getenv("PXOS_UI_SURVEY"); only && *only == '1') {
     test_prefs_survey();
     return 0;
+  }
+  // PXOS_UI_RECORDS=1: only card apps' records (test_ui_records.h).
+  if (const char* only = std::getenv("PXOS_UI_RECORDS"); only && *only == '1') {
+    test_records();
+    std::printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
   }
   test_clock();
   test_popup_corner_gap();
@@ -8248,6 +8255,7 @@ int main(int argc, char** argv) {
   test_card_app_parts();
   test_card_apps_gone_wrong();
   test_card_apps_over_serial();
+  test_records();
   test_nav_classify();
   test_focus_step();
   test_nav_setting();

@@ -292,6 +292,38 @@ else
   echo "FAIL  cards: something of theirs left"
   failures=$((failures + 1))
 fi
+# Card apps' records (docs/card-apps.md, docs/storage.md): the first one
+# Contacts ever has, saved and copied; then a boot with the app taken off
+# the card, and one with the card out, which have it all the same.
+rm -rf "$OUT/records"
+mkdir -p "$OUT/records/sd/pxos/apps"
+cp -R apps/contacts "$OUT/records/sd/pxos/apps/"
+sed '/^@COUNTER@$/,$d' sim/scenarios/ui-card-apps.txt | cat - sim/scenarios/ui-card-records-1.txt > "$OUT/records/ui-card-records-1.txt"
+for n in 2 3; do cp "sim/scenarios/ui-card-records-$n.txt" "$OUT/records/"; done
+records() {  # records N [x4sim options]: run N, its log in records/
+  n=$1
+  shift
+  if (cd "$OUT/records" && "$ROOT/.pio/sim/x4sim" --script-file "ui-card-records-$n.txt" --flash-dir flash --card-dir sd "$@" >"ui-card-records-$n.log" 2>err.txt); then
+    echo "pass  records/ui-card-records-$n"
+  else
+    echo "FAIL  records/ui-card-records-$n (exit $?)"
+    sed 's/^/      /' "$OUT/records/err.txt"
+    failures=$((failures + 1))
+  fi
+}
+records 1
+same records/records-empty.png ui-mono-records-contacts-empty.png
+count records/ui-card-records-1.log '^ui: store save app=card-contacts mode=rewrite why=new records=1 ' 1
+rm -rf "$OUT/records/sd/pxos/apps"
+records 2
+records 3 --sd-card none
+if grep -qx 'first: aj' "$OUT"/records/sd/pxos/card-contacts/*.txt &&
+   grep -qx 'first: aj' "$OUT"/records/sd/pxos/backups/*/card-contacts.txt; then
+  echo "pass  records: on the card and in a snapshot, the app gone"
+else
+  echo "FAIL  records: not on the card, or in no snapshot"
+  failures=$((failures + 1))
+fi
 # Clock: one minute turned, one fast refresh for it, no full one.
 count mono/ui-clock.log '^ui: clock minute ' 1
 runin mono x4sim ui-timer --wait-timeout-ms 100000

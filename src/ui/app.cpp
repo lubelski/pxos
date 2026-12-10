@@ -768,6 +768,7 @@ MemoSort App::memoSort() const {
 MemoType App::memoType() const {
   if (screen_ == Screen::Tasks || screen_ == Screen::TaskNote) return memoTypeIn(tasksFont());
   if (screen_ == Screen::EventNote) return memoTypeIn(datebookFont());
+  if (screen_ == Screen::RecordNote) return memoTypeIn(settings_.fontFamily);
   return memoTypeIn(memosFont());
 }
 
@@ -797,6 +798,10 @@ LineLayout App::layout() const {
     case Screen::Prefs:
     case Screen::Snapshots:
     case Screen::Script:
+    case Screen::Records:
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+    case Screen::RecordNote:
       return fonts::lineLayout(settings_.fontFamily);
     case Screen::Launcher:
       return fonts::lineLayout(settings_.fontFamily);
@@ -845,6 +850,10 @@ chrome::TitleRow App::titleRow() const {
     case Screen::Prefs:
     case Screen::Snapshots:
     case Screen::Script:
+    case Screen::Records:
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+    case Screen::RecordNote:
       return chrome::titleRow(layout(), nullptr);
     case Screen::Launcher:
       return chrome::titleRow(layout(), nullptr);
@@ -1308,8 +1317,17 @@ void App::describe(char* out, size_t len) const {
       std::snprintf(screen, sizeof(screen), "calc");
       break;
     case Screen::Script:
+    case Screen::Records:
       std::snprintf(screen, sizeof(screen), "card:%s", card_->app.key.c_str());
       break;
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+    case Screen::RecordNote: {
+      static const char* const kParts[] = {"page", "edit", "note"};
+      std::snprintf(screen, sizeof(screen), "card:%s:%s", card_->app.key.c_str(),
+                    kParts[static_cast<int>(screen_) - static_cast<int>(Screen::RecordPage)]);
+      break;
+    }
     case Screen::Clock:
       std::snprintf(screen, sizeof(screen), "clock");
       break;
@@ -1349,7 +1367,8 @@ void App::describe(char* out, size_t len) const {
                               kOverlayNames[static_cast<int>(overlay_)]);
   int m = n;
   // A list showing one category says which; All says nothing, as before.
-  if ((screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Launcher) &&
+  if ((screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Launcher ||
+       (screen_ == Screen::Records && titlePickerTaps())) &&
       showing(catApp()) != kAllCategories && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " category=\"%s\"",
                        catList().nameOf(showing(catApp())).c_str());
@@ -1379,7 +1398,13 @@ int App::pageCount() const {
     case Screen::MemoView:
     case Screen::TaskNote:
     case Screen::EventNote:
+    case Screen::RecordNote:
       return kbOpen_ ? 1 : memoPages();
+    case Screen::Records:
+      return std::max(1, (static_cast<int>(recordList().size()) + recordRowsPerPage() - 1) / recordRowsPerPage());
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+      return recordPages();
     case Screen::Tasks:
       return taskPages();
     case Screen::Datebook:
@@ -1409,7 +1434,13 @@ int App::currentPage() const {
     case Screen::MemoView:
     case Screen::TaskNote:
     case Screen::EventNote:
+    case Screen::RecordNote:
       return kbOpen_ ? 0 : viewPage_;
+    case Screen::Records:
+      return records()->page;
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+      return std::min(records()->rowsPage, recordPages() - 1);
     case Screen::Tasks:
       return tasksPage_;
     case Screen::Datebook:
@@ -1493,7 +1524,7 @@ constexpr const char* kNewDetails[2] = {"New", "Details…"};
 }  // namespace
 
 Rect App::memoButton(int i) const {
-  const char* const labels[2] = {"Done", screen_ == Screen::TaskNote || screen_ == Screen::EventNote ? "Delete…" : "Details…"};
+  const char* const labels[2] = {"Done", inNote() ? "Delete…" : "Details…"};
   return lowerLeftRow(i, kLowerLeftW, labels);
 }
 
@@ -1514,7 +1545,13 @@ Rect App::lowerLeftButtonAt(int i) const {
     case Screen::MemoView:
     case Screen::TaskNote:
     case Screen::EventNote:
+    case Screen::RecordNote:
       return memoButton(i);
+    case Screen::Records:
+      return newButton();
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+      return recordButton(i);
     case Screen::Datebook:
       return i == 0 ? datebookNewButton() : datebookViewButton(i - 1);
     case Screen::Prefs:
@@ -1692,8 +1729,9 @@ int App::scrollBottom() const {
   if (!kbBelow()) return area().h;
   // The list's New button sits where a memo's Done is: its scroll bar ends
   // where the memo's does.
-  return screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Datebook ? buttonsTop() + 2
-                                                                                             : kbRuleY();
+  return screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Datebook || onRecords()
+             ? buttonsTop() + 2
+             : kbRuleY();
 }
 
 int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - layout().listTop()) / layout().rowH()); }
@@ -1852,7 +1890,14 @@ const char* App::screenTitle() const {
     case Screen::Calc:
       return "Calc";
     case Screen::Script:
+    case Screen::Records:
       return card_->app.name.c_str();
+    case Screen::RecordPage:
+    case Screen::RecordEdit: {
+      const CardAppRecords& r = *records();
+      r.title = screen_ == Screen::RecordPage ? recordWord() : (r.draft.id ? "Edit " : "New ") + recordWord();
+      return r.title.c_str();
+    }
     case Screen::Clock:
       return "Clock";
     case Screen::Timer:
@@ -1871,6 +1916,7 @@ const char* App::screenTitle() const {
       return title;
     }
     case Screen::EventNote:
+    case Screen::RecordNote:
       return "Note";
   }
   return "";
@@ -1905,6 +1951,11 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Script:
       count = static_cast<int>(card_->menus.size());
       return card_->menus.data();
+    case Screen::Records:
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+    case Screen::RecordNote:
+      return recordMenus(count);
     case Screen::Clock:
       count = 1;
       return kClockMenus;
@@ -2008,6 +2059,8 @@ Refresh App::page(int delta) {
   if (screen_ == Screen::Memos) memosPage_ = next;
   if (inEditor()) viewPage_ = next;
   if (screen_ == Screen::Tasks) tasksPage_ = next;
+  if (screen_ == Screen::Records) records()->page = next;
+  if (onRecord()) records()->rowsPage = next;
   if (screen_ == Screen::Prefs) prefsPage_ = next;
   if (screen_ == Screen::Snapshots) snapshotsPage_ = next;
   if (screen_ == Screen::Fonts) fontsPage_ = next;
@@ -2291,6 +2344,7 @@ Refresh App::menuItem(int menu, int item) {
   overlay_ = Overlay::None;
   // A script's own items are told apart by their place, the rest by name.
   if (isScriptItem(menu, item)) return scriptItem(menu, item);
+  if (onRecords() && menu == 0) return moreRefresh(recordMenuItem(item), closeRefresh());
   if (std::strcmp(name, "Preferences") == 0) {
     // Preferences from another app leaves that app: a full refresh.
     const bool leavingApp = screen_ != Screen::Launcher && screen_ != Screen::Prefs && screen_ != Screen::Snapshots;
@@ -2468,6 +2522,22 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::PrefsPanel:
       *items = prefsPickerItems_.data();
       return static_cast<int>(prefsPickerItems_.size());
+    case PopupKind::RecordField: {
+      // A date's three, or the choices, and the one it has that is no
+      // longer among them.
+      const CardAppRecords& r = *records();
+      const CardField& f = r.fields.fields[static_cast<size_t>(popupControl_)];
+      const store::Text& v = r.draft.values[static_cast<size_t>(popupControl_)];
+      r.items = {"Today", "Choose date…", "No date"};
+      if (f.type == FieldType::Choice) {
+        r.items.clear();
+        for (const std::string& c : f.choices) r.items.push_back(c.c_str());
+        if (!v.empty() && std::find(f.choices.begin(), f.choices.end(), std::string_view(v)) == f.choices.end())
+          r.items.push_back(v.c_str());
+      }
+      *items = r.items.data();
+      return static_cast<int>(r.items.size());
+    }
   }
   return 0;
 }
@@ -2516,6 +2586,7 @@ int App::popupSelected() const {
       // App > Category… holds for the row's app.
       const int app = catApp();
       const uint32_t v = popupKind_ == PopupKind::ListCategory     ? showing(app)
+                         : onRecords()                             ? records()->draft.category
                          : popupKind_ == PopupKind::RecordCategory ? draftCategory_
                          : popupKind_ == PopupKind::AppCategory    ? appCatDraft_[static_cast<size_t>(appCatRow_)]
                          : app == kCatTasks                        ? detailsDraft_.category
@@ -2538,6 +2609,13 @@ int App::popupSelected() const {
       for (size_t i = 0; i < prefsPickerPanels_.size(); ++i)
         if (prefsPickerPanels_[i] == static_cast<int>(prefsPanel_)) return static_cast<int>(i);
       return 0;
+    case PopupKind::RecordField: {
+      const CardField& f = records()->fields.fields[static_cast<size_t>(popupControl_)];
+      const std::string_view v(records()->draft.values[static_cast<size_t>(popupControl_)]);
+      if (f.type == FieldType::Date) return v.empty() ? 2 : v == isoDay(today()) ? 0 : 1;
+      const auto at = std::find(f.choices.begin(), f.choices.end(), v);
+      return v.empty() ? 0 : static_cast<int>(at - f.choices.begin());
+    }
   }
   return 0;
 }
@@ -2598,7 +2676,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
                                        "font_style",    "black_border",
-                                       "prefs_panel"};
+                                       "prefs_panel",   "record_field"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -2630,6 +2708,8 @@ Refresh App::popupChosen(int index) {
     }
     case PopupKind::TaskDue:
       return chooseDue(index);
+    case PopupKind::RecordField:
+      return fieldChosen(index);
     case PopupKind::FontFamily:
       fontsChoose(index, fontsStyle_, "picker");
       break;
@@ -2726,12 +2806,15 @@ Refresh App::popupChosen(int index) {
 
 Refresh App::noteRefresh(Refresh r) {
   // A card app left, by whatever way.
-  if (card_ && screen_ != Screen::Script) closeCardApp("left");
+  if (card_ && screen_ != Screen::Script && !onRecords()) closeCardApp("left");
   // One about to be drawn, with nothing over it: as of now.
-  if (card_ && r != Refresh::None && overlay_ == Overlay::None && !card_->fresh && updateScript() &&
-      screen_ != Screen::Script)
-    r = fullRefresh();
-  if (card_) card_->fresh = false;
+  if (records()) {
+    if (screen_ == Screen::Records && r != Refresh::None && overlay_ == Overlay::None) updateFoot();
+  } else if (card_) {
+    if (r != Refresh::None && overlay_ == Overlay::None && !card_->fresh && updateScript() && screen_ != Screen::Script)
+      r = fullRefresh();
+    card_->fresh = false;
+  }
   // After every input: a focus left behind on another screen or page goes.
   dropStaleFocus();
   if (r != Refresh::None && r != Refresh::CursorLine) redrawAll_ = true;
@@ -2904,7 +2987,13 @@ Refresh App::tapScreen(int x, int y) {
     case Screen::MemoView:
     case Screen::TaskNote:
     case Screen::EventNote:
+    case Screen::RecordNote:
       return tapMemoView(x, y);
+    case Screen::Records:
+      return tapRecords(x, y);
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+      return tapRecord(x, y);
     case Screen::Tasks:
       return tapTasks(x, y);
     case Screen::Datebook:
@@ -3041,7 +3130,7 @@ Refresh App::homeStep() {
 }
 
 // The screens that take focus in v1, and their page's items: the
-// launcher's cells; the Memos list's rows and
+// launcher's cells; the Memos list's rows, a card app's list's, and
 // the Tasks list's tasks, across the list to the scroll bar.
 App::FocusPage App::focusPage() const {
   FocusPage f;
@@ -3062,12 +3151,15 @@ App::FocusPage App::focusPage() const {
       f.items.push_back({cx + 4 + (cellW - kCellW) / 2, cy + 4, 106, cellH - 4});
       f.keys.push_back(first + i);
     }
-  } else if (screen_ == Screen::Memos) {
-    const int rows = listRowsPerPage(), rowH = memoRowH(), top = memoTypeIn(memosFont()).listTop;
-    first = memosPage_ * rows;
-    f.prev = memosPage_ > 0;
-    f.next = first + rows < book_.count();
-    for (int r = 0; r < rows && first + r < book_.count(); ++r) {
+  } else if (screen_ == Screen::Memos || screen_ == Screen::Records) {
+    const bool memos = screen_ == Screen::Memos;
+    const int rows = memos ? listRowsPerPage() : recordRowsPerPage();
+    const int rowH = memos ? memoRowH() : l.rowH(), top = memos ? memoTypeIn(memosFont()).listTop : l.listTop();
+    const int count = memos ? book_.count() : static_cast<int>(recordList().size());
+    first = currentPage() * rows;
+    f.prev = first > 0;
+    f.next = first + rows < count;
+    for (int r = 0; r < rows && first + r < count; ++r) {
       f.items.push_back({kListFocusLeft, top + r * rowH, area().w - kListFocusRight - kListFocusLeft, rowH});
       f.keys.push_back(first + r);
     }
@@ -3408,6 +3500,7 @@ Refresh App::tapSetDate(int x, int y) {
     editDay_ = std::min(editDay_, daysInMonth(editYear_, editMonth_));
     return Refresh::Fast;
   }
+  if (dateFor_ == DateFor::RecordField) return tapFieldDate(x, y);
   if (dateFor_ != DateFor::None) return tapDatebookDate(x, y);
   if (dueFor_ != DueFor::None && (kOk.contains(x, y) || kCancel.contains(x, y))) {
     // Due Date: the task's due date, not the clock.
@@ -3558,7 +3651,15 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::MemoView:
     case Screen::TaskNote:
     case Screen::EventNote:
+    case Screen::RecordNote:
       drawMemoView(s);
+      break;
+    case Screen::Records:
+      drawRecords(s);
+      break;
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+      drawRecord(s);
       break;
     case Screen::Tasks:
       drawTasks(s);
@@ -3659,14 +3760,16 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     // allow switching between pref panes"); the tab keeps "Preferences"
     // (owner's direction, 2026-11-30). The index has none.
     if (!prefsIndex_) chrome::titlePicker(s, prefsPanelName(prefsPanel_), sz, row);
-  } else if (screen_ == Screen::TaskNote || screen_ == Screen::EventNote) {
-    // The note's task or event, where Memos has its picker (design page
+  } else if (inNote()) {
+    // The note's task, event or record, where Memos has its picker (design page
     // "Tasks", row 4; "Datebook", row 4), cut to fit beside the tab.
     Task t;
     Event e;
-    const bool found = screen_ == Screen::TaskNote ? tasks_.find(noteTask_, t) : events_.find(evNote_, e);
+    const bool found = screen_ == Screen::RecordNote || (screen_ == Screen::TaskNote ? tasks_.find(noteTask_, t) : events_.find(evNote_, e));
     if (found) {
-      std::string d = screen_ == Screen::TaskNote ? t.description : e.title;
+      std::string d = screen_ == Screen::TaskNote    ? t.description
+                      : screen_ == Screen::EventNote ? e.title
+                                                     : recordItemTitle(records()->fields, records()->draft);
       const int room = sz.w - tab.right() - 15 - 24;
       if (Surface::textWidth(titleBold, d.c_str()) > room) {
         while (!d.empty() && Surface::textWidth(titleBold, (d + "…").c_str()) > room) d.pop_back();
@@ -3681,7 +3784,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     if (!n.empty()) chrome::titleValue(s, n.c_str(), sz, row);
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
-             screen_ != Screen::Drive && screen_ != Screen::Datebook && screen_ != Screen::Script) {
+             screen_ != Screen::Drive && screen_ != Screen::Datebook && screen_ != Screen::Script &&
+             (!onRecords() || titlePickerTaps())) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -4081,7 +4185,13 @@ void App::drawOverlay(Surface& s) const {
       drawAlert(s);
       return;
     case Overlay::ConfirmDelete:
-      if (deleting_ == Deleting::Event) {
+      if (deleting_ == Deleting::Record) {
+        drawConfirm(s, ("Delete " + recordWord()).c_str(),
+                    ("Delete this " + records()->fields.one + "? It cannot be undone.").c_str(), "Delete");
+      } else if (deleting_ == Deleting::RecordNote) {
+        drawConfirm(s, "Delete Note", ("Delete this note? The " + records()->fields.one + " stays. It cannot be undone.").c_str(),
+                    "Delete");
+      } else if (deleting_ == Deleting::Event) {
         drawConfirm(s, "Delete Event", "Delete this event? It cannot be undone.", "Delete");
       } else if (deleting_ == Deleting::EventNote) {
         drawConfirm(s, "Delete Note", "Delete this note? The event stays. It cannot be undone.", "Delete");
@@ -4139,6 +4249,9 @@ int App::screenAppPrefs() const {
     case Screen::Reader:
       return readerPrefs_;
     case Screen::Script:
+    case Screen::Records:
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
       return card_->prefList.empty() ? -1 : kCardAppPrefs;
     default:
       return -1;
@@ -4334,6 +4447,8 @@ void App::drawSetDate(Surface& s) const {
   chrome::dialogFrame(s, kDialog,
                       dateFor_ == DateFor::GoTo    ? "Go to Date"
                       : dateFor_ == DateFor::Event ? "Event Date"
+                      : dateFor_ == DateFor::RecordField
+                          ? records()->fields.fields[static_cast<size_t>(popupControl_)].label.c_str()
                       : dueFor_ != DueFor::None    ? "Due Date"
                                                    : "Set Date");
   char v[3][8];
@@ -4521,6 +4636,15 @@ Refresh App::newMemo() {
 }
 
 App::Commit App::commitDraft() {
+  if (screen_ == Screen::RecordNote) {
+    // The note: saved into its record, with whatever else of it is new.
+    CardAppRecords& r = *records();
+    if (std::string_view(r.draft.body) == draft_) return draft_.empty() ? Commit::Discarded : Commit::Unchanged;
+    r.draft.body = draft_;
+    draftChanged_ = false;
+    if (!commitRecord("note")) return Commit::NotSaved;
+    return draft_.empty() ? Commit::Discarded : Commit::Saved;
+  }
   if (screen_ == Screen::EventNote) {
     // The note: saved into its event. Emptied, the note is removed and the
     // event stays.
@@ -4574,6 +4698,13 @@ App::Commit App::commitDraft() {
 
 // Details… in a memo; Delete… in a note, which deletes the note only.
 Refresh App::memoSecondButton() {
+  if (screen_ == Screen::RecordNote) {
+    deleting_ = Deleting::RecordNote;
+    deleteReturn_ = Overlay::None;
+    overlay_ = Overlay::ConfirmDelete;
+    log("ui: alert open title=\"Delete Note\"");
+    return Refresh::Fast;
+  }
   if (screen_ == Screen::EventNote) {
     deleting_ = Deleting::EventNote;
     deleteId_ = evNote_;
@@ -4595,6 +4726,7 @@ Refresh App::memoSecondButton() {
 Refresh App::closeMemo() {
   if (screen_ == Screen::TaskNote) return closeTaskNote();
   if (screen_ == Screen::EventNote) return closeEventNote();
+  if (screen_ == Screen::RecordNote) return closeRecordNote();
   if (kbOpen_) log("ui: keyboard close why=done");
   setKeyboardOpen(false);
   const Commit c = commitDraft();
@@ -4633,7 +4765,10 @@ void App::setKeyboardOpen(bool open) {
   const int firstSnapshot = snapshotsPage_ * snapshotRowsPerPage();
   const int firstIndexLine = prefsIndex_ ? prefsIndexFirstLine() : 0;
   const int firstTaskRow = tasksFirstRow();
+  const int firstRecord = screen_ == Screen::Records ? records()->page * recordRowsPerPage() : 0;
   kbOpen_ = open;
+  if (screen_ == Screen::Records) records()->page = firstRecord / recordRowsPerPage();
+  if (records() && !open) records()->field = -1;
   showTasksRow(firstTaskRow);
   launcherPage_ = firstApp / launcherPerPage();
   memosPage_ = firstMemo / listRowsPerPage();
@@ -4663,7 +4798,8 @@ void App::showFromOffset(int offset) {
 
 App::Places App::places() const {
   return {launcherPage_ * launcherPerPage(), memosPage_ * listRowsPerPage(), snapshotsPage_ * snapshotRowsPerPage(),
-          inEditor() ? firstShownOffset() : 0, prefsIndex_ ? prefsIndexFirstLine() : 0, tasksFirstRow()};
+          inEditor() ? firstShownOffset() : 0, prefsIndex_ ? prefsIndexFirstLine() : 0, tasksFirstRow(),
+          screen_ == Screen::Records ? records()->page * recordRowsPerPage() : 0};
 }
 
 void App::keepPlaces(const Places& p) {
@@ -4674,6 +4810,9 @@ void App::keepPlaces(const Places& p) {
   if (prefsIndex_) showPrefsIndexLine(p.firstIndexLine);
   if (inEditor()) showFromOffset(p.firstText);
   showTasksRow(p.firstTaskRow);
+  if (screen_ == Screen::Records) records()->page = p.firstRecord / recordRowsPerPage();
+  if (onRecord()) records()->rowsPage = 0;
+  keepFieldInView();
   // The task being typed stays on screen.
   if (taskEditing_) {
     const int page = taskPageOf(taskEdit_.id);
@@ -4735,6 +4874,7 @@ Refresh App::openKeyboard(int cursor) {
 }
 
 Refresh App::showKeyboard() {
+  if (onRecord()) return editRecord(nextTyped(-1), kMaxTypedBytes);
   setKeyboardOpen(true);
   // Calc opens it on the numbers, which it types.
   kbLayout_ = screen_ == Screen::Calc ? keyboard::Layout::Numbers : lettersLayout();
@@ -4779,6 +4919,8 @@ Refresh App::closeKeyboard(const char* why) {
     } else if (screen_ == Screen::EventNote) {
       screen_ = Screen::Datebook;
       dbPage_ = std::min(dbPage_, dayPageCount() - 1);
+    } else if (screen_ == Screen::RecordNote) {
+      screen_ = records()->noteFrom;
     } else {
       screen_ = Screen::Memos;
       memosPage_ = std::min(memosPage_, pageCount() - 1);
@@ -4792,6 +4934,7 @@ Refresh App::closeKeyboard(const char* why) {
   if (c == Commit::NotSaved)
     return screen_ == Screen::TaskNote    ? openAlert("Note", "Not saved", "The task store is full or not available.")
            : screen_ == Screen::EventNote ? openAlert("Note", "Not saved", "The event store is full or not available.")
+           : screen_ == Screen::RecordNote ? recordNotSaved()
                                           : openAlert("Memo", "Not saved", "The memo store is full or not available.");
   return Refresh::Fast;
 }
@@ -4869,6 +5012,7 @@ Refresh App::keyOnScreen(const keyboard::Key& k) {
                      k.kind == KeyKind::Tab;
   if (screen_ == Screen::Tasks) return taskKey(k);
   if (screen_ == Screen::Datebook) return eventKey(k);
+  if (onRecords()) return recordKey(k);
   if (screen_ == Screen::Calc) return calcKeyboard(k);
   if (screen_ == Screen::Fonts) return fontsKey(k);
   if (screen_ == Screen::Memos) {
@@ -5028,6 +5172,15 @@ Refresh App::tapConfirmRestart(int x, int y) {
 
 Refresh App::confirmDelete() {
   deleteReturn_ = Overlay::None;
+  if (deleting_ == Deleting::Record) return deleteRecord();
+  if (deleting_ == Deleting::RecordNote) {
+    draft_.clear();
+    const Commit c = commitDraft();
+    setKeyboardOpen(false);
+    screen_ = records()->noteFrom;
+    const Refresh close = closeOverlay("delete");
+    return c == Commit::NotSaved ? moreRefresh(close, recordNotSaved()) : close;
+  }
   if (deleting_ == Deleting::Event) {
     const bool ok = events_.remove(deleteId_);
     log("ui: event deleted id=%08lx stored=%d count=%d", static_cast<unsigned long>(deleteId_), ok ? 1 : 0,
@@ -5137,7 +5290,7 @@ void App::drawMemoView(Surface& s) const {
       chrome::scrollBarSpan(s, static_cast<float>(editTop_) / total, static_cast<float>(editRows()) / total,
                             buttonsTop() + 2, area().w, titleRow().h);
     chrome::commandButton(s, memoButton(0), "Done", true, layout());
-    chrome::commandButton(s, memoButton(1), screen_ == Screen::TaskNote || screen_ == Screen::EventNote ? "Delete…" : "Details…", false, layout());
+    chrome::commandButton(s, memoButton(1), inNote() ? "Delete…" : "Details…", false, layout());
     if (kbBelow()) drawKeyboard(s);
     return;
   }
@@ -5146,7 +5299,7 @@ void App::drawMemoView(Surface& s) const {
     chrome::scrollBarSpan(s, static_cast<float>(viewPage_) / pages, 1.0f / pages, buttonsTop(), area().w,
                           titleRow().h);
   chrome::commandButton(s, memoButton(0), "Done", true, layout());
-  chrome::commandButton(s, memoButton(1), screen_ == Screen::TaskNote ? "Delete…" : "Details…", false, layout());
+  chrome::commandButton(s, memoButton(1), inNote() ? "Delete…" : "Details…", false, layout());
 }
 
 // The mark is the same size in every font (chrome::alertMark()); the text
@@ -5172,6 +5325,7 @@ void App::drawConfirm(Surface& s, const char* title, const char* question, const
 // --- Sleep ----------------------------------------------------------------------
 
 void App::beforeSync() {
+  if (records()) commitRecord("sync");
   if (screen_ != Screen::MemoView || !draftChanged_) return;
   if (draft_.empty()) {
     log("ui: sync guard memo=%08lx saved=0 why=empty", static_cast<unsigned long>(draftId_));
@@ -5182,6 +5336,20 @@ void App::beforeSync() {
 }
 
 Refresh App::afterSync() {
+  if (onRecords()) {
+    // A restore may have changed the records, or the one on show.
+    CardAppRecords& r = *records();
+    if (r.cat >= 0) setShowing(r.cat, r.showing);
+    RecordItem now;
+    if (screen_ != Screen::Records && r.draft.id && (!r.book.find(r.draft.id, now) || !(now == r.kept))) {
+      if (overlay_ != Overlay::None) closeOverlay("sync");
+      setKeyboardOpen(false);
+      r.draft = r.kept = RecordItem();
+      screen_ = Screen::Records;
+    }
+    if (screen_ == Screen::Records) showRecordList(0);
+    return Refresh::Fast;
+  }
   if (screen_ == Screen::Memos) return Refresh::Fast;
   if (screen_ != Screen::MemoView || draftId_ == 0 || draftChanged_) return Refresh::None;
   Memo m;
@@ -5228,6 +5396,7 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   saveAppState("sleep");
   // A card app stays open through a light sleep; a deep one's wake is a
   // boot, so what it keeps is saved now.
+  if (records() && !commitRecord("sleep") && overlay_ == Overlay::None) recordNotSaved();
   if (card_) saveCardAppState("sleep");
   flickActive_ = false;
   sleepClock_ = clockMs(nowMs) / 1000;
@@ -5250,7 +5419,8 @@ Refresh App::wake(uint32_t nowMs, int64_t clockMs) {
   // The timer's alert, put away by the sleep. A timer that ends now goes
   // off at the next tick().
   openWaiting();
-  if (card_ && overlay_ == Overlay::None) updateScript();
+  if (card_ && !records() && overlay_ == Overlay::None) updateScript();
+  if (screen_ == Screen::Records && overlay_ == Overlay::None) updateFoot();
   return fullRefresh();
 }
 
@@ -5296,6 +5466,10 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   switch (static_cast<Screen>(r.screen)) {
     case Screen::Launcher:
     case Screen::Script:
+    case Screen::Records:
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+    case Screen::RecordNote:
       break;
     default:
       // 4, the placeholder apps' screen until 2026-12-01: the launcher.

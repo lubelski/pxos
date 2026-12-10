@@ -1,0 +1,4 @@
+# And one with no card in (x4sim --sd-card none).
+0:WAIT:^ui: store load app=card-contacts records=1 deleted=0 damaged=0 
+0:WAIT:^ui: shown screen=launcher
+0:QUIT

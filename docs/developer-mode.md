@@ -52,7 +52,7 @@ line="..."` (`unknown`, `bad_number`, `bad_button`, `too_long`, `no_name`).
 | `dev apps` | the card's apps ([card-apps.md](card-apps.md)), a line each | `ui: dev apps found=1 card=in`, then `ui: dev apps app=counter name="Counter" category="Utilities"` |
 | `dev apps put KEY FILE start`, then `HEX`…, then `end` | one of an app's two files written to the card: begun, its bytes 80 a line, and written and read back. `scripts/card_apps_steps.py` writes these | `ui: dev apps put app=counter file=main.lua so_far=80 ok=1`; at the end `bytes=403 crc32=f078a80e written=1` |
 | `dev apps remove KEY` | an app's files and folder deleted from the card | `ui: dev apps removed app=counter ok=1` |
-| `dev apps forget KEY` | what an app kept, deleted from the device | `ui: dev apps forgot app=counter found=1` |
+| `dev apps forget KEY` | an app's state and preferences, deleted from the device; its records stay | `ui: dev apps forgot app=counter found=1` |
 | `dev home` | back to the launcher, as Home does; nothing when it is there already with nothing open, where Home would change the category | `ui: dev home` |
 | `dev settle [MS]` | waits until the screen has settled, at most MS ms (10000 by default, at most 120000) | `ui: dev settled ms=N refreshes=N`, or `ui: dev settle timeout ms=N` |
 | `dev shot [MS]` | settles as above, then sends the screen | the frame below |

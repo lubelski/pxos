@@ -12,6 +12,9 @@
 #include <sstream>
 
 #include "../../src/dev/dev_apps.h"
+#include "../../src/store/backups.h"
+#include "../../src/store/card_records.h"
+#include "../../src/store/compaction.h"
 
 namespace {
 
@@ -77,13 +80,28 @@ struct AppsCard : CardAppSource {
 
 struct CardRig : MemoRig {
   AppsCard& card;
+  // Their records' place in the store, whose copies and backups nothing
+  // here runs.
+  store::MemoryFiles files;
+  storage::Card inSlot;
+  store::CardCopy copy;
+  store::Backups backups;
+  store::QuietCompaction compaction;
+  store::CardRecords records;
   explicit CardRig(AppsCard& c, const Settings& s = testDefaults(), TestStore* st = nullptr,
                    const std::string& known = "")
-      : MemoRig(s, st, nullptr), card(c) {
+      : MemoRig(s, st, nullptr), card(c), inSlot(c.card, nullptr), copy(inSlot, nullptr), backups(copy, testEnv()),
+        records(st ? &st->files : &files, testEnv(), app.categories(), copy, backups, compaction) {
+    records.find();
+    app.setCardRecords(&records);
     app.setCardApps(&card, known);
     settle();
   }
   // The loop's passes, until the card has been read. What they asked for.
+  void relist() {
+    app.relistCardApps();
+    settle();
+  }
   Refresh settle() {
     gApp = &app;
     Refresh r = Refresh::None;
@@ -143,7 +161,7 @@ void test_card_app_text() {
       {"pxos-app: one\nname: X\n", 1, "The first line"},
       {"pxos-app: 99999\nname: X\n", 1, "The first line"},
       {"pxos-app: 2\nname: X\nnew-thing: 5\n", 0, "This app needs a newer PxOS."},
-      {"pxos-app: 1\nname: X\nfield: amount number\n", 3, "PxOS does not know \"field\""},
+      {"pxos-app: 1\nname: X\nfeild: amount number\n", 3, "PxOS does not know \"feild\""},
       {"pxos-app: 1\nname: X\nhello\n", 3, "PxOS does not know \"hello\""},
       {"pxos-app: 1\npreference: step 1\n", 2, "two choices or more"},
       {"pxos-app: 1\npreference: Step 1, 2\n", 2, "small letters"},
@@ -195,7 +213,7 @@ void test_card_apps_launcher() {
   // to tell them apart from the built-in ones but their icons. A folder
   // that is not an app's is passed by.
   AppsCard card;
-  card.copy("apps");
+  card.copy("apps/counter");
   card.app("walks", "dog walks and more", "", "category: utilities\n");
   card.app("clock", "Clock", "", "category: Main\n");
   card.app("unfiled", "Études", "", "category: Nowhere\n");
@@ -252,7 +270,7 @@ void test_card_apps_launcher() {
   // The card out: they go, once it is known to be. While it is being
   // looked at, as at every wake, the launcher stays as it is.
   AppsCard one;
-  one.copy("apps");
+  one.copy("apps/counter");
   CardRig t(one);
   const auto withOne = "Calc Clock Counter Datebook Drive Fonts Memos Prefs Reader Sync Tasks Timer";
   renderBoth(t.app, t.t, "cards-launcher");
@@ -288,7 +306,7 @@ void test_card_apps_launcher() {
   // has them, and nothing moves once it has been.
   {
     AppsCard boot;
-    boot.copy("apps");
+    boot.copy("apps/counter");
     TestStore fresh;
     CardRig first(boot, testDefaults(), &fresh);
     CHECK(first.app.takeCardAppsChanged());
@@ -336,7 +354,7 @@ void test_card_apps_launcher() {
 
 void test_card_app_counter() {
   AppsCard card;
-  card.copy("apps");
+  card.copy("apps/counter");
   TestStore st;
   {
     CardRig r(card, testDefaults(), &st);
@@ -413,7 +431,7 @@ void test_card_app_counter() {
   for (const auto& l : {r.app.settingsFileText()}) CHECK(l.find("counter") == std::string::npos);
 
   // Held each way, and with the keyboard open under it.
-  card.copy("apps");
+  card.copy("apps/counter");
   for (const auto& [o, name] : {std::pair{Orientation::RightEdgeUp, "cards-turned-counter"},
                                 std::pair{Orientation::RightEdgeDown, "cards-turned-down-counter"}}) {
     CardRig w(card, heldAs(o));
@@ -557,7 +575,7 @@ void test_card_apps_gone_wrong() {
   // The broken ones a device is tried with, and an app that is not all
   // there. After each, another app opens.
   AppsCard card;
-  card.copy("apps");
+  card.copy("apps/counter");
   card.copy("test/apps");
   card.put("words", "main.lua", "x = 1");
   card.put("newer", "app.txt", "pxos-app: 2\nname: Newer\nfield: amount number\n");
@@ -605,7 +623,7 @@ void test_card_apps_gone_wrong() {
   // The card out just as one is opened.
   {
     AppsCard out;
-    out.copy("apps");
+    out.copy("apps/counter");
     CardRig r(out);
     out.where = CardAt::Out;
     r.open("Counter");
@@ -643,7 +661,7 @@ void test_card_apps_gone_wrong() {
   {
     TestStore st;
     AppsCard c;
-    c.copy("apps");
+    c.copy("apps/counter");
     CardRig r(c, testDefaults(), &st);
     r.open("Counter");
     st.files.failAll = true;
@@ -758,7 +776,7 @@ void test_card_apps_gone_wrong() {
   // Counter with bytes changed at random: none brings the App down.
   std::mt19937 rnd(7);
   AppsCard good;
-  good.copy("apps");
+  good.copy("apps/counter");
   for (int k = 0; k < 300; ++k) {
     AppsCard c;
     for (const char* file : {"main.lua", "app.txt"}) {
