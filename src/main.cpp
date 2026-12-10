@@ -2928,10 +2928,8 @@ void loop() {
     }
     if (app->takeDriveRequest()) {
       driveShare();
-      // On this pass's clock: a later millis() would be ahead of `now`, and
-      // the sleep check below would read the unsigned difference as a long
-      // wait (a blocking refresh in Gray4 takes 2 s).
-      autoSleep.activity(now);
+      // So is a share that was refused.
+      autoSleep.activity(millis());
     }
     if (app->takeForgetMac()) {
       nvs.remove(kNvsSyncMac);
@@ -2970,7 +2968,9 @@ void loop() {
     lastHeartbeatMs = now;
     serial_log::print("ui: alive t=%lu presses=%lu refreshes=%lu\n", static_cast<unsigned long>(now),
                       static_cast<unsigned long>(pressSeq), static_cast<unsigned long>(refreshCount));
-    if (repeatingLastLines && now - lastLinesSince >= power::kRepeatLastLinesMs) repeatingLastLines = false;
+    // A wake in this pass is later than `now`.
+    if (repeatingLastLines && power::elapsedMs(now, lastLinesSince) >= power::kRepeatLastLinesMs)
+      repeatingLastLines = false;
     if (repeatingLastLines) logLastLines();
   }
   delay(kPollMs);
