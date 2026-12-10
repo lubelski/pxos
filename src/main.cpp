@@ -1824,9 +1824,9 @@ uint32_t sleepHeldMs = 0;
 bool wakePending = false;
 uint32_t wakeStartMs = 0;
 char wakeLine[power::kLastLineBytes];  // the wake line's fields, but ms_to_screen and t
-// The last sleep and wake lines are printed again with each alive line for
-// a while after a boot or a wake (power::LastLines), for a host that opened
-// the port after they went out.
+// The last sleep, wake and first screen lines are printed again with each
+// alive line for a while after a boot or a wake (power::LastLines), for a
+// host that opened the port after they went out.
 bool repeatingLastLines = true;
 uint32_t lastLinesSince = 0;
 
@@ -1927,6 +1927,29 @@ void takeBattery(const power::Battery& b, uint32_t now, bool draw) {
   if (draw && r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
 }
 
+// The boot's first screen: when it was ready to go to the panel, which
+// refresh showed it, and when that refresh was done. From the start of the
+// app: the ROM's and the bootloader's time before it is not counted.
+struct FirstScreen {
+  bool waiting = false;  // its refresh has started and is not done
+  uint32_t readyMs = 0;
+  uint32_t upMs = 0;
+  ui::Refresh refresh = ui::Refresh::Full;
+};
+FirstScreen firstScreen;
+
+// How long the boot took, once its first screen is on the panel.
+void logFirstScreen() {
+  serial_log::print("ui: first_screen up_ms=%lu ready_ms=%lu refresh=%s\n", static_cast<unsigned long>(firstScreen.upMs),
+                    static_cast<unsigned long>(firstScreen.readyMs), ui::refreshName(firstScreen.refresh));
+}
+
+void firstScreenUp(uint32_t now) {
+  firstScreen.waiting = false;
+  firstScreen.upMs = now;
+  logFirstScreen();
+}
+
 // The wake's line, once its screen is on the panel. Kept, to be printed
 // again as `ui: last_wake`.
 void logWake(uint32_t now) {
@@ -1939,11 +1962,13 @@ void logWake(uint32_t now) {
 }
 
 // `ui: last_sleep` and `ui: last_wake`: the fields of the last `ui: sleep`
-// and `ui: wake` lines, as they were, when there are any.
+// and `ui: wake` lines, as they were, when there are any. Then the boot's
+// `ui: first_screen` line again.
 void logLastLines() {
   const power::LastLines& last = power::board::lastLines();
   if (last.sleep[0] != '\0') serial_log::print("ui: last_sleep %s\n", last.sleep);
   if (last.wake[0] != '\0') serial_log::print("ui: last_wake %s\n", last.wake);
+  if (firstScreen.upMs > 0) logFirstScreen();
 }
 
 // Deep sleep: the record is in RTC memory already. Unmounts the data
@@ -2747,8 +2772,12 @@ void setup() {
   powerButton.ignoreUntilUp();
   // A timer that ended while the device was off or asleep goes off in the
   // first refresh: its alert and its first blink.
-  show(ui::moreRefresh(ui::Refresh::Full, app->tick(millis())));
+  const ui::Refresh first = ui::moreRefresh(ui::Refresh::Full, app->tick(millis()));
+  drawFrame(first, false);
+  firstScreen = {true, static_cast<uint32_t>(millis()), 0, first};
+  refreshPanel();
   autoSleep.activity(millis());
+  if (!refreshing()) firstScreenUp(millis());
   if (wakePending && !refreshing()) logWake(millis());
 }
 
@@ -2880,6 +2909,7 @@ void loop() {
       refreshInFlight = false;
       serial_log::print("ui: refresh done n=%lu busy_ms=%lu\n", static_cast<unsigned long>(refreshCount),
                         static_cast<unsigned long>(now - refreshStartMs));
+      if (firstScreen.waiting) firstScreenUp(now);
       if (wakePending) logWake(now);
     }
     if (stepPending) {
