@@ -434,10 +434,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (`kCell(col), kRow(row)` in `test/host/test_ui.cpp`, `TAP:x,y` in
   `sim/scenarios/`): a new app moves every icon after it, so those taps
   move with it. Adding an app touches `AppId` and `kApps` (`icons.h`),
-  `App::Screen` (the sleep record stores it; `kScreenCount` in
-  `src/power/power.cpp`), the launcher's member seeds in `app.cpp`, and
-  the source lists in `scripts/host_test.sh`, `sim_build.sh` and
-  `draw_bench.sh`.
+  `App::Screen` (the sleep record stores it; `kResumeScreens` in
+  `src/ui/resume.h`, which the compiler checks), the launcher's
+  member seeds in `app.cpp`, and the source lists in
+  `scripts/host_test.sh`, `sim_build.sh` and `draw_bench.sh`.
 - Datebook ([docs/datebook.md](docs/datebook.md)): the screens are
   `src/ui/app_datebook.cpp`, the Day view's rows the pure `daySlots()` in
   `src/ui/datebook.h` (tested in `test_datebook_day_slots`), the UI tests

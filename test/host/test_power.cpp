@@ -456,8 +456,22 @@ void test_sleep_record() {
   encodeSleepRecord(old, bytes);
   CHECK(!decodeSleepRecord(bytes, sizeof(bytes), back));
 
-  // Every Preferences panel comes back, the Keyboard (4), Light (5) and
-  // Wi-Fi (6) too, and the battery's own cause; and the Sync app (12).
+  // Every Preferences panel comes back, General (0) to Display (7), and
+  // every screen the App has, the launcher (0) to Drive (16).
+  for (uint8_t p = 0; p <= 7; ++p) {
+    SleepRecord panel = r;
+    panel.app.screen = 3;
+    panel.app.prefsPanel = p;
+    encodeSleepRecord(panel, bytes);
+    CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && back == panel);
+  }
+  for (uint8_t s = 0; s <= 16; ++s) {
+    SleepRecord screen = r;
+    screen.app.screen = s;
+    encodeSleepRecord(screen, bytes);
+    CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && back == screen);
+  }
+  // And the battery's own cause.
   SleepRecord kb = r;
   kb.app.prefsPanel = 4;
   kb.cause = Cause::Battery;
@@ -487,20 +501,20 @@ void test_sleep_record() {
   reseal(bytes);
   CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && !back.app.prefsIndex && back.app.prefsPanel == 5);
   // The bit does not make a panel out of range acceptable.
-  bytes[8] = 0x80 | 7;
+  bytes[8] = 0x80 | 8;
   reseal(bytes);
   CHECK(!decodeSleepRecord(bytes, sizeof(bytes), back));
   encodeSleepRecord(r, bytes);
 
   // Values out of range, under a good CRC: screen (17: the App has
-  // seventeen, Drive the last), panel (7:
-  // seven, Wi-Fi the last), app, cause,
+  // seventeen, Drive the last), panel (8:
+  // eight, Display the last), app, cause,
   // the chip flag, the battery, the low-battery flag, and a clock before
   // 2000. A record of the first version is not read.
   const struct {
     size_t at;
     uint8_t value;
-  } kBad[] = {{4, 1}, {5, 17}, {8, 7}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
+  } kBad[] = {{4, 1}, {5, 17}, {8, 8}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
   for (const auto& k : kBad) {
     uint8_t bad[kSleepRecordBytes];
     std::memcpy(bad, bytes, sizeof(bad));

@@ -940,6 +940,8 @@ Rect App::prefsControlAt(int i) const {
   if (screen_ != Screen::Prefs || prefsIndex_) return {};
   Rect r{};
   switch (prefsPanel_) {
+    case PrefsPanel::Count:
+      break;
     case PrefsPanel::General: {
       if (i >= 0 && i < 4) r = formBox(generalTop(i));
       if (i == 4) r = toggleRow(Toggle::DeveloperMode).band;
@@ -1269,8 +1271,10 @@ void App::describe(char* out, size_t len) const {
     std::snprintf(out, len, "screen=sleep page=1/1 overlay=none");
     return;
   }
-  char screen[32];
+  char screen[32] = "";
   switch (screen_) {
+    case Screen::Count:
+      break;
     case Screen::Launcher:
       std::snprintf(screen, sizeof(screen), "launcher");
       break;
@@ -1680,6 +1684,8 @@ int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - layout
 
 int App::prefsPanelBottom() const {
   switch (prefsPanel_) {
+    case PrefsPanel::Count:
+      break;
     case PrefsPanel::General:
       return toggleRow(Toggle::DeveloperMode).band.bottom();
     case PrefsPanel::Keyboard:
@@ -1810,6 +1816,8 @@ Point App::overlayShift() const {
 
 const char* App::screenTitle() const {
   switch (screen_) {
+    case Screen::Count:
+      break;
     case Screen::Launcher:
       return nullptr;  // the launcher's tab shows the time
     case Screen::Memos:
@@ -1852,6 +1860,8 @@ const char* App::screenTitle() const {
 
 const chrome::Menu* App::menus(int& count) const {
   switch (screen_) {
+    case Screen::Count:
+      break;
     case Screen::Launcher:
       count = 2;
       return kLauncherMenus;
@@ -2855,6 +2865,8 @@ Refresh App::tapScreen(int x, int y) {
     if (chrome::scrollDownArrow(scrollBottom(), area().w).contains(x, y)) return page(+1);
   }
   switch (screen_) {
+    case Screen::Count:
+      break;
     case Screen::Launcher:
       return tapLauncher(x, y);
     case Screen::Memos:
@@ -3498,6 +3510,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   // font.
   const UseFont use(*this, screenFont());
   switch (screen_) {
+    case Screen::Count:
+      break;
     case Screen::Launcher:
       drawLauncher(s, now);
       break;

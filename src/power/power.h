@@ -278,7 +278,7 @@ struct SleepRecord {
 };
 
 // Stored form: "X4SL", version 2, the fields, then a CRC-32 of the rest.
-// The Preferences panel may be any of the six, Light the sixth; its
+// The Preferences panel may be any there is (ui::kResumePrefsPanels); its
 // byte's top bit says Preferences showed its index, which a record from
 // before the index never sets.
 // Version 2 adds the low-battery byte before the CRC. A version 1 record
