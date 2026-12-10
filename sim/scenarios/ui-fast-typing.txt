@@ -27,4 +27,6 @@
 4950:TAP:80,426,60
 0:WAIT:^ui: memo saved id=0000000a 
 0:WAIT:^ui: shown screen=memos page=2/2 
+0:SERIAL:memo list
+0:WAIT:^ui: memo list end
 0:QUIT

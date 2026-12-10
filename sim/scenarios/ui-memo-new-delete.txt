@@ -19,38 +19,38 @@
 200:TAP:41,618
 0:WAIT:^ui: shown .*kb=letters-shift .*n=7 
 200:TAP:193,618
-0:WAIT:^ui: kb key=C
+0:WAIT:^ui: kb key=\*
 700:TAP:52,556
-0:WAIT:^ui: kb key=a
+0:WAIT:^ui: kb key=\*
 700:TAP:428,556
-0:WAIT:^ui: kb key=l
+0:WAIT:^ui: kb key=\*
 700:TAP:428,556
-0:WAIT:^ui: kb key=l
+0:WAIT:^ui: kb key=\*
 700:TAP:217,680
 0:WAIT:^ui: kb key=space
 700:TAP:216,494
-0:WAIT:^ui: kb key=t
+0:WAIT:^ui: kb key=\*
 700:TAP:287,556
-0:WAIT:^ui: kb key=h
+0:WAIT:^ui: kb key=\*
 700:TAP:122,494
-0:WAIT:^ui: kb key=e
+0:WAIT:^ui: kb key=\*
 700:TAP:217,680
 0:WAIT:^ui: kb key=space
 700:TAP:240,556
-0:WAIT:^ui: kb key=g
+0:WAIT:^ui: kb key=\*
 700:TAP:52,556
-0:WAIT:^ui: kb key=a
+0:WAIT:^ui: kb key=\*
 700:TAP:169,494
-0:WAIT:^ui: kb key=r
+0:WAIT:^ui: kb key=\*
 700:TAP:52,556
-0:WAIT:^ui: kb key=a
+0:WAIT:^ui: kb key=\*
 700:TAP:240,556
-0:WAIT:^ui: kb key=g
+0:WAIT:^ui: kb key=\*
 700:TAP:122,494
-0:WAIT:^ui: kb key=e
+0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown .*n=22 
 200:TAP:80,426
-0:WAIT:^ui: memo saved id=0000000a index=10 bytes=15 ok=1 text="Call the garage"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=15 ok=1
 # Done goes back to the list, which has two pages now, on the memo's page.
 0:WAIT:^ui: shown screen=memos page=2/2 .*n=23 
 200:TAP:200,94

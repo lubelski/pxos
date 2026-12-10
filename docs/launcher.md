@@ -688,13 +688,14 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
   to Z, Unfiled, then Edit Categories… under a rule, as in the apps.
   Choosing one shows its apps A to Z from the grid's top left, from its
   first page; a category with no apps shows an empty grid. The category
-  shown is in `ui: shown` lines (`category="Main"`; All says nothing).
+  shown is in `ui: shown` lines by its number (`category=1`, Main as it
+  starts; 0 is Unfiled, and All says nothing).
 - **Home on the launcher** with nothing open steps to the next category:
   A to Z, then Unfiled, then All, and round again, passing any with no
   apps, Unfiled included (Palm's launcher cycled its categories; that it
   skipped empty ones is this build's choice, owner agreed). With the
   seeds: All, Main, System, Utilities, All. Each step is one fast refresh
-  (`ui: launcher category="System" apps=1 why=home`). Home over a menu or
+  (`ui: launcher category=2 apps=3 why=home`). Home over a menu or
   dialog on the launcher still only closes it. Home from an app opens the
   launcher on the category it last showed.
 - **Kept across sleep and restart.** The category shown is the launcher's
@@ -735,7 +736,7 @@ on the category it showed.
   Edit Categories… opens Edit Categories over the dialog and comes back to
   it; a category deleted there moves the rows that held it to Unfiled.
 - **Logs:** `ui: dialog open name=app_category apps=6 rows=6 pages=1`,
-  `ui: app category row=5 category="Main"`, `ui: app category page=2/3`,
+  `ui: app category row=5 category=1`, `ui: app category page=2/3`,
   `ui: dialog ok name=app_category changed=1 stored=1` (and `ui: category
   member app=launcher member=timer number=1` for each app moved), `ui:
   dialog cancel name=app_category`.

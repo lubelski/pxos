@@ -642,7 +642,7 @@ A name the device does not know makes the category when the import runs
 (never while it only reads the card), or, with 15 already, files the
 record Unfiled; Import's summary says so ("New category: Garden.", "1
 filed Unfiled: no room.") and the log names each (`ui: categories
-unfiled app=memos name="Travel" reason=full`). `Unfiled` and `All` are
+unfiled app=memos reason=full`). `Unfiled` and `All` are
 Unfiled. A `category-number:` line in a person's file is dropped: numbers
 never come from the card.
 
@@ -898,11 +898,11 @@ dates are made up.
 | `ui: snapshot reason=boot taken=1 number=7 folder=0007-2026-11-30 records=9 settings=1 pruned=1 left=0 ms=140` | A snapshot taken. `reason`: `boot`, `card`, `saves`, `import`, `restore`. `left`: snapshots the rule would remove that keep a person's file. |
 | `ui: snapshot reason=boot taken=0 why=unchanged newest=7 pruned=0 left=0 ms=30` | None needed: the newest holds the store as it is. |
 | `ui: snapshot reason=boot taken=0 failed=no_card` | None could be taken: `no_card`, `card_error`, `other_device`. |
-| `ui: import scan app=memos files=13 changed=1 new=1 skipped=1 ms=55` | Import's reading, then one `ui: import skipped app=memos file="photo.jpg" reason=not_txt` per file skipped (`too_large`, `not_text`, `unreadable`, `damaged_header`, `bad_field`, `duplicate`, `empty`). |
+| `ui: import scan app=memos files=13 changed=1 new=1 skipped=1 ms=55` | Import's reading, then one `ui: import skipped app=memos reason=not_txt` per file skipped (`too_large`, `not_text`, `unreadable`, `damaged_header`, `bad_field`, `duplicate`, `empty`). |
 | `ui: import done app=memos changed=1 new=1 unchanged=0 refused=0 skipped=1 stored=1 snapshot=7` | Import applied. `snapshot`: the one holding the memos as they were. |
-| `ui: import adopt app=memos file="shopping.txt" ok=1` | A new file renamed to its memo's name. |
+| `ui: import adopt app=memos ok=1` | A new file renamed to its memo's name. |
 | `ui: categories load app=memos count=2 next=3 seeded=1 usable=1` | Boot, per app. `seeded=1` only on the first boot of this build. |
-| `ui: category new app=memos number=3 name="Travel" stored=1`, `ui: category renamed ...`, `ui: category deleted ...` | Each change to a list, saved at once. |
+| `ui: category new app=memos number=3 stored=1`, `ui: category renamed ...`, `ui: category deleted ...` | Each change to a list, saved at once. |
 | `ui: category moved app=memos from=2 to=0 records=3 stored=1` | A delete (to 0, Unfiled) or a merge moving records; for the launcher, `records` counts apps. |
 | `ui: category member app=launcher member=timer number=1` | An app moved to another launcher category (App > Category…'s OK), one line each. |
 | `ui: card categories written=1 ok=1 foreign=0 failed=none bytes=98` | categories.txt on the card. |

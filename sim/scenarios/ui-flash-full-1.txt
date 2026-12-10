@@ -15,10 +15,10 @@
 200:TAP:200,97
 0:WAIT:^ui: shown screen=memo:10/10 .*kb=letters .*n=6 
 200:TAP:381,618
-0:WAIT:^ui: kb key=m
+0:WAIT:^ui: kb key=\*
 700:HOME
 0:WAIT:^ui: store save app=memos mode=append entries=1 .*ok=0$
-0:WAIT:^ui: memo saved id=0000000a index=10 bytes=5 ok=0 text="milkm"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=5 ok=0
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert 
 0:SHOT:memo-not-saved-home.png
 200:TAP:110,660
@@ -27,10 +27,10 @@
 200:TAP:285,235
 0:WAIT:^ui: shown screen=memo:10/10 
 200:TAP:381,618
-0:WAIT:^ui: kb key=m
+0:WAIT:^ui: kb key=\*
 700:HOME
 0:WAIT:^ui: store save app=memos mode=rewrite why=torn .*ok=0$
-0:WAIT:^ui: memo saved id=0000000a index=10 bytes=6 ok=0 text="milkmm"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=6 ok=0
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert 
 200:TAP:110,660
 0:WAIT:^ui: close overlay=alert why=done
@@ -39,19 +39,19 @@
 200:TAP:285,235
 0:WAIT:^ui: shown screen=memo:10/10 
 200:TAP:381,618
-0:WAIT:^ui: kb key=m
+0:WAIT:^ui: kb key=\*
 700:HOME
 0:WAIT:^ui: store save app=memos mode=rewrite why=torn .*ok=1$
-0:WAIT:^ui: memo saved id=0000000a index=10 bytes=7 ok=1 text="milkmmm"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=7 ok=1
 0:WAIT:^ui: shown screen=launcher 
 0:FLASH:full
 200:TAP:285,235
 0:WAIT:^ui: shown screen=memo:10/10 
 200:TAP:381,618
-0:WAIT:^ui: kb key=m
+0:WAIT:^ui: kb key=\*
 700:TAP:80,426
 0:WAIT:^ui: store save app=memos mode=append .*ok=0$
-0:WAIT:^ui: memo saved id=0000000a index=10 bytes=8 ok=0 text="milkmmmm"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=8 ok=0
 0:WAIT:^ui: alert open title="Memo"
 0:WAIT:^ui: shown screen=memos page=2/2 overlay=alert 
 0:SHOT:memo-not-saved.png

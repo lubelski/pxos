@@ -35,14 +35,14 @@
 0:WAIT:^ui: shown .*kb=letters-shift refresh=fast n=10 
 0:SHOT:memo-keyboard-shift.png
 200:TAP:381,556
-0:WAIT:^ui: kb key=K
+0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown .*kb=letters refresh=fast n=11 
 # Numbers: 2. Then letters again, return, F (shift), i.
 200:TAP:51,680
 0:WAIT:^ui: shown .*kb=numbers refresh=fast n=12 
 0:SHOT:memo-keyboard-numbers.png
 200:TAP:75,494
-0:WAIT:^ui: kb key=2
+0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown .*kb=numbers refresh=line n=13 
 200:TAP:51,680
 0:WAIT:^ui: shown .*kb=letters refresh=fast n=14 

@@ -243,10 +243,10 @@ void test_black_border() {
     CHECK(q.x - 45 / 2 < 9 && p.x + 45 / 2 > 471);  // the edge keys reach the frame
     logLines.clear();
     r.tap(9, q.y);  // just inside the frame: Q
-    CHECK(logged("ui: kb key=q") || logged("ui: kb key=Q"));
+    CHECK(typed(r, "q") || typed(r, "Q"));
     logLines.clear();
     r.tap(479, p.y);  // on the frame, beside P
-    CHECK(logged("ui: kb key=p") || logged("ui: kb key=P"));
+    CHECK(typed(r, "p") || typed(r, "P"));
     // A letter redraws only the cursor's line, its band still on whole
     // bytes of the panel, and leaves what a whole draw would (show()).
     {
@@ -319,12 +319,11 @@ void test_black_border() {
       logLines.clear();
       const KeyAt k = keyOf(c);
       r.tap(k.x, k.y);
-      CHECK(logged((std::string("ui: kb key=") + c).c_str()) ||
-            logged((std::string("ui: kb key=") + char(c - 'a' + 'A')).c_str()));
+      CHECK(typed(r, std::string(1, c)) || typed(r, std::string(1, char(c - 'a' + 'A'))));
     }
     logLines.clear();
     r.tap(479, keyOf('p').y);  // on the 12 px border, beside P
-    CHECK(logged("ui: kb key=p") || logged("ui: kb key=P"));
+    CHECK(typed(r, "p") || typed(r, "P"));
   }
   // A dialog upright is centered across the area, so with uneven sides it
   // keeps the same space to the border on each: Task Details.

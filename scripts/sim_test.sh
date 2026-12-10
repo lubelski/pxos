@@ -523,13 +523,15 @@ count window/ui-turned-typing.err ' window_refreshes=3 ' 1
 # Fast typing: in the background every tap is kept, drawn while the panel
 # is still busy; blocking, taps that start during a refresh are lost (8 of
 # 11 here).
-count mono/ui-fast-typing.log '^ui: memo saved id=0000000a index=10 bytes=11 ok=1 text="hello world"$' 1
+count mono/ui-fast-typing.log '^ui: memo saved id=0000000a index=10 bytes=11 ok=1$' 1
+count mono/ui-fast-typing.log '^ui: memo id=0000000a .* text="hello world"$' 1
 count mono/ui-fast-typing.log '^ui: kb key=' 11
 count mono/ui-fast-typing.log '^ui: drawn ahead inputs=[0-9]+ refresh=line$' 11
 count mono/ui-fast-typing.log '^ui: shown screen=memo:10/10 .*refresh=line .*drawn=line ' 4
 count mono/ui-fast-typing.log '^ui: batch inputs=[0-9]+ refresh=line$' 3
 count blocking/ui-fast-typing.log '^ui: kb key=' 3
-count blocking/ui-fast-typing.log '^ui: memo saved id=0000000a index=10 bytes=3 ok=1 text="h d"$' 1
+count blocking/ui-fast-typing.log '^ui: memo saved id=0000000a index=10 bytes=3 ok=1$' 1
+count blocking/ui-fast-typing.log '^ui: memo id=0000000a .* text="h d"$' 1
 # A tap during a refresh is lost: 4 presses, 4 taps or ignores, 5 refreshes,
 # and no menu.
 count blocking/ui-tap-during-refresh.log '^ui: (tap|ignored) ' 4
@@ -599,7 +601,7 @@ for mode in mono gray4; do
 done
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=long ' 0
 count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light ' 2
-count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=1/1 overlay=none category="Main"" battery=87 charging=0 clock_chip=2026-11-29T09:41:02 clock=2026-11-29T09:41:02 t=2430$' 1
+count mono/ui-sleep-launcher.log '^ui: sleep cause=button press=short held_ms=80 stage=light idle_ms=5 from="screen=launcher page=1/1 overlay=none category=1" battery=87 charging=0 clock_chip=2026-11-29T09:41:02 clock=2026-11-29T09:41:02 t=2430$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none slept_ms=7000 slept_from=chip light_ms=5000 touch_ms=0 battery=87 clock_chip=2026-11-29T09:41:09 clock=2026-11-29T09:41:09 ms_to_screen=1615 t=10657$' 1
 count mono/ui-sleep-launcher.log '^ui: wake stage=light cause=button reset=none .* ms_to_screen=1615 ' 2
 # The last sleep and wake lines, printed again after the alive line: the
@@ -626,7 +628,7 @@ count mono/ui-sleep-launcher.log '^ui: sleep cause=' 2
 runin mono x4sim ui-sleep-memo
 same mono/memo-sleep-screen.png ui-mono-sleep.png
 same mono/memo-after-wake.png ui-mono-memo-after-wake.png
-count mono/ui-sleep-memo.log '^ui: memo saved id=0000000a index=10 bytes=4 ok=1 text="milk"$' 1
+count mono/ui-sleep-memo.log '^ui: memo saved id=0000000a index=10 bytes=4 ok=1$' 1
 # Auto-sleep: 2 minutes after the last tap (at 100 s), not after boot.
 runin mono x4sim ui-auto-sleep --wait-timeout-ms 200000
 count mono/ui-auto-sleep.log '^ui: sleep cause=auto press=none held_ms=0 stage=light idle_ms=120000 .* t=220075$' 1

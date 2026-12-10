@@ -45,17 +45,17 @@
 0:WAIT:^ui: shown .*kb=letters refresh=fast 
 # The blank half key left of A types a, the one right of L types l.
 200:TAP:4,556
-0:WAIT:^ui: kb key=a$
+0:WAIT:^ui: kb key=\*$
 200:TAP:476,556
-0:WAIT:^ui: kb key=l$
+0:WAIT:^ui: kb key=\*$
 # Shift, s, s: one capital, then shift is off again.
 200:TAP:41,618
 0:WAIT:^ui: shown .*kb=letters-shift refresh=fast 
 200:TAP:99,556
-0:WAIT:^ui: kb key=S$
+0:WAIT:^ui: kb key=\*$
 0:WAIT:^ui: shown .*kb=letters refresh=fast 
 200:TAP:99,556
-0:WAIT:^ui: kb key=s$
+0:WAIT:^ui: kb key=\*$
 # Done saves "alSs" after the memo's 98 bytes.
 200:TAP:80,426
 0:WAIT:^ui: memo saved id=00000001 index=1 bytes=102 ok=1 

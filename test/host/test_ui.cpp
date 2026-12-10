@@ -186,8 +186,24 @@ uint32_t crc32(const uint8_t* p, size_t n) {
   return c ^ 0xFFFFFFFFu;
 }
 
+// What the person whose device it is wrote or has, as these tests have it:
+// memos, tasks, events and a category typed, and books' titles and authors.
+// Any log line with one of them in it fails (docs/serial-log.md).
+const char* const kOwnersWords[] = {
+    "grocery",    "call the garage", "milk",        "water the plants", "watering",       "buy stamps",
+    "call mum",   "coffee with",     "garden",      "lamp keeper",      "notes on tides", "a. placeholder",
+    "b. example", "unabridged",      "examplesworth", "lamp-keeper",    "chapter one",    "the keeper climbed"};
 std::vector<std::string> logLines;
-void collect(const char* line) { logLines.push_back(line); }
+void collect(const char* line) {
+  logLines.push_back(line);
+  std::string lower = line;
+  for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  for (const char* words : kOwnersWords) {
+    const bool kept = lower.find(words) == std::string::npos;
+    CHECK(kept);
+    if (!kept) std::fprintf(stderr, "  logged: %s\n", line);
+  }
+}
 bool logged(const char* needle) {
   for (const std::string& l : logLines)
     if (l.find(needle) != std::string::npos) return true;
@@ -3107,6 +3123,12 @@ void test_keyboard_drawing() {
   CHECK(keyboard::keyChar(q, Shift::Off) == 'q' && keyboard::keyChar(q, Shift::Once) == 'Q');
 }
 
+// The editor's text ends, at the cursor, in `text`.
+bool typed(const Rig& r, const std::string& text) {
+  const std::string all = r.app.typedText();
+  return all.size() >= text.size() && all.compare(all.size() - text.size(), text.size(), text) == 0;
+}
+
 int lineDraws = 0;  // draws that redrew only the cursor's line, in every rig
 
 struct MemoRig : Rig {
@@ -3244,7 +3266,7 @@ void test_memo_typing() {
   CHECK(r.type("i") == Refresh::Fast);
   CHECK(r.where() == "screen=memo:1/9 page=1/1 overlay=none kb=letters");
   CHECK(r.type("w") == Refresh::CursorLine);
-  CHECK(logged("ui: kb key=I") && logged("ui: kb key=w"));
+  CHECK(typed(r, "Iw"));
   // del removes the character before the cursor.
   CHECK(r.press(kDel) == Refresh::CursorLine);
   // Numbers and symbols.
@@ -3272,7 +3294,7 @@ void test_memo_typing() {
   CHECK(logged("ui: keyboard close why=done"));
   CHECK(logged("ui: memo close"));
   const std::string want = std::string(seedMemoText(0)) + " andKI2+\nFigs";
-  CHECK(logged("ui: memo saved id=00000001 index=1 bytes=111 ok=1 text=\"Grocery list|Milk, eggs, bread|Apples, coffee be\""));
+  CHECK(logged("ui: memo saved id=00000001 index=1 bytes=111 ok=1"));
   renderBoth(r.app, r.t, "memo-after-done");
   std::string saved;
   CHECK(store.stored(1, &saved) == 1);
@@ -3348,7 +3370,7 @@ void test_prefs_keyboard() {
   renderBoth(r.app, r.t, "memo-keyboard-lowercase-shift");
   CHECK(r.type("a") == Refresh::Fast);
   CHECK(r.type("b") == Refresh::CursorLine);
-  CHECK(logged("ui: kb key=A") && logged("ui: kb key=b"));
+  CHECK(typed(r, "Ab"));
 }
 
 // A sync session while a memo is open (App::beforeSync, afterSync): what
@@ -3417,7 +3439,7 @@ void test_memo_new_and_delete() {
   r.press(kShift);
   r.type("call the garage");
   CHECK(r.tap(80, 426) == Refresh::Fast);
-  CHECK(logged("ui: memo saved id=0000000a index=10 bytes=15 ok=1 text=\"Call the garage\""));
+  CHECK(logged("ui: memo saved id=0000000a index=10 bytes=15 ok=1"));
   // Done shows the list on the memo's page (the second at Classic's line,
   // the only one at Compact's).
   CHECK(r.at(memosAt(9, 10).c_str()));
@@ -3456,7 +3478,7 @@ void test_memo_new_and_delete() {
   r.tap(80, 676);
   r.type("note");
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
-  CHECK(logged("ui: memo saved id=0000000b index=9 bytes=4 ok=1 text=\"note\""));
+  CHECK(logged("ui: memo saved id=0000000b index=9 bytes=4 ok=1"));
 
   // A full or missing store: the memo stays in memory and an alert says so.
   store.files.failAll = true;
@@ -3540,7 +3562,7 @@ void test_sleep() {
     CHECK(r.at("screen=memo:10/10 page=1/1 overlay=none kb=letters"));
     r.app.sleep(r.t, 87);
     CHECK(logged("ui: keyboard close why=sleep"));
-    CHECK(logged("ui: memo saved id=0000000a index=10 bytes=4 ok=1 text=\"milk\""));
+    CHECK(logged("ui: memo saved id=0000000a index=10 bytes=4 ok=1"));
     CHECK(store.stored(10) == 1);
     const ResumeState st = r.app.resumeState(r.t);
     CHECK(st.screen == 2 && st.memoId == 10 && st.memoPage == 0);
@@ -3952,7 +3974,7 @@ void test_keyboard_anywhere() {
   renderBoth(r.app, r.t, "memos-typed-new-memo");
   // Done saves it and closes the keyboard: the list takes the full height.
   CHECK(r.tap(81, 426) == Refresh::Fast);
-  CHECK(logged("ui: memo saved id=0000000a index=10 bytes=2 ok=1 text=\"Hi\""));
+  CHECK(logged("ui: memo saved id=0000000a index=10 bytes=2 ok=1"));
   // Saved through the record store, as any memo is: a restart reads it.
   {
     std::string body;
@@ -4099,12 +4121,12 @@ void test_keyboard_alphabetical() {
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=abc"));
   renderBoth(r.app, r.t, "memo-keyboard-abc");
   CHECK(r.press(keyIn(Layout::LettersAbc, keyboard::KeyKind::Char, 'q')) == Refresh::CursorLine);
-  CHECK(logged("ui: kb key=q"));
+  CHECK(typed(r, "q"));
   CHECK(r.press(kShift) == Refresh::Fast);
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=abc-shift"));
   renderBoth(r.app, r.t, "memo-keyboard-abc-shift");
   CHECK(r.press(keyIn(Layout::LettersAbc, keyboard::KeyKind::Char, 'z')) == Refresh::Fast);
-  CHECK(logged("ui: kb key=Z"));
+  CHECK(typed(r, "Z"));
   CHECK(r.press(kLayoutKey) == Refresh::Fast);
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=numbers"));
   CHECK(r.press(kLayoutKey) == Refresh::Fast);
@@ -4864,7 +4886,7 @@ void test_rotation() {
   // Typing turned: e on the strip (472 + 31, 48 * 2 + 24), then the
   // cursor's line alone.
   CHECK(tapSeen(r, 472 + 31, 120) == Refresh::CursorLine);
-  CHECK(logged("ui: kb key=e"));
+  CHECK(typed(r, "e"));
   r.show();
   // Back upright: QWERTY again, the keyboard below.
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
@@ -5487,27 +5509,27 @@ void test_keyboard_strip() {
   CHECK(logged("ui: kb key=tab"));
   r.show();
   CHECK(key(1, 2) != Refresh::None);  // f
-  CHECK(logged("ui: kb key=f"));
+  CHECK(typed(r, "f"));
   r.show();
   CHECK(key(3, 0) != Refresh::None);  // Delete
   CHECK(logged("ui: kb key=del"));
   r.show();
   CHECK(key(3, 7) != Refresh::None);  // full stop
-  CHECK(logged("ui: kb key=."));
+  CHECK(typed(r, "."));
   r.show();
   // Shift: one capital, its key inverted.
   CHECK(key(0, 8) == Refresh::Fast);
   CHECK(logged("ui: kb shift=abc-shift"));
   renderBoth(r.app, r.t, "strip-letters-shift");
   CHECK(key(2, 6) == Refresh::Fast);  // W, and shift off
-  CHECK(logged("ui: kb key=W"));
+  CHECK(typed(r, "W"));
   r.show();
   // 123, then #+=, then ABC.
   CHECK(key(1, 8) == Refresh::Fast);
   CHECK(logged("ui: kb layout=numbers"));
   renderBoth(r.app, r.t, "strip-numbers");
   CHECK(key(1, 1) != Refresh::None);  // 2
-  CHECK(logged("ui: kb key=2"));
+  CHECK(typed(r, "2"));
   CHECK(key(0, 8) == Refresh::Fast);
   CHECK(logged("ui: kb layout=symbols"));
   renderBoth(r.app, r.t, "strip-symbols");
@@ -5545,7 +5567,7 @@ void test_keyboard_strip() {
   renderBoth(d.app, d.t, "strip-right-edge-down");
   d.show();
   CHECK(tapSeen(d, 80 + 31, 48 + 24) == Refresh::CursorLine);  // a
-  CHECK(logged("ui: kb key=a"));
+  CHECK(typed(d, "a"));
   d.show();
   {
     Screen sc;
@@ -8299,6 +8321,7 @@ int main(int argc, char** argv) {
   test_fonts_state_from_large();
   test_fonts_app();
   test_reader_library_and_pages();
+  test_reader_names_stay();
   test_reader_font_turned_and_sleep();
   test_reader_library_rows();
   test_reader_empty_and_broken();

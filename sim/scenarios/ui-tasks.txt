@@ -18,30 +18,30 @@
 700:TAP:41,618
 0:WAIT:^ui: kb shift=letters-shift
 700:TAP:287,618
-0:WAIT:^ui: kb key=B
+0:WAIT:^ui: kb key=\*
 700:TAP:310,494
-0:WAIT:^ui: kb key=u
+0:WAIT:^ui: kb key=\*
 700:TAP:263,494
-0:WAIT:^ui: kb key=y
+0:WAIT:^ui: kb key=\*
 700:TAP:217,680
 0:WAIT:^ui: kb key=space
 700:TAP:99,556
-0:WAIT:^ui: kb key=s
+0:WAIT:^ui: kb key=\*
 700:TAP:216,494
-0:WAIT:^ui: kb key=t
+0:WAIT:^ui: kb key=\*
 700:TAP:52,556
-0:WAIT:^ui: kb key=a
+0:WAIT:^ui: kb key=\*
 700:TAP:381,618
-0:WAIT:^ui: kb key=m
+0:WAIT:^ui: kb key=\*
 700:TAP:451,494
-0:WAIT:^ui: kb key=p
+0:WAIT:^ui: kb key=\*
 700:TAP:99,556
-0:WAIT:^ui: kb key=s
+0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown screen=tasks .*kb=letters
 0:SHOT:tasks-new-keyboard.png
 # Return: saved, and the next new task started.
 700:TAP:430,680
-0:WAIT:^ui: task saved id=0000000a bytes=10 ok=1 why=return text="Buy stamps"
+0:WAIT:^ui: task saved id=0000000a bytes=10 ok=1 why=return
 0:WAIT:^ui: task new
 0:WAIT:^ui: shown screen=tasks .*kb=letters
 # The Keyboard control: the empty new task is thrown away.
@@ -80,13 +80,13 @@
 0:WAIT:^ui: note open id=0000000a bytes=0 from=details
 0:WAIT:^ui: shown screen=note page=1/1 overlay=none kb=letters
 700:TAP:451,494
-0:WAIT:^ui: kb key=p
+0:WAIT:^ui: kb key=\*
 700:TAP:404,494
-0:WAIT:^ui: kb key=o
+0:WAIT:^ui: kb key=\*
 700:TAP:99,556
-0:WAIT:^ui: kb key=s
+0:WAIT:^ui: kb key=\*
 700:TAP:216,494
-0:WAIT:^ui: kb key=t
+0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown screen=note .*kb=letters
 0:SHOT:tasks-note-typing.png
 # Done: saved, back to Details.

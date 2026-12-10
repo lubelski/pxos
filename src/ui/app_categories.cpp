@@ -78,14 +78,6 @@ std::string fitText(const Font& f, std::string text, int width) {
   return text + "…";
 }
 
-// Quotes in a name shown as "'", so a log line stays one field.
-std::string logName(const std::string& n) {
-  std::string out = n;
-  for (char& c : out)
-    if (c == '"') c = '\'';
-  return out;
-}
-
 }  // namespace
 
 // --- Which app, and what the list shows -------------------------------------------------
@@ -172,6 +164,10 @@ Refresh App::tapTitlePicker() {
   }
 }
 
+std::string App::categoryLogName(uint32_t category) {
+  return category == kAllCategories ? "all" : std::to_string(category);
+}
+
 int App::categoryChoices(bool all) const {
   catNames_.clear();
   catValues_.clear();
@@ -199,7 +195,6 @@ Refresh App::categoryChosen(int index) {
   const uint32_t v = catValues_[static_cast<size_t>(index)];
   const Overlay under = popupDialog();
   if (v == kEditCategoriesChoice) return moreRefresh(closeRefresh(), openEditCategories(under));
-  const std::string name = v == kAllCategories ? std::string(store::kAllName) : cats_.list(app).nameOf(v);
   switch (popupKind_) {
     case PopupKind::ListCategory:
       // The list shows that category, from its first page.
@@ -215,7 +210,7 @@ Refresh App::categoryChosen(int index) {
       } else {
         memosPage_ = 0;
       }
-      log("ui: category show app=%s category=\"%s\"", cats_.appName(app), logName(name).c_str());
+      log("ui: category show app=%s category=%s", cats_.appName(app), categoryLogName(v).c_str());
       break;
     case PopupKind::RecordCategory: {
       if (onRecords()) {
@@ -233,8 +228,8 @@ Refresh App::categoryChosen(int index) {
       draftCategory_ = v;
       bool stored = true;
       if (draftId_) book_.setCategory(draftId_, v, stored);
-      log("ui: memo category id=%08lx category=\"%s\" stored=%d", static_cast<unsigned long>(draftId_),
-          logName(name).c_str(), stored ? 1 : 0);
+      log("ui: memo category id=%08lx category=%s stored=%d", static_cast<unsigned long>(draftId_),
+          categoryLogName(v).c_str(), stored ? 1 : 0);
       if (!stored && storeOk_) {
         openAlert("Memo", "Not saved", "The memo store is full or not available.");
         return closeRefresh();
@@ -244,7 +239,7 @@ Refresh App::categoryChosen(int index) {
     case PopupKind::AppCategory:
       // Into the dialog's copy for the row's app; OK applies it.
       appCatDraft_[static_cast<size_t>(appCatRow_)] = v;
-      log("ui: app category row=%d category=\"%s\"", appCatRow_, logName(name).c_str());
+      log("ui: app category row=%d category=%s", appCatRow_, categoryLogName(v).c_str());
       overlay_ = under;
       return Refresh::Fast;
     case PopupKind::DetailsCategory:
@@ -466,7 +461,7 @@ Refresh App::nameCategoryKey(const keyboard::Key& k) {
       if (c == ' ') {
         log("ui: kb key=space");
       } else {
-        log("ui: kb key=%c", c);
+        log("ui: kb key=*");
       }
       // A name holds at most 15 characters, as Palm's did.
       if (store::nameLength(catName_) >= store::kMaxCategoryName) {
@@ -969,8 +964,8 @@ Refresh App::tapMemoDetails(int x, int y) {
       draftCategory_ = memoDetailsCat_;
       bool stored = true;
       if (draftId_) book_.setCategory(draftId_, draftCategory_, stored);
-      log("ui: memo category id=%08lx category=\"%s\" stored=%d", static_cast<unsigned long>(draftId_),
-          logName(cats_.list(kCatMemos).nameOf(draftCategory_)).c_str(), stored ? 1 : 0);
+      log("ui: memo category id=%08lx category=%s stored=%d", static_cast<unsigned long>(draftId_),
+          categoryLogName(draftCategory_).c_str(), stored ? 1 : 0);
       if (!stored && storeOk_) {
         openAlert("Memo", "Not saved", "The memo store is full or not available.");
         return closeRefresh();

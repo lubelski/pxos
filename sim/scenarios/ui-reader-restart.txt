@@ -8,7 +8,7 @@
 200:TAP:57,378
 0:WAIT:^ui: app state load app=reader view=page book=[0-9a-f]{8} place=2:0 why=launcher
 0:WAIT:^ui: reader list books=1 read=1
-0:WAIT:^ui: reader open book=[0-9a-f]{8} title="The Keeper's Year" spine=3/3 place=0 why=reopen
+0:WAIT:^ui: reader open book=[0-9a-f]{8} spine=3/3 place=0 why=reopen
 0:WAIT:^ui: shown screen=reader:page page=1/[0-9]+ overlay=none bars=hidden
 0:SHOT:reader-after-restart.png
 200:KEY:RIGHT

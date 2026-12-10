@@ -75,21 +75,22 @@ void test_launcher_categories() {
   r.tap(240, 650);  // outside: closed
   // Each category's apps, A to Z, from the grid's top left.
   const char* const names[3] = {"Main", "System", "Utilities"};
+  const char* const numbers[3] = {"1", "2", "3"};  // as the log says them
   const char* const shown[3][5] = {{"Datebook", "Memos", "Reader", "Sync", "Tasks"},
                                    {"Drive", "Files", "Prefs", nullptr, nullptr},
                                    {"Calc", "Clock", "Fonts", "Timer", nullptr}};
   for (int c = 0; c < 3; ++c) {
     const char* from = c == 0 ? "All" : names[c - 1];
     chooseLauncherCategory(r, from, c == 0 ? 0 : c, c + 1);
-    CHECK(r.at((std::string("screen=launcher page=1/1 overlay=none category=\"") + names[c] + "\"").c_str()));
-    CHECK(logged((std::string("ui: launcher category=\"") + names[c] + "\"").c_str()));
+    CHECK(r.at((std::string("screen=launcher page=1/1 overlay=none category=") + numbers[c]).c_str()));
+    CHECK(logged((std::string("ui: launcher category=") + numbers[c]).c_str()));
     for (int k = 0; k < 5 && shown[c][k]; ++k) {
       logLines.clear();
       CHECK(r.tap(kCell(k % 4), kRow(k / 4)) == Refresh::Fast);
       CHECK(logged((std::string("ui: press app=") + shown[c][k]).c_str()));
       r.app.afterRefresh(r.t);  // opens it
       r.key(Key::BottomButton);  // and back, on the same category
-      CHECK(r.at((std::string("screen=launcher page=1/1 overlay=none category=\"") + names[c] + "\"").c_str()));
+      CHECK(r.at((std::string("screen=launcher page=1/1 overlay=none category=") + numbers[c]).c_str()));
     }
     // The cell past the last is empty.
     int n = 0;
@@ -99,7 +100,7 @@ void test_launcher_categories() {
     {
       Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
       t.app.setAppPrefs(a.appPrefs());
-      CHECK(t.at((std::string("screen=launcher page=1/1 overlay=none category=\"") + names[c] + "\"").c_str()));
+      CHECK(t.at((std::string("screen=launcher page=1/1 overlay=none category=") + numbers[c]).c_str()));
       renderBoth(t.app, t.t, (std::string("turned-launcher-") + names[c]).c_str());
       // With the keyboard open: still one page, turned beside the strip
       // and upright above the keys.
@@ -123,13 +124,13 @@ void test_launcher_categories() {
   chooseLauncherCategory(r, "Utilities", 3, 0);  // All
   CHECK(r.at("screen=launcher page=1/1 overlay=none"));
   CHECK(launcherState(a) == 0);
-  const char* const steps[5] = {"Main", "System", "Utilities", nullptr, "Main"};
+  const char* const steps[5] = {"1", "2", "3", nullptr, "1"};  // Main, System, Utilities, All
   for (int i = 0; i < 5; ++i) {
     logLines.clear();
     CHECK(r.key(Key::BottomButton) == Refresh::Fast);
     if (steps[i]) {
-      CHECK(r.at((std::string("screen=launcher page=1/1 overlay=none category=\"") + steps[i] + "\"").c_str()));
-      CHECK(logged((std::string("ui: launcher category=\"") + steps[i] + "\"").c_str()) && logged(" why=home"));
+      CHECK(r.at((std::string("screen=launcher page=1/1 overlay=none category=") + steps[i]).c_str()));
+      CHECK(logged((std::string("ui: launcher category=") + steps[i]).c_str()) && logged(" why=home"));
       if (i < 3) renderBoth(a, r.t, (std::string("launcher-home-") + std::to_string(i + 1)).c_str());
     } else {
       CHECK(r.at("screen=launcher page=1/1 overlay=none") && r.where().find("category=") == std::string::npos);
@@ -141,30 +142,30 @@ void test_launcher_categories() {
   r.after();
   CHECK(r.at("screen=memos"));
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
-  CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none category=1"));
   // Home with a menu open on the launcher only closes it.
   r.tap(kBarMenu, kBarY);
   CHECK(r.key(Key::BottomButton) == Refresh::Fast);
-  CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none category=1"));
 
   // Across sleep: a light sleep keeps it; a deep one restores it from
   // as-launcher, on an App made at boot.
   r.app.sleep(r.t, 87);
   r.app.wake(r.t + 1000, r.app.clockMs(r.t));
-  CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none category=1"));
   const ResumeState st = r.app.resumeState(r.t);
   {
     Rig boot(&store);
     boot.app.setAppPrefs(a.appPrefs());
     boot.app.restore(st, boot.t, st.clockMs);
-    CHECK(boot.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
+    CHECK(boot.at("screen=launcher page=1/1 overlay=none category=1"));
   }
   // Across a restart: the same, from the record alone.
   {
     Rig boot(&store);
     CHECK(boot.at("screen=launcher page=1/1 overlay=none"));  // nothing stored: All
     boot.app.setAppPrefs(a.appPrefs());
-    CHECK(boot.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
+    CHECK(boot.at("screen=launcher page=1/1 overlay=none category=1"));
   }
 
   // Edit Categories from the launcher's picker, the dialog the apps use:
@@ -194,19 +195,19 @@ void test_launcher_categories() {
   tapButton(r, 0);
   CHECK(a.categories().list(kCatLauncher).findName("Games"));
   tapButton(r, 0);
-  CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none category=1"));
   // Home: Main, then Utilities (Games has none), then Unfiled (Drive, Files, Prefs),
   // then All.
   r.key(Key::BottomButton);
-  CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Utilities\""));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none category=3"));
   r.key(Key::BottomButton);
-  CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Unfiled\""));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none category=0"));
   renderBoth(a, r.t, "launcher-Unfiled");
   r.key(Key::BottomButton);
   CHECK(r.at("screen=launcher page=1/1 overlay=none") && r.where().find("category=") == std::string::npos);
   // The category shown deleted: the launcher shows All, and keeps that.
   chooseLauncherCategory(r, "All", 0, 2);  // Main: All, Games, Main
-  CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none category=1"));
   // Seeded once: a restart does not bring System back.
   {
     Rig boot(&store);
@@ -246,7 +247,7 @@ void test_app_category_dialog() {
   const Point mainItem = appCatItem(5, false, 2, 0);
   CHECK(r.tap(mainItem.x, mainItem.y) == Refresh::Fast);
   CHECK(over(r, "app_category"));
-  CHECK(logged("ui: app category row=5 category=\"Main\""));
+  CHECK(logged("ui: app category row=5 category=1"));
   // Nothing applied before OK.
   CHECK(a.categories().memberOf(kCatLauncher, "fonts") != main);
   // Cancel drops it.
@@ -260,7 +261,7 @@ void test_app_category_dialog() {
   CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(logged("ui: dialog ok name=app_category changed=1 stored=1"));
   CHECK(a.categories().memberOf(kCatLauncher, "fonts") == main);
-  CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
+  CHECK(r.at("screen=launcher page=1/1 overlay=none category=1"));
   renderBoth(a, r.t, "launcher-Main-with-Fonts");
   // Kept: a restart reads it.
   {

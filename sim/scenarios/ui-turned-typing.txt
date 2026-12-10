@@ -28,10 +28,10 @@
 # e, then a, then Tab: e is at screen (503, 120), a at (503, 72), Tab
 # across the top two keys at (534, 24).
 700:TAP:359,503
-0:WAIT:^ui: kb key=e
+0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown .*kb=abc held=right_edge_up refresh=line n=12 
 700:TAP:407,503
-0:WAIT:^ui: kb key=a
+0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown .*kb=abc held=right_edge_up refresh=line n=13 
 700:TAP:455,534
 0:WAIT:^ui: kb key=tab

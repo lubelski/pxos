@@ -50,15 +50,6 @@ std::string fitLine(const Font& f, std::string text, int width) {
   return text + "…";
 }
 
-// Up to 48 bytes for a log line, quotes shown as "'".
-std::string snippet(const std::string& text) {
-  std::string out = text.substr(0, 48);
-  for (char& c : out)
-    if (c == '"') c = '\'';
-    else if (c == '\n') c = '|';
-  return out;
-}
-
 }  // namespace
 
 const AppPrefsSpec kTasksState = {"tasks", nullptr, 1, kTasksStateList, 6, AppPrefsKind::Unsaved};
@@ -474,8 +465,8 @@ bool App::commitTaskEdit(const char* why) {
   if (!t.id || taskEditChanged_) {
     const uint32_t id = tasks_.save(t, stored);
     taskEdit_.id = id;
-    log("ui: task saved id=%08lx bytes=%u ok=%d why=%s text=\"%s\"", static_cast<unsigned long>(id),
-        static_cast<unsigned>(taskBody(t).size()), stored ? 1 : 0, why, snippet(t.description).c_str());
+    log("ui: task saved id=%08lx bytes=%u ok=%d why=%s", static_cast<unsigned long>(id),
+        static_cast<unsigned>(taskBody(t).size()), stored ? 1 : 0, why);
   }
   taskSel_ = taskEdit_.id;
   taskEditChanged_ = false;
@@ -486,8 +477,8 @@ bool App::commitTaskEdit(const char* why) {
 Refresh App::saveTask(const Task& t, const char* what) {
   bool stored = true;
   const uint32_t id = tasks_.save(t, stored);
-  log("ui: task saved id=%08lx bytes=%u ok=%d why=%s text=\"%s\"", static_cast<unsigned long>(id),
-      static_cast<unsigned>(taskBody(t).size()), stored ? 1 : 0, what, snippet(t.description).c_str());
+  log("ui: task saved id=%08lx bytes=%u ok=%d why=%s", static_cast<unsigned long>(id),
+      static_cast<unsigned>(taskBody(t).size()), stored ? 1 : 0, what);
   if (!stored && tasksStoreOk_) return openAlert("Task", "Not saved", "The task store is full or not available.");
   return Refresh::Fast;
 }
@@ -545,7 +536,7 @@ Refresh App::taskKey(const keyboard::Key& k) {
       if (c == ' ') {
         log("ui: kb key=space");
       } else {
-        log("ui: kb key=%c", c);
+        log("ui: kb key=*");
       }
       if (d.size() + noteBytes >= kTaskMaxBytes) {
         log("ui: kb full bytes=%u", static_cast<unsigned>(d.size() + noteBytes));

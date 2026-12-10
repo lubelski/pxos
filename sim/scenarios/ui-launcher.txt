@@ -37,17 +37,17 @@
 # Home on the launcher steps to the next category, a fast refresh each,
 # and keeps it (as-launcher, and sim_test.sh counts the writes).
 1700:HOME
-0:WAIT:^ui: launcher category="Main" apps=5 why=home
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" refresh=fast n=8
+0:WAIT:^ui: launcher category=1 apps=5 why=home
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 refresh=fast n=8
 0:SHOT:launcher-Main.png
 1700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="System" refresh=fast n=9
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=2 refresh=fast n=9
 0:SHOT:launcher-System.png
 1700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Utilities" refresh=fast n=10
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=3 refresh=fast n=10
 0:SHOT:launcher-Utilities.png
 1700:HOME
-0:WAIT:^ui: launcher category="All" apps=12 why=home
+0:WAIT:^ui: launcher category=all apps=12 why=home
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=11
 # The picker at the title row's right: All, Main, System, Utilities,
 # Unfiled, Edit Categories..., then Main.
@@ -56,26 +56,26 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=popup refresh=fast n=12
 0:SHOT:launcher-picker.png
 700:TAP:323,100
-0:WAIT:^ui: launcher category="Main" apps=5 why=picker
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" refresh=fast n=13
+0:WAIT:^ui: launcher category=1 apps=5 why=picker
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 refresh=fast n=13
 # App > Category...: the menu's App, its one item.
 1700:TAP:48,760
 0:WAIT:^ui: menu open title=App
 700:TAP:80,90
 0:WAIT:^ui: menu item="Category…"
 0:WAIT:^ui: dialog open name=app_category apps=12 rows=8 pages=2
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_category category="Main" refresh=fast n=15
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_category category=1 refresh=fast n=15
 0:SHOT:app-category.png
 # Fonts' picker, then Main, then OK: the launcher stays on Main, which
 # now holds Fonts too.
 700:TAP:100,426
 0:WAIT:^ui: popup open kind=app_category control=5
 700:TAP:323,305
-0:WAIT:^ui: app category row=5 category="Main"
+0:WAIT:^ui: app category row=5 category=1
 700:TAP:94,642
 0:WAIT:^ui: category member app=launcher member=fonts number=1
 0:WAIT:^ui: dialog ok name=app_category changed=1 stored=1
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" refresh=
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 refresh=
 0:SHOT:launcher-Main-with-Fonts.png
 # The time, slot 3, does nothing when tapped.
 1700:TAP:240,760

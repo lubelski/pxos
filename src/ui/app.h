@@ -284,6 +284,9 @@ class App {
   // overlay, or "none"; and the keyboard: in a memo always ("kb=off",
   // "kb=letters"), elsewhere only while it is open.
   void describe(char* out, size_t len) const;
+  // The editor's text up to the cursor, for the tests: the owner's, so no
+  // log line has it.
+  std::string typedText() const { return draft_.substr(0, static_cast<size_t>(cursor_)); }
   // True once Restart in Preferences > Storage has been confirmed. The
   // firmware then restarts the device, once the screen showing the dialog
   // closed has been refreshed. Everything is saved by then: settings when
@@ -1032,6 +1035,8 @@ class App {
   const store::CategoryList& catList() const { return cats_.list(catApp()); }
   // The category the list shows (kAllCategories for All), per app.
   uint32_t showing(int app) const;
+  // A category in a log line: its number, or "all". Its name is the owner's.
+  static std::string categoryLogName(uint32_t category);
   void setShowing(int app, uint32_t category);
   // The title row's picker: its value, and whether it takes a tap.
   std::string titlePickerValue() const;

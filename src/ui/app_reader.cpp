@@ -326,8 +326,8 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
   readerView_ = ReaderView::Page;
   readerContentsPage_ = 0;
   fullScreenBars_ = false;
-  log("ui: reader open book=%08lx title=\"%s\" spine=%d/%d place=%lu why=%s", static_cast<unsigned long>(book.key),
-      book.title.substr(0, 40).c_str(), r.spine + 1, r.book.spineCount(), static_cast<unsigned long>(r.offset), why);
+  log("ui: reader open book=%08lx spine=%d/%d place=%lu why=%s", static_cast<unsigned long>(book.key), r.spine + 1,
+      r.book.spineCount(), static_cast<unsigned long>(r.offset), why);
   if (heapProbe_) heapProbe_("reader_open");
   return true;
 }

@@ -39,7 +39,7 @@
 0:WAIT:^ui: key right action="Page up"
 # Home steps to Main, Memos and Tasks.
 700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category="Main" held=right_edge_up refresh=fast n=8 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 held=right_edge_up refresh=fast n=8 
 0:SHOT:turned-launcher-Main.png
 # Memos, Main's second cell, after Datebook: screen (172, 116).
 700:TAP:363,172

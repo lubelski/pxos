@@ -563,7 +563,7 @@ struct Backups::AdoptJob : CardTask {
       }
       if (d.fileSize(to.c_str(), size)) continue;  // the name is taken: left, with our header
       it.ok = it.renamed = d.renameFile(from.c_str(), to.c_str()) && holds(to);
-      cc.logf("ui: import adopt app=%s file=\"%s\" ok=%d", it.app.c_str(), it.file.c_str(), it.ok ? 1 : 0);
+      cc.logf("ui: import adopt app=%s ok=%d", it.app.c_str(), it.ok ? 1 : 0);
     }
     return true;
   }
@@ -935,7 +935,7 @@ void Backups::scanDone(ScanJob& j) {
         static_cast<unsigned>(files.size()), p.changed, p.added, static_cast<unsigned>(p.skipped.size()),
         static_cast<unsigned>(j.ms));
     for (const auto& s : p.skipped)
-      log("ui: import skipped app=%s file=\"%s\" reason=%s", p.app.c_str(), s.first.c_str(), skipName(s.second));
+      log("ui: import skipped app=%s reason=%s", p.app.c_str(), skipName(s.second));
   }
   op_ = Op::Scanned;
   ++revision_;

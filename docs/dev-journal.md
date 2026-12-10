@@ -4987,3 +4987,19 @@ five seconds, but only while it is showing that there is none.
 
 Not seen on the device: how long a large folder takes, and what a card
 pulled out while one is being read does.
+
+## 2026-12-10: The owner's words out of the log (branch `opus/log-no-titles`)
+
+Files logs no name on the card, and its review found that other apps logged
+the owner's words: a book's title, the first 48 bytes of a saved memo, task or
+event, each key typed, and categories' names. They are gone
+([serial-log.md](serial-log.md#what-is-not-in-it)).
+
+**Decision: a category is logged by its number.** Its name was in the line
+that says what is on screen, so it was also in the sleep line RTC memory
+keeps. The launcher's are by number too, though they start as ours: they can
+be renamed.
+
+**Decision: keys typed are logged as `*`, as a password's were.** One a line,
+they spelled out what was being written. The tests that read them ask the App
+what was typed, or the store.

@@ -86,6 +86,40 @@ port. The measurement below answers both for this device and computer.
 - The simulator's port takes every line, so the simulator logs exactly as
   before.
 
+## What is not in it
+
+What the owner wrote or has is not logged: a memo's, a task's or an event's
+text, a contact's fields, a category's name, a book's title, a file's name.
+A log is copied into a report or read by someone helping, and the line before
+a sleep is kept in RTC memory besides. A line says which by its number and
+how much by its size:
+
+```
+ui: memo saved id=0000000a index=10 bytes=15 ok=1
+ui: category show app=memos category=2
+ui: reader open book=1e75ef4a spine=3/3 place=0 why=reopen
+ui: kb key=*
+```
+
+Until 2026-12-10 memos', tasks' and events' first words, every key typed but a
+password's, and those names were. The host tests fail if one is logged
+(`kOwnersWords` in `test_ui.cpp`).
+
+Some lines still say something of the owner's, for a reason:
+
+- **The answers to a command that asks for it:** `memo list`, `category
+  list`, and developer mode's screenshot. And a command that is not
+  understood is said back.
+- **Calc's numbers** (`ui: calc key=7 display="7"`), which are how its
+  simulator case reads its display.
+- **When, and not what:** the days Datebook shows, an event's hours, a task's
+  due date.
+- **Where a tap was,** which on the keyboard is which key. It is the only
+  record of what the touch controller saw.
+- **A card app's own words,** from its files: its name, and what is wrong
+  with it. A script's error is Lua's message, and could quote what it was
+  given.
+
 ## The `log` serial command
 
 | Command | Does |

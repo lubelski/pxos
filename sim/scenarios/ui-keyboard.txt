@@ -22,14 +22,14 @@
 # Typing in the list starts a memo with what was typed.
 200:TAP:287,556
 0:WAIT:^ui: memos typed new memo
-0:WAIT:^ui: kb key=h$
+0:WAIT:^ui: kb key=\*$
 0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none kb=letters refresh=fast n=5 
 200:TAP:357,494
-0:WAIT:^ui: kb key=i$
+0:WAIT:^ui: kb key=\*$
 0:WAIT:^ui: shown screen=memo:10/10 .*n=6 
 # Done saves it and closes the keyboard: the list takes the full height.
 200:TAP:80,426
-0:WAIT:^ui: memo saved id=0000000a index=10 bytes=2 ok=1 text="hi"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=2 ok=1
 0:WAIT:^ui: shown screen=memos page=2/2 overlay=none refresh=fast n=7 
 # Open it again on the list, then Home: it stays open on the launcher.
 200:TAP:144,760
