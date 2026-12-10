@@ -8250,6 +8250,7 @@ int main(int argc, char** argv) {
   test_calc_screen();
   test_clock_app();
   test_card_app_text();
+  test_card_app_icons();
   test_card_apps_launcher();
   test_card_app_counter();
   test_card_app_state();

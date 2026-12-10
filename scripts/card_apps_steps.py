@@ -33,10 +33,10 @@ def main(args):
             print(f"send dev apps remove {key}")
             print(f"wait-line dev apps removed app={key} ok=1 15")
             continue
-        for name in ("app.txt", "main.lua"):
+        for name in ("app.txt", "main.lua", "icon.txt"):
             path = os.path.join(folder, name)
-            if name == "main.lua" and not os.path.exists(path):
-                continue  # a list of records need not have one
+            if name != "app.txt" and not os.path.exists(path):
+                continue  # a list of records need not have a script, nor any app an icon
             with open(path, "rb") as f:
                 data = f.read()
             put = f"send dev apps put {key} {name}"

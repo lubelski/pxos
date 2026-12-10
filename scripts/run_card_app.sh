@@ -31,7 +31,7 @@ cp -R "$APP" "$OUT/card/pxos/apps/$KEY"
 } > "$OUT/steps.txt"
 status=0
 (cd "$OUT" && "$ROOT/.pio/sim/x4sim" --script-file steps.txt --card-dir card > log.txt 2> errors.txt) || status=$?
-grep "^ui: card app=" "$OUT/log.txt" || true
+grep -E "^ui: card (app|icon app)=" "$OUT/log.txt" || true
 [ "$status" -eq 0 ] || cat "$OUT/errors.txt" >&2
 echo "$OUT/launcher.png $OUT/app.png $OUT/end.png $OUT/log.txt"
 exit "$status"

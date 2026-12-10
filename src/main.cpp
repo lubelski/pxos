@@ -646,14 +646,31 @@ void saveAppPrefs(const ui::AppPrefs& p, uint32_t changed) {
 constexpr const char* kNvsCardApps = "card-apps";
 constexpr size_t kCardAppsMax = 4096;
 
+// Their icons, which NVS has no room for.
+constexpr const char* kCardIconsFile = "app-icons.bin";
+uint32_t cardIconsCrc = 0;  // of what that holds
+
+std::vector<uint8_t> loadCardIcons() {
+  std::vector<uint8_t> icons;
+  if (!storeFiles.read(kCardIconsFile, icons)) icons.clear();
+  cardIconsCrc = ui::crc32(icons.data(), icons.size());
+  return icons;
+}
+
 void saveCardApps() {
   if (!app->takeCardAppsChanged()) return;
   const std::string list = app->cardAppsKnown();
   if (list.empty()) {
     nvs.remove(kNvsCardApps);
-  } else {
-    nvs.putBytes(kNvsCardApps, list.data(), list.size());
+    return;  // the icons stay for when the card is back
   }
+  nvs.putBytes(kNvsCardApps, list.data(), list.size());
+  const std::vector<uint8_t> icons = app->cardIconsKnown();
+  const uint32_t crc = ui::crc32(icons.data(), icons.size());
+  if (crc == cardIconsCrc) return;
+  const bool ok = storeFiles.replace(kCardIconsFile, icons.data(), icons.size());
+  if (ok) cardIconsCrc = crc;
+  serial_log::print("ui: card icons saved bytes=%u ok=%d\n", static_cast<unsigned>(icons.size()), ok ? 1 : 0);
 }
 
 void saveChanged() {
@@ -2866,7 +2883,10 @@ void setup() {
   wifiService.load();
   app->setWifi(&wifiService);
   app->setBooks(&cardBooks);
-  app->setCardApps(&cardApps, nvsText(kNvsCardApps, kCardAppsMax));
+  {
+    const std::string known = nvsText(kNvsCardApps, kCardAppsMax);
+    app->setCardApps(&cardApps, known, known.empty() ? std::vector<uint8_t>() : loadCardIcons());
+  }
   app->setHeapProbe(logHeap);
   app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
   app->setSyncPaired(!syncNeedsPairing());

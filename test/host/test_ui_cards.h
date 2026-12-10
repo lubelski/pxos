@@ -21,6 +21,7 @@ namespace {
 // A model card that nothing but the apps' folder may be asked of: the rest
 // of a card is the person's own.
 struct OnlyAppsCard : fake_card::FakeCard {
+  int wholeReads = 0;
   static bool ours(const char* path) {
     const bool is = std::strcmp(path, "/pxos/apps") == 0 || std::strncmp(path, "/pxos/apps/", 11) == 0;
     CHECK(is && std::strstr(path, "..") == nullptr);
@@ -34,6 +35,7 @@ struct OnlyAppsCard : fake_card::FakeCard {
   bool removeFile(const char* p) override { return ours(p) && FakeCard::removeFile(p); }
   bool listFolder(const char* p, std::vector<std::string>& n) override { return ours(p) && FakeCard::listFolder(p, n); }
   bool readWhole(const char* p, std::vector<uint8_t>& out, size_t max) override {
+    ++wholeReads;
     return ours(p) && FakeCard::readWhole(p, out, max);
   }
   bool fileSize(const char* p, size_t& n) override { return ours(p) && FakeCard::fileSize(p, n); }
@@ -89,12 +91,12 @@ struct CardRig : MemoRig {
   store::QuietCompaction compaction;
   store::CardRecords records;
   explicit CardRig(AppsCard& c, const Settings& s = testDefaults(), TestStore* st = nullptr,
-                   const std::string& known = "")
+                   const std::string& known = "", const std::vector<uint8_t>& icons = {})
       : MemoRig(s, st, nullptr), card(c), inSlot(c.card, nullptr), copy(inSlot, nullptr), backups(copy, testEnv()),
         records(st ? &st->files : &files, testEnv(), app.categories(), copy, backups, compaction) {
     records.find();
     app.setCardRecords(&records);
-    app.setCardApps(&card, known);
+    app.setCardApps(&card, known, icons);
     settle();
   }
   // The loop's passes, until the card has been read. What they asked for.
@@ -183,6 +185,207 @@ void test_card_app_text() {
   const std::vector<CardApp> apps = {{"a", "An app", "Main"}, {"b", "B", ""}};
   CHECK(parseCardAppsText(cardAppsText(apps)) == apps);
   CHECK(parseCardAppsText("").empty() && parseCardAppsText("junk\n../x\tY\tZ\n\xFF\t\t\n").empty());
+}
+
+// --- icon.txt ---------------------------------------------------------------------
+
+namespace {
+
+// An icon.txt whose pixel (x, y) is black where `black` says.
+template <typename F>
+std::string iconText(F black, const char* eol = "\n") {
+  std::string t;
+  for (int y = 0; y < kIconSize; ++y) {
+    for (int x = 0; x < kIconSize; ++x) t += black(x, y) ? '#' : '.';
+    t += eol;
+  }
+  return t;
+}
+bool ring(int x, int y) { return x < 4 || y < 4 || x >= kIconSize - 4 || y >= kIconSize - 4; }
+
+// Card apps' icons over three of PxOS's own, each pixel four across.
+void renderIconsLarge(const std::vector<std::string>& keys, AppsCard& card, const char* name) {
+  Screen sc;
+  Surface s = sc.surface(RenderMode::Mono);
+  s.clear(kWhite);
+  int i = 0;
+  for (const std::string& k : keys) {
+    const IconText t = card.icon(k);
+    CHECK(t.error.empty() && t.icon.size() == kIconBytes);
+    drawCardIcon(s, t.icon.data(), 114 * i++, 0);
+  }
+  for (const AppId id : {AppId::Tasks, AppId::Datebook, AppId::Memos}) drawAppIcon(s, id, 114 * (i++ - 3), 100);
+  Sheet sheet(114 * 4 * 3, 100 * 4 * 2);
+  sheet.blitZoom(s, 0, 0, 114 * 3, 200, 0, 0, 4);
+  CHECK(sheet.writeTo(name, RenderMode::Mono));
+}
+
+}  // namespace
+
+void test_card_app_icons() {
+  IconText t = parseIconText(iconText(ring));
+  CHECK(t.error.empty() && t.icon.size() == kIconBytes && t.icon[0] == 0xFF && t.icon[kIconBytes - 1] == 0xFF);
+  // As other editors write it, and with blank lines after it.
+  CHECK(parseIconText("\xEF\xBB\xBF" + iconText(ring, " \r\n") + "\r\n\n").icon == t.icon);
+  std::string plain = iconText(ring);
+  plain.pop_back();
+  CHECK(parseIconText(plain).icon == t.icon);
+  // What is wrong, and where.
+  std::string shorter = iconText(ring), odd = shorter, longer = shorter + std::string(60, '.') + "\n", fewer = shorter,
+              gap = shorter, wide = shorter;
+  shorter.erase(61 * 11, 1);
+  odd[61 * 4 + 7] = '*';
+  fewer.resize(61 * 59);
+  gap.insert(61 * 30, "\n");
+  wide.insert(0, "#");
+  const struct {
+    std::string text;
+    int line;
+    const char* says;
+  } kWrong[] = {
+      {shorter, 12, "This line is 59 long. An icon's lines are 60."},
+      {wide, 1, "This line is 61 long."},
+      {odd, 5, "An icon has only # and . in it."},
+      {gap, 31, "This line is 0 long."},
+      {longer, 0, "It has 61 lines. An icon has 60."},
+      {fewer, 0, "It has 59 lines."},
+      {"", 0, "It has 0 lines."},
+      {"\n\n", 0, "It has 0 lines."},
+      {std::string("\0\xFF\x80", 3), 1, "An icon has only"},
+      {"a picture of a cat", 1, "An icon has only"},
+  };
+  for (const auto& w : kWrong) {
+    t = parseIconText(w.text);
+    CHECK(t.icon.empty() && t.errorLine == w.line && t.error.rfind(w.says, 0) == 0);
+  }
+
+  // On the launcher among PxOS's own: drawn where theirs are, a pixel a
+  // mark, whichever way it is held.
+  AppsCard card;
+  card.app("ring", "Ring", "function view() return screen {} end", "category: Main\n");
+  card.put("ring", "icon.txt", iconText([](int x, int y) { return ring(x, y) || (x == 30 && y == 10); }));
+  TestStore st;
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp}) {
+    CardRig r(card, heldAs(o), &st);
+    Screen sc;
+    Surface s = sc.surface(RenderMode::Mono);
+    s.setOrientation(o);
+    r.app.draw(s, r.t);
+    // The ninth, after Reader.
+    const int cols = turned(o) ? 6 : 4, at = 8, w = turned(o) ? 115 : 114;
+    const int x = at % cols * w + kIconX, y = lay().titleH() + at / cols * 120 + kIconY;
+    bool same = true;
+    for (int py = -2; py < kIconSize + 2; ++py)
+      for (int px = -2; px < kIconSize + 2; ++px) {
+        const bool in = px >= 0 && py >= 0 && px < kIconSize && py < kIconSize;
+        const bool want = in && (ring(px, py) || (px == 30 && py == 10));
+        same = same && (s.at(x + px, y + py) == kBlack) == want;
+      }
+    CHECK(same);
+  }
+  // Every one of PxOS's own icons lies in that part of its cell too.
+  for (const AppId id : kApps) {
+    Screen sc;
+    Surface s = sc.surface(RenderMode::Mono);
+    s.clear(kWhite);
+    drawAppIcon(s, id, 0, 0);
+    bool in = true;
+    for (int y = 0; y < 100; ++y)
+      for (int x = 0; x < 114; ++x)
+        in = in && (s.at(x, y) >= 0x80 ||
+                    (x >= kIconX && y >= kIconY && x < kIconX + kIconSize && y < kIconY + kIconSize));
+    CHECK(in);
+  }
+
+  // Kept for the next boot, whose first draw has it, with the card not
+  // read; and given back only to the app it is of.
+  CardRig r(card, testDefaults(), &st);
+  const std::string known = r.app.cardAppsKnown();
+  const std::vector<uint8_t> icons = r.app.cardIconsKnown();
+  CHECK(icons.size() == 8 + 16 + kIconBytes);
+  card.where = CardAt::Checking;
+  {
+    const int reads = card.card.wholeReads;
+    CardRig next(card, testDefaults(), &st, known, icons);
+    Screen a, b;
+    Surface sa = a.surface(RenderMode::Mono), sb = b.surface(RenderMode::Mono);
+    r.app.draw(sa, r.t);
+    next.app.draw(sb, next.t);
+    CHECK(a.px == b.px && card.card.wholeReads == reads && next.app.cardApps() == r.app.cardApps());
+    card.where = CardAt::In;
+    CHECK(next.settle() == Refresh::None && !next.app.takeCardAppsChanged());
+    // Nothing is read off the card to draw it, however often.
+    const int after = card.card.wholeReads;
+    for (int i = 0; i < 5; ++i) next.app.draw(sb, next.t);
+    CHECK(card.card.wholeReads == after);
+  }
+  std::vector<CardApp> apps = {{"other", "Other", ""}, {"ring", "Ring", ""}, {"rin", "Rin", ""}};
+  giveCardIcons(apps, icons);
+  CHECK(apps[0].icon.empty() && apps[1].icon == r.app.cardApps()[0].icon && apps[2].icon.empty());
+  // Bytes that are not icons', or not all of them: none, or those there are.
+  CHECK(cardIconsBytes({{"other", "Other", ""}}).empty());
+  for (size_t n : {size_t{0}, size_t{7}, size_t{8}, size_t{100}, icons.size() - 1}) {
+    std::vector<CardApp> a = {{"ring", "Ring", ""}};
+    giveCardIcons(a, std::vector<uint8_t>(icons.begin(), icons.begin() + static_cast<std::ptrdiff_t>(n)));
+    CHECK(a[0].icon.empty());
+  }
+  std::vector<uint8_t> other = icons;
+  other[0] ^= 1;
+  giveCardIcons(apps = {{"ring", "Ring", ""}}, other);
+  CHECK(apps[0].icon.empty());
+
+  // Changed, taken off and put back: one draw each.
+  card.put("ring", "icon.txt", iconText([](int x, int y) { return (x + y) % 2 == 0; }));
+  r.relist();
+  CHECK(r.app.takeCardAppsChanged());
+  r.relist();
+  CHECK(!r.app.takeCardAppsChanged());
+  card.card.files.erase("/pxos/apps/ring/icon.txt");
+  r.relist();
+  CHECK(r.app.takeCardAppsChanged() && r.app.cardApps()[0].icon.empty() && r.app.cardIconsKnown().empty());
+
+  // One that is wrong: the initial, a line in the log, and the app opens as
+  // it would. Its About says what is wrong.
+  card.put("ring", "icon.txt", shorter);
+  logLines.clear();
+  r.relist();
+  CHECK(logged("ui: card icon app=ring wrong at=\"ring/icon.txt:12\" what=\"This line is 59 long."));
+  CHECK(r.app.cardApps().size() == 1 && r.app.cardApps()[0].icon.empty());
+  CHECK(r.open("Ring") && r.at("screen=card:ring page=1/1 overlay=none"));
+  r.tap(kBarMenu, kBarY);
+  tapMenu(r, 0);
+  CHECK(r.at("screen=card:ring page=1/1 overlay=alert"));
+  renderBoth(r.app, r.t, "cards-icon-wrong");
+  tapButton(r, 0);
+  CHECK(r.at("screen=card:ring page=1/1 overlay=none"));
+  card.put("ring", "icon.txt", std::string(kMaxCardAppFile + 1, '#'));
+  r.relist();
+  CHECK(logged("at=\"ring/icon.txt\" what=\"This file is larger than 16 KB.\""));
+  // Right again, About is as anywhere.
+  card.put("ring", "icon.txt", iconText(ring));
+  r.tap(kBarMenu, kBarY);
+  logLines.clear();
+  tapMenu(r, 0);
+  CHECK(logged("ui: alert open title=\"About\""));
+
+  // The sample apps' among the built-in ones.
+  AppsCard three;
+  three.copy("apps");
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp, Orientation::RightEdgeDown}) {
+    CardRig s(three, heldAs(o));
+    CHECK(s.app.cardApps().size() == 3 && !logged("ui: card icon"));
+    const std::string name = o == Orientation::Upright ? "" : o == Orientation::RightEdgeUp ? "turned-" : "turned-down-";
+    renderBoth(s.app, s.t, ("cards-icons-" + name + "launcher").c_str());
+  }
+  {
+    CardRig n(three, navigatorAs());
+    for (int i = 0; i < 3; ++i) nav(n, NavMove::Right);
+    renderBoth(n.app, n.t, "cards-icons-focus");
+    CardRig p(three);
+    p.tap(kCell(2), kRow(0));
+    renderBoth(p.app, p.t, "cards-icons-pressed");
+  }
+  renderIconsLarge({"contacts", "expenses", "counter"}, three, "cards-icons-x4");
 }
 
 // --- The launcher -----------------------------------------------------------------
@@ -312,7 +515,7 @@ void test_card_apps_launcher() {
     CHECK(first.app.takeCardAppsChanged());
     const std::string known = first.app.cardAppsKnown();
     boot.where = CardAt::Checking;
-    CardRig next(boot, testDefaults(), &fresh, known);
+    CardRig next(boot, testDefaults(), &fresh, known, first.app.cardIconsKnown());
     CHECK(next.app.cardApps() == first.app.cardApps() && !next.app.takeCardAppsChanged());
     boot.where = CardAt::In;
     CHECK(next.settle() == Refresh::None && !next.app.takeCardAppsChanged());

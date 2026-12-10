@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "icons.h"
+
 namespace ui {
 
 namespace {
@@ -69,6 +71,12 @@ const char* parsePref(std::string_view v, const std::vector<CardAppPref>& before
   return out.choices.size() > kMaxCardAppChoices ? "A preference has eight choices at most." : "";
 }
 
+// The icons kept (cardIconsBytes): this, then a record for each, the app's
+// key and a 0 after it for each byte it is short of kIconKeyBytes, and its
+// icon.
+constexpr std::string_view kIconsMagic = "PXOSICO1";
+constexpr size_t kIconKeyBytes = 16;
+
 std::string folderOf(const std::string& key) { return std::string(kCardAppsFolder) + "/" + key; }
 
 }  // namespace
@@ -129,6 +137,35 @@ AppText parseAppText(std::string_view text) {
   return out;
 }
 
+IconText parseIconText(std::string_view text) {
+  IconText out;
+  const auto wrong = [&out](int line, const std::string& what) {
+    out.icon.clear();
+    out.error = what;
+    out.errorLine = line;
+    return out;
+  };
+  if (text.substr(0, 3) == "\xEF\xBB\xBF") text.remove_prefix(3);
+  while (!text.empty() && std::strchr(" \t\r\n", text.back())) text.remove_suffix(1);
+  out.icon.assign(kIconBytes, 0);
+  int line = 0;
+  while (!text.empty()) {
+    const std::string_view l = trimmed(takeLine(text));
+    ++line;
+    if (l.find_first_not_of("#.") != l.npos) return wrong(line, "An icon has only # and . in it.");
+    if (l.size() != static_cast<size_t>(kIconSize))
+      return wrong(line, "This line is " + std::to_string(l.size()) + " long. An icon's lines are " +
+                             std::to_string(kIconSize) + ".");
+    for (int x = 0; line <= kIconSize && x < kIconSize; ++x) {
+      const int bit = (line - 1) * kIconSize + x;
+      if (l[static_cast<size_t>(x)] == '#') out.icon[static_cast<size_t>(bit / 8)] |= 0x80 >> bit % 8;
+    }
+  }
+  if (line != kIconSize)
+    return wrong(0, "It has " + std::to_string(line) + " lines. An icon has " + std::to_string(kIconSize) + ".");
+  return out;
+}
+
 std::string cardAppsText(const std::vector<CardApp>& apps) {
   std::string out;
   for (const CardApp& a : apps) out += a.key + "\t" + a.name + "\t" + a.category + "\n";
@@ -144,6 +181,34 @@ std::vector<CardApp> parseCardAppsText(std::string_view text) {
     out.push_back({std::string(l.substr(0, a)), std::string(l.substr(a + 1, b - a - 1)), std::string(l.substr(b + 1))});
   }
   return out;
+}
+
+std::vector<uint8_t> cardIconsBytes(const std::vector<CardApp>& apps) {
+  std::vector<uint8_t> out;
+  for (const CardApp& a : apps) {
+    if (a.icon.size() != kIconBytes) continue;
+    if (out.empty()) out.assign(kIconsMagic.begin(), kIconsMagic.end());
+    out.insert(out.end(), a.key.begin(), a.key.end());
+    out.insert(out.end(), kIconKeyBytes - a.key.size(), 0);
+    out.insert(out.end(), a.icon.begin(), a.icon.end());
+  }
+  return out;
+}
+
+void giveCardIcons(std::vector<CardApp>& apps, const std::vector<uint8_t>& bytes) {
+  constexpr size_t kEach = kIconKeyBytes + kIconBytes;
+  if (bytes.size() < kIconsMagic.size() || std::memcmp(bytes.data(), kIconsMagic.data(), kIconsMagic.size()) != 0)
+    return;
+  for (size_t at = kIconsMagic.size(); at + kEach <= bytes.size(); at += kEach) {
+    const auto* p = reinterpret_cast<const char*>(&bytes[at]);
+    const std::string_view key = std::string_view(p, kIconKeyBytes).substr(0, strnlen(p, kIconKeyBytes));
+    for (CardApp& a : apps)
+      if (a.key == key) a.icon.assign(&bytes[at] + kIconKeyBytes, &bytes[at] + kEach);
+  }
+}
+
+bool cardAppFile(std::string_view name) {
+  return name == kCardAppText || name == kCardAppScript || name == kCardAppIcon;
 }
 
 std::vector<std::string> CardAppSource::list() {
@@ -171,6 +236,15 @@ bool CardAppSource::look(const std::string& key, CardApp& out) {
   AppText t = parseAppText(text);
   out = {key, t.name.empty() ? capital(key) : std::move(t.name), std::move(t.category)};
   return true;
+}
+
+IconText CardAppSource::icon(const std::string& key) {
+  std::string text;
+  const CardRead r = read(key, kCardAppIcon, text);
+  if (r == CardRead::Read) return parseIconText(text);
+  IconText out;
+  if (r == CardRead::TooLarge) out.error = "This file is larger than " + std::to_string(kMaxCardAppFile / 1024) + " KB.";
+  return out;
 }
 
 CardRead CardAppSource::read(const std::string& key, std::string& text, std::string& script, const char*& file) {
@@ -204,7 +278,7 @@ CardRead CardAppSource::readLocked(const std::string& key, const char* file, std
 }
 
 bool CardAppSource::write(const std::string& key, const std::string& file, const std::string& text) {
-  if (!validCardAppKey(key) || (file != kCardAppText && file != kCardAppScript)) return false;
+  if (!validCardAppKey(key) || !cardAppFile(file)) return false;
   std::lock_guard<std::mutex> g(lock_);
   return can() && d_.makeFolder(storage::kCardFolder) && d_.makeFolder(kCardAppsFolder) &&
          d_.makeFolder(folderOf(key).c_str()) &&
@@ -215,7 +289,7 @@ bool CardAppSource::remove(const std::string& key) {
   if (!validCardAppKey(key)) return false;
   std::lock_guard<std::mutex> g(lock_);
   if (!can()) return false;
-  for (const char* file : {kCardAppText, kCardAppScript}) d_.removeFile((folderOf(key) + "/" + file).c_str());
+  for (const char* file : {kCardAppText, kCardAppScript, kCardAppIcon}) d_.removeFile((folderOf(key) + "/" + file).c_str());
   return d_.removeFolder(folderOf(key).c_str());  // refused while it holds anything else
 }
 

@@ -58,7 +58,7 @@ bool AppFiles::run(std::string_view text, std::string& answer, bool& changed) {
   } else {
     bool ok;
     if (piece == "start") {
-      ok = ui::validCardAppKey(key) && (file == ui::kCardAppText || file == ui::kCardAppScript);
+      ok = ui::validCardAppKey(key) && ui::cardAppFile(file);
       bytes_.clear();
       of_ = path;
     } else {

@@ -2434,7 +2434,7 @@ Refresh App::menuItem(int menu, int item) {
   } else if (std::strcmp(name, "Category…") == 0) {
     openAppCategory();
   } else if (std::strcmp(name, "About") == 0) {
-    openAlert("About", "PxOS", "Version 0.2. MIT License.");
+    if (!cardIconAlert()) openAlert("About", "PxOS", "Version 0.2. MIT License.");
   } else {
     // Every item in a menu does what it says (2026-12-01): none reaches
     // here. The host tests check that no item logs this.
@@ -3842,8 +3842,14 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
     const Font& labelFont = *fonts::family(kLauncherLabelFont).standard;
     const int tracking = labelTracking(launcherSpacing());
     if (a.card >= 0) {
-      // One of the card's: no drawing of its own, and a name of any length.
-      drawInitialIcon(s, a.name, cx, cy);
+      // One of the card's: an icon of its own or its initial, and a name of
+      // any length.
+      const CardIcon& icon = cardApps_[static_cast<size_t>(a.card)].icon;
+      if (icon.empty()) {
+        drawInitialIcon(s, a.name, cx, cy);
+      } else {
+        drawCardIcon(s, icon.data(), cx, cy);
+      }
       std::string label = a.name;
       for (int w = cellW - 6; Surface::textWidth(labelFont, label.c_str(), tracking) > cellW - 6; --w)
         label = fitted(labelFont, a.name, w);

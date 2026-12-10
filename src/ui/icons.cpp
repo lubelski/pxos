@@ -520,6 +520,18 @@ void drawPickedIcon(const Pen& p, AppId id) {
 
 }  // namespace
 
+void drawCardIcon(Surface& s, const uint8_t* bits, int cellX, int cellY) {
+  const auto black = [bits](int x, int y) {
+    const int i = y * kIconSize + x;
+    return (bits[i / 8] >> (7 - i % 8) & 1) != 0;
+  };
+  for (int y = 0; y < kIconSize; ++y)
+    for (int x = 0, end; x < kIconSize; x = end + 1) {
+      for (end = x; end < kIconSize && black(end, y);) ++end;
+      if (end > x) s.fill({cellX + kIconX + x, cellY + kIconY + y, end - x, 1}, kBlack);
+    }
+}
+
 void drawInitialIcon(Surface& s, const char* name, int cellX, int cellY) {
   const Pen p{s, static_cast<float>(cellX), static_cast<float>(cellY)};
   p.rr(34.31f, 18.13f, 45.38f, 57.75f, 6.19f);

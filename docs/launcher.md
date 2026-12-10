@@ -58,7 +58,9 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   icons and that screen, so that everything on screen does what it says
   (owner's direction: a "real production" posture).
 - **The card's apps** ([card-apps.md](card-apps.md)) are among these, A to Z
-  and in their categories, while a card that has some is in.
+  and in their categories, while a card that has some is in. Their icons
+  are 60 x 60 px pictures, the part of a cell that all of PxOS's own lie in
+  (`kIconSize` in `src/ui/icons.h`), or a card with the app's first letter.
 - **Device bar,** on every screen: 4, 5 or 6 equal slots, each set in the
   Buttons panel. By default five: Menu, Keyboard, the time, Up, Down. Slots
   do not draw a pressed state. See [The device bar](#the-device-bar).
