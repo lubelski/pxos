@@ -144,7 +144,7 @@ struct TaskRig : MemoRig {
   // From the launcher, where Tasks is the fifth app, on the first page
   // with the keyboard open or not.
   void openTasks() {
-    tap(kCell(1), kRow(2));
+    tap(kAppX(AppId::Tasks), kAppY(AppId::Tasks));
     after();
   }
 };

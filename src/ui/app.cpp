@@ -133,7 +133,7 @@ const std::vector<std::string> kLauncherSeeds = {"Main", "System", "Utilities"};
 const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
     {"calc", "Utilities"}, {"clock", "Utilities"}, {"fonts", "Utilities"}, {"memos", "Main"},
     {"prefs", "System"},   {"reader", "Main"},     {"datebook", "Main"},     {"sync", "Main"},       {"tasks", "Main"},
-    {"timer", "Utilities"}, {"drive", "System"},
+    {"timer", "Utilities"}, {"drive", "System"},    {"files", "System"},
 };
 
 // The apps with preferences of their own (app_prefs.h), then the apps'
@@ -301,6 +301,11 @@ constexpr const char* kReaderBook[] = {"Library", "Contents"};
 constexpr const char* kReaderOptions[] = {"Preferences…", "About"};
 constexpr chrome::Menu kReaderMenus[] = {{"Book", kReaderBook, 2}, {"Options", kReaderOptions, 2}};
 constexpr chrome::Menu kReaderLibraryMenus[] = {{"Options", kReaderOptions, 2}};
+// Files (docs/files.md).
+constexpr const char* kFilesShow[] = {"Show Hidden Files"};
+constexpr const char* kFilesHide[] = {"Hide Hidden Files"};
+constexpr chrome::Menu kFilesShowMenus[] = {{"Options", kFilesShow, 1}};
+constexpr chrome::Menu kFilesHideMenus[] = {{"Options", kFilesHide, 1}};
 // Datebook (design page "Datebook", row 3c): Delete Event… acts on the
 // event last tapped, so it is offered once there is one; the note's
 // Record menu deletes the note. Options goes to today or to a date.
@@ -342,7 +347,7 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
                                          "app_category",  "wifi_text",      "confirm_forget_mac", "event_details",
-                                         "event_time",    "confirm_mac_restore"};
+                                         "event_time",    "confirm_mac_restore", "file_details"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -805,6 +810,7 @@ LineLayout App::layout() const {
     case Screen::RecordNote:
       return fonts::lineLayout(settings_.fontFamily);
     case Screen::Launcher:
+    case Screen::Files:
       return fonts::lineLayout(settings_.fontFamily);
     case Screen::Reader:
       return fonts::lineLayout(readerFont());
@@ -857,6 +863,7 @@ chrome::TitleRow App::titleRow() const {
     case Screen::RecordNote:
       return chrome::titleRow(layout(), nullptr);
     case Screen::Launcher:
+    case Screen::Files:
       return chrome::titleRow(layout(), nullptr);
     case Screen::Reader:
       return chrome::titleRow(layout(), fonts::family(readerFont()).bold);
@@ -1349,6 +1356,14 @@ void App::describe(char* out, size_t len) const {
       std::snprintf(screen, sizeof(screen), "drive:%s",
                     driveStarting_ ? "starting" : driveHasResult_ ? "result" : "idle");
       break;
+    case Screen::Files:
+      // How deep, not which: the owner's names are not for the log.
+      if (filesFolder_) {
+        std::snprintf(screen, sizeof(screen), "files:depth%d", folderDepth(filesPath_));
+      } else {
+        std::snprintf(screen, sizeof(screen), "files:card");
+      }
+      break;
     case Screen::Reader: {
       static const char* const kViews[] = {"library", "page", "contents"};
       std::snprintf(screen, sizeof(screen), "reader:%s", kViews[static_cast<int>(readerView_)]);
@@ -1421,6 +1436,8 @@ int App::pageCount() const {
       return fontsPages();
     case Screen::Reader:
       return readerPageCount();
+    case Screen::Files:
+      return filesPageCount();
     default:
       return 1;
   }
@@ -1454,6 +1471,8 @@ int App::currentPage() const {
       return fontsView_ == FontsView::Glyph ? 0 : std::min(fontsPage_, fontsPages() - 1);
     case Screen::Reader:
       return readerCurrentPage();
+    case Screen::Files:
+      return std::min(filesPage_, filesPageCount() - 1);
     default:
       return 0;
   }
@@ -1626,6 +1645,8 @@ Rect App::overlayButtonIn(int i) const {
       return i == 0 ? calcTapeOk() : Rect{};
     case Overlay::TimerDone:
       return i == 0 ? timerDoneOk() : Rect{};
+    case Overlay::FileDetails:
+      return i == 0 ? fileDetailsBox().done : Rect{};
     default:
       return {};
   }
@@ -1726,7 +1747,10 @@ int App::textWidth() const { return area().w - kTextInset; }
 
 Rect App::newButton() const { return lowerLeftRow(0, kLowerLeftW, kNewDetails); }
 
+int App::scrollTop() const { return screen_ == Screen::Files ? filesLayout().scrollTop() : titleRow().h; }
+
 int App::scrollBottom() const {
+  if (screen_ == Screen::Files) return filesLayout().bottom();
   if (!kbBelow()) return area().h;
   // The list's New button sits where a memo's Done is: its scroll bar ends
   // where the memo's does.
@@ -1909,6 +1933,8 @@ const char* App::screenTitle() const {
       return "Sync";
     case Screen::Drive:
       return "Drive";
+    case Screen::Files:
+      return "Files";
     case Screen::Reader:
       return readerTitle();
     case Screen::Datebook: {
@@ -1978,6 +2004,9 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::EventNote:
       count = 2;
       return kEventNoteMenus;
+    case Screen::Files:
+      count = 1;
+      return filesHidden_ ? kFilesHideMenus : kFilesShowMenus;
     case Screen::Reader:
       // The library has no book to go about in.
       count = readerView_ == ReaderView::Library ? 1 : 2;
@@ -2004,6 +2033,7 @@ Refresh App::goHome() {
   leaveMemo();
   if (leavingApp) saveAppState("home");
   if (leavingApp && screen_ == Screen::Reader) leaveReader();
+  if (leavingApp && screen_ == Screen::Files) fileList_ = FileList();
   leaveSnapshots();
   dropImportQuestion();
   if (catKbOpened_) {
@@ -2065,6 +2095,7 @@ Refresh App::page(int delta) {
   if (screen_ == Screen::Prefs) prefsPage_ = next;
   if (screen_ == Screen::Snapshots) snapshotsPage_ = next;
   if (screen_ == Screen::Fonts) fontsPage_ = next;
+  if (screen_ == Screen::Files) filesPage_ = next;
   if (screen_ == Screen::Reader && readerView_ == ReaderView::Library) readerListPage_ = next;
   if (screen_ == Screen::Reader && readerView_ == ReaderView::Contents) readerContentsPage_ = next;
   log("ui: page to=%d/%d", next + 1, pageCount());
@@ -2155,6 +2186,8 @@ Refresh App::openApp(AppId id) {
       return openDrive();
     case AppId::Reader:
       return openReader("launcher");
+    case AppId::Files:
+      return openFiles("launcher");
     case AppId::Datebook:
       return openDatebook("launcher");
     case AppId::Prefs:
@@ -2432,6 +2465,8 @@ Refresh App::menuItem(int menu, int item) {
     readerShowView(ReaderView::Library, "menu");
   } else if (std::strcmp(name, "Contents") == 0) {
     readerShowView(ReaderView::Contents, "menu");
+  } else if (std::strcmp(name, "Show Hidden Files") == 0 || std::strcmp(name, "Hide Hidden Files") == 0) {
+    filesShowHidden(name[0] == 'S');
   } else if (std::strcmp(name, "Category…") == 0) {
     openAppCategory();
   } else if (std::strcmp(name, "About") == 0) {
@@ -2982,7 +3017,7 @@ Refresh App::tapScreen(int x, int y) {
     return k ? keyOnScreen(*k) : Refresh::None;
   }
   if (pageCount() > 1 && !(screen_ == Screen::Reader && readerView_ == ReaderView::Page)) {
-    if (chrome::scrollUpArrow(area().w, row.h).contains(x, y)) return page(-1);
+    if (chrome::scrollUpArrow(area().w, scrollTop()).contains(x, y)) return page(-1);
     if (chrome::scrollDownArrow(scrollBottom(), area().w).contains(x, y)) return page(+1);
   }
   switch (screen_) {
@@ -3037,6 +3072,8 @@ Refresh App::tapScreen(int x, int y) {
       return tapDrive(x, y);
     case Screen::Reader:
       return tapReader(x, y);
+    case Screen::Files:
+      return tapFiles(x, y);
   }
   return Refresh::None;
 }
@@ -3138,7 +3175,7 @@ Refresh App::homeStep() {
 }
 
 // The screens that take focus in v1, and their page's items: the
-// launcher's cells; the Memos list's rows, a card app's list's, and
+// launcher's cells; the Memos list's rows, a card app's list's, Files', and
 // the Tasks list's tasks, across the list to the scroll bar.
 App::FocusPage App::focusPage() const {
   FocusPage f;
@@ -3158,6 +3195,15 @@ App::FocusPage App::focusPage() const {
       // its margins above the icon and below the label are even (13 px).
       f.items.push_back({cx + 4 + (cellW - kCellW) / 2, cy + 4, 106, cellH - 4});
       f.keys.push_back(first + i);
+    }
+  } else if (screen_ == Screen::Files && filesFolder_) {
+    const int rows = filesRowsPerPage(), rowH = l.rowH(), top = filesLayout().listTop;
+    first = currentPage() * rows;
+    f.prev = first > 0;
+    f.next = first + rows < filesRowCount();
+    for (int r = 0; r < rows && first + r < filesRowCount(); ++r) {
+      f.items.push_back({kListFocusLeft, top + r * rowH, area().w - kListFocusRight - kListFocusLeft, rowH});
+      f.keys.push_back(first + r);
     }
   } else if (screen_ == Screen::Memos || screen_ == Screen::Records) {
     const bool memos = screen_ == Screen::Memos;
@@ -3387,6 +3433,8 @@ Refresh App::tapOverlay(int x, int y) {
       return tapEventTime(x, y);
     case Overlay::CalcTape:
       return tapCalcTape(x, y);
+    case Overlay::FileDetails:
+      return tapFileDetails(x, y);
     case Overlay::TimerDone:
       if (timerDoneOk().contains(x, y)) return dismissTimer("ok");
       return Refresh::None;
@@ -3724,6 +3772,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Reader:
       drawReader(s);
       break;
+    case Screen::Files:
+      drawFiles(s);
+      break;
   }
   drawFocus(s);
   const chrome::TitleRow row = titleRow();
@@ -3744,7 +3795,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   }
   // A book's page shows its number at its foot, not a scroll bar.
   if (pageCount() > 1 && !inEditor() && !(screen_ == Screen::Reader && readerView_ == ReaderView::Page))
-    chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w, row.h);
+    chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w, scrollTop());
   if (aboveKeyboard) {
     s.setClip(intersect(whole, ar));
     drawKeyboard(s);
@@ -3792,7 +3843,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     if (!n.empty()) chrome::titleValue(s, n.c_str(), sz, row);
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
-             screen_ != Screen::Drive && screen_ != Screen::Datebook && screen_ != Screen::Script &&
+             screen_ != Screen::Drive && screen_ != Screen::Files && screen_ != Screen::Datebook &&
+             screen_ != Screen::Script &&
              (!onRecords() || titlePickerTaps())) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
@@ -4178,6 +4230,9 @@ void App::drawOverlay(Surface& s) const {
       return;
     case Overlay::CalcTape:
       drawCalcTape(s);
+      return;
+    case Overlay::FileDetails:
+      drawFileDetails(s);
       return;
     case Overlay::TimerDone:
       drawTimerDone(s);
@@ -4806,7 +4861,9 @@ void App::setKeyboardOpen(bool open) {
   const int firstIndexLine = prefsIndex_ ? prefsIndexFirstLine() : 0;
   const int firstTaskRow = tasksFirstRow();
   const int firstRecord = screen_ == Screen::Records ? records()->page * recordRowsPerPage() : 0;
+  const int firstFile = screen_ == Screen::Files ? filesPage_ * filesRowsPerPage() : 0;
   kbOpen_ = open;
+  if (screen_ == Screen::Files) filesPage_ = firstFile / filesRowsPerPage();
   if (screen_ == Screen::Records) records()->page = firstRecord / recordRowsPerPage();
   if (records() && !open) records()->field = -1;
   showTasksRow(firstTaskRow);
@@ -4839,13 +4896,15 @@ void App::showFromOffset(int offset) {
 App::Places App::places() const {
   return {launcherPage_ * launcherPerPage(), memosPage_ * listRowsPerPage(), snapshotsPage_ * snapshotRowsPerPage(),
           inEditor() ? firstShownOffset() : 0, prefsIndex_ ? prefsIndexFirstLine() : 0, tasksFirstRow(),
-          screen_ == Screen::Records ? records()->page * recordRowsPerPage() : 0};
+          screen_ == Screen::Records ? records()->page * recordRowsPerPage() : 0,
+          screen_ == Screen::Files ? filesPage_ * filesRowsPerPage() : 0};
 }
 
 void App::keepPlaces(const Places& p) {
   launcherPage_ = p.firstApp / launcherPerPage();
   memosPage_ = p.firstMemo / listRowsPerPage();
   snapshotsPage_ = p.firstSnapshot / snapshotRowsPerPage();
+  if (screen_ == Screen::Files) filesPage_ = p.firstFile / filesRowsPerPage();
   prefsPage_ = 0;
   if (prefsIndex_) showPrefsIndexLine(p.firstIndexLine);
   if (inEditor()) showFromOffset(p.firstText);
@@ -5458,6 +5517,7 @@ Refresh App::wake(uint32_t nowMs, int64_t clockMs) {
   openWaiting();
   if (card_ && !records() && overlay_ == Overlay::None) updateScript();
   if (screen_ == Screen::Records && overlay_ == Overlay::None) updateFoot();
+  filesStale_ = true;  // the card may have been changed, or be another
   return fullRefresh();
 }
 
@@ -5567,6 +5627,9 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       // The book and place kept as it went to sleep (as-reader), once the
       // card is ready.
       openReader("restore");
+      break;
+    case Screen::Files:
+      openFiles("restore");
       break;
     case Screen::Datebook:
     case Screen::EventNote:

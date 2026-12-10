@@ -1,5 +1,7 @@
 #include "card.h"
 
+#include "card_folders.h"
+
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
@@ -67,6 +69,18 @@ bool insideCardFolder(const char* path) {
   if (std::strncmp(path, kCardFolder, n) != 0) return false;
   if (path[n] != '\0' && path[n] != '/') return false;
   return std::strstr(path, "..") == nullptr;
+}
+
+bool cardFolderPath(const char* path) {
+  if (!path || path[0] != '/' || std::strlen(path) > kMaxFolderPath) return false;
+  if (std::strpbrk(path, ":\\")) return false;
+  if (path[1] == '\0') return true;
+  for (const char* p = path + 1;;) {
+    const size_t n = std::strcspn(p, "/");
+    if (n == 0 || (n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.')) return false;
+    p += n;
+    if (*p++ == '\0') return true;
+  }
 }
 
 const char* fsTypeName(FsType t) {

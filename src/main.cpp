@@ -565,17 +565,19 @@ DeviceStorage deviceStorage;
 // read under the card's lock while the card is mounted and not ejected.
 // Another device's card is fine to read books from.
 book::CardBooks cardBooks(card.driver(), cardCopy.lock(), [] { return cardCopy.mounted() && !cardCopy.ejected(); });
+// The card, for what follows it as it comes and goes: card apps and Files.
+ui::CardAt cardAt() {
+  return cardCopy.ejected()    ? ui::CardAt::Out
+         : cardCopy.checking() ? ui::CardAt::Checking
+         : cardCopy.mounted()  ? ui::CardAt::In
+                               : ui::CardAt::Out;
+}
 // The apps on the card (ui/card_apps.h), in /pxos/apps/. Any device's card
 // will do, as for books.
 class DeviceCardApps : public ui::CardAppSource {
  public:
   DeviceCardApps() : CardAppSource(card.driver(), cardCopy.lock()) {}
-  ui::CardAt at() const override {
-    return cardCopy.ejected()    ? ui::CardAt::Out
-           : cardCopy.checking() ? ui::CardAt::Checking
-           : cardCopy.mounted()  ? ui::CardAt::In
-                                 : ui::CardAt::Out;
-  }
+  ui::CardAt at() const override { return cardAt(); }
 
  protected:
   bool mounted() override { return cardCopy.mountedOrCheck(); }
@@ -583,6 +585,17 @@ class DeviceCardApps : public ui::CardAppSource {
 };
 DeviceCardApps cardApps;
 dev::AppFiles devAppFiles(cardApps);
+// The card's folders, for Files (ui/files.h), which has no other way to it.
+class DeviceFiles : public ui::CardFiles {
+ public:
+  DeviceFiles() : CardFiles(storage::sdmmcCardFolders(), cardCopy.lock()) {}
+  ui::CardAt at() const override { return cardAt(); }
+  void look() override { cardCopy.recheck(); }
+
+ protected:
+  bool mounted() override { return card.status().mounted; }
+};
+DeviceFiles deviceFiles;
 
 ui::Settings loadSettings(bool& loaded) {
   ui::Settings s = ui::Settings::defaults();
@@ -2923,6 +2936,7 @@ void setup() {
   wifiService.load();
   app->setWifi(&wifiService);
   app->setBooks(&cardBooks);
+  app->setFiles(&deviceFiles);
   {
     const std::string known = nvsText(kNvsCardApps, kCardAppsMax);
     app->setCardApps(&cardApps, known, known.empty() ? std::vector<uint8_t>() : loadCardIcons());

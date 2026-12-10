@@ -1,0 +1,78 @@
+# Files (docs/files.md), on a --card-dir with folders and files of made-up
+# names, which sim_test.sh then looks for everywhere but on the screen.
+# Developer mode first, since its lines must not have them either. Then the
+# root, a folder, a file's Details, hidden files, a folder in the folder, a
+# sleep there, the card taken out and put back, and a deep sleep.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:399,247
+0:WAIT:^ui: shown screen=prefs:index .*n=3 
+200:TAP:305,118
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+700:TAP:400,608
+0:WAIT:^ui: developer_mode on why=preferences$
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+700:HOME
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none
+# The root: two folders and a file, and one hidden.
+200:TAP:57,247
+0:WAIT:^ui: open app=Files$
+0:WAIT:^ui: files list entries=3 folders=2 hidden=1 depth=0 more=0 ms=[0-9]+ ok=1 why=launcher$
+0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none refresh=fast
+0:SHOT:files-root.png
+# Its second row, the folder.
+700:TAP:200,214
+0:WAIT:^ui: files list entries=2 folders=1 hidden=0 depth=1 more=0 ms=[0-9]+ ok=1 why=open$
+0:WAIT:^ui: shown screen=files:depth1 page=1/1 overlay=none refresh=fast
+0:SERIAL:dev status
+0:WAIT:^ui: dev status mode=on screen=files:depth1 page=1/1 overlay=none
+0:SERIAL:dev screen
+0:WAIT:^ui: dev screen screen=files:depth1 page=1/1 overlay=none
+# The file in it, its third row, tapped as a script taps, and Done.
+0:SERIAL:dev tap 200 276
+0:WAIT:^ui: dev tap x=200 y=276 portrait=200,276 ms=80$
+0:WAIT:^ui: dialog open name=file_details$
+0:WAIT:^ui: shown screen=files:depth1 page=1/1 overlay=file_details refresh=fast
+0:SHOT:files-details.png
+700:TAP:89,660
+0:WAIT:^ui: close overlay=file_details why=done$
+0:WAIT:^ui: shown screen=files:depth1 page=1/1 overlay=none
+# Options > Show Hidden Files, and up.
+700:TAP:48,760
+0:WAIT:^ui: menu open title=Options$
+700:TAP:150,92
+0:WAIT:^ui: menu item="Show Hidden Files"$
+0:WAIT:^ui: files list entries=2 folders=1 hidden=0 depth=1 .* why=hidden$
+0:WAIT:^ui: shown screen=files:depth1 page=1/1 overlay=none
+700:TAP:200,152
+0:WAIT:^ui: files list entries=4 folders=2 hidden=0 depth=0 .* ok=1 why=up$
+0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none
+# The folder in the folder, and a light sleep there: as it was.
+700:TAP:200,214
+0:WAIT:^ui: shown screen=files:depth1 page=1/1 overlay=none
+700:TAP:200,214
+0:WAIT:^ui: files list entries=1 folders=0 hidden=0 depth=2 .* ok=1 why=open$
+0:WAIT:^ui: shown screen=files:depth2 page=1/1 overlay=none
+700:POWER
+0:WAIT:^ui: sleep cause=button 
+30000:POWER
+0:WAIT:^ui: files list entries=1 folders=0 hidden=0 depth=2 .* ok=1 why=card$
+0:WAIT:^ui: wake stage=light cause=button 
+# The card out, which the next tap on a folder finds.
+0:CARD:out
+700:TAP:200,152
+0:WAIT:^ui: files list ok=0 again=1 
+0:WAIT:^ui: sd present=0 
+0:WAIT:^ui: files card=no_card$
+0:WAIT:^ui: shown screen=files:card page=1/1 overlay=none
+0:SHOT:files-no-card.png
+# Back in: found, with nothing asked of anyone.
+0:CARD:in
+0:WAIT:^ui: sd present=1 mount=ok 
+0:WAIT:^ui: files list entries=4 folders=2 hidden=0 depth=0 .* ok=1 why=card$
+0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none
+# An hour asleep in a folder.
+700:TAP:200,214
+0:WAIT:^ui: shown screen=files:depth1 page=1/1 overlay=none
+700:POWER
+0:WAIT:^ui: sleep stage=deep after_ms=3600000 wake=timer 
+0:QUIT

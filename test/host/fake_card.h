@@ -40,6 +40,11 @@
 //   - pullOut() and putBack(): the card taken out (every call fails, as
 //     with no card) and put back (it answers again; the next check mounts
 //     it): the script's CARD:out and CARD:in.
+//   - owner: the owner's own files and folders outside kCardFolder, to be
+//     listed (readFolder) and nothing else: no other call finds them.
+//   - failReadAt, pullReadAt: that many entries into a folder (from 1) the
+//     reading of it fails, or the card is taken out. msPerEntry: each takes
+//     this long to read.
 //   - failWriteAt: the write, rename or delete with that number (from 1)
 //     fails; a failing write leaves the first half of its bytes.
 //     pullAtWrite: the card is taken out just before that one.
@@ -56,6 +61,7 @@
 #include <vector>
 
 #include "../../src/storage/card.h"
+#include "../../src/storage/card_folders.h"
 
 namespace fake_card {
 
@@ -74,7 +80,7 @@ inline bool parseMode(const std::string& s, Mode& out) {
   return false;
 }
 
-class FakeCard : public storage::CardDriver {
+class FakeCard : public storage::CardDriver, public storage::CardFolders {
  public:
   static constexpr uint32_t kCardSectors = 62333952;  // 29.7 GiB, sold as "32 GB"
   static constexpr uint32_t kPartStart = 8192;
@@ -192,6 +198,43 @@ class FakeCard : public storage::CardDriver {
         names.push_back(d.substr(prefix.size()));
     return true;
   }
+  // Every folder on it: the project's, and the owner's. Z to A, so that
+  // nothing shows in order that was not put in order.
+  storage::FolderRead readFolder(const char* path, storage::FolderEntries& to) override {
+    using storage::FolderRead;
+    ++folderReads;
+    clock += 5;
+    if (!mounted || mode == Mode::None) return FolderRead::Failed;
+    if (!storage::cardFolderPath(path)) return FolderRead::Missing;
+    const std::string at = path, prefix = at == "/" ? at : at + "/";
+    std::map<std::string, Owned> here;
+    bool there = at == "/";
+    const auto look = [&](const std::string& p, const Owned& o) {
+      there = there || (p == at && o.folder);
+      if (p.size() <= prefix.size() || p.compare(0, prefix.size(), prefix) != 0) return;
+      const size_t slash = p.find('/', prefix.size());
+      if (slash == std::string::npos) {
+        here[p.substr(prefix.size())] = o;
+      } else {
+        here.emplace(p.substr(prefix.size(), slash - prefix.size()), Owned{true});  // a folder in between
+      }
+      there = true;
+    };
+    for (const std::string& d : folders) look(d, {true});
+    for (const auto& [p, bytes] : files) look(p, {false, static_cast<uint32_t>(bytes.size())});
+    for (const auto& [p, o] : owner) look(p, o);
+    if (!there) return FolderRead::Missing;
+    int n = 0;
+    for (auto e = here.rbegin(); e != here.rend(); ++e) {
+      clock += msPerEntry;
+      if (++n == pullReadAt) pullOut();
+      if (n == failReadAt || mode == Mode::None) return FolderRead::Failed;
+      const Owned& o = e->second;
+      if (!to.take({e->first.c_str(), o.folder, o.hidden, o.bytes, o.date, o.time})) break;
+    }
+    return FolderRead::Read;
+  }
+
   bool readWhole(const char* path, std::vector<uint8_t>& out, size_t max) override {
     out.clear();
     if (!storage::insideCardFolder(path) || !mounted || mode == Mode::None) return false;
@@ -333,6 +376,16 @@ class FakeCard : public storage::CardDriver {
   int readAtCalls = 0;   // readAt()s that read
   std::set<std::string> folders;
   std::map<std::string, std::vector<uint8_t>> files;
+  struct Owned {
+    bool folder = false;
+    uint32_t bytes = 0;
+    uint16_t date = 0, time = 0;  // FAT's
+    bool hidden = false;
+  };
+  std::map<std::string, Owned> owner;
+  int folderReads = 0;
+  int failReadAt = 0, pullReadAt = 0;  // 0: none
+  uint32_t msPerEntry = 0;
   std::string hostDir;
   int writeOps = 0;      // writes, renames and deletes asked for
   int failWriteAt = 0;   // 0: none

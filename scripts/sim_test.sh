@@ -213,6 +213,37 @@ for mode in mono gray4; do
     same "$mode/$shot.png" "ui-$mode-$shot.png"
   done
 done
+# Files (docs/files.md), on a card of made-up names: looked round, slept in,
+# taken out and put back; then the wake from a deep sleep in it, with the
+# hidden files hidden again.
+rm -rf "$OUT/files"
+mkdir -p "$OUT/files/sd/Quixotic/Zephyrine"
+printf 'Wobbegong.\n' > "$OUT/files/sd/Quixotic/Balderdash.txt"
+printf 'Wobbegong.\n' > "$OUT/files/sd/Quixotic/Zephyrine/Flummery.epub"
+printf 'Wobbegong.\n' > "$OUT/files/sd/Kerfuffle.jpg"
+printf 'Wobbegong.\n' > "$OUT/files/sd/.Xanthic"
+cp -R "$OUT/files/sd" "$OUT/files/was"
+FILES="--card-dir $OUT/files/sd --flash-dir $OUT/files/flash --keep-nvs"
+# shellcheck disable=SC2086
+runin files x4sim ui-files $FILES --wait-timeout-ms 4000000 --max-ms 4000000
+# shellcheck disable=SC2086
+runin files x4sim ui-files-wake $FILES --slept-ms 7200000
+same files/files-no-card.png ui-mono-files-no_card.png
+# The card is as it was, but for the project's own folder. No name on it was
+# logged, or kept in flash or NVS, or in what PxOS wrote on the card.
+if diff -r -x pxos "$OUT/files/was" "$OUT/files/sd" >/dev/null; then
+  echo "pass  files: the card unchanged"
+else
+  echo "FAIL  files: the card changed"
+  failures=$((failures + 1))
+fi
+if grep -raliE 'quixotic|zephyrine|balderdash|wobbegong|flummery|kerfuffle|xanthic' \
+   "$OUT"/files/*.log "$OUT"/files/*.err "$OUT"/files/flash* "$OUT/files/sd/pxos"; then
+  echo "FAIL  files: a name on the card is in the files above"
+  failures=$((failures + 1))
+else
+  echo "pass  files: no name off the screen"
+fi
 # Preferences > Storage, once per model microSD card (x4sim --sd-card).
 for card in fat32 none exfat read-fail write-fail; do
   runin storage-$card x4sim ui-storage --sd-card $card

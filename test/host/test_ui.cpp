@@ -1197,6 +1197,17 @@ Refresh Rig::panel(const char* name) {
 // Centers of things on screen, from the design.
 constexpr int kCell(int col) { return col * 114 + 57; }
 constexpr int kRow(int row) { return 56 + row * 131 + 60; }
+// The middle of an app's cell on the launcher with every app showing,
+// upright, and turned as the screen is held.
+constexpr int appPlace(AppId id) {
+  int i = 0;
+  while (kApps[i] != id) ++i;
+  return i;
+}
+constexpr int kAppX(AppId id) { return kCell(appPlace(id) % 4); }
+constexpr int kAppY(AppId id) { return kRow(appPlace(id) / 4); }
+constexpr int kTurnedAppX(AppId id) { return appPlace(id) % 6 * 115 + 57; }
+constexpr int kTurnedAppY(AppId id) { return kRow(appPlace(id) / 6); }
 // The device bar's five slots by default: Menu, Keyboard, Time, Up, Down.
 constexpr int kBarY = 760;
 // The scroll bar's down arrow, above the device bar.
@@ -1320,18 +1331,18 @@ constexpr int kBarMenu = 48, kBarKeyboard = 144, kBarTime = 240, kBarUp = 336, k
 
 void test_launcher_paging_and_open() {
   Rig r;
-  // The seven apps, A to Z, on one page: no scroll bar, and Up and Down do
+  // The apps, A to Z, on one page: no scroll bar, and Up and Down do
   // nothing.
   CHECK(r.at("screen=launcher page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "launcher-page1");
   CHECK(r.tap(kBarUp, kBarY) == Refresh::None);
   CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
   // An empty cell opens nothing.
-  CHECK(r.tap(kCell(3), kRow(2)) == Refresh::None);
   CHECK(r.tap(kCell(0), kRow(3)) == Refresh::None);
+  CHECK(r.tap(kCell(3), kRow(3)) == Refresh::None);
 
   // Tapping Memos: one fast refresh with the cell inverted, then the app.
-  CHECK(r.tap(kCell(1), kRow(1)) == Refresh::Fast);
+  CHECK(r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos)) == Refresh::Fast);
   CHECK(r.at("screen=launcher"));
   CHECK(logged("ui: press app=Memos"));
   renderBoth(r.app, r.t, "launcher-pressed-memos");
@@ -1345,10 +1356,10 @@ void test_launcher_paging_and_open() {
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.at("screen=launcher page=1/1 overlay=none"));
 
-  // Every app opens, and only the eleven are there.
-  CHECK(kAppCount == 11 && organizerLauncherApps().size() == 11);
-  const char* const kScreens[11] = {"screen=calc",       "screen=clock",          "screen=datebook:day:2026-11-29",
-                                   "screen=drive:idle",  "screen=fonts:characters",
+  // Every app opens, and only the twelve are there.
+  CHECK(kAppCount == 12 && organizerLauncherApps().size() == 12);
+  const char* const kScreens[kAppCount] = {"screen=calc",       "screen=clock",          "screen=datebook:day:2026-11-29",
+                                   "screen=drive:idle",  "screen=files:card",   "screen=fonts:characters",
                                    "screen=memos",       "screen=prefs:index",    "screen=reader:library",
                                    "screen=sync:idle",   "screen=tasks",          "screen=timer"};
   for (int i = 0; i < kAppCount; ++i) {
@@ -1365,7 +1376,8 @@ void test_launcher_paging_and_open() {
         static_cast<int>(AppId::Memos) == 10 && static_cast<int>(AppId::Prefs) == 12 &&
         static_cast<int>(AppId::Tasks) == 18 && static_cast<int>(AppId::Timer) == 19 &&
         static_cast<int>(AppId::Fonts) == 23 && static_cast<int>(AppId::Reader) == 24 &&
-        static_cast<int>(AppId::Datebook) == 25 && static_cast<int>(AppId::Drive) == 26);
+        static_cast<int>(AppId::Datebook) == 25 && static_cast<int>(AppId::Drive) == 26 &&
+        static_cast<int>(AppId::Files) == 27);
   CHECK(std::strcmp(appKey(AppId::Prefs), "prefs") == 0 && std::strcmp(appTitle(AppId::Prefs), "Preferences") == 0);
 
   // The firmware's build id sits after the battery. A long one is cut
@@ -1390,7 +1402,7 @@ void test_launcher_paging_and_open() {
 
 void test_memos_list_and_menu() {
   Rig r;
-  r.tap(kCell(1), kRow(1));
+  r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   r.after();
   // Nine placeholder memos, one page: Up and Down do nothing.
   CHECK(r.at("screen=memos page=1/1 overlay=none"));
@@ -1442,7 +1454,7 @@ void test_memos_list_and_menu() {
   // From Memos, Options > Preferences… opens Memos' own dialog over the
   // list, not the Preferences app (test_memos_preferences).
   Rig m;
-  m.tap(kCell(1), kRow(1));
+  m.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   m.after();
   m.tap(kBarMenu, kBarY);
   m.tap(200, 26);  // Options
@@ -1453,7 +1465,7 @@ void test_memos_list_and_menu() {
 
 void test_prefs_general() {
   Rig r;
-  r.tap(kCell(2), kRow(1));  // Prefs
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));  // Prefs
   r.after();
   CHECK(r.at("screen=prefs:index"));
   CHECK(r.panel("General") == Refresh::Fast);
@@ -1556,7 +1568,7 @@ constexpr int kActions = kButtonActionCount;
 void test_prefs_buttons() {
   using A = ButtonAction;
   Rig r;
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   // The index opens the panel: the bar's layout and count as push
   // buttons, then the Bar, Side buttons and Bottom button groups, and the
@@ -1597,7 +1609,7 @@ void test_prefs_buttons() {
 
   // Default restores the shipped buttons. Preferences opens where it was
   // left, on Buttons.
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   CHECK(r.at("screen=prefs:buttons"));
   // Default, beside Done.
@@ -1614,7 +1626,7 @@ void test_prefs_buttons() {
 void test_device_bar_up_centered() {
   using A = ButtonAction;
   Rig r;
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   r.panel("Buttons");
   CHECK(r.at("screen=prefs:buttons"));
@@ -1656,7 +1668,7 @@ void test_device_bar_up_centered() {
   CHECK(logged("ui: bar slot=5 action=\"Home\""));
   // In the long memo (Packing for the trip, 3 pages), the bottom button pages
   // down and slot 3 pages up.
-  r.tap(kCell(1), kRow(1));
+  r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   r.after();
   CHECK(r.tap(200, listRowY(2)) == Refresh::Fast);
   CHECK(r.at(longAt(1).c_str()));
@@ -1676,7 +1688,7 @@ void test_device_bar_nothing() {
   setControlAction(s.buttons, kDefaultBarSlots, Control::BarSlot2, A::Nothing);
   setControlAction(s.buttons, kDefaultBarSlots, Control::BarSlot3, A::Nothing);
   Rig r(s);
-  r.tap(kCell(1), kRow(1));
+  r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   r.after();
   renderBoth(r.app, r.t, "memos-bar-nothing");
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::None);
@@ -1729,7 +1741,7 @@ void test_bar_clock_keeps_still() {
 void test_refresh_policy() {
   CHECK(kFullRefreshEveryNthClose == 5);
   Rig r;
-  r.tap(kCell(1), kRow(1));
+  r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   r.after();
   for (int round = 0; round < 2; ++round)
     for (int i = 1; i <= kFullRefreshEveryNthClose; ++i) {
@@ -1747,7 +1759,7 @@ void test_refresh_policy() {
   r.tap(kBarMenu, kBarY);
   CHECK(r.tap(240, 650) == Refresh::Full);  // tap outside, the 5th close
   // Every kind of close counts: an alert's Done, a popup's choice.
-  r.tap(kCell(1), kRow(1));
+  r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   r.after();
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
   CHECK(r.tap(110, 660) == Refresh::Fast);  // close 1: opening an app from the launcher leaves no app
@@ -1857,7 +1869,7 @@ Refresh Rig::pump(TestStorage& st) {
 
 // Opens Preferences > Storage from the launcher.
 void openStoragePanel(Rig& r) {
-  r.tap(kCell(2), kRow(1));  // Prefs
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));  // Prefs
   r.after();
   r.panel("Storage");
 }
@@ -1880,7 +1892,7 @@ void test_prefs_storage() {
     TestStorage st(c.mode, &store);
     Rig r(&store, &st);
     st.boot();
-    r.tap(kCell(2), kRow(1));  // Prefs
+    r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));  // Prefs
     r.after();
     CHECK(r.panel("Storage") == Refresh::Fast);
     CHECK(logged("ui: prefs panel=storage from=index"));
@@ -1901,7 +1913,7 @@ void test_prefs_storage() {
   }
   // Without a Storage the panel shows no card and the button does nothing.
   Rig r;
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   r.panel("Storage");
   CHECK(r.at("screen=prefs:storage"));
@@ -1974,7 +1986,7 @@ void test_storage_unreadable() {
   app.describe(b, sizeof(b));
   CHECK(std::string(b).rfind("screen=launcher page=1/1 overlay=none", 0) == 0);
   // The panel.
-  app.tap(kCell(2), kRow(1), 3000);
+  app.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs), 3000);
   app.afterRefresh(3000);
   app.tap(indexName("Storage").x, indexName("Storage").y, 5000);
   app.describe(b, sizeof(b));
@@ -2167,7 +2179,7 @@ void test_storage_restore() {
 
 void test_prefs_text() {
   Rig r;
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   // The title picker lists three panels; Text is the third.
   CHECK(r.panel("Text") == Refresh::Fast);
@@ -2688,7 +2700,7 @@ void test_keys_and_remapped_controls() {
   // (test_launcher_categories).
   // From a menu, the bottom button closes it and leaves the app, with a
   // full refresh.
-  r.tap(kCell(1), kRow(1));
+  r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   r.after();
   r.tap(kBarMenu, kBarY);
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
@@ -2708,7 +2720,7 @@ void test_keys_and_remapped_controls() {
   CHECK(setControlAction(s.buttons, kDefaultBarSlots, Control::BarSlot1, ButtonAction::Home) == SetResult::Changed);
   CHECK(setControlAction(s.buttons, kDefaultBarSlots, Control::BottomButton, ButtonAction::Menu) == SetResult::Changed);
   Rig m(s);
-  m.tap(kCell(1), kRow(1));
+  m.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   m.after();
   CHECK(m.key(Key::BottomButton) == Refresh::Fast);
   CHECK(m.at("screen=memos page=1/1 overlay=menu"));
@@ -3142,7 +3154,7 @@ struct MemoRig : Rig {
     return r;
   }
   void openMemos() {
-    tap(kCell(1), kRow(1));
+    tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
     after();
   }
 };
@@ -3299,7 +3311,7 @@ void test_memo_typing() {
 void test_prefs_keyboard() {
   TestStore store;
   MemoRig r(&store);
-  r.tap(kCell(2), kRow(1));  // Prefs
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));  // Prefs
   r.after();
   CHECK(r.panel("Keyboard") == Refresh::Fast);
   CHECK(logged("ui: prefs panel=keyboard from=index"));
@@ -3608,7 +3620,7 @@ void test_sleep() {
     // The Auto-sleep picker on a fresh Preferences, as the simulator
     // shows it before a choice.
     Rig r;
-    r.tap(kCell(2), kRow(1));
+    r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
     r.panel("General");
     CHECK(r.tap(prefsCtl(2).x, prefsCtl(2).y) == Refresh::Fast);
@@ -3625,7 +3637,7 @@ void test_sleep() {
     // logged; a tap on a word selects that one, and the one already
     // selected does nothing.
     Rig r;
-    r.tap(kCell(2), kRow(1));
+    r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
     r.panel("General");
     CHECK(r.at(generalAt(uprightWindow(), " overlay=none").c_str()));
@@ -3814,7 +3826,7 @@ void test_render_modes() {
   // Mono has no gray: the New button's face is white. Gray4 fills the face
   // with the slight-gray checkerboard. Neither draws a shadow.
   Rig r;
-  r.tap(kCell(1), kRow(1));
+  r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   r.after();
   Screen mono, gray;
   Surface ms = mono.surface(RenderMode::Mono);
@@ -3920,7 +3932,7 @@ void test_keyboard_anywhere() {
 
   // An app opens from its icon as before, the keyboard still open: Memos
   // is the first row's third cell.
-  CHECK(r.tap(kCell(1), kRow(1)) == Refresh::Fast);
+  CHECK(r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos)) == Refresh::Fast);
   CHECK(logged("ui: press app=Memos"));
   CHECK(r.after() == Refresh::Fast);
   CHECK(r.where() == "screen=memos page=1/2 overlay=none kb=letters");
@@ -3965,7 +3977,7 @@ void test_keyboard_anywhere() {
   // Leaving the memo leaves the keyboard open.
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.where() == "screen=launcher page=1/1 overlay=none kb=letters");
-  r.tap(kCell(1), kRow(1));
+  r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   r.after();
   // Memos reopens in the memo it was left in, to be typed in; Record > New
   // Memo starts another.
@@ -4066,7 +4078,7 @@ void test_keyboard_alphabetical() {
   // Choosing it in Preferences > Keyboard.
   TestStore store;
   MemoRig r(&store);
-  r.tap(kCell(2), kRow(1));  // Prefs
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));  // Prefs
   r.after();
   CHECK(r.panel("Keyboard") == Refresh::Fast);
   CHECK(r.tap(prefsCtl(0).x, prefsCtl(0).y) == Refresh::Fast);
@@ -4114,7 +4126,7 @@ void test_keyboard_alphabetical() {
   // Buttons. The sleep record keeps each panel's own number: Storage is
   // still 3.
   Rig m;
-  m.tap(kCell(2), kRow(1));
+  m.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   m.after();
   m.panel("General");
   CHECK(pickPanel(m, 6) != Refresh::None);
@@ -4132,7 +4144,7 @@ void test_keyboard_alphabetical() {
 void test_bar_slots_panel() {
   using A = ButtonAction;
   Rig r;
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   r.panel("Buttons");
   CHECK(r.at("screen=prefs:buttons"));
@@ -5462,7 +5474,7 @@ void test_keyboard_strip() {
   s.keyboardLayout = KeyboardLayout::Qwerty;
   MemoRig r(s);
   auto key = [&](int col, int row) { return tapSeen(r, 472 + col * 62 + 31, row * 48 + 24); };
-  tapSeen(r, 5 * 115 + 57, 56 + 60);  // Memos
+  tapSeen(r, kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos));  // Memos
   r.after();
   CHECK(tapSeen(r, 200, 94) == Refresh::Fast);  // the first memo
   CHECK(tapSeen(r, 760, 336) == Refresh::Fast);  // slot 2, the Keyboard
@@ -5516,7 +5528,7 @@ void test_keyboard_strip() {
   Settings lower = heldAs(Orientation::RightEdgeUp);
   lower.showLowercase = true;
   MemoRig lr(lower);
-  tapSeen(lr, 5 * 115 + 57, 56 + 60);
+  tapSeen(lr, kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos));
   lr.after();
   tapSeen(lr, 200, 94);
   tapSeen(lr, 760, 336);
@@ -5525,7 +5537,7 @@ void test_keyboard_strip() {
   // Right edge down: the strip beside the bar at the reader's left, its
   // rule on the text's side; the text after it.
   MemoRig d(heldAs(Orientation::RightEdgeDown));
-  tapSeen(d, 80 + 5 * 115 + 57, 56 + 60);
+  tapSeen(d, 80 + kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos));
   d.after();
   CHECK(tapSeen(d, 80 + 200, 94) == Refresh::Fast);
   CHECK(tapSeen(d, 40, 144) == Refresh::Fast);  // the Keyboard slot
@@ -5561,14 +5573,14 @@ void test_keyboard_strip() {
   CHECK(tapSeen(l, 114 + 57, 56 + 60) == Refresh::Fast);
   CHECK(logged("ui: press app=Puzzle"));
   Rig m(heldAs(Orientation::RightEdgeUp));
-  tapSeen(m, 5 * 115 + 57, 56 + 60);
+  tapSeen(m, kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos));
   m.after();
   CHECK(tapSeen(m, 760, 336) == Refresh::Fast);
   renderBoth(m.app, m.t, "strip-memos");
   CHECK(tapSeen(m, 472 + 31, 48 * 3 + 24) == Refresh::Fast);  // i: a new memo
   CHECK(logged("ui: memos typed new memo"));
   Rig p(heldAs(Orientation::RightEdgeUp));
-  tapSeen(p, 0 * 115 + 57, 56 + 131 + 60);  // Prefs
+  tapSeen(p, kTurnedAppX(AppId::Prefs), kTurnedAppY(AppId::Prefs));
   p.after();
   CHECK(tapSeen(p, 760, 336) == Refresh::Fast);
   // Preferences' index: three to a line in closer columns beside it.
@@ -5597,7 +5609,7 @@ Refresh tapSeenCtl(Rig& r, int i) {
 
 void test_turned_prefs() {
   Rig r;
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   r.panel("General");
   CHECK(r.at("screen=prefs:general"));
@@ -5703,7 +5715,7 @@ constexpr Point kDialogOk = {110, 660}, kSpinUpAt = {420, 400};
 
 // Preferences > General, from the launcher and the index.
 void openPrefs(Rig& r) {
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   r.panel("General");
   CHECK(r.at("screen=prefs:general"));
@@ -6087,7 +6099,7 @@ void test_battery_icon() {
     CHECK(r.app.setBattery(10, false) == Refresh::None);
     // Elsewhere (the memo list): nothing to show.
     Rig m;
-    m.tap(kCell(1), kRow(1));
+    m.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
     m.after();
     CHECK(m.at("screen=memos"));
     CHECK(m.app.setBattery(10, true) == Refresh::None);
@@ -6101,7 +6113,7 @@ void test_battery_icon() {
     CHECK(r.app.setBattery(86, true) == Refresh::None);
     renderBoth(r.app, r.t, "prefs-general-battery");
     Rig turnedRig(heldAs(Orientation::RightEdgeUp));
-    tapSeen(turnedRig, 0 * 115 + 57, kRow(1));  // Prefs: the seventh app, 6 across
+    tapSeen(turnedRig, kTurnedAppX(AppId::Prefs), kTurnedAppY(AppId::Prefs));
     turnedRig.after();
     tapSeen(turnedRig, indexName("General", 720, 3, 480).x, indexName("General", 720, 3, 480).y);
     turnedRig.app.setBattery(86, true);
@@ -6229,7 +6241,7 @@ class FakeWifi : public Wifi {
 // question, the last sync and the log kept (as-sync) across a restart, and
 // pairing: not paired, the code shown while it pairs, and its ends.
 void test_sync_app() {
-  constexpr Point kSyncIcon = {57, 378}, kSyncButton = {240, 128}, kWifiButton = {91, 676};
+  constexpr Point kSyncIcon = {kAppX(AppId::Sync), kAppY(AppId::Sync)}, kSyncButton = {240, 128}, kWifiButton = {91, 676};
   Rig r;
   r.tap(kSyncIcon.x, kSyncIcon.y);
   r.after();
@@ -6431,7 +6443,7 @@ void test_sync_app() {
   renderBoth(b.app, b.t, "sync-after-restart");
   // Turned: the steps and the log beside the button.
   Rig t(heldAs(Orientation::RightEdgeUp));
-  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 131 + 60);
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedAppX(AppId::Sync), kTurnedAppY(AppId::Sync));
   t.tap(icon.x, icon.y);
   t.after();
   CHECK(t.at("screen=sync:idle"));
@@ -6451,7 +6463,7 @@ void test_wifi_panel() {
   Rig r;
   FakeWifi w;
   r.app.setWifi(&w);
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   CHECK(r.panel("Wi-Fi") == Refresh::Fast);
   CHECK((r.at("screen=prefs:wifi page=") && r.where().find(" overlay=none") != std::string::npos));
@@ -6520,7 +6532,7 @@ void test_light() {
   {
     // The Light panel, from the Panel picker: the sixth and last.
     Rig r;
-    r.tap(kCell(2), kRow(1));
+    r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
     CHECK(r.panel("Light") == Refresh::Fast);
     CHECK(r.at("screen=prefs:light page=1/1 overlay=none"));
@@ -6605,7 +6617,7 @@ void test_light() {
   {
     // The Buttons panel lists Light last, for every control.
     Rig r;
-    r.tap(kCell(2), kRow(1));
+    r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     r.after();
     r.panel("Buttons");
     CHECK(r.at("screen=prefs:buttons"));
@@ -7049,7 +7061,7 @@ void test_options_menus() {
   CHECK(l.at("screen=prefs:index"));
   // A memo's Options has Preferences… too, over the memo.
   Rig m;
-  m.tap(kCell(1), kRow(1));
+  m.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   m.after();
   m.tap(200, 94);
   openMemosPrefs(m);
@@ -7058,7 +7070,7 @@ void test_options_menus() {
   CHECK(tapButton(m, 1) == Refresh::Fast);
   // Timer has no preferences of its own: its Options holds About only.
   Rig p;
-  p.tap(kCell(2), kRow(2));  // Timer
+  p.tap(kAppX(AppId::Timer), kAppY(AppId::Timer));  // Timer
   p.after();
   CHECK(p.at("screen=timer"));
   p.tap(kBarMenu, kBarY);
@@ -7210,7 +7222,7 @@ void test_memo_fonts() {
       TestStore store;
       MemoRig r(heldAs(Orientation::RightEdgeUp), &store, nullptr);
       setMemoFont(r, z.font);
-      tapSeen(r, 5 * 115 + 57, 56 + 60);
+      tapSeen(r, kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos));
       r.after();
       renderBoth(r.app, r.t, ("turned-memos-font-" + tag).c_str());
       CHECK(tapSeen(r, 200, listRowY(2, fam)) == Refresh::Fast);
@@ -7352,7 +7364,7 @@ void test_memos_preferences_turned() {
   Settings rot = testDefaults();
   rot.buttons[static_cast<int>(Control::BarSlot3)] = ButtonAction::Rotation;
   Rig t(rot);
-  t.tap(kCell(1), kRow(1));
+  t.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
   t.after();
   openMemosPrefs(t);
   tapRow(t, 0);
@@ -7365,7 +7377,7 @@ void test_memos_preferences_turned() {
   CHECK(t.app.appPrefs().get(0, kMemosPrefFont) == 1u);  // Classic
 
   Rig r(heldAs(Orientation::RightEdgeUp));
-  tapSeen(r, 5 * 115 + 57, 56 + 60);  // Memos
+  tapSeen(r, kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos));  // Memos
   r.after();
   tapSeen(r, 760, 432);  // slot 1, Menu, at the bottom turned
   CHECK(r.at("screen=memos page=1/2 overlay=menu"));
@@ -7381,7 +7393,7 @@ void test_memos_preferences_turned() {
   CHECK(tapSeen(r, 760, 48) == Refresh::None);
   r.app.key(Key::BottomButton, r.t += 1000);
   CHECK(r.at("screen=launcher"));
-  tapSeen(r, 5 * 115 + 57, 56 + 60);
+  tapSeen(r, kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos));
   r.after();
   tapSeen(r, 760, 336);  // the Keyboard: the strip
   tapSeen(r, 760, 432);
@@ -7512,7 +7524,7 @@ void test_prefs_index() {
 
   // The App: Preferences opens on its index, with no picker and no Done.
   Rig r;
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   CHECK(r.after() == Refresh::Fast);
   CHECK(r.at("screen=prefs:index page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "prefs-index");
@@ -7548,7 +7560,7 @@ void test_prefs_index() {
   renderBoth(r.app, r.t, "prefs-general");
   {
     Rig q;
-    q.tap(kCell(2), kRow(1));
+    q.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     q.after();
     const Rect tab = {0, 0, 240, 56};
     Screen a, b;
@@ -7625,7 +7637,7 @@ void test_prefs_index() {
   {
     Rig l;
     l.app.setPrefsCatalog(kLongCatalog);
-    l.tap(kCell(2), kRow(1));
+    l.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     l.after();
     const PrefsIndexLayout full = layoutPrefsIndex(kLongCatalog, 480, 2, lay().titleH(), 720, lay());
     const PrefsIndexLayout k = layoutPrefsIndex(kLongCatalog, 480, 2, lay().titleH(), 452, lay());
@@ -7673,7 +7685,7 @@ void test_prefs_index() {
     const bool six = cat == &c;
     Rig t(heldAs(O::RightEdgeUp));
     t.app.setPrefsCatalog(*cat);
-    tapSeen(t, 0 * 115 + 57, kRow(1));  // Prefs: the seventh app, 6 across
+    tapSeen(t, kTurnedAppX(AppId::Prefs), kTurnedAppY(AppId::Prefs));
     t.after();
     const int pages = layoutPrefsIndex(*cat, 720, 3, lay().titleH(), 480, lay()).pages();
     const int stripPages = layoutPrefsIndex(*cat, 468, 3, lay().titleH(), 480, lay()).pages();
@@ -7698,7 +7710,7 @@ void test_prefs_index() {
   {
     Rig u;
     u.app.setPrefsCatalog(kLongCatalog);
-    u.tap(kCell(2), kRow(1));
+    u.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     u.after();
     u.tap(kBarKeyboard, kBarY);
     u.tap(kBarDown, kBarY);
@@ -7805,7 +7817,7 @@ uint32_t takeStateWrites(Rig& r) {
 // Preferences > Storage: Preferences opens where it was left, the index at
 // first.
 void openStorageWhereLeft(Rig& r) {
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   if (r.at("screen=prefs:index")) r.panel("Storage");
 }
@@ -7885,7 +7897,7 @@ void test_apps_reopen() {
   takeStateWrites(r);
 
   // Preferences: the index at first, then the panel last open; Done's index.
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   CHECK(r.at("screen=prefs:index"));
   CHECK(logged("ui: app state load app=prefs panel=general index=1"));
@@ -7893,14 +7905,14 @@ void test_apps_reopen() {
   r.key(Key::BottomButton);
   CHECK(takeStateWrites(r) == prefsBit);
   CHECK(logged("ui: app state save app=prefs panel=light index=0 changed=1 why=home"));
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   CHECK(r.at("screen=prefs:light page=1/1 overlay=none"));
   CHECK(r.tap(81, 676) == Refresh::Fast);  // Done
   CHECK(r.at("screen=prefs:index"));
   r.key(Key::BottomButton);
   CHECK(takeStateWrites(r) == prefsBit);
-  r.tap(kCell(2), kRow(1));
+  r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
   r.after();
   CHECK(r.at("screen=prefs:index"));
   CHECK(r.app.appPrefs().get(prefsState, 0) == 5);  // Light, still the last panel
@@ -7940,7 +7952,7 @@ void test_apps_reopen() {
     q.openMemos();
     CHECK(q.at(longAt(2).c_str()));
     q.key(Key::BottomButton);
-    q.tap(kCell(2), kRow(1));
+    q.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
     q.after();
     CHECK(q.at("screen=prefs:keyboard"));
     // A memo deleted since: the list, on the page it was on.
@@ -8050,9 +8062,9 @@ void test_scroll_bar_style() {
       TestStore store;
       MemoRig m(heldAs(o), &store, nullptr);
       if (up) {
-        m.tap(kCell(1), kRow(1));
+        m.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
       } else {
-        tapSeen(m, 5 * 115 + 57, 56 + 60);
+        tapSeen(m, kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos));
       }
       m.after();
       if (up) {
@@ -8095,6 +8107,7 @@ void test_scroll_bar_style() {
 #include "test_ui_splash.h"
 #include "test_ui_cards.h"
 #include "test_ui_records.h"
+#include "test_ui_files.h"
 #include "test_ui_not_saved.h"
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
@@ -8132,6 +8145,12 @@ int main(int argc, char** argv) {
   // PXOS_UI_RECORDS=1: only card apps' records (test_ui_records.h).
   if (const char* only = std::getenv("PXOS_UI_RECORDS"); only && *only == '1') {
     test_records();
+    std::printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+  }
+  // PXOS_UI_FILES=1: only Files (test_ui_files.h).
+  if (const char* only = std::getenv("PXOS_UI_FILES"); only && *only == '1') {
+    test_files();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
   }
@@ -8258,6 +8277,7 @@ int main(int argc, char** argv) {
   test_card_apps_gone_wrong();
   test_card_apps_over_serial();
   test_records();
+  test_files();
   test_not_saved();
   test_nav_classify();
   test_focus_step();

@@ -1,10 +1,10 @@
 # The 5-way navigator (docs/navigator.md): Preferences > Buttons > Bar
 # set to 5-way Nav, then on the launcher the owner's example. Go
 # (a tap on the control) focuses Calc. Right, right, down moves the focus
-# to Clock, Datebook, then Reader. Esc, the third slot, lets go. Go and Go
+# to Clock, Datebook, then Memos. Esc, the third slot, lets go. Go and Go
 # again opens Calc. Each contact on the control is logged. Run by x4sim.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,247
+200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:80,291
 0:WAIT:^ui: prefs panel=buttons from=index

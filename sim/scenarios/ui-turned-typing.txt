@@ -4,7 +4,7 @@
 # pixels: a point (x, y) on the turned screen is portrait (479 - y, x). Run
 # by x4sim and x4sim-window.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,247
+200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index: General.
 200:TAP:300,111
@@ -14,10 +14,10 @@
 0:WAIT:^ui: popup open kind=orientation control=0
 700:TAP:154,541
 0:WAIT:^ui: orientation=right_edge_up why=preferences
-# Home, then Memos: screen (632, 116).
+# Home, then Memos: screen (57, 247).
 1700:HOME
 0:WAIT:^ui: shown screen=launcher .*held=right_edge_up refresh=full n=7 
-1700:TAP:363,632
+1700:TAP:232,57
 0:WAIT:^ui: shown screen=memos .*n=9 
 # The first memo: screen (200, 94). Its first line: screen (300, 90).
 700:TAP:385,200

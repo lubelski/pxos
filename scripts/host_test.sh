@@ -62,7 +62,8 @@ MBEDTLS_LIB=.pio/mbedtls/libpxos_mbedtls.a
 ./scripts/build_lua_host.sh
 LUA="-Ithird_party/lua"
 LUA_LIB=.pio/lua/libpxos_lua.a
-FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined $MBEDTLS $LUA"
+# test/host/esp stands in for the device's headers, for test_sdmmc_card.
+FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -idirafter test/host/esp $MBEDTLS $LUA"
 NOSAN="-std=c++20 -O1 -Wall -Wextra -Werror $MBEDTLS $LUA"
 export FLAGS NOSAN MBEDTLS_LIB LUA_LIB
 
@@ -73,7 +74,7 @@ FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_da
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"
 UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
-  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_navigator.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
+  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/ui/files.cpp src/ui/app_files.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_navigator.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
 
 # Each test binary, one a line: "name: sources". test_store_memory is built
 # without the sanitizers, since it counts operator new.
@@ -88,6 +89,7 @@ UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
     echo "test_fontc: test/host/test_fontc.cpp"
     echo "test_wifi: test/host/test_wifi.cpp src/net/wifi_service.cpp src/ui/wifi.cpp"
     echo "test_storage: test/host/test_storage.cpp src/storage/card.cpp src/storage/data_mount.cpp"
+    echo "test_sdmmc_card: test/host/test_sdmmc_card.cpp src/storage/sdmmc_card.cpp src/storage/card.cpp"
     echo "test_store: test/host/test_store.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE"
     echo "test_backups: test/host/test_backups.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE"
     echo "test_sync: test/host/test_sync.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
@@ -178,7 +180,7 @@ for family in $FAMILIES; do
   fi
 done
 if [ "$RENDERS" -eq 0 ]; then
-  for t in test_wifi test_storage test_store test_backups test_sync test_sync_secure test_categories test_card_records test_datebook test_store_memory test_power \
+  for t in test_wifi test_storage test_sdmmc_card test_store test_backups test_sync test_sync_secure test_categories test_card_records test_datebook test_store_memory test_power \
            test_drive test_serial_log test_dev test_book test_reader_layout; do
     start "$t" "$OUT/$t"
   done

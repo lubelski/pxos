@@ -3,7 +3,7 @@
 # a full refresh too, and starts the count again. Run by x4sim and
 # x4sim-gray. sim_test.sh checks the totals.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 # Menu open and closed with the Menu slot, five times. Closes 1 to 4 fast.
 200:TAP:48,760

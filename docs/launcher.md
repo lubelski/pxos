@@ -25,7 +25,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: the collection (Classic, Thin, Compact and Block) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the default font's styles in use and each app's Font choices ([fonts.md](fonts.md)). |
 | Shared parts | `src/ui/chrome.h` | Title tab, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
-| Icons | `src/ui/icons.h` | The eight apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
+| Icons | `src/ui/icons.h` | The apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
 | The shell | `src/ui/app.h` | Screens, overlays, what each tap and key does, and which refresh it needs. |
 | Settings | `src/ui/settings.h`, `clock.h` | What Preferences stores, its byte format, the controls and their actions, the label style, and the clock. |
 | Build id | `scripts/build_id.sh`, `scripts/pio_build_id.py` | The id the launcher shows, from git at each firmware build. |
@@ -35,15 +35,15 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 
 ## What it does
 
-- **Launcher.** The eleven apps, A to Z: Calc, Clock, Datebook, Drive, Fonts, Memos,
-  Prefs, Reader, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
+- **Launcher.** The twelve apps, A to Z: Calc, Clock, Datebook, Drive, Files, Fonts,
+  Memos, Prefs, Reader, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
   filed under the launcher's categories
   ([below](#the-launchers-categories)). The title tab shows
   the time, then the battery, then the build id, then the category picker
   ("All"). The battery icon fills in quarters to the level the gauge
   reads, with a lightning bolt after it while charging and a question
   mark in an empty outline when the level is not known
-  ([power.md](power.md#the-battery)). The ten fit one page every way,
+  ([power.md](power.md#the-battery)). The twelve fit one page every way,
   with the keyboard open too, so there is no scroll bar; a longer list
   (a later build's) pages as before: Up and Down in the device bar, the
   scroll bar's arrows, and the side buttons (by default) turn a whole
@@ -120,6 +120,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   restarts into the Drive image in `app1`, which restarts back, and Drive
   then shows how the share went. Filed under System. App number 26. See
   [drive.md](drive.md).
+- **Files** shows what is on the microSD card, its folders and files, and
+  changes none of it. Filed under System, with Drive. Not the placeholder
+  Files of before 2026-12-01: a new app, number 27. It takes the fifth cell,
+  so Fonts and every app after it moved one on. See [files.md](files.md).
 - **Reader** is a barebones EPUB reader: the books in `pxos/books` on
   the card, a page at a time in the organizer's fonts, each opening where
   it was left. Filed under Main. Not the placeholder Reader of before
@@ -666,7 +670,7 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
 
 - **The categories.** All and Unfiled built in, and the launcher starts
   with three of its own, seeded once as ordinary categories: Main (Datebook,
-  Memos, Reader, Sync, Tasks), System (Drive, Preferences) and Utilities (Calc, Clock, Fonts, Timer).
+  Memos, Reader, Sync, Tasks), System (Drive, Files, Preferences) and Utilities (Calc, Clock, Fonts, Timer).
   They are renamed, deleted and added to with the same Edit Categories
   dialog the apps use, up to 15. Deleting one moves its apps to Unfiled,
   as Palm did; merging moves them to the other.
@@ -810,6 +814,7 @@ rounds' other drawings stay behind build flags.
 | Clock | the face, the hands solid with a white edge | A ("sublime") |
 | Datebook | the band under the rings | A ("A by a hair") |
 | Drive | a memory card's label, under its three contacts | the one proposal, for the owner's review (2026-12-08) |
+| Files | a folder's inside | chosen from three (2026-12-10) |
 | Fonts | none | solid |
 | Memos | the two lower lines; the first line solid, as a heading, on a white page | a mix of A and B ("let's mix it up") |
 | Prefs | each track above its knob, solid below, ends square | B, "stubby instead of pointy" |

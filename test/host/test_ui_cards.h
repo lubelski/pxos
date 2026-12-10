@@ -153,7 +153,7 @@ struct CardRig : MemoRig {
   }
 };
 
-const char* const kOwnNames = "Calc Clock Datebook Drive Fonts Memos Prefs Reader Sync Tasks Timer";
+const char* const kOwnNames = "Calc Clock Datebook Drive Files Fonts Memos Prefs Reader Sync Tasks Timer";
 
 std::string saved(TestStore& st, const std::string& key) { return CardStateBook(&st.cardStates).get(key).state; }
 
@@ -290,8 +290,8 @@ void test_card_app_icons() {
     Surface s = sc.surface(RenderMode::Mono);
     s.setOrientation(o);
     r.app.draw(s, r.t);
-    // The ninth, after Reader.
-    const int cols = turned(o) ? 6 : 4, at = 8, w = turned(o) ? 115 : 114;
+    // The tenth, after Reader.
+    const int cols = turned(o) ? 6 : 4, at = 9, w = turned(o) ? 115 : 114;
     const int x = at % cols * w + kIconX, y = lay().titleH() + at / cols * 120 + kIconY;
     bool same = true;
     for (int py = -2; py < kIconSize + 2; ++py)
@@ -449,7 +449,7 @@ void test_card_apps_launcher() {
   renderBoth(r.app, r.t, "cards-launcher-many");
   // One of PxOS's own comes before a card app of the same name.
   const std::string expected =
-      "Calc Clock Clock Counter Datebook dog walks and more Drive Fonts Memos Prefs Reader Sync Tasks Timer "
+      "Calc Clock Clock Counter Datebook dog walks and more Drive Files Fonts Memos Prefs Reader Sync Tasks Timer "
       "Études";
   CHECK(r.names() == expected);
   const auto in = [&](const char* category, const char* names) {
@@ -494,7 +494,7 @@ void test_card_apps_launcher() {
   AppsCard one;
   one.copy("apps/counter");
   CardRig t(one);
-  const auto withOne = "Calc Clock Counter Datebook Drive Fonts Memos Prefs Reader Sync Tasks Timer";
+  const auto withOne = "Calc Clock Counter Datebook Drive Files Fonts Memos Prefs Reader Sync Tasks Timer";
   renderBoth(t.app, t.t, "cards-launcher");
   CHECK(t.names() == withOne);
   one.where = CardAt::Checking;

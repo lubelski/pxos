@@ -18,18 +18,19 @@ namespace ui {
 // again. A sleep record from before then may hold one, as its retired
 // placeholder byte (resume.h), and is read safely. An app added since
 // takes the next number: Fonts 23, Reader 24 (not the placeholder's 14),
-// Datebook 25 (not the placeholder Calendar's 1).
+// Datebook 25 (not the placeholder Calendar's 1), Files 27 (not the
+// placeholder's 7).
 enum class AppId : uint8_t {
   Calc = 0, Clock = 3, Memos = 10, Prefs = 12, Sync = 17, Tasks = 18, Timer = 19, Fonts = 23, Reader = 24,
-  Datebook = 25, Drive = 26,
+  Datebook = 25, Drive = 26, Files = 27,
 };
 // The apps, A to Z by their labels: the launcher's order.
-constexpr AppId kApps[] = {AppId::Calc,  AppId::Clock,  AppId::Datebook, AppId::Drive, AppId::Fonts, AppId::Memos,
-                           AppId::Prefs, AppId::Reader, AppId::Sync,     AppId::Tasks, AppId::Timer};
+constexpr AppId kApps[] = {AppId::Calc,  AppId::Clock, AppId::Datebook, AppId::Drive, AppId::Files, AppId::Fonts,
+                           AppId::Memos, AppId::Prefs, AppId::Reader,   AppId::Sync,  AppId::Tasks, AppId::Timer};
 constexpr int kAppCount = sizeof(kApps) / sizeof(kApps[0]);
-// The numbers AppId has ever used (0 to 26). The sleep record's retired
+// The numbers AppId has ever used (0 to 27). The sleep record's retired
 // placeholder byte only ever held 0 to 22 (src/power/power.cpp).
-constexpr int kAppNumbersUsed = 27;
+constexpr int kAppNumbersUsed = 28;
 const char* appName(AppId id);   // the launcher label, "Prefs"
 const char* appTitle(AppId id);  // the whole name, "Preferences"
 // The app's short name in stored text ("calc", "prefs"): the launcher's

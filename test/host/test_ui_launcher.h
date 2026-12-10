@@ -76,7 +76,7 @@ void test_launcher_categories() {
   // Each category's apps, A to Z, from the grid's top left.
   const char* const names[3] = {"Main", "System", "Utilities"};
   const char* const shown[3][5] = {{"Datebook", "Memos", "Reader", "Sync", "Tasks"},
-                                   {"Drive", "Prefs", nullptr, nullptr, nullptr},
+                                   {"Drive", "Files", "Prefs", nullptr, nullptr},
                                    {"Calc", "Clock", "Fonts", "Timer", nullptr}};
   for (int c = 0; c < 3; ++c) {
     const char* from = c == 0 ? "All" : names[c - 1];
@@ -168,7 +168,7 @@ void test_launcher_categories() {
   }
 
   // Edit Categories from the launcher's picker, the dialog the apps use:
-  // New, Rename, Delete. Deleting System moves Drive and Prefs to Unfiled, which
+  // New, Rename, Delete. Deleting System moves Drive, Files and Prefs to Unfiled, which
   // then holds an app, so Home stops there.
   const Point pm = pickerAt("Main");
   r.tap(pm.x, pm.y);
@@ -183,7 +183,7 @@ void test_launcher_categories() {
   CHECK(over(r, "category_question"));
   renderBoth(a, r.t, "launcher-delete-category");
   tapButton(r, 0);
-  CHECK(logged("ui: category moved app=launcher from=2 to=0 records=2 stored=1"));
+  CHECK(logged("ui: category moved app=launcher from=2 to=0 records=3 stored=1"));
   CHECK(!a.categories().list(kCatLauncher).findName("System"));
   CHECK(a.categories().memberOf(kCatLauncher, "prefs") == store::kUnfiled);
   CHECK(a.categories().memberOf(kCatLauncher, "drive") == store::kUnfiled);
@@ -195,7 +195,7 @@ void test_launcher_categories() {
   CHECK(a.categories().list(kCatLauncher).findName("Games"));
   tapButton(r, 0);
   CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Main\""));
-  // Home: Main, then Utilities (Games has none), then Unfiled (Drive, Prefs),
+  // Home: Main, then Utilities (Games has none), then Unfiled (Drive, Files, Prefs),
   // then All.
   r.key(Key::BottomButton);
   CHECK(r.at("screen=launcher page=1/1 overlay=none category=\"Utilities\""));
@@ -235,18 +235,18 @@ void test_app_category_dialog() {
   // Showing Main: Memos and Tasks.
   chooseLauncherCategory(r, "All", 0, 1);
   openAppCategory(r);
-  // At Compact's line all eleven fit a page.
-  CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=11 rows=8 pages=2"
-                                          : "ui: dialog open name=app_category apps=11 rows=11 pages=1"));
+  // At Compact's line all twelve fit a page.
+  CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=12 rows=8 pages=2"
+                                          : "ui: dialog open name=app_category apps=12 rows=12 pages=1"));
   renderBoth(a, r.t, "app-category");
   // Fonts' picker: Main, System, Utilities, Unfiled, Edit Categories….
-  CHECK(tapRow(r, 4) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=app_category control=4"));
+  CHECK(tapRow(r, 5) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=app_category control=5"));
   renderBoth(a, r.t, "app-category-picker");
-  const Point mainItem = appCatItem(4, false, 2, 0);
+  const Point mainItem = appCatItem(5, false, 2, 0);
   CHECK(r.tap(mainItem.x, mainItem.y) == Refresh::Fast);
   CHECK(over(r, "app_category"));
-  CHECK(logged("ui: app category row=4 category=\"Main\""));
+  CHECK(logged("ui: app category row=5 category=\"Main\""));
   // Nothing applied before OK.
   CHECK(a.categories().memberOf(kCatLauncher, "fonts") != main);
   // Cancel drops it.
@@ -255,7 +255,7 @@ void test_app_category_dialog() {
   CHECK(a.categories().memberOf(kCatLauncher, "fonts") != main);
   // Again, and OK: Main holds Fonts too, and the launcher stays on Main.
   openAppCategory(r);
-  tapRow(r, 4);
+  tapRow(r, 5);
   r.tap(mainItem.x, mainItem.y);
   CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(logged("ui: dialog ok name=app_category changed=1 stored=1"));
@@ -267,7 +267,7 @@ void test_app_category_dialog() {
     Rig boot(&store);
     CHECK(boot.app.categories().memberOf(kCatLauncher, "fonts") == main);
   }
-  // Turned, the eleven apps take three pages of five.
+  // Turned, the twelve apps take three pages of five.
   {
     Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
     tapSeen(t, 30, 20);  // the title tab opens the menus
@@ -275,8 +275,8 @@ void test_app_category_dialog() {
     tapMenu(t, 0);
     CHECK(over(t, "app_category"));
     // At Compact's line, 44 px rows: eight a page.
-    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=11 rows=5 pages=3"
-                                            : "ui: dialog open name=app_category apps=11 rows=8 pages=2"));
+    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=12 rows=5 pages=3"
+                                            : "ui: dialog open name=app_category apps=12 rows=8 pages=2"));
     renderBoth(t.app, t.t, "turned-app-category");
   }
 
@@ -397,15 +397,15 @@ void test_menu_items_all_work() {
         TestStore store;
         MemoRig r(&store);
         const std::string n = c.name;
-        if (n == "memos" || n == "memo") r.tap(kCell(1), kRow(1));
-        if (n == "prefs") r.tap(kCell(2), kRow(1));
-        if (n == "tasks") r.tap(kCell(1), kRow(2));
-        if (n == "sync") r.tap(kCell(0), kRow(2));
-        if (n == "reader") r.tap(kCell(3), kRow(1));
+        if (n == "memos" || n == "memo") r.tap(kAppX(AppId::Memos), kAppY(AppId::Memos));
+        if (n == "prefs") r.tap(kAppX(AppId::Prefs), kAppY(AppId::Prefs));
+        if (n == "tasks") r.tap(kAppX(AppId::Tasks), kAppY(AppId::Tasks));
+        if (n == "sync") r.tap(kAppX(AppId::Sync), kAppY(AppId::Sync));
+        if (n == "reader") r.tap(kAppX(AppId::Reader), kAppY(AppId::Reader));
         if (n == "calc") r.tap(kCell(0), kRow(0));
         if (n == "clock") r.tap(kCell(1), kRow(0));
-        if (n == "timer") r.tap(kCell(2), kRow(2));
-        if (n == "fonts") r.tap(kCell(0), kRow(1));
+        if (n == "timer") r.tap(kAppX(AppId::Timer), kAppY(AppId::Timer));
+        if (n == "fonts") r.tap(kAppX(AppId::Fonts), kAppY(AppId::Fonts));
         r.after();
         if (n == "memo") r.tap(200, 94);
         // The menus' titles and items, as the screen lays them out.

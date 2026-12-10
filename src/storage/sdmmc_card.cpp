@@ -23,6 +23,8 @@
 // Every path this driver writes goes through cardPath(), which refuses any
 // path outside storage::kCardFolder. The one exception is renameOldFolder(),
 // which renames storage::kOldCardFolder to kCardFolder and nothing else.
+// readFolder() (card_folders.h) lists any folder, and only lists.
+// test/host/test_sdmmc_card.cpp holds this file to that.
 //
 // lastError(): an esp_err_t from the SDMMC host, or 0xF000 + FRESULT from
 // FatFs.
@@ -78,7 +80,7 @@ esp_err_t limitedTransaction(int slot, sdmmc_command_t* cmd) {
   return sdmmc_host_do_transaction(slot, cmd);
 }
 
-class SdmmcCard : public CardDriver {
+class SdmmcCard : public CardDriver, public CardFolders {
  public:
   bool begin() override {
     const BoardConfig::SdmmcPins& pins = BoardConfig::ACTIVE.sdmmc;
@@ -323,6 +325,30 @@ class SdmmcCard : public CardDriver {
     return true;
   }
 
+  // Any folder on the card (card_folders.h). f_opendir, f_readdir and
+  // f_closedir, and no other call of FatFs's.
+  FolderRead readFolder(const char* path, FolderEntries& to) override {
+    if (!mounted_) return FolderRead::Failed;
+    if (!cardFolderPath(path)) return FolderRead::Missing;
+    const std::string full = std::string(drive_) + path;
+    setDeadline(nowMs() + kFolderLimitMs);
+    FF_DIR dir;
+    FRESULT r = f_opendir(&dir, full.c_str());
+    const bool opened = r == FR_OK;
+    while (opened && (r = f_readdir(&dir, &entry_)) == FR_OK && entry_.fname[0] != '\0') {
+      const bool folder = (entry_.fattrib & AM_DIR) != 0;
+      if (!to.take({entry_.fname, folder, (entry_.fattrib & (AM_HID | AM_SYS)) != 0,
+                    folder ? 0 : static_cast<uint32_t>(entry_.fsize), entry_.fdate, entry_.ftime}))
+        break;
+    }
+    if (opened) f_closedir(&dir);
+    clearDeadline();
+    if (r == FR_OK) return FolderRead::Read;
+    if (!opened && (r == FR_NO_PATH || r == FR_NO_FILE || r == FR_INVALID_NAME)) return FolderRead::Missing;
+    err_ = kFatFsError + r;
+    return FolderRead::Failed;
+  }
+
   bool readWhole(const char* path, std::vector<uint8_t>& out, size_t max) override {
     out.clear();
     char full[96];
@@ -564,15 +590,20 @@ class SdmmcCard : public CardDriver {
   // (8.6 KB) initialised data carried in the firmware image.
   static FATFS fs_;
   static FIL file_;
+  // Holds a name of the owner's, so not on a stack for another reason too: a
+  // crash saves the stacks in flash, in the chip's core dump.
+  static FILINFO entry_;
 };
 
 FATFS SdmmcCard::fs_;
 FIL SdmmcCard::file_;
+FILINFO SdmmcCard::entry_;
 SdmmcCard theCard;  // the one instance, so the static members are its own
 
 }  // namespace
 
 CardDriver& sdmmcCard() { return theCard; }
+CardFolders& sdmmcCardFolders() { return theCard; }
 
 #if X4_STORAGE_PROBE
 bool sdmmcFatPath(const char* path, char* out, size_t len) { return theCard.fatPath(path, out, len); }

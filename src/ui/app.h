@@ -45,6 +45,7 @@
 #include "clock_chip.h"
 #include "datebook.h"
 #include "drive_app.h"
+#include "files.h"
 #include "flick.h"
 #include "focus.h"
 #include "gfx.h"
@@ -476,6 +477,14 @@ class App {
   // The books on the card that the Reader lists and reads. None (the
   // default): its library says there is no card. `b` must outlive the App.
   void setBooks(book::Books* b) { books_ = b; }
+  // --- Files (app_files.cpp, docs/files.md) ---
+  // The card, to look at. None (the default): Files says there is no card.
+  // `f` must outlive the App.
+  void setFiles(CardFiles* f) { files_ = f; }
+  // The folder on show ("/pxos/books"), for the tests: the owner's, so
+  // nothing logs it. Empty when Files shows none.
+  std::string filesFolderShown() const { return filesFolder_ ? filesPath_ : std::string(); }
+
   // Called with a word for the moment ("reader_open", "reader_chapter",
   // "reader_library", "reader_leave") when the Reader opens a book, reads
   // a chapter, goes back to its library and is left: the device logs its
@@ -528,14 +537,14 @@ class App {
   // (docs/datebook.md). Drive: docs/drive.md. Script: a card app's, as its
   // script says (docs/card-apps.md); Records, RecordPage, RecordEdit and
   // RecordNote: one's list of records, and a record's page, its form, and
-  // its note in the memo editor. The sleep record
-  // stores the number: new ones go at the end. 4 was the placeholder apps'
+  // its note in the memo editor. Files: docs/files.md.
+  // The sleep record stores the number: new ones go at the end. 4 was the placeholder apps'
   // screen until 2026-12-01; it is never given again, and a sleep record
   // holding it restores to the launcher.
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
     Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15, Drive = 16,
-    Script = 17, Records = 18, RecordPage = 19, RecordEdit = 20, RecordNote = 21,
+    Script = 17, Records = 18, RecordPage = 19, RecordEdit = 20, RecordNote = 21, Files = 22,
     Count,  // not a screen: a new one goes before it
   };
   // Busy: Import or Restore at work, with no button.
@@ -558,6 +567,7 @@ class App {
     // start and end or its days.
     EventDetails, EventTime,
     ConfirmMacRestore,  // Sync: restore the backup the Mac offers?
+    FileDetails,  // Files: a file's name, folder, size and date
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, KeyboardLayout, Orientation,
@@ -813,7 +823,7 @@ class App {
   // What turnTo() and setBorder() keep on screen while the area
   // changes size: each list's first item, a memo's first line.
   struct Places {
-    int firstApp, firstMemo, firstSnapshot, firstText, firstIndexLine, firstTaskRow, firstRecord;
+    int firstApp, firstMemo, firstSnapshot, firstText, firstIndexLine, firstTaskRow, firstRecord, firstFile;
   };
   Places places() const;
   void keepPlaces(const Places& p);
@@ -959,6 +969,7 @@ class App {
   int launcherPerPage() const;
   int listRowsPerPage() const;
   Rect newButton() const;
+  int scrollTop() const;
   int scrollBottom() const;
   int prefsPages() const;
   int prefsShift() const;
@@ -2000,6 +2011,61 @@ class App {
   int fontsPage_ = 0;
   uint32_t fontsGlyph_ = 'A';  // the glyph view's character, by its code point
   int fontsState_ = -1;
+
+  // --- Files (app_files.cpp) ---
+  Refresh openFiles(const char* why);
+  Refresh tapFiles(int x, int y);
+  void drawFiles(Surface& s) const;
+  // Follows the card, and reads the folder wanted once it can be read.
+  Refresh filesTick();
+  // A folder to show: `select`, what its page shows; `keep`, the page shown
+  // now; `orRoot`, the card's root when it is not there.
+  struct FilesWant {
+    bool on = false;
+    std::string path, select;
+    bool keep = false, orRoot = false;
+    bool again = false;  // it failed, and the card has been looked at since
+    const char* why = "";
+  };
+  Refresh filesGo(FilesWant want);
+  Refresh filesList();  // reads filesWant_
+  Refresh filesOpenRow(int row);
+  Refresh filesShowHidden(bool on);
+  // The rows: ".." first but at the root, then the folder's.
+  int filesRowCount() const;
+  bool filesHasUp() const { return filesPath_ != "/"; }
+  const char* filesRowName(int row) const;
+  int filesRowsPerPage() const;
+  int filesPageCount() const;
+  // The path's line under the title row and the space's at the foot, a rule
+  // under the one and over the other, and the list between them.
+  struct FilesLayout {
+    int pathTop, listRule, listTop, footRule, footTop;  // the rules are 2 px
+    int bottom() const { return footRule; }
+    int scrollTop() const { return listRule + 2; }
+  };
+  FilesLayout filesLayout() const;
+  Refresh openFileDetails(int file);
+  struct FileDetailsBox {
+    Rect r, done;
+    FileDetails says;
+  };
+  FileDetailsBox fileDetailsBox() const;
+  Refresh tapFileDetails(int x, int y);
+  void drawFileDetails(Surface& s) const;
+  int filesCardWords() const;  // what keeps the card from being read
+  CardFiles* files_ = nullptr;
+  bool filesFolder_ = false;  // a folder is on show, else filesWords_ about the card
+  int filesWords_ = 0;
+  std::string filesPath_ = "/";  // kept until a restart, as Show Hidden Files is
+  bool filesHidden_ = false;
+  FileList fileList_;
+  storage::FolderRead filesRead_ = storage::FolderRead::Read;
+  int filesPage_ = 0;
+  FilesWant filesWant_;
+  bool filesStale_ = false;  // the card has been looked at since the folder was read
+  uint32_t filesLookedMs_ = 0;
+  int fileDetail_ = 0;  // the file Details is about
 
   // --- The Sync app (app_sync.cpp) ---
   // Where things are, upright and turned (the steps and the log beside

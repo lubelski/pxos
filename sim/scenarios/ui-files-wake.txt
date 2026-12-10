@@ -1,0 +1,8 @@
+# The wake from ui-files.txt's deep sleep: Files, at the card's root once the
+# card has been looked at, its hidden files hidden again.
+0:WAIT:^ui: restore screen=files:card page=1/1 overlay=none$
+0:WAIT:^ui: shown screen=files:card page=1/1 overlay=none refresh=full
+0:WAIT:^ui: files list entries=3 folders=2 hidden=1 depth=0 more=0 ms=[0-9]+ ok=1 why=restore$
+0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none refresh=fast
+0:SHOT:files-woken.png
+0:QUIT
