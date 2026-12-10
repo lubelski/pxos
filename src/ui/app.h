@@ -249,7 +249,7 @@ class App {
   bool hasPendingStep() const { return pressedCell_ >= 0; }
 
   const Settings& settings() const { return settings_; }
-  // The panels Preferences' index lists and its Panel menu holds,
+  // The panels Preferences' index and its panel picker list,
   // organizerPrefsCatalog() unless set. The host tests set a longer one to
   // see the index fill; each entry opens one of the panels there are.
   // `c` must outlive the App.
@@ -568,7 +568,7 @@ class App {
   static constexpr int kPrefsPanelCount = 8;
   // Preferences shows panel `p`, not its index.
   bool onPanel(PrefsPanel p) const { return screen_ == Screen::Prefs && !prefsIndex_ && prefsPanel_ == p; }
-  // Opens a panel from the index or the Panel menu, or goes back to the
+  // Opens a panel from the index or the panel picker, or goes back to the
   // index (Done). Fast.
   Refresh openPrefsPanel(int panel, const char* from);
   Refresh prefsDone();
@@ -1574,11 +1574,10 @@ class App {
   bool prefsIndex_ = true;
   int prefsPage_ = 0;  // the index's page, or how far a panel taller than its window is scrolled
   const PrefsCatalog* prefsCatalog_ = nullptr;
-  // The Panel menu: the catalog's names in the index's order, and the
+  // The panel picker: the catalog's names in the index's order, and the
   // panel each opens.
-  std::vector<const char*> prefsMenuItems_;
-  std::vector<uint8_t> prefsMenuPanels_;
-  chrome::Menu prefsMenu_ = {"Panel", nullptr, 0};
+  std::vector<const char*> prefsPickerItems_;
+  std::vector<uint8_t> prefsPickerPanels_;
 
   Overlay overlay_ = Overlay::None;
   int openMenu_ = 0;

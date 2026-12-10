@@ -262,7 +262,7 @@ constexpr const char* kTaskPriorityNames[kTaskPriorities] = {"1", "2", "3", "4",
 constexpr const char* kTaskDueNames[5] = {"Today", "Tomorrow", "One week later", "No date", "Choose date…"};
 // Preferences' index (prefs_index.h): its sections, and each panel by its
 // number (App::PrefsPanel, which the sleep record stores) with its
-// section. The index and the Panel menu list them section by section,
+// section. The index and the panel picker list them section by section,
 // alphabetical in each: Device (Display, General, Light, Storage, Wi-Fi),
 // then Personal (Buttons, Keyboard, Text). Device is the device itself,
 // Personal how it is used, as Palm grouped its own; Display, the screen's
@@ -276,8 +276,8 @@ constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 8};
 // The log's names for the panels, by number.
 constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text",  "storage",
                                                "keyboard", "light", "wifi", "display"};
-// Restore's list, Timer and Fonts have no preferences of their own, so no
-// Preferences item: one would open somewhere unexpected (design axiom 1).
+// Preferences, Restore's list, Timer and Drive have only About. None has
+// preferences of its own, so no Preferences item: one would open somewhere unexpected (design axiom 1).
 // The launcher's Options > Preferences opens the Preferences app.
 constexpr const char* kAppOptions[] = {"About"};
 // Calc (docs/calc.md): no Edit menu, since the organizer has no clipboard
@@ -666,13 +666,12 @@ void App::setLauncherApps(const std::vector<LauncherApp>& apps) {
 
 void App::setPrefsCatalog(const PrefsCatalog& c) {
   prefsCatalog_ = &c;
-  prefsMenuItems_.clear();
-  prefsMenuPanels_.clear();
+  prefsPickerItems_.clear();
+  prefsPickerPanels_.clear();
   for (int i : prefsIndexOrder(c)) {
-    prefsMenuItems_.push_back(c.entries[i].name);
-    prefsMenuPanels_.push_back(c.entries[i].panel);
+    prefsPickerItems_.push_back(c.entries[i].name);
+    prefsPickerPanels_.push_back(c.entries[i].panel);
   }
-  prefsMenu_ = {"Panel", prefsMenuItems_.data(), static_cast<int>(prefsMenuItems_.size())};
   prefsPage_ = 0;
 }
 
@@ -1863,8 +1862,6 @@ const chrome::Menu* App::menus(int& count) const {
       count = 2;
       return kMemoViewMenus;
     case Screen::Prefs:
-      count = 1;
-      return &prefsMenu_;
     case Screen::Snapshots:
       count = 1;
       return kAppMenus;
@@ -2345,8 +2342,6 @@ Refresh App::menuItem(int menu, int item) {
     readerShowView(ReaderView::Library, "menu");
   } else if (std::strcmp(name, "Contents") == 0) {
     readerShowView(ReaderView::Contents, "menu");
-  } else if (screen_ == Screen::Prefs && menu == 0) {
-    openPrefsPanel(prefsMenuPanels_[static_cast<size_t>(item)], "menu");
   } else if (std::strcmp(name, "Category…") == 0) {
     openAppCategory();
   } else if (std::strcmp(name, "About") == 0) {
@@ -2438,8 +2433,8 @@ int App::popupItems(const char* const** items) const {
       *items = kFontsStyleNames;
       return fontsStyleCount();
     case PopupKind::PrefsPanel:
-      *items = prefsMenuItems_.data();
-      return static_cast<int>(prefsMenuItems_.size());
+      *items = prefsPickerItems_.data();
+      return static_cast<int>(prefsPickerItems_.size());
   }
   return 0;
 }
@@ -2507,8 +2502,8 @@ int App::popupSelected() const {
     case PopupKind::FontStyle:
       return fontsStyle_;
     case PopupKind::PrefsPanel:
-      for (size_t i = 0; i < prefsMenuPanels_.size(); ++i)
-        if (prefsMenuPanels_[i] == static_cast<int>(prefsPanel_)) return static_cast<int>(i);
+      for (size_t i = 0; i < prefsPickerPanels_.size(); ++i)
+        if (prefsPickerPanels_[i] == static_cast<int>(prefsPanel_)) return static_cast<int>(i);
       return 0;
   }
   return 0;
@@ -2657,7 +2652,7 @@ Refresh App::popupChosen(int index) {
     case PopupKind::PrefsPanel: {
       // Straight to the panel chosen, from its first page; the one shown
       // closes the popup as any choice does.
-      const int p = prefsMenuPanels_[static_cast<size_t>(index)];
+      const int p = prefsPickerPanels_[static_cast<size_t>(index)];
       if (p != static_cast<int>(prefsPanel_)) openPrefsPanel(p, "picker");
       break;
     }

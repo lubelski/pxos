@@ -230,17 +230,18 @@ the right of the title row.
   check this; eight panels exist.
 - **A panel opened from it** keeps its layout. The title tab still reads
   Preferences, and the panel's name sits at the right of the title row,
-  where the Panel pop-up's value was, in the same type; it takes no tap.
+  a [picker of panels](layout.md#the-picker-of-panels) that lists them in
+  the index's order: Display, General, Light, Storage, Wi-Fi, Buttons,
+  Keyboard, Text.
   Done, at the panel's lower left as a memo's is (16 px in, 72 px above
   the area's bottom, or 56 px above the keyboard's rule), goes back to the
   index. The Buttons and Text panels' Default moved beside it. The panel
   shows through a window that ends 8 px above Done.
-- **The Panel menu** stays, as a shortcut from the index or any panel. It
-  lists the panels in the index's order: Display, General, Light, Storage,
-  Wi-Fi, Buttons, Keyboard, Text.
+- **The menu**, from the title or the Menu control, is Options with About
+  alone, as on Timer and Drive, which have no menus of their own either.
 - **Adding a panel or a section** is a row in `kPrefsEntries` or
   `kPrefsSections` in `src/ui/app.cpp`, with the panel's number. The
-  index, the Panel menu and the panel's title come from that table.
+  index, the panel picker and the panel's title come from that table.
 - **Opening Preferences** reopens it where it was left: on the panel last
   open, or on the index if it was left there; Done goes to the index. The
   first time, with nothing stored, it is the index. See
@@ -248,7 +249,7 @@ the right of the title row.
 - **The sleep record** keeps the index (a bit in the panel's byte,
   [power.md](power.md#sleep-step-by-step)), so a wake from deep sleep goes
   back to it.
-- **Logs:** `ui: prefs panel=general from=index` (or `from=menu`) when a
+- **Logs:** `ui: prefs panel=general from=index` (or `from=picker`) when a
   panel opens, `ui: prefs done panel=general` on Done; the screen is
   `prefs:index` in `ui: shown` lines.
 
@@ -1011,11 +1012,11 @@ simulator only.
   only General opened from the index. With Done always on screen, panels
   show through a window above it, so General now takes two pages above the
   keyboard and turned, where it fitted before.
-- **The Panel menu's order** is the index's (Display, General, Light,
+- **The panel picker's order** is the index's (Display, General, Light,
   Storage, Wi-Fi, Buttons, Keyboard, Text); it was the old picker's.
 - **Full refresh** and its icon, a circular arrow, are not in the design.
 - **Menus** for screens the design does not draw are this build's choice:
-  launcher App and Options, Memos Record and Options, Preferences Panel,
+  launcher App and Options, Memos Record and Options, and Preferences'
   and Timer's Options; Calc is not in the design at all
   ([calc.md](calc.md)).
 - **App > Category…'s title band** is the house dialogs' 56 px, where

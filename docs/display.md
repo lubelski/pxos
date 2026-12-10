@@ -18,7 +18,7 @@ Checked in the host tests and the simulator only; not yet on the device.
   then four rows, **Top:**, **Bottom:**, **Left:** and **Right:**, each a
   picker of Off, 4 px, 8 px and 12 px. Every edge is Off by default.
   Display is under Device on Preferences' index, first (Display, General,
-  Light, Storage, Wi-Fi); the Panel menu lists it there too. It sits with
+  Light, Storage, Wi-Fi); the panel picker lists it there too. It sits with
   Light, the screen's other panel. "Bottom border:" in Block's Bold is
   wider than any panel's label column, so the heading names the border
   once and the rows name the edges, as the Keyboard panel's "Show

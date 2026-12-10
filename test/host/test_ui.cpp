@@ -162,6 +162,14 @@ Refresh tapMenu(Rig& r, int k) {
   return r.tap(p.x, p.y);
 }
 
+// Opens Preferences' panel picker, held upright, and taps its item `k`.
+template <class Rig>
+Refresh pickPanel(Rig& r, int k) {
+  CHECK(r.tap(420, 26) == Refresh::Fast);
+  const Point p = r.app.tapPoint(r.app.popupItemRect(k));
+  return r.tap(p.x, p.y);
+}
+
 // A place on a Preferences panel (or Restore's list): Classic's `y`, laid
 // out for the tests' font's line, as App::prefsY().
 int prefsY(int y) { return lay().below(y); }
@@ -2255,14 +2263,12 @@ void test_prefs_text() {
   CHECK(tapLowerLeft(r, 1) == Refresh::None);
   fonts::useFamily(testFamily);
 
-  // The Panel menu switches panels too, in the index's order: Display,
+  // The panel picker switches panels, in the index's order: Display,
   // General, Light, Storage, Wi-Fi, Buttons, Keyboard, Text.
-  CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(tapMenu(r, 1) != Refresh::None);  // General (fast, or full on a 5th close)
+  CHECK(pickPanel(r, 1) != Refresh::None);  // General (fast, or full on a 5th close)
   CHECK(r.at("screen=prefs:general"));
-  CHECK(logged("ui: prefs panel=general from=menu"));
-  r.tap(kBarMenu, kBarY);
-  CHECK(tapMenu(r, 7) != Refresh::None);  // Text
+  CHECK(logged("ui: prefs panel=general from=picker"));
+  CHECK(pickPanel(r, 7) != Refresh::None);  // Text
   CHECK(r.at("screen=prefs:text"));
 }
 
@@ -3984,8 +3990,7 @@ void test_keyboard_anywhere() {
   CHECK(r.where() == generalAt(456 - 56 - 8, " overlay=none kb=letters"));
   renderBoth(r.app, r.t, "prefs-keyboard-open");
   // The Buttons panel is taller than the space: two pages.
-  CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(tapMenu(r, 5) != Refresh::None);  // Panel > Buttons, the sixth
+  CHECK(pickPanel(r, 5) != Refresh::None);  // Buttons, the sixth
   CHECK(r.where() == "screen=prefs:buttons page=1/2 overlay=none kb=letters");
   renderBoth(r.app, r.t, "prefs-buttons-keyboard");
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
@@ -4103,15 +4108,15 @@ void test_keyboard_alphabetical() {
   CHECK(l.press(keyIn(Layout::LettersAbc, keyboard::KeyKind::Char, 't')) == Refresh::Fast);
   CHECK(logged("ui: launcher jump key=t app=Tasks page=2/2"));
 
-  // The Panel menu lists the panels as the index does, Keyboard after
+  // The panel picker lists the panels as the index does, Keyboard after
   // Buttons. The sleep record keeps each panel's own number: Storage is
   // still 3.
   Rig m;
   m.tap(kCell(2), kRow(1));
   m.after();
-  m.tap(kBarMenu, kBarY);
-  CHECK(tapMenu(m, 6) != Refresh::None);
-  CHECK(logged("ui: menu item=\"Keyboard\""));
+  m.panel("General");
+  CHECK(pickPanel(m, 6) != Refresh::None);
+  CHECK(logged("ui: prefs panel=keyboard from=picker"));
   CHECK(m.at("screen=prefs:keyboard"));
   ResumeState rs = m.app.resumeState(m.t);
   CHECK(rs.prefsPanel == 4);
@@ -5622,10 +5627,11 @@ void test_turned_prefs() {
   // (480 - 412) / 2 - 300 = -266 down.
   CHECK(tapSeen(r, 196 + 120 + 40, 632 - 266 + 20) != Refresh::None);
   CHECK(r.at(generalAt(480 - 72 - 8, " overlay=none").c_str()));
-  // Buttons, from the Panel menu: two pages, the side buttons named by
+  // Buttons, from the panel picker: two pages, the side buttons named by
   // where they are.
-  CHECK(tapSeen(r, 30, 26) == Refresh::Fast);
-  CHECK(tapMenu(r, 5) == Refresh::Fast);
+  CHECK(tapSeen(r, 660, 26) == Refresh::Fast);
+  const Point buttons = r.app.tapPoint(r.app.popupItemRect(5));
+  CHECK(r.tap(buttons.x, buttons.y) == Refresh::Fast);
   CHECK(r.at("screen=prefs:buttons page=1/2 overlay=none"));
   renderBoth(r.app, r.t, "turned-prefs-buttons");
   // Bar slot 1's list of twelve, in two columns.
@@ -7464,7 +7470,7 @@ void test_prefs_index() {
     CHECK(indexLines(c, k) == indexLines(c, l));
     CHECK(k.pitch == 152 && k.nameLeft == 12 && k.headingLeft == 12 && k.ruleRight == 452);
   }
-  // The Panel menu lists them in the index's order.
+  // The panel picker lists them in the index's order.
   {
     const std::vector<int> order = prefsIndexOrder(c);
     const char* const want[] = {"Display", "General", "Light", "Storage", "Wi-Fi", "Buttons", "Keyboard", "Text"};
@@ -7552,13 +7558,25 @@ void test_prefs_index() {
       for (int x = tab.x; x < tab.right(); ++x) same = same && fa.at(x, y) == fb.at(x, y);
     CHECK(same);
   }
-  // The Panel menu, from the index too.
-  CHECK(r.tap(81, 676) == Refresh::Fast);
-  CHECK(r.tap(kBarMenu, kBarY) == Refresh::Fast);
-  CHECK(tapMenu(r, 3) == Refresh::Fast);  // Storage
-  CHECK(r.at("screen=prefs:storage"));
-  CHECK(logged("ui: prefs panel=storage from=menu"));
-  r.tap(81, 676);
+  // The Menu slot and the title open Options, with About alone, on a panel
+  // and on the index.
+  for (const bool index : {false, true}) {
+    if (index) CHECK(r.tap(81, 676) == Refresh::Fast);
+    const std::string where = r.where();
+    for (const Point at : {Point{kBarMenu, kBarY}, Point{60, 26}}) {
+      logLines.clear();
+      CHECK(r.tap(at.x, at.y) == Refresh::Fast);
+      CHECK(logged("ui: menu open title=Options"));
+      CHECK(tapMenu(r, 0) != Refresh::None);
+      CHECK(logged("ui: menu item=\"About\"") && logged("ui: alert open title=\"About\""));
+      tapButton(r, 0);
+      CHECK(r.where() == where);
+    }
+    // Past About, a tap closes it.
+    r.tap(kBarMenu, kBarY);
+    CHECK(tapMenu(r, 1) != Refresh::None);
+    CHECK(r.where() == where);
+  }
 
   // The keyboard over the index: the seven fit above it, and nothing moves.
   {
@@ -7627,10 +7645,6 @@ void test_prefs_index() {
       CHECK(l.at(want));
       CHECK(l.tap(81, 676) == Refresh::Fast);
     }
-    // The Panel menu holds all 18, in the index's order: Date & Time first.
-    CHECK(l.tap(kBarMenu, kBarY) == Refresh::Fast);
-    renderBoth(l.app, l.t, "prefs-index-18-menu");
-    CHECK(l.tap(kBarMenu, kBarY) == Refresh::Fast);
     CHECK(l.tap(kBarKeyboard, kBarY) == Refresh::Fast);
     CHECK(l.at(("screen=prefs:index page=1/" + kbPages + " overlay=none kb=letters").c_str()));
     renderBoth(l.app, l.t, "prefs-index-18-keyboard");

@@ -37,7 +37,7 @@ namespace ui {
 
 // One panel's place in the index.
 struct PrefsEntry {
-  const char* name;  // "General": the index, the Panel menu and the title bar
+  const char* name;  // "General": the index, the panel picker and the title bar
   uint8_t section;   // its section, an index into PrefsCatalog::sections
   uint8_t panel;     // the panel it opens (App's panel number)
 };
@@ -52,7 +52,7 @@ struct PrefsCatalog {
 };
 
 // The entries in the index's order: section by section, alphabetical in
-// each. The Panel menu lists them in this order too.
+// each. The panel picker lists them in this order too.
 std::vector<int> prefsIndexOrder(const PrefsCatalog& c);
 
 // At Classic's line.

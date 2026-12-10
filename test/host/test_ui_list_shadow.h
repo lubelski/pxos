@@ -91,13 +91,12 @@ void test_list_shadow() {
         // the screen is even and white elsewhere. Nothing else on the
         // screen changes (but the title row over a menu).
         const int d = chrome::listShadow(lay());
-        // On the area, but for a menu longer than it is (Preferences' Panel
-        // menu, turned at Classic's line).
+        // On the area.
         const chrome::ListBorder b = chrome::kListBorder;
         const int out = std::max(b.stipple, b.gap);
         CHECK(box.right() + d <= areaW && box.x - out >= 0 && (c.menu || box.y - out >= 0));
         leftmost = std::min(leftmost, box.x);
-        CHECK(box.bottom() + d <= areaH || (c.menu && box.bottom() > areaH));
+        CHECK(box.bottom() + d <= areaH);
         const Rect at0 = {origin.x + box.x, origin.y + box.y, box.w, box.h};
         int wrong = 0, stippled = 0;
         for (int y = c.menu ? at0.y : 0; y < s.height(); ++y)
