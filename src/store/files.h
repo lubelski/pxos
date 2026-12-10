@@ -25,6 +25,8 @@ class Files {
   // not mount).
   virtual bool available() { return true; }
   virtual bool exists(const std::string& name) = 0;
+  // The names of all of them, in no order. False when they cannot be told.
+  virtual bool list(std::vector<std::string>& names) = 0;
   // The whole file. False when it is missing or cannot be read.
   virtual bool read(const std::string& name, std::vector<uint8_t>& out) = 0;
   // Adds `len` bytes to the end of the file, making it when it is missing.
@@ -55,6 +57,11 @@ class MemoryFiles : public Files {
  public:
   bool available() override { return !unavailable; }
   bool exists(const std::string& name) override { return files.count(name) > 0; }
+  bool list(std::vector<std::string>& names) override {
+    names.clear();
+    for (const auto& f : files) names.push_back(f.first);
+    return !unavailable;
+  }
   bool read(const std::string& name, std::vector<uint8_t>& out) override {
     const auto it = files.find(name);
     if (it == files.end()) return false;

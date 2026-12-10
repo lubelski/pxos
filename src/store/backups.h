@@ -50,6 +50,8 @@
 
 namespace store {
 
+class CardRecords;
+
 // The settings file's text, made from the device's settings now.
 using SettingsTextFn = std::string (*)();
 
@@ -83,8 +85,12 @@ class Backups {
   Backups(CardCopy& copy, const Env& env);
 
   // The apps whose records are backed up, in order; the same collections
-  // the card copy copies.
+  // the card copy copies. Card apps' records come after the rest, by name,
+  // whenever they are made.
   void add(Collection* c, const AppRules& rules);
+  // What makes the collections of card apps that Import and Restore find
+  // records of and the store has none for.
+  void setCardRecords(CardRecords* c) { cardRecords_ = c; }
   int apps() const { return static_cast<int>(apps_.size()); }
   const AppRules& rules(int i) const { return apps_[static_cast<size_t>(i)].rules; }
   const std::string& appName(int i) const { return apps_[static_cast<size_t>(i)].c->name(); }
@@ -203,6 +209,9 @@ class Backups {
   };
   enum class Next : uint8_t { Nothing, Import, Restore, Finish };
 
+  // The app of that name, a card app's made if it is not there yet; null
+  // when there is none.
+  App* appFor(const std::string& name);
   bool canStart(const char* what);  // ready for card work; else Done with why
   void sendSnapshot(const char* reason, Next next);
   void applyImport();
@@ -217,6 +226,7 @@ class Backups {
   std::vector<App> apps_;
   SettingsTextFn settings_ = nullptr;
   Categories* categories_ = nullptr;
+  CardRecords* cardRecords_ = nullptr;
   // The card's categories.txt: the categories' revision and the card last
   // written for, so a change or a card found writes it again.
   bool catInFlight_ = false;

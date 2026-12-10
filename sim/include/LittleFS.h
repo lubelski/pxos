@@ -35,6 +35,7 @@ class File {
   bool isDirectory() const;
   const char* name() const;  // the last part of the path, as Arduino-ESP32 3.x gives it
   File openNextFile(const char* mode = "r");
+  std::string getNextFileName();  // its path, "" after the last (a String on the device)
   void close();
 
  private:

@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "../storage/card.h"
+#include "../store/card_records.h"
 
 namespace ui {
 
@@ -64,7 +65,7 @@ AppText parseAppText(std::string_view text);
 
 // An app's folder: 1 to 16 of a-z, 0-9 and '-'. Any other name is not an
 // app's and is passed by (a Mac's "._" files, say).
-bool validCardAppKey(std::string_view key);
+using store::validCardAppKey;
 
 // One of the card's apps, as the launcher knows it.
 struct CardApp {

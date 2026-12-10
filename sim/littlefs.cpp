@@ -138,6 +138,11 @@ File File::openNextFile(const char*) {
   return LittleFS.open(impl_->children[impl_->nextChild++].c_str(), "r");
 }
 
+std::string File::getNextFileName() {
+  if (!impl_ || !impl_->directory || impl_->nextChild >= impl_->children.size()) return "";
+  return impl_->children[impl_->nextChild++];
+}
+
 void File::close() {
   if (!impl_ || !impl_->open) return;
   impl_->open = false;

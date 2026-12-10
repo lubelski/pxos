@@ -7,7 +7,7 @@
 # Compact and Block, whose screens go in thin/, compact/ and block/ folders), the microSD card checks' and the data partition's mount
 # policy (test_storage), the record store's and its card copy's
 # (test_store), snapshots, Import, Restore and Eject (test_backups), record
-# categories in the store (test_categories), Datebook's events in the
+# categories in the store (test_categories), card apps' records there (test_card_records), Datebook's events in the
 # store (test_datebook), the device's side of sync
 # with a desktop and the shared format files in sync-tests/ (test_sync), its
 # pairing and sealed sessions (test_sync_secure), where the store's memory goes (test_store_memory, built
@@ -67,7 +67,7 @@ NOSAN="-std=c++20 -O1 -Wall -Wextra -Werror $MBEDTLS $LUA"
 export FLAGS NOSAN MBEDTLS_LIB LUA_LIB
 
 STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp \
-  src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/sync.cpp src/store/outside.cpp"
+  src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/card_records.cpp src/store/sync.cpp src/store/outside.cpp"
 FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp \
   src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp"
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"
@@ -93,6 +93,7 @@ UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
     echo "test_sync: test/host/test_sync.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_sync_secure: test/host/test_sync_secure.cpp src/store/sync_secure.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_categories: test/host/test_categories.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
+    echo "test_card_records: test/host/test_card_records.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_datebook: test/host/test_datebook.cpp src/ui/datebook.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_store_memory: test/host/test_store_memory.cpp src/storage/card.cpp src/ui/records.cpp $STORE"
     echo "test_power: test/host/test_power.cpp src/power/power.cpp"
@@ -177,7 +178,7 @@ for family in $FAMILIES; do
   fi
 done
 if [ "$RENDERS" -eq 0 ]; then
-  for t in test_wifi test_storage test_store test_backups test_sync test_sync_secure test_categories test_datebook test_store_memory test_power \
+  for t in test_wifi test_storage test_store test_backups test_sync test_sync_secure test_categories test_card_records test_datebook test_store_memory test_power \
            test_drive test_serial_log test_dev test_book test_reader_layout; do
     start "$t" "$OUT/$t"
   done

@@ -376,9 +376,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 - A record type is a collection in `src/main.cpp` (its file
   `/store/<name>.db`), added to `cardCopy`, `backups` (with its
   `store::AppRules`: label, words, body limit, title, `normalise`),
-  `quietCompaction` and the two `flush()` lists (restart, sleep); the
+  `quietCompaction` and `flushStore()`; the
   store, the card copy, snapshots, Import and Restore then need nothing
-  else. Datebook's events are done this way (`src/ui/datebook.h`,
+  else. Card apps' records are the exception: `CardRecords`
+  (`src/store/card_records.h`, `test_card_records`) makes and adds a
+  collection for each app that has any, by what is in flash. Datebook's events are done this way (`src/ui/datebook.h`,
   [docs/datebook.md](docs/datebook.md)), the record tested by
   `test_datebook` over memory files and the model card, without the UI.
   Each collection adds a file to every snapshot (`files_in rename/sd/pxos/backups`

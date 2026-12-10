@@ -70,6 +70,7 @@
 #include "storage/data_mount.h"
 #include "storage/sdmmc_card.h"
 #include "store/backups.h"
+#include "store/card_records.h"
 #include "store/bench.h"
 #include "store/card_copy.h"
 #include "store/card_worker.h"
@@ -254,6 +255,16 @@ class LittleFsStoreFiles : public store::Files {
 
   bool available() override { return mounted; }
   bool exists(const std::string& name) override { return mounted && LittleFS.exists(path(name).c_str()); }
+  bool list(std::vector<std::string>& names) override {
+    names.clear();
+    if (!mounted) return false;
+    File dir = LittleFS.open(kStoreDir, "r");
+    if (!dir || !dir.isDirectory()) return false;
+    // By name alone: opening each is what is slow on littlefs.
+    for (auto n = dir.getNextFileName(); n.c_str()[0] != '\0'; n = dir.getNextFileName())
+      names.push_back(std::strrchr(n.c_str(), '/') + 1);
+    return true;
+  }
   bool read(const std::string& name, std::vector<uint8_t>& out) override {
     if (!mounted) return false;
     File f = LittleFS.open(path(name).c_str(), "r");
@@ -465,6 +476,20 @@ store::CardCopy cardCopy(card, logLine);
 // Snapshots on the card, Import and Restore (store/backups.h), through the
 // card copy's worker.
 store::Backups backups(cardCopy, storeEnv());
+// Every card app's records (store/card_records.h), made once the App has
+// the categories.
+store::CardRecords* cardRecords = nullptr;
+
+// Writes what the store holds only in memory: before a restart, a sleep or
+// a share.
+void flushStore() {
+  memos.flush();
+  tasks.flush();
+  events.flush();
+  categories.flush();
+  cardStates.flush();
+  cardRecords->flush();
+}
 // The settings file in a snapshot: Preferences as they are now.
 // Preferences as they are now, and each app's own preferences after them.
 std::string settingsTextNow() { return app ? app->settingsFileText() : std::string(); }
@@ -475,11 +500,7 @@ std::string settingsTextNow() { return app ? app->settingsFileText() : std::stri
 [[noreturn]] void restartDevice() {
   serial_log::print("ui: restart\n");
   if (kAsyncRefresh) display.waitRefreshComplete();
-  memos.flush();
-  tasks.flush();
-  events.flush();
-  categories.flush();
-  cardStates.flush();
+  flushStore();
   cardCopy.pause();
   LittleFS.end();
   nvs.end();
@@ -2193,11 +2214,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   // save are marked in flash, and the copy stops after the file in hand;
   // what is left waits for the wake.
   quietCompaction.now("sleep");
-  memos.flush();
-  tasks.flush();
-  events.flush();
-  categories.flush();
-  cardStates.flush();
+  flushStore();
   cardCopy.pause();
   // The light off through the sleep, its pins held low. The wake sets it
   // again from Preferences.
@@ -2647,11 +2664,7 @@ void driveShare() {
     return refuse(why);
   }
   // As Restart: what the store holds only in memory, and Preferences.
-  memos.flush();
-  tasks.flush();
-  events.flush();
-  categories.flush();
-  cardStates.flush();
+  flushStore();
   saveChanged();
 #ifdef ESP_PLATFORM
   drive::Handoff h;
@@ -2806,11 +2819,16 @@ void setup() {
   cardCopy.add(&tasks, "Tasks");
   cardCopy.add(&events, "Events");
   cardCopy.add(&cardStates, "App state");
-  cardCopy.booted();
   backups.add(&memos, ui::memoRules());
   backups.add(&tasks, ui::taskRules());
   backups.add(&events, ui::eventRules());
   backups.add(&cardStates, ui::cardStateRules());
+  // Card apps' records, by what is in flash: before anything is copied or
+  // backed up, whatever is on the card.
+  static store::CardRecords records(&storeFiles, storeEnv(), app->categories(), cardCopy, backups, quietCompaction);
+  cardRecords = &records;
+  cardRecords->find();
+  cardCopy.booted();
   backups.setSettings(settingsTextNow);
   backups.setCategories(&app->categories());
   backups.booted();

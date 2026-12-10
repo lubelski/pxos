@@ -118,10 +118,6 @@ AppText parseAppText(std::string_view text) {
   return out;
 }
 
-bool validCardAppKey(std::string_view key) {
-  return !key.empty() && key.size() <= 16 && key.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == key.npos;
-}
-
 std::string cardAppsText(const std::vector<CardApp>& apps) {
   std::string out;
   for (const CardApp& a : apps) out += a.key + "\t" + a.name + "\t" + a.category + "\n";
