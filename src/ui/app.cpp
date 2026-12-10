@@ -1524,11 +1524,16 @@ Rect shifted(const Rect& r, Point d) { return r.h > 0 ? Rect{r.x + d.x, r.y + d.
 
 // An alert drawn at a fixed place is shifted on from there turned
 // (overlayShift()); so are its parts.
-Rect App::overlayButtonAt(int i) const { return shifted(overlayButtonIn(i), overlayShift()); }
-Rect App::overlayRowAt(int i) const { return shifted(overlayRowIn(i), overlayShift()); }
+Rect App::overlayButtonAt(int i) const {
+  const UseFont use(*this, screenFont());
+  return shifted(overlayButtonIn(i), overlayShift());
+}
+Rect App::overlayRowAt(int i) const {
+  const UseFont use(*this, screenFont());
+  return shifted(overlayRowIn(i), overlayShift());
+}
 
 Rect App::overlayButtonIn(int i) const {
-  const UseFont use(*this, screenFont());
   const Overlay o = overlay_ == Overlay::Popup ? popupDialog() : overlay_;
   switch (o) {
     case Overlay::AppPrefs:
@@ -1577,7 +1582,6 @@ Rect App::overlayButtonIn(int i) const {
 }
 
 Rect App::overlayRowIn(int i) const {
-  const UseFont use(*this, screenFont());
   const Overlay o = overlay_ == Overlay::Popup ? popupDialog() : overlay_;
   switch (o) {
     case Overlay::AppPrefs: {
@@ -1774,7 +1778,7 @@ Rect App::confirmButton(int i) const {
 Rect App::alertDone() const {
   static constexpr int kW[1] = {kAlertDone.w};
   static constexpr const char* kLabels[1] = {"Done"};
-  return alertBox(kAlert, kAlertBelow).button(kW, kLabels, 0, kAlertDone.x - kAlert.x, kAlertBelow);
+  return alertBox(alertRect(), kAlertBelow).button(kW, kLabels, 0, kAlertDone.x - kAlert.x, kAlertBelow);
 }
 
 Rect App::questionButton(int i) const {
@@ -1797,7 +1801,7 @@ Point App::overlayShift() const {
     case Overlay::EventTime:
       return dialogShift(kEventTimeDialog);
     case Overlay::Alert:
-      return dialogShift(alertBox(kAlert, kAlertBelow).r);
+      return dialogShift(alertBox(alertRect(), kAlertBelow).r);
     case Overlay::ConfirmDelete:
     case Overlay::ConfirmRestart:
     case Overlay::ConfirmPurge:
@@ -4294,24 +4298,45 @@ void App::drawSetDate(Surface& s) const {
   chrome::commandButton(s, kCancel, "Cancel", false);
 }
 
+// A body of one or two lines sits in the box as it is drawn; each line
+// more makes the alert a line taller, up to kAlertMaxLines, and a body
+// longer still ends in an ellipsis.
+namespace {
+constexpr int kAlertPlainLines = 2, kAlertMaxLines = 5;
+}
+int App::alertLines(std::vector<TextLine>& lines) const {
+  wrapText(fonts::kStandard, alertBody_, layout().px(392), lines);
+  return std::min<int>(kAlertMaxLines, static_cast<int>(lines.size()));
+}
+
+// In Classic's sizes, as kAlert is.
+Rect App::alertRect() const {
+  std::vector<TextLine> lines;
+  const int more = std::max(0, alertLines(lines) - kAlertPlainLines) * kClassicLine;
+  return {kAlert.x, kAlert.y - more, kAlert.w, kAlert.h + more};
+}
+
 void App::drawAlert(Surface& s) const {
   // Classic's places in the alert (kAlert), from its left and top edges.
-  const chrome::DialogBox d = alertBox(kAlert, kAlertBelow);
+  const Rect c = alertRect();
+  const chrome::DialogBox d = alertBox(c, kAlertBelow);
   const LineLayout& L = d.type;
   chrome::dialogFrame(s, d.r, alertTitle_, L);
   const int boxX = d.x(24), boxW = L.px(416);
-  s.dashedRect({boxX, d.y(80), boxW, L.px(160)}, 3, 9, 6, kBlack);
-  // A body of more than one line moves up, the headline with it, by half
-  // a line for each line more.
+  s.dashedRect({boxX, d.y(80), boxW, L.px(160 + c.h - kAlert.h)}, 3, 9, 6, kBlack);
+  // A second line moves the body up, the headline with it, by half a line.
   std::vector<TextLine> lines;
-  wrapText(fonts::kStandard, alertBody_, L.px(392), lines);
-  const int n = std::min<int>(3, static_cast<int>(lines.size()));
+  const int n = alertLines(lines);
   const int lh = fonts::kStandard.lineHeight;
-  const int up = (n - 1) * lh / 2;
-  s.textCentered(fonts::kBold, boxX, boxW, d.y(116) - up, alertHeadline_.c_str(), kBlack);
+  const int up = (std::min(n, kAlertPlainLines) - 1) * lh / 2;
+  s.textCentered(fonts::kBold, boxX, boxW, d.y(116) - up, fitted(fonts::kBold, alertHeadline_, boxW - L.px(12)).c_str(),
+                 kBlack);
   for (int i = 0; i < n; ++i) {
     const TextLine& l = lines[static_cast<size_t>(i)];
-    std::string t = alertBody_.substr(static_cast<size_t>(l.start), static_cast<size_t>(l.end - l.start));
+    const bool cut = i == n - 1 && static_cast<int>(lines.size()) > n;
+    std::string t = alertBody_.substr(static_cast<size_t>(l.start),
+                                      cut ? std::string::npos : static_cast<size_t>(l.end - l.start));
+    if (cut) t = fitted(fonts::kStandard, t, L.px(392));
     while (!t.empty() && t.back() == ' ') t.pop_back();
     s.textCentered(fonts::kStandard, boxX, boxW, d.y(174) - up + i * lh, t.c_str(), kBlack);
   }
