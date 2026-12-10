@@ -10,9 +10,9 @@
 0:WAIT:^ui: prefs panel=light from=index
 0:WAIT:^ui: shown screen=prefs:light page=1/1 overlay=none 
 0:SHOT:prefs-light.png
-# Light's checkbox: on.
-700:TAP:230,88
-0:WAIT:^ui: checkbox name=light on=1
+# Light's toggle: Yes.
+700:TAP:400,88
+0:WAIT:^ui: toggle name=light on=1
 0:WAIT:^ui: light set on=1 brightness=3 warmth=Neutral why=preferences$
 0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
 0:WAIT:^ui: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184 full=1023 permille=360 ok=1 why=change$

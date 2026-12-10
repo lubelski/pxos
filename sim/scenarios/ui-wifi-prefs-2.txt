@@ -87,8 +87,8 @@
 0:WAIT:^ui: wifi changed
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-joined.png
-# Wi-Fi: Off.
-700:TAP:391,342
+# Wi-Fi: No.
+700:TAP:391,550
 0:WAIT:^ui: wifi enabled=0
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-off.png

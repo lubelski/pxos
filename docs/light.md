@@ -8,8 +8,8 @@ read from FreeInk's board profile, as the text says.
 
 ## What it does
 
-- **Preferences > Light** has three rows, a checkbox and two pickers:
-  - **Light**, the checkbox.
+- **Preferences > Light** has three rows, a toggle and two pickers:
+  - **Light**, No or Yes.
   - **Brightness:** 1 to 5, dimmest to brightest.
   - **Warmth:** Coolest, Cool, Neutral, Warm, Warmest.
 

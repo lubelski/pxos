@@ -13,7 +13,7 @@ Checked in the host tests and the simulator; not yet on the device.
 
 ## Turning it on
 
-**Preferences > General > Dev Mode**, a checkbox, the last row of the
+**Preferences > General > Dev Mode**, a toggle, the last row of the
 panel, under Battery. The label is "Dev Mode" on screen (owner,
 2026-12-08: "let's rename this to 'Dev Mode'"). Off by default.
 
@@ -21,7 +21,7 @@ panel, under Battery. The label is "Dev Mode" on screen (owner,
   the end, 1 on and 0 off. A format 10 record (44 bytes) loads with it off.
 - **Not in a snapshot's settings.txt,** so a restore never turns it on and
   never turns it off.
-- **Logs:** `ui: checkbox name=developer_mode on=1`, then
+- **Logs:** `ui: toggle name=developer_mode on=1`, then
   `ui: developer_mode on why=preferences` (or `off`) when it is tapped, and
   `ui: developer_mode on why=boot` at every start while it is on.
 

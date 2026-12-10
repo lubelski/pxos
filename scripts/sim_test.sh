@@ -192,7 +192,7 @@ for mode in mono gray4; do
               launcher-menu-options launcher-display-options launcher-wide \
               button-popup button-popup-bottom buttons-home-moved prefs-buttons-up-centered \
               memo-up-centered memo-read memo-keyboard memo-keyboard-shift memo-new \
-              prefs-keyboard prefs-keyboard-on memo-keyboard-lowercase \
+              prefs-keyboard lowercase-popup prefs-keyboard-on memo-keyboard-lowercase \
               memo-keyboard-lowercase-shift launcher-keyboard memos-keyboard \
               prefs-index-keyboard prefs-buttons-keyboard prefs-buttons-keyboard-page2 \
               bar-6-slots-scroll memo-bar-full-refresh memos-menu-options memos-prefs \

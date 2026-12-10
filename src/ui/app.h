@@ -200,6 +200,10 @@ class App {
   // Restore…, Restart…; Wi-Fi's picker, Scan, Other…, Forget, then its
   // networks' rows.
   Rect prefsControlAt(int i) const;
+  // Its control `i` when that is a toggle: where word `w` (0 off, 1 on) is
+  // tapped, and the control itself. Empty for any other.
+  Rect prefsToggleWordAt(int i, int w) const;
+  Rect prefsToggleAt(int i) const;
   // What is open over the screen, as laid out (in the app area; empty when
   // there is none): the open dialog's or alert's command button `i` (OK
   // or the action first); its tapped row `i` (an app's Preferences: its
@@ -518,7 +522,7 @@ class App {
     ConfirmMacRestore,  // Sync: restore the backup the Mac offers?
   };
   enum class PopupKind : uint8_t {
-    AutoSleep, Button, TextOption, KeyboardLayout, Orientation,
+    AutoSleep, Button, TextOption, Lowercase, KeyboardLayout, Orientation,
     LightBrightness, LightWarmth,
     AppPref,  // a picker in an app's Preferences dialog: the dialog stays under it
     TaskPriority,  // a task's 1 to 5, from the list
@@ -536,10 +540,28 @@ class App {
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
     PrefsPanel,     // Preferences' title picker: every panel, in the index's order
   };
-  // Preferences' two-state settings, each a checkbox's row: General's Dev
-  // Mode, Keyboard's lower case, Light and Wi-Fi's switches.
-  enum class Checkbox : uint8_t { DeveloperMode, Lowercase, Light, Wifi };
-  Refresh tapCheckbox(Checkbox c);
+  // Preferences' settings with a toggle: General's Dev Mode, Light's and
+  // Wi-Fi's switches.
+  enum class Toggle : uint8_t { DeveloperMode, Light, Wifi };
+  // Such a row: the label from the margin, the control at the right, its
+  // right edge the pickers' boxes'.
+  struct ToggleRow {
+    int top;            // the label's text top
+    const char* label;
+    Rect band;          // the whole row, the area's width, all of it tapped
+    Rect control;       // the control's frame
+    // What a tap at `x` on the band is on: a word (0 off, 1 on), or the
+    // label (-1). The words split the band at the control's middle, No's
+    // from just short of the control, Yes's to the area's right edge.
+    int wordAt(int x) const;
+    Rect word(int i) const;
+  };
+  ToggleRow toggleRow(Toggle t) const;
+  bool prefsToggle(int i, ToggleRow& row) const;
+  bool toggleOn(Toggle t) const;
+  void drawToggle(Surface& s, Toggle t) const;
+  // A tap on the row: a word selects it, the label flips.
+  Refresh tapToggle(Toggle t, int x);
   // The sleep record stores the panel's number: a new one goes at the end.
   enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display };
   static constexpr int kPrefsPanelCount = 8;
@@ -840,11 +862,11 @@ class App {
   // Classic's scaled. A row with a picker or a framed field is stacked: its
   // label on its own line, the control under it, full width. A row that
   // only shows a value is one line: its label, then the value at
-  // formValueColumn(). So is a two-state setting's: a checkbox, then its
-  // label.
+  // formValueColumn(). So is a two-state setting's: its label, then its
+  // toggle at the right (toggleRow()).
   int formControlX() const;       // every label's and control's left edge
   int formPitch() const;          // a stacked row, from its label to the next row
-  int formValueH() const;         // a one-line row (a value's, a checkbox's), from its line to the next row
+  int formValueH() const;         // a one-line row (a value's, a toggle's), from its line to the next row
   // The first row's top; then the top of the row after `stacked` stacked
   // rows and `values` one-line rows. A one-line row's text is at its top.
   int formBlockTop(int stacked = 0, int values = 0) const;
@@ -858,19 +880,12 @@ class App {
   Rect formBox(int top) const;    // a field's or picker's box, for a row at `top`
   int generalTop(int row) const;  // General's row `row`: Battery's and Dev Mode's line, the others' box text
   int lightTop(int row) const;    // the Light panel's row `row`: Light's line, the others' box text
-  int lowercaseTop() const;       // the Keyboard panel's checkbox's line
   // A field's or picker's text: 16 px into its box.
   int formValueX() const { return formControlX() + 16; }
   // A value row's value: one column on every panel, after the widest of
   // the panels' value labels.
   int formValueColumn() const;
   void formValueRow(Surface& s, int top, const char* label, const char* value) const;
-  // A two-state setting's row: one line, a checkbox at the margin and its
-  // label beside it (chrome::checkBox()). `top` is the line's, as a value
-  // row's; formCheckRect() is the row's whole band, all of it tapped.
-  Rect formCheckRect(int top) const;
-  Rect formCheckBox(int top) const;  // the box itself
-  void formCheckRow(Surface& s, int top, const char* label, bool on) const;
   // Storage's buttons: 0 Import, 1 Restore, 2 Restart.
   Rect storeButton(int i) const;
   int wifiRuleY() const;

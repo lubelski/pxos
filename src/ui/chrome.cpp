@@ -1,7 +1,6 @@
 #include "chrome.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdlib>
 
 #include "fonts.h"
@@ -303,13 +302,13 @@ void divider(Surface& s, const Rect& r) {
 namespace {
 
 // How far a chamfer cuts into row `j` of a corner, counted from the edge
-// it sits on: kButtonChamfer at the edge, nothing from that far in.
-int chamferInset(int j) { return j < kButtonChamfer ? kButtonChamfer - j : 0; }
+// it sits on: `c` at the edge, nothing from that far in.
+int chamferInset(int j, int c = kButtonChamfer) { return j < c ? c - j : 0; }
 
 // The chamfered shape filled with `tone`, row by row.
-void fillChamfered(Surface& s, const Rect& r, uint8_t tone) {
+void fillChamfered(Surface& s, const Rect& r, uint8_t tone, int c = kButtonChamfer) {
   for (int j = 0; j < r.h; ++j) {
-    const int in = chamferInset(std::min(j, r.h - 1 - j));
+    const int in = chamferInset(std::min(j, r.h - 1 - j), c);
     s.fill({r.x + in, r.y + j, r.w - 2 * in, 1}, tone);
   }
 }
@@ -355,52 +354,39 @@ void commandButton(Surface& s, const Rect& r, const char* label, bool primary, c
 
 namespace {
 
-CheckMark gCheckMark = static_cast<CheckMark>(X4_UI_CHECK_MARK);
-
-// A stroke from (x0, y0) down to (x1, y1), `w` pixels a row: whole pixels,
-// so a mark's edges step evenly on the 1-bit panel.
-void stepStroke(Surface& s, int x0, int y0, int x1, int y1, int w) {
-  for (int y = y0; y <= y1; ++y) {
-    const float at = y1 == y0 ? 0.0f : static_cast<float>(y - y0) / static_cast<float>(y1 - y0);
-    const int x = x0 + static_cast<int>(std::lround(at * static_cast<float>(x1 - x0)));
-    s.fill({x - w / 2, y, w, 1}, kBlack);
-  }
-}
+// The toggle's white ring, between its border and the black block: wide
+// enough to read on the panel as space, not as a border's thickness.
+constexpr int kToggleRing = 5;
+// The block's cut corners: smaller than the frame's, as it sits inside it.
+constexpr int kToggleChamfer = 3;
+constexpr int kToggleH = 48, kToggleMinH = 36;  // Classic's height; the least at any line
+constexpr int kTogglePad = 16;                  // Classic's, each side of the wider word
 
 }  // namespace
 
-bool gCheckboxSampler = X4_UI_CHECKBOX_SAMPLER != 0;
-CheckMark checkMark() { return gCheckMark; }
-void setCheckMark(CheckMark mark) { gCheckMark = mark; }
-bool checkboxSampler() { return gCheckboxSampler; }
-void setCheckboxSampler(bool on) { gCheckboxSampler = on; }
+Size toggleSize(const LineLayout& type) {
+  int w = 0;
+  for (const char* word : kToggleWords) w = std::max(w, Surface::textWidth(fonts::kStandard, word));
+  const int edge = kButtonBorder + kToggleRing;
+  return {2 * (edge + w + 2 * type.px(kTogglePad)), std::max(type.px(kToggleH), kToggleMinH)};
+}
 
-void checkBox(Surface& s, const Rect& box, bool on, CheckMark mark) {
-  fillChamfered(s, box, kWhite);
-  buttonBorder(s, box);
-  if (!on) return;
-  const int d = box.w;
-  switch (mark) {
-    case CheckMark::Tick: {
-      // A short stroke down to the elbow, a long one up from it, each 2 px
-      // thick: 3 px a row on the slant.
-      const int ex = box.x + d * 42 / 100, ey = box.y + d * 77 / 100;
-      stepStroke(s, box.x + d * 20 / 100, box.y + d * 50 / 100, ex, ey, 3);
-      stepStroke(s, box.x + d * 80 / 100, box.y + d * 20 / 100, ex, ey, 3);
-      break;
-    }
-    case CheckMark::Square: {
-      const int in = 4;  // the border and 3 px of white
-      s.fill({box.x + in, box.y + in, d - 2 * in, box.h - 2 * in}, kBlack);
-      break;
-    }
-    case CheckMark::Cross: {
-      // From cut corner to cut corner, just inside the border.
-      const int in = kButtonChamfer - 1;
-      stepStroke(s, box.x + in, box.y + in, box.right() - 1 - in, box.bottom() - 1 - in, 3);
-      stepStroke(s, box.right() - 1 - in, box.y + in, box.x + in, box.bottom() - 1 - in, 3);
-      break;
-    }
+Rect toggleBlock(const Rect& frame, int word) {
+  const int edge = kButtonBorder + kToggleRing, w = (frame.w - 2 * edge) / 2;
+  return {frame.x + edge + word * w, frame.y + edge, w, frame.h - 2 * edge};
+}
+
+void toggle(Surface& s, const Rect& frame, int selected) {
+  fillChamfered(s, frame, kWhite);
+  buttonBorder(s, frame);
+  fillChamfered(s, toggleBlock(frame, selected), kBlack, kToggleChamfer);
+  // The words' capitals in the frame's middle.
+  const Font& f = fonts::kStandard;
+  const Glyph* cap = findGlyph(f, 'H');
+  const int top = cap ? frame.y + (frame.h - cap->h) / 2 - f.ascent - cap->top : frame.y + (frame.h - f.lineHeight) / 2;
+  for (int i = 0; i < 2; ++i) {
+    const Rect half = toggleBlock(frame, i);
+    s.textCentered(f, half.x, half.w, top, kToggleWords[i], i == selected ? kWhite : kBlack);
   }
 }
 

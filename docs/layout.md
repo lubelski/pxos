@@ -140,8 +140,8 @@ Classic's scaled by the line. A row is one of three kinds:
 - **A row that only shows a value** (most of Storage, Wi-Fi's network,
   General's battery) is **one line**: its label from the margin, its value
   on the same line in a column.
-- **A row for a two-state setting** is **one line** too: a checkbox at the
-  margin and its label beside it ([Checkboxes](#checkboxes)).
+- **A row for a setting that is on or off** is **one line** too: its label
+  at the margin and a toggle at the right ([Toggles](#toggles)).
 
 The owner chose stacked forms over a column of labels beside their
 controls, 2026-12-08 ("let's try stacked forms for prefs. the columns just
@@ -197,39 +197,45 @@ from, one line for anything that is only read.
 - `App::prefsControlAt(i)` gives the open panel's control `i` as drawn,
   for the tests and scenarios to tap.
 
-### Checkboxes
+### Toggles
 
-A setting that is only on or off is a checkbox: General's Dev Mode,
-Keyboard's Show lowercase letters, Light's Light and Wi-Fi's Wi-Fi. Until
-2026-12-09 each was a picker of Off and On, two taps and a popup; the owner
-asked to "invent a checkbox". The whole row, from the area's left edge to
-where a control's box ends, toggles it (`App::formCheckRect()`,
-`App::tapCheckbox()`), logged `ui: checkbox name=<name> on=<0|1>`. The box
-is `px(28)`, at least 24 px, in the border buttons and pickers share; a
-smaller one's cut corners would make it a circle. Its label is Bold, as
-every setting's is, with no colon. The Reader's Full screen, in its own
-Preferences dialog, is still a picker.
+Dev Mode (General), Light (Light) and Wi-Fi (Wi-Fi) are each a toggle: an
+elongated frame holding two words, **No** and **Yes**, the one selected
+white on a black block (`chrome::toggle()`). The owner, 2026-12-09, after
+seeing a checkbox on the device: "what if we do a elongated [ no | yes ]
+kind of shape and a very clear [inversion] highlight on the selected one",
+with "some padding between the control itself and the selection effect", so
+that which is selected is never in doubt.
 
-Three marks to choose from, black in both modes (`chrome::CheckMark`):
+| Part | Rule | Classic | Thin | Block | Compact |
+|---|---|---|---|---|---|
+| The frame | twice the wider word and `px(16)` each side, and the ring; `px(48)` tall, at least 36 | 174 x 48 | 164 x 48 | 178 x 48 | 120 x 36 |
+| The black block | half the frame's inside | 81 x 36 | 76 x 36 | 83 x 36 | 54 x 24 |
 
-| Mark | | Build flag |
-|---|---|---|
-| A | a tick, 2 px strokes (the default) | none, or `-DX4_UI_CHECK_MARK=0` |
-| B | a solid square, 3 px inside the border | `-DX4_UI_CHECK_MARK=1` |
-| C | an X from corner to corner | `-DX4_UI_CHECK_MARK=2` |
+- **The frame** is the 1 px border buttons and pickers share. Its right
+  edge is the pickers' boxes', and its middle the label's capitals'.
+- **A white ring** of 5 px, in every font, keeps the block off the frame,
+  so it reads as space on the panel and not as a thick border. The block's
+  own corners are cut 3 px.
+- **Only the block moves.** The halves are the same size and the words
+  keep their places, font and weight in both states. There is no line
+  between the words, which could be read as part of the selection.
+- **The words** are `chrome::kToggleWords`.
+- **A tap on a word** selects it, so one on the word already selected does
+  nothing; a tap on the label flips it (`App::ToggleRow`,
+  `App::tapToggle()`). The row's whole height is tapped, split at the
+  control's middle: No's target starts 16 px left of the frame, and Yes's
+  runs to the area's right edge. A change is logged
+  `ui: toggle name=<name> on=<0|1>`.
 
-**The sampler build.** `-DX4_UI_CHECKBOX_SAMPLER=1` draws every checkbox
-row with three boxes, A, B and C from the left, then its label (cut short
-where it no longer fits); a tap turns all three on or off together:
+Show lowercase letters (Keyboard) is a picker of Yes and No, since its
+label does not fit beside a toggle at Classic's line. The Reader's Full
+screen, in its own Preferences dialog, is a picker of Off and On. All of
+them were pickers until a checkbox was tried on 2026-12-09.
 
-```sh
-PLATFORMIO_BUILD_FLAGS="-DX4_UI_CHECKBOX_SAMPLER=1" ./scripts/build.sh
-```
-
-A build with either flag logs `ui: checkbox sampler=<0|1> mark=<0-2>`
-after `ui: boot`. `test_checkboxes` renders each mark
-(`ui-mono-checkbox-<a|b|c>-on`), the sampler (`ui-mono-checkbox-sampler-on`)
-and the marks enlarged (`ui-mono-checkbox-marks-6x`).
+`test_toggles` (`test/host/test_ui_toggle.h`) renders the rows
+(`ui-mono-toggle-<row>-<on|off>`) and the control enlarged
+(`ui-mono-toggle-close-5x`).
 
 ### The picker of panels
 

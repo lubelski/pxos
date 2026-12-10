@@ -1193,7 +1193,7 @@ constexpr int kBarY = 760;
 constexpr int kScrollDownX = 466, kScrollDownY = 706;
 // Preferences' form, as App::formTop() lays it out for the tests' font: a
 // picker's row stacked, its label on its own line and its box under it; a
-// value's or a checkbox's row one line. kFormRowGap is the room after a
+// value's or a toggle's row one line. kFormRowGap is the room after a
 // stacked row's box, kFormLineH a one-line row's height (app.cpp's).
 constexpr int kFormRowGap = 22, kFormLineH = 60;
 int formLabelH() { return fonts::kBold.lineHeight + lay().px(4); }
@@ -1204,8 +1204,8 @@ int formBlockTop(int stacked = 0, int values = 0) {
 }
 int formBoxTop(int blockTop) { return blockTop + formLabelH() + lay().px(12) + lay().tapPad(56); }
 int formTop(int row) { return formBoxTop(formBlockTop(row)); }
-// A checkbox's row at `top`: its band, the middle of which is its line's.
-int formCheckBottom(int top) { return top + fonts::kBold.lineHeight / 2 - formValueH() / 2 + formValueH(); }
+// A toggle's row at `top`: its band, the middle of which is its line's.
+int formToggleBottom(int top) { return top + fonts::kBold.lineHeight / 2 - formValueH() / 2 + formValueH(); }
 [[maybe_unused]] int formHeadingH() { return fonts::kBold.lineHeight + lay().px(4) + 2 + lay().px(14); }
 // The middle of the open panel's control `i` (App::prefsControlAt()), in
 // the coordinates tap() takes: General's Set Time, Set Date, Auto-sleep,
@@ -1250,10 +1250,10 @@ bool storagePaged(int windowBottom) {
 int storagePages(int windowBottom) {
   return storagePaged(windowBottom) ? 2 : panelPages(storagePanelBottom(), windowBottom);
 }
-// General's pages, its last row Dev Mode's checkbox, after four stacked
+// General's pages, its last row Dev Mode's toggle, after four stacked
 // rows and Battery's line.
 int generalPages(int windowBottom) {
-  return panelPages(formCheckBottom(formBlockTop(4, 1)), windowBottom);
+  return panelPages(formToggleBottom(formBlockTop(4, 1)), windowBottom);
 }
 // A panel's window upright with the keyboard closed: from the title row to
 // 8 px above Done.
@@ -3298,20 +3298,23 @@ void test_prefs_keyboard() {
   CHECK(r.at("screen=prefs:keyboard page=1/1 overlay=none"));
   CHECK(!r.app.settings().showLowercase);
   renderBoth(r.app, r.t, "prefs-keyboard");
-  // Layout first, then Show lowercase letters, a checkbox: its row's whole
-  // band, from the margin across the panel, toggles it, with no popup.
+  // Layout first, then Show lowercase letters, its label on a line of its
+  // own and its picker under it, Yes and No. Its popup opens with No over
+  // the row.
   CHECK(r.tap(200, 400) == Refresh::None);  // below the rows: nothing
   CHECK(r.tap(prefsCtl(1).x, prefsCtl(1).y) == Refresh::Fast);
-  CHECK(logged("ui: checkbox name=lowercase on=1"));
-  CHECK(r.app.settings().showLowercase && r.app.takeSettingsChanged());
-  CHECK(r.at("screen=prefs:keyboard page=1/1 overlay=none"));
+  CHECK(logged("ui: popup open kind=lowercase control=0"));
+  renderBoth(r.app, r.t, "lowercase-popup");
+  CHECK(r.tap(kPopupX(), kPopupItem(0, 1, 0, 2)) == Refresh::Fast);
+  CHECK(logged("ui: popup choose=\"Yes\""));
+  CHECK(r.app.settings().showLowercase);
+  CHECK(r.app.takeSettingsChanged());
   renderBoth(r.app, r.t, "prefs-keyboard-on");
-  const Rect row = r.app.prefsControlAt(1);
-  CHECK(row.x <= lay().px(16) && row.w >= 400 && row.h >= kTouchMin);
-  CHECK(r.tap(row.x + 2, row.y + 2) == Refresh::Fast);
-  CHECK(!r.app.settings().showLowercase);
-  CHECK(r.tap(row.right() - 2, row.bottom() - 2) == Refresh::Fast);
-  CHECK(r.app.settings().showLowercase && r.app.takeSettingsChanged());
+  // Yes again, now over the row: nothing to save.
+  CHECK(r.tap(prefsCtl(1).x, prefsCtl(1).y) == Refresh::Fast);
+  CHECK(r.tap(kPopupX(), kPopupItem(0, 0, 0, 2)) == Refresh::Fast);
+  CHECK(r.app.settings().showLowercase);
+  CHECK(!r.app.takeSettingsChanged());
 
   // A memo's keyboard now shows lower case, and capitals while shift is on.
   // What is typed is the same as with the setting off.
@@ -3609,9 +3612,10 @@ void test_sleep() {
     renderBoth(r.app, r.t, "prefs-general-10-minutes");
   }
   {
-    // Developer mode (docs/developer-mode.md): off by default, a checkbox
-    // on a line under Battery's. A tap anywhere on its row turns it on,
-    // saved and logged; another, off.
+    // Developer mode (docs/developer-mode.md): off by default, a toggle
+    // on a line under Battery's. A tap on its label flips it, saved and
+    // logged; a tap on a word selects that one, and the one already
+    // selected does nothing.
     Rig r;
     r.tap(kCell(2), kRow(1));
     r.after();
@@ -3621,17 +3625,28 @@ void test_sleep() {
     r.app.takeSettingsChanged();
     CHECK(r.tap(prefsCtlShown(r, 4).x, prefsCtlShown(r, 4).y) == Refresh::Fast);
     CHECK(r.app.settings().developerMode);
-    CHECK(logged("ui: checkbox name=developer_mode on=1"));
+    CHECK(logged("ui: toggle name=developer_mode on=1"));
     CHECK(logged("ui: developer_mode on why=preferences"));
     CHECK(r.app.takeSettingsChanged());
     CHECK(r.at("screen=prefs:general page=") && r.where().find(" overlay=none") != std::string::npos);
     renderBoth(r.app, r.t, "prefs-general-developer-mode-on");
-    // The whole row, across the panel.
-    const Rect row = r.app.prefsControlAt(4);
-    CHECK(row.w >= 400 && row.h >= kTouchMin);
-    r.tap(row.right() - 4, row.y + 4);
+    // The words: Yes, already selected; then No, to each end of its target.
+    const Rect no = r.app.prefsToggleWordAt(4, 0), yes = r.app.prefsToggleWordAt(4, 1);
+    for (const Point p : {Point{yes.x, yes.y}, Point{yes.right() - 1, yes.bottom() - 1}}) {
+      CHECK(r.tap(p.x, p.y) == Refresh::None);
+      CHECK(r.app.settings().developerMode && !r.app.takeSettingsChanged());
+    }
+    CHECK(r.tap(no.right() - 1, no.y) == Refresh::Fast);
     CHECK(!r.app.settings().developerMode && r.app.takeSettingsChanged());
     CHECK(logged("ui: developer_mode off why=preferences"));
+    CHECK(r.tap(no.x, no.bottom() - 1) == Refresh::None);
+    // Left of No, the label: it flips, and back.
+    CHECK(r.tap(no.x - 1, no.y) == Refresh::Fast);
+    CHECK(r.app.settings().developerMode);
+    CHECK(r.tap(0, no.y) == Refresh::Fast);
+    CHECK(!r.app.settings().developerMode);
+    CHECK(r.tap(yes.x, yes.y) == Refresh::Fast);
+    CHECK(r.app.settings().developerMode);
   }
 }
 
@@ -6150,7 +6165,7 @@ void test_low_battery() {
 // --- The frontlight (docs/light.md) --------------------------------------------
 
 namespace {
-// Preferences > Light's rows (Light's checkbox, then Brightness and
+// Preferences > Light's rows (Light's toggle, then Brightness and
 // Warmth, stacked), and where a popup's item is when it opened over a row
 // at `rowTop` with `sel` chosen (kept 4 px from the top).
 int lightRow(int row) { return row == 0 ? formBlockTop() - 12 : formBoxTop(formBlockTop(row - 1, 1)) - 12; }
@@ -6433,9 +6448,9 @@ void test_wifi_panel() {
   CHECK(r.panel("Wi-Fi") == Refresh::Fast);
   CHECK((r.at("screen=prefs:wifi page=") && r.where().find(" overlay=none") != std::string::npos));
   renderBoth(r.app, r.t, "prefs-wifi-off");
-  // Wi-Fi's checkbox: on, which scans.
+  // Wi-Fi's toggle: on, which scans.
   CHECK(tapCtl(r, 0) == Refresh::Fast);
-  CHECK(logged("ui: checkbox name=wifi on=1"));
+  CHECK(logged("ui: toggle name=wifi on=1"));
   CHECK(w.on && w.scans == 1);
   CHECK(r.app.wifiChanged() == Refresh::Fast);
   renderBoth(r.app, r.t, "prefs-wifi-scanning");
@@ -6488,7 +6503,7 @@ void test_wifi_panel() {
   w.st.job = WifiState::Job::None;
   tapCtl(r, 3);
   CHECK(w.forgets == 1 && w.net.empty());
-  // Off: the list goes, the box is empty.
+  // Off: the list goes.
   tapCtl(r, 0);
   CHECK(!w.on);
 }
@@ -6503,9 +6518,9 @@ void test_light() {
     CHECK(r.at("screen=prefs:light page=1/1 overlay=none"));
     CHECK(!r.app.settings().lightOn);
     renderBoth(r.app, r.t, "prefs-light");
-    // Light, its checkbox: on.
-    CHECK(r.tap(260, lightRow(0) + 12) == Refresh::Fast);
-    CHECK(logged("ui: checkbox name=light on=1"));
+    // Light, its toggle: on, by its label.
+    CHECK(r.tap(100, lightRow(0) + 12) == Refresh::Fast);
+    CHECK(logged("ui: toggle name=light on=1"));
     CHECK(r.app.settings().lightOn);
     CHECK(logged("ui: light set on=1 brightness=3 warmth=Neutral why=preferences"));
     CHECK(r.app.takeSettingsChanged());
@@ -8061,7 +8076,7 @@ void test_scroll_bar_style() {
 #include "test_ui_navigator.h"
 #include "test_ui_drive.h"
 #include "test_ui_icon_stipple.h"
-#include "test_ui_checkbox.h"
+#include "test_ui_toggle.h"
 #include "test_ui_prefs_survey.h"
 
 int main(int argc, char** argv) {
@@ -8215,7 +8230,7 @@ int main(int argc, char** argv) {
   test_nav_turned();
   test_stipple_phase();
   test_icon_stipple();
-  test_checkboxes();
+  test_toggles();
   test_clock_fill_variants();
   test_icon_picks();
   test_nav_lists();
