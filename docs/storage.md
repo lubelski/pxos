@@ -165,6 +165,12 @@ size. The log line names each (`why=`, under "Log lines").
   temp file, which the next load removes. If the old file is gone and the
   temp is whole (a rename that could not replace and was done as a delete
   and a rename), the next load takes the temp up.
+- A temp with no file that is cut off (empty after a power cut, part
+  written by a flash that was full) is a collection's first write, since a
+  later one starts with the file there. The next load takes up the records
+  it holds whole, if any, and saving goes on (`reason=cut_tmp`). Until this
+  build it was taken for a file that does not read, and refused every save
+  from then on.
 - A save that does not reach flash keeps the change in memory. The next
   save that works writes it too.
 
@@ -824,7 +830,7 @@ dates are made up.
 
 | Line | When |
 |---|---|
-| `ui: store load app=memos records=9 deleted=0 damaged=0 torn=0 pending=0 bytes=1536 ms=12 reason=none` | Each app's file read at boot. `pending`: copies waiting. `reason`: `none`, `new`, `adopted_tmp`, `unavailable`, `read_failed`, `bad_header`, `newer_version`, `tmp_damaged`. |
+| `ui: store load app=memos records=9 deleted=0 damaged=0 torn=0 pending=0 bytes=1536 ms=12 reason=none` | Each app's file read at boot. `pending`: copies waiting. `reason`: `none`, `new`, `adopted_tmp`, `cut_tmp`, `unavailable`, `read_failed`, `bad_header`, `newer_version`, `tmp_damaged`. |
 | `ui: store save app=memos mode=append entries=1 bytes=180 file_bytes=4021 ms=85 ok=1` | Each save appended. `entries` counts the record and any card marks written with it. |
 | `ui: store save app=memos mode=rewrite why=sleep records=9 bytes=1536 ms=310 ok=1` | Each rewrite of the file. `why`: `sleep` and `idle` (compaction at those moments), `new` (the first write), `torn`, `ceiling` (a save past the ceiling), `create`, `asked` (the bench). |
 | `ui: memos migrate found=... moved=... verified=... removed=...` | The first boot on old memo files. |

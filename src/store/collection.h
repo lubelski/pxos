@@ -112,7 +112,9 @@ struct LoadReport {
   bool existed = false;  // the file was there: not a first run
   // "none"; "new" (no file yet); "adopted_tmp" (a whole "<name>.db.tmp"
   // with no "<name>.db", from a rewrite cut off between its two steps);
-  // "unavailable" (no storage); "read_failed"; "bad_header";
+  // "cut_tmp" (part of one, from the file's first write: nothing was saved
+  // before it, so the whole entries it holds are taken up and saving goes
+  // on); "unavailable" (no storage); "read_failed"; "bad_header";
   // "newer_version"; "tmp_damaged".
   const char* reason = "none";
   int records = 0;
