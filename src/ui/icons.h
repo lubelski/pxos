@@ -39,8 +39,14 @@ const char* appKey(AppId id);
 // Draws an app's icon in black, in the launcher cell whose top-left corner is
 // (cellX, cellY), in the style iconStyle() gives.
 void drawAppIcon(Surface& s, AppId id, int cellX, int cellY);
-// The icon of an app with none of its own (card_apps.h): a card with the
-// first letter of its name.
+// The icons of the card's apps (card_apps.h) are pictures of kIconSize x
+// kIconSize, a bit a pixel, the top row first and each row from its left:
+// the part of a cell that all the icons above lie in, and no larger.
+constexpr int kIconSize = 60, kIconX = 27, kIconY = 17;  // and where that is in the cell
+constexpr size_t kIconBytes = kIconSize * kIconSize / 8;
+void drawCardIcon(Surface& s, const uint8_t* bits, int cellX, int cellY);
+// The icon of an app with none of its own: a card with the first letter of
+// its name.
 void drawInitialIcon(Surface& s, const char* name, int cellX, int cellY);
 // The icons have a part gray, as a 1 px stipple, the checkerboard
 // Surface::checker() draws (Mono black and white; Gray4 the light gray, as

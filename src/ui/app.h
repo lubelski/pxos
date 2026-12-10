@@ -304,13 +304,15 @@ class App {
   // Where they come from, set at boot. `known` is the list as it last was
   // (cardAppsKnown()): the launcher's first draw has it, so that boot does
   // not wait for the card and nothing moves once the card has been read.
-  // tick() reads the card then, and again as it comes and goes.
-  void setCardApps(CardAppSource* source, const std::string& known);
+  // `icons` are its icons (cardIconsKnown()). tick() reads the card then,
+  // and again as it comes and goes.
+  void setCardApps(CardAppSource* source, const std::string& known, const std::vector<uint8_t>& icons = {});
   // Reads the list again: an app on the card was changed.
   void relistCardApps();
   const std::vector<CardApp>& cardApps() const { return cardApps_; }
   // The list to keep, and true once after it changed.
   std::string cardAppsKnown() const { return cardAppsText(cardApps_); }
+  std::vector<uint8_t> cardIconsKnown() const { return cardIconsBytes(cardApps_); }
   bool takeCardAppsChanged() { return std::exchange(cardAppsChanged_, false); }
   // What they keep, and their records. Without a place for records, an app
   // that has them does not open.
@@ -1632,6 +1634,8 @@ class App {
   // Keeps its state and lets go of all it holds.
   void closeCardApp(const char* why);
   void saveCardAppState(const char* why);
+  // An alert saying what is wrong with its icon. False when nothing is.
+  bool cardIconAlert();
   void takeCardAppPrefs(const std::vector<CardAppPref>& prefs);
   bool setCardAppPrefs(const std::vector<uint32_t>& values);
   void giveCardAppPrefs();

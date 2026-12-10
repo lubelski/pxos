@@ -1,8 +1,8 @@
 // Developer mode's `dev apps` commands that write to the card: one of a
 // card app's files put there over the cable, a piece a line, or an app
 // taken off it (docs/developer-mode.md). Pure C++; src/main.cpp sends the
-// lines, and scripts/card_apps_steps.py writes them. Nothing but the two
-// files of an app in /pxos/apps/ can be written or deleted
+// lines, and scripts/card_apps_steps.py writes them. Nothing but the files
+// of an app in /pxos/apps/ can be written or deleted
 // (ui::CardAppSource).
 #pragma once
 

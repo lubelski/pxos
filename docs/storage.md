@@ -69,13 +69,16 @@ Each collection is the file `/store/<app>.db` in the data partition
 build that added Tasks: created at its first save, and nothing else in the
 partition changes; `/store/events.db` for Datebook's events, new in the
 build that added them, the same way; `/store/app-state.db` for what card
-apps keep ([card-apps.md](card-apps.md#what-it-keeps-and-where)), a record
+apps keep ([card-apps.md](card-apps.md#how-it-works)), a record
 an app; `/store/card-<app>.db` for the records of a card app that keeps
 some ([below](#card-apps-records)); `/store/categories.db` for the categories, new in the
 build that added them, written at its first boot). `/store/outside.txt` holds the Mac's own
 calendars, read-only, which a sync replaces whole: not a collection, and in
 none of the card copy, snapshots, Import or Restore
-([sync.md](sync.md#outside-calendars)). Boot reads one file per app. That is the
+([sync.md](sync.md#outside-calendars)). `/store/app-icons.bin` holds the card
+apps' icons as last read from the card, for the launcher's first screen
+([card-apps.md](card-apps.md#how-it-works)); it is in none of those either.
+Boot reads one file per app. That is the
 reason for the design: on this device's littlefs, opening many small files
 is what is slow. The storage probe measured 0.8 s to scan 100 files, 15 s
 for 500 and 57 s for 1,000, while listing them alone is fast.

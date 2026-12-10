@@ -18,14 +18,23 @@ bool nameBefore(const char* a, const char* b) {
   return static_cast<unsigned char>(lower(*a)) < static_cast<unsigned char>(lower(*b));
 }
 
+// Where in an app's icon.txt something is wrong: "counter/icon.txt:12".
+std::string iconPlace(const std::string& key, const IconText& i) {
+  return key + "/" + kCardAppIcon + (i.errorLine ? ":" + std::to_string(i.errorLine) : "");
+}
+
 }  // namespace
 
 // --- On the launcher ------------------------------------------------------------
 
-void App::setCardApps(CardAppSource* source, const std::string& known) {
+void App::setCardApps(CardAppSource* source, const std::string& known, const std::vector<uint8_t>& icons) {
   cards_ = source;
   cardAt_ = CardAt::Checking;  // not looked at yet
-  if (cards_->at() != CardAt::Out) showCardApps(parseCardAppsText(known));
+  if (cards_->at() != CardAt::Out) {
+    std::vector<CardApp> apps = parseCardAppsText(known);
+    giveCardIcons(apps, icons);
+    showCardApps(std::move(apps));
+  }
   cardAppsChanged_ = cardAppsKnown() != known;
 }
 
@@ -51,7 +60,14 @@ Refresh App::cardAppsTick() {
   if (listing_->next < listing_->keys.size()) {
     // One app a pass, so that no pass takes long.
     CardApp a;
-    if (cards_->look(listing_->keys[listing_->next++], a)) listing_->found.push_back(std::move(a));
+    if (cards_->look(listing_->keys[listing_->next++], a)) {
+      IconText i = cards_->icon(a.key);
+      a.icon = std::move(i.icon);
+      if (!i.error.empty())
+        log("ui: card icon app=%s wrong at=\"%s\" what=\"%s\"", a.key.c_str(), iconPlace(a.key, i).c_str(),
+            i.error.c_str());
+      listing_->found.push_back(std::move(a));
+    }
     return Refresh::None;
   }
   // The launcher's menus and dialogs keep the list they opened on.
@@ -163,6 +179,14 @@ void App::closeCardApp(const char* why) {
       static_cast<unsigned long>(card_->vm.stackFree()));
   card_.reset();
   if (!stored && overlay_ == Overlay::None) openAlert(name.c_str(), "Not saved", "The store is full or not available.");
+}
+
+bool App::cardIconAlert() {
+  if (!card_) return false;
+  const IconText i = cards_->icon(card_->app.key);
+  if (i.error.empty()) return false;
+  openAlert(card_->app.name.c_str(), iconPlace(card_->app.key, i).c_str(), i.error.c_str());
+  return true;
 }
 
 // --- What it keeps ------------------------------------------------------------------

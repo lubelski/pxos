@@ -378,6 +378,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   pass. `launcherApps_` holds PxOS's apps and the card's together, so a
   scenario that taps the launcher by place runs with no apps on its card.
   A new script limit or part goes in docs/card-apps.md.
+- A card app's icon is icon.txt, 60 x 60 marks (`kIconSize` in `icons.h`),
+  the box all of PxOS's own icons lie in: x 27 to 86 and y 17 to 76 of a
+  launcher cell. The sample apps' were made by drawing with `Surface`'s own
+  strokes and `checker*()` as `icons.cpp` does, at Mono, and writing out the
+  pixels of that box, which is the surest way to get the built-in ones'
+  edges and stipple; `ui-mono-cards-icons-x4.png` shows them enlarged over
+  three of those. Where an icon is kept between boots is in
+  docs/card-apps.md ("How it works").
 - A card app that is a list of records is `src/ui/card_fields.*` (what
   app.txt says, and a record as the app shows it) and
   `src/ui/app_records.cpp` (its screens). Its tests are

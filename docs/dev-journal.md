@@ -4915,3 +4915,25 @@ comes up in place of what was asked for, which the next try opens.
 
 Not seen on the device: that a full flash's error gets through is taken
 from the source.
+
+## 2026-12-10: Card apps' icons (branch `opus/card-apps-icons`)
+
+`icon.txt`, and icons for the three samples ([card-apps.md](card-apps.md)).
+
+**Decision: an icon is 60 by 60, a mark a pixel.** Measured: every built-in
+icon lies in the same 60 by 60 box of its cell, and Drive's fills its
+height. Half that, a mark for each 2 by 2, would have been easier to type
+but could make neither the 1 px stipple nor a smooth corner, and so would
+not have looked like one of them. Two marks are all there are: gray is `#`
+and `.` by turns, as it is on the panel.
+
+**Decision: the icons are kept in a file in flash, not in NVS.** The list of
+apps is in NVS and stays there. Sixteen icons are 7.5 KB, and NVS has 20 KB
+for everything, with room needed for the old and the new while one is
+written. The file is read at boot when there are apps, all icons at once,
+since opening files is what is slow there.
+
+**Decision: what is wrong with an icon is in the app's About.** An alert
+when the app opens would be in the way of a person who only uses it, and
+the log is out of reach of one with no cable. The icon is read again when About
+is chosen, so nothing is kept for it.
