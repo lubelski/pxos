@@ -327,7 +327,7 @@ void App::drawTasks(Surface& s) const {
 Refresh App::tapTasks(int x, int y) {
   if (newButton().contains(x, y)) return newTask();
   if ((tasks_.count() > 0 || pendingTask()) && tasksDetailsButton().contains(x, y)) {
-    commitTaskEdit("details");
+    if (!commitTaskEdit("details")) return notSaved();
     uint32_t id = taskSel_ && tasks_.indexOf(taskSel_) >= 0 ? taskSel_ : 0;
     if (!id) {
       // None tapped yet: the first task on the page.
@@ -811,7 +811,7 @@ Refresh App::closeTaskNote() {
 // --- Purge ------------------------------------------------------------------------------
 
 Refresh App::askPurge() {
-  commitTaskEdit("purge");
+  if (!commitTaskEdit("purge")) return notSaved();
   purgeCount_ = tasks_.doneCount();
   if (purgeCount_ == 0) return openAlert("Purge", "Nothing to purge", "No task is done.");
   overlay_ = Overlay::ConfirmPurge;

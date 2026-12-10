@@ -1131,6 +1131,12 @@ class App {
   Refresh memoSecondButton();
   // Commits the memo on screen when leaving it for another screen.
   void leaveMemo();
+  // "Not saved", of what the screen on show holds; and the same once
+  // whatever is being opened has opened, for when it is being left.
+  Refresh notSaved();
+  void leftNotSaved();
+  // The alert's title and body.
+  std::pair<std::string, const char*> notSavedHere() const;
   // In a memo: the keyboard up with the cursor at `cursor`.
   Refresh openKeyboard(int cursor);
   // Anywhere else: the keyboard up, the screen above it laid out again.
@@ -1756,6 +1762,8 @@ class App {
   int batteryPercent_ = -1;
   bool batteryCharging_ = false;
   bool lowBatteryWaiting_ = false;
+  // The alert leftNotSaved() asked for, its body null when there is none.
+  std::pair<std::string, const char*> notSavedWaiting_ = {"", nullptr};
 
   Screen screen_ = Screen::Launcher;
   int launcherPage_ = 0;

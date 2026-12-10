@@ -198,7 +198,7 @@ void App::saveDatebookState(const char* why) {
 }
 
 Refresh App::datebookShow(DateView v, int32_t day, const char* why) {
-  commitEventEdit("show");
+  if (!commitEventEdit("show")) leftNotSaved();
   day = clampDay(day);
   if (v == dbView_ && day == dbDay_ && (v != DateView::Day || dbPage_ == 0)) {
     log("ui: datebook show unchanged view=%s day=%s why=%s", kViewLogNames[static_cast<int>(v)],

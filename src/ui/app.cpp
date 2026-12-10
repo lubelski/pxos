@@ -2372,8 +2372,9 @@ Refresh App::menuItem(int menu, int item) {
     leaveMemo();
     screen_ = Screen::Tasks;
     newTask();
+  } else if (std::strcmp(name, "Delete Task…") == 0 && !commitTaskEdit("menu")) {
+    notSaved();
   } else if (std::strcmp(name, "Delete Task…") == 0) {
-    commitTaskEdit("menu");
     deleting_ = Deleting::Task;
     deleteId_ = taskSel_;
     deleteReturn_ = Overlay::None;
@@ -2399,8 +2400,11 @@ Refresh App::menuItem(int menu, int item) {
     leaveMemo();
     screen_ = Screen::Datebook;
     newEvent("menu");
+  } else if ((std::strcmp(name, "Delete Event…") == 0 || std::strcmp(name, "Go to Today") == 0 ||
+              std::strcmp(name, "Go to Date…") == 0) &&
+             !commitEventEdit("menu")) {
+    notSaved();
   } else if (std::strcmp(name, "Delete Event…") == 0) {
-    commitEventEdit("menu");
     deleting_ = Deleting::Event;
     deleteId_ = dbSel_;
     deleteReturn_ = Overlay::None;
@@ -2409,10 +2413,8 @@ Refresh App::menuItem(int menu, int item) {
       log("ui: alert open title=\"Delete Event\"");
     }
   } else if (std::strcmp(name, "Go to Today") == 0) {
-    commitEventEdit("menu");
     datebookShow(dbView_, today(), "menu");
   } else if (std::strcmp(name, "Go to Date…") == 0) {
-    commitEventEdit("menu");
     openDatebookDate(true);
   } else if (std::strcmp(name, "Recent Calculations…") == 0) {
     openCalcTape();
@@ -2805,7 +2807,12 @@ Refresh App::popupChosen(int index) {
 // --- Input --------------------------------------------------------------------
 
 Refresh App::noteRefresh(Refresh r) {
-  // A card app left, by whatever way.
+  // What was typed on a screen now left, by whatever way, and not saved.
+  if (notSavedWaiting_.second && overlay_ == Overlay::None && !asleep_ && pressedCell_ < 0) {
+    r = moreRefresh(r, openAlert(notSavedWaiting_.first.c_str(), "Not saved", notSavedWaiting_.second));
+    notSavedWaiting_.second = nullptr;
+  }
+  // A card app left, the same.
   if (card_ && screen_ != Screen::Script && !onRecords()) closeCardApp("left");
   // One about to be drawn, with nothing over it: as of now.
   if (records()) {
@@ -4743,11 +4750,37 @@ Refresh App::closeMemo() {
 // The keyboard, if open, stays open on the next screen. A note is saved as
 // a memo is; a task's description typed in place is saved too.
 void App::leaveMemo() {
-  if (screen_ == Screen::Tasks) commitTaskEdit("leave");
-  if (screen_ == Screen::Datebook) commitEventEdit("leave");
-  if (!inEditor()) return;
-  commitDraft();
+  bool ok = true;
+  if (screen_ == Screen::Tasks) ok = commitTaskEdit("leave");
+  if (screen_ == Screen::Datebook) ok = commitEventEdit("leave");
+  if (inEditor()) ok = commitDraft() != Commit::NotSaved;
+  if (!ok) leftNotSaved();
 }
+
+std::pair<std::string, const char*> App::notSavedHere() const {
+  constexpr const char* kTasksBody = "The task store is full or not available.";
+  constexpr const char* kEventsBody = "The event store is full or not available.";
+  if (onRecords()) return {card_->app.name, "The store is full or not available."};
+  switch (screen_) {
+    case Screen::Tasks:
+      return {"Task", kTasksBody};
+    case Screen::TaskNote:
+      return {"Note", kTasksBody};
+    case Screen::Datebook:
+      return {"Event", kEventsBody};
+    case Screen::EventNote:
+      return {"Note", kEventsBody};
+    default:
+      return {"Memo", "The memo store is full or not available."};
+  }
+}
+
+Refresh App::notSaved() {
+  const auto [title, body] = notSavedHere();
+  return openAlert(title.c_str(), "Not saved", body);
+}
+
+void App::leftNotSaved() { notSavedWaiting_ = notSavedHere(); }
 
 keyboard::Layout App::lettersLayout() const {
   // The turned strip is alphabetical, whatever Layout says.
@@ -4931,12 +4964,7 @@ Refresh App::closeKeyboard(const char* why) {
   const int line = lineOfOffset(lines_, cursor_);
   viewPage_ = line < readRows() ? 0 : (line - readRows() + readStep()) / readStep();
   viewPage_ = std::min(viewPage_, memoPages() - 1);
-  if (c == Commit::NotSaved)
-    return screen_ == Screen::TaskNote    ? openAlert("Note", "Not saved", "The task store is full or not available.")
-           : screen_ == Screen::EventNote ? openAlert("Note", "Not saved", "The event store is full or not available.")
-           : screen_ == Screen::RecordNote ? recordNotSaved()
-                                          : openAlert("Memo", "Not saved", "The memo store is full or not available.");
-  return Refresh::Fast;
+  return c == Commit::NotSaved ? notSaved() : Refresh::Fast;
 }
 
 App::EditorView App::editorView() const {
@@ -5325,13 +5353,14 @@ void App::drawConfirm(Surface& s, const char* title, const char* question, const
 // --- Sleep ----------------------------------------------------------------------
 
 void App::beforeSync() {
-  if (records()) commitRecord("sync");
+  if (records() && !commitRecord("sync")) leftNotSaved();
   if (screen_ != Screen::MemoView || !draftChanged_) return;
   if (draft_.empty()) {
     log("ui: sync guard memo=%08lx saved=0 why=empty", static_cast<unsigned long>(draftId_));
     return;
   }
   const Commit c = commitDraft();
+  if (c == Commit::NotSaved) leftNotSaved();
   log("ui: sync guard memo=%08lx saved=%d", static_cast<unsigned long>(draftId_), c == Commit::Saved ? 1 : 0);
 }
 
