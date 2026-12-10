@@ -1,0 +1,45 @@
+# Script apps (a probe): the script Clock, opened by its name in developer
+# mode, shows the native Clock's screens (compared by sim_test.sh with
+# ui-clock's). Then the counter, counted up, left and opened again. Run by
+# x4sim with PXOS_APPS_DIR=apps.
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:285,247
+0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none
+200:TAP:300,111
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+700:TAP:400,608
+0:WAIT:^ui: developer_mode on why=preferences$
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+0:SERIAL:dev open lua:clock
+0:WAIT:^ui: open script=clock$
+0:WAIT:^ui: shown screen=script:clock page=1/1 overlay=none
+0:SHOT:script-clock.png
+# The next minute, untouched.
+60000:WAIT:^ui: script minute app=clock refresh=fast
+0:WAIT:^ui: shown screen=script:clock page=1/1 overlay=none refresh=fast
+0:SHOT:script-clock-9-42.png
+# Options > Set Time…, then Cancel.
+700:TAP:48,760
+0:WAIT:^ui: shown screen=script:clock .*overlay=menu
+700:TAP:150,90
+0:WAIT:^ui: dialog open name=set_time from=menu
+0:WAIT:^ui: shown screen=script:clock page=1/1 overlay=set_time
+0:SHOT:script-clock-set-time.png
+700:TAP:276,660
+0:WAIT:^ui: shown screen=script:clock page=1/1 overlay=none
+# The counter: + twice, Home, and it is kept.
+0:SERIAL:dev open lua:counter
+0:WAIT:^ui: open script=counter$
+0:WAIT:^ui: shown screen=script:counter page=1/1 overlay=none
+700:TAP:226,676
+0:WAIT:^ui: script button="[+]"
+0:WAIT:^ui: shown screen=script:counter
+700:TAP:226,676
+0:WAIT:^ui: script button="[+]"
+0:WAIT:^ui: shown screen=script:counter
+0:SERIAL:dev press bottom
+0:WAIT:^ui: script state written app=counter bytes=7$
+0:SERIAL:dev open lua:counter
+0:WAIT:^ui: shown screen=script:counter page=1/1 overlay=none
+0:SHOT:script-counter-2.png
+0:QUIT

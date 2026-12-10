@@ -21,6 +21,15 @@ bool sameName(const std::string& a, const char* b) {
 
 Refresh App::devOpenApp(const std::string& name, uint32_t nowMs, bool& found) {
   found = false;
+#if X4_UI_SCRIPT_APPS
+  // "dev open lua:counter"
+  if (name.rfind("lua:", 0) == 0) {
+    const Refresh home = devHome(nowMs);
+    const Refresh r = openScriptApp(name.substr(4), nowMs);
+    found = r != Refresh::None;
+    return moreRefresh(home, r);
+  }
+#endif
   AppId id = kApps[0];
   for (const AppId a : kApps) {
     if (sameName(name, appName(a)) || sameName(name, appTitle(a))) {

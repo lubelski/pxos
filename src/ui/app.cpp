@@ -1297,6 +1297,11 @@ void App::describe(char* out, size_t len) const {
     case Screen::Calc:
       std::snprintf(screen, sizeof(screen), "calc");
       break;
+#if X4_UI_SCRIPT_APPS
+    case Screen::Script:
+      std::snprintf(screen, sizeof(screen), "script:%s", scriptApp().key.c_str());
+      break;
+#endif
     case Screen::Clock:
       std::snprintf(screen, sizeof(screen), "clock");
       break;
@@ -1510,6 +1515,10 @@ Rect App::lowerLeftButtonAt(int i) const {
       return snapshotsCancel();
     case Screen::Reader:
       return readerView_ == ReaderView::Contents ? readerDoneButton() : Rect{0, 0, 0, 0};
+#if X4_UI_SCRIPT_APPS
+    case Screen::Script:
+      return scriptButton(i);
+#endif
     default:
       return {};
   }
@@ -1828,6 +1837,10 @@ const char* App::screenTitle() const {
       return "Note";
     case Screen::Calc:
       return "Calc";
+#if X4_UI_SCRIPT_APPS
+    case Screen::Script:
+      return scriptView_.title.c_str();
+#endif
     case Screen::Clock:
       return "Clock";
     case Screen::Timer:
@@ -1877,6 +1890,11 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Calc:
       count = 1;
       return kCalcMenus;
+#if X4_UI_SCRIPT_APPS
+    case Screen::Script:
+      count = static_cast<int>(scriptMenus_.size());
+      return scriptMenus_.data();
+#endif
     case Screen::Clock:
       count = 1;
       return kClockMenus;
@@ -1924,6 +1942,9 @@ Refresh App::goHome() {
   leaveMemo();
   if (leavingApp) saveAppState("home");
   if (leavingApp && screen_ == Screen::Reader) leaveReader();
+#if X4_UI_SCRIPT_APPS
+  if (screen_ == Screen::Script) closeScript();
+#endif
   leaveSnapshots();
   dropImportQuestion();
   if (catKbOpened_) {
@@ -2195,6 +2216,11 @@ void App::saveAppState(const char* why) {
           kPrefsPanelLogNames[static_cast<int>(panel)], index ? 1 : 0, changed ? 1 : 0, why);
       return;
     }
+#if X4_UI_SCRIPT_APPS
+    case Screen::Script:
+      saveScriptState(why);
+      return;
+#endif
     case Screen::Calc:
       saveCalcState(why);
       return;
@@ -2261,6 +2287,14 @@ Refresh App::menuItem(int menu, int item) {
   const char* name = m.items[item];
   log("ui: menu item=\"%s\"", name);
   overlay_ = Overlay::None;
+#if X4_UI_SCRIPT_APPS
+  // A script's items are functions; the rest are told apart by name.
+  if (isScriptItem(menu, item)) {
+    feedScript();
+    afterScript(vm_->menuItem(menu, item));
+    return screen_ == Screen::Script ? closeRefresh() : fullRefresh();
+  }
+#endif
   if (std::strcmp(name, "Preferences") == 0) {
     // Preferences from another app leaves that app: a full refresh.
     const bool leavingApp = screen_ != Screen::Launcher && screen_ != Screen::Prefs && screen_ != Screen::Snapshots;
@@ -2697,6 +2731,12 @@ Refresh App::popupChosen(int index) {
 // --- Input --------------------------------------------------------------------
 
 Refresh App::noteRefresh(Refresh r) {
+#if X4_UI_SCRIPT_APPS
+  // Whatever is about to be drawn, the script's view is as of now.
+  if (screen_ == Screen::Script && r != Refresh::None && !scriptFresh_ && updateScript() && screen_ != Screen::Script)
+    r = fullRefresh();
+  scriptFresh_ = false;
+#endif
   // After every input: a focus left behind on another screen or page goes.
   dropStaleFocus();
   if (r != Refresh::None && r != Refresh::CursorLine) redrawAll_ = true;
@@ -2889,6 +2929,10 @@ Refresh App::tapScreen(int x, int y) {
       return tapSnapshots(x, y);
     case Screen::Calc:
       return tapCalc(x, y);
+#if X4_UI_SCRIPT_APPS
+    case Screen::Script:
+      return tapScript(x, y);
+#endif
     case Screen::Clock:
       return Refresh::None;  // the face takes no tap: Options sets the time
     case Screen::Timer:
@@ -3548,6 +3592,11 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Calc:
       drawCalc(s);
       break;
+#if X4_UI_SCRIPT_APPS
+    case Screen::Script:
+      drawScript(s);
+      break;
+#endif
     case Screen::Clock:
       drawClock(s, now);
       break;
@@ -3630,6 +3679,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     // A book's page: its place in its chapter, "3 of 12", at the right.
     const std::string n = readerPageText();
     if (!n.empty()) chrome::titleValue(s, n.c_str(), sz, row);
+#if X4_UI_SCRIPT_APPS
+  } else if (screen_ == Screen::Script) {
+#endif
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
              screen_ != Screen::Drive && screen_ != Screen::Datebook) {
@@ -4079,6 +4131,10 @@ int App::screenAppPrefs() const {
       return datebookPrefs_;
     case Screen::Reader:
       return readerPrefs_;
+#if X4_UI_SCRIPT_APPS
+    case Screen::Script:
+      return scriptApp().prefsApp;
+#endif
     default:
       return -1;
   }
@@ -5155,6 +5211,9 @@ Refresh App::wake(uint32_t nowMs, int64_t clockMs) {
   // The timer's alert, put away by the sleep. A timer that ends now goes
   // off at the next tick().
   openWaiting();
+#if X4_UI_SCRIPT_APPS
+  if (screen_ == Screen::Script) updateScript();
+#endif
   return fullRefresh();
 }
 
@@ -5237,6 +5296,12 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
     case Screen::Calc:
       openCalc();
       break;
+#if X4_UI_SCRIPT_APPS
+    case Screen::Script:
+      for (size_t i = 0; i < scripts_.size(); ++i)
+        if (scripts_[i]->key == scriptAtSleep_) openScript(static_cast<int>(i));
+      break;
+#endif
     case Screen::Clock:
       screen_ = Screen::Clock;
       break;

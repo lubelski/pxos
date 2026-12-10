@@ -8079,6 +8079,7 @@ void test_scroll_bar_style() {
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
 #include "test_ui_prefs_survey.h"
+#include "test_ui_script.h"
 
 int main(int argc, char** argv) {
   // [--family NAME] [out-dir]: the system font the tests run in, Classic
@@ -8223,6 +8224,10 @@ int main(int argc, char** argv) {
   test_calc_arithmetic();
   test_calc_screen();
   test_clock_app();
+  test_script_clock();
+  test_script_counter();
+  test_script_dice();
+  test_script_errors();
   test_nav_classify();
   test_focus_step();
   test_nav_setting();

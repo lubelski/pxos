@@ -267,6 +267,19 @@ count mono/ui-datebook.log '^ui: store save app=events ' 2
 count mono/ui-datebook.log '^ui: app state written app=datebook ' 1
 # Calc: where it was left written once, on Home.
 count mono/ui-calc.log '^ui: app state written app=calc key=as-calc bytes=38 ok=1$' 1
+# Script apps (a probe): the script Clock's screens are the native one's.
+export PXOS_APPS_DIR="$ROOT/apps" PXOS_APPS="clock counter"
+runin mono x4sim ui-script-apps
+unset PXOS_APPS_DIR PXOS_APPS
+same mono/script-clock.png ui-mono-clock.png
+for shot in -9-42 -set-time; do
+  if cmp -s "$OUT/mono/script-clock$shot.png" "$OUT/mono/clock$shot.png"; then
+    echo "pass  mono/script-clock$shot.png = mono/clock$shot.png"
+  else
+    echo "FAIL  mono/script-clock$shot.png differs from mono/clock$shot.png"
+    failures=$((failures + 1))
+  fi
+done
 # Clock: one minute turned, one fast refresh for it, no full one.
 count mono/ui-clock.log '^ui: clock minute ' 1
 runin mono x4sim ui-timer --wait-timeout-ms 100000

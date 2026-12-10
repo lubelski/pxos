@@ -51,6 +51,7 @@
 #include "prefs_index.h"
 #include "reader.h"
 #include "resume.h"
+#include "script_vm.h"
 #include "settings.h"
 #include "storage.h"
 #include "tasks.h"
@@ -294,6 +295,22 @@ class App {
   // and its blinks (docs/timer.md). None when nothing is to be drawn.
   Refresh tick(uint32_t nowMs);
 
+#if X4_UI_SCRIPT_APPS
+  // --- Script apps (app_script.cpp; a probe, not in the firmware) ---
+  // Adds the app `key` (at most 12 of a-z, 0-9 and -) whose main.lua is
+  // `source`, with its state as last saved. Its preferences join
+  // appPrefs(), so apps are added before setAppPrefs().
+  void addScriptApp(const std::string& key, const std::string& source, const std::string& state = "");
+  // Opens it, as a tap on an icon would. None for an app not added.
+  Refresh openScriptApp(const std::string& key, uint32_t nowMs);
+  // An app's state that changed since it was last taken, to be stored, and
+  // the app that was open as the device went to sleep.
+  bool takeScriptState(std::string& key, std::string& state);
+  const std::string& scriptOpenAtSleep() const { return scriptAtSleep_; }
+  void setScriptOpenAtSleep(const std::string& key) { scriptAtSleep_ = key; }
+  const ScriptVm* scriptVm() const { return vm_.get(); }
+#endif
+
   // --- Timer (app_timer.cpp, docs/timer.md) ---
   // Sets the timer to `seconds` and starts it, wherever the screen is
   // (the serial command `timer <seconds>`). Fast when Timer is on screen
@@ -500,6 +517,9 @@ class App {
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
     Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15, Drive = 16,
+#if X4_UI_SCRIPT_APPS
+    Script = 17,
+#endif
   };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
@@ -1503,6 +1523,49 @@ class App {
   int readerPageCount() const;
   int readerCurrentPage() const;
   const char* readerTitle() const;
+
+#if X4_UI_SCRIPT_APPS
+  // --- Script apps (app_script.cpp) ---
+  struct ScriptApp {
+    std::string key, source, name, state;
+    bool stateChanged = false;
+    std::vector<ScriptPref> declared;
+    // What its AppPrefsSpec points at.
+    std::string prefsTitle;
+    std::vector<std::vector<const char*>> choices;
+    std::vector<AppPref> prefs;
+    AppPrefsSpec spec = {};
+    int prefsApp = -1;  // in appPrefs_
+  };
+  ScriptApp& scriptApp() const { return *scripts_[static_cast<size_t>(script_)]; }
+  Refresh openScript(int i);
+  // The app is gone; the alert says what its script did.
+  Refresh scriptFailed();
+  // Asks the script what to show now. True when that has changed, or the
+  // script failed.
+  bool updateScript();
+  // After a handler: what it asked for, or the view again.
+  Refresh afterScript(bool ok);
+  Refresh scriptMinute(const DateTime& t);
+  Refresh tapScript(int x, int y);
+  bool isScriptItem(int menu, int item) const;
+  void feedScript();
+  void saveScriptState(const char* why);
+  void closeScript();
+  void drawScript(Surface& s) const;
+  void drawBig(Surface& s, const Rect& box) const;
+  Rect scriptButton(int i) const;
+
+  std::vector<std::unique_ptr<ScriptApp>> scripts_;
+  int script_ = -1;  // the one open
+  std::unique_ptr<ScriptVm> vm_;
+  ScriptView scriptView_;
+  std::vector<std::vector<const char*>> scriptItems_;
+  std::vector<chrome::Menu> scriptMenus_;
+  int64_t scriptMinute_ = -1;  // the minute the view was last asked for
+  bool scriptFresh_ = false;   // asked for in this event already
+  std::string scriptAtSleep_;
+#endif
 
   // --- Clock (app_clock.cpp, docs/clock.md) ---
   void drawClock(Surface& s, const DateTime& now) const;

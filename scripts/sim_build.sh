@@ -30,9 +30,12 @@ mkdir -p "$OBJ"
 # Sync's pairing and sealed sessions run on the vendored mbedTLS
 # (third_party/mbedtls), as the firmware's run on ESP-IDF's.
 ./scripts/build_mbedtls_host.sh
-MBEDTLS_LIB=.pio/mbedtls/libpxos_mbedtls.a
+# Script apps (src/ui/app_script.cpp) run on the vendored Lua.
+./scripts/build_lua_host.sh
+MBEDTLS_LIB=".pio/mbedtls/libpxos_mbedtls.a .pio/lua/libpxos_lua.a"
 CXX="c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
   -Ithird_party/mbedtls/include -Ithird_party/mbedtls -DMBEDTLS_CONFIG_FILE=\"pxos_mbedtls_config.h\" \
+  -DX4_UI_SCRIPT_APPS=1 -Ithird_party/lua \
   -DFREEINK_DEVICE_X4PRO=1 -DBOARD_HAS_PSRAM -DEINK_DISPLAY_SINGLE_BUFFER_MODE=1 \
   -Isim/include -Isrc -Ithird_party/freeink-sdk/libs/hardware/BoardConfig/include \
   -Ithird_party/freeink-sdk/libs/display/FreeInkDisplay/include"
@@ -41,7 +44,7 @@ CXX="c++ -std=c++20 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined \
 # when it changes.
 for f in sim/sim.cpp sim/littlefs.cpp sim/sdmmc_card.cpp sim/power_board.cpp src/storage/card.cpp src/storage/data_mount.cpp \
          src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/gfx.cpp src/ui/icons.cpp \
-         src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp src/ui/tasks.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/dev/dev_command.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_navigator.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/power/power.cpp \
+         src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp src/ui/tasks.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_script.cpp src/ui/script_vm.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/dev/dev_command.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_navigator.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/power/power.cpp \
          src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp \
          src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/sync.cpp src/store/outside.cpp src/store/sync_secure.cpp sim/card_worker.cpp sim/sync_link.cpp sim/wifi_model.cpp src/net/wifi_service.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp sim/wifi_worker.cpp src/log/serial_log.cpp; do
   o=$OBJ/$(echo "$f" | tr / _).o
@@ -54,7 +57,7 @@ SHARED="$OBJ/sim_sim.cpp.o $OBJ/sim_wifi_model.cpp.o $OBJ/src_probe_render.cpp.o
 UI="$OBJ/src_ui_app.cpp.o $OBJ/src_ui_chrome.cpp.o $OBJ/src_ui_fonts.cpp.o $OBJ/src_ui_font_data_classic.cpp.o $OBJ/src_ui_font_data_thin.cpp.o $OBJ/src_ui_font_data_compact.cpp.o $OBJ/src_ui_font_data_block.cpp.o \
   $OBJ/src_ui_font_data_digits.cpp.o $OBJ/src_ui_font_data_drafts.cpp.o $OBJ/src_ui_gfx.cpp.o \
   $OBJ/src_ui_icons.cpp.o $OBJ/src_ui_settings.cpp.o $OBJ/src_ui_app_prefs.cpp.o $OBJ/src_ui_prefs_index.cpp.o $OBJ/src_ui_records.cpp.o $OBJ/src_ui_memos.cpp.o \
-  $OBJ/src_ui_tasks.cpp.o $OBJ/src_ui_datebook.cpp.o $OBJ/src_ui_app_datebook.cpp.o $OBJ/src_ui_app_tasks.cpp.o $OBJ/src_ui_app_categories.cpp.o $OBJ/src_ui_calc.cpp.o $OBJ/src_ui_app_calc.cpp.o $OBJ/src_ui_app_clock.cpp.o $OBJ/src_ui_app_fonts.cpp.o $OBJ/src_ui_app_reader.cpp.o $OBJ/src_ui_reader_layout.cpp.o \
+  $OBJ/src_ui_tasks.cpp.o $OBJ/src_ui_datebook.cpp.o $OBJ/src_ui_app_datebook.cpp.o $OBJ/src_ui_app_tasks.cpp.o $OBJ/src_ui_app_categories.cpp.o $OBJ/src_ui_calc.cpp.o $OBJ/src_ui_app_calc.cpp.o $OBJ/src_ui_app_clock.cpp.o $OBJ/src_ui_app_script.cpp.o $OBJ/src_ui_script_vm.cpp.o $OBJ/src_ui_app_fonts.cpp.o $OBJ/src_ui_app_reader.cpp.o $OBJ/src_ui_reader_layout.cpp.o \
   $OBJ/src_book_inflate.cpp.o $OBJ/src_book_zip.cpp.o $OBJ/src_book_xml.cpp.o $OBJ/src_book_epub.cpp.o $OBJ/src_book_card_books.cpp.o $OBJ/src_ui_app_sync.cpp.o $OBJ/src_ui_app_drive.cpp.o $OBJ/src_drive_drive_screens.cpp.o $OBJ/src_drive_drive_records.cpp.o $OBJ/src_drive_drive_session.cpp.o $OBJ/src_ui_app_dev.cpp.o $OBJ/src_dev_dev_command.cpp.o $OBJ/src_ui_timer.cpp.o $OBJ/src_ui_app_timer.cpp.o $OBJ/src_ui_app_navigator.cpp.o $OBJ/src_ui_app_buttons.cpp.o \
   $OBJ/src_ui_text.cpp.o $OBJ/src_ui_keyboard.cpp.o $OBJ/sim_littlefs.cpp.o $OBJ/src_storage_data_mount.cpp.o \
   $OBJ/src_power_power.cpp.o $OBJ/sim_power_board.cpp.o $OBJ/src_store_record.cpp.o $OBJ/src_store_collection.cpp.o \

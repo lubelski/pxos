@@ -543,6 +543,44 @@ void saveSettings(const ui::Settings& s) {
   serial_log::print("ui: settings saved bytes=%u ok=%d\n", static_cast<unsigned>(n), n == sizeof(buf) ? 1 : 0);
 }
 
+#if X4_UI_SCRIPT_APPS
+// Script apps (ui/app_script.cpp), the simulator's only: those in the
+// folder PXOS_APPS_DIR names, each <key>/main.lua, listed in
+// PXOS_APPS ("clock counter"). Each one's state is in NVS under
+// "sc-<key>", and the one open at sleep under "sc-open".
+std::string nvsText(const std::string& key) {
+  std::string s(nvs.getBytesLength(key.c_str()), '\0');
+  if (!s.empty()) nvs.getBytes(key.c_str(), s.data(), s.size());
+  return s;
+}
+void addScriptApps() {
+  const char* dir = std::getenv("PXOS_APPS_DIR");
+  const char* keys = std::getenv("PXOS_APPS");
+  for (const char* k = keys; dir && k && *k;) {
+    const size_t n = std::strcspn(k, " ");
+    const std::string key(k, n);
+    k += n + std::strspn(k + n, " ");
+    std::FILE* f = std::fopen((std::string(dir) + "/" + key + "/main.lua").c_str(), "rb");
+    if (!f) continue;
+    std::string source;
+    char buf[1024];
+    for (size_t got; (got = std::fread(buf, 1, sizeof(buf), f)) > 0;) source.append(buf, got);
+    std::fclose(f);
+    app->addScriptApp(key, source, nvsText("sc-" + key));
+  }
+  app->setScriptOpenAtSleep(nvsText("sc-open"));
+}
+void saveScriptStates() {
+  std::string key, state;
+  while (app->takeScriptState(key, state)) {
+    nvs.putBytes(("sc-" + key).c_str(), state.data(), state.size());
+    serial_log::print("ui: script state written app=%s bytes=%u\n", key.c_str(), static_cast<unsigned>(state.size()));
+  }
+  const std::string& open = app->scriptOpenAtSleep();
+  if (open != nvsText("sc-open")) nvs.putBytes("sc-open", open.data(), open.size());
+}
+#endif
+
 // Each app's own preferences (ui/app_prefs.h): one NVS record per app,
 // "ap-<app>", beside the settings, and each app's state, where it was left,
 // under "as-<app>". A missing, damaged or unknown-version record leaves
@@ -551,6 +589,9 @@ void saveSettings(const ui::Settings& s) {
 // what it decided.
 ui::AppPrefs loadAppPrefs() {
   ui::AppPrefs p = ui::organizerAppPrefs();
+#if X4_UI_SCRIPT_APPS
+  p = app->appPrefs();  // the script apps' too
+#endif
   for (int a = 0; a < p.apps(); ++a) {
     const std::string key = ui::appPrefsKey(p.spec(a));
     uint8_t buf[ui::kMaxAppPrefsBytes];
@@ -583,6 +624,9 @@ void saveAppPrefs(const ui::AppPrefs& p, uint32_t changed) {
 void saveChanged() {
   if (app->takeSettingsChanged()) saveSettings(app->settings());
   if (const uint32_t c = app->takeAppPrefsChanged()) saveAppPrefs(app->appPrefs(), c);
+#if X4_UI_SCRIPT_APPS
+  saveScriptStates();
+#endif
 }
 
 // The one place a CursorLine refresh goes to the panel when
@@ -2640,6 +2684,9 @@ void setup() {
                         &categories, &events);
   app = &theApp;
   app->setOutsideCalendars(&outsideCalendars);
+#if X4_UI_SCRIPT_APPS
+  addScriptApps();
+#endif
   app->setAppPrefs(loadAppPrefs());
   if (app->settings().developerMode) serial_log::print("ui: developer_mode on why=boot\n");
   // The clock from the clock chip (logs "ui: clock boot"), and the

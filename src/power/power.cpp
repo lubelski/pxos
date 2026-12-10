@@ -18,7 +18,11 @@ constexpr uint8_t kVersion = 2;
 // Storage, Keyboard, Light, Wi-Fi), and the numbers ui::AppId had used when the
 // placeholder byte was retired (0 to 22): that byte holds one of them in a
 // record from before 2026-12-01, and 0 since.
+#if X4_UI_SCRIPT_APPS
+constexpr uint8_t kScreenCount = 18;  // and the script apps'
+#else
 constexpr uint8_t kScreenCount = 17;
+#endif
 constexpr uint8_t kPanelCount = 7;
 // The panel byte's top bit: Preferences showed its index (ui::ResumeState).
 constexpr uint8_t kPrefsIndexBit = 0x80;
