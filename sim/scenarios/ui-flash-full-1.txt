@@ -1,0 +1,51 @@
+# A flash with no room, part 1 of 2 (run by x4sim on ui-memo-persist-1's
+# --flash-dir, with its ten memos in it). A change to the tenth, "milk",
+# does not save: not added to the file's end, and not by the rewrite the
+# next save makes of it. With room again a save takes all of it. With none
+# again, the one after that says so on Done, and the run ends there.
+0:WAIT:^ui: memos loaded=10 damaged=0 seeded=0 store=ok count=10
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:171,247
+0:WAIT:^ui: shown screen=memos page=1/2 .*n=3 
+200:TAP:432,760
+0:WAIT:^ui: shown screen=memos page=2/2 .*n=4 
+200:TAP:200,94
+0:WAIT:^ui: shown screen=memo:10/10 .*n=5 
+0:FLASH:full
+200:TAP:200,97
+0:WAIT:^ui: shown screen=memo:10/10 .*kb=letters .*n=6 
+200:TAP:381,618
+0:WAIT:^ui: kb key=m
+700:HOME
+0:WAIT:^ui: store save app=memos mode=append entries=1 .*ok=0$
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=5 ok=0 text="milkm"
+0:WAIT:^ui: shown screen=launcher 
+200:TAP:171,235
+0:WAIT:^ui: shown screen=memo:10/10 
+200:TAP:381,618
+0:WAIT:^ui: kb key=m
+700:HOME
+0:WAIT:^ui: store save app=memos mode=rewrite why=torn .*ok=0$
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=6 ok=0 text="milkmm"
+0:WAIT:^ui: shown screen=launcher 
+0:FLASH:room
+200:TAP:171,235
+0:WAIT:^ui: shown screen=memo:10/10 
+200:TAP:381,618
+0:WAIT:^ui: kb key=m
+700:HOME
+0:WAIT:^ui: store save app=memos mode=rewrite why=torn .*ok=1$
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=7 ok=1 text="milkmmm"
+0:WAIT:^ui: shown screen=launcher 
+0:FLASH:full
+200:TAP:171,235
+0:WAIT:^ui: shown screen=memo:10/10 
+200:TAP:381,618
+0:WAIT:^ui: kb key=m
+700:TAP:80,426
+0:WAIT:^ui: store save app=memos mode=append .*ok=0$
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=8 ok=0 text="milkmmmm"
+0:WAIT:^ui: alert open title="Memo"
+0:WAIT:^ui: shown screen=memos page=2/2 overlay=alert 
+0:SHOT:memo-not-saved.png
+0:QUIT

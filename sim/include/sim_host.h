@@ -1,6 +1,7 @@
 // State shared between the host stand-ins and the simulator's runner.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -22,6 +23,16 @@ uint8_t buttonsAt(uint32_t t);
 // The folder behind the simulated littlefs partition (--flash-dir), or
 // empty to keep it in memory for one run.
 const std::string& flashDir();
+// A file in the simulated flash being written, as POSIX's calls write one
+// on the device (src/main.cpp, sim/littlefs.cpp). What is written gets
+// there when it is synced or closed, and only then is it found that there
+// is no room.
+int flashOpen(const std::string& path, bool append);
+long flashWrite(int file, const uint8_t* data, size_t len);
+bool flashSync(int file);
+bool flashClose(int file);
+// After FLASH:full, until FLASH:room: no file there can grow.
+bool flashFull();
 // --flash-unreadable: the data partition does not mount and is not blank.
 bool flashUnreadable();
 // --keep-nvs: NVS (Preferences) is kept next to --flash-dir, as

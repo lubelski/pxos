@@ -31,7 +31,7 @@ person has seen what they will do and said yes.
 | Events on it | `src/ui/datebook.h` | `EventBook`: an event's fields and body, what Import and Restore make of an event's file (`normaliseEvent`), and which events touch a day ([datebook.md](datebook.md)). |
 | Preferences > Storage | `src/ui/app.cpp` (`drawStorage`, `drawSnapshots`, `followOp`), `src/ui/storage.h` | Each app's records, the card copy's state, the newest snapshot; Import, Restore, Eject and Use card. |
 | The settings file | `src/ui/settings.h` (`settingsText`, `applySettingsText`), `src/ui/app_prefs.h` (`appPrefsText`, `applyAppPrefsText`), `App::settingsFileText()` | The device's settings, then each app's own preferences. |
-| Tests | `test/host/test_store.cpp`, `test_backups.cpp`, `test_store_memory.cpp`, `test_ui.cpp`, `sim/scenarios/ui-card-copy-*.txt`, `ui-backups-*.txt`, `ui-migrate.txt`, `ui-bench.txt` | |
+| Tests | `test/host/test_store.cpp`, `test_backups.cpp`, `test_store_memory.cpp`, `test_ui.cpp`, `sim/scenarios/ui-card-copy-*.txt`, `ui-flash-full-*.txt`, `ui-backups-*.txt`, `ui-migrate.txt`, `ui-bench.txt` | |
 
 Everything in `src/store/` but the worker's task is plain C++, and runs in
 the host tests and the simulator unchanged.
@@ -163,12 +163,18 @@ size. The log line names each (`why=`, under "Log lines").
   does not read, is left exactly as it is. The app keeps its records in
   memory, every save is refused ("Not saved"), and nothing is written over
   what a person might want to recover.
+- A save counts as one only when its bytes are in flash
+  (`src/store/flash_files.h`). A full partition may say so only when a file
+  is synced, so every write is open, write, sync and close, and each one's
+  answer is looked at. A rewrite's temp takes the file's place only when it
+  is known to be whole; one that is not is removed, if the file is there.
 - A rewrite cut off between its two steps leaves the old file whole and a
-  temp file, which the next load removes. If the old file is gone and the
-  temp is whole (a rename that could not replace and was done as a delete
-  and a rename), the next load takes the temp up.
-- A temp with no file that is cut off (empty after a power cut, part
-  written by a flash that was full) is a collection's first write, since a
+  temp file, which the next load removes. If there is no file and the temp
+  is whole (a first write cut off before its rename, or, from builds that
+  could do it, a rename done as a delete and a rename), the next load takes
+  the temp up.
+- A temp with no file that is cut off (empty after a power cut or on a
+  flash that was full) is a collection's first write, since a
   later one starts with the file there. The next load takes up the records
   it holds whole, if any, and saving goes on (`reason=cut_tmp`). Until this
   build it was taken for a file that does not read, and refused every save

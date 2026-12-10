@@ -5,9 +5,10 @@
 //
 // What the store relies on, which littlefs gives (and the storage probe saw
 // in 40 of 40 resets mid-save): a file written and closed is there whole or
-// not at all after a power cut. A write that fails partway with an error
-// (the partition full) may leave the part that was written; the store
-// treats such a tail as torn and rewrites the file at its next save.
+// not at all after a power cut. And a write that says it worked did
+// (flash_files.h). One that fails partway with an error (the partition
+// full) may leave the part that was written; the store treats such a tail
+// as torn and rewrites the file at its next save.
 #pragma once
 
 #include <cstddef>
@@ -30,6 +31,7 @@ class Files {
   // The whole file. False when it is missing or cannot be read.
   virtual bool read(const std::string& name, std::vector<uint8_t>& out) = 0;
   // Adds `len` bytes to the end of the file, making it when it is missing.
+  // True only when they are in flash, as with replace().
   virtual bool append(const std::string& name, const uint8_t* data, size_t len) = 0;
   // Replaces the file whole: writes "<name>.tmp", then renames it over
   // `name`. After a failure `name` is as it was, and a "<name>.tmp" may be

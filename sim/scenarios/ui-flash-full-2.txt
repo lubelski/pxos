@@ -1,0 +1,12 @@
+# A flash with no room, part 2 of 2: the boot after part 1's. The ten memos
+# are there, the tenth as it was last saved. Run by x4sim.
+0:WAIT:^ui: store load app=memos records=10 deleted=0 damaged=0 torn=0 
+0:WAIT:^ui: memos loaded=10 damaged=0 seeded=0 store=ok count=10
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:171,247
+0:WAIT:^ui: shown screen=memos page=1/2 
+200:TAP:432,760
+0:WAIT:^ui: shown screen=memos page=2/2 
+200:TAP:200,94
+0:WAIT:^ui: memo open id=0000000a index=10 bytes=7
+0:QUIT
