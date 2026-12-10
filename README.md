@@ -272,6 +272,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `drawFonts()`'s bytes (most likely data or padding read as code; the
   windowed ABI calls with `call8`). Check a surprising jump against each
   function's own frame with `--top` before chasing it.
+- The splash screen ([docs/power.md](docs/power.md#the-splash-screen)) is
+  `src/ui/splash.cpp`, drawn into the panel's framebuffer before the App
+  exists. The simulator shows it only with `--splash`, so scenarios start
+  at the first screen (`ui: shown ... refresh=full n=1`) as before.
+  `ui: splash` and `ui: first_screen` time a boot on the device.
 - Adding a Preferences panel moves the index's names, and so the
   simulator's taps on them (`sim/scenarios/*.txt`, `TAP` before each
   `prefs panel=... from=index`) and the tests' panel picker taps

@@ -1,0 +1,8 @@
+# The splash screen in the builds whose refreshes block (--splash): shown
+# whole, then the first screen with a fast refresh. Run by x4sim-gray and
+# x4sim-blocking.
+0:WAIT:^ui: splash start t=0 held=upright$
+0:WAIT:^ui: splash shown_ms=1612 waited_ms=0 start_ms=0 call_ms=1612$
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=1 
+0:WAIT:^ui: first_screen up_ms=[0-9]+ ready_ms=1612 refresh=fast$
+0:QUIT

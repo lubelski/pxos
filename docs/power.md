@@ -107,6 +107,7 @@ format is the same.
 | Sleep and wake, and the clock's and the battery's reads | `src/main.cpp`: `sleepNow()`, `wakeFromLight()`, `deepSleepNow()`, `readBattery()`, `takeBattery()`, and the deep-sleep wake in `setup()`. |
 | The sleep screen, what is saved, and the screen to return to | `src/ui/app.h`: `App::sleep()`, `wake()`, `resumeState()`, `restore()`. `src/ui/resume.h`. Tested in `test_ui.cpp` (`test_sleep`). |
 | The clock from the chip, the first-start question, the battery's icon, row and alert | `src/ui/clock_chip.h`; `App::useClockChip()`, `syncClock()`, `setBattery()`, `lowBattery()`; `drawBattery()` in `src/ui/icons.cpp`. Tested in `test_ui.cpp` (`test_clock_from_chip`, `test_clock_not_set`, `test_battery_icon`, `test_low_battery`). |
+| The splash screen | `src/ui/splash.h`, tested in `test/host/test_ui_splash.h`; `startSplash()` and `finishSplash()` in `src/main.cpp`. |
 | The card powered down | `storage::Card::powerDown()`, tested in `test_storage.cpp`. |
 
 `-DX4_POWER_LIGHT_SLEEP=0` builds the firmware with deep sleep only: the
@@ -221,7 +222,7 @@ low (above). Then it mounts the data partition (memos), skips the card
 check, builds the App, reads the clock chip, restores the screen, and
 draws it. The record is cleared once read, so the next boot is
 an ordinary one. A record that does not decode boots to the launcher, as a
-power-on does.
+power-on does, but with no [splash screen](#the-splash-screen).
 
 **The time to the screen** is in the wake line, `ms_to_screen`: from the
 moment light sleep returned, or from the app's start after a deep sleep, to
@@ -429,20 +430,55 @@ bytes or less before the sleep (`ui: sd off`, and perhaps the end of the
 `ui: sleep`, which are printed a full refresh earlier, while the port is
 up. Why those were lost is not known; see the development journal.
 
+## The splash screen
+
+Every restart and power-on shows the splash screen first, so the old
+picture does not sit on the panel while the device starts: "PxOS" large
+with a stippled shadow, "Starting…" and the build's number. A restart is a
+crash, a reset, a flash, Restart in Preferences and coming back from Drive,
+with no exceptions, so it always means the same thing. A wake from sleep
+never shows it. A wake from deep sleep runs `setup()` like a restart, so
+what decides is the reset reason (`ui::splashShows()`), whether or not the
+sleep record turns out to be good.
+
+It is always in Classic, and held as Preferences has the screen. The order
+in `setup()`:
+
+1. The panel's driver starts, and Preferences are read from NVS.
+2. The splash is drawn straight into the panel's framebuffer and its
+   refresh starts. It has to be a full one: after a reset the UC8279's
+   driver does not know what the panel shows, and makes the first refresh a
+   full one whatever it is asked for (`Uc8279X4Driver::displayStart()`).
+3. That refresh runs in the background while the touch controller, the
+   records, the card, the clock and the battery are read and the first
+   screen is drawn.
+4. `setup()` waits for what is left of it, then shows the first screen with
+   a fast refresh, as one screen replaces another.
+
+A wake from deep sleep has no splash and its first screen is a full refresh.
+
 ## How long a boot takes
 
-Every boot, a wake from deep sleep included, logs one line once its first
-screen is on the panel:
+Every boot, a wake from deep sleep included, logs how long its first
+screen took to be on the panel, and a restart how long its splash did:
 
 ```
-ui: first_screen up_ms=... ready_ms=... refresh=full
+ui: splash shown_ms=... waited_ms=... start_ms=... call_ms=...
+ui: first_screen up_ms=... ready_ms=... refresh=fast
 ```
 
 `up_ms` is when that screen's refresh was done and `ready_ms` when the
 screen was drawn and its refresh started, both from the start of the app.
-The ROM's and the bootloader's time before it is not counted. The line is
-printed again with each `ui: alive` line for the first five minutes, so a
-host that opens the port later still gets it.
+The ROM's and the bootloader's time before it is not counted.
+
+In the splash's line, `start_ms` is when it began, from the start of the
+app, `shown_ms` from then until the panel was ready for the first screen,
+`call_ms` the part of that the driver's call blocked for, and `waited_ms`
+the part `setup()` had nothing left to do but wait. A `waited_ms` of 0
+says the records took longer than the panel.
+
+Both lines are printed again with each `ui: alive` line for the first five
+minutes, so a host that opens the port later still gets them.
 
 ## Flashing a sleeping device
 

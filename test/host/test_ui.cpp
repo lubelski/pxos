@@ -8090,6 +8090,7 @@ void test_scroll_bar_style() {
 #include "test_ui_navigator.h"
 #include "test_ui_drive.h"
 #include "test_ui_icon_stipple.h"
+#include "test_ui_splash.h"
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
 #include "test_ui_prefs_survey.h"
@@ -8245,6 +8246,7 @@ int main(int argc, char** argv) {
   test_nav_turned();
   test_stipple_phase();
   test_icon_stipple();
+  test_splash();
   test_toggles();
   test_list_shadow();
   test_clock_fill_variants();

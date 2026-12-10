@@ -524,7 +524,16 @@ rm -rf "$OUT/deep/flash" "$OUT/deep/flash.rtc-memory"
 runin deep x4sim ui-sleep-deep-1 --flash-dir "$OUT/deep/flash" --wait-timeout-ms 4000000 --max-ms 4000000
 count deep/ui-sleep-deep-1.err 'deep_sleep full_refreshes=2 fast_refreshes=7 async_refreshes=8$' 1
 count deep/ui-sleep-deep-1.log '^ui: sleep stage=deep after_ms=3600000 wake=timer ' 1
-runin deep x4sim ui-sleep-deep-2 --flash-dir "$OUT/deep/flash" --slept-ms 7200000
+# A copy of the flash and its sleep record, the record damaged: one byte too
+# many. The wake from it is not a restart either, so no splash.
+rm -rf "$OUT/deep/bad" "$OUT/deep/bad.rtc-memory"
+cp -R "$OUT/deep/flash" "$OUT/deep/bad"
+{ cat "$OUT/deep/flash.rtc-memory"; printf 'x'; } >"$OUT/deep/bad.rtc-memory"
+runin deep x4sim ui-splash-bad-record --splash --flash-dir "$OUT/deep/bad" --slept-ms 7200000
+count deep/ui-splash-bad-record.log '^ui: splash ' 0
+count deep/ui-splash-bad-record.err 'quit full_refreshes=1 fast_refreshes=0 async_refreshes=1$' 1
+runin deep x4sim ui-sleep-deep-2 --splash --flash-dir "$OUT/deep/flash" --slept-ms 7200000
+count deep/ui-sleep-deep-2.log '^ui: splash ' 0
 count deep/ui-sleep-deep-2.log '^ui: power reset=deepsleep resumed=1 ' 1
 count deep/ui-sleep-deep-2.log '^ui: sd ' 1
 count deep/ui-sleep-deep-2.log '^ui: card catchup app=memos records=10 ok=0 written=10 ' 1
@@ -596,12 +605,33 @@ count battery/ui-battery-low-1.log '^ui: battery critical percent=3 ' 1
 count battery/ui-battery-low-1.log '^ui: sleep cause=battery press=none held_ms=0 stage=deep .* battery=3 charging=0 ' 1
 count battery/ui-battery-low-1.log '^ui: shown screen=sleep page=1/1 overlay=none refresh=full ' 1
 count battery/ui-battery-low-1.err ' deep_sleep ' 1
-runin battery x4sim ui-battery-low-2 --battery 2 --flash-dir "$OUT/battery/flash"
+# --splash, and none shown: the wake goes straight back to sleep.
+runin battery x4sim ui-battery-low-2 --splash --battery 2 --flash-dir "$OUT/battery/flash"
+count battery/ui-battery-low-2.log '^ui: splash ' 0
 count battery/ui-battery-low-2.log '^ui: wake refused reason=battery battery=2 charging=0$' 1
 count battery/ui-battery-low-2.log '^ui: shown ' 0
 count battery/ui-battery-low-2.err ' deep_sleep full_refreshes=0 fast_refreshes=0' 1
 runin battery x4sim ui-battery-low-3 --battery 2 --charging --flash-dir "$OUT/battery/flash"
 count battery/ui-battery-low-3.log '^ui: alert open' 0
+
+# --- The splash screen (docs/power.md) ----------------------------------------
+
+# At a restart, upright, with the host test's drawing; then the launcher
+# as any boot shows it.
+runin splash x4sim ui-splash --splash
+same splash/splash.png ui-mono-splash-sim.png
+same splash/after-splash.png ui-mono-launcher-page1.png
+count splash/ui-splash.err 'quit full_refreshes=1 fast_refreshes=1 async_refreshes=2$' 1
+# Turned, as Preferences kept it.
+rm -rf "$OUT/splash/flash" "$OUT/splash/flash.nvs"
+runin splash x4sim ui-turned --flash-dir "$OUT/splash/flash" --keep-nvs
+runin splash x4sim ui-splash-turned --splash --flash-dir "$OUT/splash/flash" --keep-nvs
+same splash/turned-splash.png ui-mono-turned-splash-sim.png
+# Where every refresh blocks.
+runin splash x4sim-blocking ui-splash-blocking --splash
+count splash/ui-splash-blocking.err 'quit full_refreshes=1 fast_refreshes=1$' 1
+runin splash-gray4 x4sim-gray ui-splash-blocking --splash
+count splash-gray4/ui-splash-blocking.err 'quit full_refreshes=1 fast_refreshes=1 gray_passes=1$' 1
 
 # --- The frontlight (docs/light.md) ------------------------------------------
 

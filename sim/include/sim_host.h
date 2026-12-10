@@ -60,6 +60,9 @@ const std::vector<ModelMac>& macs();
 // serial "sync" command pairs only with it; the Sync app shows it instead of
 // a random one). Empty when not given.
 const std::string& pairCode();
+// --splash: the boot shows the splash screen, as the device's does. Off by
+// default, so a scenario starts with the first screen.
+bool splash();
 // Runs the script's steps that are due, as between two loop() calls. The
 // light-sleep model calls it while the firmware sleeps.
 void pumpScript();
