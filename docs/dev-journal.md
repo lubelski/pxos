@@ -4725,3 +4725,16 @@ The rule above Edit Categories… was 2 px already; it now takes its weight
 from the border's.
 
 Not on the device yet.
+
+## 2026-12-09: Preferences' Panel menu is gone
+
+The title row's picker lists the same panels, so the owner approved removing
+the menu. Turned at Classic's line it was also taller than the screen, and
+Text, its last item, could not be tapped.
+
+**Decision: Preferences' menu is Options, with About alone,** on the index
+and every panel. Panel was its only menu; this is what Restore's list, Timer
+and Drive show, which have none of their own. Doing nothing was the other
+choice, but every other screen's title and Menu control open a menu.
+
+Not on the device yet.

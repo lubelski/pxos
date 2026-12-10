@@ -389,7 +389,7 @@ void test_menu_items_all_work() {
       {"reader", {{"Options", {"Preferences…", "About"}}}},
       {"sync", {{"Options", {"Forget This Mac…", "About"}}}},
       {"fonts", {{"Options", {"Test Card", "About"}}}},
-      {"prefs", {{"Panel", {"Display", "General", "Light", "Storage", "Wi-Fi", "Buttons", "Keyboard", "Text"}}}},
+      {"prefs", {{"Options", {"About"}}}},
   };
   for (const Case& c : cases) {
     for (size_t m = 0; m < c.menus.size(); ++m) {

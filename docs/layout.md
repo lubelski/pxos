@@ -265,8 +265,7 @@ shown closes the popup and leaves the page as it was
 Until then the name was there as plain text that took no tap. The owner,
 2026-12-08: "the upper right should be a dropdown picker to allow
 switching between pref panes", which is what the title row's upper right
-is for ([design-notes.md](design-notes.md)). The index has no picker, and
-the Panel menu still lists the panels.
+is for ([design-notes.md](design-notes.md)). The index has no picker.
 
 ## The touch floor
 

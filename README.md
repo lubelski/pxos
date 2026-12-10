@@ -274,8 +274,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   function's own frame with `--top` before chasing it.
 - Adding a Preferences panel moves the index's names, and so the
   simulator's taps on them (`sim/scenarios/*.txt`, `TAP` before each
-  `prefs panel=... from=index`) and the tests' Panel menu taps
-  (`tapMenu()`), which follow the index's order.
+  `prefs panel=... from=index`) and the tests' panel picker taps
+  (`pickPanel()`), which follow the index's order.
 - Log with `serial_log::print()` (`src/log/serial_log.h`), not
   `Serial.printf()`: it never waits on the USB port, counts what it drops
   and times its writes ([docs/serial-log.md](docs/serial-log.md)).
@@ -388,8 +388,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   the form's model, not from fixed numbers. A sim scenario needs the
   numbers themselves: print `tapPoint(prefsControlAt(i))` from a throwaway
   host test. A panel's title picker (`PopupKind::PrefsPanel`) is tapped at
-  the title row's right, `TAP:420,26` upright; its items are the Panel
-  menu's (`prefsMenuItems_`, the index's order).
+  the title row's right, `TAP:420,26` upright; its items are
+  `prefsPickerItems_`, in the index's order.
 - `test_prefs_survey` (`test/host/test_ui_prefs_survey.h`) renders every
   Preferences panel page by page, upright and turned, as
   `survey-<held>-<panel>-p<page>.png`. With `PXOS_UI_SURVEY=1` in the
