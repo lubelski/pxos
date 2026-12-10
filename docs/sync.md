@@ -346,7 +346,9 @@ byte; the desktop's Rust test does the reverse.
 
 A backup is what a card snapshot holds ([storage.md](storage.md#snapshots)),
 in the same files and text: `memos.txt`, `tasks.txt` and `events.txt`
-(every record, each its card text), `settings.txt` (Preferences, each
+(every record, each its card text), `app-state.txt` and a `card-<app>.txt`
+for each card app that has records, whether or not the app is on the card
+([storage.md](storage.md#card-apps-records)), `settings.txt` (Preferences, each
 app's preferences, the Reader's places among them), `categories.txt`
 (every app's categories) and `snapshot.txt`, whose `state:` is the
 snapshot's state hash and whose number is 0, since it is no snapshot on
@@ -369,7 +371,10 @@ which live in NVS.
   its text; the state recomputed from the files (the device's `StateHash`,
   `backups::state_of`) is the manifest's; and no file is there that the
   manifest does not name. Names are 1 to 32 of `a-z`, `0-9`, `-`, then
-  `.txt`; at most 16 files of 16 MB each.
+  `.txt`; at most 128 files of 16 MB each. (It was 16 files until
+  2026-12-09. A Mac program from before then refuses the backup of a device
+  with more than nine card apps that have records, and firmware from before
+  then such a restore; the memos sync all the same.)
 - **Kept where:** `backups/<store id>/<received>/` in the data folder,
   `<received>` the Mac's clock in UTC (`2026-12-05-183000Z`). The files go
   to `backups/<store id>/.incoming/`, are flushed, and the folder is

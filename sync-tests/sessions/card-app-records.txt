@@ -1,0 +1,45 @@
+# The records of card apps, whose apps are nowhere on a card: in the backup
+# of the whole device, counted in what the desktop offers, and restored to a
+# device that has lost them. With as many apps as these, a backup of more
+# files than the 16 that were once the most.
+device add a A memo
+device card-app contacts Ada Example
+device card-app app-1 Ada Example
+device card-app app-2 Ada Example
+device card-app app-3 Ada Example
+device card-app app-4 Ada Example
+device card-app app-5 Ada Example
+device card-app app-6 Ada Example
+device card-app app-7 Ada Example
+device card-app app-8 Ada Example
+device card-app app-9 Ada Example
+device card-app app-10 Ada Example
+device card-app app-11 Ada Example
+device card-app app-12 Ada Example
+sync
+expect sync backup=saved backup_files=20
+expect desktop backups 1
+expect desktop backup card-contacts=1 card-app-12=1 memos=10
+desktop restore newest
+device card-app contacts lose
+device card-app app-7 lose
+expect device card-app contacts 0
+sync
+expect restore result=offered
+sync restore
+expect restore result=applied added=2 removed=0
+expect device card-app contacts 1
+expect device card-app app-7 1
+expect device card-app app-8 1
+expect device count 10
+# Onto a device that is erased.
+sync
+desktop restore newest
+device new-store 0a0a0a0a
+device forget-pairing
+desktop forget-pairing
+sync
+sync restore
+expect restore result=applied
+expect device card-app contacts 1
+expect device card-app app-12 1

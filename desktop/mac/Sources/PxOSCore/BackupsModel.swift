@@ -95,7 +95,8 @@ public final class BackupsModel {
         }
     }
 
-    /// "11 memos, 3 tasks, 0 events": each app the backup holds, in the device's words.
+    /// "11 memos, 3 tasks, 0 events, 12 in Contacts": each app the backup holds, in the
+    /// device's words; one of the device's card apps by its folder's name.
     public static func counts(_ b: Backup) -> String {
         b.apps.map { a in
             let noun: String
@@ -104,7 +105,7 @@ public final class BackupsModel {
             case "tasks": noun = a.records == 1 ? "task" : "tasks"
             case "events": noun = a.records == 1 ? "event" : "events"
             case "app-state": noun = a.records == 1 ? "card app" : "card apps"
-            default: noun = a.name
+            default: noun = "in \(appName(a.name))"
             }
             return "\(a.records) \(noun)"
         }.joined(separator: ", ")
@@ -117,7 +118,13 @@ public final class BackupsModel {
         case "tasks": "Tasks"
         case "events": "Datebook"
         case "app-state": "Card apps"
-        default: app.prefix(1).uppercased() + app.dropFirst()
+        // A card app's, from the name of its folder: "card-dog-walks" is "Dog walks".
+        default: capitalized(app.hasPrefix("card-") ? String(app.dropFirst(5)) : app)
         }
+    }
+
+    private static func capitalized(_ key: String) -> String {
+        let words = key.replacingOccurrences(of: "-", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 }

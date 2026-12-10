@@ -53,6 +53,7 @@ struct SyncOffer {
   std::string taken;      // the device's clock when it was made ("2026-12-05T10:29:51"), or ""
   bool settings = false;  // it holds the settings
   int memos = -1, tasks = -1, events = -1;  // -1: none of that app in it
+  int cardRecords = -1;                     // every card app's together
 };
 
 // What main.cpp reports at the end of a session.

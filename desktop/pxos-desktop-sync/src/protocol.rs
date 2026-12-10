@@ -637,6 +637,10 @@ fn offer_restore(
                     line.push_str(&format!(" {app}={n}"));
                 }
             }
+            let of_card_apps = || info.manifest.apps.iter().filter(|(app, _)| backups::is_card_app(app));
+            if of_card_apps().next().is_some() {
+                line.push_str(&format!(" card-records={}", of_card_apps().map(|(_, n)| n).sum::<usize>()));
+            }
             line.push_str(&format!(" taken={}\n", info.manifest.taken.as_deref().unwrap_or("-")));
             w.write_all(line.as_bytes())?;
             w.flush()?;

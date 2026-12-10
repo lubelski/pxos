@@ -371,6 +371,7 @@ void runRestore(SyncLink& link, Reader& in, const DeviceSyncOptions& o, uint64_t
     if (l.number("memos", n)) f.memos = static_cast<int>(n);
     if (l.number("tasks", n)) f.tasks = static_cast<int>(n);
     if (l.number("events", n)) f.events = static_cast<int>(n);
+    if (l.number("card-records", n)) f.cardRecords = static_cast<int>(n);
     if (l.value("taken", v) && v != "-") f.taken = std::string(v);
     rep.restore = wanted && o.restoreApply && !macHoldsUs ? "no_backup" : "offered";
     return;
@@ -380,7 +381,7 @@ void runRestore(SyncLink& link, Reader& in, const DeviceSyncOptions& o, uint64_t
   uint32_t count = 0;
   std::string_view v;
   if (!l.is("restore") || !l.value("state", v) || !parseHex64(v, state) || state != offered ||
-      !l.number("files", count) || count == 0 || count > 16) {
+      !l.number("files", count) || count == 0 || count > kSyncMaxRestoreFiles) {
     rep.restore = "bad_reply";
     return;
   }

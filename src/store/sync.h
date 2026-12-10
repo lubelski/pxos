@@ -43,6 +43,7 @@
 //               here, and step 6 left the Mac holding the device as it is),
 //               else restore describe
 //      desktop: restore offer state= store= received= settings= <app>=<n>
+//               (memos, tasks, events; card-records, every card app's)
 //               ... taken=<time>; or, to want, restore state=<hash>
 //               files=<n>, each file, end
 //      device:  restore applied changed= added= removed= unchanged=
@@ -96,6 +97,8 @@ constexpr int kSyncMaxWrites = 1000;
 constexpr uint64_t kSyncRestoreAny = ~0ull;
 // The largest file of a restore the device takes (step 7).
 constexpr size_t kSyncMaxRestoreFile = 8 * 1024 * 1024;
+// And the most files: a card app that has records is one (card_records.h).
+constexpr uint32_t kSyncMaxRestoreFiles = 128;
 
 // The bytes of one session, both ways. A socket in the simulator.
 class SyncLink {
@@ -216,6 +219,7 @@ struct SyncRestoreOffer {
   std::string taken;      // the device's clock when it was made, "" when it had none
   bool settings = false;
   int memos = -1, tasks = -1, events = -1;  // -1: it holds none of that app
+  int cardRecords = -1;                     // every card app's together
 };
 
 struct DeviceSyncReport {

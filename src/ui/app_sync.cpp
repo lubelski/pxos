@@ -283,6 +283,7 @@ static std::string offerCounts(const SyncOffer& o) {
   add(o.memos, "memo", "memos");
   add(o.tasks, "task", "tasks");
   add(o.events, "event", "events");
+  add(o.cardRecords, "card app record", "card app records");
   return out;
 }
 
