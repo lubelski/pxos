@@ -18,6 +18,7 @@ void test_list_shadow() {
       {"memo-options", 1, 0, 2, 2, -1, 0},      {"prefs-panels", 3, 3, -1, 0, -1, 0},
       {"prefs-general-menu", 3, 0, -1, 1, -1, 0}, {"prefs-auto-sleep", 3, 0, -1, 0, 2, 0},
       {"prefs-black-border", 3, 7, -1, 0, 3, 0}, {"prefs-buttons-actions", 3, 1, -1, 0, kAction, 0},
+      {"launcher-options", 0, 0, -1, 2, -1, 0},
   };
   int leftmost = 480;
   for (const int border : {0, 12}) {
@@ -59,6 +60,10 @@ void test_list_shadow() {
           return px;
         };
         const std::vector<uint8_t> before = pixels();
+        Screen grayScreen;
+        Surface gray = grayScreen.surface(RenderMode::Gray4);
+        r.app.draw(gray, r.t, true);
+        const std::vector<uint8_t> grayBefore = grayScreen.px;
         if (c.menu) {
           tapArea(60, 20);
           if (c.menu == 2) tapArea(lay().px(230), 20);
@@ -80,16 +85,24 @@ void test_list_shadow() {
         if (border == 0 && o != Orientation::RightEdgeDown) renderBoth(r.app, r.t, ("list-" + held + c.name).c_str());
         r.app.draw(s, r.t, true);
         const std::vector<uint8_t> open = pixels();
-        if (border == 0 && upright && c.memo == 0) {
+        if (border == 0 && upright && c.memo >= 0) {
           // The shadow's corner over the memo's text, enlarged.
           constexpr int kW = 72, kH = 48, kZ = 8;
           Sheet corner(kW * kZ, kH * kZ);
           corner.blitZoom(s, box.right() - kW + 20, box.bottom() - kH + 20, kW, kH, 0, 0, kZ);
           CHECK(corner.writeTo(std::string("list-") + c.name + "-corner-8x", RenderMode::Mono));
         }
+        if (border == 0 && upright && c.screen == 0) {
+          // The shadow's right side over the launcher's icons, enlarged.
+          const int w = 64, h = box.h + 24, z = 5;
+          Sheet side(w * z, h * z);
+          side.blitZoom(s, box.right() - w / 2, box.bottom() + 24 - h, w, h, 0, 0, z);
+          CHECK(side.writeTo(std::string("list-") + c.name + "-side-5x", RenderMode::Mono));
+        }
         // The shadow: the box `d` px right and down, black where x + y on
-        // the screen is even and white elsewhere. Nothing else on the
-        // screen changes (but the title row over a menu).
+        // the screen is odd and what was there elsewhere, so it is never
+        // lighter. Nothing else on the screen changes (but the title row
+        // over a menu).
         const int d = chrome::listShadow(lay());
         // On the area.
         const chrome::ListBorder b = chrome::kListBorder;
@@ -98,7 +111,7 @@ void test_list_shadow() {
         leftmost = std::min(leftmost, box.x);
         CHECK(box.bottom() + d <= areaH);
         const Rect at0 = {origin.x + box.x, origin.y + box.y, box.w, box.h};
-        int wrong = 0, stippled = 0;
+        int wrong = 0, stippled = 0, lighter = 0;
         for (int y = c.menu ? at0.y : 0; y < s.height(); ++y)
           for (int x = 0; x < s.width(); ++x) {
             const size_t k = static_cast<size_t>(y) * s.width() + x;
@@ -122,15 +135,27 @@ void test_list_shadow() {
               return Rect{at0.x - n, at0.y - up, n + at0.w + far, up + at0.h + far}.contains(x, y);
             };
             const bool shadow = Rect{at0.x + d, at0.y + d, at0.w, at0.h}.contains(x, y);
-            const int want = around(b.stipple, b.stipple) || shadow ? checker
-                             : around(b.gap, 0)                     ? kWhite
-                                                                    : before[k];
+            const int want = around(b.stipple, b.stipple) ? checker
+                             : around(b.gap, 0)           ? kWhite
+                             : shadow && ((x + y) & 1)    ? kBlack
+                                                          : before[k];
+            lighter += shadow && open[k] > before[k];
             if (open[k] != want) ++wrong;
             stippled += shadow && open[k] != before[k];
           }
         CHECK(wrong == 0);
         if (wrong) std::printf("  %s%s border=%d: %d px wrong, box %d,%d %dx%d\n", held.c_str(), c.name, border, wrong, box.x, box.y, box.w, box.h);
         CHECK(stippled > 0);
+        CHECK(lighter == 0);
+        // Gray4's soft shadow only darkens too.
+        r.app.draw(gray, r.t, true);
+        lighter = 0;
+        for (int y = c.menu ? at0.y : 0; y < s.height(); ++y)
+          for (int x = 0; x < s.width(); ++x) {
+            const size_t k = static_cast<size_t>(y) * s.width() + x;
+            lighter += !at0.contains(x, y) && grayScreen.px[k] > grayBefore[k];
+          }
+        CHECK(lighter == 0);
         if (c.rule) {
           // The rule above an item, as thick as the border.
           const Rect item = r.app.popupItemRect(c.rule);

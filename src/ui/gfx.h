@@ -102,6 +102,9 @@ class Surface {
   void fill(const Rect& r, uint8_t tone);
   void invert(const Rect& r);
   void checker(const Rect& r, uint8_t a, uint8_t b);
+  // Half a checkerboard: `tone` where a pixel's x + y on the screen is odd,
+  // checker()'s b, and the other pixels left as they are.
+  void checkerOdd(const Rect& r, uint8_t tone);
   // A checkerboard of tones a and b inside a rounded rectangle (whole pixels).
   void checkerRoundRect(float x, float y, float w, float h, float r, uint8_t a, uint8_t b);
   // The same inside an ellipse in the box (x, y, w, h), and inside a

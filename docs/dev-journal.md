@@ -4738,3 +4738,18 @@ and Drive show, which have none of their own. Doing nothing was the other
 choice, but every other screen's title and Menu control open a menu.
 
 Not on the device yet.
+
+## 2026-12-09: A list's shadow only darkens
+
+Over a launcher icon the owner saw the stippled shadow "inverting or
+lightening the icon color. we want it to only darken whatever is below the
+shadow." It painted the checkerboard's white pixels too, so black under it
+turned half white. This replaces the earlier decision that the shadow hides
+what is under it.
+
+**Decision: black pixels alone, in the opposite phase to the icons'
+stipple.** Over white the two phases look the same. In the icons' phase the
+shadow falls on their gray's own black pixels and disappears there; in the
+other, the gray under it is solid black, which reads as a shadow on it.
+
+Not on the device yet.

@@ -152,6 +152,14 @@ void Surface::checker(const Rect& r, uint8_t a, uint8_t b) {
     for (int x = x0; x < x1; ++x) row(y)[x] = ((x + y + shiftX_ + shiftY_) & 1) ? b : a;
 }
 
+void Surface::checkerOdd(const Rect& r, uint8_t tone) {
+  const int x0 = std::max(r.x, clip_.x), y0 = std::max(r.y, clip_.y);
+  const int x1 = std::min(r.right(), clip_.right()), y1 = std::min(r.bottom(), clip_.bottom());
+  for (int y = y0; y < y1; ++y)
+    for (int x = x0; x < x1; ++x)
+      if ((x + y + shiftX_ + shiftY_) & 1) row(y)[x] = tone;
+}
+
 void Surface::checkerRoundRect(float x, float y, float w, float h, float r, uint8_t a, uint8_t b) {
   const Corners c = Corners::all(r);
   const int x0 = std::max(static_cast<int>(std::floor(x)), clip_.x);
