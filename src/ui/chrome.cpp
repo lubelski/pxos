@@ -26,8 +26,32 @@ void boxShadow(Surface& s, const Rect& r, const LineLayout& type) {
   s.checker({r.x + d, r.bottom(), r.w - d, d}, kBlack, kWhite);
 }
 
-// A list's border, as a button's: 1 px (owner, 2026-12-09).
-constexpr int kListBorder = 1;
+// The box of a list or a menu: its shadow, its border (kListBorder), and
+// white inside. A menu has no border at its `top`, where it hangs from the
+// title row's rule.
+void listFrame(Surface& s, const Rect& r, bool top, const LineLayout& type) {
+  constexpr ListBorder b = kListBorder;
+  boxShadow(s, r, type);
+  // Outside the box: `left` px to the left, `right` to the right and below,
+  // and as at the left above when the top has a border.
+  const auto around = [&](int left, int right) {
+    const int up = top ? left : 0;
+    return Rect{r.x - left, r.y - up, left + r.w + right, up + r.h + right};
+  };
+  if (b.gap > 0) s.fill(around(b.gap, 0), kWhite);
+  if (b.stipple > 0) s.checker(around(b.stipple, b.stipple), kBlack, kWhite);
+  s.fill(r, kBlack);
+  const int up = top ? b.solid : 0;
+  s.fill({r.x + b.solid, r.y + up, r.w - 2 * b.solid, r.h - up - b.solid}, kWhite);
+}
+
+// A rule across a list, between the row that ends at `y` and the next.
+void listRule(Surface& s, int x, int y, int w) {
+  constexpr ListBorder b = kListBorder;
+  const int top = y - (b.solid + 1) / 2;
+  s.fill({x, top, w, b.solid}, kBlack);
+  if (b.stipple > 0) s.checker({x, top + b.solid, w, b.stipple}, kBlack, kWhite);
+}
 
 int widestItem(const Font& f, const char* const* items, int count) {
   int w = 0;
@@ -494,13 +518,7 @@ void menuBar(Surface& s, const Menu* menus, int count, int open, Size area, cons
   }
   if (open < 0 || open >= count) return;
   const Rect d = dropdownRect(menus, count, open, area, row);
-  boxShadow(s, d, row.type);
-  s.fill(d, kWhite);
-  // Left, right and bottom borders; the bar's rule is the top.
-  constexpr int t = kListBorder;
-  s.fill({d.x, d.y, t, d.h}, kBlack);
-  s.fill({d.right() - t, d.y, t, d.h}, kBlack);
-  s.fill({d.x, d.bottom() - t, d.w, t}, kBlack);
+  listFrame(s, d, false, row.type);
   listItems(s, d, dropdownItemsTop(row), menus[open].items, menus[open].count, -1, menus[open].count,
             row.type.popupItemH(), nullptr, row.type);
 }
@@ -549,9 +567,7 @@ Rect popupRect(int left, int top, const char* const* items, int count, Size area
 
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore,
                int itemH, const Font* const* itemFonts, const LineLayout& type, const PopupIcons& icons) {
-  boxShadow(s, box, type);
-  s.fill(box, kBlack);
-  s.fill({box.x + kListBorder, box.y + kListBorder, box.w - 2 * kListBorder, box.h - 2 * kListBorder}, kWhite);
+  listFrame(s, box, true, type);
   const int rows = (box.h - 12) / itemH;
   listItems(s, box, box.y, items, count, selected, rows, itemH, itemFonts, type, icons);
   if (ruleBefore > 0 && ruleBefore < count) {
@@ -560,7 +576,7 @@ void popupList(Surface& s, const Rect& box, const char* const* items, int count,
     const int columns = (count + rows - 1) / rows;
     const int colW = box.w / columns;
     const int x = box.x + colW * (ruleBefore / rows), r = ruleBefore % rows;
-    if (r > 0) s.fill({x + 12, box.y + 6 + itemH * r - 1, colW - 24, 2}, kBlack);
+    if (r > 0) listRule(s, x + 12, box.y + 6 + itemH * r, colW - 24);
   }
 }
 

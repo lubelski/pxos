@@ -303,8 +303,18 @@ struct Menu {
   int count;
 };
 
+// A list's or a menu's border, and the rule across a list: `solid` px of
+// black, the border's inside its box; `stipple` px of the icons'
+// checkerboard, the border's outside its box and the rule's under it; and
+// `gap` px of white outside the box on the left and top, where no shadow
+// parts it from what is under it. A list keeps at least 4 px from the
+// area's edges on those sides.
+struct ListBorder {
+  int solid, stipple, gap;
+};
+inline constexpr ListBorder kListBorder = {2, 0, 0};
 // How far a list's or a menu's stippled shadow falls to the right and down
-// of its 1 px border, in Mono. A list keeps 8 px from the area's edges, so
+// of its border, in Mono. A list keeps 8 px from the area's edges, so
 // its shadow stays on the area.
 constexpr int listShadow(const LineLayout& type = kClassicLayout) { return type.px(6); }
 

@@ -4715,3 +4715,13 @@ now gives up the one at the top, so its shadow stays off the device bar.
 Text, is off the screen. It was so before.
 
 Not on the device yet.
+
+## 2026-12-09: Lists and menus with a 2 px border
+
+On the device the owner liked the stippled shadow and found the 1 px border
+"a little weak right now when it overlays something busy (on the left
+side)", where no shadow parts a list from what is under it, so it is 2 px.
+The rule above Edit Categories… was 2 px already; it now takes its weight
+from the border's.
+
+Not on the device yet.
