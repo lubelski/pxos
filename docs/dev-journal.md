@@ -4868,3 +4868,37 @@ it. Both sides take 128 now.
 **Finding: a deleted event's note said Details….** Read without the
 keyboard, an event's note had the label of a memo's second button, over one
 that asks to delete the note. It says Delete… now, as a task's does.
+
+## 2026-12-10: A save says it worked only when it did (branch `opus/store-checked-writes`)
+
+**Finding: a full flash could have emptied a file of records.** Arduino's
+`File::close()` drops the answer of `fclose()`, and with littlefs that is
+where a full partition is found out: a write of up to a few KB is still in
+stdio's buffer when it says it worked. So an append that did not get there
+was taken for saved, and a rewrite went on to rename its temp, empty by
+then, over the file. Nobody has seen it. The partition is 12 MB, and what
+is in it is far less.
+
+**Finding: the other way it could fail, it removed the file.** By its
+source, esp_littlefs 1.22.2 (the version the core names) keeps a file whose
+close itself failed in its list of open ones until a restart, and refuses
+to rename or remove it. The rename of the temp would then have failed, and
+the store's answer to that was to remove the old file and try again, which
+fails as well. littlefs renames over a file in one step, so the second try
+had no use, and it is gone.
+
+**Decision: POSIX's calls, with a sync before the close**
+(`src/store/flash_files.h`). Read in the source of ESP-IDF's VFS,
+esp_littlefs and littlefs: the errors of write, fsync and close all get
+through. Those of close alone are not enough: after a write or a sync that
+failed, littlefs closes the file and reports nothing. With the sync first,
+an error comes while the file is still open, and the close after it goes
+well. The two commit once between them, as the close did by itself, so
+a save should take what it took. Not measured.
+
+The other choice was to compare the file's size after closing. It needs a
+lookup a save, and it tells less: a file of the right size can be the one
+that was there.
+
+Not seen on the device: that a full flash's error gets through is taken
+from the source.

@@ -246,6 +246,9 @@ rm -rf "$OUT/mono/flash"
 runin mono x4sim ui-memo-persist-1 --flash-dir "$OUT/mono/flash"
 runin persist x4sim ui-restart --flash-dir "$OUT/mono/flash"
 runin mono x4sim ui-memo-persist-2 --flash-dir "$OUT/mono/flash"
+# A flash with no room: no save gets there, and no memo goes.
+runin mono x4sim ui-flash-full-1 --flash-dir "$OUT/mono/flash"
+runin mono x4sim ui-flash-full-2 --flash-dir "$OUT/mono/flash"
 # Each app reopens where it was left: two NVS writes, one per app whose
 # place changed, none when it was left as it was.
 runin mono x4sim ui-reopen

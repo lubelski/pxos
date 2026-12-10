@@ -48,10 +48,13 @@
 #include <new>
 
 #ifdef ESP_PLATFORM
+#include <fcntl.h>
+#include <unistd.h>
+
 #include "drive/usb_phy.h"
 #include "esp_heap_caps.h"
 #else
-#include "sim_host.h"  // the simulator's options: a fixed pairing code for the tests, the splash
+#include "sim_host.h"  // the simulator's options (a fixed pairing code for the tests, the splash) and its flash
 #endif
 
 #include "esp_ota_ops.h"
@@ -76,7 +79,7 @@
 #include "store/card_worker.h"
 #include "store/collection.h"
 #include "store/compaction.h"
-#include "store/files.h"
+#include "store/flash_files.h"
 #include "store/memory.h"
 #include "store/sync.h"
 #include "store/sync_secure.h"
@@ -247,9 +250,11 @@ class LegacyMemoFiles : public ui::RecordStore {
 LegacyMemoFiles legacyMemos;
 
 // The record store's files, under /store in the littlefs partition
-// (store/files.h). littlefs commits a file when it closes: after a power
-// cut an append or a temp file is there whole or not at all.
-class LittleFsStoreFiles : public store::Files {
+// (store/files.h). littlefs commits a file when it is synced or closes:
+// after a power cut an append or a temp file is there whole or not at all.
+// The writes go past Arduino's File, whose close() has no answer to give
+// (store/flash_files.h).
+class LittleFsStoreFiles : public store::FlashFiles {
  public:
   bool mounted = false;
 
@@ -274,19 +279,6 @@ class LittleFsStoreFiles : public store::Files {
     f.close();
     return n == out.size();
   }
-  bool append(const std::string& name, const uint8_t* data, size_t len) override {
-    return mounted && writeTo(path(name), "a", data, len);
-  }
-  bool replace(const std::string& name, const uint8_t* data, size_t len) override {
-    if (!mounted) return false;
-    const std::string final = path(name), temp = final + ".tmp";
-    if (!writeTo(temp, "w", data, len)) return false;
-    if (LittleFS.rename(temp.c_str(), final.c_str())) return true;
-    // In case rename will not replace a file: remove it first. A cut here
-    // leaves the whole temp file, which the next load takes up.
-    LittleFS.remove(final.c_str());
-    return LittleFS.rename(temp.c_str(), final.c_str());
-  }
   bool rename(const std::string& from, const std::string& to) override {
     return mounted && LittleFS.rename(path(from).c_str(), path(to).c_str());
   }
@@ -298,15 +290,26 @@ class LittleFsStoreFiles : public store::Files {
     return true;
   }
 
+ protected:
+#ifdef ESP_PLATFORM
+  int openToWrite(const std::string& name, bool append) override {
+    if (!mounted) return -1;
+    return ::open((kFsBase + path(name)).c_str(), O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
+  }
+  long write(int file, const uint8_t* data, size_t len) override { return ::write(file, data, len); }
+  bool sync(int file) override { return ::fsync(file) == 0; }
+  bool close(int file) override { return ::close(file) == 0; }
+#else
+  int openToWrite(const std::string& name, bool append) override {
+    return mounted ? sim::flashOpen(path(name), append) : -1;
+  }
+  long write(int file, const uint8_t* data, size_t len) override { return sim::flashWrite(file, data, len); }
+  bool sync(int file) override { return sim::flashSync(file); }
+  bool close(int file) override { return sim::flashClose(file); }
+#endif
+
  private:
   static std::string path(const std::string& name) { return std::string(kStoreDir) + "/" + name; }
-  static bool writeTo(const std::string& p, const char* mode, const uint8_t* data, size_t len) {
-    File f = LittleFS.open(p.c_str(), mode);
-    if (!f) return false;
-    const size_t n = len ? f.write(data, len) : 0;
-    f.close();
-    return n == len;
-  }
 };
 LittleFsStoreFiles storeFiles;
 

@@ -151,6 +151,7 @@ bool flashIsUnreadable = false;
 int batteryLevel = 87;
 bool chargingNow = false;
 bool usbHostNow = false;
+bool flashFullNow = false;  // FLASH:full, FLASH:room
 bool gaugeHasProfile = true;
 ClockChipModel clockChipKind = ClockChipModel::Set;
 uint32_t sleptMsOption = 0;
@@ -193,6 +194,7 @@ void portraitToRaw(int px, int py, uint16_t& rawX, uint16_t& rawY) {
 
 uint32_t now() { return clockMs; }
 const std::string& flashDir() { return flashFolder; }
+bool flashFull() { return flashFullNow; }
 bool flashUnreadable() { return flashIsUnreadable; }
 int battery() { return batteryLevel; }
 bool charging() { return chargingNow; }
@@ -425,7 +427,7 @@ void InputManager::update() {
 
 namespace {
 
-enum class Action { Tap, Flick, Home, Key, Power, Wait, Shot, Quit, Card, Serial, Battery, Charging, Usb };
+enum class Action { Tap, Flick, Home, Key, Power, Wait, Shot, Quit, Card, Serial, Battery, Charging, Usb, Flash };
 
 struct Step {
   uint32_t atMs;
@@ -596,6 +598,10 @@ std::vector<Step> parseScript(const std::string& text) {
       st.action = Action::Usb;
       if (arg != "on" && arg != "off") fail(2, "bad USB: " + item);
       st.x = arg == "on" ? 1 : 0;
+    } else if (key == "FLASH") {
+      st.action = Action::Flash;
+      if (arg != "full" && arg != "room") fail(2, "bad FLASH: " + item);
+      st.x = arg == "full" ? 1 : 0;
     } else {
       fail(2, "unknown action: " + item);
     }
@@ -720,6 +726,11 @@ void runDueSteps() {
         sim::usbHostNow = st.x == 1;
         std::fflush(stdout);
         std::fprintf(stderr, "sim: t=%u usb %d\n", sim::clockMs, st.x);
+        break;
+      case Action::Flash:
+        sim::flashFullNow = st.x == 1;
+        std::fflush(stdout);
+        std::fprintf(stderr, "sim: t=%u flash %s\n", sim::clockMs, st.x == 1 ? "full" : "room");
         break;
       case Action::Quit:
         finishRun("quit");

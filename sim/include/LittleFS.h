@@ -9,10 +9,12 @@
 // all 0xFF, and format() ends the run with exit 5, since the firmware must
 // never format such a partition.
 //
-// It models what the firmware relies on, not littlefs itself: a file
-// written and closed is there whole or not at all; a write that would pass
-// the partition's size fails; rename replaces; "a" appends. Block sizes, wear and timing
-// are not modeled. Used bytes are the files' sizes plus 8 KB.
+// It models what the firmware relies on, not littlefs itself: a file is
+// read through File, and written through sim::flashOpen() and the rest
+// (sim_host.h); one written and synced or closed is there whole or not at
+// all; a sync or a close that would pass the partition's size fails;
+// rename replaces. Block sizes, wear and timing are not modeled. Used bytes
+// are the files' sizes plus 8 KB.
 #pragma once
 
 #include <cstddef>
@@ -30,7 +32,6 @@ class File {
   explicit File(std::shared_ptr<Impl> impl) : impl_(std::move(impl)) {}
   explicit operator bool() const { return impl_ != nullptr; }
   size_t read(uint8_t* buf, size_t size);
-  size_t write(const uint8_t* buf, size_t size);
   size_t size() const;
   bool isDirectory() const;
   const char* name() const;  // the last part of the path, as Arduino-ESP32 3.x gives it

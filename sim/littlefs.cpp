@@ -100,33 +100,20 @@ bool dirExists(const std::string& path) { return path == "/" || flash().dirs.cou
 namespace fs {
 
 struct File::Impl {
-  std::string path;
   bool directory = false;
-  bool writing = false;
   std::vector<uint8_t> data;
   size_t pos = 0;
   std::string shortName;
   std::vector<std::string> children;  // directory listing
   size_t nextChild = 0;
-  bool open = true;
 };
 
 size_t File::read(uint8_t* buf, size_t n) {
-  if (!impl_ || impl_->writing || impl_->directory) return 0;
+  if (!impl_ || impl_->directory) return 0;
   const size_t k = std::min(n, impl_->data.size() - impl_->pos);
   std::copy_n(impl_->data.begin() + static_cast<long>(impl_->pos), k, buf);
   impl_->pos += k;
   return k;
-}
-
-size_t File::write(const uint8_t* buf, size_t n) {
-  if (!impl_ || !impl_->writing) return 0;
-  // The new file replaces any old one with the same path when it closes.
-  auto old = flash().files.find(impl_->path);
-  const size_t oldSize = old == flash().files.end() ? 0 : old->second.size();
-  if (used() - oldSize + impl_->data.size() + n > kPartitionBytes) return 0;
-  impl_->data.insert(impl_->data.end(), buf, buf + n);
-  return n;
 }
 
 size_t File::size() const { return impl_ ? impl_->data.size() : 0; }
@@ -143,14 +130,7 @@ std::string File::getNextFileName() {
   return impl_->children[impl_->nextChild++];
 }
 
-void File::close() {
-  if (!impl_ || !impl_->open) return;
-  impl_->open = false;
-  if (impl_->writing) {
-    flash().files[impl_->path] = impl_->data;
-    persistFile(impl_->path);
-  }
-}
+void File::close() {}
 
 bool LittleFSFS::begin(bool formatOnFail, const char*, uint8_t, const char*) {
   loadOnce();
@@ -185,18 +165,10 @@ size_t LittleFSFS::usedBytes() { return flash().mounted ? used() : 0; }
 
 File LittleFSFS::open(const char* path, const char* mode, const bool) {
   if (!flash().mounted) return File();
+  if (std::string(mode) != "r") return File();  // written through sim::flashOpen()
   const std::string p = path;
   auto impl = std::make_shared<File::Impl>();
-  impl->path = p;
   impl->shortName = p.substr(p.find_last_of('/') + 1);
-  if (std::string(mode) == "w" || std::string(mode) == "a") {
-    if (!dirExists(parentOf(p))) return File();
-    impl->writing = true;
-    // Append starts from what the file holds; it replaces it whole on close.
-    const auto old = flash().files.find(p);
-    if (std::string(mode) == "a" && old != flash().files.end()) impl->data = old->second;
-    return File(impl);
-  }
   if (dirExists(p)) {
     impl->directory = true;
     const std::string prefix = p == "/" ? "/" : p + "/";
@@ -241,6 +213,66 @@ bool LittleFSFS::rename(const char* from, const char* to) {
 }
 
 }  // namespace fs
+
+// --- A file being written ----------------------------------------------------
+
+namespace {
+
+struct Writing {
+  std::string path;
+  std::vector<uint8_t> data;  // the whole file, as it would be
+  bool dirty = false;         // written and not in flash yet
+  bool failed = false;
+};
+std::map<int, Writing> writing;
+
+bool commit(Writing& w) {
+  if (w.failed) return false;
+  if (!w.dirty) return true;
+  Flash& f = flash();
+  const auto old = f.files.find(w.path);
+  const size_t oldSize = old == f.files.end() ? 0 : old->second.size();
+  w.failed = used() - oldSize + w.data.size() > kPartitionBytes || (sim::flashFull() && w.data.size() > oldSize);
+  if (w.failed) return false;
+  f.files[w.path] = w.data;
+  persistFile(w.path);
+  w.dirty = false;
+  return true;
+}
+
+}  // namespace
+
+namespace sim {
+
+int flashOpen(const std::string& path, bool append) {
+  Flash& f = flash();
+  if (!f.mounted || !dirExists(parentOf(path))) return -1;
+  // Emptied, or made, at once, as littlefs does it.
+  std::vector<uint8_t>& now = f.files[path];
+  if (!append) now.clear();
+  persistFile(path);
+  static int last = 0;
+  writing[++last] = Writing{path, now, false, false};
+  return last;
+}
+
+long flashWrite(int file, const uint8_t* data, size_t len) {
+  Writing& w = writing.at(file);
+  w.data.insert(w.data.end(), data, data + len);
+  w.dirty = true;
+  return static_cast<long>(len);
+}
+
+bool flashSync(int file) { return commit(writing.at(file)); }
+
+// After a sync that failed, as littlefs: nothing is written, and no error.
+bool flashClose(int file) {
+  Writing w = writing.at(file);
+  writing.erase(file);
+  return w.failed || commit(w);
+}
+
+}  // namespace sim
 
 // --- The data partition's raw bytes ------------------------------------------
 

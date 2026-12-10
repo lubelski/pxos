@@ -1,6 +1,7 @@
 // Host tests for the record store (src/store/): the record and card file
 // formats, a collection's file (saves, loads, damage, writes that fail at
-// each step, compaction, deletions), the card copy against a model card
+// each step, on a flash that says so only at the end, compaction,
+// deletions), the card copy against a model card
 // (fake_card.h): writing after a save, every catch-up case, writes that
 // fail partway, the card taken out and put back; and the bench. In every
 // case the model card counts any change asked for outside the project's
@@ -9,7 +10,10 @@
 // Build and run: scripts/host_test.sh
 
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -19,6 +23,7 @@
 #include "../../src/store/collection.h"
 #include "../../src/store/compaction.h"
 #include "../../src/store/files.h"
+#include "../../src/store/flash_files.h"
 #include "../../src/store/record.h"
 #include "fake_card.h"
 
@@ -91,7 +96,7 @@ Snapshot snap(const Collection& c) {
   }
   return s;
 }
-Snapshot reload(MemoryFiles& f) {
+Snapshot reload(Files& f) {
   Collection c("memos", &f);
   c.load();
   return snap(c);
@@ -377,6 +382,175 @@ void test_failed_writes() {
     CHECK(!bad.load().usable && bad.put(0, 1, "c", {}, "c", stored) >= 0 && !stored);
     CHECK(g.files["memos.db.tmp"] == was && g.files.size() == 1);
   }
+}
+
+// The device's flash, as littlefs under esp_littlefs is by their source:
+// what is written gets there when the file is synced or closed, whole or
+// not at all; "w" empties a file when it opens; closing after a write or a
+// sync that failed says nothing; and a file whose closing fails is taken
+// for an open one, which is neither renamed nor removed, until a restart.
+struct ModelFlash : FlashFiles {
+  enum class Fail { None, Open, Write, WriteNone, Sync, Close, Rename };
+  struct Open {
+    std::string name;
+    std::vector<uint8_t> data;
+    bool dirty, failed;
+  };
+  Fail fail = Fail::None;
+  std::map<std::string, std::vector<uint8_t>> files;
+  std::map<int, Open> opened;
+  std::set<std::string> stuck;
+  int last = 0, writes = 0;
+
+  void restart() {
+    fail = Fail::None;
+    stuck.clear();
+  }
+  bool exists(const std::string& name) override { return files.count(name) > 0; }
+  bool list(std::vector<std::string>&) override { return false; }
+  bool read(const std::string& name, std::vector<uint8_t>& out) override {
+    if (!exists(name)) return false;
+    out = files[name];
+    return true;
+  }
+  bool rename(const std::string& from, const std::string& to) override {
+    if (fail == Fail::Rename || !exists(from) || stuck.count(from) || stuck.count(to)) return false;
+    files[to] = files[from];
+    files.erase(from);
+    return true;
+  }
+  bool remove(const std::string& name) override { return !stuck.count(name) && files.erase(name) > 0; }
+
+ protected:
+  int openToWrite(const std::string& name, bool append) override {
+    if (fail == Fail::Open) return -1;
+    if (!append) files[name].clear();
+    opened[++last] = Open{name, files[name], false, false};
+    return last;
+  }
+  long write(int file, const uint8_t* data, size_t len) override {
+    Open& o = opened.at(file);
+    // In pieces, as POSIX allows.
+    const size_t n = std::min<size_t>(len, 100);
+    if ((fail == Fail::Write || fail == Fail::WriteNone) && (len <= 100 || fail == Fail::WriteNone)) {
+      o.failed = true;
+      return fail == Fail::Write ? -1 : 0;
+    }
+    o.data.insert(o.data.end(), data, data + n);
+    o.dirty = true;
+    ++writes;
+    return static_cast<long>(n);
+  }
+  bool sync(int file) override {
+    Open& o = opened.at(file);
+    if (fail == Fail::Sync) o.failed = true;
+    if (o.failed) return false;
+    if (o.dirty) files[o.name] = o.data;
+    o.dirty = false;
+    return true;
+  }
+  bool close(int file) override {
+    const Open o = opened.at(file);
+    opened.erase(file);
+    if (o.failed) return true;
+    if (fail == Fail::Close) {
+      stuck.insert(o.name);
+      return false;
+    }
+    if (o.dirty) files[o.name] = o.data;
+    return true;
+  }
+};
+
+// A flash that is full, or fails some other way, at any of the calls a
+// write is made of: the save says so, and what was there is there.
+void test_flash_errors() {
+  using Fail = ModelFlash::Fail;
+  constexpr const char* kDb = "memos.db";
+  constexpr const char* kTmp = "memos.db.tmp";
+  bool stored;
+  const std::string longer(250, 'x');
+  for (const Fail fail : {Fail::Open, Fail::Write, Fail::WriteNone, Fail::Sync, Fail::Close}) {
+    const bool close = fail == Fail::Close;
+    // An append.
+    idCount = 0;
+    ModelFlash f;
+    Collection c("memos", &f, env());
+    c.load();
+    c.put(0, 1, "a", {}, longer, stored);
+    CHECK(stored && f.writes > 2);
+    c.put(0, 1, "b", {}, "b", stored);
+    const std::vector<uint8_t> was = f.files[kDb];
+    f.fail = fail;
+    c.put(2, 1, "b", {}, "b edited", stored);
+    CHECK(!stored && c.unsaved(2) && f.opened.empty());
+    CHECK(close || f.files[kDb] == was);
+    CHECK(reload(f).rows.size() == 2);
+    // The next save is a rewrite, which fails as well: the file stays, and
+    // the temp does not.
+    const std::vector<uint8_t> then = f.files[kDb];
+    c.put(2, 1, "b", {}, "b edited twice", stored);
+    CHECK(!stored && c.unsaved(2) && f.files[kDb] == then);
+    CHECK(close || f.files.count(kTmp) == 0);
+    // Room again: everything that was not saved is.
+    f.restart();
+    c.put(0, 1, "c", {}, "c", stored);
+    CHECK(stored && !c.unsaved(2) && f.files.count(kTmp) == 0);
+    Snapshot now = reload(f);
+    CHECK(now.rows.size() == 3 && now.rows[1] == "2 3 b edited twice" && now == snap(c));
+
+    // A rewrite of a file that is whole.
+    const std::vector<uint8_t> good = f.files[kDb];
+    f.fail = fail;
+    CHECK(!c.compact() && f.files[kDb] == good && f.opened.empty());
+    CHECK(close || f.files.count(kTmp) == 0);
+    CHECK(!c.compact() && f.files[kDb] == good);
+    f.restart();
+    Collection after("memos", &f, env());
+    const LoadReport r = after.load();
+    CHECK(r.usable && r.damaged == 0 && !r.torn && snap(after) == now && f.files.count(kTmp) == 0);
+    CHECK(after.compact() && reload(f) == now);
+
+    // A first save, with no file yet: the next boot's saves work.
+    idCount = 0;
+    ModelFlash g;
+    Collection first("memos", &g, env());
+    first.load();
+    g.fail = fail;
+    first.put(0, 1, "a", {}, "a", stored);
+    CHECK(!stored && g.files.count(kDb) == 0);
+    g.restart();
+    Collection boot("memos", &g, env());
+    CHECK(boot.load().usable);
+    boot.put(0, 1, "b", {}, "b", stored);
+    CHECK(stored && reload(g) == snap(boot));
+    // Nor is this one's lost, if there was no boot between.
+    first.put(0, 1, "b", {}, "b", stored);
+    CHECK(stored && reload(g).rows.size() == 2);
+  }
+  // A temp that is whole and will not be renamed: the file it was to
+  // replace stays.
+  idCount = 0;
+  ModelFlash f;
+  Collection c("memos", &f, env());
+  c.load();
+  c.put(0, 1, "a", {}, "a", stored);
+  const std::vector<uint8_t> was = f.files[kDb];
+  f.fail = Fail::Rename;
+  CHECK(!c.compact() && f.files[kDb] == was);
+  f.restart();
+  CHECK(c.compact() && f.files.count(kTmp) == 0);
+  // With none to replace, it is what there is: the next boot takes it up.
+  idCount = 0;
+  ModelFlash g;
+  Collection first("memos", &g, env());
+  first.load();
+  g.fail = Fail::Rename;
+  first.put(0, 1, "a", {}, "a", stored);
+  CHECK(!stored && g.files.size() == 1);
+  g.restart();
+  Collection boot("memos", &g, env());
+  CHECK(std::strcmp(boot.load().reason, "adopted_tmp") == 0 && boot.count() == 1);
 }
 
 void test_compaction_and_deletes() {
@@ -849,6 +1023,7 @@ int main() {
   test_ids();
   test_damage();
   test_failed_writes();
+  test_flash_errors();
   test_compaction_and_deletes();
   test_quiet_compaction();
   test_copy_after_save();

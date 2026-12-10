@@ -123,6 +123,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   checks many simulator screenshots against the host renders byte for
   byte, and log lines by count. A changed screen or log line usually needs
   both a host test and a scenario or count in `sim_test.sh` updated.
+- Anything that keeps a person's data in flash goes through
+  `store::Files` (`src/store/files.h`), whose `append` and `replace` say
+  whether it got there. Arduino's `File` cannot: its `close()` drops the
+  error, and a full partition may give it nowhere else. `FLASH:full` in a
+  scenario makes the simulator's flash full.
 - A change to the settings record's size shows in the scenarios'
   `ui: settings saved bytes=N` lines and in `test_settings_format`.
 - Fonts are grids in `fonts/<set>/`; after editing one, run
