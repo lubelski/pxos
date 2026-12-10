@@ -386,6 +386,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   edges and stipple; `ui-mono-cards-icons-x4.png` shows them enlarged over
   three of those. Where an icon is kept between boots is in
   docs/card-apps.md ("How it works").
+- A wake from deep sleep into a card app
+  ([docs/power.md](docs/power.md#back-to-a-card-app)): `App::reopenCardApp()`
+  and `reopenRecords()` in `app_cards.cpp`. A host test wakes with
+  `CardRig::woken(r, &store)` after `r.app.sleep(...)`, which checks that
+  nothing is said; `test_records_deep_sleep` compares every screen with a
+  light sleep's wake, pixel for pixel, so a new screen or place goes there.
+  In the simulator the second run needs `--keep-nvs`, or it has neither the
+  list of apps nor their places and wakes to the launcher. A step's
+  `WAIT` sees only lines since the last `TAP`, `HOME` or `KEY`.
 - A card app that is a list of records is `src/ui/card_fields.*` (what
   app.txt says, and a record as the app shows it) and
   `src/ui/app_records.cpp` (its screens). Its tests are

@@ -6776,7 +6776,7 @@ void test_app_prefs() {
   // Display Options. No app's lines can be taken for a device setting's,
   // or the other way round.
   const AppPrefs org = organizerAppPrefs();
-  CHECK(org.apps() == 15 && org.find("memos") == 0);
+  CHECK(org.apps() == 16 && org.find("memos") == 0);
   CHECK(org.find("reader") == 11 && appPrefsKey(org.spec(11)) == "ap-reader");
   CHECK(org.find("reader", AppPrefsKind::Unsaved) == 12 && appPrefsKey(org.spec(12)) == "as-reader");
   CHECK(org.find("launcher") == 10 && appPrefsKey(org.spec(10)) == "ap-launcher");

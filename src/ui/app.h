@@ -611,6 +611,8 @@ class App {
   // resume.h, or a deep sleep on it wakes to the launcher.
   static_assert(static_cast<int>(Screen::Count) == kResumeScreens, "count the new screen in resume.h");
   static_assert(kPrefsPanelCount == kResumePrefsPanels, "count the new Preferences panel in resume.h");
+  static_assert(static_cast<int>(Screen::Script) == kResumeCardFirst &&
+                static_cast<int>(Screen::RecordNote) == kResumeCardLast);
   // Opens a panel from the index or the panel picker, or goes back to the
   // index (Done). Fast.
   Refresh openPrefsPanel(int panel, const char* from);
@@ -1636,6 +1638,14 @@ class App {
   void saveCardAppState(const char* why);
   // An alert saying what is wrong with its icon. False when nothing is.
   bool cardIconAlert();
+  // What the sleep record calls the card app on show (resume.h), or 0.
+  uint32_t cardOnShow() const;
+  // Through a deep sleep: where it is, kept (as-card) as the device goes to
+  // sleep, and back there after the wake, which is not a word about it when
+  // it cannot be.
+  void saveCardPlace();
+  void reopenCardApp(const ResumeState& was);
+  void reopenRecords(Screen on);
   void takeCardAppPrefs(const std::vector<CardAppPref>& prefs);
   bool setCardAppPrefs(const std::vector<uint32_t>& values);
   void giveCardAppPrefs();
@@ -1718,6 +1728,8 @@ class App {
   bool cardAppsChanged_ = false;
   std::unique_ptr<CardListing> listing_;
   std::unique_ptr<CardAppOpen> card_;
+  int cardState_ = -1;      // as-card, in appPrefs_
+  bool restoring_ = false;  // at a wake: no alerts
 
   // --- Clock (app_clock.cpp, docs/clock.md) ---
   void drawClock(Surface& s, const DateTime& now) const;

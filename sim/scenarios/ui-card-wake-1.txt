@@ -1,0 +1,18 @@
+# A deep sleep in a card app, part 1 (docs/card-apps.md), run after the
+# first steps of ui-card-apps.txt, which end in Developer mode, with the
+# sample apps on the card: a new contact half typed when the power button is
+# pressed. After an hour of light sleep the device moves to deep sleep,
+# which ends the run. Needs --wait-timeout-ms and --max-ms past an hour.
+0:SERIAL:dev open Contacts
+0:WAIT:^ui: shown screen=card:contacts page=1/1 overlay=none
+200:TAP:80,676
+0:WAIT:^ui: shown screen=card:contacts:edit page=1/3 overlay=none kb=letters
+300:TAP:64,556
+700:TAP:346,556
+0:WAIT:^ui: shown screen=card:contacts:edit page=1/3 overlay=none kb=letters
+700:POWER
+0:WAIT:^ui: record saved app=contacts id=[0-9a-f]{8} ok=1 why=sleep$
+0:WAIT:^ui: app state save app=card of=contacts record=[0-9a-f]{8} list_page=1 changed=1 why=sleep$
+0:WAIT:^ui: sleep cause=button .*stage=light 
+0:WAIT:^ui: sleep stage=deep after_ms=3600000 wake=timer 
+0:QUIT

@@ -73,7 +73,8 @@ in the SDK and the framework, and the text says which.
   app's own record of where it was left, written as it goes to sleep,
   decides where an app opens later
   ([launcher.md](launcher.md#where-each-app-was-left)). A memo deleted since opens the list. The boot skips the
-  card check.
+  card check, but for one that goes [back to a card
+  app](#back-to-a-card-app).
 - **Auto-sleep.** Preferences > General has an "Auto-sleep" row: 1, 2, 5
   and 10 minutes, and Never. The default is 2 minutes. Any touch or button
   starts the wait again. It does not fire while the charger's STAT line
@@ -84,7 +85,8 @@ in the SDK and the framework, and the text says which.
   auto-sleep is checked.
 - **The card.** Before sleep the card copy stops after the file in hand,
   and the card is unmounted and its slot powered off. The boot check is
-  not run on a wake, so a wake never waits up to 2 s for a card: once the
+  not run on a wake, so a wake never waits up to 2 s for a card (one back to
+  a [card app](#back-to-a-card-app) waits up to 1 s): once the
   screen is up, the card copy checks the card in the background and writes
   the copies waiting ([storage.md](storage.md)). Until that check is done
   Preferences > Storage says "Not checked".
@@ -223,6 +225,31 @@ check, builds the App, reads the clock chip, restores the screen, and
 draws it. The record is cleared once read, so the next boot is
 an ordinary one. A record that does not decode boots to the launcher, as a
 power-on does, but with no [splash screen](#the-splash-screen).
+
+### Back to a card app
+
+What a [card app](card-apps.md) is made of is on the card, which takes
+about 0.6 s to be ready (588 ms on the one measured). So a wake from deep sleep that goes back to one
+looks at the card first, and draws once, when it can be read. Until then
+the sleep screen is still up. No other wake waits for it.
+
+1. The sleep record's `memoId` says which app it is, as a number made of its
+   folder's name (`ui::resumesCardApp()`). The rest of where it was, a list's
+   page and category or a record's place, is in NVS (`as-card`).
+2. The check starts as soon as the battery has been looked at, on the card
+   copy's own task, beside the rest of `setup()`. It is the one that the card copy
+   would have made a moment later: the card is not checked twice.
+3. Before the screen is restored, `setup()` waits for what is left of it, at
+   most 1 s from its start (`kCardWakeMs`). The log says how it went:
+   `ui: card wake in=1 checked=1 waited_ms=... since_ms=...`, `waited_ms`
+   being what the wake took longer for it.
+4. With no card, with one that has not answered by then, or with the app
+   gone or broken, the wake is to the launcher. It says nothing, and does
+   not go to the app when the card turns up later.
+
+A build from before 2026-12-10 writes `memoId` 0 for a card app and wakes
+from one to the launcher. It reads this one's record as its own, and this
+one takes its record for the launcher's.
 
 **The time to the screen** is in the wake line, `ms_to_screen`: from the
 moment light sleep returned, or from the app's start after a deep sleep, to
@@ -364,6 +391,7 @@ One line per event, in the `ui:` style. Times are ms.
 | `ui: battery low` / `ui: battery critical` | the 10% alert is due / the 3% sleep is confirmed | `percent`, `source`, `t` |
 | `ui: wake refused` | a wake from the battery's sleep, still at 3% or less and not charging | `reason=battery`, `battery`, `charging` |
 | `ui: restore` | a deep-sleep wake, the screen restored | the screen, as in `shown` lines. `ui: restore memo_missing id=` when the memo is gone. |
+| `ui: card wake` | a deep-sleep wake that goes [back to a card app](#back-to-a-card-app) | `in` (1: there is a card, and it can be read), `checked` (0: it had not answered in time), `waited_ms`, `since_ms` (from the check's start) |
 | `ui: wake stage=` | the wake's screen is on the panel | `stage` (`light` or `deep`), `cause`, `reset` (`none` for light), `slept_ms`, `slept_from` (`chip` or `timer`), light only: `light_ms` (the time in light sleep by `millis()`) and `touch_ms` (the touch controller's restart); `battery`, `clock_chip`, `clock`, `ms_to_screen`, `t` |
 
 | `ui: last_sleep` | after each `ui: alive` line (every 10 s) for 5 minutes after a boot or a wake, when there is one | the fields of the last `ui: sleep cause=` line, exactly as they were |

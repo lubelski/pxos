@@ -919,6 +919,298 @@ end
   }
 }
 
+// --- Through a deep sleep ---------------------------------------------------------------
+
+// Wherever one is when the device goes to sleep, a deep sleep's wake is back
+// there, and looks as a light sleep's does.
+void test_records_deep_sleep() {
+  SampleCard card;
+  card.copy("apps/counter");
+  Screen a, b;
+  // Asleep where `r` is; then awake from a light sleep, and from a deep
+  // one, in another App, which is given back.
+  const auto through = [&](RecordsRig& r, TestStore& st, const char* where, const Settings& s = testDefaults()) {
+    r.app.sleep(r.t += 1000, 80);
+    auto deep = CardRig::woken(r, &st, true, s);
+    r.app.wake(r.t += 1000, r.app.clockMs(r.t));
+    Surface sa = a.surface(RenderMode::Mono), sb = b.surface(RenderMode::Mono);
+    sa.setOrientation(s.orientation);
+    sb.setOrientation(s.orientation);
+    r.app.draw(sa, r.t);
+    deep->app.draw(sb, deep->t);
+    const bool same = r.where() == deep->where() && deep->at(where) && a.px == b.px;
+    if (!same) std::fprintf(stderr, "  light: %s\n  deep:  %s\n  want:  %s\n", r.where().c_str(), deep->where().c_str(), where);
+    CHECK(same);
+    CHECK(deep->settle() == Refresh::None);
+    return deep;
+  };
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp}) {
+    const Settings s = heldAs(o);
+    TestStore st;
+    RecordsRig r(card, &st, s);
+    std::vector<std::string> many;
+    for (int k = 0; k < 5; ++k)
+      for (const std::string& p : people()) many.push_back(p);
+    r.put("contacts", many);
+    r.put("expenses", spent());
+    // The list, from the first and from another page, with its foot. The
+    // side buttons trade when it is held right edge up.
+    const Key down = turned(o) ? Key::LeftButton : Key::RightButton;
+    r.open("Contacts");
+    through(r, st, "screen=card:contacts page=1/", s);
+    r.key(down);
+    r.key(down);
+    auto deep = through(r, st, "screen=card:contacts page=3/", s);
+    // Up and Down go on from there.
+    deep->key(down);
+    CHECK(deep->at("screen=card:contacts page=4/"));
+    // A record's page and form, each from its page; Done is to the list's.
+    r.row(1);
+    deep = through(r, st, "screen=card:contacts:page page=1/", s);
+    tapLowerLeft(*deep, 0);
+    CHECK(deep->at("screen=card:contacts page=3/"));
+    r.button(1);
+    through(r, st, "screen=card:contacts:edit page=1/", s);
+    const bool more = r.key(down) != Refresh::None;  // Compact's is one page
+    through(r, st, more ? "screen=card:contacts:edit page=2/" : "screen=card:contacts:edit page=1/1", s);
+    r.home();
+    r.open("Expenses");
+    deep = through(r, st, "screen=card:expenses page=1/", s);
+    renderBoth(deep->app, deep->t, o == Orientation::Upright ? "records-woken-list" : "records-turned-woken-list");
+    // What was sent to Home stays there: the launcher wakes to itself.
+    r.home();
+    r.app.sleep(r.t += 1000, 80);
+    CHECK(CardRig::woken(r, &st, true, s)->at("screen=launcher"));
+  }
+
+  // A category, kept; and one with no records in it.
+  TestStore st;
+  RecordsRig r(card, &st);
+  r.put("contacts", people());
+  r.open("Contacts");
+  store::Categories& cats = r.app.categories();
+  const uint32_t work = catNumber(r.app, cats.find("card-contacts"), "Work");
+  bool stored;
+  r.picker();
+  r.item(2);
+  CHECK(r.is("category=\"Work\""));
+  auto deep = through(r, st, "screen=card:contacts page=1/1");
+  CHECK(deep->is("category=\"Work\""));
+  // A new record under it is of it.
+  tapLowerLeft(*deep, 0);
+  deep->type("q");
+  deep->app.sleep(deep->t += 1000, 80);
+  CHECK(RecordsRig::text(*deep->records.get("card-contacts"), 12) == "first: q\ncategory: Work\n\n");
+  // Deleted on the way: All.
+  r.app.sleep(r.t += 1000, 80);
+  cats.remove(r.app.categories().find("card-contacts"), work, stored);
+  CHECK(!CardRig::woken(r, &st)->is("category="));
+}
+
+// Nothing half done is lost to one.
+void test_records_deep_sleep_typing() {
+  SampleCard card;
+  const auto text = [](RecordsRig& r, CardRig& deep, const char* key) {
+    (void)r;
+    return RecordsRig::text(*deep.records.get(store::cardRecordsName(key)), 0);
+  };
+  // A new record, being typed: kept, and its form there to go on with.
+  {
+    TestStore st;
+    RecordsRig r(card, &st);
+    r.open("Contacts");
+    r.button(0);
+    r.type("aj");
+    r.app.sleep(r.t += 1000, 80);
+    const auto deep = CardRig::woken(r, &st);
+    CHECK(deep->at("screen=card:contacts:edit page=1/") && !deep->is("kb="));
+    renderBoth(deep->app, deep->t, "records-woken-form");
+    CHECK(text(r, *deep, "contacts") == "first: aj\n\n");
+    // It goes on as the same record.
+    const Rect f = deep->app.recordFieldAt(kLast);
+    const Point p = deep->app.tapPoint({f.right() - 20, f.y, 10, f.h});
+    deep->tap(p.x, p.y);
+    deep->type("x");
+    tapLowerLeft(*deep, 0);
+    CHECK(deep->records.get("card-contacts")->count() == 1 && text(r, *deep, "contacts") == "first: aj\nlast: x\n\n");
+  }
+  // One with nothing in it yet: still nothing, and its form.
+  {
+    TestStore st;
+    RecordsRig r(card, &st);
+    r.open("Expenses");
+    r.button(0);
+    r.app.sleep(r.t += 1000, 80);
+    const auto deep = CardRig::woken(r, &st);
+    CHECK(deep->at("screen=card:expenses:edit") && !deep->records.get("card-expenses"));
+    tapLowerLeft(*deep, 0);
+    CHECK(deep->at("screen=card:expenses page=1/1") && !deep->records.get("card-expenses"));
+  }
+  // A choice just made, over its dialog; a note being typed, of a record
+  // there is and of a new one; and one to read, at its page.
+  {
+    TestStore st;
+    RecordsRig r(card, &st);
+    r.put("contacts", {"first: Ada"});
+    r.open("Contacts");
+    r.row(0);
+    r.button(1);
+    r.fieldFurther(kNote);
+    CHECK(r.at("screen=card:contacts:note") && r.is("kb=letters"));
+    r.type("call");
+    r.app.sleep(r.t += 1000, 80);
+    const auto deep = CardRig::woken(r, &st);
+    CHECK(deep->at("screen=card:contacts:note page=1/1 overlay=none kb=off"));
+    renderBoth(deep->app, deep->t, "records-woken-note");
+    CHECK(text(r, *deep, "contacts") == "first: Ada\n\ncall");
+    // Done in it is the form it was opened from.
+    tapLowerLeft(*deep, 0);
+    CHECK(deep->at("screen=card:contacts:edit"));
+  }
+  {
+    TestStore st;
+    RecordsRig r(card, &st);
+    r.open("Contacts");
+    r.button(0);
+    r.type("bo");
+    r.fieldFurther(kNote);
+    r.type("hi");
+    r.app.sleep(r.t += 1000, 80);
+    const auto deep = CardRig::woken(r, &st);
+    CHECK(deep->at("screen=card:contacts:note page=1/1 overlay=none kb=off"));
+    CHECK(text(r, *deep, "contacts") == "first: bo\n\nhi" && deep->records.get("card-contacts")->count() == 1);
+  }
+  {
+    TestStore st;
+    RecordsRig r(card, &st);
+    std::string note;
+    for (int i = 0; i < 300; ++i) note += "line " + std::to_string(i) + "\n";
+    r.put("contacts", {"first: Ada\n\n" + note});
+    r.open("Contacts");
+    r.row(0);
+    r.fieldFurther(kNote);
+    CHECK(r.at("screen=card:contacts:note page=1/"));
+    for (int i = 0; i < 4; ++i) r.tapKeyDown();
+    r.app.sleep(r.t += 1000, 80);
+    const auto deep = CardRig::woken(r, &st);
+    CHECK(deep->at("screen=card:contacts:note page=5/"));
+    tapLowerLeft(*deep, 0);
+    CHECK(deep->at("screen=card:contacts:page"));
+  }
+  {
+    TestStore st;
+    RecordsRig r(card, &st);
+    r.put("expenses", spent());
+    r.open("Expenses");
+    r.row(0);
+    r.button(1);
+    r.field(kType);
+    r.item(1);
+    r.toggle(kReceipt, 1);
+    r.field(kDate);
+    r.item(1);
+    CHECK(r.is("overlay=set_date"));
+    r.app.sleep(r.t += 1000, 80);
+    const auto deep = CardRig::woken(r, &st);
+    CHECK(deep->at("screen=card:expenses:edit page=1/") && deep->is("overlay=none"));
+    CHECK(deep->records.get("card-expenses")->count() == 6 &&
+          RecordsRig::text(*deep->records.get("card-expenses"), 3).find("type: Travel") != std::string::npos);
+  }
+}
+
+// What was open is not there at the wake: the launcher, or the list, and not
+// a word about it.
+void test_records_deep_sleep_gone() {
+  const auto wakes = [](const char* where, const std::function<void(AppsCard&, RecordsRig&)>& change, bool state = true) {
+    SampleCard card;
+    TestStore st;
+    RecordsRig r(card, &st);
+    r.put("expenses", spent());
+    r.open("Expenses");
+    r.row(0);
+    r.app.sleep(r.t += 1000, 80);
+    change(card, r);
+    const auto deep = CardRig::woken(r, &st, state);
+    const bool ok = deep->at(where) && deep->is("overlay=none");
+    if (!ok) std::fprintf(stderr, "  %s, not %s\n", deep->where().c_str(), where);
+    Screen sc;
+    Surface s = sc.surface(RenderMode::Mono);
+    deep->app.draw(s, deep->t);
+    deep->settle();
+    deep->app.draw(s, deep->t);
+    // And it all works.
+    deep->key(Key::BottomButton);
+    deep->open("Contacts");
+    return ok && (card.where != CardAt::In || !card.card.mounted || deep->at("screen=card:contacts page=1/1 overlay=none"));
+  };
+  const char* const kLauncher = "screen=launcher page=1/1";
+  CHECK(wakes("screen=card:expenses:page", [](AppsCard&, RecordsRig&) {}));
+  // The card out, or taken out as it is read.
+  CHECK(wakes(kLauncher, [](AppsCard& c, RecordsRig&) { c.where = CardAt::Out; }));
+  CHECK(wakes(kLauncher, [](AppsCard& c, RecordsRig&) { c.card.mounted = false; }));
+  // The app gone, broken, or another kind; its script broken, or gone.
+  CHECK(wakes(kLauncher, [](AppsCard& c, RecordsRig&) { c.remove("expenses"); }));
+  CHECK(wakes(kLauncher, [](AppsCard& c, RecordsRig&) { c.put("expenses", "app.txt", "pxos-app: 1\nfeild: x\n"); }));
+  CHECK(wakes(kLauncher, [](AppsCard& c, RecordsRig&) { c.put("expenses", "app.txt", "pxos-app: 1\n"); }));
+  CHECK(wakes("screen=card:expenses page=1/1", [](AppsCard& c, RecordsRig&) {
+    c.put("expenses", "app.txt", "pxos-app: 1\n");
+    c.put("expenses", "main.lua", "function view() return screen {} end");
+  }));
+  CHECK(wakes("screen=card:expenses:page", [](AppsCard& c, RecordsRig&) { c.put("expenses", "main.lua", "oops("); }));
+  CHECK(wakes("screen=card:expenses:page", [](AppsCard& c, RecordsRig&) {
+    c.put("expenses", "main.lua", "function footer() error('no') end");
+  }));
+  CHECK(wakes("screen=card:expenses:page", [](AppsCard& c, RecordsRig&) {
+    c.card.files.erase("/pxos/apps/expenses/main.lua");
+  }));
+  // Fewer fields than there were, and an icon that is wrong.
+  CHECK(wakes("screen=card:expenses:page", [](AppsCard& c, RecordsRig&) {
+    c.put("expenses", "app.txt", "pxos-app: 1\nname: Expenses\nfield: amount number\n");
+    c.put("expenses", "icon.txt", "x");
+  }));
+  // The record deleted: the list.
+  CHECK(wakes("screen=card:expenses page=1/1", [](AppsCard&, RecordsRig& r) {
+    store::Collection& c = *r.held("expenses");
+    for (int i = c.count(); i > 0; --i) c.remove(c.at(0).id);
+  }));
+  // Where it was not kept (the NVS full, say): the app, at its start.
+  CHECK(wakes("screen=card:expenses page=1/1", [](AppsCard&, RecordsRig&) {}, false));
+
+  // A script that fails at the wake, as it starts and as it is shown.
+  for (const char* script : {"oops(", "error('no')", "function view() error('no') end", "while true do end"}) {
+    AppsCard card;
+    card.copy("apps/counter");
+    TestStore st;
+    CardRig r(card, testDefaults(), &st);
+    r.open("Counter");
+    tapLowerLeft(r, 1);
+    r.app.sleep(r.t += 1000, 80);
+    card.put("counter", "main.lua", script);
+    CHECK(CardRig::woken(r, &st)->at("screen=launcher page=1/1 overlay=none") && saved(st, "counter") == "n = 1");
+  }
+
+  // The sleep record of a build that always woke to the launcher from a
+  // card app, read by this one; and what this one writes, as that one read
+  // it: a screen it knew, and no more asked of it.
+  SampleCard card;
+  TestStore st;
+  for (int screen = kResumeCardFirst; screen <= kResumeCardLast; ++screen) {
+    RecordsRig r(card, &st);
+    r.open("Contacts");
+    r.button(0);
+    r.app.sleep(r.t += 1000, 80);
+    ResumeState rs = r.app.resumeState(r.t);
+    CHECK(rs.screen <= 21 && rs.memoId != 0 && rs.placeholder == 0 && resumesCardApp(rs));
+    rs.screen = static_cast<uint8_t>(screen);
+    rs.memoId = 0;
+    CHECK(!resumesCardApp(rs));
+    RecordsRig n(card, &st);
+    n.app.setAppPrefs(r.app.appPrefs());
+    n.app.restore(rs, n.t, rs.clockMs);
+    CHECK(n.at("screen=launcher page=1/1 overlay=none"));
+  }
+}
+
 // --- Many -------------------------------------------------------------------------------------
 
 void test_records_many() {
@@ -1020,6 +1312,9 @@ void test_records() {
   test_records_outlive_the_app();
   test_records_not_saved();
   test_records_scripts();
+  test_records_deep_sleep();
+  test_records_deep_sleep_typing();
+  test_records_deep_sleep_gone();
   test_records_many();
   test_records_gone_wrong();
 }

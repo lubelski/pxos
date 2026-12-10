@@ -1,0 +1,14 @@
+# Part 2: the wake from it, with the card in. The first screen, and the only
+# one, is the form as it was. The card was checked once, for that, and the
+# launcher is there behind it.
+0:WAIT:^ui: power reset=deepsleep resumed=1 
+0:WAIT:^ui: card wake in=1 checked=1 
+0:WAIT:^ui: restore screen=card:contacts:edit page=1/2 overlay=none$
+0:WAIT:^ui: shown screen=card:contacts:edit page=1/2 overlay=none refresh=full n=1 
+0:WAIT:^ui: wake stage=deep cause=button 
+0:SHOT:card-woken.png
+0:WAIT:^ui: alive 
+300:HOME
+0:WAIT:^ui: card app=contacts closed why=left
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=2 
+0:QUIT

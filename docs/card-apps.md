@@ -320,8 +320,11 @@ comes or goes, as PxOS finds it has. An app open when the card goes stays
 open. Nothing on the card is listed, read or named for this but `pxos/apps`,
 and in it those three files.
 
-Asleep in a card app, the device wakes to it, except from deep sleep, which
-wakes to the launcher.
+**Through a sleep.** What an app keeps, the record on show, and where it is
+(`as-card` in NVS) are saved as the device goes to sleep. A wake is back
+there, from a deep sleep too ([power.md](power.md#back-to-a-card-app)). If
+the card is then out, or the app gone or broken, it is to the launcher, and
+nothing is said.
 
 **What is kept.** An app's records are the collection `card-<folder>`
 ([storage.md](storage.md#card-apps-records)). Its `state` and preferences
@@ -366,7 +369,7 @@ ui: card app=counter closed why=left longest_ms=7 lua_peak=20103 stack_free=9487
 | Where records are kept | `src/store/card_records.*` |
 | The script: Lua, its limits, what it can call | `src/ui/script_vm.*`, over `third_party/lua/` |
 | What an app keeps | `src/ui/card_state.*` |
-| The launcher's list, opening, leaving, preferences | `src/ui/app_cards.cpp` |
+| The launcher's list, opening, leaving, preferences, and through a sleep | `src/ui/app_cards.cpp` |
 | The screen: laying out, drawing, taps | `src/ui/app_script.cpp` |
 | `dev apps put` and `remove` | `src/dev/dev_apps.*` |
 | Tests | `test/host/test_ui_cards.h`, `test_ui_records.h` and `test_card_records.cpp`, `sim/scenarios/ui-card-*.txt`, the broken apps in `test/apps/` |
