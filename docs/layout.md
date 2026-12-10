@@ -125,18 +125,20 @@ The same rules, named in `LineLayout`:
 - <a id="lists-and-menus"></a>**A list's and a menu's frame** is a 2 px
   border, square (`chrome::kListBorder`), and in Mono a hard shadow the
   box's shape, `px(6)` to the right and down (`chrome::listShadow()`: 6 px
-  at Classic's line, 4 at Compact's), in the launcher icons' 1 px
-  checkerboard. The checkerboard's phase is the screen's, so every list's
-  lines up. A menu has no border at its top, where it hangs from the title
+  at Classic's line, 4 at Compact's), in a 1 px checkerboard. The
+  checkerboard's phase is the screen's, so every list's lines up. A menu has no border at its top, where it hangs from the title
   row's rule. The owner, 2026-12-09: "now that we have our stipple trick, i
   wonder if a select options list can be 1px border + a stipple shadow?",
   then, on the device, "let's try 2px width on the border", since 1 px was
   "a little weak right now when it overlays something busy (on the left
   side)". The rule across a list, above a category picker's Edit
   Categories…, is drawn as the border is ("an interior dividing line
-  should match line weight to the border"). The shadow hides what is under
-  it. Drawn as black pixels alone, with what was under it showing through,
-  text beside a list ran into its border. A list keeps 8 px from the area's
+  should match line weight to the border"). The shadow only
+  darkens what is under it (owner, 2026-12-09): it is the checkerboard's
+  black pixels alone (`Surface::checkerOdd()`), in the opposite phase to
+  the launcher icons' stipple. White under it comes out stippled, an icon's
+  gray solid black, and black stays black; in the icons' phase the shadow
+  would vanish over their gray. A list keeps 8 px from the area's
   right and bottom edges, so its shadow stays on the area. Gray4 keeps its
   soft shadow. Dialogs and alerts draw a frame of their own and have none.
 - **The launcher's cells** are 120 px in every font, since their labels

@@ -14,16 +14,18 @@ constexpr int kPickerInset = kTitleValueInset;  // the title row's picker text e
 
 // Shadow under a dropdown or popup: Gray4 is the tight soft shadow (0 2 4,
 // 30%, v0.2 design); Mono is the box's shape `listShadow()` px right and
-// down, in the icons' stipple, hard-edged and from the border on. It hides
-// what is under it: drawn through, text there ran into the border.
+// down, hard-edged and from the border on, in black pixels alone, so it only
+// darkens what is under it. They are the checkerboard's other half from the
+// icons' stipple: white under it comes out stippled and a stippled gray
+// black, where in the same half the shadow would not show over the gray.
 void boxShadow(Surface& s, const Rect& r, const LineLayout& type) {
   if (s.gray()) {
     s.softShadow(r.x, r.y, r.w, r.h, 0, 0, 2, 4, 0.3f);
     return;
   }
   const int d = listShadow(type);
-  s.checker({r.right(), r.y + d, d, r.h}, kBlack, kWhite);
-  s.checker({r.x + d, r.bottom(), r.w - d, d}, kBlack, kWhite);
+  s.checkerOdd({r.right(), r.y + d, d, r.h}, kBlack);
+  s.checkerOdd({r.x + d, r.bottom(), r.w - d, d}, kBlack);
 }
 
 // The box of a list or a menu: its shadow, its border (kListBorder), and
