@@ -429,6 +429,21 @@ bytes or less before the sleep (`ui: sd off`, and perhaps the end of the
 `ui: sleep`, which are printed a full refresh earlier, while the port is
 up. Why those were lost is not known; see the development journal.
 
+## How long a boot takes
+
+Every boot, a wake from deep sleep included, logs one line once its first
+screen is on the panel:
+
+```
+ui: first_screen up_ms=... ready_ms=... refresh=full
+```
+
+`up_ms` is when that screen's refresh was done and `ready_ms` when the
+screen was drawn and its refresh started, both from the start of the app.
+The ROM's and the bootloader's time before it is not counted. The line is
+printed again with each `ui: alive` line for the first five minutes, so a
+host that opens the port later still gets it.
+
 ## Flashing a sleeping device
 
 Deep sleep turns the ESP32-S3's USB off, so the serial port disappears
