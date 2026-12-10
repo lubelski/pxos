@@ -10,6 +10,7 @@
 #include "app.h"
 #include "app_layout.h"
 #include "fonts.h"
+#include "text_fit.h"
 
 namespace ui {
 
@@ -86,7 +87,7 @@ std::string shortDay(int32_t day) {
 // `text` cut with an ellipsis to fit `width`.
 std::string fitText(const Font& f, std::string text, int width) {
   if (Surface::textWidth(f, text.c_str()) <= width) return text;
-  while (!text.empty() && Surface::textWidth(f, (text + "…").c_str()) > width) text.pop_back();
+  while (!text.empty() && Surface::textWidth(f, (text + "…").c_str()) > width) dropLastCharacter(text);
   while (!text.empty() && text.back() == ' ') text.pop_back();
   return text + "…";
 }
@@ -677,8 +678,7 @@ void App::drawDayView(Surface& s) const {
         while (start < cursor && (static_cast<unsigned char>(shown[static_cast<size_t>(start)]) & 0xC0) == 0x80) ++start;
       }
       std::string visible = shown.substr(static_cast<size_t>(start));
-      while (!visible.empty() && Surface::textWidth(text, visible.c_str()) > room) visible.pop_back();
-      while (!visible.empty() && (static_cast<unsigned char>(visible.back()) & 0xC0) == 0x80) visible.pop_back();
+      while (!visible.empty() && Surface::textWidth(text, visible.c_str()) > room) dropLastCharacter(visible);
       const int y = top + (g.rowH - lh) / 2 - 1;
       s.text(text, g.titleX, y, visible.c_str(), kBlack);
       const int cx = g.titleX + textSpanWidth(text, shown, start, cursor);

@@ -9,6 +9,7 @@
 #include "app.h"
 #include "app_layout.h"
 #include "fonts.h"
+#include "text_fit.h"
 
 namespace ui {
 
@@ -45,7 +46,7 @@ constexpr const char* kPriorityNames[kTaskPriorities] = {"1", "2", "3", "4", "5"
 // `text` cut with an ellipsis to fit `width`.
 std::string fitLine(const Font& f, std::string text, int width) {
   if (Surface::textWidth(f, text.c_str()) <= width) return text;
-  while (!text.empty() && Surface::textWidth(f, (text + "…").c_str()) > width) text.pop_back();
+  while (!text.empty() && Surface::textWidth(f, (text + "…").c_str()) > width) dropLastCharacter(text);
   while (!text.empty() && text.back() == ' ') text.pop_back();
   return text + "…";
 }
