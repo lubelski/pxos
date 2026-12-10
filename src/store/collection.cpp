@@ -127,6 +127,11 @@ Parse parseEntry(const uint8_t* p, size_t avail, Entry& e) {
   return Parse::Ok;
 }
 
+// True when the bytes are the start of a file, cut off within its header.
+bool cutHeader(const std::vector<uint8_t>& f) {
+  return f.size() < kFileHeaderBytes && std::memcmp(f.data(), kFileMagic, std::min<size_t>(4, f.size())) == 0;
+}
+
 void fileHeader(std::vector<uint8_t>& out) {
   out.insert(out.end(), kFileMagic, kFileMagic + 4);
   out.push_back(kStoreFormatVersion);
@@ -259,6 +264,7 @@ LoadReport Collection::load() {
   std::vector<uint8_t> bytes;
   const std::string tmp = fileName_ + ".tmp";
   Parsed parsed;
+  bool cut = false;  // no file, and the first one's temp cut off
   if (files_->exists(fileName_)) {
     existed_ = true;
     if (!files_->read(fileName_, bytes)) {
@@ -275,9 +281,18 @@ LoadReport Collection::load() {
   } else if (files_->exists(tmp)) {
     // A rewrite cut off after its temp file was whole: use it if it is.
     existed_ = true;
-    if (files_->read(tmp, bytes)) parseFile(bytes, parsed);
+    const bool read = files_->read(tmp, bytes);
+    if (read) parseFile(bytes, parsed);
     if (parsed.headerOk && parsed.damaged == 0 && !parsed.torn && files_->rename(tmp, fileName_)) {
       rep.reason = "adopted_tmp";
+    } else if (read && parsed.damaged == 0 && (parsed.headerOk ? parsed.torn : cutHeader(bytes))) {
+      // The file's first write, cut off: a rewrite of one that was there
+      // leaves a whole temp, or the file. Without this a power cut in the
+      // first save, which leaves a temp of no bytes, would refuse every
+      // save after it.
+      rep.reason = "cut_tmp";
+      cut = true;
+      existed_ = parsed.headerOk;
     } else {
       parsed = Parsed{};
       rep.reason = "tmp_damaged";
@@ -290,7 +305,7 @@ LoadReport Collection::load() {
   if (existed_ && !parsed.headerOk) {
     usable_ = false;
   } else if (existed_) {
-    onFlash_ = true;
+    onFlash_ = !cut;
     seq_ = parsed.seq;
     for (auto& [id, e] : parsed.latest) {
       Record& r = e.r;

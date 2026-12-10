@@ -351,11 +351,32 @@ void test_failed_writes() {
   const LoadReport lr = adopted.load();
   CHECK(lr.usable && std::strcmp(lr.reason, "adopted_tmp") == 0 && adopted.count() == 1);
   CHECK(f.files.count("memos.db") == 1 && f.files.count("memos.db.tmp") == 0);
-  // A part-written temp with no file: left alone, saves refused.
-  f.files["memos.db.tmp"] = std::vector<uint8_t>(f.files["memos.db"].begin(), f.files["memos.db"].begin() + 20);
-  f.files.erase("memos.db");
-  Collection half("memos", &f, env());
-  CHECK(!half.load().usable && f.files.count("memos.db.tmp") == 1);
+  // A part-written temp with no file is the file's first write, cut off at
+  // any byte (a power cut leaves none, a full flash some): what it holds
+  // whole is taken up, and the next save writes the file.
+  c.put(0, 1, "b", {}, "b", stored);
+  const std::vector<uint8_t> whole = f.files["memos.db"];
+  const size_t one = kFileHeaderBytes + entryBytes(c.at(0));
+  for (size_t n = 0; n < whole.size(); ++n) {
+    MemoryFiles g;
+    g.files["memos.db.tmp"] = std::vector<uint8_t>(whole.begin(), whole.begin() + static_cast<long>(n));
+    Collection half("memos", &g, env());
+    const LoadReport r = half.load();
+    CHECK(r.usable && half.count() == (n >= one ? 1 : 0) && r.existed == (n >= kFileHeaderBytes));
+    CHECK(half.put(0, 1, "c", {}, "c", stored) >= 0 && stored);
+    CHECK(reload(g).rows.size() == (n >= one ? 2u : 1u) && g.files.count("memos.db.tmp") == 0);
+  }
+  // One that is something else, or damaged before its end: left alone, and
+  // saves refused.
+  for (const size_t at : {size_t{0}, size_t{4}, kFileHeaderBytes + 20}) {
+    MemoryFiles g;
+    g.files["memos.db.tmp"] = whole;
+    g.files["memos.db.tmp"][at] ^= 0x40;
+    const std::vector<uint8_t> was = g.files["memos.db.tmp"];
+    Collection bad("memos", &g, env());
+    CHECK(!bad.load().usable && bad.put(0, 1, "c", {}, "c", stored) >= 0 && !stored);
+    CHECK(g.files["memos.db.tmp"] == was && g.files.size() == 1);
+  }
 }
 
 void test_compaction_and_deletes() {
