@@ -82,6 +82,9 @@
 #include "net/wifi_service.h"
 #include "net/wifi_worker.h"
 #include "ui/app.h"
+#if X4_UI_CARD_APPS
+#include "ui/card_apps.h"
+#endif
 #include "ui/config.h"
 #include "ui/datebook.h"
 #include "ui/drive_app.h"
@@ -249,6 +252,9 @@ LegacyMemoFiles legacyMemos;
 class LittleFsStoreFiles : public store::Files {
  public:
   bool mounted = false;
+#if X4_UI_CARD_APPS
+  explicit LittleFsStoreFiles(const char* dir = kStoreDir) : dir_(dir) {}
+#endif
 
   bool available() override { return mounted; }
   bool exists(const std::string& name) override { return mounted && LittleFS.exists(path(name).c_str()); }
@@ -286,7 +292,12 @@ class LittleFsStoreFiles : public store::Files {
   }
 
  private:
+#if X4_UI_CARD_APPS
+  const char* dir_;
+  std::string path(const std::string& name) const { return std::string(dir_) + "/" + name; }
+#else
   static std::string path(const std::string& name) { return std::string(kStoreDir) + "/" + name; }
+#endif
   static bool writeTo(const std::string& p, const char* mode, const uint8_t* data, size_t len) {
     File f = LittleFS.open(p.c_str(), mode);
     if (!f) return false;
@@ -296,6 +307,29 @@ class LittleFsStoreFiles : public store::Files {
   }
 };
 LittleFsStoreFiles storeFiles;
+#if X4_UI_CARD_APPS
+// What card apps keep (ui/card_apps.h, a probe): a list's records in
+// "<key>.db", a script's state in "<key>.state". Not in the record store's
+// folder: a list here is known only while its app is open, so it is in no
+// snapshot, card copy, sync or Restore, and a firmware without card apps
+// never opens the folder. Made at the first save; `dev apps erase` empties
+// it.
+constexpr const char* kCardAppDir = "/card-apps";
+class CardAppFiles : public LittleFsStoreFiles {
+ public:
+  CardAppFiles() : LittleFsStoreFiles(kCardAppDir) {}
+  bool append(const std::string& name, const uint8_t* data, size_t len) override {
+    return folder() && LittleFsStoreFiles::append(name, data, len);
+  }
+  bool replace(const std::string& name, const uint8_t* data, size_t len) override {
+    return folder() && LittleFsStoreFiles::replace(name, data, len);
+  }
+
+ private:
+  bool folder() { return mounted && (LittleFS.exists(kCardAppDir) || LittleFS.mkdir(kCardAppDir)); }
+};
+CardAppFiles cardAppFiles;
+#endif
 
 uint32_t msNow() { return millis(); }
 // What the store needs from the device: the clock chip for record times
@@ -441,6 +475,9 @@ void mountStorage() {
   if (ok && !dir) dir = LittleFS.mkdir(kStoreDir);
   storeFiles.mounted = ok && dir;
   legacyMemos.mounted = ok;
+#if X4_UI_CARD_APPS
+  cardAppFiles.mounted = ok;
+#endif
   loadSyncMarks();
   const esp_partition_t* p = dataPartition.partition();
   serial_log::print("ui: storage mount=%s formatted=%d store_dir=%d total=%u used=%u reason=%s partition=%s offset=0x%lx "
@@ -522,6 +559,13 @@ DeviceStorage deviceStorage;
 // read under the card's lock while the card is mounted and not ejected.
 // Another device's card is fine to read books from.
 book::CardBooks cardBooks(card.driver(), cardCopy.lock(), [] { return cardCopy.mounted() && !cardCopy.ejected(); });
+#if X4_UI_CARD_APPS
+// The apps on the card, /pxos/apps/ (ui/card_apps.h).
+ui::CardAppSource cardApps(card.driver(), cardCopy.lock(), [] { return cardCopy.mounted() && !cardCopy.ejected(); });
+bool cardAppsReady = false;  // the card could be read when they were last looked for
+// For the self-test: how long the last draw and refresh took.
+uint32_t lastDrawUs = 0, lastRefreshMs = 0;
+#endif
 
 ui::Settings loadSettings(bool& loaded) {
   ui::Settings s = ui::Settings::defaults();
@@ -613,6 +657,9 @@ void showCursorLine(const ui::Rect& band) {
 // allocation) refreshes blocking, so refreshBusy() is never true there.
 void drawFrame(ui::Refresh r, bool ahead) {
   const uint32_t t0 = millis();
+#if X4_UI_CARD_APPS
+  const uint32_t us0 = power::board::microsNow();
+#endif
   ui::Surface s(tones, ui::kRenderMode, app->orientation());
   const ui::Rect area = app->draw(s, t0, true);
   // Gray4 presents the whole screen when it refreshes: its planes are built
@@ -625,6 +672,9 @@ void drawFrame(ui::Refresh r, bool ahead) {
   drawn.any = true;
   drawn.refresh = ui::moreRefresh(drawn.refresh, r);
   (ahead ? drawn.aheadMs : drawn.drawMs) += millis() - t0;
+#if X4_UI_CARD_APPS
+  lastDrawUs = power::board::microsNow() - us0;
+#endif
 }
 
 // Refreshes the panel with what drawFrame() drew. Logs how long each part
@@ -673,6 +723,9 @@ void refreshPanel(bool sleepScreen = false) {
     }
   }
   const uint32_t callMs = millis() - start;
+#if X4_UI_CARD_APPS
+  lastRefreshMs = callMs;  // the whole of it, when it blocks
+#endif
   ++refreshCount;
   // Blocking: a contact that began during the refresh is not taken (see
   // docs/simulator.md). Async: touch was read all along, so nothing to drop.
@@ -2311,7 +2364,340 @@ void devPress(const dev::Command& c, uint32_t now) {
   }
 }
 
+#if X4_UI_CARD_APPS
+// --- Card apps' self-test and their other `dev apps` commands (a probe) ---
+//
+//   dev apps            the apps found on the card
+//   dev apps fill N     N invented records (1 to 500) in the card's first list
+//   dev apps test [N]   the whole set: each app opened, tapped N times (100)
+//                       and left, then opened and left three times more; the
+//                       three built-in screens timed beside them; then the bad
+//                       apps (folders named bad-...). One block of lines at
+//                       the end, "ui: apps test ..."
+//   dev apps results    that block again
+//   dev apps put KEY FILE start|HEX|end
+//                       one of an app's files onto the card, a piece at a
+//                       time (scripts/card_apps_steps.py writes the steps)
+//   dev apps remove KEY an app's files off the card
+//   dev apps erase      deletes everything card apps keep on this device
+
+struct Memory {
+  uint32_t internal = 0, psram = 0;
+};
+Memory memoryNow() {
+#ifdef ESP_PLATFORM
+  return {static_cast<uint32_t>(ESP.getFreeHeap()), static_cast<uint32_t>(ESP.getFreePsram())};
+#else
+  return {};
+#endif
+}
+
+struct AppsTest {
+  struct Result {
+    std::string name;
+    bool onCard = false, bad = false, opened = false, alert = false;
+    ui::CardAppCost cost;
+    uint32_t openUs = 0, drawUs = 0, refreshMs = 0;
+    Memory home, open, tapped, left, again;
+    uint32_t lowest = 0;  // internal RAM, the least free while it was open
+    int taps = 0;
+    uint32_t luaUs = 0, luaMax = 0, tapDrawUs = 0, tapRefreshMs = 0;
+    uint32_t loopStack = 0;
+  };
+  enum class Phase : uint8_t { Home, Opened, Tapping, Left } phase = Phase::Home;
+  bool on = false;
+  int taps = 100, cycle = 0;
+  size_t at = 0;
+  std::vector<Result> results;
+};
+AppsTest appsTest;
+constexpr int kAppsTestCycles = 3;
+
+void appsTestTap(const ui::Point& p) {
+  lastDrawUs = lastRefreshMs = 0;
+  enqueue({Input::Tap, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), 0});
+  enqueue({Input::Up, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), dev::kTapMs});
+}
+
+bool onAlert() {
+  char where[128];
+  app->describe(where, sizeof(where));
+  return std::strstr(where, "overlay=alert") != nullptr;
+}
+
+unsigned long ul(uint32_t v) { return v; }
+
+void printAppsTest() {
+  AppsTest& t = appsTest;
+  // The port waits for the computer while it goes out, as for a screenshot.
+  const bool wasBlocking = power::board::serialBlocking();
+  power::board::setSerialBlocking(true);
+  uint32_t used = 0, lost = 0, load = 0, lua = 0;
+  int bad = 0, alerts = 0;
+  serial_log::print("ui: apps test begin build=\"%s\" apps=%d taps=%d\n", X4_BUILD_ID, app->cardAppCount(), t.taps);
+  for (const AppsTest::Result& r : t.results) {
+    const char* n = r.name.c_str();
+    if (r.bad) {
+      ++bad;
+      alerts += r.alert ? 1 : 0;
+      serial_log::print("ui: apps test app=\"%s\" ended_in_alert=%d after_ms=%lu lua_peak=%lu lua_stack_free=%lu "
+                        "internal_lost=%ld psram_lost=%ld\n",
+                        n, r.alert ? 1 : 0, ul((r.openUs + r.luaUs) / 1000), ul(r.cost.luaPeak), ul(r.cost.luaStackFree),
+                        static_cast<long>(r.home.internal) - static_cast<long>(r.left.internal),
+                        static_cast<long>(r.home.psram) - static_cast<long>(r.left.psram));
+      continue;
+    }
+    const ui::CardAppCost& c = r.cost;
+    serial_log::print("ui: apps test app=\"%s\" opened=%d open_us=%lu draw_us=%lu refresh_ms=%lu\n", n, r.opened ? 1 : 0,
+                      ul(r.openUs), ul(r.drawUs), ul(r.refreshMs));
+    if (r.onCard) {
+      serial_log::print("ui: apps test app=\"%s\" find_us=%lu read_us=%lu store_us=%lu lua_start_us=%lu compile_us=%lu "
+                        "first_us=%lu load_us=%lu\n",
+                        n, ul(c.findUs), ul(c.readUs), ul(c.storeUs), ul(c.startUs), ul(c.compileUs), ul(c.firstUs),
+                        ul(c.openUs));
+      const uint32_t k = r.taps > 0 ? static_cast<uint32_t>(r.taps) : 1;
+      serial_log::print("ui: apps test app=\"%s\" taps=%d lua_us=%lu lua_max_us=%lu draw_us=%lu refresh_ms=%lu\n", n,
+                        r.taps, ul(r.luaUs / k), ul(r.luaMax), ul(r.tapDrawUs / k), ul(r.tapRefreshMs / k));
+      serial_log::print("ui: apps test app=\"%s\" lua_bytes=%lu lua_peak=%lu lua_stack_free=%lu of=%lu ui_stack_free=%lu\n",
+                        n, ul(c.luaBytes), ul(c.luaPeak), ul(c.luaStackFree), ul(ui::ScriptVm::kStackBytes),
+                        ul(r.loopStack));
+      used = std::max(used, r.home.internal > r.lowest ? r.home.internal - r.lowest : 0);
+      lost = std::max(lost, r.home.internal > r.again.internal ? r.home.internal - r.again.internal : 0);
+      load = std::max(load, c.findUs + c.openUs);
+      lua = std::max(lua, r.luaMax);
+    }
+    serial_log::print("ui: apps test app=\"%s\" internal home=%lu open=%lu lowest=%lu tapped=%lu left=%lu again=%lu\n", n,
+                      ul(r.home.internal), ul(r.open.internal), ul(r.lowest), ul(r.tapped.internal), ul(r.left.internal),
+                      ul(r.again.internal));
+    serial_log::print("ui: apps test app=\"%s\" psram home=%lu open=%lu tapped=%lu left=%lu again=%lu\n", n,
+                      ul(r.home.psram), ul(r.open.psram), ul(r.tapped.psram), ul(r.left.psram), ul(r.again.psram));
+  }
+  serial_log::print("ui: apps test check internal_used=%lu limit=16384 pass=%d\n", ul(used), used < 16384 ? 1 : 0);
+  serial_log::print("ui: apps test check internal_lost=%lu limit=512 pass=%d\n", ul(lost), lost <= 512 ? 1 : 0);
+  serial_log::print("ui: apps test check load_ms=%lu limit=600 pass=%d\n", ul(load / 1000), load < 600000 ? 1 : 0);
+  serial_log::print("ui: apps test check lua_tap_ms=%lu limit=10 pass=%d\n", ul(lua / 1000), lua < 10000 ? 1 : 0);
+  serial_log::print("ui: apps test check bad_apps=%d alerts=%d pass=%d\n", bad, alerts, bad == alerts ? 1 : 0);
+  serial_log::print("ui: apps test end\n");
+  power::board::setSerialBlocking(wasBlocking);
+}
+
+// Each pass of the loop: the test's next step, once the screen has settled
+// from the last one.
+void serviceAppsTest(uint32_t now) {
+  AppsTest& t = appsTest;
+  if (!t.on) return;
+  autoSleep.activity(now);
+  if (!devSettled()) return;
+  if (t.at >= t.results.size()) {
+    t.on = false;
+    printAppsTest();
+    return;
+  }
+  AppsTest::Result& r = t.results[t.at];
+  const auto drawIt = [](ui::Refresh f) {
+    if (f != ui::Refresh::None && !app->hasPendingStep()) drawFrame(f, refreshing());
+  };
+  // Home, and on to the next step from there.
+  const auto leave = [&] {
+    drawIt(app->devHome(now));
+    t.phase = AppsTest::Phase::Left;
+  };
+  switch (t.phase) {
+    case AppsTest::Phase::Home: {
+      if (t.cycle == 0) {
+        r.home = memoryNow();
+#ifdef ESP_PLATFORM
+        heap_caps_monitor_local_minimum_free_size_start();
+#endif
+      }
+      const uint32_t t0 = power::board::microsNow();
+      const ui::Refresh f = app->devOpenApp(r.name, now, r.opened);
+      if (t.cycle == 0) {
+        r.openUs = power::board::microsNow() - t0;
+        r.cost = app->takeCardAppCost();
+      }
+      drawIt(f);
+      t.phase = AppsTest::Phase::Opened;
+      return;
+    }
+    case AppsTest::Phase::Opened: {
+      if (t.cycle > 0) return leave();
+      r.drawUs = lastDrawUs;
+      r.refreshMs = lastRefreshMs;
+      r.open = memoryNow();
+      if ((r.alert = onAlert())) return leave();
+      ui::Point p = {};
+      if (!r.onCard || t.taps == 0 || !app->cardAppTap(p)) {
+        r.tapped = r.open;
+        return leave();
+      }
+      app->takeCardAppCost();
+      appsTestTap(p);
+      t.phase = AppsTest::Phase::Tapping;
+      return;
+    }
+    case AppsTest::Phase::Tapping: {
+      ++r.taps;
+      const ui::CardAppCost c = app->takeCardAppCost();
+      r.luaUs += c.luaUs;
+      r.luaMax = std::max(r.luaMax, c.luaUs);
+      r.tapDrawUs += lastDrawUs;
+      r.tapRefreshMs += lastRefreshMs;
+      r.cost.luaBytes = c.luaBytes;
+      r.cost.luaPeak = c.luaPeak;
+      if (c.luaStackFree) r.cost.luaStackFree = c.luaStackFree;
+      ui::Point p = {};
+      if ((r.alert = onAlert()) || r.taps >= (r.bad ? 1 : t.taps) || !app->cardAppTap(p)) {
+        r.tapped = memoryNow();
+        return leave();
+      }
+      appsTestTap(p);
+      return;
+    }
+    case AppsTest::Phase::Left:
+      if (t.cycle == 0) {
+        r.left = memoryNow();
+#ifdef ESP_PLATFORM
+        r.lowest = ESP.getMinFreeHeap();
+        heap_caps_monitor_local_minimum_free_size_stop();
+        r.loopStack = uxTaskGetStackHighWaterMark(nullptr);
+#endif
+      }
+      r.again = memoryNow();
+      t.phase = AppsTest::Phase::Home;
+      if (r.alert || ++t.cycle > kAppsTestCycles) {
+        t.cycle = 0;
+        ++t.at;
+      }
+      return;
+  }
+}
+
+void devAppsCommand(std::string_view rest, uint32_t now) {
+  autoSleep.activity(now);
+  const auto draw = [](ui::Refresh f) {
+    if (f != ui::Refresh::None && !app->hasPendingStep()) drawFrame(f, refreshing());
+  };
+  const std::string text(rest);
+  int n = 0;
+  if (text.empty()) {
+    serial_log::print("ui: dev apps found=%d ready=%d\n", app->cardAppCount(), cardApps.ready() ? 1 : 0);
+    for (int i = 0; i < app->cardAppCount(); ++i)
+      serial_log::print("ui: dev apps app=%s name=\"%s\"\n", app->cardAppKey(i).c_str(),
+                        ui::cardAppLabel(app->cardAppKey(i)).c_str());
+    return;
+  }
+  if (text == "erase") {
+    draw(app->devHome(now));
+    int files = 0;
+    if (cardAppFiles.mounted && LittleFS.exists(kCardAppDir)) {
+      std::vector<std::string> names;
+      {
+        File dir = LittleFS.open(kCardAppDir);
+        for (File f = dir.openNextFile(); f; f = dir.openNextFile())
+          if (!f.isDirectory()) names.push_back(f.name());
+      }
+      for (const std::string& name : names)
+        files += LittleFS.remove((std::string(kCardAppDir) + "/" + name).c_str()) ? 1 : 0;
+#ifdef ESP_PLATFORM
+      LittleFS.rmdir(kCardAppDir);
+#endif
+    }
+    serial_log::print("ui: dev apps erased files=%d left=%d\n", files, LittleFS.exists(kCardAppDir) ? 1 : 0);
+    return;
+  }
+  char key[16], file[12], part[400];
+  if (std::sscanf(text.c_str(), "put %15s %11s %399s", key, file, part) == 3) {
+    static std::string put, of;  // what has come so far, and of which file
+    const std::string name = std::string(key) + "/" + file, piece = part;
+    if (piece == "end") {
+      const bool ok = name == of && cardApps.write(key, file, put);
+      serial_log::print("ui: dev apps put app=%s file=%s bytes=%u crc32=%08lx written=%d\n", key, file,
+                        static_cast<unsigned>(put.size()),
+                        ul(dev::crc32(reinterpret_cast<const uint8_t*>(put.data()), put.size())), ok ? 1 : 0);
+      std::string().swap(put);
+      std::string().swap(of);
+      if (ok) draw(app->scanCardApps(now));
+      return;
+    }
+    if (piece == "start") {
+      put.clear();
+      of = name;
+    } else {
+      // Two hex digits a byte.
+      const auto digit = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+      bool ok = name == of && piece.size() % 2 == 0 && put.size() + piece.size() / 2 <= ui::kMaxCardAppFile;
+      for (size_t i = 0; ok && i < piece.size(); i += 2) {
+        const int hi = digit(piece[i]), lo = digit(piece[i + 1]);
+        ok = hi >= 0 && lo >= 0;
+        if (ok) put.push_back(static_cast<char>(hi << 4 | lo));
+      }
+      if (!ok) of.clear();  // and so `end` refuses it
+    }
+    serial_log::print("ui: dev apps put app=%s file=%s so_far=%u ok=%d\n", key, file, static_cast<unsigned>(put.size()),
+                      of.empty() ? 0 : 1);
+    return;
+  }
+  if (std::sscanf(text.c_str(), "remove %15s", key) == 1) {
+    draw(app->devHome(now));
+    const bool ok = cardApps.remove(key);
+    serial_log::print("ui: dev apps removed app=%s ok=%d\n", key, ok ? 1 : 0);
+    draw(app->scanCardApps(now));
+    return;
+  }
+  if (text == "results") {
+    printAppsTest();
+    return;
+  }
+  if (std::sscanf(text.c_str(), "fill %d", &n) == 1 && n >= 1 && n <= 500) {
+    for (int i = 0; i < app->cardAppCount(); ++i) {
+      draw(app->openCardAppNow(i, now));
+      if (!app->cardRecords()) continue;
+      const int added = app->fillCardApp(n);
+      serial_log::print("ui: dev apps fill app=%s added=%d count=%d\n", app->cardAppKey(i).c_str(), added,
+                        app->cardRecords()->count());
+      break;
+    }
+    draw(app->devHome(now));
+    return;
+  }
+  if (text == "test" || (std::sscanf(text.c_str(), "test %d", &n) == 1 && n >= 0 && n <= 1000)) {
+    appsTest = {};
+    appsTest.on = true;
+    if (text != "test") appsTest.taps = n;
+    const auto add = [](const std::string& name, bool onCard, bool bad) {
+      AppsTest::Result r;
+      r.name = name;
+      r.onCard = onCard;
+      r.bad = bad;
+      appsTest.results.push_back(std::move(r));
+    };
+    // Built-in screens first, for what a draw and a refresh take anyway.
+    for (const char* name : {"Clock", "Calc", "Tasks"}) add(name, false, false);
+    for (const bool bad : {false, true})
+      for (int i = 0; i < app->cardAppCount(); ++i) {
+        const std::string& key = app->cardAppKey(i);
+        if ((key.rfind("bad-", 0) == 0) == bad) add(ui::cardAppLabel(key), true, bad);
+      }
+    serial_log::print("ui: dev apps test started apps=%d taps=%d\n", app->cardAppCount(), appsTest.taps);
+    draw(app->devHome(now));
+    return;
+  }
+  serial_log::print("ui: dev refused reason=unknown line=\"apps %s\"\n", text.c_str());
+}
+#endif
+
 void devCommand(const char* rest, uint32_t now) {
+#if X4_UI_CARD_APPS
+  if (std::strcmp(rest, "apps") == 0 || std::strncmp(rest, "apps ", 5) == 0) {
+    if (!app->settings().developerMode) {
+      serial_log::print("ui: dev refused reason=off command=apps\n");
+    } else {
+      devAppsCommand(rest[4] == ' ' ? rest + 5 : "", now);
+    }
+    return;
+  }
+#endif
   dev::Command c;
   const char* why = "";
   if (!dev::parse(rest, c, why)) {
@@ -2680,6 +3066,10 @@ void setup() {
   app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
   app->setSyncPaired(!syncNeedsPairing());
   startWifiWorker(wifiService);
+#if X4_UI_CARD_APPS
+  app->setCardApps({&cardApps, &cardAppFiles, storeEnv(), power::board::microsNow});
+  if ((cardAppsReady = cardApps.ready())) app->scanCardApps(millis());
+#endif
 
   serial_log::print("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
                     BoardConfig::ACTIVE.name, static_cast<unsigned>(BoardConfig::ACTIVE.displayController),
@@ -2869,6 +3259,14 @@ void loop() {
     }
   }
 
+#if X4_UI_CARD_APPS
+  // The card's apps, listed again when the card comes or goes.
+  if (cardApps.ready() != cardAppsReady && !app->hasPendingStep()) {
+    cardAppsReady = !cardAppsReady;
+    const ui::Refresh r = app->scanCardApps(now);
+    if (r != ui::Refresh::None) drawFrame(r, refreshing());
+  }
+#endif
   // What the passing of time changes on screen: Clock's minute.
   {
     const ui::Refresh r = app->tick(now);
@@ -2880,6 +3278,9 @@ void loop() {
       refreshInFlight = false;
       serial_log::print("ui: refresh done n=%lu busy_ms=%lu\n", static_cast<unsigned long>(refreshCount),
                         static_cast<unsigned long>(now - refreshStartMs));
+#if X4_UI_CARD_APPS
+      lastRefreshMs = now - refreshStartMs;
+#endif
       if (wakePending) logWake(now);
     }
     if (stepPending) {
@@ -2916,6 +3317,9 @@ void loop() {
   readCommands();
   // Developer mode: a held touch lifting, a settle or screenshot answering.
   serviceDev(millis());
+#if X4_UI_CARD_APPS
+  serviceAppsTest(millis());
+#endif
 
   // The Sync app: a session asked for, or the Mac kept forgotten.
   {

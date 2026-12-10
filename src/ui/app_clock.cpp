@@ -70,6 +70,12 @@ Refresh App::tick(uint32_t nowMs) {
       return noteRefresh(r);
     }
   }
+#if X4_UI_CARD_APPS
+  if (screen_ == Screen::Script && overlay_ == Overlay::None && clockKnown_ && minuteOf(now(nowMs)) != scriptMinute_) {
+    const Refresh r = scriptMinute(now(nowMs));
+    if (r != Refresh::None) return noteRefresh(r);
+  }
+#endif
   // The Reader waiting for the card: the library listed, the book reopened.
   if (overlay_ == Overlay::None) {
     const Refresh r = readerTick();

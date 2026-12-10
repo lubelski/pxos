@@ -8093,6 +8093,9 @@ void test_scroll_bar_style() {
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
 #include "test_ui_prefs_survey.h"
+#if X4_UI_CARD_APPS
+#include "test_ui_cards.h"
+#endif
 
 int main(int argc, char** argv) {
   // [--family NAME] [out-dir]: the system font the tests run in, Classic
@@ -8123,6 +8126,18 @@ int main(int argc, char** argv) {
     test_prefs_survey();
     return 0;
   }
+#if X4_UI_CARD_APPS
+  // PXOS_UI_CARDS=1: only the card apps' tests (test_ui_cards.h).
+  if (const char* only = std::getenv("PXOS_UI_CARDS"); only && *only == '1') {
+    test_card_launcher();
+    test_card_clock();
+    test_card_counter();
+    test_card_expenses();
+    test_card_bad_apps();
+    std::printf("%d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+  }
+#endif
   test_clock();
   test_popup_corner_gap();
   test_settings_format();
@@ -8237,6 +8252,13 @@ int main(int argc, char** argv) {
   test_calc_arithmetic();
   test_calc_screen();
   test_clock_app();
+#if X4_UI_CARD_APPS
+  test_card_launcher();
+  test_card_clock();
+  test_card_counter();
+  test_card_expenses();
+  test_card_bad_apps();
+#endif
   test_nav_classify();
   test_focus_step();
   test_nav_setting();

@@ -267,6 +267,22 @@ count mono/ui-datebook.log '^ui: store save app=events ' 2
 count mono/ui-datebook.log '^ui: app state written app=datebook ' 1
 # Calc: where it was left written once, on Home.
 count mono/ui-calc.log '^ui: app state written app=calc key=as-calc bytes=38 ok=1$' 1
+# Card apps (a probe): the apps in apps/ on the model card, the self-test,
+# and nothing of theirs in the record store, the card's other folders or a
+# snapshot.
+rm -rf "$OUT/cards"
+mkdir -p "$OUT/cards/sd/pxos"
+cp -R apps "$OUT/cards/sd/pxos/apps"
+runin cards x4sim ui-card-apps --flash-dir "$OUT/cards/flash" --card-dir "$OUT/cards/sd" --wait-timeout-ms 200000
+same cards/cards-launcher.png ui-mono-cards-launcher.png
+count cards/ui-card-apps.log '^ui: apps test check .*pass=1$' 5
+if diff -r apps "$OUT/cards/sd/pxos/apps" >/dev/null && [ -z "$(ls "$OUT/cards/flash/card-apps")" ] &&
+   ! grep -rqaiE 'expenses|counter' "$OUT/cards/flash/store" $(ls -d "$OUT"/cards/sd/pxos/* | grep -v '/apps$'); then
+  echo "pass  cards: nothing of theirs outside their own folders"
+else
+  echo "FAIL  cards: something of theirs outside their own folders"
+  failures=$((failures + 1))
+fi
 # Clock: one minute turned, one fast refresh for it, no full one.
 count mono/ui-clock.log '^ui: clock minute ' 1
 runin mono x4sim ui-timer --wait-timeout-ms 100000

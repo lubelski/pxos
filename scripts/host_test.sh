@@ -57,10 +57,15 @@ JOBS=${HOST_TEST_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || getconf _NPROCESSORS_O
 # the tests that call it take anything from it).
 ./scripts/build_mbedtls_host.sh
 MBEDTLS="-Ithird_party/mbedtls/include -Ithird_party/mbedtls -DMBEDTLS_CONFIG_FILE=\"pxos_mbedtls_config.h\""
+# Card apps (src/ui/card_apps.h, a probe) run on the vendored Lua. With
+# X4_UI_CARD_APPS=0 in the environment the tests are of a build without them.
+./scripts/build_lua_host.sh
+SCRIPT="-DX4_UI_CARD_APPS=${X4_UI_CARD_APPS:-1} -Ithird_party/lua"
 MBEDTLS_LIB=.pio/mbedtls/libpxos_mbedtls.a
-FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined $MBEDTLS"
-NOSAN="-std=c++20 -O1 -Wall -Wextra -Werror $MBEDTLS"
-export FLAGS NOSAN MBEDTLS_LIB
+LUA_LIB=.pio/lua/libpxos_lua.a
+FLAGS="-std=c++20 -O1 -Wall -Wextra -Werror -fsanitize=address,undefined $MBEDTLS $SCRIPT"
+NOSAN="-std=c++20 -O1 -Wall -Wextra -Werror $MBEDTLS $SCRIPT"
+export FLAGS NOSAN MBEDTLS_LIB LUA_LIB
 
 STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp \
   src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/sync.cpp src/store/outside.cpp"
@@ -69,7 +74,7 @@ FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_da
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"
 UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
-  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_navigator.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
+  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/app_records.cpp src/ui/card_apps.cpp src/ui/record_schema.cpp src/ui/script_vm.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/reader_layout.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_navigator.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
 
 # Each test binary, one a line: "name: sources". test_store_memory is built
 # without the sanitizers, since it counts operator new.
@@ -133,7 +138,7 @@ if ! xargs -P "$JOBS" -L 1 sh -c '
   if [ "$1" = nosan ]; then f=$NOSAN; else f=$FLAGS; fi
   bin=$2
   shift 2
-  c++ $f -o "$bin" "$@" "$MBEDTLS_LIB" 2>"$bin.log" || { cat "$bin.log" >&2; exit 1; }
+  c++ $f -o "$bin" "$@" "$MBEDTLS_LIB" "$LUA_LIB" 2>"$bin.log" || { cat "$bin.log" >&2; exit 1; }
 ' sh < "$OUT/links.txt"; then
   echo "host_test.sh: link failed" >&2
   exit 1

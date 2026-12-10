@@ -96,6 +96,9 @@ int App::catApp() const {
 }
 
 uint32_t App::showing(int app) const {
+#if X4_UI_CARD_APPS
+  if (onRecords()) return rec_->showing;
+#endif
   if (app == kCatLauncher) return launcherShowing_;
   return app == kCatTasks ? tasksShowing_ : book_.filter();
 }
@@ -114,6 +117,9 @@ void App::setShowing(int app, uint32_t category) {
 }
 
 bool App::titlePickerTaps() const {
+#if X4_UI_CARD_APPS
+  if (onRecords()) return rec_->schema.categories;
+#endif
   return screen_ == Screen::Launcher || screen_ == Screen::Memos || screen_ == Screen::MemoView ||
          screen_ == Screen::Tasks || (screen_ == Screen::Prefs && !prefsIndex_);
 }
@@ -126,6 +132,12 @@ std::string App::titlePickerValue() const {
       const uint32_t c = showing(catApp());
       return c == kAllCategories ? std::string(store::kAllName) : catList().nameOf(c);
     }
+#if X4_UI_CARD_APPS
+    case Screen::Records:
+      return rec_->showing == kAllCategories ? std::string(store::kAllName) : rec_->cats.nameOf(rec_->showing);
+    case Screen::RecordEdit:
+      return rec_->cats.nameOf(recDraft_.category);
+#endif
     case Screen::MemoView:
       // Inside a memo, the memo's own category (design row 3).
       return catList().nameOf(draftCategory_);
@@ -151,6 +163,12 @@ Refresh App::tapTitlePicker() {
       if (taskEditing_ && !commitTaskEdit("picker"))
         return openAlert("Task", "Not saved", "The task store is full or not available.");
       return openPopup(PopupKind::ListCategory, 0, anchor);
+#if X4_UI_CARD_APPS
+    case Screen::Records:
+      return openPopup(PopupKind::ListCategory, 0, anchor);
+    case Screen::RecordEdit:
+      return openPopup(PopupKind::RecordCategory, 0, anchor);
+#endif
     case Screen::MemoView:
       return openPopup(PopupKind::RecordCategory, 0, anchor);
     case Screen::Prefs:
@@ -174,14 +192,24 @@ int App::categoryChoices(bool all) const {
   }
   catNames_.push_back(store::kUnfiledName);
   catValues_.push_back(store::kUnfiled);
+#if X4_UI_CARD_APPS
+  // A card app's are its file's.
+  if (!onRecords()) {
+#endif
   catNames_.push_back("Edit Categories…");
   catValues_.push_back(kEditCategoriesChoice);
+#if X4_UI_CARD_APPS
+  }
+#endif
   catItems_.clear();
   for (const std::string& n : catNames_) catItems_.push_back(n.c_str());
   return static_cast<int>(catItems_.size());
 }
 
 Refresh App::categoryChosen(int index) {
+#if X4_UI_CARD_APPS
+  if (onRecords()) return recordCategoryChosen(index);
+#endif
   const int app = catApp();
   categoryChoices(popupKind_ == PopupKind::ListCategory);
   const uint32_t v = catValues_[static_cast<size_t>(index)];

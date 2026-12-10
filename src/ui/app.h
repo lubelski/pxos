@@ -51,6 +51,10 @@
 #include "prefs_index.h"
 #include "reader.h"
 #include "resume.h"
+#if X4_UI_CARD_APPS
+#include "card_apps.h"
+#include "script_vm.h"
+#endif
 #include "settings.h"
 #include "storage.h"
 #include "tasks.h"
@@ -294,6 +298,40 @@ class App {
   // and its blinks (docs/timer.md). None when nothing is to be drawn.
   Refresh tick(uint32_t nowMs);
 
+#if X4_UI_CARD_APPS
+  // --- Card apps (card_apps.h, app_cards.cpp; a probe) ---
+  // Where they come from, at boot.
+  void setCardApps(const CardAppHost& host) { cardHost_ = host; }
+  // Lists the card's apps on the launcher, as the card now has them: none
+  // when it is out. Called when the card comes or goes.
+  Refresh scanCardApps(uint32_t nowMs);
+  int cardAppCount() const { return static_cast<int>(cardApps_.size()); }
+  const std::string& cardAppKey(int i) const { return cardApps_[static_cast<size_t>(i)].key; }
+  // Opens one, as a tap on its icon would.
+  Refresh openCardAppNow(int i, uint32_t nowMs);
+  // What opening it cost, and Lua's time since this was last asked.
+  CardAppCost takeCardAppCost();
+  // For the self-test: a place to tap that gives the app open something to
+  // do (a script's last button, a list's first box), in portrait pixels.
+  bool cardAppTap(Point& portrait) const;
+  // Adds `n` invented records to the list open, for the self-test. The
+  // number added.
+  int fillCardApp(int n);
+  const ScriptVm* scriptVm() const { return vm_.get(); }
+  // The list open: its records, its foot's text and the category shown.
+  const RecordBook* cardRecords() const { return rec_ ? &rec_->book : nullptr; }
+  std::string cardFoot() const { return rec_ ? rec_->foot : std::string(); }
+  std::string cardShowing() const {
+    return !rec_ ? "" : rec_->showing == kAllCategories ? store::kAllName : rec_->cats.nameOf(rec_->showing);
+  }
+  // A list's row `i`, its column `c` there (a toggle's box), and a form's
+  // row for field `i`, as drawn; empty when not on the page shown.
+  Rect recordListRowAt(int i) const;
+  Rect recordColumnAt(int i, int c) const;
+  Rect recordFieldAt(int i) const;
+  bool onCardApp() const { return screen_ >= Screen::Script; }
+#endif
+
   // --- Timer (app_timer.cpp, docs/timer.md) ---
   // Sets the timer to `seconds` and starts it, wherever the screen is
   // (the serial command `timer <seconds>`). Fast when Timer is on screen
@@ -500,6 +538,11 @@ class App {
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
     Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15, Drive = 16,
+#if X4_UI_CARD_APPS
+    // Card apps: a script's screen, a list of records, and one's form. The
+    // sleep record never holds these (resumeState()).
+    Script = 17, Records = 18, RecordEdit = 19,
+#endif
   };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
@@ -540,6 +583,9 @@ class App {
     FontFamily, FontStyle,
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
     PrefsPanel,     // Preferences' title picker: every panel, in the index's order
+#if X4_UI_CARD_APPS
+    RecordField,  // a record's choice, or its date (control: the field)
+#endif
   };
   // Preferences' settings with a toggle: General's Dev Mode, Light's and
   // Wi-Fi's switches.
@@ -964,7 +1010,12 @@ class App {
   // --- Categories (app_categories.cpp, docs/memos.md and tasks.md) ---
   // The app whose categories the screen shows: kCatMemos or kCatTasks.
   int catApp() const;
-  const store::CategoryList& catList() const { return cats_.list(catApp()); }
+  const store::CategoryList& catList() const {
+#if X4_UI_CARD_APPS
+    if (onRecords()) return rec_->cats;
+#endif
+    return cats_.list(catApp());
+  }
   // The category the list shows (kAllCategories for All), per app.
   uint32_t showing(int app) const;
   void setShowing(int app, uint32_t category);
@@ -1504,6 +1555,135 @@ class App {
   int readerCurrentPage() const;
   const char* readerTitle() const;
 
+#if X4_UI_CARD_APPS
+  // --- Card apps: the launcher's side, opening and leaving (app_cards.cpp) ---
+  // One on the card. `entry` is the launcher's for it.
+  struct CardApp {
+    std::string key, label;
+  };
+  // An app that is a list of records, open (app_records.cpp).
+  struct RecordApp {
+    RecordApp(const RecordSchema& s, const std::string& key, const CardAppHost& host)
+        : schema(s), records(key.c_str(), host.files, host.env), book(schema, &records) {}
+    const RecordSchema schema;
+    store::Collection records;
+    RecordBook book;
+    bool storeOk = false;
+    store::CategoryList cats;  // as its file names them, 1 up, never changed
+    uint32_t showing = kAllCategories;
+    int page = 0;
+    // The text at the list's foot, and the list it was made for.
+    std::string foot;
+    uint32_t footChanges = 0, footShowing = 0;
+    bool footValid = false;
+  };
+  // The place of `i` in launcherShown(): an app of launcherApps_, or past
+  // those one of the card's.
+  bool isCardApp(int i) const { return i >= static_cast<int>(launcherApps_->size()); }
+  const char* launcherName(int i) const;
+  Refresh openLauncherApp(int i);
+  Refresh openCardApp(int i);
+  Refresh cardAppFailed(const char* headline, const std::string& body);
+  // Saves what it has and lets go of all its memory.
+  void closeCardApp(const char* why);
+  // After each call into Lua: its time, for takeCardAppCost().
+  void noteLua();
+  std::string cardTitle() const;
+
+  // --- A script's screen (app_script.cpp) ---
+  // The app is gone; the alert says what its script did.
+  Refresh scriptFailed();
+  // Asks the script what to show now. True when that has changed, or the
+  // script failed.
+  bool updateScript();
+  // After a handler: what it asked for, or the view again.
+  Refresh afterScript(bool ok);
+  Refresh scriptMinute(const DateTime& t);
+  Refresh tapScript(int x, int y);
+  bool isScriptItem(int menu, int item) const;
+  void saveScriptState(const char* why);
+  void drawScript(Surface& s) const;
+  void drawBig(Surface& s, const Rect& box) const;
+  Rect scriptButton(int i) const;
+
+  // --- A list of records (app_records.cpp) ---
+  bool onRecords() const { return screen_ == Screen::Records || screen_ == Screen::RecordEdit; }
+  const store::List<int>& recordList() const;
+  int recordRowsPerPage() const;
+  // The list's columns, laid out for what they hold.
+  struct RecordColumn {
+    int column = 0, x = 0, w = 0;
+    bool right = false, box = false;
+  };
+  std::vector<RecordColumn> recordColumns() const;
+  // The foot's text, asked of the script again when what the list shows
+  // has changed. False when the script failed.
+  bool updateFoot();
+  Refresh newRecord();
+  Refresh editRecord();
+  // Saves what the form holds, or throws an empty record away. False when
+  // it did not reach flash.
+  bool commitRecord(const char* why);
+  Refresh recordNotSaved();
+  // Back to the list, at the record.
+  Refresh closeRecord(const char* why);
+  // The form's rows, page by page.
+  struct RecordRow {
+    enum class Kind : uint8_t { Typed, Box, Toggle } kind;
+    int field = -1;
+    int page = 0, top = 0, h = 0;
+  };
+  std::vector<RecordRow> recordRows() const;
+  int recordPages() const;
+  int recordPage() const { return std::max(0, std::min(recPage_, recordPages() - 1)); }
+  int recordValueX() const;  // where values start, beside the labels
+  ToggleRow recordToggle(const RecordRow& r) const;
+  // The field typed in: the cursor there, the keyboard open.
+  Refresh focusField(int field, int cursor);
+  int nextTyped(int after) const;
+  void keepFieldInView();
+  // A typed field's text from the byte its line starts at, so the cursor
+  // is in view.
+  int fieldStart(int field) const;
+  Refresh recordKey(const keyboard::Key& k);
+  Refresh recordChosen(int index);
+  Refresh recordCategoryChosen(int index);
+  Refresh tapRecordDate(int x, int y);
+  Refresh askDeleteRecord();
+  Refresh deleteRecord();
+  Refresh tapRecords(int x, int y);
+  Refresh tapRecord(int x, int y);
+  void drawRecords(Surface& s) const;
+  void drawRecord(Surface& s) const;
+  Rect recordButton(int i) const;
+  std::string recordWord() const;  // "Expense"
+  const chrome::Menu* recordMenus(int& count) const;
+
+  CardAppHost cardHost_;
+  std::vector<CardApp> cardApps_;
+  CardAppCost cost_;
+  uint32_t luaSeen_ = 0, luaCallsSeen_ = 0;
+  // The one open, and what it holds: all null and empty when none is.
+  CardApp card_;
+  std::string cardState_;  // its `state`, as last saved
+  std::unique_ptr<ScriptVm> vm_;
+  std::unique_ptr<RecordApp> rec_;
+  ScriptView scriptView_;
+  std::vector<std::vector<const char*>> scriptItems_;
+  std::vector<chrome::Menu> scriptMenus_;
+  int64_t scriptMinute_ = -1;  // the minute the view was last asked for
+  bool scriptFresh_ = false;   // asked for in this event already
+  RecordItem recDraft_;   // the record on show, as changed
+  RecordItem recOpened_;  // and as stored
+  int recPage_ = 0;
+  int recField_ = -1;     // the field typed in, or -1
+  int recCursor_ = 0;
+  mutable std::vector<const char*> recItems_;
+  mutable std::string recTitle_, recMenuNames_[2];
+  mutable const char* recMenuItems_[2] = {};
+  mutable chrome::Menu recMenus_[2] = {};
+#endif
+
   // --- Clock (app_clock.cpp, docs/clock.md) ---
   void drawClock(Surface& s, const DateTime& now) const;
   // Set Time and Set Date, as Preferences > General opens them; while the
@@ -1688,7 +1868,12 @@ class App {
   uint32_t noteTask_ = 0;
   bool noteFromDetails_ = false;
   // The Delete alert: which thing, and where Cancel goes back to.
-  enum class Deleting : uint8_t { Memo, Task, Note, Event, EventNote };
+  enum class Deleting : uint8_t {
+    Memo, Task, Note, Event, EventNote,
+#if X4_UI_CARD_APPS
+    Record,
+#endif
+  };
   Deleting deleting_ = Deleting::Memo;
   Overlay deleteReturn_ = Overlay::None;
   uint32_t deleteId_ = 0;
@@ -1752,7 +1937,12 @@ class App {
   uint32_t evNote_ = 0;     // the note's event
   bool evNoteFromDetails_ = false;
   // Set Date open for Datebook: Go to Date, or Details' Date.
-  enum class DateFor : uint8_t { None, GoTo, Event };
+  enum class DateFor : uint8_t {
+    None, GoTo, Event,
+#if X4_UI_CARD_APPS
+    Record,
+#endif
+  };
   DateFor dateFor_ = DateFor::None;
   mutable std::vector<DaySlot> daySlots_;
   mutable std::string daySlotsKey_;

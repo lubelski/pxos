@@ -8,7 +8,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-BUILD=.pio/build/x4pro
+BUILD=.pio/build/x4pro${PXOS_CARD_APPS:+-card-apps}
 DRIVE_BUILD=.pio/build/x4pro-drive
 TOOLS=.pio-core/packages/framework-arduinoespressif32/tools
 OUT=dist
@@ -145,7 +145,7 @@ ERASE_BYTES=$((0xfe4000 - 0x310000))
 ./scripts/host_test.sh "$OUT/screens" > "$OUT/host-tests.txt"
 
 {
-  echo "pxos firmware: the organizer (launcher and Preferences), env x4pro; Drive, env x4pro-drive"
+  echo "pxos firmware: the organizer (launcher and Preferences), env $(basename "$BUILD"); Drive, env x4pro-drive"
   echo "build id:      $(sed -n 's/^#define X4_BUILD_ID "\(.*\)"$/\1/p' "$BUILD/generated/x4_build_id.h") (shown on the launcher and in the boot line)"
   echo "source commit: $(git rev-parse HEAD)$(git diff --quiet HEAD -- . ':!dist' || echo ' (dirty)')"
   echo "freeink-sdk:   $(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' third_party/freeink-sdk/VENDORED.md) (vendored)"

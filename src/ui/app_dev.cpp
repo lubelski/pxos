@@ -21,6 +21,15 @@ bool sameName(const std::string& a, const char* b) {
 
 Refresh App::devOpenApp(const std::string& name, uint32_t nowMs, bool& found) {
   found = false;
+#if X4_UI_CARD_APPS
+  // A card app by its label: "SD Expenses".
+  for (int i = 0; i < cardAppCount(); ++i)
+    if (sameName(name, cardAppLabel(cardAppKey(i)).c_str())) {
+      found = !asleep_;
+      log("ui: dev open app=%s", cardAppLabel(cardAppKey(i)).c_str());
+      return openCardAppNow(i, nowMs);
+    }
+#endif
   AppId id = kApps[0];
   for (const AppId a : kApps) {
     if (sameName(name, appName(a)) || sameName(name, appTitle(a))) {

@@ -792,6 +792,10 @@ LineLayout App::layout() const {
     case Screen::Prefs:
     case Screen::Snapshots:
       return fonts::lineLayout(settings_.fontFamily);
+#if X4_UI_CARD_APPS
+    case Screen::Records:
+    case Screen::RecordEdit:
+#endif
     case Screen::Launcher:
       return fonts::lineLayout(settings_.fontFamily);
     case Screen::Reader:
@@ -839,6 +843,10 @@ chrome::TitleRow App::titleRow() const {
     case Screen::Prefs:
     case Screen::Snapshots:
       return chrome::titleRow(layout(), nullptr);
+#if X4_UI_CARD_APPS
+    case Screen::Records:
+    case Screen::RecordEdit:
+#endif
     case Screen::Launcher:
       return chrome::titleRow(layout(), nullptr);
     case Screen::Reader:
@@ -1296,6 +1304,15 @@ void App::describe(char* out, size_t len) const {
     case Screen::Calc:
       std::snprintf(screen, sizeof(screen), "calc");
       break;
+#if X4_UI_CARD_APPS
+    case Screen::Script:
+    case Screen::Records:
+      std::snprintf(screen, sizeof(screen), "card:%s", card_.key.c_str());
+      break;
+    case Screen::RecordEdit:
+      std::snprintf(screen, sizeof(screen), "card:%s:edit", card_.key.c_str());
+      break;
+#endif
     case Screen::Clock:
       std::snprintf(screen, sizeof(screen), "clock");
       break;
@@ -1335,7 +1352,11 @@ void App::describe(char* out, size_t len) const {
                               kOverlayNames[static_cast<int>(overlay_)]);
   int m = n;
   // A list showing one category says which; All says nothing, as before.
-  if ((screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Launcher) &&
+  if ((screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Launcher
+#if X4_UI_CARD_APPS
+       || screen_ == Screen::Records
+#endif
+       ) &&
       showing(catApp()) != kAllCategories && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " category=\"%s\"",
                        catList().nameOf(showing(catApp())).c_str());
@@ -1366,6 +1387,12 @@ int App::pageCount() const {
     case Screen::TaskNote:
     case Screen::EventNote:
       return kbOpen_ ? 1 : memoPages();
+#if X4_UI_CARD_APPS
+    case Screen::Records:
+      return std::max(1, (static_cast<int>(recordList().size()) + recordRowsPerPage() - 1) / recordRowsPerPage());
+    case Screen::RecordEdit:
+      return recordPages();
+#endif
     case Screen::Tasks:
       return taskPages();
     case Screen::Datebook:
@@ -1396,6 +1423,12 @@ int App::currentPage() const {
     case Screen::TaskNote:
     case Screen::EventNote:
       return kbOpen_ ? 0 : viewPage_;
+#if X4_UI_CARD_APPS
+    case Screen::Records:
+      return rec_->page;
+    case Screen::RecordEdit:
+      return recordPage();
+#endif
     case Screen::Tasks:
       return tasksPage_;
     case Screen::Datebook:
@@ -1509,6 +1542,14 @@ Rect App::lowerLeftButtonAt(int i) const {
       return snapshotsCancel();
     case Screen::Reader:
       return readerView_ == ReaderView::Contents ? readerDoneButton() : Rect{0, 0, 0, 0};
+#if X4_UI_CARD_APPS
+    case Screen::Script:
+      return scriptButton(i);
+    case Screen::Records:
+      return newButton();
+    case Screen::RecordEdit:
+      return recordButton(i);
+#endif
     default:
       return {};
   }
@@ -1672,6 +1713,9 @@ int App::scrollBottom() const {
   if (!kbBelow()) return area().h;
   // The list's New button sits where a memo's Done is: its scroll bar ends
   // where the memo's does.
+#if X4_UI_CARD_APPS
+  if (onRecords()) return buttonsTop() + 2;
+#endif
   return screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Datebook ? buttonsTop() + 2
                                                                                              : kbRuleY();
 }
@@ -1827,6 +1871,15 @@ const char* App::screenTitle() const {
       return "Note";
     case Screen::Calc:
       return "Calc";
+#if X4_UI_CARD_APPS
+    case Screen::Script:
+      return scriptView_.title.c_str();
+    case Screen::Records:
+      return rec_->schema.name.c_str();
+    case Screen::RecordEdit:
+      recTitle_ = (recDraft_.id ? "Edit " : "New ") + recordWord();
+      return recTitle_.c_str();
+#endif
     case Screen::Clock:
       return "Clock";
     case Screen::Timer:
@@ -1874,6 +1927,14 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Calc:
       count = 1;
       return kCalcMenus;
+#if X4_UI_CARD_APPS
+    case Screen::Script:
+      count = static_cast<int>(scriptMenus_.size());
+      return scriptMenus_.data();
+    case Screen::Records:
+    case Screen::RecordEdit:
+      return recordMenus(count);
+#endif
     case Screen::Clock:
       count = 1;
       return kClockMenus;
@@ -1977,6 +2038,10 @@ Refresh App::page(int delta) {
   if (screen_ == Screen::Memos) memosPage_ = next;
   if (inEditor()) viewPage_ = next;
   if (screen_ == Screen::Tasks) tasksPage_ = next;
+#if X4_UI_CARD_APPS
+  if (screen_ == Screen::Records) rec_->page = next;
+  if (screen_ == Screen::RecordEdit) recPage_ = next;
+#endif
   if (screen_ == Screen::Prefs) prefsPage_ = next;
   if (screen_ == Screen::Snapshots) snapshotsPage_ = next;
   if (screen_ == Screen::Fonts) fontsPage_ = next;
@@ -2258,6 +2323,21 @@ Refresh App::menuItem(int menu, int item) {
   const char* name = m.items[item];
   log("ui: menu item=\"%s\"", name);
   overlay_ = Overlay::None;
+#if X4_UI_CARD_APPS
+  // A script's items are functions; the rest are told apart by name.
+  if (isScriptItem(menu, item)) {
+    vm_->setClock(clockKnown_, now(nowMs_));
+    const Refresh r = afterScript(vm_->menuItem(menu, item));
+    return screen_ != Screen::Script ? fullRefresh() : moreRefresh(r, closeRefresh());
+  }
+  if (onRecords() && menu == 0) {
+    // The app's own words, so by place: New, then Delete….
+    if (item != 0) return askDeleteRecord();
+    commitRecord("menu");
+    newRecord();
+    return closeRefresh();
+  }
+#endif
   if (std::strcmp(name, "Preferences") == 0) {
     // Preferences from another app leaves that app: a full refresh.
     const bool leavingApp = screen_ != Screen::Launcher && screen_ != Screen::Prefs && screen_ != Screen::Snapshots;
@@ -2435,6 +2515,18 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::PrefsPanel:
       *items = prefsPickerItems_.data();
       return static_cast<int>(prefsPickerItems_.size());
+#if X4_UI_CARD_APPS
+    case PopupKind::RecordField: {
+      const SchemaField& f = rec_->schema.fields[static_cast<size_t>(popupControl_)];
+      recItems_ = {"Today", "Choose date…", "No date"};
+      if (f.type == FieldType::Choice) {
+        recItems_.clear();
+        for (const std::string& c : f.choices) recItems_.push_back(c.c_str());
+      }
+      *items = recItems_.data();
+      return static_cast<int>(recItems_.size());
+    }
+#endif
   }
   return 0;
 }
@@ -2483,6 +2575,9 @@ int App::popupSelected() const {
       // App > Category… holds for the row's app.
       const int app = catApp();
       const uint32_t v = popupKind_ == PopupKind::ListCategory     ? showing(app)
+#if X4_UI_CARD_APPS
+                         : onRecords()                             ? recDraft_.category
+#endif
                          : popupKind_ == PopupKind::RecordCategory ? draftCategory_
                          : popupKind_ == PopupKind::AppCategory    ? appCatDraft_[static_cast<size_t>(appCatRow_)]
                          : app == kCatTasks                        ? detailsDraft_.category
@@ -2505,6 +2600,15 @@ int App::popupSelected() const {
       for (size_t i = 0; i < prefsPickerPanels_.size(); ++i)
         if (prefsPickerPanels_[i] == static_cast<int>(prefsPanel_)) return static_cast<int>(i);
       return 0;
+#if X4_UI_CARD_APPS
+    case PopupKind::RecordField: {
+      const SchemaField& f = rec_->schema.fields[static_cast<size_t>(popupControl_)];
+      const std::string v(recDraft_.values[static_cast<size_t>(popupControl_)]);
+      if (f.type == FieldType::Date) return v.empty() ? 2 : v == isoDay(today()) ? 0 : 1;
+      const auto at = std::find(f.choices.begin(), f.choices.end(), v);
+      return at == f.choices.end() ? 0 : static_cast<int>(at - f.choices.begin());
+    }
+#endif
   }
   return 0;
 }
@@ -2565,7 +2669,11 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
                                        "font_style",    "black_border",
-                                       "prefs_panel"};
+                                       "prefs_panel",
+#if X4_UI_CARD_APPS
+                                       "record_field",
+#endif
+  };
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -2597,6 +2705,10 @@ Refresh App::popupChosen(int index) {
     }
     case PopupKind::TaskDue:
       return chooseDue(index);
+#if X4_UI_CARD_APPS
+    case PopupKind::RecordField:
+      return recordChosen(index);
+#endif
     case PopupKind::FontFamily:
       fontsChoose(index, fontsStyle_, "picker");
       break;
@@ -2692,6 +2804,16 @@ Refresh App::popupChosen(int index) {
 // --- Input --------------------------------------------------------------------
 
 Refresh App::noteRefresh(Refresh r) {
+#if X4_UI_CARD_APPS
+  // Left, by whatever way: the app is closed and its memory let go.
+  if (!onCardApp()) closeCardApp("leave");
+  // A list about to be drawn has its foot's text as of now.
+  if (onRecords() && r != Refresh::None && !updateFoot()) r = moreRefresh(r, scriptFailed());
+  // Whatever is about to be drawn, the script's view is as of now.
+  if (screen_ == Screen::Script && r != Refresh::None && !scriptFresh_ && updateScript() && screen_ != Screen::Script)
+    r = fullRefresh();
+  scriptFresh_ = false;
+#endif
   // After every input: a focus left behind on another screen or page goes.
   dropStaleFocus();
   if (r != Refresh::None && r != Refresh::CursorLine) redrawAll_ = true;
@@ -2884,6 +3006,14 @@ Refresh App::tapScreen(int x, int y) {
       return tapSnapshots(x, y);
     case Screen::Calc:
       return tapCalc(x, y);
+#if X4_UI_CARD_APPS
+    case Screen::Script:
+      return tapScript(x, y);
+    case Screen::Records:
+      return tapRecords(x, y);
+    case Screen::RecordEdit:
+      return tapRecord(x, y);
+#endif
     case Screen::Clock:
       return Refresh::None;  // the face takes no tap: Options sets the time
     case Screen::Timer:
@@ -2911,7 +3041,12 @@ Refresh App::tapLauncher(int x, int y) {
   if (cell >= static_cast<int>(shown.size())) return Refresh::None;
   // The cell on screen, which afterRefresh() opens.
   pressedCell_ = cell;
-  log("ui: press app=%s", (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(cell)])].name);
+  const int at = shown[static_cast<size_t>(cell)];
+#if X4_UI_CARD_APPS
+  log("ui: press app=%s", launcherName(at));
+#else
+  log("ui: press app=%s", (*launcherApps_)[static_cast<size_t>(at)].name);
+#endif
   return Refresh::Fast;
 }
 
@@ -2923,7 +3058,11 @@ Refresh App::afterRefresh(uint32_t nowMs) {
     pressedCell_ = -1;
     return Refresh::None;
   }
+#if X4_UI_CARD_APPS
+  return noteRefresh(openLauncherApp(shown[static_cast<size_t>(pressedCell_)]));
+#else
   return noteRefresh(openApp((*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(pressedCell_)])].id));
+#endif
 }
 
 // --- The launcher's categories (docs/launcher.md) ----------------------------------
@@ -2937,6 +3076,10 @@ std::vector<int> App::launcherShown() const {
   const int n = static_cast<int>(launcherApps_->size());
   for (int i = 0; i < n; ++i)
     if (launcherShowing_ == kAllCategories || launcherAppCategory(i) == launcherShowing_) out.push_back(i);
+#if X4_UI_CARD_APPS
+  // The card's own, after the built-in ones, in whatever category.
+  for (int i = 0; i < cardAppCount(); ++i) out.push_back(n + i);
+#endif
   return out;
 }
 
@@ -3359,6 +3502,9 @@ Refresh App::tapSetDate(int x, int y) {
     editDay_ = std::min(editDay_, daysInMonth(editYear_, editMonth_));
     return Refresh::Fast;
   }
+#if X4_UI_CARD_APPS
+  if (dateFor_ == DateFor::Record) return tapRecordDate(x, y);
+#endif
   if (dateFor_ != DateFor::None) return tapDatebookDate(x, y);
   if (dueFor_ != DueFor::None && (kOk.contains(x, y) || kCancel.contains(x, y))) {
     // Due Date: the task's due date, not the clock.
@@ -3543,6 +3689,17 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Calc:
       drawCalc(s);
       break;
+#if X4_UI_CARD_APPS
+    case Screen::Script:
+      drawScript(s);
+      break;
+    case Screen::Records:
+      drawRecords(s);
+      break;
+    case Screen::RecordEdit:
+      drawRecord(s);
+      break;
+#endif
     case Screen::Clock:
       drawClock(s, now);
       break;
@@ -3625,6 +3782,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     // A book's page: its place in its chapter, "3 of 12", at the right.
     const std::string n = readerPageText();
     if (!n.empty()) chrome::titleValue(s, n.c_str(), sz, row);
+#if X4_UI_CARD_APPS
+  } else if (onCardApp() && !titlePickerTaps()) {
+#endif
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
              screen_ != Screen::Drive && screen_ != Screen::Datebook) {
@@ -3670,10 +3830,22 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
   for (int i = 0; i < perPage; ++i) {
     const int cell = launcherPage_ * perPage + i;
     if (cell >= static_cast<int>(shown.size())) break;
-    const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(cell)])];
     const LineLayout l = layout();
     const int cellH = launcherCellH();
     const int cx = (i % cols) * cellW, cy = l.titleH() + (i / cols) * cellH;
+    const int index = shown[static_cast<size_t>(cell)];
+#if X4_UI_CARD_APPS
+    if (isCardApp(index)) {
+      // The SD card itself, the app's initial on it.
+      drawDriveMark(s, cx + cellW / 2, cy + 47, false);
+      s.textCentered(fonts::compact::kBold, cx, cellW, cy + 46, std::string(launcherName(index) + 3, 1).c_str(), kBlack);
+      drawLauncherCell(s, AppId::Drive, cx, cy, *fonts::family(kLauncherLabelFont).standard,
+                       labelTracking(launcherSpacing()), cellW, launcherName(index), false);
+      if (cell == pressedCell_) s.invertRoundRect(cx + 4 + (cellW - kCellW) / 2.0f, cy + 8, 106, cellH - 4, 8);
+      continue;
+    }
+#endif
+    const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(index)];
     drawLauncherCell(s, a.id, cx, cy, *fonts::family(kLauncherLabelFont).standard, labelTracking(launcherSpacing()), cellW,
                      a.name);
     if (cell == pressedCell_) s.invertRoundRect(cx + 4 + (cellW - kCellW) / 2.0f, cy + 8, 106, cellH - 4, 8);
@@ -4017,6 +4189,13 @@ void App::drawOverlay(Surface& s) const {
       drawAlert(s);
       return;
     case Overlay::ConfirmDelete:
+#if X4_UI_CARD_APPS
+      if (deleting_ == Deleting::Record) {
+        drawConfirm(s, ("Delete " + recordWord()).c_str(),
+                    ("Delete this " + rec_->schema.one + "? It cannot be undone.").c_str(), "Delete");
+        return;
+      }
+#endif
       if (deleting_ == Deleting::Event) {
         drawConfirm(s, "Delete Event", "Delete this event? It cannot be undone.", "Delete");
       } else if (deleting_ == Deleting::EventNote) {
@@ -4258,6 +4437,9 @@ void App::drawSetDate(Surface& s) const {
   chrome::dialogFrame(s, kDialog,
                       dateFor_ == DateFor::GoTo    ? "Go to Date"
                       : dateFor_ == DateFor::Event ? "Event Date"
+#if X4_UI_CARD_APPS
+                      : dateFor_ == DateFor::Record ? rec_->schema.fields[static_cast<size_t>(popupControl_)].label.c_str()
+#endif
                       : dueFor_ != DueFor::None    ? "Due Date"
                                                    : "Set Date");
   char v[3][8];
@@ -4516,6 +4698,9 @@ Refresh App::closeMemo() {
 void App::leaveMemo() {
   if (screen_ == Screen::Tasks) commitTaskEdit("leave");
   if (screen_ == Screen::Datebook) commitEventEdit("leave");
+#if X4_UI_CARD_APPS
+  if (screen_ == Screen::RecordEdit) commitRecord("leave");
+#endif
   if (!inEditor()) return;
   commitDraft();
 }
@@ -4537,6 +4722,10 @@ void App::setKeyboardOpen(bool open) {
   const int firstIndexLine = prefsIndex_ ? prefsIndexFirstLine() : 0;
   const int firstTaskRow = tasksFirstRow();
   kbOpen_ = open;
+#if X4_UI_CARD_APPS
+  if (screen_ == Screen::Records) rec_->page = 0;
+  if (!open) recField_ = -1;
+#endif
   showTasksRow(firstTaskRow);
   launcherPage_ = firstApp / launcherPerPage();
   memosPage_ = firstMemo / listRowsPerPage();
@@ -4577,6 +4766,10 @@ void App::keepPlaces(const Places& p) {
   if (prefsIndex_) showPrefsIndexLine(p.firstIndexLine);
   if (inEditor()) showFromOffset(p.firstText);
   showTasksRow(p.firstTaskRow);
+#if X4_UI_CARD_APPS
+  if (screen_ == Screen::Records) rec_->page = 0;
+  keepFieldInView();
+#endif
   // The task being typed stays on screen.
   if (taskEditing_) {
     const int page = taskPageOf(taskEdit_.id);
@@ -4638,6 +4831,9 @@ Refresh App::openKeyboard(int cursor) {
 }
 
 Refresh App::showKeyboard() {
+#if X4_UI_CARD_APPS
+  if (screen_ == Screen::RecordEdit) return focusField(nextTyped(-1), kMaxTypedBytes);
+#endif
   setKeyboardOpen(true);
   // Calc opens it on the numbers, which it types.
   kbLayout_ = screen_ == Screen::Calc ? keyboard::Layout::Numbers : lettersLayout();
@@ -4772,6 +4968,9 @@ Refresh App::keyOnScreen(const keyboard::Key& k) {
                      k.kind == KeyKind::Tab;
   if (screen_ == Screen::Tasks) return taskKey(k);
   if (screen_ == Screen::Datebook) return eventKey(k);
+#if X4_UI_CARD_APPS
+  if (onRecords()) return recordKey(k);
+#endif
   if (screen_ == Screen::Calc) return calcKeyboard(k);
   if (screen_ == Screen::Fonts) return fontsKey(k);
   if (screen_ == Screen::Memos) {
@@ -4792,7 +4991,13 @@ Refresh App::keyOnScreen(const keyboard::Key& k) {
     // Among the apps the category shows.
     const std::vector<int> shown = launcherShown();
     for (int i = 0; i < static_cast<int>(shown.size()); ++i) {
-      const char* name = (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(i)])].name;
+      const int at = shown[static_cast<size_t>(i)];
+#if X4_UI_CARD_APPS
+      const char* name = launcherName(at);
+#else
+      const char* name = (*launcherApps_)[static_cast<size_t>(at)].name;
+#endif
+
       const char first = name[0];
       if (first != k.ch && first != k.ch - 'a' + 'A') continue;
       const int page = i / launcherPerPage();
@@ -4931,6 +5136,9 @@ Refresh App::tapConfirmRestart(int x, int y) {
 
 Refresh App::confirmDelete() {
   deleteReturn_ = Overlay::None;
+#if X4_UI_CARD_APPS
+  if (deleting_ == Deleting::Record) return deleteRecord();
+#endif
   if (deleting_ == Deleting::Event) {
     const bool ok = events_.remove(deleteId_);
     log("ui: event deleted id=%08lx stored=%d count=%d", static_cast<unsigned long>(deleteId_), ok ? 1 : 0,
@@ -5129,6 +5337,12 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   if (kbOpen_) closeKeyboard("sleep");
   // Where the app on screen was, as a wake from deep sleep restores it.
   saveAppState("sleep");
+#if X4_UI_CARD_APPS
+  // The card app open stays open through a light sleep. A deep sleep's
+  // wake is a boot, to the launcher, so what it has is saved now.
+  if (rec_) commitRecord("sleep");
+  if (vm_ && !rec_) saveScriptState("sleep");
+#endif
   flickActive_ = false;
   sleepClock_ = clockMs(nowMs) / 1000;
   sleepClockKnown_ = clockKnown_;
@@ -5150,12 +5364,20 @@ Refresh App::wake(uint32_t nowMs, int64_t clockMs) {
   // The timer's alert, put away by the sleep. A timer that ends now goes
   // off at the next tick().
   openWaiting();
+#if X4_UI_CARD_APPS
+  if (screen_ == Screen::Script) updateScript();
+#endif
   return fullRefresh();
 }
 
 ResumeState App::resumeState(uint32_t nowMs) const {
   ResumeState r;
   r.screen = static_cast<uint8_t>(screen_);
+#if X4_UI_CARD_APPS
+  // A card app's is gone by the wake, and the number means nothing to a
+  // firmware without them.
+  if (onCardApp()) r.screen = static_cast<uint8_t>(Screen::Launcher);
+#endif
   r.launcherPage = static_cast<uint8_t>(launcherPage_);
   r.memosPage = static_cast<uint8_t>(memosPage_);
   r.prefsPanel = static_cast<uint8_t>(prefsPanel_);

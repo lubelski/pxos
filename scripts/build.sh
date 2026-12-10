@@ -29,5 +29,6 @@ fi
 
 # Both images: the organizer (app0) and the Drive image (app1,
 # docs/drive.md). package.sh checks and packages both.
-.venv/bin/pio run -e x4pro -e x4pro-drive
+# PXOS_CARD_APPS=1 builds the organizer with card apps, a probe.
+.venv/bin/pio run -e "x4pro${PXOS_CARD_APPS:+-card-apps}" -e x4pro-drive
 ./scripts/package.sh

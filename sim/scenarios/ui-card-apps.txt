@@ -1,0 +1,37 @@
+# Card apps (a probe): the apps in apps/ on the model card, listed on the
+# launcher, Expenses filled with invented records, the self-test run whole,
+# bad apps and all, and everything they keep erased. Run by x4sim with
+# --card-dir holding pxos/apps/.
+0:WAIT:^ui: card apps found=9 
+0:WAIT:^ui: shown screen=launcher .*n=1 
+0:SHOT:cards-launcher.png
+200:TAP:285,247
+0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none
+200:TAP:300,111
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+700:TAP:400,608
+0:WAIT:^ui: developer_mode on why=preferences$
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+0:SERIAL:dev apps
+0:WAIT:^ui: dev apps app=expenses name="SD Expenses"
+0:SERIAL:dev apps fill 20
+0:WAIT:^ui: dev apps fill app=expenses added=20 count=20
+0:SERIAL:dev open SD Expenses
+0:WAIT:^ui: shown screen=card:expenses page=1/[0-9] overlay=none
+0:SHOT:cards-expenses.png
+0:SERIAL:dev apps test 4
+0:WAIT:^ui: dev apps test started apps=9 taps=4
+60000:WAIT:^ui: apps test begin 
+0:WAIT:^ui: apps test check bad_apps=6 alerts=6 pass=1
+0:WAIT:^ui: apps test end
+0:SERIAL:dev home
+0:SERIAL:dev apps erase
+0:WAIT:^ui: dev apps erased files=2 
+0:SERIAL:dev open SD Counter
+0:WAIT:^ui: shown screen=card:counter page=1/1 overlay=none
+0:SERIAL:dev press bottom
+0:WAIT:^ui: script state written app=counter 
+0:WAIT:^ui: shown screen=launcher
+0:SERIAL:dev apps erase
+0:WAIT:^ui: dev apps erased files=1 
+0:QUIT
