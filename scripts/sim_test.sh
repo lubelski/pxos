@@ -267,6 +267,31 @@ count mono/ui-datebook.log '^ui: store save app=events ' 2
 count mono/ui-datebook.log '^ui: app state written app=datebook ' 1
 # Calc: where it was left written once, on Home.
 count mono/ui-calc.log '^ui: app state written app=calc key=as-calc bytes=38 ok=1$' 1
+# Card apps: one found on the card at the first boot, Counter put there over
+# serial, and what Counter kept in the store, the text copy and nowhere else.
+rm -rf "$OUT/cards"
+mkdir -p "$OUT/cards/sd/pxos/apps"
+cp -R test/apps/bad-error "$OUT/cards/sd/pxos/apps/"
+python3 scripts/card_apps_steps.py apps/counter |
+  sed -e 's/^send /0:SERIAL:/' -e 's/^wait-line /0:WAIT:/' -e '/^0:WAIT:/s/ [0-9]*$//' > "$OUT/cards/counter-steps.txt"
+sed -e "/^@COUNTER@\$/r $OUT/cards/counter-steps.txt" -e '/^@COUNTER@$/d' sim/scenarios/ui-card-apps.txt \
+  > "$OUT/cards/steps.txt"
+if (cd "$OUT/cards" && "$ROOT/.pio/sim/x4sim" --script-file steps.txt --flash-dir flash --card-dir sd >ui-card-apps.log 2>ui-card-apps.err); then
+  echo "pass  cards/ui-card-apps"
+else
+  echo "FAIL  cards/ui-card-apps (exit $?)"
+  sed 's/^/      /' "$OUT/cards/ui-card-apps.err"
+  failures=$((failures + 1))
+fi
+same cards/cards-counter.png ui-mono-cards-counter.png
+count cards/ui-card-apps.log '^ui: card state saved app=counter ' 2
+count cards/ui-card-apps.log '^ui: category member new app=launcher member=card-' 2
+if [ -z "$(ls "$OUT/cards/sd/pxos/apps")" ] && ! grep -rqai counter "$OUT/cards/flash/store/memos.db" "$OUT/cards/sd/pxos/memos"; then
+  echo "pass  cards: both taken off, and nothing of theirs among the memos"
+else
+  echo "FAIL  cards: something of theirs left"
+  failures=$((failures + 1))
+fi
 # Clock: one minute turned, one fast refresh for it, no full one.
 count mono/ui-clock.log '^ui: clock minute ' 1
 runin mono x4sim ui-timer --wait-timeout-ms 100000
@@ -748,7 +773,7 @@ no_file rename/sd/x4-pro-organizer
 files_in rename/sd/pxos/memos 9
 check_card rename/sd
 # Two snapshots of memos, tasks, events, settings and categories, and each one's manifest.
-files_in rename/sd/pxos/backups 12
+files_in rename/sd/pxos/backups 14
 has_file rename/sd/pxos/store.txt 'x4-pro-organizer store'
 has_file rename/sd/pxos/backups/0001-2026-11-29/memos.txt 'x4-pro-organizer snapshot: memos, 9 records'
 # categories.txt is written again, with the new first line.

@@ -55,6 +55,7 @@ const char* kindName(Kind k) {
     case Kind::Home: return "home";
     case Kind::Settle: return "settle";
     case Kind::Shot: return "shot";
+    case Kind::Apps: return "apps";
     case Kind::Flick: return "flick";
   }
   return "?";
@@ -134,14 +135,14 @@ bool parse(std::string_view text, Command& out, const char*& why) {
     } else {
       return false;
     }
-  } else if (verb == "open") {
-    why = "no_name";
-    if (n < 2) return false;
+  } else if (verb == "open" || verb == "apps") {
+    const bool open = verb == "open";
+    if (open) why = "no_name";
+    if (open && n < 2) return false;
     // The rest of the line, as typed: a name may hold a space.
-    const size_t at = static_cast<size_t>(w[1].data() - text.data());
-    std::string_view rest = text.substr(at);
+    std::string_view rest = n < 2 ? std::string_view() : text.substr(static_cast<size_t>(w[1].data() - text.data()));
     while (!rest.empty() && rest.back() == ' ') rest.remove_suffix(1);
-    c.kind = Kind::Open;
+    c.kind = open ? Kind::Open : Kind::Apps;
     c.name = std::string(rest);
   } else if (verb == "settle" || verb == "shot") {
     if (n > 2) return false;

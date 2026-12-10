@@ -57,6 +57,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   Clock) on a screen saying each was a placeholder; they went, with their
   icons and that screen, so that everything on screen does what it says
   (owner's direction: a "real production" posture).
+- **The card's apps** ([card-apps.md](card-apps.md)) are among these, A to Z
+  and in their categories, while a card that has some is in.
 - **Device bar,** on every screen: 4, 5 or 6 equal slots, each set in the
   Buttons panel. By default five: Menu, Keyboard, the time, Up, Down. Slots
   do not draw a pressed state. See [The device bar](#the-device-bar).
@@ -674,6 +676,8 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
   app=launcher member=fonts number=3`). Restoring a snapshot from before
   the app files it the same way. Until Fonts (2026-12-01) such an app was
   always Unfiled; no app had been added since the categories came.
+- **A card app** is filed the same way the first time it is seen, by the
+  category its app.txt names, under `card-` and its folder.
 - **The picker** at the right of the title row lists All, the categories A
   to Z, Unfiled, then Edit Categories… under a rule, as in the apps.
   Choosing one shows its apps A to Z from the grid's top left, from its

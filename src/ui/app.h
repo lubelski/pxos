@@ -33,10 +33,13 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "app_prefs.h"
 #include "calc.h"
+#include "card_apps.h"
+#include "card_state.h"
 #include "chrome.h"
 #include "clock.h"
 #include "clock_chip.h"
@@ -51,6 +54,7 @@
 #include "prefs_index.h"
 #include "reader.h"
 #include "resume.h"
+#include "script_vm.h"
 #include "settings.h"
 #include "storage.h"
 #include "tasks.h"
@@ -92,12 +96,14 @@ void drawLauncherCell(Surface& s, AppId id, int cellX, int cellY, const Font& fo
 
 // An app on the launcher: the app it opens, its label, its key in the
 // launcher's categories (store/categories.h, "app-calc"). The launcher's
-// own list is the apps there are (icons.h, kApps), A to Z.
+// own list is the apps there are (icons.h, kApps), A to Z, and the card's
+// (card_apps.h) among them.
 struct LauncherApp {
   AppId id;
   const char* name;
   const char* key;
   const char* title;  // its whole name, in App > Category…: "Preferences"
+  int card = -1;      // one of the card's apps, by its place among them; else `id` is the app
 };
 const std::vector<LauncherApp>& organizerLauncherApps();
 
@@ -146,7 +152,7 @@ class App {
   App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim",
       store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr,
       store::Collection* tasks = nullptr, store::Collection* categories = nullptr,
-      store::Collection* events = nullptr);
+      store::Collection* events = nullptr, store::Collection* cardStates = nullptr);
 
   // Takes its card forms off the collections, which may outlive it.
   ~App();
@@ -293,6 +299,21 @@ class App {
   // on the hour, docs/clock.md); Timer's countdown, the timer going off
   // and its blinks (docs/timer.md). None when nothing is to be drawn.
   Refresh tick(uint32_t nowMs);
+
+  // --- Card apps (card_apps.h, app_cards.cpp, docs/card-apps.md) ---
+  // Where they come from, set at boot. `known` is the list as it last was
+  // (cardAppsKnown()): the launcher's first draw has it, so that boot does
+  // not wait for the card and nothing moves once the card has been read.
+  // tick() reads the card then, and again as it comes and goes.
+  void setCardApps(CardAppSource* source, const std::string& known);
+  // Reads the list again: an app on the card was changed.
+  void relistCardApps();
+  const std::vector<CardApp>& cardApps() const { return cardApps_; }
+  // The list to keep, and true once after it changed.
+  std::string cardAppsKnown() const { return cardAppsText(cardApps_); }
+  bool takeCardAppsChanged() { return std::exchange(cardAppsChanged_, false); }
+  // What they keep.
+  CardStateBook& cardStates() { return cardStates_; }
 
   // --- Timer (app_timer.cpp, docs/timer.md) ---
   // Sets the timer to `seconds` and starts it, wherever the screen is
@@ -454,7 +475,7 @@ class App {
   // --- Developer mode (app_dev.cpp, docs/developer-mode.md) ---
   // The serial commands `dev open` and `dev home`. Opens the app whose
   // launcher label or whole name is `name` (any case: "prefs",
-  // "Preferences"), leaving what is on screen as Home does first; `found`
+  // "Preferences"; a card app's folder will do), leaving what is on screen as Home does first; `found`
   // says whether an app has that name. Logs "ui: dev open app=...". None
   // when no app has it, while Import or Restore is at work, or asleep.
   Refresh devOpenApp(const std::string& name, uint32_t nowMs, bool& found);
@@ -493,13 +514,15 @@ class App {
   // the memo editor. Calc, Clock, Timer and Fonts: docs/calc.md,
   // docs/clock.md, docs/timer.md, docs/fonts-app.md. Datebook: its Day,
   // Week and Month views; EventNote: an event's note, in the memo editor
-  // (docs/datebook.md). Drive: docs/drive.md. The sleep record
+  // (docs/datebook.md). Drive: docs/drive.md. Script: a card app's, as its
+  // script says (docs/card-apps.md). The sleep record
   // stores the number: new ones go at the end. 4 was the placeholder apps'
   // screen until 2026-12-01; it is never given again, and a sleep record
   // holding it restores to the launcher.
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
     Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15, Drive = 16,
+    Script = 17,
     Count,  // not a screen: a new one goes before it
   };
   // Busy: Import or Restore at work, with no button.
@@ -606,6 +629,8 @@ class App {
   // as any tap outside it does.
   Refresh runAction(ButtonAction a, bool fromBar);
   Refresh openApp(AppId id);
+  // App `i` of launcherApps_.
+  Refresh openLauncherApp(int i);
   // Where each app was left (app_prefs.h, kind Unsaved): the app on screen
   // records its place as the person leaves it (Home, another app, sleep,
   // Restart), marking its record to save only when it changed; and opens
@@ -705,8 +730,12 @@ class App {
   // Palm's dialogs were, above the keyboard when it is open, centered in
   // the area turned. In the area's coordinates.
   // The app of the screen on show (Memos for the list and a memo), or -1.
+  // kCardAppPrefs for a card app's, which are not in appPrefs_.
+  static constexpr int kCardAppPrefs = -2;
   int screenAppPrefs() const;
   Refresh openAppPrefs(int app);
+  // The spec of the dialog's app.
+  const AppPrefsSpec& prefsSpec() const;
   Refresh tapAppPrefs(int x, int y);
   void drawAppPrefs(Surface& s) const;
   Rect appPrefsRect() const;
@@ -1513,6 +1542,72 @@ class App {
   int readerCurrentPage() const;
   const char* readerTitle() const;
 
+  // --- Card apps (app_cards.cpp, docs/card-apps.md) ---
+  // The card's apps being read, one a pass of the loop.
+  struct CardListing {
+    std::vector<std::string> keys;
+    size_t next = 0;
+    std::vector<CardApp> found;
+  };
+  // The card app open: all that is held of it, let go when it is left.
+  struct CardAppOpen {
+    explicit CardAppOpen(const CardApp& a) : app(a), vm(a.key) {}
+    CardApp app;
+    ScriptVm vm;
+    CardAppState kept;    // as the store has it
+    std::string state;    // its `state` as of its last view
+    ScriptView view;
+    bool shown = false;   // it has been on the screen
+    bool fresh = false;   // its view asked for in this event already
+    int64_t minute = -1;  // the minute it was last asked for
+    // Its menus as drawn, and its preferences as the dialog takes them.
+    std::vector<std::vector<const char*>> items;
+    std::vector<chrome::Menu> menus;
+    std::vector<CardAppPref> prefs;
+    std::vector<std::vector<const char*>> choices;
+    std::vector<AppPref> prefList;
+    std::vector<uint32_t> prefValues;  // each one's choice, by its place
+    std::string prefsTitle;
+    AppPrefsSpec prefsSpec = {};
+  };
+  void startCardListing();
+  Refresh cardAppsTick();
+  Refresh showCardApps(std::vector<CardApp> apps);
+  // launcherApps_ from ownApps_ and the card's.
+  void mergeLauncherApps();
+  Refresh openCardApp(int i);
+  // Back to the launcher, with an alert saying where and what went wrong.
+  Refresh cardAppFailed(std::string where, std::string what);
+  // Keeps its state and lets go of all it holds.
+  void closeCardApp(const char* why);
+  void saveCardAppState(const char* why);
+  void takeCardAppPrefs(const std::vector<CardAppPref>& prefs);
+  bool setCardAppPrefs(const std::vector<uint32_t>& values);
+  void giveCardAppPrefs();
+
+  // --- A card app's screen, as its script says (app_script.cpp) ---
+  Refresh scriptFailed();
+  // Asks the script what to show now. True when that has changed, or the
+  // script failed.
+  bool updateScript();
+  // After a handler: the view again.
+  Refresh afterScript(bool ok);
+  Refresh scriptTick();
+  Refresh tapScript(int x, int y);
+  bool isScriptItem(int menu, int item) const;
+  Refresh scriptItem(int menu, int item);
+  int scriptButtonsTop() const;
+  Rect scriptButton(int i) const;
+  void drawScript(Surface& s) const;
+
+  CardAppSource* cards_ = nullptr;
+  CardAt cardAt_ = CardAt::Checking;
+  std::vector<CardApp> cardApps_;  // the launcher's, A to Z by their folders
+  std::vector<std::string> cardMembers_;  // each one's key in the launcher's categories
+  bool cardAppsChanged_ = false;
+  std::unique_ptr<CardListing> listing_;
+  std::unique_ptr<CardAppOpen> card_;
+
   // --- Clock (app_clock.cpp, docs/clock.md) ---
   void drawClock(Surface& s, const DateTime& now) const;
   // Set Time and Set Date, as Preferences > General opens them; while the
@@ -1566,6 +1661,8 @@ class App {
   // The launcher's apps (setLauncherApps), the category it shows
   // (kAllCategories for All), and where that is kept in appPrefs_.
   const std::vector<LauncherApp>* launcherApps_ = nullptr;
+  const std::vector<LauncherApp>* ownApps_ = nullptr;  // without the card's
+  std::vector<LauncherApp> allApps_;                   // with them
   uint32_t launcherShowing_ = kAllCategories;
   int launcherState_ = -1;
   int launcherPrefs_ = -1;  // its Display Options, in appPrefs_
@@ -1740,6 +1837,7 @@ class App {
 
   // Datebook.
   EventBook events_;
+  CardStateBook cardStates_;
   bool eventsStoreOk_ = false;
   int datebookPrefs_ = -1, datebookState_ = -1;
   DateView dbView_ = DateView::Day;

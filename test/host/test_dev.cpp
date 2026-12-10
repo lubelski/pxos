@@ -108,6 +108,8 @@ void test_open() {
   CHECK(ok("open  Two Words ", c) && c.name == "Two Words");
   CHECK(refused("open", "no_name"));
   CHECK(refused("open   ", "no_name"));
+  CHECK(ok("apps", c) && c.kind == Kind::Apps && c.name.empty());
+  CHECK(ok("apps put counter main.lua 2d2d", c) && c.kind == Kind::Apps && c.name == "put counter main.lua 2d2d");
 }
 
 void test_settle_and_shot() {

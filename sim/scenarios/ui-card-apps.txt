@@ -1,0 +1,64 @@
+# Card apps (docs/card-apps.md): Counter put on the model card over serial,
+# as scripts/card_apps_steps.py has a device do it, and seen on the
+# launcher, opened and tapped, kept through a light sleep, and left. Then one
+# that goes wrong, and both taken off again. Run by x4sim with a --card-dir
+# whose pxos/apps holds the broken app bad-error, which is found in the
+# first passes of the loop, and @COUNTER@ replaced by the steps.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+0:WAIT:^ui: card apps found=1$
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=2 
+# Preferences from the launcher's menu, wherever its icon is now.
+200:TAP:30,20
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=menu
+200:TAP:140,26
+0:WAIT:^ui: menu open title=Options
+700:TAP:130,90
+0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none
+200:TAP:300,111
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+700:TAP:400,608
+0:WAIT:^ui: developer_mode on why=preferences$
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+@COUNTER@
+0:SERIAL:dev apps
+0:WAIT:^ui: dev apps found=2 card=in$
+0:WAIT:^ui: dev apps app=bad-error name="Bad error" category=""$
+0:WAIT:^ui: dev apps app=counter name="Counter" category="Utilities"$
+0:SERIAL:dev home
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none
+0:SHOT:cards-launcher.png
+0:SERIAL:dev open Counter
+0:WAIT:^ui: shown screen=card:counter page=1/1 overlay=none
+0:SHOT:cards-counter.png
+200:TAP:227,676
+0:WAIT:^ui: shown screen=card:counter page=1/1 overlay=none refresh=fast
+# Asleep, light: what it keeps is saved, and the wake is to it. The card is
+# looked at again, and its apps read again.
+200:POWER
+0:WAIT:^ui: card state saved app=counter bytes=5 ok=1 why=sleep$
+0:WAIT:^ui: sleep cause=button
+3000:POWER
+0:WAIT:^ui: wake stage=light 
+1000:TAP:227,676
+0:WAIT:^ui: shown screen=card:counter page=1/1 overlay=none refresh=fast
+0:SERIAL:dev press bottom
+0:WAIT:^ui: card state saved app=counter bytes=5 ok=1 why=left$
+0:WAIT:^ui: card app=counter closed why=left 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full
+0:SERIAL:dev open Bad error
+0:WAIT:^ui: shown screen=card:bad-error
+200:TAP:80,676
+0:WAIT:^ui: card app=bad-error failed at="bad-error/main.lua:2" 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert refresh=full
+0:SHOT:cards-error.png
+0:SERIAL:dev apps remove bad-error
+0:WAIT:^ui: dev apps removed app=bad-error ok=1$
+200:TAP:110,660
+0:WAIT:^ui: card apps found=1$
+0:SERIAL:dev apps remove counter
+0:WAIT:^ui: dev apps removed app=counter ok=1$
+0:WAIT:^ui: card apps found=0$
+# What it kept stays, until it is forgotten.
+0:SERIAL:dev apps forget counter
+0:WAIT:^ui: dev apps forgot app=counter found=1$
+0:QUIT

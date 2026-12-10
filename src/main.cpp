@@ -59,6 +59,7 @@
 #include "esp_system.h"
 
 #include "book/card_books.h"
+#include "dev/dev_apps.h"
 #include "dev/dev_command.h"
 #include "drive/drive_records.h"
 #include "log/serial_log.h"
@@ -318,6 +319,8 @@ store::Collection tasks("tasks", &storeFiles, storeEnv());
 // save. The App loads them and Datebook shows them; the store, its card
 // copy, snapshots, Import and Restore keep them as they keep the others.
 store::Collection events("events", &storeFiles, storeEnv());
+// What card apps keep (ui/card_state.h): /store/app-state.db.
+store::Collection cardStates(ui::kCardStateCollection, &storeFiles, storeEnv());
 // Memos' and Tasks' categories (store/categories.h): /store/categories.db,
 // one record per app. Its ids come from the collection's own sequence, not
 // the chip's: two records that never leave the device, and the
@@ -476,6 +479,7 @@ std::string settingsTextNow() { return app ? app->settingsFileText() : std::stri
   tasks.flush();
   events.flush();
   categories.flush();
+  cardStates.flush();
   cardCopy.pause();
   LittleFS.end();
   nvs.end();
@@ -523,6 +527,24 @@ DeviceStorage deviceStorage;
 // read under the card's lock while the card is mounted and not ejected.
 // Another device's card is fine to read books from.
 book::CardBooks cardBooks(card.driver(), cardCopy.lock(), [] { return cardCopy.mounted() && !cardCopy.ejected(); });
+// The apps on the card (ui/card_apps.h), in /pxos/apps/. Any device's card
+// will do, as for books.
+class DeviceCardApps : public ui::CardAppSource {
+ public:
+  DeviceCardApps() : CardAppSource(card.driver(), cardCopy.lock()) {}
+  ui::CardAt at() const override {
+    return cardCopy.ejected()    ? ui::CardAt::Out
+           : cardCopy.checking() ? ui::CardAt::Checking
+           : cardCopy.mounted()  ? ui::CardAt::In
+                                 : ui::CardAt::Out;
+  }
+
+ protected:
+  bool mounted() override { return cardCopy.mountedOrCheck(); }
+  void readFailed() override { cardCopy.recheck(); }
+};
+DeviceCardApps cardApps;
+dev::AppFiles devAppFiles(cardApps);
 
 ui::Settings loadSettings(bool& loaded) {
   ui::Settings s = ui::Settings::defaults();
@@ -578,6 +600,21 @@ void saveAppPrefs(const ui::AppPrefs& p, uint32_t changed) {
     const bool state = p.spec(a).kind == ui::AppPrefsKind::Unsaved;
     serial_log::print("ui: %s app=%s key=%s bytes=%u ok=%d\n", state ? "app state written" : "app prefs saved", p.spec(a).app,
                       key.c_str(), static_cast<unsigned>(n), n == buf.size() ? 1 : 0);
+  }
+}
+
+// The card's apps as the launcher last had them, for its first draw after
+// the next boot (App::setCardApps).
+constexpr const char* kNvsCardApps = "card-apps";
+constexpr size_t kCardAppsMax = 4096;
+
+void saveCardApps() {
+  if (!app->takeCardAppsChanged()) return;
+  const std::string list = app->cardAppsKnown();
+  if (list.empty()) {
+    nvs.remove(kNvsCardApps);
+  } else {
+    nvs.putBytes(kNvsCardApps, list.data(), list.size());
   }
 }
 
@@ -2160,6 +2197,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   tasks.flush();
   events.flush();
   categories.flush();
+  cardStates.flush();
   cardCopy.pause();
   // The light off through the sleep, its pins held low. The wake sets it
   // again from Preferences.
@@ -2388,6 +2426,28 @@ void devPress(const dev::Command& c, uint32_t now) {
   }
 }
 
+// `dev apps` lists the card's apps; `dev apps forget KEY` deletes what one
+// keeps on this device; the rest is dev/dev_apps.h's.
+void devApps(const std::string& what) {
+  std::string answer;
+  bool changed = false;
+  char key[20];
+  if (what.empty()) {
+    serial_log::print("ui: dev apps found=%d card=%s\n", static_cast<int>(app->cardApps().size()),
+                      cardApps.at() == ui::CardAt::In ? "in" : "out");
+    for (const ui::CardApp& a : app->cardApps())
+      serial_log::print("ui: dev apps app=%s name=\"%s\" category=\"%s\"\n", a.key.c_str(), a.name.c_str(),
+                        a.category.c_str());
+  } else if (std::sscanf(what.c_str(), "forget %19s", key) == 1) {
+    serial_log::print("ui: dev apps forgot app=%s found=%d\n", key, app->cardStates().forget(key) ? 1 : 0);
+  } else if (devAppFiles.run(what, answer, changed)) {
+    serial_log::print("%s\n", answer.c_str());
+    if (changed) app->relistCardApps();
+  } else {
+    serial_log::print("ui: dev refused reason=unknown line=\"apps %s\"\n", what.c_str());
+  }
+}
+
 void devCommand(const char* rest, uint32_t now) {
   dev::Command c;
   const char* why = "";
@@ -2451,6 +2511,9 @@ void devCommand(const char* rest, uint32_t now) {
       if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
       return;
     }
+    case dev::Kind::Apps:
+      devApps(c.name);
+      return;
     case dev::Kind::Home: {
       serial_log::print("ui: dev home\n");
       const ui::Refresh r = app->devHome(now);
@@ -2588,6 +2651,7 @@ void driveShare() {
   tasks.flush();
   events.flush();
   categories.flush();
+  cardStates.flush();
   saveChanged();
 #ifdef ESP_PLATFORM
   drive::Handoff h;
@@ -2723,7 +2787,7 @@ void setup() {
   }
 
   static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos, &tasks,
-                        &categories, &events);
+                        &categories, &events, &cardStates);
   app = &theApp;
   app->setOutsideCalendars(&outsideCalendars);
   app->setAppPrefs(loadAppPrefs());
@@ -2741,10 +2805,12 @@ void setup() {
   cardCopy.add(&memos, "Memos");
   cardCopy.add(&tasks, "Tasks");
   cardCopy.add(&events, "Events");
+  cardCopy.add(&cardStates, "App state");
   cardCopy.booted();
   backups.add(&memos, ui::memoRules());
   backups.add(&tasks, ui::taskRules());
   backups.add(&events, ui::eventRules());
+  backups.add(&cardStates, ui::cardStateRules());
   backups.setSettings(settingsTextNow);
   backups.setCategories(&app->categories());
   backups.booted();
@@ -2752,6 +2818,7 @@ void setup() {
   quietCompaction.add(&memos);
   quietCompaction.add(&tasks);
   quietCompaction.add(&events);
+  quietCompaction.add(&cardStates);
   quietCompaction.add(&categories);
   quietCompaction.activity(millis());
   logHeap("boot");
@@ -2762,6 +2829,7 @@ void setup() {
   wifiService.load();
   app->setWifi(&wifiService);
   app->setBooks(&cardBooks);
+  app->setCardApps(&cardApps, nvsText(kNvsCardApps, kCardAppsMax));
   app->setHeapProbe(logHeap);
   app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
   app->setSyncPaired(!syncNeedsPairing());
@@ -2966,6 +3034,7 @@ void loop() {
   // What the passing of time changes on screen: Clock's minute.
   {
     const ui::Refresh r = app->tick(now);
+    saveCardApps();
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
   }
 

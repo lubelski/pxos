@@ -563,7 +563,7 @@ const char* refreshName(Refresh r) {
 
 App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId, store::Collection* store,
          Storage* storage, RecordStore* legacyMemos, store::Collection* tasks, store::Collection* categories,
-         store::Collection* events)
+         store::Collection* events, store::Collection* cardStates)
     : settings_(settings),
       log_(log),
       buildId_(buildId),
@@ -575,7 +575,8 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
       book_(store, legacyMemos, log),
       tasks_(tasks),
       cats_(categories, log),
-      events_(events) {
+      events_(events),
+      cardStates_(cardStates) {
   // The default font is the screens' from the first draw.
   fonts::useFamily(settings_.fontFamily);
   memosPrefs_ = appPrefs_.find(kMemosPrefs.app);
@@ -598,7 +599,7 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   datebookPrefs_ = appPrefs_.find(kDatebookPrefs.app);
   datebookState_ = appPrefs_.find(kDatebookState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
-  launcherApps_ = &kLauncherApps;
+  launcherApps_ = ownApps_ = &kLauncherApps;
   // Categories first: the collections' card forms name each record's
   // category on the card (store/categories.h).
   cats_.add("memos");
@@ -622,6 +623,9 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   eventsStoreOk_ = er.storeOk || !events;
   this->log("ui: events loaded=%d damaged=%d undated=%d store=%s", er.loaded, er.damaged, er.undated,
             events ? (er.storeOk ? "ok" : "unavailable") : "memory");
+  const store::LoadReport cr = cardStates_.load();
+  this->log("ui: card states loaded=%d damaged=%d store=%s", cr.records, cr.damaged,
+            cardStates ? (cr.usable ? "ok" : "unavailable") : "memory");
   // The data partition did not mount and the firmware left it as it was
   // (src/storage/data_mount.h). Memos then live in memory until a restart.
   if (storage_ && storage_->internalUnreadable()) openAlert("Storage", "Storage can't be read.", "Nothing was erased.");
@@ -660,7 +664,8 @@ const PrefsCatalog& organizerPrefsCatalog() { return kPrefsCatalog; }
 const std::vector<LauncherApp>& organizerLauncherApps() { return kLauncherApps; }
 
 void App::setLauncherApps(const std::vector<LauncherApp>& apps) {
-  launcherApps_ = &apps;
+  ownApps_ = &apps;
+  mergeLauncherApps();
   launcherPage_ = 0;
 }
 
@@ -791,6 +796,7 @@ LineLayout App::layout() const {
       return fonts::lineLayout(tasksFont());
     case Screen::Prefs:
     case Screen::Snapshots:
+    case Screen::Script:
       return fonts::lineLayout(settings_.fontFamily);
     case Screen::Launcher:
       return fonts::lineLayout(settings_.fontFamily);
@@ -838,6 +844,7 @@ chrome::TitleRow App::titleRow() const {
       return chrome::titleRow(layout(), fonts::family(tasksFont()).bold);
     case Screen::Prefs:
     case Screen::Snapshots:
+    case Screen::Script:
       return chrome::titleRow(layout(), nullptr);
     case Screen::Launcher:
       return chrome::titleRow(layout(), nullptr);
@@ -1300,6 +1307,9 @@ void App::describe(char* out, size_t len) const {
     case Screen::Calc:
       std::snprintf(screen, sizeof(screen), "calc");
       break;
+    case Screen::Script:
+      std::snprintf(screen, sizeof(screen), "card:%s", card_->app.key.c_str());
+      break;
     case Screen::Clock:
       std::snprintf(screen, sizeof(screen), "clock");
       break;
@@ -1513,6 +1523,8 @@ Rect App::lowerLeftButtonAt(int i) const {
       return snapshotsCancel();
     case Screen::Reader:
       return readerView_ == ReaderView::Contents ? readerDoneButton() : Rect{0, 0, 0, 0};
+    case Screen::Script:
+      return scriptButton(i);
     default:
       return {};
   }
@@ -1588,7 +1600,7 @@ Rect App::overlayRowIn(int i) const {
       int rows[kMaxAppPrefs];
       const int n = appPrefsRows(rows);
       if (i >= n) return {};
-      const AppPref& p = appPrefs_.spec(prefsApp_).prefs[rows[i]];
+      const AppPref& p = prefsSpec().prefs[rows[i]];
       return chrome::pickerRowRect(appPrefsLabelRight(), appPrefsRowTop(i),
                                    p.choices[prefsDraft_[static_cast<size_t>(rows[i])]], layout());
     }
@@ -1839,6 +1851,8 @@ const char* App::screenTitle() const {
       return "Note";
     case Screen::Calc:
       return "Calc";
+    case Screen::Script:
+      return card_->app.name.c_str();
     case Screen::Clock:
       return "Clock";
     case Screen::Timer:
@@ -1888,6 +1902,9 @@ const chrome::Menu* App::menus(int& count) const {
     case Screen::Calc:
       count = 1;
       return kCalcMenus;
+    case Screen::Script:
+      count = static_cast<int>(card_->menus.size());
+      return card_->menus.data();
     case Screen::Clock:
       count = 1;
       return kClockMenus;
@@ -2272,6 +2289,8 @@ Refresh App::menuItem(int menu, int item) {
   const char* name = m.items[item];
   log("ui: menu item=\"%s\"", name);
   overlay_ = Overlay::None;
+  // A script's own items are told apart by their place, the rest by name.
+  if (isScriptItem(menu, item)) return scriptItem(menu, item);
   if (std::strcmp(name, "Preferences") == 0) {
     // Preferences from another app leaves that app: a full refresh.
     const bool leavingApp = screen_ != Screen::Launcher && screen_ != Screen::Prefs && screen_ != Screen::Snapshots;
@@ -2382,7 +2401,7 @@ const Font* const* App::popupItemFonts() const {
     for (int i = 0; i < fonts::kShownFamilyCount; ++i) kItemFonts[i] = fonts::shownFamily(i).standard;
     return kItemFonts;
   }
-  if (popupKind_ == PopupKind::AppPref && appPrefs_.spec(prefsApp_).prefs[popupControl_].choices == fonts::kAppFontChoices) {
+  if (popupKind_ == PopupKind::AppPref && prefsSpec().prefs[popupControl_].choices == fonts::kAppFontChoices) {
     for (int i = 0; i < fonts::kAppFontChoiceCount; ++i)
       kItemFonts[i] = fonts::family(fonts::appFont(static_cast<uint32_t>(i), settings_.fontFamily)).standard;
     return kItemFonts;
@@ -2422,7 +2441,7 @@ int App::popupItems(const char* const** items) const {
       *items = kLightWarmthNames;
       return kLightSteps;
     case PopupKind::AppPref: {
-      const AppPref& p = appPrefs_.spec(prefsApp_).prefs[popupControl_];
+      const AppPref& p = prefsSpec().prefs[popupControl_];
       *items = p.choices;
       return p.count;
     }
@@ -2706,6 +2725,13 @@ Refresh App::popupChosen(int index) {
 // --- Input --------------------------------------------------------------------
 
 Refresh App::noteRefresh(Refresh r) {
+  // A card app left, by whatever way.
+  if (card_ && screen_ != Screen::Script) closeCardApp("left");
+  // One about to be drawn, with nothing over it: as of now.
+  if (card_ && r != Refresh::None && overlay_ == Overlay::None && !card_->fresh && updateScript() &&
+      screen_ != Screen::Script)
+    r = fullRefresh();
+  if (card_) card_->fresh = false;
   // After every input: a focus left behind on another screen or page goes.
   dropStaleFocus();
   if (r != Refresh::None && r != Refresh::CursorLine) redrawAll_ = true;
@@ -2900,6 +2926,8 @@ Refresh App::tapScreen(int x, int y) {
       return tapSnapshots(x, y);
     case Screen::Calc:
       return tapCalc(x, y);
+    case Screen::Script:
+      return tapScript(x, y);
     case Screen::Clock:
       return Refresh::None;  // the face takes no tap: Options sets the time
     case Screen::Timer:
@@ -2939,7 +2967,12 @@ Refresh App::afterRefresh(uint32_t nowMs) {
     pressedCell_ = -1;
     return Refresh::None;
   }
-  return noteRefresh(openApp((*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(pressedCell_)])].id));
+  return noteRefresh(openLauncherApp(shown[static_cast<size_t>(pressedCell_)]));
+}
+
+Refresh App::openLauncherApp(int i) {
+  const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(i)];
+  return a.card >= 0 ? openCardApp(a.card) : openApp(a.id);
 }
 
 // --- The launcher's categories (docs/launcher.md) ----------------------------------
@@ -3561,6 +3594,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Calc:
       drawCalc(s);
       break;
+    case Screen::Script:
+      drawScript(s);
+      break;
     case Screen::Clock:
       drawClock(s, now);
       break;
@@ -3645,7 +3681,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     if (!n.empty()) chrome::titleValue(s, n.c_str(), sz, row);
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
-             screen_ != Screen::Drive && screen_ != Screen::Datebook) {
+             screen_ != Screen::Drive && screen_ != Screen::Datebook && screen_ != Screen::Script) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
   // The keyboard strip, turned, beside the bar; then the bar. Both on the
@@ -3692,8 +3728,18 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
     const LineLayout l = layout();
     const int cellH = launcherCellH();
     const int cx = (i % cols) * cellW, cy = l.titleH() + (i / cols) * cellH;
-    drawLauncherCell(s, a.id, cx, cy, *fonts::family(kLauncherLabelFont).standard, labelTracking(launcherSpacing()), cellW,
-                     a.name);
+    const Font& labelFont = *fonts::family(kLauncherLabelFont).standard;
+    const int tracking = labelTracking(launcherSpacing());
+    if (a.card >= 0) {
+      // One of the card's: no drawing of its own, and a name of any length.
+      drawInitialIcon(s, a.name, cx, cy);
+      std::string label = a.name;
+      for (int w = cellW - 6; Surface::textWidth(labelFont, label.c_str(), tracking) > cellW - 6; --w)
+        label = fitted(labelFont, a.name, w);
+      drawLauncherCell(s, a.id, cx, cy, labelFont, tracking, cellW, label.c_str(), false);
+    } else {
+      drawLauncherCell(s, a.id, cx, cy, labelFont, tracking, cellW, a.name);
+    }
     if (cell == pressedCell_) s.invertRoundRect(cx + 4 + (cellW - kCellW) / 2.0f, cy + 8, 106, cellH - 4, 8);
   }
 }
@@ -4092,24 +4138,31 @@ int App::screenAppPrefs() const {
       return datebookPrefs_;
     case Screen::Reader:
       return readerPrefs_;
+    case Screen::Script:
+      return card_->prefList.empty() ? -1 : kCardAppPrefs;
     default:
       return -1;
   }
 }
 
+const AppPrefsSpec& App::prefsSpec() const {
+  return prefsApp_ == kCardAppPrefs ? card_->prefsSpec : appPrefs_.spec(prefsApp_);
+}
+
 Refresh App::openAppPrefs(int app) {
-  if (app < 0) return Refresh::None;  // not offered: an app with none has no item
+  if (app < 0 && app != kCardAppPrefs) return Refresh::None;  // not offered: an app with none has no item
   prefsApp_ = app;
   prefsDraft_.clear();
-  for (int i = 0; i < appPrefs_.spec(app).count; ++i) prefsDraft_.push_back(appPrefs_.get(app, i));
+  for (int i = 0; i < prefsSpec().count; ++i)
+    prefsDraft_.push_back(app == kCardAppPrefs ? card_->prefValues[static_cast<size_t>(i)] : appPrefs_.get(app, i));
   overlay_ = Overlay::AppPrefs;
-  log("ui: dialog open name=app_prefs app=%s", appPrefs_.spec(app).app);
+  log("ui: dialog open name=app_prefs app=%s", prefsSpec().app);
   return Refresh::Fast;
 }
 
 int App::appPrefsRows(int rows[kMaxAppPrefs]) const {
   int n = 0;
-  const AppPrefsSpec& spec = appPrefs_.spec(prefsApp_);
+  const AppPrefsSpec& spec = prefsSpec();
   for (int i = 0; i < spec.count; ++i)
     if (!isNumber(spec.prefs[i]) && !spec.prefs[i].retired) rows[n++] = i;
   return n;
@@ -4172,7 +4225,7 @@ Rect App::appPrefsRect() const {
 // Reader's), so the column of labels stays one column.
 int App::appPrefsLabelRight() const {
   const LineLayout l = layout();
-  const AppPrefsSpec& spec = appPrefs_.spec(prefsApp_);
+  const AppPrefsSpec& spec = prefsSpec();
   int widest = 0;
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
@@ -4204,11 +4257,16 @@ Rect App::appPrefsOk() const { return appPrefsButton(0); }
 Rect App::appPrefsCancel() const { return appPrefsButton(1); }
 
 Refresh App::tapAppPrefs(int x, int y) {
-  const AppPrefsSpec& spec = appPrefs_.spec(prefsApp_);
+  const AppPrefsSpec& spec = prefsSpec();
   if (appPrefsOk().contains(x, y)) {
-    AppPrefs next = appPrefs_;
-    for (int i = 0; i < spec.count; ++i) next.set(prefsApp_, i, prefsDraft_[static_cast<size_t>(i)]);
-    const bool changed = changeAppPrefs(next, "ok");
+    bool changed;
+    if (prefsApp_ == kCardAppPrefs) {
+      changed = setCardAppPrefs(prefsDraft_);
+    } else {
+      AppPrefs next = appPrefs_;
+      for (int i = 0; i < spec.count; ++i) next.set(prefsApp_, i, prefsDraft_[static_cast<size_t>(i)]);
+      changed = changeAppPrefs(next, "ok");
+    }
     log("ui: dialog ok name=app_prefs app=%s changed=%d", spec.app, changed ? 1 : 0);
     return closeOverlay("ok");
   }
@@ -4228,7 +4286,7 @@ Refresh App::tapAppPrefs(int x, int y) {
 }
 
 void App::drawAppPrefs(Surface& s) const {
-  const AppPrefsSpec& spec = appPrefs_.spec(prefsApp_);
+  const AppPrefsSpec& spec = prefsSpec();
   chrome::dialogFrame(s, appPrefsRect(), spec.title, layout());
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
@@ -5168,6 +5226,9 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   if (kbOpen_) closeKeyboard("sleep");
   // Where the app on screen was, as a wake from deep sleep restores it.
   saveAppState("sleep");
+  // A card app stays open through a light sleep; a deep one's wake is a
+  // boot, so what it keeps is saved now.
+  if (card_) saveCardAppState("sleep");
   flickActive_ = false;
   sleepClock_ = clockMs(nowMs) / 1000;
   sleepClockKnown_ = clockKnown_;
@@ -5189,6 +5250,7 @@ Refresh App::wake(uint32_t nowMs, int64_t clockMs) {
   // The timer's alert, put away by the sleep. A timer that ends now goes
   // off at the next tick().
   openWaiting();
+  if (card_ && overlay_ == Overlay::None) updateScript();
   return fullRefresh();
 }
 
@@ -5233,6 +5295,7 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   screen_ = Screen::Launcher;
   switch (static_cast<Screen>(r.screen)) {
     case Screen::Launcher:
+    case Screen::Script:
       break;
     default:
       // 4, the placeholder apps' screen until 2026-12-01: the launcher.

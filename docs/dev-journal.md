@@ -4800,3 +4800,32 @@ the stock layout erases the records. That section now says so at its top,
 and this `flash.sh`'s message does too.
 
 Not on the device yet.
+
+## 2026-12-09: Card apps, the first step (branch `opus/card-apps-scripts`)
+
+Small apps kept on the card as a script, on by default
+([card-apps.md](card-apps.md)). Two probes came first, on draft pull requests:
+one wrote Clock as a script that matched the built-in Clock pixel for pixel,
+the other ran scripts from the card on the device and measured it.
+
+**Decision: what an app keeps is a record in the store,** one for each app in
+a collection of its own, `app-state`. The other choice was a file of its own
+in flash, as the probe had. A script's `state` is all that an app with no
+records has, so it is the person's data, and the store already copies, backs
+up and restores what is in it.
+
+**Decision: the launcher draws the list it last had, and reads the card
+after.** Both at boot and after a sleep the card is not ready when the first
+screen is, and reading each app's app.txt takes about 10 ms on the device.
+Waiting for either would slow the first screen; drawing without the apps
+would move every icon after them a second later, under a finger. So the
+last list is kept in NVS, and a wake leaves the launcher alone until the
+card's check is done.
+
+**Decision: two apps with one name are both shown.** PxOS's own comes first.
+Hiding the card's would be a silence to explain, and renaming it a surprise.
+
+**Finding: the alert's box was too small for an error.** Three lines touched
+its frame and a fourth was not drawn. It now grows a line at a time from the
+third to the fifth, and ends a longer one in an ellipsis. Alerts of one or
+two lines are as they were.

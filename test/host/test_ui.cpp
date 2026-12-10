@@ -213,9 +213,11 @@ struct TestStore {
   store::Collection tasks;
   store::Collection categories;
   store::Collection events;
+  store::Collection cardStates;
   TestStore()
       : memos("memos", &files, testEnv()), tasks("tasks", &files, testEnv()),
-        categories("categories", &files, categoriesEnv()), events("events", &files, testEnv()) {
+        categories("categories", &files, categoriesEnv()), events("events", &files, testEnv()),
+        cardStates(kCardStateCollection, &files, testEnv()) {
     nextTestId = 0;
   }
   // What a restart would read from flash.
@@ -1100,19 +1102,19 @@ struct Rig {
   explicit Rig(const Settings& s) : app(s, 1000, collect) { begin(); }
   explicit Rig(TestStore* store)
       : app(testDefaults(), 1000, collect, "sim", &store->memos, nullptr, nullptr, &store->tasks,
-            &store->categories, &store->events) {
+            &store->categories, &store->events, &store->cardStates) {
     begin();
   }
   Rig(TestStore* store, Storage* storage)
       : app(testDefaults(), 1000, collect, "sim", store ? &store->memos : nullptr, storage, nullptr,
             store ? &store->tasks : nullptr, store ? &store->categories : nullptr,
-            store ? &store->events : nullptr) {
+            store ? &store->events : nullptr, store ? &store->cardStates : nullptr) {
     begin();
   }
   Rig(const Settings& s, TestStore* store, Storage* storage)
       : app(s, 1000, collect, "sim", store ? &store->memos : nullptr, storage, nullptr,
             store ? &store->tasks : nullptr, store ? &store->categories : nullptr,
-            store ? &store->events : nullptr) {
+            store ? &store->events : nullptr, store ? &store->cardStates : nullptr) {
     begin();
   }
   void begin() {
@@ -8091,6 +8093,7 @@ void test_scroll_bar_style() {
 #include "test_ui_drive.h"
 #include "test_ui_icon_stipple.h"
 #include "test_ui_splash.h"
+#include "test_ui_cards.h"
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
 #include "test_ui_prefs_survey.h"
@@ -8238,6 +8241,13 @@ int main(int argc, char** argv) {
   test_calc_arithmetic();
   test_calc_screen();
   test_clock_app();
+  test_card_app_text();
+  test_card_apps_launcher();
+  test_card_app_counter();
+  test_card_app_state();
+  test_card_app_parts();
+  test_card_apps_gone_wrong();
+  test_card_apps_over_serial();
   test_nav_classify();
   test_focus_step();
   test_nav_setting();

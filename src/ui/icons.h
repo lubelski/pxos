@@ -39,6 +39,9 @@ const char* appKey(AppId id);
 // Draws an app's icon in black, in the launcher cell whose top-left corner is
 // (cellX, cellY), in the style iconStyle() gives.
 void drawAppIcon(Surface& s, AppId id, int cellX, int cellY);
+// The icon of an app with none of its own (card_apps.h): a card with the
+// first letter of its name.
+void drawInitialIcon(Surface& s, const char* name, int cellX, int cellY);
 // The icons have a part gray, as a 1 px stipple, the checkerboard
 // Surface::checker() draws (Mono black and white; Gray4 the light gray, as
 // the dividers): Picks, the owner's choices from the design rounds

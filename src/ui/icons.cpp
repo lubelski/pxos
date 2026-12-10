@@ -520,6 +520,25 @@ void drawPickedIcon(const Pen& p, AppId id) {
 
 }  // namespace
 
+void drawInitialIcon(Surface& s, const char* name, int cellX, int cellY) {
+  const Pen p{s, static_cast<float>(cellX), static_cast<float>(cellY)};
+  p.rr(34.31f, 18.13f, 45.38f, 57.75f, 6.19f);
+  // The letter in Compact's Bold, a pixel of it two across, so that its
+  // strokes weigh what the icons' do.
+  const auto c = static_cast<unsigned char>(name[0]);
+  const int n = c < 0xC0 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+  uint32_t code = n == 1 ? c : c & (0x7F >> n);
+  for (int k = 1; k < n && name[k]; ++k) code = code << 6 | (static_cast<unsigned char>(name[k]) & 0x3F);
+  if (code >= 'a' && code <= 'z') code -= 'a' - 'A';
+  if (code <= ' ') return;
+  const Font& f = fonts::compact::kBold;
+  const Glyph* g = drawnGlyph(f, code);
+  const int x = cellX + 57 - g->w, y = cellY + 47 - g->h;
+  for (int i = 0; i < g->w * g->h; ++i)
+    if (f.bits[g->offset + static_cast<uint32_t>(i / 8)] >> (7 - i % 8) & 1)
+      s.fill({x + i % g->w * 2, y + i / g->w * 2, 2, 2}, kBlack);
+}
+
 void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
   const Pen p{s, static_cast<float>(cellX), static_cast<float>(cellY)};
   if (gIconStyle == IconStyle::Picks && hasStipple(id)) {
