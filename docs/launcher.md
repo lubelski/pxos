@@ -162,14 +162,14 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   partition's use, the newest snapshot, Import… and Restore…, and
   Restart…, which restarts the device after an alert. See
   [sd-card.md](sd-card.md) and [storage.md](storage.md).
-- **Preferences > Light.** The frontlight: Light, a checkbox; Brightness,
+- **Preferences > Light.** The frontlight: Light, No or Yes; Brightness,
   1 to 5; Warmth, Coolest to Warmest. A choice takes effect at once, and a
   brightness or warmth turns the light on. Under Device on the index; its
   number in the sleep record is 5. See
   [light.md](light.md).
 - **Preferences > Keyboard.** Two rows for the keyboard
   ([memos.md](memos.md)): Layout, QWERTY (the default) or Alphabetical, and
-  Show lowercase letters, a checkbox (off by default: the keys show
+  Show lowercase letters, Yes or No (No by default: the keys show
   capitals). Under
   Personal on the index. Each panel keeps its own number in the sleep
   record (Storage 3, Keyboard 4, Wi-Fi 6), whatever order the index lists them in.

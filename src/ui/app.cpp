@@ -175,7 +175,10 @@ constexpr const char* kLightRowLabels[2] = {"Brightness:", "Warmth:"};
 constexpr const char* kBorderHeading = "Black border";
 constexpr const char* kBorderRowLabels[kEdgeCount] = {"Top:", "Bottom:", "Left:", "Right:"};
 const char* borderValue(const Border& b, int e) { return kBorderWidthNames[std::max(0, borderChoice(b.px[e]))]; }
-constexpr const char* kLowercaseLabel = "Show lowercase letters";
+constexpr const char* kLowercaseLabel = "Show lowercase letters:";
+constexpr const char* kWifiLabel = "Wi-Fi";
+// How far left of a toggle its first word's target reaches.
+constexpr int kToggleSlack = 16;
 // A panel's buttons in its lower left, as a memo's Done and Details are:
 // Done, 130 px at Classic's line, and the Buttons and Text panels' Default
 // beside it, 150 px (LineLayout::buttonW()).
@@ -309,6 +312,7 @@ constexpr chrome::Menu kDatebookMenusNoEvent[] = {{"Record", kDatebookRecord, 1}
 constexpr chrome::Menu kEventNoteMenus[] = {{"Record", kEventNoteRecord, 2}, {"Options", kMemosOptions, 2}};
 
 // Popup choices.
+constexpr const char* kYesNo[] = {"Yes", "No"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
 // The Buttons panel's choices: the same twelve actions on every row, with
@@ -855,7 +859,7 @@ chrome::TitleRow App::titleRow() const {
 // kFormRowGap: 115 px at Classic's line (33, 4, 56, 22), 84 at Compact's
 // (22, 3, 44, 15). A row that only shows a value is one line, its label from
 // the margin and its value at formValueColumn(); so is a two-state
-// setting's, a checkbox and its label. The next row is kFormLineH under
+// setting's, its label and its toggle. The next row is kFormLineH under
 // either: 60 px at Classic's line, 44 (the touch floor) at Compact's. The
 // first row is `px(16)` under the title row. The owner chose stacked forms
 // on 2026-12-08 ("let's try stacked forms for prefs. the columns just keeps
@@ -892,33 +896,41 @@ void App::formValueRow(Surface& s, int top, const char* label, const char* value
   const int right = formBox(top).right();
   s.text(fonts::kStandard, x, top, fitted(fonts::kStandard, value, std::max(0, right - x)).c_str(), kBlack);
 }
-// A checkbox row's band, all of it tapped: the panel's width, a one-line
-// row tall, its line in the middle.
-Rect App::formCheckRect(int top) const {
-  const int h = formValueH();
-  return {0, top + fonts::kBold.lineHeight / 2 - h / 2, formBox(top).right(), h};
-}
-// The box: 28 px at Classic's line, never so small that the border's cut
-// corners make it a circle, its middle the label's capitals'.
-Rect App::formCheckBox(int top) const {
-  const int d = std::max(layout().px(28), 24);
-  const Glyph* cap = findGlyph(fonts::kBold, 'H');
-  const int middle = cap ? fonts::kBold.ascent + cap->top + cap->h / 2 : fonts::kBold.lineHeight / 2;
-  return {formControlX(), top + middle - d / 2, d, d};
-}
-void App::formCheckRow(Surface& s, int top, const char* label, bool on) const {
-  Rect box = formCheckBox(top);
-  const int step = box.w + layout().px(14);  // to the label, or the sampler's next box
-  if (chrome::checkboxSampler()) {
-    // The sampler: every candidate's box, in order, then the label.
-    for (int m = 0; m < chrome::kCheckMarkCount; ++m, box.x += step)
-      chrome::checkBox(s, box, on, static_cast<chrome::CheckMark>(m));
-  } else {
-    chrome::checkBox(s, box, on, chrome::checkMark());
-    box.x += step;
+// The rows with a toggle.
+App::ToggleRow App::toggleRow(Toggle t) const {
+  ToggleRow r{};
+  switch (t) {
+    case Toggle::DeveloperMode: r.top = generalTop(5), r.label = kDeveloperModeLabel; break;
+    case Toggle::Light: r.top = lightTop(0), r.label = kLightLabel; break;
+    case Toggle::Wifi: r.top = formBlockTop(), r.label = kWifiLabel; break;
   }
-  s.text(fonts::kBold, box.x, top, fitted(fonts::kBold, label, std::max(0, formBox(top).right() - box.x)).c_str(),
-         kBlack);
+  const Font& f = fonts::kBold;
+  const Size c = chrome::toggleSize(layout());
+  // The control's middle is the label's capitals'.
+  const Glyph* cap = findGlyph(f, 'H');
+  const int middle = r.top + (cap ? f.ascent + cap->top + cap->h / 2 : f.lineHeight / 2);
+  r.control = {formBox(r.top).right() - c.w, middle - c.h / 2, c.w, c.h};
+  r.band = {0, r.top + f.lineHeight / 2 - formValueH() / 2, formW(), formValueH()};
+  return r;
+}
+Rect App::ToggleRow::word(int i) const {
+  const int middle = control.x + control.w / 2;
+  const int from = i == 0 ? control.x - kToggleSlack : middle, to = i == 0 ? middle : band.right();
+  return {from, band.y, to - from, band.h};
+}
+int App::ToggleRow::wordAt(int x) const { return x < word(0).x ? -1 : x < word(1).x ? 0 : 1; }
+bool App::toggleOn(Toggle t) const {
+  switch (t) {
+    case Toggle::DeveloperMode: return settings_.developerMode;
+    case Toggle::Light: return settings_.lightOn;
+    case Toggle::Wifi: return wifiOn();
+  }
+  return false;
+}
+void App::drawToggle(Surface& s, Toggle t) const {
+  const ToggleRow r = toggleRow(t);
+  s.text(fonts::kBold, formControlX(), r.top, r.label, kBlack);
+  chrome::toggle(s, r.control, toggleOn(t) ? 1 : 0);
 }
 // A row's label, on its own line above the row's box.
 void App::formRowLabel(Surface& s, int top, const char* label) const {
@@ -931,19 +943,18 @@ Rect App::prefsControlAt(int i) const {
   switch (prefsPanel_) {
     case PrefsPanel::General: {
       if (i >= 0 && i < 4) r = formBox(generalTop(i));
-      if (i == 4) r = formCheckRect(generalTop(5));
+      if (i == 4) r = toggleRow(Toggle::DeveloperMode).band;
       break;
     }
     case PrefsPanel::Text:
       if (i >= 0 && i < kTextOptionCount) r = formBox(formTop(i));
       break;
     case PrefsPanel::Light:
-      if (i == 0) r = formCheckRect(lightTop(0));
+      if (i == 0) r = toggleRow(Toggle::Light).band;
       if (i == 1 || i == 2) r = formBox(lightTop(i));
       break;
     case PrefsPanel::Keyboard:
-      if (i == 0) r = formBox(formTop(0));
-      if (i == 1) r = formCheckRect(lowercaseTop());
+      if (i >= 0 && i < 2) r = formBox(formTop(i));
       break;
     case PrefsPanel::Display:
       if (i >= 0 && i < kEdgeCount) r = formBox(formTop(i) + formHeadingH());
@@ -953,7 +964,7 @@ Rect App::prefsControlAt(int i) const {
       if (i >= 2 && i < 5) r = storeButton(i - 2);
       break;
     case PrefsPanel::Wifi:
-      if (i == 0) r = formCheckRect(formBlockTop());
+      if (i == 0) r = toggleRow(Toggle::Wifi).band;
       if (i >= 1 && i < 4) r = wifiButton(i - 1);
       if (i >= 4 && wifiOn() && i - 4 < static_cast<int>(wifi_->state().networks.size())) r = wifiRow(i - 4);
       break;
@@ -962,6 +973,26 @@ Rect App::prefsControlAt(int i) const {
   }
   if (r.w == 0) return r;
   return {r.x + prefsDx(), r.y - prefsShift(), r.w, r.h};
+}
+
+// The open panel's toggle when its control `i` is one.
+bool App::prefsToggle(int i, ToggleRow& row) const {
+  if (screen_ != Screen::Prefs || prefsIndex_) return false;
+  if (prefsPanel_ == PrefsPanel::General && i == 4) return row = toggleRow(Toggle::DeveloperMode), true;
+  if (prefsPanel_ == PrefsPanel::Light && i == 0) return row = toggleRow(Toggle::Light), true;
+  if (prefsPanel_ == PrefsPanel::Wifi && i == 0) return row = toggleRow(Toggle::Wifi), true;
+  return false;
+}
+Rect App::prefsToggleWordAt(int i, int w) const {
+  ToggleRow row;
+  if (!prefsToggle(i, row)) return {};
+  const Rect r = row.word(w);
+  return {r.x, r.y - prefsShift(), r.w, r.h};
+}
+Rect App::prefsToggleAt(int i) const {
+  ToggleRow row;
+  if (!prefsToggle(i, row)) return {};
+  return {row.control.x, row.control.y - prefsShift(), row.control.w, row.control.h};
 }
 
 int App::formHeadingH() const { return fonts::kBold.lineHeight + layout().px(4) + 2 + layout().px(14); }
@@ -973,15 +1004,13 @@ Rect App::formBox(int top) const {
 }
 
 // General's rows: Set Time, Set Date, Auto-sleep, Orientation (stacked),
-// Battery (a value's line), Dev Mode (a checkbox's line).
+// Battery (a value's line), Dev Mode (a toggle's line).
 int App::generalTop(int row) const {
   if (row < 4) return formTop(row);
   return formBlockTop(4, row - 4);
 }
-// The Light panel's: Light (a checkbox's line), Brightness, Warmth.
+// The Light panel's: Light (a toggle's line), Brightness, Warmth.
 int App::lightTop(int row) const { return row == 0 ? formBlockTop() : formBoxTop(formBlockTop(row - 1, 1)); }
-// The Keyboard panel's Show lowercase letters, under Layout.
-int App::lowercaseTop() const { return formBlockTop(1); }
 
 // Storage: values' lines. The card's seven (Write and Read kept for, so
 // Test card does not move when a test ends), Test card and Eject on the
@@ -1644,9 +1673,9 @@ int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - layout
 int App::prefsPanelBottom() const {
   switch (prefsPanel_) {
     case PrefsPanel::General:
-      return formCheckRect(generalTop(5)).bottom();
+      return toggleRow(Toggle::DeveloperMode).band.bottom();
     case PrefsPanel::Keyboard:
-      return formCheckRect(lowercaseTop()).bottom();
+      return formBox(formTop(1)).bottom() + layout().px(8);
     case PrefsPanel::Light:
       return formBox(lightTop(2)).bottom() + layout().px(8);
     case PrefsPanel::Display:
@@ -2356,6 +2385,9 @@ int App::popupItems(const char* const** items) const {
       *items = textOptionChoiceNames(o);
       return textOptionChoiceCount(o);
     }
+    case PopupKind::Lowercase:
+      *items = kYesNo;
+      return 2;
     case PopupKind::KeyboardLayout:
       *items = kKeyboardLayoutNames;
       return kKeyboardLayoutCount;
@@ -2413,6 +2445,8 @@ int App::popupSelected() const {
       return static_cast<int>(settings_.buttons[popupControl_]);
     case PopupKind::TextOption:
       return textOptionValue(settings_, static_cast<TextOption>(popupControl_));
+    case PopupKind::Lowercase:
+      return settings_.showLowercase ? 0 : 1;
     case PopupKind::KeyboardLayout:
       return static_cast<int>(settings_.keyboardLayout);
     case PopupKind::Orientation:
@@ -2522,7 +2556,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                 popupItemH_, popupItemFonts(), l, icons);
   overlay_ = Overlay::Popup;
   static const char* const kKinds[] = {"auto_sleep",      "button",
-                                       "text",          "keyboard_layout",
+                                       "text",          "lowercase",       "keyboard_layout",
                                        "orientation",   "light_brightness", "light_warmth",
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
@@ -2618,6 +2652,12 @@ Refresh App::popupChosen(int index) {
       if (p != static_cast<int>(prefsPanel_)) openPrefsPanel(p, "picker");
       break;
     }
+    case PopupKind::Lowercase:
+      if (settings_.showLowercase != (index == 0)) {
+        settings_.showLowercase = index == 0;
+        settingsChanged_ = true;
+      }
+      break;
     case PopupKind::KeyboardLayout: {
       const auto l = static_cast<KeyboardLayout>(index);
       if (settings_.keyboardLayout != l) {
@@ -3040,13 +3080,13 @@ Refresh App::tapPrefs(int x, int y) {
       return openPopup(PopupKind::AutoSleep, 0, formAnchor(formValueX(), generalTop(2)));
     if (formBox(generalTop(3)).contains(x, y))
       return openPopup(PopupKind::Orientation, 0, formAnchor(formValueX(), generalTop(3)));
-    if (formCheckRect(generalTop(5)).contains(x, y)) return tapCheckbox(Checkbox::DeveloperMode);
+    if (toggleRow(Toggle::DeveloperMode).band.contains(x, y)) return tapToggle(Toggle::DeveloperMode, x);
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Storage) return tapStorage(x, y);
   if (prefsPanel_ == PrefsPanel::Wifi) return tapWifi(x, y);
   if (prefsPanel_ == PrefsPanel::Light) {
-    if (formCheckRect(lightTop(0)).contains(x, y)) return tapCheckbox(Checkbox::Light);
+    if (toggleRow(Toggle::Light).band.contains(x, y)) return tapToggle(Toggle::Light, x);
     const PopupKind kinds[2] = {PopupKind::LightBrightness, PopupKind::LightWarmth};
     for (int row = 1; row < 3; ++row)
       if (formBox(lightTop(row)).contains(x, y))
@@ -3063,7 +3103,8 @@ Refresh App::tapPrefs(int x, int y) {
   if (prefsPanel_ == PrefsPanel::Keyboard) {
     if (formBox(formTop(0)).contains(x, y))
       return openPopup(PopupKind::KeyboardLayout, 0, formAnchor(formValueX(), formTop(0)));
-    if (formCheckRect(lowercaseTop()).contains(x, y)) return tapCheckbox(Checkbox::Lowercase);
+    if (formBox(formTop(1)).contains(x, y))
+      return openPopup(PopupKind::Lowercase, 0, formAnchor(formValueX(), formTop(1)));
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Text) {
@@ -3078,35 +3119,27 @@ Refresh App::tapPrefs(int x, int y) {
   return tapButtonsPanel(x, y);
 }
 
-// A checkbox's row, tapped anywhere: the other state, at once, with no
-// popup.
-Refresh App::tapCheckbox(Checkbox c) {
-  static constexpr const char* kNames[] = {"developer_mode", "lowercase", "light", "wifi"};
-  bool on = false;
-  switch (c) {
-    case Checkbox::DeveloperMode: on = !settings_.developerMode; break;
-    case Checkbox::Lowercase: on = !settings_.showLowercase; break;
-    case Checkbox::Light: on = !settings_.lightOn; break;
-    case Checkbox::Wifi: on = !wifiOn(); break;
-  }
-  log("ui: checkbox name=%s on=%d", kNames[static_cast<int>(c)], on ? 1 : 0);
-  switch (c) {
-    case Checkbox::DeveloperMode:
+// A toggle's row tapped at `x`: a word selects its state, and the one
+// already selected does nothing; the label flips it.
+Refresh App::tapToggle(Toggle t, int x) {
+  static constexpr const char* kNames[] = {"developer_mode", "light", "wifi"};
+  const bool was = toggleOn(t);
+  const int word = toggleRow(t).wordAt(x);
+  const bool on = word < 0 ? !was : word == 1;
+  if (on == was || (t == Toggle::Wifi && !wifi_)) return Refresh::None;
+  log("ui: toggle name=%s on=%d", kNames[static_cast<int>(t)], on ? 1 : 0);
+  switch (t) {
+    case Toggle::DeveloperMode:
       settings_.developerMode = on;
       settingsChanged_ = true;
       log("ui: developer_mode %s why=preferences", on ? "on" : "off");
       break;
-    case Checkbox::Lowercase:
-      settings_.showLowercase = on;
-      settingsChanged_ = true;
-      break;
-    case Checkbox::Light:
+    case Toggle::Light:
       settings_.lightOn = on;
       settingsChanged_ = true;
       logLight("preferences");
       break;
-    case Checkbox::Wifi:
-      if (!wifi_) break;
+    case Toggle::Wifi:
       wifi_->setEnabled(on);
       // On: the networks in range at once.
       if (on) wifi_->scan();
@@ -3681,7 +3714,7 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     chrome::formPickerRow(s, generalTop(3), formBox(generalTop(3)), orientationName(orientation()), l);
     formatBattery(batteryPercent_, batteryCharging_, buf, sizeof(buf));
     formValueRow(s, generalTop(4), "Battery:", buf);
-    formCheckRow(s, generalTop(5), kDeveloperModeLabel, settings_.developerMode);
+    drawToggle(s, Toggle::DeveloperMode);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Text) {
@@ -3698,7 +3731,8 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     formRowLabel(s, formTop(0), "Layout:");
     chrome::formPickerRow(s, formTop(0), formBox(formTop(0)),
                             keyboardLayoutName(settings_.keyboardLayout), l);
-    formCheckRow(s, lowercaseTop(), kLowercaseLabel, settings_.showLowercase);
+    formRowLabel(s, formTop(1), kLowercaseLabel);
+    chrome::formPickerRow(s, formTop(1), formBox(formTop(1)), kYesNo[settings_.showLowercase ? 0 : 1], l);
     return;
   }
   if (prefsPanel_ == PrefsPanel::Storage) {
@@ -3710,7 +3744,7 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     return;
   }
   if (prefsPanel_ == PrefsPanel::Light) {
-    formCheckRow(s, lightTop(0), kLightLabel, settings_.lightOn);
+    drawToggle(s, Toggle::Light);
     const char* values[2] = {kLightBrightnessNames[settings_.lightBrightness], kLightWarmthNames[settings_.lightWarmth]};
     for (int row = 1; row < 3; ++row) {
       formRowLabel(s, lightTop(row), kLightRowLabels[row - 1]);

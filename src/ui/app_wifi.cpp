@@ -20,7 +20,7 @@ namespace ui {
 namespace {
 
 // On the form's rows (App::formBlockTop()), as the other panels: Wi-Fi's
-// checkbox and the network (a line each), then two status lines
+// toggle and the network (a line each), then two status lines
 // 32 px apart (Classic's), the buttons 16 px under them, a rule 14 px
 // under the buttons and the list 12 px under the rule.
 constexpr int kWifiStatusLineH = 32;
@@ -56,7 +56,7 @@ void drawLock(Surface& s, int x, int y) {
 
 // --- The panel ---------------------------------------------------------------------------
 
-// The status lines' first: under the checkbox's and the network's lines.
+// The status lines' first: under the toggle's and the network's lines.
 int App::wifiStatusTop() const { return formBlockTop(0, 2); }
 
 Rect App::wifiButton(int i) const {
@@ -113,7 +113,7 @@ std::string App::wifiStatus(int line) const {
 
 void App::drawWifi(Surface& s) const {
   const LineLayout lay = layout();
-  formCheckRow(s, formBlockTop(), "Wi-Fi", wifiOn());
+  drawToggle(s, Toggle::Wifi);
   const std::string net = wifi_ && !wifi_->network().empty() ? wifi_->network() : "None";
   formValueRow(s, formBlockTop(0, 1), "Network:", net.c_str());
   // Two lines, kept whatever the status says, so nothing below moves.
@@ -142,7 +142,7 @@ void App::drawWifi(Surface& s) const {
 
 Refresh App::tapWifi(int x, int y) {
   if (!wifi_) return Refresh::None;
-  if (formCheckRect(formBlockTop()).contains(x, y)) return tapCheckbox(Checkbox::Wifi);
+  if (toggleRow(Toggle::Wifi).band.contains(x, y)) return tapToggle(Toggle::Wifi, x);
   if (wifiButton(0).contains(x, y)) {
     log("ui: wifi tap scan");
     if (!wifi_->enabled()) wifi_->setEnabled(true);

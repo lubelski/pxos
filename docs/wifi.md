@@ -11,9 +11,9 @@ range (`sim/wifi_model.cpp`). What to try on the device is at the end.
 
 Under Device on Preferences' index, after Storage. From the top:
 
-- **Wi-Fi**, a checkbox, Off or On. On scans at once. Off hides
+- **Wi-Fi**, a toggle, No or Yes. Yes scans at once. No hides
   the list and stops nothing in flight; the Sync app does not turn the
-  radio on while it is Off ([sync-app.md](sync-app.md)). Kept in NVS
+  radio on while it is No ([sync-app.md](sync-app.md)). Kept in NVS
   (`wifi-on`); before there was a switch, a network set by serial meant
   On, so a build that finds no `wifi-on` key reads On if a network is set.
 - **Network:** the network remembered, or None. Bold in the list too.

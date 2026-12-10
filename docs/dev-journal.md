@@ -4675,3 +4675,22 @@ never under 24 px. Three marks are in the build for the owner to choose
 from on the device (layout.md, "Checkboxes").
 
 Not on the device yet: all of it.
+
+## 2026-12-09: Preferences: a No | Yes toggle in place of the checkbox
+
+The owner looked at the three marks on the device and asked for something
+else: "our own option of the iOS toggle", right-aligned, "a elongated
+[ no | yes ] kind of shape" with a clear inversion on the selected one and
+padding between the control and the selection. The checkbox, its marks and
+their build flags are gone.
+
+**Decision: a 5 px white ring round the block,** in every font. 4 px was
+drawn first and read well enlarged; 5 is so it still reads as space on the
+panel, where black spreads a little. The frame is 48 px tall in a 60 px row
+(36 in 44 at Compact's line), so General stays one page upright.
+
+**Decision: Show lowercase letters is a picker again,** of Yes and No. Its
+label does not fit beside the toggle at Classic's line; the owner chose "a
+classic dropdown" over wrapping it.
+
+Not on the device yet: all of it.

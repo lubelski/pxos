@@ -24,9 +24,9 @@
 0:WAIT:^ui: prefs panel=general from=index
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
 0:SHOT:prefs-general-developer-mode.png
-# Dev Mode's checkbox, the panel's last row.
-700:TAP:230,608
-0:WAIT:^ui: checkbox name=developer_mode on=1$
+# Dev Mode's toggle, the panel's last row: Yes.
+700:TAP:400,608
+0:WAIT:^ui: toggle name=developer_mode on=1$
 0:WAIT:^ui: developer_mode on why=preferences$
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
 0:WAIT:^ui: settings saved bytes=50 ok=1
