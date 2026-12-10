@@ -26,7 +26,8 @@ class Files {
   // not mount).
   virtual bool available() { return true; }
   virtual bool exists(const std::string& name) = 0;
-  // The names of all of them, in no order. False when they cannot be told.
+  // The names of all of them, in no order. False when they cannot all be
+  // told: `names` then has those that can.
   virtual bool list(std::vector<std::string>& names) = 0;
   // The whole file. False when it is missing or cannot be read.
   virtual bool read(const std::string& name, std::vector<uint8_t>& out) = 0;

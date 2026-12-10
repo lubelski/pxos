@@ -71,8 +71,16 @@ std::vector<uint8_t> bytes(const std::string& s) { return std::vector<uint8_t>(s
 constexpr uint32_t kStoreId = 0x5eed0001;
 
 // What a device keeps: its flash, and the card in it.
+struct Flash : MemoryFiles {
+  bool listCut = false;  // the list ends before its last two names
+  bool list(std::vector<std::string>& names) override {
+    if (!MemoryFiles::list(names) || !listCut) return !listCut;
+    names.resize(names.size() - 2);
+    return false;
+  }
+};
 struct Device {
-  MemoryFiles files;
+  Flash files;
   FakeCard card;
 };
 
@@ -294,6 +302,22 @@ void test_two_apps() {
   for (int i = 0; i < 300; ++i) c.put("walks", "Fido " + std::to_string(i), 0, id);
   CHECK(c.app("walks").compactDue() && c.compaction.now("sleep") == 1 && !c.app("walks").compactDue());
   CHECK(Boot(d).names("walks") == "Fido 299");
+}
+
+// The list of what is in flash cut short: what it told is there, and the
+// rest is when its app is opened.
+void test_list_cut() {
+  Device d;
+  {
+    Boot b(d);
+    b.put("people", "Ada");
+    b.put("walks", "Rex");
+  }
+  d.files.listCut = true;
+  Boot b(d);
+  CHECK(logged("ui: card records list=failed"));
+  CHECK(b.names("people") == "Ada" && b.names("walks") == "none");
+  CHECK(b.app("walks").count() == 1 && b.names("walks") == "Rex");
 }
 
 // A category's number is in flash and its name on the card, app or no app.
@@ -715,6 +739,7 @@ int main() {
   test_names();
   test_first_record();
   test_two_apps();
+  test_list_cut();
   test_categories();
   test_restore();
   test_import();
