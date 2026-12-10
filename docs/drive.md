@@ -151,11 +151,11 @@ The drive mode probe proposed these, in order of importance; as built:
 |---|---|---|
 | env | `x4pro` | `x4pro-drive` |
 | sources | everything but `src/drive_image/` and `src/drive/usb_drive.cpp` | `src/drive_image/`, `src/drive/`, `storage/sdmmc_card.cpp`, `storage/card.cpp`, and the UI's `gfx`, `fonts`, `settings` and font data |
-| image | 1,786,592 bytes (85.2% of 2 MB) | 605,536 bytes (28.9%) |
+| image | 1,786,592 bytes (56.8% of 3 MB) | 605,536 bytes (57.7% of 1 MB) |
 | internal RAM, `.bss` | 53,008 bytes | 50,928 bytes |
 | internal RAM, `.data` | 24,643 bytes | 16,981 bytes |
 
-Main before Drive (3f8bc68): 1,774,528 bytes (84.6%), `.bss` 52,888,
+Main before Drive (3f8bc68): 1,774,528 bytes, `.bss` 52,888,
 `.data` 24,531. PxOS's image grew 12,064 bytes (the Drive app, its
 screens and checks), `.bss` 120 bytes and `.data` 112 (the Drive app's
 state and the result kept for its screen), and nothing of TinyUSB is
@@ -181,7 +181,7 @@ both are flashed.
   `dist/firmware.bin` (PxOS) and `dist/drive/firmware.bin` (Drive), with
   the size and id checks, in `MANIFEST.txt` and `SHA256SUMS`.
 - `./scripts/flash.sh --backup-dir DIR` keeps its partition table check
-  and data backup, then writes PxOS at `0x10000`, Drive at `0x210000` and
+  and data backup, then writes PxOS at `0x10000`, Drive at `0x310000` and
   `otadata-ota0.bin` at `0xe000` in one esptool call, so the device starts
   PxOS whatever a share or a probe left in otadata. Its boot summary has a
   `drive:` line: the Drive image's build, and whether it matches PxOS's.

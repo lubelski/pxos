@@ -87,8 +87,8 @@ class LfsVolume : public sprobe::Volume {
     const esp_partition_t* app0 =
         esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
     // The table first: on the organizer's layout (partitions.csv since the
-    // repartition) app0 is 2 MB and the scratch range lies in app1 and the
-    // data partition, so the probe refuses it there whatever slot it runs from.
+    // repartition) app0 is smaller and the scratch range lies in it, app1 and
+    // the data partition, so the probe refuses it there whatever slot it runs from.
     if (!app0 || app0->address != kApp0Offset || app0->size != kApp0Size) {
       s.reason = "app0_not_as_expected";
     } else if (!running || running->address != kApp1Offset) {

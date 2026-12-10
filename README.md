@@ -332,10 +332,21 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   folder. `python3 scripts/test_device.py` tests it offline.
 - `./scripts/flash.sh --backup-dir DIR` updates a device already on the
   organizer's layout: build, check the device's partition table, back up
-  the data partition to DIR (refused inside the repository), write
-  `dist/firmware.bin` at 0x10000, and summarize the boot's lines.
+  the data partition to DIR (refused inside the repository), write both
+  images and otadata, and summarize the boot's lines.
   `--dry-run` prints the commands without a device. Only with the device
   claimed: it resets the chip several times (each esptool step does).
+  `--repartition` moves a device with the 2 MB app slots of before
+  2026-12-09 to this layout, once, records kept
+  ([docs/x4-pro-bringup.md](docs/x4-pro-bringup.md#from-2-mb-app-slots-to-3-mb-and-1-mb)).
+- The flash layout is `partitions.csv`; `flash.sh`, `package.sh` (`want`,
+  `APP_MAX`, `DRIVE_MAX`, the manifest), `sim/littlefs.cpp`, the probe
+  build scripts' manifests and docs repeat its numbers. `flash.sh` and
+  `package.sh` stop when they disagree with it. What `flash.sh` may write
+  is checked by `scripts/flash_layout.py`. `scripts/test_flash.py` tests
+  both with `dist/`'s images over a 16 MB file in esptool's place, cut off
+  at every point (about 15 s; every build runs it), so change `flash.sh`
+  with it, not with a device.
 - `python3 tools/fonts/sample_text.py out.png thin classic` sets sample
   lines in each font from the grids, no build (`--scale 4`, `--sheet`,
   `--grid`, `--text`, `--check` for corner-only contacts and advances);
@@ -663,9 +674,9 @@ edges, Off, 4, 8 or 12 px each, the interface laid out inside it ([docs/display.
 run in the simulator and the host tests and build as firmware; they have
 not run on the device.
 
-The firmware now has its own partition layout (`partitions.csv`): two
-2 MB app slots and an 11.83 MiB data partition for the organizer's
-records, which it never formats unless every byte of it is erased. Moving
+The firmware now has its own partition layout (`partitions.csv`): app
+slots of 3 MB for PxOS and 1 MB for the Drive image, and an 11.83 MiB data
+partition for the organizer's records, which it never formats unless every byte of it is erased. Moving
 a device to it replaces the stock firmware; the procedure, with the backup
 and the rollback, is "Moving to the organizer's layout" in
 [docs/x4-pro-bringup.md](docs/x4-pro-bringup.md). It has not been done on

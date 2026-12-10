@@ -33,7 +33,7 @@ cp "$BUILD/x4pro-refresh-probe/firmware.bin" "$BUILD/x4pro-refresh-probe/firmwar
   echo
   echo "For the organizer's layout (partitions.csv). To flash, into app1, beside the"
   echo "organizer in app0, with dist/ from ./scripts/build.sh:"
-  echo "0x210000  firmware.bin                      (app1 / ota_1)"
+  echo "0x310000  firmware.bin                      (app1 / ota_1)"
   echo "0xf000    ../otadata-ota1-sector1.bin       (second otadata sector: boots app1)"
   echo
   echo "To go back to the organizer, still in app0: 0xe000 ../otadata-ota0.bin (both sectors)."
