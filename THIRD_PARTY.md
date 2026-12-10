@@ -6,8 +6,9 @@
 | Arduino-ESP32 core 3.3.11 | downloaded into `.pio-core/` | LGPL-2.1-or-later (package metadata) |
 | ESP-IDF 5.5.5 prebuilt libs | downloaded into `.pio-core/` | The package metadata says LGPL-2.1-or-later. Upstream ESP-IDF is Apache-2.0. Not checked file by file. |
 | mbedTLS 3.6.6, the files sync's pairing and sealed sessions compile | `third_party/mbedtls/` (vendored, unmodified; `VENDORED.md` lists them, `pxos_mbedtls_config.h` is this project's) | Apache-2.0 (mbedTLS is dual-licensed Apache-2.0 or GPL-2.0-or-later; used here under Apache-2.0). See its `LICENSE`. Built into the host tests, the simulator and the desktop library; the firmware uses ESP-IDF's own build of the same version. |
+| Lua 5.4.9, its core and four libraries | `third_party/lua/` (vendored, patched; `VENDORED.md` lists the patches and what is left out) | MIT. See its `LICENSE`. Built into the firmware, the host tests and the simulator. |
 
-The firmware binary links FreeInk, Arduino-ESP32, and ESP-IDF code. Anyone
+The firmware binary links FreeInk, Arduino-ESP32, ESP-IDF, and Lua code. Anyone
 distributing a binary needs to ship their notices with it.
 
 The desktop programs in `desktop/` (Rust) use crates from outside this
