@@ -624,6 +624,28 @@ void test_record_random_files() {
   CHECK(apps > 60);
 }
 
+// How near Tasks' list a file of fields comes with nothing added: Tasks'
+// own twelve tasks (test_ui_tasks.h), to set beside Tasks' render.
+void test_record_like_tasks() {
+  const RecordSchema s = schemaOf(
+      "app: To Do\nkey: todo\none: task\ncategories: Personal, Work\nfield: task text\nfield: priority choice 1, 2, 3, 4, 5\n"
+      "field: due date\nfield: done yes-no\nfield: note note\ntitle: task\nlist: done, priority, title, due\n"
+      "sort: due, priority\n");
+  TestStore st;
+  store::Collection c("todo", &st.files, testEnv());
+  const std::vector<RecordAppDef> defs = {{s, &c}};
+  MemoRig r(onMonday(), &st, nullptr, &defs);
+  for (const Task& t : designTasks()) {
+    const std::string priority = std::to_string(t.priority), due = t.due == kNoDate ? "" : isoDay(t.due);
+    addRecord(s, c, {{"task", t.description.c_str()}, {"priority", priority.c_str()}, {"due", due.c_str()},
+                     {"done", t.done ? "yes" : "no"}, {"note", t.note.c_str()}});
+  }
+  bool found = false;
+  r.app.devOpenApp("To Do", r.t, found);
+  CHECK(found);
+  renderBoth(r.app, r.t, "records-like-tasks");
+}
+
 void test_records() {
   test_record_schema();
   test_record_data_kept();
@@ -633,4 +655,5 @@ void test_records() {
   test_record_categories();
   test_record_card();
   test_record_random_files();
+  test_record_like_tasks();
 }
