@@ -19,6 +19,7 @@ person has seen what they will do and said yes.
 | Files in flash | `src/store/files.h`, `src/main.cpp` (`LittleFsStoreFiles`) | The folder `/store` in the data partition's littlefs. `MemoryFiles` stands in for it in the tests. |
 | The card copy | `src/store/card_copy.h` | What to copy and when (the main loop), and the card I/O (the worker). |
 | The worker | `src/store/card_worker.h`, `card_worker_esp32.cpp`, `sim/card_worker.cpp` | A FreeRTOS task on the device; the main loop in the simulator. |
+| Card apps' records | `src/store/card_records.h` | A collection for each app on the card that has any, found by what is in flash ([Card apps' records](#card-apps-records)). |
 | Snapshots | `src/store/snapshot.h` | The folders' and files' names and text, and which snapshots are kept. |
 | Import | `src/store/import.h` | What a person's files become: the text normalised, each file sorted into changed, new or skipped. |
 | When, and the steps | `src/store/backups.h` | Snapshots, Import and Restore as work the card copy's worker runs; the store id. |
@@ -69,7 +70,8 @@ build that added Tasks: created at its first save, and nothing else in the
 partition changes; `/store/events.db` for Datebook's events, new in the
 build that added them, the same way; `/store/app-state.db` for what card
 apps keep ([card-apps.md](card-apps.md#what-it-keeps-and-where)), a record
-an app; `/store/categories.db` for the categories, new in the
+an app; `/store/card-<app>.db` for the records of a card app that keeps
+some ([below](#card-apps-records)); `/store/categories.db` for the categories, new in the
 build that added them, written at its first boot). `/store/outside.txt` holds the Mac's own
 calendars, read-only, which a sync replaces whole: not a collection, and in
 none of the card copy, snapshots, Import or Restore
@@ -177,6 +179,47 @@ size. The log line names each (`why=`, under "Log lines").
 **Deletions** are entries of their own (tombstones). The store keeps a
 deleted id until the record's card file is removed; the rewrite after that
 forgets it.
+
+## Card apps' records
+
+An app on the card that keeps records ([card-apps.md](card-apps.md)) has a
+collection of its own, named `card-` and the app's folder: Contacts, in
+`pxos/apps/contacts`, has `/store/card-contacts.db`, the copy
+`/pxos/card-contacts/` on the card and `card-contacts.txt` in each snapshot
+and each backup the Mac keeps. The name is what keeps them apart from
+PxOS's own: there is no folder name whose collection could be `memos`, or
+`app-state`.
+
+**They outlive the app.** At boot the store makes a collection for every
+`card-<app>.db` in flash (`CardRecords::find()`), before anything is copied
+or backed up, and never looks at the card to do it. So taking the card out,
+deleting the app's folder or breaking its app.txt loses no record, stops
+no copy, and leaves none out of a snapshot, an Import, a Restore or a sync.
+They go when a person deletes them, or restores a snapshot that says there
+were none.
+
+What is different from Memos':
+
+- **The collection is made in the middle of a session,** by the app's first
+  record, or by an Import or a Restore that brings some in
+  (`CardRecords::open()`). An app opened and left has none.
+- **A snapshot from before the app had records** does not name it, and
+  restoring it leaves the app's records and its categories as they are, as
+  a snapshot from before Tasks leaves the tasks.
+- **Restore** makes the collection of an app the snapshot names and the
+  store has nothing of. **Import** does for a folder `pxos/card-<app>` with
+  files in it.
+- **The store knows no more of a record than its fields and body.** It has
+  no title, since app.txt says what names one and app.txt may be gone. A
+  file a person makes by hand is a record: lines like a card file's
+  (`name: Ada Example`) at its start, ended by a blank line, are its
+  fields, and the rest its body.
+- **Its categories** are the app's own list in `categories.db`, read at
+  every boot as well.
+
+Firmware from before 2026-12-09 does not know these files. It leaves them
+in flash and on the card as they are, its snapshots and backups have none
+of them, and they are there again with firmware that does.
 
 ## Moving the old memos in
 
@@ -336,6 +379,7 @@ of its own on the card:
     tasks.txt      every task
     events.txt     every event
     app-state.txt  what each card app keeps
+    card-contacts.txt  every record of the card app in that folder
     settings.txt   Preferences
     categories.txt every app's categories
     snapshot.txt   written last

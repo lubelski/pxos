@@ -55,6 +55,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -171,7 +172,7 @@ class Categories {
   int add(const char* app, std::vector<std::string> seeds, const char* prefix,
           std::vector<std::pair<std::string, std::string>> memberSeeds);
   int apps() const { return static_cast<int>(apps_.size()); }
-  const char* appName(int app) const { return apps_[static_cast<size_t>(app)].name; }
+  const char* appName(int app) const { return apps_[static_cast<size_t>(app)].name.c_str(); }
   int find(std::string_view app) const;  // -1 when not registered
 
   struct LoadReport {
@@ -184,6 +185,12 @@ class Categories {
   // seeds nothing and refuses every edit.
   LoadReport load();
   bool usable() const { return usable_; }
+  // An app that comes after load(): a card app's (card_records.h), found at
+  // boot or opened. Its index, the same each time; its list is read from
+  // the store, and is empty when the store holds none.
+  int join(const std::string& app);
+  // Its first names, saved, when the store has never held a list for it.
+  void seed(int app, const std::vector<std::string>& names);
 
   const CategoryList& list(int app) const { return apps_[static_cast<size_t>(app)].list; }
   // The card form for app `app`'s collection.
@@ -224,13 +231,14 @@ class Categories {
   // no line for it at all (neither its names nor a member: one written
   // before it had categories) leaves it as it is. False, changing nothing,
   // when the text is not ours. `changed`: apps whose lists or members
-  // changed.
-  bool applyText(std::string_view text, int& changed);
+  // changed. `held`, when given, is the apps whose records come back with
+  // it: one with none of them there keeps the names its records have.
+  bool applyText(std::string_view text, int& changed, const std::vector<std::string>* held = nullptr);
 
  private:
   friend class CategoryForm;
   struct App {
-    const char* name;
+    std::string name;
     CategoryList list;
     CategoryForm form;
     uint32_t id = 0;  // its record in the store, 0 before the first save
@@ -241,12 +249,13 @@ class Categories {
     std::vector<std::pair<std::string, uint32_t>> members;
   };
   bool save(int app);
+  bool read(App& app);  // from the store: false when it holds none
   void log(const char* fmt, ...) const __attribute__((format(printf, 2, 3)));
 
   Collection own_;
   Collection* store_;
   LogFn log_;
-  std::vector<App> apps_;
+  std::deque<App> apps_;  // whose forms are pointed to: they stay where they are
   bool usable_ = true;
   uint32_t revision_ = 0;
 };
