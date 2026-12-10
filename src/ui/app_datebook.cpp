@@ -91,15 +91,6 @@ std::string fitText(const Font& f, std::string text, int width) {
   return text + "…";
 }
 
-// Up to 48 bytes for a log line, quotes shown as "'".
-std::string snippet(const std::string& text) {
-  std::string out = text.substr(0, 48);
-  for (char& c : out)
-    if (c == '"') c = '\'';
-    else if (c == '\n') c = '|';
-  return out;
-}
-
 const Font& smallFont() { return *fonts::family(FontFamily::Compact).standard; }
 
 // A note mark, as Tasks draws one.
@@ -1125,8 +1116,8 @@ bool App::commitEventEdit(const char* why) {
   if (!e.id || evEditChanged_) {
     const uint32_t id = events_.save(e, stored);
     evEdit_.id = id;
-    log("ui: event saved id=%08lx bytes=%u ok=%d why=%s title=\"%s\"", static_cast<unsigned long>(id),
-        static_cast<unsigned>(eventBody(e).size()), stored ? 1 : 0, why, snippet(e.title).c_str());
+    log("ui: event saved id=%08lx bytes=%u ok=%d why=%s", static_cast<unsigned long>(id),
+        static_cast<unsigned>(eventBody(e).size()), stored ? 1 : 0, why);
   }
   dbSel_ = evEdit_.id;
   evEditChanged_ = false;
@@ -1136,8 +1127,8 @@ bool App::commitEventEdit(const char* why) {
 Refresh App::saveEvent(const Event& e, const char* why) {
   bool stored = true;
   const uint32_t id = events_.save(e, stored);
-  log("ui: event saved id=%08lx bytes=%u ok=%d why=%s title=\"%s\"", static_cast<unsigned long>(id),
-      static_cast<unsigned>(eventBody(e).size()), stored ? 1 : 0, why, snippet(e.title).c_str());
+  log("ui: event saved id=%08lx bytes=%u ok=%d why=%s", static_cast<unsigned long>(id),
+      static_cast<unsigned>(eventBody(e).size()), stored ? 1 : 0, why);
   if (!stored && eventsStoreOk_) return openAlert("Event", "Not saved", "The event store is full or not available.");
   return Refresh::Fast;
 }
@@ -1192,7 +1183,7 @@ Refresh App::eventKey(const keyboard::Key& k) {
       if (c == ' ') {
         log("ui: kb key=space");
       } else {
-        log("ui: kb key=%c", c);
+        log("ui: kb key=*");
       }
       if (t.size() + noteBytes >= kEventMaxBytes) {
         log("ui: kb full bytes=%u", static_cast<unsigned>(t.size() + noteBytes));

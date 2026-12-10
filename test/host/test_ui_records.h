@@ -652,7 +652,7 @@ void test_records_categories() {
   r.picker();
   renderBoth(r.app, r.t, "records-contacts-categories");
   r.item(2);  // Work
-  CHECK(r.is("category=\"Work\"") && r.at("screen=card:contacts page=1/1"));
+  CHECK(r.is("category=2") && r.at("screen=card:contacts page=1/1"));
   // A new one is in the category showing.
   r.button(0);
   r.type("z");
@@ -681,7 +681,7 @@ void test_records_categories() {
   tapButton(r, 0);
   CHECK(!cats.list(cat).findName("jobs") && r.at("contacts", 12) == "first: z\n\n");
   tapButton(r, 0);
-  CHECK(r.at("screen=card:contacts page=1/") && r.is("overlay=none category=\"Unfiled\""));
+  CHECK(r.at("screen=card:contacts page=1/") && r.is("overlay=none category=0"));
   // Nobody else's names are touched, and the next boot has these.
   CHECK(cats.list(kCatMemos).findName("Work") && cats.list(kCatTasks).findName("Work"));
   RecordsRig again(card, &st);
@@ -993,9 +993,9 @@ void test_records_deep_sleep() {
   bool stored;
   r.picker();
   r.item(2);
-  CHECK(r.is("category=\"Work\""));
+  CHECK(r.is("category=2"));
   auto deep = through(r, st, "screen=card:contacts page=1/1");
-  CHECK(deep->is("category=\"Work\""));
+  CHECK(deep->is("category=2"));
   // A new record under it is of it.
   tapLowerLeft(*deep, 0);
   deep->type("q");

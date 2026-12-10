@@ -687,7 +687,7 @@ void test_import_names() {
   const Backups::Outcome& o = r.backups.outcome();
   CHECK(o.ok && o.changed == 1 && o.added == 3);
   CHECK(o.categoriesMade.size() == 1 && o.categoriesMade[0] == "Garden" && o.categoriesUnfiled == 1);
-  CHECK(logged("ui: categories unfiled app=memos name=\"Travel\" reason=full"));
+  CHECK(logged("ui: categories unfiled app=memos reason=full"));
   CHECK(r.categories.list(0).count() == kMaxCategories);
   const auto catOf = [&](uint32_t id) { return categoryOf(r.memos.at(r.memos.indexOf(id)).fields); };
   CHECK(catOf(a) == r.number("Work") && catOf(g.id) == r.number("Garden") && catOf(t.id) == kUnfiled &&

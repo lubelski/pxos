@@ -11,15 +11,15 @@
 200:TAP:80,676
 0:WAIT:^ui: shown screen=memo:10/10 .*n=4 
 200:TAP:381,618
-0:WAIT:^ui: kb key=m
+0:WAIT:^ui: kb key=\*
 700:TAP:357,494
-0:WAIT:^ui: kb key=i
+0:WAIT:^ui: kb key=\*
 700:TAP:428,556
-0:WAIT:^ui: kb key=l
+0:WAIT:^ui: kb key=\*
 700:TAP:381,556
-0:WAIT:^ui: kb key=k
+0:WAIT:^ui: kb key=\*
 # Home saves it on the way out.
 700:HOME
-0:WAIT:^ui: memo saved id=0000000a index=10 bytes=4 ok=1 text="milk"
+0:WAIT:^ui: memo saved id=0000000a index=10 bytes=4 ok=1
 0:WAIT:^ui: shown screen=launcher .*refresh=full
 0:QUIT

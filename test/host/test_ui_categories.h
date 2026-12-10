@@ -77,8 +77,8 @@ void test_categories_memos_picker() {
   // Work: none of them; the list says nothing (decided: as Palm's).
   const Point work = pickerItem("All", kPickerAll, 5, 0, 2);
   CHECK(r.tap(work.x, work.y) != Refresh::None);
-  CHECK(logged("ui: category show app=memos category=\"Work\""));
-  CHECK(r.at("screen=memos page=1/1 overlay=none category=\"Work\""));
+  CHECK(logged("ui: category show app=memos category=2"));
+  CHECK(r.at("screen=memos page=1/1 overlay=none category=2"));
   renderBoth(r.app, r.t, "categories-memos-empty");
   // New under Work: the memo takes it.
   r.tap(80, 676);
@@ -89,7 +89,7 @@ void test_categories_memos_picker() {
   CHECK(logged("ui: memo saved id=0000000a index=1 "));
   const uint32_t work10 = catNumber(r.app, kCatMemos, "Work");
   CHECK(memoCategory(st, 10) == work10);
-  CHECK(r.at("screen=memos page=1/1 overlay=none category=\"Work\""));
+  CHECK(r.at("screen=memos page=1/1 overlay=none category=2"));
   renderBoth(r.app, r.t, "categories-memos-filtered");
   // All again: ten memos, numbered from 1, the new one last.
   r.tap(pickerAt("Work").x, 28);
@@ -102,7 +102,7 @@ void test_categories_memos_picker() {
   r.tap(pickerAt("All").x, 28);
   const Point unfiled = pickerItem("All", kPickerAll, 5, 0, 3);
   r.tap(unfiled.x, unfiled.y);
-  CHECK(r.at("screen=memos page=1/1 overlay=none category=\"Unfiled\""));
+  CHECK(r.at("screen=memos page=1/1 overlay=none category=0"));
   // New under All is Unfiled, as on Palm.
   r.tap(pickerAt("Unfiled").x, 28);
   const Point all2 = pickerItem("Unfiled", kPickerAll, 5, 3, 0);
@@ -157,7 +157,8 @@ void test_categories_edit() {
   CHECK(logged("ui: kb full name_chars=15"));
   for (int i = 0; i < 9; ++i) r.press(kDel);
   CHECK(tapButton(r, 0) == Refresh::Fast);
-  CHECK(logged("ui: category new app=memos number=3 name=\"Travel\" stored=1"));
+  CHECK(logged("ui: category new app=memos number=3 stored=1"));
+  CHECK(!logged("ravel"));  // its number, and not its name
   // Back to Edit Categories, the keyboard closed again, Travel chosen.
   CHECK(over(r, "edit_categories") && !kbShown(r));
   const store::CategoryList& l = r.app.categories().list(kCatMemos);
@@ -198,7 +199,7 @@ void test_categories_edit() {
   }
   const uint32_t revBefore = st.memos.at(st.memos.indexOf(3)).rev;
   tapButton(r, 0);
-  CHECK(logged("ui: category renamed app=memos number=3 name=\"Trips\" stored=1"));
+  CHECK(logged("ui: category renamed app=memos number=3 stored=1"));
   CHECK(l.findName("Trips") && !l.findName("Travel"));
   CHECK(st.memos.at(st.memos.indexOf(3)).rev == revBefore && st.memos.at(st.memos.indexOf(3)).cardPending);
   CHECK(std::string(st.memos.cardTextOf(st.memos.at(st.memos.indexOf(3)))).find("\ncategory: Trips\n") !=
@@ -278,7 +279,7 @@ void test_categories_memo_own() {
   const uint32_t rev = st.memos.at(0).rev;
   CHECK(r.tap(work.x, work.y) != Refresh::None);
   // Moved at once.
-  CHECK(logged("ui: memo category id=00000001 category=\"Work\" stored=1"));
+  CHECK(logged("ui: memo category id=00000001 category=2 stored=1"));
   CHECK(memoCategory(st, 1) == 2 && st.memos.at(0).rev == rev + 1);
   // Back in the list, the picker shows what the list showed.
   tapLowerLeft(r, 0);  // Done
@@ -290,7 +291,7 @@ void test_categories_memo_own() {
   bool stored;
   MemoBook b(&st.memos);
   b.setCategory(5, 1, stored);
-  CHECK(r.at("screen=memos page=1/1 overlay=none category=\"Personal\""));
+  CHECK(r.at("screen=memos page=1/1 overlay=none category=1"));
   r.tap(200, kMemoRowY(0));
   CHECK(r.at("screen=memo:1/1"));
   // Details…: Category, OK, Cancel, Delete….
@@ -323,7 +324,7 @@ void test_categories_memo_own() {
   tapButton(r, 1);
   // Done: the list still shows Personal, now empty.
   tapLowerLeft(r, 0);
-  CHECK(r.at("screen=memos page=1/1 overlay=none category=\"Personal\""));
+  CHECK(r.at("screen=memos page=1/1 overlay=none category=1"));
   // Edit Categories… from Details' list, and back to Details.
   r.tap(pickerAt("Personal").x, 28);
   const Point all = pickerItem("Personal", kPickerAll, 5, 1, 0);
@@ -355,7 +356,7 @@ void test_categories_tasks() {
   renderBoth(r.app, r.t, "categories-tasks-picker");
   const Point work = pickerItem("All", kPickerAll, 5, 0, 2);
   r.tap(work.x, work.y);
-  CHECK(r.at("screen=tasks page=1/1 overlay=none category=\"Work\""));
+  CHECK(r.at("screen=tasks page=1/1 overlay=none category=2"));
   renderBoth(r.app, r.t, "categories-tasks-filtered");
   // New while Work shows makes the task in Work.
   tapLowerLeft(r, 0);
@@ -408,7 +409,7 @@ void test_categories_tasks() {
   r.tap(pickerAt("Work").x, 28);
   const Point edit = pickerItem("Work", kPickerAll, 5, 2, 4);
   r.tap(edit.x, edit.y);
-  CHECK(r.at("screen=tasks page=1/1 overlay=edit_categories category=\"Work\""));
+  CHECK(r.at("screen=tasks page=1/1 overlay=edit_categories category=2"));
   tapRow(r, 1);
   tapButton(r, 3);
   CHECK(logged("ui: alert open name=category_delete from=2"));
@@ -416,7 +417,7 @@ void test_categories_tasks() {
   CHECK(logged("ui: category moved app=tasks from=2 to=0 records=2 stored=1"));
   CHECK(storedTask(st, ids[9]).category == store::kUnfiled);
   tapButton(r, 0);
-  CHECK(r.at("screen=tasks page=1/") && over(r, "none category=\"Unfiled\""));
+  CHECK(r.at("screen=tasks page=1/") && over(r, "none category=0"));
 }
 
 void test_categories_turned() {
@@ -491,7 +492,7 @@ void test_categories_turned_memos() {
   renderBoth(r.app, r.t, "turned-categories-memos-picker");
   const Point work = popupItemAt(textX, 11, kPickerAll, 5, 0, {720, 480}, 2);
   tapSeen(r, work.x, work.y);
-  CHECK(r.where().find("category=\"Work\"") != std::string::npos);
+  CHECK(r.where().find("category=2") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-memos-filtered");
   // Edit Categories: six lines, 468 px tall from y 6, centered across.
   const int textXWork = 720 - 15 - Surface::textWidth(fonts::kBold, "Work");
@@ -534,7 +535,7 @@ void test_categories_reopen() {
   CHECK(logged("ui: app state save app=memos memo=00000000 offset=0 typing=0 list_page=1 changed=1 why=home"));
   CHECK(r.app.appPrefs().get(r.app.appPrefs().find("memos", AppPrefsKind::Unsaved), 4) == 3);  // Work's 2, plus one
   r.openMemos();
-  CHECK(r.at("screen=memos page=1/1 overlay=none category=\"Work\""));
+  CHECK(r.at("screen=memos page=1/1 overlay=none category=2"));
   // Tasks the same way.
   r.key(Key::BottomButton);
   r.tap(kAppX(AppId::Tasks), kAppY(AppId::Tasks));
@@ -542,7 +543,7 @@ void test_categories_reopen() {
   r.tap(pickerAt("All").x, 28);
   const Point personal = pickerItem("All", kPickerAll, 5, 0, 1);
   r.tap(personal.x, personal.y);
-  CHECK(r.at("screen=tasks page=1/1 overlay=none category=\"Personal\""));
+  CHECK(r.at("screen=tasks page=1/1 overlay=none category=1"));
   // A deep sleep: the App made again at boot, from the state saved.
   r.app.sleep(r.t += 1000, 80);
   const ResumeState rs = r.app.resumeState(r.t);
@@ -550,10 +551,10 @@ void test_categories_reopen() {
   MemoRig b(&st);
   b.app.setAppPrefs(saved);
   b.app.restore(rs, b.t, rs.clockMs);
-  CHECK(b.at("screen=tasks page=1/1 overlay=none category=\"Personal\""));
+  CHECK(b.at("screen=tasks page=1/1 overlay=none category=1"));
   b.key(Key::BottomButton);
   b.openMemos();
-  CHECK(b.at("screen=memos page=1/1 overlay=none category=\"Work\""));
+  CHECK(b.at("screen=memos page=1/1 overlay=none category=2"));
   // A category deleted since shows All.
   bool stored;
   b.app.categories().remove(kCatMemos, 2, stored);
@@ -593,7 +594,7 @@ void test_categories_import_summary() {
   r.pump(storage);
   r.pump(storage);
   CHECK(storageOverlay(r, "alert"));
-  CHECK(logged("ui: category new app=memos number=3 name=\"Garden\""));
+  CHECK(logged("ui: category new app=memos number=3 "));
   renderBoth(r.app, r.t, "categories-import-done");
   CHECK(r.app.categories().list(kCatMemos).findName("Garden"));
   settingsApp = nullptr;

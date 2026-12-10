@@ -489,7 +489,7 @@ void test_tasks_typing_in_place() {
   CHECK(storedTask(st, id).description == "Water the plants");  // nothing saved while typing
   // The Keyboard control closes the keys and saves.
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
-  CHECK(logged("ui: task saved id=0000000a bytes=19 ok=1 why=keyboard text=\"Watering the plants\""));
+  CHECK(logged("ui: task saved id=0000000a bytes=19 ok=1 why=keyboard"));
   CHECK(storedTask(st, id).description == "Watering the plants");
   CHECK(r.at("screen=tasks page=1/1 overlay=none"));
 
@@ -502,7 +502,7 @@ void test_tasks_typing_in_place() {
   renderBoth(r.app, r.t, "tasks-new-keyboard");
   // Return ends it and starts the next.
   CHECK(r.press(kReturn) == Refresh::Fast);
-  CHECK(logged("ui: task saved id=0000000b bytes=10 ok=1 why=return text=\"Buy stamps\""));
+  CHECK(logged("ui: task saved id=0000000b bytes=10 ok=1 why=return"));
   Task bought = storedTask(st, 11);
   CHECK(bought.priority == 1 && bought.due == kNoDate && !bought.done);
   CHECK(logged("ui: task new"));
@@ -518,7 +518,7 @@ void test_tasks_typing_in_place() {
   // Tapping another task's text moves the typing there; the new one is
   // saved.
   CHECK(r.tap(kTaskTextX, taskRowY()) == Refresh::Fast);
-  CHECK(logged("ui: task saved id=0000000c bytes=4 ok=1 why=tap text=\"post\""));
+  CHECK(logged("ui: task saved id=0000000c bytes=4 ok=1 why=tap"));
   CHECK(logged("ui: task edit id=0000000a"));
   // Emptied, with no note: thrown away, as an empty memo is.
   r.tap(kBarKeyboard, kBarY);

@@ -325,7 +325,7 @@ void test_datebook_typing() {
   r.type("coffee with pat");
   renderBoth(r.app, r.t, "datebook-typing");
   CHECK(r.press(kReturn) == Refresh::Fast);
-  CHECK(logged("ui: event saved") && logged("why=return title=\"coffee with pat\""));
+  CHECK(logged("ui: event saved") && logged("why=return"));
   book.load();
   bool found = false;
   for (const Event& e : book.all())
@@ -347,7 +347,7 @@ void test_datebook_typing() {
   CHECK(logged("ui: event new day=2026-12-05 time=11:00 page=") && logged(" why=new"));
   r.type("call mum");
   r.tap(kBarKeyboard, kBarY);
-  CHECK(logged("why=keyboard title=\"call mum\""));
+  CHECK(logged("ui: event saved id=") && logged("why=keyboard"));
   // Typing into an event's title: the tap puts the cursor in it.
   book.load();
   const std::vector<DaySlot> again = daySlots(book.all(), sat, 8, 20);

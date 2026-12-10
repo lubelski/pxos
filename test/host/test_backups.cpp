@@ -594,7 +594,7 @@ void test_import() {
   CHECK(p.skippedBy(Skip::NotTxt) == 2);  // photo.jpg, and the folder "old"
   CHECK(p.skippedBy(Skip::TooLarge) == 2 && p.skippedBy(Skip::NotText) == 1 && p.skippedBy(Skip::Empty) == 1 &&
         p.skippedBy(Skip::DamagedHeader) == 1);
-  CHECK(logged("ui: import skipped app=memos file=\"huge.txt\" reason=too_large"));
+  CHECK(logged("ui: import skipped app=memos reason=too_large"));
   CHECK(!logged("DS_Store") && !logged("._shopping"));
   // Nothing has changed yet.
   CHECK(next.memos.count() == 3);

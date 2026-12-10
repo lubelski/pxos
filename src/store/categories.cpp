@@ -285,8 +285,7 @@ void CategoryForm::resolve(Fields& fields, CardResolve& r) {
     } else {
       fields.erase(fields.begin() + static_cast<long>(i));
       ++r.unfiled;
-      owner_.log("ui: categories unfiled app=%s name=\"%s\" reason=%s", owner_.appName(app_), name.c_str(),
-                 l.full() ? "full" : "invalid");
+      owner_.log("ui: categories unfiled app=%s reason=%s", owner_.appName(app_), l.full() ? "full" : "invalid");
     }
     return;
   }
@@ -506,16 +505,16 @@ bool Categories::save(int app) {
 uint32_t Categories::add(int app, std::string_view name, bool& stored) {
   const uint32_t n = apps_[static_cast<size_t>(app)].list.add(name);
   stored = n ? save(app) : true;
-  if (n) log("ui: category new app=%s number=%u name=\"%s\" stored=%d", appName(app), static_cast<unsigned>(n),
-             trimName(name).c_str(), stored ? 1 : 0);
+  if (n) log("ui: category new app=%s number=%u stored=%d", appName(app), static_cast<unsigned>(n),
+             stored ? 1 : 0);
   return n;
 }
 
 bool Categories::rename(int app, uint32_t number, std::string_view name, bool& stored) {
   const bool ok = apps_[static_cast<size_t>(app)].list.rename(number, name);
   stored = ok ? save(app) : true;
-  if (ok) log("ui: category renamed app=%s number=%u name=\"%s\" stored=%d", appName(app),
-              static_cast<unsigned>(number), trimName(name).c_str(), stored ? 1 : 0);
+  if (ok) log("ui: category renamed app=%s number=%u stored=%d", appName(app),
+              static_cast<unsigned>(number), stored ? 1 : 0);
   return ok;
 }
 

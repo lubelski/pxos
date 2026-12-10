@@ -316,7 +316,8 @@ the stored format already allowed it.
 
 Logs: `ui: app state load app=reader view=page book=1e75ef4a place=2:0
 why=launcher`, `ui: reader list books=4 read=4`, `ui: reader open
-book=1e75ef4a title="The Keeper's Year" spine=3/3 place=0 why=reopen`,
+book=1e75ef4a spine=3/3 place=0 why=reopen` (the book by its key, made from
+its file's name and size: its title is not logged),
 `ui: reader chapter spine=3/3 bytes=2602 blocks=10 result=ok`, `ui: reader
 layout spine=3 pages=6 lines=87 w=448 h=603 line=33`, `ui: reader page
 to=2/6 spine=3/3 from=key` (or `from=tap`), and `ui: app state save

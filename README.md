@@ -583,8 +583,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   Scenarios type on the keyboard by tapping key centres: upright, the
   letter rows are at y 494, 556 and 618 and Space at 217,680 (QWERTY,
   `keyboard::keyHit`); Shift (41,618) capitalizes one letter. Keys typed
-  in a password log `ui: kb key=*`. A scenario's taps that follow each
-  other without a WAIT need their own times (300, 600, 900…), since a
+  anywhere log `ui: kb key=*`: no log line has the owner's own words
+  ([docs/serial-log.md](docs/serial-log.md#what-is-not-in-it)), and
+  `collect()` in `test_ui.cpp` fails a test whose line does. What a
+  scenario typed is read back with `SERIAL:memo list`. A scenario's taps
+  that follow each other without a WAIT need their own times (300, 600, 900…), since a
   step's time counts from the last WAIT; equal times can drop taps.
 - The Sync app ([docs/sync-app.md](docs/sync-app.md)): the screen is
   `src/ui/app_sync.cpp`, the session `syncAppSession()` in `src/main.cpp`

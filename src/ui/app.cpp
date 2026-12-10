@@ -368,19 +368,6 @@ std::string titleLine(const Font& f, const std::string& text, int width) {
   return line + "…";
 }
 
-// Up to 48 bytes of a memo for a log line, with newlines and quotes shown
-// as "|" and "'", so a line stays one line.
-std::string logSnippet(const std::string& text) {
-  std::string out = text.substr(0, 48);
-  for (char& c : out)
-    if (c == '\n') {
-      c = '|';
-    } else if (c == '"') {
-      c = '\'';
-    }
-  return out;
-}
-
 void spinnerChevron(Surface& s, const Rect& r, bool up) {
   const float y = r.y + (up ? 28 : 28);
   const float pts[] = {
@@ -1382,12 +1369,11 @@ void App::describe(char* out, size_t len) const {
   const int n = std::snprintf(out, len, "screen=%s page=%d/%d overlay=%s", screen, currentPage() + 1, pageCount(),
                               kOverlayNames[static_cast<int>(overlay_)]);
   int m = n;
-  // A list showing one category says which; All says nothing, as before.
+  // A list showing one category says which, by its number; All says nothing.
   if ((screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Launcher ||
        (screen_ == Screen::Records && titlePickerTaps())) &&
       showing(catApp()) != kAllCategories && m > 0 && static_cast<size_t>(m) < len)
-    m += std::snprintf(out + m, len - static_cast<size_t>(m), " category=\"%s\"",
-                       catList().nameOf(showing(catApp())).c_str());
+    m += std::snprintf(out + m, len - static_cast<size_t>(m), " category=%s", categoryLogName(showing(catApp())).c_str());
   // Full screen, whether its bars are shown over it.
   if (fullScreen() && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " bars=%s", fullScreenBars_ ? "shown" : "hidden");
@@ -2722,7 +2708,18 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
 Refresh App::popupChosen(int index) {
   const char* const* items;
   popupItems(&items);
-  log("ui: popup choose=\"%s\"", items[index]);
+  switch (popupKind_) {
+    case PopupKind::ListCategory:
+    case PopupKind::RecordCategory:
+    case PopupKind::DetailsCategory:
+    case PopupKind::AppCategory:
+    case PopupKind::RecordField:
+      // The owner's words: which, by its place.
+      log("ui: popup choose item=%d", index + 1);
+      break;
+    default:
+      log("ui: popup choose=\"%s\"", items[index]);
+  }
   switch (popupKind_) {
     case PopupKind::ListCategory:
     case PopupKind::RecordCategory:
@@ -3136,9 +3133,8 @@ void App::showLauncherCategory(uint32_t category, const char* why) {
   const uint32_t c = launcherShowing_;
   const uint32_t v[1] = {c == kAllCategories ? 0u : c + 1};
   setAppState(launcherState_, v);
-  log("ui: launcher category=\"%s\" apps=%d why=%s",
-      c == kAllCategories ? store::kAllName : cats_.list(kCatLauncher).nameOf(c).c_str(),
-      static_cast<int>(launcherShown().size()), why);
+  log("ui: launcher category=%s apps=%d why=%s", categoryLogName(c).c_str(), static_cast<int>(launcherShown().size()),
+      why);
 }
 
 void App::loadLauncherState() {
@@ -4760,8 +4756,8 @@ App::Commit App::commitDraft() {
   bool stored = false;
   draftId_ = book_.put(draftId_, draft_, draftCategory_, stored);
   draftChanged_ = false;
-  log("ui: memo saved id=%08lx index=%d bytes=%u ok=%d text=\"%s\"", static_cast<unsigned long>(draftId_),
-      memoNumber(), static_cast<unsigned>(draft_.size()), stored ? 1 : 0, logSnippet(draft_).c_str());
+  log("ui: memo saved id=%08lx index=%d bytes=%u ok=%d", static_cast<unsigned long>(draftId_), memoNumber(),
+      static_cast<unsigned>(draft_.size()), stored ? 1 : 0);
   return stored ? Commit::Saved : Commit::NotSaved;
 }
 
@@ -5182,7 +5178,7 @@ Refresh App::pressKey(const keyboard::Key& k) {
       } else if (c == ' ') {
         log("ui: kb key=space");
       } else {
-        log("ui: kb key=%c", c);
+        log("ui: kb key=*");  // not which: it is what they are writing
       }
       if (draft_.size() >= draftLimit()) {
         log("ui: kb full bytes=%u", static_cast<unsigned>(draft_.size()));

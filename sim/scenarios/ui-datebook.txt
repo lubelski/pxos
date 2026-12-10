@@ -17,15 +17,15 @@
 700:TAP:41,618
 0:WAIT:^ui: kb shift=letters-shift
 700:TAP:240,556
-0:WAIT:^ui: kb key=G
+0:WAIT:^ui: kb key=\*
 700:TAP:263,494
-0:WAIT:^ui: kb key=y
+0:WAIT:^ui: kb key=\*
 700:TAP:381,618
-0:WAIT:^ui: kb key=m
+0:WAIT:^ui: kb key=\*
 0:SHOT:datebook-typing.png
 # Return: saved, the keyboard still open. The Keyboard control closes it.
 700:TAP:430,680
-0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=return title="Gym"
+0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=return
 700:TAP:144,760
 0:WAIT:^ui: keyboard close why=keyboard_button
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none refresh=fast
@@ -48,7 +48,7 @@
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_details
 700:TAP:86,660
 0:WAIT:^ui: dialog ok name=event_details id=[0-9a-f]{8} changed=1
-0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=details title="Gym"
+0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=details
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none
 # Week: the grid of bars. Gym's bar on Sunday tapped shows its title over
 # the headings, and a second tap opens its day. Previous and next, at the

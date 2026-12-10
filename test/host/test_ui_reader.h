@@ -102,6 +102,14 @@ struct ReaderCard {
   }
 };
 
+// The log's line for a book opened, up to its place: which book, by its key.
+std::string openedLine(const ReaderCard& rc, const char* file) {
+  char line[64];
+  std::snprintf(line, sizeof(line), "ui: reader open book=%08lx spine=",
+                static_cast<unsigned long>(readerBookKey(file, rc.card.files.at(std::string("/pxos/books/") + file).size())));
+  return line;
+}
+
 constexpr Point kReaderIcon = {kAppX(AppId::Reader), kAppY(AppId::Reader)};
 
 void openReaderApp(Rig& r) {
@@ -162,8 +170,7 @@ void test_reader_library_and_pages() {
   // The Lamp Keeper's Log, from its start: the chapter's heading.
   logLines.clear();
   CHECK(r.tap(200, readerBookY(3)) == Refresh::Fast);
-  CHECK(logged("ui: reader open book="));
-  CHECK(logged("title=\"The Lamp Keeper's Log\" spine=1/3 place=0 why=library"));
+  CHECK(logged((openedLine(rc, "lamp-keeper.epub") + "1/3 place=0 why=library").c_str()));
   CHECK(r.at("screen=reader:page page=1/"));
   CHECK(logged("ui: reader chapter spine=1/3 bytes="));
   CHECK(logged(" result=ok"));
@@ -252,17 +259,76 @@ void test_reader_library_and_pages() {
   renderBoth(r.app, r.t, "reader-library-recent");
   logLines.clear();
   r.tap(200, readerBookY(0));
-  CHECK(logged("title=\"The Lamp Keeper's Log\" spine=3/3"));
+  CHECK(logged((openedLine(rc, "lamp-keeper.epub") + "3/3").c_str()));
   // A second book has its own place; the first keeps its.
   r.tap(kBarMenu, kBarY);
   tapMenu(r, 0);
   r.tap(200, readerBookY(3));  // Notes on Tides (A Garden Year, broken before it)
-  CHECK(logged("title=\"Notes on Tides\" spine=1/2 place=0"));
+  CHECK(logged((openedLine(rc, "tides.epub") + "1/2 place=0").c_str()));
   r.tap(kBarDown, kBarY);
   r.tap(kBarMenu, kBarY);
   tapMenu(r, 0);
   r.tap(200, readerBookY(1));  // The Lamp Keeper's Log, second now
-  CHECK(logged("title=\"The Lamp Keeper's Log\" spine=3/3"));
+  CHECK(logged((openedLine(rc, "lamp-keeper.epub") + "3/3").c_str()));
+}
+
+// A book's title, its author, its file's name and what is in it are the
+// owner's: all through it, on the card and off it, no log line has any.
+void test_reader_names_stay() {
+  ReaderCard rc;
+  epub_builder::BookSpec quokkas;
+  quokkas.title = "Quokkas of Zanzibar";
+  quokkas.author = "Wilhelmina Xylander";
+  quokkas.chapters = {{"Wombats", "<h1>Wombats</h1><p>Numbats and bilbies.</p>"},
+                      {"Bandicoots", "<h1>Bandicoots</h1><p>Potoroos.</p>"}};
+  rc.add("numbat-book.epub", epub_builder::makeEpub(quokkas));
+  const std::string text = "not a book";
+  rc.add("bilby-notes.epub", std::vector<uint8_t>(text.begin(), text.end()));
+  std::vector<std::string> all;
+  const auto keep = [&](const Rig& r) {
+    all.insert(all.end(), logLines.begin(), logLines.end());
+    logLines.clear();
+    all.push_back(r.where());
+  };
+  Rig r;
+  r.app.setBooks(&rc.books);
+  setReaderPref(r, 1, 0);
+  openReaderApp(r);
+  keep(r);
+  r.tap(200, readerBookY(0));  // the broken one: an alert
+  CHECK(r.at("screen=reader:library page=1/1 overlay=alert"));
+  keep(r);
+  tapButton(r, 0);
+  r.tap(200, readerBookY(1));
+  CHECK(r.at("screen=reader:page"));
+  for (int i = 0; i < 4; ++i) r.tap(kBarDown, kBarY);
+  keep(r);
+  r.tap(kBarMenu, kBarY);
+  tapMenu(r, 1);
+  CHECK(r.at("screen=reader:contents"));
+  r.tap(200, readerRowY(1));
+  keep(r);
+  r.key(Key::BottomButton);
+  openReaderApp(r);
+  r.app.sleep(r.t, 80);
+  r.app.wake(r.t, r.app.clockMs(r.t));
+  keep(r);
+  r.key(Key::BottomButton);
+  rc.card.files.clear();
+  rc.ready = false;
+  Rig gone;
+  gone.app.setBooks(&rc.books);
+  gone.app.setAppPrefs(r.app.appPrefs());
+  openReaderApp(gone);
+  rc.ready = true;
+  gone.app.tick(gone.t += 100);
+  keep(gone);
+  CHECK(all.size() > 30);
+  for (const std::string& line : all)
+    for (const char* words : {"uokka", "anzibar", "ilhelmina", "ylander", "ombat", "umbat", "ilb", "andicoot", "otoroo"}) {
+      CHECK(line.find(words) == std::string::npos);
+      if (line.find(words) != std::string::npos) std::fprintf(stderr, "  logged: %s\n", line.c_str());
+    }
 }
 
 void test_reader_font_turned_and_sleep() {
@@ -373,7 +439,7 @@ void test_reader_library_rows() {
   // opens the fourth book.
   logLines.clear();
   CHECK(r.tap(200, readerBookY(3)) == Refresh::Fast);
-  CHECK(logged("title=\"The Complete and Unabridged Account"));
+  CHECK(logged(openedLine(rc, "long-names.epub").c_str()));
   readerMenu(r);
   tapMenu(r, 0);
   CHECK(r.at("screen=reader:library"));
@@ -391,7 +457,7 @@ void test_reader_library_rows() {
   logLines.clear();
   // The Complete… first, then A Garden Year, broken, Notes on Tides.
   CHECK(r.tap(200, readerBookY(3, FontFamily::Compact)) == Refresh::Fast);
-  CHECK(logged("title=\"Notes on Tides\""));
+  CHECK(logged(openedLine(rc, "tides.epub").c_str()));
   // Left in the library, so the turned Reader opens there.
   readerMenu(r);
   tapMenu(r, 0);

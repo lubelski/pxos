@@ -216,7 +216,7 @@ tick changes can move (At the bottom, Hidden).
 | `ui: tasks loaded=12 damaged=0 store=ok` | Boot. |
 | `ui: task new page=1/1` | New, Return, or a letter on the list. |
 | `ui: task edit id=0000000a cursor=5` | A description tapped. |
-| `ui: task saved id=0000000a bytes=19 ok=1 why=keyboard text="..."` | Each save: `why` is `return`, `keyboard`, `tap`, `leave`, `sleep`, `tick`, `priority`, `due`, `details`, `picker`. |
+| `ui: task saved id=0000000a bytes=19 ok=1 why=keyboard` | Each save: `why` is `return`, `keyboard`, `tap`, `leave`, `sleep`, `tick`, `priority`, `due`, `details`, `picker`. |
 | `ui: task discarded id=new reason=empty why=return` | An empty task thrown away. |
 | `ui: task tick id=0000000a done=1`, `ui: task priority ...`, `ui: task due ... due=2026-12-01` | The row's taps. |
 | `ui: dialog open name=task_details id=...`, `ui: dialog ok name=task_details id=... changed=1` | Details. |
@@ -225,7 +225,7 @@ tick changes can move (At the bottom, Hidden).
 | `ui: task deleted id=... stored=1 count=...` | Delete Task. |
 | `ui: snapshot reason=purge ...`, `ui: tasks purged count=3 stored=1`, `ui: purge failed=not_ready` | Purge. |
 | `ui: app state load app=tasks task=... offset=... typing=... note=... list_page=... result=list` | Opening Tasks. |
-| `ui: category show app=tasks category="Work"` | The picker's choice. |
+| `ui: category show app=tasks category=2` | The picker's choice. |
 | `ui: dialog open name=edit_categories app=tasks count=2`, `ui: category new ...`, `ui: category renamed ...`, `ui: category moved app=tasks from=2 to=0 records=3 stored=1`, `ui: category deleted ...` | Edit Categories ([memos.md](memos.md#categories)). |
 
 ## Where it departs from the design

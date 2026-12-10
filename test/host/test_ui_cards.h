@@ -458,11 +458,11 @@ void test_card_apps_launcher() {
     }
     return r.names() == names;
   };
-  CHECK(in("category=\"Main\"", "Clock Datebook Memos Reader Sync Tasks"));
-  CHECK(in("category=\"Utilities\"", "Calc Clock Counter dog walks and more Fonts Timer"));
-  CHECK(in("category=\"Unfiled\"", "Études"));
+  CHECK(in("category=1", "Clock Datebook Memos Reader Sync Tasks"));
+  CHECK(in("category=3", "Calc Clock Counter dog walks and more Fonts Timer"));
+  CHECK(in("category=0", "Études"));
   // Which of the two Clocks is which.
-  in("category=\"Main\"", "");
+  in("category=1", "");
   r.tap(kCell(0), kRow(0));
   r.after();
   CHECK(r.onAlert() && logged("at=\"clock/main.lua\""));
@@ -473,7 +473,7 @@ void test_card_apps_launcher() {
   bool ok;
   const uint32_t utilities = catNumber(r.app, kCatLauncher, "Utilities");
   r.app.categories().rename(kCatLauncher, utilities, "Tools", ok);
-  CHECK(in("category=\"Tools\"", "Calc Clock Counter dog walks and more Fonts Timer"));
+  CHECK(in("category=3", "Calc Clock Counter dog walks and more Fonts Timer"));
   r.app.categories().setMembers(kCatLauncher, {{"card-counter", catNumber(r.app, kCatLauncher, "Main")}}, ok);
   {
     CardRig again(card, testDefaults(), &st);

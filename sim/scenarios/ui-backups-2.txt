@@ -19,7 +19,7 @@
 700:TAP:91,460
 0:WAIT:^ui: storage import
 0:WAIT:^ui: import scan app=memos files=13 changed=1 new=1 skipped=1 
-0:WAIT:^ui: import skipped app=memos file="photo.jpg" reason=not_txt
+0:WAIT:^ui: import skipped app=memos reason=not_txt
 0:WAIT:^ui: alert open title="Import" changed=1 new=1 skipped=1
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=confirm_import 
 0:SHOT:import-question.png
@@ -27,7 +27,7 @@
 0:WAIT:^ui: import confirmed
 0:WAIT:^ui: snapshot reason=import taken=0 why=unchanged newest=1 
 0:WAIT:^ui: import done app=memos changed=1 new=1 unchanged=0 refused=0 skipped=1 stored=1 snapshot=1
-0:WAIT:^ui: import adopt app=memos file="shopping.txt" ok=1
+0:WAIT:^ui: import adopt app=memos ok=1
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=alert 
 0:SHOT:import-done.png
 700:TAP:110,660
