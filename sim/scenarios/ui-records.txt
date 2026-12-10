@@ -1,0 +1,45 @@
+# The record apps, each only a file in apps/ (src/ui/record_schema.h):
+# Contacts opens empty, New, a name and a phone typed, Done, the record's
+# view, and its file on the card. sim_test.sh checks the file. Run by
+# x4sim-records.
+0:WAIT:^ui: records app=contacts loaded=0 store=ok
+0:WAIT:^ui: records app=expenses loaded=0 store=ok
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:285,127
+0:WAIT:^ui: open records app=contacts count=0
+0:WAIT:^ui: shown screen=contacts page=1/1 overlay=none .*n=3
+0:SHOT:contacts-empty.png
+# New: the form, the keyboard open. "ada", Return twice, "555".
+200:TAP:80,676
+0:WAIT:^ui: shown screen=contacts:edit .*kb=letters
+700:TAP:52,556
+0:WAIT:^ui: shown screen=contacts:edit .*kb=letters
+700:TAP:146,556
+0:WAIT:^ui: shown screen=contacts:edit .*kb=letters
+700:TAP:52,556
+0:WAIT:^ui: shown screen=contacts:edit .*kb=letters
+700:TAP:430,680
+0:WAIT:^ui: shown screen=contacts:edit .*kb=letters
+700:TAP:430,680
+0:WAIT:^ui: shown screen=contacts:edit .*kb=numbers
+700:TAP:216,494
+0:WAIT:^ui: shown screen=contacts:edit .*kb=numbers
+700:TAP:216,494
+0:WAIT:^ui: shown screen=contacts:edit .*kb=numbers
+700:TAP:216,494
+0:WAIT:^ui: shown screen=contacts:edit .*kb=numbers
+0:SHOT:contacts-new.png
+700:TAP:80,426
+0:WAIT:^ui: record saved app=contacts id=0000000a ok=1 why=done
+0:WAIT:^ui: shown screen=contacts page=1/1 overlay=none refresh=fast
+0:WAIT:^ui: card copy app=contacts id=0000000a rev=1 written=1 verified=1 pending=0
+700:TAP:120,94
+0:WAIT:^ui: record open app=contacts id=0000000a
+0:WAIT:^ui: shown screen=contacts:view
+0:SHOT:contacts-view.png
+# Home, and back: the list.
+700:HOME
+0:WAIT:^ui: shown screen=launcher .*refresh=full
+1700:TAP:285,127
+0:WAIT:^ui: shown screen=contacts page=1/1 overlay=none
+0:QUIT

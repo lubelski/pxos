@@ -693,6 +693,15 @@ has_file card/sd/pxos/memos/00000001.txt 'created: 2026-11-29T09:41:00'
 count card/ui-card-copy-1.log '^ui: card copy ' 2
 count card/ui-card-copy-2.log '^ui: store save ' 0
 
+# The record apps, each only a file in apps/ (src/ui/record_schema.h): the
+# empty list is the host test's, and a contact made is a file on the card.
+rm -rf "$OUT/records/flash" "$OUT/records/sd"
+runin records x4sim-records ui-records --flash-dir "$OUT/records/flash" --card-dir "$OUT/records/sd"
+same records/contacts-empty.png ui-mono-records-contacts-empty.png
+files_in records/sd/pxos/contacts 1
+has_file records/sd/pxos/contacts/0000000a.txt 'name: ada'
+has_file records/sd/pxos/contacts/0000000a.txt 'mobile: 555'
+
 # A card and flash as a build before the rename to PxOS left them: the
 # card case's, with the folder named /x4-pro-organizer and the first lines
 # that name the project as they were. The boot check renames the folder;

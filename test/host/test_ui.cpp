@@ -1107,6 +1107,11 @@ struct Rig {
             store ? &store->events : nullptr) {
     begin();
   }
+  Rig(const Settings& s, TestStore* store, Storage* storage, const std::vector<RecordAppDef>* records)
+      : app(s, 1000, collect, "sim", &store->memos, storage, nullptr, &store->tasks, &store->categories, &store->events,
+            records) {
+    begin();
+  }
   void begin() {
     app.setBattery(kRigBattery, false);
     logLines.clear();
@@ -8079,6 +8084,7 @@ void test_scroll_bar_style() {
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
 #include "test_ui_prefs_survey.h"
+#include "test_ui_records.h"
 
 int main(int argc, char** argv) {
   // [--family NAME] [out-dir]: the system font the tests run in, Classic
@@ -8108,6 +8114,12 @@ int main(int argc, char** argv) {
   if (const char* only = std::getenv("PXOS_UI_SURVEY"); only && *only == '1') {
     test_prefs_survey();
     return 0;
+  }
+  // PXOS_UI_RECORDS=1: only the record apps' tests (test_ui_records.h).
+  if (const char* only = std::getenv("PXOS_UI_RECORDS"); only && *only == '1') {
+    test_records();
+    std::printf("%d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
   }
   test_clock();
   test_popup_corner_gap();
@@ -8250,6 +8262,7 @@ int main(int argc, char** argv) {
   test_kerning();
   test_fonts_drafts();
   test_black_border();
+  test_records();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

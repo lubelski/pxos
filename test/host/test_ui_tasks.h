@@ -230,7 +230,7 @@ void test_task_records() {
   normaliseTask(bad);
   CHECK(fieldsText(bad.fields) == "priority: 1\ndone: no\ncategory: Unfiled\n");
   const store::AppRules rules = taskRules();
-  CHECK(rules.maxBody == 4000 && std::string(rules.many) == "tasks" && rules.normalise == normaliseTask);
+  CHECK(rules.maxBody == 4000 && std::string(rules.many) == "tasks" && rules.normalise);
   CHECK(rules.title("Water the plants\n\nThe ferns too") == "Water the plants");
 
   // Purge removes every done task, in one write.

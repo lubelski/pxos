@@ -50,6 +50,7 @@
 #include "memos.h"
 #include "prefs_index.h"
 #include "reader.h"
+#include "record_schema.h"
 #include "resume.h"
 #include "settings.h"
 #include "storage.h"
@@ -98,6 +99,7 @@ struct LauncherApp {
   const char* name;
   const char* key;
   const char* title;  // its whole name, in App > Category…: "Preferences"
+  int record = -1;    // a record app's place in the App's (record_schema.h), or -1
 };
 const std::vector<LauncherApp>& organizerLauncherApps();
 
@@ -146,7 +148,7 @@ class App {
   App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildId = "sim",
       store::Collection* memos = nullptr, Storage* storage = nullptr, RecordStore* legacyMemos = nullptr,
       store::Collection* tasks = nullptr, store::Collection* categories = nullptr,
-      store::Collection* events = nullptr);
+      store::Collection* events = nullptr, const std::vector<RecordAppDef>* recordApps = nullptr);
 
   // Takes its card forms off the collections, which may outlive it.
   ~App();
@@ -213,6 +215,16 @@ class App {
   // menu's item `i`.
   Rect overlayButtonAt(int i) const;
   Rect overlayRowAt(int i) const;
+  // A record app's list row `i`, its column `c` there (a toggle's box), and
+  // its view's or form's row for field `i` with a toggle's word `w`, as
+  // drawn; empty when not on the page shown.
+  Rect recordListRowAt(int i) const;
+  Rect recordColumnAt(int i, int c) const;
+  Rect recordFieldAt(int i) const;
+  Rect recordToggleWordAt(int i, int w) const;
+  // The other way a form may draw its typed fields, for comparing the two:
+  // stacked and framed, as its pickers are, not a line each.
+  void setRecordStacked(bool on) { recordStacked_ = on; }
   Rect popupItemRect(int i) const;
   Rect menuItemRect(int i) const;
   Rect openListRect() const;  // the open popup's or menu's box, its border and not its shadow
@@ -500,6 +512,8 @@ class App {
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
     Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15, Drive = 16,
+    // A record app (app_records.cpp): its list, a record, its form, its note.
+    Records = 17, RecordView = 18, RecordEdit = 19, RecordNote = 20,
   };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
@@ -540,6 +554,7 @@ class App {
     FontFamily, FontStyle,
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
     PrefsPanel,     // Preferences' title picker: every panel, in the index's order
+    RecordField,    // a record's choice, or its date (control: the field)
   };
   // Preferences' settings with a toggle: General's Dev Mode, Light's and
   // Wi-Fi's switches.
@@ -600,6 +615,7 @@ class App {
   // as any tap outside it does.
   Refresh runAction(ButtonAction a, bool fromBar);
   Refresh openApp(AppId id);
+  Refresh openLauncherApp(const LauncherApp& a);
   // Where each app was left (app_prefs.h, kind Unsaved): the app on screen
   // records its place as the person leaves it (Home, another app, sleep,
   // Restart), marking its record to save only when it changed; and opens
@@ -762,7 +778,7 @@ class App {
   // What turnTo() and setBorder() keep on screen while the area
   // changes size: each list's first item, a memo's first line.
   struct Places {
-    int firstApp, firstMemo, firstSnapshot, firstText, firstIndexLine, firstTaskRow;
+    int firstApp, firstMemo, firstSnapshot, firstText, firstIndexLine, firstTaskRow, firstRecord;
   };
   Places places() const;
   void keepPlaces(const Places& p);
@@ -1094,7 +1110,8 @@ class App {
   keyboard::Layout lettersLayout() const;
   // The memo editor is on screen: a memo, or a task's note.
   bool inEditor() const {
-    return screen_ == Screen::MemoView || screen_ == Screen::TaskNote || screen_ == Screen::EventNote;
+    return screen_ == Screen::MemoView || screen_ == Screen::TaskNote || screen_ == Screen::EventNote ||
+           screen_ == Screen::RecordNote;
   }
   bool editing() const { return kbOpen_ && inEditor(); }
   // The most bytes the editor's text may hold: a memo's, or what a task's
@@ -1324,6 +1341,76 @@ class App {
   // Set Date for Datebook: Go to Date, or the event's date in Details.
   Refresh openDatebookDate(bool goTo);
   Refresh tapDatebookDate(int x, int y);
+
+  // --- Record apps (app_records.cpp, record_schema.h) ---
+  // One app described by a file, its records and where its list is.
+  struct RecordApp {
+    explicit RecordApp(const RecordAppDef& d) : schema(d.schema), book(schema, d.records), inStore(d.records) {}
+    const RecordSchema schema;
+    RecordBook book;
+    bool inStore, storeOk = false;
+    int cat = -1;  // its place in the App's categories, or -1
+    uint32_t showing = kAllCategories;
+    int page = 0;
+  };
+  void addRecordApps(const std::vector<RecordAppDef>& defs);
+  void loadRecordApps();
+  // A record app's screen is on show; the app with the categories `cat`.
+  bool onRecords() const { return screen_ >= Screen::Records; }
+  RecordApp* recordAppOf(int cat) const;
+  Refresh openRecords(int app);
+  const std::vector<int>& recordList() const;
+  int recordRowsPerPage() const;
+  // The list's columns, laid out for what they hold.
+  struct RecordColumn {
+    int column = 0, x = 0, w = 0;
+    bool right = false, box = false;
+  };
+  std::vector<RecordColumn> recordColumns() const;
+  Refresh openRecord(uint32_t id);
+  Refresh newRecord();
+  Refresh editRecord();
+  // Saves what the form holds, or throws an empty record away. False when
+  // it did not reach flash.
+  bool commitRecord(const char* why);
+  Refresh recordNotSaved();
+  // Back to the list, at the record.
+  Refresh closeRecord(const char* why);
+  // The view's and the form's rows, page by page.
+  struct RecordRow {
+    enum class Kind : uint8_t { Title, Value, Line, Typed, Box, Toggle } kind;
+    int field = -1;
+    int page = 0, top = 0, h = 0;
+    std::vector<std::string> text;
+  };
+  std::vector<RecordRow> recordRows() const;
+  int recordPages() const;
+  int recordPage() const { return std::max(0, std::min(recPage_, recordPages() - 1)); }
+  int recordValueX() const;       // where values start, beside the labels
+  int recordTextX() const;        // and a typed field's text
+  int recordFormBottom() const;
+  int recordBoxTop(const RecordRow& r) const { return formBoxTop(r.top); }
+  ToggleRow recordToggle(const RecordRow& r) const;
+  // The field typed in: the cursor there, the keyboard open.
+  Refresh focusField(int field, int cursor);
+  int nextTyped(int after) const;
+  void keepFieldInView();
+  // A typed field's text from the byte its line starts at, so the cursor
+  // is in view.
+  int fieldStart(int field) const;
+  Refresh recordKey(const keyboard::Key& k);
+  Refresh openRecordNote();
+  Refresh closeRecordNote();
+  Refresh recordChosen(int index);
+  Refresh tapRecordDate(int x, int y);
+  Refresh askDeleteRecord();
+  Refresh tapRecords(int x, int y);
+  Refresh tapRecord(int x, int y);
+  void drawRecords(Surface& s) const;
+  void drawRecord(Surface& s) const;
+  Rect recordButton(int i) const;
+  std::string recordWord() const;  // "Contact"
+  const chrome::Menu* recordMenus(int& count) const;
 
   // --- Calc (app_calc.cpp, docs/calc.md) ---
   // The display and the keys, in the area's coordinates: four keys across
@@ -1689,7 +1776,7 @@ class App {
   uint32_t noteTask_ = 0;
   bool noteFromDetails_ = false;
   // The Delete alert: which thing, and where Cancel goes back to.
-  enum class Deleting : uint8_t { Memo, Task, Note, Event, EventNote };
+  enum class Deleting : uint8_t { Memo, Task, Note, Event, EventNote, Record };
   Deleting deleting_ = Deleting::Memo;
   Overlay deleteReturn_ = Overlay::None;
   uint32_t deleteId_ = 0;
@@ -1753,10 +1840,26 @@ class App {
   uint32_t evNote_ = 0;     // the note's event
   bool evNoteFromDetails_ = false;
   // Set Date open for Datebook: Go to Date, or Details' Date.
-  enum class DateFor : uint8_t { None, GoTo, Event };
+  enum class DateFor : uint8_t { None, GoTo, Event, Record };
   DateFor dateFor_ = DateFor::None;
   mutable std::vector<DaySlot> daySlots_;
   mutable std::string daySlotsKey_;
+
+  // Record apps: each, and the one on show.
+  std::vector<std::unique_ptr<RecordApp>> recordApps_;
+  std::vector<LauncherApp> recordLauncherApps_;
+  RecordApp* rec_ = nullptr;
+  RecordItem recDraft_;   // the record on show, as changed
+  RecordItem recOpened_;  // and as stored
+  int recPage_ = 0;
+  bool recordStacked_ = false;
+  int recField_ = -1;     // the field typed in, or -1
+  int recCursor_ = 0;
+  Screen recNoteBack_ = Screen::RecordEdit;
+  mutable std::vector<const char*> recItems_;
+  mutable std::string recTitle_, recMenuNames_[2];
+  mutable const char* recMenuItems_[2] = {};
+  mutable chrome::Menu recMenus_[2] = {};
 
   // Calc.
   Calc calc_;

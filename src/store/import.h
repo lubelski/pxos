@@ -32,6 +32,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,7 +55,7 @@ struct AppRules {
   // Puts a record read from the card (Import, Restore) into the app's own
   // form: its fields and body as the app writes them, and its title.
   // Null: as read.
-  void (*normalise)(Incoming& in) = nullptr;
+  std::function<void(Incoming& in)> normalise;
 };
 
 // The largest file Import reads. Larger ones are skipped as too large.

@@ -22,6 +22,7 @@ namespace ui {
 enum class AppId : uint8_t {
   Calc = 0, Clock = 3, Memos = 10, Prefs = 12, Sync = 17, Tasks = 18, Timer = 19, Fonts = 23, Reader = 24,
   Datebook = 25, Drive = 26,
+  RecordApp = 27,  // any app described by a file (record_schema.h), not in kApps
 };
 // The apps, A to Z by their labels: the launcher's order.
 constexpr AppId kApps[] = {AppId::Calc,  AppId::Clock,  AppId::Datebook, AppId::Drive, AppId::Fonts, AppId::Memos,

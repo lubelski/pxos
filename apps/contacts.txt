@@ -1,0 +1,17 @@
+# Contacts: names, numbers and addresses. This file is the whole app.
+app: Contacts
+categories: Personal, Work
+
+field: name text
+field: company text
+field: mobile phone
+field: work phone
+field: home phone
+field: email text
+field: street text
+field: city text
+field: note note
+
+title: name or company
+list: title, mobile or work or home
+sort: title

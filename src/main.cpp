@@ -317,6 +317,25 @@ store::Collection tasks("tasks", &storeFiles, storeEnv());
 // save. The App loads them and Datebook shows them; the store, its card
 // copy, snapshots, Import and Restore keep them as they keep the others.
 store::Collection events("events", &storeFiles, storeEnv());
+// The record apps (ui/record_schema.h), each a file in apps/, only in a
+// build that asks for them: -DX4_UI_RECORD_APPS=1 (a probe).
+#ifndef X4_UI_RECORD_APPS
+#define X4_UI_RECORD_APPS 0
+#endif
+std::vector<ui::RecordAppDef> recordApps;
+void loadRecordApps() {
+#if X4_UI_RECORD_APPS
+  for (int i = 0; i < ui::kRecordAppFileCount; ++i) {
+    ui::RecordAppDef d;
+    std::vector<std::string> problems;
+    const bool ok = ui::parseRecordSchema(ui::kRecordAppFiles[i], d.schema, &problems);
+    for (const std::string& p : problems) serial_log::print("ui: record app file=%d %s\n", i, p.c_str());
+    if (!ok) continue;
+    d.records = new store::Collection(d.schema.key.c_str(), &storeFiles, storeEnv());
+    recordApps.push_back(std::move(d));
+  }
+#endif
+}
 // Memos' and Tasks' categories (store/categories.h): /store/categories.db,
 // one record per app. Its ids come from the collection's own sequence, not
 // the chip's: two records that never leave the device, and the
@@ -474,6 +493,7 @@ std::string settingsTextNow() { return app ? app->settingsFileText() : std::stri
   memos.flush();
   tasks.flush();
   events.flush();
+  for (const ui::RecordAppDef& d : recordApps) d.records->flush();
   categories.flush();
   cardCopy.pause();
   LittleFS.end();
@@ -2082,6 +2102,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   memos.flush();
   tasks.flush();
   events.flush();
+  for (const ui::RecordAppDef& d : recordApps) d.records->flush();
   categories.flush();
   cardCopy.pause();
   // The light off through the sleep, its pins held low. The wake sets it
@@ -2510,6 +2531,7 @@ void driveShare() {
   memos.flush();
   tasks.flush();
   events.flush();
+  for (const ui::RecordAppDef& d : recordApps) d.records->flush();
   categories.flush();
   saveChanged();
 #ifdef ESP_PLATFORM
@@ -2636,8 +2658,9 @@ void setup() {
 
   bool loaded;
   const ui::Settings settings = loadSettings(loaded);
+  loadRecordApps();
   static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos, &tasks,
-                        &categories, &events);
+                        &categories, &events, &recordApps);
   app = &theApp;
   app->setOutsideCalendars(&outsideCalendars);
   app->setAppPrefs(loadAppPrefs());
@@ -2655,10 +2678,15 @@ void setup() {
   cardCopy.add(&memos, "Memos");
   cardCopy.add(&tasks, "Tasks");
   cardCopy.add(&events, "Events");
+  for (const ui::RecordAppDef& d : recordApps) {
+    cardCopy.add(d.records, d.schema.name.c_str());
+    quietCompaction.add(d.records);
+  }
   cardCopy.booted();
   backups.add(&memos, ui::memoRules());
   backups.add(&tasks, ui::taskRules());
   backups.add(&events, ui::eventRules());
+  for (const ui::RecordAppDef& d : recordApps) backups.add(d.records, ui::recordRules(d.schema));
   backups.setSettings(settingsTextNow);
   backups.setCategories(&app->categories());
   backups.booted();

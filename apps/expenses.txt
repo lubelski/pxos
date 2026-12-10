@@ -1,0 +1,16 @@
+# Expenses: what was spent, when, and whether it has been claimed.
+app: Expenses
+one: expense
+categories: Trips, Office
+
+field: date date today
+field: type choice Meal, Travel, Lodging, Supplies, Phone, Other
+field: amount number 2 decimals
+field: paid-to text "Paid to"
+field: receipt yes-no
+field: claimed yes-no
+field: note note
+
+title: type
+list: claimed, date, title, amount
+sort: date reverse

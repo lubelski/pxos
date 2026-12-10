@@ -185,6 +185,8 @@ const char* appName(AppId id) {
       return "Datebook";
     case AppId::Drive:
       return "Drive";
+    case AppId::RecordApp:
+      return "";
   }
   return "";
 }
@@ -215,6 +217,8 @@ const char* appKey(AppId id) {
       return "datebook";
     case AppId::Drive:
       return "drive";
+    case AppId::RecordApp:
+      return "";
   }
   return "";
 }
@@ -247,6 +251,8 @@ namespace {
 // gray gets a white edge a pixel wide (Pen::halo...). `b` is the second proposal.
 void drawStippledIcon(const Pen& p, AppId id, bool b) {
   switch (id) {
+    case AppId::RecordApp:  // the one drawing, in every style
+      return;
     case AppId::Calc:
       p.rr(34.31f, 18.13f, 45.38f, 57.75f, 6.19f);
       if (!b) {
@@ -418,7 +424,7 @@ void stippleOval(Surface& s, float x, float y, float w, float h, int density, bo
     }
 }
 
-bool hasStipple(AppId id) { return id != AppId::Fonts && id != AppId::Sync; }
+bool hasStipple(AppId id) { return id != AppId::Fonts && id != AppId::Sync && id != AppId::RecordApp; }
 
 // A gray stroke `w` wide along the path through n points (xy pairs, the
 // icon's coordinates), its ends and joins round: a quad a segment and a
@@ -592,6 +598,13 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       p.path({45, 19, 45, 31});
       p.path({69, 19, 69, 31});
       p.frr(60.5f, 50, 11, 11, 1.03f);
+      break;
+    case AppId::RecordApp:
+      // A card from a card file, its top band gray. The launcher writes the
+      // app's initial on it.
+      p.rr(28, 25, 58, 46, 4);
+      p.grayBox(32, 29, 50, 8, 0);
+      p.path({30, 39, 84, 39});
       break;
   }
 }

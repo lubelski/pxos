@@ -233,7 +233,7 @@ void test_normalise() {
         "\nstart: 2027-01-15\n\nRow F, seat 12\n\nConcert");
   const store::AppRules rules = eventRules();
   CHECK(rules.maxBody == 4000 && std::string(rules.many) == "events" && std::string(rules.label) == "Events" &&
-        rules.normalise == normaliseEvent && rules.v == 1);
+        rules.normalise && rules.v == 1);
   CHECK(rules.title("Dentist\n\nBring the card") == "Dentist");
 }
 

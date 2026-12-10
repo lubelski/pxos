@@ -29,13 +29,16 @@ Refresh App::devOpenApp(const std::string& name, uint32_t nowMs, bool& found) {
       break;
     }
   }
+  const LauncherApp* record = nullptr;
+  for (const LauncherApp& a : *launcherApps_)
+    if (!found && a.record >= 0 && sameName(name, a.name)) record = &a, found = true;
   if (!found || asleep_) return Refresh::None;
   if (overlay_ == Overlay::Busy) {
     log("ui: dev open refused reason=busy");
     return Refresh::None;
   }
   nowMs_ = nowMs;
-  log("ui: dev open app=%s", appName(id));
+  log("ui: dev open app=%s", record ? record->name : appName(id));
   Refresh r = Refresh::None;
   {
     const UseFont use(*this, screenFont());
@@ -44,7 +47,7 @@ Refresh App::devOpenApp(const std::string& name, uint32_t nowMs, bool& found) {
     if (screen_ != Screen::Launcher || overlay_ != Overlay::None) r = goHome();
   }
   const UseFont use(*this, screenFont());
-  return noteRefresh(moreRefresh(r, openApp(id)));
+  return noteRefresh(moreRefresh(r, record ? openLauncherApp(*record) : openApp(id)));
 }
 
 Refresh App::devHome(uint32_t nowMs) {
