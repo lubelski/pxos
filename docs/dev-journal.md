@@ -4907,5 +4907,11 @@ have been taken for a new one, and its first save would have replaced the
 file. The store asks `stat()` now, and only "no such file" is missing.
 Anything else refuses the collection's saves until a boot that can read it.
 
+**Decision: a save that fails says so however it is left.** Done said "Not
+saved", and Home went to the launcher without a word. Now that a full flash
+is noticed, that would be how most people met it. The alert comes up over
+wherever they went. In the Tasks and Datebook menus, and at Details…, it
+comes up in place of what was asked for, which the next try opens.
+
 Not seen on the device: that a full flash's error gets through is taken
 from the source.

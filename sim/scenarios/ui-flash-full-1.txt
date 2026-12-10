@@ -1,7 +1,7 @@
 # A flash with no room, part 1 of 2 (run by x4sim on ui-memo-persist-1's
 # --flash-dir, with its ten memos in it). A change to the tenth, "milk",
 # does not save: not added to the file's end, and not by the rewrite the
-# next save makes of it. With room again a save takes all of it. With none
+# next save makes of it, and Home says so. With room again a save takes all of it. With none
 # again, the one after that says so on Done, and the run ends there.
 0:WAIT:^ui: memos loaded=10 damaged=0 seeded=0 store=ok count=10
 0:WAIT:^ui: shown screen=launcher .*n=1 
@@ -19,7 +19,11 @@
 700:HOME
 0:WAIT:^ui: store save app=memos mode=append entries=1 .*ok=0$
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=5 ok=0 text="milkm"
-0:WAIT:^ui: shown screen=launcher 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert 
+0:SHOT:memo-not-saved-home.png
+200:TAP:110,660
+0:WAIT:^ui: close overlay=alert why=done
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none 
 200:TAP:171,235
 0:WAIT:^ui: shown screen=memo:10/10 
 200:TAP:381,618
@@ -27,7 +31,10 @@
 700:HOME
 0:WAIT:^ui: store save app=memos mode=rewrite why=torn .*ok=0$
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=6 ok=0 text="milkmm"
-0:WAIT:^ui: shown screen=launcher 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert 
+200:TAP:110,660
+0:WAIT:^ui: close overlay=alert why=done
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none 
 0:FLASH:room
 200:TAP:171,235
 0:WAIT:^ui: shown screen=memo:10/10 

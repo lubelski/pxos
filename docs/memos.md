@@ -123,7 +123,9 @@ simulator unchanged.
 - **When a save fails** (the store is full or did not mount), the memo stays
   in memory, so nothing typed is lost before a restart, and an alert says
   "Not saved" (over the list after Done, over the memo after the Keyboard
-  control).
+  control, and over wherever it went after Home, New Memo or any other way
+  out). The other apps' alerts say the same of a task, an event, a note
+  and a card app's record.
 
 ## Categories
 
