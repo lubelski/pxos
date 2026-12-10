@@ -1,0 +1,10 @@
+# The splash screen at a restart (docs/power.md), --splash: a full refresh,
+# in the background while setup() goes on, then the first screen with a
+# fast one. Run by x4sim.
+0:WAIT:^ui: splash start t=0 held=upright$
+0:SHOT:splash.png
+0:WAIT:^ui: splash shown_ms=1612 waited_ms=1612 start_ms=0 call_ms=0$
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=1 
+0:WAIT:^ui: first_screen up_ms=2212 ready_ms=0 refresh=fast$
+0:SHOT:after-splash.png
+0:QUIT

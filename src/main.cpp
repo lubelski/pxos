@@ -51,7 +51,7 @@
 #include "drive/usb_phy.h"
 #include "esp_heap_caps.h"
 #else
-#include "sim_host.h"  // the simulator's options: a fixed pairing code for the tests
+#include "sim_host.h"  // the simulator's options: a fixed pairing code for the tests, the splash
 #endif
 
 #include "esp_ota_ops.h"
@@ -86,6 +86,7 @@
 #include "ui/datebook.h"
 #include "ui/drive_app.h"
 #include "ui/records.h"
+#include "ui/splash.h"
 #include "ui/storage.h"
 
 // Refresh in the background: start the panel's waveform and keep reading
@@ -1950,6 +1951,54 @@ void firstScreenUp(uint32_t now) {
   logFirstScreen();
 }
 
+// The splash screen (ui/splash.h), while the device starts.
+struct Splash {
+  bool up = false;  // this boot showed it
+  uint32_t startMs = 0;
+  uint32_t callMs = 0;    // in the driver's call that started its refresh
+  uint32_t shownMs = 0;   // from its start until the first screen could follow
+  uint32_t waitedMs = 0;  // of that, waiting for the panel with nothing else to do
+};
+Splash splash;
+
+void logSplash() {
+  serial_log::print("ui: splash shown_ms=%lu waited_ms=%lu start_ms=%lu call_ms=%lu\n",
+                    static_cast<unsigned long>(splash.shownMs), static_cast<unsigned long>(splash.waitedMs),
+                    static_cast<unsigned long>(splash.startMs), static_cast<unsigned long>(splash.callMs));
+}
+
+// Puts the splash on the panel, which needs a full refresh: after a reset
+// the controller does not know what it shows. It runs in the background
+// while the rest of setup() loads the records and checks the card. Nothing
+// there touches the panel: the card is on the SDMMC pins, and the touch
+// controller, clock and gauge on I2C. The first screen can be drawn
+// meanwhile too (drawFrame()).
+void startSplash(ui::Orientation o) {
+  splash.up = true;
+  splash.startMs = millis();
+  ui::drawSplash(display.getFrameBuffer(), display.getDisplayWidthBytes(), o, X4_BUILD_ID);
+  serial_log::print("ui: splash start t=%lu held=%s\n", static_cast<unsigned long>(splash.startMs),
+                    ui::orientationLogName(o));
+  const uint32_t called = millis();
+  if (kAsyncRefresh) {
+    display.displayBufferAsync(EInkDisplay::FULL_REFRESH);
+  } else {
+    display.displayBuffer(EInkDisplay::FULL_REFRESH);
+  }
+  splash.callMs = millis() - called;
+}
+
+// Waits out the splash's refresh, once the first screen is ready to follow.
+void finishSplash() {
+  if (!splash.up) return;
+  const uint32_t ready = millis();
+  if (kAsyncRefresh) display.waitRefreshComplete();
+  const uint32_t now = millis();
+  splash.waitedMs = now - ready;
+  splash.shownMs = now - splash.startMs;
+  logSplash();
+}
+
 // The wake's line, once its screen is on the panel. Kept, to be printed
 // again as `ui: last_wake`.
 void logWake(uint32_t now) {
@@ -1963,12 +2012,15 @@ void logWake(uint32_t now) {
 
 // `ui: last_sleep` and `ui: last_wake`: the fields of the last `ui: sleep`
 // and `ui: wake` lines, as they were, when there are any. Then the boot's
-// `ui: first_screen` line again.
+// `ui: splash` and `ui: first_screen` lines again.
 void logLastLines() {
   const power::LastLines& last = power::board::lastLines();
   if (last.sleep[0] != '\0') serial_log::print("ui: last_sleep %s\n", last.sleep);
   if (last.wake[0] != '\0') serial_log::print("ui: last_wake %s\n", last.wake);
-  if (firstScreen.upMs > 0) logFirstScreen();
+  if (firstScreen.upMs > 0) {
+    if (splash.up) logSplash();
+    logFirstScreen();
+  }
 }
 
 // Deep sleep: the record is in RTC memory already. Unmounts the data
@@ -2622,6 +2674,17 @@ void setup() {
   // ACTIVE.displayController before begin() picks the driver.
   const bool promoted = freeink::applyXteinkDisplayController();
   display.begin();
+  // Preferences this early for the one thing the splash needs of them, how
+  // the screen is held.
+  nvs.begin(kNvsNamespace, false);
+  bool loaded;
+  const ui::Settings settings = loadSettings(loaded);
+#ifdef ESP_PLATFORM
+  constexpr bool splashOn = true;
+#else
+  const bool splashOn = sim::splash();  // x4sim --splash
+#endif
+  if (splashOn && ui::splashShows(deepWake)) startSplash(settings.orientation);
   input.begin();
   charging = power::board::charging();
   if (charging) serial_log::print("ui: charging=1 t=%lu\n", static_cast<unsigned long>(millis()));
@@ -2637,13 +2700,13 @@ void setup() {
       power::encodeSleepRecord(rec, bytes);
       power::board::saveRecord(bytes, sizeof(bytes));
       power::board::railsOff();
+      nvs.end();
       display.deepSleep();
       power::board::flushLog();
       power::board::deepSleep();
     }
   }
 
-  nvs.begin(kNvsNamespace, false);
   // A share that just ended (docs/drive.md): its result screen opens below.
   takeDriveRecords();
   mountStorage();
@@ -2659,8 +2722,6 @@ void setup() {
     grayMsb = allocate(plane);
   }
 
-  bool loaded;
-  const ui::Settings settings = loadSettings(loaded);
   static ui::App theApp(settings, millis(), logLine, X4_BUILD_ID, &memos, &deviceStorage, &legacyMemos, &tasks,
                         &categories, &events);
   app = &theApp;
@@ -2770,11 +2831,15 @@ void setup() {
   applyLight(resumed ? "wake" : "boot", true);
   // The press that turned the device on or woke it is not a press.
   powerButton.ignoreUntilUp();
-  // A timer that ended while the device was off or asleep goes off in the
-  // first refresh: its alert and its first blink.
-  const ui::Refresh first = ui::moreRefresh(ui::Refresh::Full, app->tick(millis()));
-  drawFrame(first, false);
+  // The splash's refresh was the full one a reset needs, so the first screen
+  // replaces it with a fast one, as one screen replaces another. A timer
+  // that ended while the device was off or asleep goes off in the same
+  // refresh: its alert and its first blink.
+  const ui::Refresh first =
+      ui::moreRefresh(splash.up ? ui::Refresh::Fast : ui::Refresh::Full, app->tick(millis()));
+  drawFrame(first, refreshing());
   firstScreen = {true, static_cast<uint32_t>(millis()), 0, first};
+  finishSplash();
   refreshPanel();
   autoSleep.activity(millis());
   if (!refreshing()) firstScreenUp(millis());

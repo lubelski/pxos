@@ -1,0 +1,8 @@
+# A wake from deep sleep whose sleep record is bad (--splash): the boot
+# starts over at the launcher, and still shows no splash, since the reader
+# only woke it. sim_test.sh damages the record a deep sleep left. Run by
+# x4sim.
+0:WAIT:^ui: power reset=deepsleep resumed=0 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=1 
+0:WAIT:^ui: first_screen up_ms=[0-9]+ ready_ms=0 refresh=full$
+0:QUIT

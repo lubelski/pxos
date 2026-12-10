@@ -916,7 +916,8 @@ pixel for pixel. The sampler still shows all eight variants.
 
 | Event | Refresh |
 |---|---|
-| Boot | Full |
+| A restart or power-on | Full for the [splash screen](power.md#the-splash-screen), then fast for the first screen |
+| A wake from sleep | Full |
 | A tap or key that changes the screen | One fast refresh |
 | A launcher icon | Fast with the cell inverted, then fast with the app |
 | Closing a menu, popup or dialog, however it closes | Fast, and full on every 5th close since the last full refresh |

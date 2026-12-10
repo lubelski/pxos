@@ -78,6 +78,13 @@ deep sleep keeps the chip's RTC memory in `DIR.rtc-memory`, and the next
 run with that folder boots as a wake from deep sleep, `--slept-ms N` later
 (default 0).
 
+`--splash` shows the splash screen at boot, as the device does at every
+restart ([power.md](power.md#the-splash-screen)). Without it a run starts
+with its first screen and a full refresh, as a wake from deep sleep does,
+so a scenario's refresh counts and times are its own. The splash is up only
+inside `setup()`: the script's due steps run when the wait for its refresh
+ends, so `0:WAIT:^ui: splash start` and `0:SHOT:...` save it.
+
 Exit status: 0 after `QUIT`, a restart the firmware asks for, or deep
 sleep, 1 when a
 WAIT times out, 2 for a bad script or option, 3 when `--max-ms` passes
@@ -280,6 +287,9 @@ default.
 | `ui-card-copy-1`, `-2` | Mono only, two runs on one `--flash-dir` and `--card-dir`: the boot's catch-up writes the nine memos' files; a new memo's file is written and read back; with the card taken out an edit and a delete wait, and Preferences > Storage says "2 waiting"; put back, Test card's catch-up rewrites the one and removes the other's file, and the panel follows to "Up to date". The second run finds every file right. `sim_test.sh` then checks the card's folder: nine files, each a record's under its own id, the edit in its file, the deleted memo's file gone, no temp files. |
 | `ui-migrate` | Mono only. A fresh `--flash-dir` with three memos in the old one-file-each format, one damaged file and the old book record, written by `sim_test.sh`: the first boot moves the three into the store with their ids, reads them back, removes their files and the book record, leaves the damaged file, seeds nothing, and copies the three to the card. |
 | `ui-bench` | Mono only. `SERIAL:bench 100`: the bench's lines, then nothing of it left in flash or on the card, and the memos' files as they were. An unknown command, `bench 0`, and a second `bench` typed while one runs are refused. |
+| `ui-splash`, `ui-splash-turned` | `--splash`, Mono: the splash, upright and turned (equal to the host renders), in a full refresh, then the first screen in a fast one. `ui-splash-turned` runs after `ui-turned` on one `--flash-dir` with `--keep-nvs`. |
+| `ui-splash-blocking` | `--splash`, `x4sim-gray` and `x4sim-blocking`: the same where every refresh blocks. |
+| `ui-splash-bad-record` | `--splash`, Mono: a wake from deep sleep with a damaged sleep record shows no splash. `ui-sleep-deep-2` and `ui-battery-low-2` run with `--splash` too, and show none. |
 | `ui-tap-during-refresh` | `x4sim-blocking` only. A finger down through boot is ignored, a second tap inside a fast refresh is merged, and a tap while an app opens is merged too (see below). |
 
 The touch probe's cases, run by `x4sim-probe`:

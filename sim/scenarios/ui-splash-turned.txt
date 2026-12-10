@@ -1,0 +1,7 @@
+# The splash screen at a restart with the screen turned (--splash):
+# sim_test.sh runs ui-turned first on the same --flash-dir, with --keep-nvs,
+# which leaves it right edge up. Run by x4sim.
+0:WAIT:^ui: splash start t=0 held=right_edge_up$
+0:SHOT:turned-splash.png
+0:WAIT:^ui: shown screen=launcher .*held=right_edge_up refresh=fast n=1 
+0:QUIT

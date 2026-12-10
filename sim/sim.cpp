@@ -9,7 +9,7 @@
 //              [--flash-unreadable] [--sd-card MODE] [--card-dir DIR]
 //              [--battery N|none] [--charging] [--usb] [--gauge-profile none]
 //              [--clock-chip none|unset] [--slept-ms N] [--keep-nvs] [--wifi joins|no-network]
-//              [--mac NAME=HOST:PORT]... [--pair-code NNNNNN]
+//              [--mac NAME=HOST:PORT]... [--pair-code NNNNNN] [--splash]
 //
 // --flash-dir keeps the simulated littlefs partition in DIR, so a second
 // run with the same DIR starts with what the first wrote (a restart). The
@@ -35,6 +35,10 @@
 // --flash-unreadable makes the data partition hold bytes that are not a
 // filesystem, as after the partition table changes without the erase: it
 // does not mount and is not blank, so the firmware must leave it alone.
+//
+// --splash shows the splash screen at boot (src/ui/splash.h), as the device
+// does. Without it a run starts with the first screen, as a wake from deep
+// sleep does, so a scenario's refreshes and times are its own.
 //
 // --sd-card picks the model microSD card (test/host/fake_card.h): fat32
 // (the default), exfat, none, read-fail, write-fail or blank. --card-dir
@@ -154,6 +158,8 @@ bool keepNvsOption = false;
 WifiModel wifiModel = WifiModel::Joins;
 std::vector<ModelMac> modelMacs;
 std::string pairCodeOption;
+bool splashOption = false;
+bool inSetup = false;  // the firmware's setup() is running
 // What the script has typed at the serial console, not yet read.
 std::string serialIn;
 // esp_random()'s count.
@@ -198,6 +204,7 @@ bool keepNvs() { return keepNvsOption; }
 WifiModel wifi() { return wifiModel; }
 const std::vector<ModelMac>& macs() { return modelMacs; }
 const std::string& pairCode() { return pairCodeOption; }
+bool splash() { return splashOption; }
 void advance(uint32_t ms) { clockMs += ms; }
 
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
@@ -329,7 +336,13 @@ uint8_t* EInkDisplay::getFrameBuffer() const { return sim::frameBuffer(); }
 void EInkDisplay::displayBuffer(RefreshMode mode, bool) { sim::onRefresh(mode); }
 void EInkDisplay::displayBufferAsync(RefreshMode mode) { sim::onRefreshAsync(mode); }
 bool EInkDisplay::refreshBusy() { return sim::refreshBusy(); }
-void EInkDisplay::waitRefreshComplete() { sim::waitRefresh(); }
+void EInkDisplay::waitRefreshComplete() {
+  const bool waits = sim::refreshBusy();
+  sim::waitRefresh();
+  // A wait inside setup() is for the splash, still on the glass: the
+  // script's due steps run here, so a scenario can take its screenshot.
+  if (waits && sim::inSetup) sim::pumpScript();
+}
 void EInkDisplay::displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool) {
   sim::onWindowRefresh(x, y, w, h);
 }
@@ -798,6 +811,8 @@ int main(int argc, char** argv) {
       sim::pairCodeOption = next();
       if (sim::pairCodeOption.size() != 6 || sim::pairCodeOption.find_first_not_of("0123456789") != std::string::npos)
         fail(2, "--pair-code takes six digits");
+    } else if (a == "--splash") {
+      sim::splashOption = true;
     } else if (a == "--keep-nvs") {
       sim::keepNvsOption = true;
     } else if (a == "--slept-ms") {
@@ -816,7 +831,9 @@ int main(int argc, char** argv) {
   steps = parseScript(script);
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
 
+  sim::inSetup = true;
   setup();
+  sim::inSetup = false;
 
   for (;;) {
     runDueSteps();
