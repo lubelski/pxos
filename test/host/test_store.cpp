@@ -11,6 +11,7 @@
 
 #include <cstdio>
 #include <algorithm>
+#include <cerrno>
 #include <cstring>
 #include <map>
 #include <set>
@@ -400,21 +401,21 @@ struct ModelFlash : FlashFiles {
   std::map<std::string, std::vector<uint8_t>> files;
   std::map<int, Open> opened;
   std::set<std::string> stuck;
+  std::set<std::string> shut;  // there, and cannot be looked up or opened
   int last = 0, writes = 0;
 
   void restart() {
     fail = Fail::None;
     stuck.clear();
   }
-  bool exists(const std::string& name) override { return files.count(name) > 0; }
   bool list(std::vector<std::string>&) override { return false; }
   bool read(const std::string& name, std::vector<uint8_t>& out) override {
-    if (!exists(name)) return false;
+    if (!files.count(name) || shut.count(name)) return false;
     out = files[name];
     return true;
   }
   bool rename(const std::string& from, const std::string& to) override {
-    if (fail == Fail::Rename || !exists(from) || stuck.count(from) || stuck.count(to)) return false;
+    if (fail == Fail::Rename || !files.count(from) || stuck.count(from) || stuck.count(to)) return false;
     files[to] = files[from];
     files.erase(from);
     return true;
@@ -422,6 +423,7 @@ struct ModelFlash : FlashFiles {
   bool remove(const std::string& name) override { return !stuck.count(name) && files.erase(name) > 0; }
 
  protected:
+  int lookUp(const std::string& name) override { return shut.count(name) ? EIO : files.count(name) ? 0 : ENOENT; }
   int openToWrite(const std::string& name, bool append) override {
     if (fail == Fail::Open) return -1;
     if (!append) files[name].clear();
@@ -551,6 +553,33 @@ void test_flash_errors() {
   g.restart();
   Collection boot("memos", &g, env());
   CHECK(std::strcmp(boot.load().reason, "adopted_tmp") == 0 && boot.count() == 1);
+}
+
+// A file that is there and cannot be opened, for now or for good, is not
+// taken for one that is missing, whose first save would replace it.
+void test_file_that_does_not_open() {
+  for (const char* name : {"memos.db", "memos.db.tmp"}) {
+    idCount = 0;
+    ModelFlash f;
+    bool stored;
+    {
+      Collection c("memos", &f, env());
+      c.load();
+      c.put(0, 1, "a", {}, "a", stored);
+    }
+    if (std::strcmp(name, "memos.db") != 0) CHECK(f.rename("memos.db", name));
+    const auto was = f.files;
+    f.shut.insert(name);
+    Collection c("memos", &f, env());
+    const LoadReport r = c.load();
+    CHECK(!r.usable && r.existed && c.count() == 0);
+    CHECK(c.put(0, 1, "b", {}, "b", stored) >= 0 && !stored);
+    CHECK(!c.flush() && !c.compact() && !c.create() && f.files == was);
+    // The next boot, when it opens.
+    f.shut.clear();
+    Collection next("memos", &f, env());
+    CHECK(next.load().usable && next.count() == 1 && next.at(0).body == "a");
+  }
 }
 
 void test_compaction_and_deletes() {
@@ -1024,6 +1053,7 @@ int main() {
   test_damage();
   test_failed_writes();
   test_flash_errors();
+  test_file_that_does_not_open();
   test_compaction_and_deletes();
   test_quiet_compaction();
   test_copy_after_save();

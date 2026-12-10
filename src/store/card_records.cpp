@@ -73,10 +73,9 @@ CardRecords::~CardRecords() { backups_.setCardRecords(nullptr); }
 
 void CardRecords::find() {
   std::vector<std::string> names;
-  if (!files_ || !files_->list(names)) {
-    if (env_.log) env_.log("ui: card records list=failed");
-    return;
-  }
+  // When they cannot all be told, those that can: one left out is taken up
+  // when its app is opened.
+  if (files_ && !files_->list(names) && env_.log) env_.log("ui: card records list=failed");
   // The same order at every boot. A temp without its file is the first
   // write cut off, or one a rename left (collection.h): load() settles it.
   std::sort(names.begin(), names.end());

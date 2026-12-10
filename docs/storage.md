@@ -160,7 +160,8 @@ size. The log line names each (`why=`, under "Log lines").
   failed partway, the partition full for example. It is left out, and the
   next save rewrites the file without it.
 - A file that is there but is not a store file, is of a newer format, or
-  does not read, is left exactly as it is. The app keeps its records in
+  does not open or read, is left exactly as it is. One is missing only when
+  the flash says so: a look that fails some other way counts as there. The app keeps its records in
   memory, every save is refused ("Not saved"), and nothing is written over
   what a person might want to recover.
 - A save counts as one only when its bytes are in flash

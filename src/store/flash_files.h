@@ -1,7 +1,8 @@
 // The store's files where a write is open, write, sync and close, as in the
 // data partition's littlefs (src/main.cpp): append and replace, which say
-// they worked only when the bytes are in flash. Pure C++; the calls are
-// the device's POSIX ones, or a model's in the host tests and the simulator.
+// they worked only when the bytes are in flash, and exists, which says a
+// file is missing only when the flash does. Pure C++; the calls are the
+// device's POSIX ones, or a model's in the host tests and the simulator.
 //
 // Every call's answer counts, and sync's most. A partition that is full may
 // say so only there: littlefs takes small writes into a buffer, and commits
@@ -13,12 +14,18 @@
 // commit once, as a close alone does.
 #pragma once
 
+#include <cerrno>
+
 #include "files.h"
 
 namespace store {
 
 class FlashFiles : public Files {
  public:
+  // A file that cannot be looked up is there. Its load then fails, and the
+  // collection refuses every save (collection.h); taken for missing, it
+  // would be a new one, whose first save replaces the file.
+  bool exists(const std::string& name) override { return lookUp(name) != ENOENT; }
   bool append(const std::string& name, const uint8_t* data, size_t len) override {
     return writeTo(name, true, data, len);
   }
@@ -37,6 +44,9 @@ class FlashFiles : public Files {
   }
 
  protected:
+  // 0 when it is there; else what stat() says is wrong, ENOENT when it is
+  // not.
+  virtual int lookUp(const std::string& name) = 0;
   // A number for the file, open to be added to or emptied, and made when it
   // is not there. Below 0: it did not open.
   virtual int openToWrite(const std::string& name, bool append) = 0;

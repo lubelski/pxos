@@ -4900,5 +4900,12 @@ The other choice was to compare the file's size after closing. It needs a
 lookup a save, and it tells less: a file of the right size can be the one
 that was there.
 
+**Finding: a file that did not open was taken for one that was not there.**
+Arduino's `LittleFS.exists()` opens the file to answer. At boot a
+collection whose file did not open, for want of memory for example, would
+have been taken for a new one, and its first save would have replaced the
+file. The store asks `stat()` now, and only "no such file" is missing.
+Anything else refuses the collection's saves until a boot that can read it.
+
 Not seen on the device: that a full flash's error gets through is taken
 from the source.

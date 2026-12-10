@@ -43,12 +43,14 @@
 #include <x4_build_id.h>  // X4_BUILD_ID: generated at build time, "sim" in the simulator
 
 #include <atomic>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <new>
 
 #ifdef ESP_PLATFORM
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "drive/usb_phy.h"
@@ -259,16 +261,18 @@ class LittleFsStoreFiles : public store::FlashFiles {
   bool mounted = false;
 
   bool available() override { return mounted; }
-  bool exists(const std::string& name) override { return mounted && LittleFS.exists(path(name).c_str()); }
   bool list(std::vector<std::string>& names) override {
     names.clear();
     if (!mounted) return false;
     File dir = LittleFS.open(kStoreDir, "r");
     if (!dir || !dir.isDirectory()) return false;
-    // By name alone: opening each is what is slow on littlefs.
-    for (auto n = dir.getNextFileName(); n.c_str()[0] != '\0'; n = dir.getNextFileName())
+    // By name alone: opening each is what is slow on littlefs. No name is
+    // the last one's, or readdir()'s failing, which sets errno.
+    for (errno = 0;; errno = 0) {
+      const auto n = dir.getNextFileName();
+      if (n.c_str()[0] == '\0') return errno == 0;
       names.push_back(std::strrchr(n.c_str(), '/') + 1);
-    return true;
+    }
   }
   bool read(const std::string& name, std::vector<uint8_t>& out) override {
     if (!mounted) return false;
@@ -292,6 +296,13 @@ class LittleFsStoreFiles : public store::FlashFiles {
 
  protected:
 #ifdef ESP_PLATFORM
+  // Not LittleFS.exists(), which opens the file: a file that does not open
+  // would be one that is not there.
+  int lookUp(const std::string& name) override {
+    struct stat st;
+    if (!mounted) return ENOENT;
+    return ::stat((kFsBase + path(name)).c_str(), &st) == 0 ? 0 : errno;
+  }
   int openToWrite(const std::string& name, bool append) override {
     if (!mounted) return -1;
     return ::open((kFsBase + path(name)).c_str(), O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
@@ -300,6 +311,9 @@ class LittleFsStoreFiles : public store::FlashFiles {
   bool sync(int file) override { return ::fsync(file) == 0; }
   bool close(int file) override { return ::close(file) == 0; }
 #else
+  int lookUp(const std::string& name) override {
+    return mounted && LittleFS.exists(path(name).c_str()) ? 0 : ENOENT;
+  }
   int openToWrite(const std::string& name, bool append) override {
     return mounted ? sim::flashOpen(path(name), append) : -1;
   }
