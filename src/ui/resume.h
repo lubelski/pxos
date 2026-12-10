@@ -8,19 +8,24 @@
 
 namespace ui {
 
+// How many screen numbers and Preferences panels the App has used: what a
+// sleep record may hold. app.h checks both against its enums as it compiles.
+constexpr int kResumeScreens = 17;     // 0 to 16, the retired 4 among them
+constexpr int kResumePrefsPanels = 8;  // 0 to 7
+
 struct ResumeState {
   // The screen, in App's order: 0 launcher, 1 memo list, 2 a memo, 3
   // Preferences, 4 retired (a placeholder app until 2026-12-01, restored
   // as the launcher), 5 Restore's list (restored as
   // Preferences > Storage), 6 Tasks' list, 7 a task's note, 8 Calc, 9
   // Clock, 10 Timer, 11 Fonts, 12 Sync, 13 the Reader, 14 Datebook, 15 an
-  // event's note. Tasks, Calc, Fonts, the Reader and Datebook reopen from
-  // their own state (as-tasks, as-calc, as-fonts, as-reader, as-datebook),
-  // saved as they went to sleep.
+  // event's note, 16 Drive. Tasks, Calc, Fonts, the Reader and Datebook reopen
+  // from their own state (as-tasks, as-calc, as-fonts, as-reader,
+  // as-datebook), saved as they went to sleep.
   uint8_t screen = 0;
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;
-  uint8_t prefsPanel = 0;  // General, Buttons, Text, Storage, Keyboard, Light
+  uint8_t prefsPanel = 0;  // General, Buttons, Text, Storage, Keyboard, Light, Wi-Fi, Display
   // Preferences showed its index, prefsPanel being the panel last open. A
   // record from before the index has none, and restores the panel.
   bool prefsIndex = false;

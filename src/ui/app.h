@@ -500,6 +500,7 @@ class App {
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
     Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15, Drive = 16,
+    Count,  // not a screen: a new one goes before it
   };
   // Busy: Import or Restore at work, with no button.
   enum class Overlay : uint8_t {
@@ -564,10 +565,15 @@ class App {
   // A tap on the row: a word selects it, the label flips.
   Refresh tapToggle(Toggle t, int x);
   // The sleep record stores the panel's number: a new one goes at the end.
-  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display };
-  static constexpr int kPrefsPanelCount = 8;
+  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display, Count };
+  static constexpr int kPrefsPanelCount = static_cast<int>(PrefsPanel::Count);
   // Preferences shows panel `p`, not its index.
   bool onPanel(PrefsPanel p) const { return screen_ == Screen::Prefs && !prefsIndex_ && prefsPanel_ == p; }
+  // The sleep record takes the screens and panels there are, and no others
+  // (power::decodeSleepRecord). One that is added must be counted in
+  // resume.h, or a deep sleep on it wakes to the launcher.
+  static_assert(static_cast<int>(Screen::Count) == kResumeScreens, "count the new screen in resume.h");
+  static_assert(kPrefsPanelCount == kResumePrefsPanels, "count the new Preferences panel in resume.h");
   // Opens a panel from the index or the panel picker, or goes back to the
   // index (Done). Fast.
   Refresh openPrefsPanel(int panel, const char* from);
