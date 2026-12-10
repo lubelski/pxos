@@ -303,6 +303,11 @@ struct Menu {
   int count;
 };
 
+// How far a list's or a menu's stippled shadow falls to the right and down
+// of its 1 px border, in Mono. A list keeps 8 px from the area's edges, so
+// its shadow stays on the area.
+constexpr int listShadow(const LineLayout& type = kClassicLayout) { return type.px(6); }
+
 // The menu bar across the area with menu `open` shown and its dropdown
 // under it. The dropdown hangs from the bar's 4 px rule with no top border
 // of its own, so the two meet in one line. The bar is the title row of the
