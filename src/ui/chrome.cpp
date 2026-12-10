@@ -12,16 +12,22 @@ namespace {
 
 constexpr int kPickerInset = kTitleValueInset;  // the title row's picker text ends this far in from the area's right edge
 
-// Shadow under a dropdown or popup, the command buttons' own (v0.2 design):
-// Gray4 is the tight soft shadow (0 2 4, 30%); Mono is a hard 1-pixel
-// shadow right and down.
-void boxShadow(Surface& s, const Rect& r) {
+// Shadow under a dropdown or popup: Gray4 is the tight soft shadow (0 2 4,
+// 30%, v0.2 design); Mono is the box's shape `listShadow()` px right and
+// down, in the icons' stipple, hard-edged and from the border on. It hides
+// what is under it: drawn through, text there ran into the border.
+void boxShadow(Surface& s, const Rect& r, const LineLayout& type) {
   if (s.gray()) {
     s.softShadow(r.x, r.y, r.w, r.h, 0, 0, 2, 4, 0.3f);
-  } else {
-    s.fill({r.x + 1, r.y + 1, r.w, r.h}, kBlack);
+    return;
   }
+  const int d = listShadow(type);
+  s.checker({r.right(), r.y + d, d, r.h}, kBlack, kWhite);
+  s.checker({r.x + d, r.bottom(), r.w - d, d}, kBlack, kWhite);
 }
+
+// A list's border, as a button's: 1 px (owner, 2026-12-09).
+constexpr int kListBorder = 1;
 
 int widestItem(const Font& f, const char* const* items, int count) {
   int w = 0;
@@ -488,12 +494,13 @@ void menuBar(Surface& s, const Menu* menus, int count, int open, Size area, cons
   }
   if (open < 0 || open >= count) return;
   const Rect d = dropdownRect(menus, count, open, area, row);
-  boxShadow(s, d);
+  boxShadow(s, d, row.type);
   s.fill(d, kWhite);
   // Left, right and bottom borders; the bar's rule is the top.
-  s.fill({d.x, d.y, 3, d.h}, kBlack);
-  s.fill({d.right() - 3, d.y, 3, d.h}, kBlack);
-  s.fill({d.x, d.bottom() - 3, d.w, 3}, kBlack);
+  constexpr int t = kListBorder;
+  s.fill({d.x, d.y, t, d.h}, kBlack);
+  s.fill({d.right() - t, d.y, t, d.h}, kBlack);
+  s.fill({d.x, d.bottom() - t, d.w, t}, kBlack);
   listItems(s, d, dropdownItemsTop(row), menus[open].items, menus[open].count, -1, menus[open].count,
             row.type.popupItemH(), nullptr, row.type);
 }
@@ -533,15 +540,18 @@ Rect popupRect(int left, int top, const char* const* items, int count, Size area
   // The same 8 px margin to the border on every side, so a popup opened
   // in a corner sits as far from the top as from the side.
   const int x = std::max(8, std::min(left, area.w - 8 - w));
-  const int y = std::max(8, std::min(top, area.h - 8 - h));
+  // A list too tall for both margins keeps the one at the foot, where its
+  // shadow falls.
+  const int foot = area.h - 8 - h;
+  const int y = std::max(std::min(8, foot), std::min(top, foot));
   return {x, y, w, h};
 }
 
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore,
                int itemH, const Font* const* itemFonts, const LineLayout& type, const PopupIcons& icons) {
-  boxShadow(s, box);
-  s.fill(box, kWhite);
-  s.strokeRoundRect(box.x, box.y, box.w, box.h, Corners::all(0), 3, kBlack);
+  boxShadow(s, box, type);
+  s.fill(box, kBlack);
+  s.fill({box.x + kListBorder, box.y + kListBorder, box.w - 2 * kListBorder, box.h - 2 * kListBorder}, kWhite);
   const int rows = (box.h - 12) / itemH;
   listItems(s, box, box.y, items, count, selected, rows, itemH, itemFonts, type, icons);
   if (ruleBefore > 0 && ruleBefore < count) {

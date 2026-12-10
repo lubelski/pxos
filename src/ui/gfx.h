@@ -8,7 +8,7 @@
 // takes, in one of two render modes chosen in one place (config.h):
 //
 //   Mono   1 bit per pixel: tone >= 128 is white. Screens draw no gray fills
-//          and give buttons and menus a hard 1-pixel shadow (design option C).
+//          and give lists and menus a hard stippled shadow (owner, 2026-12-09).
 //   Gray4  the panel's 4 levels: black, dark, light, white, each pixel taking
 //          the nearest. Gray fills and soft shadows as drawn in the design.
 #pragma once

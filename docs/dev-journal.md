@@ -4694,3 +4694,24 @@ label does not fit beside the toggle at Classic's line; the owner chose "a
 classic dropdown" over wrapping it.
 
 Not on the device yet: all of it.
+
+## 2026-12-09: Lists and menus with a 1 px border and a stippled shadow
+
+The owner: "now that we have our stipple trick, i wonder if a select
+options list can be 1px border + a stipple shadow?" Pickers' lists and
+menus, which draw one shadow, have both; the border was 3 px and Mono's
+shadow a hard black pixel.
+
+**Decision: the shadow hides what is under it.** The other way, black
+pixels alone over what was there, was drawn too: over white they look the
+same, but a line of text just below a Compact menu ran into its border and
+made it look thick and uneven.
+
+No item moves. A list too tall for an 8 px margin at its top and its foot
+now gives up the one at the top, so its shadow stays off the device bar.
+
+**Found, not changed:** turned at Classic's line, Preferences' Panel menu
+(eight items, 546 px) is longer than the area (480 px), so its last item,
+Text, is off the screen. It was so before.
+
+Not on the device yet.

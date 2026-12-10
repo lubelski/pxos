@@ -1631,6 +1631,15 @@ Rect App::menuItemRect(int i) const {
   return {d.x, row.h - 2 + 6 + itemH * i, d.w, itemH};
 }
 
+Rect App::openListRect() const {
+  if (overlay_ == Overlay::Popup) return popupBox_;
+  if (overlay_ != Overlay::Menu) return {};
+  const UseFont use(*this, screenFont());
+  int n;
+  const chrome::Menu* m = menus(n);
+  return chrome::dropdownRect(m, n, openMenu_, area(), titleRow());
+}
+
 Point App::screenPoint(const Rect& r) const {
   const Rect a = areaRect();
   return {a.x + r.x + r.w / 2, a.y + r.y + r.h / 2};

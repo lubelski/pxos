@@ -122,6 +122,17 @@ The same rules, named in `LineLayout`:
 - **Popups and menus** have items `popupItemH()` apart; the chosen item's
   text still sits over the picker's, and a popup's width and the menus'
   are Classic's insets scaled.
+- <a id="lists-and-menus"></a>**A list's and a menu's frame** is a 1 px
+  border, square, and in Mono a hard shadow the box's shape, `px(6)` to
+  the right and down (`chrome::listShadow()`: 6 px at Classic's line, 4 at
+  Compact's), in the launcher icons' 1 px checkerboard. The checkerboard's
+  phase is the screen's, so every list's lines up. The owner, 2026-12-09:
+  "now that we have our stipple trick, i wonder if a select options list
+  can be 1px border + a stipple shadow?" It hides what is under it. Drawn
+  as black pixels alone, with what was under it showing through, text
+  beside a list ran into its border. A list keeps 8 px from the area's
+  right and bottom edges, so its shadow stays on the area. Gray4 keeps its
+  soft shadow. Dialogs and alerts draw a frame of their own and have none.
 - **The launcher's cells** are 120 px in every font, since their labels
   are always Compact; the grid starts under the title row, which is the
   default font's (56 px at Classic's line, 48 at Compact's). Until round 2

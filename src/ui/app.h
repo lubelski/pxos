@@ -215,6 +215,7 @@ class App {
   Rect overlayRowAt(int i) const;
   Rect popupItemRect(int i) const;
   Rect menuItemRect(int i) const;
+  Rect openListRect() const;  // the open popup's or menu's box, its border and not its shadow
   Rect overlayButtonIn(int i) const;  // before overlayShift()
   Rect overlayRowIn(int i) const;
   // The middle of `r`, a rect in the app area, on the screen as it is held
