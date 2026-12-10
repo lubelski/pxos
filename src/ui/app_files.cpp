@@ -17,7 +17,7 @@ namespace {
 
 // At Classic's line (LineLayout::px()).
 constexpr int kStripPad = 21;   // the path's and the foot's line: the room round their text
-constexpr int kStripX = 15;     // their text's left, and so in from the right
+constexpr int kStripX = 15;     // the path's left, and so in from the right
 constexpr int kListGap = 9;     // from the path's rule to the first row
 constexpr int kRowIconX = 18, kNameX = 72;
 constexpr int kSizeGap = 24;    // between a name and its size
@@ -298,7 +298,7 @@ void App::drawFiles(Surface& s) const {
   }
   if (!foot[0]) return;
   s.fill({0, f.footRule, width, 2}, kBlack);
-  s.text(body, kStripX, f.footTop, foot, kBlack);
+  s.textCentered(body, 0, width, f.footTop, foot, kBlack);
 }
 
 // --- Details ------------------------------------------------------------------
