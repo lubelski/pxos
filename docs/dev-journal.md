@@ -4952,3 +4952,38 @@ waited_ms`, and not yet known.
 The record keeps its size and version, so builds before and after this read
 each other's. Its `memoId` was 0 for a card app; it is now a CRC of the
 folder's name, and 0 still means the launcher.
+
+## 2026-12-10: Files (branch `opus/files-app`)
+
+A read-only browser for the microSD card ([files.md](files.md)).
+
+**Decision: Files has its own way to the card, with one call in it.** The
+card driver refuses every path outside `/pxos`, since the card holds the
+owner's files. Letting reads through there would have left one check, on one
+flag, between any of PxOS and those files. Instead the driver has a second
+interface, `CardFolders`, that lists a folder and has nothing else, and Files
+is given only that. The refusal is untouched, and a new test runs the device's
+own driver to hold it there: it had none.
+
+**Decision: a folder is read on the UI's task.** It is bounded instead: two
+thousand names, a second of reading, two of a card that does not answer. The
+card copy's worker would have kept it off that task, behind whatever that
+had queued: with a card just put in, every record. The screen would then
+have needed a state to wait in, and a redraw to leave it.
+
+**Decision: where it was is not kept.** Other apps open where they were left
+after a restart, from NVS. Here that is a path of the owner's, so it is kept
+in memory, and a restart or a deep sleep is back at the root.
+
+**Finding: the core dump.** Arduino's ESP-IDF saves the tasks' stacks to the
+`coredump` partition when the firmware crashes. Nothing in PxOS reads it or
+sends it anywhere. FatFs keeps the name it is reading on the stack, so a
+crash at that moment would leave one in flash, as a crash while a memo is
+drawn may leave a piece of the memo.
+
+**Finding: no card is noticed only by asking.** The slot has no card detect,
+so a card put in was found by a save, a wake or Test card. Files asks every
+five seconds, but only while it is showing that there is none.
+
+Not seen on the device: how long a large folder takes, and what a card
+pulled out while one is being read does.

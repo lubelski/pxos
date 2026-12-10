@@ -185,6 +185,8 @@ const char* appName(AppId id) {
       return "Datebook";
     case AppId::Drive:
       return "Drive";
+    case AppId::Files:
+      return "Files";
   }
   return "";
 }
@@ -215,6 +217,8 @@ const char* appKey(AppId id) {
       return "datebook";
     case AppId::Drive:
       return "drive";
+    case AppId::Files:
+      return "files";
   }
   return "";
 }
@@ -231,6 +235,17 @@ void drawDriveCard(const Pen& p, bool gray) {
     p.grayBox(kL + Pen::kFlushPath, kLabel, kR - kL - 2 * Pen::kFlushPath, kBottom - Pen::kFlushPath - kLabel, 0);
   p.path({kL, kTop, kR - kCut, kTop, kR, kTop + kCut, kR, kBottom, kL, kBottom, kL, kTop});
   for (float x : {42.0f, 50.0f, 58.0f}) p.frr(x, kTop + 7, 4, 12, 0);
+}
+
+// Files' folder, its inside gray when `gray`.
+void drawFilesFolder(const Pen& p, bool gray) {
+  if (gray) {
+    const float outline[] = {31, 67, 31, 29, 36, 25, 49, 25, 55, 32, 83, 32, 83, 67};
+    float xy[14];
+    insetPolygon(outline, 7, Pen::kFlushPath, p.ox, p.oy, xy);
+    p.grayShape(xy, 7);
+  }
+  p.path({31, 67, 31, 29, 36, 25, 49, 25, 55, 32, 83, 32, 83, 67, 31, 67});
 }
 
 }  // namespace
@@ -388,6 +403,10 @@ void drawStippledIcon(const Pen& p, AppId id, bool b) {
     case AppId::Drive:
       // One proposal: the label gray, the contacts solid.
       drawDriveCard(p, true);
+      return;
+    case AppId::Files:
+      // One proposal: the folder's inside gray.
+      drawFilesFolder(p, true);
       return;
     case AppId::Fonts:
     case AppId::Sync:
@@ -604,6 +623,9 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       break;
     case AppId::Drive:
       drawDriveCard(p, false);
+      break;
+    case AppId::Files:
+      drawFilesFolder(p, false);
       break;
     case AppId::Reader:
       // An open book seen from above: two pages from the spine, each a

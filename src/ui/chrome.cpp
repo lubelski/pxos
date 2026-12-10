@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <string>
+#include <vector>
 
 #include "fonts.h"
 #include "icons.h"
+#include "text.h"
 
 namespace ui::chrome {
 
@@ -328,6 +331,22 @@ void dottedRule(Surface& s, int x, int y, int w) {
     } else {
       s.fill({x + dx, y, 2, 1}, kBlack);
     }
+  }
+}
+
+void emptyState(Surface& s, const Rect& room, const char* what, const char* then, const LineLayout& type) {
+  const std::string more = then ? then : "";
+  std::vector<TextLine> lines;
+  if (!more.empty()) wrapText(fonts::kStandard, more, room.w - 2 * type.px(24), lines);
+  const int pitch = type.line + type.px(3), gap = lines.empty() ? 0 : type.px(9);
+  int y = room.y + (room.h - pitch * (1 + static_cast<int>(lines.size())) - gap) / 2;
+  s.textCentered(fonts::kBold, room.x, room.w, y, what, kBlack);
+  y += pitch + gap;
+  for (const TextLine& l : lines) {
+    std::string line = more.substr(static_cast<size_t>(l.start), static_cast<size_t>(l.end - l.start));
+    while (!line.empty() && line.back() == ' ') line.pop_back();
+    s.textCentered(fonts::kStandard, room.x, room.w, y, line.c_str(), kBlack);
+    y += pitch;
   }
 }
 

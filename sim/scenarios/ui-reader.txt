@@ -9,7 +9,7 @@
 # title tab opens Book, and Contents jumps to the last chapter. Home keeps
 # the place and the Reader opens there again. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:399,247
+200:TAP:57,378
 0:WAIT:^ui: press app=Reader
 0:WAIT:^ui: app state load app=reader view=library book=00000000 place=0:0 why=launcher
 0:WAIT:^ui: reader list books=1 read=1
@@ -65,7 +65,7 @@
 200:HOME
 0:WAIT:^ui: app state save app=reader view=page book=[0-9a-f]{8} place=2:0 changed=1 why=home
 0:WAIT:^ui: shown screen=launcher
-1700:TAP:399,247
+1700:TAP:57,378
 0:WAIT:^ui: app state load app=reader view=page book=[0-9a-f]{8} place=2:0 why=launcher
 0:WAIT:^ui: reader chapter spine=3/3
 0:WAIT:^ui: shown screen=reader:page page=1/[0-9]+ overlay=none bars=hidden

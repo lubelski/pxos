@@ -5,7 +5,7 @@
 # again, the one after that says so on Done, and the run ends there.
 0:WAIT:^ui: memos loaded=10 damaged=0 seeded=0 store=ok count=10
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=memos page=1/2 .*n=3 
 200:TAP:432,760
 0:WAIT:^ui: shown screen=memos page=2/2 .*n=4 
@@ -24,7 +24,7 @@
 200:TAP:110,660
 0:WAIT:^ui: close overlay=alert why=done
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none 
-200:TAP:171,235
+200:TAP:285,235
 0:WAIT:^ui: shown screen=memo:10/10 
 200:TAP:381,618
 0:WAIT:^ui: kb key=m
@@ -36,7 +36,7 @@
 0:WAIT:^ui: close overlay=alert why=done
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none 
 0:FLASH:room
-200:TAP:171,235
+200:TAP:285,235
 0:WAIT:^ui: shown screen=memo:10/10 
 200:TAP:381,618
 0:WAIT:^ui: kb key=m
@@ -45,7 +45,7 @@
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=7 ok=1 text="milkmmm"
 0:WAIT:^ui: shown screen=launcher 
 0:FLASH:full
-200:TAP:171,235
+200:TAP:285,235
 0:WAIT:^ui: shown screen=memo:10/10 
 200:TAP:381,618
 0:WAIT:^ui: kb key=m

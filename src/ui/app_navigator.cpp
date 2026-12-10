@@ -139,6 +139,8 @@ Refresh App::goFocused(int item) {
       if (item >= static_cast<int>(list.size())) return Refresh::Fast;
       return openRecord(records()->book.all()[static_cast<size_t>(list[static_cast<size_t>(item)])]);
     }
+    case Screen::Files:
+      return filesOpenRow(item);
     case Screen::Tasks: {
       // A task opens its Details, as Details… does for the task tapped.
       const TaskLayout& l = taskLayout();

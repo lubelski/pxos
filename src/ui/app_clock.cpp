@@ -77,6 +77,7 @@ Refresh App::tick(uint32_t nowMs) {
   if (overlay_ == Overlay::None) {
     const Refresh r = readerTick();
     if (r != Refresh::None) return noteRefresh(moreRefresh(r, tickTimer()));
+    if (const Refresh f = filesTick(); f != Refresh::None) return noteRefresh(moreRefresh(f, tickTimer()));
   }
   return noteRefresh(tickTimer());
 }

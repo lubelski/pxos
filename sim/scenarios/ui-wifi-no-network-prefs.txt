@@ -1,7 +1,7 @@
 # Preferences > Wi-Fi with no network in range (--wifi no-network): a scan
 # finds none, and a network typed by name is not found. Run by x4sim.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,247
+200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index
 200:TAP:80,207
 0:WAIT:^ui: prefs panel=wifi from=index

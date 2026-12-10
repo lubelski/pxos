@@ -6,7 +6,7 @@
 0:WAIT:^ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
 0:WAIT:^ui: shown screen=launcher .*n=1 
 0:WAIT:^ui: card catchup app=memos records=9 ok=0 written=9 replaced=0 finished=0 verified=9 removed=0 edited=0 left=0 foreign=0 failed=0 pending=0 mounted=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 # New, "milk", Done: saved, and its file written and read back.
 200:TAP:80,676
@@ -51,7 +51,7 @@
 # Preferences > Storage, its last page: no card, two copies waiting.
 700:HOME
 0:WAIT:^ui: shown screen=launcher .*refresh=full 
-200:TAP:285,247
+200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index 
 700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index

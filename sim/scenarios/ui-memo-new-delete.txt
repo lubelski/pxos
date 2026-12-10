@@ -2,7 +2,7 @@
 # Record > Delete Memo… with its alert: Cancel keeps the memo, Delete removes
 # it. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 # New: an empty memo, numbered after the last, with the keyboard up.
 200:TAP:80,676

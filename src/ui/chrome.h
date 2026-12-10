@@ -208,6 +208,13 @@ constexpr Rect scrollDownArrow(int bottom, int areaW = kScreenW) { return {areaW
 // A dotted rule under a line of text, as Palm's memo editor drew them.
 void dottedRule(Surface& s, int x, int y, int w);
 
+// What an app shows where it has nothing to, in the middle of `room`: what
+// is missing, in Bold ("No card"), then what to do about it, if there is
+// something, in a line or two ("Put a microSD card in."; null or empty for
+// none). In the font in use, whose line `type` is.
+void emptyState(Surface& s, const Rect& room, const char* what, const char* then = nullptr,
+                const LineLayout& type = kClassicLayout);
+
 // A divider: 1 px of gray, as between the keyboard's keys and the
 // library's books. Mono has no gray, so there it is every other pixel
 // black, which reads as gray at the panel's density.

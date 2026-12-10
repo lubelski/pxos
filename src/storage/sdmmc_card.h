@@ -6,11 +6,14 @@
 #pragma once
 
 #include "card.h"
+#include "card_folders.h"
 
 namespace storage {
 
 // The one driver for the slot.
 CardDriver& sdmmcCard();
+// The same card's folders, to look at (card_folders.h).
+CardFolders& sdmmcCardFolders();
 
 // For code that calls FatFs itself (the storage probe, src/storage_probe/):
 // the FatFs path of `path` on the mounted card, "<drive>:" + path, under the

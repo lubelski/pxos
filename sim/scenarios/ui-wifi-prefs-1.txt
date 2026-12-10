@@ -7,7 +7,7 @@
 # reach the log (sim_test.sh counts). Run by x4sim with --flash-dir and
 # --keep-nvs, before ui-wifi-prefs-2.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,247
+200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index
 200:TAP:80,207
 0:WAIT:^ui: prefs panel=wifi from=index

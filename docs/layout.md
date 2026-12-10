@@ -36,6 +36,7 @@ A screen takes the line of the font it draws in:
 | Tasks (list and note) | Tasks' Font, or the default font |
 | The launcher | The default font; its icons' labels always Compact |
 | Preferences, and its Restore list | The default font |
+| Files | The default font |
 
 **Everything on a screen is in its font** (`App::screenFont()`): the title
 row and the menu bar in the font's Bold, the rows and prose, the buttons,

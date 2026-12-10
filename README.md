@@ -50,7 +50,9 @@ the sizes side by side ([docs/fonts-app.md](docs/fonts-app.md)), and
 Reader is a barebones EPUB reader for the books in `pxos/books` on the
 card ([docs/reader.md](docs/reader.md)), and Drive puts the card on a
 computer as a USB drive, from a small firmware image of its own that PxOS
-restarts into ([docs/drive.md](docs/drive.md)). These are the launcher's apps,
+restarts into ([docs/drive.md](docs/drive.md)), and Files shows what is on
+the card, and changes none of it ([docs/files.md](docs/files.md)). These are
+the launcher's apps,
 filed under its own categories (Main, System and Utilities to start),
 which Home steps through as Palm's did; the placeholder apps of earlier
 builds are gone ([docs/launcher.md](docs/launcher.md#the-launchers-categories)). The portrait touch probe from bring-up
@@ -318,12 +320,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   namespace `drive`; a change to a record's bytes bumps
   `drive::kRecordFormat`. The simulator has no `app1`, so Share there
   refuses with `reason=no_image`. `drive last` (serial) prints the boot's
-  result line again. The Drive app takes the launcher's fourth cell, so
-  every app from Fonts on moved one cell: upright Fonts `TAP:57,247`,
-  Memos `171,247`, Prefs `285,247`, Reader `399,247`, Sync `57,378`,
-  Tasks `171,378`, Timer `285,385`; turned (six across) Memos is the
-  sixth cell of the first row, Prefs the first of the second, Sync
-  `TAP:232,287`. To build the Drive image alone: `PLATFORMIO_CORE_DIR=...
+  result line again. To build the Drive image alone: `PLATFORMIO_CORE_DIR=...
   .venv/bin/pio run -e x4pro-drive` (as `build.sh` sets it in a worktree).
 - Developer mode ([docs/developer-mode.md](docs/developer-mode.md)):
   Preferences > General > Dev Mode (settings format 11) lets
@@ -395,6 +392,16 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   In the simulator the second run needs `--keep-nvs`, or it has neither the
   list of apps nor their places and wakes to the launcher. A step's
   `WAIT` sees only lines since the last `TAP`, `HOME` or `KEY`.
+- Files ([docs/files.md](docs/files.md)) is `src/ui/app_files.cpp` and
+  `files.*`; its tests, `test/host/test_ui_files.h`, run alone with
+  `PXOS_UI_FILES=1 .pio/host/test_ui`. No name or path on the card goes in a
+  log line: say how many, and how deep. The model card's `owner` is the
+  owner's files, which `readFolder()` lists and nothing else finds.
+  `test_sdmmc_card` compiles the device's own card driver,
+  `src/storage/sdmmc_card.cpp`, over `test/host/esp/`, the little of Arduino,
+  ESP-IDF and FatFs it uses; a new call there is a line or two in
+  `esp_stub.h`. FatFs as Arduino ships it keeps a long name on the stack
+  (`CONFIG_FATFS_LFN_STACK`), gives names in UTF-8, and has no exFAT.
 - A card app that is a list of records is `src/ui/card_fields.*` (what
   app.txt says, and a record as the app shows it) and
   `src/ui/app_records.cpp` (its screens). Its tests are
@@ -484,10 +491,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   with the flag and no other build dir. `nm -C` on the ELF shows
   `ui::gStippleSampler` as `D` (data, set) when the flag took.
 - The launcher's icons are in A to Z order on All, four across upright
-  and six turned, and tests and scenarios tap them by place
-  (`kCell(col), kRow(row)` in `test/host/test_ui.cpp`, `TAP:x,y` in
-  `sim/scenarios/`): a new app moves every icon after it, so those taps
-  move with it. Adding an app touches `AppId` and `kApps` (`icons.h`),
+  and six turned, and a new app moves every icon after it. The host
+  tests tap an app by its name (`kAppX(AppId::Memos)`, `kAppY()`, and
+  `kTurnedAppX()`, `kTurnedAppY()`, in `test/host/test_ui.cpp`), but the
+  scenarios tap places, which move: a log's `ui: press app=` line after a
+  `ui: tap` says which taps those are. Now, upright: Files `TAP:57,247`,
+  Fonts `171,247`, Memos `285,247`, Prefs `399,247`, Reader `57,378`, Sync
+  `171,378`, Tasks `285,378`, Timer `399,385`; turned, Fonts is the sixth
+  of the first row, Memos the first of the second, and Sync
+  `TAP:232,402`. Adding an app touches `AppId` and `kApps` (`icons.h`),
   `App::Screen` (the sleep record stores it; `kResumeScreens` in
   `src/ui/resume.h`, which the compiler checks), the launcher's
   member seeds in `app.cpp`, and the source lists in
@@ -513,10 +525,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `tapButton(r, i)`. Event Time and Go to Date draw at Classic's sizes in
   every font, at the places in `src/ui/app_layout.h`, as Set Time does.
   The App loads the events (`ui: events loaded=...`); `main.cpp` no longer
-  does. Datebook takes the launcher's third cell and Drive the fourth:
-  Memos is `TAP:171,247` upright, Prefs `285,247`, Tasks `171,378`, Timer
-  `285,385`, and turned Memos is the sixth cell of the first row, Prefs the
-  first of the second, Reader the second.
+  does.
 - The Reader ([docs/reader.md](docs/reader.md)): the book side is
   `src/book/` (inflate, ZIP, XML, EPUB, the card's books), tested by
   `test_book` with EPUBs built from strings in `test/host/epub_builder.h`;
@@ -532,10 +541,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   [--chapters] DIR-OR-FILE...` builds `tools/books/book_check.cpp` with
   the sanitizers into `.pio/host/book_check` and runs the book code and
   the layout over EPUB files on this computer, a line a book
-  ([docs/reader.md](docs/reader.md#checking-real-books)). The Reader takes the
-  launcher's sixth cell, so
-  Sync, Tasks and Timer moved one cell on; Datebook later moved them
-  again (Timer to `TAP:171,385`), and Drive once more (`TAP:285,385`).
+  ([docs/reader.md](docs/reader.md#checking-real-books)).
 - Sync with a desktop ([docs/sync.md](docs/sync.md)) is a probe: the
   firmware's side in `src/store/sync.*`, a Rust desktop in `desktop/`
   (a cargo workspace; Homebrew's rustup is at
@@ -588,9 +594,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (from `sync_test.sh`) runs `sim/scenarios/ui-sync-app-*.txt` against a
   real pxos-desktop and writes `dist/sync-app/`. The simulator's
   `InputManager::update()` also runs the script's due steps, so a scenario
-  can WAIT, SHOT and TAP inside one long `loop()` (a session). Opening
-  Sync on the launcher is `TAP:57,378` upright (after Datebook and Drive); Tasks and Timer moved one
-  cell for it. A new app also moves the App > Category dialog's rows
+  can WAIT, SHOT and TAP inside one long `loop()` (a session). A new app also moves the App > Category dialog's rows
   (`appCatRowTop` in `test_ui_launcher.h`).
 - The sync version is `kSyncProtocolVersion` (`src/store/sync.h`) and
   `SYNC_VERSION` (`desktop/.../protocol.rs`); change both together, with
@@ -648,8 +652,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `the_shared_noise_session`: after a deliberate change, `PXOS_WRITE_FORMATS=1
   cargo test -p pxos-desktop-sync --test pairing_and_sealed_sessions`.
   The Sync app scenarios tap Preferences' index by place (General at
-  `TAP:305,118`, Wi-Fi at `TAP:55,213` upright) and Sync turned at
-  `TAP:232,287` (after Datebook and Drive); `run_sync_app.py` checks that the code never reaches the log.
+  `TAP:305,118`, Wi-Fi at `TAP:55,213` upright); `run_sync_app.py` checks that the code never reaches the log.
 - The desktop's folder is shared by two processes through
   `SharedStore` (`desktop/pxos-desktop-sync/src/shared_store.rs`): change
   it with `update`, never by saving a `DesktopStore` read earlier, or an

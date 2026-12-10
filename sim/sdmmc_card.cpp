@@ -15,4 +15,5 @@ fake_card::FakeCard& sdCard() {
 
 namespace storage {
 CardDriver& sdmmcCard() { return sim::sdCard(); }
+CardFolders& sdmmcCardFolders() { return sim::sdCard(); }
 }  // namespace storage

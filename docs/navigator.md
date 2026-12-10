@@ -10,9 +10,9 @@ in three rounds on the Figma page "5-way navigator" of the
 [PxOS design file](https://www.figma.com/design/52wsaxxVcZibSB6XjRVV3g);
 the owner's comments there decided what is below unless it says otherwise.
 
-v1 is for trying on the device. It covers the launcher and the Memos and
-Tasks lists. Dialogs, Preferences, Datebook, the Reader and the other apps
-come later (below).
+v1 is for trying on the device. It covers the launcher, the Memos and
+Tasks lists and Files' ([files.md](files.md)). Dialogs, Preferences, Datebook,
+the Reader and the other apps come later (below).
 
 ## The setting
 
@@ -106,7 +106,7 @@ arrow reads badly on the device.
 The focused item is drawn **inverted with 3 px corners** (`kFocusRadius`,
 `src/ui/focus.h`): on the launcher a block over the icon and its label,
 centered on both, with even margins above the icon and below the label; in
-the Memos and Tasks lists the row, from 8 px in to the scroll bar.
+the Memos, Tasks and Files lists the row, from 8 px in to the scroll bar.
 
 The block keeps **8 px from the screen's edges** (`kFocusEdgeGap`, owner,
 round 3). The grid does not move: a block that would come closer is drawn

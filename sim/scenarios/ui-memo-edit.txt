@@ -8,7 +8,7 @@
 0:WAIT:^ui: storage mount=ok formatted=1 store_dir=1 
 0:WAIT:^ui: memos loaded=0 damaged=0 seeded=1 store=ok count=9
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:171,247
+200:TAP:285,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 # The first memo, to read: its lines on dotted rules, Done and Details….
 200:TAP:200,94

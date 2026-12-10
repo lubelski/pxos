@@ -283,6 +283,7 @@ default.
 | `ui-clock` | Mono and Gray4: Clock's face, the minute turning with one fast refresh, Set Time…. |
 | `ui-card-apps` | Mono only, with a `--card-dir` that holds one broken card app: it is found at boot, Counter is put on the card over serial, opened, tapped, slept in, woken and left, the broken one ends in its alert, and both are taken off again. |
 | `ui-card-wake-1` to `-4` | Mono only, on one `--flash-dir` with `--keep-nvs` and a `--card-dir` with the sample card apps: a contact half typed, the power button, and an hour later deep sleep; the wake, which goes back to it in one draw; a wake from a copy of the same sleep with no card in, to the launcher; and a restart, whose first screen has the apps' icons. |
+| `ui-files`, `ui-files-wake` | Mono only, two runs on one `--flash-dir` and a `--card-dir` of made-up names: folders opened and left, a file's Details, hidden files, a sleep in a folder, the card taken out and put back, developer mode's lines, and the wake from a deep sleep, at the root. `sim_test.sh` then finds the card as it was and none of its names in any log, the flash or NVS. |
 | `ui-timer-open` | Mono and Gray4: Timer as it first opens, equal to the host render. |
 | `ui-timer` | Mono: Timer's presets and Start, Home, the timer going off over the launcher, 24 blinks and the light's pulses, OK; then `timer 5` over serial. |
 | `ui-timer-light-sleep` | Mono: `timer 90` over serial, the power button, and the light sleep's timer wake. |

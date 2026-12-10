@@ -26,6 +26,9 @@ the code is built so that it cannot break them by accident:
   and the device driver refuses any other path (`cardPath()` in
   `sdmmc_card.cpp`). The host tests and the simulator count any request
   outside the folder; the simulator exits 4 if there was one.
+  Files ([files.md](files.md)) lists the rest of the card's folders by a way
+  of its own that can do nothing else (`storage::CardFolders`), and
+  `test/host/test_sdmmc_card.cpp` holds the device driver to both.
 
 Writing a file updates the card's own FAT bookkeeping (the allocation
 table, the free-cluster count in FSINFO, and the folder's entry in the root
@@ -37,11 +40,12 @@ change to the owner's files.
 | Piece | Where | What it is |
 |---|---|---|
 | The checks | `src/storage/card.h`, `card.cpp` | Pure C++. The steps of a check and of Test card, telling file systems apart from their boot sectors, the log lines, the screen's number formats. |
-| Device driver | `src/storage/sdmmc_card.cpp` | The SDMMC slot through ESP-IDF's sdmmc host and FatFs. Firmware only. |
+| Device driver | `src/storage/sdmmc_card.cpp` | The SDMMC slot through ESP-IDF's sdmmc host and FatFs. Firmware only, but for `test_sdmmc_card`. |
+| Any folder, listed | `src/storage/card_folders.h` | What Files has of the card. |
 | Preferences > Storage | `src/ui/app.cpp` (`drawStorage`), `src/ui/storage.h` | The panel, and what it asks of the firmware. |
 | Glue | `src/main.cpp` | Checks the card at boot, and gives the panel the card and the memo partition's use. |
 | Model card | `test/host/fake_card.h`, `sim/sdmmc_card.cpp` | For the host tests and the simulator (`x4sim --sd-card`). |
-| Tests | `test/host/test_storage.cpp`, `test_ui.cpp` (`test_prefs_storage`), `sim/scenarios/ui-storage.txt` | |
+| Tests | `test/host/test_storage.cpp`, `test_sdmmc_card.cpp`, `test_ui.cpp` (`test_prefs_storage`), `sim/scenarios/ui-storage.txt` | |
 
 ## Which SD stack, and why
 
@@ -112,7 +116,8 @@ this sequence on the first attempt (see "On the device" below).
   when it is not mounted, so a card put in after boot is found by Test
   card. A card taken out while mounted makes the next Test card fail at its
   first step; Test card then checks again and the panel shows No card.
-  Nothing watches the slot in between. Pulling the card during a write
+  Nothing watches the slot in between, but for Files while it shows that
+  there is no card ([files.md](files.md#with-nothing-to-show)). Pulling the card during a write
   could leave its FAT inconsistent, as with any FAT device, which is one
   reason the test writes only its own file.
 - **Shared bus:** none, by the profile. The card has its own SDMMC
