@@ -267,6 +267,8 @@ void valueRow(Surface& s, int labelRight, int top, const char* label, const char
 void fieldRow(Surface& s, int labelRight, int top, const char* label, const Rect& field, const char* value);
 
 void chevronDown(Surface& s, float x, float y);  // 16 x 9
+// A list's check box, `r` (28 x 28 px at Classic's line).
+void checkBox(Surface& s, const Rect& r, bool ticked);
 
 // A dialog: rounded frame with a black title band, LineLayout::
 // dialogTitleH() tall for `type`, the line of the font it draws in.

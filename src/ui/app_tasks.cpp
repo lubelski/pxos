@@ -281,13 +281,7 @@ void App::drawTasks(Surface& s) const {
     const Task& t = rowTask(r);
     const TaskRowGeom g = taskRowGeom(r, top);
     const int lh = tt.text->lineHeight;
-    s.strokeRoundRect(g.box.x, g.box.y, g.box.w, g.box.h, Corners::all(4), 3, kBlack);
-    if (t.done) {
-      const float k = g.box.w / 28.0f;
-      const float pts[] = {g.box.x + 6 * k, g.box.y + 14 * k, g.box.x + 12 * k, g.box.y + 20 * k,
-                           g.box.x + 22 * k, g.box.y + 7 * k};
-      s.polyline(pts, 3, 3, kBlack);
-    }
+    chrome::checkBox(s, g.box, t.done);
     if (taskPref(kTasksPrefPriorities) == 0) s.text(*tt.number, tt.priorityX, g.lineTop, kPriorityNames[t.priority - 1], kBlack);
     std::vector<TextLine> lines;
     wrapTaskText(t.description, g.descW, lines);

@@ -26,6 +26,9 @@ struct lua_State;
 
 namespace ui {
 
+struct CardFields;
+class RecordBook;
+
 // What a script's view() described.
 struct ScriptView {
   struct Menu {
@@ -69,6 +72,11 @@ class ScriptVm {
   // What clock() and `pref` give from the next call on.
   void setClock(bool known, const DateTime& now) { clockKnown_ = known, now_ = now; }
   void setPrefs(std::vector<std::pair<std::string, std::string>> p) { prefs_ = std::move(p); }
+  // What records() goes over from the next call on, in an app that has
+  // them: those on the list, all of them or a category's.
+  void setRecords(const CardFields* f, const RecordBook* book, bool every, uint32_t category) {
+    fields_ = f, book_ = book, every_ = every, category_ = category;
+  }
   // Before start(): the script gets stuck(), a loop nothing counts, for
   // trying the one case that ends with its task being ended.
   void allowStuck() { stuck_ = true; }
@@ -80,6 +88,8 @@ class ScriptVm {
   // What to show now, and the script's `state` as it stands: a line an
   // entry, "n = 12", "name = \"Ada\"", in the names' order.
   bool view(ScriptView& out, std::string& state);
+  // The same of an app with records: what its footer() says, if it has one.
+  bool footer(std::string& out, std::string& state);
   bool button(int i);  // the view's button `i` tapped
   bool menuItem(int menu, int item);
 
@@ -94,6 +104,7 @@ class ScriptVm {
  private:
   struct Call;
   struct Runner;
+  bool show(Call& c, std::string& state);
   friend struct ScriptLua;
   friend void scriptWork(lua_State* L, size_t n);
   bool run(Call& c);
@@ -104,6 +115,10 @@ class ScriptVm {
   bool clockKnown_ = false, stuck_ = false;
   DateTime now_ = {};
   std::vector<std::pair<std::string, std::string>> prefs_;
+  const CardFields* fields_ = nullptr;
+  const RecordBook* book_ = nullptr;
+  bool every_ = true;
+  uint32_t category_ = 0;
   int steps_ = 0, sinceLook_ = 0;
   uint32_t callStart_ = 0, longestMs_ = 0;
   size_t bytes_ = 0, peak_ = 0;

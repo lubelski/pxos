@@ -2829,6 +2829,7 @@ void setup() {
   static store::CardRecords records(&storeFiles, storeEnv(), app->categories(), cardCopy, backups, quietCompaction);
   cardRecords = &records;
   cardRecords->find();
+  app->setCardRecords(cardRecords);
   cardCopy.booted();
   backups.setSettings(settingsTextNow);
   backups.setCategories(&app->categories());

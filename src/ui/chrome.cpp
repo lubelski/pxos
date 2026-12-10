@@ -121,6 +121,14 @@ Rect titleTab(Surface& s, const char* title, Size area, bool figures, const Titl
   return {0, 0, w, row.h};
 }
 
+void checkBox(Surface& s, const Rect& r, bool ticked) {
+  s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(4), 3, kBlack);
+  if (!ticked) return;
+  const float k = r.w / 28.0f;
+  const float pts[] = {r.x + 6 * k, r.y + 14 * k, r.x + 12 * k, r.y + 20 * k, r.x + 22 * k, r.y + 7 * k};
+  s.polyline(pts, 3, 3, kBlack);
+}
+
 void chevronDown(Surface& s, float x, float y) { s.fillTriangle(x, y, x + 16, y, x + 8, y + 9, kBlack); }
 
 Rect titlePickerRect(const char* value, Size area, const TitleRow& row) {

@@ -1,6 +1,7 @@
 #include "card_apps.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace ui {
 
@@ -90,8 +91,11 @@ AppText parseAppText(std::string_view text) {
     wrong("This app needs a newer PxOS.");
     out.errorLine = 0;
   }
+  CardFieldsReader fields(out.fields);
+  bool ofFields = false;
   while (!text.empty()) {
     ++line;
+    std::string what;
     const std::string_view l = trimmed(takeLine(text));
     if (l.empty() || l[0] == '#') continue;
     const size_t colon = l.find(':');
@@ -103,17 +107,24 @@ AppText parseAppText(std::string_view text) {
       out.category = shortText(value);
     } else if (key == "preference") {
       CardAppPref p;
-      const char* what = parsePref(value, out.prefs, p);
-      if (*what) {
-        wrong(what);
+      const char* bad = parsePref(value, out.prefs, p);
+      if (*bad) {
+        wrong(bad);
       } else if (out.prefs.size() == kMaxCardAppPrefs) {
         wrong("An app has eight preferences at most.");
       } else {
         out.prefs.push_back(std::move(p));
       }
+    } else if (fields.take(key, value, line, what)) {
+      ofFields = true;
+      if (!what.empty()) wrong(what);
     } else {
       wrong("PxOS does not know \"" + shortText(key) + "\". The app may need a newer one.");
     }
+  }
+  if (std::string what; ofFields && out.error.empty()) {
+    line = fields.finish(what);
+    if (!what.empty()) wrong(what);
   }
   return out;
 }
@@ -167,6 +178,7 @@ CardRead CardAppSource::read(const std::string& key, std::string& text, std::str
   file = kCardAppText;
   CardRead r = readLocked(key, file, text);
   if (r == CardRead::Read) r = readLocked(key, file = kCardAppScript, script);
+  if (r == CardRead::Missing && std::strcmp(file, kCardAppScript) == 0 && parseAppText(text).fields.any()) r = CardRead::Read;
   // A card pulled out says the same as a file that was never there.
   if (r == CardRead::Missing || r == CardRead::NoCard) readFailed();
   return r;

@@ -1,0 +1,24 @@
+# Card apps' records (docs/card-apps.md), run after the first steps of
+# ui-card-apps.txt, which end in Developer mode, with Contacts on the card:
+# opened, and the first record it ever has made.
+0:SERIAL:dev open Contacts
+0:WAIT:^ui: categories load app=card-contacts count=0 
+0:WAIT:^ui: card records app=contacts count=0$
+0:WAIT:^ui: shown screen=card:contacts page=1/1 overlay=none
+0:SHOT:records-empty.png
+200:TAP:80,676
+0:WAIT:^ui: shown screen=card:contacts:edit page=1/3 overlay=none kb=letters
+300:TAP:64,556
+700:TAP:346,556
+0:WAIT:^ui: shown screen=card:contacts:edit page=1/3 overlay=none kb=letters
+1500:TAP:80,426
+0:WAIT:^ui: store load app=card-contacts records=0 .*reason=new$
+0:WAIT:^ui: store save app=card-contacts mode=rewrite why=new records=1 .*ok=1$
+0:WAIT:^ui: record saved app=contacts id=[0-9a-f]{8} ok=1 why=done$
+0:WAIT:^ui: shown screen=card:contacts page=1/1 overlay=none
+0:SHOT:records-list.png
+0:WAIT:^ui: card copy app=card-contacts id=[0-9a-f]{8} rev=1 written=1 verified=1 
+0:SERIAL:dev press bottom
+0:WAIT:^ui: card app=contacts closed why=left
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full
+0:QUIT

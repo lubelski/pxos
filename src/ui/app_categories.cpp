@@ -92,11 +92,13 @@ std::string logName(const std::string& n) {
 
 int App::catApp() const {
   if (screen_ == Screen::Launcher) return kCatLauncher;
+  if (onRecords()) return records()->cat;
   return screen_ == Screen::Tasks || screen_ == Screen::TaskNote ? kCatTasks : kCatMemos;
 }
 
 uint32_t App::showing(int app) const {
   if (app == kCatLauncher) return launcherShowing_;
+  if (app > kCatLauncher) return records()->showing;
   return app == kCatTasks ? tasksShowing_ : book_.filter();
 }
 
@@ -106,6 +108,8 @@ void App::setShowing(int app, uint32_t category) {
     category = kAllCategories;
   if (app == kCatLauncher) {
     launcherShowing_ = category;
+  } else if (app > kCatLauncher) {
+    records()->showing = category;
   } else if (app == kCatTasks) {
     tasksShowing_ = category;
   } else {
@@ -114,6 +118,7 @@ void App::setShowing(int app, uint32_t category) {
 }
 
 bool App::titlePickerTaps() const {
+  if (screen_ == Screen::Records || onRecord()) return records()->fields.categories;
   return screen_ == Screen::Launcher || screen_ == Screen::Memos || screen_ == Screen::MemoView ||
          screen_ == Screen::Tasks || (screen_ == Screen::Prefs && !prefsIndex_);
 }
@@ -122,6 +127,7 @@ std::string App::titlePickerValue() const {
   switch (screen_) {
     case Screen::Launcher:
     case Screen::Memos:
+    case Screen::Records:
     case Screen::Tasks: {
       const uint32_t c = showing(catApp());
       return c == kAllCategories ? std::string(store::kAllName) : catList().nameOf(c);
@@ -129,6 +135,9 @@ std::string App::titlePickerValue() const {
     case Screen::MemoView:
       // Inside a memo, the memo's own category (design row 3).
       return catList().nameOf(draftCategory_);
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+      return catList().nameOf(records()->draft.category);
     case Screen::Prefs:
       // A panel's name: its picker lists every panel.
       return prefsPanelName(prefsPanel_);
@@ -145,6 +154,7 @@ Refresh App::tapTitlePicker() {
   switch (screen_) {
     case Screen::Launcher:
     case Screen::Memos:
+    case Screen::Records:
       return openPopup(PopupKind::ListCategory, 0, anchor);
     case Screen::Tasks:
       // A description being typed is saved first, as any tap elsewhere.
@@ -152,6 +162,8 @@ Refresh App::tapTitlePicker() {
         return openAlert("Task", "Not saved", "The task store is full or not available.");
       return openPopup(PopupKind::ListCategory, 0, anchor);
     case Screen::MemoView:
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
       return openPopup(PopupKind::RecordCategory, 0, anchor);
     case Screen::Prefs:
       return openPopup(PopupKind::PrefsPanel, 0, anchor);
@@ -196,7 +208,9 @@ Refresh App::categoryChosen(int index) {
         break;
       }
       setShowing(app, v);
-      if (app == kCatTasks) {
+      if (onRecords()) {
+        records()->page = 0;
+      } else if (app == kCatTasks) {
         tasksPage_ = 0;
       } else {
         memosPage_ = 0;
@@ -204,6 +218,15 @@ Refresh App::categoryChosen(int index) {
       log("ui: category show app=%s category=\"%s\"", cats_.appName(app), logName(name).c_str());
       break;
     case PopupKind::RecordCategory: {
+      if (onRecords()) {
+        // The same of a card app's record. A new one is not kept for that
+        // alone.
+        records()->draft.category = v;
+        if (!records()->draft.id) records()->kept.category = v;
+        if (!records()->draft.id || commitRecord("category")) break;
+        recordNotSaved();
+        return closeRefresh();
+      }
       // Moves the memo at once, as Palm's Memo Pad did. A new memo not
       // stored yet takes it when it is.
       if (draftCategory_ == v) break;
@@ -250,6 +273,7 @@ Refresh App::openEditCategories(Overlay back) {
                         : back == Overlay::MemoDetails ? memoDetailsCat_
                         : back == Overlay::AppCategory ? appCatDraft_[static_cast<size_t>(appCatRow_)]
                         : screen_ == Screen::MemoView  ? draftCategory_
+                        : onRecord()                   ? records()->draft.category
                                                        : showing(catApp());
   catSel_ = l.holds(held) ? held : l.count() > 0 ? l.at(0).number : 0;
   for (int i = 0; i < l.count(); ++i)
@@ -549,12 +573,13 @@ Refresh App::askCategory(CatAsk what) {
 
 int App::recordsIn(int app, uint32_t n) const {
   if (app == kCatLauncher) return launcherAppsIn(n);
+  if (app > kCatLauncher) return records()->book.countIn(n);
   return app == kCatTasks ? tasks_.countIn(n) : book_.countIn(n);
 }
 
 std::string App::recordsText(int app, int n) const {
-  const char* one = app == kCatLauncher ? "app" : app == kCatTasks ? "task" : "memo";
-  const char* many = app == kCatLauncher ? "apps" : app == kCatTasks ? "tasks" : "memos";
+  const char* one = app > kCatLauncher ? "record" : app == kCatLauncher ? "app" : app == kCatTasks ? "task" : "memo";
+  const char* many = app > kCatLauncher ? "records" : app == kCatLauncher ? "apps" : app == kCatTasks ? "tasks" : "memos";
   return std::to_string(n) + " " + (n == 1 ? one : many);
 }
 
@@ -567,7 +592,7 @@ std::string App::catAskText() const {
       const int n = recordsIn(app, catFrom_);
       if (n == 0)
         return "Delete " + name + "? It holds no " +
-               (app == kCatLauncher ? "apps." : app == kCatTasks ? "tasks." : "memos.");
+               (app > kCatLauncher ? "records." : app == kCatLauncher ? "apps." : app == kCatTasks ? "tasks." : "memos.");
       return "Delete " + name + "? Its " + recordsText(app, n) + (n == 1 ? " moves" : " move") + " to Unfiled.";
     }
     case CatAsk::Merge: {
@@ -668,6 +693,7 @@ void App::drawCategoryQuestion(Surface& s) const {
 bool App::moveAndDrop(int app, uint32_t from, uint32_t to) {
   bool moved = true, dropped = true;
   const int n = app == kCatLauncher ? cats_.moveMembers(app, from, to, moved)
+                : onRecords()       ? records()->book.moveCategory(from, to, moved)
                 : app == kCatTasks  ? tasks_.moveCategory(from, to, moved)
                                     : book_.moveCategory(from, to, moved);
   cats_.remove(app, from, dropped);
@@ -683,6 +709,11 @@ bool App::moveAndDrop(int app, uint32_t from, uint32_t to) {
     if (followed) showLauncherCategory(to, "moved");
     for (uint32_t& c : appCatDraft_)
       if (c == from) c = to;
+  } else if (onRecords()) {
+    CardAppRecords& r = *records();
+    for (RecordItem* it : {&r.draft, &r.kept})
+      if (it->category == from) it->category = to;
+    if (screen_ == Screen::Records) r.page = std::min(r.page, pageCount() - 1);
   } else if (app == kCatTasks) {
     if (taskEdit_.category == from) taskEdit_.category = to;
     if (detailsDraft_.category == from) detailsDraft_.category = to;
@@ -699,7 +730,9 @@ void App::recopyCategory(int app, uint32_t n) {
   // The launcher's apps are not records: categories.txt, written again at
   // any change, names their categories.
   if (app == kCatLauncher) return;
-  if (app == kCatTasks) {
+  if (onRecords()) {
+    records()->book.recopyCategory(n);
+  } else if (app == kCatTasks) {
     tasks_.recopyCategory(n);
   } else {
     book_.recopyCategory(n);

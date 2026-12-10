@@ -4829,3 +4829,42 @@ Hiding the card's would be a silence to explain, and renaming it a surprise.
 its frame and a fourth was not drawn. It now grows a line at a time from the
 third to the fifth, and ends a longer one in an ellipsis. Alerts of one or
 two lines are as they were.
+
+## 2026-12-09: Card apps that are lists of records (branch `opus/card-apps-records`)
+
+An app that is a list of fields, with no code, whose records are in the
+store ([card-apps.md](card-apps.md), [storage.md](storage.md#card-apps-records)).
+Contacts and Expenses are the samples. The probe before it kept its records
+in a place of their own.
+
+**Decision: what is in flash says which collections there are.** The store
+lists its folder at boot and makes a collection for every `card-<app>.db`.
+The other choices were a list of them kept somewhere, which could disagree
+with the files, and the apps on the card, which may be gone.
+
+**Decision: the store knows nothing of an app's fields.** A record has no
+title there, and Import, Restore and the backups never read app.txt. So they
+do the same with the app there, changed, broken or gone.
+
+**Decision: a record has one page, and it suits being read and being
+changed.** A contact is read far more than it is changed and an expense the
+other way round. The page shows what a record holds, and a tap on any of it
+opens the form at that field, so changing one thing takes the taps it would
+take if the form had opened at once. The other choice, a line in app.txt to
+say which, would have been one more thing to explain.
+
+**Decision: a record emptied is kept.** A memo emptied is thrown away. Here
+an app.txt can lose a field, and what looks empty may not be, so a record
+goes only when it is deleted.
+
+**Finding: a power cut in a first save ended all saving.** The temp file it
+left, empty, was taken at the next boot for a file that does not read. It
+could happen to Tasks' first save too. Fixed.
+
+**Finding: a backup could hold 16 files.** With a file an app, the tenth
+card app with records would have ended backups to the Mac, and restores from
+it. Both sides take 128 now.
+
+**Finding: a deleted event's note said Details….** Read without the
+keyboard, an event's note had the label of a memo's second button, over one
+that asks to delete the note. It says Delete… now, as a task's does.

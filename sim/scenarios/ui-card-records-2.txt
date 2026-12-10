@@ -1,0 +1,8 @@
+# The next boot (docs/storage.md), the app taken off the card: its records
+# loaded, caught up on the card, and in the boot's snapshot.
+0:WAIT:^ui: categories load app=card-contacts count=2 
+0:WAIT:^ui: store load app=card-contacts records=1 deleted=0 damaged=0 
+0:WAIT:^ui: shown screen=launcher
+0:WAIT:^ui: card catchup app=card-contacts records=1 ok=1 
+0:WAIT:^ui: snapshot reason=boot taken=1 
+0:QUIT

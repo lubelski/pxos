@@ -18,6 +18,8 @@
 #include <chrono>
 #endif
 
+#include "card_fields.h"
+
 extern "C" {
 #include "lauxlib.h"
 #include "lua.h"
@@ -148,13 +150,14 @@ struct ScriptVm::Runner {
 
 // One call into Lua, as entry() carries it out.
 struct ScriptVm::Call {
-  enum What : uint8_t { Start, View, Button, MenuItem } what;
+  enum What : uint8_t { Start, View, Footer, Button, MenuItem } what;
   ScriptVm* vm = nullptr;
   int a = 0, b = 0;  // Button, MenuItem: which
   const std::string* source = nullptr;                 // Start
   const std::vector<StateEntry>* entries = nullptr;    // Start
   ScriptView* view = nullptr;                          // View
-  std::vector<std::string>* lines = nullptr;           // View: the state's
+  std::string* text = nullptr;                         // Footer
+  std::vector<std::string>* lines = nullptr;           // View, Footer: the state's
 };
 
 // The functions Lua calls. Any of them may leave by longjmp(), so none
@@ -351,6 +354,40 @@ struct ScriptLua {
     return 1;
   }
 
+  // "for r in records() do": each record on the list, as a table of its
+  // fields by their keys.
+  static int records(lua_State* L) {
+    if (!vm(L)->book_) luaL_error(L, "this app has no fields, and so no records");
+    lua_pushinteger(L, 0);
+    lua_pushcclosure(L, nextRecord, 1);
+    return 1;
+  }
+  static int nextRecord(lua_State* L) {
+    const ScriptVm* v = vm(L);
+    const store::List<int>& list = v->book_->list(v->every_, v->category_);
+    const lua_Integer at = lua_tointeger(L, lua_upvalueindex(1));
+    if (at >= static_cast<lua_Integer>(list.size())) return 0;
+    lua_pushinteger(L, at + 1);
+    lua_replace(L, lua_upvalueindex(1));
+    const RecordItem& it = v->book_->all()[static_cast<size_t>(list[static_cast<size_t>(at)])];
+    lua_createtable(L, 0, static_cast<int>(v->fields_->fields.size()));
+    for (size_t i = 0; i < v->fields_->fields.size(); ++i) {
+      const CardField& f = v->fields_->fields[i];
+      const store::Text& value = f.type == FieldType::Note ? it.body : it.values[i];
+      double n = 0;
+      if (f.type == FieldType::Number) {
+        if (!fieldNumber(value, n)) continue;
+        lua_pushnumber(L, n);
+      } else if (f.type == FieldType::YesNo) {
+        lua_pushboolean(L, isYes(value));
+      } else {
+        lua_pushlstring(L, value.data(), value.size());
+      }
+      lua_setfield(L, -2, f.key.c_str());
+    }
+    return 1;
+  }
+
   // ScriptVm::allowStuck().
   static int stuck(lua_State* L) {
 #ifdef ESP_PLATFORM
@@ -390,6 +427,7 @@ struct ScriptLua {
     lua_register(L, "text", text);
     lua_register(L, "buttons", buttons);
     lua_register(L, "clock", clock);
+    lua_register(L, "records", records);
     if (vm(L)->stuck_) lua_register(L, "stuck", stuck);
   }
 
@@ -538,6 +576,13 @@ struct ScriptLua {
     }
   }
 
+  static void footer(lua_State* L, std::string& out) {
+    if (lua_getglobal(L, "footer") == LUA_TNIL) return;
+    lua_call(L, 0, 1);
+    if (!lua_isstring(L, -1)) luaL_error(L, "footer() did not return text");
+    assign(L, -1, out);
+  }
+
   // Calls what the last view() gave for a button or a menu's item.
   static void tapped(lua_State* L, const ScriptVm::Call& c) {
     lua_getfield(L, LUA_REGISTRYINDEX, kViewKey);
@@ -580,6 +625,12 @@ struct ScriptLua {
       case Call::View:
         lua_settop(L, 1);
         view(L, *c.view);
+        lua_settop(L, 1);
+        saveState(L, *c.lines);
+        break;
+      case Call::Footer:
+        lua_settop(L, 1);
+        footer(L, *c.text);
         lua_settop(L, 1);
         saveState(L, *c.lines);
         break;
@@ -678,9 +729,20 @@ bool ScriptVm::start(const std::string& source, const std::string& state) {
 
 bool ScriptVm::view(ScriptView& out, std::string& state) {
   out = {};
-  std::vector<std::string> lines;
   Call c{Call::View};
   c.view = &out;
+  return show(c, state);
+}
+
+bool ScriptVm::footer(std::string& out, std::string& state) {
+  out.clear();
+  Call c{Call::Footer};
+  c.text = &out;
+  return show(c, state);
+}
+
+bool ScriptVm::show(Call& c, std::string& state) {
+  std::vector<std::string> lines;
   c.lines = &lines;
   if (!run(c)) return false;
   std::sort(lines.begin(), lines.end());

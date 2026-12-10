@@ -2,9 +2,11 @@
 // folder in /pxos/apps/, read when it is opened and gone from memory when
 // it is left. docs/card-apps.md says it for the people who write them.
 //
-//   /pxos/apps/counter/app.txt    what it is called, its launcher category
-//                                 and its preferences (parseAppText)
-//   /pxos/apps/counter/main.lua   what it does (script_vm.h)
+//   /pxos/apps/counter/app.txt    what it is called, its launcher category,
+//                                 its preferences, and its fields if it
+//                                 keeps records (parseAppText)
+//   /pxos/apps/counter/main.lua   what it does (script_vm.h); an app with
+//                                 fields need not have one
 //
 // Only those two files are read, and nothing outside /pxos/apps/ is listed,
 // read, logged or named. Nothing is written but by developer mode's `dev
@@ -21,6 +23,7 @@
 
 #include "../storage/card.h"
 #include "../store/card_records.h"
+#include "card_fields.h"
 
 namespace ui {
 
@@ -49,10 +52,12 @@ constexpr size_t kMaxCardAppPrefs = 8, kMaxCardAppChoices = 8;
 //   name: Counter
 //   category: Utilities
 //   preference: step "Step" 1, 5, 10
+//   field: amount number 2 decimals     (and the rest of card_fields.h's)
 struct AppText {
   std::string name;      // empty when it gives none
   std::string category;  // the launcher's, by name
   std::vector<CardAppPref> prefs;
+  CardFields fields;  // none for an app that is a script
   // What keeps the app from opening, and its line (0: no one line's). Its
   // name and category are read all the same, so that the launcher can show
   // the app and opening it can say what is wrong.
@@ -97,7 +102,8 @@ class CardAppSource {
   // holds neither of an app's files.
   bool look(const std::string& key, CardApp& out);
   // Both of an app's files, for opening it: what the first that could not
-  // be read came to, and which that was.
+  // be read came to, and which that was. An app with fields and no script
+  // has an empty one.
   CardRead read(const std::string& key, std::string& text, std::string& script, const char*& file);
 
   // Developer mode's: one of an app's two files written, its folder made as
