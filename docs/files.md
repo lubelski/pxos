@@ -15,7 +15,7 @@ The host tests write its screens as `ui-mono-files-*.png` and
 - **The list:** folders, then files, each A to Z ignoring case, with a file's
   size at the right. A name too long for its row loses its middle, so that
   its ending shows. In a folder, `..` is first.
-- **The foot:** `1.5 GB free of 29.7 GB`. Where the card's check did not get
+- **The foot:** `1.5 GB free of 29.7 GB`, in the middle. Where the card's check did not get
   to count the space it is left out, and its room stays.
 
 The path, the two rules and the foot are in the same place in every folder,

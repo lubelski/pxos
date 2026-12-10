@@ -215,6 +215,13 @@ void test_files_folders() {
   CHECK(sameRows(root, folder, 0, l.titleH()) && sameRows(root, folder, rule, rule + 2 + l.px(9)) &&
         sameRows(root, folder, foot, 720) && !sameRows(root, folder, l.titleH(), rule));
   CHECK(folder[static_cast<size_t>(rule) * kScreenW] == kBlack && folder[static_cast<size_t>(foot) * kScreenW] == kBlack);
+  // The foot's text is in the middle: as much white on either side of it,
+  // give or take its letters' own.
+  int left = kScreenW, right = 0;
+  for (int y = foot + 2; y < 720; ++y)
+    for (int x = 0; x < kScreenW; ++x)
+      if (folder[static_cast<size_t>(y) * kScreenW + x] == kBlack) left = std::min(left, x), right = std::max(right, x);
+  CHECK(left < right && std::abs(left - (kScreenW - 1 - right)) <= 4);
 
   // A file: what it is, and Done.
   CHECK(r.tapFile(4) == Refresh::Fast && r.at("screen=files:depth2 page=1/1 overlay=file_details"));
