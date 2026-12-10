@@ -75,6 +75,7 @@ Refresh App::recordScriptFailed() {
   records()->foot.clear();
   const std::string &where = card_->vm.errorWhere(), &what = card_->vm.errorWhat();
   log("ui: card app=%s failed at=\"%s\" what=\"%s\"", card_->app.key.c_str(), where.c_str(), what.c_str());
+  if (restoring_) return Refresh::Fast;  // at a wake it goes on without a word
   return openAlert(card_->app.name.c_str(), where.c_str(), what.c_str());
 }
 

@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "app.h"
+#include "app_layout.h"
 
 namespace ui {
 
@@ -23,7 +24,30 @@ std::string iconPlace(const std::string& key, const IconText& i) {
   return key + "/" + kCardAppIcon + (i.errorLine ? ":" + std::to_string(i.errorLine) : "");
 }
 
+// What the sleep record knows an app by (resume.h): not 0, which is none.
+uint32_t cardAppId(const std::string& key) {
+  const uint32_t id = crc32(reinterpret_cast<const uint8_t*>(key.data()), key.size());
+  return id ? id : 1;
+}
+
+// Where the card app open was as the device went to sleep (as-card): which
+// it was; and of one that is a list of records, the category the list
+// showed (0 for All, else its number plus one) and the list's page; and of
+// a record on show, its id (0 for a new one), its page's or its form's
+// page, whether its note was opened from its form, and the note's first
+// byte shown.
+enum CardState : int {
+  kCardStateApp, kCardStateCategory, kCardStateListPage, kCardStateRecord, kCardStatePage, kCardStateNoteFrom,
+  kCardStateOffset, kCardStateCount
+};
+constexpr AppPref kCardStateList[kCardStateCount] = {
+    {"app", nullptr, nullptr, 0, 0},  {"category", nullptr, nullptr, 0, 0},  {"list-page", nullptr, nullptr, 0, 0},
+    {"record", nullptr, nullptr, 0, 0}, {"page", nullptr, nullptr, 0, 0},    {"note-from", nullptr, nullptr, 0, 0},
+    {"offset", nullptr, nullptr, 0, 0}};
+
 }  // namespace
+
+const AppPrefsSpec kCardState = {"card", nullptr, 1, kCardStateList, kCardStateCount, AppPrefsKind::Unsaved};
 
 // --- On the launcher ------------------------------------------------------------
 
@@ -165,7 +189,8 @@ Refresh App::cardAppFailed(std::string where, std::string what) {
   log("ui: card app=%s failed at=\"%s\" what=\"%s\"", card_->app.key.c_str(), where.c_str(), what.c_str());
   closeCardApp("failed");
   screen_ = Screen::Launcher;
-  openAlert(name.c_str(), where.c_str(), what.c_str());
+  // At a wake it is as if it had been left.
+  if (!restoring_) openAlert(name.c_str(), where.c_str(), what.c_str());
   return shown ? fullRefresh() : Refresh::Fast;
 }
 
@@ -187,6 +212,72 @@ bool App::cardIconAlert() {
   if (i.error.empty()) return false;
   openAlert(card_->app.name.c_str(), iconPlace(card_->app.key, i).c_str(), i.error.c_str());
   return true;
+}
+
+// --- Through a deep sleep -----------------------------------------------------------
+
+uint32_t App::cardOnShow() const {
+  return card_ && (screen_ == Screen::Script || onRecords()) ? cardAppId(card_->app.key) : 0;
+}
+
+void App::saveCardPlace() {
+  uint32_t v[kCardStateCount] = {cardOnShow()};
+  if (!v[kCardStateApp]) return;
+  if (const CardAppRecords* r = onRecords() ? records() : nullptr) {
+    v[kCardStateCategory] = r->showing == kAllCategories ? 0 : r->showing + 1;
+    v[kCardStateListPage] = static_cast<uint32_t>(r->page);
+    if (screen_ != Screen::Records) v[kCardStateRecord] = r->draft.id;
+    v[kCardStatePage] = static_cast<uint32_t>(r->rowsPage);
+    if (screen_ == Screen::RecordNote) {
+      v[kCardStateNoteFrom] = r->noteFrom == Screen::RecordEdit ? 1 : 0;
+      v[kCardStateOffset] = static_cast<uint32_t>(firstShownOffset());
+    }
+  }
+  const bool changed = setAppState(cardState_, v);
+  log("ui: app state save app=card of=%s record=%08lx list_page=%lu changed=%d why=sleep", card_->app.key.c_str(),
+      static_cast<unsigned long>(v[kCardStateRecord]), static_cast<unsigned long>(v[kCardStateListPage] + 1),
+      changed ? 1 : 0);
+}
+
+void App::reopenCardApp(const ResumeState& was) {
+  // The launcher is what is on show unless all goes well. A record from
+  // before card apps came back (resume.h) does not say which it was.
+  const auto it = std::find_if(cardApps_.begin(), cardApps_.end(),
+                               [&was](const CardApp& a) { return cardAppId(a.key) == was.memoId; });
+  if (!resumesCardApp(was) || it == cardApps_.end()) {
+    log("ui: restore card_app_missing id=%08lx", static_cast<unsigned long>(was.memoId));
+    return;
+  }
+  restoring_ = true;
+  openCardApp(static_cast<int>(it - cardApps_.begin()));
+  if (onRecords() && appPrefs_.get(cardState_, kCardStateApp) == was.memoId) reopenRecords(static_cast<Screen>(was.screen));
+  restoring_ = false;
+}
+
+// The list as it was, and what was open from it.
+void App::reopenRecords(Screen on) {
+  CardAppRecords& r = *records();
+  const auto state = [this](CardState k) { return appPrefs_.get(cardState_, k); };
+  const uint32_t category = state(kCardStateCategory);
+  if (r.cat >= 0) setShowing(r.cat, category == 0 ? kAllCategories : category - 1);
+  r.page = static_cast<int>(std::min<uint32_t>(state(kCardStateListPage), static_cast<uint32_t>(pageCount() - 1)));
+  updateFoot();
+  if (on <= Screen::Records || on > Screen::RecordNote) return;
+  const uint32_t id = state(kCardStateRecord);
+  RecordItem found;
+  if (id ? !r.book.find(id, found) : on == Screen::RecordPage) {
+    // Deleted since: the list.
+    log("ui: restore record_missing id=%08lx", static_cast<unsigned long>(id));
+    return;
+  }
+  // One with no id is a new one that nothing had been put in.
+  r.draft = r.kept = id ? found : newRecordItem(r.fields, today(), r.showing == kAllCategories ? store::kUnfiled : r.showing);
+  const bool note = on == Screen::RecordNote;
+  screen_ = !note ? on : state(kCardStateNoteFrom) ? Screen::RecordEdit : Screen::RecordPage;
+  r.rowsPage = static_cast<int>(std::min<uint32_t>(state(kCardStatePage), static_cast<uint32_t>(recordPages() - 1)));
+  if (!note || r.fields.note < 0 || r.draft.body.empty()) return;
+  openRecordNote();
+  showFromOffset(static_cast<int>(std::min<size_t>(state(kCardStateOffset), draft_.size())));
 }
 
 // --- What it keeps ------------------------------------------------------------------

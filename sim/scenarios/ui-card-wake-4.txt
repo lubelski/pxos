@@ -1,0 +1,6 @@
+# A restart after that, the card in: the first screen has the apps' icons,
+# from the device's own memory, and nothing moves once the card is read.
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=1 
+0:SHOT:icons-launcher.png
+0:WAIT:^ui: alive 
+0:QUIT

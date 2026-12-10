@@ -328,6 +328,40 @@ else
   echo "FAIL  records: not on the card, or in no snapshot"
   failures=$((failures + 1))
 fi
+# A deep sleep in a card app: the wake is to what was being typed, in the one
+# draw; with the card out, to the launcher; and a restart's first screen has
+# the apps' icons.
+rm -rf "$OUT/wake"
+mkdir -p "$OUT/wake/sd/pxos"
+cp -R apps "$OUT/wake/sd/pxos/apps"
+sed -e '/^@COUNTER@$/,$d' -e 's/found=1\$/found=3$/' sim/scenarios/ui-card-apps.txt |
+  cat - sim/scenarios/ui-card-wake-1.txt > "$OUT/wake/ui-card-wake-1.txt"
+for n in 2 3 4; do cp "sim/scenarios/ui-card-wake-$n.txt" "$OUT/wake/"; done
+cardwake() {  # cardwake N FLASH [x4sim options]: run N, its log in wake/
+  n=$1
+  flash=$2
+  shift 2
+  if (cd "$OUT/wake" && "$ROOT/.pio/sim/x4sim" --script-file "ui-card-wake-$n.txt" --flash-dir "$flash" --keep-nvs --card-dir sd "$@" >"ui-card-wake-$n.log" 2>err.txt); then
+    echo "pass  wake/ui-card-wake-$n"
+  else
+    echo "FAIL  wake/ui-card-wake-$n (exit $?)"
+    sed 's/^/      /' "$OUT/wake/err.txt"
+    failures=$((failures + 1))
+  fi
+}
+cardwake 1 flash --wait-timeout-ms 4000000 --max-ms 4000000
+cp -R "$OUT/wake/flash" "$OUT/wake/flash-out"
+for f in rtc-memory nvs; do cp "$OUT/wake/flash.$f" "$OUT/wake/flash-out.$f"; done
+count wake/ui-card-wake-1.log '^ui: card icons saved bytes=1406 ok=1$' 1
+cardwake 2 flash --splash --slept-ms 7200000
+count wake/ui-card-wake-2.log '^ui: sd ' 1
+count wake/ui-card-wake-2.log '^ui: shown ' 2
+cardwake 3 flash-out --slept-ms 7200000 --sd-card none
+count wake/ui-card-wake-3.log '^ui: shown ' 1
+count wake/ui-card-wake-3.log '^ui: alert open' 0
+cardwake 4 flash
+same wake/icons-launcher.png ui-mono-cards-icons-launcher.png
+count wake/ui-card-wake-4.log '^ui: shown ' 1
 # Clock: one minute turned, one fast refresh for it, no full one.
 count mono/ui-clock.log '^ui: clock minute ' 1
 runin mono x4sim ui-timer --wait-timeout-ms 100000

@@ -1,0 +1,7 @@
+# And with the card out (x4sim --sd-card none): the launcher, at once, and
+# nothing said of it.
+0:WAIT:^ui: card wake in=0 checked=1 
+0:WAIT:^ui: restore screen=launcher page=1/1 overlay=none$
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=1 
+0:WAIT:^ui: alive 
+0:QUIT

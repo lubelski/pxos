@@ -673,6 +673,42 @@ void saveCardApps() {
   serial_log::print("ui: card icons saved bytes=%u ok=%d\n", static_cast<unsigned>(icons.size()), ok ? 1 : 0);
 }
 
+// Going back to a card app after a deep sleep takes the card, which is
+// looked at beside the rest of setup() and waited for no longer than this
+// from when that began. A card that answers the first time takes about
+// 600 ms, and with none in the check takes 800 ms or more.
+constexpr uint32_t kCardWakeMs = 1000;
+
+void startCardCheck() {
+  cardCopy.woke();
+  cardCopy.service();
+  startCardWorker(cardCopy);
+}
+
+// Whether a card is in and can be read, once that is known.
+bool waitForCard(uint32_t since) {
+  const uint32_t t0 = millis();
+  bool checked = false, in = false;
+  for (;;) {
+    {
+      // Held by the check while it runs.
+      std::unique_lock<std::mutex> g(cardCopy.lock(), std::try_to_lock);
+      if (g.owns_lock()) {
+        checked = card.status().checked;
+        in = card.status().mounted;
+      }
+    }
+    if (checked || millis() - since >= kCardWakeMs) break;
+    pollCardWorker(cardCopy);
+    delay(5);
+  }
+  // None: its apps are off the launcher before that is drawn.
+  if (checked && !in) cardCopy.service();
+  serial_log::print("ui: card wake in=%d checked=%d waited_ms=%lu since_ms=%lu\n", in ? 1 : 0, checked ? 1 : 0,
+                    static_cast<unsigned long>(millis() - t0), static_cast<unsigned long>(millis() - since));
+  return in;
+}
+
 void saveChanged() {
   if (app->takeSettingsChanged()) saveSettings(app->settings());
   if (const uint32_t c = app->takeAppPrefsChanged()) saveAppPrefs(app->appPrefs(), c);
@@ -2819,6 +2855,10 @@ void setup() {
     }
   }
 
+  const bool cardWake = resumed && ui::resumesCardApp(rec.app);
+  const uint32_t cardSince = millis();
+  if (cardWake) startCardCheck();
+
   // A share that just ended (docs/drive.md): its result screen opens below.
   takeDriveRecords();
   mountStorage();
@@ -2864,7 +2904,7 @@ void setup() {
   cardRecords = &records;
   cardRecords->find();
   app->setCardRecords(cardRecords);
-  cardCopy.booted();
+  if (!cardWake) cardCopy.booted();  // else it is being checked now
   backups.setSettings(settingsTextNow);
   backups.setCategories(&app->categories());
   backups.booted();
@@ -2876,8 +2916,8 @@ void setup() {
   quietCompaction.add(&categories);
   quietCompaction.activity(millis());
   logHeap("boot");
-  if (resumed) cardCopy.woke();
-  startCardWorker(cardCopy);
+  if (resumed && !cardWake) cardCopy.woke();
+  if (!cardWake) startCardWorker(cardCopy);
   // Preferences > Wi-Fi: the network kept in NVS, and its radio work on a
   // task of its own.
   wifiService.load();
@@ -2928,6 +2968,8 @@ void setup() {
         power::sleptFor(rec.chipOk, rec.chipSeconds, chipOk, chip, rec.timerUs, power::board::timerUs());
     // What the clock falls back on when the chip does not read well.
     const int64_t clock = rec.app.clockMs + slept.ms;
+    // Without the card, the launcher.
+    if (cardWake && !waitForCard(cardSince)) rec.app.screen = 0;
     app->restore(rec.app, millis(), clock);
     char chipText[24], clockText[24];
     power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));

@@ -47,7 +47,8 @@ struct AppsCard : CardAppSource {
   OnlyAppsCard card;
   std::mutex lock;
   CardAt where = CardAt::In;
-  int failed = 0;  // readFailed()s
+  bool ready = false;  // being looked at, and found already
+  int failed = 0;      // readFailed()s
 
   AppsCard() : CardAppSource(card, lock) {
     card.begin();
@@ -55,7 +56,7 @@ struct AppsCard : CardAppSource {
     card.folders.insert("/pxos");
   }
   CardAt at() const override { return where; }
-  bool mounted() override { return where == CardAt::In; }
+  bool mounted() override { return where == CardAt::In || (where == CardAt::Checking && ready); }
   void readFailed() override { ++failed; }
 
   void put(const std::string& key, const char* file, const std::string& text) {
@@ -98,6 +99,24 @@ struct CardRig : MemoRig {
     app.setCardRecords(&records);
     app.setCardApps(&card, known, icons);
     settle();
+  }
+  // The device after a deep sleep from `was`, which is asleep: the card
+  // just found, and nothing drawn yet. `state` false: not what it kept of
+  // where it was.
+  static std::unique_ptr<CardRig> woken(const CardRig& was, TestStore* st, bool state = true,
+                                        const Settings& s = testDefaults()) {
+    AppsCard& c = was.card;
+    const CardAt at = c.where;
+    if (at == CardAt::In) c.where = CardAt::Checking, c.ready = true;
+    auto r = std::make_unique<CardRig>(c, s, st, was.app.cardAppsKnown(), was.app.cardIconsKnown());
+    if (state) r->app.setAppPrefs(was.app.appPrefs());
+    const ResumeState rs = was.app.resumeState(was.t);
+    logLines.clear();
+    r->app.restore(rs, r->t, rs.clockMs);
+    CHECK(!r->is("overlay=alert") && !logged("ui: alert open"));
+    c.where = at;
+    c.ready = false;
+    return r;
   }
   // The loop's passes, until the card has been read. What they asked for.
   void relist() {
@@ -594,21 +613,25 @@ void test_card_app_counter() {
     CHECK(r.key(Key::BottomButton) == Refresh::Full && saved(st, "counter") == "n = 53");
     r.app.tick(r.t += 60000);
   }
-  // In another App, where it was. Asleep, it is saved, and goes on: a
-  // light sleep's wake is to it, and a deep one's to the launcher.
+  // In another App, where it was. Asleep, it is saved, and goes on after:
+  // a wake is to it, from a light sleep or a deep one.
   CardRig r(card, testDefaults(), &st);
   r.open("Counter");
   tapLowerLeft(r, 1);
   r.app.sleep(r.t += 1000, 80);
   CHECK(saved(st, "counter") == "n = 58");
-  const ResumeState rs = r.app.resumeState(r.t);
+  {
+    const auto deep = CardRig::woken(r, &st);
+    CHECK(deep->at("screen=card:counter page=1/1 overlay=none"));
+    renderBoth(deep->app, deep->t, "cards-counter-woken");
+    // The card read again after changes nothing on the screen, and Home
+    // is the launcher.
+    CHECK(deep->settle() == Refresh::None && tapLowerLeft(*deep, 1) == Refresh::Fast);
+    deep->key(Key::BottomButton);
+    CHECK(deep->at("screen=launcher page=1/1 overlay=none") && saved(st, "counter") == "n = 63");
+  }
   CHECK(r.app.wake(r.t += 1000, r.app.clockMs(r.t)) == Refresh::Full && r.at("screen=card:counter"));
   CHECK(tapLowerLeft(r, 0) == Refresh::Fast);
-  {
-    CardRig deep(card, testDefaults(), &st);
-    deep.app.restore(rs, deep.t, deep.app.clockMs(deep.t));
-    CHECK(deep.at("screen=launcher page=1/1 overlay=none"));
-  }
   r.tap(kBarMenu, kBarY);
   CHECK(tapMenu(r, 0) == Refresh::Fast);  // Reset
   r.tap(kBarMenu, kBarY);

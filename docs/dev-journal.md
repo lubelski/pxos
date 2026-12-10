@@ -4916,9 +4916,11 @@ comes up in place of what was asked for, which the next try opens.
 Not seen on the device: that a full flash's error gets through is taken
 from the source.
 
-## 2026-12-10: Card apps' icons (branch `opus/card-apps-icons`)
+## 2026-12-10: Card apps' icons, and waking in one (branch `opus/card-apps-icons`)
 
-`icon.txt`, and icons for the three samples ([card-apps.md](card-apps.md)).
+`icon.txt`, icons for the three samples, and a wake from deep sleep back to
+the card app that was open ([card-apps.md](card-apps.md),
+[power.md](power.md#back-to-a-card-app)).
 
 **Decision: an icon is 60 by 60, a mark a pixel.** Measured: every built-in
 icon lies in the same 60 by 60 box of its cell, and Drive's fills its
@@ -4937,3 +4939,16 @@ since opening files is what is slow there.
 when the app opens would be in the way of a person who only uses it, and
 the log is out of reach of one with no cable. The icon is read again when About
 is chosen, so nothing is kept for it.
+
+**Decision: a wake into a card app waits for the card.** The other choices
+were to draw the launcher and go to the app when the card is ready, which
+moves the screen under a finger, and to keep a copy of the app's files in
+flash, which would open an app whose card is out or whose files have
+changed. The wait is the card's check less the part of `setup()` that runs
+beside it, and 1 s at most. It is measured on the device in `ui: card wake
+waited_ms`, and not yet known.
+
+**Decision: which app it was is in the sleep record, where it was in NVS.**
+The record keeps its size and version, so builds before and after this read
+each other's. Its `memoId` was 0 for a card app; it is now a CRC of the
+folder's name, and 0 still means the launcher.

@@ -12,6 +12,8 @@ namespace ui {
 // sleep record may hold. app.h checks both against its enums as it compiles.
 constexpr int kResumeScreens = 22;     // 0 to 21, the retired 4 among them
 constexpr int kResumePrefsPanels = 8;  // 0 to 7
+// A card app's screens among them.
+constexpr int kResumeCardFirst = 17, kResumeCardLast = 21;
 
 struct ResumeState {
   // The screen, in App's order: 0 launcher, 1 memo list, 2 a memo, 3
@@ -19,9 +21,11 @@ struct ResumeState {
   // as the launcher), 5 Restore's list (restored as
   // Preferences > Storage), 6 Tasks' list, 7 a task's note, 8 Calc, 9
   // Clock, 10 Timer, 11 Fonts, 12 Sync, 13 the Reader, 14 Datebook, 15 an
-  // event's note, 16 Drive, 17 to 21 a card app (restored as the launcher). Tasks, Calc, Fonts, the Reader and Datebook reopen
-  // from their own state (as-tasks, as-calc, as-fonts, as-reader,
-  // as-datebook), saved as they went to sleep.
+  // event's note, 16 Drive, 17 to 21 a card app: its script's, or its list
+  // of records, a record's page, its form and its note. Tasks, Calc, Fonts,
+  // the Reader, Datebook and the card apps reopen from their own state
+  // (as-tasks, as-calc, as-fonts, as-reader, as-datebook, as-card), saved
+  // as they went to sleep.
   uint8_t screen = 0;
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;
@@ -32,7 +36,11 @@ struct ResumeState {
   // Retired with the placeholder apps (2026-12-01): written 0, read and
   // ignored. A record from before holds the placeholder's AppId, 0 to 22.
   uint8_t placeholder = 0;
-  uint32_t memoId = 0;      // the memo on screen, or the note's task or event; 0 for none
+  // The memo on screen, or the note's task or event; or which card app, a
+  // number made of its folder's name. 0 for none, as builds that woke from
+  // a card app to the launcher (until 2026-12-10) wrote for one: they read
+  // a newer one's record as theirs, and theirs is read as the launcher's.
+  uint32_t memoId = 0;
   uint16_t memoPage = 0;    // the memo's page when reading
   // The organizer's clock when it went to sleep, in ms since 2000-01-01:
   // to the ms, so that the parts of a second do not add up over many sleeps.
@@ -44,5 +52,11 @@ struct ResumeState {
            memoPage == o.memoPage && clockMs == o.clockMs;
   }
 };
+
+// The screen is a card app's, and the record says which: what is needed to
+// go back to it is on the card.
+constexpr bool resumesCardApp(const ResumeState& r) {
+  return r.screen >= kResumeCardFirst && r.screen <= kResumeCardLast && r.memoId != 0;
+}
 
 }  // namespace ui

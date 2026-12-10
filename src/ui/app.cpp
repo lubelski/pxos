@@ -143,7 +143,7 @@ const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
 const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
                                               &kCalcState, &kTimerState, &kLauncherState, &kFontsState,
                                               &kSyncState, &kLauncherPrefs, &kReaderPrefs, &kReaderState,
-                                              &kDatebookPrefs, &kDatebookState};
+                                              &kDatebookPrefs, &kDatebookState, &kCardState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -598,6 +598,7 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   readerState_ = appPrefs_.find(kReaderState.app, AppPrefsKind::Unsaved);
   datebookPrefs_ = appPrefs_.find(kDatebookPrefs.app);
   datebookState_ = appPrefs_.find(kDatebookState.app, AppPrefsKind::Unsaved);
+  cardState_ = appPrefs_.find(kCardState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   launcherApps_ = ownApps_ = &kLauncherApps;
   // Categories first: the collections' card forms name each record's
@@ -5430,9 +5431,10 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   // Where the app on screen was, as a wake from deep sleep restores it.
   saveAppState("sleep");
   // A card app stays open through a light sleep; a deep one's wake is a
-  // boot, so what it keeps is saved now.
+  // boot, so what it keeps, and where it is, are saved now.
   if (records() && !commitRecord("sleep") && overlay_ == Overlay::None) recordNotSaved();
   if (card_) saveCardAppState("sleep");
+  saveCardPlace();
   flickActive_ = false;
   sleepClock_ = clockMs(nowMs) / 1000;
   sleepClockKnown_ = clockKnown_;
@@ -5470,7 +5472,7 @@ ResumeState App::resumeState(uint32_t nowMs) const {
   r.memoId = screen_ == Screen::MemoView    ? draftId_
              : screen_ == Screen::TaskNote  ? noteTask_
              : screen_ == Screen::EventNote ? evNote_
-                                            : 0;
+                                            : cardOnShow();
   r.memoPage = static_cast<uint16_t>(viewPage_);
   r.clockMs = clockMs(nowMs);
   return r;
@@ -5500,11 +5502,13 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
   screen_ = Screen::Launcher;
   switch (static_cast<Screen>(r.screen)) {
     case Screen::Launcher:
+      break;
     case Screen::Script:
     case Screen::Records:
     case Screen::RecordPage:
     case Screen::RecordEdit:
     case Screen::RecordNote:
+      reopenCardApp(r);
       break;
     default:
       // 4, the placeholder apps' screen until 2026-12-01: the launcher.

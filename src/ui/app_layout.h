@@ -94,6 +94,8 @@ enum DatebookPref : int { kDatebookPrefFont, kDatebookPrefDayStarts, kDatebookPr
 extern const AppPrefsSpec kDatebookPrefs;
 enum DatebookState : int { kDatebookStateView, kDatebookStateDay, kDatebookStateNote };
 extern const AppPrefsSpec kDatebookState;
+// Where a card app was as the device went to sleep (app_cards.cpp), "as-card".
+extern const AppPrefsSpec kCardState;
 
 // Where Calc was left (app_calc.cpp), "as-calc": Calc::save()'s words.
 extern const AppPrefsSpec kCalcState;
