@@ -85,12 +85,22 @@ class PowerButton {
   uint32_t since_ = 0;
 };
 
+// The ms from `sinceMs` to `nowMs`, both from millis(), across its 32-bit
+// wrap; 0 when `sinceMs` is the later. That happens in the main loop: it
+// reads the time once, at the start of a pass, and what runs during the
+// pass may take a fresh millis(). Unsigned, the difference would read as
+// 49.7 days. Good for waits up to half the wrap, 24.8 days.
+constexpr uint32_t elapsedMs(uint32_t nowMs, uint32_t sinceMs) {
+  const int32_t ms = static_cast<int32_t>(nowMs - sinceMs);
+  return ms > 0 ? static_cast<uint32_t>(ms) : 0;
+}
+
 // Auto-sleep: the time since the last touch or button press.
 class AutoSleep {
  public:
   // A touch, a button, a wake, or anything that should start the wait again.
   void activity(uint32_t nowMs) { last_ = nowMs; }
-  uint32_t idleMs(uint32_t nowMs) const { return nowMs - last_; }
+  uint32_t idleMs(uint32_t nowMs) const { return elapsedMs(nowMs, last_); }
   // True when `minutes` (0 = never) have passed since the last activity
   // and nothing holds sleep off (`held`: a refresh or a storage write
   // under way). Charging holds it off too: the firmware counts it as

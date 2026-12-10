@@ -138,6 +138,21 @@ void test_auto_sleep() {
   a.activity(0xFFFFF000u);
   CHECK(!a.due(0x00001000u, 1, false));
   CHECK(a.due(0xFFFFF000u + 60000u, 1, false));
+  // Activity later than `now`, as when something in a pass of the main loop
+  // records it with a fresh millis(): no idle time, not 49.7 days.
+  a.activity(9825);
+  CHECK(a.idleMs(9800) == 0);
+  CHECK(!a.due(9800, 1, false));
+  CHECK(!a.due(9800, 10, false));
+  // The wait runs from that activity, and still ends.
+  CHECK(!a.due(9825 + 60000 - 1, 1, false));
+  CHECK(a.due(9825 + 60000, 1, false));
+  CHECK(a.due(9825 + 60u * 60000u, 10, false));
+  // The same with the wrap between the two.
+  a.activity(0x00000010u);
+  CHECK(a.idleMs(0xFFFFFFF0u) == 0);
+  CHECK(!a.due(0xFFFFFFF0u, 1, false));
+  CHECK(a.due(0x00000010u + 60000u, 1, false));
 }
 
 void test_clock_chip() {
