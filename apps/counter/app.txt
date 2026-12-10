@@ -1,0 +1,4 @@
+pxos-app: 1
+name: Counter
+category: Utilities
+preference: step "Step" 1, 5, 10

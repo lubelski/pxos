@@ -82,7 +82,7 @@ void CardCopy::booted() {
 }
 
 void CardCopy::woke() {
-  if (!ejected_) needCheck_ = true;
+  if (!ejected_) needCheck_ = checking_ = true;
 }
 
 void CardCopy::tested() {
@@ -98,6 +98,7 @@ void CardCopy::tested() {
     paused_ = paused_ && !ejected_;
   }
   ejected_ = false;
+  checking_ = false;
   otherDevice_ = false;
   if (shown_.mounted) {
     needFull_ = true;
@@ -118,6 +119,7 @@ void CardCopy::pause() {
   publish();
   mountedAtPause_ = mounted_;
   mounted_ = false;
+  checking_ = !ejected_;
   shown_ = card_.status();
   ++revision_;
 }
@@ -146,6 +148,7 @@ void CardCopy::eject() {
   for (Coll& c : colls_) flushed += c.c->flush() ? 1 : 0;
   rounds_.clear();  // what they had not sent waits for Use card
   ejected_ = true;
+  checking_ = false;
   mounted_ = false;
   mountedAtPause_ = false;
   otherDevice_ = false;
@@ -161,7 +164,7 @@ void CardCopy::useCard() {
     std::lock_guard<std::mutex> g(m_);
     paused_ = false;
   }
-  needCheck_ = true;
+  needCheck_ = checking_ = true;
   ++revision_;
   log("ui: card use");
 }
@@ -273,7 +276,7 @@ void CardCopy::applyResults(bool* pausedOut) {
         }
         mountedAtPause_ = false;
         mounted_ = r.mounted;
-        needCheck_ = false;
+        needCheck_ = checking_ = false;
         break;
       case CardResult::Kind::Copied:
         if (Collection* c = find(r.collection)) c->cardCopied(r.id, r.rev);

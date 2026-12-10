@@ -506,15 +506,15 @@ void test_sleep_record() {
   CHECK(!decodeSleepRecord(bytes, sizeof(bytes), back));
   encodeSleepRecord(r, bytes);
 
-  // Values out of range, under a good CRC: screen (17: the App has
-  // seventeen, Drive the last), panel (8:
+  // Values out of range, under a good CRC: screen (18: the App has
+  // eighteen, a card app's the last), panel (8:
   // eight, Display the last), app, cause,
   // the chip flag, the battery, the low-battery flag, and a clock before
   // 2000. A record of the first version is not read.
   const struct {
     size_t at;
     uint8_t value;
-  } kBad[] = {{4, 1}, {5, 17}, {8, 8}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
+  } kBad[] = {{4, 1}, {5, 18}, {8, 8}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
   for (const auto& k : kBad) {
     uint8_t bad[kSleepRecordBytes];
     std::memcpy(bad, bytes, sizeof(bad));

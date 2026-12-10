@@ -27,6 +27,7 @@ enum class Kind : uint8_t {
   Home,    // dev home: back to the launcher
   Settle,  // dev settle [MS]: answers once nothing is left to draw or refresh
   Shot,    // dev shot: once settled, the screen as held, framed and checksummed
+  Apps,    // dev apps [...]: the card's apps, and their files put there or taken off (dev_apps.h)
   Flick,   // dev flick X Y X2 Y2 [MS]: down at (X, Y), lifted at (X2, Y2) after MS (kFlickMs)
 };
 const char* kindName(Kind k);  // "status", "tap", ...
@@ -57,7 +58,7 @@ struct Command {
   uint32_t ms = 0;     // Tap: kTapMs; Hold: how long; Settle, Shot: how long to wait at most
   Button button = Button::Left;
   int slot = 0;        // Press slot N: 1 to 6
-  std::string name;    // Open: the app's name as typed
+  std::string name;    // Open: the app's name as typed; Apps: what follows
 };
 
 // Reads the text after "dev ". False for anything it does not know, with

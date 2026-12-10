@@ -67,7 +67,9 @@ Each collection is the file `/store/<app>.db` in the data partition
 (`/store/memos.db` for Memos, `/store/tasks.db` for Tasks, new in the
 build that added Tasks: created at its first save, and nothing else in the
 partition changes; `/store/events.db` for Datebook's events, new in the
-build that added them, the same way; `/store/categories.db` for the categories, new in the
+build that added them, the same way; `/store/app-state.db` for what card
+apps keep ([card-apps.md](card-apps.md#what-it-keeps-and-where)), a record
+an app; `/store/categories.db` for the categories, new in the
 build that added them, written at its first boot). `/store/outside.txt` holds the Mac's own
 calendars, read-only, which a sync replaces whole: not a collection, and in
 none of the card copy, snapshots, Import or Restore
@@ -327,6 +329,7 @@ of its own on the card:
     memos.txt      every memo
     tasks.txt      every task
     events.txt     every event
+    app-state.txt  what each card app keeps
     settings.txt   Preferences
     categories.txt every app's categories
     snapshot.txt   written last

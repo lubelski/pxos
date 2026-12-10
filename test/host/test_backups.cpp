@@ -876,7 +876,7 @@ void test_eject_and_use_card() {
   r.copy.resume();
   r.copy.woke();
   r.settle();
-  CHECK(fake.begins == begins && r.copy.ejected());
+  CHECK(fake.begins == begins && r.copy.ejected() && !r.copy.checking());
   // A task sent before the eject waits for Use card.
   r.backups.scanImport();
   CHECK(r.backups.op() == Backups::Op::Done && std::strcmp(r.backups.outcome().failed, "not_ready") == 0);
@@ -884,8 +884,9 @@ void test_eject_and_use_card() {
   // Use card: checked, and a full catch-up writes what waited.
   lines.clear();
   r.copy.useCard();
+  CHECK(r.copy.checking());
   r.settle();
-  CHECK(!r.copy.ejected() && r.copy.mounted());
+  CHECK(!r.copy.ejected() && r.copy.mounted() && !r.copy.checking());
   CHECK(logged("ui: card use") && logged("ui: card catchup app=memos records=61 "));
   CHECK(r.matches() && r.memos.pendingCount() == 0);
   // Eject, then Test card: the card is in use again.
@@ -909,11 +910,15 @@ void test_task_waits_for_resume() {
   r.backups.listSnapshots();
   r.copy.pause();
   r.settle();
-  CHECK(r.backups.op() == Backups::Op::Listing);
+  // Asleep, whether the card is in is not known, and not until it has been
+  // looked at after the wake.
+  CHECK(r.backups.op() == Backups::Op::Listing && r.copy.checking() && !r.copy.mounted());
   r.copy.resume();
   r.copy.woke();
+  CHECK(r.copy.checking());
   r.settle();
   CHECK(r.backups.op() == Backups::Op::Listed && r.backups.snapshots().size() == 1);
+  CHECK(!r.copy.checking() && r.copy.mounted());
   CHECK(fake.outsideCalls == 0);
 }
 

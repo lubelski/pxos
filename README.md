@@ -70,6 +70,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   Hardware observations: [docs/hardware-journal.md](docs/hardware-journal.md).
 - Hardware assumptions and the flashing procedure:
   [docs/x4-pro-bringup.md](docs/x4-pro-bringup.md).
+- Card apps, small apps kept on the microSD card as text files, and how to
+  write one: [docs/card-apps.md](docs/card-apps.md).
 - The power button, sleep and wake, and flashing a sleeping device:
   [docs/power.md](docs/power.md).
 - The serial log, which never waits on the USB port, and the `log`
@@ -358,6 +360,19 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `python3 tools/fonts/diagonal_audit.py [FONT]` scores how evenly each
   straight diagonal steps (`--tsv`, `--dump classic /`). Both read grids
   through `tools/fonts/grid_font.py`.
+- Card apps ([docs/card-apps.md](docs/card-apps.md)): the app is
+  `src/ui/app_cards.cpp` (the launcher, opening, what one keeps) and
+  `src/ui/app_script.cpp` (its screen) over `src/ui/script_vm.*` (Lua).
+  A function Lua calls can leave by `longjmp()`, so it must hold no C++
+  object with a destructor, and what a script gives is read with the
+  checked Lua calls, since a script can change a part after making it. The
+  firmware compiles `third_party/lua/` itself, and the host tests and the
+  simulator link it (`scripts/build_lua_host.sh`). Tests are in
+  `test/host/test_ui_cards.h`: `AppsCard` is a model card, `CardRig` an App
+  with one, and `settle()` runs the loop's passes that read it, one app a
+  pass. `launcherApps_` holds PxOS's apps and the card's together, so a
+  scenario that taps the launcher by place runs with no apps on its card.
+  A new script limit or part goes in docs/card-apps.md.
 - A record type is a collection in `src/main.cpp` (its file
   `/store/<name>.db`), added to `cardCopy`, `backups` (with its
   `store::AppRules`: label, words, body limit, title, `normalise`),

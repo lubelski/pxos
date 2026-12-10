@@ -279,6 +279,7 @@ default.
 | `ui-battery-low-1`, `-2`, `-3` | Mono only, three runs on one `--flash-dir`: from 12%, `BATTERY:10` brings one "Battery low" alert (equal to the host render) and 9% none; at 3%, confirmed 5 s later, the device sleeps deep at once with the low-battery screen; the next boot, still at 2% and not charging, goes back to sleep without drawing; with `--charging`, it wakes to the launcher. |
 | `ui-calc` | Mono and Gray4: Calc's keys, chaining, Error, Recent Calculations, reopening where left, the keyboard's digits. |
 | `ui-clock` | Mono and Gray4: Clock's face, the minute turning with one fast refresh, Set Time…. |
+| `ui-card-apps` | Mono only, with a `--card-dir` that holds one broken card app: it is found at boot, Counter is put on the card over serial, opened, tapped, slept in, woken and left, the broken one ends in its alert, and both are taken off again. |
 | `ui-timer-open` | Mono and Gray4: Timer as it first opens, equal to the host render. |
 | `ui-timer` | Mono: Timer's presets and Start, Home, the timer going off over the launcher, 24 blinks and the light's pulses, OK; then `timer 5` over serial. |
 | `ui-timer-light-sleep` | Mono: `timer 90` over serial, the power button, and the light sleep's timer wake. |

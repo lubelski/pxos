@@ -3,7 +3,7 @@
 # either side (a memo the desktop wrote to the device changes the device
 # too) makes the next backup.
 sync
-expect sync backup=saved backup_files=6
+expect sync backup=saved backup_files=7
 expect desktop-session backup=saved
 expect desktop backups 1
 expect desktop backup memos=9 tasks=0 events=0 settings=yes categories=yes

@@ -375,6 +375,22 @@ int Categories::moveMembers(int app, uint32_t from, uint32_t to, bool& stored) {
   return moved;
 }
 
+void Categories::fileMember(int app, const std::string& key, const std::string& seed) {
+  App& a = apps_[static_cast<size_t>(app)];
+  const auto is = [&key](const auto& e) { return e.first == key; };
+  if (const auto s = std::find_if(a.memberSeeds.begin(), a.memberSeeds.end(), is); s != a.memberSeeds.end()) {
+    s->second = seed;
+  } else {
+    a.memberSeeds.push_back({key, seed});
+  }
+  if (std::any_of(a.members.begin(), a.members.end(), is)) return;
+  const Category* c = a.list.findName(seed);
+  putMember(a.members, key, c ? c->number : kUnfiled);
+  log("ui: category member new app=%s member=%s number=%u", a.name, key.c_str(),
+      static_cast<unsigned>(c ? c->number : kUnfiled));
+  save(app);
+}
+
 int Categories::find(std::string_view app) const {
   for (size_t i = 0; i < apps_.size(); ++i)
     if (app == apps_[i].name) return static_cast<int>(i);

@@ -103,6 +103,7 @@ public final class BackupsModel {
             case "memos": noun = a.records == 1 ? "memo" : "memos"
             case "tasks": noun = a.records == 1 ? "task" : "tasks"
             case "events": noun = a.records == 1 ? "event" : "events"
+            case "app-state": noun = a.records == 1 ? "card app" : "card apps"
             default: noun = a.name
             }
             return "\(a.records) \(noun)"
@@ -115,6 +116,7 @@ public final class BackupsModel {
         case "memos": "Memos"
         case "tasks": "Tasks"
         case "events": "Datebook"
+        case "app-state": "Card apps"
         default: app.prefix(1).uppercased() + app.dropFirst()
         }
     }

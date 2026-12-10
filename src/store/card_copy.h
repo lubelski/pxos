@@ -194,6 +194,12 @@ class CardCopy {
   // The card as the main loop last knew it: mounted, and this device's.
   bool mounted() const { return mounted_; }
   bool otherDevice() const { return otherDevice_; }
+  // Not known to be in or out: the card is off for a sleep, or a check of
+  // it is still to come.
+  bool checking() const { return checking_; }
+  // Looks at the card in the background: something that should be on it is
+  // not.
+  void recheck() { woke(); }
   // Mounted, this device's, and not ejected or paused: card work can be
   // sent.
   bool ready() const;
@@ -298,6 +304,7 @@ class CardCopy {
   int inFlight_ = 0;
   bool mounted_ = false;
   bool needCheck_ = false;
+  bool checking_ = false;
   bool needFull_ = false;
   bool retryAll_ = false;      // write every waiting copy once the card mounts (after a wake)
   bool mountedAtPause_ = false;

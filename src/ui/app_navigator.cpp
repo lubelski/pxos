@@ -130,7 +130,7 @@ Refresh App::goFocused(int item) {
       // the tapped cell's first refresh.
       const std::vector<int> shown = launcherShown();
       if (item >= static_cast<int>(shown.size())) return Refresh::Fast;
-      return openApp((*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(item)])].id);
+      return openLauncherApp(shown[static_cast<size_t>(item)]);
     }
     case Screen::Memos:
       return item < book_.count() ? openMemo(item) : Refresh::Fast;

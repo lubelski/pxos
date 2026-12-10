@@ -205,6 +205,10 @@ class Categories {
   // Every member in `from` to `to`: Delete (to Unfiled) and Merge. The
   // number of members moved.
   int moveMembers(int app, uint32_t from, uint32_t to, bool& stored);
+  // Files member `key`, new since the list was seeded, as load() files one
+  // that has a seed: once, in the category named `seed`, else Unfiled.
+  // Restore then takes `seed` for its seed too.
+  void fileMember(int app, const std::string& key, const std::string& seed);
   bool hasMembers(int app) const { return !apps_[static_cast<size_t>(app)].prefix.empty(); }
 
   // Bumped by every change to any list: Restore and Import too.
