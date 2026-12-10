@@ -10,13 +10,20 @@
 
 namespace ui {
 
+// Takes the last character off `text`, all of its bytes (UTF-8: those after
+// its first are 10xxxxxx).
+inline void dropLastCharacter(std::string& text) {
+  while (!text.empty()) {
+    const bool first = (static_cast<unsigned char>(text.back()) & 0xC0) != 0x80;
+    text.pop_back();
+    if (first) return;
+  }
+}
+
 // `text` cut to `width` with an ellipsis.
 inline std::string fitted(const Font& f, std::string text, int width) {
   if (Surface::textWidth(f, text.c_str()) <= width) return text;
-  while (!text.empty() && Surface::textWidth(f, (text + "…").c_str()) > width) {
-    text.pop_back();
-    while (!text.empty() && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) text.pop_back();
-  }
+  while (!text.empty() && Surface::textWidth(f, (text + "…").c_str()) > width) dropLastCharacter(text);
   return text + "…";
 }
 

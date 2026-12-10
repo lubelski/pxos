@@ -2566,6 +2566,34 @@ void test_text_and_fonts() {
 // Text measuring and the editor's caret with the 3x fonts and UTF-8: a
 // character's width is on its first byte, the caret never lands inside
 // one, and Delete takes a whole character.
+// A text too long for its place is cut between characters, however many
+// bytes each is: what is left of it is the beginning of it, and the next
+// byte begins a character.
+void test_text_cut() {
+  for (const char* letter : {"a", "\xC3\xA9", "\xE2\x82\xAC", "\xF0\x9F\x90\xA8"}) {  // a, é, €, and one of four bytes
+    std::string text;
+    for (int i = 0; i < 24; ++i) text += i % 5 == 4 ? " " : letter;
+    for (const FontFamily fam : {FontFamily::Classic, FontFamily::Thin, FontFamily::Compact, FontFamily::Block}) {
+      const Font& f = *fonts::family(fam).standard;
+      const int whole = Surface::textWidth(f, text.c_str());
+      CHECK(fitted(f, text, whole) == text);
+      for (int w = Surface::textWidth(f, "\xE2\x80\xA6"); w < whole; ++w) {
+        const std::string cut = fitted(f, text, w);
+        CHECK(cut.size() >= 3 && cut.substr(cut.size() - 3) == "\xE2\x80\xA6");  // …
+        const std::string left = cut.substr(0, cut.size() - 3);
+        CHECK(text.compare(0, left.size(), left) == 0 && left.size() < text.size());
+        CHECK((static_cast<unsigned char>(text[left.size()]) & 0xC0) != 0x80);
+        CHECK(Surface::textWidth(f, cut.c_str()) <= w);
+      }
+    }
+  }
+  std::string s = "\xC3\xA9\xE2\x82\xAC\xF0\x9F\x90\xA8z";
+  for (const size_t left : {9, 5, 2, 0, 0}) {
+    dropLastCharacter(s);
+    CHECK(s.size() == left);
+  }
+}
+
 void test_text_utf8() {
   const Font& f = fonts::kStandard;
   const std::string s = "caf\xC3\xA9 ok";  // "café ok"
@@ -8185,6 +8213,7 @@ int main(int argc, char** argv) {
   test_text_and_fonts();
   test_line_layout();
   test_text_utf8();
+  test_text_cut();
   test_launcher_paging_and_open();
   test_launcher_categories();
   test_app_category_dialog();

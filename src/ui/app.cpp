@@ -363,7 +363,7 @@ void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
 std::string titleLine(const Font& f, const std::string& text, int width) {
   std::string line = text.substr(0, text.find('\n'));
   if (Surface::textWidth(f, line.c_str()) <= width) return line;
-  while (!line.empty() && Surface::textWidth(f, (line + "…").c_str()) > width) line.pop_back();
+  while (!line.empty() && Surface::textWidth(f, (line + "…").c_str()) > width) dropLastCharacter(line);
   while (!line.empty() && line.back() == ' ') line.pop_back();
   return line + "…";
 }
@@ -3827,7 +3827,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
                                                      : recordItemTitle(records()->fields, records()->draft);
       const int room = sz.w - tab.right() - 15 - 24;
       if (Surface::textWidth(titleBold, d.c_str()) > room) {
-        while (!d.empty() && Surface::textWidth(titleBold, (d + "…").c_str()) > room) d.pop_back();
+        while (!d.empty() && Surface::textWidth(titleBold, (d + "…").c_str()) > room) dropLastCharacter(d);
         while (!d.empty() && d.back() == ' ') d.pop_back();
         d += "…";
       }
