@@ -2,7 +2,8 @@
 # Copy the built images, PxOS's (app0) and the Drive image (app1,
 # docs/drive.md), to dist/ with their flash offsets and SHA-256 sums,
 # and make the otadata and erase images the flashing procedure writes
-# (docs/x4-pro-bringup.md, "Moving to the organizer's layout").
+# (docs/x4-pro-bringup.md, "Moving to the organizer's layout") and the old
+# partition table scripts/flash.sh --repartition moves a device from.
 # Reads files only. Never talks to a device.
 set -eu
 cd "$(dirname "$0")/.."
@@ -54,32 +55,35 @@ want() {  # want NAME OFFSET SIZE
 }
 want nvs 0x9000 20K
 want otadata 0xe000 8K
-want app0 0x10000 2M
-want app1 0x210000 2M
+want app0 0x10000 3M
+want app1 0x310000 1M
 want data 0x410000 12112K
 want coredump 0xfe4000 112K
-APP_MAX=$((0x200000))
+# The layout before it, with two 2 MB app slots.
+"$PY" -I "$TOOLS/gen_esp32part.py" -q scripts/partitions-2mb-slots.csv "$OUT/partitions-2mb-slots.bin"
+APP_MAX=$((0x300000))
+DRIVE_MAX=$((0x100000))
 APP_BYTES=$(($(wc -c < "$OUT/firmware.bin")))
 if [ "$APP_BYTES" -gt "$APP_MAX" ]; then
   echo "firmware.bin is $APP_BYTES bytes, more than app0's $APP_MAX" >&2
   exit 1
 fi
-# A warning, not a stop, once the app passes 92% of its slot (about 168 KB
-# left, four apps' worth at roughly 40 KB each), so the room runs short in
+# A warning, not a stop, once the app passes 92% of its slot (about 246 KB
+# left, six apps' worth at roughly 40 KB each), so the room runs short in
 # plain sight before a build fails.
 APP_WARN=$((APP_MAX * 92 / 100))
 if [ "$APP_BYTES" -gt "$APP_WARN" ]; then
   echo "warning: firmware.bin is $APP_BYTES bytes, $((APP_BYTES * 100 / APP_MAX))% of app0's $APP_MAX;" \
     "$((APP_MAX - APP_BYTES)) bytes left (docs/build.md, \"Room in the app slot\")" >&2
 fi
-# The Drive image fits app1 (the same 2 MB), and carries its id where PxOS
+# The Drive image fits app1 (1 MB), and carries its id where PxOS
 # reads it, 0x120 into the image (src/drive/drive_records.h, kImageIdOffset):
 # "PXOSDRV", the record format, and this build's id. The linker places it
 # (section .rodata_custom_desc, after ESP-IDF's app description); a change
 # to the linker scripts that moved it would leave PxOS refusing to share.
 DRIVE_BYTES=$(($(wc -c < "$OUT/drive/firmware.bin")))
-if [ "$DRIVE_BYTES" -gt "$APP_MAX" ]; then
-  echo "drive/firmware.bin is $DRIVE_BYTES bytes, more than app1's $APP_MAX" >&2
+if [ "$DRIVE_BYTES" -gt "$DRIVE_MAX" ]; then
+  echo "drive/firmware.bin is $DRIVE_BYTES bytes, more than app1's $DRIVE_MAX" >&2
   exit 1
 fi
 DRIVE_ID=$("$PY" -I -c '
@@ -125,15 +129,17 @@ fi
 "$PY" -I scripts/make_otadata.py --target ota_1 --assume-active 0:1 \
   -o "$OUT/otadata-ota1-sector1.bin" > "$OUT/otadata-ota1.txt"
 
-# Erased flash for app1 and the data partition, 0x210000 to 0xfe3fff. The
-# move writes it, so the data partition reads as blank (all 0xFF) at the
+# Erased flash for app1 and the data partition, 0x310000 to 0xfe3fff. The
+# move from the stock layout writes it, so the data partition reads as blank (all 0xFF) at the
 # organizer's first boot and is formatted then (src/storage/data_mount.h),
 # and nothing of the OEM layout's app images stays in app1. The flasher
 # stub cannot run on this unit, and esptool's erase-region needs it, so
 # the erase is a write of 0xFF bytes. It compresses to almost nothing.
-ERASE_OFFSET=$((0x210000))
-ERASE_BYTES=$((0xfe4000 - 0x210000))
+ERASE_BYTES=$((0xfe4000 - 0x310000))
 "$PY" -I -c "import sys; sys.stdout.buffer.write(b'\xff' * $ERASE_BYTES)" > "$OUT/erased-app1-and-data.bin"
+
+# flash.sh, over a model of the device's flash in a file, with these images.
+"$PY" -I scripts/test_flash.py -q > "$OUT/flash-tests.txt" 2>&1 || { cat "$OUT/flash-tests.txt" >&2; exit 1; }
 
 # Probe host tests; also renders each probe screen as a portrait PNG.
 ./scripts/host_test.sh "$OUT/screens" > "$OUT/host-tests.txt"
@@ -145,31 +151,35 @@ ERASE_BYTES=$((0xfe4000 - 0x210000))
   echo "freeink-sdk:   $(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' third_party/freeink-sdk/VENDORED.md) (vendored)"
   echo "chip: esp32s3, flash 16MB, mode dio"
   echo "app: $APP_BYTES bytes of app0's $APP_MAX"
-  echo "drive: $DRIVE_BYTES bytes of app1's $APP_MAX (the Drive image, record format $DRIVE_FORMAT)"
+  echo "drive: $DRIVE_BYTES bytes of app1's $DRIVE_MAX (the Drive image, record format $DRIVE_FORMAT)"
   echo "host tests: $(tail -n 1 "$OUT/host-tests.txt")"
   echo
   echo "The organizer's layout (partitions.csv). The procedure, with the backup"
   echo "first, is docs/x4-pro-bringup.md, \"Moving to the organizer's layout\"."
   echo
-  echo "Moving a device to this layout, one write-flash. Keeps the bootloader"
+  echo "Moving a device from the stock layout to this one, one write-flash. It erases"
+  echo "the data partition: never on a device with records on it. Keeps the bootloader"
   echo "(0x0), NVS (0x9000) and coredump (0xfe4000):"
   echo "0x8000    partitions.bin             (this partition table)"
   echo "0xe000    otadata-ota0.bin           (8 KB: boots app0, second sector erased)"
   echo "0x10000   firmware.bin               (app0 / ota_0)"
-  echo "0x210000  erased-app1-and-data.bin   ($ERASE_BYTES bytes of 0xff: app1 and data)"
+  echo "0x310000  erased-app1-and-data.bin   ($ERASE_BYTES bytes of 0xff: app1 and data)"
   echo
   echo "Then Drive into the erased app1, a second write-flash (docs/drive.md):"
-  echo "0x210000  drive/firmware.bin         (app1 / ota_1: the Drive image)"
+  echo "0x310000  drive/firmware.bin         (app1 / ota_1: the Drive image)"
+  echo
+  echo "From the layout with two 2 MB app slots (partitions-2mb-slots.bin), with its"
+  echo "records left in place: scripts/flash.sh --repartition."
   echo
   echo "On this layout already, an update (scripts/flash.sh) is both images and"
   echo "otadata, so the device starts PxOS whatever a share left:"
   echo "0x10000   firmware.bin               (app0 / ota_0: PxOS)"
-  echo "0x210000  drive/firmware.bin         (app1 / ota_1: the Drive image)"
+  echo "0x310000  drive/firmware.bin         (app1 / ota_1: the Drive image)"
   echo "0xe000    otadata-ota0.bin           (both sectors: boots app0)"
   echo
   echo "A probe build (scripts/build_*_probe.sh) runs from app1 in Drive's place,"
   echo "and back (Drive comes back with the next scripts/flash.sh):"
-  echo "0x210000  <probe>/firmware.bin"
+  echo "0x310000  <probe>/firmware.bin"
   echo "0xf000    otadata-ota1-sector1.bin   (second otadata sector: boots app1)"
   echo "0xe000    otadata-ota0.bin           (both sectors: boots app0 again)"
   echo
@@ -180,13 +190,14 @@ ERASE_BYTES=$((0xfe4000 - 0x210000))
   echo "0x0       bootloader.bin         (the stock bootloader stays; see the procedure)"
   echo "0xe000    boot_app0.bin          (Arduino's otadata; otadata-ota0.bin replaces it)"
   echo "0x0       firmware.factory.bin   (bootloader, table, boot_app0, firmware at 0x10000)"
+  echo "0x210000  anything               (app1 until 2026-12-09: now inside app0)"
   echo "0x7f0000  anything               (the OEM layout's app1: now inside the data partition)"
   echo
   echo "partition table in partitions.bin:"
   cat "$OUT/partitions.txt"
 } > "$OUT/MANIFEST.txt"
 
-(cd "$OUT" && shasum -a 256 bootloader.bin partitions.bin boot_app0.bin firmware.bin otadata-ota0.bin \
+(cd "$OUT" && shasum -a 256 bootloader.bin partitions.bin partitions-2mb-slots.bin boot_app0.bin firmware.bin otadata-ota0.bin \
   otadata-ota1-sector1.bin erased-app1-and-data.bin firmware.factory.bin firmware.elf \
   drive/firmware.bin drive/firmware.elf > SHA256SUMS)
 cat "$OUT/MANIFEST.txt" "$OUT/SHA256SUMS"

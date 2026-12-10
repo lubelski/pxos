@@ -61,11 +61,16 @@ needs (`partitions.csv`, and "Moving to the organizer's layout" in
 booting `app0`; `dist/otadata-ota1-sector1.bin`, the second sector alone,
 booting `app1`, for a probe build there; and
 `dist/erased-app1-and-data.bin`, 0xFF bytes for `app1` and the data
-partition. It runs `scripts/test_make_otadata.py` first, checks every
+partition. `dist/partitions-2mb-slots.bin` is the layout before
+2026-12-09, which `flash.sh --repartition` moves a device from. It runs `scripts/test_make_otadata.py` first, checks every
 partition's offset and size in the built `partitions.bin` against the ones
-the manifest names, and fails if the app is larger than its 2 MB slot.
+the manifest names, and fails if the app is larger than its 3 MB slot.
 It warns, and goes on, once the app passes 92% of the slot (see "Room in
 the app slot" below).
+
+`package.sh` also runs `scripts/test_flash.py`: `flash.sh` from a copy,
+with a stand-in for esptool that keeps the flash in a file, and the images
+just built. Its output is `dist/flash-tests.txt`.
 
 `package.sh` also runs the host tests (`scripts/host_test.sh`): the touch
 probe's and the organizer shell's. They need the system C++ compiler (Apple
@@ -83,11 +88,12 @@ stale. Build images for a device from a clean tree:
 
 ## Room in the app slot
 
-The organizer runs from `app0`, 2 MB (`partitions.csv`). `MANIFEST.txt`
-gives the app's size (`app: N bytes of app0's 2097152`). `package.sh`
+The organizer runs from `app0`, 3 MB (`partitions.csv`). `MANIFEST.txt`
+gives the app's size (`app: N bytes of app0's 3145728`). `package.sh`
 stops when the app is larger than the slot, and warns, without stopping,
-once it passes 92% of it: about 168 KB left, roughly four apps at 40 KB
-each. With Datebook the app was 1,883,488 bytes, 89.8% of the slot.
+once it passes 92% of it: about 246 KB left, roughly six apps at 40 KB
+each. Until 2026-12-09 the slot was 2 MB, which the app had filled to 85%
+(1,787,000 bytes).
 
 `.pio/build/x4pro/firmware.map` says where the bytes go, and
 `.pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-nm
@@ -111,7 +117,7 @@ Drive image (env `x4pro-drive`, `app1`), which shares the card with a
 computer as a USB drive ([drive.md](drive.md)). `package.sh` copies the
 Drive image to `dist/drive/`, stops when it is larger than `app1` or
 lacks its id at `0x120`, and gives its size in `MANIFEST.txt` (`drive: N
-bytes of app1's 2097152`). The organizer links nothing of TinyUSB: its
+bytes of app1's 1048576`). The organizer links nothing of TinyUSB: its
 `build_src_filter` leaves out `src/drive_image/` and
 `src/drive/usb_drive.cpp`. `flash.sh` writes both, and otadata.
 
@@ -143,19 +149,19 @@ PLATFORMIO_BUILD_DIR=.pio/build-probe .venv/bin/pio run -e x4pro-probe
 In a worktree, set `PLATFORMIO_CORE_DIR` to the main checkout's `.pio-core`
 first, as `build.sh` does. Neither command packages images into `dist/`.
 
-A probe flashed to `app1` takes the Drive image's place until the next
-`flash.sh`.
+A probe flashed to `app1` (1 MB) takes the Drive image's place until the
+next `flash.sh`.
 
 The refresh and tap probe, which times windowed refreshes and counts lost
 taps, is env `x4pro-refresh-probe`. After `build.sh`,
 `./scripts/build_refresh_probe.sh` builds it and writes its `firmware.bin`
-for `app1` (0x210000) to `dist/refresh-probe/`. See
+for `app1` (0x310000) to `dist/refresh-probe/`. See
 [refresh-probe.md](refresh-probe.md).
 
 The storage and clock probe, which times record files on littlefs and the
 card, tests saves under resets and checks the clock chip, is env
 `x4pro-storage-probe`. After `build.sh`, `./scripts/build_storage_probe.sh`
-builds it and writes its `firmware.bin` for `app1` (0x210000) to
+builds it and writes its `firmware.bin` for `app1` (0x310000) to
 `dist/storage-probe/`. See [storage-probe.md](storage-probe.md).
 
 ## Fonts

@@ -248,7 +248,7 @@ esp_partition_t dataPartition() {
 }
 
 esp_partition_t app0Partition() {
-  esp_partition_t p = {ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, 0x10000, 0x200000, "app0"};
+  esp_partition_t p = {ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, 0x10000, 0x300000, "app0"};
   return p;
 }
 

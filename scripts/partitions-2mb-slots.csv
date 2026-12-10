@@ -1,0 +1,12 @@
+# The organizer's layout from 2026-11-29 to 2026-12-09, with two 2 MB app
+# slots: the one scripts/flash.sh --repartition moves a device from.
+# package.sh builds dist/partitions-2mb-slots.bin from it. The layout now is
+# partitions.csv. Never change this file: a device is moved only when its
+# table is this one, byte for byte.
+# Name,   Type, SubType,  Offset,   Size,     Flags
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x200000,
+app1,     app,  ota_1,    0x210000, 0x200000,
+data,     data, littlefs, 0x410000, 0xBD4000,
+coredump, data, coredump, 0xFE4000, 0x1C000,

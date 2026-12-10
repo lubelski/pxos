@@ -771,4 +771,4 @@ kept, a tone for each of 16 coverage levels over each of 256 tones. The
 88 bytes of RAM the families added were the four styles in use, copies of
 the chosen family's fonts (20 bytes each), and the family's byte; with
 Large gone, two styles are in use. The app
-slot is 2,097,152 bytes, so a family of this size is about 2% of it.
+slot was 2,097,152 bytes then, so a family of this size was about 2% of it.

@@ -1,19 +1,21 @@
-# The organizer's layout for the X4 Pro's 16 MB flash (2026-11-29). It
-# replaces the OEM table, whose two 7.875 MB app slots held the stock
-# firmware (app0) and ours (app1) beside an 80 KB littlefs partition. nvs,
-# otadata and coredump keep the OEM offsets and sizes. The OEM table is in
-# docs/x4-pro-bringup.md ("The OEM layout").
+# The organizer's layout for the X4 Pro's 16 MB flash (2026-11-29; the app
+# slots resized 2026-12-09). It replaces the OEM table, whose two 7.875 MB
+# app slots held the stock firmware (app0) and ours (app1) beside an 80 KB
+# littlefs partition. nvs, otadata and coredump keep the OEM offsets and
+# sizes. The OEM table is in docs/x4-pro-bringup.md ("The OEM layout").
 #
-# - app0, app1: 2 MB each, so OTA A/B stays possible. The organizer runs from
-#   app0. App slots start on 64 KB boundaries, as the bootloader's flash
-#   mapping needs.
+# - app0: 3 MB, PxOS. app1: 1 MB, the Drive image (docs/drive.md), or a probe
+#   build in its place. App slots start on 64 KB boundaries, as the
+#   bootloader's flash mapping needs. Until 2026-12-09 they were 2 MB each
+#   (scripts/partitions-2mb-slots.csv); together they cover the same 4 MB, so
+#   nothing after them moved. scripts/flash.sh --repartition moves a device.
 # - data: littlefs, everything from the end of app1 to coredump (11.83 MiB).
 #   The organizer formats it only when every byte is 0xFF
 #   (src/storage/data_mount.h).
 # Name,   Type, SubType,  Offset,   Size,     Flags
 nvs,      data, nvs,      0x9000,   0x5000,
 otadata,  data, ota,      0xe000,   0x2000,
-app0,     app,  ota_0,    0x10000,  0x200000,
-app1,     app,  ota_1,    0x210000, 0x200000,
+app0,     app,  ota_0,    0x10000,  0x300000,
+app1,     app,  ota_1,    0x310000, 0x100000,
 data,     data, littlefs, 0x410000, 0xBD4000,
 coredump, data, coredump, 0xFE4000, 0x1C000,

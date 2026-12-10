@@ -6,9 +6,12 @@ otadata, and booted the hello-world build from `app1` on it (2026-11-29).
 
 Until 2026-11-29 the firmware went into the OEM partition layout, beside
 the stock firmware. From then on it has its own layout (`partitions.csv`):
-two 2 MB app slots and an 11.83 MiB data partition for the organizer's
+two app slots and an 11.83 MiB data partition for the organizer's
 records, with the stock firmware gone. The move is in
 [Moving to the organizer's layout](#moving-to-the-organizers-layout). The
+slots were 2 MB each until 2026-12-09; a device with them moves by
+[another way](#from-2-mb-app-slots-to-3-mb-and-1-mb), which keeps its
+records. The
 earlier procedure, for the OEM layout, is kept below as history.
 
 ## What the image does
@@ -77,15 +80,18 @@ same, with the build's hashes):
 | 0x8000 | `partitions.bin` | the organizer's partition table, written once by the move |
 | 0xE000 | `otadata-ota0.bin` | both otadata sectors: seq 1 in the first (boots `app0`), the second erased. Written by the move, and to go back to `app0` after a probe |
 | 0x10000 | `firmware.bin` | the organizer, in `app0` |
-| 0x210000 | `erased-app1-and-data.bin` | 0xDD4000 bytes of 0xFF: erases `app1` and the data partition. Written once by the move |
+| 0x310000 | `drive/firmware.bin` | the Drive image, in `app1` ([drive.md](drive.md)) |
+| 0x310000 | `erased-app1-and-data.bin` | 0xCD4000 bytes of 0xFF: erases `app1` and the data partition. Written once by the move from the stock layout; on a device in use it erases the records |
 | 0xF000 | `otadata-ota1-sector1.bin` | the second otadata sector alone, seq 2: boots `app1`, for a probe build flashed there |
+| 0x8000 | `partitions-2mb-slots.bin` | do not flash, but to [go back](#going-back). The layout before 2026-12-09, which `flash.sh --repartition` looks for |
 | 0x0 | `bootloader.bin` | do not flash. ESP-IDF 5.5.5 bootloader. The stock one stays (see the move) |
 | 0xE000 | `boot_app0.bin` | do not flash. Arduino's otadata that selects `app0`, with state undefined; `otadata-ota0.bin` replaces it |
 | 0x0 | `firmware.factory.bin` | do not flash. Merged image with the bootloader |
 
 ### The organizer's layout
 
-`partitions.csv`, since 2026-11-29. `nvs`, `otadata` and `coredump` keep
+`partitions.csv`, since 2026-11-29, with the app slots as they are since
+2026-12-09 (2 MB each before, over the same 4 MB). `nvs`, `otadata` and `coredump` keep
 the OEM offsets and sizes, so NVS (the organizer's settings and the OEM
 `hw_calib` values) and the core dump area stay where they are.
 
@@ -93,8 +99,8 @@ the OEM offsets and sizes, so NVS (the organizer's settings and the OEM
 |---|---|---|---|
 | nvs | data/nvs | 0x9000 | 0x5000 |
 | otadata | data/ota | 0xE000 | 0x2000 |
-| app0 | app/ota_0 | 0x10000 | 0x200000 (2 MB) |
-| app1 | app/ota_1 | 0x210000 | 0x200000 (2 MB) |
+| app0 | app/ota_0 | 0x10000 | 0x300000 (3 MB) |
+| app1 | app/ota_1 | 0x310000 | 0x100000 (1 MB) |
 | data | data/littlefs | 0x410000 | 0xBD4000 (11.83 MiB) |
 | coredump | data/coredump | 0xFE4000 | 0x1C000 |
 
@@ -108,14 +114,21 @@ and `otadata-ota0.bin`.
 What it has to satisfy, and how each is checked:
 
 - **App slots on 64 KB boundaries** (the bootloader maps them through the
-  cache MMU in 64 KB pages): 0x10000 and 0x210000. `gen_esp32part.py`
+  cache MMU in 64 KB pages): 0x10000 and 0x310000. `gen_esp32part.py`
   refuses a table that breaks this, and the build runs it.
 - **Data partitions on 4 KB boundaries**, the flash's erase size:
   0x410000 and 0xFE4000.
 - **Nothing past 16 MB:** coredump ends at 0x1000000, as before.
-- **The app fits its slot:** about 0.9 MB of 2 MB. PlatformIO checks it
-  against the table (the `Flash:` line of the build), and `package.sh`
-  checks `firmware.bin` again.
+- **The app fits its slot:** about 1.8 MB of 3 MB, and the Drive image
+  about 0.6 MB of 1 MB. PlatformIO checks each against its own slot in the
+  table (the `Flash:` lines of the build; `board_build.app_partition_name`
+  in `platformio.ini` names `app1` for Drive), and `package.sh` checks both
+  files again.
+- **Nothing needs the slots to be one size.** PxOS and the Drive image find
+  each other's slot, and the data partition, in the device's table, and
+  PxOS reads Drive's id at an offset into `app1`. ESP-IDF's bootloader reads
+  each slot's place and size from the table too (the stock one is believed
+  to).
 - **The table at 0x8000 and otadata at 0xE000,** where the stock
   bootloader reads them: it already read both there to boot this firmware
   from the OEM `app1`. The framework's own setting is the same
@@ -209,6 +222,11 @@ How the CRC was checked:
 
 ## Moving to the organizer's layout
 
+**This erases the data partition.** It is for a device on the stock
+layout, never for one with the organizer's records on it. From the layout
+with two 2 MB app slots, use
+[the section below](#from-2-mb-app-slots-to-3-mb-and-1-mb).
+
 For whoever has the device. Not executed yet. The move writes the new
 partition table, the otadata, the organizer into `app0`, and 0xFF over
 `app1` and the data partition. It keeps the bootloader at 0x0, NVS and
@@ -240,7 +258,7 @@ restored too.
    ```
    `MANIFEST.txt` lists the four writes below with the table they are for.
    `package.sh` has already refused to package if the table's offsets
-   differ from these, or if the app is larger than 2 MB.
+   differ from these, or if the app is larger than 3 MB.
 
 1. **Reach download mode over USB, and confirm the chip.** Each command
    resets the chip into the ROM loader through USB Serial/JTAG and reads
@@ -304,9 +322,9 @@ restored too.
 
 5. **Erase `app1` and the data partition.**
    ```sh
-   $ESPTOOL --chip esp32s3 --port PORT --no-stub write-flash 0x210000 dist/erased-app1-and-data.bin
+   $ESPTOOL --chip esp32s3 --port PORT --no-stub write-flash 0x310000 dist/erased-app1-and-data.bin
    ```
-   14.5 MB of 0xFF. It compresses to almost nothing over USB, but the ROM
+   13.5 MB of 0xFF. It compresses to almost nothing over USB, but the ROM
    loader erases the whole region before writing, so expect a minute or a
    few. esptool's erase commands need the stub, which is why this is a
    write. It verifies the MD5 and resets.
@@ -387,11 +405,107 @@ Nothing in the procedure writes eFuses, security settings or the
 bootloader, the only things whose damage download mode could not undo.
 A crash of the new app writes `coredump` (0xFE4000), as before.
 
+## From 2 MB app slots to 3 MB and 1 MB
+
+For a device on the layout from before 2026-12-09
+(`scripts/partitions-2mb-slots.csv`), once. The two app slots change size
+inside the 4 MB they already covered, so the records, NVS and coredump
+stay where they are and are not written:
+
+| Partition | Before | Now |
+|---|---|---|
+| app0 (PxOS) | 0x10000, 2 MB | 0x10000, 3 MB |
+| app1 (Drive) | 0x210000, 2 MB | 0x310000, 1 MB |
+| everything else | | unchanged |
+
+```
+./scripts/flash.sh --repartition --backup-dir ~/somewhere-outside-the-repo --dry-run   # the commands only
+./scripts/flash.sh --repartition --backup-dir ~/somewhere-outside-the-repo
+```
+
+It is `flash.sh` as below, with these differences:
+
+- It goes ahead only when the device's table is `dist/partitions-2mb-slots.bin`
+  byte for byte. When it is already the new one, it says so and flashes as
+  usual. Any other table is refused, and so is an old-layout device by plain
+  `flash.sh`, which names this option. A checkout from before this change
+  refuses a moved device, by the same comparison.
+- It always backs up the data partition, and NVS
+  (`pxos-nvs-<UTC time>.bin`: the settings, the Wi-Fi password).
+  `--no-backup` is refused. It stops when either is the wrong size, or the
+  data backup does not start as littlefs does.
+- Step 4 writes four files in one esptool call, in this order. esptool
+  writes them in the order given, and checks each one's MD5 before the next:
+
+| Written, whole 4 KB sectors | What |
+|---|---|
+| 0x00E000 to 0x00FFFF | `otadata-ota0.bin`: start app0 |
+| 0x310000, to the end of the Drive image (0x3A3FFF at 605,536 bytes; at most 0x40FFFF) | the Drive image |
+| 0x010000, to the end of PxOS (0x1C4FFF at 1,787,000 bytes; at most 0x30FFFF) | PxOS |
+| 0x008000 to 0x008FFF | the partition table |
+
+Left alone: the bootloader (0x000000 to 0x007FFF), NVS (0x009000 to
+0x00DFFF), the records (0x410000 to 0xFE3FFF) and coredump (0xFE4000 to
+0xFFFFFF). `scripts/flash_layout.py` checks both lists against the table,
+and that the two tables differ only in app0's size and app1's offset and
+size, and the script prints the ranges before it writes.
+
+### If it is cut off
+
+The table is written last, so a device is on its old layout until
+everything else is in place, and on the new one only when nothing is left
+to do. Whatever happens, reconnect and run the same command again: it
+starts over from the backup. What each cut leaves, in order:
+
+| Cut off during | What the device does meanwhile | Run again |
+|---|---|---|
+| the build, the table read, the backups | nothing was written; PxOS as before | the same command |
+| otadata | the older PxOS: with no good entry the bootloader starts app0 | the same command |
+| the Drive image | the older PxOS, and its Drive: the new image goes past the older one, in the part of the old app1 it does not use | the same command |
+| PxOS | PxOS is not whole, so the bootloader starts the older Drive image, which says it can't start PxOS and stays, with the port there | the same command |
+| the partition table, after its erase (a few tenths of a second) | nothing starts: the bootloader finds no table and restarts over and over | the same command with `--table-erased` |
+| the restart or the boot lines | everything was written; PxOS | nothing is needed |
+
+The row for PxOS holds while PxOS is under 2 MB. Once it is larger, writing
+it runs over the older Drive image, and nothing starts until the next run.
+
+A cable that comes out does not restart the chip, which stays in the ROM
+loader with the screen as it was until something resets it: the next
+esptool call does.
+
+`--table-erased` goes on although the table reads as all 0xFF, which is
+how that cut leaves it. It is not the default because the script cannot
+tell what such a device held. Plain `--repartition` stops there and names
+it. Should the port come and go, as a chip that keeps restarting may make
+it, hold the Left button through a reset (untried, above).
+
+What the device does meanwhile is read from ESP-IDF's bootloader source
+and this project's, not seen on a device; what each cut leaves in flash,
+and that the next run finishes it, is tested over a model of the flash
+(`scripts/test_flash.py`).
+
+### Going back
+
+The new build's images fit the old layout while PxOS is under 2 MB, and
+`dist/` has its table. After `flash.sh` has made a backup, write the same
+four files with the old Drive address and the old table, table last:
+
+```sh
+.pio-core/penv/bin/esptool --chip esp32s3 --port PORT --no-stub write-flash \
+  0xE000 dist/otadata-ota0.bin 0x210000 dist/drive/firmware.bin \
+  0x10000 dist/firmware.bin 0x8000 dist/partitions-2mb-slots.bin
+```
+
+The records are not written then either. `flash.sh` from a checkout before
+the change works on that device again, and this one's refuses it. Check
+that PxOS is under 2 MB first (`MANIFEST.txt`): larger, it would be cut
+short by Drive.
+
 ## Updating the organizer
 
-On a device already on the organizer's layout, an update writes the app
-alone, `dist/firmware.bin` at `app0` (0x10000); `dist/MANIFEST.txt` says
-the same. `scripts/flash.sh` does it with checks around the write:
+On a device already on the organizer's layout, an update writes PxOS at
+`app0`, the Drive image at `app1` and otadata; `dist/MANIFEST.txt` says the
+same. `scripts/flash.sh` does it with checks around the write:
 
 ```
 ./scripts/flash.sh --backup-dir ~/somewhere-outside-the-repo
@@ -402,15 +516,17 @@ the same. `scripts/flash.sh` does it with checks around the write:
 2. Reads the device's partition table (0x8000, 0xC00 bytes) and stops
    unless it is `dist/partitions.bin` byte for byte, so a device still on
    the OEM layout, or a layout change not yet moved to, is refused before
-   anything is written.
+   anything is written. Then checks what step 4 writes against the table
+   (`scripts/flash_layout.py`) and prints the ranges.
 3. Backs up the data partition (0x410000, 0xBD4000 bytes) to
    `pxos-data-<UTC time>.bin` in the folder given by `--backup-dir` or
    `PXOS_BACKUP_DIR`, which must exist and be outside the repository (and
    outside the main checkout, for a worktree), and checks its size. It
    holds the owner's memos and tasks: never commit or publish it.
    `--no-backup` skips it.
-4. `esptool --no-stub write-flash 0x10000 dist/firmware.bin`; esptool's
-   reset afterwards starts the new build.
+4. `esptool --no-stub write-flash 0x10000 dist/firmware.bin 0x310000
+   dist/drive/firmware.bin 0xe000 dist/otadata-ota0.bin`; esptool's reset
+   afterwards starts the new build.
 5. Opens the port without a reset ([serial-log.md](serial-log.md)) and
    reads the boot until its `ui: power reset=` line, then prints the
    build id, slot, reset reason, memo and task counts and damaged records,

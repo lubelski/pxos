@@ -23,8 +23,8 @@ include it.
 
 **On the organizer's layout (`partitions.csv`, since 2026-11-29) its
 littlefs tests do not run.** Its scratch area below was in the OEM
-layout's 7.875 MB `app0`; in the new table that range is `app1` and the
-data partition. The probe checks the table and refuses it
+layout's 7.875 MB `app0`; in the new table that range is in `app0`,
+`app1` and the data partition. The probe checks the table and refuses it
 (`scratch=refused reason=app0_not_as_expected`), so it cannot write over
 the organizer's data. The card and clock tests still run. It ran on the
 OEM layout; measuring littlefs again on the data partition would be a
@@ -87,7 +87,7 @@ otadata sector that boots `app1`:
 ```sh
 .pio-core/penv/bin/esptool --chip esp32s3 image-info dist/storage-probe/firmware.bin
 .pio-core/penv/bin/esptool --chip esp32s3 --port PORT --no-stub write-flash \
-  0x210000 dist/storage-probe/firmware.bin 0xF000 dist/otadata-ota1-sector1.bin
+  0x310000 dist/storage-probe/firmware.bin 0xF000 dist/otadata-ota1-sector1.bin
 ```
 
 To go back to the organizer, still in `app0`, write both otadata sectors:

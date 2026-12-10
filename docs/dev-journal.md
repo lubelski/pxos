@@ -4753,3 +4753,50 @@ shadow falls on their gray's own black pixels and disappears there; in the
 other, the gray under it is solid black, which reads as a shadow on it.
 
 Not on the device yet.
+
+## 2026-12-09: App slots of 3 MB and 1 MB (branch `opus/app-slot-resize`)
+
+PxOS filled 85% of its 2 MB slot and the Drive image 29% of the other, so
+the owner approved giving PxOS 3 MB and Drive 1 MB. `app0` stays at
+0x10000 and `app1` moves from 0x210000 to 0x310000. The two cover the same
+4 MB as before, so the data partition, NVS, otadata and coredump stay
+where they are. `flash.sh --repartition` moves a device, once; the
+procedure and what each interruption leaves are in
+[x4-pro-bringup.md](x4-pro-bringup.md#from-2-mb-app-slots-to-3-mb-and-1-mb).
+
+**Decision: the partition table is written last.** otadata, then Drive,
+then PxOS, then the table. Under the old table the new Drive lands in the
+part of the old `app1` its image does not use, and PxOS's place is the
+same in both, so each is a write an ordinary update could have made, and
+the table on the device says whether the move is done. The table first
+would have left a device that says it is on the new layout with Drive not
+there yet. The one write that leaves nothing able to start, the table's
+4 KB sector, is the shortest.
+
+**Decision: an erased table is refused unless asked for.** A cut inside
+that write leaves the table as 0xFF, which tells nothing about what the
+device is, and the rule is that only the known old table is moved from.
+`--table-erased` is the person saying it.
+
+**Decision: one esptool call.** esptool 5.3.0 writes the files in the
+order given and checks each one's MD5 before the next (`cmds.py`,
+`write_flash`), so one call keeps the order without connecting again
+between the writes, which the connector makes the risky part.
+
+**Finding: nothing stores an app slot's address.** PxOS and the Drive
+image look up `app0`, `app1` and the data partition in the device's table,
+by subtype or label; the handoff is a boot partition set the same way; the
+image id is at an offset into `app1`; nothing does OTA updates. The table
+stays at 0x8000, where the stock bootloader reads it. The storage probe's
+fixed addresses are the OEM layout's, and it refuses its scratch area on
+any other.
+
+**Finding: an older checkout refuses a moved device.** Its `flash.sh`
+compares the device's table with its own `dist/partitions.bin` and stops
+before the backup (run, from 97ceaac and 1e2eb85, over the model flash).
+Its manifest and docs still name 0x210000 for a probe, which would land in
+PxOS's slot, and its message points at the bring-up doc, whose move from
+the stock layout erases the records. That section now says so at its top,
+and this `flash.sh`'s message does too.
+
+Not on the device yet.

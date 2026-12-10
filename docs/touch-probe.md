@@ -55,7 +55,7 @@ changes.
    Do not write 0xF000 again, and do not write 0x0, 0x8000, 0xE000, or
    0x10000. Never run `erase-flash`. On the organizer's layout
    (`partitions.csv`, since 2026-11-29) 0x7F0000 is inside the data
-   partition: flash the probe to `app1` at 0x210000 with
+   partition: flash the probe to `app1` at 0x310000 with
    `dist/otadata-ota1-sector1.bin` at 0xF000 instead, as
    [refresh-probe.md](refresh-probe.md#build-and-flash) does.
 3. Open a serial log at 115200 before or right after reset, and keep it

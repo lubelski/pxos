@@ -32,14 +32,15 @@ otadata sector that boots `app1`:
 ```sh
 .pio-core/penv/bin/esptool --chip esp32s3 image-info dist/refresh-probe/firmware.bin
 .pio-core/penv/bin/esptool --chip esp32s3 --port PORT --no-stub write-flash \
-  0x210000 dist/refresh-probe/firmware.bin 0xF000 dist/otadata-ota1-sector1.bin
+  0x310000 dist/refresh-probe/firmware.bin 0xF000 dist/otadata-ota1-sector1.bin
 ```
 
 To go back to the organizer, which is still in `app0`, write both otadata
 sectors: `write-flash 0xE000 dist/otadata-ota0.bin`. Do not write 0x0,
 0x8000 or 0x10000 for a probe, and never run `erase-flash`. (Before the
 move to the organizer's layout the probe went to 0x7F0000, the OEM
-layout's `app1`. That address is now inside the data partition.)
+layout's `app1`. That address is now inside the data partition. Until
+2026-12-09 it went to 0x210000, which is now inside `app0`.)
 
 Keep a serial log open at 115200 from boot to the end. Every line the probe
 writes starts with `rprobe:`.

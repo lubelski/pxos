@@ -33,7 +33,7 @@ cp "$BUILD/x4pro-storage-probe/firmware.bin" "$BUILD/x4pro-storage-probe/firmwar
   echo
   echo "For the organizer's layout (partitions.csv). To flash, into app1, beside the"
   echo "organizer in app0, with dist/ from ./scripts/build.sh:"
-  echo "0x210000  firmware.bin                      (app1 / ota_1)"
+  echo "0x310000  firmware.bin                      (app1 / ota_1)"
   echo "0xf000    ../otadata-ota1-sector1.bin       (second otadata sector: boots app1)"
   echo
   echo "What the probe itself writes, when its tests run:"
