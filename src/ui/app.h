@@ -840,6 +840,9 @@ class App {
   // out for the screen's line, its buttons `below` above its foot
   // (chrome::dialogRect()).
   chrome::DialogBox alertBox(const Rect& c, int below) const;
+  // The plain alert's body, wrapped, and its place, taller for a long one.
+  int alertLines(std::vector<TextLine>& lines) const;
+  Rect alertRect() const;
   // The Delete, Restart and Purge alerts' action (0) and Cancel (1), and
   // the action's label; About's and the other alerts' Done; Import's and
   // Restore's action and Cancel, and Restore's settings checkbox row.
