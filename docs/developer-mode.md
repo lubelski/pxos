@@ -43,7 +43,10 @@ line="..."` (`unknown`, `bad_number`, `bad_button`, `too_long`, `no_name`).
 | `dev screen` | what is on screen: the app and screen, page, overlay, keyboard, as the `ui: shown` lines say it | `ui: dev screen screen=sync:idle page=1/1 overlay=none orientation=upright w=480 h=800` |
 | `dev tap X Y` | a touch at X, Y, lifted after 80 ms | `ui: dev tap x=X y=Y portrait=PX,PY ms=80` |
 | `dev hold X Y MS` | the same, lifted after MS ms (1 to 10000) | `ui: dev hold x=X y=Y portrait=PX,PY ms=MS` |
-| `dev flick X Y X2 Y2 [MS]` | a touch at X, Y lifted at X2, Y2 after MS ms (150 by default): a flick on the 5-way navigator ([navigator.md](navigator.md)) or a Scroll slot. The touch controller's points between are not made; the App reads only the first and the last | `ui: dev flick x=X y=Y to=X2,Y2 portrait=PX,PY to=PX2,PY2 ms=MS` |
+| `dev flick X Y X2 Y2 [MS]` | a touch at X, Y lifted at X2, Y2 after MS ms (150 by default): a flick on the 5-way navigator ([navigator.md](navigator.md)) or a Scroll slot. It moves there at an even speed | `ui: dev flick x=X y=Y to=X2,Y2 portrait=PX,PY to=PX2,PY2 ms=MS` |
+| `dev down X Y` | a touch at X, Y that stays down, so that `dev settle` and `dev shot` show what is under it. With no `dev up` it lifts after 60 s | `ui: dev down x=X y=Y portrait=PX,PY ms=0` |
+| `dev move X Y [MS]` | that touch moved to X, Y, at once or at an even speed over MS ms (at most 10000); `dev settle` waits for it. Refused (`reason=no_touch`) with none down | `ui: dev move x=X y=Y portrait=PX,PY ms=MS` |
+| `dev up` | that touch lifted where it is | `ui: dev up portrait=PX,PY held_ms=N` |
 | `dev press left`, `right`, `bottom` | a side button, or the pad below the screen | `ui: dev press button=left` |
 | `dev press slot N` | a tap at the middle of device bar slot N (1 to the bar's count; the Navigator's four, 1 and 2 left of the control) | `ui: dev press button=slot slot=N`, then its `dev tap` line |
 | `dev press power` | the power button's press: the device sleeps | `ui: dev press button=power` |
@@ -96,7 +99,7 @@ sleeping device answers no command, and a deep sleep's wake is a boot.
 does, and never sleeps.
 
 **Settled** means nothing is left to draw or refresh: no input queued, no
-touch down, no refresh under way (the async refresh's end seen), no second
+touch down but one `dev down` is holding still, no refresh under way (the async refresh's end seen), no second
 step waiting (an app opening after its icon showed pressed), no sleep
 waiting. A command that acts, such as `dev tap`, answers at once, before
 its screen changes; `dev settle` after it answers once the change is on the

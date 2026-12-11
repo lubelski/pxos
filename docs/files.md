@@ -25,7 +25,7 @@ so opening one moves only the list.
 |---|---|
 | A tap on a folder | Opens it. `..` goes up one, to the page that has the folder you were in. |
 | A tap on a file | **Details:** its name, whole, on as many lines as it takes, its folder, its size, and when it last changed, if the card says. Done closes it. |
-| Up and Down, the side buttons, a flick, the scroll bar | Turn the list's pages. |
+| Up and Down, the side buttons, a flick, the scroll bar, a drag near it ([scrolling.md](scrolling.md)) | Turn the list's pages. |
 | The 5-way navigator | Moves a focus over the rows, as in Memos. Go does what a tap does. |
 | Esc | Lets go of the focus, as everywhere. It is not the way up. |
 | Options > Show Hidden Files | Shows names that begin with a dot, and files and folders the card marks hidden or system's. It then reads Hide Hidden Files. They are hidden again after a restart. |

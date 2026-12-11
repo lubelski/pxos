@@ -49,6 +49,9 @@
 // grammar, `<ms>:<action>` separated by `;` or newlines (`#` starts a
 // comment line):
 //   TAP:x,y[,hold]   finger down at portrait pixel (x, y) for hold ms (80)
+//   DOWN:x,y              finger down at (x, y) until UP
+//   MOVE:x,y[,ms]         that finger moved to (x, y), at once or over ms
+//   UP                    that finger lifted
 //   FLICK:x,y,x2,y2[,ms]  finger down at (x, y), moving at an even speed to
 //                    (x2, y2), where it lifts after ms (120). Each poll
 //                    reads where the finger is then, as the GT911's
@@ -135,7 +138,10 @@ struct Contact {
   uint8_t button;  // InputManager::BTN_* for ContactKind::Button
   // Where a moving touch (FLICK) is at `end`; at (rawX, rawY) at `start`.
   uint16_t rawX2, rawY2;
+  // When it moves: a FLICK all the while it is down, a DOWN at each MOVE.
+  uint32_t moveStart, moveEnd;
 };
+constexpr uint32_t kNoEnd = UINT32_MAX;  // a DOWN's end, until its UP
 std::vector<Contact> contacts;
 
 std::vector<uint8_t> framebuffer;
@@ -212,7 +218,9 @@ void advance(uint32_t ms) { clockMs += ms; }
 bool touchAt(uint32_t t, uint16_t& rawX, uint16_t& rawY) {
   for (auto it = contacts.rbegin(); it != contacts.rend(); ++it) {
     if (it->kind == ContactKind::Touch && t >= it->start && t < it->end) {
-      const double f = static_cast<double>(t - it->start) / (it->end - it->start);
+      const double f = t >= it->moveEnd    ? 1
+                       : t < it->moveStart ? 0
+                                           : static_cast<double>(t - it->moveStart) / (it->moveEnd - it->moveStart);
       rawX = static_cast<uint16_t>(it->rawX + (static_cast<int>(it->rawX2) - it->rawX) * f + 0.5);
       rawY = static_cast<uint16_t>(it->rawY + (static_cast<int>(it->rawY2) - it->rawY) * f + 0.5);
       return true;
@@ -427,7 +435,7 @@ void InputManager::update() {
 
 namespace {
 
-enum class Action { Tap, Flick, Home, Key, Power, Wait, Shot, Quit, Card, Serial, Battery, Charging, Usb, Flash };
+enum class Action { Tap, Flick, Down, Move, Up, Home, Key, Power, Wait, Shot, Quit, Card, Serial, Battery, Charging, Usb, Flash };
 
 struct Step {
   uint32_t atMs;
@@ -540,6 +548,24 @@ std::vector<Step> parseScript(const std::string& text) {
       st.y2 = static_cast<int>(v[3]);
       if (v.size() == 5) st.holdMs = v[4];
       if (st.holdMs == 0) fail(2, "bad FLICK: " + item);
+    } else if (key == "DOWN" || key == "MOVE") {
+      st.action = key == "DOWN" ? Action::Down : Action::Move;
+      std::vector<uint32_t> v;
+      std::stringstream as(arg);
+      std::string n;
+      while (std::getline(as, n, ',')) {
+        uint32_t u;
+        if (!parseUint(n, u)) fail(2, "bad " + key + ": " + item);
+        v.push_back(u);
+      }
+      if (v.size() < 2 || v.size() > (key == "MOVE" ? 3u : 2u)) fail(2, "bad " + key + ": " + item);
+      if (v[0] >= static_cast<uint32_t>(probe::kPortraitW) || v[1] >= static_cast<uint32_t>(probe::kPortraitH))
+        fail(2, key + " off the screen: " + item);
+      st.x = static_cast<int>(v[0]);
+      st.y = static_cast<int>(v[1]);
+      st.holdMs = v.size() == 3 ? v[2] : 0;
+    } else if (key == "UP") {
+      st.action = Action::Up;
     } else if (key == "HOME") {
       st.action = Action::Home;
       if (!arg.empty() && !parseUint(arg, st.holdMs)) fail(2, "bad HOME: " + item);
@@ -674,6 +700,28 @@ void runDueSteps() {
     }
     if (sim::clockMs < due) break;
     switch (st.action) {
+      case Action::Move:
+      case Action::Up: {
+        // Of the touch the last DOWN put down.
+        sim::Contact* c = nullptr;
+        for (sim::Contact& k : sim::contacts)
+          if (k.kind == sim::ContactKind::Touch && k.end == sim::kNoEnd) c = &k;
+        if (!c || due <= c->start) fail(2, "MOVE or UP with no DOWN before it");
+        logCursor = sim::logLines.size();
+        if (st.action == Action::Up) {
+          c->end = due;
+          break;
+        }
+        uint16_t x = 0, y = 0;
+        sim::touchAt(due, x, y);
+        c->rawX = x;
+        c->rawY = y;
+        sim::portraitToRaw(st.x, st.y, c->rawX2, c->rawY2);
+        c->moveStart = due;
+        c->moveEnd = addMs(due, st.holdMs, stepIndex, "move's end");
+        break;
+      }
+      case Action::Down:
       case Action::Tap:
       case Action::Flick:
       case Action::Home:
@@ -681,12 +729,13 @@ void runDueSteps() {
       case Action::Power: {
         // The contact starts when it was due, even if the firmware was
         // blocked in a refresh then: the finger does not wait for it.
-        const uint32_t end = addMs(due, st.holdMs, stepIndex, "release time");
-        const bool touch = st.action == Action::Tap || st.action == Action::Flick;
+        const uint32_t end =
+            st.action == Action::Down ? sim::kNoEnd : addMs(due, st.holdMs, stepIndex, "release time");
+        const bool touch = st.action == Action::Tap || st.action == Action::Flick || st.action == Action::Down;
         const sim::ContactKind kind = touch                       ? sim::ContactKind::Touch
                                       : st.action == Action::Home ? sim::ContactKind::Home
                                                                   : sim::ContactKind::Button;
-        sim::Contact c{due, end, kind, 0, 0, st.button, 0, 0};
+        sim::Contact c{due, end, kind, 0, 0, st.button, 0, 0, due, end};
         if (touch) {
           sim::portraitToRaw(st.x, st.y, c.rawX, c.rawY);
           c.rawX2 = c.rawX;

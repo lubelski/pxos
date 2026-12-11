@@ -970,7 +970,8 @@ scrollbar a bit less strongly bolded anyway. let's try making the bar 1/3
 or so of the width of the arrow head. the full length of the bar should be
 a very light gray. the filled in area of the bar should be a medium gray."
 The arrows, 12 px across, are as they were; the thumb is 4 px, a third of
-them. Gray4 draws the track in light gray (0xAA, the lightest level the
+them, and at least 12 px tall, in a list of many pages. Near the bar, a
+drag turns the pages ([scrolling.md](scrolling.md)). Gray4 draws the track in light gray (0xAA, the lightest level the
 panel has) and the thumb in dark gray (0x55). Mono has no gray: a dither
 is what the dotted track was, so it draws a 1 px solid track and a solid
 4 px thumb, which reads lighter and thinner without the stipple. Before,

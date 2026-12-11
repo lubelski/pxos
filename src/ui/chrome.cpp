@@ -287,11 +287,13 @@ void scrollBar(Surface& s, int page, int pages, int bottom, int areaW, int top) 
 }
 
 namespace {
-void scrollBarAt(Surface& s, float start, float size, int top, int bottom, int ci) {
+// A scroll bar's two arrows and its track, kTrackIn px in from its ends.
+constexpr int kTrackIn = 30;
+void scrollTrack(Surface& s, int top, int bottom, int ci) {
   const float c = static_cast<float>(ci);
   s.fillTriangle(c, top + 12, c + 6, top + 19, c - 6, top + 19, kBlack);
   s.fillTriangle(c - 6, bottom - 18, c + 6, bottom - 18, c, bottom - 11, kBlack);
-  const int kTop = top + 30, kLen = bottom - top - 60;
+  const int kTop = top + kTrackIn, kLen = bottom - top - 2 * kTrackIn;
   // Lighter and thinner (owner, 2026-12-01: "the stippled line is a lot.
   // we can use just gray ... make the bar 1/3 or so of the width of the
   // arrow head. the full length of the bar should be a very light gray.
@@ -301,14 +303,25 @@ void scrollBarAt(Surface& s, float start, float size, int top, int bottom, int c
   // gray: the track a 1 px solid line, the thumb 4 px solid, no dots.
   // Until then: a 4 px light track (Mono, 2 px dotted) and a 14 px black
   // thumb.
-  constexpr int kThumbW = 4;
   if (s.gray()) {
     s.fill({ci - 1, kTop, 2, kLen}, kLight);
   } else {
     s.fill({ci, kTop, 1, kLen}, kBlack);
   }
-  s.fillRoundRect(ci - kThumbW / 2, kTop + kLen * start, kThumbW, kLen * size, Corners::all(2),
-                  s.gray() ? kDark : kBlack);
+}
+
+void scrollBarAt(Surface& s, float start, float size, int top, int bottom, int ci) {
+  scrollTrack(s, top, bottom, ci);
+  constexpr int kThumbW = 4;
+  const int kTop = top + kTrackIn, kLen = bottom - top - 2 * kTrackIn;
+  // A page of a long list is still a thumb tall enough to find, kept in the
+  // track at the same part of the way along it.
+  float y = kTop + kLen * start, h = kLen * size;
+  if (h < kScrollThumbMinH && size < 1) {
+    y = kTop + (kLen - kScrollThumbMinH) * start / (1 - size);
+    h = kScrollThumbMinH;
+  }
+  s.fillRoundRect(ci - kThumbW / 2, y, kThumbW, h, Corners::all(2), s.gray() ? kDark : kBlack);
 }
 }  // namespace
 
@@ -320,6 +333,28 @@ void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW, i
 void scrollBarIn(Surface& s, int page, int pages, int top, int bottom, int cx) {
   pages = std::max(pages, 1);
   scrollBarAt(s, static_cast<float>(page) / pages, 1.0f / pages, top, bottom, cx);
+}
+
+void wideScrollBar(Surface& s, const WideBar& b) {
+  s.fill(b.all, kWhite);
+  s.fill(b.line, kBlack);
+  // Behind the handle, what the thin bar has behind its thumb.
+  scrollTrack(s, b.all.y, b.all.bottom(), b.middle);
+  // The handle and its caret, black, then white inside both: one outline,
+  // open where the caret leaves the handle. The caret's sides are at 45
+  // degrees, so each row of it is a pixel longer than the last.
+  const Rect &h = b.handle, &c = b.caret;
+  constexpr int w = kScrollOutlineW;
+  constexpr int wAcross = (w * 141 + 50) / 100;  // the outline's width along a row of the caret
+  const auto rowLength = [&](int i) { return std::min(i + 1, c.h - i); };
+  s.fillRoundRect(h.x, h.y, h.w, h.h, Corners::all(kScrollHandleRadius), kBlack);
+  for (int i = 0; i < c.h; ++i) s.fill({c.x, c.y + i, rowLength(i), 1}, kBlack);
+  s.fillRoundRect(h.x + w, h.y + w, h.w - 2 * w, h.h - 2 * w, Corners::all(kScrollHandleRadius - w), kWhite);
+  for (int i = 0; i < c.h; ++i) s.fill({c.x - w, c.y + i, rowLength(i) - wAcross + w, 1}, kWhite);
+  for (int i = -1; i <= 1; ++i)
+    s.fill({h.x + (h.w - kScrollGripW) / 2, h.y + h.h / 2 + i * kScrollGripPitch - kScrollGripLineH / 2, kScrollGripW,
+            kScrollGripLineH},
+           kBlack);
 }
 
 void dottedRule(Surface& s, int x, int y, int w) {

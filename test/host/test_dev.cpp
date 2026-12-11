@@ -75,6 +75,17 @@ void test_tap_and_hold() {
   CHECK(refused("flick 240 752 240 x", "bad_number"));
   CHECK(refused("flick 1 2 3 4 10001", "too_long"));
   CHECK(std::strcmp(kindName(Kind::Flick), "flick") == 0);
+  // A touch that stays down, moved, and lifted.
+  CHECK(ok("down 462 150", c) && c.kind == Kind::Down && c.x == 462 && c.y == 150);
+  CHECK(ok("move 462 400", c) && c.kind == Kind::Move && c.x == 462 && c.y == 400 && c.ms == 0);
+  CHECK(ok("move 462 400 600", c) && c.ms == 600);
+  CHECK(ok("up", c) && c.kind == Kind::Up);
+  CHECK(refused("down 462", "unknown") && refused("down 462 150 80", "unknown") && refused("up 1", "unknown"));
+  CHECK(refused("down 462 x", "bad_number") && refused("move 462 400 x", "bad_number"));
+  CHECK(refused("move 462 400 10001", "too_long"));
+  for (const Kind k : {Kind::Down, Kind::Move, Kind::Up}) CHECK(!allowedWhenOff(k));
+  CHECK(std::strcmp(kindName(Kind::Down), "down") == 0 && std::strcmp(kindName(Kind::Move), "move") == 0 &&
+        std::strcmp(kindName(Kind::Up), "up") == 0);
   CHECK(refused("tap 240", "unknown"));
   CHECK(refused("tap 240 128 5", "unknown"));
   CHECK(refused("tap -1 5", "bad_number"));

@@ -56,6 +56,11 @@ class Steps(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(device.parse_step("tap 240 128"), ("tap", ["240", "128"]))
         self.assertEqual(device.parse_step("hold 1 2 1500"), ("hold", ["1", "2", "1500"]))
+        self.assertEqual(device.parse_step("flick 462 150 462 400"), ("flick", ["462", "150", "462", "400"]))
+        self.assertEqual(device.parse_step("flick 462 150 462 400 90"), ("flick", ["462", "150", "462", "400", "90"]))
+        self.assertEqual(device.parse_step("down 462 150"), ("down", ["462", "150"]))
+        self.assertEqual(device.parse_step("move 462 400 600"), ("move", ["462", "400", "600"]))
+        self.assertEqual(device.parse_step("up"), ("up", []))
         self.assertEqual(device.parse_step("press slot 3"), ("press", ["slot", "3"]))
         self.assertEqual(device.parse_step("press power-long"), ("press", ["power-long"]))
         self.assertEqual(device.parse_step("open  Sync "), ("open", ["Sync"]))
@@ -65,7 +70,7 @@ class Steps(unittest.TestCase):
                          ("wait-line", ["^ui: sync app outcome=", 120.0]))
         self.assertEqual(device.parse_step("wait-line ^ui: home$"), ("wait-line", ["^ui: home$", 60.0]))
         self.assertEqual(device.parse_step("pause 1.5"), ("pause", [1.5]))
-        for bad in ("tap 1", "tap a b", "hold 1 2", "shot ../x", "shot a/b", "shot .hidden", "settle x",
+        for bad in ("tap 1", "tap a b", "hold 1 2", "down 1", "move 1 2 x", "up 1", "flick 1 2 3", "shot ../x", "shot a/b", "shot .hidden", "settle x",
                     "wait-line (", "jump", "", "status now"):
             with self.assertRaises(device.StepError, msg=bad):
                 device.parse_step(bad)
