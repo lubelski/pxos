@@ -1741,6 +1741,8 @@ int App::scrollTop() const { return screen_ == Screen::Files ? filesLayout().scr
 
 int App::scrollBottom() const {
   if (screen_ == Screen::Files) return filesLayout().bottom();
+  // Contents' list ends above its Done.
+  if (screen_ == Screen::Reader && readerView_ == ReaderView::Contents) return buttonsTop() - layout().px(16);
   if (!kbBelow()) return area().h;
   // The list's New button sits where a memo's Done is: its scroll bar ends
   // where the memo's does.
@@ -3879,7 +3881,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     }
   } else if (screen_ == Screen::Reader) {
     // A book's page: its place in its chapter, "3 of 12", at the right.
-    const std::string n = readerPageText();
+    // Contents: the book's title.
+    const std::string n = readerTitleValue(tab.right());
     if (!n.empty()) chrome::titleValue(s, n.c_str(), sz, row);
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&

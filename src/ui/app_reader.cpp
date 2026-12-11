@@ -78,12 +78,17 @@ constexpr int kFontSide = 22, kFontGap = 4, kFontBorder = 2;
 // of the scroll bar, as Tasks' headings' rules do.
 constexpr int kListRightInset = 36;
 // Contents' Done.
-constexpr int kDoneW[1] = {130};
+constexpr int kDoneW[1] = {150};
 constexpr const char* kDoneLabel[1] = {"Done"};
 // A Contents row's indent a level, at Classic's line; deeper levels keep
 // the third's.
 constexpr int kContentsIndent = 24;
 constexpr int kContentsMaxDepth = 3;
+// Its rows' lines, in pixels: they end this far in from the area's right,
+// clear of the scroll bar; the longest's width and the shortest's, how
+// thick they are, the ball on one, and the least room between a line and
+// the name before it.
+constexpr int kSizeRight = 32, kSizeW = 160, kSizeMinW = 2, kSizeH = 3, kSizeBall = 13, kSizeGap = 16;
 
 constexpr const char* kPutBooks = "Put .epub files in the folder pxos/books on the card.";
 constexpr const char* kViewNames[] = {"library", "page", "contents"};
@@ -365,6 +370,7 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
     return false;
   }
   r.open = true;
+  r.mapped = false;
   r.current = book;
   r.spine = std::min(readerPlaceSpine(place), r.book.spineCount() - 1);
   r.offset = readerPlaceOffset(place);
@@ -419,6 +425,13 @@ std::string App::readerPageText() const {
   char n[32];
   std::snprintf(n, sizeof(n), "%d of %d", p.pageOf(r.offset) + 1, p.pages());
   return n;
+}
+
+std::string App::readerTitleValue(int tabRight) const {
+  if (readerView_ != ReaderView::Contents) return readerPageText();
+  const chrome::TitleRow row = titleRow();
+  const Font& bold = row.bold ? *row.bold : fonts::kBold;
+  return fitLine(bold, reader().current.title, area().w - tabRight - kTitleCountGap - chrome::kTitleValueInset);
 }
 
 const ReaderPages& App::readerPages() const {
@@ -501,14 +514,8 @@ Refresh App::readerShowView(ReaderView v, const char* why) {
     if (heapProbe_) heapProbe_("reader_library");
   } else if (v == ReaderView::Contents) {
     readerView_ = v;
-    // The page with the entry for where the reader is: the last at or
-    // before its chapter.
-    std::vector<ReaderContentsRow> rows;
-    readerContents(rows);
-    int at = 0;
-    for (size_t i = 0; i < rows.size(); ++i)
-      if (rows[i].spine <= r.spine) at = static_cast<int>(i);
-    readerContentsPage_ = at / readerRowsPerPage();
+    // The page with the entry for where the reader is.
+    readerContentsPage_ = std::max(0, contentsRowOf(readerContents(), r.spine)) / readerRowsPerPage();
   } else {
     readerView_ = v;
   }
@@ -530,20 +537,36 @@ int App::readerRowsPerPage() const {
   return std::max(1, (bottom - readerListTop()) / readerRowH());
 }
 
-void App::readerContents(std::vector<ReaderContentsRow>& out) const {
-  out.clear();
+const std::vector<ReaderContentsRow>& App::readerContents() const {
   ReaderData& r = reader();
-  if (!r.open) return;
-  for (const book::ContentsEntry& e : r.book.contents()) out.push_back({e.title, e.spine, e.depth});
-  if (!out.empty()) return;
-  for (int i = 0; i < r.book.spineCount(); ++i) out.push_back({"Section " + std::to_string(i + 1), i, 0});
+  if (r.mapped) return r.contents;
+  r.mapped = r.open;
+  r.map = ReaderMap();
+  r.contents.clear();
+  if (!r.open) return r.contents;
+  for (int i = 0; i < r.book.spineCount(); ++i) r.map.add(r.book.chapterBytes(i));
+  for (const book::ContentsEntry& e : r.book.contents()) r.contents.push_back({e.spine, e.depth});
+  if (r.contents.empty())
+    for (int i = 0; i < r.book.spineCount(); ++i) r.contents.push_back({i, 0});
+  sizeContents(r.contents, r.map);
+  return r.contents;
+}
+
+std::string App::readerContentsTitle(size_t row) const {
+  const std::vector<book::ContentsEntry>& entries = reader().book.contents();
+  return row < entries.size() ? entries[row].title : "Section " + std::to_string(row + 1);
+}
+
+uint64_t App::readerPosition() const {
+  ReaderData& r = reader();
+  readerContents();
+  readerLoadChapter();
+  return r.map.at(r.spine, r.offset, r.chapter.text.size());
 }
 
 int App::readerRows() const {
   if (readerView_ == ReaderView::Library) return static_cast<int>(reader().shelf.size());
-  std::vector<ReaderContentsRow> rows;
-  readerContents(rows);
-  return static_cast<int>(rows.size());
+  return static_cast<int>(readerContents().size());
 }
 
 Rect App::readerDoneButton() const { return lowerLeftRow(0, kDoneW, kDoneLabel); }
@@ -621,8 +644,7 @@ Refresh App::tapReader(int x, int y) {
       if (y < readerListTop()) return Refresh::None;
       const int row = (y - readerListTop()) / readerRowH();
       if (row >= readerRowsPerPage()) return Refresh::None;
-      std::vector<ReaderContentsRow> rows;
-      readerContents(rows);
+      const std::vector<ReaderContentsRow>& rows = readerContents();
       const int i = readerCurrentPage() * readerRowsPerPage() + row;
       if (i >= static_cast<int>(rows.size())) return Refresh::None;
       return readerGoTo(rows[static_cast<size_t>(i)].spine, "contents");
@@ -734,20 +756,34 @@ void App::drawReader(Surface& s) const {
     return;
   }
   if (readerView_ == ReaderView::Contents) {
-    std::vector<ReaderContentsRow> rows;
-    readerContents(rows);
-    int current = 0;
-    for (size_t i = 0; i < rows.size(); ++i)
-      if (rows[i].spine <= r.spine) current = static_cast<int>(i);
+    // Each with a line at its right as long as its part of the book, and on
+    // the one where the reader is, a ball where that is.
+    const std::vector<ReaderContentsRow>& rows = readerContents();
+    const int current = contentsRowOf(rows, r.spine);
+    uint64_t longest = 1;
+    for (const ReaderContentsRow& row : rows) longest = std::max(longest, row.to - row.from);
     const int per = readerRowsPerPage();
     const int first = readerCurrentPage() * per;
+    const int right = area().w - kSizeRight;
     for (int k = 0; k < per && first + k < static_cast<int>(rows.size()); ++k) {
       const ReaderContentsRow& row = rows[static_cast<size_t>(first + k)];
+      const bool here = first + k == current;
+      const int top = readerListTop() + k * rowH, middle = top + rowH / 2 - 1;
+      const uint64_t size = row.to - row.from;
+      const int w = size == 0 ? 0 : std::max<int>(kSizeMinW, static_cast<int>(size * kSizeW / longest));
+      s.fill({right - w, middle - kSizeH / 2, w, kSizeH}, kBlack);
+      if (here) {
+        const uint64_t at = std::clamp(readerPosition(), row.from, row.to) - row.from;
+        const int x = right - w + static_cast<int>(at * static_cast<uint64_t>(w) / std::max<uint64_t>(size, 1));
+        constexpr int d = kSizeBall, ring = 2;
+        s.fillEllipse(x - d / 2 - ring, middle - d / 2 - ring, d + 2 * ring, d + 2 * ring, kWhite);
+        s.fillEllipse(x - d / 2, middle - d / 2, d, d, kBlack);
+      }
       // Where the reader is, in Bold.
-      const Font& f = first + k == current ? bold : body;
+      const Font& f = here ? bold : body;
       const int x = kMargin + l.px(kContentsIndent) * std::min(row.depth, kContentsMaxDepth);
-      const std::string t = fitLine(f, row.title, area().w - x - kMargin - 28);
-      s.text(f, x, readerListTop() + k * rowH + textInset, t.c_str(), kBlack);
+      const int room = right - w - x - (w > 0 ? kSizeGap : 0);
+      s.text(f, x, top + textInset, fitLine(f, readerContentsTitle(static_cast<size_t>(first + k)), room).c_str(), kBlack);
     }
     chrome::commandButton(s, readerDoneButton(), "Done", true, l);
     return;

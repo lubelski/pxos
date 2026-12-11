@@ -28,6 +28,7 @@ cases.
 | The book | `src/book/epub.cpp` | The container, the package (title, author, spine), the table of contents, and a chapter as blocks. |
 | The card | `src/book/card_books.cpp` | The `.epub` files in `/pxos/books/`, read a piece at a time (`CardDriver::readAt`) under the card's lock. |
 | The pages | `src/ui/reader_layout.cpp` | A chapter's blocks set into pages for the area and the font. |
+| How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
 | The app | `src/ui/app_reader.cpp`, `reader.h` | The library, the page, Contents, the taps, and where each book was left (`kReaderState`). |
 | Its icon | `src/ui/icons.cpp` | An open book from above, two lines of text on each page, in the icons' 4 px strokes. |
 | A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's. |
@@ -288,7 +289,19 @@ screen to the Reader.
 Book > Contents lists the table of contents, indented by level (three
 levels at most), the entry for where the reader is in Bold, on the page
 that holds it. A tap opens that chapter at its start; Done goes back to the
-page as it was. Up and Down page through a long list.
+page as it was. Up and Down page through a long list. The book's title is
+at the right of the title row.
+
+Each entry has a line at the right, as long as its part of the book: the
+longest is 160 px, and a name that would run into its line is cut 16 px
+before it. A ball on the current entry's line is where reading is.
+
+How long a part is comes from the ZIP's directory, the size of each
+chapter's XHTML (`src/ui/reader_map.h`): how many pages the book has is not
+known without setting all of it. An entry runs from its chapter (its spine
+item) to the next one that has an entry. Of several entries in one chapter
+only the first has a line, and is the one in Bold: how far into the chapter
+the others point is not read.
 
 ## Menus and Preferences
 

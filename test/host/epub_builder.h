@@ -194,6 +194,9 @@ struct BookSpec {
   std::string author = "A. Placeholder";
   std::vector<std::pair<std::string, std::string>> chapters;  // title, body
   bool nav = true, ncx = true;
+  // The navigation document's entries, each a title and the chapter it is
+  // in (from 0), where they are not the chapters.
+  std::vector<std::pair<std::string, int>> entries = {};
   int method = 8;
 };
 
@@ -212,11 +215,14 @@ inline std::vector<uint8_t> makeEpub(const BookSpec& b) {
     const std::string file = "text/" + id + ".xhtml";
     manifest += "<item id=\"" + id + "\" href=\"" + file + "\" media-type=\"application/xhtml+xml\"/>\n";
     spine += "<itemref idref=\"" + id + "\"/>\n";
-    navList += "<li><a href=\"" + file + "\">" + b.chapters[i].first + "</a></li>\n";
+    if (b.entries.empty()) navList += "<li><a href=\"" + file + "\">" + b.chapters[i].first + "</a></li>\n";
     ncxPoints += "<navPoint id=\"np" + std::to_string(i + 1) + "\"><navLabel><text>" + b.chapters[i].first +
                  "</text></navLabel><content src=\"" + file + "\"/></navPoint>\n";
     z.add("OEBPS/" + file, xhtml(b.chapters[i].first, b.chapters[i].second), b.method);
   }
+  for (size_t i = 0; i < b.entries.size(); ++i)
+    navList += "<li><a href=\"text/ch" + std::to_string(b.entries[i].second + 1) + ".xhtml#e" + std::to_string(i) + "\">" +
+               b.entries[i].first + "</a></li>\n";
   if (b.nav) manifest += "<item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\" media-type=\"application/xhtml+xml\"/>\n";
   if (b.ncx) manifest += "<item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>\n";
   z.add("OEBPS/content.opf",
