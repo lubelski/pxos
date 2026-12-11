@@ -11,9 +11,12 @@ Settings readersSettings(Orientation o = Orientation::Upright) {
 
 // The keeper's book, open at its first page.
 struct BookRig : Rig {
-  explicit BookRig(ReaderCard& rc, const Settings& s = testDefaults(), const AppPrefs* prefs = nullptr) : Rig(s) {
+  explicit BookRig(ReaderCard& rc, const Settings& s = testDefaults(), const AppPrefs* prefs = nullptr,
+                   store::Files* files = nullptr)
+      : Rig(s) {
     if (rc.card.files.empty()) rc.add("lamp-keeper.epub", epub_builder::makeEpub(keeperBook()));
     app.setBooks(&rc.books);
+    app.setReaderFiles(files);
     if (prefs) app.setAppPrefs(*prefs);
     bool found = false;
     app.devOpenApp("reader", t += 1000, found);
@@ -23,6 +26,19 @@ struct BookRig : Rig {
   Refresh tapAt(const Rect& r) {
     const Point p = app.tapPoint(r);
     return tap(p.x, p.y);
+  }
+  // Opens a book of the library by its key, from whatever page it is on.
+  bool openBook(uint32_t key) {
+    for (int k = 0; k < 20 && pageOf(*this).first > 1; ++k) this->key(Key::LeftButton);
+    for (int page = 0; page < 20; ++page) {
+      for (int i = 0; app.readerBookAt(i) != 0; ++i)
+        if (app.readerBookAt(i) == key) {
+          tapAt(app.readerBookRect(i));
+          return at("screen=reader:page");
+        }
+      if (this->key(Key::RightButton) == Refresh::None) return false;
+    }
+    return false;
   }
   // Options > Font… (0) or Preferences… (1).
   void options(int item) {
@@ -590,6 +606,138 @@ void reader_line() {
   g.draw();
 }
 
+// What the Reader keeps in flash: its files, whole and not.
+void reader_files() {
+  ReaderPlaces p;
+  CHECK(p.count() == 0 && !p.put({0, 5, 5}) && p.since(7) == 0);
+  for (uint32_t k = 1; k <= 520; ++k) CHECK(p.put({k, k * 3, static_cast<uint16_t>(k)}));
+  CHECK(p.count() == 500 && p.at(0).key == 520 && !p.find(20) && p.find(21)->place == 63 && p.since(520) == 0 && p.since(1) == 500);
+  CHECK(!p.put({520, 1560, 520}) && p.put({100, 9, kReaderWhole}) && p.at(0).key == 100 && p.count() == 500);
+  std::vector<uint8_t> bytes = p.encode();
+  ReaderPlaces q;
+  CHECK(q.decode(bytes) && q.count() == 500 && q.at(499) == p.at(499) && q.find(100)->far == kReaderWhole);
+  ReaderTitles t;
+  t[7] = {"Salt and Lanterns", "Tomas Verrin", "salt.epub", true};
+  t[8] = {"", "", std::string(251, 'x'), true};
+  t[9] = {"Not read", "", "not.epub", false};
+  std::string accents;
+  for (int i = 0; i < 200; ++i) accents += "é";
+  t[10] = {accents, accents + "x", "", true};
+  std::vector<uint8_t> titles = encodeReaderTitles(t, {10, 9, 7, 7, 77});
+  ReaderTitles u;
+  CHECK(decodeReaderTitles(titles, u) && u.size() == 3 && u[7].title == "Salt and Lanterns" && u[7].author == "Tomas Verrin" && u[7].file == "salt.epub");
+  CHECK(u[8].read && u[8].title.empty() && u[8].file.empty() && u[10].title.size() == 250 && u[10].author == u[10].title && !u.count(9));
+  // Cut short, or a byte changed: none, and no trip.
+  for (auto* whole : {&bytes, &titles})
+    for (size_t i = 0; i < whole->size(); i += whole == &bytes ? 7 : 1) {
+      std::vector<uint8_t> bad(whole->begin(), whole->begin() + static_cast<std::ptrdiff_t>(i));
+      ReaderTitles none;
+      CHECK(!q.decode(bad) && q.count() == 0 && !decodeReaderTitles(bad, none) && none.empty());
+      bad = *whole;
+      bad[i] ^= 0x40;
+      CHECK(!q.decode(bad) && q.count() == 0 && !decodeReaderTitles(bad, none) && none.empty());
+    }
+  // One that says it holds more than it does, its CRC right.
+  for (auto whole : {bytes, titles}) {
+    whole.resize(whole.size() - 4);
+    whole[5] = 0xFF, whole[6] = 0x01;
+    putU32(whole, ui::crc32(whole.data(), whole.size()));
+    ReaderTitles none;
+    CHECK(!q.decode(whole) && !decodeReaderTitles(whole, none) && none.empty());
+  }
+}
+
+// Opens the book `name` of the library from wherever `r` is, and goes
+// `pages` on.
+void readOn(BookRig& r, const ReaderCard& rc, const char* name, int pages) {
+  if (!r.at("screen=reader:library")) {
+    readerMenu(r);
+    tapMenu(r, 0);
+  }
+  CHECK(r.at("screen=reader:library"));
+  const uint32_t key = readerBookKey(name, rc.card.files.at(std::string("/pxos/books/") + name).size());
+  CHECK(r.openBook(key));
+  for (int i = 0; i < pages; ++i) r.key(Key::RightButton);
+}
+
+// Every book's place, past the seven of the state; and titles kept.
+void reader_kept() {
+  ReaderCard rc;
+  std::vector<std::string> names;
+  for (int i = 0; i < 12; ++i) {
+    epub_builder::BookSpec b = yearBook();
+    b.title = "Volume " + std::to_string(i + 1);
+    names.push_back("volume" + std::to_string(i) + ".epub");
+    rc.add(names.back(), epub_builder::makeEpub(b));
+  }
+  store::MemoryFiles flash;
+  logLines.clear();
+  Rig first;
+  first.app.setBooks(&rc.books);
+  first.app.setReaderFiles(&flash);
+  bool found = false;
+  first.app.devOpenApp("reader", first.t += 1000, found);
+  CHECK(logged("ui: reader files places=0 result=none titles=0 result=none") && logged("ui: reader list books=12 read=12 ms="));
+  CHECK(logged("ui: reader file=reader-titles.bin count=12 ") && flash.files.count(kReaderTitlesFile) == 1);
+  // Each to a page of its own, the first of them longest ago.
+  BookRig r(rc, testDefaults(), nullptr, &flash);
+  std::vector<std::vector<uint8_t>> pages;
+  for (int i = 0; i < 12; ++i) {
+    readOn(r, rc, names[static_cast<size_t>(i)].c_str(), i + 1);
+    pages.push_back(r.pixels());
+  }
+  r.key(Key::BottomButton);
+  CHECK(logged("ui: reader file=reader-places.bin count=12 "));
+  const AppPrefs state = r.app.appPrefs();
+  const auto again = [&](store::Files* files, const AppPrefs* prefs, int kept) {
+    logLines.clear();
+    BookRig a(rc, testDefaults(), prefs, files);
+    int there = 0;
+    for (int i = 0; i < 12; ++i) {
+      readOn(a, rc, names[static_cast<size_t>(i)].c_str(), 0);
+      if (a.pixels() == pages[static_cast<size_t>(i)]) ++there;
+    }
+    CHECK(there == kept);
+    if (there != kept) std::fprintf(stderr, "  %d places kept, not %d\n", there, kept);
+  };
+  // After a restart, all twelve, and no book opened for its title.
+  store::MemoryFiles was = flash;
+  again(&flash, &state, 12);
+  CHECK(logged("titles=12 result=loaded") && logged("ui: reader list books=12 read=0 ms="));
+  // With the state lost they are all there but that none reopens.
+  flash = was;
+  again(&flash, nullptr, 12);
+  // With no file, or a damaged one, the state's seven, which are carried
+  // over into a new one.
+  store::MemoryFiles none;
+  again(&none, &state, 7);
+  CHECK(logged("ui: reader files places=7 result=none titles=0 result=none"));
+  for (const char* name : {kReaderPlacesFile, kReaderTitlesFile}) {
+    flash = was;
+    flash.files[name][9] ^= 1;
+    again(&flash, &state, name == std::string(kReaderPlacesFile) ? 7 : 12);
+    CHECK(logged("result=damaged"));
+  }
+  // Flash that takes no more is a place lost, and no more than that.
+  flash = was;
+  flash.failAll = true;
+  again(&flash, &state, 12);
+  CHECK(logged("ui: reader file=reader-places.bin count=12 bytes=131 ok=0"));
+  // A book that is new is read alone, and one that does not open again at
+  // every start, with no title kept.
+  flash = was;
+  rc.add("new.epub", epub_builder::makeEpub(yearBook()));
+  rc.add("bad.epub", std::vector<uint8_t>(300, 'x'));
+  for (const int read : {2, 1}) {
+    logLines.clear();
+    Rig n;
+    n.app.setBooks(&rc.books);
+    n.app.setReaderFiles(&flash);
+    n.app.devOpenApp("reader", n.t += 1000, found);
+    CHECK(logged(("ui: reader list books=14 read=" + std::to_string(read) + " ms=").c_str()));
+  }
+}
+
 void test_reader_book() {
   reader_old_preferences();
   reader_dialogs();
@@ -598,6 +746,8 @@ void test_reader_book() {
   reader_side_keys();
   reader_strip();
   reader_line();
+  reader_files();
+  reader_kept();
 }
 
 }  // namespace

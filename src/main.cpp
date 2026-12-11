@@ -3003,6 +3003,7 @@ void setup() {
   wifiService.load();
   app->setWifi(&wifiService);
   app->setBooks(&cardBooks);
+  app->setReaderFiles(&storeFiles);
   app->setFiles(&deviceFiles);
   {
     const std::string known = nvsText(kNvsCardApps, kCardAppsMax);

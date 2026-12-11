@@ -130,12 +130,12 @@ Rect App::readerStripAt(int i) const {
 }
 
 int App::readerLinePx(uint64_t at, int w) const {
-  const uint64_t end = std::max<uint64_t>(reader().map.total(), 2) - 1;
+  const uint64_t end = std::max<uint64_t>(readerMap().total(), 2) - 1;
   return static_cast<int>((std::min(at, end) * static_cast<uint64_t>(w - 1) + end / 2) / end);
 }
 
 uint64_t App::readerLineAt(int px, int w) const {
-  const uint64_t end = std::max<uint64_t>(reader().map.total(), 2) - 1, last = static_cast<uint64_t>(std::max(1, w - 1));
+  const uint64_t end = std::max<uint64_t>(readerMap().total(), 2) - 1, last = static_cast<uint64_t>(std::max(1, w - 1));
   return (static_cast<uint64_t>(px) * end + last / 2) / last;
 }
 
@@ -152,9 +152,8 @@ std::vector<App::ReaderTick> App::readerTicks(int w) const {
 }
 
 std::string App::readerLineChapter(int px) const {
-  const ReaderData& r = reader();
   const int w = readerStrip().w;
-  int spine = r.map.chapterAt(readerLineAt(px, w));
+  int spine = readerMap().chapterAt(readerLineAt(px, w));
   if (px == scroll_.from()) spine = lineSpine_;
   for (const ReaderTick& t : readerTicks(w))
     if (t.px == px) spine = t.spine;
@@ -174,7 +173,7 @@ void App::drawReaderStrip(Surface& s) const {
   chrome::commandButton(s, st.library, kStripNames[0], false, l);
   chrome::commandButton(s, st.contents, kStripNames[1], false, l);
   const bool dragged = readerLineShown();
-  const uint64_t reading = readerPosition();  // which reads the book's sizes
+  const uint64_t reading = readerPosition();
   const int at = dragged ? scroll_.target() : readerLinePx(reading, st.w);
   const std::vector<ReaderTick> ticks = readerTicks(st.w);
   s.fill({st.x, st.y, st.w, 1}, kBlack);
@@ -271,10 +270,10 @@ Refresh App::readerGoToLine(int px) {
   } else {
     // The page that holds it.
     const uint64_t at = readerLineAt(px, w);
-    r.spine = r.map.chapterAt(at);
+    r.spine = readerMap().chapterAt(at);
     r.offset = 0;
     const ReaderPages& p = readerPages();
-    r.offset = p.pageStart(p.pageOf(r.map.offsetAt(at, r.chapter.text.size())));
+    r.offset = p.pageStart(p.pageOf(readerMap().offsetAt(at, r.chapter.text.size())));
   }
   log("ui: reader goto spine=%d/%d place=%lu why=line", r.spine + 1, r.book.spineCount(),
       static_cast<unsigned long>(r.offset));

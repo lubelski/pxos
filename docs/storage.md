@@ -77,7 +77,10 @@ calendars, read-only, which a sync replaces whole: not a collection, and in
 none of the card copy, snapshots, Import or Restore
 ([sync.md](sync.md#outside-calendars)). `/store/app-icons.bin` holds the card
 apps' icons as last read from the card, for the launcher's first screen
-([card-apps.md](card-apps.md#how-it-works)); it is in none of those either.
+([card-apps.md](card-apps.md#how-it-works)), and `/store/reader-places.bin`
+and `/store/reader-titles.bin` the Reader's places in its books and their
+titles ([reader.md](reader.md#what-it-keeps-in-flash)); none of the three is
+in any of those either, nor in a sync.
 Boot reads one file per app. That is the
 reason for the design: on this device's littlefs, opening many small files
 is what is slow. The storage probe measured 0.8 s to scan 100 files, 15 s

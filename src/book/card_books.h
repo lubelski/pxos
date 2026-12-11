@@ -45,6 +45,8 @@ class Books {
   // A Source for the book named `name` in kBooksFolder, or null when it
   // is not there.
   virtual std::unique_ptr<Source> open(const std::string& name) = 0;
+  // A clock, to time those by.
+  virtual uint32_t nowMs() const { return 0; }
 };
 
 // Books over a CardDriver, under the card's lock, while `ready` says the
@@ -56,6 +58,7 @@ class CardBooks : public Books {
   bool ready() const override { return ready_(); }
   bool list(std::vector<BookFile>& out) override;
   std::unique_ptr<Source> open(const std::string& name) override;
+  uint32_t nowMs() const override { return d_.nowMs(); }
 
  private:
   storage::CardDriver& d_;

@@ -190,14 +190,41 @@ ReaderData& App::reader() const {
   return *rd_;
 }
 
-bool App::readerPlaceOf(uint32_t key, uint32_t& place) const {
-  if (readerState_ < 0 || key == 0) return false;
-  for (int k = 0; k < kReaderPlaces; ++k)
-    if (appPrefs_.get(readerState_, stateBook(k)) == key) {
-      place = appPrefs_.get(readerState_, statePlace(k));
-      return true;
-    }
-  return false;
+void App::readReaderFiles() {
+  ReaderData& r = reader();
+  if (r.filesRead) return;
+  r.filesRead = true;
+  std::vector<uint8_t> bytes;
+  const char* said[2] = {"none", "none"};
+  if (readerFiles_ && readerFiles_->read(kReaderPlacesFile, bytes))
+    said[0] = r.places.decode(bytes) ? "loaded" : "damaged";
+  if (readerFiles_ && readerFiles_->read(kReaderTitlesFile, bytes))
+    said[1] = decodeReaderTitles(bytes, r.titles) ? "loaded" : "damaged";
+  // The state's seven lead: all there were before the file, and what there
+  // is without it.
+  for (int k = kReaderPlaces - 1; k >= 0 && readerState_ >= 0; --k) {
+    ReaderKept b = {appPrefs_.get(readerState_, stateBook(k)), appPrefs_.get(readerState_, statePlace(k)),
+                    kReaderUnknown};
+    const ReaderKept* was = r.places.find(b.key);
+    if (was && was->place == b.place) b.far = was->far;
+    r.places.put(b);
+  }
+  log("ui: reader files places=%d result=%s titles=%d result=%s", r.places.count(), said[0],
+      static_cast<int>(r.titles.size()), said[1]);
+}
+
+void App::writeReaderFile(const char* name, const std::vector<uint8_t>& bytes, int count) {
+  if (!readerFiles_) return;
+  const bool ok = readerFiles_->replace(name, bytes.data(), bytes.size());
+  log("ui: reader file=%s count=%d bytes=%u ok=%d", name, count, static_cast<unsigned>(bytes.size()), ok ? 1 : 0);
+}
+
+uint16_t App::readerFar() const {
+  const ReaderData& r = reader();
+  // Its last page is all of it.
+  if (r.spine == r.book.spineCount() - 1 && r.pagesSpine == r.spine && r.pages.pageOf(r.offset) == r.pages.pages() - 1)
+    return kReaderWhole;
+  return static_cast<uint16_t>(readerPosition(false) * kReaderWhole / std::max<uint64_t>(readerMap().total(), 1));
 }
 
 void App::saveReaderState(const char* why) {
@@ -223,6 +250,11 @@ void App::saveReaderState(const char* why) {
       v[stateBook(k)] = k < n ? books[k] : 0;
       v[statePlace(k)] = k < n ? places[k] : 0;
     }
+    // How far is not known again without its chapter, and has not changed.
+    const ReaderKept* was = r.places.find(r.current.key);
+    const uint16_t far = was && was->place == place && r.chapterSpine != r.spine ? was->far : readerFar();
+    if (r.places.put({r.current.key, place, far}))
+      writeReaderFile(kReaderPlacesFile, r.places.encode(), r.places.count());
   }
   const bool changed = setAppState(readerState_, v);
   log("ui: app state save app=reader view=%s book=%08lx place=%d:%lu changed=%d why=%s",
@@ -251,6 +283,7 @@ void App::leaveReader() {
 Refresh App::openReader(const char* why) {
   screen_ = Screen::Reader;
   ReaderData& r = reader();
+  readReaderFiles();
   const uint32_t view = readerState_ < 0 ? 0 : appPrefs_.get(readerState_, kReaderStateView);
   const uint32_t key = readerState_ < 0 ? 0 : appPrefs_.get(readerState_, stateBook(0));
   const uint32_t place = readerState_ < 0 ? 0 : appPrefs_.get(readerState_, statePlace(0));
@@ -318,12 +351,13 @@ void App::readerList() {
   r.cardReady = false;
   std::vector<book::BookFile> files;
   readerCard_ = nullptr;
+  const uint32_t began = books_ ? books_->nowMs() : 0;
   if (!books_ || !books_->list(files)) {
     log("ui: reader list card=not_ready");
     return;
   }
   r.cardReady = true;
-  int read = 0;
+  int read = 0, kept = 0;
   for (const book::BookFile& f : files) {
     ReaderShelfBook b;
     b.file = f.name;
@@ -331,35 +365,35 @@ void App::readerList() {
     b.key = readerBookKey(f.name, f.size);
     auto known = r.titles.find(b.key);
     if (known == r.titles.end()) {
-      // Opened once a session for its title: the directory, the container
-      // and the package, not a chapter.
-      std::pair<std::string, std::string> t;
+      // Opened once for its title: the directory, the container and the
+      // package, not a chapter. One that does not open is tried again
+      // after a restart.
+      ReaderTitle t;
       std::unique_ptr<book::Source> src = books_->open(f.name);
       book::Book bk;
-      if (src && bk.open(*src)) {
-        t = {bk.title(), bk.author()};
-      }
+      if (src && bk.open(*src)) t = {bk.title(), bk.author(), f.name, true};
+      if (t.read) ++kept;
       known = r.titles.emplace(b.key, t).first;
       ++read;
     }
-    b.title = known->second.first;
-    b.author = known->second.second;
+    b.title = known->second.title;
+    b.author = known->second.author;
     if (b.title.empty()) b.title = f.name.substr(0, f.name.size() - 5);  // the name without ".epub"
     r.shelf.push_back(b);
   }
   // The books opened most recently first, as the places keep them; then
   // the rest A to Z by title.
-  auto rank = [&](uint32_t key) {
-    for (int k = 0; k < kReaderPlaces && readerState_ >= 0; ++k)
-      if (appPrefs_.get(readerState_, stateBook(k)) == key) return k;
-    return kReaderPlaces;
-  };
   std::stable_sort(r.shelf.begin(), r.shelf.end(), [&](const ReaderShelfBook& a, const ReaderShelfBook& b) {
-    const int ra = rank(a.key), rb = rank(b.key);
+    const int ra = r.places.since(a.key), rb = r.places.since(b.key);
     if (ra != rb) return ra < rb;
     return titleBefore(a.title, b.title);
   });
-  log("ui: reader list books=%d read=%d", static_cast<int>(r.shelf.size()), read);
+  log("ui: reader list books=%d read=%d ms=%lu", static_cast<int>(r.shelf.size()), read,
+      static_cast<unsigned long>(books_->nowMs() - began));
+  if (kept == 0 || !readerFiles_) return;
+  std::vector<uint32_t> keys;
+  for (const ReaderShelfBook& b : r.shelf) keys.push_back(b.key);
+  writeReaderFile(kReaderTitlesFile, encodeReaderTitles(r.titles, keys), static_cast<int>(keys.size()));
 }
 
 bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* why) {
@@ -379,7 +413,7 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
     return false;
   }
   r.open = true;
-  r.mapped = false;
+  r.mapped = r.contentsMapped = false;
   r.current = book;
   r.spine = std::min(readerPlaceSpine(place), r.book.spineCount() - 1);
   r.offset = readerPlaceOffset(place);
@@ -548,14 +582,22 @@ int App::readerRowsPerPage() const {
   return std::max(1, (bottom - readerListTop()) / readerRowH());
 }
 
-const std::vector<ReaderContentsRow>& App::readerContents() const {
+const ReaderMap& App::readerMap() const {
   ReaderData& r = reader();
-  if (r.mapped) return r.contents;
+  if (r.mapped) return r.map;
   r.mapped = r.open;
   r.map = ReaderMap();
+  for (int i = 0; r.open && i < r.book.spineCount(); ++i) r.map.add(r.book.chapterBytes(i));
+  return r.map;
+}
+
+const std::vector<ReaderContentsRow>& App::readerContents() const {
+  ReaderData& r = reader();
+  readerMap();
+  if (r.contentsMapped) return r.contents;
+  r.contentsMapped = r.open;
   r.contents.clear();
   if (!r.open) return r.contents;
-  for (int i = 0; i < r.book.spineCount(); ++i) r.map.add(r.book.chapterBytes(i));
   for (const book::ContentsEntry& e : r.book.contents()) r.contents.push_back({e.spine, e.depth});
   if (r.contents.empty())
     for (int i = 0; i < r.book.spineCount(); ++i) r.contents.push_back({i, 0});
@@ -568,11 +610,22 @@ std::string App::readerContentsTitle(size_t row) const {
   return row < entries.size() ? entries[row].title : "Section " + std::to_string(row + 1);
 }
 
-uint64_t App::readerPosition() const {
+uint64_t App::readerPosition(bool load) const {
   ReaderData& r = reader();
-  readerContents();
-  readerLoadChapter();
-  return r.map.at(r.spine, r.offset, r.chapter.text.size());
+  if (load) readerLoadChapter();
+  return readerMap().at(r.spine, r.offset, r.chapterSpine == r.spine ? r.chapter.text.size() : 0);
+}
+
+uint32_t App::readerBookAt(int i) const {
+  if (screen_ != Screen::Reader || readerView_ != ReaderView::Library || i < 0 || i >= readerRowsPerPage()) return 0;
+  const size_t k = static_cast<size_t>(readerCurrentPage() * readerRowsPerPage() + i);
+  return k < reader().shelf.size() ? reader().shelf[k].key : 0;
+}
+
+Rect App::readerBookRect(int i) const {
+  const UseFont use(*this, screenFont());
+  if (readerBookAt(i) == 0) return {0, 0, 0, 0};
+  return {kMargin, readerListTop() + i * readerRowH(), area().w - 2 * kMargin, readerRowH()};
 }
 
 int App::readerRows() const {
@@ -661,9 +714,8 @@ Refresh App::tapReader(int x, int y) {
       const int i = readerCurrentPage() * readerRowsPerPage() + row;
       if (i >= static_cast<int>(r.shelf.size())) return Refresh::None;
       const ReaderShelfBook b = r.shelf[static_cast<size_t>(i)];
-      uint32_t place = 0;
-      readerPlaceOf(b.key, place);
-      readerOpenBook(b, place, "library");
+      const ReaderKept* kept = r.places.find(b.key);
+      readerOpenBook(b, kept ? kept->place : 0, "library");
       return Refresh::Fast;
     }
     case ReaderView::Contents: {

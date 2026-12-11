@@ -265,6 +265,10 @@ class App {
   Rect buttonsLayoutButtonAt(int i) const;
   Rect buttonsSlotsButtonAt(int i) const;
   Rect buttonsControlAt(Control c) const;
+  // Book `i` of the library's page, as laid out (in the app area): where it
+  // is, and its key (readerBookKey()). Empty, and 0, past the last.
+  Rect readerBookRect(int i) const;
+  uint32_t readerBookAt(int i) const;
   // The Reader's strip, as laid out (in the app area; empty when it is not
   // shown): Library (0), Contents (1), and the book's line (2), a pixel
   // tall.
@@ -503,6 +507,9 @@ class App {
   // The books on the card that the Reader lists and reads. None (the
   // default): its library says there is no card. `b` must outlive the App.
   void setBooks(book::Books* b) { books_ = b; }
+  // Where it keeps every book's place and title (reader_files.h). None:
+  // seven places, in its state, and each book opened for its title.
+  void setReaderFiles(store::Files* f) { readerFiles_ = f; }
   // --- Files (app_files.cpp, docs/files.md) ---
   // The card, to look at. None (the default): Files says there is no card.
   // `f` must outlive the App.
@@ -1647,8 +1654,11 @@ class App {
   void leaveReader();
   // Lists the books on the card (rd_->shelf), reading each new one's title.
   void readerList();
-  // The place kept for book `key` (readerPlace()), and whether there is one.
-  bool readerPlaceOf(uint32_t key, uint32_t& place) const;
+  // Reads what is in flash, the first time; and writes one of its files.
+  void readReaderFiles();
+  void writeReaderFile(const char* name, const std::vector<uint8_t>& bytes, int count);
+  // How far into the book reading is, of kReaderWhole.
+  uint16_t readerFar() const;
   // Opens a book of the shelf at `place`: false, with an alert, when it
   // does not open.
   bool readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* why);
@@ -1688,8 +1698,10 @@ class App {
   // the book has none.
   const std::vector<ReaderContentsRow>& readerContents() const;
   std::string readerContentsTitle(size_t row) const;
-  // Where reading is, in the book's map (reader_map.h).
-  uint64_t readerPosition() const;
+  // The book's map (reader_map.h), and where reading is in it: at its
+  // chapter's start if that is not in hand, unless it is to be loaded.
+  const ReaderMap& readerMap() const;
+  uint64_t readerPosition(bool load = true) const;
   int readerPageCount() const;
   int readerCurrentPage() const;
   const char* readerTitle() const;
@@ -2285,6 +2297,7 @@ class App {
 
   // The Reader.
   book::Books* books_ = nullptr;
+  store::Files* readerFiles_ = nullptr;
   void (*heapProbe_)(const char* when) = nullptr;
   mutable std::unique_ptr<ReaderData> rd_;  // made at its first use
   ReaderView readerView_ = ReaderView::Library;

@@ -14,6 +14,7 @@
 #include "../book/epub.h"
 #include "app_prefs.h"
 #include "font.h"
+#include "reader_files.h"
 #include "reader_layout.h"
 #include "reader_map.h"
 
@@ -24,8 +25,9 @@ namespace ui {
 extern const AppPrefsSpec kReaderPrefs;
 extern const AppPrefsSpec kReaderState;
 
-// The places the Reader remembers: one per book, the most recently opened
-// first (as-reader).
+// The places in the Reader's state (as-reader), the books opened last, the
+// last of them first: the one it is left in reopens by it. Every book's is
+// in reader_files.h's file.
 constexpr int kReaderPlaces = 7;
 
 // A book in the library.
@@ -57,8 +59,11 @@ struct ReaderData {
   std::vector<ReaderShelfBook> shelf;
   bool listed = false;     // listed since the Reader opened
   bool cardReady = false;  // the card could be read when it was
-  // Titles read before, by key, so the library opens a book once a session.
-  std::map<uint32_t, std::pair<std::string, std::string>> titles;
+  // Titles read before, by key, so the library opens a book once.
+  ReaderTitles titles;
+  // Every book's place, and whether what is in flash has been read.
+  ReaderPlaces places;
+  bool filesRead = false;
 
   // The book open, or none.
   bool open = false;
@@ -66,7 +71,7 @@ struct ReaderData {
   std::unique_ptr<book::Source> source;
   book::Book book;
   // Its chapters' sizes and its contents, once something needs them.
-  bool mapped = false;
+  bool mapped = false, contentsMapped = false;
   ReaderMap map;
   std::vector<ReaderContentsRow> contents;
   // The place: the spine item, and where its page starts in its text.
