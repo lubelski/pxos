@@ -11,8 +11,10 @@
 0:WAIT:^ui: shown screen=launcher .*n=1
 200:TAP:57,378
 0:WAIT:^ui: press app=Reader
+0:WAIT:^ui: reader files places=0 result=none titles=0 result=none
 0:WAIT:^ui: app state load app=reader view=library book=00000000 place=0:0 why=launcher
-0:WAIT:^ui: reader list books=1 read=1
+0:WAIT:^ui: reader list books=1 read=1 ms=[0-9]+
+0:WAIT:^ui: reader file=reader-titles.bin count=1 bytes=[0-9]+ ok=1
 0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
 0:SHOT:reader-library.png
 200:TAP:200,95
@@ -68,8 +70,11 @@
 0:WAIT:^ui: scroll shown 
 0:SHOT:reader-line-dropped.png
 700:TAP:60,682
+0:WAIT:^ui: reader file=reader-places.bin count=1 bytes=21 ok=1
+0:WAIT:^ui: reader list books=1 read=0 ms=[0-9]+
 0:WAIT:^ui: reader view=library why=strip
 0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
+0:SHOT:reader-library-begun.png
 700:TAP:200,95
 0:WAIT:^ui: reader open book=[0-9a-f]{8} spine=[23]/3 place=[0-9]+ why=library
 0:WAIT:^ui: shown screen=reader:page page=[0-9]+/[0-9]+ overlay=none bars=hidden

@@ -406,7 +406,7 @@ void scroll_contents_and_snapshots() {
     r.app.setBooks(&rc.books);
     setReaderPref(r, 1, 0);
     openReaderApp(r);
-    r.tap(200, readerBookY(0));
+    tapBook(r, 0);
     // A book's page has no scroll bar, and takes a tap there at once.
     CHECK(r.at("screen=reader:page") && r.app.scrollStrip().h == 0);
     CHECK(r.app.tap(470, 400, r.t) == Refresh::Fast && !r.app.scrollTouch());

@@ -2560,6 +2560,11 @@ int App::popupItems(const char* const** items) const {
     case PopupKind::FontStyle:
       *items = kFontsStyleNames;
       return fontsStyleCount();
+    case PopupKind::ReaderOrder: {
+      int n = 0;
+      *items = readerOrders(n);
+      return n;
+    }
     case PopupKind::PrefsPanel:
       *items = prefsPickerItems_.data();
       return static_cast<int>(prefsPickerItems_.size());
@@ -2646,6 +2651,8 @@ int App::popupSelected() const {
       return fontsFamily_;
     case PopupKind::FontStyle:
       return fontsStyle_;
+    case PopupKind::ReaderOrder:
+      return readerOrder();
     case PopupKind::PrefsPanel:
       for (size_t i = 0; i < prefsPickerPanels_.size(); ++i)
         if (prefsPickerPanels_[i] == static_cast<int>(prefsPanel_)) return static_cast<int>(i);
@@ -2717,7 +2724,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "app_pref",      "task_priority",   "task_due",        "list_category",
                                        "record_category", "details_category", "app_category",  "font_family",
                                        "font_style",    "black_border",
-                                       "prefs_panel",   "record_field"};
+                                       "prefs_panel",   "record_field",    "reader_order"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -2814,6 +2821,9 @@ Refresh App::popupChosen(int index) {
       if (r != Refresh::None) return r;
       break;
     }
+    case PopupKind::ReaderOrder:
+      readerChooseOrder(index);
+      break;
     case PopupKind::PrefsPanel: {
       // Straight to the panel chosen, from its first page; the one shown
       // closes the popup as any choice does.
@@ -3892,6 +3902,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   } else if (screen_ == Screen::Reader) {
     // A book's page: its place in its chapter, "3 of 12", at the right.
     // Contents: the book's title.
+    if (titlePickerTaps()) chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
     drawReaderTitleValue(s, tab.right());
     if (readerStripShown()) drawReaderStrip(s);
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&

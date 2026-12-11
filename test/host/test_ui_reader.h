@@ -121,6 +121,13 @@ void setReaderPref(Rig& r, int pref, uint32_t value) {
   r.app.setAppPrefs(p);
 }
 
+// The design's screen: the 5-way Nav, and a black border.
+Settings readersDesign() {
+  Settings s = withBorder(Border{{8, 4, 4, 4}});
+  s.barLayout = BarLayout::Navigator;
+  return s;
+}
+
 // Without its side keys, whose tests are test_ui_reader_book.h's: a page
 // has the tap areas it had before them.
 void openReaderApp(Rig& r) {
@@ -131,9 +138,11 @@ void openReaderApp(Rig& r) {
 
 // The middle of Contents' row `k`, upright.
 int readerRowY(int k, FontFamily f = testFamily) { return lay(f).listTop() + k * lay(f).rowH() + lay(f).rowH() / 2; }
-// The middle of the library's row `k` (a title and its author), upright.
-int readerBookY(int k, FontFamily f = testFamily) {
-  return lay(f).listTop() + k * lay(f).rowTwoLinesH() + lay(f).rowTwoLinesH() / 2;
+// Taps the library's book `k`, of the page it shows.
+template <class R>
+Refresh tapBook(R& r, int k) {
+  const Point p = r.app.tapPoint(r.app.readerBookRect(k));
+  return r.tap(p.x, p.y);
 }
 
 // The bar's Menu from a book's page: full screen, a tap near the top
@@ -166,7 +175,7 @@ void test_reader_library_and_pages() {
   renderBoth(r.app, r.t, "reader-library");
   // A to Z by title, the file's name for one with none: A Garden Year,
   // broken, Notes on Tides, The Lamp Keeper's Log.
-  CHECK(r.tap(200, readerBookY(1)) == Refresh::Fast);
+  CHECK(tapBook(r, 1) == Refresh::Fast);
   CHECK(logged("ui: reader open book=") && logged("result=not_zip why=library"));
   CHECK(r.at("screen=reader:library page=1/1 overlay=alert"));
   renderBoth(r.app, r.t, "reader-cant-open");
@@ -174,7 +183,7 @@ void test_reader_library_and_pages() {
   CHECK(r.at("screen=reader:library page=1/1 overlay=none"));
   // The Lamp Keeper's Log, from its start: the chapter's heading.
   logLines.clear();
-  CHECK(r.tap(200, readerBookY(3)) == Refresh::Fast);
+  CHECK(tapBook(r, 3) == Refresh::Fast);
   CHECK(logged((openedLine(rc, "lamp-keeper.epub") + "1/3 place=0 why=library").c_str()));
   CHECK(r.at("screen=reader:page page=1/"));
   CHECK(logged("ui: reader chapter spine=1/3 bytes="));
@@ -263,17 +272,17 @@ void test_reader_library_and_pages() {
   CHECK(logged("ui: reader list books=4 read=0"));
   renderBoth(r.app, r.t, "reader-library-recent");
   logLines.clear();
-  r.tap(200, readerBookY(0));
+  tapBook(r, 0);
   CHECK(logged((openedLine(rc, "lamp-keeper.epub") + "3/3").c_str()));
   // A second book has its own place; the first keeps its.
   r.tap(kBarMenu, kBarY);
   tapMenu(r, 0);
-  r.tap(200, readerBookY(3));  // Notes on Tides (A Garden Year, broken before it)
+  tapBook(r, 3);  // Notes on Tides (A Garden Year, broken before it)
   CHECK(logged((openedLine(rc, "tides.epub") + "1/2 place=0").c_str()));
   r.tap(kBarDown, kBarY);
   r.tap(kBarMenu, kBarY);
   tapMenu(r, 0);
-  r.tap(200, readerBookY(1));  // The Lamp Keeper's Log, second now
+  tapBook(r, 1);  // The Lamp Keeper's Log, second now
   CHECK(logged((openedLine(rc, "lamp-keeper.epub") + "3/3").c_str()));
 }
 
@@ -300,11 +309,11 @@ void test_reader_names_stay() {
   setReaderPref(r, 1, 0);
   openReaderApp(r);
   keep(r);
-  r.tap(200, readerBookY(0));  // the broken one: an alert
+  tapBook(r, 0);  // the broken one: an alert
   CHECK(r.at("screen=reader:library page=1/1 overlay=alert"));
   keep(r);
   tapButton(r, 0);
-  r.tap(200, readerBookY(1));
+  tapBook(r, 1);
   CHECK(r.at("screen=reader:page"));
   for (int i = 0; i < 4; ++i) r.tap(kBarDown, kBarY);
   keep(r);
@@ -342,7 +351,7 @@ void test_reader_font_turned_and_sleep() {
   Rig r;
   r.app.setBooks(&rc.books);
   openReaderApp(r);
-  r.tap(200, readerBookY(0));
+  tapBook(r, 0);
   for (int i = 0; i < 2; ++i) r.key(Key::RightButton);
   CHECK(r.at("screen=reader:page page=3/"));
   // Its own Font, as Memos' (Options > Preferences…): Compact, then
@@ -416,74 +425,153 @@ void test_reader_font_turned_and_sleep() {
   CHECK(w.where() == before);
 }
 
-// The library's rows: a title with its author under it, a gray divider
-// between rows, each row the same height whether the book has an author
-// or not, and long names cut to a line each. In the Reader's Font,
-// Classic and Compact, upright and turned.
-void test_reader_library_rows() {
+// The library, a grid of covers: each on the area and clear of the next and
+// of the scroll bar, its parts in their places, long names and all, held
+// each way and in each font; and its three orders.
+void test_reader_library_covers() {
   ReaderCard rc;
   rc.shelve();
   rc.add("long-names.epub", epub_builder::makeEpub(longNamesBook()));
-  Rig r;
-  r.app.setBooks(&rc.books);
-  openReaderApp(r);
-  CHECK(logged("ui: reader list books=5 read=5"));
-  // A to Z: A Garden Year (no author), broken, Notes on Tides, The
-  // Complete…, The Lamp Keeper's Log.
-  CHECK(r.at("screen=reader:library page=1/1 overlay=none"));
-  // The divider between the first two rows, gray in Gray4; nothing at the
-  // first row's top.
-  const LineLayout l = lay();
-  const int rowH = l.rowTwoLinesH();
-  CHECK(rowH >= kTouchMin);
-  CHECK(toneAt(r.app, r.t, 100, l.listTop() + rowH) == kLight);
-  CHECK(toneAt(r.app, r.t, 100, l.listTop()) == kWhite);
-  // Past the divider's end, clear of the scroll bar: white.
-  CHECK(toneAt(r.app, r.t, kScreenW - 30, l.listTop() + rowH) == kWhite);
-  // Every row the same height, the authorless first too: the fourth row
-  // opens the fourth book.
-  logLines.clear();
-  CHECK(r.tap(200, readerBookY(3)) == Refresh::Fast);
-  CHECK(logged(openedLine(rc, "long-names.epub").c_str()));
-  readerMenu(r);
-  tapMenu(r, 0);
-  CHECK(r.at("screen=reader:library"));
-  // The book just opened is first now.
-  AppPrefs p = r.app.appPrefs();
-  const int reader = p.find("reader");
-  CHECK(reader >= 0);
-  p.set(reader, 0, 1);  // Classic
-  r.app.setAppPrefs(p);
-  renderBoth(r.app, r.t, "reader-library-rows-classic");
-  p.set(reader, 0, 3);  // Compact
-  r.app.setAppPrefs(p);
-  renderBoth(r.app, r.t, "reader-library-rows-compact");
-  CHECK(toneAt(r.app, r.t, 100, lay(FontFamily::Compact).listTop() + lay(FontFamily::Compact).rowTwoLinesH()) == kLight);
-  logLines.clear();
-  // The Complete… first, then A Garden Year, broken, Notes on Tides.
-  CHECK(r.tap(200, readerBookY(3, FontFamily::Compact)) == Refresh::Fast);
-  CHECK(logged(openedLine(rc, "tides.epub").c_str()));
-  // Left in the library, so the turned Reader opens there.
-  readerMenu(r);
-  tapMenu(r, 0);
-  CHECK(r.at("screen=reader:library"));
-  r.key(Key::BottomButton);
-  // Turned, in each font.
-  for (const auto& [choice, name] : {std::pair<int, const char*>{1, "reader-library-rows-turned-classic"},
-                                     std::pair<int, const char*>{3, "reader-library-rows-turned-compact"}}) {
-    Rig t(heldAs(Orientation::RightEdgeUp));
-    t.app.setBooks(&rc.books);
-    AppPrefs tp = r.app.appPrefs();
-    tp.set(tp.find("reader"), 0, static_cast<uint32_t>(choice));
-    t.app.setAppPrefs(tp);
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedAppX(AppId::Reader), kTurnedAppY(AppId::Reader));
-    t.tap(icon.x, icon.y);
-    t.after();
-    // Four rows a page turned at Classic's line, so five books are two
-    // pages there and one at Compact's.
-    CHECK(t.at(choice == 1 ? "screen=reader:library page=1/2" : "screen=reader:library page=1/1"));
-    renderBoth(t.app, t.t, name);
+  for (int i = 0; i < 9; ++i) {
+    epub_builder::BookSpec b = tidesBook();
+    b.title = "Volume " + std::to_string(i + 1);
+    b.author = i % 3 == 0 ? "" : i % 3 == 1 ? "Wen Tallis" : "Edda Vane";
+    rc.add("volume" + std::to_string(i) + ".epub", epub_builder::makeEpub(b));
   }
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp, Orientation::RightEdgeDown}) {
+    Settings s = heldAs(o);
+    s.border = Border{{8, 4, 4, 4}};
+    Rig r(s);
+    r.app.setBooks(&rc.books);
+    bool found = false;
+    r.app.devOpenApp("reader", r.t += 1000, found);
+    CHECK(found && r.at("screen=reader:library page=1/"));
+    const Rect area = r.app.screenAreaRect();
+    int n = 0;
+    for (; r.app.readerBookAt(n) != 0; ++n) {
+      const Rect c = r.app.readerBookRect(n);
+      CHECK(c.x >= 8 && c.y >= lay().titleH() && c.right() + 4 <= area.w - 28 && c.bottom() + 4 <= area.h);
+      for (int k = 0; k < n; ++k) {
+        const Rect d = r.app.readerBookRect(k);
+        CHECK(c.x >= d.right() + 8 || c.y >= d.bottom() + 8);
+      }
+    }
+    // More of them across turned, and fewer in a larger font.
+    const bool small = lay().line < kClassicLine;
+    if (o == Orientation::Upright) CHECK(n == (small ? 9 : 4) && r.app.readerBookRect(n - 1).x > 100);
+    if (o != Orientation::Upright) CHECK(n == (small ? 8 : 3));
+    renderBoth(r.app, r.t, o == Orientation::Upright ? "reader-covers-new" : o == Orientation::RightEdgeUp ? "reader-covers-turned" : "reader-covers-turned-left");
+    // Between two covers, nothing.
+    const Rect c0 = r.app.readerBookRect(0), c1 = r.app.readerBookRect(1);
+    const Point gap = r.app.tapPoint({(c0.right() + c1.x) / 2 + 2, c0.y + 20, 1, 1});
+    CHECK(r.tap(gap.x, gap.y) == Refresh::None && r.at("screen=reader:library"));
+    // And on one, its book.
+    const uint32_t second = r.app.readerBookAt(1);
+    logLines.clear();
+    tapBook(r, 1);
+    char key[24];
+    std::snprintf(key, sizeof(key), "book=%08lx", static_cast<unsigned long>(second));
+    CHECK(logged(key));
+  }
+  // A cover, as drawn: 1 px round it and 3 at its left, the shadow's half of
+  // the pixels past its foot and its right, and white between.
+  Rig r(readersDesign());
+  r.app.setBooks(&rc.books);
+  bool found = false;
+  r.app.devOpenApp("reader", r.t += 1000, found);
+  Screen sc;
+  Surface px = sc.surface(RenderMode::Mono);
+  r.app.draw(px, r.t);
+  const Rect c = r.app.readerBookRect(0);
+  const Point z = r.app.screenPoint({c.x, c.y, 0, 0});
+  const auto black = [&](int x, int y) { return px.at(z.x + x, z.y + y) < 0x80; };
+  for (int y = 0; y < c.h; ++y) {
+    for (int x = 0; x < 5; ++x) CHECK(black(x, y) == (x < 3 || y == 0 || y == c.h - 1));
+    CHECK(black(c.w - 1, y));
+    for (int x = c.w; x < c.w + 4; ++x) CHECK(black(x, y) == (y >= 4 && (z.x + x + z.y + y) % 2 == 0));
+  }
+  for (int x = 4; x < c.w; ++x)
+    for (int y = c.h; y < c.h + 4; ++y) CHECK(black(x, y) == ((z.x + x + z.y + y) % 2 == 0));
+  // A book begun has a bar near the foot, and all else on it is where it
+  // was: begun or not, its title and its author are in their places.
+  const std::vector<uint8_t> was = sc.px;
+  const uint32_t book = r.app.readerBookAt(0);
+  tapBook(r, 0);
+  for (int i = 0; i < 4; ++i) r.key(Key::RightButton);
+  readerMenu(r);
+  tapMenu(r, 0);
+  CHECK(r.app.readerBookAt(0) == book);  // the one opened last leads, and it led
+  r.app.draw(px, r.t);
+  int bar = 0, rest = 0;
+  for (int y = 0; y < c.h; ++y)
+    for (int x = 0; x < c.w; ++x) {
+      const size_t i = static_cast<size_t>((z.y + y) * kScreenW + z.x + x);
+      if (sc.px[i] != was[i]) ++(y >= c.h - lay().px(27) && y < c.h - lay().px(27) + 5 ? bar : rest);
+    }
+  CHECK(bar > 60 && rest == 0);
+  renderBoth(r.app, r.t, "reader-covers-begun");
+
+  // The orders.
+  const auto shown = [&] {
+    std::vector<uint32_t> keys;
+    for (int k = 0; k < 20 && pageOf(r).first > 1; ++k) r.key(Key::LeftButton);
+    for (;;) {
+      for (int i = 0; r.app.readerBookAt(i) != 0; ++i) keys.push_back(r.app.readerBookAt(i));
+      if (r.key(Key::RightButton) == Refresh::None) break;
+    }
+    for (int k = 0; k < 20 && pageOf(r).first > 1; ++k) r.key(Key::LeftButton);
+    return keys;
+  };
+  const auto keyOf = [&](const char* name) {
+    return readerBookKey(name, rc.card.files.at(std::string("/pxos/books/") + name).size());
+  };
+  const auto choose = [&](int order) {
+    const Point p = r.app.tapPoint({r.app.screenAreaRect().w - 40, 20, 1, 1});
+    CHECK(r.tap(p.x, p.y) == Refresh::Fast && over(r, "popup"));
+    if (order == 0) renderBoth(r.app, r.t, "reader-order");
+    const Point q = r.app.tapPoint(r.app.popupItemRect(order));
+    r.tap(q.x, q.y);
+    CHECK(over(r, "none") && r.at("screen=reader:library page=1/"));
+  };
+  // One opened that is not first by its title leads the Recent ones.
+  const uint32_t third = r.app.readerBookAt(2);
+  tapBook(r, 2);
+  readerMenu(r);
+  tapMenu(r, 0);
+  const std::vector<uint32_t> recent = shown();
+  CHECK(recent.size() == 14 && recent[0] == third && recent[1] == book);
+  logLines.clear();
+  choose(1);
+  CHECK(logged("ui: reader order=title"));
+  const std::vector<uint32_t> byTitle = shown();
+  CHECK(byTitle.size() == 14 && byTitle != recent && byTitle[0] == keyOf("garden.epub") && byTitle[1] == keyOf("broken.epub"));
+  CHECK(byTitle[13] == keyOf("volume8.epub"));
+  choose(2);
+  CHECK(logged("ui: reader order=author"));
+  const std::vector<uint32_t> byAuthor = shown();
+  CHECK(byAuthor[0] == keyOf("lamp-keeper.epub"));  // A. Placeholder
+  CHECK(byAuthor[13] == keyOf("volume6.epub"));      // none, and the last of those by title
+  // Kept, over a restart; and opening a book moves nothing in this order.
+  {
+    r.key(Key::BottomButton);
+    Rig b(readersDesign());
+    b.app.setBooks(&rc.books);
+    b.app.setAppPrefs(r.app.appPrefs());
+    b.app.devOpenApp("reader", b.t += 1000, found);
+    CHECK(b.app.readerBookAt(0) == byAuthor[0]);
+    r.app.devOpenApp("reader", r.t += 1000, found);
+    CHECK(shown() == byAuthor);
+  }
+  choose(0);
+  CHECK(shown() == recent);
+  // With one book there is no order to choose.
+  ReaderCard one;
+  one.add("tides.epub", epub_builder::makeEpub(tidesBook()));
+  Rig single(readersDesign());
+  single.app.setBooks(&one.books);
+  single.app.devOpenApp("reader", single.t += 1000, found);
+  const Point p = single.app.tapPoint({single.app.screenAreaRect().w - 40, 20, 1, 1});
+  CHECK(single.tap(p.x, p.y) == Refresh::None && over(single, "none"));
 }
 
 void test_reader_empty_and_broken() {
@@ -522,7 +610,7 @@ void test_reader_empty_and_broken() {
     Rig l;
     l.app.setBooks(&rc.books);
     openReaderApp(l);
-    l.tap(200, readerBookY(0));
+    tapBook(l, 0);
     CHECK(l.at("screen=reader:page page=1/1"));
     CHECK(l.key(Key::RightButton) == Refresh::Fast);
     CHECK(logged("ui: reader chapter spine=2/3 bytes=0 blocks=0 result=chapter_too_large"));
@@ -542,7 +630,7 @@ void test_reader_black_border() {
   r.app.setBooks(&rc.books);
   openReaderApp(r);
   CHECK(r.at("screen=reader:library"));
-  r.tap(200, readerBookY(0) + 8);
+  tapBook(r, 0);
   CHECK(r.at("screen=reader:page page=1/"));
   CHECK(r.key(Key::RightButton) == Refresh::Fast);
   CHECK(r.at("screen=reader:page page=2/"));
@@ -592,7 +680,7 @@ void test_reader_full_screen() {
   openReaderApp(r);
   CHECK(r.at("screen=reader:library page=1/1 overlay=none"));
   CHECK(r.where().find("bars=") == std::string::npos);  // the library keeps its chrome
-  r.tap(200, readerBookY(0, FontFamily::Classic));
+  tapBook(r, 0);
   CHECK(r.at("screen=reader:page page=1/") && r.where().find(" bars=hidden") != std::string::npos);
   // A page on: the right of the page. Laid out on the whole screen, 16 px
   // in from every edge.
@@ -679,7 +767,7 @@ void test_reader_full_screen() {
     m.app.setBooks(&rc.books);
     m.app.setAppPrefs(r.app.appPrefs());
     openReaderApp(m);
-    m.tap(200, readerBookY(0, FontFamily::Classic));
+    tapBook(m, 0);
     CHECK(m.at("screen=reader:page") && m.where().find(" bars=hidden") != std::string::npos);
     CHECK(m.key(Key::LeftButton) == Refresh::Fast);
     CHECK(logged("ui: reader bars=shown why=menu") && logged("ui: menu open title=Book"));

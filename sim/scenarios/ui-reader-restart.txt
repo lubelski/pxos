@@ -3,11 +3,12 @@
 # opens the book at the chapter it was left in, full screen, and the right
 # side button (Page down) turns the page on.
 # Run by x4sim and x4sim-gray.
-0:WAIT:^ui: app state read app=reader key=as-reader bytes=70 result=loaded
+0:WAIT:^ui: app state read app=reader key=as-reader bytes=74 result=loaded
 0:WAIT:^ui: shown screen=launcher .*n=1
 200:TAP:57,378
+0:WAIT:^ui: reader files places=1 result=loaded titles=1 result=loaded
 0:WAIT:^ui: app state load app=reader view=page book=[0-9a-f]{8} place=2:0 why=launcher
-0:WAIT:^ui: reader list books=1 read=1
+0:WAIT:^ui: reader list books=1 read=0 ms=[0-9]+
 0:WAIT:^ui: reader open book=[0-9a-f]{8} spine=3/3 place=0 why=reopen
 0:WAIT:^ui: shown screen=reader:page page=1/[0-9]+ overlay=none bars=hidden
 0:SHOT:reader-after-restart.png

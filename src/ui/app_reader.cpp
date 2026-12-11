@@ -51,8 +51,9 @@ constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines, kReaderPrefMargins, kRe
 constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
 
 // The state: the view, then kReaderPlaces books, the most recent first,
-// each its key (readerBookKey) and its place (readerPlace), 0 for none.
-constexpr int kReaderStateView = 0;
+// each its key (readerBookKey) and its place (readerPlace), 0 for none;
+// and the library's order (2026-12-11).
+constexpr int kReaderStateView = 0, kReaderStateOrder = 1 + 2 * kReaderPlaces;
 constexpr int stateBook(int k) { return 1 + 2 * k; }
 constexpr int statePlace(int k) { return 2 + 2 * k; }
 constexpr AppPref kReaderStateList[] = {
@@ -61,9 +62,10 @@ constexpr AppPref kReaderStateList[] = {
     {"place-3", nullptr, nullptr, 0, 0}, {"book-4", nullptr, nullptr, 0, 0}, {"place-4", nullptr, nullptr, 0, 0},
     {"book-5", nullptr, nullptr, 0, 0},  {"place-5", nullptr, nullptr, 0, 0}, {"book-6", nullptr, nullptr, 0, 0},
     {"place-6", nullptr, nullptr, 0, 0}, {"book-7", nullptr, nullptr, 0, 0}, {"place-7", nullptr, nullptr, 0, 0},
+    {"order", nullptr, nullptr, 0, 0},
 };
 constexpr int kReaderStateWords = sizeof(kReaderStateList) / sizeof(kReaderStateList[0]);
-static_assert(kReaderStateWords == 1 + 2 * kReaderPlaces, "a key and a place for each book");
+static_assert(kReaderStateWords == kReaderStateOrder + 1, "a key and a place for each book");
 static_assert(kReaderStateWords <= kMaxAppPrefs, "the state fits one record");
 
 // The page's side margins, and the gaps above and below the text under
@@ -80,9 +82,6 @@ constexpr int kTitleRight = 35;
 // they are, the room between them, and their border.
 constexpr int kFontTop = 84, kFontH = 90, kFontUnder = 45;
 constexpr int kFontSide = 22, kFontGap = 4, kFontBorder = 2;
-// The library's dividers end here, 36 px in from the area's right, clear
-// of the scroll bar, as Tasks' headings' rules do.
-constexpr int kListRightInset = 36;
 // Contents' Done.
 constexpr int kDoneW[1] = {150};
 constexpr const char* kDoneLabel[1] = {"Done"};
@@ -96,7 +95,6 @@ constexpr int kContentsMaxDepth = 3;
 // the name before it.
 constexpr int kSizeRight = 32, kSizeW = 160, kSizeMinW = 2, kSizeH = 3, kSizeBall = 13, kSizeGap = 16;
 
-constexpr const char* kPutBooks = "Put .epub files in the folder pxos/books on the card.";
 constexpr const char* kViewNames[] = {"library", "page", "contents"};
 
 // `text` cut with an ellipsis to fit `width` in `f`.
@@ -109,17 +107,6 @@ std::string fitLine(const Font& f, std::string text, int width) {
   }
   while (!text.empty() && text.back() == ' ') text.pop_back();
   return text + "…";
-}
-
-// A before b, A to Z, ignoring case (ASCII).
-bool titleBefore(const std::string& a, const std::string& b) {
-  const size_t n = std::min(a.size(), b.size());
-  for (size_t i = 0; i < n; ++i) {
-    const int ca = std::tolower(static_cast<unsigned char>(a[i]));
-    const int cb = std::tolower(static_cast<unsigned char>(b[i]));
-    if (ca != cb) return ca < cb;
-  }
-  return a.size() < b.size();
 }
 
 // Sentences wrapped to `width` and drawn from `top`, a line apart.
@@ -156,6 +143,18 @@ uint32_t readerBookKey(const std::string& file, uint64_t size) {
 }
 
 // --- The state ------------------------------------------------------------------
+
+int App::readerOrder() const {
+  return readerState_ < 0 ? 0 : static_cast<int>(std::min<uint32_t>(appPrefs_.get(readerState_, kReaderStateOrder), 2));
+}
+
+void App::setReaderOrder(int order) {
+  if (readerState_ < 0) return;
+  uint32_t v[kReaderStateWords];
+  for (int i = 0; i < kReaderStateWords; ++i) v[i] = appPrefs_.get(readerState_, i);
+  v[kReaderStateOrder] = static_cast<uint32_t>(order);
+  setAppState(readerState_, v);
+}
 
 uint32_t App::readerPref(int pref) const {
   return readerPrefs_ < 0 ? kReaderPrefList[pref].initial : appPrefs_.get(readerPrefs_, pref);
@@ -381,13 +380,7 @@ void App::readerList() {
     if (b.title.empty()) b.title = f.name.substr(0, f.name.size() - 5);  // the name without ".epub"
     r.shelf.push_back(b);
   }
-  // The books opened most recently first, as the places keep them; then
-  // the rest A to Z by title.
-  std::stable_sort(r.shelf.begin(), r.shelf.end(), [&](const ReaderShelfBook& a, const ReaderShelfBook& b) {
-    const int ra = r.places.since(a.key), rb = r.places.since(b.key);
-    if (ra != rb) return ra < rb;
-    return titleBefore(a.title, b.title);
-  });
+  readerSort();
   log("ui: reader list books=%d read=%d ms=%lu", static_cast<int>(r.shelf.size()), read,
       static_cast<unsigned long>(books_->nowMs() - began));
   if (kept == 0 || !readerFiles_) return;
@@ -571,15 +564,9 @@ Refresh App::readerShowView(ReaderView v, const char* why) {
 // --- Lists ------------------------------------------------------------------------
 
 int App::readerListTop() const { return layout().listTop(); }
-// The library's rows hold a title and its author, two lines; Contents'
-// one.
-int App::readerRowH() const {
-  return readerView_ == ReaderView::Library ? layout().rowTwoLinesH() : layout().rowH();
-}
-
 int App::readerRowsPerPage() const {
-  const int bottom = readerView_ == ReaderView::Contents ? buttonsTop() - layout().px(8) : contentBottom();
-  return std::max(1, (bottom - readerListTop()) / readerRowH());
+  if (readerView_ == ReaderView::Library) return readerGrid().perPage();
+  return std::max(1, (buttonsTop() - layout().px(8) - readerListTop()) / layout().rowH());
 }
 
 const ReaderMap& App::readerMap() const {
@@ -614,18 +601,6 @@ uint64_t App::readerPosition(bool load) const {
   ReaderData& r = reader();
   if (load) readerLoadChapter();
   return readerMap().at(r.spine, r.offset, r.chapterSpine == r.spine ? r.chapter.text.size() : 0);
-}
-
-uint32_t App::readerBookAt(int i) const {
-  if (screen_ != Screen::Reader || readerView_ != ReaderView::Library || i < 0 || i >= readerRowsPerPage()) return 0;
-  const size_t k = static_cast<size_t>(readerCurrentPage() * readerRowsPerPage() + i);
-  return k < reader().shelf.size() ? reader().shelf[k].key : 0;
-}
-
-Rect App::readerBookRect(int i) const {
-  const UseFont use(*this, screenFont());
-  if (readerBookAt(i) == 0) return {0, 0, 0, 0};
-  return {kMargin, readerListTop() + i * readerRowH(), area().w - 2 * kMargin, readerRowH()};
 }
 
 int App::readerRows() const {
@@ -674,7 +649,6 @@ const char* App::readerTitle() const {
 // --- Taps -------------------------------------------------------------------------
 
 Refresh App::tapReader(int x, int y) {
-  ReaderData& r = reader();
   switch (readerView_) {
     case ReaderView::Page: {
       if (readerStripShown()) {
@@ -707,21 +681,12 @@ Refresh App::tapReader(int x, int y) {
       if (y < layout().titleH()) return Refresh::None;
       return readerTurn(x < area().w / 3 ? -1 : +1, "tap");
     }
-    case ReaderView::Library: {
-      if (y < readerListTop()) return Refresh::None;
-      const int row = (y - readerListTop()) / readerRowH();
-      if (row >= readerRowsPerPage()) return Refresh::None;
-      const int i = readerCurrentPage() * readerRowsPerPage() + row;
-      if (i >= static_cast<int>(r.shelf.size())) return Refresh::None;
-      const ReaderShelfBook b = r.shelf[static_cast<size_t>(i)];
-      const ReaderKept* kept = r.places.find(b.key);
-      readerOpenBook(b, kept ? kept->place : 0, "library");
-      return Refresh::Fast;
-    }
+    case ReaderView::Library:
+      return tapReaderLibrary(x, y);
     case ReaderView::Contents: {
       if (readerDoneButton().contains(x, y)) return readerShowView(ReaderView::Page, "done");
       if (y < readerListTop()) return Refresh::None;
-      const int row = (y - readerListTop()) / readerRowH();
+      const int row = (y - readerListTop()) / layout().rowH();
       if (row >= readerRowsPerPage()) return Refresh::None;
       const std::vector<ReaderContentsRow>& rows = readerContents();
       const int i = readerCurrentPage() * readerRowsPerPage() + row;
@@ -802,38 +767,9 @@ void App::drawReader(Surface& s) const {
   const fonts::Family& fam = fonts::family(readerFont());
   const Font& body = *fam.standard;
   const Font& bold = *fam.bold;
-  const int rowH = readerRowH();
+  const int rowH = l.rowH();
   const int textInset = (rowH - body.lineHeight) / 2 - 1;  // a row's text, a pixel above its middle
-  const int width = area().w - 2 * kMargin;
-  if (readerView_ == ReaderView::Library) {
-    if (r.shelf.empty()) {
-      const CardWords& card = readerCard_ ? *readerCard_ : cardWords();
-      drawEmptyList(s, contentBottom(), r.cardReady ? "No books" : card.what, r.cardReady ? kPutBooks : card.then);
-      return;
-    }
-    // Each book: its title, and its author on the line under it, each cut
-    // with an ellipsis to fit; with no author the line is left blank, so
-    // every row is the same height. The two lines sit a pixel above the
-    // row's middle. The author is gray where there is gray, as Tasks'
-    // category is. A divider between rows, across the text's column to
-    // the scroll bar's edge, as Tasks' headings' rules run.
-    const int rows = readerRowsPerPage();
-    const int first = readerCurrentPage() * rows;
-    const int titleInset = (rowH - l.line - body.lineHeight) / 2 - 1;
-    const uint8_t authorTone = s.gray() ? kDark : kBlack;
-    for (int k = 0; k < rows && first + k < static_cast<int>(r.shelf.size()); ++k) {
-      const ReaderShelfBook& b = r.shelf[static_cast<size_t>(first + k)];
-      const int top = readerListTop() + k * rowH;
-      if (k > 0) chrome::divider(s, {kMargin, top, area().w - kMargin - kListRightInset, 1});
-      const std::string t = fitLine(body, b.title, width - 28);
-      s.text(body, kMargin, top + titleInset, t.c_str(), kBlack);
-      if (!b.author.empty()) {
-        const std::string a = fitLine(body, b.author, width - 28);
-        s.text(body, kMargin, top + titleInset + l.line, a.c_str(), authorTone);
-      }
-    }
-    return;
-  }
+  if (readerView_ == ReaderView::Library) return drawReaderLibrary(s);
   if (readerView_ == ReaderView::Contents) {
     // Each with a line at its right as long as its part of the book, and on
     // the one where the reader is, a ball where that is.

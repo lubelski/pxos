@@ -111,6 +111,8 @@ void App::setShowing(int app, uint32_t category) {
 
 bool App::titlePickerTaps() const {
   if (screen_ == Screen::Records || onRecord()) return records()->fields.categories;
+  // The Reader's library, with more than one book to put in order.
+  if (screen_ == Screen::Reader) return readerView_ == ReaderView::Library && reader().shelf.size() > 1;
   return screen_ == Screen::Launcher || screen_ == Screen::Memos || screen_ == Screen::MemoView ||
          screen_ == Screen::Tasks || (screen_ == Screen::Prefs && !prefsIndex_);
 }
@@ -133,6 +135,10 @@ std::string App::titlePickerValue() const {
     case Screen::Prefs:
       // A panel's name: its picker lists every panel.
       return prefsPanelName(prefsPanel_);
+    case Screen::Reader: {
+      int n = 0;
+      return readerOrders(n)[readerOrder()];
+    }
     default:
       return store::kAllName;
   }
@@ -159,6 +165,8 @@ Refresh App::tapTitlePicker() {
       return openPopup(PopupKind::RecordCategory, 0, anchor);
     case Screen::Prefs:
       return openPopup(PopupKind::PrefsPanel, 0, anchor);
+    case Screen::Reader:
+      return openPopup(PopupKind::ReaderOrder, 0, anchor);
     default:
       return Refresh::None;
   }
