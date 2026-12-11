@@ -1,5 +1,6 @@
 #include "reader_layout.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -41,14 +42,67 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
   };
   std::string text;
   std::vector<TextLine> wrapped;
-  for (size_t bi = 0; bi < c.blocks.size(); ++bi) {
+  // One of a block's lines, `h` px tall.
+  auto put = [&](const book::Block& b, const TextLine& l, ReaderLineKind kind, int h) {
+    if (!pageEmpty && y + h > height) newPage();
+    int end = l.end;
+    while (end > l.start && (text[static_cast<size_t>(end - 1)] == ' ' || text[static_cast<size_t>(end - 1)] == '\n'))
+      --end;
+    ReaderLine line;
+    line.start = b.start + static_cast<uint32_t>(l.start);
+    line.end = b.start + static_cast<uint32_t>(end);
+    line.y = static_cast<uint16_t>(y);
+    line.kind = kind;
+    out.lines.push_back(line);
+    y += h;
+    pageEmpty = false;
+  };
+  // The chapter's heading, and the one after it.
+  size_t first = 0;
+  bool opened = false;  // and nothing under them yet
+  if (!c.blocks.empty() && c.blocks[0].kind == book::BlockKind::Heading) {
+    y = std::min(t.lead * pitch, height / 4);
+    text.assign(c.text.data() + c.blocks[0].start, c.blocks[0].len);
+    wrapText(*t.bold, text, width / 2, wrapped);
+    // A word too wide for the line is broken where it stops fitting, with no
+    // space at the break.
+    bool twice = wrapped.size() <= 2;
+    for (size_t i = 0; i + 1 < wrapped.size(); ++i)
+      if (wrapped[i + 1].start == wrapped[i].end && text[static_cast<size_t>(wrapped[i].end - 1)] != ' ') twice = false;
+    if (!twice) wrapText(*t.bold, text, width, wrapped);
+    const int em = t.body->lineHeight;
+    for (const TextLine& l : wrapped)
+      put(c.blocks[0], l, twice ? ReaderLineKind::Title : ReaderLineKind::LongTitle,
+          twice ? 2 * t.bold->lineHeight : pitch);
+    y += em * 3 / 11;
+    first = 1;
+    if (first < c.blocks.size() && c.blocks[first].kind == book::BlockKind::Heading) {
+      text.assign(c.text.data() + c.blocks[first].start, c.blocks[first].len);
+      wrapText(*t.body, text, width, wrapped);
+      for (const TextLine& l : wrapped) put(c.blocks[first], l, ReaderLineKind::Subtitle, pitch);
+      ++first;
+    }
+    y += em * 7 / 11;
+    if (y + kReaderRuleH <= height) {
+      const book::Block& b = c.blocks[first - 1];
+      ReaderLine rule;
+      rule.start = rule.end = b.start + b.len;
+      rule.y = static_cast<uint16_t>(y);
+      rule.kind = ReaderLineKind::Rule;
+      out.lines.push_back(rule);
+    }
+    y += 2 * pitch;
+    opened = true;
+  }
+  for (size_t bi = first; bi < c.blocks.size(); ++bi) {
     const book::Block& b = c.blocks[bi];
     const bool heading = b.kind == book::BlockKind::Heading;
     const Font& f = heading ? *t.bold : *t.body;
     text.assign(c.text.data() + b.start, b.len);
     wrapText(f, text, width, wrapped);
     const int n = static_cast<int>(wrapped.size());
-    int gap = pageEmpty ? 0 : heading ? pitch : half;
+    int gap = pageEmpty || opened ? 0 : heading ? pitch : half;
+    opened = false;
     // A heading with the first line after it, or on the next page; any
     // other block needs room for its first line.
     const int need = heading ? gap + n * pitch + (bi + 1 < c.blocks.size() ? half + pitch : 0) : gap + pitch;
@@ -57,20 +111,7 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
       gap = 0;
     }
     y += gap;
-    for (const TextLine& l : wrapped) {
-      if (!pageEmpty && y + pitch > height) newPage();
-      int end = l.end;
-      while (end > l.start && (text[static_cast<size_t>(end - 1)] == ' ' || text[static_cast<size_t>(end - 1)] == '\n'))
-        --end;
-      ReaderLine line;
-      line.start = b.start + static_cast<uint32_t>(l.start);
-      line.end = b.start + static_cast<uint32_t>(end);
-      line.y = static_cast<uint16_t>(y);
-      line.bold = heading;
-      out.lines.push_back(line);
-      y += pitch;
-      pageEmpty = false;
-    }
+    for (const TextLine& l : wrapped) put(b, l, heading ? ReaderLineKind::Heading : ReaderLineKind::Text, pitch);
   }
 }
 

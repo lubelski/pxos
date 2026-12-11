@@ -392,7 +392,8 @@ const ReaderPages& App::readerPages() const {
   const int line = f.layoutLine;
   if (r.pagesSpine != r.spine || r.pagesGlyphs != f.standard->glyphs || r.pagesW != tr.w || r.pagesH != tr.h ||
       r.pagesLine != line) {
-    layoutChapter(r.chapter, ReaderType{f.standard, f.bold, line}, tr.w, tr.h, r.pages);
+    // A page turned is short: less room above a chapter's heading.
+    layoutChapter(r.chapter, ReaderType{f.standard, f.bold, line, turned(orientation()) ? 1 : 3}, tr.w, tr.h, r.pages);
     r.pagesSpine = r.spine;
     r.pagesGlyphs = f.standard->glyphs;
     r.pagesW = tr.w;
@@ -661,7 +662,27 @@ void App::drawReader(Surface& s) const {
     for (uint32_t i = p.begin(page); i < p.end(page); ++i) {
       const ReaderLine& ln = p.lines[i];
       line.assign(r.chapter.text.data() + ln.start, ln.end - ln.start);
-      s.text(ln.bold ? bold : body, tr.x, tr.y + ln.y, line.c_str(), kBlack);
+      const int y = tr.y + ln.y;
+      switch (ln.kind) {
+        case ReaderLineKind::Text:
+          s.text(body, tr.x, y, line.c_str(), kBlack);
+          break;
+        case ReaderLineKind::Heading:
+          s.text(bold, tr.x, y, line.c_str(), kBlack);
+          break;
+        case ReaderLineKind::Title:
+          s.textTwice(bold, tr.x + tr.w / 2 - Surface::textWidth(bold, line.c_str()), y, line.c_str(), kBlack);
+          break;
+        case ReaderLineKind::LongTitle:
+          s.textCentered(bold, tr.x, tr.w, y, line.c_str(), kBlack);
+          break;
+        case ReaderLineKind::Subtitle:
+          s.textCentered(body, tr.x, tr.w, y, line.c_str(), kBlack);
+          break;
+        case ReaderLineKind::Rule:
+          s.fill({tr.x + (tr.w - kReaderRuleW) / 2, y, kReaderRuleW, kReaderRuleH}, kBlack);
+          break;
+      }
     }
   }
   // The page's number in its chapter is in the title row (drawScreen()).
