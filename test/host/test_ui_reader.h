@@ -84,7 +84,7 @@ struct ReaderCard {
   storage::Card c{card, nullptr};
   std::mutex lock;
   bool ready = true;
-  book::CardBooks books{card, lock, [this] { return ready; }};
+  book::CardBooks books{card, card, lock, [this] { return ready; }};
   ReaderCard() {
     c.check();
     card.folders.insert("/pxos");

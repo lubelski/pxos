@@ -63,7 +63,8 @@ Everything else in PxOS reaches the card by `storage::CardDriver`
 (`src/storage/card.h`), which refuses every path outside `/pxos`
 ([sd-card.md](sd-card.md)). That refusal is as it was. Files has another way
 in, `storage::CardFolders` (`src/storage/card_folders.h`), with one call:
-list a folder. There is no call on it that opens a file, reads one, or
+list a folder (which the Reader lists its books with, having their sizes at
+once). There is no call on it that opens a file, reads one, or
 writes, so code that has only that cannot. On the device it is three calls of
 FatFs's, `f_opendir`, `f_readdir` and `f_closedir`.
 

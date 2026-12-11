@@ -509,7 +509,7 @@ void test_card_books() {
   c.check();
   std::mutex lock;
   bool ready = true;
-  book::CardBooks books(card, lock, [&] { return ready; });
+  book::CardBooks books(card, card, lock, [&] { return ready; });
   std::vector<BookFile> list;
   // No folder: no books, and nothing made.
   CHECK(books.list(list));
@@ -537,6 +537,10 @@ void test_card_books() {
   CHECK(card.readAtCalls > 0);
   CHECK(books.open("missing.epub") == nullptr);
   CHECK(books.open("../store.txt") == nullptr);
+  // A folder that stops reading partway: none, and said so.
+  card.failReadAt = 2;
+  CHECK(!books.list(list) && list.empty());
+  card.failReadAt = 0;
   // Not ready (no card, or ejected): nothing listed or opened.
   ready = false;
   CHECK(!books.list(list));
