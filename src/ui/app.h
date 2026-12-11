@@ -1686,6 +1686,9 @@ class App {
   // The card became ready while the Reader waited for it: the library
   // listed, and the book reopened. None when nothing waited.
   Refresh readerTick();
+  // Opens the book the Reader was left in (readerReopenKey_), with no
+  // other opened and no list. False when it is gone or does not open.
+  bool readerReopenBook();
   Refresh tapReader(int x, int y);
   void drawReader(Surface& s) const;
   // The library (app_reader_library.cpp): a page's covers, in rows.
