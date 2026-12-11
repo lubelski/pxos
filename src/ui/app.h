@@ -1618,6 +1618,8 @@ class App {
   Rect readerTextRect() const;
   // The page's place in its chapter, "3 of 12", at the title row's right.
   std::string readerPageText() const;
+  // What is there, beside a tab that ends at `tabRight`.
+  std::string readerTitleValue(int tabRight) const;
   // Its Full screen preference: on, a book's page has no title row and no
   // device bar until a tap near the top or bottom shows them over it.
   bool readerFullScreen() const;
@@ -1642,11 +1644,10 @@ class App {
   Rect readerDoneButton() const;  // Contents' Done
   // Contents' rows: the table of contents, or one row a spine item when
   // the book has none.
-  struct ReaderContentsRow {
-    std::string title;
-    int spine = 0, depth = 0;
-  };
-  void readerContents(std::vector<ReaderContentsRow>& out) const;
+  const std::vector<ReaderContentsRow>& readerContents() const;
+  std::string readerContentsTitle(size_t row) const;
+  // Where reading is, in the book's map (reader_map.h).
+  uint64_t readerPosition() const;
   int readerPageCount() const;
   int readerCurrentPage() const;
   const char* readerTitle() const;

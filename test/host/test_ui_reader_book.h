@@ -159,10 +159,98 @@ void reader_page_preferences() {
   CHECK(logged(" w=416 h=448 "));
 }
 
+// The design's book: fourteen chapters of all lengths.
+epub_builder::BookSpec yearBook() {
+  static const char* const kNames[] = {"Opening", "The Boat", "Spring", "The Lamp and the Log", "Summer", "Visitors", "Autumn",
+                                       "Storms", "The Glass Falling", "Winter", "A Loaf for the Boatman", "The Long Night",
+                                       "Thaw", "Closing"};
+  static const int kLengths[] = {4, 12, 11, 18, 13, 12, 13, 9, 14, 8, 10, 16, 7, 3};
+  epub_builder::BookSpec b;
+  b.title = "The Keeper's Year";
+  b.author = "Ines Calder";
+  for (int i = 0; i < 14; ++i) {
+    std::string body = std::string("<h1>") + kNames[i] + "</h1>";
+    for (int k = 0; k < kLengths[i]; ++k) body += "<p>" + keeperParagraph(i + k) + "</p>";
+    b.chapters.push_back({kNames[i], body});
+  }
+  return b;
+}
+
+// Contents: a line as long as each entry's part of the book, and a ball
+// where reading is.
+void reader_contents() {
+  ReaderCard rc;
+  rc.add("year.epub", epub_builder::makeEpub(yearBook()));
+  const auto open = [](BookRig& r) {
+    readerMenu(r);
+    tapMenu(r, 1);
+    CHECK(r.at("screen=reader:contents"));
+  };
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp}) {
+    BookRig r(rc, readersSettings(o));
+    open(r);
+    renderBoth(r.app, r.t, o == Orientation::Upright ? "reader-contents-lines" : "reader-contents-lines-turned");
+    // The ball is on the first entry's line, at its start, with a white
+    // ring round it.
+    const Rect a = r.app.screenAreaRect();
+    const LineLayout l = lay();
+    const int y = a.y + l.listTop() + l.rowH() / 2 - 1, right = a.right() - 32;
+    const auto black = [&](int x, int yy) { return toneAt(r.app, r.t, x, yy) == kBlack; };
+    int x = right - 1;
+    while (x > a.x && black(x, y)) --x;
+    const int ball0 = x - 8;
+    CHECK(right - ball0 > 30 && right - ball0 < 50);  // the line: 4 or so of 18, of 160
+    for (const int d : {-5, 0, 5}) CHECK(black(ball0 + d, y) && black(ball0, y + d));
+    for (const int d : {-8, 8}) CHECK(!black(ball0 + d, y) && !black(ball0, y + d));
+    // The fourth's is the longest, and its name keeps clear of it.
+    const int y4 = y + 3 * l.rowH();
+    CHECK(black(right - 160, y4) && !black(right - 161, y4) && black(right - 1, y4 + 1) && !black(right - 1, y4 + 2));
+    for (int xx = right - 176; xx < right - 160; ++xx)
+      for (int yy = y4 - 10; yy < y4 + 10; ++yy) CHECK(!black(xx, yy));
+    // Up the list and down it, and into a chapter.
+    r.tapAt({100, l.listTop() + 2 * l.rowH() + 20, 1, 1});
+    CHECK(logged("ui: reader goto spine=3/14 why=contents"));
+    r.key(turned(o) ? Key::LeftButton : Key::RightButton);
+    open(r);
+    // Somewhere in the third's line now.
+    const int y3 = y + 2 * l.rowH();
+    int ball = 0;
+    for (int xx = right - 120; xx < right; ++xx)
+      if (black(xx, y3 - 4)) ++ball;
+    CHECK(ball > 4 && !black(right - 40, y - 4));
+  }
+  {
+    // Part way into a chapter in the middle, for a picture of it.
+    BookRig r(rc, readersSettings());
+    open(r);
+    const LineLayout l = lay();
+    r.tapAt({100, l.listTop() + 6 * l.rowH() + 20, 1, 1});
+    r.key(Key::RightButton);
+    open(r);
+    renderBoth(r.app, r.t, "reader-contents-ball");
+  }
+  // Entries that share a chapter: one line for them, and one ball.
+  epub_builder::BookSpec shared = tidesBook();
+  shared.entries = {{"High Water", 0}, {"Springs", 0}, {"Neaps", 0}, {"Low Water", 1}};
+  ReaderCard sc;
+  sc.add("shared.epub", epub_builder::makeEpub(shared));
+  BookRig s(sc, readersSettings());
+  open(s);
+  CHECK(s.at("screen=reader:contents page=1/1"));
+  const Rect a = s.app.screenAreaRect();
+  const LineLayout l = lay();
+  for (int row = 0; row < 4; ++row) {
+    const int y = a.y + l.listTop() + row * l.rowH() + l.rowH() / 2 - 1;
+    CHECK((toneAt(s.app, s.t, a.right() - 33, y) == kBlack) == (row == 0 || row == 3));
+  }
+  renderBoth(s.app, s.t, "reader-contents-shared");
+}
+
 void test_reader_book() {
   reader_old_preferences();
   reader_dialogs();
   reader_page_preferences();
+  reader_contents();
 }
 
 }  // namespace

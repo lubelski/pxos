@@ -14,6 +14,7 @@
 #include "../../src/book/epub.h"
 #include "../../src/ui/fonts.h"
 #include "../../src/ui/reader_layout.h"
+#include "../../src/ui/reader_map.h"
 #include "../../src/ui/text.h"
 
 using namespace ui;
@@ -246,9 +247,46 @@ void test_chapter_start() {
   }
 }
 
+// A book by its chapters' sizes, and its contents'.
+void test_map() {
+  ReaderMap m;
+  CHECK(m.chapters() == 0 && m.total() == 0 && m.at(0, 5, 10) == 0 && m.chapterAt(7) == 0);
+  for (const uint32_t bytes : {100u, 0u, 300u, 600u}) m.add(bytes);
+  CHECK(m.chapters() == 4 && m.total() == 1001);
+  // A place in a chapter, however long its text is beside its XHTML.
+  CHECK(m.at(0, 0, 50) == 0 && m.at(0, 25, 50) == 50 && m.at(0, 50, 50) == 99 && m.at(0, 500, 50) == 99);
+  CHECK(m.at(1, 0, 0) == 100 && m.at(2, 0, 10) == 101 && m.at(3, 5, 10) == 701 && m.at(3, 10, 10) == 1000);
+  CHECK(m.at(4, 0, 10) == 0 && m.at(-1, 0, 10) == 0);
+  CHECK(m.chapterAt(0) == 0 && m.chapterAt(99) == 0 && m.chapterAt(100) == 1 && m.chapterAt(101) == 2);
+  CHECK(m.chapterAt(1000) == 3 && m.chapterAt(5000) == 3);
+  // And back.
+  for (uint64_t at = 0; at < m.total(); ++at) {
+    const int i = m.chapterAt(at);
+    const uint32_t offset = m.offsetAt(at, 5000);
+    CHECK(offset <= 5000 && m.at(i, offset, 5000) <= at && m.at(i, offset, 5000) + 2 > at);
+  }
+  // Entries: two in chapter 2, the second with no size; one past the end;
+  // out of their order.
+  std::vector<ReaderContentsRow> rows = {{0, 0}, {2, 0}, {2, 1}, {3, 0}, {9, 0}};
+  sizeContents(rows, m);
+  CHECK(rows[0].from == 0 && rows[0].to == 101);  // chapter 1 has no entry, and is this one's
+  CHECK(rows[1].from == 101 && rows[1].to == 401 && rows[2].from == rows[2].to);
+  CHECK(rows[3].from == 401 && rows[3].to == 1001 && rows[4].to == 0);
+  CHECK(contentsRowOf(rows, 0) == 0 && contentsRowOf(rows, 1) == 0 && contentsRowOf(rows, 2) == 1 && contentsRowOf(rows, 3) == 3);
+  rows = {{3, 0}, {1, 0}};
+  sizeContents(rows, m);
+  CHECK(rows[0].from == 401 && rows[0].to == 1001 && rows[1].from == 100 && rows[1].to == 401);
+  CHECK(contentsRowOf(rows, 0) == -1 && contentsRowOf(rows, 2) == 1 && contentsRowOf(rows, 3) == 0);
+  // A book whose sizes are not known: its chapters are all alike.
+  ReaderMap none;
+  for (int i = 0; i < 5; ++i) none.add(0);
+  CHECK(none.total() == 5 && none.at(3, 7, 10) == 3 && none.chapterAt(4) == 4);
+}
+
 }  // namespace
 
 int main() {
+  test_map();
   test_chapter_start();
   test_layout_each_font();
   test_layout_spacing();

@@ -15,6 +15,7 @@
 #include "app_prefs.h"
 #include "font.h"
 #include "reader_layout.h"
+#include "reader_map.h"
 
 namespace ui {
 
@@ -64,6 +65,10 @@ struct ReaderData {
   ReaderShelfBook current;
   std::unique_ptr<book::Source> source;
   book::Book book;
+  // Its chapters' sizes and its contents, once something needs them.
+  bool mapped = false;
+  ReaderMap map;
+  std::vector<ReaderContentsRow> contents;
   // The place: the spine item, and where its page starts in its text.
   int spine = 0;
   uint32_t offset = 0;
