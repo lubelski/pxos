@@ -5003,3 +5003,26 @@ be renamed.
 **Decision: keys typed are logged as `*`, as a password's were.** One a line,
 they spelled out what was being written. The tests that read them ask the App
 what was typed, or the store.
+
+## 2026-12-10: Empty screens (branch `opus/empty-states`)
+
+Every list that can be empty now says so in the middle of its room
+([design-notes.md](design-notes.md#an-empty-screen-says-so-in-the-middle)).
+
+**Decision: a list that is empty because of a category names it.** "No memos
+in Work", not "No memos": the rest are in other categories. Tasks' two other
+filters, Due only and Completed Hidden, have words of their own.
+
+**Decision: a card app's list goes by the app's name, "Nothing in Contacts".**
+`one:` in its app.txt gives the word for one record and none for several, and
+guessing one ("No entrys") would be wrong for some.
+
+**Decision: the Reader and Files share what they say of the card.** There is
+one table of it. The Reader waits for a card after a wake, so it says when
+it turns out that there is none.
+
+**Left as they were:** Datebook, whose empty hours are places to write; an
+empty memo or note, the same; Preferences > Wi-Fi, whose status says that no
+network is in range, over the buttons that do something about it; Restore,
+which opens an alert and not an empty list; Drive, which has no list; and a
+chapter of a book with no text or too large, whose words are that page's.

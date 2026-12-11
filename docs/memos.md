@@ -146,8 +146,10 @@ How they are kept, in flash and on the card, is in
   do not come back. Memos made before categories are Unfiled.
 - **The title picker,** on the list: All, the person's categories A to Z,
   Unfiled, then Edit Categories… under a rule. Choosing one shows only its
-  memos, numbered from 1, from the list's first page. A category with no
-  memos shows an empty list, with nothing written in it, as Palm's did.
+  memos, numbered from 1, from the list's first page. With no
+  memos, the list says "No memos in Work" in the middle (Palm's said
+  nothing, and neither did this until 2026-12-10), and "No memos" when there
+  are none in any.
 - **New** (or typing on the list with the keyboard open) makes the memo in
   the category showing; under All, in Unfiled.
 - **Inside a memo,** the picker shows the memo's own category, and its

@@ -88,6 +88,14 @@ class CardFiles {
   std::mutex& lock_;
 };
 
+// What keeps the card from being read: as its check says it
+// (storage::CardStatus::reason), what is the matter, and what to do.
+struct CardWords {
+  const char* reason;
+  const char* what;
+  const char* then;
+};
+
 // A to Z ignoring case: before 0, the same 0, after it.
 int fileNameOrder(const char* a, const char* b);
 

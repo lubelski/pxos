@@ -3862,10 +3862,12 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
 
 void App::drawLauncher(Surface& s, const DateTime&) const {
   // The apps in the category shown, A to Z, from the grid's top left; a
-  // category with none shows an empty grid.
+  // category with none says so.
   const int perPage = launcherPerPage();
   const int cols = launcherCols(), cellW = launcherCellW();
   const std::vector<int> shown = launcherShown();
+  if (shown.empty())
+    drawEmptyList(s, contentBottom(), noneShown("apps"), "To add one, choose Category… in the App menu.");
   if (stippleSampler()) {
     // The sampler build: Clock's fill variants, then Clock as it is.
     const LineLayout l = layout();
@@ -3910,7 +3912,32 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
   }
 }
 
+void App::drawEmptyList(Surface& s, int bottom, const std::string& what, const char* then) const {
+  const LineLayout l = layout();
+  const Rect room = {0, l.titleH(), area().w, bottom - l.titleH()};
+  // One line of Bold, whatever a category is called.
+  chrome::emptyState(s, room, fitted(fonts::kBold, what, room.w - 2 * l.px(16)).c_str(), then, l);
+}
+
+std::string App::noneShown(const char* things) const {
+  const uint32_t category = showing(catApp());
+  if (category == kAllCategories) return std::string("No ") + things;
+  if (category == store::kUnfiled) return std::string("No unfiled ") + things;
+  return std::string("No ") + things + " in " + catList().nameOf(category);
+}
+
 void App::drawMemos(Surface& s) const {
+  if (book_.count() == 0) {
+    // With none in any category, whatever the one shown; and a store that
+    // could not be read does not say that there are none.
+    if (book_.total() > 0) {
+      drawEmptyList(s, buttonsTop(), noneShown("memos"), "Tap New to write one.");
+    } else if (storeOk_) {
+      drawEmptyList(s, buttonsTop(), "No memos", "Tap New to write one.");
+    } else {
+      drawEmptyList(s, buttonsTop(), "Can't read the memos", "They were left as they are.");
+    }
+  }
   const int rows = listRowsPerPage();
   for (int r = 0; r < rows; ++r) {
     const int i = memosPage_ * rows + r;

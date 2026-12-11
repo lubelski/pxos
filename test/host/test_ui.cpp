@@ -8158,6 +8158,7 @@ void test_scroll_bar_style() {
 #include "test_ui_cards.h"
 #include "test_ui_records.h"
 #include "test_ui_files.h"
+#include "test_ui_empty.h"
 #include "test_ui_not_saved.h"
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
@@ -8329,6 +8330,7 @@ int main(int argc, char** argv) {
   test_card_apps_over_serial();
   test_records();
   test_files();
+  test_empty_screens();
   test_not_saved();
   test_nav_classify();
   test_focus_step();

@@ -66,8 +66,7 @@ constexpr const char* kDoneLabel[1] = {"Done"};
 constexpr int kContentsIndent = 24;
 constexpr int kContentsMaxDepth = 3;
 
-constexpr const char* kNoCard = "No microSD card. Put books in the folder pxos/books on a card, then put the card in.";
-constexpr const char* kNoBooks = "No books yet. Put .epub files in the folder pxos/books on the microSD card.";
+constexpr const char* kPutBooks = "Put .epub files in the folder pxos/books on the card.";
 constexpr const char* kViewNames[] = {"library", "page", "contents"};
 
 // `text` cut with an ellipsis to fit `width` in `f`.
@@ -227,6 +226,7 @@ Refresh App::openReader(const char* why) {
   // The card may not be ready yet (just after a wake): the library says
   // so, and readerTick() lists it, and reopens the book, once it is.
   readerWaiting_ = true;
+  readerCard_ = &cardWords();
   r.listed = false;
   r.cardReady = false;
   r.shelf.clear();
@@ -235,7 +235,15 @@ Refresh App::openReader(const char* why) {
 }
 
 Refresh App::readerTick() {
-  if (screen_ != Screen::Reader || !readerWaiting_ || !books_ || !books_->ready()) return Refresh::None;
+  if (screen_ != Screen::Reader || !readerWaiting_) return Refresh::None;
+  if (!books_ || !books_->ready()) {
+    // Not while the card is being looked at, after a first look: what it
+    // finds may be what is said already.
+    const CardWords* const words = &cardWords();
+    if (words == readerCard_ || (files_ && files_->at() == CardAt::Checking)) return Refresh::None;
+    readerCard_ = words;
+    return Refresh::Fast;
+  }
   readerWaiting_ = false;
   readerList();
   if (readerReopen_) {
@@ -259,6 +267,7 @@ void App::readerList() {
   r.listed = true;
   r.cardReady = false;
   std::vector<book::BookFile> files;
+  readerCard_ = nullptr;
   if (!books_ || !books_->list(files)) {
     log("ui: reader list card=not_ready");
     return;
@@ -594,9 +603,8 @@ void App::drawReader(Surface& s) const {
   const int width = area().w - 2 * kMargin;
   if (readerView_ == ReaderView::Library) {
     if (r.shelf.empty()) {
-      // Where a one-line row's text would be, as before rows held two.
-      drawWrapped(s, body, kMargin, readerListTop() + (l.rowH() - body.lineHeight) / 2 - 1, width - 28, l.line,
-                  r.cardReady ? kNoBooks : kNoCard);
+      const CardWords& card = readerCard_ ? *readerCard_ : cardWords();
+      drawEmptyList(s, contentBottom(), r.cardReady ? "No books" : card.what, r.cardReady ? kPutBooks : card.then);
       return;
     }
     // Each book: its title, and its author on the line under it, each cut

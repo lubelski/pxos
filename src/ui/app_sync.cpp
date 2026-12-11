@@ -591,7 +591,10 @@ void App::drawSync(Surface& s) const {
         e.outcome == SyncOutcome::Done ? countsText(e.sent, e.received) : syncOutcomeShort(e.outcome);
     s.text(f, l.listX + l.logTextX, y, fitted(f, what, l.listW - l.logTextX).c_str(), kBlack);
   }
-  if (!any) s.text(f, l.listX, l.listTop, "No syncs yet.", kBlack);
+  // Centered in the room the log has, over Wi-Fi… upright when that is shown.
+  const int bottom = wifiShown && l.wifi.y > l.listTop && l.wifi.right() > l.listX ? l.wifi.y : contentBottom();
+  if (!any && bottom - l.listTop >= f.lineHeight)
+    chrome::emptyState(s, {l.listX, l.listTop, l.listW, bottom - l.listTop}, "No syncs");
 }
 
 }  // namespace ui

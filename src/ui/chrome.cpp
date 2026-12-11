@@ -337,7 +337,16 @@ void dottedRule(Surface& s, int x, int y, int w) {
 void emptyState(Surface& s, const Rect& room, const char* what, const char* then, const LineLayout& type) {
   const std::string more = then ? then : "";
   std::vector<TextLine> lines;
-  if (!more.empty()) wrapText(fonts::kStandard, more, room.w - 2 * type.px(24), lines);
+  if (!more.empty()) {
+    int w = room.w - 2 * type.px(24);
+    wrapText(fonts::kStandard, more, w, lines);
+    // On as many lines as it takes, and those of a length: no word or two
+    // left over on the last.
+    for (std::vector<TextLine> even; lines.size() > 1 && w > 4; std::swap(lines, even)) {
+      wrapText(fonts::kStandard, more, w -= 4, even);
+      if (even.size() > lines.size()) break;
+    }
+  }
   const int pitch = type.line + type.px(3), gap = lines.empty() ? 0 : type.px(9);
   int y = room.y + (room.h - pitch * (1 + static_cast<int>(lines.size())) - gap) / 2;
   s.textCentered(fonts::kBold, room.x, room.w, y, what, kBlack);

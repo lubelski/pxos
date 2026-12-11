@@ -274,7 +274,8 @@ void App::drawCalcTape(Surface& s) const {
   const auto& tape = calc_.tape();
   const int fit = std::max(1, (r.h - kTapeFirstLine - kTapeFoot) / kTapePitch);
   if (tape.empty()) {
-    s.textCentered(f, r.x, r.w, r.y + kTapeFirstLine + kTapePitch, "No calculations yet.", kBlack);
+    const int top = r.y + kClassicLayout.dialogTitleH();
+    chrome::emptyState(s, {r.x, top, r.w, calcTapeOk().y - top}, "No calculations");
   }
   // The newest at the bottom; a line too long for the dialog loses its
   // start.
