@@ -5046,3 +5046,18 @@ down again. `App::noteRefresh()` is the one place.
 
 **Found on the way:** Tasks left the clip 8 px short of the area's right and
 foot with a black border, so the rule under its title stopped there.
+
+## 2026-12-10: A drag draws where it stops (branch `opus/scroll-settle`)
+
+On the device a swipe over three pages drew the one in between, half a second
+late. A step now waits while the finger is passing
+([scrolling.md](scrolling.md#few-refreshes)).
+
+**Decision: a step that waited is drawn 80 ms after the finger slows, not at
+once.** A finger that turns back is slow for a moment, and one that has
+slowed is often about to lift, and a lift just after a bar's refresh began
+waits for all of it.
+
+**Not done: drawing early at the bar's ends,** where a finger on its way past
+can only be at the last page. It showed the bar up to a quarter of a second
+sooner to a finger that stays, and made one that lifts wait for it.

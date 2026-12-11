@@ -16,42 +16,52 @@
 0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none refresh=fast
 700:TAP:200,152
 0:WAIT:^ui: shown screen=files:depth1 page=1/8 overlay=none refresh=fast
-# A slow drag to the fifth page. The bar is drawn a step at a time, each once
-# the last is on the panel, and the list once the finger lifts.
+# A drag to the fifth page, too fast for the pages on the way: the bar is
+# drawn once, where the finger stops, and the list once it lifts.
 700:DOWN:462,146
 780:MOVE:462,422,600
 0:WAIT:^ui: scroll start page=1 pages=8 waited_ms=[0-9]+$
-0:WAIT:^ui: scroll step page=[1-4] pages=8$
+0:WAIT:^ui: scroll step page=5 pages=8 held_ms=[0-9]+$
 0:WAIT:^ui: shown screen=files:depth1 page=1/8 overlay=none refresh=fast .* drawn=bar 
-0:WAIT:^ui: scroll step page=[3-5] pages=8$
 1300:SHOT:scroll-bar.png
 1310:UP
-0:WAIT:^ui: scroll end why=lift from=1 to=5 pages=8 moved=276 passed=4 drawn=[23] ms=[0-9]+$
+0:WAIT:^ui: scroll end why=lift from=1 to=5 pages=8 moved=276 passed=4 drawn=1 held=1 held_ms=[0-9]+ ms=[0-9]+$
 0:WAIT:^ui: page to=5/8$
 0:WAIT:^ui: shown screen=files:depth1 page=5/8 overlay=none refresh=fast .* drawn=screen 
 0:WAIT:^ui: scroll shown n=[0-9]+ lift_ms=[0-9]+$
 0:SHOT:scroll-page5.png
+# A slow one, to the third: each page on the way, one refresh at a time.
+200:DOWN:462,422
+280:MOVE:462,284,2000
+0:WAIT:^ui: scroll step page=5 pages=8 held_ms=0$
+0:WAIT:^ui: refresh done 
+0:WAIT:^ui: scroll step page=4 pages=8 held_ms=0$
+0:WAIT:^ui: refresh done 
+0:WAIT:^ui: scroll step page=3 pages=8 held_ms=0$
+1000:UP
+0:WAIT:^ui: scroll end why=lift from=5 to=3 pages=8 .* drawn=3 held=0 
+0:WAIT:^ui: scroll shown 
 # Lifted in the middle of a step's refresh: the page is drawn at once, and
 # goes to the panel as soon as it is free.
 200:DOWN:462,422
 280:MOVE:462,146,60
-0:WAIT:^ui: scroll step page=1 pages=8$
+0:WAIT:^ui: scroll step page=1 pages=8 
 100:UP
-0:WAIT:^ui: scroll end why=lift from=5 to=1 
+0:WAIT:^ui: scroll end why=lift from=3 to=1 
 0:WAIT:^ui: drawn ahead inputs=0 refresh=fast$
 0:WAIT:^ui: refresh done 
 0:WAIT:^ui: shown screen=files:depth1 page=1/8 overlay=none refresh=fast 
 0:WAIT:^ui: scroll shown 
 # A quick drag: no bar.
 200:FLICK:462,146,462,640,90
-0:WAIT:^ui: scroll end why=lift from=1 to=8 pages=8 moved=[0-9]+ passed=[0-9]+ drawn=0 ms=[0-9]+$
+0:WAIT:^ui: scroll end why=lift from=1 to=8 pages=8 moved=[0-9]+ passed=[0-9]+ drawn=0 held=0 held_ms=0 ms=[0-9]+$
 0:WAIT:^ui: scroll shown 
 # Slid off to the left, where lifting changes nothing.
 200:DOWN:462,629
 280:MOVE:462,146,60
-0:WAIT:^ui: scroll step page=1 pages=8$
+0:WAIT:^ui: scroll step page=1 pages=8 
 700:MOVE:300,146
-0:WAIT:^ui: scroll step page=8 pages=8$
+0:WAIT:^ui: scroll step page=8 pages=8 
 700:UP
 0:WAIT:^ui: scroll end why=lift from=8 to=8 pages=8 .* drawn=2 
 0:WAIT:^ui: shown screen=files:depth1 page=8/8 overlay=none refresh=fast .* drawn=screen 
@@ -65,7 +75,7 @@
 # A button ends it, and then does what it does.
 200:DOWN:462,560
 280:MOVE:462,146,60
-0:WAIT:^ui: scroll step page=1 pages=8$
+0:WAIT:^ui: scroll step page=1 pages=8 
 100:KEY:LEFT
 0:WAIT:^ui: scroll end why=key from=7 to=7 pages=8 
 0:WAIT:^ui: page to=6/8$
@@ -74,7 +84,7 @@
 # The device sleeping with a finger down, which lifts asleep.
 700:DOWN:462,491
 780:MOVE:462,146,60
-0:WAIT:^ui: scroll step page=1 pages=8$
+0:WAIT:^ui: scroll step page=1 pages=8 
 100:POWER
 0:WAIT:^ui: scroll end why=sleep from=6 to=6 pages=8 
 0:WAIT:^ui: sleep cause=button 

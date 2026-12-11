@@ -52,6 +52,12 @@ A fast refresh takes the panel about half a second, whatever its size. So:
   way are never drawn.
 - The bar is not drawn until a drag has lasted 120 ms. A quicker one goes
   straight to its page.
+- A page the finger is only passing is not drawn. Its refresh would show the
+  page after the finger had left it, and hold up the one where it stops. So a
+  step waits while the finger would be more than half a page away, or 50 px
+  in a long list, by the time a refresh was done at the speed it has. Once it
+  has been slower than that for 80 ms, the step is drawn. A drag that slow
+  all along never waits, none waits more than 600 ms, and a lift never does.
 - A step draws the bar's rectangle and nothing under it, since it covers
   that.
 - A lift during a step's refresh draws the page then, and the panel starts
@@ -68,6 +74,10 @@ All at the top of `src/ui/scroll_drag.h`.
 | `kScrollStripW` | the strip's width | 44 px |
 | `kScrollDragPx` | movement that makes it a drag | 12 px |
 | `kScrollShowMs` | how long a drag lasts before the bar shows | 120 ms |
+| `kScrollAheadMs`, `kScrollSpeedMs` | how far ahead it looks for where the finger will be, and how far back for its speed | 400, 80 ms |
+| `kScrollNearPx` | as far away as that, and a step waits, where half a page is less | 50 px |
+| `kScrollSettleMs` | how long a finger has been slow before a step that waited is drawn | 80 ms |
+| `kScrollHoldMs` | the longest a step waits | 600 ms |
 | `kScrollStickPx`, `kScrollStickPagePx` | how far past a page's part the next is taken; how tall a page must be for that | 4, 16 px |
 | `kScrollSlideOffPx` | how far left of the bar lifting changes nothing | 44 px |
 | `kScrollDropMs` | silence that ends it | 30 s |
@@ -85,8 +95,8 @@ Pages count from 1. Nothing in it says what is in the list.
 | Line | When |
 |---|---|
 | `ui: scroll start page=1 pages=8 waited_ms=105` | a touch became a drag, so long after it came down |
-| `ui: scroll step page=5 pages=8` | the bar drawn; the `ui: shown` line after it has `drawn=bar` |
-| `ui: scroll end why=lift from=1 to=5 pages=8 moved=276 passed=4 drawn=2 ms=2035` | it ended: how far down the finger went, how many pages it passed, how many of them were drawn, and how long after it started. `why` is `lift`, or what ended it: `touch`, `key`, `redraw`, `changed`, `sleep`, `lost`, `no_lift` |
+| `ui: scroll step page=5 pages=8 held_ms=160` | the bar drawn, after it waited so long for the finger to slow with the panel free; the `ui: shown` line after it has `drawn=bar` |
+| `ui: scroll end why=lift from=1 to=5 pages=8 moved=276 passed=4 drawn=1 held=1 held_ms=500 ms=2035` | it ended: how far down the finger went, how many pages it passed, how many of them were drawn, how many steps waited and how long in all, drawn in the end or not, and how long after it started. `why` is `lift`, or what ended it: `touch`, `key`, `redraw`, `changed`, `sleep`, `lost`, `no_lift` |
 | `ui: scroll shown n=12 lift_ms=600` | the page is on the panel, so long after the lift |
 | `ui: scroll tap waited_ms=80` | a touch there was a tap, so long after it came down |
 

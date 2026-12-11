@@ -750,7 +750,7 @@ class App {
   bool beginScroll(int x, int y);
   Refresh liftScroll(int x, int y, uint32_t heldMs);
   Refresh dropScroll(const char* why);
-  void logScrollEnd(const char* why, int to) const;
+  void logScrollEnd(const char* why, int to);
   // Notes what an input asked to redraw, for draw(): anything but a line
   // means the whole screen.
   Refresh noteRefresh(Refresh r);
