@@ -59,9 +59,11 @@ Refresh App::dropScroll(const char* why) {
   return Refresh::Fast;
 }
 
-void App::logScrollEnd(const char* why, int to) const {
-  log("ui: scroll end why=%s from=%d to=%d pages=%d moved=%d passed=%d drawn=%d ms=%lu", why, scroll_.from() + 1,
-      to + 1, scroll_.pages(), scroll_.movedY(), scroll_.passed(), scroll_.steps(),
+void App::logScrollEnd(const char* why, int to) {
+  scroll_.endHold(nowMs_);
+  log("ui: scroll end why=%s from=%d to=%d pages=%d moved=%d passed=%d drawn=%d held=%d held_ms=%lu ms=%lu", why,
+      scroll_.from() + 1, to + 1, scroll_.pages(), scroll_.movedY(), scroll_.passed(), scroll_.steps(), scroll_.holds(),
+      static_cast<unsigned long>(scroll_.heldMs()),
       static_cast<unsigned long>(nowMs_ - scroll_.dragMs()));
 }
 
@@ -75,13 +77,14 @@ void App::move(int x, int y, uint32_t nowMs) {
 }
 
 Refresh App::scrollStep(uint32_t nowMs) {
-  if (!scroll_.due(nowMs) && !scroll_.lost(nowMs)) return Refresh::None;
+  if (!scroll_.ready(nowMs) && !scroll_.lost(nowMs)) return Refresh::None;
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
   if (!scrollGoesOn()) return dropScroll("changed");
   if (scroll_.lost(nowMs)) return dropScroll("lost");
-  log("ui: scroll step page=%d pages=%d", scroll_.target() + 1, scroll_.pages());
-  scroll_.draw();
+  const uint32_t held = scroll_.draw(nowMs);
+  log("ui: scroll step page=%d pages=%d held_ms=%lu", scroll_.target() + 1, scroll_.pages(),
+      static_cast<unsigned long>(held));
   return Refresh::Fast;
 }
 

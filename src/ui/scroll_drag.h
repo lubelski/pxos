@@ -21,6 +21,14 @@ constexpr int kScrollSlideOffPx = 44;    // this far left of the bar, lifting tu
 constexpr int kScrollStickPx = 4;        // past a page's end before the next is taken ...
 constexpr int kScrollStickPagePx = 16;   // ... where each page is at least this tall
 constexpr uint32_t kScrollShowMs = 120;  // a drag this long shows the bar
+// A step waits while the finger is only passing. Where it is headed is where
+// it is, and as far again as it would go at its speed in the time a refresh
+// takes; a step that it would be gone from by then is not drawn yet.
+constexpr int kScrollSpeedMs = 80;       // its speed is over this long
+constexpr int kScrollAheadMs = 400;      // where it is headed is this far on
+constexpr int kScrollNearPx = 50;        // no further than half a page or this: it has settled
+constexpr uint32_t kScrollSettleMs = 80;  // a step that waited is drawn once it has for this long
+constexpr uint32_t kScrollHoldMs = 600;  // and a step waits no longer than this
 constexpr uint32_t kScrollDropMs = 30000;  // a touch this long with no word of it is over
 // The wide bar, white at the area's right edge.
 constexpr int kWideBarW = 76;
@@ -97,6 +105,8 @@ class ScrollDrag {
     startY_ = y_ = y;
     startX_ = x;
     downMs_ = heardMs_ = nowMs;
+    places_[0] = {nowMs, y};
+    placeCount_ = 1;
     areaW_ = areaW;
     top_ = top;
     bottom_ = bottom;
@@ -109,6 +119,7 @@ class ScrollDrag {
   bool move(int x, int y, uint32_t nowMs) {
     if (!on()) return false;
     if (x != x_ || y != y_) heardMs_ = nowMs;
+    if (y != y_) places_[placeCount_++ % kPlaces] = {nowMs, y};
     x_ = x;
     y_ = y;
     bool began = false;
@@ -119,8 +130,7 @@ class ScrollDrag {
       dragMs_ = nowMs;
       began = true;
     }
-    const bool off = x < areaW_ - kWideBarW - kScrollSlideOffPx;
-    const int target = off ? from_ : scrollPageAt(y, top_, bottom_, pages_, target_);
+    const int target = slidOff() ? from_ : scrollPageAt(y, top_, bottom_, pages_, target_);
     if (target != target_) ++passed_;
     target_ = target;
     return began;
@@ -130,10 +140,46 @@ class ScrollDrag {
   bool due(uint32_t nowMs) const {
     return dragging() && target_ != drawn_ && (drawn_ >= 0 || nowMs - dragMs_ >= kScrollShowMs);
   }
-  // It is being drawn now; from then on the bar is shown.
-  void draw() {
+  // The finger has slowed or stopped where it is, as far as a refresh goes.
+  // One that keeps still says nothing, so its last place is its place now.
+  bool settled(uint32_t nowMs) const {
+    if (slidOff()) return true;
+    const int ahead = std::abs(movedLately(nowMs)) * kScrollAheadMs / kScrollSpeedMs;
+    return ahead <= std::max((bottom_ - top_) / pages_ / 2, kScrollNearPx);
+  }
+  // Asked when the panel is free: a step is to be drawn now. One that is
+  // due and not drawn is being held, from the first time this says so.
+  bool ready(uint32_t nowMs) {
+    if (!due(nowMs)) {
+      endHold(nowMs);
+      return false;
+    }
+    const bool calm = settled(nowMs);
+    if (!holding_) {
+      if (calm) return true;
+      holding_ = true;
+      ++holds_;
+      holdFromMs_ = nowMs;
+    }
+    // A finger that turns back is slow for a moment, and one that has slowed
+    // is often about to lift.
+    if (!calm || !calm_) calmFromMs_ = nowMs;
+    calm_ = calm;
+    return (calm && nowMs - calmFromMs_ >= kScrollSettleMs) || nowMs - holdFromMs_ >= kScrollHoldMs;
+  }
+  // It is being drawn now; from then on the bar is shown. How long it was held.
+  uint32_t draw(uint32_t nowMs) {
+    const uint32_t held = endHold(nowMs);
     drawn_ = target_;
     ++steps_;
+    return held;
+  }
+  // No step is held any longer.
+  uint32_t endHold(uint32_t nowMs) {
+    const uint32_t held = holding_ ? nowMs - holdFromMs_ : 0;
+    heldMs_ += held;
+    holding_ = calm_ = false;
+    return held;
   }
   bool shown() const { return dragging() && drawn_ >= 0; }
   // No word of it for so long that its lift was missed.
@@ -147,6 +193,8 @@ class ScrollDrag {
   int pages() const { return pages_; }
   int passed() const { return passed_; }  // how often the target changed
   int steps() const { return steps_; }    // how often the bar was drawn
+  int holds() const { return holds_; }    // how often a step was held
+  uint32_t heldMs() const { return heldMs_; }  // and for how long in all
   int top() const { return top_; }
   int bottom() const { return bottom_; }
   int areaW() const { return areaW_; }
@@ -155,6 +203,23 @@ class ScrollDrag {
   WideBar bar() const { return wideBar(areaW_, top_, bottom_, target_, pages_); }
 
  private:
+  struct Place {
+    uint32_t ms = 0;
+    int y = 0;
+  };
+  static constexpr int kPlaces = 32;  // more than the touch controller gives in kScrollSpeedMs
+
+  bool slidOff() const { return x_ < areaW_ - kWideBarW - kScrollSlideOffPx; }
+  // How far down it has moved in the last kScrollSpeedMs.
+  int movedLately(uint32_t nowMs) const {
+    int from = y_;
+    for (int i = placeCount_ - 1; i >= 0 && i >= placeCount_ - kPlaces; --i) {
+      from = places_[i % kPlaces].y;
+      if (nowMs - places_[i % kPlaces].ms >= static_cast<uint32_t>(kScrollSpeedMs)) break;
+    }
+    return y_ - from;
+  }
+
   State state_ = State::Off;
   int startX_ = 0, startY_ = 0, x_ = 0, y_ = 0;
   int areaW_ = 0, top_ = 0, bottom_ = 0;
@@ -162,6 +227,12 @@ class ScrollDrag {
   int drawn_ = -1;  // the page the bar was last drawn at, or none yet
   int passed_ = 0, steps_ = 0;
   uint32_t downMs_ = 0, dragMs_ = 0, heardMs_ = 0;
+  Place places_[kPlaces];  // where it has been, the oldest written over
+  int placeCount_ = 0;
+  bool holding_ = false;  // a step is due, and the panel free, and it is not drawn yet
+  int holds_ = 0;
+  bool calm_ = false;     // and the finger has settled since
+  uint32_t holdFromMs_ = 0, calmFromMs_ = 0, heldMs_ = 0;
 };
 
 }  // namespace ui

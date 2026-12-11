@@ -245,12 +245,12 @@ else
   echo "pass  files: no name off the screen"
 fi
 # Scrolling by dragging near the right edge (docs/scrolling.md), in a folder
-# of eight pages: five lifts, and two drags that something else ended.
+# of eight pages: six lifts, and two drags that something else ended.
 rm -rf "$OUT/scroll"
 mkdir -p "$OUT/scroll/sd/Flummery"
 for i in $(seq 101 160); do printf 'Wobbegong.\n' > "$OUT/scroll/sd/Flummery/Balderdash $i.txt"; done
 runin scroll x4sim ui-scroll --card-dir "$OUT/scroll/sd"
-count scroll/ui-scroll.log '^ui: scroll end why=lift ' 5
+count scroll/ui-scroll.log '^ui: scroll end why=lift ' 6
 count scroll/ui-scroll.log '^ui: scroll end why=(key|sleep) ' 2
 count scroll/ui-scroll.log '^ui: scroll tap ' 1
 count scroll/ui-scroll.log '^ui: shown .* overlay=none refresh=full .* drawn=bar ' 0
