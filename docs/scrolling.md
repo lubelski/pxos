@@ -31,7 +31,7 @@ near, and the arrows and the buttons do the rest.
 
 ## The bar
 
-White, 88 px wide, with a 2 px line down its left, and the thin bar's arrows
+White, 76 px wide, with a 2 px line down its left, and the thin bar's arrows
 and track down its middle. The handle is as tall as one page is of the bar,
 at least 100 px. Where a page is less than that, a caret on the handle's
 right is at the middle of the page's own part, where a finger kept to the
@@ -71,7 +71,7 @@ All at the top of `src/ui/scroll_drag.h`.
 | `kScrollStickPx`, `kScrollStickPagePx` | how far past a page's part the next is taken; how tall a page must be for that | 4, 16 px |
 | `kScrollSlideOffPx` | how far left of the bar lifting changes nothing | 44 px |
 | `kScrollDropMs` | silence that ends it | 30 s |
-| `kWideBarMiddle` | where the track and the arrows are across it, from its left | its middle, 44 px |
+| `kWideBarMiddle` | where the track and the arrows are across it, from its left | its middle, 38 px |
 | `kWideBar...`, `kScrollHandle...`, `kScrollCaret...`, `kScrollGrip...` | the bar's other parts | |
 | `kScrollThumbMinH` | the thin bar's thumb, at least | 12 px |
 

@@ -121,19 +121,19 @@ bool checkScrollDrag(Rig& r, const std::string& what) {
         if (h.contains(ax, ay) && ex < kScrollHandleRadius && ey < kScrollHandleRadius) continue;  // its round corners
         bool black = w.line.contains(ax, ay);
         // The thin bar's track.
-        black = black || (ax == w.all.right() - 44 && ay >= w.all.y + 30 && ay < w.all.bottom() - 30);
-        // Its arrows too, 32 px right of here.
+        black = black || (ax == w.all.right() - 38 && ay >= w.all.y + 30 && ay < w.all.bottom() - 30);
+        // Its arrows too, 26 px right of here.
         const int end = std::min(ay - w.all.y, w.all.bottom() - 1 - ay);
-        if (end >= 8 && end < 24 && std::abs(ax - w.all.right() + 44) < 10) black = thin.px[i + 32] < 0x80;
+        if (end >= 8 && end < 24 && std::abs(ax - w.all.right() + 38) < 10) black = thin.px[i + 26] < 0x80;
         if (h.contains(ax, ay)) {
           const int gx = std::abs(2 * ax + 1 - 2 * h.x - h.w), gy = ay - h.y - h.h / 2;
-          black = ex < 4 || ey < 4 || (gx < 24 && std::abs(gy) <= 10 && (gy + 10) % 9 < 3);
+          black = ex < 3 || ey < 3 || (gx < 24 && std::abs(gy) <= 10 && (gy + 10) % 9 < 3);
         }
-        // The caret, 4 px of black along its sides, and its way in.
+        // The caret, 3 px of black along its sides, and its way in.
         const Rect& q = w.caret;
         const int row = std::min(ay - q.y + 1, q.bottom() - ay);  // how long it is there
-        if (q.contains(ax, ay)) black = ax - q.x < row && ax - q.x >= row - 6;
-        if (ax < q.x && ax >= q.x - 4 && row > 0) black = ax - q.x >= row - 6;
+        if (q.contains(ax, ay)) black = ax - q.x < row && ax - q.x >= row - 4;
+        if (ax < q.x && ax >= q.x - 3 && row > 0) black = ax - q.x >= row - 4;
         // The list is as it was.
         const uint8_t want = !w.all.contains(ax, ay) ? before[i] : black ? kBlack : kWhite;
         if ((now[i] < 0x80) != (want < 0x80)) ++wrong;  // as the panel shows it
@@ -255,9 +255,9 @@ void scroll_bar_places() {
       int lastY = -1;
       for (int p = 0; p < pages; ++p) {
         const WideBar w = wideBar(472, top, bottom, p, pages);
-        CHECK(w.line.x == 382 && w.line.w == 2 && w.all.right() == 472);
+        CHECK(w.line.x == 394 && w.line.w == 2 && w.all.right() == 472);
         const bool caret = h - 6 < 100 * pages;
-        CHECK(w.handle.x == 389 && w.handle.w == (caret ? 68 : 78) && w.handle.h >= 100);
+        CHECK(w.handle.x == 401 && w.handle.w == (caret ? 56 : 66) && w.handle.h >= 100);
         CHECK(w.handle.y >= top + 3 && w.handle.bottom() <= bottom - 3);
         if (p == 0) CHECK(w.handle.y == top + 3);
         if (p == pages - 1) CHECK(std::abs(w.handle.bottom() - (bottom - 3)) <= 1);
