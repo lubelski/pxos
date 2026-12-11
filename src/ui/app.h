@@ -1606,7 +1606,7 @@ class App {
   SideKeys readerSideKeys() const;
   bool readerKeysShown() const;
   Rect readerPageRect() const;
-  Rect readerKeyRect(bool left, bool next) const;
+  Rect readerKeyRect(bool left) const;
   int readerKeyAt(int x, int y) const;
   void drawReaderKeys(Surface& s) const;
   // The strip above the device bar, with the bars: Library, Contents and

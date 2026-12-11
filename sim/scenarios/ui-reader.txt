@@ -23,7 +23,7 @@
 0:WAIT:^ui: reader layout spine=1 pages=6 lines=[0-9]+ w=432 h=768 line=33
 0:WAIT:^ui: shown screen=reader:page page=1/6 overlay=none bars=hidden
 0:SHOT:reader-page-1.png
-200:TAP:432,760
+200:TAP:240,760
 0:WAIT:^ui: reader bars=shown why=tap
 0:WAIT:^ui: shown screen=reader:page page=1/6 overlay=none bars=shown
 0:SHOT:reader-bars.png
@@ -39,7 +39,7 @@
 0:WAIT:^ui: reader page to=4/6 spine=1/3 from=side_key
 200:TAP:30,320
 0:WAIT:^ui: reader page to=3/6 spine=1/3 from=side_key
-200:TAP:30,500
+200:TAP:450,320
 0:WAIT:^ui: reader page to=4/6 spine=1/3 from=side_key
 0:WAIT:^ui: shown screen=reader:page page=4/6
 200:KEY:RIGHT

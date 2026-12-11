@@ -244,23 +244,16 @@ the page that holds that offset.
 
 ### The side keys
 
-Two at each side of the page, as an old e-reader's buttons were: one that
-goes back over one of the same size that goes on, with a chevron in each.
-They are 12 px wide, at the screen's very edge and in the margin, so no text
-moves for them.
+One at each side of the page, as the screen is held: the left goes back, the
+right goes on. A touch is on one from the screen's edge to 60 px in, from the
+top of the page to its foot; while the bars show, the title row, the strip
+and the device bar take theirs first. **A tap anywhere else on the page shows
+the bars or hides them** ([Full screen](#full-screen)), and turns nothing.
 
-- **Upright** each is 35% of the screen's height inside its border, 276 px
-  with a border of 8 and 4. They are in the room between the title row and
-  the strip, with as much above and below them as between, and in the same
-  place whether the bars show or not. A font whose bars leave less room has
-  shorter keys, 8 px apart and from the bars.
-- **Turned** each is half of the page's height, but for a gap of 24 px. The
-  bars cover what is under them: the ends of the keys, and the two on the
-  device bar's side.
-
-A touch is on one from the screen's edge to 60 px in, and 8 px past its
-ends; between the two it is on the nearer. **A tap anywhere else on the page shows the bars or
-hides them** ([Full screen](#full-screen)), and turns nothing.
+They are drawn 12 px wide, at the screen's very edge and in the margin, so no
+text moves for them, with a chevron in the middle. Each runs from 10 px under
+the title row to 10 px above the strip, in the same place whether the bars
+show or not. Turned, the device bar covers the one on its side.
 
 Preferences… > Side keys is how they look: **Edge** (the default), a
 stippled line down the inner side; **Outline**, a solid line round all but
