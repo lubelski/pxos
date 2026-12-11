@@ -92,6 +92,17 @@ void test_black_border() {
   CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeUp, kEachOwn), {8, 4, 712, 476}));
   CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeDown, kEachOwn), {80, 0, 712, 476}));
 
+  // The rule under the title row goes to the area's edge in each app, held
+  // each way: what an app clips its list to, it puts back.
+  for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown})
+    for (const char* name : {"memos", "tasks", "datebook", "prefs"}) {
+      Rig r(withBorder(heldAs(o)));
+      bool found = false;
+      r.app.devOpenApp(name, r.t, found);
+      const Rect a = r.app.screenAreaRect();
+      CHECK(found && toneAt(r.app, r.t, a.right() - 1, a.y + chrome::titleRow(lay(), nullptr).h - 2) == kBlack);
+    }
+
   // The Display panel: a row for each edge, Top, Bottom, Left, Right, each
   // Off by default. A new width closes the popup and lays the screen out
   // again with one full refresh, and is stored.

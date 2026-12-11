@@ -272,8 +272,8 @@ void App::drawTasks(Surface& s) const {
   const int bottom = taskListBottom();
   // A task taller than the page is cut at its foot.
   const Rect clip = s.clip();
-  const Rect foot = {clip.x, clip.y, clip.w, std::max(0, std::min(clip.bottom(), bottom + s.shiftY()) - clip.y)};
-  s.setClip(foot);
+  const int listH = std::max(0, std::min(clip.bottom(), bottom) - clip.y);
+  s.setClip({clip.x + s.shiftX(), clip.y + s.shiftY(), clip.w, listH});
   for (const auto& [row, top] : placed) {
     if (row < 0 || l.rows[static_cast<size_t>(row)].heading) {
       const TaskHeading h = row < 0 ? static_cast<TaskHeading>(-1 - row) : l.rows[static_cast<size_t>(row)].group;
@@ -320,7 +320,7 @@ void App::drawTasks(Surface& s) const {
       s.text(*tt.date, g.category.x, g.lineTop + (lh - tt.date->lineHeight) / 2, name.c_str(), s.gray() ? kDark : kBlack);
     }
   }
-  s.setClip(clip);
+  s.setClip({clip.x + s.shiftX(), clip.y + s.shiftY(), clip.w, clip.h});
   chrome::commandButton(s, newButton(), "New", false, layout());
   // Details… once there is a task to show.
   if (tasks_.count() > 0 || pendingTask()) chrome::commandButton(s, tasksDetailsButton(), "Details…", false, layout());
