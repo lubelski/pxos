@@ -29,6 +29,7 @@ cases.
 | The card | `src/book/card_books.cpp` | The `.epub` files in `/pxos/books/`, read a piece at a time (`CardDriver::readAt`) under the card's lock. |
 | The pages | `src/ui/reader_layout.cpp` | A chapter's blocks set into pages for the area and the font. |
 | How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
+| Beside the page | `src/ui/app_reader_bars.cpp` | The side keys. |
 | The app | `src/ui/app_reader.cpp`, `reader.h` | The library, the page, Contents, the taps, and where each book was left (`kReaderState`). |
 | Its icon | `src/ui/icons.cpp` | An open book from above, two lines of text on each page, in the icons' 4 px strokes. |
 | A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's. |
@@ -213,13 +214,29 @@ the page that holds that offset.
 - Up and Down on the device bar (as Memos and the lists page), when it
   shows, and the side buttons when they are set to Page up and Page down
   (the default).
-- A tap on the page: its left third goes back a page, the rest goes on.
-  The split favours going on, the common case, and leaves a clear target
-  for going back. Full screen, the thirds are of the whole screen, and the
-  bands near the top and bottom are not page turns (below).
+- The side keys (below).
+- With them Off, a tap on the page: its left third goes back a page, the
+  rest goes on. The split favours going on, the common case, and leaves a
+  clear target for going back. Full screen, the thirds are of the whole
+  screen, and the bands near the top and bottom are not page turns (below).
 - On past a chapter's last page is the next chapter's first; back from a
   chapter's first is the last page of the one before. At the book's first
   and last page a turn does nothing.
+
+### The side keys
+
+Two at each side of the page, as an old e-reader's buttons were: a short
+one that goes back over a long one that goes on, with a chevron in each.
+They are 12 px wide, in the margin, so no text moves for them. A touch is on
+one from the screen's edge to 60 px in, and 8 px past its ends; between the
+two it is on the nearer. **A tap anywhere else on the page shows the bars or
+hides them** ([Full screen](#full-screen)), and turns nothing.
+
+Preferences… > Side keys is how they look: **Edge** (the default), a
+stippled line down the inner side; **Outline**, a solid line round all but
+the outer side; or **Off**, with no keys and the taps that were before them.
+They are as far down the page as its height: on a page turned sideways they
+are shorter (`app_reader_bars.cpp`). Contents and the library have none.
 
 ## Full screen
 
@@ -236,7 +253,8 @@ device bar and a top bar back overlaying (not shifting down) the text."
   coordinator's call, 2026-12-05). The thirds that turn pages are still
   the whole screen's. The library and Contents keep their title row and
   the bar.
-- **A tap near the top or the bottom shows both bars** over the text:
+- **A tap shows both bars** over the text, anywhere but on a side key. With
+  the side keys Off, a tap near the top or the bottom does:
   near the top is the title row's height (56 px at Classic's line, 48 at
   Compact's), near the bottom the device bar's thickness, 80 px, as the
   screen is held. So upright a tap on the bar's place shows the bars; turned,
@@ -312,20 +330,21 @@ the others point is not read.
   System (the default), which is the default font (Preferences > Text), or
   any font of the collection. Its dialog has a box for each, System's with
   its name and the others with "Abc" in themselves.
-- **Preferences…** is the rest. Each is as the page was before it, by
-  default:
+- **Preferences…** is the rest:
 
   | Preference | Choices |
   |---|---|
   | Line spacing | Normal, or Open: a quarter more between lines |
   | Margins | Normal, 16 px at each side, or Wide, 32 |
   | Paragraphs | Spaced, or Indented: no gap between them, and each one's first line in by a line's height, but for the first in a chapter or after a heading |
+  | Side keys | Edge, Outline or Off ([The side keys](#the-side-keys)) |
   | Full screen | On, or Off ([Full screen](#full-screen)) |
 
 Both dialogs are as wide as the area, at its foot, as Palm's were
 (`AppPrefsSpec::atFoot`; only the Reader's are, so far). Their lines in a
 snapshot's settings.txt are `reader-font:`, `reader-full-screen:`,
-`reader-line-spacing:`, `reader-margins:` and `reader-paragraphs:`. The
+`reader-line-spacing:`, `reader-margins:`, `reader-paragraphs:` and
+`reader-side-keys:`. The
 record keeps them in the order they were added, so one saved before any of
 them loads with it at its default; the dialog has an order of its own
 (`AppPrefsSpec::rows`).

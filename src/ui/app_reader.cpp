@@ -25,25 +25,29 @@ enum ReaderPref : int {
   kReaderPrefLines = 2,
   kReaderPrefMargins = 3,
   kReaderPrefParagraphs = 4,
+  kReaderPrefSideKeys = 5,
 };
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kLineSpacings[] = {"Normal", "Open"};
 constexpr const char* kMargins[] = {"Normal", "Wide"};
 constexpr const char* kParagraphs[] = {"Spaced", "Indented"};
+constexpr const char* kSideKeys[] = {"Edge", "Outline", "Off"};  // App::SideKeys
 constexpr AppPref kReaderPrefList[] = {
     {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontSystem},
     // Full screen while reading, on by default (owner's direction,
     // 2026-12-05). Added at the end, so a record saved before it loads
     // with it On, and needs no new version.
     {"full-screen", "Full screen:", kOffOn, 2, 1},
-    // At the end too (2026-12-11), each at what the page was before it.
+    // At the end too (2026-12-11), each but the last at what the page was
+    // before it.
     {"line-spacing", "Line spacing:", kLineSpacings, 2, 0},
     {"margins", "Margins:", kMargins, 2, 0},
     {"paragraphs", "Paragraphs:", kParagraphs, 2, 0},
+    {"side-keys", "Side keys:", kSideKeys, 3, 0},
 };
 // Preferences… shows these; Font… is a dialog of its own.
 constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines, kReaderPrefMargins, kReaderPrefParagraphs,
-                                       kReaderPrefFullScreen};
+                                       kReaderPrefSideKeys, kReaderPrefFullScreen};
 constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
 
 // The state: the view, then kReaderPlaces books, the most recent first,
@@ -156,6 +160,8 @@ uint32_t App::readerPref(int pref) const {
 }
 
 FontFamily App::readerFont() const { return fonts::appFont(readerPref(kReaderPrefFont), settings_.fontFamily); }
+
+App::SideKeys App::readerSideKeys() const { return static_cast<SideKeys>(readerPref(kReaderPrefSideKeys)); }
 
 int App::readerMargin() const { return readerPref(kReaderPrefMargins) ? kWideMargin : kMargin; }
 
@@ -611,6 +617,12 @@ Refresh App::tapReader(int x, int y) {
   ReaderData& r = reader();
   switch (readerView_) {
     case ReaderView::Page: {
+      if (const int turn = readerKeyAt(x, y)) return readerTurn(turn, "side_key");
+      if (readerSideKeys() != SideKeys::Off) {
+        // Anywhere else shows the bars, or hides them, and turns nothing.
+        if (!fullScreen() || (fullScreenBars_ && y < layout().titleH())) return Refresh::None;
+        return readerShowBars(!fullScreenBars_, "tap");
+      }
       if (fullScreen()) {
         // Full screen (docs/reader.md#full-screen): with the bars shown, a
         // tap on the page hides them and turns nothing (the title row's
@@ -827,6 +839,7 @@ void App::drawReader(Surface& s) const {
       }
     }
   }
+  drawReaderKeys(s);
   // The page's number in its chapter is in the title row (drawScreen()).
 }
 
