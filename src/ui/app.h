@@ -896,6 +896,9 @@ class App {
   // The app area on the screen before the strip takes its part: the whole
   // area, or inside the black border (chrome::borderedAreaRect()).
   Rect wholeAreaRect() const;
+  // The black border: Preferences > Display's, but that a book's page has
+  // none at the left and right, as the device is held (docs/reader.md).
+  Border border() const;
   // Full screen: the screen drawn over the whole screen inside the black
   // border, with no title row and no device bar (the Reader's page while
   // reading, docs/reader.md). The keyboard open puts the bars back. While
@@ -1601,6 +1604,7 @@ class App {
   // a touch at (x, y) does: -1 back, +1 on, 0 nothing.
   enum class SideKeys : uint8_t { Edge, Outline, Off };
   SideKeys readerSideKeys() const;
+  bool readerKeysShown() const;
   Rect readerPageRect() const;
   Rect readerKeyRect(bool left, bool next) const;
   int readerKeyAt(int x, int y) const;

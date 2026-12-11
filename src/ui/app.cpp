@@ -1465,11 +1465,20 @@ int App::currentPage() const {
 }
 
 Rect App::wholeAreaRect() const {
-  return chrome::borderedAreaRect(orientation(), settings_.border, barShape().thickness());
+  return chrome::borderedAreaRect(orientation(), border(), barShape().thickness());
+}
+
+Border App::border() const {
+  Border b = settings_.border;
+  if (screen_ != Screen::Reader || readerView_ != ReaderView::Page) return b;
+  // Turned, the screen's sides are the device's top and bottom.
+  const bool t = turned(orientation());
+  for (const Edge e : {t ? Edge::Top : Edge::Left, t ? Edge::Bottom : Edge::Right}) b.px[static_cast<int>(e)] = 0;
+  return b;
 }
 
 Rect App::fullScreenRect() const {
-  const Rect f = chrome::borderedScreenRect(orientation(), settings_.border);
+  const Rect f = chrome::borderedScreenRect(orientation(), border());
   const Rect a = areaRect();
   return {f.x - a.x, f.y - a.y, f.w, f.h};
 }
@@ -2996,8 +3005,8 @@ Refresh App::tapAny(int x, int y) {
   }
   // A tap on the black border is taken where the area meets it, so what
   // is drawn along the area's edge keeps the border's reach as well.
-  if (settings_.border.any()) {
-    const Rect a = fullScreen() ? chrome::borderedScreenRect(orientation(), settings_.border) : wholeAreaRect();
+  if (border().any()) {
+    const Rect a = fullScreen() ? chrome::borderedScreenRect(orientation(), border()) : wholeAreaRect();
     x = std::clamp(x, a.x, a.right() - 1);
     y = std::clamp(y, a.y, a.bottom() - 1);
   }
@@ -3701,13 +3710,13 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   s.setShiftX(0);
   s.setShiftY(0);
   // The black border over everything, inside what was drawn.
-  if (settings_.border.any()) chrome::blackBorder(s, chrome::heldBorder(settings_.border, orientation()));
+  if (border().any()) chrome::blackBorder(s, chrome::heldBorder(border(), orientation()));
   s.clearClip();
   // The timer's blink: the whole screen inverted (docs/timer.md).
   if (blinkInverted_) {
     s.invert(screen);
     // The black border stays black.
-    if (settings_.border.any()) chrome::blackBorder(s, chrome::heldBorder(settings_.border, orientation()));
+    if (border().any()) chrome::blackBorder(s, chrome::heldBorder(border(), orientation()));
     redrawAll_ = true;  // the next draw is of the whole screen, the right way round
   }
   return drawn;
@@ -3745,7 +3754,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   s.setShiftY(ar.y);
   // Full screen, the screen draws over the device bar's place as well.
   const bool full = fullScreen();
-  s.setClip(intersect(whole, full ? chrome::borderedScreenRect(orientation(), settings_.border) : ar));
+  s.setClip(intersect(whole, full ? chrome::borderedScreenRect(orientation(), border()) : ar));
   // With the keyboard open, a screen other than a memo (which lays itself
   // out around the keyboard) draws nothing below the keyboard's rule.
   const bool aboveKeyboard = kbBelow() && !inEditor();

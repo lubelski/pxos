@@ -5111,3 +5111,13 @@ its own.
 
 **Decision: how far into a book is written with its place.** Working it out
 for a cover would open the book.
+
+## 2026-12-11: The side keys, after using them (branch `opus/reader-side-keys`)
+
+The owner's first notes: no black border at the sides of a book's page, keys
+of one size from the screen's edge, more room beside the text, and keys
+drawn only while the bars show ([reader.md](reader.md#the-side-keys)).
+
+**Decision: `App::border()` is the border the screen has.** The area, the
+drawing and the taps all start from it, so the page and all that shows over
+it lay out to the edges with nothing of their own.

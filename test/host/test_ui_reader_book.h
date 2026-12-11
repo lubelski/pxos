@@ -162,17 +162,17 @@ void reader_page_preferences() {
     r.key(Key::LeftButton);
     CHECK(r.pixels() == as);
   }
-  // Wide margins are 32 px, at each side alone; turned, inside the upright
+  // Wide margins are 40 px, at each side alone; turned, inside the upright
   // page's width.
   logLines.clear();
   BookRig w(rc, testDefaults());
   setReaderPref(w, 3, 1);
   w.pixels();
-  CHECK(logged(" w=416 h=768 "));
+  CHECK(logged(" w=400 h=768 "));
   BookRig t(rc, heldAs(Orientation::RightEdgeUp));
   setReaderPref(t, 3, 1);
   t.pixels();
-  CHECK(logged(" w=416 h=448 "));
+  CHECK(logged(" w=400 h=448 "));
 }
 
 // The design's book: fourteen chapters of all lengths.
@@ -279,17 +279,22 @@ void reader_side_keys() {
     const auto on = [&] { return tapSeen(r, beside, h * 64 / 100) == Refresh::Fast; };
     CHECK(on() && readerPageNo(r) == 2 && !bars(r));
     // Every place on the screen: back, on, or the bars, and back to where
-    // it was. The keys are 60 px in from the screen's edge, and as far down
-    // it as the design's, 8 px past their ends.
-    const int top = turned(o) ? 4 : 8, P = turned(o) ? h - 2 * top : 788;
-    const int backTop = top + 270 * P / 788, backEnd = backTop + 100 * P / 788;
-    const int nextTop = top + 402 * P / 788, nextEnd = nextTop + 218 * P / 788;
-    const int middle = (backEnd + nextTop) / 2;
-    struct {
+    // it was. The keys are 60 px in from the screen's edge. Upright, in the
+    // room between the title row and the strip, two of 35% of the 788 px
+    // page where they fit, with as much above and below them as between, 8
+    // px at the least, and 8 px past their ends; turned, all down the page.
+    const int top = 8 + lay().titleH(), bottom = 704 - 22 - lay().buttonH();
+    const int tall = std::min(276, (bottom - top - 24) / 2), clear = (bottom - top - 2 * tall) / 3;
+    CHECK(clear >= 8 && (lay().line == kClassicLine || tall == 276));
+    const int first = top + clear, last = bottom - clear, middle = (first + last) / 2;
+    struct Place {
       int y, does;
-    } const kPlaces[] = {{top + 2, 0},      {backTop - 9, 0}, {backTop - 8, -1}, {backTop + 20, -1}, {middle - 1, -1},
-                         {middle + 1, +1}, {nextEnd - 1, +1}, {nextEnd + 7, +1}, {nextEnd + 9, 0},  {h - 6, 0}};
-    for (const auto& k : kPlaces)
+    };
+    const std::vector<Place> places =
+        turned(o) ? std::vector<Place>{{1, -1}, {20, -1}, {238, -1}, {242, +1}, {460, +1}, {478, +1}}
+                  : std::vector<Place>{{10, 0},           {first - 9, 0},     {first - 8, -1}, {first + 20, -1}, {middle - 1, -1},
+                                       {middle + 1, +1}, {last - 1, +1}, {last + 7, +1},  {last + 9, 0},    {h - 6, 0}};
+    for (const auto& k : places)
       for (const int x : {0, 30, 59, 61, w / 2, w - 62, w - 60, w - 1}) {
         const bool side = x < 60 || x >= w - 60;
         const int does = side ? k.does : 0;
@@ -309,10 +314,22 @@ void reader_side_keys() {
     // A key pressed while the bars show turns the page, and hides them.
     tapSeen(r, w / 2, h / 2);
     CHECK(bars(r) && on() && !bars(r) && readerPageNo(r) == 3);
-    // Contents has none, nor has the library.
+    // Drawn while the bars show, or always.
+    const std::vector<uint8_t> hidden = r.pixels();
+    tapSeen(r, w / 2, h / 2);
     const std::vector<uint8_t> shown = r.pixels();
+    const char* const kBars[3] = {"reader-keys-bars", "reader-keys-bars-turned", "reader-keys-bars-left"};
+    renderBoth(r.app, r.t, kBars[static_cast<int>(o)]);
     setReaderPref(r, 5, 2);
     CHECK(r.pixels() != shown);
+    setReaderPref(r, 5, 0);
+    CHECK(r.pixels() == shown);
+    setReaderPref(r, 6, 1);
+    CHECK(r.pixels() == shown);
+    tapSeen(r, w / 2, h / 2);
+    CHECK(!bars(r) && r.pixels() != hidden);
+    setReaderPref(r, 5, 2);
+    CHECK(r.pixels() == hidden);
     // Off: the page as it was, and its left third and the rest turn it.
     CHECK(tapSeen(r, w / 2, h / 2) == Refresh::Fast && readerPageNo(r) == 4 && !bars(r));
     CHECK(tapSeen(r, 100, h / 2) == Refresh::Fast && readerPageNo(r) == 3 && !bars(r));
@@ -327,7 +344,7 @@ void reader_side_keys() {
       int outside = 0, inside = 0;
       for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x)
-          if (with[static_cast<size_t>(y * w + x)] != plain[static_cast<size_t>(y * w + x)]) ++(x < 16 + 4 || x >= w - 16 - 4 ? inside : outside);
+          if (with[static_cast<size_t>(y * w + x)] != plain[static_cast<size_t>(y * w + x)]) ++(x < 12 || x >= w - 12 ? inside : outside);
       CHECK(outside == 0 && inside > 200);
       setReaderPref(r, 5, static_cast<uint32_t>(look));
       const char* const kNames[3][2] = {{"reader-keys-edge", "reader-keys-outline"},
@@ -336,7 +353,7 @@ void reader_side_keys() {
       renderBoth(r.app, r.t, kNames[static_cast<int>(o)][look]);
     }
   }
-  // Full screen Off: beside the page, between the title row and the bar.
+  // Full screen Off: where they are full screen.
   BookRig off(rc, readersSettings());
   setReaderPref(off, 1, 0);
   renderBoth(off.app, off.t, "reader-keys-full-screen-off");
