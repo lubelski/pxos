@@ -10,11 +10,11 @@ namespace ui {
 
 namespace {
 
-// The side keys: on each side a short one that goes back over a long one
-// that goes on, in a page kKeyPageH tall, as the design has them. In a page
-// of another height, as far down it.
-constexpr int kKeyW = 12, kKeyPageH = 788;
-constexpr int kBackY = 270, kBackH = 100, kNextY = 402, kNextH = 218;
+// The side keys: on each side one that goes back over one that goes on, of
+// a size. Upright, kKeyTall hundredths of the screen inside its border, or
+// less to leave kKeyClear above, between and below them in the room between
+// the title row and the strip. Turned, half of the page, but for the gap.
+constexpr int kKeyW = 12, kKeyTall = 35, kKeyClear = 8, kTurnedGap = 24;
 // A touch is on one this far in from the screen's edge, and past its ends.
 constexpr int kKeyReach = 60, kKeyPast = 8;
 constexpr int kKeyRadius = 5;
@@ -48,28 +48,32 @@ Rect App::readerPageRect() const {
 
 Rect App::readerKeyRect(bool left, bool next) const {
   const Rect p = readerPageRect();
-  const int y = (next ? kNextY : kBackY) * p.h / kKeyPageH, h = (next ? kNextH : kBackH) * p.h / kKeyPageH;
-  return {left ? p.x : p.right() - kKeyW, p.y + y, kKeyW, h};
+  const int x = left ? p.x : p.right() - kKeyW;
+  if (turned(orientation())) {
+    const int h = (p.h - kTurnedGap) / 2;
+    return {x, next ? p.bottom() - h : p.y, kKeyW, h};
+  }
+  // Where the bars leave them, whether they show or not.
+  const int top = layout().titleH(), bottom = readerStrip().all.y, room = bottom - top;
+  const int h = std::min((fullScreenRect().h * kKeyTall + 50) / 100, (room - 3 * kKeyClear) / 2);
+  const int clear = (room - 2 * h) / 3;
+  return {x, next ? bottom - clear - h : top + clear, kKeyW, h};
 }
 
 int App::readerKeyAt(int x, int y) const {
   if (readerSideKeys() == SideKeys::Off) return 0;
-  // From the screen's edge, so over the black border, but not over the
-  // device bar.
+  // Not through the title row.
+  if (!barsHidden() && y < layout().titleH()) return 0;
   const Rect p = readerPageRect();
-  const chrome::Insets border = chrome::heldBorder(settings_.border, orientation());
-  const bool full = fullScreen();
-  const int l = full || orientation() != Orientation::RightEdgeDown ? border.left : 0;
-  const int r = full || orientation() != Orientation::RightEdgeUp ? border.right : 0;
-  if (x >= p.x - l + kKeyReach && x < p.right() + r - kKeyReach) return 0;
+  if (x >= p.x + kKeyReach && x < p.right() - kKeyReach) return 0;
   const Rect back = readerKeyRect(true, false), next = readerKeyRect(true, true);
   if (y < back.y - kKeyPast || y >= next.bottom() + kKeyPast) return 0;
   return y < (back.bottom() + next.y) / 2 ? -1 : +1;
 }
 
 void App::drawReaderKeys(Surface& s) const {
+  if (!readerKeysShown()) return;
   const SideKeys look = readerSideKeys();
-  if (look == SideKeys::Off) return;
   for (const bool left : {true, false})
     for (const bool next : {false, true}) {
       const Rect k = readerKeyRect(left, next);

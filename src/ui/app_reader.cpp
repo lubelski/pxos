@@ -26,28 +26,31 @@ enum ReaderPref : int {
   kReaderPrefMargins = 3,
   kReaderPrefParagraphs = 4,
   kReaderPrefSideKeys = 5,
+  kReaderPrefShowKeys = 6,
 };
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kLineSpacings[] = {"Normal", "Open"};
 constexpr const char* kMargins[] = {"Normal", "Wide"};
 constexpr const char* kParagraphs[] = {"Spaced", "Indented"};
 constexpr const char* kSideKeys[] = {"Edge", "Outline", "Off"};  // App::SideKeys
+constexpr const char* kShowKeys[] = {"With bars", "Always"};
 constexpr AppPref kReaderPrefList[] = {
     {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontSystem},
     // Full screen while reading, on by default (owner's direction,
     // 2026-12-05). Added at the end, so a record saved before it loads
     // with it On, and needs no new version.
     {"full-screen", "Full screen:", kOffOn, 2, 1},
-    // At the end too (2026-12-11), each but the last at what the page was
-    // before it.
+    // At the end too (2026-12-11), each but the side keys' two at what the
+    // page was before it.
     {"line-spacing", "Line spacing:", kLineSpacings, 2, 0},
     {"margins", "Margins:", kMargins, 2, 0},
     {"paragraphs", "Paragraphs:", kParagraphs, 2, 0},
     {"side-keys", "Side keys:", kSideKeys, 3, 0},
+    {"show-keys", "Show keys:", kShowKeys, 2, 0},
 };
 // Preferences… shows these; Font… is a dialog of its own.
 constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines, kReaderPrefMargins, kReaderPrefParagraphs,
-                                       kReaderPrefSideKeys, kReaderPrefFullScreen};
+                                       kReaderPrefSideKeys, kReaderPrefShowKeys, kReaderPrefFullScreen};
 constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
 
 // The state: the view, then kReaderPlaces books, the most recent first,
@@ -68,10 +71,12 @@ constexpr int kReaderStateWords = sizeof(kReaderStateList) / sizeof(kReaderState
 static_assert(kReaderStateWords == kReaderStateOrder + 1, "a key and a place for each book");
 static_assert(kReaderStateWords <= kMaxAppPrefs, "the state fits one record");
 
-// The page's side margins, and the gaps above and below the text under
-// the title row, at Classic's line (LineLayout::px()). Full screen the
-// margin is on all four sides, inside the black border.
-constexpr int kMargin = 16, kWideMargin = 32;
+// The page's side margins, from the screen's edges; the margin over and
+// under the text full screen, inside the black border, which is Contents'
+// rows' too; and the gaps above and below the text under the title row, at
+// Classic's line (LineLayout::px()).
+constexpr int kTextMargin = 24, kWideMargin = 40;
+constexpr int kMargin = 16;
 constexpr int kTextGap = 12;
 // Between the book's title and the page's place in the title row.
 constexpr int kTitleCountGap = 24;
@@ -164,7 +169,13 @@ FontFamily App::readerFont() const { return fonts::appFont(readerPref(kReaderPre
 
 App::SideKeys App::readerSideKeys() const { return static_cast<SideKeys>(readerPref(kReaderPrefSideKeys)); }
 
-int App::readerMargin() const { return readerPref(kReaderPrefMargins) ? kWideMargin : kMargin; }
+int App::readerMargin() const { return readerPref(kReaderPrefMargins) ? kWideMargin : kTextMargin; }
+
+bool App::readerKeysShown() const {
+  if (readerSideKeys() == SideKeys::Off) return false;
+  // Full screen Off, the bars always show.
+  return readerPref(kReaderPrefShowKeys) != 0 || fullScreenBars_ || !fullScreen();
+}
 
 int App::readerPitch() const {
   const int line = fonts::family(readerFont()).layoutLine;
@@ -476,10 +487,10 @@ Rect App::readerTextRect() const {
   const LineLayout l = layout();
   const int margin = readerMargin();
   if (fullScreen()) {
-    // The whole screen inside the border, the margin on every side. The
-    // bars, shown, cover its top and bottom; it does not move for them.
-    // Turned, the line is held to the upright page's width, 448 px, and
-    // centered: 768 px is a long line to read.
+    // The whole screen, a margin on every side. The bars, shown, cover its
+    // top and bottom; it does not move for them. Turned, the line is held
+    // to the upright page's width, 432 px, and centered: 752 px is a long
+    // line to read.
     const Rect f = fullScreenRect();
     const int w = std::min(f.w, kScreenW) - 2 * margin;
     return {f.x + (f.w - w) / 2, f.y + kMargin, w, std::max(l.line, f.h - 2 * kMargin)};

@@ -346,6 +346,8 @@ What needed a change, and why:
   need a 38 px pitch inside 8 px top and bottom, where 40 was the least
   before (`kAppPrefsCompactMinPitch`). With 12 px at both, its foot's last
   2 px go under the border.
+- **The Reader's page** has none at the left and right as held, whatever
+  is set (`App::border()`, [reader.md](reader.md#a-page)).
 - **A tap on the border** is clamped into the area (`App::tapAny()`).
 - **Changing a width** lays everything out again as turning the screen
   does (`App::places()`, `keepPlaces()`), with one full refresh.

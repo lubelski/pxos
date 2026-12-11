@@ -35,13 +35,17 @@ bool inside(const Rect& outer, const Rect& r) {
 }
 
 // Every pixel of the border black, in both render modes.
-bool borderBlack(const App& app, uint32_t t) {
+// `sides` false: but for the left and right as held, which a book's page
+// has none of.
+bool borderBlack(const App& app, uint32_t t, bool sides = true) {
   bool all = true;
   for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
     Screen sc;
     Surface f = sc.surface(mode);
     app.draw(f, t);
-    const Rect in = insideBorder(f, chrome::heldBorder(app.settings().border, app.orientation()));
+    chrome::Insets b = chrome::heldBorder(app.settings().border, app.orientation());
+    if (!sides) b.left = b.right = 0;
+    const Rect in = insideBorder(f, b);
     for (int y = 0; y < f.height(); ++y)
       for (int x = 0; x < f.width(); ++x)
         if (!in.contains(x, y)) all = all && f.at(x, y) == kBlack;

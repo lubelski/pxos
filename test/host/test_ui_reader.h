@@ -146,10 +146,12 @@ Refresh tapBook(R& r, int k) {
 }
 
 // The bar's Menu from a book's page: full screen, a tap near the top
-// shows the bars first (a tap at the title row's right does nothing when
-// they show already, or without full screen).
+// shows the bars first.
 void readerMenu(Rig& r) {
-  if (r.where().find(" bars=hidden") != std::string::npos) r.tap(kScreenW - 8, 20);
+  if (r.where().find(" bars=hidden") != std::string::npos) {
+    const Point top = r.app.tapPoint({r.app.screenAreaRect().w / 2, 8, 1, 1});
+    r.tap(top.x, top.y);
+  }
   r.tap(kBarMenu, kBarY);
 }
 
@@ -385,7 +387,7 @@ void test_reader_font_turned_and_sleep() {
     t.after();
     CHECK(t.at("screen=reader:page page="));
     const int turnedPage = readerPageNo(t);
-    // Turned full screen a page is 448 x 448 against upright's 448 x 768,
+    // Turned full screen a page is 432 x 448 against upright's 432 x 768,
     // so upright's third page is a later one turned.
     CHECK(turnedPage >= 3 && turnedPage <= 6);
     renderBoth(t.app, t.t, "reader-turned");
@@ -622,21 +624,24 @@ void test_reader_empty_and_broken() {
 }
 
 void test_reader_black_border() {
-  // Preferences > Display, an 8 px black border: the page is laid out inside the
-  // frame, which stays black, and taps go where the page is drawn.
+  // Preferences > Display, an 8 px black border: the page is laid out inside
+  // it at the top and the foot, where it stays black, and has none at its
+  // sides; the library keeps it all. Taps go where the page is drawn.
   ReaderCard rc;
   rc.add("lamp-keeper.epub", epub_builder::makeEpub(keeperBook()));
   Rig r(withBorder());
   r.app.setBooks(&rc.books);
   openReaderApp(r);
   CHECK(r.at("screen=reader:library"));
+  CHECK(borderBlack(r.app, r.t) && r.app.screenAreaRect().w == kScreenW - 16);
   tapBook(r, 0);
   CHECK(r.at("screen=reader:page page=1/"));
   CHECK(r.key(Key::RightButton) == Refresh::Fast);
   CHECK(r.at("screen=reader:page page=2/"));
   renderBoth(r.app, r.t, "reader-page-border");
-  CHECK(borderBlack(r.app, r.t));
-  CHECK(logged("w=432"));  // 16 px margins inside an area 8 px in each side
+  CHECK(borderBlack(r.app, r.t, false) && r.app.screenAreaRect().w == kScreenW);
+  CHECK(toneAt(r.app, r.t, 0, 400) == kWhite && toneAt(r.app, r.t, kScreenW - 1, 400) == kWhite);
+  CHECK(logged("w=432"));  // 24 px margins from the screen's edges
   CHECK(r.tap(400, 400) == Refresh::Fast);
   CHECK(r.at("screen=reader:page page=3/"));
   r.key(Key::BottomButton);  // the place kept
@@ -649,7 +654,12 @@ void test_reader_black_border() {
     t.after();
     CHECK(t.at("screen=reader:page"));
     renderBoth(t.app, t.t, "reader-turned-border");
-    CHECK(borderBlack(t.app, t.t));
+    CHECK(borderBlack(t.app, t.t, false));
+    CHECK(toneAt(t.app, t.t, 0, 240) == kWhite && toneAt(t.app, t.t, kScreenH - 1, 240) == kWhite);
+    // Contents has it all.
+    readerMenu(t);
+    tapMenu(t, 1);
+    CHECK(t.at("screen=reader:contents") && borderBlack(t.app, t.t));
   }
 }
 
@@ -682,10 +692,10 @@ void test_reader_full_screen() {
   CHECK(r.where().find("bars=") == std::string::npos);  // the library keeps its chrome
   tapBook(r, 0);
   CHECK(r.at("screen=reader:page page=1/") && r.where().find(" bars=hidden") != std::string::npos);
-  // A page on: the right of the page. Laid out on the whole screen, 16 px
-  // in from every edge.
+  // A page on: the right of the page. Laid out on the whole screen, 24 px
+  // in from its sides and 16 from its top and foot.
   CHECK(r.tap(400, 400) == Refresh::Fast);
-  CHECK(logged("ui: reader layout spine=1 pages=") && logged(" w=448 h=768 line=33"));
+  CHECK(logged("ui: reader layout spine=1 pages=") && logged(" w=432 h=768 line=33"));
   CHECK(logged("ui: reader page to=2/") && logged("from=tap"));
   CHECK(r.at("screen=reader:page page=2/"));
   renderBoth(r.app, r.t, "reader-full-screen");
@@ -805,7 +815,7 @@ void test_reader_full_screen() {
   CHECK(r.where().find("bars=") == std::string::npos);
   CHECK(r.app.settingsFileText().find("\nreader-full-screen: Off\n") != std::string::npos);
   r.key(Key::RightButton);
-  CHECK(logged(" w=448 h="));
+  CHECK(logged(" w=432 h="));
   renderBoth(r.app, r.t, "reader-page-off");
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);  // the bar's Down, as before
   setReaderPref(r, 1, 1);
@@ -822,7 +832,7 @@ void test_reader_full_screen() {
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=reader:page") && t.where().find(" bars=hidden") != std::string::npos);
-    CHECK(logged(" w=448 h=448 line=33"));  // the upright page's line, centered
+    CHECK(logged(" w=432 h=448 line=33"));  // the upright page's line, centered
     const int page = readerPageNo(t);
     renderBoth(t.app, t.t, "reader-full-screen-turned");
     // The bar's place, in the middle: the page's right, on.
@@ -862,11 +872,11 @@ void test_reader_full_screen() {
     openReaderApp(b);
     CHECK(b.at("screen=reader:page") && b.where().find(" bars=hidden") != std::string::npos);
     CHECK(logged(" w=432 h=752 line=33"));
-    CHECK(borderBlack(b.app, b.t));
+    CHECK(borderBlack(b.app, b.t, false));
     renderBoth(b.app, b.t, "reader-full-screen-border");
     CHECK(b.tap(240, 4) == Refresh::Fast);  // on the border, near the top
     CHECK(b.where().find(" bars=shown") != std::string::npos);
-    CHECK(borderBlack(b.app, b.t));
+    CHECK(borderBlack(b.app, b.t, false));
     renderBoth(b.app, b.t, "reader-full-screen-border-bars");
     // Sleep and wake: the page full screen again, its bars hidden.
     b.app.sleep(b.t, 80);

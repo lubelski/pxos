@@ -213,10 +213,14 @@ The layout (`src/ui/reader_layout.h`):
   lines; then the text. A heading of more than two lines at that size, or
   with a word wider than the line, is drawn at its own. The chapter's other headings are as above, and a
   chapter that starts with anything else is as it was.
-- Full screen, 16 px margins on all four sides, inside the black border,
-  or 32 at the left and right with Margins Wide. With Full screen Off, the
-  same at each side, and the text 12 px (at
-  Classic's line) under the title row and above the area's foot.
+- The text is 24 px from the screen's left and right edges, or 40 with
+  Margins Wide. Full screen it is 16 px from the top and the foot, inside
+  the black border; with Full screen Off, 12 px (at Classic's line) under
+  the title row and above the area's foot.
+- **No black border at the left and right**, as the device is held,
+  whatever Preferences > Display says (`App::border()`): the page, and what
+  shows over it, goes to the screen's edges there. The top's and the foot's
+  stay. The library and Contents keep all four.
 
 **The place** is kept as the chapter (its spine item) and a byte offset in
 that chapter's text, never a page number. The same chapter, area and font
@@ -240,18 +244,30 @@ the page that holds that offset.
 
 ### The side keys
 
-Two at each side of the page, as an old e-reader's buttons were: a short
-one that goes back over a long one that goes on, with a chevron in each.
-They are 12 px wide, in the margin, so no text moves for them. A touch is on
-one from the screen's edge to 60 px in, and 8 px past its ends; between the
-two it is on the nearer. **A tap anywhere else on the page shows the bars or
+Two at each side of the page, as an old e-reader's buttons were: one that
+goes back over one of the same size that goes on, with a chevron in each.
+They are 12 px wide, at the screen's very edge and in the margin, so no text
+moves for them.
+
+- **Upright** each is 35% of the screen's height inside its border, 276 px
+  with a border of 8 and 4. They are in the room between the title row and
+  the strip, with as much above and below them as between, and in the same
+  place whether the bars show or not. A font whose bars leave less room has
+  shorter keys, 8 px apart and from the bars.
+- **Turned** each is half of the page's height, but for a gap of 24 px. The
+  bars cover what is under them: the ends of the keys, and the two on the
+  device bar's side.
+
+A touch is on one from the screen's edge to 60 px in, and 8 px past its
+ends; between the two it is on the nearer. **A tap anywhere else on the page shows the bars or
 hides them** ([Full screen](#full-screen)), and turns nothing.
 
 Preferences… > Side keys is how they look: **Edge** (the default), a
 stippled line down the inner side; **Outline**, a solid line round all but
 the outer side; or **Off**, with no keys and the taps that were before them.
-They are as far down the page as its height: on a page turned sideways they
-are shorter (`app_reader_bars.cpp`). Contents and the library have none.
+**Show keys** is when they are drawn: **With bars** (the default), while the
+bars show, or **Always**. They work all the time. Contents and the library
+have none (`app_reader_bars.cpp`).
 
 ## Full screen
 
@@ -261,11 +277,11 @@ would mean we don't show a menubar or the device bar. a tap right is
 forward, a tap left goes back. a tap near the top or bottom brings the
 device bar and a top bar back overlaying (not shifting down) the text."
 
-- **The page is the whole screen** inside the black border: no title row,
-  no device bar. Upright that is 480 x 800 (the text 448 x 768 at no
-  border), turned 800 x 480, where the lines are held to the upright
-  page's 448 px and centered (a 768 px line is long to read; the
-  coordinator's call, 2026-12-05). The thirds that turn pages are still
+- **The page is the whole screen** inside the black border at its top and
+  foot: no title row, no device bar. Upright that is 480 x 800 (the text
+  432 x 768 at no border), turned 800 x 480, where the lines are held to
+  the upright page's 432 px and centered (a 752 px line is long to read;
+  the coordinator's call, 2026-12-05). The thirds that turn pages are still
   the whole screen's. The library and Contents keep their title row and
   the bar.
 - **A tap shows both bars** over the text, anywhere but on a side key. With
@@ -291,8 +307,8 @@ device bar and a top bar back overlaying (not shifting down) the text."
 - **The keyboard** opened from the bar's Keyboard slot puts the page back
   in the title row and bar, laid out above the keyboard, until it closes.
 - **Sleep, the turned screen and the black border** work as on any page:
-  the border is drawn over the page's edges as everywhere, the page laid
-  out inside it; a wake opens the page full screen with the bars hidden.
+  the border is drawn over the page's top and foot, the page laid out
+  inside it; a wake opens the page full screen with the bars hidden.
 - **Preferences…** has **Full screen:** On (the default) or Off. Off, the
   page has its title row and device bar as before, the page's number in the
   title row. Its line in a snapshot's settings.txt is
@@ -390,16 +406,17 @@ the others point is not read.
   | Preference | Choices |
   |---|---|
   | Line spacing | Normal, or Open: a quarter more between lines |
-  | Margins | Normal, 16 px at each side, or Wide, 32 |
+  | Margins | Normal, 24 px at each side, or Wide, 40 |
   | Paragraphs | Spaced, or Indented: no gap between them, and each one's first line in by a line's height, but for the first in a chapter or after a heading |
   | Side keys | Edge, Outline or Off ([The side keys](#the-side-keys)) |
+  | Show keys | With bars, or Always |
   | Full screen | On, or Off ([Full screen](#full-screen)) |
 
 Both dialogs are as wide as the area, at its foot, as Palm's were
 (`AppPrefsSpec::atFoot`; only the Reader's are, so far). Their lines in a
 snapshot's settings.txt are `reader-font:`, `reader-full-screen:`,
-`reader-line-spacing:`, `reader-margins:`, `reader-paragraphs:` and
-`reader-side-keys:`. The
+`reader-line-spacing:`, `reader-margins:`, `reader-paragraphs:`,
+`reader-side-keys:` and `reader-show-keys:`. The
 record keeps them in the order they were added, so one saved before any of
 them loads with it at its default; the dialog has an order of its own
 (`AppPrefsSpec::rows`).
@@ -428,7 +445,7 @@ why=launcher`, `ui: reader open
 book=1e75ef4a spine=3/3 place=0 why=reopen` (the book by its key, made from
 its file's name and size: its title is not logged),
 `ui: reader chapter spine=3/3 bytes=2602 blocks=10 result=ok`, `ui: reader
-layout spine=3 pages=6 lines=87 w=448 h=603 line=33`, `ui: reader page
+layout spine=3 pages=6 lines=87 w=432 h=603 line=33`, `ui: reader page
 to=2/6 spine=3/3 from=key` (or `from=tap`), and `ui: app state save
 app=reader ... why=home`.
 
@@ -498,5 +515,5 @@ chapter's load and layout time, PSRAM use at a large chapter,
 ghosting over many fast page turns, and books from the wild beyond the
 ones built in the tests. Full screen: whether the bands near the top and
 bottom are easy to hit and hard to hit by mistake, whether the bezel
-hides the text's outer pixels at 16 px margins without a border, and the
+hides the text's outer pixels at 16 px from the top and foot without a border, and the
 ghost the device bar leaves when it hides.
