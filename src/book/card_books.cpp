@@ -26,6 +26,19 @@ class CardSource : public Source {
   uint64_t size_;
 };
 
+// The books of a folder.
+class Listing : public storage::FolderEntries {
+ public:
+  explicit Listing(std::vector<BookFile>& out) : out_(out) {}
+  bool take(const storage::FolderEntry& e) override {
+    if (!e.folder && isBookName(e.name)) out_.push_back({e.name, e.bytes});
+    return true;
+  }
+
+ private:
+  std::vector<BookFile>& out_;
+};
+
 }  // namespace
 
 bool isBookName(const std::string& name) {
@@ -40,16 +53,13 @@ bool CardBooks::list(std::vector<BookFile>& out) {
   out.clear();
   if (!ready()) return false;
   std::lock_guard<std::mutex> g(lock_);
-  std::vector<std::string> names;
-  d_.listFolder(kBooksFolder, names);  // a folder that is not there: none
-  std::sort(names.begin(), names.end());
-  for (const std::string& n : names) {
-    if (!isBookName(n)) continue;
-    size_t bytes = 0;
-    if (!d_.fileSize((std::string(kBooksFolder) + "/" + n).c_str(), bytes)) continue;  // a folder named .epub
-    out.push_back({n, bytes});
-    if (static_cast<int>(out.size()) >= kMaxBooks) break;
+  Listing to(out);
+  if (folders_.readFolder(kBooksFolder, to) == storage::FolderRead::Failed) {
+    out.clear();
+    return false;
   }
+  std::sort(out.begin(), out.end(), [](const BookFile& a, const BookFile& b) { return a.name < b.name; });
+  if (out.size() > kMaxBooks) out.resize(kMaxBooks);
   return true;
 }
 

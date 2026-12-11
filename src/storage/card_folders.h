@@ -1,5 +1,6 @@
 // Looking at the card outside the project's folder: what a folder holds, by
-// name, for Files (src/ui/files.h, docs/files.md). The card holds the
+// name, for Files (src/ui/files.h, docs/files.md), and for the Reader's
+// books, whose sizes it has too. The card holds the
 // owner's own files, so this is apart from CardDriver (card.h), whose every
 // path stays inside kCardFolder, and there is nothing here but a list: no
 // call that opens a file, reads one, or writes. Code that has only a

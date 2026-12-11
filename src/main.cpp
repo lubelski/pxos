@@ -580,7 +580,8 @@ DeviceStorage deviceStorage;
 // The Reader's books (docs/reader.md): the .epub files in /pxos/books/,
 // read under the card's lock while the card is mounted and not ejected.
 // Another device's card is fine to read books from.
-book::CardBooks cardBooks(card.driver(), cardCopy.lock(), [] { return cardCopy.mounted() && !cardCopy.ejected(); });
+book::CardBooks cardBooks(card.driver(), storage::sdmmcCardFolders(), cardCopy.lock(),
+                          [] { return cardCopy.mounted() && !cardCopy.ejected(); });
 // The card, for what follows it as it comes and goes: card apps and Files.
 ui::CardAt cardAt() {
   return cardCopy.ejected()    ? ui::CardAt::Out

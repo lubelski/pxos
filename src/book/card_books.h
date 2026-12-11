@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "../storage/card.h"
+#include "../storage/card_folders.h"
 #include "zip.h"
 
 namespace book {
@@ -39,8 +40,8 @@ class Books {
   virtual bool ready() const = 0;
   // The .epub files in kBooksFolder (any case; not ones whose name starts
   // with a dot, as a Mac's "._" copies do), A to Z by name, at most
-  // kMaxBooks. False when the card is not ready; a folder that is not
-  // there lists no books.
+  // kMaxBooks. False when the card is not ready or does not read; a folder
+  // that is not there lists no books.
   virtual bool list(std::vector<BookFile>& out) = 0;
   // A Source for the book named `name` in kBooksFolder, or null when it
   // is not there.
@@ -50,11 +51,13 @@ class Books {
 };
 
 // Books over a CardDriver, under the card's lock, while `ready` says the
-// card can be used.
+// card can be used. Its folder is listed through a CardFolders, which has
+// the files' sizes as it goes: FatFs looks for a file by name from its
+// folder's start, so asking each one's took 1.3 s for 67 on the device.
 class CardBooks : public Books {
  public:
-  CardBooks(storage::CardDriver& driver, std::mutex& lock, std::function<bool()> ready)
-      : d_(driver), lock_(lock), ready_(std::move(ready)) {}
+  CardBooks(storage::CardDriver& driver, storage::CardFolders& folders, std::mutex& lock, std::function<bool()> ready)
+      : d_(driver), folders_(folders), lock_(lock), ready_(std::move(ready)) {}
   bool ready() const override { return ready_(); }
   bool list(std::vector<BookFile>& out) override;
   std::unique_ptr<Source> open(const std::string& name) override;
@@ -62,6 +65,7 @@ class CardBooks : public Books {
 
  private:
   storage::CardDriver& d_;
+  storage::CardFolders& folders_;
   std::mutex& lock_;
   std::function<bool()> ready_;
 };
