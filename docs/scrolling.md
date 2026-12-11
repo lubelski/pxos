@@ -123,5 +123,6 @@ run of `device.py` to the next, for the 30 s.
 nothing of the App in it. `src/ui/app_scroll.cpp` is the App's side, and
 `chrome::wideScrollBar()` draws the bar. `loop()` in `src/main.cpp` gives the
 App the finger's place each pass (`App::move()`) and asks it for a step when
-the panel is free. The tests are `test/host/test_ui_scroll.h` and
+the panel is free. The Reader's line of a book is dragged by the same rules
+([reader.md](reader.md#the-strip)). The tests are `test/host/test_ui_scroll.h` and
 `sim/scenarios/ui-scroll.txt`.

@@ -605,8 +605,10 @@ void test_reader_full_screen() {
   CHECK(toneAt(r.app, r.t, 4, 4) == kWhite);
   CHECK(toneAt(r.app, r.t, 4, kScreenH - 4) == kWhite);
   CHECK(toneAt(r.app, r.t, kScreenW / 2, kScreenH - 4) == kWhite);
-  // The text where the bars go, before they show.
-  const Rect between = {0, lay(FontFamily::Classic).titleH(), kScreenW, kBarY - 40 - lay(FontFamily::Classic).titleH()};
+  // The text where the bars go, before they show: down to the strip above
+  // the device bar, whose buttons are 56 px tall.
+  const Rect between = {0, lay(FontFamily::Classic).titleH(), kScreenW,
+                        kBarY - 40 - (56 + 22) - lay(FontFamily::Classic).titleH()};
   const std::vector<uint8_t> text = readerPixels(r.app, r.t, between);
 
   // A tap near the top shows both bars over the text; the page stays.
@@ -709,6 +711,9 @@ void test_reader_full_screen() {
   logLines.clear();
   setReaderPref(r, 1, 0);
   CHECK(logged("ui: app prefs app=reader font=Classic full-screen=Off"));
+  CHECK(r.where().find(" bars=shown") != std::string::npos);  // the strip, still
+  r.key(Key::RightButton);
+  r.key(Key::LeftButton);
   CHECK(r.where().find("bars=") == std::string::npos);
   CHECK(r.app.settingsFileText().find("\nreader-full-screen: Off\n") != std::string::npos);
   r.key(Key::RightButton);
