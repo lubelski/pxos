@@ -5097,3 +5097,17 @@ where it is more likely the start of a drag.
 **Decision: of several entries of Contents in one chapter, the first is in
 Bold,** where the last was. The line and the ball are its, and how far into
 the chapter the others point is not read.
+
+## 2026-12-11: The library as covers (branch `opus/reader-library`)
+
+The books on the card as a grid of covers, with every book's place, progress
+and title kept in flash ([reader.md](reader.md#the-library)).
+
+**Decision: two files in the store's folder, not NVS.** Every book's place is
+5 KB at the most and the titles up to 200 KB; NVS has 20 KB for all. The
+seven places stay in `as-reader`, so either file can go missing and the book
+being read is still where it was, and the firmware before this one finds
+its own.
+
+**Decision: how far into a book is written with its place.** Working it out
+for a cover would open the book.

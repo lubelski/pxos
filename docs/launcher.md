@@ -629,7 +629,7 @@ app, not only after a sleep. Each keeps an `Unsaved` record
 | Calc | The number shown, the operation waiting, the memory, and what = repeats ([calc.md](calc.md#where-calc-was-left)) | `as-calc`, 38 bytes |
 | Timer | The countdown: its state, duration, end and what was left when paused. Written at every change, not only on leaving, since it runs wherever the person is ([timer.md](timer.md#where-it-is-kept-as-timer)) | `as-timer`, 30 bytes |
 | Fonts | The font shown (its family and style), the view, its page, and the glyph view's character ([fonts-app.md](fonts-app.md#where-it-was-left-as-fonts)) | `as-fonts`, 30 bytes |
-| Reader | The view, and seven books, the most recently opened first, each its key and its place (the chapter and a byte offset in its text) ([reader.md](reader.md#where-it-is-left-as-reader)) | `as-reader`, 70 bytes |
+| Reader | The view, and seven books, the most recently opened first, each its key and its place (the chapter and a byte offset in its text); and the library's order ([reader.md](reader.md#where-it-is-left-as-reader)) | `as-reader`, 74 bytes |
 | Datebook | The view (Day, Week or Month), the day shown plus one, and the event whose note was open, or 0. From the launcher it opens on today in that view; after a deep sleep, on the day it was left on ([datebook.md](datebook.md#where-datebook-was-left)) | `as-datebook`, 22 bytes |
 
 - **Written when the person leaves the app:** Home, another app (the

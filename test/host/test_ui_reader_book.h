@@ -738,6 +738,71 @@ void reader_kept() {
   }
 }
 
+// The library as designed, its books' progress from the file alone.
+void reader_library_designed() {
+  struct Book {
+    const char *title, *author;
+    int far;  // percent; -1 not begun, -2 begun, and not known how far
+  };
+  const Book books[] = {{"The Keeper's Year", "Ines Calder", 38}, {"Salt and Lanterns", "Tomas Verrin", 72},
+                        {"A Field Guide to Small Machines", "Oda Pell", 11}, {"Night Ferry", "Jonas Ambry", 96},
+                        {"The Sailor's Daughters", "Mirela Quist", -2}, {"How Bridges Stand", "R. T. Osgood", 1},
+                        {"Eleven Winters", "Petra Halloway", -1}, {"Low Tide Stories", "Wen Tallis", -1},
+                        {"The Orchard Ledger", "Wen Tallis", -1}, {"The Second Orchard Ledger", "Wen Tallis", -1},
+                        {"Unbroken Weather", "Ines Calder", -1}};
+  ReaderCard rc;
+  ReaderPlaces places;
+  for (int i = static_cast<int>(std::size(books)) - 1; i >= 0; --i) {
+    const Book& b = books[i];
+    epub_builder::BookSpec spec = yearBook();
+    spec.title = b.title;
+    spec.author = b.author;
+    const std::vector<uint8_t> bytes = epub_builder::makeEpub(spec);
+    const std::string name = "book" + std::to_string(i) + ".epub";
+    rc.add(name, bytes);
+    if (b.far != -1)
+      places.put({readerBookKey(name, bytes.size()), 5, b.far < 0 ? kReaderUnknown : static_cast<uint16_t>(b.far * 100)});
+  }
+  store::MemoryFiles flash;
+  flash.files[kReaderPlacesFile] = places.encode();
+  const auto draw = [&](Settings s, const char* name) {
+    s.border = Border{{8, 4, 4, 4}};
+    Rig r(s);
+    r.app.setBooks(&rc.books);
+    r.app.setReaderFiles(&flash);
+    bool found = false;
+    r.app.devOpenApp("reader", r.t += 1000, found);
+    CHECK(found && logged("ui: reader files places=6 result=loaded"));
+    for (int i = 0; i < 3; ++i) {
+      const std::string file = "book" + std::to_string(i) + ".epub";
+      CHECK(r.app.readerBookAt(i) == readerBookKey(file, rc.card.files.at("/pxos/books/" + file).size()));
+    }
+    renderBoth(r.app, r.t, name);
+    if (s.orientation != Orientation::Upright) return;
+    // Each bar is as long as its book is far in.
+    Screen sc;
+    Surface px = sc.surface(RenderMode::Mono);
+    r.app.draw(px, r.t);
+    for (int i = 0; i < static_cast<int>(std::size(books)) && r.app.readerBookAt(i) != 0; ++i) {
+      const Rect c = r.app.readerBookRect(i);
+      const Point z = r.app.screenPoint({c.x, c.y, 0, 0});
+      int thick = 0, line = 0;
+      for (int x = 8; x < c.w - 8; ++x) {
+        const int y = z.y + c.h - lay().px(27);
+        thick += px.at(z.x + x, y) < 0x80;
+        line += px.at(z.x + x, y + 2) < 0x80;
+      }
+      const int w = c.w - lay().px(39);
+      CHECK(line == (books[i].far == -1 ? 0 : w));
+      CHECK(thick == (books[i].far < 0 ? 0 : std::max(5, w * books[i].far / 100)));
+    }
+  };
+  draw(readersDesign(), "reader-library");
+  Settings turned = heldAs(Orientation::RightEdgeUp);
+  turned.barLayout = BarLayout::Navigator;
+  draw(turned, "reader-library-turned");
+}
+
 void test_reader_book() {
   reader_old_preferences();
   reader_dialogs();
@@ -748,6 +813,7 @@ void test_reader_book() {
   reader_line();
   reader_files();
   reader_kept();
+  reader_library_designed();
 }
 
 }  // namespace

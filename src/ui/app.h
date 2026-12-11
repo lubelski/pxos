@@ -622,6 +622,7 @@ class App {
     BlackBorder,  // Preferences > Display's, an edge's width (control: Edge)
     PrefsPanel,     // Preferences' title picker: every panel, in the index's order
     RecordField,    // a card app's record: a field's choice, or its date (control: the field)
+    ReaderOrder,    // the Reader's library: the order its books are in
   };
   // Preferences' settings with a toggle: General's Dev Mode, Light's and
   // Wi-Fi's switches.
@@ -1687,10 +1688,24 @@ class App {
   Refresh readerTick();
   Refresh tapReader(int x, int y);
   void drawReader(Surface& s) const;
-  // The library's and Contents' rows: their first row's top, height, and
-  // how many a page holds.
+  // The library (app_reader_library.cpp): a page's covers, in rows.
+  struct ReaderGrid {
+    int cols = 1, rows = 1, x = 0, y = 0, dx = 0, dy = 0, w = 0, h = 0;
+    int perPage() const { return cols * rows; }
+    Rect at(int k) const { return {x + k % cols * dx, y + k / cols * dy, w, h}; }
+  };
+  ReaderGrid readerGrid() const;
+  Refresh tapReaderLibrary(int x, int y);
+  void drawReaderLibrary(Surface& s) const;
+  // The order its books are in: the picker's choices, which one, and the
+  // shelf put in it.
+  const char* const* readerOrders(int& count) const;
+  int readerOrder() const;
+  void setReaderOrder(int order);
+  void readerChooseOrder(int order);
+  void readerSort();
+  // Contents' rows' top; and how many rows, or books, a page holds.
   int readerListTop() const;
-  int readerRowH() const;
   int readerRowsPerPage() const;
   int readerRows() const;  // in the view shown
   Rect readerDoneButton() const;  // Contents' Done

@@ -29,9 +29,10 @@ cases.
 | The card | `src/book/card_books.cpp` | The `.epub` files in `/pxos/books/`, read a piece at a time (`CardDriver::readAt`) under the card's lock. |
 | The pages | `src/ui/reader_layout.cpp` | A chapter's blocks set into pages for the area and the font. |
 | How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
+| The library | `src/ui/app_reader_library.cpp` | The covers, and their order. |
 | Beside and over the page | `src/ui/app_reader_bars.cpp` | The side keys, and the strip with the book's line. |
 | What it keeps | `src/ui/reader_files.h` | Every book's place and title, in internal flash. |
-| The app | `src/ui/app_reader.cpp`, `reader.h` | The library, the page, Contents, the taps, and where each book was left (`kReaderState`). |
+| The app | `src/ui/app_reader.cpp`, `reader.h` | What is listed, the page, Contents, the taps, and where each book was left (`kReaderState`). |
 | Its icon | `src/ui/icons.cpp` | An open book from above, two lines of text on each page, in the icons' 4 px strokes. |
 | A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's. |
 | Tests | `test/host/test_book.cpp`, `test_reader_layout.cpp`, `test_ui_reader.h` and `test_ui_reader_book.h` (parts of `test_ui.cpp`), `epub_builder.h`; `sim/scenarios/ui-reader.txt`, `ui-reader-restart.txt` | |
@@ -144,20 +145,29 @@ falls toward 0 is the warning; `free` and `largest` are internal RAM,
 
 ## The library
 
-The tab says "Reader". The books are listed by title, the file's name when
-a book has none: those opened most recently first, as the places kept
-order them, then the rest A to Z. Each row is the title, and the author (the
-package's first `dc:creator`) on the line under it, in gray where there is
-gray, as Tasks' category is; a book with no author leaves that line blank,
-so every row is the same height (`LineLayout::rowTwoLinesH()`, 95 px at
-Classic's line, 63 at Compact's, at least the touch floor). A title or
-author longer than the line is cut with an ellipsis to fit. A 1 px gray
-divider runs between rows (`chrome::divider`, the keyboard's: light gray in
-Gray4, every other pixel black in Mono), from the text's left edge to 36 px
-from the area's right, clear of the scroll bar, as Tasks' headings' rules
-run. A tap opens one where it was left, or at its start. A book that does not open says why in an alert ("This file is
-not an EPUB book.", "This book is protected (DRM) and can't be read
-here.", ...).
+The books are a grid of covers: three by three upright at Compact's line,
+two by two at Classic's, and four or three across when turned. A cover is
+130 x 194 px at Compact's line and grows with it (195 x 291 at Classic's).
+A tap opens its book where it was left, or at its start. One that does not
+open says why in an alert ("This file is not an EPUB book.", "This book is
+protected (DRM) and can't be read here.", ...).
+
+A cover has a line of 1 px round it and 3 px at its left, as a spine, and a
+shadow of 4 px on its right and under it: every other pixel black, or soft
+in Gray4 as a popup's is. On it are the title in Bold (the file's name when
+a book has none), a short rule, the author (the package's first
+`dc:creator`) above its foot, and, for a book that has been begun, how far
+into it the reader is: a line near the foot, thick for that much of it. It
+is thin all along when that is not known, which is so of a book begun
+before its progress was kept. A title longer than the room above the author
+is cut with an ellipsis, and an author of more than two lines. No part
+moves when a book is begun.
+
+The tab says "Reader", and opens Options. With more than one book, the
+order is at the right of the title row, and a tap on it picks another:
+**Recent** (the books opened most recently first, then the rest A to Z),
+**Title**, or **Author** (by title for one author, and the books with none
+last). The choice is kept.
 
 Each book is opened once for its title and author (its directory, container
 and package, not a chapter), and the two are kept in flash
@@ -393,10 +403,10 @@ them loads with it at its default; the dialog has an order of its own
 
 ## Where it is left (as-reader)
 
-The Reader keeps an `Unsaved` record, `as-reader`, 70 bytes
+The Reader keeps an `Unsaved` record, `as-reader`, 74 bytes
 ([launcher.md](launcher.md#where-each-app-was-left)): the view (the
-library, a page, or Contents), and **seven books**, the most recently
-opened first, each its key and its place. A book's key is a hash of its
+library, a page, or Contents), **seven books**, the most recently opened
+first, each its key and its place, and the library's order. A book's key is a hash of its
 file's name and size, so a book renamed or replaced starts again from its
 beginning. A place is one number: the spine item in its top 10 bits, the
 offset in the low 22. An eighth book pushes the oldest out of it, but its
@@ -406,8 +416,8 @@ It is written when the Reader is left (Home, the launcher's Options >
 Preferences from it, sleep, Restart), and when the library is opened from a
 book, never on a page turn. Reopening the Reader opens the book it was left
 in, at its place, after a restart or a deep sleep too (the sleep record
-names the Reader's screen, 13). The record holds up to 15 numbers, so this
-build raised the most values a spec may have (`kMaxAppPrefs`) from 8 to 16;
+names the Reader's screen, 13). The record holds 16 numbers, so it
+raised the most values a spec may have (`kMaxAppPrefs`) from 8 to 16;
 the stored format already allowed it.
 
 Logs: `ui: app state load app=reader view=page book=1e75ef4a place=2:0
@@ -438,7 +448,8 @@ the card.
 
 Logs: `ui: reader files places=12 result=loaded titles=67 result=loaded`
 (`none`, or `damaged`), `ui: reader list books=67 read=0 ms=140`, and `ui:
-reader file=reader-places.bin count=12 bytes=131 ok=1`.
+reader file=reader-places.bin count=12 bytes=131 ok=1`. A new order is
+`ui: reader order=title`.
 
 ## Refresh
 
@@ -479,8 +490,8 @@ repository.
 
 Everything above runs in the host tests and the simulator; the firmware
 builds. Not yet seen on the device: how long a library of many books takes
-to list (each book's directory, container and package are read once a
-session), a chapter's load and layout time, PSRAM use at a large chapter,
+to list (each new book's directory, container and package are read), a
+chapter's load and layout time, PSRAM use at a large chapter,
 ghosting over many fast page turns, and books from the wild beyond the
 ones built in the tests. Full screen: whether the bands near the top and
 bottom are easy to hit and hard to hit by mistake, whether the bezel

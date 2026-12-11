@@ -235,9 +235,9 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   renders a test gives its own border show its width, not 12. Settings
   format changes show in `test_settings_format`'s byte offsets, which
   count back from the end.
-- The Reader's library rows are two lines tall (`rowTwoLinesH()`), its
-  Contents' one (`rowH()`): a test taps a book with `readerBookY(k)` and a
-  Contents row with `readerRowY(k)` (`test/host/test_ui_reader.h`).
+- A test taps the Reader's book `k` of the page shown with `tapBook(r, k)`
+  (`App::readerBookRect()`, `readerBookAt()`), and a Contents row with
+  `readerRowY(k)` (`test/host/test_ui_reader.h`).
   `toneAt()` (`test_ui_border.h`) reads one pixel of a Gray4 render, for
   checking where a rule or divider is drawn. A book's page is full screen
   by default (no title row, no device bar, [docs/reader.md](docs/reader.md#full-screen)):
@@ -542,7 +542,9 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `src/book/` (inflate, ZIP, XML, EPUB, the card's books), tested by
   `test_book` with EPUBs built from strings in `test/host/epub_builder.h`;
   the pages are `src/ui/reader_layout.cpp` (`test_reader_layout`); the app
-  is `src/ui/app_reader.cpp`, and what is beside and over a page
+  is `src/ui/app_reader.cpp`, the library's covers
+  `src/ui/app_reader_library.cpp`, what it keeps in flash
+  `src/ui/reader_files.h`, and what is beside and over a page
   `src/ui/app_reader_bars.cpp` (`test_ui_reader.h`, whose books and card are
   a `ReaderCard` over the model card, and `test_ui_reader_book.h`; alone with
   `PXOS_UI_READER=1 .pio/host/test_ui`). Its source files are in the lists

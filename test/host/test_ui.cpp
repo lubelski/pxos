@@ -8214,7 +8214,7 @@ int main(int argc, char** argv) {
     test_reader_library_and_pages();
     test_reader_names_stay();
     test_reader_font_turned_and_sleep();
-    test_reader_library_rows();
+    test_reader_library_covers();
     test_reader_empty_and_broken();
     test_reader_black_border();
     test_reader_full_screen();
@@ -8378,7 +8378,7 @@ int main(int argc, char** argv) {
   test_reader_library_and_pages();
   test_reader_names_stay();
   test_reader_font_turned_and_sleep();
-  test_reader_library_rows();
+  test_reader_library_covers();
   test_reader_empty_and_broken();
   test_reader_black_border();
   test_reader_full_screen();
