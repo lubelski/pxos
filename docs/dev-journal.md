@@ -5061,3 +5061,15 @@ waits for all of it.
 **Not done: drawing early at the bar's ends,** where a finger on its way past
 can only be at the last page. It showed the bar up to a quarter of a second
 sooner to a finger that stays, and made one that lifts wait for it.
+
+## 2026-12-10: The bar shows to a finger that waits (branch `opus/scroll-hold`)
+
+The owner, of dragging at the edge: "if I hold/dwell I kind of expect it to
+show sooner". A finger held still in the strip now shows the bar after 250 ms,
+and one that stops after a fast move sees it 40 to 50 ms sooner
+([scrolling.md](scrolling.md)).
+
+**Decision: its speed is taken over 60 ms and it must be slow for 50,** from
+80 and 80. A swipe of up to half a second that comes to rest and lifts within
+30 ms still shows no bar. One that takes longer slows so gently that it can
+show one just before it lifts.

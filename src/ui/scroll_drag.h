@@ -17,6 +17,7 @@ namespace ui {
 // The touch.
 constexpr int kScrollStripW = 44;        // the strip's width, from the area's right edge
 constexpr int kScrollDragPx = 12;        // a drag: moved this far, more up or down than across
+constexpr uint32_t kScrollRestMs = 250;  // or down this long: the bar shows, at the page showing
 constexpr int kScrollSlideOffPx = 44;    // this far left of the bar, lifting turns no page
 constexpr int kScrollStickPx = 4;        // past a page's end before the next is taken ...
 constexpr int kScrollStickPagePx = 16;   // ... where each page is at least this tall
@@ -24,10 +25,10 @@ constexpr uint32_t kScrollShowMs = 120;  // a drag this long shows the bar
 // A step waits while the finger is only passing. Where it is headed is where
 // it is, and as far again as it would go at its speed in the time a refresh
 // takes; a step that it would be gone from by then is not drawn yet.
-constexpr int kScrollSpeedMs = 80;       // its speed is over this long
+constexpr int kScrollSpeedMs = 60;       // its speed is over this long
 constexpr int kScrollAheadMs = 400;      // where it is headed is this far on
 constexpr int kScrollNearPx = 50;        // no further than half a page or this: it has settled
-constexpr uint32_t kScrollSettleMs = 80;  // a step that waited is drawn once it has for this long
+constexpr uint32_t kScrollSettleMs = 50;  // a step that waited is drawn once it has for this long
 constexpr uint32_t kScrollHoldMs = 600;  // and a step waits no longer than this
 constexpr uint32_t kScrollDropMs = 30000;  // a touch this long with no word of it is over
 // The wide bar, white at the area's right edge.
@@ -91,7 +92,8 @@ constexpr int scrollPageAt(int y, int top, int bottom, int pages, int at) {
 
 // A touch that came down in the strip, in the area's coordinates. It waits,
 // since a touch that lifts there is a tap, until it has moved far enough up
-// or down to be a drag.
+// or down to be a drag, or has been down for so long that it is no tap. That
+// is a drag too, which stays at the page showing until it has moved as far.
 class ScrollDrag {
  public:
   enum class State : uint8_t { Off, Waiting, Dragging };
@@ -115,35 +117,40 @@ class ScrollDrag {
   }
   void off() { state_ = State::Off; }
 
-  // True when this made it a drag.
-  bool move(int x, int y, uint32_t nowMs) {
-    if (!on()) return false;
+  void move(int x, int y, uint32_t nowMs) {
+    if (!on()) return;
     if (x != x_ || y != y_) heardMs_ = nowMs;
     if (y != y_) places_[placeCount_++ % kPlaces] = {nowMs, y};
     x_ = x;
     y_ = y;
-    bool began = false;
-    if (state_ == State::Waiting) {
+    if (!follows_) {
       const int dx = std::abs(x - startX_), dy = std::abs(y - startY_);
-      if (dy < kScrollDragPx || dy <= dx) return false;
+      if (dy < kScrollDragPx || dy <= dx) return;
+      if (state_ == State::Waiting) dragMs_ = nowMs;
       state_ = State::Dragging;
-      dragMs_ = nowMs;
-      began = true;
+      follows_ = true;
     }
     const int target = slidOff() ? from_ : scrollPageAt(y, top_, bottom_, pages_, target_);
     if (target != target_) ++passed_;
     target_ = target;
-    return began;
+  }
+
+  // It has been down for a while. True when this made it a drag.
+  bool rest(uint32_t nowMs) {
+    if (state_ != State::Waiting || nowMs - downMs_ < kScrollRestMs) return false;
+    state_ = State::Dragging;
+    dragMs_ = nowMs;
+    return rested_ = true;
   }
 
   // The bar, at the page last drawn, is out of date, and there is to be one.
   bool due(uint32_t nowMs) const {
-    return dragging() && target_ != drawn_ && (drawn_ >= 0 || nowMs - dragMs_ >= kScrollShowMs);
+    return dragging() && target_ != drawn_ && (drawn_ >= 0 || rested_ || nowMs - dragMs_ >= kScrollShowMs);
   }
   // The finger has slowed or stopped where it is, as far as a refresh goes.
   // One that keeps still says nothing, so its last place is its place now.
   bool settled(uint32_t nowMs) const {
-    if (slidOff()) return true;
+    if (slidOff() || !follows_) return true;
     const int ahead = std::abs(movedLately(nowMs)) * kScrollAheadMs / kScrollSpeedMs;
     return ahead <= std::max((bottom_ - top_) / pages_ / 2, kScrollNearPx);
   }
@@ -221,6 +228,8 @@ class ScrollDrag {
   }
 
   State state_ = State::Off;
+  bool rested_ = false;   // it became a drag by keeping still
+  bool follows_ = false;  // its page is the finger's
   int startX_ = 0, startY_ = 0, x_ = 0, y_ = 0;
   int areaW_ = 0, top_ = 0, bottom_ = 0;
   int from_ = 0, target_ = 0, pages_ = 1;

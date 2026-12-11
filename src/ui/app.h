@@ -179,15 +179,15 @@ class App {
   // The finger down is at portrait (x, y) now. Only a drag near the right
   // edge (docs/scrolling.md) takes any notice, and what it changes is drawn
   // by scrollStep(), so that a point costs nothing.
-  void move(int x, int y, uint32_t nowMs);
+  void move(int x, int y, uint32_t nowMs) { move(x, y, nowMs, true); }
   // Called when the panel is free: the drag's wide bar, if it is not the
   // one last drawn. draw() then redraws no more than the bar.
   Refresh scrollStep(uint32_t nowMs);
   // True while a touch in the strip near the right edge is down: nothing
   // has been done for it yet, and release() will.
   bool scrollTouch() const { return scroll_.on(); }
-  // A step of the drag is still to be drawn.
-  bool scrollStepDue(uint32_t nowMs) const { return scroll_.dragging() && (scroll_.due(nowMs) || !scroll_.shown()); }
+  // A step of the drag is still to be drawn, or a touch may yet become one.
+  bool scrollStepDue(uint32_t nowMs) const { return scroll_.on() && (scroll_.due(nowMs) || !scroll_.shown()); }
   // Where that strip is, in the app area: empty where nothing is to scroll.
   Rect scrollStrip() const;
   // The touch is over, and its lift will not come.
@@ -750,6 +750,8 @@ class App {
   bool beginScroll(int x, int y);
   Refresh liftScroll(int x, int y, uint32_t heldMs);
   Refresh dropScroll(const char* why);
+  void move(int x, int y, uint32_t nowMs, bool rests);  // `rests`: down so long, it is no tap
+  void logScrollStart(const char* why) const;
   void logScrollEnd(const char* why, int to);
   // Notes what an input asked to redraw, for draw(): anything but a line
   // means the whole screen.

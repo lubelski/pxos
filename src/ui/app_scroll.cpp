@@ -67,13 +67,19 @@ void App::logScrollEnd(const char* why, int to) {
       static_cast<unsigned long>(nowMs_ - scroll_.dragMs()));
 }
 
-void App::move(int x, int y, uint32_t nowMs) {
+void App::move(int x, int y, uint32_t nowMs, bool rests) {
   if (!scroll_.on()) return;
   nowMs_ = nowMs;
   const Point p = portraitToScreen(orientation(), x, y);
-  if (scroll_.move(p.x - areaRect().x, p.y - areaRect().y, nowMs))
-    log("ui: scroll start page=%d pages=%d waited_ms=%lu", scroll_.from() + 1, scroll_.pages(),
-        static_cast<unsigned long>(nowMs - scroll_.downMs()));
+  const bool waiting = !scroll_.dragging();
+  scroll_.move(p.x - areaRect().x, p.y - areaRect().y, nowMs);
+  if (waiting && scroll_.dragging()) logScrollStart("move");
+  if (rests && scroll_.rest(nowMs)) logScrollStart("hold");
+}
+
+void App::logScrollStart(const char* why) const {
+  log("ui: scroll start why=%s page=%d pages=%d waited_ms=%lu", why, scroll_.from() + 1, scroll_.pages(),
+      static_cast<unsigned long>(nowMs_ - scroll_.downMs()));
 }
 
 Refresh App::scrollStep(uint32_t nowMs) {
@@ -89,8 +95,9 @@ Refresh App::scrollStep(uint32_t nowMs) {
 }
 
 Refresh App::liftScroll(int x, int y, uint32_t heldMs) {
-  // Its last point is the one it lifts at.
-  move(x, y, nowMs_);
+  // Its last point is the one it lifts at. How long it was down is the touch
+  // controller's to say: this may come late.
+  move(x, y, nowMs_, heldMs >= kScrollRestMs);
   if (!scrollGoesOn()) return noteRefresh(dropScroll("changed"));
   if (!scroll_.dragging()) {
     log("ui: scroll tap waited_ms=%lu", static_cast<unsigned long>(heldMs));

@@ -20,7 +20,7 @@
 # drawn once, where the finger stops, and the list once it lifts.
 700:DOWN:462,146
 780:MOVE:462,422,600
-0:WAIT:^ui: scroll start page=1 pages=8 waited_ms=[0-9]+$
+0:WAIT:^ui: scroll start why=move page=1 pages=8 waited_ms=[0-9]+$
 0:WAIT:^ui: scroll step page=5 pages=8 held_ms=[0-9]+$
 0:WAIT:^ui: shown screen=files:depth1 page=1/8 overlay=none refresh=fast .* drawn=bar 
 1300:SHOT:scroll-bar.png
@@ -72,6 +72,14 @@
 0:WAIT:^ui: scroll tap waited_ms=[0-9]+$
 0:WAIT:^ui: page to=7/8$
 0:WAIT:^ui: refresh done 
+# Held still there: the bar, at the page showing, and then the list as it was.
+200:DOWN:462,215
+0:WAIT:^ui: scroll start why=hold page=7 pages=8 waited_ms=25[0-9]$
+0:WAIT:^ui: scroll step page=7 pages=8 held_ms=0$
+700:UP
+0:WAIT:^ui: scroll end why=lift from=7 to=7 pages=8 .* drawn=1 
+0:WAIT:^ui: shown screen=files:depth1 page=7/8 overlay=none refresh=fast .* drawn=screen 
+0:WAIT:^ui: scroll shown 
 # A button ends it, and then does what it does.
 200:DOWN:462,560
 280:MOVE:462,146,60
