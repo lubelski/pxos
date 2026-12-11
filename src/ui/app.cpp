@@ -295,12 +295,12 @@ constexpr chrome::Menu kFontsMenus[] = {{"Options", kFontsOptions, 2}};
 // finds one again (and asks, when several answer).
 constexpr const char* kSyncOptions[] = {"Forget This Mac…", "About"};
 constexpr chrome::Menu kSyncMenus[] = {{"Options", kSyncOptions, 2}};
-// The Reader (docs/reader.md): its Font in Preferences…, as Memos'; the
+// The Reader (docs/reader.md): its Font, and its Preferences…; the
 // library and the book's contents from a book.
 constexpr const char* kReaderBook[] = {"Library", "Contents"};
-constexpr const char* kReaderOptions[] = {"Preferences…", "About"};
-constexpr chrome::Menu kReaderMenus[] = {{"Book", kReaderBook, 2}, {"Options", kReaderOptions, 2}};
-constexpr chrome::Menu kReaderLibraryMenus[] = {{"Options", kReaderOptions, 2}};
+constexpr const char* kReaderOptions[] = {"Font…", "Preferences…", "About"};
+constexpr chrome::Menu kReaderMenus[] = {{"Book", kReaderBook, 2}, {"Options", kReaderOptions, 3}};
+constexpr chrome::Menu kReaderLibraryMenus[] = {{"Options", kReaderOptions, 3}};
 // Files (docs/files.md).
 constexpr const char* kFilesShow[] = {"Show Hidden Files"};
 constexpr const char* kFilesHide[] = {"Hide Hidden Files"};
@@ -347,7 +347,7 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
                                          "app_category",  "wifi_text",      "confirm_forget_mac", "event_details",
-                                         "event_time",    "confirm_mac_restore", "file_details"};
+                                         "event_time",    "confirm_mac_restore", "file_details", "reader_font"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -1633,6 +1633,8 @@ Rect App::overlayButtonIn(int i) const {
       return i == 0 ? timerDoneOk() : Rect{};
     case Overlay::FileDetails:
       return i == 0 ? fileDetailsBox().done : Rect{};
+    case Overlay::ReaderFont:
+      return i < 2 ? readerFontButton(i) : Rect{};
     default:
       return {};
   }
@@ -1649,6 +1651,8 @@ Rect App::overlayRowIn(int i) const {
       return chrome::pickerRowRect(appPrefsLabelRight(), appPrefsRowTop(i),
                                    p.choices[prefsDraft_[static_cast<size_t>(rows[i])]], layout());
     }
+    case Overlay::ReaderFont:
+      return i < fonts::kAppFontChoiceCount ? readerFontBox(i) : Rect{};
     case Overlay::MemoDetails:
       return i == 0 ? memoDetailsCategory() : Rect{};
     case Overlay::TaskDetails:
@@ -2460,6 +2464,8 @@ Refresh App::menuItem(int menu, int item) {
     readerShowView(ReaderView::Library, "menu");
   } else if (std::strcmp(name, "Contents") == 0) {
     readerShowView(ReaderView::Contents, "menu");
+  } else if (std::strcmp(name, "Font…") == 0) {
+    openReaderFont();
   } else if (std::strcmp(name, "Show Hidden Files") == 0 || std::strcmp(name, "Hide Hidden Files") == 0) {
     filesShowHidden(name[0] == 'S');
   } else if (std::strcmp(name, "Category…") == 0) {
@@ -3451,6 +3457,8 @@ Refresh App::tapOverlay(int x, int y) {
       return tapCalcTape(x, y);
     case Overlay::FileDetails:
       return tapFileDetails(x, y);
+    case Overlay::ReaderFont:
+      return tapReaderFont(x, y);
     case Overlay::TimerDone:
       if (timerDoneOk().contains(x, y)) return dismissTimer("ok");
       return Refresh::None;
@@ -4290,6 +4298,9 @@ void App::drawOverlay(Surface& s) const {
     case Overlay::CalcTape:
       drawCalcTape(s);
       return;
+    case Overlay::ReaderFont:
+      drawReaderFont(s);
+      return;
     case Overlay::FileDetails:
       drawFileDetails(s);
       return;
@@ -4404,6 +4415,8 @@ Refresh App::openAppPrefs(int app) {
 int App::appPrefsRows(int rows[kMaxAppPrefs]) const {
   int n = 0;
   const AppPrefsSpec& spec = prefsSpec();
+  for (int i = 0; i < spec.rowCount; ++i) rows[n++] = spec.rows[i];
+  if (spec.rows) return n;
   for (int i = 0; i < spec.count; ++i)
     if (!isNumber(spec.prefs[i]) && !spec.prefs[i].retired) rows[n++] = i;
   return n;
@@ -4436,6 +4449,42 @@ int appPrefsPitch(int n, int room, const LineLayout& l) {
 }
 }  // namespace
 
+// A dialog at the area's foot: its first row, its rows' pitch and what is
+// between the last row's and its buttons, at Classic's line.
+namespace {
+constexpr int kFootFirstRow = 90, kFootPitch = 66, kFootEnd = 3, kFootButtonX = 21, kFootBelow = 24;
+// The area's white around it, and above it.
+constexpr int kFootSide = 2, kFootAbove = 5;
+}  // namespace
+
+Rect App::footDialogRect(int h) const {
+  int bottom = contentBottom() - kFootSide;
+  if (bottom - h < kFootSide) bottom = area().h - kFootSide;
+  return {kFootSide, std::max(0, bottom - h), area().w - 2 * kFootSide, h};
+}
+
+Rect App::footDialogButton(const Rect& r, int i) const {
+  static constexpr int kW[2] = {150, 150};
+  static constexpr const char* kLabels[2] = {"OK", "Cancel"};
+  return chrome::DialogBox{r, layout()}.button(kW, kLabels, i, kFootButtonX, kFootBelow, 15);
+}
+
+void App::drawFootDialog(Surface& s, const Rect& r, const char* title) const {
+  const int top = std::max(0, r.y - kFootAbove);
+  s.fill({0, top, area().w, r.bottom() + kFootSide - top}, kWhite);
+  chrome::dialogFrame(s, r, title, layout());
+  chrome::commandButton(s, footDialogButton(r, 0), "OK", true, layout());
+  chrome::commandButton(s, footDialogButton(r, 1), "Cancel", false, layout());
+}
+
+int App::appPrefsFootPitch() const {
+  const LineLayout l = layout();
+  int rows[kMaxAppPrefs];
+  const int n = std::max(1, appPrefsRows(rows));
+  const int fixed = l.px(kFootFirstRow) + l.px(kFootEnd) + l.buttonH() + l.px(kFootBelow);
+  return std::min(l.tapH(kFootPitch), (area().h - 2 * kFootSide - fixed) / n);
+}
+
 bool App::appPrefsCompact() const {
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
@@ -4447,6 +4496,9 @@ Rect App::appPrefsRect() const {
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
   const LineLayout l = layout();
+  if (prefsSpec().atFoot)
+    return footDialogRect(l.px(kFootFirstRow) + n * appPrefsFootPitch() + l.px(kFootEnd) + l.buttonH() +
+                          l.px(kFootBelow));
   const int room = appPrefsRoom(turned(orientation()), area().h);
   const bool compact = appPrefsCompact();
   const int h = compact ? appPrefsHeight(1, true, 0, l) + appPrefsPitch(n, room, l) * std::max(0, n - 1)
@@ -4471,12 +4523,15 @@ int App::appPrefsLabelRight() const {
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
   for (int r = 0; r < n; ++r) widest = std::max(widest, Surface::textWidth(fonts::kBold, spec.prefs[rows[r]].label));
-  return appPrefsRect().x + std::max(l.px(kAppPrefsLabelRight), l.px(kAppPrefsLabelLeft) + widest);
+  // Across the area, the two columns meet short of its middle.
+  const Rect r = appPrefsRect();
+  return r.x + std::max(spec.atFoot ? r.w * 4 / 9 : l.px(kAppPrefsLabelRight), l.px(kAppPrefsLabelLeft) + widest);
 }
 
 int App::appPrefsRowTop(int row) const {
   const LineLayout l = layout();
   const Rect r = appPrefsRect();
+  if (prefsSpec().atFoot) return r.y + l.px(kFootFirstRow) + appPrefsFootPitch() * row;
   if (!appPrefsCompact()) return r.y + l.px(kAppPrefsFirstRow) + l.px(kAppPrefsRowPitch) * row;
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
@@ -4487,6 +4542,7 @@ int App::appPrefsRowTop(int row) const {
 // OK and Cancel, as Set Time's (kOk, kCancel), 24 px above the foot, or 12
 // when compact.
 Rect App::appPrefsButton(int i) const {
+  if (prefsSpec().atFoot) return footDialogButton(appPrefsRect(), i);
   static constexpr int kW[2] = {kOk.w, kCancel.w};
   static constexpr const char* kLabels[2] = {"OK", "Cancel"};
   const chrome::DialogBox d = {appPrefsRect(), layout()};
@@ -4528,7 +4584,11 @@ Refresh App::tapAppPrefs(int x, int y) {
 
 void App::drawAppPrefs(Surface& s) const {
   const AppPrefsSpec& spec = prefsSpec();
-  chrome::dialogFrame(s, appPrefsRect(), spec.title, layout());
+  if (spec.atFoot) {
+    drawFootDialog(s, appPrefsRect(), spec.title);
+  } else {
+    chrome::dialogFrame(s, appPrefsRect(), spec.title, layout());
+  }
   int rows[kMaxAppPrefs];
   const int n = appPrefsRows(rows);
   for (int r = 0; r < n; ++r) {
@@ -4536,6 +4596,7 @@ void App::drawAppPrefs(Surface& s) const {
     chrome::pickerRow(s, appPrefsLabelRight(), appPrefsRowTop(r), p.label,
                       p.choices[prefsDraft_[static_cast<size_t>(rows[r])]], layout());
   }
+  if (spec.atFoot) return;  // drawn with its frame
   chrome::commandButton(s, appPrefsOk(), "OK", true, layout());
   chrome::commandButton(s, appPrefsCancel(), "Cancel", false, layout());
 }

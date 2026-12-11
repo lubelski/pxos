@@ -181,11 +181,12 @@ The layout (`src/ui/reader_layout.h`):
   headings. Every heading is the same Bold, whatever its level, but a
   chapter's first (below).
 - Lines are the font's line apart (`LineLayout::line`, 33 px at Classic,
-  22 at Compact), which already holds the font's leading.
+  22 at Compact), which already holds the font's leading; a quarter more
+  with Line spacing Open ([Preferences](#menus-and-preferences)).
 - Words wrap at spaces; a word wider than the line breaks where it stops
   fitting.
 - Paragraphs and list items are half a line apart, with no first-line
-  indent: the plainer of the two, and one that needs no measure of an em.
+  indent, or with Paragraphs Indented the other way round.
 - A heading has a whole line above it and half a line below, and goes to
   the next page rather than end one.
 - **A chapter's start.** A chapter whose first block is a heading opens
@@ -195,8 +196,9 @@ The layout (`src/ui/reader_layout.h`):
   lines; then the text. A heading of more than two lines at that size, or
   with a word wider than the line, is drawn at its own. The chapter's other headings are as above, and a
   chapter that starts with anything else is as it was.
-- Full screen, 16 px margins on all four sides, inside the black border.
-  With Full screen Off, 16 px at each side, and the text 12 px (at
+- Full screen, 16 px margins on all four sides, inside the black border,
+  or 32 at the left and right with Margins Wide. With Full screen Off, the
+  same at each side, and the text 12 px (at
   Classic's line) under the title row and above the area's foot.
 
 **The place** is kept as the chapter (its spine item) and a byte offset in
@@ -290,18 +292,30 @@ page as it was. Up and Down page through a long list.
 
 ## Menus and Preferences
 
-- In a book: **Book** (Library, Contents) and **Options** (Preferences…,
-  About).
+- In a book: **Book** (Library, Contents) and **Options** (Font…,
+  Preferences…, About).
 - In the library: Options only.
-- **Preferences…** opens the Reader's own dialog, as Memos' does: Font,
-  System by default (the default font, Preferences > Text), or any font of
-  the collection, and Full screen, On by default
-  ([Full screen](#full-screen)). Their lines in a snapshot's settings.txt
-  are `reader-font:` and `reader-full-screen:`. The library, the page and
-  Contents all draw in its Font. An app's Preferences dialog moves its
-  column of labels right as far as its widest label needs ("Full screen:",
-  and Tasks' "Categories:", which went under the dialog's left edge
-  before), 16 px (scaled) clear of the dialog's left.
+- **Font…** is the font the library, the page and Contents all draw in:
+  System (the default), which is the default font (Preferences > Text), or
+  any font of the collection. Its dialog has a box for each, System's with
+  its name and the others with "Abc" in themselves.
+- **Preferences…** is the rest. Each is as the page was before it, by
+  default:
+
+  | Preference | Choices |
+  |---|---|
+  | Line spacing | Normal, or Open: a quarter more between lines |
+  | Margins | Normal, 16 px at each side, or Wide, 32 |
+  | Paragraphs | Spaced, or Indented: no gap between them, and each one's first line in by a line's height, but for the first in a chapter or after a heading |
+  | Full screen | On, or Off ([Full screen](#full-screen)) |
+
+Both dialogs are as wide as the area, at its foot, as Palm's were
+(`AppPrefsSpec::atFoot`; only the Reader's are, so far). Their lines in a
+snapshot's settings.txt are `reader-font:`, `reader-full-screen:`,
+`reader-line-spacing:`, `reader-margins:` and `reader-paragraphs:`. The
+record keeps them in the order they were added, so one saved before any of
+them loads with it at its default; the dialog has an order of its own
+(`AppPrefsSpec::rows`).
 
 ## Where it is left (as-reader)
 

@@ -1,0 +1,168 @@
+// Reading a book (app_reader.cpp, docs/reader.md): the Reader's dialogs.
+// Included by test_ui.cpp, after test_ui_reader.h.
+#pragma once
+
+namespace {
+
+// The owner's screen, held as `o`: the 5-way Nav, and a black border.
+Settings readersSettings(Orientation o = Orientation::Upright) {
+  return navigatorAs(o, withBorder(Border{{8, 4, 4, 4}}));
+}
+
+// The keeper's book, open at its first page.
+struct BookRig : Rig {
+  explicit BookRig(ReaderCard& rc, const Settings& s = testDefaults(), const AppPrefs* prefs = nullptr) : Rig(s) {
+    if (rc.card.files.empty()) rc.add("lamp-keeper.epub", epub_builder::makeEpub(keeperBook()));
+    app.setBooks(&rc.books);
+    if (prefs) app.setAppPrefs(*prefs);
+    bool found = false;
+    app.devOpenApp("reader", t += 1000, found);
+    if (at("screen=reader:library")) tapAt({60, 90, 1, 1});
+    CHECK(found && at("screen=reader:page page="));
+  }
+  Refresh tapAt(const Rect& r) {
+    const Point p = app.tapPoint(r);
+    return tap(p.x, p.y);
+  }
+  // Options > Font… (0) or Preferences… (1).
+  void options(int item) {
+    if (where().find(" bars=hidden") != std::string::npos) tapAt({app.screenAreaRect().w / 2, 4, 1, 1});
+    tapAt({4, 4, 1, 1});  // the title's tab
+    const chrome::Menu m[2] = {{"Book", nullptr, 0}, {"Options", nullptr, 0}};
+    const FontFamily f = app.settings().fontFamily;
+    tapAt(chrome::menuTitleRect(m, 2, 1, chrome::titleRow(lay(f), fonts::family(f).bold)));
+    tapMenu(*this, item);
+  }
+  // The pixels shown.
+  std::vector<uint8_t> pixels(RenderMode mode = RenderMode::Mono) const {
+    Screen sc;
+    Surface s = sc.surface(mode);
+    app.draw(s, t);
+    return sc.px;
+  }
+};
+
+// What a record from before a preference was added loads as.
+void reader_old_preferences() {
+  AppPrefsSpec old = kReaderPrefs;
+  old.count = 2;
+  const AppPrefsSpec* const olds[] = {&old};
+  AppPrefs was(olds, 1);
+  was.set(0, 0, 3);  // Compact
+  was.set(0, 1, 0);  // Full screen Off
+  std::vector<uint8_t> record;
+  was.encode(0, record);
+  AppPrefs now = organizerAppPrefs();
+  const int reader = now.find("reader");
+  CHECK(now.decode(reader, record.data(), record.size()) == AppPrefsLoad::Loaded);
+  CHECK(now.get(reader, 0) == 3 && now.get(reader, 1) == 0);
+  for (int i = 2; i < now.spec(reader).count; ++i) CHECK(now.get(reader, i) == now.spec(reader).prefs[i].initial);
+  // And from a snapshot's settings.txt that has no word of them.
+  AppPrefs text = organizerAppPrefs();
+  const std::string whole = Rig().app.settingsFileText();
+  const std::string lines = whole.substr(0, whole.find('\n') + 1) + "reader-font: Classic\nreader-paragraphs: Indented\n";
+  CHECK(applyAppPrefsText(lines.data(), lines.size(), text));
+  CHECK(text.get(reader, 0) == 1 && text.get(reader, 2) == 0 && text.get(reader, 4) == 1);
+}
+
+// Preferences… and Font…, across the foot of the area, held each way and in
+// each font: each part on it and clear of the others, and what they set.
+void reader_dialogs() {
+  ReaderCard rc;
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp, Orientation::RightEdgeDown}) {
+    BookRig r(rc, readersSettings(o));
+    const Rect area = r.app.screenAreaRect();
+    const auto inArea = [&](const Rect& b) {
+      CHECK(b.x >= 2 && b.y >= 0 && b.right() <= area.w - 2 && b.bottom() <= area.h - 2 && b.w > 0 && b.h > 0);
+    };
+    r.options(1);
+    CHECK(over(r, "app_prefs"));
+    int rows = 0;
+    for (; r.app.overlayRowAt(rows).h > 0; ++rows) {
+      inArea(r.app.overlayRowAt(rows));
+      if (rows > 0) CHECK(r.app.overlayRowAt(rows).y >= r.app.overlayRowAt(rows - 1).y + kTouchMin - 8);
+    }
+    CHECK(rows == organizerAppPrefs().spec(organizerAppPrefs().find("reader")).rowCount);
+    for (int i : {0, 1}) {
+      inArea(r.app.overlayButtonAt(i));
+      CHECK(r.app.overlayButtonAt(i).y >= r.app.overlayRowAt(rows - 1).bottom() - 12);
+    }
+    renderBoth(r.app, r.t, o == Orientation::Upright ? "reader-prefs-dialog" : o == Orientation::RightEdgeUp ? "reader-prefs-dialog-turned" : "reader-prefs-dialog-turned-left");
+    // Line spacing: Open, and OK. A quarter more.
+    const int line = lay().line;
+    tapRow(r, 0);
+    CHECK(over(r, "popup"));
+    r.tapAt(r.app.popupItemRect(1));
+    logLines.clear();
+    tapButton(r, 0);
+    CHECK(logged("line-spacing=Open"));
+    r.pixels();
+    CHECK(logged((" line=" + std::to_string(line + (line + 2) / 4)).c_str()));
+    // Margins: Wide, then Cancel: as it was.
+    r.options(1);
+    tapRow(r, 1);
+    r.tapAt(r.app.popupItemRect(1));
+    logLines.clear();
+    tapButton(r, 1);
+    r.pixels();
+    CHECK(!logged("ui: reader layout") && over(r, "none"));
+    // Font…: a box for each, the one it is in chosen.
+    r.options(0);
+    CHECK(over(r, "reader_font"));
+    for (int i = 0; i < fonts::kAppFontChoiceCount; ++i) {
+      const Rect b = r.app.overlayRowAt(i);
+      inArea(b);
+      if (i > 0) CHECK(b.x >= r.app.overlayRowAt(i - 1).right() && b.y == r.app.overlayRowAt(i - 1).y);
+    }
+    CHECK(tapRow(r, 0) == Refresh::None);
+    renderBoth(r.app, r.t, o == Orientation::Upright ? "reader-font-dialog" : "reader-font-dialog-turned");
+    CHECK(tapRow(r, 2) == Refresh::Fast);
+    logLines.clear();
+    tapButton(r, 1);
+    CHECK(logged("ui: dialog cancel name=reader_font") && !logged("ui: app prefs") && over(r, "none"));
+    r.options(0);
+    tapRow(r, 2);
+    tapButton(r, 0);
+    CHECK(logged("ui: app prefs app=reader font=Thin") && logged("ui: dialog ok name=reader_font changed=1"));
+    CHECK(over(r, "none") && r.at("screen=reader:page"));
+  }
+}
+
+// The page, as its preferences set it.
+void reader_page_preferences() {
+  ReaderCard rc;
+  const struct {
+    int pref;
+    const char* name;
+  } kSet[] = {{2, "reader-open-lines"}, {3, "reader-wide-margins"}, {4, "reader-indented"}};
+  for (const auto& k : kSet) {
+    BookRig r(rc, readersSettings());
+    const std::vector<uint8_t> as = r.pixels();
+    setReaderPref(r, k.pref, 1);
+    CHECK(r.pixels() != as);
+    r.key(Key::RightButton);
+    renderBoth(r.app, r.t, k.name);
+    setReaderPref(r, k.pref, 0);
+    r.key(Key::LeftButton);
+    CHECK(r.pixels() == as);
+  }
+  // Wide margins are 32 px, at each side alone; turned, inside the upright
+  // page's width.
+  logLines.clear();
+  BookRig w(rc, testDefaults());
+  setReaderPref(w, 3, 1);
+  w.pixels();
+  CHECK(logged(" w=416 h=768 "));
+  BookRig t(rc, heldAs(Orientation::RightEdgeUp));
+  setReaderPref(t, 3, 1);
+  t.pixels();
+  CHECK(logged(" w=416 h=448 "));
+}
+
+void test_reader_book() {
+  reader_old_preferences();
+  reader_dialogs();
+  reader_page_preferences();
+}
+
+}  // namespace

@@ -18,7 +18,7 @@
 
 namespace ui {
 
-// The Reader's preferences (Font, as Memos' is) and its state: the view,
+// The Reader's preferences and its state: the view,
 // and where each book was left.
 extern const AppPrefsSpec kReaderPrefs;
 extern const AppPrefsSpec kReaderState;
@@ -74,7 +74,7 @@ struct ReaderData {
   // Its pages, and what they were set for.
   ReaderPages pages;
   const Glyph* pagesGlyphs = nullptr;
-  int pagesSpine = -1, pagesW = 0, pagesH = 0, pagesLine = 0;
+  int pagesSpine = -1, pagesW = 0, pagesH = 0, pagesLine = 0, pagesIndent = 0;
 };
 
 }  // namespace ui

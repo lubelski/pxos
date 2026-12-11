@@ -590,6 +590,7 @@ class App {
     EventDetails, EventTime,
     ConfirmMacRestore,  // Sync: restore the backup the Mac offers?
     FileDetails,  // Files: a file's name, folder, size and date
+    ReaderFont,   // the Reader's Options > Font…
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, KeyboardLayout, Orientation,
@@ -808,6 +809,12 @@ class App {
   bool appPrefsCompact() const;
   int appPrefsLabelRight() const;
   Rect appPrefsButton(int i) const;  // OK, Cancel
+  // A dialog across the area's foot (AppPrefsSpec::atFoot), `h` px tall: its
+  // place, its OK (0) and Cancel (1), and all of it but what it holds.
+  Rect footDialogRect(int h) const;
+  Rect footDialogButton(const Rect& r, int i) const;
+  void drawFootDialog(Surface& s, const Rect& r, const char* title) const;
+  int appPrefsFootPitch() const;
   int appPrefsRowTop(int row) const;
   Rect appPrefsOk() const;
   Rect appPrefsCancel() const;
@@ -1575,6 +1582,18 @@ class App {
   enum class ReaderView : uint8_t { Library, Page, Contents };
   // The font the Reader draws in: its Font choice, or the default font.
   FontFamily readerFont() const;
+  // One of its preferences (app_reader.cpp's ReaderPref).
+  uint32_t readerPref(int pref) const;
+  // The page's margin at each side, and its lines' pitch.
+  int readerMargin() const;
+  int readerPitch() const;
+  // Options > Font…: a box for each choice, "Abc" in it.
+  Refresh openReaderFont();
+  Rect readerFontRect() const;
+  Rect readerFontBox(int choice) const;
+  Rect readerFontButton(int i) const { return footDialogButton(readerFontRect(), i); }
+  Refresh tapReaderFont(int x, int y);
+  void drawReaderFont(Surface& s) const;
   ReaderData& reader() const;
   // Opens the Reader where it was left (as-reader): the book last read, at
   // its place, or the library.

@@ -10,7 +10,9 @@
 //     leading.
 //   - Words wrap at spaces; a word wider than the line breaks where it
 //     stops fitting (wrapText, text.h). A line break in the book is kept.
-//   - Paragraphs and list items are half a line apart, with no indent.
+//   - Paragraphs and list items are half a line apart, with no indent; or
+//     with ReaderType::indent no gap, and a paragraph's first line in by
+//     that, but for the first in the chapter or after a heading.
 //   - A heading has a whole line above it and half a line below, and goes
 //     to the next page rather than end one: it needs room for itself and
 //     the first line after it.
@@ -38,10 +40,14 @@ struct ReaderType {
   const Font* bold = nullptr;  // its Bold, for headings
   int line = 33;               // the line pitch
   int lead = 3;                // the lines above a chapter's heading
+  // How far in a paragraph's first line is, and then no gap is between
+  // paragraphs; 0 for a gap and no indent.
+  int indent = 0;
 };
 
 enum class ReaderLineKind : uint8_t {
   Text,      // Standard, from the left
+  Indented,  // the same, ReaderType::indent in
   Heading,   // Bold, from the left
   Title,     // a chapter's heading: Bold at twice its pixels, centered
   LongTitle,  // the same, too long for that: Bold, centered

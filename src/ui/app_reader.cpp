@@ -19,15 +19,31 @@ namespace ui {
 
 namespace {
 
-enum ReaderPref : int { kReaderPrefFont = 0, kReaderPrefFullScreen = 1 };
+enum ReaderPref : int {
+  kReaderPrefFont = 0,
+  kReaderPrefFullScreen = 1,
+  kReaderPrefLines = 2,
+  kReaderPrefMargins = 3,
+  kReaderPrefParagraphs = 4,
+};
 constexpr const char* kOffOn[] = {"Off", "On"};
+constexpr const char* kLineSpacings[] = {"Normal", "Open"};
+constexpr const char* kMargins[] = {"Normal", "Wide"};
+constexpr const char* kParagraphs[] = {"Spaced", "Indented"};
 constexpr AppPref kReaderPrefList[] = {
     {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontSystem},
     // Full screen while reading, on by default (owner's direction,
     // 2026-12-05). Added at the end, so a record saved before it loads
     // with it On, and needs no new version.
     {"full-screen", "Full screen:", kOffOn, 2, 1},
+    // At the end too (2026-12-11), each at what the page was before it.
+    {"line-spacing", "Line spacing:", kLineSpacings, 2, 0},
+    {"margins", "Margins:", kMargins, 2, 0},
+    {"paragraphs", "Paragraphs:", kParagraphs, 2, 0},
 };
+// Preferences… shows these; Font… is a dialog of its own.
+constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines, kReaderPrefMargins, kReaderPrefParagraphs,
+                                       kReaderPrefFullScreen};
 constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
 
 // The state: the view, then kReaderPlaces books, the most recent first,
@@ -49,12 +65,15 @@ static_assert(kReaderStateWords <= kMaxAppPrefs, "the state fits one record");
 // The page's side margins, and the gaps above and below the text under
 // the title row, at Classic's line (LineLayout::px()). Full screen the
 // margin is on all four sides, inside the black border.
-constexpr int kMargin = 16;
+constexpr int kMargin = 16, kWideMargin = 32;
 constexpr int kTextGap = 12;
 // Between the book's title and the page's place in the title row.
 constexpr int kTitleCountGap = 24;
-// Full screen, the longest line: the upright page's, inside its margins.
-constexpr int kMaxLineW = kScreenW - 2 * kMargin;
+// Options > Font…, at Classic's line: the boxes' top in the dialog, their
+// height and what is under them; and in pixels, how far in from its sides
+// they are, the room between them, and their border.
+constexpr int kFontTop = 84, kFontH = 90, kFontUnder = 45;
+constexpr int kFontSide = 22, kFontGap = 4, kFontBorder = 2;
 // The library's dividers end here, 36 px in from the area's right, clear
 // of the scroll bar, as Tasks' headings' rules do.
 constexpr int kListRightInset = 36;
@@ -106,7 +125,16 @@ void drawWrapped(Surface& s, const Font& f, int x, int top, int width, int pitch
 
 }  // namespace
 
-const AppPrefsSpec kReaderPrefs = {"reader", "Reader Preferences", 1, kReaderPrefList, kReaderPrefCount};
+const AppPrefsSpec kReaderPrefs = {"reader",
+                                   "Preferences",
+                                   1,
+                                   kReaderPrefList,
+                                   kReaderPrefCount,
+                                   AppPrefsKind::Saved,
+                                   nullptr,
+                                   kReaderPrefRows,
+                                   sizeof(kReaderPrefRows),
+                                   true};
 const AppPrefsSpec kReaderState = {"reader", nullptr, 1, kReaderStateList, kReaderStateWords, AppPrefsKind::Unsaved};
 
 uint32_t readerBookKey(const std::string& file, uint64_t size) {
@@ -118,14 +146,22 @@ uint32_t readerBookKey(const std::string& file, uint64_t size) {
 
 // --- The state ------------------------------------------------------------------
 
-FontFamily App::readerFont() const {
-  const uint32_t choice = readerPrefs_ < 0 ? fonts::kAppFontSystem : appPrefs_.get(readerPrefs_, kReaderPrefFont);
-  return fonts::appFont(choice, settings_.fontFamily);
+uint32_t App::readerPref(int pref) const {
+  return readerPrefs_ < 0 ? kReaderPrefList[pref].initial : appPrefs_.get(readerPrefs_, pref);
+}
+
+FontFamily App::readerFont() const { return fonts::appFont(readerPref(kReaderPrefFont), settings_.fontFamily); }
+
+int App::readerMargin() const { return readerPref(kReaderPrefMargins) ? kWideMargin : kMargin; }
+
+int App::readerPitch() const {
+  const int line = fonts::family(readerFont()).layoutLine;
+  return readerPref(kReaderPrefLines) ? line + (line + 2) / 4 : line;  // Open: a quarter more
 }
 
 bool App::readerFullScreen() const {
   if (screen_ != Screen::Reader || readerView_ != ReaderView::Page || !rd_ || !rd_->open) return false;
-  return readerPrefs_ < 0 || appPrefs_.get(readerPrefs_, kReaderPrefFullScreen) != 0;
+  return readerPref(kReaderPrefFullScreen) != 0;
 }
 
 Refresh App::readerShowBars(bool shown, const char* why) {
@@ -361,18 +397,19 @@ void App::readerLoadChapter() const {
 
 Rect App::readerTextRect() const {
   const LineLayout l = layout();
+  const int margin = readerMargin();
   if (fullScreen()) {
     // The whole screen inside the border, the margin on every side. The
     // bars, shown, cover its top and bottom; it does not move for them.
     // Turned, the line is held to the upright page's width, 448 px, and
     // centered: 768 px is a long line to read.
     const Rect f = fullScreenRect();
-    const int w = std::min(f.w - 2 * kMargin, kMaxLineW);
+    const int w = std::min(f.w, kScreenW) - 2 * margin;
     return {f.x + (f.w - w) / 2, f.y + kMargin, w, std::max(l.line, f.h - 2 * kMargin)};
   }
   const int top = l.titleH() + l.px(kTextGap);
   const int bottom = contentBottom() - l.px(kTextGap);
-  return {kMargin, top, area().w - 2 * kMargin, std::max(l.line, bottom - top)};
+  return {margin, top, area().w - 2 * margin, std::max(l.line, bottom - top)};
 }
 
 std::string App::readerPageText() const {
@@ -389,11 +426,14 @@ const ReaderPages& App::readerPages() const {
   readerLoadChapter();
   const fonts::Family& f = fonts::family(readerFont());
   const Rect tr = readerTextRect();
-  const int line = f.layoutLine;
-  if (r.pagesSpine != r.spine || r.pagesGlyphs != f.standard->glyphs || r.pagesW != tr.w || r.pagesH != tr.h ||
+  const int line = readerPitch();
+  const int indent = readerPref(kReaderPrefParagraphs) ? line : 0;
+  if (r.pagesSpine != r.spine || r.pagesIndent != indent || r.pagesGlyphs != f.standard->glyphs || r.pagesW != tr.w || r.pagesH != tr.h ||
       r.pagesLine != line) {
     // A page turned is short: less room above a chapter's heading.
-    layoutChapter(r.chapter, ReaderType{f.standard, f.bold, line, turned(orientation()) ? 1 : 3}, tr.w, tr.h, r.pages);
+    layoutChapter(r.chapter, ReaderType{f.standard, f.bold, line, turned(orientation()) ? 1 : 3, indent}, tr.w, tr.h,
+                  r.pages);
+    r.pagesIndent = indent;
     r.pagesSpine = r.spine;
     r.pagesGlyphs = f.standard->glyphs;
     r.pagesW = tr.w;
@@ -591,6 +631,68 @@ Refresh App::tapReader(int x, int y) {
   return Refresh::None;
 }
 
+// --- Options > Font… --------------------------------------------------------------
+
+Refresh App::openReaderFont() {
+  if (readerPrefs_ < 0) return Refresh::None;
+  prefsDraft_.assign(1, readerPref(kReaderPrefFont));
+  overlay_ = Overlay::ReaderFont;
+  log("ui: dialog open name=reader_font");
+  return Refresh::Fast;
+}
+
+Rect App::readerFontRect() const {
+  const LineLayout l = layout();
+  return footDialogRect(l.px(kFontTop) + l.px(kFontH) + l.px(kFontUnder) + l.buttonH() + l.px(24));
+}
+
+// System's box is as wide as its name needs, and the rest share what is left.
+Rect App::readerFontBox(int choice) const {
+  const LineLayout l = layout();
+  const Rect r = readerFontRect();
+  const int n = fonts::kAppFontChoiceCount, room = r.w - 2 * kFontSide - kFontGap * (n - 1);
+  const Font& system = *fonts::family(settings_.fontFamily).standard;
+  const int first = std::max(room / n, Surface::textWidth(system, fonts::kAppFontChoices[0]) + 2 * l.px(8));
+  const int w = (room - first) / (n - 1);
+  const int x = r.x + kFontSide + (choice > 0 ? first + kFontGap + (choice - 1) * (w + kFontGap) : 0);
+  return {x, r.y + l.px(kFontTop), choice > 0 ? w : first, l.px(kFontH)};
+}
+
+Refresh App::tapReaderFont(int x, int y) {
+  if (readerFontButton(0).contains(x, y)) {
+    AppPrefs next = appPrefs_;
+    next.set(readerPrefs_, kReaderPrefFont, prefsDraft_[0]);
+    const bool changed = changeAppPrefs(next, "ok");
+    log("ui: dialog ok name=reader_font changed=%d", changed ? 1 : 0);
+    return closeOverlay("ok");
+  }
+  if (readerFontButton(1).contains(x, y)) {
+    log("ui: dialog cancel name=reader_font");
+    return closeOverlay("cancel");
+  }
+  for (int i = 0; i < fonts::kAppFontChoiceCount; ++i) {
+    if (!readerFontBox(i).contains(x, y)) continue;
+    if (prefsDraft_[0] == static_cast<uint32_t>(i)) return Refresh::None;
+    prefsDraft_[0] = static_cast<uint32_t>(i);
+    return Refresh::Fast;
+  }
+  return Refresh::None;  // modal
+}
+
+void App::drawReaderFont(Surface& s) const {
+  drawFootDialog(s, readerFontRect(), "Font");
+  for (int i = 0; i < fonts::kAppFontChoiceCount; ++i) {
+    const Rect b = readerFontBox(i);
+    const bool chosen = prefsDraft_[0] == static_cast<uint32_t>(i);
+    s.fill(b, kBlack);
+    if (!chosen) s.fill({b.x + kFontBorder, b.y + kFontBorder, b.w - 2 * kFontBorder, b.h - 2 * kFontBorder}, kWhite);
+    // System in the font it is now, each of the others in itself.
+    const Font& f = *fonts::family(fonts::appFont(static_cast<uint32_t>(i), settings_.fontFamily)).standard;
+    s.textCentered(f, b.x, b.w, b.y + (b.h - f.lineHeight) / 2, i == 0 ? fonts::kAppFontChoices[0] : "Abc",
+                   chosen ? kWhite : kBlack);
+  }
+}
+
 // --- Drawing ----------------------------------------------------------------------
 
 void App::drawReader(Surface& s) const {
@@ -658,6 +760,7 @@ void App::drawReader(Surface& s) const {
     drawWrapped(s, body, tr.x, tr.y, tr.w, l.line, r.chapterError);
   } else {
     const int page = p.pageOf(r.offset);
+    const int indent = r.pagesIndent;
     std::string line;
     for (uint32_t i = p.begin(page); i < p.end(page); ++i) {
       const ReaderLine& ln = p.lines[i];
@@ -666,6 +769,9 @@ void App::drawReader(Surface& s) const {
       switch (ln.kind) {
         case ReaderLineKind::Text:
           s.text(body, tr.x, y, line.c_str(), kBlack);
+          break;
+        case ReaderLineKind::Indented:
+          s.text(body, tr.x + indent, y, line.c_str(), kBlack);
           break;
         case ReaderLineKind::Heading:
           s.text(bold, tr.x, y, line.c_str(), kBlack);

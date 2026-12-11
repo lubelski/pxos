@@ -198,6 +198,23 @@ void test_chapter_start() {
   set("<h1>Autumn</h1><p>One.</p>");
   CHECK((tops() == std::vector<int>{22, 86, 130}));
   t.lead = 3;
+  // Indented: no gaps, and a line's height in, but after a heading.
+  t.indent = 22;
+  set("<h1>Autumn</h1><p>One.</p><p>Two.</p><h2>More</h2><p>Three.</p><p>Four.</p><ul><li>Oil</li></ul><p>Five.</p>");
+  CHECK((kinds() == std::vector<K>{K::Title, K::Rule, K::Text, K::Indented, K::Heading, K::Text, K::Indented, K::Text,
+                                   K::Indented}));
+  CHECK((tops() == std::vector<int>{66, 130, 174, 196, 240, 273, 295, 317, 339}));
+  // Its first line is as much shorter, and the others are not.
+  set("<p>One.</p><p>The keeper climbed the stairs at dusk, one hundred and twelve of them, and lit the lamp, and the "
+      "first ship's lights came up out of the south.</p>");
+  for (size_t i = 1; i < p.lines.size(); ++i) {
+    const std::string line(c.text.data() + p.lines[i].start, p.lines[i].end - p.lines[i].start);
+    CHECK(p.lines[i].kind == (i == 1 ? K::Indented : K::Text));
+    CHECK(textSpanWidth(*t.body, line, 0, static_cast<int>(line.size())) <= (i == 1 ? 418 : 440));
+    CHECK(i == 1 || p.lines[i].start == p.lines[i - 1].end + 1);
+  }
+  CHECK(p.lines.size() >= 4);
+  t.indent = 0;
   // Two lines at twice its pixels; more, and it is its own size.
   set("<h1>The Lamp and the Log of the Keeper</h1><p>One.</p>");
   CHECK((kinds() == std::vector<K>{K::Title, K::Title, K::Rule, K::Text} && tops()[1] == 66 + 44));

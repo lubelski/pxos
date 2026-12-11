@@ -93,6 +93,13 @@ struct AppPrefsSpec {
   // defaults. Only for a record laid out as this version's (the same
   // values, each the same size), whose values changed meaning.
   AppPrefsUpgrade upgrade = nullptr;
+  // The preferences its dialog shows, in order, `rowCount` of them, where
+  // they are not all of them in the record's; the rest are chosen elsewhere
+  // (the Reader's Font, in a dialog of its own).
+  const uint8_t* rows = nullptr;
+  uint8_t rowCount = 0;
+  // The dialog is across the area's whole width, at its foot.
+  bool atFoot = false;
 };
 
 // The spec's key in the device's NVS: "ap-memos" for preferences,

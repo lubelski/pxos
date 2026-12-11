@@ -8154,6 +8154,7 @@ void test_scroll_bar_style() {
 #include "test_ui_reader.h"
 #include "test_ui_datebook.h"
 #include "test_ui_navigator.h"
+#include "test_ui_reader_book.h"
 #include "test_ui_drive.h"
 #include "test_ui_icon_stipple.h"
 #include "test_ui_splash.h"
@@ -8205,6 +8206,19 @@ int main(int argc, char** argv) {
   // PXOS_UI_SCROLL=1: only dragging near the right edge (test_ui_scroll.h).
   if (const char* only = std::getenv("PXOS_UI_SCROLL"); only && *only == '1') {
     test_scroll_drag();
+    std::printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+  }
+  // PXOS_UI_READER=1: only the Reader (test_ui_reader.h, test_ui_reader_book.h).
+  if (const char* only = std::getenv("PXOS_UI_READER"); only && *only == '1') {
+    test_reader_library_and_pages();
+    test_reader_names_stay();
+    test_reader_font_turned_and_sleep();
+    test_reader_library_rows();
+    test_reader_empty_and_broken();
+    test_reader_black_border();
+    test_reader_full_screen();
+    test_reader_book();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
   }
@@ -8368,6 +8382,7 @@ int main(int argc, char** argv) {
   test_reader_empty_and_broken();
   test_reader_black_border();
   test_reader_full_screen();
+  test_reader_book();
   test_kerning();
   test_fonts_drafts();
   test_black_border();
