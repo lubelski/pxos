@@ -387,7 +387,7 @@ void test_menu_items_all_work() {
       {"calc", {{"Options", {"Recent Calculations…", "About"}}}},
       {"clock", {{"Options", {"Set Time…", "Set Date…", "About"}}}},
       {"timer", {{"Options", {"About"}}}},
-      {"reader", {{"Options", {"Preferences…", "About"}}}},
+      {"reader", {{"Options", {"Font…", "Preferences…", "About"}}}},
       {"sync", {{"Options", {"Forget This Mac…", "About"}}}},
       {"fonts", {{"Options", {"Test Card", "About"}}}},
       {"prefs", {{"Options", {"About"}}}},

@@ -494,7 +494,7 @@ void test_reader_empty_and_broken() {
   // Its only menu, Options: Preferences… opens the Reader's own.
   r.tap(kBarMenu, kBarY);
   CHECK(logged("ui: menu open title=Options"));
-  CHECK(tapMenu(r, 0) == Refresh::Fast);
+  CHECK(tapMenu(r, 1) == Refresh::Fast);
   CHECK(logged("ui: dialog open name=app_prefs app=reader"));
   renderBoth(r.app, r.t, "reader-prefs");
   tapButton(r, 1);
@@ -679,11 +679,11 @@ void test_reader_full_screen() {
     CHECK(m.where().find("overlay=menu bars=shown") != std::string::npos);
   }
   r.tap(240, 20);
-  // Options > Preferences…: Font and Full screen, over the page with its
-  // bars; Cancel leaves them shown.
+  // Options > Preferences…, over the page with its bars; Cancel leaves them
+  // shown.
   r.tap(20, 20);   // the tab: Book
   r.tap(170, 20);  // the Options menu's title
-  CHECK(tapMenu(r, 0) == Refresh::Fast);
+  CHECK(tapMenu(r, 1) == Refresh::Fast);
   CHECK(logged("ui: dialog open name=app_prefs app=reader"));
   renderBoth(r.app, r.t, "reader-full-screen-prefs");
   tapButton(r, 1);

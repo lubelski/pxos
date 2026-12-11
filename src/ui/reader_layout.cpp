@@ -99,9 +99,21 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
     const bool heading = b.kind == book::BlockKind::Heading;
     const Font& f = heading ? *t.bold : *t.body;
     text.assign(c.text.data() + b.start, b.len);
-    wrapText(f, text, width, wrapped);
+    const book::BlockKind above = bi > 0 ? c.blocks[bi - 1].kind : book::BlockKind::Heading;
+    const bool indented =
+        t.indent > 0 && b.kind == book::BlockKind::Paragraph && above != book::BlockKind::Heading;
+    wrapText(f, text, indented ? width - t.indent : width, wrapped);
+    if (indented && wrapped.size() > 1) {
+      // The lines after the first are the page's whole width.
+      const int rest = wrapped[1].start;
+      const TextLine first = wrapped[0];
+      wrapText(f, text.substr(static_cast<size_t>(rest)), width, wrapped);
+      for (TextLine& l : wrapped) l.start += rest, l.end += rest;
+      wrapped.insert(wrapped.begin(), first);
+    }
     const int n = static_cast<int>(wrapped.size());
-    int gap = pageEmpty || opened ? 0 : heading ? pitch : half;
+    const int between = t.indent > 0 && above != book::BlockKind::Heading ? 0 : half;
+    int gap = pageEmpty || opened ? 0 : heading ? pitch : between;
     opened = false;
     // A heading with the first line after it, or on the next page; any
     // other block needs room for its first line.
@@ -111,7 +123,12 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
       gap = 0;
     }
     y += gap;
-    for (const TextLine& l : wrapped) put(b, l, heading ? ReaderLineKind::Heading : ReaderLineKind::Text, pitch);
+    for (size_t i = 0; i < wrapped.size(); ++i)
+      put(b, wrapped[i],
+          heading                 ? ReaderLineKind::Heading
+          : indented && i == 0 ? ReaderLineKind::Indented
+                                  : ReaderLineKind::Text,
+          pitch);
   }
 }
 
