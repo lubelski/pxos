@@ -153,7 +153,12 @@ open says why in an alert ("This file is not an EPUB book.", "This book is
 protected (DRM) and can't be read here.", ...).
 
 The books are listed when the library shows, and not when the Reader comes
-back to the book it was left in.
+back to the book it was left in. The list is kept, and only put in order
+again, for as long as the card is the same one as far as the firmware knows:
+it is made again after the card is checked (a wake, Use card, Test card, a
+read or write that failed), ejected or powered off for sleep, and after a
+tapped book was not there. A card swapped without any of those is not
+noticed: the slot cannot tell.
 
 A cover has a line of 1 px round it and 3 px at its left, as a spine, and a
 shadow of 4 px on its right and under it: every other pixel black, or soft
@@ -460,7 +465,8 @@ record, so no snapshot has them, nor does sync, and nothing is written to
 the card.
 
 Logs: `ui: reader files places=12 result=loaded titles=67 result=loaded`
-(`none`, or `damaged`), `ui: reader list books=67 read=0 ms=140`, and `ui:
+(`none`, or `damaged`), `ui: reader list books=67 read=0 ms=140` (or `ui:
+reader list books=67 kept=1`), and `ui:
 reader file=reader-places.bin count=12 bytes=131 ok=1`. A new order is
 `ui: reader order=title`.
 

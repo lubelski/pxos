@@ -863,6 +863,74 @@ void reader_library_designed() {
   draw(turned, "reader-library-turned");
 }
 
+// The library's list, kept while the card is the same one, and made again
+// when it may not be.
+void reader_list_kept() {
+  ReaderCard rc;
+  rc.shelve();
+  const auto keyOf = [&](const char* name) {
+    return readerBookKey(name, rc.card.files.at(std::string("/pxos/books/") + name).size());
+  };
+  const uint32_t lamp = keyOf("lamp-keeper.epub"), tides = keyOf("tides.epub");
+  Rig r;
+  r.app.setBooks(&rc.books);
+  bool found = false;
+  // What opening the library logs of its list.
+  const auto listed = [&](auto&& open, const char* line) {
+    logLines.clear();
+    open();
+    CHECK(r.at("screen=reader:library") && logged(line));
+  };
+  const auto fromHome = [&] { r.app.devOpenApp("reader", r.t += 1000, found); };
+  const auto library = [&] {
+    readerMenu(r);
+    tapMenu(r, 0);
+  };
+  const auto open = [&](uint32_t key) {
+    for (int i = 0; r.app.readerBookAt(i) != 0; ++i)
+      if (r.app.readerBookAt(i) == key) {
+        tapBook(r, i);
+        break;
+      }
+    CHECK(r.at("screen=reader:page"));
+  };
+  listed(fromHome, "ui: reader list books=4 read=4 ms=");
+  const int reads = rc.card.folderReads;
+  // From a book, it is first; and nothing is asked of the card.
+  open(lamp);
+  listed(library, "ui: reader list books=4 kept=1");
+  CHECK(r.app.readerBookAt(0) == lamp);
+  open(tides);
+  listed(library, "ui: reader list books=4 kept=1");
+  CHECK(r.app.readerBookAt(0) == tides && r.app.readerBookAt(1) == lamp);
+  r.key(Key::BottomButton);
+  listed(fromHome, "ui: reader list books=4 kept=1");
+  CHECK(rc.card.folderReads == reads);
+  // The card looked at again: a new book on it, and one gone.
+  rc.add("year.epub", epub_builder::makeEpub(yearBook()));
+  rc.card.files.erase("/pxos/books/garden.epub");
+  open(lamp);
+  listed(library, "ui: reader list books=4 read=1 ms=");
+  CHECK(r.app.readerBookAt(0) == lamp && rc.card.folderReads == reads + 1);
+  // Out, and in again.
+  open(lamp);
+  rc.ready = false;
+  listed(library, "ui: reader list card=not_ready");
+  CHECK(r.app.readerBookAt(0) == 0);
+  r.key(Key::BottomButton);
+  rc.ready = true;
+  listed(fromHome, "ui: reader list books=4 read=0 ms=");
+  // A book that is not there when it is opened: the card is not what it
+  // was, though nothing has said so.
+  rc.card.files.erase("/pxos/books/tides.epub");
+  for (int i = 0; i < 4; ++i)
+    if (r.app.readerBookAt(i) == tides) tapBook(r, i);
+  CHECK(r.at("screen=reader:library page=1/1 overlay=alert"));
+  tapButton(r, 0);
+  r.key(Key::BottomButton);
+  listed(fromHome, "ui: reader list books=3 read=0 ms=");
+}
+
 void test_reader_book() {
   reader_old_preferences();
   reader_dialogs();
@@ -873,6 +941,7 @@ void test_reader_book() {
   reader_line();
   reader_files();
   reader_kept();
+  reader_list_kept();
   reader_library_designed();
 }
 

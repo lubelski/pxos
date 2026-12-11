@@ -57,7 +57,8 @@ constexpr uint32_t readerPlaceOffset(uint32_t place) { return place & 0x3FFFFF; 
 struct ReaderData {
   // The library, as last listed: recently opened first, then A to Z.
   std::vector<ReaderShelfBook> shelf;
-  bool listed = false;     // listed since the Reader opened
+  bool listed = false;     // it is the books of the card, when Books::cardLooks()
+  uint32_t looks = 0;      // was this: until it is another, the list is kept
   bool cardReady = false;  // the card could be read when it was
   // Titles read before, by key, so the library opens a book once.
   ReaderTitles titles;

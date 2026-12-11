@@ -210,6 +210,10 @@ class CardCopy {
   // Bumped each time a card is found that gets a full catch-up: at boot,
   // a card put in, Use card, Test card. Not a wake with the same card.
   uint32_t cardsFound() const { return cardsFound_; }
+  // Bumped whenever the card may be another, or hold other files than it
+  // did: each time it is checked, as after a wake, and each time its power
+  // goes, for Eject or a sleep.
+  uint32_t cardLooks() const { return cardLooks_; }
 
   // --- The worker ---
   // Runs the next job, if there is one and the copy is not paused. False
@@ -312,6 +316,7 @@ class CardCopy {
   bool otherDevice_ = false;
   uint32_t revision_ = 0;
   uint32_t cardsFound_ = 0;
+  uint32_t cardLooks_ = 0;
   storage::CardStatus shown_;
 };
 

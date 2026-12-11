@@ -74,7 +74,7 @@
 0:SHOT:reader-line-dropped.png
 700:TAP:60,682
 0:WAIT:^ui: reader file=reader-places.bin count=1 bytes=21 ok=1
-0:WAIT:^ui: reader list books=1 read=0 ms=[0-9]+
+0:WAIT:^ui: reader list books=1 kept=1
 0:WAIT:^ui: reader view=library why=strip
 0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
 0:SHOT:reader-library-begun.png

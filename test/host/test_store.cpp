@@ -16,6 +16,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../src/storage/card.h"
@@ -956,6 +957,45 @@ void test_batches() {
   CHECK(r.fake.outsideCalls == 0);
 }
 
+// The card may be another each time it is looked at or loses its power, and
+// not when it is only used.
+void test_card_looks() {
+  CopyRig r;
+  r.boot();
+  uint32_t was = r.copy.cardLooks();
+  const auto changed = [&] {
+    const uint32_t now = r.copy.cardLooks();
+    return std::exchange(was, now) != now;
+  };
+  CHECK(was != 0);
+  r.put(0, "One");
+  r.settle();
+  CHECK(r.memos.pendingCount() == 0 && !changed());
+  r.copy.pause();
+  CHECK(changed());
+  r.copy.resume();
+  r.copy.woke();
+  r.settle();
+  CHECK(r.copy.cardStatus().mounted && changed());
+  r.copy.recheck();
+  r.settle();
+  CHECK(changed());
+  // Taken out: found at the next use.
+  r.fake.pullOut();
+  r.put(1, "Two");
+  r.settle();
+  CHECK(!r.copy.cardStatus().mounted && changed());
+  r.fake.putBack();
+  r.copy.woke();
+  r.settle();
+  CHECK(r.copy.cardStatus().mounted && changed());
+  r.copy.eject();
+  CHECK(changed());
+  r.copy.useCard();
+  r.settle();
+  CHECK(r.copy.cardStatus().mounted && changed() && !changed());
+}
+
 void test_pause_and_wake() {
   CopyRig r;
   r.boot();
@@ -1061,6 +1101,7 @@ int main() {
   test_write_fails();
   test_catch_up();
   test_batches();
+  test_card_looks();
   test_pause_and_wake();
   test_bench();
   std::printf("%d checks, %d failures\n", checks, failures);
