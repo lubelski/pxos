@@ -112,7 +112,19 @@ std::string openedLine(const ReaderCard& rc, const char* file) {
 
 constexpr Point kReaderIcon = {kAppX(AppId::Reader), kAppY(AppId::Reader)};
 
+// The Reader's preferences: Font (0), Full screen (1, Off 0, On 1), Line
+// spacing (2), Margins (3), Paragraphs (4), and Side keys (5, Edge 0,
+// Outline 1, Off 2).
+void setReaderPref(Rig& r, int pref, uint32_t value) {
+  AppPrefs p = r.app.appPrefs();
+  p.set(p.find("reader"), pref, value);
+  r.app.setAppPrefs(p);
+}
+
+// Without its side keys, whose tests are test_ui_reader_book.h's: a page
+// has the tap areas it had before them.
 void openReaderApp(Rig& r) {
+  setReaderPref(r, 5, 2);
   r.tap(kReaderIcon.x, kReaderIcon.y);
   r.after();
 }
@@ -122,13 +134,6 @@ int readerRowY(int k, FontFamily f = testFamily) { return lay(f).listTop() + k *
 // The middle of the library's row `k` (a title and its author), upright.
 int readerBookY(int k, FontFamily f = testFamily) {
   return lay(f).listTop() + k * lay(f).rowTwoLinesH() + lay(f).rowTwoLinesH() / 2;
-}
-
-// The Reader's preferences: Font (0) and Full screen (1, Off 0, On 1).
-void setReaderPref(Rig& r, int pref, uint32_t value) {
-  AppPrefs p = r.app.appPrefs();
-  p.set(p.find("reader"), pref, value);
-  r.app.setAppPrefs(p);
 }
 
 // The bar's Menu from a book's page: full screen, a tap near the top

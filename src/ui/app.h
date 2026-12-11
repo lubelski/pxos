@@ -1584,6 +1584,15 @@ class App {
   FontFamily readerFont() const;
   // One of its preferences (app_reader.cpp's ReaderPref).
   uint32_t readerPref(int pref) const;
+  // The side keys, in the page's margins (app_reader_bars.cpp): as they are
+  // drawn, one's place (the left or the right side's, back or on), and what
+  // a touch at (x, y) does: -1 back, +1 on, 0 nothing.
+  enum class SideKeys : uint8_t { Edge, Outline, Off };
+  SideKeys readerSideKeys() const;
+  Rect readerPageRect() const;
+  Rect readerKeyRect(bool left, bool next) const;
+  int readerKeyAt(int x, int y) const;
+  void drawReaderKeys(Surface& s) const;
   // The page's margin at each side, and its lines' pitch.
   int readerMargin() const;
   int readerPitch() const;
