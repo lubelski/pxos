@@ -687,7 +687,7 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
 - **The picker** at the right of the title row lists All, the categories A
   to Z, Unfiled, then Edit Categories… under a rule, as in the apps.
   Choosing one shows its apps A to Z from the grid's top left, from its
-  first page; a category with no apps shows an empty grid. The category
+  first page; a category with no apps says so ("No apps in Games"). The category
   shown is in `ui: shown` lines by its number (`category=1`, Main as it
   starts; 0 is Unfiled, and All says nothing).
 - **Home on the launcher** with nothing open steps to the next category:

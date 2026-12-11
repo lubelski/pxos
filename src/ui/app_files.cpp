@@ -35,13 +35,6 @@ constexpr int kDetailsX = 16, kRowsTop = 21, kRowsBelow = 24;
 constexpr int kDoneW[1] = {130};
 constexpr const char* kDone[1] = {"Done"};
 
-// What keeps the card from being read: as the card's check says it
-// (storage::CardStatus::reason), then the words.
-struct CardWords {
-  const char* reason;
-  const char* what;
-  const char* then;
-};
 constexpr const char* kPutBack = "Take it out and put it back in.";
 constexpr CardWords kCardWords[] = {
     {"no_card", "No card", "Put a microSD card in."},
@@ -96,19 +89,19 @@ void fileIcon(Surface& s, int x, int y, bool text, const LineLayout& l) {
 
 // --- Where it is --------------------------------------------------------------
 
-int App::filesCardWords() const {
-  if (files_ && files_->at() == CardAt::Checking) return kChecking;
-  if (!storage_) return kNoCard;
-  if (storage_->ejected()) return kEjected;
-  for (size_t i = 0; i < sizeof(kCardWords) / sizeof(kCardWords[0]); ++i)
-    if (std::strcmp(storage_->card().reason, kCardWords[i].reason) == 0) return static_cast<int>(i);
-  return kNoCard;
+const CardWords& App::cardWords() const {
+  if (files_ && files_->at() == CardAt::Checking) return kCardWords[kChecking];
+  if (!storage_) return kCardWords[kNoCard];
+  if (storage_->ejected()) return kCardWords[kEjected];
+  for (const CardWords& w : kCardWords)
+    if (std::strcmp(storage_->card().reason, w.reason) == 0) return w;
+  return kCardWords[kNoCard];
 }
 
 Refresh App::openFiles(const char* why) {
   screen_ = Screen::Files;
   filesFolder_ = false;
-  filesWords_ = kChecking;
+  filesWords_ = &kCardWords[kChecking];
   fileList_ = FileList();
   filesPage_ = 0;
   // In the folder it was left in, since the last restart.
@@ -126,8 +119,8 @@ Refresh App::filesTick() {
     return Refresh::None;  // what is shown stays, until it is known
   }
   if (at == CardAt::Out) {
-    const int words = filesCardWords();
-    if (files_ && words != kEjected && nowMs_ - filesLookedMs_ >= kLookMs) {
+    const CardWords* const words = &cardWords();
+    if (files_ && words != &kCardWords[kEjected] && nowMs_ - filesLookedMs_ >= kLookMs) {
       filesLookedMs_ = nowMs_;
       files_->look();
     }
@@ -138,7 +131,7 @@ Refresh App::filesTick() {
     filesWords_ = words;
     fileList_ = FileList();
     filesPage_ = 0;
-    log("ui: files card=%s", kCardWords[words].reason);
+    log("ui: files card=%s", words->reason);
     return Refresh::Fast;
   }
   if ((!filesFolder_ || filesStale_) && !filesWant_.on)
@@ -255,8 +248,7 @@ void App::drawFiles(Surface& s) const {
   const Font& body = fonts::kStandard;
   const int width = area().w;
   if (!filesFolder_) {
-    const CardWords& w = kCardWords[filesWords_];
-    chrome::emptyState(s, {0, l.titleH(), width, contentBottom() - l.titleH()}, w.what, w.then, l);
+    drawEmptyList(s, contentBottom(), filesWords_->what, filesWords_->then);
     return;
   }
   const FilesLayout f = filesLayout();

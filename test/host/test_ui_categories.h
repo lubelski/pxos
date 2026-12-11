@@ -74,7 +74,7 @@ void test_categories_memos_picker() {
   CHECK(r.tap(p.x, p.y) == Refresh::Fast);
   CHECK(r.at("screen=memos page=1/1 overlay=popup") && logged("ui: popup open kind=list_category"));
   renderBoth(r.app, r.t, "categories-memos-picker");
-  // Work: none of them; the list says nothing (decided: as Palm's).
+  // Work: none of them, and the list says so.
   const Point work = pickerItem("All", kPickerAll, 5, 0, 2);
   CHECK(r.tap(work.x, work.y) != Refresh::None);
   CHECK(logged("ui: category show app=memos category=2"));

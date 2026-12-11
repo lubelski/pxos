@@ -1520,6 +1520,17 @@ class App {
   FontsGlyphLayout fontsGlyphLayout() const;
   int fontsGlyphIndex() const;  // the glyph shown, in fontsFont()'s table
 
+  // --- With nothing to show (docs/design-notes.md) ---
+  // What keeps the card from being read, for Files and the Reader
+  // (app_files.cpp).
+  const CardWords& cardWords() const;
+  // A list with nothing in it says so where its rows would be, from the
+  // title row to `bottom` (chrome::emptyState()).
+  void drawEmptyList(Surface& s, int bottom, const std::string& what, const char* then = nullptr) const;
+  // "No memos"; with a category shown, "No memos in Work" or "No unfiled
+  // memos".
+  std::string noneShown(const char* things) const;
+
   // --- The Reader (app_reader.cpp, docs/reader.md) ---
   // Its three views: the library of books on the card, a page of the book
   // open, and that book's contents. The state (as-reader) stores the
@@ -2058,10 +2069,9 @@ class App {
   FileDetailsBox fileDetailsBox() const;
   Refresh tapFileDetails(int x, int y);
   void drawFileDetails(Surface& s) const;
-  int filesCardWords() const;  // what keeps the card from being read
   CardFiles* files_ = nullptr;
   bool filesFolder_ = false;  // a folder is on show, else filesWords_ about the card
-  int filesWords_ = 0;
+  const CardWords* filesWords_ = nullptr;
   std::string filesPath_ = "/";  // kept until a restart, as Show Hidden Files is
   bool filesHidden_ = false;
   FileList fileList_;
@@ -2177,6 +2187,7 @@ class App {
   // Waiting for the card: to list the books, and to reopen the book last
   // read when readerReopen_ (at its place readerReopenPlace_).
   bool readerWaiting_ = false, readerReopen_ = false;
+  const CardWords* readerCard_ = nullptr;  // what the library says while it waits
   // Full screen's bars shown over the page (fullScreen()).
   bool fullScreenBars_ = false;
   uint32_t readerReopenKey_ = 0, readerReopenPlace_ = 0;

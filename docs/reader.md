@@ -161,10 +161,9 @@ directory, container and package, not a chapter), and the two kept in
 memory. The author comes from the same read as the title, so showing it
 reads nothing more from the card.
 
-With no books it says "No books yet. Put .epub files in the folder
-pxos/books on the microSD card."; with no card, or one not ready, "No
-microSD card. Put books in the folder pxos/books on a card, then put the
-card in." A card that becomes ready while the library shows (just after a
+With no books it says "No books", in the middle, and "Put .epub files in the
+folder pxos/books on the card."; with no card, or one that cannot be read,
+what Files says of it ([files.md](files.md#with-nothing-to-show)). A card that becomes ready while the library shows (just after a
 wake, when the card is checked again in the background) is listed then,
 and the book last read reopens.
 

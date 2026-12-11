@@ -215,6 +215,12 @@ void App::drawRecords(Surface& s) const {
   const store::List<int>& list = recordList();
   const std::vector<RecordColumn>& columns = recordColumns();
   const int rows = recordRowsPerPage();
+  if (list.empty()) {
+    // An app says what one of its records is called, and not several.
+    const bool filtered = !r.book.all().empty() && r.showing != kAllCategories;
+    drawEmptyList(s, buttonsTop(), "Nothing in " + (filtered ? catList().nameOf(r.showing) : card_->app.name),
+                  "Tap New to add one.");
+  }
   for (int k = 0; k < rows; ++k) {
     const size_t at = static_cast<size_t>(r.page * rows + k);
     if (at >= list.size()) break;

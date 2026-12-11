@@ -352,6 +352,7 @@ void App::drawEditCategories(Surface& s) const {
   const Rect box = editCatsListRect();
   s.strokeRoundRect(box.x, box.y, box.w, box.h, Corners::all(0), 2, kBlack);
   const store::CategoryList& l = catList();
+  if (l.count() == 0) chrome::emptyState(s, box, "No categories", "Tap New to add one.", L);
   const int rows = editCatsRows();
   const bool arrows = l.count() > rows;
   const int textW = box.w - 32 - (arrows ? 40 : 0);

@@ -256,6 +256,18 @@ void App::drawTasks(Surface& s) const {
   std::vector<std::pair<int, int>> placed;
   placeTaskPage(tasksPage_, placed);
   const TaskLayout& l = taskLayout();
+  if (l.rows.empty()) {
+    if (tasks_.count() == 0) {
+      drawEmptyList(s, taskListBottom(), tasksStoreOk_ ? "No tasks" : "Can't read the tasks",
+                    tasksStoreOk_ ? "Tap New to add one." : "They were left as they are.");
+    } else if (tasksShowing_ != kAllTasks && tasks_.countIn(tasksShowing_) == 0) {
+      drawEmptyList(s, taskListBottom(), noneShown("tasks"), "Tap New to add one.");
+    } else {
+      // There are some, which Preferences' Show or Completed leaves out.
+      drawEmptyList(s, taskListBottom(),
+                    noneShown(taskOptions().show == TaskShow::DueOnly ? "tasks due" : "tasks to do"));
+    }
+  }
   const int ruleW = area().w - 52;
   const int bottom = taskListBottom();
   // A task taller than the page is cut at its foot.

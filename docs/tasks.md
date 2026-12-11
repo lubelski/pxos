@@ -104,7 +104,10 @@ picker, Edit Categories, its name dialog and its questions are Memos'
 - **The picker** on the list: All, the categories, Unfiled, Edit
   Categories…. A category shows only its tasks, under the same headings by
   due date; a heading with none of them is left out, and a category with
-  no tasks shows an empty list.
+  no tasks says "No tasks in Work" in the middle of the list. With no tasks
+  in any, it says "No tasks"; and where Preferences leaves out those there
+  are, "No tasks due" (Show: Due only) or "No tasks to do" (Completed:
+  Hidden).
 - **New** (or a letter on the list with the keyboard open) makes the task
   in the category showing; under All, in Unfiled. A description being
   typed is saved when the picker is tapped, as any tap elsewhere saves it.

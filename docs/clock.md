@@ -37,7 +37,7 @@ The screens are written by the host tests as `ui-mono-clock*.png`,
   or pm). Clock uses the same formatting (`formatShortTime`), so a later
   setting changes it with the rest.
 - **While the clock is not set** (the chip lost its time and the question
-  was put off), the face says "The clock is not set." and "Options > Set
+  was put off), the face says "Clock not set" and "Options > Set
   Time… sets it.", and the minute does not move it.
 - **Options:** Set Time…, Set Date…, About. Set Time and Set Date are
   Preferences > General's own dialogs, opened over the face; OK sets the

@@ -37,7 +37,7 @@ the steps or log on the right):
   on Placeholder Mac." while it pairs, or how the last one ended.
 - **The log,** under a rule: the last three sessions, the latest first,
   each with its time and what happened ("0 sent, 1 received", "No Mac
-  found"). While a session runs, the same place shows **This sync**: its
+  found"), or "No syncs". While a session runs, the same place shows **This sync**: its
   steps as they happen, the done ones ticked and the current one marked.
   While the device pairs, it shows **Pairing code**: the six digits in the
   display digits, three and three, until the Mac has checked them.

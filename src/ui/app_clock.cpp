@@ -33,8 +33,7 @@ void App::drawClock(Surface& s, const DateTime& now) const {
   const int top = chrome::kTitleH + (bottom - chrome::kTitleH - blockH) / 2;
   if (!clockKnown_) {
     clockFaceMinute_ = -1;
-    s.textCentered(fonts::kStandard, 0, a.w, top + 40, "The clock is not set.", kBlack);
-    s.textCentered(fonts::kStandard, 0, a.w, top + 90, "Options > Set Time… sets it.", kBlack);
+    drawEmptyList(s, bottom, "Clock not set", "Options > Set Time… sets it.");
     return;
   }
   clockFaceMinute_ = minuteOf(now);

@@ -91,6 +91,10 @@ A tap on a record opens its page. A tap on anything there opens the form at
 that field, and Edit opens the whole form. There is no Save: a record is
 saved whichever way it is left. A new one left as it began is not kept.
 
+A list with no records says so in the middle: "Nothing in Contacts", by the
+app's name, or "Nothing in Work" with a category shown. That is PxOS's doing.
+An app that is a script draws its own screen, and says so itself.
+
 ### A line at the list's foot
 
 If the folder also has a `main.lua`, its function `footer()` gives a line of
