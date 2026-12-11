@@ -265,6 +265,10 @@ class App {
   Rect buttonsLayoutButtonAt(int i) const;
   Rect buttonsSlotsButtonAt(int i) const;
   Rect buttonsControlAt(Control c) const;
+  // The Reader's strip, as laid out (in the app area; empty when it is not
+  // shown): Library (0), Contents (1), and the book's line (2), a pixel
+  // tall.
+  Rect readerStripAt(int i) const;
   // The focus block on the screen as held, as drawn; empty when none.
   Rect focusRectOnScreen() const;
   // The app area on the screen as held: beside the device bar, less the
@@ -747,7 +751,7 @@ class App {
   static bool dragsToScroll(Screen s);
   Rect scrollStripNow() const;  // with the screen's font in use already
   bool scrollGoesOn() const;
-  bool wideBarShown() const { return scroll_.shown() && scrollGoesOn(); }
+  bool wideBarShown() const { return !scrollOnLine_ && scroll_.shown() && scrollGoesOn(); }
   bool beginScroll(int x, int y);
   Refresh liftScroll(int x, int y, uint32_t heldMs);
   Refresh dropScroll(const char* why);
@@ -1593,6 +1597,35 @@ class App {
   Rect readerKeyRect(bool left, bool next) const;
   int readerKeyAt(int x, int y) const;
   void drawReaderKeys(Surface& s) const;
+  // The strip above the device bar, with the bars: Library, Contents and
+  // the book's line, whose `x` to `x + w` is all of the book. A touch on
+  // `touch` drags along it (scroll_).
+  struct ReaderStrip {
+    Rect all, library, contents, touch;
+    int x = 0, y = 0, w = 1;
+  };
+  bool readerStripShown() const;
+  ReaderStrip readerStrip() const;
+  void drawReaderStrip(Surface& s) const;
+  // Where the book's `at` (reader_map.h) is along the line, and back.
+  int readerLinePx(uint64_t at, int w) const;
+  uint64_t readerLineAt(int px, int w) const;
+  // The chapters that start along it, each at its pixel: a top-level entry
+  // of Contents, but none closer to the one before it than a tick needs.
+  struct ReaderTick {
+    int px = 0, spine = 0;
+  };
+  std::vector<ReaderTick> readerTicks(int w) const;
+  // The chapter at `px`: its name in Contents.
+  std::string readerLineChapter(int px) const;
+  bool beginReaderLine(int x, int y);
+  bool readerLineGoesOn() const;
+  bool readerLineShown() const { return scrollOnLine_ && scroll_.shown() && scrollGoesOn(); }
+  // A drag's step: all that it changes, and the area's rect that holds it.
+  Rect drawReaderLineStep(Surface& s) const;
+  void drawReaderTitleValue(Surface& s, int tabRight) const;
+  Refresh tapReaderLine(int px);
+  Refresh readerGoToLine(int px);
   // The page's margin at each side, and its lines' pitch.
   int readerMargin() const;
   int readerPitch() const;
@@ -1970,6 +2003,7 @@ class App {
   // A contact in the strip near the right edge, what it came down on, and a
   // drag's lift not yet taken by takeScrollLifted().
   ScrollDrag scroll_;
+  bool scrollOnLine_ = false;  // it is on the book's line in the Reader's strip, not near the edge
   Screen scrollScreen_ = Screen::Launcher;
   Orientation scrollHeld_ = Orientation::Upright;
   bool scrollLifted_ = false;
@@ -2260,8 +2294,22 @@ class App {
   // read when readerReopen_ (at its place readerReopenPlace_).
   bool readerWaiting_ = false, readerReopen_ = false;
   const CardWords* readerCard_ = nullptr;  // what the library says while it waits
-  // Full screen's bars shown over the page (fullScreen()).
+  // Full screen's bars shown over the page (fullScreen()), and the strip,
+  // full screen or not.
   bool fullScreenBars_ = false;
+  // A drag on the book's line: the place it began at, and where each pixel
+  // of the line is taken to. The ring: where reading was when the bars
+  // showed, once a drag has left it.
+  int lineSpine_ = 0;
+  uint32_t lineOffset_ = 0;
+  std::vector<int16_t> lineStops_;
+  struct ReaderRing {
+    bool on = false;
+    int spine = 0;
+    uint32_t offset = 0;
+    uint64_t at = 0;
+  };
+  ReaderRing readerRing_;
   uint32_t readerReopenKey_ = 0, readerReopenPlace_ = 0;
   mutable char readerTitle_[64] = "";
 

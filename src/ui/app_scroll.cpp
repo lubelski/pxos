@@ -36,6 +36,7 @@ Rect App::scrollStripNow() const {
 
 // What it began on is still what is shown.
 bool App::scrollGoesOn() const {
+  if (scroll_.on() && scrollOnLine_) return readerLineGoesOn();
   return scroll_.on() && screen_ == scrollScreen_ && orientation() == scrollHeld_ && scrollDragHere() &&
          pageCount() == scroll_.pages() && currentPage() == scroll_.from() && area().w == scroll_.areaW() &&
          scrollTop() == scroll_.top() && scrollBottom() == scroll_.bottom();
@@ -43,6 +44,7 @@ bool App::scrollGoesOn() const {
 
 bool App::beginScroll(int x, int y) {
   if (!scrollStripNow().contains(x, y)) return false;
+  scrollOnLine_ = false;
   scroll_.down(x, y, nowMs_, area().w, scrollTop(), scrollBottom(), currentPage(), pageCount());
   scrollScreen_ = screen_;
   scrollHeld_ = orientation();
@@ -72,7 +74,12 @@ void App::move(int x, int y, uint32_t nowMs, bool rests) {
   nowMs_ = nowMs;
   const Point p = portraitToScreen(orientation(), x, y);
   const bool waiting = !scroll_.dragging();
-  scroll_.move(p.x - areaRect().x, p.y - areaRect().y, nowMs);
+  const int ax = p.x - areaRect().x, ay = p.y - areaRect().y;
+  if (scrollOnLine_) {
+    scroll_.move(ay, ax, nowMs);  // along it, across the screen
+  } else {
+    scroll_.move(ax, ay, nowMs);
+  }
   if (waiting && scroll_.dragging()) logScrollStart("move");
   if (rests && scroll_.rest(nowMs)) logScrollStart("hold");
 }
@@ -102,13 +109,15 @@ Refresh App::liftScroll(int x, int y, uint32_t heldMs) {
   if (!scroll_.dragging()) {
     log("ui: scroll tap waited_ms=%lu", static_cast<unsigned long>(heldMs));
     scroll_.off();
+    if (scrollOnLine_) return noteRefresh(tapReaderLine(scroll_.startY() - scroll_.top()));
     return noteRefresh(tapArea(scroll_.startX(), scroll_.startY()));
   }
   const bool shown = scroll_.shown();
   const int to = scroll_.target();
   logScrollEnd("lift", to);
   scroll_.off();
-  const Refresh r = to != scroll_.from() ? showPage(to) : shown ? Refresh::Fast : Refresh::None;
+  Refresh r = shown ? Refresh::Fast : Refresh::None;
+  if (to != scroll_.from()) r = scrollOnLine_ ? readerGoToLine(to) : showPage(to);
   scrollLifted_ = r != Refresh::None;
   return noteRefresh(r);
 }

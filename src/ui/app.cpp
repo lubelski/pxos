@@ -1375,7 +1375,7 @@ void App::describe(char* out, size_t len) const {
       showing(catApp()) != kAllCategories && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " category=%s", categoryLogName(showing(catApp())).c_str());
   // Full screen, whether its bars are shown over it.
-  if (fullScreen() && m > 0 && static_cast<size_t>(m) < len)
+  if ((fullScreen() || readerStripShown()) && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " bars=%s", fullScreenBars_ ? "shown" : "hidden");
   if ((inEditor() || kbOpen_) && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " kb=%s",
@@ -3007,8 +3007,9 @@ Refresh App::tapAny(int x, int y) {
   x -= areaRect().x;
   y -= areaRect().y;
   if (overlay_ != Overlay::None) return tapOverlay(x, y);
-  // Near the right edge, nothing yet: a drag there scrolls.
-  if (beginScroll(x, y)) return Refresh::None;
+  // Near the right edge, or on a book's line, nothing yet: a drag there
+  // scrolls.
+  if (beginScroll(x, y) || beginReaderLine(x, y)) return Refresh::None;
   return tapArea(x, y);
 }
 
@@ -3642,6 +3643,15 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   // Only a drag's wide bar moved: it covers all that is under it.
   if (keepUnchanged && !redrawAll_ && changedRow_ == -2 && !blinkInverted_ && scroll_.shown()) {
     const UseFont use(*this, screenFont());
+    if (readerLineShown()) {
+      const Rect a = areaRect();
+      s.setShiftX(a.x);
+      s.setShiftY(a.y);
+      const Rect b = drawReaderLineStep(s);
+      s.setShiftX(0);
+      s.setShiftY(0);
+      return {a.x + b.x, a.y + b.y, b.w, b.h};
+    }
     if (wideBarShown()) {
       const Rect a = areaRect();
       s.setShiftX(a.x);
@@ -3882,8 +3892,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   } else if (screen_ == Screen::Reader) {
     // A book's page: its place in its chapter, "3 of 12", at the right.
     // Contents: the book's title.
-    const std::string n = readerTitleValue(tab.right());
-    if (!n.empty()) chrome::titleValue(s, n.c_str(), sz, row);
+    drawReaderTitleValue(s, tab.right());
+    if (readerStripShown()) drawReaderStrip(s);
   } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
              screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
              screen_ != Screen::Drive && screen_ != Screen::Files && screen_ != Screen::Datebook &&

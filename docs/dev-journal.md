@@ -5073,3 +5073,27 @@ and one that stops after a fast move sees it 40 to 50 ms sooner
 80 and 80. A swipe of up to half a second that comes to rest and lifts within
 30 ms still shows no bar. One that takes longer slows so gently that it can
 show one just before it lifts.
+
+## 2026-12-11: Reading a book (branch `opus/reader-ui`)
+
+The Reader's new screens, from the owner's rounds of drawings
+([reader.md](reader.md)): keys at the sides of the page, a strip with the
+bars, a chapter's start, Contents with each chapter's length, and two
+dialogs.
+
+**Decision: how far into a book is by its chapters' bytes of XHTML.** Pages
+would need every chapter read and set. The ZIP's directory has the sizes,
+and it is read when the book is opened.
+
+**Decision: the book's line is a scroll drag on its side.** A pixel of it is
+a page to `ScrollDrag`, with a table that takes each to itself or to the
+tick, the end or the ring near it, so a drag knows nothing of chapters. A
+finger's waver of a pixel is no move.
+
+**Decision: a tap on the line goes there.** It is how the ring is a way back
+in one touch, and what the line looks like it would do. Not near the handle,
+where it is more likely the start of a drag.
+
+**Decision: of several entries of Contents in one chapter, the first is in
+Bold,** where the last was. The line and the ball are its, and how far into
+the chapter the others point is not read.

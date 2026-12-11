@@ -29,11 +29,11 @@ cases.
 | The card | `src/book/card_books.cpp` | The `.epub` files in `/pxos/books/`, read a piece at a time (`CardDriver::readAt`) under the card's lock. |
 | The pages | `src/ui/reader_layout.cpp` | A chapter's blocks set into pages for the area and the font. |
 | How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
-| Beside the page | `src/ui/app_reader_bars.cpp` | The side keys. |
+| Beside and over the page | `src/ui/app_reader_bars.cpp` | The side keys, and the strip with the book's line. |
 | The app | `src/ui/app_reader.cpp`, `reader.h` | The library, the page, Contents, the taps, and where each book was left (`kReaderState`). |
 | Its icon | `src/ui/icons.cpp` | An open book from above, two lines of text on each page, in the icons' 4 px strokes. |
 | A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's. |
-| Tests | `test/host/test_book.cpp`, `test_reader_layout.cpp`, `test_ui_reader.h` (part of `test_ui.cpp`), `epub_builder.h`; `sim/scenarios/ui-reader.txt`, `ui-reader-restart.txt` | |
+| Tests | `test/host/test_book.cpp`, `test_reader_layout.cpp`, `test_ui_reader.h` and `test_ui_reader_book.h` (parts of `test_ui.cpp`), `epub_builder.h`; `sim/scenarios/ui-reader.txt`, `ui-reader-restart.txt` | |
 
 All of it is original code for this project. No third-party code is used:
 inflate, ZIP and XML are written here, not taken from miniz, uzlib or expat.
@@ -266,10 +266,11 @@ device bar and a top bar back overlaying (not shifting down) the text."
   bar with its slots. Both work as always: the tab opens Book and Options,
   a slot does its action.
 - **They hide** on a tap on the text (which turns nothing), or on a page
-  turned by a key or the bar's Up or Down. At the book's first or last
+  turned by a key, a side key or the bar's Up or Down. At the book's first or last
   page, where a turn does nothing, it still hides them. There is no
   timeout. A Menu control (a side button set to Menu) shows them with its
-  menu. A dialog opened from them (Preferences…, About) leaves them shown.
+  menu. A dialog opened from them (Preferences…, About) leaves them shown,
+  and so does a drop on the book's line ([The strip](#the-strip)).
   Opening the book, Contents' Done or a row, and the Reader opened again
   start with them hidden.
 - **The keyboard** opened from the bar's Keyboard slot puts the page back
@@ -301,6 +302,45 @@ area's coordinates), and `fullScreenBars_`. `drawScreen()` clips the screen
 to that rect and skips the title row and the bar while they are hidden;
 `tapAny()` passes the bar's slots by and `tapScreen()` gives the whole
 screen to the Reader.
+
+## The strip
+
+Above the device bar, the bars have a strip with **Library**, **Contents**
+and the book's line: out of a book is a tap on the page, and Library. With
+Full screen Off the title row and the device bar are always there, and the
+tap shows or hides the strip alone (but with the side keys Off it turns a
+page, and there is no strip). In a font whose buttons would leave the line
+too short, they are as narrow as their names.
+
+**The book's line** is the whole book: a tick where each chapter starts (a
+top-level entry of Contents; one within 4 px of the last is left out),
+thick as far as the reader is, and a handle there. How far is by the
+chapters' sizes, as in [Contents](#contents).
+
+- **Dragging the handle,** or anywhere on the line, goes by the rules of the
+  wide scroll bar ([scrolling.md](scrolling.md)): 12 px of movement or 250 ms
+  make it a drag, a step is drawn when the panel is free and the finger is
+  not just passing, and 44 px up off the strip it goes back to where reading
+  is. Nothing of the page changes until it lifts, and then the page is drawn
+  once, with the bars still up. A step draws only the strip and the right of
+  the title row, which names the chapter under the handle in place of
+  "3 of 12".
+- **Within 4 px of a tick,** or of the line's ends, it goes to that: a
+  chapter's start. Elsewhere it goes to the page that holds that part of the
+  chapter.
+- **A ring** stays on the line where reading was when the drag began, until
+  the bars hide, however often the handle is moved. Dropped on it, the
+  handle goes back to exactly there.
+- **A tap** on the line goes there too, but within 10 px of the handle it is
+  nothing: it is more likely a drag that was not one.
+
+The title row gives at least 35% of itself to what is at its right, so that
+there is room for a chapter's name; a longer title is cut sooner than it was.
+
+Logs: `ui: scroll start`, `step` and `end` as any drag's, with `pages` the
+line's width and a page a pixel of it, then `ui: reader goto spine=3/14
+place=1076 why=line`. The code is `src/ui/app_reader_bars.cpp`, over
+`ScrollDrag::downOnLine()`.
 
 ## Contents
 

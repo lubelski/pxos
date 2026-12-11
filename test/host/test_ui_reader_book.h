@@ -328,12 +328,276 @@ void reader_side_keys() {
   CHECK(tapSeen(off, 470, 500) == Refresh::Fast && logged("from=side_key"));
 }
 
+// A finger on the book's line, in its pixels, and what the firmware draws
+// for it.
+struct LineFinger {
+  BookRig& r;
+  Rect line = r.app.readerStripAt(2);
+  Screen kept{};
+  uint32_t downAt = 0;
+  explicit LineFinger(BookRig& rig) : r(rig) { draw(); }
+  Point at(int px, int up) const { return r.app.tapPoint({line.x + px, line.y - up, 1, 1}); }
+  Refresh down(int px) {
+    const Point p = at(px, 0);
+    downAt = r.t += 1000;
+    return r.app.tap(p.x, p.y, r.t);
+  }
+  void move(int px, int up = 0) {
+    const Point p = at(px, up);
+    r.app.move(p.x, p.y, r.t += 10);
+  }
+  Refresh step(uint32_t ms = kScrollSpeedMs) { return r.app.scrollStep(r.t += ms); }
+  Refresh lift(int px, int up = 0) {
+    const Point p = at(px, up);
+    r.t += 10;
+    return r.app.release(p.x, p.y, r.t - downAt, r.t);
+  }
+  // Down at `from`, and on to `to`, with the handle shown there.
+  void drag(int from, int to) {
+    CHECK(down(from) == Refresh::None && step(0) == Refresh::None);
+    move(from + (to > from ? 13 : -13));
+    move(to);
+    CHECK(step(0) == Refresh::None && step(kScrollShowMs) == Refresh::Fast);
+    CHECK(draw().h < r.app.screenAreaRect().h + 100);
+  }
+  // What it draws leaves on the screen all that a whole draw would.
+  Rect draw() {
+    Surface k = kept.surface(RenderMode::Mono);
+    const Rect d = r.app.draw(k, r.t, true);
+    const std::vector<uint8_t> whole = r.pixels();
+    // But for the device bar's clock, which moves on when all is drawn.
+    const Rect bar = chrome::deviceBarRect(r.app.orientation(), r.app.barShape().thickness());
+    int wrong = 0, at = -1;
+    for (int i = 0; i < static_cast<int>(whole.size()); ++i)
+      if (!bar.contains(i % k.width(), i / k.width()) && kept.px[static_cast<size_t>(i)] != whole[static_cast<size_t>(i)])
+        at = i, ++wrong;
+    CHECK(wrong == 0);
+    if (wrong) std::fprintf(stderr, "  %d differ, the last at %d,%d, drew %d,%d %dx%d: %s\n", wrong, at % k.width(), at / k.width(), d.x, d.y, d.w, d.h, r.where().c_str());
+    return d;
+  }
+  // The handle's pixel, from the pixels shown: the middle of the 13 that
+  // are black 10 px above the line.
+  int handle() const {
+    const Point zero = r.app.screenPoint({line.x, line.y - 10, 0, 0});
+    for (int px = -6; px < line.w + 6; ++px)
+      if (toneAt(r.app, r.t, zero.x + px, zero.y) == kBlack) return px + 6;
+    return -1;
+  }
+  // Whether the ring is drawn at pixel `px`.
+  bool ring(int px) const {
+    const Point zero = r.app.screenPoint({line.x + px, line.y, 0, 0});
+    return toneAt(r.app, r.t, zero.x, zero.y - 6) == kBlack && toneAt(r.app, r.t, zero.x, zero.y - 3) == kWhite;
+  }
+};
+
+bool barsShown(const Rig& r) { return r.where().find(" bars=shown") != std::string::npos; }
+void showBars(BookRig& r) {
+  if (!barsShown(r)) r.tapAt({r.app.screenAreaRect().w / 2, r.app.screenAreaRect().h / 2, 1, 1});
+  CHECK(barsShown(r));
+}
+
+// The strip that shows with the bars, full screen or not, held each way.
+void reader_strip() {
+  ReaderCard rc;
+  rc.add("year.epub", epub_builder::makeEpub(yearBook()));
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp, Orientation::RightEdgeDown})
+    for (const uint32_t full : {1u, 0u}) {
+      BookRig r(rc, readersSettings(o));
+      setReaderPref(r, 1, full);
+      const std::vector<uint8_t> hidden = r.pixels();
+      CHECK(r.app.readerStripAt(0).h == 0);
+      if (full) renderBoth(r.app, r.t, o == Orientation::Upright ? "reader-start" : o == Orientation::RightEdgeUp ? "reader-start-turned" : "reader-start-left");
+      showBars(r);
+      renderBoth(r.app, r.t,
+                 ((full ? std::string("reader-strip") : std::string("reader-strip-full-screen-off")) +
+                  (o == Orientation::Upright ? "" : o == Orientation::RightEdgeUp ? "-turned" : "-left"))
+                     .c_str());
+      const Rect area = r.app.screenAreaRect();
+      const Rect library = r.app.readerStripAt(0), contents = r.app.readerStripAt(1), line = r.app.readerStripAt(2);
+      CHECK(library.x == 12 && contents.x == library.right() + 10 && line.x == contents.right() + 24);
+      CHECK(line.right() == area.w - 18 && line.w >= 120 && library.h >= kTouchMin);
+      CHECK(library.bottom() == area.h - 10 && contents.y == library.y && line.y > library.y && line.y < library.bottom());
+      // Its own ground does nothing, and the page over it hides it, as does
+      // a page turned.
+      CHECK(r.tapAt({library.right() + 4, library.y, 1, 1}) == Refresh::None);
+      CHECK(r.tapAt({area.w / 2, area.h / 2, 1, 1}) == Refresh::Fast && !barsShown(r) && r.pixels() == hidden);
+      showBars(r);
+      CHECK(r.key(o == Orientation::RightEdgeUp ? Key::LeftButton : Key::RightButton) == Refresh::Fast && !barsShown(r));
+      // Its buttons.
+      showBars(r);
+      CHECK(r.tapAt(contents) == Refresh::Fast && r.at("screen=reader:contents") && logged("ui: reader view=contents why=strip"));
+      tapLowerLeft(r, 0);
+      CHECK(r.at("screen=reader:page") && !barsShown(r));
+      showBars(r);
+      CHECK(r.tapAt(library) == Refresh::Fast && r.at("screen=reader:library") && logged("ui: reader view=library why=strip"));
+    }
+  // Over the page in its menus and dialogs, and above the keyboard.
+  BookRig m(rc, readersSettings());
+  showBars(m);
+  m.tapAt({4, 4, 1, 1});
+  CHECK(over(m, "menu"));
+  renderBoth(m.app, m.t, "reader-strip-menu");
+  m.tapAt({300, 400, 1, 1});
+  m.tap(kBarKeyboard, kBarY);
+  CHECK(kbShown(m));
+  if (!barsShown(m)) m.tapAt({240, 200, 1, 1});
+  CHECK(m.app.readerStripAt(0).h > 0 && m.app.readerStripAt(0).bottom() < 456);
+  renderBoth(m.app, m.t, "reader-strip-keyboard");
+}
+
+// The middle of the screen: some of the text shown.
+std::vector<uint8_t> text(const BookRig& r) {
+  const Rect a = r.app.screenAreaRect();
+  return readerPixels(r.app, r.t, {a.x + a.w / 4, a.y + a.h / 4, a.w / 2, a.h / 2});
+}
+
+// The book's line: dragged, dropped, snapped to a chapter, and gone back
+// from.
+void reader_line() {
+  ReaderCard rc;
+  rc.add("year.epub", epub_builder::makeEpub(yearBook()));
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp, Orientation::RightEdgeDown})
+    for (const uint32_t full : {1u, 0u}) {
+      BookRig r(rc, readersSettings(o));
+      setReaderPref(r, 1, full);
+      const Key on = o == Orientation::RightEdgeUp ? Key::LeftButton : Key::RightButton;
+      for (int i = 0; i < 3; ++i) r.key(on);
+      showBars(r);
+      LineFinger f(r);
+      const std::vector<uint8_t> was = text(r);
+      const std::vector<uint8_t> page = r.pixels();
+      const int home = f.handle(), w = f.line.w;
+      CHECK(home > 0 && home < w / 3 && !f.ring(home + 20));
+      // Dragged to the middle: the handle is there, the ring is where
+      // reading was, a chapter is named, and the page is as it was.
+      const int middle = w / 2 + 3;
+      f.drag(home, middle);
+      CHECK(f.handle() >= middle - 5 && f.handle() <= middle + 5 && f.ring(home) && text(r) == was);
+      if (full) renderBoth(r.app, r.t, o == Orientation::Upright ? "reader-line-drag" : o == Orientation::RightEdgeUp ? "reader-line-drag-turned" : "reader-line-drag-left");
+      // A pixel's waver is no move; more is.
+      f.move(middle + 1);
+      f.move(middle);
+      CHECK(f.step(200) == Refresh::None);
+      f.move(middle + 12);
+      CHECK(f.step(200) == Refresh::Fast);
+      f.draw();
+      // Up off the line, the handle goes back, and lifted there nothing
+      // changes.
+      f.move(middle + 12, 120);
+      CHECK(f.step() == Refresh::Fast);
+      f.draw();
+      CHECK(f.handle() == home && f.lift(middle + 12, 120) == Refresh::Fast && text(r) == was && r.pixels() == page);
+      f.draw();
+      // Dropped: there in one refresh, with the bars still up, and the ring.
+      logLines.clear();
+      f.drag(home, middle);
+      CHECK(f.lift(middle) == Refresh::Fast && logged("ui: reader goto spine=") && logged("why=line") && barsShown(r));
+      f.draw();
+      const std::vector<uint8_t> there = text(r);
+      CHECK(there != was && f.ring(home) && f.handle() >= middle - 14 && f.handle() <= middle + 14);
+      if (o == Orientation::Upright && full) renderBoth(r.app, r.t, "reader-line-dropped");
+      // Again, from there: the ring stays where it was, and is the way back.
+      f.drag(f.handle(), w - 3);
+      CHECK(f.ring(home));
+      CHECK(f.lift(home) == Refresh::Fast && text(r) == was);
+      f.draw();
+      // Its ends: the book's first page, and its last.
+      f.drag(home, w + 60);
+      CHECK(f.handle() == w - 1 && f.lift(w + 60) == Refresh::Fast && logged("ui: reader goto spine=14/14"));
+      f.draw();
+      const auto [page1, pages] = pageOf(r);
+      CHECK(page1 == pages);
+      f.drag(f.handle(), -60);
+      CHECK(f.handle() == 0);
+      f.lift(-60);
+      f.draw();
+      CHECK(logged("ui: reader goto spine=1/14 place=0 why=line"));
+      // Quick, and no handle is drawn on the way.
+      f.down(2);
+      f.move(40);
+      CHECK(f.step(0) == Refresh::None && f.lift(w / 3) == Refresh::Fast && text(r) != was);
+      f.draw();
+      // A tap goes there too, but on the handle it is nothing.
+      const std::vector<uint8_t> third = text(r);
+      f.down(f.handle() + 5);
+      CHECK(f.lift(f.handle() + 5) == Refresh::None && text(r) == third);
+      f.down(home);
+      CHECK(f.lift(home) == Refresh::Fast && text(r) == was);
+      f.draw();
+      // Hidden and shown again, the bars have no ring.
+      f.drag(f.handle(), middle);
+      f.lift(middle);
+      f.draw();
+      CHECK(f.ring(home));
+      r.tapAt({r.app.screenAreaRect().w / 2, r.app.screenAreaRect().h / 2, 1, 1});
+      showBars(r);
+      f.draw();
+      CHECK(!f.ring(home));
+      // A key in the middle of one ends it, and turns the page.
+      f.drag(f.handle(), w - 20);
+      logLines.clear();
+      const std::vector<uint8_t> before = text(r);
+      CHECK(r.key(on) == Refresh::Fast && logged("ui: scroll end why=key") && !barsShown(r));
+      f.draw();
+      CHECK(f.lift(w - 20) == Refresh::None && text(r) != before);
+      // So does its lift not coming.
+      showBars(r);
+      f.draw();
+      const std::vector<uint8_t> still = text(r);
+      f.drag(f.handle(), 20);
+      CHECK(r.app.dropTouch("no_lift") == Refresh::Fast && text(r) == still);
+      f.draw();
+      CHECK(f.lift(20) == Refresh::None && text(r) == still);
+    }
+  // Near a tick it goes to the chapter's start.
+  BookRig r(rc, readersSettings());
+  showBars(r);
+  LineFinger f(r);
+  int ticks = 0;
+  const Point zero = r.app.screenPoint({f.line.x, f.line.y, 0, 0});
+  for (int px = 30; px < f.line.w - 8; ++px) {
+    if (toneAt(r.app, r.t, zero.x + px, zero.y - 4) != kBlack) continue;
+    ++ticks;
+    for (const int d : {-4, 4}) {
+      logLines.clear();
+      f.drag(f.handle(), px + d);
+      f.lift(px + d);
+      CHECK(logged(" place=0 why=line"));
+      f.draw();
+      r.tapAt({200, 300, 1, 1});
+      showBars(r);
+      f.draw();
+      f.drag(f.handle(), 5);
+      f.lift(5);
+      r.tapAt({200, 300, 1, 1});
+      showBars(r);
+      f.draw();
+    }
+  }
+  CHECK(ticks >= 8 && ticks <= 13);
+  // A book with no contents has a tick a chapter; one chapter, none to
+  // speak of; and neither trips.
+  epub_builder::BookSpec bare = keeperBook();
+  bare.nav = bare.ncx = false;
+  bare.chapters.resize(1);
+  ReaderCard one;
+  one.add("bare.epub", epub_builder::makeEpub(bare));
+  BookRig b(one, readersSettings());
+  showBars(b);
+  LineFinger g(b);
+  g.drag(g.handle(), g.line.w / 2);
+  CHECK(g.lift(g.line.w / 2) == Refresh::Fast && readerPageNo(b) > 1);
+  g.draw();
+}
+
 void test_reader_book() {
   reader_old_preferences();
   reader_dialogs();
   reader_page_preferences();
   reader_contents();
   reader_side_keys();
+  reader_strip();
+  reader_line();
 }
 
 }  // namespace

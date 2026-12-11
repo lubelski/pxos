@@ -73,6 +73,8 @@ constexpr int kMargin = 16, kWideMargin = 32;
 constexpr int kTextGap = 12;
 // Between the book's title and the page's place in the title row.
 constexpr int kTitleCountGap = 24;
+// At least this much of the row, in hundredths, is for what is at its right.
+constexpr int kTitleRight = 35;
 // Options > Font…, at Classic's line: the boxes' top in the dialog, their
 // height and what is under them; and in pixels, how far in from its sides
 // they are, the room between them, and their border.
@@ -178,6 +180,7 @@ bool App::readerFullScreen() const {
 Refresh App::readerShowBars(bool shown, const char* why) {
   if (fullScreenBars_ == shown) return Refresh::None;
   fullScreenBars_ = shown;
+  readerRing_.on = false;
   log("ui: reader bars=%s why=%s", shown ? "shown" : "hidden", why);
   return Refresh::Fast;
 }
@@ -434,10 +437,12 @@ std::string App::readerPageText() const {
 }
 
 std::string App::readerTitleValue(int tabRight) const {
-  if (readerView_ != ReaderView::Contents) return readerPageText();
+  const bool dragged = readerLineShown();
+  if (readerView_ != ReaderView::Contents && !dragged) return readerPageText();
   const chrome::TitleRow row = titleRow();
   const Font& bold = row.bold ? *row.bold : fonts::kBold;
-  return fitLine(bold, reader().current.title, area().w - tabRight - kTitleCountGap - chrome::kTitleValueInset);
+  return fitLine(bold, dragged ? readerLineChapter(scroll_.target()) : reader().current.title,
+                 area().w - tabRight - kTitleCountGap - chrome::kTitleValueInset);
 }
 
 const ReaderPages& App::readerPages() const {
@@ -602,11 +607,13 @@ const char* App::readerTitle() const {
   if (readerView_ == ReaderView::Contents) return "Contents";
   if (readerView_ == ReaderView::Library || !r.open) return "Reader";
   // The book's title, cut to leave the tab's ends, and the page's place
-  // at the row's right with a gap before it.
+  // at the row's right with a gap before it, or a chapter's name in its
+  // place (readerTitleValue()).
   const chrome::TitleRow row = titleRow();
   const Font& bold = row.bold ? *row.bold : fonts::kBold;
   const int count = Surface::textWidth(bold, readerPageText().c_str()) + chrome::kTitleValueInset;
-  const std::string t = fitLine(bold, r.current.title, area().w - 36 - count - kTitleCountGap);
+  const int right = std::max(count, area().w * kTitleRight / 100);
+  const std::string t = fitLine(bold, r.current.title, area().w - 36 - right - kTitleCountGap);
   std::snprintf(readerTitle_, sizeof(readerTitle_), "%s", t.c_str());
   return readerTitle_;
 }
@@ -617,10 +624,18 @@ Refresh App::tapReader(int x, int y) {
   ReaderData& r = reader();
   switch (readerView_) {
     case ReaderView::Page: {
+      if (readerStripShown()) {
+        // The strip with the bars, whose line takes its own touches.
+        const ReaderStrip st = readerStrip();
+        if (st.library.contains(x, y)) return readerShowView(ReaderView::Library, "strip");
+        if (st.contents.contains(x, y)) return readerShowView(ReaderView::Contents, "strip");
+        if (st.all.contains(x, y)) return Refresh::None;
+      }
       if (const int turn = readerKeyAt(x, y)) return readerTurn(turn, "side_key");
       if (readerSideKeys() != SideKeys::Off) {
         // Anywhere else shows the bars, or hides them, and turns nothing.
-        if (!fullScreen() || (fullScreenBars_ && y < layout().titleH())) return Refresh::None;
+        // Full screen Off, the title row and the device bar always show.
+        if ((!fullScreen() || fullScreenBars_) && y < layout().titleH()) return Refresh::None;
         return readerShowBars(!fullScreenBars_, "tap");
       }
       if (fullScreen()) {

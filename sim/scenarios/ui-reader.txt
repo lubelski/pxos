@@ -1,13 +1,13 @@
 # The Reader (docs/reader.md), with tools/books/make_sample_epub.py's book
 # on the model card (sim_test.sh makes it in --card-dir): its icon opens
 # the library, a tap opens the book at its first page, full screen (no
-# title row, no device bar). A tap near the bottom shows both bars over
+# title row, no device bar). A tap off the side keys shows both bars over
 # the page, and the bar's Down then turns a page on and hides them. The right
-# side button (Page down) and a tap on the page's right part turn it on,
-# a tap on its left third back, on into the next chapter and back to the
-# last page of the one before. A tap near the top shows the bars, the
-# title tab opens Book, and Contents jumps to the last chapter. Home keeps
-# the place and the Reader opens there again. Run by x4sim and x4sim-gray.
+# side button (Page down) and the side keys turn it, on into the next
+# chapter and back to the last page of the one before. A tap shows the bars,
+# the title tab opens Book, and Contents jumps to the last chapter. Home
+# keeps the place and the Reader opens there again. On the way, the strip:
+# the book's line dragged, and Library. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1
 200:TAP:57,378
 0:WAIT:^ui: press app=Reader
@@ -33,12 +33,12 @@
 0:SHOT:reader-page-2.png
 200:KEY:RIGHT
 0:WAIT:^ui: reader page to=3/5 spine=1/3 from=key
-200:TAP:400,400
-0:WAIT:^ui: reader page to=4/5 spine=1/3 from=tap
-200:TAP:40,400
-0:WAIT:^ui: reader page to=3/5 spine=1/3 from=tap
-200:TAP:400,400
-0:WAIT:^ui: reader page to=4/5 spine=1/3 from=tap
+200:TAP:450,500
+0:WAIT:^ui: reader page to=4/5 spine=1/3 from=side_key
+200:TAP:30,320
+0:WAIT:^ui: reader page to=3/5 spine=1/3 from=side_key
+200:TAP:30,500
+0:WAIT:^ui: reader page to=4/5 spine=1/3 from=side_key
 0:WAIT:^ui: shown screen=reader:page page=4/5
 200:KEY:RIGHT
 0:WAIT:^ui: reader page to=5/5 spine=1/3 from=key
@@ -50,9 +50,32 @@
 0:SHOT:reader-chapter-2.png
 200:KEY:LEFT
 0:WAIT:^ui: reader page to=5/5 spine=1/3 from=key
-200:TAP:240,20
+# The bars, with the strip: the book's line dragged on, a step at a time,
+# and let go of, then Library, and the book again.
+700:TAP:240,300
 0:WAIT:^ui: reader bars=shown why=tap
 0:WAIT:^ui: shown screen=reader:page page=5/5 overlay=none bars=shown
+0:SHOT:reader-strip.png
+700:DOWN:350,682
+780:MOVE:380,682,200
+0:WAIT:^ui: scroll start why=move
+0:WAIT:^ui: scroll step page=
+0:WAIT:^ui: shown screen=reader:page page=5/5 overlay=none bars=shown .* drawn=bar 
+0:SHOT:reader-line.png
+700:UP
+0:WAIT:^ui: scroll end why=lift 
+0:WAIT:^ui: reader goto spine=[23]/3 place=[0-9]+ why=line
+0:WAIT:^ui: scroll shown 
+0:SHOT:reader-line-dropped.png
+700:TAP:60,682
+0:WAIT:^ui: reader view=library why=strip
+0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
+700:TAP:200,95
+0:WAIT:^ui: reader open book=[0-9a-f]{8} spine=[23]/3 place=[0-9]+ why=library
+0:WAIT:^ui: shown screen=reader:page page=[0-9]+/[0-9]+ overlay=none bars=hidden
+700:TAP:240,20
+0:WAIT:^ui: reader bars=shown why=tap
+0:WAIT:^ui: shown screen=reader:page page=[0-9]+/[0-9]+ overlay=none bars=shown
 200:TAP:48,20
 0:WAIT:^ui: menu open title=Book
 200:TAP:100,150

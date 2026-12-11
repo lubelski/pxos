@@ -115,6 +115,14 @@ class ScrollDrag {
     from_ = target_ = page;
     pages_ = pages;
   }
+  // The same along a line of `pages` px that starts at `top`: a book's
+  // (docs/reader.md). A page is a pixel, and `stops`, which outlives the
+  // touch, is where each is taken to: itself, or one near it. The touch is
+  // slid off once `x` is less than `off`.
+  void downOnLine(int x, int y, uint32_t nowMs, int off, int top, int page, int pages, const int16_t* stops) {
+    down(x, y, nowMs, off + kWideBarW + kScrollSlideOffPx, top, top + pages, page, pages);
+    stops_ = stops;
+  }
   void off() { state_ = State::Off; }
 
   void move(int x, int y, uint32_t nowMs) {
@@ -130,7 +138,7 @@ class ScrollDrag {
       state_ = State::Dragging;
       follows_ = true;
     }
-    const int target = slidOff() ? from_ : scrollPageAt(y, top_, bottom_, pages_, target_);
+    const int target = slidOff() ? from_ : stops_ ? stopAt(y) : scrollPageAt(y, top_, bottom_, pages_, target_);
     if (target != target_) ++passed_;
     target_ = target;
   }
@@ -216,6 +224,12 @@ class ScrollDrag {
   };
   static constexpr int kPlaces = 32;  // more than the touch controller gives in kScrollSpeedMs
 
+  // A finger that keeps still still wavers by a pixel, which is no move.
+  int stopAt(int y) {
+    const int px = std::clamp(y - top_, 0, pages_ - 1);
+    if (std::abs(px - stopPx_) > 1) stopPx_ = px;
+    return stops_[stopPx_];
+  }
   bool slidOff() const { return x_ < areaW_ - kWideBarW - kScrollSlideOffPx; }
   // How far down it has moved in the last kScrollSpeedMs.
   int movedLately(uint32_t nowMs) const {
@@ -236,6 +250,8 @@ class ScrollDrag {
   int drawn_ = -1;  // the page the bar was last drawn at, or none yet
   int passed_ = 0, steps_ = 0;
   uint32_t downMs_ = 0, dragMs_ = 0, heardMs_ = 0;
+  const int16_t* stops_ = nullptr;
+  int stopPx_ = -10;
   Place places_[kPlaces];  // where it has been, the oldest written over
   int placeCount_ = 0;
   bool holding_ = false;  // a step is due, and the panel free, and it is not drawn yet

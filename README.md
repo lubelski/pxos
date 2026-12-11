@@ -542,8 +542,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `src/book/` (inflate, ZIP, XML, EPUB, the card's books), tested by
   `test_book` with EPUBs built from strings in `test/host/epub_builder.h`;
   the pages are `src/ui/reader_layout.cpp` (`test_reader_layout`); the app
-  is `src/ui/app_reader.cpp` (`test_ui_reader.h`, whose books and card are
-  a `ReaderCard` over the model card). Its source files are in the lists
+  is `src/ui/app_reader.cpp`, and what is beside and over a page
+  `src/ui/app_reader_bars.cpp` (`test_ui_reader.h`, whose books and card are
+  a `ReaderCard` over the model card, and `test_ui_reader_book.h`; alone with
+  `PXOS_UI_READER=1 .pio/host/test_ui`). Its source files are in the lists
   of `host_test.sh`, `sim_build.sh` and `draw_bench.sh`. The sim's
   `ui-reader` cases need a book on the model card: `sim_test.sh` makes one
   with `tools/books/make_sample_epub.py` and passes `--card-dir`. No book
