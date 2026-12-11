@@ -509,7 +509,7 @@ void test_card_books() {
   c.check();
   std::mutex lock;
   bool ready = true;
-  book::CardBooks books(card, card, lock, [&] { return ready; });
+  book::CardBooks books(card, card, lock, [&] { return ready; }, [] { return 0u; });
   std::vector<BookFile> list;
   // No folder: no books, and nothing made.
   CHECK(books.list(list));

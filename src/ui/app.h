@@ -1659,6 +1659,8 @@ class App {
   void leaveReader();
   // Lists the books on the card (rd_->shelf), reading each new one's title.
   void readerList();
+  // What was listed is still what is on the card, as far as is known.
+  bool readerListKept() const;
   // Reads what is in flash, the first time; and writes one of its files.
   void readReaderFiles();
   void writeReaderFile(const char* name, const std::vector<uint8_t>& bytes, int count);

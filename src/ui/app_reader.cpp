@@ -320,9 +320,11 @@ Refresh App::openReader(const char* why) {
   // so, and readerTick() reopens the book, or lists them, once it is.
   readerWaiting_ = true;
   readerCard_ = &cardWords();
-  r.listed = false;
-  r.cardReady = false;
-  r.shelf.clear();
+  if (!readerListKept()) {
+    r.listed = false;
+    r.cardReady = false;
+    r.shelf.clear();
+  }
   readerTick();
   return Refresh::Fast;
 }
@@ -389,19 +391,31 @@ bool App::readerReopenBook() {
   return true;
 }
 
+bool App::readerListKept() const {
+  const ReaderData& r = reader();
+  return r.listed && books_ && books_->ready() && books_->cardLooks() == r.looks;
+}
+
 void App::readerList() {
   ReaderData& r = reader();
-  r.shelf.clear();
-  r.listed = true;
-  r.cardReady = false;
-  std::vector<book::BookFile> files;
   readerCard_ = nullptr;
+  if (readerListKept()) {
+    // The book read last is first now.
+    readerSort();
+    log("ui: reader list books=%d kept=1", static_cast<int>(r.shelf.size()));
+    return;
+  }
+  r.shelf.clear();
+  r.listed = false;
+  r.cardReady = false;
+  r.looks = books_ ? books_->cardLooks() : 0;
+  std::vector<book::BookFile> files;
   const uint32_t began = books_ ? books_->nowMs() : 0;
   if (!books_ || !books_->list(files)) {
     log("ui: reader list card=not_ready");
     return;
   }
-  r.cardReady = true;
+  r.listed = r.cardReady = true;
   int read = 0, kept = 0;
   for (const book::BookFile& f : files) {
     ReaderShelfBook b;
@@ -447,6 +461,7 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
     const std::string why2 = r.source ? r.book.error() : "The card could not be read.";
     log("ui: reader open book=%08lx result=%s why=%s", static_cast<unsigned long>(book.key),
         r.source ? r.book.errorCode() : "no_file", why);
+    if (!r.source) r.listed = false;  // the card is not what it was
     r.source.reset();
     openAlert("Reader", fitLine(fonts::kBold, book.title, 360).c_str(), why2.c_str());
     return false;

@@ -77,6 +77,7 @@ void CardCopy::booted() {
     published_ = shown_;
   }
   mounted_ = shown_.mounted;
+  ++cardLooks_;
   needFull_ = mounted_;
   if (mounted_) ++cardsFound_;
 }
@@ -90,6 +91,7 @@ void CardCopy::tested() {
     std::lock_guard<std::mutex> g(cardLock_);
     owner_ = Owner::Unknown;  // the card was checked again: it may be another
   }
+  ++cardLooks_;
   {
     std::lock_guard<std::mutex> g(m_);
     published_ = card_.status();
@@ -117,6 +119,7 @@ void CardCopy::pause() {
   card_.powerDown();
   owner_ = Owner::Unknown;
   publish();
+  ++cardLooks_;
   mountedAtPause_ = mounted_;
   mounted_ = false;
   checking_ = !ejected_;
@@ -148,6 +151,7 @@ void CardCopy::eject() {
   for (Coll& c : colls_) flushed += c.c->flush() ? 1 : 0;
   rounds_.clear();  // what they had not sent waits for Use card
   ejected_ = true;
+  ++cardLooks_;
   checking_ = false;
   mounted_ = false;
   mountedAtPause_ = false;
@@ -257,6 +261,7 @@ void CardCopy::applyResults(bool* pausedOut) {
         if (otherDevice_) rounds_.clear();
         break;
       case CardResult::Kind::Checked:
+        ++cardLooks_;
         // A card gone: the rounds being sent stop; what they had not sent
         // waits for the next chance.
         if (!r.mounted) rounds_.clear();

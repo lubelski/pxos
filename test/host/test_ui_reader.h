@@ -84,7 +84,8 @@ struct ReaderCard {
   storage::Card c{card, nullptr};
   std::mutex lock;
   bool ready = true;
-  book::CardBooks books{card, card, lock, [this] { return ready; }};
+  uint32_t looks = 1;  // another: the card may hold other books
+  book::CardBooks books{card, card, lock, [this] { return ready; }, [this] { return looks; }};
   ReaderCard() {
     c.check();
     card.folders.insert("/pxos");
@@ -92,6 +93,7 @@ struct ReaderCard {
   void add(const std::string& name, const std::vector<uint8_t>& bytes) {
     card.folders.insert("/pxos/books");
     card.files["/pxos/books/" + name] = bytes;
+    ++looks;
   }
   void shelve() {
     add("lamp-keeper.epub", epub_builder::makeEpub(keeperBook()));
@@ -271,7 +273,7 @@ void test_reader_library_and_pages() {
   r.tap(kBarMenu, kBarY);
   CHECK(tapMenu(r, 0) == Refresh::Fast);
   CHECK(logged("ui: reader view=library why=menu"));
-  CHECK(logged("ui: reader list books=4 read=0"));
+  CHECK(logged("ui: reader list books=4 kept=1"));
   renderBoth(r.app, r.t, "reader-library-recent");
   logLines.clear();
   tapBook(r, 0);

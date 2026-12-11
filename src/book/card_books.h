@@ -46,6 +46,9 @@ class Books {
   // A Source for the book named `name` in kBooksFolder, or null when it
   // is not there.
   virtual std::unique_ptr<Source> open(const std::string& name) = 0;
+  // What it says changes whenever the card may be another, or hold other
+  // books: until then a list of them is still good.
+  virtual uint32_t cardLooks() const { return 0; }
   // A clock, to time those by.
   virtual uint32_t nowMs() const { return 0; }
 };
@@ -56,11 +59,13 @@ class Books {
 // folder's start, so asking each one's took 1.3 s for 67 on the device.
 class CardBooks : public Books {
  public:
-  CardBooks(storage::CardDriver& driver, storage::CardFolders& folders, std::mutex& lock, std::function<bool()> ready)
-      : d_(driver), folders_(folders), lock_(lock), ready_(std::move(ready)) {}
+  CardBooks(storage::CardDriver& driver, storage::CardFolders& folders, std::mutex& lock, std::function<bool()> ready,
+            std::function<uint32_t()> cardLooks)
+      : d_(driver), folders_(folders), lock_(lock), ready_(std::move(ready)), looks_(std::move(cardLooks)) {}
   bool ready() const override { return ready_(); }
   bool list(std::vector<BookFile>& out) override;
   std::unique_ptr<Source> open(const std::string& name) override;
+  uint32_t cardLooks() const override { return looks_(); }
   uint32_t nowMs() const override { return d_.nowMs(); }
 
  private:
@@ -68,6 +73,7 @@ class CardBooks : public Books {
   storage::CardFolders& folders_;
   std::mutex& lock_;
   std::function<bool()> ready_;
+  std::function<uint32_t()> looks_;
 };
 
 // True for a name the library lists: "*.epub", any case, not ".*".
