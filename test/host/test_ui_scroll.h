@@ -12,6 +12,7 @@ struct Finger {
   Rig& r;
   Rect strip = r.app.scrollStrip();
   Screen kept{};
+  uint32_t downAt = 0;
 
   explicit Finger(Rig& rig) : r(rig) { draw(); }
   int pages() const { return pageOf(r).second; }
@@ -22,7 +23,8 @@ struct Finger {
 
   Refresh down(int y, int x = -1) {
     const Point p = at(y, x);
-    return r.app.tap(p.x, p.y, r.t += 1000);
+    downAt = r.t += 1000;
+    return r.app.tap(p.x, p.y, r.t);
   }
   void move(int y, int x = -1) {
     const Point p = at(y, x);
@@ -30,7 +32,8 @@ struct Finger {
   }
   Refresh lift(int y, int x = -1) {
     const Point p = at(y, x);
-    return r.app.release(p.x, p.y, 300, r.t += 10);
+    r.t += 10;
+    return r.app.release(p.x, p.y, r.t - downAt, r.t);
   }
   Refresh step(uint32_t ms = 0) { return r.app.scrollStep(r.t += ms); }
   // Down on the page shown, and dragged to page `p`.
@@ -88,9 +91,9 @@ bool checkScrollDrag(Rig& r, const std::string& what) {
     const std::vector<uint8_t> before = f.pixels();
     // Not a drag yet: nothing moves.
     const int y = f.pageY(from);
-    CHECK(f.down(y) == Refresh::None && r.app.scrollTouch() && f.step(500) == Refresh::None);
+    CHECK(f.down(y) == Refresh::None && r.app.scrollTouch() && f.step(100) == Refresh::None);
     f.move(y + kScrollDragPx - 1);
-    CHECK(f.step(500) == Refresh::None && f.pixels() == before);
+    CHECK(f.step(100) == Refresh::None && f.pixels() == before);
     // A drag, which shows the bar after a moment, and draws that alone.
     f.move(y + (p >= from ? kScrollDragPx : -kScrollDragPx));
     f.move(f.pageY(p));
@@ -196,10 +199,10 @@ bool checkScrollDrag(Rig& r, const std::string& what) {
   CHECK(f.down(f.strip.bottom() - 14, f.strip.right() - 14) == Refresh::None && f.page() == 0);
   CHECK(f.lift(f.strip.bottom() - 14, f.strip.right() - 14) == Refresh::Fast && f.page() == 1);
   f.draw();
-  CHECK(logged("ui: scroll tap waited_ms=300"));
+  CHECK(logged("ui: scroll tap waited_ms=10"));
   f.down(f.strip.y + 14, f.strip.right() - 14);
   f.move(f.strip.y + 14, f.strip.x - 60);
-  CHECK(f.step(500) == Refresh::None && f.lift(f.strip.y + 14, f.strip.x - 60) == Refresh::Fast && f.page() == 0);
+  CHECK(f.step(100) == Refresh::None && f.lift(f.strip.y + 14, f.strip.x - 60) == Refresh::Fast && f.page() == 0);
   f.draw();
   if (failures != failed) std::fprintf(stderr, "  scrolling %s: %s\n", what.c_str(), r.where().c_str());
   return true;
@@ -614,7 +617,7 @@ void scroll_settles() {
       // Fast from the first page to the last, and held there: one bar, soon.
       Swipe s = swiped(r, 2500, [&](int t) { return eased(first, last, ms, t); });
       is("fast, then held", s, {3}, 2);
-      CHECK(s.lastBarMs <= ms + 120 && pageOf(r).first == 3 && logged("drawn=1 held=1 held_ms="));
+      CHECK(s.lastBarMs <= ms + 80 && pageOf(r).first == 3 && logged("drawn=1 held=1 held_ms="));
       // The same back, lifted at the end of it: no bar, and no wait for one.
       s = swiped(r, ms, [&](int t) { return eased(last, first, ms, t); });
       is("fast, then lifted", s, {}, 1);
@@ -659,7 +662,7 @@ void scroll_settles() {
     const Rect strip = r.app.scrollStrip();
     // Slowly, each refresh shows where it is.
     Swipe s = swiped(r, 4500, [&](int t) { return strip.y + 5 + std::min(t, 4000) * 60 / 4000; });
-    CHECK(s.bars.size() == 7 && logged("held=0 held_ms=0 "));
+    CHECK(s.bars.size() == 8 && s.bars.front() == 1 && logged("held=0 held_ms=0 "));
     // Far and fast, then slowly to the very page: none on the way.
     s = swiped(r, 4000, [&](int t) {
       return t < 500 ? eased(strip.y + 5, strip.y + 405, 500, t) : strip.y + 405 + std::min(t - 500, 2000) * 30 / 2000;
@@ -680,15 +683,69 @@ void scroll_log() {
   f.step(kScrollShowMs);
   for (int p = 0; p < 8; ++p) f.move(f.pageY(p));
   // Held, and drawn once the finger has kept still.
-  CHECK(f.step() == Refresh::None && f.step(60) == Refresh::None && f.step(20) == Refresh::None);
-  CHECK(f.step(60) == Refresh::None && f.step(20) == Refresh::Fast);
+  CHECK(f.step() == Refresh::None && f.step(kScrollSpeedMs - 10) == Refresh::None && f.step(10) == Refresh::None);
+  CHECK(f.step(kScrollSettleMs - 10) == Refresh::None && f.step(10) == Refresh::Fast);
   f.lift(f.pageY(7));
-  CHECK(logged("ui: scroll start page=1 pages=12 waited_ms=10"));
-  CHECK(logged("ui: scroll step page=1 pages=12 held_ms=0") && logged("ui: scroll step page=8 pages=12 held_ms=160"));
+  CHECK(logged("ui: scroll start why=move page=1 pages=12 waited_ms=10"));
+  CHECK(logged("ui: scroll step page=1 pages=12 held_ms=0") && logged("ui: scroll step page=8 pages=12 held_ms=110"));
   char end[160];
-  std::snprintf(end, sizeof(end), "ui: scroll end why=lift from=1 to=8 pages=12 moved=%d passed=7 drawn=2 held=1 held_ms=160 ms=370",
+  std::snprintf(end, sizeof(end), "ui: scroll end why=lift from=1 to=8 pages=12 moved=%d passed=7 drawn=2 held=1 held_ms=110 ms=320",
                 f.pageY(7) - y);
   CHECK(logged(end) && logged("ui: page to=8/12"));
+}
+
+// A finger that keeps still: the bar, at the page showing.
+void scroll_rests() {
+  FilesSlot slot;
+  PagesRig r(slot, testDefaults(), 12);
+  Finger f(r);
+  const std::vector<uint8_t> list = f.pixels();
+  // On a row beside the seventh page's part of the bar, and lifted there.
+  logLines.clear();
+  CHECK(f.down(f.pageY(6)) == Refresh::None);
+  f.move(f.pageY(6) + kScrollDragPx - 1);
+  r.t = f.downAt + kScrollRestMs - 20;
+  f.move(f.pageY(6) + 3);
+  CHECK(f.step() == Refresh::None && f.pixels() == list);
+  f.move(f.pageY(6) + 3);  // the 250th millisecond
+  CHECK(f.step() == Refresh::Fast && f.step(1000) == Refresh::None);
+  CHECK(logged("ui: scroll start why=hold page=1 pages=12 waited_ms=250") && logged("ui: scroll step page=1 pages=12"));
+  CHECK(f.draw().w == kWideBarW + kWideBarLineW);
+  CHECK(f.lift(f.pageY(6) + 3) == Refresh::Fast && f.page() == 0 && over(r, "none"));
+  f.draw();
+  CHECK(f.pixels() == list && !logged("ui: scroll tap") && logged("ui: scroll end why=lift from=1 to=1 "));
+  const auto rest = [&](int y) {
+    f.down(y);
+    r.t = f.downAt + kScrollRestMs;
+    f.move(y);
+  };
+  // Moved, it follows the finger, from the usual 12 px on.
+  rest(f.pageY(6));
+  CHECK(f.step() == Refresh::Fast);
+  f.move(f.pageY(6) + kScrollDragPx - 1);
+  CHECK(f.step(500) == Refresh::None);
+  f.move(f.pageY(6) - kScrollDragPx);
+  CHECK(f.step(500) == Refresh::Fast && f.lift(f.pageY(7)) == Refresh::Fast && f.page() == 7);
+  f.draw();
+  // On an arrow, it does not turn the page; and a tap does, up to the last.
+  rest(f.strip.bottom() - 14);
+  CHECK(f.lift(f.strip.bottom() - 14) == Refresh::None && f.page() == 7);
+  f.down(f.strip.bottom() - 14);
+  r.t = f.downAt + kScrollRestMs - 20;
+  f.move(f.strip.bottom() - 14);
+  CHECK(f.lift(f.strip.bottom() - 14) == Refresh::None && f.page() == 7);
+  f.down(f.strip.bottom() - 14, f.strip.right() - 14);
+  r.t = f.downAt + kScrollRestMs - 20;
+  CHECK(f.lift(f.strip.bottom() - 14, f.strip.right() - 14) == Refresh::Fast && f.page() == 8);
+  f.draw();
+  // Its lift late in the queue: the touch controller says it was a tap.
+  f.down(f.strip.y + 14, f.strip.right() - 14);
+  const Point p = f.at(f.strip.y + 14, f.strip.right() - 14);
+  CHECK(r.app.release(p.x, p.y, 90, r.t += 400) == Refresh::Fast && f.page() == 7);
+  f.draw();
+  // By the clock, with the panel free, at 250 ms.
+  const Swipe s = swiped(r, 1500, [&](int) { return f.pageY(2); });
+  CHECK(s.bars == std::vector<int>{8} && s.lastBarMs == 250 && s.refreshes == 2 && f.page() == 7);
 }
 
 // The bar, drawn.
@@ -736,6 +793,7 @@ void test_scroll_drag() {
   scroll_interrupted();
   scroll_log();
   scroll_settles();
+  scroll_rests();
   for (const int pages : {2, 4, 12, 150}) {
     FilesSlot slot;
     PagesRig r(slot, testDefaults(), pages);

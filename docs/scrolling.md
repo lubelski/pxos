@@ -17,6 +17,9 @@ To try on the device: every number below is a guess.
   In the strip, 12 px of movement, more up or down than across, is a drag.
   Lifted before that, it is a tap, which then does what it always did: an
   arrow, a row, a button.
+- **Held still** for 250 ms, it is a drag too. The bar shows at once, at the
+  page that is showing, wherever the finger is, and follows the finger once
+  it has moved the 12 px. Lifted before that, it changes nothing.
 - **The page** is the one whose part of the bar the finger is beside, the
   first or the last past its ends. Where a page's part is at least 16 px
   tall, the finger goes 4 px past it before the next one is taken.
@@ -56,7 +59,7 @@ A fast refresh takes the panel about half a second, whatever its size. So:
   page after the finger had left it, and hold up the one where it stops. So a
   step waits while the finger would be more than half a page away, or 50 px
   in a long list, by the time a refresh was done at the speed it has. Once it
-  has been slower than that for 80 ms, the step is drawn. A drag that slow
+  has been slower than that for 50 ms, the step is drawn. A drag that slow
   all along never waits, none waits more than 600 ms, and a lift never does.
 - A step draws the bar's rectangle and nothing under it, since it covers
   that.
@@ -73,10 +76,11 @@ All at the top of `src/ui/scroll_drag.h`.
 |---|---|---|
 | `kScrollStripW` | the strip's width | 44 px |
 | `kScrollDragPx` | movement that makes it a drag | 12 px |
+| `kScrollRestMs` | how long a finger that keeps still is a tap | 250 ms |
 | `kScrollShowMs` | how long a drag lasts before the bar shows | 120 ms |
-| `kScrollAheadMs`, `kScrollSpeedMs` | how far ahead it looks for where the finger will be, and how far back for its speed | 400, 80 ms |
+| `kScrollAheadMs`, `kScrollSpeedMs` | how far ahead it looks for where the finger will be, and how far back for its speed | 400, 60 ms |
 | `kScrollNearPx` | as far away as that, and a step waits, where half a page is less | 50 px |
-| `kScrollSettleMs` | how long a finger has been slow before a step that waited is drawn | 80 ms |
+| `kScrollSettleMs` | how long a finger has been slow before a step that waited is drawn | 50 ms |
 | `kScrollHoldMs` | the longest a step waits | 600 ms |
 | `kScrollStickPx`, `kScrollStickPagePx` | how far past a page's part the next is taken; how tall a page must be for that | 4, 16 px |
 | `kScrollSlideOffPx` | how far left of the bar lifting changes nothing | 44 px |
@@ -94,7 +98,7 @@ Pages count from 1. Nothing in it says what is in the list.
 
 | Line | When |
 |---|---|
-| `ui: scroll start page=1 pages=8 waited_ms=105` | a touch became a drag, so long after it came down |
+| `ui: scroll start why=move page=1 pages=8 waited_ms=105` | a touch became a drag, so long after it came down, by moving, or by keeping still: `why=hold` |
 | `ui: scroll step page=5 pages=8 held_ms=160` | the bar drawn, after it waited so long for the finger to slow with the panel free; the `ui: shown` line after it has `drawn=bar` |
 | `ui: scroll end why=lift from=1 to=5 pages=8 moved=276 passed=4 drawn=1 held=1 held_ms=500 ms=2035` | it ended: how far down the finger went, how many pages it passed, how many of them were drawn, how many steps waited and how long in all, drawn in the end or not, and how long after it started. `why` is `lift`, or what ended it: `touch`, `key`, `redraw`, `changed`, `sleep`, `lost`, `no_lift` |
 | `ui: scroll shown n=12 lift_ms=600` | the page is on the panel, so long after the lift |
