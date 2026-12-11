@@ -15,6 +15,11 @@
 //     to the next page rather than end one: it needs room for itself and
 //     the first line after it.
 //   - Space above a block is dropped at a page's top.
+//   - A chapter that starts with a heading opens like one: ReaderType::lead
+//     lines down, the heading in Bold at twice its pixels, centered, a
+//     heading right after it centered in Standard, a short rule, and two
+//     lines. A heading that takes more than two lines at that size, or has a
+//     word wider than one, is drawn at its own.
 // The same chapter, area and font always give the same pages, so a place
 // kept as a byte offset in the chapter's text (not a page number) opens on
 // the same page, and on the nearest one after a change of font or turn.
@@ -32,14 +37,25 @@ struct ReaderType {
   const Font* body = nullptr;  // the font's Standard
   const Font* bold = nullptr;  // its Bold, for headings
   int line = 33;               // the line pitch
+  int lead = 3;                // the lines above a chapter's heading
 };
+
+enum class ReaderLineKind : uint8_t {
+  Text,      // Standard, from the left
+  Heading,   // Bold, from the left
+  Title,     // a chapter's heading: Bold at twice its pixels, centered
+  LongTitle,  // the same, too long for that: Bold, centered
+  Subtitle,  // the one after it: Standard, centered
+  Rule,      // the rule under them, kReaderRuleW x kReaderRuleH, centered
+};
+constexpr int kReaderRuleW = 60, kReaderRuleH = 2;
 
 // One line of a page: bytes [start, end) of the chapter's text, with no
 // trailing space or line break, `y` px under the page's top.
 struct ReaderLine {
   uint32_t start = 0, end = 0;
   uint16_t y = 0;
-  bool bold = false;
+  ReaderLineKind kind = ReaderLineKind::Text;
 };
 
 struct ReaderPages {

@@ -507,6 +507,23 @@ int Surface::draw(const Font& f, int x, int top, const char* s, uint8_t tone, in
   return (pen + 32) / 64;
 }
 
+void Surface::textTwice(const Font& f, int x, int top, const char* s, uint8_t tone) {
+  int pen = 0;  // 1/64 of the font's pixels, from x
+  uint32_t prev = 0;
+  while (*s) {
+    const uint32_t cp = nextCodepoint(s);
+    const Glyph* g = drawnGlyph(f, cp);
+    if (!g) continue;
+    if (prev && f.kernCount) pen += kerning(f, prev, cp) * 64;
+    prev = cp;
+    const int gx = x + 2 * ((pen + 32) / 64 + g->left), gy = top + 2 * (f.ascent + g->top);
+    pen += g->advance;
+    const uint8_t* bits = f.bits + g->offset;
+    for (int i = 0; i < g->w * g->h; ++i)
+      if (bits[i >> 3] & (0x80 >> (i & 7))) fill({gx + 2 * (i % g->w), gy + 2 * (i / g->w), 2, 2}, tone);
+  }
+}
+
 void Surface::textCentered(const Font& f, int boxX, int boxW, int top, const char* s, uint8_t tone, int tracking) {
   text(f, boxX + (boxW - textWidth(f, s, tracking)) / 2, top, s, tone, tracking);
 }

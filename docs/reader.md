@@ -178,7 +178,8 @@ ellipsis to fit, and its right side the page's number in its chapter,
 The layout (`src/ui/reader_layout.h`):
 
 - The Reader's Font (below), its Standard for text and its Bold for
-  headings. Every heading is the same Bold, whatever its level.
+  headings. Every heading is the same Bold, whatever its level, but a
+  chapter's first (below).
 - Lines are the font's line apart (`LineLayout::line`, 33 px at Classic,
   22 at Compact), which already holds the font's leading.
 - Words wrap at spaces; a word wider than the line breaks where it stops
@@ -187,6 +188,13 @@ The layout (`src/ui/reader_layout.h`):
   indent: the plainer of the two, and one that needs no measure of an em.
 - A heading has a whole line above it and half a line below, and goes to
   the next page rather than end one.
+- **A chapter's start.** A chapter whose first block is a heading opens
+  like one: three lines down (one, on a page turned sideways, and never
+  more than a quarter of the page), in Bold at twice its pixels, centered;
+  a heading right after it centered in Standard; a 60 x 2 px rule; two
+  lines; then the text. A heading of more than two lines at that size, or
+  with a word wider than the line, is drawn at its own. The chapter's other headings are as above, and a
+  chapter that starts with anything else is as it was.
 - Full screen, 16 px margins on all four sides, inside the black border.
   With Full screen Off, 16 px at each side, and the text 12 px (at
   Classic's line) under the title row and above the area's foot.

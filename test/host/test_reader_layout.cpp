@@ -5,6 +5,7 @@
 //
 // Build and run: scripts/host_test.sh
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -70,9 +71,18 @@ void checkLayout(FontFamily fam, int width, int height) {
     if (block >= c.blocks.size()) break;
     const book::Block& b = c.blocks[block];
     CHECK(l.end <= b.start + b.len);
-    CHECK(l.bold == (b.kind == book::BlockKind::Heading));
+    if (l.kind == ReaderLineKind::Rule) {
+      CHECK(l.start == l.end);
+      continue;
+    }
+    CHECK((l.kind != ReaderLineKind::Text) == (b.kind == book::BlockKind::Heading));
+    // The first heading is the chapter's, and no other is.
+    CHECK((l.kind == ReaderLineKind::Title || l.kind == ReaderLineKind::LongTitle) == (block == 0));
     const std::string s(c.text.data() + l.start, l.end - l.start);
-    CHECK(textSpanWidth(l.bold ? *t.bold : *t.body, s, 0, static_cast<int>(s.size())) <= width);
+    const bool bold = l.kind != ReaderLineKind::Text && l.kind != ReaderLineKind::Subtitle;
+    CHECK(textSpanWidth(bold ? *t.bold : *t.body, s, 0, static_cast<int>(s.size())) *
+              (l.kind == ReaderLineKind::Title ? 2 : 1) <=
+          width);
     CHECK(l.y + t.line <= height);
     covered += s;
     last = l.end;
@@ -90,13 +100,15 @@ void checkLayout(FontFamily fam, int width, int height) {
   // opens it; an offset inside a page opens that page.
   for (int pg = 0; pg < p.pages(); ++pg) {
     CHECK(p.begin(pg) < p.end(pg));
-    CHECK(p.lines[p.begin(pg)].y == 0);
+    CHECK(p.lines[p.begin(pg)].y == (pg == 0 ? std::min(3 * t.line, height / 4) : 0));
     for (uint32_t i = p.begin(pg) + 1; i < p.end(pg); ++i) CHECK(p.lines[i].y > p.lines[i - 1].y);
     CHECK(p.pageOf(p.pageStart(pg)) == pg);
-    const ReaderLine& lastLine = p.lines[p.end(pg) - 1];
+    uint32_t at = p.end(pg) - 1;
+    if (p.lines[at].kind == ReaderLineKind::Rule) --at;  // which has no text
+    const ReaderLine& lastLine = p.lines[at];
     CHECK(p.pageOf(lastLine.end > lastLine.start ? lastLine.end - 1 : lastLine.start) == pg);
     // A heading never ends a page when the chapter goes on.
-    if (pg + 1 < p.pages()) CHECK(!lastLine.bold);
+    if (pg + 1 < p.pages()) CHECK(lastLine.kind != ReaderLineKind::Heading);
   }
   CHECK(p.pageOf(0) == 0);
   CHECK(p.pageOf(0xFFFFFFFFu) == p.pages() - 1);
@@ -128,21 +140,21 @@ void test_layout_spacing() {
   const fonts::Family& f = fonts::family(FontFamily::Classic);
   ReaderType t{f.standard, f.bold, 33};
   book::Chapter c;
-  book::parseChapter("<h1>Title</h1><p>One.</p><p>Two.</p><h2>Next</h2><p>Three.</p>", c);
+  book::parseChapter("<p>Title.</p><p>One.</p><p>Two.</p><h2>Next</h2><p>Three.</p>", c);
   ReaderPages p;
   layoutChapter(c, t, 448, 1000, p);
   CHECK(p.pages() == 1);
   CHECK(p.lines.size() == 5);
   if (p.lines.size() != 5) return;
-  CHECK(p.lines[0].y == 0 && p.lines[0].bold);
-  CHECK(p.lines[1].y == 33 + 16);       // half a line after the heading
-  CHECK(p.lines[2].y == 49 + 33 + 16);  // half a line between paragraphs
-  CHECK(p.lines[3].y == 98 + 33 + 33 && p.lines[3].bold);  // a whole line above a heading
-  CHECK(p.lines[4].y == 164 + 33 + 16);
+  CHECK(p.lines[0].y == 0 && p.lines[0].kind == ReaderLineKind::Text);
+  CHECK(p.lines[1].y == 33 + 16);       // half a line between paragraphs
+  CHECK(p.lines[2].y == 49 + 33 + 16);
+  CHECK(p.lines[3].y == 98 + 33 + 33 && p.lines[3].kind == ReaderLineKind::Heading);  // a whole line above a heading
+  CHECK(p.lines[4].y == 164 + 33 + 16);  // half a line after it
   // A heading that would end the page goes to the next one with its line.
   layoutChapter(c, t, 448, 164 + 33 + 16, p);
   CHECK(p.pages() == 2);
-  CHECK(p.pages() == 2 && p.lines[p.begin(1)].bold && p.lines[p.begin(1)].y == 0);
+  CHECK(p.pages() == 2 && p.lines[p.begin(1)].kind == ReaderLineKind::Heading && p.lines[p.begin(1)].y == 0);
   // An empty chapter (no blocks) is one empty page.
   book::Chapter none;
   layoutChapter(none, t, 448, 600, p);
@@ -152,9 +164,75 @@ void test_layout_spacing() {
   CHECK(p.pages() == 5);
 }
 
+// A chapter that starts with a heading.
+void test_chapter_start() {
+  using K = ReaderLineKind;
+  const fonts::Family& f = fonts::family(FontFamily::Compact);
+  ReaderType t{f.standard, f.bold, 22};
+  book::Chapter c;
+  ReaderPages p;
+  const auto set = [&](const char* xhtml, int w = 440, int h = 756) {
+    book::parseChapter(xhtml, c);
+    layoutChapter(c, t, w, h, p);
+  };
+  const auto kinds = [&] {
+    std::vector<K> k;
+    for (const ReaderLine& l : p.lines) k.push_back(l.kind);
+    return k;
+  };
+  const auto tops = [&] {
+    std::vector<int> y;
+    for (const ReaderLine& l : p.lines) y.push_back(l.y);
+    return y;
+  };
+  // Two headings, as the design has them, and a third that is like any other.
+  set("<h1>Autumn</h1><h2>Storms</h2><p>One.</p><p>Two.</p><h2>More</h2><p>Three.</p>");
+  CHECK((kinds() == std::vector<K>{K::Title, K::Subtitle, K::Rule, K::Text, K::Text, K::Heading, K::Text}));
+  CHECK((tops() == std::vector<int>{66, 116, 152, 196, 229, 273, 306}));
+  set("<h1>Autumn</h1><h2>Storms</h2><h3>Wind</h3><p>One.</p>");
+  CHECK((kinds() == std::vector<K>{K::Title, K::Subtitle, K::Rule, K::Heading, K::Text}));
+  // One; on a page turned sideways, with less room above.
+  set("<h1>Autumn</h1><p>One.</p>");
+  CHECK((kinds() == std::vector<K>{K::Title, K::Rule, K::Text} && tops() == std::vector<int>{66, 130, 174}));
+  t.lead = 1;
+  set("<h1>Autumn</h1><p>One.</p>");
+  CHECK((tops() == std::vector<int>{22, 86, 130}));
+  t.lead = 3;
+  // Two lines at twice its pixels; more, and it is its own size.
+  set("<h1>The Lamp and the Log of the Keeper</h1><p>One.</p>");
+  CHECK((kinds() == std::vector<K>{K::Title, K::Title, K::Rule, K::Text} && tops()[1] == 66 + 44));
+  set("<h1>The Lamp and the Log of the Keeper on the Rock, and What He Saw From It in the Winter</h1><p>One.</p>");
+  CHECK((kinds() == std::vector<K>{K::LongTitle, K::LongTitle, K::Rule, K::Text} && tops()[1] == 66 + 22));
+  // A word too wide for the line at twice its pixels is not broken.
+  t = {fonts::family(FontFamily::Classic).standard, fonts::family(FontFamily::Classic).bold, 33};
+  set("<h1>Acknowledgments</h1><p>One.</p>", 440);
+  CHECK((kinds() == std::vector<K>{K::LongTitle, K::Rule, K::Text}));
+  set("<h1>The Acknowledgments</h1><h2>And Thanks</h2><p>One.</p>", 440);
+  CHECK((kinds() == std::vector<K>{K::LongTitle, K::Subtitle, K::Rule, K::Text}));
+  set("<h1>Thanks</h1><p>One.</p>", 440);
+  CHECK((kinds() == std::vector<K>{K::Title, K::Rule, K::Text}));
+  set("<h1>First<br/>Last</h1><p>One.</p>", 440);
+  CHECK((kinds() == std::vector<K>{K::Title, K::Title, K::Rule, K::Text}));
+  t = {f.standard, f.bold, 22};
+  // Not at its start: as it was.
+  set("<p>Before.</p><h1>Autumn</h1><p>One.</p>");
+  CHECK((kinds() == std::vector<K>{K::Text, K::Heading, K::Text} && tops() == std::vector<int>{0, 44, 77}));
+  // Nothing under it, and pages too short for it, hold every line.
+  set("<h1>Autumn</h1>");
+  CHECK(p.pages() == 1 && kinds().front() == K::Title);
+  for (int h = 10; h < 300; h += 7) {
+    set("<h1>The Lamp and the Log of the Keeper</h1><h2>Storms</h2><p>One.</p><p>Two.</p>", 440, h);
+    int lines = 0;
+    for (const K k : kinds())
+      if (k != K::Rule) ++lines;
+    CHECK(lines == 5 && p.pageStart(0) == 0);
+  }
+}
+
 }  // namespace
 
 int main() {
+  test_chapter_start();
   test_layout_each_font();
   test_layout_spacing();
   std::printf("%d checks, %d failures\n", checks, failures);
