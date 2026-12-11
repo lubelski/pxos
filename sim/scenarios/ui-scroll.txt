@@ -1,0 +1,112 @@
+# Scrolling by dragging near the right edge (docs/scrolling.md), in Files, on
+# a --card-dir with a folder of 60 files, eight pages of them. The folder's
+# list is from y 112 to 664 there, so a page's part of the bar is 69 px.
+# Developer mode first, for the drag at the end.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:399,247
+0:WAIT:^ui: shown screen=prefs:index .*n=3 
+200:TAP:305,118
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+700:TAP:400,608
+0:WAIT:^ui: developer_mode on why=preferences$
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
+700:HOME
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none
+200:TAP:57,247
+0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none refresh=fast
+700:TAP:200,152
+0:WAIT:^ui: shown screen=files:depth1 page=1/8 overlay=none refresh=fast
+# A slow drag to the fifth page. The bar is drawn a step at a time, each once
+# the last is on the panel, and the list once the finger lifts.
+700:DOWN:462,146
+780:MOVE:462,422,600
+0:WAIT:^ui: scroll start page=1 pages=8 waited_ms=[0-9]+$
+0:WAIT:^ui: scroll step page=[1-4] pages=8$
+0:WAIT:^ui: shown screen=files:depth1 page=1/8 overlay=none refresh=fast .* drawn=bar 
+0:WAIT:^ui: scroll step page=[3-5] pages=8$
+1300:SHOT:scroll-bar.png
+1310:UP
+0:WAIT:^ui: scroll end why=lift from=1 to=5 pages=8 moved=276 passed=4 drawn=[23] ms=[0-9]+$
+0:WAIT:^ui: page to=5/8$
+0:WAIT:^ui: shown screen=files:depth1 page=5/8 overlay=none refresh=fast .* drawn=screen 
+0:WAIT:^ui: scroll shown n=[0-9]+ lift_ms=[0-9]+$
+0:SHOT:scroll-page5.png
+# Lifted in the middle of a step's refresh: the page is drawn at once, and
+# goes to the panel as soon as it is free.
+200:DOWN:462,422
+280:MOVE:462,146,60
+0:WAIT:^ui: scroll step page=1 pages=8$
+100:UP
+0:WAIT:^ui: scroll end why=lift from=5 to=1 
+0:WAIT:^ui: drawn ahead inputs=0 refresh=fast$
+0:WAIT:^ui: refresh done 
+0:WAIT:^ui: shown screen=files:depth1 page=1/8 overlay=none refresh=fast 
+0:WAIT:^ui: scroll shown 
+# A quick drag: no bar.
+200:FLICK:462,146,462,640,90
+0:WAIT:^ui: scroll end why=lift from=1 to=8 pages=8 moved=[0-9]+ passed=[0-9]+ drawn=0 ms=[0-9]+$
+0:WAIT:^ui: scroll shown 
+# Slid off to the left, where lifting changes nothing.
+200:DOWN:462,629
+280:MOVE:462,146,60
+0:WAIT:^ui: scroll step page=1 pages=8$
+700:MOVE:300,146
+0:WAIT:^ui: scroll step page=8 pages=8$
+700:UP
+0:WAIT:^ui: scroll end why=lift from=8 to=8 pages=8 .* drawn=2 
+0:WAIT:^ui: shown screen=files:depth1 page=8/8 overlay=none refresh=fast .* drawn=screen 
+0:WAIT:^ui: scroll shown 
+# A tap there, on the arrow: it acts once it lifts.
+200:TAP:466,126
+0:WAIT:^ui: up seq=
+0:WAIT:^ui: scroll tap waited_ms=[0-9]+$
+0:WAIT:^ui: page to=7/8$
+0:WAIT:^ui: refresh done 
+# A button ends it, and then does what it does.
+200:DOWN:462,560
+280:MOVE:462,146,60
+0:WAIT:^ui: scroll step page=1 pages=8$
+100:KEY:LEFT
+0:WAIT:^ui: scroll end why=key from=7 to=7 pages=8 
+0:WAIT:^ui: page to=6/8$
+700:UP
+0:WAIT:^ui: up seq=
+# The device sleeping with a finger down, which lifts asleep.
+700:DOWN:462,491
+780:MOVE:462,146,60
+0:WAIT:^ui: scroll step page=1 pages=8$
+100:POWER
+0:WAIT:^ui: scroll end why=sleep from=6 to=6 pages=8 
+0:WAIT:^ui: sleep cause=button 
+5000:UP
+30000:POWER
+0:WAIT:^ui: wake stage=light cause=button 
+700:SERIAL:dev screen
+0:WAIT:^ui: dev screen screen=files:depth1 page=6/8 overlay=none
+# The same by developer mode, a step at a time.
+0:SERIAL:dev up
+0:WAIT:^ui: dev refused reason=no_touch command=up$
+0:SERIAL:dev down 462 491
+0:WAIT:^ui: dev down x=462 y=491 portrait=462,491 ms=0$
+0:SERIAL:dev move 462 284 300
+0:WAIT:^ui: dev move x=462 y=284 portrait=462,284 ms=300$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled 
+0:SHOT:scroll-dev.png
+0:SERIAL:dev screen
+0:WAIT:^ui: dev screen screen=files:depth1 page=6/8 overlay=none
+0:SERIAL:dev tap 100 300
+0:WAIT:^ui: dev refused reason=touch_down command=tap$
+0:SERIAL:dev move 480 284
+0:WAIT:^ui: dev refused reason=off_screen 
+0:SERIAL:dev move 462 215
+0:WAIT:^ui: dev move 
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled 
+0:SERIAL:dev up
+0:WAIT:^ui: dev up portrait=462,215 held_ms=[0-9]+$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled 
+0:SERIAL:dev screen
+0:WAIT:^ui: dev screen screen=files:depth1 page=2/8 overlay=none
+0:QUIT

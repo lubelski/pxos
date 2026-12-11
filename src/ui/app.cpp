@@ -2072,6 +2072,15 @@ Refresh App::page(int delta) {
     log("ui: page unchanged at=%d/%d", currentPage() + 1, pageCount());
     return Refresh::None;
   }
+  return showPage(next);
+}
+
+Refresh App::showPage(int next) {
+  if (screen_ == Screen::Datebook) {
+    if (!commitEventEdit("page")) return openAlert("Event", "Not saved", "The event store is full or not available.");
+    weekShown_ = 0;
+    dbPage_ = next;
+  }
   if (screen_ == Screen::Launcher) launcherPage_ = next;
   if (screen_ == Screen::Memos) memosPage_ = next;
   if (inEditor()) viewPage_ = next;
@@ -2857,6 +2866,8 @@ Refresh App::noteRefresh(Refresh r) {
   }
   // After every input: a focus left behind on another screen or page goes.
   dropStaleFocus();
+  // What a drag near the right edge began on is drawn again.
+  if (r != Refresh::None) r = moreRefresh(r, dropScroll("redraw"));
   if (r != Refresh::None && r != Refresh::CursorLine) redrawAll_ = true;
   return r;
 }
@@ -2876,19 +2887,22 @@ Refresh App::storageChanged() {
 Refresh App::key(Key k, uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
-  return noteRefresh(keyAny(k));
+  const Refresh was = dropScroll("key");
+  return noteRefresh(moreRefresh(was, keyAny(k)));
 }
 
 Refresh App::tap(int x, int y, uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
+  const Refresh was = dropScroll("touch");  // the last one's lift was missed
   const Point p = portraitToScreen(orientation(), x, y);
-  return noteRefresh(tapAny(p.x, p.y));
+  return noteRefresh(moreRefresh(was, tapAny(p.x, p.y)));
 }
 
 Refresh App::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
+  if (scroll_.on()) return liftScroll(x, y, heldMs);
   if (navActive_) {
     // The Navigator's control: a flick moves the focus, a tap is Go
     // (flick.h), as the reader holds the screen.
@@ -2985,6 +2999,12 @@ Refresh App::tapAny(int x, int y) {
   x -= areaRect().x;
   y -= areaRect().y;
   if (overlay_ != Overlay::None) return tapOverlay(x, y);
+  // Near the right edge, nothing yet: a drag there scrolls.
+  if (beginScroll(x, y)) return Refresh::None;
+  return tapArea(x, y);
+}
+
+Refresh App::tapArea(int x, int y) {
   // A tap on the screen lets go of the focus, whatever it then does.
   const bool hadFocus = focusedItem() >= 0;
   focused_ = false;
@@ -3013,7 +3033,7 @@ Refresh App::tapScreen(int x, int y) {
     const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY());
     return k ? keyOnScreen(*k) : Refresh::None;
   }
-  if (pageCount() > 1 && !(screen_ == Screen::Reader && readerView_ == ReaderView::Page)) {
+  if (scrollBarShown()) {
     if (chrome::scrollUpArrow(area().w, scrollTop()).contains(x, y)) return page(-1);
     if (chrome::scrollDownArrow(scrollBottom(), area().w).contains(x, y)) return page(+1);
   }
@@ -3609,6 +3629,20 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
     redrawAll_ = true;  // the screen after it is drawn whole
     return screen;
   }
+  // Only a drag's wide bar moved: it covers all that is under it.
+  if (keepUnchanged && !redrawAll_ && changedRow_ == -2 && !blinkInverted_ && scroll_.shown()) {
+    const UseFont use(*this, screenFont());
+    if (wideBarShown()) {
+      const Rect a = areaRect();
+      s.setShiftX(a.x);
+      s.setShiftY(a.y);
+      const WideBar b = scroll_.bar();
+      chrome::wideScrollBar(s, b);
+      s.setShiftX(0);
+      s.setShiftY(0);
+      return {a.x + b.all.x, a.y + b.all.y, b.all.w, b.all.h};
+    }
+  }
   const DateTime t = now(nowMs);
   char time[8];
   shownTime(t, time, sizeof(time));
@@ -3789,9 +3823,11 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     s.setClip(intersect(whole, ar));
     s.fill({0, 0, sz.w, row.h}, kWhite);
   }
-  // A book's page shows its number at its foot, not a scroll bar.
-  if (pageCount() > 1 && !inEditor() && !(screen_ == Screen::Reader && readerView_ == ReaderView::Page))
+  if (wideBarShown()) {
+    chrome::wideScrollBar(s, scroll_.bar());
+  } else if (scrollBarShown()) {
     chrome::scrollBar(s, currentPage(), pageCount(), scrollBottom(), sz.w, scrollTop());
+  }
   if (aboveKeyboard) {
     s.setClip(intersect(whole, ar));
     drawKeyboard(s);
@@ -5518,6 +5554,7 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   if (card_) saveCardAppState("sleep");
   saveCardPlace();
   flickActive_ = false;
+  dropScroll("sleep");
   sleepClock_ = clockMs(nowMs) / 1000;
   sleepClockKnown_ = clockKnown_;
   sleepBattery_ = batteryPercent;

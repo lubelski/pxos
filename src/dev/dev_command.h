@@ -29,6 +29,9 @@ enum class Kind : uint8_t {
   Shot,    // dev shot: once settled, the screen as held, framed and checksummed
   Apps,    // dev apps [...]: the card's apps, and their files put there or taken off (dev_apps.h)
   Flick,   // dev flick X Y X2 Y2 [MS]: down at (X, Y), lifted at (X2, Y2) after MS (kFlickMs)
+  Down,    // dev down X Y: a touch at (X, Y) that stays down until dev up
+  Move,    // dev move X Y [MS]: that touch moved to (X, Y), at once or over MS
+  Up,      // dev up: that touch lifted where it is
 };
 const char* kindName(Kind k);  // "status", "tap", ...
 
@@ -47,15 +50,17 @@ constexpr uint32_t kTapMs = 80;
 constexpr uint32_t kFlickMs = 150;
 // A hold is at most this long.
 constexpr uint32_t kMaxHoldMs = 10000;
+// A `dev down` with no `dev up` lifts after this long.
+constexpr uint32_t kMaxDownMs = 60000;
 // How long `dev settle` and `dev shot` wait by default, and at most.
 constexpr uint32_t kDefaultSettleMs = 10000;
 constexpr uint32_t kMaxSettleMs = 120000;
 
 struct Command {
   Kind kind = Kind::Status;
-  int x = 0, y = 0;    // Tap, Hold, Flick: on the screen as held
+  int x = 0, y = 0;    // Tap, Hold, Flick, Down, Move: on the screen as held
   int x2 = 0, y2 = 0;  // Flick: where it lifts, on the screen as held
-  uint32_t ms = 0;     // Tap: kTapMs; Hold: how long; Settle, Shot: how long to wait at most
+  uint32_t ms = 0;     // Tap: kTapMs; Hold, Flick, Move: how long; Settle, Shot: how long to wait at most
   Button button = Button::Left;
   int slot = 0;        // Press slot N: 1 to 6
   std::string name;    // Open: the app's name as typed; Apps: what follows

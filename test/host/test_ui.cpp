@@ -1140,7 +1140,9 @@ struct Rig {
   }
   Refresh tap(int x, int y) {
     gApp = &app;
-    return app.tap(x, y, t += 1000);
+    const Refresh r = app.tap(x, y, t += 1000);
+    // Near the right edge of a list, a tap is one once it lifts.
+    return app.scrollTouch() ? moreRefresh(r, app.release(x, y, 80, t)) : r;
   }
   // The card's worker and the backups run on, and the App follows them.
   Refresh pump(TestStorage& st);
@@ -8159,6 +8161,7 @@ void test_scroll_bar_style() {
 #include "test_ui_records.h"
 #include "test_ui_files.h"
 #include "test_ui_empty.h"
+#include "test_ui_scroll.h"
 #include "test_ui_not_saved.h"
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
@@ -8196,6 +8199,12 @@ int main(int argc, char** argv) {
   // PXOS_UI_RECORDS=1: only card apps' records (test_ui_records.h).
   if (const char* only = std::getenv("PXOS_UI_RECORDS"); only && *only == '1') {
     test_records();
+    std::printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+  }
+  // PXOS_UI_SCROLL=1: only dragging near the right edge (test_ui_scroll.h).
+  if (const char* only = std::getenv("PXOS_UI_SCROLL"); only && *only == '1') {
+    test_scroll_drag();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
   }
@@ -8331,6 +8340,7 @@ int main(int argc, char** argv) {
   test_records();
   test_files();
   test_empty_screens();
+  test_scroll_drag();
   test_not_saved();
   test_nav_classify();
   test_focus_step();

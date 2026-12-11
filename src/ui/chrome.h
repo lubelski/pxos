@@ -7,6 +7,7 @@
 
 #include "gfx.h"
 #include "line_layout.h"
+#include "scroll_drag.h"
 #include "settings.h"
 
 namespace ui::chrome {
@@ -200,6 +201,8 @@ void scrollBarSpan(Surface& s, float start, float size, int bottom, int areaW = 
 // title row's bottom, 12 px in from the area's edge. Its arrows' tap
 // targets are scrollArrowIn().
 void scrollBarIn(Surface& s, int page, int pages, int top, int bottom, int cx);
+// A drag's wide bar (docs/scrolling.md).
+void wideScrollBar(Surface& s, const WideBar& b);
 constexpr Rect scrollArrowIn(bool up, int top, int bottom, int cx) {
   return up ? Rect{cx - 20, top, 40, 44} : Rect{cx - 20, bottom - 44, 40, 44};
 }

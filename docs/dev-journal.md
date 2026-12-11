@@ -5026,3 +5026,23 @@ empty memo or note, the same; Preferences > Wi-Fi, whose status says that no
 network is in range, over the buttons that do something about it; Restore,
 which opens an alert and not an empty list; Drive, which has no list; and a
 chapter of a book with no text or too large, whose words are that page's.
+
+## 2026-12-10: Scrolling by dragging (branch `opus/scroll-drag`)
+
+A drag near a list's right edge turns its pages ([scrolling.md](scrolling.md)).
+
+**Decision: the page a drag is at is drawn only when the panel is free.**
+Drawing ahead, as a tap is, would draw every page the finger passes, and
+refresh for one it came back from. A step costs next to nothing to draw, so
+nothing is lost by waiting. The lift is drawn ahead, as any input is.
+
+**Decision: the bar covers the list.** Nothing under it has to be drawn for a
+step, so none of it is: the cursor line's clip would have laid the whole
+screen out again to draw 90 px of it.
+
+**Decision: whatever draws the screen again ends the drag.** It is simpler
+than saying what may go on under one, and the finger is only lifted and put
+down again. `App::noteRefresh()` is the one place.
+
+**Found on the way:** Tasks left the clip 8 px short of the area's right and
+foot with a black border, so the rule under its title stopped there.

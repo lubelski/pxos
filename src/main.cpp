@@ -216,6 +216,22 @@ void enqueue(Input in) {
 
 bool refreshing() { return kAsyncRefresh && display.refreshBusy(); }
 
+// A drag near the right edge that has lifted (docs/scrolling.md), until the
+// refresh that shows where it went is done.
+struct ScrollLift {
+  bool waiting = false;
+  uint32_t atMs = 0;
+  uint32_t refresh = 0;  // that refresh's number
+};
+ScrollLift scrollLift;
+
+void scrollShown(uint32_t now) {
+  if (!scrollLift.waiting || refreshCount < scrollLift.refresh) return;
+  scrollLift.waiting = false;
+  serial_log::print("ui: scroll shown n=%lu lift_ms=%lu\n", static_cast<unsigned long>(refreshCount),
+                    static_cast<unsigned long>(now - scrollLift.atMs));
+}
+
 // The old memo files, under /memos in the littlefs partition, one per memo:
 // read, and removed once moved into the record store (ui/memos.h). Nothing
 // new is written there.
@@ -825,9 +841,11 @@ void refreshPanel(bool sleepScreen = false) {
   serial_log::print("ui: shown %s refresh=%s n=%lu draw_ms=%lu call_ms=%lu drawn=%s ahead_ms=%lu sync_ms=%lu\n", where,
                     ui::refreshName(shown), static_cast<unsigned long>(refreshCount),
                     static_cast<unsigned long>(drawn.drawMs), static_cast<unsigned long>(callMs),
-                    drawn.oneBand ? "line" : "screen", static_cast<unsigned long>(drawn.aheadMs),
+                    !drawn.oneBand ? "screen" : drawn.refresh == ui::Refresh::CursorLine ? "line" : "bar",
+                    static_cast<unsigned long>(drawn.aheadMs),
                     static_cast<unsigned long>(start - syncStart));
   drawn = Drawn{};
+  if (!refreshInFlight) scrollShown(millis());
 }
 
 void show(ui::Refresh r) {
@@ -877,6 +895,7 @@ void applyQueued(uint32_t now, bool ahead) {
     r = ui::moreRefresh(r, apply(in, now));
     if (in.kind != Input::Up) ++n;  // a release is part of its tap
   }
+  if (app->takeScrollLifted()) scrollLift = {true, now, refreshCount + 1};
   drawn.inputs += n;
   if (r == ui::Refresh::None) return;
   drawFrame(r, ahead);
@@ -2338,14 +2357,24 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
 
 // --- Developer mode (dev/dev_command.h, docs/developer-mode.md) ---------------
 
-// A touch a `dev tap` or `dev hold` put down: its release is queued once
-// `upAt` comes, with how long it was held, as the touch controller's
-// release is.
+// A touch a `dev` command put down: its release is queued once its time
+// comes, or at `dev up`, with how long it was held, as the touch
+// controller's release is. Until then it is at (x, y), or on its way from
+// there to (endX, endY).
 struct DevContact {
   bool down = false;
+  bool held = false;     // `dev down`: until `dev up`, or kMaxDownMs
   int16_t x = 0, y = 0;  // portrait, as the touch controller reports
   uint32_t downAt = 0, ms = 0;
-  int16_t endX = 0, endY = 0;  // where it lifts: (x, y), or a flick's end
+  int16_t endX = 0, endY = 0;
+  uint32_t moveAt = 0, moveMs = 0;
+
+  bool moving(uint32_t now) const { return down && now - moveAt < moveMs; }
+  ui::Point at(uint32_t now) const {
+    if (!moving(now)) return {endX, endY};
+    const int32_t ms = static_cast<int32_t>(now - moveAt), all = static_cast<int32_t>(moveMs);
+    return {x + (endX - x) * ms / all, y + (endY - y) * ms / all};
+  }
 };
 DevContact devContact;
 // A `dev settle` or `dev shot` waiting for the screen to settle.
@@ -2358,9 +2387,12 @@ DevWait devWait;
 uint32_t devShotCount = 0;
 
 // Nothing is left to draw or refresh, and no input or second step waits:
-// what is on the panel is what the App last drew.
+// what is on the panel is what the App last drew. A `dev down` touch that
+// is keeping still is nothing to wait for.
 bool devSettled() {
-  return !refreshing() && !drawn.any && !stepPending && queueCount == 0 && !devContact.down &&
+  const uint32_t now = millis();
+  return !refreshing() && !drawn.any && !stepPending && queueCount == 0 &&
+         (!devContact.down || (devContact.held && !devContact.moving(now))) && !app->scrollStepDue(now) &&
          !app->hasPendingStep() && !sleepPending;
 }
 
@@ -2418,9 +2450,14 @@ void devSendShot(bool settled) {
 // settle or a screenshot waiting answers once the screen has settled, or
 // its time is up.
 void serviceDev(uint32_t now) {
-  if (devContact.down && now - devContact.downAt >= devContact.ms) {
-    devContact.down = false;
-    enqueue({Input::Up, devContact.endX, devContact.endY, now - devContact.downAt});
+  if (devContact.down) {
+    const ui::Point p = devContact.at(now);
+    if (now - devContact.downAt >= (devContact.held ? dev::kMaxDownMs : devContact.ms)) {
+      devContact.down = false;
+      enqueue({Input::Up, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), now - devContact.downAt});
+    } else if (queueCount == 0) {
+      app->move(p.x, p.y, now);
+    }
   }
   if (!devWait.waiting) return;
   const bool settled = devSettled();
@@ -2440,28 +2477,53 @@ void serviceDev(uint32_t now) {
   }
 }
 
-// A touch at screen point (x, y), as held, put through the same queue as
-// the touch controller's: down now, up after `ms`.
-void devTouch(const dev::Command& c, uint32_t now) {
+bool devOffScreen(int x, int y) {
   const ui::Orientation o = app->orientation();
-  if (c.x >= ui::screenWidth(o) || c.y >= ui::screenHeight(o)) {
-    serial_log::print("ui: dev refused reason=off_screen x=%d y=%d w=%d h=%d\n", c.x, c.y, ui::screenWidth(o),
-                      ui::screenHeight(o));
+  if (x < ui::screenWidth(o) && y < ui::screenHeight(o)) return false;
+  serial_log::print("ui: dev refused reason=off_screen x=%d y=%d w=%d h=%d\n", x, y, ui::screenWidth(o),
+                    ui::screenHeight(o));
+  return true;
+}
+
+// `dev move` and `dev up`, of the touch `dev down` put down.
+void devMove(const dev::Command& c, uint32_t now) {
+  if (!devContact.down || !devContact.held) {
+    serial_log::print("ui: dev refused reason=no_touch command=%s\n", dev::kindName(c.kind));
     return;
   }
+  const ui::Point at = devContact.at(now);
+  if (c.kind == dev::Kind::Up) {
+    devContact.down = false;
+    const uint32_t heldMs = now - devContact.downAt;
+    serial_log::print("ui: dev up portrait=%d,%d held_ms=%lu\n", at.x, at.y, static_cast<unsigned long>(heldMs));
+    enqueue({Input::Up, static_cast<int16_t>(at.x), static_cast<int16_t>(at.y), heldMs});
+    return;
+  }
+  if (devOffScreen(c.x, c.y)) return;
+  const ui::Point p = ui::screenToPortrait(app->orientation(), c.x, c.y);
+  serial_log::print("ui: dev move x=%d y=%d portrait=%d,%d ms=%lu\n", c.x, c.y, p.x, p.y,
+                    static_cast<unsigned long>(c.ms));
+  devContact.x = static_cast<int16_t>(at.x);
+  devContact.y = static_cast<int16_t>(at.y);
+  devContact.endX = static_cast<int16_t>(p.x);
+  devContact.endY = static_cast<int16_t>(p.y);
+  devContact.moveAt = now;
+  devContact.moveMs = c.ms;
+}
+
+// A touch at screen point (x, y), as held, put through the same queue as
+// the touch controller's: down now, up after `ms`, or at `dev up`.
+void devTouch(const dev::Command& c, uint32_t now) {
+  const ui::Orientation o = app->orientation();
+  if (devOffScreen(c.x, c.y)) return;
   if (devContact.down) {
     serial_log::print("ui: dev refused reason=touch_down command=%s\n", dev::kindName(c.kind));
     return;
   }
   const bool flick = c.kind == dev::Kind::Flick;
-  if (flick && (c.x2 >= ui::screenWidth(o) || c.y2 >= ui::screenHeight(o))) {
-    serial_log::print("ui: dev refused reason=off_screen x=%d y=%d w=%d h=%d\n", c.x2, c.y2, ui::screenWidth(o),
-                      ui::screenHeight(o));
-    return;
-  }
+  if (flick && devOffScreen(c.x2, c.y2)) return;
   const ui::Point p = ui::screenToPortrait(o, c.x, c.y);
-  // A flick lifts where it ends: the touch controller's last point, with
-  // nothing reported between (the App reads only the first and the last).
+  // A flick lifts where it ends, moving there at an even speed.
   const ui::Point e = flick ? ui::screenToPortrait(o, c.x2, c.y2) : p;
   if (flick) {
     serial_log::print("ui: dev flick x=%d y=%d to=%d,%d portrait=%d,%d to=%d,%d ms=%lu\n", c.x, c.y, c.x2, c.y2, p.x,
@@ -2470,8 +2532,8 @@ void devTouch(const dev::Command& c, uint32_t now) {
     serial_log::print("ui: dev %s x=%d y=%d portrait=%d,%d ms=%lu\n", dev::kindName(c.kind), c.x, c.y, p.x, p.y,
                       static_cast<unsigned long>(c.ms));
   }
-  devContact = {true, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), now, c.ms,
-                static_cast<int16_t>(e.x), static_cast<int16_t>(e.y)};
+  devContact = {true, c.kind == dev::Kind::Down, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), now, c.ms,
+                static_cast<int16_t>(e.x), static_cast<int16_t>(e.y), now, flick ? c.ms : 0};
   enqueue({Input::Tap, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), 0});
 }
 
@@ -2597,7 +2659,12 @@ void devCommand(const char* rest, uint32_t now) {
     case dev::Kind::Tap:
     case dev::Kind::Hold:
     case dev::Kind::Flick:
+    case dev::Kind::Down:
       devTouch(c, now);
+      return;
+    case dev::Kind::Move:
+    case dev::Kind::Up:
+      devMove(c, now);
       return;
     case dev::Kind::Press:
       devPress(c, now);
@@ -3129,6 +3196,18 @@ void loop() {
     contactTaken = false;
   }
   if (!input.isTouchPressed()) armed = true;
+  // A drag near the right edge follows the finger; one whose lift was
+  // missed is over.
+  if (queueCount == 0 && app->scrollTouch()) {
+    if (contactTaken) {
+      const InputManager::TouchPoint p = input.getTouchPoint();
+      const probe::Point at = probe::panelToPortrait({p.x, p.y});
+      app->move(at.x, at.y, now);
+    } else if (!devContact.down) {
+      const ui::Refresh r = app->dropTouch("no_lift");
+      if (r != ui::Refresh::None) drawFrame(r, refreshing());
+    }
+  }
 
   // Preferences > Storage follows the card copy and the backups as they
   // move on; Import and Restore go on to their next screen.
@@ -3156,6 +3235,7 @@ void loop() {
       refreshInFlight = false;
       serial_log::print("ui: refresh done n=%lu busy_ms=%lu\n", static_cast<unsigned long>(refreshCount),
                         static_cast<unsigned long>(now - refreshStartMs));
+      scrollShown(now);
       if (firstScreen.waiting) firstScreenUp(now);
       if (wakePending) logWake(now);
     }
@@ -3168,6 +3248,12 @@ void loop() {
       }
     } else {
       applyQueued(now, false);
+      // A drag's bar, at the page it is at now: the pages it passed while
+      // the panel was busy are never drawn.
+      if (!app->hasPendingStep()) {
+        const ui::Refresh r = app->scrollStep(now);
+        if (r != ui::Refresh::None) drawFrame(r, false);
+      }
       const bool refresh = drawn.any;
       if (refresh) refreshPanel();
       drawn.inputs = 0;

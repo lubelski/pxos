@@ -57,6 +57,9 @@ const char* kindName(Kind k) {
     case Kind::Shot: return "shot";
     case Kind::Apps: return "apps";
     case Kind::Flick: return "flick";
+    case Kind::Down: return "down";
+    case Kind::Move: return "move";
+    case Kind::Up: return "up";
   }
   return "?";
 }
@@ -112,6 +115,19 @@ bool parse(std::string_view text, Command& out, const char*& why) {
       why = "too_long";
       if (c.ms > kMaxHoldMs) return false;
     }
+  } else if (verb == "down" || verb == "move") {
+    const bool moves = verb == "move";
+    if (n != 3 && !(moves && n == 4)) return false;
+    why = "bad_number";
+    if (!point(w[1], w[2], c)) return false;
+    c.kind = moves ? Kind::Move : Kind::Down;
+    if (n == 4) {
+      if (!number(w[3], c.ms)) return false;
+      why = "too_long";
+      if (c.ms > kMaxHoldMs) return false;
+    }
+  } else if (verb == "up" && n == 1) {
+    c.kind = Kind::Up;
   } else if (verb == "press") {
     if (n < 2) return false;
     why = "bad_button";

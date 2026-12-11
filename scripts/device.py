@@ -15,6 +15,13 @@ and lines starting # are skipped, and a # after a step starts a comment):
   tap X Y                a touch at X, Y on the screen as held (the same
                          frame as a screenshot), lifted after 80 ms
   hold X Y MS            the same, lifted after MS ms (at most 10000)
+  flick X Y X2 Y2 [MS]   a touch that moves from X, Y to X2, Y2 in MS ms (150)
+                         and lifts
+  down X Y               a touch at X, Y that stays down, so that settle and
+                         shot show the screen under it
+  move X Y [MS]          that touch moved to X, Y, over MS ms (settle waits
+                         for it)
+  up                     that touch lifted
   press BUTTON           left, right, bottom, power (a press: it sleeps, and
                          nothing over the cable wakes it; a warning says so),
                          power-long (2 s: the light), or slot N (bar slot N)
@@ -70,6 +77,10 @@ class StepError(Exception):
 
 # --- Steps ---------------------------------------------------------------------
 
+# How many numbers each takes.
+TOUCHES = {"flick": (4, 5), "down": (2,), "move": (2, 3)}
+
+
 def parse_step(text):
     """(verb, args) for one step, or raises StepError."""
     words = text.split()
@@ -77,11 +88,13 @@ def parse_step(text):
         raise StepError("empty step")
     verb, args = words[0], words[1:]
     n = len(args)
-    if verb in ("status", "screen", "home") and n == 0:
+    if verb in ("status", "screen", "home", "up") and n == 0:
         return verb, []
     if verb == "tap" and n == 2 and all(a.isdigit() for a in args):
         return verb, args
     if verb == "hold" and n == 3 and all(a.isdigit() for a in args):
+        return verb, args
+    if verb in TOUCHES and n in TOUCHES[verb] and all(a.isdigit() for a in args):
         return verb, args
     if verb == "press" and (n == 1 or (n == 2 and args[0] == "slot" and args[1].isdigit())):
         return verb, args
@@ -269,6 +282,10 @@ ANSWERS = {
     "screen": r"^ui: dev screen ",
     "tap": r"^ui: dev tap ",
     "hold": r"^ui: dev hold ",
+    "flick": r"^ui: dev flick ",
+    "down": r"^ui: dev down ",
+    "move": r"^ui: dev move ",
+    "up": r"^ui: dev up ",
     "press": r"^ui: dev press ",
     "open": r"^ui: dev open app=",
     "home": r"^ui: dev home$",

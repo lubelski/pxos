@@ -1,0 +1,106 @@
+// Scrolling by dragging near the right edge (scroll_drag.h,
+// docs/scrolling.md): where it can be done, the page it turns to, and the
+// wide bar, once for every screen with a scroll bar.
+#include "app.h"
+
+namespace ui {
+
+// Screens that keep the strip for themselves: none. One that is to opt out
+// is named here.
+bool App::dragsToScroll(Screen s) {
+  switch (s) {
+    default:
+      return true;
+  }
+}
+
+bool App::scrollBarShown() const {
+  // A book's page shows its number at its foot, not a scroll bar. The
+  // editors draw their own.
+  return pageCount() > 1 && !inEditor() && !(screen_ == Screen::Reader && readerView_ == ReaderView::Page);
+}
+
+bool App::scrollDragHere() const {
+  return overlay_ == Overlay::None && !asleep_ && pressedCell_ < 0 && dragsToScroll(screen_) && scrollBarShown();
+}
+
+Rect App::scrollStrip() const {
+  const UseFont use(*this, screenFont());
+  return scrollStripNow();
+}
+
+Rect App::scrollStripNow() const {
+  if (!scrollDragHere()) return {0, 0, 0, 0};
+  return {area().w - kScrollStripW, scrollTop(), kScrollStripW, scrollBottom() - scrollTop()};
+}
+
+// What it began on is still what is shown.
+bool App::scrollGoesOn() const {
+  return scroll_.on() && screen_ == scrollScreen_ && orientation() == scrollHeld_ && scrollDragHere() &&
+         pageCount() == scroll_.pages() && currentPage() == scroll_.from() && area().w == scroll_.areaW() &&
+         scrollTop() == scroll_.top() && scrollBottom() == scroll_.bottom();
+}
+
+bool App::beginScroll(int x, int y) {
+  if (!scrollStripNow().contains(x, y)) return false;
+  scroll_.down(x, y, nowMs_, area().w, scrollTop(), scrollBottom(), currentPage(), pageCount());
+  scrollScreen_ = screen_;
+  scrollHeld_ = orientation();
+  return true;
+}
+
+Refresh App::dropScroll(const char* why) {
+  if (!scroll_.on()) return Refresh::None;
+  const bool shown = scroll_.shown();
+  if (scroll_.dragging()) logScrollEnd(why, scroll_.from());
+  scroll_.off();
+  if (!shown) return Refresh::None;
+  redrawAll_ = true;
+  return Refresh::Fast;
+}
+
+void App::logScrollEnd(const char* why, int to) const {
+  log("ui: scroll end why=%s from=%d to=%d pages=%d moved=%d passed=%d drawn=%d ms=%lu", why, scroll_.from() + 1,
+      to + 1, scroll_.pages(), scroll_.movedY(), scroll_.passed(), scroll_.steps(),
+      static_cast<unsigned long>(nowMs_ - scroll_.dragMs()));
+}
+
+void App::move(int x, int y, uint32_t nowMs) {
+  if (!scroll_.on()) return;
+  nowMs_ = nowMs;
+  const Point p = portraitToScreen(orientation(), x, y);
+  if (scroll_.move(p.x - areaRect().x, p.y - areaRect().y, nowMs))
+    log("ui: scroll start page=%d pages=%d waited_ms=%lu", scroll_.from() + 1, scroll_.pages(),
+        static_cast<unsigned long>(nowMs - scroll_.downMs()));
+}
+
+Refresh App::scrollStep(uint32_t nowMs) {
+  if (!scroll_.due(nowMs) && !scroll_.lost(nowMs)) return Refresh::None;
+  nowMs_ = nowMs;
+  const UseFont use(*this, screenFont());
+  if (!scrollGoesOn()) return dropScroll("changed");
+  if (scroll_.lost(nowMs)) return dropScroll("lost");
+  log("ui: scroll step page=%d pages=%d", scroll_.target() + 1, scroll_.pages());
+  scroll_.draw();
+  return Refresh::Fast;
+}
+
+Refresh App::liftScroll(int x, int y, uint32_t heldMs) {
+  // Its last point is the one it lifts at.
+  move(x, y, nowMs_);
+  if (!scrollGoesOn()) return noteRefresh(dropScroll("changed"));
+  if (!scroll_.dragging()) {
+    log("ui: scroll tap waited_ms=%lu", static_cast<unsigned long>(heldMs));
+    scroll_.off();
+    return noteRefresh(tapArea(scroll_.startX(), scroll_.startY()));
+  }
+  const bool shown = scroll_.shown();
+  const int to = scroll_.target();
+  logScrollEnd("lift", to);
+  scroll_.off();
+  const Refresh r = to != scroll_.from() ? showPage(to) : shown ? Refresh::Fast : Refresh::None;
+  scrollLifted_ = r != Refresh::None;
+  return noteRefresh(r);
+}
+
+}  // namespace ui

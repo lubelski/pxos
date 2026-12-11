@@ -39,7 +39,9 @@ formats the card
 upright or turned a quarter either way, with the device bar down the side
 ([docs/orientation.md](docs/orientation.md)), and the bar can be laid
 out as a Palm-style 5-way navigator that moves a focus on the launcher and
-the Memos and Tasks lists ([docs/navigator.md](docs/navigator.md)). Calc is a pocket
+the Memos and Tasks lists ([docs/navigator.md](docs/navigator.md)). A list
+of many pages scrolls by dragging near its right edge
+([docs/scrolling.md](docs/scrolling.md)). Calc is a pocket
 calculator with a memory and Recent Calculations
 ([docs/calc.md](docs/calc.md)), and Clock shows the time large and
 moves on each minute ([docs/clock.md](docs/clock.md)), and Timer counts
@@ -402,6 +404,16 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   ESP-IDF and FatFs it uses; a new call there is a line or two in
   `esp_stub.h`. FatFs as Arduino ships it keeps a long name on the stack
   (`CONFIG_FATFS_LFN_STACK`), gives names in UTF-8, and has no exFAT.
+- Scrolling by dragging near the right edge
+  ([docs/scrolling.md](docs/scrolling.md)) is `src/ui/scroll_drag.h`, which
+  has every number to tune at its top, and `src/ui/app_scroll.cpp`, over
+  whatever screen `App::scrollBarShown()` says has a scroll bar. Its tests
+  are `test/host/test_ui_scroll.h`, alone with `PXOS_UI_SCROLL=1
+  .pio/host/test_ui`. A touch there does nothing until it lifts, so a test
+  that taps through `App::tap()` itself must call `release()` (`Rig::tap()`
+  does).
+- What `Surface::clip()` gives is in drawing coordinates and what
+  `setClip()` takes is in the screen's: putting a clip back adds the shift.
 - A card app that is a list of records is `src/ui/card_fields.*` (what
   app.txt says, and a record as the app shows it) and
   `src/ui/app_records.cpp` (its screens). Its tests are

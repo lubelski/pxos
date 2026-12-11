@@ -57,6 +57,7 @@
 #include "resume.h"
 #include "script_vm.h"
 #include "settings.h"
+#include "scroll_drag.h"
 #include "storage.h"
 #include "tasks.h"
 #include "text.h"
@@ -175,6 +176,24 @@ class App {
   // each is logged ("ui: flick ..."). Any other contact's release does
   // nothing and logs nothing.
   Refresh release(int x, int y, uint32_t heldMs, uint32_t nowMs);
+  // The finger down is at portrait (x, y) now. Only a drag near the right
+  // edge (docs/scrolling.md) takes any notice, and what it changes is drawn
+  // by scrollStep(), so that a point costs nothing.
+  void move(int x, int y, uint32_t nowMs);
+  // Called when the panel is free: the drag's wide bar, if it is not the
+  // one last drawn. draw() then redraws no more than the bar.
+  Refresh scrollStep(uint32_t nowMs);
+  // True while a touch in the strip near the right edge is down: nothing
+  // has been done for it yet, and release() will.
+  bool scrollTouch() const { return scroll_.on(); }
+  // A step of the drag is still to be drawn.
+  bool scrollStepDue(uint32_t nowMs) const { return scroll_.dragging() && (scroll_.due(nowMs) || !scroll_.shown()); }
+  // Where that strip is, in the app area: empty where nothing is to scroll.
+  Rect scrollStrip() const;
+  // The touch is over, and its lift will not come.
+  Refresh dropTouch(const char* why) { return dropScroll(why); }
+  // True once after a drag's lift that has something to show.
+  bool takeScrollLifted() { return std::exchange(scrollLifted_, false); }
   Refresh key(Key k, uint32_t nowMs);
   // Called after each refresh finishes. Returns a second step's refresh, or
   // None. Used to open an app after its icon has shown inverted.
@@ -653,6 +672,8 @@ class App {
   // then Unfiled, then All, wrapping, past those with no apps.
   Refresh homeStep();
   Refresh page(int delta);
+  // Page `page` of the screen's, of those there are.
+  Refresh showPage(int page);
   Refresh toggleMenu();
   // `fromBar`: a tap on a device bar slot, which closes an open menu or popup
   // as any tap outside it does.
@@ -715,7 +736,21 @@ class App {
   NavMove navShortWay() const;
   void drawFocus(Surface& s) const;
   Refresh tapAny(int x, int y);
+  // A tap on the screen, with nothing open over it, in the area's coordinates.
+  Refresh tapArea(int x, int y);
   Refresh keyAny(Key k);
+
+  // --- Dragging near the right edge (app_scroll.cpp) ---
+  bool scrollBarShown() const;  // the screen draws the thin scroll bar
+  bool scrollDragHere() const;  // and its strip takes a drag
+  static bool dragsToScroll(Screen s);
+  Rect scrollStripNow() const;  // with the screen's font in use already
+  bool scrollGoesOn() const;
+  bool wideBarShown() const { return scroll_.shown() && scrollGoesOn(); }
+  bool beginScroll(int x, int y);
+  Refresh liftScroll(int x, int y, uint32_t heldMs);
+  Refresh dropScroll(const char* why);
+  void logScrollEnd(const char* why, int to) const;
   // Notes what an input asked to redraw, for draw(): anything but a line
   // means the whole screen.
   Refresh noteRefresh(Refresh r);
@@ -1901,6 +1936,12 @@ class App {
   // Preferences > Buttons: the control Home last moved to, shown in the
   // Home line until the next change there, or -1.
   int homeMovedTo_ = -1;
+  // A contact in the strip near the right edge, what it came down on, and a
+  // drag's lift not yet taken by takeScrollLifted().
+  ScrollDrag scroll_;
+  Screen scrollScreen_ = Screen::Launcher;
+  Orientation scrollHeld_ = Orientation::Upright;
+  bool scrollLifted_ = false;
   // A contact on the Navigator's control, from its press until release().
   bool navActive_ = false;
   // The focus (focus.h, docs/navigator.md): the screen it is on and its
