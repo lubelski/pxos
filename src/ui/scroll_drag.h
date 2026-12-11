@@ -23,14 +23,14 @@ constexpr int kScrollStickPagePx = 16;   // ... where each page is at least this
 constexpr uint32_t kScrollShowMs = 120;  // a drag this long shows the bar
 constexpr uint32_t kScrollDropMs = 30000;  // a touch this long with no word of it is over
 // The wide bar, white at the area's right edge.
-constexpr int kWideBarW = 88;
+constexpr int kWideBarW = 76;
 constexpr int kWideBarLineW = 2;         // the black line down its left, outside it
 constexpr int kWideBarMiddle = kWideBarW / 2;  // how far in its track and arrows are, behind the handle
 constexpr int kWideBarGap = 5;           // white on both sides of the handle and its caret
 constexpr int kWideBarEnds = 3;          // white above the first page's handle, and below the last's
 constexpr int kScrollHandleMinH = 100;   // where a page is less than this, the caret shows its place
 constexpr int kScrollHandleRadius = 6;
-constexpr int kScrollOutlineW = 4;       // black, round the handle and the caret together
+constexpr int kScrollOutlineW = 3;       // black, round the handle and the caret together
 constexpr int kScrollCaretW = 10;        // how far it stands out; it is twice that tall
 constexpr int kScrollCaretEnds = 17;     // its middle is at least this far from the handle's ends
 constexpr int kScrollGripW = 24;         // three lines in the handle's middle

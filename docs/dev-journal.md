@@ -5038,7 +5038,7 @@ nothing is lost by waiting. The lift is drawn ahead, as any input is.
 
 **Decision: the bar covers the list.** Nothing under it has to be drawn for a
 step, so none of it is: the cursor line's clip would have laid the whole
-screen out again to draw 90 px of it.
+screen out again to draw a strip of it.
 
 **Decision: whatever draws the screen again ends the drag.** It is simpler
 than saying what may go on under one, and the finger is only lifted and put
