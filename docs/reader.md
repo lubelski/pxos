@@ -30,6 +30,7 @@ cases.
 | The pages | `src/ui/reader_layout.cpp` | A chapter's blocks set into pages for the area and the font. |
 | How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
 | Beside and over the page | `src/ui/app_reader_bars.cpp` | The side keys, and the strip with the book's line. |
+| What it keeps | `src/ui/reader_files.h` | Every book's place and title, in internal flash. |
 | The app | `src/ui/app_reader.cpp`, `reader.h` | The library, the page, Contents, the taps, and where each book was left (`kReaderState`). |
 | Its icon | `src/ui/icons.cpp` | An open book from above, two lines of text on each page, in the icons' 4 px strokes. |
 | A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's. |
@@ -158,10 +159,11 @@ run. A tap opens one where it was left, or at its start. A book that does not op
 not an EPUB book.", "This book is protected (DRM) and can't be read
 here.", ...).
 
-Each book is opened once a session for its title and author (its
-directory, container and package, not a chapter), and the two kept in
-memory. The author comes from the same read as the title, so showing it
-reads nothing more from the card.
+Each book is opened once for its title and author (its directory, container
+and package, not a chapter), and the two are kept in flash
+([What it keeps in flash](#what-it-keeps-in-flash)), so that after a restart
+only books that are new are opened. One that does not open is tried again
+after each.
 
 With no books it says "No books", in the middle, and "Put .epub files in the
 folder pxos/books on the card."; with no card, or one that cannot be read,
@@ -397,7 +399,8 @@ library, a page, or Contents), and **seven books**, the most recently
 opened first, each its key and its place. A book's key is a hash of its
 file's name and size, so a book renamed or replaced starts again from its
 beginning. A place is one number: the spine item in its top 10 bits, the
-offset in the low 22. An eighth book pushes the oldest out.
+offset in the low 22. An eighth book pushes the oldest out of it, but its
+place is still in the file below.
 
 It is written when the Reader is left (Home, the launcher's Options >
 Preferences from it, sleep, Restart), and when the library is opened from a
@@ -408,13 +411,34 @@ build raised the most values a spec may have (`kMaxAppPrefs`) from 8 to 16;
 the stored format already allowed it.
 
 Logs: `ui: app state load app=reader view=page book=1e75ef4a place=2:0
-why=launcher`, `ui: reader list books=4 read=4`, `ui: reader open
+why=launcher`, `ui: reader list books=4 read=4 ms=90`, `ui: reader open
 book=1e75ef4a spine=3/3 place=0 why=reopen` (the book by its key, made from
 its file's name and size: its title is not logged),
 `ui: reader chapter spine=3/3 bytes=2602 blocks=10 result=ok`, `ui: reader
 layout spine=3 pages=6 lines=87 w=448 h=603 line=33`, `ui: reader page
 to=2/6 spine=3/3 from=key` (or `from=tap`), and `ui: app state save
 app=reader ... why=home`.
+
+## What it keeps in flash
+
+Two files in the store's folder ([storage.md](storage.md)), each with a
+CRC-32 (`src/ui/reader_files.h`):
+
+| File | What | Written |
+|---|---|---|
+| `/store/reader-places.bin` | Every book's place, the one opened last first, and how far into the book that is. At most 500 books, 10 bytes each. | With `as-reader`, when a book's place is not what it was |
+| `/store/reader-titles.bin` | Every book's title, author and file's name, by its key. At most 400 books, and 250 bytes of each. | When a listing has read a book that was not in it |
+
+The seven books of `as-reader` lead the places: a Reader from before the
+file carries them over, and they are what is left if the file is lost. A
+file that is missing or damaged is as if it were empty: the titles are read
+again, and the older books start at their beginnings. Neither is a person's
+record, so no snapshot has them, nor does sync, and nothing is written to
+the card.
+
+Logs: `ui: reader files places=12 result=loaded titles=67 result=loaded`
+(`none`, or `damaged`), `ui: reader list books=67 read=0 ms=140`, and `ui:
+reader file=reader-places.bin count=12 bytes=131 ok=1`.
 
 ## Refresh
 
