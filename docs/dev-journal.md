@@ -5121,3 +5121,9 @@ drawn only while the bars show ([reader.md](reader.md#the-side-keys)).
 **Decision: `App::border()` is the border the screen has.** The area, the
 drawing and the taps all start from it, so the page and all that shows over
 it lay out to the edges with nothing of their own.
+
+## 2026-12-11: One side key a side (branch `opus/reader-one-key-a-side`)
+
+The owner, after using two: "due to the much smaller size vs the kindle 3, the
+sw buttons are kind of wrong. basically the whole right side can be next and
+the whole left side can be prev. the thumb can reach both".

@@ -10,13 +10,10 @@ namespace ui {
 
 namespace {
 
-// The side keys: on each side one that goes back over one that goes on, of
-// a size. Upright, kKeyTall hundredths of the screen inside its border, or
-// less to leave kKeyClear above, between and below them in the room between
-// the title row and the strip. Turned, half of the page, but for the gap.
-constexpr int kKeyW = 12, kKeyTall = 35, kKeyClear = 8, kTurnedGap = 24;
-// A touch is on one this far in from the screen's edge, and past its ends.
-constexpr int kKeyReach = 60, kKeyPast = 8;
+// The side keys: one that goes back at the left, and one that goes on at
+// the right. Each is drawn in the room the bars leave it, this clear of
+// them, but is touched anywhere this far in from its edge of the screen.
+constexpr int kKeyW = 12, kKeyClear = 10, kKeyReach = 60;
 constexpr int kKeyRadius = 5;
 
 // The strip, in pixels but for its buttons: its rule; the buttons' x, the
@@ -46,18 +43,11 @@ Rect App::readerPageRect() const {
   return {0, top, area().w, contentBottom() - top};
 }
 
-Rect App::readerKeyRect(bool left, bool next) const {
+Rect App::readerKeyRect(bool left) const {
   const Rect p = readerPageRect();
-  const int x = left ? p.x : p.right() - kKeyW;
-  if (turned(orientation())) {
-    const int h = (p.h - kTurnedGap) / 2;
-    return {x, next ? p.bottom() - h : p.y, kKeyW, h};
-  }
-  // Where the bars leave them, whether they show or not.
-  const int top = layout().titleH(), bottom = readerStrip().all.y, room = bottom - top;
-  const int h = std::min((fullScreenRect().h * kKeyTall + 50) / 100, (room - 3 * kKeyClear) / 2);
-  const int clear = (room - 2 * h) / 3;
-  return {x, next ? bottom - clear - h : top + clear, kKeyW, h};
+  // Between the bars, whether they show or not.
+  const int top = layout().titleH() + kKeyClear, bottom = readerStrip().all.y - kKeyClear;
+  return {left ? p.x : p.right() - kKeyW, top, kKeyW, bottom - top};
 }
 
 int App::readerKeyAt(int x, int y) const {
@@ -65,37 +55,33 @@ int App::readerKeyAt(int x, int y) const {
   // Not through the title row.
   if (!barsHidden() && y < layout().titleH()) return 0;
   const Rect p = readerPageRect();
-  if (x >= p.x + kKeyReach && x < p.right() - kKeyReach) return 0;
-  const Rect back = readerKeyRect(true, false), next = readerKeyRect(true, true);
-  if (y < back.y - kKeyPast || y >= next.bottom() + kKeyPast) return 0;
-  return y < (back.bottom() + next.y) / 2 ? -1 : +1;
+  return x < p.x + kKeyReach ? -1 : x >= p.right() - kKeyReach ? +1 : 0;
 }
 
 void App::drawReaderKeys(Surface& s) const {
   if (!readerKeysShown()) return;
   const SideKeys look = readerSideKeys();
-  for (const bool left : {true, false})
-    for (const bool next : {false, true}) {
-      const Rect k = readerKeyRect(left, next);
-      if (look == SideKeys::Outline) {
-        // Open at the page's edge, past which nothing is drawn.
-        s.strokeRoundRect(left ? k.x - kKeyW : k.x, k.y, 2 * kKeyW, k.h, Corners::all(kKeyRadius), 1, kBlack);
+  for (const bool left : {true, false}) {
+    const Rect k = readerKeyRect(left);
+    if (look == SideKeys::Outline) {
+      // Open at the page's edge, past which nothing is drawn.
+      s.strokeRoundRect(left ? k.x - kKeyW : k.x, k.y, 2 * kKeyW, k.h, Corners::all(kKeyRadius), 1, kBlack);
+    } else {
+      // Its inner side alone, every other pixel.
+      const Rect edge = {left ? k.right() - 1 : k.x, k.y + kKeyRadius, 1, k.h - 2 * kKeyRadius};
+      if (s.gray()) {
+        s.fill(edge, kLight);
       } else {
-        // Its inner side alone, every other pixel.
-        const Rect edge = {left ? k.right() - 1 : k.x, k.y + kKeyRadius, 1, k.h - 2 * kKeyRadius};
-        if (s.gray()) {
-          s.fill(edge, kLight);
-        } else {
-          s.checker(edge, kBlack, kWhite);
-        }
-      }
-      // A chevron in its middle.
-      const int cx = left ? k.x + kKeyW / 2 - 1 : k.right() - kKeyW / 2, cy = k.y + k.h / 2;
-      for (int d = -4; d <= 4; ++d) {
-        const int out = 4 - (d < 0 ? -d : d);
-        s.fill({next ? cx - 2 + out : cx + 1 - out, cy + d, 2, 1}, kBlack);
+        s.checker(edge, kBlack, kWhite);
       }
     }
+    // A chevron in its middle.
+    const int cx = left ? k.x + kKeyW / 2 - 1 : k.right() - kKeyW / 2, cy = k.y + k.h / 2;
+    for (int d = -4; d <= 4; ++d) {
+      const int out = 4 - (d < 0 ? -d : d);
+      s.fill({left ? cx + 1 - out : cx - 2 + out, cy + d, 2, 1}, kBlack);
+    }
+  }
 }
 
 // --- The strip ---------------------------------------------------------------------

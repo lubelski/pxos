@@ -273,47 +273,42 @@ void reader_side_keys() {
     const int w = turned(o) ? 800 : 480, h = turned(o) ? 480 : 800;
     r.tapAt({r.app.screenAreaRect().w / 2, 40, 1, 1});
     // Into the fourth chapter, the longest, at its second page.
-    while (!logged("ui: reader chapter spine=4/14")) r.key(turned(o) && o == Orientation::RightEdgeUp ? Key::LeftButton : Key::RightButton);
-    // On the side the device bar is not at, when it shows.
-    const int beside = o == Orientation::RightEdgeDown ? w - 30 : 30;
-    const auto on = [&] { return tapSeen(r, beside, h * 64 / 100) == Refresh::Fast; };
-    CHECK(on() && readerPageNo(r) == 2 && !bars(r));
-    // Every place on the screen: back, on, or the bars, and back to where
-    // it was. The keys are 60 px in from the screen's edge. Upright, in the
-    // room between the title row and the strip, two of 35% of the 788 px
-    // page where they fit, with as much above and below them as between, 8
-    // px at the least, and 8 px past their ends; turned, all down the page.
-    const int top = 8 + lay().titleH(), bottom = 704 - 22 - lay().buttonH();
-    const int tall = std::min(276, (bottom - top - 24) / 2), clear = (bottom - top - 2 * tall) / 3;
-    CHECK(clear >= 8 && (lay().line == kClassicLine || tall == 276));
-    const int first = top + clear, last = bottom - clear, middle = (first + last) / 2;
-    struct Place {
-      int y, does;
-    };
-    const std::vector<Place> places =
-        turned(o) ? std::vector<Place>{{1, -1}, {20, -1}, {238, -1}, {242, +1}, {460, +1}, {478, +1}}
-                  : std::vector<Place>{{10, 0},           {first - 9, 0},     {first - 8, -1}, {first + 20, -1}, {middle - 1, -1},
-                                       {middle + 1, +1}, {last - 1, +1}, {last + 7, +1},  {last + 9, 0},    {h - 6, 0}};
-    for (const auto& k : places)
+    const Key onward = o == Orientation::RightEdgeUp ? Key::LeftButton : Key::RightButton;
+    const Key backward = o == Orientation::RightEdgeUp ? Key::RightButton : Key::LeftButton;
+    while (!logged("ui: reader chapter spine=4/14")) r.key(onward);
+    CHECK(tapSeen(r, w - 30, h / 2) == Refresh::Fast && readerPageNo(r) == 2 && !bars(r));
+    // Every place on the screen: the left 60 px back, the right 60 on, from
+    // its top to its foot, and between them the bars; and back to where it
+    // was.
+    for (const int y : {1, 20, h / 2, h - 30, h - 1})
       for (const int x : {0, 30, 59, 61, w / 2, w - 62, w - 60, w - 1}) {
-        const bool side = x < 60 || x >= w - 60;
-        const int does = side ? k.does : 0;
+        const int does = x < 60 ? -1 : x >= w - 60 ? +1 : 0;
         logLines.clear();
-        CHECK(tapSeen(r, x, k.y) == Refresh::Fast);
+        CHECK(tapSeen(r, x, y) == Refresh::Fast);
         const bool ok = does == 0 ? bars(r) && readerPageNo(r) == 2 : !bars(r) && readerPageNo(r) == 2 + does && logged("from=side_key");
         CHECK(ok);
-        if (!ok) std::fprintf(stderr, "  at %d,%d held %s: %s\n", x, k.y, orientationLogName(o), r.where().c_str());
+        if (!ok) std::fprintf(stderr, "  at %d,%d held %s: %s\n", x, y, orientationLogName(o), r.where().c_str());
         // Back as it was.
         if (does == 0) {
           if (bars(r)) tapSeen(r, w / 2, h / 2);
         } else {
-          r.key((does > 0) == (o == Orientation::RightEdgeUp) ? Key::RightButton : Key::LeftButton);
+          r.key(does > 0 ? backward : onward);
         }
         CHECK(!bars(r) && readerPageNo(r) == 2);
       }
-    // A key pressed while the bars show turns the page, and hides them.
+    // The bars showing, the strip and the title row take theirs first. A
+    // key, on the side the device bar is not at, turns the page and hides
+    // them.
     tapSeen(r, w / 2, h / 2);
-    CHECK(bars(r) && on() && !bars(r) && readerPageNo(r) == 3);
+    const Rect a = r.app.screenAreaRect(), strip = r.app.readerStripAt(0);
+    const bool atRight = o == Orientation::RightEdgeDown;
+    const int beside = atRight ? w - 5 : 5;
+    // (At the right the strip has the book's line, whose end takes a tap.)
+    CHECK(bars(r) && (atRight || tapSeen(r, beside, a.y + strip.y - 6) == Refresh::None));
+    CHECK(tapSeen(r, w / 2 + 60, a.y + 20) == Refresh::None && tapSeen(r, a.right() - 5, a.y + 20) == Refresh::None);
+    CHECK(bars(r) && readerPageNo(r) == 2);
+    CHECK(tapSeen(r, beside, a.y + strip.y - 30) == Refresh::Fast && !bars(r) && readerPageNo(r) == (atRight ? 3 : 1));
+    for (int i = 0; i < 2 && readerPageNo(r) < 3; ++i) r.key(onward);
     // Drawn while the bars show, or always.
     const std::vector<uint8_t> hidden = r.pixels();
     tapSeen(r, w / 2, h / 2);
@@ -341,11 +336,19 @@ void reader_side_keys() {
       std::vector<uint8_t> with = r.pixels(), plain;
       setReaderPref(r, 5, 2);
       plain = r.pixels();
-      int outside = 0, inside = 0;
+      int outside = 0, inside = 0, first = h, last = -1;
       for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x)
-          if (with[static_cast<size_t>(y * w + x)] != plain[static_cast<size_t>(y * w + x)]) ++(x < 12 || x >= w - 12 ? inside : outside);
+          if (with[static_cast<size_t>(y * w + x)] != plain[static_cast<size_t>(y * w + x)]) {
+            ++(x < 12 || x >= w - 12 ? inside : outside);
+            first = std::min(first, y), last = y;
+          }
       CHECK(outside == 0 && inside > 200);
+      // 10 px clear of where the title row and the strip show.
+      const int top = (turned(o) ? 4 : 8) + lay().titleH() + 10;
+      const int bottom = (turned(o) ? 476 : 704) - 22 - lay().buttonH() - 10;
+      const int round = look == 1 ? 0 : 6;  // Edge has no corners
+      CHECK(first >= top && first <= top + round && last < bottom && last >= bottom - 1 - round);
       setReaderPref(r, 5, static_cast<uint32_t>(look));
       const char* const kNames[3][2] = {{"reader-keys-edge", "reader-keys-outline"},
                                         {"reader-keys-edge-turned", "reader-keys-outline-turned"},
