@@ -1,17 +1,24 @@
 # The Reader after a restart (part 2 of ui-reader, with the same
 # --flash-dir, --keep-nvs and --card-dir): its state in NVS (as-reader)
 # opens the book at the chapter it was left in, full screen, and the right
-# side button (Page down) turns the page on.
+# side button (Page down) turns the page on. The books are listed when the
+# library is opened, and not before (sim_test.sh counts), none of them read.
 # Run by x4sim and x4sim-gray.
 0:WAIT:^ui: app state read app=reader key=as-reader bytes=74 result=loaded
 0:WAIT:^ui: shown screen=launcher .*n=1
 200:TAP:57,378
 0:WAIT:^ui: reader files places=1 result=loaded titles=1 result=loaded
 0:WAIT:^ui: app state load app=reader view=page book=[0-9a-f]{8} place=2:0 why=launcher
-0:WAIT:^ui: reader list books=1 read=0 ms=[0-9]+
 0:WAIT:^ui: reader open book=[0-9a-f]{8} spine=3/3 place=0 why=reopen
 0:WAIT:^ui: shown screen=reader:page page=1/[0-9]+ overlay=none bars=hidden
 0:SHOT:reader-after-restart.png
 200:KEY:RIGHT
 0:WAIT:^ui: reader page to=2/[0-9]+ spine=3/3 from=key
+0:WAIT:^ui: shown screen=reader:page page=2/
+700:TAP:240,300
+0:WAIT:^ui: reader bars=shown why=tap
+0:WAIT:^ui: shown screen=reader:page page=2/[0-9]+ overlay=none bars=shown
+700:TAP:60,682
+0:WAIT:^ui: reader list books=1 read=0 ms=[0-9]+
+0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
 0:QUIT

@@ -152,6 +152,9 @@ A tap opens its book where it was left, or at its start. One that does not
 open says why in an alert ("This file is not an EPUB book.", "This book is
 protected (DRM) and can't be read here.", ...).
 
+The books are listed when the library shows, and not when the Reader comes
+back to the book it was left in.
+
 A cover has a line of 1 px round it and 3 px at its left, as a spine, and a
 shadow of 4 px on its right and under it: every other pixel black, or soft
 in Gray4 as a popup's is. On it are the title in Bold (the file's name when
@@ -421,7 +424,7 @@ raised the most values a spec may have (`kMaxAppPrefs`) from 8 to 16;
 the stored format already allowed it.
 
 Logs: `ui: app state load app=reader view=page book=1e75ef4a place=2:0
-why=launcher`, `ui: reader list books=4 read=4 ms=90`, `ui: reader open
+why=launcher`, `ui: reader open
 book=1e75ef4a spine=3/3 place=0 why=reopen` (the book by its key, made from
 its file's name and size: its title is not logged),
 `ui: reader chapter spine=3/3 bytes=2602 blocks=10 result=ok`, `ui: reader
@@ -437,7 +440,7 @@ CRC-32 (`src/ui/reader_files.h`):
 | File | What | Written |
 |---|---|---|
 | `/store/reader-places.bin` | Every book's place, the one opened last first, and how far into the book that is. At most 500 books, 10 bytes each. | With `as-reader`, when a book's place is not what it was |
-| `/store/reader-titles.bin` | Every book's title, author and file's name, by its key. At most 400 books, and 250 bytes of each. | When a listing has read a book that was not in it |
+| `/store/reader-titles.bin` | Every book's title, author and file's name, by its key: what the library lists, and how the book left open is found again. At most 400 books, and 250 bytes of each. | When a book was read that was not in it |
 
 The seven books of `as-reader` lead the places: a Reader from before the
 file carries them over, and they are what is left if the file is lost. A

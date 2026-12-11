@@ -707,6 +707,46 @@ void reader_kept() {
   // With the state lost they are all there but that none reopens.
   flash = was;
   again(&flash, nullptr, 12);
+  // The book it was left in comes back before anything is listed: by its
+  // file's name, or with that not kept by the card's, and kept then.
+  r.app.devOpenApp("reader", r.t += 1000, found);
+  readOn(r, rc, names[4].c_str(), 2);
+  r.key(Key::RightButton);
+  r.key(Key::BottomButton);
+  const AppPrefs inBook = r.app.appPrefs();
+  store::MemoryFiles empty;
+  store::MemoryFiles full = flash;
+  for (store::MemoryFiles* files : {&full, &empty, &empty}) {
+    const bool first = files == &empty && empty.files.empty();
+    logLines.clear();
+    rc.card.readAtCalls = 0;
+    Rig a(testDefaults());
+    a.app.setBooks(&rc.books);
+    a.app.setAppPrefs(inBook);
+    a.app.setReaderFiles(files);
+    a.app.devOpenApp("reader", a.t += 1000, found);
+    CHECK(a.at("screen=reader:page") && logged("why=reopen") && !logged("ui: reader list"));
+    // The book's own reads, and fewer than the twelve books' would be.
+    CHECK(rc.card.readAtCalls > 0 && rc.card.readAtCalls < 12);
+    CHECK(logged(first ? "ui: reader file=reader-titles.bin count=1 " : "ui: reader reopen") == first);
+    // The library lists them, when it is asked for.
+    logLines.clear();
+    readerMenu(a);
+    tapMenu(a, 0);
+    CHECK(a.at("screen=reader:library") && logged("ui: reader list books=12 ") && a.app.readerBookAt(0) == readerBookKey(names[4], rc.card.files.at("/pxos/books/" + names[4]).size()));
+  }
+  CHECK(empty.files.count(kReaderTitlesFile) == 1);
+  // Gone, it is the library, listed.
+  {
+    ReaderCard other;
+    other.shelve();
+    logLines.clear();
+    Rig a(testDefaults());
+    a.app.setBooks(&other.books);
+    a.app.setAppPrefs(inBook);
+    a.app.devOpenApp("reader", a.t += 1000, found);
+    CHECK(a.at("screen=reader:library") && logged(" missing") && logged("ui: reader list books=4 read=4"));
+  }
   // With no file, or a damaged one, the state's seven, which are carried
   // over into a new one.
   store::MemoryFiles none;

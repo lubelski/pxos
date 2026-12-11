@@ -184,6 +184,7 @@ for mode in mono gray4; do
     echo "FAIL  $mode/reader-card's book changed"
     failures=$((failures + 1))
   fi
+  count "$mode/ui-reader-restart.log" '^ui: reader list ' 1
   count "$mode/ui-reader.log" '^ui: reader chapter spine=[0-9]+/3 .* result=ok$' 7
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \

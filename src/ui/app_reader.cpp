@@ -306,7 +306,7 @@ Refresh App::openReader(const char* why) {
   readerReopenKey_ = key;
   readerReopenPlace_ = place;
   // The card may not be ready yet (just after a wake): the library says
-  // so, and readerTick() lists it, and reopens the book, once it is.
+  // so, and readerTick() reopens the book, or lists them, once it is.
   readerWaiting_ = true;
   readerCard_ = &cardWords();
   r.listed = false;
@@ -327,20 +327,55 @@ Refresh App::readerTick() {
     return Refresh::Fast;
   }
   readerWaiting_ = false;
-  readerList();
+  // Back in its book, with no list of the others until the library shows.
   if (readerReopen_) {
     readerReopen_ = false;
-    ReaderData& r = reader();
-    bool found = false;
-    for (const ReaderShelfBook& b : r.shelf)
-      if (b.key == readerReopenKey_) {
-        found = true;
-        readerOpenBook(b, readerReopenPlace_, "reopen");
+    if (readerReopenBook()) return Refresh::Fast;
+  }
+  readerList();
+  return Refresh::Fast;
+}
+
+bool App::readerReopenBook() {
+  ReaderData& r = reader();
+  ReaderShelfBook b;
+  b.key = readerReopenKey_;
+  // Its file's name is kept with its title, if the library ever listed it;
+  // if not, the names on the card are gone through.
+  const auto known = r.titles.find(b.key);
+  if (known != r.titles.end() && !known->second.file.empty()) {
+    const std::unique_ptr<book::Source> src = books_->open(known->second.file);
+    if (src && readerBookKey(known->second.file, src->size()) == b.key) b.file = known->second.file;
+    if (src) b.size = src->size();
+  }
+  if (b.file.empty()) {
+    std::vector<book::BookFile> files;
+    books_->list(files);
+    for (const book::BookFile& f : files)
+      if (readerBookKey(f.name, f.size) == b.key) {
+        b.file = f.name;
+        b.size = f.size;
         break;
       }
-    if (!found) log("ui: reader reopen book=%08lx missing", static_cast<unsigned long>(readerReopenKey_));
   }
-  return Refresh::Fast;
+  if (b.file.empty()) {
+    log("ui: reader reopen book=%08lx missing", static_cast<unsigned long>(b.key));
+    return false;
+  }
+  if (known != r.titles.end()) {
+    b.title = known->second.title;
+    b.author = known->second.author;
+  }
+  if (b.title.empty()) b.title = b.file.substr(0, b.file.size() - 5);  // the name without ".epub"
+  if (!readerOpenBook(b, readerReopenPlace_, "reopen")) return false;
+  if (known == r.titles.end()) {
+    // Kept now, for the next time.
+    if (!r.book.title().empty()) r.current.title = r.book.title();
+    r.current.author = r.book.author();
+    r.titles[b.key] = {r.book.title(), r.book.author(), b.file, true};
+    writeReaderFile(kReaderTitlesFile, encodeReaderTitles(r.titles, {b.key}), static_cast<int>(r.titles.size()));
+  }
+  return true;
 }
 
 void App::readerList() {
