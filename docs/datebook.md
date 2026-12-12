@@ -77,7 +77,25 @@ any day of the week with a tap on its heading.
   "we should use an even lighter stipple for the horizontal lines"); the
   lines between the days stay every other pixel. Each timed event is a
   black bar from its start to its
-  end; events that overlap on a day stand side by side in narrower bars.
+  end, 6 px in from its column's sides; events that overlap stand side by
+  side in narrower bars, only those that overlap one another (or through
+  another of their group) sharing the width, so one overlap in the
+  morning leaves the evening's bars whole (`assignLanes` in datebook.h;
+  until 2026-12-12 one overlap narrowed every bar of its day).
+  - **A bar shows its title** in [Glance](fonts.md#glance), white on
+    Datebook's own bars and black inside the Mac's outlined ones: by words,
+    as many lines as the bar holds, 2 px in from its edges, a line every
+    14 px (capitals and descender, and a row of paper). A bar under 16 px
+    shows none (upright a quarter hour; turned a half hour). Lines past
+    what the bar holds are not shown, and nothing marks the cut, since a
+    tap shows the title whole; a word wider than the bar shows the letters
+    that fit; a line cut short does not end on "&", "/" or "-"
+    (`wrapWordsUnmarked` in text_fit.h). Upright in Classic a bar is 49 px
+    wide, 46 px of text, about 8 characters; turned 84 px, about 14. The
+    owner asked for it after first using Datebook: text "not supposed to
+    be read outright, but is supposed to invite you to tap, or to remind
+    you what you already read" (2026-12-11), and chose the rules on a Figma
+    board. A title is never logged; the log has counts and ids only.
   A night across midnight is a bar to the day's foot, then one from the
   next day's top. All-day events are outlined marks under the headings,
   two rows; a multi-day one runs across its days as one mark; with more

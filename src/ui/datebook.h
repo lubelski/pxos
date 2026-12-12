@@ -170,6 +170,16 @@ struct DaySlot {
 };
 std::vector<DaySlot> daySlots(const std::vector<Event>& events, int32_t day, int firstHour, int lastHour,
                               const Event* pending = nullptr);
+
+// The Week view's bars side by side: each span (minutes into a day, `to`
+// after `from`) gets a lane, and `lanes`, how many its group shares. A
+// group is the spans that overlap, one another or through others in it;
+// a span that overlaps none has the column to itself. In any order.
+struct LaneSpan {
+  int from = 0, to = 0;
+  int lane = 0, lanes = 1;
+};
+void assignLanes(std::vector<LaneSpan>& spans);
 // An event's start and end as minutes into `day`: 0 when it began on an
 // earlier day, 1440 when it ends on a later one. False for an all-day or
 // undated event, or one that does not touch the day.

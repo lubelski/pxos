@@ -557,7 +557,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `458,26`). The Week view's grid is `weekPoint(r, col, minute, first,
   last)`, its scale's hours `first` to `last` worked out as `weekGeom()`
   does (the design week runs 7:00 to 22:00), and a heading
-  `weekHeading(r, col)`. Event Details' and Event Time's
+  `weekHeading(r, col)`. A timed bar sits 6 px in from its column's sides
+  (`colW - 12` wide for one lane); the lanes are `assignLanes()`, pure, in
+  datebook.h, and a bar's title lines `wrapWordsUnmarked()` in
+  text_fit.h, both tested in `test_datebook_week_titles_and_lanes`. Event Details' and Event Time's
   parts are `tapRow(r, i)` (Details: Date, Time, Note; Event Time: Start,
   End, hour or day, minutes or month, year, Up, Down, All day) and
   `tapButton(r, i)`. Event Time and Go to Date draw at Classic's sizes in

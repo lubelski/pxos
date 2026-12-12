@@ -633,6 +633,106 @@ void test_datebook_week_busy() {
   renderBoth(t.app, t.t, "turned-datebook-week-busy");
 }
 
+// The week's bars: only the events that overlap share a column's width,
+// and a bar holds its title in Glance, by words, white on Datebook's own
+// and black inside the Mac's outline, none in a bar under 16 px. Upright
+// and turned. Invented events only.
+void test_datebook_week_titles_and_lanes() {
+  // Lanes by group: three that overlap share the width; one later has the
+  // column to itself.
+  std::vector<LaneSpan> s = {{9 * 60, 11 * 60}, {9 * 60 + 30, 10 * 60}, {9 * 60 + 45, 10 * 60 + 15}, {12 * 60, 13 * 60}};
+  assignLanes(s);
+  CHECK(s[0].lanes == 3 && s[1].lanes == 3 && s[2].lanes == 3);
+  CHECK(s[0].lane == 0 && s[1].lane == 1 && s[2].lane == 2);
+  CHECK(s[3].lanes == 1 && s[3].lane == 0);
+  // A chain is one group, in any order: the middle overlaps both ends,
+  // which do not overlap each other, so the last takes the first's lane.
+  std::vector<LaneSpan> chain = {{10 * 60 + 15, 11 * 60}, {9 * 60, 10 * 60}, {9 * 60 + 30, 10 * 60 + 30}};
+  assignLanes(chain);
+  CHECK(chain[1].lane == 0 && chain[2].lane == 1 && chain[0].lane == 0);
+  CHECK(chain[0].lanes == 2 && chain[1].lanes == 2 && chain[2].lanes == 2);
+  // One ending as the next starts do not overlap.
+  std::vector<LaneSpan> touching = {{9 * 60, 10 * 60}, {10 * 60, 11 * 60}};
+  assignLanes(touching);
+  CHECK(touching[0].lanes == 1 && touching[1].lanes == 1);
+
+  // The titles' lines: by words; lines past the bar's are not shown, with
+  // no mark; a word wider than the line shows the letters that fit.
+  const Font& g = fonts::kGlance;
+  const int w = Surface::textWidth(g, "Flight to");
+  std::vector<std::string> l = wrapWordsUnmarked(g, "Flight to Denver", w, 3);
+  CHECK(l.size() == 2 && l[0] == "Flight to" && l[1] == "Denver");
+  l = wrapWordsUnmarked(g, "Flight to Denver", w, 1);
+  CHECK(l.size() == 1 && l[0] == "Flight to");
+  l = wrapWordsUnmarked(g, "Quarterly planning", Surface::textWidth(g, "Quart"), 2);
+  CHECK(l.size() == 2 && l[0] == "Quart" && std::string("planning").rfind(l[1], 0) == 0 && !l[1].empty());
+  CHECK(Surface::textWidth(g, l[1].c_str()) <= Surface::textWidth(g, "Quart"));
+  // A title cut short does not end on a joining mark.
+  l = wrapWordsUnmarked(g, "Book club & wine", Surface::textWidth(g, "Book club &"), 1);
+  CHECK(l.size() == 1 && l[0] == "Book club");
+  CHECK(wrapWordsUnmarked(g, "Book club & wine", 400, 2) == std::vector<std::string>{"Book club & wine"});
+  CHECK(wrapWordsUnmarked(g, "", 400, 2).empty());
+
+  // In the week: Monday 30 November, an hour (a title), a quarter hour
+  // (too short for one) and an hour of the Mac's; Tuesday, two that
+  // overlap and one alone later.
+  const int32_t mon = dayOf(2026, 11, 30);
+  TestStore store;
+  seedEvents(store, {timedAt("Gym", mon, 9, 0, 10, 0), timedAt("Standup", mon, 11, 0, 11, 15),
+                     timedAt("Review", mon + 1, 9, 0, 11, 0), timedAt("Call", mon + 1, 9, 30, 10, 0),
+                     timedAt("Lunch w Sam", mon + 1, 12, 0, 13, 0)});
+  store::OutsideStore outside(nullptr);
+  outside.replace({outsideCal(0x5e6f7081, "Work",
+                              {outsideCard(0x501, "2026-11-30 13:00", "2026-11-30 14:00", "Team sync")})});
+  Rig r(onSaturday(), &store, nullptr);
+  r.app.setOutsideCalendars(&outside);
+  openDatebookApp(r);
+  tapLowerLeft(r, 2);
+  CHECK(r.at("screen=datebook:week:2026-12-05"));
+  CHECK(!logged("Gym") && !logged("Team sync"));  // titles are never logged
+  renderBoth(r.app, r.t, "datebook-week-titles");
+  Screen sc;
+  Surface px = sc.surface(RenderMode::Mono);
+  r.app.draw(px, r.t);
+  const int colW = weekPoint(r, 1, 9 * 60, 8, 20).x - weekPoint(r, 0, 9 * 60, 8, 20).x;
+  // A bar's ink in the column: from 6 px in on each side.
+  auto barLeft = [&](int col) { return weekPoint(r, col, 9 * 60, 8, 20).x - colW / 2 + 6; };
+  const int barW = colW - 12;
+  auto y = [&](int minute) { return weekPoint(r, 0, minute, 8, 20).y; };
+  auto count = [&](int x0, int y0, int x1, int y1, uint8_t tone) {
+    int n = 0;
+    for (int yy = y0; yy < y1; ++yy)
+      for (int xx = x0; xx < x1; ++xx) n += px.at(xx, yy) == tone;
+    return n;
+  };
+  // Gym: white letters on its black bar, in the bar's first line.
+  const int gx = barLeft(0);
+  CHECK(count(gx + 2, y(9 * 60) + 3, gx + barW - 2, y(9 * 60) + 3 + g.caps, kWhite) > 10);
+  // Standup's quarter hour is under 16 px: solid black, no title.
+  CHECK(y(11 * 60 + 15) - y(11 * 60) - 2 < 16);
+  CHECK(count(gx, y(11 * 60) + 1, gx + barW, y(11 * 60 + 15) - 1, kWhite) == 0);
+  // Team sync, the Mac's: black letters inside its white outline.
+  CHECK(count(gx + 2, y(13 * 60) + 3, gx + barW - 2, y(13 * 60) + 3 + g.caps, kBlack) > 10);
+  // Tuesday: Review and Call overlap, so each is narrower than the column's
+  // bar; Lunch, alone, has the whole width, as wide as Gym's.
+  const int tx = barLeft(1);
+  CHECK(px.at(tx + barW - 1, y(12 * 60 + 50)) == kBlack);
+  CHECK(px.at(tx + barW - 1, y(10 * 60 + 30)) == kWhite);
+  CHECK(px.at(tx, y(10 * 60 + 30)) == kBlack);
+  // Turned: the bars are wider and the hours closer, so a half hour is
+  // under 16 px and shows no title, and an hour holds one line.
+  Settings st = onSaturday();
+  st.orientation = Orientation::RightEdgeUp;
+  Rig t(st, &store, nullptr);
+  t.app.setOutsideCalendars(&outside);
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+  t.tap(icon.x, icon.y);
+  t.after();
+  tapLowerLeft(t, 2);
+  CHECK(t.at("screen=datebook:week:2026-12-05"));
+  renderBoth(t.app, t.t, "turned-datebook-week-titles");
+}
+
 // The views' pictures, alone at 4x, each as it is and pressed; and the
 // title row of each view, with previous and next at its right.
 void test_datebook_pictures_and_title_rows() {
