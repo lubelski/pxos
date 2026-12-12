@@ -49,6 +49,9 @@ constexpr const char* kWeekNames[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
 // (room for three bars side by side), and the note mark at the right.
 constexpr int kDayRowH = 44;
 constexpr int kBarW = 5, kBarStep = 8, kBarRoom = 21;
+// The Mac's events' bars in the Day view: solid, 2 px narrower than
+// Datebook's own, in the middle of their place.
+constexpr int kOutsideBarW = 3;
 constexpr int kNoteW = 18, kNoteH = 22;
 // The arrows at the title row's right end, previous and next, 44 px each,
 // the touch floor, in every font.
@@ -696,7 +699,7 @@ void App::drawDayView(Surface& s) const {
   for (const auto& [row, top] : placed) {
     const DaySlot& slot = slots[static_cast<size_t>(row)];
     const Event* e = slotEvent(slot);
-    chrome::dottedRule(s, g.titleX, top + g.rowH - 1, g.titleRight - g.titleX);
+    chrome::lightRule(s, g.titleX, top + g.rowH - 1, g.titleRight - g.titleX);
     // The rule under the all-day events.
     if (slot.allDay() && row + 1 < static_cast<int>(slots.size()) && !slots[static_cast<size_t>(row + 1)].allDay() &&
         row < lastRow)
@@ -782,7 +785,7 @@ void App::drawDayView(Surface& s) const {
     const Rect bar = {x, y0, kBarW, std::max(4, y1 - y0)};
     const Event* e = slotEvent(slot);
     if (e && e->outside()) {
-      outsideFill(s, bar);
+      s.fill({bar.x + (kBarW - kOutsideBarW) / 2, bar.y, kOutsideBarW, bar.h}, kBlack);
     } else {
       s.fill(bar, kBlack);
     }
@@ -816,7 +819,7 @@ void App::drawWeekView(Surface& s) const {
   const int step = (g.gridBottom - g.gridTop) / hours < small.lineHeight ? 2 : 1;
   for (int h = g.firstHour; h <= g.lastHour; ++h) {
     const int y = g.yOf(h * 60);
-    chrome::divider(s, {g.x0, y, 7 * g.colW, 1});
+    chrome::lightRule(s, g.x0, y, 7 * g.colW);
     // 24:00 is the day's end, not a time to label.
     if ((h - g.firstHour) % step != 0 || h >= 24) continue;
     char label[8];
@@ -832,14 +835,20 @@ void App::drawWeekView(Surface& s) const {
   const std::vector<Event>& all = events_.all();
   for (const WeekMark& m : marks) {
     const bool theirs = all[static_cast<size_t>(m.event)].outside();
+    // The Mac's events are outlined, white inside, not gray: a gray fill
+    // left ghosts on the panel. An all-day mark is outlined either way,
+    // and its inside stays white.
     if (m.allDay) {
-      if (theirs) outsideFill(s, {m.r.x, m.r.y + 2, m.r.w, m.r.h - 4});
       s.fill({m.r.x, m.r.y, m.r.w, 2}, kBlack);
       s.fill({m.r.x, m.r.bottom() - 2, m.r.w, 2}, kBlack);
       if (m.startsHere) s.fill({m.r.x, m.r.y, 2, m.r.h}, kBlack);
       if (m.endsHere) s.fill({m.r.right() - 2, m.r.y, 2, m.r.h}, kBlack);
     } else if (theirs) {
-      outsideFill(s, m.r);
+      s.fill(m.r, kWhite);
+      s.fill({m.r.x, m.r.y, m.r.w, 1}, kBlack);
+      s.fill({m.r.x, m.r.bottom() - 1, m.r.w, 1}, kBlack);
+      s.fill({m.r.x, m.r.y, 1, m.r.h}, kBlack);
+      s.fill({m.r.right() - 1, m.r.y, 1, m.r.h}, kBlack);
     } else {
       s.fill(m.r, kBlack);
     }

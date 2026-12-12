@@ -386,8 +386,8 @@ void test_clock() {
     CHECK(std::strcmp(buf, w.twentyFour) == 0);
   }
   for (const auto& [hour, twelve, twentyFour] :
-       {std::tuple<int, const char*, const char*>{0, "12 am", "0:00"}, {8, "8 am", "8:00"}, {12, "12 pm", "12:00"},
-        {20, "8 pm", "20:00"}}) {
+       {std::tuple<int, const char*, const char*>{0, "12a", "0:00"}, {8, "8a", "8:00"}, {12, "12p", "12:00"},
+        {20, "8p", "20:00"}}) {
     formatHour(hour, TimeFormat::TwelveHour, buf, sizeof(buf));
     CHECK(std::strcmp(buf, twelve) == 0);
     formatHour(hour, TimeFormat::TwentyFourHour, buf, sizeof(buf));

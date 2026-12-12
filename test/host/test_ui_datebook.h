@@ -99,7 +99,7 @@ Refresh tapArrow(Rig& r, int i) { return r.tap(arrowAt(i).x, arrowAt(i).y); }
 // The Week view's grid, as App::weekGeom() lays it out upright for the
 // hours `first` to `last`: the middle of day `col`'s column at `minute`.
 // The hours' labels down its left are as wide as the widest of the day's
-// on the App's clock ("12 pm", "20:00").
+// on the App's clock ("12p", "20:00").
 Point weekPoint(Rig& r, int col, int minute, int first, int last) {
   const LineLayout l = lay();
   int labelsW = 0;

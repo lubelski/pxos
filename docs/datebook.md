@@ -41,7 +41,9 @@ any day of the week with a tap on its heading.
 
 - **A row an hour,** 44 px, from Day starts (8:00) to Day ends (20:00),
   earlier or later when an event is (`daySlots`). An empty hour is a
-  dotted rule; tapping it starts an event there.
+  dotted rule, the Week view's light stipple (one pixel in four;
+  `chrome::lightRule`, 2 px dashes every 6 px until 2026-12-12); tapping
+  it starts an event there.
 - **All-day events** sit above the hours, a row each, "All day" where a
   time would be, a 2 px rule under them.
 - **A timed event** takes the row of its start time: an hour on which an
@@ -70,7 +72,11 @@ any day of the week with a tap on its heading.
   whole week, Day starts to Day ends, earlier or later when an event of
   the week is (42 px an hour for 8:00 to 20:00 in Classic upright; a
   label every other hour where the hours are closer than a line of the
-  labels' font). Each timed event is a black bar from its start to its
+  labels' font). The hours' lines are a light stipple, one pixel in four
+  (every other pixel until 2026-12-12, which the owner found too dark:
+  "we should use an even lighter stipple for the horizontal lines"); the
+  lines between the days stay every other pixel. Each timed event is a
+  black bar from its start to its
   end; events that overlap on a day stand side by side in narrower bars.
   A night across midnight is a bar to the day's foot, then one from the
   next day's top. All-day events are outlined marks under the headings,
@@ -125,10 +131,14 @@ accounts hold), which the person chose in PxOS Sync and a sync brought
 ([sync.md](sync.md#outside-calendars)), show beside Datebook's own,
 read-only:
 
-- **Gray where the screen has gray,** a checkerboard in black and white:
-  the Day view's bar, the Week view's bars, the Month view's marks, and the
-  inside of an all-day mark. Datebook's own stay black, so the two read
-  apart at a glance. In the Day view the calendar's name sits at the row's
+- **Outlined in the Week view:** a bar is a 1 px black outline, white
+  inside, and an all-day mark is white inside its border. **Thinner in
+  the Day view:** a solid black bar 3 px wide, where Datebook's own are 5.
+  Gray (a checkerboard on the 1-bit panel) filled both until 2026-12-12,
+  when the owner found it "is leading to some obvious ghosting". **Gray
+  in the Month view's marks** still, where the screen has gray, a
+  checkerboard in black and white. Datebook's own stay black and full
+  width, so the two read apart at a glance. In the Day view the calendar's name sits at the row's
   right, small, where a note mark would be (they have no notes).
 - **A tap shows it,** title, day and time, calendar and place, in an alert
   titled "From the Mac" whose last line is "Change it on the Mac.", and
@@ -214,9 +224,10 @@ Every time Datebook shows follows Preferences > General's clock
   digits keep one right edge: "9:00 am", "–10:00 am" in Compact's two
   lines. The column is that much wider, and the titles start that much
   later.
-- **The Week view's hours** are the shortest that read clearly: "8 am",
-  "12 pm", "8 pm", against "8:00" and "20:00" on the 24-hour clock. The
-  labels' column is as wide as the widest of the day's.
+- **The Week view's hours** are the shortest that read clearly: "8a",
+  "12p", "8p", against "8:00" and "20:00" on the 24-hour clock. The
+  labels' column is as wide as the widest of the day's, so the short
+  forms give the days' columns the room "8 am" took (until 2026-12-12).
 - **A span** says am or pm once when both ends are in one half of one day:
   "9:00 – 10:00 am", but "11:00 am – 1:00 pm" (Event Details, the Week
   view's band, the Mac's events' alert).
