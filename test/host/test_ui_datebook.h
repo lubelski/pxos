@@ -676,15 +676,26 @@ std::vector<Event> glanceWeekEvents() {
 void test_datebook_glance_titles_probe() {
   TestStore store;
   seedEvents(store, glanceWeekEvents());
+  // Two of the Mac's calendars beside them, outlined in the week.
+  store::OutsideStore outside(nullptr);
+  outside.replace({outsideCal(0x3c4d5e6f, "Work",
+                              {outsideCard(0x301, "2026-12-01 10:00", "2026-12-01 11:00", "Team sync"),
+                               outsideCard(0x302, "2026-12-02 13:00", "2026-12-02 14:30", "Quarterly planning"),
+                               outsideCard(0x303, "2026-12-04", "2026-12-04", "Offsite")}),
+                   outsideCal(0x4d5e6f70, "Home",
+                              {outsideCard(0x401, "2026-12-03 16:00", "2026-12-03 16:30", "Soccer"),
+                               outsideCard(0x402, "2026-12-06 14:00", "2026-12-06 15:00", "Visit Grandma")})});
   const char* names[3] = {"glance-week-none", "glance-week-a", "glance-week-b"};
   const char* turnedNames[3] = {"turned-glance-week-none", "turned-glance-week-a", "turned-glance-week-b"};
   Rig r(onSaturday(), &store, nullptr);
+  r.app.setOutsideCalendars(&outside);
   openDatebookApp(r);
   tapLowerLeft(r, 2);
   CHECK(r.at("screen=datebook:week:2026-12-05"));
   Settings s = onSaturday();
   s.orientation = Orientation::RightEdgeUp;
   Rig t(s, &store, nullptr);
+  t.app.setOutsideCalendars(&outside);
   const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
   t.tap(icon.x, icon.y);
   t.after();

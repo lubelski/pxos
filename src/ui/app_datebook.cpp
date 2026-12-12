@@ -792,8 +792,8 @@ void App::drawDayView(Surface& s) const {
   }
 }
 
-// Probe (the Glance draft, fonts/drafts/glance/): each timed bar's title
-// in white, in the draft's weight A (1) or B (2); 0 draws the bars bare,
+// Probe (the Glance draft, fonts/drafts/glance/): each timed bar's title,
+// white on Datebook's own black bars and black inside the Mac's outlined ones, in the draft's weight A (1) or B (2); 0 draws the bars bare,
 // as Datebook does. A design probe, not a preference: the host test sets it.
 int gWeekBarTitles = 0;
 
@@ -853,7 +853,7 @@ std::vector<std::string> barLines(const Font& f, const std::string& title, int w
   return lines;
 }
 
-void drawBarTitle(Surface& s, const Font& f, const Rect& r, const std::string& title) {
+void drawBarTitle(Surface& s, const Font& f, const Rect& r, const std::string& title, uint8_t tone) {
   const int maxLines = r.h >= kGlancePad + kGlanceDrop + 1 ? 1 + (r.h - kGlancePad - kGlanceDrop - 1) / kGlancePitch : 0;
   // The paper after each glyph may fall in the right-hand pad.
   const int width = r.w - 2 * kGlancePad + 1;
@@ -861,7 +861,7 @@ void drawBarTitle(Surface& s, const Font& f, const Rect& r, const std::string& t
   const std::vector<std::string> lines = barLines(f, title, width, maxLines);
   for (size_t k = 0; k < lines.size(); ++k)
     s.text(f, r.x + kGlancePad, r.y + kGlancePad - kGlanceCapTop + static_cast<int>(k) * kGlancePitch, lines[k].c_str(),
-           kWhite);
+           tone);
 }
 
 }  // namespace
@@ -925,10 +925,12 @@ void App::drawWeekView(Surface& s) const {
       s.fill({m.r.right() - 1, m.r.y, 1, m.r.h}, kBlack);
     } else {
       s.fill(m.r, kBlack);
-      if (gWeekBarTitles)
-        drawBarTitle(s, gWeekBarTitles == 1 ? fonts::drafts::kGlanceA : fonts::drafts::kGlanceB, m.r,
-                     all[static_cast<size_t>(m.event)].title);
     }
+    // Probe: the title in the bar, white on Datebook's own, black inside
+    // the Mac's outline.
+    if (gWeekBarTitles && !m.allDay)
+      drawBarTitle(s, gWeekBarTitles == 1 ? fonts::drafts::kGlanceA : fonts::drafts::kGlanceB, m.r,
+                   all[static_cast<size_t>(m.event)].title, theirs ? kBlack : kWhite);
     // The bar shown over the headings, outlined.
     if (weekShown_ && all[static_cast<size_t>(m.event)].id == weekShown_ && m.day + first == weekShownDay_)
       s.strokeRoundRect(m.r.x - 4, m.r.y - 4, m.r.w + 8, m.r.h + 8, Corners::all(2), 2, kBlack);
