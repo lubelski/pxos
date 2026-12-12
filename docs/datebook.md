@@ -19,7 +19,7 @@ and next arrows at the title row's right.
 | Events | `src/ui/datebook.h` | An event, its fields and body in the store, what Import and Restore make of a file (`normaliseEvent`, `eventRules`), which events touch a day (`eventsOnDay`, `eventsInDays`), the Day view's rows (`daySlots`), and `EventBook`. |
 | The screens | `src/ui/app_datebook.cpp` | The Day, Week and Month views, typing a title in place, Event Details, Event Time, Go to Date, the note, Datebook Preferences and where Datebook was left (`kDatebookPrefs`, `kDatebookState`). |
 | Shared layout | `src/ui/app_layout.h` | Event Time's and Go to Date's places, at Classic's sizes as Set Time's are. |
-| The Mac's own calendars | `src/store/outside.h`, `src/ui/datebook.h` (`EventBook::setOutside`, `focus`), `src/ui/app_datebook.cpp` (`outsideFill`, `openOutsideEvent`) | Kept by the sync's step 8; shown after Datebook's own events, read-only (`test_datebook_outside`). |
+| The Mac's own calendars | `src/store/outside.h`, `src/ui/datebook.h` (`EventBook::setOutside`, `focus`), `src/ui/app_datebook.cpp` (`openOutsideEvent`) | Kept by the sync's step 8; shown after Datebook's own events, read-only (`test_datebook_outside`). |
 | The note's editor | `src/ui/app.cpp` | The memo editor, used for an event's note (`Screen::EventNote`), as Tasks uses it. |
 | The collection | `src/main.cpp` | `events`, the file `/store/events.db`: loaded by the App at boot, whether Datebook is opened or not, so the card copy, every snapshot and the whole-device backup a sync sends hold them (`test_datebook_backup_without_opening`); brought back by Import and Restore. |
 | Tests | `test/host/test_datebook.cpp` (the record), `test/host/test_ui_datebook.h` (part of `test_ui.cpp`), `sim/scenarios/ui-datebook.txt` | |
@@ -134,11 +134,12 @@ read-only:
 - **Outlined in the Week view:** a bar is a 1 px black outline, white
   inside, and an all-day mark is white inside its border. **Thinner in
   the Day view:** a solid black bar 3 px wide, where Datebook's own are 5.
-  Gray (a checkerboard on the 1-bit panel) filled both until 2026-12-12,
-  when the owner found it "is leading to some obvious ghosting". **Gray
-  in the Month view's marks** still, where the screen has gray, a
-  checkerboard in black and white. Datebook's own stay black and full
-  width, so the two read apart at a glance. In the Day view the calendar's name sits at the row's
+  **Thinner in the Month view** too: a timed mark is a solid black bar
+  3 px tall, where Datebook's own are 5, and an all-day mark is white
+  inside its border. Gray (a checkerboard on the 1-bit panel) filled all
+  three until 2026-12-12, when the owner found it "is leading to some
+  obvious ghosting". Datebook's own stay black and full size, so the two
+  read apart at a glance. In the Day view the calendar's name sits at the row's
   right, small, where a note mark would be (they have no notes).
 - **A tap shows it,** title, day and time, calendar and place, in an alert
   titled "From the Mac" whose last line is "Change it on the Mac.", and
