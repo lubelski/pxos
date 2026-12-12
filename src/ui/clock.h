@@ -68,14 +68,46 @@ inline const char* monthAbbrev(int m) {
 
 // 12-hour clock: 0 -> 12 am, 13 -> 1 pm.
 constexpr int hour12(int h) { return h % 12 == 0 ? 12 : h % 12; }
+// "am" before noon, "pm" from it.
+constexpr const char* amPm(int h) { return h % 24 < 12 ? "am" : "pm"; }
 
-// "9:41"
-inline void formatShortTime(const DateTime& t, char* out, size_t len) {
-  std::snprintf(out, len, "%d:%02d", hour12(t.hour), t.minute);
+// How a time of day is shown, Preferences > General > Set Time's choice
+// (docs/clock.md): the 12-hour clock, "1:30 pm" (the default, as Palm OS
+// wrote it), or the 24-hour clock, "13:30". Only what the screen shows
+// follows it: records keep minutes from midnight, and the log, the files
+// and sync keep the forms they had. The values are stored.
+enum class TimeFormat : uint8_t { TwelveHour, TwentyFourHour };
+constexpr int kTimeFormatCount = 2;
+inline const char* timeFormatName(TimeFormat f) { return f == TimeFormat::TwentyFourHour ? "24-hour" : "12-hour"; }
+
+// The digits alone: "9:41" for 9:41 am and pm on the 12-hour clock,
+// "21:41" on the 24-hour one. The hour has no leading zero on either.
+inline void formatShortTime(int hour, int minute, TimeFormat f, char* out, size_t len) {
+  std::snprintf(out, len, "%d:%02d", f == TimeFormat::TwentyFourHour ? hour % 24 : hour12(hour), minute);
 }
-// "9:41 am"
-inline void formatTime(const DateTime& t, char* out, size_t len) {
-  std::snprintf(out, len, "%d:%02d %s", hour12(t.hour), t.minute, t.hour < 12 ? "am" : "pm");
+inline void formatShortTime(const DateTime& t, TimeFormat f, char* out, size_t len) {
+  formatShortTime(t.hour, t.minute, f, out, len);
+}
+// The time whole: "9:41 am" and "12:05 am" on the 12-hour clock, "9:41"
+// and "0:05" on the 24-hour one.
+inline void formatTime(int hour, int minute, TimeFormat f, char* out, size_t len) {
+  if (f == TimeFormat::TwentyFourHour) {
+    std::snprintf(out, len, "%d:%02d", hour % 24, minute);
+  } else {
+    std::snprintf(out, len, "%d:%02d %s", hour12(hour), minute, amPm(hour));
+  }
+}
+inline void formatTime(const DateTime& t, TimeFormat f, char* out, size_t len) {
+  formatTime(t.hour, t.minute, f, out, len);
+}
+// An hour alone, where room is tight (Datebook's week): "8 am", "12 pm"
+// on the 12-hour clock, "8:00", "20:00" on the 24-hour one.
+inline void formatHour(int hour, TimeFormat f, char* out, size_t len) {
+  if (f == TimeFormat::TwentyFourHour) {
+    std::snprintf(out, len, "%d:00", hour % 24);
+  } else {
+    std::snprintf(out, len, "%d %s", hour12(hour), amPm(hour));
+  }
 }
 // "Sunday", "November"; the day of the week, 0 for Sunday.
 inline const char* weekdayName(int w) {

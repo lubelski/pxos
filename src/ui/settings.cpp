@@ -10,7 +10,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 12;
+constexpr uint8_t kFormatVersion = 13;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -242,6 +242,7 @@ Settings Settings::defaults() {
   s.border = Border::all(0);
   s.developerMode = false;
   s.barLayout = BarLayout::Slots;
+  s.timeFormat = TimeFormat::TwelveHour;
   return s;
 }
 
@@ -253,7 +254,7 @@ bool Settings::operator==(const Settings& o) const {
          keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned &&
          lightOn == o.lightOn && lightBrightness == o.lightBrightness && lightWarmth == o.lightWarmth &&
          fontFamily == o.fontFamily && border == o.border && developerMode == o.developerMode &&
-         barLayout == o.barLayout;
+         barLayout == o.barLayout && timeFormat == o.timeFormat;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -282,6 +283,7 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = s.developerMode ? 1 : 0;
   out[i++] = static_cast<uint8_t>(s.barLayout);
   for (int k = 0; k < kNavSlots; ++k) out[i++] = static_cast<uint8_t>(s.buttons[static_cast<int>(navSlot(k))]);
+  out[i++] = static_cast<uint8_t>(s.timeFormat);
   const uint32_t crc = crc32(out, i);
   for (int b = 0; b < 4; ++b) out[i++] = static_cast<uint8_t>(crc >> (8 * b));
 }
@@ -314,7 +316,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const bool v2 = version == 2 && len == kSettingsBytesV2;
   const bool v3 = version == 3 && len == kSettingsBytesV3;
   const bool v4 = version == 4 && len == kSettingsBytesV4;
-  const bool v12 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v13 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v12 = (version == 12 && len == kSettingsBytesV12) || v13;  // v13 is v12 and one byte
   const bool v11 = (version == 11 && len == kSettingsBytesV11) || v12;  // v12 is v11 and five bytes
   const bool v10 = (version == 10 && len == kSettingsBytesV10) || v11;  // v11 is v10 and one byte
   const bool v9 = version == 9 && len == kSettingsBytesV9;
@@ -423,6 +426,10 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
       s.buttons[static_cast<int>(navSlot(k))] = static_cast<ButtonAction>(in[i++]);
     }
   }
+  if (v13) {
+    if (in[i] >= kTimeFormatCount) return false;
+    s.timeFormat = static_cast<TimeFormat>(in[i++]);
+  }
   // v0.2 let Home be dropped. Home now stays on at least one control the
   // device shows.
   if (!hasHome(s.buttons, s.barSlots, s.barLayout)) s.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Home;
@@ -451,6 +458,8 @@ constexpr const char* kOldCompactNames[] = {"Medium", "Mini"};
 // The black border's width at each edge, by Edge.
 constexpr const char* kBorderKeys[kEdgeCount] = {"black-border-top", "black-border-bottom", "black-border-left",
                                                  "black-border-right"};
+// Preferences > General's 12-hour or 24-hour clock.
+constexpr const char* kTimeFormatKey = "time-format";
 int borderKey(std::string_view key) {
   for (int e = 0; e < kEdgeCount; ++e)
     if (key == kBorderKeys[e]) return e;
@@ -487,6 +496,7 @@ std::string settingsText(const Settings& s) {
   line("light-warmth", lightWarmthName(s.lightWarmth));
   for (int e = 0; e < kEdgeCount; ++e)
     line(kBorderKeys[e], kBorderWidthNames[std::max(0, borderChoice(s.border.px[e]))]);
+  line(kTimeFormatKey, timeFormatName(s.timeFormat));
   return out;
 }
 
@@ -544,6 +554,9 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
         if (key == "light-brightness" && value == lightBrightnessName(k)) out.lightBrightness = static_cast<uint8_t>(k);
         if (key == "light-warmth" && value == lightWarmthName(k)) out.lightWarmth = static_cast<uint8_t>(k);
       }
+    } else if (key == kTimeFormatKey) {
+      for (int k = 0; k < kTimeFormatCount; ++k)
+        if (value == timeFormatName(static_cast<TimeFormat>(k))) out.timeFormat = static_cast<TimeFormat>(k);
     } else if (key == "orientation") {
       for (int k = 0; k < kOrientationCount; ++k)
         if (value == orientationName(static_cast<Orientation>(k))) setOrientation(out, static_cast<Orientation>(k));

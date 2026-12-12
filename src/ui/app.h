@@ -220,7 +220,8 @@ class App {
   Rect lowerLeftButtonAt(int i) const;
   // The open Preferences panel's control `i`, as drawn (in the app area,
   // the panel's page and turned offset counted), or an empty rect: General's
-  // Set Time, Set Date, Auto-sleep, Orientation, Dev Mode; Text's Default
+  // Set Time, Set Date, Auto-sleep, Orientation, Dev Mode, then the clock's
+  // toggle beside Set Time (12-hour or 24-hour); Text's Default
   // font; Light's three; Keyboard's Layout and Show lowercase letters;
   // Display's Top, Bottom, Left, Right; Storage's Test card, Eject, Import…,
   // Restore…, Restart…; Wi-Fi's picker, Scan, Other…, Forget, then its
@@ -283,6 +284,9 @@ class App {
   bool hasPendingStep() const { return pressedCell_ >= 0; }
 
   const Settings& settings() const { return settings_; }
+  // Preferences > General's 12-hour or 24-hour clock, which every time of
+  // day on screen follows (clock.h).
+  TimeFormat timeFormat() const { return settings_.timeFormat; }
   // The panels Preferences' index and its panel picker list,
   // organizerPrefsCatalog() unless set. The host tests set a longer one to
   // see the index fill; each entry opens one of the panels there are.
@@ -625,14 +629,18 @@ class App {
     ReaderOrder,    // the Reader's library: the order its books are in
   };
   // Preferences' settings with a toggle: General's Dev Mode, Light's and
-  // Wi-Fi's switches.
-  enum class Toggle : uint8_t { DeveloperMode, Light, Wifi };
+  // Wi-Fi's switches, and General's 12-hour or 24-hour clock.
+  enum class Toggle : uint8_t { DeveloperMode, Light, Wifi, Clock };
   // Such a row: the label from the margin, the control at the right, its
-  // right edge the pickers' boxes'.
+  // right edge the pickers' boxes'. The clock's has no label of its own:
+  // its control sits beside Set Time's field, under Set Time's label, in
+  // the field's height (setTimeBox()).
   struct ToggleRow {
     int top;            // the label's text top
-    const char* label;
+    const char* label;  // nullptr for the clock's
+    const char* const* words = chrome::kToggleWords;  // the states' words, off then on
     Rect band;          // the whole row, the area's width, all of it tapped
+                        // (the clock's: from just short of its control)
     Rect control;       // the control's frame
     // What a tap at `x` on the band is on: a word (0 off, 1 on), or the
     // label (-1). The words split the band at the control's middle, No's
@@ -832,6 +840,11 @@ class App {
   Rect appPrefsCancel() const;
   // The preference shown on row `row`: the spec's choices, in order.
   int appPrefsRows(int rows[kMaxAppPrefs]) const;
+  // The words preference `p`'s choices are shown in: its stored words,
+  // but for Datebook's Day starts and Day ends, hours on the clock in use
+  // ("8:00 am" on the 12-hour clock). settings.txt and the log keep the
+  // stored ones ("8:00").
+  const char* const* appPrefChoices(const AppPref& p) const;
   // Takes `next` as every app's preferences: what changed is saved, and
   // the screen is laid out again for it (a memo keeps its first line and
   // the cursor's line in view; the list keeps its first memo, or goes to
@@ -1005,7 +1018,10 @@ class App {
   void formRowLabel(Surface& s, int top, const char* label) const;
   int formHeadingH() const;       // what a group's heading and its rule add
   Rect formBox(int top) const;    // a field's or picker's box, for a row at `top`
-  int generalTop(int row) const;  // General's row `row`: Battery's and Dev Mode's line, the others' box text
+  int generalTop(int row) const;
+  // General's Set Time field: the row's box, short of the clock's toggle
+  // beside it (Toggle::Clock).
+  Rect setTimeBox() const;  // General's row `row`: Battery's and Dev Mode's line, the others' box text
   int lightTop(int row) const;    // the Light panel's row `row`: Light's line, the others' box text
   // A field's or picker's text: 16 px into its box.
   int formValueX() const { return formControlX() + 16; }
@@ -1189,6 +1205,9 @@ class App {
   void drawStorage(Surface& s) const;
   void drawOverlay(Surface& s) const;
   void drawSetTime(Surface& s) const;
+  // Set Time's and Event Time's am and pm, side by side, the one `pm` says
+  // black. The 12-hour clock's only.
+  static void amPmSegments(Surface& s, const Rect& am, const Rect& pm, bool isPm);
   void drawSetDate(Surface& s) const;
   void drawAlert(Surface& s) const;
   void drawSleep(Surface& s) const;
@@ -1369,6 +1388,7 @@ class App {
     int top = 0, rowH = 44, bottom = 0;   // the rows' room
     int timeRight = 0, barX = 0, titleX = 0, titleRight = 0;
     int lines = 1;                        // a row's lines of text (Compact: two)
+    int amPmGap = 4;                      // the 12-hour clock's: between the time and am or pm
   };
   DayGeom dayGeom() const;
   const std::vector<DaySlot>& daySlotsShown() const;
@@ -1454,7 +1474,9 @@ class App {
   Rect eventDetailsButton(int i) const;  // OK, Cancel, Delete…
   Refresh tapEventDetails(int x, int y);
   void drawEventDetails(Surface& s) const;
-  std::string eventTimeText(const Event& e) const;
+  // "9:00 – 10:00 am", "All day", "Sat 5 Dec – Mon 7 Dec": an event's
+  // time in Event Details and the Mac's events' alert, on clock `f`.
+  std::string eventTimeText(const Event& e, TimeFormat f) const;
   Refresh openEventTime();
   Refresh tapEventTime(int x, int y);
   void drawEventTime(Surface& s) const;
@@ -1914,8 +1936,8 @@ class App {
   // Opens what waited for the screen to be free: the clock's question,
   // then the low-battery alert. None when nothing waited.
   Refresh openWaiting();
-  // The time on the bar and in the title tab: "9:41", or "--:--" while
-  // the clock is not known.
+  // The time on the bar and in the title tab: "9:41" ("21:41" on the
+  // 24-hour clock), or "--:--" while the clock is not known.
   void shownTime(const DateTime& t, char* out, size_t len) const;
 
   Settings settings_;

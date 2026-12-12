@@ -32,10 +32,10 @@ The screens are written by the host tests as `ui-mono-clock*.png`,
 - **The time is the organizer's clock**, the clock chip's
   ([power.md](power.md#the-clock)): read at boot, at every wake and once a
   minute, counted on from there with the chip's `millis()`.
-- **12 or 24 hours, and the date's form.** Preferences has no setting for
-  either: the organizer shows the 12-hour time everywhere ("9:41" with am
-  or pm). Clock uses the same formatting (`formatShortTime`), so a later
-  setting changes it with the rest.
+- **12 or 24 hours.** Preferences > General has the choice, a toggle
+  beside Set Time's field, **12-hr** (the default) or **24-hr**
+  ([below](#12-or-24-hours)). On the 24-hour clock the face shows the
+  time alone ("13:30"), with no am or pm. The date's form has no setting.
 - **While the clock is not set** (the chip lost its time and the question
   was put off), the face says "Clock not set" and "Options > Set
   Time… sets it.", and the minute does not move it.
@@ -45,6 +45,48 @@ The screens are written by the host tests as `ui-mono-clock*.png`,
   for the time and then the date, as the first start does.
 - **Taps on the face** do nothing. The keyboard opens over it as on any
   screen, and its keys do nothing here.
+
+## 12 or 24 hours
+
+Preferences > General > Set Time has the clock beside its field: a
+toggle of **12-hr** and **24-hr**, 12-hr by default (owner, 2026-12-11:
+"we also need a 12/24 option in prefs somewhere. I'm a 12p man"). Palm
+OS kept it in Preferences > Formats; PxOS has no Formats panel, and
+General already holds the time.
+
+- **Where it sits.** General's rows fill the upright screen at Classic's
+  line, so a row of its own would have made the panel two pages. Beside
+  Set Time it takes no room and sits by the time it changes; the field
+  keeps room for the widest time, "12:59 pm", in every font. The toggle's
+  words are "12-hr" and "24-hr" because "12-hour" and "24-hour" left the
+  field too narrow for that in Block. It is a toggle like Dev Mode's
+  ([layout.md](layout.md#toggles)), logged `ui: toggle name=clock on=1`
+  and `ui: time_format 24-hour why=preferences`.
+- **What follows it:** every time of day on screen. The device bar and
+  the launcher's tab, Set Time's field and dialog, Clock's face, the sleep
+  screen ("Asleep since", "Timer ends at"), Timer's "Ends at", Sync's last
+  sync and its backup's time, Files' dates, a card app's `clock().time`,
+  and all of Datebook ([datebook.md](datebook.md#12-or-24-hours)).
+  Durations, the Timer's "4:30", are not times of day and do not change.
+- **The forms.** The 12-hour clock writes "1:30 pm" and "9:00 am" as Palm
+  did, lowercase, and "9:41" alone where am or pm would not fit or is
+  beside it (the device bar, the title tab, Clock's face, Sync's last
+  sync and log, a card app's `clock().time`). The
+  24-hour clock writes "13:30" and "9:00", the hour with no leading zero,
+  as Datebook did before the choice.
+- **Set Time** on the 24-hour clock shows the hour 0 to 23 and no am or
+  pm; Up and Down wrap through the day. On the 12-hour clock it is as it
+  was: the hour 1 to 12, keeping its half, and am and pm under it.
+- **Nothing stored changes.** The clock is the settings record's last
+  byte (format 13, 51 bytes; an older record loads with the 12-hour
+  clock) and a snapshot's `time-format: 12-hour` or `24-hour`, which a
+  restore takes; a snapshot from before it leaves the clock as it was.
+  Records keep minutes from midnight; the log keeps its forms (`ui:
+  set_time 8:42 pm`, `ui: clock minute 9:42`, Datebook's `13:30`); files'
+  times and sync's data are ISO.
+- **Tests:** `test_clock_format` (`test/host/test_ui_clock_format.h`)
+  and the formats in `test_clock`; the 24-hour renders end
+  `-24-hour.png`.
 
 ## Redrawing as the minute changes
 
@@ -104,8 +146,8 @@ It keeps no state of its own (no `as-clock`).
 
 ## Where it departs from the brief
 
-- **No 12/24-hour or date setting is followed,** because Preferences has
-  none; the 12-hour form is the organizer's only one.
+- **No date setting is followed,** because Preferences has none. The
+  12-hour or 24-hour clock is ([above](#12-or-24-hours)).
 - **The face was the sleep screen's**, not a design of its own, so the time
   looked the same awake and asleep. Since 2026-12-01 the sleep screen
   shows the date large and the time small, white on black, and Clock keeps

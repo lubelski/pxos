@@ -334,11 +334,15 @@ struct ScriptLua {
     const DateTime& t = v->now_;
     char text[48];
     lua_createtable(L, 0, 9);
-    formatShortTime(t, text, sizeof(text));
+    formatShortTime(t, v->timeFormat_, text, sizeof(text));
     lua_pushstring(L, text);
     lua_setfield(L, -2, "time");
-    lua_pushstring(L, t.hour < 12 ? "am" : "pm");
-    lua_setfield(L, -2, "ampm");
+    // am or pm on the 12-hour clock; nil on the 24-hour one, whose hour
+    // says it.
+    if (v->timeFormat_ == TimeFormat::TwelveHour) {
+      lua_pushstring(L, amPm(t.hour));
+      lua_setfield(L, -2, "ampm");
+    }
     formatLongDate(t, text, sizeof(text));
     lua_pushstring(L, text);
     lua_setfield(L, -2, "date");

@@ -472,22 +472,22 @@ count mono/ui-launcher.log '^ui: app state written app=launcher key=as-launcher 
 # Three settings changes saved in ui-prefs, two in ui-text (Default font,
 # Default), four in ui-buttons, five in ui-up-centered, nothing
 # elsewhere. Taking Home off the last control is saved with Home moved.
-count mono/ui-prefs.log '^ui: settings saved bytes=50 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=50 ok=1$' 2
+count mono/ui-prefs.log '^ui: settings saved bytes=51 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=51 ok=1$' 2
 # The launcher's Display Options saved once, under its own key.
 count mono/ui-text.log '^ui: app prefs saved app=launcher key=ap-launcher ' 1
-count mono/ui-buttons.log '^ui: settings saved bytes=50 ok=1$' 4
-count mono/ui-up-centered.log '^ui: settings saved bytes=50 ok=1$' 5
-count mono/ui-keyboard-options.log '^ui: settings saved bytes=50 ok=1$' 1
+count mono/ui-buttons.log '^ui: settings saved bytes=51 ok=1$' 4
+count mono/ui-up-centered.log '^ui: settings saved bytes=51 ok=1$' 5
+count mono/ui-keyboard-options.log '^ui: settings saved bytes=51 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
 count mono/ui-buttons.log '^ui: buttons home_given control=bar_slot_1 why=action$' 1
 count mono/ui-up-centered.log '^ui: buttons home_given control=bar_slot_1 why=action$' 1
 # Bar slots: 6, then slot 6 to Scroll, then 4: three changes saved.
-count mono/ui-bar-slots.log '^ui: settings saved bytes=50 ok=1$' 3
+count mono/ui-bar-slots.log '^ui: settings saved bytes=51 ok=1$' 3
 # Full refresh on slot 3 and the left button: two changes saved, and one
 # line for each time it was asked for.
-count mono/ui-full-refresh.log '^ui: settings saved bytes=50 ok=1$' 2
+count mono/ui-full-refresh.log '^ui: settings saved bytes=51 ok=1$' 2
 count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # Scroll on slot 6: every contact that starts on it is logged, flick or
 # not; a short flick down and a flick up page, a tap on the upper half is
@@ -648,7 +648,7 @@ count mono/ui-auto-sleep.log '^ui: sleep ' 1
 # The picker's 1 minute is acted on, and Never holds through 11 minutes.
 count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
 count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
-count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=50 ok=1$' 2
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=51 ok=1$' 2
 # Charging holds auto-sleep off.
 runin charging x4sim ui-auto-sleep-charging --charging
 count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1
@@ -716,6 +716,12 @@ count mono/ui-launcher.log '^ui: gauge answered=1 version=0x0d mode=0x00 config=
 count mono/ui-launcher.log '^ui: battery percent=87 source=gauge soc=87 mv=[0-9]+ volt_percent=87 charging=0 why=boot ' 1
 # Set Time writes the chip, and the minute's re-read then finds no
 # difference worth a line.
+# The clock's 12-hr or 24-hr (Preferences > General): chosen, saved, and
+# kept through a restart; the tap on the one already chosen changes nothing.
+rm -rf "$OUT/clock-format"
+runin clock-format x4sim ui-clock-format-1 --flash-dir "$OUT/clock-format/flash" --keep-nvs
+runin clock-format x4sim ui-clock-format-2 --flash-dir "$OUT/clock-format/flash" --keep-nvs
+count clock-format/ui-clock-format-2.log '^ui: toggle name=clock' 1
 runin mono x4sim ui-clock-set
 count mono/ui-clock-set.log '^ui: clock chip_write ok=1 ' 1
 count mono/ui-clock-set.log '^ui: clock sync' 0

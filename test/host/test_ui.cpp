@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "../../src/probe/geometry.h"
@@ -355,10 +356,43 @@ void test_clock() {
   CHECK(daysInMonth(2028, 2) == 29 && daysInMonth(2100, 2) == 28 && daysInMonth(2026, 2) == 28);
   CHECK(hour12(0) == 12 && hour12(12) == 12 && hour12(13) == 1 && hour12(9) == 9);
   char buf[16];
-  formatTime({2026, 11, 29, 0, 5, 0}, buf, sizeof(buf));
+  formatTime({2026, 11, 29, 0, 5, 0}, TimeFormat::TwelveHour, buf, sizeof(buf));
   CHECK(std::strcmp(buf, "12:05 am") == 0);
-  formatTime({2026, 11, 29, 21, 41, 0}, buf, sizeof(buf));
+  formatTime({2026, 11, 29, 21, 41, 0}, TimeFormat::TwelveHour, buf, sizeof(buf));
   CHECK(std::strcmp(buf, "9:41 pm") == 0);
+  // The two clocks (Preferences > General): midnight, half past, noon, half
+  // past, an afternoon and the last minute, whole, as digits alone, and as
+  // an hour alone (Datebook's week).
+  CHECK(std::strcmp(amPm(0), "am") == 0 && std::strcmp(amPm(11), "am") == 0 && std::strcmp(amPm(12), "pm") == 0 &&
+        std::strcmp(amPm(23), "pm") == 0);
+  CHECK(std::strcmp(timeFormatName(TimeFormat::TwelveHour), "12-hour") == 0 &&
+        std::strcmp(timeFormatName(TimeFormat::TwentyFourHour), "24-hour") == 0);
+  struct Want {
+    int hour, minute;
+    const char *twelve, *twelveShort, *twentyFour;
+  };
+  for (const Want& w : {Want{0, 0, "12:00 am", "12:00", "0:00"}, Want{0, 30, "12:30 am", "12:30", "0:30"},
+                        Want{9, 5, "9:05 am", "9:05", "9:05"}, Want{12, 0, "12:00 pm", "12:00", "12:00"},
+                        Want{12, 30, "12:30 pm", "12:30", "12:30"}, Want{13, 30, "1:30 pm", "1:30", "13:30"},
+                        Want{23, 59, "11:59 pm", "11:59", "23:59"}}) {
+    const DateTime t = {2026, 11, 29, w.hour, w.minute, 0};
+    formatTime(t, TimeFormat::TwelveHour, buf, sizeof(buf));
+    CHECK(std::strcmp(buf, w.twelve) == 0);
+    formatTime(t, TimeFormat::TwentyFourHour, buf, sizeof(buf));
+    CHECK(std::strcmp(buf, w.twentyFour) == 0);
+    formatShortTime(t, TimeFormat::TwelveHour, buf, sizeof(buf));
+    CHECK(std::strcmp(buf, w.twelveShort) == 0);
+    formatShortTime(t, TimeFormat::TwentyFourHour, buf, sizeof(buf));
+    CHECK(std::strcmp(buf, w.twentyFour) == 0);
+  }
+  for (const auto& [hour, twelve, twentyFour] :
+       {std::tuple<int, const char*, const char*>{0, "12 am", "0:00"}, {8, "8 am", "8:00"}, {12, "12 pm", "12:00"},
+        {20, "8 pm", "20:00"}}) {
+    formatHour(hour, TimeFormat::TwelveHour, buf, sizeof(buf));
+    CHECK(std::strcmp(buf, twelve) == 0);
+    formatHour(hour, TimeFormat::TwentyFourHour, buf, sizeof(buf));
+    CHECK(std::strcmp(buf, twentyFour) == 0);
+  }
   formatDate({2026, 11, 29, 0, 0, 0}, buf, sizeof(buf));
   CHECK(std::strcmp(buf, "29 Nov 26") == 0);
 }
@@ -388,7 +422,7 @@ void test_settings_format() {
   s.buttons[0] = ButtonAction::Nothing;
   CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
   CHECK(kSettingsBytesV7 == 39 && kSettingsBytesV8 == 40 && kSettingsBytesV9 == 41 && kSettingsBytesV10 == 44);
-  CHECK(kSettingsBytes == 50);
+  CHECK(kSettingsBytes == 51);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -417,7 +451,7 @@ void test_settings_format() {
   CHECK(d.labels == LabelStyle::defaults() && d.labels.spacing == LabelSpacing::Normal);
   s.labels = {LabelSpacing::Wide};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 12);
+  CHECK(bytes[4] == 13);
   CHECK(bytes[kLabelByte] == 2 && bytes[kLabelByte + 1] == 0 && bytes[kLabelByte + 2] == 1 &&
         bytes[kLabelByte + 3] == 0);
   back = d;
@@ -482,15 +516,15 @@ void test_settings_format() {
     f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 12 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 13 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 9);
-    CHECK(fb[kSettingsBytes - 20] == 2 && fb[kSettingsBytes - 19] == 2);
+    CHECK(fb[kSettingsBytes - 21] == 2 && fb[kSettingsBytes - 20] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
     for (const auto& [at, value] :
          {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
-          {kSettingsBytes - 20, 3}, {kSettingsBytes - 19, 3}, {kSettingsBytes - 19, 0}}) {
+          {kSettingsBytes - 21, 3}, {kSettingsBytes - 20, 3}, {kSettingsBytes - 20, 0}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -511,12 +545,12 @@ void test_settings_format() {
     f.buttons[static_cast<int>(Control::BarSlot6)] = A::Light;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 18] == 1 && fb[kSettingsBytes - 17] == 4 && fb[kSettingsBytes - 16] == 0);
+    CHECK(fb[kSettingsBytes - 19] == 1 && fb[kSettingsBytes - 18] == 4 && fb[kSettingsBytes - 17] == 0);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 10);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     for (const auto& [at, value] :
-         {std::pair<size_t, uint8_t>{kSettingsBytes - 18, 2}, {kSettingsBytes - 17, 5}, {kSettingsBytes - 16, 5}}) {
+         {std::pair<size_t, uint8_t>{kSettingsBytes - 19, 2}, {kSettingsBytes - 18, 5}, {kSettingsBytes - 17, 5}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -559,12 +593,12 @@ void test_settings_format() {
     f.fontFamily = FontFamily::Thin;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 15] == 1);
+    CHECK(fb[kSettingsBytes - 16] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 15] = kFontFamilyCount;
+    bad[kSettingsBytes - 16] = kFontFamilyCount;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -602,7 +636,7 @@ void test_settings_format() {
     bl.fontFamily = FontFamily::Block;
     uint8_t bb[kSettingsBytes];
     encodeSettings(bl, bb);
-    CHECK(bb[kSettingsBytes - 15] == 3);
+    CHECK(bb[kSettingsBytes - 16] == 3);
     back = d;
     CHECK(decodeSettings(bb, sizeof(bb), back) && back == bl);
     for (uint8_t k = 0; k < 3; ++k) {
@@ -610,7 +644,7 @@ void test_settings_format() {
       was.fontFamily = static_cast<FontFamily>(k);
       uint8_t wb[kSettingsBytes];
       encodeSettings(was, wb);
-      CHECK(wb[kSettingsBytes - 15] == k);
+      CHECK(wb[kSettingsBytes - 16] == k);
       back = d;
       CHECK(decodeSettings(wb, sizeof(wb), back) && back == was);
     }
@@ -625,15 +659,15 @@ void test_settings_format() {
     f.border = {{8, 12, 4, 0}};
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(kSettingsBytes == 50 && fb[4] == 12);
-    CHECK(fb[kSettingsBytes - 14] == 8 && fb[kSettingsBytes - 13] == 12 && fb[kSettingsBytes - 12] == 4 &&
-          fb[kSettingsBytes - 11] == 0);
+    CHECK(kSettingsBytes == 51 && fb[4] == 13);
+    CHECK(fb[kSettingsBytes - 15] == 8 && fb[kSettingsBytes - 14] == 12 && fb[kSettingsBytes - 13] == 4 &&
+          fb[kSettingsBytes - 12] == 0);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.border.width(Edge::Bottom) == 12);
     for (const uint8_t w : {1, 2, 6, 16, 255}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
-      bad[kSettingsBytes - 12] = w;
+      bad[kSettingsBytes - 13] = w;
       const uint32_t cb = crc32(bad, kSettingsBytes - 4);
       for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
       out = d;
@@ -713,12 +747,12 @@ void test_settings_format() {
     f.developerMode = true;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 12 && fb[kSettingsBytes - 10] == 1);
+    CHECK(fb[4] == 13 && fb[kSettingsBytes - 11] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.developerMode);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 10] = 2;
+    bad[kSettingsBytes - 11] = 2;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -752,6 +786,68 @@ void test_settings_format() {
     CHECK(applySettingsText(on.data(), on.size(), applied) && !applied.developerMode);
     applied = f;
     CHECK(applySettingsText(text.data(), text.size(), applied) && applied.developerMode);
+  }
+  // The clock (Preferences > General, docs/clock.md): the last byte, 0 for
+  // the 12-hour clock (the default) and 1 for the 24-hour one; a value
+  // past 1 is refused. Format 12 (50 bytes) is format 13 without it, and
+  // loads with the 12-hour clock. The settings file names it in the
+  // panel's words, and a restore takes it; one from before it leaves the
+  // clock as it was.
+  {
+    CHECK(d.timeFormat == TimeFormat::TwelveHour);
+    CHECK(kSettingsBytesV12 == 50 && kSettingsBytes == 51);
+    Settings f = s;
+    f.timeFormat = TimeFormat::TwentyFourHour;
+    uint8_t fb[kSettingsBytes];
+    encodeSettings(f, fb);
+    CHECK(fb[4] == 13 && fb[kSettingsBytes - 5] == 1);
+    uint8_t sb[kSettingsBytes];
+    encodeSettings(s, sb);
+    CHECK(sb[kSettingsBytes - 5] == 0);
+    back = d;
+    CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.timeFormat == TimeFormat::TwentyFourHour);
+    uint8_t bad[kSettingsBytes];
+    std::memcpy(bad, fb, sizeof(bad));
+    bad[kSettingsBytes - 5] = 2;
+    const uint32_t cb = crc32(bad, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
+    out = d;
+    CHECK(!decodeSettings(bad, sizeof(bad), out) && out == d);
+    uint8_t v12[kSettingsBytesV12];
+    std::memcpy(v12, fb, kSettingsBytesV12 - 4);
+    v12[4] = 12;
+    const uint32_t c = crc32(v12, kSettingsBytesV12 - 4);
+    for (int b = 0; b < 4; ++b) v12[kSettingsBytesV12 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    back = d;
+    back.timeFormat = TimeFormat::TwentyFourHour;
+    CHECK(decodeSettings(v12, sizeof(v12), back));
+    Settings want = f;
+    want.timeFormat = TimeFormat::TwelveHour;
+    CHECK(back == want);
+    // A version 12 record of 51 bytes, or a version 13 one of 50, is refused.
+    uint8_t v12long[kSettingsBytes];
+    std::memcpy(v12long, fb, sizeof(v12long));
+    v12long[4] = 12;
+    const uint32_t c2 = crc32(v12long, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) v12long[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
+    CHECK(!decodeSettings(v12long, sizeof(v12long), back));
+    v12[4] = 13;
+    const uint32_t c3 = crc32(v12, kSettingsBytesV12 - 4);
+    for (int b = 0; b < 4; ++b) v12[kSettingsBytesV12 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
+    CHECK(!decodeSettings(v12, sizeof(v12), back));
+    const std::string text = settingsText(f);
+    CHECK(text.find("\ntime-format: 24-hour\n") != std::string::npos);
+    CHECK(settingsText(d).find("\ntime-format: 12-hour\n") != std::string::npos);
+    Settings applied = d;
+    CHECK(applySettingsText(text.data(), text.size(), applied) && applied.timeFormat == TimeFormat::TwentyFourHour);
+    const std::string twelve = std::string(kSettingsFirstLine) + "\ntime-format: 12-hour\n";
+    CHECK(applySettingsText(twelve.data(), twelve.size(), applied) && applied.timeFormat == TimeFormat::TwelveHour);
+    // Before it, and a word it does not know: left as it was.
+    const std::string before = std::string(kSettingsFirstLine) + "\nlight: Off\n";
+    const std::string odd = std::string(kSettingsFirstLine) + "\ntime-format: 13:00\n";
+    applied = f;
+    CHECK(applySettingsText(before.data(), before.size(), applied) && applied.timeFormat == TimeFormat::TwentyFourHour);
+    CHECK(applySettingsText(odd.data(), odd.size(), applied) && applied.timeFormat == TimeFormat::TwentyFourHour);
   }
   // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
   // upright, turning to Right edge up. It knew Full refresh, not Rotation.
@@ -8153,6 +8249,7 @@ void test_scroll_bar_style() {
 #include "test_ui_border.h"
 #include "test_ui_reader.h"
 #include "test_ui_datebook.h"
+#include "test_ui_clock_format.h"
 #include "test_ui_navigator.h"
 #include "test_ui_reader_book.h"
 #include "test_ui_drive.h"
@@ -8332,6 +8429,7 @@ int main(int argc, char** argv) {
   test_datebook_week_busy();
   test_datebook_outside();
   test_datebook_pictures_and_title_rows();
+  test_clock_format();
   test_categories_memos_picker();
   test_categories_edit();
   test_categories_memo_own();

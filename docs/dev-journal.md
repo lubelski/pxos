@@ -5138,3 +5138,24 @@ keys was Edge, Outline or Off; it is On or Off now, in its place in the
 record. Version 2 loads a version 1 record through an upgrade, Edge and
 Outline as On, so no one's Off is lost. A build before this one reads a
 version 2 record as the defaults.
+
+## 2026-12-12: The 12-hour or 24-hour clock (branch `opus/clock-12-hour`)
+
+The owner: "we also need a 12/24 option in prefs somewhere. I'm a 12p man."
+Datebook was 24-hour; everything else was 12-hour with no choice
+([clock.md](clock.md#12-or-24-hours)).
+
+**Decision: a toggle beside Set Time, not a row or a panel of its own.**
+General's rows fill the upright screen at Classic's line, so a row would
+have made the panel two pages, and a Formats panel for one choice would move
+the index's names and every scenario's taps on them. The toggle says
+"12-hr" and "24-hr": with "12-hour" and "24-hour" Set Time's field was too
+narrow for "12:59 pm" in Block.
+
+**Decision: the log keeps its forms.** `ui: set_time 8:42 pm` and `ui: clock
+minute 9:42` stay 12-hour and Datebook's lines 24-hour, whichever clock is
+shown, so the scenarios' waits and counts do not depend on a setting.
+
+**Decision: Event Time's hour runs through the day,** as it did, on the
+12-hour clock too (Up from 11 am is 12 pm), where Set Time's keeps its half.
+An event moved an hour past 11 am landing at midnight would be a surprise.

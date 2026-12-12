@@ -239,7 +239,10 @@ that which is selected is never in doubt.
 - **Only the block moves.** The halves are the same size and the words
   keep their places, font and weight in both states. There is no line
   between the words, which could be read as part of the selection.
-- **The words** are `chrome::kToggleWords`.
+- **The words** are `chrome::kToggleWords`. General's clock is a toggle
+  of its own words, **12-hr** and **24-hr**, with no label: it sits beside
+  Set Time's field, in the field's height, its target from 16 px left of
+  its frame to the area's right ([clock.md](clock.md#12-or-24-hours)).
 - **A tap on a word** selects it, so one on the word already selected does
   nothing; a tap on the label flips it (`App::ToggleRow`,
   `App::tapToggle()`). The row's whole height is tapped, split at the

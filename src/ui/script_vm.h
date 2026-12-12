@@ -69,8 +69,9 @@ class ScriptVm {
   ScriptVm(const ScriptVm&) = delete;
   ScriptVm& operator=(const ScriptVm&) = delete;
 
-  // What clock() and `pref` give from the next call on.
-  void setClock(bool known, const DateTime& now) { clockKnown_ = known, now_ = now; }
+  // What clock() and `pref` give from the next call on: clock()'s `time`
+  // follows the device's 12-hour or 24-hour clock.
+  void setClock(bool known, const DateTime& now, TimeFormat f) { clockKnown_ = known, now_ = now, timeFormat_ = f; }
   void setPrefs(std::vector<std::pair<std::string, std::string>> p) { prefs_ = std::move(p); }
   // What records() goes over from the next call on, in an app that has
   // them: those on the list, all of them or a category's.
@@ -114,6 +115,7 @@ class ScriptVm {
   lua_State* lua_ = nullptr;
   bool clockKnown_ = false, stuck_ = false;
   DateTime now_ = {};
+  TimeFormat timeFormat_ = TimeFormat::TwelveHour;
   std::vector<std::pair<std::string, std::string>> prefs_;
   const CardFields* fields_ = nullptr;
   const RecordBook* book_ = nullptr;

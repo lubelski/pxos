@@ -98,9 +98,17 @@ Point arrowAt(int i) { return {480 - (2 - i) * 44 + 22, lay().titleBandH() / 2};
 Refresh tapArrow(Rig& r, int i) { return r.tap(arrowAt(i).x, arrowAt(i).y); }
 // The Week view's grid, as App::weekGeom() lays it out upright for the
 // hours `first` to `last`: the middle of day `col`'s column at `minute`.
+// The hours' labels down its left are as wide as the widest of the day's
+// on the App's clock ("12 pm", "20:00").
 Point weekPoint(Rig& r, int col, int minute, int first, int last) {
   const LineLayout l = lay();
-  const int timeRight = Surface::textWidth(*fonts::family(FontFamily::Compact).standard, "20:00") + l.px(4);
+  int labelsW = 0;
+  for (int h = 0; h < 24; ++h) {
+    char label[8];
+    formatHour(h, r.app.timeFormat(), label, sizeof(label));
+    labelsW = std::max(labelsW, Surface::textWidth(*fonts::family(FontFamily::Compact).standard, label));
+  }
+  const int timeRight = labelsW + l.px(4);
   const int x0 = timeRight + l.px(6), colW = (480 - l.px(8) - x0) / 7;
   const int headH = std::max(kTouchMin, fonts::family(testFamily).bold->lineHeight + 8);
   const int gridTop = l.titleH() + 2 + headH + 2 + 2 * 12 + 2 + 6;

@@ -150,7 +150,9 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   which goes straight to the one chosen
   ([layout.md](layout.md#the-picker-of-panels)).
 - **Preferences > General.** Set Time and Set Date open dialogs with a
-  selected field, up and down spinners, and (for time) am and pm.
+  selected field, up and down spinners, and (for time on the 12-hour
+  clock) am and pm. Beside Set Time, 12-hr or 24-hr chooses the clock
+  every time on screen follows ([clock.md](clock.md#12-or-24-hours)).
   Auto-sleep is a popup list: 1, 2, 5 and 10 minutes, and Never
   ([power.md](power.md)). Orientation is another: Upright (the default),
   Right edge up and Right edge down; choosing one turns the screen at once

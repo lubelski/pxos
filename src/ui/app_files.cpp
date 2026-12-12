@@ -308,7 +308,7 @@ App::FileDetailsBox App::fileDetailsBox() const {
   const FileList::File& file = fileList_.at(fileDetail_);
   FileWords says = {
       {"Name:", fileList_.name(fileDetail_)}, {"Folder:", filesPath_}, {"Size:", fileSizeText(file.bytes)}};
-  if (std::string changed = fileDateText(file.date, file.time); !changed.empty()) {
+  if (std::string changed = fileDateText(file.date, file.time, timeFormat()); !changed.empty()) {
     changed[changed.find(", ") + 1] = '\n';  // the date, then the time
     says.emplace_back("Changed:", std::move(changed));
   }

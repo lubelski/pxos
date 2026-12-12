@@ -244,10 +244,12 @@ void commandButton(Surface& s, const Rect& r, const char* label, bool primary, c
 // white ring keeps off the frame, the other black on white. The two halves
 // are the same size and the words keep their places, so only the block
 // moves.
+// A toggle may name its states otherwise, as General's clock does
+// ("12-hour", "24-hour"); its halves are as wide as its own wider word.
 inline constexpr const char* kToggleWords[2] = {"No", "Yes"};  // off, on
-Size toggleSize(const LineLayout& type = kClassicLayout);  // in the font in use
+Size toggleSize(const LineLayout& type = kClassicLayout, const char* const* words = kToggleWords);  // in the font in use
 Rect toggleBlock(const Rect& frame, int word);  // the block while `word` (0, 1) is selected
-void toggle(Surface& s, const Rect& frame, int selected);
+void toggle(Surface& s, const Rect& frame, int selected, const char* const* words = kToggleWords);
 // Button `i` of a row from `x`, at `top`, `h` tall: each its Classic
 // width `widths[i]` scaled and widened to fit its label in the font in
 // use (LineLayout::buttonW()), the row's buttons `gap` (Classic's) apart.

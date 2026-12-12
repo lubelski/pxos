@@ -199,7 +199,7 @@ does not fit is left off.
 |---|---|
 | `state` | A table kept from one opening to the next, and through a sleep or a restart: text, numbers, and true or false, by name. Anything else in it is an error. |
 | `pref.step` | The word chosen for the preference `step`, as text. |
-| `clock()` | The time, or nil while the clock is not set: `time` ("9:41"), `ampm`, `date` ("Sunday, 29 November 2026"), and as numbers `year`, `month`, `day`, `hour` (0 to 23), `minute` and `weekday` (0 for Sunday). |
+| `clock()` | The time, or nil while the clock is not set: `time` on the device's clock ("9:41" on the 12-hour clock, "21:41" on the 24-hour one), `ampm` ("am" or "pm" on the 12-hour clock, nil on the 24-hour one), `date` ("Sunday, 29 November 2026"), and as numbers `year`, `month`, `day`, `hour` (0 to 23), `minute` and `weekday` (0 for Sunday). |
 | `records()` | [A list's records](#a-line-at-the-lists-foot). |
 | Lua's own | `string`, `table` and `math`, and plain functions such as `pairs` and `tostring`. |
 
