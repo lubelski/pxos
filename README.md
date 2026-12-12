@@ -196,6 +196,12 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `sim_build.sh` and `draw_bench.sh`. A grid may carry `kern U+XXXX
   U+YYYY n` lines and `spacing: both` ([docs/fonts.md](docs/fonts.md#kerning)).
   `./scripts/draw_bench.sh` times text with kerning on and off.
+  Glance (`fonts/glance/glance.txt`, `fonts::kGlance`) is a font beside
+  the collection, not in it: one style, a limited set, for Datebook's
+  week bars; its grid is edited by hand. `Font::caps` and `Font::descent`
+  come from each grid's header, for placing text by its capitals. The
+  Drive image's `build_src_filter` in `platformio.ini` lists only the
+  font files it uses, so a new set used by the app alone stays out of it.
   A test that taps a popup item by its place must allow for the list being
   kept 4 px below the screen's top when its chosen item is far down.
 - Memos, Tasks, Preferences and the launcher lay out for their font's

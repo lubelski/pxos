@@ -45,6 +45,13 @@ extern const Font kDigitsLarge;  // Digits Large: 145 px line, caps 87, x-height
 
 }  // namespace ui::fonts
 
+// Glance, for text to glance at: a 16 px line (Palm x 1.5), a limited set.
+namespace ui::fonts {
+
+extern const Font kGlance;  // Glance: 16 px line, caps 10, x-height 7, 73 glyphs
+
+}  // namespace ui::fonts
+
 // Round 2's draft families, Standard only, and the Fonts app's test card.
 namespace ui::fonts::drafts {
 
