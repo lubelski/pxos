@@ -21,7 +21,7 @@
 700:TAP:88,192
 0:WAIT:^ui: popup choose="Yes"
 0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=6 
-0:WAIT:^ui: settings saved bytes=50 ok=1
+0:WAIT:^ui: settings saved bytes=51 ok=1
 0:SHOT:prefs-keyboard-on.png
 # Home, Memos, the first memo, and the keyboard at the end of its text.
 700:HOME

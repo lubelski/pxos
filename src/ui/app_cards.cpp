@@ -174,7 +174,7 @@ Refresh App::openCardApp(int i) {
   takeCardAppPrefs(t.prefs);
   giveCardAppPrefs();
   if (settings_.developerMode) card_->vm.allowStuck();
-  card_->vm.setClock(clockKnown_, now(nowMs_));
+  card_->vm.setClock(clockKnown_, now(nowMs_), timeFormat());
   if (t.fields.any()) return openRecords(std::move(t.fields), script);
   screen_ = Screen::Script;
   if (!card_->vm.start(script, card_->state)) return scriptFailed();

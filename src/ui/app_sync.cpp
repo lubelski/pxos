@@ -81,13 +81,14 @@ const char* joinWords(const std::string& reason) {
   return "it did not answer";
 }
 
-// "9:41" today, "Yesterday", or "29 Nov".
-std::string whenText(uint32_t when, int64_t nowMs) {
+// "9:41" today ("21:41" on the 24-hour clock: the log's column has room
+// for no more), "Yesterday", or "29 Nov".
+std::string whenText(uint32_t when, int64_t nowMs, TimeFormat f) {
   const DateTime t = fromSeconds(when), now = fromSeconds(nowMs / 1000);
   char b[24];
   const int64_t day = daysFromCivil(t.year, t.month, t.day), today = daysFromCivil(now.year, now.month, now.day);
   if (day == today) {
-    formatShortTime(t, b, sizeof(b));
+    formatShortTime(t, f, b, sizeof(b));
     return b;
   }
   if (day == today - 1) return "Yesterday";
@@ -95,13 +96,15 @@ std::string whenText(uint32_t when, int64_t nowMs) {
   return b;
 }
 
-// "Today, 9:41", "Yesterday, 9:41", "29 Nov, 9:41", or "Never".
-std::string lastSyncText(uint32_t when, int64_t nowMs) {
+// "Today, 9:41", "Yesterday, 9:41", "29 Nov, 9:41" ("Today, 21:41" on
+// the 24-hour clock), or "Never": the digits alone, as the log's, since
+// the value's room turned is little more than "Yesterday, 12:59".
+std::string lastSyncText(uint32_t when, int64_t nowMs, TimeFormat f) {
   if (when == 0) return "Never";
   const DateTime t = fromSeconds(when);
   char time[12];
-  formatShortTime(t, time, sizeof(time));
-  std::string day = whenText(when, nowMs);
+  formatShortTime(t, f, time, sizeof(time));
+  std::string day = whenText(when, nowMs, f);
   if (day.find(':') != std::string::npos) day = "Today";
   return day + ", " + time;
 }
@@ -255,9 +258,9 @@ bool App::syncTapDuringSession(int x, int y) {
   return false;
 }
 
-// "5 Dec, 10:30" from the device's clock text ("2026-12-05T10:29:51"); ""
-// when it had none.
-static std::string offerWhen(const std::string& taken) {
+// "5 Dec, 10:29 am" ("5 Dec, 10:29" on the 24-hour clock) from the
+// device's clock text ("2026-12-05T10:29:51"); "" when it had none.
+static std::string offerWhen(const std::string& taken, TimeFormat f) {
   int y = 0, mo = 0, d = 0, h = 0, mi = 0;
   if (std::sscanf(taken.c_str(), "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) != 5 || mo < 1 || mo > 12) return "";
   DateTime t{};
@@ -267,7 +270,7 @@ static std::string offerWhen(const std::string& taken) {
   t.hour = h;
   t.minute = mi;
   char time[12];
-  formatShortTime(t, time, sizeof(time));
+  formatTime(t, f, time, sizeof(time));
   return std::to_string(d) + " " + monthAbbrev(mo) + ", " + time;
 }
 
@@ -290,7 +293,7 @@ static std::string offerCounts(const SyncOffer& o) {
 std::string App::syncRestoreQuestion() const {
   // Five lines at most: the Mac is named on the screen behind it, and how
   // to undo it is said when it is done.
-  const std::string when = offerWhen(syncOffer_.taken);
+  const std::string when = offerWhen(syncOffer_.taken, timeFormat());
   std::string q = "Restore the backup" + (when.empty() ? std::string() : " of " + when);
   // Another store's: this device was erased since, and its settings box
   // is ticked.
@@ -513,7 +516,7 @@ void App::drawSync(Surface& s) const {
   const int valueW = l.dx + (l.statusX - l.dx) + l.statusW - l.labelRight - 8;
   const std::string mac = !syncPaired_ && !syncRunning_ ? "Not paired" : syncMac_.empty() ? "Not found yet" : syncMac_;
   chrome::valueRow(s, l.labelRight, l.rowTop[0], "Mac:", fitted(fonts::kStandard, mac, valueW).c_str());
-  chrome::valueRow(s, l.labelRight, l.rowTop[1], "Last sync:", lastSyncText(syncLast_.when, clockMs(nowMs_)).c_str());
+  chrome::valueRow(s, l.labelRight, l.rowTop[1], "Last sync:", lastSyncText(syncLast_.when, clockMs(nowMs_), timeFormat()).c_str());
   chrome::valueRow(s, l.labelRight, l.rowTop[2], "Memos:",
                    syncLast_.when ? countsText(syncLast_.sent, syncLast_.received).c_str() : "None yet");
 
@@ -586,7 +589,7 @@ void App::drawSync(Surface& s) const {
     if (e.outcome == SyncOutcome::None) continue;
     any = true;
     const int y = l.listTop + i * l.stepH;
-    s.text(f, l.listX, y, whenText(e.when, clockMs(nowMs_)).c_str(), kBlack);
+    s.text(f, l.listX, y, whenText(e.when, clockMs(nowMs_), timeFormat()).c_str(), kBlack);
     const std::string what =
         e.outcome == SyncOutcome::Done ? countsText(e.sent, e.received) : syncOutcomeShort(e.outcome);
     s.text(f, l.listX + l.logTextX, y, fitted(f, what, l.listW - l.logTextX).c_str(), kBlack);

@@ -313,14 +313,14 @@ void App::drawTimer(Surface& s) const {
   if (st == TimerState::Done) {
     // Under its alert, until OK: 0:00, when it went off, no buttons.
     char at[16];
-    formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
+    formatTime(fromSeconds(timer_.endMs() / 1000), timeFormat(), at, sizeof(at));
     std::snprintf(line, sizeof(line), "Went off at %s", at);
     s.textCentered(fonts::kStandard, 0, area().w, l.top + 170, line, kBlack);
     return;
   }
   if (st == TimerState::Running) {
     char at[16];
-    formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
+    formatTime(fromSeconds(timer_.endMs() / 1000), timeFormat(), at, sizeof(at));
     std::snprintf(line, sizeof(line), "Ends at %s", at);
   } else {
     char of[16];
@@ -363,7 +363,7 @@ void App::drawTimerDone(Surface& s) const {
   // "Timer done." then what it was and when: "1:00 is up, at 9:44 am."
   char of[16], at[16];
   formatTimer(timer_.duration(), of, sizeof(of));
-  formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
+  formatTime(fromSeconds(timer_.endMs() / 1000), timeFormat(), at, sizeof(at));
   const std::string msg = std::string("Timer done. ") + of + " is up, at " + at + ".";
   std::vector<TextLine> lines;
   const int textX = ix + 56 + 20, textW = r.right() - 20 - textX;

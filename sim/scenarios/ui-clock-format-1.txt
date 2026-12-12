@@ -1,0 +1,19 @@
+# The clock, part 1 of 2: Preferences > General's 24-hr, beside Set Time,
+# chosen and saved, and the device bar shows the 24-hour time. Part 2 is the
+# next boot, with the same --flash-dir and --keep-nvs. Run by x4sim.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:399,247
+0:WAIT:^ui: open app=Prefs
+0:WAIT:^ui: shown screen=prefs:index .*n=3 
+# The index: General.
+200:TAP:300,111
+0:WAIT:^ui: prefs panel=general from=index
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none .*n=4 
+# 24-hr, the toggle's right half.
+200:TAP:400,137
+0:WAIT:^ui: toggle name=clock on=1$
+0:WAIT:^ui: time_format 24-hour why=preferences$
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none refresh=fast n=5 
+0:WAIT:^ui: settings saved bytes=51 ok=1$
+0:SHOT:prefs-general-24-hour.png
+0:QUIT

@@ -135,13 +135,17 @@ void test_files_words() {
   CHECK(fileSizeText(1048576) == "1.0 MB" && fileSizeText(8600000) == "8.2 MB" && fileSizeText(1073741823) == "1023.9 MB");
   CHECK(fileSizeText(1073741824) == "1.0 GB" && fileSizeText(0xFFFFFFFFu) == "3.9 GB");
 
-  CHECK(fileDateText(fatDate(2026, 12, 4), fatTime(9, 12)) == "4 Dec 2026, 9:12 am");
-  CHECK(fileDateText(fatDate(2026, 12, 2), fatTime(14, 5)) == "2 Dec 2026, 2:05 pm");
-  CHECK(fileDateText(fatDate(2107, 1, 31), fatTime(0, 0)) == "31 Jan 2107, 12:00 am");
+  constexpr TimeFormat k12 = TimeFormat::TwelveHour, k24 = TimeFormat::TwentyFourHour;
+  CHECK(fileDateText(fatDate(2026, 12, 4), fatTime(9, 12), k12) == "4 Dec 2026, 9:12 am");
+  CHECK(fileDateText(fatDate(2026, 12, 2), fatTime(14, 5), k12) == "2 Dec 2026, 2:05 pm");
+  CHECK(fileDateText(fatDate(2107, 1, 31), fatTime(0, 0), k12) == "31 Jan 2107, 12:00 am");
+  // On the 24-hour clock.
+  CHECK(fileDateText(fatDate(2026, 12, 2), fatTime(14, 5), k24) == "2 Dec 2026, 14:05");
+  CHECK(fileDateText(fatDate(2107, 1, 31), fatTime(0, 0), k24) == "31 Jan 2107, 0:00");
   // None; what something with no clock writes; and no such day.
-  CHECK(fileDateText(0, 0).empty() && fileDateText(fatDate(1980, 1, 1), fatTime(0, 7)).empty());
-  CHECK(fileDateText(fatDate(2026, 13, 1), 0).empty() && fileDateText(fatDate(2026, 0, 1), 0).empty());
-  CHECK(fileDateText(fatDate(2026, 1, 0), 0).empty() && fileDateText(fatDate(2026, 1, 1), 0xFFFF).empty());
+  CHECK(fileDateText(0, 0, k12).empty() && fileDateText(fatDate(1980, 1, 1), fatTime(0, 7), k12).empty());
+  CHECK(fileDateText(fatDate(2026, 13, 1), 0, k12).empty() && fileDateText(fatDate(2026, 0, 1), 0, k12).empty());
+  CHECK(fileDateText(fatDate(2026, 1, 0), 0, k12).empty() && fileDateText(fatDate(2026, 1, 1), 0xFFFF, k12).empty());
 
   CHECK(folderInside("/", "Letters") == "/Letters" && folderInside("/Letters", "2026") == "/Letters/2026");
   CHECK(folderAbove("/Letters/2026") == "/Letters" && folderAbove("/Letters") == "/" && folderAbove("/") == "/");

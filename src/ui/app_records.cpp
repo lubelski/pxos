@@ -86,7 +86,7 @@ bool App::updateFoot() {
   r.footMade = true;
   r.footChanges = changes;
   r.footShowing = r.showing;
-  card_->vm.setClock(clockKnown_, now(nowMs_));
+  card_->vm.setClock(clockKnown_, now(nowMs_), timeFormat());
   card_->vm.setRecords(&r.fields, &r.book, r.showing == kAllCategories, r.showing);
   if (card_->vm.footer(r.foot, card_->state)) return true;
   recordScriptFailed();

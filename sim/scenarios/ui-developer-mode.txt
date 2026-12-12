@@ -29,7 +29,7 @@
 0:WAIT:^ui: toggle name=developer_mode on=1$
 0:WAIT:^ui: developer_mode on why=preferences$
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
-0:WAIT:^ui: settings saved bytes=50 ok=1
+0:WAIT:^ui: settings saved bytes=51 ok=1
 0:SHOT:prefs-general-developer-mode-on.png
 # A computer on the cable holds auto-sleep off: more than its 2 minutes
 # pass untouched, and the device is still awake.

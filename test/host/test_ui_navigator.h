@@ -149,11 +149,11 @@ void test_nav_setting() {
   s.buttons[static_cast<int>(Control::BarSlot2)] = A::Esc;
   uint8_t b[kSettingsBytes];
   encodeSettings(s, b);
-  CHECK(b[4] == 12 && b[kSettingsBytes - 9] == 1 && b[kSettingsBytes - 5] == static_cast<uint8_t>(A::Rotation));
+  CHECK(b[4] == 13 && b[kSettingsBytes - 10] == 1 && b[kSettingsBytes - 6] == static_cast<uint8_t>(A::Rotation));
   Settings back = d;
   CHECK(decodeSettings(b, sizeof(b), back) && back == s);
   // A layout or action out of range is refused.
-  for (const auto& [at, v] : {std::pair<size_t, uint8_t>{kSettingsBytes - 9, 2}, {kSettingsBytes - 6, kButtonActionCount}}) {
+  for (const auto& [at, v] : {std::pair<size_t, uint8_t>{kSettingsBytes - 10, 2}, {kSettingsBytes - 7, kButtonActionCount}}) {
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, b, sizeof(bad));
     bad[at] = v;

@@ -164,9 +164,12 @@ read-only:
   Time, below), Note (the note's first line; tapping it opens the note),
   and OK, Cancel and Delete…. OK keeps the changes, Cancel drops them.
 - **Event Time:** Start and End as two fields, the chosen one black, and
-  Set Time's digits with Up and Down under them, in 24-hour time. Tapping
+  Set Time's digits with Up and Down under them, on the clock Preferences
+  chose; on the 12-hour clock am and pm sit beside All day, and choose the
+  chosen field's half of the day. Tapping
   the hour or the minutes chooses which Up and Down step: the hour by one,
-  the minutes by five. Start moves End with it, keeping the length; an End
+  the minutes by five. The hour runs through the whole day on either
+  clock: Up from 11 am is 12 pm, and am or pm follows. Start moves End with it, keeping the length; an End
   before Start ends the next day, and the field says so ("9:00 Sun").
   **All day** turns the fields into days, Starts and Ends, with Set Date's
   digits where the time's were: Starts moves Ends with it, and Ends is
@@ -195,6 +198,32 @@ settings.txt as `datebook-<key>: <choice>`:
 | Font | System, Classic, Thin, Compact, Block | Everything in Datebook, its dialogs and the note too, as Tasks' Font. Datebook lays out for the font's line ([layout.md](layout.md)). |
 | Day starts | 4:00 to 12:00, 8:00 by default | The first hour the Day view shows when no event is earlier. |
 | Day ends | 16:00 to 23:00, 20:00 by default | The last hour it shows when no event is later. |
+
+Day starts and Day ends are shown on the clock in use, "8:00 am" and
+"8:00 pm" on the 12-hour one; settings.txt and the log keep the words
+above.
+
+## 12 or 24 hours
+
+Every time Datebook shows follows Preferences > General's clock
+([clock.md](clock.md#12-or-24-hours)), 12-hour by default. Datebook was
+24-hour only until 2026-12-11. On the 12-hour clock:
+
+- **The Day view** writes the time's digits in its font and am or pm after
+  them in the small font ("All day"'s), in a column of their own so the
+  digits keep one right edge: "9:00 am", "–10:00 am" in Compact's two
+  lines. The column is that much wider, and the titles start that much
+  later.
+- **The Week view's hours** are the shortest that read clearly: "8 am",
+  "12 pm", "8 pm", against "8:00" and "20:00" on the 24-hour clock. The
+  labels' column is as wide as the widest of the day's.
+- **A span** says am or pm once when both ends are in one half of one day:
+  "9:00 – 10:00 am", but "11:00 am – 1:00 pm" (Event Details, the Week
+  view's band, the Mac's events' alert).
+- **Event Time** has am and pm beside All day ([above](#adding-and-editing)).
+
+The record keeps minutes from midnight and its files `HH:MM`; the log
+keeps the 24-hour form (`ui: event time 10:00 – 9:00 Sun`).
 
 ## Turned
 
@@ -410,7 +439,6 @@ shows otherwise.
 
 - None of this has run on the device. The host tests and the simulator
   run the same code.
-- Datebook shows the 24-hour clock only; a 12-hour choice is not built.
 - Week starts on Monday; a Week starts on preference is not built.
 - Repeats and alarms are v2's ([below](#room-for-repeats-and-alarms-v2)).
 - An undated event (a start that does not read) is kept but shown on no

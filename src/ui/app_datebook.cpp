@@ -18,10 +18,16 @@ namespace {
 
 // Day starts: 4:00 to 12:00; Day ends: 16:00 to 23:00 (the hour the last
 // row shows). Each the first and last hour the Day view shows when no event
-// is earlier or later.
+// is earlier or later. These words are stored (settings.txt); on the
+// 12-hour clock the dialog shows the same hours as the 12-hour words
+// (App::appPrefChoices()).
 constexpr const char* kDayStartNames[] = {"4:00", "5:00", "6:00", "7:00", "8:00", "9:00", "10:00", "11:00", "12:00"};
+constexpr const char* kDayStartNames12[] = {"4:00 am", "5:00 am", "6:00 am",  "7:00 am", "8:00 am",
+                                            "9:00 am", "10:00 am", "11:00 am", "12:00 pm"};
 constexpr int kDayStartFirst = 4;
 constexpr const char* kDayEndNames[] = {"16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"};
+constexpr const char* kDayEndNames12[] = {"4:00 pm", "5:00 pm", "6:00 pm", "7:00 pm",
+                                          "8:00 pm", "9:00 pm", "10:00 pm", "11:00 pm"};
 constexpr int kDayEndFirst = 16;
 
 constexpr AppPref kDatebookPrefList[] = {
@@ -69,11 +75,57 @@ DateTime dateOf(int32_t day) { return fromSeconds(static_cast<int64_t>(day) * 86
 // Monday 0 to Sunday 6.
 int mondayIndex(int32_t day) { return (weekdayOf(day) + 6) % 7; }
 
-// "9:00", "13:30": the 24-hour clock, as the record keeps it.
-std::string clockText(int minute) {
-  char buf[8];
-  std::snprintf(buf, sizeof(buf), "%d:%02d", minute / 60 % 24, minute % 60);
+// A time of day kept as minutes from midnight, on clock `f`: "9:00 am",
+// "1:30 pm" (12-hour) or "9:00", "13:30" (24-hour, as the log has it).
+// The end of a day, 24:00, is midnight.
+std::string clockText(int minute, TimeFormat f) {
+  char buf[12];
+  formatTime(minute / 60 % 24, minute % 60, f, buf, sizeof(buf));
   return buf;
+}
+
+// From `from` to `to`, joined by `dash`: on the 12-hour clock "9:00 –
+// 10:00 am" when both are in one half of one day, else each whole,
+// "11:00 am – 1:00 pm"; "9:00 – 10:00" on the 24-hour clock.
+std::string clockSpanText(int from, int to, bool sameDay, TimeFormat f, const char* dash) {
+  if (f == TimeFormat::TwelveHour && sameDay && (from / 60 % 24 < 12) == (to / 60 % 24 < 12)) {
+    char digits[8];
+    formatShortTime(from / 60 % 24, from % 60, f, digits, sizeof(digits));
+    return digits + std::string(dash) + clockText(to, f);
+  }
+  return clockText(from, f) + dash + clockText(to, f);
+}
+
+// The Day view's times on the 12-hour clock: the digits in the row's
+// font, then am or pm in the small font on their baseline. The am or pm
+// has a column of its own, so the digits keep one right edge.
+int amPmRoom(const Font& small, int gap) {
+  return gap + std::max(Surface::textWidth(small, "am"), Surface::textWidth(small, "pm"));
+}
+// `prefix` and the time, right-aligned at `right` (its am or pm in the
+// room amPmRoom() keeps before `right`).
+void dayTime(Surface& s, const Font& f, const Font& small, int gap, int right, int top, const std::string& prefix,
+             int minute, TimeFormat tf) {
+  char digits[8];
+  formatShortTime(minute / 60 % 24, minute % 60, tf, digits, sizeof(digits));
+  if (tf == TimeFormat::TwentyFourHour) {
+    s.textRight(f, right, top, (prefix + digits).c_str(), kBlack);
+    return;
+  }
+  const int room = amPmRoom(small, gap);
+  s.textRight(f, right - room, top, (prefix + digits).c_str(), kBlack);
+  s.text(small, right - room + gap, top + f.ascent - small.ascent, amPm(minute / 60 % 24), kBlack);
+}
+
+// The week's hours down its left: the widest of the day's labels.
+int weekLabelsW(const Font& small, TimeFormat f) {
+  int w = 0;
+  for (int h = 0; h < 24; ++h) {
+    char label[8];
+    formatHour(h, f, label, sizeof(label));
+    w = std::max(w, Surface::textWidth(small, label));
+  }
+  return w;
 }
 
 // "Sat 5 Dec"
@@ -118,9 +170,11 @@ void spinner(Surface& s, const Rect& r, bool up) {
 }
 
 // A time of day stepped: the hour by one, the minutes by five, each
-// wrapping in its own field as Set Time's do.
+// wrapping in its own field as Set Time's do. The hour runs through the
+// whole day on either clock: on the 12-hour one, Up from 11 am is 12 pm,
+// and am or pm follows (unlike Set Time's, whose hour keeps its half).
 int stepClock(int minute, int field, int d) {
-  int h = minute / 60, m = minute % 60;
+  int h = minute / 60 % 24, m = minute % 60;
   if (field == 0) {
     h = (h + d + 24) % 24;
   } else {
@@ -150,6 +204,14 @@ int64_t instantOf(int32_t day, int minute) { return static_cast<int64_t>(day) * 
 
 const AppPrefsSpec kDatebookPrefs = {"datebook", "Datebook Preferences", 1, kDatebookPrefList, 3};
 const AppPrefsSpec kDatebookState = {"datebook", nullptr, 1, kDatebookStateList, 3, AppPrefsKind::Unsaved};
+
+const char* const* App::appPrefChoices(const AppPref& p) const {
+  if (timeFormat() == TimeFormat::TwelveHour) {
+    if (p.choices == kDayStartNames) return kDayStartNames12;
+    if (p.choices == kDayEndNames) return kDayEndNames12;
+  }
+  return p.choices;
+}
 
 uint32_t App::datebookPref(int pref) const {
   return datebookPrefs_ < 0 ? kDatebookPrefs.prefs[pref].initial : appPrefs_.get(datebookPrefs_, pref);
@@ -297,8 +359,11 @@ App::DayGeom App::dayGeom() const {
   // start, and a title of two lines (design page "Datebook", row 1b).
   g.lines = g.rowH >= 2 * l.line ? 2 : 1;
   const Font& f = *fam.standard;
-  int timeW = std::max(Surface::textWidth(f, "00:00"), Surface::textWidth(smallFont(), "All day"));
-  if (g.lines == 2) timeW = std::max(timeW, Surface::textWidth(f, "–00:00"));
+  // On the 12-hour clock, room for am or pm after the digits.
+  g.amPmGap = l.px(4);
+  const int amPm = timeFormat() == TimeFormat::TwelveHour ? amPmRoom(smallFont(), g.amPmGap) : 0;
+  int timeW = std::max(Surface::textWidth(f, "00:00") + amPm, Surface::textWidth(smallFont(), "All day"));
+  if (g.lines == 2) timeW = std::max(timeW, Surface::textWidth(f, "–00:00") + amPm);
   g.timeRight = l.px(8) + timeW;
   g.barX = g.timeRight + 5;
   g.titleX = g.barX + kBarRoom;
@@ -444,7 +509,7 @@ App::WeekGeom App::weekGeom() const {
   const LineLayout l = layout();
   const fonts::Family& fam = fonts::family(datebookFont());
   WeekGeom g;
-  g.timeRight = Surface::textWidth(smallFont(), "20:00") + l.px(4);
+  g.timeRight = weekLabelsW(smallFont(), timeFormat()) + l.px(4);
   g.x0 = g.timeRight + l.px(6);
   g.colW = (area().w - l.px(8) - g.x0) / 7;
   g.headTop = l.titleH() + 2;
@@ -644,10 +709,11 @@ void App::drawDayView(Surface& s) const {
       int from = 0, to = 0;
       eventSpanOn(*e, dbDay_, from, to);
       const int y = top + (g.rowH - 2 * lh) / 2;
-      s.textRight(text, g.timeRight, y, clockText(slot.minute).c_str(), kBlack);
-      s.textRight(text, g.timeRight, y + lh, ("–" + clockText(to)).c_str(), kBlack);
+      dayTime(s, text, smallFont(), g.amPmGap, g.timeRight, y, "", slot.minute, timeFormat());
+      dayTime(s, text, smallFont(), g.amPmGap, g.timeRight, y + lh, "–", to, timeFormat());
     } else {
-      s.textRight(text, g.timeRight, top + (g.rowH - lh) / 2 - 1, clockText(slot.minute).c_str(), kBlack);
+      dayTime(s, text, smallFont(), g.amPmGap, g.timeRight, top + (g.rowH - lh) / 2 - 1, "", slot.minute,
+              timeFormat());
     }
     if (!e) continue;
     // The title, and its note mark.
@@ -754,7 +820,7 @@ void App::drawWeekView(Surface& s) const {
     // 24:00 is the day's end, not a time to label.
     if ((h - g.firstHour) % step != 0 || h >= 24) continue;
     char label[8];
-    std::snprintf(label, sizeof(label), "%d:00", h % 24);
+    formatHour(h % 24, timeFormat(), label, sizeof(label));
     s.textRight(small, g.timeRight, std::min(y - small.lineHeight / 2, g.gridBottom - small.lineHeight), label, kBlack);
   }
   for (int i = 1; i < 7; ++i) chrome::divider(s, {g.x0 + i * g.colW, g.gridTop, 1, g.gridBottom - g.gridTop});
@@ -801,7 +867,7 @@ void App::drawWeekView(Surface& s) const {
     if (e.allDay()) {
       when = e.endDay > e.day ? shortDay(e.day) + " – " + shortDay(e.endDay) + ", all day" : when + "all day";
     } else if (eventSpanOn(e, weekShownDay_, from, to)) {
-      when += clockText(e.start) + "–" + clockText(e.end);
+      when += clockSpanText(e.start, e.end, e.endDay == e.day, timeFormat(), "–");
     }
     if (e.outside()) when += " · " + events_.calendarName(e);
     const int pad = l.px(12);
@@ -1051,7 +1117,8 @@ Refresh App::newEventAt(int32_t day, int minute, const char* why) {
   }
   const int page = dayPageOfEvent(0);
   if (page >= 0) dbPage_ = page;
-  log("ui: event new day=%s time=%s page=%d/%d why=%s", eventDayText(day).c_str(), clockText(minute).c_str(),
+  log("ui: event new day=%s time=%s page=%d/%d why=%s", eventDayText(day).c_str(),
+      clockText(minute, TimeFormat::TwentyFourHour).c_str(),
       dbPage_ + 1, dayPageCount(), why);
   return Refresh::Fast;
 }
@@ -1201,12 +1268,12 @@ Refresh App::eventKey(const keyboard::Key& k) {
 
 // --- Event Details ---------------------------------------------------------------------
 
-std::string App::eventTimeText(const Event& e) const {
+std::string App::eventTimeText(const Event& e, TimeFormat f) const {
   if (e.allDay()) {
     if (e.endDay > e.day) return shortDay(e.day) + " – " + shortDay(e.endDay);
     return "All day";
   }
-  std::string out = clockText(e.start) + " – " + clockText(e.end);
+  std::string out = clockSpanText(e.start, e.end, e.endDay == e.day, f, " – ");
   if (e.endDay > e.day) out += std::string(" ") + kWeekNames[mondayIndex(e.endDay)];
   return out;
 }
@@ -1237,7 +1304,7 @@ Refresh App::openOutsideEvent(const Event& e) {
   if (e.allDay()) {
     when += e.endDay > e.day ? " – " + shortDay(e.endDay) + ", all day" : ", all day";
   } else {
-    when += ", " + eventTimeText(e);
+    when += ", " + eventTimeText(e, timeFormat());
   }
   std::string where = events_.calendarName(e);
   const std::string place = EventBook::location(e);
@@ -1349,7 +1416,7 @@ void App::drawEventDetails(Surface& s) const {
   chrome::pickerRow(s, labelRight, d.y(kDetailsDateTop), "Date:", date, l);
   const Rect time = eventDetailsTime();
   chrome::fieldRow(s, labelRight, d.y(kDetailsTimeTop), "Time:", time,
-                   fitText(fonts::kStandard, eventTimeText(evDraft_), time.w - 28).c_str());
+                   fitText(fonts::kStandard, eventTimeText(evDraft_, timeFormat()), time.w - 28).c_str());
   const Rect note = eventDetailsNote();
   const std::string first = evDraft_.note.substr(0, evDraft_.note.find('\n'));
   chrome::fieldRow(s, labelRight, d.y(kDetailsNoteTop), "Note:", note,
@@ -1382,7 +1449,7 @@ Refresh App::tapEventTime(int x, int y) {
     evDraft_.start = e.start;
     evDraft_.endDay = e.endDay;
     evDraft_.end = e.end;
-    log("ui: event time %s", eventTimeText(e).c_str());
+    log("ui: event time %s", eventTimeText(e, TimeFormat::TwentyFourHour).c_str());
     return back("ok");
   }
   if (kEventTimeCancel.contains(x, y)) return back("cancel");
@@ -1422,6 +1489,29 @@ Refresh App::tapEventTime(int x, int y) {
     evTimeDigit_ = f;
     return Refresh::Fast;
   }
+  // The chosen field's time set to `minute`: Start moves End with it,
+  // keeping the length; an End before Start ends the next day.
+  const auto setTime = [&](int minute) {
+    if (evTimeField_ == 0) {
+      const int64_t length = instantOf(e.endDay, e.end) - instantOf(e.day, e.start);
+      e.start = static_cast<int16_t>(minute);
+      const int64_t end = instantOf(e.day, e.start) + std::max<int64_t>(0, length);
+      e.endDay = static_cast<int32_t>(end / kMinutesPerDay);
+      e.end = static_cast<int16_t>(end % kMinutesPerDay);
+    } else {
+      e.end = static_cast<int16_t>(minute);
+      e.endDay = e.end < e.start ? e.day + 1 : e.day;
+    }
+  };
+  // am and pm, on the 12-hour clock: the chosen field's hour moves by
+  // twelve.
+  if (!e.allDay() && timeFormat() == TimeFormat::TwelveHour &&
+      (kEventTimeAm.contains(x, y) || kEventTimePm.contains(x, y))) {
+    const int m = (evTimeField_ == 0 ? e.start : e.end) % kMinutesPerDay;
+    if ((m >= 12 * 60) == kEventTimePm.contains(x, y)) return Refresh::None;
+    setTime((m + 12 * 60) % kMinutesPerDay);
+    return Refresh::Fast;
+  }
   if (!kEventTimeUp.contains(x, y) && !kEventTimeDown.contains(x, y)) return Refresh::None;
   const int d = kEventTimeUp.contains(x, y) ? 1 : -1;
   if (e.allDay()) {
@@ -1435,18 +1525,7 @@ Refresh App::tapEventTime(int x, int y) {
     }
     return Refresh::Fast;
   }
-  if (evTimeField_ == 0) {
-    // Start moves End with it, keeping the length.
-    const int64_t length = instantOf(e.endDay, e.end) - instantOf(e.day, e.start);
-    e.start = static_cast<int16_t>(stepClock(e.start, evTimeDigit_, d));
-    const int64_t end = instantOf(e.day, e.start) + std::max<int64_t>(0, length);
-    e.endDay = static_cast<int32_t>(end / kMinutesPerDay);
-    e.end = static_cast<int16_t>(end % kMinutesPerDay);
-  } else {
-    // An End before Start ends the next day.
-    e.end = static_cast<int16_t>(stepClock(e.end, evTimeDigit_, d));
-    e.endDay = e.end < e.start ? e.day + 1 : e.day;
-  }
+  setTime(stepClock(evTimeField_ == 0 ? e.start : e.end, evTimeDigit_, d));
   return Refresh::Fast;
 }
 
@@ -1468,9 +1547,9 @@ void App::drawEventTime(Surface& s) const {
     if (e.allDay()) {
       value = shortDay(f == 0 ? e.day : e.endDay);
     } else if (f == 0) {
-      value = clockText(e.start);
+      value = clockText(e.start, timeFormat());
     } else {
-      value = clockText(e.end);
+      value = clockText(e.end, timeFormat());
       if (e.endDay > e.day) value += std::string(" ") + kWeekNames[mondayIndex(e.endDay)];
     }
     const uint8_t tone = chosen ? kWhite : kBlack;
@@ -1490,9 +1569,10 @@ void App::drawEventTime(Surface& s) const {
       valueBox(s, r, fonts::kDigitsMedium, r.y + (r.h - fonts::kDigitsMedium.lineHeight) / 2, v[f], evTimeDigit_ == f);
     }
   } else {
-    const int m = evTimeField_ == 0 ? e.start : e.end;
+    const int m = (evTimeField_ == 0 ? e.start : e.end) % kMinutesPerDay;
+    const bool twelve = timeFormat() == TimeFormat::TwelveHour;
     char h[4], mm[4];
-    std::snprintf(h, sizeof(h), "%d", m / 60);
+    std::snprintf(h, sizeof(h), "%d", twelve ? hour12(m / 60) : m / 60);
     std::snprintf(mm, sizeof(mm), "%02d", m % 60);
     const int hw = std::max(120, Surface::textWidth(fonts::kDigitsLarge, h) + 12);
     const Rect hourBox = {kEventTimeHour.right() - hw, kEventTimeHour.y, hw, kEventTimeHour.h};
@@ -1500,6 +1580,7 @@ void App::drawEventTime(Surface& s) const {
     s.textCentered(fonts::kDigitsLarge, kEventTimeHour.right(), kEventTimeMinute.x - kEventTimeHour.right(),
                    kEventTimeHour.y - 14, ":", kBlack);
     valueBox(s, kEventTimeMinute, fonts::kDigitsLarge, kEventTimeMinute.y - 8, mm, evTimeDigit_ == 1);
+    if (twelve) amPmSegments(s, kEventTimeAm, kEventTimePm, m >= 12 * 60);
   }
   spinner(s, kEventTimeUp, true);
   spinner(s, kEventTimeDown, false);

@@ -171,6 +171,8 @@ constexpr int kAppPrefsCompactFirstRow = 72, kAppPrefsCompactPitch = 46;
 constexpr int kFormRowGap = 22, kFormLineH = 60;
 constexpr const char* kDeveloperModeLabel = "Dev Mode";
 constexpr const char* kLightLabel = "Light";
+// General's clock, beside Set Time's field: off is the 12-hour clock.
+constexpr const char* kClockWords[2] = {"12-hr", "24-hr"};
 constexpr const char* kLightRowLabels[2] = {"Brightness:", "Warmth:"};
 constexpr const char* kBorderHeading = "Black border";
 constexpr const char* kBorderRowLabels[kEdgeCount] = {"Top:", "Bottom:", "Left:", "Right:"};
@@ -913,6 +915,18 @@ App::ToggleRow App::toggleRow(Toggle t) const {
     case Toggle::DeveloperMode: r.top = generalTop(5), r.label = kDeveloperModeLabel; break;
     case Toggle::Light: r.top = lightTop(0), r.label = kLightLabel; break;
     case Toggle::Wifi: r.top = formBlockTop(), r.label = kWifiLabel; break;
+    case Toggle::Clock: {
+      // Beside Set Time's field, in its height, its right edge the
+      // field's would have; tapped from just short of it to the area's
+      // right, as the other toggles' words are.
+      const Rect box = formBox(generalTop(0));
+      const Size c = chrome::toggleSize(layout(), kClockWords);
+      r.top = generalTop(0), r.label = nullptr, r.words = kClockWords;
+      r.control = {box.right() - c.w, box.y + (box.h - c.h) / 2, c.w, c.h};
+      const int from = r.control.x - kToggleSlack;
+      r.band = {from, box.y, formW() - from, box.h};
+      return r;
+    }
   }
   const Font& f = fonts::kBold;
   const Size c = chrome::toggleSize(layout());
@@ -934,13 +948,14 @@ bool App::toggleOn(Toggle t) const {
     case Toggle::DeveloperMode: return settings_.developerMode;
     case Toggle::Light: return settings_.lightOn;
     case Toggle::Wifi: return wifiOn();
+    case Toggle::Clock: return settings_.timeFormat == TimeFormat::TwentyFourHour;
   }
   return false;
 }
 void App::drawToggle(Surface& s, Toggle t) const {
   const ToggleRow r = toggleRow(t);
-  s.text(fonts::kBold, formControlX(), r.top, r.label, kBlack);
-  chrome::toggle(s, r.control, toggleOn(t) ? 1 : 0);
+  if (r.label) s.text(fonts::kBold, formControlX(), r.top, r.label, kBlack);
+  chrome::toggle(s, r.control, toggleOn(t) ? 1 : 0, r.words);
 }
 // A row's label, on its own line above the row's box.
 void App::formRowLabel(Surface& s, int top, const char* label) const {
@@ -954,8 +969,9 @@ Rect App::prefsControlAt(int i) const {
     case PrefsPanel::Count:
       break;
     case PrefsPanel::General: {
-      if (i >= 0 && i < 4) r = formBox(generalTop(i));
+      if (i >= 0 && i < 4) r = i == 0 ? setTimeBox() : formBox(generalTop(i));
       if (i == 4) r = toggleRow(Toggle::DeveloperMode).band;
+      if (i == 5) r = toggleRow(Toggle::Clock).band;
       break;
     }
     case PrefsPanel::Text:
@@ -991,6 +1007,7 @@ Rect App::prefsControlAt(int i) const {
 bool App::prefsToggle(int i, ToggleRow& row) const {
   if (screen_ != Screen::Prefs || prefsIndex_) return false;
   if (prefsPanel_ == PrefsPanel::General && i == 4) return row = toggleRow(Toggle::DeveloperMode), true;
+  if (prefsPanel_ == PrefsPanel::General && i == 5) return row = toggleRow(Toggle::Clock), true;
   if (prefsPanel_ == PrefsPanel::Light && i == 0) return row = toggleRow(Toggle::Light), true;
   if (prefsPanel_ == PrefsPanel::Wifi && i == 0) return row = toggleRow(Toggle::Wifi), true;
   return false;
@@ -1016,10 +1033,16 @@ Rect App::formBox(int top) const {
 }
 
 // General's rows: Set Time, Set Date, Auto-sleep, Orientation (stacked),
-// Battery (a value's line), Dev Mode (a toggle's line).
+// Battery (a value's line), Dev Mode (a toggle's line). The clock's toggle
+// shares Set Time's row.
 int App::generalTop(int row) const {
   if (row < 4) return formTop(row);
   return formBlockTop(4, row - 4);
+}
+Rect App::setTimeBox() const {
+  const Rect box = formBox(generalTop(0));
+  const int right = toggleRow(Toggle::Clock).band.x - std::max(0, layout().px(16) - kToggleSlack);
+  return {box.x, box.y, right - box.x, box.h};
 }
 // The Light panel's: Light (a toggle's line), Brightness, Warmth.
 int App::lightTop(int row) const { return row == 0 ? formBlockTop() : formBoxTop(formBlockTop(row - 1, 1)); }
@@ -1204,7 +1227,7 @@ Refresh App::openWaiting() {
 
 void App::shownTime(const DateTime& t, char* out, size_t len) const {
   if (clockKnown_) {
-    formatShortTime(t, out, len);
+    formatShortTime(t, timeFormat(), out, len);
   } else {
     std::snprintf(out, len, "--:--");
   }
@@ -1658,7 +1681,7 @@ Rect App::overlayRowIn(int i) const {
       if (i >= n) return {};
       const AppPref& p = prefsSpec().prefs[rows[i]];
       return chrome::pickerRowRect(appPrefsLabelRight(), appPrefsRowTop(i),
-                                   p.choices[prefsDraft_[static_cast<size_t>(rows[i])]], layout());
+                                   appPrefChoices(p)[prefsDraft_[static_cast<size_t>(rows[i])]], layout());
     }
     case Overlay::ReaderFont:
       return i < fonts::kAppFontChoiceCount ? readerFontBox(i) : Rect{};
@@ -2546,7 +2569,7 @@ int App::popupItems(const char* const** items) const {
       return kLightSteps;
     case PopupKind::AppPref: {
       const AppPref& p = prefsSpec().prefs[popupControl_];
-      *items = p.choices;
+      *items = appPrefChoices(p);
       return p.count;
     }
     case PopupKind::TaskPriority:
@@ -2749,6 +2772,11 @@ Refresh App::popupChosen(int index) {
     case PopupKind::RecordField:
       // The owner's words: which, by its place.
       log("ui: popup choose item=%d", index + 1);
+      break;
+    case PopupKind::AppPref:
+      // The stored word, as settings.txt has it, whatever the popup shows
+      // (Datebook's hours, on the 12-hour clock).
+      log("ui: popup choose=\"%s\"", prefsSpec().prefs[popupControl_].choices[index]);
       break;
     default:
       log("ui: popup choose=\"%s\"", items[index]);
@@ -3045,7 +3073,7 @@ Refresh App::tapScreen(int x, int y) {
   if (barsHidden()) return tapReader(x, y);
   const char* title = screenTitle();
   char time[8];
-  formatShortTime(now(nowMs_), time, sizeof(time));
+  formatShortTime(now(nowMs_), timeFormat(), time, sizeof(time));
   const chrome::TitleRow row = titleRow();
   const Rect tab = {0, 0, chrome::titleTabWidth(title ? title : time, !title, row), row.h};
   if (tab.contains(x, y)) return toggleMenu();
@@ -3297,7 +3325,8 @@ Refresh App::tapPrefs(int x, int y) {
   const auto formAnchor = [this](int ax, int top) { return Rect{ax + prefsDx(), top - prefsShift(), 0, 0}; };
   if (prefsPanel_ == PrefsPanel::General) {
     const DateTime t = now(nowMs_);
-    const Rect timeField = formBox(generalTop(0));
+    if (toggleRow(Toggle::Clock).band.contains(x, y)) return tapToggle(Toggle::Clock, x);
+    const Rect timeField = setTimeBox();
     const Rect dateField = formBox(generalTop(1));
     // A clock that is not known is set whole: the time, then the date.
     if (!clockKnown_ && (timeField.contains(x, y) || dateField.contains(x, y))) return askForClock("prefs");
@@ -3365,7 +3394,7 @@ Refresh App::tapPrefs(int x, int y) {
 // A toggle's row tapped at `x`: a word selects its state, and the one
 // already selected does nothing; the label flips it.
 Refresh App::tapToggle(Toggle t, int x) {
-  static constexpr const char* kNames[] = {"developer_mode", "light", "wifi"};
+  static constexpr const char* kNames[] = {"developer_mode", "light", "wifi", "clock"};
   const bool was = toggleOn(t);
   const int word = toggleRow(t).wordAt(x);
   const bool on = word < 0 ? !was : word == 1;
@@ -3386,6 +3415,11 @@ Refresh App::tapToggle(Toggle t, int x) {
       wifi_->setEnabled(on);
       // On: the networks in range at once.
       if (on) wifi_->scan();
+      break;
+    case Toggle::Clock:
+      settings_.timeFormat = on ? TimeFormat::TwentyFourHour : TimeFormat::TwelveHour;
+      settingsChanged_ = true;
+      log("ui: time_format %s why=preferences", timeFormatName(settings_.timeFormat));
       break;
   }
   return Refresh::Fast;
@@ -3542,7 +3576,9 @@ Refresh App::tapSetTime(int x, int y) {
   }
   if (kSpinUp.contains(x, y) || kSpinDown.contains(x, y)) {
     const int d = kSpinUp.contains(x, y) ? 1 : -1;
-    if (editField_ == 0) {
+    if (editField_ == 0 && timeFormat() == TimeFormat::TwentyFourHour) {
+      editHour_ = (editHour_ + d + 24) % 24;
+    } else if (editField_ == 0) {
       const int h12 = (hour12(editHour_) - 1 + d + 12) % 12 + 1;  // 1..12
       editHour_ = h12 % 12 + (pm ? 12 : 0);
     } else {
@@ -3550,7 +3586,8 @@ Refresh App::tapSetTime(int x, int y) {
     }
     return Refresh::Fast;
   }
-  if (kAm.contains(x, y) || kPm.contains(x, y)) {
+  // am and pm are the 12-hour clock's: the 24-hour one's hour says which.
+  if (timeFormat() == TimeFormat::TwelveHour && (kAm.contains(x, y) || kPm.contains(x, y))) {
     const bool wantPm = kPm.contains(x, y);
     if (wantPm == pm) return Refresh::None;
     editHour_ = (editHour_ + 12) % 24;
@@ -3562,7 +3599,7 @@ Refresh App::tapSetTime(int x, int y) {
     t.minute = editMinute_;
     t.second = 0;
     char buf[16];
-    formatTime(t, buf, sizeof(buf));
+    formatTime(t, TimeFormat::TwelveHour, buf, sizeof(buf));  // the log's form, whatever the clock shown
     log("ui: set_time %s", buf);
     if (settingClock_) {
       // The clock is not known: the date next, then both are set.
@@ -4035,13 +4072,14 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
   if (prefsPanel_ == PrefsPanel::General) {
     char buf[24];
     if (clockKnown_) {
-      formatTime(now, buf, sizeof(buf));
+      formatTime(now, timeFormat(), buf, sizeof(buf));
     } else {
       std::snprintf(buf, sizeof(buf), "Not set");
     }
     const LineLayout l = layout();
     formRowLabel(s, generalTop(0), "Set Time:");
-    chrome::fieldRow(s, 0, generalTop(0), "", formBox(generalTop(0)), buf);
+    chrome::fieldRow(s, 0, generalTop(0), "", setTimeBox(), buf);
+    drawToggle(s, Toggle::Clock);
     if (clockKnown_) formatDate(now, buf, sizeof(buf));
     formRowLabel(s, generalTop(1), "Set Date:");
     chrome::fieldRow(s, 0, generalTop(1), "", formBox(generalTop(1)), buf);
@@ -4608,7 +4646,7 @@ Refresh App::tapAppPrefs(int x, int y) {
   const int n = appPrefsRows(rows);
   for (int r = 0; r < n; ++r) {
     const AppPref& p = spec.prefs[rows[r]];
-    const char* value = p.choices[prefsDraft_[static_cast<size_t>(rows[r])]];
+    const char* value = appPrefChoices(p)[prefsDraft_[static_cast<size_t>(rows[r])]];
     if (chrome::pickerRowRect(appPrefsLabelRight(), appPrefsRowTop(r), value, layout()).contains(x, y))
       return openPopup(PopupKind::AppPref, rows[r], {appPrefsLabelRight() + 48, appPrefsRowTop(r), 0, 0});
   }
@@ -4627,7 +4665,7 @@ void App::drawAppPrefs(Surface& s) const {
   for (int r = 0; r < n; ++r) {
     const AppPref& p = spec.prefs[rows[r]];
     chrome::pickerRow(s, appPrefsLabelRight(), appPrefsRowTop(r), p.label,
-                      p.choices[prefsDraft_[static_cast<size_t>(rows[r])]], layout());
+                      appPrefChoices(p)[prefsDraft_[static_cast<size_t>(rows[r])]], layout());
   }
   if (spec.atFoot) return;  // drawn with its frame
   chrome::commandButton(s, appPrefsOk(), "OK", true, layout());
@@ -4637,7 +4675,8 @@ void App::drawAppPrefs(Surface& s) const {
 void App::drawSetTime(Surface& s) const {
   chrome::dialogFrame(s, kDialog, "Set Time");
   char h[4], m[4];
-  std::snprintf(h, sizeof(h), "%d", hour12(editHour_));
+  const bool twelve = timeFormat() == TimeFormat::TwelveHour;
+  std::snprintf(h, sizeof(h), "%d", twelve ? hour12(editHour_) : editHour_);
   std::snprintf(m, sizeof(m), "%02d", editMinute_);
   // The hour sits right-aligned against the colon, so "12" fits as "9" does.
   const int hw = std::max(120, Surface::textWidth(fonts::kDigitsLarge, h) + 12);
@@ -4646,13 +4685,17 @@ void App::drawSetTime(Surface& s) const {
   s.textCentered(fonts::kDigitsLarge, kHourBox.right(), kMinuteBox.x - kHourBox.right(), 368, ":", kBlack);
   valueBox(s, kMinuteBox, fonts::kDigitsLarge, 374, m, editField_ == 1);
   spinners(s);
+  if (twelve) amPmSegments(s, kAm, kPm, editHour_ >= 12);
+  chrome::commandButton(s, kOk, "OK", true);
+  chrome::commandButton(s, kCancel, "Cancel", false);
+}
 
-  const bool pm = editHour_ >= 12;
-  const Rect seg[2] = {kAm, kPm};
+void App::amPmSegments(Surface& s, const Rect& am, const Rect& pm, bool isPm) {
+  const Rect seg[2] = {am, pm};
   const Corners corner[2] = {{8, 0, 0, 8}, {0, 8, 8, 0}};
   const char* label[2] = {"am", "pm"};
   for (int i = 0; i < 2; ++i) {
-    const bool sel = (i == 1) == pm;
+    const bool sel = (i == 1) == isPm;
     const Rect& r = seg[i];
     if (sel) {
       s.fillRoundRect(r.x, r.y, r.w, r.h, corner[i], kBlack);
@@ -4661,8 +4704,6 @@ void App::drawSetTime(Surface& s) const {
     }
     s.textCentered(fonts::kBold, r.x, r.w, r.y + 12, label[i], sel ? kWhite : kBlack);
   }
-  chrome::commandButton(s, kOk, "OK", true);
-  chrome::commandButton(s, kCancel, "Cancel", false);
 }
 
 void App::drawSetDate(Surface& s) const {
@@ -5216,7 +5257,7 @@ Refresh App::editorRefresh(const EditorView& before) {
   for (int r = 0; r < rows; ++r)
     if (r != after.cursorRow) oneRow = oneRow && after.rows[r] == before.rows[r];
   char time[8];
-  formatShortTime(now(nowMs_), time, sizeof(time));
+  formatShortTime(now(nowMs_), timeFormat(), time, sizeof(time));
   oneRow = oneRow && std::strcmp(time, drawnTime_) == 0;
   if (oneRow && (changedRow_ == -2 || changedRow_ == after.cursorRow)) {
     changedRow_ = after.cursorRow;
@@ -5860,7 +5901,7 @@ void App::drawSleep(Surface& s) const {
     const int weekday = static_cast<int>((daysFromCivil(t.year, t.month, t.day) % 7 + 13) % 7);  // 2000-01-01 was a Saturday
     char day[64], time[16];
     std::snprintf(day, sizeof(day), "%s %d %s %d", kWeekdays[weekday], t.day, kMonths[t.month - 1], t.year);
-    formatTime(t, time, sizeof(time));
+    formatTime(t, timeFormat(), time, sizeof(time));
     lines.push_back({&date, day, 0});
     lines.push_back({&text, std::string("Asleep since ") + time, infoGap});
   } else {
@@ -5888,7 +5929,7 @@ void App::drawSleep(Surface& s) const {
     // waiting for its OK.
     if (timer_.state() == TimerState::Running || timer_.state() == TimerState::Done) {
       char at[16], line[48];
-      formatTime(fromSeconds(timer_.endMs() / 1000), at, sizeof(at));
+      formatTime(fromSeconds(timer_.endMs() / 1000), timeFormat(), at, sizeof(at));
       std::snprintf(line, sizeof(line),
                     timer_.state() == TimerState::Running ? "Timer ends at %s" : "Timer went off at %s", at);
       lines.push_back({&text, line, above});

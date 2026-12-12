@@ -13,7 +13,8 @@ namespace ui {
 namespace {
 
 // The face: the time in Set Time's digits (Digits Large) with am or pm on
-// its baseline, and the date 152 px below the time's top.
+// its baseline (none on the 24-hour clock), and the date 152 px below the
+// time's top.
 constexpr int kDateBelow = 152;
 constexpr int kHalfGap = 12;  // between the time and am or pm
 
@@ -38,14 +39,15 @@ void App::drawClock(Surface& s, const DateTime& now) const {
   }
   clockFaceMinute_ = minuteOf(now);
   char time[8];
-  formatShortTime(now, time, sizeof(time));
-  const char* ampm = now.hour < 12 ? "am" : "pm";
+  formatShortTime(now, timeFormat(), time, sizeof(time));
+  // am or pm on the 12-hour clock; the 24-hour one's time stands alone.
+  const char* ampm = timeFormat() == TimeFormat::TwelveHour ? amPm(now.hour) : "";
   const int tw = Surface::textWidth(digits, time);
-  const int w = tw + kHalfGap + Surface::textWidth(half, ampm);
+  const int w = tw + (*ampm ? kHalfGap + Surface::textWidth(half, ampm) : 0);
   const int x = (a.w - w) / 2;
   const int baseline = top + digits.ascent;
   s.text(digits, x, top, time, kBlack);
-  s.text(half, x + tw + kHalfGap, baseline - half.ascent, ampm, kBlack);
+  if (*ampm) s.text(half, x + tw + kHalfGap, baseline - half.ascent, ampm, kBlack);
   char line[48];
   formatLongDate(now, line, sizeof(line));
   s.textCentered(date, 0, a.w, top + kDateBelow, line, kBlack);
@@ -64,7 +66,7 @@ Refresh App::tick(uint32_t nowMs) {
       clockFaceMinute_ = minute;
       const Refresh r = t.minute == 0 ? fullRefresh() : Refresh::Fast;
       char time[8];
-      formatShortTime(t, time, sizeof(time));
+      formatShortTime(t, TimeFormat::TwelveHour, time, sizeof(time));  // the log's form, whatever the face shows
       log("ui: clock minute %s refresh=%s", time, refreshName(r));
       return noteRefresh(r);
     }

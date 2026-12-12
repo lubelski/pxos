@@ -194,13 +194,13 @@ std::string fileSizeText(uint32_t bytes) {
   return out;
 }
 
-std::string fileDateText(uint16_t date, uint16_t time) {
+std::string fileDateText(uint16_t date, uint16_t time, TimeFormat f) {
   // FAT's years are from 1980, and its first day is what something with no
   // clock writes.
   const DateTime t = {1980 + (date >> 9), date >> 5 & 15, date & 31, time >> 11, time >> 5 & 63, 0};
   if (date <= 0x21 || t.month < 1 || t.month > 12 || t.day < 1 || t.hour > 23 || t.minute > 59) return "";
   char clock[16], out[40];
-  formatTime(t, clock, sizeof(clock));
+  formatTime(t, f, clock, sizeof(clock));
   std::snprintf(out, sizeof(out), "%d %s %d, %s", t.day, monthAbbrev(t.month), t.year, clock);
   return out;
 }

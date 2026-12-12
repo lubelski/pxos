@@ -134,6 +134,22 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   scenario makes the simulator's flash full.
 - A change to the settings record's size shows in the scenarios'
   `ui: settings saved bytes=N` lines and in `test_settings_format`.
+  A byte added at the record's end moves every `kSettingsBytes - N`
+  offset there and in `test_ui_navigator.h` by one (all but the CRC's
+  `- 4`), and `fb[4]`'s format number.
+- A time of day on screen goes through `clock.h`'s `formatTime()`,
+  `formatShortTime()` or `formatHour()` with `App::timeFormat()`
+  (Preferences > General's 12-hr or 24-hr, [docs/clock.md](docs/clock.md#12-or-24-hours));
+  a log line passes its own form (`TimeFormat::TwelveHour`, or Datebook's
+  `TwentyFourHour`) so the logs and the scenarios that wait on them do not
+  follow the setting. Datebook's are `clockText()` and `clockSpanText()`
+  in `app_datebook.cpp`. `test_ui_clock_format.h` tests both clocks and
+  writes the `-24-hour` renders; the others are 12-hour, the default.
+- A `Rig` made in a test points `gApp` at itself, and helpers such as
+  `prefsCtl()`, `tapRow()` and `kPopupItem()` read `gApp`: after a Rig
+  made in an inner block is gone, set `gApp = &r.app` again before using
+  them on the outer one (AddressSanitizer reports a stack-use-after-scope
+  otherwise).
 - Fonts are grids in `fonts/<set>/`; after editing one, run
   `./scripts/generate_fonts.sh` and commit the generated
   `src/ui/font_data*`. `python3 tools/fonts/draw_glyphs.py --set thin

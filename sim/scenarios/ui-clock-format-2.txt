@@ -1,0 +1,15 @@
+# The clock, part 2 of 2: the boot after part 1 keeps the 24-hour clock,
+# so 12-hr is a change back. Run by x4sim with part 1's --flash-dir and
+# --keep-nvs.
+0:WAIT:^ui: shown screen=launcher .*n=1 
+200:TAP:399,247
+0:WAIT:^ui: shown screen=prefs:index .*n=3 
+200:TAP:300,111
+0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none .*n=4 
+# 24-hr again: already chosen, nothing changes. Then 12-hr.
+200:TAP:400,137
+200:TAP:260,137
+0:WAIT:^ui: toggle name=clock on=0$
+0:WAIT:^ui: time_format 12-hour why=preferences$
+0:WAIT:^ui: settings saved bytes=51 ok=1$
+0:QUIT

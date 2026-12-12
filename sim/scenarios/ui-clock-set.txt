@@ -10,7 +10,7 @@
 200:TAP:300,111
 0:WAIT:^ui: prefs panel=general from=index
 0:WAIT:^ui: shown screen=prefs:general .*n=4 
-200:TAP:330,112
+200:TAP:80,112
 0:WAIT:^ui: dialog open name=set_time$
 0:WAIT:^ui: shown .*overlay=set_time 
 200:TAP:90,450

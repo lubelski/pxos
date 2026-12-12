@@ -16,7 +16,7 @@
 200:TAP:224,146
 0:WAIT:^ui: bar slots=6
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=5 
-0:WAIT:^ui: settings saved bytes=50 ok=1
+0:WAIT:^ui: settings saved bytes=51 ok=1
 # Slot 6's tile, the Bar group's last: Nothing chosen, in the second
 # column of two. Scroll, the eighth action, is below it.
 200:TAP:430,261
@@ -24,7 +24,7 @@
 700:TAP:357,321
 0:WAIT:^ui: popup choose="Scroll"
 0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=7 
-0:WAIT:^ui: settings saved bytes=50 ok=1
+0:WAIT:^ui: settings saved bytes=51 ok=1
 0:SHOT:bar-6-slots-scroll.png
 # The long memo, three pages.
 700:HOME
@@ -65,6 +65,6 @@
 200:TAP:136,146
 0:WAIT:^ui: bar slots=4
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none 
-0:WAIT:^ui: settings saved bytes=50 ok=1
+0:WAIT:^ui: settings saved bytes=51 ok=1
 0:SHOT:bar-4-slots.png
 0:QUIT

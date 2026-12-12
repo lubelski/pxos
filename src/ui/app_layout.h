@@ -62,14 +62,18 @@ inline constexpr Rect kEventTimeDate[3] = {{24, 360, 96, 104}, {128, 360, 104, 1
 inline constexpr Rect kEventTimeUp = {384, 342, 72, 66};
 inline constexpr Rect kEventTimeDown = {384, 416, 72, 66};
 inline constexpr Rect kEventTimeAllDay = {24, 498, 220, 56};  // the box and its label
+// On the 12-hour clock, am and pm beside All day, as Set Time's are under
+// its digits, their right edge the spinners'.
+inline constexpr Rect kEventTimeAm = {256, 500, 100, 54};
+inline constexpr Rect kEventTimePm = {356, 500, 100, 54};
 inline constexpr Rect kEventTimeOk = {40, 632, 140, 56};
 inline constexpr Rect kEventTimeCancel = {196, 632, 160, 56};
 // Its tapped parts, for the tests: Start, End, the hour (or day), the
-// minutes (or month), the year, Up, Down, All day.
-inline constexpr int kEventTimeRows = 8;
+// minutes (or month), the year, Up, Down, All day, am, pm.
+inline constexpr int kEventTimeRows = 10;
 inline constexpr Rect kEventTimeRowRects[kEventTimeRows] = {
     kEventTimeField[0], kEventTimeField[1], kEventTimeHour, kEventTimeMinute, kEventTimeDate[2],
-    kEventTimeUp,       kEventTimeDown,     kEventTimeAllDay};
+    kEventTimeUp,       kEventTimeDown,     kEventTimeAllDay, kEventTimeAm,   kEventTimePm};
 
 }  // namespace ui
 

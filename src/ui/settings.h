@@ -209,6 +209,9 @@ struct Settings {
   bool developerMode;
   // Preferences > Buttons > Bar: Slots ("Button Bar" on screen) by default.
   BarLayout barLayout;
+  // Preferences > General > Set Time's 12-hour or 24-hour clock (clock.h):
+  // how every time of day on screen is shown. 12-hour by default.
+  TimeFormat timeFormat;
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
@@ -271,6 +274,8 @@ bool hasHome(const ButtonAction buttons[kAllControlCount], int barSlots, BarLayo
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 13 adds one byte at the end: the clock, 12-hour (0) or 24-hour
+// (1). Older records load with the 12-hour clock.
 // Version 12 adds five bytes at the end: the bar layout (0 Slots, 1
 // Navigator) and the Navigator's four slots' actions, and allows Esc.
 // Older records load with Slots and the Navigator's default slots.
@@ -325,7 +330,8 @@ constexpr size_t kSettingsBytesV8 = kSettingsBytesV7 + 1;
 constexpr size_t kSettingsBytesV9 = kSettingsBytesV8 + 1;
 constexpr size_t kSettingsBytesV10 = kSettingsBytesV8 + kEdgeCount;
 constexpr size_t kSettingsBytesV11 = kSettingsBytesV10 + 1;
-constexpr size_t kSettingsBytes = kSettingsBytesV11 + 1 + kNavSlots;
+constexpr size_t kSettingsBytesV12 = kSettingsBytesV11 + 1 + kNavSlots;
+constexpr size_t kSettingsBytes = kSettingsBytesV12 + 1;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
@@ -352,6 +358,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //   black-border-top: Off  (then -bottom, -left, -right: Off, 4 px, 8 px,
 //                           12 px; a "black-border: On" from before them
 //                           reads as 8 px on every edge, Off as off)
+//   time-format: 12-hour   (or 24-hour; a snapshot from before it has none,
+//                           and leaves the clock as it was)
 // The clock is left out: a restore does not set it back.
 // Each app's own preferences follow, one "<app>-<key>: <choice>" line each
 // (app_prefs.h, appPrefsText).

@@ -13,7 +13,7 @@
 200:TAP:368,94
 0:WAIT:^ui: bar layout=Navigator
 0:WAIT:^ui: shown screen=prefs:buttons .*refresh=full n=5 
-0:WAIT:^ui: settings saved bytes=50 ok=1
+0:WAIT:^ui: settings saved bytes=51 ok=1
 0:SHOT:prefs-buttons-navigator.png
 # Home, the bottom button: the launcher, with the 96 px bar.
 700:HOME

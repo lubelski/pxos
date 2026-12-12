@@ -29,7 +29,7 @@
 0:WAIT:^ui: shown .*overlay=popup 
 700:TAP:101,431
 0:WAIT:^ui: shown screen=prefs:light .*overlay=none 
-0:WAIT:^ui: settings saved bytes=50 ok=1
+0:WAIT:^ui: settings saved bytes=51 ok=1
 0:WAIT:^ui: light on=1 brightness=5 warmth=5 cool_duty=0 warm_duty=1023 full=1023 permille=1000 ok=1 why=change$
 0:SHOT:prefs-light-on.png
 0:QUIT

@@ -467,9 +467,9 @@ constexpr int kTogglePad = 16;                  // Classic's, each side of the w
 
 }  // namespace
 
-Size toggleSize(const LineLayout& type) {
+Size toggleSize(const LineLayout& type, const char* const* words) {
   int w = 0;
-  for (const char* word : kToggleWords) w = std::max(w, Surface::textWidth(fonts::kStandard, word));
+  for (int i = 0; i < 2; ++i) w = std::max(w, Surface::textWidth(fonts::kStandard, words[i]));
   const int edge = kButtonBorder + kToggleRing;
   return {2 * (edge + w + 2 * type.px(kTogglePad)), std::max(type.px(kToggleH), kToggleMinH)};
 }
@@ -479,7 +479,7 @@ Rect toggleBlock(const Rect& frame, int word) {
   return {frame.x + edge + word * w, frame.y + edge, w, frame.h - 2 * edge};
 }
 
-void toggle(Surface& s, const Rect& frame, int selected) {
+void toggle(Surface& s, const Rect& frame, int selected, const char* const* words) {
   fillChamfered(s, frame, kWhite);
   buttonBorder(s, frame);
   fillChamfered(s, toggleBlock(frame, selected), kBlack, kToggleChamfer);
@@ -489,7 +489,7 @@ void toggle(Surface& s, const Rect& frame, int selected) {
   const int top = cap ? frame.y + (frame.h - cap->h) / 2 - f.ascent - cap->top : frame.y + (frame.h - f.lineHeight) / 2;
   for (int i = 0; i < 2; ++i) {
     const Rect half = toggleBlock(frame, i);
-    s.textCentered(f, half.x, half.w, top, kToggleWords[i], i == selected ? kWhite : kBlack);
+    s.textCentered(f, half.x, half.w, top, words[i], i == selected ? kWhite : kBlack);
   }
 }
 

@@ -16,6 +16,7 @@
 #include "../storage/card_folders.h"
 #include "../store/memory.h"
 #include "card_apps.h"
+#include "clock.h"
 #include "font.h"
 #include "fonts.h"
 #include "line_layout.h"
@@ -111,8 +112,9 @@ std::string fitFileName(const Font& f, const std::string& name, int width);
 std::string fitFolderPath(const Font& f, const std::string& path, int width);
 // "96 KB", "1.1 MB", "312 bytes".
 std::string fileSizeText(uint32_t bytes);
-// "4 Dec 2026, 9:12 am"; "" for a file that has no date.
-std::string fileDateText(uint16_t date, uint16_t time);
+// "4 Dec 2026, 9:12 am" ("4 Dec 2026, 9:12" on the 24-hour clock); "" for
+// a file that has no date.
+std::string fileDateText(uint16_t date, uint16_t time, TimeFormat f);
 // The name's ending says it is something to read.
 bool fileIsText(const std::string& name);
 

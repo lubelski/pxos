@@ -50,7 +50,7 @@ Refresh App::scriptFailed() { return cardAppFailed(card_->vm.errorWhere(), card_
 
 bool App::updateScript() {
   CardAppOpen& c = *card_;
-  c.vm.setClock(clockKnown_, now(nowMs_));
+  c.vm.setClock(clockKnown_, now(nowMs_), timeFormat());
   c.minute = minuteOf(now(nowMs_));
   c.fresh = true;
   ScriptView v;
@@ -115,7 +115,7 @@ bool App::isScriptItem(int menu, int item) const {
 }
 
 Refresh App::scriptItem(int menu, int item) {
-  card_->vm.setClock(clockKnown_, now(nowMs_));
+  card_->vm.setClock(clockKnown_, now(nowMs_), timeFormat());
   const Refresh r = afterScript(card_->vm.menuItem(menu, item));
   // The menu closed, whatever else.
   return screen_ == Screen::Script ? moreRefresh(r, closeRefresh()) : r;
@@ -147,7 +147,7 @@ Refresh App::tapScript(int x, int y) {
   for (int i = 0; i < static_cast<int>(card_->view.buttons.size()); ++i)
     if (scriptButton(i).contains(x, y)) {
       log("ui: card button=%d", i + 1);
-      card_->vm.setClock(clockKnown_, now(nowMs_));
+      card_->vm.setClock(clockKnown_, now(nowMs_), timeFormat());
       return afterScript(card_->vm.button(i));
     }
   return Refresh::None;
