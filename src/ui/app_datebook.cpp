@@ -548,10 +548,8 @@ void App::weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<i
     const int32_t day = first + i;
     const Rect c = g.column(i);
     std::vector<int> allDay;
-    struct Span {
-      int event, from, to, lane;
-    };
-    std::vector<Span> spans;
+    std::vector<int> spanEvents;
+    std::vector<LaneSpan> spans;
     for (const EventOnDay& h : hits) {
       if (h.day != day) continue;
       const Event& e = all[static_cast<size_t>(h.event)];
@@ -559,7 +557,8 @@ void App::weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<i
       if (e.allDay()) {
         allDay.push_back(h.event);
       } else if (eventSpanOn(e, day, from, to)) {
-        spans.push_back({h.event, from, std::max(to, from + 1), 0});
+        spanEvents.push_back(h.event);
+        spans.push_back({from, std::max(to, from + 1)});
       }
     }
     // All day: a mark a row, two rows; with more, the first and "+N".
@@ -578,21 +577,16 @@ void App::weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<i
       out.push_back(m);
     }
     more[static_cast<size_t>(i)] = static_cast<int>(allDay.size()) - rows;
-    // Timed: a bar from start to end, side by side where events overlap.
-    std::vector<int> laneEnds;
-    for (Span& sp : spans) {
-      size_t lane = 0;
-      while (lane < laneEnds.size() && laneEnds[lane] > sp.from) ++lane;
-      if (lane == laneEnds.size()) laneEnds.push_back(0);
-      laneEnds[lane] = sp.to;
-      sp.lane = static_cast<int>(lane);
-    }
-    const int lanes = std::max<int>(1, static_cast<int>(laneEnds.size()));
-    const int inner = c.w - 12, w = std::max(3, (inner - (lanes - 1) * 2) / lanes);
-    for (const Span& sp : spans) {
+    // Timed: a bar from start to end, side by side where events overlap;
+    // only the events that overlap share the column's width.
+    assignLanes(spans);
+    const int inner = c.w - 12;
+    for (size_t k = 0; k < spans.size(); ++k) {
+      const LaneSpan& sp = spans[k];
+      const int w = std::max(3, (inner - (sp.lanes - 1) * 2) / sp.lanes);
       WeekMark m;
       m.day = i;
-      m.event = sp.event;
+      m.event = spanEvents[k];
       const int y0 = g.yOf(std::max(sp.from, g.firstHour * 60)) + 1;
       const int y1 = g.yOf(std::min(sp.to, g.lastHour * 60)) - 1;
       m.r = {c.x + 6 + sp.lane * (w + 2), y0, w, std::max(4, y1 - y0)};
@@ -792,6 +786,30 @@ void App::drawDayView(Surface& s) const {
   }
 }
 
+namespace {
+
+// A week bar's title (docs/datebook.md): in Glance, by words, as many lines
+// as the bar holds, 2 px in from its edges, the lines a descender's foot
+// and a row of paper apart. A bar shorter than one line with its padding
+// (16 px) shows none.
+constexpr int kBarTitlePad = 2;
+
+void barTitle(Surface& s, const Rect& r, const std::string& title, uint8_t tone) {
+  const Font& f = fonts::kGlance;
+  const int drop = f.caps + f.descent, pitch = drop + 1;
+  const int room = r.h - 2 * kBarTitlePad + 1;  // the last line's foot may touch the bottom pad's inner row
+  const int maxLines = room >= drop ? 1 + (room - drop) / pitch : 0;
+  // The paper after each glyph may fall in the right-hand pad.
+  const int width = r.w - 2 * kBarTitlePad + 1;
+  if (maxLines <= 0 || width < Surface::textWidth(f, "n")) return;
+  const std::vector<std::string> lines = wrapWordsUnmarked(f, title, width, maxLines);
+  const int top = r.y + kBarTitlePad - (f.ascent - f.caps);
+  for (size_t k = 0; k < lines.size(); ++k)
+    s.text(f, r.x + kBarTitlePad, top + static_cast<int>(k) * pitch, lines[k].c_str(), tone);
+}
+
+}  // namespace
+
 void App::drawWeekView(Surface& s) const {
   const LineLayout l = layout();
   const fonts::Family& fam = fonts::family(datebookFont());
@@ -852,6 +870,9 @@ void App::drawWeekView(Surface& s) const {
     } else {
       s.fill(m.r, kBlack);
     }
+    // A timed bar's title in Glance: white on Datebook's own, black inside
+    // the Mac's outline.
+    if (!m.allDay) barTitle(s, m.r, all[static_cast<size_t>(m.event)].title, theirs ? kBlack : kWhite);
     // The bar shown over the headings, outlined.
     if (weekShown_ && all[static_cast<size_t>(m.event)].id == weekShown_ && m.day + first == weekShownDay_)
       s.strokeRoundRect(m.r.x - 4, m.r.y - 4, m.r.w + 8, m.r.h + 8, Corners::all(2), 2, kBlack);

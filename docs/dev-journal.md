@@ -5186,3 +5186,52 @@ border. In the Day view, at the owner's "let's thin them a bit and make
 them solid dark", the bar is solid black, 3 px to Datebook's own 5, in the
 middle of the same place. The Month view's marks keep the checkerboard
 (`App::outsideFill`, now theirs alone).
+
+## 2026-12-12: Glance, and titles in the week's bars (branch `opus/datebook-week-titles`)
+
+The owner, after first using Datebook, asked for a font "even smaller than
+compact" for "loading text into a bar on the week view", text "not supposed
+to be read outright, but is supposed to invite you to tap, or to remind you
+what you already read". A probe drew it in two weights at Palm x 1.5 and set
+it in the week's bars, through four rounds of the owner's comments in Figma.
+
+**Decision: Glance is a font beside the collection, not of it.** One style,
+a limited set (a-z, A-Z, 0-9, space and . , : ' - / & ( )), its grid in
+`fonts/glance/`, compiled into `fonts::kGlance`. Never the System font,
+never an app's Font: it is for glanceable text only, and a choice in
+Preferences would offer it for reading.
+
+**Decision: the 1 px weight only.** The owner chose it over a 2 px weight;
+the 2 px weight and the probe's drawing tool stay on the probe branch, not
+in the tree, since the grid is now edited by hand like the others.
+
+**Decision: `Font` carries `caps` and `descent`.** The bars place their
+titles by the capitals' top (2 px under the bar's top) and stack lines by
+capitals and descender, which the compiled font did not say. Both bytes
+fill padding, so no `Font` is larger.
+
+**Decision: lanes per group of overlapping events.** Bars side by side
+were as many a day as the day's most at once, so one overlap narrowed every
+bar of the day ("Gym" showed "Gy" when titles came). Now only events that
+overlap, directly or through others, share the width (`assignLanes`). The
+Day view's bars are a fixed 5 px at a lane's offset (`daySlots`' own lanes),
+so they had nothing to narrow and are unchanged.
+
+**Decision: titles by words, cut with no mark.** The rules on the owner's
+board: lines that do not fit are dropped, a word wider than the bar shows
+the letters that fit, a bar under 16 px shows none, white on Datebook's
+bars and black inside the Mac's outlined ones. A tap shows the title whole,
+so an ellipsis would only take room. A line cut short drops a last "&",
+"/" or "-" ("Book club &" reads as a fragment).
+
+**Left as it is: the bars' 6 px inset.** Each side of a bar keeps 6 px from
+its column's lines. A 2 px inset would give a bar 8 px more, about 1.3 of
+Glance's characters; on 26 invented titles it shows a whole further word on
+one line for 4 ("Call mom" over "Call", "Write the" over "Write").
+
+**Flash.** The app grew 2,816 bytes, from 2,030,992 to 2,033,808 of app0's
+3,145,728 (`build.sh`, 2026-12-12); static RAM is unchanged at 79,228.
+Glance's data is 1,646 of them (450 of bitmaps, 1,168 of glyph table, 28
+the font). `assignLanes` first sorted with `std::stable_sort`, whose
+templates cost 1.6 KB more; an insertion sort, a day holding a few events,
+took that back. The Drive image does not draw Glance and is unchanged.

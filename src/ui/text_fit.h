@@ -70,4 +70,52 @@ inline void wrapTwo(const Font& f, const std::string& text, int width, std::stri
   b = l.size() > 1 ? l[1] : "";
 }
 
+// `text` in at most `maxLines` lines of `width`, by words, with nothing to
+// mark a cut: text to glance at, whole a tap away (Datebook's week bars).
+// A word wider than a line shows the characters that fit, at least one,
+// and the rest of it is not shown. Lines past `maxLines` are not shown;
+// a line cut short does not end on a joining mark ("Book club &").
+inline std::vector<std::string> wrapWordsUnmarked(const Font& f, const std::string& text, int width, int maxLines) {
+  std::vector<std::string> words;
+  size_t i = 0;
+  while (i < text.size()) {
+    while (i < text.size() && text[i] == ' ') ++i;
+    size_t j = i;
+    while (j < text.size() && text[j] != ' ') ++j;
+    if (j > i) words.push_back(text.substr(i, j - i));
+    i = j;
+  }
+  auto fits = [&](const std::string& t) { return Surface::textWidth(f, t.c_str()) <= width; };
+  std::vector<std::string> lines;
+  size_t k = 0;
+  while (k < words.size() && static_cast<int>(lines.size()) < maxLines) {
+    std::string line;
+    while (k < words.size()) {
+      const std::string next = line.empty() ? words[k] : line + " " + words[k];
+      if (!fits(next)) break;
+      line = next;
+      ++k;
+    }
+    if (line.empty()) {
+      line = words[k++];
+      while (!fits(line)) {
+        std::string shorter = line;
+        dropLastCharacter(shorter);
+        if (shorter.empty()) break;
+        line = shorter;
+      }
+    }
+    lines.push_back(line);
+  }
+  if (k < words.size() && !lines.empty()) {
+    std::string& last = lines.back();
+    for (;;) {
+      const size_t sp = last.rfind(' ');
+      if (sp == std::string::npos || last.find_first_not_of("&/-", sp + 1) != std::string::npos) break;
+      last.erase(sp);
+    }
+  }
+  return lines;
+}
+
 }  // namespace ui

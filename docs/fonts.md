@@ -813,6 +813,10 @@ and with their glyph tables and font records it takes 22,035 bytes; the
 app was then 1,741,994 bytes, with the Block draft's grid gone from the
 drafts, on 2026-12-03. Dropping Large and Large Bold (the same day) took the app to 1,671,766 bytes, 70,228 fewer, and its static RAM to 71,684, 56 bytes less.
 
+Glance takes 1,646 bytes: 450 of bitmaps, 1,168 of its glyph table and 28
+the font, on 2026-12-12; with the week bars' titles the app grew 2,816
+bytes, to 2,033,808.
+
 The drafts and the test card's glyphs are 19,827 bytes of it (their
 symbols in `ui::fonts::drafts`), Nouveau's 128 pairs 768 of those. The
 rest is the Fonts app's new views and the kerning code. The 80 bytes of
