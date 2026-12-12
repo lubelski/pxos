@@ -5,7 +5,8 @@ panel: **Classic** (at three times Palm's density, the first), **Thin**
 (Classic's metrics with lighter strokes), **Compact** (smaller, at
 twice Palm's density) and **Block** (one 3 px pen, wide and square,
 after what the HandEra 330's bold captured), and two sizes of display digits for the big
-numbers, the same for every font. They are 1 bit a pixel: no gray, no
+numbers, the same for every font. Beside them is **Glance**, smaller
+still, for text meant to be glanced at, not read ([Glance](#glance)). They are 1 bit a pixel: no gray, no
 anti-aliasing, every stem a whole number of pixels. There are no point
 sizes: size is a choice of font, and Compact is the small one.
 
@@ -538,6 +539,52 @@ fonts' they replace, so those screens keep their layout. Two sizes cover
 every big number: the time's and the countdown's, and Calc's and the
 date's. "am" and "pm" beside the time are in Bold.
 
+## Glance
+
+Glance is for text meant to be glanced at, not read outright: a reminder
+of what was read, or an invitation to tap. The owner, 2026-12-11: "it's
+almost for text that you'd not suppose to read outright, but is supposed
+to invite you to tap, or to remind you what you already read." Its first
+use is the titles in Datebook's week bars ([datebook.md](datebook.md#the-week-and-month-views)).
+It is not a font of the collection: never the System font, never a choice
+in Preferences > Text or an app's Font, and not in the Fonts app.
+
+| Style | Line | Baseline from the line's top | Capitals | x-height | Descender | Stems (across x down) |
+|---|---|---|---|---|---|---|
+| Glance | 16 px | 13 | 10 | 7 | 3 | 1 x 1 |
+
+- **The metrics** are Palm's stdFont at 1.5 times (an 11 px line, capitals
+  7, x-height 5), rounded: half of Classic's Palm x 3, three quarters of
+  Compact's Palm x 2. Ascenders stand at the cap height, as Compact's do;
+  i's and j's dots rise 1 px over it, to keep 2 rows of dot over 2 of
+  paper. The line has 3 rows over the capitals.
+- **One style.** It was drawn in two weights to compare, 1 px stems and
+  2 px, in Figma rounds of 2026-12-11 and 12; the owner chose the 1 px.
+- **A limited set:** a to z, A to Z, 0 to 9, space and `. , : ' - / & ( )`,
+  73 glyphs with the box. Anything else, an accent too, draws as the box.
+- **The kit** (principle 8). A 1 px pen both ways and 1 px of paper after
+  every glyph. A round corner loses its one corner pixel, the inside left
+  square. Diagonals step 1 px every 2 rows in 1 px rows (V, W, M, N, X,
+  Y, v, x, /, 4, 7), or 1 px every row in 1 px rows where a letter needs
+  it (M, W, z, 2, &, Q's tail); K and k step as V does, so they are no
+  darker than the stems.
+  Dots are 2 x 2 standing alone and as wide as the stem over i and j.
+  Counters are 3 px across at least. Figures are one width (6 px). No
+  overshoot.
+- **Departures**, the owner's from the rounds: the colon's dots are
+  centred on the figures, as a clock's time has them; the parentheses
+  and the slash reach 1 px over the capitals and 1 px under the baseline;
+  l has a foot, its last row 1 px to the right, so it does not crowd
+  what follows; m's top has a 1 px notch over its middle stem; x and k
+  step 2, 1, 1, 1, 2 rows, the x-height being too short for even steps.
+
+Its grid is `fonts/glance/glance.txt`, the source, edited by hand; the
+compiler puts it in `ui::fonts::kGlance` and `src/ui/font_data_glance.cpp`.
+The drawing tool of the rounds, and the 2 px weight, stay on the probe
+branch they were drawn on and are not in the tree. The host tests check
+its metrics, its set and the rules every font keeps, and write its
+specimen (`ui-mono-font-specimen-glance.png`, and `-4x`).
+
 ## Where each is used
 
 | Text | Drawn in |
@@ -553,6 +600,7 @@ date's. "am" and "pm" beside the time are in Bold.
 | A memo's text, Memos' list, Tasks' list and a task's note | Memos' or Tasks' Font, Standard; its list numbers and priorities in that font's Bold |
 | The launcher's labels | The launcher's Font (Display Options, Compact at first), Standard |
 | Big numbers | Digits Large or Digits Medium (above) |
+| The titles in Datebook's week bars | Glance, whatever the default font or Datebook's Font is |
 
 ## Preferences > Text
 
@@ -569,7 +617,7 @@ Inter; stored settings that named them still load
 A folder a set: `fonts/classic/`, `fonts/thin/`, `fonts/compact/` and `fonts/block/` each hold a
 family's two styles, `standard.txt` and `bold.txt`,
 and `fonts/digits/` the display digits, `digits-medium.txt` and
-`digits-large.txt`. Each file is a font's glyph grids. A header gives the
+`digits-large.txt`, and `fonts/glance/` [Glance](#glance), `glance.txt`. Each file is a font's glyph grids. A header gives the
 metrics, then each glyph is a block:
 
 ```
@@ -629,8 +677,12 @@ as `scripts/host_test.sh` does for Thin.
 
 **The compiled form.** Each glyph is cropped to its ink and packed 1 bit a
 pixel, MSB first, its rows with no padding between them; its advance is its
-grid's width. `Surface::text` draws such a font as whole pixels of the ink
-tone, in Mono and in Gray4 alike.
+grid's width. A `Font` carries its line, its ascent, and since 2026-12-12
+its capitals' height and descender (`caps`, `descent`, from the grid's
+header), so text can be placed by its capitals (Datebook's week bars do);
+the two bytes sit in what was padding, so a `Font` is no larger.
+`Surface::text` draws such a font as whole pixels of the ink tone, in Mono
+and in Gray4 alike.
 
 **How the first draft was drawn.** `tools/fonts/draw_glyphs.py` drew every
 grid. Each glyph is a skeleton of stroke centre lines, set out against a
@@ -713,7 +765,8 @@ The host tests write the specimens: every glyph of each family's four
 styles at the panel's pixels (`ui-mono-font-specimen-classic.png`,
 `ui-mono-font-specimen-thin.png`, `ui-mono-font-specimen-compact.png`,
 `ui-mono-font-specimen-block.png`) and
-the digits' (`ui-mono-font-specimen-digits.png`), and each font at 4x
+the digits' (`ui-mono-font-specimen-digits.png`) and Glance's
+(`ui-mono-font-specimen-glance.png`), and each font at 4x
 (`ui-mono-font-specimen-<family>-<style>-4x.png`,
 `ui-mono-font-specimen-digits-large-4x.png`), with Gray4 versions. They
 also run every screen test again with Thin, with Compact and with Block

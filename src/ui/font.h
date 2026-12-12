@@ -29,6 +29,8 @@ struct Font {
   const uint8_t* bits;  // ink, 1 bit a pixel, MSB first, each glyph's rows packed with no padding
   uint8_t ascent;       // from a text box's top to the baseline
   uint8_t lineHeight;   // the font's line
+  uint8_t caps;         // the capitals' height, up from the baseline
+  uint8_t descent;      // below the baseline to the line's foot: lineHeight - ascent
   const Glyph* fallback;  // what a character the font lacks draws as: the empty box
   const KernPair* kerns;  // sorted by left, then right; nullptr when kernCount is 0
   uint16_t kernCount;

@@ -2420,6 +2420,7 @@ std::vector<NamedFont> allFonts() {
   for (int k = 0; k < kFontFamilyCount; ++k)
     for (const NamedFont& n : familyFonts(static_cast<FontFamily>(k))) out.push_back(n);
   for (const NamedFont& n : kDigitFonts) out.push_back(n);
+  out.push_back({&fonts::kGlance, "Glance", false});
   return out;
 }
 // The line each font lays out for (line_layout.h, docs/layout.md): its own
@@ -2488,6 +2489,27 @@ void test_text_and_fonts() {
   struct Metrics {
     int line, ascent, caps, xheight, descent;
   };
+  // Glance, for text to glance at (Datebook's week bars): Palm's stdFont at
+  // 1.5 times, a 16 px line, the baseline 13 px down, capitals 10 and a
+  // descender of 3. One style, a limited set: a-z, A-Z, 0-9, space and
+  // . , : ' - / & ( ), and the box; capitals and figures on the baseline at
+  // the cap height, figures one width.
+  {
+    const Font& g = fonts::kGlance;
+    CHECK(g.lineHeight == 16 && g.ascent == 13 && g.caps == 10 && g.descent == 3);
+    std::string set = " &'(),-./0123456789:";
+    for (char c = 'A'; c <= 'Z'; ++c) set += c;
+    for (char c = 'a'; c <= 'z'; ++c) set += c;
+    CHECK(g.count == static_cast<int>(set.size()) + 1);
+    for (char c : set) CHECK(findGlyph(g, static_cast<unsigned char>(c)) != nullptr);
+    CHECK(findGlyph(g, 0xE9) == nullptr);  // no accents: é draws as the box
+    for (const char* c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"; *c; ++c) {
+      const Ink ink = inkOf(g, static_cast<unsigned char>(*c));
+      CHECK(ink.top == -10 && ink.bottom == 0);
+    }
+    for (const char* c = "0123456789"; *c; ++c)
+      CHECK(findGlyph(g, static_cast<unsigned char>(*c))->advance == findGlyph(g, '0')->advance);
+  }
   const Metrics kText = {33, 27, 21, 15, 6};
   const Metrics kCompact = {22, 18, 14, 10, 4};
   const Metrics kBlock = {33, 27, 21, 16, 6};
@@ -2498,7 +2520,7 @@ void test_text_and_fonts() {
     const Metrics& m = family == FontFamily::Compact ? kCompact : family == FontFamily::Block ? kBlock : kText;
     for (int k = 0; k < 2; ++k) {
       const Font& f = *styles[static_cast<size_t>(k)].font;
-      CHECK(f.lineHeight == m.line && f.ascent == m.ascent);
+      CHECK(f.lineHeight == m.line && f.ascent == m.ascent && f.caps == m.caps && f.descent == m.descent);
       // Every family holds the same characters as Classic, and the same
       // fallback box.
       const Font& classic = *familyFonts(FontFamily::Classic)[static_cast<size_t>(k)].font;
@@ -2793,8 +2815,8 @@ void render_font_specimen() {
       std::string slug = n.name;
       for (char& c : slug) c = c == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
       if (slug.rfind(name + "-", 0) == 0) slug.erase(0, name.size() + 1);  // "digits-large", not "digits-digits-large"
-      for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4})
-        CHECK(zoom.writeTo("font-specimen-" + name + "-" + slug + "-4x", m));
+      const std::string file = slug == name ? name : name + "-" + slug;  // "glance", not "glance-glance"
+      for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) CHECK(zoom.writeTo("font-specimen-" + file + "-4x", m));
     }
     CHECK(y == total);
     for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) CHECK(sheet.writeTo("font-specimen-" + name, m));
@@ -2805,6 +2827,7 @@ void render_font_specimen() {
     sheetOf(familyFonts(static_cast<FontFamily>(k)), name);
   }
   sheetOf({kDigitFonts[0], kDigitFonts[1]}, "digits");
+  sheetOf({{&fonts::kGlance, "Glance", false}}, "glance");
   // The accents over i, narrowed to the letter: a line in each font's
   // Standard and Bold at the panel's pixels (ui-mono-accents-over-i.png),
   // and the same at 2x (ui-mono-accents-over-i-2x.png).

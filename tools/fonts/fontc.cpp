@@ -74,6 +74,10 @@ inline const std::vector<FontSet>& fontSets() {
       {"block", "block", "The Block family: one 3 px pen, wide and square.", kStyles},
       {"digits", "", "The display digits, the same in every family.",
        {{"digits-medium", "kDigitsMedium"}, {"digits-large", "kDigitsLarge"}}},
+      // Glance: small text to glance at (Datebook's week bars), Palm x 1.5;
+      // one style, a limited set, never the System font.
+      {"glance", "", "Glance, for text to glance at: a 16 px line (Palm x 1.5), a limited set.",
+       {{"glance", "kGlance"}}},
       // Drafts are shown only in the Fonts app, never the System font; each
       // is a family's Standard alone (docs/fonts-app.md).
       {"drafts", "drafts", "Round 2's draft families, Standard only, and the Fonts app's test card.",
@@ -406,8 +410,9 @@ inline std::string emitSource(const FontSet& set, const std::vector<ParsedFont>&
       s += "};\n\n";
       kerns = name + "Kerns, " + std::to_string(f.kerns.size());
     }
-    std::snprintf(buf, sizeof(buf), "const Font %s = {%sGlyphs, %zu, %sBits, %d, %d, &%sGlyphs[%zu], ", name.c_str(),
-                  name.c_str(), f.glyphs.size(), name.c_str(), f.ascent, f.line, name.c_str(), fallbackIndex);
+    std::snprintf(buf, sizeof(buf), "const Font %s = {%sGlyphs, %zu, %sBits, %d, %d, %d, %d, &%sGlyphs[%zu], ",
+                  name.c_str(), name.c_str(), f.glyphs.size(), name.c_str(), f.ascent, f.line, f.caps, f.descent,
+                  name.c_str(), fallbackIndex);
     fontsOut += buf + kerns + "};\n";
   }
   s += "}  // namespace\n\n" + fontsOut + "\n" + nsClose(set);

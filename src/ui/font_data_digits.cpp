@@ -799,7 +799,7 @@ const Glyph kDigitsLargeGlyphs[] = {
 
 }  // namespace
 
-const Font kDigitsMedium = {kDigitsMediumGlyphs, 100, kDigitsMediumBits, 47, 58, &kDigitsMediumGlyphs[99], nullptr, 0};
-const Font kDigitsLarge = {kDigitsLargeGlyphs, 16, kDigitsLargeBits, 116, 145, &kDigitsLargeGlyphs[15], nullptr, 0};
+const Font kDigitsMedium = {kDigitsMediumGlyphs, 100, kDigitsMediumBits, 47, 58, 36, 11, &kDigitsMediumGlyphs[99], nullptr, 0};
+const Font kDigitsLarge = {kDigitsLargeGlyphs, 16, kDigitsLargeBits, 116, 145, 87, 29, &kDigitsLargeGlyphs[15], nullptr, 0};
 
 }  // namespace ui::fonts

@@ -1034,7 +1034,7 @@ const Glyph kBoldGlyphs[] = {
 
 }  // namespace
 
-const Font kStandard = {kStandardGlyphs, 215, kStandardBits, 27, 33, &kStandardGlyphs[214], nullptr, 0};
-const Font kBold = {kBoldGlyphs, 215, kBoldBits, 27, 33, &kBoldGlyphs[214], nullptr, 0};
+const Font kStandard = {kStandardGlyphs, 215, kStandardBits, 27, 33, 21, 6, &kStandardGlyphs[214], nullptr, 0};
+const Font kBold = {kBoldGlyphs, 215, kBoldBits, 27, 33, 21, 6, &kBoldGlyphs[214], nullptr, 0};
 
 }  // namespace ui::fonts::classic

@@ -2,7 +2,8 @@
 
 What the second round of PxOS's pixel fonts aims for. There are five
 families: Classic, Thin, Compact, Block and Nouveau. The first part holds for
-all of them. The second gives each family its character.
+all of them, and for Glance, a small font beside them for text to glance
+at. The second gives each family, and Glance, its character.
 [fonts.md](fonts.md) describes the fonts as they are today.
 
 Round 2 goes in three steps:
@@ -98,6 +99,7 @@ stroke and colour.
 | Compact | 2, at 2/3 scale | Classic, smaller | 22, 14, 10 (Palm × 2) |
 | Block | 3 | What the HandEra 330's bold captured | 33, 21, 16 |
 | Nouveau | about 2.5 | No other font: this panel's own | 33, 21, 16 |
+| Glance | 1 | Compact, smaller still; not a family of the collection | 16, 10, 7 (Palm × 1.5) |
 
 ### Classic
 
@@ -166,6 +168,27 @@ a type designer on staff. The owner enjoys it, but finds it has "a kind of
 - It kerns: pairs like `To`, `AV` and `Ty` get their own spacing. This
   needs a change in how text is drawn, and it stays unless it costs speed.
   (Owner, 2026-12-01: "yes it should (unless we get perf problems".)
+
+### Glance
+
+Text that is "not supposed to be read outright, but is supposed to invite
+you to tap, or to remind you what you already read" (owner, 2026-12-11),
+first the titles in Datebook's week bars. "Let's try a limited char set
+in figma at 1.5x" (owner, 2026-12-11).
+
+- Palm's metrics at 1.5 times: a 16 px line, capitals 10, x-height 7, a
+  3 px descender. At this panel's density a Palm pixel is 1.5 of these,
+  so 1 px here is the finest stroke Palm's own screen could have hinted
+  at. (From the drafts.)
+- A 1 px pen. A 2 px weight was drawn beside it, and the owner chose the
+  1 px (2026-12-12). With a 1 px pen a round corner losing its pixel, and
+  a diagonal stepping in 1 px rows, touch only at a corner; that is the
+  pen, not a pinch, and principle 6's extra pixel on a 45° stroke made it
+  darker than the stems here, so Glance's diagonals stay 1 px. (Owner's
+  comments on the rounds: "de-thicken the angled line", "de-blob them a
+  little bit".)
+- A limited set, a to z, A to Z, figures and a little punctuation, sized
+  to what it shows. (Owner, 2026-12-11.)
 
 ## Still open
 

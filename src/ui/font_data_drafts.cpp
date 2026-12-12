@@ -303,7 +303,7 @@ const Glyph kTestCardGlyphs[] = {
 
 }  // namespace
 
-const Font kNouveau = {kNouveauGlyphs, 84, kNouveauBits, 27, 33, &kNouveauGlyphs[83], kNouveauKerns, 128};
-const Font kTestCard = {kTestCardGlyphs, 25, kTestCardBits, 27, 33, &kTestCardGlyphs[24], nullptr, 0};
+const Font kNouveau = {kNouveauGlyphs, 84, kNouveauBits, 27, 33, 21, 6, &kNouveauGlyphs[83], kNouveauKerns, 128};
+const Font kTestCard = {kTestCardGlyphs, 25, kTestCardBits, 27, 33, 21, 6, &kTestCardGlyphs[24], nullptr, 0};
 
 }  // namespace ui::fonts::drafts
