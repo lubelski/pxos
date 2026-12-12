@@ -1,5 +1,5 @@
 // What is over and beside a book's page (docs/reader.md): the side keys,
-// in its margins, which turn it, and the strip that shows with the bars,
+// its edges, which turn it, and the strip that shows with the bars,
 // with the book's line, dragged to move through the book.
 #include <cstdio>
 
@@ -10,11 +10,9 @@ namespace ui {
 
 namespace {
 
-// The side keys: one that goes back at the left, and one that goes on at
-// the right. Each is drawn in the room the bars leave it, this clear of
-// them, but is touched anywhere this far in from its edge of the screen.
-constexpr int kKeyW = 12, kKeyClear = 10, kKeyReach = 60;
-constexpr int kKeyRadius = 5;
+// The side keys: a touch this far in from the left edge of the page goes
+// back, and from its right edge on. Nothing is drawn for them.
+constexpr int kKeyReach = 60;
 
 // The strip, in pixels but for its buttons: its rule; the buttons' x, the
 // room above and below them and between them; the book's line's distance
@@ -43,45 +41,12 @@ Rect App::readerPageRect() const {
   return {0, top, area().w, contentBottom() - top};
 }
 
-Rect App::readerKeyRect(bool left) const {
-  const Rect p = readerPageRect();
-  // Between the bars, whether they show or not.
-  const int top = layout().titleH() + kKeyClear, bottom = readerStrip().all.y - kKeyClear;
-  return {left ? p.x : p.right() - kKeyW, top, kKeyW, bottom - top};
-}
-
 int App::readerKeyAt(int x, int y) const {
-  if (readerSideKeys() == SideKeys::Off) return 0;
+  if (!readerSideKeys()) return 0;
   // Not through the title row.
   if (!barsHidden() && y < layout().titleH()) return 0;
   const Rect p = readerPageRect();
   return x < p.x + kKeyReach ? -1 : x >= p.right() - kKeyReach ? +1 : 0;
-}
-
-void App::drawReaderKeys(Surface& s) const {
-  if (!readerKeysShown()) return;
-  const SideKeys look = readerSideKeys();
-  for (const bool left : {true, false}) {
-    const Rect k = readerKeyRect(left);
-    if (look == SideKeys::Outline) {
-      // Open at the page's edge, past which nothing is drawn.
-      s.strokeRoundRect(left ? k.x - kKeyW : k.x, k.y, 2 * kKeyW, k.h, Corners::all(kKeyRadius), 1, kBlack);
-    } else {
-      // Its inner side alone, every other pixel.
-      const Rect edge = {left ? k.right() - 1 : k.x, k.y + kKeyRadius, 1, k.h - 2 * kKeyRadius};
-      if (s.gray()) {
-        s.fill(edge, kLight);
-      } else {
-        s.checker(edge, kBlack, kWhite);
-      }
-    }
-    // A chevron in its middle.
-    const int cx = left ? k.x + kKeyW / 2 - 1 : k.right() - kKeyW / 2, cy = k.y + k.h / 2;
-    for (int d = -4; d <= 4; ++d) {
-      const int out = 4 - (d < 0 ? -d : d);
-      s.fill({left ? cx + 1 - out : cx - 2 + out, cy + d, 2, 1}, kBlack);
-    }
-  }
 }
 
 // --- The strip ---------------------------------------------------------------------

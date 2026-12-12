@@ -115,8 +115,7 @@ std::string openedLine(const ReaderCard& rc, const char* file) {
 constexpr Point kReaderIcon = {kAppX(AppId::Reader), kAppY(AppId::Reader)};
 
 // The Reader's preferences: Font (0), Full screen (1, Off 0, On 1), Line
-// spacing (2), Margins (3), Paragraphs (4), and Side keys (5, Edge 0,
-// Outline 1, Off 2).
+// spacing (2), Margins (3), Paragraphs (4), and Side keys (5, On 0, Off 1).
 void setReaderPref(Rig& r, int pref, uint32_t value) {
   AppPrefs p = r.app.appPrefs();
   p.set(p.find("reader"), pref, value);
@@ -133,7 +132,7 @@ Settings readersDesign() {
 // Without its side keys, whose tests are test_ui_reader_book.h's: a page
 // has the tap areas it had before them.
 void openReaderApp(Rig& r) {
-  setReaderPref(r, 5, 2);
+  setReaderPref(r, 5, 1);
   r.tap(kReaderIcon.x, kReaderIcon.y);
   r.after();
 }
@@ -389,7 +388,7 @@ void test_reader_font_turned_and_sleep() {
     t.after();
     CHECK(t.at("screen=reader:page page="));
     const int turnedPage = readerPageNo(t);
-    // Turned full screen a page is 432 x 448 against upright's 432 x 768,
+    // Turned full screen a page is 440 x 448 against upright's 440 x 768,
     // so upright's third page is a later one turned.
     CHECK(turnedPage >= 3 && turnedPage <= 6);
     renderBoth(t.app, t.t, "reader-turned");
@@ -643,7 +642,7 @@ void test_reader_black_border() {
   renderBoth(r.app, r.t, "reader-page-border");
   CHECK(borderBlack(r.app, r.t, false) && r.app.screenAreaRect().w == kScreenW);
   CHECK(toneAt(r.app, r.t, 0, 400) == kWhite && toneAt(r.app, r.t, kScreenW - 1, 400) == kWhite);
-  CHECK(logged("w=432"));  // 24 px margins from the screen's edges
+  CHECK(logged("w=440"));  // 20 px margins from the screen's edges
   CHECK(r.tap(400, 400) == Refresh::Fast);
   CHECK(r.at("screen=reader:page page=3/"));
   r.key(Key::BottomButton);  // the place kept
@@ -694,10 +693,10 @@ void test_reader_full_screen() {
   CHECK(r.where().find("bars=") == std::string::npos);  // the library keeps its chrome
   tapBook(r, 0);
   CHECK(r.at("screen=reader:page page=1/") && r.where().find(" bars=hidden") != std::string::npos);
-  // A page on: the right of the page. Laid out on the whole screen, 24 px
+  // A page on: the right of the page. Laid out on the whole screen, 20 px
   // in from its sides and 16 from its top and foot.
   CHECK(r.tap(400, 400) == Refresh::Fast);
-  CHECK(logged("ui: reader layout spine=1 pages=") && logged(" w=432 h=768 line=33"));
+  CHECK(logged("ui: reader layout spine=1 pages=") && logged(" w=440 h=768 line=33"));
   CHECK(logged("ui: reader page to=2/") && logged("from=tap"));
   CHECK(r.at("screen=reader:page page=2/"));
   renderBoth(r.app, r.t, "reader-full-screen");
@@ -817,7 +816,7 @@ void test_reader_full_screen() {
   CHECK(r.where().find("bars=") == std::string::npos);
   CHECK(r.app.settingsFileText().find("\nreader-full-screen: Off\n") != std::string::npos);
   r.key(Key::RightButton);
-  CHECK(logged(" w=432 h="));
+  CHECK(logged(" w=440 h="));
   renderBoth(r.app, r.t, "reader-page-off");
   CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);  // the bar's Down, as before
   setReaderPref(r, 1, 1);
@@ -834,7 +833,7 @@ void test_reader_full_screen() {
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=reader:page") && t.where().find(" bars=hidden") != std::string::npos);
-    CHECK(logged(" w=432 h=448 line=33"));  // the upright page's line, centered
+    CHECK(logged(" w=440 h=448 line=33"));  // the upright page's line, centered
     const int page = readerPageNo(t);
     renderBoth(t.app, t.t, "reader-full-screen-turned");
     // The bar's place, in the middle: the page's right, on.
@@ -873,7 +872,7 @@ void test_reader_full_screen() {
     b.app.setAppPrefs(r.app.appPrefs());
     openReaderApp(b);
     CHECK(b.at("screen=reader:page") && b.where().find(" bars=hidden") != std::string::npos);
-    CHECK(logged(" w=432 h=752 line=33"));
+    CHECK(logged(" w=440 h=752 line=33"));
     CHECK(borderBlack(b.app, b.t, false));
     renderBoth(b.app, b.t, "reader-full-screen-border");
     CHECK(b.tap(240, 4) == Refresh::Fast);  // on the border, near the top

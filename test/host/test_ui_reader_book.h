@@ -79,6 +79,34 @@ void reader_old_preferences() {
   const std::string lines = whole.substr(0, whole.find('\n') + 1) + "reader-font: Classic\nreader-paragraphs: Indented\n";
   CHECK(applyAppPrefsText(lines.data(), lines.size(), text));
   CHECK(text.get(reader, 0) == 1 && text.get(reader, 2) == 0 && text.get(reader, 4) == 1);
+  // Version 1's Side keys, Edge, Outline or Off, and Show keys: On, On and
+  // Off, and Show keys in no dialog and no settings.txt.
+  std::vector<AppPref> v1(kReaderPrefs.prefs, kReaderPrefs.prefs + kReaderPrefs.count);
+  static const char* const kLooks[] = {"Edge", "Outline", "Off"};
+  v1[5].choices = kLooks;
+  v1[5].count = 3;
+  v1[6].retired = false;
+  AppPrefsSpec one = kReaderPrefs;
+  one.version = 1;
+  one.prefs = v1.data();
+  for (const uint32_t look : {0u, 1u, 2u}) {
+    const AppPrefsSpec* const ones[] = {&one};
+    AppPrefs before(ones, 1);
+    CHECK(before.set(0, 5, look) || look == 0);
+    before.set(0, 6, 1);
+    before.set(0, 3, 1);
+    before.encode(0, record);
+    AppPrefs after = organizerAppPrefs();
+    CHECK(after.decode(reader, record.data(), record.size()) == AppPrefsLoad::Loaded);
+    CHECK(after.get(reader, 5) == (look == 2 ? 1u : 0u) && after.get(reader, 3) == 1);
+    const std::string txt = after.spec(reader).count ? appPrefsText(after) : "";
+    CHECK(txt.find(look == 2 ? "reader-side-keys: Off\n" : "reader-side-keys: On\n") != std::string::npos);
+    CHECK(txt.find("show-keys") == std::string::npos);
+    // And the words an older snapshot has.
+    AppPrefs words = organizerAppPrefs();
+    const std::string line = whole.substr(0, whole.find('\n') + 1) + "reader-side-keys: " + kLooks[look] + "\n";
+    CHECK(applyAppPrefsText(line.data(), line.size(), words) && words.get(reader, 5) == (look == 2 ? 1u : 0u));
+  }
 }
 
 // Preferences… and Font…, across the foot of the area, held each way and in
@@ -162,17 +190,17 @@ void reader_page_preferences() {
     r.key(Key::LeftButton);
     CHECK(r.pixels() == as);
   }
-  // Wide margins are 40 px, at each side alone; turned, inside the upright
+  // Wide margins are 36 px, at each side alone; turned, inside the upright
   // page's width.
   logLines.clear();
   BookRig w(rc, testDefaults());
   setReaderPref(w, 3, 1);
   w.pixels();
-  CHECK(logged(" w=400 h=768 "));
+  CHECK(logged(" w=408 h=768 "));
   BookRig t(rc, heldAs(Orientation::RightEdgeUp));
   setReaderPref(t, 3, 1);
   t.pixels();
-  CHECK(logged(" w=400 h=448 "));
+  CHECK(logged(" w=408 h=448 "));
 }
 
 // The design's book: fourteen chapters of all lengths.
@@ -309,57 +337,26 @@ void reader_side_keys() {
     CHECK(bars(r) && readerPageNo(r) == 2);
     CHECK(tapSeen(r, beside, a.y + strip.y - 30) == Refresh::Fast && !bars(r) && readerPageNo(r) == (atRight ? 3 : 1));
     for (int i = 0; i < 2 && readerPageNo(r) < 3; ++i) r.key(onward);
-    // Drawn while the bars show, or always.
-    const std::vector<uint8_t> hidden = r.pixels();
+    // Never drawn, with the bars or without: the page is as with them Off.
+    for (const bool shown : {false, true}) {
+      if (bars(r) != shown) tapSeen(r, w / 2, h / 2);
+      const std::vector<uint8_t> on = r.pixels();
+      setReaderPref(r, 5, 1);
+      CHECK(bars(r) == shown && r.pixels() == on);
+      setReaderPref(r, 5, 0);
+    }
+    renderBoth(r.app, r.t, o == Orientation::Upright ? "reader-keys-bars" : o == Orientation::RightEdgeUp ? "reader-keys-bars-turned" : "reader-keys-bars-left");
     tapSeen(r, w / 2, h / 2);
-    const std::vector<uint8_t> shown = r.pixels();
-    const char* const kBars[3] = {"reader-keys-bars", "reader-keys-bars-turned", "reader-keys-bars-left"};
-    renderBoth(r.app, r.t, kBars[static_cast<int>(o)]);
-    setReaderPref(r, 5, 2);
-    CHECK(r.pixels() != shown);
-    setReaderPref(r, 5, 0);
-    CHECK(r.pixels() == shown);
-    setReaderPref(r, 6, 1);
-    CHECK(r.pixels() == shown);
-    tapSeen(r, w / 2, h / 2);
-    CHECK(!bars(r) && r.pixels() != hidden);
-    setReaderPref(r, 5, 2);
-    CHECK(r.pixels() == hidden);
-    // Off: the page as it was, and its left third and the rest turn it.
+    // Off: its left third and the rest turn it.
+    setReaderPref(r, 5, 1);
     CHECK(tapSeen(r, w / 2, h / 2) == Refresh::Fast && readerPageNo(r) == 4 && !bars(r));
     CHECK(tapSeen(r, 100, h / 2) == Refresh::Fast && readerPageNo(r) == 3 && !bars(r));
     CHECK(tapSeen(r, w / 2, h - 20) == Refresh::Fast && bars(r));
     tapSeen(r, w / 2, h / 2);
-    for (const int look : {0, 1}) {
-      setReaderPref(r, 5, static_cast<uint32_t>(look));
-      // The text is where it was: no more than the margins differ.
-      std::vector<uint8_t> with = r.pixels(), plain;
-      setReaderPref(r, 5, 2);
-      plain = r.pixels();
-      int outside = 0, inside = 0, first = h, last = -1;
-      for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x)
-          if (with[static_cast<size_t>(y * w + x)] != plain[static_cast<size_t>(y * w + x)]) {
-            ++(x < 12 || x >= w - 12 ? inside : outside);
-            first = std::min(first, y), last = y;
-          }
-      CHECK(outside == 0 && inside > 200);
-      // 10 px clear of where the title row and the strip show.
-      const int top = (turned(o) ? 4 : 8) + lay().titleH() + 10;
-      const int bottom = (turned(o) ? 476 : 704) - 22 - lay().buttonH() - 10;
-      const int round = look == 1 ? 0 : 6;  // Edge has no corners
-      CHECK(first >= top && first <= top + round && last < bottom && last >= bottom - 1 - round);
-      setReaderPref(r, 5, static_cast<uint32_t>(look));
-      const char* const kNames[3][2] = {{"reader-keys-edge", "reader-keys-outline"},
-                                        {"reader-keys-edge-turned", "reader-keys-outline-turned"},
-                                        {"reader-keys-edge-left", "reader-keys-outline-left"}};
-      renderBoth(r.app, r.t, kNames[static_cast<int>(o)][look]);
-    }
   }
-  // Full screen Off: where they are full screen.
+  // Full screen Off: as full screen.
   BookRig off(rc, readersSettings());
   setReaderPref(off, 1, 0);
-  renderBoth(off.app, off.t, "reader-keys-full-screen-off");
   logLines.clear();
   CHECK(tapSeen(off, 470, 500) == Refresh::Fast && logged("from=side_key"));
 }

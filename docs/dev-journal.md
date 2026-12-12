@@ -5127,3 +5127,14 @@ it lay out to the edges with nothing of their own.
 The owner, after using two: "due to the much smaller size vs the kindle 3, the
 sw buttons are kind of wrong. basically the whole right side can be next and
 the whole left side can be prev. the thumb can reach both".
+
+## 2026-12-12: The side keys are not drawn (branch `opus/reader-hidden-keys`)
+
+The edges of a book's page still turn it, and nothing marks them; the text
+is back at 20 px from the screen's sides ([reader.md](reader.md#the-side-keys)).
+
+**Decision: a new version of the Reader's preferences, not a new value.** Side
+keys was Edge, Outline or Off; it is On or Off now, in its place in the
+record. Version 2 loads a version 1 record through an upgrade, Edge and
+Outline as On, so no one's Off is lost. A build before this one reads a
+version 2 record as the defaults.
