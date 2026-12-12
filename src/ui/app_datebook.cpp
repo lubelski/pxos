@@ -792,6 +792,80 @@ void App::drawDayView(Surface& s) const {
   }
 }
 
+// Probe (the Glance draft, fonts/drafts/glance/): each timed bar's title
+// in white, in the draft's weight A (1) or B (2); 0 draws the bars bare,
+// as Datebook does. A design probe, not a preference: the host test sets it.
+int gWeekBarTitles = 0;
+
+namespace {
+
+// The Glance draft's capitals start 3 rows into its 16 px line; a line of
+// it is 13 rows from the capitals' top to the descenders' foot. In a bar
+// the lines stack 14 px apart (1 row of black between a descender and the
+// next capitals), 2 px of black above the first and 1 below the last at
+// least, 2 px either side.
+constexpr int kGlanceCapTop = 3, kGlanceDrop = 13, kGlancePitch = 14, kGlancePad = 2;
+
+// The title set in lines as wide as `width`, by words; a word too wide for
+// a line shows the letters that fit. Lines past what the bar holds are not
+// shown, and nothing marks the cut: the title is a reminder, a tap shows it
+// whole.
+std::vector<std::string> barLines(const Font& f, const std::string& title, int width, int maxLines) {
+  std::vector<std::string> words;
+  size_t i = 0;
+  while (i < title.size()) {
+    while (i < title.size() && title[i] == ' ') ++i;
+    size_t j = i;
+    while (j < title.size() && title[j] != ' ') ++j;
+    if (j > i) words.push_back(title.substr(i, j - i));
+    i = j;
+  }
+  auto fits = [&](const std::string& t) { return Surface::textWidth(f, t.c_str()) <= width; };
+  std::vector<std::string> lines;
+  size_t k = 0;
+  while (k < words.size() && static_cast<int>(lines.size()) < maxLines) {
+    std::string line;
+    while (k < words.size()) {
+      const std::string next = line.empty() ? words[k] : line + " " + words[k];
+      if (!fits(next)) break;
+      line = next;
+      ++k;
+    }
+    if (line.empty()) {
+      // A word wider than the line: as many of its letters as fit, at
+      // least one; the rest is not shown.
+      size_t n = words[k].size();
+      while (n > 1 && !fits(words[k].substr(0, n))) --n;
+      line = words[k].substr(0, n);
+      ++k;
+    }
+    lines.push_back(line);
+  }
+  // A title cut short does not end on a joining mark ("Book club &").
+  if (k < words.size() && !lines.empty()) {
+    std::string& last = lines.back();
+    for (;;) {
+      const size_t sp = last.rfind(' ');
+      if (sp == std::string::npos || last.find_first_not_of("&/-", sp + 1) != std::string::npos) break;
+      last.erase(sp);
+    }
+  }
+  return lines;
+}
+
+void drawBarTitle(Surface& s, const Font& f, const Rect& r, const std::string& title) {
+  const int maxLines = r.h >= kGlancePad + kGlanceDrop + 1 ? 1 + (r.h - kGlancePad - kGlanceDrop - 1) / kGlancePitch : 0;
+  // The paper after each glyph may fall in the right-hand pad.
+  const int width = r.w - 2 * kGlancePad + 1;
+  if (maxLines <= 0 || width < 6) return;
+  const std::vector<std::string> lines = barLines(f, title, width, maxLines);
+  for (size_t k = 0; k < lines.size(); ++k)
+    s.text(f, r.x + kGlancePad, r.y + kGlancePad - kGlanceCapTop + static_cast<int>(k) * kGlancePitch, lines[k].c_str(),
+           kWhite);
+}
+
+}  // namespace
+
 void App::drawWeekView(Surface& s) const {
   const LineLayout l = layout();
   const fonts::Family& fam = fonts::family(datebookFont());
@@ -851,6 +925,9 @@ void App::drawWeekView(Surface& s) const {
       s.fill({m.r.right() - 1, m.r.y, 1, m.r.h}, kBlack);
     } else {
       s.fill(m.r, kBlack);
+      if (gWeekBarTitles)
+        drawBarTitle(s, gWeekBarTitles == 1 ? fonts::drafts::kGlanceA : fonts::drafts::kGlanceB, m.r,
+                     all[static_cast<size_t>(m.event)].title);
     }
     // The bar shown over the headings, outlined.
     if (weekShown_ && all[static_cast<size_t>(m.event)].id == weekShown_ && m.day + first == weekShownDay_)

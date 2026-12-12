@@ -78,7 +78,11 @@ inline const std::vector<FontSet>& fontSets() {
       // is a family's Standard alone (docs/fonts-app.md).
       {"drafts", "drafts", "Round 2's draft families, Standard only, and the Fonts app's test card.",
        {{"nouveau/standard", "kNouveau"},
-        {"test-card", "kTestCard"}}},
+        {"test-card", "kTestCard"},
+        // The Glance probe (a small font for Datebook's week bars), two
+        // weights to compare; not shown in the Fonts app.
+        {"glance/a", "kGlanceA"},
+        {"glance/b", "kGlanceB"}}},
   };
   return kSets;
 }

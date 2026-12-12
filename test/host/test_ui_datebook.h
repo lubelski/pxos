@@ -633,6 +633,71 @@ void test_datebook_week_busy() {
   renderBoth(t.app, t.t, "turned-datebook-week-busy");
 }
 
+// Probe: the Glance draft (fonts/drafts/glance/) in the week's bars. A week
+// of invented events, short and long titles, some bars one line tall, a
+// 15-minute one too short for any, two overlapping; drawn bare, as Datebook
+// does, then with the titles in weight A and in weight B. Upright and
+// turned. Renders only: the font is a draft and the titles a probe.
+namespace ui {
+extern int gWeekBarTitles;
+}
+namespace {
+
+std::vector<Event> glanceWeekEvents() {
+  const int32_t mon = dayOf(2026, 11, 30);
+  return {
+      timedAt("Standup", mon, 9, 0, 9, 30),
+      timedAt("Dentist", mon, 10, 0, 11, 0),
+      timedAt("Lunch w Sam", mon, 12, 30, 13, 30),
+      timedAt("Call mom", mon, 18, 0, 18, 30),
+      timedAt("Standup", mon + 1, 9, 0, 9, 30),
+      timedAt("Flight to Denver", mon + 1, 13, 0, 16, 0),
+      timedAt("Gym", mon + 1, 17, 30, 18, 30),
+      timedAt("Standup", mon + 2, 9, 0, 9, 30),
+      timedAt("Haircut 3:30p", mon + 2, 15, 30, 16, 0),
+      timedAt("Book club & wine", mon + 2, 19, 0, 20, 0),
+      timedAt("Standup", mon + 3, 9, 0, 9, 15),
+      timedAt("Design review", mon + 3, 10, 0, 11, 30),
+      timedAt("Call mom", mon + 3, 10, 30, 11, 0),
+      timedAt("Gym", mon + 3, 17, 30, 18, 30),
+      timedAt("Standup", mon + 4, 9, 0, 9, 30),
+      timedAt("Lunch w Sam", mon + 4, 12, 0, 13, 0),
+      timedAt("Pay rent/bills", mon + 4, 16, 0, 16, 30),
+      timedAt("Gym", mon + 5, 9, 0, 10, 0),
+      timedAt("Farmers market (Elm St)", mon + 5, 10, 30, 12, 0),
+      timedAt("Kim's party", mon + 5, 18, 0, 20, 0),
+      timedAt("Brunch", mon + 6, 11, 0, 12, 30),
+      timedAt("Call mom", mon + 6, 17, 0, 17, 30),
+  };
+}
+
+}  // namespace
+
+void test_datebook_glance_titles_probe() {
+  TestStore store;
+  seedEvents(store, glanceWeekEvents());
+  const char* names[3] = {"glance-week-none", "glance-week-a", "glance-week-b"};
+  const char* turnedNames[3] = {"turned-glance-week-none", "turned-glance-week-a", "turned-glance-week-b"};
+  Rig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  tapLowerLeft(r, 2);
+  CHECK(r.at("screen=datebook:week:2026-12-05"));
+  Settings s = onSaturday();
+  s.orientation = Orientation::RightEdgeUp;
+  Rig t(s, &store, nullptr);
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+  t.tap(icon.x, icon.y);
+  t.after();
+  tapLowerLeft(t, 2);
+  CHECK(t.at("screen=datebook:week:2026-12-05"));
+  for (int k = 0; k < 3; ++k) {
+    ui::gWeekBarTitles = k;
+    renderBoth(r.app, r.t, names[k]);
+    renderBoth(t.app, t.t, turnedNames[k]);
+  }
+  ui::gWeekBarTitles = 0;
+}
+
 // The views' pictures, alone at 4x, each as it is and pressed; and the
 // title row of each view, with previous and next at its right.
 void test_datebook_pictures_and_title_rows() {

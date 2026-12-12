@@ -50,5 +50,7 @@ namespace ui::fonts::drafts {
 
 extern const Font kNouveau;  // Standard: 33 px line, caps 21, x-height 16, 84 glyphs, 128 kerning pairs
 extern const Font kTestCard;  // Test card: 33 px line, caps 21, x-height 16, 25 glyphs
+extern const Font kGlanceA;  // Glance A: 16 px line, caps 10, x-height 7, 73 glyphs
+extern const Font kGlanceB;  // Glance B: 16 px line, caps 10, x-height 7, 73 glyphs
 
 }  // namespace ui::fonts::drafts

@@ -85,9 +85,10 @@ void test_good() {
   int families = 0;
   for (const fontc::FontSet& fs : sets) {
     if (fs.ns[0] == 0) continue;
-    // Round 2's drafts: a Standard each, and the test card.
+    // Round 2's drafts: a Standard each, the test card, and the Glance
+    // probe's two weights.
     if (std::string(fs.folder) == "drafts") {
-      CHECK(fs.files.size() == 2 && std::string(fs.files[0].cppName) == "kNouveau");
+      CHECK(fs.files.size() == 4 && std::string(fs.files[0].cppName) == "kNouveau");
       continue;
     }
     ++families;
