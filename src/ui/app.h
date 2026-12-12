@@ -1464,9 +1464,6 @@ class App {
   Refresh openOutsideEvent(const Event& e);
   // Any event shown, Datebook's own or the Mac's, by id.
   bool shownEvent(uint32_t id, Event& out) const;
-  // A bar or mark of the Mac's: gray where the screen has it, else a
-  // checkerboard, so it stands apart from Datebook's own black ones.
-  static void outsideFill(Surface& s, const Rect& r);
   Rect eventDetailsRect() const;
   Rect eventDetailsDate() const;
   Rect eventDetailsTime() const;

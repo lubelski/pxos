@@ -49,8 +49,8 @@ constexpr const char* kWeekNames[7] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
 // (room for three bars side by side), and the note mark at the right.
 constexpr int kDayRowH = 44;
 constexpr int kBarW = 5, kBarStep = 8, kBarRoom = 21;
-// The Mac's events' bars in the Day view: solid, 2 px narrower than
-// Datebook's own, in the middle of their place.
+// The Mac's events' bars in the Day view and marks in the Month view:
+// solid, 2 px thinner than Datebook's own, in the middle of their place.
 constexpr int kOutsideBarW = 3;
 constexpr int kNoteW = 18, kNoteH = 22;
 // The arrows at the title row's right end, previous and next, 44 px each,
@@ -929,7 +929,9 @@ void App::drawMonthView(Surface& s) const {
     // The day last shown, outlined.
     if (day == dbDay_) s.strokeRoundRect(c.x + 2, c.y + 2, c.w - 3, c.h - 3, Corners::all(0), 3, kBlack);
     // A mark per event: a black bar for a timed one, an outlined bar for
-    // one all day, which runs across its days. Up to three, then "+N".
+    // one all day, which runs across its days. The Mac's timed marks are
+    // thinner, 3 px to Datebook's 5, and its all-day marks white inside,
+    // as in the Week and Day views. Up to three, then "+N".
     std::vector<int> evs;
     for (const EventOnDay& h : hits)
       if (h.day == day) evs.push_back(h.event);
@@ -942,13 +944,12 @@ void App::drawMonthView(Surface& s) const {
       if (e.allDay()) {
         const int x0 = e.day == day ? c.x + 6 : c.x + 1;
         const int x1 = e.endDay == day ? c.right() - 6 : c.right();
-        if (e.outside()) outsideFill(s, {x0, y + 2, x1 - x0, 2});
         s.fill({x0, y, x1 - x0, 2}, kBlack);
         s.fill({x0, y + 4, x1 - x0, 2}, kBlack);
         if (e.day == day) s.fill({x0, y, 2, 6}, kBlack);
         if (e.endDay == day) s.fill({x1 - 2, y, 2, 6}, kBlack);
       } else if (e.outside()) {
-        outsideFill(s, {c.x + 8, y, std::min(30, c.w - 16), 5});
+        s.fill({c.x + 8, y + 1, std::min(30, c.w - 16), kOutsideBarW}, kBlack);
       } else {
         s.fill({c.x + 8, y, std::min(30, c.w - 16), 5}, kBlack);
       }
@@ -1295,14 +1296,6 @@ bool App::shownEvent(uint32_t id, Event& out) const {
       return true;
     }
   return false;
-}
-
-void App::outsideFill(Surface& s, const Rect& r) {
-  if (s.gray()) {
-    s.fill(r, kDark);
-  } else {
-    s.checker(r, kBlack, kWhite);
-  }
 }
 
 Refresh App::openOutsideEvent(const Event& e) {
