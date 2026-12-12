@@ -5159,3 +5159,30 @@ shown, so the scenarios' waits and counts do not depend on a setting.
 **Decision: Event Time's hour runs through the day,** as it did, on the
 12-hour clock too (Up from 11 am is 12 pm), where Set Time's keeps its half.
 An event moved an hour past 11 am landing at midnight would be a surprise.
+
+## 2026-12-12: Datebook's short hours, lighter lines, the Mac's events without gray (branch `opus/datebook-short-hour-labels`)
+
+**Decision: the Week view's 12-hour labels are "9a", "12p".** "12 pm" in
+Compact made the labels' column the widest thing on the left; the short
+forms give it back to the seven days. The Day view keeps "9:00 am": its
+am or pm sits in a column of its own (`dayTime`), not in `formatHour`, and
+it has the room. The 24-hour labels do not change.
+
+**Decision: one light rule for Datebook's horizontal lines.** The owner: "in
+the calendar app, we should use an even lighter stipple for the horizontal
+lines." The Week view's hour lines were `chrome::divider`, every other pixel
+black; the Day view's rules were `chrome::dottedRule`, 2 px dashes every 6
+px. Both are now `chrome::lightRule`, one pixel in four, placed by the
+screen's column so the dots stand in columns (in Gray4 every other pixel
+light gray). The Week view's lines between the days, and the dotted rules
+of Memos, Tasks and the rest, are unchanged.
+
+**Decision: no checkerboard in the Mac's events' bars.** The owner: "let's
+not use this gray fill color concept for the bars. let's use a 1px border
+and then white fill. the gray is leading to some obvious ghosting." On the
+1-bit panel the gray was a checkerboard. In the Week view such a bar is a
+1 px outline, white inside, and an all-day mark is white inside its 2 px
+border. In the Day view, at the owner's "let's thin them a bit and make
+them solid dark", the bar is solid black, 3 px to Datebook's own 5, in the
+middle of the same place. The Month view's marks keep the checkerboard
+(`App::outsideFill`, now theirs alone).

@@ -100,13 +100,13 @@ inline void formatTime(int hour, int minute, TimeFormat f, char* out, size_t len
 inline void formatTime(const DateTime& t, TimeFormat f, char* out, size_t len) {
   formatTime(t.hour, t.minute, f, out, len);
 }
-// An hour alone, where room is tight (Datebook's week): "8 am", "12 pm"
-// on the 12-hour clock, "8:00", "20:00" on the 24-hour one.
+// An hour alone, where room is tight (Datebook's week): "8a", "12p" on
+// the 12-hour clock, "8:00", "20:00" on the 24-hour one.
 inline void formatHour(int hour, TimeFormat f, char* out, size_t len) {
   if (f == TimeFormat::TwentyFourHour) {
     std::snprintf(out, len, "%d:00", hour % 24);
   } else {
-    std::snprintf(out, len, "%d %s", hour12(hour), amPm(hour));
+    std::snprintf(out, len, "%d%c", hour12(hour), hour % 24 < 12 ? 'a' : 'p');
   }
 }
 // "Sunday", "November"; the day of the week, 0 for Sunday.
