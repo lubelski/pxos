@@ -244,7 +244,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   a test turns it with the side buttons (`Key::RightButton`) or a tap on
   the page, opens the menus with `readerMenu()` (a tap near the top first),
   and sets the Reader's Font or Full screen with `setReaderPref()`; a
-  scenario's tap on the bar's place shows the bars first. The App's
+  scenario's tap on the bar's place shows the bars first, and one within
+  60 px of a side turns a page (the side keys, on by default and never
+  drawn; `openReaderApp()` turns them Off). A preference whose choices
+  change meaning gets a new spec version and an upgrade
+  (`readerPrefsUpgrade()`), since a record stores each choice's index. The App's
   description ends ` bars=hidden` or ` bars=shown` on a full-screen page.
 - The 5-way navigator ([docs/navigator.md](docs/navigator.md)): the
   bar's layout is `chrome::BarShape` (`App::barShape()`), and its

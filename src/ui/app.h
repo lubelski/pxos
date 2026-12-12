@@ -1599,16 +1599,12 @@ class App {
   FontFamily readerFont() const;
   // One of its preferences (app_reader.cpp's ReaderPref).
   uint32_t readerPref(int pref) const;
-  // The side keys, in the page's margins (app_reader_bars.cpp): as they are
-  // drawn, one's place (the left or the right side's, back or on), and what
-  // a touch at (x, y) does: -1 back, +1 on, 0 nothing.
-  enum class SideKeys : uint8_t { Edge, Outline, Off };
-  SideKeys readerSideKeys() const;
-  bool readerKeysShown() const;
+  // The side keys (app_reader_bars.cpp): whether they are on, the page's
+  // part of the screen, and what a touch at (x, y) does: -1 back, +1 on, 0
+  // nothing.
+  bool readerSideKeys() const;
   Rect readerPageRect() const;
-  Rect readerKeyRect(bool left) const;
   int readerKeyAt(int x, int y) const;
-  void drawReaderKeys(Surface& s) const;
   // The strip above the device bar, with the bars: Library, Contents and
   // the book's line, whose `x` to `x + w` is all of the book. A touch on
   // `touch` drags along it (scroll_).

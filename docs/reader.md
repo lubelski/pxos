@@ -218,7 +218,7 @@ The layout (`src/ui/reader_layout.h`):
   lines; then the text. A heading of more than two lines at that size, or
   with a word wider than the line, is drawn at its own. The chapter's other headings are as above, and a
   chapter that starts with anything else is as it was.
-- The text is 24 px from the screen's left and right edges, or 40 with
+- The text is 20 px from the screen's left and right edges, or 36 with
   Margins Wide. Full screen it is 16 px from the top and the foot, inside
   the black border; with Full screen Off, 12 px (at Classic's line) under
   the title row and above the area's foot.
@@ -255,17 +255,18 @@ top of the page to its foot; while the bars show, the title row, the strip
 and the device bar take theirs first. **A tap anywhere else on the page shows
 the bars or hides them** ([Full screen](#full-screen)), and turns nothing.
 
-They are drawn 12 px wide, at the screen's very edge and in the margin, so no
-text moves for them, with a chevron in the middle. Each runs from 10 px under
-the title row to 10 px above the strip, in the same place whether the bars
-show or not. Turned, the device bar covers the one on its side.
+Nothing is drawn for them. The owner, after reading with them drawn
+(2026-12-12): "the thumb can reach both sides on the X4 so the alternate
+direction is just confusing. and given that we don't need the indicator
+visible we can go back to the earlier margins on the left and right".
 
-Preferences… > Side keys is how they look: **Edge** (the default), a
-stippled line down the inner side; **Outline**, a solid line round all but
-the outer side; or **Off**, with no keys and the taps that were before them.
-**Show keys** is when they are drawn: **With bars** (the default), while the
-bars show, or **Always**. They work all the time. Contents and the library
-have none (`app_reader_bars.cpp`).
+Preferences… > Side keys is **On** (the default) or **Off**, with the taps
+that were before them. Contents and the library have none
+(`app_reader_bars.cpp`). The preferences' record is version 2 for it: in
+version 1 Side keys was Edge, Outline or Off, how they were drawn, and
+`readerPrefsUpgrade()` loads Edge and Outline as On. Show keys, when they
+were drawn, keeps its place in the record, retired (`AppPref::retired`); a
+settings.txt that says Edge or Outline loads as On.
 
 ## Full screen
 
@@ -277,8 +278,8 @@ device bar and a top bar back overlaying (not shifting down) the text."
 
 - **The page is the whole screen** inside the black border at its top and
   foot: no title row, no device bar. Upright that is 480 x 800 (the text
-  432 x 768 at no border), turned 800 x 480, where the lines are held to
-  the upright page's 432 px and centered (a 752 px line is long to read;
+  440 x 768 at no border), turned 800 x 480, where the lines are held to
+  the upright page's 440 px and centered (a 760 px line is long to read;
   the coordinator's call, 2026-12-05). The thirds that turn pages are still
   the whole screen's. The library and Contents keep their title row and
   the bar.
@@ -404,17 +405,16 @@ the others point is not read.
   | Preference | Choices |
   |---|---|
   | Line spacing | Normal, or Open: a quarter more between lines |
-  | Margins | Normal, 24 px at each side, or Wide, 40 |
+  | Margins | Normal, 20 px at each side, or Wide, 36 |
   | Paragraphs | Spaced, or Indented: no gap between them, and each one's first line in by a line's height, but for the first in a chapter or after a heading |
-  | Side keys | Edge, Outline or Off ([The side keys](#the-side-keys)) |
-  | Show keys | With bars, or Always |
+  | Side keys | On or Off ([The side keys](#the-side-keys)) |
   | Full screen | On, or Off ([Full screen](#full-screen)) |
 
 Both dialogs are as wide as the area, at its foot, as Palm's were
 (`AppPrefsSpec::atFoot`; only the Reader's are, so far). Their lines in a
 snapshot's settings.txt are `reader-font:`, `reader-full-screen:`,
-`reader-line-spacing:`, `reader-margins:`, `reader-paragraphs:`,
-`reader-side-keys:` and `reader-show-keys:`. The
+`reader-line-spacing:`, `reader-margins:`, `reader-paragraphs:`
+and `reader-side-keys:`. The
 record keeps them in the order they were added, so one saved before any of
 them loads with it at its default; the dialog has an order of its own
 (`AppPrefsSpec::rows`).
@@ -443,7 +443,7 @@ why=launcher`, `ui: reader open
 book=1e75ef4a spine=3/3 place=0 why=reopen` (the book by its key, made from
 its file's name and size: its title is not logged),
 `ui: reader chapter spine=3/3 bytes=2602 blocks=10 result=ok`, `ui: reader
-layout spine=3 pages=6 lines=87 w=432 h=603 line=33`, `ui: reader page
+layout spine=3 pages=6 lines=87 w=440 h=603 line=33`, `ui: reader page
 to=2/6 spine=3/3 from=key` (or `from=tap`), and `ui: app state save
 app=reader ... why=home`.
 

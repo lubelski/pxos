@@ -26,13 +26,16 @@ enum ReaderPref : int {
   kReaderPrefMargins = 3,
   kReaderPrefParagraphs = 4,
   kReaderPrefSideKeys = 5,
-  kReaderPrefShowKeys = 6,
+  kReaderPrefShowKeys = 6,  // retired
 };
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kLineSpacings[] = {"Normal", "Open"};
 constexpr const char* kMargins[] = {"Normal", "Wide"};
 constexpr const char* kParagraphs[] = {"Spaced", "Indented"};
-constexpr const char* kSideKeys[] = {"Edge", "Outline", "Off"};  // App::SideKeys
+constexpr const char* kSideKeys[] = {"On", "Off"};
+// How the side keys looked, before they were never drawn (2026-12-12): both
+// are On now.
+constexpr AppPrefAlias kSideKeysLooks[] = {{"Edge", 0}, {"Outline", 0}};
 constexpr const char* kShowKeys[] = {"With bars", "Always"};
 constexpr AppPref kReaderPrefList[] = {
     {"font", "Font:", fonts::kAppFontChoices, fonts::kAppFontChoiceCount, fonts::kAppFontSystem},
@@ -45,13 +48,24 @@ constexpr AppPref kReaderPrefList[] = {
     {"line-spacing", "Line spacing:", kLineSpacings, 2, 0},
     {"margins", "Margins:", kMargins, 2, 0},
     {"paragraphs", "Paragraphs:", kParagraphs, 2, 0},
-    {"side-keys", "Side keys:", kSideKeys, 3, 0},
-    {"show-keys", "Show keys:", kShowKeys, 2, 0},
+    // Version 2 (2026-12-12): On and Off, where version 1 had Edge,
+    // Outline and Off (readerPrefsUpgrade()).
+    {"side-keys", "Side keys:", kSideKeys, 2, 0, kSideKeysLooks, 2},
+    // When the keys were drawn, until they never were (2026-12-12).
+    {"show-keys", "Show keys:", kShowKeys, 2, 0, nullptr, 0, true},
 };
 // Preferences… shows these; Font… is a dialog of its own.
 constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines, kReaderPrefMargins, kReaderPrefParagraphs,
-                                       kReaderPrefSideKeys, kReaderPrefShowKeys, kReaderPrefFullScreen};
+                                       kReaderPrefSideKeys, kReaderPrefFullScreen};
 constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
+
+// Version 1's Side keys, Edge 0, Outline 1 and Off 2, as version 2's On 0
+// and Off 1.
+bool readerPrefsUpgrade(uint8_t fromVersion, uint32_t* values, int count) {
+  if (fromVersion != 1 || count <= kReaderPrefSideKeys) return false;
+  values[kReaderPrefSideKeys] = values[kReaderPrefSideKeys] == 2 ? 1 : 0;
+  return true;
+}
 
 // The state: the view, then kReaderPlaces books, the most recent first,
 // each its key (readerBookKey) and its place (readerPlace), 0 for none;
@@ -75,7 +89,7 @@ static_assert(kReaderStateWords <= kMaxAppPrefs, "the state fits one record");
 // under the text full screen, inside the black border, which is Contents'
 // rows' too; and the gaps above and below the text under the title row, at
 // Classic's line (LineLayout::px()).
-constexpr int kTextMargin = 24, kWideMargin = 40;
+constexpr int kTextMargin = 20, kWideMargin = 36;
 constexpr int kMargin = 16;
 constexpr int kTextGap = 12;
 // Between the book's title and the page's place in the title row.
@@ -130,11 +144,11 @@ void drawWrapped(Surface& s, const Font& f, int x, int top, int width, int pitch
 
 const AppPrefsSpec kReaderPrefs = {"reader",
                                    "Preferences",
-                                   1,
+                                   2,
                                    kReaderPrefList,
                                    kReaderPrefCount,
                                    AppPrefsKind::Saved,
-                                   nullptr,
+                                   readerPrefsUpgrade,
                                    kReaderPrefRows,
                                    sizeof(kReaderPrefRows),
                                    true};
@@ -167,15 +181,9 @@ uint32_t App::readerPref(int pref) const {
 
 FontFamily App::readerFont() const { return fonts::appFont(readerPref(kReaderPrefFont), settings_.fontFamily); }
 
-App::SideKeys App::readerSideKeys() const { return static_cast<SideKeys>(readerPref(kReaderPrefSideKeys)); }
+bool App::readerSideKeys() const { return readerPref(kReaderPrefSideKeys) == 0; }
 
 int App::readerMargin() const { return readerPref(kReaderPrefMargins) ? kWideMargin : kTextMargin; }
-
-bool App::readerKeysShown() const {
-  if (readerSideKeys() == SideKeys::Off) return false;
-  // Full screen Off, the bars always show.
-  return readerPref(kReaderPrefShowKeys) != 0 || fullScreenBars_ || !fullScreen();
-}
 
 int App::readerPitch() const {
   const int line = fonts::family(readerFont()).layoutLine;
@@ -504,7 +512,7 @@ Rect App::readerTextRect() const {
   if (fullScreen()) {
     // The whole screen, a margin on every side. The bars, shown, cover its
     // top and bottom; it does not move for them. Turned, the line is held
-    // to the upright page's width, 432 px, and centered: 752 px is a long
+    // to the upright page's width, 440 px, and centered: 760 px is a long
     // line to read.
     const Rect f = fullScreenRect();
     const int w = std::min(f.w, kScreenW) - 2 * margin;
@@ -720,7 +728,7 @@ Refresh App::tapReader(int x, int y) {
         if (st.all.contains(x, y)) return Refresh::None;
       }
       if (const int turn = readerKeyAt(x, y)) return readerTurn(turn, "side_key");
-      if (readerSideKeys() != SideKeys::Off) {
+      if (readerSideKeys()) {
         // Anywhere else shows the bars, or hides them, and turns nothing.
         // Full screen Off, the title row and the device bar always show.
         if ((!fullScreen() || fullScreenBars_) && y < layout().titleH()) return Refresh::None;
@@ -903,7 +911,6 @@ void App::drawReader(Surface& s) const {
       }
     }
   }
-  drawReaderKeys(s);
   // The page's number in its chapter is in the title row (drawScreen()).
 }
 
