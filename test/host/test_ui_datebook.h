@@ -754,7 +754,8 @@ void test_datebook_week_titles_and_lanes() {
 // The week's layout (owner, 2026-12-12): the grid to the area's right
 // edge; the even hours labelled, their lines one dot in four and the odd
 // hours' one in eight; Monday's left edge dotted; the grid's foot a solid
-// rule 8 px of paper above the buttons; the all-day strip as many rows as the busiest day needs, up to
+// rule 8 px of paper above the buttons, which sit 8 px above the device
+// bar; the all-day strip as many rows as the busiest day needs, up to
 // three, an ellipsis past them; and the strip opened over the grid by a
 // tap and closed by the next, which does nothing else. Invented events,
 // some as the Mac's own, outlined, as the design's mockups drew them.
@@ -812,8 +813,9 @@ void test_datebook_week_layout() {
     r.app.draw(px, r.t);
     const int ruleY = weekStripTop(), top = weekGridTop(0), foot = weekGridBottom(r);
     CHECK(count(px, 0, ruleY, 480, ruleY + 2, kBlack) == 2 * 480 && px.at(479, ruleY + 2) == kWhite);
-    // The grid's foot a solid rule with 8 px of paper under it, then the
-    // buttons.
+    // The buttons 8 px above the device bar; the grid's foot a solid rule
+    // with 8 px of paper under it.
+    CHECK(buttonTopY(r) + r.app.lowerLeftButtonAt(0).h == 720 - 8);
     CHECK(count(px, 0, foot, 480, foot + 1, kBlack) == 480);
     CHECK(count(px, 0, foot + 1, 480, foot + 9, kBlack) == 0);
     const Point p0 = weekPoint(r, 0, 8 * 60, 8, 20, 0), p1 = weekPoint(r, 1, 8 * 60, 8, 20, 0);

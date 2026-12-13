@@ -552,7 +552,9 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   4 px more after the all-day rule), and the foot with `tapLowerLeft(r,
   i)`: New, then the Day, Week and Month picture buttons (square,
   `buttonH()`, after New and `buttonGap()`; upright Classic centers 218 and
-  272 for Week and Month at y 676). Previous and next are `tapArrow(r, 0|1)`
+  272 for Week and Month at y 684). Datebook's buttons are its own row,
+  8 px above the device bar (`datebookButtonsTop()`), not the system's
+  `buttonsTop()`, which the Day and Month views still end at. Previous and next are `tapArrow(r, 0|1)`
   (44 px each at the title row's right: upright `TAP:414,26` and
   `458,26`). The Week view's grid is `weekPoint(r, col, minute, first,
   last, rows)`, its scale's hours `first` to `last` worked out as

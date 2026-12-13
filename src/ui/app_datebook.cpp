@@ -70,6 +70,7 @@ constexpr int kWeekBarInset = 2;
 constexpr int kWeekMarkRowsMost = 3;
 constexpr int kWeekStripPitch = 20, kWeekStripMarkH = 18;
 constexpr int kWeekRuleAboveButtons = 8;
+constexpr int kDatebookButtonsAboveBar = 8;
 
 // Event Details (row 4): a dialog as Task Details is, a row each for the
 // date, the time and the note, 68 px apart.
@@ -499,10 +500,22 @@ Rect App::datebookArrow(int i) const {
   return {area().w - (2 - i) * kArrowW, 0, kArrowW, l.titleBandH()};
 }
 
+// Datebook's buttons, New and the views, in all three views: 8 px above
+// the device bar (the area's foot), lower than the system's row (16 px
+// at Classic's line, 11 at Compact's), on trial here before it is the
+// system's (owner, 2026-12-12). Over the keyboard, where the system's row
+// is.
+int App::datebookButtonsTop() const {
+  const LineLayout l = layout();
+  return kbBelow() ? buttonsTop() : area().h - kDatebookButtonsAboveBar - l.buttonH();
+}
+
 Rect App::datebookNewButton() const {
   static constexpr int kW[1] = {104};
   static constexpr const char* kLabels[1] = {"New"};
-  return lowerLeftRow(0, kW, kLabels);
+  const LineLayout l = layout();
+  return chrome::rowButton(l, l.px(16), datebookButtonsTop(), kbBelow() ? l.buttonKeyboardH() : l.buttonH(), kW,
+                           kLabels, 0);
 }
 
 // The views as picture buttons in a row after New, their borders shared,
@@ -512,7 +525,7 @@ Rect App::datebookViewButton(int v) const {
   const LineLayout l = layout();
   const int h = kbBelow() ? l.buttonKeyboardH() : l.buttonH();
   const int x = datebookNewButton().right() + l.buttonGap();
-  return {x + v * (h - 2), buttonsTop(), h, h};
+  return {x + v * (h - 2), datebookButtonsTop(), h, h};
 }
 
 int App::datebookViewButtonsRoom() const {
@@ -536,7 +549,7 @@ App::WeekGeom App::weekGeom() const {
   g.headH = std::max(kTouchMin, fam.bold->lineHeight + 8);
   g.markTop = g.headTop + g.headH + 2;
   // The grid's foot, a solid rule, sits 8 px of paper above the buttons.
-  g.gridBottom = buttonsTop() - kWeekRuleAboveButtons - 1;
+  g.gridBottom = datebookButtonsTop() - kWeekRuleAboveButtons - 1;
   // The scale: Day starts to Day ends, earlier or later when an event of
   // the week is. The strip: as many rows as the week's busiest day has
   // all-day events, up to three.
