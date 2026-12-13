@@ -941,13 +941,15 @@ void App::drawWeekView(Surface& s) const {
   // always is; every fourth hour where even ones are closer than a line of
   // the labels' font. A labelled hour's line is one dot in four, another's
   // one in eight. The last hour's line is the grid's foot, a solid rule,
-  // and its label, which would run into it, is not shown.
+  // and its label, which would run into it, is not shown; nor is a label
+  // that would run into the rule over the grid's top (the first hour's,
+  // when it is even), the same rule at the top as at the foot.
   const int hours = g.lastHour - g.firstHour;
   const int every = 2 * (g.gridBottom - g.gridTop) / hours < small.lineHeight ? 4 : 2;
   for (int h = g.firstHour; h < g.lastHour; ++h) {
     const int y = g.yOf(h * 60);
     const int top = y - small.lineHeight / 2;
-    const bool labelled = h % every == 0 && top + small.lineHeight <= g.gridBottom;
+    const bool labelled = h % every == 0 && top >= g.ruleY + 2 && top + small.lineHeight <= g.gridBottom;
     chrome::lightRule(s, g.x0, y, g.right - g.x0, labelled ? 4 : 8);
     if (!labelled) continue;
     char label[8];

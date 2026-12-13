@@ -5277,6 +5277,8 @@ grid's first hour is even (8:00, the default Day starts), its label sits
 centred on the grid's top line and its top reaches the rule under the
 strip, as it did before. The owner's rule drops a label that runs into the
 grid's foot; whether to treat the top the same way is left to the owner.
+(Later the same day the owner chose "same rule on top and bottom": a label
+whose text would reach the rule over the grid is not shown.)
 
 **Decision: Datebook's buttons 8 px above the device bar, Datebook only.**
 The owner chose the Week view's foot as a rule with 8 px of paper above
