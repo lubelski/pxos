@@ -67,6 +67,9 @@ constexpr int kScrollRoom = 28;
 // day, its mark 18 px tall. Below each view, a rule 8 px of paper above
 // the buttons.
 constexpr int kWeekBarInset = 2;
+// Bars whose tops are less than a title's line apart (a line of Glance
+// with the bar's 3 px padding) stand side by side, 2 px apart.
+constexpr int kWeekTitleLineH = 18, kWeekLaneGap = 2;
 constexpr int kWeekMarkRowsMost = 3;
 constexpr int kWeekStripPitch = 20, kWeekStripMarkH = 18;
 constexpr int kDatebookRuleAboveButtons = 8;
@@ -614,6 +617,7 @@ void App::weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<b
         OverlapSpan sp;
         sp.from = from;
         sp.to = std::max(to, from + 1);
+        sp.top = g.yOf(std::max(sp.from, g.firstHour * 60)) + 1;
         spans.push_back(sp);
       }
     }
@@ -637,8 +641,11 @@ void App::weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<b
     more[static_cast<size_t>(i)] = n > rows;
     // Timed: a bar from start to end, 2 px in from the column's sides. Where
     // events overlap, the group's first is 90% of the width at the left and
-    // each later one 90% at the right, drawn over it in order of start.
-    stackOverlaps(spans);
+    // each later one 90% at the right, drawn over it in order of start; but
+    // events whose bars start less than a title's line apart stand side by
+    // side in that room, split evenly 2 px apart, so none hides another's
+    // title (stackOverlaps).
+    stackOverlaps(spans, kWeekTitleLineH);
     std::vector<size_t> drawn(spans.size());
     for (size_t k = 0; k < spans.size(); ++k) drawn[static_cast<size_t>(spans[k].order)] = k;
     const int inner = c.w - 2 * kWeekBarInset;
@@ -648,12 +655,16 @@ void App::weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<b
       WeekMark m;
       m.day = i;
       m.event = spanEvents[k];
-      m.over = !sp.alone && !sp.under;
-      const int y0 = g.yOf(std::max(sp.from, g.firstHour * 60)) + 1;
+      m.over = sp.over;
+      // The room: the whole width, or 90% at the left (under) or right (over).
+      const int roomX = c.x + kWeekBarInset + (sp.over ? inner - narrow : 0);
+      const int roomW = sp.over || sp.under ? narrow : inner;
+      // Its lane in the room, the last taking what is left over.
+      const int laneW = std::max(1, (roomW - (sp.lanes - 1) * kWeekLaneGap) / sp.lanes);
+      const int x = roomX + sp.lane * (laneW + kWeekLaneGap);
+      const int w = sp.lane == sp.lanes - 1 ? roomX + roomW - x : laneW;
       const int y1 = g.yOf(std::min(sp.to, g.lastHour * 60)) - 1;
-      const int w = sp.alone ? inner : narrow;
-      const int x = c.x + kWeekBarInset + (m.over ? inner - narrow : 0);
-      m.r = {x, y0, w, std::max(4, y1 - y0)};
+      m.r = {x, sp.top, w, std::max(4, y1 - sp.top)};
       out.push_back(m);
     }
   }

@@ -172,19 +172,25 @@ std::vector<DaySlot> daySlots(const std::vector<Event>& events, int32_t day, int
                               const Event* pending = nullptr);
 
 // The Week view's bars where events overlap: each span (minutes into a
-// day, `to` after `from`) gets its place in the order the bars are drawn,
-// and whether it overlaps another. A group is the spans that overlap, one
-// another or through others in it; its first (the earliest start, the
-// longest at the same start, then the earlier given) lies under the rest,
-// each later one drawn over those before it. A span that overlaps none is
-// alone. In any order.
+// day, `to` after `from`, and `top`, its bar's top on screen) gets its
+// place in the order the bars are drawn, and where it stands. A group is
+// the spans that overlap, one another or through others in it, in order of
+// start (the longer first at the same start, then the earlier given).
+// Within a group, a span whose top is less than `sideBySide` px below the
+// one before it stands beside it: the two, and any more so chained, are a
+// cluster, side by side in `lanes`. The group's first cluster lies under
+// the rest (`under`); each later cluster is drawn over those before it
+// (`over`). A group of one cluster, a span that overlaps none among them,
+// is neither, and has the whole width. In any order.
 struct OverlapSpan {
   int from = 0, to = 0;
-  int order = 0;       // where it is drawn among the day's spans, 0 first
-  bool alone = true;   // it overlaps no other span
-  bool under = false;  // its group's first, under the others
+  int top = 0;          // the bar's top, in px
+  int order = 0;        // where it is drawn among the day's spans, 0 first
+  bool under = false;   // its group's first cluster, under the others
+  bool over = false;    // a later cluster, over those before it
+  int lane = 0, lanes = 1;  // its place side by side in its cluster
 };
-void stackOverlaps(std::vector<OverlapSpan>& spans);
+void stackOverlaps(std::vector<OverlapSpan>& spans, int sideBySide = 0);
 // An event's start and end as minutes into `day`: 0 when it began on an
 // earlier day, 1440 when it ends on a later one. False for an all-day or
 // undated event, or one that does not touch the day.

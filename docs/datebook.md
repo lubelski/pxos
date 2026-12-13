@@ -96,8 +96,18 @@ any day of the week with a tap on its heading.
     on the bars under it (`stackOverlaps` in datebook.h). An event that
     overlaps none has the whole width. Bars side by side in narrower lanes
     did this until 2026-12-12; the owner chose the overlap over five rounds
-    of mockups. Three or more at once follow the same rule, which the owner
-    had not seen drawn when it was built.
+    of mockups. **Events that start together stand side by side:** where
+    a bar's top is less than a title's line (18 px, a line of Glance with
+    the bar's padding) below the one before it in order of start, the two
+    share their room in lanes, split evenly 2 px apart, so the later one
+    hides no title. Taken pair by pair in order of start, such bars chain
+    into one row (0, 15 and 30 px apart make three lanes); the row is the
+    whole width when it is all its group, else the 90% at the left (the
+    group's first row) or at the right (a later one, drawn over the
+    rows before it, at least a line below every top in them). The owner
+    chose this after seeing two events at 14:00 where the shorter covered
+    the longer's title (2026-12-12). A lane narrower than a word shows the
+    letters that fit.
   - **A bar shows its title** in [Glance](fonts.md#glance), white on
     Datebook's own bars and black inside the Mac's outlined ones: by words,
     as many lines as the bar holds, 3 px in from its edges (2 until
