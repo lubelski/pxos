@@ -5350,3 +5350,18 @@ overlap's look is unchanged where starts are far apart, and side by side
 appears only where it is needed. Narrow lanes cut long words to the
 letters that fit, as a narrow bar always has.
 
+## 2026-12-12: the Month view's day last shown as a light stipple (branch `opus/datebook-month-active-stipple`)
+
+The owner chose, on a Figma board of two densities, a light stipple
+behind the day last shown in place of its 3 px outline, "rather than
+inventing new lines", at one dot in eight "to start".
+
+**Decision: a shared helper that draws around what is there.**
+`chrome::lightStipple(s, r)` is drawn after the cell's contents and reads
+them back from the surface: a dot (Mono: y even and x + y a multiple of
+4, in the screen's coordinates; Gray4: light gray) goes only where
+nothing in `r` is within 1 px, so the number, today's black box, the
+marks and "+N" keep a row of paper round them. Where the dots go is
+worked out before any is drawn, so the background is not kept clear of
+itself. Other views may use it for a selected or active place.
+

@@ -227,6 +227,13 @@ void emptyState(Surface& s, const Rect& room, const char* what, const char* then
 // dots stand in columns, a lighter line's on some of a light one's.
 void lightRule(Surface& s, int x, int y, int w, int every = 4);
 
+// A light background over `r`, around what is already drawn there: in
+// Mono a dot where the screen's y is even and x + y a multiple of 4 (one
+// pixel in eight), in Gray4 light gray. It is kept 1 px clear of anything
+// not white in `r` (text, marks), so it never touches them. Draw it after
+// what it lies under.
+void lightStipple(Surface& s, const Rect& r);
+
 // A divider: 1 px of gray, as between the keyboard's keys and the
 // library's books. Mono has no gray, so there it is every other pixel
 // black, which reads as gray at the panel's density.

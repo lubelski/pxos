@@ -167,8 +167,13 @@ any day of the week with a tap on its heading.
   per event: a black bar for a timed one, an outlined bar for one all
   day, which runs across the cells of a multi-day event. Up to three
   marks, then "+N", under them or, where the cell has no room, at its
-  top right. The day last shown is outlined. Other months' days are
-  blank and take no tap. Tapping a day opens it.
+  top right. The day last shown has a light stipple behind it
+  (`chrome::lightStipple`: in Mono a dot where the screen's y is even
+  and x + y a multiple of 4, one pixel in eight; in Gray4 light gray),
+  over the cell's inside and kept 1 px clear of its number, marks and
+  "+N"; until 2026-12-12 it was a 3 px outline, which the owner replaced
+  with a background "rather than inventing new lines". Other months'
+  days are blank and take no tap. Tapping a day opens it.
 
 ## Moving around
 
