@@ -5314,3 +5314,10 @@ left over, so there is one line there, not two a few pixels apart. The
 Day view's rows and its scroll bar end `px(4)` above the rule, so the
 last row's dotted line does not sit on it.
 
+**Decision: the Month view's grid to the area's edges.** Columns are
+`area().w / 7`, the last taking the remainder, as the Week view's are, and
+the vertical lines are only the six between the days; the rows' lines run
+across the whole area. The days' letters stay centred over their columns,
+and a cell's contents keep their offsets from its left edge, so the first
+column's number is 2 px further left than it was (3 turned).
+

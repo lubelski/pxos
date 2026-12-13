@@ -694,15 +694,15 @@ int App::monthTop() const {
   return l.titleH() + l.px(34);
 }
 
-// Six even rows, the last taking what is left over above the rule, which
-// is its foot.
+// The grid runs to the area's edges: even columns, the last taking what is
+// left over, and six even rows, the last taking what is left over above
+// the rule, which is its foot.
 Rect App::monthCell(int col, int row) const {
-  const int w = (area().w - 4) / 7;
-  const int x0 = (area().w - 7 * w) / 2;
+  const int w = area().w / 7;
   const int bottom = datebookRuleY();
   const int h = (bottom - monthTop()) / 6;
-  const int y = monthTop() + row * h;
-  return {x0 + col * w, y, w, row == 5 ? bottom - y : h};
+  const int x = col * w, y = monthTop() + row * h;
+  return {x, y, col == 6 ? area().w - x : w, row == 5 ? bottom - y : h};
 }
 
 // --- Drawing ----------------------------------------------------------------------
@@ -1069,12 +1069,11 @@ void App::drawMonthView(Surface& s) const {
                    kWeekLetters[c], kBlack);
   }
   // The grid: always six weeks, so it keeps its place from month to month
-  // (design axiom 3). The last row's foot is the rule under every view
-  // (drawDatebookFoot).
-  const Rect g0 = monthCell(0, 0), g1 = monthCell(6, 5);
-  const int gridBottom = datebookRuleY();
-  for (int r = 0; r < 6; ++r) s.fill({g0.x, monthCell(0, r).y, g1.right() - g0.x, 1}, kBlack);
-  for (int c = 0; c <= 7; ++c) s.fill({g0.x + c * g0.w, g0.y, 1, gridBottom - g0.y}, kBlack);
+  // (design axiom 3). Lines only between the days and across the area; the
+  // last row's foot is the rule under every view (drawDatebookFoot).
+  const int gridTop = monthCell(0, 0).y, gridBottom = datebookRuleY();
+  for (int r = 0; r < 6; ++r) s.fill({0, monthCell(0, r).y, area().w, 1}, kBlack);
+  for (int c = 1; c < 7; ++c) s.fill({monthCell(c, 0).x, gridTop, 1, gridBottom - gridTop}, kBlack);
   const std::vector<EventOnDay> hits = events_.inDays(firstOfMonth, firstOfMonth + dim - 1);
   const std::vector<Event>& all = events_.all();
   const Font& small = smallFont();
