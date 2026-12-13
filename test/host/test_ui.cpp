@@ -2563,8 +2563,11 @@ void test_text_and_fonts() {
       }
       for (const char* c = "gjpqy"; *c; ++c) CHECK(inkOf(f, static_cast<unsigned char>(*c)).bottom == m.descent);
       // Stems: Classic's Standard 3 px across, its Bold 5; Thin's 2 and 3;
-      // Compact's 2 and 3; Block's 3 and 5 ("I", since its "l" has a foot).
-      const Glyph* l = findGlyph(f, family == FontFamily::Block ? 'I' : 'l');
+      // Compact's 2 and 3; Block's 3 and 5 ("I", since its "l" has a foot;
+      // Compact's l has one too, so there it is "i", whose dot is as wide).
+      const Glyph* l = findGlyph(f, family == FontFamily::Block     ? 'I'
+                                    : family == FontFamily::Compact ? 'i'
+                                                                    : 'l');
       CHECK(l->w == (k == 1 ? kFamilyStems[fam].bold : kFamilyStems[fam].regular));
       // The text styles hold printable ASCII, Latin-1 and every other
       // character the firmware draws.
@@ -2651,13 +2654,15 @@ void test_text_and_fonts() {
   // Drawn as whole pixels: "l" in Standard is a block of the stem's width
   // (3 px in Classic and Block, 2 in Thin and Compact) and the cap height
   // (21 px, 14 in Compact) on the baseline, in Mono and Gray4 alike. In
-  // Block, whose "l" has a foot, "I".
+  // Block, whose "l" has a foot, "I". Compact's "l" has a foot too, in its
+  // last 2 rows, which this leaves out: the stem is the block above it.
   const int stem = kFamilyStems[static_cast<int>(testFamily)].regular;
   const char stemChar = testFamily == FontFamily::Block ? 'I' : 'l';
   const char stemText[2] = {stemChar, 0};
   const Glyph* lg = findGlyph(fonts::kStandard, static_cast<unsigned char>(stemChar));
   const int base = fonts::kStandard.ascent, caps = -lg->top;
   CHECK(caps == (testFamily == FontFamily::Compact ? 14 : 21));
+  const int foot = testFamily == FontFamily::Compact ? 2 : 0;
   for (RenderMode m : {RenderMode::Mono, RenderMode::Gray4}) {
     Screen sc;
     Surface s = sc.surface(m);
@@ -2666,11 +2671,12 @@ void test_text_and_fonts() {
     int ink = 0;
     for (int y = 90; y < 140; ++y)
       for (int x = 5; x < 20; ++x) {
+        if (y >= 100 + base - foot && y < 100 + base) continue;
         const bool in = x >= 10 + lg->left && x < 10 + lg->left + stem && y >= 100 + base - caps && y < 100 + base;
         CHECK(s.at(x, y) == (in ? kBlack : kWhite));
         ink += s.at(x, y) == kBlack;
       }
-    CHECK(ink == stem * caps);
+    CHECK(ink == stem * (caps - foot));
     // A clip cuts a glyph at whole pixels.
     s.clear(kWhite);
     s.setClip({0, 0, 11 + lg->left, 800});
