@@ -510,6 +510,31 @@ rows (K, k, Z, z, 2, the arrows' heads, ×). Dots are 2 x 2. No overshoot.
 accented letters and the Bold, and never overwrites a glyph already in a
 grid; the grids in `fonts/compact/` are the source.
 
+**The reading pass** (Standard, 2026-12-13). Compact Standard was
+redrawn in places for reading in the Reader and Memos, over six rounds of
+proposals set as the Reader sets them. 47 glyphs changed. Bold has not
+had its pass yet, so its glyphs are still Compact v2's.
+
+- **Ends that point.** A 1 px step at the end of a stroke read as a point
+  at this size. A round letter's end now follows its O (or o, or 0) down
+  to 4 px from the top line or the baseline and stops square, 2 px deep:
+  C, G, 2, 3, 5 and ?. 6's bar stops 1 px short of the right edge. S and
+  $ keep open ends, 1 px shorter than before.
+- **c, a and s** go boxier: the outer corners lose one pixel, not three,
+  and the ends turn down in a 2 x 2 block. e's end is 1 px shorter.
+- **Single letters.** f bends square and its bar runs 2 px left of the stem
+  and 3 right (9 px wide); t's bar is 6 px, 2 either side (7 px wide); r is
+  a flat arm with its top left corner cut (7 px wide); l has a short
+  foot; w is 12 px on the 2 px grid; y's bowl closes 1 px above the
+  baseline; Q's tail sits in its corner; 1's flag loses its tip.
+- **Punctuation.** Parentheses, brackets and slashes run 1 px above the
+  capitals and 1 px below the baseline. The colon's dots sit halfway up
+  the figures (rows 8-9 and 14-15), and the semicolon's on the same rows.
+  The double curly quotes are two single quotes 1 px apart. The em
+  dash is 12 px, M's width, and the en dash 7 px.
+- The accented letters on a changed base (Ç, ç, à-å, è-ë, ý, ÿ) take the
+  new base and keep their accents.
+
 **Round 1** (Standard and Bold until 2026-12-02, and Large and Large
 Bold until they were dropped on 2026-12-03) was after the fonts of HandEra's 330, a Palm OS handheld of
 2001 known for its higher-resolution screen and its choice of fonts,
