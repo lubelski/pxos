@@ -963,6 +963,49 @@ void test_datebook_week_layout() {
   }
 }
 
+namespace {
+int countTone(const Surface& px, int x0, int y0, int x1, int y1, uint8_t tone) {
+  int n = 0;
+  for (int yy = y0; yy < y1; ++yy)
+    for (int xx = x0; xx < x1; ++xx) n += px.at(xx, yy) == tone;
+  return n;
+}
+}  // namespace
+
+// The Day view's 12-hour times, short as the Week view's hours (owner,
+// 2026-12-12): "9a", "12:30p", "–10a", the "a" or "p" in the small font in
+// a column of its own. The time column is the widest digits and one of
+// those wide, and the titles start 26 px after it (the bar 5 px after the
+// times, the title 21 px after the bar).
+void test_datebook_day_short_times() {
+  TestStore store;
+  seedEvents(store, designEvents());
+  Rig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  tapArrow(r, 0);
+  tapArrow(r, 0);
+  CHECK(r.at("screen=datebook:day:2026-12-03 page=1/2"));
+  Screen sc;
+  Surface px = sc.surface(RenderMode::Mono);
+  r.app.draw(px, r.t);
+  const Font& f = *fonts::family(testFamily).standard;
+  const Font& small = *fonts::family(FontFamily::Compact).standard;
+  const int ap = std::max(Surface::textWidth(small, "a"), Surface::textWidth(small, "p"));
+  int timeW = std::max(Surface::textWidth(f, "00:00") + ap, Surface::textWidth(small, "All day"));
+  if (lay().tapH(44) >= 2 * lay().line) timeW = std::max(timeW, Surface::textWidth(f, "–00:00") + ap);
+  // Gym, at 7:00, after the two all-day rows: its title's first ink.
+  const int titleX = lay().px(8) + timeW + 5 + 21, gym = dayRowY(2, 2);
+  int left = -1;
+  for (int x = titleX - 6; x < titleX + 30 && left < 0; ++x)
+    if (countTone(px, x, gym - 10, x + 1, gym + 10, kBlack) > 0) left = x;
+  CHECK(left >= titleX && left < titleX + 4);
+  // The "a" ends the time column: ink up to its right edge, none after it
+  // before the bar.
+  const int timeRight = lay().px(8) + timeW;
+  CHECK(countTone(px, timeRight - ap, gym - 16, timeRight, gym + 16, kBlack) > 0);
+  CHECK(countTone(px, timeRight, gym - 16, timeRight + 5, gym + 16, kBlack) == 0);
+}
+
 // The views' pictures, alone at 4x, each as it is and pressed; and the
 // title row of each view, with previous and next at its right.
 void test_datebook_pictures_and_title_rows() {
