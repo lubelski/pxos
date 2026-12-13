@@ -1103,8 +1103,6 @@ void App::drawMonthView(Surface& s) const {
     } else {
       s.text(text, c.x + 8, c.y + 2, num, kBlack);
     }
-    // The day last shown, outlined.
-    if (day == dbDay_) s.strokeRoundRect(c.x + 2, c.y + 2, c.w - 3, c.h - 3, Corners::all(0), 3, kBlack);
     // A mark per event: a black bar for a timed one, an outlined bar for
     // one all day, which runs across its days. The Mac's timed marks are
     // thinner, 3 px to Datebook's 5, and its all-day marks white inside,
@@ -1142,6 +1140,14 @@ void App::drawMonthView(Surface& s) const {
       } else {
         s.textRight(small, c.right() - 5, c.y + 4, more, kBlack);
       }
+    }
+    // The day last shown: a light stipple over the cell's inside, between
+    // its lines, clear of what the cell shows (owner, 2026-12-12: a
+    // background "rather than inventing new lines"; a 3 px outline until
+    // then). Drawn last, so it knows where the cell's ink is.
+    if (day == dbDay_) {
+      const int x0 = c.x == 0 ? c.x : c.x + 1;
+      chrome::lightStipple(s, {x0, c.y + 1, c.right() - x0, c.h - 1});
     }
   }
 }

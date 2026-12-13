@@ -557,7 +557,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `buttonsTop()`; every view ends at the 1 px rule 8 px above them
   (`datebookRuleY()`, `buttonTopY(r) - 9` in the tests), and the Day
   view's scroll bar above it, so a test taps its arrows from
-  `r.app.scrollStrip()`, not `kScrollDownY`. Previous and next are `tapArrow(r, 0|1)`
+  `r.app.scrollStrip()`, not `kScrollDownY`. The Month view's day last
+  shown is `chrome::lightStipple()`, drawn last over the cell's inside;
+  `test_datebook_month_active_stipple` compares the month drawn with that
+  day shown and with another, whose only difference must be the dots. Previous and next are `tapArrow(r, 0|1)`
   (44 px each at the title row's right: upright `TAP:414,26` and
   `458,26`). The Week view's grid is `weekPoint(r, col, minute, first,
   last, rows)`, its scale's hours `first` to `last` worked out as

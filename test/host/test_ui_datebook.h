@@ -1091,6 +1091,76 @@ void test_datebook_day_month_foot() {
   CHECK(lines == 6);
 }
 
+// The Month view's day last shown: a light stipple over its cell's inside
+// (owner, 2026-12-12), in Mono a dot where y is even and x + y a multiple
+// of 4, in Gray4 light gray, kept 1 px clear of the cell's ink; no
+// outline. Saturday 5 December is today, with its black number, marks and
+// "+2": drawn shown and not shown, the two renders differ in that cell by
+// the stipple alone.
+void test_datebook_month_active_stipple() {
+  TestStore store;
+  seedEvents(store, designEvents());
+  Rig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  const int top = lay().titleH() + lay().px(34), bottom = buttonTopY(r) - 9, h = (bottom - top) / 6;
+  // Saturday the 5th: column 5 of the first week (the grid starts Monday
+  // 30 November); its inside is between its lines.
+  const Rect in = {5 * 68 + 1, top + 1, 67, h - 1};
+  Screen shownPx[2], otherPx[2];
+  const RenderMode modes[2] = {RenderMode::Mono, RenderMode::Gray4};
+  // Shown: the 5th, today, from the Day view.
+  CHECK(tapLowerLeft(r, 3) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:month:2026-12-05"));
+  for (int m = 0; m < 2; ++m) {
+    Surface sf = shownPx[m].surface(modes[m]);
+    r.app.draw(sf, r.t);
+  }
+  // Not shown: the 6th, opened from the month, then the month again.
+  CHECK(r.tap(6 * 68 + 34, top + h / 2) == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-06"));
+  tapLowerLeft(r, 3);
+  CHECK(r.at("screen=datebook:month:2026-12-06"));
+  for (int m = 0; m < 2; ++m) {
+    Surface sf = otherPx[m].surface(modes[m]);
+    r.app.draw(sf, r.t);
+  }
+  for (int m = 0; m < 2; ++m) {
+    const Surface a = shownPx[m].surface(modes[m]), b = otherPx[m].surface(modes[m]);
+    const uint8_t dot = m == 0 ? kBlack : kLight;
+    int dots = 0, wrong = 0, ink = 0;
+    for (int y = in.y; y < in.bottom(); ++y)
+      for (int x = in.x; x < in.right(); ++x) {
+        if (b.at(x, y) != kWhite) ++ink;
+        if (a.at(x, y) == b.at(x, y)) continue;
+        // A difference is a dot of the stipple, on the pattern in Mono,
+        // with nothing of the cell's own within 1 px.
+        bool clear = b.at(x, y) == kWhite && a.at(x, y) == dot;
+        if (m == 0) clear = clear && y % 2 == 0 && (x + y) % 4 == 0;
+        for (int dy = -1; dy <= 1; ++dy)
+          for (int dx = -1; dx <= 1; ++dx) {
+            const int nx = x + dx, ny = y + dy;
+            if (nx >= in.x && nx < in.right() && ny >= in.y && ny < in.bottom() && b.at(nx, ny) != kWhite) clear = false;
+          }
+        if (clear) {
+          ++dots;
+        } else {
+          ++wrong;
+        }
+      }
+    CHECK(wrong == 0);
+    CHECK(ink > 100);  // the number, its black box, the marks and "+2"
+    // Most of the inside is paper, so most of the pattern's places are
+    // dots: one pixel in eight in Mono, every clear pixel in Gray4.
+    const int area = in.w * in.h;
+    CHECK(m == 0 ? dots > area / 8 - ink : dots > area - 9 * ink);
+    // Outside the cell's inside, nothing of the stipple: the lines round
+    // it are the same in both renders.
+    for (int x = in.x - 1; x <= in.right(); ++x) CHECK(a.at(x, in.y - 1) == b.at(x, in.y - 1));
+    for (int y = in.y; y < in.bottom(); ++y) CHECK(a.at(in.x - 1, y) == b.at(in.x - 1, y) && a.at(in.right(), y) == b.at(in.right(), y));
+  }
+  renderBoth(r.app, r.t, "datebook-month-other-day");
+}
+
 // The views' pictures, alone at 4x, each as it is and pressed; and the
 // title row of each view, with previous and next at its right.
 void test_datebook_pictures_and_title_rows() {
