@@ -96,9 +96,9 @@ void listItems(Surface& s, const Rect& box, int top, const char* const* items, i
 }
 
 // A dropdown's items sit where v0.1 put them, in a box from y 54: the box
-// now starts 2 px lower, under the rule, and its rows keep their places.
-// Both follow the title row's height.
-int dropdownTop(const TitleRow& row) { return row.h; }
+// now starts under the rule (y 55 in Classic's row, the rule being 3 px),
+// and its rows keep their places. Both follow the title row's height.
+int dropdownTop(const TitleRow& row) { return row.h - 4 + kTitleRuleH; }
 int dropdownItemsTop(const TitleRow& row) { return row.h - 2; }
 
 const Font& titleBold(const TitleRow& row) { return row.bold ? *row.bold : fonts::kBold; }
@@ -114,13 +114,15 @@ int titleTabWidth(const char* title, bool figures, const TitleRow& row) {
 Rect titleTab(Surface& s, const char* title, Size area, bool figures, const TitleRow& row) {
   const Font& f = titleBold(row);
   const int w = titleTabWidth(title, figures, row);
-  s.fillRoundRect(0, 0, w, row.h, {0, 16, 0, 0}, kBlack);
+  // The tab and the rule stop a row short of the row's foot: that row is
+  // paper under the rule (kTitleRuleH).
+  s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
   if (figures) {
     s.textFigures(f, 18, row.textTop, title, kWhite);
   } else {
     s.text(f, 18, row.textTop, title, kWhite);
   }
-  s.fill({0, row.h - 4, area.w, 4}, kBlack);
+  s.fill({0, row.h - 4, area.w, kTitleRuleH}, kBlack);
   return {0, 0, w, row.h};
 }
 
@@ -591,7 +593,7 @@ Rect dropdownRect(const Menu* menus, int count, int open, Size area, const Title
 
 void menuBar(Surface& s, const Menu* menus, int count, int open, Size area, const TitleRow& row) {
   s.fill({0, 0, area.w, row.h}, kWhite);
-  s.fill({0, row.h - 4, area.w, 4}, kBlack);
+  s.fill({0, row.h - 4, area.w, kTitleRuleH}, kBlack);
   for (int i = 0; i < count; ++i) {
     const Rect t = menuTitleRect(menus, count, i, row);
     if (i == open) s.fill(t, kBlack);

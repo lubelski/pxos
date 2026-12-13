@@ -66,7 +66,7 @@ The rules are in one place, `LineLayout` in `src/ui/line_layout.h`:
 
 | Size | Rule | Classic | Compact |
 |---|---|---|---|
-| Title row (`titleH`) | its tapped band, `tapH(52)`, and a 4 px rule | 56 | 48 |
+| Title row (`titleH`) | its tapped band, `tapH(52)`, a 3 px rule and a row of paper | 56 | 48 |
 | A list's first row (`listTop`) | `below(64)` | 64 | 53 |
 | A list row (`rowH`) | `tapH(62)` | 62 | 44 |
 | Prose line pitch (`pitch`) | `px(52)` | 52 | 35 |
