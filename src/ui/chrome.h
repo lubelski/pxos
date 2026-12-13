@@ -222,9 +222,10 @@ void emptyState(Surface& s, const Rect& room, const char* what, const char* then
                 const LineLayout& type = kClassicLayout);
 
 // Datebook's hour lines, lighter than a divider: in Mono one pixel in
-// four black, in Gray4 every other pixel light gray. The pixels are placed
-// by the screen's column, so the lines' dots stand in columns.
-void lightRule(Surface& s, int x, int y, int w);
+// `every` black (4, or 8 for a lighter line), in Gray4 one in half as many
+// light gray. The pixels are placed by the screen's column, so the lines'
+// dots stand in columns, a lighter line's on some of a light one's.
+void lightRule(Surface& s, int x, int y, int w, int every = 4);
 
 // A divider: 1 px of gray, as between the keyboard's keys and the
 // library's books. Mono has no gray, so there it is every other pixel

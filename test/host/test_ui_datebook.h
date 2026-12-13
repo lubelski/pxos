@@ -97,10 +97,16 @@ int buttonTopY(Rig& r) { return r.app.lowerLeftButtonAt(0).y; }
 Point arrowAt(int i) { return {480 - (2 - i) * 44 + 22, lay().titleBandH() / 2}; }
 Refresh tapArrow(Rig& r, int i) { return r.tap(arrowAt(i).x, arrowAt(i).y); }
 // The Week view's grid, as App::weekGeom() lays it out upright for the
-// hours `first` to `last`: the middle of day `col`'s column at `minute`.
-// The hours' labels down its left are as wide as the widest of the day's
-// on the App's clock ("12p", "20:00").
-Point weekPoint(Rig& r, int col, int minute, int first, int last) {
+// hours `first` to `last` under an all-day strip of `rows` rows (none: no
+// strip): the middle of day `col`'s column at `minute`. The hours' labels
+// down its left are as wide as the widest of the day's on the App's clock
+// ("12p", "20:00"); the columns run to the area's right edge, the last
+// taking what is left over; the grid's foot is 8 px of paper above the
+// buttons.
+int weekStripTop() { return lay().titleH() + 2 + std::max(kTouchMin, fonts::family(testFamily).bold->lineHeight + 8) + 2; }
+int weekGridTop(int rows) { return weekStripTop() + (rows > 0 ? rows * 12 + 2 : 0) + 6; }
+int weekGridBottom(Rig& r) { return buttonTopY(r) - 9; }
+Point weekPoint(Rig& r, int col, int minute, int first, int last, int rows = 2) {
   const LineLayout l = lay();
   int labelsW = 0;
   for (int h = 0; h < 24; ++h) {
@@ -109,11 +115,10 @@ Point weekPoint(Rig& r, int col, int minute, int first, int last) {
     labelsW = std::max(labelsW, Surface::textWidth(*fonts::family(FontFamily::Compact).standard, label));
   }
   const int timeRight = labelsW + l.px(4);
-  const int x0 = timeRight + l.px(6), colW = (480 - l.px(8) - x0) / 7;
-  const int headH = std::max(kTouchMin, fonts::family(testFamily).bold->lineHeight + 8);
-  const int gridTop = l.titleH() + 2 + headH + 2 + 2 * 12 + 2 + 6;
-  const int gridBottom = buttonTopY(r) - l.px(8);
-  return {x0 + col * colW + colW / 2, gridTop + (minute - first * 60) * (gridBottom - gridTop) / ((last - first) * 60)};
+  const int x0 = timeRight + l.px(6), colW = (480 - x0) / 7;
+  const int w = col == 6 ? 480 - x0 - 6 * colW : colW;
+  const int gridTop = weekGridTop(rows), gridBottom = weekGridBottom(r);
+  return {x0 + col * colW + w / 2, gridTop + (minute - first * 60) * (gridBottom - gridTop) / ((last - first) * 60)};
 }
 // A day's heading in the Week view.
 Point weekHeading(Rig& r, int col) {
@@ -582,10 +587,10 @@ void test_datebook_backup_without_opening() {
   CHECK(counted);
 }
 
-// A busy week in the grid: three at once (narrower bars side by side), an
-// early start and a late end that stretch the scale, a night across
-// midnight, a multi-day all-day event marked across its days, and three
-// all-day events on a day (a mark and "+2"). Upright and turned.
+// A busy week in the grid: three at once (each later one over the one
+// before), an early start and a late end that stretch the scale, a night
+// across midnight, a multi-day all-day event marked across its days, and
+// three all-day events on a day (three rows). Upright and turned.
 void test_datebook_week_busy() {
   const int32_t mon = dayOf(2026, 12, 14);
   std::vector<Event> ev = {
@@ -612,13 +617,11 @@ void test_datebook_week_busy() {
   tapArrow(r, 1);
   CHECK(r.at("screen=datebook:week:2026-12-19"));
   renderBoth(r.app, r.t, "datebook-week-busy");
-  // The all-day mark across Tuesday to Thursday shows the conference.
-  const Point mark = {weekPoint(r, 2, 0, 0, 24).x, lay().titleH() + 2 +
-                                                       std::max(kTouchMin, fonts::family(testFamily).bold->lineHeight + 8) +
-                                                       2 + 4};
+  // A tap on the strip, here on the conference's mark, opens it.
+  const Point mark = {weekPoint(r, 2, 0, 0, 24, 3).x, weekStripTop() + 4};
   CHECK(r.tap(mark.x, mark.y) == Refresh::Fast);
-  CHECK(logged(" day=2026-12-16"));
-  renderBoth(r.app, r.t, "datebook-week-busy-shown");
+  CHECK(logged("ui: datebook week strip=open rows=3"));
+  renderBoth(r.app, r.t, "datebook-week-busy-strip");
   s.orientation = Orientation::RightEdgeUp;
   Rig t(s, &store, nullptr);
   const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
@@ -633,28 +636,33 @@ void test_datebook_week_busy() {
   renderBoth(t.app, t.t, "turned-datebook-week-busy");
 }
 
-// The week's bars: only the events that overlap share a column's width,
-// and a bar holds its title in Glance, by words, white on Datebook's own
-// and black inside the Mac's outline, none in a bar under 16 px. Upright
-// and turned. Invented events only.
+// The week's bars: where events overlap, the first under the rest, each
+// later one over it; and a bar holds its title in Glance, by words, white
+// on Datebook's own and black inside the Mac's outline, none in a bar
+// under 18 px. Upright and turned. Invented events only.
 void test_datebook_week_titles_and_lanes() {
-  // Lanes by group: three that overlap share the width; one later has the
-  // column to itself.
-  std::vector<LaneSpan> s = {{9 * 60, 11 * 60}, {9 * 60 + 30, 10 * 60}, {9 * 60 + 45, 10 * 60 + 15}, {12 * 60, 13 * 60}};
-  assignLanes(s);
-  CHECK(s[0].lanes == 3 && s[1].lanes == 3 && s[2].lanes == 3);
-  CHECK(s[0].lane == 0 && s[1].lane == 1 && s[2].lane == 2);
-  CHECK(s[3].lanes == 1 && s[3].lane == 0);
+  // A group: three that overlap, the first (earliest) under the others,
+  // drawn in order of start; one later is alone.
+  std::vector<OverlapSpan> s = {{9 * 60, 11 * 60}, {9 * 60 + 30, 10 * 60}, {9 * 60 + 45, 10 * 60 + 15}, {12 * 60, 13 * 60}};
+  stackOverlaps(s);
+  CHECK(!s[0].alone && !s[1].alone && !s[2].alone && s[3].alone);
+  CHECK(s[0].under && !s[1].under && !s[2].under && !s[3].under);
+  CHECK(s[0].order == 0 && s[1].order == 1 && s[2].order == 2 && s[3].order == 3);
   // A chain is one group, in any order: the middle overlaps both ends,
-  // which do not overlap each other, so the last takes the first's lane.
-  std::vector<LaneSpan> chain = {{10 * 60 + 15, 11 * 60}, {9 * 60, 10 * 60}, {9 * 60 + 30, 10 * 60 + 30}};
-  assignLanes(chain);
-  CHECK(chain[1].lane == 0 && chain[2].lane == 1 && chain[0].lane == 0);
-  CHECK(chain[0].lanes == 2 && chain[1].lanes == 2 && chain[2].lanes == 2);
+  // which do not overlap each other.
+  std::vector<OverlapSpan> chain = {{10 * 60 + 15, 11 * 60}, {9 * 60, 10 * 60}, {9 * 60 + 30, 10 * 60 + 30}};
+  stackOverlaps(chain);
+  CHECK(chain[1].under && !chain[2].under && !chain[0].under);
+  CHECK(!chain[0].alone && !chain[1].alone && !chain[2].alone);
+  CHECK(chain[1].order == 0 && chain[2].order == 1 && chain[0].order == 2);
+  // At the same start, the longer is first, under the shorter.
+  std::vector<OverlapSpan> same = {{14 * 60, 14 * 60 + 30}, {14 * 60, 16 * 60}};
+  stackOverlaps(same);
+  CHECK(same[1].under && same[1].order == 0 && !same[0].under && same[0].order == 1);
   // One ending as the next starts do not overlap.
-  std::vector<LaneSpan> touching = {{9 * 60, 10 * 60}, {10 * 60, 11 * 60}};
-  assignLanes(touching);
-  CHECK(touching[0].lanes == 1 && touching[1].lanes == 1);
+  std::vector<OverlapSpan> touching = {{9 * 60, 10 * 60}, {10 * 60, 11 * 60}};
+  stackOverlaps(touching);
+  CHECK(touching[0].alone && touching[1].alone && !touching[0].under);
 
   // The titles' lines: by words; lines past the bar's are not shown, with
   // no mark; a word wider than the line shows the letters that fit.
@@ -694,31 +702,41 @@ void test_datebook_week_titles_and_lanes() {
   Screen sc;
   Surface px = sc.surface(RenderMode::Mono);
   r.app.draw(px, r.t);
-  const int colW = weekPoint(r, 1, 9 * 60, 8, 20).x - weekPoint(r, 0, 9 * 60, 8, 20).x;
-  // A bar's ink in the column: from 6 px in on each side.
-  auto barLeft = [&](int col) { return weekPoint(r, col, 9 * 60, 8, 20).x - colW / 2 + 6; };
-  const int barW = colW - 12;
-  auto y = [&](int minute) { return weekPoint(r, 0, minute, 8, 20).y; };
+  const int colW = weekPoint(r, 1, 9 * 60, 8, 20, 0).x - weekPoint(r, 0, 9 * 60, 8, 20, 0).x;
+  // A bar's ink in the column: from 2 px in on each side.
+  auto barLeft = [&](int col) { return weekPoint(r, col, 9 * 60, 8, 20, 0).x - colW / 2 + 2; };
+  const int barW = colW - 4;
+  auto y = [&](int minute) { return weekPoint(r, 0, minute, 8, 20, 0).y; };
   auto count = [&](int x0, int y0, int x1, int y1, uint8_t tone) {
     int n = 0;
     for (int yy = y0; yy < y1; ++yy)
       for (int xx = x0; xx < x1; ++xx) n += px.at(xx, yy) == tone;
     return n;
   };
-  // Gym: white letters on its black bar, in the bar's first line.
+  // Gym: white letters on its black bar, in the bar's first line, 3 px in
+  // (the bar's first row is 1 px under the hour's line).
   const int gx = barLeft(0);
-  CHECK(count(gx + 2, y(9 * 60) + 3, gx + barW - 2, y(9 * 60) + 3 + g.caps, kWhite) > 10);
-  // Standup's quarter hour is under 16 px: solid black, no title.
-  CHECK(y(11 * 60 + 15) - y(11 * 60) - 2 < 16);
+  CHECK(count(gx + 3, y(9 * 60) + 4, gx + barW - 3, y(9 * 60) + 4 + g.caps, kWhite) > 10);
+  CHECK(count(gx, y(9 * 60) + 1, gx + 3, y(10 * 60) - 1, kWhite) == 0);
+  CHECK(px.at(gx - 1, y(9 * 60 + 30)) == kWhite && px.at(gx, y(9 * 60 + 30)) == kBlack);
+  // Standup's quarter hour is under 18 px: solid black, no title.
+  CHECK(y(11 * 60 + 15) - y(11 * 60) - 2 < 18);
   CHECK(count(gx, y(11 * 60) + 1, gx + barW, y(11 * 60 + 15) - 1, kWhite) == 0);
   // Team sync, the Mac's: black letters inside its white outline.
-  CHECK(count(gx + 2, y(13 * 60) + 3, gx + barW - 2, y(13 * 60) + 3 + g.caps, kBlack) > 10);
-  // Tuesday: Review and Call overlap, so each is narrower than the column's
-  // bar; Lunch, alone, has the whole width, as wide as Gym's.
-  const int tx = barLeft(1);
+  CHECK(count(gx + 3, y(13 * 60) + 4, gx + barW - 3, y(13 * 60) + 4 + g.caps, kBlack) > 10);
+  // Tuesday: Review (9 to 11) and Call (9:30 to 10) overlap. Review, the
+  // first, is 90% of the bar's width at the left; Call 90% at the right,
+  // over it, with a column of paper at its left where it sits on Review.
+  // Lunch, alone, has the whole width, as wide as Gym's.
+  const int tx = barLeft(1), narrow = (barW * 9 + 5) / 10;
   CHECK(px.at(tx + barW - 1, y(12 * 60 + 50)) == kBlack);
-  CHECK(px.at(tx + barW - 1, y(10 * 60 + 30)) == kWhite);
+  CHECK(px.at(tx + narrow - 1, y(10 * 60 + 30)) == kBlack && px.at(tx + narrow, y(10 * 60 + 30)) == kWhite);
   CHECK(px.at(tx, y(10 * 60 + 30)) == kBlack);
+  const int callX = tx + barW - narrow, mid = y(9 * 60 + 50);
+  CHECK(px.at(tx + barW - 1, mid) == kBlack && px.at(callX, mid) == kBlack);
+  CHECK(px.at(callX - 1, mid) == kWhite && px.at(callX - 2, mid) == kBlack);
+  // A row of paper over Call's top, inside Review.
+  CHECK(px.at(callX + 4, y(9 * 60 + 30)) == kWhite && px.at(callX - 2, y(9 * 60 + 30)) == kBlack);
   // Turned: the bars are wider and the hours closer, so a half hour is
   // under 16 px and shows no title, and an hour holds one line.
   Settings st = onSaturday();
@@ -731,6 +749,216 @@ void test_datebook_week_titles_and_lanes() {
   tapLowerLeft(t, 2);
   CHECK(t.at("screen=datebook:week:2026-12-05"));
   renderBoth(t.app, t.t, "turned-datebook-week-titles");
+}
+
+// The week's layout (owner, 2026-12-12): the grid to the area's right
+// edge; the even hours labelled, their lines one dot in four and the odd
+// hours' one in eight; Monday's left edge dotted; the grid's foot a solid
+// rule 8 px of paper above the buttons; the all-day strip as many rows as the busiest day needs, up to
+// three, an ellipsis past them; and the strip opened over the grid by a
+// tap and closed by the next, which does nothing else. Invented events,
+// some as the Mac's own, outlined, as the design's mockups drew them.
+void test_datebook_week_layout() {
+  Settings onTwelfth = testDefaults();
+  onTwelfth.clockSeconds = toSeconds({2026, 12, 12, 9, 41, 0});
+  const int32_t mon = dayOf(2026, 12, 7);
+  // The Mac's week: a stand-up and studio hours each weekday, a few more,
+  // and all-day events as given.
+  const auto macWeek = [&](std::vector<std::array<std::string, 3>> allDay) {
+    std::vector<store::Text> cards;
+    uint32_t id = 0x700;
+    char a[24], b[24];
+    const auto timed = [&](int d, int h, int m, int eh, int em, const char* title) {
+      std::snprintf(a, sizeof(a), "2026-12-%02d %02d:%02d", 7 + d, h, m);
+      std::snprintf(b, sizeof(b), "2026-12-%02d %02d:%02d", 7 + d, eh, em);
+      cards.push_back(outsideCard(++id, a, b, title));
+    };
+    for (int d = 0; d < 5; ++d) {
+      timed(d, 8, 0, 8, 30, "Standup");
+      timed(d, 9, 0, 17, 0, "Studio hours");
+    }
+    timed(2, 15, 0, 15, 45, "Dentist");
+    timed(3, 12, 0, 13, 0, "Lunch with Sam");
+    timed(5, 18, 0, 19, 0, "Bicycle maintenance");
+    timed(6, 13, 0, 13, 30, "Piano");
+    timed(6, 14, 0, 14, 30, "Groceries");
+    timed(6, 15, 0, 15, 30, "Call");
+    for (const auto& e : allDay) cards.push_back(outsideCard(++id, e[0], e[1], e[2]));
+    return std::vector<store::OutsideCalendar>{outsideCal(0x6a7b8c9d, "Work", cards)};
+  };
+  auto count = [](const Surface& px, int x0, int y0, int x1, int y1, uint8_t tone) {
+    int n = 0;
+    for (int yy = y0; yy < y1; ++yy)
+      for (int xx = x0; xx < x1; ++xx) n += px.at(xx, yy) == tone;
+    return n;
+  };
+
+  // No all-day events: no strip, the rule under the headings. Datebook's
+  // own events, three at once on Monday and two on Tuesday; nothing at
+  // the weekend.
+  {
+    TestStore store;
+    seedEvents(store, {timedAt("Review", mon + 7, 9, 0, 11, 0), timedAt("Call", mon + 7, 9, 30, 10, 0),
+                       timedAt("Standup", mon + 7, 9, 45, 10, 15), timedAt("Planning", mon + 8, 10, 0, 12, 0),
+                       timedAt("Sync", mon + 8, 11, 0, 12, 0), timedAt("Lunch with Jo", mon + 9, 12, 0, 13, 0)});
+    Rig r(onTwelfth, &store, nullptr);
+    openDatebookApp(r);
+    tapLowerLeft(r, 2);
+    tapArrow(r, 1);
+    CHECK(r.at("screen=datebook:week:2026-12-19"));
+    renderBoth(r.app, r.t, "datebook-week-overlaps");
+    Screen sc;
+    Surface px = sc.surface(RenderMode::Mono);
+    r.app.draw(px, r.t);
+    const int ruleY = weekStripTop(), top = weekGridTop(0), foot = weekGridBottom(r);
+    CHECK(count(px, 0, ruleY, 480, ruleY + 2, kBlack) == 2 * 480 && px.at(479, ruleY + 2) == kWhite);
+    // The grid's foot a solid rule with 8 px of paper under it, then the
+    // buttons.
+    CHECK(count(px, 0, foot, 480, foot + 1, kBlack) == 480);
+    CHECK(count(px, 0, foot + 1, 480, foot + 9, kBlack) == 0);
+    const Point p0 = weekPoint(r, 0, 8 * 60, 8, 20, 0), p1 = weekPoint(r, 1, 8 * 60, 8, 20, 0);
+    const int colW = p1.x - p0.x, x0 = p0.x - colW / 2;
+    // Monday's left edge is dotted, as the other days' are.
+    CHECK(count(px, x0, top, x0 + 1, foot, kBlack) > (foot - top) / 3);
+    // The even hours are labelled, the odd ones and the last not.
+    auto y = [&](int h) { return weekPoint(r, 0, h * 60, 8, 20, 0).y; };
+    for (int h = 8; h < 20; ++h) CHECK((count(px, 0, y(h) - 8, x0 - 2, y(h) + 9, kBlack) > 0) == (h % 2 == 0));
+    CHECK(count(px, 0, foot - 14, x0 - 2, foot, kBlack) == 0);
+    // An even hour's line is one dot in four, an odd one's one in eight,
+    // across the empty weekend to the area's edge (Sunday's divider left
+    // out).
+    const int sat = x0 + 5 * colW + 1, sunLine = x0 + 6 * colW;
+    auto dots = [&](int h) {
+      return count(px, sat, y(h), 480, y(h) + 1, kBlack) - (px.at(sunLine, y(h)) == kBlack ? 1 : 0);
+    };
+    CHECK(dots(11) > 0 && dots(10) >= 2 * dots(11) - 1 && dots(10) <= 2 * dots(11) + 1);
+    CHECK(count(px, 472, y(10), 480, y(10) + 1, kBlack) == 2);
+    // Three at once: Standup over Call over Review, each later one at the
+    // right with a row of paper over its top where it sits on the one
+    // under it.
+    const int right = x0 + colW - 2 - 1, standupTop = weekPoint(r, 0, 9 * 60 + 45, 8, 20, 0).y + 1;
+    CHECK(px.at(right, standupTop) == kBlack && px.at(right, standupTop - 1) == kWhite);
+    CHECK(px.at(right, standupTop - 2) == kBlack);  // Call, under it
+    CHECK(px.at(right + 1, standupTop) == kWhite && px.at(x0 + 2, y(10) + 10) == kBlack);  // Review, at the left
+    // Turned too.
+    Settings st = onTwelfth;
+    st.orientation = Orientation::RightEdgeUp;
+    Rig t(st, &store, nullptr);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+    t.tap(icon.x, icon.y);
+    t.after();
+    tapLowerLeft(t, 2);
+    const Point next = screenToPortrait(Orientation::RightEdgeUp, 720 - 22, 26);
+    t.tap(next.x, next.y);
+    CHECK(t.at("screen=datebook:week:2026-12-19"));
+    renderBoth(t.app, t.t, "turned-datebook-week-overlaps");
+  }
+
+  // One all-day event, on Friday: one row, its mark a 1 px outline 9 px
+  // tall.
+  {
+    TestStore store;
+    store::OutsideStore outside(nullptr);
+    outside.replace(macWeek({{"2026-12-11", "2026-12-11", "Holiday"}}));
+    Rig r(onTwelfth, &store, nullptr);
+    r.app.setOutsideCalendars(&outside);
+    openDatebookApp(r);
+    tapLowerLeft(r, 2);
+    CHECK(r.at("screen=datebook:week:2026-12-12"));
+    renderBoth(r.app, r.t, "datebook-week-one-all-day");
+    Screen sc;
+    Surface px = sc.surface(RenderMode::Mono);
+    r.app.draw(px, r.t);
+    const int stripY = weekStripTop(), fri = weekPoint(r, 4, 8 * 60, 8, 20, 1).x;
+    CHECK(px.at(fri, stripY) == kBlack && px.at(fri, stripY + 1) == kWhite);
+    CHECK(px.at(fri, stripY + 8) == kBlack && px.at(fri, stripY + 9) == kWhite);
+    CHECK(count(px, 0, stripY + 14, 480, stripY + 16, kBlack) == 2 * 480);  // the strip's rule
+  }
+
+  // More than three on Friday: three rows, two marks and an ellipsis; a
+  // conference across Wednesday and Thursday. A tap opens the strip over
+  // the grid; the next closes it and does nothing else.
+  {
+    TestStore store;
+    store::OutsideStore outside(nullptr);
+    outside.replace(macWeek({{"2026-12-09", "2026-12-10", "Conference"},
+                             {"2026-12-10", "2026-12-10", "Payday"},
+                             {"2026-12-11", "2026-12-11", "Holiday"},
+                             {"2026-12-11", "2026-12-11", "Payday"},
+                             {"2026-12-11", "2026-12-11", "Birthday: Jo"},
+                             {"2026-12-11", "2026-12-11", "Recycling"},
+                             {"2026-12-11", "2026-12-11", "Library"}}));
+    Rig r(onTwelfth, &store, nullptr);
+    r.app.setOutsideCalendars(&outside);
+    openDatebookApp(r);
+    tapLowerLeft(r, 2);
+    CHECK(r.at("screen=datebook:week:2026-12-12"));
+    renderBoth(r.app, r.t, "datebook-week-many-all-day");
+    Screen sc;
+    Surface px = sc.surface(RenderMode::Mono);
+    r.app.draw(px, r.t);
+    const int stripY = weekStripTop();
+    const Point pw = weekPoint(r, 2, 8 * 60, 8, 20, 3), pt = weekPoint(r, 3, 8 * 60, 8, 20, 3),
+                pf = weekPoint(r, 4, 8 * 60, 8, 20, 3);
+    const int colW = pt.x - pw.x;
+    const int wedX = pw.x - colW / 2, thuX = pt.x - colW / 2, friX = pf.x - colW / 2;
+    // Friday: marks in the first two rows; Compact's ellipsis, three 2 px
+    // dots, in the third, and nothing else there.
+    CHECK(px.at(pf.x, stripY) == kBlack && px.at(pf.x, stripY + 12) == kBlack);
+    CHECK(count(px, friX, stripY + 24, friX + colW, stripY + 33, kBlack) == 12);
+    CHECK(count(px, friX, stripY + 33, friX + colW, stripY + 38, kBlack) == 0);
+    // The conference: 4 px in at its start, to the column's edge where it
+    // continues.
+    CHECK(px.at(wedX + 3, stripY + 4) == kWhite && px.at(wedX + 4, stripY + 4) == kBlack);
+    CHECK(px.at(wedX + 5, stripY + 4) == kWhite && px.at(thuX - 1, stripY) == kBlack);
+    CHECK(px.at(thuX - 1, stripY + 4) == kWhite);
+    // A tap on the strip, in its empty third row: opened, a 20 px row for
+    // each of Friday's five, each event one mark.
+    logLines.clear();
+    CHECK(r.tap(weekPoint(r, 0, 8 * 60, 8, 20, 3).x, stripY + 28) == Refresh::Fast);
+    CHECK(logged("ui: datebook week strip=open rows=5 marks=7"));
+    CHECK(!logged("Conference") && !logged("Holiday"));
+    renderBoth(r.app, r.t, "datebook-week-strip-open");
+    r.app.draw(px, r.t);
+    const int stripFoot = stripY + 5 * 20 + 2;
+    CHECK(count(px, 0, stripFoot, 480, stripFoot + 2, kBlack) == 2 * 480);
+    CHECK(count(px, 0, stripFoot + 2, 480, stripFoot + 5, kBlack) > 480);  // the checkered shadow
+    CHECK(count(px, 0, stripY - 2, 480, stripFoot, kBlack) > 0);
+    CHECK(count(px, 0, stripY - 2, wedX, stripFoot, kBlack) == 0);  // the hours under it covered
+    // The conference is one mark across both days, 2 px in, its title in it.
+    CHECK(count(px, wedX + 2, stripY, thuX + colW - 2, stripY + 1, kBlack) == thuX + colW - 4 - wedX);
+    CHECK(px.at(wedX + 1, stripY) == kWhite && px.at(wedX + 2, stripY + 17) == kBlack);
+    CHECK(count(px, wedX + 4, stripY + 3, thuX, stripY + 15, kBlack) > 10);
+    // A tap on a bar closes it, and does not show the bar.
+    const Point studio = weekPoint(r, 0, 12 * 60, 8, 20, 3);
+    CHECK(r.tap(studio.x, studio.y) == Refresh::Fast);
+    CHECK(logged("ui: datebook week strip=closed") && !logged("ui: datebook week shows"));
+    CHECK(r.at("screen=datebook:week:2026-12-12"));
+    // Opened again, next week's arrow only closes it.
+    r.tap(pf.x, stripY + 4);
+    logLines.clear();
+    CHECK(tapArrow(r, 1) == Refresh::Fast);
+    CHECK(logged("ui: datebook week strip=closed") && r.at("screen=datebook:week:2026-12-12"));
+    // And a tap on the strip again closes it.
+    r.tap(pf.x, stripY + 4);
+    logLines.clear();
+    CHECK(r.tap(pf.x, stripY + 4) == Refresh::Fast);
+    CHECK(logged("ui: datebook week strip=closed") && !logged("strip=open"));
+    // Turned: the strip open over the grid.
+    Settings st = onTwelfth;
+    st.orientation = Orientation::RightEdgeUp;
+    Rig t(st, &store, nullptr);
+    t.app.setOutsideCalendars(&outside);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+    t.tap(icon.x, icon.y);
+    t.after();
+    tapLowerLeft(t, 2);
+    CHECK(t.at("screen=datebook:week:2026-12-12"));
+    renderBoth(t.app, t.t, "turned-datebook-week-many-all-day");
+    const Point s = screenToPortrait(Orientation::RightEdgeUp, 400, weekStripTop() + 4);
+    CHECK(t.tap(s.x, s.y) == Refresh::Fast);
+    renderBoth(t.app, t.t, "turned-datebook-week-strip-open");
+  }
 }
 
 // The views' pictures, alone at 4x, each as it is and pressed; and the

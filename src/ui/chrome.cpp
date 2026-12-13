@@ -396,8 +396,8 @@ void emptyState(Surface& s, const Rect& room, const char* what, const char* then
   }
 }
 
-void lightRule(Surface& s, int x, int y, int w) {
-  const int every = s.gray() ? 2 : 4;
+void lightRule(Surface& s, int x, int y, int w, int every) {
+  if (s.gray()) every /= 2;
   for (int dx = 0; dx < w; ++dx) {
     const int col = x + dx + s.shiftX();
     if ((col % every + every) % every == 0) s.fill({x + dx, y, 1, 1}, s.gray() ? kLight : kBlack);

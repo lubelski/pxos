@@ -1417,12 +1417,19 @@ class App {
   // timed event a bar from its start to its end on an hour scale, all-day
   // events as outlined marks under the days' headings.
   struct WeekGeom {
-    int timeRight = 0, x0 = 0, colW = 0;       // the hours' labels, the first column, a column's width
-    int headTop = 0, headH = 0;                // the days' headings
-    int markTop = 0, markRows = 2, markPitch = 12, markH = 9;  // the all-day marks
-    int ruleY = 0, gridTop = 0, gridBottom = 0;
-    int firstHour = 8, lastHour = 20;          // the scale: firstHour at gridTop, lastHour at gridBottom
-    Rect column(int i) const { return {x0 + i * colW, gridTop, colW, gridBottom - gridTop}; }
+    // The hours' labels, the first column, a column's width, and the grid's
+    // right end, the area's: the last column takes what is left over.
+    int timeRight = 0, x0 = 0, colW = 0, right = 0;
+    int headTop = 0, headH = 0;  // the days' headings
+    // The all-day strip under the headings: a row for each of the week's
+    // busiest day's all-day events, up to three (none: no strip), and
+    // that day's count, which the strip opened shows.
+    int markTop = 0, markRows = 0, markPitch = 12, markH = 9, allDayMost = 0;
+    int ruleY = 0, gridTop = 0, gridBottom = 0;  // the strip's rule; the grid, its foot a solid rule
+    int firstHour = 8, lastHour = 20;            // the scale: firstHour at gridTop, lastHour at gridBottom
+    Rect column(int i) const {
+      return {x0 + i * colW, gridTop, i == 6 ? right - x0 - 6 * colW : colW, gridBottom - gridTop};
+    }
     int yOf(int minute) const {
       return gridTop + (minute - firstHour * 60) * (gridBottom - gridTop) / ((lastHour - firstHour) * 60);
     }
@@ -1430,13 +1437,25 @@ class App {
   WeekGeom weekGeom() const;
   // What the week shows: each timed event's bar and each all-day event's
   // mark, by day (0 Monday), with its event.
+  // Timed bars come in the order they are drawn; a bar `over` others
+  // (overlapping events) has a row of paper round it where it sits on them.
   struct WeekMark {
     int day = 0, event = 0;
     Rect r{0, 0, 0, 0};
     bool allDay = false;
     bool startsHere = true, endsHere = true;  // an all-day mark's ends, across days
+    bool over = false;
   };
-  void weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<int>& more) const;
+  // `more`: whether day i has more all-day events than its marks show.
+  void weekMarks(const WeekGeom& g, std::vector<WeekMark>& out, std::vector<bool>& more) const;
+  // The all-day strip opened over the top of the grid: each of the week's
+  // all-day events a mark across its days, in rows (`row`), and the
+  // strip's foot (its rule's top).
+  struct WeekStripMark {
+    int event = 0, row = 0;
+    Rect r{0, 0, 0, 0};
+  };
+  int weekStripMarks(const WeekGeom& g, std::vector<WeekStripMark>& out) const;
   // The Month view's cell.
   int monthTop() const;  // the grid's first row, under the letters
   Rect monthCell(int col, int row) const;
@@ -2157,6 +2176,8 @@ class App {
   // (0: none), and the day of the bar tapped.
   uint32_t weekShown_ = 0;
   int32_t weekShownDay_ = 0;
+  // The Week view's all-day strip opened over the grid, after a tap on it.
+  bool weekStripOpen_ = false;
   bool evEditing_ = false;  // a title typed in place
   Event evEdit_;            // its event as typed (id 0: new, not stored yet)
   bool evEditChanged_ = false;

@@ -68,46 +68,79 @@ any day of the week with a tap on its heading.
 - **Week:** Palm's grid of bars (row 2b). The week shown, Monday to
   Sunday ("30 Nov – 6 Dec" in the tab), a column a day under its heading
   ("M 30", today's black; in the font's bold where "W 30" fits a column,
-  else Compact's bold). The hours down the left on one scale for the
-  whole week, Day starts to Day ends, earlier or later when an event of
-  the week is (42 px an hour for 8:00 to 20:00 in Classic upright; a
-  label every other hour where the hours are closer than a line of the
-  labels' font). The hours' lines are a light stipple, one pixel in four
-  (every other pixel until 2026-12-12, which the owner found too dark:
-  "we should use an even lighter stipple for the horizontal lines"); the
-  lines between the days stay every other pixel. Each timed event is a
-  black bar from its start to its
-  end, 6 px in from its column's sides; events that overlap stand side by
-  side in narrower bars, only those that overlap one another (or through
-  another of their group) sharing the width, so one overlap in the
-  morning leaves the evening's bars whole (`assignLanes` in datebook.h;
-  until 2026-12-12 one overlap narrowed every bar of its day).
+  else Compact's bold). The columns run to the area's right edge, each
+  `(right - x0) / 7` wide, the last taking what is left over (62 px and 68
+  in Classic upright; until 2026-12-12 the grid stopped 8 px short). The
+  hours down the left on one scale for the whole week, Day starts to Day
+  ends, earlier or later when an event of the week is (44 px an hour for
+  8:00 to 20:00 in Classic upright).
+  - **The hours' labels are the even hours,** so noon always has one; where
+    even hours are closer than a line of the labels' font, every fourth.
+    The last hour's label, which would run into the grid's foot, is not
+    shown. A labelled hour's line is a light stipple, one pixel in four
+    (`chrome::lightRule`); an unlabelled one's one in eight. Every hour was
+    labelled until 2026-12-12 (the owner: label every other hour, so the
+    lines between read lighter). The lines between the days are every
+    other pixel, Monday's left edge too, and the grid's foot is a 1 px
+    solid rule, 8 px of paper above the buttons, in place of the last
+    hour's dotted line.
+  - **Each timed event** is a black bar from its start to its end, 2 px in
+    from its column's sides (6 until 2026-12-12). **Where events overlap**
+    (one another, or through others of their group), the group's first,
+    the earliest start and the longest at the same start, is 90% of the
+    bar's width at the left; each later one is 90% at the right, drawn
+    over it in order of start, with a row of paper round it where it sits
+    on the bars under it (`stackOverlaps` in datebook.h). An event that
+    overlaps none has the whole width. Bars side by side in narrower lanes
+    did this until 2026-12-12; the owner chose the overlap over five rounds
+    of mockups. Three or more at once follow the same rule, which the owner
+    had not seen drawn when it was built.
   - **A bar shows its title** in [Glance](fonts.md#glance), white on
     Datebook's own bars and black inside the Mac's outlined ones: by words,
-    as many lines as the bar holds, 2 px in from its edges, a line every
-    14 px (capitals and descender, and a row of paper). A bar under 16 px
-    shows none (upright a quarter hour; turned a half hour). Lines past
-    what the bar holds are not shown, and nothing marks the cut, since a
-    tap shows the title whole; a word wider than the bar shows the letters
-    that fit; a line cut short does not end on "&", "/" or "-"
-    (`wrapWordsUnmarked` in text_fit.h). Upright in Classic a bar is 49 px
-    wide, 46 px of text, about 8 characters; turned 84 px, about 14. The
-    owner asked for it after first using Datebook: text "not supposed to
-    be read outright, but is supposed to invite you to tap, or to remind
-    you what you already read" (2026-12-11), and chose the rules on a Figma
-    board. A title is never logged; the log has counts and ids only.
+    as many lines as the bar holds, 3 px in from its edges (2 until
+    2026-12-12), a line every 14 px (capitals and descender, and a row of
+    paper). A bar under 18 px shows none (upright a quarter hour; turned a
+    half hour). Lines past what the bar holds are not shown, and nothing
+    marks the cut, since a tap shows the title whole; a word wider than the
+    bar shows the letters that fit; a line cut short does not end on "&",
+    "/" or "-" (`wrapWordsUnmarked` in text_fit.h). Upright in Classic a
+    bar is 58 px wide, 52 px of text, about 9 characters; turned 93 px,
+    about 15. The owner asked for it after first using Datebook: text "not
+    supposed to be read outright, but is supposed to invite you to tap, or
+    to remind you what you already read" (2026-12-11), and chose the rules
+    on a Figma board. A title is never logged; the log has counts and ids
+    only.
   A night across midnight is a bar to the day's foot, then one from the
-  next day's top. All-day events are outlined marks under the headings,
-  two rows; a multi-day one runs across its days as one mark; with more
-  than two on a day, the first and "+N".
-  - **A tap on a bar** (or a mark; a short bar is reached within the
-    touch floor) shows its day, time and title over the headings, the bar
-    outlined, until the next tap. **A second tap on that bar, or a tap on
-    the title shown, opens its day** in the Day view, on the page that
-    holds the event, the event chosen (Delete Event… acts on it). This is
-    the design's own caption ("A second tap on it opens the day"); the
-    title being a target too means a finger that lands a little off the
-    thin bar still gets there. Any other tap puts the title away.
+  next day's top.
+  - **The all-day strip** under the headings has as many rows as the
+    week's busiest day has all-day events, up to three, 12 px a row; a
+    week with none has no strip, and the grid starts higher. Each event is
+    a mark 9 px tall with a 1 px border, 4 px in at a day where it starts
+    or ends and running to the column's edge where it continues; a
+    multi-day one runs across its days. A day with more than three shows
+    two marks and Compact's ellipsis in the middle of the third row. Until
+    2026-12-12 the strip was always two rows, the marks' borders 2 px, and
+    a day with more showed one mark and "+N".
+  - **A tap anywhere on the strip opens it** over the top of the grid,
+    which keeps its place: white from the strip's top, a 20 px row for each
+    all-day event of the busiest day, each event one mark 18 px tall with a
+    1 px border, 2 px in as the bars are, across its days and titled in
+    Glance from its first day, one line cut at a word; under them a 2 px
+    rule and a 3 px checkered shadow. The next tap, on the strip or
+    anywhere else, closes it and does nothing else. The log says `ui:
+    datebook week strip=open rows=N marks=M` and `strip=closed`. A
+    multi-day event keeps one row across its days in the open strip; the
+    closed strip's rows are each day's own order, as before.
+  - **A tap on a bar** (a short bar is reached within the touch floor;
+    where bars overlap, the one on top under the finger) shows its day,
+    time and title over the headings, the bar outlined, until the next
+    tap. **A second tap on that bar, or a tap on the title shown, opens its
+    day** in the Day view, on the page that holds the event, the event
+    chosen (Delete Event… acts on it). This is the design's own caption ("A
+    second tap on it opens the day"); the title being a target too means a
+    finger that lands a little off the thin bar still gets there. Any other
+    tap puts the title away. An all-day event's mark is no longer tapped
+    alone: the strip opens instead.
   - With no title shown, a day's heading or its empty column opens that
     day.
 - **Month:** "December 2026", the days' letters, and always six weeks of
@@ -258,8 +291,8 @@ keeps the 24-hour form (`ui: event time 10:00 – 9:00 Sun`).
 ## Turned
 
 Turned (800 x 480), the Week view is the same grid, plainly fitted: its
-columns wider (94 px in Classic) and its hours closer (22 px an hour for
-8:00 to 20:00), New and the views at the lower left as upright. The
+columns wider (97 px in Classic) and its hours closer, New and the views
+at the lower left as upright. The
 two-page spread drawn for option A went with it. The Day view shows fewer
 hours a page, and the Month view's cells are shorter, their "+N" beside
 the number.

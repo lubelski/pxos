@@ -2117,6 +2117,7 @@ Refresh App::showPage(int next) {
   if (screen_ == Screen::Datebook) {
     if (!commitEventEdit("page")) return openAlert("Event", "Not saved", "The event store is full or not available.");
     weekShown_ = 0;
+    weekStripOpen_ = false;
     dbPage_ = next;
   }
   if (screen_ == Screen::Launcher) launcherPage_ = next;

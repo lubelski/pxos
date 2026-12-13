@@ -354,40 +354,42 @@ bool eventSpanOn(const Event& e, int32_t day, int& from, int& to) {
   return true;
 }
 
-void assignLanes(std::vector<LaneSpan>& spans) {
-  // By start, the earlier given first at the same start. A day holds a
-  // few spans, so an insertion sort: std::stable_sort cost 1.6 KB of flash.
+void stackOverlaps(std::vector<OverlapSpan>& spans) {
+  // By start, the longer first at the same start, then the earlier given.
+  // A day holds a few spans, so an insertion sort: std::stable_sort cost
+  // 1.6 KB of flash.
+  const auto before = [&](size_t a, size_t b) {
+    const OverlapSpan &x = spans[a], &y = spans[b];
+    if (x.from != y.from) return x.from < y.from;
+    if (x.to != y.to) return x.to > y.to;
+    return a < b;
+  };
   std::vector<size_t> order(spans.size());
   for (size_t i = 0; i < order.size(); ++i) {
     size_t k = i;
-    while (k > 0 && spans[order[k - 1]].from > spans[i].from) {
+    while (k > 0 && before(i, order[k - 1])) {
       order[k] = order[k - 1];
       --k;
     }
     order[k] = i;
   }
-  // A group runs until a span starts at or after every end so far; each
-  // span in it takes the first lane free at its start.
-  std::vector<int> laneEnds;
+  // A group runs until a span starts at or after every end so far.
   size_t groupStart = 0;
   int groupEnd = 0;
-  auto closeGroup = [&](size_t end) {
-    for (size_t k = groupStart; k < end; ++k) spans[order[k]].lanes = static_cast<int>(laneEnds.size());
-    laneEnds.clear();
-    groupStart = end;
-  };
-  for (size_t k = 0; k < order.size(); ++k) {
-    LaneSpan& sp = spans[order[k]];
-    if (k > groupStart && sp.from >= groupEnd) closeGroup(k);
-    if (k == groupStart) groupEnd = sp.to;
-    size_t lane = 0;
-    while (lane < laneEnds.size() && laneEnds[lane] > sp.from) ++lane;
-    if (lane == laneEnds.size()) laneEnds.push_back(0);
-    laneEnds[lane] = sp.to;
-    sp.lane = static_cast<int>(lane);
-    groupEnd = std::max(groupEnd, sp.to);
+  for (size_t k = 0; k <= order.size(); ++k) {
+    if (k == order.size() || (k > groupStart && spans[order[k]].from >= groupEnd)) {
+      const bool alone = k - groupStart == 1;
+      for (size_t m = groupStart; m < k; ++m) {
+        spans[order[m]].alone = alone;
+        spans[order[m]].under = !alone && m == groupStart;
+      }
+      groupStart = k;
+      if (k == order.size()) break;
+    }
+    OverlapSpan& sp = spans[order[k]];
+    sp.order = static_cast<int>(k);
+    groupEnd = k == groupStart ? sp.to : std::max(groupEnd, sp.to);
   }
-  closeGroup(order.size());
 }
 
 std::vector<DaySlot> daySlots(const std::vector<Event>& events, int32_t day, int firstHour, int lastHour,

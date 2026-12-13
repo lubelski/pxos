@@ -555,12 +555,21 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   272 for Week and Month at y 676). Previous and next are `tapArrow(r, 0|1)`
   (44 px each at the title row's right: upright `TAP:414,26` and
   `458,26`). The Week view's grid is `weekPoint(r, col, minute, first,
-  last)`, its scale's hours `first` to `last` worked out as `weekGeom()`
-  does (the design week runs 7:00 to 22:00), and a heading
-  `weekHeading(r, col)`. A timed bar sits 6 px in from its column's sides
-  (`colW - 12` wide for one lane); the lanes are `assignLanes()`, pure, in
-  datebook.h, and a bar's title lines `wrapWordsUnmarked()` in
-  text_fit.h, both tested in `test_datebook_week_titles_and_lanes`. Event Details' and Event Time's
+  last, rows)`, its scale's hours `first` to `last` worked out as
+  `weekGeom()` does (the design week runs 7:00 to 22:00) and `rows` the
+  all-day strip's, which follow the week (its busiest day's all-day
+  events, 0 to 3; the design week has 2, the default); `weekStripTop()`,
+  `weekGridTop(rows)` and `weekGridBottom(r)` are the strip's and grid's
+  edges, and a heading `weekHeading(r, col)`. The last column is wider
+  (the remainder to the area's edge), so a test about widths uses the
+  first columns. A timed bar sits 2 px in from its column's sides
+  (`colW - 4` wide alone, 90% of that where events overlap); the overlap
+  order is `stackOverlaps()`, pure, in datebook.h, and a bar's title lines
+  `wrapWordsUnmarked()` in text_fit.h, tested in
+  `test_datebook_week_titles_and_lanes`; the strip, the hours and the
+  rules in `test_datebook_week_layout`. A pixel test reads a Mono render
+  with `px.at(x, y)` after `r.app.draw(px, r.t)`; the week's
+  WeekGeom is private, so tests work its numbers out themselves. Event Details' and Event Time's
   parts are `tapRow(r, i)` (Details: Date, Time, Note; Event Time: Start,
   End, hour or day, minutes or month, year, Up, Down, All day) and
   `tapButton(r, i)`. Event Time and Go to Date draw at Classic's sizes in
