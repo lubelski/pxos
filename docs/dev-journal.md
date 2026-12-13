@@ -5323,3 +5323,30 @@ across the whole area. The days' letters stay centred over their columns,
 and a cell's contents keep their offsets from its left edge, so the first
 column's number is 2 px further left than it was (3 turned).
 
+## 2026-12-12: the week's events that start together, side by side (branch `opus/datebook-week-labels-and-same-start`)
+
+The 90% overlap let a later event cover an earlier one's title when both
+start at about the same time: two at 14:00, the shorter over the longer,
+left a sliver of the longer's first line. The owner chose to put such
+events side by side.
+
+**Decision: the measure is a title's line on screen, between tops in
+order of start.** A bar needs 18 px for a line of Glance with its 3 px
+padding, so a later bar whose top is at least 18 px below every earlier
+top in its group can cover the earlier bars without hiding a first line.
+Comparing each top with the one just before it, not with the group's
+first, is what keeps that true for three or more: 0, 15 and 30 px apart
+chain into one row of three lanes, where comparing with the first would
+put the third over the second 15 px below its top. It is in pixels, not
+minutes: upright a half hour is about 22 px, so starts half an hour apart
+keep the overlap, and turned it is about 11 px, so they stand side by
+side.
+
+**Decision: a row of lanes takes a bar's place in the 90% rule.** The
+group's first row is the 90% at the left (or the whole width when it is
+the whole group), each later row the 90% at the right, split evenly into
+its lanes 2 px apart, the last lane taking what is left over. So the
+overlap's look is unchanged where starts are far apart, and side by side
+appears only where it is needed. Narrow lanes cut long words to the
+letters that fit, as a narrow bar always has.
+

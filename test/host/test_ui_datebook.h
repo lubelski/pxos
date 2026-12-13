@@ -640,32 +640,67 @@ void test_datebook_week_busy() {
 }
 
 // The week's bars: where events overlap, the first under the rest, each
-// later one over it; and a bar holds its title in Glance, by words, white
-// on Datebook's own and black inside the Mac's outline, none in a bar
-// under 18 px. Upright and turned. Invented events only.
+// later one over it, and those that start less than a title's line apart
+// side by side; and a bar holds its title in Glance, by words, white on
+// Datebook's own and black inside the Mac's outline, none in a bar under
+// 18 px. Upright and turned. Invented events only.
 void test_datebook_week_titles_and_lanes() {
-  // A group: three that overlap, the first (earliest) under the others,
-  // drawn in order of start; one later is alone.
-  std::vector<OverlapSpan> s = {{9 * 60, 11 * 60}, {9 * 60 + 30, 10 * 60}, {9 * 60 + 45, 10 * 60 + 15}, {12 * 60, 13 * 60}};
+  // The spans' tops on screen, a minute a pixel, for the rule of a title's
+  // line (18 px) between starts.
+  const auto spans = [](std::vector<std::pair<int, int>> v) {
+    std::vector<OverlapSpan> out;
+    for (const auto& [from, to] : v) {
+      OverlapSpan sp;
+      sp.from = from;
+      sp.to = to;
+      sp.top = from;
+      out.push_back(sp);
+    }
+    return out;
+  };
+  const auto whole = [](const OverlapSpan& sp) { return !sp.under && !sp.over && sp.lanes == 1; };
+  // A group: three that overlap, their starts 30 and 15 minutes apart,
+  // drawn in order of start; one later is alone. With no side by side,
+  // the first is under the others.
+  std::vector<OverlapSpan> s = spans({{540, 660}, {570, 600}, {585, 615}, {720, 780}});
   stackOverlaps(s);
-  CHECK(!s[0].alone && !s[1].alone && !s[2].alone && s[3].alone);
-  CHECK(s[0].under && !s[1].under && !s[2].under && !s[3].under);
+  CHECK(s[0].under && s[1].over && s[2].over && whole(s[3]));
+  CHECK(s[0].lanes == 1 && s[1].lanes == 1 && s[2].lanes == 1);
   CHECK(s[0].order == 0 && s[1].order == 1 && s[2].order == 2 && s[3].order == 3);
+  // Side by side under 18 px: the second and third start 15 apart, so they
+  // stand side by side over the first, which starts 30 before.
+  s = spans({{540, 660}, {570, 600}, {585, 615}, {720, 780}});
+  stackOverlaps(s, 18);
+  CHECK(s[0].under && s[0].lanes == 1);
+  CHECK(s[1].over && s[2].over && s[1].lanes == 2 && s[2].lanes == 2 && s[1].lane == 0 && s[2].lane == 1);
+  CHECK(whole(s[3]));
+  // Two at the same start: side by side, the longer first, neither over
+  // the other, the whole width shared.
+  std::vector<OverlapSpan> same = spans({{840, 870}, {840, 960}});
+  stackOverlaps(same, 18);
+  CHECK(!same[0].under && !same[0].over && !same[1].under && !same[1].over);
+  CHECK(same[1].lane == 0 && same[0].lane == 1 && same[0].lanes == 2 && same[1].order == 0);
+  // With no side by side, the longer is first, under the shorter.
+  same = spans({{840, 870}, {840, 960}});
+  stackOverlaps(same);
+  CHECK(same[1].under && same[1].order == 0 && same[0].over && same[0].order == 1);
+  // Pair by pair in order of start: 0, 15 and 30 px chain into one row of
+  // three, though the first and last are 30 apart, so the third hides no
+  // title; one 18 px after the one before it goes over them.
+  std::vector<OverlapSpan> row = spans({{600, 700}, {615, 700}, {630, 700}, {648, 700}});
+  stackOverlaps(row, 18);
+  CHECK(row[0].lanes == 3 && row[1].lanes == 3 && row[2].lanes == 3 && row[2].lane == 2);
+  CHECK(row[0].under && row[1].under && row[2].under && row[3].over && row[3].lanes == 1);
   // A chain is one group, in any order: the middle overlaps both ends,
   // which do not overlap each other.
-  std::vector<OverlapSpan> chain = {{10 * 60 + 15, 11 * 60}, {9 * 60, 10 * 60}, {9 * 60 + 30, 10 * 60 + 30}};
-  stackOverlaps(chain);
-  CHECK(chain[1].under && !chain[2].under && !chain[0].under);
-  CHECK(!chain[0].alone && !chain[1].alone && !chain[2].alone);
+  std::vector<OverlapSpan> chain = spans({{615, 660}, {540, 600}, {570, 630}});
+  stackOverlaps(chain, 18);
+  CHECK(chain[1].under && chain[2].over && chain[0].over);
   CHECK(chain[1].order == 0 && chain[2].order == 1 && chain[0].order == 2);
-  // At the same start, the longer is first, under the shorter.
-  std::vector<OverlapSpan> same = {{14 * 60, 14 * 60 + 30}, {14 * 60, 16 * 60}};
-  stackOverlaps(same);
-  CHECK(same[1].under && same[1].order == 0 && !same[0].under && same[0].order == 1);
-  // One ending as the next starts do not overlap.
-  std::vector<OverlapSpan> touching = {{9 * 60, 10 * 60}, {10 * 60, 11 * 60}};
-  stackOverlaps(touching);
-  CHECK(touching[0].alone && touching[1].alone && !touching[0].under);
+  // One ending as the next starts do not overlap, however close.
+  std::vector<OverlapSpan> touching = spans({{540, 545}, {545, 600}});
+  stackOverlaps(touching, 18);
+  CHECK(whole(touching[0]) && whole(touching[1]));
 
   // The titles' lines: by words; lines past the bar's are not shown, with
   // no mark; a word wider than the line shows the letters that fit.
@@ -841,12 +876,19 @@ void test_datebook_week_layout() {
     };
     CHECK(dots(11) > 0 && dots(10) >= 2 * dots(11) - 1 && dots(10) <= 2 * dots(11) + 1);
     CHECK(count(px, 472, y(10), 480, y(10) + 1, kBlack) == 2);
-    // Three at once: Standup over Call over Review, each later one at the
-    // right with a row of paper over its top where it sits on the one
-    // under it.
-    const int right = x0 + colW - 2 - 1, standupTop = weekPoint(r, 0, 9 * 60 + 45, 8, 20, 0).y + 1;
+    // Three at once: Review at 9:00 under the others at the left; Call at
+    // 9:30 and Standup at 9:45, less than a title's line apart, side by
+    // side over it at the right, 2 px apart, with paper round them where
+    // they sit on Review.
+    const int inner = colW - 4, narrow = (inner * 9 + 5) / 10;
+    const int roomX = x0 + 2 + inner - narrow, laneW = (narrow - 2) / 2, right = roomX + narrow - 1;
+    const int standupTop = weekPoint(r, 0, 9 * 60 + 45, 8, 20, 0).y + 1, both = weekPoint(r, 0, 9 * 60 + 55, 8, 20, 0).y;
     CHECK(px.at(right, standupTop) == kBlack && px.at(right, standupTop - 1) == kWhite);
-    CHECK(px.at(right, standupTop - 2) == kBlack);  // Call, under it
+    CHECK(px.at(right, standupTop - 2) == kWhite);  // nothing over Standup: Call is beside it
+    CHECK(px.at(roomX, both) == kBlack && px.at(roomX + laneW - 1, both) == kBlack);   // Call
+    CHECK(px.at(roomX + laneW, both) == kWhite && px.at(roomX + laneW + 1, both) == kWhite);  // the gap
+    CHECK(px.at(roomX + laneW + 2, both) == kBlack && px.at(right, both) == kBlack);  // Standup
+    CHECK(px.at(roomX - 1, both) == kWhite && px.at(roomX - 2, both) == kBlack);  // paper, then Review
     CHECK(px.at(right + 1, standupTop) == kWhite && px.at(x0 + 2, y(10) + 10) == kBlack);  // Review, at the left
     // Turned too.
     Settings st = onTwelfth;

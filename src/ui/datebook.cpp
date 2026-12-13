@@ -354,7 +354,7 @@ bool eventSpanOn(const Event& e, int32_t day, int& from, int& to) {
   return true;
 }
 
-void stackOverlaps(std::vector<OverlapSpan>& spans) {
+void stackOverlaps(std::vector<OverlapSpan>& spans, int sideBySide) {
   // By start, the longer first at the same start, then the earlier given.
   // A day holds a few spans, so an insertion sort: std::stable_sort cost
   // 1.6 KB of flash.
@@ -373,21 +373,38 @@ void stackOverlaps(std::vector<OverlapSpan>& spans) {
     }
     order[k] = i;
   }
-  // A group runs until a span starts at or after every end so far.
-  size_t groupStart = 0;
-  int groupEnd = 0;
+  // A group runs until a span starts at or after every end so far; within
+  // it, a cluster until a span's top is `sideBySide` or more below the one
+  // before it.
+  const auto closeCluster = [&](size_t start, size_t end) {
+    for (size_t m = start; m < end; ++m) {
+      spans[order[m]].lane = static_cast<int>(m - start);
+      spans[order[m]].lanes = static_cast<int>(end - start);
+    }
+  };
+  size_t groupStart = 0, clusterStart = 0;
+  int groupEnd = 0, clusters = 0;
   for (size_t k = 0; k <= order.size(); ++k) {
-    if (k == order.size() || (k > groupStart && spans[order[k]].from >= groupEnd)) {
-      const bool alone = k - groupStart == 1;
+    const bool newGroup = k == order.size() || (k > groupStart && spans[order[k]].from >= groupEnd);
+    if (k > clusterStart &&
+        (newGroup || spans[order[k]].top - spans[order[k - 1]].top >= sideBySide)) {
+      closeCluster(clusterStart, k);
+      clusterStart = k;
+      ++clusters;
+    }
+    if (newGroup) {
       for (size_t m = groupStart; m < k; ++m) {
-        spans[order[m]].alone = alone;
-        spans[order[m]].under = !alone && m == groupStart;
+        OverlapSpan& sp = spans[order[m]];
+        sp.under = clusters > 1 && sp.under;
+        sp.over = clusters > 1 && !sp.under;
       }
       groupStart = k;
+      clusters = 0;
       if (k == order.size()) break;
     }
     OverlapSpan& sp = spans[order[k]];
     sp.order = static_cast<int>(k);
+    sp.under = clusters == 0;  // in the group's first cluster, so far
     groupEnd = k == groupStart ? sp.to : std::max(groupEnd, sp.to);
   }
 }

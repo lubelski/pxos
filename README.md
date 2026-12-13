@@ -568,8 +568,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   edges, and a heading `weekHeading(r, col)`. The last column is wider
   (the remainder to the area's edge), so a test about widths uses the
   first columns. A timed bar sits 2 px in from its column's sides
-  (`colW - 4` wide alone, 90% of that where events overlap); the overlap
-  order is `stackOverlaps()`, pure, in datebook.h, and a bar's title lines
+  (`colW - 4` wide alone, 90% of that where events overlap, split into
+  lanes 2 px apart where they start less than 18 px apart); the overlap
+  order and lanes are `stackOverlaps(spans, 18)`, pure, in datebook.h (a
+  test gives each span's `top`; with no second argument there are no
+  lanes), and a bar's title lines
   `wrapWordsUnmarked()` in text_fit.h, tested in
   `test_datebook_week_titles_and_lanes`; the strip, the hours and the
   rules in `test_datebook_week_layout`. A pixel test reads a Mono render
