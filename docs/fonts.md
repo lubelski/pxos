@@ -512,8 +512,10 @@ grid; the grids in `fonts/compact/` are the source.
 
 **The reading pass** (Standard, 2026-12-13). Compact Standard was
 redrawn in places for reading in the Reader and Memos, over six rounds of
-proposals set as the Reader sets them. 47 glyphs changed. Bold has not
-had its pass yet, so its glyphs are still Compact v2's.
+proposals set as the Reader sets them. 47 glyphs changed. Bold followed
+the same day: the same 47, built from the new Standard by Bold's rule
+below, with w drawn by hand (three 3 px strokes, 15 px wide) and the curly
+quotes widened away from their 1 px gap.
 
 - **Ends that point.** A 1 px step at the end of a stroke read as a point
   at this size. A round letter's end now follows its O (or o, or 0) down
