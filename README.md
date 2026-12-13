@@ -554,7 +554,10 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `buttonH()`, after New and `buttonGap()`; upright Classic centers 218 and
   272 for Week and Month at y 684). Datebook's buttons are its own row,
   8 px above the device bar (`datebookButtonsTop()`), not the system's
-  `buttonsTop()`, which the Day and Month views still end at. Previous and next are `tapArrow(r, 0|1)`
+  `buttonsTop()`; every view ends at the 1 px rule 8 px above them
+  (`datebookRuleY()`, `buttonTopY(r) - 9` in the tests), and the Day
+  view's scroll bar above it, so a test taps its arrows from
+  `r.app.scrollStrip()`, not `kScrollDownY`. Previous and next are `tapArrow(r, 0|1)`
   (44 px each at the title row's right: upright `TAP:414,26` and
   `458,26`). The Week view's grid is `weekPoint(r, col, minute, first,
   last, rows)`, its scale's hours `first` to `last` worked out as

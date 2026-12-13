@@ -176,9 +176,14 @@ any day of the week with a tap on its heading.
   above it at Classic's line, 11 at Compact's), so the Week view's grid
   can end in a rule centred between them and the buttons. It is
   Datebook's alone on trial: the owner wants the room to prove itself here
-  before it is the system's (2026-12-12). The Day and Month views keep
-  their own feet where they were; only the buttons moved. With the
-  keyboard open they sit where the system's do.
+  before it is the system's (2026-12-12). With the keyboard open they sit
+  where the system's do.
+- **A 1 px rule across the area, 8 px of paper above the buttons,** is
+  the foot of every view (`datebookRuleY()`): the Week view's grid ends on
+  it, the Month view's last row of cells too, and the Day view's rows and
+  its scroll bar end above it. It was the Week view's alone until the
+  owner asked for "the action bar on those two to match the week views"
+  (2026-12-12).
 - **Options > Go to Today** shows today in the view shown; **Go to
   Date…** opens Set Date, titled Go to Date, with a Today button that
   goes straight there.
