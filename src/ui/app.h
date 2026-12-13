@@ -1410,7 +1410,8 @@ class App {
   int datebookViewButtonsRoom() const;
   static void drawViewPicture(Surface& s, DateView v, int x, int y, uint8_t tone);
   Refresh tapWeekView(int x, int y);
-  // The foot: New, and Day, Week and Month as push buttons.
+  // The foot: New, and Day, Week and Month as push buttons, their top.
+  int datebookButtonsTop() const;
   Rect datebookNewButton() const;
   Rect datebookViewButton(int v) const;
   // The Week view (design page "Datebook", row 2b): a column a day, each

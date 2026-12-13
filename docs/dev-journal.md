@@ -5278,3 +5278,13 @@ centred on the grid's top line and its top reaches the rule under the
 strip, as it did before. The owner's rule drops a label that runs into the
 grid's foot; whether to treat the top the same way is left to the owner.
 
+**Decision: Datebook's buttons 8 px above the device bar, Datebook only.**
+The owner chose the Week view's foot as a rule with 8 px of paper above
+and below the buttons, and the buttons 8 px above the device bar. The
+system's row (`buttonsTop()`, 16 px above at Classic's line, 11 at
+Compact's) stays as it is in every other app: the owner wants the room
+to prove itself in Datebook before it becomes the system's.
+`datebookButtonsTop()` places New and the views in all three views, so
+switching views does not move them; the Day and Month views' own feet
+still end at `buttonsTop()`. Pixels in every font, so at Classic's line
+the buttons moved 8 px, at Compact's 3.

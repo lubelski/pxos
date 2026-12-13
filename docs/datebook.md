@@ -171,6 +171,14 @@ any day of the week with a tap on its heading.
   on an upright screen in Classic (room for three views more; five with a
   12 px black border on both sides), eight in Compact, more turned
   (`datebookViewButtonsRoom()`). Each shows the day last shown.
+- **New and the views sit 8 px above the device bar** in all three views
+  (`datebookButtonsTop()`), lower than the system's row of buttons (16 px
+  above it at Classic's line, 11 at Compact's), so the Week view's grid
+  can end in a rule centred between them and the buttons. It is
+  Datebook's alone on trial: the owner wants the room to prove itself here
+  before it is the system's (2026-12-12). The Day and Month views keep
+  their own feet where they were; only the buttons moved. With the
+  keyboard open they sit where the system's do.
 - **Options > Go to Today** shows today in the view shown; **Go to
   Date…** opens Set Date, titled Go to Date, with a Today button that
   goes straight there.
