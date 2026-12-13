@@ -67,6 +67,14 @@
 
 namespace ui {
 
+// The Day view's variants for a round of renders (app_datebook.cpp):
+// spacing 0 today's, 1 A (fixed and tight), 2 B (sized to the day); bracket
+// 0 today's bar, 1 a thin "[", 2 the bar with ticks.
+extern int gDayVariantSpacing;
+extern int gDayVariantBracket;
+int dayBarW();
+int dayBarStep();
+
 // The device's buttons: the capacitive pad below the screen (the bottom
 // button) and the two side buttons.
 enum class Key : uint8_t { BottomButton, LeftButton, RightButton };

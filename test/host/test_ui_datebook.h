@@ -1091,6 +1091,76 @@ void test_datebook_day_month_foot() {
   CHECK(lines == 6);
 }
 
+// The Day view's spacing and bracket variants, rendered for the owner to
+// choose from (a round of renders; the switches go once one is chosen):
+// today's, and spacing A (fixed, tight) or B (sized to the day) with the
+// thin "[" (1) or the bar with ticks (2). Invented events only.
+void test_datebook_day_variants() {
+  struct Variant {
+    const char* name;
+    int spacing, bracket;
+  };
+  const Variant variants[] = {{"main", 0, 0}, {"a1", 1, 1}, {"a2", 1, 2}, {"b1", 2, 1}, {"b2", 2, 2}};
+  const auto renderAll = [&](Rig& r, const char* scene) {
+    for (const Variant& v : variants) {
+      gDayVariantSpacing = v.spacing;
+      gDayVariantBracket = v.bracket;
+      char name[80];
+      std::snprintf(name, sizeof(name), "datebook-day-variant-%s-%s", scene, v.name);
+      renderBoth(r.app, r.t, name);
+    }
+    gDayVariantSpacing = gDayVariantBracket = 0;
+  };
+  // A busy day with overlaps: the design week's Friday (planning and the
+  // bank, the parents' evening and the parcel).
+  {
+    TestStore store;
+    seedEvents(store, designEvents());
+    Rig r(onSaturday(), &store, nullptr);
+    openDatebookApp(r);
+    tapArrow(r, 0);
+    CHECK(r.at("screen=datebook:day:2026-12-04"));
+    renderAll(r, "busy");
+  }
+  // A day of whole hours: one event, 6 pm to 7 pm, Day starts 6:00.
+  {
+    TestStore store;
+    const int32_t sun = dayOf(2026, 12, 6);
+    seedEvents(store, {timedAt("Bike club", sun, 18, 0, 19, 0)});
+    Rig r(onSaturday(), &store, nullptr);
+    openDatebookApp(r);
+    AppPrefs p = r.app.appPrefs();
+    p.set(p.find("datebook"), kDatebookPrefDayStarts, 2);  // 6:00
+    r.app.setAppPrefs(p);
+    tapArrow(r, 1);
+    CHECK(r.at("screen=datebook:day:2026-12-06"));
+    renderAll(r, "whole-hours");
+  }
+  // A day with a 12:30 event, an all-day one and the Mac's: the design
+  // week's Saturday, with two events of the Mac's calendars; upright and
+  // turned.
+  {
+    TestStore store;
+    seedEvents(store, designEvents());
+    store::OutsideStore outside(nullptr);
+    seedOutside(outside);
+    Rig r(onSaturday(), &store, nullptr);
+    r.app.setOutsideCalendars(&outside);
+    openDatebookApp(r);
+    CHECK(r.at("screen=datebook:day:2026-12-05"));
+    renderAll(r, "half-hour-all-day-mac");
+    Settings st = onSaturday();
+    st.orientation = Orientation::RightEdgeUp;
+    Rig t(st, &store, nullptr);
+    t.app.setOutsideCalendars(&outside);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+    t.tap(icon.x, icon.y);
+    t.after();
+    CHECK(t.at("screen=datebook:day:2026-12-05"));
+    renderAll(t, "turned-half-hour-all-day-mac");
+  }
+}
+
 // The views' pictures, alone at 4x, each as it is and pressed; and the
 // title row of each view, with previous and next at its right.
 void test_datebook_pictures_and_title_rows() {

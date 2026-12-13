@@ -120,21 +120,26 @@ std::string clockSpanText(int from, int to, bool sameDay, TimeFormat f, const ch
 int amPmRoom(const Font& small, int gap) {
   return gap + std::max(Surface::textWidth(small, "a"), Surface::textWidth(small, "p"));
 }
+// A time's digits as the Day view shows them: "9", "12:30" (12-hour, the
+// "a" or "p" apart), "9:00", "13:30" (24-hour).
+void dayDigits(int minute, TimeFormat tf, char* digits, size_t len) {
+  const int hour = minute / 60 % 24, m = minute % 60;
+  if (tf == TimeFormat::TwelveHour && m == 0) {
+    std::snprintf(digits, len, "%d", hour12(hour));
+  } else {
+    formatShortTime(hour, m, tf, digits, len);
+  }
+}
 // `prefix` and the time, right-aligned at `right` (its "a" or "p" in the
 // room amPmRoom() keeps before `right`).
 void dayTime(Surface& s, const Font& f, const Font& small, int gap, int right, int top, const std::string& prefix,
              int minute, TimeFormat tf) {
   char digits[8];
-  const int hour = minute / 60 % 24, m = minute % 60;
+  const int hour = minute / 60 % 24;
+  dayDigits(minute, tf, digits, sizeof(digits));
   if (tf == TimeFormat::TwentyFourHour) {
-    formatShortTime(hour, m, tf, digits, sizeof(digits));
     s.textRight(f, right, top, (prefix + digits).c_str(), kBlack);
     return;
-  }
-  if (m == 0) {
-    std::snprintf(digits, sizeof(digits), "%d", hour12(hour));
-  } else {
-    formatShortTime(hour, m, tf, digits, sizeof(digits));
   }
   const int room = amPmRoom(small, gap);
   s.textRight(f, right - room, top, (prefix + digits).c_str(), kBlack);
@@ -394,12 +399,54 @@ App::DayGeom App::dayGeom() const {
   const int amPm = timeFormat() == TimeFormat::TwelveHour ? amPmRoom(smallFont(), g.amPmGap) : 0;
   int timeW = std::max(Surface::textWidth(f, "00:00") + amPm, Surface::textWidth(smallFont(), "All day"));
   if (g.lines == 2) timeW = std::max(timeW, Surface::textWidth(f, "–00:00") + amPm);
-  g.timeRight = l.px(8) + timeW;
-  g.barX = g.timeRight + 5;
-  g.titleX = g.barX + kBarRoom;
   g.titleRight = area().w - kScrollRoom;
+  if (gDayVariantSpacing == 0) {
+    g.timeRight = l.px(8) + timeW;
+    g.barX = g.timeRight + 5;
+    g.titleX = g.barX + kBarRoom;
+    return g;
+  }
+  // The variants (a round for the owner to choose from): the Week view's
+  // edge margin, 4 px from the time to the bars, as many bars side by side
+  // as the day needs, and 8 px from them to the titles. Spacing B sizes
+  // the time column for the times the day shows.
+  const std::vector<DaySlot>& slots = daySlotsShown();
+  int lanes = 1;
+  for (const DaySlot& sl : slots)
+    if (!sl.allDay() && sl.event != -1) lanes = std::max(lanes, std::min(sl.lane, 2) + 1);
+  if (gDayVariantSpacing == 2) {
+    timeW = 0;
+    for (const DaySlot& sl : slots) {
+      if (sl.allDay()) {
+        timeW = std::max(timeW, Surface::textWidth(smallFont(), "All day"));
+        continue;
+      }
+      char digits[8];
+      dayDigits(sl.minute, timeFormat(), digits, sizeof(digits));
+      timeW = std::max(timeW, Surface::textWidth(f, digits) + amPm);
+      const Event* e = slotEvent(sl);
+      int from = 0, to = 0;
+      if (g.lines == 2 && e && eventSpanOn(*e, dbDay_, from, to)) {
+        dayDigits(to, timeFormat(), digits, sizeof(digits));
+        timeW = std::max(timeW, Surface::textWidth(f, (std::string("–") + digits).c_str()) + amPm);
+      }
+    }
+  }
+  g.timeRight = l.px(4) + timeW;
+  g.barX = g.timeRight + 3;  // the label's own paper after it makes 4
+  g.titleX = g.barX + (lanes - 1) * dayBarStep() + dayBarW() + 8;
   return g;
 }
+
+// The Day view's variants, for a round of renders the owner chooses from;
+// the one chosen stays and the switches go before anything merges.
+int gDayVariantSpacing = 0;
+int gDayVariantBracket = 0;
+
+// A bar's (or bracket's) width, ticks and all, for Datebook's own events,
+// and the step between bars side by side.
+int dayBarW() { return gDayVariantBracket == 0 ? kBarW : gDayVariantBracket == 1 ? 2 + 5 : kBarW + 5; }
+int dayBarStep() { return gDayVariantBracket == 0 ? kBarStep : dayBarW() + 2; }
 
 const std::vector<DaySlot>& App::daySlotsShown() const {
   const int first = kDayStartFirst + static_cast<int>(datebookPref(kDatebookPrefDayStarts));
@@ -883,10 +930,20 @@ void App::drawDayView(Surface& s) const {
     const int y0 = row >= firstRow ? rowTop(row) + 4 : placed.front().second;
     const int endTop = slot.lastRow <= lastRow ? rowTop(slot.lastRow) : -1;
     const int y1 = endTop >= 0 ? endTop + g.rowH - 4 : pageBottom;
-    const int x = g.barX + std::min(slot.lane, 2) * kBarStep;
+    const int x = g.barX + std::min(slot.lane, 2) * dayBarStep();
     const Rect bar = {x, y0, kBarW, std::max(4, y1 - y0)};
     const Event* e = slotEvent(slot);
-    if (e && e->outside()) {
+    const bool theirs = e && e->outside();
+    if (gDayVariantBracket != 0) {
+      // A "[" from the event's start to its end: a line with a tick at each
+      // end pointing to the title, 5 px past the line. Thin: 2 px, the
+      // Mac's 1 px. As the bar: 5 px, the Mac's 3 px, ticks as thick. A
+      // tick only where the event starts or ends on this page.
+      const int w = gDayVariantBracket == 1 ? (theirs ? 1 : 2) : (theirs ? kOutsideBarW : kBarW);
+      s.fill({x, bar.y, w, bar.h}, kBlack);
+      if (row >= firstRow) s.fill({x, bar.y, w + 5, w}, kBlack);
+      if (endTop >= 0) s.fill({x, bar.bottom() - w, w + 5, w}, kBlack);
+    } else if (theirs) {
       s.fill({bar.x + (kBarW - kOutsideBarW) / 2, bar.y, kOutsideBarW, bar.h}, kBlack);
     } else {
       s.fill(bar, kBlack);
