@@ -77,7 +77,10 @@ any day of the week with a tap on its heading.
   - **The hours' labels are the even hours,** so noon always has one; where
     even hours are closer than a line of the labels' font, every fourth.
     The last hour's label, which would run into the grid's foot, is not
-    shown. A labelled hour's line is a light stipple, one pixel in four
+    shown, nor one that would run into the rule over the grid's top (the
+    first hour's, when it is even, such as 8:00, the default Day starts):
+    the same rule at the top as at the foot, the owner's choice after
+    seeing "8a" cut by the rule (2026-12-12). A labelled hour's line is a light stipple, one pixel in four
     (`chrome::lightRule`); an unlabelled one's one in eight. Every hour was
     labelled until 2026-12-12 (the owner: label every other hour, so the
     lines between read lighter). The lines between the days are every

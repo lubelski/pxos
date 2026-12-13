@@ -825,9 +825,12 @@ void test_datebook_week_layout() {
     const int colW = p1.x - p0.x, x0 = p0.x - colW / 2;
     // Monday's left edge is dotted, as the other days' are.
     CHECK(count(px, x0, top, x0 + 1, foot, kBlack) > (foot - top) / 3);
-    // The even hours are labelled, the odd ones and the last not.
+    // The even hours are labelled, the odd ones and the last not, nor the
+    // first (8:00, on the grid's top line), whose label would run into the
+    // rule over the grid as the last one's would into its foot.
     auto y = [&](int h) { return weekPoint(r, 0, h * 60, 8, 20, 0).y; };
-    for (int h = 8; h < 20; ++h) CHECK((count(px, 0, y(h) - 8, x0 - 2, y(h) + 9, kBlack) > 0) == (h % 2 == 0));
+    for (int h = 8; h < 20; ++h)
+      CHECK((count(px, 0, std::max(y(h) - 8, ruleY + 2), x0 - 2, y(h) + 9, kBlack) > 0) == (h % 2 == 0 && h > 8));
     CHECK(count(px, 0, foot - 14, x0 - 2, foot, kBlack) == 0);
     // An even hour's line is one dot in four, an odd one's one in eight,
     // across the empty weekend to the area's edge (Sunday's divider left
