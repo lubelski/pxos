@@ -145,12 +145,17 @@ any day of the week with a tap on its heading.
     day.
 - **Month:** "December 2026", the days' letters, and always six weeks of
   cells, so the grid keeps its place from month to month (design axiom
-  3). A cell has its number, today's in black, and a mark per event: a
-  black bar for a timed one, an outlined bar for one all day, which runs
-  across the cells of a multi-day event. Up to three marks, then "+N",
-  under them or, where the cell has no room, at its top right. The day
-  last shown is outlined. Other months' days are blank and take no tap.
-  Tapping a day opens it.
+  3). The grid runs to the area's edges, with lines only between the
+  days and none down the far left or right: even columns, the last
+  taking what is left over, as the Week view's do (the owner,
+  2026-12-12: "get rid of the far left and far right vertical lines and
+  just run the UI to the edges"; until then it was framed, 2 or 3 px in
+  from each side). A cell has its number, today's in black, and a mark
+  per event: a black bar for a timed one, an outlined bar for one all
+  day, which runs across the cells of a multi-day event. Up to three
+  marks, then "+N", under them or, where the cell has no room, at its
+  top right. The day last shown is outlined. Other months' days are
+  blank and take no tap. Tapping a day opens it.
 
 ## Moving around
 

@@ -1035,6 +1035,15 @@ void test_datebook_day_month_foot() {
   r.app.draw(px, r.t);
   CHECK(countTone(px, 0, ruleY, 480, ruleY + 1, kBlack) == 480);
   CHECK(countTone(px, 0, ruleY + 1, 480, ruleY + 9, kBlack) == 0);
+  // To the edges: no line down the area's left or right edge, only the
+  // rows' lines across it and the rule; just above the rule, in the last
+  // row's empty cells, the six lines between the days.
+  const int top = lay().titleH() + lay().px(34);
+  CHECK(countTone(px, 0, top, 1, ruleY + 1, kBlack) == 7);
+  CHECK(countTone(px, 479, top, 480, ruleY + 1, kBlack) == 7);
+  int lines = 0;
+  for (int x = 0; x < 480; ++x) lines += countTone(px, x, ruleY - 3, x + 1, ruleY, kBlack) == 3;
+  CHECK(lines == 6);
 }
 
 // The views' pictures, alone at 4x, each as it is and pressed; and the
