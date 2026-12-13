@@ -5235,3 +5235,46 @@ Glance's data is 1,646 of them (450 of bitmaps, 1,168 of glyph table, 28
 the font). `assignLanes` first sorted with `std::stable_sort`, whose
 templates cost 1.6 KB more; an insertion sort, a day holding a few events,
 took that back. The Drive image does not draw Glance and is unchanged.
+
+## 2026-12-12: The week view's layout pass
+
+The owner reviewed a screenshot of the Week view and settled its changes
+over five rounds of mockups in Figma, drawn at 1:1 from the screenshot and
+the view's rules with invented events.
+
+**Decision: overlap instead of lanes.** A group of overlapping events
+(as `assignLanes` grouped them) draws its first, the earliest start and
+the longest at the same start, 90% wide at the left, and each later one
+90% at the right over it, in order of start, with a row of paper round it
+where it sits on a bar under it. Lanes made each bar of a group narrower
+with each event added; the overlap keeps every bar 90% wide, so titles
+keep their room. `stackOverlaps` replaces `assignLanes`, which nothing
+else used. Three or more at once follow the same rule; the owner has not
+seen that drawn.
+
+**Decision: the strip follows the week.** Rows are the busiest day's
+all-day events, 0 to 3, so a week with none gives the grid the strip's
+room. Past three, two marks and Compact's ellipsis, which says "more"
+without a number that would need reading. The marks' borders are 1 px,
+lighter than the 2 px they were.
+
+**Decision: the strip opens over the grid.** A tap anywhere on it
+(whenever it has a row) opens it in place, over the top of the grid,
+which does not move; the next tap closes it and does nothing else, so a
+tap meant to close it never opens a day by accident. In the opened strip
+a multi-day event keeps one row across its days (the first row free over
+them, which for intervals taken in order of start needs no more rows than
+the busiest day); the closed strip keeps each day's own order, as before,
+so a mark may change rows where days differ.
+
+**Decision: pixels, not Classic's sizes scaled.** The owner's numbers
+(the bars 2 px in, titles 3 px in, marks 9 and 18 px, 8 px of paper above
+the buttons) are pixels in every font, as the Week view's were already
+(its 12 px mark rows, 6 px bar inset).
+
+**Left as it was: the first hour's label at the strip's rule.** When the
+grid's first hour is even (8:00, the default Day starts), its label sits
+centred on the grid's top line and its top reaches the rule under the
+strip, as it did before. The owner's rule drops a label that runs into the
+grid's foot; whether to treat the top the same way is left to the owner.
+
