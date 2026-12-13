@@ -12,7 +12,10 @@
 
 namespace ui::chrome {
 
-constexpr int kTitleH = 56;  // title tab height; a 4 px rule sits at y 52
+constexpr int kTitleH = 56;  // title tab height; a 3 px rule sits at y 52, paper under it
+// The title row's rule: 3 px from the row's foot less 4, the row under it
+// paper, so a row keeps its height (owner, 2026-12-12; 4 px until then).
+constexpr int kTitleRuleH = 3;
 constexpr int kBarY = 720;   // upright, the device bar's top: 80 px tall
 constexpr int kBarW = 80;    // the bar's thickness, held either way
 // The Navigator layout's bar ("5-way Nav", Preferences > Buttons > Bar,
@@ -88,7 +91,7 @@ void blackBorder(Surface& s, const Insets& in);
 
 // --- Title row ------------------------------------------------------------
 
-// The title row's size and type: its height with its 4 px rule, its text's
+// The title row's size and type: its height with its 3 px rule, its text's
 // top, its band's middle, and the bold its text draws in (nullptr: the
 // default font's). A screen that follows its font's line (line_layout.h)
 // takes them from it; the others keep Classic's 56 px row.
@@ -338,12 +341,12 @@ inline constexpr ListBorder kListBorder = {2, 0, 0};
 constexpr int listShadow(const LineLayout& type = kClassicLayout) { return type.px(6); }
 
 // The menu bar across the area with menu `open` shown and its dropdown
-// under it. The dropdown hangs from the bar's 4 px rule with no top border
+// under it. The dropdown hangs from the bar's 3 px rule with no top border
 // of its own, so the two meet in one line. The bar is the title row of the
 // screen under it (`row`), so its rule stays where the title row's is.
 void menuBar(Surface& s, const Menu* menus, int count, int open, Size area = kUprightArea, const TitleRow& row = {});
 Rect menuTitleRect(const Menu* menus, int count, int i, const TitleRow& row = {});
-// The dropdown's box, from the rule's lower edge (y 56 in Classic's row) down.
+// The dropdown's box, from the rule's lower edge (y 55 in Classic's row) down.
 Rect dropdownRect(const Menu* menus, int count, int open, Size area = kUprightArea, const TitleRow& row = {});
 // Index of the dropdown item under (x, y), or -1.
 int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size area = kUprightArea,

@@ -12,7 +12,8 @@
 //   - Anything tapped keeps kTouchMin, whatever the font: tapH(c) is px(c)
 //     raised to the floor, and what the floor adds is shared above and below
 //     what the row holds (tapPad(c)), so the row's text stays in its middle.
-//   - The title row: its tapped band (52 px at Classic) and its 4 px rule.
+//   - The title row: its tapped band (52 px at Classic), its 3 px rule and a
+//     row of paper under it.
 //   - A place under the title row keeps Classic's distance from it, scaled:
 //     below(y).
 //   - A list's rows start at listTop(), each rowH() tall; prose lines are
@@ -51,7 +52,7 @@ struct LineLayout {
   constexpr int tapPad(int c) const { return (tapH(c) - px(c)) / 2; }
 
   // The title row: a tapped band (the tab opens the menus, the picker its
-  // list) and the 4 px rule under it. 56 at Classic.
+  // list), the 3 px rule under it and a row of paper. 56 at Classic.
   constexpr int titleBandH() const { return tapH(52); }
   constexpr int titleH() const { return titleBandH() + 4; }
   // The title's text top, 11 px down at Classic.
