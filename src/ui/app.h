@@ -1412,6 +1412,7 @@ class App {
   Refresh tapWeekView(int x, int y);
   // The foot: New, and Day, Week and Month as push buttons, their top.
   int datebookButtonsTop() const;
+  int datebookRuleY() const;  // the rule above them, under every view
   Rect datebookNewButton() const;
   Rect datebookViewButton(int v) const;
   // The Week view (design page "Datebook", row 2b): a column a day, each

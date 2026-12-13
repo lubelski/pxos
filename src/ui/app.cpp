@@ -1775,6 +1775,8 @@ int App::scrollBottom() const {
   if (screen_ == Screen::Files) return filesLayout().bottom();
   // Contents' list ends above its Done.
   if (screen_ == Screen::Reader && readerView_ == ReaderView::Contents) return buttonsTop() - layout().px(16);
+  // Datebook's ends above the rule over its buttons, as its rows do.
+  if (screen_ == Screen::Datebook) return datebookRuleY() - layout().px(4);
   if (!kbBelow()) return area().h;
   // The list's New button sits where a memo's Done is: its scroll bar ends
   // where the memo's does.

@@ -5305,3 +5305,12 @@ does. The column is sized for the widest digits, not the ones on the page,
 so the titles keep their place from day to day. The 24-hour clock is
 unchanged.
 
+**Decision: one foot for the three views.** The 1 px rule 8 px above the
+buttons is drawn under every view (`datebookRuleY()`, in
+`drawDatebookFoot`), so switching views moves nothing at the foot. In the
+Month view the rule is the last row's bottom line, not a line under it:
+the grid's six rows share the room down to it, the last taking what is
+left over, so there is one line there, not two a few pixels apart. The
+Day view's rows and its scroll bar end `px(4)` above the rule, so the
+last row's dotted line does not sit on it.
+

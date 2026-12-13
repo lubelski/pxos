@@ -64,12 +64,12 @@ constexpr int kScrollRoom = 28;
 // The Week view's parts, in pixels in every font (owner, 2026-12-12): a
 // timed bar 2 px in from its column's sides; the all-day strip's rows, up
 // to three, and opened, a 20 px row for each all-day event of the busiest
-// day, its mark 18 px tall; the grid's foot 8 px of paper above the
-// buttons.
+// day, its mark 18 px tall. Below each view, a rule 8 px of paper above
+// the buttons.
 constexpr int kWeekBarInset = 2;
 constexpr int kWeekMarkRowsMost = 3;
 constexpr int kWeekStripPitch = 20, kWeekStripMarkH = 18;
-constexpr int kWeekRuleAboveButtons = 8;
+constexpr int kDatebookRuleAboveButtons = 8;
 constexpr int kDatebookButtonsAboveBar = 8;
 
 // Event Details (row 4): a dialog as Task Details is, a row each for the
@@ -380,7 +380,7 @@ App::DayGeom App::dayGeom() const {
   DayGeom g;
   g.rowH = l.tapH(kDayRowH);
   g.top = l.titleH() + l.px(5);
-  g.bottom = buttonsTop() - l.px(4);
+  g.bottom = datebookRuleY() - l.px(4);
   // Two lines a row where the row holds them (Compact): the end under the
   // start, and a title of two lines (design page "Datebook", row 1b).
   g.lines = g.rowH >= 2 * l.line ? 2 : 1;
@@ -519,6 +519,11 @@ int App::datebookButtonsTop() const {
   return kbBelow() ? buttonsTop() : area().h - kDatebookButtonsAboveBar - l.buttonH();
 }
 
+// The 1 px rule across the area above the buttons, with 8 px of paper
+// between, in all three views: the Week view's grid and the Month view's
+// end on it, the Day view's rows and its scroll bar above it.
+int App::datebookRuleY() const { return datebookButtonsTop() - kDatebookRuleAboveButtons - 1; }
+
 Rect App::datebookNewButton() const {
   static constexpr int kW[1] = {104};
   static constexpr const char* kLabels[1] = {"New"};
@@ -558,7 +563,7 @@ App::WeekGeom App::weekGeom() const {
   g.headH = std::max(kTouchMin, fam.bold->lineHeight + 8);
   g.markTop = g.headTop + g.headH + 2;
   // The grid's foot, a solid rule, sits 8 px of paper above the buttons.
-  g.gridBottom = datebookButtonsTop() - kWeekRuleAboveButtons - 1;
+  g.gridBottom = datebookRuleY();
   // The scale: Day starts to Day ends, earlier or later when an event of
   // the week is. The strip: as many rows as the week's busiest day has
   // all-day events, up to three.
@@ -689,13 +694,15 @@ int App::monthTop() const {
   return l.titleH() + l.px(34);
 }
 
+// Six even rows, the last taking what is left over above the rule, which
+// is its foot.
 Rect App::monthCell(int col, int row) const {
-  const LineLayout l = layout();
   const int w = (area().w - 4) / 7;
   const int x0 = (area().w - 7 * w) / 2;
-  const int bottom = buttonsTop() - l.px(8);
+  const int bottom = datebookRuleY();
   const int h = (bottom - monthTop()) / 6;
-  return {x0 + col * w, monthTop() + row * h, w, h};
+  const int y = monthTop() + row * h;
+  return {x0 + col * w, y, w, row == 5 ? bottom - y : h};
 }
 
 // --- Drawing ----------------------------------------------------------------------
@@ -718,6 +725,7 @@ void App::drawDatebook(Surface& s) const {
 
 void App::drawDatebookFoot(Surface& s) const {
   const LineLayout l = layout();
+  s.fill({0, datebookRuleY(), area().w, 1}, kBlack);
   chrome::commandButton(s, datebookNewButton(), "New", false, l);
   for (int v = 0; v < 3; ++v) {
     const Rect r = datebookViewButton(v);
@@ -946,7 +954,6 @@ void App::drawWeekView(Surface& s) const {
     formatHour(h, timeFormat(), label, sizeof(label));
     s.textRight(small, g.timeRight, top, label, kBlack);
   }
-  s.fill({0, g.gridBottom, g.right, 1}, kBlack);
   // The days' dividers, Monday's left edge too.
   for (int i = 0; i < 7; ++i) chrome::divider(s, {g.x0 + i * g.colW, g.gridTop, 1, g.gridBottom - g.gridTop});
   // The events: black bars, outlined marks for all day; an ellipsis for
@@ -1062,11 +1069,12 @@ void App::drawMonthView(Surface& s) const {
                    kWeekLetters[c], kBlack);
   }
   // The grid: always six weeks, so it keeps its place from month to month
-  // (design axiom 3).
+  // (design axiom 3). The last row's foot is the rule under every view
+  // (drawDatebookFoot).
   const Rect g0 = monthCell(0, 0), g1 = monthCell(6, 5);
-  const Rect grid = {g0.x, g0.y, g1.right() - g0.x, g1.bottom() - g0.y};
-  for (int r = 0; r <= 6; ++r) s.fill({grid.x, grid.y + r * g0.h, grid.w, 1}, kBlack);
-  for (int c = 0; c <= 7; ++c) s.fill({grid.x + c * g0.w, grid.y, 1, 6 * g0.h + 1}, kBlack);
+  const int gridBottom = datebookRuleY();
+  for (int r = 0; r < 6; ++r) s.fill({g0.x, monthCell(0, r).y, g1.right() - g0.x, 1}, kBlack);
+  for (int c = 0; c <= 7; ++c) s.fill({g0.x + c * g0.w, g0.y, 1, gridBottom - g0.y}, kBlack);
   const std::vector<EventOnDay> hits = events_.inDays(firstOfMonth, firstOfMonth + dim - 1);
   const std::vector<Event>& all = events_.all();
   const Font& small = smallFont();

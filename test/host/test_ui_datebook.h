@@ -266,8 +266,11 @@ void test_datebook_views() {
   CHECK(r.at("screen=datebook:day:2026-12-04 page=1/2"));
   CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
   CHECK(r.at("screen=datebook:day:2026-12-03 page=2/2"));
-  // The scroll bar's arrow does what Down does.
-  CHECK(r.tap(kScrollDownX, kScrollDownY) == Refresh::Fast);
+  // The scroll bar's arrow does what Down does. The bar ends above the
+  // rule over Datebook's buttons, so its arrow is the strip's last 28 px.
+  const Rect strip = r.app.scrollStrip();
+  CHECK(strip.bottom() < buttonTopY(r) - 9);
+  CHECK(r.tap(strip.right() - 14, strip.bottom() - 14) == Refresh::Fast);
   CHECK(r.at("screen=datebook:day:2026-12-04"));
 
   // The week, from the view buttons.
@@ -1004,6 +1007,34 @@ void test_datebook_day_short_times() {
   const int timeRight = lay().px(8) + timeW;
   CHECK(countTone(px, timeRight - ap, gym - 16, timeRight, gym + 16, kBlack) > 0);
   CHECK(countTone(px, timeRight, gym - 16, timeRight + 5, gym + 16, kBlack) == 0);
+}
+
+// The Day and Month views' feet (owner, 2026-12-12): under each view the
+// Week view's 1 px rule, 8 px of paper above the buttons; the Day view's
+// rows and scroll bar end above it, and the Month view's last row on it.
+void test_datebook_day_month_foot() {
+  TestStore store;
+  seedEvents(store, designEvents());
+  Rig r(onSaturday(), &store, nullptr);
+  openDatebookApp(r);
+  const int ruleY = buttonTopY(r) - 9;
+  Screen sc;
+  Surface px = sc.surface(RenderMode::Mono);
+  // The Day view, Thursday's busy first page.
+  tapArrow(r, 0);
+  tapArrow(r, 0);
+  CHECK(r.at("screen=datebook:day:2026-12-03 page=1/2"));
+  r.app.draw(px, r.t);
+  CHECK(countTone(px, 0, ruleY, 480, ruleY + 1, kBlack) == 480);
+  CHECK(countTone(px, 0, ruleY + 1, 480, ruleY + 9, kBlack) == 0);
+  CHECK(countTone(px, 0, ruleY - 3, 480, ruleY, kBlack) == 0);
+  CHECK(r.app.scrollStrip().bottom() == ruleY - lay().px(4));
+  // The Month view: the rule is its last row's foot.
+  tapLowerLeft(r, 3);
+  CHECK(r.at("screen=datebook:month:2026-12-03"));
+  r.app.draw(px, r.t);
+  CHECK(countTone(px, 0, ruleY, 480, ruleY + 1, kBlack) == 480);
+  CHECK(countTone(px, 0, ruleY + 1, 480, ruleY + 9, kBlack) == 0);
 }
 
 // The views' pictures, alone at 4x, each as it is and pressed; and the
