@@ -1093,14 +1093,15 @@ void test_datebook_day_month_foot() {
 
 // The Day view's spacing and bracket variants, rendered for the owner to
 // choose from (a round of renders; the switches go once one is chosen):
-// today's, and spacing A (fixed, tight) or B (sized to the day) with the
-// thin "[" (1) or the bar with ticks (2). Invented events only.
+// the view as it is ("current"), and today's spacing ("main"), spacing A
+// (fixed, tight) and B (sized to the day), each with a "[" joining a row's
+// start and end times in place of the dash. Invented events only.
 void test_datebook_day_variants() {
   struct Variant {
     const char* name;
     int spacing, bracket;
   };
-  const Variant variants[] = {{"main", 0, 0}, {"a1", 1, 1}, {"a2", 1, 2}, {"b1", 2, 1}, {"b2", 2, 2}};
+  const Variant variants[] = {{"current", 0, 0}, {"main", 0, 1}, {"a", 1, 1}, {"b", 2, 1}};
   const auto renderAll = [&](Rig& r, const char* scene) {
     for (const Variant& v : variants) {
       gDayVariantSpacing = v.spacing;
