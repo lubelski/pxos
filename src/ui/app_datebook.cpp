@@ -433,7 +433,7 @@ App::DayGeom App::dayGeom() const {
     }
   }
   g.timeRight = l.px(4) + timeW;
-  g.barX = g.timeRight + 3;  // the label's own paper after it makes 4
+  g.barX = g.timeRight + 2;  // the "a" or "p"'s own 2 px of paper after it make 4
   g.titleX = g.barX + (lanes - 1) * dayBarStep() + dayBarW() + 8;
   return g;
 }
