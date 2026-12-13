@@ -53,6 +53,8 @@ constexpr int kBarW = 5, kBarStep = 8, kBarRoom = 21;
 // line (Compact's strokes), 2 px ticks 3 px past it, 2 px from the digits.
 constexpr int kTimeBracketLine = 2, kTimeBracketTick = 3, kTimeBracketGap = 2;
 constexpr int kTimeBracketRoom = kTimeBracketLine + kTimeBracketTick + kTimeBracketGap;
+// DateBk6's rows: each event's "[" in the left margin, lanes 4 px apart.
+constexpr int kDateBkLaneStep = 4;
 // The Mac's events' bars in the Day view and marks in the Month view:
 // solid, 2 px thinner than Datebook's own, in the middle of their place.
 constexpr int kOutsideBarW = 3;
@@ -416,6 +418,35 @@ App::DayGeom App::dayGeom() const {
     timeW = std::max(timeW, gDayVariantBracket ? Surface::textWidth(f, "00:00") + amPm + bracketRoom
                                                 : Surface::textWidth(f, "–00:00") + amPm);
   g.titleRight = area().w - kScrollRoom;
+  if (gDayVariantDateBk) {
+    // DateBk6's rows: a "[" per event in the left margin, a lane each,
+    // then the times right-aligned in one column (spacing A: as wide as
+    // the widest time could be; B: as the day's widest), then the titles,
+    // 8 px on. No bars.
+    const std::vector<DaySlot>& slots = daySlotsShown();
+    int lanes = 1;
+    for (const DaySlot& sl : slots)
+      if (!sl.allDay() && sl.event != -1) lanes = std::max(lanes, std::min(sl.lane, 2) + 1);
+    const int bracketRoom = (lanes - 1) * kDateBkLaneStep + kTimeBracketLine + kTimeBracketTick + kTimeBracketGap;
+    const fonts::Family& smallFam = fonts::family(FontFamily::Compact);
+    const int boldAmPm = timeFormat() == TimeFormat::TwelveHour ? amPmRoom(*smallFam.bold, g.amPmGap) : 0;
+    int digitsW = std::max(Surface::textWidth(f, "00:00") + amPm, Surface::textWidth(*fam.bold, "00:00") + boldAmPm);
+    if (gDayVariantSpacing == 2) {
+      digitsW = 0;
+      for (const DaySlot& sl : slots) {
+        if (sl.allDay()) continue;
+        digitsW = std::max(digitsW, sl.endOf != -1 ? dayTimeW(*fam.bold, sl.minute, timeFormat(), boldAmPm, "")
+                                                   : dayTimeW(f, sl.minute, timeFormat(), amPm, ""));
+      }
+    }
+    bool allDayRows = gDayVariantSpacing != 2;
+    for (const DaySlot& sl : slots) allDayRows = allDayRows || sl.allDay();
+    const int x0 = l.px(4);
+    g.timeRight = x0 + std::max(bracketRoom + digitsW, allDayRows ? Surface::textWidth(smallFont(), "All day") : 0);
+    g.barX = x0;  // the brackets' first lane
+    g.titleX = g.timeRight + 6;  // the "a" or "p"'s own 2 px of paper after it make 8
+    return g;
+  }
   if (gDayVariantSpacing == 0) {
     g.timeRight = l.px(8) + timeW;
     g.barX = g.timeRight + 5;
@@ -460,6 +491,7 @@ App::DayGeom App::dayGeom() const {
 // the one chosen stays and the switches go before anything merges.
 int gDayVariantSpacing = 0;
 int gDayVariantBracket = 0;
+int gDayVariantDateBk = 0;
 
 const std::vector<DaySlot>& App::daySlotsShown() const {
   const int first = kDayStartFirst + static_cast<int>(datebookPref(kDatebookPrefDayStarts));
@@ -467,14 +499,15 @@ const std::vector<DaySlot>& App::daySlotsShown() const {
   const bool pending = evEditing_ && evEdit_.id == 0;
   events_.focus(dbDay_);
   char key[128];
-  std::snprintf(key, sizeof(key), "%u/%u/%d/%ld/%d/%d/%d/%ld/%d/%ld/%d",
+  std::snprintf(key, sizeof(key), "%d/%u/%u/%d/%ld/%d/%d/%d/%ld/%d/%ld/%d", gDayVariantDateBk,
                 static_cast<unsigned>(events_.collection().changes()), static_cast<unsigned>(events_.outsideVersion()),
                 events_.count(), static_cast<long>(dbDay_),
                 first, last, pending ? 1 : 0, static_cast<long>(evEdit_.day), evEdit_.start,
                 static_cast<long>(evEdit_.endDay), evEdit_.end);
   if (daySlotsKey_ == key) return daySlots_;
   daySlotsKey_ = key;
-  daySlots_ = daySlots(events_.all(), dbDay_, first, last, pending ? &evEdit_ : nullptr);
+  daySlots_ = gDayVariantDateBk ? dateBkSlots(events_.all(), dbDay_, first, last, pending ? &evEdit_ : nullptr)
+                                : daySlots(events_.all(), dbDay_, first, last, pending ? &evEdit_ : nullptr);
   return daySlots_;
 }
 
@@ -870,6 +903,12 @@ void App::drawDayView(Surface& s) const {
     if (slot.allDay()) {
       const Font& f = smallFont();
       s.textRight(f, g.timeRight, top + (g.rowH - f.lineHeight) / 2, "All day", kBlack);
+    } else if (gDayVariantDateBk) {
+      // DateBk6: one time a row; an event's end on a row of its own, in
+      // bold (DateBk's red).
+      const bool end = slot.endOf != -1;
+      dayTime(s, end ? *fam.bold : text, end ? *fonts::family(FontFamily::Compact).bold : smallFont(), g.amPmGap,
+              g.timeRight, top + (g.rowH - lh) / 2 - 1, "", slot.minute, timeFormat());
     } else if (g.lines == 2 && e) {
       int from = 0, to = 0;
       eventSpanOn(*e, dbDay_, from, to);
@@ -950,6 +989,29 @@ void App::drawDayView(Surface& s) const {
   // side by side where events overlap. One that began on an earlier page
   // runs from the page's top.
   const int pageBottom = placed.back().second + g.rowH;
+  if (gDayVariantDateBk) {
+    // DateBk6's "[": from the start's time to the end's, in the left
+    // margin, a lane each where events overlap; a tick at each end shown
+    // on this page. The Mac's are 1 px, Datebook's own 2 px.
+    const int timeTop = (g.rowH - lh) / 2 - 1;
+    for (size_t r = 0; r < slots.size(); ++r) {
+      const DaySlot& slot = slots[r];
+      if (slot.allDay() || slot.event == -1) continue;
+      const int row = static_cast<int>(r);
+      if (slot.lastRow < firstRow || row > lastRow) continue;
+      const bool hasEnd = slots[static_cast<size_t>(slot.lastRow)].endOf == slot.event;
+      const bool startShown = row >= firstRow, endShown = hasEnd && slot.lastRow <= lastRow;
+      const int y0 = startShown ? rowTop(row) + timeTop + text.ascent - text.caps : placed.front().second;
+      const int y1 = endShown ? rowTop(slot.lastRow) + timeTop + text.ascent : pageBottom;
+      const Event* e = slotEvent(slot);
+      const int w = e && e->outside() ? 1 : kTimeBracketLine;
+      const int x = g.barX + std::min(slot.lane, 2) * kDateBkLaneStep;
+      s.fill({x, y0, w, y1 - y0}, kBlack);
+      if (startShown) s.fill({x, y0, w + kTimeBracketTick, w}, kBlack);
+      if (endShown) s.fill({x, y1 - w, w + kTimeBracketTick, w}, kBlack);
+    }
+    return;
+  }
   for (size_t r = 0; r < slots.size(); ++r) {
     const DaySlot& slot = slots[r];
     if (slot.allDay() || slot.event == -1) continue;

@@ -163,13 +163,24 @@ struct DaySlot {
   int event = -1;      // the event's index in `events`, kPendingEvent, or -1: an empty hour
   int lane = 0;        // a timed event's bar: 0 the first, then side by side
   int lastRow = 0;     // the last row the bar reaches (its own row at least)
+  int endOf = -1;      // DateBk's rows: the event whose end this row shows (event is -1)
   bool allDay() const { return minute < 0; }
   bool operator==(const DaySlot& o) const {
-    return minute == o.minute && event == o.event && lane == o.lane && lastRow == o.lastRow;
+    return minute == o.minute && event == o.event && lane == o.lane && lastRow == o.lastRow && endOf == o.endOf;
   }
 };
 std::vector<DaySlot> daySlots(const std::vector<Event>& events, int32_t day, int firstHour, int lastHour,
                               const Event* pending = nullptr);
+// The Day view's rows as DateBk6 lays them out (a variant for the owner to
+// choose from): an event takes a row at its start and one at its end,
+// which shows only the end time (`endOf`, with `event` -1, so a tap there
+// is a tap on an empty hour); the hours strictly inside any event are left
+// out; other hours keep their rows. An end row stands in the place of the
+// hour it falls on. At one time an end comes before a start. An event that
+// ends on a later day has no end row: its `lastRow` is the day's last.
+// `lane` places each event's bracket, side by side where events overlap.
+std::vector<DaySlot> dateBkSlots(const std::vector<Event>& events, int32_t day, int firstHour, int lastHour,
+                                 const Event* pending = nullptr);
 
 // The Week view's bars where events overlap: each span (minutes into a
 // day, `to` after `from`, and `top`, its bar's top on screen) gets its

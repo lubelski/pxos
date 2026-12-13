@@ -479,6 +479,93 @@ std::vector<DaySlot> daySlots(const std::vector<Event>& events, int32_t day, int
   return out;
 }
 
+std::vector<DaySlot> dateBkSlots(const std::vector<Event>& events, int32_t day, int firstHour, int lastHour,
+                                 const Event* pending) {
+  std::vector<DaySlot> out;
+  struct Timed {
+    int event, from, to;
+  };
+  std::vector<Timed> timed;
+  const auto take = [&](const Event& e, int index) {
+    int from, to;
+    if (e.allDay()) {
+      out.push_back({-1, index, 0, 0});
+    } else if (eventSpanOn(e, day, from, to)) {
+      timed.push_back({index, from, to});
+    }
+  };
+  for (int i : eventsOnDay(events, day)) take(events[static_cast<size_t>(i)], i);
+  if (pending) {
+    int32_t a, b;
+    if (eventDays(*pending, a, b) && a <= day && day <= b) take(*pending, kPendingEvent);
+  }
+  std::stable_sort(timed.begin(), timed.end(), [](const Timed& x, const Timed& y) {
+    if (x.from != y.from) return x.from < y.from;
+    return x.to > y.to;
+  });
+  firstHour = std::max(0, std::min(firstHour, 23));
+  lastHour = std::max(firstHour, std::min(lastHour, 23));
+  for (const Timed& t : timed) firstHour = std::min(firstHour, t.from / 60);
+  const size_t allDay = out.size();
+  // The rows: each event's start, its end where it ends today and after
+  // its start, and each hour not inside an event nor taken by a start or
+  // an end; by time, at one time ends, then starts, then the hour.
+  struct Row {
+    int minute, kind, order;  // kind 0 an end, 1 a start, 2 an hour
+    DaySlot slot;
+  };
+  std::vector<Row> rows;
+  for (size_t k = 0; k < timed.size(); ++k) {
+    const Timed& t = timed[k];
+    DaySlot st{t.from, t.event, 0, 0};
+    rows.push_back({t.from, 1, static_cast<int>(k), st});
+    if (t.to < kMinutesPerDay && t.to > t.from) {
+      DaySlot en{t.to, -1, 0, 0};
+      en.endOf = t.event;
+      rows.push_back({t.to, 0, static_cast<int>(k), en});
+    }
+  }
+  for (int h = firstHour; h <= lastHour; ++h) {
+    const int m = h * 60;
+    bool hidden = false;
+    for (const Row& r : rows)
+      if (r.minute == m) hidden = true;
+    for (const Timed& t : timed)
+      if (t.from < m && m < t.to) hidden = true;
+    if (!hidden) rows.push_back({m, 2, 0, DaySlot{m, -1, 0, 0}});
+  }
+  std::stable_sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) {
+    if (a.minute != b.minute) return a.minute < b.minute;
+    if (a.kind != b.kind) return a.kind < b.kind;
+    return a.order < b.order;
+  });
+  for (const Row& r : rows) out.push_back(r.slot);
+  // Each start's bracket: a lane, side by side where events overlap, and
+  // the row it reaches, its end row (or the day's last).
+  std::vector<int> laneEnds;
+  for (size_t r = allDay; r < out.size(); ++r) {
+    DaySlot& s = out[r];
+    s.lastRow = static_cast<int>(r);
+    if (s.event == -1) continue;
+    int to = s.minute;
+    for (const Timed& t : timed)
+      if (t.event == s.event) to = t.to;
+    size_t lane = 0;
+    while (lane < laneEnds.size() && laneEnds[lane] > s.minute) ++lane;
+    if (lane == laneEnds.size()) laneEnds.push_back(0);
+    laneEnds[lane] = std::max(to, s.minute + 1);
+    s.lane = static_cast<int>(lane);
+    s.lastRow = static_cast<int>(out.size()) - 1;
+    for (size_t k = r + 1; k < out.size(); ++k)
+      if (out[k].endOf == s.event) {
+        s.lastRow = static_cast<int>(k);
+        break;
+      }
+  }
+  for (size_t r = 0; r < allDay; ++r) out[r].lastRow = static_cast<int>(r);
+  return out;
+}
+
 // --- EventBook ------------------------------------------------------------------
 
 EventBook::EventBook(store::Collection* events) : own_("events", nullptr), events_(events ? events : &own_) {}

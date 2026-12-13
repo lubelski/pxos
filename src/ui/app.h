@@ -73,6 +73,9 @@ namespace ui {
 // times in their column instead.
 extern int gDayVariantSpacing;
 extern int gDayVariantBracket;
+// DateBk6's rows (round 3): an event's end on a row of its own, the hours
+// inside events left out, a "[" in the left margin joining start and end.
+extern int gDayVariantDateBk;
 
 // The device's buttons: the capacitive pad below the screen (the bottom
 // button) and the two side buttons.

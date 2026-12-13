@@ -1093,25 +1093,54 @@ void test_datebook_day_month_foot() {
 
 // The Day view's spacing and bracket variants, rendered for the owner to
 // choose from (a round of renders; the switches go once one is chosen):
-// the view as it is ("current"), and today's spacing ("main"), spacing A
-// (fixed, tight) and B (sized to the day), each with a "[" joining a row's
-// start and end times in place of the dash. Invented events only.
+// the view as it is ("current"), and DateBk6's rows (an event's end on a
+// row of its own, the hours inside it left out, a "[" in the margin) with
+// spacing A (fixed) and B (sized to the day). Invented events only.
 void test_datebook_day_variants() {
   struct Variant {
     const char* name;
-    int spacing, bracket;
+    int spacing, bracket, dateBk;
   };
-  const Variant variants[] = {{"current", 0, 0}, {"main", 0, 1}, {"a", 1, 1}, {"b", 2, 1}};
+  const Variant variants[] = {{"current", 0, 0, 0}, {"datebk-a", 1, 0, 1}, {"datebk-b", 2, 0, 1}};
   const auto renderAll = [&](Rig& r, const char* scene) {
     for (const Variant& v : variants) {
       gDayVariantSpacing = v.spacing;
       gDayVariantBracket = v.bracket;
+      gDayVariantDateBk = v.dateBk;
       char name[80];
       std::snprintf(name, sizeof(name), "datebook-day-variant-%s-%s", scene, v.name);
       renderBoth(r.app, r.t, name);
     }
-    gDayVariantSpacing = gDayVariantBracket = 0;
+    gDayVariantSpacing = gDayVariantBracket = gDayVariantDateBk = 0;
   };
+  // DateBk6's rows: an event's start, its end on a row of its own, the
+  // hours between left out; an end on the hour takes that hour's place.
+  {
+    const int32_t mon = dayOf(2026, 12, 7);
+    const std::vector<Event> ev = {timedAt("Work", mon, 9, 0, 17, 0), timedAt("Call", mon, 9, 30, 9, 45)};
+    const std::vector<DaySlot> d = dateBkSlots(ev, mon, 8, 20);
+    std::vector<int> minutes, ends;
+    for (const DaySlot& sl : d) {
+      minutes.push_back(sl.minute);
+      ends.push_back(sl.endOf);
+    }
+    // 8:00, Work at 9:00, Call at 9:30, Call's end at 9:45, Work's end at
+    // 17:00 in 17:00's place, then 18:00 to 20:00.
+    CHECK(minutes == (std::vector<int>{480, 540, 570, 585, 1020, 1080, 1140, 1200}));
+    CHECK(d[1].event == 0 && d[2].event == 1 && d[3].endOf == 1 && d[3].event == -1 && d[4].endOf == 0);
+    CHECK(d[1].lastRow == 4 && d[2].lastRow == 3 && d[1].lane == 0 && d[2].lane == 1);
+  }
+  // A long event, as in DateBk6's own picture: Work, 9:00 to 17:00.
+  {
+    TestStore store;
+    seedEvents(store, {timedAt("Work", dayOf(2026, 12, 7), 9, 0, 17, 0)});
+    Rig r(onSaturday(), &store, nullptr);
+    openDatebookApp(r);
+    tapArrow(r, 1);
+    tapArrow(r, 1);
+    CHECK(r.at("screen=datebook:day:2026-12-07"));
+    renderAll(r, "long");
+  }
   // A busy day with overlaps: the design week's Friday (planning and the
   // bank, the parents' evening and the parcel).
   {
