@@ -8453,6 +8453,7 @@ int main(int argc, char** argv) {
   test_datebook_week_busy();
   test_datebook_week_titles_and_lanes();
   test_datebook_week_layout();
+  test_datebook_day_short_times();
   test_datebook_outside();
   test_datebook_pictures_and_title_rows();
   test_clock_format();

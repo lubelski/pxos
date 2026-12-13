@@ -55,7 +55,7 @@ any day of the week with a tap on its heading.
   bars stand side by side (up to three lanes are drawn apart). A note
   mark at the right says there is a note; tapping it opens the note.
 - **Compact** keeps the 44 px rows (the touch floor), so each row holds
-  two of its lines: the end time under the start ("9:00", "–10:00"), and
+  two of its lines: the end time under the start ("9a", "–10a"), and
   a title of two lines before it is cut with an ellipsis. Classic, Thin
   and Block show one line, cut to the row.
 - **Pages.** A day taller than the page shows the scroll bar; a page after
@@ -279,11 +279,15 @@ Every time Datebook shows follows Preferences > General's clock
 ([clock.md](clock.md#12-or-24-hours)), 12-hour by default. Datebook was
 24-hour only until 2026-12-11. On the 12-hour clock:
 
-- **The Day view** writes the time's digits in its font and am or pm after
-  them in the small font ("All day"'s), in a column of their own so the
-  digits keep one right edge: "9:00 am", "–10:00 am" in Compact's two
-  lines. The column is that much wider, and the titles start that much
-  later.
+- **The Day view's times** are short, as the Week view's hours are: "9a"
+  for a whole hour, "12:30p" for any other, and the end the same way
+  ("–10a", "–1:30p" in Compact's two lines). The digits are in the
+  view's font and the "a" or "p" right after them in the small font
+  ("All day"'s), in a column of their own so the digits keep one right
+  edge. The column is that much wider than the 24-hour clock's, and the
+  titles start that much later. Until 2026-12-12 they were "9:00 am" and
+  "–10:00 am"; the owner asked for "the same 9p treatment for the day
+  view" as the week's hours.
 - **The Week view's hours** are the shortest that read clearly: "8a",
   "12p", "8p", against "8:00" and "20:00" on the 24-hour clock. The
   labels' column is as wide as the widest of the day's, so the short

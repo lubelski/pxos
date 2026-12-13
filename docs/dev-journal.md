@@ -5288,3 +5288,20 @@ to prove itself in Datebook before it becomes the system's.
 switching views does not move them; the Day and Month views' own feet
 still end at `buttonsTop()`. Pixels in every font, so at Classic's line
 the buttons moved 8 px, at Compact's 3.
+
+## 2026-12-12: Datebook's Day and Month views follow the Week view (branch `opus/datebook-day-month-pass`)
+
+The owner, after the Week view's layout pass: "same 9p treatment for the
+day view. on the month view we can do the reverse, let's get rid of the
+far left and far right vertical lines and just run the UI to the edges.
+and let's do the action bar on those two to match the week views".
+
+**Decision: the Day view's times as the week's hours.** On the 12-hour
+clock a time is "9a" on the hour and "12:30p" off it, the end "–10a".
+The digits stay in the view's font with "a" or "p" in the small font in a
+column of its own, so the digits keep one right edge as "am" and "pm" did;
+with no gap before the letter it reads as one word, as the week's "9a"
+does. The column is sized for the widest digits, not the ones on the page,
+so the titles keep their place from day to day. The 24-hour clock is
+unchanged.
+

@@ -109,25 +109,33 @@ std::string clockSpanText(int from, int to, bool sameDay, TimeFormat f, const ch
   return clockText(from, f) + dash + clockText(to, f);
 }
 
-// The Day view's times on the 12-hour clock: the digits in the row's
-// font, then am or pm in the small font on their baseline. The am or pm
-// has a column of its own, so the digits keep one right edge.
+// The Day view's times on the 12-hour clock, short as the Week view's
+// hours: "9a" for a whole hour, "12:30p" for any other, the digits in the
+// row's font and "a" or "p" after them in the small font on their
+// baseline. The "a" or "p" has a column of its own, so the digits keep one
+// right edge. The 24-hour clock's are "9:00" and "13:30".
 int amPmRoom(const Font& small, int gap) {
-  return gap + std::max(Surface::textWidth(small, "am"), Surface::textWidth(small, "pm"));
+  return gap + std::max(Surface::textWidth(small, "a"), Surface::textWidth(small, "p"));
 }
-// `prefix` and the time, right-aligned at `right` (its am or pm in the
+// `prefix` and the time, right-aligned at `right` (its "a" or "p" in the
 // room amPmRoom() keeps before `right`).
 void dayTime(Surface& s, const Font& f, const Font& small, int gap, int right, int top, const std::string& prefix,
              int minute, TimeFormat tf) {
   char digits[8];
-  formatShortTime(minute / 60 % 24, minute % 60, tf, digits, sizeof(digits));
+  const int hour = minute / 60 % 24, m = minute % 60;
   if (tf == TimeFormat::TwentyFourHour) {
+    formatShortTime(hour, m, tf, digits, sizeof(digits));
     s.textRight(f, right, top, (prefix + digits).c_str(), kBlack);
     return;
   }
+  if (m == 0) {
+    std::snprintf(digits, sizeof(digits), "%d", hour12(hour));
+  } else {
+    formatShortTime(hour, m, tf, digits, sizeof(digits));
+  }
   const int room = amPmRoom(small, gap);
   s.textRight(f, right - room, top, (prefix + digits).c_str(), kBlack);
-  s.text(small, right - room + gap, top + f.ascent - small.ascent, amPm(minute / 60 % 24), kBlack);
+  s.text(small, right - room + gap, top + f.ascent - small.ascent, hour < 12 ? "a" : "p", kBlack);
 }
 
 // The week's hours down its left: the widest of the day's labels.
@@ -377,8 +385,9 @@ App::DayGeom App::dayGeom() const {
   // start, and a title of two lines (design page "Datebook", row 1b).
   g.lines = g.rowH >= 2 * l.line ? 2 : 1;
   const Font& f = *fam.standard;
-  // On the 12-hour clock, room for am or pm after the digits.
-  g.amPmGap = l.px(4);
+  // On the 12-hour clock, room for "a" or "p" right after the digits, as
+  // the Week view's hours have it ("9a").
+  g.amPmGap = 0;
   const int amPm = timeFormat() == TimeFormat::TwelveHour ? amPmRoom(smallFont(), g.amPmGap) : 0;
   int timeW = std::max(Surface::textWidth(f, "00:00") + amPm, Surface::textWidth(smallFont(), "All day"));
   if (g.lines == 2) timeW = std::max(timeW, Surface::textWidth(f, "–00:00") + amPm);

@@ -1388,7 +1388,7 @@ class App {
     int top = 0, rowH = 44, bottom = 0;   // the rows' room
     int timeRight = 0, barX = 0, titleX = 0, titleRight = 0;
     int lines = 1;                        // a row's lines of text (Compact: two)
-    int amPmGap = 4;                      // the 12-hour clock's: between the time and am or pm
+    int amPmGap = 0;                      // the 12-hour clock's: between the digits and "a" or "p"
   };
   DayGeom dayGeom() const;
   const std::vector<DaySlot>& daySlotsShown() const;
