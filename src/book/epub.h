@@ -43,9 +43,12 @@ enum class BlockKind : uint8_t { Paragraph, Heading, ListItem };
 // One block of a chapter: bytes [start, start + len) of Chapter::text,
 // UTF-8, its spaces collapsed, '\n' where the book had a line break. A list
 // item's text begins with its marker ("• ", "3. ").
+// A block inside <blockquote>s keeps its own kind, and counts them in
+// `quote`.
 struct Block {
   BlockKind kind = BlockKind::Paragraph;
   uint8_t level = 0;  // a heading's 1 to 6
+  uint8_t quote = 0;  // how many <blockquote>s it is inside
   uint32_t start = 0, len = 0;
 };
 

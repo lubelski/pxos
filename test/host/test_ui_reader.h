@@ -682,6 +682,29 @@ std::vector<uint8_t> readerPixels(const App& app, uint32_t t, const Rect& box) {
 // as a page turned does. The menus and the bar's slots work as always
 // while they show. Upright and turned, Classic and Compact, the black
 // border, and the preference Off.
+// A memo quoted in a chapter: a block quote, set in from both sides, in
+// Compact and Classic. Indented paragraphs are test_reader_layout.cpp's.
+void test_reader_block_quote() {
+  epub_builder::BookSpec b;
+  b.title = "The Keeper's Letters";
+  b.author = "A. Placeholder";
+  b.chapters = {{"Orders", "<h1>Orders</h1><p>" + keeperParagraph(0) +
+                               " Late one evening a note came from the board:</p><blockquote><p>" +
+                               keeperParagraph(1) + "</p></blockquote><p>" + keeperParagraph(2) + "</p><p>" +
+                               keeperParagraph(3) + "</p>"}};
+  ReaderCard rc;
+  rc.add("letters.epub", epub_builder::makeEpub(b));
+  Rig r;
+  r.app.setBooks(&rc.books);
+  openReaderApp(r);
+  tapBook(r, 0);
+  CHECK(r.at("screen=reader:page page=1/"));
+  setReaderPref(r, 0, 3);  // Compact
+  renderBoth(r.app, r.t, "reader-quote-compact");
+  setReaderPref(r, 0, 1);  // Classic
+  renderBoth(r.app, r.t, "reader-quote-classic");
+}
+
 void test_reader_full_screen() {
   ReaderCard rc;
   rc.add("lamp-keeper.epub", epub_builder::makeEpub(keeperBook()));

@@ -8345,6 +8345,7 @@ int main(int argc, char** argv) {
     test_reader_empty_and_broken();
     test_reader_black_border();
     test_reader_full_screen();
+  test_reader_block_quote();
     test_reader_book();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
@@ -8515,6 +8516,7 @@ int main(int argc, char** argv) {
   test_reader_empty_and_broken();
   test_reader_black_border();
   test_reader_full_screen();
+  test_reader_block_quote();
   test_reader_book();
   test_kerning();
   test_fonts_drafts();

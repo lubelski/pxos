@@ -901,13 +901,13 @@ void App::drawReader(Surface& s) const {
       const int y = tr.y + ln.y;
       switch (ln.kind) {
         case ReaderLineKind::Text:
-          s.text(body, tr.x, y, line.c_str(), ink);
+          s.text(body, tr.x + ln.x, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Indented:
-          s.text(body, tr.x + indent, y, line.c_str(), ink);
+          s.text(body, tr.x + ln.x + indent, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Heading:
-          s.text(bold, tr.x, y, line.c_str(), ink);
+          s.text(bold, tr.x + ln.x, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Title:
           s.textTwice(bold, tr.x + tr.w / 2 - Surface::textWidth(bold, line.c_str()), y, line.c_str(), ink);
