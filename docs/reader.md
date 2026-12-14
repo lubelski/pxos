@@ -372,6 +372,19 @@ line's width and a page a pixel of it, then `ui: reader goto spine=3/14
 place=1076 why=line`. The code is `src/ui/app_reader_bars.cpp`, over
 `ScrollDrag::downOnLine()`.
 
+## A dark page
+
+Preferences… > **Page:** Light (the default) or Dark. Dark, the Reader
+fills the page's area black and draws the book's text, the chapter's title
+and its rule in white (`App::readerDarkPage()`). Nothing is inverted after
+drawing: the strip, the title row, the device bar, menus and dialogs draw
+over the page as they do on a light one, shadows and fills included. On a
+black page a menu's Mono shadow, which is black, cannot be seen, so the menu
+shows as a white box with its border. Contents and the library stay light.
+A dark page for the whole system is a separate question, to be worked out
+in Figma (owner's direction, 2026-12-14: start with the Reader, then see
+whether it is worth it for the OS).
+
 ## Contents
 
 Book > Contents lists the table of contents, indented by level (three
@@ -409,12 +422,13 @@ the others point is not read.
   | Paragraphs | Spaced, or Indented: no gap between them, and each one's first line in by a line's height, but for the first in a chapter or after a heading |
   | Side keys | On or Off ([The side keys](#the-side-keys)) |
   | Full screen | On, or Off ([Full screen](#full-screen)) |
+  | Page | Light, or Dark ([A dark page](#a-dark-page)) |
 
 Both dialogs are as wide as the area, at its foot, as Palm's were
 (`AppPrefsSpec::atFoot`; only the Reader's are, so far). Their lines in a
 snapshot's settings.txt are `reader-font:`, `reader-full-screen:`,
-`reader-line-spacing:`, `reader-margins:`, `reader-paragraphs:`
-and `reader-side-keys:`. The
+`reader-line-spacing:`, `reader-margins:`, `reader-page:`,
+`reader-paragraphs:` and `reader-side-keys:`. The
 record keeps them in the order they were added, so one saved before any of
 them loads with it at its default; the dialog has an order of its own
 (`AppPrefsSpec::rows`).
@@ -511,7 +525,7 @@ Everything above runs in the host tests and the simulator; the firmware
 builds. Not yet seen on the device: how long a library of many books takes
 to list (each new book's directory, container and package are read), a
 chapter's load and layout time, PSRAM use at a large chapter,
-ghosting over many fast page turns, and books from the wild beyond the
+ghosting over many fast page turns (on a dark page above all), and books from the wild beyond the
 ones built in the tests. Full screen: whether the bands near the top and
 bottom are easy to hit and hard to hit by mistake, whether the bezel
 hides the text's outer pixels at 16 px from the top and foot without a border, and the
