@@ -27,11 +27,13 @@ enum ReaderPref : int {
   kReaderPrefParagraphs = 4,
   kReaderPrefSideKeys = 5,
   kReaderPrefShowKeys = 6,  // retired
+  kReaderPrefPage = 7,
 };
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kLineSpacings[] = {"Normal", "Open"};
 constexpr const char* kMargins[] = {"Normal", "Wide"};
 constexpr const char* kParagraphs[] = {"Spaced", "Indented"};
+constexpr const char* kPages[] = {"Light", "Dark"};
 constexpr const char* kSideKeys[] = {"On", "Off"};
 // How the side keys looked, before they were never drawn (2026-12-12): both
 // are On now.
@@ -53,10 +55,13 @@ constexpr AppPref kReaderPrefList[] = {
     {"side-keys", "Side keys:", kSideKeys, 2, 0, kSideKeysLooks, 2},
     // When the keys were drawn, until they never were (2026-12-12).
     {"show-keys", "Show keys:", kShowKeys, 2, 0, nullptr, 0, true},
+    // A book's page light on dark (2026-12-13). At the end, so a record
+    // saved before it loads with Light.
+    {"page", "Page:", kPages, 2, 0},
 };
 // Preferences… shows these; Font… is a dialog of its own.
-constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines, kReaderPrefMargins, kReaderPrefParagraphs,
-                                       kReaderPrefSideKeys, kReaderPrefFullScreen};
+constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines,    kReaderPrefMargins,    kReaderPrefParagraphs,
+                                       kReaderPrefSideKeys, kReaderPrefFullScreen, kReaderPrefPage};
 constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
 
 // Version 1's Side keys, Edge 0, Outline 1 and Off 2, as version 2's On 0
@@ -129,14 +134,15 @@ std::string fitLine(const Font& f, std::string text, int width) {
 }
 
 // Sentences wrapped to `width` and drawn from `top`, a line apart.
-void drawWrapped(Surface& s, const Font& f, int x, int top, int width, int pitch, const std::string& text) {
+void drawWrapped(Surface& s, const Font& f, int x, int top, int width, int pitch, const std::string& text,
+                 uint8_t ink) {
   std::vector<TextLine> lines;
   wrapText(f, text, width, lines);
   for (size_t i = 0; i < lines.size(); ++i) {
     std::string line = text.substr(static_cast<size_t>(lines[i].start),
                                    static_cast<size_t>(lines[i].end - lines[i].start));
     while (!line.empty() && (line.back() == ' ' || line.back() == '\n')) line.pop_back();
-    s.text(f, x, top + static_cast<int>(i) * pitch, line.c_str(), kBlack);
+    s.text(f, x, top + static_cast<int>(i) * pitch, line.c_str(), ink);
   }
 }
 
@@ -180,6 +186,8 @@ uint32_t App::readerPref(int pref) const {
 }
 
 FontFamily App::readerFont() const { return fonts::appFont(readerPref(kReaderPrefFont), settings_.fontFamily); }
+
+bool App::readerDarkPage() const { return readerPref(kReaderPrefPage) != 0; }
 
 bool App::readerSideKeys() const { return readerPref(kReaderPrefSideKeys) == 0; }
 
@@ -872,12 +880,17 @@ void App::drawReader(Surface& s) const {
     chrome::commandButton(s, readerDoneButton(), "Done", true, l);
     return;
   }
-  // A page.
+  // A page. Dark, it is drawn light on black by the Reader itself, not
+  // inverted after: what is over it (the bars, the strip, a menu or a
+  // dialog, and their shadows) draws as it always does.
   if (!r.open) return;
+  const bool dark = readerDarkPage();
+  const uint8_t ink = dark ? kWhite : kBlack;
+  if (dark) s.fill(readerPageRect(), kBlack);
   const Rect tr = readerTextRect();
   const ReaderPages& p = readerPages();
   if (!r.chapterError.empty()) {
-    drawWrapped(s, body, tr.x, tr.y, tr.w, l.line, r.chapterError);
+    drawWrapped(s, body, tr.x, tr.y, tr.w, l.line, r.chapterError, ink);
   } else {
     const int page = p.pageOf(r.offset);
     const int indent = r.pagesIndent;
@@ -888,25 +901,25 @@ void App::drawReader(Surface& s) const {
       const int y = tr.y + ln.y;
       switch (ln.kind) {
         case ReaderLineKind::Text:
-          s.text(body, tr.x, y, line.c_str(), kBlack);
+          s.text(body, tr.x, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Indented:
-          s.text(body, tr.x + indent, y, line.c_str(), kBlack);
+          s.text(body, tr.x + indent, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Heading:
-          s.text(bold, tr.x, y, line.c_str(), kBlack);
+          s.text(bold, tr.x, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Title:
-          s.textTwice(bold, tr.x + tr.w / 2 - Surface::textWidth(bold, line.c_str()), y, line.c_str(), kBlack);
+          s.textTwice(bold, tr.x + tr.w / 2 - Surface::textWidth(bold, line.c_str()), y, line.c_str(), ink);
           break;
         case ReaderLineKind::LongTitle:
-          s.textCentered(bold, tr.x, tr.w, y, line.c_str(), kBlack);
+          s.textCentered(bold, tr.x, tr.w, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Subtitle:
-          s.textCentered(body, tr.x, tr.w, y, line.c_str(), kBlack);
+          s.textCentered(body, tr.x, tr.w, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Rule:
-          s.fill({tr.x + (tr.w - kReaderRuleW) / 2, y, kReaderRuleW, kReaderRuleH}, kBlack);
+          s.fill({tr.x + (tr.w - kReaderRuleW) / 2, y, kReaderRuleW, kReaderRuleH}, ink);
           break;
       }
     }

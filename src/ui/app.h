@@ -1642,6 +1642,7 @@ class App {
   // The side keys (app_reader_bars.cpp): whether they are on, the page's
   // part of the screen, and what a touch at (x, y) does: -1 back, +1 on, 0
   // nothing.
+  bool readerDarkPage() const;
   bool readerSideKeys() const;
   Rect readerPageRect() const;
   int readerKeyAt(int x, int y) const;

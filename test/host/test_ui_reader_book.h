@@ -928,6 +928,40 @@ void reader_list_kept() {
   listed(fromHome, "ui: reader list books=3 read=0 ms=");
 }
 
+// The page dark: light on black, drawn by the Reader, and what is over it
+// (the bars, the strip, a menu) as it is over a light page.
+void reader_dark_page() {
+  ReaderCard rc;
+  rc.add("year.epub", epub_builder::makeEpub(yearBook()));
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp})
+    for (const uint32_t full : {1u, 0u}) {
+      BookRig r(rc, readersSettings(o));
+      setReaderPref(r, 1, full);
+      const std::vector<uint8_t> light = text(r);
+      setReaderPref(r, 7, 1);
+      const std::vector<uint8_t> dark = text(r);
+      CHECK(dark != light && dark.size() == light.size());
+      // Mostly black now, where it was mostly white, and still some ink.
+      size_t black = 0, white = 0;
+      for (uint8_t v : dark) (v < 0x80 ? black : white)++;
+      CHECK(black > dark.size() * 3 / 4 && white > 0);
+      const std::string turned = o == Orientation::Upright ? "" : "-turned";
+      renderBoth(r.app, r.t, ((full ? std::string("reader-dark") : std::string("reader-dark-full-screen-off")) + turned).c_str());
+      if (full) {
+        showBars(r);
+        renderBoth(r.app, r.t, ("reader-dark-strip" + turned).c_str());
+        if (o == Orientation::Upright) {
+          r.tapAt({4, 4, 1, 1});
+          CHECK(over(r, "menu"));
+          renderBoth(r.app, r.t, "reader-dark-menu");
+          r.tapAt({300, 400, 1, 1});
+        }
+      }
+      setReaderPref(r, 7, 0);
+      CHECK(text(r) == light);
+    }
+}
+
 void test_reader_book() {
   reader_old_preferences();
   reader_dialogs();
@@ -935,6 +969,7 @@ void test_reader_book() {
   reader_contents();
   reader_side_keys();
   reader_strip();
+  reader_dark_page();
   reader_line();
   reader_files();
   reader_kept();
