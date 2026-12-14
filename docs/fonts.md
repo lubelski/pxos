@@ -535,19 +535,24 @@ quotes widened away from their 1 px gap.
   x-height, toward the capitals'. The colon's dots sit halfway up
   the figures (rows 8-9 and 14-15), and the semicolon's on the same rows.
   The double curly quotes are two single quotes 1 px apart. The em
-  dash is 12 px, M's width, and the en dash 7 px.
+  dash is 12 px, M's width, with 2 px of paper on its left and 4 on its
+  right, so 4 on each side in a line (2026-12-14: it had sat as tight as
+  a letter). The en dash is 7 px.
 - The accented letters on a changed base (Ç, ç, à-å, è-ë, ý, ÿ) take the
   new base and keep their accents.
 
 **Kerning** (Standard and Bold, 2026-12-13). Compact is the one font in
-the collection with kerning pairs, 56 in each style, the same in both.
+the collection with kerning pairs, 117 in each style, the same in both.
 The t first went 1 px wider: the reading pass had left its bar 1 px from
 the next letter, where every other lowercase pair has 2, and th read as
 one shape. Then the pairs close up paper that overhanging letters leave:
 T before a lowercase letter, . or , -2; Yd Ye Yg Yo Yq -1; V and Y before
 . and , -2; F and P before . and , -3; LT LV LY -2; r, f and v before .
 and , -1; the hyphen beside T or Y -3, 7 or 1 -2, and I, V or X -1, on
-either side. Each was set by the narrowest paper between the two letters on
+either side; and every letter and figure before j, whose hook reaches 3
+px left of its stem and so left 5 px of paper, -3 (g, j and y, whose own
+descenders meet the hook, -1), for 2 px, as between other letters
+(2026-12-14, "Project"). Each was set by the narrowest paper between the two letters on
 any row they share, which is 2 px for most lowercase pairs.
 
 **Round 1** (Standard and Bold until 2026-12-02, and Large and Large
@@ -762,7 +767,7 @@ where it had none; editing a draft is editing its file and running
 
 A font may carry kerning pairs: `kern U+0041 U+0054 -2` in its header
 draws a `T` after an `A` 2 px closer than the advance alone would. Nouveau's draft has 128 pairs and
-Compact Standard and Bold 56 each. The compiler checks each (a whole
+Compact Standard and Bold 117 each. The compiler checks each (a whole
 number from -127 to 127 and not 0, each pair once, both characters in the
 font), sorts them and emits them as the font's `kerns`, `kernCount`
 (`KernPair` in `font.h`: two 16-bit characters and a signed byte, 6 bytes
