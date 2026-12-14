@@ -44,6 +44,10 @@ book::Chapter sampleChapter() {
     if (i == 4) body += "<p>Antidisestablishmentarianismantidisestablishmentarianism is one long word.</p>";
     if (i == 6) body += "<h2>Morning</h2><ul><li>Wind west</li><li>Rain at dawn</li></ul>";
     if (i == 8) body += "<p>A line<br/>and another<br/><br/>after a blank one.</p>";
+    if (i == 9)
+      body += "<blockquote><p>A quoted paragraph, long enough to wrap onto a second line at any width.</p>"
+              "<blockquote><p>A quote in the quote.</p><blockquote><p>And one deeper still.</p></blockquote>"
+              "</blockquote></blockquote>";
   }
   book::Chapter c;
   book::parseChapter(body, c);
@@ -83,7 +87,9 @@ void checkLayout(FontFamily fam, int width, int height) {
     const bool bold = l.kind != ReaderLineKind::Text && l.kind != ReaderLineKind::Subtitle;
     CHECK(textSpanWidth(bold ? *t.bold : *t.body, s, 0, static_cast<int>(s.size())) *
               (l.kind == ReaderLineKind::Title ? 2 : 1) <=
-          width);
+          std::max(width - 2 * l.x, t.line));
+    // A quote's lines are set in by its depth, two at most.
+    CHECK(l.x == std::min<int>(b.quote, kReaderMaxQuote) * t.line);
     CHECK(l.y + t.line <= height);
     covered += s;
     last = l.end;
@@ -163,6 +169,36 @@ void test_layout_spacing() {
   // A page shorter than a line still holds a line a page.
   layoutChapter(c, t, 448, 10, p);
   CHECK(p.pages() == 5);
+}
+
+// A block quote: set in from both sides, half a line above and below, and
+// with Indented paragraphs, no indent into or out of it.
+void test_block_quote() {
+  const fonts::Family& f = fonts::family(FontFamily::Classic);
+  book::Chapter c;
+  book::parseChapter("<p>Before.</p><p>Said:</p><blockquote><p>Quoted.</p><p>More.</p></blockquote><p>After.</p>"
+                     "<p>Last.</p>",
+                     c);
+  ReaderPages p;
+  for (int indent : {0, 33}) {
+    layoutChapter(c, ReaderType{f.standard, f.bold, 33, 3, indent}, 448, 1000, p);
+    CHECK(p.lines.size() == 6);
+    if (p.lines.size() != 6) return;
+    const int between = indent ? 0 : 16;
+    CHECK(p.lines[2].x == 33 && p.lines[3].x == 33);
+    CHECK(p.lines[1].x == 0 && p.lines[4].x == 0);
+    CHECK(p.lines[2].y == p.lines[1].y + 33 + 16);  // into the quote
+    CHECK(p.lines[3].y == p.lines[2].y + 33 + between);
+    CHECK(p.lines[4].y == p.lines[3].y + 33 + 16);  // out of it
+    CHECK(p.lines[5].y == p.lines[4].y + 33 + between);
+    if (indent) {
+      CHECK(p.lines[1].kind == ReaderLineKind::Indented);
+      CHECK(p.lines[2].kind == ReaderLineKind::Text);  // the quote's first
+      CHECK(p.lines[3].kind == ReaderLineKind::Indented);
+      CHECK(p.lines[4].kind == ReaderLineKind::Text);  // the one after it
+      CHECK(p.lines[5].kind == ReaderLineKind::Indented);
+    }
+  }
 }
 
 // A chapter that starts with a heading.
@@ -290,6 +326,7 @@ int main() {
   test_chapter_start();
   test_layout_each_font();
   test_layout_spacing();
+  test_block_quote();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

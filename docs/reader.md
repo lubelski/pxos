@@ -68,9 +68,10 @@ python3 tools/books/make_sample_epub.py the-keepers-year.epub
   Section 1, Section 2, and so on.
 - **A chapter,** one at a time, into blocks: headings (`h1` to `h6`),
   paragraphs, and list items (a bullet, or the number for an `ol`, with
-  its `start`). Line breaks (`br`) are kept. Every other element's text
-  flows into the block it is in: `div`, `blockquote`, `section` and the
-  like end a block; `em`, `b`, `span`, `a` and the like are plain text; a
+  its `start`). Line breaks (`br`) are kept. A block inside a
+  `blockquote` keeps its kind and counts how many quotes it is in. Every
+  other element's text flows into the block it is in: `div`, `section`
+  and the like end a block; `em`, `b`, `span`, `a` and the like are plain text; a
   table's cells are set side by side, a space apart, a row a block; `pre`
   keeps its spaces and line ends.
 - **Skipped:** images (and their alt text), CSS, scripts, `svg`, `math`,
@@ -211,6 +212,11 @@ The layout (`src/ui/reader_layout.h`):
   indent, or with Paragraphs Indented the other way round.
 - A heading has a whole line above it and half a line below, and goes to
   the next page rather than end one.
+- A block quote is set in by a line's pitch from each side, and a quote
+  inside it by two, which is as far as quotes go in. It has half a line
+  above and below it with either Paragraphs choice, and neither its first
+  paragraph nor the one after it is indented. This is how KOReader sets
+  one, by the owner's side-by-side look at the same page (2026-12-14).
 - **A chapter's start.** A chapter whose first block is a heading opens
   like one: three lines down (one, on a page turned sideways, and never
   more than a quarter of the page), in Bold at twice its pixels, centered;

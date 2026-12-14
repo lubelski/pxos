@@ -43,6 +43,7 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
   std::string text;
   std::vector<TextLine> wrapped;
   // One of a block's lines, `h` px tall.
+  int inset = 0;  // the block's lines' x
   auto put = [&](const book::Block& b, const TextLine& l, ReaderLineKind kind, int h) {
     if (!pageEmpty && y + h > height) newPage();
     int end = l.end;
@@ -52,6 +53,7 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
     line.start = b.start + static_cast<uint32_t>(l.start);
     line.end = b.start + static_cast<uint32_t>(end);
     line.y = static_cast<uint16_t>(y);
+    line.x = static_cast<uint16_t>(inset);
     line.kind = kind;
     out.lines.push_back(line);
     y += h;
@@ -100,19 +102,24 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
     const Font& f = heading ? *t.bold : *t.body;
     text.assign(c.text.data() + b.start, b.len);
     const book::BlockKind above = bi > 0 ? c.blocks[bi - 1].kind : book::BlockKind::Heading;
+    const int depth = std::min<int>(b.quote, kReaderMaxQuote);
+    // Into or out of a quote, as after a heading: a gap, and no indent.
+    const bool edge = bi > 0 && std::min<int>(c.blocks[bi - 1].quote, kReaderMaxQuote) != depth;
+    inset = depth * pitch;
+    const int w = std::max(width - 2 * inset, pitch);
     const bool indented =
-        t.indent > 0 && b.kind == book::BlockKind::Paragraph && above != book::BlockKind::Heading;
-    wrapText(f, text, indented ? width - t.indent : width, wrapped);
+        t.indent > 0 && b.kind == book::BlockKind::Paragraph && above != book::BlockKind::Heading && !edge;
+    wrapText(f, text, indented ? w - t.indent : w, wrapped);
     if (indented && wrapped.size() > 1) {
       // The lines after the first are the page's whole width.
       const int rest = wrapped[1].start;
       const TextLine first = wrapped[0];
-      wrapText(f, text.substr(static_cast<size_t>(rest)), width, wrapped);
+      wrapText(f, text.substr(static_cast<size_t>(rest)), w, wrapped);
       for (TextLine& l : wrapped) l.start += rest, l.end += rest;
       wrapped.insert(wrapped.begin(), first);
     }
     const int n = static_cast<int>(wrapped.size());
-    const int between = t.indent > 0 && above != book::BlockKind::Heading ? 0 : half;
+    const int between = t.indent > 0 && above != book::BlockKind::Heading && !edge ? 0 : half;
     int gap = pageEmpty || opened ? 0 : heading ? pitch : between;
     opened = false;
     // A heading with the first line after it, or on the next page; any

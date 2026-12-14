@@ -16,6 +16,10 @@
 //   - A heading has a whole line above it and half a line below, and goes
 //     to the next page rather than end one: it needs room for itself and
 //     the first line after it.
+//   - A block quote's blocks are set in by a line's pitch from each side,
+//     two pitches for a quote in a quote and no further, with half a line
+//     above and below the quote even when paragraphs are Indented, and no
+//     indent on its first paragraph or the one after it.
 //   - Space above a block is dropped at a page's top.
 //   - A chapter that starts with a heading opens like one: ReaderType::lead
 //     lines down, the heading in Bold at twice its pixels, centered, a
@@ -55,12 +59,15 @@ enum class ReaderLineKind : uint8_t {
   Rule,      // the rule under them, kReaderRuleW x kReaderRuleH, centered
 };
 constexpr int kReaderRuleW = 60, kReaderRuleH = 2;
+// The deepest a block quote is set in, in line pitches from each side.
+constexpr int kReaderMaxQuote = 2;
 
 // One line of a page: bytes [start, end) of the chapter's text, with no
 // trailing space or line break, `y` px under the page's top.
 struct ReaderLine {
   uint32_t start = 0, end = 0;
   uint16_t y = 0;
+  uint16_t x = 0;  // px in from the left, for a block quote's lines
   ReaderLineKind kind = ReaderLineKind::Text;
 };
 

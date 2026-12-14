@@ -47,6 +47,7 @@ void parseChapter(std::string_view xhtml, Chapter& out) {
   bool item = false;     // the block began with a list item's marker
   std::string marker;    // a list item's marker, waiting for its first text
   int pre = 0;           // open <pre> elements
+  int quote = 0;         // open <blockquote> elements
   std::string skipName;  // the element being skipped, and how deep
   int skipDepth = 0;
   struct List {
@@ -62,6 +63,7 @@ void parseChapter(std::string_view xhtml, Chapter& out) {
       Block b;
       b.kind = heading ? BlockKind::Heading : item ? BlockKind::ListItem : BlockKind::Paragraph;
       b.level = static_cast<uint8_t>(heading);
+      b.quote = static_cast<uint8_t>(quote > 255 ? 255 : quote);
       b.start = static_cast<uint32_t>(blockStart);
       b.len = static_cast<uint32_t>(out.text.size() - blockStart);
       out.blocks.push_back(b);
@@ -127,6 +129,7 @@ void parseChapter(std::string_view xhtml, Chapter& out) {
     const int level = headingLevel(name);
     if (level) heading = start && !t.selfClosing ? level : 0;
     if (sameName(name, "pre") && !t.selfClosing) pre = start ? pre + 1 : (pre > 0 ? pre - 1 : 0);
+    if (sameName(name, "blockquote") && !t.selfClosing) quote = start ? quote + 1 : (quote > 0 ? quote - 1 : 0);
     if (sameName(name, "ul") || sameName(name, "ol")) {
       if (start && !t.selfClosing) {
         lists.push_back({sameName(name, "ol"), 1});

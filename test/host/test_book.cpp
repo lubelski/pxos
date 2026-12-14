@@ -285,6 +285,21 @@ void test_text() {
 
 // --- Chapters -------------------------------------------------------------------
 
+// Blocks inside <blockquote>s count them, and keep their own kinds.
+void test_chapter_quotes() {
+  Chapter c;
+  parseChapter(epub_builder::xhtml("Q", "<p>Out.</p><blockquote>Loose.<p>In.</p><blockquote><h3>Deep</h3>"
+                                        "<ul><li>Item</li></ul></blockquote><p>Back.</p></blockquote><p>Out again.</p>"),
+               c);
+  CHECK(c.blocks.size() == 7);
+  if (c.blocks.size() != 7) return;
+  const int depth[] = {0, 1, 1, 2, 2, 1, 0};
+  for (int i = 0; i < 7; ++i) CHECK(c.blocks[static_cast<size_t>(i)].quote == depth[i]);
+  CHECK(blockText(c, 1) == "Loose.");
+  CHECK(c.blocks[3].kind == BlockKind::Heading && c.blocks[4].kind == BlockKind::ListItem);
+  CHECK(blockText(c, 6) == "Out again.");
+}
+
 void test_chapter_blocks() {
   Chapter c;
   parseChapter(epub_builder::xhtml("One",
@@ -560,6 +575,7 @@ int main() {
   test_zip();
   test_text();
   test_chapter_blocks();
+  test_chapter_quotes();
   test_chapter_skipped_and_flattened();
   test_chapter_empty_and_broken();
   test_book_open();
