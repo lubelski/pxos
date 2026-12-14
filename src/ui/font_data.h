@@ -24,8 +24,8 @@ extern const Font kBold;  // Bold: 33 px line, caps 21, x-height 15, 215 glyphs
 // The Compact family: smaller, a 22 px line (Palm x 2).
 namespace ui::fonts::compact {
 
-extern const Font kStandard;  // Standard: 22 px line, caps 14, x-height 10, 215 glyphs, 42 kerning pairs
-extern const Font kBold;  // Bold: 22 px line, caps 14, x-height 10, 215 glyphs, 42 kerning pairs
+extern const Font kStandard;  // Standard: 22 px line, caps 14, x-height 10, 215 glyphs, 56 kerning pairs
+extern const Font kBold;  // Bold: 22 px line, caps 14, x-height 10, 215 glyphs, 56 kerning pairs
 
 }  // namespace ui::fonts::compact
 
