@@ -429,12 +429,13 @@ the others point is not read.
   | Side keys | On or Off ([The side keys](#the-side-keys)) |
   | Full screen | On, or Off ([Full screen](#full-screen)) |
   | Page | Light, or Dark ([A dark page](#a-dark-page)) |
+  | Titles | Doubled, or Smoothed: a chapter's title scaled with EPX (Scale2x), which fills the inner corner of each diagonal step and cuts the outer one, so curves step by 1 px, not 2. A trial (2026-12-14): if it reads well it may become the system's way to double any font |
 
 Both dialogs are as wide as the area, at its foot, as Palm's were
 (`AppPrefsSpec::atFoot`; only the Reader's are, so far). Their lines in a
 snapshot's settings.txt are `reader-font:`, `reader-full-screen:`,
 `reader-line-spacing:`, `reader-margins:`, `reader-page:`,
-`reader-paragraphs:` and `reader-side-keys:`. The
+`reader-paragraphs:`, `reader-side-keys:` and `reader-titles:`. The
 record keeps them in the order they were added, so one saved before any of
 them loads with it at its default; the dialog has an order of its own
 (`AppPrefsSpec::rows`).

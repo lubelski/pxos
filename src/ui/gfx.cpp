@@ -507,7 +507,7 @@ int Surface::draw(const Font& f, int x, int top, const char* s, uint8_t tone, in
   return (pen + 32) / 64;
 }
 
-void Surface::textTwice(const Font& f, int x, int top, const char* s, uint8_t tone) {
+void Surface::textTwice(const Font& f, int x, int top, const char* s, uint8_t tone, bool smooth) {
   int pen = 0;  // 1/64 of the font's pixels, from x
   uint32_t prev = 0;
   while (*s) {
@@ -519,8 +519,27 @@ void Surface::textTwice(const Font& f, int x, int top, const char* s, uint8_t to
     const int gx = x + 2 * ((pen + 32) / 64 + g->left), gy = top + 2 * (f.ascent + g->top);
     pen += g->advance;
     const uint8_t* bits = f.bits + g->offset;
-    for (int i = 0; i < g->w * g->h; ++i)
-      if (bits[i >> 3] & (0x80 >> (i & 7))) fill({gx + 2 * (i % g->w), gy + 2 * (i / g->w), 2, 2}, tone);
+    if (!smooth) {
+      for (int i = 0; i < g->w * g->h; ++i)
+        if (bits[i >> 3] & (0x80 >> (i & 7))) fill({gx + 2 * (i % g->w), gy + 2 * (i / g->w), 2, 2}, tone);
+      continue;
+    }
+    // EPX: each pixel P becomes 4, from its neighbours above (a), right
+    // (b), left (c) and below (d); outside the glyph is paper.
+    auto ink = [&](int cx, int cy) {
+      if (cx < 0 || cy < 0 || cx >= g->w || cy >= g->h) return false;
+      const int i = cy * g->w + cx;
+      return (bits[i >> 3] & (0x80 >> (i & 7))) != 0;
+    };
+    for (int cy = 0; cy < g->h; ++cy)
+      for (int cx = 0; cx < g->w; ++cx) {
+        const bool p = ink(cx, cy), a = ink(cx, cy - 1), b = ink(cx + 1, cy), c = ink(cx - 1, cy),
+                   d = ink(cx, cy + 1);
+        const bool q[4] = {c == a && c != d && a != b ? a : p, a == b && a != c && b != d ? b : p,
+                           d == c && d != b && c != a ? c : p, b == d && b != a && d != c ? d : p};
+        for (int k = 0; k < 4; ++k)
+          if (q[k]) fill({gx + 2 * cx + (k & 1), gy + 2 * cy + (k >> 1), 1, 1}, tone);
+      }
   }
 }
 

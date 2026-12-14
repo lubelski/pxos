@@ -28,12 +28,14 @@ enum ReaderPref : int {
   kReaderPrefSideKeys = 5,
   kReaderPrefShowKeys = 6,  // retired
   kReaderPrefPage = 7,
+  kReaderPrefTitles = 8,
 };
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kLineSpacings[] = {"Normal", "Open"};
 constexpr const char* kMargins[] = {"Normal", "Wide"};
 constexpr const char* kParagraphs[] = {"Spaced", "Indented"};
 constexpr const char* kPages[] = {"Light", "Dark"};
+constexpr const char* kTitles[] = {"Doubled", "Smoothed"};
 constexpr const char* kSideKeys[] = {"On", "Off"};
 // How the side keys looked, before they were never drawn (2026-12-12): both
 // are On now.
@@ -58,10 +60,14 @@ constexpr AppPref kReaderPrefList[] = {
     // A book's page light on dark (2026-12-13). At the end, so a record
     // saved before it loads with Light.
     {"page", "Page:", kPages, 2, 0},
+    // A chapter's title at twice its pixels, as blocks or smoothed
+    // (2026-12-14, a trial).
+    {"titles", "Titles:", kTitles, 2, 0},
 };
 // Preferences… shows these; Font… is a dialog of its own.
 constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines,    kReaderPrefMargins,    kReaderPrefParagraphs,
-                                       kReaderPrefSideKeys, kReaderPrefFullScreen, kReaderPrefPage};
+                                       kReaderPrefSideKeys, kReaderPrefFullScreen, kReaderPrefPage,
+                                       kReaderPrefTitles};
 constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
 
 // Version 1's Side keys, Edge 0, Outline 1 and Off 2, as version 2's On 0
@@ -910,7 +916,8 @@ void App::drawReader(Surface& s) const {
           s.text(bold, tr.x + ln.x, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Title:
-          s.textTwice(bold, tr.x + tr.w / 2 - Surface::textWidth(bold, line.c_str()), y, line.c_str(), ink);
+          s.textTwice(bold, tr.x + tr.w / 2 - Surface::textWidth(bold, line.c_str()), y, line.c_str(), ink,
+                      readerPref(kReaderPrefTitles) != 0);
           break;
         case ReaderLineKind::LongTitle:
           s.textCentered(bold, tr.x, tr.w, y, line.c_str(), ink);

@@ -962,6 +962,37 @@ void reader_dark_page() {
     }
 }
 
+// A chapter's title at twice its pixels: Titles Smoothed (EPX) changes
+// only the title, and Doubled puts the blocks back.
+void reader_smooth_titles() {
+  epub_builder::BookSpec b;
+  b.title = "Titles";
+  b.author = "A. Placeholder";
+  b.chapters = {{"Relentless", "<h1>35. Relentless</h1><p>" + keeperParagraph(0) + "</p>"},
+                {"Wave", "<h1>W, K &amp; S: a Wave</h1><p>" + keeperParagraph(1) + "</p>"}};
+  ReaderCard rc;
+  rc.add("titles.epub", epub_builder::makeEpub(b));
+  BookRig r(rc, readersSettings(Orientation::Upright));
+  auto page = [&] { return readerPixels(r.app, r.t, r.app.screenAreaRect()); };
+  for (const uint32_t font : {3u, 1u}) {  // Compact, Classic
+    setReaderPref(r, 0, font);
+    const std::vector<uint8_t> doubled = page();
+    setReaderPref(r, 8, 1);
+    const std::vector<uint8_t> smoothed = page();
+    CHECK(smoothed != doubled && smoothed.size() == doubled.size());
+    // Only a little changes: the title's corners.
+    size_t changed = 0;
+    for (size_t i = 0; i < doubled.size(); ++i) changed += doubled[i] != smoothed[i];
+    CHECK(changed > 0 && changed < doubled.size() / 50);
+    const std::string name = font == 3 ? "compact" : "classic";
+    renderBoth(r.app, r.t, ("reader-titles-smoothed-" + name).c_str());
+    setReaderPref(r, 8, 0);
+    renderBoth(r.app, r.t, ("reader-titles-doubled-" + name).c_str());
+    CHECK(page() == doubled);
+  }
+  CHECK(r.app.settingsFileText().find("\nreader-titles: Doubled\n") != std::string::npos);
+}
+
 void test_reader_book() {
   reader_old_preferences();
   reader_dialogs();
@@ -970,6 +1001,7 @@ void test_reader_book() {
   reader_side_keys();
   reader_strip();
   reader_dark_page();
+  reader_smooth_titles();
   reader_line();
   reader_files();
   reader_kept();
