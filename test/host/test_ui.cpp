@@ -280,11 +280,16 @@ void darken(const App& app, Surface& s, bool proposed) {
 void render(const App& app, uint32_t nowMs, RenderMode mode, const char* name, Screen& out) {
   Surface s = out.surface(mode);
   static const std::string dark = std::getenv("PXOS_DARK") ? std::getenv("PXOS_DARK") : "";
-  chrome::gPrototypeNoShadows = dark == "proposed" && !outDir.empty();
+  // proposed2 and proposed2b: round 2, outlines for the tab, dialog bands
+  // and Datebook's events; 2b outlines a list's chosen row too.
+  const bool proposed = dark.rfind("proposed", 0) == 0 && !outDir.empty();
+  chrome::gPrototypeNoShadows = proposed;
+  chrome::gPrototypeOutlines = proposed && dark != "proposed";
+  chrome::gPrototypeOutlineSelection = proposed && dark == "proposed2b";
   app.draw(s, nowMs);
-  chrome::gPrototypeNoShadows = false;
+  chrome::gPrototypeNoShadows = chrome::gPrototypeOutlines = chrome::gPrototypeOutlineSelection = false;
   if (outDir.empty()) return;
-  if (!dark.empty()) darken(app, s, dark == "proposed");
+  if (!dark.empty()) darken(app, s, proposed);
   const std::string path = outDir + "/ui-" + renderModeName(mode) + "-" + name + ".png";
   bool ok;
   if (mode == RenderMode::Mono) {

@@ -999,13 +999,17 @@ void App::drawWeekView(Surface& s) const {
         }
       if (theirs) {
         outlined(s, m.r);
+      } else if (chrome::gPrototypeOutlines) {
+        s.fill(m.r, kBlack);
+        s.fill({m.r.x + 2, m.r.y + 2, m.r.w - 4, m.r.h - 4}, kWhite);
       } else {
         s.fill(m.r, kBlack);
       }
     }
     // A timed bar's title in Glance: white on Datebook's own, black inside
     // the Mac's outline.
-    if (!m.allDay) barTitle(s, m.r, all[static_cast<size_t>(m.event)].title, theirs ? kBlack : kWhite);
+    if (!m.allDay)
+      barTitle(s, m.r, all[static_cast<size_t>(m.event)].title, theirs || chrome::gPrototypeOutlines ? kBlack : kWhite);
     // The bar shown over the headings, outlined.
     if (weekShown_ && all[static_cast<size_t>(m.event)].id == weekShown_ && m.day + first == weekShownDay_)
       s.strokeRoundRect(m.r.x - 4, m.r.y - 4, m.r.w + 8, m.r.h + 8, Corners::all(2), 2, kBlack);

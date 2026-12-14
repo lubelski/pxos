@@ -78,7 +78,12 @@ void listItems(Surface& s, const Rect& box, int top, const char* const* items, i
     const bool sel = i == selected;
     const int x = box.x + colW * (i / rows), r = i % rows;
     const int rowTop = top + 6 + itemH * r;
-    if (sel) s.fill({x + 6, rowTop, colW - 12, itemH}, kBlack);
+    const bool outline = sel && gPrototypeOutlineSelection;
+    if (outline) {
+      s.strokeRoundRect(x + 6, rowTop, colW - 12, itemH, Corners::all(2), 2, kBlack);
+    } else if (sel) {
+      s.fill({x + 6, rowTop, colW - 12, itemH}, kBlack);
+    }
     int textX = x + type.px(24);
     if (icons.actions) {
       // The action's tile, as the bar shows it; on the chosen row, whose
@@ -92,7 +97,7 @@ void listItems(Surface& s, const Rect& box, int top, const char* const* items, i
     // Every family's caps sit at the same height from a text's top, so an
     // item in another family's font keeps its place in the row.
     const Font& f = itemFonts ? *itemFonts[i] : fonts::kStandard;
-    s.text(f, textX, top + textDown + itemH * r, items[i], sel ? kWhite : kBlack);
+    s.text(f, textX, top + textDown + itemH * r, items[i], sel && !outline ? kWhite : kBlack);
   }
 }
 
@@ -118,10 +123,12 @@ Rect titleTab(Surface& s, const char* title, Size area, bool figures, const Titl
   // The tab and the rule stop a row short of the row's foot: that row is
   // paper under the rule (kTitleRuleH).
   s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
+  const uint8_t ink = gPrototypeOutlines ? kBlack : kWhite;
+  if (gPrototypeOutlines) s.fillRoundRect(2, 2, w - 4, row.h - 3, {0, 14, 0, 0}, kWhite);
   if (figures) {
-    s.textFigures(f, 18, row.textTop, title, kWhite);
+    s.textFigures(f, 18, row.textTop, title, ink);
   } else {
-    s.text(f, 18, row.textTop, title, kWhite);
+    s.text(f, 18, row.textTop, title, ink);
   }
   s.fill({0, row.h - 4, area.w, kTitleRuleH}, kBlack);
   return {0, 0, w, row.h};
@@ -596,6 +603,11 @@ void alertMark(Surface& s, int x, int y, int d, bool question) {
 void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type) {
   s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), kWhite);
   s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), 4, kBlack);
+  if (gPrototypeOutlines) {
+    s.fill({r.x, r.y + type.dialogTitleH() - 2, r.w, 2}, kBlack);
+    s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kBlack);
+    return;
+  }
   s.fillRoundRect(r.x, r.y, r.w, type.dialogTitleH(), {10, 10, 0, 0}, kBlack);
   s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kWhite);
 }
