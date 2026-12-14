@@ -140,8 +140,11 @@ class Surface {
   int text(const Font& f, int x, int top, const char* utf8, uint8_t tone, int tracking = 0);
   void textCentered(const Font& f, int boxX, int boxW, int top, const char* utf8, uint8_t tone, int tracking = 0);
   // The same at twice the font's pixels, each a 2 x 2 block, so twice as
-  // wide and twice as tall. No figure cells, no tracking.
-  void textTwice(const Font& f, int x, int top, const char* utf8, uint8_t tone);
+  // wide and twice as tall. No figure cells, no tracking. `smooth` scales
+  // each glyph with EPX (Scale2x) instead: where a stroke steps on a
+  // diagonal, the step's inner corner is filled and its outer one cut, so
+  // a diagonal or a curve steps by one pixel, not two.
+  void textTwice(const Font& f, int x, int top, const char* utf8, uint8_t tone, bool smooth = false);
   void textRight(const Font& f, int right, int top, const char* utf8, uint8_t tone, int tracking = 0);
   static int textWidth(const Font& f, const char* utf8, int tracking = 0);
   // The same with the figures 0-9 set in cells as wide as the font's
