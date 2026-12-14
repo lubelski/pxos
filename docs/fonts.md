@@ -525,7 +525,7 @@ quotes widened away from their 1 px gap.
 - **c, a and s** go boxier: the outer corners lose one pixel, not three,
   and the ends turn down in a 2 x 2 block. e's end is 1 px shorter.
 - **Single letters.** f bends square and its bar runs 2 px left of the stem
-  and 3 right (9 px wide); t's bar is 6 px, 2 either side (7 px wide); r is
+  and 3 right (9 px wide); t's bar is 6 px, 2 either side (8 px wide); r is
   a flat arm with its top left corner cut (7 px wide); l has a short
   foot; w is 12 px on the 2 px grid; y's bowl closes 1 px above the
   baseline; Q's tail sits in its corner; 1's flag loses its tip.
@@ -536,6 +536,16 @@ quotes widened away from their 1 px gap.
   dash is 12 px, M's width, and the en dash 7 px.
 - The accented letters on a changed base (Ç, ç, à-å, è-ë, ý, ÿ) take the
   new base and keep their accents.
+
+**Kerning** (Standard and Bold, 2026-12-13). Compact is the one font in
+the collection with kerning pairs, 42 in each style, the same in both.
+The t first went 1 px wider: the reading pass had left its bar 1 px from
+the next letter, where every other lowercase pair has 2, and th read as
+one shape. Then the pairs close up paper that overhanging letters leave:
+T before a lowercase letter, . or , -2; Yd Ye Yg Yo Yq -1; V and Y before
+. and , -2; F and P before . and , -3; LT LV LY -2; r, f and v before .
+and , -1. Each was set by the narrowest paper between the two letters on
+any row they share, which is 2 px for most lowercase pairs.
 
 **Round 1** (Standard and Bold until 2026-12-02, and Large and Large
 Bold until they were dropped on 2026-12-03) was after the fonts of HandEra's 330, a Palm OS handheld of
@@ -748,8 +758,8 @@ where it had none; editing a draft is editing its file and running
 ## Kerning
 
 A font may carry kerning pairs: `kern U+0041 U+0054 -2` in its header
-draws a `T` after an `A` 2 px closer than the advance alone would. Only
-Nouveau's draft has any (128 pairs). The compiler checks each (a whole
+draws a `T` after an `A` 2 px closer than the advance alone would. Nouveau's draft has 128 pairs and
+Compact Standard and Bold 42 each. The compiler checks each (a whole
 number from -127 to 127 and not 0, each pair once, both characters in the
 font), sorts them and emits them as the font's `kerns`, `kernCount`
 (`KernPair` in `font.h`: two 16-bit characters and a signed byte, 6 bytes
@@ -760,8 +770,7 @@ and `textWidth`, and the memo editor's wrapping, span widths and cursor
 placing in `text.cpp`, so wrapping, centering and drawing always agree.
 A pair is looked up by binary search on the two characters, between each
 character and the one before it in the same line; tracking is added on
-top. A font without pairs pays one test of `kernCount` a character, and
-the collection's fonts have none.
+top. A font without pairs pays one test of `kernCount` a character.
 
 **What it costs.** `./scripts/draw_bench.sh` times a 101-character line
 in Nouveau with its pairs and with them off (the same font, no pairs), on
