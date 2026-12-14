@@ -260,10 +260,31 @@ struct Screen {
 
 // Draws the app and, with an output folder, writes it as the device would
 // show it in that mode.
+// PXOS_DARK, a probe for a dark system: "invert" turns every tone over;
+// "proposed" draws with no shadows, turns over only the app's area, and
+// keeps the device bar black with a 1 px white line along the area's side
+// of it. Renders only: the checks run on what the app drew.
+void darken(const App& app, Surface& s, bool proposed) {
+  const Rect a = app.screenAreaRect();
+  for (int y = 0; y < s.height(); ++y)
+    for (int x = 0; x < s.width(); ++x)
+      if (!proposed || (x >= a.x && x < a.right() && y >= a.y && y < a.bottom())) s.fill({x, y, 1, 1}, static_cast<uint8_t>(255 - s.at(x, y)));
+  if (!proposed) return;
+  // The device bar is the thick side; the black border is thin.
+  if (s.height() - a.bottom() > 24) s.fill({a.x, a.bottom() - 1, a.w, 1}, kWhite);
+  if (a.y > 24) s.fill({a.x, a.y, a.w, 1}, kWhite);
+  if (s.width() - a.right() > 24) s.fill({a.right() - 1, a.y, 1, a.h}, kWhite);
+  if (a.x > 24) s.fill({a.x, a.y, 1, a.h}, kWhite);
+}
+
 void render(const App& app, uint32_t nowMs, RenderMode mode, const char* name, Screen& out) {
   Surface s = out.surface(mode);
+  static const std::string dark = std::getenv("PXOS_DARK") ? std::getenv("PXOS_DARK") : "";
+  chrome::gPrototypeNoShadows = dark == "proposed" && !outDir.empty();
   app.draw(s, nowMs);
+  chrome::gPrototypeNoShadows = false;
   if (outDir.empty()) return;
+  if (!dark.empty()) darken(app, s, dark == "proposed");
   const std::string path = outDir + "/ui-" + renderModeName(mode) + "-" + name + ".png";
   bool ok;
   if (mode == RenderMode::Mono) {

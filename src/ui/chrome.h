@@ -12,6 +12,10 @@
 
 namespace ui::chrome {
 
+// A probe for a dark system (2026-12-14): true, lists, menus and covers
+// draw no shadow. Only the host tests' dark renders set it.
+inline bool gPrototypeNoShadows = false;
+
 constexpr int kTitleH = 56;  // title tab height; a 3 px rule sits at y 52, paper under it
 // The title row's rule: 3 px from the row's foot less 4, the row under it
 // paper, so a row keeps its height (owner, 2026-12-12; 4 px until then).

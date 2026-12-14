@@ -49,7 +49,8 @@ int compared(const std::string& a, const std::string& b) {
 // kReaderWhole, or 0 for a book not begun.
 void drawCover(Surface& s, const Rect& r, const LineLayout& l, const Font& body, const Font& bold,
                const ReaderShelfBook& book, uint16_t far) {
-  if (s.gray()) {
+  if (chrome::gPrototypeNoShadows) {
+  } else if (s.gray()) {
     s.softShadow(r.x, r.y, r.w, r.h, 0, 1, 2, kShadow, 0.3f);
   } else {
     s.checker({r.right(), r.y + kShadow, kShadow, r.h - kShadow}, kBlack, kWhite);

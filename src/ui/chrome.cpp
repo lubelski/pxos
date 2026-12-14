@@ -22,6 +22,7 @@ constexpr int kPickerInset = kTitleValueInset;  // the title row's picker text e
 // icons' stipple: white under it comes out stippled and a stippled gray
 // black, where in the same half the shadow would not show over the gray.
 void boxShadow(Surface& s, const Rect& r, const LineLayout& type) {
+  if (gPrototypeNoShadows) return;
   if (s.gray()) {
     s.softShadow(r.x, r.y, r.w, r.h, 0, 0, 2, 4, 0.3f);
     return;
