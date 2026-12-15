@@ -11,5 +11,5 @@
 200:TAP:260,137
 0:WAIT:^ui: toggle name=clock on=0$
 0:WAIT:^ui: time_format 12-hour why=preferences$
-0:WAIT:^ui: settings saved bytes=51 ok=1$
+0:WAIT:^ui: settings saved bytes=52 ok=1$
 0:QUIT

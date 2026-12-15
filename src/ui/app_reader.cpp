@@ -888,9 +888,12 @@ void App::drawReader(Surface& s) const {
   }
   // A page. Dark, it is drawn light on black by the Reader itself, not
   // inverted after: what is over it (the bars, the strip, a menu or a
-  // dialog, and their shadows) draws as it always does.
+  // dialog, and their shadows) draws as it always does. With the system's
+  // Dark appearance every page is dark, whatever Page says: the page is
+  // drawn light here and turned over with the rest of the screen
+  // (App::draw()), so it is never turned over twice.
   if (!r.open) return;
-  const bool dark = readerDarkPage();
+  const bool dark = readerDarkPage() && !chrome::dark();
   const uint8_t ink = dark ? kWhite : kBlack;
   if (dark) s.fill(readerPageRect(), kBlack);
   const Rect tr = readerTextRect();

@@ -12,6 +12,14 @@
 namespace ui::chrome {
 
 namespace {
+bool gDark = false;
+}  // namespace
+
+bool dark() { return gDark; }
+DarkDrawing::DarkDrawing(bool on) : was_(gDark) { gDark = on; }
+DarkDrawing::~DarkDrawing() { gDark = was_; }
+
+namespace {
 
 constexpr int kPickerInset = kTitleValueInset;  // the title row's picker text ends this far in from the area's right edge
 
@@ -21,7 +29,15 @@ constexpr int kPickerInset = kTitleValueInset;  // the title row's picker text e
 // darkens what is under it. They are the checkerboard's other half from the
 // icons' stipple: white under it comes out stippled and a stippled gray
 // black, where in the same half the shadow would not show over the gray.
+// Dark (dark()), there is no shadow: where the Mono shadow would fall is
+// paper, which shows black, and covers what is under it.
 void boxShadow(Surface& s, const Rect& r, const LineLayout& type) {
+  if (gDark) {
+    const int d = listShadow(type);
+    s.fill({r.right(), r.y + d, d, r.h}, kWhite);
+    s.fill({r.x + d, r.bottom(), r.w, d}, kWhite);
+    return;
+  }
   if (s.gray()) {
     s.softShadow(r.x, r.y, r.w, r.h, 0, 0, 2, 4, 0.3f);
     return;
@@ -115,12 +131,14 @@ Rect titleTab(Surface& s, const char* title, Size area, bool figures, const Titl
   const Font& f = titleBold(row);
   const int w = titleTabWidth(title, figures, row);
   // The tab and the rule stop a row short of the row's foot: that row is
-  // paper under the rule (kTitleRuleH).
-  s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
+  // paper under the rule (kTitleRuleH). Dark, the tab has no box: its
+  // title is plain, as the rest of the row.
+  if (!gDark) s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
+  const uint8_t ink = gDark ? kBlack : kWhite;
   if (figures) {
-    s.textFigures(f, 18, row.textTop, title, kWhite);
+    s.textFigures(f, 18, row.textTop, title, ink);
   } else {
-    s.text(f, 18, row.textTop, title, kWhite);
+    s.text(f, 18, row.textTop, title, ink);
   }
   s.fill({0, row.h - 4, area.w, kTitleRuleH}, kBlack);
   return {0, 0, w, row.h};
@@ -218,7 +236,16 @@ void navigatorControl(Surface& s, const Rect& r) {
 
 void deviceBar(Surface& s, const ButtonAction* slots, const BarShape& bar, const char* time, const BarState& state) {
   const Orientation o = state.held;
-  s.fill(deviceBarRect(o, bar.thickness()), kBlack);
+  const Rect b = deviceBarRect(o, bar.thickness());
+  s.fill(b, kBlack);
+  // Dark, a 1 px white line along the edge the bar shares with the area,
+  // which is black too.
+  if (gDark) {
+    const Rect line = o == Orientation::Upright       ? Rect{b.x, b.y, b.w, 1}
+                      : o == Orientation::RightEdgeUp ? Rect{b.x, b.y, 1, b.h}
+                                                      : Rect{b.right() - 1, b.y, 1, b.h};
+    s.fill(line, kWhite);
+  }
   if (bar.navigator()) navigatorControl(s, navigatorRect(o));
   const int count = bar.count();
   for (int i = 0; i < count; ++i) actionIcon(s, slots[i], deviceBarSlot(i, bar, o), time, state);
@@ -593,8 +620,18 @@ void alertMark(Surface& s, int x, int y, int d, bool question) {
 }
 
 void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type) {
+  if (gDark) {
+    // A margin of paper all round, its corners rounded to the frame's.
+    const int d = listShadow(type);
+    s.fillRoundRect(r.x - d, r.y - d, r.w + 2 * d, r.h + 2 * d, Corners::all(10 + d), kWhite);
+  }
   s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), kWhite);
   s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), 4, kBlack);
+  if (gDark) {
+    s.fill({r.x, r.y + type.dialogTitleH() - 2, r.w, 2}, kBlack);
+    s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kBlack);
+    return;
+  }
   s.fillRoundRect(r.x, r.y, r.w, type.dialogTitleH(), {10, 10, 0, 0}, kBlack);
   s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kWhite);
 }

@@ -387,9 +387,12 @@ drawing: the strip, the title row, the device bar, menus and dialogs draw
 over the page as they do on a light one, shadows and fills included. On a
 black page a menu's Mono shadow, which is black, cannot be seen, so the menu
 shows as a white box with its border. Contents and the library stay light.
-A dark page for the whole system is a separate question, to be worked out
-in Figma (owner's direction, 2026-12-14: start with the Reader, then see
-whether it is worth it for the OS).
+With the system's Appearance Dark (Preferences > Display,
+[display.md](display.md#appearance)) every page is dark, as this one,
+whatever Page says, and the bars, menus and dialogs over it are dark too.
+Page chooses only with Light. The Reader draws the page light then, and
+the system turns the screen over once, so a Dark page is never turned
+over twice.
 
 ## Contents
 

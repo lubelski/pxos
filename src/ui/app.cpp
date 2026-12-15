@@ -175,6 +175,9 @@ constexpr const char* kLightLabel = "Light";
 constexpr const char* kClockWords[2] = {"12-hr", "24-hr"};
 constexpr const char* kLightRowLabels[2] = {"Brightness:", "Warmth:"};
 constexpr const char* kBorderHeading = "Black border";
+// Display's Appearance: off is Light.
+constexpr const char* kAppearanceLabel = "Appearance";
+constexpr const char* kAppearanceWords[2] = {"Light", "Dark"};
 constexpr const char* kBorderRowLabels[kEdgeCount] = {"Top:", "Bottom:", "Left:", "Right:"};
 const char* borderValue(const Border& b, int e) { return kBorderWidthNames[std::max(0, borderChoice(b.px[e]))]; }
 constexpr const char* kLowercaseLabel = "Show lowercase letters:";
@@ -915,6 +918,7 @@ App::ToggleRow App::toggleRow(Toggle t) const {
     case Toggle::DeveloperMode: r.top = generalTop(5), r.label = kDeveloperModeLabel; break;
     case Toggle::Light: r.top = lightTop(0), r.label = kLightLabel; break;
     case Toggle::Wifi: r.top = formBlockTop(), r.label = kWifiLabel; break;
+    case Toggle::Appearance: r.top = formBlockTop(), r.label = kAppearanceLabel, r.words = kAppearanceWords; break;
     case Toggle::Clock: {
       // Beside Set Time's field, in its height, its right edge the
       // field's would have; tapped from just short of it to the area's
@@ -929,7 +933,7 @@ App::ToggleRow App::toggleRow(Toggle t) const {
     }
   }
   const Font& f = fonts::kBold;
-  const Size c = chrome::toggleSize(layout());
+  const Size c = chrome::toggleSize(layout(), r.words);
   // The control's middle is the label's capitals'.
   const Glyph* cap = findGlyph(f, 'H');
   const int middle = r.top + (cap ? f.ascent + cap->top + cap->h / 2 : f.lineHeight / 2);
@@ -949,6 +953,7 @@ bool App::toggleOn(Toggle t) const {
     case Toggle::Light: return settings_.lightOn;
     case Toggle::Wifi: return wifiOn();
     case Toggle::Clock: return settings_.timeFormat == TimeFormat::TwentyFourHour;
+    case Toggle::Appearance: return dark();
   }
   return false;
 }
@@ -957,6 +962,9 @@ void App::drawToggle(Surface& s, Toggle t) const {
   if (r.label) s.text(fonts::kBold, formControlX(), r.top, r.label, kBlack);
   chrome::toggle(s, r.control, toggleOn(t) ? 1 : 0, r.words);
 }
+// Display: Appearance's line, then the Black border group, its heading and
+// a row for each edge.
+int App::borderRowTop(int e) const { return formBoxTop(formBlockTop(e, 1)) + formHeadingH(); }
 // A row's label, on its own line above the row's box.
 void App::formRowLabel(Surface& s, int top, const char* label) const {
   if (!*label) return;
@@ -985,7 +993,8 @@ Rect App::prefsControlAt(int i) const {
       if (i >= 0 && i < 2) r = formBox(formTop(i));
       break;
     case PrefsPanel::Display:
-      if (i >= 0 && i < kEdgeCount) r = formBox(formTop(i) + formHeadingH());
+      if (i >= 0 && i < kEdgeCount) r = formBox(borderRowTop(i));
+      if (i == kEdgeCount) r = toggleRow(Toggle::Appearance).band;
       break;
     case PrefsPanel::Storage:
       if (i == 0 || i == 1) r = storageButton(i);
@@ -1010,6 +1019,7 @@ bool App::prefsToggle(int i, ToggleRow& row) const {
   if (prefsPanel_ == PrefsPanel::General && i == 5) return row = toggleRow(Toggle::Clock), true;
   if (prefsPanel_ == PrefsPanel::Light && i == 0) return row = toggleRow(Toggle::Light), true;
   if (prefsPanel_ == PrefsPanel::Wifi && i == 0) return row = toggleRow(Toggle::Wifi), true;
+  if (prefsPanel_ == PrefsPanel::Display && i == kEdgeCount) return row = toggleRow(Toggle::Appearance), true;
   return false;
 }
 Rect App::prefsToggleWordAt(int i, int w) const {
@@ -1798,7 +1808,7 @@ int App::prefsPanelBottom() const {
     case PrefsPanel::Light:
       return formBox(lightTop(2)).bottom() + layout().px(8);
     case PrefsPanel::Display:
-      return formBox(formTop(kEdgeCount - 1) + formHeadingH()).bottom() + layout().px(8);
+      return formBox(borderRowTop(kEdgeCount - 1)).bottom() + layout().px(8);
     case PrefsPanel::Wifi:
       return wifiPanelBottom();
     case PrefsPanel::Storage:
@@ -3369,8 +3379,9 @@ Refresh App::tapPrefs(int x, int y) {
     return Refresh::None;
   }
   if (prefsPanel_ == PrefsPanel::Display) {
+    if (toggleRow(Toggle::Appearance).band.contains(x, y)) return tapToggle(Toggle::Appearance, x);
     for (int e = 0; e < kEdgeCount; ++e) {
-      const int top = formTop(e) + formHeadingH();
+      const int top = borderRowTop(e);
       if (formBox(top).contains(x, y)) return openPopup(PopupKind::BlackBorder, e, formAnchor(formValueX(), top));
     }
     return Refresh::None;
@@ -3397,7 +3408,7 @@ Refresh App::tapPrefs(int x, int y) {
 // A toggle's row tapped at `x`: a word selects its state, and the one
 // already selected does nothing; the label flips it.
 Refresh App::tapToggle(Toggle t, int x) {
-  static constexpr const char* kNames[] = {"developer_mode", "light", "wifi", "clock"};
+  static constexpr const char* kNames[] = {"developer_mode", "light", "wifi", "clock", "appearance"};
   const bool was = toggleOn(t);
   const int word = toggleRow(t).wordAt(x);
   const bool on = word < 0 ? !was : word == 1;
@@ -3424,6 +3435,13 @@ Refresh App::tapToggle(Toggle t, int x) {
       settingsChanged_ = true;
       log("ui: time_format %s why=preferences", timeFormatName(settings_.timeFormat));
       break;
+    case Toggle::Appearance:
+      // Every pixel of the area changes: a full refresh, so the panel
+      // leaves no ghost of the other appearance.
+      settings_.appearance = on ? Appearance::Dark : Appearance::Light;
+      settingsChanged_ = true;
+      log("ui: appearance %s why=preferences", on ? "dark" : "light");
+      return Refresh::Full;
   }
   return Refresh::Fast;
 }
@@ -3699,27 +3717,39 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
     redrawAll_ = true;  // the screen after it is drawn whole
     return screen;
   }
-  // Only a drag's wide bar moved: it covers all that is under it.
+  // Dark: the parts draw by dark mode's rules, still dark on light, and
+  // what was drawn is turned over below (darkRect()).
+  const chrome::DarkDrawing darkDrawing(dark());
+  // Only a drag's wide bar moved: it covers all that is under it. Dark, the
+  // part it redraws is turned back to light first and over again after, so
+  // what it leaves as it was stays as it was.
   if (keepUnchanged && !redrawAll_ && changedRow_ == -2 && !blinkInverted_ && scroll_.shown()) {
     const UseFont use(*this, screenFont());
     if (readerLineShown()) {
       const Rect a = areaRect();
+      const Rect step = {a.x, a.y, area().w, readerStrip().all.bottom()};
+      if (dark()) s.invert(step);
       s.setShiftX(a.x);
       s.setShiftY(a.y);
       const Rect b = drawReaderLineStep(s);
       s.setShiftX(0);
       s.setShiftY(0);
-      return {a.x + b.x, a.y + b.y, b.w, b.h};
+      const Rect drawn = {a.x + b.x, a.y + b.y, b.w, b.h};
+      if (dark()) s.invert(step);
+      return drawn;
     }
     if (wideBarShown()) {
       const Rect a = areaRect();
+      const WideBar b = scroll_.bar();
+      const Rect drawn = {a.x + b.all.x, a.y + b.all.y, b.all.w, b.all.h};
+      if (dark()) s.invert(drawn);
       s.setShiftX(a.x);
       s.setShiftY(a.y);
-      const WideBar b = scroll_.bar();
       chrome::wideScrollBar(s, b);
       s.setShiftX(0);
       s.setShiftY(0);
-      return {a.x + b.all.x, a.y + b.all.y, b.all.w, b.all.h};
+      if (dark()) s.invert(drawn);
+      return drawn;
     }
   }
   const DateTime t = now(nowMs);
@@ -3749,6 +3779,11 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   }
   s.setShiftX(0);
   s.setShiftY(0);
+  // Dark: everything drawn but the device bar turned over, in one place, so
+  // each app draws as it always has. Only what was drawn: the clip is
+  // `drawn`, and the rest of the screen holds an earlier draw, turned over
+  // already. Gray4's levels go to their mirrors, dark to light.
+  if (dark()) s.invert(darkRect());
   // The black border over everything, inside what was drawn.
   if (border().any()) chrome::blackBorder(s, chrome::heldBorder(border(), orientation()));
   s.clearClip();
@@ -3760,6 +3795,21 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
     redrawAll_ = true;  // the next draw is of the whole screen, the right way round
   }
   return drawn;
+}
+
+Rect App::darkRect() const {
+  if (barsHidden()) return {0, 0, turned(orientation()) ? kScreenH : kScreenW, turned(orientation()) ? kScreenW : kScreenH};
+  // The bar runs the whole length of one edge: the rest is a rectangle.
+  const Rect b = chrome::deviceBarRect(orientation(), barShape().thickness());
+  switch (orientation()) {
+    case Orientation::Upright:
+      return {0, 0, kScreenW, b.y};
+    case Orientation::RightEdgeUp:
+      return {0, 0, b.x, kScreenW};
+    case Orientation::RightEdgeDown:
+      break;
+  }
+  return {b.right(), 0, kScreenH - b.right(), kScreenW};
 }
 
 namespace {
@@ -4135,11 +4185,12 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
     // A group's heading, as the Buttons panel's: Bold from the margin, a
     // 2 px rule under it across the panel.
     const LineLayout l = layout();
-    const int headingTop = l.titleH() + l.px(16);
+    drawToggle(s, Toggle::Appearance);
+    const int headingTop = formBlockTop(0, 1);
     s.text(fonts::kBold, l.px(16), headingTop, kBorderHeading, kBlack);
     s.fill({l.px(16), headingTop + fonts::kBold.lineHeight + l.px(4), formW() - 2 * l.px(16), 2}, kBlack);
     for (int e = 0; e < kEdgeCount; ++e) {
-      const int top = formTop(e) + formHeadingH();
+      const int top = borderRowTop(e);
       formRowLabel(s, top, kBorderRowLabels[e]);
       chrome::formPickerRow(s, top, formBox(top), borderValue(settings_.border, e), l);
     }
@@ -6192,8 +6243,15 @@ bool App::applyRestoredSettings(const std::string& text, const char* why, Refres
   const Border border = next.border;
   next.border = settings_.border;
   const FontFamily family = settings_.fontFamily;
+  const Appearance appearance = settings_.appearance;
   settings_ = next;
   settingsChanged_ = settingsChanged_ || changed;
+  // A new appearance changes every pixel of the area: a full refresh, as
+  // choosing it does.
+  if (settings_.appearance != appearance) {
+    log("ui: appearance %s why=%s", dark() ? "dark" : "light", why);
+    turn = moreRefresh(turn, Refresh::Full);
+  }
   if (settings_.fontFamily != family) useFontFamily(why);
   if (keyboard::isLetters(kbLayout_)) kbLayout_ = lettersLayout();
   // Each app's preferences come back with the settings (app_prefs.h).

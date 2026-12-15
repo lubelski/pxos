@@ -179,6 +179,13 @@ struct Border {
   static constexpr Border all(uint8_t w) { return {{w, w, w, w}}; }
 };
 
+// Preferences > Display > Appearance: Light, dark on light as the panel
+// has always been, or Dark, the whole interface light on black but the
+// device bar (docs/display.md#appearance). The values are stored.
+enum class Appearance : uint8_t { Light, Dark };
+constexpr int kAppearanceCount = 2;
+const char* appearanceName(Appearance a);  // "Light", "Dark"
+
 struct Settings {
   int64_t clockSeconds;     // the clock when it was last set (see clock.h)
   uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
@@ -212,6 +219,8 @@ struct Settings {
   // Preferences > General > Set Time's 12-hour or 24-hour clock (clock.h):
   // how every time of day on screen is shown. 12-hour by default.
   TimeFormat timeFormat;
+  // Preferences > Display > Appearance. Light by default.
+  Appearance appearance;
 
   static Settings defaults();
   // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
@@ -274,6 +283,8 @@ bool hasHome(const ButtonAction buttons[kAllControlCount], int barSlots, BarLayo
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 14 adds one byte at the end: the appearance, Light (0) or Dark
+// (1). Older records load Light.
 // Version 13 adds one byte at the end: the clock, 12-hour (0) or 24-hour
 // (1). Older records load with the 12-hour clock.
 // Version 12 adds five bytes at the end: the bar layout (0 Slots, 1
@@ -331,7 +342,8 @@ constexpr size_t kSettingsBytesV9 = kSettingsBytesV8 + 1;
 constexpr size_t kSettingsBytesV10 = kSettingsBytesV8 + kEdgeCount;
 constexpr size_t kSettingsBytesV11 = kSettingsBytesV10 + 1;
 constexpr size_t kSettingsBytesV12 = kSettingsBytesV11 + 1 + kNavSlots;
-constexpr size_t kSettingsBytes = kSettingsBytesV12 + 1;
+constexpr size_t kSettingsBytesV13 = kSettingsBytesV12 + 1;
+constexpr size_t kSettingsBytes = kSettingsBytesV13 + 1;
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
@@ -360,6 +372,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 //                           reads as 8 px on every edge, Off as off)
 //   time-format: 12-hour   (or 24-hour; a snapshot from before it has none,
 //                           and leaves the clock as it was)
+//   appearance: Light      (or Dark; a snapshot from before it has none,
+//                           and leaves the appearance as it was)
 // The clock is left out: a restore does not set it back.
 // Each app's own preferences follow, one "<app>-<key>: <choice>" line each
 // (app_prefs.h, appPrefsText).
