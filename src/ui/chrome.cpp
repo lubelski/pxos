@@ -109,6 +109,38 @@ int dropdownItemsTop(const TitleRow& row) { return row.h - 2; }
 
 const Font& titleBold(const TitleRow& row) { return row.bold ? *row.bold : fonts::kBold; }
 
+// Round 3 probe: a stipple over the white pixels of a box with rounded top
+// corners `rad`, ordered by a 4 x 4 Bayer matrix so each density is even.
+void prototypeBandStipple(Surface& s, int x0, int y0, int w, int h, int radTl, int radTr) {
+  static const int kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+  const int n = gPrototypeBandGray;
+  if (n <= 0) return;
+  std::vector<int> dots;
+  for (int y = y0; y < y0 + h; ++y)
+    for (int x = x0; x < x0 + w; ++x) {
+      if (kBayer[y & 3][x & 3] >= n) continue;
+      // Keep a pixel of paper around the text and the rules, so letters
+      // stand clear of the gray.
+      bool clear = true;
+      for (int ny = y - 1; ny <= y + 1 && clear; ++ny)
+        for (int nx = x - 1; nx <= x + 1; ++nx)
+          if (s.at(nx, ny) != kWhite) { clear = false; break; }
+      if (!clear) continue;
+      const int dy = y0 + radTr - y;
+      if (radTr && x > x0 + w - 1 - radTr && dy > 0) {
+        const int dx = x - (x0 + w - 1 - radTr);
+        if (dx * dx + dy * dy > (radTr - 1) * (radTr - 1)) continue;
+      }
+      const int dyl = y0 + radTl - y;
+      if (radTl && x < x0 + radTl && dyl > 0) {
+        const int dx = x0 + radTl - x;
+        if (dx * dx + dyl * dyl > (radTl - 1) * (radTl - 1)) continue;
+      }
+      dots.push_back(y * 4096 + x);
+    }
+  for (int d : dots) s.fill({d % 4096, d / 4096, 1, 1}, kBlack);
+}
+
 }  // namespace
 
 int titleTabWidth(const char* title, bool figures, const TitleRow& row) {
@@ -124,13 +156,16 @@ Rect titleTab(Surface& s, const char* title, Size area, bool figures, const Titl
   // paper under the rule (kTitleRuleH).
   s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
   const uint8_t ink = gPrototypeOutlines ? kBlack : kWhite;
-  if (gPrototypeOutlines) s.fillRoundRect(2, 2, w - 4, row.h - 3, {0, 14, 0, 0}, kWhite);
+  if (gPrototypeOutlines) {
+    s.fillRoundRect(2, 2, w - 4, row.h - 3, {0, 14, 0, 0}, kWhite);
+  }
   if (figures) {
     s.textFigures(f, 18, row.textTop, title, ink);
   } else {
     s.text(f, 18, row.textTop, title, ink);
   }
   s.fill({0, row.h - 4, area.w, kTitleRuleH}, kBlack);
+  if (gPrototypeOutlines) prototypeBandStipple(s, 2, 2, w - 4, row.h - 6, 0, 14);
   return {0, 0, w, row.h};
 }
 
@@ -606,6 +641,7 @@ void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout&
   if (gPrototypeOutlines) {
     s.fill({r.x, r.y + type.dialogTitleH() - 2, r.w, 2}, kBlack);
     s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kBlack);
+    prototypeBandStipple(s, r.x + 4, r.y + 4, r.w - 8, type.dialogTitleH() - 6, 6, 6);
     return;
   }
   s.fillRoundRect(r.x, r.y, r.w, type.dialogTitleH(), {10, 10, 0, 0}, kBlack);

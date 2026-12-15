@@ -286,8 +286,11 @@ void render(const App& app, uint32_t nowMs, RenderMode mode, const char* name, S
   chrome::gPrototypeNoShadows = proposed;
   chrome::gPrototypeOutlines = proposed && dark != "proposed";
   chrome::gPrototypeOutlineSelection = proposed && dark == "proposed2b";
+  // proposed3-N: round 3, the tab and dialog bands stippled N in 16 white.
+  chrome::gPrototypeBandGray = dark.rfind("proposed3-", 0) == 0 ? std::atoi(dark.c_str() + 10) : 0;
   app.draw(s, nowMs);
   chrome::gPrototypeNoShadows = chrome::gPrototypeOutlines = chrome::gPrototypeOutlineSelection = false;
+  chrome::gPrototypeBandGray = 0;
   if (outDir.empty()) return;
   if (!dark.empty()) darken(app, s, proposed);
   const std::string path = outDir + "/ui-" + renderModeName(mode) + "-" + name + ".png";

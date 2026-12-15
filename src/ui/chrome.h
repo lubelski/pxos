@@ -20,6 +20,10 @@ inline bool gPrototypeNoShadows = false;
 // gPrototypeOutlineSelection, a list's chosen row too.
 inline bool gPrototypeOutlines = false;
 inline bool gPrototypeOutlineSelection = false;
+// With outlines, fills the tab and the dialog band with a stipple that turns
+// to a dark gray when the screen is turned over: this many pixels in 16 show
+// white after the turn (0 for none).
+inline int gPrototypeBandGray = 0;
 
 constexpr int kTitleH = 56;  // title tab height; a 3 px rule sits at y 52, paper under it
 // The title row's rule: 3 px from the row's foot less 4, the row under it
