@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "base_letters_data.h"
+
 namespace ui {
 
 const char* renderModeName(RenderMode m) { return m == RenderMode::Gray4 ? "gray4" : "mono"; }
@@ -23,7 +25,34 @@ const Glyph* findGlyph(const Font& f, uint32_t cp) {
   return nullptr;
 }
 
+uint32_t baseLetter(uint32_t cp) {
+  using namespace base_letters;
+  if (cp >= kFirst0 && cp < kFirst0 + sizeof(kRun0) / sizeof(kRun0[0])) return kRun0[cp - kFirst0];
+  if (cp >= kFirst1 && cp < kFirst1 + sizeof(kRun1) / sizeof(kRun1[0])) return kRun1[cp - kFirst1];
+  return 0;
+}
+
+Shown shownGlyph(const Font& f, uint32_t cp) {
+  if (const Glyph* g = findGlyph(f, cp)) return {g, cp, false};
+  // At most three steps: "ṻ" to "ū" to "u".
+  int steps = 0;
+  for (uint32_t b = baseLetter(cp); b && steps < 4; b = baseLetter(b), ++steps)
+    if (const Glyph* g = findGlyph(f, b)) return {g, b, true};
+  return {f.fallback, cp, false};
+}
+
+namespace {
+
+// The character a kerning pair is looked up by: a substitute's base letter.
+// Only a letter in the table costs a search.
+uint32_t kernedAs(const Font& f, uint32_t cp) { return baseLetter(cp) ? shownGlyph(f, cp).codepoint : cp; }
+
+}  // namespace
+
 int kerning(const Font& f, uint32_t left, uint32_t right) {
+  if (!f.kernCount) return 0;
+  left = kernedAs(f, left);
+  right = kernedAs(f, right);
   // A binary search on the pair, as one 32-bit key.
   const uint32_t key = left << 16 | right;
   int lo = 0, hi = f.kernCount - 1;
@@ -433,6 +462,52 @@ bool isFigure(uint32_t cp) { return cp >= '0' && cp <= '9'; }
 
 }  // namespace
 
+MarkRuns markRuns(const Font& f, const Glyph& g) {
+  MarkRuns out{};
+  // One blank row under the baseline, then the mark: under the letter's
+  // body, where an underline would sit, but across the letter's ink only,
+  // so marks under two letters side by side stay apart.
+  const int y = f.ascent + 1;
+  if (y >= f.lineHeight || g.w < 2) return out;
+  auto ink = [&](int cx, int cy) {
+    const int by = cy - (f.ascent + g.top);
+    if (cx < 0 || cx >= g.w || by < 0 || by >= g.h) return false;
+    const int bit = by * g.w + cx;
+    return (f.bits[g.offset + static_cast<uint32_t>(bit >> 3)] & (0x80 >> (bit & 7))) != 0;
+  };
+  // A descender in the way (g, j, p, y) parts the mark around it with a
+  // blank pixel on every side: a column is blocked by ink in it or beside
+  // it, in the mark's row or the rows above and below.
+  auto blocked = [&](int cx) {
+    for (int dy = -1; dy <= 1; ++dy)
+      for (int dx = -1; dx <= 1; ++dx)
+        if (ink(cx + dx, y + dy)) return true;
+    return false;
+  };
+  int n = 0;
+  for (int x = 0; x < g.w && n < 3;) {
+    if (blocked(x)) {
+      ++x;
+      continue;
+    }
+    int end = x;
+    while (end < g.w && !blocked(end)) ++end;
+    // A piece shorter than 2 px reads as a speck, not a mark.
+    if (end - x >= 2) out.runs[n++] = {static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(end - x)};
+    x = end;
+  }
+  // Where the descender leaves no room (Compact's g, j and y), the mark
+  // crosses it, across the whole ink.
+  if (n == 0) out.runs[0] = {0, static_cast<int16_t>(y), static_cast<int16_t>(g.w)};
+  return out;
+}
+
+void Surface::substituteMark(const Font& f, const Glyph& g, int gx, int baseline, uint8_t tone) {
+  const int top = baseline - f.ascent;
+  for (const MarkRun& m : markRuns(f, g))
+    if (m.w) fill({gx + m.x, top + m.y, m.w, 1}, tone);
+}
+
 int Surface::textWidth(const Font& f, const char* s, int tracking) { return measure(f, s, tracking, 0); }
 
 int Surface::textFiguresWidth(const Font& f, const char* s) { return measure(f, s, 0, figureCell(f)); }
@@ -442,9 +517,10 @@ int Surface::measure(const Font& f, const char* s, int tracking, int cell) {
   bool first = true;
   uint32_t prev = 0;
   while (*s) {
-    const uint32_t cp = nextCodepoint(s);
-    const Glyph* g = drawnGlyph(f, cp);
+    const Shown shown = shownGlyph(f, nextCodepoint(s));
+    const Glyph* g = shown.glyph;
     if (!g) continue;
+    const uint32_t cp = shown.codepoint;
     if (!first) {
       pen += tracking * 64;
       if (f.kernCount) pen += kerning(f, prev, cp) * 64;
@@ -474,9 +550,10 @@ int Surface::draw(const Font& f, int x, int top, const char* s, uint8_t tone, in
   bool first = true;
   uint32_t prev = 0;
   while (*s) {
-    const uint32_t cp = nextCodepoint(s);
-    const Glyph* g = drawnGlyph(f, cp);
+    const Shown shown = shownGlyph(f, nextCodepoint(s));
+    const Glyph* g = shown.glyph;
     if (!g) continue;
+    const uint32_t cp = shown.codepoint;
     if (!first) {
       pen += tracking * 64;
       // Kerning, for a font that has pairs: one test for any other font.
@@ -489,6 +566,7 @@ int Surface::draw(const Font& f, int x, int top, const char* s, uint8_t tone, in
     const int inset = celled ? (cell - static_cast<int>(g->advance)) / 2 : 0;
     const int gx = (pen + inset + 32) / 64 + g->left, gy = baseline + g->top;
     pen += celled ? cell : g->advance;
+    if (shown.marked) substituteMark(f, *g, gx, baseline, tone);
     // A glyph wholly outside the clip draws nothing.
     if (gx >= clip_.right() || gy >= clip_.bottom() || gx + g->w <= clip_.x || gy + g->h <= clip_.y) continue;
     // Whole pixels of ink, no coverage: the fonts are drawn for 1 bit.
@@ -511,14 +589,20 @@ void Surface::textTwice(const Font& f, int x, int top, const char* s, uint8_t to
   int pen = 0;  // 1/64 of the font's pixels, from x
   uint32_t prev = 0;
   while (*s) {
-    const uint32_t cp = nextCodepoint(s);
-    const Glyph* g = drawnGlyph(f, cp);
+    const Shown shown = shownGlyph(f, nextCodepoint(s));
+    const Glyph* g = shown.glyph;
     if (!g) continue;
+    const uint32_t cp = shown.codepoint;
     if (prev && f.kernCount) pen += kerning(f, prev, cp) * 64;
     prev = cp;
     const int gx = x + 2 * ((pen + 32) / 64 + g->left), gy = top + 2 * (f.ascent + g->top);
     pen += g->advance;
     const uint8_t* bits = f.bits + g->offset;
+    if (shown.marked) {
+      // The mark at twice the size, as the glyph is.
+      for (const MarkRun& m : markRuns(f, *g))
+        if (m.w) fill({gx + 2 * m.x, top + 2 * m.y, 2 * m.w, 2}, tone);
+    }
     if (!smooth) {
       for (int i = 0; i < g->w * g->h; ++i)
         if (bits[i >> 3] & (0x80 >> (i & 7))) fill({gx + 2 * (i % g->w), gy + 2 * (i / g->w), 2, 2}, tone);

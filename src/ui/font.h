@@ -38,14 +38,33 @@ struct Font {
 
 // The glyph for a codepoint, or nullptr when the font lacks it.
 const Glyph* findGlyph(const Font& f, uint32_t codepoint);
-// What text draws for a codepoint: its glyph, else the font's fallback.
-inline const Glyph* drawnGlyph(const Font& f, uint32_t codepoint) {
-  const Glyph* g = findGlyph(f, codepoint);
-  return g ? g : f.fallback;
-}
+
+// The letter a Latin letter is built on, one step: "ő" gives "o", "ǖ"
+// gives "ü". 0 for a character with none: anything outside Latin-1's
+// letters, Latin Extended-A, -B and Extended Additional, and a ligature
+// such as "ĳ". Generated from Unicode's decompositions, with a few letters by
+// hand (tools/fonts/base_letters.py).
+uint32_t baseLetter(uint32_t codepoint);
+
+// What text draws for a codepoint. The font's own glyph when it has one.
+// Else, for a letter built on one the font has, that letter's glyph,
+// `marked` to draw a mark under it (Surface::text): the first letter the
+// font has, following baseLetter() step by step. Else the fallback, the
+// empty box. `codepoint` is the character drawn, for kerning.
+struct Shown {
+  const Glyph* glyph;
+  uint32_t codepoint;
+  bool marked;
+};
+Shown shownGlyph(const Font& f, uint32_t codepoint);
+
+// The glyph text draws for a codepoint, as shownGlyph() gives it: a
+// substitute measures exactly as its base letter does.
+inline const Glyph* drawnGlyph(const Font& f, uint32_t codepoint) { return shownGlyph(f, codepoint).glyph; }
 
 // The kerning between two characters, in pixels: 0 for a pair the font
-// does not kern, and for any font without pairs.
+// does not kern, and for any font without pairs. A substitute (shownGlyph)
+// kerns as its base letter.
 int kerning(const Font& f, uint32_t left, uint32_t right);
 
 }  // namespace ui
