@@ -222,9 +222,14 @@ Fonts app's place: Large as Standard, Large Bold as Bold).
   memo is likely to hold: en and em dashes, curly quotes, the bullet, the
   ellipsis, the euro sign, the trade mark sign, the minus sign, four arrows
   and four triangles. 215 glyphs each.
+- **A Latin letter they lack,** such as the ő in "Erdős", draws as the
+  letter it is built on with a 1 px mark under it: an o, marked, so the
+  word reads and the change shows. It is measured and kerned as that
+  letter. See [Letters the fonts lack](#letters-the-fonts-lack).
 - **Anything else** draws as an empty box, Palm's missing-character glyph
   (U+FFFD in the files), and is measured as one, so the editor's caret
-  stays where the text is drawn.
+  stays where the text is drawn: Chinese, emoji, symbols, and the
+  ligatures such as "ĳ".
 
 ## Classic v2
 
@@ -606,7 +611,9 @@ in Preferences > Text or an app's Font, and not in the Fonts app.
 - **One style.** It was drawn in two weights to compare, 1 px stems and
   2 px, in Figma rounds of 2026-12-11 and 12; the owner chose the 1 px.
 - **A limited set:** a to z, A to Z, 0 to 9, space and `. , : ' - / & ( )`,
-  73 glyphs with the box. Anything else, an accent too, draws as the box.
+  73 glyphs with the box. An accented Latin letter draws as its base
+  letter, marked ([Letters the fonts lack](#letters-the-fonts-lack)), and
+  anything else as the box.
 - **The kit** (principle 8). A 1 px pen both ways and 1 px of paper after
   every glyph. A round corner loses its one corner pixel, the inside left
   square. Diagonals step 1 px every 2 rows in 1 px rows (V, W, M, N, X,
@@ -629,6 +636,60 @@ The drawing tool of the rounds, and the 2 px weight, stay on the probe
 branch they were drawn on and are not in the tree. The host tests check
 its metrics, its set and the rules every font keeps, and write its
 specimen (`ui-mono-font-specimen-glance.png`, and `-4x`).
+
+## Letters the fonts lack
+
+The four fonts hold 215 glyphs: ASCII, Latin-1 and a few marks. A book or
+a memo can hold letters past that, such as "ő" in "Erdős", "ł" in "Łódź"
+or "ğ" in "Doğan". Each such letter draws as the letter it is built on,
+with a mark under it to say a letter was swapped. Since 2026-12-14; before,
+it drew as the empty box.
+
+- **Which letters.** Latin-1's letters (for Glance, which lacks them),
+  Latin Extended-A and -B (U+0100 to U+024F) and Latin Extended Additional
+  (U+1E00 to U+1EFF). `tools/fonts/base_letters.py` writes the table,
+  `src/ui/base_letters_data.h`, from Unicode's canonical decompositions:
+  each letter's first character, one step. The firmware follows the steps
+  until it reaches a letter the font has, so "ǖ" draws as the font's "ü"
+  and "ễ" as its "ê", keeping what accent it can. Run the script after
+  editing it. The host tests run it with `--check`.
+- **By hand,** for letters with no decomposition but a plain base: Ø ø (O,
+  o), Đ đ (D, d), Ħ ħ (H, h), ı (i), ȷ (j), Ŀ ŀ and Ł ł (L, l), Ŧ ŧ (T, t),
+  ſ (s), ƀ (b), Ƶ ƶ (Z, z) and Ǥ ǥ (G, g). Ŀ and ſ have compatibility
+  decompositions, listed here since their base is plain.
+- **Left as the box:** the ligatures with compatibility decompositions
+  (Ĳ ĳ, Ǆ ǅ ǆ, Ǉ to ǌ, Ǳ ǲ ǳ, ŉ). Each would draw as two letters, and text
+  is measured and drawn one character to one glyph. Letters with no plain
+  base (ŋ, ĸ, ə, ẞ and the like) are the box too.
+- **The table** is two runs of 16-bit entries, 0 where a character has
+  none: 626 entries, 1252 bytes in flash, for 517 letters. A lookup is an
+  index, and only a character the font lacks looks there.
+- **The mark** is 1 px tall, one blank row under the baseline (the row at
+  `ascent + 1` of the line: row 20 of Compact's 22, row 29 of Classic's
+  33), across the letter's ink, not its advance. So marks under two
+  letters side by side stay apart, and a mark under one letter is not an
+  underline of a word. It is the text's tone, in every font and style,
+  and at twice the size in `Surface::textTwice`.
+- **Descenders.** A descender in the mark's row parts the mark around it,
+  with a blank pixel on every side, as a browser's underline skips ink:
+  Classic's "g" keeps a mark left of its stem, "p" one right of its stem.
+  Where a descender leaves no room for 2 px of mark, the mark crosses it
+  across the letter's ink: Compact's "g", "j" and "y", whose descenders
+  fill the 4 rows under the baseline.
+- **Measuring.** `shownGlyph()` (`font.h`) gives the glyph, the character
+  it stands for, and whether it is marked. `drawnGlyph()` and so every
+  measure (`Surface::textWidth`, `textSpanWidth`, `wrapText`, the Reader's
+  layout, the editor's caret) take the base letter's advance, and
+  `kerning()` looks a substitute up as its base letter, so "Tő" kerns as
+  "To" in Compact.
+- **Not marked:** the first letter of a card app's name on its icon
+  (`icons.cpp`) draws as its base letter, with no mark, and the splash
+  screen's text never holds such letters. A combining accent after a
+  letter (text in decomposed form, "o" then U+030B) is not handled: the
+  accent draws as the box after the letter.
+- **Renders:** `ui-mono-substitute-letters.png` (each family's Standard
+  and Bold), `-3x.png` (Compact's and Classic's, at 3x), and
+  `ui-mono-memo-substitute-letters.png` in each family's folder.
 
 ## Where each is used
 

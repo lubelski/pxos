@@ -169,6 +169,7 @@ start() {  # start LABEL COMMAND...: run COMMAND in the background as LABEL
 if [ "$RENDERS" -eq 0 ]; then
   start "test_fontc" "$OUT/test_fontc"
   start "fonts current" ./scripts/generate_fonts.sh --check
+  start "base letters current" python3 tools/fonts/base_letters.py --check
 fi
 start "test_probe" "$OUT/test_probe" ${SHOTS:+"$SHOTS"}
 start "test_refresh_probe" "$OUT/test_refresh_probe" ${SHOTS:+"$SHOTS"}

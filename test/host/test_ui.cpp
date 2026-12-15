@@ -8581,6 +8581,7 @@ int main(int argc, char** argv) {
   test_reader_block_quote();
   test_reader_book();
   test_kerning();
+  test_substitute_letters();
   test_fonts_drafts();
   test_black_border();
   test_dark_appearance();

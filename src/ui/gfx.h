@@ -55,6 +55,19 @@ struct Corners {
   static constexpr Corners all(float r) { return {r, r, r, r}; }
 };
 
+// The mark under a letter drawn in place of one the font lacks (a
+// substitute, shownGlyph()): 1 px lines, x from the glyph's bitmap's left
+// and y from the top of the font's line. A run with w 0 is none.
+struct MarkRun {
+  int16_t x, y, w;
+};
+struct MarkRuns {
+  MarkRun runs[3];
+  const MarkRun* begin() const { return runs; }
+  const MarkRun* end() const { return runs + 3; }
+};
+MarkRuns markRuns(const Font& f, const Glyph& g);
+
 class Surface {
  public:
   // `pixels` holds kScreenW * kScreenH bytes, row by row, as the screen is
@@ -135,7 +148,9 @@ class Surface {
 
   // Text in whole pixels of `tone` (the fonts are 1 bit). `top` is the top
   // of the font's line; the baseline is font.ascent below it. A character
-  // the font lacks draws as its fallback box. `tracking` adds whole pixels
+  // the font lacks draws as its base letter with a mark under it when it
+  // is a Latin letter built on one the font has (ő as o, shownGlyph()), and
+  // as its fallback box otherwise. `tracking` adds whole pixels
   // between letters. Returns the x after the last glyph.
   int text(const Font& f, int x, int top, const char* utf8, uint8_t tone, int tracking = 0);
   void textCentered(const Font& f, int boxX, int boxW, int top, const char* utf8, uint8_t tone, int tracking = 0);
@@ -159,6 +174,8 @@ class Surface {
  private:
   static int measure(const Font& f, const char* utf8, int tracking, int figureCell);
   int draw(const Font& f, int x, int top, const char* utf8, uint8_t tone, int tracking, int figureCell);
+  // A substitute's mark, for its glyph at bitmap left gx on `baseline`.
+  void substituteMark(const Font& f, const Glyph& g, int gx, int baseline, uint8_t tone);
 
  public:
   // Whole pixels inside a shape that paint() need not evaluate: Solid is

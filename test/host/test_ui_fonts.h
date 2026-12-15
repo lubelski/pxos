@@ -363,8 +363,10 @@ void test_fonts_drafts() {
     for (int k = 1; k < f.count; ++k) CHECK(f.glyphs[k - 1].codepoint < f.glyphs[k].codepoint);
     for (uint32_t c = 'a'; c <= 'z'; ++c) CHECK(findGlyph(f, c) && findGlyph(f, c - 32) != nullptr);
     for (uint32_t c = '0'; c <= '9'; ++c) CHECK(findGlyph(f, c) != nullptr);
-    // A character outside the basic set draws as the box.
-    CHECK(!findGlyph(f, 0xE9) && drawnGlyph(f, 0xE9) == f.fallback);
+    // An accented letter outside the basic set draws as its base letter,
+    // marked; anything else as the box.
+    CHECK(!findGlyph(f, 0xE9) && drawnGlyph(f, 0xE9) == findGlyph(f, 'e') && shownGlyph(f, 0xE9).marked);
+    CHECK(drawnGlyph(f, 0x4E2D) == f.fallback);
   }
 
   TestStore store;
@@ -465,6 +467,146 @@ void test_fonts_drafts() {
     CHECK(t.at("screen=fonts:card page=1/2 overlay=none held=right_edge_up"));
     renderBoth(t.app, t.t, "turned-fonts-test-card");
   }
+}
+
+}  // namespace
+
+namespace {
+
+// A Latin letter the fonts lack draws as the letter it is built on, with a
+// mark under it: ő as o, in every font, measured and kerned as the o.
+// Anything with no base letter still draws as the empty box. Writes
+// ui-mono-substitute-letters.png (each family's Standard and Bold, at the
+// panel's pixels), its 3x crop, and a memo holding such letters.
+void test_substitute_letters() {
+  // The table: one step of a letter's decomposition, a few by hand.
+  CHECK(baseLetter(0x0151) == 'o' && baseLetter(0x0142) == 'l' && baseLetter(0x010D) == 'c');  // ő ł č
+  CHECK(baseLetter(0x011F) == 'g' && baseLetter(0x0219) == 's' && baseLetter(0x0131) == 'i');   // ğ ș ı
+  CHECK(baseLetter(0x01D6) == 0xFC && baseLetter(0x1E7B) == 0x016B);                            // ǖ to ü, ṻ to ū
+  CHECK(baseLetter(0x1EA1) == 'a' && baseLetter(0x1EF9) == 'y');                                // ạ ỹ
+  CHECK(baseLetter('o') == 0 && baseLetter(0xF6) == 'o' && baseLetter(0x4E2D) == 0);            // o ö 中
+  CHECK(baseLetter(0x0133) == 0 && baseLetter(0x01C6) == 0 && baseLetter(0x014B) == 0);         // ĳ ǆ ŋ: none
+  for (const NamedFont& n : allFonts()) {
+    const Font& f = *n.font;
+    if (!findGlyph(f, 'o') || !findGlyph(f, 'l')) continue;  // the display digits, Glance
+    // ő, ł, č, ğ and ș draw as o, l, c, g and s, marked; ǖ as the font's ü.
+    const std::pair<uint32_t, uint32_t> pairs[] = {{0x0151, 'o'}, {0x0142, 'l'}, {0x010D, 'c'}, {0x011F, 'g'},
+                                                   {0x0219, 's'}, {0x0141, 'L'}, {0x0158, 'R'}};
+    for (const auto& [cp, base] : pairs) {
+      const Shown sh = shownGlyph(f, cp);
+      CHECK(sh.marked && sh.codepoint == base && sh.glyph == findGlyph(f, base));
+      CHECK(drawnGlyph(f, cp) == findGlyph(f, base));
+    }
+    if (findGlyph(f, 0xFC)) CHECK(shownGlyph(f, 0x01D6).codepoint == 0xFC && shownGlyph(f, 0x1E7B).codepoint == 'u');
+    // A letter the font has is never marked; one with no base is the box.
+    CHECK(!shownGlyph(f, 'o').marked && (!findGlyph(f, 0xF6) || !shownGlyph(f, 0xF6).marked) && !shownGlyph(f, 0x4E2D).marked && shownGlyph(f, 0x4E2D).glyph == f.fallback);
+    CHECK(shownGlyph(f, 0x0133).glyph == f.fallback && shownGlyph(f, 0x1F600).glyph == f.fallback);  // ĳ, an emoji
+    // Measured as the base letter, alone and in words, with tracking too.
+    CHECK(Surface::textWidth(f, "Erd\xC5\x91s") == Surface::textWidth(f, "Erdos"));                 // Erdős
+    CHECK(Surface::textWidth(f, "\xC5\x81\xC3\xB3" "d\xC5\xBA", 1) == Surface::textWidth(f, "L\xC3\xB3" "dz", 1));  // Łódź
+    const std::string word = "Do\xC4\x9F" "an \xC8\x98" "ahin";  // Doğan Șahin
+    CHECK(textSpanWidth(f, word, 0, static_cast<int>(word.size())) == Surface::textWidth(f, "Dogan Sahin"));
+  }
+  // Kerned as the base letter: Compact kerns T against o, so against ő.
+  {
+    const Font& c = fonts::compact::kStandard;
+    CHECK(kerning(c, 'T', 'o') != 0 && kerning(c, 'T', 0x0151) == kerning(c, 'T', 'o'));
+    CHECK(kerning(c, 0x0166, 'o') == kerning(c, 'T', 'o'));  // Ŧ as T
+    CHECK(Surface::textWidth(c, "T\xC5\x91") == Surface::textWidth(c, "To"));
+    const std::string to = "T\xC5\x91 T\xC5\x91";
+    CHECK(textSpanWidth(c, to, 0, static_cast<int>(to.size())) == Surface::textWidth(c, "To To"));
+    // The caret's place by x agrees with the drawing: past the ő's middle
+    // is after it.
+    const TextLine whole = {0, static_cast<int>(to.size())};
+    CHECK(offsetAtX(c, to, whole, Surface::textWidth(c, "To") - 1) == 3);
+  }
+  // Drawn: the base letter's ink, and under it the mark, 1 px tall, one
+  // blank row below the baseline, across the letter's ink. In Classic's
+  // Standard, ő is o's pixels plus the mark's.
+  for (const NamedFont& n : allFonts()) {
+    const Font& f = *n.font;
+    if (!findGlyph(f, 'o')) continue;
+    Screen a, b;
+    Surface sa = a.surface(RenderMode::Mono), sb = b.surface(RenderMode::Mono);
+    sa.clear(kWhite);
+    sb.clear(kWhite);
+    CHECK(sa.text(f, 10, 100, "\xC5\x91", kBlack) == sb.text(f, 10, 100, "o", kBlack));
+    const Glyph& o = *findGlyph(f, 'o');
+    const MarkRuns m = markRuns(f, o);
+    CHECK(m.runs[0].w == o.w && m.runs[0].x == 0 && m.runs[0].y == f.ascent + 1 && m.runs[1].w == 0);
+    int extra = 0;
+    bool kept = true;
+    for (int y = 90; y < 100 + f.lineHeight + 4; ++y)
+      for (int x = 0; x < 60; ++x) {
+        const bool inMark = y == 100 + f.ascent + 1 && x >= 10 + o.left && x < 10 + o.left + o.w;
+        if (sb.at(x, y) == kBlack) kept = kept && sa.at(x, y) == kBlack;
+        if (sa.at(x, y) != sb.at(x, y)) {
+          CHECK(inMark && sa.at(x, y) == kBlack);
+          ++extra;
+        }
+      }
+    CHECK(kept && extra == o.w);
+    // The box is unchanged, unmarked: 中 draws as U+FFFD does.
+    sa.clear(kWhite);
+    sb.clear(kWhite);
+    sa.text(f, 10, 100, "\xE4\xB8\xAD", kBlack);
+    sb.text(f, 10, 100, "\xEF\xBF\xBD", kBlack);
+    CHECK(a.px == b.px);
+    // A descender parts the mark around it with a blank pixel, or, where
+    // it leaves no room, the mark crosses it. Either way it is under g.
+    const Glyph& g = *findGlyph(f, 'g');
+    int marked = 0;
+    for (const MarkRun& r : markRuns(f, g)) {
+      CHECK(r.w == 0 || (r.x >= 0 && r.x + r.w <= g.w && r.y == f.ascent + 1));
+      marked += r.w;
+    }
+    CHECK(marked >= 2);
+  }
+
+  if (testFamily == FontFamily::Classic && !outDir.empty()) {
+    // Each family's Standard and Bold, a line each, and a 3x crop of
+    // Compact's and Classic's.
+    const char* line = "Erd\xC5\x91s, \xC5\x81\xC3\xB3" "d\xC5\xBA, \xC4\x8C" "apek, Dvo\xC5\x99\xC3\xA1k, Do\xC4\x9F" "an";
+    constexpr int kW = 480, kLineH = 40, kZ = 3, kCropW = 300;
+    std::vector<uint8_t> scratch(static_cast<size_t>(kScreenW) * kScreenH);
+    Surface sc(scratch.data(), RenderMode::Mono);
+    const int n = kFontFamilyCount * 2;
+    Sheet one(kW, n * kLineH);
+    for (int k = 0; k < kFontFamilyCount; ++k)
+      for (int bold = 0; bold < 2; ++bold) {
+        const Font& f = *familyFonts(static_cast<FontFamily>(k))[static_cast<size_t>(bold)].font;
+        sc.clear(kWhite);
+        sc.text(f, 8, 2, line, kBlack);
+        one.blit(sc, 0, 0, kW, kLineH, 0, (k * 2 + bold) * kLineH);
+      }
+    CHECK(one.writeTo("substitute-letters", RenderMode::Mono));
+    const FontFamily crops[] = {FontFamily::Compact, FontFamily::Classic};
+    Sheet zoom(kCropW * kZ, 4 * kLineH * kZ);
+    int row = 0;
+    for (const FontFamily fam : crops)
+      for (int bold = 0; bold < 2; ++bold) {
+        const Font& f = *familyFonts(fam)[static_cast<size_t>(bold)].font;
+        sc.clear(kWhite);
+        sc.text(f, 8, 2, "Erd\xC5\x91s, Do\xC4\x9F" "an, \xC5\x81\xC3\xB3" "d\xC5\xBA", kBlack);
+        zoom.blitZoom(sc, 0, 0, kCropW, kLineH, 0, row++ * kLineH * kZ, kZ);
+      }
+    CHECK(zoom.writeTo("substitute-letters-3x", RenderMode::Mono));
+  }
+
+  // A memo holding such letters, read, in the family under test.
+  TestStore store;
+  bool stored = false;
+  store.memos.put(0, 1, "Names", {},
+                  "Names\nErd\xC5\x91s, \xC5\x81\xC3\xB3" "d\xC5\xBA, \xC4\x8C" "apek, Dvo\xC5\x99\xC3\xA1k, \xC3\x85" "ngstr\xC3\xB6m\n"
+                  "Do\xC4\x9F" "an, \xC8\x98" "tef\xC4\x83nescu, Nguy\xE1\xBB\x85n, Wa\xC5\x82\xC4\x99sa\n"
+                  "No base letter: \xE4\xB8\xAD\xE6\x96\x87",
+                  stored);
+  CHECK(stored);
+  MemoRig r(&store);
+  r.openMemos();
+  CHECK(r.tap(200, 64 + 30) == Refresh::Fast);
+  CHECK(r.at("screen=memo:1/1 page=1/1 overlay=none kb=off"));
+  renderBoth(r.app, r.t, "memo-substitute-letters");
 }
 
 }  // namespace
