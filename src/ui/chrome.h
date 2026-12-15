@@ -24,6 +24,11 @@ inline bool gPrototypeOutlineSelection = false;
 // to a dark gray when the screen is turned over: this many pixels in 16 show
 // white after the turn (0 for none).
 inline int gPrototypeBandGray = 0;
+// Round 4: the title tab drawn as bare text with no box, and where a list,
+// menu or dialog would cast its shadow, paper (black once turned over):
+// 1 the shadow's own region, right and down; 2 a margin all around.
+inline bool gPrototypeBareTab = false;
+inline int gPrototypeShadowPaper = 0;
 
 constexpr int kTitleH = 56;  // title tab height; a 3 px rule sits at y 52, paper under it
 // The title row's rule: 3 px from the row's foot less 4, the row under it

@@ -22,6 +22,12 @@ constexpr int kPickerInset = kTitleValueInset;  // the title row's picker text e
 // icons' stipple: white under it comes out stippled and a stippled gray
 // black, where in the same half the shadow would not show over the gray.
 void boxShadow(Surface& s, const Rect& r, const LineLayout& type) {
+  if (gPrototypeShadowPaper == 1) {
+    const int d = listShadow(type);
+    s.fill({r.right(), r.y + d, d, r.h}, kWhite);
+    s.fill({r.x + d, r.bottom(), r.w, d}, kWhite);
+    return;
+  }
   if (gPrototypeNoShadows) return;
   if (s.gray()) {
     s.softShadow(r.x, r.y, r.w, r.h, 0, 0, 2, 4, 0.3f);
@@ -38,6 +44,10 @@ void boxShadow(Surface& s, const Rect& r, const LineLayout& type) {
 void listFrame(Surface& s, const Rect& r, bool top, const LineLayout& type) {
   constexpr ListBorder b = kListBorder;
   boxShadow(s, r, type);
+  if (gPrototypeShadowPaper == 2) {
+    const int d = listShadow(type), up = top ? d : 0;
+    s.fill({r.x - d, r.y - up, r.w + 2 * d, r.h + up + d}, kWhite);
+  }
   // Outside the box: `left` px to the left, `right` to the right and below,
   // and as at the left above when the top has a border.
   const auto around = [&](int left, int right) {
@@ -154,9 +164,9 @@ Rect titleTab(Surface& s, const char* title, Size area, bool figures, const Titl
   const int w = titleTabWidth(title, figures, row);
   // The tab and the rule stop a row short of the row's foot: that row is
   // paper under the rule (kTitleRuleH).
-  s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
-  const uint8_t ink = gPrototypeOutlines ? kBlack : kWhite;
-  if (gPrototypeOutlines) {
+  if (!gPrototypeBareTab) s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
+  const uint8_t ink = gPrototypeOutlines || gPrototypeBareTab ? kBlack : kWhite;
+  if (gPrototypeOutlines && !gPrototypeBareTab) {
     s.fillRoundRect(2, 2, w - 4, row.h - 3, {0, 14, 0, 0}, kWhite);
   }
   if (figures) {
@@ -636,6 +646,11 @@ void alertMark(Surface& s, int x, int y, int d, bool question) {
 }
 
 void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type) {
+  if (gPrototypeShadowPaper == 1) boxShadow(s, r, type);
+  if (gPrototypeShadowPaper == 2) {
+    const int d = listShadow(type);
+    s.fillRoundRect(r.x - d, r.y - d, r.w + 2 * d, r.h + 2 * d, Corners::all(10 + d), kWhite);
+  }
   s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), kWhite);
   s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), 4, kBlack);
   if (gPrototypeOutlines) {
