@@ -225,7 +225,8 @@ The layout (`src/ui/reader_layout.h`):
   with a word wider than the line, is drawn at its own. The chapter's other headings are as above, and a
   chapter that starts with anything else is as it was.
 - The text is 20 px from the screen's left and right edges, or 36 with
-  Margins Wide. Full screen it is 16 px from the top and the foot, inside
+  Margins Wide. That holds turned too, where the text takes the screen's
+  whole width ([A page turned](#a-page-turned)). Full screen it is 16 px from the top and the foot, inside
   the black border; with Full screen Off, 12 px (at Classic's line) under
   the title row and above the area's foot.
 - **No black border at the left and right**, as the device is held,
@@ -252,6 +253,39 @@ the page that holds that offset.
 - On past a chapter's last page is the next chapter's first; back from a
   chapter's first is the last page of the one before. At the book's first
   and last page a turn does nothing.
+
+### A page turned
+
+Turned, the text spans the page's whole width, less the same side margins
+as upright. Full screen that is 760 px of 800, or 728 with Margins Wide.
+Preferences… > **Turned** sets it in one column or two:
+
+- **2 columns** (the default). Two columns side by side, like a book's
+  facing pages, with a gutter as wide as both side margins between them,
+  40 px (72 with Margins Wide). So each column keeps the page's margin on
+  both of its sides. Full screen each column is 360 px wide, 328 with
+  Margins Wide. The text runs down the left column, then the right, and a
+  page turn moves on by both. Each column is set exactly as a page of its
+  width would be: a chapter's opening sits in the left column, centered
+  in it, a block quote is set in within its column, and a heading that
+  would end a column goes to the top of the next one.
+- **1 column**. One column across the whole width, 760 px full screen.
+
+Two columns is the default because a 760 px line is long to read: about
+55 characters at Classic and 85 at Compact, where a 360 px column holds
+about 27 and 40, near the upright page's 32 and 50 (counted from the
+renders, in the tests' prose). The owner asked for
+both on 2026-12-14. Before that a turned page held its lines to the
+upright page's 440 px and centered them, which left most of the screen
+empty.
+
+Two columns need room: they are used only where the text is wider than
+the upright page's line, so with the keyboard's strip open beside a
+turned page it is one column. Upright, Turned changes nothing.
+
+The layout is `layoutChapter()`'s `columns` and `gutter`
+(`reader_layout.h`), and `App::readerColumns()` and `readerGutter()`.
+Each line keeps its column, and the page draws it at that column's left.
 
 ### The side keys
 
@@ -284,9 +318,10 @@ device bar and a top bar back overlaying (not shifting down) the text."
 
 - **The page is the whole screen** inside the black border at its top and
   foot: no title row, no device bar. Upright that is 480 x 800 (the text
-  440 x 768 at no border), turned 800 x 480, where the lines are held to
-  the upright page's 440 px and centered (a 760 px line is long to read;
-  the coordinator's call, 2026-12-05). The thirds that turn pages are still
+  440 x 768 at no border), turned 800 x 480, where the text is 760 x 448
+  in one column or two ([A page turned](#a-page-turned)). Until
+  2026-12-14 the turned lines were held to the upright page's 440 px and
+  centered. The thirds that turn pages are still
   the whole screen's. The library and Contents keep their title row and
   the bar.
 - **A tap shows both bars** over the text, anywhere but on a side key. With
@@ -432,13 +467,15 @@ the others point is not read.
   | Side keys | On or Off ([The side keys](#the-side-keys)) |
   | Full screen | On, or Off ([Full screen](#full-screen)) |
   | Page | Light, or Dark ([A dark page](#a-dark-page)) |
+  | Turned | 2 columns (the default), or 1 column: a page turned sideways ([A page turned](#a-page-turned)) |
   | Titles | Doubled, or Smoothed: a chapter's title scaled with EPX (Scale2x), which fills the inner corner of each diagonal step and cuts the outer one, so curves step by 1 px, not 2. A trial (2026-12-14): if it reads well it may become the system's way to double any font |
 
 Both dialogs are as wide as the area, at its foot, as Palm's were
 (`AppPrefsSpec::atFoot`; only the Reader's are, so far). Their lines in a
 snapshot's settings.txt are `reader-font:`, `reader-full-screen:`,
 `reader-line-spacing:`, `reader-margins:`, `reader-page:`,
-`reader-paragraphs:`, `reader-side-keys:` and `reader-titles:`. The
+`reader-paragraphs:`, `reader-side-keys:`, `reader-titles:` and
+`reader-turned:`. The
 record keeps them in the order they were added, so one saved before any of
 them loads with it at its default; the dialog has an order of its own
 (`AppPrefsSpec::rows`).
@@ -467,7 +504,8 @@ why=launcher`, `ui: reader open
 book=1e75ef4a spine=3/3 place=0 why=reopen` (the book by its key, made from
 its file's name and size: its title is not logged),
 `ui: reader chapter spine=3/3 bytes=2602 blocks=10 result=ok`, `ui: reader
-layout spine=3 pages=6 lines=87 w=440 h=603 line=33`, `ui: reader page
+layout spine=3 pages=6 lines=87 w=440 h=603 line=33` (turned in two
+columns it ends `columns=2 column=360 gutter=40`), `ui: reader page
 to=2/6 spine=3/3 from=key` (or `from=tap`), and `ui: app state save
 app=reader ... why=home`.
 
@@ -539,4 +577,5 @@ ghosting over many fast page turns (on a dark page above all), and books from th
 ones built in the tests. Full screen: whether the bands near the top and
 bottom are easy to hit and hard to hit by mistake, whether the bezel
 hides the text's outer pixels at 16 px from the top and foot without a border, and the
-ghost the device bar leaves when it hides.
+ghost the device bar leaves when it hides. Turned: how two columns of 360
+px read against one of 760, and whether the 40 px gutter is enough.

@@ -85,7 +85,7 @@ struct ReaderData {
   // Its pages, and what they were set for.
   ReaderPages pages;
   const Glyph* pagesGlyphs = nullptr;
-  int pagesSpine = -1, pagesW = 0, pagesH = 0, pagesLine = 0, pagesIndent = 0;
+  int pagesSpine = -1, pagesW = 0, pagesH = 0, pagesLine = 0, pagesIndent = 0, pagesColumns = 1, pagesGutter = 0;
 };
 
 }  // namespace ui

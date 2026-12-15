@@ -268,7 +268,12 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   and sets the Reader's Font or Full screen with `setReaderPref()`; a
   scenario's tap on the bar's place shows the bars first, and one within
   60 px of a side turns a page (the side keys, on by default and never
-  drawn; `openReaderApp()` turns them Off). A preference whose choices
+  drawn; `openReaderApp()` turns them Off). Turned, a page is in two columns by
+  default (Preferences… > Turned, the Reader's preference 9), so a turned
+  test's `ui: reader layout` line ends `columns=2 column=360 gutter=40`;
+  `setReaderPref(r, 9, 0)` makes it one column. A test turns a live Rig
+  with the Rotation action on a button (`reader_turned_columns()` in
+  `test_ui_reader_book.h`), since `App::turnTo()` is private. A preference whose choices
   change meaning gets a new spec version and an upgrade
   (`readerPrefsUpgrade()`), since a record stores each choice's index. The App's
   description ends ` bars=hidden` or ` bars=shown` on a full-screen page.

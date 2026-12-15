@@ -190,8 +190,8 @@ void reader_page_preferences() {
     r.key(Key::LeftButton);
     CHECK(r.pixels() == as);
   }
-  // Wide margins are 36 px, at each side alone; turned, inside the upright
-  // page's width.
+  // Wide margins are 36 px, at each side alone; turned too, with a gutter
+  // as wide as both.
   logLines.clear();
   BookRig w(rc, testDefaults());
   setReaderPref(w, 3, 1);
@@ -200,7 +200,7 @@ void reader_page_preferences() {
   BookRig t(rc, heldAs(Orientation::RightEdgeUp));
   setReaderPref(t, 3, 1);
   t.pixels();
-  CHECK(logged(" w=408 h=448 "));
+  CHECK(logged(" w=728 h=448 line=") && logged(" columns=2 column=328 gutter=72"));
 }
 
 // The design's book: fourteen chapters of all lengths.
@@ -993,6 +993,98 @@ void reader_smooth_titles() {
   CHECK(r.app.settingsFileText().find("\nreader-titles: Doubled\n") != std::string::npos);
 }
 
+// A book for the turned page: a chapter that opens with a title, and one
+// with a block quote, each over a few pages.
+epub_builder::BookSpec columnsBook() {
+  epub_builder::BookSpec b;
+  b.title = "Two Columns";
+  b.author = "A. Placeholder";
+  std::string first = "<h1>The Keeper's Night</h1>";
+  for (int k = 0; k < 30; ++k) first += "<p>" + keeperParagraph(k) + "</p>";
+  std::string second = "<p>" + keeperParagraph(8) + "</p>";
+  second += "<blockquote><p>" + keeperParagraph(9) + "</p><p>" + keeperParagraph(10) + "</p></blockquote>";
+  for (int k = 11; k < 16; ++k) second += "<p>" + keeperParagraph(k) + "</p>";
+  b.chapters = {{"The Keeper's Night", first}, {"The Log", second}};
+  return b;
+}
+
+// Turned, the page is the screen's whole width: in two columns by default
+// (Preferences… > Turned), or one. Upright, Turned changes nothing. A turn
+// of the screen keeps the place.
+void reader_turned_columns() {
+  ReaderCard rc;
+  rc.add("columns.epub", epub_builder::makeEpub(columnsBook()));
+  const Orientation turnedUp = Orientation::RightEdgeUp;
+  // Onward, as held right edge up (reader_side_keys()).
+  const Key onward = Key::LeftButton;
+  // Upright: the same pixels with either choice.
+  {
+    BookRig u(rc, readersSettings());
+    const std::vector<uint8_t> two = u.pixels();
+    setReaderPref(u, 9, 0);
+    CHECK(u.pixels() == two);
+    CHECK(u.app.settingsFileText().find("\nreader-turned: 1 column\n") != std::string::npos);
+  }
+  for (const uint32_t font : {3u, 1u}) {  // Compact, Classic
+    const std::string name = font == 3 ? "compact" : "classic";
+    const int line = fonts::family(font == 3 ? FontFamily::Compact : FontFamily::Classic).layoutLine;
+    logLines.clear();
+    BookRig r(rc, testDefaults());
+    setReaderPref(r, 0, font);
+    r.key(Key::BottomButton);  // home
+    {
+      BookRig t(rc, heldAs(turnedUp), &r.app.appPrefs());
+      CHECK(t.app.settingsFileText().find("\nreader-turned: 2 columns\n") != std::string::npos);
+      // 800 less a 20 px margin at each side, a 40 px gutter: two of 360.
+      CHECK(logged((" w=760 h=448 line=" + std::to_string(line) + " columns=2 column=360 gutter=40").c_str()));
+      CHECK(t.at("screen=reader:page page=1/"));
+      // Ink in both columns, and none in the gutter.
+      const Rect left = {20, 16, 360, 448}, gutter = {380, 16, 40, 448}, right = {420, 16, 360, 448};
+      const auto inked = [&](const Rect& box) {
+        size_t n = 0;
+        for (uint8_t v : readerPixels(t.app, t.t, box)) n += v < 0x80;
+        return n;
+      };
+      CHECK(inked(left) > 0 && inked(right) > 0 && inked(gutter) == 0);
+      renderBoth(t.app, t.t, ("reader-turned-columns-title-" + name).c_str());
+      // The second chapter's first page: its block quote, set in within its
+      // column.
+      for (int k = 0; k < 20 && !logged("spine=2/2"); ++k) t.key(onward);
+      CHECK(logged("ui: reader page to=1/") && logged("spine=2/2"));
+      renderBoth(t.app, t.t, ("reader-turned-columns-quote-" + name).c_str());
+      CHECK(inked(gutter) == 0);
+      // One column: the whole 760 px.
+      logLines.clear();
+      setReaderPref(t, 9, 0);
+      t.pixels();
+      CHECK(logged((" w=760 h=448 line=" + std::to_string(line)).c_str()) && !logged(" columns="));
+      CHECK(inked(gutter) > 0);
+      renderBoth(t.app, t.t, ("reader-turned-one-column-quote-" + name).c_str());
+    }
+  }
+  // The place across a turn of the screen, by the Rotation action: upright,
+  // turned in two columns or one, upright again, the same page.
+  // (test_reader_layout's test_columns() checks the turned page holds it.)
+  Settings rotates = readersSettings();
+  rotates.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Rotation;
+  rotates.lastTurned = turnedUp;
+  BookRig r(rc, rotates);
+  const std::string start = r.where();
+  for (int k = 0; k < 3; ++k) r.key(Key::RightButton);
+  const std::string before = r.where();
+  CHECK(before != start && readerPageNo(r) == 4);
+  for (const uint32_t columns : {1u, 0u}) {
+    setReaderPref(r, 9, columns);
+    logLines.clear();
+    CHECK(r.key(Key::BottomButton) == Refresh::Full && turned(r.app.orientation()));
+    CHECK(r.at("screen=reader:page page="));
+    CHECK(logged(columns ? " columns=2 " : " w=") && (columns || !logged(" columns=")));
+    CHECK(readerPageNo(r) >= 1);
+    CHECK(r.key(Key::BottomButton) == Refresh::Full && !turned(r.app.orientation()));
+    CHECK(r.where() == before);
+  }
+}
+
 void test_reader_book() {
   reader_old_preferences();
   reader_dialogs();
@@ -1002,6 +1094,7 @@ void test_reader_book() {
   reader_strip();
   reader_dark_page();
   reader_smooth_titles();
+  reader_turned_columns();
   reader_line();
   reader_files();
   reader_kept();
