@@ -29,6 +29,7 @@ enum ReaderPref : int {
   kReaderPrefShowKeys = 6,  // retired
   kReaderPrefPage = 7,
   kReaderPrefTitles = 8,
+  kReaderPrefTurned = 9,
 };
 constexpr const char* kOffOn[] = {"Off", "On"};
 constexpr const char* kLineSpacings[] = {"Normal", "Open"};
@@ -37,6 +38,7 @@ constexpr const char* kParagraphs[] = {"Spaced", "Indented"};
 constexpr const char* kPages[] = {"Light", "Dark"};
 constexpr const char* kTitles[] = {"Doubled", "Smoothed"};
 constexpr const char* kSideKeys[] = {"On", "Off"};
+constexpr const char* kTurned[] = {"1 column", "2 columns"};
 // How the side keys looked, before they were never drawn (2026-12-12): both
 // are On now.
 constexpr AppPrefAlias kSideKeysLooks[] = {{"Edge", 0}, {"Outline", 0}};
@@ -63,11 +65,15 @@ constexpr AppPref kReaderPrefList[] = {
     // A chapter's title at twice its pixels, as blocks or smoothed
     // (2026-12-14, a trial).
     {"titles", "Titles:", kTitles, 2, 0},
+    // A page turned sideways: its whole width in one column, or two
+    // columns as a book's facing pages, the default (2026-12-14). At the
+    // end, so a record saved before it loads with 2 columns.
+    {"turned", "Turned:", kTurned, 2, 1},
 };
 // Preferences… shows these; Font… is a dialog of its own.
 constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines,    kReaderPrefMargins,    kReaderPrefParagraphs,
-                                       kReaderPrefSideKeys, kReaderPrefFullScreen, kReaderPrefPage,
-                                       kReaderPrefTitles};
+                                       kReaderPrefTurned,   kReaderPrefSideKeys,   kReaderPrefFullScreen,
+                                       kReaderPrefPage,     kReaderPrefTitles};
 constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
 
 // Version 1's Side keys, Edge 0, Outline 1 and Off 2, as version 2's On 0
@@ -198,6 +204,18 @@ bool App::readerDarkPage() const { return readerPref(kReaderPrefPage) != 0; }
 bool App::readerSideKeys() const { return readerPref(kReaderPrefSideKeys) == 0; }
 
 int App::readerMargin() const { return readerPref(kReaderPrefMargins) ? kWideMargin : kTextMargin; }
+
+int App::readerColumns() const {
+  // Two only where the text is wider than the upright page's: not with the
+  // keyboard's strip beside it, where it is narrower.
+  return turned(orientation()) && readerPref(kReaderPrefTurned) != 0 && readerTextRect().w > kScreenW - 2 * readerMargin()
+             ? 2
+             : 1;
+}
+
+// As wide as both margins: each column has the page's margin at each side,
+// as a book's facing pages have.
+int App::readerGutter() const { return readerColumns() > 1 ? 2 * readerMargin() : 0; }
 
 int App::readerPitch() const {
   const int line = fonts::family(readerFont()).layoutLine;
@@ -525,11 +543,10 @@ Rect App::readerTextRect() const {
   const int margin = readerMargin();
   if (fullScreen()) {
     // The whole screen, a margin on every side. The bars, shown, cover its
-    // top and bottom; it does not move for them. Turned, the line is held
-    // to the upright page's width, 440 px, and centered: 760 px is a long
-    // line to read.
+    // top and bottom; it does not move for them. Turned, that is the whole
+    // width too, in one column or two (readerColumns()).
     const Rect f = fullScreenRect();
-    const int w = std::min(f.w, kScreenW) - 2 * margin;
+    const int w = f.w - 2 * margin;
     return {f.x + (f.w - w) / 2, f.y + kMargin, w, std::max(l.line, f.h - 2 * kMargin)};
   }
   const int top = l.titleH() + l.px(kTextGap);
@@ -562,19 +579,27 @@ const ReaderPages& App::readerPages() const {
   const Rect tr = readerTextRect();
   const int line = readerPitch();
   const int indent = readerPref(kReaderPrefParagraphs) ? line : 0;
+  const int columns = readerColumns(), gutter = readerGutter();
   if (r.pagesSpine != r.spine || r.pagesIndent != indent || r.pagesGlyphs != f.standard->glyphs || r.pagesW != tr.w || r.pagesH != tr.h ||
-      r.pagesLine != line) {
+      r.pagesLine != line || r.pagesColumns != columns || r.pagesGutter != gutter) {
     // A page turned is short: less room above a chapter's heading.
     layoutChapter(r.chapter, ReaderType{f.standard, f.bold, line, turned(orientation()) ? 1 : 3, indent}, tr.w, tr.h,
-                  r.pages);
+                  r.pages, columns, gutter);
+    r.pagesColumns = columns;
+    r.pagesGutter = gutter;
     r.pagesIndent = indent;
     r.pagesSpine = r.spine;
     r.pagesGlyphs = f.standard->glyphs;
     r.pagesW = tr.w;
     r.pagesH = tr.h;
     r.pagesLine = line;
-    log("ui: reader layout spine=%d pages=%d lines=%u w=%d h=%d line=%d", r.spine + 1, r.pages.pages(),
-        static_cast<unsigned>(r.pages.lines.size()), tr.w, tr.h, line);
+    if (columns > 1)
+      log("ui: reader layout spine=%d pages=%d lines=%u w=%d h=%d line=%d columns=%d column=%d gutter=%d", r.spine + 1,
+          r.pages.pages(), static_cast<unsigned>(r.pages.lines.size()), tr.w, tr.h, line, columns, r.pages.columnW,
+          gutter);
+    else
+      log("ui: reader layout spine=%d pages=%d lines=%u w=%d h=%d line=%d", r.spine + 1, r.pages.pages(),
+          static_cast<unsigned>(r.pages.lines.size()), tr.w, tr.h, line);
   }
   return r.pages;
 }
@@ -908,28 +933,30 @@ void App::drawReader(Surface& s) const {
       const ReaderLine& ln = p.lines[i];
       line.assign(r.chapter.text.data() + ln.start, ln.end - ln.start);
       const int y = tr.y + ln.y;
+      // Its column's left and width: the text's, in one column.
+      const int cx = tr.x + ln.column * p.columnStep, cw = p.columns > 1 ? p.columnW : tr.w;
       switch (ln.kind) {
         case ReaderLineKind::Text:
-          s.text(body, tr.x + ln.x, y, line.c_str(), ink);
+          s.text(body, cx + ln.x, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Indented:
-          s.text(body, tr.x + ln.x + indent, y, line.c_str(), ink);
+          s.text(body, cx + ln.x + indent, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Heading:
-          s.text(bold, tr.x + ln.x, y, line.c_str(), ink);
+          s.text(bold, cx + ln.x, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Title:
-          s.textTwice(bold, tr.x + tr.w / 2 - Surface::textWidth(bold, line.c_str()), y, line.c_str(), ink,
+          s.textTwice(bold, cx + cw / 2 - Surface::textWidth(bold, line.c_str()), y, line.c_str(), ink,
                       readerPref(kReaderPrefTitles) != 0);
           break;
         case ReaderLineKind::LongTitle:
-          s.textCentered(bold, tr.x, tr.w, y, line.c_str(), ink);
+          s.textCentered(bold, cx, cw, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Subtitle:
-          s.textCentered(body, tr.x, tr.w, y, line.c_str(), ink);
+          s.textCentered(body, cx, cw, y, line.c_str(), ink);
           break;
         case ReaderLineKind::Rule:
-          s.fill({tr.x + (tr.w - kReaderRuleW) / 2, y, kReaderRuleW, kReaderRuleH}, ink);
+          s.fill({cx + (cw - kReaderRuleW) / 2, y, kReaderRuleW, kReaderRuleH}, ink);
           break;
       }
     }

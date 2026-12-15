@@ -27,16 +27,29 @@ int ReaderPages::pageOf(uint32_t offset) const {
   return lo < 0 ? 0 : lo;
 }
 
-void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int height, ReaderPages& out) {
+void layoutChapter(const book::Chapter& c, const ReaderType& t, int fullWidth, int height, ReaderPages& out,
+                   int columns, int gutter) {
   out.lines.clear();
   out.firstLine.clear();
   out.firstLine.push_back(0);
   const int pitch = t.line > 0 ? t.line : 1;
   const int half = pitch / 2;
+  columns = std::clamp(columns, 1, 255);
+  gutter = columns > 1 ? std::max(gutter, 0) : 0;
+  // Each column is set as a page this wide.
+  const int width = columns == 1 ? fullWidth : std::max((fullWidth - gutter * (columns - 1)) / columns, pitch);
+  out.columns = columns;
+  out.columnW = width;
+  out.columnStep = width + gutter;
   int y = 0;
-  bool pageEmpty = true;
+  int column = 0;
+  bool pageEmpty = true;  // the column, in columns
+  // The next column, or the next page's first.
   auto newPage = [&]() {
-    out.firstLine.push_back(static_cast<uint32_t>(out.lines.size()));
+    if (++column >= columns) {
+      out.firstLine.push_back(static_cast<uint32_t>(out.lines.size()));
+      column = 0;
+    }
     y = 0;
     pageEmpty = true;
   };
@@ -55,6 +68,7 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
     line.y = static_cast<uint16_t>(y);
     line.x = static_cast<uint16_t>(inset);
     line.kind = kind;
+    line.column = static_cast<uint8_t>(column);
     out.lines.push_back(line);
     y += h;
     pageEmpty = false;
@@ -91,6 +105,7 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
       rule.start = rule.end = b.start + b.len;
       rule.y = static_cast<uint16_t>(y);
       rule.kind = ReaderLineKind::Rule;
+      rule.column = static_cast<uint8_t>(column);
       out.lines.push_back(rule);
     }
     y += 2 * pitch;
@@ -111,7 +126,7 @@ void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int h
         t.indent > 0 && b.kind == book::BlockKind::Paragraph && above != book::BlockKind::Heading && !edge;
     wrapText(f, text, indented ? w - t.indent : w, wrapped);
     if (indented && wrapped.size() > 1) {
-      // The lines after the first are the page's whole width.
+      // The lines after the first are the column's whole width.
       const int rest = wrapped[1].start;
       const TextLine first = wrapped[0];
       wrapText(f, text.substr(static_cast<size_t>(rest)), w, wrapped);

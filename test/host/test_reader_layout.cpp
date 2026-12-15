@@ -54,13 +54,20 @@ book::Chapter sampleChapter() {
   return c;
 }
 
-void checkLayout(FontFamily fam, int width, int height) {
+// `pageWidth` across, in `columns` columns `gutter` apart: each column is
+// checked as a page of its own width is.
+void checkLayout(FontFamily fam, int pageWidth, int height, int columns = 1, int gutter = 0) {
   const fonts::Family& f = fonts::family(fam);
   ReaderType t{f.standard, f.bold, f.layoutLine};
   const book::Chapter c = sampleChapter();
   ReaderPages p;
-  layoutChapter(c, t, width, height, p);
+  layoutChapter(c, t, pageWidth, height, p, columns, gutter);
   CHECK(p.pages() > 1);
+  CHECK(p.columns == columns);
+  const int width = p.columnW;
+  CHECK(columns == 1 ? width == pageWidth : width == (pageWidth - gutter * (columns - 1)) / columns);
+  CHECK(p.columnStep == width + (columns > 1 ? gutter : 0));
+  CHECK((columns - 1) * p.columnStep + width <= pageWidth);
   // Lines in order, never overlapping, each inside one block, and the
   // blocks' non-space bytes all covered.
   std::string covered;
@@ -91,6 +98,7 @@ void checkLayout(FontFamily fam, int width, int height) {
     // A quote's lines are set in by its depth, two at most.
     CHECK(l.x == std::min<int>(b.quote, kReaderMaxQuote) * t.line);
     CHECK(l.y + t.line <= height);
+    CHECK(l.column < columns);
     covered += s;
     last = l.end;
   }
@@ -103,12 +111,20 @@ void checkLayout(FontFamily fam, int width, int height) {
     return o;
   };
   CHECK(squash(covered) == squash(all));
-  // Each page: lines going down, the first at the top; a page's start
+  // Each page: lines going down each column, the first at the left
+  // column's top, and the next column's first at its top; a page's start
   // opens it; an offset inside a page opens that page.
   for (int pg = 0; pg < p.pages(); ++pg) {
     CHECK(p.begin(pg) < p.end(pg));
+    CHECK(p.lines[p.begin(pg)].column == 0);
     CHECK(p.lines[p.begin(pg)].y == (pg == 0 ? std::min(3 * t.line, height / 4) : 0));
-    for (uint32_t i = p.begin(pg) + 1; i < p.end(pg); ++i) CHECK(p.lines[i].y > p.lines[i - 1].y);
+    for (uint32_t i = p.begin(pg) + 1; i < p.end(pg); ++i) {
+      const ReaderLine& a = p.lines[i - 1];
+      const ReaderLine& b = p.lines[i];
+      CHECK(b.column == a.column ? b.y > a.y : b.column == a.column + 1 && b.y == 0);
+    }
+    // A page before the last fills every column.
+    if (pg + 1 < p.pages()) CHECK(p.lines[p.end(pg) - 1].column == columns - 1);
     CHECK(p.pageOf(p.pageStart(pg)) == pg);
     uint32_t at = p.end(pg) - 1;
     if (p.lines[at].kind == ReaderLineKind::Rule) --at;  // which has no text
@@ -121,7 +137,7 @@ void checkLayout(FontFamily fam, int width, int height) {
   CHECK(p.pageOf(0xFFFFFFFFu) == p.pages() - 1);
   // The same input, the same pages.
   ReaderPages again;
-  layoutChapter(c, t, width, height, again);
+  layoutChapter(c, t, pageWidth, height, again, columns, gutter);
   CHECK(again.pages() == p.pages());
   CHECK(again.lines.size() == p.lines.size());
   // The long word is broken, not lost: it lies on two lines or more.
@@ -140,6 +156,60 @@ void test_layout_each_font() {
     checkLayout(static_cast<FontFamily>(f), 448, 600);
     checkLayout(static_cast<FontFamily>(f), 688, 360);
     checkLayout(static_cast<FontFamily>(f), 120, 300);
+    // Turned in two columns: full screen, and with the bar beside it.
+    checkLayout(static_cast<FontFamily>(f), 760, 448, 2, 40);
+    checkLayout(static_cast<FontFamily>(f), 640, 360, 2, 72);
+  }
+}
+
+// Two columns: each as wide as the page less the gutter, halved; set as a
+// page of that width is, column after column, so a page turn moves on by
+// both; and a place opens the turned page that holds it, and the upright
+// page again when turned back.
+void test_columns() {
+  const book::Chapter c = sampleChapter();
+  for (int fam = 0; fam < kFontFamilyCount; ++fam) {
+    const fonts::Family& f = fonts::family(static_cast<FontFamily>(fam));
+    const ReaderType turned{f.standard, f.bold, f.layoutLine, 1};
+    ReaderPages two, one;
+    layoutChapter(c, turned, 760, 448, two, 2, 40);
+    CHECK(two.columns == 2 && two.columnW == 360 && two.columnStep == 400);
+    layoutChapter(c, turned, 760, 448, one, 1, 40);  // no gutter in one column
+    CHECK(one.columns == 1 && one.columnW == 760 && one.columnStep == 760);
+    // The columns are the pages of one column 360 px wide, two by two.
+    ReaderPages narrow;
+    layoutChapter(c, turned, 360, 448, narrow);
+    CHECK(two.lines.size() == narrow.lines.size());
+    CHECK(two.pages() == (narrow.pages() + 1) / 2);
+    for (int np = 0; np < narrow.pages(); ++np)
+      for (uint32_t i = narrow.begin(np); i < narrow.end(np) && i < two.lines.size(); ++i) {
+        const ReaderLine& a = two.lines[i];
+        const ReaderLine& b = narrow.lines[i];
+        CHECK(a.start == b.start && a.end == b.end && a.y == b.y && a.x == b.x && a.kind == b.kind);
+        CHECK(a.column == np % 2);
+      }
+    for (int pg = 0; pg < two.pages(); ++pg) CHECK(two.pageStart(pg) == narrow.pageStart(2 * pg));
+    // A page turn: the next page starts where the right column stopped.
+    CHECK(two.pages() > 1);
+    if (two.pages() > 1) {
+      const ReaderLine& lastRight = two.lines[two.end(0) - 1];
+      CHECK(lastRight.column == 1 && two.pageStart(1) >= lastRight.end);
+      CHECK(two.pageOf(two.pageStart(1)) == 1 && two.pageOf(lastRight.start) == 0);
+    }
+    // The place across a turn of the screen: each upright page's start opens
+    // the turned page that holds it, and opens the same upright page again.
+    const ReaderType upright{f.standard, f.bold, f.layoutLine, 3};
+    ReaderPages up;
+    layoutChapter(c, upright, 440, 768, up);
+    for (int pg = 0; pg < up.pages(); ++pg) {
+      const uint32_t place = up.pageStart(pg);
+      for (const ReaderPages* turnedPages : {&two, &one}) {
+        const int q = turnedPages->pageOf(place);
+        CHECK(turnedPages->pageStart(q) <= place);
+        CHECK(q + 1 == turnedPages->pages() || turnedPages->pageStart(q + 1) > place);
+      }
+      CHECK(up.pageOf(place) == pg);
+    }
   }
 }
 
@@ -325,6 +395,7 @@ int main() {
   test_map();
   test_chapter_start();
   test_layout_each_font();
+  test_columns();
   test_layout_spacing();
   test_block_quote();
   std::printf("%d checks, %d failures\n", checks, failures);

@@ -388,9 +388,10 @@ void test_reader_font_turned_and_sleep() {
     t.after();
     CHECK(t.at("screen=reader:page page="));
     const int turnedPage = readerPageNo(t);
-    // Turned full screen a page is 440 x 448 against upright's 440 x 768,
-    // so upright's third page is a later one turned.
-    CHECK(turnedPage >= 3 && turnedPage <= 6);
+    // Turned full screen a page is two columns of 360 x 448 against
+    // upright's 440 x 768, with less room above the chapter's title, so
+    // upright's third page is about the third turned.
+    CHECK(turnedPage >= 2 && turnedPage <= 4);
     renderBoth(t.app, t.t, "reader-turned");
     CHECK(tapSeen(t, 700, 300) == Refresh::Fast);
     CHECK(readerPageNo(t) == turnedPage + 1);
@@ -856,7 +857,7 @@ void test_reader_full_screen() {
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=reader:page") && t.where().find(" bars=hidden") != std::string::npos);
-    CHECK(logged(" w=440 h=448 line=33"));  // the upright page's line, centered
+    CHECK(logged(" w=760 h=448 line=33 columns=2 column=360 gutter=40"));  // the whole width, in two columns
     const int page = readerPageNo(t);
     renderBoth(t.app, t.t, "reader-full-screen-turned");
     // The bar's place, in the middle: the page's right, on.

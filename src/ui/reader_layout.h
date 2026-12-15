@@ -20,7 +20,11 @@
 //     two pitches for a quote in a quote and no further, with half a line
 //     above and below the quote even when paragraphs are Indented, and no
 //     indent on its first paragraph or the one after it.
-//   - Space above a block is dropped at a page's top.
+//   - Space above a block is dropped at a page's (or a column's) top.
+//   - In columns, a page is that many columns side by side, a gutter
+//     apart, each set as a page of its own width is: text runs down the
+//     first, then the next, and a page turn moves on by all of them. A
+//     chapter's opening is in its first column, at that column's width.
 //   - A chapter that starts with a heading opens like one: ReaderType::lead
 //     lines down, the heading in Bold at twice its pixels, centered, a
 //     heading right after it centered in Standard, a short rule, and two
@@ -67,13 +71,17 @@ constexpr int kReaderMaxQuote = 2;
 struct ReaderLine {
   uint32_t start = 0, end = 0;
   uint16_t y = 0;
-  uint16_t x = 0;  // px in from the left, for a block quote's lines
+  uint16_t x = 0;  // px in from its column's left, for a block quote's lines
   ReaderLineKind kind = ReaderLineKind::Text;
+  uint8_t column = 0;  // the page's column it is in, 0 the left
 };
 
 struct ReaderPages {
   store::List<ReaderLine> lines;     // every page's, in order
   store::List<uint32_t> firstLine;   // each page's first line, in `lines`
+  // How many columns a page has, how wide each is, and how far one's left
+  // is from the next one's (its width and the gutter).
+  int columns = 1, columnW = 0, columnStep = 0;
   int pages() const { return static_cast<int>(firstLine.size()); }
   // Page `p`'s lines: [begin, end) of `lines`.
   uint32_t begin(int p) const { return firstLine[static_cast<size_t>(p)]; }
@@ -87,8 +95,10 @@ struct ReaderPages {
   int pageOf(uint32_t offset) const;
 };
 
-// Sets chapter `c` into pages of `height` px, lines `width` px wide.
-// There is always at least one page.
-void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int height, ReaderPages& out);
+// Sets chapter `c` into pages of `height` px, lines `width` px wide; or,
+// with `columns` above 1, pages `width` px wide of that many columns
+// `gutter` px apart. There is always at least one page.
+void layoutChapter(const book::Chapter& c, const ReaderType& t, int width, int height, ReaderPages& out,
+                   int columns = 1, int gutter = 0);
 
 }  // namespace ui

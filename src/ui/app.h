@@ -1688,6 +1688,10 @@ class App {
   // The page's margin at each side, and its lines' pitch.
   int readerMargin() const;
   int readerPitch() const;
+  // How many columns the page is set in (two only turned, with Turned
+  // 2 columns and room for them), and the gutter between them.
+  int readerColumns() const;
+  int readerGutter() const;
   // Options > Font…: a box for each choice, "Abc" in it.
   Refresh openReaderFont();
   Rect readerFontRect() const;
