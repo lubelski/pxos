@@ -5365,3 +5365,42 @@ marks and "+N" keep a row of paper round them. Where the dots go is
 worked out before any is drawn, so the background is not kept clear of
 itself. Other views may use it for a selected or active place.
 
+
+## 2026-12-14: a dark appearance for the whole system (branch `opus/eng-513-os-dark-mode`)
+
+The owner approved the look after four rounds of mockups in Figma, drawn
+by a render-only probe that turned the host renders over after drawing.
+This makes it a setting, Preferences > Display > Appearance
+([display.md](display.md#appearance)).
+
+**Decision: dark mode's rules in the shared parts, then one turn of the
+drawn tones.** The owner's direction was that the page is drawn dark by
+the software, not by turning the panel's output over, since faux shadows
+cannot be turned over and look right. Two ways fit that. Tone roles
+(paper and ink set by a theme) in every app would touch about 500 places
+where `src/ui/*.cpp` names black or white, each a chance to change a Light
+screen. The way taken changes only the shared parts (`chrome.cpp`, under
+`chrome::dark()`) and two app details (Datebook's own events, the Reader's
+covers), then turns the tones over in `App::draw()`, clipped to what was
+drawn and leaving out the device bar. Light draws exactly as before, which
+`render_diff.sh` shows, and the turn is a loop over the pixels in place,
+with nothing on the loop task's stack.
+
+**Decision: the turn happens in the tone buffer, before presenting.** The
+buffer always holds what the panel shows, so `presentMono()` and the
+refresh kinds need nothing new, and a line band or a menu's fast refresh
+sends dark pixels as it sent light ones. Two draws paint over the last
+screen without clearing it (the drag's wide bar, the Reader's line). Each
+turns its rectangle back to light, draws, and turns it over again.
+
+**Decision: with Dark, the Reader's page is always dark.** Its Page
+preference chooses only with Light. The Reader draws the page light while
+the system is dark, so the one turn makes it dark and a Dark page is never
+turned over twice. The simplest reading of "in dark mode, the page should
+look as its existing Dark page does". A light page in a dark system was
+not asked for.
+
+**Decision: the white line belongs to the bar.** The probe drew it on the
+area's last row. Drawn by `chrome::deviceBar()` on the bar's first row, it
+is not turned over, and the draws that turn their own rectangle back and
+forth cannot reach it.

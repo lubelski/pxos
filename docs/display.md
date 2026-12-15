@@ -1,4 +1,9 @@
-# The black border
+# Display
+
+Preferences > Display holds the screen's own settings: the appearance,
+Light or Dark ([below](#appearance)), and the black border.
+
+## The black border
 
 The X4's bezel covers a few pixels at the panel's edges, a different
 amount at each edge (not measured yet). Anything drawn near an edge looks
@@ -12,11 +17,11 @@ probably need 4px. we should just add settings all 4 sides each. 4px 8px
 
 Checked in the host tests and the simulator only; not yet on the device.
 
-## What it does
+### What it does
 
 - **Preferences > Display** has "Black border:" on a line of its own,
-  then four rows, **Top:**, **Bottom:**, **Left:** and **Right:**, each a
-  picker of Off, 4 px, 8 px and 12 px. Every edge is Off by default.
+  under Appearance, then four rows, **Top:**, **Bottom:**, **Left:** and
+  **Right:**, each a picker of Off, 4 px, 8 px and 12 px. Every edge is Off by default.
   Display is under Device on Preferences' index, first (Display, General,
   Light, Storage, Wi-Fi); the panel picker lists it there too. It sits with
   Light, the screen's other panel. "Bottom border:" in Block's Bold is
@@ -50,7 +55,7 @@ Checked in the host tests and the simulator only; not yet on the device.
   `ui: black_border top=8 bottom=12 left=4 right=4 why=preferences` (or
   `why=restore`), each edge's width in pixels.
 
-## Inset, not covered
+### Inset, not covered
 
 The interface is laid out inside the border, so nothing is hidden under
 it and a tap goes to what is drawn where it lands.
@@ -87,3 +92,101 @@ it and a tap goes to what is drawn where it lands.
 - **The sleep screen** is black to its edges already, so the border
   changes nothing there; it is not drawn over it.
 - **The timer's blink** inverts the screen; the border stays black.
+
+## Appearance
+
+The X4 Pro's frontlight has warmth, so the device gets used in the dark,
+where a white screen is a lamp. The Reader had a dark page first
+([reader.md](reader.md#a-dark-page)). This is the same for the whole
+system. The look was settled over four rounds of mockups in Figma
+(2026-12-14).
+
+Checked in the host tests and the simulator only, not yet on the device.
+
+### What it does
+
+- **Preferences > Display > Appearance** is a toggle of Light (the
+  default) and Dark, the panel's first row, above the Black border group.
+  Choosing the other one redraws the whole screen once with a full
+  refresh, so the panel leaves no ghost of the other appearance. A restore
+  that changes it does the same.
+- **The app area is white on black.** Everything but the device bar,
+  including the keyboard's strip turned, is light on black.
+- **The device bar stays black,** with a 1 px white line along the edge it
+  shares with the area: its top upright, its inner side turned.
+- **Icons and the keyboard** look as they do with their pixels turned over.
+- **The title tab** has no box: its title (the time, the app's name, "5
+  Dec") is plain white on black, as the rest of the row. The rule under
+  the row stays.
+- **Dialogs:** the title band is not filled. The title is white on black,
+  with a 2 px rule under the band. A black margin of `listShadow(type)` px
+  (6 px at Classic's line) runs round the frame, its corners rounded to
+  match, and covers what was under it.
+- **Lists, menus and popups** have no stippled shadow. Where Mono's
+  shadow would fall, `listShadow(type)` px right and below, is plain black,
+  covering what was under it. A list's chosen row stays a filled
+  highlight, white with black text, and so does the open menu's title in
+  the menu bar.
+- **The Reader's library** draws its covers with no shadow.
+- **Datebook's week:** its own events are a 2 px outline, not a filled
+  block, their titles white. Events from the Mac's calendars keep their
+  1 px outline. The view buttons keep their filled choice.
+- **The Reader's page is dark,** as its own Dark page draws it, whatever
+  the Reader's Page preference says. Page chooses only with Light
+  ([reader.md](reader.md#a-dark-page)).
+- **Gray4** turns each of its four levels to its mirror: black and white
+  swap, and so do dark and light gray.
+- **Not changed:** the sleep screen, already white on black, and the
+  splash and the Drive image's screens, which draw before or without the
+  App. The timer's blink still turns the whole screen over, the bar too.
+- **It is stored** with the other settings: format 14 adds a byte at the
+  record's end (52 bytes), and an older record loads Light. A snapshot's
+  settings have `appearance: Light` or `appearance: Dark`.
+- **Logs:** `ui: toggle name=appearance on=1` (0 for Light), then
+  `ui: appearance dark why=preferences` (or `light`, or `why=restore`).
+
+### How it is drawn
+
+The page is drawn dark by the software, not by turning the panel's output
+over blindly, since faux shadows and filled tabs cannot be turned over and
+still look right. It is done in two steps, both in the drawing code:
+
+1. **Dark mode's rules.** While a screen draws, `chrome::dark()` is true
+   (`chrome::DarkDrawing`, set by `App::draw()`). The shared parts in
+   `chrome.cpp` then draw by the rules above, still as dark on light: the
+   tab's title in ink with no box, a dialog's band outlined, and paper
+   where a shadow or margin falls. Datebook's week and the Reader's covers
+   check it too. No other app's code changes.
+2. **One turn, in one place.** At the end of `App::draw()`, before the
+   black border, the tones of what was just drawn are turned over
+   (`255 - tone`), in `App::darkRect()`: the whole screen but the device
+   bar, or all of it on a full-screen page with the bars hidden. The paper
+   left by step 1 comes out black.
+
+The other way to build it, every app drawing with tone roles (paper and
+ink) that a theme sets, would touch about 500 places where the apps name
+black or white, each a chance to change a Light screen. The turn changes
+none of them, and Light draws exactly as before.
+
+**Partial redraws.** The tone buffer always holds what the panel shows,
+dark included. A draw clipped to the cursor's line turns over only that
+band, since the turn is clipped to what was drawn. The two draws that
+paint over the last screen without clearing it, the drag's wide scroll
+bar and the Reader's line, turn their rectangle back to light first, draw,
+and turn it over again. Turning over twice gives back every tone exactly.
+Presenting is unchanged: `presentMono()` sends what was drawn, and the
+refresh kinds are the same as in Light. The host tests check that a line
+typed, the drag's bar and the Reader's line leave the screen as a whole
+draw would, dark.
+
+**Cost.** One pass over the drawn pixels, in place: no buffer and no
+stack frame worth counting on the 16 KB loop task.
+
+### What is left to check on the device
+
+- Ghosting. A fast refresh of white text on black may leave more of the
+  last screen behind than black on white, above all with the frontlight
+  on. Full refresh (a bar action) clears it.
+- That the line refresh of the cursor's band and a fast refresh of a menu
+  over a black screen look as they do in the renders.
+- How Gray4's mirrored levels look, if Gray4 is ever used.

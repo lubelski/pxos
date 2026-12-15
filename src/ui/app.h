@@ -287,6 +287,12 @@ class App {
   // Preferences > General's 12-hour or 24-hour clock, which every time of
   // day on screen follows (clock.h).
   TimeFormat timeFormat() const { return settings_.timeFormat; }
+  // Preferences > Display > Appearance is Dark (docs/display.md#appearance).
+  bool dark() const { return settings_.appearance == Appearance::Dark; }
+  // Dark, what App::draw() turns over after drawing: the whole screen but
+  // the device bar, or all of it while a full-screen page hides the bar.
+  // The black border is drawn after, so it stays black.
+  Rect darkRect() const;
   // The panels Preferences' index and its panel picker list,
   // organizerPrefsCatalog() unless set. The host tests set a longer one to
   // see the index fill; each entry opens one of the panels there are.
@@ -629,8 +635,12 @@ class App {
     ReaderOrder,    // the Reader's library: the order its books are in
   };
   // Preferences' settings with a toggle: General's Dev Mode, Light's and
-  // Wi-Fi's switches, and General's 12-hour or 24-hour clock.
-  enum class Toggle : uint8_t { DeveloperMode, Light, Wifi, Clock };
+  // Wi-Fi's switches, General's 12-hour or 24-hour clock, and Display's
+  // Appearance, Light or Dark.
+  enum class Toggle : uint8_t { DeveloperMode, Light, Wifi, Clock, Appearance };
+  // The Display panel's black border row for edge `e`: its box's text top,
+  // under Appearance's line and the group's heading.
+  int borderRowTop(int e) const;
   // Such a row: the label from the margin, the control at the right, its
   // right edge the pickers' boxes'. The clock's has no label of its own:
   // its control sits beside Set Time's field, under Set Time's label, in

@@ -12,6 +12,25 @@
 
 namespace ui::chrome {
 
+// Dark appearance (Preferences > Display > Appearance, docs/display.md):
+// while it is on, the parts here draw by dark mode's rules, still dark on
+// light: no title tab box, dialog title bands outlined, not filled, and
+// paper (black once turned over) where a list's or a dialog's shadow or
+// margin falls. The App turns the area's tones over after drawing
+// (App::draw()), so what is drawn here as paper shows black. Set only for
+// the length of a draw, by DarkDrawing.
+bool dark();
+class DarkDrawing {
+ public:
+  explicit DarkDrawing(bool on);
+  ~DarkDrawing();
+  DarkDrawing(const DarkDrawing&) = delete;
+  DarkDrawing& operator=(const DarkDrawing&) = delete;
+
+ private:
+  bool was_;
+};
+
 constexpr int kTitleH = 56;  // title tab height; a 3 px rule sits at y 52, paper under it
 // The title row's rule: 3 px from the row's foot less 4, the row under it
 // paper, so a row keeps its height (owner, 2026-12-12; 4 px until then).
@@ -299,7 +318,10 @@ void chevronDown(Surface& s, float x, float y);  // 16 x 9
 void checkBox(Surface& s, const Rect& r, bool ticked);
 
 // A dialog: rounded frame with a black title band, LineLayout::
-// dialogTitleH() tall for `type`, the line of the font it draws in.
+// dialogTitleH() tall for `type`, the line of the font it draws in. Dark
+// (dark()), the band is not filled: its title is in ink, with a 2 px rule
+// under the band, and a margin of listShadow(type) px of paper all round
+// the frame covers what is under it.
 void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type = kClassicLayout);
 // A dialog laid out for `type` (line_layout.h): where its parts go, each
 // given as Classic's place in it (from its left and top edges).

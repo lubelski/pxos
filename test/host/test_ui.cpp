@@ -423,7 +423,7 @@ void test_settings_format() {
   s.buttons[0] = ButtonAction::Nothing;
   CHECK(kSettingsBytesV3 == 30 && kSettingsBytesV4 == 31 && kSettingsBytesV5 == 34 && kSettingsBytesV6 == 36);
   CHECK(kSettingsBytesV7 == 39 && kSettingsBytesV8 == 40 && kSettingsBytesV9 == 41 && kSettingsBytesV10 == 44);
-  CHECK(kSettingsBytes == 51);
+  CHECK(kSettingsBytes == 52);
   CHECK(!d.showLowercase);  // Preferences > Keyboard: off by default
   uint8_t bytes[kSettingsBytes];
   encodeSettings(s, bytes);
@@ -452,7 +452,7 @@ void test_settings_format() {
   CHECK(d.labels == LabelStyle::defaults() && d.labels.spacing == LabelSpacing::Normal);
   s.labels = {LabelSpacing::Wide};
   encodeSettings(s, bytes);
-  CHECK(bytes[4] == 13);
+  CHECK(bytes[4] == 14);
   CHECK(bytes[kLabelByte] == 2 && bytes[kLabelByte + 1] == 0 && bytes[kLabelByte + 2] == 1 &&
         bytes[kLabelByte + 3] == 0);
   back = d;
@@ -517,15 +517,15 @@ void test_settings_format() {
     f.lastTurned = Orientation::RightEdgeDown;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 13 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
+    CHECK(fb[4] == 14 && fb[14 + static_cast<int>(Control::RightButton)] == 8);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 9);
-    CHECK(fb[kSettingsBytes - 21] == 2 && fb[kSettingsBytes - 20] == 2);
+    CHECK(fb[kSettingsBytes - 22] == 2 && fb[kSettingsBytes - 21] == 2);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back));
     CHECK(back == f);
     for (const auto& [at, value] :
          {std::pair<size_t, uint8_t>{14 + static_cast<size_t>(Control::RightButton), kButtonActionCount},
-          {kSettingsBytes - 21, 3}, {kSettingsBytes - 20, 3}, {kSettingsBytes - 20, 0}}) {
+          {kSettingsBytes - 22, 3}, {kSettingsBytes - 21, 3}, {kSettingsBytes - 21, 0}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -546,12 +546,12 @@ void test_settings_format() {
     f.buttons[static_cast<int>(Control::BarSlot6)] = A::Light;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 19] == 1 && fb[kSettingsBytes - 18] == 4 && fb[kSettingsBytes - 17] == 0);
+    CHECK(fb[kSettingsBytes - 20] == 1 && fb[kSettingsBytes - 19] == 4 && fb[kSettingsBytes - 18] == 0);
     CHECK(fb[14 + static_cast<int>(Control::BarSlot6)] == 10);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     for (const auto& [at, value] :
-         {std::pair<size_t, uint8_t>{kSettingsBytes - 19, 2}, {kSettingsBytes - 18, 5}, {kSettingsBytes - 17, 5}}) {
+         {std::pair<size_t, uint8_t>{kSettingsBytes - 20, 2}, {kSettingsBytes - 19, 5}, {kSettingsBytes - 18, 5}}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
       bad[at] = value;
@@ -594,12 +594,12 @@ void test_settings_format() {
     f.fontFamily = FontFamily::Thin;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[kSettingsBytes - 16] == 1);
+    CHECK(fb[kSettingsBytes - 17] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 16] = kFontFamilyCount;
+    bad[kSettingsBytes - 17] = kFontFamilyCount;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -637,7 +637,7 @@ void test_settings_format() {
     bl.fontFamily = FontFamily::Block;
     uint8_t bb[kSettingsBytes];
     encodeSettings(bl, bb);
-    CHECK(bb[kSettingsBytes - 16] == 3);
+    CHECK(bb[kSettingsBytes - 17] == 3);
     back = d;
     CHECK(decodeSettings(bb, sizeof(bb), back) && back == bl);
     for (uint8_t k = 0; k < 3; ++k) {
@@ -645,7 +645,7 @@ void test_settings_format() {
       was.fontFamily = static_cast<FontFamily>(k);
       uint8_t wb[kSettingsBytes];
       encodeSettings(was, wb);
-      CHECK(wb[kSettingsBytes - 16] == k);
+      CHECK(wb[kSettingsBytes - 17] == k);
       back = d;
       CHECK(decodeSettings(wb, sizeof(wb), back) && back == was);
     }
@@ -660,15 +660,15 @@ void test_settings_format() {
     f.border = {{8, 12, 4, 0}};
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(kSettingsBytes == 51 && fb[4] == 13);
-    CHECK(fb[kSettingsBytes - 15] == 8 && fb[kSettingsBytes - 14] == 12 && fb[kSettingsBytes - 13] == 4 &&
-          fb[kSettingsBytes - 12] == 0);
+    CHECK(kSettingsBytes == 52 && fb[4] == 14);
+    CHECK(fb[kSettingsBytes - 16] == 8 && fb[kSettingsBytes - 15] == 12 && fb[kSettingsBytes - 14] == 4 &&
+          fb[kSettingsBytes - 13] == 0);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.border.width(Edge::Bottom) == 12);
     for (const uint8_t w : {1, 2, 6, 16, 255}) {
       uint8_t bad[kSettingsBytes];
       std::memcpy(bad, fb, sizeof(bad));
-      bad[kSettingsBytes - 13] = w;
+      bad[kSettingsBytes - 14] = w;
       const uint32_t cb = crc32(bad, kSettingsBytes - 4);
       for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
       out = d;
@@ -748,12 +748,12 @@ void test_settings_format() {
     f.developerMode = true;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 13 && fb[kSettingsBytes - 11] == 1);
+    CHECK(fb[4] == 14 && fb[kSettingsBytes - 12] == 1);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.developerMode);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 11] = 2;
+    bad[kSettingsBytes - 12] = 2;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -788,28 +788,28 @@ void test_settings_format() {
     applied = f;
     CHECK(applySettingsText(text.data(), text.size(), applied) && applied.developerMode);
   }
-  // The clock (Preferences > General, docs/clock.md): the last byte, 0 for
-  // the 12-hour clock (the default) and 1 for the 24-hour one; a value
-  // past 1 is refused. Format 12 (50 bytes) is format 13 without it, and
+  // The clock (Preferences > General, docs/clock.md): the byte before the
+  // appearance, 0 for the 12-hour clock (the default) and 1 for the 24-hour
+  // one; a value past 1 is refused. Format 12 (50 bytes) is format 13 without it, and
   // loads with the 12-hour clock. The settings file names it in the
   // panel's words, and a restore takes it; one from before it leaves the
   // clock as it was.
   {
     CHECK(d.timeFormat == TimeFormat::TwelveHour);
-    CHECK(kSettingsBytesV12 == 50 && kSettingsBytes == 51);
+    CHECK(kSettingsBytesV12 == 50 && kSettingsBytesV13 == 51);
     Settings f = s;
     f.timeFormat = TimeFormat::TwentyFourHour;
     uint8_t fb[kSettingsBytes];
     encodeSettings(f, fb);
-    CHECK(fb[4] == 13 && fb[kSettingsBytes - 5] == 1);
+    CHECK(fb[4] == 14 && fb[kSettingsBytes - 6] == 1);
     uint8_t sb[kSettingsBytes];
     encodeSettings(s, sb);
-    CHECK(sb[kSettingsBytes - 5] == 0);
+    CHECK(sb[kSettingsBytes - 6] == 0);
     back = d;
     CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.timeFormat == TimeFormat::TwentyFourHour);
     uint8_t bad[kSettingsBytes];
     std::memcpy(bad, fb, sizeof(bad));
-    bad[kSettingsBytes - 5] = 2;
+    bad[kSettingsBytes - 6] = 2;
     const uint32_t cb = crc32(bad, kSettingsBytes - 4);
     for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
     out = d;
@@ -849,6 +849,67 @@ void test_settings_format() {
     applied = f;
     CHECK(applySettingsText(before.data(), before.size(), applied) && applied.timeFormat == TimeFormat::TwentyFourHour);
     CHECK(applySettingsText(odd.data(), odd.size(), applied) && applied.timeFormat == TimeFormat::TwentyFourHour);
+  }
+  // The appearance (Preferences > Display, docs/display.md): the last
+  // byte, 0 for Light (the default) and 1 for Dark; a value past 1 is
+  // refused. Format 13 (51 bytes) is format 14 without it, and loads Light.
+  // The settings file names it in the panel's words, and a restore takes
+  // it; one from before it leaves the appearance as it was.
+  {
+    CHECK(d.appearance == Appearance::Light);
+    CHECK(kSettingsBytesV13 == 51 && kSettingsBytes == 52);
+    Settings f = s;
+    f.appearance = Appearance::Dark;
+    uint8_t fb[kSettingsBytes];
+    encodeSettings(f, fb);
+    CHECK(fb[4] == 14 && fb[kSettingsBytes - 5] == 1);
+    uint8_t sb[kSettingsBytes];
+    encodeSettings(s, sb);
+    CHECK(sb[kSettingsBytes - 5] == 0);
+    back = d;
+    CHECK(decodeSettings(fb, sizeof(fb), back) && back == f && back.appearance == Appearance::Dark);
+    uint8_t bad[kSettingsBytes];
+    std::memcpy(bad, fb, sizeof(bad));
+    bad[kSettingsBytes - 5] = 2;
+    const uint32_t cb = crc32(bad, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) bad[kSettingsBytes - 4 + b] = static_cast<uint8_t>(cb >> (8 * b));
+    out = d;
+    CHECK(!decodeSettings(bad, sizeof(bad), out) && out == d);
+    uint8_t v13[kSettingsBytesV13];
+    std::memcpy(v13, fb, kSettingsBytesV13 - 4);
+    v13[4] = 13;
+    const uint32_t c = crc32(v13, kSettingsBytesV13 - 4);
+    for (int b = 0; b < 4; ++b) v13[kSettingsBytesV13 - 4 + b] = static_cast<uint8_t>(c >> (8 * b));
+    back = d;
+    back.appearance = Appearance::Dark;
+    CHECK(decodeSettings(v13, sizeof(v13), back));
+    Settings want = f;
+    want.appearance = Appearance::Light;
+    CHECK(back == want);
+    // A version 13 record of 52 bytes, or a version 14 one of 51, is refused.
+    uint8_t v13long[kSettingsBytes];
+    std::memcpy(v13long, fb, sizeof(v13long));
+    v13long[4] = 13;
+    const uint32_t c2 = crc32(v13long, kSettingsBytes - 4);
+    for (int b = 0; b < 4; ++b) v13long[kSettingsBytes - 4 + b] = static_cast<uint8_t>(c2 >> (8 * b));
+    CHECK(!decodeSettings(v13long, sizeof(v13long), back));
+    v13[4] = 14;
+    const uint32_t c3 = crc32(v13, kSettingsBytesV13 - 4);
+    for (int b = 0; b < 4; ++b) v13[kSettingsBytesV13 - 4 + b] = static_cast<uint8_t>(c3 >> (8 * b));
+    CHECK(!decodeSettings(v13, sizeof(v13), back));
+    const std::string text = settingsText(f);
+    CHECK(text.find("\nappearance: Dark\n") != std::string::npos);
+    CHECK(settingsText(d).find("\nappearance: Light\n") != std::string::npos);
+    Settings applied = d;
+    CHECK(applySettingsText(text.data(), text.size(), applied) && applied.appearance == Appearance::Dark);
+    const std::string light = std::string(kSettingsFirstLine) + "\nappearance: Light\n";
+    CHECK(applySettingsText(light.data(), light.size(), applied) && applied.appearance == Appearance::Light);
+    // Before it, and a word it does not know: left as it was.
+    const std::string before = std::string(kSettingsFirstLine) + "\nlight: Off\n";
+    const std::string odd = std::string(kSettingsFirstLine) + "\nappearance: Dim\n";
+    applied = f;
+    CHECK(applySettingsText(before.data(), before.size(), applied) && applied.appearance == Appearance::Dark);
+    CHECK(applySettingsText(odd.data(), odd.size(), applied) && applied.appearance == Appearance::Dark);
   }
   // Format 5 (34 bytes) is format 6 without the last two bytes: it loads
   // upright, turning to Right edge up. It knew Full refresh, not Rotation.
@@ -8294,6 +8355,7 @@ void test_scroll_bar_style() {
 #include "test_ui_toggle.h"
 #include "test_ui_list_shadow.h"
 #include "test_ui_prefs_survey.h"
+#include "test_ui_dark.h"
 
 int main(int argc, char** argv) {
   // [--family NAME] [out-dir]: the system font the tests run in, Classic
@@ -8521,6 +8583,8 @@ int main(int argc, char** argv) {
   test_kerning();
   test_fonts_drafts();
   test_black_border();
+  test_dark_appearance();
+  test_dark_reader();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

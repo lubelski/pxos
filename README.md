@@ -471,6 +471,16 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (`x4pro-*` environments, `docs/x4-pro-bringup.md`) keep X4.
   `sim_test.sh` makes an old card from the card case's output for the
   `rename` case, so it runs after that case.
+- Dark appearance ([docs/display.md](docs/display.md#appearance)): apps
+  draw as in Light, the shared parts in `chrome.cpp` follow
+  `chrome::dark()` (the tab, dialog frames, list shadows, and Datebook's
+  week and the Reader's covers), and `App::draw()` turns over what
+  it drew, but the device bar, in one place (`App::darkRect()`). A new
+  draw that paints over the last screen without clearing it, as the drag's
+  wide bar and the Reader's line do, must turn its rectangle back to light
+  first and over again after. Tests and renders are
+  `test/host/test_ui_dark.h` (`darkAs()`, `ui-*-dark-*.png`), and the
+  simulator's are `ui-appearance-1` and `-2`.
 - A framed control's border is drawn in one place: `chrome::buttonBorder()`
   (`chrome.cpp`), which `commandButton()` and `fieldRow()` both call; a
   field typed into (`app_wifi.cpp`, `app_categories.cpp`) draws its own
