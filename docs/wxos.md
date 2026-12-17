@@ -41,9 +41,10 @@ between.
   above the sheet, and by the pad below the screen.
 - **An app** fills the screen under the top bar.
 
-The pad below the screen goes Home from an app. Proposed, not decided, and what
-the first build does: from Home it opens the launcher, and a long press anywhere raises the favourites
-over the app.
+The pad below the screen is the home button. A press goes Home from an
+app, opens the launcher from Home, and closes the launcher. A long press of
+it does nothing yet. Proposed, not decided, and what the first build does:
+a long press anywhere on the screen raises the favourites over the app.
 
 ## The top bar
 
@@ -52,12 +53,15 @@ the right. Under it the app's line holds a large title at the left and an
 ellipsis of three circles at the right, with a 2 px rule below.
 
 The title is only a title. The app's menu is behind the ellipsis. A
-category or other filter is an item in that menu. Proposed, not decided,
-and what the first build does: when a filter is chosen its name shows
-beside the title as plain text, in Small on the title's baseline.
+category or other filter is an item in that menu. When a category is
+chosen its name shows beside the title as plain text, in Small on the
+title's baseline.
 
-The device's menu (light, Wi-Fi, dark, turning the screen, sleep) opens
-from the status line.
+The device's menu is the quick settings: a tap anywhere on the status line
+opens it as a popover with its caret on that line. For the first version it
+shows the battery's percent and the date at its top, then the front light,
+Wi-Fi, dark mode and turning the screen, then Settings under a section
+rule. Sleep is the power button's, so it has no row.
 
 ## Menus
 
@@ -76,9 +80,8 @@ One widget serves both menus.
 - A layer's content does not change in place. Depth is always another
   layer.
 
-Open: whether the box's border and section rule are 2 px or 1 px (drawn at
-2), and whether the current choice in a layer is marked by the stipple fill
-or by a tick (drawn with the fill).
+The box's border and section rule are 2 px. The current choice in a layer
+is marked by the stipple fill, for now.
 
 ## Paging
 
@@ -119,9 +122,9 @@ is planned for a later revision.
 
 ## Search
 
-Typing in the launcher lists the apps that match, then what is inside apps.
-Proposed, not decided: Memos, Tasks, Datebook and Contacts first. Each
-letter redraws the list above the keyboard.
+Typing in the launcher lists the apps that match. It finds apps only, for
+now. Each letter redraws the list above the keyboard. Later, and not
+decided: what is inside apps, Memos, Tasks, Datebook and Contacts first.
 
 ## Not designed yet
 
