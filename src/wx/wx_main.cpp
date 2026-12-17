@@ -11,10 +11,12 @@
 // never formats it, and the store's files refuse every write
 // (ReadOnlyStoreFiles below). So PxOS finds its records as it left them.
 //
-// Its one setting is PxOS's: the black border, read at boot from PxOS's
-// settings record in NVS (ui/settings_nvs.h) and written back into that
-// record, in PxOS's format, when the device's menu chooses a new width
-// (storeBorder() below). Nothing else in NVS is written.
+// It keeps two settings in NVS. The black border is PxOS's: read at boot
+// from PxOS's settings record (ui/settings_nvs.h) and written back into
+// that record, in PxOS's format, when the device's menu chooses a new width
+// (storeBorder() below). The sleep picture is WxOS's own, in its own
+// namespace, which PxOS never reads (storeSleepPicture() below). Nothing
+// else in NVS is written.
 //
 // Log lines start with "wx: " (the glue's and the shell's) or "ui: " (the
 // shared parts'). The simulator's x4sim-wx runner builds this file in place
@@ -32,6 +34,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 
 #include "esp_system.h"
 
@@ -203,6 +206,46 @@ void storeBorder(const ui::Border& b) {
                     WX_BORDER_ARGS(b));
 }
 
+// --- The sleep picture, in WxOS's own NVS namespace --------------------------
+
+// Namespace "wxos", key "sleep_picture": the choice as the shell keeps it,
+// "shuffle" or a picture's key, as bytes. PxOS never opens the namespace.
+constexpr const char* kWxNamespace = "wxos";
+constexpr const char* kSleepPictureKey = "sleep_picture";
+constexpr size_t kSleepPictureMax = 32;
+
+// What was chosen last, read only: Shuffle when nothing was.
+std::string readSleepPicture() {
+  Preferences nvs;
+  std::string choice;
+  const char* read = "missing";
+  if (nvs.begin(kWxNamespace, true)) {
+    char buf[kSleepPictureMax];
+    const size_t n = nvs.getBytesLength(kSleepPictureKey);
+    if (n > 0 && n <= sizeof(buf) && nvs.getBytes(kSleepPictureKey, buf, n) == n) {
+      choice.assign(buf, n);
+      read = "loaded";
+    } else if (n > 0) {
+      read = "unreadable";
+    }
+    nvs.end();
+  }
+  serial_log::print("wx: sleep_picture read=%s bytes=%u\n", read, static_cast<unsigned>(choice.size()));
+  return choice.empty() ? wx::Shell::kShuffle : choice;
+}
+
+void storeSleepPicture(const std::string& choice) {
+  Preferences nvs;
+  if (!nvs.begin(kWxNamespace, false)) {
+    serial_log::print("wx: sleep_picture write_refused reason=nvs_open\n");
+    return;
+  }
+  const size_t n = nvs.putBytes(kSleepPictureKey, choice.data(), choice.size());
+  nvs.end();
+  serial_log::print("wx: sleep_picture saved choice=%s bytes=%u ok=%d\n", choice.c_str(), static_cast<unsigned>(n),
+                    n == choice.size() ? 1 : 0);
+}
+
 int readBattery() {
   power::GaugeRegisters g;
   const bool answered = power::board::readGauge(g);
@@ -338,6 +381,9 @@ void setup() {
   static wx::Shell theShell(millis(), clockOk ? seconds : 0, logLine, &memos, &tasks, &categories);
   shell = &theShell;
   shell->setBorder(readBorder(), "settings");
+  shell->setSleepPicture(readSleepPicture(), "settings");
+  // After the store has loaded, so the records' ids come out as before.
+  shell->setShuffleSeed(esp_random());
   shell->setBattery(readBattery());
   lastClockMs = lastBatteryMs = millis();
   // The simulator saves its screens as the reader holds the device, from
@@ -415,6 +461,7 @@ void loop() {
   }
   // A new border lays every screen out again: stored for both shells, and
   // drawn with a full refresh, which leaves no ghost of the old layout.
+  if (shell->takeSleepPictureChosen()) storeSleepPicture(shell->sleepPictureChoice());
   if (shell->takeBorderChosen()) {
     storeBorder(shell->border());
     show(true);

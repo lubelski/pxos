@@ -14,7 +14,7 @@
 // parts.h; docs/wxos.md, "Screen edges"), and a contact's place is taken
 // in the area's coordinates, a contact on the border where the area meets
 // it. The device's menu, opened by a tap on the status line, sets the
-// border. Pure C++.
+// border and the sleep picture (sleep_pictures.h). Pure C++.
 #pragma once
 
 #include <cstdint>
@@ -30,6 +30,7 @@
 #include "../ui/tasks.h"
 #include "menu.h"
 #include "parts.h"
+#include "sleep_pictures.h"
 #include "thumbnail.h"
 
 namespace wx {
@@ -83,11 +84,31 @@ class Shell {
   }
 
   // The power button's sleep (docs/wxos.md, "Sleep"). sleep() closes the
-  // menu, and draw() then draws the sleep screen in place of the screen;
-  // wake() puts that screen back as it was. The glue sleeps the device.
+  // menu and picks the sleep picture, and draw() then draws that picture
+  // in place of the screen; wake() puts that screen back as it was. The
+  // glue sleeps the device.
   void sleep();
   void wake();
   bool asleep() const { return asleep_; }
+
+  // The sleep picture: kShuffle, a different one each sleep, or a picture's
+  // key (sleep_pictures.h). setSleepPicture() takes what the glue stored;
+  // a key this build does not have is Shuffle. `why` for the log.
+  static constexpr const char* kShuffle = "shuffle";
+  void setSleepPicture(const std::string& choice, const char* why);
+  const std::string& sleepPictureChoice() const { return sleepChoice_; }
+  // Where Shuffle starts: the glue seeds it at boot, a test with a fixed
+  // number.
+  void setShuffleSeed(uint32_t seed) { shuffle_ = seed ? seed : 1; }
+  // The picture the last sleep() picked, null before the first.
+  const SleepPicture* sleepPicture() const { return sleepShown_; }
+  // True once after the device's menu chose a sleep picture: the glue
+  // stores the choice.
+  bool takeSleepPictureChosen() {
+    const bool c = sleepPictureChosen_;
+    sleepPictureChosen_ = false;
+    return c;
+  }
 
   void draw(ui::Surface& s, uint32_t nowMs) const;
 
@@ -164,6 +185,9 @@ class Shell {
   void openLayer(int row);
   void openEdgesLayer();
   void openEdgeLayer(int edge);
+  void openSleepPictureLayer();
+  std::string sleepChoiceName() const;
+  const SleepPicture* pickSleepPicture();
   bool choose(int layer, int row);
   bool chooseDevice(int layer, int kind, int row);
   std::vector<MenuItem> deviceMenuItems(uint32_t nowMs) const;
@@ -171,7 +195,6 @@ class Shell {
   // Drawing. drawApp() draws an app's whole screen at full size: what a
   // card shows, made smaller, in the Scaled and Dithered ways.
   void drawHome(ui::Surface& s, uint32_t nowMs) const;
-  void drawSleep(ui::Surface& s) const;
   void drawLauncher(ui::Surface& s) const;
   void drawScreen(ui::Surface& s, uint32_t nowMs) const;
   void drawFavourites(ui::Surface& s) const;
@@ -203,7 +226,7 @@ class Shell {
   int homePage_ = 0;
   Menu menu_;
   // What each layer is: 0 the app's menu, 1 Category, 2 Sort by, 3 the
-  // device's menu, 4 Screen edges, 5 one edge's widths.
+  // device's menu, 4 Screen edges, 5 one edge's widths, 6 Sleep picture.
   int menuLayerKind_[Menu::kMaxLayers] = {};
   int edgeLayer_ = 0;  // the edge the widths layer is for (ui::Edge)
   CardWay cardWay_ = CardWay::Drawn;
@@ -211,6 +234,11 @@ class Shell {
   ui::Border border_ = ui::Border::all(0);
   Area area_;
   bool borderChosen_ = false;
+
+  std::string sleepChoice_ = kShuffle;
+  const SleepPicture* sleepShown_ = nullptr;
+  uint32_t shuffle_ = 1;
+  bool sleepPictureChosen_ = false;
 
   bool down_ = false;
   int downX_ = 0, downY_ = 0;

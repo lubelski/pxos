@@ -1,0 +1,24 @@
+# The sleep picture, part 1 of 2 (docs/wxos.md, "Sleep"), on a blank flash
+# folder with --keep-nvs: nothing chosen yet, so Shuffle. Then the device's menu
+# (a tap on the status line), its Sleep picture row, then Peacock Skirt.
+# The choice goes into WxOS's own NVS namespace, and the power button's
+# sleep shows it (test_wx's wx-sleep-peacock-skirt). Places from test_wx's
+# test_sleep_picture_menu.
+0:WAIT:^wx: sleep_picture read=missing bytes=0$
+0:WAIT:^wx: sleep_picture choice=shuffle why=settings$
+0:WAIT:^wx: refresh n=1 
+200:TAP:300,10
+0:WAIT:^wx: menu open app=device screen=home$
+0:WAIT:^wx: refresh n=2 
+200:TAP:94,173
+0:WAIT:^wx: menu layer=Sleep picture depth=2$
+0:WAIT:^wx: refresh n=3 
+200:TAP:48,394
+0:WAIT:^wx: sleep_picture chosen="Peacock Skirt"$
+0:WAIT:^wx: sleep_picture saved choice=peacock-skirt bytes=13 ok=1$
+0:WAIT:^wx: refresh n=4 mode=fast 
+700:POWER
+0:WAIT:^wx: sleep_picture shown=peacock-skirt choice=peacock-skirt$
+0:WAIT:^wx: refresh n=5 mode=full 
+0:SHOT:wx-sleep-picture-1.png
+0:QUIT

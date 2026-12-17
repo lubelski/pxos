@@ -28,6 +28,7 @@ enum LayerKind : int {
   kDeviceMenu = 3,
   kEdgesLayer = 4,
   kEdgeLayer = 5,
+  kSleepPictureLayer = 6,
 };
 
 // Home's cards, two rows of two: 24 px in from the area's sides, 16 px
@@ -40,10 +41,10 @@ constexpr int kCardBorder = 2;
 constexpr int kCloseBoxTap = 48;
 constexpr int kCardStripH = 32;  // a card's title strip, its 2 px rule under it
 
-// The device's menu: a popover 320 px wide, so "Screen edges" clears its
-// value, centred under the time, its caret's tip on the status line's
-// rule, clear of the time and the battery.
-constexpr int kDeviceMenuW = 320;
+// The device's menu: a popover 376 px wide, so "Sleep picture" clears its
+// longest value ("Sudden Shower"), centred under the time, its caret's tip
+// on the status line's rule, clear of the time and the battery.
+constexpr int kDeviceMenuW = 376;
 constexpr int kDeviceCaretTipY = geo::kStatusH;
 // The edges as the device's menu lists them, top to right (ui::Edge's order).
 const char* const kEdgeNames[ui::kEdgeCount] = {"Top", "Bottom", "Left", "Right"};
@@ -292,7 +293,39 @@ void Shell::sleep() {
   menu_.close();
   asleep_ = true;
   down_ = false;
+  sleepShown_ = pickSleepPicture();
+  log("wx: sleep_picture shown=%s choice=%s", sleepShown_ ? sleepShown_->key() : "none", sleepChoice_.c_str());
   log("wx: shown screen=sleep from=%s app=%s", screenName(screen_), front_ >= 0 ? ui::appKey(card().app) : "none");
+}
+
+// The chosen picture; for Shuffle, one of the others at random, never the
+// one the last sleep showed. Not kept across a deep sleep's boot.
+const SleepPicture* Shell::pickSleepPicture() {
+  const std::vector<const SleepPicture*>& all = builtInSleepPictures();
+  if (const SleepPicture* p = findSleepPicture(sleepChoice_.c_str())) return p;
+  if (all.empty()) return nullptr;
+  int last = -1;
+  for (size_t i = 0; i < all.size(); ++i)
+    if (all[i] == sleepShown_) last = static_cast<int>(i);
+  const int n = static_cast<int>(all.size()) - (last >= 0 && all.size() > 1 ? 1 : 0);
+  // xorshift32: enough to look unplanned from one sleep to the next.
+  shuffle_ ^= shuffle_ << 13;
+  shuffle_ ^= shuffle_ >> 17;
+  shuffle_ ^= shuffle_ << 5;
+  int k = static_cast<int>(shuffle_ % static_cast<uint32_t>(n));
+  if (last >= 0 && all.size() > 1 && k >= last) ++k;
+  return all[static_cast<size_t>(k)];
+}
+
+void Shell::setSleepPicture(const std::string& choice, const char* why) {
+  const bool known = choice == kShuffle || findSleepPicture(choice.c_str());
+  sleepChoice_ = known ? choice : kShuffle;
+  log("wx: sleep_picture choice=%s why=%s%s", sleepChoice_.c_str(), why, known ? "" : " unknown=1");
+}
+
+std::string Shell::sleepChoiceName() const {
+  const SleepPicture* p = findSleepPicture(sleepChoice_.c_str());
+  return p ? p->name() : "Shuffle";
 }
 
 void Shell::wake() {
@@ -609,6 +642,7 @@ std::vector<MenuItem> Shell::deviceMenuItems(uint32_t nowMs) const {
   std::vector<MenuItem> items;
   items.push_back({date, battery});
   items.push_back({"Screen edges", edgesSummary(border_), true, true});
+  items.push_back({"Sleep picture", sleepChoiceName(), true});
   return items;
 }
 
@@ -638,12 +672,46 @@ void Shell::openEdgeLayer(int edge) {
   logShown("menu_layer");
 }
 
+// Shuffle, then every picture by name, the current choice marked.
+void Shell::openSleepPictureLayer() {
+  std::vector<MenuItem> items;
+  items.push_back({"Shuffle"});
+  int marked = 0;
+  for (const SleepPicture* p : builtInSleepPictures()) {
+    if (sleepChoice_ == p->key()) marked = static_cast<int>(items.size());
+    items.push_back({p->name()});
+  }
+  menu_.push("Sleep picture", std::move(items), marked, 2);
+  menuLayerKind_[menu_.depth() - 1] = kSleepPictureLayer;
+  log("wx: menu layer=%s depth=%d", "Sleep picture", menu_.depth());
+  logShown("menu_layer");
+}
+
 bool Shell::chooseDevice(int layer, int kind, int row) {
   (void)layer;
   if (kind == kDeviceMenu) {
     // The date and the battery are for reading: a tap on them does nothing.
-    if (row != 1) return false;
-    openEdgesLayer();
+    if (row == 1) {
+      openEdgesLayer();
+      return true;
+    }
+    if (row == 2) {
+      openSleepPictureLayer();
+      return true;
+    }
+    return false;
+  }
+  if (kind == kSleepPictureLayer) {
+    // Closes the menu as any choice does; nothing on screen changes.
+    const std::vector<const SleepPicture*>& all = builtInSleepPictures();
+    const std::string choice = row == 0 ? kShuffle : all[static_cast<size_t>(row - 1)]->key();
+    menu_.close();
+    log("wx: sleep_picture chosen=\"%s\"", row == 0 ? "Shuffle" : all[static_cast<size_t>(row - 1)]->name());
+    if (choice != sleepChoice_) {
+      sleepChoice_ = choice;
+      sleepPictureChosen_ = true;
+    }
+    logShown("chosen");
     return true;
   }
   if (kind == kEdgesLayer) {
@@ -690,22 +758,23 @@ void Shell::draw(Surface& s, uint32_t nowMs) const {
   s.clearClip();
   s.clear(kWhite);
   if (asleep_) {
-    // Black to its edges already: the border changes nothing.
-    s.fill({0, 0, s.width(), s.height()}, kBlack);
+    // The sleep picture fills the whole panel, bezel and all: no border
+    // over it, nothing laid out in the area.
+    if (sleepShown_) sleepShown_->draw(s);
+    s.setShiftX(0);
+    s.setShiftY(0);
+    s.clearClip();
+    return;
   }
   // Everything in the area's coordinates, kept inside it; then the border.
   s.setClip(area_.onScreen());
   s.setShiftX(area_.x);
   s.setShiftY(area_.y);
-  if (asleep_) {
-    drawSleep(s);
-  } else {
-    drawScreen(s, nowMs);
-  }
+  drawScreen(s, nowMs);
   s.setShiftX(0);
   s.setShiftY(0);
   s.clearClip();
-  if (!asleep_) ui::blackBorder(s, ui::heldBorder(border_, ui::Orientation::Upright));
+  ui::blackBorder(s, ui::heldBorder(border_, ui::Orientation::Upright));
 }
 
 void Shell::drawScreen(Surface& s, uint32_t nowMs) const {
@@ -724,18 +793,6 @@ void Shell::drawScreen(Surface& s, uint32_t nowMs) const {
       break;
   }
   menu_.draw(s);
-}
-
-// A stand-in until WxOS's sleep screen is designed: white on black, as
-// PxOS's is, so the panel is plainly asleep; "Asleep" in Title and how to
-// wake it in Small, centred down the screen.
-void Shell::drawSleep(Surface& s) const {
-  // Centred in the area as the screen's middle is with no border.
-  const int dy = (area_.h - ui::kScreenH) / 2;
-  s.textCentered(type::title(), 0, area_.w, type::capsTop(type::title(), 340 + dy, type::kTitleLine), "Asleep",
-                 kWhite);
-  s.textCentered(type::small(), 0, area_.w, type::capsTop(type::small(), 396 + dy, type::kSmallLine),
-                 "Press the power button to wake.", kWhite);
 }
 
 void Shell::drawList(Surface& s, const Card& c, uint32_t nowMs) const {

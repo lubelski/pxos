@@ -1,6 +1,7 @@
 # WxOS's power button (docs/wxos.md, "Sleep"), run by x4sim-wx on a blank
-# flash: Memos from the launcher, a short press sleeps (the sleep screen,
-# test_wx's wx-sleep), a press wakes it to Memos as it was with a full
+# flash: Memos from the launcher, a short press sleeps (the sleep picture
+# Shuffle picks, which sim_test.sh finds in the log and checks against
+# test_wx's wx-sleep-<key>), a press wakes it to Memos as it was with a full
 # refresh (test_wx's wx-seeded-memos), a long press does nothing, and left
 # alone for 2 minutes it sleeps by itself. The WAIT for that sleep is
 # longer than the default timeout: run with --wait-timeout-ms 200000.
@@ -13,6 +14,7 @@
 700:POWER
 0:WAIT:^wx: input power press=short held_ms=80 
 0:WAIT:^wx: sleep cause=button press=short held_ms=80 stage=light idle_ms=[0-9]+ battery=87 charging=0 clock_chip=2026-11-29T09:41:[0-9]{2} 
+0:WAIT:^wx: sleep_picture shown=[a-z-]+ choice=shuffle$
 0:WAIT:^wx: shown screen=sleep from=app app=memos$
 0:WAIT:^wx: refresh n=4 mode=full 
 0:SHOT:wx-sleep.png
@@ -25,9 +27,10 @@
 # A long press does nothing: WxOS has no light yet, and it does not sleep.
 700:POWER:2500
 0:WAIT:^wx: input power press=long held_ms=2000 
-# Two minutes without a touch or a press: auto-sleep.
+# Two minutes without a touch or a press: auto-sleep, with another picture.
 # The clock's minute changes on the way (fast refreshes 6 and 7).
 0:WAIT:^wx: sleep cause=auto press=none held_ms=0 stage=light idle_ms=1200[0-9]{2} 
+0:WAIT:^wx: sleep_picture shown=[a-z-]+ choice=shuffle$
 0:WAIT:^wx: refresh n=8 mode=full 
 1000:POWER
 0:WAIT:^wx: wake stage=light 

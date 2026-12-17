@@ -49,11 +49,12 @@
 #
 # --wxos (docs/wxos.md) writes WxOS, the second shell, where step 4 writes
 # PxOS: everything else is as above, the checks and the backup too. WxOS
-# reads PxOS's records and never writes the data partition, and in NVS
-# writes only the black border into PxOS's settings record, so a later
-# flash.sh without --wxos finds PxOS's records in place and its settings as
-# they were but for a border chosen in WxOS. Not with --repartition: move
-# the layout with PxOS first.
+# reads PxOS's records and never writes the data partition. In NVS it
+# writes two things: the black border, into PxOS's settings record, and the
+# sleep picture, into its own namespace (wxos), which PxOS never reads. So a
+# later flash.sh without --wxos finds PxOS's records in place and its
+# settings as they were but for a border chosen in WxOS. Not with
+# --repartition: move the layout with PxOS first.
 #
 # Moving a device from the stock layout is a different procedure
 # (docs/x4-pro-bringup.md, "Moving to the organizer's layout"), which erases

@@ -2,6 +2,7 @@
 // on Home, in the launcher, on a list and in the menu, and the screens as
 // PNGs (wx-*.png) when given an output folder. Mono only, as the shell
 // draws. Placeholder records only. Never talks to a device.
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -15,6 +16,8 @@
 #include "../../src/wx/menu.h"
 #include "../../src/wx/parts.h"
 #include "../../src/wx/shell.h"
+#include "../../src/wx/sleep_pictures.h"
+#include "../../src/wx/type.h"
 #include "portrait_png.h"
 
 using namespace ui;
@@ -417,7 +420,15 @@ void test_simulator_screens() {
   render(r, "seeded-home");
 }
 
-// The power button's sleep: the menu closes, the sleep screen is drawn in
+// A picture drawn alone, as the shell draws it asleep.
+Screen pictureAlone(const wx::SleepPicture& p) {
+  Screen sc;
+  Surface s(sc.px.data(), RenderMode::Mono);
+  p.draw(s);
+  return sc;
+}
+
+// The power button's sleep: the menu closes, the sleep picture is drawn in
 // place of the screen, and the wake puts that screen back as it was.
 void test_sleep() {
   Rig r(false);
@@ -433,15 +444,15 @@ void test_sleep() {
   r.shell.sleep();
   CHECK(r.shell.asleep() && !r.shell.menu().open());
   CHECK(logged("wx: shown screen=sleep from=app app=memos"));
-  render(r, "sleep");
+  // Shuffle, the default, picked one; the screen is that picture alone.
+  CHECK(r.shell.sleepPictureChoice() == "shuffle" && r.shell.sleepPicture());
+  CHECK(logged((std::string("wx: sleep_picture shown=") + r.shell.sleepPicture()->key() + " choice=shuffle").c_str()));
   Screen asleep;
   {
     Surface s(asleep.px.data(), RenderMode::Mono);
     r.shell.draw(s, r.t);
   }
-  // White on black: black at the corners and the middle's edges.
-  CHECK(asleep.px[0] == kBlack && asleep.px.back() == kBlack);
-  CHECK(asleep.px[static_cast<size_t>(kScreenW) * 400 + 2] == kBlack);
+  CHECK(asleep.px == pictureAlone(*r.shell.sleepPicture()).px);
   // Input while asleep does nothing.
   CHECK(!r.shell.bottom(r.t));
   CHECK(!r.tap(240, 400));
@@ -459,6 +470,68 @@ void test_sleep() {
 
 // The launcher rises behind the favourites bar: the bar is drawn as on
 // Home, but for the launcher's mark, shown pressed, and works as on Home.
+// Every built-in picture fills the panel in black and white, with some of
+// each; Shuffle never shows the same one twice running and shows them all;
+// a choice this build does not know is Shuffle.
+void test_sleep_pictures() {
+  const std::vector<const wx::SleepPicture*>& all = wx::builtInSleepPictures();
+  CHECK(all.size() == 6);
+  for (const wx::SleepPicture* p : all) {
+    CHECK(wx::findSleepPicture(p->key()) == p);
+    Rig r(false);
+    r.shell.setSleepPicture(p->key(), "test");
+    CHECK(r.shell.sleepPictureChoice() == p->key());
+    r.shell.sleep();
+    CHECK(r.shell.sleepPicture() == p);
+    render(r, (std::string("sleep-") + p->key()).c_str());
+    const Screen sc = pictureAlone(*p);
+    size_t black = 0, other = 0;
+    for (uint8_t v : sc.px) {
+      black += v == kBlack;
+      other += v != kBlack && v != kWhite;
+    }
+    CHECK(other == 0);
+    // Neither nearly blank nor nearly black: 5% to 80% black.
+    CHECK(black > sc.px.size() / 20 && black < sc.px.size() * 4 / 5);
+    // Drawn the same twice: nothing left over from what was there.
+    Screen again;
+    std::fill(again.px.begin(), again.px.end(), kBlack);
+    {
+      Surface s(again.px.data(), RenderMode::Mono);
+      s.setClip({10, 10, 20, 20});
+      s.setShiftX(7);
+      p->draw(s);
+    }
+    CHECK(again.px == sc.px);
+  }
+  CHECK(!wx::findSleepPicture("no-such-picture") && !wx::findSleepPicture(nullptr));
+
+  Rig r(false);
+  r.shell.setShuffleSeed(12345);
+  std::vector<int> seen(all.size());
+  const wx::SleepPicture* last = nullptr;
+  bool repeated = false;
+  for (int i = 0; i < 60; ++i) {
+    r.shell.sleep();
+    const wx::SleepPicture* p = r.shell.sleepPicture();
+    repeated = repeated || p == last;
+    for (size_t k = 0; k < all.size(); ++k) seen[k] += all[k] == p;
+    last = p;
+    r.shell.wake();
+  }
+  CHECK(!repeated);
+  for (int n : seen) CHECK(n > 0);
+
+  logLines.clear();
+  r.shell.setSleepPicture("a-newer-builds-picture", "settings");
+  CHECK(r.shell.sleepPictureChoice() == "shuffle");
+  CHECK(logged("wx: sleep_picture choice=shuffle why=settings unknown=1"));
+  r.shell.setSleepPicture("great-wave", "settings");
+  CHECK(logged("wx: sleep_picture choice=great-wave why=settings"));
+  r.shell.sleep();
+  CHECK(r.shell.sleepPicture() == wx::findSleepPicture("great-wave"));
+}
+
 void test_launcher_behind_favourites() {
   Rig r;
   Screen home, launcher;
@@ -504,10 +577,12 @@ void test_device_menu() {
   CHECK(r.tap(300, 10));
   CHECK(r.shell.menu().depth() == 1);
   const wx::MenuLayer& first = r.shell.menu().layer(0);
-  CHECK(first.items.size() == 2);
+  CHECK(first.items.size() == 3);
   CHECK(first.items[0].label == "Sun 29 Nov" && first.items[0].value == "87%");
   CHECK(first.items[1].label == "Screen edges" && first.items[1].value == "Off" && first.items[1].leadsOn);
   CHECK(first.items[1].ruleBefore);
+  CHECK(first.items[2].label == "Sleep picture" && first.items[2].value == "Shuffle" && first.items[2].leadsOn);
+  CHECK(!first.items[2].ruleBefore);
   // Its caret on the status line, under the time; the box centred.
   CHECK(first.caretX == kScreenW / 2 && first.caretTipY == wx::geo::kStatusH);
   CHECK(first.box.x + first.box.w / 2 == kScreenW / 2);
@@ -563,6 +638,61 @@ void test_device_menu() {
   CHECK(r.shell.screen() == Shell::Screen::Launcher);
   CHECK(r.tap(100, 5));
   CHECK(r.shell.menu().open() && r.shell.screen() == Shell::Screen::Launcher);
+}
+
+// The device's menu's Sleep picture: a layer of Shuffle and every picture
+// by name, the current one marked; a choice closes the menu and is stored
+// once by the glue.
+void test_sleep_picture_menu() {
+  Rig r;
+  CHECK(r.tap(300, 10));
+  const Rect row = r.shell.menu().rowRect(0, 2);
+  CHECK(r.tap(row.x + 40, row.y + row.h / 2));
+  CHECK(r.shell.menu().depth() == 2);
+  const wx::MenuLayer& l = r.shell.menu().layer(1);
+  CHECK(l.title == "Sleep picture" && l.items.size() == 7 && l.marked == 0);
+  CHECK(l.items[0].label == "Shuffle" && l.items[1].label == "Great Wave" && l.items[6].label == "Dots");
+  CHECK(r.shell.menu().layer(0).opened == 2);
+  // Every picture's name clears the row's label as the row's value, by
+  // 12 px: the label from 14 px in, the value's right 40 px in.
+  const int labelRight = 14 + Surface::textWidth(wx::type::main(), "Sleep picture");
+  for (const wx::MenuItem& it : l.items)
+    CHECK(labelRight + 12 <= l.box.w - 40 - Surface::textWidth(wx::type::small(), it.label.c_str()));
+  // The whole layer on the screen, above the favourites' rule.
+  CHECK(l.box.y + l.box.h + wx::Menu::kShadow <= r.shell.homeRuleY());
+  CHECK(logged("wx: menu layer=Sleep picture depth=2"));
+  render(r, "device-sleep-picture");
+  // Peacock Skirt: the menu closes, the choice is set, stored once.
+  const Rect peacock = r.shell.menu().rowRect(1, 3);
+  logLines.clear();
+  CHECK(r.tap(peacock.x + 40, peacock.y + peacock.h / 2));
+  CHECK(!r.shell.menu().open());
+  CHECK(r.shell.sleepPictureChoice() == "peacock-skirt");
+  CHECK(logged("wx: sleep_picture chosen=\"Peacock Skirt\""));
+  CHECK(r.shell.takeSleepPictureChosen());
+  CHECK(!r.shell.takeSleepPictureChosen());
+  CHECK(!r.shell.takeBorderChosen());
+  // The menu shows it next time, marked in the layer.
+  r.tap(300, 10);
+  CHECK(r.shell.menu().layer(0).items[2].value == "Peacock Skirt");
+  r.tap(row.x + 40, row.y + row.h / 2);
+  CHECK(r.shell.menu().layer(1).marked == 3);
+  render(r, "device-sleep-picture-chosen");
+  // The same choice again closes the menu and stores nothing.
+  CHECK(r.tap(peacock.x + 40, peacock.y + peacock.h / 2));
+  CHECK(!r.shell.menu().open() && !r.shell.takeSleepPictureChosen());
+  r.shell.sleep();
+  CHECK(r.shell.sleepPicture() == wx::findSleepPicture("peacock-skirt"));
+  r.shell.wake();
+  // Shuffle again.
+  r.tap(300, 10);
+  r.tap(row.x + 40, row.y + row.h / 2);
+  const Rect shuffle = r.shell.menu().rowRect(1, 0);
+  CHECK(r.tap(shuffle.x + 40, shuffle.y + shuffle.h / 2));
+  CHECK(r.shell.sleepPictureChoice() == "shuffle" && r.shell.takeSleepPictureChosen());
+  // Where sim/scenarios/wx-sleep-picture-1.txt taps.
+  std::printf("  sleep picture row at %d,%d; Peacock Skirt at %d,%d\n", row.x + 40, row.y + row.h / 2, peacock.x + 40,
+              peacock.y + peacock.h / 2);
 }
 
 // Pixels inside `in` of the screen's edges are all black, and the row and
@@ -634,14 +764,15 @@ void test_screen_edges() {
   CHECK(r.shell.cards()[0].page == 1);  // rows 11 to 15
   r.shell.setBorder(Border::all(12), "test");
   CHECK(r.shell.area().rowsPerPage() == 10 && r.shell.cards()[0].page == 1);  // rows 11 to 20
-  // The sleep screen is black to its edges, the border changing nothing.
+  // The sleep picture fills the panel to its edges, no border over it.
+  r.shell.setSleepPicture("arcs", "test");
   r.shell.sleep();
   {
     Surface s(sc.px.data(), RenderMode::Mono);
     r.shell.draw(s, r.t);
   }
-  CHECK(sc.px[0] == kBlack && sc.px.back() == kBlack);
-  CHECK(sc.px[static_cast<size_t>(kScreenW) * 400 + 13] == kBlack);
+  CHECK(sc.px == pictureAlone(*wx::findSleepPicture("arcs")).px);
+  CHECK(!borderDrawn(sc, heldBorder(Border::all(12), Orientation::Upright)));
   render(r, "edges-sleep");
 }
 
@@ -678,6 +809,8 @@ int main(int argc, char** argv) {
   test_simulator_screens();
   test_status_line();
   test_sleep();
+  test_sleep_pictures();
+  test_sleep_picture_menu();
   test_launcher_behind_favourites();
   test_device_menu();
   test_screen_edges();

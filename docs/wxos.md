@@ -94,13 +94,16 @@ rule. Sleep is the power button's, so it has no row.
 
 What is built so far: the date and the battery's percent at the top (a tap
 on them does nothing), then, under a section rule, Screen edges
-([below](#screen-edges)). The light, Wi-Fi, dark mode, turning and
-Settings rows are not built. The popover is 320 px wide, centred under the
-time, with its caret's tip on the black status line's foot, so the white
-caret rises out of the black line and covers neither the time nor the
-battery; 276 px, the app menu's width, left Screen edges' value no room. A
-tap on the status line opens it on Home, in the launcher and in an app,
-the border above it included.
+([below](#screen-edges)) and Sleep picture ([Sleep](#sleep)). The light,
+Wi-Fi, dark mode, turning and Settings rows are not built. The popover is
+376 px wide, centred under the time, with its caret's tip on the black
+status line's foot, so the white caret rises out of the black line and
+covers neither the time nor the battery. Its width is what lets Sleep
+picture's longest value, Sudden Shower, clear the label by 12 px
+(`test_sleep_picture_menu` checks every name); 276 px, the app menu's
+width, left Screen edges' value no room, and 320 px, the first build's,
+left Sleep picture's none. A tap on the status line opens it on Home, in
+the launcher and in an app, the border above it included.
 
 ## Menus
 
@@ -260,14 +263,14 @@ pay once drawing an app's card again is slower than a refresh.
 ## The first build
 
 The black status line, Home's four cards a page with their close boxes,
-the launcher grid, Memos and Tasks under the new top bar, the ellipsis menu with its Category and Sort by layers, flick
-paging, the power button's sleep and wake, the device's menu with Screen
-edges, and the black border. Opening or editing a record, search, the
-device's menu's other rows, the frontlight and other settings are not
-built. It
-runs in the simulator and the host tests, and builds and packages as
-firmware that `flash.sh --wxos` writes ([below](#on-the-device)); it has
-not run on a device.
+the launcher grid, Memos and Tasks under the new top bar, the ellipsis
+menu with its Category and Sort by layers, flick paging, the power
+button's sleep and wake with its sleep pictures, the device's menu with
+Screen edges and Sleep picture, and the black border. Opening or editing a
+record, search, the device's menu's other rows, the frontlight and other
+settings are not built. It runs in the simulator and the host tests, and
+builds and packages as firmware that `flash.sh --wxos` writes
+([below](#on-the-device)); it has not run on a device.
 
 Geometry is the design's round 3 (rows J and K): the menu's layer starts
 halfway down the row that opened it and steps 46 px toward the middle; the
@@ -326,17 +329,69 @@ Left out:
 - The `ui: alive` line and the last sleep's and wake's lines printed
   again after it, which PxOS uses to read a sleep from the host.
 
-The sleep screen is to be a picture that fills the panel, with no text
-over it. WxOS carries a few of its own: patterns, and art in the public
-domain made 1-bit, a landscape among them. Which one shows is a choice in
-the quick settings. The owner's own pictures from the microSD card come
-later, not in the first version.
+### Sleep pictures
 
-What is built so far is a stand-in: white on black,
-as PxOS's is, so the panel is plainly asleep, with "Asleep" in Title and
-"Press the power button to wake." in Small (`Shell::drawSleep()`,
-`wx-sleep.png`). The log says `wx: sleep cause=...`, `wx: sleep
-stage=deep` and `wx: wake stage=light ...`.
+The sleep screen is a picture that fills the whole 480 x 800 panel in
+black and white, with no text over it and no black border drawn over it,
+drawn with a full refresh. PxOS has no sleep picture; its sleep screen is
+its own.
+
+- **The set.** Six are built in (`src/wx/sleep_pictures.cpp`), listed in
+  this order:
+  - Great Wave: Hokusai's Great Wave off Kanagawa (about 1830 to 1832),
+    the crest with Fuji under it.
+  - Sudden Shower: Hiroshige's Sudden Shower over Shin-Ōhashi Bridge and
+    Atake (1857), the landscape of the set.
+  - Peacock Skirt: Aubrey Beardsley's drawing for Salome (1894).
+  - Arcs: seigaiha, overlapping scales of concentric rings, 120 px
+    across.
+  - Tiles: Truchet's tiles, 80 px square, quarter circles in black and
+    white bands.
+  - Dots: a halftone screen at 45 degrees, from specks at the top to dots
+    run together at the foot.
+
+  The patterns are drawn by code, a test for each pixel, and cost no flash.
+  The art is public domain, from reproductions Wikimedia Commons marks so;
+  `src/wx/pictures/SOURCES.md` gives each one's title, maker, year, page
+  and licence, and what was tried and dropped. Woodblock prints and pen
+  drawings came through 1 bit well; engravings did not, since their fine
+  hatching averages to gray at this size and dithers to noise.
+- **How the art is stored.** Raw, 1 bit a pixel, 48,000 bytes each, as
+  `scripts/sleep_picture.py` writes it from a source image: cropped to 3:5,
+  averaged down to 480 x 800, its levels set, and dithered (Atkinson's
+  error diffusion). app0 is 3 MB, and WxOS was 664,944 bytes before them, so
+  room was not the question; raw costs nothing to draw and needs no decoder.
+  The three add 144,000 bytes and the patterns' code a little more:
+  WxOS is now 812,848 bytes.
+- **Choosing.** The device's menu has Sleep picture, its value the choice.
+  It opens a layer of Shuffle and each picture by name, the current one
+  marked. Choosing one closes the menu, as any choice in a WxOS menu does,
+  and changes nothing on screen. Shuffle, the default, shows a different
+  picture at each sleep, never the one the last sleep showed; which one the
+  last sleep showed is kept in memory only, so after a deep sleep's boot
+  the first may repeat it. A choice a later build stored that this build
+  does not have is Shuffle.
+- **Where the choice is kept.** In WxOS's own NVS namespace, `wxos`, key
+  `sleep_picture`: the picture's key (`great-wave`, ...) or `shuffle`, as
+  bytes. PxOS never reads that namespace. It is written only when the
+  choice changes, never at a sleep.
+- **What a picture is.** Anything behind `wx::SleepPicture`
+  (`src/wx/sleep_pictures.h`): a key, a name, and `draw()`, which fills a
+  480 x 800 surface in black and white. The owner's own pictures from the
+  microSD card are planned for later ("soon but not yet"); each would be
+  one more `SleepPicture`, read from the card.
+
+The log: `wx: sleep_picture read=loaded|missing|unreadable bytes=N` and
+`wx: sleep_picture choice=... why=settings` at boot; `wx: sleep_picture
+chosen="Peacock Skirt"` and `wx: sleep_picture saved choice=peacock-skirt
+bytes=13 ok=1` when chosen; `wx: sleep_picture shown=KEY choice=...` at
+each sleep, before `wx: shown screen=sleep ...`. The renders are
+`wx-sleep-<key>.png` and `wx-device-sleep-picture.png`. The rest of
+sleep's log is `wx: sleep cause=...`, `wx: sleep stage=deep` and `wx: wake
+stage=light ...`.
+
+Until this was built, the sleep screen was a stand-in: "Asleep" white on
+black.
 
 ## Screen edges
 
@@ -353,14 +408,15 @@ panel's edges, a different amount at each, so each edge is set on its own.
   refresh, which leaves no ghost of the old layout. The width already set
   closes the menu and changes nothing.
 - **A width** draws that many pixels of black along that edge of the whole
-  480 x 800 image, on every screen but the sleep screen, which is black to
-  its edges already. WxOS is upright only, so the edges are the device's
+  480 x 800 image, on every screen but the sleep screen, whose picture
+  runs to the panel's edges. WxOS is upright only, so the edges are the device's
   as held. The widths and the drawing are PxOS's (`ui/border.h`, which
   PxOS's `chrome.h` now takes them from).
 - **Every screen lays out inside it** (`wx::Area` in `src/wx/parts.h`):
   the status line, the app's line, lists, Home's cards, the favourites
-  bar, the launcher, the menus and their layers, and the sleep screen's
-  text. What runs along the top and the left keeps its place in the area;
+  bar, the launcher, the menus and their layers. The sleep picture does
+  not: it fills the whole panel. What runs along the top and the left
+  keeps its place in the area;
   what runs along the right and the bottom (the battery, the ellipsis, the
   scroll bar, the foot, the favourites bar) keeps its distance from the
   area's right and bottom. A list shows as many 56 px rows as fit, ten
@@ -375,7 +431,8 @@ panel's edges, a different amount at each, so each edge is set on its own.
   record and lays out inside the border stored there, so a device that
   ran PxOS with a border comes up inside it.
 
-What WxOS writes, and where: the border is the one thing it writes. It is
+What WxOS writes, and where: two things, both in NVS. The sleep picture is
+WxOS's own, in its own namespace ([Sleep](#sleep)). The border is shared,
 kept in PxOS's settings record in NVS, namespace `organizer`, key
 `settings` (`ui/settings_nvs.h`, which PxOS's `src/main.cpp` now reads and
 writes through too), in PxOS's format, encoded by PxOS's own
@@ -423,8 +480,10 @@ partition, so PxOS, flashed back, finds its records as it left them.
   The menu's choices (a category, an order) are kept in memory and save
   nothing in this build.
 - In NVS it reads PxOS's settings record, and writes it only when the
-  device's menu chooses a new border ([above](#screen-edges)). It writes no
-  sleep record to RTC memory.
+  device's menu chooses a new border ([above](#screen-edges)). It reads and
+  writes its own namespace, `wxos`, for the sleep picture
+  ([Sleep](#sleep)), which PxOS never opens. It writes no sleep record to
+  RTC memory.
 
 How that was checked: `sim_test.sh` runs PxOS's `ui-memo-persist-1` into a
 flash folder, then WxOS on it (`wx-pxos-store`: boot, Memos, a category
@@ -479,8 +538,10 @@ To go back to PxOS, the same command without `--wxos`:
 
 Since WxOS wrote nothing to the data partition, PxOS comes back with its
 records as they were, and with its settings as they were but for a border
-chosen in WxOS, which it keeps. The backup from either run is there if
-they are not; it holds the data partition, not NVS.
+chosen in WxOS, which it keeps. WxOS's own namespace, with the sleep
+picture, stays in NVS for the next time WxOS is flashed; PxOS does not
+read it. The backup from either run is there if they are not; it holds
+the data partition, not NVS.
 
 What only the device can show:
 
@@ -509,4 +570,14 @@ What only the device can show:
 - Whether a 28 px close box with a 48 px tap area is easy to hit and hard
   to hit by mistake when opening a card, and how the cards' pictures read
   on the panel.
+- How the sleep pictures look on the panel at arm's length: whether the
+  dithered art reads as the picture or as noise, whether the patterns'
+  large black areas (Tiles, the foot of Dots) leave a ghost of the screen
+  before them after the full refresh, and whether the picture stays
+  unchanged through an hour of light sleep and after the deep sleep. How
+  long drawing a picture takes before the refresh (`wx: refresh n=...
+  mode=full ms=...` times the refresh alone).
+- That the choice of sleep picture survives a restart and a flash back to
+  PxOS and forward again (`wx: sleep_picture read=loaded bytes=N`), and
+  that writing WxOS's own namespace leaves PxOS's settings as they were.
 

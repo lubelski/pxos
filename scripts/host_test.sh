@@ -78,7 +78,9 @@ UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/marks.cpp \
   src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/app_reader_bars.cpp src/ui/app_reader_library.cpp src/ui/reader_layout.cpp src/ui/reader_files.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/ui/files.cpp src/ui/app_files.cpp src/ui/app_scroll.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_navigator.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
 
 # WxOS's shell (src/wx/, docs/wxos.md) and what it shares with PxOS's.
-WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/thumbnail.cpp src/ui/gfx.cpp src/ui/marks.cpp \
+# Every sleep picture in src/wx/pictures/ is built in.
+WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/thumbnail.cpp src/wx/sleep_pictures.cpp \
+  $(echo src/wx/pictures/*.cpp) src/ui/gfx.cpp src/ui/marks.cpp \
   src/ui/icons.cpp src/ui/fonts.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/memos.cpp src/ui/tasks.cpp \
   src/ui/records.cpp src/storage/card.cpp $FONT_DATA $STORE"
 

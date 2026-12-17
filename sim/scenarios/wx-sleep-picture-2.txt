@@ -1,0 +1,11 @@
+# The sleep picture, part 2 of 2: a restart with the NVS part 1 kept. The
+# choice is read back from WxOS's own namespace, and the power button's
+# sleep shows the same picture again, not a shuffled one.
+0:WAIT:^wx: sleep_picture read=loaded bytes=13$
+0:WAIT:^wx: sleep_picture choice=peacock-skirt why=settings$
+0:WAIT:^wx: refresh n=1 
+700:POWER
+0:WAIT:^wx: sleep_picture shown=peacock-skirt choice=peacock-skirt$
+0:WAIT:^wx: refresh n=2 mode=full 
+0:SHOT:wx-sleep-picture-2.png
+0:QUIT

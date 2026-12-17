@@ -1095,8 +1095,18 @@ count wx/wx-shell.log '^wx: refresh n=' 8
 
 # The power button: a short press sleeps and a press wakes it to the same
 # screen, a long press does nothing, and 2 minutes untouched it sleeps.
+# Each sleep shows the picture Shuffle picked (test_wx's wx-sleep-<key>),
+# a different one the second time.
 runin wx x4sim-wx wx-sleep --wait-timeout-ms 200000
-same wx/wx-sleep.png wx-sleep.png
+shown=$(sed -n 's/^wx: sleep_picture shown=\([a-z0-9-]*\) choice=shuffle$/\1/p' "$OUT/wx/wx-sleep.log")
+first=$(echo "$shown" | sed -n 1p) second=$(echo "$shown" | sed -n 2p)
+same wx/wx-sleep.png "wx-sleep-$first.png"
+if [ -n "$second" ] && [ "$second" != "$first" ]; then
+  echo "pass  wx/wx-sleep.log: Shuffle showed $first, then $second"
+else
+  echo "FAIL  wx/wx-sleep.log: Shuffle showed \"$first\", then \"$second\""
+  failures=$((failures + 1))
+fi
 same wx/wx-after-wake.png wx-seeded-memos.png
 count wx/wx-sleep.log '^wx: sleep cause=' 2
 count wx/wx-sleep.log '^wx: wake stage=light ' 2
@@ -1218,6 +1228,39 @@ then
 else
   echo "FAIL  wx/ui-border-from-wxos.png: PxOS does not draw WxOS's border"
   failures=$((failures + 1))
+fi
+
+# The sleep picture (docs/wxos.md, "Sleep"), chosen in the device's menu on
+# a blank flash folder with --keep-nvs, kept in WxOS's own NVS namespace
+# and read back at the next boot. PxOS's settings record is not written,
+# and the data partition stays blank.
+rm -rf "$OUT/wx/picture"
+mkdir -p "$OUT/wx/picture"
+runin wx x4sim-wx wx-sleep-picture-1 --flash-dir "$OUT/wx/picture/flash" --keep-nvs
+same wx/wx-sleep-picture-1.png wx-sleep-peacock-skirt.png
+runin wx x4sim-wx wx-sleep-picture-2 --flash-dir "$OUT/wx/picture/flash" --keep-nvs
+same wx/wx-sleep-picture-2.png wx-sleep-peacock-skirt.png
+if python3 -I - "$OUT/wx/picture/flash.nvs" <<'PY'
+import sys
+b = open(sys.argv[1], "rb").read()
+keys, i = {}, 0
+while i < len(b):
+    k = b[i]; key = b[i + 1:i + 1 + k].decode(); i += 1 + k
+    n = b[i] | b[i + 1] << 8; i += 2
+    keys[key] = b[i:i + n]; i += n
+sys.exit(0 if keys == {"wxos/sleep_picture": b"peacock-skirt"} else 1)
+PY
+then
+  echo "pass  wx/picture/flash.nvs holds wxos/sleep_picture alone"
+else
+  echo "FAIL  wx/picture/flash.nvs holds more than wxos/sleep_picture, or another value"
+  failures=$((failures + 1))
+fi
+if [ -e "$OUT/wx/picture/flash" ]; then
+  echo "FAIL  wx/picture/flash was written; WxOS must leave a blank partition blank"
+  failures=$((failures + 1))
+else
+  echo "pass  wx/picture/flash is still blank"
 fi
 
 # --- Packaging ----------------------------------------------------------------
