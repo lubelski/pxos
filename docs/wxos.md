@@ -37,8 +37,13 @@ between.
   along the bottom.
 - **The launcher** is a sheet over Home with every app in it, A to Z, and a
   search field. It has no categories and no pages. It turns by a flick up
-  when the apps do not fit. It closes by its X button, by a tap on the area
-  above the sheet, and by the pad below the screen.
+  when the apps do not fit. It rises behind the favourites bar, which stays
+  in view and works while the launcher is open: a favourite opens its app.
+  The launcher's mark shows pressed, white on a black square, while the
+  launcher is open, and a tap on it closes the launcher (the owner,
+  2026-12-16: "the apps drawer launcher needs to come up behind, and still
+  showing, the favorites bar."). It also closes by its X button, by a tap on
+  the area above the sheet, and by the pad below the screen.
 - **An app** fills the screen under the top bar.
 
 The pad below the screen is the home button. A press goes Home from an
@@ -62,6 +67,15 @@ opens it as a popover with its caret on that line. For the first version it
 shows the battery's percent and the date at its top, then the front light,
 Wi-Fi, dark mode and turning the screen, then Settings under a section
 rule. Sleep is the power button's, so it has no row.
+
+What is built so far: the date and the battery's percent at the top (a tap
+on them does nothing), then, under a section rule, Screen edges
+([below](#screen-edges)). The light, Wi-Fi, dark mode, turning and
+Settings rows are not built. The popover is 320 px wide, centred under the
+time, with its caret's tip on the status line's rule, so it covers neither
+the time nor the battery; 276 px, the app menu's width, left Screen edges'
+value no room. A tap on the status line opens it on Home, in the launcher
+and in an app, its rule and the border above it included.
 
 ## Menus
 
@@ -176,8 +190,10 @@ pay once drawing an app's card again is slower than a refresh.
 
 The status line, the card row, the launcher grid, Memos and Tasks under the
 new top bar, the ellipsis menu with its Category and Sort by layers, flick
-paging, and the power button's sleep and wake. Opening or editing a record,
-search, the device's menu, the frontlight and settings are not built. It
+paging, the power button's sleep and wake, the device's menu with Screen
+edges, and the black border. Opening or editing a record, search, the
+device's menu's other rows, the frontlight and other settings are not
+built. It
 runs in the simulator and the host tests, and builds and packages as
 firmware that `flash.sh --wxos` writes ([below](#on-the-device)); it has
 not run on a device.
@@ -225,7 +241,7 @@ Taken from PxOS:
   refresh, the clock and the battery read again. An open menu closes at
   the sleep, as PxOS's overlays do.
 - Auto-sleep after 2 minutes without a touch or a press, PxOS's default.
-  WxOS has no settings, so it is fixed. Charging holds it off.
+  WxOS has no setting for it, so it is fixed. Charging holds it off.
 - The frontlight's pins are held low through the sleep.
 
 Left out:
@@ -245,6 +261,75 @@ as PxOS's is, so the panel is plainly asleep, with "Asleep" in Title and
 `wx-sleep.png`). The log says `wx: sleep cause=...`, `wx: sleep
 stage=deep` and `wx: wake stage=light ...`.
 
+## Screen edges
+
+PxOS's black border ([display.md](display.md#the-black-border)), the same
+setting, shared: the owner, 2026-12-16, "we need the 4 side offset
+controls from PxOS stat." The X4's bezel covers a few pixels at the
+panel's edges, a different amount at each, so each edge is set on its own.
+
+- **The device's menu** has Screen edges, its value the width all four
+  share, or "Mixed". It opens a layer of Top, Bottom, Left and Right, each
+  showing its width; each of those opens a layer of Off, 4 px, 8 px and
+  12 px, the current one marked. Choosing a width closes the menu, as any
+  choice in a WxOS menu does, and draws the whole screen once with a full
+  refresh, which leaves no ghost of the old layout. The width already set
+  closes the menu and changes nothing.
+- **A width** draws that many pixels of black along that edge of the whole
+  480 x 800 image, on every screen but the sleep screen, which is black to
+  its edges already. WxOS is upright only, so the edges are the device's
+  as held. The widths and the drawing are PxOS's (`ui/border.h`, which
+  PxOS's `chrome.h` now takes them from).
+- **Every screen lays out inside it** (`wx::Area` in `src/wx/parts.h`):
+  the status line, the app's line, lists, the card row, the favourites
+  bar, the launcher, the menus and their layers, and the sleep screen's
+  text. What runs along the top and the left keeps its place in the area;
+  what runs along the right and the bottom (the battery, the ellipsis, the
+  scroll bar, the foot, the favourites bar) keeps its distance from the
+  area's right and bottom. A list shows as many 56 px rows as fit, ten
+  instead of eleven once the top and bottom take more than 16 px between
+  them, and keeps its first row on screen when that changes, as PxOS's
+  lists do. The launcher's four columns share the area's width. Cards keep
+  their size, centred across the area.
+- **Touch maps to what is drawn:** a contact is moved into the area's
+  coordinates, and one on the border is taken where the area meets it, so
+  a tap on the top border lands on the status line.
+- **It starts from PxOS's widths.** At boot WxOS reads PxOS's settings
+  record and lays out inside the border stored there, so a device that
+  ran PxOS with a border comes up inside it.
+
+What WxOS writes, and where: the border is the one thing it writes. It is
+kept in PxOS's settings record in NVS, namespace `organizer`, key
+`settings` (`ui/settings_nvs.h`, which PxOS's `src/main.cpp` now reads and
+writes through too), in PxOS's format, encoded by PxOS's own
+`encodeSettings()`. When a width is chosen, `storeBorder()` in
+`wx_main.cpp` reads the record again, replaces its border, and writes the
+whole record back, 52 bytes, as PxOS's `saveSettings()` would. So the
+other settings in it come back as they were, and PxOS, flashed back, finds
+the border WxOS chose. With no record yet, it writes PxOS's defaults with
+the border, which PxOS loads as it loads no record, but for the border. A
+record this build cannot read (one longer than its format, from a newer
+PxOS, or a damaged one) is not written: the border holds until the next
+boot, and the log says `wx: settings write_refused reason=unreadable`. At
+boot the record is opened read only, so a device with no settings
+namespace gets none. The data partition is still never written.
+
+The log: `wx: settings read=loaded|missing|unreadable bytes=N border
+top=... bottom=... left=... right=...` at boot; `wx: black_border top=...
+area=X,Y,WxH rows=N why=settings|menu` when the layout changes; `wx:
+screen edge=Top chosen="8 px"`; `wx: settings saved record=loaded bytes=52
+ok=1 border ...`.
+
+How it was checked: `test_wx` (`test_screen_edges`, `test_device_menu`)
+draws the screens with a border and checks the black, the area and taps on
+the border. `sim_test.sh` runs PxOS's `ui-clock-format-1` into a flash
+folder with `--keep-nvs`, so PxOS saves a record with the 24-hour clock;
+WxOS's `wx-edges-1` sets two edges through the menu; the folder must be
+file for file as PxOS left it, and the record must differ only in its four
+border bytes and its check bytes. `wx-edges-2` boots WxOS inside that
+border and matches `test_wx`'s render, and `ui-border-from-wxos` boots
+PxOS on the record and checks its launcher's pixels for the border.
+
 ## The data partition
 
 WxOS reads the record store PxOS keeps and writes nothing to the data
@@ -260,8 +345,9 @@ partition, so PxOS, flashed back, finds its records as it left them.
   and the first run's placeholders and categories, are refused this way.
   The menu's choices (a category, an order) are kept in memory and save
   nothing in this build.
-- Its own code opens no NVS namespace, where PxOS keeps its settings, and
-  writes no sleep record to RTC memory.
+- In NVS it reads PxOS's settings record, and writes it only when the
+  device's menu chooses a new border ([above](#screen-edges)). It writes no
+  sleep record to RTC memory.
 
 How that was checked: `sim_test.sh` runs PxOS's `ui-memo-persist-1` into a
 flash folder, then WxOS on it (`wx-pxos-store`: boot, Memos, a category
@@ -314,9 +400,10 @@ To go back to PxOS, the same command without `--wxos`:
 ./scripts/flash.sh --backup-dir DIR
 ```
 
-Since WxOS wrote nothing to the data partition or NVS, PxOS comes back
-with its records and settings as they were. The backup from either run is
-there if they are not.
+Since WxOS wrote nothing to the data partition, PxOS comes back with its
+records as they were, and with its settings as they were but for a border
+chosen in WxOS, which it keeps. The backup from either run is there if
+they are not; it holds the data partition, not NVS.
 
 What only the device can show:
 
@@ -335,4 +422,11 @@ What only the device can show:
   charging.
 - How long a boot takes to its first screen with no splash: WxOS shows
   nothing new until the store is read.
+- That WxOS comes up inside the border PxOS stored
+  (`wx: settings read=loaded ... border top=...`), that a width chosen in
+  the device's menu sticks across a restart, and that PxOS, flashed back,
+  draws it. Whether the device's NVS refuses the read-only open of a
+  missing namespace with a log line from the core: believed harmless.
+- Whether a 24 px status line is easy enough to hit with a finger; a tap on
+  the top border counts as one on the line.
 

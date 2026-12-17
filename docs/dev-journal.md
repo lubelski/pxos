@@ -5433,3 +5433,36 @@ same screen, auto-sleep at a fixed 2 minutes. Left: a deep-sleep record
 (the wake is a boot to Home), the long press's light, the low-battery
 alert and sleep, and the repeated last lines. Moved out of `main.cpp`: the
 store's PSRAM-first allocator, which WxOS needs too.
+
+## 2026-12-16: WxOS's launcher behind the favourites, and the screen's edges (branch `opus/wxos-launcher-and-screen-edges`)
+
+Goal: the owner's two changes after trying WxOS. The launcher rises behind
+the favourites bar, which stays usable, and WxOS gets PxOS's four black
+border widths, set from a first device menu. What it does is in
+[wxos.md](wxos.md#screen-edges).
+
+**Decision: the launcher's mark shows pressed and closes it.** While the
+launcher is open the mark is white on a black square, and a tap on it
+closes the launcher, so the mark that opened it is also the way back. The
+favourites open their apps as on Home.
+
+**Decision: share PxOS's settings record, not a second store.** The border
+is one value for both shells, so WxOS reads PxOS's record in NVS and, when
+its menu chooses a width, writes the whole record back through PxOS's
+`encodeSettings()`: 52 bytes, read again just before. That keeps PxOS's
+other settings as they were and PxOS finds the border after a flash back.
+A record this build cannot read is left alone. The record's place moved
+to `ui/settings_nvs.h` so the two glues cannot disagree on it; PxOS's
+behaviour is unchanged. Considered and not taken: a key of WxOS's own in
+NVS, which PxOS would not read, and a file on the data partition, which
+WxOS must not write.
+
+**Decision: the border code moves to `ui/border.h`.** `Insets`,
+`heldBorder()`, `borderedScreenRect()` and `blackBorder()` were in
+`chrome.h`, which WxOS does not include; `chrome.h` now takes them from
+there. WxOS lays out in `wx::Area`, the screen inside the border, with the
+surface's shift and clip, as PxOS's App does for its area.
+
+**Decision: a width closes the menu.** As every choice in a WxOS menu
+does, and as PxOS's popup does; a layer's content never changes in place.
+Setting four edges means opening the menu four times, which is rare.

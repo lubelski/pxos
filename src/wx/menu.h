@@ -1,5 +1,5 @@
-// WxOS's menu (docs/wxos.md, "Menus"): one widget for an app's menu and,
-// later, the device's. The first layer is a popover, a white box with a
+// WxOS's menu (docs/wxos.md, "Menus"): one widget for an app's menu and
+// the device's. The first layer is a popover, a white box with a
 // 2 px border, a solid black shadow 4 px right and below, and a caret
 // that points at what opened it. A deeper menu is a new layer over it,
 // with no caret and a compact centred title, starting halfway down the row
@@ -55,9 +55,15 @@ class Menu {
   int depth() const { return static_cast<int>(layers_.size()); }
   const MenuLayer& layer(int i) const { return layers_[static_cast<size_t>(i)]; }
 
-  // Opens the first layer as a popover under `anchor` (the ellipsis),
-  // `width` wide, its right edge `rightMargin` px in from the screen's, the
-  // caret's tip at (caretX, caretTipY).
+  // The area the layers keep inside, in its own coordinates (the screen
+  // inside the black border, parts.h's Area): 480 x 800 unless set. Set
+  // it before opening.
+  void setBounds(int w, int h) {
+    boundsW_ = w;
+    boundsH_ = h;
+  }
+  // Opens the first layer as a popover, `width` wide, its right edge at x
+  // `right`, the caret's tip at (caretX, caretTipY).
   void popover(std::vector<MenuItem> items, int caretX, int caretTipY, int width = 276, int right = 472);
   // Opens a layer over the top one, from its row `row`.
   void push(const std::string& title, std::vector<MenuItem> items, int marked, int row);
@@ -80,6 +86,7 @@ class Menu {
   int firstRowTop(const MenuLayer& l) const;
   void drawLayer(ui::Surface& s, const MenuLayer& l, bool first) const;
   std::vector<MenuLayer> layers_;
+  int boundsW_ = ui::kScreenW, boundsH_ = ui::kScreenH;
 };
 
 // A stippled 1 px line, every other pixel, from x for w px.

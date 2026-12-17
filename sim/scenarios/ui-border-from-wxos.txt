@@ -1,0 +1,8 @@
+# PxOS after WxOS chose the screen's edges: sim_test.sh runs this with
+# x4sim on the --flash-dir and --keep-nvs that wx-edges-1 wrote into. PxOS
+# loads its settings record, WxOS's border in it (top 8 px, left 4 px),
+# and draws the launcher inside it.
+0:WAIT:^ui: boot .* settings=loaded
+0:WAIT:^ui: shown screen=launcher .*n=1
+0:SHOT:ui-border-from-wxos.png
+0:QUIT

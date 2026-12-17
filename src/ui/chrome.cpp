@@ -175,14 +175,6 @@ void titleValue(Surface& s, const char* value, Size area, const TitleRow& row) {
   s.text(f, area.w - kPickerInset - Surface::textWidth(f, value), row.textTop, value, kBlack);
 }
 
-void blackBorder(Surface& s, const Insets& in) {
-  const int w = s.width(), h = s.height();
-  if (in.top) s.fill({0, 0, w, in.top}, kBlack);
-  if (in.bottom) s.fill({0, h - in.bottom, w, in.bottom}, kBlack);
-  if (in.left) s.fill({0, 0, in.left, h}, kBlack);
-  if (in.right) s.fill({w - in.right, 0, in.right, h}, kBlack);
-}
-
 namespace {
 
 // Where along the upright bar slot i starts, and its length: equal slots

@@ -42,6 +42,9 @@ Checked in the host tests and the simulator only; not yet on the device.
   once with a full refresh. Each list keeps its first item on screen, as
   when the screen turns. The width already set closes the popup as any
   choice does.
+- **WxOS shares it:** its device menu sets the same four widths, stored
+  in the same record, and its screens lay out inside them
+  ([wxos.md](wxos.md#screen-edges)).
 - **It is stored** with the other settings: format 10 holds each edge's
   width in pixels, four bytes in place of format 9's one. A format 9
   record with the border on loads as 8 px on every edge, the frame it drew;

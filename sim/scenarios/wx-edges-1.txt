@@ -1,0 +1,40 @@
+# The screen's edges, part 1 of 2, on a data partition PxOS wrote, with
+# its NVS kept (--keep-nvs): sim_test.sh runs ui-memo-persist-1 with x4sim
+# into the --flash-dir first. WxOS reads PxOS's settings record, every
+# edge Off. A tap on the status line opens the device's menu, Screen edges,
+# Top, 8 px: the border is written into PxOS's record and the screen drawn
+# again with a full refresh. Then the same from inside the new border for
+# Left, 4 px. sim_test.sh checks the data partition is as PxOS left it.
+0:WAIT:^wx: settings read=(loaded|missing) bytes=[0-9]+ border top=0 bottom=0 left=0 right=0$
+0:WAIT:^wx: black_border top=0 bottom=0 left=0 right=0 area=0,0,480x800 rows=11 why=settings$
+0:WAIT:^wx: refresh n=1 
+200:TAP:300,10
+0:WAIT:^wx: menu open app=device screen=home$
+0:WAIT:^wx: refresh n=2 
+0:SHOT:wx-edges-1-device-menu.png
+200:TAP:200,115
+0:WAIT:^wx: menu layer=Screen edges depth=2$
+0:WAIT:^wx: refresh n=3 
+200:TAP:150,180
+0:WAIT:^wx: menu layer=Top depth=3$
+0:WAIT:^wx: refresh n=4 
+200:TAP:200,349
+0:WAIT:^wx: screen edge=Top chosen="8 px"$
+0:WAIT:^wx: settings saved record=(loaded|missing) bytes=[0-9]+ ok=1 border top=8 bottom=0 left=0 right=0$
+0:WAIT:^wx: refresh n=5 mode=full 
+# The border is in: the status line is 8 px lower, and so is the menu.
+200:TAP:300,4
+0:WAIT:^wx: menu open app=device screen=home$
+0:WAIT:^wx: refresh n=6 
+200:TAP:200,123
+0:WAIT:^wx: menu layer=Screen edges depth=2$
+0:WAIT:^wx: refresh n=7 
+200:TAP:150,292
+0:WAIT:^wx: menu layer=Left depth=3$
+0:WAIT:^wx: refresh n=8 
+200:TAP:200,409
+0:WAIT:^wx: screen edge=Left chosen="4 px"$
+0:WAIT:^wx: settings saved record=loaded bytes=[0-9]+ ok=1 border top=8 bottom=0 left=4 right=0$
+0:WAIT:^wx: refresh n=9 mode=full 
+0:SHOT:wx-edges-1-home.png
+0:QUIT
