@@ -160,6 +160,23 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   made in an inner block is gone, set `gApp = &r.app` again before using
   them on the outer one (AddressSanitizer reports a stack-use-after-scope
   otherwise).
+- A WxOS sleep picture from a source image (docs/wxos.md, "Sleep"):
+  `python3 -I scripts/sleep_picture.py SOURCE KEY --box X,Y,W --levels B,W`
+  writes `src/wx/pictures/KEY.cpp` (the 48,000 bytes) and `KEY.png` to look
+  at. Python's standard library only; a source that is not a PNG goes
+  through macOS's `sips`. `--box` is the 3:5 crop as fractions of the
+  source; `--levels` cleans the paper to white, which matters most for a
+  print's tinted ground, and too high a black point loses a pen drawing's
+  thin lines. Woodblock prints and pen drawings survive 1 bit; engravings'
+  hatching turns to gray, then noise. `host_test.sh` and `sim_build.sh`
+  build every `src/wx/pictures/*.cpp`; list the new array in
+  `sleep_pictures.cpp`, add its source to `SOURCES.md` beside it, and
+  `test_wx` writes `wx-sleep-KEY.png`. The record of where each came from
+  is that `SOURCES.md`, and each `.cpp` file's header holds its command.
+- `git worktree add .wt/wt-NN -b <branch> origin/main` sets the new branch
+  to track `origin/main`, so a bare `git push` from it refuses or, with
+  `push.default=upstream`, aims at main: run `git branch --unset-upstream`
+  and push with `git push -u origin <branch>`.
 - Fonts are grids in `fonts/<set>/`; after editing one, run
   `./scripts/generate_fonts.sh` and commit the generated
   `src/ui/font_data*`. `python3 tools/fonts/draw_glyphs.py --set thin
@@ -792,8 +809,10 @@ WxOS, the second shell ([docs/wxos.md](docs/wxos.md)), is `src/wx/`: `shell.cpp`
 (Home's cards, four a page, the launcher, Memos' and Tasks' lists, input),
 `menu.cpp` (the popover and its layers), `parts.cpp` (the black status line,
 app line, rows, scroll bar, a card's close box in `closeBox()`),
-`thumbnail.cpp` (a card's picture made smaller) and `wx_main.cpp`, its firmware
-glue in place of `src/main.cpp`. It shares the store, storage, power, the log,
+`thumbnail.cpp` (a card's picture made smaller), `sleep_pictures.cpp` (the
+sleep pictures: three patterns drawn by code, and the art in `pictures/`, made
+by `scripts/sleep_picture.py`) and `wx_main.cpp`, its firmware glue in place
+of `src/main.cpp`. It shares the store, storage, power, the log,
 `ui/gfx`, `ui/marks` (the thin scroll bar and the light stipple, also PxOS's) and
 `ui/memos`, `ui/tasks` and `store/categories` for the apps' data; it never
 includes `ui/app.h` or `ui/chrome.h`. `store/littlefs_files.h` holds the flash
@@ -824,7 +843,11 @@ sits in NVS, which both glues read and write through.
   `wx-pxos-store` and `wx-store-refused` (a flash PxOS wrote, which must come
   out byte for byte as it went in), and `wx-edges-1` and `-2` with PxOS's
   `ui-border-from-wxos` (the border written into PxOS's settings record, run
-  with `--keep-nvs`) are its other cases ([docs/simulator.md](docs/simulator.md)).
+  with `--keep-nvs`), and `wx-sleep-picture-1` and `-2` (the sleep picture
+  chosen, kept in WxOS's own namespace and read back) are its other cases
+  ([docs/simulator.md](docs/simulator.md)). Shuffle's pick depends on the
+  simulator's `esp_random()`, so `sim_test.sh` reads it from the log (`wx:
+  sleep_picture shown=KEY`) and compares the screen with `wx-sleep-KEY.png`.
 - Device: `build.sh` builds `x4pro-wx` with PxOS and Drive, `package.sh` puts it
   in `dist/wx/` (same partition table, fits app0, loop stack chain under 12 KB),
   and `./scripts/flash.sh --wxos --backup-dir DIR` writes it to app0 in PxOS's
@@ -833,10 +856,13 @@ sits in NVS, which both glues read and write through.
 - WxOS never writes the data partition: `wx_main.cpp` mounts it without
   formatting and its `ReadOnlyStoreFiles` refuses every store write, so a
   shared part that saves (a load's tidying, the first run's seeds) is refused
-  there and kept in memory. The one thing it writes is the black border, into
-  PxOS's settings record in NVS (`storeBorder()`), when the device's menu
-  chooses one; docs/wxos.md, "Screen edges", says how. Sleep is PxOS's `src/power/`, with the glue's own
-  `sleepNow()`; what it takes and leaves is in docs/wxos.md, "Sleep".
+  there and kept in memory. It writes two things, both in NVS, each only when
+  the device's menu chooses it: the black border, into PxOS's settings record
+  (`storeBorder()`; docs/wxos.md, "Screen edges"), and the sleep picture,
+  into WxOS's own namespace `wxos`, which PxOS never reads
+  (`storeSleepPicture()`; docs/wxos.md, "Sleep"). Sleep is PxOS's
+  `src/power/`, with the glue's own `sleepNow()`; what it takes and leaves is
+  in docs/wxos.md, "Sleep".
 
 ## Hardware
 
