@@ -7,6 +7,7 @@
 
 #include "fonts.h"
 #include "icons.h"
+#include "marks.h"
 #include "text.h"
 
 namespace ui::chrome {
@@ -316,41 +317,14 @@ void scrollBar(Surface& s, int page, int pages, int bottom, int areaW, int top) 
 }
 
 namespace {
-// A scroll bar's two arrows and its track, kTrackIn px in from its ends.
-constexpr int kTrackIn = 30;
-void scrollTrack(Surface& s, int top, int bottom, int ci) {
-  const float c = static_cast<float>(ci);
-  s.fillTriangle(c, top + 12, c + 6, top + 19, c - 6, top + 19, kBlack);
-  s.fillTriangle(c - 6, bottom - 18, c + 6, bottom - 18, c, bottom - 11, kBlack);
-  const int kTop = top + kTrackIn, kLen = bottom - top - 2 * kTrackIn;
-  // Lighter and thinner (owner, 2026-12-01: "the stippled line is a lot.
-  // we can use just gray ... make the bar 1/3 or so of the width of the
-  // arrow head. the full length of the bar should be a very light gray.
-  // the filled in area of the bar should be a medium gray"). The arrows,
-  // 12 px across, stay. Gray4: the track a 2 px line of the lightest gray
-  // the panel has, the thumb 4 px of its dark (medium) gray. Mono has no
-  // gray: the track a 1 px solid line, the thumb 4 px solid, no dots.
-  // Until then: a 4 px light track (Mono, 2 px dotted) and a 14 px black
-  // thumb.
-  if (s.gray()) {
-    s.fill({ci - 1, kTop, 2, kLen}, kLight);
-  } else {
-    s.fill({ci, kTop, 1, kLen}, kBlack);
-  }
-}
-
+// PxOS's thin bar: arrowheads 12 px across and 7 tall, their tips 12 px in
+// from the bar's top and 11 from its bottom; the rail 30 px in; a 4 px
+// thumb (marks.h draws it). Until
+// 2026-12-01: a 4 px light track (Mono, 2 px dotted) and a 14 px black
+// thumb.
+constexpr marks::ScrollBarShape kThinBar = {6, 12, 11, 7, 0, 30, 4, kScrollThumbMinH};
 void scrollBarAt(Surface& s, float start, float size, int top, int bottom, int ci) {
-  scrollTrack(s, top, bottom, ci);
-  constexpr int kThumbW = 4;
-  const int kTop = top + kTrackIn, kLen = bottom - top - 2 * kTrackIn;
-  // A page of a long list is still a thumb tall enough to find, kept in the
-  // track at the same part of the way along it.
-  float y = kTop + kLen * start, h = kLen * size;
-  if (h < kScrollThumbMinH && size < 1) {
-    y = kTop + (kLen - kScrollThumbMinH) * start / (1 - size);
-    h = kScrollThumbMinH;
-  }
-  s.fillRoundRect(ci - kThumbW / 2, y, kThumbW, h, Corners::all(2), s.gray() ? kDark : kBlack);
+  marks::scrollBar(s, start, size, top, bottom, ci, kThinBar);
 }
 }  // namespace
 
@@ -368,7 +342,7 @@ void wideScrollBar(Surface& s, const WideBar& b) {
   s.fill(b.all, kWhite);
   s.fill(b.line, kBlack);
   // Behind the handle, what the thin bar has behind its thumb.
-  scrollTrack(s, b.all.y, b.all.bottom(), b.middle);
+  marks::scrollTrack(s, b.all.y, b.all.bottom(), b.middle, kThinBar);
   // The handle and its caret, black, then white inside both: one outline,
   // open where the caret leaves the handle. The caret's sides are at 45
   // degrees, so each row of it is a pixel longer than the last.
@@ -429,36 +403,6 @@ void lightRule(Surface& s, int x, int y, int w, int every) {
     const int col = x + dx + s.shiftX();
     if ((col % every + every) % every == 0) s.fill({x + dx, y, 1, 1}, s.gray() ? kLight : kBlack);
   }
-}
-
-void lightStipple(Surface& s, const Rect& r) {
-  const Rect& clip = s.clip();
-  const int x0 = std::max(r.x, clip.x), y0 = std::max(r.y, clip.y);
-  const int x1 = std::min(r.right(), clip.right()), y1 = std::min(r.bottom(), clip.bottom());
-  if (x1 <= x0 || y1 <= y0) return;
-  // What is drawn in `r` is read back from the screen, whose coordinates
-  // are the drawing's moved by the shifts.
-  const int sx = s.shiftX(), sy = s.shiftY();
-  const auto inkAt = [&](int x, int y) {
-    return x >= r.x && x < r.right() && y >= r.y && y < r.bottom() && s.at(x + sx, y + sy) != kWhite;
-  };
-  // Where the background goes, worked out before any of it is drawn, so
-  // it is clear of the ink and not of itself.
-  const int w = x1 - x0;
-  std::vector<uint8_t> clear(static_cast<size_t>(w) * (y1 - y0), 0);
-  for (int y = y0; y < y1; ++y)
-    for (int x = x0; x < x1; ++x) {
-      const int px = x + sx, py = y + sy;
-      if (!s.gray() && (py % 2 != 0 || (px + py) % 4 != 0)) continue;
-      bool near = false;
-      for (int dy = -1; dy <= 1 && !near; ++dy)
-        for (int dx = -1; dx <= 1 && !near; ++dx) near = inkAt(x + dx, y + dy);
-      if (!near) clear[static_cast<size_t>(y - y0) * w + (x - x0)] = 1;
-    }
-  const uint8_t tone = s.gray() ? kLight : kBlack;
-  for (int y = y0; y < y1; ++y)
-    for (int x = x0; x < x1; ++x)
-      if (clear[static_cast<size_t>(y - y0) * w + (x - x0)]) s.fill({x, y, 1, 1}, tone);
 }
 
 void divider(Surface& s, const Rect& r) {
