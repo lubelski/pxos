@@ -20,7 +20,8 @@
 #   5. Read the boot lines with the port opened safely
 #      (scripts/serial_command.py) and print a summary: build id, slot,
 #      reset reason, the Drive image beside it, memo and task counts,
-#      damaged records.
+#      damaged records. WxOS's: build id, reset reason, how long its
+#      splash was up, the data partition, the counts and the border.
 #
 # Usage: flash.sh [--wxos] [--port PORT] (--backup-dir DIR | --no-backup) [--dry-run]
 #        flash.sh --repartition [--table-erased] [--port PORT] --backup-dir DIR [--dry-run]
@@ -112,8 +113,10 @@ DATA_SIZE=0xBD4000
 TABLE_OFFSET=0x8000
 TABLE_SIZE=0xC00
 # What goes to app0: PxOS, or WxOS in its place.
+# WxOS's summary reads on to its first screen's refresh, which comes after
+# the splash's timing line.
 if [ "$WXOS" -eq 1 ]; then
-  APP_IMAGE=dist/wx/firmware.bin SHELL_NAME=WxOS BOOT_LINE='^wx: boot board='
+  APP_IMAGE=dist/wx/firmware.bin SHELL_NAME=WxOS BOOT_LINE='^wx: refresh n=1 '
 else
   APP_IMAGE=dist/firmware.bin SHELL_NAME=PxOS BOOT_LINE='^ui: power reset='
 fi

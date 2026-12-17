@@ -18,6 +18,10 @@
 // namespace, which PxOS never reads (storeSleepPicture() below). Nothing
 // else in NVS is written.
 //
+// Like PxOS, it shows the splash screen (ui/splash.h) at every restart and
+// power-on, never at a wake from sleep, with "WxOS" for "PxOS": started
+// before the rest of setup(), whose work runs while the panel refreshes.
+//
 // Log lines start with "wx: " (the glue's and the shell's) or "ui: " (the
 // shared parts'). The simulator's x4sim-wx runner builds this file in place
 // of src/main.cpp.
@@ -38,6 +42,10 @@
 
 #include "esp_system.h"
 
+#ifndef ESP_PLATFORM
+#include "sim_host.h"  // the simulator's options (the splash)
+#endif
+
 #include "log/serial_log.h"
 #include "power/board.h"
 #include "power/power.h"
@@ -48,6 +56,7 @@
 #include "ui/gfx.h"
 #include "ui/settings.h"
 #include "ui/settings_nvs.h"
+#include "ui/splash.h"
 #include "wx/shell.h"
 
 // Sleep's first stage, as in PxOS (src/main.cpp, docs/power.md): 1, light
@@ -252,17 +261,68 @@ int readBattery() {
   return power::judgeBattery(answered, g).percent;
 }
 
-// `sleepScreen`: full and blocking, the panel's analog circuits turned off
-// after it (FreeInk's turnOffScreen), as PxOS's sleep screen is.
-void show(bool full, bool sleepScreen = false) {
+// Draws the shell's screen into the panel's framebuffer.
+void drawScreen() {
   ui::Surface s(tones, ui::RenderMode::Mono);
   shell->draw(s, millis());
   ui::presentMono(s, display.getFrameBuffer(), display.getDisplayWidthBytes());
+}
+
+// Refreshes the panel with what drawScreen() drew. `sleepScreen`: full and
+// blocking, the panel's analog circuits turned off after it (FreeInk's
+// turnOffScreen), as PxOS's sleep screen is.
+void refreshPanel(bool full, bool sleepScreen = false) {
   const uint32_t t0 = millis();
   display.displayBuffer(full ? EInkDisplay::FULL_REFRESH : EInkDisplay::FAST_REFRESH, sleepScreen);
   ++refreshes;
   serial_log::print("wx: refresh n=%lu mode=%s ms=%lu\n", static_cast<unsigned long>(refreshes), full ? "full" : "fast",
                     static_cast<unsigned long>(millis() - t0));
+}
+
+void show(bool full, bool sleepScreen = false) {
+  drawScreen();
+  refreshPanel(full, sleepScreen);
+}
+
+// The splash screen (ui/splash.h), as PxOS's src/main.cpp shows it, with
+// the same timing line under "wx: " (docs/power.md, "How long a boot
+// takes").
+struct Splash {
+  bool up = false;  // this boot showed it
+  uint32_t startMs = 0;
+  uint32_t callMs = 0;    // in the driver's call that started its refresh
+  uint32_t shownMs = 0;   // from its start until the first screen could follow
+  uint32_t waitedMs = 0;  // of that, waiting for the panel with nothing else to do
+};
+Splash splash;
+
+// Puts the splash on the panel, inside the border PxOS's settings record
+// holds, with a full refresh: after a reset the controller does not know
+// what it shows. The one refresh WxOS does not block on: it runs while the
+// rest of setup() mounts the data partition, reads the records, the clock
+// and the battery, and draws Home. Nothing there touches the panel.
+void startSplash(const ui::Border& border) {
+  splash.up = true;
+  splash.startMs = millis();
+  ui::drawSplash(display.getFrameBuffer(), display.getDisplayWidthBytes(), ui::Orientation::Upright, X4_BUILD_ID,
+                 U"WxOS", ui::heldBorder(border, ui::Orientation::Upright));
+  serial_log::print("wx: splash start t=%lu held=upright\n", static_cast<unsigned long>(splash.startMs));
+  const uint32_t called = millis();
+  display.displayBufferAsync(EInkDisplay::FULL_REFRESH);
+  splash.callMs = millis() - called;
+}
+
+// Waits out the splash's refresh, once the first screen is drawn.
+void finishSplash() {
+  if (!splash.up) return;
+  const uint32_t ready = millis();
+  display.waitRefreshComplete();
+  const uint32_t now = millis();
+  splash.waitedMs = now - ready;
+  splash.shownMs = now - splash.startMs;
+  serial_log::print("wx: splash shown_ms=%lu waited_ms=%lu start_ms=%lu call_ms=%lu\n",
+                    static_cast<unsigned long>(splash.shownMs), static_cast<unsigned long>(splash.waitedMs),
+                    static_cast<unsigned long>(splash.startMs), static_cast<unsigned long>(splash.callMs));
 }
 
 // Deep sleep, after an hour of light sleep: unmounts the data partition,
@@ -366,6 +426,15 @@ void setup() {
 
   freeink::applyXteinkDisplayController();
   display.begin();
+  // PxOS's settings record this early for the one thing the splash needs of
+  // it, the border.
+  const ui::Border border = readBorder();
+#ifdef ESP_PLATFORM
+  constexpr bool splashOn = true;
+#else
+  const bool splashOn = sim::splash();  // x4sim-wx --splash
+#endif
+  if (splashOn && ui::splashShows(deepWake)) startSplash(border);
   input.begin();
   charging = power::board::charging();
   mountStorage();
@@ -380,7 +449,7 @@ void setup() {
   const bool clockOk = power::board::readClockChip(seconds);
   static wx::Shell theShell(millis(), clockOk ? seconds : 0, logLine, &memos, &tasks, &categories);
   shell = &theShell;
-  shell->setBorder(readBorder(), "settings");
+  shell->setBorder(border, "settings");
   shell->setSleepPicture(readSleepPicture(), "settings");
   // After the store has loaded, so the records' ids come out as before.
   shell->setShuffleSeed(esp_random());
@@ -396,7 +465,13 @@ void setup() {
                     clockOk ? 1 : 0);
   // The press that turned the device on or woke it is not a press.
   powerButton.ignoreUntilUp();
-  show(true);
+  // Home, drawn while the splash's refresh runs on. That refresh was the
+  // full one a reset needs, so Home replaces it with a fast one, as one
+  // screen replaces another. With no splash, a wake from deep sleep, a full
+  // one.
+  drawScreen();
+  finishSplash();
+  refreshPanel(!splash.up);
   autoSleep.activity(millis());
 }
 

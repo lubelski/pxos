@@ -137,6 +137,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `wx::Menu`'s geometry (the caret's tip, `kRowH`, `kTitleH`, `kStep`), so a
   change to the status line or the menu moves them: check the `wx: menu
   layer=` lines the scenarios wait on.
+- The simulator shows the splash only with `--splash`, so every other
+  scenario's refresh counts and first screen leave it out. While `setup()`
+  runs, a scenario's steps run only when the firmware waits for an
+  asynchronous refresh (`waitRefreshComplete()`), so a `SHOT` of the splash
+  must follow the `splash start` line with no delay.
+- A file of `src/ui/` that WxOS uses goes in three lists: `env:x4pro-wx`'s
+  `build_src_filter` in `platformio.ini`, `WX` in `scripts/host_test.sh`
+  and `WX` in `scripts/sim_build.sh`.
 - Anything that keeps a person's data in flash goes through
   `store::Files` (`src/store/files.h`), whose `append` and `replace` say
   whether it got there. Arduino's `File` cannot: its `close()` drops the
@@ -817,8 +825,10 @@ of `src/main.cpp`. It shares the store, storage, power, the log,
 `ui/memos`, `ui/tasks` and `store/categories` for the apps' data; it never
 includes `ui/app.h` or `ui/chrome.h`. `store/littlefs_files.h` holds the flash
 files both glues mount, `ui/border.h` the black border both shells draw (PxOS's
-chrome takes it from there), and `ui/settings_nvs.h` where PxOS's settings record
-sits in NVS, which both glues read and write through.
+chrome takes it from there), `ui/settings_nvs.h` where PxOS's settings record
+sits in NVS, which both glues read and write through, and `ui/splash.h` the
+splash both show at a restart, given the shell's name and the border
+(docs/wxos.md, "The splash screen").
 - Layout: every WxOS screen draws in `wx::Area` (`parts.h`), the screen inside
   the black border, in the area's own coordinates. Parts along its right and
   bottom are `Area` functions (`textRight()`, `footRuleY()`, `rowsPerPage()`,
@@ -843,8 +853,9 @@ sits in NVS, which both glues read and write through.
   `wx-pxos-store` and `wx-store-refused` (a flash PxOS wrote, which must come
   out byte for byte as it went in), and `wx-edges-1` and `-2` with PxOS's
   `ui-border-from-wxos` (the border written into PxOS's settings record, run
-  with `--keep-nvs`), and `wx-sleep-picture-1` and `-2` (the sleep picture
-  chosen, kept in WxOS's own namespace and read back) are its other cases
+  with `--keep-nvs`), `wx-sleep-picture-1` and `-2` (the sleep picture
+  chosen, kept in WxOS's own namespace and read back), and `wx-splash` and
+  `wx-splash-edges` (run with `--splash`) are its other cases
   ([docs/simulator.md](docs/simulator.md)). Shuffle's pick depends on the
   simulator's `esp_random()`, so `sim_test.sh` reads it from the log (`wx:
   sleep_picture shown=KEY`) and compares the screen with `wx-sleep-KEY.png`.

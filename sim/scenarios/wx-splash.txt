@@ -1,0 +1,9 @@
+# WxOS's splash screen at a restart (docs/wxos.md), --splash, on a blank
+# flash: "WxOS" with no border, a full refresh in the background while
+# setup() goes on, then Home with a fast one. Run by x4sim-wx.
+0:WAIT:^wx: splash start t=0 held=upright$
+0:SHOT:wx-splash.png
+0:WAIT:^wx: splash shown_ms=1612 waited_ms=1612 start_ms=0 call_ms=0$
+0:WAIT:^wx: refresh n=1 mode=fast ms=
+0:SHOT:wx-after-splash.png
+0:QUIT

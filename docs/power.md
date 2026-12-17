@@ -109,7 +109,7 @@ format is the same.
 | Sleep and wake, and the clock's and the battery's reads | `src/main.cpp`: `sleepNow()`, `wakeFromLight()`, `deepSleepNow()`, `readBattery()`, `takeBattery()`, and the deep-sleep wake in `setup()`. |
 | The sleep screen, what is saved, and the screen to return to | `src/ui/app.h`: `App::sleep()`, `wake()`, `resumeState()`, `restore()`. `src/ui/resume.h`. Tested in `test_ui.cpp` (`test_sleep`). |
 | The clock from the chip, the first-start question, the battery's icon, row and alert | `src/ui/clock_chip.h`; `App::useClockChip()`, `syncClock()`, `setBattery()`, `lowBattery()`; `drawBattery()` in `src/ui/icons.cpp`. Tested in `test_ui.cpp` (`test_clock_from_chip`, `test_clock_not_set`, `test_battery_icon`, `test_low_battery`). |
-| The splash screen | `src/ui/splash.h`, tested in `test/host/test_ui_splash.h`; `startSplash()` and `finishSplash()` in `src/main.cpp`. |
+| The splash screen | `src/ui/splash.h`, tested in `test/host/test_ui_splash.h` and, as WxOS draws it, `test_wx.cpp` (`test_splash`); `startSplash()` and `finishSplash()` in `src/main.cpp`, and WxOS's own of the same name in `src/wx/wx_main.cpp`. |
 | The card powered down | `storage::Card::powerDown()`, tested in `test_storage.cpp`. |
 
 WxOS, the second shell, sleeps with the same `power.h` and `board.h`, from
@@ -488,6 +488,9 @@ in `setup()`:
    a fast refresh, as one screen replaces another.
 
 A wake from deep sleep has no splash and its first screen is a full refresh.
+
+WxOS shows the same splash with its own name, by the same rule and in the
+same order, inside the black border ([wxos.md](wxos.md#the-splash-screen)).
 
 ## How long a boot takes
 

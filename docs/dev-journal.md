@@ -5488,3 +5488,37 @@ an app, on the page holding that app.
 **Decision: the quick settings' caret rises out of the black line.** Its
 tip is on the status line's foot, so the white caret reads as coming out
 of the line, and covers neither the time nor the battery.
+
+## 2026-12-16: WxOS's splash screen (branch `opus/wxos-splash-screen`)
+
+Goal: the owner's "we need a WxOS spash scren just like PxOS has". WxOS
+showed nothing new until Home was up, so the old picture sat on the panel
+through the start-up. What is built is in
+[wxos.md](wxos.md#the-splash-screen).
+
+**Decision: one drawing for both shells.** `ui::drawSplash()` takes the
+shell's name and the border, with PxOS's as defaults, so PxOS's call and
+its splash are unchanged byte for byte (`test_ui_splash.h` still holds).
+Considered and not taken: a copy in `src/wx/` drawn on a WxOS surface,
+which would have let the two drift.
+
+**Decision: the name in PxOS's splash font.** It is Classic Bold five
+times over, which is also WxOS's Title stand-in, so the brief's choice
+between the two is no choice. None of WxOS's stand-ins is large enough at
+its own size, and Display has no letters. "WxOS" is 30 px wider than
+"PxOS" and still 15 px clear of a 12 px border on each side, so the scale
+stays PxOS's.
+
+**Decision: the splash draws the border and lays out inside it.** The
+border is then on the panel from the first refresh and does not appear
+with Home (design axiom 3). The name and "Starting…" sit about the middle
+of the space the border leaves and the number keeps its distance from its
+foot, as WxOS's screens place what runs along the bottom; with the same
+width on every edge only the number moves. PxOS's splash still has no
+border: changing it was not asked for.
+
+**Decision: the splash is WxOS's one asynchronous refresh.** As in PxOS,
+it runs while `setup()` mounts the partition and reads the records, then
+Home follows with a fast refresh. Every other WxOS refresh still blocks.
+`flash.sh --wxos` now reads the boot up to Home's first refresh, since the
+splash's timing line comes after `wx: boot board=`.

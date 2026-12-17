@@ -1,0 +1,9 @@
+# WxOS's splash screen inside the border PxOS's settings record holds
+# (top 8 px, left 4), --splash, on the NVS that wx-edges-1 wrote and a
+# blank flash: sim_test.sh runs it after wx-edges-2. Run by x4sim-wx.
+0:WAIT:^wx: settings read=loaded bytes=[0-9]+ border top=8 bottom=0 left=4 right=0$
+0:WAIT:^wx: splash start t=0 held=upright$
+0:SHOT:wx-splash-edges.png
+0:WAIT:^wx: splash shown_ms=1612 waited_ms=
+0:WAIT:^wx: refresh n=1 mode=fast ms=
+0:QUIT

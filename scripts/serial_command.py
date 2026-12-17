@@ -94,7 +94,8 @@ def boot_summary(lines):
     for line in lines:
         for key in ("ui: boot ", "ui: power reset=", "ui: flash app=", "ui: drive image ", "ui: memos loaded=",
                     "ui: tasks loaded=", "ui: log at_boot ", "wx: boot board=", "wx: power reset=",
-                    "wx: boot memos=", "wx: storage mount=", "wx: settings read="):
+                    "wx: boot memos=", "wx: storage mount=", "wx: settings read=", "wx: splash start ",
+                    "wx: splash shown_ms="):
             if line.startswith(key) and key not in first:
                 first[key] = line
         if line.startswith("ui: store load app="):
@@ -141,6 +142,18 @@ def wx_boot_summary(first, store):
     out.append("build:   %s" % (field(b, "build") if b else "no wx: boot line seen"))
     p = first.get("wx: power reset=")
     out.append("reset:   %s" % (field(p, "reset") if p else "no wx: power line seen"))
+    # The splash at a restart, as PxOS's (docs/power.md, "How long a boot
+    # takes"); none at a wake from deep sleep.
+    sp, ss = first.get("wx: splash shown_ms="), first.get("wx: splash start ")
+    if sp:
+        splash = "shown %s ms, %s of them waiting" % (field(sp, "shown_ms"), field(sp, "waited_ms"))
+    elif p and field(p, "deep_wake") == "1":
+        splash = "none, a wake from deep sleep"
+    elif ss:
+        splash = "started at %s ms, NEVER SHOWN AS DONE" % field(ss, "t")
+    else:
+        splash = "not seen"
+    out.append("splash:  %s" % splash)
     m = first.get("wx: storage mount=")
     out.append("storage: %s" % ("mount %s, store folder %s, writes %s" % (
         field(m, "mount"), "found" if field(m, "store_dir") == "1" else "MISSING", field(m, "writes"))
