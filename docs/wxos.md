@@ -44,9 +44,15 @@ between.
   not decided: the close box is a black circle with a white X, 28 px, with a
   48 px tap area, and the order and the page turn as written here.
 
-  What is built so far is the design this replaces: a row of cards, one in
-  front, turned by a flick sideways and closed by a flick up. Each turn cost
-  a refresh, and the flicks were the least sure thing on the device.
+  This replaces a row of cards, one in front, turned by a flick sideways
+  and closed by a flick up. Each turn cost a refresh, and the flicks were
+  the least sure thing on the device.
+
+  What is built ([Home's cards](#homes-cards) has the numbers): the
+  proposal as written. The close box is drawn by `closeBox()` in
+  `src/wx/parts.cpp` alone, so trying the white square or the white circle
+  with a 2 px border changes one function. A sideways flick does nothing on
+  Home, and a flick up on a card no longer closes it.
 - **The launcher** is a sheet over Home with every app in it, A to Z, and a
   search field. It has no categories and no pages. It turns by a flick up
   when the apps do not fit. It rises behind the favourites bar, which stays
@@ -66,9 +72,14 @@ a long press anywhere on the screen raises the favourites over the app.
 ## The top bar
 
 Two lines. The status line is black, 30 px, with the time in the centre in
-Small and the battery at the right, both white (what is built so far: 24 px,
-black on white, the time in Mini). The app's line stays black on white. Under it the app's line holds a large title at the left and an
-ellipsis of three circles at the right, with a 2 px rule below.
+Small and the battery at the right, both white, and no rule under it. The
+app's line under it stays black on white: a large title at the left and an
+ellipsis of three circles at the right, with a 2 px rule below. Built so.
+
+The app's line is 52 px, from y 30 to its rule at y 82, so the 6 px the
+status line gained come out of the app's line, not the list: a list still
+starts at y 84 with eleven rows a page. The title and the ellipsis sit in
+the line's middle (the ellipsis at y 56).
 
 The title is only a title. The app's menu is behind the ellipsis. A
 category or other filter is an item in that menu. When a category is
@@ -85,10 +96,11 @@ What is built so far: the date and the battery's percent at the top (a tap
 on them does nothing), then, under a section rule, Screen edges
 ([below](#screen-edges)). The light, Wi-Fi, dark mode, turning and
 Settings rows are not built. The popover is 320 px wide, centred under the
-time, with its caret's tip on the status line's rule, so it covers neither
-the time nor the battery; 276 px, the app menu's width, left Screen edges'
-value no room. A tap on the status line opens it on Home, in the launcher
-and in an app, its rule and the border above it included.
+time, with its caret's tip on the black status line's foot, so the white
+caret rises out of the black line and covers neither the time nor the
+battery; 276 px, the app menu's width, left Screen edges' value no room. A
+tap on the status line opens it on Home, in the launcher and in an app,
+the border above it included.
 
 ## Menus
 
@@ -170,7 +182,8 @@ Both answered in the simulator's and host tests' pixels
 (`test/host/test_wx.cpp`, `wx-thumbnails.png` and `wx-home-*.png`).
 
 **Whether a card can be the app's screen made smaller.** Three ways were
-drawn, the card 288 x 480, the screen at 0.6:
+drawn, the card 288 x 480, the screen at 0.6 (the card row's size; Home's
+cards are now smaller, [below](#homes-cards)):
 
 - Scaled: the screen averaged down and cut at half. Text in Main and Title
   stays readable, since their 3 px strokes keep more than half their ink.
@@ -189,6 +202,51 @@ The build draws Memos' and Tasks' cards again (Drawn) and any other app's
 screen made smaller and dithered. Scaling needs a second 480 x 800 tone
 buffer (384,000 bytes) while each card is drawn; drawing again needs none.
 
+### Home's cards
+
+Two rows of two in the area (`Shell::cardRect()`): 24 px in from its
+sides and 16 px apart across; the top row 52 px down, so its close boxes
+clear the status line by 8 px; the rows 38 px apart, so a lower card's
+close box clears the card above by 24 px; the lower row 10 px above the
+favourites' rule. With no border that is the drawing's 208 x 300 at x 24
+and 248, y 52 and 390; at a 12 px border on every edge, 196 x 288, and the
+right column's close boxes still clear the area's edge by 10 px.
+
+- **A card** is a 2 px frame with a title strip, 32 px: the app's name in
+  Small bold, a chosen category in Mini beside it, a 2 px rule under it.
+  Under the strip, the app again: Memos' and Tasks' list drawn again, the
+  card's own page of it, in Mini on 23 px rows, with a small scroll bar
+  when the list has more pages; any other app's screen below its top bar
+  made smaller by the card's width over the area's (0.43) and dithered,
+  cut off at the card's foot.
+- **The close box** is drawn after the cards, centred on each card's upper
+  right corner. Its tap area is 48 px square and is tested before the
+  cards, so where it reaches over the card to the right (by 8 px) or the
+  card below's strip, the close box takes the tap.
+- **Order:** a new card goes first, at the top left; a card already open
+  keeps its place when it is opened again. Home is laid out from the cards
+  each time it is come back to from an app, on the page holding the app
+  just left. A card closed on Home leaves its place empty until then;
+  empty places at the end go, and a page left empty with them. The
+  launcher is a sheet over Home, so opening and closing it is not leaving
+  Home.
+- **Pages:** more than four cards make more pages, turned by a flick up
+  (the next) or down (the one before) anywhere above the favourites, with
+  the thin scroll bar at the area's right edge, from under the top row's
+  close boxes to the lower row's foot, shown only then. The log says `wx:
+  home page from=1 to=2 of=2`.
+- **Empty:** nothing open, Home is blank above the favourites.
+
+How the pictures read at the new size (`wx-thumbnails.png`: Memos, then
+Clock, which is not built, each the three ways): drawn again, Memos stays
+crisp, every row and rule in place, eleven rows a card. Scaled to 0.43 and
+cut at half, Main's text is still readable but most 1 px rules vanish.
+Dithered, the rules come back as dotted lines and the text is readable but
+ragged, a little worse than at 0.6; the app's 1 px scroll bar is a broken
+line. Small text, such as Clock's "Not built in WxOS yet.", is a smudge
+either way. So the dithered card says which app it is, by its strip, and
+roughly what is on it, not what it says.
+
 **What a card is in memory.** PxOS keeps nothing of an app once it is left
 but a few numbers of its place (`App::saveAppState()`: Memos' memo, cursor
 and list page and category; Tasks' the same), in an app preference record
@@ -201,8 +259,8 @@ pay once drawing an app's card again is slower than a refresh.
 
 ## The first build
 
-The status line, the card row, the launcher grid, Memos and Tasks under the
-new top bar, the ellipsis menu with its Category and Sort by layers, flick
+The black status line, Home's four cards a page with their close boxes,
+the launcher grid, Memos and Tasks under the new top bar, the ellipsis menu with its Category and Sort by layers, flick
 paging, the power button's sleep and wake, the device's menu with Screen
 edges, and the black border. Opening or editing a record, search, the
 device's menu's other rows, the frontlight and other settings are not
@@ -300,7 +358,7 @@ panel's edges, a different amount at each, so each edge is set on its own.
   as held. The widths and the drawing are PxOS's (`ui/border.h`, which
   PxOS's `chrome.h` now takes them from).
 - **Every screen lays out inside it** (`wx::Area` in `src/wx/parts.h`):
-  the status line, the app's line, lists, the card row, the favourites
+  the status line, the app's line, lists, Home's cards, the favourites
   bar, the launcher, the menus and their layers, and the sleep screen's
   text. What runs along the top and the left keeps its place in the area;
   what runs along the right and the bottom (the battery, the ellipsis, the
@@ -308,8 +366,8 @@ panel's edges, a different amount at each, so each edge is set on its own.
   area's right and bottom. A list shows as many 56 px rows as fit, ten
   instead of eleven once the top and bottom take more than 16 px between
   them, and keeps its first row on screen when that changes, as PxOS's
-  lists do. The launcher's four columns share the area's width. Cards keep
-  their size, centred across the area.
+  lists do. The launcher's four columns share the area's width. Home's
+  cards share its width and height ([Home's cards](#homes-cards)).
 - **Touch maps to what is drawn:** a contact is moved into the area's
   coordinates, and one on the border is taken where the area meets it, so
   a tap on the top border lands on the status line.
@@ -446,6 +504,9 @@ What only the device can show:
   the device's menu sticks across a restart, and that PxOS, flashed back,
   draws it. Whether the device's NVS refuses the read-only open of a
   missing namespace with a log line from the core: believed harmless.
-- Whether a 24 px status line is easy enough to hit with a finger; a tap on
+- Whether a 30 px status line is easy enough to hit with a finger; a tap on
   the top border counts as one on the line.
+- Whether a 28 px close box with a 48 px tap area is easy to hit and hard
+  to hit by mistake when opening a card, and how the cards' pictures read
+  on the panel.
 

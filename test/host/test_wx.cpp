@@ -154,19 +154,18 @@ void test_home_and_launcher() {
   }
   CHECK(r.tap(r.shell.launcherCell(tasks)));
   CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards().size() == 1);
-  // The pad goes Home; a favourite opens another card after the one in front.
+  // The pad goes Home; a favourite opens another card, first: newest first.
   CHECK(r.shell.bottom(r.t));
+  render(r, "home-one");
   CHECK(r.tap(r.shell.favouriteRect(0)));  // Memos
-  CHECK(r.shell.cards().size() == 2 && r.shell.front() == 1 && r.shell.cards()[1].app == AppId::Memos);
+  CHECK(r.shell.cards().size() == 2 && r.shell.front() == 0 && r.shell.cards()[0].app == AppId::Memos);
   r.shell.bottom(r.t);
   r.shell.bottom(r.t);
   CHECK(r.tap(r.shell.launcherCell(clock)));
-  CHECK(r.shell.cards().size() == 3 && r.shell.cards()[2].app == AppId::Clock);
+  CHECK(r.shell.cards().size() == 3 && r.shell.cards()[0].app == AppId::Clock);
   render(r, "not-built");
   r.shell.bottom(r.t);
-  // A flick right brings the card to the left into the middle.
-  CHECK(r.flick(240, 300, 380, 305));
-  CHECK(r.shell.front() == 1);
+  CHECK(r.shell.homeCard(0) == 0 && r.shell.homeCard(1) == 1 && r.shell.homeCard(2) == 2 && r.shell.homeCard(3) < 0);
   for (wx::CardWay w : {wx::CardWay::Scaled, wx::CardWay::Dithered, wx::CardWay::Drawn}) {
     r.shell.setCardWay(w);
     render(r, (std::string("home-") + wx::cardWayName(w)).c_str());
@@ -176,18 +175,110 @@ void test_home_and_launcher() {
   CHECK(r.shell.bottom(r.t));
   render(r, "launcher");
   r.shell.bottom(r.t);
-  // A tap on the card to the right brings it to the middle; a tap on the
-  // card in the middle opens it.
-  CHECK(r.tap(r.shell.cardRect(1).x + 30, 300));
-  CHECK(r.shell.front() == 2);
-  CHECK(r.tap(240, 300));
-  CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[2].app == AppId::Clock);
-  // A flick up on the card in the middle closes it.
+  // No flick sideways, and a flick up on a card closes nothing.
+  CHECK(!r.flick(240, 300, 400, 305));
+  CHECK(!r.flick(120, 300, 125, 100));
+  CHECK(r.shell.cards().size() == 3 && r.shell.homePages() == 1);
+  // A tap on a card opens it; Home again keeps the order.
+  CHECK(r.tap(r.shell.cardRect(2)));
+  CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[static_cast<size_t>(r.shell.front())].app == AppId::Tasks);
   r.shell.bottom(r.t);
-  CHECK(r.flick(240, 400, 245, 200));
-  CHECK(r.shell.cards().size() == 2 && r.shell.front() == 1);
-  CHECK(logged("wx: card closed app=clock"));
+  CHECK(r.shell.homeCard(2) == 2 && r.shell.cards()[2].app == AppId::Tasks);
+  // The close box closes its card; its place stays empty until Home is left.
+  const Rect box = r.shell.closeBoxTap(0);
+  CHECK(r.tap(box.x + box.w / 2, box.y + box.h / 2));
+  CHECK(logged("wx: card closed app=clock place=1"));
+  CHECK(r.shell.cards().size() == 2 && r.shell.homeCard(0) < 0 && r.shell.homeCard(1) == 0);
+  render(r, "home-closed-one");
+  r.tap(r.shell.cardRect(1));
+  r.shell.bottom(r.t);
+  CHECK(r.shell.homeCard(0) == 0 && r.shell.homeCard(1) == 1 && r.shell.homeCard(2) < 0);
   (void)memos;
+}
+
+// Home with four and six apps open: two rows of two a page, the newest
+// first; the close box takes a tap where it reaches over a neighbour; more
+// than four turn by a flick up or down, with the scroll bar.
+void test_home_pages() {
+  Rig r;
+  const AppId apps[] = {AppId::Calc, AppId::Clock, AppId::Datebook, AppId::Memos, AppId::Tasks, AppId::Reader};
+  for (int k = 0; k < 4; ++k) r.shell.openApp(apps[k], "test");
+  r.shell.bottom(r.t);
+  CHECK(r.shell.homePages() == 1);
+  CHECK(r.shell.cards()[0].app == AppId::Memos && r.shell.homeCard(0) == 0);
+  render(r, "home-four");
+  // Each card where the design puts it, with no border.
+  CHECK(r.shell.cardRect(0).x == 24 && r.shell.cardRect(0).y == 52 && r.shell.cardRect(0).w == 208 &&
+        r.shell.cardRect(0).h == 300);
+  CHECK(r.shell.cardRect(3).x == 248 && r.shell.cardRect(3).y == 390);
+  // The top right card's close box: inside the card, past its corner, and
+  // a tap there reaching over the card to its left (x 248 + 16) goes to it.
+  Screen sc;
+  {
+    Surface s(sc.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  const Rect c1 = r.shell.cardRect(1);
+  CHECK(sc.px[static_cast<size_t>(c1.y - 10) * kScreenW + c1.right()] == kBlack);   // above the card
+  CHECK(sc.px[static_cast<size_t>(c1.y) * kScreenW + c1.right()] == kWhite);        // the X's middle
+  // The top row's boxes clear the status line.
+  CHECK(c1.y - wx::kCloseBoxD / 2 > wx::geo::kStatusH);
+  const Rect b0 = r.shell.closeBoxTap(0);
+  CHECK(b0.right() > r.shell.cardRect(1).x);
+  CHECK(r.tap(r.shell.cardRect(1).x + 4, b0.y + 30));
+  CHECK(r.shell.screen() == Shell::Screen::Home && r.shell.cards().size() == 3);
+  CHECK(logged("wx: card closed app=memos place=1"));
+  r.tap(r.shell.cardRect(1));
+  r.shell.bottom(r.t);
+  r.shell.openApp(AppId::Memos, "test");
+  for (int k = 4; k < 6; ++k) r.shell.openApp(apps[k], "test");
+  r.shell.bottom(r.t);
+  // Six: the page with the one last in front (Reader, first), and a second.
+  CHECK(r.shell.cards().size() == 6 && r.shell.homePages() == 2 && r.shell.homePage() == 0);
+  render(r, "home-six");
+  CHECK(r.flick(240, 500, 245, 300));
+  CHECK(r.shell.homePage() == 1 && r.shell.homeCard(0) == 4 && r.shell.homeCard(2) < 0);
+  CHECK(logged("wx: home page from=1 to=2 of=2"));
+  render(r, "home-six-page-2");
+  CHECK(!r.flick(240, 500, 245, 300));
+  // A card closed on the last page: its place empty; the last card closed,
+  // the page goes and Home shows the first.
+  const Rect b1 = r.shell.closeBoxTap(1);
+  CHECK(r.tap(b1.x + b1.w / 2, b1.y + b1.h / 2));
+  CHECK(r.shell.homePages() == 2 && r.shell.homeCard(1) < 0 && r.shell.homeCard(0) == 4);
+  const Rect b0p2 = r.shell.closeBoxTap(0);
+  CHECK(r.tap(b0p2.x + b0p2.w / 2, b0p2.y + b0p2.h / 2));
+  CHECK(r.shell.homePages() == 1 && r.shell.homePage() == 0 && r.shell.cards().size() == 4);
+  CHECK(r.flick(240, 300, 245, 500) == false);
+  // At a 12 px border on every edge the cards fit the area: the right
+  // column's close boxes clear the area's edge, the top row's the status
+  // line, and the lower row's the favourites' rule.
+  r.shell.setBorder(Border::all(12), "test");
+  const Rect c3 = r.shell.cardRect(3);
+  CHECK(c3.right() + wx::kCloseBoxD / 2 < r.shell.area().w);
+  CHECK(r.shell.cardRect(1).y - wx::kCloseBoxD / 2 > wx::geo::kStatusH);
+  CHECK(c3.bottom() < r.shell.homeRuleY());
+  CHECK(r.shell.cardRect(0).w == 196 && c3.h == 288);
+  render(r, "home-four-edges-12");
+}
+
+// Home with every card closed is empty above the favourites.
+void test_home_empty() {
+  Rig r;
+  r.shell.openApp(AppId::Memos, "test");
+  r.shell.bottom(r.t);
+  const Rect b = r.shell.closeBoxTap(0);
+  CHECK(r.tap(b.x + b.w / 2, b.y + b.h / 2));
+  CHECK(r.shell.cards().empty() && r.shell.front() == -1);
+  Screen sc;
+  {
+    Surface s(sc.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  bool blank = true;
+  for (int y = wx::geo::kStatusH; y < r.shell.homeRuleY(); ++y)
+    for (int x = 0; x < kScreenW; ++x) blank = blank && sc.px[static_cast<size_t>(y) * kScreenW + x] == kWhite;
+  CHECK(blank);
 }
 
 void test_list_paging() {
@@ -270,12 +361,15 @@ void test_menu() {
 }
 
 // The card thumbnails, the three ways side by side at full size: a sheet
-// to compare them by, 288 x 480 each, 24 px apart.
+// to compare them by, each a card (208 x 300 with no border), 24 px apart.
+// Memos, then Clock (not built, so its own screen made smaller).
 void test_thumbnail_sheet() {
   Rig r;
+  r.shell.openApp(AppId::Clock, "test");
   r.shell.openApp(AppId::Memos, "test");
   r.shell.bottom(r.t);
-  const int w = 288 * 3 + 24 * 4, h = 480 + 48;
+  const Rect c0 = r.shell.cardRect(0);
+  const int w = c0.w * 3 + 24 * 4, h = c0.h * 2 + 24 * 3;
   std::vector<uint8_t> sheet(static_cast<size_t>(w) * h, kWhite);
   int k = 0;
   for (wx::CardWay way : {wx::CardWay::Scaled, wx::CardWay::Dithered, wx::CardWay::Drawn}) {
@@ -283,11 +377,13 @@ void test_thumbnail_sheet() {
     Screen sc;
     Surface s(sc.px.data(), RenderMode::Mono);
     r.shell.draw(s, r.t);
-    const Rect c = r.shell.cardRect(0);
-    const int dx = 24 + k * (288 + 24);
-    for (int y = 0; y < c.h; ++y)
-      for (int x = 0; x < c.w; ++x) sheet[static_cast<size_t>(y + 24) * w + dx + x] = s.at(c.x + x, c.y + y);
-    // Its name under it.
+    const int dx = 24 + k * (c0.w + 24);
+    for (int place = 0; place < 2; ++place) {
+      const Rect c = r.shell.cardRect(place);
+      const int dy = 24 + place * (c0.h + 24);
+      for (int y = 0; y < c.h; ++y)
+        for (int x = 0; x < c.w; ++x) sheet[static_cast<size_t>(y + dy) * w + dx + x] = s.at(c.x + x, c.y + y);
+    }
     ++k;
   }
   if (outDir.empty()) return;
@@ -574,6 +670,8 @@ void test_status_line() {
 int main(int argc, char** argv) {
   if (argc > 1) outDir = argv[1];
   test_home_and_launcher();
+  test_home_pages();
+  test_home_empty();
   test_list_paging();
   test_menu();
   test_thumbnail_sheet();

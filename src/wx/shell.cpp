@@ -30,10 +30,15 @@ enum LayerKind : int {
   kEdgeLayer = 5,
 };
 
-// Home's card row: cards 288 x 480 (the screen at 0.6) 24 px apart, the
-// one in front in the middle, its neighbours' edges in view at the sides.
-constexpr int kCardW = 288, kCardH = 480, kCardTop = 70, kCardGap = 24;
+// Home's cards, two rows of two: 24 px in from the area's sides, 16 px
+// apart across, the top row 52 px down (clear of the status line by half a
+// close box and 8 px), the rows 38 px apart (a lower card's close box
+// clears the card above by 24 px) and the lower row 10 px above the
+// favourites' rule. With no border, 208 x 300 at x 24 and 248, y 52 and 390.
+constexpr int kCardSide = 24, kCardGapX = 16, kCardTop = 52, kCardGapY = 38, kCardFoot = 10;
 constexpr int kCardBorder = 2;
+constexpr int kCloseBoxTap = 48;
+constexpr int kCardStripH = 32;  // a card's title strip, its 2 px rule under it
 
 // The device's menu: a popover 320 px wide, so "Screen edges" clears its
 // value, centred under the time, its caret's tip on the status line's
@@ -61,8 +66,38 @@ const std::vector<AppId>& Shell::favourites() {
   return f;
 }
 
-Rect Shell::cardRect(int offset) const {
-  return {(area_.w - kCardW) / 2 + offset * (kCardW + kCardGap), kCardTop, kCardW, kCardH};
+Rect Shell::cardRect(int place) const {
+  const int w = (area_.w - 2 * kCardSide - kCardGapX) / 2;
+  const int h = (homeRuleY() - kCardFoot - kCardTop - kCardGapY) / 2;
+  return {kCardSide + place % 2 * (w + kCardGapX), kCardTop + place / 2 * (h + kCardGapY), w, h};
+}
+
+Rect Shell::closeBoxTap(int place) const {
+  const Rect r = cardRect(place);
+  return {r.right() - kCloseBoxTap / 2, r.y - kCloseBoxTap / 2, kCloseBoxTap, kCloseBoxTap};
+}
+
+int Shell::homePages() const {
+  return std::max(1, (static_cast<int>(places_.size()) + kCardsPerPage - 1) / kCardsPerPage);
+}
+
+int Shell::homeCard(int place) const {
+  const size_t at = static_cast<size_t>(homePage_ * kCardsPerPage + place);
+  return at < places_.size() && places_[at] >= 0 ? cardOf(static_cast<AppId>(places_[at])) : -1;
+}
+
+int Shell::cardOf(AppId id) const {
+  for (size_t i = 0; i < cards_.size(); ++i)
+    if (cards_[i].app == id) return static_cast<int>(i);
+  return -1;
+}
+
+// Home is laid out again from the cards, newest first, on the page that
+// holds the card last in front.
+void Shell::layOutHome() {
+  places_.clear();
+  for (const Card& c : cards_) places_.push_back(static_cast<int>(c.app));
+  homePage_ = front_ >= 0 ? front_ / kCardsPerPage : 0;
 }
 
 // The favourites bar along the area's foot, under a rule 100 px up: the
@@ -222,12 +257,11 @@ int Shell::pages() const { return front_ >= 0 ? pagesOf(card(), clockBaseMs_) : 
 
 bool Shell::openApp(AppId id, const char* from) {
   menu_.close();
-  int at = -1;
-  for (size_t i = 0; i < cards_.size(); ++i)
-    if (cards_[i].app == id) at = static_cast<int>(i);
+  // A new card goes first; a card already open keeps its place.
+  int at = cardOf(id);
   if (at < 0) {
-    at = front_ + 1;
-    cards_.insert(cards_.begin() + at, Card{id});
+    at = 0;
+    cards_.insert(cards_.begin(), Card{id});
   }
   front_ = at;
   screen_ = Screen::App;
@@ -238,6 +272,7 @@ bool Shell::openApp(AppId id, const char* from) {
 
 bool Shell::goHome(const char* why) {
   menu_.close();
+  if (screen_ == Screen::App) layOutHome();
   screen_ = Screen::Home;
   logShown(why);
   return true;
@@ -321,7 +356,7 @@ bool Shell::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   }
   // A tap anywhere on the status line, its rule included, opens the
   // device's menu, on every screen.
-  if (g == Gesture::Tap && downY_ <= geo::kStatusH) {
+  if (g == Gesture::Tap && downY_ < geo::kStatusH) {
     openDeviceMenu(nowMs);
     return true;
   }
@@ -351,42 +386,50 @@ bool Shell::bottom(uint32_t) {
 }
 
 bool Shell::onHome(Gesture g, int x, int y) {
-  const bool any = front_ >= 0;
-  const bool onFront = any && cardRect(0).contains(x, y);
-  if (g == Gesture::Left || g == Gesture::Right) {
-    if (!any) return false;
-    const int to = std::clamp(front_ + (g == Gesture::Left ? 1 : -1), 0, static_cast<int>(cards_.size()) - 1);
-    if (to == front_) return false;
-    front_ = to;
-    logShown(g == Gesture::Left ? "flick_left" : "flick_right");
-    return true;
-  }
-  if (g == Gesture::Up && onFront) {
-    log("wx: card closed app=%s", ui::appKey(card().app));
-    cards_.erase(cards_.begin() + front_);
-    front_ = std::min(front_, static_cast<int>(cards_.size()) - 1);
-    logShown("card_closed");
+  // A flick up or down turns Home's page, as a list's; sideways nothing.
+  if (g == Gesture::Up || g == Gesture::Down) {
+    if (y >= homeRuleY()) return false;
+    const int n = homePages();
+    const int to = std::clamp(homePage_ + (g == Gesture::Up ? 1 : -1), 0, n - 1);
+    log("wx: home page from=%d to=%d of=%d", homePage_ + 1, to + 1, n);
+    if (to == homePage_) return false;
+    homePage_ = to;
+    logShown("home_page");
     return true;
   }
   if (g != Gesture::Tap) return false;
-  if (onFront) {
+  // A close box takes a tap before the cards, its own card's or a
+  // neighbour's under its reach.
+  for (int p = 0; p < kCardsPerPage; ++p)
+    if (homeCard(p) >= 0 && closeBoxTap(p).contains(x, y)) return closeCard(p);
+  for (int p = 0; p < kCardsPerPage; ++p) {
+    const int i = homeCard(p);
+    if (i < 0 || !cardRect(p).contains(x, y)) continue;
+    front_ = i;
     screen_ = Screen::App;
     log("wx: open app=%s from=card", ui::appKey(card().app));
     logShown("card");
     return true;
   }
-  for (int side : {-1, 1}) {
-    const int i = front_ + side;
-    if (any && i >= 0 && i < static_cast<int>(cards_.size()) && cardRect(side).contains(x, y)) {
-      front_ = i;
-      logShown("side_card");
-      return true;
-    }
-  }
   for (int i = 0; i < static_cast<int>(favourites().size()); ++i)
     if (favouriteRect(i).contains(x, y)) return openApp(favourites()[static_cast<size_t>(i)], "favourite");
   if (launcherMark().contains(x, y)) return openLauncher("mark");
   return false;
+}
+
+// Closes the card at `place`: the place stays, empty, until Home is left;
+// empty places at the end go, and with them a page left empty.
+bool Shell::closeCard(int place) {
+  const int i = homeCard(place);
+  if (i < 0) return false;
+  log("wx: card closed app=%s place=%d", ui::appKey(cards_[static_cast<size_t>(i)].app), homePage_ * kCardsPerPage + place + 1);
+  places_[static_cast<size_t>(homePage_ * kCardsPerPage + place)] = -1;
+  cards_.erase(cards_.begin() + i);
+  if (front_ > i || front_ >= static_cast<int>(cards_.size())) --front_;
+  while (!places_.empty() && places_.back() < 0) places_.pop_back();
+  homePage_ = std::min(homePage_, homePages() - 1);
+  logShown("card_closed");
+  return true;
 }
 
 bool Shell::onLauncher(Gesture g, int x, int y) {
@@ -448,7 +491,7 @@ void Shell::openMenu() {
   items.push_back({memos ? "About Memos" : "About Tasks"});
   // The caret's tip under the ellipsis's middle dot, the box's top through
   // the lower third of the app's line.
-  menu_.popover(std::move(items), area_.ellipsisCx(), 60, 276, area_.w - 8);
+  menu_.popover(std::move(items), area_.ellipsisCx(), Area::kEllipsisCy + 7, 276, area_.w - 8);
   menuLayerKind_[0] = kAppMenu;
   log("wx: menu open app=%s", ui::appKey(c.app));
   logShown("menu");
@@ -748,20 +791,16 @@ void Shell::drawApp(Surface& s, const Card& c, uint32_t nowMs) const {
   }
 }
 
+int Shell::cardStripBottom(const Rect& r) const { return r.y + kCardStripH; }
+
 void Shell::drawCardSmall(Surface& s, const Card& c, const Rect& r, uint32_t nowMs) const {
-  // The app again at card size: its line 34 px, the rows 34 px in Mini, the
-  // foot 30 px; no status line, which Home has over the cards.
+  // The app's list again at card size, under the title strip: a page of
+  // the same rows as the app's, in Mini, each as tall as fits (23 px with
+  // no border); no foot. Its scroll bar when the list has more pages.
   const ui::Font& mini = type::mini();
-  s.text(type::smallBold(), r.x + 10, type::capsTop(type::smallBold(), r.y, 34), ui::appTitle(c.app), kBlack);
-  const std::string f = filterName(c);
-  if (!f.empty())
-    s.text(mini, r.x + 14 + Surface::textWidth(type::smallBold(), ui::appTitle(c.app)), type::capsTop(mini, r.y + 2, 34),
-           f.c_str(), kBlack);
-  ellipsis(s, r.right() - 22, r.y + 18, 4, 6);
-  s.fill({r.x, r.y + 34, r.w, 2}, kBlack);
-  constexpr int kRow = 34;
-  const int top = r.y + 36, right = r.right() - 16;
   const int perPage = area_.rowsPerPage();
+  const int top = cardStripBottom(r) + 2, right = r.right() - 16;
+  const int kRow = std::min(23, (r.bottom() - kCardBorder - top) / perPage);
   const int first = c.page * perPage;
   int n = 0;
   if (c.app == AppId::Memos) {
@@ -782,12 +821,12 @@ void Shell::drawCardSmall(Surface& s, const Card& c, const Rect& r, uint32_t now
       const int y = top + i * kRow;
       const ui::TaskRow& row = rows[static_cast<size_t>(first + i)];
       if (row.heading) {
-        s.text(mini, r.x + 10, type::capsTop(mini, y + 6, kRow - 6), ui::taskHeadingName(row.group), kBlack);
+        s.text(mini, r.x + 10, type::capsTop(mini, y + 4, kRow - 4), ui::taskHeadingName(row.group), kBlack);
       } else {
         const ui::Task& t = all[static_cast<size_t>(row.task)];
         checkBox(s, r.x + 10, y + (kRow - 12) / 2, 12, t.done);
-        const std::string d = ui::fitted(mini, t.description, right - r.x - 32);
-        s.text(mini, r.x + 30, type::capsTop(mini, y, kRow), d.c_str(), kBlack);
+        const std::string d = ui::fitted(mini, t.description, right - r.x - 30);
+        s.text(mini, r.x + 28, type::capsTop(mini, y, kRow), d.c_str(), kBlack);
       }
       s.fill({r.x + 10, y + kRow - 1, right - r.x - 10, 1}, kBlack);
     }
@@ -795,40 +834,53 @@ void Shell::drawCardSmall(Surface& s, const Card& c, const Rect& r, uint32_t now
   const int pages = std::max(1, (n + perPage - 1) / perPage);
   if (pages > 1) {
     const ui::marks::ScrollBarShape small = {3, 5, 5, 5, 0.5f, 12, 3, 8};
-    ui::marks::scrollBar(s, static_cast<float>(c.page) / pages, 1.0f / pages, top, r.y + 443, r.right() - 8, small);
+    ui::marks::scrollBar(s, static_cast<float>(c.page) / pages, 1.0f / pages, top, top + perPage * kRow,
+                         r.right() - 8, small);
   }
-  s.fill({r.x, r.y + 443, r.w, 1}, kBlack);
-  frame(s, {r.x + 10, r.y + 449, 50, 26}, 1);
-  s.textCentered(mini, r.x + 10, 50, type::capsTop(mini, r.y + 449, 26), "New", kBlack);
 }
 
 void Shell::drawCard(Surface& s, const Card& c, const Rect& r, uint32_t nowMs) const {
-  const Rect clip = {std::max(r.x, 0), r.y, std::min(r.right(), area_.w) - std::max(r.x, 0), r.h};
-  if (clip.w <= 0) return;
   // A clip is set in the screen's coordinates.
-  s.setClip({clip.x + area_.x, clip.y + area_.y, clip.w, clip.h});
+  s.setClip({r.x + area_.x, r.y + area_.y, r.w, r.h});
   s.fill(r, kWhite);
-  // Drawn again where the shell can (Memos and Tasks); any other app's
-  // screen made smaller and dithered, which needs nothing of the app.
+  // The title strip: the app's name in Small bold, a chosen category's
+  // name beside it in Mini, a 2 px rule under it. Clear of the close box,
+  // which covers the strip's upper right corner.
+  const int strip = cardStripBottom(r);
+  const int nameRight =
+      s.text(type::smallBold(), r.x + 10, type::capsTop(type::smallBold(), r.y, kCardStripH), ui::appTitle(c.app), kBlack);
+  const std::string f = filterName(c);
+  if (!f.empty()) {
+    const std::string fit = ui::fitted(type::mini(), f, r.right() - kCloseBoxD / 2 - 6 - (nameRight + 6));
+    s.text(type::mini(), nameRight + 6, type::capsTop(type::mini(), r.y + 2, kCardStripH), fit.c_str(), kBlack);
+  }
+  s.fill({r.x, strip, r.w, 2}, kBlack);
+  // Under it the app again: drawn again where the shell can (Memos and
+  // Tasks); any other app's screen under its top bar made smaller, by the
+  // card's width over the area's, and dithered, which needs nothing of the
+  // app.
   const CardWay way = cardWay_ == CardWay::Drawn && !listApp(c.app) ? CardWay::Dithered : cardWay_;
   if (way == CardWay::Drawn) {
     drawCardSmall(s, c, r, nowMs);
   } else {
-    // The whole screen at full size, then made smaller: the area's part
-    // of it, which drawApp() draws from the top-left.
     std::vector<uint8_t> px(static_cast<size_t>(ui::kScreenW) * ui::kScreenH, kWhite);
     Surface full(px.data(), s.mode());
     drawApp(full, c, nowMs);
-    if (area_.w != ui::kScreenW)
-      for (int y = 1; y < area_.h; ++y)
-        std::copy_n(px.begin() + static_cast<long>(y) * ui::kScreenW, area_.w, px.begin() + static_cast<long>(y) * area_.w);
-    std::vector<uint8_t> small = scaleDown(px.data(), area_.w, area_.h, r.w, r.h);
+    const int dstW = r.w - 2 * kCardBorder;
+    int dstH = r.bottom() - kCardBorder - (strip + 2);
+    int srcH = std::min(area_.h - geo::kContentTop, (dstH * area_.w + dstW / 2) / dstW);
+    dstH = std::min(dstH, (srcH * dstW + area_.w / 2) / area_.w);
+    // The area's content, under the app's line, as one block.
+    for (int y = 0; y < srcH; ++y)
+      std::copy_n(px.begin() + static_cast<long>(geo::kContentTop + y) * ui::kScreenW, area_.w,
+                  px.begin() + static_cast<long>(y) * area_.w);
+    std::vector<uint8_t> small = scaleDown(px.data(), area_.w, srcH, dstW, dstH);
     if (way == CardWay::Scaled) {
       cutAtHalf(small);
     } else {
-      ditherAtkinson(small, r.w, r.h);
+      ditherAtkinson(small, dstW, dstH);
     }
-    blit(s, small, r.w, r.h, r.x, r.y);
+    blit(s, small, dstW, dstH, r.x + kCardBorder, strip + 2);
   }
   frame(s, r, kCardBorder);
   s.setClip(area_.onScreen());
@@ -836,19 +888,24 @@ void Shell::drawCard(Surface& s, const Card& c, const Rect& r, uint32_t nowMs) c
 
 void Shell::drawHome(Surface& s, uint32_t nowMs) const {
   statusLine(s, area_, shownTime_.c_str(), battery_);
-  if (front_ < 0) {
-    s.textCentered(type::small(), 0, area_.w, 300, "No apps open", kBlack);
-  } else {
-    for (int side : {-1, 1}) {
-      const int i = front_ + side;
-      if (i >= 0 && i < static_cast<int>(cards_.size())) drawCard(s, cards_[static_cast<size_t>(i)], cardRect(side), nowMs);
-    }
-    drawCard(s, card(), cardRect(0), nowMs);
-    s.textCentered(type::main(), 0, area_.w, type::capsTop(type::main(), 566, 32), ui::appTitle(card().app), kBlack);
-    char of[24];
-    std::snprintf(of, sizeof(of), "%d of %d", front_ + 1, static_cast<int>(cards_.size()));
-    s.textCentered(type::mini(), 0, area_.w, type::capsTop(type::mini(), 598, 18), of, kBlack);
+  // The cards of the page shown, then their close boxes over them, each on
+  // its card's upper right corner; empty places and an empty Home are
+  // blank.
+  for (int p = 0; p < kCardsPerPage; ++p) {
+    const int i = homeCard(p);
+    if (i >= 0) drawCard(s, cards_[static_cast<size_t>(i)], cardRect(p), nowMs);
   }
+  for (int p = 0; p < kCardsPerPage; ++p) {
+    if (homeCard(p) < 0) continue;
+    const Rect r = cardRect(p);
+    closeBox(s, r.right(), r.y);
+  }
+  // The thin scroll bar when there is more than one page, from under the
+  // top row's close boxes to the lower row's foot.
+  const int pages = homePages();
+  if (pages > 1)
+    ui::marks::scrollBar(s, static_cast<float>(homePage_) / pages, 1.0f / pages, kCardTop + kCloseBoxD / 2 + 4,
+                         cardRect(2).bottom(), area_.scrollRail(), kScrollBarShape);
 }
 
 // The favourites bar: a rule, the favourites, and the launcher's mark,

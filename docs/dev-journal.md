@@ -5466,3 +5466,25 @@ surface's shift and clip, as PxOS's App does for its area.
 **Decision: a width closes the menu.** As every choice in a WxOS menu
 does, and as PxOS's popup does; a layer's content never changes in place.
 Setting four edges means opening the menu four times, which is rare.
+
+## 2026-12-16: WxOS's black status line and Home as four cards (branch `opus/wxos-home-four-cards`)
+
+Goal: the owner's choices from the design round after trying WxOS: a
+black 30 px status line with the time in Small, and Home as four cards a
+page with a close box on each card's corner, in place of the card row
+turned by sideways flicks, each of which cost a refresh. What is built is
+in [wxos.md](wxos.md#homes-cards).
+
+**Decision: the app's line gives up the status line's 6 px.** It is 52 px
+(y 30 to 82) in place of 57, so a list still starts at y 84 with eleven
+rows a page.
+
+**Decision: a card opened again keeps its place.** "Newest opened first"
+is read as when its card was made: a card opened from Home, a favourite or
+the launcher stays where it is, so Home does not reshuffle on every visit
+(design axiom 3). Home is laid out again only when it is come back to from
+an app, on the page holding that app.
+
+**Decision: the quick settings' caret rises out of the black line.** Its
+tip is on the status line's foot, so the white caret reads as coming out
+of the line, and covers neither the time nor the battery.
