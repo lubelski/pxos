@@ -1,0 +1,155 @@
+// WxOS's shell (docs/wxos.md): Home's row of cards, the launcher, and the
+// apps under the top bar, with their ellipsis menu. The first build has
+// Memos' and Tasks' lists, read from the shared record store through
+// ui::MemoBook and ui::TaskBook; any other app opens as a screen that says
+// it is not built yet. Opening or editing a record is not built.
+//
+// Input comes as a contact: press() when a finger comes down, release()
+// when it lifts. What a contact does is decided at the lift, by ui/flick.h's
+// classifyNav() with no short direction: a flick up, down, left or right
+// of at least kFlickUpMinPx, or a tap where the finger came down. The pad
+// below the screen is bottom(). Log lines start "wx: ". Pure C++.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "../store/categories.h"
+#include "../store/collection.h"
+#include "../ui/gfx.h"
+#include "../ui/icons.h"
+#include "../ui/memos.h"
+#include "../ui/tasks.h"
+#include "menu.h"
+#include "thumbnail.h"
+
+namespace wx {
+
+// What a card is in memory (docs/wxos.md, "Not known until tried"): the
+// app and its place, as PxOS's saveAppState() keeps an app's place when it
+// is left, and nothing more. Its picture is drawn again from these and the
+// store whenever Home is drawn, so a card never shows what is no longer so.
+struct Card {
+  ui::AppId app;
+  uint32_t filter = ui::kAllCategories;  // the category its list shows
+  int page = 0;                          // the list's page
+};
+
+class Shell {
+ public:
+  enum class Screen : uint8_t { Home, Launcher, App };
+  using LogFn = void (*)(const char* line);
+
+  // The collections null: in memory only. `clockSeconds` is the time at
+  // `nowMs`, in seconds since 2000-01-01 (ui/clock.h).
+  Shell(uint32_t nowMs, int64_t clockSeconds, LogFn log, store::Collection* memos = nullptr,
+        store::Collection* tasks = nullptr, store::Collection* categories = nullptr);
+  ~Shell();
+  Shell(const Shell&) = delete;
+  Shell& operator=(const Shell&) = delete;
+
+  // A finger down at portrait (x, y), and its lift, last at (x, y) after
+  // `heldMs`. True when the screen changed and wants drawing.
+  bool press(int x, int y, uint32_t nowMs);
+  bool release(int x, int y, uint32_t heldMs, uint32_t nowMs);
+  // The pad below the screen: Home from an app; from Home the launcher
+  // (proposed in the design, not decided); the launcher closed.
+  bool bottom(uint32_t nowMs);
+  // The time, read again (the clock chip): true when the minute shown changed.
+  bool setClock(int64_t seconds, uint32_t nowMs);
+  bool tick(uint32_t nowMs);
+  bool setBattery(int percent);
+
+  void draw(ui::Surface& s, uint32_t nowMs) const;
+
+  // Opens app `id` as the card in front: its card, or a new one after the
+  // card in front.
+  bool openApp(ui::AppId id, const char* from);
+  bool goHome(const char* why);
+  bool openLauncher(const char* from);
+
+  // What the tests and the simulator's scenarios look at.
+  Screen screen() const { return screen_; }
+  const std::vector<Card>& cards() const { return cards_; }
+  int front() const { return front_; }
+  const Menu& menu() const { return menu_; }
+  int pages() const;
+  void setCardWay(CardWay w) { cardWay_ = w; }
+  CardWay cardWay() const { return cardWay_; }
+  ui::MemoBook& memos() { return memos_; }
+  ui::TaskBook& tasks() { return tasks_; }
+  store::Categories& categories() { return cats_; }
+  // Where things are, for a test or a scenario to tap.
+  static ui::Rect cardRect(int offset);  // 0 the card in front, -1 left of it, 1 right
+  static ui::Rect favouriteRect(int i);
+  static constexpr ui::Rect kLauncherMark = {404, 716, 40, 56};
+  static ui::Rect launcherCell(int i);
+  static constexpr ui::Rect kLauncherClose = {416, 140, 48, 48};
+  static constexpr int kSheetTop = 120;
+
+  // The launcher's apps, A to Z, and the favourites under the card row.
+  static const std::vector<ui::AppId>& launcherApps();
+  static const std::vector<ui::AppId>& favourites();
+
+ private:
+  enum class Gesture : uint8_t { Tap, Up, Down, Left, Right, None };
+  void log(const char* fmt, ...) const;
+  void logShown(const char* why) const;
+  std::string timeText(uint32_t nowMs) const;
+  int64_t clockAt(uint32_t nowMs) const;
+  int32_t today(uint32_t nowMs) const;
+
+  Card& card() { return cards_[static_cast<size_t>(front_)]; }
+  const Card& card() const { return cards_[static_cast<size_t>(front_)]; }
+  bool listApp(ui::AppId id) const { return id == ui::AppId::Memos || id == ui::AppId::Tasks; }
+  int categoryApp(ui::AppId id) const;  // its index in cats_, -1 for none
+  std::string filterName(const Card& c) const;
+  int rowCount(const Card& c, uint32_t nowMs) const;
+  int pagesOf(const Card& c, uint32_t nowMs) const;
+  void applyFilter(const Card& c) const;
+
+  bool onHome(Gesture g, int x, int y);
+  bool onLauncher(Gesture g, int x, int y);
+  bool onApp(Gesture g, int x, int y);
+  bool onMenu(int x, int y);
+  void openMenu();
+  void openLayer(int row);
+  bool choose(int layer, int row);
+
+  // Drawing. drawApp() draws an app's whole screen at full size: what a
+  // card shows, made smaller, in the Scaled and Dithered ways.
+  void drawHome(ui::Surface& s, uint32_t nowMs) const;
+  void drawLauncher(ui::Surface& s) const;
+  void drawApp(ui::Surface& s, const Card& c, uint32_t nowMs) const;
+  void drawList(ui::Surface& s, const Card& c, uint32_t nowMs) const;
+  void drawCard(ui::Surface& s, const Card& c, const ui::Rect& r, uint32_t nowMs) const;
+  void drawCardSmall(ui::Surface& s, const Card& c, const ui::Rect& r, uint32_t nowMs) const;
+
+  LogFn log_;
+  int64_t clockBase_;
+  uint32_t clockBaseMs_;
+  int battery_ = -1;
+  std::string shownTime_;
+
+  store::Collection* memosStore_;
+  store::Collection* tasksStore_;
+  mutable ui::MemoBook memos_;
+  mutable ui::TaskBook tasks_;
+  store::Categories cats_;
+  int catMemos_ = -1, catTasks_ = -1;
+
+  Screen screen_ = Screen::Home;
+  std::vector<Card> cards_;
+  int front_ = -1;
+  Menu menu_;
+  int menuLayerKind_[Menu::kMaxLayers] = {};  // what each layer is: 0 the app's menu, 1 Category, 2 Sort by
+  CardWay cardWay_ = CardWay::Drawn;
+
+  bool down_ = false;
+  int downX_ = 0, downY_ = 0;
+};
+
+const char* screenName(Shell::Screen s);  // "home", "launcher", "app"
+
+}  // namespace wx

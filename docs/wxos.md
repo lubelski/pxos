@@ -41,8 +41,8 @@ between.
   above the sheet, and by the pad below the screen.
 - **An app** fills the screen under the top bar.
 
-The pad below the screen goes Home from an app. Proposed, not decided: from
-Home it opens the launcher, and a long press anywhere raises the favourites
+The pad below the screen goes Home from an app. Proposed, not decided, and what
+the first build does: from Home it opens the launcher, and a long press anywhere raises the favourites
 over the app.
 
 ## The top bar
@@ -52,8 +52,9 @@ the right. Under it the app's line holds a large title at the left and an
 ellipsis of three circles at the right, with a 2 px rule below.
 
 The title is only a title. The app's menu is behind the ellipsis. A
-category or other filter is an item in that menu. Proposed, not decided:
-when a filter is chosen its name shows beside the title as plain text.
+category or other filter is an item in that menu. Proposed, not decided,
+and what the first build does: when a filter is chosen its name shows
+beside the title as plain text, in Small on the title's baseline.
 
 The device's menu (light, Wi-Fi, dark, turning the screen, sleep) opens
 from the status line.
@@ -82,7 +83,12 @@ or by a tick (drawn with the fill).
 ## Paging
 
 A flick up or down on content turns a page, decided when the finger lifts,
-as `ui/flick.h` already decides it for PxOS's Scroll slot. The scroll bar
+by `ui/flick.h`. The first build uses its `classifyNav()` with no short
+direction: a flick needs 24 px whichever way it goes, and a contact that
+moves no more than 16 px is a tap where it came down. PxOS's Scroll slot
+takes a flick down at 8 px, because the slot sits on the glass's bottom
+edge; content in the middle of the screen has no such edge, and at 8 px a
+careless tap would turn the page. The scroll bar
 is PxOS's thin one with an arrowhead at each end, shown only when there is
 more than one page. The arrowheads are marks, not buttons. A drag in the
 screen's right edge still jumps a long way, as in PxOS.
@@ -105,7 +111,10 @@ offers one of its own.
 
 The line heights are the design's. Each size still has to be drawn as a
 1-bit font. Until then a build may stand in the nearest PxOS font and say
-so. The Reader keeps 1-bit fonts by default. A reader with smoothed fonts
+so. The first build's stand-ins (`src/wx/type.h`): Display is Digits
+Medium (a 58 px line, figures only), Title Classic Bold (33), Main Classic
+Standard and Bold (33), Small Compact (22), and Mini Glance (16, which has
+no % or ellipsis). Each is placed in the design's line by its capitals. The Reader keeps 1-bit fonts by default. A reader with smoothed fonts
 is planned for a later revision.
 
 ## Search
@@ -121,18 +130,66 @@ Reader's own bars.
 
 ## Not known until tried
 
-- Whether a card can be the app's screen made smaller. A 480 px screen
-  scaled to 0.6 in 1 bit may not stay readable. The other ways are to draw
-  the app again at card size in Mini type, or to scale and dither.
-- What a card is in memory: an app that keeps its state when left, or a
-  picture of its last screen.
 - How a flick read at lift feels with a fast refresh of about half a
   second, and whether the touch panel reports a touch that starts in its
   last 20 px. Only the device can answer these.
 
+## What the first build settled
+
+Both answered in the simulator's and host tests' pixels
+(`test/host/test_wx.cpp`, `wx-thumbnails.png` and `wx-home-*.png`).
+
+**Whether a card can be the app's screen made smaller.** Three ways were
+drawn, the card 288 x 480, the screen at 0.6:
+
+- Scaled: the screen averaged down and cut at half. Text in Main and Title
+  stays readable, since their 3 px strokes keep more than half their ink.
+  But a 1 px rule falls across two rows of the card at most places, each
+  less than half covered, so about half the list's rules vanish, and which
+  ones depends on where the row falls. The status line's Mini time turns
+  to a smudge.
+- Dithered (Atkinson's error diffusion): every rule survives as a dotted
+  line and the text is still readable, a little ragged. It needs nothing
+  of the app.
+- Drawn again at card size, in Mini: crisp, every line where it should
+  be, and smaller text than the scaled ways, since Glance is a 16 px line.
+  It needs a card drawing for each app.
+
+The build draws Memos' and Tasks' cards again (Drawn) and any other app's
+screen made smaller and dithered. Scaling needs a second 480 x 800 tone
+buffer (384,000 bytes) while each card is drawn; drawing again needs none.
+
+**What a card is in memory.** PxOS keeps nothing of an app once it is left
+but a few numbers of its place (`App::saveAppState()`: Memos' memo, cursor
+and list page and category; Tasks' the same), in an app preference record
+of the kind Unsaved, and opens it there again. A WxOS card is the same: the
+app and its place (`wx::Card`: the category its list shows and its page),
+a few bytes. Its picture is drawn again from the store each time Home is
+drawn, so it never shows what is no longer so, and no picture is kept. A
+picture kept would be 17,280 bytes a card at 1 bit; keeping one would only
+pay once drawing an app's card again is slower than a refresh.
+
 ## The first build
 
-Simulator only. The status line, the card row, the launcher grid, Memos and
-Tasks under the new top bar, one ellipsis menu with a Category layer, and
-flick paging. It answers the first two questions above and gives renders to
-judge the rest by.
+Simulator and host tests only. The status line, the card row, the launcher
+grid, Memos and Tasks under the new top bar, the ellipsis menu with its
+Category and Sort by layers, and flick paging. Opening or editing a record,
+search, the device's menu, sleep, and settings are not built. A device
+build compiles (`pio run -e x4pro-wx`) and has not run on a device.
+
+Geometry is the design's round 3 (rows J and K): the menu's layer starts
+halfway down the row that opened it and steps 46 px toward the middle; the
+list's rows are 56 px, eleven a page; the scroll bar's arrowheads are 9 px
+across, its rail 1 px and its thumb 5 px. The launcher shows PxOS's 60 px
+icons in the design's 64 px squares, and the favourites PxOS's icons too.
+
+Seen once drawn in real pixels:
+
+- Tasks' due-date headings take a whole 56 px row each, so a page shows
+  fewer tasks than its eleven rows suggest.
+- A layer over the first menu hides the lower half of the row that opened
+  it, its label included; the stipple marks what is left of it.
+- The light stipple that marks a row (one pixel in eight) reads faint in
+  1 bit; a denser one would mark more and crowd the text.
+- The scroll bar and a menu's shadow still touch at the screen's right
+  edge, as accepted for the first version.

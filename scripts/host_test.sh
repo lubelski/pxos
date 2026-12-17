@@ -12,7 +12,8 @@
 # with a desktop and the shared format files in sync-tests/ (test_sync), its
 # pairing and sealed sessions (test_sync_secure), where the store's memory goes (test_store_memory, built
 # without the sanitizers since it counts operator new), the power button's and sleep's (test_power), Drive's session rules, records and the card's clean mark (test_drive), the serial log's drops and timing (test_serial_log), developer mode's commands and screenshot framing (test_dev) and the storage
-# and clock probe's (test_storage_probe). With an out-dir, also
+# and clock probe's (test_storage_probe), and WxOS's shell's (test_wx, its
+# screens wx-*.png). With an out-dir, also
 # writes their screens as portrait PNGs into that folder. Never talks to a
 # device.
 #
@@ -76,12 +77,18 @@ UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/marks.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/font_data_glance.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
   src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/app_reader_bars.cpp src/ui/app_reader_library.cpp src/ui/reader_layout.cpp src/ui/reader_files.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/ui/files.cpp src/ui/app_files.cpp src/ui/app_scroll.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_navigator.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK"
 
+# WxOS's shell (src/wx/, docs/wxos.md) and what it shares with PxOS's.
+WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/thumbnail.cpp src/ui/gfx.cpp src/ui/marks.cpp \
+  src/ui/icons.cpp src/ui/fonts.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/memos.cpp src/ui/tasks.cpp \
+  src/ui/records.cpp src/storage/card.cpp $FONT_DATA $STORE"
+
 # Each test binary, one a line: "name: sources". test_store_memory is built
 # without the sanitizers, since it counts operator new.
 {
   echo "test_probe: test/host/test_probe.cpp src/probe/render.cpp"
   echo "test_refresh_probe: test/host/test_refresh_probe.cpp src/refresh_probe/refresh_probe.cpp src/probe/render.cpp"
   echo "test_ui: test/host/test_ui.cpp src/dev/dev_apps.cpp src/dev/dev_command.cpp $UI"
+  echo "test_wx: test/host/test_wx.cpp $WX"
   echo "test_storage_probe: test/host/test_storage_probe.cpp src/storage_probe/records.cpp \
     src/storage_probe/store_tests.cpp src/storage_probe/fat_check.cpp src/storage_probe/rtc.cpp \
     src/storage_probe/probe_app.cpp src/storage/card.cpp src/probe/render.cpp"
@@ -186,6 +193,7 @@ if [ "$RENDERS" -eq 0 ]; then
     start "$t" "$OUT/$t"
   done
 fi
+start "test_wx" "$OUT/test_wx" ${SHOTS:+"$SHOTS"}
 start "test_storage_probe" "$OUT/test_storage_probe" ${SHOTS:+"$SHOTS"}
 wait
 

@@ -1,0 +1,37 @@
+# WxOS's first shell (docs/wxos.md), run by x4sim-wx on a blank flash:
+# Home with no card, the launcher from the pad, Memos from the launcher
+# (the nine first-run memos), a flick up on its one page, the ellipsis
+# menu and its Category layer, then Home with Memos' card. The screens are
+# checked against test_wx's renders of the same placeholders.
+0:WAIT:^wx: refresh n=1
+0:SHOT:wx-home-empty.png
+0:HOME
+0:WAIT:^wx: shown screen=launcher
+0:WAIT:^wx: refresh n=2
+0:SHOT:wx-launcher-empty.png
+# Memos, the launcher's seventh app: row 2, column 3.
+200:TAP:300,376
+0:WAIT:^wx: open app=memos from=launcher
+0:WAIT:^wx: refresh n=3
+0:SHOT:wx-seeded-memos.png
+# A flick up, decided at the lift: one page, so it stays.
+200:FLICK:200,500,205,300
+0:WAIT:^wx: contact from=200,500 .* move=up reason=flick
+0:WAIT:^wx: page app=memos from=1 to=1 of=1
+# The ellipsis, then Category, the menu's second row.
+200:TAP:444,53
+0:WAIT:^wx: menu open app=memos
+0:WAIT:^wx: refresh n=4
+200:TAP:260,151
+0:WAIT:^wx: menu layer=Category depth=2
+0:WAIT:^wx: refresh n=5
+0:SHOT:wx-seeded-memos-category.png
+# Work, the layer's third row.
+200:TAP:250,320
+0:WAIT:^wx: category app=memos chosen="Work"
+0:WAIT:^wx: refresh n=6
+0:HOME
+0:WAIT:^wx: shown screen=home app=memos cards=1
+0:WAIT:^wx: refresh n=7
+0:SHOT:wx-seeded-home.png
+0:QUIT

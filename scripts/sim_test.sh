@@ -7,6 +7,7 @@
 #   mono/, gray4/     the organizer's cases in each render mode (x4sim, x4sim-gray)
 #   blocking/,        the organizer built with blocking refreshes, or with
 #   window/           windowed line refreshes (x4sim-blocking, x4sim-window)
+#   wx/               WxOS's case (x4sim-wx)
 #   host/             the host tests' reference renders
 # Screens that have a host-test counterpart must match it byte for byte.
 # Headless: no window, no SDL. Never talks to a device.
@@ -1080,6 +1081,16 @@ PY
   rm -rf "$shots"
 done
 python3 -I scripts/test_device.py -q || failures=$((failures + 1))
+
+# --- WxOS (docs/wxos.md) -------------------------------------------------------
+
+# The second shell on a blank flash: Home, the launcher, Memos, its menu
+# and Category layer, and Home with Memos' card, each screen test_wx's.
+runin wx x4sim-wx wx-shell
+for f in home-empty launcher-empty seeded-memos seeded-memos-category seeded-home; do
+  same "wx/wx-$f.png" "wx-$f.png"
+done
+count wx/wx-shell.log '^wx: refresh n=' 7
 
 # --- Packaging ----------------------------------------------------------------
 
