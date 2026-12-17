@@ -1,0 +1,14 @@
+# The screen's edges, part 2 of 2: a blank flash folder, given the NVS
+# that part 1 wrote (sim_test.sh copies it). WxOS boots inside the border
+# PxOS's record now holds, opens Memos from the launcher and shows the
+# screen test_wx draws with the same border (wx-seeded-memos-edges.png).
+0:WAIT:^wx: settings read=loaded bytes=[0-9]+ border top=8 bottom=0 left=4 right=0$
+0:WAIT:^wx: black_border top=8 bottom=0 left=4 right=0 area=4,8,476x792 rows=10 why=settings$
+0:WAIT:^wx: refresh n=1 
+200:HOME
+0:WAIT:^wx: refresh n=2 
+200:TAP:300,376
+0:WAIT:^wx: shown screen=app app=memos cards=1 
+0:WAIT:^wx: refresh n=3 
+0:SHOT:wx-seeded-memos-edges.png
+0:QUIT

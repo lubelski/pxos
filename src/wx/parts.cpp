@@ -18,11 +18,11 @@ void frame(Surface& s, const Rect& r, int t) {
   s.fill({r.right() - t, r.y, t, r.h}, kBlack);
 }
 
-void statusLine(Surface& s, const char* time, int percent) {
-  s.textFiguresCentered(type::mini(), 0, ui::kScreenW, type::capsTop(type::mini(), 0, geo::kStatusH), time, kBlack);
+void statusLine(Surface& s, const Area& a, const char* time, int percent) {
+  s.textFiguresCentered(type::mini(), 0, a.w, type::capsTop(type::mini(), 0, geo::kStatusH), time, kBlack);
   // The battery: a 22 x 12 outline with a 2 x 4 tip, filled from the left
   // by the level; empty with a dot in the middle when it is not known.
-  const Rect b = {444, 6, 22, 12};
+  const Rect b = {a.w - 36, 6, 22, 12};
   frame(s, b, 1);
   s.fill({b.right(), b.y + 4, 2, 4}, kBlack);
   if (percent >= 0) {
@@ -31,14 +31,14 @@ void statusLine(Surface& s, const char* time, int percent) {
   } else {
     s.fill({b.x + 10, b.y + 5, 2, 2}, kBlack);
   }
-  s.fill({0, geo::kStatusH, ui::kScreenW, 1}, kBlack);
+  s.fill({0, geo::kStatusH, a.w, 1}, kBlack);
 }
 
 void ellipsis(Surface& s, float cx, float cy, float d, float gap) {
   for (int i = -1; i <= 1; ++i) s.fillEllipse(cx + i * gap - d / 2, cy - d / 2, d, d, kBlack);
 }
 
-void appLine(Surface& s, const char* title, const char* filter) {
+void appLine(Surface& s, const Area& a, const char* title, const char* filter) {
   const int band = geo::kAppRuleY - geo::kAppLineTop;
   const int top = type::capsTop(type::title(), geo::kAppLineTop, band);
   const int x = s.text(type::title(), geo::kTitleX, top, title, kBlack);
@@ -47,21 +47,21 @@ void appLine(Surface& s, const char* title, const char* filter) {
     const int base = top + type::title().ascent;
     s.text(type::small(), x + 12, base - type::small().ascent, filter, kBlack);
   }
-  ellipsis(s, geo::kEllipsisCx, geo::kEllipsisCy);
-  s.fill({0, geo::kAppRuleY, ui::kScreenW, 2}, kBlack);
+  ellipsis(s, a.ellipsisCx(), Area::kEllipsisCy);
+  s.fill({0, geo::kAppRuleY, a.w, 2}, kBlack);
 }
 
-Rect rowRect(int i) { return {0, geo::kContentTop + i * geo::kRowH, geo::kTextRight, geo::kRowH}; }
+Rect rowRect(const Area& a, int i) { return {0, geo::kContentTop + i * geo::kRowH, a.textRight(), geo::kRowH}; }
 
-void rowRule(Surface& s, int i) {
-  const Rect r = rowRect(i);
-  s.fill({geo::kTitleX, r.bottom() - 1, geo::kTextRight - geo::kTitleX, 1}, kBlack);
+void rowRule(Surface& s, const Area& a, int i) {
+  const Rect r = rowRect(a, i);
+  s.fill({geo::kTitleX, r.bottom() - 1, a.textRight() - geo::kTitleX, 1}, kBlack);
 }
 
-void scrollBar(Surface& s, int page, int pages) {
+void scrollBar(Surface& s, const Area& a, int page, int pages) {
   if (pages <= 1) return;
-  ui::marks::scrollBar(s, static_cast<float>(page) / pages, 1.0f / pages, geo::kContentTop, geo::kFootRuleY,
-                       geo::kScrollRail, kScrollBarShape);
+  ui::marks::scrollBar(s, static_cast<float>(page) / pages, 1.0f / pages, geo::kContentTop, a.footRuleY(),
+                       a.scrollRail(), kScrollBarShape);
 }
 
 void button(Surface& s, const Rect& r, const char* label) {
@@ -69,9 +69,9 @@ void button(Surface& s, const Rect& r, const char* label) {
   s.textCentered(type::main(), r.x, r.w, type::capsTop(type::main(), r.y, r.h), label, kBlack);
 }
 
-void foot(Surface& s, const char* label) {
-  s.fill({0, geo::kFootRuleY, ui::kScreenW, 1}, kBlack);
-  if (label && *label) button(s, geo::kFootButton, label);
+void foot(Surface& s, const Area& a, const char* label) {
+  s.fill({0, a.footRuleY(), a.w, 1}, kBlack);
+  if (label && *label) button(s, a.footButton(), label);
 }
 
 void checkBox(Surface& s, int x, int y, int size, bool ticked) {
@@ -92,9 +92,15 @@ void closeMark(Surface& s, int x, int y) {
   s.line(x + 18, y + 2, x + 2, y + 18, 2.5f, kBlack);
 }
 
-void allAppsMark(Surface& s, int x, int y) {
+void allAppsMark(Surface& s, int x, int y, uint8_t tone) {
   for (int r = 0; r < 2; ++r)
-    for (int c = 0; c < 2; ++c) frame(s, {x + 4 + c * 18, y + 2 + r * 18, 14, 14}, 2);
+    for (int c = 0; c < 2; ++c) {
+      const Rect q = {x + 4 + c * 18, y + 2 + r * 18, 14, 14};
+      s.fill({q.x, q.y, q.w, 2}, tone);
+      s.fill({q.x, q.bottom() - 2, q.w, 2}, tone);
+      s.fill({q.x, q.y, 2, q.h}, tone);
+      s.fill({q.right() - 2, q.y, 2, q.h}, tone);
+    }
 }
 
 }  // namespace wx

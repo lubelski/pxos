@@ -94,7 +94,7 @@ def boot_summary(lines):
     for line in lines:
         for key in ("ui: boot ", "ui: power reset=", "ui: flash app=", "ui: drive image ", "ui: memos loaded=",
                     "ui: tasks loaded=", "ui: log at_boot ", "wx: boot board=", "wx: power reset=",
-                    "wx: boot memos=", "wx: storage mount="):
+                    "wx: boot memos=", "wx: storage mount=", "wx: settings read="):
             if line.startswith(key) and key not in first:
                 first[key] = line
         if line.startswith("ui: store load app="):
@@ -134,7 +134,7 @@ def boot_summary(lines):
 
 
 def wx_boot_summary(first, store):
-    """WxOS's boot: it reads PxOS's store and writes nothing (docs/wxos.md)."""
+    """WxOS's boot: it reads PxOS's store and writes nothing to it (docs/wxos.md)."""
     out = []
     b = first.get("wx: boot board=")
     out.append("shell:   WxOS")
@@ -148,6 +148,10 @@ def wx_boot_summary(first, store):
     c = first.get("wx: boot memos=")
     out.append("records: %s" % ("%s memos, %s tasks, store %s" % (field(c, "memos"), field(c, "tasks"), field(c, "store"))
                                  if c else "not seen"))
+    st = first.get("wx: settings read=")
+    out.append("border:  %s" % ("%s px top, %s bottom, %s left, %s right (PxOS's settings %s)" % (
+        field(st, "top"), field(st, "bottom"), field(st, "left"), field(st, "right"), field(st, "read"))
+        if st else "not seen"))
     damaged = sum(int(field(s, "damaged") or 0) for s in store)
     torn = sum(int(field(s, "torn") or 0) for s in store)
     if store:

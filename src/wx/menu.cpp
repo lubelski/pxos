@@ -60,11 +60,11 @@ void Menu::push(const std::string& title, std::vector<MenuItem> items, int marke
   l.marked = marked;
   const int w = below.box.w;
   // Toward the screen's middle: left from a box on the right half.
-  const bool rightHalf = below.box.x + below.box.w / 2 >= ui::kScreenW / 2;
-  const int x = std::clamp(below.box.x + (rightHalf ? -kStep : kStep), 0, ui::kScreenW - w - kShadow);
+  const bool rightHalf = below.box.x + below.box.w / 2 >= boundsW_ / 2;
+  const int x = std::clamp(below.box.x + (rightHalf ? -kStep : kStep), 0, boundsW_ - w - kShadow);
   const int h = boxHeight(kTitleH, static_cast<int>(l.items.size()));
   int y = from.y + kRowH / 2;
-  y = std::min(y, ui::kScreenH - kScreenBottomGap - kShadow - h);
+  y = std::min(y, boundsH_ - kScreenBottomGap - kShadow - h);
   l.box = {x, y, w, h};
   layers_.push_back(std::move(l));
 }

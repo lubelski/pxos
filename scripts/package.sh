@@ -200,7 +200,8 @@ ERASE_BYTES=$((0xfe4000 - 0x310000))
   echo
   echo "WxOS in PxOS's place (scripts/flash.sh --wxos, docs/wxos.md): the same three"
   echo "writes, WxOS's image at app0. It reads PxOS's records and never writes the data"
-  echo "partition. A plain scripts/flash.sh puts PxOS back:"
+  echo "partition; in NVS it writes only the black border, into PxOS's settings record."
+  echo "A plain scripts/flash.sh puts PxOS back:"
   echo "0x10000   wx/firmware.bin            (app0 / ota_0: WxOS)"
   echo "0x310000  drive/firmware.bin         (app1 / ota_1: the Drive image, unused by WxOS)"
   echo "0xe000    otadata-ota0.bin           (both sectors: boots app0)"

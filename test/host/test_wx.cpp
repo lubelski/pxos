@@ -10,6 +10,7 @@
 #include "../../src/probe/render.h"
 #include "../../src/store/collection.h"
 #include "../../src/store/files.h"
+#include "../../src/ui/border.h"
 #include "../../src/ui/clock.h"
 #include "../../src/wx/menu.h"
 #include "../../src/wx/parts.h"
@@ -133,10 +134,10 @@ void test_home_and_launcher() {
   CHECK(r.shell.cards().empty());
   render(r, "home-empty");
   // The launcher's mark opens it; its X closes it.
-  CHECK(r.tap(Shell::kLauncherMark));
+  CHECK(r.tap(r.shell.launcherMark()));
   CHECK(r.shell.screen() == Shell::Screen::Launcher);
   render(r, "launcher-empty");
-  CHECK(r.tap(Shell::kLauncherClose));
+  CHECK(r.tap(r.shell.launcherClose()));
   CHECK(r.shell.screen() == Shell::Screen::Home);
   // The pad opens it from Home, and a tap above the sheet closes it.
   CHECK(r.shell.bottom(r.t));
@@ -151,15 +152,15 @@ void test_home_and_launcher() {
     if (Shell::launcherApps()[static_cast<size_t>(i)] == AppId::Memos) memos = i;
     if (Shell::launcherApps()[static_cast<size_t>(i)] == AppId::Tasks) tasks = i;
   }
-  CHECK(r.tap(Shell::launcherCell(tasks)));
+  CHECK(r.tap(r.shell.launcherCell(tasks)));
   CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards().size() == 1);
   // The pad goes Home; a favourite opens another card after the one in front.
   CHECK(r.shell.bottom(r.t));
-  CHECK(r.tap(Shell::favouriteRect(0)));  // Memos
+  CHECK(r.tap(r.shell.favouriteRect(0)));  // Memos
   CHECK(r.shell.cards().size() == 2 && r.shell.front() == 1 && r.shell.cards()[1].app == AppId::Memos);
   r.shell.bottom(r.t);
   r.shell.bottom(r.t);
-  CHECK(r.tap(Shell::launcherCell(clock)));
+  CHECK(r.tap(r.shell.launcherCell(clock)));
   CHECK(r.shell.cards().size() == 3 && r.shell.cards()[2].app == AppId::Clock);
   render(r, "not-built");
   r.shell.bottom(r.t);
@@ -177,7 +178,7 @@ void test_home_and_launcher() {
   r.shell.bottom(r.t);
   // A tap on the card to the right brings it to the middle; a tap on the
   // card in the middle opens it.
-  CHECK(r.tap(Shell::cardRect(1).x + 30, 300));
+  CHECK(r.tap(r.shell.cardRect(1).x + 30, 300));
   CHECK(r.shell.front() == 2);
   CHECK(r.tap(240, 300));
   CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[2].app == AppId::Clock);
@@ -227,7 +228,7 @@ void test_list_paging() {
 void test_menu() {
   Rig r;
   r.shell.openApp(AppId::Memos, "test");
-  CHECK(r.tap(wx::geo::kEllipsisTap));
+  CHECK(r.tap(r.shell.area().ellipsisTap()));
   CHECK(r.shell.menu().depth() == 1);
   render(r, "memos-menu");
   // Category leads on: a layer over the first, stepped toward the middle,
@@ -255,13 +256,13 @@ void test_menu() {
   CHECK(r.shell.pages() == 1);
   render(r, "memos-personal");
   // The menu again shows the choice, and a tap outside it closes it.
-  r.tap(wx::geo::kEllipsisTap);
+  r.tap(r.shell.area().ellipsisTap());
   CHECK(r.shell.menu().layer(0).items[1].value == "Personal");
   CHECK(r.tap(60, 600));
   CHECK(!r.shell.menu().open());
   // Tasks has the same menu.
   r.shell.openApp(AppId::Tasks, "test");
-  r.tap(wx::geo::kEllipsisTap);
+  r.tap(r.shell.area().ellipsisTap());
   const Rect tcat = r.shell.menu().rowRect(0, 1);
   r.tap(tcat.x + 40, tcat.y + tcat.h / 2);
   CHECK(r.shell.menu().depth() == 2);
@@ -282,7 +283,7 @@ void test_thumbnail_sheet() {
     Screen sc;
     Surface s(sc.px.data(), RenderMode::Mono);
     r.shell.draw(s, r.t);
-    const Rect c = Shell::cardRect(0);
+    const Rect c = r.shell.cardRect(0);
     const int dx = 24 + k * (288 + 24);
     for (int y = 0; y < c.h; ++y)
       for (int x = 0; x < c.w; ++x) sheet[static_cast<size_t>(y + 24) * w + dx + x] = s.at(c.x + x, c.y + y);
@@ -360,6 +361,205 @@ void test_sleep() {
   CHECK(after.px == before.px);
 }
 
+// The launcher rises behind the favourites bar: the bar is drawn as on
+// Home, but for the launcher's mark, shown pressed, and works as on Home.
+void test_launcher_behind_favourites() {
+  Rig r;
+  Screen home, launcher;
+  {
+    Surface s(home.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  CHECK(r.shell.bottom(r.t));
+  {
+    Surface s(launcher.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  // From the rule over the favourites down, the two match left of the
+  // mark's pressed box, and the box is black around the mark.
+  const Rect m = r.shell.launcherMark();
+  bool same = true;
+  for (int y = r.shell.homeRuleY(); y < kScreenH; ++y)
+    for (int x = 0; x < m.x - 4; ++x) same = same && home.px[static_cast<size_t>(y) * kScreenW + x] ==
+                                                          launcher.px[static_cast<size_t>(y) * kScreenW + x];
+  CHECK(same);
+  CHECK(launcher.px[static_cast<size_t>(m.y + 8) * kScreenW + m.x - 2] == kBlack);
+  CHECK(home.px[static_cast<size_t>(m.y + 8) * kScreenW + m.x - 2] == kWhite);
+  // The sheet stops at the rule: the launcher's last row of apps above it.
+  const int last = static_cast<int>(Shell::launcherApps().size()) - 1;
+  CHECK(r.shell.launcherCell(last).bottom() <= r.shell.homeRuleY());
+  render(r, "launcher-over-favourites");
+  // The mark closes the launcher.
+  CHECK(r.tap(m));
+  CHECK(r.shell.screen() == Shell::Screen::Home);
+  CHECK(logged("why=launcher_closed"));
+  // A favourite opens its app from the launcher.
+  r.shell.bottom(r.t);
+  CHECK(r.tap(r.shell.favouriteRect(1)));  // Tasks
+  CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[0].app == AppId::Tasks);
+  CHECK(logged("wx: open app=tasks from=favourite"));
+}
+
+// The device's menu: a tap on the status line opens it, with the date and
+// the battery, then Screen edges, its layer of four edges, and each edge's
+// widths.
+void test_device_menu() {
+  Rig r;
+  CHECK(r.tap(300, 10));
+  CHECK(r.shell.menu().depth() == 1);
+  const wx::MenuLayer& first = r.shell.menu().layer(0);
+  CHECK(first.items.size() == 2);
+  CHECK(first.items[0].label == "Sun 29 Nov" && first.items[0].value == "87%");
+  CHECK(first.items[1].label == "Screen edges" && first.items[1].value == "Off" && first.items[1].leadsOn);
+  CHECK(first.items[1].ruleBefore);
+  // Its caret on the status line, under the time; the box centred.
+  CHECK(first.caretX == kScreenW / 2 && first.caretTipY == wx::geo::kStatusH);
+  CHECK(first.box.x + first.box.w / 2 == kScreenW / 2);
+  render(r, "device-menu");
+  // The date row is for reading: a tap on it leaves the menu as it is.
+  const Rect date = r.shell.menu().rowRect(0, 0);
+  CHECK(!r.tap(date.x + 40, date.y + date.h / 2));
+  CHECK(r.shell.menu().depth() == 1);
+  const Rect edges = r.shell.menu().rowRect(0, 1);
+  CHECK(r.tap(edges.x + 40, edges.y + edges.h / 2));
+  CHECK(r.shell.menu().depth() == 2);
+  const wx::MenuLayer& second = r.shell.menu().layer(1);
+  CHECK(second.title == "Screen edges" && second.items.size() == 4);
+  CHECK(second.items[0].label == "Top" && second.items[3].label == "Right" && second.items[3].value == "Off");
+  render(r, "device-edges");
+  const Rect right = r.shell.menu().rowRect(1, 3);
+  CHECK(r.tap(right.x + 40, right.y + right.h / 2));
+  CHECK(r.shell.menu().depth() == 3);
+  const wx::MenuLayer& third = r.shell.menu().layer(2);
+  CHECK(third.title == "Right" && third.items.size() == 4 && third.marked == 0);
+  CHECK(third.items[2].label == "8 px");
+  render(r, "device-edge-right");
+  // The width already set closes the menu as any choice does, and changes
+  // nothing.
+  const Rect off = r.shell.menu().rowRect(2, 0);
+  CHECK(r.tap(off.x + 40, off.y + off.h / 2));
+  CHECK(!r.shell.menu().open() && !r.shell.takeBorderChosen());
+  // A new width: the menu closes, the border is set, once.
+  r.tap(300, 10);
+  r.tap(edges.x + 40, edges.y + edges.h / 2);
+  r.tap(right.x + 40, right.y + right.h / 2);
+  const Rect eight = r.shell.menu().rowRect(2, 2);
+  logLines.clear();
+  CHECK(r.tap(eight.x + 40, eight.y + eight.h / 2));
+  CHECK(!r.shell.menu().open());
+  CHECK(r.shell.border().width(Edge::Right) == 8 && r.shell.border().width(Edge::Top) == 0);
+  CHECK(r.shell.takeBorderChosen());
+  CHECK(!r.shell.takeBorderChosen());
+  CHECK(logged("wx: screen edge=Right chosen=\"8 px\""));
+  CHECK(logged("wx: black_border top=0 bottom=0 left=0 right=8 area=0,0,472x800 rows=11 why=menu"));
+  // The menu shows it next time, in its own area.
+  r.tap(300, 10);
+  CHECK(r.shell.menu().layer(0).items[1].value == "Mixed");
+  CHECK(r.shell.menu().layer(0).caretX == 472 / 2);
+  // Opens over an app too, and over the launcher.
+  r.tap(60, 600);
+  r.shell.openApp(AppId::Memos, "test");
+  CHECK(r.tap(100, 5));
+  CHECK(r.shell.menu().depth() == 1 && r.shell.menu().layer(0).items[1].label == "Screen edges");
+  r.tap(60, 600);
+  r.shell.bottom(r.t);
+  r.shell.bottom(r.t);
+  CHECK(r.shell.screen() == Shell::Screen::Launcher);
+  CHECK(r.tap(100, 5));
+  CHECK(r.shell.menu().open() && r.shell.screen() == Shell::Screen::Launcher);
+}
+
+// Pixels inside `in` of the screen's edges are all black, and the row and
+// column just inside them are not all black.
+bool borderDrawn(const Screen& sc, const Insets& in) {
+  auto px = [&](int x, int y) { return sc.px[static_cast<size_t>(y) * kScreenW + x]; };
+  for (int y = 0; y < kScreenH; ++y)
+    for (int x = 0; x < kScreenW; ++x) {
+      const bool under = y < in.top || y >= kScreenH - in.bottom || x < in.left || x >= kScreenW - in.right;
+      if (under && px(x, y) != kBlack) return false;
+    }
+  return true;
+}
+
+// The black border: every screen lays out inside it, and a contact is
+// taken in the area, one on the border where the area meets it.
+void test_screen_edges() {
+  Rig r;
+  const Border b = {{8, 8, 4, 4}};
+  r.shell.setBorder(b, "test");
+  const wx::Area& a = r.shell.area();
+  CHECK(a.x == 4 && a.y == 8 && a.w == 472 && a.h == 784);
+  CHECK(logged("wx: black_border top=8 bottom=8 left=4 right=4 area=4,8,472x784 rows=10 why=test"));
+  CHECK(a.rowsPerPage() == 10);
+  const Insets in = heldBorder(b, Orientation::Upright);
+  Screen sc;
+  {
+    Surface s(sc.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  CHECK(borderDrawn(sc, in));
+  // The status line's rule, a full row of black, sits 24 px into the area.
+  bool rule = true;
+  for (int x = a.x; x < a.x + a.w; ++x) rule = rule && sc.px[static_cast<size_t>(a.y + 24) * kScreenW + x] == kBlack;
+  CHECK(rule);
+  render(r, "edges-home");
+  // The launcher's mark, where it is drawn, opens the launcher; a
+  // favourite opens its app.
+  const Rect m = r.shell.launcherMark();
+  CHECK(r.tap(a.x + m.x + m.w / 2, a.y + m.y + m.h / 2));
+  CHECK(r.shell.screen() == Shell::Screen::Launcher);
+  render(r, "edges-launcher");
+  const Rect f = r.shell.favouriteRect(0);
+  CHECK(r.tap(a.x + f.x + f.w / 2, a.y + f.y + f.h / 2));
+  CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[0].app == AppId::Memos);
+  CHECK(r.shell.pages() == 2);
+  render(r, "edges-memos");
+  {
+    Surface s(sc.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  CHECK(borderDrawn(sc, in));
+  // The foot's rule 62 px up from the area's foot.
+  CHECK(sc.px[static_cast<size_t>(a.y + a.h - 62) * kScreenW + a.x + 200] == kBlack);
+  // The ellipsis where it is drawn; then a tap on the top border, over the
+  // status line, closes that menu and opens the device's.
+  const Rect e = a.ellipsisTap();
+  CHECK(r.tap(a.x + e.x + e.w / 2, a.y + e.y + e.h / 2));
+  CHECK(r.shell.menu().depth() == 1);
+  render(r, "edges-memos-menu");
+  r.tap(a.x + 60, a.y + 600);
+  CHECK(r.tap(240, 2));
+  CHECK(r.shell.menu().depth() == 1 && r.shell.menu().layer(0).items[1].label == "Screen edges");
+  render(r, "edges-device-menu");
+  r.tap(60, 600);
+  // The list keeps its first row on screen when the page holds fewer rows.
+  r.shell.setBorder(Border::all(0), "test");
+  r.flick(200, 500, 205, 300);
+  CHECK(r.shell.cards()[0].page == 1);  // rows 11 to 15
+  r.shell.setBorder(Border::all(12), "test");
+  CHECK(r.shell.area().rowsPerPage() == 10 && r.shell.cards()[0].page == 1);  // rows 11 to 20
+  // The sleep screen is black to its edges, the border changing nothing.
+  r.shell.sleep();
+  {
+    Surface s(sc.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  CHECK(sc.px[0] == kBlack && sc.px.back() == kBlack);
+  CHECK(sc.px[static_cast<size_t>(kScreenW) * 400 + 13] == kBlack);
+  render(r, "edges-sleep");
+}
+
+// What sim/scenarios/wx-edges-2.txt shows after wx-edges-1 has set the
+// top edge to 8 px and the left to 4 px.
+void test_simulator_edges() {
+  Rig r(false);
+  r.shell.setBorder({{8, 0, 4, 0}}, "settings");
+  r.shell.bottom(r.t);
+  r.tap(300, 376);
+  CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[0].app == AppId::Memos);
+  render(r, "seeded-memos-edges");
+}
+
 void test_status_line() {
   Rig r;
   // The minute shown changes once a minute.
@@ -380,6 +580,10 @@ int main(int argc, char** argv) {
   test_simulator_screens();
   test_status_line();
   test_sleep();
+  test_launcher_behind_favourites();
+  test_device_menu();
+  test_screen_edges();
+  test_simulator_edges();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

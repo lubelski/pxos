@@ -4,13 +4,17 @@
 // the same record store PxOS keeps (store/littlefs_files.h), reads the
 // clock chip and the battery gauge, draws every change with a blocking
 // fast refresh, in Mono, and sleeps on the power button as PxOS does, with
-// PxOS's power code (src/power/). It does not copy to the card, sync, or
-// keep settings; PxOS's src/main.cpp does all of that for PxOS.
+// PxOS's power code (src/power/). It does not copy to the card or sync;
+// PxOS's src/main.cpp does all of that for PxOS.
 //
 // It never writes the data partition: it mounts it as it is or not at all,
 // never formats it, and the store's files refuse every write
 // (ReadOnlyStoreFiles below). So PxOS finds its records as it left them.
-// It does not open NVS, where PxOS keeps its settings.
+//
+// Its one setting is PxOS's: the black border, read at boot from PxOS's
+// settings record in NVS (ui/settings_nvs.h) and written back into that
+// record, in PxOS's format, when the device's menu chooses a new width
+// (storeBorder() below). Nothing else in NVS is written.
 //
 // Log lines start with "wx: " (the glue's and the shell's) or "ui: " (the
 // shared parts'). The simulator's x4sim-wx runner builds this file in place
@@ -21,6 +25,7 @@
 #include <EInkDisplay.h>
 #include <InputManager.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 #include <XteinkDetect.h>
 
 #include <x4_build_id.h>
@@ -38,6 +43,8 @@
 #include "store/littlefs_files.h"
 #include "store/memory.h"
 #include "ui/gfx.h"
+#include "ui/settings.h"
+#include "ui/settings_nvs.h"
 #include "wx/shell.h"
 
 // Sleep's first stage, as in PxOS (src/main.cpp, docs/power.md): 1, light
@@ -141,6 +148,59 @@ void mountStorage() {
   storeFiles.mounted = dir;
   serial_log::print("wx: storage mount=%s store_dir=%d writes=refused reason=%s\n", mounted ? "ok" : "failed",
                     dir ? 1 : 0, !found ? "no_partition" : !mounted ? "not_mounted" : !dir ? "no_store" : "none");
+}
+
+// --- The black border, in PxOS's settings record --------------------------
+
+#define WX_BORDER_FMT "top=%d bottom=%d left=%d right=%d"
+#define WX_BORDER_ARGS(b) \
+  (b).width(ui::Edge::Top), (b).width(ui::Edge::Bottom), (b).width(ui::Edge::Left), (b).width(ui::Edge::Right)
+
+// The border PxOS last stored, read only: Off on every edge, PxOS's
+// default, when there is no record or this build cannot read it.
+ui::Border readBorder() {
+  Preferences nvs;
+  ui::Settings s = ui::Settings::defaults();
+  ui::settings_nvs::Read r = ui::settings_nvs::Read::Missing;
+  size_t bytes = 0;
+  // Read only: a missing namespace stays missing (the device's NVS refuses
+  // to open it, which is the same as no record).
+  if (nvs.begin(ui::settings_nvs::kNamespace, true)) {
+    r = ui::settings_nvs::read(nvs, s, &bytes);
+    nvs.end();
+  }
+  const ui::Border b = r == ui::settings_nvs::Read::Loaded ? s.border : ui::Settings::defaults().border;
+  serial_log::print("wx: settings read=%s bytes=%u border " WX_BORDER_FMT "\n", ui::settings_nvs::readName(r),
+                    static_cast<unsigned>(bytes), WX_BORDER_ARGS(b));
+  return b;
+}
+
+// Writes `b` into PxOS's settings record: the record read again, its
+// border replaced, and the whole of it written back in the current format,
+// as PxOS's own saveSettings() writes it. No record yet: PxOS's defaults
+// with the border, which PxOS would load as it loads no record, but for
+// the border. A record this build cannot read (a newer PxOS's, or a
+// damaged one) is left as it is, and the border holds until the next boot.
+void storeBorder(const ui::Border& b) {
+  Preferences nvs;
+  if (!nvs.begin(ui::settings_nvs::kNamespace, false)) {
+    serial_log::print("wx: settings write_refused reason=nvs_open\n");
+    return;
+  }
+  ui::Settings s = ui::Settings::defaults();
+  size_t before = 0;
+  const ui::settings_nvs::Read r = ui::settings_nvs::read(nvs, s, &before);
+  if (r == ui::settings_nvs::Read::Unreadable) {
+    nvs.end();
+    serial_log::print("wx: settings write_refused reason=unreadable bytes=%u\n", static_cast<unsigned>(before));
+    return;
+  }
+  s.border = b;
+  const size_t n = ui::settings_nvs::write(nvs, s);
+  nvs.end();
+  serial_log::print("wx: settings saved record=%s bytes=%u ok=%d border " WX_BORDER_FMT "\n",
+                    ui::settings_nvs::readName(r), static_cast<unsigned>(n), n == ui::kSettingsBytes ? 1 : 0,
+                    WX_BORDER_ARGS(b));
 }
 
 int readBattery() {
@@ -277,6 +337,7 @@ void setup() {
   const bool clockOk = power::board::readClockChip(seconds);
   static wx::Shell theShell(millis(), clockOk ? seconds : 0, logLine, &memos, &tasks, &categories);
   shell = &theShell;
+  shell->setBorder(readBorder(), "settings");
   shell->setBattery(readBattery());
   lastClockMs = lastBatteryMs = millis();
   // The simulator saves its screens as the reader holds the device, from
@@ -352,7 +413,14 @@ void loop() {
     lastBatteryMs = now;
     changed |= shell->setBattery(readBattery());
   }
-  if (changed) show(false);
+  // A new border lays every screen out again: stored for both shells, and
+  // drawn with a full refresh, which leaves no ghost of the old layout.
+  if (shell->takeBorderChosen()) {
+    storeBorder(shell->border());
+    show(true);
+  } else if (changed) {
+    show(false);
+  }
 
   // Every refresh blocks, so nothing is left to draw by now.
   if (!sleepPending && autoSleep.due(now, kAutoSleepMinutes, false)) {

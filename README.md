@@ -786,7 +786,15 @@ glue in place of `src/main.cpp`. It shares the store, storage, power, the log,
 `ui/gfx`, `ui/marks` (the thin scroll bar and the light stipple, also PxOS's) and
 `ui/memos`, `ui/tasks` and `store/categories` for the apps' data; it never
 includes `ui/app.h` or `ui/chrome.h`. `store/littlefs_files.h` holds the flash
-files both glues mount.
+files both glues mount, `ui/border.h` the black border both shells draw (PxOS's
+chrome takes it from there), and `ui/settings_nvs.h` where PxOS's settings record
+sits in NVS, which both glues read and write through.
+- Layout: every WxOS screen draws in `wx::Area` (`parts.h`), the screen inside
+  the black border, in the area's own coordinates. Parts along its right and
+  bottom are `Area` functions (`textRight()`, `footRuleY()`, `rowsPerPage()`,
+  ...), so with no border every number is the design's. `Shell::draw()` sets the
+  surface's shift and clip to the area and draws the border last; a contact is
+  moved into the area in `press()` and `release()`.
 
 - Host tests and renders: `./scripts/host_test.sh dist/screens` runs `test_wx`
   with the rest and writes `wx-*.png` beside PxOS's; `.pio/host/test_wx dist/wx`
@@ -796,11 +804,14 @@ files both glues mount.
   `sim/scenarios/wx-shell.txt` is its case, which `sim_test.sh` runs into
   `dist/sim/wx/` and checks against `test_wx`'s `wx-seeded-*` renders byte for
   byte. Log lines start `wx: `; `wx: shown screen=...` is what to wait on.
-  Places to tap are `Shell::cardRect()`, `favouriteRect()`, `launcherCell()`,
-  `kLauncherClose`, `geo::kEllipsisTap` and `Menu::rowRect()`.
-  `wx-sleep` (the power button), `wx-sleep-deep-1` and `-2`, `wx-pxos-store`
-  and `wx-store-refused` (a flash PxOS wrote, which must come out byte for byte
-  as it went in) are its other cases ([docs/simulator.md](docs/simulator.md)).
+  Places to tap are the shell's `cardRect()`, `favouriteRect()`, `launcherMark()`,
+  `launcherCell()`, `launcherClose()`, `area().ellipsisTap()` and
+  `Menu::rowRect()`, all in the area's coordinates (the screen's with no
+  border). `wx-sleep` (the power button), `wx-sleep-deep-1` and `-2`,
+  `wx-pxos-store` and `wx-store-refused` (a flash PxOS wrote, which must come
+  out byte for byte as it went in), and `wx-edges-1` and `-2` with PxOS's
+  `ui-border-from-wxos` (the border written into PxOS's settings record, run
+  with `--keep-nvs`) are its other cases ([docs/simulator.md](docs/simulator.md)).
 - Device: `build.sh` builds `x4pro-wx` with PxOS and Drive, `package.sh` puts it
   in `dist/wx/` (same partition table, fits app0, loop stack chain under 12 KB),
   and `./scripts/flash.sh --wxos --backup-dir DIR` writes it to app0 in PxOS's
@@ -809,7 +820,9 @@ files both glues mount.
 - WxOS never writes the data partition: `wx_main.cpp` mounts it without
   formatting and its `ReadOnlyStoreFiles` refuses every store write, so a
   shared part that saves (a load's tidying, the first run's seeds) is refused
-  there and kept in memory. Sleep is PxOS's `src/power/`, with the glue's own
+  there and kept in memory. The one thing it writes is the black border, into
+  PxOS's settings record in NVS (`storeBorder()`), when the device's menu
+  chooses one; docs/wxos.md, "Screen edges", says how. Sleep is PxOS's `src/power/`, with the glue's own
   `sleepNow()`; what it takes and leaves is in docs/wxos.md, "Sleep".
 
 ## Hardware

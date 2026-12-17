@@ -94,6 +94,7 @@
 #include "ui/datebook.h"
 #include "ui/drive_app.h"
 #include "ui/records.h"
+#include "ui/settings_nvs.h"
 #include "ui/splash.h"
 #include "ui/storage.h"
 
@@ -144,8 +145,7 @@ EInkDisplay display(-1, -1, -1, -1, -1, -1);
 InputManager input;
 Preferences nvs;
 
-constexpr const char* kNvsNamespace = "organizer";
-constexpr const char* kNvsSettingsKey = "settings";
+constexpr const char* kNvsNamespace = ui::settings_nvs::kNamespace;
 // The data partition, its mount point and the record store's folder
 // (store/littlefs_files.h).
 using store::kFsPartition;
@@ -506,24 +506,16 @@ class DeviceFiles : public ui::CardFiles {
 };
 DeviceFiles deviceFiles;
 
+// The settings record (ui/settings_nvs.h), which WxOS reads and writes too.
 ui::Settings loadSettings(bool& loaded) {
   ui::Settings s = ui::Settings::defaults();
-  loaded = false;
-  // The record is the current format's size, or an older, shorter one,
-  // which decodes into the current settings (see ui/settings.h).
-  uint8_t buf[ui::kSettingsBytes];
-  const size_t len = nvs.getBytesLength(kNvsSettingsKey);
-  if (len > 0 && len <= sizeof(buf) && nvs.getBytes(kNvsSettingsKey, buf, len) == len) {
-    loaded = ui::decodeSettings(buf, len, s);
-  }
+  loaded = ui::settings_nvs::read(nvs, s) == ui::settings_nvs::Read::Loaded;
   return s;
 }
 
 void saveSettings(const ui::Settings& s) {
-  uint8_t buf[ui::kSettingsBytes];
-  ui::encodeSettings(s, buf);
-  const size_t n = nvs.putBytes(kNvsSettingsKey, buf, sizeof(buf));
-  serial_log::print("ui: settings saved bytes=%u ok=%d\n", static_cast<unsigned>(n), n == sizeof(buf) ? 1 : 0);
+  const size_t n = ui::settings_nvs::write(nvs, s);
+  serial_log::print("ui: settings saved bytes=%u ok=%d\n", static_cast<unsigned>(n), n == ui::kSettingsBytes ? 1 : 0);
 }
 
 // Each app's own preferences (ui/app_prefs.h): one NVS record per app,

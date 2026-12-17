@@ -1142,6 +1142,83 @@ before=$(tree_sums "$OUT/wx/pxos-flash")
 runin wx x4sim-wx wx-store-refused --flash-dir "$OUT/wx/pxos-flash"
 same_tree wx/pxos-flash "$before"
 
+# The screen's edges (docs/wxos.md, "Screen edges"), set in WxOS's device
+# menu and kept in PxOS's settings record in NVS, the one thing WxOS
+# writes. PxOS's ui-clock-format-1 fills a flash folder and saves its
+# record (24-hour time) with --keep-nvs; WxOS reads it, chooses top 8 px
+# and left 4 px, and writes the record back: the data partition as PxOS
+# left it, and the record changed only in its border and its check bytes.
+# WxOS then boots inside that border on a blank folder given the same NVS,
+# and PxOS boots inside it on its own folder.
+nvs_record() {  # nvs_record FILE: organizer/settings's bytes, in hex
+  python3 -I - "$1" <<'PY'
+import sys
+b = open(sys.argv[1], "rb").read()
+i = 0
+while i < len(b):
+    k = b[i]; key = b[i + 1:i + 1 + k].decode(); i += 1 + k
+    n = b[i] | b[i + 1] << 8; i += 2
+    if key == "organizer/settings":
+        print(b[i:i + n].hex())
+    i += n
+PY
+}
+rm -rf "$OUT/wx/edges"
+mkdir -p "$OUT/wx/edges"
+runin wx x4sim ui-clock-format-1 --flash-dir "$OUT/wx/edges/flash" --keep-nvs
+before=$(tree_sums "$OUT/wx/edges/flash")
+record_before=$(nvs_record "$OUT/wx/edges/flash.nvs")
+runin wx x4sim-wx wx-edges-1 --flash-dir "$OUT/wx/edges/flash" --keep-nvs
+same_tree wx/edges/flash "$before"
+count wx/wx-edges-1.log '^wx: store write_refused ' 0
+count wx/wx-edges-1.log '^wx: settings saved record=loaded bytes=52 ok=1 ' 2
+record_after=$(nvs_record "$OUT/wx/edges/flash.nvs")
+if python3 -I - "$record_before" "$record_after" <<'PY'
+import sys
+a, b = bytes.fromhex(sys.argv[1]), bytes.fromhex(sys.argv[2])
+assert len(a) == len(b) == 52, (len(a), len(b))
+# Outside the last four bytes (the check), the border's four alone may
+# change: from Off to top 8, bottom 0, left 4, right 0.
+diff = [i for i in range(len(a) - 4) if a[i] != b[i]]
+at = [i for i in range(len(b) - 7) if b[i:i + 4] == bytes([8, 0, 4, 0]) and a[i:i + 4] == bytes(4)]
+assert len(at) == 1 and all(at[0] <= i < at[0] + 4 for i in diff), (diff, at)
+PY
+then
+  echo "pass  wx/edges/flash.nvs: the settings record changed in its border alone"
+else
+  echo "FAIL  wx/edges/flash.nvs: the settings record changed beyond its border"
+  failures=$((failures + 1))
+fi
+cp "$OUT/wx/edges/flash.nvs" "$OUT/wx/edges/blank.nvs"
+runin wx x4sim-wx wx-edges-2 --flash-dir "$OUT/wx/edges/blank" --keep-nvs
+same wx/wx-seeded-memos-edges.png wx-seeded-memos-edges.png
+if [ -e "$OUT/wx/edges/blank" ]; then
+  echo "FAIL  wx/edges/blank was written; WxOS must leave a blank partition blank"
+  failures=$((failures + 1))
+else
+  echo "pass  wx/edges/blank is still blank"
+fi
+runin wx x4sim ui-border-from-wxos --flash-dir "$OUT/wx/edges/flash" --keep-nvs
+if python3 -I - "$OUT/wx/ui-border-from-wxos.png" <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+from compare_renders import read_png
+w, h, g = read_png(sys.argv[1])
+px = lambda x, y: g[y * w + x]
+assert (w, h) == (480, 800), (w, h)
+assert all(px(x, y) < 128 for y in range(8) for x in range(w)), "top"
+assert all(px(x, y) < 128 for y in range(h) for x in range(4)), "left"
+assert any(px(4, y) >= 128 for y in range(8, 700)), "the column inside the left edge"
+assert any(px(x, 8) >= 128 for x in range(4, w)), "the row inside the top edge"
+assert any(px(w - 1, y) >= 128 for y in range(8, 700)), "right: no border"
+PY
+then
+  echo "pass  wx/ui-border-from-wxos.png: PxOS draws WxOS's border"
+else
+  echo "FAIL  wx/ui-border-from-wxos.png: PxOS does not draw WxOS's border"
+  failures=$((failures + 1))
+fi
+
 # --- Packaging ----------------------------------------------------------------
 
 # package.sh refuses a build whose id is not the tree's (a stale build).

@@ -5,6 +5,7 @@
 // C++.
 #pragma once
 
+#include "border.h"
 #include "gfx.h"
 #include "line_layout.h"
 #include "marks.h"
@@ -71,22 +72,13 @@ constexpr Rect areaRect(Orientation o, int bar = kBarW) {
 // zones, and the border is drawn over its outer pixels, which are black
 // already.
 //
-// The border's widths on the sides of the screen as held. The edges are
-// the panel's, so each keeps its width when the screen turns: right edge
-// up, the device's right edge is the reader's top and its bottom edge,
-// with the bar, the reader's right (orientation.h).
-struct Insets {
-  int top = 0, bottom = 0, left = 0, right = 0;
-  constexpr bool operator==(const Insets& o) const {
-    return top == o.top && bottom == o.bottom && left == o.left && right == o.right;
-  }
-};
-constexpr Insets heldBorder(const Border& b, Orientation o) {
-  const int t = b.width(Edge::Top), bo = b.width(Edge::Bottom), l = b.width(Edge::Left), r = b.width(Edge::Right);
-  return o == Orientation::Upright       ? Insets{t, bo, l, r}
-         : o == Orientation::RightEdgeUp ? Insets{r, l, t, bo}
-                                         : Insets{l, r, bo, t};
-}
+// The border's sides as held (Insets, heldBorder), the whole screen inside
+// it (borderedScreenRect) and its drawing (blackBorder) are in border.h,
+// shared with WxOS.
+using ui::blackBorder;
+using ui::borderedScreenRect;
+using ui::heldBorder;
+using ui::Insets;
 // The app area inside the border: each of its sides that meets the
 // screen's edge (not the side against the bar) moved in by that side's
 // width. With no border, areaRect().
@@ -98,16 +90,6 @@ constexpr Rect borderedAreaRect(Orientation o, const Border& b, int bar = kBarW)
   const int right = o == Orientation::RightEdgeUp ? 0 : in.right;
   return {a.x + left, a.y + top, a.w - left - right, a.h - top - bottom};
 }
-// The whole screen as held, device bar's place included, inside the
-// border: what an app that goes full screen (the Reader's page) lays out
-// in. Upright 480 x 800 with no border, turned 800 x 480.
-constexpr Rect borderedScreenRect(Orientation o, const Border& b) {
-  const Insets in = heldBorder(b, o);
-  const int w = turned(o) ? kScreenH : kScreenW, h = turned(o) ? kScreenW : kScreenH;
-  return {in.left, in.top, w - in.left - in.right, h - in.top - in.bottom};
-}
-// Draws the border: each side of the screen as held its width of black.
-void blackBorder(Surface& s, const Insets& in);
 
 // --- Title row ------------------------------------------------------------
 

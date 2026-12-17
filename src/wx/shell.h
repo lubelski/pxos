@@ -8,7 +8,13 @@
 // when it lifts. What a contact does is decided at the lift, by ui/flick.h's
 // classifyNav() with no short direction: a flick up, down, left or right
 // of at least kFlickUpMinPx, or a tap where the finger came down. The pad
-// below the screen is bottom(). Log lines start "wx: ". Pure C++.
+// below the screen is bottom(). Log lines start "wx: ".
+//
+// Every screen lays out in the screen inside the black border (Area,
+// parts.h; docs/wxos.md, "Screen edges"), and a contact's place is taken
+// in the area's coordinates, a contact on the border where the area meets
+// it. The device's menu, opened by a tap on the status line, sets the
+// border. Pure C++.
 #pragma once
 
 #include <cstdint>
@@ -20,8 +26,10 @@
 #include "../ui/gfx.h"
 #include "../ui/icons.h"
 #include "../ui/memos.h"
+#include "../ui/settings.h"
 #include "../ui/tasks.h"
 #include "menu.h"
+#include "parts.h"
 #include "thumbnail.h"
 
 namespace wx {
@@ -61,6 +69,19 @@ class Shell {
   bool tick(uint32_t nowMs);
   bool setBattery(int percent);
 
+  // The black border, each edge's width (ui/border.h): every screen lays
+  // out again inside it. `why` for the log: "settings" at boot, "menu".
+  void setBorder(const ui::Border& b, const char* why);
+  const ui::Border& border() const { return border_; }
+  const Area& area() const { return area_; }
+  // True once after the device's menu chose a new border: the glue
+  // stores it and draws the whole screen with a full refresh.
+  bool takeBorderChosen() {
+    const bool c = borderChosen_;
+    borderChosen_ = false;
+    return c;
+  }
+
   // The power button's sleep (docs/wxos.md, "Sleep"). sleep() closes the
   // menu, and draw() then draws the sleep screen in place of the screen;
   // wake() puts that screen back as it was. The glue sleeps the device.
@@ -75,6 +96,9 @@ class Shell {
   bool openApp(ui::AppId id, const char* from);
   bool goHome(const char* why);
   bool openLauncher(const char* from);
+  // The device's menu (docs/wxos.md, "The top bar"), as a tap on the
+  // status line opens it. `nowMs` for its date.
+  void openDeviceMenu(uint32_t nowMs);
 
   // What the tests and the simulator's scenarios look at.
   Screen screen() const { return screen_; }
@@ -87,12 +111,14 @@ class Shell {
   ui::MemoBook& memos() { return memos_; }
   ui::TaskBook& tasks() { return tasks_; }
   store::Categories& categories() { return cats_; }
-  // Where things are, for a test or a scenario to tap.
-  static ui::Rect cardRect(int offset);  // 0 the card in front, -1 left of it, 1 right
-  static ui::Rect favouriteRect(int i);
-  static constexpr ui::Rect kLauncherMark = {404, 716, 40, 56};
-  static ui::Rect launcherCell(int i);
-  static constexpr ui::Rect kLauncherClose = {416, 140, 48, 48};
+  // Where things are in the area (area()), for a test or a scenario to
+  // tap; on the screen with no border.
+  ui::Rect cardRect(int offset) const;  // 0 the card in front, -1 left of it, 1 right
+  ui::Rect favouriteRect(int i) const;   // y 716
+  ui::Rect launcherMark() const;         // {404, 716, 40, 56}
+  ui::Rect launcherCell(int i) const;
+  ui::Rect launcherClose() const;        // {416, 140, 48, 48}
+  int homeRuleY() const;                 // 700: the rule over the favourites
   static constexpr int kSheetTop = 120;
 
   // The launcher's apps, A to Z, and the favourites under the card row.
@@ -122,13 +148,19 @@ class Shell {
   bool onMenu(int x, int y);
   void openMenu();
   void openLayer(int row);
+  void openEdgesLayer();
+  void openEdgeLayer(int edge);
   bool choose(int layer, int row);
+  bool chooseDevice(int layer, int kind, int row);
+  std::vector<MenuItem> deviceMenuItems(uint32_t nowMs) const;
 
   // Drawing. drawApp() draws an app's whole screen at full size: what a
   // card shows, made smaller, in the Scaled and Dithered ways.
   void drawHome(ui::Surface& s, uint32_t nowMs) const;
   void drawSleep(ui::Surface& s) const;
   void drawLauncher(ui::Surface& s) const;
+  void drawScreen(ui::Surface& s, uint32_t nowMs) const;
+  void drawFavourites(ui::Surface& s) const;
   void drawApp(ui::Surface& s, const Card& c, uint32_t nowMs) const;
   void drawList(ui::Surface& s, const Card& c, uint32_t nowMs) const;
   void drawCard(ui::Surface& s, const Card& c, const ui::Rect& r, uint32_t nowMs) const;
@@ -152,8 +184,15 @@ class Shell {
   std::vector<Card> cards_;
   int front_ = -1;
   Menu menu_;
-  int menuLayerKind_[Menu::kMaxLayers] = {};  // what each layer is: 0 the app's menu, 1 Category, 2 Sort by
+  // What each layer is: 0 the app's menu, 1 Category, 2 Sort by, 3 the
+  // device's menu, 4 Screen edges, 5 one edge's widths.
+  int menuLayerKind_[Menu::kMaxLayers] = {};
+  int edgeLayer_ = 0;  // the edge the widths layer is for (ui::Edge)
   CardWay cardWay_ = CardWay::Drawn;
+
+  ui::Border border_ = ui::Border::all(0);
+  Area area_;
+  bool borderChosen_ = false;
 
   bool down_ = false;
   int downX_ = 0, downY_ = 0;
