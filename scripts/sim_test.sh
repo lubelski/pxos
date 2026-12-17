@@ -1093,6 +1093,15 @@ done
 same wx/wx-home-empty-again.png wx-home-empty.png
 count wx/wx-shell.log '^wx: refresh n=' 8
 
+# The splash at a restart, --splash: test_wx's render, a full refresh in
+# the background, then Home with a fast one; and in the boot summary.
+runin wx x4sim-wx wx-splash --splash
+same wx/wx-splash.png wx-splash-sim.png
+same wx/wx-after-splash.png wx-home-empty.png
+count wx/wx-splash.err 'quit full_refreshes=1 fast_refreshes=1 async_refreshes=1$' 1
+python3 -I scripts/serial_command.py --from-file "$OUT/wx/wx-splash.log" --boot-summary >"$OUT/wx/wx-splash-summary.txt"
+has_file wx/wx-splash-summary.txt 'splash:  shown 1612 ms, 1612 of them waiting'
+
 # The power button: a short press sleeps and a press wakes it to the same
 # screen, a long press does nothing, and 2 minutes untouched it sleeps.
 # Each sleep shows the picture Shuffle picked (test_wx's wx-sleep-<key>),
@@ -1115,7 +1124,12 @@ count wx/wx-sleep.log '^wx: wake stage=light ' 2
 rm -rf "$OUT/wx/deep-flash" "$OUT/wx/deep-flash.rtc-memory"
 runin wx x4sim-wx wx-sleep-deep-1 --flash-dir "$OUT/wx/deep-flash" --wait-timeout-ms 4000000 --max-ms 4000000
 count wx/wx-sleep-deep-1.err ' deep_sleep ' 1
-runin wx x4sim-wx wx-sleep-deep-2 --flash-dir "$OUT/wx/deep-flash" --slept-ms 7200000
+runin wx x4sim-wx wx-sleep-deep-2 --splash --flash-dir "$OUT/wx/deep-flash" --slept-ms 7200000
+# A wake from deep sleep is no restart: no splash, even with --splash.
+count wx/wx-sleep-deep-2.log '^wx: splash ' 0
+python3 -I scripts/serial_command.py --from-file "$OUT/wx/wx-sleep-deep-2.log" --boot-summary \
+  >"$OUT/wx/wx-sleep-deep-2-summary.txt"
+has_file wx/wx-sleep-deep-2-summary.txt 'splash:  none, a wake from deep sleep'
 if [ -e "$OUT/wx/deep-flash" ]; then
   echo "FAIL  wx/deep-flash was written; WxOS must leave a blank partition blank"
   failures=$((failures + 1))
@@ -1209,6 +1223,9 @@ if [ -e "$OUT/wx/edges/blank" ]; then
 else
   echo "pass  wx/edges/blank is still blank"
 fi
+# The splash inside that border, as test_wx draws it.
+runin wx x4sim-wx wx-splash-edges --splash --flash-dir "$OUT/wx/edges/blank" --keep-nvs
+same wx/wx-splash-edges.png wx-splash-edges-sim.png
 runin wx x4sim ui-border-from-wxos --flash-dir "$OUT/wx/edges/flash" --keep-nvs
 if python3 -I - "$OUT/wx/ui-border-from-wxos.png" <<'PY'
 import sys

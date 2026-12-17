@@ -4,6 +4,7 @@
 // draws. Placeholder records only. Never talks to a device.
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "../../src/store/files.h"
 #include "../../src/ui/border.h"
 #include "../../src/ui/clock.h"
+#include "../../src/ui/splash.h"
 #include "../../src/wx/menu.h"
 #include "../../src/wx/parts.h"
 #include "../../src/wx/shell.h"
@@ -787,6 +789,77 @@ void test_simulator_edges() {
   render(r, "seeded-memos-edges");
 }
 
+// The splash (ui/splash.h), as WxOS's glue draws it: "WxOS", upright,
+// inside the border PxOS's settings record holds.
+std::vector<uint8_t> splash(const char* number, const Insets& in = {}) {
+  std::vector<uint8_t> frame(kFrameBytes);
+  drawSplash(frame.data(), kWidthBytes, Orientation::Upright, number, U"WxOS", in);
+  return frame;
+}
+
+bool splashBlack(const std::vector<uint8_t>& frame, int x, int y) {
+  const Point n = screenToPanel(Orientation::Upright, x, y);
+  return !(frame[static_cast<size_t>(n.y) * kWidthBytes + n.x / 8] & (0x80u >> (n.x & 7)));
+}
+
+void writeSplash(const std::vector<uint8_t>& frame, const char* name) {
+  if (outDir.empty()) return;
+  const std::string path = outDir + "/wx-" + name + ".png";
+  const bool ok = probe_png::writeHeldPng(path, frame.data(), kWidthBytes, Orientation::Upright);
+  CHECK(ok);
+  if (ok) std::printf("  wrote %s\n", path.c_str());
+}
+
+void test_splash() {
+  // PxOS's but for its name: below the wordmark, "Starting…" and the
+  // number are where PxOS draws them, and nothing else differs.
+  std::vector<uint8_t> pxos(kFrameBytes);
+  drawSplash(pxos.data(), kWidthBytes, Orientation::Upright, "b169 0dde9f2+");
+  const std::vector<uint8_t> plain = splash("b169 0dde9f2+");
+  bool below = true, differs = false;
+  for (int y = 0; y < kScreenH; ++y)
+    for (int x = 0; x < kScreenW; ++x) {
+      const bool same = splashBlack(plain, x, y) == splashBlack(pxos, x, y);
+      if (y >= 440) below = below && same;
+      differs = differs || !same;
+    }
+  CHECK(below && differs);
+  // The wordmark and its shadow, "WxOS" five times Classic Bold (the Title
+  // stand-in, type.h), fit well inside even a 12 px border, centered.
+  int x0 = kScreenW, x1 = 0, y0 = kScreenH, y1 = 0;
+  for (int y = 0; y < 440; ++y)
+    for (int x = 0; x < kScreenW; ++x)
+      if (splashBlack(plain, x, y)) x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+  std::printf("  wx splash wordmark x=%d..%d y=%d..%d\n", x0, x1, y0, y1);
+  CHECK(x0 >= 24 && x1 < kScreenW - 24 && std::abs(x0 - (kScreenW - 1 - x1)) <= 1);
+  CHECK(y0 == 280 && y1 == 394);
+  writeSplash(plain, "splash");
+
+  // A 12 px border on every edge: drawn, and inside it the wordmark and
+  // "Starting…" as they were, about the middle; the number 12 px higher,
+  // its distance from the foot of what is left.
+  const Insets twelve = {12, 12, 12, 12};
+  const std::vector<uint8_t> edged = splash("b169 0dde9f2+", twelve);
+  bool border = true, inside = true, number = true;
+  for (int y = 0; y < kScreenH; ++y)
+    for (int x = 0; x < kScreenW; ++x) {
+      const bool edge = x < 12 || y < 12 || x >= kScreenW - 12 || y >= kScreenH - 12;
+      if (edge) {
+        border = border && splashBlack(edged, x, y);
+      } else if (y < 700) {
+        inside = inside && splashBlack(edged, x, y) == splashBlack(plain, x, y);
+      } else if (y < kScreenH - 24) {
+        number = number && splashBlack(edged, x, y) == splashBlack(plain, x, y + 12);
+      }
+    }
+  CHECK(border && inside && number);
+  writeSplash(edged, "splash-edges");
+  // The simulator's, whose build id is "sim": with no border, and with the
+  // one sim_test.sh's wx-edges-1 stores (top 8, left 4).
+  writeSplash(splash("sim"), "splash-sim");
+  writeSplash(splash("sim", heldBorder({{8, 0, 4, 0}}, Orientation::Upright)), "splash-edges-sim");
+}
+
 void test_status_line() {
   Rig r;
   // The minute shown changes once a minute.
@@ -815,6 +888,7 @@ int main(int argc, char** argv) {
   test_device_menu();
   test_screen_edges();
   test_simulator_edges();
+  test_splash();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

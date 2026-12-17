@@ -266,11 +266,12 @@ The black status line, Home's four cards a page with their close boxes,
 the launcher grid, Memos and Tasks under the new top bar, the ellipsis
 menu with its Category and Sort by layers, flick paging, the power
 button's sleep and wake with its sleep pictures, the device's menu with
-Screen edges and Sleep picture, and the black border. Opening or editing a
-record, search, the device's menu's other rows, the frontlight and other
-settings are not built. It runs in the simulator and the host tests, and
-builds and packages as firmware that `flash.sh --wxos` writes
-([below](#on-the-device)); it has not run on a device.
+Screen edges and Sleep picture, the black border, and the splash screen at
+a restart. Opening or editing a record, search, the device's menu's other
+rows, the frontlight and other settings are not built. It runs in the
+simulator and the host tests, and builds and packages as firmware that
+`flash.sh --wxos` writes ([below](#on-the-device)); it has not run on a
+device.
 
 Geometry is the design's round 3 (rows J and K): the menu's layer starts
 halfway down the row that opened it and steps 46 px toward the middle; the
@@ -288,6 +289,62 @@ Seen once drawn in real pixels:
   1 bit; a denser one would mark more and crowd the text.
 - The scroll bar and a menu's shadow still touch at the screen's right
   edge, as accepted for the first version.
+
+## The splash screen
+
+WxOS shows PxOS's splash screen ([power.md](power.md#the-splash-screen))
+with its own name: "WxOS" large with the stippled shadow, "Starting…" and
+the build's number. The rule for when is PxOS's (`ui::splashShows()`):
+every restart and power-on, a flash included, and never a wake from sleep,
+light or deep. One drawing serves both shells, `ui::drawSplash()` in
+`src/ui/splash.h`, given the name and the border.
+
+The name is Classic Bold five times over, PxOS's splash font. It is also
+WxOS's Title stand-in (`src/wx/type.h`), and none of the stand-ins is large
+enough at its own size; Display is figures only. "WxOS" is wider than
+"PxOS": its ink and shadow are 425 px across, 27 px from each side of the
+panel, where PxOS's are 395. "Starting…" is Classic Standard, WxOS's Main
+stand-in, and the number is drawn as PxOS draws it.
+
+It lays out inside the border stored in PxOS's settings record and draws
+the border, so the border is on the panel from the splash on and does not
+appear with Home. The name and "Starting…" sit about the middle of what
+the border leaves, and the number keeps its distance from that space's
+foot. With the same width on every edge only the number moves, up by the
+bottom edge's width; with 12 px all round the name is 15 px from the
+border on each side.
+
+The order in `setup()` in `src/wx/wx_main.cpp` is PxOS's:
+
+1. The panel's driver starts, and PxOS's settings record is read for the
+   border (`wx: settings read=...`), before anything else.
+2. The splash is drawn into the panel's framebuffer and its full refresh
+   started (`wx: splash start t=... held=upright`). It is the one refresh
+   WxOS does not block on.
+3. While it runs, the glue starts touch, mounts the data partition, reads
+   the records, the clock and the battery, and draws Home.
+4. It waits out what is left of the splash's refresh, logs how long it
+   was up, and shows Home with a fast refresh. With no splash, Home's is a
+   full refresh, as before.
+
+The timing line is PxOS's under WxOS's prefix, its fields as PxOS's
+([power.md](power.md#how-long-a-boot-takes)):
+
+```
+wx: splash shown_ms=... waited_ms=... start_ms=... call_ms=...
+```
+
+WxOS has no `ui: alive` line, so it is not printed again. The summary
+`flash.sh --wxos` prints after a flash reads on to Home's first refresh and
+has a `splash:` line: how long it was up and how much of that was waiting.
+
+How it was checked: `test_wx` (`test_splash`) draws it with no border and
+with 12 px on every edge and checks it against PxOS's below the name, the
+border's black, and where the name and the number land. `sim_test.sh` runs
+`wx-splash` with `--splash` on a blank flash (`test_wx`'s render, one full
+and one fast refresh, Home after it, and the boot summary's line),
+`wx-splash-edges` inside the border `wx-edges-1` stored, and
+`wx-sleep-deep-2` with `--splash`, which must show none.
 
 ## Sleep
 
@@ -558,8 +615,11 @@ What only the device can show:
   reset=deepsleep deep_wake=1`).
 - That auto-sleep comes after 2 minutes on battery, and not while
   charging.
-- How long a boot takes to its first screen with no splash: WxOS shows
-  nothing new until the store is read.
+- How long the splash is up, and whether the start-up's work finishes
+  inside its refresh (`wx: splash ... waited_ms=...` above 0) as it does
+  in the simulator. That the splash's asynchronous refresh behaves under
+  WxOS as it does under PxOS: it is the same driver call, PxOS's has run
+  on the device, and WxOS's has not.
 - That WxOS comes up inside the border PxOS stored
   (`wx: settings read=loaded ... border top=...`), that a width chosen in
   the device's menu sticks across a restart, and that PxOS, flashed back,

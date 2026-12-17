@@ -57,22 +57,27 @@ struct Panel {
     const Point p = screenToPanel(o, x, y);
     frame[p.y * widthBytes + p.x / 8] &= static_cast<uint8_t>(~(0x80 >> (p.x & 7)));
   }
+  void fill(const Rect& r) {
+    for (int y = r.y; y < r.y + r.h; ++y)
+      for (int x = r.x; x < r.x + r.w; ++x) ink(x, y);
+  }
 };
 
-void centered(Panel& p, const Font& f, int top, const std::u32string& text) {
+// Centered in `area`, across.
+void centered(Panel& p, const Rect& area, const Font& f, int top, const std::u32string& text) {
   const int w = eachPixel(f, text, [](int, int) {});
-  eachPixel(f, text, [&](int x, int y) { p.ink((p.width() - w) / 2 + x, top + y); });
+  eachPixel(f, text, [&](int x, int y) { p.ink(area.x + (area.w - w) / 2 + x, top + y); });
 }
 
-// Centered by its ink and its shadow's together.
-void wordmark(Panel& p, int top, const std::u32string& text) {
+// Centered in `area` by its ink and its shadow's together.
+void wordmark(Panel& p, const Rect& area, int top, const std::u32string& text) {
   const Font& f = *fonts::family(FontFamily::Classic).bold;
   int left = INT_MAX, right = 0;
   eachPixel(f, text, [&](int x, int) {
     left = std::min(left, x);
     right = std::max(right, x + 1);
   });
-  const int x0 = (p.width() - (right - left) * kScale - kShadow) / 2 - left * kScale;
+  const int x0 = area.x + (area.w - (right - left) * kScale - kShadow) / 2 - left * kScale;
   eachPixel(f, text, [&](int x, int y) {
     for (int dy = 0; dy < kScale; ++dy)
       for (int dx = 0; dx < kScale; ++dx) {
@@ -86,16 +91,25 @@ void wordmark(Panel& p, int top, const std::u32string& text) {
 
 }  // namespace
 
-void drawSplash(uint8_t* frame, int widthBytes, Orientation o, const char* buildId) {
+void drawSplash(uint8_t* frame, int widthBytes, Orientation o, const char* buildId, const char32_t* name,
+                const Insets& border) {
   std::memset(frame, 0xFF, static_cast<size_t>(widthBytes) * kPanelH);
   Panel p{frame, widthBytes, o};
+  // The screen inside the border, as borderedScreenRect() has it, and the
+  // border itself, as blackBorder() draws it.
+  const Insets& in = border;
+  const Rect area = {in.left, in.top, p.width() - in.left - in.right, p.height() - in.top - in.bottom};
+  p.fill({0, 0, p.width(), in.top});
+  p.fill({0, p.height() - in.bottom, p.width(), in.bottom});
+  p.fill({0, 0, in.left, p.height()});
+  p.fill({p.width() - in.right, 0, in.right, p.height()});
   const Font& standard = *fonts::family(FontFamily::Classic).standard;
-  const int middle = (p.height() - kPortraitH) / 2;
-  wordmark(p, middle + kWordmarkTop, U"PxOS");
-  centered(p, standard, middle + kStartingTop, U"Starting…");
+  const int middle = area.y + (area.h - kPortraitH) / 2;
+  wordmark(p, area, middle + kWordmarkTop, name);
+  centered(p, area, standard, middle + kStartingTop, U"Starting…");
   std::u32string number;
   for (; *buildId && *buildId != ' '; ++buildId) number += static_cast<unsigned char>(*buildId);
-  centered(p, standard, p.height() - kPortraitH + kBuildTop, number);
+  centered(p, area, standard, area.y + area.h - kPortraitH + kBuildTop, number);
 }
 
 }  // namespace ui

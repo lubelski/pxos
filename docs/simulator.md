@@ -85,7 +85,8 @@ restart ([power.md](power.md#the-splash-screen)). Without it a run starts
 with its first screen and a full refresh, as a wake from deep sleep does,
 so a scenario's refresh counts and times are its own. The splash is up only
 inside `setup()`: the script's due steps run when the wait for its refresh
-ends, so `0:WAIT:^ui: splash start` and `0:SHOT:...` save it.
+ends, so `0:WAIT:^ui: splash start` and `0:SHOT:...` save it. `x4sim-wx`
+takes it too, for WxOS's splash (`wx: splash start`).
 
 Exit status: 0 after `QUIT`, a restart the firmware asks for, or deep
 sleep, 1 when a
@@ -326,6 +327,7 @@ blocks. It never formats the data partition, so on a blank `--flash-dir`
 | `wx-store-refused` | The same folder with a temp file beside the memos, as a cut-off rewrite leaves one: the store's load would remove it (PxOS does), and under WxOS the removal is refused (`wx: store write_refused`) and the folder stays as it was. |
 | `wx-edges-1`, `-2` | The screen's edges, with `--keep-nvs`. `x4sim`'s `ui-clock-format-1` fills a `--flash-dir` and saves PxOS's settings record first. In part 1 WxOS reads that record, and its device menu sets the top edge to 8 px and the left to 4 px, each written back into the record (`wx: settings saved record=loaded`). `sim_test.sh` checks that the folder is as PxOS left it and that the record changed in its four border bytes and its check bytes alone. Part 2 boots on a blank folder, given a copy of that NVS, inside the border, and must match `test_wx`'s `wx-seeded-memos-edges.png`. `x4sim`'s `ui-border-from-wxos` then boots PxOS on the first folder, and its launcher must show the border. |
 | `wx-sleep-picture-1`, `-2` | The sleep picture, on one blank `--flash-dir` with `--keep-nvs`. Part 1 chooses Peacock Skirt in the device's menu (`wx: sleep_picture saved choice=peacock-skirt`) and sleeps; part 2 restarts, reads the choice back and sleeps on it. Both screens equal `test_wx`'s `wx-sleep-peacock-skirt.png`. `sim_test.sh` checks that the NVS holds `wxos/sleep_picture` and nothing else, PxOS's settings record included, and that the folder was never made. |
+| `wx-splash`, `wx-splash-edges` | `--splash`: WxOS's splash, equal to `test_wx`'s `wx-splash-sim.png`, in a full refresh, then Home in a fast one, and the boot summary's `splash:` line. `wx-splash-edges` runs after `wx-edges-2`, on its blank folder and its NVS, and the splash inside that border equals `wx-splash-edges-sim.png`. `wx-sleep-deep-2` runs with `--splash` too, and shows none. |
 
 | Miss, done | Second finger during a refresh |
 |---|---|
