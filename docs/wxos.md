@@ -31,10 +31,22 @@ between.
 
 ## The three places
 
-- **Home** is a row of cards, one for each open app, turned by a flick
-  sideways. A tap opens a card and a flick up closes it. Cards have no
-  shadow. Under the row, the favourites and a mark for the launcher run
-  along the bottom.
+- **Home** is the open apps as cards, four to a page in two rows of two.
+  A tap opens a card. Each card has a close box centred on its upper right
+  corner, half of it outside the card, and a tap on that closes the app
+  (the owner, 2026-12-16: "let's try putting the X centered at the upper
+  right corner of the app. so it sticks out past the app's boundary").
+  Nothing on Home needs a flick but turning to a further page, which is a
+  flick up or down with the thin scroll bar, as in a list. The newest opened
+  app is first, at the top left. A card keeps its place when another
+  closes, until Home is left. Cards have no shadow. Under them, the
+  favourites and a mark for the launcher run along the bottom. Proposed,
+  not decided: the close box is a black circle with a white X, 28 px, with a
+  48 px tap area, and the order and the page turn as written here.
+
+  What is built so far is the design this replaces: a row of cards, one in
+  front, turned by a flick sideways and closed by a flick up. Each turn cost
+  a refresh, and the flicks were the least sure thing on the device.
 - **The launcher** is a sheet over Home with every app in it, A to Z, and a
   search field. It has no categories and no pages. It turns by a flick up
   when the apps do not fit. It rises behind the favourites bar, which stays
@@ -53,8 +65,9 @@ a long press anywhere on the screen raises the favourites over the app.
 
 ## The top bar
 
-Two lines. The status line is 24 px: the time in the centre, the battery at
-the right. Under it the app's line holds a large title at the left and an
+Two lines. The status line is black, 30 px, with the time in the centre in
+Small and the battery at the right, both white (what is built so far: 24 px,
+black on white, the time in Mini). The app's line stays black on white. Under it the app's line holds a large title at the left and an
 ellipsis of three circles at the right, with a 2 px rule below.
 
 The title is only a title. The app's menu is behind the ellipsis. A
@@ -124,7 +137,7 @@ offers one of its own.
 | Title | 32 px | the app's title, headings |
 | Main | 28 px | lists and text |
 | Small | 22 px | secondary lines |
-| Mini | 18 px | status line, captions |
+| Mini | 18 px | captions, a card's lines |
 
 The line heights are the design's. Each size still has to be drawn as a
 1-bit font. Until then a build may stand in the nearest PxOS font and say
@@ -255,7 +268,13 @@ Left out:
 - The `ui: alive` line and the last sleep's and wake's lines printed
   again after it, which PxOS uses to read a sleep from the host.
 
-The sleep screen is a stand-in until WxOS's is designed: white on black,
+The sleep screen is to be a picture that fills the panel, with no text
+over it. WxOS carries a few of its own: patterns, and art in the public
+domain made 1-bit, a landscape among them. Which one shows is a choice in
+the quick settings. The owner's own pictures from the microSD card come
+later, not in the first version.
+
+What is built so far is a stand-in: white on black,
 as PxOS's is, so the panel is plainly asleep, with "Asleep" in Title and
 "Press the power button to wake." in Small (`Shell::drawSleep()`,
 `wx-sleep.png`). The log says `wx: sleep cause=...`, `wx: sleep
