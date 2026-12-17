@@ -1,4 +1,4 @@
-// WxOS's shell (docs/wxos.md): Home's row of cards, the launcher, and the
+// WxOS's shell (docs/wxos.md): Home's cards, four a page, the launcher, and the
 // apps under the top bar, with their ellipsis menu. The first build has
 // Memos' and Tasks' lists, read from the shared record store through
 // ui::MemoBook and ui::TaskBook; any other app opens as a screen that says
@@ -93,6 +93,7 @@ class Shell {
 
   // Opens app `id` as the card in front: its card, or a new one after the
   // card in front.
+  // Opens app `id`: its card, or a new one, first on Home (newest first).
   bool openApp(ui::AppId id, const char* from);
   bool goHome(const char* why);
   bool openLauncher(const char* from);
@@ -111,9 +112,19 @@ class Shell {
   ui::MemoBook& memos() { return memos_; }
   ui::TaskBook& tasks() { return tasks_; }
   store::Categories& categories() { return cats_; }
+  // Home (docs/wxos.md, "The three places"): the cards in places, four a
+  // page in two rows of two, newest opened first. A place is kept when its
+  // card closes, empty, until Home is left for an app; then the places are
+  // laid out again from the cards. homeCard(): the card at place `p` of
+  // the page shown (0 to 3, left to right, top to bottom), -1 for none.
+  static constexpr int kCardsPerPage = 4;
+  int homePage() const { return homePage_; }
+  int homePages() const;
+  int homeCard(int place) const;
   // Where things are in the area (area()), for a test or a scenario to
   // tap; on the screen with no border.
-  ui::Rect cardRect(int offset) const;  // 0 the card in front, -1 left of it, 1 right
+  ui::Rect cardRect(int place) const;      // {24, 52, 208, 300}, {248, 52, ...}, {24, 390, ...}
+  ui::Rect closeBoxTap(int place) const;   // 48 px square on the card's upper right corner
   ui::Rect favouriteRect(int i) const;   // y 716
   ui::Rect launcherMark() const;         // {404, 716, 40, 56}
   ui::Rect launcherCell(int i) const;
@@ -143,6 +154,9 @@ class Shell {
   void applyFilter(const Card& c) const;
 
   bool onHome(Gesture g, int x, int y);
+  void layOutHome();
+  int cardOf(ui::AppId id) const;  // its index in cards_, -1 for none
+  bool closeCard(int place);
   bool onLauncher(Gesture g, int x, int y);
   bool onApp(Gesture g, int x, int y);
   bool onMenu(int x, int y);
@@ -165,6 +179,7 @@ class Shell {
   void drawList(ui::Surface& s, const Card& c, uint32_t nowMs) const;
   void drawCard(ui::Surface& s, const Card& c, const ui::Rect& r, uint32_t nowMs) const;
   void drawCardSmall(ui::Surface& s, const Card& c, const ui::Rect& r, uint32_t nowMs) const;
+  int cardStripBottom(const ui::Rect& r) const;
 
   LogFn log_;
   int64_t clockBase_;
@@ -183,6 +198,9 @@ class Shell {
   bool asleep_ = false;
   std::vector<Card> cards_;
   int front_ = -1;
+  // Home's places: the AppId of the card at each, -1 for an empty place.
+  std::vector<int> places_;
+  int homePage_ = 0;
   Menu menu_;
   // What each layer is: 0 the app's menu, 1 Category, 2 Sort by, 3 the
   // device's menu, 4 Screen edges, 5 one edge's widths.

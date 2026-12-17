@@ -1090,7 +1090,8 @@ runin wx x4sim-wx wx-shell
 for f in home-empty launcher-empty seeded-memos seeded-memos-category seeded-home; do
   same "wx/wx-$f.png" "wx-$f.png"
 done
-count wx/wx-shell.log '^wx: refresh n=' 7
+same wx/wx-home-empty-again.png wx-home-empty.png
+count wx/wx-shell.log '^wx: refresh n=' 8
 
 # The power button: a short press sleeps and a press wakes it to the same
 # screen, a long press does nothing, and 2 minutes untouched it sleeps.

@@ -1,8 +1,9 @@
 # WxOS's first shell (docs/wxos.md), run by x4sim-wx on a blank flash:
 # Home with no card, the launcher from the pad, Memos from the launcher
 # (the nine first-run memos), a flick up on its one page, the ellipsis
-# menu and its Category layer, then Home with Memos' card. The screens are
-# checked against test_wx's renders of the same placeholders.
+# menu and its Category layer, then Home with Memos' card, closed by its
+# close box. The screens are checked against test_wx's renders of the same
+# placeholders.
 0:WAIT:^wx: refresh n=1
 0:SHOT:wx-home-empty.png
 0:HOME
@@ -34,4 +35,10 @@
 0:WAIT:^wx: shown screen=home app=memos cards=1
 0:WAIT:^wx: refresh n=7
 0:SHOT:wx-seeded-home.png
+# The card's close box, on its upper right corner (232, 52): Home empty.
+200:TAP:236,48
+0:WAIT:^wx: card closed app=memos place=1$
+0:WAIT:^wx: shown screen=home app=none cards=0 front=0 page=0
+0:WAIT:^wx: refresh n=8
+0:SHOT:wx-home-empty-again.png
 0:QUIT

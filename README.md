@@ -127,6 +127,16 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   checks many simulator screenshots against the host renders byte for
   byte, and log lines by count. A changed screen or log line usually needs
   both a host test and a scenario or count in `sim_test.sh` updated.
+  Do not run `build.sh` while it runs: `package.sh` empties `dist/`,
+  `dist/sim/` with it, and the run fails part way.
+- With `--flash-dir DIR --keep-nvs` the simulator keeps NVS in `DIR.nvs`,
+  beside the folder, not in it, so a check that a flash folder is unchanged
+  does not see a settings write. Copying `DIR.nvs` to `OTHER.nvs` and
+  running on a missing `OTHER` gives a blank flash with the same settings
+  (`wx-edges-2`). A scenario's tap places in a menu follow from
+  `wx::Menu`'s geometry (the caret's tip, `kRowH`, `kTitleH`, `kStep`), so a
+  change to the status line or the menu moves them: check the `wx: menu
+  layer=` lines the scenarios wait on.
 - Anything that keeps a person's data in flash goes through
   `store::Files` (`src/store/files.h`), whose `append` and `replace` say
   whether it got there. Arduino's `File` cannot: its `close()` drops the
@@ -779,8 +789,9 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 ### WxOS
 
 WxOS, the second shell ([docs/wxos.md](docs/wxos.md)), is `src/wx/`: `shell.cpp`
-(Home's cards, the launcher, Memos' and Tasks' lists, input), `menu.cpp` (the
-popover and its layers), `parts.cpp` (status line, app line, rows, scroll bar),
+(Home's cards, four a page, the launcher, Memos' and Tasks' lists, input),
+`menu.cpp` (the popover and its layers), `parts.cpp` (the black status line,
+app line, rows, scroll bar, a card's close box in `closeBox()`),
 `thumbnail.cpp` (a card's picture made smaller) and `wx_main.cpp`, its firmware
 glue in place of `src/main.cpp`. It shares the store, storage, power, the log,
 `ui/gfx`, `ui/marks` (the thin scroll bar and the light stipple, also PxOS's) and
@@ -804,7 +815,9 @@ sits in NVS, which both glues read and write through.
   `sim/scenarios/wx-shell.txt` is its case, which `sim_test.sh` runs into
   `dist/sim/wx/` and checks against `test_wx`'s `wx-seeded-*` renders byte for
   byte. Log lines start `wx: `; `wx: shown screen=...` is what to wait on.
-  Places to tap are the shell's `cardRect()`, `favouriteRect()`, `launcherMark()`,
+  Places to tap are the shell's `cardRect(place)` and `closeBoxTap(place)`
+  (Home's places 0 to 3 of the page shown; `homeCard()` says which card is
+  at one), `favouriteRect()`, `launcherMark()`,
   `launcherCell()`, `launcherClose()`, `area().ellipsisTap()` and
   `Menu::rowRect()`, all in the area's coordinates (the screen's with no
   border). `wx-sleep` (the power button), `wx-sleep-deep-1` and `-2`,

@@ -11,9 +11,9 @@
 namespace wx {
 
 namespace geo {
-constexpr int kStatusH = 24;     // the status line; a 1 px rule under it at y 24
+constexpr int kStatusH = 30;     // the status line: black, white on it, no rule
 constexpr int kTitleX = 16;
-constexpr int kAppLineTop = 25;  // the app's line: its title and the ellipsis
+constexpr int kAppLineTop = 30;  // the app's line: its title and the ellipsis
 constexpr int kAppRuleY = 82;    // a 2 px rule under the app's line
 constexpr int kContentTop = 84;
 constexpr int kRowH = 56;
@@ -33,9 +33,10 @@ struct Area {
   // A row's text and rule end here, clear of the scroll bar: 456.
   constexpr int textRight() const { return w - 24; }
   // The ellipsis: three 6 px circles 10 px apart, the middle one's centre
-  // at x 444, y 53; its tap target the line's right end.
+  // at x 444, y 56, the app's line's middle; its tap target the line's
+  // right end.
   constexpr int ellipsisCx() const { return w - 36; }
-  static constexpr int kEllipsisCy = 53;
+  static constexpr int kEllipsisCy = (geo::kAppLineTop + geo::kAppRuleY) / 2;
   constexpr ui::Rect ellipsisTap() const {
     return {w - 80, geo::kAppLineTop, 80, geo::kAppRuleY - geo::kAppLineTop};
   }
@@ -54,8 +55,8 @@ struct Area {
 // in from the ends; the rail 19 px in; a 5 px thumb.
 constexpr ui::marks::ScrollBarShape kScrollBarShape = {4.5f, 8, 8, 7, 0.5f, 19, 5, 12};
 
-// The status line: the time in the centre in Mini, the battery at the
-// right (`percent` -1 when not known), a 1 px rule under it.
+// The status line: black, the time in the centre in Small and the battery
+// at the right (`percent` -1 when not known), both white.
 void statusLine(ui::Surface& s, const Area& a, const char* time, int percent);
 // The app's line: its title at the left in Title, a filter's name beside
 // it in Small (empty for none), the ellipsis at the right, a 2 px rule.
@@ -82,5 +83,10 @@ void closeMark(ui::Surface& s, int x, int y);
 void allAppsMark(ui::Surface& s, int x, int y, uint8_t tone = ui::kBlack);
 // A 1 px outline.
 void frame(ui::Surface& s, const ui::Rect& r, int t = 1);
+// A card's close box on Home, centred on (cx, cy): for now a black circle
+// 28 px across with a white X. The shape is not chosen yet (a white square
+// or circle with a 2 px border are the others), so it is drawn here alone.
+constexpr int kCloseBoxD = 28;
+void closeBox(ui::Surface& s, int cx, int cy);
 
 }  // namespace wx
