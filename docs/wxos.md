@@ -7,8 +7,8 @@ tracks: each has its own shell and its own build, and they share everything
 below the interface.
 
 This page records what the design rounds of 2026-12-16 decided, what is
-still open, and what the first build covers. Nothing here has run on the
-device. Where a number is given without a source it is a starting point,
+still open, what the first build covers, and how to put it on the device
+and go back to PxOS. Nothing here has run on the device yet. Where a number is given without a source it is a starting point,
 not a measurement.
 
 ## What is shared and what is not
@@ -171,11 +171,13 @@ pay once drawing an app's card again is slower than a refresh.
 
 ## The first build
 
-Simulator and host tests only. The status line, the card row, the launcher
-grid, Memos and Tasks under the new top bar, the ellipsis menu with its
-Category and Sort by layers, and flick paging. Opening or editing a record,
-search, the device's menu, sleep, and settings are not built. A device
-build compiles (`pio run -e x4pro-wx`) and has not run on a device.
+The status line, the card row, the launcher grid, Memos and Tasks under the
+new top bar, the ellipsis menu with its Category and Sort by layers, flick
+paging, and the power button's sleep and wake. Opening or editing a record,
+search, the device's menu, the frontlight and settings are not built. It
+runs in the simulator and the host tests, and builds and packages as
+firmware that `flash.sh --wxos` writes ([below](#on-the-device)); it has
+not run on a device.
 
 Geometry is the design's round 3 (rows J and K): the menu's layer starts
 halfway down the row that opened it and steps 46 px toward the middle; the
@@ -193,3 +195,141 @@ Seen once drawn in real pixels:
   1 bit; a denser one would mark more and crowd the text.
 - The scroll bar and a menu's shadow still touch at the screen's right
   edge, as accepted for the first version.
+
+## Sleep
+
+The power button sleeps and wakes WxOS as it does PxOS
+([power.md](power.md)), through the same code: `power::PowerButton`,
+`power::AutoSleep` and `power::sleptFor()` for the rules, and
+`power::board` for the board (the button, the rails, the light's pins,
+light and deep sleep, the pins after a deep sleep). The glue's
+`sleepNow()` and `wakeFromLight()` in `src/wx/wx_main.cpp` are short:
+PxOS's are tied to its App, the store's flush, the card copy, NVS and the
+Timer, none of which WxOS has, so nothing in `src/main.cpp` was worth
+moving out for them. The one part moved out is where the store keeps its
+records' text, PSRAM first (`store::psramFirst()` in
+`store/littlefs_files.h`), which both glues now set.
+
+Taken from PxOS:
+
+- A short press sleeps once the button comes up, never while it is down.
+  The press that wakes it, or turns it on, is not a press.
+- Two stages: light sleep with the screen kept, touch and card rails off;
+  after an hour (`power::kLightSleepMs`), deep sleep. Only the power
+  button wakes it. `-DX4_POWER_LIGHT_SLEEP=0` goes straight to deep sleep,
+  as in PxOS.
+- From light sleep it wakes to the screen it slept on, drawn with a full
+  refresh, the clock and the battery read again. An open menu closes at
+  the sleep, as PxOS's overlays do.
+- Auto-sleep after 2 minutes without a touch or a press, PxOS's default.
+  WxOS has no settings, so it is fixed. Charging holds it off.
+- The frontlight's pins are held low through the sleep.
+
+Left out:
+
+- A wake from deep sleep is a boot to Home with no cards. WxOS keeps no
+  sleep record, so after an hour asleep its place is lost.
+- A long press does nothing. In PxOS it turns the frontlight on or off;
+  WxOS has no light yet.
+- The low-battery alert at 10% and the sleep at 3%. WxOS shows the level
+  in the status line and does nothing more.
+- The `ui: alive` line and the last sleep's and wake's lines printed
+  again after it, which PxOS uses to read a sleep from the host.
+
+The sleep screen is a stand-in until WxOS's is designed: white on black,
+as PxOS's is, so the panel is plainly asleep, with "Asleep" in Title and
+"Press the power button to wake." in Small (`Shell::drawSleep()`,
+`wx-sleep.png`). The log says `wx: sleep cause=...`, `wx: sleep
+stage=deep` and `wx: wake stage=light ...`.
+
+## The data partition
+
+WxOS reads the record store PxOS keeps and writes nothing to the data
+partition, so PxOS, flashed back, finds its records as it left them.
+
+- It mounts the partition as it is, or not at all. It never formats it,
+  even when it is blank: on a blank one it runs with the first-run
+  placeholders in memory.
+- Its store's files refuse every write (`ReadOnlyStoreFiles` in
+  `wx_main.cpp`): a new file, an append, a rename or a removal. What would
+  have been written stays in memory and the log says `wx: store
+  write_refused op=... file=...`. A load that would tidy a cut-off write,
+  and the first run's placeholders and categories, are refused this way.
+  The menu's choices (a category, an order) are kept in memory and save
+  nothing in this build.
+- Its own code opens no NVS namespace, where PxOS keeps its settings, and
+  writes no sleep record to RTC memory.
+
+How that was checked: `sim_test.sh` runs PxOS's `ui-memo-persist-1` into a
+flash folder, then WxOS on it (`wx-pxos-store`: boot, Memos, a category
+chosen, a sleep and a wake), and compares every file before and after;
+then puts a temp file beside the memos, which PxOS's load removes, and
+checks WxOS's removal is refused and the folder unchanged
+(`wx-store-refused`); and checks a blank flash folder is still blank after
+WxOS's deep sleep. The simulator's flash is a model, so what the device's
+littlefs does is read, not run:
+
+- Mounting is what PxOS does at every boot, with Arduino's `LittleFS.begin()`
+  and `format_if_mount_failed` off. That call also asks esp_littlefs to grow
+  the filesystem to the partition's size, which writes only when the
+  filesystem is smaller than the partition. PxOS made it at the partition's
+  size, so it is believed to write nothing.
+- littlefs's mount is believed to read only; it puts off its own tidying
+  to the first write, which never comes.
+- The Arduino core starts NVS at every boot (`nvs_flash_init()` in
+  `initArduino()`), for WxOS as for PxOS. A panic writes the coredump
+  partition, as for PxOS. Neither is the data partition.
+
+## On the device
+
+`./scripts/build.sh` builds WxOS beside PxOS and the Drive image, and
+`package.sh` puts it in `dist/wx/firmware.bin` after checking that it was
+built for PxOS's partition table, fits app0, and keeps the deepest chain
+of calls on its 16 KB loop stack under 12 KB, as PxOS's. `MANIFEST.txt`
+lists it.
+
+To put WxOS on a device that runs PxOS on the organizer's layout
+(`partitions.csv`):
+
+```sh
+./scripts/flash.sh --wxos --backup-dir DIR
+```
+
+It is PxOS's update ([x4-pro-bringup.md](x4-pro-bringup.md)) with one
+image changed: it builds, reads the device's partition table and stops
+unless it is the organizer's, checks every range it writes
+(`flash_layout.py`), backs up the data partition to DIR (outside the
+repository), then writes WxOS to app0, the Drive image to app1 and
+otadata to start app0, and summarizes WxOS's boot. `--dry-run` prints the
+commands without a device. A device on an older layout is refused, and
+`--wxos` does not go with `--repartition`: move the layout with PxOS
+first.
+
+To go back to PxOS, the same command without `--wxos`:
+
+```sh
+./scripts/flash.sh --backup-dir DIR
+```
+
+Since WxOS wrote nothing to the data partition or NVS, PxOS comes back
+with its records and settings as they were. The backup from either run is
+there if they are not.
+
+What only the device can show:
+
+- That the GT911 touch panel and the pad below the screen work with
+  WxOS's blocking refreshes, and how a flick read at lift feels.
+- That WxOS mounts PxOS's partition and lists its memos and tasks
+  (`wx: storage mount=ok store_dir=1`, `wx: boot memos=N ...`), and that
+  PxOS, flashed back, has them all, unchanged.
+- That the power button sleeps and wakes it, the sleep screen stays on
+  the panel, and touch works at once after a wake (`wx: wake stage=light
+  ... touch_ms=...`). The same unknowns as PxOS's sleep apply
+  ([power.md](power.md#what-only-the-device-can-tell)).
+- That a wake after an hour asleep boots to Home (`wx: power
+  reset=deepsleep deep_wake=1`).
+- That auto-sleep comes after 2 minutes on battery, and not while
+  charging.
+- How long a boot takes to its first screen with no splash: WxOS shows
+  nothing new until the store is read.
+

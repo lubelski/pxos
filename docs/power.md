@@ -112,6 +112,10 @@ format is the same.
 | The splash screen | `src/ui/splash.h`, tested in `test/host/test_ui_splash.h`; `startSplash()` and `finishSplash()` in `src/main.cpp`. |
 | The card powered down | `storage::Card::powerDown()`, tested in `test_storage.cpp`. |
 
+WxOS, the second shell, sleeps with the same `power.h` and `board.h`, from
+its own glue (`src/wx/wx_main.cpp`); what it takes and leaves is in
+[wxos.md](wxos.md#sleep).
+
 `-DX4_POWER_LIGHT_SLEEP=0` builds the firmware with deep sleep only: the
 first stage is skipped. It is there in case light sleep turns out to cost
 more than it saves on the device, for instance if waking the touch

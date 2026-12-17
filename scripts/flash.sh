@@ -22,7 +22,7 @@
 #      reset reason, the Drive image beside it, memo and task counts,
 #      damaged records.
 #
-# Usage: flash.sh [--port PORT] (--backup-dir DIR | --no-backup) [--dry-run]
+# Usage: flash.sh [--wxos] [--port PORT] (--backup-dir DIR | --no-backup) [--dry-run]
 #        flash.sh --repartition [--table-erased] [--port PORT] --backup-dir DIR [--dry-run]
 #   --port PORT       the device's port (default: the one /dev/cu.usbmodem*)
 #   --backup-dir DIR  an existing folder outside the repository for the data
@@ -30,6 +30,8 @@
 #                     records: never inside the repository, never published.
 #   --no-backup       skip step 3
 #   --dry-run         print the commands, run none; no device needed
+#   --wxos            write WxOS (dist/wx/firmware.bin) to app0 in PxOS's
+#                     place; the same command without it puts PxOS back
 #   --repartition     move a device from the layout before 2026-12-09, with
 #                     two 2 MB app slots, to this one, once
 #   --table-erased    with --repartition, go on although the device's
@@ -45,6 +47,13 @@
 # records are not moved and not written. Cut off at any point, the same
 # command again finishes it.
 #
+# --wxos (docs/wxos.md) writes WxOS, the second shell, where step 4 writes
+# PxOS: everything else is as above, the checks and the backup too. WxOS
+# reads PxOS's records and never writes the data partition, and does not
+# open NVS, so a later flash.sh without --wxos finds the device as WxOS
+# found it, PxOS's settings and records in place. Not with --repartition:
+# move the layout with PxOS first.
+#
 # Moving a device from the stock layout is a different procedure
 # (docs/x4-pro-bringup.md, "Moving to the organizer's layout"), which erases
 # the data partition; step 2 refuses such a device. Never erases the whole
@@ -59,6 +68,7 @@ BACKUP=1
 DRY=0
 REPARTITION=0
 TABLE_ERASED=0
+WXOS=0
 usage() { sed -n '/^# Usage:/,/^#$/s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -68,12 +78,17 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY=1; shift ;;
     --repartition) REPARTITION=1; shift ;;
     --table-erased) TABLE_ERASED=1; shift ;;
+    --wxos) WXOS=1; shift ;;
     -h|--help) usage ;;
     *) echo "flash.sh: unknown argument $1" >&2; usage ;;
   esac
 done
 if [ "$REPARTITION" -eq 1 ] && [ "$BACKUP" -eq 0 ]; then
   echo "flash.sh: --repartition always backs up first; give --backup-dir DIR, not --no-backup" >&2
+  exit 2
+fi
+if [ "$WXOS" -eq 1 ] && [ "$REPARTITION" -eq 1 ]; then
+  echo "flash.sh: --wxos does not go with --repartition; move the layout with PxOS first, then flash WxOS" >&2
   exit 2
 fi
 if [ "$TABLE_ERASED" -eq 1 ] && [ "$REPARTITION" -eq 0 ]; then
@@ -94,6 +109,12 @@ DATA_OFFSET=0x410000
 DATA_SIZE=0xBD4000
 TABLE_OFFSET=0x8000
 TABLE_SIZE=0xC00
+# What goes to app0: PxOS, or WxOS in its place.
+if [ "$WXOS" -eq 1 ]; then
+  APP_IMAGE=dist/wx/firmware.bin SHELL_NAME=WxOS BOOT_LINE='^wx: boot board='
+else
+  APP_IMAGE=dist/firmware.bin SHELL_NAME=PxOS BOOT_LINE='^ui: power reset='
+fi
 
 # The offsets above are partitions.csv's; stop if it has moved on.
 csv() { awk -F, -v n="$1" -v c="$2" '$1 == n { gsub(/ /, "", $c); print tolower($c) }' partitions.csv; }
@@ -208,7 +229,7 @@ if [ "$MOVE" -eq 1 ]; then
   set -- "$OTADATA_OFFSET" dist/otadata-ota0.bin "$DRIVE_OFFSET" dist/drive/firmware.bin \
     "$APP_OFFSET" dist/firmware.bin "$TABLE_OFFSET" "$TABLE"
 else
-  set -- "$APP_OFFSET" dist/firmware.bin "$DRIVE_OFFSET" dist/drive/firmware.bin "$OTADATA_OFFSET" dist/otadata-ota0.bin
+  set -- "$APP_OFFSET" "$APP_IMAGE" "$DRIVE_OFFSET" dist/drive/firmware.bin "$OTADATA_OFFSET" dist/otadata-ota0.bin
 fi
 if [ "$DRY" -eq 1 ] && [ ! -f "$OLD_TABLE" ]; then
   echo "(dist/ is not built: the ranges written are checked and printed after the build)"
@@ -233,7 +254,7 @@ fi
 if [ "$MOVE" -eq 1 ]; then
   echo "== 4. write otadata to start app0, Drive to the new app1, PxOS to app0, and the new partition table"
 else
-  echo "== 4. write PxOS to app0, Drive to app1, and otadata to start app0"
+  echo "== 4. write $SHELL_NAME to app0, Drive to app1, and otadata to start app0"
 fi
 if ! run "$ESPTOOL" --chip esp32s3 --port "$PORT" --no-stub write-flash "$@"; then
   echo "flash.sh: the write did not finish. The records were not touched. Reconnect the device and run the" >&2
@@ -242,8 +263,11 @@ if ! run "$ESPTOOL" --chip esp32s3 --port "$PORT" --no-stub write-flash "$@"; th
 fi
 
 echo "== 5. the boot"
-run "$PY" -I scripts/serial_command.py --port "$PORT" --wait 10 --until '^ui: power reset=' --boot-summary
-if [ "$DRY" -eq 0 ]; then
+run "$PY" -I scripts/serial_command.py --port "$PORT" --wait 10 --until "$BOOT_LINE" --boot-summary
+if [ "$DRY" -eq 0 ] && [ "$WXOS" -eq 1 ]; then
+  echo "expected build: $(sed -n 's/^build id: *\(.*\) (shown.*/\1/p' dist/MANIFEST.txt) (WxOS's boot line," \
+    "\"wx: boot board=... build=...\"). Back to PxOS: the same command without --wxos."
+elif [ "$DRY" -eq 0 ]; then
   echo "expected build: $(sed -n 's/^build id: *\(.*\) (shown.*/\1/p' dist/MANIFEST.txt)" \
     "(PxOS's boot line, and the Drive image's: \"ui: drive image found=1 ... match=1\")"
 fi

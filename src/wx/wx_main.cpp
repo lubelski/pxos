@@ -1,21 +1,32 @@
 // WxOS's firmware glue (docs/wxos.md): the device, or the simulator's
 // stand-ins for it, around wx::Shell. A first build, kept small: it reads
-// touch and the pad below the screen, mounts the data partition and opens
+// touch and the pad below the screen, mounts the data partition and reads
 // the same record store PxOS keeps (store/littlefs_files.h), reads the
-// clock chip and the battery gauge, and draws every change with a blocking
-// fast refresh, in Mono. It does not sleep, copy to the card, sync, or keep
-// settings; PxOS's src/main.cpp does all of that for PxOS.
+// clock chip and the battery gauge, draws every change with a blocking
+// fast refresh, in Mono, and sleeps on the power button as PxOS does, with
+// PxOS's power code (src/power/). It does not copy to the card, sync, or
+// keep settings; PxOS's src/main.cpp does all of that for PxOS.
 //
-// Log lines start with "wx: " (the shell's) or "ui: " (the shared parts').
-// The simulator's x4sim-wx runner builds this file in place of src/main.cpp.
+// It never writes the data partition: it mounts it as it is or not at all,
+// never formats it, and the store's files refuse every write
+// (ReadOnlyStoreFiles below). So PxOS finds its records as it left them.
+// It does not open NVS, where PxOS keeps its settings.
+//
+// Log lines start with "wx: " (the glue's and the shell's) or "ui: " (the
+// shared parts'). The simulator's x4sim-wx runner builds this file in place
+// of src/main.cpp.
 
 #include <Arduino.h>
 #include <BoardConfig.h>
 #include <EInkDisplay.h>
 #include <InputManager.h>
+#include <LittleFS.h>
 #include <XteinkDetect.h>
 
 #include <x4_build_id.h>
+
+#include <cstdio>
+#include <cstdlib>
 
 #include "esp_system.h"
 
@@ -23,11 +34,24 @@
 #include "power/board.h"
 #include "power/power.h"
 #include "probe/geometry.h"
-#include "storage/data_mount.h"
 #include "store/collection.h"
 #include "store/littlefs_files.h"
+#include "store/memory.h"
 #include "ui/gfx.h"
 #include "wx/shell.h"
+
+// Sleep's first stage, as in PxOS (src/main.cpp, docs/power.md): 1, light
+// sleep for power::kLightSleepMs, then deep sleep; 0, deep sleep at once.
+#ifndef X4_POWER_LIGHT_SLEEP
+#define X4_POWER_LIGHT_SLEEP 1
+#endif
+
+#ifdef ESP_PLATFORM
+// The shell runs on Arduino's loop task: 16 KB of stack, as PxOS's, not the
+// core's 8 KB. package.sh fails the build when the deepest chain of calls
+// the image shows from it passes 12 KB (scripts/stack_frames.py).
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+#endif
 
 namespace {
 
@@ -37,6 +61,9 @@ InputManager input;
 constexpr uint32_t kPollMs = 5;
 constexpr uint32_t kClockSyncMs = 60000;
 constexpr uint32_t kBatteryReadMs = 60000;
+constexpr bool kLightSleep = X4_POWER_LIGHT_SLEEP != 0;
+// WxOS has no settings yet: auto-sleep is PxOS's default, 2 minutes.
+constexpr int kAutoSleepMinutes = 2;
 
 void logLine(const char* line) { serial_log::print("%s\n", line); }
 uint32_t msNow() { return millis(); }
@@ -55,7 +82,33 @@ store::Env categoriesEnv() {
   return e;
 }
 
-store::LittleFsStoreFiles storeFiles;
+// The record store's files, read and never written. A collection's load
+// may tidy what a cut-off write left (a temp file removed or adopted), and
+// the first run seeds placeholders and categories: each is refused here,
+// and logged, and what it would have written stays in memory. So does any
+// save a later build adds. That leaves the partition as PxOS wrote it.
+class ReadOnlyStoreFiles : public store::LittleFsStoreFiles {
+ public:
+  bool rename(const std::string& from, const std::string&) override { return refuse("rename", from); }
+  bool remove(const std::string& name) override { return refuse("remove", name); }
+
+ protected:
+  int openToWrite(const std::string& name, bool append) override {
+    refuse(append ? "append" : "write", name);
+    return -1;
+  }
+
+ private:
+  bool refuse(const char* what, const std::string& name) {
+    ++refused_;
+    serial_log::print("wx: store write_refused op=%s file=%s n=%lu\n", what, name.c_str(),
+                      static_cast<unsigned long>(refused_));
+    return false;
+  }
+  uint32_t refused_ = 0;
+};
+
+ReadOnlyStoreFiles storeFiles;
 store::FlashDataPartition dataPartition;
 store::Collection memos("memos", &storeFiles, storeEnv());
 store::Collection tasks("tasks", &storeFiles, storeEnv());
@@ -67,12 +120,27 @@ uint32_t refreshes = 0;
 uint32_t lastClockMs = 0, lastBatteryMs = 0;
 bool contact = false;
 
+// --- Sleep (power/power.h, docs/power.md) ---------------------------------------
+
+power::PowerButton powerButton;
+power::AutoSleep autoSleep;
+bool charging = false;
+// A sleep asked for: it starts once the power button is up.
+bool sleepPending = false;
+power::Cause sleepCause = power::Cause::Button;
+power::Press sleepPress = power::Press::None;
+uint32_t sleepHeldMs = 0;
+
+// Mounts the data partition as it is, or not at all. Unlike PxOS's
+// storage::mountData(), a blank partition is not formatted: WxOS leaves the
+// partition to PxOS, and on a blank one keeps its records in memory.
 void mountStorage() {
-  const storage::DataMountResult m = storage::mountData(dataPartition, logLine);
-  bool dir = m.mounted && LittleFS.exists(store::kStoreDir);
-  if (m.mounted && !dir) dir = LittleFS.mkdir(store::kStoreDir);
-  storeFiles.mounted = m.mounted && dir;
-  serial_log::print("wx: storage mount=%s store_dir=%d reason=%s\n", m.mounted ? "ok" : "failed", dir ? 1 : 0, m.reason);
+  const bool found = dataPartition.found();
+  const bool mounted = found && dataPartition.mount();
+  const bool dir = mounted && LittleFS.exists(store::kStoreDir);
+  storeFiles.mounted = dir;
+  serial_log::print("wx: storage mount=%s store_dir=%d writes=refused reason=%s\n", mounted ? "ok" : "failed",
+                    dir ? 1 : 0, !found ? "no_partition" : !mounted ? "not_mounted" : !dir ? "no_store" : "none");
 }
 
 int readBattery() {
@@ -81,15 +149,97 @@ int readBattery() {
   return power::judgeBattery(answered, g).percent;
 }
 
-void show(bool full) {
+// `sleepScreen`: full and blocking, the panel's analog circuits turned off
+// after it (FreeInk's turnOffScreen), as PxOS's sleep screen is.
+void show(bool full, bool sleepScreen = false) {
   ui::Surface s(tones, ui::RenderMode::Mono);
   shell->draw(s, millis());
   ui::presentMono(s, display.getFrameBuffer(), display.getDisplayWidthBytes());
   const uint32_t t0 = millis();
-  display.displayBuffer(full ? EInkDisplay::FULL_REFRESH : EInkDisplay::FAST_REFRESH);
+  display.displayBuffer(full ? EInkDisplay::FULL_REFRESH : EInkDisplay::FAST_REFRESH, sleepScreen);
   ++refreshes;
   serial_log::print("wx: refresh n=%lu mode=%s ms=%lu\n", static_cast<unsigned long>(refreshes), full ? "full" : "fast",
                     static_cast<unsigned long>(millis() - t0));
+}
+
+// Deep sleep, after an hour of light sleep: unmounts the data partition,
+// puts the panel's controller in its own deep sleep, and sleeps until the
+// power button. The wake is a boot, to Home: WxOS keeps no sleep record.
+[[noreturn]] void deepSleepNow() {
+  LittleFS.end();
+  display.deepSleep();
+  power::board::flushLog();
+  power::board::deepSleep();
+}
+
+// Back from light sleep: the touch controller powered and reset again,
+// the clock and the battery read, and the screen it slept on drawn with a
+// full refresh.
+void wakeFromLight(bool chipOkAtSleep, int64_t chipAtSleep, uint64_t timerAtSleep, uint32_t asleepAt) {
+  const uint32_t w0 = millis();
+  input.begin();
+  const uint32_t touchMs = millis() - w0;
+  int64_t chip = 0;
+  const bool chipOk = power::board::readClockChip(chip);
+  charging = power::board::charging();
+  const int battery = readBattery();
+  const power::Slept slept =
+      power::sleptFor(chipOkAtSleep, chipAtSleep, chipOk, chip, timerAtSleep, power::board::timerUs());
+  powerButton.ignoreUntilUp();
+  contact = false;
+  shell->wake();
+  if (chipOk) shell->setClock(chip, millis());
+  shell->setBattery(battery);
+  show(true);
+  const uint32_t now = millis();
+  char chipText[24];
+  power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
+  serial_log::print("wx: wake stage=light slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu battery=%d "
+                    "clock_chip=%s ms_to_screen=%lu t=%lu\n",
+                    static_cast<long long>(slept.ms), slept.source, static_cast<unsigned long>(w0 - asleepAt),
+                    static_cast<unsigned long>(touchMs), battery, chipText, static_cast<unsigned long>(now - w0),
+                    static_cast<unsigned long>(now));
+  autoSleep.activity(now);
+  lastClockMs = lastBatteryMs = now;
+}
+
+// Sleeps now, the power button up: the sleep screen, the light and the
+// touch and card rails off, then light sleep for an hour and deep sleep
+// after it. Returns only after a wake from light sleep.
+void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
+  const uint32_t t0 = millis();
+  // Read before the touch controller's rail goes off: it shares their bus.
+  const int battery = readBattery();
+  int64_t chip = 0;
+  const bool chipOk = power::board::readClockChip(chip);
+  const uint64_t timer = power::board::timerUs();
+  char chipText[24];
+  power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
+  serial_log::print("wx: sleep cause=%s press=%s held_ms=%lu stage=%s idle_ms=%lu battery=%d charging=%d "
+                    "clock_chip=%s t=%lu\n",
+                    power::causeName(cause), power::pressName(press), static_cast<unsigned long>(heldMs),
+                    power::stageName(kLightSleep ? power::Stage::Light : power::Stage::Deep),
+                    static_cast<unsigned long>(autoSleep.idleMs(t0)), battery, charging ? 1 : 0, chipText,
+                    static_cast<unsigned long>(t0));
+  shell->sleep();
+  show(true, true);
+  // WxOS never turns the light on, but its pins are held low through the
+  // sleep all the same, so they cannot float on.
+  power::board::frontlightOff(true);
+  power::board::railsOff();
+  power::board::flushLog();
+  if (kLightSleep) {
+    const uint32_t asleepAt = millis();
+    const power::board::Wake w = power::board::lightSleep(power::kLightSleepMs);
+    if (w == power::board::Wake::Button) {
+      wakeFromLight(chipOk, chip, timer, asleepAt);
+      return;
+    }
+    serial_log::print("wx: sleep stage=deep after_ms=%lu wake=%s t=%lu\n",
+                      static_cast<unsigned long>(millis() - asleepAt), power::board::wakeName(w),
+                      static_cast<unsigned long>(millis()));
+  }
+  deepSleepNow();
 }
 
 }  // namespace
@@ -101,12 +251,27 @@ void setup() {
   serial_log::resumeCarried(logRecord, serial_log::buildHash(X4_BUILD_ID), power::board::poweredOn());
   power::board::setSerialBlocking(logRecord.blocking != 0);
   serial_log::install(power::board::serialWrite, power::board::microsNow, &logRecord);
+#ifdef ESP_PLATFORM
+  // Before any record is loaded (store/memory.h).
+  store::setBulkMemory(store::psramFirst, free);
+#endif
+
+  // A wake from deep sleep is a boot to Home. The power button's pin comes
+  // back from the RTC domain the sleep put it in, before InputManager.
+  const bool deepWake = power::board::wokeFromDeepSleep();
+  if (deepWake) power::board::releaseSleepPins();
 
   freeink::applyXteinkDisplayController();
   display.begin();
   input.begin();
+  charging = power::board::charging();
   mountStorage();
-  tones = static_cast<uint8_t*>(malloc(static_cast<size_t>(ui::kScreenW) * ui::kScreenH));
+  tones = static_cast<uint8_t*>(ps_malloc(static_cast<size_t>(ui::kScreenW) * ui::kScreenH));
+  if (!tones) {
+    serial_log::print("wx: out_of_memory what=tones\n");
+    power::board::flushLog();
+    abort();
+  }
 
   int64_t seconds = 0;
   const bool clockOk = power::board::readClockChip(seconds);
@@ -117,15 +282,37 @@ void setup() {
   // The simulator saves its screens as the reader holds the device, from
   // this line (docs/simulator.md). WxOS is upright only, for now.
   serial_log::print("ui: orientation=upright why=boot\n");
+  serial_log::print("wx: power reset=%s deep_wake=%d charging=%d auto_sleep_min=%d light_sleep_min=%lu\n",
+                    power::board::resetReason(), deepWake ? 1 : 0, charging ? 1 : 0, kAutoSleepMinutes,
+                    static_cast<unsigned long>(kLightSleep ? power::kLightSleepMs / 60000 : 0));
   serial_log::print("wx: boot board=%s build=\"%s\" clock=%d\n", BoardConfig::ACTIVE.name, X4_BUILD_ID,
                     clockOk ? 1 : 0);
+  // The press that turned the device on or woke it is not a press.
+  powerButton.ignoreUntilUp();
   show(true);
+  autoSleep.activity(millis());
 }
 
 void loop() {
   input.update();
   const uint32_t now = millis();
   bool changed = false;
+
+  // The power button: a short press sleeps once it comes up (power.h). A
+  // long press is PxOS's frontlight; WxOS has no light yet, so it does
+  // nothing.
+  uint32_t heldMs = 0;
+  const power::Press press = powerButton.update(power::board::powerButtonDown(), now, heldMs);
+  if (press != power::Press::None) {
+    serial_log::print("wx: input power press=%s held_ms=%lu t=%lu\n", power::pressName(press),
+                      static_cast<unsigned long>(heldMs), static_cast<unsigned long>(now));
+    if (press == power::Press::Short) {
+      sleepPending = true;
+      sleepCause = power::Cause::Button;
+      sleepPress = press;
+      sleepHeldMs = heldMs;
+    }
+  }
 
   // FreeInk calls the pad below the screen the Home key.
   if (input.wasHomeKeyTapped()) changed |= shell->bottom(now);
@@ -141,6 +328,19 @@ void loop() {
     const probe::Point at = probe::panelToPortrait({p.x, p.y});
     changed |= shell->release(at.x, at.y, static_cast<uint32_t>(input.lastTouchHeldMs()), now);
   }
+
+  // Any touch or button starts auto-sleep's wait again, and so does
+  // charging: unplugged, the device waits the whole time again.
+  if (input.wasHomeKeyTapped() || input.wasPressed(InputManager::BTN_UP) || input.wasPressed(InputManager::BTN_DOWN) ||
+      input.wasTouchPressed() || input.isTouchPressed() || powerButton.down())
+    autoSleep.activity(now);
+  const bool nowCharging = power::board::charging();
+  if (nowCharging != charging) {
+    charging = nowCharging;
+    serial_log::print("wx: charging=%d t=%lu\n", charging ? 1 : 0, static_cast<unsigned long>(now));
+  }
+  if (charging) autoSleep.activity(now);
+
   if (now - lastClockMs >= kClockSyncMs) {
     lastClockMs = now;
     int64_t seconds = 0;
@@ -153,5 +353,17 @@ void loop() {
     changed |= shell->setBattery(readBattery());
   }
   if (changed) show(false);
+
+  // Every refresh blocks, so nothing is left to draw by now.
+  if (!sleepPending && autoSleep.due(now, kAutoSleepMinutes, false)) {
+    sleepPending = true;
+    sleepCause = power::Cause::Auto;
+    sleepPress = power::Press::None;
+    sleepHeldMs = 0;
+  }
+  if (sleepPending && !powerButton.down()) {
+    sleepPending = false;
+    sleepNow(sleepCause, sleepPress, sleepHeldMs);
+  }
   delay(kPollMs);
 }

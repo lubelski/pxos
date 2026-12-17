@@ -6,7 +6,7 @@ stand-ins for the Arduino core, NVS and the FreeInk drivers. A script taps
 the screen and presses the bottom button and the side keys, waits for the
 firmware's own log lines, and saves what the simulated panel shows as PNG.
 
-There are five runners, from the same runner code:
+There are six runners, from the same runner code:
 
 | Runner | Firmware | Render mode |
 |---|---|---|
@@ -15,6 +15,7 @@ There are five runners, from the same runner code:
 | `x4sim-blocking` | the same, built with `-DX4_UI_ASYNC_REFRESH=0`: every refresh blocks | Mono |
 | `x4sim-window` | the same, built with `-DX4_UI_LINE_REFRESH_WINDOW=1`: a keypress on one line refreshes only its band | Mono |
 | `x4sim-probe` | the touch probe: `src/probe/probe_main.cpp` | 1-bit |
+| `x4sim-wx` | WxOS, the second shell ([wxos.md](wxos.md)): `src/wx/wx_main.cpp` and `src/wx/`, every refresh blocking | Mono |
 
 It is a software simulator. It does not emulate the ESP32-S3, the GT911, or
 the e-ink panel. Hardware is the authority on everything the
@@ -24,7 +25,7 @@ not hardware validation.
 ## Commands
 
 ```sh
-./scripts/sim_build.sh   # builds the five runners in .pio/sim/ with the system C++ compiler
+./scripts/sim_build.sh   # builds the six runners in .pio/sim/ with the system C++ compiler
 ./scripts/sim_test.sh    # builds, runs every case in sim/scenarios/, checks them
 ```
 
@@ -32,7 +33,7 @@ not hardware validation.
 renders to `dist/sim/` (or the folder given as its argument), and exits
 non-zero on any failure: the probe's cases at the top, the organizer's in
 `mono/`, `gray4/`, `blocking/` and `window/`, Preferences > Storage once
-per model card in `storage-<mode>/`, the host renders in `host/`. The whole suite takes
+per model card in `storage-<mode>/`, WxOS's in `wx/`, the host renders in `host/`. The whole suite takes
 about 6 seconds, most of it compiling.
 `./scripts/build.sh` replaces `dist/`, so run `sim_test.sh` after it.
 
@@ -50,6 +51,7 @@ To run a script by hand:
 .pio/sim/x4sim --script-file sim/scenarios/ui-storage.txt --sd-card exfat
 .pio/sim/x4sim --script-file sim/scenarios/ui-storage-unreadable.txt --flash-unreadable
 .pio/sim/x4sim --script-file sim/scenarios/ui-sleep-launcher.txt --battery 40
+.pio/sim/x4sim-wx --script-file sim/scenarios/wx-shell.txt
 ```
 
 `--sd-card` picks the model microSD card: `fat32` (the default), `exfat`,
@@ -309,6 +311,19 @@ The touch probe's cases, run by `x4sim-probe`:
 | `done-reset` | A tap on the done screen starts pass 2 and is not scored. |
 | `tap-during-refresh` | A contact that starts during a refresh is not accepted (see below). |
 | `mirrored` | With `--touch-truth S--`, the firmware reports `fits=S--` and `hits=1/5`. The done screen equals the host test's mirrored render. |
+
+WxOS's cases, run by `x4sim-wx` into `wx/`. It takes the same options and
+script steps as `x4sim`; its log lines start `wx: `, and every refresh
+blocks. It never formats the data partition, so on a blank `--flash-dir`
+(or none) its records are the first-run placeholders, in memory.
+
+| Case | Checks |
+|---|---|
+| `wx-shell` | A blank flash: Home, the launcher from the pad, Memos, a flick up on its one page, the ellipsis menu and its Category layer, Home with Memos' card. Each screen equals `test_wx`'s render. |
+| `wx-sleep` | `--wait-timeout-ms 200000`: a short press of the power button sleeps (the sleep screen equals `test_wx`'s `wx-sleep`), a press wakes it to Memos with a full refresh (equal to `wx-seeded-memos`), a long press does nothing, and 2 minutes untouched it sleeps by itself. |
+| `wx-sleep-deep-1`, `-2` | Two runs on one blank `--flash-dir`: the power button, an hour of light sleep, then deep sleep, which ends the run; the second run, `--slept-ms 7200000`, boots as the wake, to Home. `sim_test.sh` then checks the folder was never made: WxOS left the blank partition blank. |
+| `wx-pxos-store` | A `--flash-dir` that `x4sim`'s `ui-memo-persist-1` wrote first: WxOS mounts it, reads PxOS's ten memos, opens Memos, chooses a category, sleeps and wakes. `sim_test.sh` checks every file in the folder is as PxOS left it, byte for byte, that no write was refused because none was tried, and `serial_command.py --boot-summary` on the log. |
+| `wx-store-refused` | The same folder with a temp file beside the memos, as a cut-off rewrite leaves one: the store's load would remove it (PxOS does), and under WxOS the removal is refused (`wx: store write_refused`) and the folder stays as it was. |
 
 | Miss, done | Second finger during a refresh |
 |---|---|

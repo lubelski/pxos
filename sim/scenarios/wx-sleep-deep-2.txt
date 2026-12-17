@@ -1,0 +1,5 @@
+# WxOS's deep sleep, part 2 of 2: the press that wakes it is a boot, to
+# Home, as a power-on is. WxOS keeps no sleep record.
+0:WAIT:^wx: power reset=deepsleep deep_wake=1 charging=0 auto_sleep_min=2 light_sleep_min=60$
+0:WAIT:^wx: refresh n=1 mode=full 
+0:QUIT

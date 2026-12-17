@@ -329,16 +329,7 @@ DeviceClockChip clockChip;
 // minute without a touch (store/compaction.h).
 store::QuietCompaction quietCompaction;
 
-// Where the store keeps its records' text and tables (store/memory.h):
-// PSRAM, so that what grows with the records leaves internal RAM alone.
-// Internal RAM only if PSRAM is full or missing. free() takes a block from
-// either.
 #ifdef ESP_PLATFORM
-void* storeAlloc(size_t bytes) {
-  void* p = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  return p ? p : malloc(bytes);
-}
-
 // Out of memory, in the store's containers (store/memory.h) or in any
 // operator new. The firmware builds without exceptions, and no caller has
 // a way on without the block it asked for, so this logs a line and aborts:
@@ -2782,7 +2773,7 @@ void setup() {
 #ifdef ESP_PLATFORM
   if (usbPhyRestored) serial_log::print("ui: drive usb_phy restored=1\n");
   // Before any record is loaded (store/memory.h).
-  store::setBulkMemory(storeAlloc, free);
+  store::setBulkMemory(store::psramFirst, free);
   store::setBulkExhausted(storeOutOfMemory);
   std::set_new_handler(newOutOfMemory);
 #endif
