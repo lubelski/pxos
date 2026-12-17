@@ -72,6 +72,7 @@ NEW_TABLE = read(DIST, "partitions.bin")
 OLD_TABLE = read(DIST, "partitions-2mb-slots.bin")
 PXOS = read(DIST, "firmware.bin")
 DRIVE_IMAGE = read(DIST, "drive", "firmware.bin")
+WXOS = read(DIST, "wx", "firmware.bin")
 OTA0 = read(DIST, "otadata-ota0.bin")
 
 
@@ -139,6 +140,7 @@ class Layout(unittest.TestCase):
     def test_every_write_is_clear_of_the_records(self):
         ranges = fl.check_writes(fl.parse_table(NEW_TABLE), [
             (OTADATA, len(OTA0), "o"), (DRIVE, len(DRIVE_IMAGE), "d"), (APP, len(PXOS), "p"), (0x8000, len(NEW_TABLE), "t")])
+        ranges += fl.check_writes(fl.parse_table(NEW_TABLE), [(APP, len(WXOS), "w")])
         for start, end, _, name in ranges:
             for table in (OLD_TABLE, NEW_TABLE):
                 for p in fl.parse_table(table):
@@ -266,6 +268,45 @@ class FlashSh(unittest.TestCase):
         self.assertEqual(self.run_it("--no-backup"), 0, self.out)
         self.check_moved()
 
+    def test_wxos_and_back(self):
+        """--wxos writes WxOS where PxOS goes, with the same checks and
+        backup; the same command without it puts PxOS back."""
+        self.device(NEW_TABLE, DRIVE)
+        self.assertEqual(self.run_it("--wxos", "--backup-dir", self.backups), 0, self.out)
+        self.check_kept()
+        f = read(self.flash)
+        self.assertTrue(f[APP:APP + len(WXOS)] == WXOS, "WxOS")
+        self.assertTrue(f[DRIVE:DRIVE + len(DRIVE_IMAGE)] == DRIVE_IMAGE, "Drive")
+        self.assertTrue(f[OTADATA:APP] == OTA0, "otadata")
+        data, = glob.glob(self.backups + "/pxos-data-*.bin")
+        self.assertTrue(read(data) == self.data)
+        self.assertIn("write WxOS to app0", self.out)
+        self.assertIn("leaves 0x410000 to 0xfe3fff  data", self.out)
+        self.assertIn(" 0x10000 dist/wx/firmware.bin ", self.out)
+        self.assertEqual(self.run_it("--no-backup"), 0, self.out)
+        self.check_moved()
+        self.assertIn("write PxOS to app0", self.out)
+
+    def test_wxos_refusals(self):
+        before = self.device(OLD_TABLE)
+        self.refused(before, "--wxos", "--backup-dir", self.backups, says="flash.sh --repartition --backup-dir DIR")
+        self.refused(before, "--wxos", "--repartition", "--backup-dir", self.backups, says="move the layout with PxOS")
+        self.refused(before, "--wxos", says="--backup-dir")
+        before = self.device(NEW_TABLE[:100])
+        self.refused(before, "--wxos", "--no-backup", says="Nothing was written")
+
+    def test_wxos_cut_off(self):
+        for file in range(3):
+            for how in ("before", "erased", "half", "written"):
+                with self.subTest(file=file, how=how):
+                    self.device(NEW_TABLE, DRIVE)
+                    self.assertNotEqual(self.run_it("--wxos", "--no-backup", cut="%d:%s" % (file, how)), 0)
+                    self.assertIn("same command again", self.out)
+                    self.check_kept()
+                    self.assertEqual(self.run_it("--wxos", "--no-backup"), 0, self.out)
+                    self.check_kept()
+                    self.assertTrue(read(self.flash)[APP:APP + len(WXOS)] == WXOS)
+
     def test_plain_refuses_the_old_layout(self):
         before = self.device(OLD_TABLE)
         self.refused(before, "--backup-dir", self.backups, says="flash.sh --repartition --backup-dir DIR")
@@ -305,7 +346,7 @@ class FlashSh(unittest.TestCase):
 
     def test_dry_run(self):
         before = self.device(OLD_TABLE)
-        for args in (["--repartition", "--backup-dir", self.backups], ["--no-backup"]):
+        for args in (["--repartition", "--backup-dir", self.backups], ["--no-backup"], ["--wxos", "--no-backup"]):
             self.assertEqual(self.run_it("--dry-run", *args), 0, self.out)
             self.assertIn("write-flash", self.out)
             self.assertIn("leaves 0x410000 to 0xfe3fff  data", self.out)

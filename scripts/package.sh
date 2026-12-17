@@ -1,6 +1,7 @@
 #!/bin/sh
-# Copy the built images, PxOS's (app0) and the Drive image (app1,
-# docs/drive.md), to dist/ with their flash offsets and SHA-256 sums,
+# Copy the built images, PxOS's (app0), the Drive image (app1,
+# docs/drive.md) and WxOS's (app0 in PxOS's place, docs/wxos.md), to dist/
+# with their flash offsets and SHA-256 sums,
 # and make the otadata and erase images the flashing procedure writes
 # (docs/x4-pro-bringup.md, "Moving to the organizer's layout") and the old
 # partition table scripts/flash.sh --repartition moves a device from.
@@ -10,6 +11,7 @@ cd "$(dirname "$0")/.."
 
 BUILD=.pio/build/x4pro
 DRIVE_BUILD=.pio/build/x4pro-drive
+WX_BUILD=.pio/build/x4pro-wx
 TOOLS=.pio-core/packages/framework-arduinoespressif32/tools
 OUT=dist
 
@@ -18,6 +20,7 @@ OUT=dist
 # merge or an edit would otherwise be packaged under the new commit.
 ./scripts/check_build_is_current.sh "$BUILD/generated/x4_build_id.h"
 ./scripts/check_build_is_current.sh "$DRIVE_BUILD/generated/x4_build_id.h"
+./scripts/check_build_is_current.sh "$WX_BUILD/generated/x4_build_id.h"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -27,6 +30,8 @@ cp "$BUILD/bootloader.bin" "$BUILD/partitions.bin" "$BUILD/firmware.bin" \
 cp "$TOOLS/partitions/boot_app0.bin" "$OUT/"
 mkdir -p "$OUT/drive"
 cp "$DRIVE_BUILD/firmware.bin" "$DRIVE_BUILD/firmware.elf" "$OUT/drive/"
+mkdir -p "$OUT/wx"
+cp "$WX_BUILD/firmware.bin" "$WX_BUILD/firmware.elf" "$OUT/wx/"
 
 # An incremental build can leave firmware.factory.bin from an older
 # partitions.bin or firmware.bin. Refuse to package a stale merged image.
@@ -81,6 +86,17 @@ fi
 # "PXOSDRV", the record format, and this build's id. The linker places it
 # (section .rodata_custom_desc, after ESP-IDF's app description); a change
 # to the linker scripts that moved it would leave PxOS refusing to share.
+# WxOS goes to app0 in PxOS's place (flash.sh --wxos), so it is built for
+# the same partition table and must fit the same slot.
+if ! cmp -s "$WX_BUILD/partitions.bin" "$OUT/partitions.bin"; then
+  echo "$WX_BUILD/partitions.bin is not PxOS's partitions.bin: WxOS was built for another layout" >&2
+  exit 1
+fi
+WX_BYTES=$(($(wc -c < "$OUT/wx/firmware.bin")))
+if [ "$WX_BYTES" -gt "$APP_MAX" ]; then
+  echo "wx/firmware.bin is $WX_BYTES bytes, more than app0's $APP_MAX" >&2
+  exit 1
+fi
 DRIVE_BYTES=$(($(wc -c < "$OUT/drive/firmware.bin")))
 if [ "$DRIVE_BYTES" -gt "$DRIVE_MAX" ]; then
   echo "drive/firmware.bin is $DRIVE_BYTES bytes, more than app1's $DRIVE_MAX" >&2
@@ -116,6 +132,9 @@ fi
 "$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
   "$OUT/firmware.elf" --limit 1024 'book::' --limit 1024 'ui::layoutChapter' --limit 1024 'ui::wrapText' \
   --limit 1024 'ui::App::(reader|drawReader|tapReader)' --path loopTask --path-limit 12288 > /dev/null
+# WxOS's loop task has 16 KB too (src/wx/wx_main.cpp), held to the same 12.
+"$PY" -I scripts/stack_frames.py .pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-objdump \
+  "$OUT/wx/firmware.elf" --path loopTask --path-limit 12288 > /dev/null
 
 # otadata for the move: both sectors written at once, seq 1 (boots app0,
 # ota_0) in the first and the second erased. The same state the stock
@@ -145,13 +164,15 @@ ERASE_BYTES=$((0xfe4000 - 0x310000))
 ./scripts/host_test.sh "$OUT/screens" > "$OUT/host-tests.txt"
 
 {
-  echo "pxos firmware: the organizer (launcher and Preferences), env x4pro; Drive, env x4pro-drive"
+  echo "pxos firmware: the organizer (launcher and Preferences), env x4pro; Drive, env x4pro-drive;"
+  echo "               WxOS, the second shell, env x4pro-wx (docs/wxos.md)"
   echo "build id:      $(sed -n 's/^#define X4_BUILD_ID "\(.*\)"$/\1/p' "$BUILD/generated/x4_build_id.h") (shown on the launcher and in the boot line)"
   echo "source commit: $(git rev-parse HEAD)$(git diff --quiet HEAD -- . ':!dist' || echo ' (dirty)')"
   echo "freeink-sdk:   $(sed -n 's/^- Commit: `\([0-9a-f]*\)`.*/\1/p' third_party/freeink-sdk/VENDORED.md) (vendored)"
   echo "chip: esp32s3, flash 16MB, mode dio"
   echo "app: $APP_BYTES bytes of app0's $APP_MAX"
   echo "drive: $DRIVE_BYTES bytes of app1's $DRIVE_MAX (the Drive image, record format $DRIVE_FORMAT)"
+  echo "wxos: $WX_BYTES bytes of app0's $APP_MAX (wx/firmware.bin, build id as above)"
   echo "host tests: $(tail -n 1 "$OUT/host-tests.txt")"
   echo
   echo "The organizer's layout (partitions.csv). The procedure, with the backup"
@@ -177,6 +198,13 @@ ERASE_BYTES=$((0xfe4000 - 0x310000))
   echo "0x310000  drive/firmware.bin         (app1 / ota_1: the Drive image)"
   echo "0xe000    otadata-ota0.bin           (both sectors: boots app0)"
   echo
+  echo "WxOS in PxOS's place (scripts/flash.sh --wxos, docs/wxos.md): the same three"
+  echo "writes, WxOS's image at app0. It reads PxOS's records and never writes the data"
+  echo "partition. A plain scripts/flash.sh puts PxOS back:"
+  echo "0x10000   wx/firmware.bin            (app0 / ota_0: WxOS)"
+  echo "0x310000  drive/firmware.bin         (app1 / ota_1: the Drive image, unused by WxOS)"
+  echo "0xe000    otadata-ota0.bin           (both sectors: boots app0)"
+  echo
   echo "A probe build (scripts/build_*_probe.sh) runs from app1 in Drive's place,"
   echo "and back (Drive comes back with the next scripts/flash.sh):"
   echo "0x310000  <probe>/firmware.bin"
@@ -199,5 +227,5 @@ ERASE_BYTES=$((0xfe4000 - 0x310000))
 
 (cd "$OUT" && shasum -a 256 bootloader.bin partitions.bin partitions-2mb-slots.bin boot_app0.bin firmware.bin otadata-ota0.bin \
   otadata-ota1-sector1.bin erased-app1-and-data.bin firmware.factory.bin firmware.elf \
-  drive/firmware.bin drive/firmware.elf > SHA256SUMS)
+  drive/firmware.bin drive/firmware.elf wx/firmware.bin wx/firmware.elf > SHA256SUMS)
 cat "$OUT/MANIFEST.txt" "$OUT/SHA256SUMS"

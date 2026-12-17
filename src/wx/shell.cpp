@@ -206,6 +206,20 @@ bool Shell::openLauncher(const char* from) {
   return true;
 }
 
+// --- Sleep -----------------------------------------------------------------
+
+void Shell::sleep() {
+  menu_.close();
+  asleep_ = true;
+  down_ = false;
+  log("wx: shown screen=sleep from=%s app=%s", screenName(screen_), front_ >= 0 ? ui::appKey(card().app) : "none");
+}
+
+void Shell::wake() {
+  asleep_ = false;
+  logShown("wake");
+}
+
 // --- Input -----------------------------------------------------------------
 
 bool Shell::press(int x, int y, uint32_t) {
@@ -218,6 +232,7 @@ bool Shell::press(int x, int y, uint32_t) {
 bool Shell::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   if (!down_) return false;
   down_ = false;
+  if (asleep_) return false;
   // Four ways and a tap, each way needing the same travel: content sits
   // in the middle of the glass, clear of the bottom edge that shortens a
   // flick down on PxOS's bar (flick.h).
@@ -266,6 +281,7 @@ bool Shell::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
 }
 
 bool Shell::bottom(uint32_t) {
+  if (asleep_) return false;
   log("wx: input bottom screen=%s", screenName(screen_));
   switch (screen_) {
     case Screen::App:
@@ -478,6 +494,10 @@ bool Shell::onMenu(int x, int y) {
 void Shell::draw(Surface& s, uint32_t nowMs) const {
   s.clearClip();
   s.clear(kWhite);
+  if (asleep_) {
+    drawSleep(s);
+    return;
+  }
   switch (screen_) {
     case Screen::Home:
       drawHome(s, nowMs);
@@ -491,6 +511,16 @@ void Shell::draw(Surface& s, uint32_t nowMs) const {
       menu_.draw(s);
       break;
   }
+}
+
+// A stand-in until WxOS's sleep screen is designed: white on black, as
+// PxOS's is, so the panel is plainly asleep; "Asleep" in Title and how to
+// wake it in Small, centred down the screen.
+void Shell::drawSleep(Surface& s) const {
+  s.fill({0, 0, ui::kScreenW, ui::kScreenH}, kBlack);
+  s.textCentered(type::title(), 0, ui::kScreenW, type::capsTop(type::title(), 340, type::kTitleLine), "Asleep", kWhite);
+  s.textCentered(type::small(), 0, ui::kScreenW, type::capsTop(type::small(), 396, type::kSmallLine),
+                 "Press the power button to wake.", kWhite);
 }
 
 void Shell::drawList(Surface& s, const Card& c, uint32_t nowMs) const {

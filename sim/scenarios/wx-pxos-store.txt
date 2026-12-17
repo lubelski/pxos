@@ -1,0 +1,28 @@
+# WxOS on a data partition PxOS wrote: sim_test.sh runs ui-memo-persist-1
+# with x4sim into a --flash-dir first, then this with x4sim-wx on the same
+# folder. WxOS mounts it as it is, reads PxOS's ten memos, opens Memos,
+# chooses a category in its menu, sleeps and wakes. sim_test.sh then
+# checks that every file in the folder is as PxOS left it, byte for byte.
+0:WAIT:^wx: storage mount=ok store_dir=1 writes=refused reason=none$
+0:WAIT:^ui: store load app=memos records=10 
+0:WAIT:^wx: boot memos=10 seeded=0 tasks=0 store=ok$
+0:WAIT:^wx: refresh n=1 
+200:HOME
+0:WAIT:^wx: refresh n=2 
+200:TAP:300,376
+0:WAIT:^wx: shown screen=app app=memos cards=1 
+0:WAIT:^wx: refresh n=3 
+0:SHOT:wx-pxos-memos.png
+200:TAP:444,53
+0:WAIT:^wx: refresh n=4 
+200:TAP:260,151
+0:WAIT:^wx: refresh n=5 
+200:TAP:250,320
+0:WAIT:^wx: category app=memos chosen="Work"
+0:WAIT:^wx: refresh n=6 
+700:POWER
+0:WAIT:^wx: sleep cause=button 
+0:WAIT:^wx: refresh n=7 mode=full 
+1000:POWER
+0:WAIT:^wx: wake stage=light 
+0:QUIT

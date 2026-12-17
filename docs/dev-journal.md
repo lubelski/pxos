@@ -5404,3 +5404,32 @@ not asked for.
 area's last row. Drawn by `chrome::deviceBar()` on the bar's first row, it
 is not turned over, and the draws that turn their own rectangle back and
 forth cannot reach it.
+
+## 2026-12-16: WxOS ready to flash, with sleep (branch `opus/wxos-device-build`)
+
+Goal: let WxOS be tried on the device, with the power button sleeping and
+waking it, and go back to PxOS after. Setup and commands are in
+[wxos.md](wxos.md#on-the-device).
+
+**Decision: one flash script, with `--wxos`.** `flash.sh --wxos` is PxOS's
+update with WxOS's image at app0; the table check, the write ranges, the
+backup and the boot summary are the same code. `build.sh` always builds
+`x4pro-wx`, so every build compiles it and `test_flash.py` can test both
+ways, at about 12 s of build time.
+
+**Decision: WxOS never writes the data partition.** It mounts without
+formatting, and its store's files refuse every write and log it, so PxOS,
+flashed back, finds its records byte for byte as it left them. Checked in
+the simulator against a flash PxOS wrote, and against one with a temp file
+the store's load would remove. On the device, littlefs's mount and
+esp_littlefs's grow-on-mount are believed not to write for a filesystem
+PxOS made at the partition's size; that was read, not run.
+
+**Decision: PxOS's sleep, cut down.** The rules and the board's calls are
+`src/power/`, shared already. PxOS's `sleepNow()` is tied to its App, the
+store's flush, the card copy, NVS and the Timer, so WxOS has a short one
+of its own. Taken: the short press, light then deep sleep, the wake to the
+same screen, auto-sleep at a fixed 2 minutes. Left: a deep-sleep record
+(the wake is a boot to Home), the long press's light, the low-battery
+alert and sleep, and the repeated last lines. Moved out of `main.cpp`: the
+store's PSRAM-first allocator, which WxOS needs too.

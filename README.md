@@ -347,7 +347,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   simulator log, which is how it is checked off the device.
 - Drive ([docs/drive.md](docs/drive.md)) is two images from one tree:
   PxOS (env `x4pro`, `app0`) and the Drive image (env `x4pro-drive`,
-  `app1`, `src/drive_image/`). `build.sh` builds both, `package.sh` checks
+  `app1`, `src/drive_image/`). `build.sh` builds both (and WxOS), `package.sh` checks
   the Drive image's size and its id at `0x120` (`drive::ImageIdBytes`)
   and puts it in `dist/drive/`, and `flash.sh` writes both and otadata.
   `x4pro` leaves out `src/drive_image/` and `src/drive/usb_drive.cpp`
@@ -798,9 +798,19 @@ files both glues mount.
   byte. Log lines start `wx: `; `wx: shown screen=...` is what to wait on.
   Places to tap are `Shell::cardRect()`, `favouriteRect()`, `launcherCell()`,
   `kLauncherClose`, `geo::kEllipsisTap` and `Menu::rowRect()`.
-- Device build, compile only so far: `pio run -e x4pro-wx` (with the toolchain
-  `build.sh` sets up). `build.sh`, `package.sh` and `flash.sh` build and ship PxOS
-  only; `env:x4pro` leaves `src/wx/` out.
+  `wx-sleep` (the power button), `wx-sleep-deep-1` and `-2`, `wx-pxos-store`
+  and `wx-store-refused` (a flash PxOS wrote, which must come out byte for byte
+  as it went in) are its other cases ([docs/simulator.md](docs/simulator.md)).
+- Device: `build.sh` builds `x4pro-wx` with PxOS and Drive, `package.sh` puts it
+  in `dist/wx/` (same partition table, fits app0, loop stack chain under 12 KB),
+  and `./scripts/flash.sh --wxos --backup-dir DIR` writes it to app0 in PxOS's
+  place with PxOS's checks and backup; the same command without `--wxos` goes
+  back. `scripts/test_flash.py` covers both ways. `env:x4pro` leaves `src/wx/` out.
+- WxOS never writes the data partition: `wx_main.cpp` mounts it without
+  formatting and its `ReadOnlyStoreFiles` refuses every store write, so a
+  shared part that saves (a load's tidying, the first run's seeds) is refused
+  there and kept in memory. Sleep is PxOS's `src/power/`, with the glue's own
+  `sleepNow()`; what it takes and leaves is in docs/wxos.md, "Sleep".
 
 ## Hardware
 

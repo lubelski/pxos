@@ -1,0 +1,12 @@
+# WxOS's deep sleep, part 1 of 2: a short press sleeps, and an hour of
+# light sleep later it moves to deep sleep. The run ends inside it, QUIT is
+# never reached. sim_test.sh runs this and wx-sleep-deep-2 with the same
+# --flash-dir, a blank one, which WxOS leaves blank.
+0:WAIT:^wx: refresh n=1 
+200:HOME
+0:WAIT:^wx: refresh n=2 
+700:POWER
+0:WAIT:^wx: sleep cause=button press=short held_ms=80 stage=light 
+0:WAIT:^wx: refresh n=3 mode=full 
+0:WAIT:^wx: sleep stage=deep after_ms=3600000 wake=timer 
+0:QUIT

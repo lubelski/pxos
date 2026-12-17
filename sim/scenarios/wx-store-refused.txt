@@ -1,0 +1,10 @@
+# WxOS refuses to write the store: sim_test.sh gives x4sim-wx a copy of
+# PxOS's flash with a temp file beside its memos, as a rewrite cut off
+# leaves one. The store's load removes such a file. Under WxOS the removal
+# is refused (the load's tmp_removed line is logged all the same), and
+# sim_test.sh checks that the folder is as it was, byte for byte.
+0:WAIT:^wx: store write_refused op=remove file=memos.db.tmp n=1$
+0:WAIT:^ui: store tmp_removed app=memos$
+0:WAIT:^wx: boot memos=10 seeded=0 tasks=0 store=ok$
+0:WAIT:^wx: refresh n=1 
+0:QUIT

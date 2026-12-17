@@ -7,7 +7,7 @@
 #   mono/, gray4/     the organizer's cases in each render mode (x4sim, x4sim-gray)
 #   blocking/,        the organizer built with blocking refreshes, or with
 #   window/           windowed line refreshes (x4sim-blocking, x4sim-window)
-#   wx/               WxOS's case (x4sim-wx)
+#   wx/               WxOS's cases (x4sim-wx)
 #   host/             the host tests' reference renders
 # Screens that have a host-test counterpart must match it byte for byte.
 # Headless: no window, no SDL. Never talks to a device.
@@ -1091,6 +1091,56 @@ for f in home-empty launcher-empty seeded-memos seeded-memos-category seeded-hom
   same "wx/wx-$f.png" "wx-$f.png"
 done
 count wx/wx-shell.log '^wx: refresh n=' 7
+
+# The power button: a short press sleeps and a press wakes it to the same
+# screen, a long press does nothing, and 2 minutes untouched it sleeps.
+runin wx x4sim-wx wx-sleep --wait-timeout-ms 200000
+same wx/wx-sleep.png wx-sleep.png
+same wx/wx-after-wake.png wx-seeded-memos.png
+count wx/wx-sleep.log '^wx: sleep cause=' 2
+count wx/wx-sleep.log '^wx: wake stage=light ' 2
+# An hour of light sleep, then deep sleep. The wake is a boot, to Home. The
+# flash folder was blank and stays so: WxOS never formats it.
+rm -rf "$OUT/wx/deep-flash" "$OUT/wx/deep-flash.rtc-memory"
+runin wx x4sim-wx wx-sleep-deep-1 --flash-dir "$OUT/wx/deep-flash" --wait-timeout-ms 4000000 --max-ms 4000000
+count wx/wx-sleep-deep-1.err ' deep_sleep ' 1
+runin wx x4sim-wx wx-sleep-deep-2 --flash-dir "$OUT/wx/deep-flash" --slept-ms 7200000
+if [ -e "$OUT/wx/deep-flash" ]; then
+  echo "FAIL  wx/deep-flash was written; WxOS must leave a blank partition blank"
+  failures=$((failures + 1))
+else
+  echo "pass  wx/deep-flash is still blank"
+fi
+
+# The data partition PxOS wrote, read and never written: PxOS's first run
+# of ui-memo-persist-1 fills a flash folder, WxOS reads it, opens Memos,
+# chooses a category, sleeps and wakes, and every file is as PxOS left it.
+# Then a temp file beside the memos, which the store's load would remove:
+# the removal is refused, and the folder is again as it was.
+tree_sums() { (cd "$1" && find . -type f -exec shasum -a 256 {} + | sort); }
+same_tree() {  # same_tree DIR BEFORE
+  if [ "$(tree_sums "$OUT/$1")" = "$2" ]; then
+    echo "pass  $1 is as it was, file for file"
+  else
+    echo "FAIL  $1 changed under WxOS"
+    failures=$((failures + 1))
+  fi
+}
+rm -rf "$OUT/wx/pxos-flash"
+runin wx x4sim ui-memo-persist-1 --flash-dir "$OUT/wx/pxos-flash"
+before=$(tree_sums "$OUT/wx/pxos-flash")
+runin wx x4sim-wx wx-pxos-store --flash-dir "$OUT/wx/pxos-flash"
+same_tree wx/pxos-flash "$before"
+count wx/wx-pxos-store.log '^wx: store write_refused ' 0
+# flash.sh --wxos's summary of the boot, from the same lines.
+python3 -I scripts/serial_command.py --from-file "$OUT/wx/wx-pxos-store.log" --boot-summary \
+  >"$OUT/wx/wx-pxos-store-summary.txt"
+has_file wx/wx-pxos-store-summary.txt 'storage: mount ok, store folder found, writes refused'
+has_file wx/wx-pxos-store-summary.txt 'records: 10 memos, 0 tasks, store ok'
+cp "$OUT/wx/pxos-flash/store/memos.db" "$OUT/wx/pxos-flash/store/memos.db.tmp"
+before=$(tree_sums "$OUT/wx/pxos-flash")
+runin wx x4sim-wx wx-store-refused --flash-dir "$OUT/wx/pxos-flash"
+same_tree wx/pxos-flash "$before"
 
 # --- Packaging ----------------------------------------------------------------
 

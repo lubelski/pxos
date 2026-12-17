@@ -61,6 +61,13 @@ class Shell {
   bool tick(uint32_t nowMs);
   bool setBattery(int percent);
 
+  // The power button's sleep (docs/wxos.md, "Sleep"). sleep() closes the
+  // menu, and draw() then draws the sleep screen in place of the screen;
+  // wake() puts that screen back as it was. The glue sleeps the device.
+  void sleep();
+  void wake();
+  bool asleep() const { return asleep_; }
+
   void draw(ui::Surface& s, uint32_t nowMs) const;
 
   // Opens app `id` as the card in front: its card, or a new one after the
@@ -120,6 +127,7 @@ class Shell {
   // Drawing. drawApp() draws an app's whole screen at full size: what a
   // card shows, made smaller, in the Scaled and Dithered ways.
   void drawHome(ui::Surface& s, uint32_t nowMs) const;
+  void drawSleep(ui::Surface& s) const;
   void drawLauncher(ui::Surface& s) const;
   void drawApp(ui::Surface& s, const Card& c, uint32_t nowMs) const;
   void drawList(ui::Surface& s, const Card& c, uint32_t nowMs) const;
@@ -140,6 +148,7 @@ class Shell {
   int catMemos_ = -1, catTasks_ = -1;
 
   Screen screen_ = Screen::Home;
+  bool asleep_ = false;
   std::vector<Card> cards_;
   int front_ = -1;
   Menu menu_;

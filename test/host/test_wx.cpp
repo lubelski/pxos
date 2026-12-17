@@ -320,6 +320,46 @@ void test_simulator_screens() {
   render(r, "seeded-home");
 }
 
+// The power button's sleep: the menu closes, the sleep screen is drawn in
+// place of the screen, and the wake puts that screen back as it was.
+void test_sleep() {
+  Rig r(false);
+  r.shell.openApp(AppId::Memos, "test");
+  Screen before;
+  {
+    Surface s(before.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  r.tap(444, 53);
+  CHECK(r.shell.menu().open());
+  logLines.clear();
+  r.shell.sleep();
+  CHECK(r.shell.asleep() && !r.shell.menu().open());
+  CHECK(logged("wx: shown screen=sleep from=app app=memos"));
+  render(r, "sleep");
+  Screen asleep;
+  {
+    Surface s(asleep.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  // White on black: black at the corners and the middle's edges.
+  CHECK(asleep.px[0] == kBlack && asleep.px.back() == kBlack);
+  CHECK(asleep.px[static_cast<size_t>(kScreenW) * 400 + 2] == kBlack);
+  // Input while asleep does nothing.
+  CHECK(!r.shell.bottom(r.t));
+  CHECK(!r.tap(240, 400));
+  CHECK(r.shell.asleep());
+  r.shell.wake();
+  CHECK(!r.shell.asleep() && r.shell.screen() == Shell::Screen::App);
+  CHECK(logged("wx: shown screen=app app=memos cards=1 front=1 page=1 menu=0 why=wake"));
+  Screen after;
+  {
+    Surface s(after.px.data(), RenderMode::Mono);
+    r.shell.draw(s, r.t);
+  }
+  CHECK(after.px == before.px);
+}
+
 void test_status_line() {
   Rig r;
   // The minute shown changes once a minute.
@@ -339,6 +379,7 @@ int main(int argc, char** argv) {
   test_thumbnail_sheet();
   test_simulator_screens();
   test_status_line();
+  test_sleep();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

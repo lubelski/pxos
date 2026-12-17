@@ -10,7 +10,8 @@ seconds (default 1.5) are printed; with no COMMAND it only listens for --wait
 seconds. --until stops reading early once a line matches; --grep prints only
 matching lines. --boot-summary reads the boot's lines (flash.sh uses it) and
 prints a short summary instead: build id, app slot, the Drive image in app1,
-reset reason, memo and task counts, damaged records, the log's boot count. --from-file FILE reads
+reset reason, memo and task counts, damaged records, the log's boot count;
+for WxOS (flash.sh --wxos) its build, reset, store and counts. --from-file FILE reads
 saved lines (a simulator log) in place of a port, to check the summary.
 
 The port is --port or else the one /dev/cu.usbmodem* there is; with none or
@@ -86,16 +87,20 @@ def field(line, name):
 
 def boot_summary(lines):
     """A few lines on the boot, from the organizer's boot log (src/main.cpp,
-    src/ui/app.cpp, src/store/collection.cpp)."""
+    src/ui/app.cpp, src/store/collection.cpp), or WxOS's (src/wx/wx_main.cpp,
+    src/wx/shell.cpp)."""
     first = {}
     store = []
     for line in lines:
         for key in ("ui: boot ", "ui: power reset=", "ui: flash app=", "ui: drive image ", "ui: memos loaded=",
-                    "ui: tasks loaded=", "ui: log at_boot "):
+                    "ui: tasks loaded=", "ui: log at_boot ", "wx: boot board=", "wx: power reset=",
+                    "wx: boot memos=", "wx: storage mount="):
             if line.startswith(key) and key not in first:
                 first[key] = line
         if line.startswith("ui: store load app="):
             store.append(line)
+    if "wx: boot board=" in first or "wx: power reset=" in first:
+        return wx_boot_summary(first, store)
     out = []
     b = first.get("ui: boot ")
     out.append("build:   %s" % (field(b, "build") if b else "no ui: boot line seen"))
@@ -125,6 +130,29 @@ def boot_summary(lines):
     lg = first.get("ui: log at_boot ")
     out.append("log:     %s" % ("boot %s, since %s, mode %s" % (field(lg, "boot"), field(lg, "since"),
                                                               field(lg, "mode")) if lg else "no at_boot line seen"))
+    return out
+
+
+def wx_boot_summary(first, store):
+    """WxOS's boot: it reads PxOS's store and writes nothing (docs/wxos.md)."""
+    out = []
+    b = first.get("wx: boot board=")
+    out.append("shell:   WxOS")
+    out.append("build:   %s" % (field(b, "build") if b else "no wx: boot line seen"))
+    p = first.get("wx: power reset=")
+    out.append("reset:   %s" % (field(p, "reset") if p else "no wx: power line seen"))
+    m = first.get("wx: storage mount=")
+    out.append("storage: %s" % ("mount %s, store folder %s, writes %s" % (
+        field(m, "mount"), "found" if field(m, "store_dir") == "1" else "MISSING", field(m, "writes"))
+        if m else "not seen"))
+    c = first.get("wx: boot memos=")
+    out.append("records: %s" % ("%s memos, %s tasks, store %s" % (field(c, "memos"), field(c, "tasks"), field(c, "store"))
+                                 if c else "not seen"))
+    damaged = sum(int(field(s, "damaged") or 0) for s in store)
+    torn = sum(int(field(s, "torn") or 0) for s in store)
+    if store:
+        out.append("store:   %d loads, %d damaged, %d torn (%s)" % (len(store), damaged, torn, ", ".join(
+            "%s=%s" % (field(s, "app"), field(s, "records")) for s in store)))
     return out
 
 

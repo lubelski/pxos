@@ -15,6 +15,7 @@
 
 #ifdef ESP_PLATFORM
 #include <fcntl.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #else
@@ -22,6 +23,9 @@
 #endif
 
 #include "esp_partition.h"
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
 
 #include "../storage/data_mount.h"
 #include "flash_files.h"
@@ -135,4 +139,16 @@ class FlashDataPartition : public storage::DataPartition {
   bool looked_ = false;
   const esp_partition_t* part_ = nullptr;
 };
+
+#ifdef ESP_PLATFORM
+// Where the store keeps its records' text and tables (store/memory.h):
+// PSRAM, so that what grows with the records leaves internal RAM alone.
+// Internal RAM only if PSRAM is full or missing. free() takes a block from
+// either. Both glues set it, store::setBulkMemory(store::psramFirst, free),
+// before any collection is loaded.
+inline void* psramFirst(size_t bytes) {
+  void* p = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : malloc(bytes);
+}
+#endif
 }  // namespace store
