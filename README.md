@@ -776,6 +776,32 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   toolbar is set more than once or removed; `render.sh` draws whole windows, title bar
   included (`*-window-*.png`).
 
+### WxOS
+
+WxOS, the second shell ([docs/wxos.md](docs/wxos.md)), is `src/wx/`: `shell.cpp`
+(Home's cards, the launcher, Memos' and Tasks' lists, input), `menu.cpp` (the
+popover and its layers), `parts.cpp` (status line, app line, rows, scroll bar),
+`thumbnail.cpp` (a card's picture made smaller) and `wx_main.cpp`, its firmware
+glue in place of `src/main.cpp`. It shares the store, storage, power, the log,
+`ui/gfx`, `ui/marks` (the thin scroll bar and the light stipple, also PxOS's) and
+`ui/memos`, `ui/tasks` and `store/categories` for the apps' data; it never
+includes `ui/app.h` or `ui/chrome.h`. `store/littlefs_files.h` holds the flash
+files both glues mount.
+
+- Host tests and renders: `./scripts/host_test.sh dist/screens` runs `test_wx`
+  with the rest and writes `wx-*.png` beside PxOS's; `.pio/host/test_wx dist/wx`
+  reruns it alone (about a second). The fonts are fixed (`src/wx/type.h`), so the
+  `--family` passes do not change WxOS's renders.
+- Simulator: `./scripts/sim_build.sh` builds `.pio/sim/x4sim-wx`;
+  `sim/scenarios/wx-shell.txt` is its case, which `sim_test.sh` runs into
+  `dist/sim/wx/` and checks against `test_wx`'s `wx-seeded-*` renders byte for
+  byte. Log lines start `wx: `; `wx: shown screen=...` is what to wait on.
+  Places to tap are `Shell::cardRect()`, `favouriteRect()`, `launcherCell()`,
+  `kLauncherClose`, `geo::kEllipsisTap` and `Menu::rowRect()`.
+- Device build, compile only so far: `pio run -e x4pro-wx` (with the toolchain
+  `build.sh` sets up). `build.sh`, `package.sh` and `flash.sh` build and ship PxOS
+  only; `env:x4pro` leaves `src/wx/` out.
+
 ## Hardware
 
 The Xteink X4 Pro is an ESP32-S3 device (16 MB flash, 8 MB PSRAM, 800x480
