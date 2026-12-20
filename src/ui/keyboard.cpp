@@ -35,12 +35,12 @@ struct Table {
 };
 
 // Both letter orders: ten, nine and seven letters in the same places.
-Table makeLetters(const char* rows[3]) {
+Table makeLetters(Layout l) {
   Table t;
-  t.chars(6, 0, rows[0]);
-  t.chars(30, 1, rows[1]);
+  t.chars(6, 0, charRow(l, 0));
+  t.chars(30, 1, charRow(l, 1));
   t.add(7, 2, 68, KeyKind::Shift);
-  t.chars(77, 2, rows[2]);
+  t.chars(77, 2, charRow(l, 2));
   t.add(406, 2, 68, KeyKind::Delete);
   t.bottomRow(KeyKind::ToNumbers, "123");
   return t;
@@ -49,21 +49,20 @@ Table makeLetters(const char* rows[3]) {
 // Numbers, and symbols "the same way" (the design draws only Numbers): the
 // third row's punctuation is shared, as phones do.
 Table makeNumbers(bool symbols) {
+  const Layout l = symbols ? Layout::Symbols : Layout::Numbers;
   Table t;
-  t.chars(6, 0, symbols ? "[]{}#%^*+=" : "1234567890");
-  t.chars(30, 1, symbols ? "_\\|~<>\"`@" : "-/:;()$&@");
+  t.chars(6, 0, charRow(l, 0));
+  t.chars(30, 1, charRow(l, 1));
   t.add(6, 2, 68, symbols ? KeyKind::ToNumbers : KeyKind::ToSymbols, 0, symbols ? "123" : "#+=");
-  t.chars(76, 2, ".,?!'", 64, 66);
+  t.chars(76, 2, charRow(l, 2), 64, 66);
   t.add(406, 2, 68, KeyKind::Delete);
   t.bottomRow(KeyKind::ToLetters, "ABC");
   return t;
 }
 
 const Table& table(Layout l) {
-  static const char* kQwerty[3] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
-  static const char* kAbc[3] = {"abcdefghij", "klmnopqrs", "tuvwxyz"};
-  static const Table kLetters = makeLetters(kQwerty);
-  static const Table kLettersAbc = makeLetters(kAbc);
+  static const Table kLetters = makeLetters(Layout::Letters);
+  static const Table kLettersAbc = makeLetters(Layout::LettersAbc);
   static const Table kNumbers = makeNumbers(false);
   static const Table kSymbols = makeNumbers(true);
   switch (l) {
@@ -79,17 +78,6 @@ const Table& table(Layout l) {
   return kLetters;
 }
 
-bool wordKey(const Key& k) {
-  return k.kind != KeyKind::Char && k.kind != KeyKind::Space;
-}
-
-// What a Char key shows: capitals, unless lower case is asked for and
-// shift is off. Only letters change.
-char shownChar(const Key& k, Shift shift, bool lowercase) {
-  if (k.ch < 'a' || k.ch > 'z') return k.ch;
-  return lowercase && shift == Shift::Off ? k.ch : static_cast<char>(k.ch - 'a' + 'A');
-}
-
 }  // namespace
 
 int keyCount(Layout l) { return table(l).count; }
@@ -101,24 +89,7 @@ const Key* keyHit(Layout l, int x, int y) {
   if (row < 0) row = 0;
   if (row > 3) row = 3;
   const Table& t = table(l);
-  const Key* best = nullptr;
-  int bestDist = 1 << 30;
-  for (int i = 0; i < t.count; ++i) {
-    const Key& k = t.keys[i];
-    if (k.box.y != kRowY[row]) continue;
-    const int d = x < k.box.x ? k.box.x - x : (x >= k.box.right() ? x - k.box.right() + 1 : 0);
-    if (d < bestDist) {
-      bestDist = d;
-      best = &k;
-    }
-  }
-  return best;
-}
-
-char keyChar(const Key& k, Shift shift) {
-  if (k.kind != KeyKind::Char) return k.ch;
-  if (shift != Shift::Off && k.ch >= 'a' && k.ch <= 'z') return static_cast<char>(k.ch - 'a' + 'A');
-  return k.ch;
+  return nearestKeyInRow(t.keys, t.count, kRowY[row], x);
 }
 
 // A divider between keys (chrome::divider): 1 px of gray.
@@ -243,18 +214,7 @@ const Key* stripKeyHit(Layout l, int x, int y) {
   if (x < 0 || x >= kStripKeysW || y < 0 || y >= kStripRows * kStripKeyH) return nullptr;
   const int top = y / kStripKeyH * kStripKeyH;
   const StripTable& t = stripTable(l);
-  const Key* best = nullptr;
-  int bestDist = 1 << 30;
-  for (int i = 0; i < t.count; ++i) {
-    const Key& k = t.keys[i];
-    if (k.box.y != top) continue;
-    const int d = x < k.box.x ? k.box.x - x : (x >= k.box.right() ? x - k.box.right() + 1 : 0);
-    if (d < bestDist) {
-      bestDist = d;
-      best = &k;
-    }
-  }
-  return best;
+  return nearestKeyInRow(t.keys, t.count, top, x);
 }
 
 void drawStrip(Surface& s, Layout l, Shift shift, bool lowercase, bool ruleLeft) {
@@ -306,20 +266,6 @@ void drawStrip(Surface& s, Layout l, Shift shift, bool lowercase, bool ruleLeft)
         break;
     }
   }
-}
-
-const char* layoutName(Layout l, Shift shift) {
-  switch (l) {
-    case Layout::Letters:
-      return shift == Shift::Off ? "letters" : "letters-shift";
-    case Layout::Numbers:
-      return "numbers";
-    case Layout::Symbols:
-      return "symbols";
-    case Layout::LettersAbc:
-      return shift == Shift::Off ? "abc" : "abc-shift";
-  }
-  return "?";
 }
 
 }  // namespace ui::keyboard

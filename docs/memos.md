@@ -13,7 +13,7 @@ row 1b for the docked keyboard, rows 3 and 4 for Memos. Stroke input (row
 | Piece | Where | What it is |
 |---|---|---|
 | The screens | `src/ui/app.cpp` | The list, a memo to read, the editor, the Delete alert, and what each tap does. |
-| Keyboard | `src/ui/keyboard.h` | The layouts (letters in QWERTY or A to Z, numbers, symbols), where each key is, which key a tap hits, shift, and drawing; and the turned strip's. |
+| Keyboard | `src/ui/keyboard.h` | The layouts (letters in QWERTY or A to Z, numbers, symbols), where each key is, which key a tap hits, shift, and drawing; and the turned strip's. The layouts' characters, the keys' kinds, what a key types and the hit test within a row are in `src/ui/keyboard_keys.h`, shared with WxOS's keyboard ([wxos.md](wxos.md#the-keyboard)). |
 | Text | `src/ui/text.h` | Wrapping a memo into lines, and between a tap's position and a byte offset. |
 | Memos | `src/ui/memos.h` | `MemoBook`: memos as records in the record store's `memos` collection, the list's order (Sort by), the placeholder memos, and moving the old memo files in. Memos' preferences (`kMemosPrefs`). |
 | App preferences | `src/ui/app_prefs.h` | Each app's own preferences, Palm-style: the stored form, the snapshot lines, and (in `app.cpp`) the dialog built from them. |

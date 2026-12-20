@@ -5400,6 +5400,7 @@ Refresh App::pressKey(const keyboard::Key& k) {
     case KeyKind::ToLetters:
     case KeyKind::ToNumbers:
     case KeyKind::ToSymbols:
+    case KeyKind::Hide:  // WxOS's keyboard alone has it: modeKey() does nothing
       changedRow_ = -1;
       return modeKey(k);
     case KeyKind::Tab:

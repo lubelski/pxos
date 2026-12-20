@@ -223,16 +223,98 @@ Standard and Bold (33), Small Compact (22), and Mini Glance (16, which has
 no % or ellipsis). Each is placed in the design's line by its capitals. The Reader keeps 1-bit fonts by default. A reader with smoothed fonts
 is planned for a later revision.
 
+## The keyboard
+
+One keyboard, a part any screen docks (`wx::Keyboard`, `src/wx/keyboard.h`),
+chosen by the owner in the design's round 5 on 2026-12-20 (row Q).
+The launcher's search is its first use; typing into a memo will be the
+next.
+
+- **Its layouts are PxOS's** ([memos.md](memos.md)): QWERTY, then 123 and
+  symbols, shift for one capital (tapped again before it, off; no caps
+  lock), delete and return. The characters of each layout's rows, the
+  keys' kinds, what a key types and the hit test within a row are shared
+  with PxOS's code (`src/ui/keyboard_keys.h`); only where the keys sit is
+  WxOS's.
+- **Ten keys across at 48 px, rows 64 px tall, four rows,** docked at the
+  area's foot under a 2 px rule: the rule at y 542, the rows from y 544,
+  258 px in all, with no border. PxOS's keys are 45 x 56 above its device
+  bar; WxOS has no device bar, so the keys take the room. Places are in
+  tenths of a key across the area's width, so inside a border the keys
+  share what is left:
+  - row 1: Q to P, ten keys;
+  - row 2: A to L, nine keys, inset half a key at each end, a tap in the
+    blank half typing A or L, as in PxOS;
+  - row 3: shift, a key and a half, Z to M, delete, a key and a half;
+  - row 4: the key that puts the keyboard away, a key and a half at the
+    lower left, then 123, a key and a half, space, four and a half, a full
+    stop, and return, a key and a half.
+
+  123 and symbols keep rows 1, 2 and 4 (with ABC for 123); in row 3 the
+  other layout's key (#+= or 123) sits where shift is, and their five
+  punctuation keys share the seven keys' room between it and delete.
+- **Drawn as one grid,** as PxOS's: 1 px lines along each row's top below
+  the first and on each key's right edge, none on the area's edge, and one
+  at the left end of the inset second row; no frame per key. The keys that
+  type no letter (shift, delete, return, 123 or ABC or #+=, and the key
+  that puts the keyboard away) are marked with the light stipple, around
+  their marks; space and the full stop are not. Shift on is a black key
+  with a white arrow. Letters show as capitals, in Main; the layout keys'
+  labels in Small; shift, delete, space and return are PxOS's icons, and
+  the key that puts the keyboard away is a small keyboard with a chevron
+  pointing down (`hideKeyboardMark()`).
+- **Dark,** it is turned over with the rest of the screen, as every part is.
+
 ## Search
 
-Typing in the launcher lists the apps that match. It finds apps only, for
-now. Each letter redraws the list above the keyboard. Later, and not
-decided: what is inside apps, Memos, Tasks, Datebook and Contacts first.
+The launcher's search field sits at the top of its sheet, under the sheet's
+rule, beside its X. It finds apps only, for now. Later, and not decided: what is
+inside apps, Memos, Tasks, Datebook and Contacts first.
+
+- **A tap on the field** brings the keyboard up, letters, shift off. It
+  covers the favourites bar while it is up (the session's proposal, in
+  round 5's row Q, not the owner's choice yet), so the keyboard sits in one
+  place on every screen. Nothing above it moves: the field, the sheet and
+  the apps' grid keep their places, and with no border the grid's third
+  row ends at y 542, just above the keyboard's rule, so all twelve apps
+  still show. "Search" in the field gives way to the caret, a 2 px bar.
+- **Each letter redraws the list** of the apps that match, in place of the
+  grid: rows 64 px tall from y 196, each the app's 60 px icon at x 16 and
+  its whole name ("Preferences", not "Prefs") in Main at x 92, a rule
+  under it. An app matches when its launcher name or its whole name holds
+  the query, any case, spaces at either end not counting; the rows go A
+  to Z, the launcher's order. Five rows fit above the keyboard; more turn
+  by a flick up or down, with the thin scroll bar. No match shows "No
+  apps". The field shows the query's end when it is longer than the field;
+  a query holds at most 24 characters.
+- **A tap on a row opens the app,** as a tap on its icon does. Return opens
+  the first match, and with none does nothing.
+- **The key at the lower left** puts the keyboard away. The query and its
+  matches stay, seven rows now fitting above the favourites, which are
+  back; a tap on the field brings the keyboard up again.
+- **The search ends** whenever the launcher opens or closes: its X, a tap
+  above the sheet, the pad below the screen, the launcher's mark, or an
+  app opened.
+
+The log: `wx: keyboard up why=search`, `wx: search query="me" matches=2`,
+`wx: kb layout=numbers` (or `letters-shift` and so on, for shift and the
+layout keys), `wx: kb key=return matches=N`, `wx: search page from=1 to=2
+of=2`, `wx: keyboard down why=hide`, `wx: search end query="me"`, and `wx:
+open app=memos from=search`.
+
+How it was checked: `test_wx`'s `test_keyboard` checks every key's place
+with no border and inside one, and what each kind of key does;
+`test_search` taps through the field, typing, a match, shift, pages, the
+key that puts the keyboard away, 123 and symbols, return, the pad and a
+border, checks that nothing between the field and the keyboard's rule
+moves when the keyboard comes up, and checks each new screen dark against
+its light self. `sim/scenarios/wx-search.txt` runs the same on the
+simulator and `sim_test.sh` checks its screens byte for byte against
+`test_simulator_search`'s.
 
 ## Not designed yet
 
-The keyboard, dialogs and alerts, notices, a turned screen, and the
-Reader's own bars.
+Dialogs and alerts, notices, a turned screen, and the Reader's own bars.
 
 ## Not known until tried
 
@@ -329,9 +411,10 @@ menu with its Category and Sort by layers, flick paging, the power
 button's sleep and wake with its sleep pictures, the device's menu with
 Light, Dark mode, Screen edges and Sleep picture, the frontlight, dark
 mode, the black border, the splash screen at a restart, and a memo opened
-to read ([A memo open](#a-memo-open)). Editing a record, opening a task,
-search, the device's menu's Wi-Fi, turning and Settings rows, and other
-settings are not built. It runs in the
+to read ([A memo open](#a-memo-open)), the keyboard and the launcher's
+search ([The keyboard](#the-keyboard), [Search](#search)). Editing a
+record, opening a task, the device's menu's Wi-Fi, turning and Settings
+rows, and other settings are not built. It runs in the
 simulator and the host tests, and builds and packages as firmware that
 `flash.sh --wxos` writes ([below](#on-the-device)); it has not run on a
 device.
@@ -820,4 +903,8 @@ What only the device can show:
 - How a memo open reads at arm's length: Main's stand-in on 40 px lines,
   the two-line bar, and whether the back mark and the bar's left half are
   easy to hit and hard to hit by mistake.
+- How the keyboard types: whether 48 x 64 px keys are easy to hit, how the
+  light stipple reads on the keys that type no letter, and whether a fast
+  refresh for each letter keeps up with typing. Each letter redraws the
+  whole screen with a fast refresh, as every change does in WxOS.
 

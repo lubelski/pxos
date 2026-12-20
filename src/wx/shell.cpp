@@ -126,6 +126,101 @@ Rect Shell::launcherCell(int i) const {
 
 Rect Shell::launcherClose() const { return {area_.w - 64, kSheetTop + 20, 48, 48}; }
 
+// --- The launcher's search -------------------------------------------------
+
+namespace {
+// The matches' rows: 64 px from 8 px under the field, each the app's 60 px
+// icon and its whole name in Main, a rule under it. A query holds at most
+// 24 characters.
+constexpr int kSearchTop = Shell::kSheetTop + 76;
+constexpr int kSearchRowH = 64;
+constexpr size_t kQueryMax = 24;
+
+std::string lowered(const std::string& s) {
+  std::string o = s;
+  for (char& c : o)
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  return o;
+}
+}  // namespace
+
+Rect Shell::searchField() const {
+  const Rect x = launcherClose();
+  return {16, kSheetTop + 20, x.x - 12 - 16, 48};
+}
+
+int Shell::searchRowsPerPage() const {
+  const int bottom = keyboardUp_ ? keyboard_.top() : homeRuleY();
+  return std::max(1, (bottom - kSearchTop) / kSearchRowH);
+}
+
+Rect Shell::searchRow(int i) const { return {0, kSearchTop + i * kSearchRowH, area_.textRight(), kSearchRowH}; }
+
+std::vector<AppId> Shell::appsMatching(const std::string& query) {
+  // Spaces at either end do not count.
+  const size_t a = query.find_first_not_of(' ');
+  if (a == std::string::npos) return {};
+  const std::string q = lowered(query.substr(a, query.find_last_not_of(' ') - a + 1));
+  std::vector<AppId> out;
+  for (AppId id : launcherApps())
+    if (lowered(ui::appName(id)).find(q) != std::string::npos || lowered(ui::appTitle(id)).find(q) != std::string::npos)
+      out.push_back(id);
+  return out;
+}
+
+void Shell::setQuery(std::string q) {
+  query_ = std::move(q);
+  matches_ = appsMatching(query_);
+  searchPage_ = 0;
+  log("wx: search query=\"%s\" matches=%d", query_.c_str(), static_cast<int>(matches_.size()));
+}
+
+// The launcher opened or closed: no query, the keyboard down, as it comes up.
+void Shell::endSearch() {
+  if (keyboardUp_ || !query_.empty()) log("wx: search end query=\"%s\"", query_.c_str());
+  keyboardUp_ = false;
+  query_.clear();
+  matches_.clear();
+  searchPage_ = 0;
+  keyboard_.reset();
+}
+
+bool Shell::onKeyboard(int x, int y) {
+  const Keyboard::Result r = keyboard_.tap(x, y);
+  switch (r.did) {
+    case Keyboard::Did::Typed:
+      if (query_.size() >= kQueryMax) return false;
+      setQuery(query_ + r.ch);
+      logShown("typed");
+      return true;
+    case Keyboard::Did::Delete: {
+      if (query_.empty()) return false;
+      std::string q = query_;
+      q.pop_back();
+      setQuery(q);
+      logShown("typed");
+      return true;
+    }
+    case Keyboard::Did::Return:
+      // The first match opens; with none, nothing.
+      log("wx: kb key=return matches=%d", static_cast<int>(matches_.size()));
+      if (matches_.empty()) return false;
+      return openApp(matches_.front(), "search");
+    case Keyboard::Did::Hide:
+      keyboardUp_ = false;
+      log("wx: keyboard down why=hide");
+      logShown("keyboard");
+      return true;
+    case Keyboard::Did::Changed:
+      log("wx: kb layout=%s", ui::keyboard::layoutName(keyboard_.layout(), keyboard_.shift()));
+      logShown("keyboard");
+      return true;
+    case Keyboard::Did::Nothing:
+      break;
+  }
+  return false;
+}
+
 Shell::Shell(uint32_t nowMs, int64_t clockSeconds, LogFn log, store::Collection* memos, store::Collection* tasks,
              store::Collection* categories)
     : log_(log),
@@ -213,6 +308,7 @@ void Shell::setBorder(const ui::Border& b, const char* why) {
   area_.w = r.w;
   area_.h = r.h;
   menu_.setBounds(area_.w, area_.h);
+  keyboard_.layOut(area_.w, area_.h);
   // Each list keeps its first row on screen when a page holds more or
   // fewer rows, as PxOS's lists do.
   const int rows = area_.rowsPerPage();
@@ -309,6 +405,7 @@ int Shell::pages() const { return front_ >= 0 ? pagesOf(card(), clockBaseMs_) : 
 
 bool Shell::openApp(AppId id, const char* from) {
   menu_.close();
+  endSearch();
   // A new card goes first; a card already open keeps its place.
   int at = cardOf(id);
   if (at < 0) {
@@ -324,6 +421,7 @@ bool Shell::openApp(AppId id, const char* from) {
 
 bool Shell::goHome(const char* why) {
   menu_.close();
+  endSearch();
   if (screen_ == Screen::App) layOutHome();
   screen_ = Screen::Home;
   logShown(why);
@@ -332,6 +430,7 @@ bool Shell::goHome(const char* why) {
 
 bool Shell::openLauncher(const char* from) {
   menu_.close();
+  endSearch();
   screen_ = Screen::Launcher;
   log("wx: launcher open from=%s", from);
   logShown("launcher");
@@ -517,17 +616,47 @@ bool Shell::closeCard(int place) {
 }
 
 bool Shell::onLauncher(Gesture g, int x, int y) {
+  // The keyboard, while it is up, covers the favourites and takes every
+  // tap on it.
+  if (keyboardUp_ && y >= keyboard_.top()) return g == Gesture::Tap && onKeyboard(x, y);
+  // The matches turn by a flick up or down when they fill more than a page.
+  if ((g == Gesture::Up || g == Gesture::Down) && !query_.empty() && y >= kSearchTop) {
+    const int per = searchRowsPerPage();
+    const int n = std::max(1, (static_cast<int>(matches_.size()) + per - 1) / per);
+    const int to = std::clamp(searchPage_ + (g == Gesture::Up ? 1 : -1), 0, n - 1);
+    log("wx: search page from=%d to=%d of=%d", searchPage_ + 1, to + 1, n);
+    if (to == searchPage_) return false;
+    searchPage_ = to;
+    logShown("search_page");
+    return true;
+  }
   if (g != Gesture::Tap) return false;
   if (y < kSheetTop) return goHome("launcher_closed");
   // The favourites bar stays in front of the sheet and works as on Home;
   // the launcher's mark, shown pressed, closes the launcher.
-  if (y >= homeRuleY()) {
+  if (!keyboardUp_ && y >= homeRuleY()) {
     for (int i = 0; i < static_cast<int>(favourites().size()); ++i)
       if (favouriteRect(i).contains(x, y)) return openApp(favourites()[static_cast<size_t>(i)], "favourite");
     if (launcherMark().contains(x, y)) return goHome("launcher_closed");
     return false;
   }
   if (launcherClose().contains(x, y)) return goHome("launcher_closed");
+  if (searchField().contains(x, y)) {
+    if (keyboardUp_) return false;
+    keyboardUp_ = true;
+    keyboard_.reset();
+    log("wx: keyboard up why=search");
+    logShown("keyboard");
+    return true;
+  }
+  if (!query_.empty()) {
+    // A match's row opens its app.
+    for (int i = 0; i < searchRowsPerPage(); ++i) {
+      const size_t k = static_cast<size_t>(searchPage_ * searchRowsPerPage() + i);
+      if (k < matches_.size() && searchRow(i).contains(x, y)) return openApp(matches_[k], "search");
+    }
+    return false;
+  }
   for (int i = 0; i < static_cast<int>(launcherApps().size()); ++i)
     if (launcherCell(i).contains(x, y)) return openApp(launcherApps()[static_cast<size_t>(i)], "launcher");
   return false;
@@ -1012,7 +1141,12 @@ void Shell::drawScreen(Surface& s, uint32_t nowMs) const {
     case Screen::Launcher:
       drawHome(s, nowMs);
       drawLauncher(s);
-      drawFavourites(s);
+      // The keyboard, while it is up, covers the favourites.
+      if (keyboardUp_) {
+        keyboard_.draw(s);
+      } else {
+        drawFavourites(s);
+      }
       break;
     case Screen::App:
       drawApp(s, card(), nowMs);
@@ -1236,6 +1370,32 @@ void Shell::drawFavourites(Surface& s) const {
   }
 }
 
+// The apps that match the query, a page of them, as rows of icon and
+// whole name; "No apps" when none does.
+void Shell::drawSearch(Surface& s) const {
+  const int per = searchRowsPerPage();
+  const int n = static_cast<int>(matches_.size());
+  if (n == 0) {
+    s.textCentered(type::small(), 0, area_.w, kSearchTop + 24, "No apps", kBlack);
+    return;
+  }
+  for (int i = 0; i < per; ++i) {
+    const int k = searchPage_ * per + i;
+    if (k >= n) break;
+    const Rect r = searchRow(i);
+    const AppId id = matches_[static_cast<size_t>(k)];
+    // PxOS's 60 px icon, 2 px under the row's top, at x 16.
+    ui::drawAppIcon(s, id, geo::kTitleX - ui::kIconX, r.y + 2 - ui::kIconY);
+    const std::string name = ui::fitted(type::main(), ui::appTitle(id), area_.textRight() - 92);
+    s.text(type::main(), 92, type::capsTop(type::main(), r.y, r.h), name.c_str(), kBlack);
+    s.fill({geo::kTitleX, r.bottom() - 1, area_.textRight() - geo::kTitleX, 1}, kBlack);
+  }
+  const int pages = (n + per - 1) / per;
+  if (pages > 1)
+    ui::marks::scrollBar(s, static_cast<float>(searchPage_) / pages, 1.0f / pages, kSearchTop,
+                         kSearchTop + per * kSearchRowH, area_.scrollRail(), kScrollBarShape);
+}
+
 void Shell::drawLauncher(Surface& s) const {
   // A sheet over Home from y 120 down behind the favourites bar: a 3 px
   // rule along its top, then the search field with its X, then every app
@@ -1243,12 +1403,27 @@ void Shell::drawLauncher(Surface& s) const {
   s.fill({0, kSheetTop, area_.w, homeRuleY() - kSheetTop}, kWhite);
   s.fill({0, kSheetTop, area_.w, 3}, kBlack);
   const Rect x = launcherClose();
-  const Rect field = {16, kSheetTop + 20, x.x - 12 - 16, 48};
+  const Rect field = searchField();
   frame(s, field, 2);
   searchMark(s, field.x + 12, field.y + 13);
-  s.text(type::main(), field.x + 44, type::capsTop(type::main(), field.y, field.h), "Search", kBlack);
+  // The query, its end when it is longer than the field; with none,
+  // "Search" while the keyboard is down. The caret after it while the
+  // keyboard is up.
+  const int textX = field.x + 44, textTop = type::capsTop(type::main(), field.y, field.h);
+  int caretX = textX;
+  if (query_.empty()) {
+    if (!keyboardUp_) s.text(type::main(), textX, textTop, "Search", kBlack);
+  } else {
+    const std::string shown = ui::tail(type::main(), query_, field.right() - 16 - textX);
+    caretX = s.text(type::main(), textX, textTop, shown.c_str(), kBlack) + 1;
+  }
+  if (keyboardUp_) s.fill({caretX, field.y + 9, 2, field.h - 18}, kBlack);
   frame(s, x, 2);
   closeMark(s, x.x + 14, x.y + 14);
+  if (!query_.empty()) {
+    drawSearch(s);
+    return;
+  }
   for (int i = 0; i < static_cast<int>(launcherApps().size()); ++i) {
     const Rect c = launcherCell(i);
     const AppId id = launcherApps()[static_cast<size_t>(i)];

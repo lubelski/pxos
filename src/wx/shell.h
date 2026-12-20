@@ -30,6 +30,7 @@
 #include "../ui/memos.h"
 #include "../ui/settings.h"
 #include "../ui/tasks.h"
+#include "keyboard.h"
 #include "menu.h"
 #include "parts.h"
 #include "sleep_pictures.h"
@@ -191,6 +192,20 @@ class Shell {
   ui::Rect launcherMark() const;         // {404, 716, 40, 56}
   ui::Rect launcherCell(int i) const;
   ui::Rect launcherClose() const;        // {416, 140, 48, 48}
+  // The launcher's search (docs/wxos.md, "Search"): its field, a tap on
+  // which brings the keyboard up; the query typed; the apps that match,
+  // as rows of icon and name under the field, paged when they do not fit.
+  ui::Rect searchField() const;          // {16, 140, 388, 48}
+  ui::Rect searchRow(int i) const;       // the page's row i, 64 px from y 196
+  int searchRowsPerPage() const;         // 5 with the keyboard up, 7 without
+  const std::string& query() const { return query_; }
+  const std::vector<ui::AppId>& matches() const { return matches_; }
+  int searchPage() const { return searchPage_; }
+  bool keyboardUp() const { return keyboardUp_; }
+  const Keyboard& keyboard() const { return keyboard_; }
+  // The apps whose name or whole name holds `query`, any case, A to Z;
+  // none for an empty query.
+  static std::vector<ui::AppId> appsMatching(const std::string& query);
   int homeRuleY() const;                 // 700: the rule over the favourites
   static constexpr int kSheetTop = 120;
 
@@ -220,6 +235,10 @@ class Shell {
   int cardOf(ui::AppId id) const;  // its index in cards_, -1 for none
   bool closeCard(int place);
   bool onLauncher(Gesture g, int x, int y);
+  bool onKeyboard(int x, int y);
+  void setQuery(std::string q);
+  void endSearch();
+  void drawSearch(ui::Surface& s) const;
   bool onApp(Gesture g, int x, int y);
   bool onMemo(Gesture g, int x, int y);
   bool openMemo(int row);
@@ -299,6 +318,15 @@ class Shell {
   const SleepPicture* sleepShown_ = nullptr;
   uint32_t shuffle_ = 1;
   bool sleepPictureChosen_ = false;
+
+  // The launcher's search: the keyboard up or not, the query and its
+  // matches, and the page of them shown. Cleared whenever the launcher
+  // opens or closes.
+  Keyboard keyboard_;
+  bool keyboardUp_ = false;
+  std::string query_;
+  std::vector<ui::AppId> matches_;
+  int searchPage_ = 0;
 
   bool down_ = false;
   int downX_ = 0, downY_ = 0;

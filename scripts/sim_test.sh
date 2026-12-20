@@ -1340,6 +1340,14 @@ else
   echo "pass  wx/memo/flash is still blank"
 fi
 
+# The launcher's search with the keyboard (docs/wxos.md, "Search"): the
+# keyboard up, two letters, and a match opened, each screen test_wx's.
+runin wx x4sim-wx wx-search
+same wx/wx-search-keyboard.png wx-seeded-keyboard.png
+same wx/wx-search-me.png wx-seeded-search.png
+same wx/wx-search-memos.png wx-seeded-memos.png
+count wx/wx-search.log '^wx: refresh n=' 6
+
 # --- Packaging ----------------------------------------------------------------
 
 # package.sh refuses a build whose id is not the tree's (a stale build).

@@ -145,6 +145,12 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 - A file of `src/ui/` that WxOS uses goes in three lists: `env:x4pro-wx`'s
   `build_src_filter` in `platformio.ini`, `WX` in `scripts/host_test.sh`
   and `WX` in `scripts/sim_build.sh`.
+- `ui::keyboard::KeyKind` (`src/ui/keyboard_keys.h`) is both shells':
+  a kind added there needs a `case` in each of PxOS's switches over a
+  key's kind that has no `default` (`App::pressKey()` and the key
+  handlers in `app_tasks.cpp`, `app_datebook.cpp`, `app_categories.cpp`
+  and `app_wifi.cpp`), or `-Werror` stops the build. WxOS's `Hide` goes
+  to `modeKey()` there, which ignores it.
 - Anything that keeps a person's data in flash goes through
   `store::Files` (`src/store/files.h`), whose `append` and `replace` say
   whether it got there. Arduino's `File` cannot: its `close()` drops the
@@ -819,6 +825,8 @@ WxOS, the second shell ([docs/wxos.md](docs/wxos.md)), is `src/wx/`: `shell.cpp`
 open to read, input), `menu.cpp` (the popover and its layers), `parts.cpp`
 (the black status line, app line, an open record's two-line bar in
 `recordLine()`, rows, scroll bar, a card's close box in `closeBox()`),
+`keyboard.cpp` (the on-screen keyboard, docked at the area's foot, on PxOS's
+layouts from `ui/keyboard_keys.h`, which PxOS's `ui/keyboard.h` shares),
 `thumbnail.cpp` (a card's picture made smaller), `sleep_pictures.cpp` (the
 sleep pictures: three patterns drawn by code, and the art in `pictures/`, made
 by `scripts/sleep_picture.py`) and `wx_main.cpp`, its firmware glue in place
@@ -857,11 +865,13 @@ mode's drawing rule (PxOS's chrome takes `dark()` from there), and
   at one), `favouriteRect()`, `launcherMark()`,
   `launcherCell()`, `launcherClose()`, `area().ellipsisTap()`,
   `area().recordBackTap()` and `recordEllipsisTap()` (an open memo's bar),
-  and `Menu::rowRect()`, all in the area's coordinates (the screen's with no
+  `searchField()`, `searchRow()`, `keyboard().keyRect()`, and
+  `Menu::rowRect()`, all in the area's coordinates (the screen's with no
   border). A scenario's steps are split at `;` as well as at newlines, a
   comment line's too, so a `;` in a comment makes a bad step and the run
   exits 2. `wx-sleep` (the power button), `wx-sleep-deep-1` and `-2`,
   `wx-memo` (a memo open, on a blank flash folder that must stay blank),
+  `wx-search` (the keyboard and the launcher's search),
   `wx-pxos-store` and `wx-store-refused` (a flash PxOS wrote, which must come
   out byte for byte as it went in), and `wx-edges-1` and `-2` with PxOS's
   `ui-border-from-wxos` (the border written into PxOS's settings record, run
