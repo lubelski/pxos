@@ -1,0 +1,38 @@
+# Typing in a memo on a flash PxOS wrote, part 1 of 2, run by x4sim-wx on
+# the --flash-dir x4sim's ui-memo-persist-1 filled: Memos, its first memo,
+# a tap below its last line (the keyboard, the cursor at the end), "ab",
+# saved once typing pauses, back, then New, "hi", saved at its pause, and
+# "c", typed and not saved when the power goes (QUIT ends the run with no
+# save). Part 2, wx-memo-type-2, is PxOS reading the same folder.
+0:WAIT:^wx: storage mount=ok store_dir=1 writes=on reason=none$
+0:WAIT:^wx: refresh n=1 
+0:HOME
+0:WAIT:^wx: refresh n=2 
+200:TAP:300,376
+0:WAIT:^wx: open app=memos from=launcher
+0:WAIT:^wx: refresh n=3 
+200:TAP:200,112
+0:WAIT:^wx: memo open id=[0-9]+ place=1 pages=1$
+0:WAIT:^wx: refresh n=4 
+200:TAP:200,500
+0:WAIT:^wx: keyboard up why=memo cursor=[0-9]+$
+0:WAIT:^wx: refresh n=5 
+200:TAP:48,640
+0:WAIT:^wx: refresh n=6 
+200:TAP:288,704
+0:WAIT:^wx: refresh n=7 
+0:WAIT:^wx: memo save id=[0-9]+ why=pause bytes=[0-9]+ ms=[0-9]+ ok=1$
+200:TAP:20,66
+0:WAIT:^wx: memo closed id=[0-9]+ why=back$
+0:WAIT:^wx: refresh n=8 
+200:TAP:58,769
+0:WAIT:^wx: memo new category=0 from=foot$
+0:WAIT:^wx: refresh n=9 
+200:TAP:288,640
+0:WAIT:^wx: refresh n=10 
+200:TAP:360,576
+0:WAIT:^wx: refresh n=11 
+0:WAIT:^wx: memo save id=[0-9]+ why=pause bytes=2 ms=[0-9]+ ok=1 new=1$
+200:TAP:192,704
+0:WAIT:^wx: refresh n=12 
+0:QUIT

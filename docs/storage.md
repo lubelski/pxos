@@ -119,6 +119,8 @@ at roughly 100 ms per small file created. Appending is safe on littlefs,
 which commits a file when it is closed: the probe's 40 resets in the
 middle of saves left every file whole, old or new. Saves happen on Done,
 when a memo is left, on a delete and before sleep, never on a keypress.
+WxOS, which has no Done, also saves a memo when typing pauses for 2 s
+([wxos.md](wxos.md), "When a memo is saved").
 
 **Compaction: before sleep, or after a minute untouched.** The entries
 that are no longer current (older revisions, deletions already copied,

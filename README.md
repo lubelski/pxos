@@ -174,6 +174,21 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   made in an inner block is gone, set `gApp = &r.app` again before using
   them on the outer one (AddressSanitizer reports a stack-use-after-scope
   otherwise).
+- A WxOS scenario that writes the store runs on a flash folder PxOS
+  formatted first (`x4sim`'s `ui-memo-persist-1` into `--flash-dir`):
+  WxOS mounts a blank one without formatting it and writes nothing there.
+  `QUIT` ends a run as a power cut does, with nothing saved, so wait on
+  `wx: memo save ... why=pause` before the step that should find the text
+  saved; PxOS's `SERIAL:memo list` then prints every memo's text
+  (`wx-memo-type-1` and `-2`). The simulator's `esp_random()` counts from
+  1, so WxOS's first new record in a folder PxOS seeded logs `ui: store
+  id_collision` until it passes PxOS's ids; harmless.
+- In `test_wx`, a record's `body` is `store::Text` (a string on the
+  store's own allocator), not `std::string`: build one from `data()` and
+  `size()` to compare. `storedBody()` reads the memos back through a fresh
+  `store::Collection` over the rig's `MemoryFiles`, as the next boot would;
+  `files.appends` counts the saves that reached it and `failAt` cuts one
+  off halfway.
 - A WxOS sleep picture from a source image (docs/wxos.md, "Sleep"):
   `python3 -I scripts/sleep_picture.py SOURCE KEY --box X,Y,W --levels B,W`
   writes `src/wx/pictures/KEY.cpp` (the 48,000 bytes) and `KEY.png` to look
@@ -822,7 +837,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 
 WxOS, the second shell ([docs/wxos.md](docs/wxos.md)), is `src/wx/`: `shell.cpp`
 (Home's cards, four a page, the launcher, Memos' and Tasks' lists, a memo
-open to read, input), `menu.cpp` (the popover and its layers), `parts.cpp`
+open to read and to type in, saved as it is typed with `saveIfDue()`
+called from the glue's loop and `saveMemo()`, input), `menu.cpp` (the popover and its layers), `parts.cpp`
 (the black status line, app line, an open record's two-line bar in
 `recordLine()`, rows, scroll bar, a card's close box in `closeBox()`),
 `dialog.cpp` (the dialog box, drawn with the menu's `menuBox()` and
@@ -874,6 +890,9 @@ mode's drawing rule (PxOS's chrome takes `dark()` from there), and
   comment line's too, so a `;` in a comment makes a bad step and the run
   exits 2. `wx-sleep` (the power button), `wx-sleep-deep-1` and `-2`,
   `wx-memo` (a memo open, on a blank flash folder that must stay blank),
+  `wx-memo-type-1` with PxOS's `wx-memo-type-2` (typing in a memo and a
+  new one on a flash PxOS wrote, a power cut after a letter not saved, and
+  PxOS reading the text back),
   `wx-search` (the keyboard and the launcher's search), `wx-battery-low-1`
   and `-2` (the alert at 10%, the battery's deep sleep at 3% and the wake
   refused, with `--battery` and `BATTERY:` steps),

@@ -2,8 +2,9 @@
 // apps under the top bar, with their ellipsis menu. The first build has
 // Memos' and Tasks' lists, read from the shared record store through
 // ui::MemoBook and ui::TaskBook; any other app opens as a screen that says
-// it is not built yet. A memo opens to read (docs/wxos.md, "A memo open");
-// editing a record, and opening a task, are not built.
+// it is not built yet. A memo opens to read, and a tap on its text brings
+// the keyboard up to type in it, saved as it is typed (docs/wxos.md, "A
+// memo open", "Typing in a memo"); opening a task is not built.
 //
 // Input comes as a contact: press() when a finger comes down, release()
 // when it lifts. What a contact does is decided at the lift, by ui/flick.h's
@@ -30,6 +31,7 @@
 #include "../ui/memos.h"
 #include "../ui/settings.h"
 #include "../ui/tasks.h"
+#include "../ui/text.h"
 #include "dialog.h"
 #include "keyboard.h"
 #include "menu.h"
@@ -47,11 +49,13 @@ struct Card {
   ui::AppId app;
   uint32_t filter = ui::kAllCategories;  // the category its list shows
   int page = 0;                          // the list's page
-  // The memo open on it (docs/wxos.md, "A memo open"), 0 for none: the
-  // card's place is the memo while it is open, so leaving to Home and
-  // coming back opens it again. And the page of its text.
+  // The memo open on it (docs/wxos.md, "A memo open"): the card's place
+  // is the memo while it is open, so leaving to Home and coming back opens
+  // it again. `memo` is its id, 0 for a new memo not saved yet; `memoTop`
+  // the line of its text shown first.
+  bool memoOpen = false;
   uint32_t memo = 0;
-  int memoPage = 0;
+  int memoTop = 0;
 };
 
 class Shell {
@@ -186,6 +190,7 @@ class Shell {
   void setCardWay(CardWay w) { cardWay_ = w; }
   CardWay cardWay() const { return cardWay_; }
   ui::MemoBook& memos() { return memos_; }
+  const ui::MemoBook& memos() const { return memos_; }
   ui::TaskBook& tasks() { return tasks_; }
   store::Categories& categories() { return cats_; }
   // Home (docs/wxos.md, "The three places"): the cards in places, four a
@@ -216,6 +221,34 @@ class Shell {
   int searchPage() const { return searchPage_; }
   bool keyboardUp() const { return keyboardUp_; }
   const Keyboard& keyboard() const { return keyboard_; }
+
+  // Typing in a memo (docs/wxos.md, "Typing in a memo"). The text typed is
+  // kept in memory and saved to the store once typing has paused for
+  // kSavePauseMs, or once kSaveCeilingMs have passed since the first change
+  // not saved, and always when the memo is left (back, Home, its card
+  // closed), before a sleep, and when the glue asks (saveMemo()). Only a
+  // change is written; an empty memo is not saved, and one left empty is
+  // deleted when it is closed.
+  static constexpr uint32_t kSavePauseMs = 2000;
+  static constexpr uint32_t kSaveCeilingMs = 30000;
+  // The glue's millisecond clock, to time each save for the log.
+  void setMsClock(uint32_t (*ms)()) { msClock_ = ms; }
+  // Every loop, with nothing drawing and no finger down: saves the open
+  // memo when its pause or its ceiling has passed. True when it saved.
+  bool saveIfDue(uint32_t nowMs);
+  // Saves the open memo now if it changed; `why` for the log. True when it
+  // saved.
+  bool saveMemo(const char* why);
+  // The open memo's text as typed, its cursor (a byte offset), and whether
+  // it holds a change not saved yet.
+  bool memoIsOpen() const { return draft_.open; }
+  const std::string& memoText() const { return draft_.text; }
+  int cursor() const { return draft_.cursor; }
+  bool memoUnsaved() const { return draft_.open && draft_.text != draft_.saved; }
+  // The open memo's text lines shown: 17 with no border, 10 with the
+  // keyboard up; line `row`'s top, from y 112, 40 px apart.
+  int memoRows() const;
+  static constexpr int memoLineTop(int row) { return Area::kTextTop + row * Area::kTextPitch; }
   // The apps whose name or whole name holds `query`, any case, A to Z;
   // none for an empty query.
   static std::vector<ui::AppId> appsMatching(const std::string& query);
@@ -259,11 +292,19 @@ class Shell {
   bool onApp(Gesture g, int x, int y);
   bool onMemo(Gesture g, int x, int y);
   bool openMemo(int row);
+  bool newMemo(const char* from);
   bool closeMemo(const char* why);
-  // The memo open on the card, false (and none) when it is gone from the
-  // store; its text wrapped to the screen in Main.
-  bool openMemoText(const Card& c, ui::Memo& out) const;
-  int memoPagesOf(const ui::Memo& m) const;
+  // Leaving the memo's screen (Home, the launcher, another app): the memo
+  // saved, the keyboard down. The memo stays the card's place.
+  void leaveMemo(const char* why);
+  // Saves the open memo if it changed. `close`: it is being closed, so a
+  // memo left empty is deleted (or, new, never stored).
+  bool commitMemo(const char* why, bool close);
+  bool deleteMemo();
+  bool onMemoKeyboard(int x, int y);
+  void memoLines(std::vector<ui::TextLine>& lines) const;
+  int editRows() const;
+  void keepCursorInView();
   void openMemoMenu();
   bool onMenu(int x, int y);
   void openMenu();
@@ -289,7 +330,7 @@ class Shell {
   void drawFavourites(ui::Surface& s) const;
   void drawApp(ui::Surface& s, const Card& c, uint32_t nowMs) const;
   void drawList(ui::Surface& s, const Card& c, uint32_t nowMs) const;
-  void drawMemo(ui::Surface& s, const Card& c, const ui::Memo& m) const;
+  void drawMemo(ui::Surface& s, const Card& c) const;
   void drawCard(ui::Surface& s, const Card& c, const ui::Rect& r, uint32_t nowMs) const;
   void drawCardSmall(ui::Surface& s, const Card& c, const ui::Rect& r, uint32_t nowMs) const;
   int cardStripBottom(const ui::Rect& r) const;
@@ -344,6 +385,23 @@ class Shell {
   std::string query_;
   std::vector<ui::AppId> matches_;
   int searchPage_ = 0;
+
+  // The memo open on the Memos card, as typed (one at most: one Memos
+  // card). `saved` is its text as the store holds it.
+  struct Draft {
+    bool open = false;
+    uint32_t id = 0;  // 0: new, not stored yet
+    uint32_t category = store::kUnfiled;
+    std::string text, saved;
+    int cursor = 0;
+    uint32_t changedAt = 0;     // the last keystroke that changed it
+    uint32_t unsavedSince = 0;  // the first change since it was last saved
+    bool counting = false;      // unsavedSince is set: a change since the last save
+    bool failed = false;        // the last save did not reach flash, and nothing changed since
+  };
+  Draft draft_;
+  uint32_t (*msClock_)() = nullptr;
+  uint32_t nowMs_ = 0;  // the last contact's lift
 
   DialogBox dialog_;
   int pendingLowBattery_ = -1;  // the alert waiting, its percent
