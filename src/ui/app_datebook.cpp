@@ -1445,6 +1445,7 @@ Refresh App::eventKey(const keyboard::Key& k) {
     case KeyKind::ToLetters:
     case KeyKind::ToNumbers:
     case KeyKind::ToSymbols:
+    case KeyKind::Hide:  // WxOS's keyboard alone has it: modeKey() does nothing
       return modeKey(k);
     case KeyKind::Return:
       // Ends the title (row 4).

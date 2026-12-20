@@ -1,0 +1,26 @@
+# The launcher's search (docs/wxos.md, "Search" and "The keyboard"), run by
+# x4sim-wx on a blank flash: the launcher from the pad, a tap on its search
+# field brings the keyboard up over the favourites, then M and E list the
+# apps that match, and a tap on the first, Memos, opens it. Places from
+# test_wx's test_simulator_search, screens its renders.
+0:WAIT:^wx: refresh n=1 
+0:HOME
+0:WAIT:^wx: shown screen=launcher
+0:WAIT:^wx: refresh n=2 
+200:TAP:210,164
+0:WAIT:^wx: keyboard up why=search$
+0:WAIT:^wx: refresh n=3 
+0:SHOT:wx-search-keyboard.png
+200:TAP:384,704
+0:WAIT:^wx: search query="m" matches=[0-9]+$
+0:WAIT:^wx: refresh n=4 
+200:TAP:120,576
+0:WAIT:^wx: search query="me" matches=2$
+0:WAIT:^wx: refresh n=5 
+0:SHOT:wx-search-me.png
+200:TAP:200,228
+0:WAIT:^wx: search end query="me"$
+0:WAIT:^wx: open app=memos from=search$
+0:WAIT:^wx: refresh n=6 
+0:SHOT:wx-search-memos.png
+0:QUIT

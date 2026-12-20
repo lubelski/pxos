@@ -28,27 +28,15 @@
 #include <cstdint>
 
 #include "gfx.h"
+#include "keyboard_keys.h"
 
 namespace ui::keyboard {
 
 constexpr int kRuleY = 456;   // the dock's top rule, 4 px
 constexpr int kTop = kRuleY;  // taps from here down to the device bar are the keyboard's
 
-// Letters is QWERTY; LettersAbc is the alphabetical order.
-enum class Layout : uint8_t { Letters, Numbers, Symbols, LettersAbc };
-constexpr bool isLetters(Layout l) { return l == Layout::Letters || l == Layout::LettersAbc; }
-enum class Shift : uint8_t { Off, Once };
-
-// Tab, on the turned strip, types four spaces: Memos has no tab character.
-enum class KeyKind : uint8_t { Char, Shift, Delete, Space, Return, ToLetters, ToNumbers, ToSymbols, Tab };
-constexpr const char* kTabSpaces = "    ";
-
-struct Key {
-  Rect box;
-  KeyKind kind;
-  char ch;            // for Char (the lower-case letter on Letters)
-  const char* label;  // for the layout keys: "123", "#+=", "ABC"; null for the rest
-};
+// The layouts, the keys' kinds, Key, keyChar(), layoutName() and the hit
+// test within a row are shared with WxOS's keyboard (keyboard_keys.h).
 
 // The keys of a layout, in rows from the top.
 int keyCount(Layout l);
@@ -60,17 +48,11 @@ const Key& keyAt(Layout l, int i);
 // key). Nullptr above the keyboard.
 const Key* keyHit(Layout l, int x, int y);
 
-// The character a Char key types under `shift`.
-char keyChar(const Key& k, Shift shift);
-
 // Draws the rule, the dividers and the keys. Letter keys show capitals,
 // unless `lowercase` (Preferences > Keyboard, "Show lowercase letters"):
 // then they show lower case while shift is off. Shift on draws its key
 // inverted, either way.
 void draw(Surface& s, Layout l, Shift shift, bool lowercase);
-
-// "letters", "letters-shift", "abc", "abc-shift", "numbers", "symbols"
-const char* layoutName(Layout l, Shift shift);
 
 // --- The turned strip ---------------------------------------------------------
 

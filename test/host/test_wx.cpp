@@ -15,6 +15,7 @@
 #include "../../src/ui/border.h"
 #include "../../src/ui/clock.h"
 #include "../../src/ui/splash.h"
+#include "../../src/wx/keyboard.h"
 #include "../../src/wx/menu.h"
 #include "../../src/wx/parts.h"
 #include "../../src/wx/shell.h"
@@ -23,6 +24,7 @@
 #include "portrait_png.h"
 
 using namespace ui;
+using wx::Keyboard;
 using wx::Shell;
 
 namespace {
@@ -1291,6 +1293,183 @@ void test_simulator_memo() {
   render(r, "seeded-memo-page-2");
 }
 
+// The middle of a key on the keyboard shown.
+void tapKey(Rig& r, Keyboard::KeyKind kind, char ch = 0) {
+  const Rect k = r.shell.keyboard().keyRect(kind, ch);
+  CHECK(k.w > 0);
+  r.tap(k);
+}
+void type(Rig& r, const char* text) {
+  for (const char* p = text; *p; ++p) tapKey(r, Keyboard::KeyKind::Char, *p);
+}
+
+// WxOS's keyboard (docs/wxos.md, "The keyboard"): PxOS's layouts on ten
+// keys across, 48 x 64 with no border, docked at the foot.
+void test_keyboard() {
+  using KK = Keyboard::KeyKind;
+  Keyboard kb;
+  CHECK(kb.top() == 542);
+  CHECK(sameRect(kb.keyRect(KK::Char, 'q'), {0, 544, 48, 64}));
+  CHECK(sameRect(kb.keyRect(KK::Char, 'p'), {432, 544, 48, 64}));
+  CHECK(sameRect(kb.keyRect(KK::Char, 'a'), {24, 608, 48, 64}));
+  CHECK(sameRect(kb.keyRect(KK::Shift), {0, 672, 72, 64}));
+  CHECK(sameRect(kb.keyRect(KK::Char, 'z'), {72, 672, 48, 64}));
+  CHECK(sameRect(kb.keyRect(KK::Delete), {408, 672, 72, 64}));
+  CHECK(sameRect(kb.keyRect(KK::Hide), {0, 736, 72, 64}));
+  CHECK(sameRect(kb.keyRect(KK::ToNumbers), {72, 736, 72, 64}));
+  CHECK(sameRect(kb.keyRect(KK::Space), {144, 736, 216, 64}));
+  CHECK(sameRect(kb.keyRect(KK::Char, '.'), {360, 736, 48, 64}));
+  CHECK(sameRect(kb.keyRect(KK::Return), {408, 736, 72, 64}));
+  // The blank half key at either end of the second row types A or L; a
+  // tap on the rule is the first row's.
+  Keyboard::Result t = kb.tap(4, 640);
+  CHECK(t.did == Keyboard::Did::Typed && t.ch == 'a');
+  CHECK(kb.tap(476, 640).ch == 'l');
+  CHECK(kb.tap(20, 543).ch == 'q');
+  // Shift gives one capital, then is off; tapped twice it is off.
+  CHECK(kb.tap(30, 700).did == Keyboard::Did::Changed && kb.shift() == Keyboard::Shift::Once);
+  CHECK(kb.tap(20, 570).ch == 'Q' && kb.shift() == Keyboard::Shift::Off);
+  kb.tap(30, 700);
+  kb.tap(30, 700);
+  CHECK(kb.shift() == Keyboard::Shift::Off);
+  // 123, then #+=, then ABC.
+  CHECK(kb.tap(100, 760).did == Keyboard::Did::Changed && kb.layout() == Keyboard::Layout::Numbers);
+  CHECK(kb.tap(20, 570).ch == '1');
+  CHECK(sameRect(kb.keyRect(KK::Char, '.'), {72, 672, 67, 64}));  // the third row's first, 14 hundredths
+  CHECK(kb.tap(30, 700).did == Keyboard::Did::Changed && kb.layout() == Keyboard::Layout::Symbols);
+  CHECK(kb.tap(20, 570).ch == '[');
+  CHECK(kb.tap(100, 760).did == Keyboard::Did::Changed && kb.layout() == Keyboard::Layout::Letters);
+  CHECK(kb.tap(250, 760).ch == ' ');
+  CHECK(kb.tap(440, 700).did == Keyboard::Did::Delete);
+  CHECK(kb.tap(440, 760).did == Keyboard::Did::Return);
+  CHECK(kb.tap(30, 760).did == Keyboard::Did::Hide);
+  // Inside a border: the area's width shared, docked at the area's foot.
+  kb.layOut(456, 776);
+  CHECK(kb.top() == 776 - 258);
+  CHECK(kb.keyRect(KK::Return).right() == 456 && kb.keyRect(KK::Char, 'q').w == 45);
+}
+
+// The launcher's search (docs/wxos.md, "Search"): a tap on the field
+// brings the keyboard up over the favourites, each letter redraws the
+// apps that match, and a tap on one opens it.
+void test_search() {
+  using KK = Keyboard::KeyKind;
+  Rig r;
+  r.shell.bottom(r.t);
+  CHECK(r.shell.screen() == Shell::Screen::Launcher && !r.shell.keyboardUp());
+  const Screen before = drawn(r);
+  logLines.clear();
+  CHECK(r.tap(r.shell.searchField()));
+  CHECK(r.shell.keyboardUp() && logged("wx: keyboard up why=search"));
+  CHECK(r.shell.searchRowsPerPage() == 5);
+  render(r, "launcher-keyboard");
+  compareDark(r, "dark-launcher-keyboard");
+  {
+    // Opening the keyboard moves nothing above it: under the field, every
+    // line of the grid that still fits is where it was.
+    const Screen up = drawn(r);
+    bool still = true;
+    for (int y = r.shell.searchField().bottom(); y < r.shell.keyboard().top(); ++y)
+      for (int x = 0; x < kScreenW; ++x)
+        still = still && up.px[static_cast<size_t>(y) * kScreenW + x] == before.px[static_cast<size_t>(y) * kScreenW + x];
+    CHECK(still);
+    // The favourites are under the keyboard.
+    CHECK(r.shell.keyboard().top() < r.shell.homeRuleY());
+  }
+  // A second tap on the field changes nothing.
+  CHECK(!r.tap(r.shell.searchField()));
+  // Each letter redraws the matches.
+  type(r, "m");
+  CHECK(r.shell.query() == "m" && r.shell.matches().size() >= 2);
+  type(r, "e");
+  CHECK(r.shell.query() == "me");
+  CHECK(r.shell.matches() == std::vector<AppId>({AppId::Memos, AppId::Timer}));
+  CHECK(logged("wx: search query=\"me\" matches=2"));
+  render(r, "launcher-search");
+  compareDark(r, "dark-launcher-search");
+  // None.
+  type(r, "x");
+  CHECK(r.shell.matches().empty());
+  render(r, "launcher-search-none");
+  tapKey(r, KK::Delete);
+  CHECK(r.shell.query() == "me" && r.shell.matches().size() == 2);
+  // A tap on a match opens it, and the search is over.
+  CHECK(r.tap(r.shell.searchRow(1)));
+  CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[0].app == AppId::Timer);
+  CHECK(r.shell.query().empty() && !r.shell.keyboardUp());
+  // Again from the launcher: a capital by shift matches as well; many
+  // matches page by a flick, with the scroll bar.
+  r.shell.bottom(r.t);
+  r.shell.bottom(r.t);
+  CHECK(r.shell.screen() == Shell::Screen::Launcher && r.shell.query().empty());
+  r.tap(r.shell.searchField());
+  tapKey(r, KK::Shift);
+  render(r, "launcher-keyboard-shift");
+  type(r, "e");
+  CHECK(r.shell.query() == "E" && r.shell.keyboard().shift() == Keyboard::Shift::Off);
+  const size_t many = r.shell.matches().size();
+  CHECK(many > 5);
+  render(r, "launcher-search-pages");
+  CHECK(r.flick(200, 400, 205, 250) && r.shell.searchPage() == 1);
+  render(r, "launcher-search-page-2");
+  CHECK(!r.flick(200, 400, 205, 250));
+  CHECK(r.flick(200, 250, 205, 400) && r.shell.searchPage() == 0);
+  // The keyboard away: the matches keep the query, more of them show, and
+  // the favourites are back. A tap on the field brings it up again.
+  tapKey(r, KK::Hide);
+  CHECK(!r.shell.keyboardUp() && r.shell.query() == "E" && logged("wx: keyboard down why=hide"));
+  CHECK(r.shell.searchRowsPerPage() == 7);
+  render(r, "launcher-search-hidden");
+  r.tap(r.shell.searchField());
+  CHECK(r.shell.keyboardUp() && r.shell.query() == "E");
+  // 123 and symbols.
+  tapKey(r, KK::ToNumbers);
+  CHECK(r.shell.keyboard().layout() == Keyboard::Layout::Numbers);
+  render(r, "launcher-keyboard-numbers");
+  tapKey(r, KK::ToSymbols);
+  render(r, "launcher-keyboard-symbols");
+  compareDark(r, "dark-launcher-keyboard-symbols");
+  tapKey(r, KK::ToLetters);
+  // Return opens the first match.
+  tapKey(r, KK::Return);
+  CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[0].app == Shell::appsMatching("E").front());
+  // The pad, or the launcher's X, ends the search.
+  r.shell.bottom(r.t);
+  r.shell.bottom(r.t);
+  r.tap(r.shell.searchField());
+  type(r, "c");
+  CHECK(r.shell.bottom(r.t) && r.shell.screen() == Shell::Screen::Home);
+  r.shell.bottom(r.t);
+  CHECK(r.shell.query().empty() && !r.shell.keyboardUp());
+  // Matching: either name, any case; spaces at the ends do not count.
+  CHECK(Shell::appsMatching("pref") == std::vector<AppId>({AppId::Prefs}));
+  CHECK(Shell::appsMatching("PREFERENCES") == std::vector<AppId>({AppId::Prefs}));
+  CHECK(Shell::appsMatching(" tim ") == std::vector<AppId>({AppId::Timer}));
+  CHECK(Shell::appsMatching("  ").empty());
+  // Inside a border: the keyboard at the area's foot.
+  r.shell.setBorder(Border::all(12), "test");
+  r.tap(r.shell.area().x + r.shell.searchField().x + 40, r.shell.area().y + r.shell.searchField().y + 20);
+  CHECK(r.shell.keyboardUp() && r.shell.keyboard().top() == r.shell.area().h - Keyboard::kHeight);
+  type(r, "me");
+  CHECK(r.shell.matches().size() == 2);
+  render(r, "edges-launcher-search");
+}
+
+// What sim/scenarios/wx-search.txt shows: on a blank flash, the launcher,
+// its field, then "me".
+void test_simulator_search() {
+  Rig r(false);
+  r.shell.bottom(r.t);
+  r.tap(210, 164);
+  CHECK(r.shell.keyboardUp());
+  render(r, "seeded-keyboard");
+  r.tap(384, 704);
+  r.tap(120, 576);
+  CHECK(r.shell.query() == "me");
+  render(r, "seeded-search");
+  std::printf("  search field at 210,164, m at 384,704, e at 120,576\n");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1316,6 +1495,9 @@ int main(int argc, char** argv) {
   test_splash();
   test_memo_open();
   test_simulator_memo();
+  test_keyboard();
+  test_search();
+  test_simulator_search();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }
