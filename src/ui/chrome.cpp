@@ -13,14 +13,6 @@
 namespace ui::chrome {
 
 namespace {
-bool gDark = false;
-}  // namespace
-
-bool dark() { return gDark; }
-DarkDrawing::DarkDrawing(bool on) : was_(gDark) { gDark = on; }
-DarkDrawing::~DarkDrawing() { gDark = was_; }
-
-namespace {
 
 constexpr int kPickerInset = kTitleValueInset;  // the title row's picker text ends this far in from the area's right edge
 
@@ -33,7 +25,7 @@ constexpr int kPickerInset = kTitleValueInset;  // the title row's picker text e
 // Dark (dark()), there is no shadow: where the Mono shadow would fall is
 // paper, which shows black, and covers what is under it.
 void boxShadow(Surface& s, const Rect& r, const LineLayout& type) {
-  if (gDark) {
+  if (dark()) {
     const int d = listShadow(type);
     s.fill({r.right(), r.y + d, d, r.h}, kWhite);
     s.fill({r.x + d, r.bottom(), r.w, d}, kWhite);
@@ -134,8 +126,8 @@ Rect titleTab(Surface& s, const char* title, Size area, bool figures, const Titl
   // The tab and the rule stop a row short of the row's foot: that row is
   // paper under the rule (kTitleRuleH). Dark, the tab has no box: its
   // title is plain, as the rest of the row.
-  if (!gDark) s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
-  const uint8_t ink = gDark ? kBlack : kWhite;
+  if (!dark()) s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
+  const uint8_t ink = dark() ? kBlack : kWhite;
   if (figures) {
     s.textFigures(f, 18, row.textTop, title, ink);
   } else {
@@ -233,7 +225,7 @@ void deviceBar(Surface& s, const ButtonAction* slots, const BarShape& bar, const
   s.fill(b, kBlack);
   // Dark, a 1 px white line along the edge the bar shares with the area,
   // which is black too.
-  if (gDark) {
+  if (dark()) {
     const Rect line = o == Orientation::Upright       ? Rect{b.x, b.y, b.w, 1}
                       : o == Orientation::RightEdgeUp ? Rect{b.x, b.y, 1, b.h}
                                                       : Rect{b.right() - 1, b.y, 1, b.h};
@@ -556,14 +548,14 @@ void alertMark(Surface& s, int x, int y, int d, bool question) {
 }
 
 void dialogFrame(Surface& s, const Rect& r, const char* title, const LineLayout& type) {
-  if (gDark) {
+  if (dark()) {
     // A margin of paper all round, its corners rounded to the frame's.
     const int d = listShadow(type);
     s.fillRoundRect(r.x - d, r.y - d, r.w + 2 * d, r.h + 2 * d, Corners::all(10 + d), kWhite);
   }
   s.fillRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), kWhite);
   s.strokeRoundRect(r.x, r.y, r.w, r.h, Corners::all(10), 4, kBlack);
-  if (gDark) {
+  if (dark()) {
     s.fill({r.x, r.y + type.dialogTitleH() - 2, r.w, 2}, kBlack);
     s.textCentered(fonts::kBold, r.x, r.w, r.y + type.dialogTitleTop(), title, kBlack);
     return;

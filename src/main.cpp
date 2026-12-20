@@ -69,6 +69,7 @@
 #include "drive/drive_records.h"
 #include "log/serial_log.h"
 #include "power/board.h"
+#include "power/frontlight.h"
 #include "power/power.h"
 #include "probe/geometry.h"
 #include "storage/card.h"
@@ -1903,14 +1904,9 @@ void applyLight(const char* why, bool force = false) {
       shownLight.warmth == s.lightWarmth)
     return;
   shownLight = {true, s.lightOn, s.lightBrightness, s.lightWarmth};
-  const int bits = power::board::frontlightBits();
-  const power::LightDuty d = power::lightDuty(s.lightOn, s.lightBrightness, s.lightWarmth, bits > 0 ? bits : 10);
-  bool ok = bits > 0;
-  if (d.cool == 0 && d.warm == 0) {
-    power::board::frontlightOff(false);
-  } else if (ok) {
-    ok = power::board::setFrontlight(d.cool, d.warm);
-  }
+  const power::LightSet set = power::setLight(s.lightOn, s.lightBrightness, s.lightWarmth);
+  const power::LightDuty& d = set.duty;
+  const bool ok = set.ok;
   serial_log::print("ui: light on=%d brightness=%d warmth=%d cool_duty=%lu warm_duty=%lu full=%lu permille=%lu ok=%d "
                     "why=%s\n",
                     s.lightOn ? 1 : 0, s.lightBrightness + 1, s.lightWarmth + 1, static_cast<unsigned long>(d.cool),

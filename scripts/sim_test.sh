@@ -1280,6 +1280,49 @@ else
   echo "pass  wx/picture/flash is still blank"
 fi
 
+# The light and dark mode (docs/wxos.md, "Light" and "Dark mode"), set in
+# the device's menu and the power button's hold and kept in PxOS's
+# settings record. wx-light-1 starts with no record: the light on, at 5,
+# off and on by the hold, then Dark. wx-light-2 boots on that record with
+# the splash, both dark and the light on; PxOS then boots on it with the
+# light on at 5 and its launcher dark.
+rm -rf "$OUT/wx/light"
+mkdir -p "$OUT/wx/light"
+runin wx x4sim-wx wx-light-1 --flash-dir "$OUT/wx/light/flash" --keep-nvs
+same wx/wx-light-1-on.png wx-device-light-on.png
+same wx/wx-light-1-home.png wx-home-empty-dark.png
+count wx/wx-light-1.log '^wx: settings saved record=(loaded|missing) bytes=52 ok=1 ' 5
+count wx/wx-light-1.err ' light cool=184 warm=184 held=0$' 1
+count wx/wx-light-1.err ' light cool=511 warm=512 held=0$' 2
+count wx/wx-light-1.log '^wx: refresh n=[0-9]+ mode=full ' 2
+runin wx x4sim-wx wx-light-2 --splash --flash-dir "$OUT/wx/light/flash" --keep-nvs
+same wx/wx-light-2-splash.png wx-splash-dark-sim.png
+same wx/wx-light-2-home.png wx-home-empty-dark.png
+count wx/wx-light-2.err ' light cool=511 warm=512 held=0$' 1
+if [ -e "$OUT/wx/light/flash" ]; then
+  echo "FAIL  wx/light/flash was written; WxOS must leave a blank partition blank"
+  failures=$((failures + 1))
+else
+  echo "pass  wx/light/flash is still blank"
+fi
+runin wx x4sim ui-light-dark-from-wxos --flash-dir "$OUT/wx/light/flash" --keep-nvs
+if python3 -I - "$OUT/wx/ui-light-dark-from-wxos.png" <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+from compare_renders import read_png
+w, h, g = read_png(sys.argv[1])
+assert (w, h) == (480, 800), (w, h)
+# The launcher's area, above the device bar, is mostly black: dark.
+area = [g[y * w + x] for y in range(60, 700) for x in range(w)]
+assert sum(1 for v in area if v < 128) > 0.8 * len(area)
+PY
+then
+  echo "pass  wx/ui-light-dark-from-wxos.png: PxOS draws dark after WxOS chose it"
+else
+  echo "FAIL  wx/ui-light-dark-from-wxos.png: PxOS does not draw dark"
+  failures=$((failures + 1))
+fi
+
 # --- Packaging ----------------------------------------------------------------
 
 # package.sh refuses a build whose id is not the tree's (a stale build).

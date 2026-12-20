@@ -3,9 +3,10 @@
 // encodeSettings() and read back by decodeSettings(). PxOS's glue
 // (src/main.cpp) reads it at boot and writes it whenever a setting
 // changes. WxOS's glue (src/wx/wx_main.cpp) reads it at boot for the black
-// border and writes it, the whole record, only when the border is chosen
-// in its device menu, so the two shells share one border and PxOS finds
-// WxOS's choice after a flash back (docs/wxos.md, "Screen edges").
+// border, the frontlight and the appearance, and writes it, the whole
+// record, only when one of those changes there, so the two shells share
+// them and PxOS finds WxOS's choices after a flash back (docs/wxos.md,
+// "Screen edges", "Light", "Dark mode").
 //
 // The record is the current format's size, or an older, shorter one,
 // which decodes into the current settings (see settings.h).

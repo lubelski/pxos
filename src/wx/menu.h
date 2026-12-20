@@ -9,8 +9,13 @@
 //
 // Between options a stippled 1 px line stops 14 px short of the box's
 // sides; between sections a 2 px rule runs edge to edge. An option that
-// leads on shows its current value, then a chevron. Geometry from the
-// design's round 3 (Figma, row K). Pure C++.
+// leads on shows its current value, then a chevron; a toggle shows its
+// value alone, and a tap changes it in place. Geometry from the design's
+// round 3 (Figma, row K).
+//
+// Dark (ui/dark.h), the shadow is paper where it falls, so once the
+// screen is turned over the box stands on plain black, as PxOS's menus
+// do. Pure C++.
 #pragma once
 
 #include <cstdint>
@@ -70,6 +75,11 @@ class Menu {
   // Closes the top layer, or all of them.
   void pop();
   void close() { layers_.clear(); }
+  // A row's value changed in place, as a toggle's does: the row and every
+  // other keep their places.
+  void setValue(int layer, int row, std::string value) {
+    layers_[static_cast<size_t>(layer)].items[static_cast<size_t>(row)].value = std::move(value);
+  }
 
   struct Hit {
     int layer = -1;  // -1: outside every layer

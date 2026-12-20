@@ -27,8 +27,10 @@ constexpr bool splashShows(bool wokeFromDeepSleep) { return !wokeFromDeepSleep; 
 // the shell's. `border`, the black border as held (border.h): the splash
 // draws it, and lays itself out inside it as the shell's screens do, its
 // name and "Starting…" about the middle of what is left and the number
-// its distance from that's foot. PxOS's splash has none.
+// its distance from that's foot. PxOS's splash has none. `dark`: light on
+// black inside the border, every pixel there turned over (WxOS's, when its
+// appearance is Dark; PxOS's splash is always light).
 void drawSplash(uint8_t* frame, int widthBytes, Orientation o, const char* buildId, const char32_t* name = U"PxOS",
-                const Insets& border = {});
+                const Insets& border = {}, bool dark = false);
 
 }  // namespace ui

@@ -520,7 +520,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `rename` case, so it runs after that case.
 - Dark appearance ([docs/display.md](docs/display.md#appearance)): apps
   draw as in Light, the shared parts in `chrome.cpp` follow
-  `chrome::dark()` (the tab, dialog frames, list shadows, and Datebook's
+  `chrome::dark()` (`ui::dark()` from `src/ui/dark.h`, which WxOS's menu
+  reads too; the tab, dialog frames, list shadows, and Datebook's
   week and the Reader's covers), and `App::draw()` turns over what
   it drew, but the device bar, in one place (`App::darkRect()`). A new
   draw that paints over the last screen without clearing it, as the drag's
@@ -826,9 +827,11 @@ of `src/main.cpp`. It shares the store, storage, power, the log,
 includes `ui/app.h` or `ui/chrome.h`. `store/littlefs_files.h` holds the flash
 files both glues mount, `ui/border.h` the black border both shells draw (PxOS's
 chrome takes it from there), `ui/settings_nvs.h` where PxOS's settings record
-sits in NVS, which both glues read and write through, and `ui/splash.h` the
-splash both show at a restart, given the shell's name and the border
-(docs/wxos.md, "The splash screen").
+sits in NVS, which both glues read and write through, `ui/splash.h` the
+splash both show at a restart, given the shell's name, the border and
+whether it is dark (docs/wxos.md, "The splash screen"), `ui/dark.h` dark
+mode's drawing rule (PxOS's chrome takes `dark()` from there), and
+`power/frontlight.h` the light set on the board, which both glues call.
 - Layout: every WxOS screen draws in `wx::Area` (`parts.h`), the screen inside
   the black border, in the area's own coordinates. Parts along its right and
   bottom are `Area` functions (`textRight()`, `footRuleY()`, `rowsPerPage()`,
@@ -839,7 +842,10 @@ splash both show at a restart, given the shell's name and the border
 - Host tests and renders: `./scripts/host_test.sh dist/screens` runs `test_wx`
   with the rest and writes `wx-*.png` beside PxOS's; `.pio/host/test_wx dist/wx`
   reruns it alone (about a second). The fonts are fixed (`src/wx/type.h`), so the
-  `--family` passes do not change WxOS's renders.
+  `--family` passes do not change WxOS's renders. `menu().layer(i)` is a
+  reference into the menu's layers: it dangles once the menu closes or
+  another layer opens (AddressSanitizer reports a heap-use-after-free), so
+  a test copies what it needs of a layer (its box) before tapping on.
 - Simulator: `./scripts/sim_build.sh` builds `.pio/sim/x4sim-wx`;
   `sim/scenarios/wx-shell.txt` is its case, which `sim_test.sh` runs into
   `dist/sim/wx/` and checks against `test_wx`'s `wx-seeded-*` renders byte for
@@ -854,11 +860,24 @@ splash both show at a restart, given the shell's name and the border
   out byte for byte as it went in), and `wx-edges-1` and `-2` with PxOS's
   `ui-border-from-wxos` (the border written into PxOS's settings record, run
   with `--keep-nvs`), `wx-sleep-picture-1` and `-2` (the sleep picture
-  chosen, kept in WxOS's own namespace and read back), and `wx-splash` and
+  chosen, kept in WxOS's own namespace and read back), `wx-light-1` and `-2`
+  with PxOS's `ui-light-dark-from-wxos` (the light and dark mode, in PxOS's
+  record), and `wx-splash` and
   `wx-splash-edges` (run with `--splash`) are its other cases
   ([docs/simulator.md](docs/simulator.md)). Shuffle's pick depends on the
   simulator's `esp_random()`, so `sim_test.sh` reads it from the log (`wx:
   sleep_picture shown=KEY`) and compares the screen with `wx-sleep-KEY.png`.
+  A row added to the device's menu moves the taps of every scenario that
+  opens a row below it or a layer from one: `test_wx` prints the places
+  the scenarios use (`test_device_menu`, `test_sleep_picture_menu`,
+  `test_light_menu`, `test_dark_mode`), and a layer from a lower row
+  starts lower, so its rows move by the same amount.
+- Dark mode: `Shell::draw()` sets `ui::DarkDrawing` and turns over what it
+  drew below the status line (docs/wxos.md, "Dark mode"). A part with a
+  rule of its own for dark checks `ui::dark()` and draws as paper what
+  must come out black (the menu's shadow, `menu.cpp`). `test_wx`'s
+  `darkOf()` checks a dark screen against its light one pixel for pixel,
+  the menus' shadows from `shadowMask()`.
 - Device: `build.sh` builds `x4pro-wx` with PxOS and Drive, `package.sh` puts it
   in `dist/wx/` (same partition table, fits app0, loop stack chain under 12 KB),
   and `./scripts/flash.sh --wxos --backup-dir DIR` writes it to app0 in PxOS's
@@ -867,13 +886,17 @@ splash both show at a restart, given the shell's name and the border
 - WxOS never writes the data partition: `wx_main.cpp` mounts it without
   formatting and its `ReadOnlyStoreFiles` refuses every store write, so a
   shared part that saves (a load's tidying, the first run's seeds) is refused
-  there and kept in memory. It writes two things, both in NVS, each only when
-  the device's menu chooses it: the black border, into PxOS's settings record
-  (`storeBorder()`; docs/wxos.md, "Screen edges"), and the sleep picture,
-  into WxOS's own namespace `wxos`, which PxOS never reads
-  (`storeSleepPicture()`; docs/wxos.md, "Sleep"). Sleep is PxOS's
-  `src/power/`, with the glue's own `sleepNow()`; what it takes and leaves is
-  in docs/wxos.md, "Sleep".
+  there and kept in memory. It writes only NVS, each setting only when it
+  changes: the black border, the frontlight and dark mode into PxOS's
+  settings record (`storeSettings()`, which replaces the one setting and
+  writes the record back; docs/wxos.md, "Screen edges", "Light", "Dark
+  mode"), and the sleep picture into WxOS's own namespace `wxos`, which
+  PxOS never reads (`storeSleepPicture()`; docs/wxos.md, "Sleep"). Sleep is
+  PxOS's `src/power/`, with the glue's own `sleepNow()`; what it takes and
+  leaves is in docs/wxos.md, "Sleep". The light is set with
+  `power::setLight()` (`src/power/frontlight.h`), as PxOS sets it, at boot,
+  at a wake and after each change; the power button's 2 s hold toggles it
+  (`Shell::toggleLight()`).
 
 ## Hardware
 

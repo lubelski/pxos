@@ -6,6 +6,7 @@
 
 #include "../ui/border.h"
 #include "../ui/clock.h"
+#include "../ui/dark.h"
 #include "../ui/flick.h"
 #include "../ui/text_fit.h"
 #include "parts.h"
@@ -29,7 +30,14 @@ enum LayerKind : int {
   kEdgesLayer = 4,
   kEdgeLayer = 5,
   kSleepPictureLayer = 6,
+  kLightLayer = 7,
+  kBrightnessLayer = 8,
+  kWarmthLayer = 9,
 };
+
+// The device's menu's rows, top to bottom, and the Light layer's.
+enum DeviceRow : int { kDateRow = 0, kLightRow, kDarkRow, kEdgesRow, kSleepPictureRow };
+enum LightRow : int { kLightOnRow = 0, kBrightnessRow, kWarmthRow };
 
 // Home's cards, two rows of two: 24 px in from the area's sides, 16 px
 // apart across, the top row 52 px down (clear of the status line by half a
@@ -211,6 +219,47 @@ void Shell::setBorder(const ui::Border& b, const char* why) {
   log("wx: black_border top=%d bottom=%d left=%d right=%d area=%d,%d,%dx%d rows=%d why=%s", b.width(ui::Edge::Top),
       b.width(ui::Edge::Bottom), b.width(ui::Edge::Left), b.width(ui::Edge::Right), area_.x, area_.y, area_.w, area_.h,
       rows, why);
+}
+
+// --- The frontlight and dark mode -------------------------------------------
+
+namespace {
+const char* onOff(bool on) { return on ? "On" : "Off"; }
+}  // namespace
+
+void Shell::logLight(const char* why) const {
+  log("wx: light set on=%d brightness=%s warmth=%s why=%s", light_.on ? 1 : 0, ui::lightBrightnessName(light_.brightness),
+      ui::lightWarmthName(light_.warmth), why);
+}
+
+void Shell::setLight(const Light& l, const char* why) {
+  light_ = l;
+  light_.brightness = static_cast<uint8_t>(std::min<int>(l.brightness, ui::kLightSteps - 1));
+  light_.warmth = static_cast<uint8_t>(std::min<int>(l.warmth, ui::kLightSteps - 1));
+  logLight(why);
+}
+
+// The menu's rows that show the light, set again in place: the device's
+// menu's Light row and the Light layer's toggle, where they are open.
+void Shell::showLightValues() {
+  for (int i = 0; i < menu_.depth(); ++i) {
+    if (menuLayerKind_[i] == kDeviceMenu) menu_.setValue(i, kLightRow, onOff(light_.on));
+    if (menuLayerKind_[i] == kLightLayer) menu_.setValue(i, kLightOnRow, onOff(light_.on));
+  }
+}
+
+bool Shell::toggleLight(const char* why) {
+  light_.on = !light_.on;
+  lightChosen_ = true;
+  logLight(why);
+  if (asleep_ || !menu_.open() || menuLayerKind_[0] != kDeviceMenu) return false;
+  showLightValues();
+  return true;
+}
+
+void Shell::setAppearance(ui::Appearance a, const char* why) {
+  appearance_ = a;
+  log("wx: appearance %s why=%s", dark() ? "dark" : "light", why);
 }
 
 // --- Apps and their lists --------------------------------------------------
@@ -632,8 +681,8 @@ std::string widthName(int px) {
 
 std::vector<MenuItem> Shell::deviceMenuItems(uint32_t nowMs) const {
   // The date and the battery's percent at the top, for reading; then a
-  // section rule and the settings, for the first version only the screen's
-  // edges.
+  // section rule and the settings: the frontlight, dark mode, the screen's
+  // edges and the sleep picture.
   const ui::DateTime t = ui::fromSeconds(clockAt(nowMs));
   char date[32];
   std::snprintf(date, sizeof(date), "%.3s %d %s", ui::weekdayName(ui::weekdayOf(t)), t.day, ui::monthAbbrev(t.month));
@@ -641,7 +690,10 @@ std::vector<MenuItem> Shell::deviceMenuItems(uint32_t nowMs) const {
   if (battery_ >= 0) std::snprintf(battery, sizeof(battery), "%d%%", battery_);
   std::vector<MenuItem> items;
   items.push_back({date, battery});
-  items.push_back({"Screen edges", edgesSummary(border_), true, true});
+  // The light leads to its layer; dark mode is a toggle, changed in place.
+  items.push_back({"Light", onOff(light_.on), true, true});
+  items.push_back({"Dark mode", onOff(dark())});
+  items.push_back({"Screen edges", edgesSummary(border_), true});
   items.push_back({"Sleep picture", sleepChoiceName(), true});
   return items;
 }
@@ -656,7 +708,7 @@ void Shell::openDeviceMenu(uint32_t nowMs) {
 void Shell::openEdgesLayer() {
   std::vector<MenuItem> items;
   for (int e = 0; e < ui::kEdgeCount; ++e) items.push_back({kEdgeNames[e], widthName(border_.px[e]), true});
-  menu_.push("Screen edges", std::move(items), -1, 1);
+  menu_.push("Screen edges", std::move(items), -1, kEdgesRow);
   menuLayerKind_[menu_.depth() - 1] = kEdgesLayer;
   log("wx: menu layer=%s depth=%d", "Screen edges", menu_.depth());
   logShown("menu_layer");
@@ -681,9 +733,34 @@ void Shell::openSleepPictureLayer() {
     if (sleepChoice_ == p->key()) marked = static_cast<int>(items.size());
     items.push_back({p->name()});
   }
-  menu_.push("Sleep picture", std::move(items), marked, 2);
+  menu_.push("Sleep picture", std::move(items), marked, kSleepPictureRow);
   menuLayerKind_[menu_.depth() - 1] = kSleepPictureLayer;
   log("wx: menu layer=%s depth=%d", "Sleep picture", menu_.depth());
+  logShown("menu_layer");
+}
+
+// The Light layer: the light on or off, a toggle changed in place, then
+// its brightness and its warmth, each leading to a layer of its steps.
+void Shell::openLightLayer() {
+  std::vector<MenuItem> items;
+  items.push_back({"Light", onOff(light_.on)});
+  items.push_back({"Brightness", ui::lightBrightnessName(light_.brightness), true});
+  items.push_back({"Warmth", ui::lightWarmthName(light_.warmth), true});
+  menu_.push("Light", std::move(items), -1, kLightRow);
+  menuLayerKind_[menu_.depth() - 1] = kLightLayer;
+  log("wx: menu layer=%s depth=%d", "Light", menu_.depth());
+  logShown("menu_layer");
+}
+
+// Brightness's five steps, dimmest first, or Warmth's, coolest first, the
+// current one marked.
+void Shell::openLightStepLayer(bool warmth) {
+  std::vector<MenuItem> items;
+  for (int k = 0; k < ui::kLightSteps; ++k) items.push_back({warmth ? ui::lightWarmthName(k) : ui::lightBrightnessName(k)});
+  const char* title = warmth ? "Warmth" : "Brightness";
+  menu_.push(title, std::move(items), warmth ? light_.warmth : light_.brightness, warmth ? kWarmthRow : kBrightnessRow);
+  menuLayerKind_[menu_.depth() - 1] = warmth ? kWarmthLayer : kBrightnessLayer;
+  log("wx: menu layer=%s depth=%d", title, menu_.depth());
   logShown("menu_layer");
 }
 
@@ -691,15 +768,58 @@ bool Shell::chooseDevice(int layer, int kind, int row) {
   (void)layer;
   if (kind == kDeviceMenu) {
     // The date and the battery are for reading: a tap on them does nothing.
-    if (row == 1) {
-      openEdgesLayer();
+    switch (row) {
+      case kLightRow:
+        openLightLayer();
+        return true;
+      case kDarkRow:
+        // In place: the menu stays open, its rows where they were, and the
+        // glue draws the whole screen in the other appearance with a full
+        // refresh.
+        setAppearance(dark() ? ui::Appearance::Light : ui::Appearance::Dark, "menu");
+        menu_.setValue(0, kDarkRow, onOff(dark()));
+        appearanceChosen_ = true;
+        logShown("toggled");
+        return true;
+      case kEdgesRow:
+        openEdgesLayer();
+        return true;
+      case kSleepPictureRow:
+        openSleepPictureLayer();
+        return true;
+      default:
+        return false;
+    }
+  }
+  if (kind == kLightLayer) {
+    if (row == kLightOnRow) {
+      // In place, as dark mode is: the light changes at once, the menu stays.
+      light_.on = !light_.on;
+      lightChosen_ = true;
+      logLight("menu");
+      showLightValues();
+      logShown("toggled");
       return true;
     }
-    if (row == 2) {
-      openSleepPictureLayer();
-      return true;
+    openLightStepLayer(row == kWarmthRow);
+    return true;
+  }
+  if (kind == kBrightnessLayer || kind == kWarmthLayer) {
+    // A step: the menu closes, as any choice does, and the light takes it
+    // at once, turned on if it was off, as PxOS's Light panel does.
+    Light l = light_;
+    (kind == kWarmthLayer ? l.warmth : l.brightness) = static_cast<uint8_t>(row);
+    l.on = true;
+    menu_.close();
+    log("wx: light %s chosen=\"%s\"", kind == kWarmthLayer ? "warmth" : "brightness",
+        kind == kWarmthLayer ? ui::lightWarmthName(row) : ui::lightBrightnessName(row));
+    if (!(l == light_)) {
+      light_ = l;
+      lightChosen_ = true;
+      logLight("menu");
     }
-    return false;
+    logShown("chosen");
+    return true;
   }
   if (kind == kSleepPictureLayer) {
     // Closes the menu as any choice does; nothing on screen changes.
@@ -770,7 +890,18 @@ void Shell::draw(Surface& s, uint32_t nowMs) const {
   s.setClip(area_.onScreen());
   s.setShiftX(area_.x);
   s.setShiftY(area_.y);
-  drawScreen(s, nowMs);
+  {
+    // Dark (ui/dark.h): drawn as in Light, by dark mode's rules where a
+    // part has them (a menu's shadow), then turned over below the status
+    // line, in one place. The status line stays black, with a 1 px white
+    // line along its foot, as PxOS's device bar does.
+    const ui::DarkDrawing darkDrawing(dark());
+    drawScreen(s, nowMs);
+    if (dark()) {
+      s.invert({0, geo::kStatusH, area_.w, area_.h - geo::kStatusH});
+      s.fill({0, geo::kStatusH - 1, area_.w, 1}, kWhite);
+    }
+  }
   s.setShiftX(0);
   s.setShiftY(0);
   s.clearClip();
