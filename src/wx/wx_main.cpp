@@ -81,7 +81,6 @@ InputManager input;
 
 constexpr uint32_t kPollMs = 5;
 constexpr uint32_t kClockSyncMs = 60000;
-constexpr uint32_t kBatteryReadMs = 60000;
 constexpr bool kLightSleep = X4_POWER_LIGHT_SLEEP != 0;
 // WxOS has no settings yet: auto-sleep is PxOS's default, 2 minutes.
 constexpr int kAutoSleepMinutes = 2;
@@ -151,6 +150,11 @@ bool sleepPending = false;
 power::Cause sleepCause = power::Cause::Button;
 power::Press sleepPress = power::Press::None;
 uint32_t sleepHeldMs = 0;
+// The low battery's rules, PxOS's (docs/power.md, "Low battery"): the
+// alert at 10%, the sleep at 3%. Not kept across a deep sleep: WxOS keeps
+// no sleep record, so the alert may come once more after one.
+power::BatteryWatch batteryWatch;
+int criticalPercent = -1;  // the reading that confirmed the battery's sleep
 
 // Mounts the data partition as it is, or not at all. Unlike PxOS's
 // storage::mountData(), a blank partition is not formatted: WxOS leaves the
@@ -313,6 +317,31 @@ int readBattery() {
   return power::judgeBattery(answered, g).percent;
 }
 
+// A reading, to the status line and the low battery's rules: at 10% the
+// alert (the shell opens it, or holds it until a menu closes); at 3%,
+// confirmed by a second reading 5 s later, the battery's sleep, straight
+// to deep sleep. True when the screen changed.
+bool takeBattery(int percent, const char* why) {
+  bool changed = shell->setBattery(percent);
+  // Each new reading in the log, as PxOS logs its.
+  if (changed)
+    serial_log::print("wx: battery percent=%d charging=%d why=%s t=%lu\n", percent, charging ? 1 : 0, why,
+                      static_cast<unsigned long>(millis()));
+  const power::BatteryWatch::Event ev = batteryWatch.update(percent, charging);
+  if (ev == power::BatteryWatch::Event::None) return changed;
+  serial_log::print("wx: battery %s percent=%d charging=%d why=%s t=%lu\n", power::batteryEventName(ev), percent,
+                    charging ? 1 : 0, why, static_cast<unsigned long>(millis()));
+  if (ev == power::BatteryWatch::Event::Low) changed |= shell->lowBattery(percent);
+  if (ev == power::BatteryWatch::Event::Critical) {
+    criticalPercent = percent;
+    sleepPending = true;
+    sleepCause = power::Cause::Battery;
+    sleepPress = power::Press::None;
+    sleepHeldMs = 0;
+  }
+  return changed;
+}
+
 // Draws the shell's screen into the panel's framebuffer.
 void drawScreen() {
   ui::Surface s(tones, ui::RenderMode::Mono);
@@ -404,7 +433,8 @@ void wakeFromLight(bool chipOkAtSleep, int64_t chipAtSleep, uint64_t timerAtSlee
   contact = false;
   shell->wake();
   if (chipOk) shell->setClock(chip, millis());
-  shell->setBattery(battery);
+  // An alert that is due is drawn into the wake's refresh.
+  takeBattery(battery, "wake");
   // The light back as it was, before the screen's refresh, as PxOS does.
   applyLight("wake");
   show(true);
@@ -422,9 +452,12 @@ void wakeFromLight(bool chipOkAtSleep, int64_t chipAtSleep, uint64_t timerAtSlee
 
 // Sleeps now, the power button up: the sleep screen, the light and the
 // touch and card rails off, then light sleep for an hour and deep sleep
-// after it. Returns only after a wake from light sleep.
+// after it. Returns only after a wake from light sleep. The battery's
+// sleep goes straight to deep sleep, its sleep screen saying why.
 void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   const uint32_t t0 = millis();
+  const bool lowBattery = cause == power::Cause::Battery;
+  const bool light = kLightSleep && !lowBattery;
   // Read before the touch controller's rail goes off: it shares their bus.
   const int battery = readBattery();
   int64_t chip = 0;
@@ -435,10 +468,12 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   serial_log::print("wx: sleep cause=%s press=%s held_ms=%lu stage=%s idle_ms=%lu battery=%d charging=%d "
                     "clock_chip=%s t=%lu\n",
                     power::causeName(cause), power::pressName(press), static_cast<unsigned long>(heldMs),
-                    power::stageName(kLightSleep ? power::Stage::Light : power::Stage::Deep),
+                    power::stageName(light ? power::Stage::Light : power::Stage::Deep),
                     static_cast<unsigned long>(autoSleep.idleMs(t0)), battery, charging ? 1 : 0, chipText,
                     static_cast<unsigned long>(t0));
-  shell->sleep();
+  // The sleep screen names the reading that confirmed it, should the
+  // gauge not answer now.
+  shell->sleep(lowBattery ? (battery >= 0 ? battery : criticalPercent) : -1);
   show(true, true);
   // The light off through the sleep, its pins held low so they cannot
   // float on. The wake sets it again.
@@ -446,7 +481,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   if (lightShownOn) serial_log::print("wx: light off why=sleep\n");
   power::board::railsOff();
   power::board::flushLog();
-  if (kLightSleep) {
+  if (light) {
     const uint32_t asleepAt = millis();
     const power::board::Wake w = power::board::lightSleep(power::kLightSleepMs);
     if (w == power::board::Wake::Button) {
@@ -494,6 +529,21 @@ void setup() {
   if (splashOn && ui::splashShows(deepWake)) startSplash(border, dark);
   input.begin();
   charging = power::board::charging();
+  // A wake from deep sleep with the battery still at 3% or less and not
+  // charging: back to deep sleep at once, as PxOS does, drawing and
+  // mounting nothing, so the panel keeps the screen it slept on. WxOS
+  // keeps no sleep record, so this is any deep sleep's wake, not only the
+  // battery's.
+  if (deepWake && !charging) {
+    const int b = readBattery();
+    if (b >= 0 && b <= power::kCriticalBatteryPercent) {
+      serial_log::print("wx: wake refused reason=battery battery=%d charging=0\n", b);
+      power::board::railsOff();
+      display.deepSleep();
+      power::board::flushLog();
+      power::board::deepSleep();
+    }
+  }
   mountStorage();
   tones = static_cast<uint8_t*>(ps_malloc(static_cast<size_t>(ui::kScreenW) * ui::kScreenH));
   if (!tones) {
@@ -512,7 +562,7 @@ void setup() {
   shell->setSleepPicture(readSleepPicture(), "settings");
   // After the store has loaded, so the records' ids come out as before.
   shell->setShuffleSeed(esp_random());
-  shell->setBattery(readBattery());
+  takeBattery(readBattery(), "boot");
   lastClockMs = lastBatteryMs = millis();
   // The simulator saves its screens as the reader holds the device, from
   // this line (docs/simulator.md). WxOS is upright only, for now.
@@ -594,9 +644,9 @@ void loop() {
   } else {
     changed |= shell->tick(now);
   }
-  if (now - lastBatteryMs >= kBatteryReadMs) {
+  if (now - lastBatteryMs >= batteryWatch.nextReadMs()) {
     lastBatteryMs = now;
-    changed |= shell->setBattery(readBattery());
+    changed |= takeBattery(readBattery(), "timer");
   }
   // The light, set at once and stored for both shells. A new border lays
   // every screen out again, and the other appearance turns every pixel

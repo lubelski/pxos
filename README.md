@@ -825,7 +825,8 @@ WxOS, the second shell ([docs/wxos.md](docs/wxos.md)), is `src/wx/`: `shell.cpp`
 open to read, input), `menu.cpp` (the popover and its layers), `parts.cpp`
 (the black status line, app line, an open record's two-line bar in
 `recordLine()`, rows, scroll bar, a card's close box in `closeBox()`),
-`keyboard.cpp` (the on-screen keyboard, docked at the area's foot, on PxOS's
+`dialog.cpp` (the dialog box, drawn with the menu's `menuBox()` and
+`boxTitle()`), `keyboard.cpp` (the on-screen keyboard, docked at the area's foot, on PxOS's
 layouts from `ui/keyboard_keys.h`, which PxOS's `ui/keyboard.h` shares),
 `thumbnail.cpp` (a card's picture made smaller), `sleep_pictures.cpp` (the
 sleep pictures: three patterns drawn by code, and the art in `pictures/`, made
@@ -865,13 +866,17 @@ mode's drawing rule (PxOS's chrome takes `dark()` from there), and
   at one), `favouriteRect()`, `launcherMark()`,
   `launcherCell()`, `launcherClose()`, `area().ellipsisTap()`,
   `area().recordBackTap()` and `recordEllipsisTap()` (an open memo's bar),
-  `searchField()`, `searchRow()`, `keyboard().keyRect()`, and
+  `searchField()`, `searchRow()`, `keyboard().keyRect()`,
+  `dialog().buttonRect()` (area coordinates; `test_simulator_battery`
+  prints the OK button's screen place), and
   `Menu::rowRect()`, all in the area's coordinates (the screen's with no
   border). A scenario's steps are split at `;` as well as at newlines, a
   comment line's too, so a `;` in a comment makes a bad step and the run
   exits 2. `wx-sleep` (the power button), `wx-sleep-deep-1` and `-2`,
   `wx-memo` (a memo open, on a blank flash folder that must stay blank),
-  `wx-search` (the keyboard and the launcher's search),
+  `wx-search` (the keyboard and the launcher's search), `wx-battery-low-1`
+  and `-2` (the alert at 10%, the battery's deep sleep at 3% and the wake
+  refused, with `--battery` and `BATTERY:` steps),
   `wx-pxos-store` and `wx-store-refused` (a flash PxOS wrote, which must come
   out byte for byte as it went in), and `wx-edges-1` and `-2` with PxOS's
   `ui-border-from-wxos` (the border written into PxOS's settings record, run

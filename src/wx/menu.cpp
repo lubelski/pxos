@@ -92,8 +92,8 @@ Menu::Hit Menu::at(int x, int y) const {
   return {};
 }
 
-void Menu::drawLayer(Surface& s, const MenuLayer& l, bool first) const {
-  const Rect& b = l.box;
+void menuBox(Surface& s, const Rect& b) {
+  constexpr int kShadow = Menu::kShadow, kBorder = Menu::kBorder;
   // Dark, paper: black once the screen is turned over, covering what is
   // under it.
   s.fill({b.x + kShadow, b.y + kShadow, b.w, b.h}, ui::dark() ? kWhite : kBlack);
@@ -102,6 +102,18 @@ void Menu::drawLayer(Surface& s, const MenuLayer& l, bool first) const {
   s.fill({b.x, b.bottom() - kBorder, b.w, kBorder}, kBlack);
   s.fill({b.x, b.y, kBorder, b.h}, kBlack);
   s.fill({b.right() - kBorder, b.y, kBorder, b.h}, kBlack);
+}
+
+void boxTitle(Surface& s, const Rect& b, const char* title) {
+  constexpr int kTitleH = Menu::kTitleH, kBorder = Menu::kBorder;
+  s.textCentered(type::smallBold(), b.x, b.w, type::capsTop(type::smallBold(), b.y + kBorder, kTitleH - 2 - kBorder),
+                 title, kBlack);
+  s.fill({b.x, b.y + kTitleH - 2, b.w, 2}, kBlack);
+}
+
+void Menu::drawLayer(Surface& s, const MenuLayer& l, bool first) const {
+  const Rect& b = l.box;
+  menuBox(s, b);
   if (first) {
     // The caret: a 2 px outline whose inside runs into the box's, so the
     // box's border is open under it.
@@ -113,9 +125,7 @@ void Menu::drawLayer(Surface& s, const MenuLayer& l, bool first) const {
     const float innerTip = tip + 2.7f, innerHalf = slope * (base - innerTip);
     s.fillTriangle(cx, innerTip, cx + innerHalf, base + 0.5f, cx - innerHalf, base + 0.5f, kWhite);
   } else {
-    s.textCentered(type::smallBold(), b.x, b.w, type::capsTop(type::smallBold(), b.y + kBorder, kTitleH - 2 - kBorder),
-                   l.title.c_str(), kBlack);
-    s.fill({b.x, b.y + kTitleH - 2, b.w, 2}, kBlack);
+    boxTitle(s, b, l.title.c_str());
   }
   const int top = firstRowTop(l);
   for (int i = 0; i < static_cast<int>(l.items.size()); ++i) {
