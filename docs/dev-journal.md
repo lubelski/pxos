@@ -5522,3 +5522,80 @@ it runs while `setup()` mounts the partition and reads the records, then
 Home follows with a fast refresh. Every other WxOS refresh still blocks.
 `flash.sh --wxos` now reads the boot up to Home's first refresh, since the
 splash's timing line comes after `wx: boot board=`.
+
+## 2026-12-20: WxOS reads taps while the panel refreshes (branch `opus/wxos-taps-during-a-refresh`)
+
+Goal: the owner typed in a memo on the device running WxOS and reported
+that "keyboard input seems to be blocking/synchronous", and that PxOS may
+have the same issue. WxOS's glue refreshed with the blocking call and read
+touch only between refreshes, so a tap that started and ended inside a
+596 ms refresh was lost. What is built is in
+[wxos.md](wxos.md#refreshing-in-the-background).
+
+**Decision: every WxOS refresh but the sleep screen's runs in the
+background,** with FreeInk's `displayBufferAsync()`, as PxOS's do: touch
+and the pad are read all the while, what changes is drawn into the
+framebuffer at once (ahead of the panel while it is busy), and the next
+refresh starts when the panel is free. Full refreshes (a border or dark
+mode chosen, a wake) run in the background too, as PxOS's full refreshes
+do; the sleep screen blocks for FreeInk's `turnOffScreen`, and boot still
+waits out the splash. `-DX4_UI_ASYNC_REFRESH=0` keeps the old way, and the
+simulator builds it as `x4sim-wx-blocking`.
+
+**Decision: no input queue in WxOS.** PxOS queues taps because its App
+draws when it takes one and because a launcher icon holds the inputs after
+it until its second refresh. WxOS's shell draws nothing when it takes a
+contact and has no such second step, so each press and lift goes to the
+shell as it is read, in order, and only the drawing is deferred. A queue
+would hold nothing across a loop. Considered and not taken: moving PxOS's
+queue into a shared header for both glues, which would have changed PxOS's
+code for no behaviour in WxOS.
+
+**Decision: finish each refresh when the panel is seen free.** WxOS calls
+`waitRefreshComplete()` (FreeInk's sync of the panel's previous frame)
+when the loop sees the panel free, not at the start of the next refresh as
+PxOS does, so that sync does not stand between a key typed after a pause
+and its refresh. It reads FreeInk's shadow, not the framebuffer, so it is
+safe while the glue draws. PxOS logs that time as `sync_ms`
+([memos.md](memos.md)); the 2026-11-29 entry believed it most of a 59 ms
+part of each draw before it was split out. Doing the same in PxOS would
+take it off a key typed after a pause. Not done there: PxOS's behaviour
+was not to change in this branch.
+
+**Not built: drawing only the cursor's line.** On this host a WxOS key's
+tap, whole draw and whole presentation take about 125 us
+(`./scripts/draw_bench.sh`, which now times WxOS's memo), four fifths of
+it presenting the whole screen. At the 0.36 ms per host microsecond PxOS
+fitted on 2026-11-29 that is about 45 ms on the device, a belief. The cut
+needs the shell to draw a band clipped through dark mode, the bar's title
+and shift, so it waits for the device's `draw_ms`.
+
+**PxOS's typing path, read for the same question.** By reading
+`src/main.cpp` at `82d9a37`, the default build (`X4_UI_ASYNC_REFRESH=1`,
+Mono, `X4_UI_LINE_REFRESH_WINDOW=0`) takes every tap during a refresh,
+draws each key's line ahead, and shows them all in the next refresh;
+typing saves nothing until Done. So nothing there delays a key beyond the
+panel's refresh but its own small costs: the key's line draw, FreeInk's
+sync of the last refresh (`sync_ms`) at the start of the next, and a
+whole-screen draw for a key that wraps, shifts or changes layout. Letters
+still show a refresh's worth at a time, up to about 1.2 s after a key
+typed just as a refresh began, which no code removes. One thing does lose
+keys, in both shells: FreeInk's single-touch API (`pollGt911()`) reports a
+press only when the controller goes from no contact to one, and a lift
+only when it is back to none, so a finger that lands before the last one
+lifts is no new press. The simulator models contacts the same way: with
+PxOS's `ui-fast-typing` taps held 200 ms each (so each overlaps the next by
+50 ms) PxOS keeps 1 key of 11, and WxOS's `wx-fast-typing-1` the same way
+keeps none, one 1.7 s contact read as too slow for a tap. Whether the
+owner's typing overlapped is not known; the device's log would show a
+`held_ms` far longer than a tap. Reading each contact from the
+controller's snapshot (`InputManager::getTouchSnapshot()`, ids and points)
+would fix it in both glues; not built.
+
+Verified offline on this branch:
+
+- `./scripts/host_test.sh dist/screens`, `./scripts/render_diff.sh
+  origin/main`, `./scripts/sim_test.sh`, `python3 -I scripts/test_flash.py`
+  and `./scripts/build.sh`; results in the pull request.
+- No device access was performed. Nothing in this entry has been seen on
+  the X4 Pro.

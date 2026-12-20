@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the headless host simulator: the firmware's own sources, compiled with
 # the system C++ compiler against the host stand-ins in sim/include/ and
-# FreeInk's real BoardConfig.h and GrayscaleCapabilities.h. Writes six
+# FreeInk's real BoardConfig.h and GrayscaleCapabilities.h. Writes seven
 # runners to .pio/sim/:
 #   x4sim           the organizer (src/main.cpp, src/ui/) as the firmware builds
 #                   it: Mono, refreshes in the background with taps queued and
@@ -13,7 +13,10 @@
 #   x4sim-window    built with -DX4_UI_LINE_REFRESH_WINDOW=1: a keypress that
 #                   changes one line refreshes only that line's band
 #   x4sim-probe   the portrait touch probe (src/probe/probe_main.cpp)
-#   x4sim-wx        WxOS, the second shell (src/wx/wx_main.cpp, docs/wxos.md)
+#   x4sim-wx        WxOS, the second shell (src/wx/wx_main.cpp, docs/wxos.md):
+#                   refreshes in the background, touch read meanwhile
+#   x4sim-wx-blocking  WxOS built with -DX4_UI_ASYNC_REFRESH=0: every refresh
+#                   blocks, and a tap that starts and ends inside one is lost
 # The microSD slot is a model card (sim/sdmmc_card.cpp, test/host/fake_card.h)
 # in place of src/storage/sdmmc_card.cpp, and the board's sleep calls are a
 # model (sim/power_board.cpp) in place of src/power/board.cpp, and the card
@@ -89,4 +92,5 @@ WX="$OBJ/src_wx_shell.cpp.o $OBJ/src_wx_menu.cpp.o $OBJ/src_wx_parts.cpp.o $OBJ/
   $OBJ/src_store_snapshot.cpp.o $OBJ/src_store_import.cpp.o $OBJ/src_store_backups.cpp.o $OBJ/src_store_categories.cpp.o \
   $OBJ/src_store_card_records.cpp.o $OBJ/src_store_sync.cpp.o $OBJ/src_store_outside.cpp.o $OBJ/src_log_serial_log.cpp.o"
 $CXX -o "$OUT/x4sim-wx" src/wx/wx_main.cpp $SHARED $WX $LIBS
-echo "built $OUT/x4sim $OUT/x4sim-gray $OUT/x4sim-blocking $OUT/x4sim-window $OUT/x4sim-probe $OUT/x4sim-wx"
+$CXX -DX4_UI_ASYNC_REFRESH=0 -o "$OUT/x4sim-wx-blocking" src/wx/wx_main.cpp $SHARED $WX $LIBS
+echo "built $OUT/x4sim $OUT/x4sim-gray $OUT/x4sim-blocking $OUT/x4sim-window $OUT/x4sim-probe $OUT/x4sim-wx $OUT/x4sim-wx-blocking"

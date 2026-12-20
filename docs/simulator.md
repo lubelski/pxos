@@ -6,7 +6,7 @@ stand-ins for the Arduino core, NVS and the FreeInk drivers. A script taps
 the screen and presses the bottom button and the side keys, waits for the
 firmware's own log lines, and saves what the simulated panel shows as PNG.
 
-There are six runners, from the same runner code:
+There are seven runners, from the same runner code:
 
 | Runner | Firmware | Render mode |
 |---|---|---|
@@ -15,7 +15,8 @@ There are six runners, from the same runner code:
 | `x4sim-blocking` | the same, built with `-DX4_UI_ASYNC_REFRESH=0`: every refresh blocks | Mono |
 | `x4sim-window` | the same, built with `-DX4_UI_LINE_REFRESH_WINDOW=1`: a keypress on one line refreshes only its band | Mono |
 | `x4sim-probe` | the touch probe: `src/probe/probe_main.cpp` | 1-bit |
-| `x4sim-wx` | WxOS, the second shell ([wxos.md](wxos.md)): `src/wx/wx_main.cpp` and `src/wx/`, every refresh blocking | Mono |
+| `x4sim-wx` | WxOS, the second shell ([wxos.md](wxos.md)): `src/wx/wx_main.cpp` and `src/wx/`, as the firmware builds it: refreshes run in the background, and touch is read and drawn meanwhile | Mono |
+| `x4sim-wx-blocking` | the same, built with `-DX4_UI_ASYNC_REFRESH=0`: every refresh blocks, as WxOS's did before 2026-12-20 | Mono |
 
 It is a software simulator. It does not emulate the ESP32-S3, the GT911, or
 the e-ink panel. Hardware is the authority on everything the
@@ -315,7 +316,9 @@ The touch probe's cases, run by `x4sim-probe`:
 
 WxOS's cases, run by `x4sim-wx` into `wx/`. It takes the same options and
 script steps as `x4sim`; its log lines start `wx: `, and every refresh
-blocks. It never formats the data partition, so on a blank `--flash-dir`
+but the sleep screen's runs in the background. `wx: refresh n=N` comes
+when a refresh is seen done, so a step timed from it finds the panel
+free. It never formats the data partition, so on a blank `--flash-dir`
 (or none) its records are the first-run placeholders, in memory.
 
 | Case | Checks |
@@ -326,6 +329,7 @@ blocks. It never formats the data partition, so on a blank `--flash-dir`
 | `wx-pxos-store` | A `--flash-dir` that `x4sim`'s `ui-memo-persist-1` wrote first: WxOS mounts it (`writes=on`), reads PxOS's ten memos, opens Memos, chooses a category, sleeps and wakes, changing no record. `sim_test.sh` checks every file in the folder is as PxOS left it, byte for byte, that no `ui: store save` line was logged, and `serial_command.py --boot-summary` on the log. |
 | `wx-store-tidy` | The same folder with a temp file beside the memos, as a rewrite cut off between its steps leaves one: WxOS's load removes it (`ui: store tmp_removed`) as PxOS's does, and the folder is again file for file as PxOS left it. |
 | `wx-memo-type-1`, `-2` | Typing in a memo on a `--flash-dir` `x4sim`'s `ui-memo-persist-1` wrote first. Part 1, by `x4sim-wx`: the first memo, a tap below its last line, "ab", saved when typing pauses (`wx: memo save ... why=pause`), back, then New, "hi", saved at its pause, and a "c" typed when `QUIT` cuts the power. Part 2, by `x4sim`: PxOS loads eleven memos, none damaged or torn, and `SERIAL:memo list` prints them. `sim_test.sh` checks two saves and no other store write in part 1, the first memo's text ending in "ab" at its second revision, and the new memo "hi" without the "c". |
+| `wx-fast-typing-1`, `-2` | Typing faster than the panel refreshes, on a `--flash-dir` `x4sim`'s `ui-memo-persist-1` wrote first: New, then "hello world" at a tap every 150 ms, held 60 ms. Part 1, by `x4sim-wx`: all 11 keys, 8 drawn while the panel was busy, shown in the first key's refresh and 3 more, and one save at the pause; part 2, by `x4sim`, reads "hello world" back. Part 1 is also run by `x4sim-wx-blocking`, which keeps 3 keys and saves "h d". |
 | `wx-edges-1`, `-2` | The screen's edges, with `--keep-nvs`. `x4sim`'s `ui-clock-format-1` fills a `--flash-dir` and saves PxOS's settings record first. In part 1 WxOS reads that record, and its device menu sets the top edge to 8 px and the left to 4 px, each written back into the record (`wx: settings saved record=loaded`). `sim_test.sh` checks that the folder is as PxOS left it and that the record changed in its four border bytes and its check bytes alone. Part 2 boots on a blank folder, given a copy of that NVS, inside the border, and must match `test_wx`'s `wx-seeded-memos-edges.png`. `x4sim`'s `ui-border-from-wxos` then boots PxOS on the first folder, and its launcher must show the border. |
 | `wx-sleep-picture-1`, `-2` | The sleep picture, on one blank `--flash-dir` with `--keep-nvs`. Part 1 chooses Peacock Skirt in the device's menu (`wx: sleep_picture saved choice=peacock-skirt`) and sleeps; part 2 restarts, reads the choice back and sleeps on it. Both screens equal `test_wx`'s `wx-sleep-peacock-skirt.png`. `sim_test.sh` checks that the NVS holds `wxos/sleep_picture` and nothing else, PxOS's settings record included, and that the folder was never made. |
 | `wx-splash`, `wx-splash-edges` | `--splash`: WxOS's splash, equal to `test_wx`'s `wx-splash-sim.png`, in a full refresh, then Home in a fast one, and the boot summary's `splash:` line. `wx-splash-edges` runs after `wx-edges-2`, on its blank folder and its NVS, and the splash inside that border equals `wx-splash-edges-sim.png`. `wx-sleep-deep-2` runs with `--splash` too, and shows none. |

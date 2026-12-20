@@ -205,9 +205,9 @@ debounce, etc kind of thing as needed)".
 What is typed is kept in memory, and the memo is saved to the store, as
 one record, when any of these comes first:
 
-- **Typing pauses for 2 s.** The loop checks after each refresh has ended
-  and only with no finger down, so a save never comes between a tap and
-  the screen it changes.
+- **Typing pauses for 2 s.** The loop checks only with the panel free,
+  nothing left to draw and no finger down, so a save never delays a
+  refresh or comes between a tap and the screen it changes.
 - **30 s after the first change since the last save,** with no pause of 2
   s in them. Typing without a break would otherwise never be saved; this
   bounds what a power cut can take to the last 30 s.
@@ -235,10 +235,10 @@ Why these numbers (the session's choice, from what a save costs):
   first write, a torn tail, or the ceiling far above "due"
   ([The data partition](#the-data-partition)); compaction runs only after
   the sleep screen or a minute untouched.
-- A fast refresh takes 596 ms, and WxOS's refreshes block
-  ([hardware-journal.md](hardware-journal.md)). A save after the refresh
-  is a twentieth of one, and comes when no finger is down; one save per
-  keystroke would add that to every key.
+- A fast refresh takes 596 ms ([hardware-journal.md](hardware-journal.md)).
+  A save with the panel free is a twentieth of one, and comes when no
+  finger is down; one save per keystroke would add that to every key, and
+  touch is not read while a save runs.
 - Each save appends a whole revision, the memo's text and about 70 bytes
   more (the simulator's `ui: store save` lines: 176 bytes for a 100-byte
   memo, 68 for a 2-byte one): a 1,000-byte memo saved at every keystroke would write a
@@ -288,6 +288,129 @@ same folder, which loads every memo with none torn and lists them over
 serial, and `sim_test.sh` checks the text of each. What only the device can
 show: how long a save takes there (the log's `ms=`), whether it is ever
 felt as a stall between keys, and how 2 s and 30 s feel.
+
+## Refreshing in the background
+
+WxOS reads touch and the pad below the screen while the panel refreshes,
+as PxOS does ([memos.md](memos.md), "Taps during a refresh"), so no tap
+made during a refresh is lost and every key typed during one shows in the
+next. Built 2026-12-20, after the owner typed in a memo on the device
+running WxOS and found that "keyboard input seems to be
+blocking/synchronous". Until then each refresh blocked for its 596 ms and
+touch was read only between refreshes, so a tap that started and ended
+inside one was never seen.
+
+- **Every refresh but the sleep screen's runs in the background,** started
+  with FreeInk's `displayBufferAsync()`, full ones included (a border or
+  dark mode chosen, the wake). The sleep screen still blocks, with the
+  panel's analog circuits turned off after it, and boot still waits out the
+  splash's refresh before Home's starts.
+- **Each contact goes to the shell as it is read,** its press and its lift,
+  a refresh running or not. The shell draws nothing when it takes one, so
+  nothing waits in a queue (PxOS queues its taps, since its App draws as it
+  takes one); what changed is drawn into the panel's framebuffer at once.
+- **Drawing ahead.** While the panel is busy, what changed is drawn into the
+  framebuffer then, and the next refresh starts as soon as the panel is
+  free, showing every change since the last one started. FreeInk allows
+  it: the call copies the framebuffer into its own 48 KB shadow before it
+  returns, and the end of the refresh syncs the panel from the shadow, not
+  from the framebuffer (`wx_main.cpp`'s "Refreshing in the background",
+  and the same reasoning in PxOS's `src/main.cpp`). A driver that keeps no
+  shadow refreshes blocking instead, and the panel is then never busy when
+  the glue draws.
+- **The end of each refresh is finished at once** (FreeInk's sync of the
+  panel's previous frame, `finish_ms`), when the panel is seen free, not at
+  the start of the next refresh as PxOS does, so it does not stand between
+  the next key and its refresh. That this is safe follows from the shadow:
+  the sync reads the shadow, never the framebuffer being drawn.
+- **Saves.** The pause and ceiling saves of a memo being typed run only
+  with the panel free, nothing left to draw and no finger down
+  ([When a memo is saved](#when-a-memo-is-saved)). A save the shell makes
+  because the memo is left (back, Home, the launcher, another app, a card
+  closed) runs when the contact that leaves is taken, which may be while
+  the panel refreshes, as PxOS's Done does. Sleep waits until the panel is
+  free and nothing is left to draw, and the shell saves before the sleep
+  screen is drawn, as before.
+- **Blocking, for comparison.** `-DX4_UI_ASYNC_REFRESH=0` builds the old
+  way, every refresh blocking; the simulator's `x4sim-wx-blocking` runner
+  is built so.
+
+The log, per refresh: when it starts, `wx: refresh start n=6 mode=fast
+inputs=4 draw_ms=0 ahead_ms=0 sync_ms=0 call_ms=0 input_ms=450`, and when
+the panel is seen free, `wx: refresh n=6 mode=fast ms=600 finish_ms=0`;
+`wx: drawn ahead inputs=1 full=0` for each draw while the panel was busy.
+
+| Field | What it is |
+|---|---|
+| `inputs` | taps, flicks and pad presses that changed the screen since the last refresh started: the keys this refresh shows |
+| `draw_ms` | drawing and presenting into the framebuffer while the panel was free: the part of a key's wait the firmware controls |
+| `ahead_ms` | the same, done while the panel was still busy with the last refresh |
+| `sync_ms` | waiting for the last refresh to end before this one could start (0 when the loop found it free) |
+| `call_ms` | the refresh call, which returns when the waveform starts (blocking: the whole refresh) |
+| `input_ms` | how long the first of those inputs had waited when this refresh started |
+| `ms` | from the call until the panel was seen free: the refresh, plus up to one 5 ms poll, plus any drawing the loop was doing when it ended |
+| `finish_ms` | FreeInk's finish of the refresh, once seen free |
+
+The old `wx: refresh n=N mode=M ms=T` line still comes when the panel is
+free, so a scenario that waits on it then taps finds the panel free, as
+before; its `ms` was the blocking call's time and is now from the call
+until the panel was seen free.
+
+What a key costs to draw. Each key redraws the whole screen and presents
+the whole of it to the framebuffer, where PxOS draws and presents only the
+cursor's line. On this host (`./scripts/draw_bench.sh`, a Mac, `-Os`), the
+memo with the keyboard draws in about 21 us and presenting the whole
+screen takes about 100 us, so a key's tap, draw and presentation is about
+125 us, four fifths of it the presentation (384,000 tone bytes read in
+PSRAM on the device). PxOS's dev journal fitted its device times to its
+host times at about 0.36 ms on the device per host microsecond (2026-11-29,
+"Faster typing"); if that carries over, a WxOS key takes about 45 ms to
+draw on the device. That is a belief: the simulator's drawing costs no
+time, so its `draw_ms` is 0, and only the device's `draw_ms` and
+`ahead_ms` will say. At that size the cut PxOS made, drawing and
+presenting only the cursor's line, is not built here; it would save most
+of those 45 ms on a key typed after a pause, and nothing on keys drawn
+ahead. It is the next step if the device's `draw_ms` is large, and it
+needs the shell to draw a band clipped (the dark mode's turning over, the
+bar's title following the first line, and shift's labels each widen it).
+
+How it was checked: `sim/scenarios/wx-fast-typing-1.txt` types "hello
+world" in a new memo at a tap every 150 ms, each held 60 ms, while a fast
+refresh takes 596 ms, as PxOS's `ui-fast-typing` does. Under `x4sim-wx`
+all 11 keys land, 8 of them drawn while the panel was busy, shown by the
+first key's refresh and three more (4, 4 and 2 keys), and the memo is
+saved once at the pause, 11 bytes; `wx-fast-typing-2` boots PxOS on the
+same flash folder, which reads "hello world" back. Under
+`x4sim-wx-blocking` the same taps keep 3 keys, and "h d" is saved. Every
+other WxOS case passes as before, with the same full and fast refreshes;
+`wx-splash` counts Home's as a second refresh in the background.
+
+What only the device can show:
+
+- That the async refresh runs on the device under WxOS as it does under
+  PxOS (the same driver call, which WxOS's splash also makes), and that
+  touch read during it misses nothing: a tap during a refresh is
+  `wx: contact ...` and `wx: drawn ahead ...` before the refresh ends.
+- Where a key's time goes: `draw_ms` and `ahead_ms` (the drawing, believed
+  about 45 ms), `ms` (the panel, about 600), `finish_ms`, and `input_ms`
+  for how long a key waited for its refresh.
+- How typing feels with keys shown a refresh's worth at a time, which no
+  code removes: a key typed while the panel is busy shows when the
+  refresh after that one ends, up to about 1.2 s after it was typed.
+- Whether a tap shorter than a draw is ever lost: touch is read between
+  draws, not during one, so a tap that starts and ends inside a draw (or a
+  save) is not seen. At about 45 ms a draw, a 60 ms tap is believed
+  always seen. FreeInk has a background task that reads touch on its own
+  (`InputManager::beginAsync()`), which neither shell uses.
+- Whether fingers overlap when typing fast. FreeInk's single-touch API
+  reports a press only when the panel goes from no contact to one, and a
+  lift only when it is back to none, so a finger that lands before the last
+  one lifts is no new tap: both shells lose that key, refresh or not. The
+  simulator models contacts the same way (taps 150 ms apart held 200 ms
+  each make one long contact). A `wx: contact ... held_ms=` far longer
+  than a tap, with keys missing, would show it; reading each contact from
+  the controller's snapshot would fix it, and is not built
+  ([dev-journal.md](dev-journal.md), 2026-12-20).
 
 ## Menus
 
@@ -671,13 +794,14 @@ The order in `setup()` in `src/wx/wx_main.cpp` is PxOS's:
    border and the appearance (`wx: settings read=...`, `wx: settings
    light ...`), before anything else.
 2. The splash is drawn into the panel's framebuffer and its full refresh
-   started (`wx: splash start t=... held=upright`). It is the one refresh
-   WxOS does not block on.
+   started (`wx: splash start t=... held=upright`), in the background, as
+   every refresh but the sleep screen's is
+   ([Refreshing in the background](#refreshing-in-the-background)).
 3. While it runs, the glue starts touch, mounts the data partition, reads
    the records, the clock and the battery, and draws Home.
 4. It waits out what is left of the splash's refresh, logs how long it
-   was up, and shows Home with a fast refresh. With no splash, Home's is a
-   full refresh, as before.
+   was up, and starts Home's fast refresh, which runs on into the loop.
+   With no splash, Home's is a full refresh, as before.
 
 The timing line is PxOS's under WxOS's prefix, its fields as PxOS's
 ([power.md](power.md#how-long-a-boot-takes)):
@@ -1086,8 +1210,10 @@ the data partition, not NVS.
 
 What only the device can show:
 
-- That the GT911 touch panel and the pad below the screen work with
-  WxOS's blocking refreshes, and how a flick read at lift feels.
+- That the GT911 touch panel and the pad below the screen are read while
+  the panel refreshes, as in PxOS, and how a flick read at lift feels
+  ([Refreshing in the background](#refreshing-in-the-background) lists
+  what to read in the log).
 - That WxOS mounts PxOS's partition and lists its memos and tasks
   (`wx: storage mount=ok store_dir=1 writes=on`, `wx: boot memos=N ...`),
   and that PxOS, flashed back, has them all, with what WxOS changed.
@@ -1140,9 +1266,10 @@ What only the device can show:
   the two-line bar, and whether the back mark and the bar's left half are
   easy to hit and hard to hit by mistake.
 - How the keyboard types: whether 48 x 64 px keys are easy to hit, how the
-  light stipple reads on the keys that type no letter, and whether a fast
-  refresh for each letter keeps up with typing. Each letter redraws the
-  whole screen with a fast refresh, as every change does in WxOS.
+  light stipple reads on the keys that type no letter, and how typing
+  feels with keys drawn while the panel refreshes and shown a refresh's
+  worth at a time. Each letter redraws the whole screen, as every change
+  does in WxOS.
 - The low battery on a real discharge: that the gauge's 10% and 3% come
   when they should, that the alert and the battery's sleep screen read at
   arm's length, and that a wake at 3% goes back to sleep without touching

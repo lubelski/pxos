@@ -1094,11 +1094,12 @@ same wx/wx-home-empty-again.png wx-home-empty.png
 count wx/wx-shell.log '^wx: refresh n=' 8
 
 # The splash at a restart, --splash: test_wx's render, a full refresh in
-# the background, then Home with a fast one; and in the boot summary.
+# the background, then Home with a fast one, also in the background; and in
+# the boot summary.
 runin wx x4sim-wx wx-splash --splash
 same wx/wx-splash.png wx-splash-sim.png
 same wx/wx-after-splash.png wx-home-empty.png
-count wx/wx-splash.err 'quit full_refreshes=1 fast_refreshes=1 async_refreshes=1$' 1
+count wx/wx-splash.err 'quit full_refreshes=1 fast_refreshes=1 async_refreshes=2$' 1
 python3 -I scripts/serial_command.py --from-file "$OUT/wx/wx-splash.log" --boot-summary >"$OUT/wx/wx-splash-summary.txt"
 has_file wx/wx-splash-summary.txt 'splash:  shown 1612 ms, 1612 of them waiting'
 
@@ -1183,6 +1184,31 @@ count wx-type/wx-memo-type-2.log '^ui: store load app=memos records=11 deleted=0
 has_file wx-type/wx-memo-type-2.log 'rev=2 category="Unfiled" text="Grocery list\nMilk, eggs, bread\nApples, coffee beans\nRice\nOlive oil\nTea\nOat milk\nBananas, lemons: 6ab"'
 count wx-type/wx-memo-type-2.log '^ui: memo id=[0-9a-f]{8} rev=1 category="Unfiled" text="hi"$' 1
 count wx-type/wx-memo-type-2.log 'text="hic"' 0
+
+# Typing faster than the panel refreshes (docs/wxos.md, "Refreshing in the
+# background"): "hello world" at a tap every 150 ms, each held 60 ms, while
+# a fast refresh takes 596 ms. x4sim-wx reads touch while the panel
+# refreshes: all 11 keys, 8 of them drawn while the panel was busy, the
+# first key's refresh then 3 more showing 4, 4 and 2 keys, and the memo saved
+# once typing pauses; PxOS reads it back whole. x4sim-wx-blocking reads touch only between refreshes, as WxOS did
+# before: 3 keys, and "h d" saved.
+rm -rf "$OUT/wx-fast" "$OUT/wx-fast-blocking"
+runin wx-fast x4sim ui-memo-persist-1 --flash-dir "$OUT/wx-fast/flash"
+cp -R "$OUT/wx-fast" "$OUT/wx-fast-blocking"
+runin wx-fast x4sim-wx wx-fast-typing-1 --flash-dir "$OUT/wx-fast/flash"
+count wx-fast/wx-fast-typing-1.log '^wx: kb key=' 11
+count wx-fast/wx-fast-typing-1.log '^wx: drawn ahead inputs=1 full=0$' 8
+count wx-fast/wx-fast-typing-1.log '^wx: refresh start n=(6|7) mode=fast inputs=4 ' 2
+count wx-fast/wx-fast-typing-1.log '^wx: refresh start n=8 mode=fast inputs=2 ' 1
+count wx-fast/wx-fast-typing-1.log '^wx: refresh start n=9 ' 0
+count wx-fast/wx-fast-typing-1.log '^wx: memo save id=[0-9]+ why=pause bytes=11 ms=[0-9]+ ok=1 new=1$' 1
+runin wx-fast x4sim wx-fast-typing-2 --flash-dir "$OUT/wx-fast/flash"
+count wx-fast/wx-fast-typing-2.log '^ui: store load app=memos records=11 deleted=0 damaged=0 torn=0 ' 1
+count wx-fast/wx-fast-typing-2.log '^ui: memo id=[0-9a-f]{8} rev=1 category="Unfiled" text="hello world"$' 1
+runin wx-fast-blocking x4sim-wx-blocking wx-fast-typing-1 --flash-dir "$OUT/wx-fast-blocking/flash"
+count wx-fast-blocking/wx-fast-typing-1.log '^wx: kb key=' 3
+count wx-fast-blocking/wx-fast-typing-1.log '^wx: drawn ahead ' 0
+count wx-fast-blocking/wx-fast-typing-1.log '^wx: memo save id=[0-9]+ why=pause bytes=3 ms=[0-9]+ ok=1 new=1$' 1
 
 # The screen's edges (docs/wxos.md, "Screen edges"), set in WxOS's device
 # menu and kept in PxOS's settings record in NVS, the one thing WxOS

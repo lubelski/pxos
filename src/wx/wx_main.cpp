@@ -2,10 +2,11 @@
 // stand-ins for it, around wx::Shell. A first build, kept small: it reads
 // touch and the pad below the screen, mounts the data partition and reads
 // and writes the same record store PxOS keeps (store/littlefs_files.h), reads the
-// clock chip and the battery gauge, draws every change with a blocking
-// fast refresh, in Mono, and sleeps on the power button as PxOS does, with
-// PxOS's power code (src/power/). It does not copy to the card or sync;
-// PxOS's src/main.cpp does all of that for PxOS.
+// clock chip and the battery gauge, draws every change in Mono and shows it
+// with a fast refresh in the background, reading touch all the while (see
+// "Refreshing in the background" below), and sleeps on the power button as
+// PxOS does, with PxOS's power code (src/power/). It does not copy to the
+// card or sync; PxOS's src/main.cpp does all of that for PxOS.
 //
 // It writes the record store as PxOS does (docs/wxos.md, "The data
 // partition"): the same files (store/littlefs_files.h), the same
@@ -72,6 +73,17 @@
 #ifndef X4_POWER_LIGHT_SLEEP
 #define X4_POWER_LIGHT_SLEEP 1
 #endif
+// Refresh in the background, as PxOS does (src/main.cpp, docs/wxos.md
+// "Refreshing in the background"): start the panel's waveform with
+// FreeInk's displayBufferAsync() and keep reading touch and the pad while it
+// runs, so a key tapped during a refresh is taken at once, drawn while the
+// panel is still busy, and shown by the next refresh. Build with
+// -DX4_UI_ASYNC_REFRESH=0 for blocking refreshes, as the simulator's
+// x4sim-wx-blocking runner does: touch is then not read while the panel
+// refreshes, and a tap that starts and ends inside one is lost.
+#ifndef X4_UI_ASYNC_REFRESH
+#define X4_UI_ASYNC_REFRESH 1
+#endif
 
 #ifdef ESP_PLATFORM
 // The shell runs on Arduino's loop task: 16 KB of stack, as PxOS's, not the
@@ -88,6 +100,7 @@ InputManager input;
 constexpr uint32_t kPollMs = 5;
 constexpr uint32_t kClockSyncMs = 60000;
 constexpr bool kLightSleep = X4_POWER_LIGHT_SLEEP != 0;
+constexpr bool kAsyncRefresh = X4_UI_ASYNC_REFRESH != 0;
 // WxOS has no settings yet: auto-sleep is PxOS's default, 2 minutes.
 constexpr int kAutoSleepMinutes = 2;
 
@@ -350,27 +363,122 @@ bool takeBattery(int percent, const char* why) {
   return changed;
 }
 
-// Draws the shell's screen into the panel's framebuffer.
-void drawScreen() {
-  ui::Surface s(tones, ui::RenderMode::Mono);
-  shell->draw(s, millis());
-  ui::presentMono(s, display.getFrameBuffer(), display.getDisplayWidthBytes());
+// --- Refreshing in the background (docs/wxos.md) ----------------------------
+//
+// Every change is drawn into the panel's framebuffer at once, and a refresh
+// starts as soon as the panel is free with everything drawn since the last
+// one started. While a refresh runs the loop goes on: it reads touch and
+// the pad, gives each contact to the shell as it is read, and draws what
+// changed into the framebuffer ("drawing ahead"), so that when the panel is
+// free only the refresh is left to do. FreeInk allows the framebuffer to be
+// drawn while the panel is busy: displayBufferAsync() streams it to the
+// panel and copies it into the driver's own 48 KB shadow before it returns,
+// and the end of the refresh syncs the panel's previous frame from that
+// shadow, never from the framebuffer (FreeInkDisplay.cpp, displayAsyncImpl;
+// src/main.cpp's drawFrame() says the same for PxOS, where it has run on the
+// device). Every path that keeps no shadow (an inverted panel, a driver
+// without async, a failed allocation) refreshes blocking, so refreshBusy()
+// is never true there. No refresh starts before the last has ended.
+//
+// The sleep screen still blocks (FreeInk's turnOffScreen with it), and so
+// does the splash's wait at boot; every other refresh, full or fast, runs
+// in the background, as PxOS's do.
+
+// What has been drawn into the framebuffer since the last refresh started.
+struct Drawn {
+  bool any = false;
+  bool full = false;     // a draw asked for a full refresh (a border, dark mode, a wake)
+  int inputs = 0;        // contacts and pad presses that changed the screen
+  uint32_t firstAt = 0;  // when the first of those was read
+  uint32_t drawMs = 0;   // drawing while the panel was free
+  uint32_t aheadMs = 0;  // drawing while it was still busy with the last refresh
+};
+Drawn drawn;
+
+// The refresh started last, until it is seen done.
+struct InFlight {
+  bool on = false;
+  bool full = false;
+  uint32_t n = 0;
+  uint32_t startMs = 0;
+};
+InFlight inFlight;
+
+bool refreshing() { return kAsyncRefresh && display.refreshBusy(); }
+
+// An input read now changed the screen: counted for the refresh that will
+// show it.
+void inputChanged(uint32_t at) {
+  if (drawn.inputs++ == 0) drawn.firstAt = at;
 }
 
-// Refreshes the panel with what drawScreen() drew. `sleepScreen`: full and
-// blocking, the panel's analog circuits turned off after it (FreeInk's
-// turnOffScreen), as PxOS's sleep screen is.
-void refreshPanel(bool full, bool sleepScreen = false) {
+// Draws the shell's screen into the panel's framebuffer, without
+// refreshing. `full`: the refresh that shows it is a full one. `ahead`: the
+// panel is still busy with the last refresh.
+void drawFrame(bool full, bool ahead) {
   const uint32_t t0 = millis();
-  display.displayBuffer(full ? EInkDisplay::FULL_REFRESH : EInkDisplay::FAST_REFRESH, sleepScreen);
+  ui::Surface s(tones, ui::RenderMode::Mono);
+  shell->draw(s, t0);
+  ui::presentMono(s, display.getFrameBuffer(), display.getDisplayWidthBytes());
+  drawn.any = true;
+  drawn.full = drawn.full || full;
+  (ahead ? drawn.aheadMs : drawn.drawMs) += millis() - t0;
+}
+
+void logWake(uint32_t now);
+
+// The last refresh, seen done: FreeInk's finish of it (its sync of the
+// panel's previous frame, which would otherwise come at the start of the
+// next refresh, in front of the next key), and its line. `ms` is from the
+// call that started it until the panel was seen free.
+void refreshDone(uint32_t now) {
+  if (!inFlight.on) return;
+  inFlight.on = false;
+  const uint32_t f0 = millis();
+  display.waitRefreshComplete();
+  serial_log::print("wx: refresh n=%lu mode=%s ms=%lu finish_ms=%lu\n", static_cast<unsigned long>(inFlight.n),
+                    inFlight.full ? "full" : "fast", static_cast<unsigned long>(now - inFlight.startMs),
+                    static_cast<unsigned long>(millis() - f0));
+  logWake(millis());
+}
+
+// Refreshes the panel with what drawFrame() drew, in the background but for
+// `sleepScreen`: full and blocking, the panel's analog circuits turned off
+// after it (FreeInk's turnOffScreen), as PxOS's sleep screen is. The start's
+// line says where the time went, as PxOS's `ui: shown` line does: drawing
+// while the panel was free (draw_ms) and while it was busy (ahead_ms),
+// waiting for the last refresh to end and FreeInk's finish of it (sync_ms),
+// the call (call_ms, which returns when the waveform starts), how many
+// inputs it shows and how long the first of them waited for it (input_ms).
+void refreshPanel(bool sleepScreen = false) {
+  const bool full = drawn.full || sleepScreen;
+  const uint32_t syncStart = millis();
+  display.waitRefreshComplete();
+  refreshDone(millis());
+  const uint32_t start = millis();
+  const auto mode = full ? EInkDisplay::FULL_REFRESH : EInkDisplay::FAST_REFRESH;
+  if (sleepScreen || !kAsyncRefresh) {
+    display.displayBuffer(mode, sleepScreen);
+  } else {
+    display.displayBufferAsync(mode);
+  }
+  const uint32_t called = millis();
   ++refreshes;
-  serial_log::print("wx: refresh n=%lu mode=%s ms=%lu\n", static_cast<unsigned long>(refreshes), full ? "full" : "fast",
-                    static_cast<unsigned long>(millis() - t0));
+  serial_log::print("wx: refresh start n=%lu mode=%s inputs=%d draw_ms=%lu ahead_ms=%lu sync_ms=%lu call_ms=%lu "
+                    "input_ms=%lu\n",
+                    static_cast<unsigned long>(refreshes), full ? "full" : "fast", drawn.inputs,
+                    static_cast<unsigned long>(drawn.drawMs), static_cast<unsigned long>(drawn.aheadMs),
+                    static_cast<unsigned long>(start - syncStart), static_cast<unsigned long>(called - start),
+                    static_cast<unsigned long>(drawn.inputs > 0 ? start - drawn.firstAt : 0));
+  inFlight = {true, full, refreshes, start};
+  drawn = Drawn{};
+  // Blocking, or a driver that fell back to blocking: done already.
+  if (!refreshing()) refreshDone(millis());
 }
 
 void show(bool full, bool sleepScreen = false) {
-  drawScreen();
-  refreshPanel(full, sleepScreen);
+  drawFrame(full, false);
+  refreshPanel(sleepScreen);
 }
 
 // The splash screen (ui/splash.h), as PxOS's src/main.cpp shows it, with
@@ -424,9 +532,32 @@ void finishSplash() {
   power::board::deepSleep();
 }
 
+// A wake from light sleep, logged once its screen is up: when the refresh
+// that shows it is seen done, as PxOS logs its wake.
+struct WakeShown {
+  bool pending = false;
+  int64_t sleptMs = 0;
+  const char* sleptFrom = "";
+  uint32_t lightMs = 0, touchMs = 0, startMs = 0;
+  int battery = -1;
+  char chip[24] = {};
+};
+WakeShown wakeShown;
+
+void logWake(uint32_t now) {
+  if (!wakeShown.pending) return;
+  wakeShown.pending = false;
+  serial_log::print("wx: wake stage=light slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu battery=%d "
+                    "clock_chip=%s ms_to_screen=%lu t=%lu\n",
+                    static_cast<long long>(wakeShown.sleptMs), wakeShown.sleptFrom,
+                    static_cast<unsigned long>(wakeShown.lightMs), static_cast<unsigned long>(wakeShown.touchMs),
+                    wakeShown.battery, wakeShown.chip, static_cast<unsigned long>(now - wakeShown.startMs),
+                    static_cast<unsigned long>(now));
+}
+
 // Back from light sleep: the touch controller powered and reset again,
 // the clock and the battery read, and the screen it slept on drawn with a
-// full refresh.
+// full refresh, in the background as every refresh but the sleep screen's.
 void wakeFromLight(bool chipOkAtSleep, int64_t chipAtSleep, uint64_t timerAtSleep, uint32_t asleepAt) {
   const uint32_t w0 = millis();
   input.begin();
@@ -445,15 +576,16 @@ void wakeFromLight(bool chipOkAtSleep, int64_t chipAtSleep, uint64_t timerAtSlee
   takeBattery(battery, "wake");
   // The light back as it was, before the screen's refresh, as PxOS does.
   applyLight("wake");
+  wakeShown.pending = true;
+  wakeShown.sleptMs = slept.ms;
+  wakeShown.sleptFrom = slept.source;
+  wakeShown.lightMs = w0 - asleepAt;
+  wakeShown.touchMs = touchMs;
+  wakeShown.startMs = w0;
+  wakeShown.battery = battery;
+  power::formatClockChip(chipOk, chip, wakeShown.chip, sizeof(wakeShown.chip));
   show(true);
   const uint32_t now = millis();
-  char chipText[24];
-  power::formatClockChip(chipOk, chip, chipText, sizeof(chipText));
-  serial_log::print("wx: wake stage=light slept_ms=%lld slept_from=%s light_ms=%lu touch_ms=%lu battery=%d "
-                    "clock_chip=%s ms_to_screen=%lu t=%lu\n",
-                    static_cast<long long>(slept.ms), slept.source, static_cast<unsigned long>(w0 - asleepAt),
-                    static_cast<unsigned long>(touchMs), battery, chipText, static_cast<unsigned long>(now - w0),
-                    static_cast<unsigned long>(now));
   autoSleep.activity(now);
   quietCompaction.activity(now);
   lastClockMs = lastBatteryMs = now;
@@ -599,10 +731,10 @@ void setup() {
   // Home, drawn while the splash's refresh runs on. That refresh was the
   // full one a reset needs, so Home replaces it with a fast one, as one
   // screen replaces another. With no splash, a wake from deep sleep, a full
-  // one.
-  drawScreen();
+  // one. Its refresh runs on into loop(), which reads touch meanwhile.
+  drawFrame(!splash.up, false);
   finishSplash();
-  refreshPanel(!splash.up);
+  refreshPanel();
   autoSleep.activity(millis());
 }
 
@@ -610,6 +742,7 @@ void loop() {
   input.update();
   const uint32_t now = millis();
   bool changed = false;
+  const int inputsBefore = drawn.inputs;
 
   // The power button: a short press sleeps once it comes up (power.h). A
   // long press, held 2 s, turns the light on or off, as PxOS's does; no
@@ -629,8 +762,15 @@ void loop() {
     }
   }
 
-  // FreeInk calls the pad below the screen the Home key.
-  if (input.wasHomeKeyTapped()) changed |= shell->bottom(now);
+  // The pad and touch, read every loop, a refresh running or not, and given
+  // to the shell as they are read: a contact's press and its lift, in the
+  // order they came. The shell's work for one is small (it draws nothing),
+  // so nothing waits in a queue: what changed is drawn below, ahead of the
+  // panel if it is busy. FreeInk calls the pad below the screen the Home key.
+  if (input.wasHomeKeyTapped() && shell->bottom(now)) {
+    changed = true;
+    inputChanged(now);
+  }
   if (input.wasTouchPressed()) {
     const InputManager::TouchPoint p = input.getTouchPoint();
     const probe::Point at = probe::panelToPortrait({p.x, p.y});
@@ -641,7 +781,10 @@ void loop() {
     contact = false;
     const InputManager::TouchPoint p = input.getTouchPoint();
     const probe::Point at = probe::panelToPortrait({p.x, p.y});
-    changed |= shell->release(at.x, at.y, static_cast<uint32_t>(input.lastTouchHeldMs()), now);
+    if (shell->release(at.x, at.y, static_cast<uint32_t>(input.lastTouchHeldMs()), now)) {
+      changed = true;
+      inputChanged(now);
+    }
   }
 
   // Any touch or button starts auto-sleep's wait again, and so does
@@ -687,29 +830,38 @@ void loop() {
     storeSettings(Stored::Appearance);
     full = true;
   }
-  if (full) {
-    show(true);
-  } else if (changed) {
-    show(false);
+  // What changed, drawn now: ahead of the panel while it is still busy with
+  // the last refresh, and refreshed once it is free.
+  const bool busyBefore = refreshing();
+  if (!busyBefore) refreshDone(now);
+  if (full || changed) {
+    drawFrame(full, busyBefore);
+    if (busyBefore)
+      serial_log::print("wx: drawn ahead inputs=%d full=%d\n", drawn.inputs - inputsBefore, full ? 1 : 0);
   }
+  if (!busyBefore && drawn.any) refreshPanel();
   // A memo being typed is saved once typing pauses (docs/wxos.md, "Typing
-  // in a memo"): here, after the keystroke's refresh has ended and with no
-  // finger down, so the write delays no refresh.
-  if (!contact) shell->saveIfDue(millis());
+  // in a memo"): only with the panel free and nothing left to draw, and
+  // with no finger down, so the write delays no refresh and comes between
+  // no tap and the screen it changes.
+  const bool busy = refreshing() || drawn.any;
+  if (!contact && !busy) shell->saveIfDue(millis());
 
-  // Every refresh blocks, so nothing is left to draw by now.
-  if (!sleepPending && autoSleep.due(now, kAutoSleepMinutes, false)) {
+  // Sleep waits for the panel to be free and nothing left to draw, as
+  // PxOS's does; the shell saves the memo first (Shell::sleep()).
+  if (!sleepPending && autoSleep.due(now, kAutoSleepMinutes, busy)) {
     sleepPending = true;
     sleepCause = power::Cause::Auto;
     sleepPress = power::Press::None;
     sleepHeldMs = 0;
   }
-  if (sleepPending && !powerButton.down()) {
+  if (sleepPending && !busy && !powerButton.down()) {
     sleepPending = false;
     sleepNow(sleepCause, sleepPress, sleepHeldMs);
   } else if (!sleepPending) {
-    // A minute untouched, and not about to sleep (which compacts anyway).
-    quietCompaction.idle(now, contact || powerButton.down());
+    // A minute untouched, and not about to sleep (which compacts anyway),
+    // with the panel free.
+    quietCompaction.idle(now, busy || contact || powerButton.down());
   }
   delay(kPollMs);
 }
