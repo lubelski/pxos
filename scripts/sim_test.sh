@@ -1323,6 +1323,23 @@ else
   failures=$((failures + 1))
 fi
 
+# A memo open to read (docs/wxos.md, "A memo open"): the two-line bar, a
+# second page, and the card opening the memo again; on a blank flash
+# folder, which must stay blank.
+rm -rf "$OUT/wx/memo"
+mkdir -p "$OUT/wx/memo"
+runin wx x4sim-wx wx-memo --flash-dir "$OUT/wx/memo/flash"
+same wx/wx-memo-grocery.png wx-seeded-memo.png
+same wx/wx-memo-packing-2.png wx-seeded-memo-page-2.png
+same wx/wx-memo-again.png wx-seeded-memo-page-2.png
+count wx/wx-memo.log '^wx: store write_refused ' 0
+if [ -e "$OUT/wx/memo/flash" ]; then
+  echo "FAIL  wx/memo/flash was written; WxOS must leave a blank partition blank"
+  failures=$((failures + 1))
+else
+  echo "pass  wx/memo/flash is still blank"
+fi
+
 # --- Packaging ----------------------------------------------------------------
 
 # package.sh refuses a build whose id is not the tree's (a stale build).

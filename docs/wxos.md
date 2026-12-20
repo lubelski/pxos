@@ -106,6 +106,61 @@ width, left Screen edges' value no room, and 320 px, the first build's,
 left Sleep picture's none. A tap on the status line opens it on Home, in
 the launcher and in an app, the border above it included.
 
+## A memo open
+
+A tap on a row of Memos' list opens the memo, to read. Typing into it
+needs WxOS to write the record store, which it does not yet
+([The data partition](#the-data-partition)), so the memo is read only for
+now. Built so, from the design's round 5 (rows P and S).
+
+- **Its bar** is two lines and taller than the list's: the app's name,
+  "Memos", in Small above, and the memo's first line in Title below, cut
+  with an ellipsis 16 px before the ellipsis menu's first dot when it is
+  long. A back mark, a chevron pointing left, sits at the left, and the
+  ellipsis at the right, both centred on the bar's height (the owner,
+  2026-12-20: "`Memos` in small type above. `Grocery List` is in title
+  type. the bar is taller. the cheveron is vertically centered on the
+  bar"). The bar is 72 px, from the status line at y 30 to its 2 px rule at
+  y 102, its middle at y 66; the two lines start at x 38, clear of the back
+  mark, Small's line from y 38 and Title's from y 62. The list's bar stays
+  one line, 52 px. Those numbers are the session's drawing, not the
+  owner's.
+- **Under it,** the memo's whole text, the first line included, in Main,
+  wrapped at spaces to the list's width (x 16 to 456), on lines 40 px apart
+  from y 112: 17 lines a page with no border. That the first line shows
+  again is the session's proposal (row S's S2), not yet chosen by the
+  owner: nothing moves when typing comes, since the title is typed where
+  the rest is.
+- **Paging** is a list's: a flick up or down on the text turns a page, with
+  the thin scroll bar from the bar's rule to 8 px above the area's foot,
+  shown only when there is more than one page.
+- **Back:** a tap on the back mark, or anywhere on the bar's left half,
+  goes back to the list, on the page it was on. The bar's right half but
+  the ellipsis does nothing.
+- **The memo is the card's place.** Leaving to Home and coming back by the
+  card opens the memo again, on the page it was on; going back to the list
+  and opening a memo starts it at its top. Home's Memos card keeps showing
+  the list (`wx::Card` keeps the memo's id and its page beside the list's).
+- **The ellipsis menu** on an open memo leaves out what would write:
+  Category, Delete and New memo. What is left is Preferences… and About
+  Memos, which are not built and close the menu, as on the list.
+- **A tap on the text** does nothing yet, and the log says so.
+- Tasks' rows still open nothing.
+
+The log: `wx: memo open id=N place=P pages=K` (P the row's place in the
+list showing, from 1), `wx: memo page id=N from=1 to=2 of=2`, `wx: memo
+closed id=N why=back`, `wx: menu open app=memos memo=N`, and `wx: not
+built what=edit app=memos id=N` for a tap on the text. A memo gone from
+the store since it opened (not possible while WxOS writes nothing) goes
+back to the list, `why=gone`.
+
+How it was checked: `test_wx`'s `test_memo_open` taps through the list,
+the bar, the menu, the pages, Home and back, checks the rule at y 102 and
+the title clear of the dots, and checks each new screen dark against its
+light self; `test_simulator_memo` draws what `sim/scenarios/wx-memo.txt`
+shows, which `sim_test.sh` runs on a blank flash folder, checks byte for
+byte, and checks the folder stays blank.
+
 ## Menus
 
 One widget serves both menus.
@@ -273,9 +328,10 @@ the launcher grid, Memos and Tasks under the new top bar, the ellipsis
 menu with its Category and Sort by layers, flick paging, the power
 button's sleep and wake with its sleep pictures, the device's menu with
 Light, Dark mode, Screen edges and Sleep picture, the frontlight, dark
-mode, the black border, and the splash screen at a restart. Opening or
-editing a record, search, the device's menu's Wi-Fi, turning and Settings
-rows, and other settings are not built. It runs in the
+mode, the black border, the splash screen at a restart, and a memo opened
+to read ([A memo open](#a-memo-open)). Editing a record, opening a task,
+search, the device's menu's Wi-Fi, turning and Settings rows, and other
+settings are not built. It runs in the
 simulator and the host tests, and builds and packages as firmware that
 `flash.sh --wxos` writes ([below](#on-the-device)); it has not run on a
 device.
@@ -761,4 +817,7 @@ What only the device can show:
   refresh at the toggle is enough to clear the light screen's ghost.
 - Whether the dark splash's full refresh leaves anything of the screen
   before the restart.
+- How a memo open reads at arm's length: Main's stand-in on 40 px lines,
+  the two-line bar, and whether the back mark and the bar's left half are
+  easy to hit and hard to hit by mistake.
 

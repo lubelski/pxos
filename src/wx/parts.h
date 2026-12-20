@@ -17,6 +17,13 @@ constexpr int kAppLineTop = 30;  // the app's line: its title and the ellipsis
 constexpr int kAppRuleY = 82;    // a 2 px rule under the app's line
 constexpr int kContentTop = 84;
 constexpr int kRowH = 56;
+// An open record's bar (docs/wxos.md, "A memo open"): two lines, the app's
+// name in Small above the record's first line in Title, 72 px from the
+// status line to its 2 px rule at y 102; the back mark at its left and the
+// ellipsis at its right, both on its middle.
+constexpr int kRecordRuleY = 102;
+constexpr int kRecordContentTop = 104;
+constexpr int kRecordTextX = 38;  // the two lines' left, clear of the back mark
 }  // namespace geo
 
 // Where WxOS's screens lay out: the screen inside the black border
@@ -40,6 +47,19 @@ struct Area {
   constexpr ui::Rect ellipsisTap() const {
     return {w - 80, geo::kAppLineTop, 80, geo::kAppRuleY - geo::kAppLineTop};
   }
+  // An open record's bar: its middle, y 66; the ellipsis's tap target its
+  // right end, as the app's line's; going back its left half, the back
+  // mark included.
+  static constexpr int kRecordMidY = (geo::kAppLineTop + geo::kRecordRuleY) / 2;
+  constexpr ui::Rect recordEllipsisTap() const {
+    return {w - 80, geo::kAppLineTop, 80, geo::kRecordRuleY - geo::kAppLineTop};
+  }
+  constexpr ui::Rect recordBackTap() const { return {0, geo::kAppLineTop, w / 2, geo::kRecordRuleY - geo::kAppLineTop}; }
+  // An open record's text: lines 40 px apart from 8 px under the bar's
+  // rule, as many as fit 8 px above the area's foot (17 with no border).
+  static constexpr int kTextPitch = 40;
+  static constexpr int kTextTop = geo::kRecordContentTop + 8;
+  constexpr int textLinesPerPage() const { return (h - 8 - kTextTop) / kTextPitch; }
   // The scroll bar: its rail the 1 px column x 472, from the content's top
   // to the foot's rule.
   constexpr int scrollRail() const { return w - 8; }
@@ -62,12 +82,21 @@ void statusLine(ui::Surface& s, const Area& a, const char* time, int percent);
 // it in Small (empty for none), the ellipsis at the right, a 2 px rule.
 void appLine(ui::Surface& s, const Area& a, const char* title, const char* filter);
 void ellipsis(ui::Surface& s, float cx, float cy, float d = 6, float gap = 10);
+// An open record's bar, two lines: the back mark at the left, the app's
+// name in Small above the record's first line in Title, that cut with an
+// ellipsis before the ellipsis menu's dots, the dots, a 2 px rule.
+void recordLine(ui::Surface& s, const Area& a, const char* app, const char* title);
+// The back mark: a chevron pointing left, 12 x 20, its left at x, centred
+// on cy.
+void chevronLeft(ui::Surface& s, int x, int cy);
 // A list's row `i` of the page: its rule under it, from x 16 to the
 // area's textRight().
 ui::Rect rowRect(const Area& a, int i);
 void rowRule(ui::Surface& s, const Area& a, int i);
-// The scroll bar for `page` of `pages`, shown only when there is more than one.
+// The scroll bar for `page` of `pages`, shown only when there is more than
+// one, from y `top` (the content's) to `bottom` (the foot's rule).
 void scrollBar(ui::Surface& s, const Area& a, int page, int pages);
+void scrollBar(ui::Surface& s, const Area& a, int page, int pages, int top, int bottom);
 // The foot: a 1 px rule and a button at its left (empty label: none).
 void foot(ui::Surface& s, const Area& a, const char* button);
 // A button: a 2 px border with square corners, its label centred in Main.

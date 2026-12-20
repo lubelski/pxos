@@ -8,6 +8,7 @@
 #include "../ui/clock.h"
 #include "../ui/dark.h"
 #include "../ui/flick.h"
+#include "../ui/text.h"
 #include "../ui/text_fit.h"
 #include "parts.h"
 #include "type.h"
@@ -33,6 +34,7 @@ enum LayerKind : int {
   kLightLayer = 7,
   kBrightnessLayer = 8,
   kWarmthLayer = 9,
+  kMemoMenu = 10,
 };
 
 // The device's menu's rows, top to bottom, and the Light layer's.
@@ -533,6 +535,7 @@ bool Shell::onLauncher(Gesture g, int x, int y) {
 
 bool Shell::onApp(Gesture g, int x, int y) {
   Card& c = card();
+  if (c.memo != 0) return onMemo(g, x, y);
   if (g == Gesture::Up || g == Gesture::Down) {
     if (!listApp(c.app) || y < geo::kContentTop || y >= area_.footRuleY()) return false;
     const int n = pagesOf(c, clockBaseMs_);
@@ -553,10 +556,96 @@ bool Shell::onApp(Gesture g, int x, int y) {
     return false;
   }
   if (listApp(c.app) && y >= geo::kContentTop && y < area_.rowsBottom()) {
-    log("wx: not built what=open_record app=%s row=%d", ui::appKey(c.app), (y - geo::kContentTop) / geo::kRowH);
+    const int row = (y - geo::kContentTop) / geo::kRowH;
+    if (c.app == AppId::Memos) return openMemo(row);
+    log("wx: not built what=open_record app=%s row=%d", ui::appKey(c.app), row);
     return false;
   }
   return false;
+}
+
+// --- A memo open -------------------------------------------------------------
+
+namespace {
+// A memo's text wrapped to the screen: in Main, from x 16 to the area's
+// textRight(), clear of the scroll bar.
+void wrapMemo(const Area& a, const std::string& text, std::vector<ui::TextLine>& lines) {
+  ui::wrapText(type::main(), text, a.textRight() - geo::kTitleX, lines);
+}
+}  // namespace
+
+bool Shell::openMemoText(const Card& c, ui::Memo& out) const { return c.memo != 0 && memos_.find(c.memo, out); }
+
+int Shell::memoPagesOf(const ui::Memo& m) const {
+  std::vector<ui::TextLine> lines;
+  wrapMemo(area_, m.text, lines);
+  const int per = area_.textLinesPerPage();
+  return std::max(1, (static_cast<int>(lines.size()) + per - 1) / per);
+}
+
+// A row of Memos' list: the memo on it opens, to read, on its first page.
+bool Shell::openMemo(int row) {
+  Card& c = card();
+  applyFilter(c);
+  const int at = c.page * area_.rowsPerPage() + row;
+  if (row < 0 || at >= memos_.count()) return false;
+  const ui::Memo m = memos_.at(at);
+  c.memo = m.id;
+  c.memoPage = 0;
+  log("wx: memo open id=%lu place=%d pages=%d", static_cast<unsigned long>(m.id), at + 1, memoPagesOf(m));
+  logShown("memo");
+  return true;
+}
+
+// Back to the list, on the page it was on.
+bool Shell::closeMemo(const char* why) {
+  Card& c = card();
+  log("wx: memo closed id=%lu why=%s", static_cast<unsigned long>(c.memo), why);
+  c.memo = 0;
+  c.memoPage = 0;
+  logShown(why);
+  return true;
+}
+
+bool Shell::onMemo(Gesture g, int x, int y) {
+  Card& c = card();
+  ui::Memo m;
+  if (!openMemoText(c, m)) {
+    // Gone from the store since it opened: the list again.
+    closeMemo("gone");
+    return true;
+  }
+  if (g == Gesture::Up || g == Gesture::Down) {
+    if (y < geo::kRecordContentTop) return false;
+    const int n = memoPagesOf(m);
+    c.memoPage = std::min(c.memoPage, n - 1);
+    const int to = std::clamp(c.memoPage + (g == Gesture::Up ? 1 : -1), 0, n - 1);
+    log("wx: memo page id=%lu from=%d to=%d of=%d", static_cast<unsigned long>(c.memo), c.memoPage + 1, to + 1, n);
+    if (to == c.memoPage) return false;
+    c.memoPage = to;
+    logShown("page");
+    return true;
+  }
+  if (g != Gesture::Tap) return false;
+  if (area_.recordEllipsisTap().contains(x, y)) {
+    openMemoMenu();
+    return true;
+  }
+  if (area_.recordBackTap().contains(x, y)) return closeMemo("back");
+  if (y >= geo::kRecordContentTop) log("wx: not built what=edit app=memos id=%lu", static_cast<unsigned long>(c.memo));
+  return false;
+}
+
+// An open memo's menu: what needs no write to the store. Category, Delete
+// and New memo would write, and WxOS writes none yet, so they are left out.
+void Shell::openMemoMenu() {
+  std::vector<MenuItem> items;
+  items.push_back({"Preferences…"});
+  items.push_back({"About Memos"});
+  menu_.popover(std::move(items), area_.ellipsisCx(), Area::kRecordMidY + 7, 276, area_.w - 8);
+  menuLayerKind_[0] = kMemoMenu;
+  log("wx: menu open app=memos memo=%lu", static_cast<unsigned long>(card().memo));
+  logShown("menu");
 }
 
 // --- The menu --------------------------------------------------------------
@@ -621,6 +710,12 @@ void Shell::openLayer(int row) {
 
 bool Shell::choose(int layer, int row) {
   const int kind = menuLayerKind_[layer];
+  if (kind == kMemoMenu) {
+    log("wx: not built what=menu_item item=\"%s\"", menu_.layer(layer).items[static_cast<size_t>(row)].label.c_str());
+    menu_.close();
+    logShown("menu_closed");
+    return true;
+  }
   if (kind >= kDeviceMenu) return chooseDevice(layer, kind, row);
   Card& c = card();
   const MenuLayer& l = menu_.layer(layer);
@@ -968,8 +1063,33 @@ void Shell::drawList(Surface& s, const Card& c, uint32_t nowMs) const {
   scrollBar(s, area_, c.page, pagesOf(c, nowMs));
 }
 
+void Shell::drawMemo(Surface& s, const Card& c, const ui::Memo& m) const {
+  // The two-line bar, then the memo's whole text, the first line too, in
+  // Main, a page of it, with the thin scroll bar when there are more.
+  recordLine(s, area_, ui::appTitle(AppId::Memos), ui::memoTitle(m.text).c_str());
+  std::vector<ui::TextLine> lines;
+  wrapMemo(area_, m.text, lines);
+  const int per = area_.textLinesPerPage();
+  const int pages = std::max(1, (static_cast<int>(lines.size()) + per - 1) / per);
+  const int page = std::min(c.memoPage, pages - 1);
+  for (int i = 0; i < per; ++i) {
+    const int k = page * per + i;
+    if (k >= static_cast<int>(lines.size())) break;
+    const ui::TextLine& l = lines[static_cast<size_t>(k)];
+    const std::string t = m.text.substr(static_cast<size_t>(l.start), static_cast<size_t>(l.end - l.start));
+    const int top = Area::kTextTop + i * Area::kTextPitch;
+    s.text(type::main(), geo::kTitleX, type::capsTop(type::main(), top, Area::kTextPitch), t.c_str(), kBlack);
+  }
+  scrollBar(s, area_, page, pages, geo::kRecordContentTop, area_.h - 8);
+}
+
 void Shell::drawApp(Surface& s, const Card& c, uint32_t nowMs) const {
   statusLine(s, area_, shownTime_.c_str(), battery_);
+  ui::Memo m;
+  if (c.app == AppId::Memos && openMemoText(c, m)) {
+    drawMemo(s, c, m);
+    return;
+  }
   appLine(s, area_, ui::appTitle(c.app), filterName(c).c_str());
   if (listApp(c.app)) {
     drawList(s, c, nowMs);
