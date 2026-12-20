@@ -579,12 +579,14 @@ void test_device_menu() {
   CHECK(r.tap(300, 10));
   CHECK(r.shell.menu().depth() == 1);
   const wx::MenuLayer& first = r.shell.menu().layer(0);
-  CHECK(first.items.size() == 3);
+  CHECK(first.items.size() == 5);
   CHECK(first.items[0].label == "Sun 29 Nov" && first.items[0].value == "87%");
-  CHECK(first.items[1].label == "Screen edges" && first.items[1].value == "Off" && first.items[1].leadsOn);
+  CHECK(first.items[1].label == "Light" && first.items[1].value == "Off" && first.items[1].leadsOn);
   CHECK(first.items[1].ruleBefore);
-  CHECK(first.items[2].label == "Sleep picture" && first.items[2].value == "Shuffle" && first.items[2].leadsOn);
-  CHECK(!first.items[2].ruleBefore);
+  CHECK(first.items[2].label == "Dark mode" && first.items[2].value == "Off" && !first.items[2].leadsOn);
+  CHECK(first.items[3].label == "Screen edges" && first.items[3].value == "Off" && first.items[3].leadsOn);
+  CHECK(first.items[4].label == "Sleep picture" && first.items[4].value == "Shuffle" && first.items[4].leadsOn);
+  for (int i = 2; i < 5; ++i) CHECK(!first.items[static_cast<size_t>(i)].ruleBefore);
   // Its caret on the status line, under the time; the box centred.
   CHECK(first.caretX == kScreenW / 2 && first.caretTipY == wx::geo::kStatusH);
   CHECK(first.box.x + first.box.w / 2 == kScreenW / 2);
@@ -593,7 +595,7 @@ void test_device_menu() {
   const Rect date = r.shell.menu().rowRect(0, 0);
   CHECK(!r.tap(date.x + 40, date.y + date.h / 2));
   CHECK(r.shell.menu().depth() == 1);
-  const Rect edges = r.shell.menu().rowRect(0, 1);
+  const Rect edges = r.shell.menu().rowRect(0, 3);
   CHECK(r.tap(edges.x + 40, edges.y + edges.h / 2));
   CHECK(r.shell.menu().depth() == 2);
   const wx::MenuLayer& second = r.shell.menu().layer(1);
@@ -607,6 +609,12 @@ void test_device_menu() {
   CHECK(third.title == "Right" && third.items.size() == 4 && third.marked == 0);
   CHECK(third.items[2].label == "8 px");
   render(r, "device-edge-right");
+  // Where sim/scenarios/wx-edges-1.txt taps, with no border.
+  {
+    const Rect top = r.shell.menu().rowRect(1, 0);
+    std::printf("  screen edges row at %d,%d; Top at %d,%d\n", edges.x + 40, edges.y + edges.h / 2, top.x + 40,
+                top.y + top.h / 2);
+  }
   // The width already set closes the menu as any choice does, and changes
   // nothing.
   const Rect off = r.shell.menu().rowRect(2, 0);
@@ -627,13 +635,13 @@ void test_device_menu() {
   CHECK(logged("wx: black_border top=0 bottom=0 left=0 right=8 area=0,0,472x800 rows=11 why=menu"));
   // The menu shows it next time, in its own area.
   r.tap(300, 10);
-  CHECK(r.shell.menu().layer(0).items[1].value == "Mixed");
+  CHECK(r.shell.menu().layer(0).items[3].value == "Mixed");
   CHECK(r.shell.menu().layer(0).caretX == 472 / 2);
   // Opens over an app too, and over the launcher.
   r.tap(60, 600);
   r.shell.openApp(AppId::Memos, "test");
   CHECK(r.tap(100, 5));
-  CHECK(r.shell.menu().depth() == 1 && r.shell.menu().layer(0).items[1].label == "Screen edges");
+  CHECK(r.shell.menu().depth() == 1 && r.shell.menu().layer(0).items[3].label == "Screen edges");
   r.tap(60, 600);
   r.shell.bottom(r.t);
   r.shell.bottom(r.t);
@@ -648,13 +656,13 @@ void test_device_menu() {
 void test_sleep_picture_menu() {
   Rig r;
   CHECK(r.tap(300, 10));
-  const Rect row = r.shell.menu().rowRect(0, 2);
+  const Rect row = r.shell.menu().rowRect(0, 4);
   CHECK(r.tap(row.x + 40, row.y + row.h / 2));
   CHECK(r.shell.menu().depth() == 2);
   const wx::MenuLayer& l = r.shell.menu().layer(1);
   CHECK(l.title == "Sleep picture" && l.items.size() == 7 && l.marked == 0);
   CHECK(l.items[0].label == "Shuffle" && l.items[1].label == "Great Wave" && l.items[6].label == "Dots");
-  CHECK(r.shell.menu().layer(0).opened == 2);
+  CHECK(r.shell.menu().layer(0).opened == 4);
   // Every picture's name clears the row's label as the row's value, by
   // 12 px: the label from 14 px in, the value's right 40 px in.
   const int labelRight = 14 + Surface::textWidth(wx::type::main(), "Sleep picture");
@@ -676,7 +684,7 @@ void test_sleep_picture_menu() {
   CHECK(!r.shell.takeBorderChosen());
   // The menu shows it next time, marked in the layer.
   r.tap(300, 10);
-  CHECK(r.shell.menu().layer(0).items[2].value == "Peacock Skirt");
+  CHECK(r.shell.menu().layer(0).items[4].value == "Peacock Skirt");
   r.tap(row.x + 40, row.y + row.h / 2);
   CHECK(r.shell.menu().layer(1).marked == 3);
   render(r, "device-sleep-picture-chosen");
@@ -697,6 +705,8 @@ void test_sleep_picture_menu() {
               peacock.y + peacock.h / 2);
 }
 
+bool sameRect(const Rect& a, const Rect& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; }
+
 // Pixels inside `in` of the screen's edges are all black, and the row and
 // column just inside them are not all black.
 bool borderDrawn(const Screen& sc, const Insets& in) {
@@ -707,6 +717,242 @@ bool borderDrawn(const Screen& sc, const Insets& in) {
       if (under && px(x, y) != kBlack) return false;
     }
   return true;
+}
+
+// The device's menu's Light (docs/wxos.md, "Light"): a layer of the light
+// on or off, a toggle changed in place, and Brightness and Warmth, each a
+// layer of five steps. A step closes the menu and turns the light on, as
+// PxOS's Light panel does; the power button's hold toggles it.
+void test_light_menu() {
+  Rig r;
+  r.shell.setLight({false, 2, 2}, "settings");
+  CHECK(logged("wx: light set on=0 brightness=3 warmth=Neutral why=settings"));
+  CHECK(r.tap(300, 10));
+  const Rect lightRow = r.shell.menu().rowRect(0, 1);
+  CHECK(r.tap(lightRow.x + 40, lightRow.y + lightRow.h / 2));
+  CHECK(r.shell.menu().depth() == 2);
+  const wx::MenuLayer& l = r.shell.menu().layer(1);
+  CHECK(l.title == "Light" && l.items.size() == 3 && l.marked == -1);
+  CHECK(l.items[0].label == "Light" && l.items[0].value == "Off" && !l.items[0].leadsOn);
+  CHECK(l.items[1].label == "Brightness" && l.items[1].value == "3" && l.items[1].leadsOn);
+  CHECK(l.items[2].label == "Warmth" && l.items[2].value == "Neutral" && l.items[2].leadsOn);
+  CHECK(r.shell.menu().layer(0).opened == 1);
+  CHECK(logged("wx: menu layer=Light depth=2"));
+  render(r, "device-light");
+  // The toggle: in place, the menu open as it was, every row where it was.
+  const Rect toggle = r.shell.menu().rowRect(1, 0);
+  const Rect boxBefore = r.shell.menu().layer(1).box;
+  logLines.clear();
+  CHECK(r.tap(toggle.x + 40, toggle.y + toggle.h / 2));
+  CHECK(r.shell.menu().depth() == 2 && sameRect(r.shell.menu().layer(1).box, boxBefore));
+  CHECK(r.shell.light().on && r.shell.takeLightChosen() && !r.shell.takeLightChosen());
+  CHECK(r.shell.menu().layer(1).items[0].value == "On" && r.shell.menu().layer(0).items[1].value == "On");
+  CHECK(logged("wx: light set on=1 brightness=3 warmth=Neutral why=menu"));
+  render(r, "device-light-on");
+  // Brightness: its five steps, the current one marked.
+  const Rect bright = r.shell.menu().rowRect(1, 1);
+  CHECK(r.tap(bright.x + 40, bright.y + bright.h / 2));
+  CHECK(r.shell.menu().depth() == 3);
+  const wx::MenuLayer& b = r.shell.menu().layer(2);
+  CHECK(b.title == "Brightness" && b.items.size() == 5 && b.marked == 2);
+  CHECK(b.items[0].label == "1" && b.items[4].label == "5");
+  CHECK(r.shell.menu().layer(1).box.bottom() + wx::Menu::kShadow <= r.shell.homeRuleY());
+  CHECK(b.box.y + b.box.h + wx::Menu::kShadow <= r.shell.homeRuleY());
+  render(r, "device-light-brightness");
+  // 5: the menu closes, the light takes it.
+  const Rect five = r.shell.menu().rowRect(2, 4);
+  logLines.clear();
+  CHECK(r.tap(five.x + 40, five.y + five.h / 2));
+  CHECK(!r.shell.menu().open());
+  CHECK(r.shell.light().on && r.shell.light().brightness == 4 && r.shell.takeLightChosen());
+  CHECK(logged("wx: light brightness chosen=\"5\""));
+  CHECK(logged("wx: light set on=1 brightness=5 warmth=Neutral why=menu"));
+  // Warmth, from a light turned off: Warmest turns it on at that warmth.
+  r.shell.setLight({false, 4, 2}, "test");
+  r.tap(300, 10);
+  r.tap(lightRow.x + 40, lightRow.y + lightRow.h / 2);
+  const Rect warm = r.shell.menu().rowRect(1, 2);
+  CHECK(r.tap(warm.x + 40, warm.y + warm.h / 2));
+  const wx::MenuLayer& w = r.shell.menu().layer(2);
+  CHECK(w.title == "Warmth" && w.items.size() == 5 && w.marked == 2);
+  CHECK(w.items[0].label == "Coolest" && w.items[4].label == "Warmest");
+  // Every warmth's name clears the row's label as its value, by 12 px.
+  const int labelRight = 14 + Surface::textWidth(wx::type::main(), "Brightness");
+  for (const wx::MenuItem& it : w.items)
+    CHECK(labelRight + 12 <= w.box.w - 40 - Surface::textWidth(wx::type::small(), it.label.c_str()));
+  render(r, "device-light-warmth");
+  const Rect warmest = r.shell.menu().rowRect(2, 4);
+  CHECK(r.tap(warmest.x + 40, warmest.y + warmest.h / 2));
+  CHECK(r.shell.light() == (Shell::Light{true, 4, 4}) && r.shell.takeLightChosen());
+  // The step already set, the light on: the menu closes and nothing changes.
+  r.tap(300, 10);
+  r.tap(lightRow.x + 40, lightRow.y + lightRow.h / 2);
+  r.tap(warm.x + 40, warm.y + warm.h / 2);
+  CHECK(r.tap(warmest.x + 40, warmest.y + warmest.h / 2));
+  CHECK(!r.shell.menu().open() && !r.shell.takeLightChosen());
+  // The power button's hold: off, with nothing on screen to change.
+  logLines.clear();
+  CHECK(!r.shell.toggleLight("power_button"));
+  CHECK(!r.shell.light().on && r.shell.takeLightChosen());
+  CHECK(logged("wx: light set on=0 brightness=5 warmth=Warmest why=power_button"));
+  // With the device's menu open, its Light row shows the change.
+  r.tap(300, 10);
+  CHECK(r.shell.menu().layer(0).items[1].value == "Off");
+  CHECK(r.shell.toggleLight("power_button"));
+  CHECK(r.shell.menu().layer(0).items[1].value == "On" && r.shell.menu().open());
+  // Over an app's menu, the screen does not change.
+  r.tap(60, 600);
+  r.shell.openApp(AppId::Memos, "test");
+  r.tap(444, 53);
+  CHECK(r.shell.menu().open() && !r.shell.toggleLight("power_button"));
+  // Where sim/scenarios/wx-light-1.txt taps.
+  std::printf("  light row at %d,%d; its toggle at %d,%d; brightness at %d,%d; 5 at %d,%d\n", lightRow.x + 40,
+              lightRow.y + lightRow.h / 2, toggle.x + 40, toggle.y + toggle.h / 2, bright.x + 40,
+              bright.y + bright.h / 2, five.x + 40, five.y + five.h / 2);
+}
+
+// Pixels of a draw, and the same screen drawn in the other appearance.
+Screen drawn(const Rig& r) {
+  Screen sc;
+  Surface s(sc.px.data(), RenderMode::Mono);
+  r.shell.draw(s, r.t);
+  return sc;
+}
+
+// Where the menus' shadows show, in the area's coordinates: each layer's
+// shadow, 4 px right and below its box, less what a later layer's box
+// covers. Dark, those pixels are plain black.
+std::vector<bool> shadowMask(const wx::Menu& m, const wx::Area& a) {
+  std::vector<bool> mask(static_cast<size_t>(a.w) * a.h, false);
+  auto paint = [&](const Rect& r, bool on) {
+    for (int y = std::max(0, r.y); y < std::min(a.h, r.bottom()); ++y)
+      for (int x = std::max(0, r.x); x < std::min(a.w, r.right()); ++x) mask[static_cast<size_t>(y) * a.w + x] = on;
+  };
+  for (int i = 0; i < m.depth(); ++i) {
+    const Rect b = m.layer(i).box;
+    paint({b.x + wx::Menu::kShadow, b.y + wx::Menu::kShadow, b.w, b.h}, true);
+    paint(b, false);
+  }
+  return mask;
+}
+
+// Below the status line, the dark screen is the light one turned over,
+// but where a menu's shadow shows (shadowMask()), which is plain black;
+// the status line is black as in Light, with a 1 px white line along its
+// foot; the border is as in Light.
+bool darkOf(const Screen& light, const Screen& dark, const wx::Area& a, const std::vector<bool>& shadow) {
+  for (int y = 0; y < kScreenH; ++y)
+    for (int x = 0; x < kScreenW; ++x) {
+      const size_t i = static_cast<size_t>(y) * kScreenW + x;
+      const int ax = x - a.x, ay = y - a.y;
+      const bool inArea = ax >= 0 && ay >= 0 && ax < a.w && ay < a.h;
+      if (!inArea || ay < wx::geo::kStatusH - 1) {
+        if (dark.px[i] != light.px[i]) return false;
+      } else if (ay == wx::geo::kStatusH - 1) {
+        if (dark.px[i] != kWhite) return false;
+      } else {
+        const bool sh = shadow[static_cast<size_t>(ay) * a.w + ax];
+        if (dark.px[i] != (sh ? kBlack : 255 - light.px[i])) return false;
+      }
+    }
+  return true;
+}
+
+// Dark mode (docs/wxos.md, "Dark mode"): the device's menu's toggle, in
+// place, and every screen light on black but the status line and the
+// sleep picture.
+void test_dark_mode() {
+  Rig r;
+  r.shell.openApp(AppId::Tasks, "test");
+  r.shell.openApp(AppId::Memos, "test");
+  r.shell.goHome("test");
+  // The toggle: the menu stays open with its rows in place, the
+  // appearance changes, and the glue is told once.
+  CHECK(r.tap(300, 10));
+  const Rect darkRow = r.shell.menu().rowRect(0, 2);
+  const Rect boxBefore = r.shell.menu().layer(0).box;
+  logLines.clear();
+  CHECK(r.tap(darkRow.x + 40, darkRow.y + darkRow.h / 2));
+  CHECK(r.shell.dark() && r.shell.appearance() == Appearance::Dark);
+  CHECK(r.shell.menu().depth() == 1 && sameRect(r.shell.menu().layer(0).box, boxBefore));
+  CHECK(r.shell.menu().layer(0).items[2].value == "On");
+  CHECK(r.shell.takeAppearanceChosen() && !r.shell.takeAppearanceChosen());
+  CHECK(logged("wx: appearance dark why=menu"));
+  CHECK(!r.shell.takeLightChosen() && !r.shell.takeBorderChosen());
+  render(r, "dark-device-menu");
+  // Each screen, light and dark: the dark one is the light one turned over
+  // below the status line, the menus' shadows plain black.
+  auto compare = [&](const char* name) {
+    const std::vector<bool> sh = shadowMask(r.shell.menu(), r.shell.area());
+    const Screen d = drawn(r);
+    r.shell.setAppearance(Appearance::Light, "test");
+    const Screen l = drawn(r);
+    r.shell.setAppearance(Appearance::Dark, "test");
+    CHECK(darkOf(l, d, r.shell.area(), sh));
+    render(r, name);
+  };
+  compare("dark-device-menu");
+  r.tap(darkRow.x + 40, darkRow.y + darkRow.h / 2);
+  CHECK(!r.shell.dark() && r.shell.menu().layer(0).items[2].value == "Off" && r.shell.takeAppearanceChosen());
+  r.tap(darkRow.x + 40, darkRow.y + darkRow.h / 2);
+  r.tap(60, 600);
+  CHECK(!r.shell.menu().open() && r.shell.dark());
+  compare("dark-home");
+  r.shell.bottom(r.t);
+  CHECK(r.shell.screen() == Shell::Screen::Launcher);
+  compare("dark-launcher");
+  r.shell.openApp(AppId::Memos, "test");
+  compare("dark-memos");
+  r.tap(444, 53);
+  r.tap(260, 151);
+  CHECK(r.shell.menu().depth() == 2);
+  compare("dark-memos-category");
+  r.tap(60, 760);
+  r.shell.openApp(AppId::Tasks, "test");
+  compare("dark-tasks");
+  // The Light layer, dark.
+  r.tap(300, 10);
+  const Rect lightRow = r.shell.menu().rowRect(0, 1);
+  r.tap(lightRow.x + 40, lightRow.y + lightRow.h / 2);
+  compare("dark-device-light");
+  r.tap(60, 760);
+  // The status line's alternative, for the review: the same screen with
+  // the status line turned over too, a white band. Not built.
+  r.shell.goHome("test");
+  {
+    Screen sc = drawn(r);
+    const wx::Area& a = r.shell.area();
+    Surface s(sc.px.data(), RenderMode::Mono);
+    s.invert({a.x, a.y, a.w, wx::geo::kStatusH});
+    if (!outDir.empty()) {
+      std::vector<uint8_t> frame(kFrameBytes);
+      presentMono(s, frame.data(), kWidthBytes);
+      const std::string path = outDir + "/wx-dark-home-status-white.png";
+      const bool ok = probe_png::writeHeldPng(path, frame.data(), kWidthBytes, Orientation::Upright);
+      CHECK(ok);
+      if (ok) std::printf("  wrote %s\n", path.c_str());
+    }
+  }
+  // Inside a border, which stays black.
+  r.shell.setBorder(Border::all(12), "test");
+  const Insets in = heldBorder(Border::all(12), Orientation::Upright);
+  CHECK(borderDrawn(drawn(r), in));
+  compare("dark-home-edges");
+  r.shell.setBorder(Border::all(0), "test");
+  // The sleep picture is drawn as in Light, dark mode or not.
+  r.shell.setSleepPicture("great-wave", "test");
+  r.shell.sleep();
+  CHECK(drawn(r).px == pictureAlone(*wx::findSleepPicture("great-wave")).px);
+  r.shell.wake();
+  // Where sim/scenarios/wx-light-1.txt taps.
+  std::printf("  dark mode row at %d,%d\n", darkRow.x + 40, darkRow.y + darkRow.h / 2);
+}
+
+// What sim/scenarios/wx-light-2.txt shows: Home on a blank flash, dark.
+void test_simulator_dark() {
+  Rig r(false);
+  r.shell.setAppearance(Appearance::Dark, "settings");
+  render(r, "home-empty-dark");
 }
 
 // The black border: every screen lays out inside it, and a contact is
@@ -757,7 +1003,7 @@ void test_screen_edges() {
   render(r, "edges-memos-menu");
   r.tap(a.x + 60, a.y + 600);
   CHECK(r.tap(240, 2));
-  CHECK(r.shell.menu().depth() == 1 && r.shell.menu().layer(0).items[1].label == "Screen edges");
+  CHECK(r.shell.menu().depth() == 1 && r.shell.menu().layer(0).items[3].label == "Screen edges");
   render(r, "edges-device-menu");
   r.tap(60, 600);
   // The list keeps its first row on screen when the page holds fewer rows.
@@ -858,6 +1104,25 @@ void test_splash() {
   // one sim_test.sh's wx-edges-1 stores (top 8, left 4).
   writeSplash(splash("sim"), "splash-sim");
   writeSplash(splash("sim", heldBorder({{8, 0, 4, 0}}, Orientation::Upright)), "splash-edges-sim");
+
+  // Dark (WxOS's appearance Dark): inside the border, every pixel the light
+  // splash's turned over; the border black.
+  std::vector<uint8_t> dark(kFrameBytes);
+  drawSplash(dark.data(), kWidthBytes, Orientation::Upright, "b169 0dde9f2+", U"WxOS", twelve, true);
+  bool turned = true;
+  for (int y = 0; y < kScreenH; ++y)
+    for (int x = 0; x < kScreenW; ++x) {
+      const bool edge = x < 12 || y < 12 || x >= kScreenW - 12 || y >= kScreenH - 12;
+      turned = turned && splashBlack(dark, x, y) == (edge || !splashBlack(edged, x, y));
+    }
+  CHECK(turned);
+  std::vector<uint8_t> darkPlain(kFrameBytes);
+  drawSplash(darkPlain.data(), kWidthBytes, Orientation::Upright, "b169 0dde9f2+", U"WxOS", {}, true);
+  writeSplash(darkPlain, "splash-dark");
+  // The simulator's, for wx-light-2.
+  std::vector<uint8_t> darkSim(kFrameBytes);
+  drawSplash(darkSim.data(), kWidthBytes, Orientation::Upright, "sim", U"WxOS", {}, true);
+  writeSplash(darkSim, "splash-dark-sim");
 }
 
 void test_status_line() {
@@ -888,6 +1153,9 @@ int main(int argc, char** argv) {
   test_device_menu();
   test_screen_edges();
   test_simulator_edges();
+  test_light_menu();
+  test_dark_mode();
+  test_simulator_dark();
   test_splash();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

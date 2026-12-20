@@ -1,0 +1,14 @@
+# The light and dark mode, part 2 of 2, with --splash on the same flash
+# folder and NVS as wx-light-1 (--keep-nvs): PxOS's settings record now
+# holds the light on at brightness 5 and Dark. The splash is dark
+# (test_wx's wx-splash-dark-sim), the light comes on at boot, and Home is
+# drawn dark (test_wx's wx-home-empty-dark).
+0:WAIT:^wx: settings read=loaded bytes=52 border top=0 bottom=0 left=0 right=0$
+0:WAIT:^wx: settings light on=1 brightness=5 warmth=3 appearance=dark$
+0:WAIT:^wx: splash start 
+0:SHOT:wx-light-2-splash.png
+0:WAIT:^wx: appearance dark why=settings$
+0:WAIT:^wx: light on=1 brightness=5 warmth=3 cool_duty=511 warm_duty=512 full=1023 permille=1000 ok=1 why=boot$
+0:WAIT:^wx: refresh n=1 
+0:SHOT:wx-light-2-home.png
+0:QUIT

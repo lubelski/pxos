@@ -92,7 +92,7 @@ void wordmark(Panel& p, const Rect& area, int top, const std::u32string& text) {
 }  // namespace
 
 void drawSplash(uint8_t* frame, int widthBytes, Orientation o, const char* buildId, const char32_t* name,
-                const Insets& border) {
+                const Insets& border, bool dark) {
   std::memset(frame, 0xFF, static_cast<size_t>(widthBytes) * kPanelH);
   Panel p{frame, widthBytes, o};
   // The screen inside the border, as borderedScreenRect() has it, and the
@@ -110,6 +110,13 @@ void drawSplash(uint8_t* frame, int widthBytes, Orientation o, const char* build
   std::u32string number;
   for (; *buildId && *buildId != ' '; ++buildId) number += static_cast<unsigned char>(*buildId);
   centered(p, area, standard, area.y + area.h - kPortraitH + kBuildTop, number);
+  if (!dark) return;
+  // Dark (dark.h): all of it turned over, then the border black again.
+  for (size_t i = 0; i < static_cast<size_t>(widthBytes) * kPanelH; ++i) frame[i] = static_cast<uint8_t>(~frame[i]);
+  p.fill({0, 0, p.width(), in.top});
+  p.fill({0, p.height() - in.bottom, p.width(), in.bottom});
+  p.fill({0, 0, in.left, p.height()});
+  p.fill({p.width() - in.right, 0, in.right, p.height()});
 }
 
 }  // namespace ui

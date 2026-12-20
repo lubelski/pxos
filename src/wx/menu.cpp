@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "../ui/dark.h"
 #include "../ui/marks.h"
 #include "type.h"
 
@@ -93,7 +94,9 @@ Menu::Hit Menu::at(int x, int y) const {
 
 void Menu::drawLayer(Surface& s, const MenuLayer& l, bool first) const {
   const Rect& b = l.box;
-  s.fill({b.x + kShadow, b.y + kShadow, b.w, b.h}, kBlack);
+  // Dark, paper: black once the screen is turned over, covering what is
+  // under it.
+  s.fill({b.x + kShadow, b.y + kShadow, b.w, b.h}, ui::dark() ? kWhite : kBlack);
   s.fill(b, kWhite);
   s.fill({b.x, b.y, b.w, kBorder}, kBlack);
   s.fill({b.x, b.bottom() - kBorder, b.w, kBorder}, kBlack);

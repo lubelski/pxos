@@ -2,7 +2,8 @@
 
 The X4 Pro lights its panel from the front with two strings of LEDs, one
 cool and one warm. The organizer turns the light on and off, and sets how
-bright and how warm it is. Nothing here has run on the device yet. It was
+bright and how warm it is. WxOS shares the same settings and code, from
+its device's menu ([wxos.md](wxos.md#light)). Nothing here has run on the device yet. It was
 checked in the host tests and the simulator, and the hardware facts are
 read from FreeInk's board profile, as the text says.
 
@@ -112,7 +113,9 @@ with it off, is what would settle it (`ui: battery` lines, minutes apart).
 | Duties from the steps | `power::lightDuty()`, `lightPermille()` in `src/power/power.h`; `test_power.cpp` |
 | The long press | `power::PowerButton`, `kLongPressMs` in `src/power/power.h`; `test_power.cpp` |
 | The pins | `power::board::frontlightBits()`, `setFrontlight()`, `frontlightOff()` in `src/power/board.cpp`; the simulator's model in `sim/power_board.cpp` |
+| Setting it on the board | `power::setLight()` in `src/power/frontlight.h`, which both PxOS's and WxOS's glue call |
 | Setting it from Preferences, sleep and wake | `applyLight()` and the power button in `src/main.cpp` |
+| WxOS's light: the device's menu's Light, the hold | `Shell::toggleLight()` and the Light layer in `src/wx/shell.cpp`, `applyLight()` in `src/wx/wx_main.cpp` ([wxos.md](wxos.md#light)) |
 | The panel, the action, the icon | `App::toggleLight()`, the Light panel in `src/ui/app.cpp`; `drawLightIcon()` in `src/ui/icons.cpp`; `test_ui.cpp` (`test_light`) |
 | The settings | `Settings::lightOn`, `lightBrightness`, `lightWarmth`, format 7, in `src/ui/settings.h` |
 

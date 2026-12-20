@@ -14,7 +14,8 @@
 // parts.h; docs/wxos.md, "Screen edges"), and a contact's place is taken
 // in the area's coordinates, a contact on the border where the area meets
 // it. The device's menu, opened by a tap on the status line, sets the
-// border and the sleep picture (sleep_pictures.h). Pure C++.
+// frontlight, dark mode, the border and the sleep picture
+// (sleep_pictures.h). Pure C++.
 #pragma once
 
 #include <cstdint>
@@ -80,6 +81,40 @@ class Shell {
   bool takeBorderChosen() {
     const bool c = borderChosen_;
     borderChosen_ = false;
+    return c;
+  }
+
+  // The frontlight (docs/wxos.md, "Light"): PxOS's, the same three
+  // settings in PxOS's settings record (ui/settings.h's lightOn,
+  // lightBrightness and lightWarmth, steps 0 to 4). setLight() takes what
+  // the glue read; toggleLight() is the power button's 2 s hold, true when
+  // the screen shows the change (the device's menu is open). The glue
+  // stores and sets the light after takeLightChosen().
+  struct Light {
+    bool on = false;
+    uint8_t brightness = ui::kDefaultLightStep;
+    uint8_t warmth = ui::kDefaultLightStep;
+    bool operator==(const Light& o) const { return on == o.on && brightness == o.brightness && warmth == o.warmth; }
+  };
+  void setLight(const Light& l, const char* why);
+  const Light& light() const { return light_; }
+  bool toggleLight(const char* why);
+  bool takeLightChosen() {
+    const bool c = lightChosen_;
+    lightChosen_ = false;
+    return c;
+  }
+
+  // Dark mode (docs/wxos.md, "Dark mode"): PxOS's Appearance, in PxOS's
+  // settings record. Every screen but the sleep picture draws light on
+  // black, the status line still black. The glue stores it and draws the
+  // whole screen with a full refresh after takeAppearanceChosen().
+  void setAppearance(ui::Appearance a, const char* why);
+  ui::Appearance appearance() const { return appearance_; }
+  bool dark() const { return appearance_ == ui::Appearance::Dark; }
+  bool takeAppearanceChosen() {
+    const bool c = appearanceChosen_;
+    appearanceChosen_ = false;
     return c;
   }
 
@@ -186,6 +221,10 @@ class Shell {
   void openEdgesLayer();
   void openEdgeLayer(int edge);
   void openSleepPictureLayer();
+  void openLightLayer();
+  void openLightStepLayer(bool warmth);
+  void showLightValues();
+  void logLight(const char* why) const;
   std::string sleepChoiceName() const;
   const SleepPicture* pickSleepPicture();
   bool choose(int layer, int row);
@@ -226,7 +265,8 @@ class Shell {
   int homePage_ = 0;
   Menu menu_;
   // What each layer is: 0 the app's menu, 1 Category, 2 Sort by, 3 the
-  // device's menu, 4 Screen edges, 5 one edge's widths, 6 Sleep picture.
+  // device's menu, 4 Screen edges, 5 one edge's widths, 6 Sleep picture,
+  // 7 Light, 8 Brightness, 9 Warmth.
   int menuLayerKind_[Menu::kMaxLayers] = {};
   int edgeLayer_ = 0;  // the edge the widths layer is for (ui::Edge)
   CardWay cardWay_ = CardWay::Drawn;
@@ -234,6 +274,11 @@ class Shell {
   ui::Border border_ = ui::Border::all(0);
   Area area_;
   bool borderChosen_ = false;
+
+  Light light_;
+  bool lightChosen_ = false;
+  ui::Appearance appearance_ = ui::Appearance::Light;
+  bool appearanceChosen_ = false;
 
   std::string sleepChoice_ = kShuffle;
   const SleepPicture* sleepShown_ = nullptr;

@@ -1,0 +1,10 @@
+# PxOS after WxOS set the light and dark mode: sim_test.sh runs this with
+# x4sim on the --flash-dir and --keep-nvs that wx-light-1 wrote into. PxOS
+# loads its settings record, WxOS's light (on, brightness 5) and
+# appearance (Dark) in it, sets the light at boot and draws the launcher
+# dark.
+0:WAIT:^ui: boot .* settings=loaded
+0:WAIT:^ui: light on=1 brightness=5 warmth=3 cool_duty=511 warm_duty=512 .* why=boot$
+0:WAIT:^ui: shown screen=launcher .*n=1
+0:SHOT:ui-light-dark-from-wxos.png
+0:QUIT

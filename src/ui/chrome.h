@@ -6,6 +6,7 @@
 #pragma once
 
 #include "border.h"
+#include "dark.h"
 #include "gfx.h"
 #include "line_layout.h"
 #include "marks.h"
@@ -20,18 +21,10 @@ namespace ui::chrome {
 // paper (black once turned over) where a list's or a dialog's shadow or
 // margin falls. The App turns the area's tones over after drawing
 // (App::draw()), so what is drawn here as paper shows black. Set only for
-// the length of a draw, by DarkDrawing.
-bool dark();
-class DarkDrawing {
- public:
-  explicit DarkDrawing(bool on);
-  ~DarkDrawing();
-  DarkDrawing(const DarkDrawing&) = delete;
-  DarkDrawing& operator=(const DarkDrawing&) = delete;
-
- private:
-  bool was_;
-};
+// the length of a draw, by DarkDrawing. Both are ui/dark.h's, which WxOS's
+// shell shares.
+using ui::dark;
+using ui::DarkDrawing;
 
 constexpr int kTitleH = 56;  // title tab height; a 3 px rule sits at y 52, paper under it
 // The title row's rule: 3 px from the row's foot less 4, the row under it

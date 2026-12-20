@@ -155,7 +155,9 @@ over blindly, since faux shadows and filled tabs cannot be turned over and
 still look right. It is done in two steps, both in the drawing code:
 
 1. **Dark mode's rules.** While a screen draws, `chrome::dark()` is true
-   (`chrome::DarkDrawing`, set by `App::draw()`). The shared parts in
+   (`chrome::DarkDrawing`, set by `App::draw()`; both are `ui::dark()` and
+   `ui::DarkDrawing` from `src/ui/dark.h`, which WxOS's dark mode shares,
+   [wxos.md](wxos.md#dark-mode)). The shared parts in
    `chrome.cpp` then draw by the rules above, still as dark on light: the
    tab's title in ink with no box, a dialog's band outlined, and paper
    where a shadow or margin falls. Datebook's week and the Reader's covers

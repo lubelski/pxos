@@ -93,9 +93,10 @@ Wi-Fi, dark mode and turning the screen, then Settings under a section
 rule. Sleep is the power button's, so it has no row.
 
 What is built so far: the date and the battery's percent at the top (a tap
-on them does nothing), then, under a section rule, Screen edges
-([below](#screen-edges)) and Sleep picture ([Sleep](#sleep)). The light,
-Wi-Fi, dark mode, turning and Settings rows are not built. The popover is
+on them does nothing), then, under a section rule, Light
+([below](#light)), Dark mode ([below](#dark-mode)), Screen edges
+([below](#screen-edges)) and Sleep picture ([Sleep](#sleep)). The Wi-Fi,
+turning and Settings rows are not built. The popover is
 376 px wide, centred under the time, with its caret's tip on the black
 status line's foot, so the white caret rises out of the black line and
 covers neither the time nor the battery. Its width is what lets Sleep
@@ -114,6 +115,11 @@ One widget serves both menus.
 - Between options: a stippled 1 px line that stops short of the box's
   sides. Between sections: a solid rule from edge to edge.
 - An item that leads on shows its current value, then a chevron.
+- A toggle shows its value alone, Off or On, with no chevron, and a tap
+  changes it in place: the menu stays open and every row keeps its place.
+  Dark mode and the Light layer's first row are toggles. This is the one
+  exception to the rule below, that a layer's content does not change in
+  place.
 - A deeper menu is a new layer over the first. It starts on the row that
   opened it, steps sideways, and has a compact centred title, no caret and
   no back row. The row that opened it stays in view, marked with a stipple
@@ -266,9 +272,10 @@ The black status line, Home's four cards a page with their close boxes,
 the launcher grid, Memos and Tasks under the new top bar, the ellipsis
 menu with its Category and Sort by layers, flick paging, the power
 button's sleep and wake with its sleep pictures, the device's menu with
-Screen edges and Sleep picture, the black border, and the splash screen at
-a restart. Opening or editing a record, search, the device's menu's other
-rows, the frontlight and other settings are not built. It runs in the
+Light, Dark mode, Screen edges and Sleep picture, the frontlight, dark
+mode, the black border, and the splash screen at a restart. Opening or
+editing a record, search, the device's menu's Wi-Fi, turning and Settings
+rows, and other settings are not built. It runs in the
 simulator and the host tests, and builds and packages as firmware that
 `flash.sh --wxos` writes ([below](#on-the-device)); it has not run on a
 device.
@@ -308,7 +315,11 @@ stand-in, and the number is drawn as PxOS draws it.
 
 It lays out inside the border stored in PxOS's settings record and draws
 the border, so the border is on the panel from the splash on and does not
-appear with Home. The name and "Starting…" sit about the middle of what
+appear with Home. With dark mode on in that record, it is drawn dark:
+every pixel inside the border turned over, the border black
+(`drawSplash()`'s `dark`). PxOS's splash is always light, since PxOS's
+dark mode is the App's and the App does not exist yet when it draws; WxOS
+reads the record first anyway, for the border. The name and "Starting…" sit about the middle of what
 the border leaves, and the number keeps its distance from that space's
 foot. With the same width on every edge only the number moves, up by the
 bottom edge's width; with 12 px all round the name is 15 px from the
@@ -317,7 +328,8 @@ border on each side.
 The order in `setup()` in `src/wx/wx_main.cpp` is PxOS's:
 
 1. The panel's driver starts, and PxOS's settings record is read for the
-   border (`wx: settings read=...`), before anything else.
+   border and the appearance (`wx: settings read=...`, `wx: settings
+   light ...`), before anything else.
 2. The splash is drawn into the panel's framebuffer and its full refresh
    started (`wx: splash start t=... held=upright`). It is the one refresh
    WxOS does not block on.
@@ -373,14 +385,16 @@ Taken from PxOS:
   the sleep, as PxOS's overlays do.
 - Auto-sleep after 2 minutes without a touch or a press, PxOS's default.
   WxOS has no setting for it, so it is fixed. Charging holds it off.
-- The frontlight's pins are held low through the sleep.
+- A long press, held 2 s, turns the light on or off when the hold reaches
+  2 s, and no sleep follows ([Light](#light)).
+- The light goes off through the sleep, its pins held low; the wake sets
+  it again as it was (`wx: light off why=sleep`, then `wx: light on=...
+  why=wake`).
 
 Left out:
 
 - A wake from deep sleep is a boot to Home with no cards. WxOS keeps no
   sleep record, so after an hour asleep its place is lost.
-- A long press does nothing. In PxOS it turns the frontlight on or off;
-  WxOS has no light yet.
 - The low-battery alert at 10% and the sleep at 3%. WxOS shows the level
   in the status line and does nothing more.
 - The `ui: alive` line and the last sleep's and wake's lines printed
@@ -450,6 +464,99 @@ stage=light ...`.
 Until this was built, the sleep screen was a stand-in: "Asleep" white on
 black.
 
+## Light
+
+PxOS's frontlight ([light.md](light.md)), the same three settings, shared:
+on or off, brightness 1 to 5 and warmth Coolest to Warmest, kept in PxOS's
+settings record, so the light is the same in both shells, as the border is.
+
+- **The device's menu** has Light, its value Off or On. It opens a layer
+  of three rows, built from the menu's own rows and layers, in the order
+  of PxOS's Light panel:
+  - **Light**, Off or On: a toggle, changed in place, as Dark mode is. The
+    light changes at once and the menu stays open, so the person sees it.
+  - **Brightness**, its value the step (1 to 5), leading to a layer of the
+    five steps, the current one marked.
+  - **Warmth**, its value the warmth's name, leading to a layer of the
+    five, the current one marked.
+
+  Choosing a step closes the menu, as any choice in a WxOS menu does, and
+  the light takes it at once. As in PxOS, choosing a brightness or a
+  warmth also turns the light on. The step already set, with the light on,
+  closes the menu and changes nothing.
+- **Holding the power button 2 s** turns the light on or off when the hold
+  reaches 2 s, as in PxOS, and the release that follows does nothing. It
+  changes nothing on screen, but the device's menu's Light row and the
+  Light layer's toggle, when they are open, which show the change.
+- **Sleep and restarts.** The light is off through a sleep and back at the
+  wake ([Sleep](#sleep)); a restart or a power-on sets it as the record
+  holds it.
+- **The board.** The duties and the pins are PxOS's:
+  `power::setLight()` in `src/power/frontlight.h`, which PxOS's
+  `applyLight()` now calls too, over `power::lightDuty()`.
+
+Whether a choice of step should keep the menu open, so a person can try
+the next step without opening it again, is a question for the device: on
+the panel, each step costs a refresh, and the light itself is the
+feedback.
+
+The log: `wx: light set on=1 brightness=3 warmth=Neutral why=menu` (or
+`power_button`, or `settings` at boot), `wx: light brightness
+chosen="5"`, and the board's line, PxOS's under WxOS's prefix:
+`wx: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184
+full=1023 permille=360 ok=1 why=change` (or `boot`, `wake`); `wx: light
+off why=sleep`; `wx: settings saved record=loaded bytes=52 ok=1 light
+on=1 brightness=3 warmth=3`.
+
+## Dark mode
+
+PxOS's Appearance ([display.md](display.md#appearance)), Light or Dark,
+shared: kept in PxOS's settings record, so both shells agree.
+
+- **The device's menu** has Dark mode, under Light, its value Off or On. A
+  tap changes it in place: the menu stays open, its rows where they were,
+  and the whole screen is drawn again in the other appearance with a full
+  refresh, which leaves no ghost of the other.
+- **Every screen draws light on black:** Home and its cards, the
+  launcher, the apps' lists, the app's line, the menus and their layers,
+  the favourites bar, the splash ([above](#the-splash-screen)). Icons, the
+  close boxes and the stipples look as they do with their pixels turned
+  over; the launcher's mark, pressed, is a white square.
+- **The menus' shadows are plain black,** covering what is under them, as
+  PxOS's are in Dark: a box with a white border stands on black, not on a
+  turned-over stipple.
+- **The status line stays black,** with a 1 px white line along its foot,
+  as PxOS's device bar does: white text on black either way, and the line
+  keeps it apart from what is under it. The other way, turning it over
+  with the rest, is a white band across the top of a dark screen, a lamp
+  in the dark; `wx-dark-home-status-white.png` shows it, and it is not
+  built.
+- **The black border stays black.**
+- **Not changed:** the sleep pictures. PxOS's rule leaves its sleep screen
+  as it is, and a picture turned over would be its negative.
+
+How it is drawn: as PxOS's. While a screen draws, `ui::dark()` is true
+(`ui::DarkDrawing`, `src/ui/dark.h`, which PxOS's chrome now takes its own
+from), and the one part with a rule of its own, a menu's shadow, draws as
+paper. Then `Shell::draw()` turns over the tones of what it drew below the
+status line, in one place, draws the white line, and draws the border. No
+other part of the shell changes, and Light draws exactly as before.
+
+The log: `wx: appearance dark why=menu` (or `light`, or `why=settings` at
+boot), `wx: settings saved record=loaded bytes=52 ok=1 appearance=dark`.
+
+How the two were checked: `test_wx` (`test_light_menu`, `test_dark_mode`)
+taps through the menus, and checks that each dark screen is its light one
+turned over below the status line, but for the menus' shadows, the white
+line and the border. `sim_test.sh` runs `wx-light-1` on a blank flash with
+`--keep-nvs` (the light on, at 5, off and on by the hold, then Dark; the
+screens are `test_wx`'s, and the light's duties are counted in the
+simulator's light lines), `wx-light-2` with `--splash` on that record (the
+dark splash, the light on at boot, Home dark), and PxOS's
+`ui-light-dark-from-wxos`, which boots PxOS on it with the light on at 5
+and its launcher dark. `wx-sleep` checks the hold, and the light off
+through a sleep and back at the wake.
+
 ## Screen edges
 
 PxOS's black border ([display.md](display.md#the-black-border)), the same
@@ -488,22 +595,23 @@ panel's edges, a different amount at each, so each edge is set on its own.
   record and lays out inside the border stored there, so a device that
   ran PxOS with a border comes up inside it.
 
-What WxOS writes, and where: two things, both in NVS. The sleep picture is
-WxOS's own, in its own namespace ([Sleep](#sleep)). The border is shared,
-kept in PxOS's settings record in NVS, namespace `organizer`, key
-`settings` (`ui/settings_nvs.h`, which PxOS's `src/main.cpp` now reads and
-writes through too), in PxOS's format, encoded by PxOS's own
-`encodeSettings()`. When a width is chosen, `storeBorder()` in
-`wx_main.cpp` reads the record again, replaces its border, and writes the
-whole record back, 52 bytes, as PxOS's `saveSettings()` would. So the
-other settings in it come back as they were, and PxOS, flashed back, finds
-the border WxOS chose. With no record yet, it writes PxOS's defaults with
-the border, which PxOS loads as it loads no record, but for the border. A
-record this build cannot read (one longer than its format, from a newer
-PxOS, or a damaged one) is not written: the border holds until the next
-boot, and the log says `wx: settings write_refused reason=unreadable`. At
-boot the record is opened read only, so a device with no settings
-namespace gets none. The data partition is still never written.
+What WxOS writes, and where: everything in NVS. The sleep picture is
+WxOS's own, in its own namespace ([Sleep](#sleep)). The border, the light
+and dark mode are shared, kept in PxOS's settings record in NVS, namespace
+`organizer`, key `settings` (`ui/settings_nvs.h`, which PxOS's
+`src/main.cpp` now reads and writes through too), in PxOS's format,
+encoded by PxOS's own `encodeSettings()`. When one of them changes,
+`storeSettings()` in `wx_main.cpp` reads the record again, replaces that
+one setting, and writes the whole record back, 52 bytes, as PxOS's
+`saveSettings()` would. So the other settings in it come back as they
+were, and PxOS, flashed back, finds what WxOS chose. With no record yet, it
+writes PxOS's defaults with that setting, which PxOS loads as it loads no
+record, but for it. A record this build cannot read (one longer than its
+format, from a newer PxOS, or a damaged one) is not written: the setting
+holds until the next boot, and the log says `wx: settings write_refused
+reason=unreadable`. At boot the record is opened read only, so a device
+with no settings namespace gets none. The data partition is still never
+written.
 
 The log: `wx: settings read=loaded|missing|unreadable bytes=N border
 top=... bottom=... left=... right=...` at boot; `wx: black_border top=...
@@ -537,7 +645,8 @@ partition, so PxOS, flashed back, finds its records as it left them.
   The menu's choices (a category, an order) are kept in memory and save
   nothing in this build.
 - In NVS it reads PxOS's settings record, and writes it only when the
-  device's menu chooses a new border ([above](#screen-edges)). It reads and
+  device's menu changes the border, the light or dark mode, or the power
+  button's hold the light ([Screen edges](#screen-edges)). It reads and
   writes its own namespace, `wxos`, for the sleep picture
   ([Sleep](#sleep)), which PxOS never opens. It writes no sleep record to
   RTC memory.
@@ -594,8 +703,8 @@ To go back to PxOS, the same command without `--wxos`:
 ```
 
 Since WxOS wrote nothing to the data partition, PxOS comes back with its
-records as they were, and with its settings as they were but for a border
-chosen in WxOS, which it keeps. WxOS's own namespace, with the sleep
+records as they were, and with its settings as they were but for a border,
+a light or a dark mode chosen in WxOS, which it keeps. WxOS's own namespace, with the sleep
 picture, stays in NVS for the next time WxOS is flashed; PxOS does not
 read it. The backup from either run is there if they are not; it holds
 the data partition, not NVS.
@@ -640,4 +749,16 @@ What only the device can show:
 - That the choice of sleep picture survives a restart and a flash back to
   PxOS and forward again (`wx: sleep_picture read=loaded bytes=N`), and
   that writing WxOS's own namespace leaves PxOS's settings as they were.
+- That the light comes on from the device's menu and the power button's
+  hold, and that its steps and warmths look as they do in PxOS: the same
+  code sets the same pins, and what only the device can tell about the
+  light itself is in [light.md](light.md#what-only-the-device-can-tell).
+  That it is dark through a sleep and back at the wake, and on after a
+  restart when it was on.
+- How dark mode reads on the panel, above all with the light on, and how
+  much a fast refresh of white on black leaves of the screen before
+  (Home's cards, a menu opening over a dark list). Whether the full
+  refresh at the toggle is enough to clear the light screen's ghost.
+- Whether the dark splash's full refresh leaves anything of the screen
+  before the restart.
 

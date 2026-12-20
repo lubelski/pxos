@@ -10,10 +10,10 @@
 200:TAP:300,10
 0:WAIT:^wx: menu open app=device screen=home$
 0:WAIT:^wx: refresh n=2 
-200:TAP:94,173
+200:TAP:94,277
 0:WAIT:^wx: menu layer=Sleep picture depth=2$
 0:WAIT:^wx: refresh n=3 
-200:TAP:48,394
+200:TAP:48,498
 0:WAIT:^wx: sleep_picture chosen="Peacock Skirt"$
 0:WAIT:^wx: sleep_picture saved choice=peacock-skirt bytes=13 ok=1$
 0:WAIT:^wx: refresh n=4 mode=fast 

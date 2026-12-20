@@ -11,12 +11,13 @@
 // never formats it, and the store's files refuse every write
 // (ReadOnlyStoreFiles below). So PxOS finds its records as it left them.
 //
-// It keeps two settings in NVS. The black border is PxOS's: read at boot
-// from PxOS's settings record (ui/settings_nvs.h) and written back into
-// that record, in PxOS's format, when the device's menu chooses a new width
-// (storeBorder() below). The sleep picture is WxOS's own, in its own
-// namespace, which PxOS never reads (storeSleepPicture() below). Nothing
-// else in NVS is written.
+// It keeps its settings in NVS. The frontlight, dark mode and the black
+// border are PxOS's: read at boot from PxOS's settings record
+// (ui/settings_nvs.h) and written back into that record, in PxOS's format,
+// when the device's menu (or, for the light, the power button's hold)
+// changes one (storeSettings() below). The sleep picture is WxOS's own, in
+// its own namespace, which PxOS never reads (storeSleepPicture() below).
+// Nothing else in NVS is written.
 //
 // Like PxOS, it shows the splash screen (ui/splash.h) at every restart and
 // power-on, never at a wake from sleep, with "WxOS" for "PxOS": started
@@ -48,6 +49,7 @@
 
 #include "log/serial_log.h"
 #include "power/board.h"
+#include "power/frontlight.h"
 #include "power/power.h"
 #include "probe/geometry.h"
 #include "store/collection.h"
@@ -162,15 +164,18 @@ void mountStorage() {
                     dir ? 1 : 0, !found ? "no_partition" : !mounted ? "not_mounted" : !dir ? "no_store" : "none");
 }
 
-// --- The black border, in PxOS's settings record --------------------------
+// --- The light, dark mode and the border, in PxOS's settings record ------
 
 #define WX_BORDER_FMT "top=%d bottom=%d left=%d right=%d"
 #define WX_BORDER_ARGS(b) \
   (b).width(ui::Edge::Top), (b).width(ui::Edge::Bottom), (b).width(ui::Edge::Left), (b).width(ui::Edge::Right)
+#define WX_LIGHT_FMT "on=%d brightness=%d warmth=%d"
+#define WX_LIGHT_ARGS(s) (s).lightOn ? 1 : 0, (s).lightBrightness + 1, (s).lightWarmth + 1
 
-// The border PxOS last stored, read only: Off on every edge, PxOS's
-// default, when there is no record or this build cannot read it.
-ui::Border readBorder() {
+// What PxOS last stored, read only: PxOS's defaults (the light off at the
+// middle steps, Light, every edge Off) when there is no record or this
+// build cannot read it.
+ui::Settings readSettings() {
   Preferences nvs;
   ui::Settings s = ui::Settings::defaults();
   ui::settings_nvs::Read r = ui::settings_nvs::Read::Missing;
@@ -181,19 +186,25 @@ ui::Border readBorder() {
     r = ui::settings_nvs::read(nvs, s, &bytes);
     nvs.end();
   }
-  const ui::Border b = r == ui::settings_nvs::Read::Loaded ? s.border : ui::Settings::defaults().border;
+  if (r != ui::settings_nvs::Read::Loaded) s = ui::Settings::defaults();
   serial_log::print("wx: settings read=%s bytes=%u border " WX_BORDER_FMT "\n", ui::settings_nvs::readName(r),
-                    static_cast<unsigned>(bytes), WX_BORDER_ARGS(b));
-  return b;
+                    static_cast<unsigned>(bytes), WX_BORDER_ARGS(s.border));
+  serial_log::print("wx: settings light " WX_LIGHT_FMT " appearance=%s\n", WX_LIGHT_ARGS(s),
+                    s.appearance == ui::Appearance::Dark ? "dark" : "light");
+  return s;
 }
 
-// Writes `b` into PxOS's settings record: the record read again, its
-// border replaced, and the whole of it written back in the current format,
-// as PxOS's own saveSettings() writes it. No record yet: PxOS's defaults
-// with the border, which PxOS would load as it loads no record, but for
-// the border. A record this build cannot read (a newer PxOS's, or a
-// damaged one) is left as it is, and the border holds until the next boot.
-void storeBorder(const ui::Border& b) {
+// Which of the shell's settings storeSettings() writes.
+enum class Stored : uint8_t { Border, Light, Appearance };
+
+// Writes one of the shell's settings into PxOS's settings record: the
+// record read again, that setting replaced, and the whole of it written
+// back in the current format, as PxOS's own saveSettings() writes it, so
+// the others come back as they were. No record yet: PxOS's defaults with
+// that setting, which PxOS would load as it loads no record, but for it.
+// A record this build cannot read (a newer PxOS's, or a damaged one) is
+// left as it is, and the setting holds until the next boot.
+void storeSettings(Stored what) {
   Preferences nvs;
   if (!nvs.begin(ui::settings_nvs::kNamespace, false)) {
     serial_log::print("wx: settings write_refused reason=nvs_open\n");
@@ -207,12 +218,53 @@ void storeBorder(const ui::Border& b) {
     serial_log::print("wx: settings write_refused reason=unreadable bytes=%u\n", static_cast<unsigned>(before));
     return;
   }
-  s.border = b;
+  switch (what) {
+    case Stored::Border:
+      s.border = shell->border();
+      break;
+    case Stored::Light:
+      s.lightOn = shell->light().on;
+      s.lightBrightness = shell->light().brightness;
+      s.lightWarmth = shell->light().warmth;
+      break;
+    case Stored::Appearance:
+      s.appearance = shell->appearance();
+      break;
+  }
   const size_t n = ui::settings_nvs::write(nvs, s);
   nvs.end();
-  serial_log::print("wx: settings saved record=%s bytes=%u ok=%d border " WX_BORDER_FMT "\n",
-                    ui::settings_nvs::readName(r), static_cast<unsigned>(n), n == ui::kSettingsBytes ? 1 : 0,
-                    WX_BORDER_ARGS(b));
+  char detail[48];
+  switch (what) {
+    case Stored::Border:
+      std::snprintf(detail, sizeof(detail), "border " WX_BORDER_FMT, WX_BORDER_ARGS(s.border));
+      break;
+    case Stored::Light:
+      std::snprintf(detail, sizeof(detail), "light " WX_LIGHT_FMT, WX_LIGHT_ARGS(s));
+      break;
+    case Stored::Appearance:
+      std::snprintf(detail, sizeof(detail), "appearance=%s", s.appearance == ui::Appearance::Dark ? "dark" : "light");
+      break;
+  }
+  serial_log::print("wx: settings saved record=%s bytes=%u ok=%d %s\n", ui::settings_nvs::readName(r),
+                    static_cast<unsigned>(n), n == ui::kSettingsBytes ? 1 : 0, detail);
+}
+
+// --- The frontlight (docs/light.md) ------------------------------------------
+
+// Whether the light was on when last set, for the sleep's line.
+bool lightShownOn = false;
+
+// Sets the board's light to what the shell holds, with PxOS's code
+// (power/frontlight.h), and logs the duties as PxOS's "ui: light on=" does.
+void applyLight(const char* why) {
+  const wx::Shell::Light& l = shell->light();
+  const power::LightSet set = power::setLight(l.on, l.brightness, l.warmth);
+  lightShownOn = l.on;
+  serial_log::print("wx: light on=%d brightness=%d warmth=%d cool_duty=%lu warm_duty=%lu full=%lu permille=%lu ok=%d "
+                    "why=%s\n",
+                    l.on ? 1 : 0, l.brightness + 1, l.warmth + 1, static_cast<unsigned long>(set.duty.cool),
+                    static_cast<unsigned long>(set.duty.warm), static_cast<unsigned long>(set.duty.full),
+                    static_cast<unsigned long>(power::lightPermille(set.duty)), set.ok ? 1 : 0, why);
 }
 
 // --- The sleep picture, in WxOS's own NVS namespace --------------------------
@@ -297,15 +349,15 @@ struct Splash {
 Splash splash;
 
 // Puts the splash on the panel, inside the border PxOS's settings record
-// holds, with a full refresh: after a reset the controller does not know
+// holds and in its appearance, with a full refresh: after a reset the controller does not know
 // what it shows. The one refresh WxOS does not block on: it runs while the
 // rest of setup() mounts the data partition, reads the records, the clock
 // and the battery, and draws Home. Nothing there touches the panel.
-void startSplash(const ui::Border& border) {
+void startSplash(const ui::Border& border, bool dark) {
   splash.up = true;
   splash.startMs = millis();
   ui::drawSplash(display.getFrameBuffer(), display.getDisplayWidthBytes(), ui::Orientation::Upright, X4_BUILD_ID,
-                 U"WxOS", ui::heldBorder(border, ui::Orientation::Upright));
+                 U"WxOS", ui::heldBorder(border, ui::Orientation::Upright), dark);
   serial_log::print("wx: splash start t=%lu held=upright\n", static_cast<unsigned long>(splash.startMs));
   const uint32_t called = millis();
   display.displayBufferAsync(EInkDisplay::FULL_REFRESH);
@@ -353,6 +405,8 @@ void wakeFromLight(bool chipOkAtSleep, int64_t chipAtSleep, uint64_t timerAtSlee
   shell->wake();
   if (chipOk) shell->setClock(chip, millis());
   shell->setBattery(battery);
+  // The light back as it was, before the screen's refresh, as PxOS does.
+  applyLight("wake");
   show(true);
   const uint32_t now = millis();
   char chipText[24];
@@ -386,9 +440,10 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
                     static_cast<unsigned long>(t0));
   shell->sleep();
   show(true, true);
-  // WxOS never turns the light on, but its pins are held low through the
-  // sleep all the same, so they cannot float on.
+  // The light off through the sleep, its pins held low so they cannot
+  // float on. The wake sets it again.
   power::board::frontlightOff(true);
+  if (lightShownOn) serial_log::print("wx: light off why=sleep\n");
   power::board::railsOff();
   power::board::flushLog();
   if (kLightSleep) {
@@ -426,15 +481,17 @@ void setup() {
 
   freeink::applyXteinkDisplayController();
   display.begin();
-  // PxOS's settings record this early for the one thing the splash needs of
-  // it, the border.
-  const ui::Border border = readBorder();
+  // PxOS's settings record this early for what the splash needs of it, the
+  // border and the appearance.
+  const ui::Settings settings = readSettings();
+  const ui::Border border = settings.border;
+  const bool dark = settings.appearance == ui::Appearance::Dark;
 #ifdef ESP_PLATFORM
   constexpr bool splashOn = true;
 #else
   const bool splashOn = sim::splash();  // x4sim-wx --splash
 #endif
-  if (splashOn && ui::splashShows(deepWake)) startSplash(border);
+  if (splashOn && ui::splashShows(deepWake)) startSplash(border, dark);
   input.begin();
   charging = power::board::charging();
   mountStorage();
@@ -450,6 +507,8 @@ void setup() {
   static wx::Shell theShell(millis(), clockOk ? seconds : 0, logLine, &memos, &tasks, &categories);
   shell = &theShell;
   shell->setBorder(border, "settings");
+  shell->setLight({settings.lightOn, settings.lightBrightness, settings.lightWarmth}, "settings");
+  shell->setAppearance(settings.appearance, "settings");
   shell->setSleepPicture(readSleepPicture(), "settings");
   // After the store has loaded, so the records' ids come out as before.
   shell->setShuffleSeed(esp_random());
@@ -463,6 +522,9 @@ void setup() {
                     static_cast<unsigned long>(kLightSleep ? power::kLightSleepMs / 60000 : 0));
   serial_log::print("wx: boot board=%s build=\"%s\" clock=%d\n", BoardConfig::ACTIVE.name, X4_BUILD_ID,
                     clockOk ? 1 : 0);
+  // The light as PxOS's settings left it: on after a restart, or a wake from
+  // deep sleep, if it was on.
+  applyLight("boot");
   // The press that turned the device on or woke it is not a press.
   powerButton.ignoreUntilUp();
   // Home, drawn while the splash's refresh runs on. That refresh was the
@@ -481,14 +543,16 @@ void loop() {
   bool changed = false;
 
   // The power button: a short press sleeps once it comes up (power.h). A
-  // long press is PxOS's frontlight; WxOS has no light yet, so it does
-  // nothing.
+  // long press, held 2 s, turns the light on or off, as PxOS's does; no
+  // sleep follows it.
   uint32_t heldMs = 0;
   const power::Press press = powerButton.update(power::board::powerButtonDown(), now, heldMs);
   if (press != power::Press::None) {
     serial_log::print("wx: input power press=%s held_ms=%lu t=%lu\n", power::pressName(press),
                       static_cast<unsigned long>(heldMs), static_cast<unsigned long>(now));
-    if (press == power::Press::Short) {
+    if (press == power::Press::Long) {
+      changed |= shell->toggleLight("power_button");
+    } else if (press == power::Press::Short) {
       sleepPending = true;
       sleepCause = power::Cause::Button;
       sleepPress = press;
@@ -534,11 +598,25 @@ void loop() {
     lastBatteryMs = now;
     changed |= shell->setBattery(readBattery());
   }
-  // A new border lays every screen out again: stored for both shells, and
-  // drawn with a full refresh, which leaves no ghost of the old layout.
+  // The light, set at once and stored for both shells. A new border lays
+  // every screen out again, and the other appearance turns every pixel
+  // over: each stored for both shells, and drawn with a full refresh, which
+  // leaves no ghost of the old screen.
   if (shell->takeSleepPictureChosen()) storeSleepPicture(shell->sleepPictureChoice());
+  if (shell->takeLightChosen()) {
+    applyLight("change");
+    storeSettings(Stored::Light);
+  }
+  bool full = false;
   if (shell->takeBorderChosen()) {
-    storeBorder(shell->border());
+    storeSettings(Stored::Border);
+    full = true;
+  }
+  if (shell->takeAppearanceChosen()) {
+    storeSettings(Stored::Appearance);
+    full = true;
+  }
+  if (full) {
     show(true);
   } else if (changed) {
     show(false);
