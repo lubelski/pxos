@@ -108,10 +108,8 @@ the launcher and in an app, the border above it included.
 
 ## A memo open
 
-A tap on a row of Memos' list opens the memo, to read. Typing into it
-needs WxOS to write the record store, which it does not yet
-([The data partition](#the-data-partition)), so the memo is read only for
-now. Built so, from the design's round 5 (rows P and S).
+A tap on a row of Memos' list opens the memo, to read. Typing into it is
+not built yet, so the memo is read only for now. Built so, from the design's round 5 (rows P and S).
 
 - **Its bar** is two lines and taller than the list's: the app's name,
   "Memos", in Small above, and the memo's first line in Title below, cut
@@ -151,7 +149,7 @@ The log: `wx: memo open id=N place=P pages=K` (P the row's place in the
 list showing, from 1), `wx: memo page id=N from=1 to=2 of=2`, `wx: memo
 closed id=N why=back`, `wx: menu open app=memos memo=N`, and `wx: not
 built what=edit app=memos id=N` for a tap on the text. A memo gone from
-the store since it opened (not possible while WxOS writes nothing) goes
+the store since it opened (not possible while WxOS edits nothing) goes
 back to the list, `why=gone`.
 
 How it was checked: `test_wx`'s `test_memo_open` taps through the list,
@@ -822,8 +820,8 @@ record, but for it. A record this build cannot read (one longer than its
 format, from a newer PxOS, or a damaged one) is not written: the setting
 holds until the next boot, and the log says `wx: settings write_refused
 reason=unreadable`. At boot the record is opened read only, so a device
-with no settings namespace gets none. The data partition is still never
-written.
+with no settings namespace gets none. The data partition is written only
+when a record changes ([The data partition](#the-data-partition)).
 
 The log: `wx: settings read=loaded|missing|unreadable bytes=N border
 top=... bottom=... left=... right=...` at boot; `wx: black_border top=...
@@ -843,19 +841,48 @@ PxOS on the record and checks its launcher's pixels for the border.
 
 ## The data partition
 
-WxOS reads the record store PxOS keeps and writes nothing to the data
-partition, so PxOS, flashed back, finds its records as it left them.
+WxOS reads and writes the record store PxOS keeps, through PxOS's own
+store code, so a record WxOS writes is one PxOS reads and the other way
+round. Until 2026-12-20 it wrote nothing there (its store's files refused
+every write), a safety for the first flashes; typing a memo needed the
+writes ([A memo open](#a-memo-open)).
 
-- It mounts the partition as it is, or not at all. It never formats it,
-  even when it is blank: on a blank one it runs with the first-run
-  placeholders in memory.
-- Its store's files refuse every write (`ReadOnlyStoreFiles` in
-  `wx_main.cpp`): a new file, an append, a rename or a removal. What would
-  have been written stays in memory and the log says `wx: store
-  write_refused op=... file=...`. A load that would tidy a cut-off write,
-  and the first run's placeholders and categories, are refused this way.
-  The menu's choices (a category, an order) are kept in memory and save
-  nothing in this build.
+- **The same files and the same safety.** The store's files are PxOS's
+  (`store::LittleFsStoreFiles`, `store/littlefs_files.h`), over the same
+  collections (`store/collection.h`), so everything
+  [storage.md](storage.md) says of a write holds in WxOS unchanged: a
+  save is one entry appended to the app's file, written, synced and
+  closed, each answer looked at, and counts as saved only when it is in
+  flash; a file is rewritten whole only through a temp file and a rename;
+  a torn last entry is left out at the next load and the file rewritten
+  without it; a file this build cannot read is left as it is and every
+  save to it refused. A load tidies what a cut-off rewrite left (a temp
+  file removed, or taken up) as PxOS's does.
+- **Compaction** runs at PxOS's moments (`store/compaction.h`): after
+  the sleep screen is drawn, and after a minute with no touch, never
+  inside a typing save but for the store's own three cases (the file's
+  first write, a torn tail, and the ceiling far above "due"). Before
+  sleep, whatever is still only in memory is written, as PxOS's
+  `flushStore()` does.
+- **Deletions a desktop has not had** are held through a rewrite: WxOS
+  reads `/store/sync.txt` at boot, as PxOS does, before anything can
+  rewrite the memos' file (`wx: sync marks ...` when it holds any). WxOS
+  never syncs, so it never moves a mark.
+- **The card copy waits for PxOS.** WxOS copies nothing to the card. A
+  record it saves is marked as waiting for its copy, as every save is,
+  and PxOS's card copy writes its file the next time PxOS runs; Memos'
+  card files, snapshots and Import are PxOS's alone.
+- **It mounts the partition as it is, or not at all.** It never formats
+  it, even when it is blank, which PxOS does: on a blank partition WxOS
+  runs with the first-run placeholders in memory and writes nothing, so a
+  blank partition stays blank until PxOS formats it. On a partition that
+  mounts without the store's folder, it makes the folder, as PxOS does.
+  The boot log says `wx: storage mount=ok store_dir=1 writes=on
+  reason=none` (`writes=none` where nothing can be written).
+- **Only a change writes.** A boot, a list, a menu choice (a category, an
+  order, kept in memory), a sleep and a wake write nothing to the
+  partition; a memo typed, a new memo and a deletion do
+  ([A memo open](#a-memo-open)).
 - In NVS it reads PxOS's settings record, and writes it only when the
   device's menu changes the border, the light or dark mode, or the power
   button's hold the light ([Screen edges](#screen-edges)). It reads and
@@ -865,20 +892,25 @@ partition, so PxOS, flashed back, finds its records as it left them.
 
 How that was checked: `sim_test.sh` runs PxOS's `ui-memo-persist-1` into a
 flash folder, then WxOS on it (`wx-pxos-store`: boot, Memos, a category
-chosen, a sleep and a wake), and compares every file before and after;
-then puts a temp file beside the memos, which PxOS's load removes, and
-checks WxOS's removal is refused and the folder unchanged
-(`wx-store-refused`); and checks a blank flash folder is still blank after
-WxOS's deep sleep. The simulator's flash is a model, so what the device's
-littlefs does is read, not run:
+chosen, a sleep and a wake), and compares every file before and after: a
+flash PxOS wrote comes back byte for byte when WxOS only reads. Then it
+puts a temp file beside the memos, which a load removes, and checks that
+WxOS's load removes it and leaves the folder file for file as PxOS left it
+(`wx-store-tidy`), and checks that a blank flash folder is still blank
+after WxOS's runs on it. The memo cases ([A memo open](#a-memo-open)) check
+that what WxOS types reads back in PxOS, and that a power cut between
+keystrokes leaves the memo as of its last save. The simulator's flash is a
+model, so what the device's littlefs does is read, not run:
 
 - Mounting is what PxOS does at every boot, with Arduino's `LittleFS.begin()`
   and `format_if_mount_failed` off. That call also asks esp_littlefs to grow
   the filesystem to the partition's size, which writes only when the
   filesystem is smaller than the partition. PxOS made it at the partition's
   size, so it is believed to write nothing.
-- littlefs's mount is believed to read only; it puts off its own tidying
-  to the first write, which never comes.
+- That a write cut by a power cut leaves the file whole, old or new, is
+  littlefs's, which the storage probe saw in 40 resets of 40 mid-save
+  ([storage.md](storage.md), "How a save is written"). WxOS's writes are
+  the same calls.
 - The Arduino core starts NVS at every boot (`nvs_flash_init()` in
   `initArduino()`), for WxOS as for PxOS. A panic writes the coredump
   partition, as for PxOS. Neither is the data partition.
@@ -914,9 +946,10 @@ To go back to PxOS, the same command without `--wxos`:
 ./scripts/flash.sh --backup-dir DIR
 ```
 
-Since WxOS wrote nothing to the data partition, PxOS comes back with its
-records as they were, and with its settings as they were but for a border,
-a light or a dark mode chosen in WxOS, which it keeps. WxOS's own namespace, with the sleep
+PxOS comes back with its records as WxOS left them, memos typed, made or
+deleted in WxOS included, and with its settings as they were but for a
+border, a light or a dark mode chosen in WxOS, which it keeps. Its card
+copy then writes the card files of what WxOS changed. WxOS's own namespace, with the sleep
 picture, stays in NVS for the next time WxOS is flashed; PxOS does not
 read it. The backup from either run is there if they are not; it holds
 the data partition, not NVS.
@@ -926,8 +959,8 @@ What only the device can show:
 - That the GT911 touch panel and the pad below the screen work with
   WxOS's blocking refreshes, and how a flick read at lift feels.
 - That WxOS mounts PxOS's partition and lists its memos and tasks
-  (`wx: storage mount=ok store_dir=1`, `wx: boot memos=N ...`), and that
-  PxOS, flashed back, has them all, unchanged.
+  (`wx: storage mount=ok store_dir=1 writes=on`, `wx: boot memos=N ...`),
+  and that PxOS, flashed back, has them all, with what WxOS changed.
 - That the power button sleeps and wakes it, the sleep screen stays on
   the panel, and touch works at once after a wake (`wx: wake stage=light
   ... touch_ms=...`). The same unknowns as PxOS's sleep apply

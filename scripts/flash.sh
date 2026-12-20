@@ -50,11 +50,12 @@
 #
 # --wxos (docs/wxos.md) writes WxOS, the second shell, where step 4 writes
 # PxOS: everything else is as above, the checks and the backup too. WxOS
-# reads PxOS's records and never writes the data partition. In NVS it
-# writes two things: the black border, into PxOS's settings record, and the
-# sleep picture, into its own namespace (wxos), which PxOS never reads. So a
-# later flash.sh without --wxos finds PxOS's records in place and its
-# settings as they were but for a border chosen in WxOS. Not with
+# reads and writes PxOS's records, in PxOS's format and with its store's
+# code, so a memo typed in WxOS is one PxOS reads. In NVS it writes the
+# border, the light and dark mode into PxOS's settings record, and the
+# sleep picture into its own namespace (wxos), which PxOS never reads. So a
+# later flash.sh without --wxos finds PxOS's records as WxOS left them and
+# its settings as they were but for those chosen in WxOS. Not with
 # --repartition: move the layout with PxOS first.
 #
 # Moving a device from the stock layout is a different procedure
