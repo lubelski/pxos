@@ -1,0 +1,10 @@
+# WxOS tidies the store as PxOS does: sim_test.sh gives x4sim-wx a copy of
+# PxOS's flash with a temp file beside its memos, as a rewrite cut off
+# between its two steps leaves one. The store's load removes such a file,
+# under WxOS as under PxOS, and sim_test.sh checks that the folder is then
+# file for file as PxOS left it, the temp gone.
+0:WAIT:^wx: storage mount=ok store_dir=1 writes=on reason=none$
+0:WAIT:^ui: store tmp_removed app=memos$
+0:WAIT:^wx: boot memos=10 seeded=0 tasks=0 store=ok$
+0:WAIT:^wx: refresh n=1 
+0:QUIT

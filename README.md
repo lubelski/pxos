@@ -877,8 +877,9 @@ mode's drawing rule (PxOS's chrome takes `dark()` from there), and
   `wx-search` (the keyboard and the launcher's search), `wx-battery-low-1`
   and `-2` (the alert at 10%, the battery's deep sleep at 3% and the wake
   refused, with `--battery` and `BATTERY:` steps),
-  `wx-pxos-store` and `wx-store-refused` (a flash PxOS wrote, which must come
-  out byte for byte as it went in), and `wx-edges-1` and `-2` with PxOS's
+  `wx-pxos-store` and `wx-store-tidy` (a flash PxOS wrote, which must come
+  out byte for byte as it went in when WxOS changes no record, and whose
+  cut-off rewrite WxOS's load tidies as PxOS's does), and `wx-edges-1` and `-2` with PxOS's
   `ui-border-from-wxos` (the border written into PxOS's settings record, run
   with `--keep-nvs`), `wx-sleep-picture-1` and `-2` (the sleep picture
   chosen, kept in WxOS's own namespace and read back), `wx-light-1` and `-2`
@@ -904,10 +905,16 @@ mode's drawing rule (PxOS's chrome takes `dark()` from there), and
   and `./scripts/flash.sh --wxos --backup-dir DIR` writes it to app0 in PxOS's
   place with PxOS's checks and backup; the same command without `--wxos` goes
   back. `scripts/test_flash.py` covers both ways. `env:x4pro` leaves `src/wx/` out.
-- WxOS never writes the data partition: `wx_main.cpp` mounts it without
-  formatting and its `ReadOnlyStoreFiles` refuses every store write, so a
-  shared part that saves (a load's tidying, the first run's seeds) is refused
-  there and kept in memory. It writes only NVS, each setting only when it
+- WxOS writes the data partition as PxOS does: `wx_main.cpp`'s store
+  files are PxOS's `store::LittleFsStoreFiles`, so every save is PxOS's
+  append, sync and check, a rewrite is PxOS's temp and rename, compaction
+  runs at PxOS's moments (`store::QuietCompaction`: after the sleep screen,
+  after a minute untouched) and `/store/sync.txt` is read at boot for the
+  deletions a desktop has not had (docs/wxos.md, "The data partition"). It
+  mounts the partition without formatting it, so a blank one stays blank
+  and WxOS keeps the first run's placeholders in memory there; a scenario
+  that types into the store runs on a flash PxOS wrote first
+  (`ui-memo-persist-1`). It writes NVS, each setting only when it
   changes: the black border, the frontlight and dark mode into PxOS's
   settings record (`storeSettings()`, which replaces the one setting and
   writes the record back; docs/wxos.md, "Screen edges", "Light", "Dark

@@ -1137,11 +1137,12 @@ else
   echo "pass  wx/deep-flash is still blank"
 fi
 
-# The data partition PxOS wrote, read and never written: PxOS's first run
-# of ui-memo-persist-1 fills a flash folder, WxOS reads it, opens Memos,
-# chooses a category, sleeps and wakes, and every file is as PxOS left it.
-# Then a temp file beside the memos, which the store's load would remove:
-# the removal is refused, and the folder is again as it was.
+# The data partition PxOS wrote, under WxOS, which writes the store only
+# when a record changes: PxOS's first run of ui-memo-persist-1 fills a flash
+# folder, WxOS reads it, opens Memos, chooses a category, sleeps and wakes,
+# and every file is as PxOS left it. Then a temp file beside the memos, as a
+# rewrite cut off between its steps leaves one: WxOS's load removes it as
+# PxOS's does, and the folder is again as PxOS left it.
 tree_sums() { (cd "$1" && find . -type f -exec shasum -a 256 {} + | sort); }
 same_tree() {  # same_tree DIR BEFORE
   if [ "$(tree_sums "$OUT/$1")" = "$2" ]; then
@@ -1156,15 +1157,14 @@ runin wx x4sim ui-memo-persist-1 --flash-dir "$OUT/wx/pxos-flash"
 before=$(tree_sums "$OUT/wx/pxos-flash")
 runin wx x4sim-wx wx-pxos-store --flash-dir "$OUT/wx/pxos-flash"
 same_tree wx/pxos-flash "$before"
-count wx/wx-pxos-store.log '^wx: store write_refused ' 0
+count wx/wx-pxos-store.log '^ui: store save ' 0
 # flash.sh --wxos's summary of the boot, from the same lines.
 python3 -I scripts/serial_command.py --from-file "$OUT/wx/wx-pxos-store.log" --boot-summary \
   >"$OUT/wx/wx-pxos-store-summary.txt"
-has_file wx/wx-pxos-store-summary.txt 'storage: mount ok, store folder found, writes refused'
+has_file wx/wx-pxos-store-summary.txt 'storage: mount ok, store folder found, writes on'
 has_file wx/wx-pxos-store-summary.txt 'records: 10 memos, 0 tasks, store ok'
 cp "$OUT/wx/pxos-flash/store/memos.db" "$OUT/wx/pxos-flash/store/memos.db.tmp"
-before=$(tree_sums "$OUT/wx/pxos-flash")
-runin wx x4sim-wx wx-store-refused --flash-dir "$OUT/wx/pxos-flash"
+runin wx x4sim-wx wx-store-tidy --flash-dir "$OUT/wx/pxos-flash"
 same_tree wx/pxos-flash "$before"
 
 # The screen's edges (docs/wxos.md, "Screen edges"), set in WxOS's device
@@ -1195,7 +1195,7 @@ before=$(tree_sums "$OUT/wx/edges/flash")
 record_before=$(nvs_record "$OUT/wx/edges/flash.nvs")
 runin wx x4sim-wx wx-edges-1 --flash-dir "$OUT/wx/edges/flash" --keep-nvs
 same_tree wx/edges/flash "$before"
-count wx/wx-edges-1.log '^wx: store write_refused ' 0
+count wx/wx-edges-1.log '^ui: store save ' 0
 count wx/wx-edges-1.log '^wx: settings saved record=loaded bytes=52 ok=1 ' 2
 record_after=$(nvs_record "$OUT/wx/edges/flash.nvs")
 if python3 -I - "$record_before" "$record_after" <<'PY'
@@ -1332,7 +1332,7 @@ runin wx x4sim-wx wx-memo --flash-dir "$OUT/wx/memo/flash"
 same wx/wx-memo-grocery.png wx-seeded-memo.png
 same wx/wx-memo-packing-2.png wx-seeded-memo-page-2.png
 same wx/wx-memo-again.png wx-seeded-memo-page-2.png
-count wx/wx-memo.log '^wx: store write_refused ' 0
+count wx/wx-memo.log '^ui: store save ' 0
 if [ -e "$OUT/wx/memo/flash" ]; then
   echo "FAIL  wx/memo/flash was written; WxOS must leave a blank partition blank"
   failures=$((failures + 1))

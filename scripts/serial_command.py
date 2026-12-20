@@ -135,7 +135,7 @@ def boot_summary(lines):
 
 
 def wx_boot_summary(first, store):
-    """WxOS's boot: it reads PxOS's store and writes nothing to it (docs/wxos.md)."""
+    """WxOS's boot: it reads and writes PxOS's store (docs/wxos.md)."""
     out = []
     b = first.get("wx: boot board=")
     out.append("shell:   WxOS")

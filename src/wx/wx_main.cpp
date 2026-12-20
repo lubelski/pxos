@@ -1,15 +1,19 @@
 // WxOS's firmware glue (docs/wxos.md): the device, or the simulator's
 // stand-ins for it, around wx::Shell. A first build, kept small: it reads
 // touch and the pad below the screen, mounts the data partition and reads
-// the same record store PxOS keeps (store/littlefs_files.h), reads the
+// and writes the same record store PxOS keeps (store/littlefs_files.h), reads the
 // clock chip and the battery gauge, draws every change with a blocking
 // fast refresh, in Mono, and sleeps on the power button as PxOS does, with
 // PxOS's power code (src/power/). It does not copy to the card or sync;
 // PxOS's src/main.cpp does all of that for PxOS.
 //
-// It never writes the data partition: it mounts it as it is or not at all,
-// never formats it, and the store's files refuse every write
-// (ReadOnlyStoreFiles below). So PxOS finds its records as it left them.
+// It writes the record store as PxOS does (docs/wxos.md, "The data
+// partition"): the same files (store/littlefs_files.h), the same
+// collections and so the same safety, each save appended and synced, a
+// rewrite through a temp file and a rename, compaction before sleep or
+// after a minute untouched (store/compaction.h), deletions a desktop has
+// not had held (store/sync.h's marks). It mounts the partition as it is or
+// not at all and never formats it, which PxOS does to a blank one.
 //
 // It keeps its settings in NVS. The frontlight, dark mode and the black
 // border are PxOS's: read at boot from PxOS's settings record
@@ -53,8 +57,10 @@
 #include "power/power.h"
 #include "probe/geometry.h"
 #include "store/collection.h"
+#include "store/compaction.h"
 #include "store/littlefs_files.h"
 #include "store/memory.h"
+#include "store/sync.h"
 #include "ui/gfx.h"
 #include "ui/settings.h"
 #include "ui/settings_nvs.h"
@@ -102,37 +108,21 @@ store::Env categoriesEnv() {
   return e;
 }
 
-// The record store's files, read and never written. A collection's load
-// may tidy what a cut-off write left (a temp file removed or adopted), and
-// the first run seeds placeholders and categories: each is refused here,
-// and logged, and what it would have written stays in memory. So does any
-// save a later build adds. That leaves the partition as PxOS wrote it.
-class ReadOnlyStoreFiles : public store::LittleFsStoreFiles {
- public:
-  bool rename(const std::string& from, const std::string&) override { return refuse("rename", from); }
-  bool remove(const std::string& name) override { return refuse("remove", name); }
-
- protected:
-  int openToWrite(const std::string& name, bool append) override {
-    refuse(append ? "append" : "write", name);
-    return -1;
-  }
-
- private:
-  bool refuse(const char* what, const std::string& name) {
-    ++refused_;
-    serial_log::print("wx: store write_refused op=%s file=%s n=%lu\n", what, name.c_str(),
-                      static_cast<unsigned long>(refused_));
-    return false;
-  }
-  uint32_t refused_ = 0;
-};
-
-ReadOnlyStoreFiles storeFiles;
+// The record store's files: PxOS's (store/littlefs_files.h), so a record
+// WxOS writes is one PxOS reads, and every write is open, write, sync and
+// close, each answer looked at (store/flash_files.h).
+store::LittleFsStoreFiles storeFiles;
 store::FlashDataPartition dataPartition;
 store::Collection memos("memos", &storeFiles, storeEnv());
 store::Collection tasks("tasks", &storeFiles, storeEnv());
 store::Collection categories("categories", &storeFiles, categoriesEnv());
+// Compaction at a moment nobody is waiting on, as PxOS's: before sleep, or
+// after a minute without a touch (store/compaction.h).
+store::QuietCompaction quietCompaction;
+// How far each desktop has caught up (store/sync.h, /store/sync.txt), read
+// before anything can rewrite the memos' file, so a rewrite keeps the
+// deletions a desktop has not had, as PxOS's does. WxOS never sets one.
+store::SyncMarks syncMarks(&storeFiles);
 
 uint8_t* tones = nullptr;
 wx::Shell* shell = nullptr;
@@ -157,15 +147,33 @@ power::BatteryWatch batteryWatch;
 int criticalPercent = -1;  // the reading that confirmed the battery's sleep
 
 // Mounts the data partition as it is, or not at all. Unlike PxOS's
-// storage::mountData(), a blank partition is not formatted: WxOS leaves the
-// partition to PxOS, and on a blank one keeps its records in memory.
+// storage::mountData(), a blank partition is not formatted: WxOS leaves
+// that to PxOS, and on a blank one keeps its records in memory. On a
+// partition that mounts, the store's folder is made if it is missing, as
+// PxOS makes it.
 void mountStorage() {
   const bool found = dataPartition.found();
   const bool mounted = found && dataPartition.mount();
-  const bool dir = mounted && LittleFS.exists(store::kStoreDir);
+  bool dir = mounted && LittleFS.exists(store::kStoreDir);
+  if (mounted && !dir) dir = LittleFS.mkdir(store::kStoreDir);
   storeFiles.mounted = dir;
-  serial_log::print("wx: storage mount=%s store_dir=%d writes=refused reason=%s\n", mounted ? "ok" : "failed",
-                    dir ? 1 : 0, !found ? "no_partition" : !mounted ? "not_mounted" : !dir ? "no_store" : "none");
+  serial_log::print("wx: storage mount=%s store_dir=%d writes=%s reason=%s\n", mounted ? "ok" : "failed", dir ? 1 : 0,
+                    dir ? "on" : "none", !found ? "no_partition" : !mounted ? "not_mounted" : !dir ? "no_store" : "none");
+  if (!dir) return;
+  const bool ok = syncMarks.load();
+  memos.holdDeletionsAfter(syncMarks.holdFor("memos"));
+  if (!ok || syncMarks.holdFor("memos") != store::Collection::kHoldNothing)
+    serial_log::print("wx: sync marks ok=%d memos_hold=%lu\n", ok ? 1 : 0,
+                      static_cast<unsigned long>(syncMarks.holdFor("memos")));
+}
+
+// Writes what the store holds only in memory, as PxOS's flushStore() does:
+// before a sleep. Each save has written already; this is for one that
+// failed and a change no save carried.
+void flushStore() {
+  memos.flush();
+  tasks.flush();
+  categories.flush();
 }
 
 // --- The light, dark mode and the border, in PxOS's settings record ------
@@ -447,6 +455,7 @@ void wakeFromLight(bool chipOkAtSleep, int64_t chipAtSleep, uint64_t timerAtSlee
                     static_cast<unsigned long>(touchMs), battery, chipText, static_cast<unsigned long>(now - w0),
                     static_cast<unsigned long>(now));
   autoSleep.activity(now);
+  quietCompaction.activity(now);
   lastClockMs = lastBatteryMs = now;
 }
 
@@ -475,6 +484,11 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   // gauge not answer now.
   shell->sleep(lowBattery ? (battery >= 0 ? battery : criticalPercent) : -1);
   show(true, true);
+  // A compaction that is due runs now, with the sleep screen up and nobody
+  // waiting, as PxOS's does (store/compaction.h); then whatever is still
+  // only in memory.
+  quietCompaction.now("sleep");
+  flushStore();
   // The light off through the sleep, its pins held low so they cannot
   // float on. The wake sets it again.
   power::board::frontlightOff(true);
@@ -562,6 +576,10 @@ void setup() {
   shell->setSleepPicture(readSleepPicture(), "settings");
   // After the store has loaded, so the records' ids come out as before.
   shell->setShuffleSeed(esp_random());
+  quietCompaction.add(&memos);
+  quietCompaction.add(&tasks);
+  quietCompaction.add(&categories);
+  quietCompaction.activity(millis());
   takeBattery(readBattery(), "boot");
   lastClockMs = lastBatteryMs = millis();
   // The simulator saves its screens as the reader holds the device, from
@@ -628,8 +646,10 @@ void loop() {
   // Any touch or button starts auto-sleep's wait again, and so does
   // charging: unplugged, the device waits the whole time again.
   if (input.wasHomeKeyTapped() || input.wasPressed(InputManager::BTN_UP) || input.wasPressed(InputManager::BTN_DOWN) ||
-      input.wasTouchPressed() || input.isTouchPressed() || powerButton.down())
+      input.wasTouchPressed() || input.isTouchPressed() || powerButton.down()) {
     autoSleep.activity(now);
+    quietCompaction.activity(now);
+  }
   const bool nowCharging = power::board::charging();
   if (nowCharging != charging) {
     charging = nowCharging;
@@ -682,6 +702,9 @@ void loop() {
   if (sleepPending && !powerButton.down()) {
     sleepPending = false;
     sleepNow(sleepCause, sleepPress, sleepHeldMs);
+  } else if (!sleepPending) {
+    // A minute untouched, and not about to sleep (which compacts anyway).
+    quietCompaction.idle(now, contact || powerButton.down());
   }
   delay(kPollMs);
 }
