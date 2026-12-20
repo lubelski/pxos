@@ -2,7 +2,8 @@
 // apps under the top bar, with their ellipsis menu. The first build has
 // Memos' and Tasks' lists, read from the shared record store through
 // ui::MemoBook and ui::TaskBook; any other app opens as a screen that says
-// it is not built yet. Opening or editing a record is not built.
+// it is not built yet. A memo opens to read (docs/wxos.md, "A memo open");
+// editing a record, and opening a task, are not built.
 //
 // Input comes as a contact: press() when a finger comes down, release()
 // when it lifts. What a contact does is decided at the lift, by ui/flick.h's
@@ -44,6 +45,11 @@ struct Card {
   ui::AppId app;
   uint32_t filter = ui::kAllCategories;  // the category its list shows
   int page = 0;                          // the list's page
+  // The memo open on it (docs/wxos.md, "A memo open"), 0 for none: the
+  // card's place is the memo while it is open, so leaving to Home and
+  // coming back opens it again. And the page of its text.
+  uint32_t memo = 0;
+  int memoPage = 0;
 };
 
 class Shell {
@@ -215,6 +221,14 @@ class Shell {
   bool closeCard(int place);
   bool onLauncher(Gesture g, int x, int y);
   bool onApp(Gesture g, int x, int y);
+  bool onMemo(Gesture g, int x, int y);
+  bool openMemo(int row);
+  bool closeMemo(const char* why);
+  // The memo open on the card, false (and none) when it is gone from the
+  // store; its text wrapped to the screen in Main.
+  bool openMemoText(const Card& c, ui::Memo& out) const;
+  int memoPagesOf(const ui::Memo& m) const;
+  void openMemoMenu();
   bool onMenu(int x, int y);
   void openMenu();
   void openLayer(int row);
@@ -239,6 +253,7 @@ class Shell {
   void drawFavourites(ui::Surface& s) const;
   void drawApp(ui::Surface& s, const Card& c, uint32_t nowMs) const;
   void drawList(ui::Surface& s, const Card& c, uint32_t nowMs) const;
+  void drawMemo(ui::Surface& s, const Card& c, const ui::Memo& m) const;
   void drawCard(ui::Surface& s, const Card& c, const ui::Rect& r, uint32_t nowMs) const;
   void drawCardSmall(ui::Surface& s, const Card& c, const ui::Rect& r, uint32_t nowMs) const;
   int cardStripBottom(const ui::Rect& r) const;
@@ -266,7 +281,7 @@ class Shell {
   Menu menu_;
   // What each layer is: 0 the app's menu, 1 Category, 2 Sort by, 3 the
   // device's menu, 4 Screen edges, 5 one edge's widths, 6 Sleep picture,
-  // 7 Light, 8 Brightness, 9 Warmth.
+  // 7 Light, 8 Brightness, 9 Warmth, 10 an open memo's menu.
   int menuLayerKind_[Menu::kMaxLayers] = {};
   int edgeLayer_ = 0;  // the edge the widths layer is for (ui::Edge)
   CardWay cardWay_ = CardWay::Drawn;

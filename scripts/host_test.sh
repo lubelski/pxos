@@ -82,7 +82,7 @@ UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/marks.cpp \
 WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/thumbnail.cpp src/wx/sleep_pictures.cpp \
   $(echo src/wx/pictures/*.cpp) src/ui/gfx.cpp src/ui/marks.cpp \
   src/ui/icons.cpp src/ui/fonts.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/splash.cpp src/ui/memos.cpp src/ui/tasks.cpp \
-  src/ui/records.cpp src/storage/card.cpp $FONT_DATA $STORE"
+  src/ui/records.cpp src/ui/text.cpp src/storage/card.cpp $FONT_DATA $STORE"
 
 # Each test binary, one a line: "name: sources". test_store_memory is built
 # without the sanitizers, since it counts operator new.

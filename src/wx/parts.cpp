@@ -1,7 +1,9 @@
 #include "parts.h"
 
 #include <algorithm>
+#include <string>
 
+#include "../ui/text_fit.h"
 #include "type.h"
 
 namespace wx {
@@ -62,9 +64,32 @@ void rowRule(Surface& s, const Area& a, int i) {
 }
 
 void scrollBar(Surface& s, const Area& a, int page, int pages) {
+  scrollBar(s, a, page, pages, geo::kContentTop, a.footRuleY());
+}
+
+void scrollBar(Surface& s, const Area& a, int page, int pages, int top, int bottom) {
   if (pages <= 1) return;
-  ui::marks::scrollBar(s, static_cast<float>(page) / pages, 1.0f / pages, geo::kContentTop, a.footRuleY(),
-                       a.scrollRail(), kScrollBarShape);
+  ui::marks::scrollBar(s, static_cast<float>(page) / pages, 1.0f / pages, top, bottom, a.scrollRail(),
+                       kScrollBarShape);
+}
+
+void chevronLeft(Surface& s, int x, int cy) {
+  const float xy[6] = {x + 10.0f, cy - 9.0f, x + 2.0f, static_cast<float>(cy), x + 10.0f, cy + 9.0f};
+  s.polyline(xy, 3, 2.5f, kBlack);
+}
+
+void recordLine(Surface& s, const Area& a, const char* app, const char* title) {
+  // The app's name in Small's line from y 38, the title in Title's from y
+  // 62: 8 px over and under the two, 2 px between.
+  constexpr int kSmallTop = geo::kAppLineTop + 8, kTitleTop = kSmallTop + type::kSmallLine + 2;
+  chevronLeft(s, 16, Area::kRecordMidY);
+  s.text(type::small(), geo::kRecordTextX, type::capsTop(type::small(), kSmallTop, type::kSmallLine), app, kBlack);
+  // Cut 16 px short of the first dot.
+  const int right = a.ellipsisCx() - 10 - 3 - 16;
+  const std::string t = ui::fitted(type::title(), title, right - geo::kRecordTextX);
+  s.text(type::title(), geo::kRecordTextX, type::capsTop(type::title(), kTitleTop, type::kTitleLine), t.c_str(), kBlack);
+  ellipsis(s, a.ellipsisCx(), Area::kRecordMidY);
+  s.fill({0, geo::kRecordRuleY, a.w, 2}, kBlack);
 }
 
 void button(Surface& s, const Rect& r, const char* label) {

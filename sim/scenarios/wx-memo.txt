@@ -1,0 +1,33 @@
+# A memo open to read (docs/wxos.md, "A memo open"), run by x4sim-wx on a
+# blank flash folder: Memos from the launcher, a tap on its first row
+# (Grocery list) under the two-line bar, the back mark, then Packing for
+# the trip and a flick to its second page, then Home, and its card opens the
+# memo again on that page. Screens are test_wx's (test_simulator_memo).
+0:WAIT:^wx: refresh n=1 
+0:HOME
+0:WAIT:^wx: refresh n=2 
+200:TAP:300,376
+0:WAIT:^wx: open app=memos from=launcher
+0:WAIT:^wx: refresh n=3 
+200:TAP:200,112
+0:WAIT:^wx: memo open id=[0-9]+ place=1 pages=1$
+0:WAIT:^wx: refresh n=4 
+0:SHOT:wx-memo-grocery.png
+200:TAP:20,66
+0:WAIT:^wx: memo closed id=[0-9]+ why=back$
+0:WAIT:^wx: refresh n=5 
+200:TAP:200,224
+0:WAIT:^wx: memo open id=[0-9]+ place=3 pages=2$
+0:WAIT:^wx: refresh n=6 
+200:FLICK:200,500,205,300
+0:WAIT:^wx: memo page id=[0-9]+ from=1 to=2 of=2$
+0:WAIT:^wx: refresh n=7 
+0:SHOT:wx-memo-packing-2.png
+0:HOME
+0:WAIT:^wx: shown screen=home app=memos cards=1 
+0:WAIT:^wx: refresh n=8 
+200:TAP:128,202
+0:WAIT:^wx: open app=memos from=card
+0:WAIT:^wx: refresh n=9 
+0:SHOT:wx-memo-again.png
+0:QUIT

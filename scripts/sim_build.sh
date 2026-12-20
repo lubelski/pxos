@@ -84,7 +84,7 @@ WX="$OBJ/src_wx_shell.cpp.o $OBJ/src_wx_menu.cpp.o $OBJ/src_wx_parts.cpp.o $OBJ/
   $OBJ/src_ui_font_data_thin.cpp.o $OBJ/src_ui_font_data_compact.cpp.o $OBJ/src_ui_font_data_block.cpp.o \
   $OBJ/src_ui_font_data_digits.cpp.o $OBJ/src_ui_font_data_drafts.cpp.o $OBJ/src_ui_font_data_glance.cpp.o \
   $OBJ/src_ui_settings.cpp.o $OBJ/src_ui_app_prefs.cpp.o $OBJ/src_ui_splash.cpp.o $OBJ/src_ui_records.cpp.o $OBJ/src_ui_memos.cpp.o $OBJ/src_ui_tasks.cpp.o \
-  $OBJ/sim_littlefs.cpp.o $OBJ/src_storage_data_mount.cpp.o $OBJ/src_power_power.cpp.o $OBJ/sim_power_board.cpp.o \
+  $OBJ/src_ui_text.cpp.o $OBJ/sim_littlefs.cpp.o $OBJ/src_storage_data_mount.cpp.o $OBJ/src_power_power.cpp.o $OBJ/sim_power_board.cpp.o \
   $OBJ/src_store_record.cpp.o $OBJ/src_store_collection.cpp.o $OBJ/src_store_card_copy.cpp.o $OBJ/src_store_bench.cpp.o \
   $OBJ/src_store_snapshot.cpp.o $OBJ/src_store_import.cpp.o $OBJ/src_store_backups.cpp.o $OBJ/src_store_categories.cpp.o \
   $OBJ/src_store_card_records.cpp.o $OBJ/src_store_sync.cpp.o $OBJ/src_store_outside.cpp.o $OBJ/src_log_serial_log.cpp.o"

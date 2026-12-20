@@ -306,9 +306,9 @@ void test_list_paging() {
   CHECK(r.shell.cards()[0].page == 0);
   // Sideways on a list does nothing.
   CHECK(!r.flick(100, 400, 400, 410));
-  // A tap on a row opens nothing yet, and says so.
-  CHECK(!r.tap(200, 120));
-  CHECK(logged("wx: not built what=open_record app=memos row=0"));
+  // A tap on a row opens its memo (test_memo_open); back is the list.
+  CHECK(r.tap(200, 120) && r.shell.cards()[0].memo != 0);
+  CHECK(r.tap(20, wx::Area::kRecordMidY) && r.shell.cards()[0].memo == 0);
   // The page is the card's: Home and back keeps it.
   r.flick(200, 500, 205, 300);
   r.shell.bottom(r.t);
@@ -1134,6 +1134,163 @@ void test_status_line() {
   CHECK(!r.shell.setBattery(40));
 }
 
+// Dark, the screen as it is, checked against its light self (darkOf()) and
+// written as wx-NAME.png; the shell left as it was.
+void compareDark(Rig& r, const char* name) {
+  const bool wasDark = r.shell.dark();
+  r.shell.setAppearance(Appearance::Light, "test");
+  const Screen l = drawn(r);
+  r.shell.setAppearance(Appearance::Dark, "test");
+  const Screen d = drawn(r);
+  CHECK(darkOf(l, d, r.shell.area(), shadowMask(r.shell.menu(), r.shell.area())));
+  render(r, name);
+  r.shell.setAppearance(wasDark ? Appearance::Dark : Appearance::Light, "test");
+}
+
+// The place of the first-run memo whose first line is `title` in the
+// list's order, or -1.
+int memoPlace(Rig& r, const char* title) {
+  for (int i = 0; i < r.shell.memos().count(); ++i)
+    if (memoTitle(r.shell.memos().at(i).text) == title) return i;
+  return -1;
+}
+
+// A memo open to read (docs/wxos.md, "A memo open"): a tap on a row of
+// Memos' list opens it under the two-line bar; the back mark goes back to
+// the list on its page; the memo is the card's place.
+void test_memo_open() {
+  Rig r;
+  r.shell.openApp(AppId::Memos, "test");
+  const int grocery = memoPlace(r, "Grocery list");
+  CHECK(grocery == 0);
+  const Rect row0 = wx::rowRect(r.shell.area(), 0);
+  CHECK(r.tap(200, row0.y + row0.h / 2));
+  const uint32_t id = r.shell.cards()[0].memo;
+  CHECK(id != 0 && r.shell.memos().at(0).id == id);
+  CHECK(logged("wx: memo open id="));
+  render(r, "memo-open");
+  {
+    // The bar is 72 px: its rule at y 102, under the status line's 30; the
+    // list's stays at y 82.
+    const Screen sc = drawn(r);
+    CHECK(sc.px[static_cast<size_t>(wx::geo::kRecordRuleY) * kScreenW + 240] == kBlack);
+    CHECK(sc.px[static_cast<size_t>(wx::geo::kRecordRuleY + 1) * kScreenW + 240] == kBlack);
+    CHECK(sc.px[static_cast<size_t>(wx::geo::kAppRuleY) * kScreenW + 240] == kWhite);
+    // The back mark on the bar's middle, at its left.
+    bool mark = false;
+    for (int x = 16; x < 28; ++x) mark = mark || sc.px[static_cast<size_t>(wx::Area::kRecordMidY) * kScreenW + x] == kBlack;
+    CHECK(mark);
+  }
+  // A tap on the text does nothing yet, and says so; a flick on a memo of
+  // one page turns nothing.
+  logLines.clear();
+  CHECK(!r.tap(200, 400));
+  CHECK(logged("wx: not built what=edit app=memos"));
+  CHECK(!r.flick(200, 500, 205, 300));
+  // The menu: only what needs no write. Its items do nothing yet.
+  CHECK(r.tap(r.shell.area().recordEllipsisTap()));
+  CHECK(r.shell.menu().depth() == 1 && r.shell.menu().layer(0).items.size() == 2);
+  CHECK(r.shell.menu().layer(0).items[0].label == "Preferences…");
+  for (const wx::MenuItem& it : r.shell.menu().layer(0).items)
+    CHECK(it.label != "Category" && it.label != "Delete" && it.label != "New memo");
+  render(r, "memo-menu");
+  compareDark(r, "dark-memo-menu");
+  const Rect about = r.shell.menu().rowRect(0, 1);
+  CHECK(r.tap(about.x + 40, about.y + about.h / 2));
+  CHECK(!r.shell.menu().open() && r.shell.cards()[0].memo == id);
+  CHECK(logged("wx: not built what=menu_item item=\"About Memos\""));
+  compareDark(r, "dark-memo-open");
+  // The pad goes Home; the card opens the memo again.
+  r.shell.bottom(r.t);
+  CHECK(r.shell.screen() == Shell::Screen::Home);
+  render(r, "memo-home");
+  CHECK(r.tap(r.shell.cardRect(0)));
+  CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[0].memo == id);
+  // The back mark: the list, on the page it was on.
+  logLines.clear();
+  CHECK(r.tap(20, wx::Area::kRecordMidY));
+  CHECK(r.shell.cards()[0].memo == 0 && r.shell.cards()[0].page == 0);
+  CHECK(logged("wx: memo closed id="));
+  // From the list's second page, and back with a tap on the bar's left half.
+  CHECK(r.flick(200, 500, 205, 300) && r.shell.cards()[0].page == 1);
+  CHECK(r.tap(200, row0.y + row0.h / 2));
+  CHECK(r.shell.cards()[0].memo != 0);
+  CHECK(r.tap(r.shell.area().w / 2 - 10, 40));
+  CHECK(r.shell.cards()[0].memo == 0 && r.shell.cards()[0].page == 1);
+  // The bar's right half, but the ellipsis, goes nowhere.
+  r.flick(200, 300, 205, 500);
+  CHECK(r.tap(200, row0.y + row0.h / 2));
+  CHECK(!r.tap(r.shell.area().w / 2 + 20, 60) && r.shell.cards()[0].memo != 0);
+  r.tap(20, wx::Area::kRecordMidY);
+
+  // A memo longer than a page: paged by a flick, with the scroll bar.
+  const int packing = memoPlace(r, "Packing for the trip");
+  CHECK(packing >= 0 && packing < r.shell.area().rowsPerPage());
+  const Rect pr = wx::rowRect(r.shell.area(), packing);
+  CHECK(r.tap(200, pr.y + pr.h / 2));
+  CHECK(r.shell.cards()[0].memo != 0 && r.shell.cards()[0].memoPage == 0);
+  render(r, "memo-long");
+  CHECK(r.flick(200, 500, 205, 300) && r.shell.cards()[0].memoPage == 1);
+  CHECK(logged("wx: memo page id="));
+  render(r, "memo-long-page-2");
+  CHECK(!r.flick(200, 500, 205, 300));
+  CHECK(r.flick(200, 300, 205, 500) && r.shell.cards()[0].memoPage == 0);
+  // Leaving the memo starts it at its top next time.
+  r.flick(200, 500, 205, 300);
+  r.tap(20, wx::Area::kRecordMidY);
+  r.tap(200, pr.y + pr.h / 2);
+  CHECK(r.shell.cards()[0].memoPage == 0);
+  r.tap(20, wx::Area::kRecordMidY);
+
+  // A first line too long for the bar is cut with an ellipsis before the
+  // menu's dots.
+  bool stored = false;
+  r.shell.memos().put(0, "Packing for the trip to the coast in the spring\nTent, pegs, mallet\nStove and gas", store::kUnfiled,
+                      stored);
+  const int longPlace = r.shell.memos().count() - 1;
+  // The new memo is last: the list's second page.
+  r.flick(200, 500, 205, 300);
+  const int onPage = longPlace - r.shell.area().rowsPerPage();
+  const Rect lr = wx::rowRect(r.shell.area(), onPage);
+  CHECK(r.tap(200, lr.y + lr.h / 2));
+  CHECK(r.shell.cards()[0].memo != 0);
+  {
+    // Nothing of the title runs into the dots: the 16 px before the first
+    // is blank in the title's line.
+    const Screen sc = drawn(r);
+    const int firstDot = r.shell.area().ellipsisCx() - 13;
+    bool clear = true;
+    for (int y = 62; y < 94; ++y)
+      for (int x = firstDot - 16; x < firstDot; ++x) clear = clear && sc.px[static_cast<size_t>(y) * kScreenW + x] == kWhite;
+    CHECK(clear);
+  }
+  render(r, "memo-long-title");
+  compareDark(r, "dark-memo-long-title");
+
+  // Tasks' rows still open nothing.
+  Rig t;
+  t.shell.openApp(AppId::Tasks, "test");
+  CHECK(!t.tap(200, row0.y + row0.h / 2));
+  CHECK(logged("wx: not built what=open_record app=tasks row=0"));
+}
+
+// What sim/scenarios/wx-memo.txt shows: on a blank flash, Memos from the
+// launcher, then its first memo, Grocery list.
+void test_simulator_memo() {
+  Rig r(false);
+  r.shell.bottom(r.t);
+  r.tap(300, 376);
+  r.tap(200, 112);
+  CHECK(r.shell.cards()[0].memo != 0);
+  render(r, "seeded-memo");
+  // Packing for the trip, the third row, and its second page.
+  r.tap(20, 66);
+  r.tap(200, 224);
+  r.flick(200, 500, 205, 300);
+  CHECK(r.shell.cards()[0].memoPage == 1);
+  render(r, "seeded-memo-page-2");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1157,6 +1314,8 @@ int main(int argc, char** argv) {
   test_dark_mode();
   test_simulator_dark();
   test_splash();
+  test_memo_open();
+  test_simulator_memo();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

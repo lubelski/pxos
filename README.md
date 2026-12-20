@@ -815,15 +815,17 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 ### WxOS
 
 WxOS, the second shell ([docs/wxos.md](docs/wxos.md)), is `src/wx/`: `shell.cpp`
-(Home's cards, four a page, the launcher, Memos' and Tasks' lists, input),
-`menu.cpp` (the popover and its layers), `parts.cpp` (the black status line,
-app line, rows, scroll bar, a card's close box in `closeBox()`),
+(Home's cards, four a page, the launcher, Memos' and Tasks' lists, a memo
+open to read, input), `menu.cpp` (the popover and its layers), `parts.cpp`
+(the black status line, app line, an open record's two-line bar in
+`recordLine()`, rows, scroll bar, a card's close box in `closeBox()`),
 `thumbnail.cpp` (a card's picture made smaller), `sleep_pictures.cpp` (the
 sleep pictures: three patterns drawn by code, and the art in `pictures/`, made
 by `scripts/sleep_picture.py`) and `wx_main.cpp`, its firmware glue in place
 of `src/main.cpp`. It shares the store, storage, power, the log,
 `ui/gfx`, `ui/marks` (the thin scroll bar and the light stipple, also PxOS's) and
-`ui/memos`, `ui/tasks` and `store/categories` for the apps' data; it never
+`ui/memos`, `ui/tasks` and `store/categories` for the apps' data, and
+`ui/text` (`wrapText()`) for a memo's lines; it never
 includes `ui/app.h` or `ui/chrome.h`. `store/littlefs_files.h` holds the flash
 files both glues mount, `ui/border.h` the black border both shells draw (PxOS's
 chrome takes it from there), `ui/settings_nvs.h` where PxOS's settings record
@@ -853,9 +855,13 @@ mode's drawing rule (PxOS's chrome takes `dark()` from there), and
   Places to tap are the shell's `cardRect(place)` and `closeBoxTap(place)`
   (Home's places 0 to 3 of the page shown; `homeCard()` says which card is
   at one), `favouriteRect()`, `launcherMark()`,
-  `launcherCell()`, `launcherClose()`, `area().ellipsisTap()` and
-  `Menu::rowRect()`, all in the area's coordinates (the screen's with no
-  border). `wx-sleep` (the power button), `wx-sleep-deep-1` and `-2`,
+  `launcherCell()`, `launcherClose()`, `area().ellipsisTap()`,
+  `area().recordBackTap()` and `recordEllipsisTap()` (an open memo's bar),
+  and `Menu::rowRect()`, all in the area's coordinates (the screen's with no
+  border). A scenario's steps are split at `;` as well as at newlines, a
+  comment line's too, so a `;` in a comment makes a bad step and the run
+  exits 2. `wx-sleep` (the power button), `wx-sleep-deep-1` and `-2`,
+  `wx-memo` (a memo open, on a blank flash folder that must stay blank),
   `wx-pxos-store` and `wx-store-refused` (a flash PxOS wrote, which must come
   out byte for byte as it went in), and `wx-edges-1` and `-2` with PxOS's
   `ui-border-from-wxos` (the border written into PxOS's settings record, run
