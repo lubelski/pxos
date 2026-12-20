@@ -13,6 +13,7 @@
 #include "../../src/ui/app.h"
 #include "../../src/ui/fonts.h"
 #include "../../src/ui/text.h"
+#include "../../src/wx/shell.h"
 
 using namespace ui;
 
@@ -191,5 +192,35 @@ int main() {
   report("launcher, full draw", usPer([&] { d.app.draw(s, d.t); }));
   d.app.draw(s, d.t);
   report("present mono, whole screen", usPer([&] { presentMono(s, frame.data(), kWidthBytes); }));
+
+  // WxOS (src/wx/, docs/wxos.md): its shell draws the whole screen for every
+  // change, a key included, and the glue presents the whole screen.
+  std::printf("wxos, upright, no border:\n");
+  {
+    uint32_t t = 1000;
+    wx::Shell w(t, 0, nullptr);
+    auto tapW = [&](int x, int y) {
+      w.press(x, y, t);
+      t += 80;
+      return w.release(x, y, 80, t);
+    };
+    w.openApp(AppId::Memos, "bench");
+    report("memos list, full draw", usPer([&] { w.draw(s, t); }));
+    tapW(200, 112 + 28);  // the first memo
+    report("memo read, full draw", usPer([&] { w.draw(s, t); }));
+    tapW(200, 680);  // below its last line: the keyboard, the cursor at the end
+    report("memo with keyboard, full draw", usPer([&] { w.draw(s, t); }));
+    w.draw(s, t);
+    report("present mono, whole screen", usPer([&] { presentMono(s, frame.data(), kWidthBytes); }));
+    // A key as the glue shows it: the shell's work for the lift, the whole
+    // draw and the whole presentation. Alternately "a" and delete.
+    bool a = true;
+    report("keypress: tap, draw and present", usPer([&] {
+             tapW(a ? 48 : 444, a ? 640 : 704);
+             a = !a;
+             w.draw(s, t);
+             presentMono(s, frame.data(), kWidthBytes);
+           }));
+  }
   return 0;
 }

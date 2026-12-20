@@ -1,0 +1,32 @@
+# Typing faster than the panel refreshes, part 1 of 2, run by x4sim-wx on
+# the --flash-dir x4sim's ui-memo-persist-1 filled: Memos, New, then
+# "hello world", one tap every 150 ms (each held 60 ms), while a fast
+# refresh takes 596 ms, as PxOS's ui-fast-typing types it. Run by x4sim-wx,
+# where touch is read while the panel refreshes, every key is drawn ahead
+# and every one shows by the next refresh, and by x4sim-wx-blocking, where a
+# tap that starts and ends inside a refresh is lost. The memo is saved once
+# typing pauses. Part 2, wx-fast-typing-2, is PxOS reading the same folder.
+0:WAIT:^wx: storage mount=ok store_dir=1 writes=on reason=none$
+0:WAIT:^wx: refresh n=1 
+0:HOME
+0:WAIT:^wx: refresh n=2 
+200:TAP:300,376
+0:WAIT:^wx: open app=memos from=launcher
+0:WAIT:^wx: refresh n=3 
+200:TAP:58,769
+0:WAIT:^wx: memo new category=0 from=foot$
+0:WAIT:^wx: refresh n=4 
+# Times count from the WAIT above: h e l l o, space, w o r l d.
+300:TAP:288,640,60
+450:TAP:120,576,60
+600:TAP:432,640,60
+750:TAP:432,640,60
+900:TAP:408,576,60
+1050:TAP:252,768,60
+1200:TAP:72,576,60
+1350:TAP:408,576,60
+1500:TAP:168,576,60
+1650:TAP:432,640,60
+1800:TAP:144,640,60
+0:WAIT:^wx: memo save id=[0-9]+ why=pause bytes=[0-9]+ ms=[0-9]+ ok=1 new=1$
+0:QUIT

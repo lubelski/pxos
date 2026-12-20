@@ -183,6 +183,17 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (`wx-memo-type-1` and `-2`). The simulator's `esp_random()` counts from
   1, so WxOS's first new record in a folder PxOS seeded logs `ui: store
   id_collision` until it passes PxOS's ids; harmless.
+- WxOS refreshes in the background (docs/wxos.md, "Refreshing in the
+  background"): its log has `wx: refresh start n=N ...` when a refresh
+  starts and `wx: refresh n=N mode=M ms=T` when the loop sees the panel
+  free, 600 ms after a fast one in the simulator (596 and up to one 5 ms
+  poll). A step timed from the second finds the panel free, as when every
+  refresh blocked; one timed from the first lands during the refresh and
+  is drawn ahead (`wx: drawn ahead`). A count of `^wx: refresh ` also
+  matches the start lines; count `^wx: refresh n=`. The simulator's
+  drawing takes no virtual time, so `draw_ms` and `ahead_ms` are 0 there:
+  `./scripts/draw_bench.sh` times WxOS's memo with the keyboard on the
+  host, and the device's log is the only measure of its drawing.
 - In `test_wx`, a record's `body` is `store::Text` (a string on the
   store's own allocator), not `std::string`: build one from `data()` and
   `size()` to compare. `storedBody()` reads the memos back through a fresh
@@ -859,6 +870,14 @@ splash both show at a restart, given the shell's name, the border and
 whether it is dark (docs/wxos.md, "The splash screen"), `ui/dark.h` dark
 mode's drawing rule (PxOS's chrome takes `dark()` from there), and
 `power/frontlight.h` the light set on the board, which both glues call.
+- The glue's loop (`wx_main.cpp`, docs/wxos.md "Refreshing in the
+  background") gives each contact to the shell as it is read, draws what
+  changed with `drawFrame()` (ahead of the panel while it is busy) and
+  starts a refresh with `refreshPanel()` once the panel is free; only the
+  sleep screen blocks. Anything new that changes the screen outside a
+  contact sets `changed` (or `full`) in `loop()` before the draw, and
+  anything that must not run during a refresh waits for `busy` false, as
+  `saveIfDue()` and sleep do.
 - Layout: every WxOS screen draws in `wx::Area` (`parts.h`), the screen inside
   the black border, in the area's own coordinates. Parts along its right and
   bottom are `Area` functions (`textRight()`, `footRuleY()`, `rowsPerPage()`,
@@ -892,7 +911,9 @@ mode's drawing rule (PxOS's chrome takes `dark()` from there), and
   `wx-memo` (a memo open, on a blank flash folder that must stay blank),
   `wx-memo-type-1` with PxOS's `wx-memo-type-2` (typing in a memo and a
   new one on a flash PxOS wrote, a power cut after a letter not saved, and
-  PxOS reading the text back),
+  PxOS reading the text back), `wx-fast-typing-1` with PxOS's
+  `wx-fast-typing-2` ("hello world" typed faster than the panel refreshes,
+  every key kept; also run by `x4sim-wx-blocking`, which keeps 3),
   `wx-search` (the keyboard and the launcher's search), `wx-battery-low-1`
   and `-2` (the alert at 10%, the battery's deep sleep at 3% and the wake
   refused, with `--battery` and `BATTERY:` steps),
