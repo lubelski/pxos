@@ -1,0 +1,11 @@
+# Typing in a memo on a flash PxOS wrote, part 2 of 2, run by x4sim on the
+# folder wx-memo-type-1 left: PxOS loads eleven memos, none damaged and no
+# torn save, and lists them over serial. sim_test.sh checks the first holds
+# "ab" at its end, saved at a pause, and the new one "hi" without the "c"
+# typed after its last save.
+0:WAIT:^ui: storage mount=ok formatted=0 store_dir=1 
+0:WAIT:^ui: memos loaded=11 damaged=0 seeded=0 store=ok count=11
+0:WAIT:^ui: shown screen=launcher .*n=1 
+0:SERIAL:memo list
+0:WAIT:^ui: memo list end
+0:QUIT

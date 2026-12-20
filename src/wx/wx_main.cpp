@@ -570,6 +570,7 @@ void setup() {
   const bool clockOk = power::board::readClockChip(seconds);
   static wx::Shell theShell(millis(), clockOk ? seconds : 0, logLine, &memos, &tasks, &categories);
   shell = &theShell;
+  shell->setMsClock(msNow);
   shell->setBorder(border, "settings");
   shell->setLight({settings.lightOn, settings.lightBrightness, settings.lightWarmth}, "settings");
   shell->setAppearance(settings.appearance, "settings");
@@ -691,6 +692,10 @@ void loop() {
   } else if (changed) {
     show(false);
   }
+  // A memo being typed is saved once typing pauses (docs/wxos.md, "Typing
+  // in a memo"): here, after the keystroke's refresh has ended and with no
+  // finger down, so the write delays no refresh.
+  if (!contact) shell->saveIfDue(millis());
 
   // Every refresh blocks, so nothing is left to draw by now.
   if (!sleepPending && autoSleep.due(now, kAutoSleepMinutes, false)) {

@@ -1192,18 +1192,15 @@ void test_memo_open() {
     for (int x = 16; x < 28; ++x) mark = mark || sc.px[static_cast<size_t>(wx::Area::kRecordMidY) * kScreenW + x] == kBlack;
     CHECK(mark);
   }
-  // A tap on the text does nothing yet, and says so; a flick on a memo of
-  // one page turns nothing.
+  // A flick on a memo of one page turns nothing.
   logLines.clear();
-  CHECK(!r.tap(200, 400));
-  CHECK(logged("wx: not built what=edit app=memos"));
   CHECK(!r.flick(200, 500, 205, 300));
-  // The menu: only what needs no write. Its items do nothing yet.
+  // The menu: Preferences… and About Memos, not built, and Delete memo…
+  // under a section rule (test_memo_new_and_delete).
   CHECK(r.tap(r.shell.area().recordEllipsisTap()));
-  CHECK(r.shell.menu().depth() == 1 && r.shell.menu().layer(0).items.size() == 2);
+  CHECK(r.shell.menu().depth() == 1 && r.shell.menu().layer(0).items.size() == 3);
   CHECK(r.shell.menu().layer(0).items[0].label == "Preferences…");
-  for (const wx::MenuItem& it : r.shell.menu().layer(0).items)
-    CHECK(it.label != "Category" && it.label != "Delete" && it.label != "New memo");
+  CHECK(r.shell.menu().layer(0).items[2].label == "Delete memo…" && r.shell.menu().layer(0).items[2].ruleBefore);
   render(r, "memo-menu");
   compareDark(r, "dark-memo-menu");
   const Rect about = r.shell.menu().rowRect(0, 1);
@@ -1239,18 +1236,19 @@ void test_memo_open() {
   CHECK(packing >= 0 && packing < r.shell.area().rowsPerPage());
   const Rect pr = wx::rowRect(r.shell.area(), packing);
   CHECK(r.tap(200, pr.y + pr.h / 2));
-  CHECK(r.shell.cards()[0].memo != 0 && r.shell.cards()[0].memoPage == 0);
+  const int per = r.shell.area().textLinesPerPage();
+  CHECK(r.shell.cards()[0].memo != 0 && r.shell.cards()[0].memoTop == 0);
   render(r, "memo-long");
-  CHECK(r.flick(200, 500, 205, 300) && r.shell.cards()[0].memoPage == 1);
+  CHECK(r.flick(200, 500, 205, 300) && r.shell.cards()[0].memoTop == per);
   CHECK(logged("wx: memo page id="));
   render(r, "memo-long-page-2");
   CHECK(!r.flick(200, 500, 205, 300));
-  CHECK(r.flick(200, 300, 205, 500) && r.shell.cards()[0].memoPage == 0);
+  CHECK(r.flick(200, 300, 205, 500) && r.shell.cards()[0].memoTop == 0);
   // Leaving the memo starts it at its top next time.
   r.flick(200, 500, 205, 300);
   r.tap(20, wx::Area::kRecordMidY);
   r.tap(200, pr.y + pr.h / 2);
-  CHECK(r.shell.cards()[0].memoPage == 0);
+  CHECK(r.shell.cards()[0].memoTop == 0);
   r.tap(20, wx::Area::kRecordMidY);
 
   // A first line too long for the bar is cut with an ellipsis before the
@@ -1298,7 +1296,7 @@ void test_simulator_memo() {
   r.tap(20, 66);
   r.tap(200, 224);
   r.flick(200, 500, 205, 300);
-  CHECK(r.shell.cards()[0].memoPage == 1);
+  CHECK(r.shell.cards()[0].memoTop == r.shell.area().textLinesPerPage());
   render(r, "seeded-memo-page-2");
 }
 
@@ -1310,6 +1308,270 @@ void tapKey(Rig& r, Keyboard::KeyKind kind, char ch = 0) {
 }
 void type(Rig& r, const char* text) {
   for (const char* p = text; *p; ++p) tapKey(r, Keyboard::KeyKind::Char, *p);
+}
+
+// The memo store read back from the files, as the next boot reads it: a
+// fresh collection over the same flash.
+std::string storedBody(Rig& r, uint32_t id, bool* found = nullptr) {
+  store::Collection again{"memos", &r.files, testEnv()};
+  again.load();
+  const int i = again.indexOf(id);
+  if (found) *found = i >= 0;
+  return i >= 0 ? std::string(again.at(i).body.data(), again.at(i).body.size()) : std::string();
+}
+uint32_t openMemoId(const Rig& r) { return r.shell.cards()[static_cast<size_t>(r.shell.front())].memo; }
+// The pixels two screens differ in, above row `bottom`.
+std::vector<std::pair<int, int>> differing(const Screen& a, const Screen& b, int bottom) {
+  std::vector<std::pair<int, int>> d;
+  for (int y = 0; y < bottom; ++y)
+    for (int x = 0; x < kScreenW; ++x)
+      if (a.px[static_cast<size_t>(y) * kScreenW + x] != b.px[static_cast<size_t>(y) * kScreenW + x]) d.push_back({x, y});
+  return d;
+}
+// A tap on the memo's text: line `row` shown, `x` across.
+bool tapText(Rig& r, int x, int row) { return r.tap(x, Shell::memoLineTop(row) + wx::Area::kTextPitch / 2); }
+
+// Typing in an open memo (docs/wxos.md, "Typing in a memo"): a tap on the
+// text brings the keyboard up with the cursor where the tap landed, and
+// nothing above the keyboard moves but the caret; keys edit as PxOS's do;
+// the keyboard's lower-left key puts it away, the text where it was.
+void test_memo_typing() {
+  using KK = Keyboard::KeyKind;
+  Rig r;
+  r.shell.openApp(AppId::Memos, "test");
+  CHECK(r.tap(16, 112 + memoPlace(r, "Book ideas") * 56 + 20));
+  CHECK(r.shell.memoIsOpen() && !r.shell.keyboardUp());
+  const std::string original = r.shell.memoText();
+  const Screen reading = drawn(r);
+  logLines.clear();
+  // A tap at the end of "Book": the cursor between "Book" and " ideas".
+  const int afterBook = wx::geo::kTitleX + ui::textSpanWidth(wx::type::main(), original, 0, 4);
+  CHECK(tapText(r, afterBook, 0));
+  CHECK(r.shell.keyboardUp() && r.shell.cursor() == 4);
+  CHECK(logged("wx: keyboard up why=memo cursor=4"));
+  const Screen typing = drawn(r);
+  // Above the keyboard only the caret is new: a 2 px bar, 30 tall, at the
+  // cursor, in the first line.
+  const std::vector<std::pair<int, int>> d = differing(reading, typing, r.shell.keyboard().top());
+  CHECK(!d.empty() && d.size() <= 60);
+  for (const auto& p : d) CHECK(p.first >= afterBook - 1 && p.first <= afterBook + 2 && p.second >= 112 && p.second < 152);
+  render(r, "memo-typing");
+  compareDark(r, "dark-memo-typing");
+  // Letters, a capital, delete and return, at the cursor.
+  tapKey(r, KK::Char, 's');
+  tapKey(r, KK::Shift);
+  tapKey(r, KK::Char, 'x');
+  tapKey(r, KK::Delete);
+  tapKey(r, KK::Return);
+  CHECK(r.shell.memoText() == "Books\n" + original.substr(4));
+  CHECK(r.shell.cursor() == 6 && r.shell.memoUnsaved());
+  // The letters never go in the log.
+  CHECK(logged("wx: kb key=*") && logged("wx: kb key=del") && logged("wx: kb key=return"));
+  for (const std::string& l : logLines) CHECK(l.find("ideas") == std::string::npos);
+  // The bar's title follows the first line: "Books" now.
+  r.shell.saveMemo("test");
+  CHECK(memoTitle(storedBody(r, openMemoId(r))) == "Books");
+  // A tap while typing moves the cursor; a tap below the last line puts it
+  // at the end.
+  CHECK(tapText(r, 16, 0) && r.shell.cursor() == 0);
+  CHECK(tapText(r, 16, 8) && r.shell.cursor() == static_cast<int>(r.shell.memoText().size()));
+  // The keyboard's lower-left key: down, and the text stays where it is.
+  const int top = r.shell.cards()[0].memoTop;
+  tapKey(r, KK::Hide);
+  CHECK(!r.shell.keyboardUp() && r.shell.cards()[0].memoTop == top);
+  CHECK(logged("wx: keyboard down why=hide"));
+
+  // A long memo: a tap low on its first page brings the keyboard up with
+  // the view moved only as far as the cursor's line needs, to the tenth
+  // line shown; typing on, the view follows.
+  r.tap(20, 66);
+  CHECK(r.tap(16, 112 + memoPlace(r, "Packing for the trip") * 56 + 20));
+  CHECK(tapText(r, 16, 15));
+  CHECK(r.shell.keyboardUp() && r.shell.memoRows() == 10);
+  CHECK(r.shell.cards()[0].memoTop == 6);
+  tapKey(r, KK::Return);
+  CHECK(r.shell.cards()[0].memoTop == 7);
+  // A flick while typing moves the view by its ten lines, as far as the
+  // last line; the next key brings the cursor back into view.
+  std::vector<ui::TextLine> lines;
+  ui::wrapText(wx::type::main(), r.shell.memoText(), r.shell.area().textRight() - wx::geo::kTitleX, lines);
+  const int last = static_cast<int>(lines.size()) - 10;
+  CHECK(r.flick(200, 480, 205, 200) && r.shell.cards()[0].memoTop == std::min(17, last));
+  CHECK(r.flick(200, 200, 205, 480) && r.shell.cards()[0].memoTop == std::min(17, last) - 10);
+  tapKey(r, KK::Char, 'a');
+  CHECK(r.shell.cards()[0].memoTop == 7);
+  render(r, "memo-typing-long");
+  compareDark(r, "dark-memo-typing-long");
+  r.tap(20, 66);
+}
+
+// Live save (docs/wxos.md, "Typing in a memo"): the open memo is saved
+// once typing pauses for 2 s, or 30 s after the first change not saved,
+// and always when it is left or the device sleeps; only a change writes.
+void test_memo_live_save() {
+  using KK = Keyboard::KeyKind;
+  Rig r;
+  r.shell.openApp(AppId::Memos, "test");
+  CHECK(r.tap(16, 112 + memoPlace(r, "Gift ideas") * 56 + 20));
+  const uint32_t id = openMemoId(r);
+  CHECK(tapText(r, 16, 8));
+  const int appends = r.files.appends;
+  type(r, "ab");
+  const uint32_t last = r.t;
+  // Not before the pause has passed.
+  CHECK(!r.shell.saveIfDue(last + Shell::kSavePauseMs - 1));
+  CHECK(r.files.appends == appends);
+  logLines.clear();
+  CHECK(r.shell.saveIfDue(last + Shell::kSavePauseMs));
+  CHECK(r.files.appends == appends + 1);
+  CHECK(logged("wx: memo save id=") && logged(" why=pause bytes=") && logged(" ok=1"));
+  CHECK(storedBody(r, id) == "Gift ideas\nScarf\nBoard game\nA good penab");
+  CHECK(!r.shell.memoUnsaved());
+  // Nothing changed: nothing written, by the loop or by leaving.
+  CHECK(!r.shell.saveIfDue(last + 60000));
+  CHECK(!r.shell.saveMemo("test"));
+  CHECK(r.files.appends == appends + 1);
+
+  // Typing on with no pause of 2 s: saved by the ceiling, 30 s after the
+  // first change.
+  logLines.clear();
+  const uint32_t first = r.t + 1000;
+  bool saved = false;
+  for (int i = 0; i < 25 && !saved; ++i) {
+    r.t += 1500;
+    tapKey(r, KK::Char, 'c');
+    saved = r.shell.saveIfDue(r.t + 100);
+  }
+  CHECK(saved && logged(" why=ceiling "));
+  CHECK(r.t + 100 - first >= Shell::kSaveCeilingMs - 1500 && r.t + 100 - first < Shell::kSaveCeilingMs + 3000);
+
+  // Leaving saves: back, Home, the launcher, a sleep.
+  tapKey(r, KK::Char, 'd');
+  logLines.clear();
+  r.shell.goHome("test");
+  CHECK(logged(" why=home ") && logged("wx: keyboard down why=home"));
+  CHECK(storedBody(r, id).back() == 'd');
+  // Its card opens the memo again, to read.
+  r.shell.openApp(AppId::Memos, "test");
+  CHECK(r.shell.memoIsOpen() && !r.shell.keyboardUp() && openMemoId(r) == id);
+  CHECK(tapText(r, 16, 8));
+  tapKey(r, KK::Char, 'e');
+  logLines.clear();
+  r.shell.sleep(0);
+  CHECK(logged(" why=sleep "));
+  CHECK(storedBody(r, id).back() == 'e');
+  r.shell.wake();
+  CHECK(r.shell.keyboardUp());
+  tapKey(r, KK::Char, 'f');
+  logLines.clear();
+  CHECK(r.tap(20, 66));
+  CHECK(logged(" why=back ") && logged("wx: memo closed id="));
+  CHECK(storedBody(r, id).back() == 'f');
+}
+
+// A power cut between keystrokes: the memo comes back as of its last save,
+// whole; a save cut off halfway leaves the one before it.
+void test_memo_power_cut() {
+  Rig r;
+  r.shell.openApp(AppId::Memos, "test");
+  CHECK(r.tap(16, 112 + memoPlace(r, "Garden plan") * 56 + 20));
+  const uint32_t id = openMemoId(r);
+  const std::string before = r.shell.memoText();
+  CHECK(tapText(r, 16, 8));
+  type(r, "xy");
+  CHECK(r.shell.saveIfDue(r.t + Shell::kSavePauseMs));
+  type(r, "zz");  // typed, not saved: the power goes now
+  bool found = false;
+  CHECK(storedBody(r, id, &found) == before + "xy" && found);
+  // The next save is cut off halfway through its append.
+  r.files.steps = 0;
+  r.files.failAt = 1;
+  logLines.clear();
+  CHECK(!r.shell.saveIfDue(r.t + Shell::kSavePauseMs));
+  CHECK(logged(" why=pause ") && logged(" ok=0"));
+  r.files.failAt = 0;
+  store::Collection again{"memos", &r.files, testEnv()};
+  const store::LoadReport rep = again.load();
+  CHECK(rep.torn);
+  CHECK(again.indexOf(id) >= 0 && std::string(again.at(again.indexOf(id)).body.data(), again.at(again.indexOf(id)).body.size()) == before + "xy");
+  // A save that did not reach flash is tried again when the memo is left.
+  logLines.clear();
+  CHECK(r.tap(20, 66));
+  CHECK(logged(" why=back ") && logged(" ok=1"));
+  CHECK(storedBody(r, id) == before + "xyzz");
+  // A store that takes nothing: back still goes to the list, the text
+  // kept in memory, and PxOS's alert says it was not saved.
+  CHECK(r.tap(16, 112 + memoPlace(r, "Garden plan") * 56 + 20));
+  CHECK(tapText(r, 16, 8));
+  type(r, "q");
+  r.files.failAll = true;
+  CHECK(r.tap(20, 66));
+  CHECK(!r.shell.memoIsOpen() && r.shell.dialog().isOpen() && r.shell.dialog().dialog().title == "Not saved");
+  r.files.failAll = false;
+  CHECK(r.shell.memos().at(memoPlace(r, "Garden plan")).text == before + "xyzzq");
+}
+
+// New and Delete (docs/wxos.md, "Typing in a memo"): the list's New opens
+// an empty memo with the keyboard up, stored once it holds something; the
+// open memo's menu deletes it, asked first.
+void test_memo_new_and_delete() {
+  using KK = Keyboard::KeyKind;
+  Rig r;
+  r.shell.openApp(AppId::Memos, "test");
+  const int count = r.shell.memos().count();
+  const int appends = r.files.appends;
+  logLines.clear();
+  CHECK(r.tap(r.shell.area().footButton()));
+  CHECK(r.shell.memoIsOpen() && r.shell.keyboardUp() && r.shell.memoText().empty() && openMemoId(r) == 0);
+  CHECK(logged("wx: memo new category=0 from=foot"));
+  render(r, "memo-new");
+  compareDark(r, "dark-memo-new");
+  // Left empty, it is not saved.
+  CHECK(!r.shell.saveIfDue(r.t + 60000));
+  CHECK(r.tap(20, 66));
+  CHECK(logged("wx: memo discarded id=new reason=empty why=back"));
+  CHECK(r.shell.memos().count() == count && r.files.appends == appends);
+  // Typed in, it is a new record, in PxOS's format.
+  CHECK(r.tap(r.shell.area().footButton()));
+  tapKey(r, KK::Shift);
+  type(r, "call");
+  tapKey(r, KK::Space);
+  type(r, "mum");
+  logLines.clear();
+  CHECK(r.shell.saveIfDue(r.t + Shell::kSavePauseMs));
+  CHECK(logged(" new=1"));
+  const uint32_t id = openMemoId(r);
+  CHECK(id != 0 && r.shell.memos().count() == count + 1);
+  CHECK(storedBody(r, id) == "Call mum");
+  // The ellipsis menu's Delete memo…, asked with the dialog box: Cancel
+  // keeps it, Delete removes it and goes back to the list.
+  CHECK(r.tap(r.shell.area().recordEllipsisTap()));
+  CHECK(r.tap(r.shell.menu().rowRect(0, 2)));
+  CHECK(r.shell.dialog().isOpen() && r.shell.dialog().dialog().title == "Delete memo");
+  render(r, "memo-delete");
+  compareDark(r, "dark-memo-delete");
+  CHECK(r.tap(r.shell.dialog().buttonRect(0)));
+  CHECK(!r.shell.dialog().isOpen() && r.shell.memoIsOpen() && r.shell.memos().count() == count + 1);
+  CHECK(r.tap(r.shell.area().recordEllipsisTap()));
+  CHECK(r.tap(r.shell.menu().rowRect(0, 2)));
+  logLines.clear();
+  CHECK(r.tap(r.shell.dialog().buttonRect(1)));
+  CHECK(logged("wx: memo deleted id=") && !r.shell.memoIsOpen());
+  CHECK(r.shell.memos().count() == count);
+  bool found = true;
+  storedBody(r, id, &found);
+  CHECK(!found);
+  // A stored memo emptied and closed is thrown away, as PxOS's Done does.
+  CHECK(r.tap(16, 112 + memoPlace(r, "Recipes to try") * 56 + 20));
+  const uint32_t recipes = openMemoId(r);
+  CHECK(tapText(r, 16, 8));
+  while (!r.shell.memoText().empty()) tapKey(r, KK::Delete);
+  CHECK(!r.shell.saveIfDue(r.t + 60000));
+  logLines.clear();
+  CHECK(r.tap(20, 66));
+  CHECK(logged("wx: memo discarded id=") && logged(" stored=1"));
+  storedBody(r, recipes, &found);
+  CHECK(!found && r.shell.memos().count() == count - 1);
 }
 
 // WxOS's keyboard (docs/wxos.md, "The keyboard"): PxOS's layouts on ten
@@ -1638,6 +1900,10 @@ int main(int argc, char** argv) {
   test_splash();
   test_memo_open();
   test_simulator_memo();
+  test_memo_typing();
+  test_memo_live_save();
+  test_memo_power_cut();
+  test_memo_new_and_delete();
   test_keyboard();
   test_search();
   test_simulator_search();

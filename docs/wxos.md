@@ -108,8 +108,9 @@ the launcher and in an app, the border above it included.
 
 ## A memo open
 
-A tap on a row of Memos' list opens the memo, to read. Typing into it is
-not built yet, so the memo is read only for now. Built so, from the design's round 5 (rows P and S).
+A tap on a row of Memos' list opens the memo, to read; a tap on its text
+brings the keyboard up to type in it ([Typing in a memo](#typing-in-a-memo)).
+Built so, from the design's round 5 (rows P and S).
 
 - **Its bar** is two lines and taller than the list's: the app's name,
   "Memos", in Small above, and the memo's first line in Title below, cut
@@ -131,26 +132,27 @@ not built yet, so the memo is read only for now. Built so, from the design's rou
   the rest is.
 - **Paging** is a list's: a flick up or down on the text turns a page, with
   the thin scroll bar from the bar's rule to 8 px above the area's foot,
-  shown only when there is more than one page.
+  shown only when there is more than one page. The card keeps the line
+  shown first (`memoTop`), so a page is 17 lines on from it; typing can
+  leave the view on any line, and reading on from there pages by 17 again.
 - **Back:** a tap on the back mark, or anywhere on the bar's left half,
   goes back to the list, on the page it was on. The bar's right half but
   the ellipsis does nothing.
 - **The memo is the card's place.** Leaving to Home and coming back by the
-  card opens the memo again, on the page it was on; going back to the list
+  card opens the memo again, where it was, to read; going back to the list
   and opening a memo starts it at its top. Home's Memos card keeps showing
-  the list (`wx::Card` keeps the memo's id and its page beside the list's).
-- **The ellipsis menu** on an open memo leaves out what would write:
-  Category, Delete and New memo. What is left is Preferences… and About
-  Memos, which are not built and close the menu, as on the list.
-- **A tap on the text** does nothing yet, and the log says so.
+  the list (`wx::Card` keeps the memo's id and its first line shown beside
+  the list's page).
+- **The ellipsis menu** on an open memo holds Preferences… and About Memos,
+  which are not built and close the menu, as on the list, then, under a
+  section rule, Delete memo… ([Typing in a memo](#typing-in-a-memo)).
+  Category and New memo are not on it yet.
 - Tasks' rows still open nothing.
 
 The log: `wx: memo open id=N place=P pages=K` (P the row's place in the
 list showing, from 1), `wx: memo page id=N from=1 to=2 of=2`, `wx: memo
-closed id=N why=back`, `wx: menu open app=memos memo=N`, and `wx: not
-built what=edit app=memos id=N` for a tap on the text. A memo gone from
-the store since it opened (not possible while WxOS edits nothing) goes
-back to the list, `why=gone`.
+closed id=N why=back`, and `wx: menu open app=memos memo=N`. A memo gone
+from the store since it opened goes back to the list, `why=gone`.
 
 How it was checked: `test_wx`'s `test_memo_open` taps through the list,
 the bar, the menu, the pages, Home and back, checks the rule at y 102 and
@@ -158,6 +160,134 @@ the title clear of the dots, and checks each new screen dark against its
 light self; `test_simulator_memo` draws what `sim/scenarios/wx-memo.txt`
 shows, which `sim_test.sh` runs on a blank flash folder, checks byte for
 byte, and checks the folder stays blank.
+
+## Typing in a memo
+
+The open memo is typed in where it is read, with the keyboard
+([The keyboard](#the-keyboard)) docked at the foot, and saved as it is
+typed: there is no Done and no Save. Built 2026-12-20, from the design's
+round 5 (row S: the first line typed where the rest is) and the owner's
+words that the memo "should be live updated (within some kind of buffer,
+debounce, etc kind of thing as needed)".
+
+- **A tap on the text** brings the keyboard up, letters, shift off, with
+  the cursor where the tap landed: between the two characters nearest the
+  tap on the line under it, or at the end for a tap below the last line.
+  The text does not move: the view keeps the line it showed first, and
+  only when the cursor's line falls under the keyboard does it move, by as
+  few lines as bring that line to the last row above it. With no border,
+  10 lines show above the keyboard, from y 112 to 512. The caret is a 2 px
+  bar 30 px tall, in the middle of its 40 px line, as the search field's
+  is. The thin scroll bar runs from the bar's rule to 8 px above the
+  keyboard's rule, its thumb the share of the lines that show.
+- **Keys edit as PxOS's do** ([memos.md](memos.md)): a letter goes in at
+  the cursor, shift gives one capital, delete takes the character before
+  the cursor, return starts a new line. The view follows the cursor, as
+  PxOS's editor's does. A memo holds at most 4,000 bytes, PxOS's limit; a
+  key past it types nothing (`wx: kb full`).
+- **A tap on the text while typing** moves the cursor. A flick up or down
+  moves the view by the 10 lines it shows, as far as the last line; the
+  cursor stays where it was, and the next key brings it back into view.
+- **The bar's title follows the first line** as it is typed. A memo with
+  nothing in it at all shows "New memo".
+- **The key at the lower left** puts the keyboard away. The view keeps its
+  first line, so the text stays where it was, and 17 lines show again.
+- **New,** the list's foot button or "New memo" at the top of the list's
+  menu, opens an empty memo with the keyboard up, in the category the list
+  shows (Unfiled under All), as PxOS's New does.
+- **Delete memo…** on the open memo's menu asks first, with the dialog box
+  ([Dialogs](#dialogs)): "Delete this memo? It cannot be undone.", PxOS's
+  words, with Cancel, and Delete as the black button. Delete removes the
+  memo and goes back to the list; Cancel leaves it open as it was.
+
+### When a memo is saved
+
+What is typed is kept in memory, and the memo is saved to the store, as
+one record, when any of these comes first:
+
+- **Typing pauses for 2 s.** The loop checks after each refresh has ended
+  and only with no finger down, so a save never comes between a tap and
+  the screen it changes.
+- **30 s after the first change since the last save,** with no pause of 2
+  s in them. Typing without a break would otherwise never be saved; this
+  bounds what a power cut can take to the last 30 s.
+- **The memo is left:** back to the list, Home, the launcher (the pad, its
+  mark), another app, or its card closed on Home.
+- **Before a sleep,** by the power button, two minutes untouched, or a low
+  battery: the shell saves first, then draws the sleep screen. The keyboard
+  stays up, to be there after the wake.
+
+Only a change writes: a memo saved and not typed in since writes nothing,
+whatever comes. A new memo is stored once it holds something; one closed
+with nothing in it is not stored. A memo emptied and closed is deleted, as
+PxOS's Done throws an empty memo away; emptied and not closed, it is not
+written (an empty memo is not saved) until it holds something again or is
+closed. WxOS starts no restart of its own, so there is no restart to save
+before.
+
+Why these numbers (the session's choice, from what a save costs):
+
+- A save is one record appended to the memos' file, synced and closed, as
+  PxOS's ([storage.md](storage.md), "How a save is written"): 33 ms at the
+  median on the device, from the store's bench at `d372e53` (storage.md,
+  "Compaction"). A rewrite of the whole file is 274 ms at 100
+  records and 1,386 ms at 500, and comes in a save only for the file's
+  first write, a torn tail, or the ceiling far above "due"
+  ([The data partition](#the-data-partition)); compaction runs only after
+  the sleep screen or a minute untouched.
+- A fast refresh takes 596 ms, and WxOS's refreshes block
+  ([hardware-journal.md](hardware-journal.md)). A save after the refresh
+  is a twentieth of one, and comes when no finger is down; one save per
+  keystroke would add that to every key.
+- Each save appends a whole revision, the memo's text and about 70 bytes
+  more (the simulator's `ui: store save` lines: 176 bytes for a 100-byte
+  memo, 68 for a 2-byte one): a 1,000-byte memo saved at every keystroke would write a
+  megabyte in a thousand keys, and fill the file with dead revisions for
+  compaction to clear. At a 2 s pause, a burst of typing is one save.
+- 2 s is past the gap between two keys of steady typing, so a save falls
+  between bursts, and short enough that putting the device down saves
+  before a person reaches for the power button. 30 s is the most a power
+  cut, the one way out that is not saved, can lose. Both are leans to try
+  on the device, not measured.
+
+A save that does not reach flash (the store full or not there) keeps the
+text in memory; it is tried again at the next pause after a change, and
+when the memo is left. Going back to the list after one, PxOS's alert says
+so: "Not saved. The memo store is full or not available."
+
+The log, which never holds what was typed (`wx: kb key=*`, as PxOS's
+`ui: kb key=*`): `wx: keyboard up why=memo cursor=C`, `wx: cursor at=C`,
+`wx: kb key=*` (or `space`, `return`, `del`), `wx: kb layout=...`, `wx:
+memo scroll id=N from=1 to=11 of=K`, `wx: keyboard down why=hide` (or
+`back`, `home`, `launcher`, `app`, `deleted`), `wx: memo new category=N
+from=foot` (or `menu`), and for each save `wx: memo save id=N why=W
+bytes=B ms=T ok=1`, W one of `pause`, `ceiling`, `back`, `home`,
+`launcher`, `app`, `card_closed` and `sleep`, T the save's time in ms and
+`new=1` on a memo's first save; the store's own `ui: store save ...` line
+comes just before it. `wx: memo discarded id=N reason=empty why=back
+stored=1` for an empty memo closed, `wx: memo deleted id=N stored=1` for
+Delete memo….
+
+How it was checked: `test_wx`'s `test_memo_typing` checks that the keyboard
+coming up changes nothing above it but the caret, the keys, the cursor by
+a tap, the view following the cursor in a long memo, a flick while typing,
+and the key that puts the keyboard away; `test_memo_live_save` checks no
+save at 1,999 ms and a save at 2,000, nothing written when nothing
+changed, the ceiling, and a save at Home, at a sleep and at back;
+`test_memo_power_cut` checks that the store read back after typing not
+yet saved holds the memo as of its last save, that a save cut off halfway
+through its append leaves the one before it (torn, and left out at the
+load), that the save is tried again when the memo is left, and the alert
+when the store takes nothing; `test_memo_new_and_delete` checks New, an
+empty new memo not stored, a new memo stored, Delete memo… with Cancel and
+with Delete, and an emptied memo thrown away. Each new screen is checked
+dark against its light self. On the simulator, `wx-memo-type-1` types
+into the first memo and a new one on a flash PxOS wrote, and is cut off
+with a letter typed and not saved; `wx-memo-type-2` boots PxOS on the
+same folder, which loads every memo with none torn and lists them over
+serial, and `sim_test.sh` checks the text of each. What only the device can
+show: how long a save takes there (the log's `ms=`), whether it is ever
+felt as a stall between keys, and how 2 s and 30 s feel.
 
 ## Menus
 
@@ -297,8 +427,8 @@ is planned for a later revision.
 
 One keyboard, a part any screen docks (`wx::Keyboard`, `src/wx/keyboard.h`),
 chosen by the owner in the design's round 5 on 2026-12-20 (row Q).
-The launcher's search is its first use; typing into a memo will be the
-next.
+The launcher's search is its first use; typing in a memo
+([Typing in a memo](#typing-in-a-memo)) the second.
 
 - **Its layouts are PxOS's** ([memos.md](memos.md)): QWERTY, then 123 and
   symbols, shift for one capital (tapped again before it, off; no caps

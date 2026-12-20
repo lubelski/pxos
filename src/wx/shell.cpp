@@ -406,6 +406,7 @@ int Shell::pages() const { return front_ >= 0 ? pagesOf(card(), clockBaseMs_) : 
 
 bool Shell::openApp(AppId id, const char* from) {
   menu_.close();
+  leaveMemo("app");
   endSearch();
   // A new card goes first; a card already open keeps its place.
   int at = cardOf(id);
@@ -422,6 +423,7 @@ bool Shell::openApp(AppId id, const char* from) {
 
 bool Shell::goHome(const char* why) {
   menu_.close();
+  leaveMemo("home");
   endSearch();
   if (screen_ == Screen::App) layOutHome();
   screen_ = Screen::Home;
@@ -431,6 +433,7 @@ bool Shell::goHome(const char* why) {
 
 bool Shell::openLauncher(const char* from) {
   menu_.close();
+  leaveMemo("launcher");
   endSearch();
   screen_ = Screen::Launcher;
   log("wx: launcher open from=%s", from);
@@ -450,9 +453,10 @@ bool Shell::openDialog(Dialog d) {
 bool Shell::onDialog(Gesture g, int x, int y) {
   const int b = g == Gesture::Tap ? dialog_.buttonAt(x, y) : -1;
   if (b < 0) return false;
-  log("wx: dialog closed key=%s button=\"%s\"", dialog_.dialog().key.c_str(),
-      dialog_.dialog().buttons[static_cast<size_t>(b)].c_str());
+  const std::string key = dialog_.dialog().key, button = dialog_.dialog().buttons[static_cast<size_t>(b)];
+  log("wx: dialog closed key=%s button=\"%s\"", key.c_str(), button.c_str());
   dialog_.close();
+  if (key == "delete_memo" && button == "Delete") return deleteMemo();
   logShown("dialog_closed");
   return true;
 }
@@ -485,6 +489,9 @@ bool Shell::showPendingAlert() {
 // --- Sleep -----------------------------------------------------------------
 
 void Shell::sleep(int lowBattery) {
+  // The memo open is saved first; the keyboard stays up with it, to be
+  // there after the wake.
+  saveMemo("sleep");
   // A menu closes; a dialog stays, waiting for its answer after the wake.
   menu_.close();
   asleep_ = true;
@@ -549,6 +556,7 @@ bool Shell::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   if (!down_) return false;
   down_ = false;
   if (asleep_) return false;
+  nowMs_ = nowMs;
   x = intoArea(x, area_.x, area_.w);
   y = intoArea(y, area_.y, area_.h);
   // Four ways and a tap, each way needing the same travel: content sits
@@ -675,6 +683,13 @@ bool Shell::onHome(Gesture g, int x, int y) {
 bool Shell::closeCard(int place) {
   const int i = homeCard(place);
   if (i < 0) return false;
+  Card& closing = cards_[static_cast<size_t>(i)];
+  if (closing.memoOpen) {
+    // Closing the card closes its memo: saved, or, left empty, thrown away.
+    commitMemo("card_closed", true);
+    log("wx: memo closed id=%lu why=card_closed", static_cast<unsigned long>(closing.memo));
+    draft_ = Draft{};
+  }
   log("wx: card closed app=%s place=%d", ui::appKey(cards_[static_cast<size_t>(i)].app), homePage_ * kCardsPerPage + place + 1);
   places_[static_cast<size_t>(homePage_ * kCardsPerPage + place)] = -1;
   cards_.erase(cards_.begin() + i);
@@ -734,7 +749,7 @@ bool Shell::onLauncher(Gesture g, int x, int y) {
 
 bool Shell::onApp(Gesture g, int x, int y) {
   Card& c = card();
-  if (c.memo != 0) return onMemo(g, x, y);
+  if (c.memoOpen) return onMemo(g, x, y);
   if (g == Gesture::Up || g == Gesture::Down) {
     if (!listApp(c.app) || y < geo::kContentTop || y >= area_.footRuleY()) return false;
     const int n = pagesOf(c, clockBaseMs_);
@@ -751,6 +766,7 @@ bool Shell::onApp(Gesture g, int x, int y) {
     return true;
   }
   if (listApp(c.app) && area_.footButton().contains(x, y)) {
+    if (c.app == AppId::Memos) return newMemo("foot");
     log("wx: not built what=new app=%s", ui::appKey(c.app));
     return false;
   }
@@ -771,57 +787,269 @@ namespace {
 void wrapMemo(const Area& a, const std::string& text, std::vector<ui::TextLine>& lines) {
   ui::wrapText(type::main(), text, a.textRight() - geo::kTitleX, lines);
 }
+// What the bar shows of a memo: its first line, or, while it holds
+// nothing at all, "New memo".
+std::string barTitle(const std::string& text) { return text.empty() ? "New memo" : ui::memoTitle(text); }
+// The caret: a 2 px bar 30 px tall in the middle of its 40 px line, as the
+// search field's is in its 48 px field.
+constexpr int kCaretW = 2, kCaretInset = 5;
 }  // namespace
 
-bool Shell::openMemoText(const Card& c, ui::Memo& out) const { return c.memo != 0 && memos_.find(c.memo, out); }
+void Shell::memoLines(std::vector<ui::TextLine>& lines) const { wrapMemo(area_, draft_.text, lines); }
 
-int Shell::memoPagesOf(const ui::Memo& m) const {
+// With the keyboard up, the lines that fit 8 px above its rule: 10 with no
+// border.
+int Shell::editRows() const { return std::max(1, (keyboard_.top() - 8 - Area::kTextTop) / Area::kTextPitch); }
+
+int Shell::memoRows() const { return keyboardUp_ ? editRows() : area_.textLinesPerPage(); }
+
+// The view follows the cursor by as few lines as it takes, as PxOS's
+// editor's does (keepCursorInView() in ui/app.cpp).
+void Shell::keepCursorInView() {
+  Card& c = card();
   std::vector<ui::TextLine> lines;
-  wrapMemo(area_, m.text, lines);
-  const int per = area_.textLinesPerPage();
-  return std::max(1, (static_cast<int>(lines.size()) + per - 1) / per);
+  memoLines(lines);
+  const int line = ui::lineOfOffset(lines, draft_.cursor);
+  const int rows = memoRows();
+  if (line < c.memoTop) c.memoTop = line;
+  if (line >= c.memoTop + rows) c.memoTop = line - rows + 1;
 }
 
-// A row of Memos' list: the memo on it opens, to read, on its first page.
+// A row of Memos' list: the memo on it opens, to read, at its top.
 bool Shell::openMemo(int row) {
   Card& c = card();
   applyFilter(c);
   const int at = c.page * area_.rowsPerPage() + row;
   if (row < 0 || at >= memos_.count()) return false;
   const ui::Memo m = memos_.at(at);
+  draft_ = Draft{};
+  draft_.open = true;
+  draft_.id = m.id;
+  draft_.category = m.category;
+  draft_.text = draft_.saved = m.text;
+  draft_.cursor = static_cast<int>(m.text.size());
+  c.memoOpen = true;
   c.memo = m.id;
-  c.memoPage = 0;
-  log("wx: memo open id=%lu place=%d pages=%d", static_cast<unsigned long>(m.id), at + 1, memoPagesOf(m));
+  c.memoTop = 0;
+  std::vector<ui::TextLine> lines;
+  memoLines(lines);
+  const int per = area_.textLinesPerPage();
+  log("wx: memo open id=%lu place=%d pages=%d", static_cast<unsigned long>(m.id), at + 1,
+      std::max(1, (static_cast<int>(lines.size()) + per - 1) / per));
   logShown("memo");
   return true;
 }
 
-// Back to the list, on the page it was on.
+// New, on the list's foot or in its menu: an empty memo with the keyboard
+// up, in the category the list shows (Unfiled under All), as PxOS's New.
+// It is stored once it holds something.
+bool Shell::newMemo(const char* from) {
+  Card& c = card();
+  draft_ = Draft{};
+  draft_.open = true;
+  draft_.category = c.filter == ui::kAllCategories ? store::kUnfiled : c.filter;
+  c.memoOpen = true;
+  c.memo = 0;
+  c.memoTop = 0;
+  keyboardUp_ = true;
+  keyboard_.reset();
+  log("wx: memo new category=%lu from=%s", static_cast<unsigned long>(draft_.category), from);
+  log("wx: keyboard up why=new");
+  logShown("memo_new");
+  return true;
+}
+
+bool Shell::commitMemo(const char* why, bool close) {
+  if (!draft_.open) return false;
+  if (draft_.text.empty()) {
+    // An empty memo is not saved. Closed empty, it is thrown away, as
+    // PxOS's Done throws one away: deleted if it was stored.
+    if (close && draft_.id != 0) {
+      const bool ok = memos_.remove(draft_.id);
+      log("wx: memo discarded id=%lu reason=empty why=%s stored=%d", static_cast<unsigned long>(draft_.id), why, ok ? 1 : 0);
+    } else if (close) {
+      log("wx: memo discarded id=new reason=empty why=%s", why);
+    } else if (draft_.text != draft_.saved) {
+      log("wx: memo save skipped id=%lu why=%s reason=empty", static_cast<unsigned long>(draft_.id), why);
+    }
+    return false;
+  }
+  if (draft_.text == draft_.saved) return false;
+  const bool isNew = draft_.id == 0;
+  const uint32_t t0 = msClock_ ? msClock_() : 0;
+  bool stored = false;
+  const uint32_t id = memos_.put(draft_.id, draft_.text, draft_.category, stored);
+  const uint32_t ms = msClock_ ? msClock_() - t0 : 0;
+  log("wx: memo save id=%lu why=%s bytes=%u ms=%lu ok=%d%s", static_cast<unsigned long>(id), why,
+      static_cast<unsigned>(draft_.text.size()), static_cast<unsigned long>(ms), stored ? 1 : 0, isNew ? " new=1" : "");
+  if (id != 0) {
+    draft_.id = id;
+    for (Card& k : cards_)
+      if (k.memoOpen) k.memo = id;
+  }
+  // Kept in memory either way (MemoBook::put), so nothing typed is lost
+  // before a restart; a save that did not reach flash is tried again at
+  // the next change's pause, or when the memo is left.
+  draft_.failed = !stored;
+  if (stored) {
+    draft_.saved = draft_.text;
+    draft_.counting = false;
+  }
+  return stored;
+}
+
+bool Shell::saveMemo(const char* why) { return commitMemo(why, false); }
+
+bool Shell::saveIfDue(uint32_t nowMs) {
+  if (!draft_.open || asleep_ || draft_.failed || draft_.text.empty() || draft_.text == draft_.saved) return false;
+  const bool pause = nowMs - draft_.changedAt >= kSavePauseMs;
+  const bool ceiling = nowMs - draft_.unsavedSince >= kSaveCeilingMs;
+  if (!pause && !ceiling) return false;
+  return commitMemo(pause ? "pause" : "ceiling", false);
+}
+
+namespace {
+Dialog notSavedAlert() { return {"Not saved", "The memo store is full or not available.", {"OK"}, "not_saved"}; }
+}  // namespace
+
+// Back to the list, on the page it was on: the memo saved first, or, left
+// empty, thrown away.
 bool Shell::closeMemo(const char* why) {
   Card& c = card();
+  commitMemo(why, true);
+  const bool failed = draft_.failed;
   log("wx: memo closed id=%lu why=%s", static_cast<unsigned long>(c.memo), why);
+  if (keyboardUp_) log("wx: keyboard down why=%s", why);
+  keyboardUp_ = false;
+  draft_ = Draft{};
+  c.memoOpen = false;
   c.memo = 0;
-  c.memoPage = 0;
+  c.memoTop = 0;
+  c.page = std::min(c.page, pagesOf(c, clockBaseMs_) - 1);
   logShown(why);
+  if (failed) openDialog(notSavedAlert());
+  return true;
+}
+
+void Shell::leaveMemo(const char* why) {
+  if (screen_ != Screen::App || front_ < 0 || !card().memoOpen) return;
+  commitMemo(why, false);
+  // Back by the card, the memo opens to read, its text where it was.
+  if (keyboardUp_) {
+    keyboardUp_ = false;
+    keyboard_.reset();
+    log("wx: keyboard down why=%s", why);
+  }
+}
+
+// Delete memo…'s Delete: the memo's record removed, and the list again.
+bool Shell::deleteMemo() {
+  if (front_ < 0 || !card().memoOpen) return false;
+  Card& c = card();
+  if (draft_.id != 0) {
+    const bool ok = memos_.remove(draft_.id);
+    log("wx: memo deleted id=%lu stored=%d", static_cast<unsigned long>(draft_.id), ok ? 1 : 0);
+  } else {
+    log("wx: memo deleted id=new");
+  }
+  if (keyboardUp_) log("wx: keyboard down why=deleted");
+  keyboardUp_ = false;
+  draft_ = Draft{};
+  c.memoOpen = false;
+  c.memo = 0;
+  c.memoTop = 0;
+  c.page = std::min(c.page, pagesOf(c, clockBaseMs_) - 1);
+  logShown("deleted");
+  return true;
+}
+
+// A key on the keyboard, in a memo: PxOS's editing (App::pressKey()), on
+// the draft; a key's letter never goes in the log.
+bool Shell::onMemoKeyboard(int x, int y) {
+  const Keyboard::Result r = keyboard_.tap(x, y);
+  std::string& t = draft_.text;
+  const size_t at = static_cast<size_t>(draft_.cursor);
+  switch (r.did) {
+    case Keyboard::Did::Typed:
+    case Keyboard::Did::Return: {
+      const char ch = r.did == Keyboard::Did::Return ? '\n' : r.ch;
+      log("wx: kb key=%s", ch == '\n' ? "return" : ch == ' ' ? "space" : "*");
+      if (t.size() >= ui::kMemoMaxBytes) {
+        log("wx: kb full bytes=%u", static_cast<unsigned>(t.size()));
+        return false;
+      }
+      t.insert(at, 1, ch);
+      ++draft_.cursor;
+      break;
+    }
+    case Keyboard::Did::Delete: {
+      log("wx: kb key=del");
+      if (draft_.cursor == 0) return false;
+      const int start = ui::charStartBefore(t, draft_.cursor);
+      t.erase(static_cast<size_t>(start), at - static_cast<size_t>(start));
+      draft_.cursor = start;
+      break;
+    }
+    case Keyboard::Did::Hide: {
+      keyboardUp_ = false;
+      // The view keeps its first line, so the text stays where it is.
+      log("wx: keyboard down why=hide");
+      logShown("keyboard");
+      return true;
+    }
+    case Keyboard::Did::Changed:
+      log("wx: kb layout=%s", ui::keyboard::layoutName(keyboard_.layout(), keyboard_.shift()));
+      logShown("keyboard");
+      return true;
+    case Keyboard::Did::Nothing:
+      return false;
+  }
+  // A change: its pause starts again, and its ceiling at the first change
+  // since the last save.
+  if (!draft_.counting) {
+    draft_.counting = true;
+    draft_.unsavedSince = nowMs_;
+  }
+  draft_.changedAt = nowMs_;
+  draft_.failed = false;
+  keepCursorInView();
+  logShown("typed");
   return true;
 }
 
 bool Shell::onMemo(Gesture g, int x, int y) {
   Card& c = card();
-  ui::Memo m;
-  if (!openMemoText(c, m)) {
-    // Gone from the store since it opened: the list again.
+  if (!draft_.open) {
     closeMemo("gone");
     return true;
   }
+  std::vector<ui::TextLine> lines;
+  memoLines(lines);
+  const int total = static_cast<int>(lines.size());
+  // The keyboard, while it is up, takes every tap on it.
+  if (keyboardUp_ && y >= keyboard_.top()) return g == Gesture::Tap && onMemoKeyboard(x, y);
   if (g == Gesture::Up || g == Gesture::Down) {
     if (y < geo::kRecordContentTop) return false;
-    const int n = memoPagesOf(m);
-    c.memoPage = std::min(c.memoPage, n - 1);
-    const int to = std::clamp(c.memoPage + (g == Gesture::Up ? 1 : -1), 0, n - 1);
-    log("wx: memo page id=%lu from=%d to=%d of=%d", static_cast<unsigned long>(c.memo), c.memoPage + 1, to + 1, n);
-    if (to == c.memoPage) return false;
-    c.memoPage = to;
+    const int dir = g == Gesture::Up ? 1 : -1;
+    if (keyboardUp_) {
+      // Typing, a flick moves the view by the lines it shows; the cursor
+      // stays where it is, and the next key brings it back into view.
+      const int rows = editRows();
+      const int to = std::clamp(c.memoTop + dir * rows, 0, std::max(c.memoTop, total - rows));
+      log("wx: memo scroll id=%lu from=%d to=%d of=%d", static_cast<unsigned long>(c.memo), c.memoTop + 1, to + 1, total);
+      if (to == c.memoTop) return false;
+      c.memoTop = to;
+      logShown("scroll");
+      return true;
+    }
+    // Reading, a page: a page's lines, as a list's page.
+    const int per = area_.textLinesPerPage();
+    const int n = std::max(1, (total + per - 1) / per);
+    const int to = std::clamp(c.memoTop + dir * per, 0, std::max(0, (n - 1) * per));
+    log("wx: memo page id=%lu from=%d to=%d of=%d", static_cast<unsigned long>(c.memo), c.memoTop / per + 1,
+        to / per + 1, n);
+    if (to == c.memoTop) return false;
+    c.memoTop = to;
     logShown("page");
     return true;
   }
@@ -831,16 +1059,36 @@ bool Shell::onMemo(Gesture g, int x, int y) {
     return true;
   }
   if (area_.recordBackTap().contains(x, y)) return closeMemo("back");
-  if (y >= geo::kRecordContentTop) log("wx: not built what=edit app=memos id=%lu", static_cast<unsigned long>(c.memo));
-  return false;
+  if (y < geo::kRecordContentTop) return false;
+  // A tap on the text: the cursor where it landed, on the line under it,
+  // or at the end below the last line. Reading, it brings the keyboard up,
+  // the text where it was as far as it still shows.
+  const int row = std::max(0, (y - Area::kTextTop) / Area::kTextPitch);
+  const int line = c.memoTop + row;
+  const int before = draft_.cursor;
+  draft_.cursor = line >= total ? static_cast<int>(draft_.text.size())
+                                : ui::offsetAtX(type::main(), draft_.text, lines[static_cast<size_t>(line)], x - geo::kTitleX);
+  if (!keyboardUp_) {
+    keyboardUp_ = true;
+    keyboard_.reset();
+    keepCursorInView();
+    log("wx: keyboard up why=memo cursor=%d", draft_.cursor);
+    logShown("keyboard");
+    return true;
+  }
+  log("wx: cursor at=%d", draft_.cursor);
+  keepCursorInView();
+  return draft_.cursor != before;
 }
 
-// An open memo's menu: what needs no write to the store. Category, Delete
-// and New memo would write, and WxOS writes none yet, so they are left out.
+// An open memo's menu: Preferences… and About Memos, which are not built,
+// and Delete memo…, under a section rule. Category and New memo are not
+// here yet.
 void Shell::openMemoMenu() {
   std::vector<MenuItem> items;
   items.push_back({"Preferences…"});
   items.push_back({"About Memos"});
+  items.push_back({"Delete memo…", "", false, true});
   menu_.popover(std::move(items), area_.ellipsisCx(), Area::kRecordMidY + 7, 276, area_.w - 8);
   menuLayerKind_[0] = kMemoMenu;
   log("wx: menu open app=memos memo=%lu", static_cast<unsigned long>(card().memo));
@@ -910,8 +1158,12 @@ void Shell::openLayer(int row) {
 bool Shell::choose(int layer, int row) {
   const int kind = menuLayerKind_[layer];
   if (kind == kMemoMenu) {
-    log("wx: not built what=menu_item item=\"%s\"", menu_.layer(layer).items[static_cast<size_t>(row)].label.c_str());
     menu_.close();
+    if (row == 2) {
+      // Delete memo…: asked first, with the dialog box.
+      return openDialog({"Delete memo", "Delete this memo? It cannot be undone.", {"Cancel", "Delete"}, "delete_memo"});
+    }
+    log("wx: not built what=menu_item item=\"%s\"", row == 0 ? "Preferences…" : "About Memos");
     logShown("menu_closed");
     return true;
   }
@@ -923,6 +1175,10 @@ bool Shell::choose(int layer, int row) {
     if (l.items[static_cast<size_t>(row)].leadsOn) {
       openLayer(row);
       return true;
+    }
+    if (row == 0 && c.app == AppId::Memos) {
+      menu_.close();
+      return newMemo("menu");
     }
     log("wx: not built what=menu_item item=\"%s\"", label.c_str());
     menu_.close();
@@ -1280,31 +1536,50 @@ void Shell::drawList(Surface& s, const Card& c, uint32_t nowMs) const {
   scrollBar(s, area_, c.page, pagesOf(c, nowMs));
 }
 
-void Shell::drawMemo(Surface& s, const Card& c, const ui::Memo& m) const {
+void Shell::drawMemo(Surface& s, const Card& c) const {
   // The two-line bar, then the memo's whole text, the first line too, in
-  // Main, a page of it, with the thin scroll bar when there are more.
-  recordLine(s, area_, ui::appTitle(AppId::Memos), ui::memoTitle(m.text).c_str());
+  // Main, from the line shown first, with the thin scroll bar when there
+  // is more than shows. Typing, the keyboard docked under the lines that
+  // fit above it, and the caret.
+  const std::string& text = draft_.text;
+  recordLine(s, area_, ui::appTitle(AppId::Memos), barTitle(text).c_str());
   std::vector<ui::TextLine> lines;
-  wrapMemo(area_, m.text, lines);
-  const int per = area_.textLinesPerPage();
-  const int pages = std::max(1, (static_cast<int>(lines.size()) + per - 1) / per);
-  const int page = std::min(c.memoPage, pages - 1);
-  for (int i = 0; i < per; ++i) {
-    const int k = page * per + i;
-    if (k >= static_cast<int>(lines.size())) break;
+  memoLines(lines);
+  const int total = static_cast<int>(lines.size());
+  const int rows = memoRows();
+  const int top = std::clamp(c.memoTop, 0, std::max(0, total - 1));
+  for (int i = 0; i < rows; ++i) {
+    const int k = top + i;
+    if (k >= total) break;
     const ui::TextLine& l = lines[static_cast<size_t>(k)];
-    const std::string t = m.text.substr(static_cast<size_t>(l.start), static_cast<size_t>(l.end - l.start));
-    const int top = Area::kTextTop + i * Area::kTextPitch;
-    s.text(type::main(), geo::kTitleX, type::capsTop(type::main(), top, Area::kTextPitch), t.c_str(), kBlack);
+    const std::string t = text.substr(static_cast<size_t>(l.start), static_cast<size_t>(l.end - l.start));
+    s.text(type::main(), geo::kTitleX, type::capsTop(type::main(), memoLineTop(i), Area::kTextPitch), t.c_str(), kBlack);
   }
-  scrollBar(s, area_, page, pages, geo::kRecordContentTop, area_.h - 8);
+  if (!keyboardUp_) {
+    // Reading: by pages of the lines that fit, as a list's.
+    const int pages = std::max(1, (total + rows - 1) / rows);
+    if (pages > 1)
+      ui::marks::scrollBar(s, static_cast<float>(top) / (pages * rows), 1.0f / pages, geo::kRecordContentTop, area_.h - 8,
+                           area_.scrollRail(), kScrollBarShape);
+    return;
+  }
+  const int line = ui::lineOfOffset(lines, draft_.cursor);
+  if (line >= top && line < top + rows) {
+    const ui::TextLine& l = lines[static_cast<size_t>(line)];
+    const int x = geo::kTitleX + ui::textSpanWidth(type::main(), text, l.start, draft_.cursor);
+    s.fill({x, memoLineTop(line - top) + kCaretInset, kCaretW, Area::kTextPitch - 2 * kCaretInset}, kBlack);
+  }
+  const int span = std::max(total, top + rows);
+  if (span > rows)
+    ui::marks::scrollBar(s, static_cast<float>(top) / span, static_cast<float>(rows) / span, geo::kRecordContentTop,
+                         keyboard_.top() - 8, area_.scrollRail(), kScrollBarShape);
+  keyboard_.draw(s);
 }
 
 void Shell::drawApp(Surface& s, const Card& c, uint32_t nowMs) const {
   statusLine(s, area_, shownTime_.c_str(), battery_);
-  ui::Memo m;
-  if (c.app == AppId::Memos && openMemoText(c, m)) {
-    drawMemo(s, c, m);
+  if (c.app == AppId::Memos && c.memoOpen && draft_.open) {
+    drawMemo(s, c);
     return;
   }
   appLine(s, area_, ui::appTitle(c.app), filterName(c).c_str());

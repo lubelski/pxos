@@ -1167,6 +1167,23 @@ cp "$OUT/wx/pxos-flash/store/memos.db" "$OUT/wx/pxos-flash/store/memos.db.tmp"
 runin wx x4sim-wx wx-store-tidy --flash-dir "$OUT/wx/pxos-flash"
 same_tree wx/pxos-flash "$before"
 
+# Typing in a memo (docs/wxos.md, "Typing in a memo") on a flash PxOS
+# wrote: WxOS adds "ab" to the first memo, saved at a pause, then a new
+# memo "hi", saved at its pause, and a "c" typed after it when the power
+# goes. PxOS then loads all eleven, none torn, and lists them: the first
+# ends in "ab", the new one holds "hi" without the "c".
+rm -rf "$OUT/wx-type"
+runin wx-type x4sim ui-memo-persist-1 --flash-dir "$OUT/wx-type/flash"
+runin wx-type x4sim-wx wx-memo-type-1 --flash-dir "$OUT/wx-type/flash"
+count wx-type/wx-memo-type-1.log '^wx: memo save id=[0-9]+ why=pause ' 2
+count wx-type/wx-memo-type-1.log '^ui: store save app=memos mode=append entries=1 .* ok=1$' 2
+count wx-type/wx-memo-type-1.log '^ui: store save ' 2
+runin wx-type x4sim wx-memo-type-2 --flash-dir "$OUT/wx-type/flash"
+count wx-type/wx-memo-type-2.log '^ui: store load app=memos records=11 deleted=0 damaged=0 torn=0 ' 1
+has_file wx-type/wx-memo-type-2.log 'rev=2 category="Unfiled" text="Grocery list\nMilk, eggs, bread\nApples, coffee beans\nRice\nOlive oil\nTea\nOat milk\nBananas, lemons: 6ab"'
+count wx-type/wx-memo-type-2.log '^ui: memo id=[0-9a-f]{8} rev=1 category="Unfiled" text="hi"$' 1
+count wx-type/wx-memo-type-2.log 'text="hic"' 0
+
 # The screen's edges (docs/wxos.md, "Screen edges"), set in WxOS's device
 # menu and kept in PxOS's settings record in NVS, the one thing WxOS
 # writes. PxOS's ui-clock-format-1 fills a flash folder and saves its
