@@ -30,6 +30,7 @@
 #include "../ui/memos.h"
 #include "../ui/settings.h"
 #include "../ui/tasks.h"
+#include "dialog.h"
 #include "keyboard.h"
 #include "menu.h"
 #include "parts.h"
@@ -129,7 +130,10 @@ class Shell {
   // menu and picks the sleep picture, and draw() then draws that picture
   // in place of the screen; wake() puts that screen back as it was. The
   // glue sleeps the device.
-  void sleep();
+  // `lowBattery` the battery's percent when the battery's sleep sleeps
+  // it: the sleep screen then says so in the dialog box (docs/wxos.md,
+  // "The low battery"); -1 for any other sleep.
+  void sleep(int lowBattery = -1);
   void wake();
   bool asleep() const { return asleep_; }
 
@@ -153,6 +157,15 @@ class Shell {
   }
 
   void draw(ui::Surface& s, uint32_t nowMs) const;
+
+  // The dialog box (docs/wxos.md, "Dialogs"): one at a time, over every
+  // screen; it takes every contact until one of its buttons is tapped.
+  bool openDialog(Dialog d);
+  const DialogBox& dialog() const { return dialog_; }
+  // The battery at power::kLowBatteryPercent or less (the glue's
+  // power::BatteryWatch said so): the alert, now, or once a menu or
+  // dialog has closed or the device has woken. True when it opened now.
+  bool lowBattery(int percent);
 
   // Opens app `id` as the card in front: its card, or a new one after the
   // card in front.
@@ -235,6 +248,10 @@ class Shell {
   int cardOf(ui::AppId id) const;  // its index in cards_, -1 for none
   bool closeCard(int place);
   bool onLauncher(Gesture g, int x, int y);
+  bool onGesture(Gesture g, uint32_t nowMs);
+  bool onBottom();
+  bool onDialog(Gesture g, int x, int y);
+  bool showPendingAlert();
   bool onKeyboard(int x, int y);
   void setQuery(std::string q);
   void endSearch();
@@ -327,6 +344,10 @@ class Shell {
   std::string query_;
   std::vector<ui::AppId> matches_;
   int searchPage_ = 0;
+
+  DialogBox dialog_;
+  int pendingLowBattery_ = -1;  // the alert waiting, its percent
+  int sleepBattery_ = -1;       // asleep for the battery: its percent
 
   bool down_ = false;
   int downX_ = 0, downY_ = 0;

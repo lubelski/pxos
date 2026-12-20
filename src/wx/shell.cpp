@@ -309,6 +309,7 @@ void Shell::setBorder(const ui::Border& b, const char* why) {
   area_.h = r.h;
   menu_.setBounds(area_.w, area_.h);
   keyboard_.layOut(area_.w, area_.h);
+  if (dialog_.isOpen()) dialog_.open(dialog_.dialog(), area_.w, area_.h);
   // Each list keeps its first row on screen when a page holds more or
   // fewer rows, as PxOS's lists do.
   const int rows = area_.rowsPerPage();
@@ -437,11 +438,57 @@ bool Shell::openLauncher(const char* from) {
   return true;
 }
 
+// --- Dialogs and the low battery's alert ------------------------------------
+
+bool Shell::openDialog(Dialog d) {
+  log("wx: dialog open key=%s title=\"%s\"", d.key.c_str(), d.title.c_str());
+  dialog_.open(std::move(d), area_.w, area_.h);
+  logShown("dialog");
+  return true;
+}
+
+bool Shell::onDialog(Gesture g, int x, int y) {
+  const int b = g == Gesture::Tap ? dialog_.buttonAt(x, y) : -1;
+  if (b < 0) return false;
+  log("wx: dialog closed key=%s button=\"%s\"", dialog_.dialog().key.c_str(),
+      dialog_.dialog().buttons[static_cast<size_t>(b)].c_str());
+  dialog_.close();
+  logShown("dialog_closed");
+  return true;
+}
+
+namespace {
+Dialog lowBatteryAlert(int percent) {
+  char msg[64];
+  std::snprintf(msg, sizeof(msg), "%d%% left. Plug in soon.", percent);
+  return {"Battery low", msg, {"OK"}, "low_battery"};
+}
+}  // namespace
+
+bool Shell::lowBattery(int percent) {
+  // It waits for a menu or another dialog to close, and for a wake.
+  if (asleep_ || menu_.open() || dialog_.isOpen()) {
+    log("wx: alert waits key=low_battery percent=%d", percent);
+    pendingLowBattery_ = percent;
+    return false;
+  }
+  return openDialog(lowBatteryAlert(percent));
+}
+
+bool Shell::showPendingAlert() {
+  if (pendingLowBattery_ < 0 || asleep_ || menu_.open() || dialog_.isOpen()) return false;
+  const int p = pendingLowBattery_;
+  pendingLowBattery_ = -1;
+  return openDialog(lowBatteryAlert(p));
+}
+
 // --- Sleep -----------------------------------------------------------------
 
-void Shell::sleep() {
+void Shell::sleep(int lowBattery) {
+  // A menu closes; a dialog stays, waiting for its answer after the wake.
   menu_.close();
   asleep_ = true;
+  sleepBattery_ = lowBattery;
   down_ = false;
   sleepShown_ = pickSleepPicture();
   log("wx: sleep_picture shown=%s choice=%s", sleepShown_ ? sleepShown_->key() : "none", sleepChoice_.c_str());
@@ -480,6 +527,8 @@ std::string Shell::sleepChoiceName() const {
 
 void Shell::wake() {
   asleep_ = false;
+  sleepBattery_ = -1;
+  showPendingAlert();
   logShown("wake");
 }
 
@@ -529,6 +578,16 @@ bool Shell::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   log("wx: contact from=%d,%d to=%d,%d held_ms=%lu move=%s reason=%s", downX_, downY_, x, y,
       static_cast<unsigned long>(heldMs), ui::navMoveName(r.move), r.reason);
   if (g == Gesture::None) return false;
+  const bool changed = onGesture(g, nowMs);
+  // An alert that waited for a menu to close opens once it has.
+  const bool alert = showPendingAlert();
+  return changed || alert;
+}
+
+bool Shell::onGesture(Gesture g, uint32_t nowMs) {
+  // A dialog takes every contact while it is open, and only a tap on one
+  // of its buttons does anything: it waits for its answer.
+  if (dialog_.isOpen()) return onDialog(g, downX_, downY_);
   // A menu takes every contact while it is open: a tap on it, or a tap
   // or a flick outside it, which closes it.
   if (menu_.open()) {
@@ -557,6 +616,17 @@ bool Shell::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
 bool Shell::bottom(uint32_t) {
   if (asleep_) return false;
   log("wx: input bottom screen=%s", screenName(screen_));
+  // A dialog waits for its answer: the pad does nothing while it is open.
+  if (dialog_.isOpen()) {
+    log("wx: input ignored why=dialog key=%s", dialog_.dialog().key.c_str());
+    return false;
+  }
+  const bool changed = onBottom();
+  const bool alert = showPendingAlert();
+  return changed || alert;
+}
+
+bool Shell::onBottom() {
   switch (screen_) {
     case Screen::App:
       return goHome("bottom");
@@ -1108,6 +1178,18 @@ void Shell::draw(Surface& s, uint32_t nowMs) const {
     s.setShiftX(0);
     s.setShiftY(0);
     s.clearClip();
+    if (sleepBattery_ >= 0) {
+      // The battery's sleep: the dialog box over the picture, in the
+      // middle of the panel, with no button, since nothing answers a tap.
+      char msg[96];
+      std::snprintf(msg, sizeof(msg), "%d%% left. Plug in the charger, then press the power button.", sleepBattery_);
+      DialogBox box;
+      box.open({"Battery low", msg, {}, "low_battery_sleep"}, ui::kScreenW, ui::kScreenH);
+      box.draw(s);
+    }
+    s.setShiftX(0);
+    s.setShiftY(0);
+    s.clearClip();
     return;
   }
   // Everything in the area's coordinates, kept inside it; then the border.
@@ -1153,6 +1235,7 @@ void Shell::drawScreen(Surface& s, uint32_t nowMs) const {
       break;
   }
   menu_.draw(s);
+  dialog_.draw(s);
 }
 
 void Shell::drawList(Surface& s, const Card& c, uint32_t nowMs) const {

@@ -1144,7 +1144,16 @@ void compareDark(Rig& r, const char* name) {
   const Screen l = drawn(r);
   r.shell.setAppearance(Appearance::Dark, "test");
   const Screen d = drawn(r);
-  CHECK(darkOf(l, d, r.shell.area(), shadowMask(r.shell.menu(), r.shell.area())));
+  std::vector<bool> sh = shadowMask(r.shell.menu(), r.shell.area());
+  if (r.shell.dialog().isOpen()) {
+    // The dialog's shadow, as a menu's: plain black.
+    const wx::Area& a = r.shell.area();
+    const Rect b = r.shell.dialog().box();
+    for (int y = b.y + wx::Menu::kShadow; y < b.bottom() + wx::Menu::kShadow && y < a.h; ++y)
+      for (int x = b.x + wx::Menu::kShadow; x < b.right() + wx::Menu::kShadow && x < a.w; ++x)
+        if (!b.contains(x, y)) sh[static_cast<size_t>(y) * a.w + x] = true;
+  }
+  CHECK(darkOf(l, d, r.shell.area(), sh));
   render(r, name);
   r.shell.setAppearance(wasDark ? Appearance::Dark : Appearance::Light, "test");
 }
@@ -1470,6 +1479,140 @@ void test_simulator_search() {
   std::printf("  search field at 210,164, m at 384,704, e at 120,576\n");
 }
 
+// The dialog box (docs/wxos.md, "Dialogs") and its first use, the low
+// battery's alert (docs/wxos.md, "The low battery").
+void test_dialog() {
+  Rig r;
+  r.shell.openApp(AppId::Memos, "test");
+  logLines.clear();
+  CHECK(r.shell.lowBattery(10));
+  const wx::DialogBox& d = r.shell.dialog();
+  CHECK(d.isOpen() && d.dialog().title == "Battery low" && d.dialog().message == "10% left. Plug in soon.");
+  CHECK(logged("wx: dialog open key=low_battery title=\"Battery low\""));
+  // In the middle of the screen, 404 px wide; one button, at the foot's right.
+  const Rect box = d.box();
+  CHECK(box.w == 404 && box.x == 38 && std::abs((box.y + box.h / 2) - kScreenH / 2) <= 1);
+  CHECK(d.buttonCount() == 1 && d.buttonRect(0).right() == box.right() - wx::DialogBox::kInset);
+  CHECK(d.buttonRect(0).bottom() == box.bottom() - 16);
+  render(r, "battery-low");
+  {
+    // The button that acts is black, its label white; the box's border
+    // 2 px and its shadow 4 px, as a menu's; nothing behind it dimmed.
+    const Screen sc = drawn(r);
+    const Rect b = d.buttonRect(0);
+    CHECK(sc.px[static_cast<size_t>(b.y + 2) * kScreenW + b.x + 2] == kBlack);
+    CHECK(sc.px[static_cast<size_t>(box.y + 1) * kScreenW + box.x + 40] == kBlack);
+    CHECK(sc.px[static_cast<size_t>(box.y + 2) * kScreenW + box.x + 40] == kWhite);
+    CHECK(sc.px[static_cast<size_t>(box.bottom() + 3) * kScreenW + box.x + 40] == kBlack);
+    CHECK(sc.px[static_cast<size_t>(box.bottom() + 4) * kScreenW + box.x + 40] == kWhite);
+  }
+  compareDark(r, "dark-battery-low");
+  // It takes every contact: a tap beside its button, a tap on the status
+  // line, a flick, and the pad do nothing.
+  CHECK(!r.tap(box.x + 20, box.bottom() - 20));
+  CHECK(!r.tap(240, 10) && !r.shell.menu().open());
+  CHECK(!r.tap(240, 760));
+  CHECK(!r.flick(200, 600, 205, 400));
+  CHECK(!r.shell.bottom(r.t) && r.shell.screen() == Shell::Screen::App);
+  CHECK(logged("wx: input ignored why=dialog key=low_battery"));
+  CHECK(r.shell.dialog().isOpen());
+  // OK closes it.
+  CHECK(r.tap(r.shell.dialog().buttonRect(0)));
+  CHECK(!r.shell.dialog().isOpen() && logged("wx: dialog closed key=low_battery button=\"OK\""));
+  // With a menu open it waits, and opens once the menu closes.
+  r.tap(r.shell.area().ellipsisTap());
+  CHECK(r.shell.menu().open());
+  CHECK(!r.shell.lowBattery(9) && !r.shell.dialog().isOpen());
+  CHECK(logged("wx: alert waits key=low_battery percent=9"));
+  CHECK(r.tap(60, 600));
+  CHECK(!r.shell.menu().open() && r.shell.dialog().isOpen());
+  CHECK(r.shell.dialog().dialog().message == "9% left. Plug in soon.");
+  r.tap(r.shell.dialog().buttonRect(0));
+  // Asleep it waits for the wake.
+  r.shell.sleep();
+  CHECK(!r.shell.lowBattery(8) && !r.shell.dialog().isOpen());
+  r.shell.wake();
+  CHECK(r.shell.dialog().isOpen());
+  // A dialog stays open through a sleep.
+  r.shell.sleep();
+  r.shell.wake();
+  CHECK(r.shell.dialog().isOpen());
+  r.tap(r.shell.dialog().buttonRect(0));
+
+  // The shared part with two buttons, as the design drew it: Cancel
+  // outlined, the one that acts black at the right.
+  r.shell.openDialog({"Delete memo?", "\"Grocery list\" will be deleted. This cannot be undone.", {"Cancel", "Delete"},
+                      "example"});
+  CHECK(r.shell.dialog().buttonCount() == 2);
+  CHECK(r.shell.dialog().buttonRect(0).right() + wx::DialogBox::kButtonGap == r.shell.dialog().buttonRect(1).x);
+  render(r, "dialog-two-buttons");
+  compareDark(r, "dark-dialog-two-buttons");
+  CHECK(r.tap(r.shell.dialog().buttonRect(0)));
+  CHECK(logged("wx: dialog closed key=example button=\"Cancel\""));
+
+  // Over the launcher and its keyboard.
+  r.shell.bottom(r.t);
+  r.shell.bottom(r.t);
+  r.tap(r.shell.searchField());
+  r.shell.lowBattery(10);
+  render(r, "battery-low-launcher");
+  r.tap(r.shell.dialog().buttonRect(0));
+
+  // Inside a border: in the middle of the area.
+  r.shell.setBorder(Border::all(12), "test");
+  r.shell.goHome("test");
+  r.shell.lowBattery(10);
+  const Rect eb = r.shell.dialog().box();
+  CHECK(eb.w == 404 && eb.x == (r.shell.area().w - 404) / 2);
+  render(r, "edges-battery-low");
+  r.tap(r.shell.area().x + r.shell.dialog().buttonRect(0).x + 10, r.shell.area().y + r.shell.dialog().buttonRect(0).y + 10);
+  CHECK(!r.shell.dialog().isOpen());
+  r.shell.setBorder(Border::all(0), "test");
+
+  // The battery's sleep: the box over the sleep picture, no button, in the
+  // middle of the panel; the picture untouched outside the box and its
+  // shadow, and drawn as in Light when dark.
+  r.shell.setSleepPicture("arcs", "test");
+  r.shell.sleep(3);
+  const Screen low = drawn(r);
+  const Screen pic = pictureAlone(*wx::findSleepPicture("arcs"));
+  wx::DialogBox expect;
+  expect.open({"Battery low", "3% left. Plug in the charger, then press the power button.", {}, "x"}, kScreenW, kScreenH);
+  const Rect sb = expect.box();
+  bool outside = true, inside = false;
+  for (int y = 0; y < kScreenH; ++y)
+    for (int x = 0; x < kScreenW; ++x) {
+      const size_t i = static_cast<size_t>(y) * kScreenW + x;
+      const bool covered = (x >= sb.x && x < sb.right() + 4 && y >= sb.y && y < sb.bottom() + 4);
+      if (!covered) outside = outside && low.px[i] == pic.px[i];
+      if (covered) inside = inside || low.px[i] != pic.px[i];
+    }
+  CHECK(outside && inside && expect.buttonCount() == 0);
+  render(r, "sleep-battery");
+  r.shell.setAppearance(Appearance::Dark, "test");
+  CHECK(drawn(r).px == low.px);
+  r.shell.setAppearance(Appearance::Light, "test");
+  // The next wake's sleep picture is an ordinary one again.
+  r.shell.wake();
+  r.shell.sleep();
+  CHECK(drawn(r).px == pic.px);
+  r.shell.wake();
+}
+
+// What sim/scenarios/wx-battery-low-1.txt shows: Home on a blank flash
+// with the alert at 10%.
+void test_simulator_battery() {
+  Rig r(false);
+  // A minute on, the battery at 10%, as the simulator's run reaches it.
+  r.t += 60000;
+  r.shell.tick(r.t);
+  r.shell.setBattery(10);
+  r.shell.lowBattery(10);
+  render(r, "seeded-battery-low");
+  const Rect ok = r.shell.dialog().buttonRect(0);
+  std::printf("  battery alert OK at %d,%d\n", ok.x + ok.w / 2, ok.y + ok.h / 2);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1498,6 +1641,8 @@ int main(int argc, char** argv) {
   test_keyboard();
   test_search();
   test_simulator_search();
+  test_dialog();
+  test_simulator_battery();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

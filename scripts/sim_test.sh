@@ -1348,6 +1348,30 @@ same wx/wx-search-me.png wx-seeded-search.png
 same wx/wx-search-memos.png wx-seeded-memos.png
 count wx/wx-search.log '^wx: refresh n=' 6
 
+# WxOS's low battery (docs/wxos.md, "The low battery"): the alert in the
+# dialog box at 10%, once; the battery's sleep at 3%, straight to deep
+# sleep, its sleep screen saying why; and the wake refused while the
+# battery is still down and not charging. On a blank flash, left blank.
+rm -rf "$OUT/wx/battery-flash" "$OUT/wx/battery-flash.rtc-memory"
+runin wx x4sim-wx wx-battery-low-1 --battery 12 --flash-dir "$OUT/wx/battery-flash" --wait-timeout-ms 70000
+same wx/wx-battery-low.png wx-seeded-battery-low.png
+count wx/wx-battery-low-1.log '^wx: dialog open key=low_battery ' 1
+count wx/wx-battery-low-1.log '^wx: battery low ' 1
+count wx/wx-battery-low-1.log '^wx: battery critical percent=3 ' 1
+count wx/wx-battery-low-1.log '^wx: sleep cause=battery press=none held_ms=0 stage=deep .* battery=3 charging=0 ' 1
+count wx/wx-battery-low-1.err ' deep_sleep ' 1
+runin wx x4sim-wx wx-battery-low-2 --splash --battery 2 --flash-dir "$OUT/wx/battery-flash"
+count wx/wx-battery-low-2.log '^wx: splash ' 0
+count wx/wx-battery-low-2.log '^wx: wake refused reason=battery battery=2 charging=0$' 1
+count wx/wx-battery-low-2.log '^wx: refresh ' 0
+count wx/wx-battery-low-2.err ' deep_sleep full_refreshes=0 fast_refreshes=0' 1
+if [ -e "$OUT/wx/battery-flash" ]; then
+  echo "FAIL  wx/battery-flash was written; WxOS must leave a blank partition blank"
+  failures=$((failures + 1))
+else
+  echo "pass  wx/battery-flash is still blank"
+fi
+
 # --- Packaging ----------------------------------------------------------------
 
 # package.sh refuses a build whose id is not the tree's (a stale build).

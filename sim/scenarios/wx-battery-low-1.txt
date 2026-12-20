@@ -1,0 +1,25 @@
+# WxOS's battery running down, part 1 of 2 (docs/wxos.md, "The low
+# battery"). sim_test.sh runs the two with one --flash-dir. The gauge starts
+# at 12% (--battery 12): no alert. At 10% the next minute's reading opens
+# the dialog box, "Battery low", over Home, and its OK closes it. 9% brings
+# no second one. At 3% a reading 5 s later confirms it, and the device
+# sleeps deep at once, its sleep screen saying why, which ends the run
+# ("sim: ... deep_sleep"). Run by x4sim-wx on a blank flash, with
+# --wait-timeout-ms past a minute.
+0:WAIT:^wx: refresh n=1 
+0:BATTERY:10
+0:WAIT:^wx: battery low percent=10 charging=0 why=timer 
+0:WAIT:^wx: dialog open key=low_battery title="Battery low"$
+0:WAIT:^wx: refresh n=2 
+0:SHOT:wx-battery-low.png
+200:TAP:370,441
+0:WAIT:^wx: dialog closed key=low_battery button="OK"$
+0:WAIT:^wx: refresh n=3 
+0:BATTERY:9
+0:WAIT:^wx: battery percent=9 charging=0 why=timer 
+# A tap on Home's empty foot, which does nothing, holds Auto-sleep off for
+# the rest.
+0:TAP:240,780
+0:BATTERY:3
+0:WAIT:^wx: battery critical percent=3 charging=0 why=timer 
+0:QUIT

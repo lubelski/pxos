@@ -99,6 +99,13 @@ class Menu {
   int boundsW_ = ui::kScreenW, boundsH_ = ui::kScreenH;
 };
 
+// The menu's box, which the dialog box shares (dialog.h): its solid
+// shadow 4 px right and below (paper, dark), the box white, a 2 px border.
+void menuBox(ui::Surface& s, const ui::Rect& box);
+// A layer's compact title, centred in Small bold in the box's top 38 px,
+// and the 2 px rule under it.
+void boxTitle(ui::Surface& s, const ui::Rect& box, const char* title);
+
 // A stippled 1 px line, every other pixel, from x for w px.
 void stippleLine(ui::Surface& s, int x, int y, int w);
 // The chevron of an option that leads on: 10 x 18, its box's left at x.

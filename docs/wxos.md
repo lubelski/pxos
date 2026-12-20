@@ -186,6 +186,78 @@ One widget serves both menus.
 The box's border and section rule are 2 px. The current choice in a layer
 is marked by the stipple fill, for now.
 
+## Dialogs
+
+A dialog box asks or tells one thing and waits for an answer
+(`wx::DialogBox`, `src/wx/dialog.h`), chosen by the owner in the design's
+round 5 on 2026-12-20 (row R). The low battery's alert is its first use.
+
+- **It is the menu's box,** drawn by the same code (`menuBox()` in
+  `src/wx/menu.h`): white, a 2 px border, a solid shadow 4 px right and
+  below. Its title is a deeper layer's, compact, bold and centred in a band
+  38 px tall with a 2 px rule under it (`boxTitle()`), so a dialog reads as
+  one more layer, not a new kind of thing.
+- **In the middle of the area,** 404 px wide with no border (38 px in from
+  each side), its height what its message needs. Inside a border it stays
+  404 px wide while it fits with 24 px beside it, and is centred in what
+  the border leaves.
+- **The message** in Main, wrapped to the box less 16 px each side, on
+  36 px lines.
+- **The buttons** along the foot at the right, 44 px tall, at least 112 px
+  wide, 12 px apart, 16 px in from the box's right and bottom. The last is
+  the one that acts, black with its label white; any other is outlined, as
+  WxOS's other buttons are ("Cancel", then "Delete").
+- **Nothing behind it is dimmed.** 1 bit has no gray to dim with, and the
+  box's border and shadow already lift it off the screen.
+- **It waits for its answer.** While it is open, only a tap on one of its
+  buttons does anything: a tap anywhere else, a flick, the status line and
+  the pad below the screen do nothing (`wx: input ignored why=dialog`). It
+  stays open through a sleep, and is there after the wake.
+- **One at a time.** A second one opened replaces the first; nothing opens
+  two yet.
+- **Dark,** it is drawn as a menu is: turned over with the screen, its
+  shadow paper.
+
+The log: `wx: dialog open key=low_battery title="Battery low"`, `wx: dialog
+closed key=low_battery button="OK"`.
+
+### The low battery
+
+PxOS's rules ([power.md](power.md), "Low battery"), through the same code,
+`power::BatteryWatch`:
+
+- **At 10% or less,** once per discharge, the alert: "Battery low", "10%
+  left. Plug in soon.", and OK. With a menu or another dialog open, or
+  asleep, it waits, and opens once the menu has closed or the device has
+  woken (`wx: alert waits key=low_battery percent=10`). A charge starts a
+  new discharge.
+- **At 3% or less,** two readings in a row 5 s apart, not charging, the
+  battery's sleep, straight to deep sleep (`wx: sleep cause=battery ...
+  stage=deep`). Its sleep screen is the sleep picture with the dialog box
+  over it, in the middle of the panel and with no button, since nothing
+  answers a tap: "Battery low", "3% left. Plug in the charger, then press
+  the power button." Drawn the same in Dark, as every sleep screen is.
+- **A wake from deep sleep** with the battery still at 3% or less and not
+  charging goes back to deep sleep at once, drawing and mounting nothing,
+  so the panel keeps the screen it slept on (`wx: wake refused
+  reason=battery`). WxOS keeps no sleep record, so it does this after any
+  deep sleep, not only the battery's, and does not remember the 10% alert
+  across one: after a deep sleep the alert may come once more.
+
+The glue reads the battery once a minute, and 5 s after a reading at 3%
+or less (`nextReadMs()`); each new reading is logged (`wx: battery
+percent=10 charging=0 why=timer`), and each event (`wx: battery low
+percent=10 ...`, `wx: battery critical percent=3 ...`).
+
+How it was checked: `test_wx`'s `test_dialog` checks the box's place and
+size with and without a border, its buttons, its border and shadow, its
+dark self, that it takes every contact, that the alert waits for a menu
+and a wake, and the battery's sleep screen against the sleep picture
+alone. `sim/scenarios/wx-battery-low-1.txt` and `-2.txt` run the battery
+down on the simulator on a blank flash: the alert at 10%, once, checked
+byte for byte against `test_simulator_battery`'s screen, the deep sleep at
+3%, and the wake refused at 2%; the flash stays blank.
+
 ## Paging
 
 A flick up or down on content turns a page, decided when the finger lifts,
@@ -314,7 +386,7 @@ simulator and `sim_test.sh` checks its screens byte for byte against
 
 ## Not designed yet
 
-Dialogs and alerts, notices, a turned screen, and the Reader's own bars.
+Notices, a turned screen, and the Reader's own bars.
 
 ## Not known until tried
 
@@ -412,7 +484,8 @@ button's sleep and wake with its sleep pictures, the device's menu with
 Light, Dark mode, Screen edges and Sleep picture, the frontlight, dark
 mode, the black border, the splash screen at a restart, and a memo opened
 to read ([A memo open](#a-memo-open)), the keyboard and the launcher's
-search ([The keyboard](#the-keyboard), [Search](#search)). Editing a
+search ([The keyboard](#the-keyboard), [Search](#search)), and the dialog
+box with the low battery's alert ([Dialogs](#dialogs)). Editing a
 record, opening a task, the device's menu's Wi-Fi, turning and Settings
 rows, and other settings are not built. It runs in the
 simulator and the host tests, and builds and packages as firmware that
@@ -519,6 +592,8 @@ Taken from PxOS:
   after an hour (`power::kLightSleepMs`), deep sleep. Only the power
   button wakes it. `-DX4_POWER_LIGHT_SLEEP=0` goes straight to deep sleep,
   as in PxOS.
+- The low battery's alert at 10% and its sleep at 3%, with the wake
+  refused while it stays there ([The low battery](#the-low-battery)).
 - From light sleep it wakes to the screen it slept on, drawn with a full
   refresh, the clock and the battery read again. An open menu closes at
   the sleep, as PxOS's overlays do.
@@ -534,8 +609,6 @@ Left out:
 
 - A wake from deep sleep is a boot to Home with no cards. WxOS keeps no
   sleep record, so after an hour asleep its place is lost.
-- The low-battery alert at 10% and the sleep at 3%. WxOS shows the level
-  in the status line and does nothing more.
 - The `ui: alive` line and the last sleep's and wake's lines printed
   again after it, which PxOS uses to read a sleep from the host.
 
@@ -907,4 +980,8 @@ What only the device can show:
   light stipple reads on the keys that type no letter, and whether a fast
   refresh for each letter keeps up with typing. Each letter redraws the
   whole screen with a fast refresh, as every change does in WxOS.
+- The low battery on a real discharge: that the gauge's 10% and 3% come
+  when they should, that the alert and the battery's sleep screen read at
+  arm's length, and that a wake at 3% goes back to sleep without touching
+  the panel.
 
