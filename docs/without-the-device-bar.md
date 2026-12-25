@@ -161,16 +161,20 @@ Built 2026-12-25. The choices the build made, each the session's reading:
 
 The launcher has no title row. It has its own thin bar floating at the
 top, 8 px in from the edges, with 6 px corners, a 1 px border and a
-stippled shadow below and to the right, like PxOS's lists and menus. Inside
-it, in black on white and in Compact:
+solid black shadow 2 px deep along its bottom edge only. Inside it, in black
+on white and in Compact, everything centered on the bar's height:
 
 - on the left, the time with am or pm after it, smaller;
 - then a battery drawn as a small upright tank with a 1 px wall, filled
   from the bottom;
 - on the right, the category in its own pill, 1 px outline, small round
   corners, with no chevron. A tap opens the category list as today;
-- room left of the category for other things as they come up. Search
-  (typing to filter) is the first candidate.
+- just left of the category, the Wi-Fi status as a fan of three bands
+  over a dot. Joined, filled bands show the signal strength and the bands
+  above it are outlined. Joining or not joined, every band is outlined.
+  With Wi-Fi off, the fan's outline is a single wedge with no bands;
+- room left of that for other things as they come up. Search (typing to
+  filter) is the first candidate.
 
 The owner's idea, after the Palm app AppShelf: "a thin, floating, gray bar
 that's at the top. left is time. then a compact vertical battery tank. the
@@ -179,6 +183,15 @@ border once the gray was tried: PxOS draws in 1-bit ("we're gonna take
 stipple as far as it can be taken"), the stippled bars looked "a little
 rough", and the bordered bar with the stippled shadow was chosen ("B2*
 looks great").
+
+The Wi-Fi status came next: "what would be an indicator we'd want in the
+launcher's top bar and that's the Wi-Fi status". Of a fan after the battery,
+a fan beside the category and signal bars, the fan beside the category was
+chosen ("yes, this side. and this icon style"). The same round asked for the
+bar's contents to be vertically centered, and for the stipple to give way to
+"a small full black shadow only on the bottom of the bar"; of 2 px and 3 px,
+2 px was chosen ("D2 looks great"). For Wi-Fi off the owner suggested "a
+'pie wedge but not bands' motif"; the empty wedge is how it was drawn.
 
 ## Open
 
