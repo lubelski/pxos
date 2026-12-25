@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build and run the host tests with the system C++ compiler: the pixel fonts'
 # compiler's (test_fontc), with a check that src/ui/font_data* are what
-# fonts/ compiles to, the touch probe's
+# fonts/ compiles to and the font workbench's file writer's (every grid saved
+# unedited comes back byte for byte), the touch probe's
 # (test_probe), the refresh probe's (test_refresh_probe), the organizer
 # shell's (test_ui, once with each font as the default: Classic, then Thin,
 # Compact and Block, whose screens go in thin/, compact/ and block/ folders), the microSD card checks' and the data partition's mount
@@ -179,6 +180,7 @@ if [ "$RENDERS" -eq 0 ]; then
   start "test_fontc" "$OUT/test_fontc"
   start "fonts current" ./scripts/generate_fonts.sh --check
   start "base letters current" python3 tools/fonts/base_letters.py --check
+  start "font workbench files" python3 -I tools/fonts/workbench/test_font_file.py
 fi
 start "test_probe" "$OUT/test_probe" ${SHOTS:+"$SHOTS"}
 start "test_refresh_probe" "$OUT/test_refresh_probe" ${SHOTS:+"$SHOTS"}

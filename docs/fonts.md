@@ -754,7 +754,8 @@ glyph U+0069 i
 - `kern U+XXXX U+YYYY n` lines among the header's set kerning pairs
   ([below](#kerning)).
 
-**Editing a glyph.** Change its rows in the grid file, then
+**Editing a glyph.** Change its rows in the grid file (or try it in the
+[font workbench](#the-font-workbench) first), then
 
 ```
 ./scripts/generate_fonts.sh
@@ -886,6 +887,68 @@ default:
 ```
 ./scripts/host_test.sh dist/screens
 ```
+
+## The font workbench
+
+A local web page for trying small changes to the fonts in seconds, with
+no Figma round and no flash: kerning pairs and a glyph's pixels and
+advance, seen at the panel's pixels, then saved into the grids as a plain
+edit. It works on the grids of the checkout it runs from.
+
+```
+./scripts/font_workbench.sh          # prints http://127.0.0.1:8765/
+```
+
+It serves on 127.0.0.1 only, from `tools/fonts/workbench/` (Python's
+standard library and one page of plain JavaScript; nothing is fetched
+from the network). The page:
+
+- **Draws text as the firmware does**: advances, kerning, the baseline
+  and the line, and the memo editor's wrapping (`text.cpp`'s
+  `wrapText`), at 1:1, zoomed 2x to 8x, or at the panel's actual size
+  (220 px to the inch, given the screen's own pixels to the inch). The
+  Memo column wraps at 436 px; the Memo page is the 480 px column of the
+  memo view, its lines `pitch()` apart on dotted rules. Kerning can be
+  turned off to compare, and the family's other style shown below.
+  A letter the font lacks draws as its fallback box (the firmware draws
+  a letter built on one the font has, such as an accented one, as that
+  letter with a mark; every font here has its accented letters).
+- **Kerning.** Click between two letters to pick the pair; ← and → (or
+  the buttons) move it 1 px closer or wider, everywhere at once. The
+  pair shows its value and whether it is in the file; the list of the
+  font's pairs filters, edits and removes them. "Apply to both styles"
+  (on by default) keeps Standard and Bold in step, as Compact keeps
+  them. The page holds to fontc's rules: -127 to 127, 0 being no pair,
+  each pair once, both characters in the font.
+- **Glyphs.** Double-click a letter, or type it or its `U+` code: a grid
+  to click or drag pixels in, columns added or dropped on either side
+  (the advance), the font's caps, x-height, baseline and descent drawn,
+  the glyph as it is in the file beside it, and the glyph in context
+  words, edited and as saved. Undo and redo cover every edit.
+- **Compare** sets the sample as saved and as edited, each line holding
+  the same characters, and marks the pixels that differ. Unsaved lists
+  every edit; Show diff gives the change Save would make.
+- **Save** writes the `.txt` files, changing only the lines edited:
+  a pair's line, a glyph's rows, a new pair inserted among the pairs it
+  sorts with (a new `W` pair goes in the first, sorted run; one for the
+  hyphen or before `j` in that block). Everything else stays byte for
+  byte, so `git diff` shows only the tweak. It refuses a file changed on
+  disk since the page read it. Unsaved edits are kept in the browser
+  across a reload. **Compile** runs `scripts/generate_fonts.sh`. It
+  never commits.
+
+`tools/fonts/workbench/test_font_file.py` (run by the host tests) saves
+every grid file with no edits and checks it comes back byte for byte, and
+that each kind of edit changes only its own lines.
+`tools/fonts/workbench/firmware_line.cpp` draws a line with the
+firmware's `Surface::text`, to check the page's drawing against it
+(its header has the build line); on 2026-12-25 88 lines (`sample_text.py`'s
+and kerning-heavy ones, in each family's two styles) matched the page's
+`window.workbench.pixels()` pixel for pixel, a paragraph wrapped at
+436 px broke at the same places as `wrapText`, and the Memo page at 1:1
+matched the host test's `compact/ui-mono-memo-font-compact.png` from the
+title's rule through its 19 lines (the page draws every line; the memo
+view stops at the action bar, and draws its title and scroll bar).
 
 ## Flash
 

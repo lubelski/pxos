@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Font workbench</title>
+<style>
+  :root { --line: #d0d0d0; --muted: #666; --accent: #0a64d8; --warn: #b3261e; --new: #1a7f37; font: 13px/1.35 -apple-system, system-ui, sans-serif; color: #111; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f6f6f6; display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 10px; background: #fff; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 13px; margin: 0 4px 0 0; }
+  label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+  select, input, button, textarea { font: inherit; }
+  input[type=number] { width: 56px; }
+  button { padding: 1px 8px; border: 1px solid #bbb; background: #fafafa; border-radius: 3px; cursor: pointer; }
+  button:hover { background: #eee; }
+  button:disabled { color: #aaa; cursor: default; }
+  button.primary { border-color: var(--accent); color: var(--accent); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 430px; flex: 1; min-height: 0; }
+  #left { overflow: auto; padding: 8px 10px; }
+  #right { overflow: auto; border-left: 1px solid var(--line); background: #fff; }
+  section { border-bottom: 1px solid var(--line); padding: 6px 10px 8px; }
+  section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 4px; display: flex; justify-content: space-between; align-items: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 3px 0; }
+  .muted { color: var(--muted); }
+  .warn { color: var(--warn); }
+  .new { color: var(--new); }
+  textarea#text { width: 100%; height: 54px; resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  canvas { display: block; image-rendering: pixelated; }
+  .canvasbox { background: #fff; border: 1px solid var(--line); display: inline-block; margin: 2px 0 8px; max-width: 100%; overflow: auto; }
+  .label { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  #preview { cursor: crosshair; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { padding: 1px 4px; border-bottom: 1px solid #eee; text-align: left; white-space: nowrap; }
+  th { font-weight: 500; color: var(--muted); font-size: 11px; }
+  tr.sel td { background: #e8f0fe; }
+  tr.dropped td { text-decoration: line-through; color: #999; }
+  td.pair { font-family: ui-monospace, Menlo, monospace; }
+  td input { width: 48px; }
+  #pairs { max-height: 260px; overflow: auto; }
+  .big { font-size: 15px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
+  pre { background: #f3f3f3; padding: 6px; max-height: 260px; overflow: auto; font-size: 11px; margin: 4px 0 0; white-space: pre-wrap; }
+  .grids { display: flex; gap: 10px; align-items: flex-start; }
+  #glyphGrid { cursor: pointer; }
+  .tag { font-size: 11px; padding: 0 4px; border-radius: 3px; background: #eee; }
+  .tag.unsaved { background: #fff1c2; }
+  .tag.new { background: #dcf5e3; color: var(--new); }
+  .tag.dropped { background: #fde2e0; color: var(--warn); }
+  kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid #ccc; border-radius: 3px; padding: 0 3px; background: #fafafa; }
+  #status { margin-left: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Font workbench</h1>
+  <label>Font <select id="font"></select></label>
+  <label><input type="checkbox" id="both"> Show <span id="siblingName">Bold</span> too</label>
+  <label><input type="checkbox" id="kerning" checked> Kerning</label>
+  <label>Layout <select id="layout">
+    <option value="lines">Lines, no wrap</option>
+    <option value="column" selected>Memo column (436 px)</option>
+    <option value="page">Memo page (480 px)</option>
+  </select></label>
+  <label>Zoom <select id="zoom">
+    <option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option>
+    <option value="4">4x</option><option value="6">6x</option><option value="8">8x</option>
+    <option value="actual">Actual size</option>
+  </select></label>
+  <label title="This screen's CSS pixels to the inch, for Actual size: about 127 on a MacBook, 109 on a 27-inch 5K display, 96 on a standard-density one">screen px/in <input type="number" id="ppi" value="127" min="50" max="400"></label>
+  <button id="undo" title="Undo (Cmd-Z)">Undo</button>
+  <button id="redo" title="Redo (Shift-Cmd-Z)">Redo</button>
+  <span id="status" class="muted"></span>
+  <button id="save" class="primary" title="Write the edits into fonts/ (Cmd-S)">Save</button>
+  <button id="compile" title="Run scripts/generate_fonts.sh">Compile</button>
+</header>
+<main>
+  <div id="left">
+    <div class="row">
+      <label>Sample <select id="sample"></select></label>
+      <span class="muted">Click between two letters to pick the pair; <kbd>←</kbd> <kbd>→</kbd> nudge it. Double-click a letter to edit its glyph.</span>
+    </div>
+    <textarea id="text" spellcheck="false"></textarea>
+    <div class="label">1:1, the panel's pixels</div>
+    <div class="canvasbox"><canvas id="actual1"></canvas></div>
+    <div class="label" id="previewLabel">Preview</div>
+    <div class="canvasbox"><canvas id="preview"></canvas></div>
+    <div class="row"><label><input type="checkbox" id="compare"> Compare saved and edited</label>
+      <span class="muted">red: ink the edits take away, blue: ink they add</span></div>
+    <div id="compareBox" hidden>
+      <div class="label">Saved (the files on disk, each line holding the same characters as the edited one)</div>
+      <div class="canvasbox"><canvas id="cmpSaved"></canvas></div>
+      <div class="label">Edited</div>
+      <div class="canvasbox"><canvas id="cmpEdited"></canvas></div>
+      <div class="label">Difference</div>
+      <div class="canvasbox"><canvas id="cmpDiff"></canvas></div>
+    </div>
+  </div>
+  <div id="right">
+    <section id="pairSection">
+      <h2>Kerning pair <label class="muted" style="text-transform:none;letter-spacing:0"><input type="checkbox" id="applyBoth" checked> apply to both styles</label></h2>
+      <div id="pairNone" class="muted">No pair picked. Click between two letters in the preview, or pick one below.</div>
+      <div id="pairBox" hidden>
+        <div class="row"><span class="big" id="pairName"></span><span id="pairCodes" class="muted"></span><span id="pairState"></span></div>
+        <div class="row">
+          <button id="kernMinus" title="Closer (←)">← closer</button>
+          <span class="big" id="pairValue"></span>
+          <button id="kernPlus" title="Wider (→)">wider →</button>
+          <button id="kernReset" title="Back to the value in the file">Back to file</button>
+          <button id="kernDrop" title="No pair: the advance alone">Remove</button>
+        </div>
+        <div id="pairSibling" class="muted"></div>
+        <div class="canvasbox"><canvas id="pairCanvas"></canvas></div>
+      </div>
+    </section>
+    <section>
+      <h2>Pairs in <span id="pairsFont"></span> <span class="muted" id="pairsCount" style="text-transform:none"></span></h2>
+      <div class="row"><input id="pairFilter" placeholder="Filter: T, To, U+0054, -3" style="flex:1"><button id="pairAdd" title="Add the pair typed as two characters">Add</button></div>
+      <div id="pairs"></div>
+    </section>
+    <section>
+      <h2>Glyph</h2>
+      <div class="row"><input id="glyphSearch" placeholder="Character or U+0057" style="width:140px"><button id="glyphGo">Open</button>
+        <span class="big" id="glyphName"></span><span id="glyphState"></span></div>
+      <div id="glyphNone" class="muted">No glyph open. Double-click a letter in the preview, or type one above.</div>
+      <div id="glyphBox" hidden>
+        <div class="row">
+          <span>Advance <b id="glyphAdvance"></b> px</span>
+          <span>Left <button id="colAddL" title="Add a column on the left">+</button><button id="colDropL" title="Drop the left column">−</button></span>
+          <span>Right <button id="colAddR" title="Add a column on the right">+</button><button id="colDropR" title="Drop the right column">−</button></span>
+          <button id="glyphReset" title="Back to the glyph in the file">Back to file</button>
+        </div>
+        <div id="glyphWarn" class="warn"></div>
+        <div class="grids">
+          <div><div class="label">Edit (click or drag)</div><canvas id="glyphGrid"></canvas></div>
+          <div><div class="label">In the file</div><canvas id="glyphOrig"></canvas></div>
+        </div>
+        <div class="row"><label>Context <input id="context" style="width:260px"></label></div>
+        <div class="label">Edited, 1:1 and 3x</div>
+        <div class="canvasbox"><canvas id="ctxEdited"></canvas></div>
+        <div class="label">In the file</div>
+        <div class="canvasbox"><canvas id="ctxSaved"></canvas></div>
+      </div>
+    </section>
+    <section>
+      <h2>Unsaved <span><button id="showDiff">Show diff</button> <button id="revertAll">Revert all</button></span></h2>
+      <div id="unsaved" class="muted">Nothing unsaved.</div>
+      <pre id="diffOut" hidden></pre>
+    </section>
+    <section>
+      <h2>Output</h2>
+      <pre id="output" class="muted">Saving writes fonts/&lt;set&gt;/&lt;style&gt;.txt; Compile runs scripts/generate_fonts.sh. Nothing is committed.</pre>
+    </section>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
