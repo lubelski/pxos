@@ -45,8 +45,10 @@ and use a custom title bar there."
 Built 2026-12-24 ([layout.md](layout.md#the-title-row-and-the-action-bar)).
 The launcher keeps its tab until its own bar is built.
 
-- The session's reading, not yet confirmed: a tap on the app's name opens
-  the menu bar, as on Palm OS 3.5, in place of the bar's Menu slot.
+A tap on the title row opens the menu bar, as on Palm OS 3.5, in place of
+the bar's Menu slot. The owner: "menu should always be available by tapping
+at the top". The category picker on the right keeps its own job (the
+session's reading).
 
 ### The action bar
 
@@ -77,14 +79,18 @@ from the space bar. A dialog typed into, whose keyboard is the dialog's,
 has a keyboard without it, the space bar whole (owner: "let's have a
 variant/option that doesn't have the key"); the turned strip has none.
 
-- The session's reading, not yet confirmed: the keyboard opens when a text
-  field is tapped, in place of the bar's Keyboard slot.
+A tap on a text field opens the keyboard, in place of the bar's Keyboard
+slot. Opening it with no field to type into takes more steps, through the
+floating bar's Keyboard action. The owner: "keyboard is more steps to \"just
+open\" but tapping any text field should open it contextually".
 
 ### The home button and the floating bar
 
 The capacitive button below the glass becomes the one home button. Today
 it is one more control in Preferences > Buttons; in this mode it stops
-being reassignable. The owner: "the X4's capaciativbe button could become
+being reassignable. The device bar goes away entirely, not kept as an
+option: asked whether today's bar should stay as a setting, the owner said
+"go away entirely". The owner: "the X4's capaciativbe button could become
 more of a singleton".
 
 - **A tap** goes Home, as today.
@@ -97,9 +103,11 @@ more of a singleton".
   apart from the rest of the UI". It is the one shape in PxOS this round,
   so "it's fine to have it be a little special".
 - The mockups show five actions with labels: Menu, Keyboard, Light,
-  Rotate, Refresh. The session's reading, not yet confirmed: its slots are
-  the Buttons panel's slots, any action in any slot, so nothing a person
-  set up today is lost.
+  Rotate, Refresh. Its slots are set the way the bar's were, a slot count
+  and any action in any slot, on a Preferences panel of its own: the owner,
+  "configurable in the same way on its own new prefs panel".
+- The 5-way Nav layout ([navigator.md](navigator.md)) is a layout of the
+  bar, so it goes with the bar (the session's reading).
 - The session's reading: it closes after an action, a tap elsewhere, or
   another hold.
 - Black on white with a solid shadow was not chosen for this, but "this
@@ -130,15 +138,6 @@ looks great").
 
 ## Open
 
-- Whether the bar-less mode replaces today's device bar by default, or
-  is a choice in Preferences > Buttons with today's bar kept beside it.
-  The session proposes a setting, Bar: Always or On hold.
-- The title row's tap for the menu, and the keyboard opening from a field
-  (above).
-- Which actions the floating bar holds, and whether they follow the
-  Buttons panel.
-- What the 5-way Nav layout ([navigator.md](navigator.md)) becomes without
-  the bar.
 - How a person learns the hold on the home button, with nothing on screen
   saying so.
 
@@ -148,8 +147,9 @@ Each piece can go on the device on its own.
 
 1. **The title row and the action bar,** with the thin hide key. These
    change every app's screens and need no setting.
-2. **The home button and the floating bar,** with the bar-less mode and
-   whatever setting the open question above settles.
+2. **The home button and the floating bar,** with the device bar removed,
+   the menu from the title row, the keyboard from a field, and the floating
+   bar's Preferences panel.
 3. **The launcher's bar.**
 
 Typing to filter in Apps and Preferences follows, and would put its search
