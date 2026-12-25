@@ -242,7 +242,7 @@ Refresh App::wifiDialogKey(const keyboard::Key& k) {
     case KeyKind::ToLetters:
     case KeyKind::ToNumbers:
     case KeyKind::ToSymbols:
-    case KeyKind::Hide:  // WxOS's keyboard alone has it: modeKey() does nothing
+    case KeyKind::Hide:  // the dialog's keyboard stays: modeKey() does nothing (App::hideKey())
       return modeKey(k);
     case KeyKind::Return:
       log("ui: kb key=return");

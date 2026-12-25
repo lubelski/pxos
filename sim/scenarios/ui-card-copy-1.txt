@@ -56,7 +56,7 @@
 700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
-700:TAP:466,706
+700:TAP:466,632
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 
 0:SHOT:storage-card-out.png
 # Put back, and Test card on the first page: the card is found, and the

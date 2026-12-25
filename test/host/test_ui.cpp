@@ -77,13 +77,22 @@ int memoLineY(int row, FontFamily f = testFamily) {
   return m.textTop + row * m.pitch + m.pitch / 2;
 }
 
+// The lower-left buttons' top, on the action bar: 8 px above the area's
+// foot or the keyboard's rule, each as tall as a button at the line; and
+// the bar's 2 px rule, 8 px above them, where the content ends.
+int buttonsTop(bool keyboard = false, int areaH = 720, const LineLayout& l = lay()) {
+  return keyboard ? 456 - 8 - l.buttonKeyboardH() : areaH - 8 - l.buttonH();
+}
+int actionBarTop(bool keyboard = false, int areaH = 720, const LineLayout& l = lay()) {
+  return buttonsTop(keyboard, areaH, l) - 8 - 2;
+}
 // The long placeholder memo's pages, read upright (or in an area
 // `areaW` x `areaH`) in the tests' font: 3 at Classic's line.
 int longMemoPages(int areaW = 480, int areaH = 720) {
   std::vector<TextLine> lines;
   wrapText(*fonts::family(testFamily).standard, seedMemoText(2), areaW - 44, lines);
   const int n = static_cast<int>(lines.size());
-  const int rows = (areaH - 72 - memoSizes().textTop) / memoSizes().pitch;
+  const int rows = (actionBarTop(false, areaH) - memoSizes().textTop) / memoSizes().pitch;
   return n <= rows ? 1 : 1 + (n - rows + rows - 2) / (rows - 1);
 }
 
@@ -95,12 +104,7 @@ std::string longAt(int page, const char* rest = "") {
 
 // The Memos list's rows a page, upright: 9 at Classic's line, 5 with the
 // keyboard open; 13 and 7 at Compact's.
-// The lower-left buttons' top: 16 px above the area's foot, or 4 px above
-// the keyboard's rule, at Classic's line, each as tall as a button there.
-int buttonsTop(bool keyboard = false, int areaH = 720, const LineLayout& l = lay()) {
-  return keyboard ? 456 - l.px(4) - l.buttonKeyboardH() : areaH - l.px(16) - l.buttonH();
-}
-int memoListRows(bool keyboard = false) { return (buttonsTop(keyboard) - lay().listTop()) / lay().rowH(); }
+int memoListRows(bool keyboard = false) { return (actionBarTop(keyboard) - lay().listTop()) / lay().rowH(); }
 // "screen=memos page=P/N" for a list of `count` memos showing the one at
 // `index`.
 std::string memosAt(int index, int count, bool keyboard = false) {
@@ -109,7 +113,7 @@ std::string memosAt(int index, int count, bool keyboard = false) {
 }
 // A memo's rows with the keyboard open, upright: 6 at Classic's line, 9 at
 // Compact's.
-int memoEditRows() { return std::min(12, (buttonsTop(true) - memoSizes().textTop) / memoSizes().pitch); }
+int memoEditRows() { return std::min(12, (actionBarTop(true) - memoSizes().textTop) / memoSizes().pitch); }
 
 // The App a rig last tapped, keyed or began: the helpers that find what it
 // shows (a popup's items, a menu's) ask it, as laid out for its font.
@@ -1415,8 +1419,8 @@ template <class Rig>
 Point prefsCtlShown(Rig& r, int i) {
   for (int k = 0; k < 6; ++k) {
     const Rect c = r.app.prefsControlAt(i);
-    if (c.y >= lay().titleH() && c.y + c.h <= 720 - lay().px(16) - lay().tapH(56) - 8) break;
-    r.tap(466, 706);
+    if (c.y >= lay().titleH() && c.y + c.h <= actionBarTop()) break;
+    r.tap(466, actionBarTop() - 14);
   }
   return prefsCtl(i);
 }
@@ -1454,7 +1458,7 @@ int generalPages(int windowBottom) {
 }
 // A panel's window upright with the keyboard closed: from the title row to
 // 8 px above Done.
-int uprightWindow() { return 720 - lay().px(16) - lay().tapH(56) - 8; }
+int uprightWindow() { return actionBarTop(); }
 std::string generalAt(int windowBottom, const char* rest) {
   return "screen=prefs:general page=1/" + std::to_string(generalPages(windowBottom)) + rest;
 }
@@ -1480,7 +1484,7 @@ std::pair<int, int> pageOf(const Rig& r) {
 // Down and the left side button.
 template <class Rig>
 void toLastPage(Rig& r) {
-  for (int k = 0; k < 8 && pageOf(r).first < pageOf(r).second; ++k) r.tap(466, 706);
+  for (int k = 0; k < 8 && pageOf(r).first < pageOf(r).second; ++k) r.tap(466, actionBarTop() - 14);
 }
 template <class Rig>
 void toFirstPage(Rig& r) {
@@ -1495,7 +1499,7 @@ Refresh tapCtl(Rig& r, int i) {
     if (c.y < lay().titleH()) {
       r.key(Key::LeftButton);
     } else if (c.y + c.h > uprightWindow()) {
-      r.tap(466, 706);
+      r.tap(466, actionBarTop() - 14);
     } else {
       break;
     }
@@ -2214,7 +2218,7 @@ void test_storage_eject_and_pages() {
   // With the keyboard open, the panel scrolls through the space above it:
   // three pages at Classic's line, two at Compact's.
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
-  const int kbPages = storagePages(456 - 56 - 8);
+  const int kbPages = storagePages(actionBarTop(true));
   CHECK(r.at(storageAt(1, kbPages, " overlay=none").c_str()));
   for (int p = 2; p <= kbPages; ++p) CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
   CHECK(r.at(storageAt(kbPages, kbPages, " overlay=none").c_str()));
@@ -3173,12 +3177,21 @@ KeyAt keyOf(char c) {
 }
 constexpr KeyAt kShift = {41, 618}, kDel = {440, 618}, kSpace = {217, 680}, kReturn = {430, 680};
 constexpr KeyAt kLayoutKey = {51, 680};   // 123 / ABC
+constexpr KeyAt kHideKey = {120, 680};    // Hide, between 123 and space
 constexpr KeyAt kSymbolsKey = {40, 618};  // #+= / 123 on the numbers and symbols layouts
 
 void test_keyboard_layout() {
   using keyboard::Layout;
   // Letters: ten keys of 45 x 56 across the top row, 2 px apart, QWERTY.
-  CHECK(keyboard::keyCount(Layout::Letters) == 10 + 9 + 9 + 4);
+  CHECK(keyboard::keyCount(Layout::Letters) == 10 + 9 + 9 + 5);
+  // The bottom row: 123, Hide (a key's width, from the space bar), space,
+  // a full stop and return, in every layout.
+  for (Layout l : {Layout::Letters, Layout::Numbers, Layout::Symbols, Layout::LettersAbc}) {
+    const keyboard::Key* hide = keyboard::keyHit(l, kHideKey.x, kHideKey.y);
+    CHECK(hide && hide->kind == keyboard::KeyKind::Hide && hide->box.x == 98 && hide->box.w == 45);
+    const keyboard::Key* space = keyboard::keyHit(l, kSpace.x, kSpace.y);
+    CHECK(space && space->kind == keyboard::KeyKind::Space && space->box.x == 145 && space->box.right() == 337);
+  }
   for (int i = 0; i < 10; ++i) {
     const keyboard::Key& k = keyboard::keyAt(Layout::Letters, i);
     CHECK(k.box.w == 45 && k.box.h == 56 && k.box.x == 6 + 47 * i && k.box.y == 466);
@@ -4240,7 +4253,7 @@ void test_keyboard_anywhere() {
   CHECK(logged("ui: kb ignored screen=prefs"));
   CHECK(r.press(kShift) == Refresh::None);
   CHECK(r.panel("General") == Refresh::Fast);
-  CHECK(r.where() == generalAt(456 - 56 - 8, " overlay=none kb=letters"));
+  CHECK(r.where() == generalAt(actionBarTop(true), " overlay=none kb=letters"));
   renderBoth(r.app, r.t, "prefs-keyboard-open");
   // The Buttons panel is taller than the space: two pages.
   CHECK(pickPanel(r, 5) != Refresh::None);  // Buttons, the sixth
@@ -4259,6 +4272,12 @@ void test_keyboard_anywhere() {
   // Closing it gives Preferences its full height back, on its first page.
   CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
   CHECK(logged("ui: keyboard close why=keyboard_button"));
+  CHECK(r.where() == "screen=prefs:buttons page=1/1 overlay=none");
+  // The keyboard's Hide key closes it as the Keyboard control does.
+  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  logLines.clear();
+  CHECK(r.tap(kHideKey.x, kHideKey.y) == Refresh::Fast);
+  CHECK(logged("ui: kb key=hide") && logged("ui: keyboard close why=hide_key"));
   CHECK(r.where() == "screen=prefs:buttons page=1/1 overlay=none");
 
   // Opened and closed, the launcher is drawn as it was, byte for byte.
@@ -4289,6 +4308,25 @@ void test_keyboard_anywhere() {
 }
 
 // Preferences > Keyboard > Layout: QWERTY or Alphabetical, the same grid.
+// In a memo, Hide saves what was typed and gives the memo its full height
+// back, as the Keyboard control does; Done is still on the action bar.
+void test_keyboard_hide_key() {
+  TestStore store;
+  MemoRig r(&store);
+  r.openMemos();
+  CHECK(tapLowerLeft(r, 0) == Refresh::Fast);  // New, with the keyboard open
+  r.showEach = false;
+  r.type("hi");
+  CHECK(r.where().find(" kb=letters") != std::string::npos);
+  renderBoth(r.app, r.t, "memo-hide-key");
+  logLines.clear();
+  CHECK(r.press(kHideKey) == Refresh::Fast);
+  CHECK(logged("ui: kb key=hide") && logged("ui: keyboard close why=hide_key"));
+  CHECK(r.where() == "screen=memo:10/10 page=1/1 overlay=none kb=off");
+  CHECK(tapLowerLeft(r, 0) == Refresh::Fast);  // Done
+  CHECK(r.where().find("screen=memos ") == 0);
+}
+
 void test_keyboard_alphabetical() {
   using keyboard::Layout;
   CHECK(keyboard::keyCount(Layout::LettersAbc) == keyboard::keyCount(Layout::Letters));
@@ -4932,7 +4970,7 @@ void test_turned_bar_and_launcher() {
   CHECK(r.at("screen=memos page=1/2 overlay=none held=right_edge_up"));
   renderBoth(r.app, r.t, "turned-memos");
   // The list's scroll arrows sit at the area's right, by the bar.
-  CHECK(tapSeen(r, 706, 470) == Refresh::Fast);
+  CHECK(tapSeen(r, 706, actionBarTop(false, 480) - 14) == Refresh::Fast);
   CHECK(r.at("screen=memos page=2/2"));
 
   // Four and six slots: 120 and 80 px tall.
@@ -7406,10 +7444,10 @@ void test_memo_fonts() {
     // The text ends above the lower-left buttons, which are as tall as the
     // font's line makes a button.
     const LineLayout L = fonts::lineLayout(fam);
-    const int above = L.px(16) + L.buttonH(), aboveKeyboard = L.px(4) + L.buttonKeyboardH();
+    const int above = 8 + L.buttonH() + 8 + 2, aboveKeyboard = 8 + L.buttonKeyboardH() + 8 + 2;
     const int kRows = (720 - above - m.textTop) / kPitch, kTurnedRows = (480 - above - m.textTop) / kPitch;
     const int kEditRows = (456 - aboveKeyboard - m.textTop) / kPitch;
-    CHECK(fam == FontFamily::Compact ? kRows == 17 && kTurnedRows == 10 && kEditRows == 10 && kBandH == 40
+    CHECK(fam == FontFamily::Compact ? kRows == 17 && kTurnedRows == 10 && kEditRows == 9 && kBandH == 40
                                      : kRows == 11 && kTurnedRows == 6 && kEditRows == 6 && kBandH == 56);
     // Upright: the list, and the long memo paged by its lines.
     {
@@ -8455,6 +8493,7 @@ int main(int argc, char** argv) {
   test_memo_records();
   test_memo_migration();
   test_keyboard_layout();
+  test_keyboard_hide_key();
   test_keyboard_drawing();
   test_memo_reading_and_paging();
   test_memo_typing();

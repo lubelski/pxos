@@ -101,11 +101,15 @@ constexpr TitleRow titleRow(const LineLayout& l, const Font* bold) {
   return {l.titleH(), l.titleTextTop(), l.titleMid(), bold, l};
 }
 
-// The black tab at top-left and the rule under the row, across the area.
-// Returns the tab.
+// The title at top-left and the rule under the row, across the area.
+// Returns the title's place, which a tap opens the menu bar from. An app's
+// title is black on white with no tab round it (docs/without-the-device-
+// bar.md, "An app's title row"); `tab` draws the black rounded tab under
+// it in white, as the launcher still does until it has its own bar.
 // `figures`: the title is the time, its figures set in cells
 // (Surface::textFigures), so the tab keeps its width from minute to minute.
-Rect titleTab(Surface& s, const char* title, Size area = kUprightArea, bool figures = false, const TitleRow& row = {});
+Rect titleTab(Surface& s, const char* title, Size area = kUprightArea, bool figures = false, const TitleRow& row = {},
+              bool tab = false);
 int titleTabWidth(const char* title, bool figures = false, const TitleRow& row = {});
 // The picker at the right of the title row ("▾ All"). Returns its hit area.
 Rect titlePicker(Surface& s, const char* value, Size area = kUprightArea, const TitleRow& row = {});

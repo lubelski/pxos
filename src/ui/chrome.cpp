@@ -120,14 +120,16 @@ int titleTabWidth(const char* title, bool figures, const TitleRow& row) {
   return 18 + w + 18;
 }
 
-Rect titleTab(Surface& s, const char* title, Size area, bool figures, const TitleRow& row) {
+Rect titleTab(Surface& s, const char* title, Size area, bool figures, const TitleRow& row, bool tab) {
   const Font& f = titleBold(row);
   const int w = titleTabWidth(title, figures, row);
   // The tab and the rule stop a row short of the row's foot: that row is
-  // paper under the rule (kTitleRuleH). Dark, the tab has no box: its
-  // title is plain, as the rest of the row.
-  if (!dark()) s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
-  const uint8_t ink = dark() ? kBlack : kWhite;
+  // paper under the rule (kTitleRuleH). An app's title, and any title
+  // dark, has no box: it is plain, as the rest of the row, where the tab's
+  // text was.
+  const bool boxed = tab && !dark();
+  if (boxed) s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
+  const uint8_t ink = boxed ? kWhite : kBlack;
   if (figures) {
     s.textFigures(f, 18, row.textTop, title, ink);
   } else {

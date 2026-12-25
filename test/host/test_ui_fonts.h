@@ -444,7 +444,8 @@ void test_fonts_drafts() {
     Surface s = sc.surface(RenderMode::Mono);
     r.app.draw(s, r.t);
     bool clear = true;
-    for (int y = 638; y < 648; ++y)
+    const int bar = 720 - 8 - 56 - 8 - 2;  // the action bar's rule, at Classic's sizes in every font
+    for (int y = bar - 10; y < bar; ++y)
       for (int x = 0; x < 480; ++x) clear = clear && s.at(x, y) == kWhite;
     CHECK(clear);
   }

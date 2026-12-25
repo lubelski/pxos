@@ -120,7 +120,9 @@ Checked in the host tests and the simulator only, not yet on the device.
 - **Icons and the keyboard** look as they do with their pixels turned over.
 - **The title tab** has no box: its title (the time, the app's name, "5
   Dec") is plain white on black, as the rest of the row. The rule under
-  the row stays.
+  the row stays. Since 2026-12-24 an app's title has no box in light mode
+  either ([layout.md](layout.md#the-title-row-and-the-action-bar)); the
+  launcher's is the one this changes.
 - **Dialogs:** the title band is not filled. The title is white on black,
   with a 2 px rule under the band. A black margin of `listShadow(type)` px
   (6 px at Classic's line) runs round the frame, its corners rounded to

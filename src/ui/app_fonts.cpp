@@ -332,7 +332,7 @@ Refresh App::fontsKey(const keyboard::Key& k) {
 
 // --- Layout ---------------------------------------------------------------------------
 
-int App::fontsSpecimenBottom() const { return buttonsTop() - kSpecimenGap; }
+int App::fontsSpecimenBottom() const { return actionBarTop() - kSpecimenGap; }
 
 Rect App::fontsFamilyPicker() const {
   return chrome::pickerRowRect(kLeft - 19, kPickerTop, fonts::shownFamilyName(fontsFamily_));

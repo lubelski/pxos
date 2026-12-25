@@ -129,7 +129,7 @@ const store::List<int>& App::recordList() const {
 
 int App::recordRowsPerPage() const {
   const LineLayout l = layout();
-  return std::max(1, (buttonsTop() - l.listTop()) / l.rowH());
+  return std::max(1, (actionBarTop() - l.listTop()) / l.rowH());
 }
 
 void App::showRecordList(uint32_t id) {
@@ -218,7 +218,7 @@ void App::drawRecords(Surface& s) const {
   if (list.empty()) {
     // An app says what one of its records is called, and not several.
     const bool filtered = !r.book.all().empty() && r.showing != kAllCategories;
-    drawEmptyList(s, buttonsTop(), "Nothing in " + (filtered ? catList().nameOf(r.showing) : card_->app.name),
+    drawEmptyList(s, actionBarTop(), "Nothing in " + (filtered ? catList().nameOf(r.showing) : card_->app.name),
                   "Tap New to add one.");
   }
   for (int k = 0; k < rows; ++k) {
@@ -402,7 +402,7 @@ std::vector<App::RecordRow> App::recordRows() const {
   const std::vector<CardField>& fields = r.fields.fields;
   const LineLayout l = layout();
   const int right = formBox(0).right(), valueX = recordValueX(), line = fonts::kStandard.lineHeight;
-  const int first = l.titleH() + l.px(8), bottom = buttonsTop() - l.px(8);
+  const int first = l.titleH() + l.px(8), bottom = actionBarTop() - l.px(8);
   std::vector<RecordRow> rows;
   int y = first, page = 0;
   // `gap`: how much of it is room after it, which may fall past a page's

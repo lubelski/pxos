@@ -103,8 +103,8 @@ The same rules, named in `LineLayout`:
   1px border"). Until then the border was 2 px, Gray4 filled the primary
   light gray and the others checkered. A row of buttons is `chrome::rowButton()`:
   each Classic width scaled and widened for its label, `buttonGap()`
-  apart. The lower-left buttons sit Classic's 16 px (scaled) above the
-  area's foot, or 4 px above the keyboard's rule.
+  apart. The lower-left buttons sit on the [action bar](#the-action-bar),
+  8 px above the area's foot or the keyboard's rule.
 - **A framed field** that a tap opens something from (`chrome::fieldRow`:
   Preferences > General's Set Time and Set Date, Event Details' Time and
   Note, Task Details' Note) draws the buttons' 1 px border alone,
@@ -146,6 +146,56 @@ The same rules, named in `LineLayout`:
   default font's (56 px at Classic's line, 48 at Compact's). Until round 2
   the launcher had a Font of its own, Compact to start with, and laid out
   for it, so in Classic its title row was 48 px and is now 56.
+
+## The title row and the action bar
+
+An app's title row and the action bar along its foot are the first part
+of PxOS without the device bar
+([without-the-device-bar.md](without-the-device-bar.md)), built
+2026-12-24. Neither adds a setting, and the device bar stays as it is.
+
+- **The title row** (`chrome::titleTab()`): the app's title at the row's
+  left in the screen's Bold, black on white, where the tab's white text
+  was, with no rounded black tab round it. The picker, value or category
+  at the right and the 3 px rule under the row are as before, and a tap on
+  the title still opens the menus. The launcher keeps its tab (`tab`)
+  until it has a bar of its own. Dark, every title row looks as before,
+  since dark mode had already dropped the tab's box.
+- <a id="the-action-bar"></a>**The action bar** (`App::actionBarTop()`,
+  `actionBarShown()`): every screen with command buttons along its foot
+  has them on a band across the area, under a 2 px rule. The buttons sit
+  8 px under the rule and 8 px above the band's foot, in every font
+  (`kActionPad`); the foot is the area's, or with the keyboard open the
+  keyboard's rule, so the bar sits on the keyboard. The screen's content
+  and its scroll bar end at the rule (`scrollBottom()`), and so do a list's
+  rows and a Preferences panel's window.
+
+| | Classic | Compact |
+|---|---|---|
+| The rule's top, upright, keyboard closed | y 646 | y 658 |
+| The buttons' top | y 656 | y 668 |
+| Over the keyboard (rule at 456): the rule's top | y 386 | y 394 |
+
+- **Which screens:** the Memos list, a memo and every note, Tasks,
+  Datebook, a card app's records, Restore, Timer, Fonts, a card app's
+  script screen when it has buttons, an open Preferences panel and the
+  Reader's Contents. The launcher, Preferences' index, Calc, Clock, Files,
+  Drive and the Reader's page have none. Sync's Wi-Fi… stays in its page,
+  under the sentence it answers (beside the log, turned), so it has none
+  (chosen by default).
+- **Datebook's buttons** had been on trial 8 px above the device bar with a
+  1 px rule 8 px above them (owner, 2026-12-12): the action bar is that
+  trial made the system's, its rule 2 px. `datebookRuleY()` is the bar's
+  rule.
+- **A card app's buttons** may stand in more than one row; the bar holds
+  them all, its rule above the top row.
+- **What it costs:** content that ended at the buttons' top now ends at
+  the rule, 2 px higher at Classic's line with the keyboard closed (the
+  buttons moved down from 16 px above the foot to 8) and 14 px higher
+  over it, where the buttons had sat 4 px above the keyboard's rule. A
+  Preferences panel's window, which ended 8 px above Done, gains 6 px.
+  Every count of rows held but one: a memo in Compact shows 9 lines above
+  the keyboard, not 10.
 
 ## Preferences' form
 

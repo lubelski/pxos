@@ -725,7 +725,11 @@ void test_reader_full_screen() {
   CHECK(r.at("screen=reader:page page=2/"));
   renderBoth(r.app, r.t, "reader-full-screen");
   // No title tab, no device bar: white in their corners.
-  CHECK(toneAt(r.app, r.t, 4, 4) == kWhite);
+  {
+    int rule = 0;  // no title row's rule
+    for (int y = 0; y < 80; ++y) rule += toneAt(r.app, r.t, 4, y) == kBlack;
+    CHECK(rule == 0);
+  }
   CHECK(toneAt(r.app, r.t, 4, kScreenH - 4) == kWhite);
   CHECK(toneAt(r.app, r.t, kScreenW / 2, kScreenH - 4) == kWhite);
   // The text where the bars go, before they show: down to the strip above
@@ -742,7 +746,11 @@ void test_reader_full_screen() {
   CHECK(!logged("ui: reader page"));
   CHECK(!logged("ui: reader layout"));  // nothing laid out again
   renderBoth(r.app, r.t, "reader-full-screen-bars");
-  CHECK(toneAt(r.app, r.t, 4, 4) == kBlack);                 // the title tab
+  {
+    int rule = 0;  // the title row's rule, down its left edge
+    for (int y = 0; y < 80; ++y) rule += toneAt(r.app, r.t, 4, y) == kBlack;
+    CHECK(rule >= 3);
+  }
   CHECK(toneAt(r.app, r.t, kScreenW / 2, kScreenH - 4) == kBlack);  // the device bar
   // Between the bars, every pixel as it was: the text did not move.
   CHECK(readerPixels(r.app, r.t, between) == text);

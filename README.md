@@ -152,8 +152,17 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   a kind added there needs a `case` in each of PxOS's switches over a
   key's kind that has no `default` (`App::pressKey()` and the key
   handlers in `app_tasks.cpp`, `app_datebook.cpp`, `app_categories.cpp`
-  and `app_wifi.cpp`), or `-Werror` stops the build. WxOS's `Hide` goes
-  to `modeKey()` there, which ignores it.
+  and `app_wifi.cpp`), or `-Werror` stops the build. PxOS's own `Hide`
+  key is taken before them (`App::hideKey()`, from `tapArea()` and
+  `tapMemoView()`), so those cases send it to `modeKey()`, which ignores
+  it (the two dialogs' keyboards keep it as a dead key).
+- A screen's command buttons sit on the action bar
+  ([docs/layout.md](docs/layout.md#the-action-bar)): content, lists and
+  scroll bars end at `App::actionBarTop()` (the bar's rule), not at
+  `buttonsTop()`, and a screen gets the rule by being in
+  `actionBarShown()`. `test_ui.cpp`'s `buttonsTop()` and `actionBarTop()`
+  mirror them for the tests. A scroll bar's Down arrow is the 28 px above
+  the rule: upright at Classic's line a scenario taps it at `466,632`.
 - Anything that keeps a person's data in flash goes through
   `store::Files` (`src/store/files.h`), whose `append` and `replace` say
   whether it got there. Arduino's `File` cannot: its `close()` drops the

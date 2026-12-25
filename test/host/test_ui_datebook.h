@@ -105,7 +105,7 @@ Refresh tapArrow(Rig& r, int i) { return r.tap(arrowAt(i).x, arrowAt(i).y); }
 // buttons.
 int weekStripTop() { return lay().titleH() + 2 + std::max(kTouchMin, fonts::family(testFamily).bold->lineHeight + 8) + 2; }
 int weekGridTop(int rows) { return weekStripTop() + (rows > 0 ? rows * 12 + 2 : 0) + 6; }
-int weekGridBottom(Rig& r) { return buttonTopY(r) - 9; }
+int weekGridBottom(Rig& r) { return buttonTopY(r) - 10; }  // the action bar's rule
 Point weekPoint(Rig& r, int col, int minute, int first, int last, int rows = 2) {
   const LineLayout l = lay();
   int labelsW = 0;
@@ -266,10 +266,10 @@ void test_datebook_views() {
   CHECK(r.at("screen=datebook:day:2026-12-04 page=1/2"));
   CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
   CHECK(r.at("screen=datebook:day:2026-12-03 page=2/2"));
-  // The scroll bar's arrow does what Down does. The bar ends above the
-  // rule over Datebook's buttons, so its arrow is the strip's last 28 px.
+  // The scroll bar's arrow does what Down does. The bar ends at the
+  // action bar's rule, so its arrow is the strip's last 28 px.
   const Rect strip = r.app.scrollStrip();
-  CHECK(strip.bottom() < buttonTopY(r) - 9);
+  CHECK(strip.bottom() == buttonTopY(r) - 10);
   CHECK(r.tap(strip.right() - 14, strip.bottom() - 14) == Refresh::Fast);
   CHECK(r.at("screen=datebook:day:2026-12-04"));
 
@@ -851,11 +851,11 @@ void test_datebook_week_layout() {
     r.app.draw(px, r.t);
     const int ruleY = weekStripTop(), top = weekGridTop(0), foot = weekGridBottom(r);
     CHECK(count(px, 0, ruleY, 480, ruleY + 2, kBlack) == 2 * 480 && px.at(479, ruleY + 2) == kWhite);
-    // The buttons 8 px above the device bar; the grid's foot a solid rule
-    // with 8 px of paper under it.
+    // The buttons 8 px above the device bar; the grid's foot the action
+    // bar's 2 px rule with 8 px of paper under it.
     CHECK(buttonTopY(r) + r.app.lowerLeftButtonAt(0).h == 720 - 8);
-    CHECK(count(px, 0, foot, 480, foot + 1, kBlack) == 480);
-    CHECK(count(px, 0, foot + 1, 480, foot + 9, kBlack) == 0);
+    CHECK(count(px, 0, foot, 480, foot + 2, kBlack) == 2 * 480);
+    CHECK(count(px, 0, foot + 2, 480, foot + 10, kBlack) == 0);
     const Point p0 = weekPoint(r, 0, 8 * 60, 8, 20, 0), p1 = weekPoint(r, 1, 8 * 60, 8, 20, 0);
     const int colW = p1.x - p0.x, x0 = p0.x - colW / 2;
     // Monday's left edge is dotted, as the other days' are.
@@ -1062,7 +1062,7 @@ void test_datebook_day_month_foot() {
   seedEvents(store, designEvents());
   Rig r(onSaturday(), &store, nullptr);
   openDatebookApp(r);
-  const int ruleY = buttonTopY(r) - 9;
+  const int ruleY = buttonTopY(r) - 10;  // the action bar's 2 px rule
   Screen sc;
   Surface px = sc.surface(RenderMode::Mono);
   // The Day view, Thursday's busy first page.
@@ -1070,16 +1070,16 @@ void test_datebook_day_month_foot() {
   tapArrow(r, 0);
   CHECK(r.at("screen=datebook:day:2026-12-03 page=1/2"));
   r.app.draw(px, r.t);
-  CHECK(countTone(px, 0, ruleY, 480, ruleY + 1, kBlack) == 480);
-  CHECK(countTone(px, 0, ruleY + 1, 480, ruleY + 9, kBlack) == 0);
-  CHECK(countTone(px, 0, ruleY - 3, 480, ruleY, kBlack) == 0);
-  CHECK(r.app.scrollStrip().bottom() == ruleY - lay().px(4));
+  CHECK(countTone(px, 0, ruleY, 480, ruleY + 2, kBlack) == 2 * 480);
+  CHECK(countTone(px, 0, ruleY + 2, 480, ruleY + 10, kBlack) == 0);
+  CHECK(countTone(px, 0, ruleY - 3, 440, ruleY, kBlack) == 0);
+  CHECK(r.app.scrollStrip().bottom() == ruleY);
   // The Month view: the rule is its last row's foot.
   tapLowerLeft(r, 3);
   CHECK(r.at("screen=datebook:month:2026-12-03"));
   r.app.draw(px, r.t);
-  CHECK(countTone(px, 0, ruleY, 480, ruleY + 1, kBlack) == 480);
-  CHECK(countTone(px, 0, ruleY + 1, 480, ruleY + 9, kBlack) == 0);
+  CHECK(countTone(px, 0, ruleY, 480, ruleY + 2, kBlack) == 2 * 480);
+  CHECK(countTone(px, 0, ruleY + 2, 480, ruleY + 10, kBlack) == 0);
   // To the edges: no line down the area's left or right edge, only the
   // rows' lines across it and the rule; just above the rule, in the last
   // row's empty cells, the six lines between the days.
@@ -1102,7 +1102,7 @@ void test_datebook_month_active_stipple() {
   seedEvents(store, designEvents());
   Rig r(onSaturday(), &store, nullptr);
   openDatebookApp(r);
-  const int top = lay().titleH() + lay().px(34), bottom = buttonTopY(r) - 9, h = (bottom - top) / 6;
+  const int top = lay().titleH() + lay().px(34), bottom = buttonTopY(r) - 10, h = (bottom - top) / 6;
   // Saturday the 5th: column 5 of the first week (the grid starts Monday
   // 30 November); its inside is between its lines.
   const Rect in = {5 * 68 + 1, top + 1, 67, h - 1};

@@ -194,19 +194,17 @@ any day of the week with a tap on its heading.
   on an upright screen in Classic (room for three views more; five with a
   12 px black border on both sides), eight in Compact, more turned
   (`datebookViewButtonsRoom()`). Each shows the day last shown.
-- **New and the views sit 8 px above the device bar** in all three views
-  (`datebookButtonsTop()`), lower than the system's row of buttons (16 px
-  above it at Classic's line, 11 at Compact's), so the Week view's grid
-  can end in a rule centred between them and the buttons. It is
-  Datebook's alone on trial: the owner wants the room to prove itself here
-  before it is the system's (2026-12-12). With the keyboard open they sit
-  where the system's do.
-- **A 1 px rule across the area, 8 px of paper above the buttons,** is
+- **New and the views sit on the action bar** in all three views
+  ([layout.md](layout.md#the-action-bar)), 8 px above the device bar or
+  the keyboard. They were on trial there, Datebook's alone, from
+  2026-12-12, "to prove itself here before it is the system's", and became
+  every screen's on 2026-12-24.
+- **The action bar's 2 px rule, 8 px of paper above the buttons,** is
   the foot of every view (`datebookRuleY()`): the Week view's grid ends on
-  it, the Month view's last row of cells too, and the Day view's rows and
-  its scroll bar end above it. It was the Week view's alone until the
-  owner asked for "the action bar on those two to match the week views"
-  (2026-12-12).
+  it, the Month view's last row of cells too, the Day view's rows above
+  it, and the scroll bar runs down to it. It was a 1 px rule, the Week
+  view's alone until the owner asked for "the action bar on those two to
+  match the week views" (2026-12-12).
 - **Options > Go to Today** shows today in the view shown; **Go to
   Date…** opens Set Date, titled Go to Date, with a Today button that
   goes straight there.

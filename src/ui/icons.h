@@ -193,6 +193,10 @@ void drawDeleteKeyIcon(Surface& s, float cx, float cy, uint8_t tone);  // a key 
 void drawReturnKeyIcon(Surface& s, float cx, float cy, uint8_t tone);  // an arrow down, then left
 void drawSpaceKeyIcon(Surface& s, float cx, float cy, uint8_t tone);   // an open box, the space mark
 void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone);     // an arrow right to a bar
+// Hide: the keyboard small, a 26 x 16 outline with two rows of keys and a
+// space bar, over a down chevron; the Keyboard control's drawing, saying
+// the keyboard goes away (docs/without-the-device-bar.md).
+void drawHideKeyIcon(Surface& s, float cx, float cy, uint8_t tone);
 
 // The battery in the launcher's title row, its left edge at x: an outline
 // 44 x 24 with a 5 px tip, filled in batteryBars() steps of 8 px, a lightning

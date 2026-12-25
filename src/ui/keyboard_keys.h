@@ -18,7 +18,7 @@ constexpr bool isLetters(Layout l) { return l == Layout::Letters || l == Layout:
 enum class Shift : uint8_t { Off, Once };
 
 // Tab, on the turned strip, types four spaces: Memos has no tab character.
-// Hide, WxOS's, puts the keyboard away.
+// Hide puts the keyboard away: WxOS's, and PxOS's bottom row.
 enum class KeyKind : uint8_t { Char, Shift, Delete, Space, Return, ToLetters, ToNumbers, ToSymbols, Tab, Hide };
 constexpr const char* kTabSpaces = "    ";
 

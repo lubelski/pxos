@@ -973,6 +973,14 @@ class App {
   int contentBottom() const { return kbBelow() ? kbRuleY() : area().h; }
   int launcherCols() const;
   int launcherCellW() const;
+  // The action bar (docs/without-the-device-bar.md, "The action bar"):
+  // a screen's command buttons (New, Done, Details…) in a band along the
+  // area's foot, or sitting on the keyboard's rule while it is open, under
+  // a 2 px rule across the area. actionBarTop() is the rule's top, where
+  // the screen's content and its scroll bar end; the buttons sit 8 px
+  // under the rule and 8 px above the band's foot, in every font.
+  bool actionBarShown() const;
+  int actionBarTop() const;
   // The top of the buttons at a screen's lower left (New, Done, Details).
   int buttonsTop() const;
   Rect lowerLeftButton(int x, int w) const;
@@ -1026,7 +1034,7 @@ class App {
   int formW() const { return area().w; }
   // A panel's window ends 8 px above its Done; the index's at the
   // keyboard, or the area's bottom.
-  int prefsWindowBottom() const { return prefsIndex_ ? contentBottom() : buttonsTop() - 8; }
+  int prefsWindowBottom() const { return prefsIndex_ ? contentBottom() : actionBarTop(); }
   int prefsPanelBottom() const;
   // A place on a Preferences panel: Classic's `y`, laid out for the
   // default font's line (LineLayout::below()).
@@ -1272,6 +1280,10 @@ class App {
   Refresh openKeyboard(int cursor);
   // Anywhere else: the keyboard up, the screen above it laid out again.
   Refresh showKeyboard();
+  // The keyboard's Hide key: closes it as the Keyboard control does. In a
+  // dialog typed into (a category's name, Wi-Fi's), whose keyboard is the
+  // dialog's, it does nothing.
+  Refresh hideKey();
   Refresh closeKeyboard(const char* why);
   // Sets kbOpen_ and keeps each screen's first item on its page.
   void setKeyboardOpen(bool open);

@@ -72,8 +72,6 @@ constexpr int kWeekBarInset = 2;
 constexpr int kWeekTitleLineH = 18, kWeekLaneGap = 2;
 constexpr int kWeekMarkRowsMost = 3;
 constexpr int kWeekStripPitch = 20, kWeekStripMarkH = 18;
-constexpr int kDatebookRuleAboveButtons = 8;
-constexpr int kDatebookButtonsAboveBar = 8;
 
 // Event Details (row 4): a dialog as Task Details is, a row each for the
 // date, the time and the note, 68 px apart.
@@ -512,20 +510,15 @@ Rect App::datebookArrow(int i) const {
   return {area().w - (2 - i) * kArrowW, 0, kArrowW, l.titleBandH()};
 }
 
-// Datebook's buttons, New and the views, in all three views: 8 px above
-// the device bar (the area's foot), lower than the system's row (16 px
-// at Classic's line, 11 at Compact's), on trial here before it is the
-// system's (owner, 2026-12-12). Over the keyboard, where the system's row
-// is.
-int App::datebookButtonsTop() const {
-  const LineLayout l = layout();
-  return kbBelow() ? buttonsTop() : area().h - kDatebookButtonsAboveBar - l.buttonH();
-}
+// Datebook's buttons, New and the views, in all three views, on the
+// action bar as every screen's are. Its trial of 2026-12-12 (owner: 8 px
+// above the device bar, a 1 px rule 8 px above them) became the action
+// bar, its rule 2 px.
+int App::datebookButtonsTop() const { return buttonsTop(); }
 
-// The 1 px rule across the area above the buttons, with 8 px of paper
-// between, in all three views: the Week view's grid and the Month view's
-// end on it, the Day view's rows and its scroll bar above it.
-int App::datebookRuleY() const { return datebookButtonsTop() - kDatebookRuleAboveButtons - 1; }
+// The action bar's rule, in all three views: the Week view's grid and the
+// Month view's end on it, the Day view's rows and its scroll bar above it.
+int App::datebookRuleY() const { return actionBarTop(); }
 
 Rect App::datebookNewButton() const {
   static constexpr int kW[1] = {104};
@@ -736,7 +729,7 @@ void App::drawDatebook(Surface& s) const {
 
 void App::drawDatebookFoot(Surface& s) const {
   const LineLayout l = layout();
-  s.fill({0, datebookRuleY(), area().w, 1}, kBlack);
+  // The action bar's rule is drawScreen()'s, as every screen's.
   chrome::commandButton(s, datebookNewButton(), "New", false, l);
   for (int v = 0; v < 3; ++v) {
     const Rect r = datebookViewButton(v);
@@ -1445,7 +1438,7 @@ Refresh App::eventKey(const keyboard::Key& k) {
     case KeyKind::ToLetters:
     case KeyKind::ToNumbers:
     case KeyKind::ToSymbols:
-    case KeyKind::Hide:  // WxOS's keyboard alone has it: modeKey() does nothing
+    case KeyKind::Hide:  // tapArea() takes it first (hideKey())
       return modeKey(k);
     case KeyKind::Return:
       // Ends the title (row 4).
