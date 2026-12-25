@@ -674,7 +674,7 @@ Refresh App::readerShowView(ReaderView v, const char* why) {
 int App::readerListTop() const { return layout().listTop(); }
 int App::readerRowsPerPage() const {
   if (readerView_ == ReaderView::Library) return readerGrid().perPage();
-  return std::max(1, (buttonsTop() - layout().px(8) - readerListTop()) / layout().rowH());
+  return std::max(1, (actionBarTop() - layout().px(8) - readerListTop()) / layout().rowH());
 }
 
 const ReaderMap& App::readerMap() const {

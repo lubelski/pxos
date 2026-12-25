@@ -23,7 +23,7 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Drawing layer | `src/ui/gfx.h` | The portrait screen as one byte of tone per pixel, anti-aliased shapes, text, and presenting to the panel. |
 | Render mode | `src/ui/config.h` | The one place Mono or Gray4 is chosen. |
 | Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: the collection (Classic, Thin, Compact and Block) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the default font's styles in use and each app's Font choices ([fonts.md](fonts.md)). |
-| Shared parts | `src/ui/chrome.h` | Title tab, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
+| Shared parts | `src/ui/chrome.h` | Title row, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
 | Icons | `src/ui/icons.h` | The apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
 | The shell | `src/ui/app.h` | Screens, overlays, what each tap and key does, and which refresh it needs. |
@@ -69,7 +69,12 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   the category the launcher last showed. On the launcher, with nothing
   open, it steps to the next category, as Palm's did
   ([below](#the-launchers-categories)).
-- **Menus.** The Menu action, or a tap on the title tab, opens the
+- **Title row and action bar.** An app's title sits at the left of its
+  title row, black on white with no tab; the launcher keeps its black tab.
+  Command buttons sit on an action bar along the area's foot, under a 2 px
+  rule, and on the keyboard while it is open
+  ([layout.md](layout.md#the-title-row-and-the-action-bar)).
+- **Menus.** The Menu action, or a tap on the title, opens the
   full-width menu bar with the first menu's dropdown. The dropdown hangs
   from the bar's rule with no top border, so the two meet in one line.
   Another title switches menus. An item, a tap outside, or Menu again closes
@@ -243,10 +248,9 @@ the right of the title row.
   a [picker of panels](layout.md#the-picker-of-panels) that lists them in
   the index's order: Display, General, Light, Storage, Wi-Fi, Buttons,
   Keyboard, Text.
-  Done, at the panel's lower left as a memo's is (16 px in, 72 px above
-  the area's bottom, or 56 px above the keyboard's rule), goes back to the
-  index. The Buttons and Text panels' Default moved beside it. The panel
-  shows through a window that ends 8 px above Done.
+  Done, at the panel's lower left on the action bar as a memo's is (16 px
+  in), goes back to the index. The Buttons and Text panels' Default moved
+  beside it. The panel shows through a window that ends at the bar's rule.
 - **The menu**, from the title or the Menu control, is Options with About
   alone, as on Timer and Drive, which have no menus of their own either.
 - **Adding a panel or a section** is a row in `kPrefsEntries` or
@@ -280,12 +284,14 @@ open-able. opening it should shift the viewport size").
     above the keyboard, so nothing moves when it opens. A longer list
     stops at its last whole line and pages.
   - A Preferences panel is drawn as it is and shows through the space
-    from the title row to 8 px above its Done, which sits 56 px above the
-    keyboard's rule, as a memo's does; scrolled to its top or, after Down,
+    from the title row to the action bar's rule, the bar sitting on the
+    keyboard, as a memo's does; scrolled to its top or, after Down,
     further: the Keyboard and Light panels fit, the others take two pages.
     Popups open over their row wherever it is drawn.
   - Each list keeps its first item on screen when the keyboard opens or
     closes.
+- **Closing it:** the Keyboard control again, or the keyboard's own Hide
+  key, between 123 and the space bar ([memos.md](memos.md)).
 - **What typing does:**
   - On the launcher, a letter jumps to the page of the first app, among
     those the category shows, whose name starts with it, as Palm's

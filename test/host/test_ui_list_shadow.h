@@ -45,8 +45,8 @@ void test_list_shadow() {
         if (c.control >= 0 && c.control != kAction) {
           for (int k = 0; k < 6; ++k) {
             const Rect q = r.app.prefsControlAt(c.control);
-            if (q.y >= lay().titleH() && q.bottom() <= areaH - lay().px(16) - lay().tapH(56) - 8) break;
-            tapArea(areaW - 14, areaH - 14);  // the scroll bar's Down
+            if (q.y >= lay().titleH() && q.bottom() <= actionBarTop(false, areaH)) break;
+            tapArea(areaW - 14, actionBarTop(false, areaH) - 14);  // the scroll bar's Down, over the action bar
           }
         }
         // Drawn as main.cpp does, each draw over the last on one surface.

@@ -45,9 +45,9 @@ simulator unchanged.
   list, on the memo's page, whether the keyboard is up or not, as Palm's
   Memo Pad did. Saving writes only when the text changed.
 - **Typing.** Tapping the text opens the keyboard with the cursor where the
-  tap was. The text shrinks to six lines in a 480 x 400 viewport with Done
-  and Details… at its bottom, and the keys dock below it, above the device
-  bar. The view follows the cursor. Tapping the text again moves the
+  tap was. The text shrinks to six lines in a 480 x 400 viewport (nine in
+  Compact) with Done and Details… on the action bar at its bottom, and the
+  keys dock below it, above the device bar. The view follows the cursor. Tapping the text again moves the
   cursor. Up and Down scroll 5 lines.
 - **The keyboard.** Keys are 45 x 56 px, ten across, QWERTY by default.
   Letters, numbers (123) and symbols (#+= from numbers); ABC goes back. Shift gives
@@ -83,9 +83,19 @@ simulator unchanged.
   The numbers' and symbols' second rows are the same shape. The dividers
   are gray: light gray in Gray4, and in Mono, which has no gray, every
   other pixel black.
-- **Icons on the keys.** Shift, delete, space and return draw icons, not
+- **Hide** sits between 123 and the space bar on the bottom row of every
+  layout, a letter key's width (45 px) taken from the space bar, and closes
+  the keyboard, as the Keyboard control does (owner, 2026-12-24: "a thiner
+  button inbetween the 123 and the space bar";
+  [without-the-device-bar.md](without-the-device-bar.md)). It logs
+  `ui: kb key=hide`, then `ui: keyboard close why=hide_key`. In a dialog
+  typed into (a category's name, Wi-Fi's network and password), whose
+  keyboard opens and closes with it, it does nothing. The turned strip has
+  none.
+- **Icons on the keys.** Shift, delete, space, return and Hide draw icons, not
   words (owner's direction, 2026-11-29): an outline arrow up, a key shape
-  pointing left with an x in it, an open box, and an arrow down then left.
+  pointing left with an x in it, an open box, an arrow down then left,
+  and the keyboard small over a down chevron.
   They are this project's own drawings (`src/ui/icons.cpp`), 3 px strokes
   placed on whole pixels so they stay crisp in Mono. The layout keys keep
   their text: 123, #+= and ABC. Shift on turns its key black with a white

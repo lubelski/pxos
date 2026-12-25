@@ -27,7 +27,7 @@ bool saidInTheMiddle(const Rig& r, const Rect& room) {
 // From the title row to the buttons, in an area of `w` by `h`.
 Rect listRoom(int w = 480, int h = 720) {
   const int top = lay().titleH();
-  return {0, top, w, buttonsTop(false, h) - top};
+  return {0, top, w, actionBarTop(false, h) - top};
 }
 void noMemosLeft(TestStore& st) {
   { Rig first(&st); }  // the placeholders, once
@@ -54,7 +54,7 @@ void test_empty_memos() {
   // Above the keyboard.
   r.tap(kBarKeyboard, kBarY);
   const int top = lay().titleH();
-  CHECK(saidInTheMiddle(r, {0, top, 480, buttonsTop(true) - top}));
+  CHECK(saidInTheMiddle(r, {0, top, 480, actionBarTop(true) - top}));
   renderBoth(r.app, r.t, "empty-memos-keyboard");
   r.tap(kBarKeyboard, kBarY);
   // New is where it is, and its memo is in the list's place.
@@ -93,7 +93,7 @@ void test_empty_tasks() {
   TestStore st;
   TaskRig r(&st);
   r.openTasks();
-  CHECK(saidInTheMiddle(r, {0, lay().titleH(), 480, buttonsTop() - 4 - lay().titleH()}));
+  CHECK(saidInTheMiddle(r, {0, lay().titleH(), 480, actionBarTop() - lay().titleH()}));
   CHECK(r.tap(240, 300) == Refresh::None);
   // Some, and none of them in Work.
   TestStore some;

@@ -985,6 +985,22 @@ void drawSpaceKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
   s.polyline(box, 4, kKeyStroke, tone);
 }
 
+void drawHideKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
+  // The keyboard, 26 x 16 with a 2 px wall, its top 13 px above the middle;
+  // two rows of four 2 px keys and a space bar inside; the chevron, 3 px
+  // strokes as the other keys' marks, its point 12 px below the middle.
+  const int l = static_cast<int>(cx) - 13, t = static_cast<int>(cy) - 13;
+  s.fill({l, t, 26, 2}, tone);
+  s.fill({l, t + 14, 26, 2}, tone);
+  s.fill({l, t, 2, 16}, tone);
+  s.fill({l + 24, t, 2, 16}, tone);
+  for (int r = 0; r < 2; ++r)
+    for (int c = 0; c < 4; ++c) s.fill({l + 5 + c * 5, t + 4 + r * 4, 2, 2}, tone);
+  s.fill({l + 8, t + 11, 10, 1}, tone);
+  const float v[6] = {cx - 7, cy + 6, cx, cy + 12, cx + 7, cy + 6};
+  s.polyline(v, 3, kKeyStroke, tone);
+}
+
 void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
   s.line(cx - 15, cy, cx + 8, cy, kKeyStroke, tone);
   const float head[] = {cx + 1, cy - 7, cx + 8, cy, cx + 1, cy + 7};

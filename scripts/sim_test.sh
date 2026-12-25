@@ -455,7 +455,9 @@ runin window x4sim-window ui-turned-typing
 # change; two for an app opened from its icon. Every one in the background.
 count mono/ui-launcher.err 'quit full_refreshes=2 fast_refreshes=16 async_refreshes=18$' 1
 count mono/ui-menu.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
-count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=12 async_refreshes=14$' 1
+count mono/ui-keyboard.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
+count mono/ui-keyboard.log '^ui: kb key=hide$' 1
+count mono/ui-keyboard.log '^ui: keyboard close why=hide_key$' 1
 count mono/ui-prefs.err 'quit full_refreshes=2 fast_refreshes=14 async_refreshes=16$' 1
 count mono/ui-text.err 'quit full_refreshes=3 fast_refreshes=14 async_refreshes=17$' 1
 count mono/ui-refresh.err 'quit full_refreshes=3 fast_refreshes=17 async_refreshes=20$' 1

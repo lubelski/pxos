@@ -103,7 +103,7 @@ const Task& App::rowTask(const TaskRow& r) const {
   return t;
 }
 
-int App::taskListBottom() const { return buttonsTop() - 4; }
+int App::taskListBottom() const { return actionBarTop(); }
 
 void App::wrapTaskText(const std::string& text, int width, std::vector<TextLine>& out) const {
   wrapText(*taskType().text, text, std::max(40, width), out);
@@ -518,7 +518,7 @@ Refresh App::taskKey(const keyboard::Key& k) {
     case KeyKind::ToLetters:
     case KeyKind::ToNumbers:
     case KeyKind::ToSymbols:
-    case KeyKind::Hide:  // WxOS's keyboard alone has it: modeKey() does nothing
+    case KeyKind::Hide:  // tapArea() takes it first (hideKey())
       return modeKey(k);
     case KeyKind::Return: {
       // Ends the task, and starts the next one under it; an empty one ends

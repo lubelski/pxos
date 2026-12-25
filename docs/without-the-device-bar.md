@@ -3,8 +3,9 @@
 PxOS is moving away from the device bar along the bottom of every screen,
 toward a full screen with quick access kept close at hand. This page
 records what the design rounds of 2026-12-24 decided, what is still open,
-and the order of the build. None of it is built yet, apart from the flick
-paging that made it possible.
+and the order of the build. The first piece of the build, the title row,
+the action bar and the hide key, is built (2026-12-24); the rest is not,
+apart from the flick paging that made it possible.
 
 WxOS ([wxos.md](wxos.md)) tried several of these ideas first. The owner's
 reading of it: "WxOS proved the point that some modernization would be
@@ -41,6 +42,9 @@ and no battery: "this title line looks fine, but no need to have battery or
 time in this title bar for an app. then we just exempt the launcher entirely
 and use a custom title bar there."
 
+Built 2026-12-24 ([layout.md](layout.md#the-title-row-and-the-action-bar)).
+The launcher keeps its tab until its own bar is built.
+
 - The session's reading, not yet confirmed: a tap on the app's name opens
   the menu bar, as on Palm OS 3.5, in place of the bar's Menu slot.
 
@@ -58,11 +62,19 @@ the action bar's rule.
 - The session's reading: every screen with command buttons uses the
   action bar, keyboard or not.
 
+Built 2026-12-24 ([layout.md](layout.md#the-action-bar)): the buttons 8 px
+under the rule and 8 px above the area's foot or the keyboard, in every
+font. Datebook's trial row became it. Sync's Wi-Fi… stays in its page.
+
 ### Closing the keyboard
 
 A thin key between 123 and the space bar closes the keyboard: "if this is
 instead a thiner button inbetween the 123 and the space bar it'll work
 fine". Its icon is the keyboard with a down chevron.
+
+Built 2026-12-24 ([memos.md](memos.md)): a letter key's width, 45 px, taken
+from the space bar. In a dialog typed into, whose keyboard is the dialog's,
+it does nothing; the turned strip has none.
 
 - The session's reading, not yet confirmed: the keyboard opens when a text
   field is tapped, in place of the bar's Keyboard slot.

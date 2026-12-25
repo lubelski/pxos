@@ -24,11 +24,13 @@ struct Table {
   void chars(int x0, int row, const char* s, int w = kKeyW, int pitch = kPitch) {
     for (int i = 0; s[i]; ++i) add(x0 + pitch * i, row, w, KeyKind::Char, s[i]);
   }
-  // The bottom row every layout shares: the layout switch, space, a full
-  // stop and return.
+  // The bottom row every layout shares: the layout switch, Hide (a key's
+  // width, taken from the space bar: docs/without-the-device-bar.md,
+  // "Closing the keyboard"), space, a full stop and return.
   void bottomRow(KeyKind toLayout, const char* label) {
     add(6, 3, 90, toLayout, 0, label);
-    add(98, 3, 239, KeyKind::Space, ' ');
+    add(98, 3, kKeyW, KeyKind::Hide);
+    add(98 + kPitch, 3, 239 - kPitch, KeyKind::Space, ' ');
     add(339, 3, kKeyW, KeyKind::Char, '.');
     add(386, 3, 88, KeyKind::Return, '\n');
   }
@@ -144,6 +146,9 @@ void draw(Surface& s, Layout l, Shift shift, bool lowercase) {
         break;
       case KeyKind::Return:
         drawReturnKeyIcon(s, cx, cy, ink);
+        break;
+      case KeyKind::Hide:
+        drawHideKeyIcon(s, cx, cy, ink);
         break;
       case KeyKind::Char: {
         const char text[2] = {shownChar(k, shift, lowercase), 0};

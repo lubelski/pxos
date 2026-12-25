@@ -3,7 +3,7 @@
 # jumps to the first app that starts with it, on the Memos list typing
 # starts a new memo, in Preferences keys do nothing, and Up and Down scroll
 # a panel taller than the space. The keyboard stays open across screens
-# until it is closed. Run by x4sim and x4sim-gray.
+# until it is closed, by the Keyboard control or its own Hide key. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:144,760
 0:WAIT:^ui: keyboard open screen=launcher
@@ -54,4 +54,11 @@
 200:TAP:144,760
 0:WAIT:^ui: keyboard close why=keyboard_button
 0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=14 
+# So does its own Hide key, between 123 and the space bar.
+200:TAP:144,760
+0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none kb=letters refresh=fast n=15 
+200:TAP:120,680
+0:WAIT:^ui: kb key=hide$
+0:WAIT:^ui: keyboard close why=hide_key
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=16 
 0:QUIT

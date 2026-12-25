@@ -131,12 +131,11 @@ void drawScreen(ui::Surface& s, const ScreenState& st) {
   const ui::Font& f = ui::fonts::kStandard;
   const int line = f.lineHeight + 8;
 
-  // The title tab and its rule, as PxOS draws an app's (chrome::titleTab).
+  // The title and its rule, as PxOS draws an app's (chrome::titleTab):
+  // black on white, with no tab.
   constexpr int kTitleH = 56;
   const char* title = "Drive";
-  const int tabW = ui::Surface::textWidth(bold, title) + 36;
-  s.fillRoundRect(0, 0, tabW, kTitleH, {0, 16, 0, 0}, kBlack);
-  s.text(bold, 18, (kTitleH - 4 - bold.lineHeight) / 2, title, kWhite);
+  s.text(bold, 18, (kTitleH - 4 - bold.lineHeight) / 2, title, kBlack);
   s.fill({0, kTitleH - 4, w, 4}, kBlack);
 
   const Words words = wordsFor(st);

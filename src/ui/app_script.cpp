@@ -163,7 +163,7 @@ void App::drawScript(Surface& s) const {
   const Font& body = fonts::kStandard;
   const Font& bold = fonts::kBold;
   const int left = l.px(kMargin), width = area().w - 2 * left;
-  const int top = titleRow().h, bottom = scriptButtonsTop();
+  const int top = titleRow().h, bottom = actionBarShown() ? actionBarTop() : contentBottom();
 
   // Each part wrapped and measured first, for where the block starts.
   struct Laid {

@@ -30,13 +30,16 @@ int launcherCellH() { return kCellIconH + fonts::family(kLauncherLabelFont).layo
 // by Memos' Font (MemoType): at Medium 62 px, 9 upright, 5 turned or above
 // the keyboard. A row shows the memo's first line, cut with an ellipsis to
 // fit. Restore's list of snapshots keeps 62 px rows. The buttons in a
-// screen's lower left (New, Done, Details) sit 72 px above the area's
-// bottom, or 56 px above the keyboard's rule and 4 px shorter.
+// screen's lower left (New, Done, Details) sit on the action bar: 8 px
+// above the area's bottom, or above the keyboard's rule and 4 px shorter,
+// under the bar's 2 px rule 8 px above them.
 constexpr int kRowTextInset = 36;  // the text ends this far in from the area's right edge
 // A list row's focus block runs from this far in from the area's left to
 // this far in from its right, clear of the scroll bar.
 constexpr int kListFocusLeft = 8, kListFocusRight = 32;
-constexpr int kButtonsAboveBottom = 72, kButtonsAboveKeyboard = 56;
+// The action bar's rule, and the paper above and below its buttons, in
+// px in every font (Datebook's trial of 2026-12-12 had the same 8 px).
+constexpr int kActionRuleH = 2, kActionPad = 8;
 
 // A memo on screen (design page "Keyboard and Memos"): lines of text on
 // dotted rules, as many as fit above Done; in Classic 52 px apart, 11 when
@@ -1547,13 +1550,57 @@ int App::launcherPerPage() const {
   return launcherCols() * std::max(1, (contentBottom() - l.titleH()) / launcherCellH());
 }
 
-// The lower-left buttons sit 16 px above the area's bottom, or 4 px above
-// the keyboard's rule (Classic's, scaled), as tall as the screen's line
-// makes a button.
+// The lower-left buttons sit 8 px above the area's bottom, or above the
+// keyboard's rule, as tall as the screen's line makes a button (4 px
+// shorter over the keyboard at Classic's line); the action bar's rule
+// 8 px above them.
 int App::buttonsTop() const {
   const LineLayout l = layout();
-  return kbBelow() ? kbRuleY() - l.px(kButtonsAboveKeyboard - 52) - l.buttonKeyboardH()
-                   : area().h - l.px(kButtonsAboveBottom - 56) - l.buttonH();
+  return contentBottom() - kActionPad - (kbBelow() ? l.buttonKeyboardH() : l.buttonH());
+}
+
+int App::actionBarTop() const {
+  // Script's buttons may stand in more than one row: the bar holds them all.
+  const int top = screen_ == Screen::Script ? scriptButtonsTop() : buttonsTop();
+  return top - kActionPad - kActionRuleH;
+}
+
+// Every screen with command buttons along its foot. Datebook's and the
+// Reader's Contents are among them; the Reader's page, the launcher, Calc,
+// Clock and Files have none. Sync's Wi-Fi… stays in its page, under the
+// sentence it answers, beside the log when turned.
+bool App::actionBarShown() const {
+  switch (screen_) {
+    case Screen::Memos:
+    case Screen::MemoView:
+    case Screen::TaskNote:
+    case Screen::EventNote:
+    case Screen::RecordNote:
+    case Screen::Records:
+    case Screen::RecordPage:
+    case Screen::RecordEdit:
+    case Screen::Tasks:
+    case Screen::Datebook:
+    case Screen::Snapshots:
+    case Screen::Timer:
+    case Screen::Fonts:
+      return true;
+    case Screen::Prefs:
+      return !prefsIndex_;
+    case Screen::Reader:
+      return readerView_ == ReaderView::Contents;
+    case Screen::Script:
+      return !card_->view.buttons.empty();
+    case Screen::Sync:  // its Wi-Fi… is in the page, under the sentence it answers
+    case Screen::Launcher:
+    case Screen::Calc:
+    case Screen::Clock:
+    case Screen::Drive:
+    case Screen::Files:
+    case Screen::Count:
+      return false;
+  }
+  return false;
 }
 
 Rect App::lowerLeftButton(int x, int w) const {
@@ -1761,18 +1808,19 @@ Rect App::snapshotsCancel() const {
   return lowerLeftRow(0, kW, kLabels);
 }
 
-int App::listRowsPerPage() const { return std::max(1, (buttonsTop() - memoTypeIn(memosFont()).listTop) / memoRowH()); }
+int App::listRowsPerPage() const { return std::max(1, (actionBarTop() - memoTypeIn(memosFont()).listTop) / memoRowH()); }
 
 int App::readRows() const {
   const LineLayout l = layout();
-  const int buttonsTop = area().h - l.px(kButtonsAboveBottom - 56) - l.buttonH();
-  return (buttonsTop - memoType().textTop) / memoType().pitch;
+  // The action bar's rule with the keyboard closed.
+  const int barTop = area().h - kActionPad - l.buttonH() - kActionPad - kActionRuleH;
+  return (barTop - memoType().textTop) / memoType().pitch;
 }
 
 int App::editRows() const {
   // Beside the strip the text keeps the full height, as when reading.
   if (!kbBelow()) return std::min(kMaxEditRows, readRows());
-  return std::max(1, std::min(kMaxEditRows, (buttonsTop() - memoType().textTop) / memoType().pitch));
+  return std::max(1, std::min(kMaxEditRows, (actionBarTop() - memoType().textTop) / memoType().pitch));
 }
 
 int App::textWidth() const { return area().w - kTextInset; }
@@ -1784,18 +1832,12 @@ int App::scrollTop() const { return screen_ == Screen::Files ? filesLayout().scr
 int App::scrollBottom() const {
   if (screen_ == Screen::Files) return filesLayout().bottom();
   // Contents' list ends above its Done.
-  if (screen_ == Screen::Reader && readerView_ == ReaderView::Contents) return buttonsTop() - layout().px(16);
-  // Datebook's ends above the rule over its buttons, as its rows do.
-  if (screen_ == Screen::Datebook) return datebookRuleY() - layout().px(4);
-  if (!kbBelow()) return area().h;
-  // The list's New button sits where a memo's Done is: its scroll bar ends
-  // where the memo's does.
-  return screen_ == Screen::Memos || screen_ == Screen::Tasks || screen_ == Screen::Datebook || onRecords()
-             ? buttonsTop() + 2
-             : kbRuleY();
+  // A screen with an action bar: down to its rule.
+  if (actionBarShown()) return actionBarTop();
+  return contentBottom();
 }
 
-int App::snapshotRowsPerPage() const { return std::max(1, (buttonsTop() - layout().listTop()) / layout().rowH()); }
+int App::snapshotRowsPerPage() const { return std::max(1, (actionBarTop() - layout().listTop()) / layout().rowH()); }
 
 int App::prefsPanelBottom() const {
   switch (prefsPanel_) {
@@ -3106,6 +3148,7 @@ Refresh App::tapScreen(int x, int y) {
   if (inEditor()) return tapMemoView(x, y);
   if (kbBelow() && y >= kbRuleY()) {
     const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY());
+    if (k && k->kind == keyboard::KeyKind::Hide) return hideKey();
     return k ? keyOnScreen(*k) : Refresh::None;
   }
   if (scrollBarShown()) {
@@ -3941,6 +3984,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       drawFiles(s);
       break;
   }
+  // The action bar's rule across the area, over its buttons.
+  if (actionBarShown()) s.fill({0, actionBarTop(), sz.w, kActionRuleH}, kBlack);
   drawFocus(s);
   const chrome::TitleRow row = titleRow();
   const Font& titleBold = row.bold ? *row.bold : fonts::kBold;
@@ -3968,7 +4013,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     drawKeyboard(s);
   }
   const char* title = screenTitle();
-  const Rect tab = chrome::titleTab(s, title ? title : time, sz, !title, row);
+  const Rect tab = chrome::titleTab(s, title ? title : time, sz, !title, row, screen_ == Screen::Launcher);
   if (screen_ == Screen::Launcher) {
     const int batteryRight = drawBattery(s, tab.right() + 18, batteryPercent_, batteryCharging_, row.mid);
     // The build id 14 px after the battery (or its charging bolt), centered
@@ -4104,11 +4149,11 @@ void App::drawMemos(Surface& s) const {
     // With none in any category, whatever the one shown; and a store that
     // could not be read does not say that there are none.
     if (book_.total() > 0) {
-      drawEmptyList(s, buttonsTop(), noneShown("memos"), "Tap New to write one.");
+      drawEmptyList(s, actionBarTop(), noneShown("memos"), "Tap New to write one.");
     } else if (storeOk_) {
-      drawEmptyList(s, buttonsTop(), "No memos", "Tap New to write one.");
+      drawEmptyList(s, actionBarTop(), "No memos", "Tap New to write one.");
     } else {
-      drawEmptyList(s, buttonsTop(), "Can't read the memos", "They were left as they are.");
+      drawEmptyList(s, actionBarTop(), "Can't read the memos", "They were left as they are.");
     }
   }
   const int rows = listRowsPerPage();
@@ -5241,6 +5286,11 @@ Refresh App::showKeyboard() {
 // The Keyboard control, or sleep. In a memo: saves, and the memo takes the full height again
 // with the cursor's line in view. An empty memo is thrown away, back to the
 // list. (Done in the button row leaves the memo: closeMemo().)
+Refresh App::hideKey() {
+  log("ui: kb key=hide");
+  return closeKeyboard("hide_key");
+}
+
 Refresh App::closeKeyboard(const char* why) {
   log("ui: keyboard close why=%s", why);
   setKeyboardOpen(false);
@@ -5406,7 +5456,7 @@ Refresh App::pressKey(const keyboard::Key& k) {
     case KeyKind::ToLetters:
     case KeyKind::ToNumbers:
     case KeyKind::ToSymbols:
-    case KeyKind::Hide:  // WxOS's keyboard alone has it: modeKey() does nothing
+    case KeyKind::Hide:  // tapMemoView() takes it first (hideKey())
       changedRow_ = -1;
       return modeKey(k);
     case KeyKind::Tab:
@@ -5465,13 +5515,14 @@ Refresh App::tapMemoView(int x, int y) {
   const int scrollX = area().w - 28;  // the scroll bar, right of the text
   if (kbOpen_) {
     if (kbBelow())
-      if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY())) return pressKey(*k);
+      if (const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY()))
+        return k->kind == keyboard::KeyKind::Hide ? hideKey() : pressKey(*k);
     if (memoButton(0).contains(x, y)) return closeMemo();
     if (memoButton(1).contains(x, y)) return memoSecondButton();
     wrapDraft();
     if (static_cast<int>(lines_.size()) > editRows()) {
       if (chrome::scrollUpArrow(area().w, titleRow().h).contains(x, y)) return page(-1);
-      if (chrome::scrollDownArrow(buttonsTop() + 2, area().w).contains(x, y)) return page(+1);
+      if (chrome::scrollDownArrow(actionBarTop(), area().w).contains(x, y)) return page(+1);
     }
     if (x < scrollX && y >= memoType().textTop && y < memoType().textTop + editRows() * memoType().pitch) {
       const EditorView before = editorView();
@@ -5485,7 +5536,7 @@ Refresh App::tapMemoView(int x, int y) {
   if (memoButton(1).contains(x, y)) return memoSecondButton();
   if (memoPages() > 1) {
     if (chrome::scrollUpArrow(area().w, titleRow().h).contains(x, y)) return page(-1);
-    if (chrome::scrollDownArrow(buttonsTop(), area().w).contains(x, y)) return page(+1);
+    if (chrome::scrollDownArrow(actionBarTop(), area().w).contains(x, y)) return page(+1);
   }
   if (x < scrollX && y >= memoType().textTop && y < memoType().textTop + readRows() * memoType().pitch) {
     // Tapping the text opens the keyboard with the cursor where the tap was.
@@ -5637,7 +5688,7 @@ void App::drawMemoView(Surface& s) const {
     }
     if (total > editRows())
       chrome::scrollBarSpan(s, static_cast<float>(editTop_) / total, static_cast<float>(editRows()) / total,
-                            buttonsTop() + 2, area().w, titleRow().h);
+                            actionBarTop(), area().w, titleRow().h);
     chrome::commandButton(s, memoButton(0), "Done", true, layout());
     chrome::commandButton(s, memoButton(1), inNote() ? "Delete…" : "Details…", false, layout());
     if (kbBelow()) drawKeyboard(s);
@@ -5645,7 +5696,7 @@ void App::drawMemoView(Surface& s) const {
   }
   const int pages = memoPages();
   if (pages > 1)
-    chrome::scrollBarSpan(s, static_cast<float>(viewPage_) / pages, 1.0f / pages, buttonsTop(), area().w,
+    chrome::scrollBarSpan(s, static_cast<float>(viewPage_) / pages, 1.0f / pages, actionBarTop(), area().w,
                           titleRow().h);
   chrome::commandButton(s, memoButton(0), "Done", true, layout());
   chrome::commandButton(s, memoButton(1), inNote() ? "Delete…" : "Details…", false, layout());
