@@ -70,6 +70,13 @@ void App::logScrollEnd(const char* why, int to) {
 }
 
 void App::move(int x, int y, uint32_t nowMs, bool rests) {
+  if (content_.on()) {
+    nowMs_ = nowMs;
+    const Point p = portraitToScreen(orientation(), x, y);
+    content_.move(p.x - areaRect().x, p.y - areaRect().y);
+    if (rests && content_.takeRest(nowMs)) restTapDue_ = true;
+    return;
+  }
   if (!scroll_.on()) return;
   nowMs_ = nowMs;
   const Point p = portraitToScreen(orientation(), x, y);
@@ -120,6 +127,70 @@ Refresh App::liftScroll(int x, int y, uint32_t heldMs) {
   if (to != scroll_.from()) r = scrollOnLine_ ? readerGoToLine(to) : showPage(to);
   scrollLifted_ = r != Refresh::None;
   return noteRefresh(r);
+}
+
+// --- Flicks on a paged screen's content (flick.h, docs/scrolling.md) -------------
+
+// Below the title and above whatever is under the list (the keyboard,
+// Datebook's buttons), from the scroll bar's top to its bottom, left of the
+// strip, which beginScroll() has taken first. Wherever the strip is there.
+bool App::beginContentFlick(int x, int y) {
+  if (!scrollDragHere() || x < 0 || x >= area().w || y < scrollTop() || y >= scrollBottom()) return false;
+  content_.down(x, y, nowMs_, currentPage());
+  contentScreen_ = screen_;
+  contentHeld_ = orientation();
+  restTapDue_ = false;
+  return true;
+}
+
+// What it came down on is still what is shown.
+bool App::contentGoesOn() const {
+  return screen_ == contentScreen_ && orientation() == contentHeld_ && scrollDragHere() &&
+         currentPage() == content_.page();
+}
+
+Refresh App::restTap(uint32_t nowMs) {
+  nowMs_ = nowMs;
+  const UseFont use(*this, screenFont());
+  if (!content_.waiting()) return Refresh::None;
+  content_.tap();
+  log("ui: contact tap why=hold at=%d,%d held_ms=%lu", content_.startX(), content_.startY(),
+      static_cast<unsigned long>(nowMs - content_.downMs()));
+  if (!contentGoesOn()) return Refresh::None;
+  return noteRefresh(tapArea(content_.startX(), content_.startY()));
+}
+
+Refresh App::liftContent(int x, int y, uint32_t heldMs) {
+  const Point p = portraitToScreen(orientation(), x, y);
+  // Taken where the area meets the border, as its press was (tapAny()).
+  const int ax = std::clamp(p.x - areaRect().x, 0, std::max(0, area().w - 1));
+  const int ay = std::clamp(p.y - areaRect().y, 0, std::max(0, area().h - 1));
+  content_.move(ax, ay);
+  const NavResult r = classifyContent(content_.startX(), content_.startY(), ax, ay, heldMs, content_.wandered());
+  const bool tapped = content_.tapped(), goesOn = contentGoesOn();
+  content_.off();
+  // A tap taken already by keeping still, or a screen changed under it,
+  // is nothing more.
+  const NavMove move = tapped || !goesOn ? NavMove::None : r.move;
+  log("ui: contact from=%d,%d to=%d,%d held_ms=%lu move=%s reason=%s", content_.startX(), content_.startY(), ax, ay,
+      static_cast<unsigned long>(heldMs), navMoveName(move), tapped ? "tapped" : !goesOn ? "changed" : r.reason);
+  switch (move) {
+    case NavMove::Go:
+      return noteRefresh(tapArea(content_.startX(), content_.startY()));
+    case NavMove::Up:
+      return noteRefresh(page(+1));  // the content follows the finger up: the next page
+    case NavMove::Down:
+      return noteRefresh(page(-1));
+    default:
+      return Refresh::None;
+  }
+}
+
+void App::dropContent(const char* why) {
+  if (!content_.on()) return;
+  if (content_.waiting()) log("ui: contact dropped why=%s", why);
+  content_.off();
+  restTapDue_ = false;
 }
 
 }  // namespace ui

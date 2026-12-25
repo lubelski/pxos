@@ -5599,3 +5599,44 @@ Verified offline on this branch:
   and `./scripts/build.sh`; results in the pull request.
 - No device access was performed. Nothing in this entry has been seen on
   the X4 Pro.
+
+## 2026-12-24: PxOS turns a page at a flick anywhere on a list (branch `opus/eng-537-flick-paging-anywhere`)
+
+The owner wants to page "without targeting the scrollbar", as a first step
+toward a screen with no device bar by default. Until now a page turned
+only from the device bar, the side buttons, the thin bar's arrows, the drag
+strip at the right edge, or a Scroll slot.
+
+**Decision: a flick up shows the next page.** WxOS already reads content
+flicks that way (the content follows the finger). The Scroll slot reads a
+flick up as Page up, since it is a button whose triangles point; the two
+now differ, on purpose: one is a control, the other the list itself.
+
+**Decision: a touch on a paged list waits, and its tap is taken at the lift
+or after 200 ms kept still.** PxOS acts on the press everywhere else, so a
+flick that started on a row would open it. Ways considered:
+
+- Act on the press and undo it if a flick follows: an opened app, a
+  dialog or a checked box cannot be undone cleanly, and the panel would
+  show it first.
+- Take every tap at its lift: a slow press waits as long as the finger
+  stays down, which is late.
+- Wait until the finger has moved (a flick) or kept still (a tap), the drag
+  strip's way. Chosen: a quick tap is down well under 200 ms and is taken
+  at its lift; a slow one is taken at 200 ms (`kContentRestMs`) whatever
+  the finger does after. A flick moves within its first few polls, so 200
+  ms kept still is no flick.
+
+Only screens with more than one page are affected; on a one-page list a tap
+still acts as it comes down. The zone is the scroll bar's height left of the
+strip, so the title row, the keyboard and Datebook's buttons are unchanged.
+The flick itself is `classifyNav()` with no short direction: 24 px either
+way, as WxOS found for content on this panel, not the Scroll slot's 8 px
+down. A tap kept still goes through the input queue (`Input::Rest`) so that
+an app's second step (the launcher's inverted icon) and a refresh in flight
+are handled as for a press.
+
+Verified offline: the host tests (`content_flick*()` in `test_ui_scroll.h`)
+and `sim/scenarios/ui-flick-content.txt` under `./scripts/sim_test.sh`. Not
+seen on the device: how 24 px, 16 px and 200 ms feel, and whether the
+taps' added wait shows.
