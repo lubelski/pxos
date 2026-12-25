@@ -77,6 +77,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   [docs/x4-pro-bringup.md](docs/x4-pro-bringup.md).
 - Card apps, small apps kept on the microSD card as text files, and how to
   write one: [docs/card-apps.md](docs/card-apps.md).
+- Where the device bar is going, the title row, the action bar and the
+  floating bar (decided, not built): [docs/without-the-device-bar.md](docs/without-the-device-bar.md).
 - The power button, sleep and wake, and flashing a sleeping device:
   [docs/power.md](docs/power.md).
 - The serial log, which never waits on the USB port, and the `log`

@@ -1,0 +1,143 @@
+# PxOS without the device bar
+
+PxOS is moving away from the device bar along the bottom of every screen,
+toward a full screen with quick access kept close at hand. This page
+records what the design rounds of 2026-12-24 decided, what is still open,
+and the order of the build. None of it is built yet, apart from the flick
+paging that made it possible.
+
+WxOS ([wxos.md](wxos.md)) tried several of these ideas first. The owner's
+reading of it: "WxOS proved the point that some modernization would be
+nice, but also didn't land any of them perfectly, so I want to iterate from
+PxOS as well." So this work starts from PxOS's own screens and look, not
+from WxOS's.
+
+The mockups are in Figma, in the PxOS Apps file, on the page "Without the
+device bar: round 1" (rows 1 to 16, top to bottom). Their type is Inter
+standing in for PxOS's own fonts.
+
+## Why the bar can go
+
+The bar's default slots were Menu, Keyboard, the time, Up and Down.
+
+- **Up and Down:** a flick anywhere on a paged screen's content now turns
+  a page ([scrolling.md](scrolling.md)), and the side buttons still do.
+- **The time:** it moves to the launcher's bar (below).
+- **Menu and Keyboard:** see the title row and the keyboard below.
+- **Home:** the home button below the glass.
+- **Everything else** a slot could hold (Light, Full refresh, Rotation and
+  the rest) moves to the floating bar.
+
+## Decided
+
+Each item gives the owner's words where they settled it. The rest is
+marked as the session's reading.
+
+### An app's title row
+
+No rounded tab. The app's name on the left and its category on the right,
+in black on white, over the 2 px rule the title row already has. No time
+and no battery: "this title line looks fine, but no need to have battery or
+time in this title bar for an app. then we just exempt the launcher entirely
+and use a custom title bar there."
+
+- The session's reading, not yet confirmed: a tap on the app's name opens
+  the menu bar, as on Palm OS 3.5, in place of the bar's Menu slot.
+
+### The action bar
+
+Command buttons (Done, Details…, New) move to an action bar at the bottom
+of the screen, marked off by a 2 px rule above it. With the keyboard open
+it sits directly on the keyboard. The owner: "why wouldn't we move these
+action buttons down to be closer to the keyboard ? and I almost want to
+invent a motif where they're in some kind of action bar that's explicitly
+delimited", then, of the version with rules: "yeah let's give this a shot.
+the scroll bar should extend to it". So a screen's scroll bar runs down to
+the action bar's rule.
+
+- The session's reading: every screen with command buttons uses the
+  action bar, keyboard or not.
+
+### Closing the keyboard
+
+A thin key between 123 and the space bar closes the keyboard: "if this is
+instead a thiner button inbetween the 123 and the space bar it'll work
+fine". Its icon is the keyboard with a down chevron.
+
+- The session's reading, not yet confirmed: the keyboard opens when a text
+  field is tapped, in place of the bar's Keyboard slot.
+
+### The home button and the floating bar
+
+The capacitive button below the glass becomes the one home button. Today
+it is one more control in Preferences > Buttons; in this mode it stops
+being reassignable. The owner: "the X4's capaciativbe button could become
+more of a singleton".
+
+- **A tap** goes Home, as today.
+- **A hold** opens the floating bar: a bar of actions floating over the
+  bottom of the screen. It is white on black, with no shadow, and corners
+  "a smidge more round rect than G4 but not as much as G3", which the
+  mockups draw at 12 px (G4 was 8 px, G3 18 px). It holds no time: "I don't
+  think we need the time but the format is quite nice." The owner on
+  white on black: "that's actually very cool. it clearly sets itself
+  apart from the rest of the UI". It is the one shape in PxOS this round,
+  so "it's fine to have it be a little special".
+- The mockups show five actions with labels: Menu, Keyboard, Light,
+  Rotate, Refresh. The session's reading, not yet confirmed: its slots are
+  the Buttons panel's slots, any action in any slot, so nothing a person
+  set up today is lost.
+- The session's reading: it closes after an action, a tap elsewhere, or
+  another hold.
+- Black on white with a solid shadow was not chosen for this, but "this
+  style I bet we bring back somewhere else".
+
+### The launcher's bar
+
+The launcher has no title row. It has its own thin bar floating at the
+top, 8 px in from the edges, with 6 px corners, a 1 px border and a
+stippled shadow below and to the right, like PxOS's lists and menus. Inside
+it, in black on white and in Compact:
+
+- on the left, the time with am or pm after it, smaller;
+- then a battery drawn as a small upright tank with a 1 px wall, filled
+  from the bottom;
+- on the right, the category in its own pill, 1 px outline, small round
+  corners, with no chevron. A tap opens the category list as today;
+- room left of the category for other things as they come up. Search
+  (typing to filter) is the first candidate.
+
+The owner's idea, after the Palm app AppShelf: "a thin, floating, gray bar
+that's at the top. left is time. then a compact vertical battery tank. the
+right is a catgory toggle. this is all done in compact font." Gray became a
+border once the gray was tried: PxOS draws in 1-bit ("we're gonna take
+stipple as far as it can be taken"), the stippled bars looked "a little
+rough", and the bordered bar with the stippled shadow was chosen ("B2*
+looks great").
+
+## Open
+
+- Whether the bar-less mode replaces today's device bar by default, or
+  is a choice in Preferences > Buttons with today's bar kept beside it.
+  The session proposes a setting, Bar: Always or On hold.
+- The title row's tap for the menu, and the keyboard opening from a field
+  (above).
+- Which actions the floating bar holds, and whether they follow the
+  Buttons panel.
+- What the 5-way Nav layout ([navigator.md](navigator.md)) becomes without
+  the bar.
+- How a person learns the hold on the home button, with nothing on screen
+  saying so.
+
+## The build, in order
+
+Each piece can go on the device on its own.
+
+1. **The title row and the action bar,** with the thin hide key. These
+   change every app's screens and need no setting.
+2. **The home button and the floating bar,** with the bar-less mode and
+   whatever setting the open question above settles.
+3. **The launcher's bar.**
+
+Typing to filter in Apps and Preferences follows, and would put its search
+on the launcher's bar.
