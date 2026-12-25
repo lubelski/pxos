@@ -112,7 +112,7 @@ void test_clock_app() {
   renderBoth(r.app, r.t, "clock-keyboard");
   {
     Rig t(heldAs(Orientation::RightEdgeUp));
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 1 * 115 + 57, 56 + 60);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedCell(1), kTurnedRow(0));
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=clock page=1/1 overlay=none held=right_edge_up"));

@@ -534,7 +534,7 @@ void test_datebook_turned_and_state() {
     Settings turnedSat = onSaturday();
     turnedSat.orientation = Orientation::RightEdgeUp;
     Rig t(turnedSat, &store, nullptr);
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedCell(2), kTurnedRow(0));
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=datebook:day:2026-12-05"));
@@ -627,7 +627,7 @@ void test_datebook_week_busy() {
   renderBoth(r.app, r.t, "datebook-week-busy-strip");
   s.orientation = Orientation::RightEdgeUp;
   Rig t(s, &store, nullptr);
-  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedCell(2), kTurnedRow(0));
   t.tap(icon.x, icon.y);
   t.after();
   tapLowerLeft(t, 2);
@@ -781,7 +781,7 @@ void test_datebook_week_titles_and_lanes() {
   st.orientation = Orientation::RightEdgeUp;
   Rig t(st, &store, nullptr);
   t.app.setOutsideCalendars(&outside);
-  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedCell(2), kTurnedRow(0));
   t.tap(icon.x, icon.y);
   t.after();
   tapLowerLeft(t, 2);
@@ -894,7 +894,7 @@ void test_datebook_week_layout() {
     Settings st = onTwelfth;
     st.orientation = Orientation::RightEdgeUp;
     Rig t(st, &store, nullptr);
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedCell(2), kTurnedRow(0));
     t.tap(icon.x, icon.y);
     t.after();
     tapLowerLeft(t, 2);
@@ -999,7 +999,7 @@ void test_datebook_week_layout() {
     st.orientation = Orientation::RightEdgeUp;
     Rig t(st, &store, nullptr);
     t.app.setOutsideCalendars(&outside);
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedCell(2), kTurnedRow(0));
     t.tap(icon.x, icon.y);
     t.after();
     tapLowerLeft(t, 2);
@@ -1190,7 +1190,7 @@ void test_datebook_pictures_and_title_rows() {
   Settings s = onSaturday();
   s.orientation = Orientation::RightEdgeUp;
   Rig t(s, &store, nullptr);
-  const Point icon = screenToPortrait(Orientation::RightEdgeUp, 2 * 115 + 57, 56 + 60);
+  const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedCell(2), kTurnedRow(0));
   t.tap(icon.x, icon.y);
   t.after();
   for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {

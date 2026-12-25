@@ -726,10 +726,10 @@ void App::drawFonts(Surface& s) const {
   }
   // The buttons in the lower left.
   if (fontsView_ == FontsView::Glyph) {
-    chrome::commandButton(s, fontsGlyphButton(0), "Done", true);
+    chrome::actionButton(s, fontsGlyphButton(0), "Done");
     for (int i = 1; i <= 2; ++i) {
       const Rect b = fontsGlyphButton(i);
-      chrome::commandButton(s, b, "", false);
+      chrome::actionButton(s, b, "");
       drawChevron(s, b.x + b.w / 2.0f, b.y + b.h / 2.0f, i == 1 ? Arrow::Left : Arrow::Right, kBlack);
     }
   } else {
@@ -741,7 +741,7 @@ void App::drawFonts(Surface& s) const {
                         : fontsView_ == FontsView::Samples  ? 1
                         : fontsView_ == FontsView::Sizes    ? 2
                                                             : -1,
-                        fonts::kStandard);
+                        chrome::actionLabelFont());
   }
 }
 

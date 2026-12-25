@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -161,15 +162,16 @@ Rect launcherCategoryTap(const char* category, Size area) {
 void launcherBar(Surface& s, const LauncherBar& b, Size area) {
   const Rect bar = launcherBarRect(area);
   const Corners corners = Corners::all(kLauncherBarRadius);
-  // The shadow is the bar's shape 2 px lower, so only its foot shows, and
-  // follows the corners; then the bar, white, over it, and its border.
-  s.fillRoundRect(bar.x, bar.y + kLauncherBarShadow, bar.w, bar.h, corners, kBlack);
+  // White with a 1 px border; no shadow since 2026-12-25 (owner: "let's nix
+  // the shadow").
   s.fillRoundRect(bar.x, bar.y, bar.w, bar.h, corners, kWhite);
   s.strokeRoundRect(bar.x, bar.y, bar.w, bar.h, corners, 1, kBlack);
   const int mid = bar.y + kLauncherBarH / 2;
   // The time in Compact's Bold, its figures in cells so it keeps its width
   // from minute to minute; am or pm 3 px after it in Glance, on its
-  // baseline.
+  // baseline, bold (owner, 2026-12-25: "let's bold the am/pm"). Glance has
+  // one weight, so its bold is the text drawn twice, the second time 1 px
+  // to the right: 2 px stems across, 1 px down.
   const Font& time = fonts::compact::kBold;
   const Font& half = fonts::kGlance;
   const int timeTop = mid - time.lineHeight / 2;
@@ -178,8 +180,10 @@ void launcherBar(Surface& s, const LauncherBar& b, Size area) {
   x += Surface::textFiguresWidth(time, b.time);
   if (b.ampm && *b.ampm) {
     x += 3;
-    s.text(half, x, timeTop + time.ascent - half.ascent, b.ampm, kBlack);
-    x += Surface::textWidth(half, b.ampm);
+    const int top = timeTop + time.ascent - half.ascent;
+    s.text(half, x, top, b.ampm, kBlack);
+    s.text(half, x + 1, top, b.ampm, kBlack);
+    x += Surface::textWidth(half, b.ampm) + 1;
   }
   // The battery 10 px on.
   x = drawBatteryTank(s, x + 10, b.batteryPercent, b.charging, mid);
@@ -467,6 +471,32 @@ void commandButton(Surface& s, const Rect& r, const char* label, bool primary, c
   fillChamfered(s, r, kWhite);
   buttonBorder(s, r);
   s.textCentered(fonts::kStandard, r.x, r.w, textTop, label, kBlack);
+}
+
+const Font& actionLabelFont() { return fonts::kGlance; }
+
+std::string actionLabel(const char* label) {
+  std::string out;
+  for (const char* p = label; *p; ++p) {
+    if (std::strncmp(p, "\xE2\x80\xA6", 3) == 0) {
+      out += "...";
+      p += 2;
+    } else {
+      out += *p;
+    }
+  }
+  return out;
+}
+
+int actionLabelTop(int top, int h) {
+  const Font& f = actionLabelFont();
+  return top + (h - f.caps + 1) / 2 - (f.ascent - f.caps);
+}
+
+void actionButton(Surface& s, const Rect& r, const char* label) {
+  fillChamfered(s, r, kWhite);
+  buttonBorder(s, r);
+  s.textCentered(actionLabelFont(), r.x, r.w, actionLabelTop(r.y, r.h), actionLabel(label).c_str(), kBlack);
 }
 
 namespace {

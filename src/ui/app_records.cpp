@@ -240,7 +240,7 @@ void App::drawRecords(Surface& s) const {
     }
   }
   const Rect b = newButton();
-  chrome::commandButton(s, b, "New", false, l);
+  chrome::actionButton(s, b, "New");
   if (r.foot.empty()) return;
   // The script's line, at the right of the buttons' row.
   const Font& bold = fonts::kBold;
@@ -557,8 +557,8 @@ void App::drawRecord(Surface& s) const {
     }
   }
   const char* const* labels = screen_ == Screen::RecordPage ? kPageButtons : kFormButtons;
-  chrome::commandButton(s, recordButton(0), labels[0], true, l);
-  if (r.draft.id) chrome::commandButton(s, recordButton(1), labels[1], false, l);
+  chrome::actionButton(s, recordButton(0), labels[0]);
+  if (r.draft.id) chrome::actionButton(s, recordButton(1), labels[1]);
 }
 
 Refresh App::tapRecord(int x, int y) {

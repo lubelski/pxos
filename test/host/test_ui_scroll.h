@@ -342,7 +342,9 @@ void scroll_everywhere() {
           d.orientation = s.orientation, d.lastTurned = s.lastTurned, d.border = s.border;
           Rig r(d, &st, nullptr);
           openNamed(r, "datebook", keyboard);
-          check(r, "datebook", keyboard || o != Orientation::Upright || lay().line >= kClassicLine);
+          // Upright with the keyboard closed, Saturday's day fits above the
+          // action bar in every font (since its buttons are 44 px tall).
+          check(r, "datebook", keyboard || o != Orientation::Upright);
         }
         // Preferences' panels, some of them taller than the window.
         for (int p = 0; p < 9; ++p) {

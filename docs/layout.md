@@ -177,12 +177,29 @@ turned (`chrome::areaRect()`).
   keyboard's rule, so the bar sits on the keyboard. The screen's content
   and its scroll bar end at the rule (`scrollBottom()`), and so do a list's
   rows and a Preferences panel's window.
+- **Its buttons** (`chrome::actionButton()`) are 44 px tall in every font,
+  keyboard open or not (`chrome::kActionButtonH`, the touch floor), with
+  their labels in Glance, the capitals in the button's middle; Glance has
+  no ellipsis, so "Details…" reads "Details...". Their widths are as a
+  command button's in the font in use (`rowButton()`). Since 2026-12-25,
+  the owner: "let's try the mini font on the labels for the action bar".
+  The smaller labels let Classic's buttons come down from 56 px (52 over
+  the keyboard) to the floor Compact's already stood at (the session's
+  reading), so the bar is the same height in every font. Sync's Wi-Fi…,
+  which stands where the bar's buttons do with no rule, looks as they do.
+  Dialogs' buttons and a page's own (Timer's presets) keep
+  `commandButton()`.
 
-| | Classic | Compact |
-|---|---|---|
-| The rule's top, upright, keyboard closed | y 726 | y 738 |
-| The buttons' top | y 736 | y 748 |
-| Over the keyboard (rule at 536): the rule's top | y 466 | y 474 |
+| | Every font |
+|---|---|
+| The rule's top, upright, keyboard closed | y 738 |
+| The buttons' top | y 748 |
+| Over the keyboard (rule at 536): the rule's top | y 474 |
+
+Until 2026-12-25 Classic's rule stood at y 726 (466 over the keyboard)
+and its buttons at y 736, Compact's as now. Upright with the keyboard
+closed, Datebook's Saturday day now fits above the bar at Classic's line,
+with no scroll bar.
 
 - **Which screens:** the Memos list, a memo and every note, Tasks,
   Datebook, a card app's records, Restore, Timer, Fonts, a card app's

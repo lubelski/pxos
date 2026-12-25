@@ -72,6 +72,11 @@ Built 2026-12-24 ([layout.md](layout.md#the-action-bar)): the buttons 8 px
 under the rule and 8 px above the area's foot or the keyboard, in every
 font. Datebook's trial row became it. Sync's Wi-Fi… stays in its page.
 
+Tried on the device, the owner, 2026-12-25: "let's try the mini font on
+the labels for the action bar". The labels are in Glance, and the buttons
+44 px tall in every font, the touch floor, Classic's down from 56
+([layout.md](layout.md#the-action-bar)).
+
 ### Closing the keyboard
 
 A thin key between 123 and the space bar closes the keyboard: "if this is
@@ -159,11 +164,12 @@ Built 2026-12-25. The choices the build made, each the session's reading:
 ### The launcher's bar
 
 The launcher has no title row. It has its own thin bar floating at the
-top, 8 px in from the edges, with 6 px corners, a 1 px border and a
-solid black shadow 2 px deep along its bottom edge only. Inside it, in black
+top, 8 px in from the edges, with 6 px corners and a 1 px border (a
+solid black shadow 2 px deep along its bottom edge came off the day
+after; see below). Inside it, in black
 on white and in Compact, everything centered on the bar's height:
 
-- on the left, the time with am or pm after it, smaller;
+- on the left, the time with am or pm after it, smaller and bold;
 - then a battery drawn as a small upright tank with a 1 px wall, filled
   from the bottom;
 - on the right, the category in its own pill, 1 px outline, small round
@@ -207,6 +213,11 @@ choices the build made, each the session's reading:
   Developer Mode, which shows it in the room after the battery.
 - The time moves on at the next refresh, as the tab's did, with no
   refresh each minute of its own.
+
+Tried on the device, it "looks great", with two tweaks, built 2026-12-25:
+"let's bold the am/pm" and "let's nix the shadow". Glance has one weight,
+so am or pm is drawn twice, 1 px apart (the session's reading of bold).
+The bar keeps its border and corners, and the grid its place under it.
 
 ## Open
 

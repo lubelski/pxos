@@ -524,7 +524,7 @@ Rect App::datebookNewButton() const {
   static constexpr int kW[1] = {104};
   static constexpr const char* kLabels[1] = {"New"};
   const LineLayout l = layout();
-  return chrome::rowButton(l, l.px(16), datebookButtonsTop(), kbBelow() ? l.buttonKeyboardH() : l.buttonH(), kW,
+  return chrome::rowButton(l, l.px(16), datebookButtonsTop(), chrome::kActionButtonH, kW,
                            kLabels, 0);
 }
 
@@ -533,14 +533,14 @@ Rect App::datebookNewButton() const {
 // Classic's line six fit across an upright screen, at Compact's eight.
 Rect App::datebookViewButton(int v) const {
   const LineLayout l = layout();
-  const int h = kbBelow() ? l.buttonKeyboardH() : l.buttonH();
+  const int h = chrome::kActionButtonH;
   const int x = datebookNewButton().right() + l.buttonGap();
   return {x + v * (h - 2), datebookButtonsTop(), h, h};
 }
 
 int App::datebookViewButtonsRoom() const {
   const LineLayout l = layout();
-  const int h = kbBelow() ? l.buttonKeyboardH() : l.buttonH();
+  const int h = chrome::kActionButtonH;
   const int x = datebookNewButton().right() + l.buttonGap();
   return (area().w - l.px(16) - x - 2) / (h - 2);
 }
@@ -728,9 +728,8 @@ void App::drawDatebook(Surface& s) const {
 }
 
 void App::drawDatebookFoot(Surface& s) const {
-  const LineLayout l = layout();
   // The action bar's rule is drawScreen()'s, as every screen's.
-  chrome::commandButton(s, datebookNewButton(), "New", false, l);
+  chrome::actionButton(s, datebookNewButton(), "New");
   for (int v = 0; v < 3; ++v) {
     const Rect r = datebookViewButton(v);
     const bool chosen = static_cast<int>(dbView_) == v;

@@ -301,7 +301,7 @@ void App::drawTimer(Surface& s) const {
     s.text(fonts::kStandard, l.presets[0].x, l.presetsCaption, "Minutes", kBlack);
     for (int i = 0; i < 5; ++i)
       chrome::commandButton(s, l.presets[i], kPresetNames[i], timer_.duration() == kPresets[i] * 60);
-    chrome::commandButton(s, l.first, "Start", true);
+    chrome::actionButton(s, l.first, "Start");
     return;
   }
   // Running or paused: what is left, large, and when it ends.
@@ -328,8 +328,8 @@ void App::drawTimer(Surface& s) const {
     std::snprintf(line, sizeof(line), "Paused, of %s", of);
   }
   s.textCentered(fonts::kStandard, 0, area().w, l.top + 170, line, kBlack);
-  chrome::commandButton(s, l.first, st == TimerState::Running ? "Pause" : "Resume", true);
-  chrome::commandButton(s, l.second, "Reset", false);
+  chrome::actionButton(s, l.first, st == TimerState::Running ? "Pause" : "Resume");
+  chrome::actionButton(s, l.second, "Reset");
 }
 
 // The alert is the house alert, as Categories' are (app_categories.cpp):

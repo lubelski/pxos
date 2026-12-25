@@ -14,13 +14,14 @@ namespace ui {
 
 namespace {
 
-// Launcher grid: cells under the title row, as many rows as fit above the
-// area's bottom or the keyboard: upright 4 across of 114 px, 5 rows (3
-// above the keyboard); turned 6 across of 115 px, 3 rows (design page
-// "Rotation", row 2). A cell is its icon's 98 px band and a line of its
-// label in the launcher's Font: 131 px at Classic's line, 120 at Compact's.
+// Launcher grid (docs/launcher.md, "The grid"): cells under the launcher's
+// bar, as many rows as fit above the area's bottom or the keyboard, the
+// cells sharing the area's width and the rows spreading the height left
+// over evenly above, between and below them: upright 4 across of 120 px,
+// 6 rows; turned 6 across of 133 px, 3 rows. A cell's icon is drawn for a
+// 114 px cell (kCellW) and centered in a wider one.
 constexpr int kCellW = 114, kCellIconH = 98;
-constexpr int kTurnedCols = 6, kTurnedCellW = 115;
+constexpr int kTurnedCols = 6;
 // A launcher cell: its icon's band and one line of its label, which is
 // always Compact, whatever the default font: 120 px.
 constexpr FontFamily kLauncherLabelFont = FontFamily::Compact;
@@ -31,7 +32,7 @@ int launcherCellH() { return kCellIconH + fonts::family(kLauncherLabelFont).layo
 // the keyboard. A row shows the memo's first line, cut with an ellipsis to
 // fit. Restore's list of snapshots keeps 62 px rows. The buttons in a
 // screen's lower left (New, Done, Details) sit on the action bar: 8 px
-// above the area's bottom, or above the keyboard's rule and 4 px shorter,
+// above the area's bottom or the keyboard's rule, 44 px tall in every font,
 // under the bar's 2 px rule 8 px above them.
 constexpr int kRowTextInset = 36;  // the text ends this far in from the area's right edge
 // The action bar's rule, and the paper above and below its buttons, in
@@ -538,7 +539,8 @@ int labelTracking(LabelSpacing spacing) { return spacing == LabelSpacing::Wide ?
 
 void drawLauncherCell(Surface& s, AppId id, int cx, int cy, const Font& f, int tr, int cellW, const char* label,
                       bool icon) {
-  if (icon) drawAppIcon(s, id, cx, cy);
+  // The icons are drawn for a kCellW cell: centered in a wider one.
+  if (icon) drawAppIcon(s, id, cx + (cellW - kCellW) / 2, cy);
   const char* name = label ? label : appName(id);
   if (Surface::textWidth(f, name, tr) <= cellW - 6 || !std::strchr(name, ' ')) {
     s.textCentered(f, cx, cellW, cy + 90, name, kBlack, tr);
@@ -1542,22 +1544,40 @@ Rect App::stripKeysRect() const {
 }
 
 // Six across where the turned area is whole; four upright, and beside the
-// strip (468 px).
-int App::launcherCols() const { return area().w >= kTurnedCols * kTurnedCellW ? kTurnedCols : kScreenW / kCellW; }
-int App::launcherCellW() const { return launcherCols() == kTurnedCols ? kTurnedCellW : kCellW; }
+// strip (468 px). The cells share the area's width.
+int App::launcherCols() const { return area().w >= kTurnedCols * kCellW ? kTurnedCols : kScreenW / kCellW; }
+int App::launcherCellW() const { return area().w / launcherCols(); }
+int App::launcherRows() const { return std::max(1, (contentBottom() - chrome::kLauncherTop) / launcherCellH()); }
 
-int App::launcherPerPage() const {
-  return launcherCols() * std::max(1, (contentBottom() - chrome::kLauncherTop) / launcherCellH());
+// The height the rows leave, shared evenly: as much above the first row,
+// between rows and under the last (upright 3 px, turned 16).
+int App::launcherGapY() const {
+  const int spare = contentBottom() - chrome::kLauncherTop - launcherRows() * launcherCellH();
+  return std::max(0, spare) / (launcherRows() + 1);
+}
+
+int App::launcherPerPage() const { return launcherCols() * launcherRows(); }
+
+Point App::launcherCellOrigin(int i) const {
+  const int cols = launcherCols(), cellW = launcherCellW(), gap = launcherGapY();
+  return {(area().w - cols * cellW) / 2 + i % cols * cellW,
+          chrome::kLauncherTop + gap + i / cols * (launcherCellH() + gap)};
+}
+
+int App::launcherCellAt(int x, int y) const {
+  // A row's taps run half a gap above and below it, so a tap between rows
+  // goes to the nearer one.
+  const int cols = launcherCols(), cellW = launcherCellW(), gap = launcherGapY();
+  const int left = (area().w - cols * cellW) / 2, top = chrome::kLauncherTop + gap - gap / 2;
+  const int pitch = launcherCellH() + gap;
+  if (x < left || x >= left + cols * cellW || y < top || y >= top + launcherRows() * pitch) return -1;
+  return (y - top) / pitch * cols + (x - left) / cellW;
 }
 
 // The lower-left buttons sit 8 px above the area's bottom, or above the
-// keyboard's rule, as tall as the screen's line makes a button (4 px
-// shorter over the keyboard at Classic's line); the action bar's rule
-// 8 px above them.
-int App::buttonsTop() const {
-  const LineLayout l = layout();
-  return contentBottom() - kActionPad - (kbBelow() ? l.buttonKeyboardH() : l.buttonH());
-}
+// keyboard's rule, the touch floor tall in every font
+// (chrome::kActionButtonH); the action bar's rule 8 px above them.
+int App::buttonsTop() const { return contentBottom() - kActionPad - chrome::kActionButtonH; }
 
 int App::actionBarTop() const {
   // Script's buttons may stand in more than one row: the bar holds them all.
@@ -1604,12 +1624,12 @@ bool App::actionBarShown() const {
 }
 
 Rect App::lowerLeftButton(int x, int w) const {
-  return {x, buttonsTop(), w, kbBelow() ? layout().buttonKeyboardH() : layout().buttonH()};
+  return {x, buttonsTop(), w, chrome::kActionButtonH};
 }
 
 Rect App::lowerLeftRow(int i, const int* widths, const char* const* labels, int dx) const {
   const LineLayout l = layout();
-  return chrome::rowButton(l, dx + l.px(16), buttonsTop(), kbBelow() ? l.buttonKeyboardH() : l.buttonH(), widths,
+  return chrome::rowButton(l, dx + l.px(16), buttonsTop(), chrome::kActionButtonH, widths,
                            labels, i);
 }
 
@@ -1811,9 +1831,8 @@ Rect App::snapshotsCancel() const {
 int App::listRowsPerPage() const { return std::max(1, (actionBarTop() - memoTypeIn(memosFont()).listTop) / memoRowH()); }
 
 int App::readRows() const {
-  const LineLayout l = layout();
   // The action bar's rule with the keyboard closed.
-  const int barTop = area().h - kActionPad - l.buttonH() - kActionPad - kActionRuleH;
+  const int barTop = area().h - kActionPad - chrome::kActionButtonH - kActionPad - kActionRuleH;
   return (barTop - memoType().textTop) / memoType().pitch;
 }
 
@@ -3190,11 +3209,9 @@ Refresh App::tapScreen(int x, int y) {
 }
 
 Refresh App::tapLauncher(int x, int y) {
-  const int cols = launcherCols(), cellW = launcherCellW();
-  const int rows = launcherPerPage() / cols;
-  const int gridTop = chrome::kLauncherTop, cellH = launcherCellH();
-  if (x < 0 || x >= cols * cellW || y < gridTop || y >= gridTop + rows * cellH) return Refresh::None;
-  const int cell = launcherPage_ * launcherPerPage() + (y - gridTop) / cellH * cols + x / cellW;
+  const int at = launcherCellAt(x, y);
+  if (at < 0) return Refresh::None;
+  const int cell = launcherPage_ * launcherPerPage() + at;
   const std::vector<int> shown = launcherShown();
   if (cell >= static_cast<int>(shown.size())) return Refresh::None;
   // The cell on screen, which afterRefresh() opens.
@@ -3841,8 +3858,8 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
       s.setShiftX(ar.x);
       s.setShiftY(ar.y);
       s.setClip(aboveOnScreen);
-      chrome::commandButton(s, prefsDoneButton(), "Done", true, layout());
-      if (prefsHasDefault()) chrome::commandButton(s, prefsDefaultButton(), "Default", false, layout());
+      chrome::actionButton(s, prefsDoneButton(), "Done");
+      if (prefsHasDefault()) chrome::actionButton(s, prefsDefaultButton(), "Default");
       break;
     }
     case Screen::Snapshots:
@@ -3996,7 +4013,7 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
   // The apps in the category shown, A to Z, from the grid's top left; a
   // category with none says so.
   const int perPage = launcherPerPage();
-  const int cols = launcherCols(), cellW = launcherCellW();
+  const int cellW = launcherCellW();
   const std::vector<int> shown = launcherShown();
   if (shown.empty())
     drawEmptyList(s, contentBottom(), noneShown("apps"), "To add one, choose Category… in the App menu.");
@@ -4004,9 +4021,10 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
     // The sampler build: Clock's fill variants, then Clock as it is.
     const Font& f = *fonts::family(kLauncherLabelFont).standard;
     for (int i = 0; i <= kClockVariantCount && i < perPage; ++i) {
-      const int cx = (i % cols) * cellW, cy = chrome::kLauncherTop + (i / cols) * launcherCellH();
+      const Point c = launcherCellOrigin(i);
+      const int cx = c.x, cy = c.y;
       if (i < kClockVariantCount) {
-        drawClockVariant(s, kClockVariants[i], cx, cy);
+        drawClockVariant(s, kClockVariants[i], cx + (cellW - kCellW) / 2, cy);
         drawLauncherCell(s, AppId::Clock, cx, cy, f, 0, cellW, kClockVariants[i].label, false);
       } else {
         drawLauncherCell(s, AppId::Clock, cx, cy, f, 0, cellW, "9 Solid");
@@ -4019,7 +4037,9 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
     if (cell >= static_cast<int>(shown.size())) break;
     const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(cell)])];
     const int cellH = launcherCellH();
-    const int cx = (i % cols) * cellW, cy = chrome::kLauncherTop + (i / cols) * cellH;
+    const Point c = launcherCellOrigin(i);
+    const int cx = c.x, cy = c.y;
+    const int ix = cx + (cellW - kCellW) / 2;  // a card's icon, as drawLauncherCell() centers the others
     const Font& labelFont = *fonts::family(kLauncherLabelFont).standard;
     const int tracking = labelTracking(launcherSpacing());
     if (a.card >= 0) {
@@ -4027,9 +4047,9 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
       // any length.
       const CardIcon& icon = cardApps_[static_cast<size_t>(a.card)].icon;
       if (icon.empty()) {
-        drawInitialIcon(s, a.name, cx, cy);
+        drawInitialIcon(s, a.name, ix, cy);
       } else {
-        drawCardIcon(s, icon.data(), cx, cy);
+        drawCardIcon(s, icon.data(), ix, cy);
       }
       std::string label = a.name;
       for (int w = cellW - 6; Surface::textWidth(labelFont, label.c_str(), tracking) > cellW - 6; --w)
@@ -4083,7 +4103,7 @@ void App::drawMemos(Surface& s) const {
     const std::string title = titleLine(*t.list, book_.at(i).text, area().w - kRowTextInset - t.titleLeft);
     s.text(*t.list, t.titleLeft, top, title.c_str(), kBlack);
   }
-  chrome::commandButton(s, newButton(), "New", false, layout());
+  chrome::actionButton(s, newButton(), "New");
 }
 
 void App::drawPrefs(Surface& s, const DateTime& now) const {
@@ -5602,8 +5622,8 @@ void App::drawMemoView(Surface& s) const {
     if (total > editRows())
       chrome::scrollBarSpan(s, static_cast<float>(editTop_) / total, static_cast<float>(editRows()) / total,
                             actionBarTop(), area().w, titleRow().h);
-    chrome::commandButton(s, memoButton(0), "Done", true, layout());
-    chrome::commandButton(s, memoButton(1), inNote() ? "Delete…" : "Details…", false, layout());
+    chrome::actionButton(s, memoButton(0), "Done");
+    chrome::actionButton(s, memoButton(1), inNote() ? "Delete…" : "Details…");
     if (kbBelow()) drawKeyboard(s);
     return;
   }
@@ -5611,8 +5631,8 @@ void App::drawMemoView(Surface& s) const {
   if (pages > 1)
     chrome::scrollBarSpan(s, static_cast<float>(viewPage_) / pages, 1.0f / pages, actionBarTop(), area().w,
                           titleRow().h);
-  chrome::commandButton(s, memoButton(0), "Done", true, layout());
-  chrome::commandButton(s, memoButton(1), inNote() ? "Delete…" : "Details…", false, layout());
+  chrome::actionButton(s, memoButton(0), "Done");
+  chrome::actionButton(s, memoButton(1), inNote() ? "Delete…" : "Details…");
 }
 
 // The mark is the same size in every font (chrome::alertMark()); the text
@@ -6320,7 +6340,7 @@ void App::drawSnapshots(Surface& s) const {
     const std::string count = std::to_string(records) + " " + recordsWord(*b, records, snapshotApp(*b, info));
     s.textRight(fonts::kStandard, area().w - kSnapshotCountInset, top, count.c_str(), kBlack);
   }
-  chrome::commandButton(s, snapshotsCancel(), "Cancel", false, layout());
+  chrome::actionButton(s, snapshotsCancel(), "Cancel");
 }
 
 void App::drawBusy(Surface& s) const {

@@ -109,14 +109,14 @@
 0:WAIT:^ui: memo category id=0000000a category=1 stored=1
 0:WAIT:^ui: card copy app=memos id=0000000a rev=2 written=1 verified=1
 # Memo Details: the category, OK, Cancel, Delete…. Cancel.
-700:TAP:236,740
+700:TAP:236,770
 0:WAIT:^ui: dialog open name=memo_details id=0000000a
 0:WAIT:^ui: shown screen=memo:1/1 page=1/1 overlay=memo_details
 0:SHOT:categories-memo-details.png
 700:TAP:234,740
 0:WAIT:^ui: dialog cancel name=memo_details
 # Done: back in the list, which shows what it showed: Job, now empty.
-700:TAP:80,740
+700:TAP:80,770
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category=2
 # Tasks: the same picker over its own categories. Work, and a task made
 # in it.

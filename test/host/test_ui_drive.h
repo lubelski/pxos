@@ -12,7 +12,7 @@ namespace {
 // Drive is the fourth app A to Z: upright the fourth cell of the first
 // row, turned the fourth of six.
 constexpr Point kDriveIcon = {kCell(3), kRow(0)};
-constexpr Point kTurnedDriveIcon = {3 * 115 + 57, 56 + 60};
+constexpr Point kTurnedDriveIcon = {kTurnedCell(3), kTurnedRow(0)};
 // The Share button's middle: upright 220 x 120 from y 68, turned 200 x 116
 // from (90, 64) at the left.
 constexpr Point kShareButton = {240, 128}, kTurnedShareButton = {190, 122};

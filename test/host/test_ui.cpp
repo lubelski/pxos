@@ -1455,8 +1455,13 @@ Refresh Rig::panel(const char* name) {
 }
 
 // Centers of things on screen, from the design.
-constexpr int kCell(int col) { return col * 114 + 57; }
-constexpr int kRow(int row) { return 56 + row * 131 + 60; }
+// Upright the launcher's cells are 120 px across (480 / 4), its 6 rows of
+// 120 px 3 px apart from y 59; turned 133 across from x 1 (800 / 6), its
+// 3 rows 16 px apart from y 72 (App::launcherCellOrigin()).
+constexpr int kCell(int col) { return col * 120 + 60; }
+constexpr int kRow(int row) { return 59 + row * 123 + 60; }
+constexpr int kTurnedCell(int col) { return 1 + col * 133 + 66; }
+constexpr int kTurnedRow(int row) { return 72 + row * 136 + 60; }
 // The middle of an app's cell on the launcher with every app showing,
 // upright, and turned as the screen is held.
 constexpr int appPlace(AppId id) {
@@ -1466,8 +1471,8 @@ constexpr int appPlace(AppId id) {
 }
 constexpr int kAppX(AppId id) { return kCell(appPlace(id) % 4); }
 constexpr int kAppY(AppId id) { return kRow(appPlace(id) / 4); }
-constexpr int kTurnedAppX(AppId id) { return appPlace(id) % 6 * 115 + 57; }
-constexpr int kTurnedAppY(AppId id) { return kRow(appPlace(id) / 6); }
+constexpr int kTurnedAppX(AppId id) { return kTurnedCell(appPlace(id) % 6); }
+constexpr int kTurnedAppY(AppId id) { return kTurnedRow(appPlace(id) / 6); }
 // The scroll bar's down arrow, above the device bar.
 constexpr int kScrollDownX = 466, kScrollDownY = 706;
 // Preferences' form, as App::formTop() lays it out for the tests' font: a
@@ -4777,8 +4782,8 @@ void test_turned_launcher() {
   Rig r(heldAs(O::RightEdgeUp));
   CHECK(r.at("screen=launcher page=1/1 overlay=none held=right_edge_up"));
   renderBoth(r.app, r.t, "turned-launcher-page1");
-  // 6 across in cells of 115, 3 rows of 131 from y 56: Memos is the 7th.
-  CHECK(tapSeen(r, 57, 56 + 131 + 60) == Refresh::Fast);
+  // 6 across in cells of 133, 3 rows 136 apart: Memos is the 7th.
+  CHECK(tapSeen(r, kTurnedCell(0), kTurnedRow(1)) == Refresh::Fast);
   CHECK(logged("ui: press app=Memos"));
   r.after();
   CHECK(r.at("screen=memos page=1/2 overlay=none held=right_edge_up"));
@@ -6149,6 +6154,20 @@ void test_launcher_bar() {
     s.clockSeconds = toSeconds({2026, 11, 29, 22, 58, 0});
     Rig p(s);
     renderBoth(p.app, p.t, "launcher-bar-pm");
+    // The bar's left end at 4x: the time, pm in Glance drawn bold (twice,
+    // 1 px apart) on the time's baseline, and the bar's foot with no shadow.
+    for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
+      Screen sc;
+      Surface d = sc.surface(mode);
+      p.app.draw(d, p.t);
+      const Rect bar = chrome::launcherBarRect(chrome::kUprightArea);
+      for (int x = bar.x + chrome::kLauncherBarRadius; x < bar.right() - chrome::kLauncherBarRadius; ++x)
+        CHECK(d.at(x, bar.bottom()) == kWhite && d.at(x, bar.bottom() - 1) == kBlack);
+      constexpr int kZ = 4, kCropW = 120, kCropH = 48;
+      Sheet zoom(kCropW * kZ, kCropH * kZ);
+      zoom.blitZoom(d, 0, 0, kCropW, kCropH, 0, 0, kZ);
+      CHECK(zoom.writeTo("launcher-bar-pm-4x", mode));
+    }
   }
   // Turned, the bar spans the wider area, joined at full strength.
   {
