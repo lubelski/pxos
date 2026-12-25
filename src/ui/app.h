@@ -1208,6 +1208,14 @@ class App {
   void drawScreen(Surface& s, const DateTime& now) const;
   void drawKeyboard(Surface& s) const;
   void drawLauncher(Surface& s, const DateTime& now) const;
+  // The launcher's bar (chrome::launcherBar), the time already formatted.
+  void drawLauncherBar(Surface& s, const DateTime& now, const char* time) const;
+  // The bar's Wi-Fi fan for the radio's state now, and the bands filled;
+  // the two as one number, and the one last drawn, so a change of the
+  // radio's state refreshes the launcher only when the fan changes.
+  chrome::WifiLook barWifi(int& bands) const;
+  int barWifiKey() const;
+  mutable int barWifiShown_ = -1;
   void drawMemos(Surface& s) const;
   void drawMemoView(Surface& s) const;
   // The Delete and Restart alerts: a question mark, a question, the
@@ -1983,7 +1991,7 @@ class App {
   // Opens what waited for the screen to be free: the clock's question,
   // then the low-battery alert. None when nothing waited.
   Refresh openWaiting();
-  // The time on the bar and in the title tab: "9:41" ("21:41" on the
+  // The time on the launcher's bar: "9:41" ("21:41" on the
   // 24-hour clock), or "--:--" while the clock is not known.
   void shownTime(const DateTime& t, char* out, size_t len) const;
 

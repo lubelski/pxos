@@ -292,7 +292,7 @@ void test_card_app_icons() {
     r.app.draw(s, r.t);
     // The tenth, after Reader.
     const int cols = turned(o) ? 6 : 4, at = 9, w = turned(o) ? 115 : 114;
-    const int x = at % cols * w + kIconX, y = lay().titleH() + at / cols * 120 + kIconY;
+    const int x = at % cols * w + kIconX, y = chrome::kLauncherTop + at / cols * 120 + kIconY;
     bool same = true;
     for (int py = -2; py < kIconSize + 2; ++py)
       for (int px = -2; px < kIconSize + 2; ++px) {
@@ -387,11 +387,15 @@ void test_card_app_icons() {
   tapMenu(r, 0);
   CHECK(logged("ui: alert open title=\"About\""));
 
-  // The sample apps' among the built-in ones.
+  // The sample apps' among the built-in ones. In Developer Mode, as the
+  // simulator's card-wake run that matches the upright one is, so the
+  // launcher's bar shows the build id ("sim").
   AppsCard three;
   three.copy("apps");
   for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp, Orientation::RightEdgeDown}) {
-    CardRig s(three, heldAs(o));
+    Settings dev = heldAs(o);
+    dev.developerMode = true;
+    CardRig s(three, dev);
     CHECK(s.app.cardApps().size() == 3 && !logged("ui: card icon"));
     const std::string name = o == Orientation::Upright ? "" : o == Orientation::RightEdgeUp ? "turned-" : "turned-down-";
     renderBoth(s.app, s.t, ("cards-icons-" + name + "launcher").c_str());

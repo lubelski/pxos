@@ -158,6 +158,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `tapMemoView()`), so those cases send it to `modeKey()`, which ignores
   it. The two dialogs typed into draw and hit-test the keyboard without it
   (`keyboard::draw()`'s and `keyHit()`'s `hide`, `App::kbHasHide()`).
+- The launcher has no title row: `chrome::launcherBar()` floats at its
+  top and its grid starts at `chrome::kLauncherTop` (y 56) in every font,
+  so launcher code takes that, not `layout().titleH()` (`test_ui.cpp`'s
+  `kRow()` assumes 56 too). Its category pill's tap area
+  (`chrome::launcherCategoryTap()`) is wider than the pill; the rest of
+  the bar's band opens the menus. `App::wifiChanged()` refreshes the
+  launcher only when the bar's Wi-Fi fan changes (`barWifiKey()` against
+  the one last drawn), so a host test that changes `FakeWifi` should draw
+  (`renderBoth()`) between changes it expects to refresh.
 - A screen's command buttons sit on the action bar
   ([docs/layout.md](docs/layout.md#the-action-bar)): content, lists and
   scroll bars end at `App::actionBarTop()` (the bar's rule), not at

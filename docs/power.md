@@ -93,7 +93,7 @@ in the SDK and the framework, and the text says which.
 
 - **The clock** is the clock chip's (below, "The clock").
 - **The battery** is read at boot, at every wake and once a minute: the
-  launcher's icon, Preferences > General's Battery row, an alert at 10%
+  launcher's bar, Preferences > General's Battery row, an alert at 10%
   and a sleep at 3% (below, "The battery").
 
 The row was "Auto-off after:" and offered 1, 2, 3 and 5 minutes and Never.
@@ -108,7 +108,7 @@ format is the same.
 | The board's calls: the button's level, the charger, the gauge, the clock chip, RTC memory, the log sent out before sleep, the rails, light and deep sleep | `src/power/board.h`. On the device `src/power/board.cpp`; in the simulator `sim/power_board.cpp`. |
 | Sleep and wake, and the clock's and the battery's reads | `src/main.cpp`: `sleepNow()`, `wakeFromLight()`, `deepSleepNow()`, `readBattery()`, `takeBattery()`, and the deep-sleep wake in `setup()`. |
 | The sleep screen, what is saved, and the screen to return to | `src/ui/app.h`: `App::sleep()`, `wake()`, `resumeState()`, `restore()`. `src/ui/resume.h`. Tested in `test_ui.cpp` (`test_sleep`). |
-| The clock from the chip, the first-start question, the battery's icon, row and alert | `src/ui/clock_chip.h`; `App::useClockChip()`, `syncClock()`, `setBattery()`, `lowBattery()`; `drawBattery()` in `src/ui/icons.cpp`. Tested in `test_ui.cpp` (`test_clock_from_chip`, `test_clock_not_set`, `test_battery_icon`, `test_low_battery`). |
+| The clock from the chip, the first-start question, the battery's icon, row and alert | `src/ui/clock_chip.h`; `App::useClockChip()`, `syncClock()`, `setBattery()`, `lowBattery()`; `drawBatteryTank()` in `src/ui/icons.cpp`. Tested in `test_ui.cpp` (`test_clock_from_chip`, `test_clock_not_set`, `test_battery_icon`, `test_low_battery`). |
 | The splash screen | `src/ui/splash.h`, tested in `test/host/test_ui_splash.h` and, as WxOS draws it, `test_wx.cpp` (`test_splash`); `startSplash()` and `finishSplash()` in `src/main.cpp`, and WxOS's own of the same name in `src/wx/wx_main.cpp`. |
 | The card powered down | `storage::Card::powerDown()`, tested in `test_storage.cpp`. |
 
@@ -341,10 +341,11 @@ level read.
 
 **What it shows.**
 
-- The launcher's battery icon fills in quarters, to the nearest one: empty
-  at 12% or less, then one, two, three quarters, full from 88%. A
-  lightning bolt after the tip while charging. A question mark in an empty
-  outline when the level is not known, never a level.
+- The battery on the launcher's bar, an upright tank, fills from the
+  bottom in quarters, to the nearest one: empty at 12% or less, then one,
+  two, three quarters, full from 88%. A small lightning bolt after it while
+  charging. A question mark in the empty tank when the level is not known,
+  never a level ([launcher.md](launcher.md#the-launchers-bar)).
 - Preferences > General has a read-only Battery row: "87%", "87%,
   charging", "Charging" or "Unknown".
 - The launcher or that row asks for a refresh only when what it shows

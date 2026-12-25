@@ -39,12 +39,9 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 - **Launcher.** The twelve apps, A to Z: Calc, Clock, Datebook, Drive, Files, Fonts,
   Memos, Prefs, Reader, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
   filed under the launcher's categories
-  ([below](#the-launchers-categories)). The title tab shows
-  the time, then the battery, then the build id, then the category picker
-  ("All"). The battery icon fills in quarters to the level the gauge
-  reads, with a lightning bolt after it while charging and a question
-  mark in an empty outline when the level is not known
-  ([power.md](power.md#the-battery)). The twelve fit one page every way,
+  ([below](#the-launchers-categories)). It has no title row: [its own
+  bar](#the-launchers-bar) floats at the top, with the time, the battery,
+  the Wi-Fi status and the category ("All"). The twelve fit one page every way,
   with the keyboard open too, so there is no scroll bar; a longer list
   (a later build's) pages as before: a flick on it, the scroll bar's
   arrows, and the side buttons (by default) turn a whole page, and the scroll bar shows only when there is more than one. Tapping an icon shows its
@@ -72,7 +69,7 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   open, it steps to the next category, as Palm's did
   ([below](#the-launchers-categories)).
 - **Title row and action bar.** An app's title sits at the left of its
-  title row, black on white with no tab; the launcher keeps its black tab.
+  title row, black on white with no tab; the launcher has its bar instead.
   Command buttons sit on an action bar along the area's foot, under a 2 px
   rule, and on the keyboard while it is open
   ([layout.md](layout.md#the-title-row-and-the-action-bar)).
@@ -143,9 +140,9 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 - **Keyboard** opens and closes the docked keyboard, on every screen; a tap
   on a text field opens it there. See
   [The keyboard on every screen](#the-keyboard-on-every-screen).
-- **Build id.** The launcher's title row shows which build is running, in
-  Standard after the battery, cut with an ellipsis to end 12 px before the
-  category picker: `b<commit count> <short hash>`, with
+- **Build id.** While Developer Mode is on, the launcher's bar shows which
+  build is running, in Glance after the battery, cut with an ellipsis to
+  end 12 px before the Wi-Fi fan: `b<commit count> <short hash>`, with
   `+` after the hash when the build had uncommitted changes, for example
   `b58 0dde9f2`. `scripts/build_id.sh` makes it from git, and
   `scripts/pio_build_id.py` writes it to a generated header at every
@@ -206,6 +203,66 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   them, one NVS record per app under its own key (`ap-memos`), so an app's
   preferences never change the settings' format; see
   [App preferences](#app-preferences).
+
+## The launcher's bar
+
+The launcher's title tab gave way to a thin bar floating at its top,
+after the Palm app AppShelf, once the device bar was gone (2026-12-25; the
+design record is [without-the-device-bar.md](without-the-device-bar.md#the-launchers-bar),
+the drawings Figma's "PxOS Apps", page "Without the device bar: round 1",
+rows 16 to 18). `chrome::launcherBar()` draws it and `App::drawLauncherBar()`
+fills it in.
+
+- **The bar:** 8 px in from the area's left, right and top edges, 36 px
+  tall, 6 px corners, a 1 px border, white inside, and a solid black
+  shadow 2 px deep along its bottom edge only: the bar's shape 2 px lower,
+  so it follows the corners. No stipple. Turned, it spans the wider area,
+  and beside the keyboard strip the area left of it.
+- **Inside**, black on white, each item centered on the bar's middle line
+  (y 26), the same in every font:
+  - at the left, 14 px in, the time in Compact's Bold, its figures in
+    cells so it keeps its width from minute to minute, then 3 px on, on
+    the 12-hour clock, am or pm in Glance on the time's baseline. The
+    24-hour clock's time stands alone, and "--:--" while the clock is not
+    set has none;
+  - 10 px on, the battery: an upright tank, its body 12 x 20 with a 1 px
+    wall and a 6 x 2 tip, filled from the bottom in quarters of 4 px
+    inside a 1 px gap (`batteryBars()`, [power.md](power.md#the-battery)),
+    a question mark in the empty tank when the level is not known, and a
+    small lightning bolt 4 px after it while charging
+    (`drawBatteryTank()`);
+  - at the right, the category in its own pill: 28 px tall, 6 px in from
+    the bar's right, a 1 px outline with 4 px corners, its name in
+    Compact's Bold centered with 20 px either side, at least 88 px wide
+    and at most 200 (a longer name cut with an ellipsis). No chevron;
+  - 12 px left of the pill, the Wi-Fi status (`drawWifiFan()`): a fan of
+    three bands over a 4 px dot, opening 45 degrees either side of
+    upright, its bands' outer radii 6, 11 and 16 px with 1 px of paper
+    between them, 18 px tall in all. Joined, filled bands show the signal
+    (weak one, fair two, good and excellent all three) and the bands above
+    are outlined. On and not joined, or joining, every band is outlined.
+    Wi-Fi off (Preferences > Wi-Fi's switch): the fan's outline as one
+    wedge, no bands and no dot. Joined means the last join worked, for the
+    network remembered, with no other join under way: the radio is on only
+    for a scan, a join or a sync ([wifi.md](wifi.md)), so it is the last
+    check's answer, not a live link;
+  - the room between the battery and the fan is kept for later controls,
+    search (typing to filter) the first. Developer Mode puts the build id
+    there.
+- **Taps:** the pill opens the category list as before, and so does
+  anywhere from 8 px left of it to the area's right edge across the
+  bar's band (y 0 to 56), so the small pill keeps a finger-sized target.
+  Anywhere else on the band opens the launcher's menus, as an app's title
+  row does. The menu bar draws over the band as an app's does.
+- **The grid** starts at y 56 in every font (`chrome::kLauncherTop`):
+  where Classic's title row put it, 8 px lower than Compact's did.
+- **Refreshing:** the time moves on with the next refresh, as the tab's
+  did, with no refresh of its own each minute. A change of the battery's
+  quarter or its charging mark refreshes the launcher fast, as before. A
+  change of the radio's state (`App::wifiChanged()`) refreshes the
+  launcher fast only when the fan it draws changes, logging `ui: launcher
+  wifi look=joined bands=3` (or `not_joined`, `off`), and not while a
+  menu, a popup or a dialog is over it.
 
 ## Preferences' index
 
@@ -424,7 +481,7 @@ open. Full refresh works whatever is open, from a side button, and leaves
 it open.
 
 **Retired with the device bar** (2026-12-25): the bar itself and its
-layouts, the Time action (the launcher's tab keeps the time), Scroll (a
+layouts, the Time action (the launcher's bar keeps the time), Scroll (a
 flick on a list's content pages it, [scrolling.md](scrolling.md)), Esc (it
 served the 5-way Nav's focus) and the bar's flick. Settings that held
 them load as described in [Saved settings](#saved-settings-from-v01).
@@ -975,7 +1032,13 @@ simulator only.
   below the row in 48 px rows.
 - **Popups** take the dropdowns' new tight shadow in Gray4, so the two kinds
   of list look alike. The design draws only the dropdown.
-- **The build id** is not in the design.
+- **The build id** is not in the design. The launcher's bar shows it only
+  while Developer Mode is on, in the room the design leaves for later
+  controls.
+- **The launcher's bar** is 8 px in from the area's edges, as the design
+  record says; the Figma drawings have it 10 px in from the sides. Its
+  am or pm is in Glance, since Compact has no smaller size, and sits on
+  the time's baseline.
 - **Preferences' Done** is 130 x 56 px at the panel's lower left, as a
   memo's Done is, where the design draws 112 x 52 at y 652; the Buttons
   and Text panels' Default moved beside it, 162 px in. The design draws

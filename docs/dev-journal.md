@@ -5640,3 +5640,36 @@ Verified offline: the host tests (`content_flick*()` in `test_ui_scroll.h`)
 and `sim/scenarios/ui-flick-content.txt` under `./scripts/sim_test.sh`. Not
 seen on the device: how 24 px, 16 px and 200 ms feel, and whether the
 taps' added wait shows.
+
+## 2026-12-25: The launcher's bar (branch `opus/eng-540-launcher-bar`)
+
+The launcher's title tab became the floating bar of the design record
+([without-the-device-bar.md](without-the-device-bar.md#the-launchers-bar);
+what it draws is in [launcher.md](launcher.md#the-launchers-bar)).
+
+**Decision: one bar for every font, the grid at y 56.** The bar's type is
+Compact whatever the default font, so it is a fixed size, and the grid
+under it starts at `chrome::kLauncherTop` in every font: where Classic's
+title row put it, so most renders and the scenarios' taps on the icons did
+not move; Compact's grid is 8 px lower than its 48 px title row made it.
+The menu bar still draws over the band at the screen's title row height,
+which in Compact (48 px) still covers the bar and its shadow (to y 46).
+
+**Decision: the category list opens from where it did.** Its anchor stays
+the old picker's text place, which is within a few pixels of the pill's
+text, so the popup, the host tests' item taps and the scenarios' did not
+move. The pill's tap area runs from 8 px left of it to the area's edge
+across the band, which also covers the old picker's tap points.
+
+**Decision: the Wi-Fi fan from the last join.** The radio is on only for a
+scan, a join or a sync, so "joined" is the last join's answer for the
+network remembered, not a live link. A sync's own join does not change it.
+
+**Decision: no per-minute refresh.** The tab showed the time without a
+refresh of its own each minute (only Clock's face has one); the bar keeps
+that, so leaving the launcher open costs no refreshes.
+
+**Pixel drawing for the small icons.** The tank, its question mark and
+bolt, and the fan are drawn in 1 px cells (`fill()` of 1 x 1), not with the
+anti-aliased shapes, so Mono and Gray4 draw them alike and crisp at their
+size.

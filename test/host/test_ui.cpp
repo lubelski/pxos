@@ -1637,24 +1637,29 @@ void test_launcher_paging_and_open() {
         static_cast<int>(AppId::Files) == 27);
   CHECK(std::strcmp(appKey(AppId::Prefs), "prefs") == 0 && std::strcmp(appTitle(AppId::Prefs), "Preferences") == 0);
 
-  // The firmware's build id sits after the battery. A long one is cut
-  // with an ellipsis to end 12 px before the category picker.
-  const App withId(testDefaults(), 1000, collect, "b58 0dde9f2+");
+  // The launcher's bar leaves the build id out, but for Developer Mode,
+  // which shows it in Glance after the battery. A long one is cut with an
+  // ellipsis to end 12 px before the Wi-Fi fan.
+  Settings dev = testDefaults();
+  dev.developerMode = true;
+  const App plainId(testDefaults(), 1000, collect, "b58 0dde9f2+");
+  const App withId(dev, 1000, collect, "b58 0dde9f2+");
   renderBoth(withId, 1000, "launcher-build-id");
-  // Long enough to be cut in every family, the narrowest too.
-  const App longId(testDefaults(), 1000, collect, "b123456 0dde9f2+ dirty, a long one");
-  Screen sc;
-  Surface s = sc.surface(RenderMode::Mono);
+  // Long enough to be cut.
+  const App longId(dev, 1000, collect, "b123456 0dde9f2+ dirty, a long one, longer still than the room");
+  Screen sc, plainSc;
+  Surface s = sc.surface(RenderMode::Mono), plain = plainSc.surface(RenderMode::Mono);
   longId.draw(s, 1000);
-  // The launcher's title row, in the default font.
-  const chrome::TitleRow row = chrome::titleRow(lay(), nullptr);
-  const int pickerX = chrome::titlePickerRect("All", chrome::kUprightArea, row).x;
-  bool clear = true, inked = false;
-  for (int y = 0; y < row.h - 6; ++y) {
-    for (int x = pickerX - 12; x < pickerX; ++x) clear &= s.at(x, y) == kWhite;
-    for (int x = pickerX - 30; x < pickerX - 12; ++x) inked |= s.at(x, y) == kBlack;
+  plainId.draw(plain, 1000);
+  const int fanLeft = chrome::launcherCategoryPill("All", chrome::kUprightArea).x - 12 - kWifiFanW;
+  const Rect bar = chrome::launcherBarRect(chrome::kUprightArea);
+  bool clear = true, inked = false, unshown = true;
+  for (int y = bar.y + 4; y < bar.bottom() - 4; ++y) {
+    for (int x = fanLeft - 12; x < fanLeft; ++x) clear &= s.at(x, y) == kWhite;
+    for (int x = fanLeft - 40; x < fanLeft - 12; ++x) inked |= s.at(x, y) == kBlack;
+    for (int x = 140; x < fanLeft; ++x) unshown &= plain.at(x, y) == kWhite;
   }
-  CHECK(clear && inked);
+  CHECK(clear && inked && unshown);
 }
 
 void test_memos_list_and_menu() {
@@ -6080,6 +6085,104 @@ void test_sync_app() {
   CHECK(t.app.syncTapDuringSession(stop.x, stop.y));
 }
 
+// The launcher's bar (docs/launcher.md, "The launcher's bar"): the Wi-Fi
+// fan off, on and not joined, joining (drawn as not joined), and joined at
+// each strength; a refresh only when the fan changes, and none with a menu
+// over it. Then a low battery, an afternoon on the 12-hour clock, and
+// turned.
+void test_launcher_bar() {
+  Rig r;
+  FakeWifi w;
+  r.app.setWifi(&w);
+  CHECK(r.at("screen=launcher page=1/1 overlay=none"));
+  renderBoth(r.app, r.t, "launcher-bar-wifi-off");
+  CHECK(r.app.wifiChanged() == Refresh::None);  // as drawn
+  w.on = true;
+  logLines.clear();
+  CHECK(r.app.wifiChanged() == Refresh::Fast);
+  CHECK(logged("ui: launcher wifi look=not_joined bands=0"));
+  renderBoth(r.app, r.t, "launcher-bar-wifi-not-joined");
+  // Joining looks as not joined: nothing to refresh.
+  w.net = "Placeholder Net";
+  w.st.job = WifiState::Job::Joining;
+  w.st.joiningName = w.net;
+  CHECK(r.app.wifiChanged() == Refresh::None);
+  renderBoth(r.app, r.t, "launcher-bar-wifi-joining");
+  // Joined: weak fills one band, fair two, good and excellent all three.
+  w.st.job = WifiState::Job::None;
+  w.st.joined = WifiState::Joined::Ok;
+  w.st.joinedName = w.net;
+  const struct {
+    int rssi, bands;
+  } kSignals[] = {{-48, 3}, {-60, 3}, {-72, 2}, {-85, 1}};
+  int shownBands = -1;
+  for (const auto& sig : kSignals) {
+    w.st.joinedRssi = sig.rssi;
+    logLines.clear();
+    CHECK(r.app.wifiChanged() == (sig.bands != shownBands ? Refresh::Fast : Refresh::None));
+    if (sig.bands != shownBands) {
+      CHECK(logged((std::string("ui: launcher wifi look=joined bands=") + std::to_string(sig.bands)).c_str()));
+      renderBoth(r.app, r.t, ("launcher-bar-wifi-joined-" + std::to_string(sig.bands)).c_str());
+    }
+    shownBands = sig.bands;
+  }
+  // A join of another network, failed: not joined.
+  w.st.joined = WifiState::Joined::Failed;
+  CHECK(r.app.wifiChanged() == Refresh::Fast);
+  renderBoth(r.app, r.t, "launcher-bar-wifi-failed");
+  // A menu over the launcher: kept for its close, no refresh now.
+  r.menuTap();
+  w.on = false;
+  CHECK(r.app.wifiChanged() == Refresh::None);
+  renderBoth(r.app, r.t, "launcher-bar-wifi-off-menu");
+  // The battery low, empty, and at a quarter.
+  {
+    Rig b;
+    CHECK(b.app.setBattery(8, false) == Refresh::Fast);
+    renderBoth(b.app, b.t, "launcher-bar-battery-low");
+    CHECK(b.app.setBattery(25, false) == Refresh::Fast);
+    renderBoth(b.app, b.t, "launcher-bar-battery-quarter");
+  }
+  // The afternoon: pm, and the widest 12-hour time.
+  {
+    Settings s = testDefaults();
+    s.clockSeconds = toSeconds({2026, 11, 29, 22, 58, 0});
+    Rig p(s);
+    renderBoth(p.app, p.t, "launcher-bar-pm");
+  }
+  // Turned, the bar spans the wider area, joined at full strength.
+  {
+    Rig t(heldAs(Orientation::RightEdgeUp));
+    FakeWifi tw;
+    tw.on = true;
+    tw.net = "Placeholder Net";
+    tw.st.joined = WifiState::Joined::Ok;
+    tw.st.joinedName = tw.net;
+    tw.st.joinedRssi = -48;
+    t.app.setWifi(&tw);
+    renderBoth(t.app, t.t, "turned-launcher-bar");
+    // The category pill at the turned bar's right, and the band to its
+    // left opens the menus.
+    const Rect pill = chrome::launcherCategoryPill("All", chrome::kTurnedArea);
+    CHECK(pill.right() == 800 - chrome::kLauncherBarInset - 6);
+    CHECK(tapSeen(t, pill.x + pill.w / 2, pill.y + pill.h / 2) == Refresh::Fast);
+    CHECK(t.at("screen=launcher page=1/1 overlay=popup"));
+    renderBoth(t.app, t.t, "turned-launcher-bar-picker");
+  }
+  // Upright: a tap on the bar outside the pill opens the menus; on the
+  // pill, or just beside it, the category list.
+  {
+    Rig m;
+    CHECK(m.tap(200, 26) == Refresh::Fast);
+    CHECK(m.where().find("overlay=menu") != std::string::npos);
+    m.key(Key::BottomButton);
+    CHECK(m.at("screen=launcher page=1/1 overlay=none"));
+    const Rect pill = chrome::launcherCategoryPill("All", chrome::kUprightArea);
+    CHECK(m.tap(pill.x - 4, 50) == Refresh::Fast);
+    CHECK(m.at("screen=launcher page=1/1 overlay=popup"));
+  }
+}
+
 void test_wifi_panel() {
   Rig r;
   FakeWifi w;
@@ -7878,6 +7981,7 @@ int main(int argc, char** argv) {
   test_low_battery();
   test_light();
   test_wifi_panel();
+  test_launcher_bar();
   test_prefs_survey();
   test_sync_app();
   test_drive();

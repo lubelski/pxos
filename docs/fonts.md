@@ -434,8 +434,9 @@ The `a` is two-storey, its roof 2 px shorter than its bowl (the owner's,
   beside an open side, so 1 (Standard 9 px, Bold 11) and 7 (15, 17) are
   narrower than the rest (17, 21). The other fonts keep one width for
   their figures.
-- **Numbers that change in place keep still.** The bar's clock and the
-  launcher's title tab when it shows the time set their figures in
+- **Numbers that change in place keep still.** The launcher's bar's
+  time (Compact's Bold), as the device bar's clock and the launcher's
+  title tab did, sets its figures in
   cells as wide as the widest figure, each centered in its cell
   (`Surface::textFigures`), so in Block "1:11" and "8:08" take the same
   room and nothing beside them moves from minute to minute. In a font

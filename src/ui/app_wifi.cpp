@@ -175,6 +175,15 @@ Refresh App::tapWifi(int x, int y) {
 }
 
 Refresh App::wifiChanged() {
+  // The launcher's bar shows the Wi-Fi fan: a refresh when it changes.
+  if (!asleep_ && screen_ == Screen::Launcher && overlay_ == Overlay::None && pressedCell_ < 0) {
+    if (barWifiKey() == barWifiShown_) return Refresh::None;
+    int bands = 0;
+    const chrome::WifiLook look = barWifi(bands);
+    log("ui: launcher wifi look=%s bands=%d",
+        look == chrome::WifiLook::Off ? "off" : look == chrome::WifiLook::Joined ? "joined" : "not_joined", bands);
+    return noteRefresh(Refresh::Fast);
+  }
   if (asleep_ || !onPanel(PrefsPanel::Wifi) || overlay_ != Overlay::None) return Refresh::None;
   // The list may have grown or shrunk: the page it shows stays in it.
   prefsPage_ = std::min(prefsPage_, prefsPages() - 1);
