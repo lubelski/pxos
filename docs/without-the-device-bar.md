@@ -3,10 +3,10 @@
 PxOS is moving away from the device bar along the bottom of every screen,
 toward a full screen with quick access kept close at hand. This page
 records what the design rounds of 2026-12-24 decided, what is still open,
-and the order of the build. The first two pieces are built: the title row,
+and the order of the build. All three pieces are built: the title row,
 the action bar and the hide key (2026-12-24), then the home button and the
-floating bar, with the device bar gone (2026-12-25). The launcher's bar is
-not built yet.
+floating bar, with the device bar gone, and the launcher's bar
+(2026-12-25).
 
 WxOS ([wxos.md](wxos.md)) tried several of these ideas first. The owner's
 reading of it: "WxOS proved the point that some modernization would be
@@ -24,8 +24,7 @@ The bar's default slots were Menu, Keyboard, the time, Up and Down.
 
 - **Up and Down:** a flick anywhere on a paged screen's content now turns
   a page ([scrolling.md](scrolling.md)), and the side buttons still do.
-- **The time:** it moves to the launcher's bar (below). Until that is
-  built, the launcher's title tab shows it, as it did.
+- **The time:** it moves to the launcher's bar (below).
 - **Menu and Keyboard:** see the title row and the keyboard below.
 - **Home:** the home button below the glass.
 - **Everything else** a slot could hold (Light, Full refresh, Rotation and
@@ -45,7 +44,7 @@ time in this title bar for an app. then we just exempt the launcher entirely
 and use a custom title bar there."
 
 Built 2026-12-24 ([layout.md](layout.md#the-title-row-and-the-action-bar)).
-The launcher keeps its tab until its own bar is built.
+The launcher kept its tab until its own bar was built, 2026-12-25.
 
 A tap on the title row opens the menu bar, as on Palm OS 3.5, in place of
 the bar's Menu slot. The owner: "menu should always be available by tapping
@@ -193,6 +192,22 @@ bar's contents to be vertically centered, and for the stipple to give way to
 2 px was chosen ("D2 looks great"). For Wi-Fi off the owner suggested "a
 'pie wedge but not bands' motif"; the empty wedge is how it was drawn.
 
+Built 2026-12-25 ([launcher.md](launcher.md#the-launchers-bar)). The
+choices the build made, each the session's reading:
+
+- Sizes from the D2 drawing: the bar 36 px tall, the pill 28, the tank's
+  body 12 x 20, the fan's bands at radii 6, 11 and 16. The bar is 8 px in
+  from the sides, as this page says, where the drawing has 10.
+- Am or pm in Glance, the one font smaller than Compact, on the time's
+  baseline.
+- Joined, the fan fills one band for a weak signal, two for fair, three
+  for good and excellent. Joined is the last join's answer, since the
+  radio is on only for a scan, a join or a sync.
+- The build id, which the title tab showed, is left out but for
+  Developer Mode, which shows it in the room after the battery.
+- The time moves on at the next refresh, as the tab's did, with no
+  refresh each minute of its own.
+
 ## Open
 
 - How a person learns the hold on the home button, with nothing on screen
@@ -207,7 +222,8 @@ Each piece can go on the device on its own.
 2. **The home button and the floating bar,** with the device bar removed,
    the menu from the title row, the keyboard from a field, and the floating
    bar's Preferences panel. Built 2026-12-25.
-3. **The launcher's bar.**
+3. **The launcher's bar.** Built 2026-12-25
+   ([launcher.md](launcher.md#the-launchers-bar)).
 
 Typing to filter in Apps and Preferences follows, and would put its search
 on the launcher's bar.

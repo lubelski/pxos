@@ -62,8 +62,8 @@ General already holds the time.
   field too narrow for that in Block. It is a toggle like Dev Mode's
   ([layout.md](layout.md#toggles)), logged `ui: toggle name=clock on=1`
   and `ui: time_format 24-hour why=preferences`.
-- **What follows it:** every time of day on screen. The launcher's tab
-  (and the device bar's time, until the bar went on 2026-12-25), Set Time's field and dialog, Clock's face, the sleep
+- **What follows it:** every time of day on screen. The launcher's bar
+  (its tab until 2026-12-25, and the device bar's time, until the bar went on 2026-12-25), Set Time's field and dialog, Clock's face, the sleep
   screen ("Asleep since", "Timer ends at"), Timer's "Ends at", Sync's last
   sync and its backup's time, Files' dates, a card app's `clock().time`,
   and all of Datebook ([datebook.md](datebook.md#12-or-24-hours)).
@@ -109,8 +109,8 @@ the face shows:
   which is on the hour too.
 
 With a menu or dialog open the face is not redrawn; its close redraws it.
-On another screen nothing is redrawn: the launcher's tab moves on with
-the minute, and no other screen shows the time.
+On another screen nothing is redrawn: the launcher's bar shows the new
+minute at its next refresh, and no other screen shows the time.
 
 ## Sleep
 

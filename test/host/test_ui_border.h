@@ -169,11 +169,13 @@ void test_black_border() {
     CHECK(r.at("screen=launcher page=1/1 overlay=none"));
     CHECK(borderBlack(r.app, r.t));
     renderBoth(r.app, r.t, "border-launcher");
-    // The title row's rule runs inside the frame, from its left to its
-    // right edge (its 4 px rule at y 52 of the area).
-    const int rule = 8 + lay().titleH() - 2;
-    CHECK(toneAt(r.app, r.t, 8, rule) == kBlack && toneAt(r.app, r.t, 471, rule) == kBlack);
-    CHECK(toneAt(r.app, r.t, 471, rule + 6) == kWhite);
+    // The launcher's bar floats inside the frame, 8 px in from the area's
+    // edges: its top edge runs from near its left to near its right, with
+    // paper between it and the border.
+    const int top = 8 + chrome::kLauncherBarInset;
+    CHECK(toneAt(r.app, r.t, 8 + 16, top) == kBlack && toneAt(r.app, r.t, 471 - 16, top) == kBlack);
+    CHECK(toneAt(r.app, r.t, 8 + 2, top + 10) == kWhite && toneAt(r.app, r.t, 471 - 2, top + 10) == kWhite);
+    CHECK(toneAt(r.app, r.t, 471, 8 + chrome::kLauncherTop - 4) == kWhite);
     CHECK(r.tap(480 - 9, 8 + 10) == Refresh::Fast);
     CHECK(r.at("screen=launcher page=1/1 overlay=popup"));
     renderBoth(r.app, r.t, "border-launcher-picker");
@@ -302,9 +304,9 @@ void test_black_border() {
     renderBoth(r.app, r.t, "border-uneven-launcher");
     const Point corner = r.app.screenPoint({0, 0, 0, 0});
     CHECK(corner.x == 4 && corner.y == 8);
-    const int rule = 8 + lay().titleH() - 2;
-    CHECK(toneAt(r.app, r.t, 4, rule) == kBlack && toneAt(r.app, r.t, 475, rule) == kBlack);
-    const int firstRow = 8 + lay().titleH() + 40;
+    const int top = 8 + chrome::kLauncherBarInset;
+    CHECK(toneAt(r.app, r.t, 4 + 16, top) == kBlack && toneAt(r.app, r.t, 475 - 16, top) == kBlack);
+    const int firstRow = 8 + chrome::kLauncherTop + 40;
     CHECK(r.tap(0, firstRow) == Refresh::Fast);  // on the border: Calc, the first app
     CHECK(r.after() == Refresh::Fast);
     CHECK(r.at("screen=calc"));

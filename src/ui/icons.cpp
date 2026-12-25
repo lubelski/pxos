@@ -981,35 +981,90 @@ void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone) {
   s.line(cx + 14, cy - 9, cx + 14, cy + 9, kKeyStroke, tone);
 }
 
-int drawBattery(Surface& s, int x, int percent, bool charging, int mid) {
-  s.strokeRoundRect(x, mid - 12, 44, 24, Corners::all(4), 3, kBlack);
-  s.fill({x + 44, mid - 6, 5, 12}, kBlack);
-  const int bars = batteryBars(percent);
-  if (bars < 0) {
-    // Not known: an empty outline with a question mark, never a level.
-    s.textCentered(fonts::kBold, x + 3, 38, mid - fonts::kBold.lineHeight / 2, "?", kBlack);
-  } else if (bars > 0) {
-    // The fill, a quarter at a time across the 32 px inside the outline's
-    // 3 px gap: three quarters is the design's drawing.
-    s.fill({x + 6, mid - 6, 8 * bars, 12}, kBlack);
-  }
-  if (!charging) return x + 49;
-  // Charging: a lightning bolt after the tip, 14 x 22, apart from the
-  // fill so it reads at any level.
-  const float cx = x + 61, cy = static_cast<float>(mid);
-  const float p[12] = {cx + 4, cy - 11, cx - 7, cy + 2, cx, cy + 2, cx - 4, cy + 11, cx + 7, cy - 2, cx, cy - 2};
-  s.fillTriangle(p[0], p[1], p[2], p[3], p[4], p[5], kBlack);
-  s.fillTriangle(p[0], p[1], p[4], p[5], p[10], p[11], kBlack);
-  s.fillTriangle(p[4], p[5], p[6], p[7], p[8], p[9], kBlack);
-  s.fillTriangle(p[4], p[5], p[8], p[9], p[10], p[11], kBlack);
-  return x + 68;
-}
-
 void formatBattery(int percent, bool charging, char* out, size_t len) {
   if (percent < 0) {
     std::snprintf(out, len, "%s", charging ? "Charging" : "Unknown");
   } else {
     std::snprintf(out, len, charging ? "%d%%, charging" : "%d%%", percent);
+  }
+}
+
+}  // namespace ui
+
+namespace ui {
+
+namespace {
+
+// A drawing of 1 px cells, '#' ink, any other character paper, its top-left
+// at (x, y).
+void pixels(Surface& s, int x, int y, const char* const* rows, int n) {
+  for (int r = 0; r < n; ++r)
+    for (int c = 0; rows[r][c]; ++c)
+      if (rows[r][c] == '#') s.fill({x + c, y + r, 1, 1}, kBlack);
+}
+
+}  // namespace
+
+int drawBatteryTank(Surface& s, int x, int percent, bool charging, int mid) {
+  // 22 px from the tip's top to the body's foot, centered on mid.
+  const int top = mid - 11;
+  s.fill({x + 3, top, 6, 2}, kBlack);  // the tip
+  const Rect body = {x, top + 2, 12, 20};
+  // A 1 px wall, each corner pixel left out so the tank reads round.
+  s.fill({body.x + 1, body.y, body.w - 2, 1}, kBlack);
+  s.fill({body.x + 1, body.bottom() - 1, body.w - 2, 1}, kBlack);
+  s.fill({body.x, body.y + 1, 1, body.h - 2}, kBlack);
+  s.fill({body.right() - 1, body.y + 1, 1, body.h - 2}, kBlack);
+  const int bars = batteryBars(percent);
+  if (bars < 0) {
+    // Not known: a question mark in the empty tank, never a level.
+    static const char* const kQuestion[] = {".###.", "#...#", "....#", "...#.", "..#..", "..#..", ".....", "..#.."};
+    pixels(s, body.x + 4 - 1, body.y + 6, kQuestion, 8);
+  } else if (bars > 0) {
+    // From the bottom, inside the wall's 1 px gap: 8 x 16 when full.
+    s.fill({body.x + 2, body.bottom() - 2 - 4 * bars, 8, 4 * bars}, kBlack);
+  }
+  if (!charging) return body.right();
+  // Charging: a lightning bolt 4 px after the tank, apart from the fill so
+  // it reads at any level.
+  static const char* const kBolt[] = {"....##", "...##.", "..##..", ".##...", "######",
+                                      "...##.", "..##..", ".##...", "##...."};
+  pixels(s, body.right() + 4, mid - 5, kBolt, 9);
+  return body.right() + 4 + 6;
+}
+
+void drawWifiFan(Surface& s, int cx, int bottom, int bands, bool off) {
+  // In 1 px cells, from the dot's middle: each cell's centre at (dx, dy),
+  // dy upward. The fan opens 45 degrees either side of upright; its bands
+  // are rings of outer radii 6, 11 and 16, as the
+  // design's arcs, the outer two 4 px deep and the inner one 3 so an
+  // outlined band keeps paper inside it, 1 px of paper between them; the
+  // dot a disc of radius 2, the design's 4 px.
+  const int cy = bottom - 2;
+  constexpr float kInner[3] = {3, 7, 12}, kOuter[3] = {6, 11, 16};
+  // Which ring (0 to 2) the cell is in, 3 for the dot, -1 for none; with
+  // `off` 0 for anywhere in the wedge.
+  auto at = [&](int px, int py) {
+    const float dx = px + 0.5f - cx, dy = cy - (py + 0.5f);
+    const float rr = dx * dx + dy * dy;
+    const bool inFan = dy > 0 && (dx < 0 ? -dx : dx) <= dy;
+    if (off) return inFan && rr <= kOuter[2] * kOuter[2] ? 0 : -1;
+    if (rr <= 2.0f * 2.0f) return 3;
+    if (!inFan) return -1;
+    for (int k = 0; k < 3; ++k)
+      if (rr > kInner[k] * kInner[k] && rr <= kOuter[k] * kOuter[k]) return k;
+    return -1;
+  };
+  for (int py = cy - 17; py < bottom; ++py) {
+    for (int px = cx - kWifiFanW / 2; px < cx + kWifiFanW / 2; ++px) {
+      const int k = at(px, py);
+      if (k < 0) continue;
+      // A filled band and the dot are all ink; an outlined one (and the
+      // wedge) only where a cell beside it is outside it.
+      const bool filled = !off && (k == 3 || k < bands);
+      const bool edge = at(px - 1, py) != k || at(px + 1, py) != k || at(px, py - 1) != k || at(px, py + 1) != k;
+      if (filled || edge) s.fill({px, py, 1, 1}, kBlack);
+    }
   }
 }
 

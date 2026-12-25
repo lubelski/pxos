@@ -190,15 +190,24 @@ void drawTabKeyIcon(Surface& s, float cx, float cy, uint8_t tone);     // an arr
 // the keyboard goes away (docs/without-the-device-bar.md).
 void drawHideKeyIcon(Surface& s, float cx, float cy, uint8_t tone);
 
-// The battery in the launcher's title row, its left edge at x: an outline
-// 44 x 24 with a 5 px tip, filled in batteryBars() steps of 8 px, a lightning
-// bolt after the tip while charging, and a question mark in an empty
-// outline when the level is not known (`percent` -1). Returns the right
-// edge of what it drew: the tip's, or the bolt's.
-int drawBattery(Surface& s, int x, int percent, bool charging, int mid = 28);
-// The icon's fill for a level: 0 to 4 quarters, the nearest quarter
+// The battery icon's fill for a level (drawBatteryTank): 0 to 4 quarters, the nearest quarter
 // (0-12% empty, 13-37% one, ..., 88-100% full), or -1 when not known.
 constexpr int batteryBars(int percent) { return percent < 0 ? -1 : ((percent > 100 ? 100 : percent) + 12) / 25; }
+// The launcher's bar's battery (docs/launcher.md, "The launcher's bar"):
+// a small upright tank, its body 12 x 20 with a 1 px wall and a 6 x 2 tip
+// on top, filled from the bottom in batteryBars() steps of 4 px inside a
+// 1 px gap; a question mark in the empty tank when the level is not known,
+// and a small lightning bolt after it while charging. Centered on `mid`,
+// its left edge at x. Returns the right edge of what it drew.
+int drawBatteryTank(Surface& s, int x, int percent, bool charging, int mid);
+// The launcher's bar's Wi-Fi status: a fan of three bands over a dot,
+// opening upward 45 degrees either side of upright, the dot's middle at
+// (cx, bottom - 2) and the outer band's top 16 px over it. `bands` 0 to
+// 3 of the bands, from the dot out, are filled and the rest outlined;
+// `off` draws the fan's outline alone, one wedge with no bands and no dot.
+// kWifiFanW wide, centered on cx.
+constexpr int kWifiFanW = 24;
+void drawWifiFan(Surface& s, int cx, int bottom, int bands, bool off);
 // Preferences > General's Battery row: "87%, charging", "87%",
 // "Charging" or "Unknown".
 void formatBattery(int percent, bool charging, char* out, size_t len);

@@ -43,8 +43,8 @@
 400:HOME:800
 0:WAIT:^ui: close overlay=floating_bar why=hold
 0:WAIT:^ui: shown .*overlay=none refresh=fast n=14 
-# Home leaves the app: a full refresh. On the launcher, the title tab opens
-# the bar, Options > Preferences.
+# Home leaves the app: a full refresh. On the launcher, a tap on its bar opens
+# the menu bar, Options > Preferences.
 400:HOME
 0:WAIT:^ui: shown screen=launcher .*refresh=full n=15 
 200:TAP:30,20

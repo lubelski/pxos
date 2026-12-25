@@ -1547,8 +1547,7 @@ int App::launcherCols() const { return area().w >= kTurnedCols * kTurnedCellW ? 
 int App::launcherCellW() const { return launcherCols() == kTurnedCols ? kTurnedCellW : kCellW; }
 
 int App::launcherPerPage() const {
-  const LineLayout l = layout();
-  return launcherCols() * std::max(1, (contentBottom() - l.titleH()) / launcherCellH());
+  return launcherCols() * std::max(1, (contentBottom() - chrome::kLauncherTop) / launcherCellH());
 }
 
 // The lower-left buttons sit 8 px above the area's bottom, or above the
@@ -1828,7 +1827,10 @@ int App::textWidth() const { return area().w - kTextInset; }
 
 Rect App::newButton() const { return lowerLeftRow(0, kLowerLeftW, kNewDetails); }
 
-int App::scrollTop() const { return screen_ == Screen::Files ? filesLayout().scrollTop() : titleRow().h; }
+int App::scrollTop() const {
+  if (screen_ == Screen::Launcher) return chrome::kLauncherTop;
+  return screen_ == Screen::Files ? filesLayout().scrollTop() : titleRow().h;
+}
 
 int App::scrollBottom() const {
   if (screen_ == Screen::Files) return filesLayout().bottom();
@@ -1981,7 +1983,7 @@ const char* App::screenTitle() const {
     case Screen::Count:
       break;
     case Screen::Launcher:
-      return nullptr;  // the launcher's tab shows the time
+      return nullptr;  // the launcher has its bar, which shows the time
     case Screen::Memos:
       return "Memos";
     case Screen::MemoView:
@@ -3103,6 +3105,12 @@ Refresh App::tapScreen(int x, int y) {
   // Datebook's arrows; then anywhere else on the title row opens the menu
   // bar, as on Palm OS 3.5
   // (docs/without-the-device-bar.md, "An app's title row").
+  // The launcher's bar: its category pill (a finger's room round it), then
+  // anywhere else on the bar's band opens the menus, as an app's title row.
+  if (screen_ == Screen::Launcher) {
+    if (chrome::launcherCategoryTap(titlePickerValue().c_str(), area()).contains(x, y)) return tapTitlePicker();
+    if (y >= 0 && y < chrome::kLauncherTop) return toggleMenu();
+  }
   const chrome::TitleRow row = titleRow();
   if (titlePickerTaps()) {
     const std::string value = titlePickerValue();
@@ -3184,8 +3192,7 @@ Refresh App::tapScreen(int x, int y) {
 Refresh App::tapLauncher(int x, int y) {
   const int cols = launcherCols(), cellW = launcherCellW();
   const int rows = launcherPerPage() / cols;
-  const LineLayout l = layout();
-  const int gridTop = l.titleH(), cellH = launcherCellH();
+  const int gridTop = chrome::kLauncherTop, cellH = launcherCellH();
   if (x < 0 || x >= cols * cellW || y < gridTop || y >= gridTop + rows * cellH) return Refresh::None;
   const int cell = launcherPage_ * launcherPerPage() + (y - gridTop) / cellH * cols + x / cellW;
   const std::vector<int> shown = launcherShown();
@@ -3897,18 +3904,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     drawKeyboard(s);
   }
   const char* title = screenTitle();
-  const Rect tab = chrome::titleTab(s, title ? title : time, sz, !title, row, screen_ == Screen::Launcher);
-  if (screen_ == Screen::Launcher) {
-    const int batteryRight = drawBattery(s, tab.right() + 18, batteryPercent_, batteryCharging_, row.mid);
-    // The build id 14 px after the battery (or its charging bolt), centered
-    // on the band's middle (y 28 in Classic's row), cut with an ellipsis to
-    // end 12 px before the category picker.
-    // In the default font, as the rest of its title row.
-    const Font& f = fonts::kStandard;
-    const int left = batteryRight + 14;
-    const int room = chrome::titlePickerRect(titlePickerValue().c_str(), sz, row).x - 12 - left;
-    s.text(f, left, row.mid - f.lineHeight / 2, titleLine(f, buildId_, room).c_str(), kBlack);
-  }
+  // The launcher has its own bar in place of a title row.
+  const Rect tab = screen_ == Screen::Launcher ? Rect{} : chrome::titleTab(s, title ? title : time, sz, !title, row);
+  if (screen_ == Screen::Launcher) drawLauncherBar(s, now, time);
   if (screen_ == Screen::Prefs) {
     // A panel's name at the right of the title row, as a picker of panels
     // (owner, 2026-12-08: "the upper right should be a dropdown picker to
@@ -3939,11 +3937,10 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     if (titlePickerTaps()) chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
     drawReaderTitleValue(s, tab.right());
     if (readerStripShown()) drawReaderStrip(s);
-  } else if (screen_ != Screen::Snapshots && screen_ != Screen::Calc && screen_ != Screen::Clock &&
-             screen_ != Screen::Timer && screen_ != Screen::Fonts && screen_ != Screen::Sync &&
-             screen_ != Screen::Drive && screen_ != Screen::Files && screen_ != Screen::Datebook &&
-             screen_ != Screen::Script &&
-             (!onRecords() || titlePickerTaps())) {
+  } else if (screen_ != Screen::Launcher && screen_ != Screen::Snapshots && screen_ != Screen::Calc &&
+             screen_ != Screen::Clock && screen_ != Screen::Timer && screen_ != Screen::Fonts &&
+             screen_ != Screen::Sync && screen_ != Screen::Drive && screen_ != Screen::Files &&
+             screen_ != Screen::Datebook && screen_ != Screen::Script && (!onRecords() || titlePickerTaps())) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
   // The keyboard strip, turned, on the screen, in the default font.
@@ -3959,6 +3956,42 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   s.setShiftY(0);
 }
 
+chrome::WifiLook App::barWifi(int& bands) const {
+  bands = 0;
+  if (!wifiOn()) return chrome::WifiLook::Off;
+  // Joined: the last join worked, for the network remembered, and no other
+  // is under way. Its signal's four words in three bands: weak one, fair
+  // two, good and excellent all three.
+  const WifiState& st = wifi_->state();
+  if (st.job == WifiState::Job::Joining || st.joined != WifiState::Joined::Ok || wifi_->network().empty() ||
+      st.joinedName != wifi_->network())
+    return chrome::WifiLook::NotJoined;
+  bands = std::min(3, signalBars(st.joinedRssi));
+  return chrome::WifiLook::Joined;
+}
+
+int App::barWifiKey() const {
+  int bands = 0;
+  const chrome::WifiLook look = barWifi(bands);
+  return static_cast<int>(look) * 4 + bands;
+}
+
+void App::drawLauncherBar(Surface& s, const DateTime& now, const char* time) const {
+  chrome::LauncherBar b;
+  b.time = time;
+  b.ampm = clockKnown_ && timeFormat() == TimeFormat::TwelveHour ? amPm(now.hour) : "";
+  b.batteryPercent = batteryPercent_;
+  b.charging = batteryCharging_;
+  b.wifi = barWifi(b.wifiBands);
+  const std::string category = titlePickerValue();
+  b.category = category.c_str();
+  // Which build is running, for Developer Mode only: the bar's design
+  // leaves it out.
+  b.note = settings_.developerMode ? buildId_ : nullptr;
+  chrome::launcherBar(s, b, area());
+  barWifiShown_ = barWifiKey();
+}
+
 void App::drawLauncher(Surface& s, const DateTime&) const {
   // The apps in the category shown, A to Z, from the grid's top left; a
   // category with none says so.
@@ -3969,10 +4002,9 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
     drawEmptyList(s, contentBottom(), noneShown("apps"), "To add one, choose Category… in the App menu.");
   if (stippleSampler()) {
     // The sampler build: Clock's fill variants, then Clock as it is.
-    const LineLayout l = layout();
     const Font& f = *fonts::family(kLauncherLabelFont).standard;
     for (int i = 0; i <= kClockVariantCount && i < perPage; ++i) {
-      const int cx = (i % cols) * cellW, cy = l.titleH() + (i / cols) * launcherCellH();
+      const int cx = (i % cols) * cellW, cy = chrome::kLauncherTop + (i / cols) * launcherCellH();
       if (i < kClockVariantCount) {
         drawClockVariant(s, kClockVariants[i], cx, cy);
         drawLauncherCell(s, AppId::Clock, cx, cy, f, 0, cellW, kClockVariants[i].label, false);
@@ -3986,9 +4018,8 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
     const int cell = launcherPage_ * perPage + i;
     if (cell >= static_cast<int>(shown.size())) break;
     const LauncherApp& a = (*launcherApps_)[static_cast<size_t>(shown[static_cast<size_t>(cell)])];
-    const LineLayout l = layout();
     const int cellH = launcherCellH();
-    const int cx = (i % cols) * cellW, cy = l.titleH() + (i / cols) * cellH;
+    const int cx = (i % cols) * cellW, cy = chrome::kLauncherTop + (i / cols) * cellH;
     const Font& labelFont = *fonts::family(kLauncherLabelFont).standard;
     const int tracking = labelTracking(launcherSpacing());
     if (a.card >= 0) {
@@ -4013,7 +4044,9 @@ void App::drawLauncher(Surface& s, const DateTime&) const {
 
 void App::drawEmptyList(Surface& s, int bottom, const std::string& what, const char* then) const {
   const LineLayout l = layout();
-  const Rect room = {0, l.titleH(), area().w, bottom - l.titleH()};
+  // Under the title row, or the launcher's bar.
+  const int top = screen_ == Screen::Launcher ? chrome::kLauncherTop : l.titleH();
+  const Rect room = {0, top, area().w, bottom - top};
   // One line of Bold, whatever a category is called.
   chrome::emptyState(s, room, fitted(fonts::kBold, what, room.w - 2 * l.px(16)).c_str(), then, l);
 }

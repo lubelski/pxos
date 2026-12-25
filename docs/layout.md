@@ -143,10 +143,13 @@ The same rules, named in `LineLayout`:
   right and bottom edges, so its shadow stays on the area. Gray4 keeps its
   soft shadow. Dialogs and alerts draw a frame of their own and have none.
 - **The launcher's cells** are 120 px in every font, since their labels
-  are always Compact; the grid starts under the title row, which is the
-  default font's (56 px at Classic's line, 48 at Compact's). Until round 2
-  the launcher had a Font of its own, Compact to start with, and laid out
-  for it, so in Classic its title row was 48 px and is now 56.
+  are always Compact; the grid starts at y 56 in every font, under the
+  launcher's bar ([launcher.md](launcher.md#the-launchers-bar)), which is
+  the same in every font. Until round 2 the launcher had a Font of its
+  own, Compact to start with, and laid out for it, so in Classic its title
+  row was 48 px and then 56; until the bar (2026-12-25) the grid started
+  under the default font's title row, 56 px at Classic's line and 48 at
+  Compact's.
 
 ## The title row and the action bar
 
@@ -162,9 +165,10 @@ turned (`chrome::areaRect()`).
   was, with no rounded black tab round it. The picker, value or category
   at the right and the 3 px rule under the row are as before. A tap
   anywhere on the row opens the menu bar, but on a picker, which keeps its
-  job, or Datebook's arrows. The launcher keeps its tab (`tab`)
-  until it has a bar of its own. Dark, every title row looks as before,
-  since dark mode had already dropped the tab's box.
+  job, or Datebook's arrows. The launcher has no title row: its own bar
+  floats at its top ([launcher.md](launcher.md#the-launchers-bar)). Dark,
+  every title row looks as before, since dark mode had already dropped
+  the tab's box.
 - <a id="the-action-bar"></a>**The action bar** (`App::actionBarTop()`,
   `actionBarShown()`): every screen with command buttons along its foot
   has them on a band across the area, under a 2 px rule. The buttons sit

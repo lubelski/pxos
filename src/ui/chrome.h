@@ -1,4 +1,4 @@
-// The parts every screen shares: the title tab, the floating bar, the
+// The parts every screen shares: the title row, the launcher's bar, the floating bar, the
 // scroll bar, command buttons, pickers, menus, popup lists and dialogs. Each has a
 // draw function and, where it takes taps, the rectangles to hit-test. Layout
 // numbers are from the Figma design (pages "Remaster v2" and "v0.2"). Pure
@@ -17,7 +17,7 @@ namespace ui::chrome {
 
 // Dark appearance (Preferences > Display > Appearance, docs/display.md):
 // while it is on, the parts here draw by dark mode's rules, still dark on
-// light: no title tab box, dialog title bands outlined, not filled, and
+// light: dialog title bands outlined, not filled, and
 // paper (black once turned over) where a list's or a dialog's shadow or
 // margin falls. The App turns the area's tones over after drawing
 // (App::draw()), so what is drawn here as paper shows black. Set only for
@@ -80,12 +80,10 @@ constexpr TitleRow titleRow(const LineLayout& l, const Font* bold) {
 // The title at top-left and the rule under the row, across the area.
 // Returns the title's place, which a tap opens the menu bar from. An app's
 // title is black on white with no tab round it (docs/without-the-device-
-// bar.md, "An app's title row"); `tab` draws the black rounded tab under
-// it in white, as the launcher still does until it has its own bar.
+// bar.md, "An app's title row").
 // `figures`: the title is the time, its figures set in cells
 // (Surface::textFigures), so the tab keeps its width from minute to minute.
-Rect titleTab(Surface& s, const char* title, Size area = kUprightArea, bool figures = false, const TitleRow& row = {},
-              bool tab = false);
+Rect titleTab(Surface& s, const char* title, Size area = kUprightArea, bool figures = false, const TitleRow& row = {});
 int titleTabWidth(const char* title, bool figures = false, const TitleRow& row = {});
 // The picker at the right of the title row ("▾ All"). Returns its hit area.
 Rect titlePicker(Surface& s, const char* value, Size area = kUprightArea, const TitleRow& row = {});
@@ -96,6 +94,49 @@ constexpr int kTitleValueInset = 15;
 // A value alone at the right of the title row, where a picker's value sits,
 // with no chevron and no tap: Preferences' panel name.
 void titleValue(Surface& s, const char* value, Size area = kUprightArea, const TitleRow& row = {});
+
+// --- The launcher's bar -------------------------------------------------------
+
+// The launcher has no title row: a thin bar floats at its top
+// (docs/launcher.md, "The launcher's bar"; Figma "PxOS Apps", page "Without
+// the device bar: round 1", rows 16 to 18). 8 px in from the area's left,
+// right and top, 36 px tall, 6 px corners, a 1 px border, white inside, and
+// a solid black shadow 2 px deep along its bottom edge only. Inside, black
+// in Compact (and am or pm in Glance, the one font smaller), each item
+// centered on the bar's middle line: the time and am or pm, the battery
+// tank, then at the right the category in its own pill with the Wi-Fi fan
+// just left of it. It is the same in every font and either way the device
+// is held; turned, it spans the wider area.
+constexpr int kLauncherBarInset = 8;
+constexpr int kLauncherBarH = 36;
+constexpr int kLauncherBarShadow = 2;
+constexpr int kLauncherBarRadius = 6;
+// The launcher's grid starts here: the bar and its shadow, then 10 px of
+// paper. Classic's title row was this tall, so the grid is where it was.
+constexpr int kLauncherTop = 56;
+// The Wi-Fi fan's look: off (Preferences > Wi-Fi's switch), on and not
+// joined (or joining), or joined with some of its bands filled.
+enum class WifiLook : uint8_t { Off, NotJoined, Joined };
+struct LauncherBar {
+  const char* time = "";      // "9:41", or "--:--" while the clock is not set
+  const char* ampm = "";      // "am" or "pm" on the 12-hour clock, else ""
+  int batteryPercent = -1;    // 0 to 100, -1 not known
+  bool charging = false;
+  WifiLook wifi = WifiLook::Off;
+  int wifiBands = 0;          // joined: 1 to 3 filled
+  const char* category = "";  // the category shown ("All")
+  const char* note = nullptr; // in Glance after the battery, cut to fit, or none
+};
+Rect launcherBarRect(Size area);
+// The category's pill: 28 px tall, 4 px inside the bar's top and foot,
+// 6 px in from its right; its text in Compact's Bold with 20 px either
+// side, at least 88 px wide and at most 200 (its text cut to fit).
+Rect launcherCategoryPill(const char* category, Size area);
+// What a tap opens the category list from: the pill, 8 px more to its
+// left, to the area's right edge and the bar's whole band (0 to
+// kLauncherTop), so the small pill keeps a finger-sized target.
+Rect launcherCategoryTap(const char* category, Size area);
+void launcherBar(Surface& s, const LauncherBar& bar, Size area);
 
 // --- Floating bar -------------------------------------------------------------
 

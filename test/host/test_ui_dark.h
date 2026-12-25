@@ -58,18 +58,19 @@ void test_dark_appearance() {
     CHECK(dark.app.dark() && !light.app.dark());
     renderBoth(dark.app, dark.t, "dark-launcher");
     const std::vector<uint8_t> a = drawnPixels(light.app, light.t), b = drawnPixels(dark.app, dark.t);
-    const int rowH = lay().titleH();
+    const int rowH = chrome::kLauncherTop;
     // The icons and their labels, under the title row: turned over, pixel
     // for pixel. So are Gray4's levels, each to its mirror.
     CHECK(differ(a, b, kScreenW, {0, rowH, kScreenW, kScreenH - rowH}, true) == 0);
     const std::vector<uint8_t> ga = drawnPixels(light.app, light.t, RenderMode::Gray4);
     const std::vector<uint8_t> gb = drawnPixels(dark.app, dark.t, RenderMode::Gray4);
     CHECK(differ(ga, gb, kScreenW, {0, rowH, kScreenW, kScreenH - rowH}, true) == 0);
-    // The title row: no tab, so its top left corner is black, and the
-    // rule under it white across the area.
+    // The launcher's bar: the paper round it black, its border white and
+    // its inside black.
     CHECK(b[static_cast<size_t>(4) * kScreenW + 4] < 0x80);
-    CHECK(!allBlack(b, kScreenW, {0, rowH - 4, kScreenW, 1}) && b[static_cast<size_t>(rowH - 4) * kScreenW + 470] >= 0x80);
-    // The time in the tab's place is white text, on black.
+    CHECK(b[static_cast<size_t>(chrome::kLauncherBarInset) * kScreenW + 240] >= 0x80);
+    CHECK(b[static_cast<size_t>(chrome::kLauncherBarInset + 10) * kScreenW + 240] < 0x80);
+    // The time is white text, on black.
     CHECK(!allBlack(b, kScreenW, {18, 8, 60, rowH - 16}));
     // The floating bar is drawn over the screen, so it is turned over with
     // it: black on white.

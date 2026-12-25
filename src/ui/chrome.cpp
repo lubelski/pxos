@@ -9,6 +9,7 @@
 #include "icons.h"
 #include "marks.h"
 #include "text.h"
+#include "text_fit.h"
 
 namespace ui::chrome {
 
@@ -120,23 +121,84 @@ int titleTabWidth(const char* title, bool figures, const TitleRow& row) {
   return 18 + w + 18;
 }
 
-Rect titleTab(Surface& s, const char* title, Size area, bool figures, const TitleRow& row, bool tab) {
+Rect titleTab(Surface& s, const char* title, Size area, bool figures, const TitleRow& row) {
   const Font& f = titleBold(row);
   const int w = titleTabWidth(title, figures, row);
-  // The tab and the rule stop a row short of the row's foot: that row is
-  // paper under the rule (kTitleRuleH). An app's title, and any title
-  // dark, has no box: it is plain, as the rest of the row, where the tab's
-  // text was.
-  const bool boxed = tab && !dark();
-  if (boxed) s.fillRoundRect(0, 0, w, row.h - 1, {0, 16, 0, 0}, kBlack);
-  const uint8_t ink = boxed ? kWhite : kBlack;
+  // Plain, black on white, as the rest of the row; the rule stops a row
+  // short of the row's foot, that row paper under it (kTitleRuleH).
   if (figures) {
-    s.textFigures(f, 18, row.textTop, title, ink);
+    s.textFigures(f, 18, row.textTop, title, kBlack);
   } else {
-    s.text(f, 18, row.textTop, title, ink);
+    s.text(f, 18, row.textTop, title, kBlack);
   }
   s.fill({0, row.h - 4, area.w, kTitleRuleH}, kBlack);
   return {0, 0, w, row.h};
+}
+
+Rect launcherBarRect(Size area) {
+  return {kLauncherBarInset, kLauncherBarInset, area.w - 2 * kLauncherBarInset, kLauncherBarH};
+}
+
+namespace {
+
+// The pill's text and its least and most widths.
+constexpr int kPillPad = 20, kPillMinW = 88, kPillMaxW = 200, kPillH = 28;
+const Font& pillFont() { return fonts::compact::kBold; }
+
+}  // namespace
+
+Rect launcherCategoryPill(const char* category, Size area) {
+  const Rect bar = launcherBarRect(area);
+  const int w = std::max(kPillMinW, std::min(kPillMaxW, Surface::textWidth(pillFont(), category) + 2 * kPillPad));
+  return {bar.right() - 6 - w, bar.y + (kLauncherBarH - kPillH) / 2, w, kPillH};
+}
+
+Rect launcherCategoryTap(const char* category, Size area) {
+  const Rect pill = launcherCategoryPill(category, area);
+  return {pill.x - 8, 0, area.w - (pill.x - 8), kLauncherTop};
+}
+
+void launcherBar(Surface& s, const LauncherBar& b, Size area) {
+  const Rect bar = launcherBarRect(area);
+  const Corners corners = Corners::all(kLauncherBarRadius);
+  // The shadow is the bar's shape 2 px lower, so only its foot shows, and
+  // follows the corners; then the bar, white, over it, and its border.
+  s.fillRoundRect(bar.x, bar.y + kLauncherBarShadow, bar.w, bar.h, corners, kBlack);
+  s.fillRoundRect(bar.x, bar.y, bar.w, bar.h, corners, kWhite);
+  s.strokeRoundRect(bar.x, bar.y, bar.w, bar.h, corners, 1, kBlack);
+  const int mid = bar.y + kLauncherBarH / 2;
+  // The time in Compact's Bold, its figures in cells so it keeps its width
+  // from minute to minute; am or pm 3 px after it in Glance, on its
+  // baseline.
+  const Font& time = fonts::compact::kBold;
+  const Font& half = fonts::kGlance;
+  const int timeTop = mid - time.lineHeight / 2;
+  int x = bar.x + 14;
+  s.textFigures(time, x, timeTop, b.time, kBlack);
+  x += Surface::textFiguresWidth(time, b.time);
+  if (b.ampm && *b.ampm) {
+    x += 3;
+    s.text(half, x, timeTop + time.ascent - half.ascent, b.ampm, kBlack);
+    x += Surface::textWidth(half, b.ampm);
+  }
+  // The battery 10 px on.
+  x = drawBatteryTank(s, x + 10, b.batteryPercent, b.charging, mid);
+  // The category's pill at the right, and the Wi-Fi fan 12 px left of it.
+  const Rect pill = launcherCategoryPill(b.category, area);
+  s.strokeRoundRect(pill.x, pill.y, pill.w, pill.h, Corners::all(4), 1, kBlack);
+  const std::string name = fitted(pillFont(), b.category, pill.w - 2 * 8);
+  s.textCentered(pillFont(), pill.x, pill.w, pill.y + (pill.h - pillFont().lineHeight) / 2, name.c_str(), kBlack);
+  const int fanX = pill.x - 12 - kWifiFanW / 2;
+  // The fan is 18 px tall from its outer band's top to the dot's foot:
+  // centered, its foot 9 px under the middle.
+  drawWifiFan(s, fanX, mid + 9, b.wifi == WifiLook::Joined ? b.wifiBands : 0, b.wifi == WifiLook::Off);
+  // A note in the room between (Developer Mode's build id), cut to end
+  // 12 px before the fan.
+  if (b.note && *b.note) {
+    const int left = x + 12, room = fanX - kWifiFanW / 2 - 12 - left;
+    if (room > 0)
+      s.text(half, left, mid - half.lineHeight / 2, fitted(half, b.note, room).c_str(), kBlack);
+  }
 }
 
 void checkBox(Surface& s, const Rect& r, bool ticked) {
