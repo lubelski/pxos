@@ -196,7 +196,9 @@ Drawn drawn;
 // Up is a contact lifting, at its last point after `ms` down: the App
 // ends a flick on a Scroll slot with it (ui::App::release).
 struct Input {
-  enum Kind : uint8_t { Tap, Bottom, Left, Right, Up } kind;
+  // Rest: a contact on a paged screen's content kept still long enough to
+  // be a tap (App::takeRestTap()).
+  enum Kind : uint8_t { Tap, Bottom, Left, Right, Up, Rest } kind;
   int16_t x, y;
   uint32_t ms;
 };
@@ -764,6 +766,8 @@ ui::Refresh apply(const Input& in, uint32_t now) {
       return app->key(ui::Key::RightButton, now);
     case Input::Up:
       return app->release(in.x, in.y, in.ms, now);
+    case Input::Rest:
+      return app->restTap(now);
   }
   return ui::Refresh::None;
 }
@@ -779,7 +783,7 @@ void applyQueued(uint32_t now, bool ahead) {
     queueHead = (queueHead + 1) % kQueueSize;
     --queueCount;
     r = ui::moreRefresh(r, apply(in, now));
-    if (in.kind != Input::Up) ++n;  // a release is part of its tap
+    if (in.kind != Input::Up && in.kind != Input::Rest) ++n;  // a release or a rest is part of its tap
   }
   if (app->takeScrollLifted()) scrollLift = {true, now, refreshCount + 1};
   drawn.inputs += n;
@@ -2238,6 +2242,14 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
 
 // --- Developer mode (dev/dev_command.h, docs/developer-mode.md) ---------------
 
+// The finger down is at portrait (x, y): the App follows it, and a contact
+// on content that has kept still long enough is a tap now, queued behind
+// what is waiting.
+void followTouch(int x, int y, uint32_t now) {
+  app->move(x, y, now);
+  if (app->takeRestTap()) enqueue({Input::Rest, static_cast<int16_t>(x), static_cast<int16_t>(y), 0});
+}
+
 // A touch a `dev` command put down: its release is queued once its time
 // comes, or at `dev up`, with how long it was held, as the touch
 // controller's release is. Until then it is at (x, y), or on its way from
@@ -2337,7 +2349,7 @@ void serviceDev(uint32_t now) {
       devContact.down = false;
       enqueue({Input::Up, static_cast<int16_t>(p.x), static_cast<int16_t>(p.y), now - devContact.downAt});
     } else if (queueCount == 0) {
-      app->move(p.x, p.y, now);
+      followTouch(p.x, p.y, now);
     }
   }
   if (!devWait.waiting) return;
@@ -3084,7 +3096,7 @@ void loop() {
     if (contactTaken) {
       const InputManager::TouchPoint p = input.getTouchPoint();
       const probe::Point at = probe::panelToPortrait({p.x, p.y});
-      app->move(at.x, at.y, now);
+      followTouch(at.x, at.y, now);
     } else if (!devContact.down) {
       const ui::Refresh r = app->dropTouch("no_lift");
       if (r != ui::Refresh::None) drawFrame(r, refreshing());

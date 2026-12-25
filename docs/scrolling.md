@@ -1,6 +1,7 @@
-# Scrolling by dragging
+# Scrolling by dragging, and flicking a page
 
-A list of many pages scrolls by dragging near its right edge. The thin
+A list of many pages turns a page at a flick up or down anywhere on it
+([below](#flicking-a-page)), and scrolls by dragging near its right edge. The thin
 scroll bar is good for reading and too thin to touch, so a drag there shows
 a wide one over the list, and in it the page that letting go would turn to.
 The list does not change until the finger lifts.
@@ -31,6 +32,44 @@ To try on the device: every number below is a guess.
 
 In a list of so many pages that some have no pixel of the bar, a drag gets
 near, and the arrows and the buttons do the rest.
+
+## Flicking a page
+
+Anywhere else on the list, a flick turns one page, so that paging needs
+neither the strip nor the device bar's Up and Down. It is the first step to
+a screen with no device bar by default.
+
+- **Where:** wherever the strip is (the screen draws the thin scroll bar,
+  and nothing is open over it), from the scroll bar's top to its bottom,
+  left of the strip. The title row above it and the keyboard or Datebook's
+  buttons below it take their taps as they always did. The memo and note
+  editors, a book's page and the dialogs keep their own touch.
+- **Which way:** a flick up shows the next page, as the list follows the
+  finger up; a flick down the page before. This is WxOS's way
+  ([wxos.md](wxos.md#paging)). It is the opposite of the device bar's
+  Scroll slot, where a flick up is Page up: the slot is a button that
+  points, and the list is something the finger pushes.
+- **A flick** is decided when the finger lifts, by `classifyNav()`'s rules
+  with no short direction (`flick.h`): at least 24 px up or down, more up
+  or down than across, down at most 600 ms. A flick across does nothing.
+  On the first or last page, one past the end does nothing; in Datebook it
+  goes to the next or previous day, as Up and Down do.
+- **A touch there waits,** as one in the strip does, so that a flick that
+  starts on a row does not also open the row. One that stays within 16 px
+  of where it came down is a tap there, taken **when it lifts**, or **once
+  it has kept still for 200 ms**, whichever comes first. A quick tap is
+  down for well under 200 ms, so it costs that much and no more; a slow
+  press is not left waiting for its lift. A tap that was taken by keeping
+  still does nothing more when it lifts, even if the finger then moved.
+- **Away and back:** a finger that went further than 16 px and came back
+  is neither a tap nor a flick, and does nothing.
+- **Anything else that happens ends it,** with nothing done: another touch,
+  a button, sleep, or the firmware saying the lift will not come. A screen
+  changed under it (a dialog opening, the screen turned) makes its lift do
+  nothing.
+
+A list of one page has no scroll bar, so there a tap acts as the finger
+comes down, as everywhere else in PxOS.
 
 ## The bar
 
@@ -90,7 +129,13 @@ All at the top of `src/ui/scroll_drag.h`.
 | `kScrollThumbMinH` | the thin bar's thumb, at least | 12 px |
 
 A screen that wants the strip for itself is named in `App::dragsToScroll()`
-(`src/ui/app_scroll.cpp`).
+(`src/ui/app_scroll.cpp`); it gives up flicks on its content too.
+
+The flick's numbers are in `src/ui/flick.h`: `kFlickUpMinPx` (24 px, here
+either way), `kTapMaxAcrossPx` (16 px), `kFlickMaxMs` (600 ms), and
+`kContentRestMs` (200 ms), how long a finger kept still waits before it is
+a tap. All four are guesses on this panel; the `ui: contact` lines are how
+to tune them.
 
 ## The log
 
@@ -103,6 +148,9 @@ Pages count from 1. Nothing in it says what is in the list.
 | `ui: scroll end why=lift from=1 to=5 pages=8 moved=276 passed=4 drawn=1 held=1 held_ms=500 ms=2035` | it ended: how far down the finger went, how many pages it passed, how many of them were drawn, how many steps waited and how long in all, drawn in the end or not, and how long after it started. `why` is `lift`, or what ended it: `touch`, `key`, `redraw`, `changed`, `sleep`, `lost`, `no_lift` |
 | `ui: scroll shown n=12 lift_ms=600` | the page is on the panel, so long after the lift |
 | `ui: scroll tap waited_ms=80` | a touch there was a tap, so long after it came down |
+| `ui: contact from=200,500 to=200,387 held_ms=90 move=up reason=flick` | a contact on the list lifted, where it came down and lifted in the area's coordinates: `move` is `up` (the next page), `down`, `left`, `right`, `go` (a tap there) or `none`, and `reason` is `flick`, `tap`, `short`, `slow`, `wandered` (went away and came back), `tapped` (taken already by keeping still) or `changed` (the screen changed under it). A page turned is the `ui: page to=2/8` line after it |
+| `ui: contact tap why=hold at=200,400 held_ms=200` | one kept still was taken as a tap, so long after it came down |
+| `ui: contact dropped why=key` | one was ended before it lifted, by a button (`key`), another touch (`touch`), `sleep`, or its lift missed (`no_lift`) |
 
 ## Over the cable
 
@@ -114,7 +162,8 @@ what is on the screen after each:
   "down 462 150" "move 462 400 600" "shot bar" "up" "shot after"
 ```
 
-`flick 462 150 462 500 90` is a quick one. The finger stays down from one
+`flick 462 150 462 500 90` is a quick one; `flick 200 500 200 380 90`, left
+of the strip, turns to the next page. The finger stays down from one
 run of `device.py` to the next, for the 30 s.
 
 ## Where it is
@@ -126,3 +175,10 @@ App the finger's place each pass (`App::move()`) and asks it for a step when
 the panel is free. The Reader's line of a book is dragged by the same rules
 ([reader.md](reader.md#the-strip)). The tests are `test/host/test_ui_scroll.h` and
 `sim/scenarios/ui-scroll.txt`.
+
+A flick on the list is `ContentFlick` and `classifyContent()` in
+`src/ui/flick.h`, and the end of `app_scroll.cpp`. A tap by keeping still
+goes through the input queue as a press does: `App::move()` notices it,
+`followTouch()` in `src/main.cpp` queues it, and `App::restTap()` takes it.
+Its tests are the `content_flick*()` cases in `test_ui_scroll.h` and
+`sim/scenarios/ui-flick-content.txt`.

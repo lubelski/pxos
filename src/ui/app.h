@@ -167,31 +167,49 @@ class App {
 
   // A finger down at portrait (x, y), as the touch controller reports it,
   // whatever way the screen is held: what it does is done now, on the press. On a
-  // device bar slot set to Scroll it does nothing yet: the contact is
-  // followed until release().
+  // device bar slot set to Scroll, in the strip near the right edge, or on
+  // the content of a screen with more than one page (flick.h's
+  // ContentFlick), it does nothing yet: the contact is followed until
+  // release().
   Refresh tap(int x, int y, uint32_t nowMs);
   // The finger lifted, last at portrait (x, y), after `heldMs` down. Ends a contact
   // that began on a Scroll slot: a flick up or a tap on its upper half pages
   // up, a flick down or a tap on its lower half pages down (flick.h), and
-  // each is logged ("ui: flick ..."). Any other contact's release does
-  // nothing and logs nothing.
+  // each is logged ("ui: flick ..."). Ends a contact on a paged screen's
+  // content: a flick up shows the next page, a flick down the one before,
+  // and one that kept still is a tap where it came down, each logged
+  // ("ui: contact ..."). Any other contact's release does nothing and logs
+  // nothing.
   Refresh release(int x, int y, uint32_t heldMs, uint32_t nowMs);
   // The finger down is at portrait (x, y) now. Only a drag near the right
-  // edge (docs/scrolling.md) takes any notice, and what it changes is drawn
-  // by scrollStep(), so that a point costs nothing.
+  // edge (docs/scrolling.md) and a contact on content take any notice, and
+  // what it changes is drawn by scrollStep(), or by restTap() once
+  // takeRestTap() says so, so that a point costs nothing.
   void move(int x, int y, uint32_t nowMs) { move(x, y, nowMs, true); }
   // Called when the panel is free: the drag's wide bar, if it is not the
   // one last drawn. draw() then redraws no more than the bar.
   Refresh scrollStep(uint32_t nowMs);
-  // True while a touch in the strip near the right edge is down: nothing
-  // has been done for it yet, and release() will.
-  bool scrollTouch() const { return scroll_.on(); }
-  // A step of the drag is still to be drawn, or a touch may yet become one.
-  bool scrollStepDue(uint32_t nowMs) const { return scroll_.on() && (scroll_.due(nowMs) || !scroll_.shown()); }
+  // True while a touch in the strip near the right edge, or on a paged
+  // screen's content, is down: nothing has been done for it yet, and
+  // release() will. The loop gives it the finger's place (move()).
+  bool scrollTouch() const { return scroll_.on() || content_.on(); }
+  // A step of the drag is still to be drawn, or a touch may yet become one,
+  // or a contact on content is yet to be a tap or a flick.
+  bool scrollStepDue(uint32_t nowMs) const {
+    return (scroll_.on() && (scroll_.due(nowMs) || !scroll_.shown())) || content_.waiting();
+  }
+  // True once, when a contact on content has kept still for so long that it
+  // is a tap now (kContentRestMs): the loop queues restTap() for it.
+  bool takeRestTap() { return std::exchange(restTapDue_, false); }
+  // That contact's tap, where it came down. Its lift then does nothing.
+  Refresh restTap(uint32_t nowMs);
   // Where that strip is, in the app area: empty where nothing is to scroll.
   Rect scrollStrip() const;
   // The touch is over, and its lift will not come.
-  Refresh dropTouch(const char* why) { return dropScroll(why); }
+  Refresh dropTouch(const char* why) {
+    dropContent(why);
+    return dropScroll(why);
+  }
   // True once after a drag's lift that has something to show.
   bool takeScrollLifted() { return std::exchange(scrollLifted_, false); }
   Refresh key(Key k, uint32_t nowMs);
@@ -784,6 +802,11 @@ class App {
   void move(int x, int y, uint32_t nowMs, bool rests);  // `rests`: down so long, it is no tap
   void logScrollStart(const char* why) const;
   void logScrollEnd(const char* why, int to);
+  // --- Flicks on a paged screen's content (app_scroll.cpp) ---
+  bool beginContentFlick(int x, int y);
+  bool contentGoesOn() const;
+  Refresh liftContent(int x, int y, uint32_t heldMs);
+  void dropContent(const char* why);
   // Notes what an input asked to redraw, for draw(): anything but a line
   // means the whole screen.
   Refresh noteRefresh(Refresh r);
@@ -2094,6 +2117,12 @@ class App {
   Screen scrollScreen_ = Screen::Launcher;
   Orientation scrollHeld_ = Orientation::Upright;
   bool scrollLifted_ = false;
+  // A contact on a paged screen's content, from its press until release(),
+  // what it came down on, and its tap by keeping still, not yet queued.
+  ContentFlick content_;
+  Screen contentScreen_ = Screen::Launcher;
+  Orientation contentHeld_ = Orientation::Upright;
+  bool restTapDue_ = false;
   // A contact on the Navigator's control, from its press until release().
   bool navActive_ = false;
   // The focus (focus.h, docs/navigator.md): the screen it is on and its

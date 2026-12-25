@@ -786,6 +786,167 @@ void scroll_pictures() {
   picture(r, pageOf(r).second - 1, "scroll-tasks");
 }
 
+// A flick up or down on a paged screen's content turns a page, and a tap
+// there is taken when it lifts or keeps still (flick.h's ContentFlick).
+void content_flick_rules() {
+  // The rules alone: 24 px either way, more up or down than across, within
+  // 600 ms; a tap stays within 16 px however long it is down.
+  CHECK(classifyContent(200, 400, 200, 376, 90, true).move == NavMove::Up);
+  CHECK(classifyContent(200, 400, 200, 424, 90, true).move == NavMove::Down);
+  CHECK(classifyContent(200, 400, 200, 377, 90, true).move == NavMove::None);
+  CHECK(std::string(classifyContent(200, 400, 200, 377, 90, true).reason) == "short");
+  CHECK(classifyContent(200, 400, 210, 390, 90, false).move == NavMove::Go);
+  CHECK(classifyContent(200, 400, 200, 400, 5000, false).move == NavMove::Go);
+  CHECK(std::string(classifyContent(200, 400, 202, 401, 90, true).reason) == "wandered");
+  CHECK(classifyContent(200, 400, 260, 370, 90, true).move == NavMove::Right);
+  CHECK(classifyContent(200, 400, 200, 300, 700, true).move == NavMove::None);
+  CHECK(std::string(classifyContent(200, 400, 200, 300, 700, true).reason) == "slow");
+  ContentFlick c;
+  c.down(100, 200, 1000, 0);
+  c.move(110, 210);
+  CHECK(!c.wandered() && !c.takeRest(1000 + kContentRestMs - 1) && c.takeRest(1000 + kContentRestMs));
+  CHECK(!c.takeRest(5000));  // once
+  c.down(100, 200, 1000, 0);
+  c.move(100, 217);
+  CHECK(c.wandered() && !c.takeRest(9000));
+}
+
+void content_flicks() {
+  content_flick_rules();
+  FilesSlot slot;
+  slot.folder("/Boxes");
+  for (int i = 0; i < 70; ++i) slot.folder("/Boxes/Box " + std::to_string(100 + i));
+  FilesRig r(slot);
+  r.open();
+  r.tapFile(0);
+  CHECK(r.path() == "/Boxes" && pageOf(r).first == 1 && pageOf(r).second > 2);
+  const int pages = pageOf(r).second;
+  const Rect row = FilesRig::row(2);
+  const int x = row.x + row.w / 2, y = row.y + row.h / 2;
+  uint32_t downAt = 0;
+  const auto down = [&](int ay) {
+    const Point p = r.app.tapPoint({x, ay, 1, 1});
+    downAt = r.t += 1000;
+    return r.app.tap(p.x, p.y, r.t);
+  };
+  const auto move = [&](int ay, uint32_t ms = 10) {
+    const Point p = r.app.tapPoint({x, ay, 1, 1});
+    r.app.move(p.x, p.y, r.t += ms);
+  };
+  const auto lift = [&](int ay, int ax = -1) {
+    const Point p = r.app.tapPoint({ax < 0 ? x : ax, ay, 1, 1});
+    r.t += 10;
+    return r.app.release(p.x, p.y, r.t - downAt, r.t);
+  };
+  const std::vector<uint8_t> first = r.pixels();
+  // A flick up, from a row: nothing as it comes down, the next page when it
+  // lifts, and the row not opened.
+  logLines.clear();
+  CHECK(down(y) == Refresh::None && r.app.scrollTouch() && r.pixels() == first);
+  move(y - 40, 40);
+  CHECK(lift(y - 60) == Refresh::Fast && pageOf(r).first == 2 && r.path() == "/Boxes");
+  CHECK(logged("ui: contact from=") && logged("move=up reason=flick") && logged("ui: page to=2/"));
+  CHECK(!r.app.scrollTouch());
+  // A flick down, the page before; and again, past the first: nothing.
+  down(y);
+  CHECK(lift(y + kFlickUpMinPx) == Refresh::Fast && pageOf(r).first == 1);
+  down(y);
+  CHECK(lift(y + 80) == Refresh::None && pageOf(r).first == 1 && logged("ui: page unchanged at=1/"));
+  // Up to the last page, and no further.
+  for (int k = 1; k < pages; ++k) {
+    down(y + 100);
+    lift(y);
+  }
+  CHECK(pageOf(r).first == pages);
+  down(y + 100);
+  CHECK(lift(y) == Refresh::None && pageOf(r).first == pages);
+  for (int k = 1; k < pages; ++k) {
+    down(y);
+    lift(y + 100);
+  }
+  CHECK(pageOf(r).first == 1 && r.pixels() == first);
+  // Too short, sideways, or too slow: nothing, and no row opened.
+  logLines.clear();
+  down(y);
+  CHECK(lift(y - kFlickUpMinPx + 1) == Refresh::None && logged("move=none reason=short"));
+  down(y);
+  CHECK(lift(y - 30, x + 60) == Refresh::None && logged("move=right reason=flick"));
+  down(y);
+  r.t += kFlickMaxMs;
+  CHECK(lift(y - 100) == Refresh::None && logged("move=none reason=slow"));
+  // Away and back: no tap.
+  down(y);
+  move(y - kTapMaxAcrossPx - 1);
+  CHECK(lift(y) == Refresh::None && logged("move=none reason=wandered"));
+  CHECK(r.path() == "/Boxes" && pageOf(r).first == 1);
+  // A tap: taken when it lifts, where it came down (row 2: the folder
+  // above is row 0).
+  logLines.clear();
+  CHECK(down(y) == Refresh::None && r.path() == "/Boxes");
+  move(y + 5);
+  CHECK(lift(y + 8) == Refresh::Fast && r.path() == "/Boxes/Box 101" && logged("move=go reason=tap"));
+}
+
+// Kept still: a tap at kContentRestMs, before it lifts; its lift then does
+// nothing.
+void content_flick_rests() {
+  FilesSlot slot;
+  slot.folder("/Boxes");
+  for (int i = 0; i < 70; ++i) slot.folder("/Boxes/Box " + std::to_string(100 + i));
+  FilesRig r(slot);
+  r.open();
+  r.tapFile(0);
+  const Rect row = FilesRig::row(2);
+  const int x = row.x + row.w / 2, y = row.y + row.h / 2;
+  const Point at = r.app.tapPoint({x, y, 1, 1}), still = r.app.tapPoint({x, y + 2, 1, 1});
+  const Point up = r.app.tapPoint({x, y - 100, 1, 1});
+  logLines.clear();
+  const uint32_t downAt = r.t += 1000;
+  CHECK(r.app.tap(at.x, at.y, r.t) == Refresh::None);
+  r.app.move(still.x, still.y, r.t = downAt + kContentRestMs - 20);
+  CHECK(!r.app.takeRestTap() && r.app.scrollStepDue(r.t));
+  r.app.move(still.x, still.y, r.t = downAt + kContentRestMs);
+  CHECK(r.app.takeRestTap() && !r.app.takeRestTap());
+  CHECK(r.app.restTap(r.t) == Refresh::Fast && r.path() == "/Boxes/Box 101" && !r.app.scrollStepDue(r.t));
+  CHECK(logged("ui: contact tap why=hold at=") && logged("held_ms=200"));
+  CHECK(r.app.release(up.x, up.y, 300, r.t += 100) == Refresh::None && logged("move=none reason=tapped"));
+  CHECK(r.path() == "/Boxes/Box 101");
+}
+void content_flicks_interrupted() {
+  FilesSlot slot;
+  slot.folder("/Boxes");
+  for (int i = 0; i < 70; ++i) slot.folder("/Boxes/Box " + std::to_string(100 + i));
+  FilesRig r(slot);
+  r.open();
+  r.tapFile(0);
+  const Rect row = FilesRig::row(2);
+  const Point at = r.app.tapPoint(row), up = r.app.tapPoint({row.x, row.y - 80, row.w, row.h});
+  // A button while the finger is down: its lift does nothing.
+  logLines.clear();
+  CHECK(r.app.tap(at.x, at.y, r.t += 1000) == Refresh::None);
+  r.key(Key::LeftButton);
+  CHECK(!r.app.scrollTouch() && logged("ui: contact dropped why=key"));
+  CHECK(r.app.release(up.x, up.y, 90, r.t += 90) == Refresh::None && pageOf(r).first == 1);
+  // Its lift missed, the next touch drops it.
+  CHECK(r.app.tap(at.x, at.y, r.t += 1000) == Refresh::None);
+  r.app.tap(at.x, at.y, r.t += 1000);
+  CHECK(logged("ui: contact dropped why=touch") && r.app.scrollTouch());
+  r.app.release(at.x, at.y, 80, r.t += 80);
+  CHECK(r.path() == "/Boxes/Box 101");
+  // Or the firmware says it will not come.
+  r.app.dropTouch("no_lift");
+  // A list of one page takes a tap as it comes down, as before.
+  FilesSlot one;
+  one.folder("/Few");
+  one.folder("/Few/Box");
+  FilesRig s(one);
+  s.open();
+  s.tapFile(0);
+  CHECK(s.path() == "/Few" && pageOf(s).second == 1);
+  const Point p = s.app.tapPoint(FilesRig::row(1));
+  CHECK(s.app.tap(p.x, p.y, s.t += 1000) == Refresh::Fast && !s.app.scrollTouch() && s.path() == "/Few/Box");
+}
+
 void test_scroll_drag() {
   scroll_bar_places();
   scroll_everywhere();
@@ -800,6 +961,9 @@ void test_scroll_drag() {
     CHECK(checkScrollDrag(r, std::to_string(pages) + " pages"));
   }
   scroll_pictures();
+  content_flicks();
+  content_flick_rests();
+  content_flicks_interrupted();
 }
 
 }  // namespace

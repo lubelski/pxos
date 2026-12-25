@@ -2955,6 +2955,7 @@ Refresh App::storageChanged() {
 Refresh App::key(Key k, uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
+  dropContent("key");
   const Refresh was = dropScroll("key");
   return noteRefresh(moreRefresh(was, keyAny(k)));
 }
@@ -2962,7 +2963,8 @@ Refresh App::key(Key k, uint32_t nowMs) {
 Refresh App::tap(int x, int y, uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
-  const Refresh was = dropScroll("touch");  // the last one's lift was missed
+  dropContent("touch");  // the last one's lift was missed
+  const Refresh was = dropScroll("touch");
   const Point p = portraitToScreen(orientation(), x, y);
   return noteRefresh(moreRefresh(was, tapAny(p.x, p.y)));
 }
@@ -2971,6 +2973,7 @@ Refresh App::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   nowMs_ = nowMs;
   const UseFont use(*this, screenFont());
   if (scroll_.on()) return liftScroll(x, y, heldMs);
+  if (content_.on()) return liftContent(x, y, heldMs);
   if (navActive_) {
     // The Navigator's control: a flick moves the focus, a tap is Go
     // (flick.h), as the reader holds the screen.
@@ -3070,6 +3073,9 @@ Refresh App::tapAny(int x, int y) {
   // Near the right edge, or on a book's line, nothing yet: a drag there
   // scrolls.
   if (beginScroll(x, y) || beginReaderLine(x, y)) return Refresh::None;
+  // On a paged screen's content, nothing yet either: a flick there turns a
+  // page, and a tap is taken when it lifts or keeps still (flick.h).
+  if (beginContentFlick(x, y)) return Refresh::None;
   return tapArea(x, y);
 }
 
@@ -5744,6 +5750,7 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   if (card_) saveCardAppState("sleep");
   saveCardPlace();
   flickActive_ = false;
+  dropContent("sleep");
   dropScroll("sleep");
   sleepClock_ = clockMs(nowMs) / 1000;
   sleepClockKnown_ = clockKnown_;

@@ -40,7 +40,8 @@ upright or turned a quarter either way, with the device bar down the side
 ([docs/orientation.md](docs/orientation.md)), and the bar can be laid
 out as a Palm-style 5-way navigator that moves a focus on the launcher and
 the Memos and Tasks lists ([docs/navigator.md](docs/navigator.md)). A list
-of many pages scrolls by dragging near its right edge
+of many pages turns a page at a flick up or down anywhere on it, and
+scrolls by dragging near its right edge
 ([docs/scrolling.md](docs/scrolling.md)). Calc is a pocket
 calculator with a memory and Recent Calculations
 ([docs/calc.md](docs/calc.md)), and Clock shows the time large and
@@ -517,6 +518,18 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   .pio/host/test_ui`. A touch there does nothing until it lifts, so a test
   that taps through `App::tap()` itself must call `release()` (`Rig::tap()`
   does).
+- A flick on a paged screen's content (`ContentFlick` and
+  `classifyContent()` in `src/ui/flick.h`, the App's side at the end of
+  `app_scroll.cpp`) covers the area from `scrollTop()` to `scrollBottom()`
+  wherever `scrollDragHere()` holds, so on those screens every tap in the
+  list, its rows and the buttons under it, is taken at its lift, not its
+  press, and `App::scrollTouch()` is true until then. A tap kept still for
+  `kContentRestMs` is taken before the lift: `App::move()` notices,
+  `main.cpp`'s `followTouch()` queues an `Input::Rest`, and
+  `App::restTap()` takes it, so it goes through the queue as a press does.
+  Its tests are `content_flicks*()` in `test_ui_scroll.h`, and
+  `sim/scenarios/ui-flick-content.txt`. Files' first row in a folder is
+  the folder above, so `FilesRig::row(2)` is its second entry.
 - What `Surface::clip()` gives is in drawing coordinates and what
   `setClip()` takes is in the screen's: putting a clip back adds the shift.
 - A card app that is a list of records is `src/ui/card_fields.*` (what

@@ -257,6 +257,14 @@ count scroll/ui-scroll.log '^ui: scroll end why=(key|sleep) ' 2
 count scroll/ui-scroll.log '^ui: scroll tap ' 1
 count scroll/ui-scroll.log '^ui: shown .* overlay=none refresh=full .* drawn=bar ' 0
 count scroll/ui-scroll.log 'Flummery|Balderdash' 0
+# A flick anywhere on a paged list turns a page (docs/scrolling.md), in
+# the same folder: three page turns, and a tap taken at its lift and one
+# taken by keeping still.
+runin flick x4sim ui-flick-content --card-dir "$OUT/scroll/sd"
+count flick/ui-flick-content.log '^ui: page to=' 3
+count flick/ui-flick-content.log '^ui: contact .* reason=flick$' 4
+count flick/ui-flick-content.log '^ui: dialog open name=file_details$' 2
+count flick/ui-flick-content.log 'Flummery|Balderdash' 0
 # Preferences > Storage, once per model microSD card (x4sim --sd-card).
 for card in fat32 none exfat read-fail write-fail; do
   runin storage-$card x4sim ui-storage --sd-card $card

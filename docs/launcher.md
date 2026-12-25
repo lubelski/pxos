@@ -487,6 +487,10 @@ an experiment here, not on screen.
     More than 16 px across is nothing (`sideways`).
   Up and Down act as from a bar slot: they close an open menu or popup.
   A button set to Scroll does nothing on a press.
+- A flick on a list's own content turns the other way: up there shows the
+  next page, as in WxOS, since the finger pushes the list
+  ([scrolling.md](scrolling.md#flicking-a-page)). The slot keeps its own
+  way, a flick up being Page up, as its triangles point.
 - Why a flick down needs so much less travel than a flick up: in the
   device's log, the last point reported for a finger running off the
   bottom edge was never below about y 782, so flicks down that started
