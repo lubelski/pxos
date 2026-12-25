@@ -8,15 +8,15 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:285,247
 0:WAIT:^ui: shown screen=memos .*n=3 
-200:TAP:80,676
+200:TAP:80,766
 0:WAIT:^ui: shown screen=memo:10/10 .*n=4 
-200:TAP:381,618
+200:TAP:381,698
 0:WAIT:^ui: kb key=\*
-700:TAP:357,494
+700:TAP:357,574
 0:WAIT:^ui: kb key=\*
-700:TAP:428,556
+700:TAP:428,636
 0:WAIT:^ui: kb key=\*
-700:TAP:381,556
+700:TAP:381,636
 0:WAIT:^ui: kb key=\*
 # Home saves it on the way out.
 700:HOME

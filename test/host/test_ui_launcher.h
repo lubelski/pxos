@@ -37,10 +37,10 @@ constexpr Point kAppCatOk = {94, 614 + 28}, kAppCatCancel = {250, 614 + 28};
 // The scroll bar's arrows, inside the dialog's right edge (a long list).
 constexpr Point kAppCatUp = {452, 90}, kAppCatDown = {452, 575};
 Point appCatItem(int k, bool longList, int sel, int item) {
-  return popupItemAt(8 + 272, appCatRowTop(k, longList), kAppPicker, 5, sel, {480, 720}, item);
+  return popupItemAt(8 + 272, appCatRowTop(k, longList), kAppPicker, 5, sel, {480, 800}, item);
 }
 void openAppCategory(Rig& r) {
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(logged("ui: menu open title=App"));
   CHECK(tapMenu(r, 0) != Refresh::None);  // App > Category…, as the menu closes
   CHECK(logged("ui: menu item=\"Category…\""));
@@ -69,7 +69,7 @@ void test_launcher_categories() {
   renderBoth(a, r.t, "launcher-picker");
   {
     Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
-    CHECK(tapSeen(t, 720 - 15 - Surface::textWidth(fonts::kBold, "All") / 2, 28) == Refresh::Fast);
+    CHECK(tapSeen(t, 800 - 15 - Surface::textWidth(fonts::kBold, "All") / 2, 28) == Refresh::Fast);
     renderBoth(t.app, t.t, "turned-launcher-picker");
   }
   r.tap(240, 650);  // outside: closed
@@ -104,14 +104,14 @@ void test_launcher_categories() {
       renderBoth(t.app, t.t, (std::string("turned-launcher-") + names[c]).c_str());
       // With the keyboard open: still one page, turned beside the strip
       // and upright above the keys.
-      tapSeen(t, 760, 336);
+      t.keyboardTap();
       CHECK(t.at("screen=launcher page=1/1"));
       if (c == 2) renderBoth(t.app, t.t, "strip-launcher-Utilities");
     }
     {
       Rig k(testDefaults(), &store, nullptr);
       k.app.setAppPrefs(a.appPrefs());
-      k.tap(kBarKeyboard, kBarY);
+      k.keyboardTap();
       CHECK(k.at("screen=launcher page=1/1"));
       if (c == 2) renderBoth(k.app, k.t, "launcher-keyboard-Utilities");
     }
@@ -144,7 +144,7 @@ void test_launcher_categories() {
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.at("screen=launcher page=1/1 overlay=none category=1"));
   // Home with a menu open on the launcher only closes it.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(r.key(Key::BottomButton) == Refresh::Fast);
   CHECK(r.at("screen=launcher page=1/1 overlay=none category=1"));
 
@@ -230,9 +230,9 @@ void test_app_category_dialog() {
   MemoRig r(&store);
   App& a = r.app;
   const uint32_t main = catNumber(a, kCatLauncher, "Main");
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   renderBoth(a, r.t, "launcher-menu-app");
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   // Showing Main: Memos and Tasks.
   chooseLauncherCategory(r, "All", 0, 1);
   openAppCategory(r);
@@ -296,7 +296,7 @@ void test_app_category_dialog() {
   // Calc to Tools (now Main, System, Tools, Utilities, Unfiled, Edit…).
   const char* const withTools[] = {"Main", "System", "Tools", "Utilities", "Unfiled", "Edit Categories…"};
   tapRow(r, 0);
-  const Point tools = popupItemAt(8 + 272, appCatRowTop(0, false), withTools, 6, 3, {480, 720}, 2);
+  const Point tools = popupItemAt(8 + 272, appCatRowTop(0, false), withTools, 6, 3, {480, 800}, 2);
   r.tap(tools.x, tools.y);
   tapButton(r, 0);
   CHECK(a.categories().memberOf(kCatLauncher, "calc") == catNumber(a, kCatLauncher, "Tools"));
@@ -304,8 +304,8 @@ void test_app_category_dialog() {
   // row follows to Unfiled before OK.
   openAppCategory(r);
   tapRow(r, 0);
-  r.tap(popupItemAt(8 + 272, appCatRowTop(0, false), withTools, 6, 2, {480, 720}, 5).x,
-        popupItemAt(8 + 272, appCatRowTop(0, false), withTools, 6, 2, {480, 720}, 5).y);
+  r.tap(popupItemAt(8 + 272, appCatRowTop(0, false), withTools, 6, 2, {480, 800}, 5).x,
+        popupItemAt(8 + 272, appCatRowTop(0, false), withTools, 6, 2, {480, 800}, 5).y);
   CHECK(over(r, "edit_categories"));
   // Tools is chosen (the row's): Delete.
   tapButton(r, 3);
@@ -321,21 +321,21 @@ void test_app_category_dialog() {
   r.app.setLauncherApps(longLauncher());
   chooseLauncherCategory(r, "Main", 1, 0);  // All
   openAppCategory(r);
-  // At Compact's line thirteen rows fit a page, so the list is two pages:
-  // the paging is checked at the others' line.
+  // At Compact's line thirteen rows fit a page, so the list is three
+  // pages: the paging is checked at the others' line.
   if (lay().line != kClassicLine) {
-    CHECK(logged("ui: dialog open name=app_category apps=23 rows=13 pages=2"));
+    CHECK(logged("ui: dialog open name=app_category apps=29 rows=13 pages=3"));
     renderBoth(a, r.t, "app-category-long-page1");
     tapButton(r, 1);
   } else {
-  CHECK(logged("ui: dialog open name=app_category apps=23 rows=8 pages=3"));
+  CHECK(logged("ui: dialog open name=app_category apps=29 rows=8 pages=4"));
   renderBoth(a, r.t, "app-category-long-page1");
   // Calendar (the second row) to Main.
   tapRow(r, 1);
   const Point calMain = appCatItem(1, true, 3, 0);
   r.tap(calMain.x, calMain.y);
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
-  CHECK(logged("ui: app category page=2/3"));
+  CHECK(r.downKey() == Refresh::Fast);
+  CHECK(logged("ui: app category page=2/4"));
   renderBoth(a, r.t, "app-category-long-page2");
   // Security, on the page's last row (the 16th app): its list opens over
   // it, moved up to stay on the screen.
@@ -345,14 +345,17 @@ void test_app_category_dialog() {
   r.tap(470, 30);  // outside the list: back to the dialog
   CHECK(over(r, "app_category"));
   CHECK(r.key(Key::RightButton) == Refresh::Fast);  // Page down
-  CHECK(logged("ui: app category page=3/3"));
+  CHECK(logged("ui: app category page=3/4"));
+  CHECK(r.key(Key::RightButton) == Refresh::Fast);
+  CHECK(logged("ui: app category page=4/4"));
   CHECK(r.key(Key::RightButton) == Refresh::None);
   CHECK(r.tap(kAppCatUp.x, kAppCatUp.y) == Refresh::Fast);
-  CHECK(logged("ui: app category page=2/3"));
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+  CHECK(logged("ui: app category page=3/4"));
+  CHECK(r.upKey() == Refresh::Fast);
+  CHECK(r.upKey() == Refresh::Fast);
   CHECK(r.tap(kAppCatUp.x, kAppCatUp.y) == Refresh::None);
   CHECK(r.tap(kAppCatDown.x, kAppCatDown.y) == Refresh::Fast);
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+  CHECK(r.upKey() == Refresh::Fast);
   // OK applies the choice made on page 1.
   tapButton(r, 0);
   CHECK(a.categories().memberOf(kCatLauncher, "calendar") == main);
@@ -364,8 +367,8 @@ void test_app_category_dialog() {
     t.app.setLauncherApps(longLauncher());
     tapSeen(t, 30, 20);
     tapMenu(t, 0);
-    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=23 rows=5 pages=5"
-                                            : "ui: dialog open name=app_category apps=23 rows=8 pages=3"));
+    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=29 rows=5 pages=6"
+                                            : "ui: dialog open name=app_category apps=29 rows=8 pages=4"));
     renderBoth(t.app, t.t, "turned-app-category-long");
   }
   r.app.setLauncherApps(organizerLauncherApps());
@@ -420,7 +423,7 @@ void test_menu_items_all_work() {
         const chrome::TitleRow row =
             follows ? chrome::titleRow(lay(rowFont), fonts::family(rowFont).bold) : chrome::TitleRow{};
         logLines.clear();
-        r.tap(kBarMenu, kBarY);
+        r.menuTap();
         const Rect t = chrome::menuTitleRect(menus.data(), static_cast<int>(menus.size()), static_cast<int>(m), row);
         r.tap(t.x + t.w / 2, 26);
         CHECK(logged((std::string("ui: menu open title=") + c.menus[m].first).c_str()));

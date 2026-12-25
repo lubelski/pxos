@@ -6,12 +6,12 @@
 0:WAIT:^ui: card records app=contacts count=0$
 0:WAIT:^ui: shown screen=card:contacts page=1/1 overlay=none
 0:SHOT:records-empty.png
-200:TAP:80,676
-0:WAIT:^ui: shown screen=card:contacts:edit page=1/3 overlay=none kb=letters
-300:TAP:64,556
-700:TAP:346,556
-0:WAIT:^ui: shown screen=card:contacts:edit page=1/3 overlay=none kb=letters
-1500:TAP:80,426
+200:TAP:80,766
+0:WAIT:^ui: shown screen=card:contacts:edit page=1/2 overlay=none kb=letters
+300:TAP:64,636
+700:TAP:346,636
+0:WAIT:^ui: shown screen=card:contacts:edit page=1/2 overlay=none kb=letters
+1500:TAP:80,506
 0:WAIT:^ui: store load app=card-contacts records=0 .*reason=new$
 0:WAIT:^ui: store save app=card-contacts mode=rewrite why=new records=1 .*ok=1$
 0:WAIT:^ui: record saved app=contacts id=[0-9a-f]{8} ok=1 why=done$

@@ -1,7 +1,7 @@
 # Launcher and Preferences (v0.2)
 
-The organizer's shell: a Palm-style launcher, the device bar and menus every
-screen shares, and a Preferences app. Every later app opens from the
+The organizer's shell: a Palm-style launcher, the title row, the menus and
+the floating bar every screen shares, and a Preferences app. Every later app opens from the
 launcher and reads its settings from Preferences.
 
 The design is the Figma file
@@ -10,7 +10,8 @@ Page "Remaster v2" is v0.1: an "HD remaster" of Palm OS, with Palm's layout,
 proportions and behavior rebuilt for a 480x800 touch screen. Page "v0.2"
 holds the changes after v0.1 ran on the device: a lighter refresh when an
 overlay closes, one line where a dropdown meets the menu bar, shadows on
-dropdowns, and the configurable device bar. The icons are original drawings.
+dropdowns, and the configurable device bar (gone since 2026-12-25). The
+icons are original drawings.
 The design's type is Inter; since 2026-12-01 every text is drawn instead in
 the project's own Palm-like pixel fonts ([fonts.md](fonts.md)), drawn fresh
 for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
@@ -23,9 +24,9 @@ for this panel. No Palm logos, names, trademarks or bitmap fonts are used.
 | Drawing layer | `src/ui/gfx.h` | The portrait screen as one byte of tone per pixel, anti-aliased shapes, text, and presenting to the panel. |
 | Render mode | `src/ui/config.h` | The one place Mono or Gray4 is chosen. |
 | Fonts | `src/ui/font.h`, `fonts.h`, `font_data.h`, `font_data_*.cpp` | The pixel fonts, 1 bit a pixel: the collection (Classic, Thin, Compact and Block) and the display digits, compiled from `fonts/` by `scripts/generate_fonts.sh`; `fonts.h` holds the default font's styles in use and each app's Font choices ([fonts.md](fonts.md)). |
-| Shared parts | `src/ui/chrome.h` | Title row, device bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
+| Shared parts | `src/ui/chrome.h` | Title row, floating bar, scroll bar, command buttons, pickers, menus, popup lists, dialogs. |
 | Preferences' index | `src/ui/prefs_index.h` | The table of sections and panels, and the index laid out from it. |
-| Icons | `src/ui/icons.h` | The apps' icons, their numbers and names, and the device bar's icons, from the design's geometry. |
+| Icons | `src/ui/icons.h` | The apps' icons, their numbers and names, and the actions' icons, from the design's geometry. |
 | The shell | `src/ui/app.h` | Screens, overlays, what each tap and key does, and which refresh it needs. |
 | Settings | `src/ui/settings.h`, `clock.h` | What Preferences stores, its byte format, the controls and their actions, the label style, and the clock. |
 | Build id | `scripts/build_id.sh`, `scripts/pio_build_id.py` | The id the launcher shows, from git at each firmware build. |
@@ -45,9 +46,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   mark in an empty outline when the level is not known
   ([power.md](power.md#the-battery)). The twelve fit one page every way,
   with the keyboard open too, so there is no scroll bar; a longer list
-  (a later build's) pages as before: Up and Down in the device bar, the
-  scroll bar's arrows, and the side buttons (by default) turn a whole
-  page, and the scroll bar shows only when there is more than one. Tapping an icon shows its
+  (a later build's) pages as before: a flick on it, the scroll bar's
+  arrows, and the side buttons (by default) turn a whole page, and the scroll bar shows only when there is more than one. Tapping an icon shows its
   cell inverted, then opens the app. Its labels' font and spacing are its
   own, in Options > Display Options… ([below](#display-options)). With the keyboard open, see
   [The keyboard on every screen](#the-keyboard-on-every-screen).
@@ -61,12 +61,14 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   and in their categories, while a card that has some is in. Their icons
   are 60 x 60 px pictures, the part of a cell that all of PxOS's own lie in
   (`kIconSize` in `src/ui/icons.h`), or a card with the app's first letter.
-- **Device bar,** on every screen: 4, 5 or 6 equal slots, each set in the
-  Buttons panel. By default five: Menu, Keyboard, the time, Up, Down. Slots
-  do not draw a pressed state. See [The device bar](#the-device-bar).
-- **Home** is an action like the others, on the bottom button by default.
-  It goes to the launcher from any screen, closing whatever is open, on
-  the category the launcher last showed. On the launcher, with nothing
+- **No device bar** since 2026-12-25: the app area is the whole screen.
+  A hold of the home button opens the **floating bar**, 4, 5 or 6 actions
+  over the foot of the screen, set in Preferences > Floating Bar. See [The
+  home button and the floating bar](#the-home-button-and-the-floating-bar).
+- **Home** is a tap of the home button, the capacitive pad below the
+  screen, and not reassignable. It can also sit in a floating bar slot or
+  on a side button. It goes to the launcher from any screen, closing
+  whatever is open, on the category the launcher last showed. On the launcher, with nothing
   open, it steps to the next category, as Palm's did
   ([below](#the-launchers-categories)).
 - **Title row and action bar.** An app's title sits at the left of its
@@ -74,8 +76,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   Command buttons sit on an action bar along the area's foot, under a 2 px
   rule, and on the keyboard while it is open
   ([layout.md](layout.md#the-title-row-and-the-action-bar)).
-- **Menus.** The Menu action, or a tap on the title, opens the
-  full-width menu bar with the first menu's dropdown. The dropdown hangs
+- **Menus.** A tap anywhere on the title row (but on a picker or
+  Datebook's arrows), or the Menu action, opens the full-width menu bar
+  with the first menu's dropdown; on a screen with no menus it does
+  nothing. The dropdown hangs
   from the bar's rule with no top border, so the two meet in one line.
   Another title switches menus. An item, a tap outside, or Menu again closes
   it. Every item does what it says: the items that opened a "Not
@@ -136,7 +140,8 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 - **Fonts** is a viewer of the pixel fonts: every glyph of a font at the
   panel's pixels, one enlarged with its metrics, sample text, and the
   sizes side by side. See [fonts-app.md](fonts-app.md).
-- **Keyboard** opens and closes the docked keyboard, on every screen. See
+- **Keyboard** opens and closes the docked keyboard, on every screen; a tap
+  on a text field opens it there. See
   [The keyboard on every screen](#the-keyboard-on-every-screen).
 - **Build id.** The launcher's title row shows which build is running, in
   Standard after the battery, cut with an ellipsis to end 12 px before the
@@ -163,8 +168,10 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
   Right edge up and Right edge down; choosing one turns the screen at once
   ([orientation.md](orientation.md)). Developer mode, last, Off or On, lets
   serial commands drive the interface ([developer-mode.md](developer-mode.md)).
-- **Preferences > Buttons.** See [The Buttons panel](#the-buttons-panel)
-  and [The device bar](#the-device-bar).
+- **Preferences > Buttons** and **Preferences > Floating Bar.** See [The
+  Buttons panel](#the-buttons-panel), [The Floating Bar
+  panel](#the-floating-bar-panel) and [The home button and the floating
+  bar](#the-home-button-and-the-floating-bar).
 - **Preferences > Text.** The default font, the font of the collection
   the interface draws in and every app whose own Font is System
   (Classic, Thin, Compact or Block, [fonts.md](fonts.md#the-collection-and-the-default-font)).
@@ -326,134 +333,108 @@ scrolled list's would be.
 
 ### The Buttons panel
 
-Regrouped on 2026-12-07 from one list of pickers (owner: "a giant list of
-dropdowns", "pretty wonky") to the design page "Buttons panel" (rows 2 B,
-3 B, 4a A and 4b A2), in `src/ui/app_buttons.cpp`:
+Regrouped on 2026-12-07 from one list of pickers to the design page
+"Buttons panel", and again on 2026-12-25 when the device bar went
+([without-the-device-bar.md](without-the-device-bar.md)), in
+`src/ui/app_buttons.cpp`:
 
-- **Bar:** the bar's layout, first and apart from the controls, as push
-  buttons: **Button Bar** (4, 5 or 6 equal slots) or **5-way Nav** (the
-  navigator, [navigator.md](navigator.md)). The owner's names: "slots was
-  always a wonky way to say this". With Button Bar, **Slots:** 4, 5 or 6
-  follows, as push buttons; with 5-way Nav it is not shown.
-- Three groups under headings with a rule: **Bar**, the bar's slots in
-  order as a row of tiles, each its action's icon as the bar draws it with
-  its name under it (with 5-way Nav the control sits between slots 2 and 3,
-  and takes no tap); **Side buttons**, a row each, its tile and "Left: Page
-  up" (turned, "Upper:" and "Lower:"); **Bottom button**, a row.
-- A tap on a tile or a row opens the **action list**: the twelve actions,
-  each its icon on a black tile and its name (owner: "quite sharp. self
-  explanatory"), two columns of six upright at Classic's line, one column
-  where two would not fit across (Block's wider names).
-- **One line says where Home is**, always: "Home is on the bottom
-  button." Nothing is refused. Taking Home off the last control, or a
-  layout or count that hides it, goes through, and Home moves: to the
-  bottom button, or to bar slot 1 when the bottom button is what gave it
-  up. The line then says "Home moved to bar slot 1." until the next
-  change on the panel (row 4b A2; owner: "ooh this is nice"). The design
-  drew bar slot 1 for every case; the build's rule, the bottom button
-  first, is the one that holds. The log says `ui: buttons home_given
-  control=bar_slot_1 why=action` (`why=bar_layout`, `bar_slots`).
-- Every part keeps the 44 px touch floor ([layout.md](layout.md)): push
-  buttons 44 tall (4, 5 and 6 are 44 wide), tiles 60 tall and at least
-  65 wide, rows 52.
-- Turned, the panel is the same 480 px column centered in the area, as
-  every panel is, and pages with the scroll bar, Up and Down.
-- Default restores the shipped choices: Button Bar, five slots.
-- The bar's layout is in the panel, not a picker in the title row: the
-  title row's upper right is for getting around, not for settings whose
-  effect reaches elsewhere ([design-notes.md](design-notes.md)).
+- **Side buttons**, under a heading with a rule: a row each, its action's
+  icon on a black tile and "Left: Page up" (turned, "Upper:" and
+  "Lower:"). A tap on a row opens the **action list**: Home, Menu,
+  Keyboard, Page up, Page down, Full refresh, Rotation, Light and Nothing,
+  each its icon on a black tile and its name, in two columns where they
+  fit.
+- **Home button**, under its heading: one row, the home icon and "Tap:
+  Home", "Hold: Floating bar". It is fixed, so it opens nothing.
+- Rows keep the 44 px touch floor ([layout.md](layout.md)).
+- Default restores Page up and Page down.
 
-The names in `settings.txt` and the log keep the words they had, so files
-already written read the same: `bar-layout: Slots` or `Navigator`,
-`ui: bar layout=Slots`. Only what the screen shows changed.
+Until 2026-12-25 the panel also held the bar's layout (Button Bar or 5-way
+Nav, [navigator.md](navigator.md)), its slot count and its slots, and a line
+saying which control had Home, since Home had to stay on a control the
+device showed. With the home button always Home, that rule went.
 
-## The device bar
+### The Floating Bar panel
 
-The bar's other layout, 5-way Nav (Preferences > Buttons > Bar), is a 96
-px bar with a 5-way control in its middle and four slots of its own: see
-[navigator.md](navigator.md). The rest of this section is the Button Bar
-layout, the default.
+New on 2026-12-25, in the Personal section of the index between Buttons
+and Keyboard (the index is alphabetical), in `src/ui/app_buttons.cpp`:
 
-The bar along the bottom of every screen has 4, 5 or 6 equal slots
-(Preferences > Buttons > Slots; 5 by default), 120, 96 or 80 px each,
-numbered from 1 on the left (owner's direction, 2026-11-29: "add options
-for device bar for it to have 4, 5, or 6 slots"). Turned, each slot stays
-where it is on the device ([orientation.md](orientation.md)). The bottom button, the
-capacitive pad below the screen, is another control. FreeInk calls it the
-Home key; the code and the logs call it the bottom button
-(`ui: key bottom`). The two side buttons are two more.
+- **Slots:** 4, 5 or 6, as push buttons; 5 by default.
+- The bar itself, drawn as it will look, white on black, its slots' icons
+  and labels. A tap on a slot opens its action list: Menu, Keyboard,
+  Light, Rotate, Refresh, Home, Page up and Page down.
+- Under it, "Hold the home button to open it."
+- Default restores five slots: Menu, Keyboard, Light, Rotate, Refresh.
+- Fewer slots hide the last ones; their actions stay saved, so more slots
+  bring them back. The log says `ui: floating_bar slots=4`.
 
-| Action | In a slot | Pressed or tapped |
+## The home button and the floating bar
+
+The capacitive pad below the screen is the **home button**. FreeInk calls
+it the Home key; the logs call it the bottom button (`ui: key bottom`).
+
+- **A tap** goes Home ([Home](#what-it-does)), on release, as before.
+- **A hold** of 700 ms opens the **floating bar** (`ui: key bottom hold`,
+  `ui: floating_bar open slots=5`). The time is the firmware's long press
+  of the home key, FreeInk's `HOME_KEY_LONG_PRESS_MS`. A hold does not
+  also go Home.
+
+The floating bar floats over the foot of the screen: white on black, 12 px
+corners, no shadow, no time, 12 px clear of the sides and the foot, at most
+456 px wide and centred, 100 px tall, the same bar held either way. Its
+slots share its width, each its action's icon over its label in Compact.
+Slots never draw a pressed state. Dark turns it over with the rest of the
+screen ([display.md](display.md)).
+
+- **An action** closes the bar, then runs (`ui: floating_bar slot=4
+  action="Rotation"`).
+- **A tap off it** closes it and does nothing else (`ui: close
+  overlay=floating_bar why=tap_outside`).
+- **Another hold** closes it (`why=hold`); so does a tap of the home
+  button, which then goes Home.
+- **Over a menu or a picker's list** a hold closes that and opens the bar
+  (`ui: close overlay=menu why=floating_bar`). Over a dialog or an alert,
+  which are modal, it does nothing (`ui: floating_bar ignored
+  why=dialog`), nor while the screen is busy (`why=busy`).
+
+| Action | Its icon | What it does |
 |---|---|---|
 | Home | the launcher's grid, three tiles by two, under a small 2 px roof, the same held any way ([orientation.md](orientation.md#the-bars-arrows)) | Goes to the launcher |
-| Menu | the menu bar, solid, with its list hanging from it | Opens or closes the menu bar |
-| Keyboard | the keyboard icon alone while the keyboard is closed; while it is open, with a chevron the way it retracts: down upright, back into the bar turned. The keyboard stays put and only the chevron comes and goes ([orientation.md](orientation.md#the-bars-arrows)) | Opens or closes the keyboard, on any screen |
-| Time | the time, as v0.1 drew it | Nothing |
-| Up | an up arrow | Turns a page back |
-| Down | a down arrow | Turns a page on |
-| Nothing | a blank slot | Nothing; the slot ignores taps |
-| Scroll | both triangles, one above the other | A flick up that starts on the slot pages up, a flick down pages down; a tap on its upper half pages up, on its lower half down. A press of a button set to it does nothing. An experiment: see [Scroll](#scroll-an-experiment) |
-| Full refresh | a screen caught mid-flash: a page, its top-left half solid, the rest showing three lines | Redraws the screen as it is with a full refresh, to clear ghosting. Nothing else changes: an open menu, popup, dialog or keyboard stays open. See [Full refresh](#full-refresh) |
-| Rotation | the screen it will become: the next orientation's outline, solid, with its bar edge a thick band, over a faint outline of the screen as it is held now ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
-| Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. Nothing on the screen changes, and an open menu stays. No control has it by default. See [light.md](light.md) |
-| Esc | an arrow going up and to the left, its head open | Lets go of the 5-way navigator's focus; nothing when nothing is focused. The 5-way Nav layout's slot 3 by default. See [navigator.md](navigator.md) |
+| Menu | the menu bar, solid, with its list hanging from it | Opens the menu bar |
+| Keyboard | the keyboard icon alone while the keyboard is closed; while it is open, with a chevron pointing down | Opens or closes the keyboard, on any screen |
+| Page up, Page down | an up or a down arrow | Turns a page back or on |
+| Full refresh ("Refresh" in the bar) | a screen caught mid-flash: a page, its top-left half solid, the rest showing three lines | Redraws the screen as it is with a full refresh, to clear ghosting. See [Full refresh](#full-refresh) |
+| Rotation ("Rotate" in the bar) | the screen it will become: the next orientation's outline, solid, over a faint outline of the screen as it is held now ([orientation.md](orientation.md#the-bars-arrows)) | Turns the screen between Upright and the turned orientation last chosen, Right edge up until one has been. See [orientation.md](orientation.md) |
+| Light | a sun: a ring with eight rays | Turns the frontlight on or off at the brightness and warmth Preferences > Light holds. See [light.md](light.md) |
+| Nothing (side buttons only) | a blank tile | Nothing |
 
 | Control | Default |
 |---|---|
 | Left button, Right button | Page up, Page down |
-| Bar slots 1 to 5 | Menu, Keyboard, Time, Up, Down |
-| Bar slot 6 | Nothing (shown only with 6 slots) |
-| Bottom button | Home, where Palm's own Home key sat |
+| Floating bar slots 1 to 5 | Menu, Keyboard, Light, Rotate, Refresh |
+| Floating bar slot 6 | Home (shown only with 6 slots) |
+| Home button | Tap: Home; hold: the floating bar (fixed) |
 
-**Any action, anywhere; Home stays.** Any control may take any action, and
-two controls may share one (owner's direction, 2026-11-29: "don't block two
-slots having the same action"). Choosing an action changes only that
-control. The one rule: Home stays on at least one control the device shows
-("require a home control, yes"). A bar slot past the bar's count is not
-shown and does not count. Nothing is refused for it (2026-12-07): choosing
-another action for the last control with Home moves Home, and the panel
-says where ([The Buttons panel](#the-buttons-panel)). Until then that
-choice was refused with a "Home is needed" alert, which the owner got
-stuck on.
-On the side buttons' rows Up and Down read "Page up" and "Page down", as in
-v0.1; they are the same actions. v0.2's swap rule is gone.
+Two controls may share an action, and nothing is refused. On the side
+buttons' rows Up and Down read "Page up" and "Page down".
 
-**Up centered.** Slot 5 to Home, the bottom button to Down, slot 3 to Up
-and slot 4 to Time puts Up right above the bottom button, which pages down.
-They are ordinary choices, not a mode. Giving the bottom button Down first
-moves Home to bar slot 1; give slot 5 Home and slot 1 Menu again. The design assumes the bottom
-button is centered under the screen (x = 240, the middle of slot 3). That
-is not measured.
+**While something is open.** The home button's tap closes it and goes to
+the launcher. The side buttons act only as Home or Menu while anything is
+open. Full refresh works whatever is open, from a side button, and leaves
+it open.
 
-**While something is open.** Home closes it and goes to the launcher.
-Menu closes an open menu and does nothing over a popup or dialog, as in
-v0.1. With a menu or popup open, a tap on any other slot closes it, as any
-tap outside does; with a dialog open, the other slots do nothing. A blank
-slot ignores the tap whatever is open. The side buttons and the bottom
-button act only as Home or Menu while anything is open. Full refresh works
-whatever is open, from a slot or a button, and leaves it open. Rotation
-works whatever is open too: a menu or popup closes, and a dialog turns
-with the screen.
-
-**Nothing** may sit on any number of controls; the last Home becoming
-Nothing moves Home, as any other action does.
-
-**Fewer slots, more slots.** Going down from 6 to 4 hides the last slots
-and their rows; their actions stay saved, so going back up brings them
-back as they were. A count is never refused (owner, 2026-12-07: "it
-should not be possible to get blocked"): one that would hide the only Home
-gives Home to the bottom button as well, with no alert, as a change of the
-bar's layout does ([navigator.md](navigator.md#the-setting)); the log says `ui:
-buttons home_given control=bottom_button why=bar_slots`. Every action's icon
-fits a slot of 80 px: the host tests check that nothing of it touches the
-slot's edges. Settings saved by older firmware load with 5 slots.
+**Retired with the device bar** (2026-12-25): the bar itself and its
+layouts, the Time action (the launcher's tab keeps the time), Scroll (a
+flick on a list's content pages it, [scrolling.md](scrolling.md)), Esc (it
+served the 5-way Nav's focus) and the bar's flick. Settings that held
+them load as described in [Saved settings](#saved-settings-from-v01).
 
 ### Full refresh
 
 The owner asked whether the bar's slots could take a full refresh ("did we
 ever add 'full refresh' as an option for those slots as well?",
-2026-11-30). Full refresh is an ordinary action in every picker, and no
-control has it by default.
+2026-11-30). Full refresh is an ordinary action for the side buttons and
+the floating bar, and the floating bar has it by default.
 
 - It redraws the screen as it is and asks for one full refresh, which
   clears the ghosts that fast refreshes leave. It changes nothing on the
@@ -469,60 +450,8 @@ control has it by default.
   (Figma page "Prefs index", row 4c), which the owner chose on
   2026-11-30; it replaced a circular arrow, the web's sign for reloading.
 - Each press logs `ui: full refresh asked` after the control's line
-  (`ui: bar slot=3 action="Full refresh"`, `ui: key left action="Full refresh"`).
-
-### Scroll, an experiment
-
-The owner asked to "investigate a up-and-down (both triangles) where you
-flick up over it to scroll up and flick down over it to scroll down"
-(2026-11-29). Scroll is an ordinary action in every picker; it is called
-an experiment here, not on screen.
-
-- A contact that starts on a Scroll slot does nothing when the finger
-  lands. When it lifts, the firmware compares where it started with the
-  last point the touch controller reported, and how long it was down
-  (`src/ui/flick.h`), on the screen as the reader holds it:
-  - down for more than 600 ms (`kFlickMaxMs`): nothing (`slow`);
-  - at least 24 px up (`kFlickUpMinPx`) or at least 8 px down
-    (`kFlickDownMinPx`), and more up or down than across: a flick up or
-    down (`flick`); further across than up or down: nothing (`sideways`);
-  - otherwise a tap, if it moved at most 16 px across
-    (`kTapMaxAcrossPx`): on the slot's upper half it pages up
-    (`tap_upper`), on its lower half down (`tap_lower`). The halves are
-    the icon's two triangles; the middle row counts as the lower half.
-    More than 16 px across is nothing (`sideways`).
-  Up and Down act as from a bar slot: they close an open menu or popup.
-  A button set to Scroll does nothing on a press.
-- A flick on a list's own content turns the other way: up there shows the
-  next page, as in WxOS, since the finger pushes the list
-  ([scrolling.md](scrolling.md#flicking-a-page)). The slot keeps its own
-  way, a flick up being Page up, as its triangles point.
-- Why a flick down needs so much less travel than a flick up: in the
-  device's log, the last point reported for a finger running off the
-  bottom edge was never below about y 782, so flicks down that started
-  on the bar around y 744 to 761 showed 8 to 38 px of travel, and most
-  were under the first threshold of 24 px (owner, 2026-11-30: "scrolling
-  up generally works but scrolling down tends to not register"). A flick
-  up has the whole screen. The same thresholds hold turned, where the
-  bar is a vertical strip: its bottom slot meets the screen's edge in the
-  same way, and the other slots lose nothing by it.
-- Every contact that starts on the slot is logged when it lifts, with
-  the rule that decided it:
-  `ui: flick slot=6 start=440,735 end=440,793 dy=58 ms=120 result=down reason=flick`,
-  `result=up reason=tap_upper`, `result=down reason=tap_lower`, or
-  `result=none` with `reason=slow` or `sideways`. The firmware's
-  `ui: up seq=... held_ms=... last=x,y` line, which every contact already
-  logs, is the same release seen from the input side.
-- Where the finger goes: the touch panel covers the whole glass, bar
-  included, and a contact is followed until it lifts wherever it is, so a
-  flick that starts on the slot and runs up off the bar still counts. The
-  GT911 sends no point with a lift, only a frame with no contacts, so the
-  last point is the last one it reported while the finger was down
-  (FreeInk's `pollGt911()` keeps it, and nothing is dropped). Whether the
-  controller stops reporting a little short of the edge, and whether a
-  flick down past it can touch the bottom button below, is not measured.
-- The simulator's `FLICK:x,y,x2,y2[,ms]` step moves a finger at an even
-  speed ([simulator.md](simulator.md)).
+  (`ui: floating_bar slot=5 action="Full refresh"`, `ui: key left
+  action="Full refresh"`).
 
 ## Saved settings from v0.1
 
@@ -542,6 +471,21 @@ into the new controls:
   slot 1).
 - The clock, auto-sleep (then called auto-off) and label style load as
   stored. An auto-off of 3 minutes, no longer a choice, loads as 5.
+
+Format 15 (52 bytes, 2026-12-25) keeps format 14's length and reads its
+bytes anew for the floating bar: where the bar's slots were, the floating
+bar's six; where the slot count was, the floating bar's (4 to 6); the
+bottom button's byte and the 5-way Nav's are kept unread. A format 15
+record holding an action a control no longer offers is refused. A format
+14 or older record loads with its bar's slots carried over: a bar as it
+shipped, or one on the 5-way Nav layout, gets the floating bar's defaults;
+otherwise the slots shown keep their actions in order, less those the
+floating bar does not offer (Time, Scroll, Esc, Nothing), topped up to 4
+from the defaults. A side button set to Time, Scroll or Esc becomes
+Nothing; the bottom button's action is dropped, since the home button is
+always Home. `settings.txt` writes `floating-bar-slots` and
+`floating-bar-slot-1` to `-6`, and skips the old bar's lines. Firmware from
+before format 15 refuses a format 15 record and starts from the defaults.
 
 Format 12 (50 bytes) is format 11 with five bytes at the end: the bar
 layout (0 Button Bar, 1 5-way Nav) and the 5-way Nav's four slots' actions, and

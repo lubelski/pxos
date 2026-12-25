@@ -1,28 +1,28 @@
 # A flick up or down anywhere on a paged list turns a page (flick.h,
 # docs/scrolling.md), in Files, on a --card-dir with a folder of 60 files,
-# eight pages of them, as in ui-scroll. A contact there does nothing as it
+# seven pages of them, as in ui-scroll. A contact there does nothing as it
 # comes down: a flick turns the page when it lifts, and a tap is taken then,
 # or once the finger has kept still for 200 ms.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:57,247
 0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none refresh=fast
 700:TAP:200,152
-0:WAIT:^ui: shown screen=files:depth1 page=1/8 overlay=none refresh=fast
+0:WAIT:^ui: shown screen=files:depth1 page=1/7 overlay=none refresh=fast
 # A flick up from a row in the middle of the list: the next page, and the
 # row not opened.
 700:FLICK:200,500,200,380,90
 0:WAIT:^ui: contact from=200,[0-9]+ to=200,[0-9]+ held_ms=[0-9]+ move=up reason=flick$
-0:WAIT:^ui: page to=2/8$
-0:WAIT:^ui: shown screen=files:depth1 page=2/8 overlay=none refresh=fast
+0:WAIT:^ui: page to=2/7$
+0:WAIT:^ui: shown screen=files:depth1 page=2/7 overlay=none refresh=fast
 # Again, from the left: the third.
 700:FLICK:60,600,60,300,120
 0:WAIT:^ui: contact .* move=up reason=flick$
-0:WAIT:^ui: shown screen=files:depth1 page=3/8 overlay=none refresh=fast
+0:WAIT:^ui: shown screen=files:depth1 page=3/7 overlay=none refresh=fast
 # A flick down: the page before.
 700:FLICK:200,300,200,500,90
 0:WAIT:^ui: contact .* move=down reason=flick$
-0:WAIT:^ui: page to=2/8$
-0:WAIT:^ui: shown screen=files:depth1 page=2/8 overlay=none refresh=fast
+0:WAIT:^ui: page to=2/7$
+0:WAIT:^ui: shown screen=files:depth1 page=2/7 overlay=none refresh=fast
 # Too short to be a flick, too far for a tap: nothing.
 700:FLICK:200,400,200,380,90
 0:WAIT:^ui: contact .* move=none reason=short$
@@ -34,15 +34,15 @@
 0:WAIT:^ui: up seq=
 0:WAIT:^ui: contact from=200,[0-9]+ to=200,[0-9]+ held_ms=80 move=go reason=tap$
 0:WAIT:^ui: dialog open name=file_details$
-0:WAIT:^ui: shown screen=files:depth1 page=2/8 overlay=file_details refresh=fast
-700:TAP:89,660
+0:WAIT:^ui: shown screen=files:depth1 page=2/7 overlay=file_details refresh=fast
+700:TAP:89,740
 0:WAIT:^ui: close overlay=file_details why=done$
-0:WAIT:^ui: shown screen=files:depth1 page=2/8 overlay=none
+0:WAIT:^ui: shown screen=files:depth1 page=2/7 overlay=none
 # A press held still: the tap is taken at 200 ms, before the finger lifts,
 # and its lift does nothing.
 700:TAP:200,400,600
 0:WAIT:^ui: contact tap why=hold at=200,[0-9]+ held_ms=2[0-9][0-9]$
 0:WAIT:^ui: dialog open name=file_details$
-0:WAIT:^ui: shown screen=files:depth1 page=2/8 overlay=file_details refresh=fast
+0:WAIT:^ui: shown screen=files:depth1 page=2/7 overlay=file_details refresh=fast
 0:WAIT:^ui: contact .* move=none reason=tapped$
 0:QUIT

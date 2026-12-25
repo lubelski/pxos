@@ -87,8 +87,7 @@ struct FilesRig : MemoRig {
   Refresh open() {
     const bool t2 = turned(app.orientation());
     const Point p = screenToPortrait(app.orientation(),
-                                     (t2 ? kTurnedAppX(AppId::Files) : kAppX(AppId::Files)) +
-                                         (app.orientation() == Orientation::RightEdgeDown ? 80 : 0),
+                                     t2 ? kTurnedAppX(AppId::Files) : kAppX(AppId::Files),
                                      t2 ? kTurnedAppY(AppId::Files) : kAppY(AppId::Files));
     tap(p.x, p.y);
     return after();
@@ -99,7 +98,7 @@ struct FilesRig : MemoRig {
     const LineLayout l = lay();
     return {60, l.titleH() + l.line + l.px(21) + 2 + l.px(9) + k * l.rowH(), 100, l.rowH()};
   }
-  int rows(int bottom = 720) const {
+  int rows(int bottom = 800) const {
     const LineLayout l = lay();
     return (bottom - l.line - l.px(21) - 2 - row(0).y) / l.rowH();
   }
@@ -108,7 +107,7 @@ struct FilesRig : MemoRig {
     return tap(p.x, p.y);
   }
   Refresh menu(const char* item) {
-    tap(kBarMenu, kBarY);
+    menuTap();
     logLines.push_back(std::string("wanted ") + item);
     return tapMenu(*this, 0);
   }
@@ -215,14 +214,14 @@ void test_files_folders() {
   // The title, the rules and the foot are where they were, to the pixel.
   const std::vector<uint8_t> folder = r.pixels();
   const LineLayout l = lay();
-  const int rule = l.titleH() + l.line + l.px(21), foot = 720 - l.line - l.px(21) - 2;
+  const int rule = l.titleH() + l.line + l.px(21), foot = 800 - l.line - l.px(21) - 2;
   CHECK(sameRows(root, folder, 0, l.titleH()) && sameRows(root, folder, rule, rule + 2 + l.px(9)) &&
-        sameRows(root, folder, foot, 720) && !sameRows(root, folder, l.titleH(), rule));
+        sameRows(root, folder, foot, 800) && !sameRows(root, folder, l.titleH(), rule));
   CHECK(folder[static_cast<size_t>(rule) * kScreenW] == kBlack && folder[static_cast<size_t>(foot) * kScreenW] == kBlack);
   // The foot's text is in the middle: as much white on either side of it,
   // give or take its letters' own.
   int left = kScreenW, right = 0;
-  for (int y = foot + 2; y < 720; ++y)
+  for (int y = foot + 2; y < 800; ++y)
     for (int x = 0; x < kScreenW; ++x)
       if (folder[static_cast<size_t>(y) * kScreenW + x] == kBlack) left = std::min(left, x), right = std::max(right, x);
   CHECK(left < right && std::abs(left - (kScreenW - 1 - right)) <= 4);
@@ -293,44 +292,44 @@ void test_files_pages() {
   const auto onPage = [&](int p) {
     return r.at(("screen=files:depth4 page=" + std::to_string(p) + "/" + std::to_string(pages)).c_str());
   };
-  CHECK(onPage(1) && r.tap(kBarUp, kBarY) == Refresh::None);
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast && onPage(2));
+  CHECK(onPage(1) && r.upKey() == Refresh::None);
+  CHECK(r.downKey() == Refresh::Fast && onPage(2));
   CHECK(r.key(Key::LeftButton) == Refresh::Fast && onPage(1));
   CHECK(r.key(Key::RightButton) == Refresh::Fast && onPage(2));
   // The scroll bar's arrows, between the rules.
   const LineLayout l = lay();
-  const int top = l.titleH() + l.line + l.px(21) + 2, bottom = 720 - l.line - l.px(21) - 2;
+  const int top = l.titleH() + l.line + l.px(21) + 2, bottom = 800 - l.line - l.px(21) - 2;
   CHECK(r.tap(466, top + 14) == Refresh::Fast && onPage(1));
   CHECK(r.tap(466, bottom - 14) == Refresh::Fast && onPage(2));
-  while (!onPage(pages)) CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  for (int k = 0; k < 8 && !onPage(pages); ++k) CHECK(r.downKey() == Refresh::Fast);
   renderBoth(r.app, r.t, "files-long-last-page");
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
+  CHECK(r.downKey() == Refresh::None);
 
   // Coming up, the page has the folder it came up from.
   FilesSlot many;
   for (int i = 0; i < 40; ++i) many.folder("/Folder " + std::string(1, static_cast<char>('A' + i / 26)) + static_cast<char>('a' + i % 26));
   FilesRig m(many);
   m.open();
-  m.tap(kBarDown, kBarY);
-  m.tap(kBarDown, kBarY);
+  m.downKey();
+  m.downKey();
   const std::string third = m.where();
   CHECK(m.at("screen=files:depth0 page=3/"));
   CHECK(m.tapFile(1) == Refresh::Fast && m.at("screen=files:depth1 page=1/1"));
   CHECK(m.tapFile(0) == Refresh::Fast && m.where() == third);
   // The keyboard makes the pages shorter, and the first row stays in view.
-  m.tap(kBarKeyboard, kBarY);
+  m.keyboardTap();
   CHECK(m.where().find(" kb=") != std::string::npos);
   renderBoth(m.app, m.t, "files-keyboard");
-  const int row = 2 * m.rows(), above = std::max(1, m.rows(456));
+  const int row = 2 * m.rows(), above = std::max(1, m.rows(536));
   CHECK(m.where().find(" page=" + std::to_string(row / above + 1) + "/") != std::string::npos);
-  m.tap(kBarKeyboard, kBarY);
+  m.keyboardTap();
   // Turned too.
   Settings rotates = testDefaults();
   rotates.buttons[static_cast<int>(Control::LeftButton)] = ButtonAction::Rotation;
   FilesRig t(many, rotates);
   t.open();
-  t.tap(kBarDown, kBarY);
-  t.tap(kBarDown, kBarY);
+  t.downKey();
+  t.downKey();
   CHECK(t.key(Key::LeftButton) == Refresh::Full && turned(t.app.orientation()));
   CHECK(t.where().find(" page=" + std::to_string(row / t.rows(480) + 1) + "/") != std::string::npos);
   CHECK(st.untouched() && many.untouched());
@@ -343,7 +342,7 @@ void test_files_hidden() {
   r.open();
   const std::string settings = r.app.settingsFileText();
   const std::vector<uint8_t> without = r.pixels();
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   renderBoth(r.app, r.t, "files-menu");
   CHECK(tapMenu(r, 0) != Refresh::None && logged("ui: menu item=\"Show Hidden Files\""));
   CHECK(logged("ui: files show_hidden=1") && logged("ui: files list entries=13 folders=6 hidden=0 depth=0 "));
@@ -354,11 +353,11 @@ void test_files_hidden() {
   logLines.clear();
   r.open();
   CHECK(logged("ui: files list entries=13 folders=6 hidden=0 depth=0 "));
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   renderBoth(r.app, r.t, "files-menu-hide");
   tapMenu(r, 0);
   CHECK(logged("ui: menu item=\"Hide Hidden Files\"") && logged("ui: files show_hidden=0") && r.pixels() == without);
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   tapMenu(r, 0);
   // Nothing of it is kept.
   CHECK(r.app.settingsFileText() == settings && !r.app.takeSettingsChanged() && r.app.takeAppPrefsChanged() == 0);
@@ -370,7 +369,7 @@ void test_files_hidden() {
   st.folder("/Letters/.Spare");
   again.tapFile(0);
   CHECK(logged("ui: files list entries=0 folders=0 hidden=1 depth=1 "));
-  again.tap(kBarMenu, kBarY);
+  again.menuTap();
   tapMenu(again, 0);
   CHECK(logged("ui: files list entries=1 folders=1 hidden=0 depth=1 "));
   CHECK(st.untouched());
@@ -410,40 +409,6 @@ void test_files_turned() {
   renderBoth(b.app, b.t, "files-border");
 }
 
-void test_files_navigator() {
-  FilesSlot st;
-  st.stock();
-  FilesRig r(st, navigatorAs());
-  r.open();
-  // Go or a move focuses the first row; moves go up and down the rows.
-  CHECK(nav(r, NavMove::Go) == Refresh::Fast && focusOf(r) == "1");
-  CHECK(nav(r, NavMove::Down) == Refresh::Fast && nav(r, NavMove::Down) == Refresh::Fast && focusOf(r) == "3");
-  renderBoth(r.app, r.t, "files-focus");
-  // Go opens it, as a tap does; Go on ".." goes up; Esc lets go.
-  CHECK(nav(r, NavMove::Go) == Refresh::Fast && r.path() == "/pxos" && focusOf(r).empty());
-  CHECK(nav(r, NavMove::Go) == Refresh::Fast && focusOf(r) == "1" && nav(r, NavMove::Go) == Refresh::Fast && r.path() == "/");
-  nav(r, NavMove::Down);
-  CHECK(focusOf(r) == "1" && tapNavSlot(r, 2) == Refresh::Fast && focusOf(r).empty() && r.path() == "/");
-  // Nothing focused, Esc does nothing: it is not the way up.
-  r.tapFile(2);
-  CHECK(tapNavSlot(r, 2) == Refresh::None && r.path() == "/pxos");
-  r.tapFile(0);
-  // On past a page's end, the next page.
-  for (int i = 0; i < 30; ++i) st.file("/Zinnia " + std::to_string(10 + i), 5);
-  r.key(Key::BottomButton);
-  r.open();
-  nav(r, NavMove::Go);
-  for (int i = 1; i < 39; ++i) nav(r, NavMove::Down);
-  CHECK(focusOf(r) == "39" && nav(r, NavMove::Down) == Refresh::None);
-  CHECK(nav(r, NavMove::Go) == Refresh::Fast && over(r, "file_details"));
-  CHECK(nav(r, NavMove::Go) == Refresh::None && logged("ui: nav ignored why=dialog"));
-  // No folder, no focus.
-  FilesSlot none(fake_card::Mode::None);
-  FilesRig n(none, navigatorAs());
-  n.open();
-  CHECK(nav(n, NavMove::Go) == Refresh::None && focusOf(n).empty());
-}
-
 // --- A card that cannot be read -------------------------------------------------
 
 void test_files_cards() {
@@ -460,7 +425,7 @@ void test_files_cards() {
     CHECK(r.open() == Refresh::Fast && r.at("screen=files:card page=1/1 overlay=none"));
     CHECK(logged((std::string("ui: files card=") + reason).c_str()) && st.looks == 1);
     renderBoth(r.app, r.t, (std::string("files-") + reason).c_str());
-    CHECK(r.tapFile(0) == Refresh::None && r.tap(kBarDown, kBarY) == Refresh::None);
+    CHECK(r.tapFile(0) == Refresh::None && r.downKey() == Refresh::None);
     // Looked for again now and then, and nothing moves meanwhile.
     CHECK(r.tick() == Refresh::None);
     st.checked();
@@ -607,7 +572,7 @@ void test_files_too_much() {
     CHECK(r.tapFile(0) == Refresh::Fast);
     CHECK(logged("ui: files list entries=2000 folders=0 hidden=0 depth=1 more=1 ms=5 ok=1 why=open"));
     renderBoth(r.app, r.t, "files-too-many");
-    r.tap(kBarDown, kBarY);
+    r.downKey();
     CHECK(r.at("screen=files:depth1 page=2/"));
   }
   // A card so slow that it is given a second.
@@ -664,12 +629,11 @@ void test_files_too_much() {
         r.tapFile(1);
         r.tapFile(1);
         if (keyboard) {
-          const Point p = o == Orientation::Upright ? Point{kBarKeyboard, kBarY} : screenToPortrait(o, 760, 336);
-          r.tap(p.x, p.y);
+          r.keyboardTap();
         }
         CHECK(r.tapFile(1) == Refresh::Fast && over(r, "file_details"));
         const Rect done = r.app.overlayButtonAt(0);
-        const int bottom = o == Orientation::Upright ? 720 : 480;
+        const int bottom = o == Orientation::Upright ? 800 : 480;
         CHECK(done.y > lay().titleH() && done.bottom() <= bottom);
         if (letters[0] == 'a' && keyboard) renderBoth(r.app, r.t, turned(o) ? "files-details-strip" : "files-details-keyboard");
         if (letters[0] == 'a' && !keyboard) renderBoth(r.app, r.t, turned(o) ? "files-details-long-turned" : "files-details-long");
@@ -722,8 +686,8 @@ void test_files_names_stay() {
     const ResumeState s = r.app.resumeState(r.t);
     kept.push_back(std::to_string(s.memoId) + " " + std::to_string(s.memoPage) + " " + std::to_string(s.placeholder));
   };
-  for (const bool navigator : {false, true}) {
-    FilesRig r(st, navigator ? navigatorAs() : testDefaults());
+  {
+    FilesRig r(st, testDefaults());
     kept.insert(kept.end(), logLines.begin(), logLines.end());
     const auto after = [&] {
       keep(r);
@@ -738,14 +702,7 @@ void test_files_names_stay() {
     tapButton(r, 0);
     r.tapFile(1);  // Zephyrine
     after();
-    if (navigator) {
-      nav(r, NavMove::Go);
-      nav(r, NavMove::Down);
-      after();
-      nav(r, NavMove::Go);
-      tapButton(r, 0);
-    }
-    r.tap(kBarMenu, kBarY);
+    r.menuTap();
     tapMenu(r, 0);
     after();
     bool found = false;
@@ -805,7 +762,6 @@ void test_files() {
   test_files_pages();
   test_files_hidden();
   test_files_turned();
-  test_files_navigator();
   test_files_cards();
   test_files_too_much();
   test_files_names_stay();

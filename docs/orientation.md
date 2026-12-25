@@ -10,8 +10,9 @@ either way. The design is page "Rotation" of the project's Figma file
 - **Preferences > General > Orientation:** Upright (the default), Right
   edge up, Right edge down. Choosing one closes the list and turns the
   screen at once, still on Preferences.
-- **Rotation**, an action any device bar slot or button can take
-  (Preferences > Buttons). No control has it by default. It turns the
+- **Rotation**, an action a floating bar slot or a side button can take
+  (Preferences > Floating Bar, Preferences > Buttons). The floating bar has
+  it by default, as Rotate. It turns the
   screen from Upright to the turned orientation last chosen, Right edge up
   until one has been, and from either turned orientation back to Upright.
 - Both are saved with the other settings (format 6,
@@ -27,41 +28,31 @@ a dialog stays and is centered again. The log says
 
 ## What the reader sees
 
-Held **right edge up**, the device's right edge is the top. The device bar
-stays on the panel's bottom edge, so it becomes an 80 x 480 strip at the
-reader's right. Everything else lays out upright in a 720 x 480 area beside
-it. Held **right edge down**, the bar is at the reader's left and the area
-starts after it; the area is drawn as right edge up, 80 px across.
+Held **right edge up**, the device's right edge is the top; held **right
+edge down**, its left edge. Either way the screen lays out upright in the
+whole 800 x 480 area. Until 2026-12-25 the device bar stayed on the
+panel's bottom edge, an 80 px strip at the reader's right (or left), its
+slots where they were on the device; it went with the rest of the bar
+([without-the-device-bar.md](without-the-device-bar.md)).
 
-- **The bar** keeps each slot where it is on the device, and only the
-  icons turn, in place, to read upright (owner's direction, 2026-11-30:
-  "the device bar button slot items should stay put, they should just
-  rotate in place"). Held right edge up, the bar's left end is at the
-  bottom of the strip, so slot 1 is at the bottom and the last slot at the
-  top; held right edge down, slot 1 is at the top. Slots are 120, 96 or
-  80 px for 4, 5 or 6 slots. Up and Down point up and down and still page
-  back and on, and a flick on a Scroll slot is up or down as the reader
-  sees it. The Navigator layout's bar is a 96 px strip, its 5-way control
-  in the middle and its four slots in their places on the device; up on the
-  control is the reader's up ([navigator.md](navigator.md)).
-  Preferences > Buttons lists the slots by number, 1 first, held
-  any way: the number names a place on the device, and a list that ran 5
-  to 1 would need explaining.
+- **The floating bar** is the same bar held either way: at most 456 px
+  wide, centred over the foot of the screen as the reader holds it, its
+  slots left to right in order. Preferences > Floating Bar draws it so.
 - **The Keyboard and Rotation icons** show what the slot will do, as the
   device is held: see [The bar's arrows](#the-bars-arrows).
 - **Launcher:** 6 icons across in cells of 115 x 131 px, 3 rows, 18 a page
   (upright: 4 x 5 of 114 x 131). Icons and labels keep their size.
 - **Title row, scroll bar, menus and popups** run across the area; the
-  scroll bar sits at its right edge, by the bar.
+  scroll bar sits at its right edge.
 - **Memos:** rows and lines keep their pitch, and fewer fit: 5 memos a page
-  above New, 6 lines of a memo above Done and Details. Lines are 676 px
+  above New, 6 lines of a memo above Done and Details. Lines are 756 px
   long, so fewer wrap. New, Done and Details keep their place at the lower
   left.
-- **Preferences' index** lists the panels three to a line, in columns
-  232 px apart from x 24, under the same section headings as upright,
-  ruled to 16 px from the bar ([launcher.md](launcher.md#preferences-index)).
+- **Preferences' index** lists the panels three to a line, across the
+  area, under the same section headings as upright
+  ([launcher.md](launcher.md#preferences-index)).
 - **Preferences' panels** keep their upright layout, 480 px wide, centered
-  in the area (120 px across), with Done at the form's lower left, 72 px
+  in the area (160 px across), with Done at the form's lower left, 72 px
   above the area's bottom. A panel shows through a window from the title
   row to 8 px above Done (y 400); one taller than that (General, Buttons,
   Text) has two pages, which Up and Down turn between, as it does above
@@ -70,7 +61,7 @@ starts after it; the area is drawn as right edge up, 80 px across.
   ([storage.md](storage.md#preferences--storage)). Before Done, General
   fitted the area whole.
 - **Popups** too tall for the area are laid out in two columns, filled
-  down the first: the Buttons panel's ten actions.
+  down the first: the Buttons panel's actions.
 - **Dialogs and alerts** keep their upright size and are centered in the
   area.
 - **The sleep screen** is centered on the whole 800 x 480 screen, its
@@ -80,13 +71,13 @@ starts after it; the area is drawn as right edge up, 80 px across.
 
 ### The keyboard strip
 
-Turned, the keyboard opens as a strip of keys beside the bar (design row
-4e), not below the screen:
+Turned, the keyboard opens as a strip of keys at the side of the screen
+(design row 4e), not below it:
 
 - **Keys** are 62 x 48 px, 4 across and 10 rows, a 248 x 480 strip, with a
-  4 px rule on the text's side. Right edge up it is at x 472 to 720, the
-  rule at 468; right edge down it is beside the bar at the reader's left,
-  x 80 to 328, and its rule at 328.
+  4 px rule on the text's side. Right edge up it is at the reader's right,
+  x 552 to 800, the rule at 548; right edge down it is at the reader's
+  left, x 0 to 248, and its rule at 248.
 - **Letters:** Tab and Delete, two keys wide, on top; A to Z, a comma and a
   full stop, four to a row; Shift, 123 and a two-key Return; Space, four
   keys wide, at the bottom. The letters are always in A to Z order on the
@@ -99,12 +90,12 @@ Turned, the keyboard opens as a strip of keys beside the bar (design row
   out, since the third row has one, and the seventh row is empty.
 - **Tab** types four spaces. Memos has no tab character, and this adds
   none.
-- **The screen beside it** lays out in the 468 px left, keeping the full
-  height: a memo shows 6 lines above Done and Details, 424 px long; the
-  title row and its picker end at the strip; the launcher shows 4 across
-  and 3 rows; Preferences' 480 px form is drawn 6 px to the left; its
-  index keeps three names to a line in columns 152 px apart from x 12, so
-  no name changes line.
+- **The screen beside it** lays out in the 548 px left, keeping the full
+  height: a memo shows 6 lines above Done and Details; the title row and
+  its picker end at the strip; the launcher shows 4 across and 3 rows;
+  Preferences' 480 px form is centered in it; its index keeps three names
+  to a line. A keypress redraws the cursor's line across the text and the
+  strip's rule, 552 px, whole bytes of the panel.
 - **Taps** on the strip type, on any screen, as the keyboard below does
   upright: the launcher jumps to an app's letter, the Memos list starts a
   memo. With a menu, popup or dialog open, a tap on the strip is a tap
@@ -127,8 +118,8 @@ side, upright and turned.
   outline of the next orientation, solid, whose bar edge is a thick band,
   over the outline of the screen as it is held now, faint, the two sharing
   a corner. Upright, when Rotation goes to Right edge up (the default),
-  the solid outline is wide with its band at the right, where the bar
-  will be; toward Right edge down it is the mirror image, its band at the
+  the solid outline is wide with its band at the right, where the
+  device's bottom edge (once the bar's) will be; toward Right edge down it is the mirror image, its band at the
   left. Held turned, the solid outline is tall with its band at the
   bottom, over a faint wide one. The faint outline is light gray in
   Gray4, the design's #8c8c8c at the panel's nearest level, and a row of
@@ -138,9 +129,10 @@ side, upright and turned.
   it is open, a chevron joins it on the side the keyboard goes back toward
   when the slot is tapped (`keyboardCloseArrow()`): upright it points
   down, below the keyboard, since the keyboard closes back down to the
-  bottom; turned the keyboard is the strip beside the bar and closes back
-  into it, so right edge up the chevron points right, and right edge down
-  it points left. The owner's words: "no chevron saying to extend the
+  bottom. In the floating bar it points down held either way, since the
+  bar lies along the foot as the reader holds it; until the device bar
+  went, turned, the strip closed back into the bar, so right edge up the
+  chevron pointed right, and right edge down left. The owner's words: "no chevron saying to extend the
   keyboard. chevron appears to 'retract'. same principle. keyboard itself
   shouldn't move on change" (2026-11-30). The keyboard itself never moves:
   it is centered in the slot and drawn at the same pixels open and
@@ -168,13 +160,8 @@ side, upright and turned.
   version shaped the grid as the launcher is held (4 x 5 upright, 6 x 3
   turned), which the owner found too big: "it's the same 'arrow' whether
   it's rotated or not. just use your propsal A icon" (2026-11-30).
-- **The others** (Up, Down, Scroll, Light, the time) are unchanged: none
-  moves anything, or its arrow already means up and down as the reader
-  sees them.
-
-The bar redraws only with the whole screen: opening or closing the
-keyboard and every turn redraw it, and a keypress that redraws only the
-cursor's line leaves it as it is.
+- **The others** (Up, Down, Light) are unchanged: none moves anything,
+  or its arrow already means up and down as the reader sees them.
 
 ### The side buttons
 
@@ -253,7 +240,8 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
 ## Where it departs from the design
 
 - **The scroll bar's middle** is 12 px in from the area's right edge, as
-  upright (x 708). The design draws it at x 704.
+  upright (x 788; x 708 beside the device bar). The design drew it at x
+  704, beside the bar.
 - **Preferences turned** is drawn as the upright form, centered, as the
   design's General panel is; the design does not draw the other panels
   turned. A panel taller than 480 px pages in two.
@@ -265,29 +253,29 @@ byte. Scenarios `ui-turned` and `ui-turned-typing`
   icons that show what they do"). The Keyboard icon is today's drawing
   laid out so the keyboard holds still, as the owner asked there; the
   page draws no such version.
-- **The bar's order turned** replaces the design's "slot 1 at the top"
+- **The bar's order turned** replaced the design's "slot 1 at the top"
   (page "Rotation"), which the owner accepted and then changed on
-  2026-11-30 after trying it: each slot stays where it is on the device.
+  2026-11-30 after trying it: each slot stayed where it was on the device.
+  The device bar went on 2026-12-25; the floating bar reads left to right
+  held either way.
 - **The strip's numbers and symbols** are not drawn in the design; they
   follow the coordinator's reading of it, above.
-- **A memo's lines beside the strip** are 424 px long (44 px less than the
-  text's 468, as everywhere), where the design draws 416.
+- **A memo's lines beside the strip** are 504 px long (44 px less than the
+  text's 548, as everywhere); the design, beside the device bar, drew 416.
 
 ## To try on the device
 
 None of this has been seen on the X4 Pro.
 
-- Home in a bar slot, upright and turned: that the grid under its light
+- Home in a floating bar slot, upright and turned: that the grid under its light
   roof reads as Home at arm's length, and that the roof's 2 px stroke
   holds up after fast refreshes.
 - Preferences' index turned and beside the strip: three names to a line,
-  each name easy to hit in its 232 x 48 px cell (152 x 48 beside the
-  strip).
+  each name easy to hit in its cell, beside the strip too.
 
 - Turn to Right edge up from Preferences, hold the device with its right
   edge up, and check that the screen reads upright and taps land where the
-  finger is, in every corner and on each bar slot. Each slot should be
-  under the same part of the panel as upright, slot 1 at the bottom.
+  finger is, in every corner and on each floating bar slot.
 - That Rotation's solid outline reads as the screen it will become,
   upright and turned, its faint outline visible but quiet in Mono's dots
   and in Gray4's light gray, and the Keyboard's chevron, shown only while
@@ -299,4 +287,4 @@ None of this has been seen on the X4 Pro.
 - That one full refresh clears the old layout's ghost.
 - Typing turned on the strip, with the windowed refresh on and off: that
   the keys are big enough at 62 x 48 px, and Tab's four spaces.
-- Right edge down, the strip beside the bar under the left hand.
+- Right edge down, the strip under the left hand.

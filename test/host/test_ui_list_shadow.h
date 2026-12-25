@@ -39,7 +39,7 @@ void test_list_shadow() {
         // The area on the screen as held.
         const Point origin = r.app.screenPoint({0, 0, 0, 0});
         const bool upright = o == Orientation::Upright;
-        const int areaW = (upright ? 480 - 2 * border : 720 - border), areaH = (upright ? 720 - border : 480 - 2 * border);
+        const int areaW = (upright ? 480 - 2 * border : 800 - border), areaH = (upright ? 800 - border : 480 - 2 * border);
         const auto tapArea = [&](int x, int y) { return tapSeen(r, origin.x + x, origin.y + y); };
         if (c.memo >= 0) tapArea(areaW / 3, lay().listTop() + c.memo * lay().rowH() + 20);
         if (c.control >= 0 && c.control != kAction) {
@@ -68,7 +68,7 @@ void test_list_shadow() {
           tapArea(60, 20);
           if (c.menu == 2) tapArea(lay().px(230), 20);
         } else if (c.control == kAction) {
-          tapControl(r, Control::BottomButton);
+          tapControl(r, Control::RightButton);
         } else if (c.control >= 0) {
           const Point q = r.app.tapPoint(r.app.prefsControlAt(c.control));
           r.tap(q.x, q.y);

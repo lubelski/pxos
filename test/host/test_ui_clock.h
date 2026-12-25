@@ -37,7 +37,7 @@ void test_clock_app() {
   CHECK(r.app.tick(next) == Refresh::Fast);
   CHECK(logged("ui: clock minute 9:42 refresh=fast"));
   CHECK(r.app.tick(next + 100) == Refresh::None);
-  // Only the time changes: the face's time row and the device bar's time.
+  // Only the time changes: the face's time row.
   // The title row, the date and the rest stay as they were.
   int first, last;
   differingRows(r.app, next, next + 60000, first, last);
@@ -48,8 +48,8 @@ void test_clock_app() {
     r.app.draw(sx, next);
     r.app.draw(sy, next + 60000);
     int dateRows = 0;
-    // The date's line, 152 px under the time's top: (720 - 56 - 186) / 2 + 56 = 295.
-    for (int row = 295 + 152; row < 295 + 152 + 34; ++row)
+    // The date's line, 152 px under the time's top: (800 - 56 - 186) / 2 + 56 = 335.
+    for (int row = 335 + 152; row < 335 + 152 + 34; ++row)
       for (int col = 0; col < kScreenW; ++col) dateRows += sx.at(col, row) != sy.at(col, row) ? 1 : 0;
     CHECK(dateRows == 0);
     int titleRows = 0;
@@ -67,7 +67,7 @@ void test_clock_app() {
   r.app.draw(s, ten);
   // Not while something is drawn over it: the close redraws it.
   r.t = ten;
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(r.at("screen=clock page=1/1 overlay=menu"));
   CHECK(logged("ui: menu open title=Options"));
   renderBoth(r.app, r.t, "clock-menu");
@@ -83,7 +83,7 @@ void test_clock_app() {
   r.app.draw(s, r.t);
   CHECK(r.app.tick(r.t + 10) == Refresh::None);
   // Options > Set Date….
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(tapMenu(r, 1) == Refresh::Fast);
   CHECK(r.at("screen=clock page=1/1 overlay=set_date"));
   CHECK(logged("ui: dialog open name=set_date from=menu"));
@@ -107,7 +107,7 @@ void test_clock_app() {
   r.app.wake(r.t + 1000, r.app.clockMs(r.t));
 
   // With the keyboard open, above it; and turned.
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   CHECK(r.at("screen=clock page=1/1 overlay=none kb=letters"));
   renderBoth(r.app, r.t, "clock-keyboard");
   {
@@ -132,7 +132,7 @@ void test_clock_app() {
     CHECK(u.at("screen=clock page=1/1 overlay=none"));
     renderBoth(u.app, u.t, "clock-not-set");
     CHECK(u.app.tick(u.t + 600000) == Refresh::None);
-    u.tap(kBarMenu, kBarY);
+    u.menuTap();
     tapMenu(u, 0);
     CHECK(u.at("screen=clock page=1/1 overlay=set_time"));
     CHECK(logged("ui: dialog open name=set_time why=menu"));

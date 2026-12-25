@@ -1,5 +1,15 @@
 # The 5-way navigator and focus (v1)
 
+**Retired 2026-12-25.** The 5-way Nav was a layout of the device bar, and
+the device bar went ([without-the-device-bar.md](without-the-device-bar.md)):
+asked whether the bar should stay as a setting, the owner said "go away
+entirely". With the bar went the control, and the focus cursor it moved,
+which nothing else reached: the side buttons page, and taps choose. The
+code (`focus.h`, `app_navigator.cpp`) and its tests are gone; the gesture
+classifier `classifyNav()` stays in `flick.h` for the content flick.
+Settings saved with the 5-way Nav load with the floating bar's default
+slots. The page below is kept as the record of what was tried.
+
 Some Palm devices had a 5-way navigator: up, down, left, right, and a
 centre press to select. The owner asked to try one on PxOS's device bar
 (2026-12-06): "this should probably be a setting that branches it into two

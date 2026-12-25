@@ -64,18 +64,14 @@ struct Finger {
     }
     return drawn;
   }
-  // The whole screen, but for the device bar's clock.
+  // The whole screen.
   std::vector<uint8_t> pixels() const {
     Screen sc;
     Surface s = sc.surface(RenderMode::Mono);
     r.app.draw(s, r.t);
-    return noClock(sc.px);
+    return sc.px;
   }
-  std::vector<uint8_t> noClock(std::vector<uint8_t> px) const {
-    Surface s(px.data(), RenderMode::Mono, r.app.orientation());
-    s.fill(chrome::deviceBarRect(r.app.orientation(), r.app.barShape().thickness()), kBlack);
-    return px;
-  }
+  std::vector<uint8_t> noClock(std::vector<uint8_t> px) const { return px; }
 };
 
 // The touch and what it draws, on whatever `r` shows: false when nothing
@@ -215,13 +211,14 @@ void openNamed(Rig& r, const char* name, bool keyboard) {
   r.app.devOpenApp(name, r.t += 1000, found);
   CHECK(found);
   if (keyboard) {
-    r.tap(kBarKeyboard, kBarY);
+    r.keyboardTap();
     CHECK(kbShown(r));
   }
 }
 
 // A folder of `n` pages of pictures, open.
 struct PagesRig : FilesRig {
+  int pages = 0;  // the folder's pages: n, or fewer where kMaxFiles stops it
   PagesRig(FilesSlot& st, const Settings& s, int n) : FilesRig(st, s) {
     const auto put = [&](int from, int count) {
       for (int i = from; i < count; ++i)
@@ -232,22 +229,30 @@ struct PagesRig : FilesRig {
       openNamed(*this, "files", false);  // where it was left
       if (path() == "/") tapFile(0);
     };
-    // As many rows as a page has.
+    // As many rows as a page has: the files that fill the pages there are,
+    // and then one more page.
     put(0, 30);
     in();
     const int onAll = pageOf(*this).second;
-    int rows = 30;
-    while (pageOf(*this).second == onAll) {
-      put(rows, rows + 1);
-      ++rows;
-      in();
-    }
-    rows = rows / onAll;
+    int files = 30;
+    const auto toNextPage = [&] {
+      const int was = pageOf(*this).second;
+      while (pageOf(*this).second == was) {
+        put(files, files + 1);
+        ++files;
+        in();
+      }
+      return files - 1;  // the most that fill `was` pages
+    };
+    const int full = toNextPage(), rows = toNextPage() - full;
+    // A folder lists at most kMaxFiles: at a short line, fewer pages than
+    // asked for.
+    pages = std::min(n, onAll + (kMaxFiles + 1 - full) / rows);
     st.fake.owner.clear();
     st.folder("/Summer at the lake");
-    put(0, rows * n - 2);
+    put(0, full + rows * (pages - onAll) - 1);
     in();
-    CHECK(pageOf(*this).second == n);
+    CHECK(pageOf(*this).second == pages);
   }
 };
 
@@ -294,7 +299,7 @@ void scroll_everywhere() {
       {
         // Every other one set up as the owner's is.
         const bool owners = keyboard != (o == Orientation::RightEdgeUp);
-        const Settings s = owners ? navigatorAs(o, withBorder()) : heldAs(o);
+        const Settings s = owners ? heldAs(o, withBorder()) : heldAs(o);
         const auto check = [&](Rig& r, const char* name, bool always = true) {
           const std::string what = std::string(name) + (keyboard ? " keyboard " : " ") + orientationLogName(o);
           const bool did = checkScrollDrag(r, what);
@@ -305,7 +310,7 @@ void scroll_everywhere() {
         {
           Rig r(s);
           r.app.setLauncherApps(longLauncher());
-          if (keyboard) r.tap(kBarKeyboard, kBarY);
+          if (keyboard) r.keyboardTap();
           check(r, "launcher");
         }
         TestStore st;
@@ -334,13 +339,13 @@ void scroll_everywhere() {
         }
         {
           Settings d = onSaturday();
-          d.orientation = s.orientation, d.lastTurned = s.lastTurned, d.barLayout = s.barLayout, d.border = s.border;
+          d.orientation = s.orientation, d.lastTurned = s.lastTurned, d.border = s.border;
           Rig r(d, &st, nullptr);
           openNamed(r, "datebook", keyboard);
-          check(r, "datebook");
+          check(r, "datebook", keyboard || o != Orientation::Upright || lay().line >= kClassicLine);
         }
         // Preferences' panels, some of them taller than the window.
-        for (int p = 0; p < 8; ++p) {
+        for (int p = 0; p < 9; ++p) {
           TestStorage slot(fake_card::Mode::Fat32, &st);
           Rig r(s, &st, &slot);
           settingsApp = &r.app;
@@ -348,7 +353,7 @@ void scroll_everywhere() {
           at.screen = 3;
           at.prefsPanel = static_cast<uint8_t>(p);
           r.app.restore(at, r.t, kDefaultClockSeconds * 1000);
-          if (keyboard) r.tap(kBarKeyboard, kBarY);
+          if (keyboard) r.keyboardTap();
           check(r, "a panel", false);
         }
         {
@@ -371,7 +376,7 @@ void scroll_everywhere() {
           FilesRig r(slot, s);
           openNamed(r, "files", false);
           r.tapFile(0);
-          if (keyboard) r.tap(kBarKeyboard, kBarY);
+          if (keyboard) r.keyboardTap();
           check(r, "files");
         }
         {
@@ -384,11 +389,11 @@ void scroll_everywhere() {
           r.put("contacts", many);
           openNamed(r, "contacts", keyboard);
           check(r, "records");
-          if (keyboard) r.tap(kBarKeyboard, kBarY);
+          if (keyboard) r.keyboardTap();
           r.row(1);
           check(r, "a record", false);
           tapLowerLeft(r, 1);
-          if (keyboard) r.tap(kBarKeyboard, kBarY);
+          if (keyboard) r.keyboardTap();
           check(r, "a record's form", false);
         }
       }
@@ -441,7 +446,7 @@ void scroll_contents_and_snapshots() {
   m.openMemos();
   const bool more = pageOf(m).second > 1;
   CHECK((m.app.scrollStrip().h > 0) == more);
-  m.tap(kBarMenu, kBarY);
+  m.menuTap();
   CHECK(m.app.scrollStrip().h == 0 && m.app.tap(470, 400, m.t) == Refresh::Fast && over(m, "none"));
   m.tap(200, listRowY(2));
   CHECK(m.at("screen=memo:3/9") && m.app.scrollStrip().h == 0);
@@ -483,7 +488,7 @@ void scroll_interrupted() {
     CHECK(f.pixels() == list);
     // Another touch, the last one's lift not having come; a button.
     dragged(bar);
-    CHECK((r.app.tap(kBarTime, kBarY, r.t) == Refresh::Fast) == bar);
+    CHECK((r.app.tap(300, 780, r.t) == Refresh::Fast) == bar);  // the action bar's empty right
     over0("touch");
     CHECK(f.pixels() == list);
     dragged(bar);
@@ -665,9 +670,9 @@ void scroll_settles() {
     CHECK(s.bars.size() == 8 && s.bars.front() == 1 && logged("held=0 held_ms=0 "));
     // Far and fast, then slowly to the very page: none on the way.
     s = swiped(r, 4000, [&](int t) {
-      return t < 500 ? eased(strip.y + 5, strip.y + 405, 500, t) : strip.y + 405 + std::min(t - 500, 2000) * 30 / 2000;
+      return t < 500 ? eased(strip.y + 5, strip.y + 485, 500, t) : strip.y + 485 + std::min(t - 500, 2000) * 30 / 2000;
     });
-    CHECK(s.bars.size() == 5 && s.bars.front() > 100);
+    CHECK(s.bars.size() == 5 && s.bars.front() > r.pages * 2 / 3);
   }
 }
 
@@ -757,7 +762,7 @@ void scroll_pictures() {
     f.draw();
     renderBoth(r.app, r.t, name);
   };
-  const Settings owners = navigatorAs(Orientation::Upright, withBorder());
+  const Settings owners = heldAs(Orientation::Upright, withBorder());
   const struct {
     int pages, at;
     const char* name;
@@ -776,7 +781,7 @@ void scroll_pictures() {
   }
   {
     FilesSlot slot;
-    PagesRig r(slot, navigatorAs(Orientation::RightEdgeUp, withBorder()), 12);
+    PagesRig r(slot, heldAs(Orientation::RightEdgeUp, withBorder()), 12);
     picture(r, 7, "scroll-turned");
   }
   TestStore st;

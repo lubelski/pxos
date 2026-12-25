@@ -69,7 +69,7 @@ const char* buttonName(Button b) {
     case Button::Left: return "left";
     case Button::Right: return "right";
     case Button::Bottom: return "bottom";
-    case Button::Slot: return "slot";
+    case Button::BottomLong: return "bottom-long";
     case Button::Power: return "power";
     case Button::PowerLong: return "power-long";
   }
@@ -139,15 +139,12 @@ bool parse(std::string_view text, Command& out, const char*& why) {
       c.button = Button::Right;
     } else if (b == "bottom" && n == 2) {
       c.button = Button::Bottom;
+    } else if (b == "bottom-long" && n == 2) {
+      c.button = Button::BottomLong;
     } else if (b == "power" && n == 2) {
       c.button = Button::Power;
     } else if (b == "power-long" && n == 2) {
       c.button = Button::PowerLong;
-    } else if (b == "slot" && n == 3) {
-      uint32_t k = 0;
-      if (!number(w[2], k) || k < 1 || k > 6) return false;
-      c.button = Button::Slot;
-      c.slot = static_cast<int>(k);
     } else {
       return false;
     }

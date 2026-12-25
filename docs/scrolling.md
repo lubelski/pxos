@@ -36,19 +36,22 @@ near, and the arrows and the buttons do the rest.
 ## Flicking a page
 
 Anywhere else on the list, a flick turns one page, so that paging needs
-neither the strip nor the device bar's Up and Down. It is the first step to
-a screen with no device bar by default.
+neither the strip nor the device bar's Up and Down. It was the first step
+to a screen with no device bar, which went on 2026-12-25
+([without-the-device-bar.md](without-the-device-bar.md)).
 
 - **Where:** wherever the strip is (the screen draws the thin scroll bar,
   and nothing is open over it), from the scroll bar's top to its bottom,
-  left of the strip. The title row above it and the keyboard or Datebook's
-  buttons below it take their taps as they always did. The memo and note
+  left of the strip. The title row above it (which opens the menu bar)
+  and the keyboard or the action bar below it take their taps as they
+  always did. The memo and note
   editors, a book's page and the dialogs keep their own touch.
 - **Which way:** a flick up shows the next page, as the list follows the
   finger up; a flick down the page before. This is WxOS's way
-  ([wxos.md](wxos.md#paging)). It is the opposite of the device bar's
-  Scroll slot, where a flick up is Page up: the slot is a button that
-  points, and the list is something the finger pushes.
+  ([wxos.md](wxos.md#paging)). It was the opposite of the device bar's
+  Scroll slot (retired with the bar), where a flick up was Page up: the
+  slot was a button that pointed, and the list is something the finger
+  pushes.
 - **A flick** is decided when the finger lifts, by `classifyNav()`'s rules
   with no short direction (`flick.h`): at least 24 px up or down, more up
   or down than across, down at most 600 ms. A flick across does nothing.

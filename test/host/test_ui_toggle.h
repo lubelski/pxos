@@ -14,7 +14,7 @@ void test_toggles() {
       {"wifi", 6, 0, [](Settings&, FakeWifi& w, bool on) { w.on = on; }},
   };
   for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp}) {
-    const int areaW = o == Orientation::Upright ? 480 : 720;
+    const int areaW = o == Orientation::Upright ? 480 : 800;
     const std::string held = o == Orientation::Upright ? "" : "turned-";
     for (const Row& row : kRows) {
       Rect control[2];
@@ -32,7 +32,7 @@ void test_toggles() {
         r.app.restore(at, r.t, at.clockMs);
         // To Dev Mode, on General's last page.
         if (o == Orientation::Upright) toLastPage(r);
-        for (int k = pageOf(r).second; row.panel == 0 && o != Orientation::Upright && k > 1; --k) tapSeen(r, 760, 48);
+        for (int k = pageOf(r).second; row.panel == 0 && o != Orientation::Upright && k > 1; --k) r.downKey();
         renderBoth(r.app, r.t, ("toggle-" + held + row.name + (on ? "-on" : "-off")).c_str());
         const Rect c = r.app.prefsToggleAt(row.control);
         control[on] = c;

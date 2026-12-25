@@ -1,64 +1,69 @@
-# The Keyboard control opens the keyboard on any screen, and the screen
-# above it is laid out again in the space left. On the launcher a letter
-# jumps to the first app that starts with it, on the Memos list typing
-# starts a new memo, in Preferences keys do nothing, and Up and Down scroll
-# a panel taller than the space. The keyboard stays open across screens
-# until it is closed, by the Keyboard control or its own Hide key. Run by x4sim and x4sim-gray.
+# The floating bar's Keyboard opens the keyboard on any screen, and the
+# screen above it is laid out again in the space left. On the launcher a
+# letter jumps to the first app that starts with it, on the Memos list
+# typing starts a new memo, in Preferences keys do nothing. The keyboard
+# stays open across screens until it is closed, by the Keyboard action or
+# its own Hide key. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:144,760
+200:HOME:800
+0:WAIT:^ui: shown screen=launcher .*overlay=floating_bar.*refresh=fast n=2 
+400:TAP:149,738
+0:WAIT:^ui: floating_bar slot=2 action="Keyboard"
 0:WAIT:^ui: keyboard open screen=launcher
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none kb=letters refresh=fast n=2 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none kb=letters refresh=fast n=3 
 0:SHOT:launcher-keyboard.png
-# W: no app starts with it. M: Memos, on the one page (twelve apps a
-# page above the keyboard, seven apps): nothing to redraw. Memos opens from
-# its icon, the keyboard still up.
-200:TAP:75,494
+# W: no app starts with it. M: Memos, on the one page: nothing to redraw.
+# Memos opens from its icon, the keyboard still up.
+200:TAP:75,574
 0:WAIT:^ui: launcher jump key=w app=none
-200:TAP:381,618
+200:TAP:381,698
 0:WAIT:^ui: launcher jump key=m app=Memos page=1/1
 200:TAP:285,247
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none kb=letters refresh=fast n=4 
+0:WAIT:^ui: shown screen=memos page=1/[0-9] overlay=none kb=letters refresh=fast n=5 
 0:SHOT:memos-keyboard.png
 # Typing in the list starts a memo with what was typed.
-200:TAP:287,556
+200:TAP:287,636
 0:WAIT:^ui: memos typed new memo
 0:WAIT:^ui: kb key=\*$
-0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none kb=letters refresh=fast n=5 
-200:TAP:357,494
+0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none kb=letters refresh=fast n=6 
+200:TAP:357,574
 0:WAIT:^ui: kb key=\*$
-0:WAIT:^ui: shown screen=memo:10/10 .*n=6 
+0:WAIT:^ui: shown screen=memo:10/10 .*n=7 
 # Done saves it and closes the keyboard: the list takes the full height.
-200:TAP:80,426
+200:TAP:80,506
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=2 ok=1
-0:WAIT:^ui: shown screen=memos page=2/2 overlay=none refresh=fast n=7 
+0:WAIT:^ui: shown screen=memos page=[0-9]/[0-9] overlay=none refresh=fast n=8 
 # Open it again on the list, then Home: it stays open on the launcher.
-200:TAP:144,760
-0:WAIT:^ui: shown screen=memos page=2/2 overlay=none kb=letters refresh=fast n=8 
+200:HOME:800
+0:WAIT:^ui: shown screen=memos .*overlay=floating_bar.*refresh=fast n=9 
+400:TAP:149,738
+0:WAIT:^ui: shown screen=memos page=[0-9]/[0-9] overlay=none kb=letters refresh=fast n=10 
 200:HOME
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none kb=letters refresh=full n=9 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none kb=letters refresh=full n=11 
 # Preferences is the fourth app. Keys do nothing there.
 200:TAP:399,247
-0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none kb=letters refresh=fast n=11 
+0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none kb=letters refresh=fast n=13 
 0:SHOT:prefs-index-keyboard.png
-200:TAP:52,556
+200:TAP:52,636
 0:WAIT:^ui: kb ignored screen=prefs
-# The index opens the Buttons panel, taller than the space: two pages.
-200:TAP:80,291
+# The index opens the Buttons panel, which fits above the keyboard.
+200:TAP:80,322
 0:WAIT:^ui: prefs panel=buttons from=index
-0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none kb=letters refresh=fast n=12 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none kb=letters refresh=fast n=14 
 0:SHOT:prefs-buttons-keyboard.png
-200:TAP:432,760
-0:WAIT:^ui: shown screen=prefs:buttons page=2/2 overlay=none kb=letters refresh=fast n=13 
-0:SHOT:prefs-buttons-keyboard-page2.png
-# Closing it gives the panel its full height back.
-200:TAP:144,760
+# The floating bar's Keyboard closes it.
+200:HOME:800
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=floating_bar.*refresh=fast n=15 
+400:TAP:149,738
 0:WAIT:^ui: keyboard close why=keyboard_button
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=14 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=16 
 # So does its own Hide key, between 123 and the space bar.
-200:TAP:144,760
-0:WAIT:^ui: shown screen=prefs:buttons page=1/2 overlay=none kb=letters refresh=fast n=15 
-200:TAP:120,680
+200:HOME:800
+0:WAIT:^ui: shown screen=prefs:buttons .*overlay=floating_bar.*refresh=fast n=17 
+400:TAP:149,738
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none kb=letters refresh=fast n=18 
+200:TAP:120,760
 0:WAIT:^ui: kb key=hide$
 0:WAIT:^ui: keyboard close why=hide_key
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=16 
+0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=19 
 0:QUIT

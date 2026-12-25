@@ -19,6 +19,9 @@ namespace ui {
 
 namespace {
 
+// Full screen with the bars hidden, a tap this near the page's foot shows them.
+constexpr int kReaderFootReach = 80;
+
 enum ReaderPref : int {
   kReaderPrefFont = 0,
   kReaderPrefFullScreen = 1,
@@ -769,20 +772,21 @@ Refresh App::tapReader(int x, int y) {
       if (const int turn = readerKeyAt(x, y)) return readerTurn(turn, "side_key");
       if (readerSideKeys()) {
         // Anywhere else shows the bars, or hides them, and turns nothing.
-        // Full screen Off, the title row and the device bar always show.
+        // Full screen Off, the title row always shows.
         if ((!fullScreen() || fullScreenBars_) && y < layout().titleH()) return Refresh::None;
         return readerShowBars(!fullScreenBars_, "tap");
       }
       if (fullScreen()) {
         // Full screen (docs/reader.md#full-screen): with the bars shown, a
-        // tap on the page hides them and turns nothing (the title row's
-        // tab and the bar's slots took theirs before here). Hidden, a tap
-        // near the top or the bottom shows them; elsewhere the left third
-        // goes back and the rest on, as without.
+        // tap on the page hides them and turns nothing (the title row took
+        // its taps before here). Hidden, a tap near the top or the bottom
+        // shows them; elsewhere the left third goes back and the rest on,
+        // as without.
         const Rect f = fullScreenRect();
         if (fullScreenBars_) return y < layout().titleH() ? Refresh::None : readerShowBars(false, "tap");
-        // Near the bottom: within the device bar's own thickness.
-        if (y < layout().titleH() || y >= f.bottom() - barShape().thickness()) return readerShowBars(true, "tap");
+        // Near the bottom: within 80 px of it, the device bar's thickness
+        // when it was there.
+        if (y < layout().titleH() || y >= f.bottom() - kReaderFootReach) return readerShowBars(true, "tap");
         return readerTurn(x < f.x + f.w / 3 ? -1 : +1, "tap");
       }
       // The left third of the page goes back; the rest goes on.

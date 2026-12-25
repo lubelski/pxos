@@ -132,7 +132,7 @@ this sequence on the first attempt (see "On the device" below).
 ## At boot
 
 `setup()` checks the card after mounting the memo partition and before the
-App starts, so the device bar's clock does not count the check. The check
+App starts, so the launcher's clock does not count the check. The check
 reads sector 0, the first partition's boot sector, the free space (from the
 FAT32 FSINFO sector when it is valid, or else by reading the whole FAT),
 and counts the root folder's entries. It logs one line:

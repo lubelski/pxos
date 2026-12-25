@@ -12,7 +12,7 @@
 700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
-700:TAP:466,632
+700:KEY:RIGHT
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 
 # Import: the counts first. The dot files are passed over, and the photo
 # is skipped.

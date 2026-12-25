@@ -140,7 +140,7 @@ struct CardRig : MemoRig {
   // The names on the launcher, in its order, as its category shows them.
   std::string names() {
     std::string out;
-    const int n = app.focusedItem() >= 0 ? 0 : 24;
+    const int n = 24;
     for (int i = 0; i < n; ++i) {
       logLines.clear();
       if (tap(kCell(i % 4), 56 + i / 4 * 120 + 60) != Refresh::Fast) break;
@@ -371,7 +371,7 @@ void test_card_app_icons() {
   CHECK(logged("ui: card icon app=ring wrong at=\"ring/icon.txt:12\" what=\"This line is 59 long."));
   CHECK(r.app.cardApps().size() == 1 && r.app.cardApps()[0].icon.empty());
   CHECK(r.open("Ring") && r.at("screen=card:ring page=1/1 overlay=none"));
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   tapMenu(r, 0);
   CHECK(r.at("screen=card:ring page=1/1 overlay=alert"));
   renderBoth(r.app, r.t, "cards-icon-wrong");
@@ -382,7 +382,7 @@ void test_card_app_icons() {
   CHECK(logged("at=\"ring/icon.txt\" what=\"This file is larger than 16 KB.\""));
   // Right again, About is as anywhere.
   card.put("ring", "icon.txt", iconText(ring));
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   logLines.clear();
   tapMenu(r, 0);
   CHECK(logged("ui: alert open title=\"About\""));
@@ -397,9 +397,6 @@ void test_card_app_icons() {
     renderBoth(s.app, s.t, ("cards-icons-" + name + "launcher").c_str());
   }
   {
-    CardRig n(three, navigatorAs());
-    for (int i = 0; i < 3; ++i) nav(n, NavMove::Right);
-    renderBoth(n.app, n.t, "cards-icons-focus");
     CardRig p(three);
     p.tap(kCell(2), kRow(0));
     renderBoth(p.app, p.t, "cards-icons-pressed");
@@ -518,10 +515,10 @@ void test_card_apps_launcher() {
   one.where = CardAt::Out;
   CHECK(t.settle() == Refresh::None && t.app.cardApps().empty());
   t.key(Key::BottomButton);
-  t.tap(kBarMenu, kBarY);
+  t.menuTap();
   one.where = CardAt::In;
   CHECK(t.settle() == Refresh::None && t.app.cardApps().empty());
-  t.tap(kBarMenu, kBarY);
+  t.menuTap();
   CHECK(t.settle() == Refresh::Fast && t.app.cardApps().size() == 2);
 
   // At boot, as they last were, before the card is read: the first draw
@@ -553,13 +550,8 @@ void test_card_apps_launcher() {
   t.settle();
   CHECK(tapLowerLeft(t, 1) == Refresh::Fast && t.at("screen=card:counter"));
   CHECK(t.key(Key::BottomButton) == Refresh::Full && t.at("screen=launcher") && t.names() == kOwnNames);
-  // By the 5-way navigator, and by the keyboard's letters.
+  // By the keyboard's letters.
   one.where = CardAt::In;
-  {
-    CardRig n(one, navigatorAs());
-    for (int i = 0; i < 3; ++i) nav(n, NavMove::Right);
-    CHECK(nav(n, NavMove::Go) == Refresh::Fast && n.at("screen=card:counter"));
-  }
   // Turned.
   {
     CardRig w(one, heldAs(Orientation::RightEdgeUp));
@@ -589,7 +581,7 @@ void test_card_app_counter() {
     // nothing, or a key.
     CHECK(r.app.tick(r.t += 60000) == Refresh::None && r.tap(240, 120) == Refresh::None);
     // Options > Reset, Preferences… and About.
-    r.tap(kBarMenu, kBarY);
+    r.menuTap();
     renderBoth(r.app, r.t, "cards-counter-menu");
     tapMenu(r, 1);
     CHECK(r.is("overlay=app_prefs"));
@@ -600,7 +592,7 @@ void test_card_app_counter() {
     renderBoth(r.app, r.t, "cards-counter-prefs");
     tapButton(r, 1);  // Cancel
     tapLowerLeft(r, 1);
-    r.tap(kBarMenu, kBarY);
+    r.menuTap();
     tapMenu(r, 1);
     tapRow(r, 0);
     const Point q = r.app.tapPoint(r.app.popupItemRect(1));
@@ -632,9 +624,9 @@ void test_card_app_counter() {
   }
   CHECK(r.app.wake(r.t += 1000, r.app.clockMs(r.t)) == Refresh::Full && r.at("screen=card:counter"));
   CHECK(tapLowerLeft(r, 0) == Refresh::Fast);
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(tapMenu(r, 0) == Refresh::Fast);  // Reset
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   tapMenu(r, 2);
   CHECK(r.is("overlay=alert"));
   tapButton(r, 0);
@@ -667,7 +659,7 @@ void test_card_app_counter() {
   }
   CardRig k(card);
   k.open("Counter");
-  k.tap(kBarKeyboard, kBarY);
+  k.keyboardTap();
   renderBoth(k.app, k.t, "cards-counter-keyboard");
   CHECK(tapLowerLeft(k, 1) == Refresh::Fast);
 }
@@ -737,15 +729,15 @@ end
   CHECK(r.app.lowerLeftButtonAt(4).h == 0);
   CHECK(tapLowerLeft(r, 0) == Refresh::Fast && tapLowerLeft(r, 3) == Refresh::Fast && tapLowerLeft(r, 3) == Refresh::None);
   // Its menus, and Options' own items after its.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(tapMenu(r, 0) == Refresh::Fast && logged("ui: menu item=\"One\""));
   // A minute of the clock, and the hour.
   CHECK(r.app.tick(r.t += 60000) == Refresh::Fast && r.app.tick(r.t) == Refresh::None);
   CHECK(r.app.tick(r.t += 60000 * 18) == Refresh::Full);
   // Over it, a menu holds still.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(r.app.tick(r.t += 60000) == Refresh::None);
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   {
     CardRig w(card, heldAs(Orientation::RightEdgeUp));
     w.open("Parts");
@@ -994,7 +986,7 @@ void test_card_apps_gone_wrong() {
     Screen sc;
     Surface s = sc.surface(RenderMode::Mono);
     r.app.draw(s, r.t);
-    r.tap(kBarMenu, kBarY);
+    r.menuTap();
     r.app.draw(s, r.t);
     tapMenu(r, 0);
     r.app.draw(s, r.t);

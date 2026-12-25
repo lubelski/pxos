@@ -234,7 +234,7 @@ void test_datebook_views() {
   openDatebookApp(r);
   CHECK(logged("ui: open app=Datebook"));
   // Two pages: an all-day event and 8:00 to 21:00 are more rows than a page.
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/") && over(r, "none"));
   renderBoth(r.app, r.t, "datebook-day");
   // Next, at the title row's right: Sunday, nothing planned, its empty
   // hours.
@@ -245,7 +245,7 @@ void test_datebook_views() {
   // Previous twice: Friday, overlaps.
   tapArrow(r, 0);
   tapArrow(r, 0);
-  CHECK(r.at("screen=datebook:day:2026-12-04 page=1/2"));
+  CHECK(r.at("screen=datebook:day:2026-12-04 page=1/1"));
   renderBoth(r.app, r.t, "datebook-day-overlaps");
   // Thursday is taller than a page: Down turns to its second page, then
   // to Friday; Up from Friday goes back to Thursday's last page. The
@@ -254,17 +254,17 @@ void test_datebook_views() {
   tapArrow(r, 0);
   CHECK(r.at("screen=datebook:day:2026-12-03 page=1/2"));
   CHECK(tapArrow(r, 1) == Refresh::Fast);
-  CHECK(r.at("screen=datebook:day:2026-12-04 page=1/2"));
+  CHECK(r.at("screen=datebook:day:2026-12-04 page=1/1"));
   tapArrow(r, 0);
   CHECK(r.at("screen=datebook:day:2026-12-03 page=1/2"));
   renderBoth(r.app, r.t, "datebook-day-busy-1");
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.downKey() == Refresh::Fast);
   CHECK(r.at("screen=datebook:day:2026-12-03 page=2/2"));
   CHECK(logged("ui: datebook page view=day day=2026-12-03 page=2/2 from=key"));
   renderBoth(r.app, r.t, "datebook-day-busy-2");
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
-  CHECK(r.at("screen=datebook:day:2026-12-04 page=1/2"));
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+  CHECK(r.downKey() == Refresh::Fast);
+  CHECK(r.at("screen=datebook:day:2026-12-04 page=1/1"));
+  CHECK(r.upKey() == Refresh::Fast);
   CHECK(r.at("screen=datebook:day:2026-12-03 page=2/2"));
   // The scroll bar's arrow does what Down does. The bar ends at the
   // action bar's rule, so its arrow is the strip's last 28 px.
@@ -278,7 +278,7 @@ void test_datebook_views() {
   CHECK(logged("ui: datebook view=week"));
   CHECK(r.at("screen=datebook:week:2026-12-04 page=1/1"));  // the day last shown
   renderBoth(r.app, r.t, "datebook-week");
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.downKey() == Refresh::Fast);
   CHECK(r.at("screen=datebook:week:2026-12-11"));
   renderBoth(r.app, r.t, "datebook-week-next");
   CHECK(tapArrow(r, 0) == Refresh::Fast);  // previous: a week back
@@ -297,7 +297,7 @@ void test_datebook_views() {
   r.tap(swim.x, swim.y);
   CHECK(r.tap(swim.x, swim.y) == Refresh::Fast);
   CHECK(logged("ui: datebook show view=day day=2026-12-05 why=week_bar"));
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/"));
   // A day's heading opens that day.
   tapLowerLeft(r, 2);
   CHECK(r.tap(weekHeading(r, 1).x, weekHeading(r, 1).y) == Refresh::Fast);
@@ -306,7 +306,7 @@ void test_datebook_views() {
   // The month: six weeks, marks, today and the day last shown.
   CHECK(tapLowerLeft(r, 3) == Refresh::Fast);
   CHECK(r.at("screen=datebook:month:2026-12-01"));
-  r.tap(kBarDown, kBarY);
+  r.downKey();
   CHECK(r.at("screen=datebook:month:2027-01-01"));
   CHECK(tapArrow(r, 0) == Refresh::Fast);
   CHECK(r.at("screen=datebook:month:2026-12-01"));
@@ -354,7 +354,7 @@ void test_datebook_typing() {
   const int count = book.count();
   r.tap(300, dayRowY(slotRow(daySlots(book.all(), sat, 8, 20), 11 * 60), 1));
   CHECK(logged("ui: event new day=2026-12-05 time=11:00"));
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   CHECK(logged("ui: event discarded id=new reason=empty why=keyboard"));
   book.load();
   CHECK(book.count() == count);
@@ -362,7 +362,7 @@ void test_datebook_typing() {
   CHECK(tapLowerLeft(r, 0) == Refresh::Fast);
   CHECK(logged("ui: event new day=2026-12-05 time=11:00 page=") && logged(" why=new"));
   r.type("call mum");
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   CHECK(logged("ui: event saved id=") && logged("why=keyboard"));
   // Typing into an event's title: the tap puts the cursor in it.
   book.load();
@@ -391,12 +391,12 @@ void test_datebook_details() {
   // The 9:00 time tapped: Details for Swim.
   CHECK(r.tap(40, dayRowY(slotRow(slots, 9 * 60), 1)) == Refresh::Fast);
   CHECK(logged("ui: dialog open name=event_details"));
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=event_details"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/") && over(r, "event_details"));
   renderBoth(r.app, r.t, "datebook-details");
   // Time: Event Time, Start chosen. End, then its hour up twice: 9:00 to
   // 12:00. Start's hour up: the length is kept, 10:00 to 13:00.
   CHECK(tapRow(r, 1) == Refresh::Fast);
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=event_time"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/") && over(r, "event_time"));
   renderBoth(r.app, r.t, "datebook-event-time");
   tapRow(r, 1);  // End
   tapRow(r, 5);  // Up
@@ -410,7 +410,7 @@ void test_datebook_details() {
   renderBoth(r.app, r.t, "datebook-event-time-next-day");
   CHECK(tapButton(r, 0) == Refresh::Fast);
   CHECK(logged("ui: event time 10:00 – 9:00 Sun"));
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=event_details"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/") && over(r, "event_details"));
   // All day: the fields hold days. Ends three days on: Saturday to Tuesday.
   tapRow(r, 1);
   tapRow(r, 7);
@@ -487,7 +487,7 @@ void test_datebook_go_to_and_prefs() {
   CHECK(logged("ui: dialog open name=go_to_date"));
   renderBoth(r.app, r.t, "datebook-go-to-date");
   tapButton(r, 0);  // OK on the day shown: nothing moves
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/") && over(r, "none"));
   // Up on the month, then OK: 5 January, the year as it was, as Set
   // Date steps each field on its own.
   r.tap(30, 20);
@@ -521,7 +521,7 @@ void test_datebook_go_to_and_prefs() {
   p.set(p.find("datebook"), kDatebookPrefDayStarts, 2);  // 6:00
   r.app.setAppPrefs(p);
   tapArrow(r, 1);  // Sunday: 6:00 to 20:00, two pages
-  CHECK(r.at("screen=datebook:day:2026-12-06 page=1/2"));
+  CHECK(r.at("screen=datebook:day:2026-12-06 page=1/1"));
   CHECK(appPrefsText(r.app.appPrefs()).find("datebook-day-starts: 6:00") != std::string::npos);
 }
 
@@ -548,7 +548,7 @@ void test_datebook_turned_and_state() {
   Rig r(onSaturday(), &store, nullptr);
   openDatebookApp(r);
   tapLowerLeft(r, 2);
-  r.tap(kBarDown, kBarY);
+  r.downKey();
   CHECK(r.at("screen=datebook:week:2026-12-12"));
   r.app.sleep(r.t, 80);
   CHECK(logged("ui: app state save app=datebook view=week day=2026-12-12 note=00000000"));
@@ -632,7 +632,7 @@ void test_datebook_week_busy() {
   t.after();
   tapLowerLeft(t, 2);
   for (int i = 0; i < 2; ++i) {
-    const Point p = screenToPortrait(Orientation::RightEdgeUp, 720 - 22, 26);
+    const Point p = screenToPortrait(Orientation::RightEdgeUp, 800 - 22, 26);
     t.tap(p.x, p.y);
   }
   CHECK(t.at("screen=datebook:week:2026-12-19"));
@@ -853,7 +853,7 @@ void test_datebook_week_layout() {
     CHECK(count(px, 0, ruleY, 480, ruleY + 2, kBlack) == 2 * 480 && px.at(479, ruleY + 2) == kWhite);
     // The buttons 8 px above the device bar; the grid's foot the action
     // bar's 2 px rule with 8 px of paper under it.
-    CHECK(buttonTopY(r) + r.app.lowerLeftButtonAt(0).h == 720 - 8);
+    CHECK(buttonTopY(r) + r.app.lowerLeftButtonAt(0).h == 800 - 8);
     CHECK(count(px, 0, foot, 480, foot + 2, kBlack) == 2 * 480);
     CHECK(count(px, 0, foot + 2, 480, foot + 10, kBlack) == 0);
     const Point p0 = weekPoint(r, 0, 8 * 60, 8, 20, 0), p1 = weekPoint(r, 1, 8 * 60, 8, 20, 0);
@@ -898,7 +898,7 @@ void test_datebook_week_layout() {
     t.tap(icon.x, icon.y);
     t.after();
     tapLowerLeft(t, 2);
-    const Point next = screenToPortrait(Orientation::RightEdgeUp, 720 - 22, 26);
+    const Point next = screenToPortrait(Orientation::RightEdgeUp, 800 - 22, 26);
     t.tap(next.x, next.y);
     CHECK(t.at("screen=datebook:week:2026-12-19"));
     renderBoth(t.app, t.t, "turned-datebook-week-overlaps");
@@ -1242,7 +1242,7 @@ void test_datebook_outside() {
   MemoRig r(onSaturday(), &store, nullptr);
   r.app.setOutsideCalendars(&outside);
   openDatebookApp(r);
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/") && over(r, "none"));
   renderBoth(r.app, r.t, "datebook-outside-day");
   const int32_t sat = dayOf(2026, 12, 5);
   EventBook book(&store.events);
@@ -1257,11 +1257,11 @@ void test_datebook_outside() {
   CHECK(r.tap(300, dayRowY(row, 1)) == Refresh::Fast);
   CHECK(logged("ui: datebook outside event id=00000102 calendar=0"));
   CHECK(!logged("ui: event edit"));
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=alert"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/") && over(r, "alert"));
   renderBoth(r.app, r.t, "datebook-outside-event");
   // Its time tapped: the same, not Event Details.
   tapButton(r, 0);
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/") && over(r, "none"));
   logLines.clear();
   CHECK(r.tap(40, dayRowY(row, 1)) == Refresh::Fast);
   CHECK(!logged("ui: dialog open name=event_details") && logged("ui: datebook outside event"));
@@ -1269,13 +1269,13 @@ void test_datebook_outside() {
   // The week and the month: gray bars and marks beside the black ones.
   CHECK(tapLowerLeft(r, 2) == Refresh::Fast);
   renderBoth(r.app, r.t, "datebook-outside-week");
-  r.tap(kBarDown, kBarY);
+  r.downKey();
   CHECK(r.at("screen=datebook:week:2026-12-12"));
   renderBoth(r.app, r.t, "datebook-outside-week-next");
   CHECK(tapLowerLeft(r, 3) == Refresh::Fast);
   renderBoth(r.app, r.t, "datebook-outside-month");
   // Months on, the span moves: May's review is there.
-  for (int i = 0; i < 5; ++i) r.tap(kBarDown, kBarY);
+  for (int i = 0; i < 5; ++i) r.downKey();
   CHECK(r.at("screen=datebook:month:2027-05-12"));
   // Nothing of the Mac's was stored as Datebook's own.
   CHECK(store.events.count() == static_cast<int>(designEvents().size()));

@@ -1,4 +1,4 @@
-// The launcher's applications and their icons, and the device bar's icons.
+// The launcher's applications and their icons, and the actions' icons.
 // Original drawings from the Figma design, made of the drawing layer's
 // shapes. Pure C++.
 #pragma once
@@ -139,8 +139,9 @@ constexpr Arrow keyboardCloseArrow(Orientation held) {
   return Arrow::Down;
 }
 
-// The device bar's icons, white on the bar, centered on (cx, cy). Each is
-// drawn in the reader's frame, so it reads upright however the device is
+// The actions' icons, white on the floating bar's black (and on the
+// Preferences tiles), centered on (cx, cy). They were drawn for the device
+// bar, which is gone. Each is drawn in the reader's frame, so it reads upright however the device is
 // held. Menu, Full refresh and Rotation are the drawings the owner chose on
 // the Figma page "Prefs index" (2026-11-30); they show what the action
 // does, not a sign for it.
@@ -163,8 +164,6 @@ Rect keyboardChevronBox(float cx, float cy, Arrow a);
 void drawChevron(Surface& s, float cx, float cy, Arrow a, uint8_t tone = kWhite);
 void drawUpIcon(Surface& s, float cx, float cy);
 void drawDownIcon(Surface& s, float cx, float cy);
-// Scroll: a smaller Up over a smaller Down.
-void drawScrollIcon(Surface& s, float cx, float cy);
 // Full refresh: the screen caught mid-flash, a page with its top-left half
 // solid and the rest still showing three lines of text.
 void drawFullRefreshIcon(Surface& s, float cx, float cy);
@@ -177,13 +176,6 @@ void drawRotationIcon(Surface& s, float cx, float cy, Orientation held = Orienta
 // Light: a sun, a ring with eight short rays, the common sign for a
 // screen's light.
 void drawLightIcon(Surface& s, float cx, float cy);
-// Esc: an arrow going up and to the left, its head open, 2 px strokes
-// (owner's choice, design round 3, option A). Its own function, so the word
-// "Esc" can take its place by changing only this drawing.
-void drawEscIcon(Surface& s, float cx, float cy);
-// The 5-way control's parts, white on the bar, centered on (cx, cy): four
-// triangles at equal reach and a ring in the middle.
-void drawNavigatorIcon(Surface& s, float cx, float cy);
 
 // The keyboard's icons for its Shift, Delete, Return and Space keys, about
 // 34 x 26 px, centered on (cx, cy), drawn in `tone` (white on the inverted

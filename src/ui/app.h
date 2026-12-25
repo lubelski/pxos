@@ -47,7 +47,6 @@
 #include "drive_app.h"
 #include "files.h"
 #include "flick.h"
-#include "focus.h"
 #include "gfx.h"
 #include "icons.h"
 #include "keyboard.h"
@@ -67,12 +66,13 @@
 
 namespace ui {
 
-// The device's buttons: the capacitive pad below the screen (the bottom
-// button) and the two side buttons.
+// The device's buttons: the capacitive pad below the screen (the home
+// button, called the bottom button in the code and the log) and the two
+// side buttons.
 enum class Key : uint8_t { BottomButton, LeftButton, RightButton };
-// The control whose action a key runs, held as `o`. The bottom button is
-// always its own; the side buttons trade when held right edge up (the one
-// rule for that, docs/orientation.md).
+// The control whose action a key runs, held as `o`. The home button is
+// always its own, and always Home; the side buttons trade when held right
+// edge up (the one rule for that, docs/orientation.md).
 Control controlForKey(Key k, Orientation o);
 // In order of how much of the screen they redraw: a later one covers an
 // earlier one (see moreRefresh).
@@ -166,17 +166,13 @@ class App {
   store::Categories& categories() { return cats_; }
 
   // A finger down at portrait (x, y), as the touch controller reports it,
-  // whatever way the screen is held: what it does is done now, on the press. On a
-  // device bar slot set to Scroll, in the strip near the right edge, or on
-  // the content of a screen with more than one page (flick.h's
+  // whatever way the screen is held: what it does is done now, on the press. In
+  // the strip near the right edge, or on the content of a screen with more than one page (flick.h's
   // ContentFlick), it does nothing yet: the contact is followed until
   // release().
   Refresh tap(int x, int y, uint32_t nowMs);
-  // The finger lifted, last at portrait (x, y), after `heldMs` down. Ends a contact
-  // that began on a Scroll slot: a flick up or a tap on its upper half pages
-  // up, a flick down or a tap on its lower half pages down (flick.h), and
-  // each is logged ("ui: flick ..."). Ends a contact on a paged screen's
-  // content: a flick up shows the next page, a flick down the one before,
+  // The finger lifted, last at portrait (x, y), after `heldMs` down. Ends a
+  // drag near the right edge, or a contact on a paged screen's content: a flick up shows the next page, a flick down the one before,
   // and one that kept still is a tap where it came down, each logged
   // ("ui: contact ..."). Any other contact's release does nothing and logs
   // nothing.
@@ -212,7 +208,12 @@ class App {
   }
   // True once after a drag's lift that has something to show.
   bool takeScrollLifted() { return std::exchange(scrollLifted_, false); }
+  // A press of the home button runs Home; a side button runs its action.
   Refresh key(Key k, uint32_t nowMs);
+  // The home button held (FreeInk's long press, 700 ms, while still down):
+  // opens the floating bar, or closes it when it is open
+  // (docs/without-the-device-bar.md). Its lift is no tap.
+  Refresh holdHome(uint32_t nowMs);
   // Called after each refresh finishes. Returns a second step's refresh, or
   // None. Used to open an app after its icon has shown inverted.
   Refresh afterRefresh(uint32_t nowMs);
@@ -268,22 +269,20 @@ class App {
   Point screenPoint(const Rect& r) const;
   // How the screen is held (Preferences > General > Orientation).
   Orientation orientation() const { return settings_.orientation; }
-  // What the device bar's icons show: how the screen is held, where
-  // Rotation turns it, and whether the keyboard is open.
+  // What the action icons show: how the screen is held, where Rotation
+  // turns it, and whether the keyboard is open.
   chrome::BarState barState() const { return {orientation(), rotated(settings_), kbOpen_}; }
-  // The device bar's layout and slot count (Preferences > Buttons).
-  chrome::BarShape barShape() const { return {settings_.barLayout, settings_.barSlots}; }
-  // The focused item's index in its screen's whole list (the launcher's
-  // cell, the memo's, the Tasks list's row), or -1 when nothing is focused
-  // (docs/navigator.md).
-  int focusedItem() const;
-  // Preferences > Buttons' parts as laid out, in the app area (where
-  // tapPoint() takes them): push button `i` of the bar's layout (0 Button
-  // Bar, 1 5-way Nav) or of the Button Bar's count (0 for 4 slots), and
-  // control `c`'s tile or row. Empty when not shown.
-  Rect buttonsLayoutButtonAt(int i) const;
-  Rect buttonsSlotsButtonAt(int i) const;
+  // The floating bar is open, and its slot `i` as laid out (in the app
+  // area; empty past its count).
+  bool floatingBarOpen() const { return overlay_ == Overlay::FloatingBar; }
+  Rect floatingBarSlotAt(int i) const;
+  // Preferences > Buttons' side button `c`'s row (or the home button's,
+  // which opens nothing), or Preferences > Floating Bar's slot `c`'s tile,
+  // as laid out, in the app area (where tapPoint() takes them); and the
+  // Floating Bar panel's slot count's push button `i` (0 for 4 slots).
+  // Empty when not shown.
   Rect buttonsControlAt(Control c) const;
+  Rect floatSlotsButtonAt(int i) const;
   // Book `i` of the library's page, as laid out (in the app area): where it
   // is, and its key (readerBookKey()). Empty, and 0, past the last.
   Rect readerBookRect(int i) const;
@@ -292,10 +291,8 @@ class App {
   // shown): Library (0), Contents (1), and the book's line (2), a pixel
   // tall.
   Rect readerStripAt(int i) const;
-  // The focus block on the screen as held, as drawn; empty when none.
-  Rect focusRectOnScreen() const;
-  // The app area on the screen as held: beside the device bar, less the
-  // black border and the keyboard strip (areaRect()).
+  // The app area on the screen as held: the screen less the black border
+  // and the keyboard strip (areaRect()).
   Rect screenAreaRect() const { return areaRect(); }
   // True while a launcher icon shows inverted and its app opens after the
   // next refresh: input waits until afterRefresh() has run.
@@ -307,8 +304,7 @@ class App {
   TimeFormat timeFormat() const { return settings_.timeFormat; }
   // Preferences > Display > Appearance is Dark (docs/display.md#appearance).
   bool dark() const { return settings_.appearance == Appearance::Dark; }
-  // Dark, what App::draw() turns over after drawing: the whole screen but
-  // the device bar, or all of it while a full-screen page hides the bar.
+  // Dark, what App::draw() turns over after drawing: the whole screen.
   // The black border is drawn after, so it stays black.
   Rect darkRect() const;
   // The panels Preferences' index and its panel picker list,
@@ -630,6 +626,9 @@ class App {
     ConfirmMacRestore,  // Sync: restore the backup the Mac offers?
     FileDetails,  // Files: a file's name, folder, size and date
     ReaderFont,   // the Reader's Options > Font…
+    // The floating bar, over the screen's foot: a hold of the home button
+    // opens it (docs/without-the-device-bar.md).
+    FloatingBar,
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, KeyboardLayout, Orientation,
@@ -683,7 +682,7 @@ class App {
   // A tap on the row: a word selects it, the label flips.
   Refresh tapToggle(Toggle t, int x);
   // The sleep record stores the panel's number: a new one goes at the end.
-  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display, Count };
+  enum class PrefsPanel : uint8_t { General, Buttons, Text, Storage, Keyboard, Light, Wifi, Display, FloatingBar, Count };
   static constexpr int kPrefsPanelCount = static_cast<int>(PrefsPanel::Count);
   // Preferences shows panel `p`, not its index.
   bool onPanel(PrefsPanel p) const { return screen_ == Screen::Prefs && !prefsIndex_ && prefsPanel_ == p; }
@@ -698,7 +697,7 @@ class App {
   // index (Done). Fast.
   Refresh openPrefsPanel(int panel, const char* from);
   Refresh prefsDone();
-  // Default on the Buttons or Text panel: their shipped choices.
+  // Default on the Buttons, Floating Bar or Text panel: their shipped choices.
   Refresh prefsDefault();
   // The index laid out for the area as it is now (prefs_index.h).
   PrefsIndexLayout prefsIndexLayout() const;
@@ -709,13 +708,16 @@ class App {
   // The name a panel goes by: the catalog's.
   const char* prefsPanelName(PrefsPanel p) const;
   // A panel's buttons, in the area's coordinates, in its form's lower
-  // left as a memo's are: Done, then Default on the Buttons and Text
-  // panels. The panel shows through a window above them.
+  // left as a memo's are: Done, then Default on the Buttons, Floating Bar
+  // and Text panels. The panel shows through a window above them.
   Rect prefsDoneButton() const;
   Rect prefsDefaultButton() const;
-  bool prefsHasDefault() const { return prefsPanel_ == PrefsPanel::Buttons || prefsPanel_ == PrefsPanel::Text; }
+  bool prefsHasDefault() const {
+    return prefsPanel_ == PrefsPanel::Buttons || prefsPanel_ == PrefsPanel::FloatingBar || prefsPanel_ == PrefsPanel::Text;
+  }
 
-  // Screen-level actions shared by the bar, the menus, and the controls.
+  // Screen-level actions shared by the floating bar, the menus, and the
+  // controls.
   Refresh goHome();
   // Home on the launcher with nothing open: the next category, A to Z,
   // then Unfiled, then All, wrapping, past those with no apps.
@@ -724,9 +726,13 @@ class App {
   // Page `page` of the screen's, of those there are.
   Refresh showPage(int page);
   Refresh toggleMenu();
-  // `fromBar`: a tap on a device bar slot, which closes an open menu or popup
-  // as any tap outside it does.
+  // `fromBar`: a tap on a floating bar slot, which closed the bar first.
   Refresh runAction(ButtonAction a, bool fromBar);
+  // The floating bar (app_buttons.cpp): opens it over what is on screen,
+  // or closes it; a tap on it runs a slot's action, anywhere else closes it.
+  Refresh openFloatingBar();
+  Refresh tapFloatingBar(int x, int y);
+  void drawFloatingBar(Surface& s) const;
   Refresh openApp(AppId id);
   // App `i` of launcherApps_.
   Refresh openLauncherApp(int i);
@@ -759,31 +765,6 @@ class App {
   Refresh openPopup(PopupKind kind, int control, const Rect& anchor);
   Refresh popupChosen(int index);
 
-  // --- The 5-way navigator and focus (docs/navigator.md) ---
-  // The screen's page as the focus sees it: its items' blocks in the
-  // area's coordinates, in reading order, `cols` across; each item's key,
-  // its place in the screen's whole list; and whether a page comes before
-  // and after. Empty when the screen shown takes no focus now (another
-  // screen, a task being typed, the keyboard open).
-  struct FocusPage {
-    std::vector<Rect> items;
-    std::vector<int> keys;
-    int cols = 1;
-    bool prev = false, next = false;
-  };
-  FocusPage focusPage() const;
-  // Turns the screen's page by `delta`, as Up and Down do; false at an end.
-  bool focusTurnPage(int delta);
-  // A move, Go or Esc from the control or a slot.
-  Refresh navigate(NavMove m);
-  Refresh goFocused(int item);
-  Refresh escape(const char* why);
-  // Lets go of a focus whose item is no longer on the screen's page (the
-  // screen changed, or the page turned by other means). True when it did.
-  bool dropStaleFocus();
-  // The control's direction toward the screen's edge the bar sits on.
-  NavMove navShortWay() const;
-  void drawFocus(Surface& s) const;
   Refresh tapAny(int x, int y);
   // A tap on the screen, with nothing open over it, in the area's coordinates.
   Refresh tapArea(int x, int y);
@@ -899,7 +880,7 @@ class App {
   chrome::TitleRow titleRow() const;
   // The font the screen shown draws in, everything in it: Memos' and Tasks'
   // own Font, and the default font on every other screen. Its menus,
-  // popups, dialogs and buttons draw in it too; the device bar and the
+  // popups, dialogs and buttons draw in it too; the floating bar and the
   // keyboard stay in the default font.
   FontFamily screenFont() const;
   // While one lives, fonts::kStandard and kBold are `f`'s; when it ends
@@ -946,15 +927,15 @@ class App {
   // none at the left and right, as the device is held (docs/reader.md).
   Border border() const;
   // Full screen: the screen drawn over the whole screen inside the black
-  // border, with no title row and no device bar (the Reader's page while
-  // reading, docs/reader.md). The keyboard open puts the bars back. While
-  // fullScreenBars_, the title row and the device bar are drawn over the
+  // border, with no title row and no strip (the Reader's page while
+  // reading, docs/reader.md). The keyboard open puts the title row back.
+  // While fullScreenBars_, the title row and the strip are drawn over the
   // screen where they always are, and work as always; the screen under
   // them does not move.
   bool fullScreen() const { return !kbOpen_ && readerFullScreen(); }
   bool barsHidden() const { return fullScreen() && !fullScreenBars_; }
   // The whole screen inside the border, in the area's coordinates (it
-  // reaches past the area, over the device bar's place).
+  // reached past the area, over the device bar's place, until the bar went).
   Rect fullScreenRect() const;
   // The keyboard is open below the screen (upright), or as the strip
   // beside it (turned).
@@ -963,7 +944,7 @@ class App {
   // The strip's keys on the screen, 248 x 480.
   Rect stripKeysRect() const;
   // Upright the keyboard is drawn at its own place: its rule at kbRuleY().
-  int kbShiftY() const { return area().h - chrome::kBarY; }
+  int kbShiftY() const { return area().h - keyboard::kBottom; }
   // and across: it keeps its place on the screen, and inside the black
   // border its edge keys' blank sides go under the border (a tap there
   // still reaches them, tapAny()).
@@ -1029,7 +1010,9 @@ class App {
   // the area. Taller than the area, a panel shows through a window from the
   // title row down, a page at a time, as above the keyboard.
   int prefsDx() const {
-    return !prefsIndex_ && prefsPanel_ == PrefsPanel::Buttons ? (area().w - kScreenW) / 2 : 0;
+    return !prefsIndex_ && (prefsPanel_ == PrefsPanel::Buttons || prefsPanel_ == PrefsPanel::FloatingBar)
+               ? (area().w - kScreenW) / 2
+               : 0;
   }
   int formW() const { return area().w; }
   // A panel's window ends 8 px above its Done; the index's at the
@@ -1099,40 +1082,34 @@ class App {
   bool storagePaged() const;
   int storeAppRows(Storage::AppRecords* apps) const;
   int snapshotRowsPerPage() const;
-  // --- Preferences > Buttons (app_buttons.cpp, docs/launcher.md) ---
-  // The panel in its form's coordinates (before prefsDx() and
-  // prefsShift()): the bar's layout as push buttons, the Button Bar's
-  // slot count as push buttons, then three groups under headings: Bar
-  // (its slots as a row of icon tiles), Side buttons and Bottom button,
-  // and a line saying where Home is.
+  // --- Preferences > Buttons and Floating Bar (app_buttons.cpp) ---
+  // Each panel in its form's coordinates (before prefsDx() and
+  // prefsShift()). Buttons: the side buttons under a heading, a row each
+  // (its action's tile and name), then the home button's, which takes no
+  // tap: what a tap and a hold do. Floating Bar: its slot count as push
+  // buttons, then the bar itself as it opens, each slot taking a tap, and
+  // a line on how it opens.
   struct ButtonsLayout {
-    int labelRight = 0;               // "Bar:" and "Slots:" end here
-    Rect layoutButton[kBarLayoutCount];
-    bool slotsRow = false;            // the Button Bar's count
-    Rect slotsButton[kMaxBarSlots - kMinBarSlots + 1];
-    int barHeading = 0;               // a heading's text top; its rule under it
-    int tiles = 0;                    // the bar's slots, in order
-    Rect tile[kMaxBarSlots];
-    Control tileControl[kMaxBarSlots];
-    Rect navTile{};                   // 5-way Nav: the control, among the tiles (no tap)
-    int sideHeading = 0;
+    int sideHeading = 0;              // a heading's text top; its rule under it
     Rect sideRow[2];                  // the whole row taps; its tile at its left
-    int bottomHeading = 0;
-    Rect bottomRow;
-    int homeLine = 0;                 // the Home line's text top
+    int homeHeading = 0;
+    Rect homeRow;                     // no tap
     int bottom = 0;
   };
   ButtonsLayout buttonsLayout() const;
   void drawButtonsPanel(Surface& s) const;
   Refresh tapButtonsPanel(int x, int y);
-  // The Home line: where Home moved, after a change moved it, until the
-  // next change; else which controls have it.
-  std::string homeLine() const;
-  // Home moved to `c` after a change in the panel (`why`): the Home line
-  // says so until the next change. Logs "ui: buttons home_given".
-  void homeGiven(Control c, const char* why);
-  Refresh chooseBarLayout(BarLayout l);
-  Refresh chooseBarSlots(int count);
+  struct FloatingBarLayout {
+    int labelRight = 0;               // "Slots:" ends here
+    Rect slotsButton[kMaxFloatSlots - kMinFloatSlots + 1];
+    Rect bar;                         // the bar, as it opens, the form's width
+    int caption = 0;                  // the line under it, its text top
+    int bottom = 0;
+  };
+  FloatingBarLayout floatingBarLayout() const;
+  void drawFloatingBarPanel(Surface& s) const;
+  Refresh tapFloatingBarPanel(int x, int y);
+  Refresh chooseFloatSlots(int count);
   const char* screenTitle() const;
   const chrome::Menu* menus(int& count) const;
   int popupItems(const char* const** items) const;
@@ -1693,7 +1670,7 @@ class App {
   bool readerSideKeys() const;
   Rect readerPageRect() const;
   int readerKeyAt(int x, int y) const;
-  // The strip above the device bar, with the bars: Library, Contents and
+  // The strip at the foot of the screen, with the bars: Library, Contents and
   // the book's line, whose `x` to `x + w` is all of the book. A touch on
   // `touch` drags along it (scroll_).
   struct ReaderStrip {
@@ -2118,12 +2095,6 @@ class App {
   int viewPage_ = 0;       // reading: the page shown
   int editTop_ = 0;        // editing: the first line shown
   keyboard::Layout kbLayout_ = keyboard::Layout::Letters;
-  // A contact on a Scroll slot, from its press until release().
-  bool flickActive_ = false;
-  int flickSlot_ = 0, flickX_ = 0, flickY_ = 0;
-  // Preferences > Buttons: the control Home last moved to, shown in the
-  // Home line until the next change there, or -1.
-  int homeMovedTo_ = -1;
   // A contact in the strip near the right edge, what it came down on, and a
   // drag's lift not yet taken by takeScrollLifted().
   ScrollDrag scroll_;
@@ -2137,14 +2108,6 @@ class App {
   Screen contentScreen_ = Screen::Launcher;
   Orientation contentHeld_ = Orientation::Upright;
   bool restTapDue_ = false;
-  // A contact on the Navigator's control, from its press until release().
-  bool navActive_ = false;
-  // The focus (focus.h, docs/navigator.md): the screen it is on and its
-  // item's place in that screen's whole list (the launcher's cell, the
-  // memo's or the task row's index), or none.
-  bool focused_ = false;
-  Screen focusScreen_ = Screen::Launcher;
-  int focusItem_ = 0;
   keyboard::Shift kbShift_ = keyboard::Shift::Off;
   mutable std::vector<TextLine> lines_;  // draft_ wrapped, by wrapDraft()
   mutable std::string wrapped_;          // the text lines_ was wrapped from
@@ -2158,9 +2121,6 @@ class App {
   // Something outside the cursor's line has changed since the last draw (or
   // there has been none): the next draw is of the whole screen.
   mutable bool redrawAll_ = true;
-  // The device bar's time as last drawn. A windowed refresh must not leave
-  // a change outside its band, so a new minute makes a keypress fast.
-  mutable char drawnTime_[8] = "";
 
   // Tasks.
   TaskBook tasks_;

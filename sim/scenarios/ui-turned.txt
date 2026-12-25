@@ -25,12 +25,16 @@
 1700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none held=right_edge_up refresh=full n=7 
 0:SHOT:turned-launcher-page1.png
-# One page: the seven fill the first row and the second's first cell. Slot 5, Down, each slot keeping
-# its place on the device (the top of the strip right edge up, screen
-# (760, 47)), does nothing.
-1700:TAP:432,760
-0:WAIT:^ui: bar slot=5 action="Down"
-0:WAIT:^ui: page unchanged at=1/1
+# A hold of the home button opens the floating bar, the same bar as
+# upright, centred along the foot as the reader holds it. A tap off it
+# closes it.
+1700:HOME:800
+0:WAIT:^ui: floating_bar open slots=5
+0:WAIT:^ui: shown screen=launcher .*overlay=floating_bar held=right_edge_up refresh=fast n=8 
+0:SHOT:launcher-floating-bar-turned.png
+400:TAP:279,400
+0:WAIT:^ui: close overlay=floating_bar why=tap_outside
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none held=right_edge_up refresh=fast n=9 
 # The side buttons trade: the Left button, now below, pages down, and the Right
 # button, above, pages up. One page, so nothing either way.
 700:KEY:LEFT
@@ -39,11 +43,11 @@
 0:WAIT:^ui: key right action="Page up"
 # Home steps to Main, Memos and Tasks.
 700:HOME
-0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 held=right_edge_up refresh=fast n=8 
+0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 held=right_edge_up refresh=fast n=10 
 0:SHOT:turned-launcher-Main.png
 # Memos, Main's second cell, after Datebook: screen (172, 116).
 700:TAP:363,172
 0:WAIT:^ui: press app=Memos
-0:WAIT:^ui: shown screen=memos page=1/2 overlay=none held=right_edge_up refresh=fast n=10 
+0:WAIT:^ui: shown screen=memos page=1/2 overlay=none held=right_edge_up refresh=fast n=12 
 0:SHOT:turned-memos.png
 0:QUIT

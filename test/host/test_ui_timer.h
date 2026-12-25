@@ -99,7 +99,7 @@ void test_timer_model() {
 constexpr Point kTimerMinutes = {96, 166}, kTimerSeconds = {304, 166};
 constexpr Point kTimerUp = {434, 129}, kTimerDown = {434, 203};
 constexpr Point kTimerPreset(int i) { return {12 + i * 93 + 42, 302}; }
-constexpr Point kTimerFirst = {81, 676}, kTimerReset = {237, 676};
+constexpr Point kTimerFirst = {81, 756}, kTimerReset = {237, 756};
 constexpr Point kTimerIcon = {kAppX(AppId::Timer), kAppY(AppId::Timer)};
 constexpr Point kTimerOk = {110, 660};
 
@@ -124,7 +124,7 @@ void test_timer_screen() {
   CHECK(logged("ui: timer open state=idle duration=300"));
   renderBoth(r.app, r.t, "timer");
   // Its Options: About only.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(logged("ui: menu open title=Options"));
   r.tap(110, 660);
   // A preset, then the seconds up by 5: 25:05.
@@ -218,7 +218,7 @@ void test_timer_screen() {
   {
     Rig m;
     m.app.startTimer(5, m.t, "serial");
-    m.tap(kBarMenu, kBarY);
+    m.menuTap();
     CHECK(m.app.tick(m.t + 5000) == Refresh::Fast);
     CHECK(logged("ui: close overlay=menu why=timer"));
     CHECK(m.at("screen=launcher page=1/1 overlay=timer_done"));
@@ -229,7 +229,7 @@ void test_timer_screen() {
     Rig d;
     d.tap(kCell(1), kRow(0));  // Clock
     d.after();
-    d.tap(kBarMenu, kBarY);
+    d.menuTap();
     tapMenu(d, 0);  // Set Time…
     CHECK(d.at("screen=clock page=1/1 overlay=set_time"));
     d.app.startTimer(3, d.t, "serial");
@@ -308,7 +308,7 @@ void test_timer_screen() {
   // With the keyboard open, and turned.
   r.tap(kTimerIcon.x, kTimerIcon.y);
   r.after();
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   CHECK(r.at("screen=timer page=1/1 overlay=none kb=letters"));
   renderBoth(r.app, r.t, "timer-keyboard");
   {

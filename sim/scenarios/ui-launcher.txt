@@ -7,8 +7,9 @@
 0:WAIT:^ui: boot .*settings=defaults
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=1
 0:SHOT:launcher-page1.png
-# One page: Down, the device bar's slot 5, does nothing.
-200:TAP:432,760
+# One page: Down, the right side button, does nothing.
+200:KEY:RIGHT
+0:WAIT:^ui: key right action="Page down"
 0:WAIT:^ui: page unchanged at=1/1
 # Memos: the cell shows inverted (one fast refresh), then the app opens (a
 # second fast refresh), within the same tap.
@@ -58,8 +59,9 @@
 700:TAP:323,100
 0:WAIT:^ui: launcher category=1 apps=5 why=picker
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 refresh=fast n=13
-# App > Category...: the menu's App, its one item.
-1700:TAP:48,760
+# App > Category...: a tap on the title row opens the menu's App, its one
+# item.
+1700:TAP:240,26
 0:WAIT:^ui: menu open title=App
 700:TAP:80,90
 0:WAIT:^ui: menu item="Category…"
@@ -77,7 +79,4 @@
 0:WAIT:^ui: dialog ok name=app_category changed=1 stored=1
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 refresh=
 0:SHOT:launcher-Main-with-Fonts.png
-# The time, slot 3, does nothing when tapped.
-1700:TAP:240,760
-0:WAIT:^ui: bar slot=3 action="Time"
 0:QUIT

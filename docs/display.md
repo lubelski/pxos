@@ -32,11 +32,11 @@ Checked in the host tests and the simulator only; not yet on the device.
   bezel is physical, so when the screen turns each edge keeps its width
   and the interface's inset follows it: held right edge up, the device's
   right edge is the reader's top, its left edge the bottom, its top edge
-  the left, and its bottom edge, with the device bar, the right. Right
+  the left, and its bottom edge the right. Right
   edge down is the opposite quarter turn.
 - **A width** draws that many pixels of black along that edge of the
-  whole 480 x 800 image, on every screen: the device bar, menus, popups,
-  dialogs, the keyboard and the keyboard strip. The widths are
+  whole 480 x 800 image, on every screen: menus, popups, dialogs, the
+  floating bar, the keyboard and the keyboard strip. The widths are
   `kBorderWidths` in `src/ui/settings.h`.
 - **Choosing a new width** closes the popup and redraws the whole screen
   once with a full refresh. Each list keeps its first item on screen, as
@@ -66,16 +66,14 @@ it and a tap goes to what is drawn where it lands.
 
 - **The app area shrinks.** Every screen already lays out in the app area,
   through `App::area()` and `App::areaRect()`, and already copes with
-  areas of several sizes: 480 x 720 upright, 720 x 480 turned and 468 x
-  480 beside the keyboard strip. With a border, each side of the area that
-  meets the screen's edge moves in by that edge's width. Drawing and taps
-  both go through the area, so they stay matched.
-- **The device bar stays put.** Its slots sit over the device's touch
-  zones, so it keeps its place and size (design axiom 3, what stays the
-  same stays still). The bottom edge's border is drawn over its outer
-  pixels, which are black already, so upright the bar looks the same.
-  Turned at 12 px, the tip of the open keyboard's icon (3 px) goes under
-  it; at 8 px nothing does.
+  areas of several sizes: 480 x 800 upright, 800 x 480 turned and 548 x
+  480 beside the keyboard strip. With a border, each side of the area
+  moves in by that edge's width. Drawing and taps both go through the
+  area, so they stay matched.
+- **The device bar** (until 2026-12-25) stayed put: its slots sat over
+  the device's touch zones, and the bottom edge's border was drawn over
+  its outer pixels. With it gone, the bottom edge insets the area as the
+  others do, and the floating bar and the keyboard sit inside it.
 - **Dialogs** upright keep their place down the screen and are centered
   across the area. They are 464 px wide, drawn 8 px from the screen's
   edges, so with left and right adding up to 16 px or less they fit, an
@@ -113,10 +111,9 @@ Checked in the host tests and the simulator only, not yet on the device.
   Choosing the other one redraws the whole screen once with a full
   refresh, so the panel leaves no ghost of the other appearance. A restore
   that changes it does the same.
-- **The app area is white on black.** Everything but the device bar,
-  including the keyboard's strip turned, is light on black.
-- **The device bar stays black,** with a 1 px white line along the edge it
-  shares with the area: its top upright, its inner side turned.
+- **The app area is white on black.** Everything, including the keyboard's
+  strip turned, is light on black. The floating bar turns over with it:
+  black on white.
 - **Icons and the keyboard** look as they do with their pixels turned over.
 - **The title tab** has no box: its title (the time, the app's name, "5
   Dec") is plain white on black, as the rest of the row. The rule under
@@ -143,7 +140,7 @@ Checked in the host tests and the simulator only, not yet on the device.
   swap, and so do dark and light gray.
 - **Not changed:** the sleep screen, already white on black, and the
   splash and the Drive image's screens, which draw before or without the
-  App. The timer's blink still turns the whole screen over, the bar too.
+  App. The timer's blink still turns the whole screen over.
 - **It is stored** with the other settings: format 14 adds a byte at the
   record's end (52 bytes), and an older record loads Light. A snapshot's
   settings have `appearance: Light` or `appearance: Dark`.

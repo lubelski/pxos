@@ -242,9 +242,10 @@ the page that holds that offset.
 
 **Turning pages:**
 
-- Up and Down on the device bar (as Memos and the lists page), when it
-  shows, and the side buttons when they are set to Page up and Page down
-  (the default).
+- The side buttons when they are set to Page up and Page down (the
+  default), and the floating bar's Page up and Page down when a slot has
+  them. (Up and Down on the device bar did too, until it went on
+  2026-12-25.)
 - The side keys (below).
 - With them Off, a tap on the page: its left third goes back a page, the
   rest goes on. The split favours going on, the common case, and leaves a
@@ -291,8 +292,8 @@ Each line keeps its column, and the page draws it at that column's left.
 
 One at each side of the page, as the screen is held: the left goes back, the
 right goes on. A touch is on one from the screen's edge to 60 px in, from the
-top of the page to its foot; while the bars show, the title row, the strip
-and the device bar take theirs first. **A tap anywhere else on the page shows
+top of the page to its foot; while the bars show, the title row and the
+strip take theirs first. **A tap anywhere else on the page shows
 the bars or hides them** ([Full screen](#full-screen)), and turns nothing.
 
 Nothing is drawn for them. The owner, after reading with them drawn
@@ -317,40 +318,37 @@ forward, a tap left goes back. a tap near the top or bottom brings the
 device bar and a top bar back overlaying (not shifting down) the text."
 
 - **The page is the whole screen** inside the black border at its top and
-  foot: no title row, no device bar. Upright that is 480 x 800 (the text
+  foot: no title row, no strip. Upright that is 480 x 800 (the text
   440 x 768 at no border), turned 800 x 480, where the text is 760 x 448
   in one column or two ([A page turned](#a-page-turned)). Until
   2026-12-14 the turned lines were held to the upright page's 440 px and
   centered. The thirds that turn pages are still
-  the whole screen's. The library and Contents keep their title row and
-  the bar.
+  the whole screen's. The library and Contents keep their title row.
 - **A tap shows both bars** over the text, anywhere but on a side key. With
   the side keys Off, a tap near the top or the bottom does:
   near the top is the title row's height (56 px at Classic's line, 48 at
-  Compact's), near the bottom the device bar's thickness, 80 px, as the
-  screen is held. So upright a tap on the bar's place shows the bars; turned,
-  the bar's place at the side is the page's, its left or right part.
+  Compact's), near the bottom 80 px (`kReaderFootReach`, the device bar's
+  thickness when it was there), as the screen is held.
   Elsewhere the left third goes back and the rest on.
 - **The bars are drawn where they always are**, over the text, which does
   not move or lay out again (design axiom 3): the title row on a white band
-  of its own height, with the book's title and "3 of 12", and the device
-  bar with its slots. Both work as always: the tab opens Book and Options,
-  a slot does its action.
+  of its own height, with the book's title and "3 of 12", and the strip at
+  the foot. Both work as always: the title row opens Book and Options.
 - **They hide** on a tap on the text (which turns nothing), or on a page
-  turned by a key, a side key or the bar's Up or Down. At the book's first or last
+  turned by a key or a side key. At the book's first or last
   page, where a turn does nothing, it still hides them. There is no
   timeout. A Menu control (a side button set to Menu) shows them with its
   menu. A dialog opened from them (Preferences…, About) leaves them shown,
   and so does a drop on the book's line ([The strip](#the-strip)).
   Opening the book, Contents' Done or a row, and the Reader opened again
   start with them hidden.
-- **The keyboard** opened from the bar's Keyboard slot puts the page back
-  in the title row and bar, laid out above the keyboard, until it closes.
+- **The keyboard** opened from the floating bar's Keyboard puts the page
+  back under the title row, laid out above the keyboard, until it closes.
 - **Sleep, the turned screen and the black border** work as on any page:
   the border is drawn over the page's top and foot, the page laid out
   inside it; a wake opens the page full screen with the bars hidden.
 - **Preferences…** has **Full screen:** On (the default) or Off. Off, the
-  page has its title row and device bar as before, the page's number in the
+  page has its title row as before, the page's number in the
   title row. Its line in a snapshot's settings.txt is
   `reader-full-screen: On`. It is the Reader's app preferences' second
   value, added at the end, so a record saved before it loads with it On.
@@ -376,9 +374,10 @@ screen to the Reader.
 
 ## The strip
 
-Above the device bar, the bars have a strip with **Library**, **Contents**
+At the foot of the screen (above the device bar until it went), the bars
+have a strip with **Library**, **Contents**
 and the book's line: out of a book is a tap on the page, and Library. With
-Full screen Off the title row and the device bar are always there, and the
+Full screen Off the title row is always there, and the
 tap shows or hides the strip alone (but with the side keys Off it turns a
 page, and there is no strip). In a font whose buttons would leave the line
 too short, they are as narrow as their names.
@@ -418,7 +417,7 @@ place=1076 why=line`. The code is `src/ui/app_reader_bars.cpp`, over
 Preferences… > **Page:** Light (the default) or Dark. Dark, the Reader
 fills the page's area black and draws the book's text, the chapter's title
 and its rule in white (`App::readerDarkPage()`). Nothing is inverted after
-drawing: the strip, the title row, the device bar, menus and dialogs draw
+drawing: the strip, the title row, the floating bar, menus and dialogs draw
 over the page as they do on a light one, shadows and fills included. On a
 black page a menu's Mono shadow, which is black, cannot be seen, so the menu
 shows as a white box with its border. Contents and the library stay light.

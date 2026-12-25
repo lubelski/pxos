@@ -14,7 +14,7 @@
 0:WAIT:^ui: sync app outcome=done 
 0:WAIT:^ui: shown screen=sync:
 0:SHOT:sync-received.png
-700:TAP:48,760
+700:TAP:240,26
 0:WAIT:^ui: menu open
 700:TAP:100,90
 0:WAIT:^ui: alert open title="Forget This Mac"

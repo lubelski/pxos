@@ -17,7 +17,7 @@ int pickerTextX(const char* value) { return 480 - 15 - Surface::textWidth(fonts:
 
 // Item `item` of the title picker's list, upright, `n` items, `sel` chosen.
 Point pickerItem(const char* value, const char* const* items, int n, int sel, int item) {
-  return popupItemAt(pickerTextX(value), 11, items, n, sel, {480, 720}, item);
+  return popupItemAt(pickerTextX(value), 11, items, n, sel, {480, 800}, item);
 }
 
 // Edit Categories upright with the keyboard closed: seven lines of 50 px
@@ -81,11 +81,11 @@ void test_categories_memos_picker() {
   CHECK(r.at("screen=memos page=1/1 overlay=none category=2"));
   renderBoth(r.app, r.t, "categories-memos-empty");
   // New under Work: the memo takes it.
-  r.tap(80, 676);
+  r.tap(80, 756);
   CHECK(r.at("screen=memo:1/1"));
   r.showEach = false;
   r.type("meeting notes");
-  r.tap(80, 426);  // Done, above the keys
+  r.tap(80, 506);  // Done, above the keys
   CHECK(logged("ui: memo saved id=0000000a index=1 "));
   const uint32_t work10 = catNumber(r.app, kCatMemos, "Work");
   CHECK(memoCategory(st, 10) == work10);
@@ -95,8 +95,8 @@ void test_categories_memos_picker() {
   r.tap(pickerAt("Work").x, 28);
   const Point all = pickerItem("Work", kPickerAll, 5, 2, 0);
   r.tap(all.x, all.y);
-  // Ten memos: two pages at Classic's line, one at Compact's.
-  CHECK(r.at(lay().line < kClassicLine ? "screen=memos page=1/1 overlay=none" : "screen=memos page=1/2 overlay=none") &&
+  // Ten memos.
+  CHECK(r.at((memosAt(0, 10) + " overlay=none").c_str()) &&
         r.where().find("category=") == std::string::npos);
   // Unfiled: the nine.
   r.tap(pickerAt("All").x, 28);
@@ -107,10 +107,10 @@ void test_categories_memos_picker() {
   r.tap(pickerAt("Unfiled").x, 28);
   const Point all2 = pickerItem("Unfiled", kPickerAll, 5, 3, 0);
   r.tap(all2.x, all2.y);
-  r.tap(kBarKeyboard, kBarY);  // keyboard open: a letter starts a memo
+  r.keyboardTap();  // keyboard open: a letter starts a memo
   r.type("x");
   CHECK(r.at("screen=memo:11/11"));
-  r.tap(80, 426);
+  r.tap(80, 506);
   CHECK(memoCategory(st, 11) == store::kUnfiled);
   // The card file names it; the store holds its number.
   CHECK(std::string(st.memos.cardTextOf(st.memos.at(st.memos.indexOf(10)))).find("\ncategory: Work\n") !=
@@ -256,7 +256,7 @@ void test_categories_edit() {
   CHECK(over(r, "edit_categories"));
   // Fifteen lines: Down pages the list.
   // Personal, chosen, is last: in view at the foot. Up pages back.
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast && logged("ui: categories page top=1"));
+  CHECK(r.upKey() == Refresh::Fast && logged("ui: categories page top=1"));
   renderBoth(r.app, r.t, "categories-edit-full");
   CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(r.at("screen=memos page=1/1 overlay=none"));
@@ -306,7 +306,7 @@ void test_categories_memo_own() {
   CHECK(tapRow(r, 0) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=details_category"));
   renderBoth(r.app, r.t, "categories-memo-details-list");
-  const Point toWork = popupItemAt(8 + 176 + 48, 448 + 96, kPickerOwn, 4, 0, {480, 720}, 1);
+  const Point toWork = popupItemAt(8 + 176 + 48, 448 + 96, kPickerOwn, 4, 0, {480, 800}, 1);
   CHECK(r.tap(toWork.x, toWork.y) == Refresh::Fast);
   CHECK(r.at("screen=memo:1/1 page=1/1 overlay=memo_details"));
   // Cancel drops it.
@@ -337,7 +337,7 @@ void test_categories_memo_own() {
   r.tap(200, kMemoRowY(0));
   tapLowerLeft(r, 1);
   tapRow(r, 0);
-  const Point edit = popupItemAt(8 + 176 + 48, 448 + 96, kPickerOwn, 4, 1, {480, 720}, 3);
+  const Point edit = popupItemAt(8 + 176 + 48, 448 + 96, kPickerOwn, 4, 1, {480, 800}, 3);
   r.tap(edit.x, edit.y);
   CHECK(r.at("screen=memo:1/9 page=1/1 overlay=edit_categories"));
   tapButton(r, 0);
@@ -368,7 +368,7 @@ void test_categories_tasks() {
   r.showEach = false;
   r.type("order printer paper");
   renderBoth(r.app, r.t, "categories-tasks-new");
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   Task made;
   CHECK(TaskBook(&st.tasks).find(ids.back() + 1, made) && made.category == 2);
   CHECK(fieldsText(st.tasks.at(st.tasks.indexOf(made.id)).fields) == "priority: 1\ndone: no\ncategory-number: 2\n");
@@ -387,7 +387,7 @@ void test_categories_tasks() {
   CHECK(tapRow(r, 1) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=details_category"));
   renderBoth(r.app, r.t, "categories-task-details-list");
-  const Point personal = popupItemAt(8 + 176 + 48, kDetailsTop + 220, kPickerOwn, 4, 1, {480, 720}, 0);
+  const Point personal = popupItemAt(8 + 176 + 48, kDetailsTop + 220, kPickerOwn, 4, 1, {480, 800}, 0);
   CHECK(r.tap(personal.x, personal.y) == Refresh::Fast);
   CHECK(over(r, "task_details"));
   tapButton(r, 0);
@@ -430,9 +430,9 @@ void test_categories_turned() {
   TaskRig r(&st, nullptr, rotatable());
   seedTasks(st, designTasks());
   r.openTasks();
-  CHECK(r.tap(kBarTime, kBarY) == Refresh::Full);  // Rotation
+  CHECK(r.bar(ButtonAction::Rotation) == Refresh::Full);  // Rotation
   // Turned, the picker at the area's right, 720 px wide.
-  const int textX = 720 - 15 - Surface::textWidth(fonts::kBold, "All");
+  const int textX = 800 - 15 - Surface::textWidth(fonts::kBold, "All");
   CHECK(tapSeen(r, textX + 10, 28) == Refresh::Fast);
   CHECK(r.where().find("overlay=popup") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-picker");
@@ -470,7 +470,7 @@ void test_categories_turned() {
   for (const std::string& n : names) items.push_back(n.c_str());
   CHECK(chrome::popupItemHeight(18, {720, 480}) == 48 && chrome::popupColumnRows(18, {720, 480}, 48) == 9);
   const Rect box = chrome::popupRect(textX - 24, 11 - 21, items.data(), 18, {720, 480}, 48);
-  CHECK(box.y >= 8 && box.bottom() <= 480 - 8 && box.right() <= 720 - 8);
+  CHECK(box.y >= 8 && box.bottom() <= 480 - 8 && box.right() <= 800 - 8);
   {
     const Point last = r.app.screenPoint(r.app.popupItemRect(17));
     CHECK(tapSeen(r, last.x, last.y) != Refresh::None);  // Edit Categories…
@@ -491,8 +491,8 @@ void test_categories_turned_memos() {
     b.setCategory(4, 2, stored);
   }
   r.openMemos();
-  CHECK(r.tap(kBarTime, kBarY) == Refresh::Full);  // Rotation
-  const int textX = 720 - 15 - Surface::textWidth(fonts::kBold, "All");
+  CHECK(r.bar(ButtonAction::Rotation) == Refresh::Full);  // Rotation
+  const int textX = 800 - 15 - Surface::textWidth(fonts::kBold, "All");
   CHECK(tapSeen(r, textX + 10, 28) == Refresh::Fast);
   renderBoth(r.app, r.t, "turned-categories-memos-picker");
   const Point work = popupItemAt(textX, 11, kPickerAll, 5, 0, {720, 480}, 2);
@@ -500,7 +500,7 @@ void test_categories_turned_memos() {
   CHECK(r.where().find("category=2") != std::string::npos);
   renderBoth(r.app, r.t, "turned-categories-memos-filtered");
   // Edit Categories: six lines, 468 px tall from y 6, centered across.
-  const int textXWork = 720 - 15 - Surface::textWidth(fonts::kBold, "Work");
+  const int textXWork = 800 - 15 - Surface::textWidth(fonts::kBold, "Work");
   tapSeen(r, textXWork + 10, 28);
   const Point edit = popupItemAt(textXWork, 11, kPickerAll, 5, 2, {720, 480}, 4);
   tapSeen(r, edit.x, edit.y);

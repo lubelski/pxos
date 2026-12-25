@@ -18,7 +18,7 @@
 700:TAP:240,300
 0:WAIT:^ui: reader bars=shown why=tap
 0:WAIT:^ui: shown screen=reader:page page=2/[0-9]+ overlay=none bars=shown
-700:TAP:60,682
+700:TAP:60,762
 0:WAIT:^ui: reader list books=1 read=0 ms=[0-9]+
 0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
 0:QUIT

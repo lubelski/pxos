@@ -144,7 +144,7 @@ void test_clock_format_screens() {
   s.timeFormat = TimeFormat::TwentyFourHour;
   Rig r(s, &store, nullptr);
   openDatebookApp(r);
-  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/2 overlay=none"));
+  CHECK(r.at("screen=datebook:day:2026-12-05 page=1/") && over(r, "none"));
   renderBoth(r.app, r.t, "datebook-day-24-hour");
   tapArrow(r, 0);
   tapArrow(r, 0);

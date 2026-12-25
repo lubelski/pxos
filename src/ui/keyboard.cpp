@@ -13,7 +13,6 @@ namespace {
 constexpr int kRowY[4] = {466, 528, 590, 652};
 constexpr int kKeyW = 45, kKeyH = 56, kPitch = 47;
 constexpr int kMaxKeys = 40;
-constexpr int kBottom = 720;  // the device bar's top
 
 struct Table {
   Key keys[kMaxKeys];

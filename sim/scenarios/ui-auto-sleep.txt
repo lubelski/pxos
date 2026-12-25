@@ -3,8 +3,8 @@
 # minutes after boot. A press wakes it. The WAIT for the sleep is longer
 # than the default timeout: run with --wait-timeout-ms 200000. Run by x4sim.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-# Up on the first page changes nothing on screen, but it is a tap.
-100000:TAP:336,760
+# Page up on the first page changes nothing on screen, but it is a press.
+100000:KEY:LEFT
 0:WAIT:^ui: page unchanged at=1/1
 0:WAIT:^ui: sleep cause=auto press=none held_ms=0 stage=light idle_ms=120000 from="screen=launcher page=1/1 overlay=none" 
 0:WAIT:^ui: shown screen=sleep 

@@ -7,26 +7,26 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:285,247
 0:WAIT:^ui: shown screen=memos .*n=3 
-200:TAP:80,676
+200:TAP:80,766
 0:WAIT:^ui: keyboard open cursor=0
 0:WAIT:^ui: shown screen=memo:10/10 .*n=4 
 # Times count from the WAIT above.
-300:TAP:287,556,60
-450:TAP:122,494,60
-600:TAP:428,556,60
-750:TAP:428,556,60
-900:TAP:404,494,60
-1050:TAP:217,680,60
-1200:TAP:75,494,60
-1350:TAP:404,494,60
-1500:TAP:169,494,60
-1650:TAP:428,556,60
-1800:TAP:146,556,60
+300:TAP:287,636,60
+450:TAP:122,574,60
+600:TAP:428,636,60
+750:TAP:428,636,60
+900:TAP:404,574,60
+1050:TAP:217,760,60
+1200:TAP:75,574,60
+1350:TAP:404,574,60
+1500:TAP:169,574,60
+1650:TAP:428,636,60
+1800:TAP:146,636,60
 # What was typed, then Done, well after the last tap: saved, and the list.
 4800:SHOT:fast-typing.png
-4950:TAP:80,426,60
+4950:TAP:80,506,60
 0:WAIT:^ui: memo saved id=0000000a 
-0:WAIT:^ui: shown screen=memos page=2/2 
+0:WAIT:^ui: shown screen=memos page=1/1 
 0:SERIAL:memo list
 0:WAIT:^ui: memo list end
 0:QUIT

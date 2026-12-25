@@ -3,11 +3,11 @@
 # commands drive the interface: home, open an app by name, settle, a
 # screenshot (compared with SHOT's by sim_test.sh through
 # scripts/device.py), taps and a hold on the screen as held, the buttons
-# and a bar slot, turned too, and the power button press, which sleeps.
+# and the floating bar, turned too, and the power button press, which sleeps.
 # Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1
 200:SERIAL:dev status
-0:WAIT:^ui: dev status mode=off screen=launcher page=1/1 overlay=none.* orientation=upright w=480 h=800 bits=[12] bar_slots=5 bar_layout=slots settled=[01]$
+0:WAIT:^ui: dev status mode=off screen=launcher page=1/1 overlay=none.* orientation=upright w=480 h=800 bits=[12] floating_bar_slots=5 settled=[01]$
 200:SERIAL:dev tap 57 247
 0:WAIT:^ui: dev refused reason=off command=tap$
 200:SERIAL:dev shot
@@ -74,17 +74,22 @@
 0:WAIT:^ui: dev settled
 0:SERIAL:dev screen
 0:WAIT:^ui: dev screen screen=prefs:general page=1/1 overlay=none
-# Bar slot 1 is Menu, and its second press closes it.
-0:SERIAL:dev press slot 1
-0:WAIT:^ui: dev press button=slot slot=1$
-0:WAIT:^ui: dev tap x=48 y=760 portrait=48,760 ms=80$
+# The home button held opens the floating bar, whose first slot is Menu.
+# A tap outside closes the menu. The device bar's slots went with it.
+0:SERIAL:dev press bottom-long
+0:WAIT:^ui: dev press button=bottom-long$
+0:WAIT:^ui: floating_bar open slots=5$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+0:SERIAL:dev tap 58 738
+0:WAIT:^ui: floating_bar slot=1 action="Menu"$
 0:WAIT:^ui: menu open
 0:SERIAL:dev settle
 0:WAIT:^ui: dev settled
-0:SERIAL:dev press slot 6
-0:WAIT:^ui: dev refused reason=no_slot slot=6 bar_slots=5$
 0:SERIAL:dev press slot 1
-0:WAIT:^ui: dev settled|^ui: dev press button=slot slot=1$
+0:WAIT:^ui: dev refused reason=bad_button 
+0:SERIAL:dev tap 240 650
+0:WAIT:^ui: close overlay=menu why=tap_outside$
 0:SERIAL:dev settle
 0:WAIT:^ui: dev settled
 # A touch off the screen, a second one while one is down, a hold.
@@ -117,9 +122,14 @@
 0:SERIAL:dev shot
 0:WAIT:^ui: dev shot begin id=2 w=800 h=480 bits=[12] orientation=right_edge_up
 0:WAIT:^ui: dev shot end id=2
-# Bar slot 1 turned is at the bottom of the strip at the reader's right.
-0:SERIAL:dev press slot 1
-0:WAIT:^ui: dev tap x=760 y=432 portrait=47,760 ms=80$
+# Turned, the floating bar lies along the foot as the reader holds it: its
+# first slot at the reader's (218, 418).
+0:SERIAL:dev press bottom-long
+0:WAIT:^ui: floating_bar open slots=5$
+0:SERIAL:dev settle
+0:WAIT:^ui: dev settled
+0:SERIAL:dev tap 218 418
+0:WAIT:^ui: dev tap x=218 y=418 portrait=61,218 ms=80$
 0:WAIT:^ui: menu open
 0:SERIAL:dev settle
 0:WAIT:^ui: dev settled

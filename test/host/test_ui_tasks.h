@@ -14,12 +14,8 @@ Settings onMonday() {
   s.clockSeconds = toSeconds({2026, 11, 30, 9, 41, 0});
   return s;
 }
-// The same, with Rotation in the device bar's third slot.
-Settings rotatable() {
-  Settings s = onMonday();
-  s.buttons[static_cast<int>(Control::BarSlot3)] = ButtonAction::Rotation;
-  return s;
-}
+// The same: Rotate is on the floating bar by default.
+Settings rotatable() { return onMonday(); }
 [[maybe_unused]] void dumpLog(const char* needle) {
   for (const std::string& l : logLines)
     if (l.find(needle) != std::string::npos) std::fprintf(stderr, "  log: %s\n", l.c_str());
@@ -344,21 +340,21 @@ void test_tasks_list_screens() {
   const int pages = designPages();
   CHECK(r.at(("screen=tasks page=1/" + std::to_string(pages) + " overlay=none").c_str()));
   renderBoth(r.app, r.t, "tasks-list");
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.downKey() == Refresh::Fast);
   CHECK(r.at(("screen=tasks page=2/" + std::to_string(pages)).c_str()));
   renderBoth(r.app, r.t, "tasks-list-page2");
-  for (int p = 3; p <= pages; ++p) CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  for (int p = 3; p <= pages; ++p) CHECK(r.downKey() == Refresh::Fast);
   CHECK(r.at(("screen=tasks page=" + std::to_string(pages) + "/" + std::to_string(pages)).c_str()));
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
-  for (int p = 2; p <= pages; ++p) r.tap(kBarUp, kBarY);
+  CHECK(r.downKey() == Refresh::None);
+  for (int p = 2; p <= pages; ++p) r.upKey();
   CHECK(r.at(("screen=tasks page=1/" + std::to_string(pages)).c_str()));
   // Completed: At the bottom puts the done tasks under Done, last.
   AppPrefs p = r.app.appPrefs();
   const int tp = p.find("tasks");
   p.set(tp, kTasksPrefCompleted, static_cast<uint32_t>(TaskCompleted::AtBottom));
   r.app.setAppPrefs(p);
-  r.tap(kBarDown, kBarY);
-  r.tap(kBarDown, kBarY);
+  r.downKey();
+  r.downKey();
   renderBoth(r.app, r.t, "tasks-done-at-bottom");
   // Sort by Priority: one list with no headings but Done.
   p.set(tp, kTasksPrefSortBy, static_cast<uint32_t>(TaskSort::Priority));
@@ -388,10 +384,10 @@ void test_tasks_list_screens() {
   TaskRig t(&ts, nullptr, rotatable());
   seedTasks(ts, designTasks());
   t.openTasks();
-  CHECK(t.tap(kBarTime, kBarY) == Refresh::Full);  // Rotation, on slot 3
+  CHECK(t.bar(ButtonAction::Rotation) == Refresh::Full);  // Rotation, on slot 3
   CHECK(t.at("screen=tasks page=1/") && t.where().find("held=right_edge_up") != std::string::npos);
   renderBoth(t.app, t.t, "turned-tasks-list");
-  CHECK(t.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(t.keyboardTap() == Refresh::Fast);
   renderBoth(t.app, t.t, "turned-tasks-keyboard");
 }
 
@@ -424,7 +420,7 @@ void test_tasks_tick_priority_due() {
   CHECK(r.at("screen=tasks page=1/1 overlay=popup"));
   CHECK(logged("ui: popup open kind=task_priority"));
   renderBoth(r.app, r.t, "tasks-priority-popup");
-  const Point four = popupItemAt(56, taskTextTop(), kPriorities, 5, 1, {480, 720}, 3);
+  const Point four = popupItemAt(56, taskTextTop(), kPriorities, 5, 1, {480, 800}, 3);
   CHECK(r.tap(four.x, four.y) == Refresh::Fast);
   CHECK(logged("ui: task priority id=0000000a priority=4"));
   CHECK(storedTask(st, id).priority == 4);
@@ -433,7 +429,7 @@ void test_tasks_tick_priority_due() {
   CHECK(logged("ui: popup open kind=task_due"));
   renderBoth(r.app, r.t, "tasks-due-list");
   const int wedX = 480 - 36 - Surface::textWidth(fonts::kStandard, "Wed");
-  const Point tomorrow = popupItemAt(wedX, taskTextTop(), kDueNames, 5, 4, {480, 720}, 1);
+  const Point tomorrow = popupItemAt(wedX, taskTextTop(), kDueNames, 5, 4, {480, 800}, 1);
   CHECK(r.tap(tomorrow.x, tomorrow.y) == Refresh::Fast);
   CHECK(storedTask(st, id).due == dayOf(2026, 12, 1));
   CHECK(logged("ui: task due id=0000000a due=2026-12-01"));
@@ -441,7 +437,7 @@ void test_tasks_tick_priority_due() {
   // the pick list all the same, as every row's date does (2026-12-01;
   // until then it was reached only through Details).
   const int tueX0 = 480 - 36 - Surface::textWidth(fonts::kStandard, "Tue");
-  const Point todayItem = popupItemAt(tueX0, taskTextTop(), kDueNames, 5, 1, {480, 720}, 0);
+  const Point todayItem = popupItemAt(tueX0, taskTextTop(), kDueNames, 5, 1, {480, 800}, 0);
   r.tap(kTaskDateX, taskRowY());
   CHECK(r.tap(todayItem.x, todayItem.y) == Refresh::Fast);
   CHECK(storedTask(st, id).due == dayOf(2026, 11, 30));
@@ -450,15 +446,15 @@ void test_tasks_tick_priority_due() {
   CHECK(logged("ui: popup open kind=task_due"));
   renderBoth(r.app, r.t, "tasks-today-due-list");
   const int blankX = 480 - 36 - Surface::textWidth(fonts::kStandard, "30 Nov");
-  const Point backToTomorrow = popupItemAt(blankX, taskTextTop(), kDueNames, 5, 0, {480, 720}, 1);
+  const Point backToTomorrow = popupItemAt(blankX, taskTextTop(), kDueNames, 5, 0, {480, 800}, 1);
   CHECK(r.tap(backToTomorrow.x, backToTomorrow.y) == Refresh::Fast);
   CHECK(storedTask(st, id).due == dayOf(2026, 12, 1));
   // No date, from Details' pick list.
   // Choose date…: Set Date, titled Due Date, on the task's date.
   r.tap(kTaskDateX, taskRowY());
-  const Point choose = popupItemAt(wedX - 4, taskTextTop(), kDueNames, 5, 1, {480, 720}, 4);
+  const Point choose = popupItemAt(wedX - 4, taskTextTop(), kDueNames, 5, 1, {480, 800}, 4);
   const int tueX = 480 - 36 - Surface::textWidth(fonts::kStandard, "Tue");
-  const Point chooseTue = popupItemAt(tueX, taskTextTop(), kDueNames, 5, 1, {480, 720}, 4);
+  const Point chooseTue = popupItemAt(tueX, taskTextTop(), kDueNames, 5, 1, {480, 800}, 4);
   (void)choose;
   CHECK(r.tap(chooseTue.x, chooseTue.y) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=set_date"));
@@ -488,7 +484,7 @@ void test_tasks_typing_in_place() {
   renderBoth(r.app, r.t, "tasks-editing");
   CHECK(storedTask(st, id).description == "Water the plants");  // nothing saved while typing
   // The Keyboard control closes the keys and saves.
-  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(r.keyboardTap() == Refresh::Fast);
   CHECK(logged("ui: task saved id=0000000a bytes=19 ok=1 why=keyboard"));
   CHECK(storedTask(st, id).description == "Watering the plants");
   CHECK(r.at("screen=tasks page=1/1 overlay=none"));
@@ -521,7 +517,7 @@ void test_tasks_typing_in_place() {
   CHECK(logged("ui: task saved id=0000000c bytes=4 ok=1 why=tap"));
   CHECK(logged("ui: task edit id=0000000a"));
   // Emptied, with no note: thrown away, as an empty memo is.
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   r.tap(kTaskTextX, taskRowY());
   r.app.key(Key::BottomButton, r.t += 1000);  // Home saves on the way out
   CHECK(st.tasks.count() == 3);
@@ -549,7 +545,7 @@ void test_tasks_details_and_note() {
   CHECK(tapRow(r, 0) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=popup"));
   renderBoth(r.app, r.t, "tasks-details-due-list");
-  const Point tomorrow = popupItemAt(8 + 176 + 48, kDetailsTop + 152, kDueNames, 5, 4, {480, 720}, 1);
+  const Point tomorrow = popupItemAt(8 + 176 + 48, kDetailsTop + 152, kDueNames, 5, 4, {480, 800}, 1);
   CHECK(r.tap(tomorrow.x, tomorrow.y) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
   // Nothing is stored until OK; Cancel drops it.
@@ -560,7 +556,7 @@ void test_tasks_details_and_note() {
   tapRow(r, 2 + (1));
   tapRow(r, 0);
   // Choose date…: Due Date over Details, and back to it.
-  const Point choose = popupItemAt(8 + 176 + 48, kDetailsTop + 152, kDueNames, 5, 4, {480, 720}, 4);
+  const Point choose = popupItemAt(8 + 176 + 48, kDetailsTop + 152, kDueNames, 5, 4, {480, 800}, 4);
   CHECK(r.tap(choose.x, choose.y) == Refresh::Fast);
   CHECK(r.at("screen=tasks page=1/1 overlay=set_date"));
   r.tap(420, 400);  // 6 Dec
@@ -620,8 +616,8 @@ void test_tasks_details_and_note() {
   // Record > Delete Task…, on the task last tapped.
   const uint32_t two = seedTasks(st, {makeTask("Sort the recycling", 4, dayOf(2026, 12, 7))})[0];
   r.tap(kTaskTextX, taskRowY());  // tapped (and typed in)
-  r.tap(kBarKeyboard, kBarY);
-  r.tap(kBarMenu, kBarY);
+  r.keyboardTap();
+  r.menuTap();
   CHECK(r.at("screen=tasks page=1/1 overlay=menu"));
   renderBoth(r.app, r.t, "tasks-menu-record");
   tapMenu(r, 1);  // Delete Task…
@@ -635,21 +631,19 @@ void test_tasks_preferences() {
   TaskRig r(&st);
   seedTasks(st, designTasks());
   r.openTasks();
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   r.tap(200, 30);  // Options
   CHECK(logged("ui: menu open title=Options"));
   tapMenu(r, 0);  // Preferences…
   CHECK(r.at("screen=tasks page=1/") && r.where().find("overlay=app_prefs") != std::string::npos);
   CHECK(logged("ui: dialog open name=app_prefs app=tasks"));
   renderBoth(r.app, r.t, "tasks-prefs");
-  // Eight rows do not fit 72 px apart: compact, 46 px apart from 72 px
-  // down, 510 px tall. Sort by: Priority (the second row).
-  const int top = 712 - (72 + 46 * 7 + 116);
-  CHECK(r.tap(8 + 176 + 60, top + 72 + 46 + 14) == Refresh::Fast);
-  const char* const sorts[2] = {"Due date", "Priority"};
-  const Point prio = popupItemAt(8 + 176 + 48, top + 72 + 46, sorts, 2, 0, {480, 720}, 1);
+  // Eight rows fit in the whole height, the dialog 8 px above the foot.
+  // Sort by: Priority (the second row).
+  CHECK(tapRow(r, 1) == Refresh::Fast);
+  const Point prio = r.app.tapPoint(r.app.popupItemRect(1));
   CHECK(r.tap(prio.x, prio.y) == Refresh::Fast);
-  CHECK(r.tap(110, 712 - 68 + 28) != Refresh::None);  // OK
+  CHECK(tapButton(r, 0) != Refresh::None);  // OK
   CHECK(logged("ui: app prefs app=tasks font=System sort-by=Priority completed=\"In place\" show=\"All tasks\" "
                "due-dates=Shown priorities=Shown date-done=\"Not recorded\" categories=Hidden why=ok"));
   const int tp = r.app.appPrefs().find("tasks");
@@ -669,19 +663,19 @@ void test_tasks_preferences() {
 
   // With the keyboard open, the seven rows do not fit above it: the
   // dialog sits over the keys. Turned, it is compact.
-  r.tap(kBarKeyboard, kBarY);
-  r.tap(kBarMenu, kBarY);
+  r.keyboardTap();
+  r.menuTap();
   r.tap(200, 30);
   tapMenu(r, 0);
   CHECK(r.at("screen=tasks page=1/") && logged("ui: dialog open name=app_prefs app=tasks"));
   renderBoth(r.app, r.t, "tasks-prefs-keyboard");
-  r.tap(110, 712 - 68 + 28);  // OK
+  tapButton(r, 0);  // OK
   TestStore ts;
   TaskRig t(&ts, nullptr, rotatable());
   seedTasks(ts, designTasks());
   t.openTasks();
-  CHECK(t.tap(kBarTime, kBarY) == Refresh::Full);  // Rotation
-  tapSeen(t, 760, 432);                             // slot 1, Menu, at the bottom turned
+  CHECK(t.bar(ButtonAction::Rotation) == Refresh::Full);  // Rotation
+  t.menuTap();
   CHECK(t.at("screen=tasks page=1/") && t.where().find("overlay=menu") != std::string::npos);
   tapSeen(t, 200, 26);
   CHECK(tapMenu(t, 0) == Refresh::Fast);
@@ -709,7 +703,7 @@ void test_tasks_purge() {
   r.openTasks();
   // Nothing done: says so.
   // The question.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   tapMenu(r, 1);  // Purge… (no task tapped yet: New Task, Purge…)
   CHECK(r.at("screen=tasks page=1/") && r.where().find("overlay=confirm_purge") != std::string::npos);
   CHECK(logged("ui: alert open title=\"Purge\" done=3"));
@@ -734,7 +728,7 @@ void test_tasks_purge() {
   CHECK(held);
   r.tap(110, 660);
   // Again: nothing done, nothing to purge.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   tapMenu(r, 1);
   CHECK(logged("ui: alert open title=\"Purge\""));
   CHECK(r.where().find("overlay=alert") != std::string::npos);
@@ -751,7 +745,7 @@ void test_tasks_purge() {
   seedTasks(st2, designTasks());
   none.boot();
   n.openTasks();
-  n.tap(kBarMenu, kBarY);
+  n.menuTap();
   tapMenu(n, 1);
   n.tap(107, 502);
   n.pump(none);
@@ -832,12 +826,12 @@ void test_tasks_reopen() {
   CHECK(logged("ui: task edit id=0000000a cursor=5"));
   CHECK(r.at("screen=tasks page=1/1 overlay=none kb=letters"));
   // The note, read, then Home: the note again.
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   tapLowerLeft(r, 1);
   tapRow(r, 2);  // empty: opens to be typed in
   r.showEach = false;
   r.type("ferns");
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   CHECK(r.at("screen=note page=1/1 overlay=none kb=off"));
   r.key(Key::BottomButton);
   CHECK(logged("ui: app state save app=tasks task=0000000a offset=0 typing=0 note=1 "));

@@ -385,7 +385,7 @@ void InputManager::update() {
     pumping = false;
   }
   const unsigned long now = millis();
-  pressedEvent_ = releasedEvent_ = homeTapEvent_ = false;
+  pressedEvent_ = releasedEvent_ = homeTapEvent_ = homeLongEvent_ = false;
 
   const bool home = sim::homeAt(now);
   if (home && !homeDown_) {
@@ -394,7 +394,10 @@ void InputManager::update() {
   } else if (!home && homeDown_ && !homeLongFired_) {
     homeTapEvent_ = true;
   }
-  if (home && !homeLongFired_ && now - homeDownAt_ >= HOME_KEY_LONG_PRESS_MS) homeLongFired_ = true;
+  if (home && !homeLongFired_ && now - homeDownAt_ >= HOME_KEY_LONG_PRESS_MS) {
+    homeLongFired_ = true;
+    homeLongEvent_ = true;
+  }
   homeDown_ = home;
 
   const uint8_t buttons = sim::buttonsAt(now);

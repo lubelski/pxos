@@ -28,7 +28,7 @@ and next arrows at the title row's right.
 
 The title tab is the day shown, "5 Dec". At the title row's right, in
 every view, previous and next: "<" and ">", 44 px each (the touch floor),
-in 3 px strokes as the device bar's arrows. They move by the view's unit
+in 3 px strokes as the Page up and Page down icons. They move by the view's unit
 (a day, a week, a month) whatever page a busy day shows, and open a day
 on its first page.
 
@@ -177,8 +177,8 @@ any day of the week with a tap on its heading.
 
 ## Moving around
 
-- **Up and Down** (the device bar, the side buttons, the scroll bar's
-  arrows) turn the page, as in every PxOS app: a busy day's next page,
+- **Up and Down** (the side buttons, the floating bar's Page up and
+  Page down when set, the scroll bar's arrows) turn the page, as in every PxOS app: a busy day's next page,
   then the next day; before a day's first page, the previous day's last.
   In the Week view a week, in the Month view a month.
 - **Previous and next** at the title row's right move a day, a week or a
@@ -195,8 +195,8 @@ any day of the week with a tap on its heading.
   12 px black border on both sides), eight in Compact, more turned
   (`datebookViewButtonsRoom()`). Each shows the day last shown.
 - **New and the views sit on the action bar** in all three views
-  ([layout.md](layout.md#the-action-bar)), 8 px above the device bar or
-  the keyboard. They were on trial there, Datebook's alone, from
+  ([layout.md](layout.md#the-action-bar)), 8 px above the screen's foot
+  (above the device bar until it went) or the keyboard. They were on trial there, Datebook's alone, from
   2026-12-12, "to prove itself here before it is the system's", and became
   every screen's on 2026-12-24.
 - **The action bar's 2 px rule, 8 px of paper above the buttons,** is

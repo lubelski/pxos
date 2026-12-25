@@ -122,12 +122,9 @@ void setReaderPref(Rig& r, int pref, uint32_t value) {
   r.app.setAppPrefs(p);
 }
 
-// The design's screen: the 5-way Nav, and a black border.
-Settings readersDesign() {
-  Settings s = withBorder(Border{{8, 4, 4, 4}});
-  s.barLayout = BarLayout::Navigator;
-  return s;
-}
+// The design's screen: a black border (and, until the device bar went,
+// the 5-way Nav).
+Settings readersDesign() { return withBorder(Border{{8, 4, 4, 4}}); }
 
 // Without its side keys, whose tests are test_ui_reader_book.h's: a page
 // has the tap areas it had before them.
@@ -153,7 +150,7 @@ void readerMenu(Rig& r) {
     const Point top = r.app.tapPoint({r.app.screenAreaRect().w / 2, 8, 1, 1});
     r.tap(top.x, top.y);
   }
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
 }
 
 // The page shown, from the App's description ("page=3/12"): 3.
@@ -196,7 +193,7 @@ void test_reader_library_and_pages() {
   // The bar's Down, the right side button (Page down), and a tap on the
   // page's right part each turn a page on; Up, the left button and the
   // left third back.
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.downKey() == Refresh::Fast);
   CHECK(logged("ui: reader page to=2/") && logged("spine=1/3 from=key"));
   CHECK(r.at("screen=reader:page page=2/"));
   renderBoth(r.app, r.t, "reader-mid-chapter");
@@ -208,30 +205,30 @@ void test_reader_library_and_pages() {
   CHECK(r.tap(40, 400) == Refresh::Fast);
   CHECK(r.at("screen=reader:page page=3/"));
   CHECK(r.key(Key::LeftButton) == Refresh::Fast);
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+  CHECK(r.upKey() == Refresh::Fast);
   CHECK(r.where() == first);
   // At the book's first page, back does nothing.
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::None);
+  CHECK(r.upKey() == Refresh::None);
   CHECK(logged("ui: reader page unchanged at=1/"));
   // On past the chapter's end into the next, and back to its last page.
   int turns = 0;
   logLines.clear();
   while (!logged("spine=2/3") && turns < 40) {
-    r.tap(kBarDown, kBarY);
+    r.downKey();
     ++turns;
   }
   CHECK(logged("ui: reader chapter spine=2/3"));
   CHECK(logged("ui: reader page to=1/") && logged("spine=2/3 from=key"));
   renderBoth(r.app, r.t, "reader-chapter-two");
   logLines.clear();
-  r.tap(kBarUp, kBarY);
+  r.upKey();
   CHECK(logged("spine=1/3 from=key"));
   CHECK(r.at((std::string("screen=reader:page page=") + std::to_string(turns) + "/" + std::to_string(turns)).c_str()));
-  r.tap(kBarDown, kBarY);
+  r.downKey();
 
   // Book > Contents: the chapters, where the reader is in Bold; a row
   // jumps there.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(logged("ui: menu open title=Book"));
   renderBoth(r.app, r.t, "reader-menu");
   CHECK(tapMenu(r, 1) == Refresh::Fast);
@@ -242,7 +239,7 @@ void test_reader_library_and_pages() {
   CHECK(logged("ui: reader goto spine=3/3 why=contents"));
   CHECK(r.at("screen=reader:page page=1/"));
   // Done goes back without moving.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   tapMenu(r, 1);
   CHECK(r.at("screen=reader:contents"));
   const Point done = r.app.tapPoint(r.app.lowerLeftButtonAt(0));
@@ -269,7 +266,7 @@ void test_reader_library_and_pages() {
     CHECK(logged("ui: reader chapter spine=3/3"));
   }
   // Library first in the list now: the book just read.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(tapMenu(r, 0) == Refresh::Fast);
   CHECK(logged("ui: reader view=library why=menu"));
   CHECK(logged("ui: reader list books=4 kept=1"));
@@ -278,12 +275,12 @@ void test_reader_library_and_pages() {
   tapBook(r, 0);
   CHECK(logged((openedLine(rc, "lamp-keeper.epub") + "3/3").c_str()));
   // A second book has its own place; the first keeps its.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   tapMenu(r, 0);
   tapBook(r, 3);  // Notes on Tides (A Garden Year, broken before it)
   CHECK(logged((openedLine(rc, "tides.epub") + "1/2 place=0").c_str()));
-  r.tap(kBarDown, kBarY);
-  r.tap(kBarMenu, kBarY);
+  r.downKey();
+  r.menuTap();
   tapMenu(r, 0);
   tapBook(r, 1);  // The Lamp Keeper's Log, second now
   CHECK(logged((openedLine(rc, "lamp-keeper.epub") + "3/3").c_str()));
@@ -318,9 +315,9 @@ void test_reader_names_stay() {
   tapButton(r, 0);
   tapBook(r, 1);
   CHECK(r.at("screen=reader:page"));
-  for (int i = 0; i < 4; ++i) r.tap(kBarDown, kBarY);
+  for (int i = 0; i < 4; ++i) r.downKey();
   keep(r);
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   tapMenu(r, 1);
   CHECK(r.at("screen=reader:contents"));
   r.tap(200, readerRowY(1));
@@ -463,7 +460,7 @@ void test_reader_library_covers() {
     // More of them across turned, and fewer in a larger font.
     const bool small = lay().line < kClassicLine;
     if (o == Orientation::Upright) CHECK(n == (small ? 9 : 4) && r.app.readerBookRect(n - 1).x > 100);
-    if (o != Orientation::Upright) CHECK(n == (small ? 8 : 3));
+    if (o != Orientation::Upright) CHECK(n == (small ? 10 : 3));
     renderBoth(r.app, r.t, o == Orientation::Upright ? "reader-covers-new" : o == Orientation::RightEdgeUp ? "reader-covers-turned" : "reader-covers-turned-left");
     // Between two covers, nothing.
     const Rect c0 = r.app.readerBookRect(0), c1 = r.app.readerBookRect(1);
@@ -575,7 +572,8 @@ void test_reader_library_covers() {
   single.app.setBooks(&one.books);
   single.app.devOpenApp("reader", single.t += 1000, found);
   const Point p = single.app.tapPoint({single.app.screenAreaRect().w - 40, 20, 1, 1});
-  CHECK(single.tap(p.x, p.y) == Refresh::None && over(single, "none"));
+  single.tap(p.x, p.y);  // the title row: its menu, and no picker
+  CHECK(!over(single, "popup"));
 }
 
 void test_reader_empty_and_broken() {
@@ -589,7 +587,7 @@ void test_reader_empty_and_broken() {
   renderBoth(r.app, r.t, "reader-empty");
   CHECK(rc.card.folders.count("/pxos/books") == 0 && rc.card.fileWrites == 0);
   // Its only menu, Options: Preferences… opens the Reader's own.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(logged("ui: menu open title=Options"));
   CHECK(tapMenu(r, 1) == Refresh::Fast);
   CHECK(logged("ui: dialog open name=app_prefs app=reader"));
@@ -600,7 +598,7 @@ void test_reader_empty_and_broken() {
   openReaderApp(none);
   CHECK(none.at("screen=reader:library page=1/1"));
   // Up and Down on a page with no book do nothing.
-  CHECK(none.tap(kBarDown, kBarY) == Refresh::None);
+  CHECK(none.downKey() == Refresh::None);
   // A chapter too large to open says so on its page; the next turns past it.
   {
     epub_builder::BookSpec big;
@@ -732,10 +730,10 @@ void test_reader_full_screen() {
   }
   CHECK(toneAt(r.app, r.t, 4, kScreenH - 4) == kWhite);
   CHECK(toneAt(r.app, r.t, kScreenW / 2, kScreenH - 4) == kWhite);
-  // The text where the bars go, before they show: down to the strip above
-  // the device bar, whose buttons are 56 px tall.
+  // The text where the bars go, before they show: down to the strip at
+  // the foot of the screen, whose buttons are 56 px tall.
   const Rect between = {0, lay(FontFamily::Classic).titleH(), kScreenW,
-                        kBarY - 40 - (56 + 22) - lay(FontFamily::Classic).titleH()};
+                        kScreenH - 40 - (56 + 22) - lay(FontFamily::Classic).titleH()};
   const std::vector<uint8_t> text = readerPixels(r.app, r.t, between);
 
   // A tap near the top shows both bars over the text; the page stays.
@@ -751,7 +749,6 @@ void test_reader_full_screen() {
     for (int y = 0; y < 80; ++y) rule += toneAt(r.app, r.t, 4, y) == kBlack;
     CHECK(rule >= 3);
   }
-  CHECK(toneAt(r.app, r.t, kScreenW / 2, kScreenH - 4) == kBlack);  // the device bar
   // Between the bars, every pixel as it was: the text did not move.
   CHECK(readerPixels(r.app, r.t, between) == text);
   // A tap on the text hides them, and turns nothing.
@@ -760,17 +757,17 @@ void test_reader_full_screen() {
   CHECK(logged("ui: reader bars=hidden why=tap") && !logged("ui: reader page"));
   CHECK(r.at("screen=reader:page page=2/") && r.where().find(" bars=hidden") != std::string::npos);
   CHECK(readerPixels(r.app, r.t, between) == text);
-  // Near the bottom too, on the bar's place; then the bar's Down turns a
-  // page and hides them.
-  CHECK(r.tap(kBarTime, kBarY) == Refresh::Fast);
+  // Near the bottom too; then a side button's Page down turns a page and
+  // hides them.
+  CHECK(r.tap(240, 790) == Refresh::Fast);
   CHECK(r.where().find(" bars=shown") != std::string::npos);
   logLines.clear();
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
-  CHECK(logged("ui: bar slot=5 action=\"Down\""));
+  CHECK(r.downKey() == Refresh::Fast);
+  CHECK(logged("ui: key right action=\"Page down\""));
   CHECK(logged("ui: reader bars=hidden why=key") && logged("ui: reader page to=3/") && logged("from=key"));
   CHECK(r.at("screen=reader:page page=3/") && r.where().find(" bars=hidden") != std::string::npos);
-  // With them hidden the bar's place is the page's: its middle turns on.
-  CHECK(r.tap(kBarUp, kBarY - 120) == Refresh::Fast);
+  // With them hidden, the right third turns on.
+  CHECK(r.tap(336, 640) == Refresh::Fast);
   CHECK(r.at("screen=reader:page page=4/"));
   // The left third back, a side button back and on, bars hidden or shown.
   CHECK(r.tap(40, 400) == Refresh::Fast);
@@ -850,7 +847,7 @@ void test_reader_full_screen() {
   r.key(Key::RightButton);
   CHECK(logged(" w=440 h="));
   renderBoth(r.app, r.t, "reader-page-off");
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);  // the bar's Down, as before
+  CHECK(r.downKey() == Refresh::Fast);  // the bar's Down, as before
   setReaderPref(r, 1, 1);
   CHECK(r.where().find(" bars=hidden") != std::string::npos);
   r.key(Key::BottomButton);
@@ -868,7 +865,7 @@ void test_reader_full_screen() {
     CHECK(logged(" w=760 h=448 line=33 columns=2 column=360 gutter=40"));  // the whole width, in two columns
     const int page = readerPageNo(t);
     renderBoth(t.app, t.t, "reader-full-screen-turned");
-    // The bar's place, in the middle: the page's right, on.
+    // The page's right, on.
     CHECK(tapSeen(t, 760, 240) == Refresh::Fast);
     CHECK(readerPageNo(t) == page + 1);
     CHECK(tapSeen(t, 400, 470) == Refresh::Fast);  // near the bottom
@@ -879,7 +876,7 @@ void test_reader_full_screen() {
     CHECK(t.where().find(" bars=hidden") != std::string::npos);
     CHECK(tapSeen(t, 400, 10) == Refresh::Fast);  // near the top
     CHECK(t.where().find(" bars=shown") != std::string::npos);
-    CHECK(tapSeen(t, 760, 48) == Refresh::Fast);  // slot 5, at the top: Down
+    CHECK(t.downKey() == Refresh::Fast);
     CHECK(readerPageNo(t) == page + 2 && t.where().find(" bars=hidden") != std::string::npos);
   }
   // Right edge down, the bar at the left: its place is the page's too.
@@ -887,7 +884,7 @@ void test_reader_full_screen() {
     Rig t(heldAs(Orientation::RightEdgeDown));
     t.app.setBooks(&rc.books);
     t.app.setAppPrefs(r.app.appPrefs());
-    const Point icon = screenToPortrait(Orientation::RightEdgeDown, 80 + kTurnedAppX(AppId::Reader), kTurnedAppY(AppId::Reader));
+    const Point icon = screenToPortrait(Orientation::RightEdgeDown, kTurnedAppX(AppId::Reader), kTurnedAppY(AppId::Reader));
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=reader:page") && t.where().find(" bars=hidden") != std::string::npos);

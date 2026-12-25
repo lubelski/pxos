@@ -151,23 +151,6 @@ void test_icon_stipple() {
       Rig r(t);
       renderBoth(r.app, r.t, (tag + "-turned").c_str());
     }
-    for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp}) {
-      Rig r(navigatorAs(o));
-      CHECK(nav(r, NavMove::Go) == Refresh::Fast && focusOf(r) == "1");
-      CHECK(nav(r, NavMove::Right) == Refresh::Fast && focusOf(r) == "2");  // Clock
-      const std::string name = tag + "-focus" + (o == Orientation::Upright ? "" : "-turned");
-      renderBoth(r.app, r.t, name.c_str());
-      if (o != Orientation::Upright) continue;
-      for (const RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
-        Screen sc;
-        Surface s = sc.surface(mode);
-        r.app.draw(s, r.t);
-        const Rect f = r.app.focusRectOnScreen();
-        Sheet zoom(f.w * kZ, f.h * kZ);
-        zoom.blitZoom(s, f.x, f.y, f.w, f.h, 0, 0, kZ);
-        CHECK(zoom.writeTo(name + "-cell-x4", mode));
-      }
-    }
   }
 }
 
@@ -299,22 +282,5 @@ void test_icon_picks() {
     t.orientation = t.lastTurned = Orientation::RightEdgeUp;
     Rig q(t);
     renderBoth(q.app, q.t, "launcher-picks-turned");
-  }
-  {
-    // Tasks is the ninth app: Go, then down twice to the third row.
-    Rig r(navigatorAs());
-    CHECK(nav(r, NavMove::Go) == Refresh::Fast && focusOf(r) == "1");
-    CHECK(nav(r, NavMove::Down) == Refresh::Fast);
-    CHECK(nav(r, NavMove::Down) == Refresh::Fast && focusOf(r) == "9");
-    renderBoth(r.app, r.t, "launcher-picks-focus");
-    for (const RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
-      Screen sc;
-      Surface s = sc.surface(mode);
-      r.app.draw(s, r.t);
-      const Rect f = r.app.focusRectOnScreen();
-      Sheet zoom(f.w * kZ, f.h * kZ);
-      zoom.blitZoom(s, f.x, f.y, f.w, f.h, 0, 0, kZ);
-      CHECK(zoom.writeTo("launcher-picks-focus-cell-x4", mode));
-    }
   }
 }

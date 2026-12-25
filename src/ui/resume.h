@@ -11,7 +11,7 @@ namespace ui {
 // How many screen numbers and Preferences panels the App has used: what a
 // sleep record may hold. app.h checks both against its enums as it compiles.
 constexpr int kResumeScreens = 23;     // 0 to 22, the retired 4 among them
-constexpr int kResumePrefsPanels = 8;  // 0 to 7
+constexpr int kResumePrefsPanels = 9;  // 0 to 8
 // A card app's screens among them.
 constexpr int kResumeCardFirst = 17, kResumeCardLast = 21;
 

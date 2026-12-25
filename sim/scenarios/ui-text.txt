@@ -6,7 +6,7 @@
 200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index opens the Text panel.
-200:TAP:80,375
+200:TAP:290,378
 0:WAIT:^ui: prefs panel=text from=index
 0:WAIT:^ui: shown screen=prefs:text page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-text.png
@@ -30,16 +30,17 @@
 200:TAP:399,247
 0:WAIT:^ui: app state load app=prefs panel=text index=0
 0:WAIT:^ui: shown screen=prefs:text .*n=9 
-700:TAP:237,676
+700:TAP:237,766
 0:WAIT:^ui: text default changed=1
 0:WAIT:^ui: default font font=Classic why=default
 0:WAIT:^ui: shown screen=prefs:text .*refresh=fast n=10 
 0:WAIT:^ui: settings saved bytes=52 ok=1
 0:SHOT:text-default-classic.png
-# The launcher's Options > Display Options…, the second item.
+# The launcher's Options > Display Options…, the second item, from a tap
+# on the title row.
 1700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full n=11 
-200:TAP:48,760
+200:TAP:240,26
 0:WAIT:^ui: shown screen=launcher .*overlay=menu .*n=12 
 200:TAP:150,26
 0:WAIT:^ui: menu open title=Options
@@ -51,13 +52,13 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=app_prefs .*n=14 
 0:SHOT:launcher-display-options.png
 # Spacing, the dialog's one row: Normal over the row, Wide under it.
-200:TAP:260,566
+200:TAP:260,646
 0:WAIT:^ui: popup open kind=app_pref control=1
 0:WAIT:^ui: shown .*overlay=popup .*n=15 
-200:TAP:300,626
+200:TAP:300,706
 0:WAIT:^ui: popup choose="Wide"
 0:WAIT:^ui: shown .*overlay=app_prefs .*n=16 
-200:TAP:110,660
+200:TAP:110,740
 0:WAIT:^ui: app prefs app=launcher spacing=Wide why=ok
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none .*n=17 
 0:WAIT:^ui: app prefs saved app=launcher key=ap-launcher bytes=12 ok=1

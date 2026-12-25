@@ -9,7 +9,7 @@ namespace {
 constexpr Point kFontsIcon = {kAppX(AppId::Fonts), kAppY(AppId::Fonts)};
 constexpr int kFontsPickerTop = 68, kFontsSpecimenTop = 120;
 
-// Upright with the keyboard closed. The buttons' row is at y 648, 56 px
+// Upright with the keyboard closed. The buttons' row is at y 728, 56 px
 // tall: the views' push buttons, each its name's width in the System font
 // and 18 px either side, from x 16; the glyph view's Done (130 px), then
 // Previous and Next (72 px), 16 px apart.
@@ -17,9 +17,9 @@ Point fontsViewButton(int i) {
   const char* const names[3] = {"Characters", "Samples", "Sizes"};
   int x = 16;
   for (int k = 0; k < i; ++k) x += Surface::textWidth(fonts::kStandard, names[k]) + 36;
-  return {x + (Surface::textWidth(fonts::kStandard, names[i]) + 36) / 2, 676};
+  return {x + (Surface::textWidth(fonts::kStandard, names[i]) + 36) / 2, 756};
 }
-constexpr Point kFontsDone = {81, 676}, kFontsPrevious = {198, 676}, kFontsNext = {286, 676};
+constexpr Point kFontsDone = {81, 756}, kFontsPrevious = {198, 756}, kFontsNext = {286, 756};
 
 // The pickers' values: the family's text at x 45, the style's after the
 // widest family's name (the drafts' included) and 24 px, a chevron and
@@ -39,7 +39,7 @@ Point fontsCell(const Font& f, int i) {
   int adv = 1;
   for (int k = 0; k < f.count; ++k) adv = std::max(adv, static_cast<int>(f.glyphs[k].advance / 64));
   const int cols = 428 / (adv + 14), cellW = 428 / cols, cellH = f.lineHeight + 12;
-  const int rows = (648 - 10 - kFontsSpecimenTop) / cellH, k = i % (cols * rows);
+  const int rows = (728 - 10 - kFontsSpecimenTop) / cellH, k = i % (cols * rows);
   return {16 + (k % cols) * cellW + cellW / 2, kFontsSpecimenTop + (k / cols) * cellH + cellH / 2};
 }
 int fontsIndex(const Font& f, uint32_t c) {
@@ -58,7 +58,7 @@ void openFontsApp(Rig& r) {
 void chooseFontsStyle(Rig& r, int now, int style) {
   CHECK(r.tap(fontsStyleTextX() + 10, kFontsPickerTop + 15) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=font_style"));
-  const Point p = popupItemAt(fontsStyleTextX(), kFontsPickerTop, kFontsStyles, 4, now, {480, 720}, style);
+  const Point p = popupItemAt(fontsStyleTextX(), kFontsPickerTop, kFontsStyles, 4, now, {480, 800}, style);
   r.tap(p.x, p.y);
   CHECK(r.at("screen=fonts:") && r.where().find("overlay=none") != std::string::npos);
 }
@@ -67,7 +67,7 @@ void chooseFontsFamily(Rig& r, int now, int family) {
   CHECK(r.tap(60, kFontsPickerTop + 15) == Refresh::Fast);
   CHECK(logged("ui: popup open kind=font_family"));
   const Point p = popupItemAt(45, kFontsPickerTop, fonts::shownFamilyNames(), fonts::kShownFamilyCount, now,
-                              {480, 720}, family);
+                              {480, 800}, family);
   r.tap(p.x, p.y);
   CHECK(r.at("screen=fonts:") && r.where().find("overlay=none") != std::string::npos);
 }
@@ -152,22 +152,19 @@ void test_fonts_app() {
   // grid of Classic Standard: every glyph, a page at a time.
   CHECK(r.app.categories().memberOf(kCatLauncher, "fonts") == catNumber(r.app, kCatLauncher, "Utilities"));
   openFontsApp(r);
-  CHECK(r.at("screen=fonts:characters page=1/3 overlay=none"));
-  CHECK(logged("ui: app state load app=fonts font=\"Classic Standard\" view=characters page=1/3 glyph=U+0041"));
+  CHECK(r.at("screen=fonts:characters page=1/2 overlay=none"));
+  CHECK(logged("ui: app state load app=fonts font=\"Classic Standard\" view=characters page=1/2 glyph=U+0041"));
   renderBoth(r.app, r.t, "fonts-characters");
   // Down and Up turn the grid's pages.
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
-  CHECK(r.at("screen=fonts:characters page=2/3"));
+  CHECK(r.downKey() == Refresh::Fast);
+  CHECK(r.at("screen=fonts:characters page=2/2"));
   renderBoth(r.app, r.t, "fonts-characters-page2");
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
-  CHECK(r.at("screen=fonts:characters page=3/3"));
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::None);
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+  CHECK(r.downKey() == Refresh::None);
+  CHECK(r.upKey() == Refresh::Fast);
 
   // A glyph opens enlarged: é, on the grid's second page.
   const Font& classic = fonts::classic::kStandard;
-  r.tap(kBarDown, kBarY);
+  r.downKey();
   const Point e = fontsCell(classic, fontsIndex(classic, 0xE9));
   CHECK(r.tap(e.x, e.y) == Refresh::Fast);
   CHECK(r.at("screen=fonts:glyph page=1/1 overlay=none"));
@@ -178,9 +175,9 @@ void test_fonts_app() {
   CHECK(r.tap(kFontsNext.x, kFontsNext.y) == Refresh::Fast);
   CHECK(logged("ui: fonts glyph U+00EA index="));
   CHECK(r.tap(kFontsPrevious.x, kFontsPrevious.y) == Refresh::Fast);
-  CHECK(r.tap(kBarUp, kBarY) == Refresh::Fast);
+  CHECK(r.upKey() == Refresh::Fast);
   CHECK(logged("ui: fonts glyph U+00E8 index="));
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.downKey() == Refresh::Fast);
   // Another family keeps the glyph and the controls where they were: only
   // the specimen and the family's name change.
   {
@@ -193,7 +190,7 @@ void test_fonts_app() {
     // the family's value and the specimen change.
     CHECK(!fontsDiffer(before, after, {0, 0, 480, 56}));
     CHECK(!fontsDiffer(before, after, {fontsStyleTextX() - 40, 56, 480 - fontsStyleTextX() + 40, 64}));
-    CHECK(!fontsDiffer(before, after, {0, 640, 480, 80}));
+    CHECK(!fontsDiffer(before, after, {0, 720, 480, 80}));
     CHECK(fontsDiffer(before, after, {0, 56, fontsStyleTextX() - 40, 54}));
     CHECK(fontsDiffer(before, after, {0, 120, 480, 520}));
   }
@@ -204,9 +201,10 @@ void test_fonts_app() {
   renderBoth(r.app, r.t, "fonts-family-picker");
   r.tap(240, 600);  // outside: closed
   CHECK(r.at("screen=fonts:glyph page=1/1 overlay=none"));
-  // Done: back to the grid, on the page that holds the glyph.
+  // Done: back to the grid, on the page that holds the glyph (in
+  // Compact's grid, its first).
   CHECK(r.tap(kFontsDone.x, kFontsDone.y) == Refresh::Fast);
-  CHECK(r.at("screen=fonts:characters page=2/2"));
+  CHECK(r.at("screen=fonts:characters page=1/2"));
 
   // The style picker, and the display digits: their own glyphs, the same
   // whichever family is chosen.
@@ -227,7 +225,7 @@ void test_fonts_app() {
   // numbers they are drawn for.
   const Point samples = fontsViewButton(1), sizes = fontsViewButton(2), chars = fontsViewButton(0);
   CHECK(r.tap(samples.x, samples.y) == Refresh::Fast);
-  CHECK(r.at("screen=fonts:samples page=1/2 overlay=none"));
+  CHECK(r.at("screen=fonts:samples page=1/1 overlay=none"));
   renderBoth(r.app, r.t, "fonts-samples-digits-large");
   chooseFontsStyle(r, 3, 0);
   // Compact has kerning pairs, so its samples end with the kerning on and
@@ -254,14 +252,14 @@ void test_fonts_app() {
   CHECK(r.at("screen=fonts:characters page=1/2"));
 
   // The keyboard: a character typed opens it enlarged.
-  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(r.keyboardTap() == Refresh::Fast);
   CHECK(r.at("screen=fonts:characters page=1/") && r.where().find("kb=letters") != std::string::npos);
   renderBoth(r.app, r.t, "fonts-keyboard");
   CHECK(r.type("g") != Refresh::None);
   CHECK(r.at("screen=fonts:glyph"));
   CHECK(logged("ui: fonts glyph U+0067"));
   CHECK(logged("from=keyboard"));
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
 
   // It changes no settings and no records.
   CHECK(!r.app.takeSettingsChanged());
@@ -376,7 +374,7 @@ void test_fonts_drafts() {
   CHECK(r.tap(60, kFontsPickerTop + 15) == Refresh::Fast);
   renderBoth(r.app, r.t, "fonts-family-picker-drafts");
   r.tap(240, 700);
-  CHECK(r.at("screen=fonts:characters page=1/3 overlay=none"));
+  CHECK(r.at("screen=fonts:characters page=1/2 overlay=none"));
   // Block: a font of the collection, not a draft, so its style is kept.
   chooseFontsStyle(r, 0, 1);
   chooseFontsFamily(r, 0, 3);
@@ -391,7 +389,7 @@ void test_fonts_drafts() {
   renderBoth(r.app, r.t, "fonts-style-picker-draft");
   {
     // One item: a tap where a second would be closes the list, unchanged.
-    const Point second = popupItemAt(fontsStyleTextX(), kFontsPickerTop, kFontsStyles, 4, 0, {480, 720}, 1);
+    const Point second = popupItemAt(fontsStyleTextX(), kFontsPickerTop, kFontsStyles, 4, 0, {480, 800}, 1);
     logLines.clear();
     r.tap(second.x, second.y);
     CHECK(!logged("ui: fonts font="));
@@ -403,7 +401,7 @@ void test_fonts_drafts() {
   CHECK(r.at("screen=fonts:samples page=1/2 overlay=none"));
   renderBoth(r.app, r.t, "fonts-samples-nouveau");
   // Its last page: a text of kerned pairs, with them and without.
-  CHECK(r.tap(kBarDown, kBarY) == Refresh::Fast);
+  CHECK(r.downKey() == Refresh::Fast);
   renderBoth(r.app, r.t, "fonts-samples-nouveau-kerning");
   CHECK(r.tap(sizes.x, sizes.y) == Refresh::Fast);
   renderBoth(r.app, r.t, "fonts-sizes-draft");
@@ -421,7 +419,7 @@ void test_fonts_drafts() {
   CHECK(logged("ui: fonts font=\"Thin Standard\" why=picker"));
 
   // The test card, from Options.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(logged("ui: menu open title=Options"));
   CHECK(tapMenu(r, 0) == Refresh::Fast);
   CHECK(logged("ui: menu item=\"Test Card\""));
@@ -444,7 +442,7 @@ void test_fonts_drafts() {
     Surface s = sc.surface(RenderMode::Mono);
     r.app.draw(s, r.t);
     bool clear = true;
-    const int bar = 720 - 8 - 56 - 8 - 2;  // the action bar's rule, at Classic's sizes in every font
+    const int bar = 800 - 8 - 56 - 8 - 2;  // the action bar's rule, at Classic's sizes in every font
     for (int y = bar - 10; y < bar; ++y)
       for (int x = 0; x < 480; ++x) clear = clear && s.at(x, y) == kWhite;
     CHECK(clear);

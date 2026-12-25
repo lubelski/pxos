@@ -94,7 +94,7 @@ void listItems(Surface& s, const Rect& box, int top, const char* const* items, i
       const Rect t = {x + 8, rowTop + (itemH - kIconTileH) / 2, kIconTileW, kIconTileH};
       s.fillRoundRect(t.x, t.y, t.w, t.h, Corners::all(3), kBlack);
       if (sel) s.strokeRoundRect(t.x + 2, t.y + 2, t.w - 4, t.h - 4, Corners::all(2), 2, kWhite);
-      actionIcon(s, icons.actions[i], t, icons.time, icons.state);
+      actionIcon(s, icons.actions[i], t, icons.state);
       textX = t.right() + 6;
     }
     // Every family's caps sit at the same height from a text's top, so an
@@ -169,38 +169,20 @@ void titleValue(Surface& s, const char* value, Size area, const TitleRow& row) {
   s.text(f, area.w - kPickerInset - Surface::textWidth(f, value), row.textTop, value, kBlack);
 }
 
-namespace {
-
-// Where along the upright bar slot i starts, and its length: equal slots
-// across the bar, or the Navigator's, two each side of its control.
-void slotSpan(int i, const BarShape& bar, int& x, int& len) {
-  if (bar.navigator()) {
-    len = kNavSlotW;
-    x = i < 2 ? i * kNavSlotW : 2 * kNavSlotW + kNavControlW + (i - 2) * kNavSlotW;
-    return;
-  }
-  len = deviceBarSlotW(bar.slots);
-  x = i * len;
+Rect floatingBarRect(Size area) {
+  const int w = std::min(kFloatingBarMaxW, area.w - 2 * kFloatingBarMargin);
+  return {(area.w - w) / 2, area.h - kFloatingBarMargin - kFloatingBarH, w, kFloatingBarH};
 }
 
-// A rectangle on the upright portrait frame, on the screen held as `o`.
-Rect portraitRectOnScreen(Orientation o, int x, int y, int w, int h) {
-  const Point a = portraitToScreen(o, x, y);
-  const Point b = portraitToScreen(o, x + w - 1, y + h - 1);
-  return {std::min(a.x, b.x), std::min(a.y, b.y), std::abs(a.x - b.x) + 1, std::abs(a.y - b.y) + 1};
+Rect floatingBarSlotIn(const Rect& b, int i, int count) {
+  // Equal slots across the bar, the last taking what the division leaves.
+  const int w = b.w / count;
+  return {b.x + i * w, b.y, i == count - 1 ? b.w - i * w : w, b.h};
 }
 
-}  // namespace
-
-Rect deviceBarSlot(int i, const BarShape& bar, Orientation o) {
-  // The slot upright, then on the screen held as `o`.
-  int x = 0, len = 0;
-  slotSpan(i, bar, x, len);
-  return portraitRectOnScreen(o, x, kScreenH - bar.thickness(), len, bar.thickness());
-}
-
-Rect navigatorRect(Orientation o) {
-  return portraitRectOnScreen(o, 2 * kNavSlotW, kScreenH - kNavBarW, kNavControlW, kNavBarW);
+int floatingBarSlotAtIn(const Rect& b, int x, int y, int count) {
+  if (!b.contains(x, y)) return -1;
+  return std::min((x - b.x) / (b.w / count), count - 1);
 }
 
 void pushButtons(Surface& s, const Rect* r, const char* const* names, int count, int selected, const Font& f) {
@@ -217,30 +199,25 @@ void pushButtons(Surface& s, const Rect* r, const char* const* names, int count,
   }
 }
 
-void navigatorControl(Surface& s, const Rect& r) {
-  drawNavigatorIcon(s, r.x + r.w / 2.0f, r.y + r.h / 2.0f);
-}
-
-void deviceBar(Surface& s, const ButtonAction* slots, const BarShape& bar, const char* time, const BarState& state) {
-  const Orientation o = state.held;
-  const Rect b = deviceBarRect(o, bar.thickness());
-  s.fill(b, kBlack);
-  // Dark, a 1 px white line along the edge the bar shares with the area,
-  // which is black too.
-  if (dark()) {
-    const Rect line = o == Orientation::Upright       ? Rect{b.x, b.y, b.w, 1}
-                      : o == Orientation::RightEdgeUp ? Rect{b.x, b.y, 1, b.h}
-                                                      : Rect{b.right() - 1, b.y, 1, b.h};
-    s.fill(line, kWhite);
+void floatingBarIn(Surface& s, const Rect& b, const ButtonAction* slots, int count, const BarState& state) {
+  s.fillRoundRect(b.x, b.y, b.w, b.h, Corners::all(kFloatingBarRadius), kBlack);
+  const Font& label = *fonts::family(FontFamily::Compact).standard;
+  // The keyboard's chevron points down, toward the keyboard's place, held
+  // either way: the bar lies along the foot as the reader holds it.
+  BarState upright = state;
+  upright.held = Orientation::Upright;
+  for (int i = 0; i < count; ++i) {
+    const Rect r = floatingBarSlotIn(b, i, count);
+    const ButtonAction a = slots[i];
+    // The icon in the slot's upper part, with the 68 px every icon keeps
+    // inside (icons.h), its label under it.
+    actionIcon(s, a, floatingBarIconIn(r), a == ButtonAction::Keyboard ? upright : state);
+    s.textCentered(label, r.x, r.w, r.y + kFloatingBarLabelY, controlActionName(floatSlot(i), a), kWhite);
   }
-  if (bar.navigator()) navigatorControl(s, navigatorRect(o));
-  const int count = bar.count();
-  for (int i = 0; i < count; ++i) actionIcon(s, slots[i], deviceBarSlot(i, bar, o), time, state);
 }
 
-void actionIcon(Surface& s, ButtonAction a, const Rect& r, const char* time, const BarState& state) {
+void actionIcon(Surface& s, ButtonAction a, const Rect& r, const BarState& state) {
   const Orientation o = state.held;
-  // Upright, the bar's icons were drawn around y 760, the bar's middle.
   const float cx = r.x + r.w / 2.0f, cy = r.y + r.h / 2.0f;
   switch (a) {
     case ButtonAction::Home:
@@ -252,20 +229,11 @@ void actionIcon(Surface& s, ButtonAction a, const Rect& r, const char* time, con
     case ButtonAction::Keyboard:
       drawKeyboardIcon(s, cx, cy, o, state.keyboardOpen);
       break;
-    case ButtonAction::Time:
-      // Standard: "12:59" in Bold (84 px) would not fit an 80 px slot.
-      // Its figures in cells, so it keeps its width from minute to minute
-      // in a font whose figures differ in width (Block).
-      s.textFiguresCentered(fonts::kStandard, r.x, r.w, static_cast<int>(cy) - 17, time, kWhite);
-      break;
     case ButtonAction::Up:
       drawUpIcon(s, cx, cy);
       break;
     case ButtonAction::Down:
       drawDownIcon(s, cx, cy);
-      break;
-    case ButtonAction::Scroll:
-      drawScrollIcon(s, cx, cy);
       break;
     case ButtonAction::FullRefresh:
       drawFullRefreshIcon(s, cx, cy);
@@ -276,25 +244,12 @@ void actionIcon(Surface& s, ButtonAction a, const Rect& r, const char* time, con
     case ButtonAction::Light:
       drawLightIcon(s, cx, cy);
       break;
+    case ButtonAction::Time:  // no longer offered (settings.h)
+    case ButtonAction::Scroll:
     case ButtonAction::Esc:
-      drawEscIcon(s, cx, cy);
-      break;
     case ButtonAction::Nothing:
       break;
   }
-}
-
-int deviceBarSlotAt(int x, int y, const BarShape& bar, Orientation o) {
-  if (!deviceBarRect(o, bar.thickness()).contains(x, y)) return -1;
-  // The point's place along the upright bar.
-  const Point p = screenToPortrait(o, x, y);
-  if (!bar.navigator()) return std::min(p.x / deviceBarSlotW(bar.slots), bar.slots - 1);
-  for (int i = 0; i < kNavSlots; ++i) {
-    int sx = 0, len = 0;
-    slotSpan(i, bar, sx, len);
-    if (p.x >= sx && p.x < sx + len) return i;
-  }
-  return -1;  // the control
 }
 
 void scrollBar(Surface& s, int page, int pages, int bottom, int areaW, int top) {

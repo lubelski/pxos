@@ -102,11 +102,11 @@ void test_press() {
   CHECK(ok("press bottom", c) && c.button == Button::Bottom);
   CHECK(ok("press power", c) && c.button == Button::Power);
   CHECK(ok("press power-long", c) && c.button == Button::PowerLong);
-  CHECK(ok("press slot 1", c) && c.button == Button::Slot && c.slot == 1);
-  CHECK(ok("press slot 6", c) && c.slot == 6);
-  CHECK(refused("press slot 0", "bad_button"));
-  CHECK(refused("press slot 7", "bad_button"));
-  CHECK(refused("press slot", "bad_button"));
+  CHECK(ok("press bottom-long", c) && c.button == Button::BottomLong);
+  CHECK(std::strcmp(buttonName(Button::BottomLong), "bottom-long") == 0);
+  // The device bar's slots went with it.
+  CHECK(refused("press slot 1", "bad_button"));
+  CHECK(refused("press bottom-long now", "bad_button"));
   CHECK(refused("press up", "bad_button"));
   CHECK(refused("press left now", "bad_button"));
   CHECK(refused("press", "unknown"));

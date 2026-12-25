@@ -306,12 +306,16 @@ void test_settings_text() {
   ui::setTextOption(s, ui::TextOption::DefaultFont, 1);
   s.keyboardLayout = ui::KeyboardLayout::Alphabetical;
   s.showLowercase = true;
-  s.barSlots = 6;
-  s.buttons[static_cast<int>(ui::Control::BarSlot6)] = ui::ButtonAction::FullRefresh;
+  s.floatSlots = 6;
+  s.buttons[static_cast<int>(ui::Control::FloatSlot6)] = ui::ButtonAction::Up;
   const std::string t = ui::settingsText(s);
   CHECK(t.find("auto-sleep: 10 minutes\n") != std::string::npos);
   CHECK(t.find("left-button: Page up\n") != std::string::npos);
-  CHECK(t.find("bar-slot-6: Full refresh\n") != std::string::npos);
+  CHECK(t.find("floating-bar-slots: 6\n") != std::string::npos);
+  CHECK(t.find("floating-bar-slot-5: Refresh\n") != std::string::npos);
+  CHECK(t.find("floating-bar-slot-6: Up\n") != std::string::npos);
+  // The home button is set nowhere, so it has no line.
+  CHECK(t.find("bottom-button") == std::string::npos && t.find("home-button") == std::string::npos);
   CHECK(t.find("default-font: Thin\nkeyboard-layout: Alphabetical\n") != std::string::npos);
   // The launcher labels' spacing is the launcher's own now (launcher-spacing,
   // among the apps' lines): not a setting.
@@ -323,12 +327,18 @@ void test_settings_text() {
   ui::Settings want = s;
   want.clockSeconds = 12345;  // the clock stays as it is
   CHECK(back == want);
-  // A text that would leave no Home is not applied to the buttons.
-  std::string noHome = ui::settingsText(ui::Settings::defaults());
-  noHome.replace(noHome.find("bottom-button: Home"), 19, "bottom-button: Menu");
+  // A file from before the floating bar: its device bar's lines, the
+  // bottom button's and the 5-way Nav's name nothing now and are skipped,
+  // so the floating bar stays as it was; an action a control does not
+  // offer is skipped too.
+  const std::string bar = std::string(ui::kSettingsFirstLine) +
+                          "\nbar-layout: 5-way Nav\nbar-slots: 4\nbar-slot-1: Time\nbottom-button: Menu\n"
+                          "nav-slot-1: Esc\nleft-button: Time\nright-button: Light\nfloating-bar-slot-2: Nothing\n";
   ui::Settings kept = ui::Settings::defaults();
-  CHECK(ui::applySettingsText(noHome.data(), noHome.size(), kept));
-  CHECK(kept.buttons[static_cast<int>(ui::Control::BottomButton)] == ui::ButtonAction::Home);
+  CHECK(ui::applySettingsText(bar.data(), bar.size(), kept));
+  ui::Settings wantKept = ui::Settings::defaults();
+  wantKept.buttons[static_cast<int>(ui::Control::RightButton)] = ui::ButtonAction::Light;
+  CHECK(kept == wantKept);
   CHECK(!ui::applySettingsText("memos\n", 6, kept));
   CHECK(!ui::applySettingsText("pxos store\n", 11, kept));
   CHECK(ui::settingsFirstLine("pxos settings") && ui::settingsFirstLine("x4-pro-organizer settings\r"));

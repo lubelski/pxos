@@ -1,5 +1,5 @@
 # Typing turned right edge up on the keyboard strip beside the text, keys
-# 62 x 48 px from x 472. A keypress on the cursor's line is a line refresh
+# 62 x 48 px from x 552. A keypress on the cursor's line is a line refresh
 # of a band along the panel's own x axis, 800 px. TAP takes portrait
 # pixels: a point (x, y) on the turned screen is portrait (479 - y, x). Run
 # by x4sim and x4sim-window.
@@ -25,20 +25,20 @@
 700:TAP:389,300
 0:WAIT:^ui: keyboard open cursor=
 0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=abc held=right_edge_up refresh=fast n=11 
-# e, then a, then Tab: e is at screen (503, 120), a at (503, 72), Tab
-# across the top two keys at (534, 24).
-700:TAP:359,503
+# e, then a, then Tab: e is at screen (583, 120), a at (583, 72), Tab
+# across the top two keys at (614, 24).
+700:TAP:359,583
 0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown .*kb=abc held=right_edge_up refresh=line n=12 
-700:TAP:407,503
+700:TAP:407,583
 0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown .*kb=abc held=right_edge_up refresh=line n=13 
-700:TAP:455,534
+700:TAP:455,614
 0:WAIT:^ui: kb key=tab
 0:WAIT:^ui: shown .*kb=abc held=right_edge_up refresh=line n=14 
 0:SHOT:turned-typing.png
-# 123, at screen (565, 408): the numbers on the same grid.
-700:TAP:71,565
+# 123, at screen (645, 408): the numbers on the same grid.
+700:TAP:71,645
 0:WAIT:^ui: kb layout=numbers
 0:WAIT:^ui: shown .*kb=numbers held=right_edge_up refresh=fast n=15 
 0:SHOT:turned-strip-numbers.png

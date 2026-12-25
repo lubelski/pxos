@@ -57,7 +57,7 @@ Refresh App::tick(uint32_t nowMs) {
   nowMs_ = nowMs;
   if (asleep_ || pressedCell_ >= 0) return Refresh::None;
   // Clock's face, when the minute it shows has gone. Only the time's
-  // digits (and the device bar's) change; on the hour the date may too,
+  // digits change; on the hour the date may too,
   // and a full refresh clears what an hour of fast ones left.
   if (screen_ == Screen::Clock && overlay_ == Overlay::None && clockKnown_ && clockFaceMinute_ >= 0) {
     const DateTime t = now(nowMs);
