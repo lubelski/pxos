@@ -38,21 +38,24 @@ constexpr int kTop = kRuleY;  // taps from here down to the device bar are the k
 // The layouts, the keys' kinds, Key, keyChar(), layoutName() and the hit
 // test within a row are shared with WxOS's keyboard (keyboard_keys.h).
 
-// The keys of a layout, in rows from the top.
-int keyCount(Layout l);
-const Key& keyAt(Layout l, int i);
+// The keys of a layout, in rows from the top. `hide`: with the Hide key
+// between 123 and the space bar, as everywhere but the dialogs typed into
+// (a category's name, Wi-Fi's), whose keyboard opens and closes with the
+// dialog; without it the space bar runs from x 98 to 337.
+int keyCount(Layout l, bool hide = true);
+const Key& keyAt(Layout l, int i, bool hide = true);
 
 // The key a tap at (x, y) hits: the nearest key in the row under y, so a
 // tap in the 2 px gap between keys still counts, and a tap in the blank half
 // key at either end of the second row types A or L (or that layout's end
 // key). Nullptr above the keyboard.
-const Key* keyHit(Layout l, int x, int y);
+const Key* keyHit(Layout l, int x, int y, bool hide = true);
 
 // Draws the rule, the dividers and the keys. Letter keys show capitals,
 // unless `lowercase` (Preferences > Keyboard, "Show lowercase letters"):
 // then they show lower case while shift is off. Shift on draws its key
 // inverted, either way.
-void draw(Surface& s, Layout l, Shift shift, bool lowercase);
+void draw(Surface& s, Layout l, Shift shift, bool lowercase, bool hide = true);
 
 // --- The turned strip ---------------------------------------------------------
 

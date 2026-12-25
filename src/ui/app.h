@@ -1280,10 +1280,12 @@ class App {
   Refresh openKeyboard(int cursor);
   // Anywhere else: the keyboard up, the screen above it laid out again.
   Refresh showKeyboard();
-  // The keyboard's Hide key: closes it as the Keyboard control does. In a
-  // dialog typed into (a category's name, Wi-Fi's), whose keyboard is the
-  // dialog's, it does nothing.
+  // The keyboard's Hide key: closes it as the Keyboard control does.
   Refresh hideKey();
+  // Whether the keyboard shows Hide: not in a dialog typed into (a
+  // category's name, Wi-Fi's), whose keyboard opens and closes with it; the
+  // space bar takes its place there.
+  bool kbHasHide() const { return overlay_ != Overlay::NameCategory && overlay_ != Overlay::WifiText; }
   Refresh closeKeyboard(const char* why);
   // Sets kbOpen_ and keeps each screen's first item on its page.
   void setKeyboardOpen(bool open);

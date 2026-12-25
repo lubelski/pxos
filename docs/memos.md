@@ -88,10 +88,13 @@ simulator unchanged.
   the keyboard, as the Keyboard control does (owner, 2026-12-24: "a thiner
   button inbetween the 123 and the space bar";
   [without-the-device-bar.md](without-the-device-bar.md)). It logs
-  `ui: kb key=hide`, then `ui: keyboard close why=hide_key`. In a dialog
+  `ui: kb key=hide`, then `ui: keyboard close why=hide_key`. A dialog
   typed into (a category's name, Wi-Fi's network and password), whose
-  keyboard opens and closes with it, it does nothing. The turned strip has
-  none.
+  keyboard opens and closes with it, has a keyboard without Hide: its
+  bottom row is 123, the space bar from x 98 to 337 as before, the full
+  stop and return, and a tap where Hide would be types a space (owner,
+  2026-12-24: "let's have a variant/option that doesn't have the key").
+  The turned strip has none.
 - **Icons on the keys.** Shift, delete, space, return and Hide draw icons, not
   words (owner's direction, 2026-11-29): an outline arrow up, a key shape
   pointing left with an x in it, an open box, an arrow down then left,

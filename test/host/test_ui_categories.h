@@ -150,6 +150,11 @@ void test_categories_edit() {
   CHECK(logged("ui: dialog ok name=name_category result=empty"));
   r.press(kDel);
   r.press(kDel);
+  // Its keyboard has no Hide key: the space bar runs where it would be.
+  logLines.clear();
+  CHECK(r.press(kHideKey) == Refresh::Fast);
+  CHECK(logged("ui: kb key=space") && !logged("ui: kb key=hide") && over(r, "name_category") && kbShown(r));
+  r.press(kDel);
   r.type("travel");  // a capital first: New starts with shift on
   renderBoth(r.app, r.t, "categories-name-new");
   // A name holds 15 characters at most.

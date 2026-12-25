@@ -3878,7 +3878,7 @@ void App::drawKeyboard(Surface& s) const {
   const int shiftX = s.shiftX(), shiftY = s.shiftY();
   s.setShiftX(shiftX + kbShiftX());
   s.setShiftY(shiftY + kbShiftY());
-  keyboard::draw(s, kbLayout_, kbShift_, settings_.showLowercase);
+  keyboard::draw(s, kbLayout_, kbShift_, settings_.showLowercase, kbHasHide());
   s.setShiftX(shiftX);
   s.setShiftY(shiftY);
 }

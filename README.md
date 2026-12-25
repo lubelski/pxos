@@ -155,7 +155,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   and `app_wifi.cpp`), or `-Werror` stops the build. PxOS's own `Hide`
   key is taken before them (`App::hideKey()`, from `tapArea()` and
   `tapMemoView()`), so those cases send it to `modeKey()`, which ignores
-  it (the two dialogs' keyboards keep it as a dead key).
+  it. The two dialogs typed into draw and hit-test the keyboard without it
+  (`keyboard::draw()`'s and `keyHit()`'s `hide`, `App::kbHasHide()`).
 - A screen's command buttons sit on the action bar
   ([docs/layout.md](docs/layout.md#the-action-bar)): content, lists and
   scroll bars end at `App::actionBarTop()` (the bar's rule), not at

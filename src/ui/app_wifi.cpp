@@ -224,7 +224,7 @@ Rect App::wifiDialogButton(int i) const {
 
 Refresh App::tapWifiDialog(int x, int y) {
   if (kbBelow() && y >= kbRuleY()) {
-    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY());
+    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY(), false);  // no Hide
     return k ? wifiDialogKey(*k) : Refresh::None;
   }
   if (wifiDialogButton(0).contains(x, y)) return wifiDialogOk();
@@ -242,7 +242,7 @@ Refresh App::wifiDialogKey(const keyboard::Key& k) {
     case KeyKind::ToLetters:
     case KeyKind::ToNumbers:
     case KeyKind::ToSymbols:
-    case KeyKind::Hide:  // the dialog's keyboard stays: modeKey() does nothing (App::hideKey())
+    case KeyKind::Hide:  // the dialog's keyboard has none (App::kbHasHide())
       return modeKey(k);
     case KeyKind::Return:
       log("ui: kb key=return");
