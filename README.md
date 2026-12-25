@@ -234,7 +234,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   and push with `git push -u origin <branch>`.
 - Fonts are grids in `fonts/<set>/`; after editing one, run
   `./scripts/generate_fonts.sh` and commit the generated
-  `src/ui/font_data*`. `python3 tools/fonts/draw_glyphs.py --set thin
+  `src/ui/font_data*`. `./scripts/font_workbench.sh` serves a page on
+  127.0.0.1 for trying kerning and glyph tweaks at the panel's pixels and
+  saving them into the grids (docs/fonts.md, "The font workbench");
+  drive it headlessly with `agent-browser` (`?font=compact/standard&
+  pair=To&glyph=W&compare=1&zoom=2` opens it in a given state, and
+  `window.workbench.pixels(text, font)` returns a line's 1:1 bits).
+  The grids' kerning lines are not one sorted list: Compact's keep a
+  sorted run, then a block for the hyphen and one for every letter
+  before `j`. `python3 tools/fonts/draw_glyphs.py --set thin
   --preview out.png` draws a set at 4x ([docs/fonts.md](docs/fonts.md)).
   Compact's Standard and Bold (Compact v2, a 22 px line) are edited in
   their grids; `python3 tools/fonts/compact_v2.py` adds any glyph they lack
