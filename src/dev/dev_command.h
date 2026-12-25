@@ -22,7 +22,7 @@ enum class Kind : uint8_t {
   Screen,  // dev screen: what is on screen (app, screen, page, overlay)
   Tap,     // dev tap X Y: a touch at (X, Y) on the screen as held, lifted after kTapMs
   Hold,    // dev hold X Y MS: the same, lifted after MS
-  Press,   // dev press BUTTON: a hardware button or a device bar slot
+  Press,   // dev press BUTTON: a hardware button
   Open,    // dev open NAME: an app by its name on the launcher
   Home,    // dev home: back to the launcher
   Settle,  // dev settle [MS]: answers once nothing is left to draw or refresh
@@ -36,17 +36,18 @@ enum class Kind : uint8_t {
 const char* kindName(Kind k);  // "status", "tap", ...
 
 // The buttons `dev press` takes: the side buttons as FreeInk names them
-// (left, right), the capacitive pad below the screen (bottom), a device
-// bar slot by its number (slot N), and the power button, a short press
+// (left, right), the home button below the screen, a tap (bottom) or a
+// hold (bottom-long: the floating bar), and the power button, a short press
 // (power: it sleeps, as a real press does) or a 2 s hold (power-long: the
-// frontlight on or off).
-enum class Button : uint8_t { Left, Right, Bottom, Slot, Power, PowerLong };
-const char* buttonName(Button b);  // "left", "slot", "power-long"
+// frontlight on or off). Until the device bar went, `slot N` tapped its
+// slot N; it is refused now.
+enum class Button : uint8_t { Left, Right, Bottom, BottomLong, Power, PowerLong };
+const char* buttonName(Button b);  // "left", "bottom-long", "power-long"
 
 // A tap lasts as long as a quick finger's: the simulator's default.
 constexpr uint32_t kTapMs = 80;
-// A flick lasts this long unless it says (the 5-way navigator's contacts
-// are decided at most kFlickMaxMs after they start, ui/flick.h).
+// A flick lasts this long unless it says (a flick is decided at most
+// kFlickMaxMs after it starts, ui/flick.h).
 constexpr uint32_t kFlickMs = 150;
 // A hold is at most this long.
 constexpr uint32_t kMaxHoldMs = 10000;
@@ -62,7 +63,6 @@ struct Command {
   int x2 = 0, y2 = 0;  // Flick: where it lifts, on the screen as held
   uint32_t ms = 0;     // Tap: kTapMs; Hold, Flick, Move: how long; Settle, Shot: how long to wait at most
   Button button = Button::Left;
-  int slot = 0;        // Press slot N: 1 to 6
   std::string name;    // Open: the app's name as typed; Apps: what follows
 };
 

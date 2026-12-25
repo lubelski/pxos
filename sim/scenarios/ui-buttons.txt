@@ -1,70 +1,102 @@
-# Preferences > Buttons: any control takes any action and two may share one.
-# Nothing is refused: taking Home off the last control that has it moves
-# Home (to bar slot 1 when the bottom button gave it up), and the panel's
-# Home line says where. A blank slot ignores taps. Run by x4sim and
-# x4sim-gray.
+# Preferences > Floating Bar and Preferences > Buttons: a floating bar slot
+# takes any of its actions and two may share one, its slot count is 4, 5
+# or 6, and a side button takes any action. Default brings back each
+# panel's shipped arrangement. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
-200:TAP:80,291
-0:WAIT:^ui: prefs panel=buttons from=index
-0:WAIT:^ui: shown screen=prefs:buttons .*n=4 
-# Bar slot 1's tile: the twelve actions with their icons, two columns of
-# six, Menu chosen over the tile.
-200:TAP:57,261
+200:TAP:330,322
+0:WAIT:^ui: prefs panel=floating_bar from=index
+0:WAIT:^ui: shown screen=prefs:floating_bar page=1/1 overlay=none refresh=fast n=4 
+0:SHOT:prefs-floating-bar.png
+# Slot 1's tile: the eight actions a slot offers, Menu chosen over it.
+200:TAP:58,185
 0:WAIT:^ui: popup open kind=button control=2
 0:WAIT:^ui: shown .*overlay=popup refresh=fast n=5 
-0:SHOT:button-popup.png
+0:SHOT:floating-bar-popup.png
+200:TAP:110,220
+0:WAIT:^ui: popup choose="Menu"
+0:WAIT:^ui: shown screen=prefs:floating_bar .*refresh=fast n=6 
+# Slot 3, Light, to Up.
+700:TAP:237,185
+0:WAIT:^ui: popup open kind=button control=4
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=7 
+0:SHOT:floating-bar-popup-3.png
+200:TAP:280,460
+0:WAIT:^ui: popup choose="Up"
+0:WAIT:^ui: shown screen=prefs:floating_bar .*refresh=fast n=8 
+0:WAIT:^ui: settings saved bytes=52 ok=1
+# Six slots: the sixth, Home, shows. Four: the last two hide.
+700:TAP:222,95
+0:WAIT:^ui: floating_bar slots=6
+0:WAIT:^ui: shown screen=prefs:floating_bar .*refresh=fast n=9 
+0:WAIT:^ui: settings saved bytes=52 ok=1
+0:SHOT:prefs-floating-bar-six.png
+700:TAP:135,95
+0:WAIT:^ui: floating_bar slots=4
+0:WAIT:^ui: shown screen=prefs:floating_bar .*refresh=fast n=10 
+0:WAIT:^ui: settings saved bytes=52 ok=1
+0:SHOT:prefs-floating-bar-four.png
 # Slot 1 to Keyboard, the item below Menu: slot 2 keeps its Keyboard too.
 # Nothing swaps.
-200:TAP:123,321
+700:TAP:58,185
+0:WAIT:^ui: popup open kind=button control=2
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=11 
+200:TAP:110,281
 0:WAIT:^ui: popup choose="Keyboard"
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=6 
+0:WAIT:^ui: shown screen=prefs:floating_bar .*refresh=fast n=12 
 0:WAIT:^ui: settings saved bytes=52 ok=1
-0:SHOT:prefs-buttons-duplicate.png
-# The bar shows it at once: slot 1 is a second Keyboard, which opens the
-# keyboard and closes it again.
-700:TAP:48,760
-0:WAIT:^ui: bar slot=1 action="Keyboard"
-0:WAIT:^ui: keyboard open screen=prefs:buttons
-0:WAIT:^ui: shown screen=prefs:buttons page=1/[0-9] overlay=none kb=letters refresh=fast n=7 
-200:TAP:48,760
+# The floating bar, four slots wide, shows it at once: slot 1 opens the
+# keyboard and slot 2 closes it again.
+700:HOME:800
+0:WAIT:^ui: floating_bar open slots=4
+0:WAIT:^ui: shown .*overlay=floating_bar.*refresh=fast n=13 
+400:TAP:69,738
+0:WAIT:^ui: floating_bar slot=1 action="Keyboard"
+0:WAIT:^ui: keyboard open screen=prefs:floating_bar
+0:WAIT:^ui: shown screen=prefs:floating_bar page=1/1 overlay=none kb=letters refresh=fast n=14 
+200:HOME:800
+0:WAIT:^ui: shown .*overlay=floating_bar.*refresh=fast n=15 
+400:TAP:183,738
+0:WAIT:^ui: floating_bar slot=2 action="Keyboard"
 0:WAIT:^ui: keyboard close why=keyboard_button
-0:WAIT:^ui: shown screen=prefs:buttons page=1/1 overlay=none refresh=fast n=8 
-# The bottom button has the only Home. Giving it Menu goes through: Home
-# moves to bar slot 1, and the Home line says so. No alert.
-200:TAP:240,557
-0:WAIT:^ui: popup open kind=button control=8
-700:TAP:123,436
+0:WAIT:^ui: shown screen=prefs:floating_bar page=1/1 overlay=none refresh=fast n=16 
+# Default, beside Done: five slots, Menu, Keyboard, Light, Rotate, Refresh.
+200:TAP:237,766
+0:WAIT:^ui: floating_bar default changed=1
+0:WAIT:^ui: shown screen=prefs:floating_bar .*refresh=fast n=17 
+0:WAIT:^ui: settings saved bytes=52 ok=1
+# Done goes back to the index, which opens the Buttons panel. The Right
+# button's row: Page down to Menu, the second item.
+700:TAP:81,766
+0:WAIT:^ui: prefs done panel=floating_bar
+0:WAIT:^ui: shown screen=prefs:index .*n=18 
+200:TAP:80,322
+0:WAIT:^ui: prefs panel=buttons from=index
+0:WAIT:^ui: shown screen=prefs:buttons .*n=19 
+200:TAP:240,193
+0:WAIT:^ui: popup open kind=button control=1
+0:WAIT:^ui: shown .*overlay=popup refresh=fast n=20 
+200:TAP:123,106
 0:WAIT:^ui: popup choose="Menu"
-0:WAIT:^ui: buttons home_given control=bar_slot_1 why=action
-0:WAIT:^ui: shown screen=prefs:buttons .*overlay=none refresh=fast n=10 
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=21 
 0:WAIT:^ui: settings saved bytes=52 ok=1
-0:SHOT:prefs-buttons-home-moved-menu.png
-# Slot 3 to Nothing, the second column's first. A blank slot ignores
-# taps: no refresh.
-700:TAP:239,261
-0:WAIT:^ui: popup open kind=button control=4
-700:TAP:357,81
-0:WAIT:^ui: popup choose="Nothing"
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=12 
-0:WAIT:^ui: settings saved bytes=52 ok=1
-700:TAP:240,760
-0:WAIT:^ui: bar slot=3 action="Nothing"
-# The bottom button now opens and closes the menu.
-700:HOME
-0:WAIT:^ui: key bottom action="Menu"
-0:WAIT:^ui: shown .*overlay=menu refresh=fast n=13 
-200:HOME
+0:SHOT:prefs-buttons-right-menu.png
+# The Right key now opens and closes the menu: the fifth close since the
+# last full refresh, so a full one.
+700:KEY:RIGHT
+0:WAIT:^ui: key right action="Menu"
+0:WAIT:^ui: shown .*overlay=menu refresh=fast n=22 
+200:KEY:RIGHT
 0:WAIT:^ui: close overlay=menu why=menu_button
-0:WAIT:^ui: shown .*overlay=none refresh=fast n=14 
-# Default, beside Done, brings back the shipped arrangement: Home on the
-# bottom button.
-200:TAP:237,676
+0:WAIT:^ui: shown .*overlay=none refresh=full n=23 
+# Default brings back Page up and Page down. The home button is Home
+# throughout.
+200:TAP:237,766
 0:WAIT:^ui: buttons default changed=1
-0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=15 
+0:WAIT:^ui: shown screen=prefs:buttons .*refresh=fast n=24 
 0:WAIT:^ui: settings saved bytes=52 ok=1
 700:HOME
 0:WAIT:^ui: key bottom action="Home"
-0:WAIT:^ui: shown screen=launcher .*refresh=full n=16 
+0:WAIT:^ui: shown screen=launcher .*refresh=full n=25 
 0:QUIT

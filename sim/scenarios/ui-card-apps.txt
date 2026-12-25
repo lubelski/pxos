@@ -30,7 +30,7 @@
 0:SERIAL:dev open Counter
 0:WAIT:^ui: shown screen=card:counter page=1/1 overlay=none
 0:SHOT:cards-counter.png
-200:TAP:227,676
+200:TAP:227,756
 0:WAIT:^ui: shown screen=card:counter page=1/1 overlay=none refresh=fast
 # Asleep, light: what it keeps is saved, and the wake is to it. The card is
 # looked at again, and its apps read again.
@@ -39,7 +39,7 @@
 0:WAIT:^ui: sleep cause=button
 3000:POWER
 0:WAIT:^ui: wake stage=light 
-1000:TAP:227,676
+1000:TAP:227,756
 0:WAIT:^ui: shown screen=card:counter page=1/1 overlay=none refresh=fast
 0:SERIAL:dev press bottom
 0:WAIT:^ui: card state saved app=counter bytes=5 ok=1 why=left$
@@ -47,7 +47,7 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=full
 0:SERIAL:dev open Bad error
 0:WAIT:^ui: shown screen=card:bad-error
-200:TAP:80,676
+200:TAP:80,756
 0:WAIT:^ui: card app=bad-error failed at="bad-error/main.lua:2" 
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=alert refresh=full
 0:SHOT:cards-error.png

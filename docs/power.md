@@ -41,7 +41,7 @@ in the SDK and the framework, and the text says which.
   gone off, a rule and "Press the power button to wake." The sleep at 3%
   says "The battery is low (3%). Memos are saved." and "Plug in the
   charger, then press the power button." instead. No title tab and no
-  device bar, since nothing on it answers a tap. While the clock is not set
+  bar, since nothing on it answers a tap. While the clock is not set
   it shows "Asleep" in the date's font and no date or time. The column is
   centered down the screen, turned too. The host tests check that every
   variant draws the same with each font of the collection as the default.

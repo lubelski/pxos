@@ -22,7 +22,7 @@ void surveyPagesOf(Rig& r, const char* held, const char* name, bool upright) {
     if (upright) {
       r.tap(kScrollDownX, kScrollDownY);
     } else {
-      tapSeen(r, 760, 48);  // slot 5, at the top: Down
+      r.downKey();
     }
   }
 }

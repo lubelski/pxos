@@ -20,7 +20,7 @@
 0:WAIT:^ui: wake stage=light cause=button reset=none slept_ms=[0-9]+ slept_from=chip light_ms=5000 
 0:SHOT:after-wake.png
 # The press that woke it does not put it back to sleep.
-2000:TAP:432,760
+2000:KEY:RIGHT
 0:WAIT:^ui: page unchanged
 # A long press turns the light on, the moment it reaches 2 s, and its
 # release does nothing.

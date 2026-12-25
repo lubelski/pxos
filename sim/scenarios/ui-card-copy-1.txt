@@ -9,39 +9,38 @@
 200:TAP:285,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 # New, "milk", Done: saved, and its file written and read back.
-200:TAP:80,676
+200:TAP:80,766
 0:WAIT:^ui: shown screen=memo:10/10 .*n=4 
-200:TAP:381,618
+200:TAP:381,698
 0:WAIT:^ui: kb key=\*
-700:TAP:357,494
+700:TAP:357,574
 0:WAIT:^ui: kb key=\*
-700:TAP:428,556
+700:TAP:428,636
 0:WAIT:^ui: kb key=\*
-700:TAP:381,556
+700:TAP:381,636
 0:WAIT:^ui: kb key=\*
-700:TAP:80,426
+700:TAP:80,506
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=4 ok=1
 0:WAIT:^ui: card copy app=memos id=0000000a rev=1 written=1 verified=1 pending=0 
 # The card taken out. An edit to "milk": saved in flash, its copy waits.
 700:CARD:out
-900:TAP:200,94
+900:TAP:200,652
 0:WAIT:^ui: memo open id=0000000a index=10 bytes=4
 0:WAIT:^ui: shown screen=memo:10/10 
 200:TAP:300,454
 0:WAIT:^ui: keyboard open cursor=4
-700:TAP:217,680
+700:TAP:217,760
 0:WAIT:^ui: kb key=space
-700:TAP:80,426
+700:TAP:80,506
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=5 ok=1
 0:WAIT:^ui: sd present=0 mount=fail reason=no_card
 0:WAIT:^ui: card copy app=memos skipped=1 reason=no_card
 # Book ideas, the second memo, deleted: its file waits to be removed.
-700:TAP:336,760
-0:WAIT:^ui: shown screen=memos page=1/2 
+0:WAIT:^ui: shown screen=memos page=1/1 
 200:TAP:200,156
 0:WAIT:^ui: memo open id=00000002 
 0:WAIT:^ui: shown screen=memo:2/10 
-200:TAP:48,760
+200:TAP:240,26
 0:WAIT:^ui: shown .*overlay=menu 
 200:TAP:100,150
 0:WAIT:^ui: shown .*overlay=confirm_delete 
@@ -56,7 +55,7 @@
 700:TAP:300,159
 0:WAIT:^ui: prefs panel=storage from=index
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
-700:TAP:466,632
+700:KEY:RIGHT
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 
 0:SHOT:storage-card-out.png
 # Put back, and Test card on the first page: the card is found, and the

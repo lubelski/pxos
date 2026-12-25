@@ -1,5 +1,5 @@
-// The parts every screen shares: the title tab, the device bar, the scroll
-// bar, command buttons, pickers, menus, popup lists and dialogs. Each has a
+// The parts every screen shares: the title tab, the floating bar, the
+// scroll bar, command buttons, pickers, menus, popup lists and dialogs. Each has a
 // draw function and, where it takes taps, the rectangles to hit-test. Layout
 // numbers are from the Figma design (pages "Remaster v2" and "v0.2"). Pure
 // C++.
@@ -30,40 +30,20 @@ constexpr int kTitleH = 56;  // title tab height; a 3 px rule sits at y 52, pape
 // The title row's rule: 3 px from the row's foot less 4, the row under it
 // paper, so a row keeps its height (owner, 2026-12-12; 4 px until then).
 constexpr int kTitleRuleH = 3;
-constexpr int kBarY = 720;   // upright, the device bar's top: 80 px tall
-constexpr int kBarW = 80;    // the bar's thickness, held either way
-// The Navigator layout's bar ("5-way Nav", Preferences > Buttons > Bar,
-// docs/navigator.md): 96 px thick, its 5-way control a square as wide as
-// the bar is thick in its middle, and four equal slots (96 px) sharing the
-// rest, two each side.
-constexpr int kNavBarW = 96;
-constexpr int kNavControlW = kNavBarW;
-constexpr int kNavSlotW = (kScreenW - kNavControlW) / 4;
-// The bar's thickness in layout `l`.
-constexpr int barThickness(BarLayout l) { return l == BarLayout::Navigator ? kNavBarW : kBarW; }
-// The app area: everything but the device bar, where screens draw in their
-// own coordinates (0, 0 at the area's top-left). Upright 480 x 720; turned
-// 720 x 480, beside the bar (orientation.h, docs/orientation.md); with the
-// Navigator's bar (`bar` 96 px thick), 480 x 704 and 704 x 480. Layouts
-// below take its size where it changes them.
-constexpr Size kUprightArea = {kScreenW, kBarY};
-constexpr Size kTurnedArea = {kScreenH - kBarW, kScreenW};
-constexpr Size areaSize(Orientation o, int bar = kBarW) {
-  return turned(o) ? Size{kScreenH - bar, kScreenW} : Size{kScreenW, kScreenH - bar};
-}
-// The area's place on the screen: right edge down puts the bar at the
-// reader's left, so the area starts after it.
-constexpr Rect areaRect(Orientation o, int bar = kBarW) {
-  return o == Orientation::RightEdgeDown ? Rect{bar, 0, areaSize(o, bar).w, areaSize(o, bar).h}
-                                         : Rect{0, 0, areaSize(o, bar).w, areaSize(o, bar).h};
-}
+// The app area: the whole screen, where screens draw in their own
+// coordinates (0, 0 at the area's top-left). Upright 480 x 800; turned
+// 800 x 480 (orientation.h, docs/orientation.md). Until the device bar
+// went (docs/without-the-device-bar.md) it was the screen less the bar's
+// 80 px. Layouts below take its size where it changes them.
+constexpr Size kUprightArea = {kScreenW, kScreenH};
+constexpr Size kTurnedArea = {kScreenH, kScreenW};
+constexpr Size areaSize(Orientation o) { return turned(o) ? kTurnedArea : kUprightArea; }
+constexpr Rect areaRect(Orientation o) { return {0, 0, areaSize(o).w, areaSize(o).h}; }
 
 // Preferences > Display: a black border along each of the panel's edges,
 // Off, 4, 8 or 12 px wide (Settings::border). The app area is laid out
 // inside it, so nothing is drawn under it, and taps go where the area's
-// drawing is. The device bar keeps its place over the device's touch
-// zones, and the border is drawn over its outer pixels, which are black
-// already.
+// drawing is.
 //
 // The border's sides as held (Insets, heldBorder), the whole screen inside
 // it (borderedScreenRect) and its drawing (blackBorder) are in border.h,
@@ -72,16 +52,12 @@ using ui::blackBorder;
 using ui::borderedScreenRect;
 using ui::heldBorder;
 using ui::Insets;
-// The app area inside the border: each of its sides that meets the
-// screen's edge (not the side against the bar) moved in by that side's
+// The app area inside the border: each side moved in by that side's
 // width. With no border, areaRect().
-constexpr Rect borderedAreaRect(Orientation o, const Border& b, int bar = kBarW) {
+constexpr Rect borderedAreaRect(Orientation o, const Border& b) {
   const Insets in = heldBorder(b, o);
-  const Rect a = areaRect(o, bar);
-  const int top = in.top, bottom = o == Orientation::Upright ? 0 : in.bottom;
-  const int left = o == Orientation::RightEdgeDown ? 0 : in.left;
-  const int right = o == Orientation::RightEdgeUp ? 0 : in.right;
-  return {a.x + left, a.y + top, a.w - left - right, a.h - top - bottom};
+  const Rect a = areaRect(o);
+  return {a.x + in.left, a.y + in.top, a.w - in.left - in.right, a.h - in.top - in.bottom};
 }
 
 // --- Title row ------------------------------------------------------------
@@ -121,71 +97,50 @@ constexpr int kTitleValueInset = 15;
 // with no chevron and no tap: Preferences' panel name.
 void titleValue(Surface& s, const char* value, Size area = kUprightArea, const TitleRow& row = {});
 
-// --- Device bar -------------------------------------------------------------
+// --- Floating bar -------------------------------------------------------------
 
-// `count` equal slots (4 to 6, Preferences > Buttons) along the panel's
-// bottom edge, each drawing its action: an icon, the time, or nothing.
-// Each slot keeps its place on the device however it is held, slot 1 at
-// the bar's left end upright, and only its icon turns, to read upright.
-// Upright the bar runs along the bottom of the screen, slot 1 at the left.
-// Turned it is a strip at the reader's right, slot 1 at the bottom (right
-// edge up), or at the reader's left, slot 1 at the top (right edge down).
-// Slots never draw a pressed state.
-constexpr int deviceBarSlotW(int count) { return kScreenW / count; }  // 120, 96, 80: the slot's length
-// The bar's shape: its layout, and the Slots layout's count. The Navigator
-// has four slots, whatever the count.
-struct BarShape {
-  BarLayout layout = BarLayout::Slots;
-  int slots = kDefaultBarSlots;
-  constexpr bool navigator() const { return layout == BarLayout::Navigator; }
-  constexpr int count() const { return navigator() ? kNavSlots : slots; }
-  constexpr int thickness() const { return barThickness(layout); }
-};
-constexpr BarShape slotsBar(int count) { return {BarLayout::Slots, count}; }
-// The bar's place on the screen, held as `o`, `bar` px thick.
-constexpr Rect deviceBarRect(Orientation o, int bar = kBarW) {
-  return o == Orientation::Upright         ? Rect{0, kScreenH - bar, kScreenW, bar}
-         : o == Orientation::RightEdgeUp   ? Rect{kScreenH - bar, 0, bar, kScreenW}
-                                           : Rect{0, 0, bar, kScreenW};
-}
-// Slot i's place on the screen (0 is slot 1): its place on the upright
-// bar, through the transform (orientation.h).
-Rect deviceBarSlot(int i, const BarShape& bar, Orientation o);
-inline Rect deviceBarSlot(int i, int count, Orientation o) { return deviceBarSlot(i, slotsBar(count), o); }
-// The Navigator's 5-way control on the screen: the square in the bar's
-// middle, the bar's whole thickness. Its whole square takes contacts.
-Rect navigatorRect(Orientation o);
-// What the bar's icons show besides their action: how the device is held,
-// where the Rotation action turns it, and whether the keyboard is open.
-// The bar is redrawn whole whenever one of these changes.
+// The floating bar (docs/without-the-device-bar.md, "The home button and
+// the floating bar"): a hold of the home button opens it over the foot of
+// the app area. White icons and labels on black, 12 px corners, no shadow
+// and no time; 12 px clear of the area's sides and foot so it reads as
+// floating, and at most 456 px wide, centered, so it is the same bar held
+// either way. Its 4, 5 or 6 slots (Preferences > Floating Bar) share its
+// width, each its action's icon (as actionIcon() draws it) over its label
+// in Compact. Slots never draw a pressed state.
+constexpr int kFloatingBarMargin = 12;
+constexpr int kFloatingBarMaxW = kScreenW - 2 * kFloatingBarMargin;
+constexpr int kFloatingBarH = 100;
+constexpr int kFloatingBarRadius = 12;
+// In a slot: its icon in the 68 px square every icon keeps inside, 4 px
+// down; its label's top kFloatingBarLabelY down.
+constexpr int kFloatingBarIconH = 68;
+constexpr int kFloatingBarLabelY = 4 + kFloatingBarIconH;
+constexpr Rect floatingBarIconIn(const Rect& slot) { return {slot.x, slot.y + 4, slot.w, kFloatingBarIconH}; }
+// The bar's place in an area of size `area`, in the area's coordinates.
+Rect floatingBarRect(Size area);
+// Slot i's place (0 is slot 1) in the bar `bar` of `count` slots, and the
+// slot under point (x, y), 0 to count - 1, or -1 off the bar. Preferences >
+// Floating Bar draws the bar in its form, and taps it, the same way.
+Rect floatingBarSlotIn(const Rect& bar, int i, int count);
+int floatingBarSlotAtIn(const Rect& bar, int x, int y, int count);
+// What the icons show besides their action: how the device is held, where
+// the Rotation action turns it, and whether the keyboard is open.
 struct BarState {
   Orientation held = Orientation::Upright;
   Orientation rotatesTo = Orientation::RightEdgeUp;
   bool keyboardOpen = false;
 };
-// `slots`: the actions of the bar's slots, 1 first (bar.count() of them).
-void deviceBar(Surface& s, const ButtonAction* slots, const BarShape& bar, const char* time, const BarState& state = {});
-inline void deviceBar(Surface& s, const ButtonAction* slots, int count, const char* time, const BarState& state = {}) {
-  deviceBar(s, slots, slotsBar(count), time, state);
-}
-// The slot under screen point (x, y), 0 to count - 1, or -1 off the bar
-// or on the Navigator's control (navigatorRect()).
-int deviceBarSlotAt(int x, int y, const BarShape& bar, Orientation o);
-inline int deviceBarSlotAt(int x, int y, int count, Orientation o = Orientation::Upright) {
-  return deviceBarSlotAt(x, y, slotsBar(count), o);
-}
-// Action `a`'s icon, white, centered in `r`, as the bar draws it (Time: the
-// time `time`; Nothing: nothing). The icons are drawn at the bar's size,
-// about 50 x 44 px at most, whatever `r`.
-void actionIcon(Surface& s, ButtonAction a, const Rect& r, const char* time, const BarState& state);
+// The bar in `bar`: `slots` the actions of its slots, 1 first (`count` of
+// them), each labelled as controlActionName() names a floating bar slot's.
+void floatingBarIn(Surface& s, const Rect& bar, const ButtonAction* slots, int count, const BarState& state = {});
+// Action `a`'s icon, white, centered in `r`. The icons are drawn at one
+// size, about 50 x 44 px at most, whatever `r`. Actions no longer offered
+// (Time, Scroll, Esc) and Nothing draw nothing.
+void actionIcon(Surface& s, ButtonAction a, const Rect& r, const BarState& state);
 // Palm's push buttons: rectangles side by side sharing their 2 px edges,
 // the chosen one filled black with its name in white, each name centered
 // in the font `f`.
 void pushButtons(Surface& s, const Rect* r, const char* const* names, int count, int selected, const Font& f);
-// The 5-way control at rest, in `r` (navigatorRect()): four triangles at
-// equal reach and a ring in the middle, white on the bar's black. It never
-// shows a move (owner, round 2: not for the first round).
-void navigatorControl(Surface& s, const Rect& r);
 
 // --- Content ----------------------------------------------------------------
 
@@ -372,12 +327,11 @@ int dropdownItemAt(const Menu* menus, int count, int open, int x, int y, Size ar
 // shows each font in itself (the default font picker); else in Standard.
 constexpr int kPopupItemH = 60, kCompactItemH = 48;
 // With `icons`, each item has its action's icon on a black tile of
-// kIconTileW x kIconTileH before its name (Preferences > Buttons' action
-// list), drawn as `iconState` says (the bar's).
+// kIconTileW x kIconTileH before its name (the action lists of
+// Preferences > Buttons and Floating Bar), drawn as `state` says.
 constexpr int kIconTileW = 54, kIconTileH = 48;
 struct PopupIcons {
   const ButtonAction* actions = nullptr;
-  const char* time = "";
   BarState state = {};
 };
 void popupList(Surface& s, const Rect& box, const char* const* items, int count, int selected, int ruleBefore = -1,

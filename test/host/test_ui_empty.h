@@ -25,7 +25,7 @@ bool saidInTheMiddle(const Rig& r, const Rect& room) {
   return ok;
 }
 // From the title row to the buttons, in an area of `w` by `h`.
-Rect listRoom(int w = 480, int h = 720) {
+Rect listRoom(int w = 480, int h = 800) {
   const int top = lay().titleH();
   return {0, top, w, actionBarTop(false, h) - top};
 }
@@ -52,16 +52,16 @@ void test_empty_memos() {
   renderBoth(r.app, r.t, "empty-memos");
   CHECK(r.tap(240, 300) == Refresh::None);
   // Above the keyboard.
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   const int top = lay().titleH();
   CHECK(saidInTheMiddle(r, {0, top, 480, actionBarTop(true) - top}));
   renderBoth(r.app, r.t, "empty-memos-keyboard");
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   // New is where it is, and its memo is in the list's place.
   CHECK(tapLowerLeft(r, 0) == Refresh::Fast);
   r.showEach = false;
   r.type("hi");
-  r.tap(80, 426);  // Done
+  r.tap(80, 506);  // Done
   CHECK(r.at("screen=memos page=1/1 overlay=none") && st.count() == 1);
   // A store that does not read does not say that there are none.
   for (const char* file : {"memos.db", "tasks.db"}) {
@@ -80,11 +80,11 @@ void test_empty_memos() {
     TestStore none;
     noMemosLeft(none);
     Rig t(heldAs(o), &none, nullptr);
-    const Point p = screenToPortrait(o, kTurnedAppX(AppId::Memos) + (o == Orientation::RightEdgeDown ? 80 : 0),
+    const Point p = screenToPortrait(o, kTurnedAppX(AppId::Memos),
                                      kTurnedAppY(AppId::Memos));
     t.tap(p.x, p.y);
     t.after();
-    CHECK(t.at("screen=memos page=1/1") && saidInTheMiddle(t, listRoom(720, 480)));
+    CHECK(t.at("screen=memos page=1/1") && saidInTheMiddle(t, listRoom(800, 480)));
     if (o == Orientation::RightEdgeUp) renderBoth(t.app, t.t, "empty-memos-turned");
   }
 }
@@ -133,7 +133,7 @@ void test_empty_launcher() {
     showApps(r, named ? games : static_cast<uint32_t>(store::kUnfiled));
     CHECK(r.at("screen=launcher page=1/1 overlay=none category="));
     const int top = lay().titleH();
-    CHECK(saidInTheMiddle(r, {0, top, 480, 720 - top}));
+    CHECK(saidInTheMiddle(r, {0, top, 480, 800 - top}));
     renderBoth(r.app, r.t, named ? "empty-launcher" : "empty-launcher-unfiled");
     CHECK(r.tap(kCell(0), kRow(0)) == Refresh::None);
   }
@@ -148,16 +148,16 @@ void test_empty_reader() {
   r.app.setBooks(&rc.books);
   openReaderApp(r);
   const int top = lay().titleH();
-  CHECK(r.at("screen=reader:library") && saidInTheMiddle(r, {0, top, 480, 720 - top}));
+  CHECK(r.at("screen=reader:library") && saidInTheMiddle(r, {0, top, 480, 800 - top}));
   CHECK(r.tap(240, 400) == Refresh::None);
   renderBoth(r.app, r.t, "empty-reader");
-  r.tap(kBarKeyboard, kBarY);
-  CHECK(saidInTheMiddle(r, {0, top, 480, 456 - top}));
+  r.keyboardTap();
+  CHECK(saidInTheMiddle(r, {0, top, 480, 536 - top}));
   Rig t(heldAs(Orientation::RightEdgeUp));
   t.app.setBooks(&rc.books);
   tapSeen(t, kTurnedAppX(AppId::Reader), kTurnedAppY(AppId::Reader));
   t.after();
-  CHECK(t.at("screen=reader:library") && saidInTheMiddle(t, {0, top, 720, 480 - top}));
+  CHECK(t.at("screen=reader:library") && saidInTheMiddle(t, {0, top, 800, 480 - top}));
   renderBoth(t.app, t.t, "empty-reader-turned");
   // The card's own words, as Files has them, and Files' screen itself.
   for (const bool ejected : {false, true}) {
@@ -176,7 +176,7 @@ void test_empty_reader() {
     c.tap(kAppX(AppId::Files), kAppY(AppId::Files));
     c.after();
     c.app.draw(sb, c.t);
-    CHECK(sameRows(a.px, b.px, top, 720));
+    CHECK(sameRows(a.px, b.px, top, 800));
   }
   // Just awake: it is being looked at, and then it is known.
   FilesSlot slot(fake_card::Mode::None);
@@ -216,23 +216,23 @@ void test_empty_others() {
   Rig y;
   y.tap(kAppX(AppId::Sync), kAppY(AppId::Sync));
   y.after();
-  CHECK(y.at("screen=sync:idle") && saidInTheMiddle(y, {16, 478, 448, 720 - 478}));
-  y.tap(kBarKeyboard, kBarY);
+  CHECK(y.at("screen=sync:idle") && saidInTheMiddle(y, {16, 478, 448, 800 - 478}));
+  y.keyboardTap();
   renderBoth(y.app, y.t, "empty-sync-keyboard");
   Rig ty(heldAs(Orientation::RightEdgeUp));
   tapSeen(ty, kTurnedAppX(AppId::Sync), kTurnedAppY(AppId::Sync));
   ty.after();
-  CHECK(ty.at("screen=sync:idle") && saidInTheMiddle(ty, {388, 108, 720 - 380 - 24, 480 - 108}));
+  CHECK(ty.at("screen=sync:idle") && saidInTheMiddle(ty, {388, 108, 800 - 380 - 24, 480 - 108}));
   renderBoth(ty.app, ty.t, "empty-sync-turned");
 
   Rig c;
   c.tap(kAppX(AppId::Calc), kAppY(AppId::Calc));
   c.after();
-  c.tap(kBarMenu, kBarY);
+  c.menuTap();
   tapMenu(c, 0);
   CHECK(c.at("screen=calc page=1/1 overlay=calc_tape"));
   // Under the dialog's title, 56 px, as tall as three lines, over OK.
-  CHECK(saidInTheMiddle(c, {16, 436 + 56, 448, c.app.overlayButtonAt(0).y - (436 + 56)}));
+  CHECK(saidInTheMiddle(c, {16, 516 + 56, 448, c.app.overlayButtonAt(0).y - (516 + 56)}));
   renderBoth(c.app, c.t, "empty-calc-tape");
 
   Rig k;
@@ -243,7 +243,7 @@ void test_empty_others() {
   if (!over(k, "none")) tapButton(k, 1);
   k.tap(kAppX(AppId::Clock), kAppY(AppId::Clock));
   k.after();
-  CHECK(k.at("screen=clock page=1/1 overlay=none") && saidInTheMiddle(k, {0, 56, 480, 720 - 56}));
+  CHECK(k.at("screen=clock page=1/1 overlay=none") && saidInTheMiddle(k, {0, 56, 480, 800 - 56}));
   renderBoth(k.app, k.t, "empty-clock");
 
   TestStore st;

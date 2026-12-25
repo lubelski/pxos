@@ -9,8 +9,8 @@ from `/x4-pro-organizer/` to `/pxos/` on its own
 It keeps what made Palm good to use: its layout and proportions, a screen that
 answers a tap, apps that open where you left them, categories, and one
 consistent set of menus and dialogs. It changes what this device calls for:
-pixel fonts drawn for this panel instead of Palm's, a device bar in place of
-Palm's buttons, paging suited to e-paper, a screen that turns, and records kept
+pixel fonts drawn for this panel instead of Palm's, a home button and a
+floating bar of actions in place of Palm's buttons, paging suited to e-paper, a screen that turns, and records kept
 as plain text a computer can read. It does not run Palm software and uses no
 Palm artwork or fonts.
 
@@ -19,7 +19,7 @@ Contacts, with small ones around them. Memos and Tasks are built; Calendar and
 Contacts are not started yet.
 
 The current stage is v0.2, the shell: a Palm-style launcher, the
-configurable device bar and the menus every screen shares, and a
+menus every screen shares and a configurable floating bar of actions, and a
 Preferences app, built from the project's Figma design
 ([docs/launcher.md](docs/launcher.md)). Memos is the first real app: memos
 typed on a docked on-screen keyboard, with its own Preferences (Font and
@@ -36,10 +36,10 @@ careful look at the microSD card: the boot check only reads, Test card
 writes one file in the project's own folder and deletes it, and nothing
 formats the card
 ([docs/sd-card.md](docs/sd-card.md)), and has Eject, Use card and Restart. The screen can be held
-upright or turned a quarter either way, with the device bar down the side
-([docs/orientation.md](docs/orientation.md)), and the bar can be laid
-out as a Palm-style 5-way navigator that moves a focus on the launcher and
-the Memos and Tasks lists ([docs/navigator.md](docs/navigator.md)). A list
+upright or turned a quarter either way
+([docs/orientation.md](docs/orientation.md)), every screen laid out on the
+whole of it: there is no device bar
+([docs/without-the-device-bar.md](docs/without-the-device-bar.md)). A list
 of many pages turns a page at a flick up or down anywhere on it, and
 scrolls by dragging near its right edge
 ([docs/scrolling.md](docs/scrolling.md)). Calc is a pocket
@@ -77,8 +77,9 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   [docs/x4-pro-bringup.md](docs/x4-pro-bringup.md).
 - Card apps, small apps kept on the microSD card as text files, and how to
   write one: [docs/card-apps.md](docs/card-apps.md).
-- Where the device bar is going, the title row, the action bar and the
-  floating bar (decided, not built): [docs/without-the-device-bar.md](docs/without-the-device-bar.md).
+- Why the device bar went, and the title row, the action bar, the home
+  button and the floating bar that replaced it:
+  [docs/without-the-device-bar.md](docs/without-the-device-bar.md).
 - The power button, sleep and wake, and flashing a sleeping device:
   [docs/power.md](docs/power.md).
 - The serial log, which never waits on the USB port, and the `log`
@@ -163,7 +164,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `buttonsTop()`, and a screen gets the rule by being in
   `actionBarShown()`. `test_ui.cpp`'s `buttonsTop()` and `actionBarTop()`
   mirror them for the tests. A scroll bar's Down arrow is the 28 px above
-  the rule: upright at Classic's line a scenario taps it at `466,632`.
+  the rule: upright at Classic's line, keyboard closed, a scenario taps it
+  at `466,712`; `KEY:RIGHT` (the right side button's Page down) is simpler.
 - Anything that keeps a person's data in flash goes through
   `store::Files` (`src/store/files.h`), whose `append` and `replace` say
   whether it got there. Arduino's `File` cannot: its `close()` drops the
@@ -172,8 +174,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
 - A change to the settings record's size shows in the scenarios'
   `ui: settings saved bytes=N` lines and in `test_settings_format`.
   A byte added at the record's end moves every `kSettingsBytes - N`
-  offset there and in `test_ui_navigator.h` by one (all but the CRC's
-  `- 4`), and `fb[4]`'s format number.
+  offset there by one (all but the CRC's `- 4`), and `fb[4]`'s format
+  number.
 - A time of day on screen goes through `clock.h`'s `formatTime()`,
   `formatShortTime()` or `formatHour()` with `App::timeFormat()`
   (Preferences > General's 12-hr or 24-hr, [docs/clock.md](docs/clock.md#12-or-24-hours));
@@ -313,8 +315,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   needs the numbers themselves: print them from a host test with those
   accessors. While a screen draws and while a tap or key is taken,
   `fonts::kStandard` and `kBold` are the screen's font (`App::UseFont`,
-  `screenFont()`); the keyboard and the device bar switch back to the
-  default font. To prove a change leaves Classic as it was, run
+  `screenFont()`); the keyboard and the floating bar switch back to the
+  default font (the bar's labels are Compact). To prove a change leaves Classic as it was, run
   `./scripts/render_diff.sh main --family classic`.
 - The fonts are a collection (`kFamilies` in `src/ui/fonts.cpp`,
   [docs/fonts.md](docs/fonts.md)): the default font (`Settings::fontFamily`,
@@ -349,11 +351,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `readerRowY(k)` (`test/host/test_ui_reader.h`).
   `toneAt()` (`test_ui_border.h`) reads one pixel of a Gray4 render, for
   checking where a rule or divider is drawn. A book's page is full screen
-  by default (no title row, no device bar, [docs/reader.md](docs/reader.md#full-screen)):
+  by default (no title row, no strip, [docs/reader.md](docs/reader.md#full-screen)):
   a test turns it with the side buttons (`Key::RightButton`) or a tap on
   the page, opens the menus with `readerMenu()` (a tap near the top first),
   and sets the Reader's Font or Full screen with `setReaderPref()`; a
-  scenario's tap on the bar's place shows the bars first, and one within
+  scenario's tap within 80 px of the foot shows the bars first, and one within
   60 px of a side turns a page (the side keys, on by default and never
   drawn; `openReaderApp()` turns them Off). Turned, a page is in two columns by
   default (Preferences… > Turned, the Reader's preference 9), so a turned
@@ -364,32 +366,32 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   change meaning gets a new spec version and an upgrade
   (`readerPrefsUpgrade()`), since a record stores each choice's index. The App's
   description ends ` bars=hidden` or ` bars=shown` on a full-screen page.
-- The 5-way navigator ([docs/navigator.md](docs/navigator.md)): the
-  bar's layout is `chrome::BarShape` (`App::barShape()`), and its
-  thickness (80 or 96 px) is a parameter of `chrome::areaRect()`,
-  `borderedAreaRect()`, `deviceBarRect()` and `areaSize()`, which default
-  to the Slots bar's 80 so code that names no layout is unchanged;
-  `kBarY` is still the Slots bar's top. The Navigator's four slots are
-  `Control::NavSlot1` to `NavSlot4`, after the bottom button: `kControlCount`
-  (9) is the controls format 11 stored in its place, and
-  `Settings::buttons` holds `kAllControlCount` (13), so an array for
-  `defaultButtons()` or `setControlAction()` must be that long. The
-  contact's rule is `classifyNav()` (`flick.h`), the moves `focusStep()`
-  (`focus.h`, pure), the App's side `src/ui/app_navigator.cpp` (in the
-  source lists of `host_test.sh`, `sim_build.sh` and `draw_bench.sh`) and
-  `App::focusPage()` in `app.cpp`. Tests are `test/host/test_ui_navigator.h`:
-  `navigatorAs()` for settings, `nav(r, NavMove::Right)` for a contact on
-  the control as the reader sees it, `focusOf(r)` for the ` focus=N` the
-  App's description ends with. The layouts are `BarLayout::Slots` and
-  `Navigator` in the code, the settings file and the log, and "Button Bar"
-  and "5-way Nav" on screen.
+- The floating bar and the home button
+  ([docs/launcher.md](docs/launcher.md#the-home-button-and-the-floating-bar)):
+  the device's `Key::BottomButton` tap is Home and `App::holdHome()` (the
+  firmware's 700 ms long press, `HOME_KEY_LONG_PRESS_MS`) opens
+  `Overlay::FloatingBar`; its slots are `Control::FloatSlot1` to
+  `FloatSlot6` and `Settings::floatSlots` how many show. `chrome.h` has its
+  geometry (`floatingBarRect()`, `floatingBarSlotIn()`), and
+  `App::floatingBarSlotAt(i)` gives a slot's rectangle while it is open.
+  In a test, `r.holdHome()` opens it, `r.bar(ButtonAction::Menu)` opens it
+  and taps the slot that has that action, `r.keyboardTap()` is
+  `bar(Keyboard)`, `r.menuTap()` taps the title row (which opens and closes
+  the menu), and `r.upKey()` and `r.downKey()` press the side button that
+  pages up or down as the screen is held. Taps on the keyboard are
+  `kKbShift` (80) lower than they were above the device bar. In a
+  scenario, `HOME:800` holds the home button and the default slots'
+  middles are at y 738, x 58, 149, 240, 331 and 422; a scenario's `;` in a
+  comment ends the comment, so avoid it there. `dev press bottom-long` holds
+  it over serial. `PXOS_TEST_WHERE=1` makes `Rig::at()` print what it
+  wanted and what it got, and `MemoRig::show()` the boxes that differ.
 - Preferences > Buttons is `src/ui/app_buttons.cpp`: `App::buttonsLayout()`
   places every part, and draw, tap and the tests all read it. A test taps
-  a part with `tapControl(r, Control::BarSlot3)`, `tapBarLayout(r, 1)`,
-  `tapBarSlots(r, 6)` and an action in the open list with `tapAction(r,
-  ButtonAction::Home)` (the list holds every action in its order), from
-  `App::buttonsControlAt()`, `buttonsLayoutButtonAt()`,
-  `buttonsSlotsButtonAt()` and `popupItemRect()`. A sim scenario needs
+  a part with `tapControl(r, Control::RightButton)` (or `FloatSlot3` on
+  the Floating Bar panel), `tapFloatSlots(r, 6)` and an action in the open
+  list with `tapAction(r, ButtonAction::Home)` (the list holds the
+  actions the control offers, in order), from `App::buttonsControlAt()`,
+  `floatSlotsButtonAt()` and `popupItemRect()`. A sim scenario needs
   the numbers themselves: the quickest way is a throwaway host test that
   prints `tapPoint()` of those rects in the state the scenario reaches.
   The action list draws each icon with `chrome::actionIcon()`, the bar's
@@ -580,7 +582,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `chrome::dark()` (`ui::dark()` from `src/ui/dark.h`, which WxOS's menu
   reads too; the tab, dialog frames, list shadows, and Datebook's
   week and the Reader's covers), and `App::draw()` turns over what
-  it drew, but the device bar, in one place (`App::darkRect()`). A new
+  it drew, the whole screen since the device bar went, in one place
+  (`App::darkRect()`). A new
   draw that paints over the last screen without clearing it, as the drag's
   wide bar and the Reader's line do, must turn its rectangle back to light
   first and over again after. Tests and renders are
@@ -667,9 +670,8 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   4 px more after the all-day rule), and the foot with `tapLowerLeft(r,
   i)`: New, then the Day, Week and Month picture buttons (square,
   `buttonH()`, after New and `buttonGap()`; upright Classic centers 218 and
-  272 for Week and Month at y 684). Datebook's buttons are its own row,
-  8 px above the device bar (`datebookButtonsTop()`), not the system's
-  `buttonsTop()`; every view ends at the 1 px rule 8 px above them
+  272 for Week and Month at y 764). Datebook's buttons are on the action
+  bar (`datebookButtonsTop()` is `buttonsTop()`); every view ends at the 1 px rule 8 px above them
   (`datebookRuleY()`, `buttonTopY(r) - 9` in the tests), and the Day
   view's scroll bar above it, so a test taps its arrows from
   `r.app.scrollStrip()`, not `kScrollDownY`. The Month view's day last

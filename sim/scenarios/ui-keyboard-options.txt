@@ -8,7 +8,7 @@
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none refresh=fast n=3 
 # The index opens the Keyboard panel.
-700:TAP:300,319
+700:TAP:80,378
 0:WAIT:^ui: prefs panel=keyboard from=index
 0:WAIT:^ui: shown screen=prefs:keyboard page=1/1 overlay=none refresh=fast n=4 
 0:SHOT:prefs-keyboard.png
@@ -36,27 +36,27 @@
 0:WAIT:^ui: shown screen=memo:1/9 page=1/1 overlay=none kb=letters refresh=fast 
 0:SHOT:memo-keyboard-lowercase.png
 # Shift: capitals on the keys. Tapped again before a letter: off.
-200:TAP:41,618
+200:TAP:41,698
 0:WAIT:^ui: kb shift=letters-shift$
 0:WAIT:^ui: shown .*kb=letters-shift refresh=fast 
 0:SHOT:memo-keyboard-lowercase-shift.png
-200:TAP:41,618
+200:TAP:41,698
 0:WAIT:^ui: kb shift=letters$
 0:WAIT:^ui: shown .*kb=letters refresh=fast 
 # The blank half key left of A types a, the one right of L types l.
-200:TAP:4,556
+200:TAP:4,636
 0:WAIT:^ui: kb key=\*$
-200:TAP:476,556
+200:TAP:476,636
 0:WAIT:^ui: kb key=\*$
 # Shift, s, s: one capital, then shift is off again.
-200:TAP:41,618
+200:TAP:41,698
 0:WAIT:^ui: shown .*kb=letters-shift refresh=fast 
-200:TAP:99,556
+200:TAP:99,636
 0:WAIT:^ui: kb key=\*$
 0:WAIT:^ui: shown .*kb=letters refresh=fast 
-200:TAP:99,556
+200:TAP:99,636
 0:WAIT:^ui: kb key=\*$
 # Done saves "alSs" after the memo's 98 bytes.
-200:TAP:80,426
+200:TAP:80,506
 0:WAIT:^ui: memo saved id=00000001 index=1 bytes=102 ok=1 
 0:QUIT

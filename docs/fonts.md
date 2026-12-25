@@ -109,7 +109,7 @@ configuration in preferences". So there are four fonts, and
   16.5, so Compact's text sits about 5 px higher in a row. Until
   2026-12-02 round 1's Compact (a 30 px line) set its ascent to put that
   middle at 16; Compact v2 keeps Palm's doubled metrics instead. Nothing
-  clips or overlaps, and the title band and the device bar stay put
+  clips or overlaps, and the title band stays put
   (the host tests run every screen with Compact the default font). The
   rows keep their heights in Compact too, a decision: the memo rows'
   dotted rules, the line-refresh bands (56 px) and the list rows all stay
@@ -142,7 +142,9 @@ Default.
   place) and Tasks' headings draw in the font's bold, and its buttons,
   menus, popups and dialogs draw in the font and lay out for its line
   (owner, 2026-12-04: an app "should by default use it's font preference
-  throughout"). The device bar and the keyboard stay in the default font.
+  throughout"). The keyboard stays in the default font, and the floating
+  bar's labels in Compact (the device bar stayed in the default font until
+  it went).
   Until round 1 of 2026-12-04 every font kept the layout Standard had
   (52 px between a memo's lines, 62 px list rows); until round 2 the
   dialogs and buttons stayed in the default font.
@@ -697,8 +699,8 @@ it drew as the empty box.
 |---|---|
 | Title tab, dialog and alert titles, menu bar titles, the title row's picker and value, form labels ("Font:"), Tasks' headings, Preferences' index headings | The screen's font's Bold: Memos' and Tasks' own Font, else the default font |
 | Menu and popup items, picker values, command buttons, alert text, Preferences' index names, Clock's date, Timer's captions, the build id | The screen's font's Standard |
-| The keyboard's keys, the device bar's time ("12:59" in Bold is wider than an 80 px slot) | The default font's Standard |
-| The launcher's labels | Compact's Standard, whatever the default font is |
+| The keyboard's keys (and the device bar's time until it went: "12:59" in Bold is wider than an 80 px slot) | The default font's Standard |
+| The launcher's labels, the floating bar's labels | Compact's Standard, whatever the default font is |
 | Calc's keys and its pending operation, Sync's button | The default font's Bold (Large Bold until 2026-12-03) |
 | The sleep screen's date, or "Asleep" | Classic Standard, whatever the default font is ([power.md](power.md)) |
 | The rest of the sleep screen | Compact Standard, whatever the default font is |

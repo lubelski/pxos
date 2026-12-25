@@ -68,14 +68,13 @@ bool sameRect(const Rect& a, const Rect& b) { return a.x == b.x && a.y == b.y &&
 void test_black_border() {
   using O = Orientation;
   const Border eight = Border::all(8);
-  // The area inside the border: each side that meets the screen's edge in
-  // by its width, the side against the device bar kept. No border is the
-  // whole area.
+  // The area inside the border: each side in by its width. No border is
+  // the whole area.
   for (O o : {O::Upright, O::RightEdgeUp, O::RightEdgeDown})
     CHECK(sameRect(chrome::borderedAreaRect(o, Border::all(0)), chrome::areaRect(o)));
-  CHECK(sameRect(chrome::borderedAreaRect(O::Upright, eight), {8, 8, 464, 712}));
-  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeUp, eight), {8, 8, 712, 464}));
-  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeDown, eight), {80, 8, 712, 464}));
+  CHECK(sameRect(chrome::borderedAreaRect(O::Upright, eight), {8, 8, 464, 784}));
+  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeUp, eight), {8, 8, 784, 464}));
+  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeDown, eight), {8, 8, 784, 464}));
   // Each edge is the panel's and keeps its width when the screen turns.
   // Right edge up, the device's right edge is the reader's top, its left
   // the bottom, its top the left, and its bottom (the bar's) the right;
@@ -89,12 +88,12 @@ void test_black_border() {
     CHECK(top.x == (o == O::RightEdgeUp ? kPortraitW - 1 : 0));
     CHECK(left.y == (o == O::RightEdgeUp ? 0 : kPortraitH - 1));
   }
-  CHECK(sameRect(chrome::borderedAreaRect(O::Upright, kUneven), {4, 8, 472, 712}));
-  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeUp, kUneven), {8, 4, 712, 472}));
-  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeDown, kUneven), {80, 4, 712, 472}));
-  CHECK(sameRect(chrome::borderedAreaRect(O::Upright, kEachOwn), {0, 8, 476, 712}));
-  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeUp, kEachOwn), {8, 4, 712, 476}));
-  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeDown, kEachOwn), {80, 0, 712, 476}));
+  CHECK(sameRect(chrome::borderedAreaRect(O::Upright, kUneven), {4, 8, 472, 780}));
+  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeUp, kUneven), {8, 4, 780, 472}));
+  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeDown, kUneven), {12, 4, 780, 472}));
+  CHECK(sameRect(chrome::borderedAreaRect(O::Upright, kEachOwn), {0, 8, 476, 780}));
+  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeUp, kEachOwn), {8, 4, 780, 476}));
+  CHECK(sameRect(chrome::borderedAreaRect(O::RightEdgeDown, kEachOwn), {12, 0, 780, 476}));
 
   // The rule under the title row goes to the area's edge in each app, held
   // each way: what an app clips its list to, it puts back.
@@ -153,7 +152,7 @@ void test_black_border() {
     renderBoth(r.app, r.t, "border-prefs-display");
     // The rows moved in with the area: still where they are drawn.
     const Point done = r.app.tapPoint(r.app.lowerLeftButtonAt(0));
-    CHECK(done.x > 4 && done.y < 720);
+    CHECK(done.x > 4 && done.y < 800);
     // Back to Off on every edge.
     for (int e = 0; e < kEdgeCount; ++e) CHECK(choose(e, 0) == Refresh::Full);
     CHECK(logged("ui: black_border top=0 bottom=0 left=0 right=0 why=preferences"));
@@ -227,8 +226,10 @@ void test_black_border() {
     for (int i = 0; i < 3; ++i) {
       const Rect box = onScreen(r.app, r.app.overlayButtonAt(i));
       const Rect was = onScreen(plain.app, plain.app.overlayButtonAt(i));
-      CHECK(box.x == was.x && box.y == was.y && box.w == was.w && box.h == was.h);
-      CHECK(inside({8, 8, 464, 712}, box));
+      // Across and in size as without the frame; up by the bottom side's
+      // 8 px, so it stays its 8 px clear of the area's foot.
+      CHECK(box.x == was.x && box.y == was.y - 8 && box.w == was.w && box.h == was.h);
+      CHECK(inside({8, 8, 464, 784}, box));
     }
     // Its frame's left and right edges are drawn just inside the frame:
     // as without the frame, 8 px from the screen's edges.
@@ -240,9 +241,9 @@ void test_black_border() {
     CHECK(r.at("screen=tasks page=1/1 overlay=none"));
   }
 
-  // The keyboard: where it is without the frame, the blank outer sides of
-  // its edge keys under it. A tap just inside the frame, or on it, types
-  // the edge key.
+  // The keyboard: across, where it is without the frame, the blank outer
+  // sides of its edge keys under it; up by the bottom side, on it. A tap
+  // just inside the frame, or on it, types the edge key.
   {
     TestStore st;
     MemoRig r(withBorder(), &st, nullptr);
@@ -250,17 +251,17 @@ void test_black_border() {
     r.openMemos();
     r.tap(200, 8 + listRowY(0));  // Grocery list
     CHECK(r.at("screen=memo:1/9"));
-    CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+    CHECK(r.keyboardTap() == Refresh::Fast);
     CHECK(r.where().find("kb=letters") != std::string::npos);
     CHECK(borderBlack(r.app, r.t));
     renderBoth(r.app, r.t, "border-memo-keyboard");
     const KeyAt q = keyOf('q'), p = keyOf('p');
     CHECK(q.x - 45 / 2 < 9 && p.x + 45 / 2 > 471);  // the edge keys reach the frame
     logLines.clear();
-    r.tap(9, q.y);  // just inside the frame: Q
+    r.tap(9, q.y + kKbShift - 8);  // just inside the frame: Q
     CHECK(typed(r, "q") || typed(r, "Q"));
     logLines.clear();
-    r.tap(479, p.y);  // on the frame, beside P
+    r.tap(479, p.y + kKbShift - 8);  // on the frame, beside P
     CHECK(typed(r, "p") || typed(r, "P"));
     // A letter redraws only the cursor's line, its band still on whole
     // bytes of the panel, and leaves what a whole draw would (show()).
@@ -293,9 +294,8 @@ void test_black_border() {
   }
 
   // Uneven: top 8, bottom 12, the sides 4. The area is inside each edge's
-  // width, the device bar keeps its place and looks as it does without a
-  // border (the bottom 12 px over its outer pixels, black already), and a
-  // tap on the border takes what is drawn along the area's edge.
+  // width, and a tap on the border takes what is drawn along the area's
+  // edge.
   {
     Rig r(withBorder(kUneven)), plain;
     CHECK(borderBlack(r.app, r.t));
@@ -304,16 +304,6 @@ void test_black_border() {
     CHECK(corner.x == 4 && corner.y == 8);
     const int rule = 8 + lay().titleH() - 2;
     CHECK(toneAt(r.app, r.t, 4, rule) == kBlack && toneAt(r.app, r.t, 475, rule) == kBlack);
-    for (RenderMode mode : {RenderMode::Mono, RenderMode::Gray4}) {
-      Screen a, c;
-      Surface fa = a.surface(mode), fc = c.surface(mode);
-      r.app.draw(fa, r.t);
-      plain.app.draw(fc, plain.t);
-      bool same = true;
-      for (int y = chrome::kBarY; y < 800; ++y)
-        for (int x = 4; x < 476; ++x) same = same && fa.at(x, y) == fc.at(x, y);
-      CHECK(same);
-    }
     const int firstRow = 8 + lay().titleH() + 40;
     CHECK(r.tap(0, firstRow) == Refresh::Fast);  // on the border: Calc, the first app
     CHECK(r.after() == Refresh::Fast);
@@ -327,17 +317,17 @@ void test_black_border() {
     r.openMemos();
     r.tap(200, 8 + listRowY(0));  // Grocery list
     CHECK(r.at("screen=memo:1/9"));
-    CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+    CHECK(r.keyboardTap() == Refresh::Fast);
     CHECK(r.where().find("kb=letters") != std::string::npos);
     CHECK(borderBlack(r.app, r.t));
     for (char c : {'q', 'g', 'p'}) {
       logLines.clear();
       const KeyAt k = keyOf(c);
-      r.tap(k.x, k.y);
+      r.tap(k.x, k.y + kKbShift);
       CHECK(typed(r, std::string(1, c)) || typed(r, std::string(1, char(c - 'a' + 'A'))));
     }
     logLines.clear();
-    r.tap(479, keyOf('p').y);  // on the 12 px border, beside P
+    r.tap(479, keyOf('p').y + kKbShift);  // on the 12 px border, beside P
     CHECK(typed(r, "p") || typed(r, "P"));
   }
   // A dialog upright is centered across the area, so with uneven sides it
@@ -350,7 +340,7 @@ void test_black_border() {
     CHECK(tapLowerLeft(r, 1) == Refresh::Fast);
     CHECK(r.at("screen=tasks page=1/1 overlay=task_details"));
     CHECK(borderBlack(r.app, r.t));
-    for (int i = 0; i < 3; ++i) CHECK(inside({0, 0, 468, 720}, onScreen(r.app, r.app.overlayButtonAt(i))));
+    for (int i = 0; i < 3; ++i) CHECK(inside({0, 0, 468, 800}, onScreen(r.app, r.app.overlayButtonAt(i))));
     CHECK(tapButton(r, 1) != Refresh::None);  // Cancel, where it is drawn
     CHECK(r.at("screen=tasks page=1/1 overlay=none"));
   }

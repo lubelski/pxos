@@ -10,77 +10,69 @@
 
 namespace ui {
 
-// What a device control does. Every row of the Buttons panel offers the same
-// ten actions. Up and Down turn a page; Time shows the clock in a device
-// bar slot and does nothing when pressed; Nothing is a blank slot that
-// ignores taps. Scroll (an experiment, docs/launcher.md) is drawn as both
-// triangles: a flick up that starts on its bar slot, or a tap on the slot's
-// upper half, pages up; a flick down, or a tap on its lower half, pages
-// down. A press of a button set to it does nothing.
-// FullRefresh redraws the screen as it is with a full refresh, to clear
-// ghosting. Rotation turns the screen between Upright and the turned
-// orientation last chosen (docs/orientation.md). Light turns the
-// frontlight on or off at the brightness and warmth Preferences > Light
-// holds (docs/light.md). Esc lets go of the focus the 5-way navigator moves
-// (docs/navigator.md): no item is focused, the screen as before; with
-// nothing focused it does nothing. The values are stored, so a new action
-// goes at the end.
+// What a control does: a side button, or a slot of the floating bar the
+// home button's hold opens (docs/without-the-device-bar.md). Up and Down
+// turn a page. FullRefresh redraws the screen as it is with a full
+// refresh, to clear ghosting. Rotation turns the screen between Upright
+// and the turned orientation last chosen (docs/orientation.md). Light
+// turns the frontlight on or off at the brightness and warmth Preferences
+// > Light holds (docs/light.md). Nothing ignores the press.
+// The values are stored, so a new action goes at the end. Time, Scroll and
+// Esc served the device bar, which is gone, and are no longer offered: an
+// older record's side button with one loads as Nothing, and its bar slots
+// with one are left out of the floating bar (decodeSettings()).
 enum class ButtonAction : uint8_t {
   Home, Menu, Keyboard, Time, Up, Down, Nothing, Scroll, FullRefresh, Rotation, Light, Esc,
 };
-constexpr int kButtonActionCount = 12;
+constexpr int kButtonActionCount = 12;  // the values a record may hold
 const char* buttonActionName(ButtonAction a);  // "Home", "Up", "Full refresh"
 
-// The device bar's two layouts, Preferences > Buttons > Bar
-// (docs/navigator.md): Slots, 4 to 6 equal slots in an 80 px bar (the
-// default); or Navigator, a 96 px bar with a square 5-way control in its
-// middle and four slots of its own, two each side. The values are stored.
-// The screen calls them "Button Bar" and "5-way Nav" (app_buttons.cpp);
-// the settings file and the log keep these names.
-enum class BarLayout : uint8_t { Slots, Navigator };
-constexpr int kBarLayoutCount = 2;
-const char* barLayoutName(BarLayout l);  // "Slots", "Navigator"
-
-// The controls the Buttons panel sets: the two side buttons, the Slots
-// layout's device bar slots (1 to 6 from the left), the bottom button (the
-// capacitive pad below the screen), then the Navigator layout's four slots
-// (1 and 2 left of the control, 3 and 4 right of it). The bar shows 4, 5 or
-// 6 of its slots (Settings::barSlots), or the Navigator's four; the rows
-// of the slots it does not show are hidden and keep their actions.
-// kControlCount is the first nine, as format 11 stored them, in its place
-// in the record; the Navigator's four are stored at its end (format 12).
+// The controls the Buttons and Floating Bar panels set: the two side
+// buttons, the floating bar's slots (1 to 6 from the left), and the home
+// button (the capacitive pad below the screen), which is always Home on a
+// tap and opens the floating bar on a hold, and is not set anywhere. Its
+// byte stays in the record, written Home. The floating bar shows 4, 5 or 6
+// of its slots (Settings::floatSlots); the ones it does not show keep
+// their actions.
 enum class Control : uint8_t {
-  LeftButton, RightButton, BarSlot1, BarSlot2, BarSlot3, BarSlot4, BarSlot5, BarSlot6, BottomButton,
-  NavSlot1, NavSlot2, NavSlot3, NavSlot4,
+  LeftButton, RightButton, FloatSlot1, FloatSlot2, FloatSlot3, FloatSlot4, FloatSlot5, FloatSlot6, BottomButton,
 };
 constexpr int kControlCount = 9;
-constexpr int kNavSlots = 4;
-constexpr int kAllControlCount = kControlCount + kNavSlots;
-constexpr int kMinBarSlots = 4;
-constexpr int kMaxBarSlots = 6;
-constexpr int kDefaultBarSlots = 5;
-const char* controlLabel(Control c);  // "Left button:", "Bar slot 1:"
+constexpr int kMinFloatSlots = 4;
+constexpr int kMaxFloatSlots = 6;
+constexpr int kDefaultFloatSlots = 5;
+constexpr Control floatSlot(int i) { return static_cast<Control>(static_cast<int>(Control::FloatSlot1) + i); }
+constexpr bool isFloatSlot(Control c) { return c >= Control::FloatSlot1 && c <= Control::FloatSlot6; }
+constexpr int floatSlotIndex(Control c) { return static_cast<int>(c) - static_cast<int>(Control::FloatSlot1); }
+// The side buttons name Up and Down "Page up" and "Page down".
+constexpr bool isSideButton(Control c) { return c == Control::LeftButton || c == Control::RightButton; }
+const char* controlLabel(Control c);  // "Left button:", "Floating bar slot 1:"
 // The same, held as `o`: turned, the side buttons are named by where they
 // are, "Upper button:" and "Lower button:" (sideButtonControl()).
 const char* controlLabel(Control c, Orientation o);
-constexpr Control barSlot(int i) { return static_cast<Control>(static_cast<int>(Control::BarSlot1) + i); }
-constexpr Control navSlot(int i) { return static_cast<Control>(static_cast<int>(Control::NavSlot1) + i); }
-constexpr bool isNavSlot(Control c) { return c >= Control::NavSlot1 && c <= Control::NavSlot4; }
-// The control of the bar's slot `i` (0 first) in layout `l`.
-constexpr Control layoutSlot(BarLayout l, int i) { return l == BarLayout::Navigator ? navSlot(i) : barSlot(i); }
-// True when the Buttons panel shows control `c` with `barSlots` slots in
-// the bar, in layout `l`: the buttons, and the slots the bar shows.
-constexpr bool controlShown(Control c, int barSlots, BarLayout l = BarLayout::Slots) {
-  if (isNavSlot(c)) return l == BarLayout::Navigator;
-  const int i = static_cast<int>(c) - static_cast<int>(Control::BarSlot1);
-  if (i < 0 || i >= kMaxBarSlots) return true;
-  return l == BarLayout::Slots && i < barSlots;
-}
-// The side buttons name Up and Down "Page up" and "Page down".
-constexpr bool isSideButton(Control c) { return c == Control::LeftButton || c == Control::RightButton; }
-// The action's name on a control's row. The side buttons call Up and Down
-// "Page up" and "Page down", as in v0.1; every other name is the same.
+// The action's name for control `c`: the side buttons call Up and Down
+// "Page up" and "Page down", as in v0.1; the floating bar's labels call
+// Rotation "Rotate" and Full refresh "Refresh", the words its mockups
+// drew; every other name is the same.
 const char* controlActionName(Control c, ButtonAction a);
+
+// The actions each kind of control offers, in the order its action list
+// shows them. A side button may also do Nothing; a floating bar slot may
+// not, since its count says how many it has.
+constexpr ButtonAction kSideButtonActions[] = {
+    ButtonAction::Home,        ButtonAction::Menu,     ButtonAction::Keyboard, ButtonAction::Up,      ButtonAction::Down,
+    ButtonAction::FullRefresh, ButtonAction::Rotation, ButtonAction::Light,    ButtonAction::Nothing,
+};
+constexpr int kSideButtonActionCount = 9;
+constexpr ButtonAction kFloatSlotActions[] = {
+    ButtonAction::Menu,     ButtonAction::Keyboard, ButtonAction::Light, ButtonAction::Rotation,
+    ButtonAction::FullRefresh, ButtonAction::Home,  ButtonAction::Up,    ButtonAction::Down,
+};
+constexpr int kFloatSlotActionCount = 8;
+// Control `c`'s action list, and its length.
+const ButtonAction* controlActions(Control c, int& count);
+// True when control `c` offers `a`. The home button offers nothing.
+bool actionOffered(Control c, ButtonAction a);
 
 // Auto-sleep choices, in minutes since the last touch or button; 0 means
 // never (docs/power.md). Until auto-sleep acted on it, the setting was
@@ -180,8 +172,8 @@ struct Border {
 };
 
 // Preferences > Display > Appearance: Light, dark on light as the panel
-// has always been, or Dark, the whole interface light on black but the
-// device bar (docs/display.md#appearance). The values are stored.
+// has always been, or Dark, the whole interface light on black
+// (docs/display.md#appearance). The values are stored.
 enum class Appearance : uint8_t { Light, Dark };
 constexpr int kAppearanceCount = 2;
 const char* appearanceName(Appearance a);  // "Light", "Dark"
@@ -189,10 +181,10 @@ const char* appearanceName(Appearance a);  // "Light", "Dark"
 struct Settings {
   int64_t clockSeconds;     // the clock when it was last set (see clock.h)
   uint8_t autoSleepMinutes;  // one of kAutoSleepChoices
-  ButtonAction buttons[kAllControlCount];  // by Control
+  ButtonAction buttons[kControlCount];  // by Control; the home button's always Home
   LabelStyle labels;  // an older spacing, until the App moves it to the launcher (LabelStyle)
   bool showLowercase;  // Preferences > Keyboard: letter keys in lower case while shift is off
-  uint8_t barSlots;    // Preferences > Buttons: the device bar's slots, 4 to 6
+  uint8_t floatSlots;  // Preferences > Floating Bar: the slots it shows, 4 to 6
   KeyboardLayout keyboardLayout;
   // Preferences > General > Orientation, and the turned orientation the
   // Rotation action turns to from Upright: the last one chosen, Right edge
@@ -214,8 +206,6 @@ struct Settings {
   // interface (docs/developer-mode.md). Off by default. Not in a
   // snapshot's settings.txt, so a restore never turns it on.
   bool developerMode;
-  // Preferences > Buttons > Bar: Slots ("Button Bar" on screen) by default.
-  BarLayout barLayout;
   // Preferences > General > Set Time's 12-hour or 24-hour clock (clock.h):
   // how every time of day on screen is shown. 12-hour by default.
   TimeFormat timeFormat;
@@ -223,10 +213,10 @@ struct Settings {
   Appearance appearance;
 
   static Settings defaults();
-  // Side buttons Page up and Page down; slots Menu, Keyboard, Time, Up,
-  // Down, and Nothing in the sixth; bottom button Home; the Navigator's
-  // slots Menu, Keyboard, Esc, Time.
-  static void defaultButtons(ButtonAction out[kAllControlCount]);
+  // Side buttons Page up and Page down; the floating bar's slots Menu,
+  // Keyboard, Light, Rotation, Full refresh, and Home in the sixth; the
+  // home button Home.
+  static void defaultButtons(ButtonAction out[kControlCount]);
   bool operator==(const Settings& o) const;
 };
 
@@ -237,52 +227,40 @@ void setTextOption(Settings& s, TextOption o, int choice);
 // The Text panel's Default: Classic.
 void setTextDefaults(Settings& s);
 
-// Any control may take any action, and two controls may share one. The one
-// rule: Home stays on at least one control the device has, so there is
-// always a way back to the launcher (owner's direction, 2026-11-29). A bar
-// slot past the bar's count, or of the layout not in use, is not on the
-// device and does not count.
-// Nothing is refused for it (owner, 2026-12-07: "it should not be possible
-// to get blocked"): a change that would leave no Home shown gives Home to
-// the bottom button, which is on the device in every layout and has Home
-// by default, where Palm's Home key sat; when the bottom button is what
-// gave up Home, to the bar's first slot instead.
-// HomeGiven: changed, and Home moved to another control (homeTarget()).
-enum class SetResult : uint8_t { Changed, Unchanged, HomeGiven };
-// Where Home goes when a change leaves no shown control with it, `changed`
-// being the control just changed (or Control::LeftButton for none): the
-// bottom button, or bar slot 1 of layout `l` when the bottom button is
-// the one that changed.
-constexpr Control homeTarget(Control changed, BarLayout l) {
-  return changed == Control::BottomButton ? layoutSlot(l, 0) : Control::BottomButton;
-}
-// Gives control `c` action `a`. Never refused: when that takes Home off
-// the last shown control with it, Home goes to homeTarget(c, l), and it
-// returns HomeGiven.
-SetResult setControlAction(ButtonAction buttons[kAllControlCount], int barSlots, Control c, ButtonAction a,
-                           BarLayout l = BarLayout::Slots);
-// Shows `count` slots in the bar (kMinBarSlots to kMaxBarSlots). The
-// slots it hides keep their actions. Never refused: when the slots it
-// hides held the only Home, the bottom button takes Home, and it returns
-// HomeGiven.
-SetResult setBarSlots(Settings& s, int count);
-// Lays the bar out as `l`. The other layout's slots keep their actions.
-// Never refused: as setBarSlots, the bottom button takes Home when the
-// controls `l` shows would have none (HomeGiven).
-SetResult setBarLayout(Settings& s, BarLayout l);
+// Any control may take any action it offers, and two controls may share
+// one (owner's direction, 2026-11-29). The home button takes none: it is
+// always Home.
+enum class SetResult : uint8_t { Changed, Unchanged };
+// Gives control `c` action `a`. Unchanged when it already has it, when `a`
+// is not one `c` offers, or for the home button.
+SetResult setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a);
+// Shows `count` slots in the floating bar (kMinFloatSlots to
+// kMaxFloatSlots). The slots it hides keep their actions.
+SetResult setFloatSlots(Settings& s, int count);
+// The Floating Bar panel's Default: five slots and their shipped actions.
+void setFloatingBarDefaults(Settings& s);
+// The Buttons panel's Default: the side buttons' shipped actions.
+void setSideButtonDefaults(Settings& s);
 // Holds the screen as `o`; a turned one becomes the one Rotation turns to.
 // Returns Unchanged when it already was.
 SetResult setOrientation(Settings& s, Orientation o);
 // What the Rotation action turns to: Upright when turned, else lastTurned.
 Orientation rotated(const Settings& s);
-// True when at least one control shown with `barSlots` slots, in layout
-// `l`, has Home.
-bool hasHome(const ButtonAction buttons[kAllControlCount], int barSlots, BarLayout l = BarLayout::Slots);
 
 // The default clock: 2026-11-29 9:41 am, the time in the design.
 constexpr int64_t kDefaultClockSeconds = toSeconds({2026, 11, 29, 9, 41, 0});
 
 // Stored form: "X4OS", format version, fields, then a CRC-32 of the rest.
+// Version 15 has version 14's bytes, read anew for the floating bar
+// (docs/without-the-device-bar.md): the six bar slots' bytes are the
+// floating bar's slots, the slot count its count, the bottom button's byte
+// is written Home and read for nothing, and the bar layout's byte and the
+// Navigator's four are written 0 and read for nothing. A version 14 or
+// older record's side buttons keep their actions (Time, Scroll and Esc
+// becoming Nothing); its device bar's slots become the floating bar's when
+// they were changed from the shipped ones, less Time, Scroll, Esc and
+// Nothing, topped up to four from the floating bar's defaults; a bar left
+// as shipped (either layout) gives the floating bar's defaults.
 // Version 14 adds one byte at the end: the appearance, Light (0) or Dark
 // (1). Older records load Light.
 // Version 13 adds one byte at the end: the clock, 12-hour (0) or 24-hour
@@ -341,9 +319,12 @@ constexpr size_t kSettingsBytesV8 = kSettingsBytesV7 + 1;
 constexpr size_t kSettingsBytesV9 = kSettingsBytesV8 + 1;
 constexpr size_t kSettingsBytesV10 = kSettingsBytesV8 + kEdgeCount;
 constexpr size_t kSettingsBytesV11 = kSettingsBytesV10 + 1;
-constexpr size_t kSettingsBytesV12 = kSettingsBytesV11 + 1 + kNavSlots;
+// Formats 12 to 14 stored the 5-way Nav layout's four slots; the bytes stay.
+constexpr int kOldNavSlots = 4;
+constexpr size_t kSettingsBytesV12 = kSettingsBytesV11 + 1 + kOldNavSlots;
 constexpr size_t kSettingsBytesV13 = kSettingsBytesV12 + 1;
-constexpr size_t kSettingsBytes = kSettingsBytesV13 + 1;
+constexpr size_t kSettingsBytesV14 = kSettingsBytesV13 + 1;
+constexpr size_t kSettingsBytes = kSettingsBytesV14;  // version 15: version 14's length
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]);
 // False, leaving `out` unchanged, when the bytes are short, damaged, of an
 // unknown format version, or hold a value out of range.
@@ -353,10 +334,11 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out);
 // first line "pxos settings", then one "key: value" line each,
 // in the words Preferences shows:
 //   auto-sleep: 5 minutes
-//   bar-layout: Slots
-//   bar-slots: 5
-//   left-button: Page up  (then right-button, bar-slot-1 to bar-slot-6,
-//                          bottom-button, nav-slot-1 to nav-slot-4)
+//   floating-bar-slots: 5
+//   left-button: Page up  (then right-button, floating-bar-slot-1 to -6;
+//                          a snapshot from before the floating bar has
+//                          bar-layout, bar-slots, bar-slot-N,
+//                          bottom-button and nav-slot-N lines, skipped)
 //   default-font: Classic (system-font until 2026-12-01: read as this)
 //   (label-spacing until 2026-12-01, now the launcher's own: a Wide read
 //    into LabelStyle, which the App moves to the launcher's preferences;
@@ -385,9 +367,8 @@ constexpr const char* kOldSettingsFirstLine = "x4-pro-organizer settings";
 bool settingsFirstLine(std::string_view line);
 std::string settingsText(const Settings& s);
 // Applies such a text to `s`: each line with a key and a value it knows;
-// anything else is left as `s` has it. Buttons that would leave no control
-// with Home are not applied (setControlAction's rule). False when the text
-// is not a settings file of ours.
+// anything else is left as `s` has it, as is an action the control does not
+// offer. False when the text is not a settings file of ours.
 bool applySettingsText(const char* p, size_t n, Settings& s);
 
 }  // namespace ui

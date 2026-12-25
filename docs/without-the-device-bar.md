@@ -3,9 +3,10 @@
 PxOS is moving away from the device bar along the bottom of every screen,
 toward a full screen with quick access kept close at hand. This page
 records what the design rounds of 2026-12-24 decided, what is still open,
-and the order of the build. The first piece of the build, the title row,
-the action bar and the hide key, is built (2026-12-24); the rest is not,
-apart from the flick paging that made it possible.
+and the order of the build. The first two pieces are built: the title row,
+the action bar and the hide key (2026-12-24), then the home button and the
+floating bar, with the device bar gone (2026-12-25). The launcher's bar is
+not built yet.
 
 WxOS ([wxos.md](wxos.md)) tried several of these ideas first. The owner's
 reading of it: "WxOS proved the point that some modernization would be
@@ -23,7 +24,8 @@ The bar's default slots were Menu, Keyboard, the time, Up and Down.
 
 - **Up and Down:** a flick anywhere on a paged screen's content now turns
   a page ([scrolling.md](scrolling.md)), and the side buttons still do.
-- **The time:** it moves to the launcher's bar (below).
+- **The time:** it moves to the launcher's bar (below). Until that is
+  built, the launcher's title tab shows it, as it did.
 - **Menu and Keyboard:** see the title row and the keyboard below.
 - **Home:** the home button below the glass.
 - **Everything else** a slot could hold (Light, Full refresh, Rotation and
@@ -48,7 +50,10 @@ The launcher keeps its tab until its own bar is built.
 A tap on the title row opens the menu bar, as on Palm OS 3.5, in place of
 the bar's Menu slot. The owner: "menu should always be available by tapping
 at the top". The category picker on the right keeps its own job (the
-session's reading).
+session's reading), and so do Preferences' panel picker and Datebook's
+previous and next arrows. A screen with no menus does nothing.
+
+Built 2026-12-25, in every app and on the launcher.
 
 ### The action bar
 
@@ -84,6 +89,11 @@ slot. Opening it with no field to type into takes more steps, through the
 floating bar's Keyboard action. The owner: "keyboard is more steps to \"just
 open\" but tapping any text field should open it contextually".
 
+Built: the fields already did. A memo's or a note's text, a task's or an
+event's title, a card app's typed field, and the dialogs typed into (a
+category's name, a Wi-Fi password) open the keyboard when tapped. The
+floating bar's Keyboard opens it anywhere.
+
 ### The home button and the floating bar
 
 The capacitive button below the glass becomes the one home button. Today
@@ -112,6 +122,40 @@ more of a singleton".
   another hold.
 - Black on white with a solid shadow was not chosen for this, but "this
   style I bet we bring back somewhere else".
+
+Built 2026-12-25. The choices the build made, each the session's reading:
+
+- **The hold** is 700 ms, the time the firmware's input layer already took
+  for a long press of the home button (FreeInk's `HOME_KEY_LONG_PRESS_MS`).
+  The tap goes Home on release, as before; a hold does not also go Home.
+- **Its shape:** 12 px clear of the area's sides and foot, at most 456 px
+  wide and centred, 100 px tall, the same bar held either way. Each slot
+  is its action's icon over its label in Compact, white on black. Dark
+  turns it over with the rest: black on white.
+- **What it closes and what it leaves:** an action closes it and then
+  runs; a tap anywhere off it closes it and does nothing else; another
+  hold closes it. A hold over a menu or a picker's list closes that and
+  opens the bar. Over a dialog or an alert it does nothing, since those
+  are modal; nor while the screen is busy.
+- **Its slots:** 4, 5 or 6 (5 by default), each one of Menu, Keyboard,
+  Light, Rotate, Refresh, Home, Page up and Page down.
+- **Its panel:** Preferences > Floating Bar, in the Personal section
+  between Buttons and Keyboard (the index is alphabetical). It draws the
+  bar as it will look; a tap on a slot lists its actions. Preferences >
+  Buttons keeps the two side buttons and shows the home button's tap and
+  hold, which are fixed.
+- **Settings saved before:** the bar's slots carry over where they were
+  chosen. A bar as it shipped, or the 5-way Nav layout, gets the floating
+  bar's defaults. Otherwise the slots shown keep their actions in order,
+  less the ones the floating bar does not offer (the time, Scroll, Esc,
+  Nothing), topped up to 4 from the defaults. The home button's old action
+  is dropped; a side button set to something no longer offered becomes
+  Nothing.
+- **What went with the bar:** the 5-way Nav layout and the focus it moved
+  (nothing else reached it), the bar's flick, the Bar Slots panel, and the
+  bar's own clock. The app area is the whole screen, 480 x 800 upright and
+  800 x 480 turned; the action bar, the scroll bar and the keyboard sit at
+  its foot.
 
 ### The launcher's bar
 
@@ -146,10 +190,10 @@ looks great").
 Each piece can go on the device on its own.
 
 1. **The title row and the action bar,** with the thin hide key. These
-   change every app's screens and need no setting.
+   change every app's screens and need no setting. Built 2026-12-24.
 2. **The home button and the floating bar,** with the device bar removed,
    the menu from the title row, the keyboard from a field, and the floating
-   bar's Preferences panel.
+   bar's Preferences panel. Built 2026-12-25.
 3. **The launcher's bar.**
 
 Typing to filter in Apps and Preferences follows, and would put its search

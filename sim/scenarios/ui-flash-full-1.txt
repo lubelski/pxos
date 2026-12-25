@@ -6,15 +6,13 @@
 0:WAIT:^ui: memos loaded=10 damaged=0 seeded=0 store=ok count=10
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:285,247
-0:WAIT:^ui: shown screen=memos page=1/2 .*n=3 
-200:TAP:432,760
-0:WAIT:^ui: shown screen=memos page=2/2 .*n=4 
-200:TAP:200,94
-0:WAIT:^ui: shown screen=memo:10/10 .*n=5 
+0:WAIT:^ui: shown screen=memos page=1/1 .*n=3 
+200:TAP:200,652
+0:WAIT:^ui: shown screen=memo:10/10 .*n=4 
 0:FLASH:full
 200:TAP:200,97
-0:WAIT:^ui: shown screen=memo:10/10 .*kb=letters .*n=6 
-200:TAP:381,618
+0:WAIT:^ui: shown screen=memo:10/10 .*kb=letters .*n=5 
+200:TAP:381,698
 0:WAIT:^ui: kb key=\*
 700:HOME
 0:WAIT:^ui: store save app=memos mode=append entries=1 .*ok=0$
@@ -26,7 +24,7 @@
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none 
 200:TAP:285,235
 0:WAIT:^ui: shown screen=memo:10/10 
-200:TAP:381,618
+200:TAP:381,698
 0:WAIT:^ui: kb key=\*
 700:HOME
 0:WAIT:^ui: store save app=memos mode=rewrite why=torn .*ok=0$
@@ -38,7 +36,7 @@
 0:FLASH:room
 200:TAP:285,235
 0:WAIT:^ui: shown screen=memo:10/10 
-200:TAP:381,618
+200:TAP:381,698
 0:WAIT:^ui: kb key=\*
 700:HOME
 0:WAIT:^ui: store save app=memos mode=rewrite why=torn .*ok=1$
@@ -47,12 +45,12 @@
 0:FLASH:full
 200:TAP:285,235
 0:WAIT:^ui: shown screen=memo:10/10 
-200:TAP:381,618
+200:TAP:381,698
 0:WAIT:^ui: kb key=\*
-700:TAP:80,426
+700:TAP:80,506
 0:WAIT:^ui: store save app=memos mode=append .*ok=0$
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=8 ok=0
 0:WAIT:^ui: alert open title="Memo"
-0:WAIT:^ui: shown screen=memos page=2/2 overlay=alert 
+0:WAIT:^ui: shown screen=memos page=1/1 overlay=alert 
 0:SHOT:memo-not-saved.png
 0:QUIT

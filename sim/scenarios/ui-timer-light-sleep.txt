@@ -18,6 +18,6 @@
 0:WAIT:^ui: wake stage=light cause=timer
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=timer_done refresh=fast
 0:SHOT:timer-light-wake.png
-700:TAP:110,660
+700:TAP:110,740
 0:WAIT:^ui: timer dismissed why=ok
 0:QUIT

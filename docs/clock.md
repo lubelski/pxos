@@ -62,15 +62,15 @@ General already holds the time.
   field too narrow for that in Block. It is a toggle like Dev Mode's
   ([layout.md](layout.md#toggles)), logged `ui: toggle name=clock on=1`
   and `ui: time_format 24-hour why=preferences`.
-- **What follows it:** every time of day on screen. The device bar and
-  the launcher's tab, Set Time's field and dialog, Clock's face, the sleep
+- **What follows it:** every time of day on screen. The launcher's tab
+  (and the device bar's time, until the bar went on 2026-12-25), Set Time's field and dialog, Clock's face, the sleep
   screen ("Asleep since", "Timer ends at"), Timer's "Ends at", Sync's last
   sync and its backup's time, Files' dates, a card app's `clock().time`,
   and all of Datebook ([datebook.md](datebook.md#12-or-24-hours)).
   Durations, the Timer's "4:30", are not times of day and do not change.
 - **The forms.** The 12-hour clock writes "1:30 pm" and "9:00 am" as Palm
   did, lowercase, and "9:41" alone where am or pm would not fit or is
-  beside it (the device bar, the title tab, Clock's face, Sync's last
+  beside it (the title tab, Clock's face, Sync's last
   sync and log, a card app's `clock().time`). The
   24-hour clock writes "13:30" and "9:00", the hour with no leading zero,
   as Datebook did before the choice.
@@ -95,9 +95,9 @@ with nothing drawn over it, when the clock's minute is no longer the one
 the face shows:
 
 - **one fast refresh,** logged `ui: clock minute 9:42 refresh=fast`. The
-  screen is drawn whole, but only the time's digits and the device bar's
-  time differ from the last draw, and a fast refresh moves only the pixels
-  that change: the title row, the date and the bar's icons stay still (the
+  screen is drawn whole, but only the time's digits differ from the last
+  draw, and a fast refresh moves only the pixels that change: the title
+  row and the date stay still (the
   host tests check the title row and the date's rows are the same in two
   draws a minute apart). A windowed refresh of the time's band alone was
   not used: it is off by default on this panel
@@ -109,8 +109,8 @@ the face shows:
   which is on the hour too.
 
 With a menu or dialog open the face is not redrawn; its close redraws it.
-On another screen nothing is redrawn: the device bar's time still moves
-on only when the screen is drawn for another reason, as before.
+On another screen nothing is redrawn: the launcher's tab moves on with
+the minute, and no other screen shows the time.
 
 ## Sleep
 

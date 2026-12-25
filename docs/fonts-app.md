@@ -55,8 +55,8 @@ buttons in the lower left.
   stay as they were (the host tests check the title row, the style picker
   and the buttons' row are the same pixels before and after a family is
   chosen).
-- **Pages.** A view taller than its room pages as the apps' lists do: Up
-  and Down in the device bar, the side buttons, and the scroll bar at the
+- **Pages.** A view taller than its room pages as the apps' lists do: the
+  side buttons, the floating bar's Page up and Page down when set, and the scroll bar at the
   right, which shows only when there is more than one page.
 
 ### Characters

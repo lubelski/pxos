@@ -1,5 +1,5 @@
 # Datebook (docs/datebook.md): an empty Sunday, an empty hour tapped and a
-# title typed in place, Return, the Keyboard control, the event's Details
+# title typed in place, Return, the floating bar's Keyboard, the event's Details
 # and Event Time (End an hour later), the Week and Month views, Down to the
 # next month, a day opened from the month, and Home and back, on today in
 # the view it was left in. The simulator's clock is Sunday 29 November
@@ -14,19 +14,23 @@
 200:TAP:300,171
 0:WAIT:^ui: event new day=2026-11-29 time=10:00 page=1/2 why=tap
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 .*kb=letters
-700:TAP:41,618
+700:TAP:41,698
 0:WAIT:^ui: kb shift=letters-shift
-700:TAP:240,556
+700:TAP:240,636
 0:WAIT:^ui: kb key=\*
-700:TAP:263,494
+700:TAP:263,574
 0:WAIT:^ui: kb key=\*
-700:TAP:381,618
+700:TAP:381,698
 0:WAIT:^ui: kb key=\*
 0:SHOT:datebook-typing.png
-# Return: saved, the keyboard still open. The Keyboard control closes it.
-700:TAP:430,680
+# Return: saved, the keyboard still open. The floating bar's Keyboard
+# closes it.
+700:TAP:430,760
 0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=return
-700:TAP:144,760
+700:HOME:800
+0:WAIT:^ui: floating_bar open slots=5
+400:TAP:149,738
+0:WAIT:^ui: floating_bar slot=2 action="Keyboard"
 0:WAIT:^ui: keyboard close why=keyboard_button
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none refresh=fast
 0:SHOT:datebook-day.png
@@ -35,7 +39,7 @@
 0:WAIT:^ui: dialog open name=event_details
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_details
 0:SHOT:datebook-details.png
-700:TAP:320,466
+700:TAP:320,546
 0:WAIT:^ui: dialog open name=event_time all_day=0
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_time
 700:TAP:352,288
@@ -46,15 +50,15 @@
 700:TAP:110,660
 0:WAIT:^ui: event time 10:00 – 12:00
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=event_details
-700:TAP:86,660
+700:TAP:86,740
 0:WAIT:^ui: dialog ok name=event_details id=[0-9a-f]{8} changed=1
 0:WAIT:^ui: event saved id=[0-9a-f]{8} bytes=3 ok=1 why=details
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none
 # Week: the grid of bars. Gym's bar on Sunday tapped shows its title over
 # the headings, and a second tap opens its day. Previous and next, at the
-# title row's right, move a week. Then Month, Down to December, and the
+# title row's right, move a week. Then Month, the side button's Page down to December, and the
 # 7th opened from the grid.
-700:TAP:218,684
+700:TAP:218,764
 0:WAIT:^ui: datebook show view=week day=2026-11-29 why=button
 0:WAIT:^ui: shown screen=datebook:week:2026-11-29 page=1/1 overlay=none
 0:SHOT:datebook-week.png
@@ -65,17 +69,17 @@
 700:TAP:436,262
 0:WAIT:^ui: datebook show view=day day=2026-11-29 why=week_bar
 0:WAIT:^ui: shown screen=datebook:day:2026-11-29 page=1/1 overlay=none
-700:TAP:218,684
+700:TAP:218,764
 0:WAIT:^ui: shown screen=datebook:week:2026-11-29 page=1/1 overlay=none
 700:TAP:458,26
 0:WAIT:^ui: datebook page view=week day=2026-12-06 page=1/1 from=arrow
 700:TAP:414,26
 0:WAIT:^ui: datebook page view=week day=2026-11-29 page=1/1 from=arrow
 0:WAIT:^ui: shown screen=datebook:week:2026-11-29 page=1/1 overlay=none
-700:TAP:272,684
+700:TAP:272,764
 0:WAIT:^ui: shown screen=datebook:month:2026-11-29 page=1/1 overlay=none
 0:SHOT:datebook-month.png
-700:TAP:432,760
+700:KEY:RIGHT
 0:WAIT:^ui: datebook page view=month day=2026-12-29 page=1/1 from=key
 0:WAIT:^ui: shown screen=datebook:month:2026-12-29
 700:TAP:36,226

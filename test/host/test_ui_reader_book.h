@@ -4,10 +4,8 @@
 
 namespace {
 
-// The owner's screen, held as `o`: the 5-way Nav, and a black border.
-Settings readersSettings(Orientation o = Orientation::Upright) {
-  return navigatorAs(o, withBorder(Border{{8, 4, 4, 4}}));
-}
+// The owner's screen, held as `o`: a black border.
+Settings readersSettings(Orientation o = Orientation::Upright) { return heldAs(o, withBorder(Border{{8, 4, 4, 4}})); }
 
 // The keeper's book, open at its first page.
 struct BookRig : Rig {
@@ -324,16 +322,17 @@ void reader_side_keys() {
         }
         CHECK(!bars(r) && readerPageNo(r) == 2);
       }
-    // The bars showing, the strip and the title row take theirs first. A
-    // key, on the side the device bar is not at, turns the page and hides
-    // them.
+    // The bars showing, the strip and the title row take theirs first: the
+    // title row opens the menu bar. A tap beside the strip turns the page
+    // and hides them.
     tapSeen(r, w / 2, h / 2);
     const Rect a = r.app.screenAreaRect(), strip = r.app.readerStripAt(0);
     const bool atRight = o == Orientation::RightEdgeDown;
     const int beside = atRight ? w - 5 : 5;
     // (At the right the strip has the book's line, whose end takes a tap.)
     CHECK(bars(r) && (atRight || tapSeen(r, beside, a.y + strip.y - 6) == Refresh::None));
-    CHECK(tapSeen(r, w / 2 + 60, a.y + 20) == Refresh::None && tapSeen(r, a.right() - 5, a.y + 20) == Refresh::None);
+    CHECK(tapSeen(r, w / 2 + 60, a.y + 20) == Refresh::Fast && over(r, "menu"));
+    CHECK(r.menuTap() == Refresh::Fast && over(r, "none"));
     CHECK(bars(r) && readerPageNo(r) == 2);
     CHECK(tapSeen(r, beside, a.y + strip.y - 30) == Refresh::Fast && !bars(r) && readerPageNo(r) == (atRight ? 3 : 1));
     for (int i = 0; i < 2 && readerPageNo(r) < 3; ++i) r.key(onward);
@@ -398,12 +397,9 @@ struct LineFinger {
     Surface k = kept.surface(RenderMode::Mono);
     const Rect d = r.app.draw(k, r.t, true);
     const std::vector<uint8_t> whole = r.pixels();
-    // But for the device bar's clock, which moves on when all is drawn.
-    const Rect bar = chrome::deviceBarRect(r.app.orientation(), r.app.barShape().thickness());
     int wrong = 0, at = -1;
     for (int i = 0; i < static_cast<int>(whole.size()); ++i)
-      if (!bar.contains(i % k.width(), i / k.width()) && kept.px[static_cast<size_t>(i)] != whole[static_cast<size_t>(i)])
-        at = i, ++wrong;
+      if (kept.px[static_cast<size_t>(i)] != whole[static_cast<size_t>(i)]) at = i, ++wrong;
     CHECK(wrong == 0);
     if (wrong) std::fprintf(stderr, "  %d differ, the last at %d,%d, drew %d,%d %dx%d: %s\n", wrong, at % k.width(), at / k.width(), d.x, d.y, d.w, d.h, r.where().c_str());
     return d;
@@ -471,10 +467,10 @@ void reader_strip() {
   CHECK(over(m, "menu"));
   renderBoth(m.app, m.t, "reader-strip-menu");
   m.tapAt({300, 400, 1, 1});
-  m.tap(kBarKeyboard, kBarY);
+  m.keyboardTap();
   CHECK(kbShown(m));
   if (!barsShown(m)) m.tapAt({240, 200, 1, 1});
-  CHECK(m.app.readerStripAt(0).h > 0 && m.app.readerStripAt(0).bottom() < 456);
+  CHECK(m.app.readerStripAt(0).h > 0 && m.app.readerStripAt(0).bottom() < 536);
   renderBoth(m.app, m.t, "reader-strip-keyboard");
 }
 
@@ -855,9 +851,7 @@ void reader_library_designed() {
     }
   };
   draw(readersDesign(), "reader-library");
-  Settings turned = heldAs(Orientation::RightEdgeUp);
-  turned.barLayout = BarLayout::Navigator;
-  draw(turned, "reader-library-turned");
+  draw(heldAs(Orientation::RightEdgeUp), "reader-library-turned");
 }
 
 // The library's list, kept while the card is the same one, and made again
@@ -1066,7 +1060,6 @@ void reader_turned_columns() {
   // turned in two columns or one, upright again, the same page.
   // (test_reader_layout's test_columns() checks the turned page holds it.)
   Settings rotates = readersSettings();
-  rotates.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Rotation;
   rotates.lastTurned = turnedUp;
   BookRig r(rc, rotates);
   const std::string start = r.where();
@@ -1076,11 +1069,11 @@ void reader_turned_columns() {
   for (const uint32_t columns : {1u, 0u}) {
     setReaderPref(r, 9, columns);
     logLines.clear();
-    CHECK(r.key(Key::BottomButton) == Refresh::Full && turned(r.app.orientation()));
+    CHECK(r.bar(ButtonAction::Rotation) == Refresh::Full && turned(r.app.orientation()));
     CHECK(r.at("screen=reader:page page="));
     CHECK(logged(columns ? " columns=2 " : " w=") && (columns || !logged(" columns=")));
     CHECK(readerPageNo(r) >= 1);
-    CHECK(r.key(Key::BottomButton) == Refresh::Full && !turned(r.app.orientation()));
+    CHECK(r.bar(ButtonAction::Rotation) == Refresh::Full && !turned(r.app.orientation()));
     CHECK(r.where() == before);
   }
 }

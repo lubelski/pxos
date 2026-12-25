@@ -115,7 +115,6 @@ Refresh App::showCardApps(std::vector<CardApp> apps) {
   mergeLauncherApps();
   log("ui: card apps found=%d", static_cast<int>(cardApps_.size()));
   if (screen_ != Screen::Launcher) return Refresh::None;
-  focused_ = false;
   const int pages = (static_cast<int>(launcherShown().size()) + launcherPerPage() - 1) / launcherPerPage();
   launcherPage_ = std::max(0, std::min(launcherPage_, pages - 1));
   return Refresh::Fast;

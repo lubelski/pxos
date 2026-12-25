@@ -387,7 +387,7 @@ void test_records_contacts() {
   tapButton(r, 0);
   CHECK(r.at("screen=card:contacts page") && r.count("contacts") == 11 && !r.is("overlay=confirm"));
   // By the menus.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   renderBoth(r.app, r.t, "records-contacts-menu");
   tapMenu(r, 0);
   CHECK(r.at("screen=card:contacts:edit"));
@@ -435,22 +435,12 @@ void test_records_contacts() {
   RecordsRig k(card, &fresh);
   k.put("contacts", people());  // 24, so more than a page
   k.open("Contacts");
-  k.tap(kBarKeyboard, kBarY);
+  k.keyboardTap();
   CHECK(k.at("screen=card:contacts page=1/") && k.type("t") == Refresh::Fast && !k.at("screen=card:contacts page=1/"));
   CHECK(k.type("d") == Refresh::Fast && k.at("screen=card:contacts page=1/") && k.type("z") == Refresh::None);
   // A record opened from it is to be read.
   k.row(0);
   CHECK(k.at("screen=card:contacts:page") && !k.is("kb="));
-  // The 5-way navigator goes down the list, over its pages, and opens one.
-  RecordsRig n(card, &fresh, navigatorAs());
-  n.open("Contacts");
-  nav(n, NavMove::Down);
-  CHECK(n.is("focus=1"));
-  renderBoth(n.app, n.t, "records-contacts-focus");
-  for (int i = 0; i < 16; ++i) nav(n, NavMove::Down);
-  CHECK(n.is("focus=17") && n.at("screen=card:contacts page=2/"));
-  nav(n, NavMove::Up);
-  CHECK(nav(n, NavMove::Go) == Refresh::Fast && n.at("screen=card:contacts:page"));
 }
 
 // --- Expenses -----------------------------------------------------------------------------
@@ -504,7 +494,7 @@ void test_records_expenses() {
   CHECK(r.at("expenses", 6).rfind("date: 2026-11-29\ntype: Meal\namount: 100\n", 0) == 0);
   renderBoth(r.app, r.t, "records-expenses-total");
   // Its preference, and the foot by it.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   r.tap(200, 26);  // Options
   tapMenu(r, 0);
   CHECK(r.is("overlay=app_prefs"));
@@ -570,12 +560,12 @@ void test_records_editing() {
       if (h == "the same app") r.open("Contacts");
       if (h == "preferences" || h == "restart") r.home();
       if (h == "keyboard") {
-        r.tap(kBarKeyboard, kBarY);
+        r.keyboardTap();
         CHECK(r.at("screen=card:contacts:edit") && !r.is("kb="));
         r.button(0);
       }
       if (h == "menu new") {
-        r.tap(kBarMenu, kBarY);
+        r.menuTap();
         tapMenu(r, 0);
         CHECK(r.at("screen=card:contacts:edit"));
         r.home();
@@ -692,7 +682,9 @@ void test_records_categories() {
   again.relist();
   again.open("Plain");
   renderBoth(again.app, again.t, "records-no-categories");
-  CHECK(again.picker() == Refresh::None && again.at("screen=card:plain"));
+  // Its title row's right opens the menu bar, as the rest of the row does.
+  again.picker();
+  CHECK(again.at("screen=card:plain") && again.where().find("overlay=popup") == std::string::npos);
 }
 
 // --- The app gone, changed or broken ------------------------------------------------------

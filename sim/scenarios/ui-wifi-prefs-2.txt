@@ -6,7 +6,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index
-200:TAP:80,207
+200:TAP:80,234
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
 0:SHOT:wifi-remembered.png
@@ -17,7 +17,7 @@
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:wifi-forgotten.png
 # Turned: Done, General, Orientation, Right edge up, then Done and Wi-Fi again.
-700:TAP:80,679
+700:TAP:80,766
 0:WAIT:^ui: prefs done panel=wifi
 0:WAIT:^ui: shown screen=prefs:index
 700:TAP:300,111
@@ -28,14 +28,14 @@
 700:TAP:154,541
 0:WAIT:^ui: orientation=right_edge_up
 0:WAIT:^ui: shown
-700:TAP:43,81
+700:TAP:43,121
 0:WAIT:^ui: prefs done
 0:WAIT:^ui: shown screen=prefs:index
-700:TAP:316,300
+700:TAP:301,285
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi 
 # Scan, on the panel's first page.
-700:TAP:179,76
+700:TAP:179,116
 0:WAIT:^ui: wifi scan start
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-scanning.png
@@ -48,21 +48,21 @@
 0:WAIT:^ui: shown screen=prefs:wifi page=2/2 
 0:SHOT:turned-wifi-networks.png
 # Upstairs, the third line: its password, with the strip beside the dialog.
-700:TAP:115,360
+700:TAP:115,400
 0:WAIT:^ui: dialog open name=wifi_password
 0:WAIT:^ui: shown .*overlay=wifi_text 
 0:SHOT:turned-wifi-password.png
 # Typed on the strip: a wrong password, then the right one.
-300:TAP:165,502
-600:TAP:261,687
-900:TAP:213,625
-1200:TAP:213,687
-1500:TAP:405,502
-1800:TAP:309,502
-2100:TAP:213,563
-2400:TAP:117,563
+300:TAP:165,582
+600:TAP:261,767
+900:TAP:213,705
+1200:TAP:213,767
+1500:TAP:405,582
+1800:TAP:309,582
+2100:TAP:213,643
+2400:TAP:117,643
 3900:SHOT:turned-wifi-password-typed.png
-4600:TAP:136,80
+4600:TAP:136,120
 0:WAIT:^ui: wifi join start secured=1
 0:SHOT:turned-wifi-joining.png
 0:WAIT:^ui: wifi join done ok=0 reason=refused 
@@ -71,24 +71,24 @@
 0:SHOT:turned-wifi-wrong-password.png
 700:KEY:LEFT
 0:WAIT:^ui: shown screen=prefs:wifi page=2/2 
-700:TAP:115,360
+700:TAP:115,400
 0:WAIT:^ui: dialog open name=wifi_password
 0:WAIT:^ui: shown .*overlay=wifi_text 
-300:TAP:165,502
-600:TAP:261,687
-900:TAP:213,625
-1200:TAP:213,687
-1500:TAP:405,502
-1800:TAP:309,502
-2100:TAP:213,563
-2400:TAP:213,625
-3100:TAP:136,80
+300:TAP:165,582
+600:TAP:261,767
+900:TAP:213,705
+1200:TAP:213,767
+1500:TAP:405,582
+1800:TAP:309,582
+2100:TAP:213,643
+2400:TAP:213,705
+3100:TAP:136,120
 0:WAIT:^ui: wifi join done ok=1 
 0:WAIT:^ui: wifi changed
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-joined.png
 # Wi-Fi: No.
-700:TAP:391,550
+700:TAP:391,590
 0:WAIT:^ui: wifi enabled=0
 0:WAIT:^ui: shown screen=prefs:wifi 
 0:SHOT:turned-wifi-off.png

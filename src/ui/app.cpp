@@ -34,9 +34,6 @@ int launcherCellH() { return kCellIconH + fonts::family(kLauncherLabelFont).layo
 // above the area's bottom, or above the keyboard's rule and 4 px shorter,
 // under the bar's 2 px rule 8 px above them.
 constexpr int kRowTextInset = 36;  // the text ends this far in from the area's right edge
-// A list row's focus block runs from this far in from the area's left to
-// this far in from its right, clear of the scroll bar.
-constexpr int kListFocusLeft = 8, kListFocusRight = 32;
 // The action bar's rule, and the paper above and below its buttons, in
 // px in every font (Datebook's trial of 2026-12-12 had the same 8 px).
 constexpr int kActionRuleH = 2, kActionPad = 8;
@@ -278,12 +275,12 @@ constexpr const char* kTaskDueNames[5] = {"Today", "Tomorrow", "One week later",
 constexpr const char* kPrefsSections[] = {"Device", "Personal"};
 constexpr PrefsEntry kPrefsEntries[] = {
     {"General", 0, 0}, {"Buttons", 1, 1}, {"Text", 1, 2}, {"Storage", 0, 3}, {"Keyboard", 1, 4}, {"Light", 0, 5},
-    {"Wi-Fi", 0, 6}, {"Display", 0, 7},
+    {"Wi-Fi", 0, 6}, {"Display", 0, 7}, {"Floating Bar", 1, 8},
 };
-constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 8};
+constexpr PrefsCatalog kPrefsCatalog = {kPrefsSections, 2, kPrefsEntries, 9};
 // The log's names for the panels, by number.
-constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text",  "storage",
-                                               "keyboard", "light", "wifi", "display"};
+constexpr const char* kPrefsPanelLogNames[] = {"general", "buttons", "text",  "storage",     "keyboard",
+                                               "light",   "wifi",    "display", "floating_bar"};
 // Preferences, Restore's list, Timer and Drive have only About. None has
 // preferences of its own, so no Preferences item: one would open somewhere unexpected (design axiom 1).
 // The launcher's Options > Preferences opens the Preferences app.
@@ -328,14 +325,22 @@ constexpr chrome::Menu kEventNoteMenus[] = {{"Record", kEventNoteRecord, 2}, {"O
 constexpr const char* kYesNo[] = {"Yes", "No"};
 constexpr const char* kAutoSleepNames[kAutoSleepChoiceCount] = {"1 minute", "2 minutes", "5 minutes",
                                                                 "10 minutes", "Never"};
-// The Buttons panel's choices: the same twelve actions on every row, with
-// the side buttons' names for Up and Down (see controlActionName).
-constexpr const char* kActionNames[kButtonActionCount] = {"Home",    "Menu",         "Keyboard", "Time",
-                                                          "Up",      "Down",         "Nothing",  "Scroll",
-                                                          "Full refresh", "Rotation", "Light", "Esc"};
-constexpr const char* kSideActionNames[kButtonActionCount] = {"Home",      "Menu",    "Keyboard", "Time",
-                                                              "Page up",   "Page down", "Nothing", "Scroll",
-                                                              "Full refresh", "Rotation", "Light", "Esc"};
+// The action lists' names (Preferences > Buttons and Floating Bar), in
+// each list's order, as controlActionName() names them for that kind of
+// control.
+struct ActionListNames {
+  const char* side[kSideButtonActionCount];
+  const char* slot[kFloatSlotActionCount];
+};
+const ActionListNames& actionListNames() {
+  static const ActionListNames names = [] {
+    ActionListNames n{};
+    for (int i = 0; i < kSideButtonActionCount; ++i) n.side[i] = controlActionName(Control::LeftButton, kSideButtonActions[i]);
+    for (int i = 0; i < kFloatSlotActionCount; ++i) n.slot[i] = controlActionName(Control::FloatSlot1, kFloatSlotActions[i]);
+    return n;
+  }();
+  return names;
+}
 // The Light panel's choices.
 constexpr const char* kLightBrightnessNames[kLightSteps] = {"1", "2", "3", "4", "5"};
 constexpr const char* kLightWarmthNames[kLightSteps] = {"Coolest", "Cool", "Neutral", "Warm", "Warmest"};
@@ -355,7 +360,8 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "task_details",  "confirm_purge",  "edit_categories", "name_category",
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
                                          "app_category",  "wifi_text",      "confirm_forget_mac", "event_details",
-                                         "event_time",    "confirm_mac_restore", "file_details", "reader_font"};
+                                         "event_time",    "confirm_mac_restore", "file_details", "reader_font",
+                                         "floating_bar"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -717,7 +723,6 @@ Refresh App::openPrefsPanel(int panel, const char* from) {
   prefsPanel_ = static_cast<PrefsPanel>(panel);
   prefsIndex_ = false;
   prefsPage_ = 0;
-  homeMovedTo_ = -1;
   log("ui: prefs panel=%s from=%s", kPrefsPanelLogNames[panel], from);
   return Refresh::Fast;
 }
@@ -1009,6 +1014,7 @@ Rect App::prefsControlAt(int i) const {
       if (i >= 4 && wifiOn() && i - 4 < static_cast<int>(wifi_->state().networks.size())) r = wifiRow(i - 4);
       break;
     case PrefsPanel::Buttons:
+    case PrefsPanel::FloatingBar:
       break;
   }
   if (r.w == 0) return r;
@@ -1416,10 +1422,6 @@ void App::describe(char* out, size_t len) const {
   if ((inEditor() || kbOpen_) && m > 0 && static_cast<size_t>(m) < len)
     m += std::snprintf(out + m, len - static_cast<size_t>(m), " kb=%s",
                        kbOpen_ ? keyboard::layoutName(kbLayout_, kbShift_) : "off");
-  // The focused item, by its place in the screen's whole list from 1;
-  // nothing when none is.
-  if (const int f = focusedItem(); f >= 0 && m > 0 && static_cast<size_t>(m) < len)
-    m += std::snprintf(out + m, len - static_cast<size_t>(m), " focus=%d", f + 1);
   // Turned, the way it is held; upright says nothing, as before.
   if (turned(orientation()) && m > 0 && static_cast<size_t>(m) < len)
     std::snprintf(out + m, len - static_cast<size_t>(m), " held=%s", orientationLogName(orientation()));
@@ -1500,9 +1502,7 @@ int App::currentPage() const {
   }
 }
 
-Rect App::wholeAreaRect() const {
-  return chrome::borderedAreaRect(orientation(), border(), barShape().thickness());
-}
+Rect App::wholeAreaRect() const { return chrome::borderedAreaRect(orientation(), border()); }
 
 Border App::border() const {
   Border b = settings_.border;
@@ -1527,7 +1527,8 @@ Size App::area() const {
 Rect App::areaRect() const {
   const Rect r = wholeAreaRect();
   if (!stripOpen()) return r;
-  // Right edge down the strip is next to the bar, at the area's left.
+  // Right edge down the strip is at the area's left, by the device's
+  // bottom edge, as right edge up it is at the right.
   const int x = orientation() == Orientation::RightEdgeDown ? r.x + keyboard::kStripW : r.x;
   return {x, r.y, r.w - keyboard::kStripW, r.h};
 }
@@ -1859,6 +1860,8 @@ int App::prefsPanelBottom() const {
       return formBox(formTop(kTextOptionCount - 1)).bottom() + layout().px(8);
     case PrefsPanel::Buttons:
       return buttonsLayout().bottom;
+    case PrefsPanel::FloatingBar:
+      return floatingBarLayout().bottom;
   }
   return 0;
 }
@@ -1895,8 +1898,10 @@ Point App::dialogShift(const Rect& r) const {
   // Upright these dialogs keep their place down the screen, as far up as
   // the area moved, and are centered across the area: inside an 8 px
   // border on both sides that is where they were, 8 px from the screen's
-  // edges, and with uneven sides it keeps the space each side even.
-  if (!turned(orientation())) return {(area().w - kScreenW) / 2, area().h - chrome::kBarY};
+  // edges, and with uneven sides it keeps the space each side even. They
+  // keep the place on the screen they had above the device bar, until it
+  // went: laid out on an area 720 px tall, they end 88 px above the foot.
+  if (!turned(orientation())) return {(area().w - kScreenW) / 2, area().h - kScreenH};
   return {(area().w - kScreenW) / 2, (area().h - r.h) / 2 - r.y};
 }
 
@@ -2193,19 +2198,28 @@ Refresh App::showPage(int next) {
 Refresh App::toggleMenu() {
   if (overlay_ == Overlay::Menu) return closeOverlay("menu_button");
   if (overlay_ != Overlay::None) return Refresh::None;
+  // A screen with no menus (a card app may have none): nothing.
+  int n = 0;
+  const chrome::Menu* m = menus(n);
+  if (!m || n == 0) {
+    log("ui: menu none");
+    return Refresh::None;
+  }
   // Full screen, the menus open from the title row: the bars show first.
   if (barsHidden()) readerShowBars(true, "menu");
   overlay_ = Overlay::Menu;
   openMenu_ = 0;
-  int n;
-  log("ui: menu open title=%s", menus(n)[0].title);
+  log("ui: menu open title=%s", m[0].title);
   return Refresh::Fast;
 }
 
 Refresh App::runAction(ButtonAction a, bool fromBar) {
   switch (a) {
     case ButtonAction::Nothing:
-      return Refresh::None;  // a blank slot ignores taps
+    case ButtonAction::Time:  // no longer offered (settings.h)
+    case ButtonAction::Scroll:
+    case ButtonAction::Esc:
+      return Refresh::None;
     case ButtonAction::Home:
       return goHome();
     case ButtonAction::Menu:
@@ -2225,7 +2239,6 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
     default:
       break;
   }
-  if (fromBar && (overlay_ == Overlay::Menu || overlay_ == Overlay::Popup)) return closeOverlay("tap_outside");
   // Edit Categories' list pages with Up and Down, as a list does.
   if (overlay_ == Overlay::EditCategories && (a == ButtonAction::Up || a == ButtonAction::Down))
     return page(a == ButtonAction::Up ? -1 : +1);
@@ -2243,10 +2256,8 @@ Refresh App::runAction(ButtonAction a, bool fromBar) {
       return page(-1);
     case ButtonAction::Down:
       return page(+1);
-    case ButtonAction::Esc:
-      return escape(fromBar ? "bar" : "button");
     default:
-      return Refresh::None;  // Time shows the clock and does nothing
+      return Refresh::None;
   }
 }
 
@@ -2597,8 +2608,8 @@ int App::popupItems(const char* const** items) const {
       *items = kAutoSleepNames;
       return kAutoSleepChoiceCount;
     case PopupKind::Button:
-      *items = isSideButton(static_cast<Control>(popupControl_)) ? kSideActionNames : kActionNames;
-      return kButtonActionCount;
+      *items = isSideButton(static_cast<Control>(popupControl_)) ? actionListNames().side : actionListNames().slot;
+      return isSideButton(static_cast<Control>(popupControl_)) ? kSideButtonActionCount : kFloatSlotActionCount;
     case PopupKind::TextOption: {
       const auto o = static_cast<TextOption>(popupControl_);
       *items = textOptionChoiceNames(o);
@@ -2681,8 +2692,13 @@ int App::popupSelected() const {
       for (int i = 0; i < kAutoSleepChoiceCount; ++i)
         if (kAutoSleepChoices[i] == settings_.autoSleepMinutes) return i;
       return 0;
-    case PopupKind::Button:
-      return static_cast<int>(settings_.buttons[popupControl_]);
+    case PopupKind::Button: {
+      int n = 0;
+      const ButtonAction* list = controlActions(static_cast<Control>(popupControl_), n);
+      for (int i = 0; i < n; ++i)
+        if (list[i] == settings_.buttons[popupControl_]) return i;
+      return 0;
+    }
     case PopupKind::TextOption:
       return textOptionValue(settings_, static_cast<TextOption>(popupControl_));
     case PopupKind::Lowercase:
@@ -2878,13 +2894,10 @@ Refresh App::popupChosen(int index) {
       // Never refused: taking Home off the last control moves it
       // (homeTarget()), and the panel's Home line says where.
       const auto c = static_cast<Control>(popupControl_);
-      const SetResult r = setControlAction(settings_.buttons, settings_.barSlots, c, static_cast<ButtonAction>(index),
-                                           settings_.barLayout);
-      if (r != SetResult::Unchanged) {
+      int n = 0;
+      const ButtonAction* list = controlActions(c, n);
+      if (index >= 0 && index < n && setControlAction(settings_.buttons, c, list[index]) != SetResult::Unchanged)
         settingsChanged_ = true;
-        homeMovedTo_ = -1;
-      }
-      if (r == SetResult::HomeGiven) homeGiven(homeTarget(c, settings_.barLayout), "action");
       break;
     }
     case PopupKind::TextOption: {
@@ -2974,8 +2987,6 @@ Refresh App::noteRefresh(Refresh r) {
       r = fullRefresh();
     card_->fresh = false;
   }
-  // After every input: a focus left behind on another screen or page goes.
-  dropStaleFocus();
   // What a drag near the right edge began on is drawn again.
   if (r != Refresh::None) r = moreRefresh(r, dropScroll("redraw"));
   if (r != Refresh::None && r != Refresh::CursorLine) redrawAll_ = true;
@@ -3016,30 +3027,7 @@ Refresh App::release(int x, int y, uint32_t heldMs, uint32_t nowMs) {
   const UseFont use(*this, screenFont());
   if (scroll_.on()) return liftScroll(x, y, heldMs);
   if (content_.on()) return liftContent(x, y, heldMs);
-  if (navActive_) {
-    // The Navigator's control: a flick moves the focus, a tap is Go
-    // (flick.h), as the reader holds the screen.
-    navActive_ = false;
-    const Point p = portraitToScreen(orientation(), x, y);
-    const NavResult r = classifyNav(flickX_, flickY_, p.x, p.y, heldMs, navShortWay());
-    log("ui: nav start=%d,%d end=%d,%d dx=%d dy=%d ms=%lu result=%s reason=%s", flickX_, flickY_, p.x, p.y,
-        p.x - flickX_, p.y - flickY_, static_cast<unsigned long>(heldMs), navMoveName(r.move), r.reason);
-    if (r.move == NavMove::None) return Refresh::None;
-    return noteRefresh(navigate(r.move));
-  }
-  if (!flickActive_) return Refresh::None;
-  flickActive_ = false;
-  // Up and down as the reader sees them: the flick is classified on the
-  // screen, the same way the bar is drawn.
-  const Point p = portraitToScreen(orientation(), x, y);
-  x = p.x;
-  y = p.y;
-  const Rect slot = chrome::deviceBarSlot(flickSlot_, barShape(), orientation());
-  const FlickResult r = classifyFlick(flickX_, flickY_, x, y, heldMs, slot.y + slot.h / 2);
-  log("ui: flick slot=%d start=%d,%d end=%d,%d dy=%d ms=%lu result=%s reason=%s", flickSlot_ + 1, flickX_, flickY_, x,
-      y, y - flickY_, static_cast<unsigned long>(heldMs), flickName(r.flick), r.reason);
-  if (r.flick == Flick::None) return Refresh::None;
-  return noteRefresh(runAction(r.flick == Flick::Up ? ButtonAction::Up : ButtonAction::Down, true));
+  return Refresh::None;
 }
 
 Control controlForKey(Key k, Orientation o) {
@@ -3058,37 +3046,22 @@ Control controlForKey(Key k, Orientation o) {
 Refresh App::keyAny(Key k) {
   static const char* const kKeys[] = {"bottom", "left", "right"};
   const Control c = controlForKey(k, orientation());
-  const ButtonAction a = settings_.buttons[static_cast<int>(c)];
+  // The home button is Home, whatever its byte in the record says.
+  const ButtonAction a = c == Control::BottomButton ? ButtonAction::Home : settings_.buttons[static_cast<int>(c)];
   log("ui: key %s action=\"%s\"", kKeys[static_cast<int>(k)], controlActionName(c, a));
   return runAction(a, false);
 }
 
+Refresh App::holdHome(uint32_t nowMs) {
+  nowMs_ = nowMs;
+  const UseFont use(*this, screenFont());
+  dropContent("key");
+  const Refresh was = dropScroll("key");
+  log("ui: key bottom hold");
+  return noteRefresh(moreRefresh(was, openFloatingBar()));
+}
+
 Refresh App::tapAny(int x, int y) {
-  flickActive_ = false;  // a new contact: the last one has ended
-  navActive_ = false;
-  // The Navigator's control: nothing yet; release() decides what the
-  // contact was.
-  if (!barsHidden() && settings_.barLayout == BarLayout::Navigator && chrome::navigatorRect(orientation()).contains(x, y)) {
-    navActive_ = true;
-    flickX_ = x;
-    flickY_ = y;
-    return Refresh::None;
-  }
-  // Full screen with its bars hidden, the bar's place is the screen's.
-  const int slot = barsHidden() ? -1 : chrome::deviceBarSlotAt(x, y, barShape(), orientation());
-  if (slot >= 0) {
-    const ButtonAction a = settings_.buttons[static_cast<int>(layoutSlot(settings_.barLayout, slot))];
-    log("ui: bar slot=%d action=\"%s\"", slot + 1, buttonActionName(a));
-    if (a == ButtonAction::Scroll) {
-      // Nothing yet: release() decides whether it was a flick or a tap.
-      flickActive_ = true;
-      flickSlot_ = slot;
-      flickX_ = x;
-      flickY_ = y;
-      return Refresh::None;
-    }
-    return runAction(a, true);
-  }
   // A tap on the black border is taken where the area meets it, so what
   // is drawn along the area's edge keeps the border's reach as well.
   if (border().any()) {
@@ -3098,7 +3071,7 @@ Refresh App::tapAny(int x, int y) {
   }
   // The keyboard strip, turned: a key, wherever the screen is.
   // With anything open over the screen, it is a tap outside that.
-  if (stripOpen() &&
+  if (stripOpen() && overlay_ != Overlay::FloatingBar &&
       (overlay_ == Overlay::None || overlay_ == Overlay::NameCategory || overlay_ == Overlay::WifiText) &&
       stripKeysRect().contains(x, y)) {
     const Rect k = stripKeysRect();
@@ -3121,30 +3094,25 @@ Refresh App::tapAny(int x, int y) {
   return tapArea(x, y);
 }
 
-Refresh App::tapArea(int x, int y) {
-  // A tap on the screen lets go of the focus, whatever it then does.
-  const bool hadFocus = focusedItem() >= 0;
-  focused_ = false;
-  const Refresh r = tapScreen(x, y);
-  return hadFocus ? moreRefresh(r, Refresh::Fast) : r;
-}
+Refresh App::tapArea(int x, int y) { return tapScreen(x, y); }
 
 Refresh App::tapScreen(int x, int y) {
   // Full screen with its bars hidden: the whole screen is the page's.
   if (barsHidden()) return tapReader(x, y);
-  const char* title = screenTitle();
-  char time[8];
-  formatShortTime(now(nowMs_), timeFormat(), time, sizeof(time));
+  // The category picker, or a Preferences panel's picker of panels, and
+  // Datebook's arrows; then anywhere else on the title row opens the menu
+  // bar, as on Palm OS 3.5
+  // (docs/without-the-device-bar.md, "An app's title row").
   const chrome::TitleRow row = titleRow();
-  const Rect tab = {0, 0, chrome::titleTabWidth(title ? title : time, !title, row), row.h};
-  if (tab.contains(x, y)) return toggleMenu();
-
-  // The category picker, or a Preferences panel's picker of panels.
   if (titlePickerTaps()) {
     const std::string value = titlePickerValue();
     const Rect picker = chrome::titlePickerRect(value.c_str(), area(), row);
     if (picker.contains(x, y)) return tapTitlePicker();
   }
+  // Datebook's previous and next arrows keep the title row's right.
+  if (screen_ == Screen::Datebook && (datebookArrow(0).contains(x, y) || datebookArrow(1).contains(x, y)))
+    return tapDatebook(x, y);
+  if (y >= 0 && y < row.h) return toggleMenu();
   if (inEditor()) return tapMemoView(x, y);
   if (kbBelow() && y >= kbRuleY()) {
     const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY());
@@ -3308,67 +3276,6 @@ Refresh App::homeStep() {
   return Refresh::None;
 }
 
-// The screens that take focus in v1, and their page's items: the
-// launcher's cells; the Memos list's rows, a card app's list's, Files', and
-// the Tasks list's tasks, across the list to the scroll bar.
-App::FocusPage App::focusPage() const {
-  FocusPage f;
-  if (kbOpen_) return f;  // typing: the keys, not the focus
-  const LineLayout l = layout();
-  int first = 0;
-  if (screen_ == Screen::Launcher) {
-    const int cols = launcherCols(), cellW = launcherCellW(), cellH = launcherCellH(), perPage = launcherPerPage();
-    const int shown = static_cast<int>(launcherShown().size());
-    f.cols = cols;
-    first = launcherPage_ * perPage;
-    f.prev = launcherPage_ > 0;
-    f.next = first + perPage < shown;
-    for (int i = 0; i < perPage && first + i < shown; ++i) {
-      const int cx = (i % cols) * cellW, cy = l.titleH() + (i / cols) * cellH;
-      // As wide as a tapped cell's block, and as tall, but 4 px higher, so
-      // its margins above the icon and below the label are even (13 px).
-      f.items.push_back({cx + 4 + (cellW - kCellW) / 2, cy + 4, 106, cellH - 4});
-      f.keys.push_back(first + i);
-    }
-  } else if (screen_ == Screen::Files && filesFolder_) {
-    const int rows = filesRowsPerPage(), rowH = l.rowH(), top = filesLayout().listTop;
-    first = currentPage() * rows;
-    f.prev = first > 0;
-    f.next = first + rows < filesRowCount();
-    for (int r = 0; r < rows && first + r < filesRowCount(); ++r) {
-      f.items.push_back({kListFocusLeft, top + r * rowH, area().w - kListFocusRight - kListFocusLeft, rowH});
-      f.keys.push_back(first + r);
-    }
-  } else if (screen_ == Screen::Memos || screen_ == Screen::Records) {
-    const bool memos = screen_ == Screen::Memos;
-    const int rows = memos ? listRowsPerPage() : recordRowsPerPage();
-    const int rowH = memos ? memoRowH() : l.rowH(), top = memos ? memoTypeIn(memosFont()).listTop : l.listTop();
-    const int count = memos ? book_.count() : static_cast<int>(recordList().size());
-    first = currentPage() * rows;
-    f.prev = first > 0;
-    f.next = first + rows < count;
-    for (int r = 0; r < rows && first + r < count; ++r) {
-      f.items.push_back({kListFocusLeft, top + r * rowH, area().w - kListFocusRight - kListFocusLeft, rowH});
-      f.keys.push_back(first + r);
-    }
-  } else if (screen_ == Screen::Tasks && !taskEditing_) {
-    std::vector<std::pair<int, int>> placed;
-    placeTaskPage(tasksPage_, placed);
-    const TaskLayout& tl = taskLayout();
-    const int bottom = taskListBottom();
-    f.prev = tasksPage_ > 0;
-    f.next = tasksPage_ + 1 < taskPages();
-    for (const auto& [row, top] : placed) {
-      if (row < 0 || tl.rows[static_cast<size_t>(row)].heading || tl.rows[static_cast<size_t>(row)].task < 0) continue;
-      // A task taller than the page is cut at its foot, and so is its block.
-      const int h = std::min(taskRowGeom(tl.rows[static_cast<size_t>(row)], top).h, bottom - top);
-      f.items.push_back({kListFocusLeft, top, area().w - kListFocusRight - kListFocusLeft, h});
-      f.keys.push_back(row);  // its row in the list: headings make the page's rows not consecutive
-    }
-  }
-  return f;
-}
-
 Refresh App::tapMemos(int x, int y) {
   if (newButton().contains(x, y)) return newMemo();
   const int listTop = memoTypeIn(memosFont()).listTop;
@@ -3451,6 +3358,7 @@ Refresh App::tapPrefs(int x, int y) {
     }
     return Refresh::None;
   }
+  if (prefsPanel_ == PrefsPanel::FloatingBar) return tapFloatingBarPanel(x, y);
   return tapButtonsPanel(x, y);
 }
 
@@ -3505,24 +3413,15 @@ Refresh App::prefsDefault() {
     if (settings_.fontFamily != was.fontFamily) useFontFamily("default");
     return changed ? Refresh::Fast : Refresh::None;
   }
-  ButtonAction d[kAllControlCount];
-  Settings::defaultButtons(d);
-  bool changed = settings_.barSlots != kDefaultBarSlots;
-  settings_.barSlots = kDefaultBarSlots;
-  for (int c = 0; c < kAllControlCount; ++c) {
-    changed |= settings_.buttons[c] != d[c];
-    settings_.buttons[c] = d[c];
-  }
-  homeMovedTo_ = -1;
-  // Back to the Button Bar: the area changes size, as for the bar's layout.
-  const bool relaid = settings_.barLayout != BarLayout::Slots;
-  const Places p = places();
-  settings_.barLayout = BarLayout::Slots;
-  if (relaid) keepPlaces(p);
-  changed |= relaid;
+  const Settings was = settings_;
+  const bool floating = prefsPanel_ == PrefsPanel::FloatingBar;
+  if (floating)
+    setFloatingBarDefaults(settings_);
+  else
+    setSideButtonDefaults(settings_);
+  const bool changed = !(settings_ == was);
   settingsChanged_ |= changed;
-  log("ui: buttons default changed=%d", changed ? 1 : 0);
-  if (relaid) return fullRefresh();
+  log("ui: %s default changed=%d", floating ? "floating_bar" : "buttons", changed ? 1 : 0);
   return changed ? Refresh::Fast : Refresh::None;
 }
 
@@ -3585,6 +3484,8 @@ Refresh App::tapOverlay(int x, int y) {
       return tapFileDetails(x, y);
     case Overlay::ReaderFont:
       return tapReaderFont(x, y);
+    case Overlay::FloatingBar:
+      return tapFloatingBar(x, y);
     case Overlay::TimerDone:
       if (timerDoneOk().contains(x, y)) return dismissTimer("ok");
       return Refresh::None;
@@ -3802,20 +3703,16 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
     }
   }
   const DateTime t = now(nowMs);
-  char time[8];
-  shownTime(t, time, sizeof(time));
   // Only the cursor's line changed: redraw just its band. The whole screen
   // is drawn clipped to the band, so every pixel in it ends as a whole draw
   // would leave it, and every change since the last draw lies inside it.
-  // A new minute in the device bar is outside it.
-  const bool lineOnly = keepUnchanged && !redrawAll_ && changedRow_ >= 0 && editing() && overlay_ == Overlay::None && changedRow_ == cursorRow() &&
-                        std::strcmp(time, drawnTime_) == 0;
+  const bool lineOnly = keepUnchanged && !redrawAll_ && changedRow_ >= 0 && editing() && overlay_ == Overlay::None &&
+                        changedRow_ == cursorRow();
   const Rect drawn = lineOnly ? cursorLineBand() : screen;
   changedRow_ = -2;  // whatever changed is on the panel after this draw
   redrawAll_ = false;
   s.setClip(drawn);
   s.clear(kWhite);
-  std::memcpy(drawnTime_, time, sizeof(drawnTime_));
   drawScreen(s, t);
   // Overlays draw in the area's coordinates; a dialog shifted on from there.
   // In the screen's font, as the screen.
@@ -3828,8 +3725,8 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
   }
   s.setShiftX(0);
   s.setShiftY(0);
-  // Dark: everything drawn but the device bar turned over, in one place, so
-  // each app draws as it always has. Only what was drawn: the clip is
+  // Dark: everything drawn turned over, in one place, so each app draws as
+  // it always has; the floating bar with it, black on white. Only what was drawn: the clip is
   // `drawn`, and the rest of the screen holds an earlier draw, turned over
   // already. Gray4's levels go to their mirrors, dark to light.
   if (dark()) s.invert(darkRect());
@@ -3847,18 +3744,7 @@ Rect App::draw(Surface& s, uint32_t nowMs, bool keepUnchanged) const {
 }
 
 Rect App::darkRect() const {
-  if (barsHidden()) return {0, 0, turned(orientation()) ? kScreenH : kScreenW, turned(orientation()) ? kScreenW : kScreenH};
-  // The bar runs the whole length of one edge: the rest is a rectangle.
-  const Rect b = chrome::deviceBarRect(orientation(), barShape().thickness());
-  switch (orientation()) {
-    case Orientation::Upright:
-      return {0, 0, kScreenW, b.y};
-    case Orientation::RightEdgeUp:
-      return {0, 0, b.x, kScreenW};
-    case Orientation::RightEdgeDown:
-      break;
-  }
-  return {b.right(), 0, kScreenH - b.right(), kScreenW};
+  return {0, 0, turned(orientation()) ? kScreenH : kScreenW, turned(orientation()) ? kScreenW : kScreenH};
 }
 
 namespace {
@@ -3884,14 +3770,14 @@ void App::drawKeyboard(Surface& s) const {
 }
 
 void App::drawScreen(Surface& s, const DateTime& now) const {
-  // Everything but the device bar draws in the area's coordinates. The
+  // Everything but the keyboard strip draws in the area's coordinates. The
   // clip is in the screen's.
   const Rect whole = s.clip();
   const Rect ar = areaRect();
   const Size sz = area();
   s.setShiftX(ar.x);
   s.setShiftY(ar.y);
-  // Full screen, the screen draws over the device bar's place as well.
+  // Full screen, the screen draws inside the border alone.
   const bool full = fullScreen();
   s.setClip(intersect(whole, full ? chrome::borderedScreenRect(orientation(), border()) : ar));
   // With the keyboard open, a screen other than a memo (which lays itself
@@ -3900,8 +3786,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   if (aboveKeyboard) s.setClip(intersect(whole, {ar.x, ar.y, sz.w, kbRuleY()}));
   const Rect above = s.clip();  // in drawing coordinates, the area's
   const Rect aboveOnScreen = {above.x + ar.x, above.y + ar.y, above.w, above.h};
-  // The screen in its font; the strip and the bar after it in the default
-  // font.
+  // The screen in its font; the strip after it in the default font.
   const UseFont use(*this, screenFont());
   switch (screen_) {
     case Screen::Count:
@@ -3986,7 +3871,6 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   }
   // The action bar's rule across the area, over its buttons.
   if (actionBarShown()) s.fill({0, actionBarTop(), sz.w, kActionRuleH}, kBlack);
-  drawFocus(s);
   const chrome::TitleRow row = titleRow();
   const Font& titleBold = row.bold ? *row.bold : fonts::kBold;
   char time[8];
@@ -4062,8 +3946,7 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
              (!onRecords() || titlePickerTaps())) {
     chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
   }
-  // The keyboard strip, turned, beside the bar; then the bar. Both on the
-  // screen, in the default font.
+  // The keyboard strip, turned, on the screen, in the default font.
   const UseFont system(*this, settings_.fontFamily);
   s.setClip(whole);
   if (stripOpen()) {
@@ -4074,8 +3957,6 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
   }
   s.setShiftX(0);
   s.setShiftY(0);
-  chrome::deviceBar(s, &settings_.buttons[static_cast<int>(layoutSlot(settings_.barLayout, 0))], barShape(), time,
-                    barState());
 }
 
 void App::drawLauncher(Surface& s, const DateTime&) const {
@@ -4245,6 +4126,10 @@ void App::drawPrefs(Surface& s, const DateTime& now) const {
       formRowLabel(s, top, kBorderRowLabels[e]);
       chrome::formPickerRow(s, top, formBox(top), borderValue(settings_.border, e), l);
     }
+    return;
+  }
+  if (prefsPanel_ == PrefsPanel::FloatingBar) {
+    drawFloatingBarPanel(s);
     return;
   }
   drawButtonsPanel(s);
@@ -4425,17 +4310,12 @@ void App::drawOverlay(Surface& s) const {
       // A category picker's Edit Categories… sits under a rule.
       const bool cats = popupKind_ == PopupKind::ListCategory || popupKind_ == PopupKind::RecordCategory ||
                         popupKind_ == PopupKind::DetailsCategory || popupKind_ == PopupKind::AppCategory;
-      // The Buttons panel's action list: each action's icon, as the bar
-      // draws it, in the bar's font.
+      // The Buttons and Floating Bar panels' action lists: each action's
+      // icon, as the floating bar draws it.
       chrome::PopupIcons icons;
-      static const ButtonAction kAllActions[kButtonActionCount] = {
-          ButtonAction::Home, ButtonAction::Menu,    ButtonAction::Keyboard,    ButtonAction::Time,
-          ButtonAction::Up,   ButtonAction::Down,    ButtonAction::Nothing,     ButtonAction::Scroll,
-          ButtonAction::FullRefresh, ButtonAction::Rotation, ButtonAction::Light, ButtonAction::Esc};
-      char time[8];
       if (popupKind_ == PopupKind::Button) {
-        shownTime(now(nowMs_), time, sizeof(time));
-        icons = {kAllActions, time, barState()};
+        int count = 0;
+        icons = {controlActions(static_cast<Control>(popupControl_), count), barState()};
       }
       chrome::popupList(s, popupBox_, items, n, popupSelected(), cats ? n - 1 : -1, popupItemH_, popupItemFonts(),
                         layout(), icons);
@@ -4476,6 +4356,9 @@ void App::drawOverlay(Surface& s) const {
       return;
     case Overlay::ReaderFont:
       drawReaderFont(s);
+      return;
+    case Overlay::FloatingBar:
+      drawFloatingBar(s);
       return;
     case Overlay::FileDetails:
       drawFileDetails(s);
@@ -5366,9 +5249,6 @@ Refresh App::editorRefresh(const EditorView& before) {
                 after.cursorRow >= 0 && after.cursorRow < rows;
   for (int r = 0; r < rows; ++r)
     if (r != after.cursorRow) oneRow = oneRow && after.rows[r] == before.rows[r];
-  char time[8];
-  formatShortTime(now(nowMs_), timeFormat(), time, sizeof(time));
-  oneRow = oneRow && std::strcmp(time, drawnTime_) == 0;
   if (oneRow && (changedRow_ == -2 || changedRow_ == after.cursorRow)) {
     changedRow_ = after.cursorRow;
     return Refresh::CursorLine;
@@ -5655,11 +5535,11 @@ Rect App::cursorLineBand() const {
   const MemoType& t = memoType();
   const int top = areaRect().y + (t.lineTop + row * t.pitch - 4) / 8 * 8;
   if (!stripOpen()) return {0, top, screenWidth(orientation()), t.bandH};
-  // Turned, the text beside the strip and the strip's rule: 472 px, whole
+  // Turned, the text beside the strip and the strip's rule: 552 px, whole
   // bytes of the panel's x axis from its edge (0 right edge up; right edge
-  // down, the screen's 328 to 800 is the panel's 0 to 472). The strip and
-  // the bar are left alone.
-  constexpr int kTextBand = 472;
+  // down, the screen's 248 to 800 is the panel's 0 to 552). The strip is
+  // left alone.
+  constexpr int kTextBand = 552;
   const int x = orientation() == Orientation::RightEdgeUp ? 0 : screenWidth(orientation()) - kTextBand;
   return {x, top, kTextBand, t.bandH};
 }
@@ -5800,7 +5680,6 @@ void App::sleep(uint32_t nowMs, int batteryPercent, bool lowBattery) {
   if (records() && !commitRecord("sleep") && overlay_ == Overlay::None) recordNotSaved();
   if (card_) saveCardAppState("sleep");
   saveCardPlace();
-  flickActive_ = false;
   dropContent("sleep");
   dropScroll("sleep");
   sleepClock_ = clockMs(nowMs) / 1000;
@@ -5991,7 +5870,7 @@ const Font& sleepDateFont() {
 // Plain and calm, white on black (docs/power.md): the date first, on one
 // line in Classic, and under it when it went to sleep, the battery and how
 // to wake it, small, in Compact Standard, whatever the default font is. No
-// title tab and no device bar, since nothing on the screen answers a tap.
+// title tab and no bar, since nothing on the screen answers a tap.
 // The lines are a column 480 px wide, centered down the screen (and across
 // it, turned: App::draw).
 void App::drawSleep(Surface& s) const {

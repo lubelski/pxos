@@ -1,4 +1,4 @@
-// The on-screen keyboard, docked below the text above the device bar
+// The on-screen keyboard, docked at the foot of the screen below the text
 // (design page "Keyboard and Memos", row 1b): its three layouts, the keys'
 // places, which key a tap hits, and how it draws. Pure C++.
 //
@@ -32,8 +32,12 @@
 
 namespace ui::keyboard {
 
+// The keyboard is laid out with its foot at y 720, where the device bar's
+// top was until it went (docs/without-the-device-bar.md), and drawn moved
+// down to the app area's foot (App::kbShiftY()).
 constexpr int kRuleY = 456;   // the dock's top rule, 4 px
-constexpr int kTop = kRuleY;  // taps from here down to the device bar are the keyboard's
+constexpr int kBottom = 720;  // the foot it is laid out on
+constexpr int kTop = kRuleY;  // taps from here down to its foot are the keyboard's
 
 // The layouts, the keys' kinds, Key, keyChar(), layoutName() and the hit
 // test within a row are shared with WxOS's keyboard (keyboard_keys.h).

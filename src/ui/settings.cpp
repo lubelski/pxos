@@ -10,7 +10,7 @@ namespace ui {
 namespace {
 
 constexpr uint8_t kMagic[4] = {'X', '4', 'O', 'S'};
-constexpr uint8_t kFormatVersion = 14;
+constexpr uint8_t kFormatVersion = 15;
 
 uint32_t crc32(const uint8_t* p, size_t n) {
   uint32_t c = 0xFFFFFFFFu;
@@ -99,8 +99,6 @@ const char* buttonActionName(ButtonAction a) {
   return "?";
 }
 
-const char* barLayoutName(BarLayout l) { return l == BarLayout::Navigator ? "Navigator" : "Slots"; }
-
 const char* appearanceName(Appearance a) { return a == Appearance::Dark ? "Dark" : "Light"; }
 
 const char* lightBrightnessName(int step) { return step >= 0 && step < kLightSteps ? kBrightnessNames[step] : "?"; }
@@ -115,6 +113,10 @@ const char* controlActionName(Control c, ButtonAction a) {
     if (a == ButtonAction::Up) return "Page up";
     if (a == ButtonAction::Down) return "Page down";
   }
+  if (isFloatSlot(c)) {
+    if (a == ButtonAction::Rotation) return "Rotate";
+    if (a == ButtonAction::FullRefresh) return "Refresh";
+  }
   return buttonActionName(a);
 }
 
@@ -124,30 +126,20 @@ const char* controlLabel(Control c) {
       return "Left button:";
     case Control::RightButton:
       return "Right button:";
-    case Control::BarSlot1:
-      return "Bar slot 1:";
-    case Control::BarSlot2:
-      return "Bar slot 2:";
-    case Control::BarSlot3:
-      return "Bar slot 3:";
-    case Control::BarSlot4:
-      return "Bar slot 4:";
-    case Control::BarSlot5:
-      return "Bar slot 5:";
-    case Control::BarSlot6:
-      return "Bar slot 6:";
+    case Control::FloatSlot1:
+      return "Floating bar slot 1:";
+    case Control::FloatSlot2:
+      return "Floating bar slot 2:";
+    case Control::FloatSlot3:
+      return "Floating bar slot 3:";
+    case Control::FloatSlot4:
+      return "Floating bar slot 4:";
+    case Control::FloatSlot5:
+      return "Floating bar slot 5:";
+    case Control::FloatSlot6:
+      return "Floating bar slot 6:";
     case Control::BottomButton:
-      return "Bottom button:";
-    // The Navigator's slots, numbered from the left as the Slots layout's
-    // are: the panel shows one layout's at a time.
-    case Control::NavSlot1:
-      return "Bar slot 1:";
-    case Control::NavSlot2:
-      return "Bar slot 2:";
-    case Control::NavSlot3:
-      return "Bar slot 3:";
-    case Control::NavSlot4:
-      return "Bar slot 4:";
+      return "Home button:";
   }
   return "?";
 }
@@ -156,6 +148,27 @@ const char* controlLabel(Control c, Orientation o) {
   if (turned(o) && c == Control::LeftButton) return "Upper button:";
   if (turned(o) && c == Control::RightButton) return "Lower button:";
   return controlLabel(c);
+}
+
+const ButtonAction* controlActions(Control c, int& count) {
+  if (isSideButton(c)) {
+    count = kSideButtonActionCount;
+    return kSideButtonActions;
+  }
+  if (isFloatSlot(c)) {
+    count = kFloatSlotActionCount;
+    return kFloatSlotActions;
+  }
+  count = 0;
+  return nullptr;
+}
+
+bool actionOffered(Control c, ButtonAction a) {
+  int n = 0;
+  const ButtonAction* list = controlActions(c, n);
+  for (int i = 0; i < n; ++i)
+    if (list[i] == a) return true;
+  return false;
 }
 
 SetResult setOrientation(Settings& s, Orientation o) {
@@ -167,45 +180,30 @@ SetResult setOrientation(Settings& s, Orientation o) {
 
 Orientation rotated(const Settings& s) { return turned(s.orientation) ? Orientation::Upright : s.lastTurned; }
 
-bool hasHome(const ButtonAction buttons[kAllControlCount], int barSlots, BarLayout l) {
-  for (int k = 0; k < kAllControlCount; ++k)
-    if (buttons[k] == ButtonAction::Home && controlShown(static_cast<Control>(k), barSlots, l)) return true;
-  return false;
-}
-
-SetResult setControlAction(ButtonAction buttons[kAllControlCount], int barSlots, Control c, ButtonAction a,
-                           BarLayout l) {
+SetResult setControlAction(ButtonAction buttons[kControlCount], Control c, ButtonAction a) {
   const int ci = static_cast<int>(c);
-  if (buttons[ci] == a) return SetResult::Unchanged;
-  const ButtonAction old = buttons[ci];
+  if (!actionOffered(c, a) || buttons[ci] == a) return SetResult::Unchanged;
   buttons[ci] = a;
-  if (old == ButtonAction::Home && !hasHome(buttons, barSlots, l)) {
-    buttons[static_cast<int>(homeTarget(c, l))] = ButtonAction::Home;
-    return SetResult::HomeGiven;
-  }
   return SetResult::Changed;
 }
 
-namespace {
-// After the bar changed shape: Home on the bottom button when no control
-// shown has it.
-SetResult keepHomeShown(Settings& s) {
-  if (hasHome(s.buttons, s.barSlots, s.barLayout)) return SetResult::Changed;
-  s.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Home;
-  return SetResult::HomeGiven;
-}
-}  // namespace
-
-SetResult setBarSlots(Settings& s, int count) {
-  if (count < kMinBarSlots || count > kMaxBarSlots || count == s.barSlots) return SetResult::Unchanged;
-  s.barSlots = static_cast<uint8_t>(count);
-  return keepHomeShown(s);
+SetResult setFloatSlots(Settings& s, int count) {
+  if (count < kMinFloatSlots || count > kMaxFloatSlots || count == s.floatSlots) return SetResult::Unchanged;
+  s.floatSlots = static_cast<uint8_t>(count);
+  return SetResult::Changed;
 }
 
-SetResult setBarLayout(Settings& s, BarLayout l) {
-  if (l == s.barLayout) return SetResult::Unchanged;
-  s.barLayout = l;
-  return keepHomeShown(s);
+void setFloatingBarDefaults(Settings& s) {
+  ButtonAction d[kControlCount];
+  Settings::defaultButtons(d);
+  for (int k = 0; k < kMaxFloatSlots; ++k) s.buttons[static_cast<int>(floatSlot(k))] = d[static_cast<int>(floatSlot(k))];
+  s.floatSlots = kDefaultFloatSlots;
+}
+
+void setSideButtonDefaults(Settings& s) {
+  ButtonAction d[kControlCount];
+  Settings::defaultButtons(d);
+  for (Control c : {Control::LeftButton, Control::RightButton}) s.buttons[static_cast<int>(c)] = d[static_cast<int>(c)];
 }
 
 void formatAutoSleep(int minutes, char* out, size_t len) {
@@ -216,14 +214,12 @@ void formatAutoSleep(int minutes, char* out, size_t len) {
   }
 }
 
-void Settings::defaultButtons(ButtonAction out[kAllControlCount]) {
-  constexpr ButtonAction kDefaults[kAllControlCount] = {
-      ButtonAction::Up,   ButtonAction::Down, ButtonAction::Menu,    ButtonAction::Keyboard, ButtonAction::Time,
-      ButtonAction::Up,   ButtonAction::Down, ButtonAction::Nothing, ButtonAction::Home,
-      // The Navigator's: Menu, Keyboard | the control | Esc, Time.
-      ButtonAction::Menu, ButtonAction::Keyboard, ButtonAction::Esc, ButtonAction::Time,
+void Settings::defaultButtons(ButtonAction out[kControlCount]) {
+  constexpr ButtonAction kDefaults[kControlCount] = {
+      ButtonAction::Up,    ButtonAction::Down,     ButtonAction::Menu,        ButtonAction::Keyboard, ButtonAction::Light,
+      ButtonAction::Rotation, ButtonAction::FullRefresh, ButtonAction::Home, ButtonAction::Home,
   };
-  for (int c = 0; c < kAllControlCount; ++c) out[c] = kDefaults[c];
+  for (int c = 0; c < kControlCount; ++c) out[c] = kDefaults[c];
 }
 
 Settings Settings::defaults() {
@@ -233,7 +229,7 @@ Settings Settings::defaults() {
   defaultButtons(s.buttons);
   s.labels = LabelStyle::defaults();
   s.showLowercase = false;
-  s.barSlots = kDefaultBarSlots;
+  s.floatSlots = kDefaultFloatSlots;
   s.keyboardLayout = KeyboardLayout::Qwerty;
   s.orientation = Orientation::Upright;
   s.lastTurned = Orientation::RightEdgeUp;
@@ -243,7 +239,6 @@ Settings Settings::defaults() {
   s.fontFamily = FontFamily::Classic;
   s.border = Border::all(0);
   s.developerMode = false;
-  s.barLayout = BarLayout::Slots;
   s.timeFormat = TimeFormat::TwelveHour;
   s.appearance = Appearance::Light;
   return s;
@@ -251,13 +246,13 @@ Settings Settings::defaults() {
 
 bool Settings::operator==(const Settings& o) const {
   if (clockSeconds != o.clockSeconds || autoSleepMinutes != o.autoSleepMinutes) return false;
-  for (int i = 0; i < kAllControlCount; ++i)
+  for (int i = 0; i < kControlCount; ++i)
     if (buttons[i] != o.buttons[i]) return false;
-  return labels == o.labels && showLowercase == o.showLowercase && barSlots == o.barSlots &&
+  return labels == o.labels && showLowercase == o.showLowercase && floatSlots == o.floatSlots &&
          keyboardLayout == o.keyboardLayout && orientation == o.orientation && lastTurned == o.lastTurned &&
          lightOn == o.lightOn && lightBrightness == o.lightBrightness && lightWarmth == o.lightWarmth &&
          fontFamily == o.fontFamily && border == o.border && developerMode == o.developerMode &&
-         barLayout == o.barLayout && timeFormat == o.timeFormat && appearance == o.appearance;
+         timeFormat == o.timeFormat && appearance == o.appearance;
 }
 
 void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
@@ -268,13 +263,14 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   const uint64_t clock = static_cast<uint64_t>(s.clockSeconds);
   for (int b = 0; b < 8; ++b) out[i++] = static_cast<uint8_t>(clock >> (8 * b));
   out[i++] = s.autoSleepMinutes;
-  for (int c = 0; c < kControlCount; ++c) out[i++] = static_cast<uint8_t>(s.buttons[c]);
+  for (int c = 0; c < kControlCount; ++c)
+    out[i++] = static_cast<uint8_t>(c == static_cast<int>(Control::BottomButton) ? ButtonAction::Home : s.buttons[c]);
   out[i++] = kOldSizeWritten;
   out[i++] = kOldWeightWritten;
   out[i++] = static_cast<uint8_t>(s.labels.spacing);
   out[i++] = kOldRenderingWritten;
   out[i++] = s.showLowercase ? 1 : 0;
-  out[i++] = s.barSlots;
+  out[i++] = s.floatSlots;
   out[i++] = static_cast<uint8_t>(s.keyboardLayout);
   out[i++] = static_cast<uint8_t>(s.orientation);
   out[i++] = static_cast<uint8_t>(s.lastTurned);
@@ -284,8 +280,9 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
   out[i++] = static_cast<uint8_t>(s.fontFamily);
   for (int e = 0; e < kEdgeCount; ++e) out[i++] = s.border.px[e];
   out[i++] = s.developerMode ? 1 : 0;
-  out[i++] = static_cast<uint8_t>(s.barLayout);
-  for (int k = 0; k < kNavSlots; ++k) out[i++] = static_cast<uint8_t>(s.buttons[static_cast<int>(navSlot(k))]);
+  // The device bar's layout and the Navigator's four slots, until format
+  // 15: written 0, read for nothing.
+  for (int k = 0; k < 1 + kOldNavSlots; ++k) out[i++] = 0;
   out[i++] = static_cast<uint8_t>(s.timeFormat);
   out[i++] = static_cast<uint8_t>(s.appearance);
   const uint32_t crc = crc32(out, i);
@@ -293,6 +290,19 @@ void encodeSettings(const Settings& s, uint8_t out[kSettingsBytes]) {
 }
 
 namespace {
+
+// The controls as format 14 and older stored them: the side buttons, the
+// device bar's six slots, the bottom button, then (format 12 on) the 5-way
+// Nav layout's four slots. Read into this, then moved to today's controls
+// (fromOldControls()).
+enum OldControl : int { kOldLeft, kOldRight, kOldBarSlot1, kOldBottom = 8, kOldNavSlot1 = 9, kOldControlCount = 13 };
+constexpr ButtonAction kOldDefaults[kOldControlCount] = {
+    ButtonAction::Up,   ButtonAction::Down,     ButtonAction::Menu, ButtonAction::Keyboard, ButtonAction::Time,
+    ButtonAction::Up,   ButtonAction::Down,     ButtonAction::Nothing, ButtonAction::Home,
+    ButtonAction::Menu, ButtonAction::Keyboard, ButtonAction::Esc,  ButtonAction::Time,
+};
+constexpr int kOldBarLayoutCount = 2;  // Slots ("Button Bar"), Navigator ("5-way Nav")
+constexpr int kOldDefaultBarSlots = 5;
 
 // v0.1's actions (format 1 and 2): Applications, Menu bar, Page up, Page down.
 constexpr int kOldActionCount = 4;
@@ -302,13 +312,42 @@ constexpr ButtonAction kFromOldAction[kOldActionCount] = {ButtonAction::Home, Bu
 // How v0.2 loaded an old record: the bottom button took the Home pad's
 // action, and the device bar slot that had it took the bottom button's
 // Home. v0.2's swap rule is gone, but old records load as they did.
-void swapIntoBar(ButtonAction buttons[kAllControlCount], ButtonAction a) {
-  const int bottom = static_cast<int>(Control::BottomButton);
-  for (int k = 0; k < kDefaultBarSlots; ++k) {
-    ButtonAction& slot = buttons[static_cast<int>(barSlot(k))];
-    if (slot == a) slot = buttons[bottom];
+void swapIntoBar(ButtonAction old[kOldControlCount], ButtonAction a) {
+  for (int k = 0; k < kOldDefaultBarSlots; ++k) {
+    ButtonAction& slot = old[kOldBarSlot1 + k];
+    if (slot == a) slot = old[kOldBottom];
   }
-  buttons[bottom] = a;
+  old[kOldBottom] = a;
+}
+
+// A record from before the floating bar (format 14 and older): the side
+// buttons keep theirs, less the actions no longer offered; the device
+// bar's slots as shown (`barSlots` of them, or the 5-way Nav's four)
+// become the floating bar's, unless they were as shipped. The bottom
+// button's is dropped: it is the home button now.
+void fromOldControls(Settings& s, const ButtonAction old[kOldControlCount], int barSlots, int layout) {
+  for (Control c : {Control::LeftButton, Control::RightButton}) {
+    const ButtonAction a = old[static_cast<int>(c)];
+    s.buttons[static_cast<int>(c)] = actionOffered(c, a) ? a : ButtonAction::Nothing;
+  }
+  const bool nav = layout == 1;
+  const int shown = nav ? kOldNavSlots : barSlots;
+  const int first = nav ? kOldNavSlot1 : kOldBarSlot1;
+  bool asShipped = nav || barSlots == kOldDefaultBarSlots;
+  for (int k = 0; k < shown && asShipped; ++k) asShipped = old[first + k] == kOldDefaults[first + k];
+  setFloatingBarDefaults(s);
+  if (asShipped) return;
+  ButtonAction kept[kMaxFloatSlots];
+  int n = 0;
+  for (int k = 0; k < shown && n < kMaxFloatSlots; ++k)
+    if (actionOffered(Control::FloatSlot1, old[first + k])) kept[n++] = old[first + k];
+  // Fewer than four: the floating bar's defaults it lacks, in order.
+  for (int k = 0; k < kMaxFloatSlots && n < kMinFloatSlots; ++k) {
+    const ButtonAction d = s.buttons[static_cast<int>(floatSlot(k))];
+    if (std::find(kept, kept + n, d) == kept + n) kept[n++] = d;
+  }
+  for (int k = 0; k < n; ++k) s.buttons[static_cast<int>(floatSlot(k))] = kept[k];
+  s.floatSlots = static_cast<uint8_t>(n);
 }
 
 }  // namespace
@@ -320,7 +359,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   const bool v2 = version == 2 && len == kSettingsBytesV2;
   const bool v3 = version == 3 && len == kSettingsBytesV3;
   const bool v4 = version == 4 && len == kSettingsBytesV4;
-  const bool v14 = version == kFormatVersion && len == kSettingsBytes;
+  const bool v15 = version == kFormatVersion && len == kSettingsBytes;  // v14's bytes, read anew
+  const bool v14 = (version == 14 && len == kSettingsBytesV14) || v15;
   const bool v13 = (version == 13 && len == kSettingsBytesV13) || v14;  // v14 is v13 and one byte
   const bool v12 = (version == 12 && len == kSettingsBytesV12) || v13;  // v13 is v12 and one byte
   const bool v11 = (version == 11 && len == kSettingsBytesV11) || v12;  // v12 is v11 and five bytes
@@ -336,6 +376,9 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   for (int b = 0; b < 4; ++b) stored |= static_cast<uint32_t>(in[body + b]) << (8 * b);
   if (stored != crc32(in, body)) return false;
   Settings s = Settings::defaults();
+  ButtonAction old[kOldControlCount];
+  std::copy(kOldDefaults, kOldDefaults + kOldControlCount, old);
+  int oldBarSlots = kOldDefaultBarSlots, oldLayout = 0;
   size_t i = 5;
   uint64_t clock = 0;
   for (int b = 0; b < 8; ++b) clock |= static_cast<uint64_t>(in[i++]) << (8 * b);
@@ -343,7 +386,17 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
   s.autoSleepMinutes = in[i++];
   if (s.autoSleepMinutes == kOldAutoOffThree) s.autoSleepMinutes = kOldAutoOffThreeBecomes;
   if (!validAutoSleep(s.autoSleepMinutes)) return false;
-  if (v5) {
+  if (v15) {
+    // The side buttons and the floating bar's slots, each an action it
+    // offers; the home button's byte is read for nothing.
+    for (int c = 0; c < kControlCount; ++c) {
+      if (in[i] >= kButtonActionCount) return false;
+      const auto a = static_cast<ButtonAction>(in[i++]);
+      if (static_cast<Control>(c) == Control::BottomButton) continue;
+      if (!actionOffered(static_cast<Control>(c), a)) return false;
+      s.buttons[c] = a;
+    }
+  } else if (v5) {
     // Format 5 knew nine actions: Rotation came with format 6, Light with
     // 7, Esc with 12.
     const int actions = v12  ? kButtonActionCount
@@ -352,7 +405,7 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
                              : static_cast<int>(ButtonAction::Rotation);
     for (int c = 0; c < kControlCount; ++c) {
       if (in[i] >= actions) return false;
-      s.buttons[c] = static_cast<ButtonAction>(in[i++]);
+      old[c] = static_cast<ButtonAction>(in[i++]);
     }
   } else if (v3 || v4) {
     // Eight controls: the side buttons, five bar slots, the bottom button,
@@ -360,19 +413,18 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     constexpr int kOldControls = 8, kOldActions = 7;
     for (int c = 0; c < kOldControls; ++c) {
       if (in[i] >= kOldActions) return false;
-      const Control to = c == kOldControls - 1 ? Control::BottomButton : static_cast<Control>(c);
-      s.buttons[static_cast<int>(to)] = static_cast<ButtonAction>(in[i++]);
+      old[c == kOldControls - 1 ? kOldBottom : c] = static_cast<ButtonAction>(in[i++]);
     }
   } else {
     // Left button, Right button, Home pad, Menu button, in v0.1's actions.
-    ButtonAction old[4];
+    ButtonAction v01[4];
     for (int c = 0; c < 4; ++c) {
       if (in[i] >= kOldActionCount) return false;
-      old[c] = kFromOldAction[in[i++]];
+      v01[c] = kFromOldAction[in[i++]];
     }
-    s.buttons[static_cast<int>(Control::LeftButton)] = old[0];
-    s.buttons[static_cast<int>(Control::RightButton)] = old[1];
-    swapIntoBar(s.buttons, old[2]);
+    old[kOldLeft] = v01[0];
+    old[kOldRight] = v01[1];
+    swapIntoBar(old, v01[2]);
   }
   if (!v1) {
     // Size, weight, spacing, rendering: only spacing is kept.
@@ -387,8 +439,11 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     s.showLowercase = in[i++] == 1;
   }
   if (v5) {
-    if (in[i] < kMinBarSlots || in[i] > kMaxBarSlots) return false;
-    s.barSlots = in[i++];
+    // The device bar's slot count, the floating bar's from format 15.
+    if (in[i] < kMinFloatSlots || in[i] > kMaxFloatSlots) return false;
+    oldBarSlots = in[i];
+    if (v15) s.floatSlots = in[i];
+    ++i;
     if (in[i] >= kKeyboardLayoutCount) return false;
     s.keyboardLayout = static_cast<KeyboardLayout>(in[i++]);
   }
@@ -423,12 +478,14 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     if (in[i] > 1) return false;
     s.developerMode = in[i++] == 1;
   }
-  if (v12) {
-    if (in[i] >= kBarLayoutCount) return false;
-    s.barLayout = static_cast<BarLayout>(in[i++]);
-    for (int k = 0; k < kNavSlots; ++k) {
+  if (v15) {
+    i += 1 + kOldNavSlots;  // the bar's layout and the 5-way Nav's slots, until format 15
+  } else if (v12) {
+    if (in[i] >= kOldBarLayoutCount) return false;
+    oldLayout = in[i++];
+    for (int k = 0; k < kOldNavSlots; ++k) {
       if (in[i] >= kButtonActionCount) return false;
-      s.buttons[static_cast<int>(navSlot(k))] = static_cast<ButtonAction>(in[i++]);
+      old[kOldNavSlot1 + k] = static_cast<ButtonAction>(in[i++]);
     }
   }
   if (v13) {
@@ -439,9 +496,7 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     if (in[i] >= kAppearanceCount) return false;
     s.appearance = static_cast<Appearance>(in[i++]);
   }
-  // v0.2 let Home be dropped. Home now stays on at least one control the
-  // device shows.
-  if (!hasHome(s.buttons, s.barSlots, s.barLayout)) s.buttons[static_cast<int>(Control::BottomButton)] = ButtonAction::Home;
+  if (!v15) fromOldControls(s, old, oldBarSlots, oldLayout);
   const DateTime t = fromSeconds(s.clockSeconds);
   if (t.year < kMinYear || t.year > kMaxYear) return false;
   out = s;
@@ -450,9 +505,15 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
 
 namespace {
 
-constexpr const char* kControlKeys[kAllControlCount] = {
-    "left-button", "right-button", "bar-slot-1", "bar-slot-2", "bar-slot-3", "bar-slot-4", "bar-slot-5",
-    "bar-slot-6",  "bottom-button", "nav-slot-1", "nav-slot-2", "nav-slot-3", "nav-slot-4"};
+// The controls' keys, by Control; the home button has none, since it is
+// set nowhere. A settings.txt from before the floating bar has bar-layout,
+// bar-slots, bar-slot-1 to -6, bottom-button and nav-slot-1 to -4 lines;
+// they name nothing now and are skipped, so a restore leaves the floating
+// bar as it was.
+constexpr const char* kControlKeys[kControlCount] = {
+    "left-button",         "right-button",        "floating-bar-slot-1", "floating-bar-slot-2", "floating-bar-slot-3",
+    "floating-bar-slot-4", "floating-bar-slot-5", "floating-bar-slot-6", nullptr};
+constexpr const char* kFloatSlotsKey = "floating-bar-slots";
 // A settings.txt from before 2026-12-01 also has label-size, label-weight
 // and label-rendering lines; they name nothing now and are skipped.
 constexpr const char* kTextKeys[kTextOptionCount] = {"default-font"};
@@ -490,11 +551,10 @@ std::string settingsText(const Settings& s) {
   char buf[24];
   formatAutoSleep(s.autoSleepMinutes, buf, sizeof(buf));
   line("auto-sleep", buf);
-  line("bar-layout", barLayoutName(s.barLayout));
-  std::snprintf(buf, sizeof(buf), "%d", s.barSlots);
-  line("bar-slots", buf);
-  for (int c = 0; c < kAllControlCount; ++c)
-    line(kControlKeys[c], controlActionName(static_cast<Control>(c), s.buttons[c]));
+  std::snprintf(buf, sizeof(buf), "%d", s.floatSlots);
+  line(kFloatSlotsKey, buf);
+  for (int c = 0; c < kControlCount; ++c)
+    if (kControlKeys[c]) line(kControlKeys[c], controlActionName(static_cast<Control>(c), s.buttons[c]));
   for (int o = 0; o < kTextOptionCount; ++o) {
     const auto opt = static_cast<TextOption>(o);
     line(kTextKeys[o], textOptionChoiceName(opt, textOptionValue(s, opt)));
@@ -522,10 +582,6 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
   const size_t first = text.find('\n');
   if (!settingsFirstLine(text.substr(0, first))) return false;
   Settings out = s;
-  ButtonAction buttons[kAllControlCount];
-  for (int c = 0; c < kAllControlCount; ++c) buttons[c] = s.buttons[c];
-  int barSlots = s.barSlots;
-  BarLayout layout = s.barLayout;
   size_t pos = first == std::string_view::npos ? text.size() : first + 1;
   while (pos < text.size()) {
     size_t end = text.find('\n', pos);
@@ -542,12 +598,9 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
         formatAutoSleep(m, buf, sizeof(buf));
         if (value == buf) out.autoSleepMinutes = static_cast<uint8_t>(m);
       }
-    } else if (key == "bar-layout") {
-      for (int k = 0; k < kBarLayoutCount; ++k)
-        if (value == barLayoutName(static_cast<BarLayout>(k))) layout = static_cast<BarLayout>(k);
-    } else if (key == "bar-slots") {
-      for (int k = kMinBarSlots; k <= kMaxBarSlots; ++k)
-        if (value.size() == 1 && value[0] == '0' + k) barSlots = k;
+    } else if (key == kFloatSlotsKey) {
+      for (int k = kMinFloatSlots; k <= kMaxFloatSlots; ++k)
+        if (value.size() == 1 && value[0] == '0' + k) out.floatSlots = static_cast<uint8_t>(k);
     } else if (key == "keyboard-layout") {
       for (int k = 0; k < kKeyboardLayoutCount; ++k)
         if (value == keyboardLayoutName(static_cast<KeyboardLayout>(k))) out.keyboardLayout = static_cast<KeyboardLayout>(k);
@@ -576,12 +629,12 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
       for (int k = 0; k < kOrientationCount; ++k)
         if (value == orientationName(static_cast<Orientation>(k))) setOrientation(out, static_cast<Orientation>(k));
     } else {
-      for (int c = 0; c < kAllControlCount; ++c) {
-        if (key != kControlKeys[c]) continue;
+      for (int c = 0; c < kControlCount; ++c) {
+        if (!kControlKeys[c] || key != kControlKeys[c]) continue;
+        const auto ctl = static_cast<Control>(c);
         for (int a = 0; a < kButtonActionCount; ++a) {
           const auto act = static_cast<ButtonAction>(a);
-          if (value == controlActionName(static_cast<Control>(c), act) || value == buttonActionName(act))
-            buttons[c] = act;
+          if (value == controlActionName(ctl, act) || value == buttonActionName(act)) setControlAction(out.buttons, ctl, act);
         }
       }
       if (key == kOldSpacingKey)
@@ -600,13 +653,6 @@ bool applySettingsText(const char* p, size_t n, Settings& s) {
         for (const char* old : kOldCompactNames)
           if (value == old) out.fontFamily = FontFamily::Compact;
     }
-  }
-  // The buttons and the bar's slots only as a whole that keeps Home on a
-  // control the device shows.
-  if (hasHome(buttons, barSlots, layout)) {
-    for (int c = 0; c < kAllControlCount; ++c) out.buttons[c] = buttons[c];
-    out.barSlots = static_cast<uint8_t>(barSlots);
-    out.barLayout = layout;
   }
   s = out;
   return true;

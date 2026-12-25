@@ -194,11 +194,12 @@ Drawn drawn;
 // mode the queue holds what one poll saw; in the async mode it fills while a
 // refresh runs, and every input in it is applied before the next refresh.
 // Up is a contact lifting, at its last point after `ms` down: the App
-// ends a flick on a Scroll slot with it (ui::App::release).
+// ends a drag or a flick on content with it (ui::App::release).
 struct Input {
-  // Rest: a contact on a paged screen's content kept still long enough to
-  // be a tap (App::takeRestTap()).
-  enum Kind : uint8_t { Tap, Bottom, Left, Right, Up, Rest } kind;
+  // BottomHold: the home button held (FreeInk's long press), which opens
+  // the floating bar. Rest: a contact on a paged screen's content kept
+  // still long enough to be a tap (App::takeRestTap()).
+  enum Kind : uint8_t { Tap, Bottom, BottomHold, Left, Right, Up, Rest } kind;
   int16_t x, y;
   uint32_t ms;
 };
@@ -760,6 +761,8 @@ ui::Refresh apply(const Input& in, uint32_t now) {
       return app->tap(in.x, in.y, now);
     case Input::Bottom:
       return app->key(ui::Key::BottomButton, now);
+    case Input::BottomHold:
+      return app->holdHome(now);
     case Input::Left:
       return app->key(ui::Key::LeftButton, now);
     case Input::Right:
@@ -1483,7 +1486,7 @@ bool syncPollInput() {
                       static_cast<unsigned long>(now));
     if (app->syncTapDuringSession(at.x, at.y)) show(ui::Refresh::Fast);
   }
-  if (input.wasHomeKeyTapped() || input.wasPressed(InputManager::BTN_UP) ||
+  if (input.wasHomeKeyTapped() || input.wasHomeKeyLongPressed() || input.wasPressed(InputManager::BTN_UP) ||
       input.wasPressed(InputManager::BTN_DOWN))
     serial_log::print("ui: input ignored reason=syncing t=%lu\n", static_cast<unsigned long>(now));
   return app->syncStopping();
@@ -2444,25 +2447,10 @@ void devPress(const dev::Command& c, uint32_t now) {
       serial_log::print("ui: dev press button=bottom\n");
       enqueue({Input::Bottom, 0, 0, 0});
       return;
-    case dev::Button::Slot: {
-      // A tap at the middle of the slot, where it is on the device however
-      // it is held.
-      const ui::chrome::BarShape bar = app->barShape();
-      const int count = bar.count();
-      if (c.slot > count) {
-        serial_log::print("ui: dev refused reason=no_slot slot=%d bar_slots=%d\n", c.slot, count);
-        return;
-      }
-      const ui::Rect r = ui::chrome::deviceBarSlot(c.slot - 1, bar, app->orientation());
-      dev::Command tap = c;
-      tap.kind = dev::Kind::Tap;
-      tap.x = r.x + r.w / 2;
-      tap.y = r.y + r.h / 2;
-      tap.ms = dev::kTapMs;
-      serial_log::print("ui: dev press button=slot slot=%d\n", c.slot);
-      devTouch(tap, now);
+    case dev::Button::BottomLong:
+      serial_log::print("ui: dev press button=bottom-long\n");
+      enqueue({Input::BottomHold, 0, 0, 0});
       return;
-    }
     case dev::Button::Power:
       // A short press: the device sleeps once nothing is left to draw, as
       // after the button's release. Nothing over the cable wakes it.
@@ -2516,10 +2504,9 @@ void devCommand(const char* rest, uint32_t now) {
     char where[128];
     app->describe(where, sizeof(where));
     const ui::Orientation o = app->orientation();
-    serial_log::print("ui: dev status mode=%s %s orientation=%s w=%d h=%d bits=%d bar_slots=%d bar_layout=%s settled=%d\n",
+    serial_log::print("ui: dev status mode=%s %s orientation=%s w=%d h=%d bits=%d floating_bar_slots=%d settled=%d\n",
                       on ? "on" : "off", where, ui::orientationLogName(o), ui::screenWidth(o), ui::screenHeight(o),
-                      ui::kRenderMode == ui::RenderMode::Mono ? 1 : 2, app->barShape().count(),
-                      app->settings().barLayout == ui::BarLayout::Navigator ? "navigator" : "slots",
+                      ui::kRenderMode == ui::RenderMode::Mono ? 1 : 2, app->settings().floatSlots,
                       devSettled() ? 1 : 0);
     return;
   }
@@ -3012,8 +2999,8 @@ void loop() {
 
   // Any touch or button starts auto-sleep's wait again, and idle
   // compaction's.
-  if (input.wasHomeKeyTapped() || input.wasPressed(InputManager::BTN_UP) || input.wasPressed(InputManager::BTN_DOWN) ||
-      input.wasTouchPressed() || input.isTouchPressed() || powerButton.down()) {
+  if (input.wasHomeKeyTapped() || input.wasHomeKeyLongPressed() || input.wasPressed(InputManager::BTN_UP) ||
+      input.wasPressed(InputManager::BTN_DOWN) || input.wasTouchPressed() || input.isTouchPressed() || powerButton.down()) {
     autoSleep.activity(now);
     quietCompaction.activity(now);
   }
@@ -3050,10 +3037,16 @@ void loop() {
     app->syncClock(now);
   }
 
-  // FreeInk calls the bottom button the Home key.
+  // FreeInk calls the bottom button the Home key. A tap is Home; a hold of
+  // 700 ms (FreeInk's long press, fired while it is still down) opens the
+  // floating bar, and its lift is no tap.
   if (input.wasHomeKeyTapped()) {
     serial_log::print("ui: input bottom t=%lu\n", static_cast<unsigned long>(now));
     enqueue({Input::Bottom, 0, 0, 0});
+  }
+  if (input.wasHomeKeyLongPressed()) {
+    serial_log::print("ui: input bottom_hold t=%lu\n", static_cast<unsigned long>(now));
+    enqueue({Input::BottomHold, 0, 0, 0});
   }
   // The X4 Pro's two side keys: FreeInk maps Left to BTN_UP, Right to BTN_DOWN.
   if (input.wasPressed(InputManager::BTN_UP)) {

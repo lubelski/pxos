@@ -45,9 +45,9 @@ simulator unchanged.
   list, on the memo's page, whether the keyboard is up or not, as Palm's
   Memo Pad did. Saving writes only when the text changed.
 - **Typing.** Tapping the text opens the keyboard with the cursor where the
-  tap was. The text shrinks to six lines in a 480 x 400 viewport (nine in
-  Compact) with Done and Details… on the action bar at its bottom, and the
-  keys dock below it, above the device bar. The view follows the cursor. Tapping the text again moves the
+  tap was. The text shrinks to seven lines (twelve in Compact) with Done
+  and Details… on the action bar at its bottom, and the keys dock below
+  it, at the foot of the screen. The view follows the cursor. Tapping the text again moves the
   cursor. Up and Down scroll 5 lines.
 - **The keyboard.** Keys are 45 x 56 px, ten across, QWERTY by default.
   Letters, numbers (123) and symbols (#+= from numbers); ABC goes back. Shift gives
@@ -103,8 +103,8 @@ simulator unchanged.
   placed on whole pixels so they stay crisp in Mono. The layout keys keep
   their text: 123, #+= and ABC. Shift on turns its key black with a white
   arrow, in both modes.
-- **Closing the keyboard without leaving the memo** is the Keyboard
-  control in the device bar. It saves the memo and gives it the full height
+- **Closing the keyboard without leaving the memo** is its Hide key, or
+  the floating bar's Keyboard. It saves the memo and gives it the full height
   again, with the cursor's line in view.
 - **The keyboard outside a memo.** Leaving a memo by Home, a menu item or
   New Memo leaves the keyboard open on the next screen; Done and Delete
@@ -226,7 +226,7 @@ sleep. Until 2026-11-30 the item opened the device's Preferences app.
   default font and each font in itself. The list's titles are in the
   font, its numbers in the font's bold, the title row in the font's bold,
   and New, Done, Details…, the menus, popups and dialogs in the font and
-  laid out for its line; the device bar and the keyboard stay in the
+  laid out for its line; the floating bar and the keyboard stay in the
   default font. System was named Default until 2026-12-04, and until
   then the buttons and dialogs stayed in the default font. Until
   2026-12-01 Font was Small, Medium or Large, three sizes of Inter, and
@@ -281,7 +281,8 @@ with here yet.
 
 **A line refresh** is `Refresh::CursorLine`. The App asks for it only when,
 since the last draw, nothing changed but the cursor's row: not the keys,
-not the scroll bar, not the time in the device bar. `main.cpp` sends it
+not the scroll bar. (A memo shows no time since the device bar went, so a
+new minute changes nothing on it.) `main.cpp` sends it
 through one function, `showCursorLine()`, and one build flag picks what
 that is:
 
@@ -298,9 +299,8 @@ its tone buffer and in the panel's framebuffer; `App::draw()` draws the
 whole screen clipped to the band, so every pixel in the band ends as a
 whole draw would leave it and every other pixel keeps its tone, and
 `presentMono()` converts only the band's bytes. The host tests check, after
-every keypress they make, that this equals a whole draw byte for byte. A
-new minute in the device bar since the last draw, or anything else that
-changed, draws the whole screen.
+every keypress they make, that this equals a whole draw byte for byte.
+Anything else that changed since the last draw draws the whole screen.
 
 **Taps during a refresh.** Every tap and key press goes into a queue.
 Whether taps reach the queue while the panel refreshes depends on a build

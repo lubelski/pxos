@@ -12,7 +12,7 @@
 0:WAIT:^ui: prefs panel=storage from=index
 0:WAIT:^ui: shown screen=prefs:storage page=1/2 overlay=none 
 # The store's page, the last: the newest snapshot.
-700:TAP:466,632
+700:KEY:RIGHT
 0:WAIT:^ui: shown screen=prefs:storage page=2/2 overlay=none 
 0:SHOT:storage-store.png
 # Eject, on the first page: the card is powered down, safe to remove.

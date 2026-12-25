@@ -9,7 +9,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index
-200:TAP:80,207
+200:TAP:80,234
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
 0:SHOT:wifi-off.png
@@ -29,15 +29,15 @@
 0:WAIT:^ui: dialog open name=wifi_password
 0:WAIT:^ui: shown screen=prefs:wifi .*overlay=wifi_text 
 0:SHOT:wifi-password-empty.png
-300:TAP:99,556
-600:TAP:122,494
-900:TAP:193,618
-1200:TAP:169,494
-1500:TAP:122,494
-1800:TAP:146,618
+300:TAP:99,636
+600:TAP:122,574
+900:TAP:193,698
+1200:TAP:169,574
+1500:TAP:122,574
+1800:TAP:146,698
 2300:SHOT:wifi-password-typed.png
 # Join.
-3000:TAP:86,404
+3000:TAP:86,484
 0:WAIT:^ui: dialog ok name=wifi_password
 0:WAIT:^ui: wifi join start secured=1
 0:WAIT:^ui: wifi join done ok=0 reason=refused disconnect_reason=15
@@ -47,14 +47,14 @@
 # Again, with the right one.
 700:TAP:240,382
 0:WAIT:^ui: dialog open name=wifi_password
-300:TAP:99,556
-600:TAP:122,494
-900:TAP:193,618
-1200:TAP:169,494
-1500:TAP:122,494
-1800:TAP:216,494
+300:TAP:99,636
+600:TAP:122,574
+900:TAP:193,698
+1200:TAP:169,574
+1500:TAP:122,574
+1800:TAP:216,574
 2300:SHOT:wifi-password-right.png
-3000:TAP:86,404
+3000:TAP:86,484
 0:WAIT:^ui: wifi join start secured=1
 0:SHOT:wifi-joining.png
 0:WAIT:^ui: wifi join done ok=1 
@@ -65,30 +65,30 @@
 700:TAP:222,300
 0:WAIT:^ui: dialog open name=wifi_name
 0:WAIT:^ui: shown .*overlay=wifi_text 
-300:TAP:41,618
-600:TAP:287,618
-900:TAP:52,556
-1200:TAP:193,618
-1500:TAP:381,556
-1800:TAP:217,680
-2100:TAP:41,618
-2400:TAP:404,494
-2700:TAP:193,556
-3000:TAP:193,556
-3300:TAP:357,494
-3600:TAP:193,618
-3900:TAP:122,494
+300:TAP:41,698
+600:TAP:287,698
+900:TAP:52,636
+1200:TAP:193,698
+1500:TAP:381,636
+1800:TAP:217,760
+2100:TAP:41,698
+2400:TAP:404,574
+2700:TAP:193,636
+3000:TAP:193,636
+3300:TAP:357,574
+3600:TAP:193,698
+3900:TAP:122,574
 4400:SHOT:wifi-other-name.png
-5100:TAP:86,404
+5100:TAP:86,484
 0:WAIT:^ui: dialog ok name=wifi_name bytes=11
 0:WAIT:^ui: dialog open name=wifi_password
-300:TAP:404,494
-600:TAP:193,556
-900:TAP:193,556
-1200:TAP:357,494
-1500:TAP:193,618
-1800:TAP:122,494
-2500:TAP:86,404
+300:TAP:404,574
+600:TAP:193,636
+900:TAP:193,636
+1200:TAP:357,574
+1500:TAP:193,698
+1800:TAP:122,574
+2500:TAP:86,484
 0:WAIT:^ui: wifi join done ok=1 
 0:WAIT:^ui: wifi changed
 0:WAIT:^ui: shown screen=prefs:wifi 

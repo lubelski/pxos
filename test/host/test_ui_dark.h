@@ -61,35 +61,29 @@ void test_dark_appearance() {
     const int rowH = lay().titleH();
     // The icons and their labels, under the title row: turned over, pixel
     // for pixel. So are Gray4's levels, each to its mirror.
-    CHECK(differ(a, b, kScreenW, {0, rowH, kScreenW, chrome::kBarY - rowH}, true) == 0);
+    CHECK(differ(a, b, kScreenW, {0, rowH, kScreenW, kScreenH - rowH}, true) == 0);
     const std::vector<uint8_t> ga = drawnPixels(light.app, light.t, RenderMode::Gray4);
     const std::vector<uint8_t> gb = drawnPixels(dark.app, dark.t, RenderMode::Gray4);
-    CHECK(differ(ga, gb, kScreenW, {0, rowH, kScreenW, chrome::kBarY - rowH}, true) == 0);
+    CHECK(differ(ga, gb, kScreenW, {0, rowH, kScreenW, kScreenH - rowH}, true) == 0);
     // The title row: no tab, so its top left corner is black, and the
     // rule under it white across the area.
     CHECK(b[static_cast<size_t>(4) * kScreenW + 4] < 0x80);
     CHECK(!allBlack(b, kScreenW, {0, rowH - 4, kScreenW, 1}) && b[static_cast<size_t>(rowH - 4) * kScreenW + 470] >= 0x80);
     // The time in the tab's place is white text, on black.
     CHECK(!allBlack(b, kScreenW, {18, 8, 60, rowH - 16}));
-    // The device bar: black, the same as light, but a 1 px white line
-    // along its top, the edge it shares with the area.
-    const Rect bar = chrome::deviceBarRect(Orientation::Upright);
-    CHECK(differ(a, b, kScreenW, {bar.x, bar.y + 1, bar.w, bar.h - 1}, false) == 0);
-    for (int x = 0; x < kScreenW; ++x) CHECK(b[static_cast<size_t>(bar.y) * kScreenW + x] == kWhite);
-    CHECK(b[static_cast<size_t>(bar.y + 1) * kScreenW + 2] == kBlack);
+    // The floating bar is drawn over the screen, so it is turned over with
+    // it: black on white.
+    dark.holdHome();
+    renderBoth(dark.app, dark.t, "dark-floating-bar");
+    const Rect slot = dark.app.floatingBarSlotAt(0);
+    const std::vector<uint8_t> f = drawnPixels(dark.app, dark.t);
+    CHECK(f[static_cast<size_t>(slot.y + slot.h / 2) * kScreenW + slot.x + 4] >= 0x80);  // the bar's black, white
   }
 
-  // Turned each way: the line runs along the bar's side, and with the
-  // keyboard's strip open beside it the strip is turned over too.
-  for (const Orientation o : {Orientation::RightEdgeUp, Orientation::RightEdgeDown}) {
-    Rig r(darkAs(heldAs(o)));
-    const std::vector<uint8_t> b = drawnPixels(r.app, r.t);
-    const Rect bar = chrome::deviceBarRect(o);
-    const int lineX = o == Orientation::RightEdgeUp ? bar.x : bar.right() - 1;
-    const int beside = o == Orientation::RightEdgeUp ? bar.x + 1 : bar.right() - 2;
-    for (int y = 0; y < kScreenW; ++y) CHECK(b[static_cast<size_t>(y) * kScreenH + lineX] == kWhite);
-    CHECK(b[static_cast<size_t>(2) * kScreenH + beside] == kBlack);
-    if (o == Orientation::RightEdgeUp) renderBoth(r.app, r.t, "dark-turned-launcher");
+  // Turned.
+  {
+    Rig r(darkAs(heldAs(Orientation::RightEdgeUp)));
+    renderBoth(r.app, r.t, "dark-turned-launcher");
   }
 
   // Preferences > Display: Appearance's toggle, Light or Dark. Dark is
@@ -213,7 +207,8 @@ void test_dark_appearance() {
     l.openMemos();
     l.tap(200, 64 + 30);
     l.tap(300, kMemoRowY(7));
-    const Rect kb = {0, keyboard::kRuleY, kScreenW, chrome::kBarY - keyboard::kRuleY};
+    const int shift = kScreenH - keyboard::kBottom;  // the keyboard at the foot of the area
+    const Rect kb = {0, keyboard::kRuleY + shift, kScreenW, keyboard::kBottom - keyboard::kRuleY};
     CHECK(differ(drawnPixels(l.app, l.t), drawnPixels(r.app, r.t), kScreenW, {kb.x, kb.y + 1, kb.w, kb.h - 1}, true) ==
           0);
   }
@@ -227,11 +222,11 @@ void test_dark_appearance() {
     tapSeen(r, kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos));
     r.after();
     CHECK(tapSeen(r, 200, 94) == Refresh::Fast);
-    CHECK(tapSeen(r, 760, 336) == Refresh::Fast);  // slot 2, the Keyboard
+    CHECK(r.keyboardTap() == Refresh::Fast);  // slot 2, the Keyboard
     CHECK(r.at("screen=memo:1/9 page=1/1 overlay=none kb=abc held=right_edge_up"));
     r.show();
     renderBoth(r.app, r.t, "dark-strip-letters");
-    CHECK(tapSeen(r, 472 + 62 + 31, 2 * 48 + 24) != Refresh::None);  // f
+    CHECK(tapSeen(r, 552 + 62 + 31, 2 * 48 + 24) != Refresh::None);  // f
     r.show();
   }
 
@@ -270,7 +265,7 @@ void test_dark_reader() {
       setReaderPref(r, kFullScreenPref, full);
       setReaderPref(r, kPagePref, page);
       const std::vector<uint8_t> a = drawnPixels(lightDark.app, lightDark.t), b = drawnPixels(r.app, r.t);
-      const Rect text = full ? Rect{0, 0, kScreenW, kScreenH} : Rect{0, lay().titleH(), kScreenW, chrome::kBarY - lay().titleH()};
+      const Rect text = full ? Rect{0, 0, kScreenW, kScreenH} : Rect{0, lay().titleH(), kScreenW, kScreenH - lay().titleH()};
       CHECK(differ(a, b, kScreenW, text, false) == 0);
       if (page == 0) renderBoth(r.app, r.t, full ? "dark-reader-page" : "dark-reader-page-bars");
     }

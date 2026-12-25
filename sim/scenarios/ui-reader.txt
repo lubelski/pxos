@@ -1,9 +1,9 @@
 # The Reader (docs/reader.md), with tools/books/make_sample_epub.py's book
 # on the model card (sim_test.sh makes it in --card-dir): its icon opens
 # the library, a tap opens the book at its first page, full screen (no
-# title row, no device bar). A tap off the side keys shows both bars over
-# the page, and the bar's Down then turns a page on and hides them. The right
-# side button (Page down) and the side keys turn it, on into the next
+# title row, no strip). A tap off the side keys shows both bars over
+# the page, and the right side button (Page down) then turns a page on and
+# hides them. It and the side keys turn it, on into the next
 # chapter and back to the last page of the one before. A tap shows the bars,
 # the title tab opens Book, and Contents jumps to the last chapter. Home
 # keeps the place and the Reader opens there again. On the way, the strip:
@@ -27,8 +27,8 @@
 0:WAIT:^ui: reader bars=shown why=tap
 0:WAIT:^ui: shown screen=reader:page page=1/5 overlay=none bars=shown
 0:SHOT:reader-bars.png
-200:TAP:432,760
-0:WAIT:^ui: bar slot=5 action="Down"
+200:KEY:RIGHT
+0:WAIT:^ui: key right action="Page down"
 0:WAIT:^ui: reader bars=hidden why=key
 0:WAIT:^ui: reader page to=2/5 spine=1/3 from=key
 0:WAIT:^ui: shown screen=reader:page page=2/5 overlay=none bars=hidden
@@ -58,18 +58,20 @@
 0:WAIT:^ui: reader bars=shown why=tap
 0:WAIT:^ui: shown screen=reader:page page=5/5 overlay=none bars=shown
 0:SHOT:reader-strip.png
-700:DOWN:350,682
-780:MOVE:380,682,200
+700:DOWN:350,762
+780:MOVE:380,762,200
 0:WAIT:^ui: scroll start why=move
 0:WAIT:^ui: scroll step page=
-0:WAIT:^ui: shown screen=reader:page page=5/5 overlay=none bars=shown .* drawn=bar 
+# The step redraws the title's value and the strip, at the foot of the
+# screen, so the band it draws runs the screen's height ("drawn=screen").
+0:WAIT:^ui: shown screen=reader:page page=5/5 overlay=none bars=shown 
 0:SHOT:reader-line.png
 700:UP
 0:WAIT:^ui: scroll end why=lift 
 0:WAIT:^ui: reader goto spine=[23]/3 place=[0-9]+ why=line
 0:WAIT:^ui: scroll shown 
 0:SHOT:reader-line-dropped.png
-700:TAP:60,682
+700:TAP:60,762
 0:WAIT:^ui: reader file=reader-places.bin count=1 bytes=21 ok=1
 0:WAIT:^ui: reader list books=1 kept=1
 0:WAIT:^ui: reader view=library why=strip

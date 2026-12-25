@@ -5,8 +5,8 @@
 // de19f15: edge flags last until the next update(), the reported point is the
 // raw contact passed through BoardConfig::ACTIVE.touch (swap, map each axis,
 // flip), and on release `valid` clears while x and y keep the last sample. A
-// short Home-pad press reports a tap on release; one held 700 ms or more does
-// not.
+// short Home-pad press reports a tap on release; one held 700 ms reports a
+// long press once, while still down, and no tap on release.
 #pragma once
 
 #include <cstdint>
@@ -48,6 +48,7 @@ class InputManager {
   bool wasTouchReleased() const { return releasedEvent_; }
   unsigned long lastTouchHeldMs() const { return heldMs_; }
   bool wasHomeKeyTapped() const { return homeTapEvent_; }
+  bool wasHomeKeyLongPressed() const { return homeLongEvent_; }
   // Press edge of a button since the last update().
   bool wasPressed(uint8_t button) const { return button < 8 && (buttonPressEvents_ & (1u << button)); }
   bool isPressed(uint8_t button) const { return button < 8 && (buttonsDown_ & (1u << button)); }
@@ -64,6 +65,7 @@ class InputManager {
   unsigned long homeDownAt_ = 0;
   bool homeLongFired_ = false;
   bool homeTapEvent_ = false;
+  bool homeLongEvent_ = false;
   uint8_t buttonsDown_ = 0;
   uint8_t buttonPressEvents_ = 0;
 };

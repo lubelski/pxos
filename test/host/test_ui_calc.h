@@ -205,11 +205,11 @@ void test_calc_arithmetic() {
 }
 
 // The middle of key (col, row), upright with the keyboard closed: the
-// display from y 68, 88 px; the keys from y 164 to 712, 12 px in, four
+// display from y 68, 88 px; the keys from y 164 to 792, 12 px in, four
 // across and six down.
 Point calcKeyAt(int col, int row) {
   const int x0 = 12 + 456 * col / 4, x1 = 12 + 456 * (col + 1) / 4;
-  const int y0 = 164 + 548 * row / 6, y1 = 164 + 548 * (row + 1) / 6;
+  const int y0 = 164 + 628 * row / 6, y1 = 164 + 628 * (row + 1) / 6;
   return {(x0 + x1) / 2, (y0 + y1) / 2};
 }
 // The upright keypad, as the keys' labels: "M" is M-, "P" M+, "R" MR,
@@ -247,7 +247,7 @@ void test_calc_screen() {
   CHECK(r.tap(calcKey('C').x, calcKey('C').y) == Refresh::Fast);
   CHECK(r.tap(calcKey('C').x, calcKey('C').y) == Refresh::None);
   // A tap in the gap between two keys is the key whose cell it is in.
-  CHECK(r.tap(12 + 114, 164 + 91 * 2 + 45) == Refresh::Fast);  // 8's left edge
+  CHECK(r.tap(12 + 114, calcKeyAt(1, 2).y) == Refresh::Fast);  // 8's left edge
   CHECK(logged("ui: calc key=8 "));
   // The display takes no tap.
   CHECK(r.tap(240, 110) == Refresh::None);
@@ -268,7 +268,7 @@ void test_calc_screen() {
   CHECK(logged("ui: calc key=equals display=\"0.3\" pending=none memory=5 from=tap"));
 
   // Options: Recent Calculations… and About, no Preferences and no Edit.
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   CHECK(logged("ui: menu open title=Options"));
   renderBoth(r.app, r.t, "calc-menu");
   CHECK(tapMenu(r, 0) == Refresh::Fast);
@@ -277,8 +277,8 @@ void test_calc_screen() {
   CHECK(logged("ui: dialog open name=calc_tape lines=3"));
   renderBoth(r.app, r.t, "calc-tape");
   CHECK(r.tap(240, 400) == Refresh::None);  // modal
-  // OK: 40 px in, 80 px above the dialog's foot (712).
-  CHECK(r.tap(8 + 32 + 70, 712 - 80 + 28) != Refresh::None);
+  // OK.
+  CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(r.at("screen=calc page=1/1 overlay=none"));
 
   // Leaving it writes where it was, once; it opens there again.
@@ -328,20 +328,20 @@ void test_calc_screen() {
 
   // The docked keyboard types into it, on its numbers.
   tapKeys(r, "C");
-  CHECK(r.tap(kBarKeyboard, kBarY) == Refresh::Fast);
+  CHECK(r.keyboardTap() == Refresh::Fast);
   CHECK(r.at("screen=calc page=1/1 overlay=none kb=numbers"));
   const KeyAt one = keyOf('1'), two = keyOf('2'), slash = keyOf('/');
-  r.tap(one.x, one.y);
-  r.tap(two.x, two.y);
-  r.tap(slash.x, slash.y);
+  r.tap(one.x, one.y + kKbShift);
+  r.tap(two.x, two.y + kKbShift);
+  r.tap(slash.x, slash.y + kKbShift);
   CHECK(logged("ui: calc key=divide display=\"12\" pending=divide memory=5 from=keyboard"));
-  r.tap(kReturn.x, kReturn.y);  // = (Return)
+  r.tap(kReturn.x, kReturn.y + kKbShift);  // = (Return)
   CHECK(logged("ui: calc key=equals display=\"1\" pending=none memory=5 from=keyboard"));
-  r.tap(one.x, one.y);
-  r.tap(kDel.x, kDel.y);  // Back
+  r.tap(one.x, one.y + kKbShift);
+  r.tap(kDel.x, kDel.y + kKbShift);  // Back
   CHECK(logged("ui: calc key=back display=\"0\" pending=none memory=5 from=keyboard"));
   renderBoth(r.app, r.t, "calc-keyboard");
-  r.tap(kBarKeyboard, kBarY);
+  r.keyboardTap();
   CHECK(r.at("screen=calc page=1/1 overlay=none"));
 
   // Turned: six across and four down, beside the bar, and beside the
@@ -354,10 +354,8 @@ void test_calc_screen() {
     t.after();
     CHECK(t.at("screen=calc page=1/1 overlay=none held=right_edge_up"));
     renderBoth(t.app, t.t, "turned-calc");
-    // The keyboard: its Keyboard slot, the bar's second from the bottom.
-    const Rect slot = chrome::deviceBarSlot(1, 5, Orientation::RightEdgeUp);
-    const Point kb = screenToPortrait(Orientation::RightEdgeUp, slot.x + slot.w / 2, slot.y + slot.h / 2);
-    t.tap(kb.x, kb.y);
+    // The keyboard: the floating bar's Keyboard.
+    t.keyboardTap();
     CHECK(t.at("screen=calc page=1/1 overlay=none kb=numbers held=right_edge_up"));
     renderBoth(t.app, t.t, "turned-calc-keyboard");
   }

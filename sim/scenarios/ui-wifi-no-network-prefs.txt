@@ -3,7 +3,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 200:TAP:399,247
 0:WAIT:^ui: shown screen=prefs:index
-200:TAP:80,207
+200:TAP:80,234
 0:WAIT:^ui: prefs panel=wifi from=index
 0:WAIT:^ui: shown screen=prefs:wifi page=1/1 overlay=none 
 # Scan turns Wi-Fi on and scans.
@@ -15,17 +15,17 @@
 700:TAP:222,300
 0:WAIT:^ui: dialog open name=wifi_name
 0:WAIT:^ui: shown .*overlay=wifi_text 
-300:TAP:41,618
-600:TAP:334,618
-900:TAP:404,494
-1200:TAP:75,494
-1500:TAP:287,556
-1800:TAP:122,494
-2100:TAP:169,494
-2400:TAP:122,494
-3100:TAP:86,404
+300:TAP:41,698
+600:TAP:334,698
+900:TAP:404,574
+1200:TAP:75,574
+1500:TAP:287,636
+1800:TAP:122,574
+2100:TAP:169,574
+2400:TAP:122,574
+3100:TAP:86,484
 0:WAIT:^ui: dialog open name=wifi_password
-700:TAP:86,404
+700:TAP:86,484
 0:WAIT:^ui: wifi join start secured=0
 0:WAIT:^ui: wifi join done ok=0 reason=timeout disconnect_reason=201 
 0:WAIT:^ui: wifi changed

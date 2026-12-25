@@ -46,7 +46,8 @@ over, so Delete Memo over a memo in Compact is in Compact, and Preferences'
 Wi-Fi password dialog is in the default font. While a screen draws, and
 while a tap or a key is taken, `fonts::kStandard` and `kBold` are the
 screen's font (`App::UseFont`), so what a tap measures is what was drawn.
-Two things stay in the default font on every screen: the device bar and
+Two things stay in the default font on every screen: the floating bar (its
+labels in Compact) and
 the keyboard. Calc, Clock, Timer, Fonts and Sync draw in the default font
 at Classic's sizes, dialogs included; Set Time and Set Date keep Classic's
 sizes too, since their display digits and spinners are one size in every
@@ -152,13 +153,16 @@ The same rules, named in `LineLayout`:
 An app's title row and the action bar along its foot are the first part
 of PxOS without the device bar
 ([without-the-device-bar.md](without-the-device-bar.md)), built
-2026-12-24. Neither adds a setting, and the device bar stays as it is.
+2026-12-24. Neither adds a setting. Since 2026-12-25 the device bar is
+gone, and the app area is the whole screen: 480 x 800 upright, 800 x 480
+turned (`chrome::areaRect()`).
 
 - **The title row** (`chrome::titleTab()`): the app's title at the row's
   left in the screen's Bold, black on white, where the tab's white text
   was, with no rounded black tab round it. The picker, value or category
-  at the right and the 3 px rule under the row are as before, and a tap on
-  the title still opens the menus. The launcher keeps its tab (`tab`)
+  at the right and the 3 px rule under the row are as before. A tap
+  anywhere on the row opens the menu bar, but on a picker, which keeps its
+  job, or Datebook's arrows. The launcher keeps its tab (`tab`)
   until it has a bar of its own. Dark, every title row looks as before,
   since dark mode had already dropped the tab's box.
 - <a id="the-action-bar"></a>**The action bar** (`App::actionBarTop()`,
@@ -172,9 +176,9 @@ of PxOS without the device bar
 
 | | Classic | Compact |
 |---|---|---|
-| The rule's top, upright, keyboard closed | y 646 | y 658 |
-| The buttons' top | y 656 | y 668 |
-| Over the keyboard (rule at 456): the rule's top | y 386 | y 394 |
+| The rule's top, upright, keyboard closed | y 726 | y 738 |
+| The buttons' top | y 736 | y 748 |
+| Over the keyboard (rule at 536): the rule's top | y 466 | y 474 |
 
 - **Which screens:** the Memos list, a memo and every note, Tasks,
   Datebook, a card app's records, Restore, Timer, Fonts, a card app's
@@ -183,7 +187,7 @@ of PxOS without the device bar
   Drive and the Reader's page have none. Sync's Wi-Fi… stays in its page,
   under the sentence it answers (beside the log, turned), so it has none
   (chosen by default).
-- **Datebook's buttons** had been on trial 8 px above the device bar with a
+- **Datebook's buttons** had been on trial 8 px above the (since retired) device bar with a
   1 px rule 8 px above them (owner, 2026-12-12): the action bar is that
   trial made the system's, its rule 2 px. `datebookRuleY()` is the bar's
   rule.
@@ -363,36 +367,37 @@ which every screen already lays out in:
 
 | | Without | 8 px every edge | Top 8, bottom 12, sides 4 |
 |---|---|---|---|
-| Upright area (`App::areaRect()`) | 0, 0, 480 x 720 | 8, 8, 464 x 712 | 4, 8, 472 x 712 |
-| Right edge up | 0, 0, 720 x 480 | 8, 8, 712 x 464 | 8, 4, 712 x 472 |
-| Right edge down | 80, 0, 720 x 480 | 80, 8, 712 x 464 | 80, 4, 712 x 472 |
+| Upright area (`App::areaRect()`) | 0, 0, 480 x 800 | 8, 8, 464 x 784 | 4, 8, 472 x 780 |
+| Right edge up | 0, 0, 800 x 480 | 8, 8, 784 x 464 | 8, 4, 780 x 472 |
+| Right edge down | 0, 0, 800 x 480 | 8, 8, 784 x 464 | 12, 4, 780 x 472 |
 
 `chrome::borderedAreaRect(o, border)` gives the area inside the border,
-each side that meets the screen's edge moved in by its width and the side
-against the bar kept; with no border it is `chrome::areaRect()`.
+each side moved in by its width (until the device bar went, the side
+against the bar was kept); with no border it is `chrome::areaRect()`.
 `App::wholeAreaRect()` is it, and `App::area()`, `areaRect()` and
 `stripKeysRect()` start from it. Since drawing (`App::draw()` shifts each
 screen to the area's corner and clips it there) and taps (`App::tapAny()`
 takes a tap into the area's coordinates) both go through the area, they
 stay matched, and a screen that lays out for the area's size needs nothing
 of its own. The border is drawn last, over everything, and only where the
-area does not reach: upright that includes the device bar's outer edge.
+area does not reach.
 
 What needed a change, and why:
 
 - **Upright dialogs drawn at fixed places** (Set Time, Set Date, the
   alerts): `App::dialogShift()` moves them up by the top's width, so they
-  keep their place down the screen, and centers them across the area,
+  keep their place down the screen (where they were above the device bar,
+  ending 88 px above the foot: they were not moved when it went), and centers them across the area,
   `(area().w - 480) / 2`, so uneven sides leave an even gap. They are 464
   px wide: with left and right over 16 px together their outer pixels go
   under the border.
 - **Dialogs placed in the area** (Task Details, the category dialogs,
-  Wi-Fi's, the timer's alert, an app's Preferences): their foot upright was
-  712, Set Time's, and is now `App::dialogFoot()`, 8 px above the area's
-  bottom, so it stays at 712 on the screen.
-- **The keyboard**, 480 px wide, keeps its place on the screen
-  (`App::kbShiftX()` is the area's left edge, negated), and is taken
-  there; the strip, 480 px tall, keeps its place down the screen
+  Wi-Fi's, the timer's alert, an app's Preferences): their foot upright is
+  `App::dialogFoot()`, 8 px above the area's bottom: 792 on the screen
+  without a border (712, Set Time's, until the device bar went).
+- **The keyboard**, 480 px wide, keeps its place across the screen
+  (`App::kbShiftX()` is the area's left edge, negated), and sits on the
+  area's foot, so above the bottom side's border; the strip, 480 px tall, keeps its place down the screen
   (`stripKeysRect()`). Neither is centered in the area, so uneven sides do
   not move them.
 - **An app's Preferences dialog turned** has less height: eight rows
@@ -406,7 +411,7 @@ What needed a change, and why:
   does (`App::places()`, `keepPlaces()`), with one full refresh.
 
 The launcher's cells are 114 px upright and 115 turned, so four and six
-still fit across 456 and 712 px. A screen laid out for 480 px (Preferences'
+still fit across 456 and 784 px. A screen laid out for 480 px (Preferences'
 panels, Timer) is centered across the area as it is turned, and gives up
 blank margin on each side; at 12 px on both sides Timer's widest line and,
 in Compact, a panel's Done button lose a 1 px column to the border.

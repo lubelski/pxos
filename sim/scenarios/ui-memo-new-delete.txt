@@ -5,58 +5,59 @@
 200:TAP:285,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 # New: an empty memo, numbered after the last, with the keyboard up.
-200:TAP:80,676
+200:TAP:80,766
 0:WAIT:^ui: memo new
 0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none kb=letters refresh=fast n=4 
 0:SHOT:memo-new.png
 # Done with nothing typed: thrown away, back to the list.
-200:TAP:80,426
+200:TAP:80,506
 0:WAIT:^ui: memo discarded id=new reason=empty
 0:WAIT:^ui: shown screen=memos page=1/1 .*n=5 
 # New again: "Call the garage".
-200:TAP:80,676
+200:TAP:80,766
 0:WAIT:^ui: shown screen=memo:10/10 .*n=6 
-200:TAP:41,618
+200:TAP:41,698
 0:WAIT:^ui: shown .*kb=letters-shift .*n=7 
-200:TAP:193,618
+200:TAP:193,698
 0:WAIT:^ui: kb key=\*
-700:TAP:52,556
+700:TAP:52,636
 0:WAIT:^ui: kb key=\*
-700:TAP:428,556
+700:TAP:428,636
 0:WAIT:^ui: kb key=\*
-700:TAP:428,556
+700:TAP:428,636
 0:WAIT:^ui: kb key=\*
-700:TAP:217,680
+700:TAP:217,760
 0:WAIT:^ui: kb key=space
-700:TAP:216,494
+700:TAP:216,574
 0:WAIT:^ui: kb key=\*
-700:TAP:287,556
+700:TAP:287,636
 0:WAIT:^ui: kb key=\*
-700:TAP:122,494
+700:TAP:122,574
 0:WAIT:^ui: kb key=\*
-700:TAP:217,680
+700:TAP:217,760
 0:WAIT:^ui: kb key=space
-700:TAP:240,556
+700:TAP:240,636
 0:WAIT:^ui: kb key=\*
-700:TAP:52,556
+700:TAP:52,636
 0:WAIT:^ui: kb key=\*
-700:TAP:169,494
+700:TAP:169,574
 0:WAIT:^ui: kb key=\*
-700:TAP:52,556
+700:TAP:52,636
 0:WAIT:^ui: kb key=\*
-700:TAP:240,556
+700:TAP:240,636
 0:WAIT:^ui: kb key=\*
-700:TAP:122,494
+700:TAP:122,574
 0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown .*n=22 
-200:TAP:80,426
+200:TAP:80,506
 0:WAIT:^ui: memo saved id=0000000a index=10 bytes=15 ok=1
-# Done goes back to the list, which has two pages now, on the memo's page.
-0:WAIT:^ui: shown screen=memos page=2/2 .*n=23 
-200:TAP:200,94
+# Done goes back to the list, where the new memo is the tenth row of the
+# one page.
+0:WAIT:^ui: shown screen=memos page=1/1 .*n=23 
+200:TAP:200,652
 0:WAIT:^ui: shown screen=memo:10/10 .*n=24 
-# Record > Delete Memo… asks first.
-200:TAP:48,760
+# Record > Delete Memo…, from a tap on the title row, asks first.
+200:TAP:240,26
 0:WAIT:^ui: menu open title=Record
 0:WAIT:^ui: shown .*overlay=menu .*n=25 
 0:SHOT:memo-menu-record.png
@@ -64,14 +65,15 @@
 0:WAIT:^ui: menu item="Delete Memo…"
 0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=confirm_delete .*n=26 
 0:SHOT:memo-delete-alert.png
-# The alert is modal. Cancel keeps the memo.
-200:TAP:432,760
-0:WAIT:^ui: bar slot=5 action="Down"
+# The alert is modal: the side button's Page down does nothing. Cancel
+# keeps the memo.
+200:KEY:RIGHT
+0:WAIT:^ui: key right action="Page down"
 700:TAP:273,502
 0:WAIT:^ui: close overlay=confirm_delete why=cancel
 0:WAIT:^ui: shown screen=memo:10/10 page=1/1 overlay=none .*n=27 
 # Delete removes it, back to the list.
-200:TAP:48,760
+200:TAP:240,26
 0:WAIT:^ui: shown .*overlay=menu .*n=28 
 200:TAP:100,150
 0:WAIT:^ui: shown .*overlay=confirm_delete .*n=29 

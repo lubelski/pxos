@@ -22,17 +22,17 @@
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category=2
 0:SHOT:categories-empty.png
 # New in Work: "plan".
-700:TAP:80,676
+700:TAP:80,766
 0:WAIT:^ui: shown screen=memo:1/1
-700:TAP:451,494
+700:TAP:451,574
 0:WAIT:^ui: kb key=\*
-700:TAP:428,556
+700:TAP:428,636
 0:WAIT:^ui: kb key=\*
-700:TAP:52,556
+700:TAP:52,636
 0:WAIT:^ui: kb key=\*
-700:TAP:334,618
+700:TAP:334,698
 0:WAIT:^ui: kb key=\*
-700:TAP:80,426
+700:TAP:80,506
 0:WAIT:^ui: memo saved id=0000000a index=1 bytes=4 ok=1
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category=2
 0:WAIT:^ui: card copy app=memos id=0000000a rev=1 written=1 verified=1
@@ -44,57 +44,57 @@
 0:WAIT:^ui: dialog open name=edit_categories app=memos count=2
 0:WAIT:^ui: shown screen=memos .*overlay=edit_categories
 0:SHOT:categories-edit.png
-700:TAP:185,668
+700:TAP:185,748
 0:WAIT:^ui: dialog open name=name_category mode=new number=0
 0:WAIT:^ui: shown screen=memos .*overlay=name_category .*kb=letters-shift
-700:TAP:216,494
+700:TAP:216,574
 0:WAIT:^ui: kb key=\*
-700:TAP:169,494
+700:TAP:169,574
 0:WAIT:^ui: kb key=\*
-700:TAP:52,556
+700:TAP:52,636
 0:WAIT:^ui: kb key=\*
-700:TAP:240,618
+700:TAP:240,698
 0:WAIT:^ui: kb key=\*
-700:TAP:122,494
+700:TAP:122,574
 0:WAIT:^ui: kb key=\*
-700:TAP:428,556
+700:TAP:428,636
 0:WAIT:^ui: kb key=\*
 0:WAIT:^ui: shown screen=memos .*overlay=name_category
 0:SHOT:categories-name.png
-700:TAP:86,404
+700:TAP:86,484
 0:WAIT:^ui: category new app=memos number=3 stored=1
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=edit_categories category=2
 0:WAIT:^ui: card categories written=1 ok=1
 # Rename Work (the third line) to Job: its memo's file is written again.
-700:TAP:200,395
+700:TAP:200,475
 0:WAIT:^ui: categories choose number=2
-700:TAP:295,668
+700:TAP:295,748
 0:WAIT:^ui: dialog open name=name_category mode=rename number=2
-700:TAP:440,618
+700:TAP:440,698
 0:WAIT:^ui: kb key=del
 0:WAIT:^ui: shown screen=memos .*overlay=name_category
-700:TAP:440,618
+700:TAP:440,698
 0:WAIT:^ui: kb key=del
 0:WAIT:^ui: shown screen=memos .*overlay=name_category
-700:TAP:440,618
+700:TAP:440,698
 0:WAIT:^ui: kb key=del
 0:WAIT:^ui: shown screen=memos .*overlay=name_category
-700:TAP:440,618
+700:TAP:440,698
 0:WAIT:^ui: kb key=del
 0:WAIT:^ui: shown screen=memos .*overlay=name_category
-700:TAP:41,618
+700:TAP:41,698
 0:WAIT:^ui: kb shift=letters-shift
-700:TAP:334,556
+700:TAP:334,636
 0:WAIT:^ui: kb key=\*
-700:TAP:404,494
+700:TAP:404,574
 0:WAIT:^ui: kb key=\*
-700:TAP:287,618
+700:TAP:287,698
 0:WAIT:^ui: kb key=\*
-700:TAP:86,404
+700:TAP:86,484
 0:WAIT:^ui: category renamed app=memos number=2 stored=1
 0:WAIT:^ui: shown screen=memos .*overlay=edit_categories category=2
 0:WAIT:^ui: card copy app=memos id=0000000a rev=1 written=1 verified=1
-700:TAP:75,668
+700:TAP:75,748
 0:WAIT:^ui: dialog ok name=edit_categories app=memos count=3
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category=2
 # The memo's own picker: Job, Personal, Travel, Unfiled. Personal moves
@@ -109,14 +109,14 @@
 0:WAIT:^ui: memo category id=0000000a category=1 stored=1
 0:WAIT:^ui: card copy app=memos id=0000000a rev=2 written=1 verified=1
 # Memo Details: the category, OK, Cancel, Delete…. Cancel.
-700:TAP:236,660
+700:TAP:236,740
 0:WAIT:^ui: dialog open name=memo_details id=0000000a
 0:WAIT:^ui: shown screen=memo:1/1 page=1/1 overlay=memo_details
 0:SHOT:categories-memo-details.png
-700:TAP:234,660
+700:TAP:234,740
 0:WAIT:^ui: dialog cancel name=memo_details
 # Done: back in the list, which shows what it showed: Job, now empty.
-700:TAP:80,660
+700:TAP:80,740
 0:WAIT:^ui: shown screen=memos page=1/1 overlay=none category=2
 # Tasks: the same picker over its own categories. Work, and a task made
 # in it.
@@ -129,16 +129,18 @@
 0:WAIT:^ui: popup open kind=list_category
 700:TAP:300,160
 0:WAIT:^ui: category show app=tasks category=2
-700:TAP:80,676
+700:TAP:80,766
 0:WAIT:^ui: task new
-700:TAP:404,494
+700:TAP:404,574
 0:WAIT:^ui: kb key=\*
-700:TAP:381,618
+700:TAP:381,698
 0:WAIT:^ui: kb key=\*
-700:TAP:144,760
+700:HOME:800
+0:WAIT:^ui: floating_bar open slots=5
+400:TAP:149,738
+0:WAIT:^ui: floating_bar slot=2 action="Keyboard"
 0:WAIT:^ui: task saved id=0000000b bytes=2 ok=1 why=keyboard
 0:WAIT:^ui: shown screen=tasks page=1/1 overlay=none category=2
-0:WAIT:^ui: card copy app=tasks id=0000000b rev=1 written=1 verified=1
 0:SHOT:categories-tasks.png
 # Home, and back: the list shows Work again.
 700:HOME

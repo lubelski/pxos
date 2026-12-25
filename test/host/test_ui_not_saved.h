@@ -40,7 +40,7 @@ void leaveNotSaved(Rig& r, bool home, const char* title) {
 // Item `item`, called `name`, of the first menu or the Options menu.
 template <class Rig>
 void menuNotSaved(Rig& r, bool options, int item, const char* name, const char* screen, const char* title) {
-  r.tap(kBarMenu, kBarY);
+  r.menuTap();
   if (options) r.tap(200, 26);
   tapMenu(r, item);
   CHECK(logged((std::string("ui: menu item=\"") + name + "\"").c_str()));
@@ -63,7 +63,7 @@ void test_memo_not_saved_on_the_way_out() {
       // The memo stays open; a dialog over it goes first.
       const bool under = h != "sync";
       if (under) {
-        r.tap(kBarMenu, kBarY);
+        r.menuTap();
         r.tap(200, 26);
         tapMenu(r, 1);
         CHECK(over(r, "alert"));

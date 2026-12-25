@@ -501,20 +501,20 @@ void test_sleep_record() {
   reseal(bytes);
   CHECK(decodeSleepRecord(bytes, sizeof(bytes), back) && !back.app.prefsIndex && back.app.prefsPanel == 5);
   // The bit does not make a panel out of range acceptable.
-  bytes[8] = 0x80 | 8;
+  bytes[8] = 0x80 | 9;
   reseal(bytes);
   CHECK(!decodeSleepRecord(bytes, sizeof(bytes), back));
   encodeSleepRecord(r, bytes);
 
   // Values out of range, under a good CRC: screen (23: the App has
-  // twenty-three, Files the last), panel (8:
-  // eight, Display the last), app, cause,
+  // twenty-three, Files the last), panel (9:
+  // nine, Floating Bar the last), app, cause,
   // the chip flag, the battery, the low-battery flag, and a clock before
   // 2000. A record of the first version is not read.
   const struct {
     size_t at;
     uint8_t value;
-  } kBad[] = {{4, 1}, {5, 23}, {8, 8}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
+  } kBad[] = {{4, 1}, {5, 23}, {8, 9}, {9, 23}, {24, 3}, {25, 2}, {42, 101}, {42, 0xFE}, {43, 2}};
   for (const auto& k : kBad) {
     uint8_t bad[kSleepRecordBytes];
     std::memcpy(bad, bytes, sizeof(bad));
