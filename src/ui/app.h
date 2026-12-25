@@ -954,6 +954,12 @@ class App {
   int contentBottom() const { return kbBelow() ? kbRuleY() : area().h; }
   int launcherCols() const;
   int launcherCellW() const;
+  int launcherRows() const;
+  int launcherGapY() const;
+  // The launcher's i-th cell on the page: its top left, and the cell a tap
+  // is in (-1 for none).
+  Point launcherCellOrigin(int i) const;
+  int launcherCellAt(int x, int y) const;
   // The action bar (docs/without-the-device-bar.md, "The action bar"):
   // a screen's command buttons (New, Done, Details…) in a band along the
   // area's foot, or sitting on the keyboard's rule while it is open, under

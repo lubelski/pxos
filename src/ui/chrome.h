@@ -5,6 +5,8 @@
 // C++.
 #pragma once
 
+#include <string>
+
 #include "border.h"
 #include "dark.h"
 #include "gfx.h"
@@ -100,19 +102,20 @@ void titleValue(Surface& s, const char* value, Size area = kUprightArea, const T
 // The launcher has no title row: a thin bar floats at its top
 // (docs/launcher.md, "The launcher's bar"; Figma "PxOS Apps", page "Without
 // the device bar: round 1", rows 16 to 18). 8 px in from the area's left,
-// right and top, 36 px tall, 6 px corners, a 1 px border, white inside, and
-// a solid black shadow 2 px deep along its bottom edge only. Inside, black
-// in Compact (and am or pm in Glance, the one font smaller), each item
+// right and top, 36 px tall, 6 px corners, a 1 px border, white inside, no
+// shadow. Inside, black in Compact (and am or pm in Glance, the one font
+// smaller, drawn bold by overstriking), each item
 // centered on the bar's middle line: the time and am or pm, the battery
 // tank, then at the right the category in its own pill with the Wi-Fi fan
 // just left of it. It is the same in every font and either way the device
 // is held; turned, it spans the wider area.
 constexpr int kLauncherBarInset = 8;
 constexpr int kLauncherBarH = 36;
-constexpr int kLauncherBarShadow = 2;
 constexpr int kLauncherBarRadius = 6;
-// The launcher's grid starts here: the bar and its shadow, then 10 px of
-// paper. Classic's title row was this tall, so the grid is where it was.
+// The launcher's grid starts here: the bar, then 12 px of paper (10 under
+// the 2 px shadow it had until 2026-12-25). Classic's title row was this
+// tall, so the grid is where it was; its rows then share the height left
+// (App::launcherGapY()).
 constexpr int kLauncherTop = 56;
 // The Wi-Fi fan's look: off (Preferences > Wi-Fi's switch), on and not
 // joined (or joining), or joined with some of its bands filled.
@@ -247,6 +250,20 @@ constexpr int kButtonBorder = 1, kButtonChamfer = 4;
 // form's pickers and fieldRow()'s fields share.
 void buttonBorder(Surface& s, const Rect& r);
 void commandButton(Surface& s, const Rect& r, const char* label, bool primary, const LineLayout& type = kClassicLayout);
+// A command button on the action bar (docs/layout.md#the-action-bar): the
+// same frame, its label in Glance whatever the font, its capitals centered
+// in the button (owner, 2026-12-25: "let's try the mini font on the labels
+// for the action bar"). Glance has no ellipsis, so "…" draws as three dots.
+// Its buttons are the touch floor tall in every font, keyboard open or
+// not: with the small label there is nothing more to hold (56 px at
+// Classic's line until 2026-12-25, 52 over the keyboard).
+constexpr int kActionButtonH = kTouchMin;
+const Font& actionLabelFont();
+std::string actionLabel(const char* label);
+void actionButton(Surface& s, const Rect& r, const char* label);
+// Where an action bar label's text box starts in a button at `top`, `h`
+// tall: its capitals in the middle.
+int actionLabelTop(int top, int h);
 // A two-state setting's toggle (docs/layout.md#toggles): buttonBorder()'s
 // frame round two words, the selected one white on a black block that a
 // white ring keeps off the frame, the other black on white. The two halves

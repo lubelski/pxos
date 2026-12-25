@@ -912,7 +912,7 @@ void App::drawReader(Surface& s) const {
       const int room = right - w - x - (w > 0 ? kSizeGap : 0);
       s.text(f, x, top + textInset, fitLine(f, readerContentsTitle(static_cast<size_t>(first + k)), room).c_str(), kBlack);
     }
-    chrome::commandButton(s, readerDoneButton(), "Done", true, l);
+    chrome::actionButton(s, readerDoneButton(), "Done");
     return;
   }
   // A page. Dark, it is drawn light on black by the Reader itself, not

@@ -214,15 +214,19 @@ rows 16 to 18). `chrome::launcherBar()` draws it and `App::drawLauncherBar()`
 fills it in.
 
 - **The bar:** 8 px in from the area's left, right and top edges, 36 px
-  tall, 6 px corners, a 1 px border, white inside, and a solid black
-  shadow 2 px deep along its bottom edge only: the bar's shape 2 px lower,
-  so it follows the corners. No stipple. Turned, it spans the wider area,
-  and beside the keyboard strip the area left of it.
+  tall, 6 px corners, a 1 px border, white inside, no shadow and no
+  stipple. Until a day after it was built (2026-12-25) a solid black
+  shadow 2 px deep ran along its bottom edge; the owner, having tried it:
+  "let's nix the shadow". Turned, it spans the wider area, and beside the
+  keyboard strip the area left of it.
 - **Inside**, black on white, each item centered on the bar's middle line
   (y 26), the same in every font:
   - at the left, 14 px in, the time in Compact's Bold, its figures in
     cells so it keeps its width from minute to minute, then 3 px on, on
-    the 12-hour clock, am or pm in Glance on the time's baseline. The
+    the 12-hour clock, am or pm in Glance on the time's baseline, bold
+    (owner, 2026-12-25: "let's bold the am/pm"). Glance has one weight,
+    so its bold is the text drawn twice, 1 px apart across: 2 px stems
+    across and 1 px down, one more pixel wide than Glance's. The
     24-hour clock's time stands alone, and "--:--" while the clock is not
     set has none;
   - 10 px on, the battery: an upright tank, its body 12 x 20 with a 1 px
@@ -255,7 +259,37 @@ fills it in.
   Anywhere else on the band opens the launcher's menus, as an app's title
   row does. The menu bar draws over the band as an app's does.
 - **The grid** starts at y 56 in every font (`chrome::kLauncherTop`):
-  where Classic's title row put it, 8 px lower than Compact's did.
+  where Classic's title row put it, 8 px lower than Compact's did, 12 px
+  under the bar. See [The grid](#the-grid).
+
+## The grid
+
+The launcher's cells (`App::launcherCellOrigin()`, `launcherCellAt()`):
+each is 120 px tall, the icon's 98 px band and a line of its label in
+Compact, and as many rows as fit stand under the bar, from y 56 to the
+area's foot or the keyboard's rule.
+
+- **Across,** the cells share the area's width: upright 4 of 120 px,
+  turned 6 of 133 px (from x 1), and beside the keyboard strip 4 of 117.
+  An icon is drawn for a 114 px cell and centered in its own, and a
+  label is centered under it.
+- **Down,** the height the rows leave is shared evenly, as much above
+  the first row as between rows and under the last
+  (`App::launcherGapY()`): upright 6 rows 3 px apart (24 px left over),
+  turned 3 rows 16 px apart (64 px left over).
+- **Taps:** a row takes the taps from half a gap above it to half a gap
+  under it, so a tap between rows opens the nearer one.
+- **Until 2026-12-25** the cells were 114 px across upright and 115
+  turned, from the area's left edge, and the rows stood straight under
+  the bar: turned, 110 px was left empty at the right and 64 px at the
+  foot. The owner: "The launcher layout on landscape needs to balance its
+  layout a bit more thoughtfully". The cells sharing the width and the
+  rows the height are the session's answer. Seven across turned, cells
+  114 px across like the upright ones, was the other way tried: it holds
+  21 apps a page where six holds 18, but its cells stand 114 x 136, where
+  six makes them 133 x 136, near square as upright's 120 x 123 are, so
+  the two read alike. Six was chosen; the seven's renders are in the
+  pull request that made the change.
 - **Refreshing:** the time moves on with the next refresh, as the tab's
   did, with no refresh of its own each minute. A change of the battery's
   quarter or its charging mark refreshes the launcher fast, as before. A
@@ -1038,7 +1072,7 @@ simulator only.
 - **The launcher's bar** is 8 px in from the area's edges, as the design
   record says; the Figma drawings have it 10 px in from the sides. Its
   am or pm is in Glance, since Compact has no smaller size, and sits on
-  the time's baseline.
+  the time's baseline, made bold by drawing it twice.
 - **Preferences' Done** is 130 x 56 px at the panel's lower left, as a
   memo's Done is, where the design draws 112 x 52 at y 652; the Buttons
   and Text panels' Default moved beside it, 162 px in. The design draws

@@ -291,8 +291,12 @@ void test_card_app_icons() {
     s.setOrientation(o);
     r.app.draw(s, r.t);
     // The tenth, after Reader.
-    const int cols = turned(o) ? 6 : 4, at = 9, w = turned(o) ? 115 : 114;
-    const int x = at % cols * w + kIconX, y = chrome::kLauncherTop + at / cols * 120 + kIconY;
+    // Cells share the area's width, the icon centered in a 114 px band of
+    // its cell; the rows spread the height left (launcherCellOrigin()).
+    const int cols = turned(o) ? 6 : 4, at = 9, w = turned(o) ? 133 : 120, gap = turned(o) ? 16 : 3;
+    const int left = turned(o) ? 1 : 0;
+    const int x = left + at % cols * w + (w - 114) / 2 + kIconX;
+    const int y = chrome::kLauncherTop + gap + at / cols * (120 + gap) + kIconY;
     bool same = true;
     for (int py = -2; py < kIconSize + 2; ++py)
       for (int px = -2; px < kIconSize + 2; ++px) {

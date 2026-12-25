@@ -128,7 +128,7 @@ Rect App::scriptButton(int i) const {
   if (i < 0 || static_cast<size_t>(i) >= b.size()) return {};
   const LineLayout l = layout();
   const int left = l.px(kMargin), right = area().w - left;
-  const int h = kbBelow() ? l.buttonKeyboardH() : l.buttonH();
+  const int h = chrome::kActionButtonH;
   Rect out = {};
   int x = left, row = 0, mine = 0;
   for (size_t k = 0; k < b.size(); ++k) {
@@ -229,7 +229,7 @@ void App::drawScript(Surface& s) const {
   }
   for (int i = 0; i < static_cast<int>(v.buttons.size()); ++i) {
     const Rect r = scriptButton(i);
-    chrome::commandButton(s, r, fitted(body, v.buttons[static_cast<size_t>(i)], r.w - 8).c_str(), i == 0, l);
+    chrome::actionButton(s, r, fitted(chrome::actionLabelFont(), chrome::actionLabel(v.buttons[static_cast<size_t>(i)].c_str()), r.w - 8).c_str());
   }
 }
 

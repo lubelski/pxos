@@ -527,7 +527,7 @@ void App::drawSync(Surface& s) const {
       wrapLines(fonts::kStandard, syncStatusText(), l.statusW, wifiShown ? 3 : l.statusLines);
   for (size_t i = 0; i < lines.size(); ++i)
     s.text(fonts::kStandard, l.statusX, l.statusTop + static_cast<int>(i) * l.statusLineH, lines[i].c_str(), kBlack);
-  if (!syncRunning_ && syncOutcomeNeedsWifi(syncEnd_.outcome)) chrome::commandButton(s, l.wifi, "Wi-Fi…", false);
+  if (!syncRunning_ && syncOutcomeNeedsWifi(syncEnd_.outcome)) chrome::actionButton(s, l.wifi, "Wi-Fi…");
 
   // The steps while a session runs (the code, while it pairs); the Macs to
   // choose from; else the log.

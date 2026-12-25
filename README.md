@@ -160,8 +160,11 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   (`keyboard::draw()`'s and `keyHit()`'s `hide`, `App::kbHasHide()`).
 - The launcher has no title row: `chrome::launcherBar()` floats at its
   top and its grid starts at `chrome::kLauncherTop` (y 56) in every font,
-  so launcher code takes that, not `layout().titleH()` (`test_ui.cpp`'s
-  `kRow()` assumes 56 too). Its category pill's tap area
+  so launcher code takes that, not `layout().titleH()`. Its cells share the
+  area's width and its rows the height left over: place and hit-test them
+  with `App::launcherCellOrigin()` and `launcherCellAt()`, not cell size
+  times index (`test_ui.cpp`'s `kCell()`/`kRow()` upright and
+  `kTurnedCell()`/`kTurnedRow()` turned mirror them). Its category pill's tap area
   (`chrome::launcherCategoryTap()`) is wider than the pill; the rest of
   the bar's band opens the menus. `App::wifiChanged()` refreshes the
   launcher only when the bar's Wi-Fi fan changes (`barWifiKey()` against
@@ -172,9 +175,13 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   scroll bars end at `App::actionBarTop()` (the bar's rule), not at
   `buttonsTop()`, and a screen gets the rule by being in
   `actionBarShown()`. `test_ui.cpp`'s `buttonsTop()` and `actionBarTop()`
-  mirror them for the tests. A scroll bar's Down arrow is the 28 px above
-  the rule: upright at Classic's line, keyboard closed, a scenario taps it
-  at `466,712`; `KEY:RIGHT` (the right side button's Page down) is simpler.
+  mirror them for the tests. The bar's buttons are drawn with
+  `chrome::actionButton()` (Glance labels) and are `chrome::kActionButtonH`
+  (44) tall in every font, so the rule is at y 738 upright in every font
+  and a scenario taps a bar button at y 770; a dialog's or a page's own
+  buttons stay `commandButton()`. A scroll bar's Down arrow is the 28 px
+  above the rule: upright, keyboard closed, a scenario taps it at
+  `466,712`; `KEY:RIGHT` (the right side button's Page down) is simpler.
 - Anything that keeps a person's data in flash goes through
   `store::Files` (`src/store/files.h`), whose `append` and `replace` say
   whether it got there. Arduino's `File` cannot: its `close()` drops the

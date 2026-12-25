@@ -321,9 +321,9 @@ void App::drawTasks(Surface& s) const {
     }
   }
   s.setClip({clip.x + s.shiftX(), clip.y + s.shiftY(), clip.w, clip.h});
-  chrome::commandButton(s, newButton(), "New", false, layout());
+  chrome::actionButton(s, newButton(), "New");
   // Details… once there is a task to show.
-  if (tasks_.count() > 0 || pendingTask()) chrome::commandButton(s, tasksDetailsButton(), "Details…", false, layout());
+  if (tasks_.count() > 0 || pendingTask()) chrome::actionButton(s, tasksDetailsButton(), "Details…");
 }
 
 // --- Taps on the list ------------------------------------------------------------
