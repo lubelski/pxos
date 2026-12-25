@@ -3191,6 +3191,15 @@ void test_keyboard_layout() {
     CHECK(hide && hide->kind == keyboard::KeyKind::Hide && hide->box.x == 98 && hide->box.w == 45);
     const keyboard::Key* space = keyboard::keyHit(l, kSpace.x, kSpace.y);
     CHECK(space && space->kind == keyboard::KeyKind::Space && space->box.x == 145 && space->box.right() == 337);
+    // A dialog's keyboard, without Hide: the space bar from 98 to 337, a
+    // tap where Hide would be on it, and one key fewer.
+    CHECK(keyboard::keyCount(l, false) == keyboard::keyCount(l) - 1);
+    for (const KeyAt at : {kHideKey, kSpace}) {
+      const keyboard::Key* k = keyboard::keyHit(l, at.x, at.y, false);
+      CHECK(k && k->kind == keyboard::KeyKind::Space && k->box.x == 98 && k->box.right() == 337);
+    }
+    for (int i = 0; i < keyboard::keyCount(l, false); ++i)
+      CHECK(keyboard::keyAt(l, i, false).kind != keyboard::KeyKind::Hide);
   }
   for (int i = 0; i < 10; ++i) {
     const keyboard::Key& k = keyboard::keyAt(Layout::Letters, i);

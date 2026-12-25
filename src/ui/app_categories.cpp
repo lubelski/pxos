@@ -432,7 +432,7 @@ Rect App::nameCatButton(int i) const {
 
 Refresh App::tapNameCategory(int x, int y) {
   if (kbBelow() && y >= kbRuleY()) {
-    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY());
+    const keyboard::Key* k = keyboard::keyHit(kbLayout_, x - kbShiftX(), y - kbShiftY(), false);  // no Hide
     return k ? nameCategoryKey(*k) : Refresh::None;
   }
   if (nameCatButton(0).contains(x, y)) return nameCategoryOk();
@@ -451,7 +451,7 @@ Refresh App::nameCategoryKey(const keyboard::Key& k) {
     case KeyKind::ToLetters:
     case KeyKind::ToNumbers:
     case KeyKind::ToSymbols:
-    case KeyKind::Hide:  // the dialog's keyboard stays: modeKey() does nothing (App::hideKey())
+    case KeyKind::Hide:  // the dialog's keyboard has none (App::kbHasHide())
       return modeKey(k);
     case KeyKind::Return:
       log("ui: kb key=return");

@@ -26,31 +26,36 @@ struct Table {
   }
   // The bottom row every layout shares: the layout switch, Hide (a key's
   // width, taken from the space bar: docs/without-the-device-bar.md,
-  // "Closing the keyboard"), space, a full stop and return.
-  void bottomRow(KeyKind toLayout, const char* label) {
+  // "Closing the keyboard"), space, a full stop and return. Without
+  // `hide` (a dialog's keyboard) the space bar has Hide's width back.
+  void bottomRow(KeyKind toLayout, const char* label, bool hide) {
     add(6, 3, 90, toLayout, 0, label);
-    add(98, 3, kKeyW, KeyKind::Hide);
-    add(98 + kPitch, 3, 239 - kPitch, KeyKind::Space, ' ');
+    if (hide) {
+      add(98, 3, kKeyW, KeyKind::Hide);
+      add(98 + kPitch, 3, 239 - kPitch, KeyKind::Space, ' ');
+    } else {
+      add(98, 3, 239, KeyKind::Space, ' ');
+    }
     add(339, 3, kKeyW, KeyKind::Char, '.');
     add(386, 3, 88, KeyKind::Return, '\n');
   }
 };
 
 // Both letter orders: ten, nine and seven letters in the same places.
-Table makeLetters(Layout l) {
+Table makeLetters(Layout l, bool hide) {
   Table t;
   t.chars(6, 0, charRow(l, 0));
   t.chars(30, 1, charRow(l, 1));
   t.add(7, 2, 68, KeyKind::Shift);
   t.chars(77, 2, charRow(l, 2));
   t.add(406, 2, 68, KeyKind::Delete);
-  t.bottomRow(KeyKind::ToNumbers, "123");
+  t.bottomRow(KeyKind::ToNumbers, "123", hide);
   return t;
 }
 
 // Numbers, and symbols "the same way" (the design draws only Numbers): the
 // third row's punctuation is shared, as phones do.
-Table makeNumbers(bool symbols) {
+Table makeNumbers(bool symbols, bool hide) {
   const Layout l = symbols ? Layout::Symbols : Layout::Numbers;
   Table t;
   t.chars(6, 0, charRow(l, 0));
@@ -58,50 +63,51 @@ Table makeNumbers(bool symbols) {
   t.add(6, 2, 68, symbols ? KeyKind::ToNumbers : KeyKind::ToSymbols, 0, symbols ? "123" : "#+=");
   t.chars(76, 2, charRow(l, 2), 64, 66);
   t.add(406, 2, 68, KeyKind::Delete);
-  t.bottomRow(KeyKind::ToLetters, "ABC");
+  t.bottomRow(KeyKind::ToLetters, "ABC", hide);
   return t;
 }
 
-const Table& table(Layout l) {
-  static const Table kLetters = makeLetters(Layout::Letters);
-  static const Table kLettersAbc = makeLetters(Layout::LettersAbc);
-  static const Table kNumbers = makeNumbers(false);
-  static const Table kSymbols = makeNumbers(true);
+const Table& table(Layout l, bool hide) {
+  static const Table kLetters[2] = {makeLetters(Layout::Letters, false), makeLetters(Layout::Letters, true)};
+  static const Table kLettersAbc[2] = {makeLetters(Layout::LettersAbc, false), makeLetters(Layout::LettersAbc, true)};
+  static const Table kNumbers[2] = {makeNumbers(false, false), makeNumbers(false, true)};
+  static const Table kSymbols[2] = {makeNumbers(true, false), makeNumbers(true, true)};
+  const int h = hide ? 1 : 0;
   switch (l) {
     case Layout::Letters:
-      return kLetters;
+      return kLetters[h];
     case Layout::Numbers:
-      return kNumbers;
+      return kNumbers[h];
     case Layout::Symbols:
-      return kSymbols;
+      return kSymbols[h];
     case Layout::LettersAbc:
-      return kLettersAbc;
+      return kLettersAbc[h];
   }
-  return kLetters;
+  return kLetters[h];
 }
 
 }  // namespace
 
-int keyCount(Layout l) { return table(l).count; }
-const Key& keyAt(Layout l, int i) { return table(l).keys[i]; }
+int keyCount(Layout l, bool hide) { return table(l, hide).count; }
+const Key& keyAt(Layout l, int i, bool hide) { return table(l, hide).keys[i]; }
 
-const Key* keyHit(Layout l, int x, int y) {
+const Key* keyHit(Layout l, int x, int y, bool hide) {
   if (y < kTop || y >= kRowY[3] + kKeyH + 12) return nullptr;
   int row = (y - (kRowY[0] - 3)) / (kRowY[1] - kRowY[0]);
   if (row < 0) row = 0;
   if (row > 3) row = 3;
-  const Table& t = table(l);
+  const Table& t = table(l, hide);
   return nearestKeyInRow(t.keys, t.count, kRowY[row], x);
 }
 
 // A divider between keys (chrome::divider): 1 px of gray.
 using chrome::divider;
 
-void draw(Surface& s, Layout l, Shift shift, bool lowercase) {
+void draw(Surface& s, Layout l, Shift shift, bool lowercase, bool hide) {
   // The rule between the text and the keys stays black: it is the dock's
   // edge, and the Done and Details buttons sit just above it.
   s.fill({0, kRuleY, kScreenW, 4}, kBlack);
-  const Table& t = table(l);
+  const Table& t = table(l, hide);
   // One grid: a divider between rows, across the screen, in the middle of
   // the 6 px between them, and one between neighbours in a row, on the
   // left key's right edge, from the line above to the line below. Keys have

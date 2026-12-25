@@ -73,8 +73,9 @@ instead a thiner button inbetween the 123 and the space bar it'll work
 fine". Its icon is the keyboard with a down chevron.
 
 Built 2026-12-24 ([memos.md](memos.md)): a letter key's width, 45 px, taken
-from the space bar. In a dialog typed into, whose keyboard is the dialog's,
-it does nothing; the turned strip has none.
+from the space bar. A dialog typed into, whose keyboard is the dialog's,
+has a keyboard without it, the space bar whole (owner: "let's have a
+variant/option that doesn't have the key"); the turned strip has none.
 
 - The session's reading, not yet confirmed: the keyboard opens when a text
   field is tapped, in place of the bar's Keyboard slot.
