@@ -477,9 +477,10 @@ bool fakeIsOn() { return radioOn; }
 Credentials fakeCredentials() { return creds; }
 std::map<std::string, std::string> saved;
 const char* saveResult = "none";
-const char* fakeSave(const std::string& name, const uint8_t* data, size_t len) {
+const char* fakeSave(const std::string& name, const uint8_t* data, size_t len, const std::string& meta) {
   if (!same(saveResult, "none")) return saveResult;
   saved[name] = std::string(reinterpret_cast<const char*>(data), len);
+  saved[name + ".meta"] = meta;
   return "none";
 }
 std::vector<std::string> heaps;
@@ -490,7 +491,8 @@ uint32_t fakeNow() { return serviceTransport->clock; }
 void test_service() {
   FakeTransport t;
   serviceTransport = &t;
-  t.sites[kArticleUrl].response = ok("Content-Type: text/html\r\nContent-Length: 4\r\n", "wind");
+  t.sites[kArticleUrl].response =
+      ok("Content-Type: text/html\r\nContent-Length: 31\r\n", "<title>A &amp; B</title><p>wind");
   WebFns fns{fakeJoin, fakeOff, fakeIsOn, fakeCredentials, fakeSave, fakeHeap, collect, fakeNow};
   WebService web(fns, t);
   lines.clear();
@@ -500,8 +502,12 @@ void test_service() {
   CHECK(!web.start(kArticleUrl, true, why) && same(why, "busy"));
   CHECK(web.work());
   CHECK(!web.busy() && !web.work());
-  CHECK(web.last().ok && web.last().file == "/pxos/web/pages.example.test-article.html" && web.last().written == 4);
-  CHECK(saved["pages.example.test-article.html"] == "wind");
+  CHECK(web.last().ok && web.last().file == "/pxos/web/pages.example.test-article.html" && web.last().written == 31);
+  CHECK(saved["pages.example.test-article.html"] == "<title>A &amp; B</title><p>wind");
+  // The sidecar: where it came from, its type and its title.
+  CHECK(saved["pages.example.test-article.html.meta"] ==
+        std::string("pxos-web-page 1\nurl: ") + kArticleUrl + "\nfinal-url: " + kArticleUrl +
+            "\ncontent-type: text/html\ntitle: A & B\nbytes: 31\n");
   CHECK(joins == 1 && offs == 1 && !radioOn);
   CHECK(logged("ui: web fetch start host=pages.example.test tls=1 encoding=gzip"));
   CHECK(logged("ui: wifi join ok=1 "));

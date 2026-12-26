@@ -1089,6 +1089,22 @@ else
   echo "FAIL  web pages not written whole, or gzipped and chunked differ"
   failures=$((failures + 1))
 fi
+# A fetched page opened in the Reader (ui-web-open): its sidecar beside it,
+# with where it came from and where it ended up.
+runin web x4sim ui-web-open --flash-dir "$OUT/web/flash-3" --card-dir "$OUT/web/card-3"
+for secret in secret "Placeholder Net" /story /links; do
+  count web/ui-web-open.log "$secret" 0
+done
+meta=$OUT/web/card-3/pxos/web/pages.example.test-story.html.meta
+if [ -f "$meta" ] && head -n 1 "$meta" | grep -q '^pxos-web-page 1$' &&
+    grep -q '^url: https://pages.example.test/story$' "$meta" &&
+    grep -q '^final-url: https://pages.example.test/lamps$' "$meta" &&
+    grep -q '^title: A short history of lighthouse lamps | Placeholder Notes$' "$meta"; then
+  echo "pass  web page sidecar written, with its URL, final URL and title"
+else
+  echo "FAIL  web page sidecar missing or wrong: $meta"
+  failures=$((failures + 1))
+fi
 if ls "$OUT/web/card/pxos/web/" | grep -q '\.tmp$'; then
   echo "FAIL  a temporary file was left in web/card/pxos/web/"
   failures=$((failures + 1))

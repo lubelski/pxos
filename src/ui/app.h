@@ -55,6 +55,7 @@
 #include "memos.h"
 #include "prefs_index.h"
 #include "reader.h"
+#include "reader_links.h"
 #include "resume.h"
 #include "script_vm.h"
 #include "settings.h"
@@ -65,6 +66,10 @@
 #include "timer.h"
 #include "sync_app.h"
 #include "wifi.h"
+
+namespace web {
+class Pages;
+}
 
 namespace ui {
 
@@ -536,6 +541,26 @@ class App {
   // Where it keeps every book's place and title (reader_files.h). None:
   // seven places, in its state, and each book opened for its title.
   void setReaderFiles(store::Files* f) { readerFiles_ = f; }
+  // The web pages fetched to the card (web/web_pages.h), for openWebPage().
+  // None (the default): no page opens. `p` must outlive the App.
+  void setWebPages(web::Pages* p) { webPages_ = p; }
+  // The serial command `web open`: the Reader opened on web page `name`
+  // (a file in /pxos/web/), in its page view, as devOpenApp() opens an app.
+  // `found` says whether the card has a page of that name. The Reader's
+  // library stays books only; leaving the page for it closes the page.
+  // Logs "ui: reader web open ...". None when there is no such page, while
+  // Import or Restore is at work, or asleep.
+  Refresh openWebPage(const std::string& name, uint32_t nowMs, bool& found);
+  // The links on the page shown, for the tests and the coming taps: each
+  // one's box on the screen and its URL. Empty but for a web page.
+  struct WebLinkShown {
+    Rect box;
+    std::string url;
+    uint32_t link = 0;  // which of the page's links, in text order
+  };
+  std::vector<WebLinkShown> webLinksShown() const;
+  // The web page open's title, as its title row shows it; empty for none.
+  std::string webPageTitle() const;
   // --- Files (app_files.cpp, docs/files.md) ---
   // The card, to look at. None (the default): Files says there is no card.
   // `f` must outlive the App.
@@ -1821,6 +1846,12 @@ class App {
   // Opens the book the Reader was left in (readerReopenKey_), with no
   // other opened and no list. False when it is gone or does not open.
   bool readerReopenBook();
+  // The open book's spine items: a web page's 1.
+  int readerSpines() const;
+  // A web page's chapter read from the card and parsed (readerLoadChapter()).
+  void readerLoadWebPage() const;
+  // The page shown's link boxes (reader_links.h), laid out as drawReader() draws.
+  void readerLinkBoxesShown(std::vector<ReaderLinkBox>& out) const;
   Refresh tapReader(int x, int y);
   void drawReader(Surface& s) const;
   // The library (app_reader_library.cpp): a page's covers, in rows.
@@ -2448,6 +2479,7 @@ class App {
 
   // The Reader.
   book::Books* books_ = nullptr;
+  web::Pages* webPages_ = nullptr;
   store::Files* readerFiles_ = nullptr;
   void (*heapProbe_)(const char* when) = nullptr;
   mutable std::unique_ptr<ReaderData> rd_;  // made at its first use

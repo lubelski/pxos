@@ -231,7 +231,7 @@ Refresh App::readerGoToLine(int px) {
     const ReaderPages& p = readerPages();
     r.offset = p.pageStart(p.pageOf(readerMap().offsetAt(at, r.chapter.text.size())));
   }
-  log("ui: reader goto spine=%d/%d place=%lu why=line", r.spine + 1, r.book.spineCount(),
+  log("ui: reader goto spine=%d/%d place=%lu why=line", r.spine + 1, readerSpines(),
       static_cast<unsigned long>(r.offset));
   return Refresh::Fast;
 }

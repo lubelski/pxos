@@ -93,6 +93,7 @@
 #include "net/web_service.h"
 #include "net/web_transport.h"
 #include "net/web_worker.h"
+#include "web/web_pages.h"
 #include "ui/app.h"
 #include "ui/config.h"
 #include "ui/datebook.h"
@@ -481,6 +482,9 @@ DeviceStorage deviceStorage;
 book::CardBooks cardBooks(card.driver(), storage::sdmmcCardFolders(), cardCopy.lock(),
                           [] { return cardCopy.mounted() && !cardCopy.ejected(); },
                           [] { return cardCopy.cardLooks(); });
+// The web pages `web fetch` keeps in /pxos/web/ (docs/web.md), for the
+// Reader's `web open`: read as the books are.
+web::CardPages webPages(card.driver(), cardCopy.lock(), [] { return cardCopy.mounted() && !cardCopy.ejected(); });
 // The card, for what follows it as it comes and goes: card apps and Files.
 ui::CardAt cardAt() {
   return cardCopy.ejected()    ? ui::CardAt::Out
@@ -1176,10 +1180,24 @@ void wifiCommand(std::string_view rest) {
 // What a page's write leaves free on the card at least.
 constexpr uint64_t kWebCardSpareBytes = 1024 * 1024;
 
-// On the fetch's worker, under the card's lock: the body written as a
-// temporary file, then renamed over any earlier fetch of the same URL, so
-// a write cut short never leaves half a page under the page's name.
-const char* saveWebPage(const std::string& name, const uint8_t* data, size_t len) {
+// A file written as a temporary one, then renamed over any earlier one of
+// its name, so a write cut short never leaves half a file under the name.
+bool replaceCardFile(storage::CardDriver& d, const std::string& path, const uint8_t* data, size_t len) {
+  const std::string temp = path + ".tmp";
+  d.removeFile(temp.c_str());
+  if (!d.writeFile(temp.c_str(), data, len)) {
+    d.removeFile(temp.c_str());
+    return false;
+  }
+  d.removeFile(path.c_str());
+  return d.renameFile(temp.c_str(), path.c_str());
+}
+
+// On the fetch's worker, under the card's lock: the body, then its sidecar
+// (web/web_pages.h), each replacing any earlier fetch's of the same URL. A
+// page whose sidecar did not write opens all the same, with no title and
+// its links only those written whole.
+const char* saveWebPage(const std::string& name, const uint8_t* data, size_t len, const std::string& meta) {
   std::lock_guard<std::mutex> g(cardCopy.lock());
   if (cardCopy.ejected() || !card.status().mounted) return "no_card";
   storage::CardDriver& d = card.driver();
@@ -1188,14 +1206,10 @@ const char* saveWebPage(const std::string& name, const uint8_t* data, size_t len
   if (free < len + kWebCardSpareBytes) return "card_full";
   if (!d.makeFolder(storage::kCardFolder) || !d.makeFolder(net::kWebFolder)) return "card_write";
   const std::string path = std::string(net::kWebFolder) + "/" + name;
-  const std::string temp = path + ".tmp";
-  d.removeFile(temp.c_str());
-  if (!d.writeFile(temp.c_str(), data, len)) {
-    d.removeFile(temp.c_str());
-    return "card_write";
-  }
-  d.removeFile(path.c_str());
-  return d.renameFile(temp.c_str(), path.c_str()) ? "none" : "card_write";
+  if (!replaceCardFile(d, path, data, len)) return "card_write";
+  const std::string metaPath = web::metaName(path);
+  return replaceCardFile(d, metaPath, reinterpret_cast<const uint8_t*>(meta.data()), meta.size()) ? "none"
+                                                                                                 : "card_write";
 }
 
 uint32_t webNowMs() { return millis(); }
@@ -1204,12 +1218,17 @@ net::WebService webService({net::radioJoin, net::radioOff, net::radioIsOn, wifiC
                             logLine, webNowMs},
                            net::webTransport());
 
+void webOpenCommand(std::string_view arg, uint32_t now);
+void webListCommand();
+
 // The web commands. Every line starting "web" ends here, and the URL is
 // never echoed: a link may carry a token. The fetch's own lines give the
 // host and the file.
 //   web fetch <url>            the page, gzip asked for, to /pxos/web/
 //   web fetch <url> identity   the same, identity asked for
 //   web status                 whether a fetch is running
+//   web list                   the pages in /pxos/web/
+//   web open <name>            a page of those in the Reader; or by its URL
 void webCommand(std::string_view rest) {
   const size_t sp = rest.find(' ');
   const std::string_view verb = rest.substr(0, sp);
@@ -1218,6 +1237,8 @@ void webCommand(std::string_view rest) {
     serial_log::print("ui: web status busy=%d radio=%s\n", webService.busy() ? 1 : 0, net::radioIsOn() ? "on" : "off");
     return;
   }
+  if (verb == "list" && arg.empty()) return webListCommand();
+  if (verb == "open" && !arg.empty()) return webOpenCommand(arg, millis());
   if (verb != "fetch" || arg.empty()) {
     serial_log::print("ui: command web refused reason=unknown\n");
     return;
@@ -2594,6 +2615,45 @@ void devApps(const std::string& what) {
   }
 }
 
+// `web open`: a page kept in /pxos/web/ in the Reader, by its file's name
+// or by the URL it was fetched from (its name worked out as the fetch did,
+// as HTML). Its name is logged, not a URL.
+void webOpenCommand(std::string_view arg, uint32_t now) {
+  std::string name(arg);
+  if (arg.find("://") != std::string_view::npos) {
+    net::Url url;
+    if (!net::parseUrl(arg, url)) {
+      serial_log::print("ui: web open refused reason=url\n");
+      return;
+    }
+    name = net::webFileName(url.text(), "text/html");
+  }
+  autoSleep.activity(now);
+  bool found = false;
+  const ui::Refresh r = app->openWebPage(name, now, found);
+  if (!found) {
+    serial_log::print("ui: web open refused reason=%s\n", webPages.ready() ? "missing" : "no_card");
+    return;
+  }
+  if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+}
+
+// `web list`: each page's name and size, A to Z, and whether it has its
+// sidecar.
+void webListCommand() {
+  std::vector<web::PageFile> pages;
+  if (!webPages.list(pages)) {
+    serial_log::print("ui: web list refused reason=%s\n", webPages.ready() ? "card" : "no_card");
+    return;
+  }
+  for (const web::PageFile& p : pages) {
+    web::PageMeta meta;
+    serial_log::print("ui: web page name=%s bytes=%llu meta=%d\n", p.name.c_str(),
+                      static_cast<unsigned long long>(p.size), webPages.readMeta(p.name, meta) ? 1 : 0);
+  }
+  serial_log::print("ui: web list pages=%u\n", static_cast<unsigned>(pages.size()));
+}
+
 void devCommand(const char* rest, uint32_t now) {
   dev::Command c;
   const char* why = "";
@@ -2985,6 +3045,7 @@ void setup() {
   wifiService.load();
   app->setWifi(&wifiService);
   app->setBooks(&cardBooks);
+  app->setWebPages(&webPages);
   app->setReaderFiles(&storeFiles);
   app->setFiles(&deviceFiles);
   {

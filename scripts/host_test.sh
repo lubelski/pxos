@@ -84,9 +84,10 @@ BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp s
 # The picture code (src/picture/), both shells': decoding, drawing, and the
 # sleep pictures, every one in src/picture/sleep/ built in.
 PICTURE="src/picture/picture.cpp src/picture/draw.cpp src/picture/sleep_pictures.cpp $(echo src/picture/sleep/*.cpp)"
+WEB="src/web/html_page.cpp src/web/web_pages.cpp"
 UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/marks.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/font_data_glance.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
-  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/app_reader_bars.cpp src/ui/app_reader_library.cpp src/ui/reader_covers.cpp src/ui/app_sleep_screen.cpp src/ui/reader_layout.cpp src/ui/reader_files.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/ui/files.cpp src/ui/app_files.cpp src/ui/app_scroll.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK $PICTURE"
+  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/app_reader_bars.cpp src/ui/app_reader_library.cpp src/ui/app_reader_web.cpp src/ui/reader_links.cpp src/ui/reader_covers.cpp src/ui/app_sleep_screen.cpp src/ui/reader_layout.cpp src/ui/reader_files.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/ui/files.cpp src/ui/app_files.cpp src/ui/app_scroll.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp src/net/web_fetch.cpp $STORE $BOOK $PICTURE $WEB"
 
 # WxOS's shell (src/wx/, docs/wxos.md) and what it shares with PxOS's.
 WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx/dialog.cpp src/wx/thumbnail.cpp \
@@ -108,7 +109,9 @@ WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx
     echo "test_fontc: test/host/test_fontc.cpp"
     echo "test_wifi: test/host/test_wifi.cpp src/net/wifi_service.cpp src/ui/wifi.cpp"
     echo "test_web: test/host/test_web.cpp src/net/web_fetch.cpp src/net/web_service.cpp src/net/root_bundle.cpp \
-      src/net/root_bundle_data.cpp src/book/inflate.cpp src/book/zip.cpp"
+      src/net/root_bundle_data.cpp src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp $WEB"
+    echo "test_web_page: test/host/test_web_page.cpp src/net/web_fetch.cpp src/book/inflate.cpp src/book/zip.cpp \
+      src/book/xml.cpp src/storage/card.cpp $WEB"
     echo "test_storage: test/host/test_storage.cpp src/storage/card.cpp src/storage/data_mount.cpp"
     echo "test_sdmmc_card: test/host/test_sdmmc_card.cpp src/storage/sdmmc_card.cpp src/storage/card.cpp"
     echo "test_store: test/host/test_store.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE"
@@ -205,7 +208,7 @@ for family in $FAMILIES; do
   fi
 done
 if [ "$RENDERS" -eq 0 ]; then
-  for t in test_wifi test_web test_storage test_sdmmc_card test_store test_backups test_sync test_sync_secure test_categories test_card_records test_datebook test_store_memory test_power \
+  for t in test_wifi test_web test_web_page test_storage test_sdmmc_card test_store test_backups test_sync test_sync_secure test_categories test_card_records test_datebook test_store_memory test_power \
            test_drive test_serial_log test_dev test_book test_picture test_reader_layout; do
     start "$t" "$OUT/$t"
   done

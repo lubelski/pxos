@@ -138,6 +138,15 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   its stack checked in `package.sh` by `stack_frames.py --path <its
   function>`; give the function a unique, non-anonymous name, since the
   check takes the first match.
+- A new source file under `src/` is built for the device on its own
+  (`build_src_filter = +<*>` in `platformio.ini`), but the host tests and
+  the simulator list their files by hand: add it to `scripts/host_test.sh`
+  (`UI`, or the test binaries that need it) and to `scripts/sim_build.sh`
+  twice, in the compile loop and in the `UI` link list. The web's pages
+  (`src/web/`) read HTML into the Reader's blocks with their own front end,
+  not the EPUB parser's (`docs/web.md`).
+- In a `sim/scenarios/*.txt` file a `;` splits steps even in a `#`
+  comment, so a comment holding one fails with `sim: bad step`.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
   checks many simulator screenshots against the host renders byte for

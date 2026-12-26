@@ -12,6 +12,7 @@
 
 #include "../book/card_books.h"
 #include "../book/epub.h"
+#include "../web/html_page.h"
 #include "app_prefs.h"
 #include "font.h"
 #include "reader_files.h"
@@ -85,6 +86,14 @@ struct ReaderData {
   int chapterSpine = -1;
   book::Chapter chapter;
   std::string chapterError;
+  // Or a web page fetched to the card (docs/web.md), open in place of a
+  // book: its file in /pxos/web/, its sidecar's URL and type, and its
+  // links. One chapter, read from the page whenever it is wanted.
+  bool web = false;
+  std::string webName, webUrl, webType;
+  uint64_t webBytes = 0;
+  web::PageLinks links;
+  web::PageInfo webInfo;
   // Its pages, and what they were set for.
   ReaderPages pages;
   const Glyph* pagesGlyphs = nullptr;

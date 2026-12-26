@@ -163,7 +163,10 @@ two by two at Classic's, and four or three across when turned. A cover is
 130 x 194 px at Compact's line and grows with it (195 x 291 at Classic's).
 A tap opens its book where it was left, or at its start. One that does not
 open says why in an alert ("This file is not an EPUB book.", "This book is
-protected (DRM) and can't be read here.", ...).
+protected (DRM) and can't be read here.", ...). The library lists books
+only: a web page fetched to the card opens in the Reader's page view by
+the serial command `web open`, and closes when the library is shown
+([web.md](web.md#reading-a-page)).
 
 The books are listed when the library shows, and not when the Reader comes
 back to the book it was left in. The list is kept, and only put in order
