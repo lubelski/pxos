@@ -410,7 +410,7 @@ void test_thumbnail_sheet() {
 void test_simulator_screens() {
   Rig r(false);
   r.shell.bottom(r.t);
-  r.tap(300, 376);
+  r.tap(420, 376);  // Memos, the eighth
   CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[0].app == AppId::Memos);
   render(r, "seeded-memos");
   CHECK(!r.flick(200, 500, 205, 308));
@@ -1032,7 +1032,7 @@ void test_simulator_edges() {
   Rig r(false);
   r.shell.setBorder({{8, 0, 4, 0}}, "settings");
   r.shell.bottom(r.t);
-  r.tap(300, 376);
+  r.tap(420, 376);  // Memos, the eighth
   CHECK(r.shell.screen() == Shell::Screen::App && r.shell.cards()[0].app == AppId::Memos);
   render(r, "seeded-memos-edges");
 }
@@ -1288,7 +1288,7 @@ void test_memo_open() {
 void test_simulator_memo() {
   Rig r(false);
   r.shell.bottom(r.t);
-  r.tap(300, 376);
+  r.tap(420, 376);  // Memos, the eighth
   r.tap(200, 112);
   CHECK(r.shell.cards()[0].memo != 0);
   render(r, "seeded-memo");

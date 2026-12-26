@@ -1,6 +1,9 @@
-# Reader
+# Books
 
-Reader is a barebones EPUB reader. The owner asked for it on 2026-12-04:
+Books is a barebones EPUB reader, the launcher's books app. Its code, its
+files and its log lines keep the name it had until 2026-12-26, Reader
+(`app_reader.cpp`, `ReaderData`, `as-reader`, `ui: reader ...`), so what a
+device holds carries over. The owner asked for it on 2026-12-04:
 "what if we build a barebones epub reader? I don't need font support or
 anyting, we just need to lay out the fonts we have. we use bold for
 headings. voila. you can read. later we can build a fancy reader that does
@@ -52,7 +55,7 @@ Reader firmware does, with two of CrossPoint's patches to JPEGDEC (MIT).
 ## Putting books on the card
 
 Copy `.epub` files into the folder `pxos/books` on the microSD card, the
-project's own folder ([sd-card.md](sd-card.md)). The Reader never writes
+project's own folder ([sd-card.md](sd-card.md)). Books never writes
 there, nor makes the folder: when it is not there, the library says where
 books go. The one place on the card it writes is its cache, `pxos/cache/`
 ([Covers](#covers)). A file whose name starts with a dot (a Mac's `._`
@@ -133,7 +136,7 @@ its XHTML and its text; after, its text, its blocks (12 bytes each) and
 its lines (12 bytes each). All of it is in bulk memory, PSRAM on the device
 (`store/memory.h`). A chapter at the 1 MB limit peaks at about 2.5 MB
 while it is read (an estimate, not measured on the device); a typical
-chapter of 20 to 60 KB of XHTML at well under 200 KB. Leaving the Reader
+chapter of 20 to 60 KB of XHTML at well under 200 KB. Leaving Books
 lets the chapter and its pages go.
 
 **The stack.** A chapter is read on the UI's task (Arduino's loop task),
@@ -160,7 +163,7 @@ instruction from the ELF's bytes). A function of those whose frame it
 cannot read fails the check, as does a pattern that matches no function.
 The host tests cannot: their stacks are megabytes.
 
-On the device the Reader logs its memory and the UI task's stack when it
+On the device Books logs its memory and the UI task's stack when it
 opens a book, reads a chapter, goes back to its library, and is left:
 `ui: heap when=reader_chapter free=... min_free=... largest=...
 psram_free=... stack_min_free=... task=loopTask`. `stack_min_free` is the
@@ -176,11 +179,10 @@ two by two at Classic's, and four or three across when turned. A cover is
 A tap opens its book where it was left, or at its start. One that does not
 open says why in an alert ("This file is not an EPUB book.", "This book is
 protected (DRM) and can't be read here.", ...). The library lists books
-only: a web page fetched to the card opens in the Reader's page view by
-the serial command `web open`, and closes when the library is shown
-([web.md](web.md#reading-a-page)).
+only: a web page opens in the Browser, which draws it with the same page
+code ([browser.md](browser.md)).
 
-The books are listed when the library shows, and not when the Reader comes
+The books are listed when the library shows, and not when Books comes
 back to the book it was left in. The list is kept, and only put in order
 again, for as long as the card is the same one as far as the firmware knows:
 it is made again after the card is checked (a wake, Use card, Test card, a
@@ -199,7 +201,7 @@ before its progress was kept. A title longer than the room above the author
 is cut with an ellipsis, and an author of more than two lines. No part
 moves when a book is begun.
 
-The tab says "Reader", and opens Options. With more than one book, the
+The tab says "Books", and opens Options. With more than one book, the
 order is at the right of the title row, and a tap on it picks another:
 **Recent** (the books opened most recently first, then the rest A to Z),
 **Title**, or **Author** (by title for one author, and the books with none
@@ -242,7 +244,7 @@ cover drawn; then, on the App's tick, the covers of the page shown that are
 not made yet are made from their books, as many as fit in 1.5 s (at least
 one), and the page is drawn again with them, when any of them is a
 picture. Nothing moves: a picture takes the place of the drawn cover's
-inside. Each picture is kept in the Reader's
+inside. Each picture is kept in Books'
 cache on the card, `pxos/cache/covers/`, as a 1-bit BMP a computer can open,
 named by the book's key and its size (`0a1b2c3d-190x287.bmp`). A book with
 no picture is marked so (`0a1b2c3d-none`), and one whose picture cannot be
@@ -386,7 +388,7 @@ ellipsis to fit, and its right side the page's number in its chapter,
 
 The layout (`src/ui/reader_layout.h`):
 
-- The Reader's Font (below), its Standard for text and its Bold for
+- Books' Font (below), its Standard for text and its Bold for
   headings. Every heading is the same Bold, whatever its level, but a
   chapter's first (below).
 - Lines are the font's line apart (`LineLayout::line`, 33 px at Classic,
@@ -526,7 +528,7 @@ device bar and a top bar back overlaying (not shifting down) the text."
   timeout. A Menu control (a side button set to Menu) shows them with its
   menu. A dialog opened from them (Preferences…, About) leaves them shown,
   and so does a drop on the book's line ([The strip](#the-strip)).
-  Opening the book, Contents' Done or a row, and the Reader opened again
+  Opening the book, Contents' Done or a row, and Books opened again
   start with them hidden.
 - **The keyboard** opened from the floating bar's Keyboard is drawn over
   the page's foot (turned, over one end), with the title row over its top.
@@ -539,7 +541,7 @@ device bar and a top bar back overlaying (not shifting down) the text."
 - **Preferences…** has **Full screen:** On (the default) or Off. Off, the
   page has its title row as before, the page's number in the
   title row. Its line in a snapshot's settings.txt is
-  `reader-full-screen: On`. It is the Reader's app preferences' second
+  `reader-full-screen: On`. It is Books' app preferences' second
   value, added at the end, so a record saved before it loads with it On.
 - **Refresh:** showing or hiding the bars is one fast refresh, as a page
   turn is: about 0.6 s on the device, no flash. The panel's fast waveform
@@ -553,13 +555,13 @@ device bar and a top bar back overlaying (not shifting down) the text."
   the description `ui: shown screen=reader:page page=3/12 overlay=none
   bars=hidden`.
 
-The App's side is small and general: `App::fullScreen()` (the Reader's
+The App's side is small and general: `App::fullScreen()` (Books'
 page while reading), `fullScreenRect()` (the
 whole screen inside the border, `chrome::borderedScreenRect()`, in the
 area's coordinates), and `fullScreenBars_`. `drawScreen()` clips the screen
 to that rect and skips the title row and the bar while they are hidden;
 `tapAny()` passes the bar's slots by and `tapScreen()` gives the whole
-screen to the Reader.
+screen to Books.
 
 ## The strip
 
@@ -603,7 +605,7 @@ place=1076 why=line`. The code is `src/ui/app_reader_bars.cpp`, over
 
 ## A dark page
 
-Preferences… > **Page:** Light (the default) or Dark. Dark, the Reader
+Preferences… > **Page:** Light (the default) or Dark. Dark, Books
 fills the page's area black and draws the book's text, the chapter's title
 and its rule in white (`App::readerDarkPage()`). Nothing is inverted after
 drawing: the strip, the title row, the floating bar, menus and dialogs draw
@@ -613,7 +615,7 @@ shows as a white box with its border. Contents and the library stay light.
 With the system's Appearance Dark (Preferences > Display,
 [display.md](display.md#appearance)) every page is dark, as this one,
 whatever Page says, and the bars, menus and dialogs over it are dark too.
-Page chooses only with Light. The Reader draws the page light then, and
+Page chooses only with Light. Books draws the page light then, and
 the system turns the screen over once, so a Dark page is never turned
 over twice.
 
@@ -659,7 +661,7 @@ the others point is not read.
   | Titles | Doubled, or Smoothed: a chapter's title scaled with EPX (Scale2x), which fills the inner corner of each diagonal step and cuts the outer one, so curves step by 1 px, not 2. A trial (2026-12-14): if it reads well it may become the system's way to double any font |
 
 Both dialogs are as wide as the area, at its foot, as Palm's were
-(`AppPrefsSpec::atFoot`; only the Reader's are, so far). Their lines in a
+(`AppPrefsSpec::atFoot`; only Books' are, so far). Their lines in a
 snapshot's settings.txt are `reader-font:`, `reader-full-screen:`,
 `reader-line-spacing:`, `reader-margins:`, `reader-page:`,
 `reader-paragraphs:`, `reader-side-keys:`, `reader-titles:` and
@@ -670,7 +672,7 @@ them loads with it at its default; the dialog has an order of its own
 
 ## Where it is left (as-reader)
 
-The Reader keeps an `Unsaved` record, `as-reader`, 74 bytes
+Books keeps an `Unsaved` record, `as-reader`, 74 bytes
 ([launcher.md](launcher.md#where-each-app-was-left)): the view (the
 library, a page, or Contents), **seven books**, the most recently opened
 first, each its key and its place, and the library's order. A book's key is a hash of its
@@ -679,11 +681,11 @@ beginning. A place is one number: the spine item in its top 10 bits, the
 offset in the low 22. An eighth book pushes the oldest out of it, but its
 place is still in the file below.
 
-It is written when the Reader is left (Home, the launcher's Options >
+It is written when Books is left (Home, the launcher's Options >
 Preferences from it, sleep, Restart), and when the library is opened from a
-book, never on a page turn. Reopening the Reader opens the book it was left
+book, never on a page turn. Reopening Books opens the book it was left
 in, at its place, after a restart or a deep sleep too (the sleep record
-names the Reader's screen, 13). The record holds 16 numbers, so it
+names Books' screen, 13). The record holds 16 numbers, so it
 raised the most values a spec may have (`kMaxAppPrefs`) from 8 to 16;
 the stored format already allowed it.
 
@@ -707,7 +709,7 @@ CRC-32 (`src/ui/reader_files.h`):
 | `/store/reader-places.bin` | Every book's place, the one opened last first, and how far into the book that is. At most 500 books, 10 bytes each. | With `as-reader`, when a book's place is not what it was |
 | `/store/reader-titles.bin` | Every book's title, author and file's name, by its key: what the library lists, and how the book left open is found again. At most 400 books, and 250 bytes of each. | When a book was read that was not in it |
 
-The seven books of `as-reader` lead the places: a Reader from before the
+The seven books of `as-reader` lead the places: a version from before the
 file carries them over, and they are what is left if the file is lost. A
 file that is missing or damaged is as if it were empty: the titles are read
 again, and the older books start at their beginnings. Neither is a person's
@@ -724,7 +726,7 @@ reader file=reader-places.bin count=12 bytes=131 ok=1`. A new order is
 
 A page turn is one fast refresh, as any change on screen is, and so is
 showing or hiding full screen's bars; leaving the
-Reader is a full one, and every fifth menu or dialog closed is full, as
+Books is a full one, and every fifth menu or dialog closed is full, as
 everywhere ([launcher.md](launcher.md)). There is no full refresh after a
 number of page turns: the Full refresh action (Preferences > Buttons) clears
 ghosts by hand. Whether reading wants one every so many turns is to be
@@ -749,7 +751,7 @@ DIR-OR-FILE...` runs the same book code over EPUB files on a computer,
 under the address and undefined-behaviour sanitizers: each book opened,
 its contents read, and every chapter read and set into pages at Classic
 and Compact, upright. It prints a line a book, `ok`, `refused` (a reason
-the Reader states, such as `protected` or `chapter_too_large`) or
+Books gives, such as `protected` or `chapter_too_large`) or
 `failed`, with the chapter count, pages in each font, the largest
 chapter's XHTML and text, the text in all, the pictures in the text and
 how many of them have sizes that read (the rest show their alt text), the

@@ -21,7 +21,7 @@ the code is built so that it cannot break them by accident:
   The store writes `store.txt` there once, and snapshots in `backups/`,
   and pruning removes only files of its own, by their first line
   ([storage.md](storage.md#snapshots)). Import writes our header into a
-  file a person put there and renames it, and deletes nothing. The Reader
+  file a person put there and renames it, and deletes nothing. Books
   never writes its books' folder, `books/`; it writes only its cache,
   `cache/` (the covers it makes from books, in `cache/covers/`), and
   removes only files there whose names it gave them
@@ -45,7 +45,7 @@ change to the owner's files.
 |---|---|---|
 | The checks | `src/storage/card.h`, `card.cpp` | Pure C++. The steps of a check and of Test card, telling file systems apart from their boot sectors, the log lines, the screen's number formats. |
 | Device driver | `src/storage/sdmmc_card.cpp` | The SDMMC slot through ESP-IDF's sdmmc host and FatFs. Firmware only, but for `test_sdmmc_card`. |
-| Any folder, listed | `src/storage/card_folders.h` | What Files has of the card, and what the Reader lists its books with. |
+| Any folder, listed | `src/storage/card_folders.h` | What Files has of the card, and what Books lists its books with. |
 | Preferences > Storage | `src/ui/app.cpp` (`drawStorage`), `src/ui/storage.h` | The panel, and what it asks of the firmware. |
 | Glue | `src/main.cpp` | Checks the card at boot, and gives the panel the card and the memo partition's use. |
 | Model card | `test/host/fake_card.h`, `sim/sdmmc_card.cpp` | For the host tests and the simulator (`x4sim --sd-card`). |

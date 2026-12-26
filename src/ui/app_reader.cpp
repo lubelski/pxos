@@ -578,7 +578,7 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
         r.source ? r.book.errorCode() : "no_file", why);
     if (!r.source) r.listed = false;  // the card is not what it was
     r.source.reset();
-    openAlert("Reader", fitLine(fonts::kBold, book.title, 360).c_str(), why2.c_str());
+    openAlert(appTitle(AppId::Reader), fitLine(fonts::kBold, book.title, 360).c_str(), why2.c_str());
     return false;
   }
   r.open = true;
@@ -828,7 +828,7 @@ int App::readerCurrentPage() const {
 const char* App::readerTitle() const {
   ReaderData& r = reader();
   if (readerView_ == ReaderView::Contents) return "Contents";
-  if (readerView_ == ReaderView::Library || !r.open) return "Reader";
+  if (readerView_ == ReaderView::Library || !r.open) return appTitle(AppId::Reader);
   // The book's title, cut to leave the tab's ends, and the page's place
   // at the row's right with a gap before it, or a chapter's name in its
   // place (readerTitleValue()).

@@ -78,7 +78,7 @@ none of the card copy, snapshots, Import or Restore
 ([sync.md](sync.md#outside-calendars)). `/store/app-icons.bin` holds the card
 apps' icons as last read from the card, for the launcher's first screen
 ([card-apps.md](card-apps.md#how-it-works)), and `/store/reader-places.bin`
-and `/store/reader-titles.bin` the Reader's places in its books and their
+and `/store/reader-titles.bin` Books' places in its books and their
 titles ([reader.md](reader.md#what-it-keeps-in-flash)); none of the three is
 in any of those either, nor in a sync.
 Boot reads one file per app. That is the
@@ -916,7 +916,7 @@ dates are made up.
 | `ui: restore number=5 app=memos changed=1 added=1 removed=1 unchanged=6 refused=0 stored=1 snapshot=8` | A restore applied. `added`: memos brought back. |
 | `ui: import failed=not_ready`, `ui: restore failed=read` | The end of one that changed nothing. |
 | `ui: card eject waiting=2 flushed=2`, `ui: card use` | Eject and Use card. `flushed`: the apps whose files were written to flash (Memos, Tasks and Events). |
-| `ui: heap when=boot free=... min_free=... largest=... psram_free=... stack_min_free=... task=...` | Boot, the bench's steps (below), Wi-Fi's probe, the Reader ([reader.md](reader.md#limits-and-memory)), and the end of a Sync app session (`when=sync_end`: the UI task's deepest stack is inside a session). `largest` is internal RAM's largest free block; `stack_min_free` the least stack the calling task has had free since it started, in bytes. Device only. |
+| `ui: heap when=boot free=... min_free=... largest=... psram_free=... stack_min_free=... task=...` | Boot, the bench's steps (below), Wi-Fi's probe, Books ([reader.md](reader.md#limits-and-memory)), and the end of a Sync app session (`when=sync_end`: the UI task's deepest stack is inside a session). `largest` is internal RAM's largest free block; `stack_min_free` the least stack the calling task has had free since it started, in bytes. Device only. |
 | `ui: out_of_memory bytes=... free=... largest=... psram_free=... task=...` | Just before an abort: the store's containers (`store/memory.h`) or an operator new found no memory. The firmware builds without C++ exceptions and nothing has a way on without the block, so it aborts; `bytes` is 0 from operator new, which does not say the size. Device only. |
 | `ui: bench heap start_free=... low_free=... most_used=...` | The end of a bench: free internal RAM at its start, the lowest during it, and the difference. Device only. |
 | `ui: bench refused reason=busy` | A bench typed while one runs (its card part included). |

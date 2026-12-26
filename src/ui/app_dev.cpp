@@ -23,7 +23,9 @@ Refresh App::devOpenApp(const std::string& name, uint32_t nowMs, bool& found) {
   found = false;
   AppId id = kApps[0];
   for (const AppId a : kApps) {
-    if (sameName(name, appName(a)) || sameName(name, appTitle(a))) {
+    // Its label, its whole name, or its key: "Books" and "reader" both open
+    // the books app, whose label was Reader.
+    if (sameName(name, appName(a)) || sameName(name, appTitle(a)) || sameName(name, appKey(a))) {
       id = a;
       found = true;
       break;

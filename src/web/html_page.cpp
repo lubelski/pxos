@@ -615,7 +615,7 @@ Scan scan(std::string_view html, size_t limit = std::string_view::npos) {
 enum class Mode : uint8_t { Region, Body, All };
 
 constexpr const char* kNoText = "(This page has no text to show.)";
-constexpr const char* kCut = "(The rest of this page is not shown: it is longer than the Reader takes.)";
+constexpr const char* kCut = "(The rest of this page is not shown: it is longer than the Browser takes.)";
 
 // Spaces and bytes past ASCII %-escaped, as a browser sends an address
 // written with them.

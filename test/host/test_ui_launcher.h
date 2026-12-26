@@ -76,7 +76,7 @@ void test_launcher_categories() {
   // Each category's apps, A to Z, from the grid's top left.
   const char* const names[3] = {"Main", "System", "Utilities"};
   const char* const numbers[3] = {"1", "2", "3"};  // as the log says them
-  const char* const shown[3][6] = {{"Browser", "Datebook", "Memos", "Reader", "Sync", "Tasks"},
+  const char* const shown[3][6] = {{"Books", "Browser", "Datebook", "Memos", "Sync", "Tasks"},
                                    {"Drive", "Files", "Prefs", nullptr, nullptr, nullptr},
                                    {"Calc", "Clock", "Fonts", "Timer", nullptr, nullptr}};
   for (int c = 0; c < 3; ++c) {
@@ -138,7 +138,7 @@ void test_launcher_categories() {
     }
   }
   // Home from an app: the launcher on the category last shown (Main).
-  r.tap(kCell(2), kRow(0));  // Memos, Main's third, after Browser and Datebook
+  r.tap(kCell(3), kRow(0));  // Memos, Main's fourth, after Books, Browser and Datebook
   r.after();
   CHECK(r.at("screen=memos"));
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
@@ -241,13 +241,13 @@ void test_app_category_dialog() {
                                           : "ui: dialog open name=app_category apps=13 rows=13 pages=1"));
   renderBoth(a, r.t, "app-category");
   // Fonts' picker: Main, System, Utilities, Unfiled, Edit Categories….
-  CHECK(tapRow(r, 6) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=app_category control=6"));
+  CHECK(tapRow(r, 7) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=app_category control=7"));
   renderBoth(a, r.t, "app-category-picker");
-  const Point mainItem = appCatItem(6, false, 2, 0);
+  const Point mainItem = appCatItem(7, false, 2, 0);
   CHECK(r.tap(mainItem.x, mainItem.y) == Refresh::Fast);
   CHECK(over(r, "app_category"));
-  CHECK(logged("ui: app category row=6 category=1"));
+  CHECK(logged("ui: app category row=7 category=1"));
   // Nothing applied before OK.
   CHECK(a.categories().memberOf(kCatLauncher, "fonts") != main);
   // Cancel drops it.
@@ -256,7 +256,7 @@ void test_app_category_dialog() {
   CHECK(a.categories().memberOf(kCatLauncher, "fonts") != main);
   // Again, and OK: Main holds Fonts too, and the launcher stays on Main.
   openAppCategory(r);
-  tapRow(r, 6);
+  tapRow(r, 7);
   r.tap(mainItem.x, mainItem.y);
   CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(logged("ui: dialog ok name=app_category changed=1 stored=1"));
@@ -284,7 +284,7 @@ void test_app_category_dialog() {
   // Edit Categories… from a row's picker, and back to the dialog: a new
   // category is there to choose.
   openAppCategory(r);
-  tapRow(r, 1);  // Calc, Utilities
+  tapRow(r, 2);  // Calc, Utilities
   const Point editItem = appCatItem(1, false, 2, 4);
   CHECK(r.tap(editItem.x, editItem.y) == Refresh::Fast);
   CHECK(over(r, "edit_categories"));
@@ -295,17 +295,17 @@ void test_app_category_dialog() {
   CHECK(over(r, "app_category"));
   // Calc to Tools (now Main, System, Tools, Utilities, Unfiled, Edit…).
   const char* const withTools[] = {"Main", "System", "Tools", "Utilities", "Unfiled", "Edit Categories…"};
-  tapRow(r, 1);
-  const Point tools = popupItemAt(8 + 272, appCatRowTop(1, false), withTools, 6, 3, {480, 800}, 2);
+  tapRow(r, 2);
+  const Point tools = popupItemAt(8 + 272, appCatRowTop(2, false), withTools, 6, 3, {480, 800}, 2);
   r.tap(tools.x, tools.y);
   tapButton(r, 0);
   CHECK(a.categories().memberOf(kCatLauncher, "calc") == catNumber(a, kCatLauncher, "Tools"));
   // Deleting a category an app is in, from the dialog's picker: the app's
   // row follows to Unfiled before OK.
   openAppCategory(r);
-  tapRow(r, 1);
-  r.tap(popupItemAt(8 + 272, appCatRowTop(1, false), withTools, 6, 2, {480, 800}, 5).x,
-        popupItemAt(8 + 272, appCatRowTop(1, false), withTools, 6, 2, {480, 800}, 5).y);
+  tapRow(r, 2);
+  r.tap(popupItemAt(8 + 272, appCatRowTop(2, false), withTools, 6, 2, {480, 800}, 5).x,
+        popupItemAt(8 + 272, appCatRowTop(2, false), withTools, 6, 2, {480, 800}, 5).y);
   CHECK(over(r, "edit_categories"));
   // Tools is chosen (the row's): Delete.
   tapButton(r, 3);

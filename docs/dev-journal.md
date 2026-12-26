@@ -5890,3 +5890,29 @@ for it.
 covers, the pictures, the sleep screen and the web page code), so it no
 longer linked. It now lists them and builds the picture codecs as the
 host tests do.
+
+## 2026-12-26: Reader is now Books
+
+With web pages in the Browser, the Reader is the books app only, and the
+owner renamed it: "yes, rename Reader to Books". The launcher's label,
+the app's title and its alerts' title say Books, in PxOS and in WxOS,
+and so do the docs where they mean the app.
+
+**Decision: the label changes, the code's names stay.** `AppId::Reader`,
+`app_reader*.cpp`, `ReaderData`, the screen names (`screen=reader:...`),
+the log lines (`ui: reader ...`), the scenarios' and renders' names, and
+everything stored (`as-reader`, `ap-reader`, the launcher's `app-reader`
+category, `reader-places.bin`, `reader-titles.bin`, the covers' cache) keep
+"reader". A device keeps its books' places, its preferences and the
+app's category, and the serial log reads as it did. Lines that print the
+app's label say Books (`ui: press app=Books`, `ui: open app=Books`), as
+they say every app's label. `dev open` takes an app's key as well as
+its label and title, so `dev open reader` still opens it.
+
+**The launcher.** Books sorts first, before Browser, so Browser through
+Prefs each moved one cell on, and Sync, Tasks and Timer stayed. The
+scenarios' taps were moved by a script that took the taps the Browser's
+move had changed, read which app each meant from its cell, and moved it
+to that app's new cell; the turned ones were moved by hand. The host
+tests tap by name. The web page notice for a page cut short says "longer
+than the Browser takes".

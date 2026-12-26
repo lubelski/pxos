@@ -1,7 +1,7 @@
 # Browser
 
-The Browser reads web pages on the device, a page at a time, as the
-Reader reads a book. It fetches a page straight from the site over the
+The Browser reads web pages on the device, a page at a time, as
+Books reads a book. It fetches a page straight from the site over the
 device's own Wi-Fi and TLS, keeps it on the card, and reads it from there,
 so a page read twice costs one fetch. No proxy is involved. It is for
 reading articles. Layout, pictures, scripts and forms are left out.
@@ -9,8 +9,8 @@ reading articles. Layout, pictures, scripts and forms are left out.
 The fetch, the card's files and how a page's HTML is read are in
 [web.md](web.md). This page is about the app.
 
-The Reader stays the books app. Until this app, `web open` showed a page in
-the Reader. Now the Reader's library lists books only, and a page opens in
+Books stays the books app. Until this app, `web open` showed a page in
+Books. Now Books' library lists books only, and a page opens in
 the Browser, drawn by the same page code (`src/ui/app_reader.cpp`), from a
 page state of its own.
 
@@ -19,8 +19,8 @@ their Gray4 versions (`./scripts/host_test.sh dist/screens`).
 
 ## The lists
 
-The Browser opens on a list. The title row's right end picks which, as the
-Reader's library picks its order:
+The Browser opens on a list. The title row's right end picks which, as
+Books' library picks its order:
 
 | List | Holds | A row opens |
 |---|---|---|
@@ -35,7 +35,7 @@ Saved. Nothing is shipped in any list.
 
 An empty list says what it is and how to fill it ("No pages yet", "Tap Go
 to… and type an address."). Without a card, the lists say what Files and
-the Reader say. The pages live on the card, and the Browser has nothing to
+Books say. The pages live on the card, and the Browser has nothing to
 show without it.
 
 Go to… sits at the foot of the lists, as New does in Memos, and in the
@@ -58,14 +58,14 @@ title row opens the menus, as everywhere.
   goes back. So do the side buttons. A tap away from every link turns a
   page as well: in the left third it goes back, anywhere else it goes on.
   On an article, most of the page is plain text, so taps turn pages as in
-  the Reader. On a list of links, such as a news site's front page, nearly
+  Books. On a list of links, such as a news site's front page, nearly
   every line is a link, and a tap follows one. The gaps that remain turn
   pages: the words that are not links ("top 10"), the space right of a
   short line, and the page's foot. Flicks and the side buttons are how
   such a page is turned.
-- **Preferences.** The Browser has its own Preferences… and Font…: the
-  Reader's list (lines, margins, paragraphs, turned, page, titles), kept
-  apart from the Reader's. It has no full screen and no side keys. Taps
+- **Preferences.** The Browser has its own Preferences… and Font…:
+  Books' list (lines, margins, paragraphs, turned, page, titles), kept
+  apart from Books'. It has no full screen and no side keys. Taps
   follow links on a web page, so the side keys' strips would only take room.
 - **Back** goes to the page before, at the place it was left, and from the
   first page to the lists. The history lasts while the Browser is open. Going
@@ -221,7 +221,7 @@ name is in the log. `ui-web-open` fetches the list and the article with
 
 With the card in and a network set:
 
-1. Open the Browser from the launcher (first, A to Z): "No pages yet".
+1. Open the Browser from the launcher (second, A to Z): "No pages yet".
 2. Go to…, type `hckrnews.com`, Go. The status line: "Joining <network>…",
    then "Loading hckrnews.com…". The page opens, its title in the title
    row. Note how long each step takes, and whether anything above the

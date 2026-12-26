@@ -3,13 +3,13 @@
 `web fetch <url>` over serial fetches one page over HTTPS or HTTP and
 writes its body to the card, in `/pxos/web/`, with a small sidecar file
 saying where it came from. `web open <name>` shows a page fetched that way
-in the Browser, set as the Reader sets a book, its links underlined. The
+in the Browser, set as Books sets a book, its links underlined. The
 Browser app ([browser.md](browser.md)) fetches the same way from an
 address typed or a bookmark, and keeps its lists of pages beside them.
 There is no proxy: the page comes straight from the site, over the
 device's own Wi-Fi and TLS, and is read from the card after, so a page
 read twice costs one fetch. This page is about the fetch and about
-reading a page; the app is in browser.md. The Reader's library lists
+reading a page; the app is in browser.md. Books' library lists
 books only.
 
 **None of it has run on the device yet.** The host tests and the
@@ -25,7 +25,7 @@ on the device is at the end.
 | `web fetch <url> identity` | the same, asking for the page uncompressed |
 | `web status` | `ui: web status busy=0\|1 radio=on\|off` |
 | `web list` | a line `ui: web page name= bytes= meta=0\|1` for each page in `/pxos/web/`, A to Z, then `ui: web list pages=` |
-| `web open <name>` | the page of that file name in the Reader (see [Reading a page](#reading-a-page)) |
+| `web open <name>` | the page of that file name in Books (see [Reading a page](#reading-a-page)) |
 | `web open <url>` | the same, by the URL it was fetched from: its file's name worked out as the fetch did, as HTML |
 
 The URL is `http://` or `https://`, a host name (no user name or
@@ -80,7 +80,7 @@ its own. The main loop, the screen and the buttons go on.
    written as `<name>.tmp`, any earlier file of that name removed, and the
    temporary one renamed, so a write cut short never leaves half a page
    under the page's name. Its sidecar, `<name>.meta`, is written the same
-   way after it (below). The Reader and the card's copy wait for it, by
+   way after it (below). Books and the card's copy wait for it, by
    estimate a fraction of a second for a 100 KB page and a few seconds for
    2 MiB (the device will say). A fetch that would leave less than 1 MB
    free on the card fails first.
@@ -198,9 +198,9 @@ The heap lines are the device's (`ui: heap when=` as elsewhere,
 ## Reading a page
 
 `web open` opens the Browser, as `dev open browser` would, then shows the
-page there: one chapter, its text set as a book's is, by the Reader's own
-page code, with the Browser's font and preferences (the same list as the
-Reader's, kept apart), and its links underlined, which a tap follows.
+page there: one chapter, its text set as a book's is, by Books' own
+page code, with the Browser's font and preferences (the same list as
+Books', kept apart), and its links underlined, which a tap follows.
 The title row has Back, then the page's title, else its
 site's name, then its place. It goes into the Browser's Recent list, as
 any page opened there does, so it keeps its place
@@ -385,8 +385,8 @@ Preferences > Wi-Fi), and the serial monitor open:
     `extract=`, and `ui: heap when=reader_chapter`.
 11. Fetch an article from it and `web open` its URL: the article without
     the site's menu or sidebar, `extract=main` or `article` on most sites.
-    Turn its pages, go Home and back (the page again, at its place). The
-    Reader's library still lists books only. The Browser's own steps are
+    Turn its pages, go Home and back (the page again, at its place).
+    Books' library still lists books only. The Browser's own steps are
     in [browser.md](browser.md).
 12. A large page, for the time to read it: `web fetch` a long Wikipedia
     article, then `web open` it, and note `ms` and the heap line.

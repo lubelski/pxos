@@ -25,9 +25,10 @@ enum class AppId : uint8_t {
   Datebook = 25, Drive = 26, Files = 27, Browser = 28,
 };
 // The apps, A to Z by their labels: the launcher's order.
-constexpr AppId kApps[] = {AppId::Browser, AppId::Calc,  AppId::Clock,  AppId::Datebook, AppId::Drive,
-                           AppId::Files,   AppId::Fonts, AppId::Memos,  AppId::Prefs,    AppId::Reader,
-                           AppId::Sync,    AppId::Tasks, AppId::Timer};
+// AppId::Reader is the books app, labelled Books; its code keeps the name.
+constexpr AppId kApps[] = {AppId::Reader, AppId::Browser, AppId::Calc,  AppId::Clock, AppId::Datebook,
+                           AppId::Drive,  AppId::Files,   AppId::Fonts, AppId::Memos, AppId::Prefs,
+                           AppId::Sync,   AppId::Tasks,   AppId::Timer};
 constexpr int kAppCount = sizeof(kApps) / sizeof(kApps[0]);
 // The numbers AppId has ever used (0 to 28). The sleep record's retired
 // placeholder byte only ever held 0 to 22 (src/power/power.cpp).

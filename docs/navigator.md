@@ -22,7 +22,7 @@ the owner's comments there decided what is below unless it says otherwise.
 
 v1 is for trying on the device. It covers the launcher, the Memos and
 Tasks lists and Files' ([files.md](files.md)). Dialogs, Preferences, Datebook,
-the Reader and the other apps come later (below).
+Books and the other apps come later (below).
 
 ## The setting
 
@@ -178,7 +178,7 @@ worth a second drawing path for v1.
 ## Later
 
 Designed for, not built: a dialog's buttons (a 3 px ring with a 3 px gap,
-round 2), Preferences, Datebook, the Reader and the other apps; Esc
+round 2), Preferences, Datebook, Books and the other apps; Esc
 stepping up a level; flicks scrolling a page that is longer than the
 screen. A screen joins by giving its page's items to `App::focusPage()` in
 reading order, `cols` across, each with a key that names it in the whole

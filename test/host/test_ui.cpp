@@ -1620,9 +1620,10 @@ void test_launcher_paging_and_open() {
 
   // Every app opens, and only the thirteen are there.
   CHECK(kAppCount == 13 && organizerLauncherApps().size() == 13);
-  const char* const kScreens[kAppCount] = {"screen=browser:recent", "screen=calc", "screen=clock", "screen=datebook:day:2026-11-29",
-                                   "screen=drive:idle",  "screen=files:card",   "screen=fonts:characters",
-                                   "screen=memos",       "screen=prefs:index",    "screen=reader:library",
+  // Books is the Reader's label: its screens keep the code's name.
+  const char* const kScreens[kAppCount] = {"screen=reader:library", "screen=browser:recent", "screen=calc", "screen=clock",
+                                   "screen=datebook:day:2026-11-29", "screen=drive:idle",  "screen=files:card",
+                                   "screen=fonts:characters", "screen=memos",       "screen=prefs:index",
                                    "screen=sync:idle",   "screen=tasks",          "screen=timer"};
   for (int i = 0; i < kAppCount; ++i) {
     Rig q;

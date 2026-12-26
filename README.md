@@ -50,7 +50,7 @@ down through sleep and blinks the screen when it ends
 ([docs/timer.md](docs/timer.md)), and Fonts shows every character of
 each pixel font at the panel's own pixels, one enlarged, sample text and
 the sizes side by side ([docs/fonts-app.md](docs/fonts-app.md)), and
-Reader is a barebones EPUB reader for the books in `pxos/books` on the
+Books is a barebones EPUB reader for the books in `pxos/books` on the
 card ([docs/reader.md](docs/reader.md)), and Drive puts the card on a
 computer as a USB drive, from a small firmware image of its own that PxOS
 restarts into ([docs/drive.md](docs/drive.md)), and Files shows what is on
@@ -753,11 +753,12 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   tests tap an app by its name (`kAppX(AppId::Memos)`, `kAppY()`, and
   `kTurnedAppX()`, `kTurnedAppY()`, in `test/host/test_ui.cpp`), but the
   scenarios tap places, which move: a log's `ui: press app=` line after a
-  `ui: tap` says which taps those are. Now, upright: Files `TAP:57,247`,
-  Fonts `171,247`, Memos `285,247`, Prefs `399,247`, Reader `57,378`, Sync
-  `171,378`, Tasks `285,378`, Timer `399,385`; turned, Fonts is the sixth
-  of the first row, Memos the first of the second, and Sync
-  `TAP:232,402`. Adding an app touches `AppId` and `kApps` (`icons.h`),
+  `ui: tap` says which taps those are. Now, upright: Books `TAP:57,132`,
+  Files `297,247`, Fonts `411,247`, Memos `45,370`, Prefs `159,370`, Sync
+  `291,378`, Tasks `405,378`, Timer `39,508`; turned, Fonts is the second
+  of the second row, Memos the third, and Sync `TAP:232,402`. Books is
+  `AppId::Reader` in code: the label changed, not the code's names.
+  Adding an app touches `AppId` and `kApps` (`icons.h`),
   `App::Screen` (the sleep record stores it; `kResumeScreens` in
   `src/ui/resume.h`, which the compiler checks), the launcher's
   member seeds in `app.cpp`, and the source lists in
@@ -806,7 +807,7 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   every font, at the places in `src/ui/app_layout.h`, as Set Time does.
   The App loads the events (`ui: events loaded=...`); `main.cpp` no longer
   does.
-- The Reader ([docs/reader.md](docs/reader.md)): the book side is
+- Books, the Reader in code ([docs/reader.md](docs/reader.md)): the book side is
   `src/book/` (inflate, ZIP, XML, EPUB, the card's books), tested by
   `test_book` with EPUBs built from strings in `test/host/epub_builder.h`;
   the pages are `src/ui/reader_layout.cpp` (`test_reader_layout`); the app

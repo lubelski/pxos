@@ -203,9 +203,9 @@ with no scroll bar.
 
 - **Which screens:** the Memos list, a memo and every note, Tasks,
   Datebook, a card app's records, Restore, Timer, Fonts, a card app's
-  script screen when it has buttons, an open Preferences panel and the
-  Reader's Contents. The launcher, Preferences' index, Calc, Clock, Files,
-  Drive and the Reader's page have none. Sync's Wi-Fi… stays in its page,
+  script screen when it has buttons, an open Preferences panel and
+  Books' Contents. The launcher, Preferences' index, Calc, Clock, Files,
+  Drive and Books' page have none. Sync's Wi-Fi… stays in its page,
   under the sentence it answers (beside the log, turned), so it has none
   (chosen by default).
 - **Datebook's buttons** had been on trial 8 px above the (since retired) device bar with a
@@ -326,7 +326,7 @@ that which is selected is never in doubt.
   `ui: toggle name=<name> on=<0|1>`.
 
 Show lowercase letters (Keyboard) is a picker of Yes and No, since its
-label does not fit beside a toggle at Classic's line. The Reader's Full
+label does not fit beside a toggle at Classic's line. Books' Full
 screen, in its own Preferences dialog, is a picker of Off and On. All of
 them were pickers until a checkbox was tried on 2026-12-09.
 
@@ -425,7 +425,7 @@ What needed a change, and why:
   need a 38 px pitch inside 8 px top and bottom, where 40 was the least
   before (`kAppPrefsCompactMinPitch`). With 12 px at both, its foot's last
   2 px go under the border.
-- **The Reader's page** has none at the left and right as held, whatever
+- **Books' page** has none at the left and right as held, whatever
   is set (`App::border()`, [reader.md](reader.md#a-page)).
 - **A tap on the border** is clamped into the area (`App::tapAny()`).
 - **Changing a width** lays everything out again as turning the screen

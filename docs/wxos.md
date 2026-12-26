@@ -543,7 +543,7 @@ The line heights are the design's. Each size still has to be drawn as a
 so. The first build's stand-ins (`src/wx/type.h`): Display is Digits
 Medium (a 58 px line, figures only), Title Classic Bold (33), Main Classic
 Standard and Bold (33), Small Compact (22), and Mini Glance (16, which has
-no % or ellipsis). Each is placed in the design's line by its capitals. The Reader keeps 1-bit fonts by default. A reader with smoothed fonts
+no % or ellipsis). Each is placed in the design's line by its capitals. Books keeps 1-bit fonts by default. A reader with smoothed fonts
 is planned for a later revision.
 
 ## The keyboard
@@ -637,7 +637,7 @@ simulator and `sim_test.sh` checks its screens byte for byte against
 
 ## Not designed yet
 
-Notices, a turned screen, and the Reader's own bars.
+Notices, a turned screen, and Books' own bars.
 
 ## Not known until tried
 

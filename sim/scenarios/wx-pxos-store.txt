@@ -10,7 +10,7 @@
 0:WAIT:^wx: refresh n=1 
 200:HOME
 0:WAIT:^wx: refresh n=2 
-200:TAP:300,376
+200:TAP:420,376
 0:WAIT:^wx: shown screen=app app=memos cards=1 
 0:WAIT:^wx: refresh n=3 
 0:SHOT:wx-pxos-memos.png

@@ -13,7 +13,7 @@
 0:WAIT:^ui: page unchanged at=1/1
 # Memos: the cell shows inverted (one fast refresh), then the app opens (a
 # second fast refresh), within the same tap.
-200:TAP:405,247
+200:TAP:45,370
 0:WAIT:^ui: press app=Memos
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none refresh=fast n=2
 0:WAIT:^ui: open app=Memos
@@ -70,10 +70,10 @@
 0:SHOT:app-category.png
 # Fonts' picker, then Main, then OK: the launcher stays on Main, which
 # now holds Fonts too.
-700:TAP:100,490
-0:WAIT:^ui: popup open kind=app_category control=6
-700:TAP:323,369
-0:WAIT:^ui: app category row=6 category=1
+700:TAP:100,554
+0:WAIT:^ui: popup open kind=app_category control=7
+700:TAP:323,433
+0:WAIT:^ui: app category row=7 category=1
 700:TAP:94,642
 0:WAIT:^ui: category member app=launcher member=fonts number=1
 0:WAIT:^ui: dialog ok name=app_category changed=1 stored=1
