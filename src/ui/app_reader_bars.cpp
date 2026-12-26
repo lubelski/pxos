@@ -45,8 +45,9 @@ int App::readerKeyAt(int x, int y) const {
   if (!readerSideKeys()) return 0;
   // Not through the title row.
   if (!barsHidden() && y < layout().titleH()) return 0;
-  const Rect p = readerPageRect();
-  return x < p.x + kKeyReach ? -1 : x >= p.right() - kKeyReach ? +1 : 0;
+  // At the sides of the page that shows: turned, the keyboard's strip
+  // covers one of its ends.
+  return x < kKeyReach ? -1 : x >= area().w - kKeyReach ? +1 : 0;
 }
 
 // --- The strip ---------------------------------------------------------------------

@@ -474,6 +474,46 @@ void reader_strip() {
   renderBoth(m.app, m.t, "reader-strip-keyboard");
 }
 
+// Full screen, the keyboard opens over the page, with the title row over its
+// top: the text neither moves nor lays out again (docs/reader.md).
+void reader_keyboard_over_page() {
+  ReaderCard rc;
+  rc.add("year.epub", epub_builder::makeEpub(yearBook()));
+  for (const Orientation o : {Orientation::Upright, Orientation::RightEdgeUp, Orientation::RightEdgeDown}) {
+    // No black border, which a book's page has none of at its sides and the
+    // library has, so the keyboard is at the same place over both.
+    Settings st = readersSettings(o);
+    st.border = Border::all(0);
+    BookRig r(rc, st);
+    setReaderPref(r, 1, 1);
+    r.key(o == Orientation::RightEdgeUp ? Key::LeftButton : Key::RightButton);
+    const std::vector<uint8_t> closed = r.pixels();
+    const std::string place = r.where().substr(0, r.where().find(" overlay"));
+    r.keyboardTap();
+    CHECK(kbShown(r));
+    CHECK(r.where().substr(0, r.where().find(" overlay")) == place);
+    // Under the title row, above the keyboard and clear of its strip.
+    const Rect a = r.app.screenAreaRect(), page = {a.x + 8, a.y + 90, 220, 350};
+    const std::vector<uint8_t> open = readerPixels(r.app, r.t, page);
+    // Nothing of the page shows through the keyboard: its strip is as it is
+    // over the library, which draws nothing there.
+    if (o != Orientation::Upright) {
+      const Rect strip = {o == Orientation::RightEdgeDown ? 8 : 560, 8, 232, 464};
+      BookRig l(rc, st);
+      showBars(l);
+      l.tapAt(l.app.readerStripAt(0));
+      l.keyboardTap();
+      CHECK(l.at("screen=reader:library") && readerPixels(l.app, l.t, strip) == readerPixels(r.app, r.t, strip));
+    }
+    CHECK(r.pixels() != closed);
+    renderBoth(r.app, r.t,
+               o == Orientation::Upright ? "reader-keyboard" : o == Orientation::RightEdgeUp ? "reader-keyboard-turned" : "reader-keyboard-left");
+    r.keyboardTap();
+    CHECK(!kbShown(r) && r.pixels() == closed);
+    CHECK(readerPixels(r.app, r.t, page) == open);
+  }
+}
+
 // The middle of the screen: some of the text shown.
 std::vector<uint8_t> text(const BookRig& r) {
   const Rect a = r.app.screenAreaRect();
@@ -1085,6 +1125,7 @@ void test_reader_book() {
   reader_contents();
   reader_side_keys();
   reader_strip();
+  reader_keyboard_over_page();
   reader_dark_page();
   reader_smooth_titles();
   reader_turned_columns();

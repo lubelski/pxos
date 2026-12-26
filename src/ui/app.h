@@ -928,12 +928,12 @@ class App {
   Border border() const;
   // Full screen: the screen drawn over the whole screen inside the black
   // border, with no title row and no strip (the Reader's page while
-  // reading, docs/reader.md). The keyboard open puts the title row back.
-  // While fullScreenBars_, the title row and the strip are drawn over the
-  // screen where they always are, and work as always; the screen under
-  // them does not move.
-  bool fullScreen() const { return !kbOpen_ && readerFullScreen(); }
-  bool barsHidden() const { return fullScreen() && !fullScreenBars_; }
+  // reading, docs/reader.md). While fullScreenBars_, the title row and the
+  // strip are drawn over the screen where they always are, and work as
+  // always; the keyboard open is drawn over it too, with the title row. The
+  // screen under them does not move.
+  bool fullScreen() const { return readerFullScreen(); }
+  bool barsHidden() const { return fullScreen() && !fullScreenBars_ && !kbOpen_; }
   // The whole screen inside the border, in the area's coordinates (it
   // reached past the area, over the device bar's place, until the bar went).
   Rect fullScreenRect() const;

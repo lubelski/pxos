@@ -265,8 +265,10 @@ void pushButtons(Surface& s, const Rect* r, const char* const* names, int count,
   }
 }
 
-void floatingBarIn(Surface& s, const Rect& b, const ButtonAction* slots, int count, const BarState& state) {
+void floatingBarIn(Surface& s, const Rect& b, const ButtonAction* slots, int count, const BarState& state,
+                   bool onBlack) {
   s.fillRoundRect(b.x, b.y, b.w, b.h, Corners::all(kFloatingBarRadius), kBlack);
+  if (dark() || onBlack) s.strokeRoundRect(b.x, b.y, b.w, b.h, Corners::all(kFloatingBarRadius), 1, kWhite);
   const Font& label = *fonts::family(FontFamily::Compact).standard;
   // The keyboard's chevron points down, toward the keyboard's place, held
   // either way: the bar lies along the foot as the reader holds it.
@@ -280,6 +282,8 @@ void floatingBarIn(Surface& s, const Rect& b, const ButtonAction* slots, int cou
     actionIcon(s, a, floatingBarIconIn(r), a == ButtonAction::Keyboard ? upright : state);
     s.textCentered(label, r.x, r.w, r.y + kFloatingBarLabelY, controlActionName(floatSlot(i), a), kWhite);
   }
+  // invertRoundRect() takes the surface's own coordinates, not shifted ones.
+  if (dark()) s.invertRoundRect(b.x + s.shiftX(), b.y + s.shiftY(), b.w, b.h, kFloatingBarRadius);
 }
 
 void actionIcon(Surface& s, ButtonAction a, const Rect& r, const BarState& state) {

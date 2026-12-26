@@ -83,7 +83,7 @@ void App::drawFloatingBar(Surface& s) const {
   // In the default font, as the keyboard is, whatever the screen's.
   const UseFont use(*this, settings_.fontFamily, true);
   chrome::floatingBarIn(s, chrome::floatingBarRect(area()), &settings_.buttons[static_cast<int>(Control::FloatSlot1)],
-                        settings_.floatSlots, barState());
+                        settings_.floatSlots, barState(), readerFullScreen() && readerDarkPage());
 }
 
 // --- Preferences > Buttons ------------------------------------------------------

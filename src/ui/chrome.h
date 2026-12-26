@@ -176,7 +176,12 @@ struct BarState {
 };
 // The bar in `bar`: `slots` the actions of its slots, 1 first (`count` of
 // them), each labelled as controlActionName() names a floating bar slot's.
-void floatingBarIn(Surface& s, const Rect& bar, const ButtonAction* slots, int count, const BarState& state = {});
+// White on black in either appearance (owner, 2026-12-25): Dark, it is drawn
+// turned over, so App::draw()'s turning it again leaves it white on black.
+// A 1 px white border sets it off from a black screen: always there Dark,
+// and with `onBlack`, over a page that is itself drawn black.
+void floatingBarIn(Surface& s, const Rect& bar, const ButtonAction* slots, int count, const BarState& state = {},
+                   bool onBlack = false);
 // Action `a`'s icon, white, centered in `r`. The icons are drawn at one
 // size, about 50 x 44 px at most, whatever `r`. Actions no longer offered
 // (Time, Scroll, Esc) and Nothing draw nothing.

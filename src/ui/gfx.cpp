@@ -564,7 +564,9 @@ int Surface::draw(const Font& f, int x, int top, const char* s, uint8_t tone, in
     // A figure set in a cell sits in its middle.
     const bool celled = cell && isFigure(cp);
     const int inset = celled ? (cell - static_cast<int>(g->advance)) / 2 : 0;
-    const int gx = (pen + inset + 32) / 64 + g->left, gy = baseline + g->top;
+    // Rounded down, not toward 0, so text left of the area's edge (a page
+    // under the keyboard's strip) keeps the same spacing.
+    const int gx = ((pen + inset + 32) >> 6) + g->left, gy = baseline + g->top;
     pen += celled ? cell : g->advance;
     if (shown.marked) substituteMark(f, *g, gx, baseline, tone);
     // A glyph wholly outside the clip draws nothing.

@@ -474,8 +474,9 @@ The floating bar floats over the foot of the screen: white on black, 12 px
 corners, no shadow, no time, 12 px clear of the sides and the foot, at most
 456 px wide and centred, 100 px tall, the same bar held either way. Its
 slots share its width, each its action's icon over its label in Compact.
-Slots never draw a pressed state. Dark turns it over with the rest of the
-screen ([display.md](display.md)).
+Slots never draw a pressed state. In Dark it stays white on black, with a
+1 px white border ([display.md](display.md#appearance)); so it does over
+the Reader's own Dark page, full screen.
 
 - **An action** closes the bar, then runs (`ui: floating_bar slot=4
   action="Rotation"`).
