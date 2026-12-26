@@ -23,6 +23,9 @@
 #                  probes' and test_ui), as scripts/render_diff.sh does
 #   --family NAME  run test_ui in this font only (classic, thin, compact or
 #                  block); repeat for more. Default: all four.
+# The web fetch's (test_web: URLs, HTTP framing, gzip, the fetch service and
+# the root bundle), with a check that src/net/root_bundle_data.cpp is what
+# third_party/mozilla-ca/cacert.pem gives (scripts/make_root_bundle.py).
 # Every source file is compiled once and the tests linked, HOST_TEST_JOBS
 # at a time (default: the number of cores), then the tests all run at once. Each test's output is kept apart and printed whole, in the order
 # below, so the output reads as if they ran one after another. Exits
@@ -103,6 +106,8 @@ WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx
   if [ "$RENDERS" -eq 0 ]; then
     echo "test_fontc: test/host/test_fontc.cpp"
     echo "test_wifi: test/host/test_wifi.cpp src/net/wifi_service.cpp src/ui/wifi.cpp"
+    echo "test_web: test/host/test_web.cpp src/net/web_fetch.cpp src/net/web_service.cpp src/net/root_bundle.cpp \
+      src/net/root_bundle_data.cpp src/book/inflate.cpp src/book/zip.cpp"
     echo "test_storage: test/host/test_storage.cpp src/storage/card.cpp src/storage/data_mount.cpp"
     echo "test_sdmmc_card: test/host/test_sdmmc_card.cpp src/storage/sdmmc_card.cpp src/storage/card.cpp"
     echo "test_store: test/host/test_store.cpp src/storage/card.cpp src/ui/records.cpp src/ui/settings.cpp $STORE"
@@ -187,6 +192,7 @@ if [ "$RENDERS" -eq 0 ]; then
   start "fonts current" ./scripts/generate_fonts.sh --check
   start "base letters current" python3 tools/fonts/base_letters.py --check
   start "font workbench files" python3 -I tools/fonts/workbench/test_font_file.py
+  start "root bundle current" python3 -I scripts/make_root_bundle.py --check
 fi
 start "test_probe" "$OUT/test_probe" ${SHOTS:+"$SHOTS"}
 start "test_refresh_probe" "$OUT/test_refresh_probe" ${SHOTS:+"$SHOTS"}
@@ -198,7 +204,7 @@ for family in $FAMILIES; do
   fi
 done
 if [ "$RENDERS" -eq 0 ]; then
-  for t in test_wifi test_storage test_sdmmc_card test_store test_backups test_sync test_sync_secure test_categories test_card_records test_datebook test_store_memory test_power \
+  for t in test_wifi test_web test_storage test_sdmmc_card test_store test_backups test_sync test_sync_secure test_categories test_card_records test_datebook test_store_memory test_power \
            test_drive test_serial_log test_dev test_book test_picture test_reader_layout; do
     start "$t" "$OUT/$t"
   done

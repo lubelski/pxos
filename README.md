@@ -127,6 +127,17 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   AFTER OUT` compares any two folders of renders. Both are Python's
   standard library only. `build.sh` (through `package.sh`) empties
   `dist/`, so a report there does not outlive the next build.
+- The web fetch's TLS roots (`src/net/root_bundle_data.cpp`) are generated
+  from `third_party/mozilla-ca/cacert.pem` by `scripts/make_root_bundle.py`
+  (stdlib Python; `--check` is in `host_test.sh`). Do not use the Arduino
+  core's `tools/gen_crt_bundle.py`: it writes a format ESP-IDF 5.5's
+  `esp_crt_bundle` rejects. Code that needs a socket on the device goes
+  behind an interface (`net::WebTransport`, `net::RadioFns`) with a model
+  in `sim/` and a fake in the host test, so everything above the socket
+  runs on the computer. A task made with `xTaskCreatePinnedToCore` gets
+  its stack checked in `package.sh` by `stack_frames.py --path <its
+  function>`; give the function a unique, non-anonymous name, since the
+  check takes the first match.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
   checks many simulator screenshots against the host renders byte for

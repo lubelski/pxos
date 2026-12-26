@@ -93,7 +93,11 @@ gives the app's size (`app: N bytes of app0's 3145728`). `package.sh`
 stops when the app is larger than the slot, and warns, without stopping,
 once it passes 92% of it: about 246 KB left, roughly six apps at 40 KB
 each. Until 2026-12-09 the slot was 2 MB, which the app had filled to 85%
-(1,787,000 bytes).
+(1,787,000 bytes). On 2026-12-26 the Reader's picture decoders took it
+past the old slot's 2 MB, which matters only to a device still on that
+layout ([x4-pro-bringup.md](x4-pro-bringup.md#if-it-is-cut-off)), and the
+web fetch's TLS client and root certificates ([web.md](web.md)) from
+2,104,928 to 2,328,576 bytes.
 
 `.pio/build/x4pro/firmware.map` says where the bytes go, and
 `.pio-core/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-nm

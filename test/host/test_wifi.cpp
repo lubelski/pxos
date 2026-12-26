@@ -162,10 +162,29 @@ void test_words() {
 
 }  // namespace
 
+// While another user has the radio (a web fetch), a scan waits, shown as
+// waiting, and runs once the radio is free.
+bool radioHeld = false;
+bool held() { return radioHeld; }
+void test_hold() {
+  MemoryStore store;
+  WifiService w({fakeScan, fakeJoin, fakeOff, fakeLastMs}, store, collect);
+  w.setHold(held);
+  radioHeld = true;
+  w.scan();
+  CHECK(w.busy() && w.state().job == ui::WifiState::Job::Scanning);
+  CHECK(!w.work() && !w.work());
+  CHECK(!w.service(5000) && w.busy());
+  radioHeld = false;
+  CHECK(w.work());
+  CHECK(w.service(10000) && w.state().scanned && !w.busy());
+}
+
 int main() {
   test_scan_and_join();
   test_queued();
   test_words();
+  test_hold();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }
