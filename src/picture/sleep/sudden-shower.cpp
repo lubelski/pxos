@@ -1,10 +1,10 @@
-// WxOS sleep picture "sudden-shower" (src/wx/pictures/SOURCES.md): 480 x 800, 1 bit,
+// Sleep picture "sudden-shower" (src/picture/sleep/SOURCES.md): 480 x 800, 1 bit,
 // rows top to bottom, 60 bytes a row, the leftmost pixel in the high bit,
 // 1 for black. Generated; do not edit. Made with:
 //   scripts/sleep_picture.py Hiroshige_Atake_sous_une_averse_soudaine.jpg sudden-shower --box 0.07,0.045,0.86 --levels 70,200
 #include <cstdint>
 
-namespace wx::pictures {
+namespace picture::art {
 
 extern const uint8_t kPictureSuddenShower[48000];
 const uint8_t kPictureSuddenShower[48000] = {
@@ -2410,4 +2410,4 @@ const uint8_t kPictureSuddenShower[48000] = {
   0x6f,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,
 };
 
-}  // namespace wx::pictures
+}  // namespace picture::art

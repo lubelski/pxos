@@ -1,7 +1,8 @@
 // The library's covers (docs/reader.md#covers): each book's cover picture,
 // made from the book once, at the size the library draws it, and kept in
-// the Reader's cache on the card (book::kCacheFolder/covers). Not for use
-// outside the App. Pure C++.
+// the Reader's cache on the card (book::kCacheFolder/covers). The sleep
+// screen's book cover is one more size of the same, the whole screen's
+// (readOrMakeCover()). Not for use outside the App. Pure C++.
 //
 // A file in the cache folder is one of:
 //   <key>-<w>x<h>.bmp  a book's cover at w x h, 1 bit (picture::writeBmp)
@@ -46,6 +47,7 @@ struct CoverMade {
     Bad,       // its picture could not be made: the drawn cover, kept so
     Failed,    // the book or its picture did not read, or no memory: tried again after a restart
     NotSaved,  // made, but the card did not take it: shown, made again next time
+    Cached,    // read from the cache, made before (readOrMakeCover())
   };
   Is is = Is::Failed;
   const char* source = "none";  // book::Book::coverSource()
@@ -55,7 +57,15 @@ struct CoverMade {
   size_t bytes = 0;  // the picture file's
   uint32_t ms = 0;
 };
-const char* coverMadeName(CoverMade::Is is);  // "made", "none", "bad", "failed", "not_saved"
+const char* coverMadeName(CoverMade::Is is);  // "made", "none", "bad", "failed", "not_saved", "cached"
+
+// Book `key`'s cover at w x h, 1 bit, filling the size (cut to its shape),
+// into `out`: read from the cache when it was made before; else, unless the
+// cache says the book has none or it is bad, made from the book (`file` in
+// the books folder) and kept in the cache, with the same marks the library
+// leaves. Made or Cached put the picture in `out`; NotSaved too.
+CoverMade readOrMakeCover(book::Books& books, const std::string& file, uint32_t key, int w, int h,
+                          picture::Bitmap& out);
 
 class ReaderCovers {
  public:

@@ -202,6 +202,19 @@ for mode in mono gray4; do
     echo "FAIL  $mode/covers-card has no cover picture in pxos/cache/covers"
     failures=$((failures + 1))
   fi
+  # The sleep screen's Book cover: the same book, its cover at the panel's
+  # size, made once before the sleep and kept beside the library's.
+  rm -rf "$OUT/$mode/sleep-cover-card" "$OUT/$mode/sleep-cover-flash"
+  mkdir -p "$OUT/$mode/sleep-cover-card/pxos/books"
+  python3 tools/books/make_sample_epub.py --cover "$OUT/$mode/sleep-cover-card/pxos/books/the-keepers-year.epub"
+  runin $mode $bin ui-sleep-book-cover --card-dir "$OUT/$mode/sleep-cover-card" --flash-dir "$OUT/$mode/sleep-cover-flash"
+  count "$mode/ui-sleep-book-cover.log" '^ui: sleep_cover ' 1
+  if ls "$OUT/$mode/sleep-cover-card/pxos/cache/covers/"*-480x800.bmp >/dev/null 2>&1; then
+    echo "pass  $mode/sleep-cover-card has the sleep screen's cover in pxos/cache/covers"
+  else
+    echo "FAIL  $mode/sleep-cover-card has no sleep screen cover in pxos/cache/covers"
+    failures=$((failures + 1))
+  fi
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Fonts memos memo-long-page2 memos-menu-record \
@@ -494,17 +507,17 @@ count gray4/ui-launcher.log '^ui: boot .* render=gray4 settings=defaults build="
 count mono/ui-launcher.log '^ui: app state written app=launcher key=as-launcher bytes=14 ok=1$' 5
 # Three settings changes saved in ui-prefs, two in ui-text (Default font,
 # Default), seven in ui-buttons, nothing elsewhere.
-count mono/ui-prefs.log '^ui: settings saved bytes=52 ok=1$' 3
-count mono/ui-text.log '^ui: settings saved bytes=52 ok=1$' 2
+count mono/ui-prefs.log '^ui: settings saved bytes=53 ok=1$' 3
+count mono/ui-text.log '^ui: settings saved bytes=53 ok=1$' 2
 # The launcher's Display Options saved once, under its own key.
 count mono/ui-text.log '^ui: app prefs saved app=launcher key=ap-launcher ' 1
-count mono/ui-buttons.log '^ui: settings saved bytes=52 ok=1$' 7
-count mono/ui-keyboard-options.log '^ui: settings saved bytes=52 ok=1$' 1
+count mono/ui-buttons.log '^ui: settings saved bytes=53 ok=1$' 7
+count mono/ui-keyboard-options.log '^ui: settings saved bytes=53 ok=1$' 1
 count mono/ui-menu.log '^ui: settings saved' 0
 count mono/ui-refresh.log '^ui: settings saved' 0
 # Full refresh on the floating bar and the left button: one change saved
 # (the left button's), and one line for each time it was asked for.
-count mono/ui-full-refresh.log '^ui: settings saved bytes=52 ok=1$' 1
+count mono/ui-full-refresh.log '^ui: settings saved bytes=53 ok=1$' 1
 count mono/ui-full-refresh.log '^ui: full refresh asked$' 2
 # The floating bar: four slots after the count's change, its Keyboard
 # slots each logged, and no hold taken as Home.
@@ -650,7 +663,7 @@ count mono/ui-auto-sleep.log '^ui: sleep ' 1
 # The picker's 1 minute is acted on, and Never holds through 11 minutes.
 count mono/ui-auto-sleep-picker.log '^ui: sleep cause=auto .* idle_ms=60000 ' 1
 count mono/ui-auto-sleep-picker.log '^ui: sleep ' 1
-count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=52 ok=1$' 2
+count mono/ui-auto-sleep-picker.log '^ui: settings saved bytes=53 ok=1$' 2
 # Charging holds auto-sleep off.
 runin charging x4sim ui-auto-sleep-charging --charging
 count charging/ui-auto-sleep-charging.log '^ui: charging=1 ' 1
@@ -1281,12 +1294,12 @@ record_before=$(nvs_record "$OUT/wx/edges/flash.nvs")
 runin wx x4sim-wx wx-edges-1 --flash-dir "$OUT/wx/edges/flash" --keep-nvs
 same_tree wx/edges/flash "$before"
 count wx/wx-edges-1.log '^ui: store save ' 0
-count wx/wx-edges-1.log '^wx: settings saved record=loaded bytes=52 ok=1 ' 2
+count wx/wx-edges-1.log '^wx: settings saved record=loaded bytes=53 ok=1 ' 2
 record_after=$(nvs_record "$OUT/wx/edges/flash.nvs")
 if python3 -I - "$record_before" "$record_after" <<'PY'
 import sys
 a, b = bytes.fromhex(sys.argv[1]), bytes.fromhex(sys.argv[2])
-assert len(a) == len(b) == 52, (len(a), len(b))
+assert len(a) == len(b) == 53, (len(a), len(b))
 # Outside the last four bytes (the check), the border's four alone may
 # change: from Off to top 8, bottom 0, left 4, right 0.
 diff = [i for i in range(len(a) - 4) if a[i] != b[i]]
@@ -1376,7 +1389,7 @@ mkdir -p "$OUT/wx/light"
 runin wx x4sim-wx wx-light-1 --flash-dir "$OUT/wx/light/flash" --keep-nvs
 same wx/wx-light-1-on.png wx-device-light-on.png
 same wx/wx-light-1-home.png wx-home-empty-dark.png
-count wx/wx-light-1.log '^wx: settings saved record=(loaded|missing) bytes=52 ok=1 ' 5
+count wx/wx-light-1.log '^wx: settings saved record=(loaded|missing) bytes=53 ok=1 ' 5
 count wx/wx-light-1.err ' light cool=184 warm=184 held=0$' 1
 count wx/wx-light-1.err ' light cool=511 warm=512 held=0$' 2
 count wx/wx-light-1.log '^wx: refresh n=[0-9]+ mode=full ' 2

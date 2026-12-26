@@ -81,15 +81,16 @@ STORE="src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src
 FONT_DATA="src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp \
   src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/font_data_glance.cpp"
 BOOK="src/book/inflate.cpp src/book/zip.cpp src/book/xml.cpp src/book/epub.cpp src/book/card_books.cpp"
-PICTURE="src/picture/picture.cpp src/picture/draw.cpp"
+# The picture code (src/picture/), both shells': decoding, drawing, and the
+# sleep pictures, every one in src/picture/sleep/ built in.
+PICTURE="src/picture/picture.cpp src/picture/draw.cpp src/picture/sleep_pictures.cpp $(echo src/picture/sleep/*.cpp)"
 UI="src/probe/render.cpp src/ui/app.cpp src/ui/chrome.cpp src/ui/marks.cpp \
   src/ui/fonts.cpp src/ui/font_data_classic.cpp src/ui/font_data_thin.cpp src/ui/font_data_compact.cpp src/ui/font_data_block.cpp src/ui/font_data_digits.cpp src/ui/font_data_drafts.cpp src/ui/font_data_glance.cpp src/ui/gfx.cpp src/ui/icons.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/prefs_index.cpp src/ui/records.cpp src/ui/memos.cpp \
-  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/app_reader_bars.cpp src/ui/app_reader_library.cpp src/ui/reader_covers.cpp src/ui/reader_layout.cpp src/ui/reader_files.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/ui/files.cpp src/ui/app_files.cpp src/ui/app_scroll.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK $PICTURE"
+  src/ui/tasks.cpp src/ui/app_tasks.cpp src/ui/app_categories.cpp src/ui/calc.cpp src/ui/app_calc.cpp src/ui/app_clock.cpp src/ui/card_apps.cpp src/ui/card_state.cpp src/ui/script_vm.cpp src/ui/app_cards.cpp src/ui/app_script.cpp src/ui/card_fields.cpp src/ui/app_records.cpp src/ui/app_fonts.cpp src/ui/app_reader.cpp src/ui/app_reader_bars.cpp src/ui/app_reader_library.cpp src/ui/reader_covers.cpp src/ui/app_sleep_screen.cpp src/ui/reader_layout.cpp src/ui/reader_files.cpp src/ui/splash.cpp src/ui/datebook.cpp src/ui/app_datebook.cpp src/ui/app_sync.cpp src/ui/app_drive.cpp src/ui/files.cpp src/ui/app_files.cpp src/ui/app_scroll.cpp src/drive/drive_screens.cpp src/drive/drive_records.cpp src/drive/drive_session.cpp src/ui/app_dev.cpp src/ui/timer.cpp src/ui/app_timer.cpp src/ui/app_buttons.cpp src/ui/text.cpp src/ui/keyboard.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp src/storage/card.cpp $STORE $BOOK $PICTURE"
 
 # WxOS's shell (src/wx/, docs/wxos.md) and what it shares with PxOS's.
-# Every sleep picture in src/wx/pictures/ is built in.
-WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx/dialog.cpp src/wx/thumbnail.cpp src/wx/sleep_pictures.cpp \
-  $(echo src/wx/pictures/*.cpp) src/ui/gfx.cpp src/ui/marks.cpp \
+WX="src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx/dialog.cpp src/wx/thumbnail.cpp \
+  $PICTURE src/ui/gfx.cpp src/ui/marks.cpp \
   src/ui/icons.cpp src/ui/fonts.cpp src/ui/settings.cpp src/ui/app_prefs.cpp src/ui/splash.cpp src/ui/memos.cpp src/ui/tasks.cpp \
   src/ui/records.cpp src/ui/text.cpp src/storage/card.cpp $FONT_DATA $STORE"
 

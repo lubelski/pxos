@@ -170,6 +170,19 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   progressive, gray or colour) and PNGs of every pixel type for tests, so
   no picture file is checked in. `make_sample_epub.py --cover` adds a
   drawn PNG cover to the sample book.
+- A new byte in the settings record (`src/ui/settings.h`, a format
+  bump) reaches further than the encoder: `test_settings_format` in
+  `test_ui.cpp` indexes fields from the record's end (`kSettingsBytesV15 -
+  N` and so on, so they stay put), and the simulator's scenarios and
+  `sim_test.sh` wait for and count `settings saved bytes=NN` lines, WxOS's
+  `wx: settings saved ... bytes=NN` too, since WxOS writes PxOS's record.
+  `grep -rn 'bytes=5[0-9]' sim/scenarios scripts/sim_test.sh docs` finds
+  them.
+- A Preferences panel's height decides whether it pages: the Display
+  panel, upright, had room for one more line (`formValueH()`) but not a
+  stacked row (label over box, `formPitch()`), which ran 8 px past the
+  window in Classic with no border, more with one. `prefsPages()` and the `page=1/1` the tests
+  check say so.
 - A file of `src/ui/` that WxOS uses goes in three lists: `env:x4pro-wx`'s
   `build_src_filter` in `platformio.ini`, `WX` in `scripts/host_test.sh`
   and `WX` in `scripts/sim_build.sh`.
@@ -255,17 +268,18 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `store::Collection` over the rig's `MemoryFiles`, as the next boot would;
   `files.appends` counts the saves that reached it and `failAt` cuts one
   off halfway.
-- A WxOS sleep picture from a source image (docs/wxos.md, "Sleep"):
+- A sleep picture from a source image (docs/wxos.md, "Sleep pictures"),
+  WxOS's and PxOS's:
   `python3 -I scripts/sleep_picture.py SOURCE KEY --box X,Y,W --levels B,W`
-  writes `src/wx/pictures/KEY.cpp` (the 48,000 bytes) and `KEY.png` to look
+  writes `src/picture/sleep/KEY.cpp` (the 48,000 bytes) and `KEY.png` to look
   at. Python's standard library only; a source that is not a PNG goes
   through macOS's `sips`. `--box` is the 3:5 crop as fractions of the
   source; `--levels` cleans the paper to white, which matters most for a
   print's tinted ground, and too high a black point loses a pen drawing's
   thin lines. Woodblock prints and pen drawings survive 1 bit; engravings'
   hatching turns to gray, then noise. `host_test.sh` and `sim_build.sh`
-  build every `src/wx/pictures/*.cpp`; list the new array in
-  `sleep_pictures.cpp`, add its source to `SOURCES.md` beside it, and
+  build every `src/picture/sleep/*.cpp`; list the new array in
+  `src/picture/sleep_pictures.cpp`, add its source to `SOURCES.md` beside it, and
   `test_wx` writes `wx-sleep-KEY.png`. The record of where each came from
   is that `SOURCES.md`, and each `.cpp` file's header holds its command.
 - `git worktree add .wt/wt-NN -b <branch> origin/main` sets the new branch
@@ -930,10 +944,12 @@ called from the glue's loop and `saveMemo()`, input), `menu.cpp` (the popover an
 `dialog.cpp` (the dialog box, drawn with the menu's `menuBox()` and
 `boxTitle()`), `keyboard.cpp` (the on-screen keyboard, docked at the area's foot, on PxOS's
 layouts from `ui/keyboard_keys.h`, which PxOS's `ui/keyboard.h` shares),
-`thumbnail.cpp` (a card's picture made smaller), `sleep_pictures.cpp` (the
-sleep pictures: three patterns drawn by code, and the art in `pictures/`, made
-by `scripts/sleep_picture.py`) and `wx_main.cpp`, its firmware glue in place
-of `src/main.cpp`. It shares the store, storage, power, the log,
+`thumbnail.cpp` (a card's picture made smaller) and `wx_main.cpp`, its
+firmware glue in place of `src/main.cpp`. It shares the store, storage,
+power, the log, `src/picture/` (the sleep pictures in
+`sleep_pictures.cpp`: three patterns drawn by code, and the art in
+`sleep/`, made by `scripts/sleep_picture.py`; and the decoders PxOS's
+Reader uses),
 `ui/gfx`, `ui/marks` (the thin scroll bar and the light stipple, also PxOS's) and
 `ui/memos`, `ui/tasks` and `store/categories` for the apps' data, and
 `ui/text` (`wrapText()`) for a memo's lines; it never

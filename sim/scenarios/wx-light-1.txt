@@ -18,7 +18,7 @@
 200:TAP:48,186
 0:WAIT:^wx: light set on=1 brightness=3 warmth=Neutral why=menu$
 0:WAIT:^wx: light on=1 brightness=3 warmth=3 cool_duty=184 warm_duty=184 full=1023 permille=360 ok=1 why=change$
-0:WAIT:^wx: settings saved record=missing bytes=52 ok=1 light on=1 brightness=3 warmth=3$
+0:WAIT:^wx: settings saved record=missing bytes=53 ok=1 light on=1 brightness=3 warmth=3$
 0:WAIT:^wx: refresh n=4 mode=fast 
 0:SHOT:wx-light-1-on.png
 200:TAP:48,238
@@ -27,15 +27,15 @@
 200:TAP:94,511
 0:WAIT:^wx: light brightness chosen="5"$
 0:WAIT:^wx: light on=1 brightness=5 warmth=3 cool_duty=511 warm_duty=512 full=1023 permille=1000 ok=1 why=change$
-0:WAIT:^wx: settings saved record=loaded bytes=52 ok=1 light on=1 brightness=5 warmth=3$
+0:WAIT:^wx: settings saved record=loaded bytes=53 ok=1 light on=1 brightness=5 warmth=3$
 0:WAIT:^wx: refresh n=6 mode=fast 
 # The power button held 2 s: off, then on again, nothing on screen changing.
 700:POWER:2500
 0:WAIT:^wx: light set on=0 brightness=5 warmth=Neutral why=power_button$
-0:WAIT:^wx: settings saved record=loaded bytes=52 ok=1 light on=0 brightness=5 warmth=3$
+0:WAIT:^wx: settings saved record=loaded bytes=53 ok=1 light on=0 brightness=5 warmth=3$
 700:POWER:2500
 0:WAIT:^wx: light set on=1 brightness=5 warmth=Neutral why=power_button$
-0:WAIT:^wx: settings saved record=loaded bytes=52 ok=1 light on=1 brightness=5 warmth=3$
+0:WAIT:^wx: settings saved record=loaded bytes=53 ok=1 light on=1 brightness=5 warmth=3$
 # Dark mode, in place: the whole screen drawn again, dark, with a full
 # refresh, the menu still open. A tap outside it closes it.
 200:TAP:300,10
@@ -43,7 +43,7 @@
 0:WAIT:^wx: refresh n=7 
 200:TAP:94,173
 0:WAIT:^wx: appearance dark why=menu$
-0:WAIT:^wx: settings saved record=loaded bytes=52 ok=1 appearance=dark$
+0:WAIT:^wx: settings saved record=loaded bytes=53 ok=1 appearance=dark$
 0:WAIT:^wx: refresh n=8 mode=full 
 200:TAP:240,500
 0:WAIT:^wx: shown screen=home .*why=menu_closed$

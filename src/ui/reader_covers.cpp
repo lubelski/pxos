@@ -57,6 +57,8 @@ const char* coverMadeName(CoverMade::Is is) {
       return "failed";
     case CoverMade::Is::NotSaved:
       return "not_saved";
+    case CoverMade::Is::Cached:
+      return "cached";
   }
   return "?";
 }
@@ -131,52 +133,116 @@ ReaderCovers::Look ReaderCovers::look(book::Books& books, uint32_t key, const pi
   return Look::Wanted;
 }
 
-CoverMade ReaderCovers::make(book::Books& books, const ReaderShelfBook& b) {
+namespace {
+
+// Opens `file`, finds its cover picture, and makes it at w x h into `pic`:
+// Made (in `pic`, not yet kept), None, Bad or Failed, with what the log
+// says.
+CoverMade coverPicture(book::Books& books, const std::string& file, int w, int h, picture::Bitmap& pic) {
   CoverMade m;
-  if (!books.ready()) return m;  // Failed, and tried again when the card is back
-  const uint32_t began = books.nowMs();
-  auto done = [&](CoverMade::Is is) {
-    m.is = is;
-    m.ms = books.nowMs() - began;
-    if (is != CoverMade::Is::Made && is != CoverMade::Is::NotSaved) drawn_.insert(b.key);
-    return m;
-  };
-  auto mark = [&](const std::string& name, CoverMade::Is is, const char* why) {
-    // Kept so the book is not opened again for nothing; the file says why.
-    // A mark that is not written costs a try after the next restart, no more.
-    const std::string text = std::string(why) + "\n";
-    if (books.writeCache(kCoversFolder, name, reinterpret_cast<const uint8_t*>(text.data()), text.size()))
-      names_.push_back(name);
-    return done(is);
-  };
-  std::unique_ptr<book::Source> src = books.open(b.file);
+  std::unique_ptr<book::Source> src = books.open(file);
   book::Book bk;
-  if (!src || !bk.open(*src)) return done(CoverMade::Is::Failed);
+  if (!src || !bk.open(*src)) return m;  // Failed
   const std::string path = bk.coverPath();
   m.source = bk.coverSource();
-  if (path.empty()) return mark(noCoverFileName(b.key), CoverMade::Is::None, "no cover named");
+  if (path.empty()) {
+    m.is = CoverMade::Is::None;
+    return m;
+  }
   store::Text bytes;
-  if (!bk.readFile(path, bytes, book::kMaxCoverBytes)) return done(CoverMade::Is::Failed);
+  if (!bk.readFile(path, bytes, book::kMaxCoverBytes)) return m;  // Failed
   m.bytes = bytes.size();
   const uint8_t* data = reinterpret_cast<const uint8_t*>(bytes.data());
   m.format = picture::formatOf(data, bytes.size());
-  picture::Bitmap pic;
-  m.result = picture::render(data, bytes.size(), w_, h_, picture::Fit::Fill, 1, pic, &m.info);
-  bytes.clear();
-  bytes.shrink_to_fit();
-  if (m.result == picture::Result::NoMemory) return done(CoverMade::Is::Failed);
-  if (m.result != picture::Result::Ok)
-    return mark(badCoverFileName(b.key, picture::formatName(m.format)), CoverMade::Is::Bad, picture::resultName(m.result));
+  m.result = picture::render(data, bytes.size(), w, h, picture::Fit::Fill, 1, pic, &m.info);
+  if (m.result == picture::Result::NoMemory) return m;  // Failed
+  m.is = m.result == picture::Result::Ok ? CoverMade::Is::Made : CoverMade::Is::Bad;
+  return m;
+}
+
+// Kept so the book is not opened again for nothing; the file says why. A
+// mark that is not written costs a try after the next restart, no more.
+bool writeMark(book::Books& books, const std::string& name, const char* why) {
+  const std::string text = std::string(why) + "\n";
+  return books.writeCache(kCoversFolder, name, reinterpret_cast<const uint8_t*>(text.data()), text.size());
+}
+
+// Its mark's name, for a None or Bad cover.
+std::string markName(uint32_t key, const CoverMade& m) {
+  return m.is == CoverMade::Is::None ? noCoverFileName(key) : badCoverFileName(key, picture::formatName(m.format));
+}
+const char* markWhy(const CoverMade& m) {
+  return m.is == CoverMade::Is::None ? "no cover named" : picture::resultName(m.result);
+}
+
+// The BMP of `pic` written as `name`; false when it was not.
+bool writePicture(book::Books& books, const std::string& name, const picture::Bitmap& pic) {
   size_t len = 0;
   const picture::Bytes file = picture::writeBmp(pic, len);
-  const std::string name = coverFileName(b.key, w_, h_);
-  const bool saved = file && books.writeCache(kCoversFolder, name, file.get(), len);
-  if (saved) {
-    names_.push_back(name);
-    made_.insert(b.key);
+  return file && books.writeCache(kCoversFolder, name, file.get(), len);
+}
+
+}  // namespace
+
+CoverMade ReaderCovers::make(book::Books& books, const ReaderShelfBook& b) {
+  if (!books.ready()) return {};  // Failed, and tried again when the card is back
+  const uint32_t began = books.nowMs();
+  picture::Bitmap pic;
+  CoverMade m = coverPicture(books, b.file, w_, h_, pic);
+  if (m.is == CoverMade::Is::None || m.is == CoverMade::Is::Bad) {
+    const std::string name = markName(b.key, m);
+    if (writeMark(books, name, markWhy(m))) names_.push_back(name);
+  } else if (m.is == CoverMade::Is::Made) {
+    const std::string name = coverFileName(b.key, w_, h_);
+    if (writePicture(books, name, pic)) {
+      names_.push_back(name);
+      made_.insert(b.key);
+    } else {
+      m.is = CoverMade::Is::NotSaved;
+    }
+    held_[b.key] = std::move(pic);
   }
-  held_[b.key] = std::move(pic);
-  return done(saved ? CoverMade::Is::Made : CoverMade::Is::NotSaved);
+  if (m.is != CoverMade::Is::Made && m.is != CoverMade::Is::NotSaved) drawn_.insert(b.key);
+  m.ms = books.nowMs() - began;
+  return m;
+}
+
+CoverMade readOrMakeCover(book::Books& books, const std::string& file, uint32_t key, int w, int h,
+                          picture::Bitmap& out) {
+  CoverMade m;
+  if (!books.ready()) return m;
+  const uint32_t began = books.nowMs();
+  const std::string name = coverFileName(key, w, h);
+  std::vector<uint8_t> bytes;
+  if (books.readCache(kCoversFolder, name, bytes) && picture::readBmp(bytes.data(), bytes.size(), w, h, out)) {
+    m.is = CoverMade::Is::Cached;
+    m.bytes = bytes.size();
+    m.ms = books.nowMs() - began;
+    return m;
+  }
+  // The library's marks: a book with none, or a bad one, is not opened.
+  std::vector<std::string> names;
+  books.listCache(kCoversFolder, names);
+  const std::string none = noCoverFileName(key), bad = hexKey(key) + "-bad-";
+  for (const std::string& n : names) {
+    if (n == none) m.is = CoverMade::Is::None;
+    if (n.rfind(bad, 0) == 0) m.is = CoverMade::Is::Bad;
+  }
+  if (m.is == CoverMade::Is::None || m.is == CoverMade::Is::Bad) {
+    m.source = "cache";
+    m.ms = books.nowMs() - began;
+    return m;
+  }
+  picture::Bitmap pic;
+  m = coverPicture(books, file, w, h, pic);
+  if (m.is == CoverMade::Is::None || m.is == CoverMade::Is::Bad) {
+    writeMark(books, markName(key, m), markWhy(m));
+  } else if (m.is == CoverMade::Is::Made) {
+    if (!writePicture(books, name, pic)) m.is = CoverMade::Is::NotSaved;
+    out = std::move(pic);
+  }
+  m.ms = books.nowMs() - began;
+  return m;
 }
 
 void ReaderCovers::keepOnly(const std::vector<uint32_t>& keys) {

@@ -39,10 +39,11 @@ rasterized by a host tool that used stb_truetype (vendored) and FreeType
 (downloaded). All three are gone from the source, and no Inter glyphs are
 in the firmware.
 
-WxOS's sleep pictures in `src/wx/pictures/` are three works in the public
+The sleep pictures in `src/picture/sleep/` (WxOS's, and PxOS's when
+chosen) are three works in the public
 domain, by makers who died more than 100 years ago (Hokusai, Hiroshige and
 Aubrey Beardsley), dithered to 1 bit from reproductions Wikimedia Commons
-marks as public domain. `src/wx/pictures/SOURCES.md` gives each one's title,
+marks as public domain. `src/picture/sleep/SOURCES.md` gives each one's title,
 year, page and licence. The patterns beside them are drawn by this
 project's code.
 

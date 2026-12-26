@@ -1,6 +1,9 @@
-# WxOS's sleep pictures: where each came from
+# The sleep pictures: where each came from
 
-The works of art WxOS shows while the device sleeps (docs/wxos.md, "Sleep").
+The works of art WxOS, and PxOS when its Sleep screen is Pictures, show
+while the device sleeps (docs/wxos.md, "Sleep pictures"; docs/power.md,
+"The sleep screen").
+
 Each is by a maker who died more than 100 years ago, and each was taken from
 a faithful reproduction of a flat work (a print or a drawing) that Wikimedia
 Commons marks as public domain. None is under a Creative Commons licence that

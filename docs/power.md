@@ -24,8 +24,9 @@ in the SDK and the framework, and the text says which.
   "Off" screen.
 - **The frontlight is off while the device sleeps**, its pins held low
   through both stages, and comes back on at the wake if it was on.
-- **The sleep screen** is white on black, the whole screen, and drawn
-  with a full refresh. Its fonts are fixed, whatever the default font is
+- **The sleep screen**, by default, is white on black, the whole screen,
+  and drawn with a full refresh; Preferences > Display > Sleep screen can
+  make it a picture instead ([below](#the-sleep-screen)). Its fonts are fixed, whatever the default font is
   (the owner, 2026-12-03: "the Date as one line, in classic regardless of
   system setting ... then the rest of the sleep screen should be in
   compact regardless of settings as well"). The date comes first, since it
@@ -99,6 +100,65 @@ in the SDK and the framework, and the text says which.
 The row was "Auto-off after:" and offered 1, 2, 3 and 5 minutes and Never.
 A setting saved as 3 minutes loads as 5 (`ui::decodeSettings`); the stored
 format is the same.
+
+## The sleep screen
+
+Preferences > Display has Sleep screen, on its own line under Appearance,
+a picker of three:
+
+- **Text**, the default: the date and the rest, white on black, as above.
+- **Pictures**: one of WxOS's six sleep pictures
+  ([wxos.md](wxos.md#sleep-pictures)), the whole panel in black and white,
+  a different one at each sleep and never the one the last sleep showed, as
+  WxOS's Shuffle. The order is seeded from the clock at the first sleep
+  after a boot, so a deep sleep's wake does not start the same way each
+  time. PxOS offers no single picture to keep: WxOS's menu has that, and
+  Pictures is its default.
+- **Book cover**: the cover of the book last open in the Reader, the whole
+  panel, cut evenly at its sides or its top and foot to the panel's shape,
+  in 1 bit, with no text over it. "Last open" is the book open in the
+  Reader, or, when none is (after a restart), the one its state names
+  first: the book it was left in, wherever the device is put to sleep from,
+  launcher, Memos or the Reader. With no book opened yet, a book with no
+  cover picture, or one whose picture could not be made, the screen is a
+  picture, as Pictures.
+
+Each is drawn upright on the whole panel, whatever the orientation, since
+the pictures are made for the panel held upright; with no black border
+over it; and the same in Dark, as the text is, since the sleep screen is
+never turned over. The sleep at a low battery is Text whatever the choice:
+it has to say to plug in the charger.
+
+**The cover is made before the sleep.** The sleep screen is drawn just
+before the card powers down, and the card copy may hold the card's lock
+for a file, so nothing is read from the card at a sleep. With Book cover
+chosen, the App's tick makes the cover of the book last open as soon as
+it can (just after the book opens, or Book cover is chosen, or the card is
+ready after a boot): from the cache when it was made before,
+`pxos/cache/covers/<book>-480x800.bmp`, else from the book, and keeps it
+there ([reader.md](reader.md#covers)). It is held in bulk memory, 48,000
+bytes in PSRAM, until another book is opened or another choice made, and
+the sleep draws it from there. A sleep before it is made (a few seconds
+after a boot, or with the card out) shows a picture. A book is tried once, and again
+only after another book has been open.
+
+**The gray pass to come.** The cover is 1 bit, as the panel's fast
+refresh shows it. `App::sleepCover()` hands the glue the cover the sleep
+shows, which is where a one-off 4-level gray pass at sleep would start.
+
+The log: `ui: sleep_screen choice=pictures why=preferences` when chosen;
+`ui: sleep_cover book=0a1b2c3d is=made source=meta format=jpeg result=ok
+size=600x900 shrink=1 bytes=123456 ms=640` when the cover is made (`is=`
+also `cached`, `none`, `bad`, `failed`, `not_saved`, or `missing` for a
+book no longer on the card); and at each sleep, before its `ui: shown
+screen=sleep`, `ui: sleep_screen shows=cover choice=book_cover why=chosen
+book=0a1b2c3d` (`shows=picture ... picture=great-wave`, or `shows=text`;
+`why=no_book`, `no_cover` or `low_battery` when the choice could not be
+shown).
+
+The code is `src/ui/app_sleep_screen.cpp`; the pictures are
+`src/picture/sleep_pictures.h`, shared with WxOS. Tested in `test_ui.cpp`
+(`test_ui_sleep_screen.h`) and by the simulator's `ui-sleep-book-cover`.
 
 ## Where the code is
 
