@@ -76,6 +76,17 @@ struct Info {
 // given back before it returns. On anything but Ok, `out` is left empty.
 Result render(const uint8_t* data, size_t len, int w, int h, Fit fit, int bits, Bitmap& out, Info* info = nullptr);
 
+// A picture's own size from the first bytes of its file, without decoding
+// it, as a book's pages are laid out before its pictures are made
+// (docs/reader.md#pictures-in-the-text): JPEG's frame header, after any
+// segments before it (a camera's EXIF, a thumbnail); PNG's header; GIF's
+// screen. Ok with the size and `format`; Short when the bytes end before
+// the size is found (give it more of the file); Unsupported for any other
+// format (SVG, WebP, BMP); Damaged when what is there does not hold
+// together; TooLarge past kMaxSide either way. Its frame is a few dozen
+// bytes and it takes no other memory.
+Result measure(const uint8_t* data, size_t len, int& w, int& h, Format& format);
+
 // The picture as a BMP file (1 bit with a black and white palette, or a
 // 2-bit picture as 4 bits with a four-gray palette, which is what a
 // computer opens), and back. readBmp() takes only what writeBmp() makes,

@@ -31,7 +31,7 @@ and `ui-reader-covers` cases.
 | How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
 | The library | `src/ui/app_reader_library.cpp` | The covers, and their order. |
 | The covers' pictures | `src/ui/reader_covers.cpp` | Each book's cover made from its picture, and kept in the card's cache. |
-| Pictures | `src/picture/` | A JPEG or PNG made into a small dithered picture for a box, its BMP form, and drawing it. Shared with WxOS. |
+| Pictures | `src/picture/` | A JPEG, PNG or GIF made into a small dithered picture for a box, its size read from its first bytes, its BMP form, and drawing it. GIF's decoder (`codec_gif.cpp`) is written here. Shared with WxOS. |
 | The decoders | `third_party/jpegdec/`, `third_party/pngdec/` | JPEGDEC and PNGdec, vendored (each folder's `VENDORED.md`), behind `src/picture/codecs.h`. |
 | Beside and over the page | `src/ui/app_reader_bars.cpp` | The side keys, and the strip with the book's line. |
 | What it keeps | `src/ui/reader_files.h` | Every book's place and title, in internal flash. |
@@ -40,9 +40,10 @@ and `ui-reader-covers` cases.
 | A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's. |
 | Tests | `test/host/test_book.cpp`, `test_picture.cpp`, `test_reader_layout.cpp`, `test_ui_reader.h`, `test_ui_reader_pictures.h` and `test_ui_reader_book.h` (parts of `test_ui.cpp`), `epub_builder.h`, `picture_builder.h`; `sim/scenarios/ui-reader.txt`, `ui-reader-restart.txt`, `ui-reader-covers.txt` | |
 
-All of it is original code for this project but the picture decoders:
-inflate, ZIP and XML are written here, not taken from miniz, uzlib or
-expat. Pictures are decoded by Larry Bank's JPEGDEC and PNGdec (Apache-2.0;
+All of it is original code for this project but two of the picture
+decoders: inflate, ZIP, XML and GIF's LZW are written here, not taken from
+miniz, uzlib, expat or AnimatedGIF. JPEG and PNG are decoded by Larry
+Bank's JPEGDEC and PNGdec (Apache-2.0;
 PNGdec carries zlib's inflate, under the zlib license), as the CrossPoint
 Reader firmware does, with two of CrossPoint's patches to JPEGDEC (MIT).
 [THIRD_PARTY.md](../THIRD_PARTY.md) lists them.
@@ -221,7 +222,9 @@ manifest item EPUB 2's `<meta name="cover" content="...">` names, when it is
 a picture (`image/...`); the item EPUB 3 marks `properties="cover-image"`;
 and the first `img` or SVG `image` in the page the package's `<guide>` calls
 the cover (`type="cover"`). JPEG (baseline, and progressive), PNG and GIF
-are what CrossPoint reads; GIF is not read yet, and such a book is drawn.
+(its first frame) are read, as CrossPoint reads them. A GIF cover marked
+bad before GIF was read (2026-12-26) is tried again: its mark says
+`unsupported`, and goes when the library next lists the card.
 
 **Made once, kept on the card.** The library is drawn at once with every
 cover drawn; then, on the App's tick, the covers of the page shown that are

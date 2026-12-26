@@ -21,6 +21,8 @@ const char* resultName(Result r) {
       return "no_memory";
     case Result::Stopped:
       return "stopped";
+    case Result::Short:
+      return "short";
   }
   return "?";
 }
@@ -293,8 +295,11 @@ Result render(const uint8_t* data, size_t len, int tw, int th, Fit fit, int bits
     case Format::Png:
       r = codec::pngHeader(data, len, head);
       break;
+    case Format::Gif:
+      r = codec::gifHeader(data, len, head);
+      break;
     default:
-      return Result::Unsupported;  // GIF among them, for now
+      return Result::Unsupported;
   }
   if (r != Result::Ok) return r;
   int shrink = 1;
@@ -338,8 +343,10 @@ Result render(const uint8_t* data, size_t len, int tw, int th, Fit fit, int bits
     pipe.strip = bulkBytes(static_cast<size_t>(dw) * pipe.stripH);
     if (!pipe.strip) return Result::NoMemory;
     r = codec::jpegGray(data, len, shrink, jpegBlock, &pipe);
-  } else {
+  } else if (format == Format::Png) {
     r = codec::pngGray(data, len, pngRow, &pipe);
+  } else {
+    r = codec::gifGray(data, len, pngRow, &pipe);
   }
   // The decoder is told to stop once the box is made: that is a success.
   if (r == Result::Stopped && pipe.scaler.done()) r = Result::Ok;
@@ -347,6 +354,79 @@ Result render(const uint8_t* data, size_t len, int tw, int th, Fit fit, int bits
   pipe.scaler.finish();
   out = std::move(made);
   return Result::Ok;
+}
+
+// --- The size alone ---
+
+namespace {
+
+int be16(const uint8_t* p) { return p[0] << 8 | p[1]; }
+
+// JPEG's markers to its first frame header (SOF0 to SOF15, but DHT, JPG
+// and DAC, which share their numbers).
+Result jpegSize(const uint8_t* d, size_t n, int& w, int& h) {
+  size_t at = 2;
+  for (;;) {
+    if (at >= n) return Result::Short;
+    if (d[at] != 0xFF) return Result::Damaged;
+    while (at < n && d[at] == 0xFF) ++at;  // fill bytes
+    if (at >= n) return Result::Short;
+    const uint8_t m = d[at++];
+    if (m == 0xD8 || m == 0x01 || (m >= 0xD0 && m <= 0xD7)) continue;  // no length
+    if (m == 0xD9 || m == 0xDA) return Result::Damaged;  // the end, or a scan, before any frame
+    if (at + 2 > n) return Result::Short;
+    const int len = be16(d + at);
+    if (len < 2) return Result::Damaged;
+    if (m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC) {
+      if (at + 7 > n) return Result::Short;
+      h = be16(d + at + 3);
+      w = be16(d + at + 5);
+      return w > 0 && h > 0 ? Result::Ok : Result::Damaged;
+    }
+    at += static_cast<size_t>(len);
+  }
+}
+
+}  // namespace
+
+Result measure(const uint8_t* d, size_t n, int& w, int& h, Format& format) {
+  w = h = 0;
+  format = formatOf(d, n);
+  Result r = Result::Unsupported;
+  switch (format) {
+    case Format::Jpeg:
+      r = jpegSize(d, n, w, h);
+      break;
+    case Format::Png:
+      if (n < 24) return Result::Short;
+      if (std::memcmp(d + 12, "IHDR", 4) != 0) return Result::Damaged;
+      w = static_cast<int>(static_cast<uint32_t>(be16(d + 16)) << 16 | be16(d + 18));
+      h = static_cast<int>(static_cast<uint32_t>(be16(d + 20)) << 16 | be16(d + 22));
+      r = w > 0 && h > 0 ? Result::Ok : Result::Damaged;
+      break;
+    case Format::Gif: {
+      // The screen, or the first frame's own size when the screen is 0 x 0,
+      // which is further in: a walk that runs out is short of bytes.
+      if (n < 10) return Result::Short;
+      w = d[6] | d[7] << 8;
+      h = d[8] | d[9] << 8;
+      if (w > 0 && h > 0) {
+        r = Result::Ok;
+        break;
+      }
+      codec::Header head;
+      r = codec::gifHeader(d, n, head);
+      if (r == Result::Damaged) return Result::Short;
+      w = head.width;
+      h = head.height;
+      break;
+    }
+    case Format::Unknown:
+      // Fewer bytes than any format's signature: not yet known.
+      return n < 8 ? Result::Short : Result::Unsupported;
+  }
+  if (r == Result::Ok && (w > kMaxSide || h > kMaxSide)) return Result::TooLarge;
+  return r;
 }
 
 // --- BMP ---
