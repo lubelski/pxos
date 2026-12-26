@@ -454,6 +454,7 @@ void App::readerList() {
   r.looks = books_ ? books_->cardLooks() : 0;
   std::vector<book::BookFile> files;
   const uint32_t began = books_ ? books_->nowMs() : 0;
+  r.covers.forget();
   if (!books_ || !books_->list(files)) {
     log("ui: reader list card=not_ready");
     return;
@@ -486,6 +487,14 @@ void App::readerList() {
   readerSort();
   log("ui: reader list books=%d read=%d ms=%lu", static_cast<int>(r.shelf.size()), read,
       static_cast<unsigned long>(books_->nowMs() - began));
+  // The covers made before, and those of books gone removed (not when the
+  // list is cut at its most, since the books past it are still there).
+  r.covers.list(*books_);
+  if (static_cast<int>(files.size()) < book::kMaxBooks) {
+    std::vector<uint32_t> keys;
+    for (const ReaderShelfBook& b : r.shelf) keys.push_back(b.key);
+    if (const int pruned = r.covers.prune(*books_, keys)) log("ui: reader covers removed=%d", pruned);
+  }
   if (kept == 0 || !readerFiles_) return;
   std::vector<uint32_t> keys;
   for (const ReaderShelfBook& b : r.shelf) keys.push_back(b.key);

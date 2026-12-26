@@ -198,6 +198,13 @@ struct BookSpec {
   // in (from 0), where they are not the chapters.
   std::vector<std::pair<std::string, int>> entries = {};
   int method = 8;
+  // A cover picture (its bytes, stored), and the way the OPF names it:
+  // EPUB 2's <meta name="cover">, EPUB 3's cover-image property, or a
+  // cover page the <guide> points at.
+  enum class Cover { None, Meta, CoverImage, Guide };
+  Cover coverWay = Cover::None;
+  std::string cover;
+  std::string coverFile = "images/cover.jpg", coverType = "image/jpeg";
 };
 
 inline std::vector<uint8_t> makeEpub(const BookSpec& b) {
@@ -223,13 +230,27 @@ inline std::vector<uint8_t> makeEpub(const BookSpec& b) {
   for (size_t i = 0; i < b.entries.size(); ++i)
     navList += "<li><a href=\"text/ch" + std::to_string(b.entries[i].second + 1) + ".xhtml#e" + std::to_string(i) + "\">" +
                b.entries[i].first + "</a></li>\n";
+  std::string coverMeta, guide;
+  if (b.coverWay != BookSpec::Cover::None) {
+    const bool image3 = b.coverWay == BookSpec::Cover::CoverImage;
+    manifest += "<item id=\"cover-img\" href=\"" + b.coverFile + "\" media-type=\"" + b.coverType + "\"" +
+                (image3 ? " properties=\"cover-image\"" : "") + "/>\n";
+    z.add("OEBPS/" + b.coverFile, b.cover, 0);
+    if (b.coverWay == BookSpec::Cover::Meta) coverMeta = "<meta name=\"cover\" content=\"cover-img\"/>\n";
+    if (b.coverWay == BookSpec::Cover::Guide) {
+      manifest += "<item id=\"cover-page\" href=\"text/cover.xhtml\" media-type=\"application/xhtml+xml\"/>\n";
+      z.add("OEBPS/text/cover.xhtml", xhtml("Cover", "<div><img src=\"../" + b.coverFile + "\" alt=\"\"/></div>"),
+            b.method);
+      guide = "<guide>\n<reference type=\"cover\" title=\"Cover\" href=\"text/cover.xhtml\"/>\n</guide>\n";
+    }
+  }
   if (b.nav) manifest += "<item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\" media-type=\"application/xhtml+xml\"/>\n";
   if (b.ncx) manifest += "<item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>\n";
   z.add("OEBPS/content.opf",
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\">\n"
         "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n<dc:title>" + b.title + "</dc:title>\n<dc:creator>" +
-            b.author + "</dc:creator>\n<dc:language>en</dc:language>\n</metadata>\n<manifest>\n" + manifest +
-            "</manifest>\n<spine" + (b.ncx ? " toc=\"ncx\"" : "") + ">\n" + spine + "</spine>\n</package>\n",
+            b.author + "</dc:creator>\n<dc:language>en</dc:language>\n" + coverMeta + "</metadata>\n<manifest>\n" + manifest +
+            "</manifest>\n<spine" + (b.ncx ? " toc=\"ncx\"" : "") + ">\n" + spine + "</spine>\n" + guide + "</package>\n",
         b.method);
   if (b.nav)
     z.add("OEBPS/nav.xhtml",

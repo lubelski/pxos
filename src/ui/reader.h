@@ -16,6 +16,7 @@
 #include "font.h"
 #include "reader_files.h"
 #include "reader_layout.h"
+#include "reader_covers.h"
 #include "reader_map.h"
 
 namespace ui {
@@ -65,6 +66,8 @@ struct ReaderData {
   // Every book's place, and whether what is in flash has been read.
   ReaderPlaces places;
   bool filesRead = false;
+  // The covers' pictures (reader_covers.h).
+  ReaderCovers covers;
 
   // The book open, or none.
   bool open = false;

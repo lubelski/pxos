@@ -220,6 +220,10 @@ bool Book::open(Source& src) {
   ncxPath_.clear();
   contents_.clear();
   contentsRead_ = false;
+  coverPath_.clear();
+  coverPage_.clear();
+  coverSource_ = "none";
+  coverRead_ = true;
   errorCode_ = "none";
   error_.clear();
   if (!zip_.open(src)) {
@@ -261,7 +265,7 @@ bool Book::open(Source& src) {
   };
   std::vector<Item> items;
   std::vector<std::string> idrefs;
-  std::string tocId;
+  std::string tocId, coverId, guideCover;
   {
     XmlReader r(buf.data(), buf.size());
     std::string* capture = nullptr;
@@ -297,6 +301,13 @@ bool Book::open(Source& src) {
       } else if (sameName(name, "itemref")) {
         std::string id;
         if (attr(t.attrs, "idref", id)) idrefs.push_back(id);
+      } else if (sameName(name, "meta") && coverId.empty()) {
+        std::string metaName;
+        if (attr(t.attrs, "name", metaName) && metaName == "cover") attr(t.attrs, "content", coverId);
+      } else if (sameName(name, "reference") && guideCover.empty()) {
+        std::string type, href;
+        if (attr(t.attrs, "type", type) && (type == "cover" || type == "cover-page") && attr(t.attrs, "href", href))
+          guideCover = resolvePath(opfPath, href);
       }
     }
   }
@@ -322,6 +333,23 @@ bool Book::open(Source& src) {
         ncxPath_ = it.href;
         break;
       }
+  // The cover: <meta name="cover">'s item when it is a picture, else the
+  // item marked cover-image, else the guide's cover page, read later.
+  for (const Item& it : items)
+    if (!coverId.empty() && it.id == coverId && it.type.rfind("image/", 0) == 0) {
+      coverPath_ = it.href;
+      coverSource_ = "meta";
+      break;
+    }
+  if (coverPath_.empty())
+    for (const Item& it : items)
+      if ((" " + it.props + " ").find(" cover-image ") != std::string::npos) {
+        coverPath_ = it.href;
+        coverSource_ = "cover-image";
+        break;
+      }
+  if (coverPath_.empty()) coverPage_ = guideCover;
+  coverRead_ = !coverPath_.empty() || coverPage_.empty();
   if (spine_.empty()) return fail("no_spine", "This book has no chapters to read.");
   // Protected: a chapter listed as encrypted (fonts alone may be, to
   // obfuscate them, and do not matter here).
@@ -335,6 +363,31 @@ bool Book::open(Source& src) {
     }
   }
   return true;
+}
+
+const std::string& Book::coverPath() {
+  if (coverRead_) return coverPath_;
+  coverRead_ = true;
+  store::Text page;
+  if (!zip_.extract(coverPage_, page, kMaxPackageBytes)) return coverPath_;
+  XmlReader r(page.data(), page.size());
+  for (XmlToken t = r.next(); t.kind != Kind::End; t = r.next()) {
+    if (t.kind != Kind::StartTag) continue;
+    const std::string_view name = localName(t.name);
+    std::string src;
+    if ((sameName(name, "img") && attr(t.attrs, "src", src)) ||
+        (sameName(name, "image") && (attr(t.attrs, "xlink:href", src) || attr(t.attrs, "href", src)))) {
+      coverPath_ = resolvePath(coverPage_, src);
+      coverSource_ = "guide";
+      break;
+    }
+  }
+  return coverPath_;
+}
+
+bool Book::readFile(const std::string& path, store::Text& out, size_t maxBytes) {
+  out.clear();
+  return !path.empty() && zip_.extract(path, out, maxBytes);
 }
 
 int Book::spineIndexOf(const std::string& path) const {

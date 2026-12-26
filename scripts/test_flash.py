@@ -364,10 +364,14 @@ class FlashSh(unittest.TestCase):
                     self.check_kept()
                     f = read(self.flash)
                     # Until the table is written the device is on the old
-                    # layout, with all of the older Drive still in its place.
+                    # layout, with all of the older Drive still in its place
+                    # while PxOS fits in the old app0's 2 MB; once it is
+                    # larger, writing it runs over the older Drive
+                    # (docs/x4-pro-bringup.md, "If it is cut off").
                     if file < 3:
                         self.assertTrue(f[0x8000:0x8C00] == OLD_TABLE)
-                        self.assertTrue(f[OLD_DRIVE:OLD_DRIVE + 550000] == b"older Drive" * 50000)
+                        if file < 2 or len(PXOS) <= OLD_DRIVE - APP:
+                            self.assertTrue(f[OLD_DRIVE:OLD_DRIVE + 550000] == b"older Drive" * 50000)
                     args = []
                     if (file, how) == (3, "erased"):
                         self.assertNotEqual(self.move(), 0)

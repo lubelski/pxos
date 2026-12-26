@@ -21,7 +21,11 @@ the code is built so that it cannot break them by accident:
   The store writes `store.txt` there once, and snapshots in `backups/`,
   and pruning removes only files of its own, by their first line
   ([storage.md](storage.md#snapshots)). Import writes our header into a
-  file a person put there and renames it, and deletes nothing.
+  file a person put there and renames it, and deletes nothing. The Reader
+  never writes its books' folder, `books/`; it writes only its cache,
+  `cache/` (the covers it makes from books, in `cache/covers/`), and
+  removes only files there whose names it gave them
+  ([reader.md](reader.md#covers)).
   Every path the code writes is built from one constant (`storage::kCardFolder`),
   and the device driver refuses any other path (`cardPath()` in
   `sdmmc_card.cpp`). The host tests and the simulator count any request

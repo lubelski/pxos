@@ -2,7 +2,11 @@
 """Writes a small EPUB for trying the Reader (docs/reader.md) with no real
 book: the simulator's card (sim_test.sh) and a card for the device.
 
-    python3 tools/books/make_sample_epub.py OUT.epub
+    python3 tools/books/make_sample_epub.py [--cover] OUT.epub
+
+With --cover the book has a cover picture: a PNG drawn here (a lighthouse
+at dusk), named by EPUB 3's cover-image property and EPUB 2's
+<meta name="cover">, for the library's covers (docs/reader.md#covers).
 
 The text is written for this project (a lighthouse keeper's year, in three
 chapters), so it can be published with it under its MIT License. The book
@@ -12,8 +16,10 @@ input always gives the same bytes (fixed timestamps), so screenshots of it
 stay the same from run to run. Python's standard library only.
 """
 
+import struct
 import sys
 import zipfile
+import zlib
 
 TITLE = "The Keeper's Year"
 AUTHOR = "PxOS Sample"
@@ -62,13 +68,50 @@ CHAPTERS = [
 ]
 
 
+def cover_png(w=300, h=450):
+    """A lighthouse at dusk, as an 8-bit RGB PNG."""
+    horizon = h * 7 // 10
+    tx, tw, top = w * 44 // 100, w * 12 // 100, h * 3 // 10
+    lamp_x, lamp_y, lamp_r = tx + tw / 2, top - h / 20, tw * 0.6
+    rows = []
+    for y in range(h):
+        row = bytearray([0])  # no filter
+        for x in range(w):
+            if y >= horizon:
+                px = (90, 100, 120) if ((y - horizon) // 9 + x // 40) % 4 == 0 else (20, 30, 50)
+            elif (x - lamp_x) ** 2 + (y - lamp_y) ** 2 < lamp_r ** 2:
+                px = (255, 240, 200)
+            elif tx <= x < tx + tw and y >= top:
+                px = (245, 245, 240) if ((y - top) // (h // 12)) % 2 == 0 else (150, 20, 20)
+            else:
+                v = 30 + 190 * y // horizon
+                px = (v, v * 9 // 10, min(255, v + 30))
+            row += bytes(px)
+        rows.append(bytes(row))
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+
+
 def main():
-    if len(sys.argv) != 2:
+    args = sys.argv[1:]
+    with_cover = "--cover" in args
+    args = [a for a in args if a != "--cover"]
+    if len(args) != 1:
         sys.stderr.write(__doc__)
         return 2
-    out = sys.argv[1]
+    out = args[0]
     manifest, spine, nav, ncx = [], [], [], []
     files = {}
+    cover_meta = ""
+    if with_cover:
+        files["OEBPS/images/cover.png"] = cover_png()
+        manifest.append('<item id="cover" href="images/cover.png" media-type="image/png" properties="cover-image"/>')
+        cover_meta = '<meta name="cover" content="cover"/>\n'
+
     for i, (title, subtitle, first, count, extra) in enumerate(CHAPTERS):
         cid = "ch%d" % (i + 1)
         href = "text/%s.xhtml" % cid
@@ -96,11 +139,12 @@ def main():
         '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
         '<dc:identifier id="id">urn:uuid:00000000-0000-4000-8000-000000000001</dc:identifier>\n'
         "<dc:title>%s</dc:title>\n<dc:creator>%s</dc:creator>\n<dc:language>en</dc:language>\n"
-        '<meta property="dcterms:modified">2026-12-04T00:00:00Z</meta>\n</metadata>\n'
+        '<meta property="dcterms:modified">2026-12-04T00:00:00Z</meta>\n%s</metadata>\n'
         "<manifest>\n%s\n"
         '<item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>\n'
         '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>\n'
-        '</manifest>\n<spine toc="ncx">\n%s\n</spine>\n</package>\n' % (TITLE, AUTHOR, "\n".join(manifest), "\n".join(spine))
+        '</manifest>\n<spine toc="ncx">\n%s\n</spine>\n</package>\n'
+        % (TITLE, AUTHOR, cover_meta, "\n".join(manifest), "\n".join(spine))
     )
     container = (
         '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n'
@@ -118,7 +162,8 @@ def main():
         add("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
         add("META-INF/container.xml", container, zipfile.ZIP_DEFLATED)
         for name in sorted(files):
-            add(name, files[name], zipfile.ZIP_DEFLATED)
+            # Pictures stored, as they are packed already; text deflated.
+            add(name, files[name], zipfile.ZIP_STORED if name.endswith(".png") else zipfile.ZIP_DEFLATED)
     return 0
 
 

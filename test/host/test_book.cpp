@@ -431,6 +431,53 @@ void test_book_contents_sources() {
   CHECK(b.spineCount() == 3);
 }
 
+void test_book_cover() {
+  using Cover = BookSpec::Cover;
+  const std::string picture = "\xFF\xD8\xFF not really a JPEG, which the book does not look at";
+  for (Cover way : {Cover::Meta, Cover::CoverImage, Cover::Guide}) {
+    BookSpec spec = threeChapters();
+    spec.coverWay = way;
+    spec.cover = picture;
+    const std::vector<uint8_t> bytes = makeEpub(spec);
+    MemorySource src(bytes.data(), bytes.size());
+    Book b;
+    CHECK(b.open(src));
+    CHECK(b.spineCount() == 3);  // the cover page is not in the spine
+    CHECK(b.coverPath() == "OEBPS/images/cover.jpg");
+    CHECK(std::string(b.coverSource()) ==
+          (way == Cover::Meta ? "meta" : way == Cover::CoverImage ? "cover-image" : "guide"));
+    store::Text out;
+    CHECK(b.readFile(b.coverPath(), out, kMaxCoverBytes));
+    CHECK(std::string(out.data(), out.size()) == picture);
+    CHECK(!b.readFile(b.coverPath(), out, 10));  // more than asked for
+    CHECK(!b.readFile("OEBPS/images/none.jpg", out, kMaxCoverBytes));
+    CHECK(!b.readFile("", out, kMaxCoverBytes));
+  }
+  // No cover; and a <meta name="cover"> that names a page, not a picture.
+  BookSpec spec = threeChapters();
+  const std::vector<uint8_t> bytes = makeEpub(spec);
+  MemorySource src(bytes.data(), bytes.size());
+  Book b;
+  CHECK(b.open(src));
+  CHECK(b.coverPath().empty());
+  CHECK(std::string(b.coverSource()) == "none");
+  spec.coverWay = Cover::Meta;
+  spec.cover = picture;
+  spec.coverType = "application/xhtml+xml";
+  const std::vector<uint8_t> bytes2 = makeEpub(spec);
+  MemorySource src2(bytes2.data(), bytes2.size());
+  CHECK(b.open(src2));
+  CHECK(b.coverPath().empty());
+  // A book opened again forgets the last one's cover.
+  spec.coverType = "image/jpeg";
+  const std::vector<uint8_t> bytes3 = makeEpub(spec);
+  MemorySource src3(bytes3.data(), bytes3.size());
+  CHECK(b.open(src3));
+  CHECK(!b.coverPath().empty());
+  CHECK(b.open(src));
+  CHECK(b.coverPath().empty());
+}
+
 void test_book_failures() {
   Book b;
   // Not a ZIP.
@@ -564,6 +611,33 @@ void test_card_books() {
   CHECK(card.fileWrites == 0);
   CHECK(card.outsideCalls == 0);
   CHECK(isBookName("x.epub") && isBookName("Long Name.EpUb") && !isBookName(".x.epub") && !isBookName("epub"));
+
+  // The cache: the one place written, its folders made on the first write.
+  ready = true;
+  std::vector<std::string> names;
+  CHECK(!books.listCache("covers", names) && names.empty());
+  const std::vector<uint8_t> data = {1, 2, 3, 4};
+  CHECK(books.writeCache("covers", "0000abcd-10x20.bmp", data.data(), data.size()));
+  CHECK(card.folders.count("/pxos/cache") == 1 && card.folders.count("/pxos/cache/covers") == 1);
+  CHECK(card.files.count("/pxos/cache/covers/0000abcd-10x20.bmp") == 1);
+  CHECK(books.listCache("covers", names) && names.size() == 1 && names[0] == "0000abcd-10x20.bmp");
+  std::vector<uint8_t> back;
+  CHECK(books.readCache("covers", "0000abcd-10x20.bmp", back) && back == data);
+  CHECK(!books.readCache("covers", "missing.bmp", back) && back.empty());
+  // Names, never paths.
+  CHECK(!books.writeCache("covers", "../books/x.epub", data.data(), data.size()));
+  CHECK(!books.writeCache("..", "x", data.data(), data.size()));
+  CHECK(!books.readCache("../books", "a-first.epub", back));
+  CHECK(!books.writeCache("covers", "big", data.data(), kMaxCacheFile + 1));
+  CHECK(books.removeCache("covers", "0000abcd-10x20.bmp"));
+  CHECK(books.listCache("covers", names) && names.empty());
+  CHECK(!books.removeCache("covers", "0000abcd-10x20.bmp"));
+  // Not ready: none of it.
+  ready = false;
+  CHECK(!books.writeCache("covers", "x", data.data(), data.size()));
+  CHECK(card.fileWrites == 1);
+  CHECK(card.outsideCalls == 0);
+  CHECK(isCacheName("a-b.bmp") && !isCacheName("") && !isCacheName(".") && !isCacheName("a/b") && !isCacheName("a\\b"));
 }
 
 }  // namespace
@@ -580,6 +654,7 @@ int main() {
   test_chapter_empty_and_broken();
   test_book_open();
   test_book_contents_sources();
+  test_book_cover();
   test_book_failures();
   test_card_books();
   std::printf("%d checks, %d failures\n", checks, failures);
