@@ -230,4 +230,41 @@ bool Zip::extract(int i, store::Text& out, size_t maxBytes) {
   return true;
 }
 
+bool Zip::extractStart(int i, store::Text& out, size_t want) {
+  out.clear();
+  error_ = ZipError::None;
+  const ZipEntry& z = entry(i);
+  auto fail = [&](ZipError e) {
+    out.clear();
+    error_ = e;
+    return false;
+  };
+  if (z.flags & 1) return fail(ZipError::Encrypted);
+  if (z.method != 0 && z.method != 8) return fail(ZipError::Method);
+  uint8_t local[kLocalBytes];
+  if (!src_->read(z.localOffset, local, kLocalBytes)) return fail(ZipError::ReadFailed);
+  if (u32(local) != kLocalSig) return fail(ZipError::Damaged);
+  const uint64_t dataAt = static_cast<uint64_t>(z.localOffset) + kLocalBytes + u16(local + 26) + u16(local + 28);
+  if (dataAt + z.compressedSize > src_->size()) return fail(ZipError::Damaged);
+  const size_t n = std::min<size_t>(want, z.size);
+  out.resize(n);
+  uint8_t* o = reinterpret_cast<uint8_t*>(out.data());
+  if (z.method == 0) {
+    if (n && !src_->read(dataAt, o, n)) return fail(ZipError::ReadFailed);
+    return true;
+  }
+  // Deflated: enough packed bytes for `n` of its own, even stored as they
+  // are (a JPEG's, which do not shrink), and the bytes made before the
+  // packed ones ran out or `out` filled are good.
+  const size_t packedLen = std::min<size_t>(z.compressedSize, n + n / 8 + 1024);
+  store::Text packed;
+  packed.resize(packedLen);
+  uint8_t* in = reinterpret_cast<uint8_t*>(packed.data());
+  if (packedLen && !src_->read(dataAt, in, packedLen)) return fail(ZipError::ReadFailed);
+  size_t produced = 0;
+  if (inflate(in, packedLen, o, n, produced) == InflateResult::NoMemory) return fail(ZipError::NoMemory);
+  out.resize(produced);
+  return true;
+}
+
 }  // namespace book

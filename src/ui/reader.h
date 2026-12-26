@@ -18,6 +18,7 @@
 #include "reader_files.h"
 #include "reader_layout.h"
 #include "reader_covers.h"
+#include "reader_pictures.h"
 #include "reader_map.h"
 
 namespace ui {
@@ -75,6 +76,8 @@ struct ReaderData {
   ReaderShelfBook current;
   std::unique_ptr<book::Source> source;
   book::Book book;
+  // The pictures in its text (reader_pictures.h).
+  ReaderPictures pictures;
   // Its chapters' sizes and its contents, once something needs them.
   bool mapped = false, contentsMapped = false;
   ReaderMap map;

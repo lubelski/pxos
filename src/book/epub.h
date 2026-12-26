@@ -12,9 +12,12 @@
 //   - the table of contents, when asked: EPUB 3's navigation document
 //     (nav epub:type="toc"), else EPUB 2's NCX;
 //   - a chapter's XHTML, into blocks: headings (h1 to h6), paragraphs and
-//     list items, with line breaks kept. Every other element gives its
-//     text, flattened (tables cell by cell); images, scripts, styles, SVG
-//     and MathML give nothing. CSS is not read.
+//     list items, with line breaks kept, and pictures (<img>, and SVG's
+//     <image>, as a cover page wraps one), each a block of its own with
+//     its alt text, and its size read from its file's first bytes
+//     (loadChapter()). Every other element gives its text, flattened
+//     (tables cell by cell); scripts, styles, the rest of SVG and MathML
+//     give nothing. CSS is not read.
 // A book whose chapters are listed in META-INF/encryption.xml is
 // protected (DRM) and is refused; font obfuscation alone is not.
 //
@@ -42,14 +45,19 @@ constexpr int kMaxContents = 2000;
 // memory, beside its packed bytes when it is deflated, which a JPEG
 // seldom is.)
 constexpr size_t kMaxCoverBytes = 2 * 1024 * 1024;
+// The most bytes a picture in a chapter may have, for the same reason. One
+// larger is not shown: its alt text is, as for a format not read.
+constexpr size_t kMaxPictureBytes = 2 * 1024 * 1024;
 
-enum class BlockKind : uint8_t { Paragraph, Heading, ListItem };
+enum class BlockKind : uint8_t { Paragraph, Heading, ListItem, Picture };
 
 // One block of a chapter: bytes [start, start + len) of Chapter::text,
 // UTF-8, its spaces collapsed, '\n' where the book had a line break. A list
 // item's text begins with its marker ("• ", "3. ").
 // A block inside <blockquote>s keeps its own kind, and counts them in
-// `quote`.
+// `quote`. A Picture's text is its alt text, or kNoAltText when it has
+// none, so every block has bytes of its own and a page can start at it;
+// the picture itself is Chapter::pictures', in the same order.
 struct Block {
   BlockKind kind = BlockKind::Paragraph;
   uint8_t level = 0;  // a heading's 1 to 6
@@ -57,17 +65,40 @@ struct Block {
   uint32_t start = 0, len = 0;
 };
 
+// The text of a picture with no alt text: U+FFFC, the object replacement
+// character. Never drawn.
+constexpr const char* kNoAltText = "\xEF\xBF\xBC";
+
+// A picture in a chapter: its file, as the XHTML names it and then as a
+// ZIP path, and its own size in pixels, read from the file by
+// loadChapter(), 0 x 0 when it cannot be shown (missing, too large, a
+// format not read such as SVG, or damaged): its alt text is shown then.
+struct Picture {
+  uint32_t srcStart = 0, srcLen = 0;  // in Chapter::sources
+  uint16_t width = 0, height = 0;
+  bool shown() const { return width > 0 && height > 0; }
+};
+
 struct Chapter {
   store::Text text;
   store::List<Block> blocks;
+  // One for each Picture block, in order, and their paths.
+  store::List<Picture> pictures;
+  store::Text sources;
+  std::string_view source(size_t i) const {
+    return std::string_view(sources.data() + pictures[i].srcStart, pictures[i].srcLen);
+  }
   void clear() {
     text.clear();
     blocks.clear();
+    pictures.clear();
+    sources.clear();
   }
 };
 
-// Reads XHTML into blocks (above). A chapter with no text at all (a cover
-// picture) gets one paragraph saying so.
+// Reads XHTML into blocks (above). A chapter with no text and no picture
+// gets one paragraph saying so. Pictures keep their src as written; their
+// sizes are 0 x 0 until loadChapter() reads them.
 void parseChapter(std::string_view xhtml, Chapter& out);
 
 // An entry of the table of contents: its title, the spine item it is in,
@@ -104,8 +135,14 @@ class Book {
   uint32_t chapterBytes(int i) const;
 
   // Spine item `i` into `out`. False, with error(), when it cannot be read
-  // or is larger than kMaxChapterBytes.
+  // or is larger than kMaxChapterBytes. Each picture's path is made a ZIP
+  // path and its size read from the first bytes of its file (8 KB, then
+  // 128 KB for a JPEG with a large thumbnail first): what the pages are
+  // laid out with, before any picture is made.
   bool loadChapter(int i, Chapter& out);
+  // How many bytes of pictures' files loadChapter() last read for their
+  // sizes, for the log.
+  uint32_t pictureBytesRead() const { return pictureBytesRead_; }
 
   // The cover picture's path in the ZIP, "" when the book names none. Found
   // as CrossPoint Reader finds it, the first of: the item EPUB 2's
@@ -122,12 +159,14 @@ class Book {
 
  private:
   bool fail(const char* code, const char* sentence);
+  void measurePictures(int spine, Chapter& out);
   // The spine item whose path is `path` (a ZIP path, fragment dropped), or -1.
   int spineIndexOf(const std::string& path) const;
   void readNav(const std::string& path);
   void readNcx(const std::string& path);
 
   Zip zip_;
+  uint32_t pictureBytesRead_ = 0;
   std::string title_, author_, error_;
   const char* errorCode_ = "none";
   std::vector<std::string> spine_;

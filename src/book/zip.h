@@ -95,6 +95,11 @@ class Zip {
   bool extract(int i, store::Text& out, size_t maxBytes);
   // By name.
   bool extract(std::string_view name, store::Text& out, size_t maxBytes);
+  // The first `want` bytes of entry `i` (fewer when it is shorter, or its
+  // data runs out), unchecked: its CRC-32 covers the whole of it. For a
+  // file's header, as a picture's size is read. Only what they need is
+  // read from the source: `want` bytes stored, a little more deflated.
+  bool extractStart(int i, store::Text& out, size_t want);
 
  private:
   Source* src_ = nullptr;

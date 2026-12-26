@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../picture/picture.h"
 #include "xml.h"
 
 namespace book {
@@ -35,6 +36,9 @@ int headingLevel(std::string_view name) {
 }
 
 constexpr const char* kNoText = "(This part of the book has no text.)";
+// The most pictures in a chapter whose sizes are read; any after are shown
+// by their alt text. Each costs a read of the card as the chapter opens.
+constexpr size_t kMaxChapterPictures = 400;
 constexpr const char* kNoMemory = "There is not enough memory to open this book.";
 
 }  // namespace
@@ -56,6 +60,7 @@ void parseChapter(std::string_view xhtml, Chapter& out) {
   };
   std::vector<List> lists;
   std::string piece;
+  bool svgPictured = false;  // the SVG being skipped gave its picture
 
   auto flush = [&]() {
     while (out.text.size() > blockStart && (out.text.back() == ' ' || out.text.back() == '\n')) out.text.pop_back();
@@ -72,8 +77,41 @@ void parseChapter(std::string_view xhtml, Chapter& out) {
     item = false;
   };
 
+  // A picture: a block of its own, as CrossPoint Reader makes one, with
+  // the text before it a block too, and any after it another.
+  auto picture = [&](std::string_view attrs) {
+    std::string src, alt;
+    if (!attr(attrs, "src", src) && !attr(attrs, "href", src)) return;
+    if (src.empty()) return;
+    attr(attrs, "alt", alt);
+    flush();
+    std::string a;
+    appendText(a, alt, true);
+    while (!a.empty() && a.back() == ' ') a.pop_back();
+    const size_t lead = a.find_first_not_of(' ');
+    out.text.append(lead == std::string::npos ? std::string(kNoAltText) : a.substr(lead));
+    Block b;
+    b.kind = BlockKind::Picture;
+    b.quote = static_cast<uint8_t>(quote > 255 ? 255 : quote);
+    b.start = static_cast<uint32_t>(blockStart);
+    b.len = static_cast<uint32_t>(out.text.size() - blockStart);
+    out.blocks.push_back(b);
+    Picture p;
+    p.srcStart = static_cast<uint32_t>(out.sources.size());
+    p.srcLen = static_cast<uint32_t>(src.size());
+    out.sources.append(src);
+    out.pictures.push_back(p);
+    blockStart = out.text.size();
+  };
+
   for (XmlToken t = r.next(); t.kind != Kind::End; t = r.next()) {
     if (skipDepth > 0) {
+      // An SVG's first <image>, as a cover page or a plate wraps its
+      // picture to scale it: the picture, and the rest of the SVG nothing.
+      if (t.kind == Kind::StartTag && !svgPictured && sameName(skipName, "svg") && is(t.name, "image")) {
+        picture(t.attrs);
+        svgPictured = true;
+      }
       if (t.kind == Kind::StartTag && !t.selfClosing && sameName(localName(t.name), skipName)) ++skipDepth;
       if (t.kind == Kind::EndTag && sameName(localName(t.name), skipName)) --skipDepth;
       continue;
@@ -108,7 +146,12 @@ void parseChapter(std::string_view xhtml, Chapter& out) {
       if (!t.selfClosing) {
         skipName.assign(name);
         skipDepth = 1;
+        svgPictured = false;
       }
+      continue;
+    }
+    if (t.kind == Kind::StartTag && sameName(name, "img")) {
+      picture(t.attrs);
       continue;
     }
     if (sameName(name, "br")) {
@@ -512,7 +555,40 @@ bool Book::loadChapter(int i, Chapter& out) {
     }
   }
   parseChapter(std::string_view(xhtml.data(), xhtml.size()), out);
+  measurePictures(i, out);
   return true;
+}
+
+void Book::measurePictures(int spine, Chapter& c) {
+  pictureBytesRead_ = 0;
+  if (c.pictures.empty()) return;
+  store::Text paths;
+  store::Text head;
+  for (size_t i = 0; i < c.pictures.size(); ++i) {
+    const std::string path = resolvePath(spine_[static_cast<size_t>(spine)], std::string(c.source(i)));
+    Picture& p = c.pictures[i];
+    p.srcStart = static_cast<uint32_t>(paths.size());
+    p.srcLen = static_cast<uint32_t>(path.size());
+    paths.append(path);
+    if (i >= kMaxChapterPictures) continue;
+    const int z = zip_.find(path);
+    if (z < 0 || zip_.entry(z).size > kMaxPictureBytes) continue;
+    for (const size_t want : {size_t{8 * 1024}, size_t{128 * 1024}}) {
+      if (!zip_.extractStart(z, head, want)) break;
+      pictureBytesRead_ += static_cast<uint32_t>(head.size());
+      int w = 0, h = 0;
+      picture::Format f = picture::Format::Unknown;
+      const picture::Result r =
+          picture::measure(reinterpret_cast<const uint8_t*>(head.data()), head.size(), w, h, f);
+      if (r == picture::Result::Ok) {
+        p.width = static_cast<uint16_t>(w);
+        p.height = static_cast<uint16_t>(h);
+        break;
+      }
+      if (r != picture::Result::Short || head.size() >= zip_.entry(z).size) break;
+    }
+  }
+  c.sources.swap(paths);
 }
 
 }  // namespace book

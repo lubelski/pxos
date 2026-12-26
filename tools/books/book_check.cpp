@@ -11,10 +11,15 @@
 // One line a book:
 //
 //   ok chapters=12 contents=12 pages_classic=310 pages_compact=180
-//      largest_xhtml=88123 largest_text=60211 total_text=512000 peak_bulk=412345 ms=231 file=...
+//      largest_xhtml=88123 largest_text=60211 total_text=512000 pictures=14 shown=12
+//      picture_bytes_read=114688 peak_bulk=412345 ms=231 file=...
 //   refused reason=protected ...     (a reason the Reader states on screen)
 //   failed reason=... chapter=3 ...  (a chapter that did not read)
 //
+// pictures counts the pictures in the text, shown those whose size was read
+// from their files (the rest show their alt text: a format not read, such
+// as SVG, missing, or larger than book::kMaxPictureBytes), and
+// picture_bytes_read what reading their sizes took from the book.
 // peak_bulk is the most bytes held at once in bulk memory (store/memory.h),
 // where everything the book code allocates by the book's size lives.
 // `--quiet-names` prints no file names (for books that are private);
@@ -126,7 +131,7 @@ int main(int argc, char** argv) {
     book::Book b;
     std::string status = "ok", reason;
     int failChapter = -1;
-    size_t largest = 0, largestText = 0, totalText = 0;
+    size_t largest = 0, largestText = 0, totalText = 0, pictures = 0, shown = 0, pictureBytes = 0;
     long pages[2] = {0, 0};
     int contents = 0;
     if (!src.ok()) {
@@ -156,6 +161,9 @@ int main(int argc, char** argv) {
         }
         largestText = std::max(largestText, c.text.size());
         totalText += c.text.size();
+        pictures += c.pictures.size();
+        for (const book::Picture& pic : c.pictures) shown += pic.shown();
+        pictureBytes += b.pictureBytesRead();
         if (perChapter)
           std::printf("  chapter=%d xhtml=%u text=%zu blocks=%zu\n", i + 1, b.chapterBytes(i), c.text.size(),
                       c.blocks.size());
@@ -175,10 +183,10 @@ int main(int argc, char** argv) {
     if (status == "ok") ++ok;
     if (status == "refused") ++refused;
     if (status == "failed") ++failed;
-    std::printf("%s%s%s chapters=%d contents=%d pages_classic=%ld pages_compact=%ld largest_xhtml=%zu largest_text=%zu total_text=%zu peak_bulk=%zu "
-                "ms=%ld",
+    std::printf("%s%s%s chapters=%d contents=%d pages_classic=%ld pages_compact=%ld largest_xhtml=%zu largest_text=%zu total_text=%zu "
+                "pictures=%zu shown=%zu picture_bytes_read=%zu peak_bulk=%zu ms=%ld",
                 status.c_str(), reason.empty() ? "" : " reason=", reason.c_str(), b.spineCount(), contents, pages[0],
-                pages[1], largest, largestText, totalText, gPeak, ms);
+                pages[1], largest, largestText, totalText, pictures, shown, pictureBytes, gPeak, ms);
     if (failChapter >= 0) std::printf(" chapter=%d", failChapter);
     std::printf(" file=%s\n", name.c_str());
   }

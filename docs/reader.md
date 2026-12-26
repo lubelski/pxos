@@ -31,14 +31,15 @@ and `ui-reader-covers` cases.
 | How long it is | `src/ui/reader_map.h` | The book by its chapters' sizes: how far into it a place is, and how long each entry of Contents is. |
 | The library | `src/ui/app_reader_library.cpp` | The covers, and their order. |
 | The covers' pictures | `src/ui/reader_covers.cpp` | Each book's cover made from its picture, and kept in the card's cache. |
+| Pictures in the text | `src/ui/reader_pictures.cpp`, `src/ui/app_reader_pictures.cpp` | A chapter's pictures made at their boxes' sizes and kept in the card's cache, and a picture's view on the whole screen. |
 | Pictures | `src/picture/` | A JPEG, PNG or GIF made into a small dithered picture for a box, its size read from its first bytes, its BMP form, and drawing it. GIF's decoder (`codec_gif.cpp`) is written here. Shared with WxOS. |
 | The decoders | `third_party/jpegdec/`, `third_party/pngdec/` | JPEGDEC and PNGdec, vendored (each folder's `VENDORED.md`), behind `src/picture/codecs.h`. |
 | Beside and over the page | `src/ui/app_reader_bars.cpp` | The side keys, and the strip with the book's line. |
 | What it keeps | `src/ui/reader_files.h` | Every book's place and title, in internal flash. |
 | The app | `src/ui/app_reader.cpp`, `reader.h` | What is listed, the page, Contents, the taps, and where each book was left (`kReaderState`). |
 | Its icon | `src/ui/icons.cpp` | An open book from above, two lines of text on each page, in the icons' 4 px strokes. |
-| A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's. |
-| Tests | `test/host/test_book.cpp`, `test_picture.cpp`, `test_reader_layout.cpp`, `test_ui_reader.h`, `test_ui_reader_pictures.h` and `test_ui_reader_book.h` (parts of `test_ui.cpp`), `epub_builder.h`, `picture_builder.h`; `sim/scenarios/ui-reader.txt`, `ui-reader-restart.txt`, `ui-reader-covers.txt` | |
+| A sample book | `tools/books/make_sample_epub.py` | A three-chapter book written for this project, for the simulator's card or a device's; with `--pictures`, pictures in its text. |
+| Tests | `test/host/test_book.cpp`, `test_picture.cpp`, `test_reader_layout.cpp`, `test_ui_reader.h`, `test_ui_reader_pictures.h`, `test_ui_reader_book.h` and `test_ui_reader_text_pictures.h` (parts of `test_ui.cpp`), `epub_builder.h`, `picture_builder.h`; `sim/scenarios/ui-reader.txt`, `ui-reader-restart.txt`, `ui-reader-covers.txt`, `ui-reader-pictures.txt` | |
 
 All of it is original code for this project but two of the picture
 decoders: inflate, ZIP, XML and GIF's LZW are written here, not taken from
@@ -65,6 +66,9 @@ To try it with no book of your own:
 python3 tools/books/make_sample_epub.py the-keepers-year.epub
 ```
 
+`--cover` gives it a cover picture, and `--pictures` pictures in its text
+([Pictures in the text](#pictures-in-the-text)).
+
 ## What it reads
 
 - **The book:** `META-INF/container.xml`, the package document it names,
@@ -83,9 +87,12 @@ python3 tools/books/make_sample_epub.py the-keepers-year.epub
   and the like end a block; `em`, `b`, `span`, `a` and the like are plain text; a
   table's cells are set side by side, a space apart, a row a block; `pre`
   keeps its spaces and line ends.
-- **Skipped:** images (and their alt text), CSS, scripts, `svg`, `math`,
-  `noscript`, and the `head`. A chapter with no text at all (a cover)
-  shows "(This part of the book has no text.)".
+- **Pictures:** each `img`, and an `svg`'s first `image` (as a cover page
+  or a plate wraps one), is a block of its own, with its alt text
+  ([Pictures in the text](#pictures-in-the-text)).
+- **Skipped:** CSS, scripts, the rest of `svg`, `math`, `noscript`, and the
+  `head`. A chapter with no text and no picture shows "(This part of the
+  book has no text.)".
 - **Text:** UTF-8, with XML's and HTML 4's named entities (`&eacute;`,
   `&mdash;`, ...) and numeric ones. A byte that is not UTF-8 is read as
   Latin-1, and the C1 range as Windows-1252, which is what a book that is
@@ -116,6 +123,10 @@ A huge or broken file fails with a sentence, never a crash:
 - A cover picture: at most 2 MB, and 8,192 px a side; a PNG at most 4,096
   px wide (3,072 with transparency), and not interlaced or 16 bits a
   sample. One past these is drawn as a book with no picture.
+- A picture in the text: the same, and at most 400 a chapter have their
+  sizes read; one past these shows its alt text. Its view on the whole
+  screen holds it twice more, 48 KB in 1 bit and 96 KB in 2, while open.
+  A book's pictures take at most 16 MB of the card.
 
 One chapter is held at a time: while it is read, its compressed bytes,
 its XHTML and its text; after, its text, its blocks (12 bytes each) and
@@ -270,6 +281,100 @@ source=meta format=jpeg result=ok size=600x900 shrink=2 bytes=123456
 box=190x287 ms=640`, `is=` one of `made`, `none`, `bad`, `failed`, or
 `not_saved` (made and shown, but the card did not take it). A tap while
 covers are being made waits for them.
+
+## Pictures in the text
+
+A picture in a book's text is drawn in its place on the page, 1 bit,
+dithered as a cover is. A tap on it shows it on the whole screen in 4-level
+gray; any tap or key goes back to the page.
+
+**Placed as CrossPoint places it** (`reader_layout.h`). Each `img`, and an
+`svg`'s first `image`, is a block of its own: the text before it ends its
+block, and the text after it starts one. The picture keeps its own size in
+pixels, made smaller (never larger) to fit the column's width and the
+page's height, keeping its shape; it is centered, with half a line above
+and below, and goes to the next page (or column) when what is left of this
+one is too short for it, as CrossPoint's does. Inside a quote it is set in
+as the quote's lines are. A part of the book that is one picture and
+nothing else (a cover page, a plate) has it as large as the page holds,
+centered both ways. Turned in two columns, each picture fits its column.
+Where it differs from CrossPoint: CSS sizes are not read (CrossPoint honors
+`width` and `height` from the CSS), and a heading just before a picture is
+not carried to the next page with it.
+
+**Laid out before it is made.** Its size comes from its file's first
+bytes, read from the book as the chapter opens (8 KB, then 128 KB for a
+JPEG with a large camera thumbnail first): a JPEG's frame header, a PNG's
+header, a GIF's screen. So the pages are the same before and after the
+picture is made, and a place kept as a byte offset opens on the same page:
+a picture's block has its alt text as its text, so a page can start at it.
+The page is drawn at once with the picture's box as a frame a pixel wide;
+the tick then makes the pictures of the page shown, as many as fit in
+1.5 s (at least one), and draws the page again with them. Nothing else on
+the page moves. With none wanted, the tick makes the next page's ahead (in the same
+chapter), one a tick, into the card's cache only, so a page turned to is drawn whole
+at once: its pictures are read from the card as it is drawn (a 1-bit BMP of
+some 10 to 40 KB). The page's own pictures are held while it shows, and let
+go when it turns.
+
+**What is read.** JPEG (baseline and progressive), PNG and GIF, the first
+frame of an animated one, as CrossPoint reads them; GIF's decoder is this
+project's own, from the GIF89a specification. A picture that cannot be
+shown because of its file (an SVG, a WebP, a missing file, one over 2 MB or
+8,192 px a side) is its alt text, centered as a line of the text, or
+nothing when it has none; the pages are laid out so. One whose size reads
+but that cannot be made (damaged, an interlaced PNG) keeps its frame, with
+its alt text in it, and is marked so it is not tried again.
+
+**Kept on the card, per book.** Each picture is kept in
+`pxos/cache/pictures/` as a 1-bit BMP at its box's size, named by the
+book's key, its path in the book hashed, and its size
+(`0a1b2c3d-4e5f6a7b-440x220.bmp`); one that cannot be made is marked
+`0a1b2c3d-4e5f6a7b-bad`. They are made only as their pages are shown (and
+the page after), never the whole book at once. A font, a margin or a turn
+that gives the box another size makes its own, as a cover's does. A book's
+files take at most 16 MB of the card; past that its pictures are made each
+time they are shown, and not kept. When the library lists the card, the
+files of a book no longer on it are removed, with its covers'.
+
+What that costs, as estimates, not measured on the device: a picture as
+wide as the text (440 px upright) and half as tall is 12 KB on the card,
+and a page-tall one about 40 KB; a book of 50 pictures, all shown, some
+1 MB. Making one reads its file from the book (a JPEG of 200 KB to 2 MB)
+and decodes it at a half, a quarter or an eighth of its size: the covers'
+cost, a few hundred milliseconds to a second or two for a large JPEG on the
+device. Reading one back from the card is a 10 to 40 KB read. Opening a
+chapter reads 8 KB of each of its pictures for their sizes.
+
+**The view.** A tap on a picture (with full screen's bars shown, a tap
+first hides them, as anywhere on the page) makes it at the whole screen's
+size, as large as the screen holds in its own shape, in 1 bit and in 2,
+and shows it over everything, the screen round it white, or black in Dark.
+On the device the 1-bit picture is shown with a full refresh, then the
+2-bit one in one gray waveform over it, the same pass as the sleep screen's
+Book cover ([power.md](power.md#the-gray-pass)); where the panel offers no
+gray, memory runs out, or the driver refuses, the 1-bit picture stays. The
+tick draws nothing over it while it is open, since a fast refresh would
+leave the gray in traces. Any tap or key closes it, and the page is drawn
+again with a full refresh, which clears the gray; the driver was given the
+1-bit frame back after the gray pass, so that refresh starts clean. Asleep,
+it closes, and the wake is back on its page. A tap on a whole-page picture
+opens it too: with the side keys off, the page turns by the buttons there.
+
+**Dark.** A picture is itself in the dark, not its negative: on a dark page
+it is drawn as it is, and with the system's Dark it is drawn turned, so the
+screen's turn puts it back.
+
+The log says what became of each: `ui: reader picture spine=1 n=0
+page=shown is=made format=jpeg result=ok size=1200x600 shrink=2
+bytes=123456 box=440x220 ms=640`, `page=` `shown` or `next` (made ahead),
+`is=` one of `made`, `not_saved`, `bad` or `failed` (no memory, or the book
+did not read: tried again when the book is opened again). The view: `ui:
+reader picture_view n=0 open format=jpeg size=1200x600 box=480x240
+gray=made bytes=123456 why=tap ms=900`, then `gray=shown` (or the reason
+the pass did not run: `panel`, `memory`, `refused`) and `close why=tap`.
+The glue's own line is `ui: picture_gray mode=absolute base=combined
+planes_ms=... gray_ms=... cleanup_ms=...`.
 
 ## A page
 
@@ -646,7 +751,9 @@ its contents read, and every chapter read and set into pages at Classic
 and Compact, upright. It prints a line a book, `ok`, `refused` (a reason
 the Reader states, such as `protected` or `chapter_too_large`) or
 `failed`, with the chapter count, pages in each font, the largest
-chapter's XHTML and text, the text in all, the peak of bulk memory
+chapter's XHTML and text, the text in all, the pictures in the text and
+how many of them have sizes that read (the rest show their alt text), the
+peak of bulk memory
 (everything the book code allocates by the book's size), and the time on
 the computer, which says little about the device's. `--chapters` adds a
 line a chapter; `--quiet-names` numbers the books instead of naming them.
@@ -668,4 +775,8 @@ px read against one of 760, and whether the 40 px gutter is enough.
 Covers: how long one takes to make (the book opened, its picture read from
 the card and decoded), the decoders' stack on the UI task (the static check
 cannot follow the calls they make through pointers), how the dither looks
-on the panel, and real books' pictures.
+on the panel, and real books' pictures. Pictures in the text: how long a
+picture takes to make and to read back from the card, a chapter's open
+with many pictures (each one's first 8 KB read), the gray pass of the view
+on each panel's controller and how it looks, whether the full refresh back
+to the page clears its gray, and a tap on a picture against a page turn.

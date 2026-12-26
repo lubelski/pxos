@@ -391,8 +391,105 @@ void test_map() {
 
 }  // namespace
 
+// A chapter of paragraphs with pictures of the sizes given (0 x 0: one that
+// cannot be shown) between them, after paragraph `after[i]`.
+book::Chapter picturesChapter(const std::vector<std::pair<int, int>>& sizes, const std::vector<int>& after,
+                              const std::vector<std::string>& alts = {}) {
+  std::string body;
+  size_t k = 0;
+  for (int i = 0; i < 14; ++i) {
+    body += "<p>Paragraph " + std::to_string(i + 1) +
+            ". The lamp turned slowly over the water, and every turn showed the same grey rocks.</p>";
+    for (; k < sizes.size() && after[k] == i; ++k)
+      body += "<p><img src=\"p" + std::to_string(k) + ".png\" alt=\"" + (k < alts.size() ? alts[k] : "") + "\"/></p>";
+  }
+  book::Chapter c;
+  book::parseChapter(body, c);
+  for (size_t i = 0; i < c.pictures.size() && i < sizes.size(); ++i) {
+    c.pictures[i].width = static_cast<uint16_t>(sizes[i].first);
+    c.pictures[i].height = static_cast<uint16_t>(sizes[i].second);
+  }
+  return c;
+}
+
+// Pictures as CrossPoint places them: their own size, smaller (never
+// larger) to fit the column and the page, centered, on the next page when
+// what is left of this one is too short; a chapter of one picture filling
+// its page; one that cannot be shown its alt text, or nothing.
+void test_pictures() {
+  const fonts::Family& f = fonts::family(FontFamily::Classic);
+  const ReaderType t{f.standard, f.bold, f.layoutLine};
+  const int W = 432, H = 640;
+  // Small (kept as it is), wide (to the width), tall (to the height), and
+  // one not shown with alt text and one with none.
+  const book::Chapter c =
+      picturesChapter({{120, 80}, {1200, 600}, {600, 2400}, {0, 0}, {0, 0}}, {0, 2, 5, 7, 8}, {"", "", "", "A map", ""});
+  ReaderPages p;
+  layoutChapter(c, t, W, H, p);
+  CHECK(p.pictures.size() == 3);
+  if (p.pictures.size() != 3) return;
+  const auto box = [&](size_t i) { return p.pictures[i]; };
+  const auto line = [&](size_t i) { return p.lines[p.pictures[i].line]; };
+  CHECK(box(0).picture == 0 && box(0).w == 120 && box(0).h == 80);
+  CHECK(box(1).picture == 1 && box(1).w == W && box(1).h == W / 2);
+  CHECK(box(2).picture == 2 && box(2).h == H && box(2).w == H / 4);
+  for (size_t i = 0; i < 3; ++i) {
+    CHECK(line(i).kind == ReaderLineKind::Picture);
+    CHECK(line(i).x == (W - box(i).w) / 2);  // centered
+    CHECK(line(i).y + box(i).h <= H);         // inside the page
+    CHECK(p.pictureOf(box(i).line) == &p.pictures[i]);
+    // A page can start at it: a place at its start opens its page.
+    const int pg = p.pageOf(line(i).start);
+    CHECK(p.begin(pg) <= box(i).line && box(i).line < p.end(pg));
+  }
+  // The page-tall one starts a page of its own.
+  CHECK(line(2).y == 0 && p.lines[box(2).line - 1].y > line(2).y);
+  // Text never overlaps a picture: a line after it starts below it.
+  for (size_t i = 0; i < 3; ++i) {
+    const uint32_t next = box(i).line + 1;
+    if (next < p.lines.size() && p.lines[next].column == line(i).column && p.lines[next].y > line(i).y)
+      CHECK(p.lines[next].y >= line(i).y + box(i).h);
+  }
+  // Alt text, centered; and nothing for the one with none.
+  bool alt = false;
+  for (const ReaderLine& l : p.lines)
+    if (std::string(c.text.data() + l.start, l.end - l.start) == "A map") alt = l.kind == ReaderLineKind::Subtitle;
+  CHECK(alt);
+  for (const ReaderLine& l : p.lines)
+    if (l.kind != ReaderLineKind::Picture) CHECK(std::string(c.text.data() + l.start, l.end - l.start) != book::kNoAltText);
+  CHECK(p.pageOf(0xFFFFFFFFu) == p.pages() - 1);
+
+  // In two columns: each fits its column.
+  ReaderPages two;
+  layoutChapter(c, t, 760, 400, two, 2, 40);
+  for (const ReaderPicture& b : two.pictures) {
+    CHECK(b.w <= two.columnW && b.h <= 400);
+    CHECK(two.lines[b.line].x + b.w <= two.columnW);
+  }
+
+  // A chapter of one picture: as large as the page holds, centered both
+  // ways, larger than its own size.
+  book::Chapter plate;
+  book::parseChapter("<div><img src=\"plate.png\" alt=\"\"/></div>", plate);
+  CHECK(plate.pictures.size() == 1);
+  plate.pictures[0].width = 300;
+  plate.pictures[0].height = 400;
+  layoutChapter(plate, t, W, H, p);
+  CHECK(p.pages() == 1 && p.pictures.size() == 1);
+  if (p.pictures.size() == 1) {
+    CHECK(p.pictures[0].w == W && p.pictures[0].h == W * 4 / 3);
+    CHECK(p.lines[0].y == (H - W * 4 / 3) / 2 && p.lines[0].x == 0);
+  }
+  // One that cannot be shown, alone: no page of nothing, just its alt
+  // text, or (with none) an empty page, never none.
+  plate.pictures[0].width = plate.pictures[0].height = 0;
+  layoutChapter(plate, t, W, H, p);
+  CHECK(p.pages() == 1 && p.pictures.empty());
+}
+
 int main() {
   test_map();
+  test_pictures();
   test_chapter_start();
   test_layout_each_font();
   test_columns();

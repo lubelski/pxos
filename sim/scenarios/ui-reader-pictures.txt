@@ -1,0 +1,45 @@
+# Pictures in a book's text (docs/reader.md#pictures-in-the-text), with
+# tools/books/make_sample_epub.py --pictures's book on the model card
+# (sim_test.sh makes it in --card-dir): the first page drawn with the
+# harbour's frame, its picture made on the next tick and kept in
+# /pxos/cache/pictures (sim_test.sh looks), and drawn in the same box. A
+# tap on it shows it on the whole screen, in gray (docs/power.md#the-gray-pass),
+# and a tap goes back to the page with a full refresh. Then the plate, a
+# part that is one picture. Run by x4sim and x4sim-gray.
+0:WAIT:^ui: shown screen=launcher .*n=1
+200:TAP:57,378
+0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
+700:TAP:200,95
+0:WAIT:^ui: reader open book=[0-9a-f]{8} spine=1/4 place=0 why=library
+0:WAIT:^ui: shown screen=reader:page page=1/
+0:SHOT:reader-pictures-frame.png
+0:WAIT:^ui: reader picture spine=1 n=0 page=shown is=made format=png result=ok size=900x450 shrink=1 bytes=[0-9]+ box=[0-9]+x[0-9]+ ms=[0-9]+$
+0:WAIT:^ui: shown screen=reader:page page=1/
+0:SHOT:reader-pictures.png
+# The harbour on the whole screen, full, then gray in the Mono build.
+700:TAP:240,420
+0:WAIT:^ui: reader picture_view n=0 open format=png size=900x450 box=480x240 gray=made bytes=[0-9]+ why=tap ms=[0-9]+$
+0:WAIT:^ui: shown screen=reader:picture .*refresh=full
+0:SHOT:reader-picture-view.png
+# A tap anywhere: back to the same page, full.
+700:TAP:240,700
+0:WAIT:^ui: reader picture_view n=0 close why=tap$
+0:WAIT:^ui: shown screen=reader:page page=1/6 .*refresh=full
+0:SHOT:reader-pictures-back.png
+# On to the plate, the part after Spring's six pages.
+700:KEY:RIGHT
+0:WAIT:^ui: reader page to=2/6
+700:KEY:RIGHT
+0:WAIT:^ui: reader page to=3/6
+700:KEY:RIGHT
+0:WAIT:^ui: reader page to=4/6
+700:KEY:RIGHT
+0:WAIT:^ui: reader page to=5/6
+700:KEY:RIGHT
+0:WAIT:^ui: reader page to=6/6
+700:KEY:RIGHT
+0:WAIT:^ui: reader page to=1/1 spine=2/4
+0:WAIT:^ui: reader picture spine=2 n=0 page=shown is=made format=png result=ok size=600x900 shrink=1 bytes=[0-9]+ box=[0-9]+x[0-9]+ ms=[0-9]+$
+0:WAIT:^ui: shown screen=reader:page page=1/1
+0:SHOT:reader-picture-plate.png
+0:QUIT

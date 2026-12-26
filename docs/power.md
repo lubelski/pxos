@@ -147,11 +147,12 @@ only after another book has been open.
 ### The gray pass
 
 The firmware is Mono: every screen is 1 bit, and the gray of a cover is
-dithered. The Book cover sleep screen is the one exception, a one-off
-4-level gray refresh at sleep, the first gray this firmware puts on the
-panel. It is the same sequence CrossPoint's gray sleep cover runs through
-this FreeInk commit (`sleepGrayReady()` and `sleepGrayPass()` in
-`src/main.cpp`):
+dithered. The Book cover sleep screen is one exception, a one-off 4-level
+gray refresh at sleep, the first gray this firmware put on the panel; the
+other is a picture of a book's shown on the whole screen
+([reader.md](reader.md#pictures-in-the-text)), the first awake. Both run the
+same sequence CrossPoint's gray sleep cover runs through this FreeInk
+commit (`grayReady()` and `grayRun()` in `src/main.cpp`):
 
 1. The 1-bit cover is drawn and refreshed, full and blocking, as any sleep
    screen is. If the gray pass does not run, or is refused, it stays.
@@ -166,6 +167,15 @@ this FreeInk commit (`sleepGrayReady()` and `sleepGrayPass()` in
    boot, whose first screen is a full refresh too, so the gray is always
    cleared by a full refresh.
 
+For a picture's view the steps are the same, awake: the view's first
+refresh is full and blocking (step 1), then the gray (steps 2 to 4, the
+panel's analog circuits turned off after it, as at sleep), and `tones` is
+drawn again in 1 bit, as the frame buffer holds it. While the view is open
+the App draws nothing over it; any tap or key closes it with a full
+refresh, which clears the gray from the 1-bit baseline step 4 left. A
+contact begun during the pass is not taken. Its log line is `ui:
+picture_gray`, with the same fields.
+
 **Direct or Absolute.** Direct activates once with the full-quality image
 waveform; Absolute is the same planes with the controller's own image
 pass. The mode is chosen at each gray sleep from what the panel's driver
@@ -175,8 +185,8 @@ boot (`applyXteinkDisplayController()`, `controller=` in the `ui: boot`
 line); in this FreeInk commit the UC8179 and UC8279 drivers offer Direct,
 the SSD1677 Absolute alone. Which the owner's unit has is not recorded
 ([x4-pro-bringup.md](x4-pro-bringup.md)); the `ui: sleep_gray` line says
-which mode ran. To force Absolute, change `direct` in `sleepGrayReady()`
-to `false`.
+which mode ran. To force Absolute, change `direct` in `grayReady()` to
+`false`.
 
 **When there is no gray.** The Gray4 build draws the 2-bit cover in its own
 4-level refresh and has no gray pass. In the Mono build the pass is

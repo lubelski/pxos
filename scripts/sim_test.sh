@@ -228,6 +228,34 @@ for mode in mono gray4; do
     echo "FAIL  $mode/sleep-cover-card has no sleep screen cover in pxos/cache/covers"
     failures=$((failures + 1))
   fi
+  # Pictures in a book's text: the sample book with --pictures, the
+  # harbour and the plate each made once at its box's size and kept on the
+  # card; the harbour on the whole screen, gray in the Mono build's pass
+  # alone (the gray build's screen is gray already), and back to the page
+  # as it was, to the pixel.
+  rm -rf "$OUT/$mode/pictures-card" "$OUT/$mode/pictures-flash"
+  mkdir -p "$OUT/$mode/pictures-card/pxos/books"
+  python3 tools/books/make_sample_epub.py --pictures "$OUT/$mode/pictures-card/pxos/books/the-keepers-year.epub"
+  runin $mode $bin ui-reader-pictures --card-dir "$OUT/$mode/pictures-card" --flash-dir "$OUT/$mode/pictures-flash"
+  count "$mode/ui-reader-pictures.log" '^ui: reader picture spine=[0-9]+ n=[0-9]+ page=[a-z]+ is=made ' 2
+  if [ "$mode" = mono ]; then
+    count "$mode/ui-reader-pictures.log" '^ui: picture_gray mode=absolute base=separate planes_ms=[0-9]+ gray_ms=[0-9]+ cleanup_ms=[0-9]+$' 1
+  else
+    count "$mode/ui-reader-pictures.log" '^ui: picture_gray ' 0
+  fi
+  n=$(ls "$OUT/$mode/pictures-card/pxos/cache/pictures/" 2>/dev/null | grep -c -E '^[0-9a-f]{8}-[0-9a-f]{8}-[0-9]+x[0-9]+\.bmp$' || true)
+  if [ "$n" -eq 2 ]; then
+    echo "pass  $mode/pictures-card has the two pictures in pxos/cache/pictures"
+  else
+    echo "FAIL  $mode/pictures-card has $n pictures in pxos/cache/pictures, not 2"
+    failures=$((failures + 1))
+  fi
+  if cmp -s "$OUT/$mode/reader-pictures.png" "$OUT/$mode/reader-pictures-back.png"; then
+    echo "pass  $mode/reader-pictures-back.png = reader-pictures.png"
+  else
+    echo "FAIL  $mode/reader-pictures-back.png differs from reader-pictures.png"
+    failures=$((failures + 1))
+  fi
   # Screens whose state matches a host-test render exactly.
   for shot in launcher-page1 launcher-Main launcher-System launcher-Utilities launcher-picker app-category \
               launcher-Main-with-Fonts memos memo-long-page2 memos-menu-record \

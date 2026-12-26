@@ -25,6 +25,17 @@
 //     apart, each set as a page of its own width is: text runs down the
 //     first, then the next, and a page turn moves on by all of them. A
 //     chapter's opening is in its first column, at that column's width.
+//   - A picture (docs/reader.md#pictures-in-the-text) is a block of its
+//     own, placed as CrossPoint Reader places one: its own size, made
+//     smaller (never larger) to fit the column's width, set in as a
+//     quote's lines are, and the page's height; centered; half a line above
+//     and below; and on the next page (or column) when it does not fit
+//     what is left of this one. A chapter that is one picture and nothing
+//     else (a cover page, a plate) has it as large as the page (the
+//     column) holds, centered both ways. A picture that cannot be shown
+//     is its alt text, centered, or nothing when it has none. Its size is
+//     the file's (book::Picture), known before it is made, so the pages
+//     do not change when it is.
 //   - A chapter that starts with a heading opens like one: ReaderType::lead
 //     lines down, the heading in Bold at twice its pixels, centered, a
 //     heading right after it centered in Standard, a short rule, and two
@@ -61,6 +72,7 @@ enum class ReaderLineKind : uint8_t {
   LongTitle,  // the same, too long for that: Bold, centered
   Subtitle,  // the one after it: Standard, centered
   Rule,      // the rule under them, kReaderRuleW x kReaderRuleH, centered
+  Picture,   // a picture's box, at x and y: its size is ReaderPages::pictures'
 };
 constexpr int kReaderRuleW = 60, kReaderRuleH = 2;
 // The deepest a block quote is set in, in line pitches from each side.
@@ -76,8 +88,17 @@ struct ReaderLine {
   uint8_t column = 0;  // the page's column it is in, 0 the left
 };
 
+// A picture's box on a page: the line that places it, the chapter's
+// picture it is (book::Chapter::pictures), and its size in px.
+struct ReaderPicture {
+  uint32_t line = 0;
+  uint16_t picture = 0;
+  uint16_t w = 0, h = 0;
+};
+
 struct ReaderPages {
   store::List<ReaderLine> lines;     // every page's, in order
+  store::List<ReaderPicture> pictures;  // every Picture line's, in order
   store::List<uint32_t> firstLine;   // each page's first line, in `lines`
   // How many columns a page has, how wide each is, and how far one's left
   // is from the next one's (its width and the gutter).
@@ -93,6 +114,8 @@ struct ReaderPages {
   // The page holding the place `offset`: the last page that starts at or
   // before it (0 for any offset before the first).
   int pageOf(uint32_t offset) const;
+  // The box of the Picture line `line`, or null.
+  const ReaderPicture* pictureOf(uint32_t line) const;
 };
 
 // Sets chapter `c` into pages of `height` px, lines `width` px wide; or,

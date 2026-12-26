@@ -294,6 +294,21 @@ class App {
   // is, and its key (readerBookKey()). Empty, and 0, past the last.
   Rect readerBookRect(int i) const;
   uint32_t readerBookAt(int i) const;
+  // Picture `n` of the Reader's page shown, as laid out (in the app area):
+  // its box. Empty past the last, or off the page.
+  Rect readerPictureRect(int n) const;
+  // A picture in a book's text, shown on the whole screen after a tap on
+  // it (docs/reader.md#pictures-in-the-text): open or not, and its 2-bit
+  // picture, for the Mono build's glue to show with a gray pass after the
+  // 1-bit one's full refresh, as the sleep screen's book cover is
+  // (docs/power.md#the-gray-pass); null when no view is open, it has no
+  // 2-bit picture (no memory), or its gray pass has run. The glue says it
+  // ran, or why not, with readerGrayPictureShown(), once per view.
+  bool readerPictureOpen() const { return readerPicture_ >= 0; }
+  const picture::Bitmap* readerGrayPicture() const {
+    return readerPicture_ >= 0 && !readerPictureGrayShown_ && !readerPictureGray_.empty() ? &readerPictureGray_ : nullptr;
+  }
+  void readerGrayPictureShown(const char* how);
   // The Reader's strip, as laid out (in the app area; empty when it is not
   // shown): Library (0), Contents (1), and the book's line (2), a pixel
   // tall.
@@ -1830,6 +1845,24 @@ class App {
   // books, as many as fit in kReaderCoverBudgetMs (at least one), then
   // drawn, when any is a picture (app_reader_library.cpp, reader_covers.h).
   Refresh readerCoverTick();
+  // The pictures in the page's text (app_reader_pictures.cpp,
+  // reader_pictures.h): those of the page shown not made yet, made from
+  // the book as many as fit in kReaderPictureBudgetMs (at least one), then
+  // drawn; with none wanted, one of the next page's made ahead into the
+  // cache, so it is drawn whole when it is turned to.
+  Refresh readerPictureTick();
+  // A picture's box on the page, drawn: the picture, or its frame until it
+  // is made, with its alt text when it cannot be.
+  void drawReaderPicture(Surface& s, const ReaderLine& line, const ReaderPicture& box, int x, int y, uint8_t ink) const;
+  // The chapter's picture whose box on the page shown is at (x, y) in the
+  // app area, or -1.
+  int readerPictureAt(int x, int y) const;
+  // The view of picture `n`: made at the whole screen's size, 1 bit and 2
+  // bits, from the book; drawn by drawReaderPictureView() over everything.
+  // Any tap or key closes it, back to the page.
+  Refresh openReaderPicture(int n, const char* why);
+  Refresh closeReaderPicture(const char* why);
+  void drawReaderPictureView(Surface& s) const;
   // The book last open in the Reader: the one open, else the one its state
   // names first (kept in flash, so through a restart); 0 for none.
   uint32_t readerLastBook() const;
@@ -2490,6 +2523,12 @@ class App {
   store::Files* readerFiles_ = nullptr;
   void (*heapProbe_)(const char* when) = nullptr;
   mutable std::unique_ptr<ReaderData> rd_;  // made at its first use
+  // The picture view: the chapter's picture shown (-1: none), at the whole
+  // screen's size in 1 bit and 2 (empty when there was no memory for it),
+  // and whether the glue has had its gray pass.
+  int readerPicture_ = -1;
+  picture::Bitmap readerPictureMono_, readerPictureGray_;
+  bool readerPictureGrayShown_ = false;
   ReaderView readerView_ = ReaderView::Library;
   int readerListPage_ = 0, readerContentsPage_ = 0;
   int readerPrefs_ = -1, readerState_ = -1;

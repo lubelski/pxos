@@ -205,6 +205,13 @@ struct BookSpec {
   Cover coverWay = Cover::None;
   std::string cover;
   std::string coverFile = "images/cover.jpg", coverType = "image/jpeg";
+  // More files in OEBPS/ (pictures in the text): a path, its bytes, and
+  // how it is packed (0 stored, 8 deflated).
+  struct File {
+    std::string path, bytes;
+    int method = 0;
+  };
+  std::vector<File> files = {};
 };
 
 inline std::vector<uint8_t> makeEpub(const BookSpec& b) {
@@ -243,6 +250,10 @@ inline std::vector<uint8_t> makeEpub(const BookSpec& b) {
             b.method);
       guide = "<guide>\n<reference type=\"cover\" title=\"Cover\" href=\"text/cover.xhtml\"/>\n</guide>\n";
     }
+  }
+  for (size_t i = 0; i < b.files.size(); ++i) {
+    manifest += "<item id=\"f" + std::to_string(i) + "\" href=\"" + b.files[i].path + "\" media-type=\"image/png\"/>\n";
+    z.add("OEBPS/" + b.files[i].path, b.files[i].bytes, b.files[i].method);
   }
   if (b.nav) manifest += "<item id=\"nav\" href=\"nav.xhtml\" properties=\"nav\" media-type=\"application/xhtml+xml\"/>\n";
   if (b.ncx) manifest += "<item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>\n";

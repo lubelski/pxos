@@ -147,6 +147,18 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   not the EPUB parser's (`docs/web.md`).
 - In a `sim/scenarios/*.txt` file a `;` splits steps even in a `#`
   comment, so a comment holding one fails with `sim: bad step`.
+  A key press is `KEY:RIGHT` (or `LEFT`, `UP`, `DOWN`), not `RIGHT`
+  alone. The simulator's card is a folder (`--card-dir`): put a book on
+  it with `tools/books/make_sample_epub.py` (`--cover`, `--pictures`)
+  and run one scenario by hand with `.pio/sim/x4sim --script-file
+  sim/scenarios/NAME.txt --card-dir DIR --flash-dir DIR` from an empty
+  folder, which gets its shots and log.
+- The host UI tests are one binary built from `test/host/test_ui.cpp`,
+  which includes the `test_ui_*.h` parts in order; a part that uses
+  another's helpers (the Reader's `BookRig`) comes after it. Run one
+  group with its environment variable, such as `PXOS_UI_READER=1
+  .pio/host/test_ui`. Book and picture fixtures are made in the test from
+  `epub_builder.h` and `picture_builder.h`, never checked in.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
   checks many simulator screenshots against the host renders byte for
