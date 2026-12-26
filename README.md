@@ -159,6 +159,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   group with its environment variable, such as `PXOS_UI_READER=1
   .pio/host/test_ui`. Book and picture fixtures are made in the test from
   `epub_builder.h` and `picture_builder.h`, never checked in.
+- A new app moves every launcher cell after its place A to Z. Host tests
+  tap icons by name (`kAppX(AppId::Memos)`, `kTurnedAppX` turned), so only
+  lists of names and counts change; scenarios tap by coordinates, and a
+  `TAP` followed by `WAIT:^ui: press app=<Name>` shows which app it meant.
+  A new screen goes in every `switch (screen_)` that lists screens
+  (`describe()`, `pageCount()`, `actionBarShown()`, the title, menus, taps,
+  drawing, restore), `kResumeScreens` in `resume.h`, and the sleep
+  record's test in `test_power.cpp`.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
   checks many simulator screenshots against the host renders byte for

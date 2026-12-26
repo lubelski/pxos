@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../../src/web/html_page.h"
+#include "../../src/web/web_lists.h"
 #include "../../src/web/web_pages.h"
 #include "fake_card.h"
 #include "web_pages.h"
@@ -396,6 +397,85 @@ void test_card_pages() {
   CHECK(!pages.list(list) && same(pages.read("big.html", text, web::kMaxPageBytes), "no_card"));
 }
 
+// The Browser's lists (web_lists.h): their text, read back; the newest
+// first, once each, the oldest past the cap dropped; labels.
+void test_lists() {
+  std::vector<web::ListEntry> l;
+  web::ListEntry a{"pages.example.test-links.html", 120, "https://pages.example.test/links", "Placeholder\tNews"};
+  web::ListEntry b{"pages.example.test-lamps.html", 0, "https://pages.example.test/lamps", ""};
+  web::putFirst(l, a, 3);
+  web::putFirst(l, b, 3);
+  CHECK(l.size() == 2 && l[0].name == b.name && l[1].name == a.name);
+  const std::string text = web::listText(l);
+  CHECK(text ==
+        "pxos-web-list 1\n"
+        "pages.example.test-lamps.html\t0\thttps://pages.example.test/lamps\t\n"
+        "pages.example.test-links.html\t120\thttps://pages.example.test/links\tPlaceholder News\n");
+  std::vector<web::ListEntry> back;
+  CHECK(web::parseList(text, back) && back.size() == 2 && back[1].place == 120 && back[1].title == "Placeholder News");
+  // Line ends of either kind; a line that is not an entry is passed by;
+  // not a list at all is refused.
+  CHECK(web::parseList("pxos-web-list 1\r\nx.html\t5\thttps://a.example.test/\tA\r\nnonsense\n\t0\t\t\n", back) &&
+        back.size() == 1 && back[0].place == 5 && back[0].title == "A");
+  CHECK(!web::parseList("pxos-web-page 1\n", back) && back.empty());
+  CHECK(!web::parseList("", back));
+  CHECK(web::parseList("pxos-web-list 1", back) && back.empty());
+  // Opened again: to the front, once.
+  web::putFirst(l, a, 3);
+  CHECK(l.size() == 2 && l[0].name == a.name);
+  // Past the cap: the oldest out, told.
+  std::vector<web::ListEntry> dropped;
+  web::putFirst(l, {"c.html", 0, "https://c.example.test/", ""}, 3, &dropped);
+  web::putFirst(l, {"d.html", 0, "https://d.example.test/", ""}, 3, &dropped);
+  CHECK(l.size() == 3 && l[0].name == "d.html" && dropped.size() == 1 && dropped[0].name == b.name);
+  CHECK(web::findPage(l, "c.html") == 1 && web::findPage(l, "nope.html") == -1);
+  CHECK(web::findUrl(l, "https://pages.example.test/links") == 2);
+  // Bookmarks have no file: the same address is the same bookmark.
+  std::vector<web::ListEntry> marks;
+  web::putFirst(marks, {"", 0, "https://pages.example.test/", "One"}, 10);
+  web::putFirst(marks, {"", 0, "https://blog.example.test/", ""}, 10);
+  web::putFirst(marks, {"", 0, "https://pages.example.test/", "One again"}, 10);
+  CHECK(marks.size() == 2 && marks[0].title == "One again");
+  // Labels: the title, else the address without its scheme, else the file.
+  CHECK(web::entryLabel(marks[0]) == "One again" && web::entryLabel(marks[1]) == "blog.example.test");
+  CHECK(web::entryLabel({"only.html", 0, "", ""}) == "only.html");
+  // A list file is not a page.
+  CHECK(!web::isPageName("recent.list") && !web::isPageName("recent.list.tmp"));
+}
+
+// CardPages' lists and removal: written whole through a temporary file,
+// read back, a page and its sidecar removed together.
+void test_card_lists() {
+  fake_card::FakeCard card;
+  storage::Card c{card, nullptr};
+  c.check();
+  std::mutex lock;
+  bool ready = true;
+  web::CardPages pages(card, lock, [&] { return ready; });
+  std::string text;
+  bool there = true;
+  card.folders.insert("/pxos");
+  CHECK(pages.readList(web::kRecentList, text, there) && !there && text.empty());
+  CHECK(pages.writeList(web::kRecentList, "pxos-web-list 1\na.html\t0\thttps://a.example.test/\t\n"));
+  CHECK(card.folders.count("/pxos/web") == 1 && card.files.count("/pxos/web/recent.list.tmp") == 0);
+  CHECK(pages.readList(web::kRecentList, text, there) && there &&
+        text == "pxos-web-list 1\na.html\t0\thttps://a.example.test/\t\n");
+  // Replaced whole.
+  CHECK(pages.writeList(web::kRecentList, "pxos-web-list 1\n"));
+  CHECK(pages.readList(web::kRecentList, text, there) && there && text == "pxos-web-list 1\n");
+  // Only list files: not a page, not a path.
+  CHECK(!pages.writeList("x.html", "nope") && !pages.writeList("../x.list", "nope"));
+  CHECK(!pages.readList("../books/x.list", text, there));
+  // Removed: the page and its sidecar.
+  card.files["/pxos/web/a.html"] = {1};
+  card.files["/pxos/web/a.html.meta"] = {2};
+  CHECK(pages.remove("a.html") && card.files.count("/pxos/web/a.html") == 0 &&
+        card.files.count("/pxos/web/a.html.meta") == 0);
+  CHECK(!pages.remove("recent.list") && card.files.count("/pxos/web/recent.list") == 1);
+  ready = false;
+  CHECK(!pages.readList(web::kRecentList, text, there) && !pages.writeList(web::kRecentList, "x"));
+}
+
 }  // namespace
 
 int main() {
@@ -410,6 +490,8 @@ int main() {
   test_big_pages();
   test_meta();
   test_card_pages();
+  test_lists();
+  test_card_lists();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures == 0 ? 0 : 1;
 }

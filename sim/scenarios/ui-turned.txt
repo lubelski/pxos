@@ -5,7 +5,7 @@
 # Run by x4sim and x4sim-gray.
 0:WAIT:^ui: orientation=upright why=boot
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,247
+200:TAP:39,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index: General.
 200:TAP:300,111
@@ -45,8 +45,8 @@
 700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none category=1 held=right_edge_up refresh=fast n=10 
 0:SHOT:turned-launcher-Main.png
-# Memos, Main's second cell, after Datebook: screen (172, 116).
-700:TAP:363,172
+# Memos, Main's third cell, after Browser and Datebook: screen (305, 116).
+700:TAP:363,305
 0:WAIT:^ui: press app=Memos
 0:WAIT:^ui: shown screen=memos page=1/2 overlay=none held=right_edge_up refresh=fast n=12 
 0:SHOT:turned-memos.png

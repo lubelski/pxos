@@ -7,7 +7,7 @@
 # and a tap goes back to the page with a full refresh. Then the plate, a
 # part that is one picture. Run by x4sim and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:57,378
+200:TAP:177,378
 0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
 700:TAP:200,95
 0:WAIT:^ui: reader open book=[0-9a-f]{8} spine=1/4 place=0 why=library

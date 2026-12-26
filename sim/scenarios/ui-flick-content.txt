@@ -4,7 +4,7 @@
 # comes down: a flick turns the page when it lifts, and a tap is taken then,
 # or once the finger has kept still for 200 ms.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:57,247
+200:TAP:177,247
 0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none refresh=fast
 700:TAP:200,152
 0:WAIT:^ui: shown screen=files:depth1 page=1/7 overlay=none refresh=fast

@@ -36,13 +36,14 @@ host tests (`test/host/test_ui.cpp`) and the simulator run the same code.
 
 ## What it does
 
-- **Launcher.** The twelve apps, A to Z: Calc, Clock, Datebook, Drive, Files, Fonts,
+- **Launcher.** The thirteen apps, A to Z: Browser, Calc, Clock, Datebook, Drive, Files, Fonts,
   Memos, Prefs, Reader, Sync, Tasks and Timer, in a grid of 4 across upright (6 turned) from its top left,
   filed under the launcher's categories
   ([below](#the-launchers-categories)). It has no title row: [its own
   bar](#the-launchers-bar) floats at the top, with the time, the battery,
-  the Wi-Fi status and the category ("All"). The twelve fit one page every way,
-  with the keyboard open too, so there is no scroll bar; a longer list
+  the Wi-Fi status and the category ("All"). The thirteen fit one page every way
+  but one, so there is no scroll bar: turned with the keyboard's strip open,
+  twelve fit beside it and the thirteenth is on a second page. A longer list
   (a later build's) pages as before: a flick on it, the scroll bar's
   arrows, and the side buttons (by default) turn a whole page, and the scroll bar shows only when there is more than one. Tapping an icon shows its
   cell inverted, then opens the app. Its labels' font and spacing are its
@@ -732,7 +733,7 @@ A) and 7 (the card). The model is Memos' and Tasks' (`src/store/categories.h`,
 [storage.md](storage.md#categories)).
 
 - **The categories.** All and Unfiled built in, and the launcher starts
-  with three of its own, seeded once as ordinary categories: Main (Datebook,
+  with three of its own, seeded once as ordinary categories: Main (Browser, Datebook,
   Memos, Reader, Sync, Tasks), System (Drive, Files, Preferences) and Utilities (Calc, Clock, Fonts, Timer).
   They are renamed, deleted and added to with the same Edit Categories
   dialog the apps use, up to 15. Deleting one moves its apps to Unfiled,

@@ -19,7 +19,17 @@ void WebService::log(const char* fmt, ...) const {
   fns_.log(buf);
 }
 
-bool WebService::start(const std::string& url, bool gzip, const char*& refused) {
+namespace {
+// The service whose fetch is running, for WebFetchOptions::stopped: one
+// runs at a time.
+std::atomic<const WebService*> running{nullptr};
+bool runningStopped() {
+  const WebService* s = running.load();
+  return s && s->cancelled();
+}
+}  // namespace
+
+bool WebService::start(const std::string& url, bool gzip, const char*& refused, bool keepRadio) {
   if (busy()) {
     refused = "busy";
     return false;
@@ -31,6 +41,8 @@ bool WebService::start(const std::string& url, bool gzip, const char*& refused) 
   }
   url_ = url;
   gzip_ = gzip;
+  keepRadio_ = keepRadio;
+  cancel_ = false;
   state_ = State::Waiting;
   return true;
 }
@@ -53,10 +65,14 @@ bool WebService::work() {
   // The radio: joined here if it is off, and off again after.
   bool radioOk = fns_.isOn && fns_.isOn();
   uint32_t joinMs = 0;
+  running = this;
   if (!radioOk) {
     const Credentials c = fns_.credentials ? fns_.credentials() : Credentials{};
+    step_ = Step::Joining;
     if (!c.set()) {
       d.reason = "no_network";
+    } else if (cancel_) {
+      d.reason = "cancelled";
     } else if (fns_.join) {
       const uint32_t j0 = now();
       d.join = fns_.join(c);
@@ -70,16 +86,18 @@ bool WebService::work() {
       if (radioOk) {
         heap("web_joined");
       } else {
-        d.reason = "join";
+        d.reason = cancel_ ? "cancelled" : "join";
       }
     }
   }
 
   if (radioOk) {
+    step_ = Step::Loading;
     WebFetchOptions o;
     o.gzip = gzip_;
     o.heap = fns_.heap;
     o.log = fns_.log;
+    o.stopped = runningStopped;
     WebBody body;
     d.fetch = webFetch(transport_, url_, o, body);
     if (!d.fetch.ok) {
@@ -105,9 +123,11 @@ bool WebService::work() {
       }
     }
   }
+  running = nullptr;
   // After any join of its own, the join failed or not: a failed join can
-  // leave the driver up with no link.
-  if (d.joined && fns_.off) {
+  // leave the driver up with no link. The Browser keeps a radio that joined.
+  d.radioKept = d.joined && d.join.ok && keepRadio_;
+  if (d.joined && !d.radioKept && fns_.off) {
     const uint32_t o0 = now();
     fns_.off();
     log("ui: wifi off ms=%lu", static_cast<unsigned long>(now() - o0));
@@ -124,6 +144,8 @@ bool WebService::work() {
       static_cast<unsigned long>(f.sentBytes), static_cast<unsigned long>(d.written), f.tlsError,
       d.file.empty() ? "none" : d.file.c_str(), static_cast<unsigned long>(now() - t0));
   last_ = std::move(d);
+  step_ = Step::Idle;
+  cancel_ = false;
   state_ = State::Idle;
   return true;
 }

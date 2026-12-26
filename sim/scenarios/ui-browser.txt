@@ -1,0 +1,86 @@
+# The Browser (docs/browser.md): opened from the launcher (first, A to Z),
+# an empty Recent, Go to... with an address typed on the keyboard (a bare
+# host, so https:// is added and the site's front page redirects to its
+# list), the fetch, the page opened and turned, Back to Recent holding it,
+# its row opening the copy at its place with no fetch, and Home turning off
+# the radio the fetch kept on.
+0:WAIT:^ui: shown screen=launcher .*n=1
+0:SERIAL:wifi network Placeholder Net
+0:WAIT:^ui: wifi network set=1
+0:SERIAL:wifi password secret
+0:WAIT:^ui: wifi password set=1
+200:TAP:60,119
+0:WAIT:^ui: press app=Browser
+0:WAIT:^ui: browser list recent entries=0 there=0 ok=1
+0:WAIT:^ui: shown screen=browser:recent page=1/1 overlay=none
+0:SHOT:browser-recent-empty.png
+# Go to...: the dialog, the keyboard under it.
+200:TAP:90,770
+0:WAIT:^ui: dialog open name=web_address
+0:WAIT:^ui: shown screen=browser:recent page=1/1 overlay=web_address kb=letters
+# "pages.example.test"
+700:TAP:451,574
+0:WAIT:^ui: kb key=\*$
+700:TAP:52,636
+0:WAIT:^ui: kb key=\*$
+700:TAP:240,636
+0:WAIT:^ui: kb key=\*$
+700:TAP:122,574
+0:WAIT:^ui: kb key=\*$
+700:TAP:99,636
+0:WAIT:^ui: kb key=\*$
+700:TAP:361,760
+0:WAIT:^ui: kb key=\*$
+700:TAP:122,574
+0:WAIT:^ui: kb key=\*$
+700:TAP:146,698
+0:WAIT:^ui: kb key=\*$
+700:TAP:52,636
+0:WAIT:^ui: kb key=\*$
+700:TAP:381,698
+0:WAIT:^ui: kb key=\*$
+700:TAP:451,574
+0:WAIT:^ui: kb key=\*$
+700:TAP:428,636
+0:WAIT:^ui: kb key=\*$
+700:TAP:122,574
+0:WAIT:^ui: kb key=\*$
+700:TAP:361,760
+0:WAIT:^ui: kb key=\*$
+700:TAP:216,574
+0:WAIT:^ui: kb key=\*$
+700:TAP:122,574
+0:WAIT:^ui: kb key=\*$
+700:TAP:99,636
+0:WAIT:^ui: kb key=\*$
+700:TAP:216,574
+0:WAIT:^ui: kb key=\*$
+0:SHOT:browser-go-to.png
+# Return is Go.
+200:TAP:430,760
+0:WAIT:^ui: kb key=return
+0:WAIT:^ui: dialog ok name=web_address valid=1
+0:WAIT:^ui: browser fetch host=pages.example.test why=address
+0:WAIT:^ui: web fetch start host=pages.example.test tls=1 encoding=gzip
+0:WAIT:^ui: web fetch done ok=1 reason=none status=200 redirects=1 .* file=/pxos/web/pages.example.test.html
+0:WAIT:^ui: browser fetch ended ok=1 reason=none status=200
+0:WAIT:^ui: browser open name=pages.example.test.html place=0 back=0 why=fetch
+0:WAIT:^ui: shown screen=browser:page page=1/
+0:SHOT:browser-page.png
+200:KEY:RIGHT
+0:WAIT:^ui: reader page to=2/
+# Back: Recent, the page in it.
+200:TAP:20,20
+0:WAIT:^ui: browser lists list=recent why=back
+0:WAIT:^ui: shown screen=browser:recent page=1/1 overlay=none
+0:SHOT:browser-recent.png
+# Its row: the copy on the card, at its place, no fetch.
+200:TAP:200,95
+0:WAIT:^ui: browser row list=recent row=1
+0:WAIT:^ui: browser open name=pages.example.test.html place=[1-9][0-9]* back=0 why=list
+0:WAIT:^ui: shown screen=browser:page page=2/
+# Home: the radio the fetch kept on goes off.
+200:HOME
+0:WAIT:^ui: browser radio off why=left
+0:WAIT:^ui: shown screen=launcher
+0:QUIT

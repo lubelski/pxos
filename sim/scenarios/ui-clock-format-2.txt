@@ -2,7 +2,7 @@
 # so 12-hr is a change back. Run by x4sim with part 1's --flash-dir and
 # --keep-nvs.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,247
+200:TAP:39,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:300,111
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none .*n=4 

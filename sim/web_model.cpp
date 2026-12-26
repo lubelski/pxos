@@ -19,6 +19,9 @@
 //   https://pages.example.test/lamps      200, an article with links
 //   https://pages.example.test/story      302 to /lamps, so its links are
 //                                          read against /lamps
+//   https://pages.example.test/           302 to /links, the site's front
+//                                          page (what the Browser's Go to…
+//                                          fetches for a bare host)
 //   https://expired.example.test/...      the handshake fails: an expired
 //                                          certificate (mbedTLS's -0x2700,
 //                                          flags 0x1)
@@ -96,6 +99,7 @@ std::string serve(const std::string& host, bool tls, const std::string& request)
     return response("200 OK", html + "Content-Length: " + std::to_string(lamps.size()) + "\r\n", lamps);
   }
   if (target == "/story") return response("302 Found", "Location: /lamps\r\nContent-Length: 0\r\n", "");
+  if (target == "/") return response("302 Found", "Location: /links\r\nContent-Length: 0\r\n", "");
   const std::string missing = "<p>Not here.</p>\n";
   return response("404 Not Found", html + "Content-Length: " + std::to_string(missing.size()) + "\r\n", missing);
 }

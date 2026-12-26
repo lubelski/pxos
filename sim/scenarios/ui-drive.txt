@@ -5,7 +5,7 @@
 # and x4sim-gray.
 0:WAIT:^ui: drive image found=0 format=0 build="" match=0$
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:399,116
+200:TAP:39,239
 0:WAIT:^ui: press app=Drive
 0:WAIT:^ui: drive open result=0
 0:WAIT:^ui: shown screen=drive:idle page=1/1 overlay=none .*n=3

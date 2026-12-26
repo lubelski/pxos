@@ -3,7 +3,7 @@
 # off: one fast refresh each, for the bar going, and none for the light.
 # Run by x4sim.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:285,247
+200:TAP:405,247
 0:WAIT:^ui: shown screen=memos .*n=3 
 200:HOME:800
 0:WAIT:^ui: shown screen=memos .*overlay=floating_bar refresh=fast n=4 

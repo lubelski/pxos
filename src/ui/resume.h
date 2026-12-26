@@ -10,7 +10,7 @@ namespace ui {
 
 // How many screen numbers and Preferences panels the App has used: what a
 // sleep record may hold. app.h checks both against its enums as it compiles.
-constexpr int kResumeScreens = 23;     // 0 to 22, the retired 4 among them
+constexpr int kResumeScreens = 24;     // 0 to 23, the retired 4 among them
 constexpr int kResumePrefsPanels = 9;  // 0 to 8
 // A card app's screens among them.
 constexpr int kResumeCardFirst = 17, kResumeCardLast = 21;
@@ -23,10 +23,10 @@ struct ResumeState {
   // Clock, 10 Timer, 11 Fonts, 12 Sync, 13 the Reader, 14 Datebook, 15 an
   // event's note, 16 Drive, 17 to 21 a card app: its script's, or its list
   // of records, a record's page, its form and its note; 22
-  // Files, restored at the card's root. Tasks, Calc, Fonts, the Reader,
-  // Datebook and the card apps reopen from their own state (as-tasks,
-  // as-calc, as-fonts, as-reader, as-datebook, as-card), saved as they
-  // went to sleep.
+  // Files, restored at the card's root; 23 the Browser. Tasks, Calc,
+  // Fonts, the Reader, Datebook, the card apps and the Browser reopen from
+  // their own state (as-tasks, as-calc, as-fonts, as-reader, as-datebook,
+  // as-card, as-browser), saved as they went to sleep.
   uint8_t screen = 0;
   uint8_t launcherPage = 0;
   uint8_t memosPage = 0;

@@ -165,6 +165,9 @@ struct WebFetchOptions {
   void (*heap)(const char* when) = nullptr;
   // One line a request, "ui: web hop ...", for the log. Null: none.
   void (*log)(const char* line) = nullptr;
+  // Asked before each connection and each read: true stops the fetch,
+  // with the reason "cancelled". Null: it runs to its end.
+  bool (*stopped)() = nullptr;
 };
 
 struct WebFetchReport {
@@ -175,7 +178,8 @@ struct WebFetchReport {
   // past kWebMaxHeadBytes); "redirects" (more than the limit); "location"
   // (a redirect with no usable Location); "status" (the last response was
   // not 2xx); "chunked" (bad chunk framing); "encoding" (a Content-Encoding
-  // not asked for); "gzip"; "too_large"; "no_memory".
+  // not asked for); "gzip"; "too_large"; "no_memory"; "cancelled"
+  // (WebFetchOptions::stopped said so).
   const char* reason = "none";
   int status = 0;     // the last response's
   int redirects = 0;  // followed

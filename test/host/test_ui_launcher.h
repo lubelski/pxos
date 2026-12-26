@@ -76,15 +76,15 @@ void test_launcher_categories() {
   // Each category's apps, A to Z, from the grid's top left.
   const char* const names[3] = {"Main", "System", "Utilities"};
   const char* const numbers[3] = {"1", "2", "3"};  // as the log says them
-  const char* const shown[3][5] = {{"Datebook", "Memos", "Reader", "Sync", "Tasks"},
-                                   {"Drive", "Files", "Prefs", nullptr, nullptr},
-                                   {"Calc", "Clock", "Fonts", "Timer", nullptr}};
+  const char* const shown[3][6] = {{"Browser", "Datebook", "Memos", "Reader", "Sync", "Tasks"},
+                                   {"Drive", "Files", "Prefs", nullptr, nullptr, nullptr},
+                                   {"Calc", "Clock", "Fonts", "Timer", nullptr, nullptr}};
   for (int c = 0; c < 3; ++c) {
     const char* from = c == 0 ? "All" : names[c - 1];
     chooseLauncherCategory(r, from, c == 0 ? 0 : c, c + 1);
     CHECK(r.at((std::string("screen=launcher page=1/1 overlay=none category=") + numbers[c]).c_str()));
     CHECK(logged((std::string("ui: launcher category=") + numbers[c]).c_str()));
-    for (int k = 0; k < 5 && shown[c][k]; ++k) {
+    for (int k = 0; k < 6 && shown[c][k]; ++k) {
       logLines.clear();
       CHECK(r.tap(kCell(k % 4), kRow(k / 4)) == Refresh::Fast);
       CHECK(logged((std::string("ui: press app=") + shown[c][k]).c_str()));
@@ -94,7 +94,7 @@ void test_launcher_categories() {
     }
     // The cell past the last is empty.
     int n = 0;
-    while (n < 5 && shown[c][n]) ++n;
+    while (n < 6 && shown[c][n]) ++n;
     CHECK(r.tap(kCell(n % 4), kRow(n / 4)) == Refresh::None);
     renderBoth(a, r.t, (std::string("launcher-") + names[c]).c_str());
     {
@@ -138,7 +138,7 @@ void test_launcher_categories() {
     }
   }
   // Home from an app: the launcher on the category last shown (Main).
-  r.tap(kCell(1), kRow(0));  // Memos, Main's second, after Datebook
+  r.tap(kCell(2), kRow(0));  // Memos, Main's third, after Browser and Datebook
   r.after();
   CHECK(r.at("screen=memos"));
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
@@ -236,18 +236,18 @@ void test_app_category_dialog() {
   // Showing Main: Memos and Tasks.
   chooseLauncherCategory(r, "All", 0, 1);
   openAppCategory(r);
-  // At Compact's line all twelve fit a page.
-  CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=12 rows=8 pages=2"
-                                          : "ui: dialog open name=app_category apps=12 rows=12 pages=1"));
+  // At Compact's line all thirteen fit a page.
+  CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=13 rows=8 pages=2"
+                                          : "ui: dialog open name=app_category apps=13 rows=13 pages=1"));
   renderBoth(a, r.t, "app-category");
   // Fonts' picker: Main, System, Utilities, Unfiled, Edit Categories….
-  CHECK(tapRow(r, 5) == Refresh::Fast);
-  CHECK(logged("ui: popup open kind=app_category control=5"));
+  CHECK(tapRow(r, 6) == Refresh::Fast);
+  CHECK(logged("ui: popup open kind=app_category control=6"));
   renderBoth(a, r.t, "app-category-picker");
-  const Point mainItem = appCatItem(5, false, 2, 0);
+  const Point mainItem = appCatItem(6, false, 2, 0);
   CHECK(r.tap(mainItem.x, mainItem.y) == Refresh::Fast);
   CHECK(over(r, "app_category"));
-  CHECK(logged("ui: app category row=5 category=1"));
+  CHECK(logged("ui: app category row=6 category=1"));
   // Nothing applied before OK.
   CHECK(a.categories().memberOf(kCatLauncher, "fonts") != main);
   // Cancel drops it.
@@ -256,7 +256,7 @@ void test_app_category_dialog() {
   CHECK(a.categories().memberOf(kCatLauncher, "fonts") != main);
   // Again, and OK: Main holds Fonts too, and the launcher stays on Main.
   openAppCategory(r);
-  tapRow(r, 5);
+  tapRow(r, 6);
   r.tap(mainItem.x, mainItem.y);
   CHECK(tapButton(r, 0) != Refresh::None);
   CHECK(logged("ui: dialog ok name=app_category changed=1 stored=1"));
@@ -268,7 +268,7 @@ void test_app_category_dialog() {
     Rig boot(&store);
     CHECK(boot.app.categories().memberOf(kCatLauncher, "fonts") == main);
   }
-  // Turned, the twelve apps take three pages of five.
+  // Turned, the thirteen apps take three pages of five.
   {
     Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
     tapSeen(t, 30, 20);  // the title tab opens the menus
@@ -276,16 +276,16 @@ void test_app_category_dialog() {
     tapMenu(t, 0);
     CHECK(over(t, "app_category"));
     // At Compact's line, 44 px rows: eight a page.
-    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=12 rows=5 pages=3"
-                                            : "ui: dialog open name=app_category apps=12 rows=8 pages=2"));
+    CHECK(logged(lay().line == kClassicLine ? "ui: dialog open name=app_category apps=13 rows=5 pages=3"
+                                            : "ui: dialog open name=app_category apps=13 rows=8 pages=2"));
     renderBoth(t.app, t.t, "turned-app-category");
   }
 
   // Edit Categories… from a row's picker, and back to the dialog: a new
   // category is there to choose.
   openAppCategory(r);
-  tapRow(r, 0);  // Calc, Utilities
-  const Point editItem = appCatItem(0, false, 2, 4);
+  tapRow(r, 1);  // Calc, Utilities
+  const Point editItem = appCatItem(1, false, 2, 4);
   CHECK(r.tap(editItem.x, editItem.y) == Refresh::Fast);
   CHECK(over(r, "edit_categories"));
   tapButton(r, 1);
@@ -295,17 +295,17 @@ void test_app_category_dialog() {
   CHECK(over(r, "app_category"));
   // Calc to Tools (now Main, System, Tools, Utilities, Unfiled, Edit…).
   const char* const withTools[] = {"Main", "System", "Tools", "Utilities", "Unfiled", "Edit Categories…"};
-  tapRow(r, 0);
-  const Point tools = popupItemAt(8 + 272, appCatRowTop(0, false), withTools, 6, 3, {480, 800}, 2);
+  tapRow(r, 1);
+  const Point tools = popupItemAt(8 + 272, appCatRowTop(1, false), withTools, 6, 3, {480, 800}, 2);
   r.tap(tools.x, tools.y);
   tapButton(r, 0);
   CHECK(a.categories().memberOf(kCatLauncher, "calc") == catNumber(a, kCatLauncher, "Tools"));
   // Deleting a category an app is in, from the dialog's picker: the app's
   // row follows to Unfiled before OK.
   openAppCategory(r);
-  tapRow(r, 0);
-  r.tap(popupItemAt(8 + 272, appCatRowTop(0, false), withTools, 6, 2, {480, 800}, 5).x,
-        popupItemAt(8 + 272, appCatRowTop(0, false), withTools, 6, 2, {480, 800}, 5).y);
+  tapRow(r, 1);
+  r.tap(popupItemAt(8 + 272, appCatRowTop(1, false), withTools, 6, 2, {480, 800}, 5).x,
+        popupItemAt(8 + 272, appCatRowTop(1, false), withTools, 6, 2, {480, 800}, 5).y);
   CHECK(over(r, "edit_categories"));
   // Tools is chosen (the row's): Delete.
   tapButton(r, 3);
@@ -406,8 +406,8 @@ void test_menu_items_all_work() {
         if (n == "tasks") r.tap(kAppX(AppId::Tasks), kAppY(AppId::Tasks));
         if (n == "sync") r.tap(kAppX(AppId::Sync), kAppY(AppId::Sync));
         if (n == "reader") r.tap(kAppX(AppId::Reader), kAppY(AppId::Reader));
-        if (n == "calc") r.tap(kCell(0), kRow(0));
-        if (n == "clock") r.tap(kCell(1), kRow(0));
+        if (n == "calc") r.tap(kAppX(AppId::Calc), kAppY(AppId::Calc));
+        if (n == "clock") r.tap(kAppX(AppId::Clock), kAppY(AppId::Clock));
         if (n == "timer") r.tap(kAppX(AppId::Timer), kAppY(AppId::Timer));
         if (n == "fonts") r.tap(kAppX(AppId::Fonts), kAppY(AppId::Fonts));
         r.after();
