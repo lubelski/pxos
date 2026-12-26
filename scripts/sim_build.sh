@@ -56,7 +56,7 @@ for f in sim/sim.cpp sim/littlefs.cpp sim/sdmmc_card.cpp sim/power_board.cpp src
          src/store/record.cpp src/store/collection.cpp src/store/card_copy.cpp src/store/bench.cpp src/store/snapshot.cpp \
          src/store/import.cpp src/store/backups.cpp src/store/categories.cpp src/store/card_records.cpp src/store/sync.cpp src/store/outside.cpp src/store/sync_secure.cpp sim/card_worker.cpp sim/sync_link.cpp sim/wifi_model.cpp src/net/wifi_service.cpp src/ui/wifi.cpp src/ui/app_wifi.cpp sim/wifi_worker.cpp src/log/serial_log.cpp \
          src/net/web_fetch.cpp src/net/web_service.cpp sim/web_model.cpp sim/web_worker.cpp \
-         src/web/html_page.cpp src/web/web_pages.cpp src/ui/app_reader_web.cpp src/ui/reader_links.cpp \
+         src/web/html_page.cpp src/web/web_pages.cpp src/web/web_lists.cpp src/ui/app_reader_web.cpp src/ui/app_browser.cpp src/ui/reader_links.cpp \
          src/wx/shell.cpp src/wx/menu.cpp src/wx/parts.cpp src/wx/keyboard.cpp src/wx/dialog.cpp src/wx/thumbnail.cpp \
          src/picture/sleep/*.cpp; do
   o=$OBJ/$(echo "$f" | tr / _).o
@@ -81,7 +81,7 @@ UI="$OBJ/src_ui_app.cpp.o $OBJ/src_ui_chrome.cpp.o $OBJ/src_ui_marks.cpp.o $OBJ/
   $OBJ/src_store_sync.cpp.o $OBJ/src_store_outside.cpp.o $OBJ/src_store_sync_secure.cpp.o $OBJ/sim_sync_link.cpp.o \
   $OBJ/src_net_wifi_service.cpp.o $OBJ/src_ui_wifi.cpp.o $OBJ/src_ui_app_wifi.cpp.o $OBJ/sim_wifi_worker.cpp.o $OBJ/src_log_serial_log.cpp.o \
   $OBJ/src_net_web_fetch.cpp.o $OBJ/src_net_web_service.cpp.o $OBJ/sim_web_model.cpp.o $OBJ/sim_web_worker.cpp.o \
-  $OBJ/src_web_html_page.cpp.o $OBJ/src_web_web_pages.cpp.o $OBJ/src_ui_app_reader_web.cpp.o $OBJ/src_ui_reader_links.cpp.o"
+  $OBJ/src_web_html_page.cpp.o $OBJ/src_web_web_pages.cpp.o $OBJ/src_web_web_lists.cpp.o $OBJ/src_ui_app_reader_web.cpp.o $OBJ/src_ui_app_browser.cpp.o $OBJ/src_ui_reader_links.cpp.o"
 
 $CXX -o "$OUT/x4sim" src/main.cpp $SHARED $UI $LIBS
 $CXX -DX4_UI_RENDER_GRAY=1 -o "$OUT/x4sim-gray" src/main.cpp $SHARED $UI $LIBS

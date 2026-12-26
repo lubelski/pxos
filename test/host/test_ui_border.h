@@ -186,9 +186,9 @@ void test_black_border() {
     r.tap(240, 600);  // outside: closes
     CHECK(r.at("screen=launcher page=1/1 overlay=none"));
     const int firstRow = 8 + lay().titleH() + 40;
-    CHECK(r.tap(2, firstRow) == Refresh::Fast);  // on the frame: Calc, the first app
+    CHECK(r.tap(2, firstRow) == Refresh::Fast);  // on the frame: the Browser, the first app
     CHECK(r.after() == Refresh::Fast);
-    CHECK(r.at("screen=calc"));
+    CHECK(r.at("screen=browser"));
   }
 
   // Memos with the category picker's list open at the top right: inside
@@ -287,12 +287,12 @@ void test_black_border() {
     if (o == O::RightEdgeUp) renderBoth(r.app, r.t, "border-turned-launcher");
     const Rect a = chrome::borderedAreaRect(o, eight);
     // The last of the six on the first line opens from just inside the
-    // frame's edge: Fonts, sixth A to Z.
+    // frame's edge: Files, sixth A to Z.
     const int y = a.y + lay().titleH() + 40;
     const int x = o == O::RightEdgeUp ? a.x + 6 * 115 - 4 : a.x + 6 * 115 - 4;
     CHECK(tapSeen(r, x, y) == Refresh::Fast);
     CHECK(r.after() == Refresh::Fast);
-    CHECK(r.at("screen=fonts"));
+    CHECK(r.at("screen=files"));
   }
 
   // Uneven: top 8, bottom 12, the sides 4. The area is inside each edge's
@@ -307,9 +307,9 @@ void test_black_border() {
     const int top = 8 + chrome::kLauncherBarInset;
     CHECK(toneAt(r.app, r.t, 4 + 16, top) == kBlack && toneAt(r.app, r.t, 475 - 16, top) == kBlack);
     const int firstRow = 8 + chrome::kLauncherTop + 40;
-    CHECK(r.tap(0, firstRow) == Refresh::Fast);  // on the border: Calc, the first app
+    CHECK(r.tap(0, firstRow) == Refresh::Fast);  // on the border: the Browser, the first app
     CHECK(r.after() == Refresh::Fast);
-    CHECK(r.at("screen=calc"));
+    CHECK(r.at("screen=browser"));
   }
   // Uneven sides: the keyboard keeps its place on the screen (it is not
   // centered across the area), and its edge keys take taps on the border.
@@ -357,12 +357,12 @@ void test_black_border() {
     const Point corner = r.app.screenPoint({0, 0, 0, 0});
     CHECK(corner.x == a.x && corner.y == a.y && a.y == 4 && a.h == 472);
     CHECK(o == O::RightEdgeUp ? a.x == 8 : a.right() == 800 - 8);
-    // The last of the six on the first line opens: Fonts.
+    // The last of the six on the first line opens: Files.
     const int y = a.y + lay().titleH() + 40;
     const int x = a.x + 6 * 115 - 4;
     CHECK(tapSeen(r, x, y) == Refresh::Fast);
     CHECK(r.after() == Refresh::Fast);
-    CHECK(r.at("screen=fonts"));
+    CHECK(r.at("screen=files"));
   }
 
   // The sleep screen is black to its edges already: the frame changes

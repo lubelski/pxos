@@ -1600,7 +1600,7 @@ void test_launcher_paging_and_open() {
   CHECK(r.upKey() == Refresh::None);
   CHECK(r.downKey() == Refresh::None);
   // An empty cell opens nothing.
-  CHECK(r.tap(kCell(0), kRow(3)) == Refresh::None);
+  CHECK(r.tap(kCell(1), kRow(3)) == Refresh::None);
   CHECK(r.tap(kCell(3), kRow(3)) == Refresh::None);
 
   // Tapping Memos: one fast refresh with the cell inverted, then the app.
@@ -1618,9 +1618,9 @@ void test_launcher_paging_and_open() {
   CHECK(r.key(Key::BottomButton) == Refresh::Full);
   CHECK(r.at("screen=launcher page=1/1 overlay=none"));
 
-  // Every app opens, and only the twelve are there.
-  CHECK(kAppCount == 12 && organizerLauncherApps().size() == 12);
-  const char* const kScreens[kAppCount] = {"screen=calc",       "screen=clock",          "screen=datebook:day:2026-11-29",
+  // Every app opens, and only the thirteen are there.
+  CHECK(kAppCount == 13 && organizerLauncherApps().size() == 13);
+  const char* const kScreens[kAppCount] = {"screen=browser:recent", "screen=calc", "screen=clock", "screen=datebook:day:2026-11-29",
                                    "screen=drive:idle",  "screen=files:card",   "screen=fonts:characters",
                                    "screen=memos",       "screen=prefs:index",    "screen=reader:library",
                                    "screen=sync:idle",   "screen=tasks",          "screen=timer"};
@@ -1639,7 +1639,7 @@ void test_launcher_paging_and_open() {
         static_cast<int>(AppId::Tasks) == 18 && static_cast<int>(AppId::Timer) == 19 &&
         static_cast<int>(AppId::Fonts) == 23 && static_cast<int>(AppId::Reader) == 24 &&
         static_cast<int>(AppId::Datebook) == 25 && static_cast<int>(AppId::Drive) == 26 &&
-        static_cast<int>(AppId::Files) == 27);
+        static_cast<int>(AppId::Files) == 27 && static_cast<int>(AppId::Browser) == 28);
   CHECK(std::strcmp(appKey(AppId::Prefs), "prefs") == 0 && std::strcmp(appTitle(AppId::Prefs), "Preferences") == 0);
 
   // The launcher's bar leaves the build id out, but for Developer Mode,
@@ -4783,7 +4783,7 @@ void test_turned_launcher() {
   CHECK(r.at("screen=launcher page=1/1 overlay=none held=right_edge_up"));
   renderBoth(r.app, r.t, "turned-launcher-page1");
   // 6 across in cells of 133, 3 rows 136 apart: Memos is the 7th.
-  CHECK(tapSeen(r, kTurnedCell(0), kTurnedRow(1)) == Refresh::Fast);
+  CHECK(tapSeen(r, kTurnedAppX(AppId::Memos), kTurnedAppY(AppId::Memos)) == Refresh::Fast);
   CHECK(logged("ui: press app=Memos"));
   r.after();
   CHECK(r.at("screen=memos page=1/2 overlay=none held=right_edge_up"));
@@ -5196,7 +5196,8 @@ void test_keyboard_strip() {
   // Memos list, typing a new memo; Preferences.
   Rig l(heldAs(Orientation::RightEdgeUp));
   CHECK(l.keyboardTap() == Refresh::Fast);
-  CHECK(l.at("screen=launcher page=1/1 overlay=none kb=abc held=right_edge_up"));
+  // Thirteen apps: the twelfth fills the page beside the strip.
+  CHECK(l.at("screen=launcher page=1/2 overlay=none kb=abc held=right_edge_up"));
   renderBoth(l.app, l.t, "strip-launcher");
   // The launcher's cells beside the strip: 4 of 114 px, 3 rows, 12 a page.
   // In a launcher of 29, a w jumps to page 2 of 3, which starts at the
@@ -6524,7 +6525,9 @@ void test_app_prefs() {
   // Display Options. No app's lines can be taken for a device setting's,
   // or the other way round.
   const AppPrefs org = organizerAppPrefs();
-  CHECK(org.apps() == 16 && org.find("memos") == 0);
+  CHECK(org.apps() == 18 && org.find("memos") == 0);
+  CHECK(org.find("browser") == 16 && appPrefsKey(org.spec(16)) == "ap-browser");
+  CHECK(org.find("browser", AppPrefsKind::Unsaved) == 17 && appPrefsKey(org.spec(17)) == "as-browser");
   CHECK(org.find("reader") == 11 && appPrefsKey(org.spec(11)) == "ap-reader");
   CHECK(org.find("reader", AppPrefsKind::Unsaved) == 12 && appPrefsKey(org.spec(12)) == "as-reader");
   CHECK(org.find("launcher") == 10 && appPrefsKey(org.spec(10)) == "ap-launcher");
@@ -7682,7 +7685,7 @@ void test_apps_reopen() {
   // Clock keeps nothing.
   r.key(Key::BottomButton);
   takeStateWrites(r);
-  r.tap(kCell(1), kRow(0));  // Clock
+  r.tap(kAppX(AppId::Clock), kAppY(AppId::Clock));  // Clock
   r.after();
   r.key(Key::BottomButton);
   CHECK(takeStateWrites(r) == 0);
@@ -7861,6 +7864,7 @@ void test_scroll_bar_style() {
 #include "test_ui_clock_format.h"
 #include "test_ui_reader_book.h"
 #include "test_ui_web.h"
+#include "test_ui_browser.h"
 #include "test_ui_drive.h"
 #include "test_ui_icon_stipple.h"
 #include "test_ui_splash.h"
@@ -7933,6 +7937,7 @@ int main(int argc, char** argv) {
   test_reader_block_quote();
     test_reader_book();
     test_reader_web_page();
+    test_browser();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
   }
@@ -8103,6 +8108,7 @@ int main(int argc, char** argv) {
   test_reader_block_quote();
   test_reader_book();
   test_reader_web_page();
+  test_browser();
   test_kerning();
   test_substitute_letters();
   test_fonts_drafts();

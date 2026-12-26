@@ -15,9 +15,9 @@ bool App::dragsToScroll(Screen s) {
 }
 
 bool App::scrollBarShown() const {
-  // A book's page shows its number at its foot, not a scroll bar. The
-  // editors draw their own.
-  return pageCount() > 1 && !inEditor() && !(screen_ == Screen::Reader && readerView_ == ReaderView::Page);
+  // A book's page shows its number in the title row, not a scroll bar,
+  // and so does the Browser's. The editors draw their own.
+  return pageCount() > 1 && !inEditor() && !readerOnPage();
 }
 
 bool App::scrollDragHere() const {

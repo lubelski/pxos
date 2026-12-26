@@ -1102,7 +1102,7 @@ else
   echo "FAIL  web pages not written whole, or gzipped and chunked differ"
   failures=$((failures + 1))
 fi
-# A fetched page opened in the Reader (ui-web-open): its sidecar beside it,
+# A fetched page opened in the Browser (ui-web-open): its sidecar beside it,
 # with where it came from and where it ended up.
 runin web x4sim ui-web-open --flash-dir "$OUT/web/flash-3" --card-dir "$OUT/web/card-3"
 for secret in secret "Placeholder Net" /story /links; do
@@ -1116,6 +1116,21 @@ if [ -f "$meta" ] && head -n 1 "$meta" | grep -q '^pxos-web-page 1$' &&
   echo "pass  web page sidecar written, with its URL, final URL and title"
 else
   echo "FAIL  web page sidecar missing or wrong: $meta"
+  failures=$((failures + 1))
+fi
+# The Browser (ui-browser): an address typed and fetched, the page kept in
+# Recent on the card, and no address's path, the password or the network's
+# name in the log.
+runin web x4sim ui-browser --flash-dir "$OUT/web/flash-4" --card-dir "$OUT/web/card-4"
+for secret in secret "Placeholder Net" /links; do
+  count web/ui-browser.log "$secret" 0
+done
+recent=$OUT/web/card-4/pxos/web/recent.list
+if [ -f "$recent" ] && head -n 1 "$recent" | grep -q '^pxos-web-list 1$' &&
+    grep -q '^pages.example.test.html	[1-9][0-9]*	https://pages.example.test/	Placeholder News' "$recent"; then
+  echo "pass  browser Recent written, with the page's place, address and title"
+else
+  echo "FAIL  browser Recent missing or wrong: $recent"
   failures=$((failures + 1))
 fi
 if ls "$OUT/web/card/pxos/web/" | grep -q '\.tmp$'; then

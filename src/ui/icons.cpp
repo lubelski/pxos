@@ -187,6 +187,8 @@ const char* appName(AppId id) {
       return "Drive";
     case AppId::Files:
       return "Files";
+    case AppId::Browser:
+      return "Browser";
   }
   return "";
 }
@@ -219,6 +221,8 @@ const char* appKey(AppId id) {
       return "drive";
     case AppId::Files:
       return "files";
+    case AppId::Browser:
+      return "browser";
   }
   return "";
 }
@@ -235,6 +239,15 @@ void drawDriveCard(const Pen& p, bool gray) {
     p.grayBox(kL + Pen::kFlushPath, kLabel, kR - kL - 2 * Pen::kFlushPath, kBottom - Pen::kFlushPath - kLabel, 0);
   p.path({kL, kTop, kR - kCut, kTop, kR, kTop + kCut, kR, kBottom, kL, kBottom, kL, kTop});
   for (float x : {42.0f, 50.0f, 58.0f}) p.frr(x, kTop + 7, 4, 12, 0);
+}
+
+// Browser's globe: its outline, a meridian and the equator, and the
+// meridian's inside gray when `gray`.
+void drawBrowserGlobe(const Pen& p, bool gray) {
+  if (gray) p.grayOval(47.5f + Pen::kFlush, 22.5f + Pen::kFlush, 19 - 2 * Pen::kFlush, 49 - 2 * Pen::kFlush);
+  p.ring(32.5f, 22.5f, 49, 49);
+  p.ring(47.5f, 22.5f, 19, 49);
+  p.path({32.5f, 47, 81.5f, 47});
 }
 
 // Files' folder, its inside gray when `gray`.
@@ -407,6 +420,9 @@ void drawStippledIcon(const Pen& p, AppId id, bool b) {
     case AppId::Files:
       // One proposal: the folder's inside gray.
       drawFilesFolder(p, true);
+      return;
+    case AppId::Browser:
+      drawBrowserGlobe(p, true);
       return;
     case AppId::Fonts:
     case AppId::Sync:
@@ -626,6 +642,10 @@ void drawAppIcon(Surface& s, AppId id, int cellX, int cellY) {
       break;
     case AppId::Files:
       drawFilesFolder(p, false);
+      break;
+    case AppId::Browser:
+      // A globe: its outline, a meridian and the equator.
+      drawBrowserGlobe(p, false);
       break;
     case AppId::Reader:
       // An open book seen from above: two pages from the spine, each a

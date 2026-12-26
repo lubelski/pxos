@@ -4,7 +4,7 @@
 0:WAIT:^ui: shown screen=launcher .*n=1 
 0:SHOT:dark-launcher-boot.png
 # Preferences opens on the panel last shown, Display.
-200:TAP:399,247
+200:TAP:39,370
 0:WAIT:^ui: shown screen=prefs:display page=1/1 overlay=none .*n=3 
 # Dark again: already chosen, nothing changes. Then Light.
 200:TAP:400,88

@@ -1,6 +1,6 @@
-# A fetched page in the Reader (docs/web.md): `web fetch` keeps the page
+# A fetched page in the Browser (docs/web.md): `web fetch` keeps the page
 # and its sidecar, `web list` lists them, and `web open` shows one in the
-# Reader's page view, by its file's name or the URL it came from, its links
+# Browser, by its file's name or the URL it came from, its links
 # underlined. A link list page comes through as its list, and an article
 # reached by a redirect has its links read against where it ended up. A
 # name not on the card is refused, and a page opens again from the
@@ -24,15 +24,15 @@
 0:WAIT:^ui: web list pages=2
 # The list of links: eleven items, sixteen links, three in-page ones not kept.
 0:SERIAL:web open pages.example.test-links.html
-0:WAIT:^ui: open app=Reader
+0:WAIT:^ui: open app=Browser
 0:WAIT:^ui: reader web open name=pages.example.test-links.html bytes=2491 meta=1
 0:WAIT:^ui: reader web page name=pages.example.test-links.html bytes=2491 text=487 blocks=11 links=16 links_dropped=3 extract=body charset=utf-8 decoded=utf-8 known=1 cut=0 .* result=none
-0:WAIT:^ui: shown screen=reader:page page=1/
+0:WAIT:^ui: shown screen=browser:page page=1/
 0:SHOT:ui-web-open-links.png
 # By its URL: the article, its <main> only, its links against /lamps.
 0:SERIAL:web open https://pages.example.test/story
 0:WAIT:^ui: reader web page name=pages.example.test-story.html .* links=3 links_dropped=2 extract=main .* result=none
-0:WAIT:^ui: shown screen=reader:page page=1/
+0:WAIT:^ui: shown screen=browser:page page=1/
 0:SHOT:ui-web-open-article.png
 0:KEY:RIGHT
 0:WAIT:^ui: reader page to=2/

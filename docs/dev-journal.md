@@ -5781,3 +5781,63 @@ a Cyrillic or Japanese page would be boxes whatever the decoding.
 **The flash it costs.** The app went from 2,477,488 to 2,502,496 bytes
 (+25,008), 79.6% of app0's 3 MB: the HTML front end, its entity table,
 the sidecar and the Reader's web paths.
+
+## 2026-12-26: The Browser app
+
+The third step toward the text browser ([browser.md](browser.md)): an app
+of its own, with the pages kept on the card in two lists, Recent and
+Saved, beside Bookmarks, an address typed with Go to…, and Back. The owner
+chose a new app over growing the Reader ("this should be a new 'browser'
+app of some kind"), Recent with pages falling out the back and an explicit
+Save, both on the card, and Bookmarks with none shipped. Tapping a link is
+the next step.
+
+**Decision: the Reader's page code, not a copy.** The Browser keeps its
+own `ReaderData` and `App::reader()` returns it while the Browser shows,
+so the layout, the drawing, the turning and the links all run unchanged.
+The Reader loses its web paths (`openWebPage` moved, the library's close
+gone). Its preferences are the Reader's list under `ap-browser`, kept
+apart, with full screen and side keys off and not offered: a page's taps
+turn it, and the strips would only take room.
+
+**Decision: one list, one kind of item.** Recent and Saved hold pages,
+which open their copy at once without Wi-Fi; Bookmarks hold addresses,
+which fetch. A row never needs a word saying which it is. Recent keeps 50:
+enough for a few days' reading, a small file, and the oldest page's file
+removed when it falls out unless Saved. The three are text files in
+`/pxos/web/` beside the pages, so the card stays the only record, as the
+sidecars made it.
+
+**Decision: the lists picked in the title row, Go to… at the foot.** The
+Reader's library picks its order the same way, and New sits at the foot in
+Memos and Tasks. Save Page and Add Bookmark are in a Page menu, as
+Record's items are in Memos, each swapped for its undoing when it applies.
+
+**Decision: the status line over the foot, nothing else moves.** A fetch
+draws a strip over the action bar's place: "Joining <network>…", then
+"Loading <host>…", and Cancel. The page or list above stays put and can
+still be used. The fetch itself is `main.cpp`'s, asked for by the App and
+answered back, as Sync's and Drive's are.
+
+**Decision: Cancel stops at the next step.** `WebFetchOptions::stopped` is
+asked before each hop's connection and each read; the join's wait ends
+through `net::setWaitHook`, as Sync's Stop does. A cancelled fetch says
+nothing.
+
+**Decision: the radio kept on for 3 minutes.** A Browser fetch that turns
+the radio on leaves it on (`WebService::start(..., keepRadio)`), and
+`main.cpp` turns it off 3 minutes after the last fetch, at once when the
+Browser is left or the device sleeps, and before Sync or Preferences >
+Wi-Fi use it. Reading a list and then an article or two costs one join of
+several seconds, not three. Three minutes is a guess for the device to
+check against what the radio costs.
+
+**The launcher.** Browser sorts first, so every cell moved one place. The
+host tests tap icons by name; the scenarios' taps were moved by a script
+that read which app each meant from the `press app=` or `open app=` line
+after it. Turned with the keyboard's strip open, the thirteenth app now
+goes to a second page.
+
+**The flash it costs.** The app went from 2,502,496 to 2,518,062 bytes
+(+15,566), 80.0% of app0's 3 MB: the app, its lists, Cancel and the
+radio kept on.

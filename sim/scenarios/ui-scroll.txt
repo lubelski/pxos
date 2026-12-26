@@ -3,7 +3,7 @@
 # list is from y 112 to 744 there, so a page's part of the bar is 90 px.
 # Developer mode first, for the drag at the end.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,247
+200:TAP:39,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:305,118
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
@@ -12,7 +12,7 @@
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
 700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none
-200:TAP:57,247
+200:TAP:177,247
 0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none refresh=fast
 700:TAP:200,152
 0:WAIT:^ui: shown screen=files:depth1 page=1/7 overlay=none refresh=fast

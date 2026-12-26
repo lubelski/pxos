@@ -354,6 +354,10 @@ Hop runHop(WebConnection& c, WebTransport& t, const Url& url, const WebFetchOpti
   size_t bodyStart = 0;
   bool gotFirst = false;
   for (;;) {
+    if (o.stopped && o.stopped()) {
+      h.reason = "cancelled";
+      return h;
+    }
     if (pastDeadline()) {
       h.reason = "timeout";
       return h;
@@ -446,6 +450,10 @@ Hop runHop(WebConnection& c, WebTransport& t, const Url& url, const WebFetchOpti
       }
     }
     if (sized && raw.size() >= h.head.length) break;
+    if (o.stopped && o.stopped()) {
+      h.reason = "cancelled";
+      return h;
+    }
     if (pastDeadline()) {
       h.reason = "timeout";
       return h;
@@ -488,6 +496,10 @@ WebFetchReport webFetch(WebTransport& t, std::string_view urlText, const WebFetc
   WebBody raw;
   for (int hop = 0;; ++hop) {
     r.finalUrl = url.text();
+    if (o.stopped && o.stopped()) {
+      r.reason = "cancelled";
+      break;
+    }
     WebOpen open;
     std::unique_ptr<WebConnection> c = t.open(url, open);
     r.dnsMs += open.dnsMs;

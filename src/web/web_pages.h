@@ -42,8 +42,11 @@ bool parseMeta(std::string_view text, PageMeta& out);
 // The sidecar's name for page file `name`.
 inline std::string metaName(const std::string& name) { return name + kMetaSuffix; }
 // True for a page's file name: not a sidecar, not a write in progress
-// (".tmp"), not hidden (".*"), and no folder in it.
+// (".tmp"), not one of the Browser's lists (".list", web_lists.h), not
+// hidden (".*"), and no folder in it.
 bool isPageName(const std::string& name);
+// True for one of the Browser's list files: "*.list", no folder in it.
+bool isListName(const std::string& name);
 
 struct PageFile {
   std::string name;
@@ -66,6 +69,16 @@ class Pages {
   virtual const char* read(const std::string& name, store::Text& out, size_t max) = 0;
   // Its sidecar; false when it has none, or it does not read.
   virtual bool readMeta(const std::string& name, PageMeta& out) = 0;
+  // The Browser's lists (web_lists.h): list `file` ("recent.list"), whole.
+  // False when the card is not ready or it does not read; `there` says
+  // whether it was there at all (none yet is an empty list).
+  virtual bool readList(const char* file, std::string& out, bool& there) = 0;
+  // Writes it whole, as a temporary file renamed over the old, so a write
+  // cut short leaves the old list. False when it did not write.
+  virtual bool writeList(const char* file, const std::string& text) = 0;
+  // Page `name` and its sidecar gone from the card. False when the card is
+  // not ready or the page is still there.
+  virtual bool remove(const std::string& name) = 0;
   virtual uint32_t nowMs() const { return 0; }
 };
 
@@ -78,6 +91,9 @@ class CardPages : public Pages {
   bool size(const std::string& name, uint64_t& bytes) override;
   const char* read(const std::string& name, store::Text& out, size_t max) override;
   bool readMeta(const std::string& name, PageMeta& out) override;
+  bool readList(const char* file, std::string& out, bool& there) override;
+  bool writeList(const char* file, const std::string& text) override;
+  bool remove(const std::string& name) override;
   uint32_t nowMs() const override { return d_.nowMs(); }
 
  private:

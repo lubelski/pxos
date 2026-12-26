@@ -4,7 +4,7 @@
 # root, a folder, a file's Details, hidden files, a folder in the folder, a
 # sleep there, the card taken out and put back, and a deep sleep.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,247
+200:TAP:39,370
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 200:TAP:305,118
 0:WAIT:^ui: shown screen=prefs:general page=1/1 overlay=none
@@ -14,7 +14,7 @@
 700:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none
 # The root: two folders and a file, and one hidden.
-200:TAP:57,247
+200:TAP:177,247
 0:WAIT:^ui: open app=Files$
 0:WAIT:^ui: files list entries=3 folders=2 hidden=1 depth=0 more=0 ms=[0-9]+ ok=1 why=launcher$
 0:WAIT:^ui: shown screen=files:depth0 page=1/1 overlay=none refresh=fast

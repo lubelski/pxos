@@ -185,7 +185,7 @@ void test_clock_format_screens() {
   // Clock's face: the time alone.
   {
     Rig c(onClock(TimeFormat::TwentyFourHour));
-    c.tap(kCell(1), kRow(0));
+    c.tap(kAppX(AppId::Clock), kAppY(AppId::Clock));
     c.after();
     CHECK(c.at("screen=clock page=1/1 overlay=none"));
     renderBoth(c.app, c.t, "clock-24-hour");

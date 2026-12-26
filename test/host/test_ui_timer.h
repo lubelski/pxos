@@ -227,7 +227,7 @@ void test_timer_screen() {
     CHECK(m.at("screen=launcher page=1/1 overlay=none"));
 
     Rig d;
-    d.tap(kCell(1), kRow(0));  // Clock
+    d.tap(kAppX(AppId::Clock), kAppY(AppId::Clock));  // Clock
     d.after();
     d.menuTap();
     tapMenu(d, 0);  // Set Time…

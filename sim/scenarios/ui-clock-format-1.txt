@@ -2,7 +2,7 @@
 # chosen and saved, and the device bar shows the 24-hour time. Part 2 is the
 # next boot, with the same --flash-dir and --keep-nvs. Run by x4sim.
 0:WAIT:^ui: shown screen=launcher .*n=1 
-200:TAP:399,247
+200:TAP:39,370
 0:WAIT:^ui: open app=Prefs
 0:WAIT:^ui: shown screen=prefs:index .*n=3 
 # The index: General.

@@ -18,7 +18,7 @@
 0:WAIT:^ui: launcher jump key=w app=none
 200:TAP:381,698
 0:WAIT:^ui: launcher jump key=m app=Memos page=1/1
-200:TAP:285,247
+200:TAP:405,247
 0:WAIT:^ui: shown screen=memos page=1/[0-9] overlay=none kb=letters refresh=fast n=5 
 0:SHOT:memos-keyboard.png
 # Typing in the list starts a memo with what was typed.
@@ -41,7 +41,7 @@
 200:HOME
 0:WAIT:^ui: shown screen=launcher page=1/1 overlay=none kb=letters refresh=full n=11 
 # Preferences is the fourth app. Keys do nothing there.
-200:TAP:399,247
+200:TAP:39,370
 0:WAIT:^ui: shown screen=prefs:index page=1/1 overlay=none kb=letters refresh=fast n=13 
 0:SHOT:prefs-index-keyboard.png
 200:TAP:52,636

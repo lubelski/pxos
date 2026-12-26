@@ -6,7 +6,7 @@
 # same frame. Opened again, it is read from there, not made. Run by x4sim
 # and x4sim-gray.
 0:WAIT:^ui: shown screen=launcher .*n=1
-200:TAP:57,378
+200:TAP:177,378
 0:WAIT:^ui: reader list books=1 read=1 ms=[0-9]+
 0:WAIT:^ui: shown screen=reader:library page=1/1 overlay=none
 0:WAIT:^ui: reader cover book=[0-9a-f]{8} is=made source=meta format=png result=ok size=300x450 shrink=1 bytes=[0-9]+ box=[0-9]+x[0-9]+ ms=[0-9]+$

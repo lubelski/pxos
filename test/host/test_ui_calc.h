@@ -234,7 +234,7 @@ void test_calc_screen() {
   Rig r(&store);
   // Calc is a real app now: its icon opens it, where it was left (nothing
   // yet: 0).
-  r.tap(kCell(0), kRow(0));
+  r.tap(kAppX(AppId::Calc), kAppY(AppId::Calc));
   CHECK(r.after() == Refresh::Fast);
   CHECK(r.at("screen=calc page=1/1 overlay=none"));
   CHECK(logged("ui: app state load app=calc display=\"0\" pending=none memory=0"));
@@ -288,7 +288,7 @@ void test_calc_screen() {
   const uint32_t calcBit = 1u << r.app.appPrefs().find("calc", AppPrefsKind::Unsaved);
   CHECK(takeStateWrites(r) == calcBit);
   CHECK(logged("ui: app state save app=calc display=\"4\" pending=plus memory=5 changed=1 why=home"));
-  r.tap(kCell(0), kRow(0));
+  r.tap(kAppX(AppId::Calc), kAppY(AppId::Calc));
   r.after();
   CHECK(logged("ui: app state load app=calc display=\"4\" pending=plus memory=5"));
   r.key(Key::BottomButton);
@@ -303,7 +303,7 @@ void test_calc_screen() {
     CHECK(nvs.decode(a, bytes.data(), bytes.size()) == AppPrefsLoad::Loaded);
     Rig q(&store);
     q.app.setAppPrefs(nvs);
-    q.tap(kCell(0), kRow(0));
+    q.tap(kAppX(AppId::Calc), kAppY(AppId::Calc));
     q.after();
     tapKeys(q, "6=");
     CHECK(logged("ui: calc key=equals display=\"10\" pending=none memory=5 from=tap"));
@@ -311,7 +311,7 @@ void test_calc_screen() {
 
   // Asleep in Calc: the sleep record says so, and a deep sleep's wake
   // opens it where it was.
-  r.tap(kCell(0), kRow(0));
+  r.tap(kAppX(AppId::Calc), kAppY(AppId::Calc));
   r.after();
   tapKeys(r, "9");
   r.app.sleep(r.t, 80);
@@ -349,7 +349,7 @@ void test_calc_screen() {
   {
     Rig t(heldAs(Orientation::RightEdgeUp), &store, nullptr);
     t.app.setAppPrefs(r.app.appPrefs());
-    const Point icon = screenToPortrait(Orientation::RightEdgeUp, 57, 56 + 60);
+    const Point icon = screenToPortrait(Orientation::RightEdgeUp, kTurnedAppX(AppId::Calc), 56 + 60);
     t.tap(icon.x, icon.y);
     t.after();
     CHECK(t.at("screen=calc page=1/1 overlay=none held=right_edge_up"));

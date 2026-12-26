@@ -39,6 +39,7 @@
 #include "../picture/picture.h"
 #include "../picture/sleep_pictures.h"
 #include "app_prefs.h"
+#include "browser.h"
 #include "calc.h"
 #include "card_apps.h"
 #include "card_state.h"
@@ -544,13 +545,31 @@ class App {
   // The web pages fetched to the card (web/web_pages.h), for openWebPage().
   // None (the default): no page opens. `p` must outlive the App.
   void setWebPages(web::Pages* p) { webPages_ = p; }
-  // The serial command `web open`: the Reader opened on web page `name`
-  // (a file in /pxos/web/), in its page view, as devOpenApp() opens an app.
-  // `found` says whether the card has a page of that name. The Reader's
-  // library stays books only; leaving the page for it closes the page.
-  // Logs "ui: reader web open ...". None when there is no such page, while
-  // Import or Restore is at work, or asleep.
+  // The serial command `web open`: the Browser opened on web page `name`
+  // (a file in /pxos/web/), in its page view, as devOpenApp() opens an app,
+  // and the page put first in Recent. `found` says whether the card has a
+  // page of that name. Logs "ui: reader web open ...". None when there is
+  // no such page, while Import or Restore is at work, or asleep.
   Refresh openWebPage(const std::string& name, uint32_t nowMs, bool& found);
+  // --- The Browser (app_browser.cpp, docs/browser.md) ---
+  // A fetch the Browser asked for: main.cpp takes the address once, runs
+  // the checks, and starts it (net/web_service.h) or answers at once with
+  // webFetchEnded() and the refusal.
+  bool takeWebFetch(std::string& url);
+  // Cancel was tapped while the fetch runs: main.cpp takes it once and
+  // stops the fetch, which then ends with "cancelled".
+  bool takeWebCancel();
+  // Where the fetch is now (joining `network`, or loading), for its status
+  // line. Fast when the Browser shows it, else None.
+  Refresh webFetchStep(WebStep step, const std::string& network);
+  // The fetch ended: its page kept in Recent and opened, or why not, in an
+  // alert. Fast when the Browser shows it, else None.
+  Refresh webFetchEnded(const WebFetchEnd& e, uint32_t nowMs);
+  // The Browser is on screen and awake: main.cpp keeps the radio it joined
+  // on only while it is (docs/browser.md, "Wi-Fi").
+  bool browserShown() const { return screen_ == Screen::Browser && !asleep_; }
+  // The open alert's headline, for the tests.
+  const std::string& alertHeadline() const { return alertHeadline_; }
   // The links on the page shown, for the tests and the coming taps: each
   // one's box on the screen and its URL. Empty but for a web page.
   struct WebLinkShown {
@@ -648,7 +667,7 @@ class App {
   enum class Screen : uint8_t {
     Launcher = 0, Memos = 1, MemoView = 2, Prefs = 3, Snapshots = 5, Tasks = 6, TaskNote = 7, Calc = 8, Clock = 9,
     Timer = 10, Fonts = 11, Sync = 12, Reader = 13, Datebook = 14, EventNote = 15, Drive = 16,
-    Script = 17, Records = 18, RecordPage = 19, RecordEdit = 20, RecordNote = 21, Files = 22,
+    Script = 17, Records = 18, RecordPage = 19, RecordEdit = 20, RecordNote = 21, Files = 22, Browser = 23,
     Count,  // not a screen: a new one goes before it
   };
   // Busy: Import or Restore at work, with no button.
@@ -676,6 +695,7 @@ class App {
     // The floating bar, over the screen's foot: a hold of the home button
     // opens it (docs/without-the-device-bar.md).
     FloatingBar,
+    WebAddress,  // the Browser's Go to…: an address, with the keyboard below
   };
   enum class PopupKind : uint8_t {
     AutoSleep, Button, TextOption, Lowercase, KeyboardLayout, Orientation,
@@ -698,6 +718,7 @@ class App {
     RecordField,    // a card app's record: a field's choice, or its date (control: the field)
     ReaderOrder,    // the Reader's library: the order its books are in
     SleepScreen,    // Preferences > Display's: Text, Pictures or Book cover
+    BrowserList,    // the Browser's title picker: Recent, Saved or Bookmarks
   };
   // Preferences' settings with a toggle: General's Dev Mode, Light's and
   // Wi-Fi's switches, General's 12-hour or 24-hour clock, and Display's
@@ -1331,7 +1352,9 @@ class App {
   // Whether the keyboard shows Hide: not in a dialog typed into (a
   // category's name, Wi-Fi's), whose keyboard opens and closes with it; the
   // space bar takes its place there.
-  bool kbHasHide() const { return overlay_ != Overlay::NameCategory && overlay_ != Overlay::WifiText; }
+  bool kbHasHide() const {
+    return overlay_ != Overlay::NameCategory && overlay_ != Overlay::WifiText && overlay_ != Overlay::WebAddress;
+  }
   Refresh closeKeyboard(const char* why);
   // Sets kbOpen_ and keeps each screen's first item on its page.
   void setKeyboardOpen(bool open);
@@ -1854,6 +1877,16 @@ class App {
   bool readerReopenBook();
   // The open book's spine items: a web page's 1.
   int readerSpines() const;
+  // The Reader's page view shows: a book's, or the Browser's page.
+  bool readerOnPage() const;
+  // The preferences the page is drawn with: the Reader's, or the Browser's
+  // (the same list, kept apart).
+  int readerPrefsGroup() const;
+  // A book's page, or a web page: the lines of the page at the place in
+  // hand, and a web page's links underlined.
+  void drawReaderPage(Surface& s) const;
+  // The page's chapter and pages let go of (leaving the app).
+  static void letGoOfPage(ReaderData& r);
   // A web page's chapter read from the card and parsed (readerLoadChapter()).
   void readerLoadWebPage() const;
   // The page shown's link boxes (reader_links.h), laid out as drawReader() draws.
@@ -2483,6 +2516,70 @@ class App {
   Refresh wifiDialogOk();
   Refresh closeWifiDialog();
   void drawWifiDialog(Surface& s) const;
+
+  // --- The Browser (app_browser.cpp) ---
+  BrowserData& browser() const;
+  ReaderData& webPage() const;  // the page open: a ReaderData of its own
+  Refresh openBrowser(const char* why);
+  void saveBrowserState(const char* why);
+  void leaveBrowser();
+  // Its lists read from the card, once since it opened, when it is ready.
+  void browserReadLists();
+  bool browserWriteList(BrowserList l);
+  Refresh browserTick();
+  // Opens page `e` (its file in /pxos/web/) at its place, first in Recent.
+  // `fresh`: the history starts again (from the lists); else the page open
+  // goes on it, for Back.
+  Refresh browserOpenPage(const web::ListEntry& e, bool fresh, const char* why);
+  // The page open's place written into its entries.
+  void browserKeepPlace();
+  // Back: the page before, or the lists.
+  Refresh browserBack();
+  Refresh browserShowLists(const char* why);
+  // Recent with `e` first; what falls out goes from the card, unless Saved
+  // holds it or it is open.
+  void browserPutRecent(const web::ListEntry& e);
+  // A file gone from the card, unless a list still holds it.
+  void browserDropFile(const std::string& name);
+  Refresh browserFetch(const std::string& url, const char* why);
+  Refresh browserCancel();
+  // The page open is in Saved, or Bookmarks.
+  bool browserSaved() const;
+  bool browserBookmarked() const;
+  // A Browser item of its menus (Go to…, Save Page…): false for another.
+  bool browserMenuItem(const char* name, Refresh& r);
+  const char* const* browserListNames(int& count) const;
+  void browserChooseList(int i);
+  int browserRowsPerPage() const;
+  int browserListTop() const;
+  int browserPageCount() const;
+  int browserCurrentPage() const;
+  const char* browserTitle() const;
+  Rect browserBackRect() const;
+  Rect browserGoButton() const;
+  // The fetch's status line, over the screen's foot, and its Cancel.
+  Rect browserStatusRect() const;
+  Rect browserCancelButton() const;
+  std::string browserStatusText() const;
+  Refresh tapBrowser(int x, int y);
+  void drawBrowser(Surface& s) const;
+  void drawBrowserTitle(Surface& s) const;
+  // The alert for a fetch that failed: its headline and body.
+  void browserFailed(const WebFetchEnd& e);
+  // Go to…: the dialog, and its keyboard's keys.
+  Refresh openWebAddress();
+  Rect webAddressRect() const;
+  Rect webAddressField() const;
+  Rect webAddressButton(int i) const;  // Go, Cancel
+  Refresh tapWebAddress(int x, int y);
+  Refresh webAddressKey(const keyboard::Key& k);
+  Refresh webAddressGo();
+  Refresh closeWebAddress();
+  void drawWebAddress(Surface& s) const;
+  mutable std::unique_ptr<BrowserData> browser_;
+  mutable std::unique_ptr<ReaderData> webRd_;
+  int browserPrefs_ = -1, browserState_ = -1;
+  bool webKbOpened_ = false;  // the Go to… dialog opened the keyboard
 
   // The Reader.
   book::Books* books_ = nullptr;

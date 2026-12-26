@@ -80,6 +80,7 @@ Refresh App::tick(uint32_t nowMs) {
     if (r != Refresh::None) return noteRefresh(moreRefresh(r, tickTimer()));
     if (const Refresh c = readerCoverTick(); c != Refresh::None) return noteRefresh(moreRefresh(c, tickTimer()));
     if (const Refresh f = filesTick(); f != Refresh::None) return noteRefresh(moreRefresh(f, tickTimer()));
+    if (const Refresh b = browserTick(); b != Refresh::None) return noteRefresh(moreRefresh(b, tickTimer()));
     sleepCoverTick();
   }
   return noteRefresh(tickTimer());

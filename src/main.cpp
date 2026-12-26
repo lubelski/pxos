@@ -1226,6 +1226,36 @@ net::WebService webService({net::radioJoin, net::radioOff, net::radioIsOn, wifiC
 void webOpenCommand(std::string_view arg, uint32_t now);
 void webListCommand();
 
+// Why a fetch cannot start now, or null: one user of the radio at a time,
+// and of the heap's low-water mark; Wi-Fi Off means off, as for Sync.
+const char* webRefusal() {
+  if (webService.busy()) return "busy";
+  if (wifiService.busy()) return "radio_busy";
+  if (benchRunning) return "bench";
+  if (!wifiService.enabled()) return "wifi_off";
+  if (!wifiCredentials().set()) return "no_network";
+  if (cardCopy.ejected() || !card.status().mounted) return "no_card";
+  return nullptr;
+}
+
+// The Browser's fetches (docs/browser.md): asked for by the App and run as
+// `web fetch` runs them, but a radio a fetch turned on stays on after it,
+// while the Browser shows, for kBrowserRadioMs after the last fetch ended,
+// so the pages read in one sitting cost one join. Leaving the Browser, a
+// sleep, or another user of the radio turns it off at once.
+constexpr uint32_t kBrowserRadioMs = 3 * 60 * 1000;
+bool browserFetching = false;  // a fetch the Browser asked for is running
+std::atomic<bool> browserRadio{false};  // the radio is on, kept for the Browser (read by the Wi-Fi task)
+uint32_t browserRadioSince = 0;
+net::WebService::Step browserStepShown = net::WebService::Step::Idle;
+
+void releaseBrowserRadio(const char* why) {
+  if (!browserRadio || webService.busy()) return;
+  browserRadio = false;
+  const uint32_t offMs = net::radioIsOn() ? wifiOff() : 0;
+  serial_log::print("ui: browser radio off why=%s ms=%lu\n", why, static_cast<unsigned long>(offMs));
+}
+
 // The web commands. Every line starting "web" ends here, and the URL is
 // never echoed: a link may carry a token. The fetch's own lines give the
 // host and the file.
@@ -1258,20 +1288,9 @@ void webCommand(std::string_view rest) {
     gzip = false;
     arg = arg.substr(0, opt);
   }
-  // One user of the radio at a time, and of the heap's low-water mark.
-  const char* why = nullptr;
-  if (webService.busy()) {
-    why = "busy";
-  } else if (wifiService.busy()) {
-    why = "radio_busy";
-  } else if (benchRunning) {
-    why = "bench";
-  } else if (!wifiService.enabled()) {
-    why = "wifi_off";  // as the Sync app: Wi-Fi Off means off
-  } else if (!wifiCredentials().set()) {
-    why = "no_network";
-  } else if (cardCopy.ejected() || !card.status().mounted) {
-    why = "no_card";
+  const char* why = webRefusal();
+  if (why) {
+    // said below
   } else if (!webService.start(std::string(arg), gzip, why)) {
     // why: "busy" or "url"
   } else if (!startWebWorker(webService)) {
@@ -1541,6 +1560,7 @@ void syncCommand(std::string_view rest) {
     serial_log::print("ui: sync failed step=0 reason=no_store\n");
     return;
   }
+  releaseBrowserRadio("sync");
   if (wifiService.busy() || webService.busy()) {
     // Preferences > Wi-Fi is scanning or joining, or a web fetch runs: one
     // user of the radio at a time.
@@ -1687,6 +1707,7 @@ void syncAppSession(const std::string& chosen) {
     end.outcome = ui::SyncOutcome::WifiOff;
     return finish();
   }
+  releaseBrowserRadio("sync");
   if (wifiService.busy() || webService.busy()) {
     end.outcome = ui::SyncOutcome::Busy;
     return finish();
@@ -2373,6 +2394,7 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   const bool light = kLightSleep && !lowBattery;
 
   app->sleep(t0, battery.percent, lowBattery);
+  releaseBrowserRadio("sleep");
   saveChanged();
   power::SleepRecord rec;
   rec.app = app->resumeState(t0);
@@ -2704,6 +2726,73 @@ void devApps(const std::string& what) {
 // `web open`: a page kept in /pxos/web/ in the Reader, by its file's name
 // or by the URL it was fetched from (its name worked out as the fetch did,
 // as HTML). Its name is logged, not a URL.
+// The Browser's side of the loop: a fetch it asked for started (or refused
+// at once), Cancel passed on, the step it is at shown, its end told, and
+// the radio kept on for it turned off when its time is up.
+void serviceBrowser() {
+  auto shown = [](ui::Refresh r) {
+    if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());
+  };
+  std::string url;
+  if (app->takeWebFetch(url)) {
+    const char* why = webRefusal();
+    if (!why && webService.start(url, true, why, true)) {
+      // Cancel ends a join's wait, as Sync's Stop does (Sync sets its own).
+      net::setWaitHook([] { return webService.cancelled(); });
+      if (!startWebWorker(webService)) {
+        webService.drop();
+        why = "task";
+      }
+    }
+    if (why) {
+      serial_log::print("ui: browser fetch refused reason=%s\n", why);
+      ui::WebFetchEnd e;
+      e.reason = why;
+      e.network = wifiCredentials().network;
+      shown(app->webFetchEnded(e, millis()));
+    } else {
+      browserFetching = true;
+      browserStepShown = net::WebService::Step::Idle;
+      autoSleep.activity(millis());
+    }
+  }
+  if (browserFetching && app->takeWebCancel()) webService.cancel();
+  if (browserFetching && webService.busy()) {
+    const net::WebService::Step step = webService.step();
+    if (step != browserStepShown && step != net::WebService::Step::Idle) {
+      browserStepShown = step;
+      shown(app->webFetchStep(step == net::WebService::Step::Joining ? ui::WebStep::Joining : ui::WebStep::Loading,
+                              wifiCredentials().network));
+    }
+  }
+  if (browserFetching && !webService.busy()) {
+    browserFetching = false;
+    const net::WebService::Done& d = webService.last();
+    if (d.radioKept) browserRadio = true;
+    browserRadioSince = millis();
+    ui::WebFetchEnd e;
+    e.ok = d.ok;
+    e.reason = d.reason;
+    e.status = d.fetch.status;
+    const size_t slash = d.file.rfind('/');
+    e.name = slash == std::string::npos ? d.file : d.file.substr(slash + 1);
+    e.network = wifiCredentials().network;
+    shown(app->webFetchEnded(e, millis()));
+    autoSleep.activity(millis());
+  }
+  if (browserRadio && !webService.busy()) {
+    if (!net::radioIsOn()) {
+      browserRadio = false;  // turned off by another
+    } else if (wifiService.busy()) {
+      releaseBrowserRadio("wifi");  // Preferences > Wi-Fi's scan or join waits for it
+    } else if (!app->browserShown()) {
+      releaseBrowserRadio("left");
+    } else if (millis() - browserRadioSince >= kBrowserRadioMs) {
+      releaseBrowserRadio("idle");
+    }
+  }
+}
+
 void webOpenCommand(std::string_view arg, uint32_t now) {
   std::string name(arg);
   if (arg.find("://") != std::string_view::npos) {
@@ -3142,7 +3231,9 @@ void setup() {
   app->setSyncMac(nvsText(kNvsSyncMac, kSyncMacMax));
   app->setSyncPaired(!syncNeedsPairing());
   // Preferences > Wi-Fi's jobs wait while a web fetch has the radio.
-  wifiService.setHold([] { return webService.busy(); });
+  // On the Wi-Fi worker's task: a scan or join waits for a fetch, and for
+  // a radio kept on for the Browser, which serviceBrowser() turns off.
+  wifiService.setHold([] { return webService.busy() || browserRadio.load(); });
   startWifiWorker(wifiService);
 
   serial_log::print("ui: boot board=%s controller=%u promoted=%d panel=%ux%u render=%s settings=%s build=\"%s\"\n",
@@ -3414,6 +3505,7 @@ void loop() {
   // the card looked at again.
   pollWebWorker(webService);
   if (webService.takeCardFailed()) cardCopy.recheck();
+  serviceBrowser();
   if (wifiService.service(millis())) {
     const ui::Refresh r = app->wifiChanged();
     if (r != ui::Refresh::None && !app->hasPendingStep()) drawFrame(r, refreshing());

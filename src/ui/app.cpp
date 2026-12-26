@@ -134,7 +134,7 @@ const std::vector<std::string> kLauncherSeeds = {"Main", "System", "Utilities"};
 const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
     {"calc", "Utilities"}, {"clock", "Utilities"}, {"fonts", "Utilities"}, {"memos", "Main"},
     {"prefs", "System"},   {"reader", "Main"},     {"datebook", "Main"},     {"sync", "Main"},       {"tasks", "Main"},
-    {"timer", "Utilities"}, {"drive", "System"},    {"files", "System"},
+    {"timer", "Utilities"}, {"drive", "System"},    {"files", "System"},   {"browser", "Main"},
 };
 
 // The apps with preferences of their own (app_prefs.h), then the apps'
@@ -144,7 +144,8 @@ const std::vector<std::pair<std::string, std::string>> kLauncherMemberSeeds = {
 const AppPrefsSpec* const kAppPrefsSpecs[] = {&kMemosPrefs, &kMemosState, &kPrefsState, &kTasksPrefs, &kTasksState,
                                               &kCalcState, &kTimerState, &kLauncherState, &kFontsState,
                                               &kSyncState, &kLauncherPrefs, &kReaderPrefs, &kReaderState,
-                                              &kDatebookPrefs, &kDatebookState, &kCardState};
+                                              &kDatebookPrefs, &kDatebookState, &kCardState, &kBrowserPrefs,
+                                              &kBrowserState};
 constexpr int kAppPrefsSpecCount = sizeof(kAppPrefsSpecs) / sizeof(kAppPrefsSpecs[0]);
 
 // An app's Preferences dialog: a 56 px title band, picker rows 72 px
@@ -310,6 +311,18 @@ constexpr const char* kReaderBook[] = {"Library", "Contents"};
 constexpr const char* kReaderOptions[] = {"Font…", "Preferences…", "About"};
 constexpr chrome::Menu kReaderMenus[] = {{"Book", kReaderBook, 2}, {"Options", kReaderOptions, 3}};
 constexpr chrome::Menu kReaderLibraryMenus[] = {{"Options", kReaderOptions, 3}};
+// The Browser (docs/browser.md): Go to… from its lists and from a page; on
+// a page, Save Page and Add Bookmark, or their undoing.
+constexpr const char* kBrowserListOptions[] = {"Go to…", "Font…", "Preferences…", "About"};
+constexpr chrome::Menu kBrowserListMenus[] = {{"Options", kBrowserListOptions, 4}};
+constexpr const char* kBrowserPage[2][2][3] = {
+    {{"Save Page", "Add Bookmark", "Go to…"}, {"Save Page", "Remove Bookmark", "Go to…"}},
+    {{"Remove from Saved", "Add Bookmark", "Go to…"}, {"Remove from Saved", "Remove Bookmark", "Go to…"}}};
+constexpr chrome::Menu kBrowserPageMenus[2][2][2] = {
+    {{{"Page", kBrowserPage[0][0], 3}, {"Options", kReaderOptions, 3}},
+     {{"Page", kBrowserPage[0][1], 3}, {"Options", kReaderOptions, 3}}},
+    {{{"Page", kBrowserPage[1][0], 3}, {"Options", kReaderOptions, 3}},
+     {{"Page", kBrowserPage[1][1], 3}, {"Options", kReaderOptions, 3}}}};
 // Files (docs/files.md).
 constexpr const char* kFilesShow[] = {"Show Hidden Files"};
 constexpr const char* kFilesHide[] = {"Hide Hidden Files"};
@@ -365,7 +378,7 @@ constexpr const char* kOverlayNames[] = {"none",          "menu",           "pop
                                          "category_question", "memo_details",  "calc_tape",  "timer_done",
                                          "app_category",  "wifi_text",      "confirm_forget_mac", "event_details",
                                          "event_time",    "confirm_mac_restore", "file_details", "reader_font",
-                                         "floating_bar"};
+                                         "floating_bar",  "web_address"};
 
 // "2026-11-29T09:41:00", or "none".
 void isoTime(bool valid, int64_t seconds, char* out, size_t len) {
@@ -610,6 +623,8 @@ App::App(const Settings& settings, uint32_t nowMs, LogFn log, const char* buildI
   datebookPrefs_ = appPrefs_.find(kDatebookPrefs.app);
   datebookState_ = appPrefs_.find(kDatebookState.app, AppPrefsKind::Unsaved);
   cardState_ = appPrefs_.find(kCardState.app, AppPrefsKind::Unsaved);
+  browserPrefs_ = appPrefs_.find(kBrowserPrefs.app);
+  browserState_ = appPrefs_.find(kBrowserState.app, AppPrefsKind::Unsaved);
   setPrefsCatalog(kPrefsCatalog);
   launcherApps_ = ownApps_ = &kLauncherApps;
   // Categories first: the collections' card forms name each record's
@@ -818,6 +833,7 @@ LineLayout App::layout() const {
     case Screen::Files:
       return fonts::lineLayout(settings_.fontFamily);
     case Screen::Reader:
+    case Screen::Browser:
       return fonts::lineLayout(readerFont());
     case Screen::Datebook:
     case Screen::EventNote:
@@ -836,6 +852,7 @@ FontFamily App::screenFont() const {
     case Screen::TaskNote:
       return tasksFont();
     case Screen::Reader:
+    case Screen::Browser:
       return readerFont();
     case Screen::Datebook:
     case Screen::EventNote:
@@ -871,6 +888,7 @@ chrome::TitleRow App::titleRow() const {
     case Screen::Files:
       return chrome::titleRow(layout(), nullptr);
     case Screen::Reader:
+    case Screen::Browser:
       return chrome::titleRow(layout(), fonts::family(readerFont()).bold);
     case Screen::Datebook:
     case Screen::EventNote:
@@ -1417,6 +1435,12 @@ void App::describe(char* out, size_t len) const {
       std::snprintf(screen, sizeof(screen), "reader:%s", kViews[static_cast<int>(readerView_)]);
       break;
     }
+    case Screen::Browser: {
+      static const char* const kLists[] = {"recent", "saved", "bookmarks"};
+      std::snprintf(screen, sizeof(screen), "browser:%s",
+                    browser().page ? "page" : kLists[static_cast<int>(browser().shown)]);
+      break;
+    }
     case Screen::Datebook: {
       static const char* const kViews[] = {"day", "week", "month"};
       std::snprintf(screen, sizeof(screen), "datebook:%s:%s", kViews[static_cast<int>(dbView_)],
@@ -1479,6 +1503,8 @@ int App::pageCount() const {
       return fontsPages();
     case Screen::Reader:
       return readerPageCount();
+    case Screen::Browser:
+      return browserPageCount();
     case Screen::Files:
       return filesPageCount();
     default:
@@ -1514,6 +1540,8 @@ int App::currentPage() const {
       return fontsView_ == FontsView::Glyph ? 0 : std::min(fontsPage_, fontsPages() - 1);
     case Screen::Reader:
       return readerCurrentPage();
+    case Screen::Browser:
+      return browserCurrentPage();
     case Screen::Files:
       return std::min(filesPage_, filesPageCount() - 1);
     default:
@@ -1525,7 +1553,7 @@ Rect App::wholeAreaRect() const { return chrome::borderedAreaRect(orientation(),
 
 Border App::border() const {
   Border b = settings_.border;
-  if (screen_ != Screen::Reader || readerView_ != ReaderView::Page) return b;
+  if (!readerOnPage()) return b;
   // Turned, the screen's sides are the device's top and bottom.
   const bool t = turned(orientation());
   for (const Edge e : {t ? Edge::Top : Edge::Left, t ? Edge::Bottom : Edge::Right}) b.px[static_cast<int>(e)] = 0;
@@ -1626,6 +1654,8 @@ bool App::actionBarShown() const {
       return !prefsIndex_;
     case Screen::Reader:
       return readerView_ == ReaderView::Contents;
+    case Screen::Browser:
+      return !browser().page;  // the lists' Go to…
     case Screen::Script:
       return !card_->view.buttons.empty();
     case Screen::Sync:  // its Wi-Fi… is in the page, under the sentence it answers
@@ -1692,6 +1722,8 @@ Rect App::lowerLeftButtonAt(int i) const {
       return snapshotsCancel();
     case Screen::Reader:
       return readerView_ == ReaderView::Contents ? readerDoneButton() : Rect{0, 0, 0, 0};
+    case Screen::Browser:
+      return !browser().page && i == 0 ? browserGoButton() : Rect{0, 0, 0, 0};
     case Screen::Script:
       return scriptButton(i);
     default:
@@ -1737,6 +1769,8 @@ Rect App::overlayButtonIn(int i) const {
       return i < 2 ? appCatButton(i) : Rect{};
     case Overlay::WifiText:
       return i < 2 ? wifiDialogButton(i) : Rect{};
+    case Overlay::WebAddress:
+      return i < 2 ? webAddressButton(i) : Rect{};
     case Overlay::ConfirmDelete:
     case Overlay::ConfirmRestart:
     case Overlay::ConfirmPurge:
@@ -2058,6 +2092,8 @@ const char* App::screenTitle() const {
       return "Files";
     case Screen::Reader:
       return readerTitle();
+    case Screen::Browser:
+      return browserTitle();
     case Screen::Datebook: {
       static char title[32];
       std::snprintf(title, sizeof(title), "%s", datebookTitle().c_str());
@@ -2132,6 +2168,13 @@ const chrome::Menu* App::menus(int& count) const {
       // The library has no book to go about in.
       count = readerView_ == ReaderView::Library ? 1 : 2;
       return readerView_ == ReaderView::Library ? kReaderLibraryMenus : kReaderMenus;
+    case Screen::Browser:
+      if (!browser().page) {
+        count = 1;
+        return kBrowserListMenus;
+      }
+      count = 2;
+      return kBrowserPageMenus[browserSaved() ? 1 : 0][browserBookmarked() ? 1 : 0];
   }
   count = 0;
   return nullptr;
@@ -2154,12 +2197,13 @@ Refresh App::goHome() {
   leaveMemo();
   if (leavingApp) saveAppState("home");
   if (leavingApp && screen_ == Screen::Reader) leaveReader();
+  if (leavingApp && screen_ == Screen::Browser) leaveBrowser();
   if (leavingApp && screen_ == Screen::Files) fileList_ = FileList();
   leaveSnapshots();
   dropImportQuestion();
-  if (catKbOpened_) {
-    // The name dialog's keyboard goes with it.
-    catKbOpened_ = false;
+  if (catKbOpened_ || webKbOpened_) {
+    // The name dialog's keyboard goes with it, and Go to…'s.
+    catKbOpened_ = webKbOpened_ = false;
     setKeyboardOpen(false);
   }
   overlay_ = Overlay::None;
@@ -2200,6 +2244,8 @@ Refresh App::page(int delta) {
   if (screen_ == Screen::Fonts && fontsView_ == FontsView::Glyph) return fontsStep(delta, "key");
   // The Reader's page: the next or previous page, across chapters.
   if (screen_ == Screen::Reader && readerView_ == ReaderView::Page) return readerTurn(delta, "key");
+  // The Browser's page: the same.
+  if (screen_ == Screen::Browser && browser().page) return readerTurn(delta, "key");
   // Datebook: a day's pages, then the next or previous day; a week; a month.
   if (screen_ == Screen::Datebook) return datebookPage(delta, "key");
   const int next = currentPage() + delta;
@@ -2227,6 +2273,7 @@ Refresh App::showPage(int next) {
   if (screen_ == Screen::Snapshots) snapshotsPage_ = next;
   if (screen_ == Screen::Fonts) fontsPage_ = next;
   if (screen_ == Screen::Files) filesPage_ = next;
+  if (screen_ == Screen::Browser && !browser().page) browser().listPage = next;
   if (screen_ == Screen::Reader && readerView_ == ReaderView::Library) readerListPage_ = next;
   if (screen_ == Screen::Reader && readerView_ == ReaderView::Contents) readerContentsPage_ = next;
   log("ui: page to=%d/%d", next + 1, pageCount());
@@ -2327,6 +2374,8 @@ Refresh App::openApp(AppId id) {
       return openReader("launcher");
     case AppId::Files:
       return openFiles("launcher");
+    case AppId::Browser:
+      return openBrowser("launcher");
     case AppId::Datebook:
       return openDatebook("launcher");
     case AppId::Prefs:
@@ -2458,6 +2507,9 @@ void App::saveAppState(const char* why) {
     case Screen::Reader:
       saveReaderState(why);
       return;
+    case Screen::Browser:
+      saveBrowserState(why);
+      return;
     case Screen::Datebook:
     case Screen::EventNote:
       saveDatebookState(why);
@@ -2485,9 +2537,9 @@ Refresh App::closeOverlay(const char* why) {
   // The timer's alert closed by anything but its OK (a sleep) opens again
   // once the screen is free.
   if (overlay_ == Overlay::TimerDone && timer_.state() == TimerState::Done) timerDoneWaiting_ = true;
-  if (catKbOpened_) {
-    // The keyboard the name dialog opened closes with it.
-    catKbOpened_ = false;
+  if (catKbOpened_ || webKbOpened_) {
+    // The keyboard the name dialog (or Go to…) opened closes with it.
+    catKbOpened_ = webKbOpened_ = false;
     setKeyboardOpen(false);
   }
   overlay_ = Overlay::None;
@@ -2524,6 +2576,7 @@ Refresh App::menuItem(int menu, int item) {
     leaveMemo();
     if (leavingApp) saveAppState("app");
     if (leavingApp && screen_ == Screen::Reader) leaveReader();
+    if (leavingApp && screen_ == Screen::Browser) leaveBrowser();
     leaveSnapshots();
     openApp(AppId::Prefs);
     if (leavingApp) return fullRefresh();
@@ -2604,6 +2657,8 @@ Refresh App::menuItem(int menu, int item) {
     readerShowView(ReaderView::Library, "menu");
   } else if (std::strcmp(name, "Contents") == 0) {
     readerShowView(ReaderView::Contents, "menu");
+  } else if (Refresh b = Refresh::None; screen_ == Screen::Browser && browserMenuItem(name, b)) {
+    return moreRefresh(b, closeRefresh());
   } else if (std::strcmp(name, "Font…") == 0) {
     openReaderFont();
   } else if (std::strcmp(name, "Show Hidden Files") == 0 || std::strcmp(name, "Hide Hidden Files") == 0) {
@@ -2706,6 +2761,11 @@ int App::popupItems(const char* const** items) const {
       *items = readerOrders(n);
       return n;
     }
+    case PopupKind::BrowserList: {
+      int n = 0;
+      *items = browserListNames(n);
+      return n;
+    }
     case PopupKind::PrefsPanel:
       *items = prefsPickerItems_.data();
       return static_cast<int>(prefsPickerItems_.size());
@@ -2801,6 +2861,8 @@ int App::popupSelected() const {
       return fontsStyle_;
     case PopupKind::ReaderOrder:
       return readerOrder();
+    case PopupKind::BrowserList:
+      return static_cast<int>(browser().shown);
     case PopupKind::PrefsPanel:
       for (size_t i = 0; i < prefsPickerPanels_.size(); ++i)
         if (prefsPickerPanels_[i] == static_cast<int>(prefsPanel_)) return static_cast<int>(i);
@@ -2873,7 +2935,7 @@ Refresh App::openPopup(PopupKind kind, int control, const Rect& anchor) {
                                        "record_category", "details_category", "app_category",  "font_family",
                                        "font_style",    "black_border",
                                        "prefs_panel",   "record_field",    "reader_order",
-                                       "sleep_screen"};
+                                       "sleep_screen",  "browser_list"};
   log("ui: popup open kind=%s control=%d", kKinds[static_cast<int>(kind)], control);
   return Refresh::Fast;
 }
@@ -2974,6 +3036,9 @@ Refresh App::popupChosen(int index) {
     }
     case PopupKind::ReaderOrder:
       readerChooseOrder(index);
+      break;
+    case PopupKind::BrowserList:
+      browserChooseList(index);
       break;
     case PopupKind::SleepScreen:
       if (settings_.sleepScreen != static_cast<SleepScreen>(index)) {
@@ -3126,13 +3191,15 @@ Refresh App::tapAny(int x, int y) {
   // The keyboard strip, turned: a key, wherever the screen is.
   // With anything open over the screen, it is a tap outside that.
   if (stripOpen() && overlay_ != Overlay::FloatingBar &&
-      (overlay_ == Overlay::None || overlay_ == Overlay::NameCategory || overlay_ == Overlay::WifiText) &&
+      (overlay_ == Overlay::None || overlay_ == Overlay::NameCategory || overlay_ == Overlay::WifiText ||
+       overlay_ == Overlay::WebAddress) &&
       stripKeysRect().contains(x, y)) {
     const Rect k = stripKeysRect();
     const keyboard::Key* key = keyboard::stripKeyHit(kbLayout_, x - k.x, y - k.y);
     if (!key) return Refresh::None;
     if (overlay_ == Overlay::NameCategory) return nameCategoryKey(*key);
     if (overlay_ == Overlay::WifiText) return wifiDialogKey(*key);
+    if (overlay_ == Overlay::WebAddress) return webAddressKey(*key);
     return editing() ? pressKey(*key) : keyOnScreen(*key);
   }
   // Everything else is in the app area, in its coordinates.
@@ -3172,6 +3239,8 @@ Refresh App::tapScreen(int x, int y) {
   // Datebook's previous and next arrows keep the title row's right.
   if (screen_ == Screen::Datebook && (datebookArrow(0).contains(x, y) || datebookArrow(1).contains(x, y)))
     return tapDatebook(x, y);
+  // The Browser's Back keeps the title row's left, on a page.
+  if (screen_ == Screen::Browser && browser().page && browserBackRect().contains(x, y)) return browserBack();
   if (y >= 0 && y < row.h) return toggleMenu();
   if (inEditor()) return tapMemoView(x, y);
   if (kbBelow() && y >= kbRuleY()) {
@@ -3235,6 +3304,8 @@ Refresh App::tapScreen(int x, int y) {
       return tapDrive(x, y);
     case Screen::Reader:
       return tapReader(x, y);
+    case Screen::Browser:
+      return tapBrowser(x, y);
     case Screen::Files:
       return tapFiles(x, y);
   }
@@ -3529,6 +3600,8 @@ Refresh App::tapOverlay(int x, int y) {
       return tapNameCategory(x, y);
     case Overlay::WifiText:
       return tapWifiDialog(x, y);
+    case Overlay::WebAddress:
+      return tapWebAddress(x, y);
     case Overlay::CategoryQuestion:
       return tapCategoryQuestion(x, y);
     case Overlay::MemoDetails:
@@ -3937,6 +4010,9 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     case Screen::Reader:
       drawReader(s);
       break;
+    case Screen::Browser:
+      drawBrowser(s);
+      break;
     case Screen::Files:
       drawFiles(s);
       break;
@@ -4003,6 +4079,10 @@ void App::drawScreen(Surface& s, const DateTime& now) const {
     if (titlePickerTaps()) chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
     drawReaderTitleValue(s, tab.right());
     if (readerStripShown()) drawReaderStrip(s);
+  } else if (screen_ == Screen::Browser) {
+    // The lists: which, as a picker. A page: Back, its title and its place.
+    if (titlePickerTaps()) chrome::titlePicker(s, titlePickerValue().c_str(), sz, row);
+    drawBrowserTitle(s);
   } else if (screen_ != Screen::Launcher && screen_ != Screen::Snapshots && screen_ != Screen::Calc &&
              screen_ != Screen::Clock && screen_ != Screen::Timer && screen_ != Screen::Fonts &&
              screen_ != Screen::Sync && screen_ != Screen::Drive && screen_ != Screen::Files &&
@@ -4437,6 +4517,9 @@ void App::drawOverlay(Surface& s) const {
     case Overlay::WifiText:
       drawWifiDialog(s);
       return;
+    case Overlay::WebAddress:
+      drawWebAddress(s);
+      return;
     case Overlay::CategoryQuestion:
       drawCategoryQuestion(s);
       return;
@@ -4550,6 +4633,8 @@ int App::screenAppPrefs() const {
       return datebookPrefs_;
     case Screen::Reader:
       return readerPrefs_;
+    case Screen::Browser:
+      return browserPrefs_;
     case Screen::Script:
     case Screen::Records:
     case Screen::RecordPage:
@@ -5922,6 +6007,10 @@ void App::restore(const ResumeState& r, uint32_t nowMs, int64_t clockMs) {
       break;
     case Screen::Files:
       openFiles("restore");
+      break;
+    case Screen::Browser:
+      // The list, or the page, kept as it went to sleep (as-browser).
+      openBrowser("restore");
       break;
     case Screen::Datebook:
     case Screen::EventNote:

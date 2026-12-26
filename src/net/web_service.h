@@ -53,7 +53,20 @@ class WebService {
   // The main loop: asks for a fetch of `url` (gzip, or identity). False,
   // with `refused` set ("busy", "url"), when it cannot start; the caller
   // checks the card, the network and the radio's other users first.
-  bool start(const std::string& url, bool gzip, const char*& refused);
+  // `keepRadio`: a radio this fetch turns on is left on after it (the
+  // Browser's, which turns it off itself, docs/browser.md); else it is
+  // turned off again, as it always was for `web fetch`.
+  bool start(const std::string& url, bool gzip, const char*& refused, bool keepRadio = false);
+  // The main loop: the fetch running, or waiting, stops as soon as it can
+  // (before the next connection or read; a join at its next wait), and
+  // ends with the reason "cancelled".
+  void cancel() {
+    if (busy()) cancel_ = true;
+  }
+  bool cancelled() const { return cancel_.load(); }
+  // Where the fetch is, for a status line.
+  enum class Step : uint8_t { Idle, Joining, Loading };
+  Step step() const { return step_.load(); }
   // The main loop: forgets a fetch start() took that no worker will run.
   void drop() {
     State waiting = State::Waiting;
@@ -76,6 +89,7 @@ class WebService {
     WebFetchReport fetch;
     JoinReport join;
     bool joined = false;  // this fetch turned the radio on
+    bool radioKept = false;  // and left it on (keepRadio)
   };
   const Done& last() const { return last_; }
 
@@ -87,9 +101,12 @@ class WebService {
   WebTransport& transport_;
   std::atomic<State> state_{State::Idle};
   std::atomic<bool> cardFailed_{false};
+  std::atomic<bool> cancel_{false};
+  std::atomic<Step> step_{Step::Idle};
   // Set by start() before the job is handed over; read by the worker.
   std::string url_;
   bool gzip_ = true;
+  bool keepRadio_ = false;
   Done last_;
 };
 

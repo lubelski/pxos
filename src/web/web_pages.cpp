@@ -11,6 +11,8 @@ constexpr const char* kMetaHeader = "pxos-web-page 1";
 // The most bytes of a sidecar, and of one page read at a time.
 constexpr size_t kMaxMetaBytes = 8 * 1024;
 constexpr size_t kReadPiece = 32 * 1024;
+// The most bytes of one of the Browser's lists.
+constexpr size_t kMaxListBytes = 512 * 1024;
 
 bool endsWith(const std::string& s, const char* tail) {
   const size_t n = std::char_traits<char>::length(tail);
@@ -69,7 +71,12 @@ bool parseMeta(std::string_view text, PageMeta& out) {
 bool isPageName(const std::string& name) {
   if (name.empty() || name[0] == '.' || name.find('/') != std::string::npos || name.find('\\') != std::string::npos)
     return false;
-  return !endsWith(name, kMetaSuffix) && !endsWith(name, ".tmp");
+  return !endsWith(name, kMetaSuffix) && !endsWith(name, ".tmp") && !endsWith(name, ".list");
+}
+
+bool isListName(const std::string& name) {
+  return !name.empty() && name[0] != '.' && name.find('/') == std::string::npos &&
+         name.find('\\') == std::string::npos && endsWith(name, ".list");
 }
 
 bool CardPages::list(std::vector<PageFile>& out) {
@@ -132,6 +139,45 @@ bool CardPages::readMeta(const std::string& name, PageMeta& out) {
     if (!d_.readWhole(path(metaName(name)).c_str(), bytes, kMaxMetaBytes)) return false;
   }
   return parseMeta(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), out);
+}
+
+bool CardPages::readList(const char* file, std::string& out, bool& there) {
+  out.clear();
+  there = false;
+  if (!ready() || !isListName(file)) return false;
+  std::vector<uint8_t> bytes;
+  std::lock_guard<std::mutex> g(lock_);
+  const std::string p = path(file);
+  size_t n = 0;
+  if (!d_.fileSize(p.c_str(), n)) return true;  // none yet
+  there = true;
+  if (!d_.readWhole(p.c_str(), bytes, kMaxListBytes)) return false;
+  out.assign(bytes.begin(), bytes.end());
+  return true;
+}
+
+bool CardPages::writeList(const char* file, const std::string& text) {
+  if (!ready() || !isListName(file)) return false;
+  std::lock_guard<std::mutex> g(lock_);
+  if (!d_.makeFolder(storage::kCardFolder) || !d_.makeFolder(kPagesFolder)) return false;
+  const std::string p = path(file), temp = p + ".tmp";
+  d_.removeFile(temp.c_str());
+  if (!d_.writeFile(temp.c_str(), reinterpret_cast<const uint8_t*>(text.data()), text.size())) {
+    d_.removeFile(temp.c_str());
+    return false;
+  }
+  d_.removeFile(p.c_str());
+  return d_.renameFile(temp.c_str(), p.c_str());
+}
+
+bool CardPages::remove(const std::string& name) {
+  if (!ready() || !isPageName(name)) return false;
+  std::lock_guard<std::mutex> g(lock_);
+  const std::string p = path(name);
+  d_.removeFile(path(metaName(name)).c_str());
+  d_.removeFile(p.c_str());
+  size_t n = 0;
+  return !d_.fileSize(p.c_str(), n);
 }
 
 }  // namespace web

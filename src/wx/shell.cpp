@@ -68,7 +68,14 @@ const char* screenName(Shell::Screen s) {
 }
 
 const std::vector<AppId>& Shell::launcherApps() {
-  static const std::vector<AppId> apps(std::begin(ui::kApps), std::end(ui::kApps));
+  // PxOS's apps but the Browser, which needs PxOS's page view and its
+  // fetches (docs/browser.md).
+  static const std::vector<AppId> apps = [] {
+    std::vector<AppId> a;
+    for (const AppId id : ui::kApps)
+      if (id != AppId::Browser) a.push_back(id);
+    return a;
+  }();
   return apps;
 }
 

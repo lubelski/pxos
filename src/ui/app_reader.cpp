@@ -73,11 +73,25 @@ constexpr AppPref kReaderPrefList[] = {
     // end, so a record saved before it loads with 2 columns.
     {"turned", "Turned:", kTurned, 2, 1},
 };
+// The Browser's (docs/browser.md): the same list, so that the page code
+// reads either by the same numbers, but its page is never full screen and
+// has no side keys, since a tap on a link follows it and one elsewhere
+// turns the page.
+constexpr AppPref kBrowserPrefList[] = {
+    kReaderPrefList[kReaderPrefFont],    {"full-screen", "Full screen:", kOffOn, 2, 0},
+    kReaderPrefList[kReaderPrefLines],   kReaderPrefList[kReaderPrefMargins],
+    kReaderPrefList[kReaderPrefParagraphs], {"side-keys", "Side keys:", kSideKeys, 2, 1},
+    kReaderPrefList[kReaderPrefShowKeys], kReaderPrefList[kReaderPrefPage],
+    kReaderPrefList[kReaderPrefTitles],  kReaderPrefList[kReaderPrefTurned],
+};
 // Preferences… shows these; Font… is a dialog of its own.
 constexpr uint8_t kReaderPrefRows[] = {kReaderPrefLines,    kReaderPrefMargins,    kReaderPrefParagraphs,
                                        kReaderPrefTurned,   kReaderPrefSideKeys,   kReaderPrefFullScreen,
                                        kReaderPrefPage,     kReaderPrefTitles};
 constexpr int kReaderPrefCount = sizeof(kReaderPrefList) / sizeof(kReaderPrefList[0]);
+static_assert(sizeof(kBrowserPrefList) == sizeof(kReaderPrefList), "the same preferences, by the same numbers");
+constexpr uint8_t kBrowserPrefRows[] = {kReaderPrefLines, kReaderPrefMargins, kReaderPrefParagraphs,
+                                        kReaderPrefTurned, kReaderPrefPage, kReaderPrefTitles};
 
 // Version 1's Side keys, Edge 0, Outline 1 and Off 2, as version 2's On 0
 // and Off 1.
@@ -174,6 +188,16 @@ const AppPrefsSpec kReaderPrefs = {"reader",
                                    sizeof(kReaderPrefRows),
                                    true};
 const AppPrefsSpec kReaderState = {"reader", nullptr, 1, kReaderStateList, kReaderStateWords, AppPrefsKind::Unsaved};
+const AppPrefsSpec kBrowserPrefs = {"browser",
+                                    "Preferences",
+                                    1,
+                                    kBrowserPrefList,
+                                    kReaderPrefCount,
+                                    AppPrefsKind::Saved,
+                                    nullptr,
+                                    kBrowserPrefRows,
+                                    sizeof(kBrowserPrefRows),
+                                    true};
 
 uint32_t readerBookKey(const std::string& file, uint64_t size) {
   uint32_t h = 2166136261u;
@@ -196,8 +220,12 @@ void App::setReaderOrder(int order) {
   setAppState(readerState_, v);
 }
 
+int App::readerPrefsGroup() const { return screen_ == Screen::Browser ? browserPrefs_ : readerPrefs_; }
+
 uint32_t App::readerPref(int pref) const {
-  return readerPrefs_ < 0 ? kReaderPrefList[pref].initial : appPrefs_.get(readerPrefs_, pref);
+  const int group = readerPrefsGroup();
+  if (group >= 0) return appPrefs_.get(group, pref);
+  return screen_ == Screen::Browser ? kBrowserPrefList[pref].initial : kReaderPrefList[pref].initial;
 }
 
 FontFamily App::readerFont() const { return fonts::appFont(readerPref(kReaderPrefFont), settings_.fontFamily); }
@@ -239,8 +267,15 @@ Refresh App::readerShowBars(bool shown, const char* why) {
 }
 
 ReaderData& App::reader() const {
+  // The Browser's page is read by the same code, from its own.
+  if (screen_ == Screen::Browser) return webPage();
   if (!rd_) rd_ = std::make_unique<ReaderData>();
   return *rd_;
+}
+
+bool App::readerOnPage() const {
+  if (screen_ == Screen::Browser) return browser_ && browser_->page;
+  return screen_ == Screen::Reader && readerView_ == ReaderView::Page;
 }
 
 void App::readReaderFiles() {
@@ -319,7 +354,11 @@ void App::leaveReader() {
   if (!rd_) return;
   // The chapter and its pages go; the book stays open, small, for coming
   // back from Preferences or the launcher.
-  ReaderData& r = *rd_;
+  letGoOfPage(*rd_);
+  if (heapProbe_) heapProbe_("reader_leave");
+}
+
+void App::letGoOfPage(ReaderData& r) {
   r.chapter.clear();
   r.chapter.text.shrink_to_fit();
   r.chapter.blocks.shrink_to_fit();
@@ -331,7 +370,6 @@ void App::leaveReader() {
   r.pages.firstLine.clear();
   r.chapterSpine = -1;
   r.pagesSpine = -1;
-  if (heapProbe_) heapProbe_("reader_leave");
 }
 
 // --- Opening --------------------------------------------------------------------
@@ -349,16 +387,14 @@ Refresh App::openReader(const char* why) {
   log("ui: app state load app=reader view=%s book=%08lx place=%d:%lu why=%s",
       kViewNames[std::min<uint32_t>(view, 2)], static_cast<unsigned long>(key), readerPlaceSpine(place),
       static_cast<unsigned long>(readerPlaceOffset(place)), why);
-  // The book still open (back from Preferences, or a wake), as it was; a
-  // web page too, which keeps no place of its own.
-  if (view != 0 && r.open && (r.web || r.current.key == key)) {
+  // The book still open (back from Preferences, or a wake), as it was.
+  if (view != 0 && r.open && r.current.key == key) {
     readerView_ = view == 2 ? ReaderView::Contents : ReaderView::Page;
     readerWaiting_ = false;
     readerReopen_ = false;
     return Refresh::Fast;
   }
   r.open = false;
-  r.web = false;
   r.source.reset();
   readerView_ = ReaderView::Library;
   readerReopen_ = view != 0 && key != 0;
@@ -591,7 +627,7 @@ Rect App::readerTextRect() const {
 
 std::string App::readerPageText() const {
   ReaderData& r = reader();
-  if (!r.open || readerView_ != ReaderView::Page) return {};
+  if (!r.open || !readerOnPage()) return {};
   const ReaderPages& p = readerPages();
   char n[32];
   std::snprintf(n, sizeof(n), "%d of %d", p.pageOf(r.offset) + 1, p.pages());
@@ -687,16 +723,7 @@ Refresh App::readerShowView(ReaderView v, const char* why) {
   // A page comes back full screen, its bars hidden.
   fullScreenBars_ = false;
   if (v == ReaderView::Library) {
-    // The place kept first, so the book heads the list. A web page is not
-    // in the list: it closes (docs/web.md).
-    if (r.web) {
-      log("ui: reader web close name=%s", r.webName.c_str());
-      r.open = false;
-      r.web = false;
-      r.chapter.clear();
-      r.links.clear();
-      r.chapterSpine = r.pagesSpine = -1;
-    }
+    // The place kept first, so the book heads the list.
     saveReaderState("library");
     readerView_ = v;
     readerListPage_ = 0;
@@ -864,7 +891,7 @@ Refresh App::tapReader(int x, int y) {
 // --- Options > Font… --------------------------------------------------------------
 
 Refresh App::openReaderFont() {
-  if (readerPrefs_ < 0) return Refresh::None;
+  if (readerPrefsGroup() < 0) return Refresh::None;
   prefsDraft_.assign(1, readerPref(kReaderPrefFont));
   overlay_ = Overlay::ReaderFont;
   log("ui: dialog open name=reader_font");
@@ -891,7 +918,7 @@ Rect App::readerFontBox(int choice) const {
 Refresh App::tapReaderFont(int x, int y) {
   if (readerFontButton(0).contains(x, y)) {
     AppPrefs next = appPrefs_;
-    next.set(readerPrefs_, kReaderPrefFont, prefsDraft_[0]);
+    next.set(readerPrefsGroup(), kReaderPrefFont, prefsDraft_[0]);
     const bool changed = changeAppPrefs(next, "ok");
     log("ui: dialog ok name=reader_font changed=%d", changed ? 1 : 0);
     return closeOverlay("ok");
@@ -967,6 +994,15 @@ void App::drawReader(Surface& s) const {
     chrome::actionButton(s, readerDoneButton(), "Done");
     return;
   }
+  drawReaderPage(s);
+}
+
+void App::drawReaderPage(Surface& s) const {
+  ReaderData& r = reader();
+  const LineLayout l = layout();
+  const fonts::Family& fam = fonts::family(readerFont());
+  const Font& body = *fam.standard;
+  const Font& bold = *fam.bold;
   // A page. Dark, it is drawn light on black by the Reader itself, not
   // inverted after: what is over it (the bars, the strip, a menu or a
   // dialog, and their shadows) draws as it always does. With the system's

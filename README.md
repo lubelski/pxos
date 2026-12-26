@@ -147,6 +147,14 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   not the EPUB parser's (`docs/web.md`).
 - In a `sim/scenarios/*.txt` file a `;` splits steps even in a `#`
   comment, so a comment holding one fails with `sim: bad step`.
+- A new app moves every launcher cell after its place A to Z. Host tests
+  tap icons by name (`kAppX(AppId::Memos)`, `kTurnedAppX` turned), so only
+  lists of names and counts change; scenarios tap by coordinates, and a
+  `TAP` followed by `WAIT:^ui: press app=<Name>` shows which app it meant.
+  A new screen goes in every `switch (screen_)` that lists screens
+  (`describe()`, `pageCount()`, `actionBarShown()`, the title, menus, taps,
+  drawing, restore), `kResumeScreens` in `resume.h`, and the sleep
+  record's test in `test_power.cpp`.
 - `./scripts/sim_test.sh` (about four minutes) runs the host tests into
   `dist/sim/host/` first, then the scripted cases in `sim/scenarios/`, and
   checks many simulator screenshots against the host renders byte for
