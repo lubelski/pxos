@@ -41,6 +41,11 @@ constexpr int kBackW = 48, kTitleX = 50;
 // Between the title and the page's place in the title row, and the least
 // of the row, in hundredths, kept for the place.
 constexpr int kTitleCountGap = 24, kTitleRight = 30;
+// Save, a ribbon left of the place: its touch width, and the ribbon's.
+constexpr int kSaveW = 44, kRibbonW = 16, kRibbonH = 22, kRibbonNotch = 6;
+// How far from a link's text a tap still takes it: a fingertip's
+// half-width, about, at the panel's 220 dpi.
+constexpr int kLinkReach = 20;
 // Go to…, laid out as Preferences > Wi-Fi's dialog.
 constexpr int kAddressW = 464, kAddressH = 288, kAddressLabelTop = 72, kAddressFieldTop = 112;
 
@@ -280,6 +285,20 @@ bool App::browserSaved() const {
   return b.page && web::findPage(b.entries[1], b.open.name) >= 0;
 }
 
+void App::browserSetSaved(bool saved) {
+  BrowserData& b = browser();
+  if (!b.page || b.open.name.empty() || saved == browserSaved()) return;
+  if (saved) {
+    browserKeepPlace();
+    web::putFirst(b.entries[1], b.open, web::kListMax);
+  } else {
+    b.entries[1].erase(b.entries[1].begin() + web::findPage(b.entries[1], b.open.name));
+  }
+  browserWriteList(BrowserList::Saved);
+  log("ui: browser %s name=%s saved=%u", saved ? "saved" : "unsaved", b.open.name.c_str(),
+      static_cast<unsigned>(b.entries[1].size()));
+}
+
 bool App::browserBookmarked() const {
   const BrowserData& b = browser();
   return b.page && !b.open.url.empty() && web::findUrl(b.entries[2], b.open.url) >= 0;
@@ -328,6 +347,16 @@ const char* App::browserTitle() const {
 
 Rect App::browserBackRect() const { return {0, 0, kBackW, layout().titleBandH()}; }
 
+Rect App::browserSaveRect() const {
+  // Where the place's room begins, which a long place pushes left.
+  const chrome::TitleRow row = titleRow();
+  const Font& bold = row.bold ? *row.bold : fonts::kBold;
+  const std::string place = readerPageText();
+  const int count = Surface::textWidth(bold, place.c_str()) + chrome::kTitleValueInset;
+  const int right = std::max(count + kTitleCountGap / 2, area().w * kTitleRight / 100);
+  return {area().w - right - kSaveW, 0, kSaveW, layout().titleBandH()};
+}
+
 Rect App::browserGoButton() const { return lowerLeftRow(0, kGoW, kGoLabel); }
 
 // --- The fetch ----------------------------------------------------------------------
@@ -344,9 +373,31 @@ Refresh App::browserFetch(const std::string& url, const char* why) {
   b.fetchTaken = false;
   b.cancelWanted = false;
   b.fetchFromPage = b.page;
+  b.fetchReload = false;
   // The host only: the path may carry a token.
   log("ui: browser fetch host=%s why=%s", hostOf(url).c_str(), why);
   return Refresh::Fast;
+}
+
+Refresh App::browserFollowLink(uint32_t n) {
+  BrowserData& b = browser();
+  const ReaderData& r = webPage();
+  if (!b.page || n >= r.links.size()) return Refresh::None;
+  const std::string url(r.links.url(n));
+  // A page kept already, Saved's copy first, opens at once, with no Wi-Fi;
+  // Reload in the Page menu fetches it again.
+  for (const int l : {1, 0}) {
+    const int k = web::findUrl(b.entries[l], url);
+    if (k < 0) continue;
+    const web::ListEntry e = b.entries[l][static_cast<size_t>(k)];
+    uint64_t bytes = 0;
+    if (e.name.empty() || e.name == b.open.name || !webPages_ || !webPages_->size(e.name, bytes)) continue;
+    log("ui: browser link n=%u host=%s kept=1 list=%s", static_cast<unsigned>(n), hostOf(url).c_str(),
+        kListLogNames[l]);
+    return browserOpenPage(e, false, "link");
+  }
+  log("ui: browser link n=%u host=%s kept=0", static_cast<unsigned>(n), hostOf(url).c_str());
+  return browserFetch(url, "link");
 }
 
 bool App::takeWebFetch(std::string& url) {
@@ -494,6 +545,8 @@ Refresh App::webFetchEnded(const WebFetchEnd& e, uint32_t nowMs) {
     web::ListEntry entry;
     entry.name = e.name;
     entry.url = b.fetchUrl;
+    // Reloaded: at the place it was read to, as near as the new text has it.
+    if (b.fetchReload && b.page && b.open.name == e.name) entry.place = b.reloadPlace;
     if (!b.listsRead) browserReadLists();
     if (!shown) {
       // Kept for later, not opened: the Browser was left meanwhile.
@@ -519,17 +572,20 @@ bool App::browserMenuItem(const char* name, Refresh& r) {
   if (std::strcmp(name, "Go to…") == 0) {
     r = openWebAddress();
   } else if (std::strcmp(name, "Save Page") == 0) {
-    if (!b.page) return true;
-    browserKeepPlace();
-    web::putFirst(b.entries[1], b.open, web::kListMax);
-    browserWriteList(BrowserList::Saved);
-    log("ui: browser saved name=%s saved=%u", b.open.name.c_str(), static_cast<unsigned>(b.entries[1].size()));
+    browserSetSaved(true);
+    r = Refresh::Fast;  // the title row's ribbon
   } else if (std::strcmp(name, "Remove from Saved") == 0) {
-    const int k = web::findPage(b.entries[1], b.open.name);
-    if (k < 0) return true;
-    b.entries[1].erase(b.entries[1].begin() + k);
-    browserWriteList(BrowserList::Saved);
-    log("ui: browser unsaved name=%s saved=%u", b.open.name.c_str(), static_cast<unsigned>(b.entries[1].size()));
+    browserSetSaved(false);
+    r = Refresh::Fast;
+  } else if (std::strcmp(name, "Reload") == 0) {
+    if (!b.page || b.open.url.empty()) return true;
+    browserKeepPlace();
+    const bool busy = b.fetching;
+    r = browserFetch(b.open.url, "reload");
+    if (!busy && b.fetching) {
+      b.fetchReload = true;
+      b.reloadPlace = b.open.place;
+    }
   } else if (std::strcmp(name, "Add Bookmark") == 0) {
     if (!b.page || b.open.url.empty()) return true;
     web::ListEntry m;
@@ -560,7 +616,12 @@ Refresh App::tapBrowser(int x, int y) {
   }
   if (b.page) {
     if (y < layout().titleH()) return Refresh::None;
-    // The left third of the page goes back; the rest goes on.
+    // A link's text, or near it, follows it; between two, the nearer.
+    std::vector<ReaderLinkBox> boxes;
+    readerLinkBoxesShown(boxes);
+    const int link = readerLinkAt(boxes, x, y, kLinkReach);
+    if (link >= 0) return browserFollowLink(static_cast<uint32_t>(link));
+    // Elsewhere the left third of the page goes back; the rest goes on.
     return readerTurn(x < area().w / 3 ? -1 : +1, "tap");
   }
   if (browserGoButton().contains(x, y)) return openWebAddress();
@@ -589,11 +650,21 @@ void App::drawBrowserTitle(Surface& s) const {
   const float cy = a.y + a.h / 2.0f;
   const float chevron[] = {a.x + 28.0f, cy - 10, a.x + 18.0f, cy, a.x + 28.0f, cy + 10};
   s.polyline(chevron, 3, 3, kBlack);
-  // The page's title, cut to leave its place in its text at the right.
+  // Save: a ribbon, filled once Saved, where it stays as the place grows.
+  const Rect sv = browserSaveRect();
+  const float x0 = sv.x + (sv.w - kRibbonW) / 2.0f, x1 = x0 + kRibbonW, xm = x0 + kRibbonW / 2.0f;
+  const float y0 = sv.y + (sv.h - kRibbonH) / 2.0f, y1 = y0 + kRibbonH, yn = y1 - kRibbonNotch;
+  if (browserSaved()) {
+    s.fill({static_cast<int>(x0), static_cast<int>(y0), kRibbonW, kRibbonH - kRibbonNotch}, kBlack);
+    s.fillTriangle(x0, yn, x0, y1, xm, yn, kBlack);
+    s.fillTriangle(x1, yn, x1, y1, xm, yn, kBlack);
+  } else {
+    const float ribbon[] = {x0 + 1, y0 + 1, x1 - 1, y0 + 1, x1 - 1, y1 - 1, xm, yn, x0 + 1, y1 - 1, x0 + 1, y0 + 1};
+    s.polyline(ribbon, 6, 2, kBlack);
+  }
+  // The page's title, cut to end before Save.
   const std::string place = readerPageText();
-  const int count = Surface::textWidth(bold, place.c_str()) + chrome::kTitleValueInset;
-  const int right = std::max(count, area().w * kTitleRight / 100);
-  const std::string t = fitted(bold, webPage().current.title, area().w - kTitleX - right - kTitleCountGap);
+  const std::string t = fitted(bold, webPage().current.title, sv.x - kTitleX - kTitleCountGap / 3);
   s.text(bold, kTitleX, row.textTop, t.c_str(), kBlack);
   if (!place.empty()) chrome::titleValue(s, place.c_str(), area(), row);
 }

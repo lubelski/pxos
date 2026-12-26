@@ -315,14 +315,15 @@ constexpr chrome::Menu kReaderLibraryMenus[] = {{"Options", kReaderOptions, 3}};
 // a page, Save Page and Add Bookmark, or their undoing.
 constexpr const char* kBrowserListOptions[] = {"Go to…", "Font…", "Preferences…", "About"};
 constexpr chrome::Menu kBrowserListMenus[] = {{"Options", kBrowserListOptions, 4}};
-constexpr const char* kBrowserPage[2][2][3] = {
-    {{"Save Page", "Add Bookmark", "Go to…"}, {"Save Page", "Remove Bookmark", "Go to…"}},
-    {{"Remove from Saved", "Add Bookmark", "Go to…"}, {"Remove from Saved", "Remove Bookmark", "Go to…"}}};
+constexpr const char* kBrowserPage[2][2][4] = {
+    {{"Save Page", "Add Bookmark", "Reload", "Go to…"}, {"Save Page", "Remove Bookmark", "Reload", "Go to…"}},
+    {{"Remove from Saved", "Add Bookmark", "Reload", "Go to…"},
+     {"Remove from Saved", "Remove Bookmark", "Reload", "Go to…"}}};
 constexpr chrome::Menu kBrowserPageMenus[2][2][2] = {
-    {{{"Page", kBrowserPage[0][0], 3}, {"Options", kReaderOptions, 3}},
-     {{"Page", kBrowserPage[0][1], 3}, {"Options", kReaderOptions, 3}}},
-    {{{"Page", kBrowserPage[1][0], 3}, {"Options", kReaderOptions, 3}},
-     {{"Page", kBrowserPage[1][1], 3}, {"Options", kReaderOptions, 3}}}};
+    {{{"Page", kBrowserPage[0][0], 4}, {"Options", kReaderOptions, 3}},
+     {{"Page", kBrowserPage[0][1], 4}, {"Options", kReaderOptions, 3}}},
+    {{{"Page", kBrowserPage[1][0], 4}, {"Options", kReaderOptions, 3}},
+     {{"Page", kBrowserPage[1][1], 4}, {"Options", kReaderOptions, 3}}}};
 // Files (docs/files.md).
 constexpr const char* kFilesShow[] = {"Show Hidden Files"};
 constexpr const char* kFilesHide[] = {"Hide Hidden Files"};
@@ -3244,8 +3245,13 @@ Refresh App::tapScreen(int x, int y) {
   // Datebook's previous and next arrows keep the title row's right.
   if (screen_ == Screen::Datebook && (datebookArrow(0).contains(x, y) || datebookArrow(1).contains(x, y)))
     return tapDatebook(x, y);
-  // The Browser's Back keeps the title row's left, on a page.
+  // The Browser's Back keeps the title row's left, on a page, and Save its
+  // place before the page's number.
   if (screen_ == Screen::Browser && browser().page && browserBackRect().contains(x, y)) return browserBack();
+  if (screen_ == Screen::Browser && browser().page && browserSaveRect().contains(x, y)) {
+    browserSetSaved(!browserSaved());
+    return Refresh::Fast;
+  }
   if (y >= 0 && y < row.h) return toggleMenu();
   if (inEditor()) return tapMemoView(x, y);
   if (kbBelow() && y >= kbRuleY()) {

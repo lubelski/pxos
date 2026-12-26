@@ -2,8 +2,10 @@
 # an empty Recent, Go to... with an address typed on the keyboard (a bare
 # host, so https:// is added and the site's front page redirects to its
 # list), the fetch, the page opened and turned, Back to Recent holding it,
-# its row opening the copy at its place with no fetch, and Home turning off
-# the radio the fetch kept on.
+# its row opening the copy at its place with no fetch. Then a tap on the
+# list's first link fetching its article, Back to the list, the same link
+# opening the article's copy with no fetch, and Home turning off the radio
+# the fetches kept on.
 0:WAIT:^ui: shown screen=launcher .*n=1
 0:SERIAL:wifi network Placeholder Net
 0:WAIT:^ui: wifi network set=1
@@ -79,7 +81,28 @@
 0:WAIT:^ui: browser row list=recent row=1
 0:WAIT:^ui: browser open name=pages.example.test.html place=[1-9][0-9]* back=0 why=list
 0:WAIT:^ui: shown screen=browser:page page=2/
-# Home: the radio the fetch kept on goes off.
+200:KEY:LEFT
+0:WAIT:^ui: reader page to=1/
+# The first link, "12 48" (a story's comments): not kept, so fetched.
+200:TAP:77,232
+0:WAIT:^ui: browser link n=0 host=pages.example.test kept=0$
+0:WAIT:^ui: browser fetch host=pages.example.test why=link
+0:WAIT:^ui: web fetch done ok=1 reason=none status=200 redirects=0 
+0:WAIT:^ui: browser open name=pages\.example\.test[^ ]*\.html place=0 back=1 why=fetch
+0:WAIT:^ui: shown screen=browser:page page=1/
+0:SHOT:browser-article.png
+# Back: the list, at its place.
+200:TAP:20,20
+0:WAIT:^ui: browser back to name=pages.example.test.html left=0
+0:WAIT:^ui: shown screen=browser:page page=1/
+# The same link again: the article's copy, at once.
+200:TAP:77,232
+0:WAIT:^ui: browser link n=0 host=pages.example.test kept=1 list=recent
+0:WAIT:^ui: browser open name=pages\.example\.test[^ ]*\.html place=0 back=1 why=link
+0:WAIT:^ui: shown screen=browser:page page=1/
+200:TAP:20,20
+0:WAIT:^ui: browser back to name=pages.example.test.html left=0
+# Home: the radio the fetches kept on goes off.
 200:HOME
 0:WAIT:^ui: browser radio off why=left
 0:WAIT:^ui: shown screen=launcher

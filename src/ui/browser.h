@@ -53,6 +53,9 @@ struct BrowserData {
   bool cancelWanted = false;
   // Back to push when the fetch ends well: the page open when it began.
   bool fetchFromPage = false;
+  // Reload: the page open fetched again, opened again at its place.
+  bool fetchReload = false;
+  uint32_t reloadPlace = 0;
   // The Go to… dialog's field.
   std::string address;
 };

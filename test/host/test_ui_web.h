@@ -63,11 +63,12 @@ void test_reader_web_page() {
   CHECK(r.app.webPageTitle() == "Placeholder News \xE2\x80\x93 newest first");
   std::vector<App::WebLinkShown> shown = r.app.webLinksShown();
   renderBoth(r.app, r.t, "reader-web-links");
-  // Every link on one page or the next: a box for each line of its text.
+  // Every link on one page or the next (the side button turns: a tap would
+  // follow one): a box for each line of its text.
   std::set<uint32_t> seen;
   for (const App::WebLinkShown& l : shown) seen.insert(l.link);
   for (int page = 1; page < pageOf(r).second; ++page) {
-    r.tap(400, 400);
+    r.key(Key::RightButton);
     for (const App::WebLinkShown& l : r.app.webLinksShown()) seen.insert(l.link);
   }
   CHECK(seen.size() == 16 && *seen.begin() == 0 && *seen.rbegin() == 15);

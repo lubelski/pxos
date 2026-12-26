@@ -17,6 +17,9 @@
 //   https://pages.example.test/links      200, a list of links (an
 //                                          aggregator's front page)
 //   https://pages.example.test/lamps      200, an article with links
+//   https://pages.example.test/item?id=101  the same article: the list's
+//                                          first link, which the Browser's
+//                                          scenario taps
 //   https://pages.example.test/story      302 to /lamps, so its links are
 //                                          read against /lamps
 //   https://pages.example.test/           302 to /links, the site's front
@@ -94,7 +97,7 @@ std::string serve(const std::string& host, bool tls, const std::string& request)
     const std::string links(web_pages::kLinks, web_pages::kLinksBytes);
     return response("200 OK", html + "Content-Length: " + std::to_string(links.size()) + "\r\n", links);
   }
-  if (target == "/lamps") {
+  if (target == "/lamps" || target == "/item?id=101") {
     const std::string lamps(web_pages::kLamps, web_pages::kLampsBytes);
     return response("200 OK", html + "Content-Length: " + std::to_string(lamps.size()) + "\r\n", lamps);
   }
