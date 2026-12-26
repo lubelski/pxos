@@ -7860,6 +7860,7 @@ void test_scroll_bar_style() {
 #include "test_ui_datebook.h"
 #include "test_ui_clock_format.h"
 #include "test_ui_reader_book.h"
+#include "test_ui_web.h"
 #include "test_ui_drive.h"
 #include "test_ui_icon_stipple.h"
 #include "test_ui_splash.h"
@@ -7931,6 +7932,7 @@ int main(int argc, char** argv) {
     test_reader_full_screen();
   test_reader_block_quote();
     test_reader_book();
+    test_reader_web_page();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
   }
@@ -8100,6 +8102,7 @@ int main(int argc, char** argv) {
   test_reader_full_screen();
   test_reader_block_quote();
   test_reader_book();
+  test_reader_web_page();
   test_kerning();
   test_substitute_letters();
   test_fonts_drafts();

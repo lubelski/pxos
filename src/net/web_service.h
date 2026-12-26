@@ -35,9 +35,10 @@ struct WebFns {
   void (*off)() = nullptr;
   bool (*isOn)() = nullptr;
   Credentials (*credentials)() = nullptr;
-  // Saves `len` bytes as kWebFolder/<name>, replacing any file of that
-  // name: "none", or why not ("no_card", "card_full", "card_write").
-  const char* (*save)(const std::string& name, const uint8_t* data, size_t len) = nullptr;
+  // Saves `len` bytes as kWebFolder/<name>, and `meta` beside it as its
+  // sidecar, <name>.meta (web/web_pages.h), replacing any files of those
+  // names: "none", or why not ("no_card", "card_full", "card_write").
+  const char* (*save)(const std::string& name, const uint8_t* data, size_t len, const std::string& meta) = nullptr;
   // "ui: heap when=..." for `when` (web_before, web_joined, web_connected,
   // web_body, web_after). Null: none.
   void (*heap)(const char* when) = nullptr;

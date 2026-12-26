@@ -5721,3 +5721,63 @@ app0's 3 MB. The roots are 52 KB of that; most of the rest is mbedTLS.
 Book covers had already taken the app past the old 2 MB slot the same day
 (`test_flash.py` and x4-pro-bringup.md cover what that means for a move
 from the old layout).
+
+## 2026-12-26: A fetched page in the Reader
+
+The second step toward the text browser ([web.md](web.md#reading-a-page)):
+`web open <name>` shows a page `web fetch` kept, in the Reader's page view,
+its links underlined. The owner chose tapping a link's text directly, which
+is the next step; this one lays out where each link is so a tap can find
+it.
+
+**Decision: a new HTML front end, not the EPUB parser widened.** A book's
+chapter is XHTML and its reader (`book::XmlReader`) is not raw-text aware:
+a `<` in a script breaks it. Web pages need raw text elements, void
+elements, unclosed and misnested tags, the old entities written without
+`;`, charsets declared in a header or a `<meta>`, and links kept. So
+`src/web/html_page.cpp` has its own tokenizer and emits the same
+`book::Chapter` blocks the EPUB parser does, using the book code's text
+helpers (UTF-8, the entity table, the Windows-1252 table) and changing
+none of it. The Reader's layout and drawing take the blocks as they are.
+
+**Decision: the article by structure, three rules, no scoring.** `<main>`
+if it holds a fifth of the text, else the dominant `<article>`, else the
+body; inside it menus, asides, footers and forms are dropped; if that
+loses three quarters of the text the page is read again whole. A
+readability-style scorer would do better on messy pages and cost much
+more code and time on the chip. The fallback is what keeps a link list
+page (the owner's aggregator) a list: there the stories are the page,
+not chrome around an article.
+
+**Decision: a `<p>` or `<div>` inside a link does not end its block.** An
+aggregator wraps a story's counts in a link around a paragraph; ending
+the block there would split each story into two items.
+
+**Decision: a sidecar beside each page, not an index.** `<page>.meta`
+holds the URL asked for, the one redirects ended at (what relative links
+resolve against), the `Content-Type` (its charset) and the `<title>`. One
+small text file a page keeps the card the only record, survives a page
+copied or deleted by hand, and gives the next step's list of kept pages
+their titles without reading every page.
+
+**Decision: a page is opened as the Reader's book, with no place kept.**
+`ReaderData` gains a web flag; the book-only paths (`spineCount`,
+chapter sizes, contents, saving the place) check it. The library lists
+books only, and going to it closes the page. Keeping a page's place, and
+listing pages, wait for the kept list the next step decides.
+
+**Decision: 2 MiB, the fetch's cap, all the way through.** The EPUB
+chapter cap of 1 MB guards against one enormous chapter among many; a page
+is one chapter and already had to fit in 2 MiB of PSRAM to be fetched. So
+any page a fetch kept opens, and a larger file fails with a message. Room
+for the text is asked for before parsing, so a page that does not fit
+says so and the device goes on.
+
+**Charsets: what is decoded and what is not.** UTF-8, Windows-1252 (and
+ISO-8859-1 and US-ASCII read as it, as browsers do) and ISO-8859-15. Any
+other is read as UTF-8 and the log says so: the fonts have 215 glyphs, so
+a Cyrillic or Japanese page would be boxes whatever the decoding.
+
+**The flash it costs.** The app went from 2,477,488 to 2,502,496 bytes
+(+25,008), 79.6% of app0's 3 MB: the HTML front end, its entity table,
+the sidecar and the Reader's web paths.

@@ -87,4 +87,83 @@ inline const uint8_t kArticleGzip[] = {
 };
 constexpr size_t kArticleGzipBytes = sizeof(kArticleGzip);  // 738
 
+// A list of links, as a news aggregator's front page is laid out: a site
+// header with its menu, a filter of in-page links, then entries whose
+// counts are a link to the discussion (a paragraph inside the link) and
+// whose title is a link to the story. Every site in it is a placeholder.
+// Served by the simulator at https://pages.example.test/links.
+inline const char kLinks[] =
+    "<!doctype html>\n"
+    "<html><head><meta charset=utf-8><title>Placeholder News &ndash; newest first</title>\n"
+    "<script>if (a < b && c > d) document.write('<p>not text</p>');</script>\n"
+    "<style>.row { display: flex } p > span { color: gray }</style></head>\n"
+    "<body><header><h1><a href=\"/\">Placeholder News</a></h1>\n"
+    "<nav><ul><li><a href=\"/\">new</a><li><a href=\"/best\">best</a><li><a href=\"/ask\">ask</a></ul></nav></header>\n"
+    "<ul class=filter><li><a href=\"#\">top 10</a><li><a href=\"#\">top 20</a><li><a href=\"#\">all</a></ul>\n"
+    "<ul class=entries>\n"
+    "<li class=entry><a href=\"/item?id=101\"><p class=row><span>12</span> <span>48</span></p></a>"
+    "<a class=link href=\"https://blog.example.test/2026/tide-tables\">Reading tide tables by hand "
+    "<span class=source>(blog.example.test)</span></a>\n"
+    "<li class=entry><a href=\"/item?id=102\"><p class=row><span>3</span> <span>17</span></p></a>"
+    "<a class=link href=\"https://notes.example.test/lamps\">A short history of lighthouse lamps "
+    "<span class=source>(notes.example.test)</span></a>\n"
+    "<li class=entry><a href=\"/item?id=103\"><p class=row><span>40</span> <span>112</span></p></a>"
+    "<a class=link href=\"item?id=103\">Ask: What do you keep a paper ledger for?</a>\n"
+    "<li class=entry><a href=\"/item?id=104\"><p class=row><span>7</span> <span>29</span></p></a>"
+    "<a class=link href=\"https://press.example.test/fog-signals?ref=front&amp;page=1\">Fog signals, "
+    "from cannon to diaphone <span class=source>(press.example.test)</span></a>\n"
+    "<li class=entry><a href=\"/item?id=105\"><p class=row><span>0</span> <span>5</span></p></a>"
+    "<a class=link href=\"https://maps.example.test/coast\">Show: A map of every light on the coast "
+    "<span class=source>(maps.example.test)</span></a>\n"
+    "<li class=entry><a href=\"/item?id=106\"><p class=row><span>21</span> <span>64</span></p></a>"
+    "<a class=link href=\"//cdn.example.test/charts/1890.html\">Charts from 1890, scanned "
+    "<span class=source>(cdn.example.test)</span></a>\n"
+    "<li class=entry><a href=\"/item?id=107\"><p class=row><span>9</span> <span>33</span></p></a>"
+    "<a class=link href=\"https://wiki.example.test/wiki/Fresnel_lens\">Fresnel lens "
+    "<span class=source>(wiki.example.test)</span></a>\n"
+    "<li class=entry><a href=\"/item?id=108\"><p class=row><span>2</span> <span>11</span></p></a>"
+    "<a class=link href=\"https://radio.example.test/beacons\">Why radio beacons went quiet "
+    "<span class=source>(radio.example.test)</span></a>\n"
+    "</ul>\n"
+    "<footer><p>Placeholder News is a placeholder. <a href=\"/about\">About</a></p></footer>\n"
+    "<form action=\"/search\"><input name=q><button>Search</button></form>\n"
+    "</body></html>\n";
+constexpr size_t kLinksBytes = sizeof(kLinks) - 1;
+
+// An article whose text holds links, relative and absolute, among the
+// things an article has: a byline, a quote, a list, a figure caption,
+// entities, curly quotes, a letter and a sign the fonts lack, and the
+// site's menu, sidebar and footer around it. Written for this project.
+// Served by the simulator at https://pages.example.test/lamps.
+inline const char kLamps[] =
+    "<!DOCTYPE html>\n"
+    "<html lang=en><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\n"
+    "<title>A short history of lighthouse lamps | Placeholder Notes</title>\n"
+    "<base href=\"https://pages.example.test/notes/\"></head>\n"
+    "<body><div class=site><nav class=menu><a href=\"/\">Placeholder Notes</a> &middot; <a href=\"/archive\">Archive</a></nav>\n"
+    "<main><article>\n"
+    "<h1>A short history of lighthouse lamps</h1>\n"
+    "<p class=byline>By A. Keeper &middot; 3&nbsp;min read</p>\n"
+    "<p>Before electricity, a light was a fire. The first towers burned wood, then coal, in an open "
+    "brazier on the roof &mdash; bright on a clear night and useless in rain. See "
+    "<a href=\"fires.html\">the fires</a> for how keepers fed them.</p>\n"
+    "<p>Oil lamps came next. The <a href=\"https://wiki.example.test/wiki/Argand_lamp\">Argand lamp</a>, "
+    "with its hollow wick and glass chimney, burned ten times brighter than a candle, and a ring of them "
+    "behind polished reflectors could be seen for twenty miles.\n"
+    "<p>Then the lens. Augustin Fresnel&#8217;s design bent the light of one lamp into a flat beam, "
+    "and the old reflectors went for scrap:\n"
+    "<blockquote><p>&ldquo;One lamp, well lensed, does the work of eighty.&rdquo;</blockquote>\n"
+    "<p>The order of a lens said how big it was:</p>\n"
+    "<ul><li>First order, for the coast: the tallest, nearly four metres.<li>Third order, for harbours."
+    "<li>Sixth order, for piers and rivers &ndash; about the size of a bucket.</ul>\n"
+    "<figure><img src=\"lens.png\" alt=\"A lens\"><figcaption>A third&#x2011;order lens, "
+    "&lambda; for its focal length.</figcaption></figure>\n"
+    "<p>Kerosene, gas and finally electric bulbs followed, each <a href=\"/notes/bulbs\">brighter</a> "
+    "and each needing less of the keeper, until a timer and a spare bulb needed nobody at all. "
+    "<a href=\"#top\">Back to the top</a>, or <a href=\"mailto:keeper@example.test\">write in</a>.</p>\n"
+    "</article></main>\n"
+    "<aside><h2>Related</h2><ul><li><a href=\"/fog\">Fog signals</a><li><a href=\"/charts\">Old charts</a></ul></aside>\n"
+    "<footer>&copy; 2026 Placeholder Notes &#128161;</footer></div></body></html>\n";
+constexpr size_t kLampsBytes = sizeof(kLamps) - 1;
+
 }  // namespace web_pages

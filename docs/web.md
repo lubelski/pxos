@@ -1,15 +1,20 @@
-# Web fetch
+# Web fetch and web pages
 
 `web fetch <url>` over serial fetches one page over HTTPS or HTTP and
-writes its body to the card, in `/pxos/web/`. It is the first step toward
-a small text browser on the device, with no proxy: the page comes straight
-from the site, over the device's own Wi-Fi and TLS. Later steps read the
-file (HTML to text, links, a reading view) and keep pages to read later,
-so a page read twice costs one fetch. This step has no screen of its own.
+writes its body to the card, in `/pxos/web/`, with a small sidecar file
+saying where it came from. `web open <name>` shows a page fetched that way
+in the Reader's page view: its text as the Reader sets a book's, its links
+underlined. These are the first steps toward a small text browser on the
+device, with no proxy: the page comes straight from the site, over the
+device's own Wi-Fi and TLS, and is read from the card after, so a page
+read twice costs one fetch. Next come tapping a link, going back, a list
+of kept pages and typing a URL. Nothing here has a screen of its own yet,
+and the Reader's library lists books only.
 
-**It has not run on the device yet.** The host tests and the simulator
-cover everything but the radio, the TLS handshake and the card's own
-timing. What to try on the device is at the end.
+**None of it has run on the device yet.** The host tests and the
+simulator cover everything but the radio, the TLS handshake, the card's
+own timing and how long the chip takes to read a large page. What to try
+on the device is at the end.
 
 ## The command
 
@@ -18,6 +23,9 @@ timing. What to try on the device is at the end.
 | `web fetch <url>` | fetches the page, asking for gzip, and writes it to `/pxos/web/` |
 | `web fetch <url> identity` | the same, asking for the page uncompressed |
 | `web status` | `ui: web status busy=0\|1 radio=on\|off` |
+| `web list` | a line `ui: web page name= bytes= meta=0\|1` for each page in `/pxos/web/`, A to Z, then `ui: web list pages=` |
+| `web open <name>` | the page of that file name in the Reader (see [Reading a page](#reading-a-page)) |
+| `web open <url>` | the same, by the URL it was fetched from: its file's name worked out as the fetch did, as HTML |
 
 The URL is `http://` or `https://`, a host name (no user name or
 password, no IPv6 literal), an optional port, and a path, 512 bytes at
@@ -70,7 +78,8 @@ its own. The main loop, the screen and the buttons go on.
 5. **The card.** Under the card's lock, on the fetch's task: the body is
    written as `<name>.tmp`, any earlier file of that name removed, and the
    temporary one renamed, so a write cut short never leaves half a page
-   under the page's name. The Reader and the card's copy wait for it, by
+   under the page's name. Its sidecar, `<name>.meta`, is written the same
+   way after it (below). The Reader and the card's copy wait for it, by
    estimate a fraction of a second for a 100 KB page and a few seconds for
    2 MiB (the device will say). A fetch that would leave less than 1 MB
    free on the card fails first.
@@ -81,6 +90,28 @@ query with every run of other characters as one `-`, then `.html`, `.txt`
 or `.bin` from the `Content-Type`. Longer than 96 characters, it is cut and
 ends in a hash of the whole URL. `https://news.example.test/item?id=42`
 gives `news.example.test-item-id-42.html`.
+
+### The sidecar
+
+Beside each page, `<name>.meta` keeps what the page's file does not say,
+as text, a `key: value` line each after a first line `pxos-web-page 1`:
+
+```
+pxos-web-page 1
+url: https://pages.example.test/story
+final-url: https://pages.example.test/lamps
+content-type: text/html; charset=utf-8
+title: A short history of lighthouse lamps | Placeholder Notes
+bytes: 2028
+```
+
+`final-url` is where the redirects ended, what the page's relative links
+are read against. `content-type` gives its charset. `title` is the page's
+`<title>`, read from its first 64 KB when it is HTML, for a later list of
+kept pages. A reader passes over a key it does not know, so fields can be
+added. A page with no sidecar (one fetched before there were sidecars, or
+whose sidecar did not write) still opens, with no title and only its
+absolute links. `src/web/web_pages.h` reads and writes it.
 
 ### Certificates
 
@@ -163,6 +194,125 @@ The heap lines are the device's (`ui: heap when=` as elsewhere,
 | `too_large`, `no_memory` | past 2 MiB; no PSRAM for the body |
 | `no_card`, `card_full`, `card_write` | no card; less than 1 MB would be left; the write failed (the card is looked at again, as a failed copy does) |
 
+## Reading a page
+
+`web open` opens the Reader, as `dev open reader` would, then shows the
+page in place of a book: one chapter, its text set as a book's is, with
+the Reader's font and preferences, its pages turned the same way, and its
+links underlined. The title row has the page's title, else its site's
+name. Its Contents is the one page. Home and back to the Reader is the
+page again, until the device restarts. Going to the library closes it,
+and the library lists books only. The page keeps no place, so it opens at
+its start each time. It logs:
+
+| Line | When |
+|---|---|
+| `ui: reader web open name= bytes= meta=0\|1` | opening, with whether it has a sidecar |
+| `ui: reader web page name= bytes= text= blocks= links= links_dropped= extract= charset= decoded= known= cut= ms= result=` | read from the card and parsed, each time its chapter is wanted (opening, and back from elsewhere) |
+| `ui: reader web close name=` | the library shown |
+| `ui: web open refused reason=missing\|no_card\|url` | no page of that name, no card, or a URL that does not parse |
+
+### From HTML to the Reader's blocks
+
+`src/web/html_page.h` turns the page into the blocks an EPUB's chapter
+gives (`book/epub.h`), so the Reader's layout and drawing take it as they
+are. It is its own front end, not the EPUB parser's: a book's chapter is
+XHTML, a web page is whatever its author wrote. It is meant to read tag
+soup as a browser forgives it, cheaply, not to lay a page out:
+
+- **Tags.** `script`, `style`, `textarea` and `title` are read as raw
+  text to their end tag, so a `<` in a script is not a tag. Comments,
+  doctypes and processing instructions are passed over. A `<` that starts
+  no tag is text. `br`, `img`, `input` and the other void elements need no
+  end tag, an end tag that closes nothing is ignored, and an element left
+  open ends with its block.
+- **Blocks.** Headings, paragraphs and list items (with `•` or their
+  number), as the EPUB parser makes them. A table row is a block, its
+  cells a space apart. Block quotes are marked, `<pre>` is kept as
+  written, `<br>` is a line break. A `<p>` or `<div>` inside a link does
+  not end the block, so a link wrapped around a block or two (an
+  aggregator's counts, say) reads as one run.
+- **Dropped always.** Scripts, styles, `head`, `noscript`, `template`,
+  `svg`, `math`, frames, objects, media, canvas, form controls, and any
+  element marked `hidden` or `aria-hidden="true"`. No pictures: an
+  `<img>` is nothing, and a link holding only a picture is not kept.
+- **Entities.** XML's, HTML 4's (Latin-1, Greek, mathematics, arrows,
+  punctuation) and the HTML 5 names pages use, numeric ones (a C1 number
+  read as Windows-1252's character, as browsers do), and the old names
+  written without their `;` (`&amp`, `&nbsp`, `&copy`, ...). In an
+  attribute, an old name followed by `=` or a letter is left as written,
+  so a query's `&copy=3` stays.
+- **Charsets.** The `Content-Type`'s charset, else a `<meta charset>` or
+  `http-equiv` one, else UTF-8. A UTF-8 byte order mark wins. UTF-8,
+  Windows-1252, ISO-8859-1 and US-ASCII (both read as Windows-1252, as
+  browsers do) and ISO-8859-15 are decoded. Any other is read as UTF-8,
+  with a byte that is not UTF-8 taken as Windows-1252, and the log says
+  `known=0`. So a Shift_JIS or KOI8-R page shows its ASCII and little
+  else. The fonts would have nothing to draw for most of those characters
+  anyway ([fonts.md](fonts.md)).
+- **Characters the fonts lack.** The Unicode spaces become a space, the
+  narrow no-break space a no-break space, the hyphens `-`, and marks that
+  draw nothing (zero-width, direction marks, emoji presentation selectors)
+  are dropped. The rest is left to the fonts, which draw a Latin letter
+  they lack as its base letter with a mark and anything else as an empty
+  box ([reader.md](reader.md)). An emoji is a box.
+
+### The article, cheaply
+
+No scoring of paragraphs, as a reading mode does: three rules, from the
+page's structure, with visible text counted in a first pass.
+
+1. The page's `<main>`, or `role="main"`, when it holds at least a fifth
+   of the page's text.
+2. Else its largest `<article>`, when that holds half of all its
+   articles' text and a fifth of the page's. A blog's front page, many
+   articles of a size, fails this and goes on to the body.
+3. Else the whole body.
+
+Inside what is chosen, `nav`, `aside`, `footer` and `form` are dropped,
+and the site's `<header>` too when it is the whole body. If that drops
+three quarters of the text (a page wrapped in a `<form>`, a list of links
+in a `<nav>`), the page is read again whole with only the "dropped
+always" list left out. `extract=` in the log says which: `main`,
+`article`, `body` or `all`. A link list page such as an aggregator's front
+page comes through as its list, one item a story, each with its links.
+
+### Links
+
+Each `<a href>` with text keeps the range of its text in the chapter and
+its URL, resolved against `<base href>`, else the page's `final-url`.
+Kept: `http` and `https` addresses of at most 512 bytes (what a fetch
+takes), without their `#fragment`, spaces and bytes past ASCII
+%-escaped. Not kept, and counted in `links_dropped`: a link to a place in
+the same page, `javascript:`, `mailto:` and other schemes, a link with no
+text, and any past the 5,000th. A link's text is underlined, a solid line
+a pixel deep, two pixels under the baseline, as wide as the text.
+
+`src/ui/reader_links.h` gives the box of each line of a link's text on
+the page shown, as the page draws it. The underline is drawn from it,
+and `readerLinkAt()` finds the link at a point, or the nearest within a
+few pixels, for the next step's taps.
+
+### Size
+
+A page of up to 2 MiB opens, the most a fetch keeps. A larger file in
+`/pxos/web/` (copied there some other way) shows "This page is larger
+than 2 MB, the most the Reader opens." Its text is cut at 2 MiB with a
+line saying so, which only a page of almost nothing but text reaches.
+
+Opening reads the whole file into PSRAM, then asks for room for its text
+before parsing, so a page too big for what is left shows "There is not
+enough memory to open this page." and does not stop the device. At most
+it holds the file (2 MiB), its text (at most as long), its blocks and
+links, and its laid-out lines, about 5 MiB at the very worst, all in
+PSRAM, and the file is let go once parsed. A book's chapter is capped at
+1 MB of text because a book has many and one in the middle may be
+enormous. A web page is one chapter, and 2 MiB is what a fetch already
+had to fit in PSRAM, so the same cap holds the whole way through rather
+than a page fetched whole and then refused. On the host a 2 MiB page
+parses in about 150 ms with the sanitizers on. On the chip, by estimate,
+a few seconds, and a typical article of 50 to 300 KB well under one.
+
 ## Where the code is
 
 | File | What |
@@ -173,7 +323,12 @@ The heap lines are the device's (`ui: heap when=` as elsewhere,
 | `src/net/web_worker_esp32.cpp` | the device's task |
 | `src/net/root_bundle*.{h,cpp}`, `scripts/make_root_bundle.py` | the roots |
 | `sim/web_model.cpp`, `sim/web_worker.cpp` | the simulator's sites and its worker |
-| `test/host/test_web.cpp`, `test/host/web_pages.h` | the host tests and their placeholder page |
+| `src/web/html_page.h`, `.cpp` | a page's HTML into the Reader's blocks, its links and its title |
+| `src/web/web_pages.h`, `.cpp` | the sidecar, and the pages read from the card |
+| `src/ui/app_reader_web.cpp` | the Reader with a web page open: `App::openWebPage()` |
+| `src/ui/reader_links.h`, `.cpp` | where a page's links are drawn, for the underline and for taps |
+| `test/host/test_web.cpp`, `test/host/web_pages.h` | the fetch's host tests, and the placeholder pages they and the simulator share |
+| `test/host/test_web_page.cpp`, `test/host/test_ui_web.h` | the host tests for reading a page, in tag soup written for them, and the Reader with one open |
 
 The https connection is made in two steps so the log can tell them apart:
 TCP first with the handshake held back (`setPlainStart()`), then the
@@ -188,12 +343,15 @@ simulator's clock (a lookup 25 ms, a connection 45, a handshake 850, the
 first byte 150): `https://pages.example.test/article` (gzipped when asked),
 `/chunked`, `http://pages.example.test/old` (301 to https), `/moved` (a
 relative redirect), `/loop`, `/missing` (404), `/huge`, `/brotli`,
-`/notes.txt`, `https://expired.example.test/` (a certificate that fails),
+`/notes.txt`, `/links` (a list of links, as an aggregator's front page),
+`/lamps` (an article with links), `/story` (a redirect to `/lamps`),
+`https://expired.example.test/` (a certificate that fails),
 `https://slow.example.test/` (connects, then silence), and any other name
 fails to resolve. The scenarios `ui-web-fetch` and
-`ui-web-fetch-no-network` run every one, and `sim_test.sh` checks the
-pages on the card and that no log line holds a path, the password or the
-network's name.
+`ui-web-fetch-no-network` run every one, and `ui-web-open` fetches the
+list and the article and opens them in the Reader. `sim_test.sh` checks
+the pages and their sidecars on the card and that no log line holds a
+path, the password or the network's name.
 
 ## What to try on the device
 
@@ -218,9 +376,24 @@ Preferences > Wi-Fi), and the serial monitor open:
    type `sync <address>`: `reason=radio_busy`.
 8. Take the card out and fetch: `reason=card_write`, the card looked at
    again, and the next fetch refused with `no_card`.
+9. `web list`: each page fetched, `meta=1`.
+10. `web open https://hckrnews.com/` (or by its name from `web list`):
+    the Reader shows the stories as a list, each with its counts and its
+    title underlined. Note the `reader web page` line's `ms`, `links` and
+    `extract=`, and `ui: heap when=reader_chapter`.
+11. Fetch an article from it and `web open` its URL: the article without
+    the site's menu or sidebar, `extract=main` or `article` on most sites.
+    Turn its pages, go Home and back (the page again), then to the
+    library (books only, `reader web close`).
+12. A large page, for the time to read it: `web fetch` a long Wikipedia
+    article, then `web open` it, and note `ms` and the heap line.
+13. A page in an old charset, if one comes to hand: `charset=` and
+    `decoded=windows-1252`.
 
 What only the device can show: whether the handshake fits in internal RAM
 beside everything else (`web_connected`'s `free` and `largest`, and
 `most_used`), how deep the task's stack goes, how long a handshake takes
-on this chip, the card's write time for a large page, and whether any site
-needs a root that is not in the bundle.
+on this chip, the card's write time for a large page, whether any site
+needs a root that is not in the bundle, how long the chip takes to read and
+parse a page (the `reader web page` line's `ms`), and how the underline
+reads on the panel.

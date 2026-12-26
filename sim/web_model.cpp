@@ -14,6 +14,11 @@
 //   https://pages.example.test/huge       200, saying 3,000,000 bytes
 //   https://pages.example.test/brotli     200, Content-Encoding: br
 //   https://pages.example.test/notes.txt  200, text/plain
+//   https://pages.example.test/links      200, a list of links (an
+//                                          aggregator's front page)
+//   https://pages.example.test/lamps      200, an article with links
+//   https://pages.example.test/story      302 to /lamps, so its links are
+//                                          read against /lamps
 //   https://expired.example.test/...      the handshake fails: an expired
 //                                          certificate (mbedTLS's -0x2700,
 //                                          flags 0x1)
@@ -82,6 +87,15 @@ std::string serve(const std::string& host, bool tls, const std::string& request)
     const std::string notes = "wind, sea, sky\n";
     return response("200 OK", "Content-Type: text/plain\r\nContent-Length: " + std::to_string(notes.size()) + "\r\n", notes);
   }
+  if (target == "/links") {
+    const std::string links(web_pages::kLinks, web_pages::kLinksBytes);
+    return response("200 OK", html + "Content-Length: " + std::to_string(links.size()) + "\r\n", links);
+  }
+  if (target == "/lamps") {
+    const std::string lamps(web_pages::kLamps, web_pages::kLampsBytes);
+    return response("200 OK", html + "Content-Length: " + std::to_string(lamps.size()) + "\r\n", lamps);
+  }
+  if (target == "/story") return response("302 Found", "Location: /lamps\r\nContent-Length: 0\r\n", "");
   const std::string missing = "<p>Not here.</p>\n";
   return response("404 Not Found", html + "Content-Length: " + std::to_string(missing.size()) + "\r\n", missing);
 }

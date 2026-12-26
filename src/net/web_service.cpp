@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../web/html_page.h"
+#include "../web/web_pages.h"
+
 namespace net {
 
 void WebService::log(const char* fmt, ...) const {
@@ -83,7 +86,15 @@ bool WebService::work() {
       d.reason = d.fetch.reason;
     } else {
       const std::string name = webFileName(url_, d.fetch.contentType);
-      const char* why = fns_.save ? fns_.save(name, body.data(), body.size()) : "card_write";
+      web::PageMeta meta;
+      meta.url = url_;
+      meta.finalUrl = d.fetch.finalUrl;
+      meta.contentType = d.fetch.contentType;
+      meta.bytes = body.size();
+      if (name.size() > 5 && name.compare(name.size() - 5, 5, ".html") == 0)
+        meta.title = web::pageTitle(std::string_view(reinterpret_cast<const char*>(body.data()), body.size()),
+                                    d.fetch.contentType);
+      const char* why = fns_.save ? fns_.save(name, body.data(), body.size(), web::metaText(meta)) : "card_write";
       if (std::strcmp(why, "none") == 0) {
         d.ok = true;
         d.file = std::string(kWebFolder) + "/" + name;

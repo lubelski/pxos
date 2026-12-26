@@ -275,7 +275,7 @@ void App::writeReaderFile(const char* name, const std::vector<uint8_t>& bytes, i
 uint16_t App::readerFar() const {
   const ReaderData& r = reader();
   // Its last page is all of it.
-  if (r.spine == r.book.spineCount() - 1 && r.pagesSpine == r.spine && r.pages.pageOf(r.offset) == r.pages.pages() - 1)
+  if (r.spine == readerSpines() - 1 && r.pagesSpine == r.spine && r.pages.pageOf(r.offset) == r.pages.pages() - 1)
     return kReaderWhole;
   return static_cast<uint16_t>(readerPosition(false) * kReaderWhole / std::max<uint64_t>(readerMap().total(), 1));
 }
@@ -288,7 +288,7 @@ void App::saveReaderState(const char* why) {
   const ReaderView view = r.open ? readerView_ : ReaderView::Library;
   v[kReaderStateView] = static_cast<uint32_t>(view);
   uint32_t place = 0;
-  if (r.open) {
+  if (r.open && !r.web) {
     // The book open first; the others after it as they were, without it.
     place = readerPlace(r.spine, r.offset);
     int n = 1;
@@ -312,7 +312,7 @@ void App::saveReaderState(const char* why) {
   const bool changed = setAppState(readerState_, v);
   log("ui: app state save app=reader view=%s book=%08lx place=%d:%lu changed=%d why=%s",
       kViewNames[static_cast<int>(view)], static_cast<unsigned long>(r.open ? r.current.key : 0),
-      r.open ? r.spine : 0, static_cast<unsigned long>(r.open ? r.offset : 0), changed ? 1 : 0, why);
+      r.open && !r.web ? r.spine : 0, static_cast<unsigned long>(r.open && !r.web ? r.offset : 0), changed ? 1 : 0, why);
 }
 
 void App::leaveReader() {
@@ -323,6 +323,9 @@ void App::leaveReader() {
   r.chapter.clear();
   r.chapter.text.shrink_to_fit();
   r.chapter.blocks.shrink_to_fit();
+  r.links.clear();
+  r.links.urls.shrink_to_fit();
+  r.links.list.shrink_to_fit();
   r.pages.lines.clear();
   r.pages.lines.shrink_to_fit();
   r.pages.firstLine.clear();
@@ -346,14 +349,16 @@ Refresh App::openReader(const char* why) {
   log("ui: app state load app=reader view=%s book=%08lx place=%d:%lu why=%s",
       kViewNames[std::min<uint32_t>(view, 2)], static_cast<unsigned long>(key), readerPlaceSpine(place),
       static_cast<unsigned long>(readerPlaceOffset(place)), why);
-  // The book still open (back from Preferences, or a wake), as it was.
-  if (view != 0 && r.open && r.current.key == key) {
+  // The book still open (back from Preferences, or a wake), as it was; a
+  // web page too, which keeps no place of its own.
+  if (view != 0 && r.open && (r.web || r.current.key == key)) {
     readerView_ = view == 2 ? ReaderView::Contents : ReaderView::Page;
     readerWaiting_ = false;
     readerReopen_ = false;
     return Refresh::Fast;
   }
   r.open = false;
+  r.web = false;
   r.source.reset();
   readerView_ = ReaderView::Library;
   readerReopen_ = view != 0 && key != 0;
@@ -520,6 +525,8 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
   ReaderData& r = reader();
   const ReaderShelfBook book = b;  // `b` may be an element of the shelf
   r.open = false;
+  r.web = false;
+  r.links.clear();
   r.chapter.clear();
   r.chapterSpine = -1;
   r.pagesSpine = -1;
@@ -536,13 +543,13 @@ bool App::readerOpenBook(const ReaderShelfBook& b, uint32_t place, const char* w
   r.open = true;
   r.mapped = r.contentsMapped = false;
   r.current = book;
-  r.spine = std::min(readerPlaceSpine(place), r.book.spineCount() - 1);
+  r.spine = std::min(readerPlaceSpine(place), readerSpines() - 1);
   r.offset = readerPlaceOffset(place);
   readerView_ = ReaderView::Page;
   readerContentsPage_ = 0;
   fullScreenBars_ = false;
   log("ui: reader open book=%08lx spine=%d/%d place=%lu why=%s", static_cast<unsigned long>(book.key), r.spine + 1,
-      r.book.spineCount(), static_cast<unsigned long>(r.offset), why);
+      readerSpines(), static_cast<unsigned long>(r.offset), why);
   if (heapProbe_) heapProbe_("reader_open");
   return true;
 }
@@ -553,13 +560,14 @@ void App::readerLoadChapter() const {
   ReaderData& r = reader();
   if (!r.open || r.chapterSpine == r.spine) return;
   r.chapterError.clear();
+  if (r.web) return readerLoadWebPage();
   if (!r.book.loadChapter(r.spine, r.chapter)) {
     r.chapterError = r.book.error();
     r.chapter.clear();
   }
   r.chapterSpine = r.spine;
   r.pagesSpine = -1;
-  log("ui: reader chapter spine=%d/%d bytes=%u blocks=%u result=%s", r.spine + 1, r.book.spineCount(),
+  log("ui: reader chapter spine=%d/%d bytes=%u blocks=%u result=%s", r.spine + 1, readerSpines(),
       static_cast<unsigned>(r.chapter.text.size()), static_cast<unsigned>(r.chapter.blocks.size()),
       r.chapterError.empty() ? "ok" : r.book.errorCode());
   if (heapProbe_) heapProbe_("reader_chapter");
@@ -642,13 +650,13 @@ Refresh App::readerTurn(int delta, const char* from) {
   const int next = page + delta;
   if (next >= 0 && next < p.pages()) {
     r.offset = p.pageStart(next);
-    log("ui: reader page to=%d/%d spine=%d/%d from=%s", next + 1, p.pages(), r.spine + 1, r.book.spineCount(), from);
+    log("ui: reader page to=%d/%d spine=%d/%d from=%s", next + 1, p.pages(), r.spine + 1, readerSpines(), from);
     return Refresh::Fast;
   }
   const int spine = r.spine + (delta > 0 ? 1 : -1);
-  if (spine < 0 || spine >= r.book.spineCount()) {
+  if (spine < 0 || spine >= readerSpines()) {
     log("ui: reader page unchanged at=%d/%d spine=%d/%d from=%s", page + 1, p.pages(), r.spine + 1,
-        r.book.spineCount(), from);
+        readerSpines(), from);
     return hid;
   }
   // Into the next chapter at its start, or back into the last page of the
@@ -658,18 +666,18 @@ Refresh App::readerTurn(int delta, const char* from) {
   const ReaderPages& q = readerPages();
   if (delta < 0) r.offset = q.pageStart(q.pages() - 1);
   log("ui: reader page to=%d/%d spine=%d/%d from=%s", q.pageOf(r.offset) + 1, q.pages(), r.spine + 1,
-      r.book.spineCount(), from);
+      readerSpines(), from);
   return Refresh::Fast;
 }
 
 Refresh App::readerGoTo(int spine, const char* why) {
   ReaderData& r = reader();
-  if (!r.open || spine < 0 || spine >= r.book.spineCount()) return Refresh::None;
+  if (!r.open || spine < 0 || spine >= readerSpines()) return Refresh::None;
   r.spine = spine;
   r.offset = 0;
   readerView_ = ReaderView::Page;
   fullScreenBars_ = false;
-  log("ui: reader goto spine=%d/%d why=%s", spine + 1, r.book.spineCount(), why);
+  log("ui: reader goto spine=%d/%d why=%s", spine + 1, readerSpines(), why);
   return Refresh::Fast;
 }
 
@@ -679,7 +687,16 @@ Refresh App::readerShowView(ReaderView v, const char* why) {
   // A page comes back full screen, its bars hidden.
   fullScreenBars_ = false;
   if (v == ReaderView::Library) {
-    // The place kept first, so the book heads the list.
+    // The place kept first, so the book heads the list. A web page is not
+    // in the list: it closes (docs/web.md).
+    if (r.web) {
+      log("ui: reader web close name=%s", r.webName.c_str());
+      r.open = false;
+      r.web = false;
+      r.chapter.clear();
+      r.links.clear();
+      r.chapterSpine = r.pagesSpine = -1;
+    }
     saveReaderState("library");
     readerView_ = v;
     readerListPage_ = 0;
@@ -709,7 +726,12 @@ const ReaderMap& App::readerMap() const {
   if (r.mapped) return r.map;
   r.mapped = r.open;
   r.map = ReaderMap();
-  for (int i = 0; r.open && i < r.book.spineCount(); ++i) r.map.add(r.book.chapterBytes(i));
+  if (r.web) {
+    readerLoadChapter();
+    r.map.add(r.chapter.text.size());
+    return r.map;
+  }
+  for (int i = 0; r.open && i < readerSpines(); ++i) r.map.add(r.book.chapterBytes(i));
   return r.map;
 }
 
@@ -720,14 +742,20 @@ const std::vector<ReaderContentsRow>& App::readerContents() const {
   r.contentsMapped = r.open;
   r.contents.clear();
   if (!r.open) return r.contents;
+  if (r.web) {
+    r.contents.push_back({0, 0});
+    sizeContents(r.contents, r.map);
+    return r.contents;
+  }
   for (const book::ContentsEntry& e : r.book.contents()) r.contents.push_back({e.spine, e.depth});
   if (r.contents.empty())
-    for (int i = 0; i < r.book.spineCount(); ++i) r.contents.push_back({i, 0});
+    for (int i = 0; i < readerSpines(); ++i) r.contents.push_back({i, 0});
   sizeContents(r.contents, r.map);
   return r.contents;
 }
 
 std::string App::readerContentsTitle(size_t row) const {
+  if (reader().web) return reader().current.title;
   const std::vector<book::ContentsEntry>& entries = reader().book.contents();
   return row < entries.size() ? entries[row].title : "Section " + std::to_string(row + 1);
 }
@@ -987,6 +1015,13 @@ void App::drawReader(Surface& s) const {
           s.fill({cx + (cw - kReaderRuleW) / 2, y, kReaderRuleW, kReaderRuleH}, ink);
           break;
       }
+    }
+    // A web page's links underlined: a solid line a pixel deep, two under
+    // the baseline (docs/web.md).
+    if (r.web) {
+      std::vector<ReaderLinkBox> boxes;
+      readerLinkBoxesShown(boxes);
+      for (const ReaderLinkBox& b : boxes) s.fill({b.box.x, b.underline, b.box.w, 1}, ink);
     }
   }
   // The page's number in its chapter is in the title row (drawScreen()).
