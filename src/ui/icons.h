@@ -176,6 +176,8 @@ void drawRotationIcon(Surface& s, float cx, float cy, Orientation held = Orienta
 // Light: a sun, a ring with eight short rays, the common sign for a
 // screen's light.
 void drawLightIcon(Surface& s, float cx, float cy);
+void drawDarkModeIcon(Surface& s, float cx, float cy);
+void drawMoreIcon(Surface& s, float cx, float cy);
 
 // The keyboard's icons for its Shift, Delete, Return and Space keys, about
 // 34 x 26 px, centered on (cx, cy), drawn in `tone` (white on the inverted

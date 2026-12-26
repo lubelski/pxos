@@ -149,21 +149,28 @@ void launcherBar(Surface& s, const LauncherBar& bar, Size area);
 // and no time; 12 px clear of the area's sides and foot so it reads as
 // floating, and at most 456 px wide, centered, so it is the same bar held
 // either way. Its 4, 5 or 6 slots (Preferences > Floating Bar) share its
-// width, each its action's icon (as actionIcon() draws it) over its label
-// in Compact. Slots never draw a pressed state.
+// width with More, always last, each its action's icon (as actionIcon()
+// draws it) over its label in Compact (Glance with 6 slots). Slots never draw a pressed state.
+// More open, the bar grows up by a row, or as many as it takes, of the
+// actions its slots do not hold (floatMoreActions()), in the same columns;
+// the first row keeps its place.
 constexpr int kFloatingBarMargin = 12;
 constexpr int kFloatingBarMaxW = kScreenW - 2 * kFloatingBarMargin;
-constexpr int kFloatingBarH = 100;
+constexpr int kFloatingBarH = 100;  // a row's
 constexpr int kFloatingBarRadius = 12;
 // In a slot: its icon in the 68 px square every icon keeps inside, 4 px
 // down; its label's top kFloatingBarLabelY down.
 constexpr int kFloatingBarIconH = 68;
 constexpr int kFloatingBarLabelY = 4 + kFloatingBarIconH;
 constexpr Rect floatingBarIconIn(const Rect& slot) { return {slot.x, slot.y + 4, slot.w, kFloatingBarIconH}; }
-// The bar's place in an area of size `area`, in the area's coordinates.
-Rect floatingBarRect(Size area);
-// Slot i's place (0 is slot 1) in the bar `bar` of `count` slots, and the
-// slot under point (x, y), 0 to count - 1, or -1 off the bar. Preferences >
+// The bar's place in an area of size `area`, in the area's coordinates, of
+// `count` slots and with `more` actions of More's shown (0 while it is
+// closed).
+Rect floatingBarRect(Size area, int count, int more = 0);
+// Item i's place in the bar `bar` of `count` slots: 0 is slot 1, `count` is
+// More, and those after are More's actions, from the left of the row over
+// it. And the item under point (x, y), which may be past the last one, or
+// -1 off the bar. Preferences >
 // Floating Bar draws the bar in its form, and taps it, the same way.
 Rect floatingBarSlotIn(const Rect& bar, int i, int count);
 int floatingBarSlotAtIn(const Rect& bar, int x, int y, int count);
@@ -175,13 +182,14 @@ struct BarState {
   bool keyboardOpen = false;
 };
 // The bar in `bar`: `slots` the actions of its slots, 1 first (`count` of
-// them), each labelled as controlActionName() names a floating bar slot's.
+// them), each labelled as controlActionName() names a floating bar slot's,
+// then More, and over them More's `moreCount` actions while it is open.
 // White on black in either appearance (owner, 2026-12-25): Dark, it is drawn
 // turned over, so App::draw()'s turning it again leaves it white on black.
 // A 1 px white border sets it off from a black screen: always there Dark,
 // and with `onBlack`, over a page that is itself drawn black.
 void floatingBarIn(Surface& s, const Rect& bar, const ButtonAction* slots, int count, const BarState& state = {},
-                   bool onBlack = false);
+                   bool onBlack = false, const ButtonAction* more = nullptr, int moreCount = 0);
 // Action `a`'s icon, white, centered in `r`. The icons are drawn at one
 // size, about 50 x 44 px at most, whatever `r`. Actions no longer offered
 // (Time, Scroll, Esc) and Nothing draw nothing.

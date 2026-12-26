@@ -29,7 +29,7 @@
 # back with a full refresh.
 200:HOME:800
 0:WAIT:^ui: shown screen=memo:3/9 .*overlay=floating_bar.*refresh=fast n=11 
-400:TAP:422,738
+400:TAP:354,738
 0:WAIT:^ui: floating_bar slot=5 action="Full refresh"
 0:WAIT:^ui: full refresh asked
 0:WAIT:^ui: shown screen=memo:3/9 page=1/3 overlay=none .*refresh=full n=12 

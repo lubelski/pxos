@@ -927,6 +927,21 @@ void drawLightIcon(Surface& s, float cx, float cy) {
   }
 }
 
+void drawDarkModeIcon(Surface& s, float cx, float cy) {
+  // A disc half filled: a 3 px ring of radius 14, its right half solid.
+  s.strokeEllipse(cx - 14.5f, cy - 14.5f, 29, 29, 3, kWhite);
+  const Rect clip = s.clip();
+  const int mid = static_cast<int>(cx) + s.shiftX();
+  s.setClip({std::max(clip.x, mid), clip.y, std::max(0, clip.right() - std::max(clip.x, mid)), clip.h});
+  s.fillEllipse(cx - 14.5f, cy - 14.5f, 29, 29, kWhite);
+  s.setClip(clip);
+}
+
+void drawMoreIcon(Surface& s, float cx, float cy) {
+  // Three dots, 7 px across and 13 apart.
+  for (int i = -1; i <= 1; ++i) s.fillEllipse(cx + 13 * i - 3.5f, cy - 3.5f, 7, 7, kWhite);
+}
+
 // The keyboard's icons. Original drawings, not taken from a font. Each is
 // a few 3 px strokes around (cx, cy); callers put (cx, cy) on a pixel's
 // center, so the straight strokes cover whole pixels and stay crisp in Mono.

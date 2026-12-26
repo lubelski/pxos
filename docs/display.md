@@ -111,6 +111,9 @@ Checked in the host tests and the simulator only, not yet on the device.
   Choosing the other one redraws the whole screen once with a full
   refresh, so the panel leaves no ghost of the other appearance. A restore
   that changes it does the same.
+- **The floating bar's Dark** switches between the two as well, from any
+  screen: `ui: appearance dark why=bar`
+  ([launcher.md](launcher.md#the-home-button-and-the-floating-bar)).
 - **The app area is white on black.** Everything, including the keyboard's
   strip turned, is light on black. The floating bar is white on black in
   either appearance; Dark, a 1 px white border sets it off from the screen

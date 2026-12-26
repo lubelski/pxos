@@ -235,20 +235,23 @@ void titleValue(Surface& s, const char* value, Size area, const TitleRow& row) {
   s.text(f, area.w - kPickerInset - Surface::textWidth(f, value), row.textTop, value, kBlack);
 }
 
-Rect floatingBarRect(Size area) {
+Rect floatingBarRect(Size area, int count, int more) {
   const int w = std::min(kFloatingBarMaxW, area.w - 2 * kFloatingBarMargin);
-  return {(area.w - w) / 2, area.h - kFloatingBarMargin - kFloatingBarH, w, kFloatingBarH};
+  const int cols = count + 1, h = kFloatingBarH * (1 + (more + cols - 1) / cols);
+  return {(area.w - w) / 2, area.h - kFloatingBarMargin - h, w, h};
 }
 
 Rect floatingBarSlotIn(const Rect& b, int i, int count) {
-  // Equal slots across the bar, the last taking what the division leaves.
-  const int w = b.w / count;
-  return {b.x + i * w, b.y, i == count - 1 ? b.w - i * w : w, b.h};
+  // Equal columns across the bar, the last taking what the division leaves;
+  // rows from the foot up.
+  const int cols = count + 1, w = b.w / cols, c = i % cols;
+  return {b.x + c * w, b.bottom() - (i / cols + 1) * kFloatingBarH, c == cols - 1 ? b.w - c * w : w, kFloatingBarH};
 }
 
 int floatingBarSlotAtIn(const Rect& b, int x, int y, int count) {
   if (!b.contains(x, y)) return -1;
-  return std::min((x - b.x) / (b.w / count), count - 1);
+  const int cols = count + 1;
+  return (b.bottom() - 1 - y) / kFloatingBarH * cols + std::min((x - b.x) / (b.w / cols), cols - 1);
 }
 
 void pushButtons(Surface& s, const Rect* r, const char* const* names, int count, int selected, const Font& f) {
@@ -266,21 +269,31 @@ void pushButtons(Surface& s, const Rect* r, const char* const* names, int count,
 }
 
 void floatingBarIn(Surface& s, const Rect& b, const ButtonAction* slots, int count, const BarState& state,
-                   bool onBlack) {
+                   bool onBlack, const ButtonAction* more, int moreCount) {
   s.fillRoundRect(b.x, b.y, b.w, b.h, Corners::all(kFloatingBarRadius), kBlack);
   if (dark() || onBlack) s.strokeRoundRect(b.x, b.y, b.w, b.h, Corners::all(kFloatingBarRadius), 1, kWhite);
-  const Font& label = *fonts::family(FontFamily::Compact).standard;
+  // Seven columns are 65 px, and Compact's "Keyboard" is 64: Glance there.
+  const bool narrow = count >= kMaxFloatSlots;
+  const Font& compact = *fonts::family(FontFamily::Compact).standard;
+  const Font& label = narrow ? fonts::kGlance : compact;
+  const int labelY = kFloatingBarLabelY + (compact.lineHeight - label.lineHeight) / 2;
   // The keyboard's chevron points down, toward the keyboard's place, held
   // either way: the bar lies along the foot as the reader holds it.
   BarState upright = state;
   upright.held = Orientation::Upright;
-  for (int i = 0; i < count; ++i) {
+  for (int i = 0; i <= count + moreCount; ++i) {
     const Rect r = floatingBarSlotIn(b, i, count);
-    const ButtonAction a = slots[i];
+    if (i == count) {
+      const Rect icon = floatingBarIconIn(r);
+      drawMoreIcon(s, icon.x + icon.w / 2.0f, icon.y + icon.h / 2.0f);
+      s.textCentered(label, r.x, r.w, r.y + labelY, "More", kWhite);
+      continue;
+    }
+    const ButtonAction a = i < count ? slots[i] : more[i - count - 1];
     // The icon in the slot's upper part, with the 68 px every icon keeps
     // inside (icons.h), its label under it.
     actionIcon(s, a, floatingBarIconIn(r), a == ButtonAction::Keyboard ? upright : state);
-    s.textCentered(label, r.x, r.w, r.y + kFloatingBarLabelY, controlActionName(floatSlot(i), a), kWhite);
+    s.textCentered(label, r.x, r.w, r.y + labelY, controlActionName(Control::FloatSlot1, a), kWhite);
   }
   // invertRoundRect() takes the surface's own coordinates, not shifted ones.
   if (dark()) s.invertRoundRect(b.x + s.shiftX(), b.y + s.shiftY(), b.w, b.h, kFloatingBarRadius);
@@ -313,6 +326,9 @@ void actionIcon(Surface& s, ButtonAction a, const Rect& r, const BarState& state
       break;
     case ButtonAction::Light:
       drawLightIcon(s, cx, cy);
+      break;
+    case ButtonAction::DarkMode:
+      drawDarkModeIcon(s, cx, cy);
       break;
     case ButtonAction::Time:  // no longer offered (settings.h)
     case ButtonAction::Scroll:

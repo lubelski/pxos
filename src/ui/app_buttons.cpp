@@ -38,8 +38,14 @@ constexpr const char* kFloatingBarCaption = "Hold the home button to open it.";
 // --- The floating bar ---------------------------------------------------------
 
 Rect App::floatingBarSlotAt(int i) const {
-  if (!floatingBarOpen() || i < 0 || i >= settings_.floatSlots) return {};
-  return chrome::floatingBarSlotIn(chrome::floatingBarRect(area()), i, settings_.floatSlots);
+  ButtonAction more[kFloatSlotActionCount];
+  const int n = floatMoreShown(more);
+  if (!floatingBarOpen() || i < 0 || i > settings_.floatSlots + n) return {};
+  return chrome::floatingBarSlotIn(chrome::floatingBarRect(area(), settings_.floatSlots, n), i, settings_.floatSlots);
+}
+
+int App::floatMoreShown(ButtonAction out[kFloatSlotActionCount]) const {
+  return floatMore_ ? floatMoreActions(settings_, out) : 0;
 }
 
 Refresh App::openFloatingBar() {
@@ -60,15 +66,29 @@ Refresh App::openFloatingBar() {
     return Refresh::None;
   }
   overlay_ = Overlay::FloatingBar;
+  floatMore_ = false;
   log("ui: floating_bar open slots=%d", settings_.floatSlots);
   return Refresh::Fast;
 }
 
 Refresh App::tapFloatingBar(int x, int y) {
-  const int slot = chrome::floatingBarSlotAtIn(chrome::floatingBarRect(area()), x, y, settings_.floatSlots);
+  ButtonAction more[kFloatSlotActionCount];
+  const int n = floatMoreShown(more), count = settings_.floatSlots;
+  const int slot = chrome::floatingBarSlotAtIn(chrome::floatingBarRect(area(), count, n), x, y, count);
   if (slot < 0) return closeOverlay("tap_outside");
-  const ButtonAction a = settings_.buttons[static_cast<int>(floatSlot(slot))];
-  log("ui: floating_bar slot=%d action=\"%s\"", slot + 1, buttonActionName(a));
+  if (slot == count) {
+    // More: its row comes or goes, and the bar stays.
+    floatMore_ = !floatMore_;
+    log("ui: floating_bar more=%s actions=%d", floatMore_ ? "open" : "closed", floatMoreActions(settings_, more));
+    return Refresh::Fast;
+  }
+  // Past More's last action: the bar's own ground.
+  if (slot > count + n) return Refresh::None;
+  const ButtonAction a = slot < count ? settings_.buttons[static_cast<int>(floatSlot(slot))] : more[slot - count - 1];
+  if (slot < count)
+    log("ui: floating_bar slot=%d action=\"%s\"", slot + 1, buttonActionName(a));
+  else
+    log("ui: floating_bar more action=\"%s\"", buttonActionName(a));
   // The bar goes first, so the action finds the screen as it was before
   // the hold, and what it draws is the screen without the bar. The
   // action's own refresh covers where the bar was, so it is not counted
@@ -82,8 +102,11 @@ Refresh App::tapFloatingBar(int x, int y) {
 void App::drawFloatingBar(Surface& s) const {
   // In the default font, as the keyboard is, whatever the screen's.
   const UseFont use(*this, settings_.fontFamily, true);
-  chrome::floatingBarIn(s, chrome::floatingBarRect(area()), &settings_.buttons[static_cast<int>(Control::FloatSlot1)],
-                        settings_.floatSlots, barState(), readerFullScreen() && readerDarkPage());
+  ButtonAction more[kFloatSlotActionCount];
+  const int n = floatMoreShown(more);
+  chrome::floatingBarIn(s, chrome::floatingBarRect(area(), settings_.floatSlots, n),
+                        &settings_.buttons[static_cast<int>(Control::FloatSlot1)], settings_.floatSlots, barState(),
+                        readerFullScreen() && readerDarkPage(), more, n);
 }
 
 // --- Preferences > Buttons ------------------------------------------------------
@@ -200,7 +223,8 @@ Refresh App::tapFloatingBarPanel(int x, int y) {
   for (int i = 0; i <= kMaxFloatSlots - kMinFloatSlots; ++i)
     if (b.slotsButton[i].contains(x, y)) return chooseFloatSlots(kMinFloatSlots + i);
   const int slot = chrome::floatingBarSlotAtIn(b.bar, x, y, settings_.floatSlots);
-  if (slot < 0) return Refresh::None;
+  // More is always there, and holds what the slots do not.
+  if (slot < 0 || slot >= settings_.floatSlots) return Refresh::None;
   // The slot's action list, its chosen action's name over the slot's label.
   const Rect r = chrome::floatingBarSlotIn(b.bar, slot, settings_.floatSlots);
   const Rect anchor = {r.x + prefsDx(), r.y + chrome::kFloatingBarLabelY - 4 - prefsShift(), 0, 0};

@@ -95,6 +95,8 @@ const char* buttonActionName(ButtonAction a) {
       return "Light";
     case ButtonAction::Esc:
       return "Esc";
+    case ButtonAction::DarkMode:
+      return "Dark mode";
   }
   return "?";
 }
@@ -116,6 +118,7 @@ const char* controlActionName(Control c, ButtonAction a) {
   if (isFloatSlot(c)) {
     if (a == ButtonAction::Rotation) return "Rotate";
     if (a == ButtonAction::FullRefresh) return "Refresh";
+    if (a == ButtonAction::DarkMode) return "Dark";
   }
   return buttonActionName(a);
 }
@@ -185,6 +188,16 @@ SetResult setControlAction(ButtonAction buttons[kControlCount], Control c, Butto
   if (!actionOffered(c, a) || buttons[ci] == a) return SetResult::Unchanged;
   buttons[ci] = a;
   return SetResult::Changed;
+}
+
+int floatMoreActions(const Settings& s, ButtonAction out[kFloatSlotActionCount]) {
+  int n = 0;
+  for (const ButtonAction a : kFloatSlotActions) {
+    bool shown = false;
+    for (int k = 0; k < s.floatSlots; ++k) shown = shown || s.buttons[static_cast<int>(floatSlot(k))] == a;
+    if (!shown) out[n++] = a;
+  }
+  return n;
 }
 
 SetResult setFloatSlots(Settings& s, int count) {
@@ -398,8 +411,8 @@ bool decodeSettings(const uint8_t* in, size_t len, Settings& out) {
     }
   } else if (v5) {
     // Format 5 knew nine actions: Rotation came with format 6, Light with
-    // 7, Esc with 12.
-    const int actions = v12  ? kButtonActionCount
+    // 7, Esc with 12; DarkMode came after the device bar went.
+    const int actions = v12  ? static_cast<int>(ButtonAction::DarkMode)
                         : v7 ? static_cast<int>(ButtonAction::Esc)
                         : v6 ? static_cast<int>(ButtonAction::Light)
                              : static_cast<int>(ButtonAction::Rotation);
