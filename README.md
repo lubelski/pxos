@@ -277,6 +277,17 @@ commit in `third_party/freeink-sdk/` (see its `VENDORED.md`).
   `store::Collection` over the rig's `MemoryFiles`, as the next boot would;
   `files.appends` counts the saves that reached it and `failAt` cuts one
   off halfway.
+- A Surface's pixels are laid out by its orientation (`setOrientation()`
+  changes the size, not the pixels), and the glue presents a frame by the
+  orientation the App's `draw()` left the surface in (`drawn.orientation`
+  in `src/main.cpp`). A screen drawn upright while the App is turned (the
+  sleep pictures and covers) must leave it upright; comparing raw tone
+  buffers does not catch that, so `test_ui_sleep_screen.h` compares
+  `presentMono()` frames.
+- The simulator's display stand-in (`sim/include/EInkDisplay.h`) declares
+  only the FreeInk calls the firmware makes; a new call from `main.cpp`
+  (such as `grayscaleCapabilities()`) needs a stand-in there too, and the
+  host tests do not build `main.cpp`, so only `sim_build.sh` finds it.
 - A sleep picture from a source image (docs/wxos.md, "Sleep pictures"),
   WxOS's and PxOS's:
   `python3 -I scripts/sleep_picture.py SOURCE KEY --box X,Y,W --levels B,W`

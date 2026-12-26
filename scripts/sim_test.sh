@@ -209,6 +209,19 @@ for mode in mono gray4; do
   python3 tools/books/make_sample_epub.py --cover "$OUT/$mode/sleep-cover-card/pxos/books/the-keepers-year.epub"
   runin $mode $bin ui-sleep-book-cover --card-dir "$OUT/$mode/sleep-cover-card" --flash-dir "$OUT/$mode/sleep-cover-flash"
   count "$mode/ui-sleep-book-cover.log" '^ui: sleep_cover ' 1
+  # The gray pass: the Mono build's alone, once; the gray build's sleep
+  # screen is gray already. Its cover's 2-bit picture kept beside the 1-bit.
+  if [ "$mode" = mono ]; then
+    count "$mode/ui-sleep-book-cover.log" '^ui: sleep_gray mode=absolute base=separate planes_ms=[0-9]+ gray_ms=[0-9]+ cleanup_ms=[0-9]+$' 1
+  else
+    count "$mode/ui-sleep-book-cover.log" '^ui: sleep_gray ' 0
+  fi
+  if ls "$OUT/$mode/sleep-cover-card/pxos/cache/covers/"*-480x800-gray.bmp >/dev/null 2>&1; then
+    echo "pass  $mode/sleep-cover-card has the sleep screen's gray cover in pxos/cache/covers"
+  else
+    echo "FAIL  $mode/sleep-cover-card has no gray sleep screen cover in pxos/cache/covers"
+    failures=$((failures + 1))
+  fi
   if ls "$OUT/$mode/sleep-cover-card/pxos/cache/covers/"*-480x800.bmp >/dev/null 2>&1; then
     echo "pass  $mode/sleep-cover-card has the sleep screen's cover in pxos/cache/covers"
   else

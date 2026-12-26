@@ -70,6 +70,7 @@
 #include "log/serial_log.h"
 #include "power/board.h"
 #include "power/frontlight.h"
+#include "picture/draw.h"
 #include "power/power.h"
 #include "probe/geometry.h"
 #include "storage/card.h"
@@ -191,6 +192,9 @@ struct Drawn {
   int inputs = 0;
   uint32_t drawMs = 0;   // drawing while the panel was free
   uint32_t aheadMs = 0;  // drawing while it was still busy with the last refresh
+  // How the last draw held the screen: the App's orientation, but upright
+  // for a sleep picture or cover, whatever the App's.
+  ui::Orientation orientation = ui::Orientation::Upright;
 };
 Drawn drawn;
 
@@ -669,6 +673,7 @@ void drawFrame(ui::Refresh r, bool ahead) {
   const uint32_t t0 = millis();
   ui::Surface s(tones, ui::kRenderMode, app->orientation());
   const ui::Rect area = app->draw(s, t0, true);
+  drawn.orientation = s.orientation();
   // Gray4 presents the whole screen when it refreshes: its planes are built
   // together.
   if (ui::kRenderMode == ui::RenderMode::Mono) ui::presentMono(s, display.getFrameBuffer(), display.getDisplayWidthBytes(), area);
@@ -714,7 +719,7 @@ void refreshPanel(bool sleepScreen = false) {
     // 1-bit base, upload both planes, run the gray waveform, then restore
     // the driver's 1-bit baseline (docs/grayscale-capabilities.md upstream).
     const int wb = display.getDisplayWidthBytes();
-    ui::Surface s(tones, ui::kRenderMode, app->orientation());
+    ui::Surface s(tones, ui::kRenderMode, drawn.orientation);
     ui::presentGray(s, grayBase, grayLsb, grayMsb, wb);
     memcpy(display.getFrameBuffer(), grayBase, static_cast<size_t>(wb) * display.getDisplayHeight());
     if (display.displayGrayscaleBase(freeink::GrayscaleMode::Absolute, mode)) {
@@ -2271,6 +2276,84 @@ void wakeFromLight(const power::SleepRecord& rec, uint32_t asleepAt, const char*
   cardCopy.woke();
 }
 
+// The Book cover sleep screen in 4-level gray, in the Mono build
+// (docs/power.md#the-gray-pass). Its 1-bit cover is drawn and refreshed
+// first, full, as any sleep screen is, so it stays on the panel if the gray
+// pass is not run. Then the 2-bit cover goes over it as FreeInk's
+// absolute planes, every pixel's level, in one gray waveform, and the
+// driver is given the 1-bit frame back as its baseline: the wake's full
+// refresh (or a deep wake's boot) then starts clean. The same calls, in the
+// same order, as CrossPoint's gray sleep cover through this FreeInk commit.
+struct SleepGray {
+  freeink::GrayscaleMode mode = freeink::GrayscaleMode::Overlay;
+  freeink::GrayscaleCapabilities caps;
+  bool run = false;               // the gray pass runs after the 1-bit refresh
+  const char* skipped = nullptr;  // or why it does not, for the log
+};
+
+// Before the 1-bit refresh, with the frame buffer holding the 1-bit cover:
+// whether the gray pass will run, the frame copied for the driver's
+// baseline. Direct, one activation with the full image waveform, where the
+// panel's controller offers it (FreeInk's UC8179 and UC8279 do), else
+// Absolute (its SSD1677); the controller is the one boot found
+// (applyXteinkDisplayController(), the `ui: boot` line's).
+SleepGray sleepGrayReady() {
+  SleepGray g;
+  if (ui::kRenderMode != ui::RenderMode::Mono || !app->sleepGrayCover()) return g;
+  const bool direct = display.grayscaleCapabilities(freeink::GrayscaleMode::Direct).supported();
+  g.mode = direct ? freeink::GrayscaleMode::Direct : freeink::GrayscaleMode::Absolute;
+  g.caps = display.grayscaleCapabilities(g.mode);
+  if (!g.caps.supported()) {
+    g.skipped = "panel";
+    return g;
+  }
+  // Kept from the first gray sleep on, in PSRAM: 3 x 48,000 bytes.
+  const size_t plane = static_cast<size_t>(display.getDisplayWidthBytes()) * display.getDisplayHeight();
+  if (!grayBase) grayBase = allocate(plane);
+  if (!grayLsb) grayLsb = allocate(plane);
+  if (!grayMsb) grayMsb = allocate(plane);
+  if (!grayBase || !grayLsb || !grayMsb) {
+    g.skipped = "memory";
+    return g;
+  }
+  // Now: a refresh may swap the frame buffer for the one before.
+  memcpy(grayBase, display.getFrameBuffer(), plane);
+  g.run = true;
+  return g;
+}
+
+// After the 1-bit refresh. Logs `ui: sleep_gray`, with how long the planes
+// took to make and the gray waveform to run, or why it was skipped.
+void sleepGrayPass(const SleepGray& g) {
+  if (!g.run) {
+    if (g.skipped) serial_log::print("ui: sleep_gray skipped why=%s\n", g.skipped);
+    return;
+  }
+  const uint32_t t0 = millis();
+  const int wb = display.getDisplayWidthBytes();
+  // The planes from the 2-bit cover, upright on the panel; `tones` is
+  // drawn again whole at the wake.
+  ui::Surface s(tones, ui::RenderMode::Gray4, ui::Orientation::Upright);
+  s.clear(ui::kWhite);
+  picture::draw(s, *app->sleepGrayCover(), 0, 0, false);
+  ui::presentGray(s, nullptr, grayLsb, grayMsb, wb);
+  memcpy(display.getFrameBuffer(), grayBase, static_cast<size_t>(wb) * display.getDisplayHeight());
+  const uint32_t t1 = millis();
+  const char* modeName = g.mode == freeink::GrayscaleMode::Direct ? "direct" : "absolute";
+  const char* baseName = g.caps.base == freeink::GrayscaleBase::Combined ? "combined" : "separate";
+  if (!display.displayGrayscaleBase(g.mode)) {
+    serial_log::print("ui: sleep_gray skipped why=refused mode=%s\n", modeName);
+    return;
+  }
+  display.copyGrayscaleBuffers(grayLsb, grayMsb);
+  display.displayGrayBuffer(true);
+  const uint32_t t2 = millis();
+  display.cleanupGrayscaleBuffers(grayBase);
+  serial_log::print("ui: sleep_gray mode=%s base=%s planes_ms=%lu gray_ms=%lu cleanup_ms=%lu\n", modeName, baseName,
+                    static_cast<unsigned long>(t1 - t0), static_cast<unsigned long>(t2 - t1),
+                    static_cast<unsigned long>(millis() - t2));
+}
+
 // Sleeps now. Draws the sleep screen, keeps the record, turns the touch
 // and card rails off, and sleeps light, then deep. Returns only after a
 // wake from light sleep, with the App's screen refreshing.
@@ -2319,9 +2402,12 @@ void sleepNow(power::Cause cause, power::Press press, uint32_t heldMs) {
   power::board::lastLines().slept(fields);
   serial_log::print("ui: sleep %s\n", fields);
 
-  // The sleep screen, full and blocking; the panel idles after it.
+  // The sleep screen, full and blocking; the panel idles after it. A book
+  // cover then goes to gray.
   drawFrame(ui::Refresh::Full, false);
+  const SleepGray gray = sleepGrayReady();
   refreshPanel(true);
+  sleepGrayPass(gray);
   drawn = Drawn{};
   // A compaction that is due runs now, with the sleep screen up and
   // nobody waiting (store/compaction.h). Card copies made since the last

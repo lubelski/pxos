@@ -225,7 +225,7 @@ void presentMono(const Surface& s, uint8_t* frame, int widthBytes, const Rect& a
 Rect panelRect(Orientation o, const Rect& screen);
 // FreeInk's absolute grayscale planes, (LSB, MSB): black (0,0), dark (1,0),
 // light (0,1), white (1,1). `base` gets the 1-bit image the driver shows
-// before the gray pass.
+// before the gray pass; null for the planes alone.
 void presentGray(const Surface& s, uint8_t* base, uint8_t* lsb, uint8_t* msb, int widthBytes);
 
 }  // namespace ui

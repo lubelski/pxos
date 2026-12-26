@@ -22,6 +22,25 @@ std::vector<uint8_t> sleepPixels(const App& app, uint32_t t) {
   return sc.px;
 }
 
+// The panel's 1-bit frame (presentMono()) of what `app` draws: as the glue
+// presents it, by the orientation the draw left the surface in.
+std::vector<uint8_t> sleepPanel(const App& app, uint32_t t) {
+  Screen sc;
+  Surface s = sc.surface(RenderMode::Mono);
+  app.draw(s, t);
+  std::vector<uint8_t> frame(static_cast<size_t>(kPanelW / 8) * kPanelH);
+  presentMono(s, frame.data(), kPanelW / 8);
+  return frame;
+}
+
+// The whole panel in Gray4, as a Gray4 build draws it.
+std::vector<uint8_t> sleepGrayPixels(const App& app, uint32_t t) {
+  Screen sc;
+  Surface s = sc.surface(RenderMode::Gray4);
+  app.draw(s, t);
+  return sc.px;
+}
+
 // Sleep picture `p` alone on the panel, in Mono.
 std::vector<uint8_t> pictureAlonePixels(const picture::SleepPicture& p) {
   Screen sc;
@@ -129,6 +148,17 @@ void test_sleep_screen_pictures() {
     Rig d(o);
     d.app.sleep(d.t, 80);
     CHECK(d.app.sleepPicture() && sleepPixels(d.app, d.t) == pictureAlonePixels(*d.app.sleepPicture()));
+    // On the panel too: presented upright, not as the turned screen.
+    {
+      Screen sc;
+      Surface up = sc.surface(RenderMode::Mono);
+      d.app.sleepPicture()->draw(up);
+      std::vector<uint8_t> want(static_cast<size_t>(kPanelW / 8) * kPanelH);
+      presentMono(up, want.data(), kPanelW / 8);
+      CHECK(sleepPanel(d.app, d.t) == want);
+    }
+    // No gray: the pictures are 1 bit, and so is a Gray4 build's.
+    CHECK(d.app.sleepGrayCover() == nullptr);
     // After the wake, the screen it slept on, as it was drawn.
     d.app.wake(d.t += 1000, d.app.clockMs(d.t));
     Screen sc;
@@ -187,8 +217,10 @@ void test_sleep_screen_book_cover() {
   char line[160];
   std::snprintf(line, sizeof(line), "ui: sleep_cover book=%08lx is=made source=meta format=jpeg result=ok size=600x900",
                 static_cast<unsigned long>(keeper));
-  CHECK(logged(line));
+  CHECK(logged(line) && logged(" gray=1 "));
   CHECK(r.app.sleepCoverBook() == keeper && coverFiles(rc).count(sleepFile));
+  // Its 2-bit picture beside it, from the same read of the book.
+  CHECK(coverFiles(rc).count(grayCoverFileName(keeper, kScreenW, kScreenH)));
   // Once: not made again.
   logLines.clear();
   r.app.tick(r.t += 100);
@@ -216,6 +248,36 @@ void test_sleep_screen_book_cover() {
       for (int x = 0; x < kScreenW; ++x, ++n) top += sc.px[static_cast<size_t>(y * kScreenW + x)] < 0x80;
     CHECK(top * 100 / n > 60);
   }
+  // In 2 bits for the gray pass (the glue's) and a Gray4 build: the same
+  // cover, with its two grays.
+  {
+    const picture::Bitmap* g = r.app.sleepGrayCover();
+    CHECK(g && g->bits == 2 && g->w == kScreenW && g->h == kScreenH);
+    Screen sc;
+    Surface want = sc.surface(RenderMode::Gray4);
+    want.clear(kWhite);
+    picture::draw(want, *g, 0, 0, false);
+    CHECK(sleepGrayPixels(r.app, r.t) == sc.px);
+    long dark = 0, light = 0;
+    for (const uint8_t t : sc.px) {
+      dark += t == kDark;
+      light += t == kLight;
+    }
+    CHECK(dark > 1000 && light > 1000);
+    // Its planes, as FreeInk's absolute mode takes them: a pixel's two
+    // bits are its level (black 00, dark 10, light 01, white 11).
+    std::vector<uint8_t> base(static_cast<size_t>(kPanelW / 8) * kPanelH), lsb(base.size()), msb(base.size()),
+        lsb2(base.size()), msb2(base.size());
+    presentGray(want, base.data(), lsb.data(), msb.data(), kPanelW / 8);
+    presentGray(want, nullptr, lsb2.data(), msb2.data(), kPanelW / 8);
+    CHECK(lsb == lsb2 && msb == msb2);
+    const Point np = screenToPanel(Orientation::Upright, 100, 40);
+    const size_t i = static_cast<size_t>(np.y) * (kPanelW / 8) + np.x / 8;
+    const int bit = 7 - (np.x & 7);
+    const int level = (lsb[i] >> bit & 1) | (msb[i] >> bit & 1) << 1;
+    const uint8_t q = quantize4(g->tone(100, 40));
+    CHECK(level == (q == kBlack ? 0 : q == kDark ? 1 : q == kLight ? 2 : 3));
+  }
   renderBoth(r.app, r.t, "sleep-book-cover");
   r.app.wake(r.t += 1000, r.app.clockMs(r.t));
   rc.ready = true;
@@ -235,9 +297,10 @@ void test_sleep_screen_book_cover() {
     d.app.tick(d.t += 100);
     if (d.app.sleepCoverBook() == keeper) {
       std::snprintf(line, sizeof(line), "ui: sleep_cover book=%08lx is=cached", static_cast<unsigned long>(keeper));
-      CHECK(logged(line));
+      CHECK(logged(line) && logged(" gray=1 "));
       d.app.sleep(d.t, 80);
       CHECK(d.app.sleepShows() == App::SleepShows::Cover);
+      CHECK(d.app.sleepGrayCover() != nullptr);
       Screen sc;
       Surface want = sc.surface(RenderMode::Mono);
       want.clear(kWhite);
@@ -246,6 +309,22 @@ void test_sleep_screen_book_cover() {
     } else {
       CHECK(!"the book last open's cover read from the cache after a restart");
     }
+  }
+  // A cache with the 1-bit cover alone (as kept before the gray pass): both
+  // made again, from one read of the book.
+  {
+    rc.card.files.erase("/pxos/cache/covers/" + grayCoverFileName(keeper, kScreenW, kScreenH));
+    Rig e(s);
+    e.app.setBooks(&rc.books);
+    e.app.devOpenApp("reader", e.t += 1000, found);
+    for (int i = 0; i < 4; ++i) e.app.tick(e.t += 100);
+    for (int k = 0; k < 4; ++k)
+      if (e.app.readerBookAt(k) == keeper) tapBook(e, k);
+    logLines.clear();
+    e.app.tick(e.t += 100);
+    std::snprintf(line, sizeof(line), "ui: sleep_cover book=%08lx is=made", static_cast<unsigned long>(keeper));
+    CHECK(logged(line) && logged(" gray=1 "));
+    CHECK(coverFiles(rc).count(grayCoverFileName(keeper, kScreenW, kScreenH)));
   }
   // Another book opened: its cover in place of the last; one with none
   // falls back to a picture.

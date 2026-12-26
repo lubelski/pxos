@@ -1015,7 +1015,9 @@ launcher's menu is a close. The windowed refresh is not used.
 
 The panel's 4-level gray path has never been tried on this device, so the
 firmware draws in **Mono** by default. Gray4 is one build flag away
-(`-DX4_UI_RENDER_GRAY=1`) and the simulator renders both.
+(`-DX4_UI_RENDER_GRAY=1`) and the simulator renders both. The one gray a
+Mono build shows is the Book cover sleep screen's, a one-off gray pass at
+sleep ([power.md](power.md#the-gray-pass)).
 
 | | Mono | Gray4 |
 |---|---|---|

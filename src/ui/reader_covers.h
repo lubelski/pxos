@@ -1,11 +1,13 @@
 // The library's covers (docs/reader.md#covers): each book's cover picture,
 // made from the book once, at the size the library draws it, and kept in
 // the Reader's cache on the card (book::kCacheFolder/covers). The sleep
-// screen's book cover is one more size of the same, the whole screen's
-// (readOrMakeCover()). Not for use outside the App. Pure C++.
+// screen's book cover is one more size of the same, the whole screen's,
+// with a 2-bit (4-level gray) one beside it (readOrMakeCover()). Not for
+// use outside the App. Pure C++.
 //
 // A file in the cache folder is one of:
 //   <key>-<w>x<h>.bmp  a book's cover at w x h, 1 bit (picture::writeBmp)
+//   <key>-<w>x<h>-gray.bmp  the same in 2 bits, for the sleep screen's gray
 //   <key>-none         the book names no cover picture
 //   <key>-bad-<format> it names one that could not be made into a picture
 //                      ("bad-gif" until GIF is read; a later version that
@@ -33,6 +35,7 @@ struct ReaderShelfBook;  // reader.h
 constexpr const char* kCoversFolder = "covers";
 
 std::string coverFileName(uint32_t key, int w, int h);  // "0a1b2c3d-190x287.bmp"
+std::string grayCoverFileName(uint32_t key, int w, int h);  // "0a1b2c3d-480x800-gray.bmp"
 std::string noCoverFileName(uint32_t key);              // "0a1b2c3d-none"
 std::string badCoverFileName(uint32_t key, const char* format);  // "0a1b2c3d-bad-gif"
 // The key a cache file's name starts with; false for a name not of this
@@ -56,6 +59,7 @@ struct CoverMade {
   picture::Info info;
   size_t bytes = 0;  // the picture file's
   uint32_t ms = 0;
+  bool gray = false;  // readOrMakeCover(): the 2-bit picture was had too
 };
 const char* coverMadeName(CoverMade::Is is);  // "made", "none", "bad", "failed", "not_saved", "cached"
 
@@ -63,9 +67,13 @@ const char* coverMadeName(CoverMade::Is is);  // "made", "none", "bad", "failed"
 // into `out`: read from the cache when it was made before; else, unless the
 // cache says the book has none or it is bad, made from the book (`file` in
 // the books folder) and kept in the cache, with the same marks the library
-// leaves. Made or Cached put the picture in `out`; NotSaved too.
+// leaves. Made or Cached put the picture in `out`; NotSaved too. With
+// `gray`, the same in 2 bits goes there, read or made with it (one read
+// of the book's picture makes both): Cached only when both were in the
+// cache. A 2-bit picture that cannot be had (no memory) leaves `gray`
+// empty and the 1-bit one as it is; `gray` in the result says which.
 CoverMade readOrMakeCover(book::Books& books, const std::string& file, uint32_t key, int w, int h,
-                          picture::Bitmap& out);
+                          picture::Bitmap& out, picture::Bitmap* gray = nullptr);
 
 class ReaderCovers {
  public:

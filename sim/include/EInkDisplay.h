@@ -36,8 +36,14 @@ class EInkDisplay {
   // Windowed update of a native-frame rectangle. Blocking.
   void displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool turnOffScreen = false);
 
-  // Absolute mode is the only one modeled; others return false, as FreeInk
-  // does for a mode the panel lacks.
+  // Absolute mode is the only one modeled, with its base shown as its own
+  // refresh (a separate base, as FreeInk's UC8179 has); others return false
+  // and report no capability, as FreeInk does for a mode the panel lacks.
+  freeink::GrayscaleCapabilities grayscaleCapabilities(
+      freeink::GrayscaleMode mode = freeink::GrayscaleMode::Overlay) const {
+    if (mode != freeink::GrayscaleMode::Absolute) return {};
+    return {freeink::GrayscaleEncoding::AbsolutePlanes, freeink::GrayscaleBase::Separate, false, false, false};
+  }
   bool displayGrayscaleBase(freeink::GrayscaleMode mode, RefreshMode fallback = HALF_REFRESH,
                             bool turnOffScreen = false);
   void copyGrayscaleBuffers(const uint8_t* lsbBuffer, const uint8_t* msbBuffer);
